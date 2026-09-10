@@ -23,7 +23,11 @@
     "allow-quit-app",
     "allow-is-uninstall-mode",
     "allow-uninstall-app",
-    "allow-check-update"
+    "allow-check-update",
+    "allow-open-external",
+    "allow-download-update",
+    "allow-pause-update",
+    "allow-cancel-update"
   ],
   "remote": {
     "urls": ["http://127.0.0.1:51780/*"]

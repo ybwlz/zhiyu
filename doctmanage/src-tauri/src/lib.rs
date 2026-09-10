@@ -24,7 +24,7 @@ const UPDATE_URL: &str = "https://www.zhiyur.cn/downloads/version.json";
 // 隐藏下载按钮、把导航栏当标题栏）。Tauri 用 WebView2，UA 里没有 Electron，故这里补上，
 // 让前端零改动就按桌面版渲染（与 Electron 版行为完全一致）。
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-(KHTML, like Gecko) zhiyu/1.12.0 Chrome/131.0.0.0 Electron/33.0.0 Safari/537.36";
+(KHTML, like Gecko) zhiyu/1.12.1 Chrome/131.0.0.0 Electron/33.0.0 Safari/537.36";
 
 // ── 后端地址 ──
 fn resolve_backend() -> String {
