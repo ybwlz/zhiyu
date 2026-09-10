@@ -341,7 +341,7 @@
 
       <!-- ── 备案管理 ── -->
       <section v-else-if="mod === 'beian'">
-        <div class="audit-tip">📇 填写网站备案信息（ICP/公安），保存后主页页脚自动展示</div>
+        <div class="audit-tip">📇 填写网站备案信息（ICP/公安），保存后主页页脚自动展示。公安备案只需填「备案号」，官方图标与查询链接会自动带上。</div>
         <div class="form-card">
           <div class="form-row">
             <label class="beian-label">ICP 备案号</label>
@@ -357,7 +357,17 @@
           </div>
           <div class="form-row">
             <label class="beian-label">公安链接</label>
-            <input v-model="beian.gongan_link" class="ap-input" placeholder="如：http://www.beian.gov.cn/（留空用默认）" />
+            <input v-model="beian.gongan_link" class="ap-input" placeholder="一般留空即可：自动用备案号跳官方查询页" />
+          </div>
+          <div class="form-row">
+            <label class="beian-label">页脚预览</label>
+            <div class="beian-preview">
+              <a v-if="beian.icp_no" class="beian-preview-link" :href="beian.icp_link || 'https://beian.miit.gov.cn/'" target="_blank" rel="noopener">{{ beian.icp_no }}</a>
+              <a v-if="beian.gongan_no" class="beian-preview-link" :href="adminGonganHref" target="_blank" rel="noopener">
+                <img class="beian-icon" :src="gonganIcon" alt="公安备案" />{{ beian.gongan_no }}
+              </a>
+              <span v-if="!beian.icp_no && !beian.gongan_no" class="beian-preview-hint">填上面任意一项后，这里显示页脚实际效果</span>
+            </div>
           </div>
           <button class="ap-btn" @click="saveBeian">保存备案信息</button>
         </div>
@@ -1030,6 +1040,13 @@ async function loadDigests(page) {
 
 // ── 备案管理 ──
 const beian = ref({ icp_no: '', icp_link: '', gongan_no: '', gongan_link: '' })
+// 页脚预览：图标随前端打包（官方图标本地化），链接留空时按备案号自动拼官方查询地址
+const gonganIcon = import.meta.env.BASE_URL + 'gongan-beian.png'
+const adminGonganHref = computed(() => {
+  if (beian.value.gongan_link) return beian.value.gongan_link
+  const code = String(beian.value.gongan_no || '').replace(/\D/g, '')
+  return code ? `https://beian.mps.gov.cn/#/query/webSearch?code=${code}` : 'https://beian.mps.gov.cn/'
+})
 async function loadBeian() {
   try { Object.assign(beian.value, (await api.get('/admin/site-config')).data) } catch (e) { /* 权限不足 */ }
 }
@@ -1205,6 +1222,11 @@ onUnmounted(() => {
 .ap-input.ta { min-height: 140px; resize: vertical; width: 100%; font-size: 14px; line-height: 1.7; }
 .nowrap { white-space: nowrap; }
 .beian-label { width: 90px; flex-shrink: 0; font-size: 13px; color: var(--text2); display: flex; align-items: center; }
+.beian-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 24px; }
+.beian-preview-link { color: var(--text2); font-size: 12px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.beian-preview-link:hover { color: var(--text1); }
+.beian-preview-hint { color: var(--text2); font-size: 12px; opacity: .7; }
+.beian-icon { height: 16px; width: auto; display: block; flex-shrink: 0; }
 .ap-sec { font-size: 14px; margin: 16px 0 10px; color: var(--text1); }
 .mono { font-family: Consolas, monospace; letter-spacing: .5px; }
 .code-box { margin-top: 12px; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--brand-1) 8%, transparent); border: 1px dashed color-mix(in srgb, var(--brand-1) 40%, transparent); }

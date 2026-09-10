@@ -46,14 +46,23 @@
             </div>
             <!-- 移动端专属：开始探索 -->
             <button class="hero-explore-btn" type="button" @click="goExplore">开始探索知屿 →</button>
-            <!-- 桌面版下载入口（移动端隐藏） -->
-            <router-link to="/download" class="hero-dl-btn mobile-hidden">
-              <span class="dl-ico">⬇</span>
-              <span class="dl-txt">
-                <b>下载桌面版</b>
-                <i>Windows 客户端 · 云端同步</i>
-              </span>
-            </router-link>
+            <!-- 下载入口组：桌面版 + 安卓版（移动端也显示安卓下载） -->
+            <div class="hero-dl-group">
+              <router-link to="/download" class="hero-dl-btn mobile-hidden">
+                <span class="dl-ico">🖥</span>
+                <span class="dl-txt">
+                  <b>下载桌面版</b>
+                  <i>Windows 客户端 · 云端同步</i>
+                </span>
+              </router-link>
+              <a class="hero-dl-btn mobile-only" :href="androidApkUrl" download>
+                <span class="dl-ico">📱</span>
+                <span class="dl-txt">
+                  <b>下载安卓版</b>
+                  <i>Android APK · 与网页版数据同步</i>
+                </span>
+              </a>
+            </div>
           </div>
         </section>
 
@@ -188,7 +197,9 @@
           <div class="footer-copy">© 2026 知屿 · 保留所有权利</div>
           <div v-if="siteConfig.icp_no || siteConfig.gongan_no" class="footer-beian">
             <a v-if="siteConfig.icp_no" class="beian-link" :href="siteConfig.icp_link || 'https://beian.miit.gov.cn/'" target="_blank" rel="noopener">{{ siteConfig.icp_no }}</a>
-            <a v-if="siteConfig.gongan_no" class="beian-link" :href="siteConfig.gongan_link || 'http://www.beian.gov.cn/'" target="_blank" rel="noopener">🛡 {{ siteConfig.gongan_no }}</a>
+            <a v-if="siteConfig.gongan_no" class="beian-link" :href="gonganHref" target="_blank" rel="noopener">
+              <img class="beian-icon" :src="gonganIcon" alt="公安备案" />{{ siteConfig.gongan_no }}
+            </a>
           </div>
         </footer>
       </main>
@@ -213,6 +224,9 @@ import CountUp from '@/components/CountUp.vue'
 
 const router = useRouter()
 const { site, search, subjects, features } = kbConfig
+
+// 安卓版 APK 下载地址（与 Download 页一致，走域名 HTTPS；移动端/桌面端都展示安卓下载入口）
+const androidApkUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android-debug.apk'
 
 
 
@@ -264,6 +278,17 @@ const siteConfig = ref({})
 async function loadSiteConfig() {
   try { siteConfig.value = (await api.get('/site-config')).data || {} } catch (e) { /* 忽略 */ }
 }
+// 公安备案：图标随项目打包（官方图标本地化，不依赖外链，断网/桌面版/手机版都能显示），
+// 站长在管理后台只需填备案号，图标与链接自动带上。
+const gonganIcon = import.meta.env.BASE_URL + 'gongan-beian.png'
+// 链接优先级：后台填的「公安链接」> 用备案号按官方规则自动拼 > 官方查询首页
+const gonganHref = computed(() => {
+  if (siteConfig.value.gongan_link) return siteConfig.value.gongan_link
+  const code = String(siteConfig.value.gongan_no || '').replace(/\D/g, '')
+  return code
+    ? `https://beian.mps.gov.cn/#/query/webSearch?code=${code}`
+    : 'https://beian.mps.gov.cn/'
+})
 
 onMounted(() => {
   store.fetchDocs()
@@ -882,6 +907,8 @@ const updateSubjectsProgress = () => {
 .hero-desc-ext { display: none; }
 .hero-explore-btn { display: none; }
 .recent-mobile { display: none; }
+/* 移动端专属：安卓下载按钮桌面默认隐藏 */
+.mobile-only { display: none !important; }
 
 /* ═══════════ 页脚 ═══════════ */
 .kb-footer {
@@ -917,6 +944,8 @@ const updateSubjectsProgress = () => {
 .footer-beian { display: flex; justify-content: center; gap: 20px; margin-top: 10px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .beian-link { color: var(--text2); font-size: 12px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .beian-link:hover { color: var(--text1); }
+/* 公安备案官方图标：16px 高、等比，RGBA 带透明，深浅色都不突兀 */
+.beian-icon { height: 16px; width: auto; display: block; flex-shrink: 0; }
 
 /* ═══════════ 响应式 ═══════════ */
 @media (max-width: 1024px) {
@@ -987,6 +1016,8 @@ const updateSubjectsProgress = () => {
   }
   /* 移动端隐藏搜索框与统计卡 */
   .mobile-hidden { display: none !important; }
+  /* 移动端显示安卓下载按钮（桌面默认隐藏） */
+  .mobile-only { display: inline-flex !important; }
   /* 移动端「开始探索知屿」按钮（替代统计卡） */
   .hero-explore-btn {
     display: inline-block;
@@ -1003,10 +1034,15 @@ const updateSubjectsProgress = () => {
     transition: transform .25s, box-shadow .25s;
   }
   .hero-explore-btn:active { transform: scale(0.96); }
-  /* 桌面版下载入口（大按钮风格） */
+  /* 下载入口组：桌面版 + 安卓版并排（移动端纵向堆叠） */
+  .hero-dl-group {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 12px;
+    margin-top: 22px;
+  }
+  /* 桌面版/安卓版下载入口（大按钮风格） */
   .hero-dl-btn {
     display: inline-flex; align-items: center; gap: 12px;
-    margin: 22px auto 0;
+    margin: 0;
     padding: 13px 30px;
     border-radius: 16px;
     background: linear-gradient(135deg, rgba(59, 130, 246, .18), rgba(37, 99, 235, .08));
