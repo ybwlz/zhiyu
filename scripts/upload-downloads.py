@@ -1,6 +1,18 @@
 # -*- coding: utf-8 -*-
-# 分块续传：每块 8MB，服务器已有部分自动跳过（断点续传）
+# 上传下载页产物到服务器（分块续传：每块 8MB，服务器已有部分自动跳过）
+#
+# ⚠️ 源路径必须指向**当前线上在用的产物**，否则会把线上回退成旧版（2026-09-10 核对）：
+#   - 桌面绿色包：installer-cs/zhiyu-green.zip（Tauri 版，约 25MB = 知屿.exe + WebView2Loader.dll + dist-electron/）
+#     不要用 release/zhiyu-win32-x64.zip（152MB，Electron 时代旧包，2026-08-14）
+#   - 安装器：installer-cpp/知屿安装器.exe（C++ 版，约 26.6MB）
+#     不要用 installer/dist-single/知屿安装器.exe（201MB，Electron 自绘旧版）
+#   - 手机版：release/知屿-android-debug-arm64.apk -> downloads/zhiyu-android-debug.apk
+#
+# 手机版 APK 构建见 OPS-交接文档 §7.5：cd doctmanage && npx tauri android build
 import paramiko, os, time
+
+# 项目根（本脚本在 documentplatform/scripts/ 下）
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def upload_resume(sftp, src, dst):
     local = os.path.getsize(src)
@@ -40,10 +52,15 @@ c.get_transport().set_keepalive(30)
 sftp = c.open_sftp()
 
 files = [
-    ("C:/Users/50534/Desktop/桌面整理/文件夹归档/项目代码/document/documentplatform/doctmanage/release/zhiyu-win32-x64.zip",
+    # 桌面版绿色包（Tauri）→ 下载页 & 桌面版自动更新 version.json 指向的 zip
+    (os.path.join(ROOT, "doctmanage/installer-cs/zhiyu-green.zip"),
      "/www/wwwroot/zhiyu/downloads/zhiyu-win32-x64.zip"),
-    ("C:/Users/50534/Desktop/桌面整理/文件夹归档/项目代码/document/documentplatform/doctmanage/installer/dist-single/知屿安装器.exe",
+    # C++ 安装器（单文件）
+    (os.path.join(ROOT, "doctmanage/installer-cpp/知屿安装器.exe"),
      "/www/wwwroot/zhiyu/downloads/知屿安装器.exe"),
+    # 手机版 Android APK
+    (os.path.join(ROOT, "doctmanage/release/知屿-android-debug-arm64.apk"),
+     "/www/wwwroot/zhiyu/downloads/zhiyu-android-debug.apk"),
 ]
 allok = True
 for src, dst in files:

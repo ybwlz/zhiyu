@@ -23,6 +23,7 @@ ENV/
 backend/.env
 backend/data.db
 backend/uploads/
+backend/crash/
 backend/documents.json
 
 # Node/Frontend

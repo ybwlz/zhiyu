@@ -125,6 +125,22 @@ def agent_daily_summary():
 # 模块级启动每日摘要线程（必须在 __main__ 外：gunicorn 导入 app.py 时 __main__ 不执行，之前放里面导致生产从不启动）
 threading.Thread(target=agent_daily_summary, daemon=True).start()
 
+# crash-report route (zhiyu-android)
+@app.route('/api/crash-report', methods=['POST'])
+def crash_report():
+    tok = request.headers.get('X-Crash-Token', '')
+    if tok != 'zhiyu-crash-2026':
+        return {'ok': False, 'err': 'bad token'}, 403
+    data = request.get_data(as_text=True) or ''
+    ts = datetime.now().strftime('%Y%m%d-%H%M%S')
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'crash')
+    os.makedirs(d, exist_ok=True)
+    fn = os.path.join(d, '%s-%s.txt' % (ts, os.urandom(3).hex()))
+    with open(fn, 'w', encoding='utf-8') as f:
+        f.write(data)
+    print('[crash-report] saved', fn)
+    return {'ok': True}
+
 if __name__ == '__main__':
     print("DB_USER =", DB_USER, "DB_HOST =", DB_HOST, "DB_NAME =", DB_NAME)
     port = int(os.getenv('PORT', 5000))
