@@ -17,13 +17,14 @@ use tauri::{
 
 const PORT: u16 = 51780;
 const DEFAULT_BACKEND: &str = "http://182.254.209.123";
-const UPDATE_URL: &str = "http://182.254.209.123/downloads/version.json";
+// 更新清单（version.json）走域名 HTTPS；旧版客户端里写的是 IP http，两种地址都仍可用
+const UPDATE_URL: &str = "https://www.zhiyur.cn/downloads/version.json";
 
 // 前端靠 navigator.userAgent.includes('Electron') 判断桌面模式（决定是否显示 -□× 窗口按钮、
 // 隐藏下载按钮、把导航栏当标题栏）。Tauri 用 WebView2，UA 里没有 Electron，故这里补上，
 // 让前端零改动就按桌面版渲染（与 Electron 版行为完全一致）。
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-(KHTML, like Gecko) zhiyu/1.11.0 Chrome/131.0.0.0 Electron/33.0.0 Safari/537.36";
+(KHTML, like Gecko) zhiyu/1.12.0 Chrome/131.0.0.0 Electron/33.0.0 Safari/537.36";
 
 // ── 后端地址 ──
 fn resolve_backend() -> String {
@@ -365,6 +366,215 @@ fn compare_version(a: &str, b: &str) -> i32 {
     0
 }
 
+// ── 应用内自动更新：下载 / 进度 / 暂停续传 / 取消 / 替换重启 ──
+// 更新包是「绿色包」zip（根含 知屿.exe + WebView2Loader.dll + dist-electron/）。
+// 流程：下载到 %TEMP%（带 Range 断点续传）→ PowerShell 解压 → 写一个 PowerShell 收尾脚本，
+// 等本进程退出后覆盖安装目录并重启（与 uninstall_app 同款「交给外部脚本」做法）。
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static UPDATE_PAUSED: AtomicBool = AtomicBool::new(false);
+static UPDATE_CANCELLED: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn pause_update() {
+    UPDATE_PAUSED.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn cancel_update() {
+    UPDATE_CANCELLED.store(true, Ordering::SeqCst);
+    UPDATE_PAUSED.store(false, Ordering::SeqCst);
+}
+
+#[cfg(not(target_os = "android"))]
+fn pct_of(done: u64, total: u64) -> u32 {
+    if total == 0 {
+        return 0;
+    }
+    ((done as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u32
+}
+
+#[cfg(not(target_os = "android"))]
+enum DownloadOutcome {
+    Done,
+    Paused,
+    Cancelled,
+}
+
+/// 下载更新包：已有部分则带 Range 续传；每收一块发一次 update-progress。
+/// 暂停 = 立即停止读取并保留已下载部分（前端再次调用本命令即续传）；取消 = 删掉临时文件。
+#[cfg(not(target_os = "android"))]
+async fn download_zip(
+    app: &tauri::AppHandle,
+    url: &str,
+    path: &std::path::Path,
+) -> Result<DownloadOutcome, String> {
+    let client = reqwest::Client::new();
+    let mut have: u64 = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let mut req = client.get(url);
+    if have > 0 {
+        req = req.header("Range", format!("bytes={}-", have));
+    }
+    let resp = req.send().await.map_err(|e| format!("请求失败：{}", e))?;
+    let code = resp.status().as_u16();
+    if have > 0 && code != 206 {
+        have = 0; // 服务端没按断点续传回，只能从头下
+    }
+    if !(200..300).contains(&code) {
+        return Err(format!("HTTP {}", code));
+    }
+    let total = have + resp.content_length().unwrap_or(0);
+    let mut file = if have > 0 {
+        std::fs::OpenOptions::new().append(true).open(path).map_err(|e| e.to_string())?
+    } else {
+        std::fs::File::create(path).map_err(|e| e.to_string())?
+    };
+    let mut stream = resp.bytes_stream();
+    let mut done = have;
+    while let Some(chunk) = stream.next().await {
+        if UPDATE_CANCELLED.load(Ordering::SeqCst) {
+            drop(file);
+            let _ = std::fs::remove_file(path);
+            let _ = app.emit("update-cancelled", serde_json::json!({}));
+            return Ok(DownloadOutcome::Cancelled);
+        }
+        if UPDATE_PAUSED.load(Ordering::SeqCst) {
+            drop(file);
+            let _ = app.emit(
+                "update-progress",
+                serde_json::json!({ "pct": pct_of(done, total), "received": done, "total": total, "paused": true }),
+            );
+            return Ok(DownloadOutcome::Paused);
+        }
+        let chunk = chunk.map_err(|e| format!("下载中断：{}", e))?;
+        use std::io::Write;
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+        done += chunk.len() as u64;
+        let _ = app.emit(
+            "update-progress",
+            serde_json::json!({ "pct": pct_of(done, total), "received": done, "total": total }),
+        );
+    }
+    drop(file);
+    Ok(DownloadOutcome::Done)
+}
+
+/// 解压 + 覆盖安装目录 + 重启。覆盖必须等本进程退出，故交给系统 PowerShell 执行。
+#[cfg(not(target_os = "android"))]
+fn apply_update(app: &tauri::AppHandle, zip_path: &std::path::Path) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let install_dir = exe.parent().ok_or("无法定位安装目录")?.to_path_buf();
+    let exe_name = exe
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "知屿.exe".to_string());
+
+    let staging = std::env::temp_dir().join("zhiyu-update-staging");
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+
+    // 解压交给系统 PowerShell，避免给 Rust 引入 zip 依赖
+    let ps = format!(
+        "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+        zip_path.display(),
+        staging.display()
+    );
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+        .output()
+        .map_err(|e| format!("解压失败：{}", e))?;
+    if !out.status.success() {
+        return Err(format!("解压失败：{}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+
+    // 有的打包方式会在 zip 里多套一层目录
+    let mut src = staging.clone();
+    if !src.join(&exe_name).exists() {
+        if let Ok(rd) = std::fs::read_dir(&src) {
+            let items: Vec<_> = rd.filter_map(|e| e.ok()).collect();
+            if items.len() == 1 && items[0].path().is_dir() {
+                src = items[0].path();
+            }
+        }
+    }
+
+    let log = std::env::temp_dir().join("zhiyu-update.log");
+    // 注意：中文路径要 PowerShell 5.1 正确解析，脚本必须以 UTF-8 BOM 落盘（见下方写文件）
+    let script = format!(
+        "$ErrorActionPreference='SilentlyContinue'\r\n\
+$log='{log}'\r\n\
+\"[$((Get-Date).ToString('s'))] 等待旧进程退出\" | Add-Content $log\r\n\
+for ($i=0; $i -lt 240; $i++) {{ if (-not (Get-Process -Name '{proc}' -ErrorAction SilentlyContinue)) {{ break }}; Start-Sleep -Milliseconds 500 }}\r\n\
+Start-Sleep -Milliseconds 800\r\n\
+\"[$((Get-Date).ToString('s'))] 覆盖安装目录 {dir}\" | Add-Content $log\r\n\
+Copy-Item -Path (Join-Path '{src}' '*') -Destination '{dir}' -Recurse -Force\r\n\
+\"[$((Get-Date).ToString('s'))] 重启\" | Add-Content $log\r\n\
+Start-Process -FilePath (Join-Path '{dir}' '{exe}')\r\n\
+Start-Sleep -Seconds 3\r\n\
+Remove-Item -Recurse -Force '{staging}'\r\n\
+Remove-Item -Force '{zip}'\r\n\
+Remove-Item -Force $PSCommandPath\r\n",
+        log = log.display(),
+        proc = exe_name.trim_end_matches(".exe"),
+        dir = install_dir.display(),
+        src = src.display(),
+        exe = exe_name,
+        staging = staging.display(),
+        zip = zip_path.display(),
+    );
+    let sp = std::env::temp_dir().join("zhiyu-update.ps1");
+    let mut bytes = vec![0xEFu8, 0xBB, 0xBF]; // UTF-8 BOM
+    bytes.extend_from_slice(script.as_bytes());
+    std::fs::write(&sp, bytes).map_err(|e| e.to_string())?;
+
+    std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-File",
+            &sp.to_string_lossy(),
+        ])
+        .spawn()
+        .map_err(|e| format!("启动更新脚本失败：{}", e))?;
+
+    // 给 IPC 回包留出时间再退出，退出后脚本才能覆盖正在运行的文件
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        app2.exit(0);
+    });
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn download_update(_app: tauri::AppHandle, _url: String) -> serde_json::Value {
+    serde_json::json!({ "ok": false, "error": "手机版请到下载页更新" })
+}
+
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+async fn download_update(app: tauri::AppHandle, url: String) -> serde_json::Value {
+    UPDATE_PAUSED.store(false, Ordering::SeqCst);
+    UPDATE_CANCELLED.store(false, Ordering::SeqCst);
+    let zip = std::env::temp_dir().join("zhiyu-update.zip");
+    match download_zip(&app, &url, &zip).await {
+        Ok(DownloadOutcome::Cancelled) => serde_json::json!({ "ok": false, "cancelled": true }),
+        Ok(DownloadOutcome::Paused) => serde_json::json!({ "ok": false, "paused": true }),
+        Ok(DownloadOutcome::Done) => {
+            let _ = app.emit("update-progress", serde_json::json!({ "pct": 100 }));
+            match apply_update(&app, &zip) {
+                Ok(_) => serde_json::json!({ "ok": true }),
+                Err(e) => serde_json::json!({ "ok": false, "error": e }),
+            }
+        }
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
 // ── window.desktop 注入脚本 ──
 fn inject_desktop_script() -> &'static str {
     r#"
@@ -384,12 +594,13 @@ Object.defineProperty(window, 'desktop', {
     isUninstallMode: () => window.__TAURI__.core.invoke('is_uninstall_mode'),
     uninstallApp: () => window.__TAURI__.core.invoke('uninstall_app'),
     checkUpdate: () => window.__TAURI__.core.invoke('check_update'),
-    onUpdateAvailable: () => {},
-    downloadUpdate: () => window.__TAURI__.core.invoke('download_update'),
-    pauseUpdate: () => {},
-    cancelUpdate: () => {},
-    onUpdateProgress: () => {},
-    onUpdateCancelled: () => {},
+    // 以下为真实事件订阅（原来都是空函数，导致更新提示永远弹不出来）
+    onUpdateAvailable: (cb) => window.__TAURI__.event.listen('update-available', (e) => cb(e.payload)),
+    downloadUpdate: (url) => window.__TAURI__.core.invoke('download_update', { url }),
+    pauseUpdate: () => window.__TAURI__.core.invoke('pause_update'),
+    cancelUpdate: () => window.__TAURI__.core.invoke('cancel_update'),
+    onUpdateProgress: (cb) => window.__TAURI__.event.listen('update-progress', (e) => cb(e.payload)),
+    onUpdateCancelled: (cb) => window.__TAURI__.event.listen('update-cancelled', (e) => cb(e.payload)),
   }
 });
 
@@ -519,6 +730,9 @@ pub fn run() {
             is_uninstall_mode,
             uninstall_app,
             check_update,
+            download_update,
+            pause_update,
+            cancel_update,
             open_external
         ])
         .setup(move |app| {

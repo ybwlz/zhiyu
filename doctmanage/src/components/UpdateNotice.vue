@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 
 const show = ref(false)
 const data = ref(null)
@@ -61,15 +61,19 @@ function cancel() {
   window.desktop?.cancelUpdate?.()
 }
 
+let timer = null
 onMounted(() => {
-  if (!window.desktop?.onUpdateAvailable) return
+  if (!window.desktop) return
+  // 手机版不做应用内更新（APK 到下载页手动更新），不弹无用提示
+  if (/Android/i.test(navigator.userAgent)) return
   const dismissed = localStorage.getItem('kb-update-dismissed')
-  window.desktop.onUpdateAvailable((d) => {
+  const offer = (d) => {
     if (d && d.version && d.version !== dismissed) {
       data.value = d
       show.value = true
     }
-  })
+  }
+  window.desktop.onUpdateAvailable?.((d) => offer(d))
   window.desktop.onUpdateProgress?.((v) => {
     if (v && typeof v === 'object') {
       pct.value = Math.round(v.pct || 0)
@@ -81,7 +85,14 @@ onMounted(() => {
     paused.value = false
     pct.value = 0
   })
+  // 启动即自动检测新版本，之后每 6 小时复查一次
+  const check = async () => {
+    try { offer(await window.desktop.checkUpdate?.()) } catch (e) { /* 网络异常忽略 */ }
+  }
+  check()
+  timer = setInterval(check, 6 * 60 * 60 * 1000)
 })
+onUnmounted(() => { if (timer) clearInterval(timer) })
 </script>
 
 <style scoped>
