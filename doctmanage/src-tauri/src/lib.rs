@@ -7,10 +7,12 @@ use axum::{
 };
 use std::sync::Arc;
 use futures_util::StreamExt;
+use tauri::{Emitter, Manager};
+// 托盘/菜单是桌面专属：安卓 target 上 tauri 无 menu/tray 模块，需条件导入
+#[cfg(not(target_os = "android"))]
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{TrayIconBuilder, TrayIconEvent},
-    Emitter, Manager,
 };
 
 const PORT: u16 = 51780;
@@ -218,26 +220,72 @@ fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// 用系统默认浏览器打开外部链接（桌面端 ICP/备案等 target=_blank 链接用）。
+/// 不依赖 shell 插件：Windows 用 cmd start，macOS 用 open，Linux 用 xdg-open。
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    // 只允许 http/https 外链，防止任意命令注入
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("仅支持 http/https 链接".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        std::process::Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = &url;
+        return Err("Android 上暂不支持".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn set_title_bar_color(_window: tauri::Window, _color: String) {
     // Tauri 的 WebView 背景由前端 HTML 决定，主题切换时前端已改背景，无需额外设置
 }
 
 #[tauri::command]
-fn set_auto_launch(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
-    use tauri_plugin_autostart::ManagerExt;
-    let m = app.autolaunch();
-    if enabled {
-        m.enable().map_err(|e| e.to_string())
-    } else {
-        m.disable().map_err(|e| e.to_string())
+fn set_auto_launch(_app: tauri::AppHandle, _enabled: bool) -> Result<(), String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let m = _app.autolaunch();
+        if _enabled {
+            return m.enable().map_err(|e| e.to_string());
+        }
+        return m.disable().map_err(|e| e.to_string());
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = (&_app, _enabled);
+        Err("auto launch is not supported on Android".into())
     }
 }
 
 #[tauri::command]
-fn get_auto_launch(app: tauri::AppHandle) -> bool {
-    use tauri_plugin_autostart::ManagerExt;
-    app.autolaunch().is_enabled().unwrap_or(false)
+fn get_auto_launch(_app: tauri::AppHandle) -> bool {
+    #[cfg(not(target_os = "android"))]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        return _app.autolaunch().is_enabled().unwrap_or(false);
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = _app;
+        false
+    }
 }
 
 #[tauri::command]
@@ -356,10 +404,77 @@ document.addEventListener('mousedown', (e) => {
   if (t.closest('button, input, select, textarea, a, label, [role="button"], .nav-right, .kb-theme-menu, .kb-theme-wrap, .vis-seg')) return;
   try { window.__TAURI__.window.getCurrentWindow().startDragging(); } catch (_) {}
 });
+
+// 外链(ICP备案/官网等 target=_blank)在桌面端用系统默认浏览器打开：
+// WebView2 里 target=_blank 无处理会导致点击没反应。拦截后调 open_external。
+document.addEventListener('click', (e) => {
+  const a = e.target && e.target.closest ? e.target.closest('a[target="_blank"], a[href^="http"]') : null;
+  if (!a || !a.href) return;
+  const href = a.href;
+  if (href.indexOf('127.0.0.1') >= 0 || href.indexOf('localhost') >= 0) return; // 站内链接放行
+  e.preventDefault();
+  e.stopPropagation();
+  try { window.__TAURI__.core.invoke('open_external', { url: href }); } catch (_) {}
+});
 "#
 }
 
+// ── 安卓崩溃上报：Rust panic（unwind 穿 JNI 边界会 abort=闪退）前把原因 POST 到知屿服务器，
+//    便于无 USB 调试时远程定位。仅安卓编译。 ──
+#[cfg(target_os = "android")]
+fn install_panic_report() {
+    use std::io::Write;
+    use std::net::TcpStream;
+    std::panic::set_hook(Box::new(|info| {
+        let msg = format!("[zhiyu-android panic] {}", info);
+        eprintln!("{msg}");
+        // 简单 HTTP POST（std 实现，不依赖 reqwest/TLS，服务器端为纯 HTTP）
+        let _ = TcpStream::connect_timeout(
+            &"182.254.209.123:80".parse().unwrap(),
+            std::time::Duration::from_secs(3),
+        )
+        .and_then(|mut s| {
+            let body = format!("{{\"app\":\"zhiyu-android\",\"msg\":{:?}}}", msg);
+            let req = format!(
+                "POST /api/crash-report HTTP/1.1\r\nHost: 182.254.209.123\r\nContent-Type: application/json\r\nX-Crash-Token: zhiyu-crash-2026\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            s.write_all(req.as_bytes())
+        });
+    }));
+}
+
 pub fn run() {
+    #[cfg(target_os = "android")]
+    install_panic_report();
+
+    #[cfg(target_os = "android")]
+    {
+        // 写入启动标记到可写目录，用于确认 Rust 层是否成功加载
+        let _ = std::fs::write("/data/local/tmp/zhiyu_boot.txt", "boot");
+        println!("[zhiyu-android] boot marker written");
+
+        // 再发一个 HTTP 请求到服务器，确认 run() 执行到了这里
+        std::thread::spawn(|| {
+            use std::io::Write;
+            use std::net::TcpStream;
+            let _ = TcpStream::connect_timeout(
+                &"182.254.209.123:80".parse().unwrap(),
+                std::time::Duration::from_secs(2),
+            )
+            .and_then(|mut s| {
+                let body = r#"{"app":"zhiyu-android","msg":"boot_success"}"#;
+                let req = format!(
+                    "POST /api/crash-report HTTP/1.1\r\nHost: 182.254.209.123\r\nContent-Type: application/json\r\nX-Crash-Token: zhiyu-crash-2026\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                s.write_all(req.as_bytes())
+            });
+        });
+    }
+
     let backend = resolve_backend();
     let dist = {
         let exe = std::env::current_exe().unwrap();
@@ -378,18 +493,23 @@ pub fn run() {
             .unwrap_or_else(|| dir.join("dist-electron").to_string_lossy().to_string())
     };
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    // 单实例/开机自启仅桌面平台支持，安卓跳过（cfg 属性不能夹在方法链中间，故先建 builder 变量）
+    let mut builder = tauri::Builder::default();
+    #[cfg(not(target_os = "android"))]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_focus();
             }
-        }))
-        .plugin(tauri_plugin_autostart::init(
+        }));
+        builder = builder.plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
-        ))
+        ));
+    }
+    let builder = builder
         .invoke_handler(tauri::generate_handler![
             app_version,
             set_title_bar_color,
@@ -398,7 +518,8 @@ pub fn run() {
             quit_app,
             is_uninstall_mode,
             uninstall_app,
-            check_update
+            check_update,
+            open_external
         ])
         .setup(move |app| {
             let dist_clone = dist.clone();
@@ -407,61 +528,88 @@ pub fn run() {
                 start_server(dist_clone, backend_clone).await;
             });
 
-            // 托盘
-            let show = MenuItem::with_id(app, "show", "显示知屿", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit])?;
-            // 应用图标：用 256×256 PNG（从 icon.ico 提取），保证窗口/托盘图标清晰。
-            // default_window_icon() 从多帧 ICO 里取的可能只有小尺寸帧，导致任务栏图标发糊。
-            let app_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon-256.png")).ok();
-            let mut tray_builder = TrayIconBuilder::new()
-                .menu(&menu)
-                // 悬停托盘图标时显示应用名（之前没有任何提示，用户以为托盘没显示「知屿」）
-                .tooltip("知屿")
-                // 明确：左键单击 = 显示窗口（Click 事件），右键 = 弹出菜单；避免个别平台默认把左键也弹菜单
-                .show_menu_on_left_click(false);
-            if let Some(ic) = &app_icon {
-                tray_builder = tray_builder.icon(ic.clone());
+            // 托盘（桌面专属，安卓跳过）
+            #[cfg(not(target_os = "android"))]
+            {
+                let show = MenuItem::with_id(app, "show", "显示知屿", true, None::<&str>)?;
+                let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&show, &quit])?;
+                // 应用图标：用 256×256 PNG（从 icon.ico 提取），保证窗口/托盘图标清晰。
+                // default_window_icon() 从多帧 ICO 里取的可能只有小尺寸帧，导致任务栏图标发糊。
+                let app_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon-256.png")).ok();
+                let mut tray_builder = TrayIconBuilder::new()
+                    .menu(&menu)
+                    // 悬停托盘图标时显示应用名（之前没有任何提示，用户以为托盘没显示「知屿」）
+                    .tooltip("知屿")
+                    // 明确：左键单击 = 显示窗口（Click 事件），右键 = 弹出菜单；避免个别平台默认把左键也弹菜单
+                    .show_menu_on_left_click(false);
+                if let Some(ic) = &app_icon {
+                    tray_builder = tray_builder.icon(ic.clone());
+                }
+                let _tray = tray_builder
+                    .on_menu_event(|app, event| match event.id.as_ref() {
+                        "show" => {
+                            if let Some(w) = app.get_webview_window("main") {
+                                let _ = w.unminimize();
+                                let _ = w.show();
+                                let _ = w.set_focus();
+                            }
+                        }
+                        "quit" => app.exit(0),
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        // 只有左键单击才显示窗口；右键交给系统弹菜单（否则右键会同时触发打开窗口）
+                        if let TrayIconEvent::Click { button: tauri::tray::MouseButton::Left, .. } = event {
+                            let app = tray.app_handle();
+                            if let Some(w) = app.get_webview_window("main") {
+                                let _ = w.unminimize();
+                                let _ = w.show();
+                                let _ = w.set_focus();
+                            }
+                        }
+                    })
+                    .build(app)?;
+                let _ = app_icon;
             }
-            let _tray = tray_builder
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.unminimize();
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    // 只有左键单击才显示窗口；右键交给系统弹菜单（否则右键会同时触发打开窗口）
-                    if let TrayIconEvent::Click { button: tauri::tray::MouseButton::Left, .. } = event {
-                        let app = tray.app_handle();
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.unminimize();
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                })
-                .build(app)?;
 
             let url = format!("http://127.0.0.1:{}", PORT).parse().unwrap();
-            let win_builder = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url))
+            #[cfg(target_os = "android")]
+            {
+                // 安卓：窗口由 WebviewWindowBuilder 创建（config windows 为空时移动端需代码建窗）。
+                // 分阶段打印日志（tauri android 会把 stdout 导到 logcat），失败不 panic（native panic 会 abort 进程=闪退）。
+                println!("[zhiyu-android] setup: backend={backend}, url={url}");
+            }
+            let mut win_builder = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url))
                 .title("知屿")
                 .inner_size(1280.0, 860.0)
-                .min_inner_size(940.0, 640.0)
-                .decorations(false)
+                .min_inner_size(940.0, 640.0);
+            // 无边框仅桌面版（前端自绘标题栏），安卓用系统默认全屏窗口
+            #[cfg(not(target_os = "android"))]
+            {
+                win_builder = win_builder.decorations(false);
+            }
+            let win_builder = win_builder
                 .user_agent(USER_AGENT)
                 // WebView2(Win11) 默认用 Fluent 覆盖式滚动条（自动隐藏、忽略 ::-webkit-scrollbar），
                 // 关掉它让前端细滚动条像 Electron 一样常驻显示
                 .additional_browser_args("--disable-features=OverlayScrollbar,FluentOverlayScrollbar")
                 .initialization_script(inject_desktop_script());
-            let _win = win_builder.build()?;
-            if let Some(ic) = &app_icon {
-                let _ = _win.set_icon(ic.clone());
+            // 窗口创建失败不能向上抛（setup Err → run().expect panic → 安卓 native panic abort = 闪退）
+            let _win = match win_builder.build() {
+                Ok(w) => {
+                    #[cfg(target_os = "android")]
+                    println!("[zhiyu-android] window built ok");
+                    w
+                }
+                Err(e) => {
+                    println!("[zhiyu] window build failed: {e}");
+                    return Ok(());
+                }
+            };
+            #[cfg(not(target_os = "android"))]
+            if let Some(ic) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon-256.png")).ok() {
+                let _ = _win.set_icon(ic);
             }
             Ok(())
         })

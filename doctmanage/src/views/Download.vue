@@ -39,10 +39,10 @@
         </a>
       </div>
       <p class="dl-hint desktop-only">安装版走安装向导（自动创建桌面快捷方式）；绿色版解压即用</p>
-      <!-- 移动端提示：不提供客户端下载，引导用网页版 -->
+      <!-- 移动端提示：引导安卓 APK（下方有独立安卓下载区） -->
       <div class="dl-mobile-tip">
-        📱 移动端无需下载客户端<br />
-        直接用浏览器访问网页版即可，功能与桌面版完全一致。
+        📱 手机用户请往下看「安卓版下载」区，<br />
+        下载 Android APK 即可安装使用（或直接用浏览器访问网页版）。
       </div>
     </div>
 
@@ -96,12 +96,26 @@
       <pre class="dl-code">{ "backend": "http://182.254.209.123" }</pre>
       <p class="dl-text">改成本地地址 <code>http://localhost:5000</code> 即可连接本地调试后端。</p>
     </div>
+
+    <!-- 安卓版下载入口（开发测试版） -->
+    <div class="dl-steps" v-if="!isDesktop">
+      <h3 class="dl-sec-title">📱 安卓版（测试版）</h3>
+      <div class="dl-card android-card">
+        <h2 class="dl-name">知屿 · Android</h2>
+        <p class="dl-meta">开发测试版 · 9MB · 大部分功能仍在打磨中</p>
+        <div class="dl-btns">
+          <a class="dl-btn" :href="androidUrl" download>⬇ 下载安卓 APK</a>
+        </div>
+        <p class="dl-hint">安装时如提示「来自未知来源」，点击允许即可（这是未上架商店的测试包）。数据与网页版/桌面版互通。</p>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-const setupUrl = 'http://182.254.209.123/downloads/知屿安装器.exe'
-const zipUrl = 'http://182.254.209.123/downloads/zhiyu-win32-x64.zip'
+const setupUrl = 'https://www.zhiyur.cn/downloads/知屿安装器.exe'
+const zipUrl = 'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip'
+const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android-debug.apk'
 // Electron 桌面版：隐藏下载入口，显示已安装提示
 const isDesktop = typeof document !== 'undefined' && document.documentElement.classList.contains('desktop-electron')
 // 智能应用控制关闭步骤（图片来自 public/sacl-guide/）

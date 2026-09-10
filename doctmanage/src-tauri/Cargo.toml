@@ -13,12 +13,17 @@ tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.12", features = ["json", "stream"] }
+# 关掉默认 TLS 后端（default-tls → 安卓交叉编译需 openssl C 库，编不过）。
+# 知屿后端为明文 HTTP，无需 TLS；桌面版同理不受影响。
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "charset"] }
 tokio = { version = "1", features = ["full"] }
 axum = "0.7"
 tower-http = { version = "0.5", features = ["fs"] }
 futures-util = "0.3"
-zip = "2"
+
+[lib]
+# Android/iOS 需要产出动态库（.so）供 Java/Kotlin 壳加载；rlib 供桌面二进制链接
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
