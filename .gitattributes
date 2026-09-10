@@ -1,0 +1,7 @@
+# Windows 批处理文件必须保持 CRLF 换行。
+# cmd.exe 解析 LF-only 的批处理时会吃掉每行开头的若干字符：
+#   windres resource.rc ...  ->  被当成 "source.rc ..."（找不到命令）
+#   g++ main.cpp ...         ->  被当成 "pp ..."
+# 结果脚本照常打印 DONE、却根本不产出 exe（installer-cpp/build.bat 就踩过这个坑）。
+*.bat text eol=crlf
+*.cmd text eol=crlf
