@@ -23,8 +23,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # documentpl
 DL = "/www/wwwroot/zhiyu/downloads"
 DESKTOP_ZIP = DL + "/zhiyu-win32-x64.zip"
 VERSION_JSON = DL + "/version.json"
-# 更新清单里的下载地址（走域名 HTTPS；旧客户端里写的是 IP http，两种都可用）
-DOWNLOAD_URL = "https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip"
+# 更新清单里的下载地址：与桌面端 UPDATE_URL 同理，必须走明文 HTTP 直连 IP ——
+# 客户端 reqwest 没编 TLS（为安卓交叉编译关掉），https 下载必然失败；域名走 http 会被 301 到 https。
+DOWNLOAD_URL = "http://182.254.209.123/downloads/zhiyu-win32-x64.zip"
 
 CHUNK = 8 * 1024 * 1024
 

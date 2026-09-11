@@ -17,14 +17,37 @@ use tauri::{
 
 const PORT: u16 = 51780;
 const DEFAULT_BACKEND: &str = "http://182.254.209.123";
-// 更新清单（version.json）走域名 HTTPS；旧版客户端里写的是 IP http，两种地址都仍可用
-const UPDATE_URL: &str = "https://www.zhiyur.cn/downloads/version.json";
+// 更新清单（version.json）必须走**明文 HTTP 直连 IP**：本 crate 的 reqwest 为安卓交叉编译
+// 关掉了全部 TLS 后端（见 Cargo.toml），客户端发 https 请求必然失败，而 check_update() 用
+// `.ok()?` 把错误静默吞成 None —— 用户侧表现就是"永远不提示更新"（1.12.1 及更早都是这个毛病，
+// 线上 nginx 日志里 version.json 命中数为 0 即证据）。域名走 http 会被 nginx 301 到 https，
+// 同样取不到，故直连 IP。将来若给 reqwest 启用 rustls-tls，可换回域名 https。
+const UPDATE_URL: &str = "http://182.254.209.123/downloads/version.json";
 
 // 前端靠 navigator.userAgent.includes('Electron') 判断桌面模式（决定是否显示 -□× 窗口按钮、
 // 隐藏下载按钮、把导航栏当标题栏）。Tauri 用 WebView2，UA 里没有 Electron，故这里补上，
 // 让前端零改动就按桌面版渲染（与 Electron 版行为完全一致）。
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-(KHTML, like Gecko) zhiyu/1.12.1 Chrome/131.0.0.0 Electron/33.0.0 Safari/537.36";
+(KHTML, like Gecko) zhiyu/1.12.2 Chrome/131.0.0.0 Electron/33.0.0 Safari/537.36";
+
+// ── 静默启动控制台子进程 ──
+/// main.rs 里 release 版是 `windows_subsystem = "windows"`，即纯 GUI 进程、自己不挂控制台。
+/// Windows 的规则是：无控制台的进程去启动**控制台子系统程序**（cmd.exe / powershell.exe /
+/// taskkill / reg 等），如果没显式传 CREATE_NO_WINDOW，系统就会给子进程**新分配一个控制台
+/// 窗口**——子进程干完活立刻退出，用户看到的就是"终端弹窗闪一瞬间"。
+/// 页脚点备案号（open_external 走 cmd /C start）、点卸载、更新解压/重启都会触发。
+/// 这里统一加标志位，等价于 Electron 那边的 `windowsHide: true`。
+/// 非 Windows 平台原样返回（macOS/Linux 不存在这个问题）。
+#[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
+fn no_console_window(mut cmd: std::process::Command) -> std::process::Command {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
 
 // ── 后端地址 ──
 fn resolve_backend() -> String {
@@ -223,6 +246,7 @@ fn app_version() -> String {
 
 /// 用系统默认浏览器打开外部链接（桌面端 ICP/备案等 target=_blank 链接用）。
 /// 不依赖 shell 插件：Windows 用 cmd start，macOS 用 open，Linux 用 xdg-open。
+/// 注意：Windows 分支必须带 CREATE_NO_WINDOW，否则每次点外链都会闪一下终端黑框。
 #[tauri::command]
 fn open_external(url: String) -> Result<(), String> {
     // 只允许 http/https 外链，防止任意命令注入
@@ -231,7 +255,7 @@ fn open_external(url: String) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd")
+        no_console_window(std::process::Command::new("cmd"))
             .args(["/C", "start", "", &url])
             .spawn()
             .map_err(|e| e.to_string())?;
@@ -306,16 +330,18 @@ fn uninstall_app(app: tauri::AppHandle) {
         let _ = app_emit.emit("uninstall-progress", serde_json::json!({ "pct": pct, "msg": msg }));
     };
     emit(5, "正在结束知屿进程…");
-    let _ = std::process::Command::new("taskkill").args(["/f", "/im", "知屿.exe"]).output();
+    let _ = no_console_window(std::process::Command::new("taskkill"))
+        .args(["/f", "/im", "知屿.exe"])
+        .output();
     std::thread::sleep(std::time::Duration::from_millis(700));
     emit(30, "正在删除桌面快捷方式…");
-    let _ = std::process::Command::new("reg")
+    let _ = no_console_window(std::process::Command::new("reg"))
         .args(["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\知屿", "/f"])
         .output();
-    let _ = std::process::Command::new("reg")
+    let _ = no_console_window(std::process::Command::new("reg"))
         .args(["delete", r"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\知屿", "/f"])
         .output();
-    let _ = std::process::Command::new("reg")
+    let _ = no_console_window(std::process::Command::new("reg"))
         .args(["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "知屿", "/f"])
         .output();
     emit(50, "正在清理注册表…");
@@ -331,7 +357,9 @@ fn uninstall_app(app: tauri::AppHandle) {
             let tmp = std::env::temp_dir();
             let bp = tmp.join(format!("zhiyu-uninst-{}.bat", std::process::id()));
             let _ = std::fs::write(&bp, bat.as_bytes());
-            let _ = std::process::Command::new("cmd").args(["/c", &bp.to_string_lossy()]).spawn();
+            let _ = no_console_window(std::process::Command::new("cmd"))
+                .args(["/c", &bp.to_string_lossy()])
+                .spawn();
         }
     }
     emit(100, "卸载完成");
@@ -479,7 +507,7 @@ fn apply_update(app: &tauri::AppHandle, zip_path: &std::path::Path) -> Result<()
         zip_path.display(),
         staging.display()
     );
-    let out = std::process::Command::new("powershell")
+    let out = no_console_window(std::process::Command::new("powershell"))
         .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
         .output()
         .map_err(|e| format!("解压失败：{}", e))?;
@@ -527,7 +555,7 @@ Remove-Item -Force $PSCommandPath\r\n",
     bytes.extend_from_slice(script.as_bytes());
     std::fs::write(&sp, bytes).map_err(|e| e.to_string())?;
 
-    std::process::Command::new("powershell")
+    no_console_window(std::process::Command::new("powershell"))
         .args([
             "-NoProfile",
             "-ExecutionPolicy",
