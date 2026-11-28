@@ -3,6 +3,8 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useRoute } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
+import AppShell from '@/components/AppShell.vue'
+import { isAppShell } from '@/utils/env.js'
 import MobileHeader from '@/components/MobileHeader.vue'
 import MobileTabBar from '@/components/MobileTabBar.vue'
 import CaptureSheet from '@/components/CaptureSheet.vue'
@@ -45,6 +47,9 @@ onUnmounted(() => {
 const isAiPage = computed(() => route.path === '/zhiyu/ai')
 // 应用层（/zhiyu/*）：官网层即使已登录也不挂应用底栏/采集
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
+// 桌面网页版的应用壳：左侧分组导航（不含总览），只在网页版用；
+// 客户端（Tauri）与移动端保持原样，避免动到桌面/手机的既有布局
+const isWebAppShell = computed(() => !isMobile.value && !isAiPage.value && isAppLayer.value && !isAppShell())
 
 // ── 卸载模式（双击 知屿卸载.exe / --uninstall 启动）：进度条卸载 ──
 const showUninstall = ref(false)
@@ -78,14 +83,20 @@ onMounted(async () => {
     <MinimalBackground v-else />
   </Transition>
 
-  <!-- 桌面端顶部导航；移动端由 MobileHeader 接管（见 script 里的 isMobile）
+  <!-- 桌面端顶部导航；应用层（网页版）改用左侧应用壳，不再挂顶栏；
+       移动端由 MobileHeader 接管（见 script 里的 isMobile）
        AI 独立页（/ai）是整屏页面：不显示任何全局导航栏 -->
-  <NavBar v-if="!isMobile && !isAiPage" />
+  <NavBar v-if="!isMobile && !isAiPage && !isWebAppShell" />
   <MobileHeader v-if="isMobile && !isAiPage" />
+
+  <!-- 桌面网页版应用壳：左侧导航 + 内容区（总览不在导航里，点 logo 回今日简报） -->
+  <AppShell v-if="isWebAppShell">
+    <router-view />
+  </AppShell>
 
   <!-- AI 独立页：必须渲染路由（AiPage 里是 full-page 的 AIAssistant）；
        之前 v-if 掉了 router-view 导致整页只剩背景 = 白屏 -->
-  <div v-if="!isAiPage" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer }">
+  <div v-else-if="!isAiPage" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer }">
     <router-view />
   </div>
   <router-view v-else />
