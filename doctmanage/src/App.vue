@@ -1,17 +1,18 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useRoute } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
 import AppShell from '@/components/AppShell.vue'
 import { isAppShell } from '@/utils/env.js'
+import { themeState, applyTheme } from '@/utils/theme.js'
 import MobileHeader from '@/components/MobileHeader.vue'
 import MobileTabBar from '@/components/MobileTabBar.vue'
 import CaptureSheet from '@/components/CaptureSheet.vue'
-import { themeState } from '@/utils/theme.js'
 import StarfieldBackground from '@/components/StarfieldBackground.vue'
 import SkyBackground from '@/components/SkyBackground.vue'
 import MinimalBackground from '@/components/MinimalBackground.vue'
+import PaperBackground from '@/components/PaperBackground.vue'
 import AIAssistant from '@/components/AIAssistant.vue'
 import ToolBall from '@/components/ToolBall.vue'
 import WindowControls from '@/components/WindowControls.vue'
@@ -51,7 +52,18 @@ const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWi
 // 客户端（Tauri）与移动端保持原样，避免动到桌面/手机的既有布局
 const isWebAppShell = computed(() => !isMobile.value && !isAiPage.value && isAppLayer.value && !isAppShell())
 
-// ── 卸载模式（双击 知屿卸载.exe / --uninstall 启动）：进度条卸载 ──
+// ── 应用层主题守卫：进 /zhiyu/* 自动切暖纸（应用像应用），回官网恢复原主题 ──
+// 只跟路由走：登录直进应用、点 logo 回简报都经过这里；用户在设置里手动换主题
+// 不会被守卫打断（守卫只在进出应用层时触发一次）
+let themeBeforeApp = themeState.id === 'paper' ? 'sky' : themeState.id
+watch(isAppLayer, (inApp) => {
+  if (inApp) {
+    if (themeState.id !== 'paper') themeBeforeApp = themeState.id
+    applyTheme('paper')
+  } else if (themeState.id === 'paper') {
+    applyTheme(themeBeforeApp)
+  }
+}, { immediate: true })
 const showUninstall = ref(false)
 const uninstPct = ref(0)
 const uninstMsg = ref('准备卸载…')
@@ -80,6 +92,7 @@ onMounted(async () => {
   <Transition name="bg-fade" mode="out-in">
     <StarfieldBackground v-if="themeState.id === 'starlight'" />
     <SkyBackground v-else-if="themeState.id === 'sky'" />
+    <PaperBackground v-else-if="themeState.id === 'paper'" />
     <MinimalBackground v-else />
   </Transition>
 

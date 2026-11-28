@@ -87,7 +87,7 @@ export default {
   box-sizing: border-box;
   border-radius: 50%;
   border: 2.5px solid #fff;              /* 最外圈白色（缩小一倍） */
-  background: linear-gradient(135deg, #06b6d4, #3b82f6);
+  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   display: flex; align-items: center; justify-content: center;
   color: #fff; font-size: 24px; font-weight: 800; letter-spacing: 0;

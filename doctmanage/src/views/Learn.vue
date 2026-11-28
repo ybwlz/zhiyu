@@ -10,7 +10,7 @@
     </header>
 
     <section class="dg-sec">
-      <h2 class="dg-h">✍️ 今日一问</h2>
+      <h2 class="dg-h"><AppIcon name="pen" />今日一问</h2>
       <div v-if="dailyQ" class="dg-card dg-q" @click="go('/zhiyu/daily')">
         <p class="dg-q-title">{{ dailyQ.title }}</p>
         <p class="dg-meta">{{ dailyQ.answer_count || 0 }} 人已回答 · 去回答 →</p>
@@ -19,7 +19,7 @@
     </section>
 
     <section class="dg-sec">
-      <h2 class="dg-h">📖 继续阅读</h2>
+      <h2 class="dg-h"><AppIcon name="book-open" />继续阅读</h2>
       <div v-if="lastRead" class="dg-card" @click="openDoc(lastRead)">
         <p class="dg-row-title">{{ lastRead.title }}</p>
         <p class="dg-meta">上次读到这里 · 打开 →</p>
@@ -28,7 +28,7 @@
     </section>
 
     <section class="dg-sec">
-      <h2 class="dg-h">🕒 最近更新</h2>
+      <h2 class="dg-h"><AppIcon name="clock" />最近更新</h2>
       <div v-if="recentUpdates.length" class="dg-list">
         <div
           v-for="n in recentUpdates"
@@ -58,6 +58,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/components/AppIcon.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -119,11 +120,12 @@ onMounted(loadAll)
 }
 .dg-head { margin-bottom: 30px; }
 .dg-date { margin: 0 0 6px; font-size: 13px; color: var(--text2); }
-.dg-title { margin: 0 0 6px; font-size: 30px; font-weight: 800; color: var(--text1); }
+.dg-title { margin: 0 0 6px; font-size: 32px; font-weight: 800; color: var(--text1); font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif); letter-spacing: .02em; }
 .dg-sub { margin: 0; font-size: 14px; color: var(--text2); }
 
 .dg-sec { margin-bottom: 30px; }
-.dg-h { margin: 0 0 12px; font-size: 15px; font-weight: 700; color: var(--text1); }
+.dg-h { margin: 0 0 12px; font-size: 16px; font-weight: 700; color: var(--text1); font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif); display: flex; align-items: center; gap: 8px; }
+.dg-h .app-ic { width: 17px; height: 17px; color: var(--brand-1); }
 .dg-card {
   border: 1px solid var(--border); border-radius: 16px;
   background: var(--btn-bg); padding: 20px 22px; cursor: pointer;

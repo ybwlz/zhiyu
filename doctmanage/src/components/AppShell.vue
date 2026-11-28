@@ -16,7 +16,7 @@
             :to="it.to"
             class="as-item"
             :class="{ on: isActive(it) }"
-          ><span class="as-ic">{{ it.icon }}</span>{{ it.label }}</router-link>
+          ><span class="as-ic"><AppIcon :name="it.icon" /></span>{{ it.label }}</router-link>
         </div>
       </nav>
       <div class="as-foot">
@@ -26,14 +26,14 @@
           :to="it.to"
           class="as-item"
           :class="{ on: isActive(it) }"
-        ><span class="as-ic">{{ it.icon }}</span>{{ it.label }}</router-link>
+        ><span class="as-ic"><AppIcon :name="it.icon" /></span>{{ it.label }}</router-link>
         <router-link
           v-if="isAdmin"
           to="/zhiyu/admin-panel"
           class="as-item"
           :class="{ on: route.path.startsWith('/zhiyu/admin-panel') }"
-        ><span class="as-ic">🛠</span>管理后台</router-link>
-        <button class="as-write" type="button" @click="go('/zhiyu/edit')">✏️ 写笔记</button>
+        ><span class="as-ic"><AppIcon name="settings" /></span>管理后台</router-link>
+        <button class="as-write" type="button" @click="go('/zhiyu/edit')"><AppIcon name="pen" />写笔记</button>
       </div>
     </aside>
     <main class="as-main"><slot /></main>
@@ -44,6 +44,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/components/AppIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -59,25 +60,25 @@ const groups = [
   {
     label: '内容',
     items: [
-      { icon: '🗂', label: '阅览室', to: '/zhiyu/docs' },
-      { icon: '🌐', label: '笔记广场', to: '/zhiyu/notes' },
-      { icon: '📚', label: '书房', to: '/zhiyu/admin' },
+      { icon: 'folder', label: '阅览室', to: '/zhiyu/docs' },
+      { icon: 'globe', label: '笔记广场', to: '/zhiyu/notes' },
+      { icon: 'book', label: '书房', to: '/zhiyu/admin' },
     ],
   },
   {
     label: '学习',
     items: [
-      { icon: '🔁', label: '复习', to: '/zhiyu/review' },
-      { icon: '⭐', label: '收藏', to: '/zhiyu/user/favorites' },
-      { icon: '❓', label: '每日一问', to: '/zhiyu/daily' },
-      { icon: '💬', label: '知屿话题', to: '/zhiyu/topics' },
+      { icon: 'refresh', label: '复习', to: '/zhiyu/review' },
+      { icon: 'star', label: '收藏', to: '/zhiyu/user/favorites' },
+      { icon: 'help', label: '每日一问', to: '/zhiyu/daily' },
+      { icon: 'chat', label: '知屿话题', to: '/zhiyu/topics' },
     ],
   },
 ]
 const footItems = computed(() => [
-  { icon: '🕒', label: '修改记录', to: '/zhiyu/activity' },
-  { icon: '🪙', label: '商城', to: '/zhiyu/mall' },
-  { icon: '👤', label: '我的', to: mePath.value },
+  { icon: 'clock', label: '修改记录', to: '/zhiyu/activity' },
+  { icon: 'bag', label: '商城', to: '/zhiyu/mall' },
+  { icon: 'user', label: '我的', to: mePath.value },
 ])
 
 function isActive(it) {
@@ -115,6 +116,7 @@ const go = (p) => router.push(p)
 .as-logo {
   font-size: 21px; font-weight: 800; letter-spacing: .06em;
   color: var(--text1);
+  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
 }
 .as-nav { display: flex; flex-direction: column; gap: 18px; flex: 1; }
 .as-group-label {
@@ -138,7 +140,8 @@ const go = (p) => router.push(p)
   position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px;
   border-radius: 0 3px 3px 0; background: var(--brand-1);
 }
-.as-ic { font-size: 15px; width: 20px; text-align: center; flex-shrink: 0; }
+.as-ic { width: 20px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: inherit; }
+.as-ic .app-ic { width: 17px; height: 17px; }
 .as-foot {
   margin-top: 16px; padding-top: 12px;
   border-top: 1px solid var(--border);
@@ -148,6 +151,8 @@ const go = (p) => router.push(p)
   margin-top: 10px; width: 100%; padding: 10px; border: none; border-radius: 10px;
   color: #fff; font-weight: 700; font-size: 13px; cursor: pointer;
   background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
+  display: flex; align-items: center; justify-content: center; gap: 7px;
 }
+.as-write .app-ic { width: 15px; height: 15px; }
 .as-main { flex: 1; min-width: 0; margin-left: 232px; }
 </style>

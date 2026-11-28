@@ -112,7 +112,8 @@ const showMenuDrawer = ref(false)
 // ═══════════ 阅览室（工作台）改造 ═══════════
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import AppIcon from '@/components/AppIcon.vue'
 const auth = useAuthStore()
 const roomIds = ref(new Set())
 const roomLoading = ref(false)
@@ -182,6 +183,14 @@ const ctxActions = computed(() => {
   // 阅览室只放书房里选进来的笔记：这里只有移出 + 打开
   if (roomIds.value.has(doc.id)) {
     acts.push({ label: '📤 移出阅览室', fn: moveOutRoom })
+  }
+  // 自己的笔记：移至文件夹（平铺，子文件夹标「父 / 子」）
+  if (isMyDoc(doc)) {
+    for (const f of folderFlat.value) {
+      if (doc.folder_id === f.id) continue
+      acts.push({ label: '📁 移至「' + folderPathName(f) + '」', fn: () => moveDocToFolder(doc, f.id) })
+    }
+    if (doc.folder_id) acts.push({ label: '📁 移出文件夹', fn: () => moveDocToFolder(doc, null) })
   }
   acts.push({ label: '🔗 打开笔记', fn: () => { selectDoc(doc); closeCtxMenu() } })
   return acts
@@ -380,19 +389,119 @@ watch(() => route.params.key, async (key) => {
   window.scrollTo({ top: 0, behavior: 'instant' })
 })
 
-// --- 分组逻辑 (侧边栏)：只按实际笔记的科目分组，没有笔记的分组不显示 ---
-const grouped = computed(() => {
-  const map = new Map()
-  for (const d of sidebarDocs.value) {
-    if (searchText.value && !(d.title || '').includes(searchText.value)) continue
-    const k = d.type || '未分类'
-    if (!map.has(k)) map.set(k, [])
-    map.get(k).push(d)
+// ── 文件夹（P1）：阅览室按文件夹分组，像笔记应用一样 ──
+// 后端：GET /api/folders 嵌套树；POST / PATCH / DELETE /api/folders/:id；
+// POST /api/docs/:id/move {folder_id}。文件夹只归属自己的笔记；
+// 别人的笔记（广场加入阅览室的引用）归入「他人的笔记」，不能移文件夹。
+const folders = ref([]) // 嵌套树
+const loadFolders = async () => {
+  if (!auth.isLogin) { folders.value = []; return }
+  try {
+    const res = await api.get('/folders')
+    folders.value = Array.isArray(res.data) ? res.data : []
+  } catch (e) { folders.value = [] }
+}
+watch(() => auth.isLogin, (v) => { if (v) loadFolders() }, { immediate: true })
+const folderFlat = computed(() => {
+  const out = []
+  const walk = (nodes, depth) => {
+    for (const n of nodes || []) {
+      out.push({ ...n, depth })
+      walk(n.children, depth + 1)
+    }
   }
-  const entries = Array.from(map.entries()).map(([k, v]) => ({ type: k, items: v }))
-  const filtered = filterType.value ? entries.filter((e) => e.type === filterType.value) : entries
-  return filtered.filter(e => e.items.length > 0)
+  walk(folders.value, 0)
+  return out
 })
+const folderById = computed(() => {
+  const m = new Map()
+  for (const f of folderFlat.value) m.set(f.id, f)
+  return m
+})
+const folderPathName = (f) => {
+  const parts = [f.name]
+  let cur = f
+  while (cur.parent_id && folderById.value.get(cur.parent_id)) {
+    cur = folderById.value.get(cur.parent_id)
+    parts.unshift(cur.name)
+  }
+  return parts.join(' / ')
+}
+
+// 分组逻辑 (侧边栏)：按文件夹分组，空文件夹也显示（不然没地方归档）；
+// 再接「未分类」（自己的、无文件夹的笔记）与「他人的笔记」（广场引用）。
+const grouped = computed(() => {
+  const docs = sidebarDocs.value.filter((d) => {
+    if (searchText.value && !(d.title || '').includes(searchText.value)) return false
+    if (filterType.value && (d.type || '未分类') !== filterType.value) return false
+    return true
+  })
+  const byFolder = new Map()
+  const uncat = []
+  const others = []
+  for (const d of docs) {
+    if (!isMyDoc(d)) { others.push(d); continue }
+    if (d.folder_id && folderById.value.has(d.folder_id)) {
+      if (!byFolder.has(d.folder_id)) byFolder.set(d.folder_id, [])
+      byFolder.get(d.folder_id).push(d)
+    } else uncat.push(d)
+  }
+  const groups = folderFlat.value.map((f) => ({
+    type: 'f:' + f.id, label: f.name, folderId: f.id, depth: f.depth,
+    items: byFolder.get(f.id) || [],
+  }))
+  if (uncat.length) groups.push({ type: 'uncat', label: '未分类', folderId: null, depth: 0, items: uncat })
+  if (others.length) groups.push({ type: 'others', label: '他人的笔记', folderId: null, depth: 0, items: others })
+  return groups
+})
+
+// 文件夹新建 / 改名 / 删除（内联输入，不用弹窗）
+const creatingFolder = ref(false)
+const newFolderName = ref('')
+const newFolderInput = ref(null)
+const renamingFolder = ref(null)
+const renameName = ref('')
+const submitNewFolder = async () => {
+  const name = newFolderName.value.trim()
+  if (!name) return
+  try {
+    await api.post('/folders', { name })
+    newFolderName.value = ''
+    creatingFolder.value = false
+    await loadFolders()
+    ElMessage.success('已新建文件夹')
+  } catch (e) { ElMessage.error(e.response?.data?.error || '新建失败') }
+}
+const startRename = (g) => { renamingFolder.value = g.folderId; renameName.value = g.label }
+const submitRename = async (g) => {
+  const name = renameName.value.trim()
+  renamingFolder.value = null
+  if (!name || name === g.label) return
+  try {
+    await api.patch('/folders/' + g.folderId, { name })
+    await loadFolders()
+  } catch (e) { ElMessage.error(e.response?.data?.error || '改名失败') }
+}
+const deleteFolder = async (g) => {
+  try {
+    await ElMessageBox.confirm(`删除文件夹「${g.label}」？仅空文件夹可以删除。`, '删除文件夹', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
+  } catch { return }
+  try {
+    await api.delete('/folders/' + g.folderId)
+    await loadFolders()
+    ElMessage.success('已删除')
+  } catch (e) { ElMessage.error(e.response?.data?.error || '删除失败：文件夹不为空') }
+}
+// 笔记移入 / 移出文件夹（右键菜单调用）
+const moveDocToFolder = async (doc, folderId) => {
+  try {
+    await api.post('/docs/' + doc.id + '/move', { folder_id: folderId })
+    if (typeof store.fetchDocs === 'function') store.fetchDocs()
+    await loadFolders()
+    ElMessage.success(folderId ? '已移入文件夹' : '已移出文件夹')
+  } catch (e) { ElMessage.error(e.response?.data?.error || '移动失败') }
+  closeCtxMenu()
+}
 
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const highlightTitle = (title) => {
@@ -1050,10 +1159,30 @@ const nextDoc = computed(() => {
           <div class="sidebar-scroll">
             <div v-if="auth.isLogin && roomLoading" class="side-empty">加载中…</div>
             <div v-else-if="auth.isLogin && !grouped.length" class="side-empty">阅览室还没有笔记<br /><span class="side-empty-sub">去笔记广场或书房把笔记加入阅览室</span></div>
+            <div v-if="auth.isLogin" class="folder-bar">
+              <span class="folder-bar-title">文件夹</span>
+              <button class="gc-btn" data-tip="新建文件夹" @click="creatingFolder = true; nextTick(() => newFolderInput?.focus())">＋</button>
+            </div>
+            <div v-if="creatingFolder" class="folder-create">
+              <input ref="newFolderInput" v-model="newFolderName" class="folder-input" placeholder="文件夹名称…" @keyup.enter="submitNewFolder" @keyup.esc="creatingFolder = false" />
+              <button class="folder-ok" @click="submitNewFolder">✓</button>
+              <button class="folder-cancel" @click="creatingFolder = false">✕</button>
+            </div>
             <div class="group" v-for="g in grouped" :key="g.type">
-              <div class="group-title" @click="toggleGroup(g.type)" :class="{ active: openTypes.has(g.type) }">
-                {{ g.type }}
+              <div class="group-title" @click="toggleGroup(g.type)" :class="{ active: openTypes.has(g.type) }" :style="{ paddingLeft: (12 + (g.depth || 0) * 14) + 'px' }">
+                <span class="g-label">
+                  <AppIcon v-if="g.folderId" name="folder" class="g-folder-ic" />
+                  <span v-if="g.folderId && renamingFolder === g.folderId" class="g-rename" @click.stop>
+                    <input v-model="renameName" class="folder-input" @keyup.enter="submitRename(g)" @keyup.esc="renamingFolder = null" @click.stop />
+                  </span>
+                  <span v-else>{{ g.label }}</span>
+                </span>
+                <span class="g-count">{{ g.items.length }}</span>
                 <span class="caret" :class="{ open: openTypes.has(g.type) }"></span>
+                <span v-if="g.folderId" class="g-acts" @click.stop>
+                  <button class="g-act" title="改名" @click.stop="startRename(g); nextTick(() => document.querySelector('.g-rename input')?.focus())"><AppIcon name="pen" /></button>
+                  <button class="g-act" title="删除" @click.stop="deleteFolder(g)"><AppIcon name="trash" /></button>
+                </span>
               </div>
               <div class="group-items" v-if="openTypes.has(g.type)">
                 <div 
@@ -1171,8 +1300,12 @@ const nextDoc = computed(() => {
     >
       <div class="drawer-content">
         <div class="group" v-for="g in grouped" :key="g.type">
-            <div class="group-title" @click="toggleGroup(g.type)" :class="{ active: openTypes.has(g.type) }">
-              {{ g.type }}
+            <div class="group-title" @click="toggleGroup(g.type)" :class="{ active: openTypes.has(g.type) }" :style="{ paddingLeft: (12 + (g.depth || 0) * 14) + 'px' }">
+              <span class="g-label">
+                <AppIcon v-if="g.folderId" name="folder" class="g-folder-ic" />
+                <span>{{ g.label }}</span>
+              </span>
+              <span class="g-count">{{ g.items.length }}</span>
               <span class="caret" :class="{ open: openTypes.has(g.type) }"></span>
             </div>
             <div class="group-items" v-if="openTypes.has(g.type)">
@@ -1661,6 +1794,37 @@ const nextDoc = computed(() => {
 .group-title.active {
   color: var(--brand-1);
 }
+/* ── 文件夹（P1）── */
+.folder-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 2px 10px 6px; padding: 0 12px;
+}
+.folder-bar-title { font-size: 11.5px; letter-spacing: .08em; color: var(--text2, var(--c-text-2)); }
+.folder-create {
+  display: flex; gap: 6px; align-items: center;
+  margin: 0 10px 8px; padding: 0 4px;
+}
+.folder-input {
+  flex: 1; min-width: 0; padding: 6px 9px; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--card-bg); color: var(--text1); outline: none;
+}
+.folder-input:focus { border-color: var(--brand-1); }
+.folder-ok, .folder-cancel {
+  border: none; background: transparent; cursor: pointer;
+  font-size: 14px; color: var(--text2, var(--c-text-2)); padding: 4px 6px; border-radius: 6px;
+}
+.folder-ok { color: var(--brand-1); font-weight: 700; }
+.g-label { display: inline-flex; align-items: center; gap: 7px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.g-folder-ic { width: 15px; height: 15px; flex: none; color: var(--brand-1); }
+.g-count { font-size: 11px; color: var(--text2, var(--c-text-2)); margin-left: 6px; flex: none; }
+.g-acts { display: none; align-items: center; gap: 2px; flex: none; }
+.group-title:hover .g-acts { display: inline-flex; }
+.g-act { border: none; background: transparent; cursor: pointer; color: var(--text2, var(--c-text-2)); padding: 3px; border-radius: 6px; display: inline-flex; }
+.g-act:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.g-act .app-ic { width: 14px; height: 14px; }
+.g-rename { flex: 1; display: inline-flex; }
+.g-rename .folder-input { padding: 3px 7px; font-size: 13px; }
 .group-items {
   padding-bottom: 12px;
   width: 100%;
@@ -2158,7 +2322,7 @@ const nextDoc = computed(() => {
 .ai-pv-cancel:hover { color: var(--text1); }
 .ai-pv-apply { background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); color: #fff; }
 .ai-pv-apply:hover { filter: brightness(1.1); }
-.ctx-menu { position: fixed; z-index: 300; min-width: 150px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 12px; padding: 6px; box-shadow: var(--shadow-1); }
+.ctx-menu { position: fixed; z-index: 300; min-width: 150px; max-height: 60vh; overflow-y: auto; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 12px; padding: 6px; box-shadow: var(--shadow-1); }
 .ctx-item { padding: 8px 14px; border-radius: 8px; font-size: 13px; color: var(--text2); cursor: pointer; transition: all .12s; }
 .ctx-item:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); color: var(--brand-1); }
 .ctx-item.disabled { opacity: .45; cursor: default; }

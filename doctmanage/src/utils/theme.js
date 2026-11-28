@@ -12,6 +12,7 @@ export const THEMES = [
   { id: 'starlight', label: '深空星际', short: '星空', icon: '🌌', dark: true, desc: '星云漫游 · 沉浸深空' },
   { id: 'sky', label: '蓝天大气', short: '蓝天', icon: '☀️', dark: false, desc: '晴空万里 · 明亮通透' },
   { id: 'minimal', label: '纯色简约', short: '简约', icon: '▫️', dark: false, desc: '素净专注 · 极简高效' },
+  { id: 'paper', label: '暖纸', short: '暖纸', icon: '📜', dark: false, desc: '纸墨暖阳 · 阅读专注' },
 ]
 
 export function getTheme() {
