@@ -167,11 +167,28 @@ def init_db():
             ("origin_id", "BIGINT DEFAULT NULL"),
             ("audit_status", "VARCHAR(16) NOT NULL DEFAULT ''"),
             ("audit_reason", "VARCHAR(255) DEFAULT NULL"),
+            ("folder_id", "BIGINT DEFAULT NULL"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE docs ADD COLUMN {col} {ddl}")
             except Exception:
                 pass
+        try:
+            cur.execute("CREATE INDEX idx_docs_folder ON docs(folder_id)")
+        except Exception:
+            pass
+        # ── 文件夹树（P1）：parent_id 为 NULL 表示顶层；同用户同父级下 name 唯一
+        #   由 API 层保证（MySQL 唯一索引把 NULL 视为互不相同，无法直接约束顶层重名）
+        cur.execute("""CREATE TABLE IF NOT EXISTS folders (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            parent_id BIGINT DEFAULT NULL,
+            name VARCHAR(100) NOT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_user_parent (user_id, parent_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # 旧笔记归属：迁移给第一个 admin（若无主则保持 NULL=系统笔记）
         cur.execute("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")
         first_admin = cur.fetchone()

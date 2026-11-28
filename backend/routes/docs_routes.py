@@ -23,6 +23,29 @@ def list_docs():
         scope = request.args.get('scope', 'mixed')  # mixed|mine|public
         type_filter = request.args.get('type', '').strip()
         search = request.args.get('search', '').strip()
+        # folder_id 过滤：数字 id=该文件夹内；root=不属于任何文件夹（根目录）
+        folder_filter = request.args.get('folder_id', '').strip()
+        folder_id = None
+        folder_root = False
+        if folder_filter == 'root':
+            folder_root = True
+        elif folder_filter:
+            try:
+                folder_id = int(folder_filter)
+            except ValueError:
+                return jsonify({'error': 'folder_id 非法'}), 400
+            # 只能按自己的文件夹过滤（不存在或别人的 → 直接返回空列表，不泄露）
+            if not user:
+                return jsonify([])
+            fconn = get_conn()
+            try:
+                with fconn.cursor() as fcur:
+                    fcur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
+                                 (folder_id, user['id']))
+                    if not fcur.fetchone():
+                        return jsonify([])
+            finally:
+                fconn.close()
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -40,6 +63,10 @@ def list_docs():
                         sql += " AND (d.visibility='public' OR d.user_id IS NULL)"
                 if type_filter:
                     sql += " AND d.type=%s"; params.append(type_filter)
+                if folder_id is not None:
+                    sql += " AND d.folder_id=%s"; params.append(folder_id)
+                elif folder_root:
+                    sql += " AND d.folder_id IS NULL"
                 if search:
                     sql += " AND (d.title LIKE %s OR d.content LIKE %s OR d.type LIKE %s)"
                     params += [f'%{search}%', f'%{search}%', f'%{search}%']
@@ -209,15 +236,27 @@ def create_doc(user=None):
             if ai is not None and not ai['pass']:
                 return jsonify({'error': f'内容审核未通过：{ai["reason"]}。请修改内容或保存为私密'}), 400
             audit_status = 'approved' if ai is not None else 'pending'
+        # 新建时可直接放进文件夹（可选；不传则在根目录）
+        folder_id = None
+        if request.is_json and request.json.get('folder_id') is not None:
+            try:
+                folder_id = int(request.json.get('folder_id'))
+            except (TypeError, ValueError):
+                return jsonify({'error': 'folder_id 非法'}), 400
         conn = get_conn()
         try:
             with conn.cursor() as cur:
+                if folder_id is not None:
+                    cur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
+                                (folder_id, user['id']))
+                    if not cur.fetchone():
+                        return jsonify({'error': '目标文件夹不存在'}), 400
                 base_slug = make_slug(title_val)
                 slug_val = ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
                 cur.execute(
-                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, datetime.now(), datetime.now())
+                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
             if visibility == 'public' and daily_points(conn, user['id'], 'note_published', 9) < 9:
