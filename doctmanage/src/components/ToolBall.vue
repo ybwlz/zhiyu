@@ -10,15 +10,8 @@
     @pointerup="onUp"
   >
     <div class="tball-inner">
-      <!-- 内联 SVG 机器人（线条风格）：不用 🤖 emoji（Android 平板渲染为方块），SVG 全平台统一 -->
-      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 4.6v1.5"/>
-        <circle cx="12" cy="3.5" r="1"/>
-        <rect x="5" y="7.6" width="14" height="10.4" rx="3.8"/>
-        <circle cx="9.4" cy="12.5" r="1.15" fill="#fff" stroke="none"/>
-        <circle cx="14.6" cy="12.5" r="1.15" fill="#fff" stroke="none"/>
-        <path d="M9.6 15.7h4.8" stroke-width="1.5"/>
-      </svg>
+      <!-- 朱红「屿」印：AI 助手入口即品牌印章，不再用线条机器人 -->
+      <span class="tball-mark">屿</span>
     </div>
   </div>
 </template>
@@ -95,6 +88,14 @@ export default {
   touch-action: none;
   user-select: none;
   transition: box-shadow .2s, transform .15s;
+}
+.tball-mark {
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  transform: translateY(-1px);
 }
 .tball-inner:hover { transform: scale(1.06); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38); }
 

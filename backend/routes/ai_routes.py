@@ -704,7 +704,7 @@ def ai_suggestions(user=None):
             title = d['title'] or '这篇笔记'
             acts = ['帮我总结要点', '帮我出几道题', '用更简单的话讲一遍']
             cards.append({
-                'icon': ['📝', '🧠', '🔍'][i % 3],
+                'icon': ['list', 'help', 'chat'][i % 3],
                 'action': acts[i % 3],
                 'title': title,
                 'desc': excerpt(d['content']),
@@ -715,9 +715,9 @@ def ai_suggestions(user=None):
             })
     # 笔记不足时补通用卡片
     fallback = [
-        {'icon': '📚', 'action': '总结整理', 'title': '近期笔记', 'desc': '把最近几篇笔记的要点汇总成一份复习提纲', 'prompt': '把我最近的笔记要点汇总成一份复习提纲'},
-        {'icon': '❓', 'action': '检索问答', 'title': '问知识库', 'desc': '基于我的笔记回答问题，并指出出处', 'prompt': '基于我的笔记回答：我记过哪些重点？'},
-        {'icon': '✏️', 'action': '生成笔记', 'title': '新主题', 'desc': '给一个主题，AI 起一份 Markdown 草稿', 'prompt': '帮我新建一篇笔记，主题是：'},
+        {'icon': 'book-open', 'action': '总结整理', 'title': '近期笔记', 'desc': '把最近几篇笔记的要点汇总成一份复习提纲', 'prompt': '把我最近的笔记要点汇总成一份复习提纲'},
+        {'icon': 'search', 'action': '检索问答', 'title': '问知识库', 'desc': '基于我的笔记回答问题，并指出出处', 'prompt': '基于我的笔记回答：我记过哪些重点？'},
+        {'icon': 'pencil', 'action': '生成笔记', 'title': '新主题', 'desc': '给一个主题，AI 起一份 Markdown 草稿', 'prompt': '帮我新建一篇笔记，主题是：'},
     ]
     for f in fallback:
         if len(cards) >= 3:

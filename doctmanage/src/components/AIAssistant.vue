@@ -7,15 +7,8 @@
         <header class="ai-header" @mousedown="startAiDrag" title="按住拖动">
           <div class="ai-header-left">
             <span class="ai-avatar">
-              <!-- 与悬浮球同款线条机器人：不用 🤖 emoji（Android 平板渲染为方块），全平台统一 -->
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 4.6v1.5"/>
-                <circle cx="12" cy="3.5" r="1"/>
-                <rect x="5" y="7.6" width="14" height="10.4" rx="3.8"/>
-                <circle cx="9.4" cy="12.5" r="1.15" fill="#fff" stroke="none"/>
-                <circle cx="14.6" cy="12.5" r="1.15" fill="#fff" stroke="none"/>
-                <path d="M9.6 15.7h4.8" stroke-width="1.5"/>
-              </svg>
+              <!-- 与悬浮球同款「屿」印 -->
+              <span class="ai-avatar-mark">屿</span>
             </span>
             <div>
               <div class="ai-title">{{ ai.title }}</div>
@@ -82,7 +75,7 @@
               class="ai-card"
               @click="quickAsk(c.prompt)"
             >
-              <span class="ai-card-act">{{ c.icon }} {{ c.action }}</span>
+              <span class="ai-card-act"><AppIcon v-if="c.icon" :name="c.icon" /> {{ c.action }}</span>
               <b class="ai-card-title">{{ c.title }}</b>
               <span class="ai-card-desc">{{ c.desc }}</span>
               <span v-if="c.thumb" class="ai-card-thumb">
@@ -659,7 +652,8 @@ watch(open, (v) => { if (v) scrollToBottom() })
 
 /* 开场推荐卡片：读自己笔记生成，点一下即提问 */
 .ai-suggest.as-page .ai-card:active { transform: scale(.97); border-color: var(--brand-1); }
-.ai-card-act { font-size: 10.5px; font-weight: 700; color: var(--brand-1); }
+.ai-card-act { font-size: 10.5px; font-weight: 700; color: var(--brand-1); display: inline-flex; align-items: center; gap: 4px; }
+.ai-card-act .app-ic { width: 13px; height: 13px; }
 .ai-card-title {
   font-size: 13px;
   font-weight: 700;
@@ -763,6 +757,13 @@ watch(open, (v) => { if (v) scrollToBottom() })
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   display: flex; align-items: center; justify-content: center;
   font-size: 20px;
+}
+.ai-avatar-mark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  transform: translateY(-1px);
 }
 .ai-title { font-weight: 700; font-size: 15px; color: var(--text1); }
 .ai-status { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 5px; }
