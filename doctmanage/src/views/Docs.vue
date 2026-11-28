@@ -1037,10 +1037,6 @@ const activeId = ref('')
 const scrollToTop = () => {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
-// 一键回到顶部 / 到底部（与笔记阅读页同款）
-const jumpTo = (pos) => {
-  window.scrollTo({ top: pos === 'top' ? 0 : document.documentElement.scrollHeight, behavior: 'smooth' })
-}
 
 const scrollToHeading = (id) => {
   const el = document.getElementById(id)
@@ -1100,12 +1096,6 @@ const nextDoc = computed(() => {
 
 <template>
   <div class="docs-layout" :class="{ immersive }">
-    <!-- 一键回到顶部 / 到底部（与笔记阅读页同款；原来只在沉浸式显示，现常态显示） -->
-    <div class="scroll-jump">
-      <button class="sj-btn" data-tip="回到顶部" data-tip-align="left" @click="jumpTo('top')">↑</button>
-      <button class="sj-btn" data-tip="到底部" data-tip-align="left" @click="jumpTo('bottom')">↓</button>
-    </div>
-    
     <!-- 移动端顶部刘海条（Menu + 大纲）：fixed 固定在全局导航栏下方（= 卡片顶部），不随内容滚动、不盖导航栏 -->
     <div v-if="!showLeftSidebar" class="mobile-header-sub">
       <div class="sub-inner">
@@ -1246,11 +1236,11 @@ const nextDoc = computed(() => {
               <div v-if="currentDoc && !docLoading" class="doc-footer">
                 <div class="prev-next-nav">
                     <a v-if="prevDoc" class="pager-link prev" href="#" @click.prevent="selectDoc(prevDoc)">
-                      <span class="desc">Previous page</span>
+                      <span class="desc">← 上一篇</span>
                       <span class="title">{{ prevDoc.title }}</span>
                     </a>
                     <a v-if="nextDoc" class="pager-link next" href="#" @click.prevent="selectDoc(nextDoc)">
-                      <span class="desc">Next page</span>
+                      <span class="desc">下一篇 →</span>
                       <span class="title">{{ nextDoc.title }}</span>
                     </a>
                 </div>
@@ -1352,18 +1342,10 @@ const nextDoc = computed(() => {
         </div>
       </div>
     </div>
-    <!-- 一键回到顶部 / 到底部（原有实现，在 1001 行附近） -->
-
   </div>
 </template>
 
 <style scoped>
-/* 一键回到顶部 / 到底部：基础样式在下方原有的 .scroll-jump / .sj-btn 里，
-   这里只补充「移动端让开底部导航栏」的覆盖（原先只在沉浸式显示，无处可让） */
-@media (max-width: 900px) {
-  .scroll-jump { right: 12px; bottom: 140px; }
-  .sj-btn { width: 36px; height: 36px; font-size: 15px; }
-}
 
 .docs-layout {
   min-height: 100vh;
@@ -1388,20 +1370,6 @@ const nextDoc = computed(() => {
   align-items: center;
   justify-content: space-between;
 }
-
-/* 一键回到顶部 / 到底部（与笔记阅读页同款） */
-.scroll-jump {
-  position: fixed; right: 18px; bottom: 96px; z-index: 300;
-  display: flex; flex-direction: column; gap: 8px;
-}
-.sj-btn {
-  width: 40px; height: 40px; border-radius: 50%;
-  border: 1px solid var(--border); background: var(--bg-soft);
-  color: var(--text2); font-size: 16px; cursor: pointer;
-  box-shadow: var(--shadow-1); transition: all .2s;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.sj-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); transform: scale(1.06); }
 
 /* 沉浸式阅读：隐藏左侧列表/右侧大纲/编辑按钮，正文单列居中放大 */
 .docs-layout.immersive .left-sidebar,
@@ -2027,19 +1995,15 @@ const nextDoc = computed(() => {
 }
 .pager-link {
   display: block;
-  border: 1px solid var(--c-border);
-  border-radius: 8px;
-  padding: 11px 16px 13px;
+  border: none;
+  border-radius: 0;
+  padding: 2px 0 0;
   width: 48%;
   flex-grow: 1;
   max-width: 48%;
   cursor: pointer;
   text-decoration: none;
-  transition: border-color 0.25s;
-  background-color: var(--c-bg);
-}
-.pager-link:hover {
-  border-color: var(--c-brand);
+  background: none;
 }
 .pager-link.prev {
   margin-right: auto;
@@ -2052,16 +2016,20 @@ const nextDoc = computed(() => {
   display: block;
   font-size: 12px;
   line-height: 20px;
-  font-weight: 500;
+  letter-spacing: 0.12em;
   color: var(--c-text-2);
 }
 .pager-link .title {
   display: block;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--c-brand);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text1);
   transition: color 0.25s;
   margin-top: 4px;
+}
+.pager-link:hover .title {
+  color: var(--brand-1);
 }
 
 /* Mobile Popover Items */
@@ -2171,13 +2139,13 @@ const nextDoc = computed(() => {
   padding-bottom: 10px;
 }
 .sidebar-scroll {
-  background: color-mix(in srgb, var(--c-bg-soft) 55%, transparent);
-  border: 1px solid var(--c-border);
-  border-radius: 18px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
   padding: 10px 0;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: var(--shadow-1);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
 }
 
 /* 内容区：透明背景，让阅读卡片浮起 */
@@ -2186,8 +2154,6 @@ const nextDoc = computed(() => {
 }
 
 
-/* 文档卡片：更大圆角 + 柔和阴影 + 半透明玻璃（保证正文在全局背景上可读）
-   内边距加宽：把标题锚点 # 也包进卡片内 */
 .doc-loading {
   padding: 60px 24px;
   text-align: center;
@@ -2202,35 +2168,18 @@ const nextDoc = computed(() => {
   letter-spacing: .5px;
 }
 /* 未登录访问阅览室：不显示登录引导，直接空白（左侧与正文都空，正文显示未选中文档的占位文案） */
+/* 文档阅读面：纸面无边框、无阴影、无圆角卡片；正文直接落在纸面上 */
 .doc-card {
   position: relative;
-  border-radius: 20px;
-  border: 1px solid var(--c-border);
-  box-shadow: var(--shadow-1);
-  /* 保持 82% 半透明原观感；去掉 backdrop-filter（快速拖动滚动条时整卡重采样导致白屏/卡片消失）。
-     82% 已接近实色，去掉模糊视觉几乎无差异，但滚动流畅 */
-  background: color-mix(in srgb, var(--c-bg) 82%, transparent);
-  padding: 34px 40px 40px;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  padding: 34px 8px 40px;
   overflow: hidden;
 }
-/* 右上角渐变光晕（参考 reasonix changelog 的正文氛围） */
-.doc-card::before {
-  content: '';
-  position: absolute;
-  top: -120px;
-  right: -120px;
-  width: 340px;
-  height: 340px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--brand-1) 14%, transparent) 0%,
-    color-mix(in srgb, var(--brand-2) 8%, transparent) 45%,
-    transparent 70%
-  );
-  pointer-events: none;
-  z-index: 0;
-}
+/* 右上角渐变光晕已去掉：纸面不需要氛围光 */
+.doc-card::before { display: none; }
 .doc-card > * {
   position: relative;
   z-index: 1;
@@ -2304,12 +2253,13 @@ const nextDoc = computed(() => {
   text-decoration: none;
 }
 .att-link:hover { text-decoration: underline; }
-.tool-btn { padding: 7px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent); background: color-mix(in srgb, var(--brand-1) 8%, transparent); color: var(--brand-1); font-size: 12.5px; cursor: pointer; transition: all .2s; display: inline-flex; align-items: center; gap: 5px; }
+/* 「编辑此页」：安静的描边文字按钮，不再是填充色块 */
+.tool-btn { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--border); background: transparent; color: var(--text2); font-size: 12.5px; cursor: pointer; transition: all .2s; display: inline-flex; align-items: center; gap: 5px; }
 .tool-btn .app-ic, .att-link .app-ic { width: 14px; height: 14px; }
 .doc-empty .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .ai-preview-info b { display: inline-flex; align-items: center; gap: 5px; }
 .ai-preview-info b .app-ic { width: 15px; height: 15px; }
-.tool-btn:hover { background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); color: #fff; border-color: transparent; }
+.tool-btn:hover { background: transparent; color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 
 /* AI 修改预览横幅 */
 .ai-preview-bar {

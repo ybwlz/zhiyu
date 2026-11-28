@@ -619,10 +619,6 @@ const confirmDelCmt = async () => {
     delCmtBusy.value = false
   }
 }
-// 一键回到顶部 / 到底部
-const jumpTo = (pos) => {
-  window.scrollTo({ top: pos === 'top' ? 0 : document.documentElement.scrollHeight, behavior: 'smooth' })
-}
 const cancelReply = () => { replyTarget.value = null }
 const sendComment = async () => {
   if (!requireLogin()) return
@@ -1052,23 +1048,16 @@ const sendFriendReq = async () => {
         </div>
       </div>
     </div>
-
-    <!-- 一键回到顶部 / 到底部 -->
-    <div class="scroll-jump">
-      <button class="sj-btn" data-tip="回到顶部" data-tip-align="left" @click="jumpTo('top')">↑</button>
-      <button class="sj-btn" data-tip="到底部" data-tip-align="left" @click="jumpTo('bottom')">↓</button>
-    </div>
   </div>
 </template>
 
 <style scoped>
 .reader-page { min-height: 100vh; padding: 92px 24px 60px; box-sizing: border-box; overflow-x: hidden; }
+/* 阅读进度：顶部一条 2px 铜棕细线，无渐变、无光晕 */
 .reading-bar {
-  position: fixed; top: 0; left: 0; height: 3px; z-index: 120;
-  background: linear-gradient(90deg, var(--brand-1), var(--brand-2));
-  border-radius: 0 3px 3px 0;
+  position: fixed; top: 0; left: 0; height: 2px; z-index: 120;
+  background: var(--brand-1);
   transition: width .15s ease-out;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--brand-1) 55%, transparent);
 }
 /* 沉浸：只隐藏右侧大纲栏（与 docs 只隐藏 sidebar 同款，轻量丝滑）；头部/操作栏/评论区保留，padding 不变 */
 .reader-page.immersive .nr-side { display: none; }
@@ -1095,18 +1084,20 @@ const sendFriendReq = async () => {
   align-items: start;
 }
 /* 单篇阅读页左右侧栏（与阅览室同风格：玻璃卡片、吸顶） */
+/* 两侧栏去卡片化：纸面 + 细线分隔，无圆角、无阴影、无毛玻璃（右栏另有左细线，见 .nr-right） */
 .nr-side {
   position: sticky;
   top: 80px;
   max-height: calc(100vh - 100px);
   overflow-y: auto;
-  padding: 16px 14px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--bg-soft) 80%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-1);
+  padding: 18px 20px 18px 0;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--hairline, var(--border));
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .nr-side-head { margin-bottom: 4px; }
 .nr-side-title { font-size: 13.5px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
@@ -1138,24 +1129,52 @@ const sendFriendReq = async () => {
 .nr-ol-item.indent-3 { padding-left: 32px; }
 .nr-ol-item:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .nr-ol-item.active { color: var(--brand-1); font-weight: 600; background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
+/* 右栏大纲：页边索引——去卡片化，左侧一条细线分隔，小号衬线，无药丸底色 */
+.nr-right {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 18px 0 18px 20px;
+  border-left: 1px solid var(--hairline, var(--border));
+}
+.nr-right .nr-side-title { font-size: 11px; letter-spacing: .22em; color: var(--text2); font-weight: 700; }
+.nr-right .nr-side-title .app-ic { width: 13px; height: 13px; }
+.nr-right .nr-ol-item {
+  font-family: var(--font-display);
+  font-size: 13px;
+  border-radius: 0;
+  padding: 5px 8px;
+  background: transparent;
+}
+.nr-right .nr-ol-item:hover { background: transparent; }
+.nr-right .nr-ol-item.active { background: transparent; font-weight: 700; }
+.nr-right .nr-ol-item.indent-2 { padding-left: 20px; }
+.nr-right .nr-ol-item.indent-3 { padding-left: 30px; }
 .nr-empty { padding: 14px 8px; text-align: center; color: var(--text2); font-size: 12px; }
 @media (max-width: 1180px) {
   .reader-layout { grid-template-columns: minmax(0, 1fr); max-width: 920px; }
   .nr-side { display: none; } /* 窄屏隐藏侧栏 */
 }
+/* 正文栏：不是卡片——纸面无边框、无阴影，行宽收窄到约 680px 居中，像杂志栏 */
 .reader-card {
   position: relative;
   min-width: 0; /* 允许 grid 列收缩，长标题/内容不会把列撑开超出视口 */
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 22px;
-  box-shadow: var(--shadow-1);
-  padding: 40px 48px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  width: 100%;
+  max-width: 680px;
+  justify-self: center;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 40px 8px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-.reader-head { margin-bottom: 26px; }
-.reader-title { font-size: 27px; font-weight: 800; margin: 0 0 12px; color: var(--text1); }
+.reader-head { margin-bottom: 28px; padding-bottom: 24px; border-bottom: 1px solid var(--hairline, var(--border)); }
+.reader-title { font-size: 28px; font-weight: 800; margin: 0 0 12px; color: var(--text1); font-family: var(--font-display); letter-spacing: .01em; }
 .reader-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .author { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--text2); cursor: pointer; }
 .author:hover { color: var(--brand-1); }
@@ -1172,7 +1191,10 @@ const sendFriendReq = async () => {
 }
 .time { font-size: 12.5px; color: var(--text2); }
 
-.markdown-body { line-height: 1.85; font-size: 15px; color: var(--text1); }
+.markdown-body { line-height: 2; font-size: 15.5px; color: var(--text1); }
+/* 段落节奏：段与段之间留出呼吸，不靠卡片分隔 */
+.markdown-body :deep(p) { margin: 0 0 1.5em; }
+.markdown-body :deep(h1), .markdown-body :deep(h2), .markdown-body :deep(h3), .markdown-body :deep(h4) { font-family: var(--font-display); letter-spacing: .01em; }
 /* 长 URL / 英文单词自动换行，防止右侧内容被裁剪（移动端尤其明显） */
 .markdown-body :deep(p),
 .markdown-body :deep(li),
@@ -1184,9 +1206,9 @@ const sendFriendReq = async () => {
   overflow-wrap: break-word;
   word-break: break-word;
 }
-.markdown-body :deep(h1) { font-size: 1.9rem; margin: 24px 0 16px; }
-.markdown-body :deep(h2) { font-size: 1.45rem; margin: 28px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
-.markdown-body :deep(h3) { font-size: 1.2rem; margin: 22px 0 10px; }
+.markdown-body :deep(h1) { font-size: 1.9rem; margin: 1.6em 0 .8em; }
+.markdown-body :deep(h2) { font-size: 1.45rem; margin: 2.4em 0 1em; padding-bottom: 10px; border-bottom: 1px solid var(--hairline, var(--border)); }
+.markdown-body :deep(h3) { font-size: 1.2rem; margin: 2em 0 .8em; }
 .markdown-body :deep(pre) { background: color-mix(in srgb, var(--bg-soft) 80%, transparent); color: var(--text1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; overflow-x: auto; }
 .markdown-body :deep(code) { background: color-mix(in srgb, var(--text1) 8%, transparent); border-radius: 5px; padding: 2px 6px; font-size: 13.5px; }
 .markdown-body :deep(pre code) { background: transparent; padding: 0; }
@@ -1264,24 +1286,13 @@ const sendFriendReq = async () => {
 .c-del:hover { color: #ef4444 !important; }
 .del-cmt-tip { font-size: 13.5px; line-height: 1.8; color: var(--text2); margin: 8px 0 4px; }
 .del-cmt-save { background: var(--danger, #e45) !important; background-image: none !important; }
-.scroll-jump {
-  position: fixed; right: 18px; bottom: 96px; z-index: 300;
-  display: flex; flex-direction: column; gap: 8px;
-}
-.sj-btn {
-  width: 40px; height: 40px; border-radius: 50%;
-  border: 1px solid var(--border); background: var(--bg-soft);
-  color: var(--text2); font-size: 16px; cursor: pointer;
-  box-shadow: var(--shadow-1); transition: all .2s;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.sj-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); transform: scale(1.06); }
 .author-card {
   display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
-  padding: 18px 20px; margin-bottom: 24px;
-  border-radius: 16px;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
+  padding: 20px 0; margin-bottom: 24px;
+  border-radius: 0;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border);
 }
 .author-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 200px; }
 .author-avatar {
@@ -1320,15 +1331,15 @@ const sendFriendReq = async () => {
 }
 .pn-item {
   flex: 1; display: flex; flex-direction: column; gap: 4px;
-  padding: 14px 18px; border-radius: 14px;
-  background: var(--bg-soft); border: 1px solid var(--border);
+  padding: 2px 0 0; border-radius: 0;
+  background: none; border: none;
   cursor: pointer; transition: all .2s;
 }
-.pn-item:hover { border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); transform: translateY(-2px); }
+.pn-item:hover .pn-title { color: var(--brand-1); }
 .pn-item.right { text-align: right; }
 .pn-item.disabled { opacity: .45; cursor: default; transform: none !important; }
-.pn-dir { font-size: 12px; color: var(--brand-1); }
-.pn-title { font-size: 13.5px; font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-dir { font-size: 12px; letter-spacing: 0.12em; color: var(--text2); }
+.pn-title { font-family: var(--font-display); font-size: 16px; font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ── 主题评分 ── */
 .rate-section { margin-top: 40px; }
 .rate-bar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 16px; }

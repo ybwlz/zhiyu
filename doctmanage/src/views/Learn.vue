@@ -28,20 +28,20 @@
     </header>
 
     <section class="dg-sec">
-      <h2 class="dg-h"><AppIcon name="pen" />今日一问</h2>
+      <h2 class="dg-h">今日一问</h2>
       <div v-if="dailyQ" class="dg-card dg-q" @click="go('/zhiyu/daily')">
-        <span class="dg-q-mark">?</span>
+        <span class="dg-q-mark">问</span>
         <div class="dg-q-body">
           <p class="dg-q-title">{{ dailyQ.title }}</p>
           <p class="dg-meta">{{ dailyQDesc }}</p>
         </div>
-        <span class="dg-q-btn">去回答</span>
+        <span class="dg-q-btn">去回答 →</span>
       </div>
       <p v-else class="dg-empty">今天还没有一问</p>
     </section>
 
     <section class="dg-sec">
-      <h2 class="dg-h"><AppIcon name="book-open" />继续阅读</h2>
+      <h2 class="dg-h">继续阅读</h2>
       <div v-if="lastRead" class="dg-card dg-read" @click="openDoc(lastRead)">
         <span class="dg-read-ic"><AppIcon name="doc" /></span>
         <div class="dg-read-body">
@@ -54,7 +54,7 @@
     </section>
 
     <section class="dg-sec">
-      <h2 class="dg-h"><AppIcon name="clock" />最近更新</h2>
+      <h2 class="dg-h">最近更新</h2>
       <div v-if="recentUpdates.length" class="dg-list">
         <div
           v-for="n in recentUpdates"
@@ -226,24 +226,30 @@ onMounted(loadAll)
 }
 
 .dg-sec { margin-bottom: 32px; }
+/* 区块之间用细线分隔，像报纸的栏目线 */
+.dg-sec + .dg-sec { border-top: 1px solid var(--hairline, var(--border)); padding-top: 30px; }
+/* 区块标题：kicker 式——小号衬线、宽字距、铜棕，后面一条细线拉满 */
 .dg-h {
-  margin: 0 0 14px; font-size: 22px; font-weight: 700; color: var(--text1);
+  margin: 0 0 16px; font-size: 12.5px; font-weight: 700; letter-spacing: .28em; color: var(--brand-1);
   font-family: var(--font-display);
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 12px;
 }
-.dg-h .app-ic { width: 20px; height: 20px; color: var(--brand-1); }
+.dg-h::after { content: ''; flex: 1; height: 1px; background: var(--hairline, var(--border)); }
+/* 区块体：不是卡片——上下细线夹住，无底色、无阴影、无圆角 */
 .dg-card {
-  border: 1px solid var(--border); border-radius: var(--card-radius, 20px);
-  background: var(--card-bg); padding: 22px 24px; cursor: pointer;
-  box-shadow: var(--shadow-1);
+  border: none; border-top: 1px solid var(--hairline, var(--border)); border-bottom: 1px solid var(--hairline, var(--border));
+  border-radius: 0; background: transparent; padding: 20px 2px; cursor: pointer;
+  box-shadow: none;
 }
-.dg-card:hover { border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.dg-card:hover .dg-q-title, .dg-card:hover .dg-row-title { color: var(--brand-1); }
 .dg-q { display: flex; align-items: center; gap: 18px; }
+/* 今日一问徽章：细线圆圈 + 衬线“问”字，不再是琥珀实心圆 */
 .dg-q-mark {
   width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%;
-  background: var(--amber-q, #e8b04b); color: #fff;
+  border: 1px solid color-mix(in srgb, var(--brand-1) 55%, transparent);
+  background: transparent; color: var(--brand-1);
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 28px; font-weight: 700;
+  font-size: 24px; font-weight: 700;
   font-family: var(--font-display);
 }
 .dg-q-body { flex: 1; min-width: 0; }
@@ -253,8 +259,8 @@ onMounted(loadAll)
 }
 .dg-meta { margin: 0; font-size: 13.5px; color: var(--text2); }
 .dg-q-btn {
-  flex-shrink: 0; padding: 11px 26px; border-radius: 999px;
-  background: var(--tan-btn, #c08a4e); color: #fff;
+  flex-shrink: 0; padding: 0; border-radius: 0;
+  background: transparent; color: var(--brand-1);
   font-size: 14.5px; font-weight: 600; white-space: nowrap;
 }
 .dg-read { display: flex; align-items: center; gap: 16px; }
@@ -268,10 +274,11 @@ onMounted(loadAll)
 .dg-link { flex-shrink: 0; font-size: 14px; color: var(--brand-1); white-space: nowrap; }
 .dg-empty { margin: 0; font-size: 13.5px; color: var(--text2); padding: 8px 0; }
 
+/* 最近更新：行与行之间只用细线，不用卡片包起来 */
 .dg-list {
-  border: 1px solid var(--border); border-radius: var(--card-radius, 20px);
-  background: var(--card-bg); padding: 8px 24px;
-  box-shadow: var(--shadow-1);
+  border: none; border-radius: 0;
+  background: transparent; padding: 0;
+  box-shadow: none;
 }
 .dg-row {
   display: flex; align-items: center; gap: 12px;

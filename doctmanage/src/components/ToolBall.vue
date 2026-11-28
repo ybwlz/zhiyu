@@ -3,7 +3,7 @@
   <div
     ref="ballEl"
     class="tball"
-    :class="{ placed: !!ballPos }"
+    :class="{ placed: !!ballPos, 'is-hidden': panelOpen }"
     :style="ballStyle"
     @pointerdown="onDown"
     @pointermove="onMove"
@@ -23,7 +23,14 @@ export default {
     return {
       ballPos: null,        // 拖拽后的位置（null = CSS 默认右下角）
       drag: null,
+      panelOpen: false,     // 面板打开时把球藏起来（停靠面板占满右沿，球会盖住输入框）
     }
+  },
+  mounted() {
+    window.addEventListener('zhiyu:ai-panel-state', this.onPanelState)
+  },
+  beforeUnmount() {
+    window.removeEventListener('zhiyu:ai-panel-state', this.onPanelState)
   },
   computed: {
     ballStyle() {
@@ -31,6 +38,9 @@ export default {
     },
   },
   methods: {
+    onPanelState(e) {
+      this.panelOpen = !!(e.detail && e.detail.open)
+    },
     onDown(e) {
       if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId)
       const rect = e.currentTarget.getBoundingClientRect()
@@ -73,6 +83,9 @@ export default {
   height: 52px;
 }
 .tball.placed { right: auto; }
+/* 面板打开时球淡出（不拦截面板底部的输入框/发送按钮），关闭后淡回 */
+.tball.is-hidden { opacity: 0; pointer-events: none; }
+.tball { transition: opacity .2s ease; }
 .tball-inner {
   position: absolute;
   inset: 0;
