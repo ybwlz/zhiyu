@@ -1,13 +1,37 @@
 <template>
   <div class="settings-page">
-    <h2 class="set-title">设置</h2>
-    <div class="set-sub-row">
-      <p class="set-sub">SETTINGS · 账户与偏好</p>
-      <button class="page-back" @click="pageBack">← BACK</button>
+    <div class="set-head">
+      <div>
+        <h2 class="set-title">设置</h2>
+        <p class="set-sub">管理你的账号、外观与偏好</p>
+      </div>
+      <button class="page-back" @click="pageBack">← 返回</button>
     </div>
 
-    <!-- 账号信息卡 -->
-    <div class="set-card acct-card">
+    <!-- 外观 -->
+    <section class="set-card">
+      <h3 class="set-group"><AppIcon name="pen" />外观</h3>
+      <div class="set-row">
+        <div class="set-row-txt">
+          <div class="set-row-title">主题</div>
+          <div class="set-row-sub">暖纸是知屿的默认外观</div>
+        </div>
+        <div class="theme-pick">
+          <button
+            v-for="t in themeOptions" :key="t.id"
+            class="theme-opt" :class="{ on: currentTheme === t.id }"
+            @click="setTheme(t.id)"
+          >
+            <span class="theme-dot" :class="'dot-' + t.id"><span v-if="currentTheme === t.id" class="theme-check">✓</span></span>
+            <span class="theme-label">{{ t.label }}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 账号与安全 -->
+    <section class="set-card">
+      <h3 class="set-group"><AppIcon name="user" />账号与安全</h3>
       <div class="acct-top">
         <div class="set-avatar big">
           <img v-if="account.avatar" :src="account.avatar" alt="avatar" />
@@ -15,8 +39,8 @@
         </div>
         <div class="acct-info">
           <div class="acct-name">{{ account.nickname || account.username }}<span class="role-badge" :class="{ admin: account.role === 'admin' }">{{ account.role === 'admin' ? '管理员' : '用户' }}</span></div>
-          <div class="acct-username">ID：<b>@{{ account.username }}</b><button class="id-edit" data-tip="修改 ID（每月一次）" @click="openIdModal">✎</button></div>
-          <div class="acct-email" v-if="currentEmail">📧 {{ currentEmail }}</div>
+          <div class="acct-username">ID：<b>@{{ account.username }}</b><button class="id-edit" data-tip="修改 ID（每月一次）" @click="openIdModal">修改</button></div>
+          <div class="acct-email" v-if="currentEmail">邮箱：{{ currentEmail }}</div>
         </div>
       </div>
       <div class="acct-stats">
@@ -24,11 +48,19 @@
         <div class="stat"><b>{{ fmtSeconds(account.read_seconds) }}</b><span>阅读时长</span></div>
         <div class="stat"><b>{{ (account.created_at || '').slice(0, 10) }}</b><span>加入时间</span></div>
       </div>
-    </div>
-
-    <!-- 账号与安全 -->
-    <div class="set-card">
-      <h3>账号与安全</h3>
+      <div class="set-divider"></div>
+      <div class="avatar-row">
+        <div class="set-avatar" :class="{ clickable: form.avatar }" @click="form.avatar && (viewAvatar = true)" data-tip="点击查看大图">
+          <img v-if="form.avatar" :src="form.avatar" alt="avatar" />
+          <span v-else>{{ (form.nickname || '?').slice(0, 1) }}</span>
+        </div>
+        <label class="set-btn ghost">更换头像<input type="file" accept="image/*" hidden @change="onAvatar" /></label>
+      </div>
+      <div class="set-row"><label>昵称</label><input v-model="form.nickname" class="set-input" placeholder="昵称" /></div>
+      <div class="set-row"><label>简介</label><textarea v-model="form.bio" class="set-input" rows="2" placeholder="一句话介绍自己"></textarea></div>
+      <div class="set-row"><label>兴趣</label><input v-model="form.interests" class="set-input" placeholder="如：408 考研、高等数学" /></div>
+      <div class="set-actions"><button class="set-btn primary" @click="saveProfile">保存资料</button></div>
+      <div class="set-divider"></div>
       <div class="set-row">
         <label>邮箱</label>
         <span v-if="currentEmail" class="set-static">已绑定 {{ currentEmail }}</span>
@@ -49,27 +81,13 @@
       <div class="set-row"><label>新密码</label><input v-model="pwd.nw" type="password" class="set-input" placeholder="至少 6 位" /></div>
       <div class="set-row"><label>确认新密码</label><input v-model="pwd.confirm" type="password" class="set-input" /></div>
       <div class="set-actions"><button class="set-btn primary" @click="savePwd">修改密码</button></div>
-    </div>
-
-    <!-- 编辑资料 -->
-    <div class="set-card">
-      <h3>编辑资料</h3>
-      <div class="avatar-row">
-        <div class="set-avatar" :class="{ clickable: form.avatar }" @click="form.avatar && (viewAvatar = true)" data-tip="点击查看大图">
-          <img v-if="form.avatar" :src="form.avatar" alt="avatar" />
-          <span v-else>{{ (form.nickname || '?').slice(0, 1) }}</span>
-        </div>
-        <label class="set-btn ghost">更换头像<input type="file" accept="image/*" hidden @change="onAvatar" /></label>
-      </div>
-      <div class="set-row"><label>昵称</label><input v-model="form.nickname" class="set-input" placeholder="昵称" /></div>
-      <div class="set-row"><label>简介</label><textarea v-model="form.bio" class="set-input" rows="2" placeholder="一句话介绍自己"></textarea></div>
-      <div class="set-row"><label>兴趣</label><input v-model="form.interests" class="set-input" placeholder="如：408 考研、高等数学" /></div>
-      <div class="set-actions"><button class="set-btn primary" @click="saveProfile">保存资料</button></div>
-    </div>
+      <div class="set-divider"></div>
+      <div class="set-actions start"><button class="set-btn danger" @click="doLogout">退出登录</button></div>
+    </section>
 
     <!-- 隐私设置 -->
-    <div class="set-card">
-      <h3>隐私设置</h3>
+    <section class="set-card">
+      <h3 class="set-group"><AppIcon name="settings" />隐私设置</h3>
       <div class="set-row">
         <label>点赞公开</label>
         <button class="set-switch" :class="{ on: privacy.likes_public }" @click="togglePriv('likes_public')"><span class="knob"></span></button>
@@ -80,21 +98,40 @@
         <button class="set-switch" :class="{ on: privacy.favorites_public }" @click="togglePriv('favorites_public')"><span class="knob"></span></button>
         <span class="set-hint">关闭后别人看不到你收藏的笔记</span>
       </div>
-    </div>
+    </section>
 
-    <!-- 通用 -->
-    <div class="set-card">
-      <h3>通用</h3>
-      <!-- 开机自启动（仅桌面版） -->
-      <div v-if="isDesktop" class="set-row">
+    <!-- 通用（仅桌面版有设置项） -->
+    <section v-if="isDesktop" class="set-card">
+      <h3 class="set-group"><AppIcon name="globe" />通用</h3>
+      <div class="set-row">
         <div class="set-row-txt">
           <div class="set-row-title">开机自启动</div>
           <div class="set-row-sub">登录 Windows 后自动启动知屿桌面版</div>
         </div>
         <button class="switch" :class="{ on: autoLaunch }" @click="toggleAutoLaunch"><i></i></button>
       </div>
-      <div class="set-actions"><button class="set-btn danger" @click="doLogout">🚪 退出登录</button></div>
-    </div>
+    </section>
+
+    <!-- 关于 -->
+    <section class="set-card">
+      <h3 class="set-group"><AppIcon name="help" />关于</h3>
+      <div class="set-row">
+        <span class="set-row-txt"><span class="set-row-title">版本号</span></span>
+        <span class="set-static">v{{ version }}</span>
+      </div>
+      <button v-if="hasUpdateCheck" class="set-row set-link" @click="checkUpdate">
+        <span class="set-row-txt"><span class="set-row-title">检查更新</span></span>
+        <span class="set-chev">{{ checkingUpdate ? '检查中…' : '›' }}</span>
+      </button>
+      <router-link class="set-row set-link" to="/privacy">
+        <span class="set-row-txt"><span class="set-row-title">隐私政策</span></span>
+        <span class="set-chev">›</span>
+      </router-link>
+      <router-link class="set-row set-link" to="/terms">
+        <span class="set-row-txt"><span class="set-row-title">用户协议</span></span>
+        <span class="set-chev">›</span>
+      </router-link>
+    </section>
 
     <!-- 修改 ID 弹窗 -->
     <div v-if="idOpen" class="modal-mask" @click.self="idOpen = false">
@@ -124,10 +161,13 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { ElMessage } from 'element-plus'
 import AvatarCrop from '@/components/AvatarCrop.vue'
+import AppIcon from '@/design/AppIcon.vue'
+import { applyTheme, themeState } from '@/design/theme.js'
+import pkg from '../../package.json'
 
 export default {
   name: 'Settings',
-  components: { AvatarCrop },
+  components: { AvatarCrop, AppIcon },
   data() {
     const u = JSON.parse(localStorage.getItem('kb_user') || 'null') || {}
     return {
@@ -147,7 +187,22 @@ export default {
       // 桌面版：开机自启动开关
       autoLaunch: false,
       isDesktop: false,
+      // 关于：版本号取自 package.json，不硬编码
+      version: pkg.version,
+      checkingUpdate: false,
     }
+  },
+  computed: {
+    currentTheme() { return themeState.id },
+    themeOptions() {
+      return [
+        { id: 'paper', label: '暖纸' },
+        { id: 'sky', label: '浅色' },
+        { id: 'starlight', label: '深色' },
+      ]
+    },
+    // 检查更新只在桌面版存在（window.desktop.checkUpdate），网页/手机没有更新机制
+    hasUpdateCheck() { return !!(window.desktop && window.desktop.checkUpdate) },
   },
   async mounted() {
     this.isDesktop = !!window.desktop
@@ -178,6 +233,24 @@ export default {
     pageBack() {
       if (window.history.length > 1) this.$router.back()
       else this.$router.push('/')
+    },
+    setTheme(id) {
+      if (id !== themeState.id) applyTheme(id)
+    },
+    async checkUpdate() {
+      if (this.checkingUpdate || !window.desktop?.checkUpdate) return
+      this.checkingUpdate = true
+      try {
+        const d = await window.desktop.checkUpdate()
+        if (d && d.version && d.version !== this.version) {
+          // 清掉该版本的“已忽略”标记，让现有的 UpdateNotice 更新卡片能在下次检测时正常弹出
+          try { localStorage.removeItem('kb-update-dismissed') } catch (e) {}
+          ElMessage.success('发现新版本 v' + d.version)
+        } else {
+          ElMessage.success('已是最新版本')
+        }
+      } catch (e) { ElMessage.error('检查更新失败，请稍后重试') }
+      this.checkingUpdate = false
     },
     fmtSeconds(s) {
       s = Number(s) || 0
@@ -284,33 +357,37 @@ export default {
 </script>
 
 <style scoped>
-.settings-page { max-width: 640px; margin: 0 auto; padding: 84px 20px 60px; }
-.set-sub-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.settings-page { max-width: 680px; margin: 0 auto; padding: 84px 20px 60px; }
+.set-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.set-title {
+  font-family: var(--font-display);
+  font-size: 28px; font-weight: 700; margin: 0 0 4px; color: var(--text1);
+}
+.set-sub { font-size: 13px; color: var(--text2); margin: 0; }
 .page-back {
   background: transparent; border: none;
-  color: var(--text2); font-size: 14px; font-weight: 700; letter-spacing: 2px;
-  padding: 12px 10px; line-height: 1.6;
+  color: var(--text2); font-size: 13.5px; font-weight: 600;
+  padding: 10px 6px; line-height: 1.6; flex-shrink: 0;
   cursor: pointer; transition: color .15s;
 }
 .page-back:hover { color: var(--brand-1); }
-.set-title {
-  font-size: 26px; font-weight: 800; margin: 0 0 4px;
-  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.set-sub { font-size: 11.5px; letter-spacing: 4px; color: var(--text2); text-transform: uppercase; margin: 0; }
 .set-card {
   position: relative;
-  background: var(--bg-soft); border: 1px solid var(--border);
-  border-radius: 16px; padding: 22px 24px; margin-bottom: 18px;
+  background: var(--card-bg); border: 1px solid var(--border);
+  border-radius: 20px; padding: 20px 24px; margin-bottom: 18px;
   box-shadow: var(--shadow-1);
 }
-.set-card h3 { margin: 0 0 16px; font-size: 15px; font-weight: 700; color: var(--text1); }
-.set-divider { height: 1px; background: var(--border); margin: 16px 0; }
-.acct-top { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.set-group {
+  margin: 0 0 6px; font-family: var(--font-display);
+  font-size: 17px; font-weight: 700; color: var(--text1);
+  display: flex; align-items: center; gap: 8px;
+}
+.set-group .app-ic { color: var(--brand-1); }
+.set-divider { height: 1px; background: var(--border); margin: 18px 0; }
+.acct-top { display: flex; align-items: center; gap: 16px; margin: 12px 0 16px; }
 .set-avatar {
   width: 56px; height: 56px; border-radius: 50%; overflow: hidden;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
   display: flex; align-items: center; justify-content: center;
   color: #fff; font-size: 22px; font-weight: 700; flex-shrink: 0;
 }
@@ -322,14 +399,15 @@ export default {
 .acct-info { min-width: 0; }
 .acct-name { font-size: 17px; font-weight: 800; color: var(--text1); display: flex; align-items: center; gap: 8px; }
 .role-badge {
-  font-size: 10.5px; padding: 1px 8px; border-radius: 999px;
-  color: #7c3aed; background: #ede9fe; white-space: nowrap;
+  font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+  color: var(--text2); background: color-mix(in srgb, var(--brand-1) 10%, transparent);
+  border: 1px solid var(--border); white-space: nowrap;
 }
-.role-badge.admin { color: #b45309; background: #fde68a; }
+.role-badge.admin { color: #fff; background: var(--brand-1); border-color: transparent; }
 .acct-username { font-size: 13px; color: var(--text2); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
 .id-edit {
   border: 1px solid var(--border); background: var(--btn-bg);
-  color: var(--text2); font-size: 11px; width: 22px; height: 22px;
+  color: var(--text2); font-size: 11px; height: 22px; padding: 0 8px;
   border-radius: 6px; cursor: pointer; display: inline-flex;
   align-items: center; justify-content: center; transition: all .15s;
 }
@@ -343,9 +421,13 @@ export default {
 }
 .acct-stats .stat b { display: block; font-size: 15px; color: var(--text1); }
 .acct-stats .stat span { font-size: 11px; color: var(--text2); }
-.avatar-row { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
-.set-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.avatar-row { display: flex; align-items: center; gap: 16px; padding: 12px 0 4px; }
+.set-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.set-row:last-child { border-bottom: none; }
 .set-row label { width: 86px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }
+.set-row-txt { flex: 1; min-width: 0; }
+.set-row-title { font-size: 13.5px; color: var(--text1); }
+.set-row-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
 .set-static { font-size: 13.5px; color: var(--text1); }
 .set-static.dim { color: var(--text2); }
 .set-input {
@@ -356,19 +438,17 @@ export default {
 }
 .set-input:focus { outline: none; border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .set-hint { font-size: 11.5px; color: var(--text2); }
-.set-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+.set-actions { display: flex; justify-content: flex-end; padding-top: 14px; }
+.set-actions.start { justify-content: flex-start; }
 .set-btn {
   padding: 9px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 13.5px; transition: all .2s;
   white-space: nowrap;
 }
-.set-btn.primary {
-  color: #fff; border-color: transparent;
-  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-}
+.set-btn.primary { color: #fff; border-color: transparent; background: var(--brand-1); }
 .set-btn.ghost { padding: 8px 14px; font-size: 12.5px; }
-.set-btn.danger { color: #fff; border-color: transparent; background: linear-gradient(120deg, #ef4444, #f97316); }
+.set-btn.danger { color: #fff; border-color: transparent; background: #b3402e; }
 .set-btn:hover { transform: translateY(-1px); opacity: .92; }
 .set-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .set-switch {
@@ -376,20 +456,56 @@ export default {
   border: none; background: #cbd5e1; position: relative;
   transition: background .2s; flex-shrink: 0; padding: 0;
 }
-.set-switch.on { background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); }
+.set-switch.on { background: var(--brand-1); }
 .set-switch .knob {
   position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
   border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25);
   transition: left .2s;
 }
 .set-switch.on .knob { left: 23px; }
+/* 通用里的开关（旧 .switch 结构） */
+.switch {
+  width: 44px; height: 24px; border-radius: 999px; cursor: pointer;
+  border: none; background: #cbd5e1; position: relative;
+  transition: background .2s; flex-shrink: 0; padding: 0;
+}
+.switch.on { background: var(--brand-1); }
+.switch i {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  transition: left .2s;
+}
+.switch.on i { left: 23px; }
+/* 主题三选 */
+.theme-pick { display: flex; gap: 18px; flex-shrink: 0; }
+.theme-opt {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: none; border: none; padding: 2px; cursor: pointer;
+}
+.theme-dot {
+  width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border);
+  color: #fff; font-size: 15px; font-weight: 700;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.35);
+}
+.dot-paper { background: #f5efe2; color: var(--brand-1); box-shadow: inset 0 0 0 2px rgba(154,106,53,.25); }
+.dot-sky { background: #e8f1f8; }
+.dot-starlight { background: #171c2b; }
+.theme-opt.on .theme-dot { box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--brand-1); }
+.theme-label { font-size: 12px; color: var(--text2); }
+.theme-opt.on .theme-label { color: var(--text1); font-weight: 700; }
+/* 关于里的链接行 */
+.set-link { width: 100%; cursor: pointer; text-decoration: none; color: inherit; font-family: inherit; background: none; text-align: left; }
+.set-link:hover .set-row-title { color: var(--brand-1); }
+.set-chev { font-size: 16px; color: var(--text2); flex-shrink: 0; }
 .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; }
 .modal {
-  width: 440px; max-width: 92vw; background: var(--bg-soft);
+  width: 440px; max-width: 92vw; background: var(--card-bg);
   border: 1px solid var(--border); border-radius: 16px; padding: 24px 26px;
   box-shadow: var(--shadow-1);
 }
-.modal h3 { margin: 0 0 8px; font-size: 16px; color: var(--text1); }
+.modal h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: 16px; color: var(--text1); }
 .modal-tip { font-size: 12.5px; color: var(--text2); margin: 0 0 16px; line-height: 1.7; }
 .modal-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .modal-row label { width: 60px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }
@@ -397,6 +513,7 @@ export default {
 @media (max-width: 560px) {
   .set-row { flex-wrap: wrap; }
   .set-row label { width: 100%; }
+  .theme-pick { gap: 14px; }
   .modal { max-width: 86vw; padding: 18px 16px; }
 }
 </style>

@@ -113,7 +113,7 @@ const showMenuDrawer = ref(false)
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import AppIcon from '@/components/AppIcon.vue'
+import AppIcon from '@/design/AppIcon.vue'
 const auth = useAuthStore()
 const roomIds = ref(new Set())
 const roomLoading = ref(false)

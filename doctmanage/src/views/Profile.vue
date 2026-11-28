@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
+import AppIcon from '@/design/AppIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,6 +15,16 @@ const auth = useAuthStore()
 const resolvedId = ref(null)
 const uid = computed(() => resolvedId.value)
 const isMe = computed(() => auth.isLogin && auth.user?.id === uid.value)
+// “我的”枢纽：路由 key 等于登录用户的 public_id 或 id 即为自己的主页
+//（isMe 是解析后的数字 id 比对，作为兜底）
+const isOwnPage = computed(() => {
+  if (!auth.isLogin || !auth.user) return false
+  const key = String(route.params.key || '')
+  return key === String(auth.user.public_id || '') || key === String(auth.user.id) || isMe.value
+})
+const isAdminUser = computed(() => auth.user?.role === 'admin' || auth.user?.role === 'moderator')
+// 采集：不直接引采集组件，只发一个全局事件，由挂载采集入口的地方响应
+const emitCapture = () => { window.dispatchEvent(new CustomEvent('zhiyu:capture')) }
 const profile = ref(null)
 const tab = ref('notes') // notes | favorites | likes | mine
 const noteQuery = ref('')   // 本页笔记搜索
@@ -297,8 +308,7 @@ watch(() => route.params.key, () => {
           </div>
           <h2 class="nickname">
             {{ profile.nickname || profile.username }}
-            <span v-if="profile.role === 'admin'" class="badge-scholar admin-badge" data-tip="站长">🔰 站长</span>
-            <span v-else-if="profile.role === 'moderator'" class="admin-badge" data-tip="辅助管理员">🛡 管理员</span>
+            <span v-if="profile.role === 'admin' || profile.role === 'moderator'" class="role-admin-badge">管理员</span>
             <span v-if="profile.badge === 'scholar'" class="badge-scholar" data-tip="学霸徽章">🏅 学霸</span>
           </h2>
           <div v-if="isMe" class="my-id" data-tip="点击复制我的 ID" @click="copyId">ID: {{ profile.username }} 📋</div>
@@ -370,6 +380,18 @@ watch(() => route.params.key, () => {
             <span>💬 {{ n.comments_count }}</span>
           </div>
         </div>
+      </div>
+
+      <!-- 我的枢纽：仅自己主页可见 -->
+      <div v-if="isOwnPage" class="hub-card">
+        <h3 class="hub-title">快捷入口</h3>
+        <button class="hub-row" @click="router.push('/zhiyu/admin')"><AppIcon name="book" /><span class="hub-label">书房</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/messages')"><AppIcon name="chat" /><span class="hub-label">私信</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/activity')"><AppIcon name="refresh" /><span class="hub-label">修改记录</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/mall')"><AppIcon name="bag" /><span class="hub-label">商城</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/settings')"><AppIcon name="settings" /><span class="hub-label">设置</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="emitCapture"><AppIcon name="pen" /><span class="hub-label">采集</span><span class="hub-chev">›</span></button>
+        <button v-if="isAdminUser" class="hub-row" @click="router.push('/zhiyu/admin-panel')"><AppIcon name="user" /><span class="hub-label">管理后台</span><span class="hub-chev">›</span></button>
       </div>
       </div>
 
@@ -698,16 +720,38 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
   mix-blend-mode: normal; /* 防止继承父级 difference 混合导致金色变蓝 */
   margin-left: 8px;
 }
-.admin-badge {
+.role-admin-badge {
   font-size: 11.5px; font-weight: 700;
-  padding: 3px 12px; border-radius: 999px;
-  color: #fff;
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  border: 1px solid #1d4ed8;
-  box-shadow: 0 2px 8px rgba(59, 130, 246, .35);
-  mix-blend-mode: normal;
-  margin-left: 8px;
+  padding: 3px 10px; border-radius: 999px;
+  color: var(--brand-1);
+  background: color-mix(in srgb, var(--brand-1) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent);
+  mix-blend-mode: normal; /* 防止继承父级 difference 混合导致颜色失真 */
+  white-space: nowrap;
 }
+/* 我的枢纽：象牙白卡片 + 细线分隔行（仅自己主页） */
+.hub-card {
+  background: var(--card-bg); border: 1px solid var(--border);
+  border-radius: 18px; padding: 8px 20px 10px;
+  box-shadow: var(--shadow-1);
+}
+.hub-title {
+  font-family: var(--font-display);
+  font-size: 16px; font-weight: 700; color: var(--text1);
+  margin: 10px 0 4px;
+}
+.hub-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 13px 2px; background: none; border: none;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer; font-size: 14px; color: var(--text1);
+  text-align: left; font-family: inherit;
+}
+.hub-row:last-child { border-bottom: none; }
+.hub-row .app-ic { color: var(--text2); }
+.hub-row:hover .hub-label { color: var(--brand-1); }
+.hub-label { flex: 1; min-width: 0; }
+.hub-chev { color: var(--text2); font-size: 16px; flex-shrink: 0; }
 .bio { color: var(--text2); font-size: 14px; margin: 4px 0; }
 .interests { color: var(--text2); font-size: 13px; margin: 4px 0; }
 .stats-row { display: flex; flex-wrap: wrap; gap: 20px 28px; margin: 16px 0 14px; }

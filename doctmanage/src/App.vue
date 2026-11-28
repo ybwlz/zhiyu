@@ -3,16 +3,16 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useRoute } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
-import AppShell from '@/components/AppShell.vue'
+import AppShell from '@/shells/app/AppShell.vue'
 import { isAppShell } from '@/utils/env.js'
-import { themeState, applyTheme } from '@/utils/theme.js'
-import MobileHeader from '@/components/MobileHeader.vue'
-import MobileTabBar from '@/components/MobileTabBar.vue'
+import { themeState, applyTheme } from '@/design/theme.js'
+import MobileHeader from '@/shells/mobile/MobileHeader.vue'
+import MobileTabBar from '@/shells/mobile/MobileTabBar.vue'
 import CaptureSheet from '@/components/CaptureSheet.vue'
 import StarfieldBackground from '@/components/StarfieldBackground.vue'
 import SkyBackground from '@/components/SkyBackground.vue'
 import MinimalBackground from '@/components/MinimalBackground.vue'
-import PaperBackground from '@/components/PaperBackground.vue'
+import PaperBackground from '@/design/PaperBackground.vue'
 import AIAssistant from '@/components/AIAssistant.vue'
 import ToolBall from '@/components/ToolBall.vue'
 import WindowControls from '@/components/WindowControls.vue'
@@ -29,6 +29,11 @@ onMounted(() => { auth.fetchMe() })
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)') : null
 const isMobile = ref(!!(mq && mq.matches))
 const captureOpen = ref(false)
+// 「我的」枢纽页里的「采集」入口：发 zhiyu:capture 事件打开采集面板
+// （底部栏的 ＋ 按钮已拿掉，采集不再占 tab 位）
+const onCaptureEvent = () => { captureOpen.value = true }
+onMounted(() => { window.addEventListener('zhiyu:capture', onCaptureEvent) })
+onUnmounted(() => { window.removeEventListener('zhiyu:capture', onCaptureEvent) })
 const syncMobile = () => { isMobile.value = !!(mq && mq.matches) }
 onMounted(() => {
   syncMobile()
@@ -48,8 +53,9 @@ onUnmounted(() => {
 const isAiPage = computed(() => route.path === '/zhiyu/ai')
 // 应用层（/zhiyu/*）：官网层即使已登录也不挂应用底栏/采集
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
-// 桌面网页版的应用壳：左侧分组导航（不含总览），只在网页版用；
-// 客户端（Tauri）与移动端保持原样，避免动到桌面/手机的既有布局
+// 桌面网页版的应用壳：左侧导航（不含总览）；
+// 客户端（Tauri 桌面）这次先不动——它的顶栏同时是窗口拖拽区，
+// 切左侧栏要另做拖拽区 + 窗口按钮避让，等桌面端单独一轮再切
 const isWebAppShell = computed(() => !isMobile.value && !isAiPage.value && isAppLayer.value && !isAppShell())
 
 // ── 应用层主题守卫：进 /zhiyu/* 自动切暖纸（应用像应用），回官网恢复原主题 ──
@@ -115,8 +121,9 @@ onMounted(async () => {
   <router-view v-else />
 
   <!-- 移动端底部五栏 + 采集面板：只在应用层（/zhiyu/*）且登录后显示；
-       官网层即使已登录也不挂应用底栏。AI 独立页也不显示。 -->
-  <MobileTabBar v-if="isMobile && auth.isLogin && !isAiPage && isAppLayer" @capture="captureOpen = true" />
+       官网层即使已登录也不挂应用底栏。AI 独立页也不显示。
+       采集面板由「我的」枢纽页的采集入口（zhiyu:capture 事件）打开。 -->
+  <MobileTabBar v-if="isMobile && auth.isLogin && !isAiPage && isAppLayer" />
   <CaptureSheet v-if="isMobile && isAppLayer" v-model:open="captureOpen" />
 
   <AIAssistant v-if="!isAiPage" />

@@ -33,7 +33,7 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
-import { THEMES, themeState, applyTheme } from '@/utils/theme.js'
+import { THEMES, themeState, applyTheme } from '@/design/theme.js'
 
 const wrapRef = ref(null)
 const menuRef = ref(null)

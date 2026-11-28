@@ -215,7 +215,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { kbConfig } from '@/constants/homeConfig.js'
-import { themeState } from '@/utils/theme.js'
+import { themeState } from '@/design/theme.js'
 import { useFileListStore } from '@/stores/fileList.js'
 import { storeToRefs } from 'pinia'
 

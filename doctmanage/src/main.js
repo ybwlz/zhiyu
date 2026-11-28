@@ -2,7 +2,7 @@ import { createApp } from 'vue'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
-import './styles/theme.css'
+import './design/theme.css'
 import './styles/docs-theme.css'
 import './styles/custom-blocks.css'
 import './styles/code-group.css'
@@ -10,7 +10,7 @@ import './styles/annotation.css'
 import 'highlight.js/styles/github-dark.css' // Switched to github-dark for cleaner look
 import App from './App.vue'
 import router from "@/router/index.js";
-import { initTheme } from '@/utils/theme.js'
+import { initTheme } from '@/design/theme.js'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { createPinia } from 'pinia';
 

@@ -1,28 +1,54 @@
 <!-- 今日简报：登录后的落点，也是点 logo 回到的「家」。
-     它不是导航里的一项——左侧栏没有「总览」，只有内容 / 学习 / 更多。
-     只讲四件事：今日一问、继续阅读、最近更新、今日待复习。 -->
+     按方案一（每日简报参考图）：大日期就是标题，没有「今日简报」四个字；
+     右上是搜索、铃铛、头像；只讲四件事：今日一问、继续阅读、最近更新、今日待复习。 -->
 <template>
   <div class="digest">
     <header class="dg-head">
-      <p class="dg-date">{{ dateText }}</p>
-      <h1 class="dg-title">今日简报</h1>
-      <p class="dg-sub">今天，心情平静，适合记录与思考</p>
+      <div class="dg-head-left">
+        <p class="dg-date">{{ dateText }}</p>
+        <p class="dg-sub">今天，心情平静，适合记录与思考</p>
+      </div>
+      <div class="dg-head-right">
+        <label class="dg-search">
+          <AppIcon name="search" />
+          <input
+            v-model="searchText"
+            type="search"
+            placeholder="搜索笔记、话题或问题..."
+            @keyup.enter="doSearch"
+          />
+        </label>
+        <button class="dg-bell" type="button" aria-label="动态" title="动态" @click="go('/zhiyu/activity')">
+          <AppIcon name="bell" />
+        </button>
+        <button class="dg-avatar" type="button" aria-label="我的" title="我的" @click="go(mePath)">
+          {{ avatarChar }}<span class="dg-dot" />
+        </button>
+      </div>
     </header>
 
     <section class="dg-sec">
       <h2 class="dg-h"><AppIcon name="pen" />今日一问</h2>
       <div v-if="dailyQ" class="dg-card dg-q" @click="go('/zhiyu/daily')">
-        <p class="dg-q-title">{{ dailyQ.title }}</p>
-        <p class="dg-meta">{{ dailyQ.answer_count || 0 }} 人已回答 · 去回答 →</p>
+        <span class="dg-q-mark">?</span>
+        <div class="dg-q-body">
+          <p class="dg-q-title">{{ dailyQ.title }}</p>
+          <p class="dg-meta">{{ dailyQDesc }}</p>
+        </div>
+        <span class="dg-q-btn">去回答</span>
       </div>
       <p v-else class="dg-empty">今天还没有一问</p>
     </section>
 
     <section class="dg-sec">
       <h2 class="dg-h"><AppIcon name="book-open" />继续阅读</h2>
-      <div v-if="lastRead" class="dg-card" @click="openDoc(lastRead)">
-        <p class="dg-row-title">{{ lastRead.title }}</p>
-        <p class="dg-meta">上次读到这里 · 打开 →</p>
+      <div v-if="lastRead" class="dg-card dg-read" @click="openDoc(lastRead)">
+        <span class="dg-read-ic"><AppIcon name="doc" /></span>
+        <div class="dg-read-body">
+          <p class="dg-row-title">{{ lastRead.title }}</p>
+          <p class="dg-meta">{{ lastReadSub }}</p>
+        </div>
+        <span class="dg-link">继续阅读 →</span>
       </div>
       <p v-else class="dg-empty">暂无阅读记录，去阅览室逛逛</p>
     </section>
@@ -36,20 +62,18 @@
           class="dg-row"
           @click="openDoc(n)"
         >
+          <span class="dr-ic"><AppIcon name="doc" /></span>
           <span class="dr-name ellipsis">{{ n.title }}</span>
-          <span class="dg-meta">{{ fmtDate(n.updated_at) }}</span>
+          <span class="dg-meta">{{ fmtDateTime(n.updated_at) }}</span>
         </div>
       </div>
       <p v-else class="dg-empty">还没有笔记，写下第一篇吧</p>
     </section>
 
-    <button
-      v-if="stats.due > 0"
-      class="dg-review-strip"
-      type="button"
-      @click="go('/zhiyu/review')"
-    >🔁 今日待复习 {{ stats.due }} 篇 →</button>
-    <p v-else class="dg-review-strip plain">今日无待复习，去广场逛逛吧</p>
+    <button class="dg-review-strip" type="button" @click="goReview">
+      <span class="dg-review-left"><AppIcon name="hourglass" />今日待复习 {{ stats.due }} 篇</span>
+      <span class="dg-review-right">{{ stats.due > 0 ? '查看复习计划 →' : '去广场逛逛 →' }}</span>
+    </button>
   </div>
 </template>
 
@@ -58,7 +82,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
-import AppIcon from '@/components/AppIcon.vue'
+import AppIcon from '@/design/AppIcon.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -67,11 +91,21 @@ const stats = ref({ due: 0, done_today: 0, streak: 0, reviewed_total: 0 })
 const readingList = ref([])
 const dailyQ = ref(null)
 const myNotes = ref([])
+const searchText = ref('')
+
+const mePath = computed(() => {
+  const key = auth.user?.public_id || auth.user?.id
+  return key ? '/zhiyu/user/' + key : '/login'
+})
+const avatarChar = computed(() => {
+  const name = auth.user?.nickname || auth.user?.username || '我'
+  return String(name).trim().charAt(0) || '我'
+})
 
 const dateText = computed(() => {
   const d = new Date()
   const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()]
-  return `${d.getMonth() + 1} 月 ${d.getDate()} 日 · 周${week}`
+  return `${d.getMonth() + 1}月${d.getDate()}日 星期${week}`
 })
 // 没有阅读记录时，先读总索引（学习路线图），再退到最近一篇自己的笔记
 const lastRead = computed(() => {
@@ -79,20 +113,46 @@ const lastRead = computed(() => {
   const road = myNotes.value.find((n) => (n.title || '').includes('路线图'))
   return road || myNotes.value[0] || null
 })
+const lastReadSub = computed(() => {
+  const r = lastRead.value
+  if (!r) return ''
+  const t = fmtDateTime(r.updated_at || r.read_at)
+  return t ? `上次读到这里 · ${t}` : '上次读到这里'
+})
+const dailyQDesc = computed(() => {
+  if (!dailyQ.value) return ''
+  return dailyQ.value.description || dailyQ.value.desc
+    || `${dailyQ.value.answer_count || 0} 人已回答`
+})
 const recentUpdates = computed(() => [...myNotes.value]
   .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0))
-  .slice(0, 5))
+  .slice(0, 4))
 
 const go = (p) => router.push(p)
+function goReview() {
+  go(stats.value.due > 0 ? '/zhiyu/review' : '/zhiyu/notes')
+}
+function doSearch() {
+  const q = searchText.value.trim()
+  if (q) router.push({ path: '/zhiyu/docs', query: { search: q } })
+}
 function openDoc(doc) {
   const key = doc.public_id || doc.doc_id || doc.id
   if (key) router.push('/zhiyu/docs/' + key)
 }
-function fmtDate(s) {
+function fmtDateTime(s) {
   if (!s) return ''
   const d = new Date(s)
   if (Number.isNaN(d.getTime())) return ''
-  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`
+  const now = new Date()
+  const sameDay = (a, b) => a.getFullYear() === b.getFullYear()
+    && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+  const yest = new Date(now)
+  yest.setDate(now.getDate() - 1)
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  if (sameDay(d, now)) return `今天 ${hm}`
+  if (sameDay(d, yest)) return `昨天 ${hm}`
+  return `${d.getMonth() + 1}月${d.getDate()}日`
 }
 
 async function loadAll() {
@@ -114,57 +174,141 @@ onMounted(loadAll)
 
 <style scoped>
 .digest {
-  max-width: 860px;
+  max-width: 880px;
   margin: 0 auto;
-  padding: 44px 28px 64px;
+  padding: 48px 40px 64px;
 }
-.dg-head { margin-bottom: 30px; }
-.dg-date { margin: 0 0 6px; font-size: 13px; color: var(--text2); }
-.dg-title { margin: 0 0 6px; font-size: 32px; font-weight: 800; color: var(--text1); font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif); letter-spacing: .02em; }
+.dg-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;
+  margin-bottom: 30px; padding-bottom: 26px;
+  border-bottom: 1px solid var(--hairline, var(--border));
+}
+.dg-date {
+  margin: 0 0 8px; font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: .02em;
+  color: var(--text1);
+  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+}
 .dg-sub { margin: 0; font-size: 14px; color: var(--text2); }
+.dg-head-right { display: flex; align-items: center; gap: 12px; padding-top: 12px; flex-shrink: 0; }
+.dg-search {
+  display: flex; align-items: center; gap: 8px;
+  width: 250px; padding: 9px 16px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card-bg); color: var(--text2);
+}
+.dg-search .app-ic { width: 16px; height: 16px; flex-shrink: 0; }
+.dg-search input {
+  border: none; outline: none; background: transparent;
+  width: 100%; min-width: 0; padding: 0;
+  font-size: 14px; color: var(--text1);
+}
+.dg-search input::placeholder { color: var(--text2); }
+.dg-bell {
+  width: 40px; height: 40px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 50%;
+  background: var(--card-bg); color: var(--text2); cursor: pointer;
+}
+.dg-bell:hover { color: var(--brand-1); border-color: var(--brand-1); }
+.dg-bell .app-ic { width: 18px; height: 18px; }
+.dg-avatar {
+  position: relative; width: 40px; height: 40px; flex-shrink: 0;
+  border: none; border-radius: 50%;
+  background: var(--tan-btn, #c08a4e); color: #fff;
+  font-size: 16px; font-weight: 700; cursor: pointer;
+  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.dg-dot {
+  position: absolute; right: -1px; bottom: -1px;
+  width: 11px; height: 11px; border-radius: 50%;
+  background: #22c55e; border: 2px solid var(--bg);
+}
 
-.dg-sec { margin-bottom: 30px; }
-.dg-h { margin: 0 0 12px; font-size: 16px; font-weight: 700; color: var(--text1); font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif); display: flex; align-items: center; gap: 8px; }
-.dg-h .app-ic { width: 17px; height: 17px; color: var(--brand-1); }
+.dg-sec { margin-bottom: 32px; }
+.dg-h {
+  margin: 0 0 14px; font-size: 22px; font-weight: 700; color: var(--text1);
+  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  display: flex; align-items: center; gap: 10px;
+}
+.dg-h .app-ic { width: 20px; height: 20px; color: var(--brand-1); }
 .dg-card {
-  border: 1px solid var(--border); border-radius: 16px;
-  background: var(--btn-bg); padding: 20px 22px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--card-radius, 20px);
+  background: var(--card-bg); padding: 22px 24px; cursor: pointer;
+  box-shadow: var(--shadow-1);
 }
 .dg-card:hover { border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
-.dg-q-title, .dg-row-title {
-  margin: 0 0 8px; font-size: 17px; font-weight: 700; color: var(--text1);
+.dg-q { display: flex; align-items: center; gap: 18px; }
+.dg-q-mark {
+  width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%;
+  background: var(--amber-q, #e8b04b); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 28px; font-weight: 700;
+  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
 }
-.dg-meta { margin: 0; font-size: 13px; color: var(--text2); }
+.dg-q-body { flex: 1; min-width: 0; }
+.dg-q-title {
+  margin: 0 0 6px; font-size: 19px; font-weight: 700; color: var(--text1);
+  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+}
+.dg-meta { margin: 0; font-size: 13.5px; color: var(--text2); }
+.dg-q-btn {
+  flex-shrink: 0; padding: 11px 26px; border-radius: 999px;
+  background: var(--tan-btn, #c08a4e); color: #fff;
+  font-size: 14.5px; font-weight: 600; white-space: nowrap;
+}
+.dg-read { display: flex; align-items: center; gap: 16px; }
+.dg-read-ic { color: var(--brand-1); display: inline-flex; flex-shrink: 0; }
+.dg-read-ic .app-ic { width: 22px; height: 22px; }
+.dg-read-body { flex: 1; min-width: 0; }
+.dg-row-title {
+  margin: 0 0 6px; font-size: 17px; font-weight: 700; color: var(--text1);
+  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+}
+.dg-link { flex-shrink: 0; font-size: 14px; color: var(--brand-1); white-space: nowrap; }
 .dg-empty { margin: 0; font-size: 13.5px; color: var(--text2); padding: 8px 0; }
 
 .dg-list {
-  border: 1px solid var(--border); border-radius: 16px;
-  background: var(--btn-bg); padding: 6px 20px;
+  border: 1px solid var(--border); border-radius: var(--card-radius, 20px);
+  background: var(--card-bg); padding: 8px 24px;
+  box-shadow: var(--shadow-1);
 }
 .dg-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 13px 0; border-bottom: 1px solid rgba(130, 134, 162, .12);
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 0; border-bottom: 1px solid var(--hairline, rgba(130, 134, 162, .12));
   cursor: pointer;
 }
 .dg-row:last-child { border-bottom: none; }
 .dg-row:hover .dr-name { color: var(--brand-1); }
-.dr-name { font-size: 14.5px; color: var(--text1); min-width: 0; }
+.dr-ic { color: var(--text2); display: inline-flex; flex-shrink: 0; }
+.dr-ic .app-ic { width: 17px; height: 17px; }
+.dr-name {
+  font-size: 15.5px; color: var(--text1); min-width: 0; flex: 1;
+  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+}
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .dg-review-strip {
-  display: block; width: 100%; text-align: left;
-  padding: 15px 22px; border-radius: 14px; cursor: pointer;
-  border: 1px solid color-mix(in srgb, var(--brand-1) 40%, transparent);
-  background: color-mix(in srgb, var(--brand-1) 9%, transparent);
-  color: var(--brand-1); font-size: 14.5px; font-weight: 600;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  width: 100%; padding: 20px 4px 0; margin-top: 4px;
+  border: none; border-top: 1px solid var(--hairline, var(--border));
+  background: transparent; cursor: pointer; text-align: left;
 }
-.dg-review-strip.plain {
-  text-align: center; cursor: default;
-  border-color: var(--border); background: transparent; color: var(--text2);
+.dg-review-left {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-size: 15px; font-weight: 600; color: var(--text1);
 }
+.dg-review-left .app-ic { width: 17px; height: 17px; color: var(--brand-1); }
+.dg-review-right { font-size: 14px; color: var(--brand-1); white-space: nowrap; }
 
 @media (max-width: 860px) {
-  .digest { padding: 24px 16px 80px; }
-  .dg-title { font-size: 24px; }
+  .digest { padding: 68px 16px 80px; /* 68px：让开顶部 52px 固定栏 */ }
+  .dg-head { flex-direction: column; gap: 16px; }
+  .dg-date { font-size: 30px; }
+  .dg-head-right { width: 100%; padding-top: 0; }
+  .dg-search { flex: 1; width: auto; }
+  .dg-q { flex-wrap: wrap; }
+  .dg-q-body { flex: 1 1 calc(100% - 72px); }
+  .dg-q-btn { margin: 14px 0 0 70px; }
 }
 </style>

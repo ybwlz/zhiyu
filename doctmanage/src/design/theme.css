@@ -235,6 +235,17 @@ html[data-theme="paper"] {
   --brand-2: #c08a4e;
   --brand-3: #d9a05b;
 
+  /* ── 方案一（每日简报参考图）的应用色板 ── */
+  --side-bg: #eee4cf;          /* 左侧栏：比主区更深一点的暖纸 */
+  --side-border: rgba(96, 74, 44, .12);
+  --pill-bg: #f6e3c0;          /* 导航选中态：柔和琥珀底 */
+  --pill-text: #7c4d1d;
+  --tan-btn: #c08a4e;          /* 实心陶土按钮（去回答） */
+  --tan-btn-hover: #a97a44;
+  --amber-q: #e8b04b;          /* 今日一问的 ? 圆 */
+  --hairline: rgba(96, 74, 44, .12);
+  --card-radius: 20px;
+
   --shadow-1: 0 1px 2px rgba(72, 52, 28, .05), 0 10px 28px rgba(72, 52, 28, .08);
 
   --switch-track: var(--bg-soft);
