@@ -14,7 +14,7 @@
         </span>
         <span class="brand-name">知屿</span>
       </button>
-      <router-link v-else class="nav-brand" to="/">
+      <router-link v-else class="nav-brand" :to="isSiteLayer ? '/' : '/zhiyu/learn'">
         <span class="brand-mark">
           <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
             <path d="M31 7 C 37 7, 39 11, 34 16
@@ -42,13 +42,17 @@
           >{{ link.label }}</router-link>
         </template>
         <template v-else>
-          <router-link
-            v-for="link in appLinks"
+          <router-link v-for="link in appLinks"
             :key="link.label"
             class="nav-link"
             :class="{ active: isNavActive(link) }"
             :to="link.to"
           >{{ link.label }}</router-link>
+          <router-link
+            class="nav-link"
+            :class="{ active: isNavActive({ to: myPath }) }"
+            :to="myPath"
+          >我的</router-link>
           <router-link v-if="isManager()" to="/zhiyu/admin-panel" class="nav-link admin-entry" :class="{ active: isNavActive({ to: '/zhiyu/admin-panel' }) }">管理后台</router-link>
         </template>
       </div>
@@ -114,6 +118,7 @@
         </template>
         <template v-else>
           <router-link v-for="link in appLinks" :key="link.label" class="mm-link" :to="link.to" :class="{ active: isNavActive(link) }" @click="menuOpen = false">{{ link.label }}</router-link>
+          <router-link class="mm-link" :to="myPath" :class="{ active: isNavActive({ to: myPath }) }" @click="menuOpen = false">我的</router-link>
           <router-link v-if="isManager()" class="mm-link" to="/zhiyu/admin-panel" @click="menuOpen = false">管理后台</router-link>
           <router-link class="mm-link" to="/zhiyu/messages" @click="menuOpen = false">私信</router-link>
           <router-link class="mm-link" to="/zhiyu/friends" @click="menuOpen = false">关注</router-link>
@@ -288,7 +293,10 @@ onBeforeUnmount(() => {
 })
 
 // ── 导航按「层」切换，不按登录态 ──
-// 官网层永远是首页/下载/引导/更新日志；应用层才是学习/复习/发现。
+// 官网层顶栏只留招呼新访客的入口（首页/功能/下载/使用引导/联系我们），
+// 更新日志不在顶栏，入口在官网页脚与联系页侧栏；
+// 应用层顶栏只留应用入口（工作台/阅览室/笔记广场/每日一问/知屿话题/书房/我的），
+// 修改记录不在顶栏，入口在工作台卡片里（/zhiyu/activity 路由本身保留）。
 // 见 docs/移动端与官网分层设计.md §1.2
 const isSiteLayer = computed(() => isSitePath(route.path))
 
@@ -298,7 +306,6 @@ const links = [
   { to: '/download', label: '下载' },
   { to: '/guide', label: '使用引导' },
   { to: '/contact', label: '联系我们' },
-  { to: '/changelog', label: '更新日志' },
 ]
 
 const appLinks = [
@@ -307,7 +314,6 @@ const appLinks = [
   { to: '/zhiyu/notes', label: '笔记广场' },
   { to: '/zhiyu/daily', label: '每日一问' },
   { to: '/zhiyu/topics', label: '知屿话题' },
-  { to: '/zhiyu/activity', label: '修改记录' },
   { to: '/zhiyu/admin', label: '书房' },
 ]
 

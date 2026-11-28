@@ -132,11 +132,13 @@ router.beforeEach((to, from, next) => {
         else next()
         return
     }
-    // 只有客户端（桌面/手机 App）不承载官网：打开就进应用
-    // 网页版访问 / 永远停在官网首页——已登录也只是官网右上角多一个「进入应用」
-    if (path === '/' && isAppShell()) {
-        next(auth.isLogin ? '/zhiyu/learn' : '/login')
-        return
+    // 根路径分流（官网 vs 应用）：
+    // 未登录 → 官网首页（招呼新访客）；已登录 → 直进应用工作台，不再经过官网。
+    // 客户端（桌面/手机 App）本来就不承载官网，未登录去登录页。
+    if (path === '/') {
+        if (auth.isLogin) { next('/zhiyu/learn'); return }
+        if (isAppShell()) { next('/login'); return }
+        next(); return
     }
     next()
 })

@@ -22,11 +22,11 @@ export const isMobileViewport = () => typeof window !== 'undefined'
 /**
  * 冷启动落点（官网层与应用层的分界）
  * - 客户端（桌面/手机 App）：永远不进官网，未登录去登录页，已登录进学习
- * - 网页版：永远先落在官网首页（/），是否进应用由用户自己点「进入应用」
+ * - 网页版：未登录落官网首页（/），已登录直进应用工作台，不再经过官网
  */
 export function entryRoute(isLogin) {
   if (isAppShell()) return isLogin ? '/zhiyu/learn' : '/login'
-  return '/'
+  return isLogin ? '/zhiyu/learn' : '/'
 }
 
 /** 当前是否在官网层（根路径的营销/合规页，不是 /zhiyu/* 应用） */
