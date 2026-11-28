@@ -1,9 +1,9 @@
 <!-- AI 助手浮窗：阶段① 仅提供完整聊天界面与交互，真实模型接入在阶段② -->
 <template>
-  <div class="ai-assistant" :style="panelStyle">
+  <div class="ai-assistant" :class="{ 'is-page': fullPage }" :style="fullPage ? null : panelStyle">
     <!-- 聊天面板（由全局工具球 ToolBall 调起） -->
     <Transition name="panel">
-      <div v-if="open" class="ai-panel">
+      <div v-if="open || fullPage" class="ai-panel">
         <header class="ai-header" @mousedown="startAiDrag" title="按住拖动">
           <div class="ai-header-left">
             <span class="ai-avatar">
@@ -26,8 +26,12 @@
               </div>
             </div>
           </div>
-          <button class="ai-close" type="button" data-tip="清空对话" @click="clearChat">🗑</button>
-          <button class="ai-close" type="button" @click="open = false">✕</button>
+          <div class="ai-header-right">
+            <button class="ai-close" type="button" data-tip="清空对话" @click="clearChat">🗑</button>
+            <!-- 整页模式：返回上一页（浮窗模式仍是关闭） -->
+            <button v-if="fullPage" class="ai-close" type="button" aria-label="返回" @click="leavePage">✕</button>
+            <button v-else class="ai-close" type="button" @click="open = false">✕</button>
+          </div>
         </header>
 
         <div ref="msgBoxRef" class="ai-messages">
@@ -68,10 +72,29 @@
           </div>
         </div>
 
-        <div v-if="!hasUserMessage" class="ai-suggest">
-          <button v-for="s in ai.suggestions" :key="s" type="button" class="ai-chip" @click="quickAsk(s)">
-            {{ s }}
-          </button>
+        <!-- 开场推荐卡片（仿点点：整页时铺成三列带预览的小卡；点一下即向自己的笔记提问） -->
+        <div v-if="!hasUserMessage" class="ai-suggest" :class="{ 'as-page': fullPage }">
+          <template v-if="suggestCards.length">
+            <button
+              v-for="c in suggestCards"
+              :key="c.title"
+              type="button"
+              class="ai-card"
+              @click="quickAsk(c.prompt)"
+            >
+              <span class="ai-card-act">{{ c.icon }} {{ c.action }}</span>
+              <b class="ai-card-title">{{ c.title }}</b>
+              <span class="ai-card-desc">{{ c.desc }}</span>
+              <span v-if="c.thumb" class="ai-card-thumb">
+                <img :src="c.thumb" alt="" loading="lazy" @error="onThumbError" />
+              </span>
+            </button>
+          </template>
+          <template v-else>
+            <button v-for="s in ai.suggestions" :key="s" type="button" class="ai-chip" @click="quickAsk(s)">
+              {{ s }}
+            </button>
+          </template>
         </div>
 
         <footer class="ai-footer">
@@ -90,7 +113,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, watch, reactive } from 'vue'
+import { ref, computed, nextTick, watch, reactive, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import katex from 'katex'
@@ -104,6 +127,27 @@ const toolNameMap = { read_note: 'read', search_note: 'search', save_draft: 'wri
 const toolName = (n) => toolNameMap[n] || n
 
 const open = defineModel('open', { default: false })
+
+// 整页模式：移动端 AI 独立页（/ai）用它；false = 桌面悬浮球调起的浮窗
+const props = defineProps({ fullPage: { type: Boolean, default: false } })
+
+// 开场推荐卡片：读用户自己的最近笔记生成（接口 /api/ai/suggestions）
+const suggestCards = ref([])
+async function loadSuggestCards() {
+  if (!localStorage.getItem('kb_token')) return
+  try {
+    const res = await api.get('/ai/suggestions')
+    suggestCards.value = res.data?.cards || []
+  } catch (e) { /* 忽略，回退到配置里的静态建议 */ }
+}
+// 整页模式（移动端 /ai）：挂载即拉推荐卡片
+onMounted(() => { if (props.fullPage) loadSuggestCards() })
+
+// 缩略图取不到（本地库没同步该图片等）→ 直接移除，别在卡片里留一块空白
+const onThumbError = (e) => {
+  const box = e && e.target && e.target.parentElement
+  if (box) box.style.display = 'none'
+}
 // 面板位置：跟随工具球（球位置由事件 detail 携带）
 const panelStyle = ref(null)
 if (typeof window !== 'undefined') {
@@ -111,12 +155,19 @@ if (typeof window !== 'undefined') {
     open.value = !open.value
     // 打开即刷新次数
     if (open.value) loadQuota()
+    // 打开时拉一次开场推荐卡片
+    if (open.value && !suggestCards.value.length) loadSuggestCards()
     // 打开时若还没有对话，把欢迎语换成当前页面的
     if (open.value && !(messages.value && messages.value.some(m => m.role === 'user'))) {
       messages.value = [{ role: 'assistant', content: welcomeMsg() }]
     }
     const d = e.detail
     if (open.value && d && d.x != null) {
+      // 移动端：面板走全屏（见下方 @media），position 交给 CSS，避免 400×560 尺寸在窄屏溢出
+      if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) {
+        panelStyle.value = { left: '0px', top: '0px' }
+        return
+      }
       const W = 400
       const H = 560
       let left = Math.max(8, Math.min(d.x, window.innerWidth - W - 8))
@@ -138,10 +189,10 @@ const auth = useAuthStore()
 // 页面感知：告诉后端当前在哪个页面，AI 回答后渲染对应的动作按钮
 const pageInfo = computed(() => {
   const p = route.path
-  if (p.startsWith('/edit')) return { kind: 'editor', isNew: !route.params.id, note_id: route.params.id ? Number(route.params.id) : null }
-  if (p.startsWith('/notes/')) return { kind: 'note-reader', note_key: route.params.key, note_slug: route.params.key }
-  if (p.startsWith('/docs')) return { kind: 'docs-reader', note_key: route.params.key || undefined, note_slug: route.params.key || undefined }
-  if (p === '/notes') return { kind: 'notes-square' }
+  if (p.startsWith('/zhiyu/edit')) return { kind: 'editor', isNew: !route.params.id, note_id: route.params.id ? Number(route.params.id) : null }
+  if (p.startsWith('/zhiyu/notes/')) return { kind: 'note-reader', note_key: route.params.key, note_slug: route.params.key }
+  if (p.startsWith('/zhiyu/docs')) return { kind: 'docs-reader', note_key: route.params.key || undefined, note_slug: route.params.key || undefined }
+  if (p === '/zhiyu/notes') return { kind: 'notes-square' }
   return { kind: 'other' }
 })
 
@@ -238,6 +289,12 @@ const scrollToBottom = async () => {
 const quickAsk = (text) => {
   input.value = text
   send()
+}
+
+// 整页模式下的返回：优先回上一页，没有历史就回学习页
+const leavePage = () => {
+  if (window.history.length > 1) router.back()
+  else router.push('/zhiyu/learn')
 }
 
 const pushAssistant = (html) => {
@@ -378,7 +435,7 @@ const send = async () => {
                 try {
                   localStorage.setItem('zhiyu_draft_new', JSON.stringify({ title: a.title || '', type: a.category || '', visibility: 'private', content: a.content || '', ts: Date.now(), ai: true }))
                 } catch (e) {}
-                router.push('/edit')
+                router.push('/zhiyu/edit')
               }
             } else if (obj.done) {
               ctxNotes = obj.context_notes || []
@@ -538,7 +595,7 @@ const runAction = async (act) => {
       window.dispatchEvent(new CustomEvent('zhiyu:ai-open-note', { detail: { id: act.id, public_id: act.public_id } }))
       return
     }
-    router.push('/notes/' + (act.public_id || act.id))
+    router.push('/zhiyu/notes/' + (act.public_id || act.id))
     return
   }
   if (act.type === 'insert' || act.type === 'insert-doc') {
@@ -560,7 +617,7 @@ const runAction = async (act) => {
     try {
       const res = await api.post('/docs', { type: 'AI 笔记', title: title.slice(0, 50), content: text || (msg?.content || ''), visibility: 'private' })
       ElMessage.success('已保存到书房')
-      router.push('/edit/' + res.data.id)
+      router.push('/zhiyu/edit/' + res.data.id)
     } catch (e) { ElMessage.error(e.response?.data?.error || '保存失败') }
     return
   }
@@ -579,6 +636,84 @@ watch(open, (v) => { if (v) scrollToBottom() })
   z-index: 2000;
 }
 
+/* ── 整页模式（移动端 /ai）：整屏铺满，只避让手机状态栏与底部手势条 ── */
+.ai-assistant.is-page { position: static; z-index: 1; }
+.ai-assistant.is-page .ai-panel {
+  position: fixed;
+  left: 0; right: 0;
+  top: 0;
+  bottom: 0;
+  width: auto;
+  height: auto;
+  max-height: none;
+  border-radius: 0;
+  border: none;
+  /* 不避让任何导航栏（/ai 页全局栏已隐藏），只避让系统状态栏与手势条 */
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
+}
+.ai-assistant.is-page .ai-header { cursor: default; }
+.ai-header-right { display: flex; align-items: center; gap: 6px; }
+
+/* 开场推荐卡片：读自己笔记生成，点一下即提问 */
+.ai-suggest.as-page .ai-card:active { transform: scale(.97); border-color: var(--brand-1); }
+.ai-card-act { font-size: 10.5px; font-weight: 700; color: var(--brand-1); }
+.ai-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text1);
+  line-height: 1.35;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.ai-card-desc {
+  font-size: 11px;
+  color: var(--text2);
+  line-height: 1.5;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+/* 卡片缩略图：取笔记正文第一张图（没有就不占位） */
+.ai-card-thumb {
+  display: block;
+  margin-top: 2px;
+  border-radius: 8px;
+  overflow: hidden;
+  aspect-ratio: 3 / 2;
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+}
+.ai-card-thumb img { width: 100%; height: 100%; max-height: 72px; object-fit: cover; display: block; }
+
+.ai-suggest.as-page {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ai-suggest.as-page::-webkit-scrollbar { display: none; }
+.ai-suggest.as-page .ai-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 min(200px, 72vw);
+  min-width: 0;
+  padding: 10px 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card-bg);
+  cursor: pointer;
+  text-align: left;
+  transition: transform .14s ease, border-color .16s ease;
+}
+
 .ai-panel {
   position: relative;
   width: min(400px, calc(100vw - 40px));
@@ -592,6 +727,24 @@ watch(open, (v) => { if (v) scrollToBottom() })
   border: 1px solid var(--border);
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
   backdrop-filter: blur(20px);
+}
+
+/* 移动端：AI 面板全屏化（浮窗模式下也铺满，不再跟随悬浮球定位，避免窄屏溢出与遮挡）
+   注意：/ai 整页模式的样式写在前面且更具体（.ai-assistant.is-page .ai-panel），不受此处影响 */
+@media (max-width: 900px) {
+  .ai-assistant:not(.is-page) { position: static; }
+  .ai-assistant:not(.is-page) .ai-panel {
+    position: fixed;
+    left: 0; right: 0;
+    top: 52px;
+    bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    height: auto;
+    max-height: none;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
 }
 
 .ai-header { cursor: move; user-select: none;
@@ -728,6 +881,17 @@ watch(open, (v) => { if (v) scrollToBottom() })
 }
 .ai-msg.assistant .ai-msg-bubble :deep(ul), .ai-msg.assistant .ai-msg-bubble :deep(ol) {
   padding-left: 20px; margin: 6px 0;
+}
+/* 对话内图片限宽，避免撑满面板 */
+.ai-msg-bubble :deep(img) {
+  max-width: min(280px, 100%) !important;
+  width: auto !important;
+  height: auto !important;
+  max-height: 280px;
+  object-fit: contain;
+  display: block;
+  margin: 8px auto;
+  border-radius: 10px;
 }
 .ai-msg.user .ai-msg-bubble {
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));

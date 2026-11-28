@@ -17,9 +17,9 @@ export const THEMES = [
 export function getTheme() {
   const saved = localStorage.getItem(THEME_KEY)
   if (saved && THEMES.some((t) => t.id === saved)) return saved
-  // 兼容旧版 vp-theme 开关
+  // 兼容旧版 vp-theme 开关；默认蓝天
   const legacy = localStorage.getItem(LEGACY_KEY)
-  return legacy === 'dark' ? 'starlight' : 'starlight'
+  return legacy === 'dark' ? 'starlight' : 'sky'
 }
 
 // 全局响应式主题状态（组件内直接引用 themeState.id 实现联动）

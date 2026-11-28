@@ -1,0 +1,279 @@
+<!-- 移动端顶部栏：按层切换。
+     官网层：品牌 + 登录/进入应用（不挂应用入口）
+     应用层：AI + ✉️ 私信 + 🔔 通知（个人中心在底部「我的」） -->
+<template>
+  <header ref="headerRoot" class="m-header" :class="{ 'is-app': isApp }">
+    <div class="mh-left">
+      <!-- 应用层：低调 AI 文字入口；官网层：品牌回首页 -->
+      <router-link v-if="isAppLayer" to="/zhiyu/ai" class="mh-ai" aria-label="知屿 AI">AI</router-link>
+      <router-link v-else to="/" class="mh-brand">知屿</router-link>
+    </div>
+    <div class="mh-right">
+      <!-- 应用层且已登录：私信 + 通知 -->
+      <template v-if="isAppLayer && auth.isLogin">
+        <router-link to="/zhiyu/messages" class="mh-icon" data-tip="私信" aria-label="私信">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.4 9.4 0 0 1-2.8-.4L4 21l1.4-4.2A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4Z"/>
+          </svg>
+          <span v-if="msgUnread > 0" class="mh-dot">{{ msgUnread > 99 ? '99+' : msgUnread }}</span>
+        </router-link>
+        <button class="mh-icon" :class="{ has: unread > 0 }" aria-label="消息通知" @click="bellOpen = !bellOpen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+          </svg>
+          <span v-if="unread > 0" class="mh-dot">{{ unread > 99 ? '99+' : unread }}</span>
+        </button>
+      </template>
+      <!-- 官网层：登录 / 进入应用 -->
+      <router-link v-else-if="auth.isLogin" to="/zhiyu/learn" class="mh-login">进入应用</router-link>
+      <router-link v-else to="/login" class="mh-login">登录</router-link>
+    </div>
+
+    <!-- 通知面板 -->
+    <Transition name="mh-fade">
+      <div v-if="bellOpen" class="mh-panel">
+        <div class="mh-panel-head">
+          <span>消息通知</span>
+          <button v-if="unread > 0" @click="readAll">全部已读</button>
+        </div>
+        <div v-if="!notifications.length" class="mh-panel-empty">暂无消息</div>
+        <div v-for="n in notifications" :key="n.id" class="mh-panel-item"
+             :class="{ unread: !n.is_read }" @click="openNoti(n)">
+          <span class="mh-panel-text">{{ notiText(n) }}</span>
+          <span class="mh-panel-time">{{ (n.created_at || '').slice(5, 16) }}</span>
+        </div>
+      </div>
+    </Transition>
+  </header>
+</template>
+
+<script setup>
+import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import api from '@/utils/api.js'
+import { useAuthStore } from '@/stores/auth.js'
+import { isAppShell } from '@/utils/env.js'
+import { computed } from 'vue'
+
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+const isApp = isAppShell()
+const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
+
+const bellOpen = ref(false)
+const unread = ref(0)
+const msgUnread = ref(0)
+const notifications = ref([])
+
+const notiText = (n) => {
+  if (!n) return ''
+  const who = n.actor_nickname || n.actor_name || '有人'
+  switch (n.type) {
+    case 'like': return `${who} 赞了你的笔记`
+    case 'favorite': return `${who} 收藏了你的笔记`
+    case 'comment': return `${who} 评论了你的笔记`
+    case 'follow': return `${who} 关注了你`
+    case 'friend_request': return `${who} 请求加你为好友`
+    case 'message': return `${who} 给你发来一条私信`
+    case 'digest': return '每日社区摘要已生成'
+    case 'admin_notice': return '收到一条站内公告'
+    case 'admin_coins': return '收到知屿币'
+    case 'redeem': return '兑换成功'
+    default: return n.extra || '你有一条新消息'
+  }
+}
+
+async function loadNoti() {
+  try {
+    const res = await api.get('/notifications')
+    notifications.value = res.data.list || []
+    unread.value = res.data.unread || 0
+  } catch (e) { /* 未登录或失败：忽略 */ }
+}
+
+async function readAll() {
+  try { await api.post('/notifications/read') } catch (e) { /* 忽略 */ }
+  unread.value = 0
+  notifications.value.forEach(n => (n.is_read = 1))
+}
+
+function openNoti(n) {
+  bellOpen.value = false
+  if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
+  if (n.doc_id) { router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type); return }
+  if (n.type === 'friend_request') { router.push('/zhiyu/friends'); return }
+  if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
+}
+
+let timer = null
+const headerRoot = ref(null)
+
+// 与桌面 NavBar 同款收起逻辑：点击面板外 / 页面滚动 / 切页都自动收起
+const onOutside = (e) => {
+  if (headerRoot.value && !headerRoot.value.contains(e.target)) bellOpen.value = false
+}
+const onWheel = (e) => {
+  if (headerRoot.value && headerRoot.value.contains(e.target)) return
+  bellOpen.value = false
+}
+const onScroll = () => { bellOpen.value = false }
+
+onMounted(() => {
+  document.addEventListener('click', onOutside)
+  document.addEventListener('wheel', onWheel, { passive: true })
+  window.addEventListener('scroll', onScroll, { passive: true })
+  if (!auth.isLogin) return
+  loadNoti()
+  // 与 NavBar 一致的 60 秒轮询；移动端顶部栏独立挂载，需要自己拉一次
+  timer = setInterval(loadNoti, 60000)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', onOutside)
+  document.removeEventListener('wheel', onWheel)
+  window.removeEventListener('scroll', onScroll)
+  if (timer) clearInterval(timer)
+})
+watch(() => route.fullPath, () => { bellOpen.value = false })
+</script>
+
+<style scoped>
+/* 顶栏：固定置顶，高度 52px；半透明参数与桌面 NavBar 同款
+   （NavBar 用 --bg 的 72%→32%→8% 渐变；这里高度矮，取同款起手值并加轻 blur） */
+.m-header {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  z-index: 120;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--bg) 72%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 32%, transparent) 40px,
+    color-mix(in srgb, var(--bg) 8%, transparent) 100%
+  );
+  backdrop-filter: blur(10px);
+}
+/* 桌面客户端：顶部要留出拖拽区（与 WindowControls 共存） */
+.m-header.is-app { padding-right: 140px; }
+
+.mh-brand {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: .5px;
+  color: var(--text1);
+  text-decoration: none;
+}
+/* 左上角 AI 入口：低调文字胶囊，不抢视线 */
+.mh-ai {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  color: var(--text1);
+  text-decoration: none;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card-bg) 70%, transparent);
+  transition: border-color .16s ease, transform .16s ease;
+}
+.mh-ai:active { transform: scale(.96); }
+.mh-ai:hover { border-color: color-mix(in srgb, var(--brand-1) 40%, var(--border)); }
+.mh-right { display: flex; align-items: center; gap: 14px; }
+
+.mh-icon {
+  position: relative;
+  width: 30px; height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text2);
+  cursor: pointer;
+  padding: 0;
+  text-decoration: none;
+  transition: color .18s ease, transform .18s ease;
+}
+.mh-icon:active { transform: scale(.92); }
+.mh-icon svg { width: 19px; height: 19px; }
+.mh-icon:hover, .mh-icon.has { color: var(--text1); }
+
+.mh-dot {
+  position: absolute;
+  top: -2px; right: -4px;
+  min-width: 15px; height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger, #e5484d);
+  color: #fff;
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.mh-login {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--brand-1, #3b82f6);
+  padding: 6px 14px;
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+/* 通知面板：从顶栏下方展开 */
+.mh-panel {
+  position: absolute;
+  top: 52px; right: 10px; left: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--bg-soft, #fff);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-1, 0 10px 30px rgba(0,0,0,.18));
+  padding: 6px;
+}
+.mh-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text1);
+}
+.mh-panel-head button {
+  border: none; background: transparent;
+  color: var(--brand-1, #3b82f6);
+  font-size: 12px; cursor: pointer;
+}
+.mh-panel-empty { padding: 22px 0; text-align: center; color: var(--text2); font-size: 13px; }
+.mh-panel-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.mh-panel-item:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.mh-panel-item.unread { background: color-mix(in srgb, var(--brand-1) 5%, transparent); }
+.mh-panel-text { font-size: 13px; color: var(--text1); }
+.mh-panel-time { font-size: 11px; color: var(--text2); flex-shrink: 0; }
+
+.mh-fade-enter-active, .mh-fade-leave-active { transition: opacity .16s ease, transform .16s ease; }
+.mh-fade-enter-from, .mh-fade-leave-to { opacity: 0; transform: translateY(-6px); }
+</style>

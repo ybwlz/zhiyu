@@ -42,7 +42,10 @@ export default defineConfig({
       }
     }
   },
-  base: '/zhiyu/',
+  // 根路径 = 官网层；应用层在路由里挂在 /zhiyu/ 下（见 src/router/index.js）
+  // 本地：localhost:5173/ 官网，localhost:5173/zhiyu/ 应用
+  // 桌面版仍用 npx vite build --base=./，不受此处影响
+  base: '/',
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))

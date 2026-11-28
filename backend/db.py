@@ -391,6 +391,21 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             KEY idx_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── 复习队列（间隔重复）：与现有表无外键耦合，纯新增 ──
+        cur.execute("""CREATE TABLE IF NOT EXISTS review_schedule (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            doc_id BIGINT NOT NULL,
+            next_review_at DATETIME NOT NULL,
+            interval_days INT NOT NULL DEFAULT 1,
+            ease FLOAT NOT NULL DEFAULT 2.5,
+            reps INT NOT NULL DEFAULT 0,
+            lapses INT NOT NULL DEFAULT 0,
+            last_reviewed_at DATETIME NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_user_doc (user_id, doc_id),
+            KEY idx_due (user_id, next_review_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
     # 为已有文档回填 public_id（对外 URL 用不可猜测的随机短串，不暴露数字 id 或明文 slug）
     try:
         with conn.cursor() as cur:
@@ -438,6 +453,66 @@ def init_db():
         cur.execute("""CREATE TABLE IF NOT EXISTS site_config (
             k VARCHAR(64) PRIMARY KEY,
             v TEXT
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+
+    # ── 每日一问 ──
+    with conn.cursor() as cur:
+        cur.execute("""CREATE TABLE IF NOT EXISTS daily_questions (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            qdate DATE NOT NULL UNIQUE,
+            title VARCHAR(255) NOT NULL,
+            body TEXT,
+            created_by BIGINT DEFAULT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_qdate (qdate)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS question_answers (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            question_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            content TEXT NOT NULL,
+            likes_count INT NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_q (question_id),
+            KEY idx_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS question_answer_likes (
+            answer_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (answer_id, user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+
+    # ── 知屿话题（轻帖，不是笔记） ──
+    with conn.cursor() as cur:
+        cur.execute("""CREATE TABLE IF NOT EXISTS topic_posts (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            title VARCHAR(255) NOT NULL,
+            content TEXT,
+            tag VARCHAR(64) DEFAULT '',
+            likes_count INT NOT NULL DEFAULT 0,
+            comments_count INT NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_user (user_id),
+            KEY idx_tag (tag),
+            KEY idx_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS topic_comments (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            post_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            content TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_post (post_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS topic_likes (
+            post_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (post_id, user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
 
     conn.commit()

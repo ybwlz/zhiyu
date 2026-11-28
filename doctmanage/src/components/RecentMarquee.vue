@@ -68,7 +68,7 @@ const marqueeExcerpt = (doc) => {
   return t ? t.slice(0, 50) + '…' : '点击进入阅读完整内容'
 }
 const fmtDate = (s) => (s || '').slice(0, 10)
-const goDoc = (doc) => router.push(`/docs/${doc.public_id}`)
+const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
 </script>
 
 <style scoped>

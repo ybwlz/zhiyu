@@ -16,16 +16,16 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import api from '@/utils/api.js'
 import DoodleBall from '@/components/DoodleBall.vue'
-import { setupAnnotation, bindAnnotations, ensureDoodleCanvas, drawStrokes, bindAnnGlobal } from '@/utils/annotation.js'
+import { setupAnnotation, bindAnnotations, ensureDoodleCanvas, drawStrokes, bindAnnGlobal, normalizeStrokes } from '@/utils/annotation.js'
 
 const route = useRoute()
 const router = useRouter()
 // 返回：按来源页跳转（阅览室→回阅览室，笔记阅读→回该笔记，默认回书房）
 const goBack = () => {
   const from = route.query.from
-  if (from === 'docs') router.push('/docs')
-  else if (from === 'note' && route.params.id) router.push('/notes/' + (loadedPubId.value || route.params.id))
-  else router.push('/admin')
+  if (from === 'docs') router.push('/zhiyu/docs')
+  else if (from === 'note' && route.params.id) router.push('/zhiyu/notes/' + (loadedPubId.value || route.params.id))
+  else router.push('/zhiyu/admin')
 }
 
 const isEdit = computed(() => !!route.params.id)
@@ -1228,16 +1228,24 @@ const onAnnDoodleSave = async (ev) => {
     const rec = annMap.value[id] || {}
     const oldStrokes = Array.isArray(rec.strokes) ? rec.strokes : []
     const oldW = rec.canvas_w || cv.width
-    // 与 drawStrokes 一致：按宽度等比缩放，把旧笔迹换算到当前画布坐标系，与新笔迹合并（累积不覆盖旧笔迹）
-    const s = oldW ? cv.width / oldW : 1
+    const oldH = rec.canvas_h || cv.height
+    // 与 drawStrokes 一致：x 按宽、y 按高各自独立缩放，把旧笔迹换算到当前画布坐标系，与新笔迹合并（累积不覆盖）
+    const sx = oldW ? cv.width / oldW : 1
+    const sy = oldH ? cv.height / oldH : sx
+    const scalePt = (p, norm) => norm
+      ? { x: (p.x || 0) * cv.width, y: (p.y || 0) * cv.height }
+      : { x: (p.x || 0) * sx, y: (p.y || 0) * sy }
     const scaledOld = oldStrokes.map(st => ({
       ...st,
-      points: Array.isArray(st.points) ? st.points.map(p => ({ x: (p.x || 0) * s, y: (p.y || 0) * s })) : [],
-      width: (st.width || 3) * s,
+      points: Array.isArray(st.points) ? st.points.map(p => scalePt(p, st.norm)) : [],
+      width: (st.width || 3) * (st.norm ? 1 : Math.sqrt(Math.max(sx * sy, 0.0001))),
+      norm: false,
     }))
-    const merged = [...scaledOld, ...strokes]
-    await api.put('/annotations/' + id, { strokes: merged, canvas_w: cv.width, canvas_h: cv.height })
-    annMap.value[id] = { ...rec, strokes: merged, canvas_w: cv.width, canvas_h: cv.height }
+    const merged = [...scaledOld, ...strokes.map(st => ({ ...st, norm: false }))]
+    // 落库前转为归一化坐标（0~1），跨设备/跨宽度渲染不再错位；canvas_w/h 保留供旧读取端兼容
+    const normMerged = normalizeStrokes(merged, cv)
+    await api.put('/annotations/' + id, { strokes: normMerged, canvas_w: cv.width, canvas_h: cv.height })
+    annMap.value[id] = { ...rec, strokes: normMerged, canvas_w: cv.width, canvas_h: cv.height }
     requestAnimationFrame(() => drawStrokes(cv, merged, cv.width, cv.height))
     ElMessage.success('手绘已保存到批注')
   } catch (err) { ElMessage.error('手绘保存失败') }
@@ -1461,7 +1469,7 @@ const save = async (opts = {}) => {
       const res = await api.post('/docs', fd)
       ElMessage.success('发布成功')
       clearDraft()
-      router.replace('/edit/' + res.data.id)
+      router.replace('/zhiyu/edit/' + res.data.id)
     }
   } catch (e) {
     ElMessage.error(e.response?.data?.error || '保存失败')

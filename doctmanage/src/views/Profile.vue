@@ -108,7 +108,7 @@ const feedText = (f) => {
   const t = f.doc_title ? `《${String(f.doc_title).slice(0, 16)}》` : ''
   return { doc: `发布了笔记 ${t}`, like: `点赞了笔记 ${t}`, favorite: `收藏了笔记 ${t}`, comment: `评论了笔记 ${t}`, user: '加入了知屿' }[f.type] || ''
 }
-const openNote = (id) => router.push('/notes/' + id)
+const openNote = (id) => router.push('/zhiyu/notes/' + id)
 
 // ── 单向关注 / 私信 ──
 const followingList = ref([])
@@ -133,7 +133,7 @@ const toggleFollow = async () => {
     profile.value.followers_count = res.data.followers_count
   } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
 }
-const openChat = () => { router.push('/messages?with=' + (profile.value.public_id || uid.value)) }
+const openChat = () => { router.push('/zhiyu/messages?with=' + (profile.value.public_id || uid.value)) }
 const openFollowList = async (kind) => {
   followListOpen.value = kind
   try {
@@ -149,7 +149,7 @@ const toggleFollowUser = async (u) => {
     if (u.id === uid.value) profile.value.is_following = res.data.following
   } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
 }
-const goUser = (u) => { const k = (u && typeof u === 'object') ? (u.public_id || u.id) : u; if (k) router.push('/user/' + k) }
+const goUser = (u) => { const k = (u && typeof u === 'object') ? (u.public_id || u.id) : u; if (k) router.push('/zhiyu/user/' + k) }
 
 const onAvatarChange = (e) => {
   const file = e.target.files && e.target.files[0]
@@ -207,7 +207,7 @@ const joinYear = (ts) => {
   return m.length === 2 ? m[0] + '年' + Number(m[1]) + '月' : ''
 }
 
-const goSettings = () => { router.push('/settings') }
+const goSettings = () => { router.push('/zhiyu/settings') }
 const PRESETS = [
   { name: '初始', cover: null },
   { name: '晴空', cover: '/uploads/presets/preset_1.png' },
@@ -312,10 +312,18 @@ watch(() => route.params.key, () => {
             <div class="stat"><b>{{ profile.points }}</b><span>知屿币</span></div>
             <div class="stat"><b>{{ fmtSeconds(profile.read_seconds) }}</b><span>阅读</span></div>
           </div>
-      <!-- 编辑资料/设置（自己主页，卡片内 stats 下方） -->
+      <!-- 编辑资料/设置（自己主页）：主按钮一行，次级入口用小字文字链接
+           （与 Admin.vue 的 top-links 同款层级，避免一排扁平按钮被挤变形） -->
       <div v-if="isMe" class="profile-actions-me">
-        <button class="p-btn" @click="editOpen = true">✏️ 编辑资料</button>
-        <button class="p-btn" @click="goSettings">⚙️ 设置</button>
+        <div class="pam-main">
+          <button class="p-btn" @click="editOpen = true">✏️ 编辑资料</button>
+          <button class="p-btn" @click="goSettings">⚙️ 设置</button>
+        </div>
+        <div class="pam-links">
+          <button class="p-link" @click="$router.push('/zhiyu/user/stats')">📊 学习统计</button>
+          <button class="p-link" @click="$router.push('/zhiyu/docs')">📖 阅览室</button>
+          <button class="p-link" @click="$router.push('/zhiyu/user/favorites')">⭐ 收藏</button>
+        </div>
       </div>
         </div>
       </div>
@@ -335,7 +343,7 @@ watch(() => route.params.key, () => {
         </div>
         <div class="tabs-side">
           <input v-if="tab !== 'feed'" v-model="noteQuery" class="tabs-search" placeholder="搜索本页笔记…" />
-          <button v-if="isMe" class="p-btn new-note" @click="$router.push('/edit')">✍️ 发布笔记</button>
+          <button v-if="isMe" class="p-btn new-note" @click="$router.push('/zhiyu/edit')">✍️ 发布笔记</button>
         </div>
       </div>
 
@@ -581,13 +589,26 @@ watch(() => route.params.key, () => {
   background: color-mix(in srgb, var(--bg-soft) 70%, transparent);
   backdrop-filter: blur(6px);
 }
-.profile-actions-me { display: flex; gap: 10px; margin: 14px 0 4px; }
+.profile-actions-me { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 4px; align-items: flex-start; }
+.pam-main { display: flex; flex-wrap: wrap; gap: 10px; }
+.pam-links { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 12.5px; }
+.p-link {
+  border: none; background: none; padding: 0; cursor: pointer;
+  color: var(--text2); font-size: 12.5px; transition: color .16s;
+}
+.p-link:hover { color: var(--brand-1); }
 .p-btn {
-  padding: 9px 26px; border-radius: 999px; cursor: pointer;
+  padding: 9px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px; font-weight: 600; transition: all .18s;
+  white-space: nowrap; flex: 0 0 auto;
 }
 .p-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 50%, transparent); }
+/* 移动端：主按钮收紧一档，文字链接排一行 */
+@media (max-width: 640px) {
+  .p-btn { padding: 8px 16px; font-size: 13px; }
+  .pam-links { gap: 13px; font-size: 12px; }
+}
 .msg-btn {
   padding: 9px 22px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);

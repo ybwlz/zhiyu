@@ -1,4 +1,4 @@
-<!-- 更新日志：版本档案，记录知屿的迭代历史 -->
+<!-- 更新日志：左侧竖轨时间线，版本节点连到右侧详情卡 -->
 <template>
   <div class="changelog-page">
     <div class="page-header">
@@ -7,55 +7,46 @@
       <p class="desc">知屿知识库的每一次迭代，都记录在这里。</p>
     </div>
 
-    <div class="cl-layout">
-      <div class="arch-wrap">
-        <!-- 移动端：展开版本档案 -->
-        <button class="arch-toggle" @click="archOpen = !archOpen">📦 版本档案 <span class="fold-caret" :class="{ open: archOpen }">▸</span></button>
-        <!-- 左栏：版本档案 -->
-        <aside class="cl-sidebar" :class="{ open: archOpen }">
-          <p class="side-label">版本档案</p>
-          <div class="side-group" v-for="g in versionGroups" :key="g.label">
-            <p class="side-group-label" @click="toggleGroupFold(g.label)">
-              {{ g.label }}
-              <span class="fold-caret" :class="{ open: !collapsedGroups.has(g.label) }">▸</span>
-            </p>
-            <div v-if="!collapsedGroups.has(g.label)">
-              <div
-                class="side-item"
-                v-for="v in g.items"
-                :key="v.version"
-                :class="{ on: v.version === activeVersion }"
-                @click="pickVersion(v)"
-              >
-                <span class="side-ver">v{{ v.version }}</span>
-                <span class="side-date">{{ v.date }}</span>
+    <div class="cl-timeline">
+      <div
+        v-for="(v, idx) in versions"
+        :key="v.version"
+        :id="'v' + v.version"
+        class="tl-item"
+        :class="{ on: activeVersion === v.version, last: idx === versions.length - 1 }"
+      >
+        <div class="tl-meta">
+          <button type="button" class="tl-ver" @click="goVersion(v.version)">
+            v{{ v.version }}
+            <span v-if="v.latest" class="tl-latest">最新</span>
+          </button>
+          <div class="tl-date">{{ v.date }}</div>
+        </div>
+
+        <div class="tl-body">
+          <span class="tl-dot" :class="{ latest: !!v.latest }" aria-hidden="true"></span>
+          <span class="tl-connector" aria-hidden="true"></span>
+
+          <article class="detail-card">
+            <div class="detail-head">
+              <h2 class="detail-version">v{{ v.version }}</h2>
+              <span class="detail-date">{{ v.date }}</span>
+            </div>
+            <p class="detail-summary">{{ v.summary }}</p>
+
+            <div class="detail-section" v-for="(items, cat) in v.sections" :key="cat">
+              <h3 class="section-title">
+                <span class="section-badge" :class="'badge-' + cat">{{ catLabel(cat) }}</span>
+              </h3>
+              <div class="section-item" v-for="(item, i) in items" :key="i">
+                <span class="item-no">{{ String(i + 1).padStart(2, '0') }}</span>
+                <div class="item-body">
+                  <h4>{{ item.title }}</h4>
+                  <p v-if="item.desc">{{ item.desc }}</p>
+                </div>
               </div>
             </div>
-          </div>
-        </aside>
-      </div>
-
-      <!-- 右栏：当前版本详情 -->
-      <div class="cl-detail">
-        <div class="detail-card" v-for="v in versions" :key="v.version" :style="v.version === activeVersion ? {} : { display: 'none' }">
-          <div class="detail-head">
-            <h2 class="detail-version">v{{ v.version }} <span class="detail-tag" v-if="v.latest">最新</span></h2>
-            <span class="detail-date">{{ v.date }}</span>
-          </div>
-          <p class="detail-summary">{{ v.summary }}</p>
-
-          <div class="detail-section" v-for="(items, cat) in v.sections" :key="cat">
-            <h3 class="section-title">
-              <span class="section-badge" :class="'badge-' + cat">{{ catLabel(cat) }}</span>
-            </h3>
-            <div class="section-item" v-for="(item, i) in items" :key="i">
-              <span class="item-no">{{ String(i + 1).padStart(2, '0') }}</span>
-              <div class="item-body">
-                <h4>{{ item.title }}</h4>
-                <p v-if="item.desc">{{ item.desc }}</p>
-              </div>
-            </div>
-          </div>
+          </article>
         </div>
       </div>
     </div>
@@ -63,13 +54,44 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 
-// 移动端：版本档案默认收起，点按钮展开
-const archOpen = ref(false)
+const activeVersion = ref('')
 
-const CAT = { feat: '新功能', fixed: '修复', improved: '改进' }
+const CAT = { feat: '新功能', new: '新功能', fixed: '修复', improved: '改进' }
 const catLabel = (k) => CAT[k] || k
+
+const goVersion = (ver) => {
+  activeVersion.value = ver
+  const el = document.getElementById('v' + ver)
+  if (!el) return
+  const y = el.getBoundingClientRect().top + window.scrollY - 72
+  window.scrollTo({ top: y, behavior: 'smooth' })
+}
+
+// 滚动时高亮当前版本节点
+let ticking = false
+const onScroll = () => {
+  if (ticking) return
+  ticking = true
+  requestAnimationFrame(() => {
+    ticking = false
+    const cards = document.querySelectorAll('.tl-item')
+    let current = activeVersion.value
+    for (const card of cards) {
+      if (card.getBoundingClientRect().top <= 120) {
+        current = card.id.replace(/^v/, '')
+      }
+    }
+    if (current) activeVersion.value = current
+  })
+}
+onMounted(() => {
+  if (versions[0]) activeVersion.value = versions[0].version
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+})
+onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
@@ -530,46 +552,17 @@ const versions = [
     },
   },
 ]
-
-const activeVersion = ref(versions[0].version)
-
-// 选择版本：移动端选中后自动收起档案面板
-const pickVersion = (v) => {
-  activeVersion.value = v.version
-  if (window.innerWidth <= 860) archOpen.value = false
-}
-
-// 切换版本时回到页面顶部（版本内容长短不一，避免停留在上一版的滚动位置）
-watch(activeVersion, () => window.scrollTo({ top: 0 }))
-
-const collapsedGroups = ref(new Set())
-const toggleGroupFold = (label) => {
-  const s = new Set(collapsedGroups.value)
-  if (s.has(label)) s.delete(label)
-  else s.add(label)
-  collapsedGroups.value = s
-}
-const versionGroups = computed(() => {
-  // 按主版本号分组（0.2.x / 0.1.x）
-  const map = new Map()
-  versions.forEach((v) => {
-    const major = v.version.split('.').slice(0, 2).join('.')
-    if (!map.has(major)) map.set(major, { label: major + '.x', items: [] })
-    map.get(major).items.push(v)
-  })
-  return Array.from(map.values())
-})
 </script>
 
 <style scoped>
 .changelog-page {
-  max-width: 1080px;
+  max-width: 1020px;
   margin: 0 auto;
   padding: 110px 28px 70px;
   min-height: calc(100vh - 60px);
   box-sizing: border-box;
 }
-.page-header { text-align: center; margin-bottom: 44px; }
+.page-header { text-align: center; margin-bottom: 48px; }
 .kicker {
   font-size: 12px; letter-spacing: 3px; text-transform: uppercase;
   color: var(--brand-1); font-weight: 700; margin: 0 0 10px;
@@ -584,75 +577,150 @@ const versionGroups = computed(() => {
 }
 .desc { color: var(--text2); font-size: 15px; margin: 0; }
 
-.cl-layout {
-  display: grid;
-  grid-template-columns: 250px 1fr;
-  gap: 28px;
-  align-items: start;
-}
-.arch-wrap { min-width: 0; }
-.cl-sidebar {
-  position: sticky;
-  top: 84px;
-  border-radius: 18px;
-  border: 1px solid var(--border);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-1);
-  padding: 18px 14px;
-}
-.side-label { font-size: 12px; color: var(--text2); margin: 0 6px 12px; font-weight: 600; }
-.side-group { margin-bottom: 10px; }
-.side-group-label { cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: space-between; }
-.fold-caret { font-size: 10px; color: var(--text2); transition: transform .2s; display: inline-block; }
-.fold-caret.open { transform: rotate(90deg); }
-.side-group-label {
-  font-size: 11px; color: var(--text2); margin: 8px 6px 4px;
-  letter-spacing: 1px; text-transform: uppercase;
-}
-.side-item {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 9px 10px; border-radius: 10px; cursor: pointer;
-  transition: background .2s;
-}
-.side-item:hover { background: var(--btn-bg); }
-.side-item.on { background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
-.side-ver { font-size: 13.5px; font-weight: 600; color: var(--text1); }
-.side-item.on .side-ver { color: var(--brand-1); }
-.side-date { font-size: 12px; color: var(--text2); }
+/* ── 竖轨时间线 ── */
+.cl-timeline { position: relative; }
 
-.cl-detail { min-width: 0; }
+.tl-item {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 0 8px;
+  position: relative;
+  padding-bottom: 36px;
+}
+.tl-item:not(.last)::before {
+  content: '';
+  position: absolute;
+  left: 118px;
+  top: 30px;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--brand-1) 35%, var(--border)),
+    var(--border)
+  );
+  transform: translateX(-1px);
+  z-index: 0;
+}
+
+.tl-meta {
+  text-align: right;
+  padding: 20px 18px 0 0;
+  min-width: 0;
+}
+.tl-ver {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+  transition: color .2s;
+}
+.tl-ver:hover,
+.tl-item.on .tl-ver { color: var(--brand-1); }
+.tl-latest {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.tl-date {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-body {
+  position: relative;
+  padding-left: 28px;
+  min-width: 0;
+}
+.tl-dot {
+  position: absolute;
+  left: -7px;
+  top: 24px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--brand-1) 55%, var(--border));
+  background: var(--bg);
+  z-index: 2;
+  transition: background .2s, border-color .2s, box-shadow .2s, transform .2s;
+}
+.tl-item.on .tl-dot {
+  border-color: var(--brand-1);
+  background: var(--brand-1);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-1) 18%, transparent);
+  transform: scale(1.08);
+}
+.tl-dot.latest {
+  border-color: var(--brand-1);
+  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-1) 16%, transparent);
+}
+.tl-connector {
+  position: absolute;
+  left: 8px;
+  top: 30px;
+  width: 20px;
+  height: 2px;
+  background: color-mix(in srgb, var(--brand-1) 30%, var(--border));
+  z-index: 1;
+}
+.tl-item.on .tl-connector {
+  background: color-mix(in srgb, var(--brand-1) 55%, var(--border));
+}
+
 .detail-card {
   border-radius: 20px;
   border: 1px solid var(--border);
   background: var(--card-bg);
   box-shadow: var(--shadow-1);
-  padding: 30px 32px;
+  padding: 28px 30px;
+  transition: border-color .2s, box-shadow .2s;
+}
+.tl-item.on .detail-card {
+  border-color: color-mix(in srgb, var(--brand-1) 35%, var(--border));
+  box-shadow: 0 14px 40px color-mix(in srgb, var(--brand-1) 10%, transparent);
 }
 .detail-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; flex-wrap: wrap;
 }
-.detail-version { font-size: 26px; font-weight: 800; margin: 0; display: flex; align-items: center; gap: 10px; }
-.detail-tag {
-  font-size: 12px; font-weight: 600; color: #fff;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  padding: 3px 10px; border-radius: 999px;
+.detail-version {
+  font-size: 24px; font-weight: 800; margin: 0;
+  display: flex; align-items: center; gap: 10px;
+  color: var(--text1);
 }
 .detail-date { font-size: 13px; color: var(--text2); }
-.detail-summary { color: var(--text2); line-height: 1.8; margin: 16px 0 26px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.detail-summary {
+  color: var(--text2); line-height: 1.8;
+  margin: 14px 0 24px; padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
 
-.detail-section { margin-bottom: 26px; }
-.section-title { margin: 0 0 14px; }
+.detail-section { margin-bottom: 24px; }
+.detail-section:last-child { margin-bottom: 0; }
+.section-title { margin: 0 0 12px; }
 .section-badge {
   font-size: 12px; font-weight: 700; letter-spacing: 1px;
   padding: 5px 13px; border-radius: 999px;
 }
-.badge-feat { color: #10b981; background: rgba(16, 185, 129, .12); border: 1px solid rgba(16, 185, 129, .3); }
+.badge-feat, .badge-new { color: #10b981; background: rgba(16, 185, 129, .12); border: 1px solid rgba(16, 185, 129, .3); }
 .badge-fixed { color: #ef4444; background: rgba(239, 68, 68, .12); border: 1px solid rgba(239, 68, 68, .3); }
 .badge-improved { color: #f59e0b; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .3); }
 
 .section-item {
-  display: flex; gap: 16px; padding: 14px 16px;
+  display: flex; gap: 16px; padding: 12px 14px;
   border-radius: 14px;
   transition: background .2s;
   min-width: 0;
@@ -661,41 +729,36 @@ const versionGroups = computed(() => {
 .item-no {
   font-size: 12px; font-weight: 700; color: var(--brand-1);
   padding-top: 3px; flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 .item-body { min-width: 0; flex: 1; }
 .item-body h4 { font-size: 15px; margin: 0 0 5px; color: var(--text1); }
-.item-body p { font-size: 13.5px; color: var(--text2); margin: 0; line-height: 1.7; overflow-wrap: break-word; word-break: break-word; }
+.item-body p {
+  font-size: 13.5px; color: var(--text2); margin: 0; line-height: 1.7;
+  overflow-wrap: break-word; word-break: break-word;
+}
 
 @keyframes grad-flow {
   0% { background-position: 0% 50%; filter: hue-rotate(0deg); }
   100% { background-position: 100% 50%; filter: hue-rotate(22deg); }
 }
 
-/* 移动端展开版本档案按钮（仅 ≤860px 显示） */
-.arch-toggle {
-  display: none;
-  align-items: center; gap: 8px;
-  border: 1px solid var(--border); background: var(--card-bg);
-  color: var(--text1); font-size: 14px; font-weight: 700;
-  padding: 10px 16px; border-radius: 12px; cursor: pointer;
-  box-shadow: var(--shadow-1); margin-bottom: 14px;
-}
-.arch-toggle:hover { color: var(--brand-1); }
-
-@media (max-width: 860px) {
-  .changelog-page { padding: 100px 16px 60px; }
-  .page-header { margin-bottom: 28px; }
-  .detail-card { padding: 20px 18px; }
-  .section-item { gap: 12px; padding: 12px 12px; }
-  .cl-layout { grid-template-columns: 1fr; gap: 16px; }
-  .arch-wrap { display: flex; flex-direction: column; }
-  .arch-toggle { display: flex; margin-bottom: 0; box-shadow: none; }
-  /* 版本档案默认收起（不顶到页面顶部），点按钮展开；面板紧贴按钮下方 */
-  .cl-sidebar {
-    position: static;
-    display: none;
-    border-radius: 14px;
+@media (max-width: 720px) {
+  .changelog-page { padding: 100px 16px 56px; }
+  .page-header { margin-bottom: 32px; }
+  .tl-item {
+    grid-template-columns: 72px minmax(0, 1fr);
+    padding-bottom: 28px;
   }
-  .cl-sidebar.open { display: block; }
+  .tl-item:not(.last)::before { left: 72px; top: 26px; }
+  .tl-meta { padding: 16px 10px 0 0; }
+  .tl-ver { font-size: 13px; }
+  .tl-date { font-size: 11px; }
+  .tl-dot { top: 18px; left: -6px; width: 12px; height: 12px; }
+  .tl-connector { top: 23px; width: 14px; left: 6px; }
+  .tl-body { padding-left: 20px; }
+  .detail-card { padding: 20px 16px; border-radius: 16px; }
+  .detail-version { font-size: 20px; }
+  .section-item { gap: 10px; padding: 10px 10px; }
 }
 </style>

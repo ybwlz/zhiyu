@@ -48,9 +48,9 @@
           <button class="act-btn" @click="uploadOpen = true">📤 上传</button>
         </div>
         <div class="top-links">
-          <router-link to="/friends" class="link-btn">关注</router-link>
-          <router-link to="/messages" class="link-btn">私信</router-link>
-          <router-link to="/mall" class="link-btn">商城</router-link>
+          <router-link to="/zhiyu/friends" class="link-btn">关注</router-link>
+          <router-link to="/zhiyu/messages" class="link-btn">私信</router-link>
+          <router-link to="/zhiyu/mall" class="link-btn">商城</router-link>
         </div>
       </div>
 
@@ -58,9 +58,9 @@
         <h2 class="main-title">我的书房</h2>
         <span class="main-sub">共 {{ myNotes.length }} 篇 · 点击进入阅读 / 编辑</span>
         <div class="top-links head-links">
-          <router-link to="/friends" class="link-btn">关注</router-link>
-          <router-link to="/messages" class="link-btn">私信</router-link>
-          <router-link to="/mall" class="link-btn">商城</router-link>
+          <router-link to="/zhiyu/friends" class="link-btn">关注</router-link>
+          <router-link to="/zhiyu/messages" class="link-btn">私信</router-link>
+          <router-link to="/zhiyu/mall" class="link-btn">商城</router-link>
         </div>
       </div>
 
@@ -253,7 +253,7 @@ export default {
       if (s[t]) delete s[t]; else s[t] = true
       this.openTypes = s
     },
-    openNote(id) { this.$router.push('/notes/' + id) },
+    openNote(id) { this.$router.push('/zhiyu/notes/' + id) },
     // 阅览室：把书房的笔记放进去（引用），定点学习
     async loadRoom() {
       try {
@@ -270,8 +270,8 @@ export default {
         const s = new Set(this.roomIds); s.add(n.id); this.roomIds = s
       }
     },
-    editNote(id) { this.$router.push('/edit/' + id + '?from=study') },
-    newNote() { this.$router.push('/edit') },
+    editNote(id) { this.$router.push('/zhiyu/edit/' + id + '?from=study') },
+    newNote() { this.$router.push('/zhiyu/edit') },
     onPickFiles(e) {
       // 累积选择：多次点选追加而不是覆盖（避免先选 md 再选图片时 md 丢失）
       const picked = Array.from(e.target.files || [])
@@ -331,7 +331,7 @@ export default {
             visibility: this.uploadVis,
             content: body,
           }))
-          this.$router.push('/edit?from=upload')
+          this.$router.push('/zhiyu/edit?from=upload')
           return
         } catch (e) { /* sessionStorage 失败则降级：忽略 */ }
       }
@@ -393,7 +393,7 @@ export default {
         this.aiGen = ''
         this.aiMode = 'draft'
         this.loadMyNotes()
-        this.$router.push('/edit/' + res.data.id + '?from=study')
+        this.$router.push('/zhiyu/edit/' + res.data.id + '?from=study')
       } catch (e) { /* 忽略 */ }
       this.aiBusy = false
     },

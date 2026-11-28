@@ -815,7 +815,8 @@ pub fn run() {
                 let _ = app_icon;
             }
 
-            let url = format!("http://127.0.0.1:{}", PORT).parse().unwrap();
+            // 客户端不进官网：直接打开应用层登录页（已登录由前端守卫跳到 /zhiyu/learn）
+            let url = format!("http://127.0.0.1:{}/login", PORT).parse().unwrap();
             #[cfg(target_os = "android")]
             {
                 // 安卓：窗口由 WebviewWindowBuilder 创建（config windows 为空时移动端需代码建窗）。

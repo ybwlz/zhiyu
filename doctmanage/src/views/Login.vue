@@ -83,7 +83,7 @@ const doEmailLogin = () => {
   try {
     auth.codeLogin({ email, code: emailForm.value.code, agree: agree.value }).then((u) => {
       ElMessage.success(`欢迎来到知屿，${u.nickname || u.username}`)
-      router.replace('/admin')
+      router.replace('/zhiyu/learn')
     }).catch((e) => {
       ElMessage.error(e?.response?.data?.error || '登录失败')
     }).finally(() => { loading.value = false })
@@ -108,7 +108,7 @@ const doPwdLogin = () => {
   try {
     auth.login(account, pwdForm.value.password).then((u) => {
       ElMessage.success(`欢迎回来，${u.nickname || u.username}`)
-      router.replace('/admin')
+      router.replace('/zhiyu/learn')
     }).catch((e) => {
       ElMessage.error(e?.response?.data?.error || '登录失败')
     }).finally(() => { loading.value = false })

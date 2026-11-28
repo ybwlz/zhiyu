@@ -1,13 +1,42 @@
 <template>
   <div class="square-page">
-    <div class="square-head">
-      <h1 class="square-title">笔记广场</h1>
-      <p class="square-sub">把散落的笔记，汇成一座共享的知识岛</p>
-    </div>
+    <!-- 搜索：贴在右侧「太阳」位置；分类走左侧科目栏（地球/云） -->
+    <button class="search-fab" type="button" aria-label="搜索" @click="openSearch">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
+      </svg>
+    </button>
 
-    <div class="toolbar">
-      <input v-model="search" class="search-input" placeholder="搜索笔记标题、内容或科目…" @keyup.enter="load" />
-      <button class="refresh-btn" @click="load">刷新</button>
+    <!-- 搜索浮层：历史 + 热门 -->
+    <div v-if="searchOpen" class="search-sheet-mask" @click.self="searchOpen = false">
+      <div class="search-sheet">
+        <div class="ss-bar">
+          <input
+            ref="searchInputRef"
+            v-model="search"
+            class="ss-input"
+            placeholder="搜索笔记标题、内容或科目…"
+            @keyup.enter="submitSearch"
+          />
+          <button class="ss-go" type="button" @click="submitSearch">搜索</button>
+          <button class="ss-close" type="button" @click="searchOpen = false">取消</button>
+        </div>
+        <div v-if="!search && searchHistory.length" class="ss-block">
+          <div class="ss-head">
+            <span>历史搜索</span>
+            <button type="button" class="ss-clear" @click="clearHistory">清空</button>
+          </div>
+          <div class="ss-tags">
+            <button v-for="h in searchHistory" :key="h" type="button" class="ss-tag" @click="applySearch(h)">{{ h }}</button>
+          </div>
+        </div>
+        <div v-if="!search" class="ss-block">
+          <div class="ss-head"><span>热门搜索</span></div>
+          <div class="ss-tags">
+            <button v-for="h in hotSearches" :key="'hs-' + h" type="button" class="ss-tag hot" @click="applySearch(h)">{{ h }}</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div ref="layout" class="square-layout">
@@ -31,8 +60,8 @@
         <div class="panel">
           <div class="panel-title">🧭 快捷入口</div>
           <div class="cat-list">
-            <div class="cat-item" @click="$router.push('/admin')">🏠 我的书房</div>
-            <div class="cat-item" @click="$router.push('/edit')">✍️ 发布笔记</div>
+            <div class="cat-item" @click="$router.push('/zhiyu/admin')">🏠 我的书房</div>
+            <div class="cat-item" @click="$router.push('/zhiyu/edit')">✍️ 发布笔记</div>
           </div>
         </div>
       </aside>
@@ -128,6 +157,8 @@ export default {
     return {
       notes: [], loading: true, search: '', typeFilter: '',
       sortBy: 'new', visibleCount: 9, PAGE_STEP: 9,
+      searchOpen: false,
+      searchHistory: [],
       allTypes: [],   // 全量分类缓存（在「全部」视图算一次，过滤后不再缩水，标签栏保持完整）
       liked: {}, faved: {}, roomIds: new Set(),      // 阅览室（临时引用）
       collectedIds: new Set(), // 已加入书房的原笔记 id（买过的）
@@ -137,6 +168,11 @@ export default {
   computed: {
     types() { return this.allTypes.length ? this.allTypes : [...new Set(this.notes.map(n => n.type).filter(Boolean))] },
     visibleNotes() { return this.sortedNotes.slice(0, this.visibleCount) },
+    hotSearches() {
+      const set = new Set()
+      this.notes.forEach((n) => { if (n.type) set.add(n.type); if (n.title) set.add(String(n.title).slice(0, 12)) })
+      return [...set].slice(0, 10)
+    },
     sortedNotes() {
       const list = [...this.notes]
       if (this.sortBy === 'hot') list.sort((a, b) => (b.likes_count || 0) - (a.likes_count || 0))
@@ -270,11 +306,39 @@ export default {
         }
       }
     },
-    openNote(id) { this.$router.push('/notes/' + id) },
+    openNote(id) { this.$router.push('/zhiyu/notes/' + id) },
     // 打开笔记并滚动到评论区（?focus=comment）
-    openNoteComment(id) { this.$router.push('/notes/' + id + '?focus=comment') },
-    goUser(uid) { if (uid) this.$router.push('/user/' + uid) },
+    openNoteComment(id) { this.$router.push('/zhiyu/notes/' + id + '?focus=comment') },
+    goUser(uid) { if (uid) this.$router.push('/zhiyu/user/' + uid) },
     setType(t) { this.typeFilter = t; this.load() },
+    openSearch() {
+      this.searchOpen = true
+      this.loadHistory()
+      this.$nextTick(() => { this.$refs.searchInputRef?.focus() })
+    },
+    loadHistory() {
+      try { this.searchHistory = JSON.parse(localStorage.getItem('kb-search-hist') || '[]') } catch { this.searchHistory = [] }
+    },
+    pushHistory(q) {
+      const k = String(q || '').trim()
+      if (!k) return
+      const list = [k, ...this.searchHistory.filter((x) => x !== k)].slice(0, 10)
+      this.searchHistory = list
+      try { localStorage.setItem('kb-search-hist', JSON.stringify(list)) } catch { /* 忽略 */ }
+    },
+    clearHistory() {
+      this.searchHistory = []
+      try { localStorage.removeItem('kb-search-hist') } catch { /* 忽略 */ }
+    },
+    applySearch(q) {
+      this.search = q
+      this.submitSearch()
+    },
+    submitSearch() {
+      this.pushHistory(this.search)
+      this.searchOpen = false
+      this.load()
+    },
     showMore() { this.visibleCount += this.PAGE_STEP },
     // 预览：清洗 markdown + LaTeX 公式转成可读文字（sin²α + cos²α = 1）
     // 截到 1.5 行字数：第一行满 + 第二行文字到中间，然后省略号
@@ -306,6 +370,7 @@ export default {
     },
   },
   mounted() {
+    this.loadHistory()
     // 支持从首页/科目图谱带 ?search= / ?type= 进来：预填并直接过滤
     const sq = this.$route.query.search
     if (sq) this.search = String(sq)
@@ -317,13 +382,93 @@ export default {
 </script>
 
 <style scoped>
-.square-page { max-width: 1680px; margin: 0 auto; padding: 96px 24px 60px; min-height: 100vh; box-sizing: border-box; }
-.square-head { text-align: center; margin-bottom: 24px; }
-.square-title { font-size: 30px; font-weight: 800; margin: 0 0 8px; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.square-sub { color: var(--text2); margin: 0; font-size: 14px; }
+.square-page {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 72px 20px 60px;
+  min-height: 100vh;
+  box-sizing: border-box;
+  position: relative;
+}
 
-.toolbar { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 18px; }
-.search-input { flex: none; width: 340px; max-width: 70%; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13.5px; }
+/* 搜索：贴右上「太阳」旁，不占内容流 */
+.search-fab {
+  position: fixed;
+  top: 78px;
+  right: max(20px, calc(50% - 820px));
+  z-index: 40;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 163, 184, .35);
+  background: rgba(255, 255, 255, .72);
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, .06);
+}
+.search-fab:hover {
+  color: var(--brand-1);
+  border-color: color-mix(in srgb, var(--brand-1) 35%, transparent);
+  background: rgba(255, 255, 255, .9);
+}
+.search-sheet-mask {
+  position: fixed; inset: 0; z-index: 3000;
+  background: rgba(0,0,0,.28);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 12vh 16px 16px;
+}
+.search-sheet {
+  width: min(560px, 100%);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--card-bg) 92%, #fff);
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  box-shadow: 0 18px 48px rgba(0,0,0,.12);
+  padding: 14px;
+}
+.ss-bar { display: flex; gap: 8px; align-items: center; }
+.ss-input {
+  flex: 1; min-width: 0;
+  padding: 10px 14px; border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, .35);
+  background: rgba(255, 255, 255, .7);
+  color: #0f172a; font-size: 14px;
+}
+.ss-input::placeholder { color: #94a3b8; }
+.ss-go, .ss-close {
+  border-radius: 999px; padding: 8px 14px; font-size: 13px; cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, .35);
+  background: rgba(255,255,255,.6);
+  color: #334155;
+}
+.ss-go {
+  border: none; color: #fff; font-weight: 600;
+  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
+}
+.ss-block { margin-top: 14px; }
+.ss-head {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 12px; color: color-mix(in srgb, var(--text2) 90%, transparent); margin-bottom: 8px;
+}
+.ss-clear { border: none; background: none; color: var(--text2); cursor: pointer; font-size: 12px; }
+.ss-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.ss-tag {
+  padding: 6px 12px; border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, .3);
+  background: rgba(255,255,255,.55);
+  color: #475569; font-size: 12.5px; cursor: pointer;
+}
+.ss-tag.hot { color: var(--brand-1); }
+.search-sheet {
+  width: min(560px, 100%);
+  border-radius: 18px;
+  background: rgba(255,255,255,.92);
+  border: 1px solid rgba(148, 163, 184, .28);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, .1);
+  padding: 14px;
+}
 .refresh-btn { padding: 6px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .refresh-btn:hover { color: var(--brand-1); }
 
@@ -405,11 +550,7 @@ export default {
 }
 /* 手机端：单列铺满、头部与操作适配 */
 @media (max-width: 720px) {
-  .square-page { padding: 82px 12px 48px; }
-  .square-head { margin-bottom: 16px; }
-  .square-title { font-size: 24px; }
-  .toolbar { flex-wrap: nowrap; }
-  .search-input { flex: 1 1 auto; width: auto; max-width: none; min-width: 0; }
+  .search-fab { top: auto; bottom: 72px; right: 16px; }
   .sq-main { flex: 1 1 100%; width: 100%; max-width: 100%; }
   .feed-row { padding: 16px 4px; gap: 10px; }
   .row-avatar { width: 36px; height: 36px; }
@@ -417,5 +558,9 @@ export default {
   .row-imgs { overflow-x: auto; }
   .row-imgs img { width: 120px; height: 82px; }
   .more-btn { width: 100%; }
+}
+/* 移动端统一上边距：让开固定顶栏 52px（不是原来的桌面导航高度） */
+@media (max-width: 900px) {
+  .square-page { padding: 64px 12px 72px; }
 }
 </style>

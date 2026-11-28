@@ -69,6 +69,7 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
+import { normalizeStrokes } from '@/utils/annotation.js'
 
 export default {
   name: 'DoodleBall',
@@ -115,9 +116,22 @@ export default {
   },
   watch: {
     // 阅览室切换文档 / 阅读页跳转时重新加载涂鸦并重定位画布
-    docId(v) {
+    docId(v, old) {
+      if (v === old) return
       this.strokes = []
       this.savedStrokes = []
+      this.savedAnnId = null
+      this.savedWH = { w: 0, h: 0 }
+      // 关键：清空数据后必须立刻重绘画布，否则上一篇的手绘会留在屏幕上
+      // （切换到没有手绘的笔记时，loadAnn 不会触发 attachCanvas，旧笔迹就永久残留）
+      this.annBaseStrokes = []
+      this._tgtCanvas = null
+      this.cv = null
+      const cv = this.$refs.cvRef
+      if (cv && cv.getContext) {
+        const ctx = cv.getContext('2d')
+        if (ctx) ctx.clearRect(0, 0, cv.width, cv.height)
+      }
       if (v) this.loadAnn()
       if (this.open) this.$nextTick(() => this.attachCanvas())
     },
@@ -554,7 +568,8 @@ export default {
         return
       }
       const cv = this.$refs.cvRef
-      const payload = { strokes: this.strokes, canvas_w: cv ? cv.width : 0, canvas_h: cv ? cv.height : 0 }
+      // 落库前转归一化坐标（0~1）：全页涂鸦跨设备/跨宽度渲染不再错位，canvas_w/h 保留供旧读取端兼容
+      const payload = { strokes: normalizeStrokes(this.strokes, cv), canvas_w: cv ? cv.width : 0, canvas_h: cv ? cv.height : 0 }
       if (!this.isMine) {
         try {
           await ElMessageBox.confirm('将复制一份（含涂鸦）到你的书房，作者原版不受影响。', '保存并加入书房？', { confirmButtonText: '保存到书房', cancelButtonText: '不保存', type: 'info' })

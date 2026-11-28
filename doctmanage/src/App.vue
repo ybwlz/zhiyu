@@ -1,7 +1,11 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '@/stores/auth.js'
+import { useRoute } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
+import MobileHeader from '@/components/MobileHeader.vue'
+import MobileTabBar from '@/components/MobileTabBar.vue'
+import CaptureSheet from '@/components/CaptureSheet.vue'
 import { themeState } from '@/utils/theme.js'
 import StarfieldBackground from '@/components/StarfieldBackground.vue'
 import SkyBackground from '@/components/SkyBackground.vue'
@@ -12,8 +16,35 @@ import WindowControls from '@/components/WindowControls.vue'
 import UpdateNotice from '@/components/UpdateNotice.vue'
 
 const auth = useAuthStore()
+const route = useRoute()
 // 启动时用最新 /auth/me 刷新登录用户信息（后端字段有更新时，localStorage 旧缓存也能补上 public_id 等新字段）
 onMounted(() => { auth.fetchMe() })
+
+// ── 移动端布局（≤900px，与 NavBar/Home 断点一致）──
+// 移动端：隐藏桌面导航栏，改用 MobileHeader（左上 AI 入口 + ✉️/🔔）+ MobileTabBar
+// 初值同步取一次，避免首帧按桌面渲染再切换（悬浮球等会闪一下）
+const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)') : null
+const isMobile = ref(!!(mq && mq.matches))
+const captureOpen = ref(false)
+const syncMobile = () => { isMobile.value = !!(mq && mq.matches) }
+onMounted(() => {
+  syncMobile()
+  if (mq) {
+    if (mq.addEventListener) mq.addEventListener('change', syncMobile)
+    else mq.addListener(syncMobile)
+  }
+})
+onUnmounted(() => {
+  if (mq) {
+    if (mq.removeEventListener) mq.removeEventListener('change', syncMobile)
+    else mq.removeListener(syncMobile)
+  }
+})
+
+// AI 独立页：整屏，不挂任何全局导航（顶部栏 / 底部五栏 / 悬浮球全部让位）
+const isAiPage = computed(() => route.path === '/zhiyu/ai')
+// 应用层（/zhiyu/*）：官网层即使已登录也不挂应用底栏/采集
+const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
 
 // ── 卸载模式（双击 知屿卸载.exe / --uninstall 启动）：进度条卸载 ──
 const showUninstall = ref(false)
@@ -47,12 +78,28 @@ onMounted(async () => {
     <MinimalBackground v-else />
   </Transition>
 
-  <NavBar />
-  <div class="page-shell">
+  <!-- 桌面端顶部导航；移动端由 MobileHeader 接管（见 script 里的 isMobile）
+       AI 独立页（/ai）是整屏页面：不显示任何全局导航栏 -->
+  <NavBar v-if="!isMobile && !isAiPage" />
+  <MobileHeader v-if="isMobile && !isAiPage" />
+
+  <!-- AI 独立页：必须渲染路由（AiPage 里是 full-page 的 AIAssistant）；
+       之前 v-if 掉了 router-view 导致整页只剩背景 = 白屏 -->
+  <div v-if="!isAiPage" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer }">
     <router-view />
   </div>
-  <AIAssistant />
-  <ToolBall />
+  <router-view v-else />
+
+  <!-- 移动端底部五栏 + 采集面板：只在应用层（/zhiyu/*）且登录后显示；
+       官网层即使已登录也不挂应用底栏。AI 独立页也不显示。 -->
+  <MobileTabBar v-if="isMobile && auth.isLogin && !isAiPage && isAppLayer" @capture="captureOpen = true" />
+  <CaptureSheet v-if="isMobile && isAppLayer" v-model:open="captureOpen" />
+
+  <AIAssistant v-if="!isAiPage" />
+  <!-- AI 悬浮球：桌面端保留（宽屏不挡内容）；移动端不显示——左上角已有 AI 头像入口，
+       且悬浮球会压住页面右下角的按钮（到顶/到底、操作按钮等）。
+       /ai 独立页也不显示。 -->
+  <ToolBall v-if="!isAiPage && !isMobile" />
   <WindowControls />
   <UpdateNotice />
 
@@ -339,6 +386,10 @@ body.immersive {
   position: relative;
   z-index: 1;
 }
+/* 移动端：让开顶部 52px 固定栏；登录后底部再让开 56px 五栏
+   （各页面自身已有 padding，这里只保证不会被固定栏遮住首屏） */
+.page-shell.is-mobile { padding-top: 0; }
+.page-shell.is-mobile.has-tabbar { padding-bottom: 56px; }
 .bg-fade-enter-active,
 .bg-fade-leave-active {
   transition: opacity .45s ease;

@@ -17,61 +17,128 @@ import Settings from "@/views/Settings.vue";
 import LegalPage from "@/views/LegalPage.vue";
 import Download from "@/views/Download.vue";
 import AdminPanel from "@/views/AdminPanel.vue";
+import Learn from "@/views/Learn.vue";
+import Review from "@/views/Review.vue";
+import MeFavorites from "@/views/MeFavorites.vue";
+import MeStats from "@/views/MeStats.vue";
+import AiPage from "@/views/AiPage.vue";
+import Features from "@/views/Features.vue";
+import Contact from "@/views/Contact.vue";
+import DailyQuestion from "@/views/DailyQuestion.vue";
+import Topics from "@/views/Topics.vue";
 
+// 分层：官网层在根路径（/），应用层统一挂在 /zhiyu/ 下。
+// 本地与线上一致：localhost:5173/ = 官网，localhost:5173/zhiyu/learn = 应用。
 const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     routes: [
-        {
-            path: '/',
-            component: Home,
-        },
-        { path: '/docs', component: Docs },
-        { path: '/docs/:key', component: Docs },
-        { path: '/changelog', component: Changelog },
-        { path: '/activity', component: Activity },
-        { path: '/guide', component: Guide },
+        // ── 官网层（公开，只存在于网页版；客户端由守卫直接送进应用）──
+        { path: '/', component: Home },
+        { path: '/features', component: Features },
         { path: '/download', component: Download },
-        { path: '/admin-panel', component: AdminPanel },
-        { path: '/notes', component: NotesSquare },
-        { path: '/notes/:key', component: NoteReader },
-        { path: '/user/:key', component: Profile },
-        { path: '/friends', component: Friends },
-{ path: '/messages', component: Messages },
-        { path: '/mall', component: Mall },
-        { path: '/edit', component: EditNote },
-        { path: '/settings', component: Settings },
-        { path: '/edit/:id', component: EditNote },
-        { path: '/technical-document', redirect: '/docs' },
-        { path: '/technical-document/:slug', redirect: to => ({ path: `/docs/${to.params.slug}` }) },
-        {
-            path: '/admin',
-            component: Admin,
-        },
-        { path: '/login', component: Login },
+        { path: '/changelog', component: Changelog },
+        { path: '/guide', component: Guide },
+        { path: '/contact', component: Contact },
         { path: '/terms', component: LegalPage },
         { path: '/privacy', component: LegalPage },
+        { path: '/login', component: Login },
+
+        // ── 应用层（/zhiyu/*，桌面/手机/网页登录后同一套）──
+        //    「我的」= 自己的 /user/:key（Profile.vue 本来就按 isMe 分了自己/他人两种形态）。
+        //    见 docs/移动端与官网分层设计.md §2
+        { path: '/zhiyu', redirect: '/zhiyu/learn' },
+        { path: '/zhiyu/learn', component: Learn },
+        { path: '/zhiyu/daily', component: DailyQuestion },
+        { path: '/zhiyu/topics', component: Topics },
+        { path: '/zhiyu/review', component: Review },
+        { path: '/zhiyu/ai', component: AiPage },
+        { path: '/zhiyu/user/favorites', component: MeFavorites },
+        { path: '/zhiyu/user/stats', component: MeStats },
+        { path: '/zhiyu/docs', component: Docs },
+        { path: '/zhiyu/docs/:key', component: Docs },
+        { path: '/zhiyu/activity', component: Activity },
+        { path: '/zhiyu/admin-panel', component: AdminPanel },
+        { path: '/zhiyu/notes', component: NotesSquare },
+        { path: '/zhiyu/notes/:key', component: NoteReader },
+        { path: '/zhiyu/user/:key', component: Profile },
+        { path: '/zhiyu/friends', component: Friends },
+        { path: '/zhiyu/messages', component: Messages },
+        { path: '/zhiyu/mall', component: Mall },
+        { path: '/zhiyu/edit', component: EditNote },
+        { path: '/zhiyu/settings', component: Settings },
+        { path: '/zhiyu/edit/:id', component: EditNote },
+        { path: '/zhiyu/technical-document', redirect: '/zhiyu/docs' },
+        { path: '/zhiyu/technical-document/:slug', redirect: to => ({ path: `/zhiyu/docs/${to.params.slug}` }) },
+        { path: '/zhiyu/admin', component: Admin },
+
+        // 旧路径兼容（改分层前的书签/外链）
+        { path: '/learn', redirect: '/zhiyu/learn' },
+        { path: '/review', redirect: '/zhiyu/review' },
+        { path: '/notes', redirect: '/zhiyu/notes' },
+        { path: '/notes/:key', redirect: to => ({ path: `/zhiyu/notes/${to.params.key}` }) },
+        { path: '/docs', redirect: '/zhiyu/docs' },
+        { path: '/docs/:key', redirect: to => ({ path: `/zhiyu/docs/${to.params.key}` }) },
+        { path: '/admin', redirect: '/zhiyu/admin' },
+        { path: '/edit', redirect: '/zhiyu/edit' },
+        { path: '/edit/:id', redirect: to => ({ path: `/zhiyu/edit/${to.params.id}` }) },
+        { path: '/settings', redirect: '/zhiyu/settings' },
+        { path: '/mall', redirect: '/zhiyu/mall' },
+        { path: '/messages', redirect: '/zhiyu/messages' },
+        { path: '/friends', redirect: '/zhiyu/friends' },
+        { path: '/user/:key', redirect: to => ({ path: `/zhiyu/user/${to.params.key}` }) },
+        { path: '/ai', redirect: '/zhiyu/ai' },
+
         { path: '/:pathMatch(.*)*', component: () => import('@/views/NotFound.vue') },
     ],
-    // 路由切换默认回到页面顶部；浏览器前进/后退时恢复原滚动位置
+    // 路由切换默认回顶；带 #hash 时平滑滚到锚点（避开固定导航栏）
     scrollBehavior(to, from, savedPosition) {
-        return savedPosition || { top: 0 }
+        if (savedPosition) return savedPosition
+        if (to.hash) {
+            return new Promise((resolve) => {
+                setTimeout(() => {
+                    const el = document.querySelector(to.hash)
+                    if (el) {
+                        const y = el.getBoundingClientRect().top + window.scrollY - 64
+                        window.scrollTo({ top: y, behavior: 'smooth' })
+                    }
+                    resolve(false)
+                }, 50)
+            })
+        }
+        return { top: 0 }
     },
 })
 
 import { useAuthStore } from "@/stores/auth.js";
+import { isAppShell } from "@/utils/env.js";
 
 router.beforeEach((to, from, next) => {
     const auth = useAuthStore()
-    // 需要登录的页面：编辑、后台、私信、好友、设置、商城
-    const needsAuth = ['/admin', '/edit', '/messages', '/friends', '/settings', '/mall'].some(p => to.path.startsWith(p))
-    if (needsAuth) {
+    const path = to.path
+    // 需要登录的页面（应用层）
+    const need = [
+        '/zhiyu/admin', '/zhiyu/edit', '/zhiyu/messages', '/zhiyu/friends',
+        '/zhiyu/settings', '/zhiyu/mall', '/zhiyu/learn', '/zhiyu/review',
+        '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',
+    ].some(p => path === p || path.startsWith(p + '/'))
+    if (need) {
         if (auth.isLogin) next()
         else next('/login')
-    } else if (to.path === '/login' && auth.isLogin) {
-        next('/admin')
-    } else {
-        next()
+        return
     }
+    if (path === '/login') {
+        // 登录成功后进应用；官网层保留（不再从官网首页强跳）
+        if (auth.isLogin) next('/zhiyu/learn')
+        else next()
+        return
+    }
+    // 只有客户端（桌面/手机 App）不承载官网：打开就进应用
+    // 网页版访问 / 永远停在官网首页——已登录也只是官网右上角多一个「进入应用」
+    if (path === '/' && isAppShell()) {
+        next(auth.isLogin ? '/zhiyu/learn' : '/login')
+        return
+    }
+    next()
 })
 
 export default router

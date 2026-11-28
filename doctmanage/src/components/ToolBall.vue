@@ -97,4 +97,12 @@ export default {
   transition: box-shadow .2s, transform .15s;
 }
 .tball-inner:hover { transform: scale(1.06); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38); }
+
+/* 移动端：抬高到底部导航栏（54px）之上，避免遮住「我的」等按钮；
+   同时略缩一号，减少对内容的遮挡（桌面端不变） */
+@media (max-width: 900px) {
+  .tball { right: 14px; bottom: 70px; width: 46px; height: 46px; }
+  .tball-inner { width: 46px; height: 46px; }
+  .tball-inner svg { width: 22px; height: 22px; }
+}
 </style>

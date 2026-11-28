@@ -474,11 +474,11 @@ const onAiInsert = async (e) => {
       content: (doc.value.content || '') + '\n\n' + text, ts: Date.now(), ai: true,
     }))
   } catch (err) {}
-  router.push('/edit/' + docId.value + '?from=note')
+  router.push('/zhiyu/edit/' + docId.value + '?from=note')
 }
 // 全局 AI 助手「去编辑页查看修改」→ 跳当前笔记的编辑页（编辑页会自动加载 AI 草稿并弹红绿 diff）
 const onAiGotoCurrentEdit = () => {
-  if (docId.value) router.push('/edit/' + docId.value + '?from=note')
+  if (docId.value) router.push('/zhiyu/edit/' + docId.value + '?from=note')
 }
 const load = async () => {
   loading.value = true
@@ -641,8 +641,8 @@ const sendComment = async () => {
   } catch (e) { ElMessage.error(e.response?.data?.error || '评论失败') }
   busy.value = false
 }
-const goUser = (uid) => { if (uid) router.push('/user/' + uid) }
-const openNote = (n) => { const k = n?.public_id || n?.id; if (k) router.push('/notes/' + k) }
+const goUser = (uid) => { if (uid) router.push('/zhiyu/user/' + uid) }
+const openNote = (n) => { const k = n?.public_id || n?.id; if (k) router.push('/zhiyu/notes/' + k) }
 
 // ── 评论 emoji 快捷 ──
 const emojis = ['👍', '🔥', '😂', '💯', '🙏', '📚', '💡', '✨', '❤️', '👏']
@@ -805,7 +805,7 @@ const sendFriendReq = async () => {
     <div v-if="loading" class="center-hint">加载中…</div>
     <div v-else-if="notFound" class="center-hint">
       笔记不存在或没有权限查看
-      <div><button class="back-btn" @click="router.push('/notes')">返回广场</button></div>
+      <div><button class="back-btn" @click="router.push('/zhiyu/notes')">返回广场</button></div>
     </div>
 
     <div v-else class="reader-layout">
@@ -819,7 +819,7 @@ const sendFriendReq = async () => {
         </div>
         <div class="nr-side-sub">TA 的笔记</div>
         <div class="nr-list">
-          <div v-for="n in authorNotes" :key="n.id" class="nr-item" :class="{ on: n.id === docId }" @click="router.push('/notes/' + (n.public_id || n.id))">
+          <div v-for="n in authorNotes" :key="n.id" class="nr-item" :class="{ on: n.id === docId }" @click="router.push('/zhiyu/notes/' + (n.public_id || n.id))">
             <span class="nr-item-title">{{ n.title }}</span>
           </div>
           <div v-if="!authorNotes.length" class="nr-empty">暂无其他公开笔记</div>

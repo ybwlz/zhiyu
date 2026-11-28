@@ -662,6 +662,70 @@ def ai_chat(user=None):
     log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
     return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
 
+@bp.route('/api/ai/suggestions', methods=['GET'])
+@require_login
+def ai_suggestions(user=None):
+    """AI 对话页开场推荐卡片：基于用户自己的最近笔记生成。
+
+    返回 3 条，每条带一个「做什么」（提示词）和一段真实正文摘录（供卡片预览），
+    这样卡片不是装饰图，点一下就是对着自己笔记的真实提问。
+    """
+    uid = user['id']
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id, public_id, title, type, content FROM docs
+                WHERE user_id = %s AND content IS NOT NULL AND content <> ''
+                ORDER BY updated_at DESC LIMIT 8""", (uid,))
+            docs = cur.fetchall()
+    finally:
+        conn.close()
+
+    def excerpt(content):
+        txt = str(content or '')
+        for ch in ('#', '*', '`', '>', '[', ']', '(', ')', '!', '|', '-', '='):
+            txt = txt.replace(ch, ' ')
+        txt = ' '.join(txt.split())
+        return txt[:60] + ('…' if len(txt) > 60 else '')
+
+    def first_image(content):
+        """从 markdown 正文里抽第一张图片地址，作为卡片缩略图（没有则返回空）。"""
+        m = re.search(r'!\[[^\]]*\]\(([^)\s]+)', str(content or ''))
+        if not m:
+            return ''
+        url = m.group(1).strip()
+        if url.startswith('http') or url.startswith('/uploads/'):
+            return url
+        return ''
+
+    cards = []
+    if docs:
+        for i, d in enumerate(docs[:3]):
+            title = d['title'] or '这篇笔记'
+            acts = ['帮我总结要点', '帮我出几道题', '用更简单的话讲一遍']
+            cards.append({
+                'icon': ['📝', '🧠', '🔍'][i % 3],
+                'action': acts[i % 3],
+                'title': title,
+                'desc': excerpt(d['content']),
+                'thumb': first_image(d['content']),
+                'prompt': f"{acts[i % 3]}：{title}",
+                'doc_id': d['id'],
+                'public_id': d['public_id'],
+            })
+    # 笔记不足时补通用卡片
+    fallback = [
+        {'icon': '📚', 'action': '总结整理', 'title': '近期笔记', 'desc': '把最近几篇笔记的要点汇总成一份复习提纲', 'prompt': '把我最近的笔记要点汇总成一份复习提纲'},
+        {'icon': '❓', 'action': '检索问答', 'title': '问知识库', 'desc': '基于我的笔记回答问题，并指出出处', 'prompt': '基于我的笔记回答：我记过哪些重点？'},
+        {'icon': '✏️', 'action': '生成笔记', 'title': '新主题', 'desc': '给一个主题，AI 起一份 Markdown 草稿', 'prompt': '帮我新建一篇笔记，主题是：'},
+    ]
+    for f in fallback:
+        if len(cards) >= 3:
+            break
+        cards.append(f)
+    return jsonify({'cards': cards[:3]})
+
+
 @bp.route('/api/ai/logs', methods=['GET'])
 @require_login
 def ai_logs(user=None):

@@ -351,7 +351,7 @@ export default {
       }
       this.sending = false
     },
-    goUser(id) { this.$router.push('/user/' + id) },
+    goUser(id) { this.$router.push('/zhiyu/user/' + id) },
     fmtTime(ts) {
       if (!ts) return ''
       const d = new Date(String(ts).replace(' ', 'T'))

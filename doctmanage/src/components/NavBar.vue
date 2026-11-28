@@ -2,7 +2,19 @@
 <template>
   <nav ref="navBarRoot" class="kb-navbar">
     <div class="nav-inner">
-      <router-link class="nav-brand" to="/">
+      <button v-if="isAppShell()" type="button" class="nav-brand" @click="siteDialog = true">
+        <span class="brand-mark">
+          <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
+            <path d="M31 7 C 37 7, 39 11, 34 16
+                     A 10 10 0 0 0 34 36
+                     A 16 16 0 0 0 34 58
+                     A 16 16 0 0 0 34 26"
+                  fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-name">知屿</span>
+      </button>
+      <router-link v-else class="nav-brand" to="/">
         <span class="brand-mark">
           <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
             <path d="M31 7 C 37 7, 39 11, 34 16
@@ -15,16 +27,30 @@
         <span class="brand-name">知屿</span>
       </router-link>
 
-      <!-- 居中导航：五个页面入口 + 管理后台（管理员可见） -->
+      <!-- 居中导航：按「层」切换，不按登录态。
+           官网层（/、下载、引导…）永远是官网导航；
+           应用层（/zhiyu/*）登录后才是学习/复习/发现。
+           见 docs/移动端与官网分层设计.md §1.2 -->
       <div class="nav-links">
-        <router-link
-          v-for="link in links"
-          :key="link.label"
-          class="nav-link"
-          :class="{ active: isNavActive(link) }"
-          :to="link.to"
-        >{{ link.label }}</router-link>
-        <router-link v-if="isManager()" to="/admin-panel" class="nav-link admin-entry" :class="{ active: isNavActive({ to: '/admin-panel' }) }">管理后台</router-link>
+        <template v-if="isSiteLayer || !auth.isLogin">
+          <router-link
+            v-for="link in links"
+            :key="link.label"
+            class="nav-link"
+            :class="{ active: isNavActive(link) }"
+            :to="link.to"
+          >{{ link.label }}</router-link>
+        </template>
+        <template v-else>
+          <router-link
+            v-for="link in appLinks"
+            :key="link.label"
+            class="nav-link"
+            :class="{ active: isNavActive(link) }"
+            :to="link.to"
+          >{{ link.label }}</router-link>
+          <router-link v-if="isManager()" to="/zhiyu/admin-panel" class="nav-link admin-entry" :class="{ active: isNavActive({ to: '/zhiyu/admin-panel' }) }">管理后台</router-link>
+        </template>
       </div>
 
       <div class="nav-right" :class="{ 'logged-out': !auth.isLogin }">
@@ -32,81 +58,113 @@
         <button class="nav-burger" data-tip="菜单" data-tip-align="right" @click="menuOpen = !menuOpen">☰</button>
         <!-- 主题下拉 -->
         <ThemeDropdown />
-        <!-- 消息通知铃铛（登录后） -->
-        <router-link v-if="auth.isLogin" to="/messages" class="msg-link" data-tip="私信" data-tip-align="right">
-          <svg class="msg-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.6 1.3 4.9 3.4 6.5-.1 1.2-.5 2.3-1.2 3.2-.2.3 0 .6.3.6 1.9 0 3.6-.7 4.8-1.5 1 .2 1.8.3 2.7.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg>
-        </router-link>
-        <div v-if="auth.isLogin" ref="bellWrap" class="bell-wrap">
-          <button class="bell-btn" :class="{ has: unread > 0 }" data-tip="消息通知" data-tip-align="right" @click="toggleBell">
-            <svg class="bell-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-            <span v-if="unread > 0" class="bell-dot">{{ unread > 99 ? '99+' : unread }}</span>
-          </button>
-          <Transition name="bell-panel">
-            <div v-if="bellOpen" class="bell-panel">
-              <div class="bell-head">
-                <span class="bell-title">消息通知</span>
-                <button class="bell-readall" @click="readAll">全部已读</button>
+        <!-- 应用层：消息铃铛/私信；官网层不挂应用角标 -->
+        <template v-if="auth.isLogin && !isSiteLayer">
+          <router-link to="/zhiyu/messages" class="msg-link" data-tip="私信" data-tip-align="right">
+            <svg class="msg-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.6 1.3 4.9 3.4 6.5-.1 1.2-.5 2.3-1.2 3.2-.2.3 0 .6.3.6 1.9 0 3.6-.7 4.8-1.5 1 .2 1.8.3 2.7.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg>
+          </router-link>
+          <div ref="bellWrap" class="bell-wrap">
+            <button class="bell-btn" :class="{ has: unread > 0 }" data-tip="消息通知" data-tip-align="right" @click="toggleBell">
+              <svg class="bell-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+              <span v-if="unread > 0" class="bell-dot">{{ unread > 99 ? '99+' : unread }}</span>
+            </button>
+            <Transition name="bell-panel">
+              <div v-if="bellOpen" class="bell-panel">
+                <div class="bell-head">
+                  <span class="bell-title">消息通知</span>
+                  <button class="bell-readall" @click="readAll">全部已读</button>
+                </div>
+                <div v-if="notifications.length === 0" class="bell-empty">暂无消息</div>
+                <div
+                  v-for="n in notifications" :key="n.id"
+                  class="bell-item"
+                  :class="{ unread: !n.is_read }"
+                  @click="openNoti(n)"
+                  @contextmenu.prevent="delNoti(n)"
+                >
+                  <span class="bell-icon">{{ notiIcon(n.type) }}</span>
+                  <span class="bell-text">{{ notiText(n) }}</span>
+                  <span class="bell-time">{{ n.created_at?.slice(5, 16) }}</span>
+                  <button class="bell-del" data-tip="删除" @click.stop="delNoti(n)">✕</button>
+                  <div v-if="n.type === 'digest' && expandedDigest === n.id" class="bell-digest">{{ n.extra }}</div>
+                  <div v-if="(n.type === 'admin_notice' || n.type === 'admin_coins' || n.type === 'redeem') && expandedDigest === n.id" class="bell-digest">{{ notiDetail(n) }}</div>
+                </div>
               </div>
-              <div v-if="notifications.length === 0" class="bell-empty">暂无消息</div>
-              <div
-                v-for="n in notifications" :key="n.id"
-                class="bell-item"
-                :class="{ unread: !n.is_read }"
-                @click="openNoti(n)"
-                @contextmenu.prevent="delNoti(n)"
-              >
-                <span class="bell-icon">{{ notiIcon(n.type) }}</span>
-                <span class="bell-text">{{ notiText(n) }}</span>
-                <span class="bell-time">{{ n.created_at?.slice(5, 16) }}</span>
-                <button class="bell-del" data-tip="删除" @click.stop="delNoti(n)">✕</button>
-                <div v-if="n.type === 'digest' && expandedDigest === n.id" class="bell-digest">{{ n.extra }}</div>
-                <div v-if="(n.type === 'admin_notice' || n.type === 'admin_coins' || n.type === 'redeem') && expandedDigest === n.id" class="bell-digest">{{ notiDetail(n) }}</div>
-              </div>
-            </div>
-          </Transition>
-        </div>
-        <!-- 个人主页头像（登录后） -->
-        <router-link v-if="auth.isLogin && auth.user" class="me-link" :to="'/user/' + (auth.user.public_id || auth.user.id)" data-tip="个人主页">
-          <img v-if="auth.user.avatar" class="me-avatar" :src="auth.user.avatar" alt="avatar" />
-          <span v-else class="me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
-        </router-link>
-        <!-- 登录 / 书房：未登录显示登录入口，已登录进入书房（管理） -->
+            </Transition>
+          </div>
+          <router-link v-if="auth.user" class="me-link" :to="'/zhiyu/user/' + (auth.user.public_id || auth.user.id)" data-tip="个人主页">
+            <img v-if="auth.user.avatar" class="me-avatar" :src="auth.user.avatar" alt="avatar" />
+            <span v-else class="me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
+          </router-link>
+        </template>
+        <!-- 官网层右侧：未登录=登录；已登录=进入应用（官网不自动跳转，由用户主动进入） -->
+        <template v-else-if="isSiteLayer && auth.isLogin">
+          <router-link class="nav-link admin-link enter-app" to="/zhiyu/learn">进入应用</router-link>
+        </template>
         <router-link v-if="!auth.isLogin" class="nav-link admin-link" to="/login" active-class="active">登录</router-link>
-        <router-link v-else class="nav-link admin-link" to="/admin" active-class="active">书房</router-link>
       </div>
     </div>
-    <!-- 移动端菜单面板 -->
+    <!-- 移动端菜单面板：官网层永远是官网项；应用层才是功能项 -->
     <Transition name="bell-panel">
       <div v-if="menuOpen" class="nav-mobile-menu">
-        <router-link v-for="link in links" :key="link.label" class="mm-link" :to="link.to" :class="{ active: isNavActive(link) }" @click="menuOpen = false">{{ link.label }}</router-link>
-        <router-link v-if="auth.isLogin" class="mm-link" to="/admin" @click="menuOpen = false">书房</router-link>
-        <router-link v-if="auth.isLogin" class="mm-link" to="/friends" @click="menuOpen = false">关注</router-link>
-        <router-link v-if="auth.isLogin" class="mm-link" to="/messages" @click="menuOpen = false">私信</router-link>
-        <router-link v-if="auth.isLogin" class="mm-link" to="/mall" @click="menuOpen = false">商城</router-link>
-        <router-link v-if="auth.isLogin" class="mm-link" to="/settings" @click="menuOpen = false">设置</router-link>
+        <template v-if="isSiteLayer || !auth.isLogin">
+          <router-link v-for="link in links" :key="link.label" class="mm-link" :to="link.to" :class="{ active: isNavActive(link) }" @click="menuOpen = false">{{ link.label }}</router-link>
+          <router-link v-if="!auth.isLogin" class="mm-link" to="/login" @click="menuOpen = false">登录</router-link>
+          <router-link v-else class="mm-link" to="/zhiyu/learn" @click="menuOpen = false">进入应用</router-link>
+        </template>
+        <template v-else>
+          <router-link v-for="link in appLinks" :key="link.label" class="mm-link" :to="link.to" :class="{ active: isNavActive(link) }" @click="menuOpen = false">{{ link.label }}</router-link>
+          <router-link v-if="isManager()" class="mm-link" to="/zhiyu/admin-panel" @click="menuOpen = false">管理后台</router-link>
+          <router-link class="mm-link" to="/zhiyu/messages" @click="menuOpen = false">私信</router-link>
+          <router-link class="mm-link" to="/zhiyu/friends" @click="menuOpen = false">关注</router-link>
+          <router-link class="mm-link" to="/zhiyu/mall" @click="menuOpen = false">商城</router-link>
+          <router-link class="mm-link" to="/zhiyu/settings" @click="menuOpen = false">设置</router-link>
+        </template>
       </div>
     </Transition>
+
+    <!-- 客户端点 Logo：弹窗进入官网（不在壳内打开营销页） -->
+    <div v-if="siteDialog" class="site-dialog-mask" @click.self="siteDialog = false">
+      <div class="site-dialog">
+        <h3>打开知屿官网？</h3>
+        <p>将在系统浏览器中打开 www.zhiyur.cn</p>
+        <div class="site-dialog-actions">
+          <button type="button" class="sd-btn" @click="siteDialog = false">取消</button>
+          <button type="button" class="sd-btn primary" @click="openSite">打开官网</button>
+        </div>
+      </div>
+    </div>
   </nav>
 </template>
 
 <script setup>
 import ThemeDropdown from '@/components/ThemeDropdown.vue'
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
+import { isSitePath, isAppShell } from '@/utils/env.js'
 
 import api from '@/utils/api.js'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+const siteDialog = ref(false)
+const openSite = () => {
+  siteDialog.value = false
+  window.open('https://www.zhiyur.cn/', '_blank', 'noopener')
+}
 
 // 导航高亮：vue-router 内置 active 要求 name 相等，带参数子路由（如 /docs/:key）会让父入口（/docs）不亮。
 // 改为按路径匹配：exact 项（首页）精确匹配，其余前缀匹配。
 const isNavActive = (link) => {
   const p = route.path
-  if (link.exact) return p === link.to
-  const to = String(link.to).replace(/\/$/, '')
+  const raw = link.to
+  const toPath = typeof raw === 'string' ? raw : (raw?.path || '')
+  const toHash = typeof raw === 'object' ? (raw?.hash || '') : (toPath.includes('#') ? '#' + toPath.split('#')[1] : '')
+  if (toHash) return p === (toPath.split('#')[0] || '/') && route.hash === toHash
+  if (link.exact) return p === toPath && !route.hash
+  const to = String(toPath).replace(/\/$/, '')
   return p === to || p.startsWith(to + '/')
 }
 
@@ -171,10 +229,10 @@ const openNoti = async (n) => {
     return
   }
   bellOpen.value = false
-  if (n.type === 'message') { router.push('/messages?with=' + (n.actor_public_id || n.actor_id)); return }
-  if (n.doc_id) router.push('/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type)
-  else if (n.type === 'friend_request') router.push('/friends')
-  else if (n.actor_id) router.push('/user/' + (n.actor_public_id || n.actor_id))
+  if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
+  if (n.doc_id) router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type)
+  else if (n.type === 'friend_request') router.push('/zhiyu/friends')
+  else if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
 }
 const notiIcon = (t) => ({ like: '👍', favorite: '⭐', comment: '💬', friend_request: '👋', digest: '🤖', message: '✉️', admin_notice: '📢', admin_coins: '🪙', redeem: '🎫' }[t] || '🔔')
 const notiText = (n) => {
@@ -229,14 +287,37 @@ onBeforeUnmount(() => {
   document.removeEventListener('wheel', onAnyWheel)
 })
 
+// ── 导航按「层」切换，不按登录态 ──
+// 官网层永远是首页/下载/引导/更新日志；应用层才是学习/复习/发现。
+// 见 docs/移动端与官网分层设计.md §1.2
+const isSiteLayer = computed(() => isSitePath(route.path))
+
 const links = [
   { to: '/', label: '首页', exact: true },
-  { to: '/docs', label: '阅览室' },
-  { to: '/notes', label: '笔记广场' },
+  { to: '/features', label: '功能' },
+  { to: '/download', label: '下载' },
   { to: '/guide', label: '使用引导' },
-  { to: '/activity', label: '修改记录' },
+  { to: '/contact', label: '联系我们' },
   { to: '/changelog', label: '更新日志' },
 ]
+
+const appLinks = [
+  { to: '/zhiyu/learn', label: '工作台' },
+  { to: '/zhiyu/docs', label: '阅览室' },
+  { to: '/zhiyu/notes', label: '笔记广场' },
+  { to: '/zhiyu/daily', label: '每日一问' },
+  { to: '/zhiyu/topics', label: '知屿话题' },
+  { to: '/zhiyu/activity', label: '修改记录' },
+  { to: '/zhiyu/admin', label: '书房' },
+]
+
+// 「我的」= 自己的主页（沿用已有 /user/:key，不另造个人中心页）
+const myPath = computed(() => {
+  const key = auth.user?.public_id || auth.user?.id
+  return key ? '/zhiyu/user/' + key : '/login'
+})
+const isMyPage = computed(() => route.path.startsWith('/zhiyu/user/'))
+
 // 管理后台入口（站长/辅助管理员可见，与书房链接同款样式）
 const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.user?.role)
 </script>
@@ -274,6 +355,46 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   font-weight: 700;
   font-size: 17px;
   flex-shrink: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+.site-dialog-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, .45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.site-dialog {
+  width: min(360px, 92vw);
+  border-radius: 16px;
+  padding: 22px 20px 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .2);
+}
+.site-dialog h3 { margin: 0 0 8px; font-size: 16px; }
+.site-dialog p { margin: 0 0 18px; font-size: 13px; color: var(--text2); line-height: 1.6; }
+.site-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.sd-btn {
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text1);
+  cursor: pointer;
+}
+.sd-btn.primary {
+  border: none;
+  color: #fff;
+  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
+  font-weight: 600;
 }
 .brand-mark {
   width: 30px;

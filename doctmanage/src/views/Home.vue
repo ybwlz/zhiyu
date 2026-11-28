@@ -7,61 +7,58 @@
     <div class="kb-content">
 
       <main class="kb-main">
-        <!-- ═══════ Hero ═══════ -->
+        <!-- ═══════ Hero：左文案 + 右悬浮界面（背景仍走三套主题） ═══════ -->
         <section class="kb-hero" id="top">
-          <div class="hero-inner">
-            <p class="hero-kicker">{{ site.kicker }}</p>
-            <h1 class="hero-title">{{ site.name }}<span class="hero-title-accent">· 个人知识库</span></h1>
-            <p class="hero-tagline">{{ site.tagline }}</p>
-            <p class="hero-desc">{{ site.desc }}</p>
-            <!-- 移动端专属加长文案（桌面隐藏） -->
-            <p class="hero-desc-ext">📚 随手记录课堂笔记、截图与灵感，🤖 AI 帮你整理、问答与改写——让知识在这里持续生长。</p>
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <p class="hero-badge">{{ site.kicker }}</p>
+              <h1 class="hero-title">
+                {{ site.name }}
+                <span class="hero-title-accent">个人知识库</span>
+              </h1>
+              <p class="hero-tagline">{{ site.tagline }}</p>
+              <p class="hero-desc">{{ site.desc }}</p>
 
-            <!-- 全局搜索（移动端隐藏） -->
-            <div class="hero-search mobile-hidden">
-              <span class="search-icon">🔍</span>
-              <input
-                v-model="searchQuery"
-                class="search-input"
-                type="text"
-                :placeholder="search.placeholder"
-                @keyup.enter="doSearch"
-              />
-              <button class="search-btn" type="button" @click="doSearch">检索</button>
+              <div v-if="auth.isLogin && today" class="today-strip">
+                <span class="ts-item">⏱ 今日阅读 <b>{{ today.today_read_min }}</b> 分钟</span>
+                <span class="ts-item">🤖 AI <b>{{ today.ai_used }}</b>/{{ today.ai_quota }}</span>
+                <span class="ts-item">🪙 <b>{{ today.points }}</b></span>
+                <router-link to="/zhiyu/mall" class="ts-link">商城</router-link>
+              </div>
+
+              <div class="hero-cta">
+                <template v-if="auth.isLogin">
+                  <router-link to="/zhiyu/learn" class="btn-hero primary">进入知识库</router-link>
+                  <router-link to="/download" class="btn-hero">下载客户端</router-link>
+                </template>
+                <template v-else>
+                  <router-link to="/login" class="btn-hero primary">打开网页版</router-link>
+                  <router-link to="/download" class="btn-hero">下载客户端</router-link>
+                </template>
+              </div>
+
+              <div class="hero-stats-inline">
+                <span><b>{{ stats.docs }}</b> 篇笔记</span>
+                <i></i>
+                <span><b>{{ stats.subjects }}</b> 个科目</span>
+                <i></i>
+                <span><b>{{ stats.days }}</b> 天积累</span>
+              </div>
             </div>
 
-            <!-- 登录用户今日概览 -->
-            <div v-if="auth.isLogin && today" class="today-strip">
-              <span class="ts-item">⏱ 今日阅读 <b>{{ today.today_read_min }}</b> 分钟</span>
-              <span class="ts-item">🤖 AI 已用 <b>{{ today.ai_used }}</b>/{{ today.ai_quota }} 次</span>
-              <span class="ts-item">🪙 知屿币 <b>{{ today.points }}</b></span>
-              <router-link to="/mall" class="ts-link">去商城 →</router-link>
-            </div>
-            <!-- 统计（移动端隐藏，改为探索按钮） -->
-            <div class="hero-stats mobile-hidden">
-              <CountUp :to="stats.docs" label="篇笔记" />
-              <CountUp :to="stats.subjects" label="个科目" />
-              <CountUp :to="stats.types" label="个分类" />
-              <CountUp :to="stats.days" label="天持续积累" />
-            </div>
-            <!-- 移动端专属：开始探索 -->
-            <button class="hero-explore-btn" type="button" @click="goExplore">开始探索知屿 →</button>
-            <!-- 下载入口组：桌面版 + 安卓版（移动端也显示安卓下载） -->
-            <div class="hero-dl-group">
-              <router-link to="/download" class="hero-dl-btn mobile-hidden">
-                <span class="dl-ico">🖥</span>
-                <span class="dl-txt">
-                  <b>下载桌面版</b>
-                  <i>Windows 客户端 · 云端同步</i>
-                </span>
-              </router-link>
-              <a class="hero-dl-btn mobile-only" :href="androidApkUrl" download>
-                <span class="dl-ico">📱</span>
-                <span class="dl-txt">
-                  <b>下载安卓版</b>
-                  <i>Android APK · 与网页版数据同步</i>
-                </span>
-              </a>
+            <div class="hero-visual" aria-hidden="true">
+              <div class="hero-glow"></div>
+              <div class="hero-shot">
+                <img src="/shots/app-notes.png?v=3" alt="" loading="eager" />
+              </div>
+              <div class="hero-float f1">
+                <span>📝</span>
+                <div><b>Markdown</b><i>公式 · 代码 · 批注</i></div>
+              </div>
+              <div class="hero-float f2">
+                <span>🤖</span>
+                <div><b>AI 助手</b><i>基于你的笔记作答</i></div>
+              </div>
             </div>
           </div>
         </section>
@@ -81,7 +78,7 @@
               <div class="subjects-copy">
                 <p class="section-kicker">SUBJECTS</p>
                 <h2 class="section-title">科目<span class="grad">图谱</span></h2>
-                <p class="section-desc">408 统考 · 数学 · 英语 · 政治。左右拖动，横向漫游你的知识版图。</p>
+                <p class="section-desc">按科目组织你的知识版图，左右拖动横向漫游。</p>
                 <div class="subjects-progress">
                   <div class="progress-fill" :style="{ width: (subjectsProgress * 100) + '%' }"></div>
                 </div>
@@ -106,7 +103,7 @@
                     </div>
                   </template>
 
-                  <div class="subject-card subject-more" @click="router.push('/docs')">
+                  <div class="subject-card subject-more" @click="router.push('/zhiyu/docs')">
                     <div class="subject-emoji">🧭</div>
                     <h3 class="subject-name">全部文档</h3>
                     <p class="subject-desc">浏览知识库中的所有笔记，按分类快速定位。</p>
@@ -118,23 +115,27 @@
           </div>
         </section>
 
-        <!-- ═══════ 功能特性 ═══════ -->
-        <section class="kb-features">
+        <!-- ═══════ 功能特性（纯官网展示：不跳应用、不逼登录） ═══════ -->
+        <section id="features" class="kb-features">
           <div class="container">
             <p class="section-kicker">CAPABILITIES</p>
-            <h2 class="section-title">能力<span class="grad">版图</span></h2>
-            <p class="section-desc">全部核心能力已就绪——点卡片直达使用。</p>
+            <h2 class="section-title">功能<span class="grad">一览</span></h2>
+            <p class="section-desc">精选核心能力；完整介绍与产品实拍见「功能」页。</p>
 
             <div class="feature-grid">
-              <div class="feature-card" v-for="feat in features" :key="feat.title" :class="{ 'is-ai': feat.title === 'AI 助手' }" @click="onFeatureClick(feat)">
+              <article class="feature-card" v-for="feat in highlightFeatures" :key="feat.title">
                 <div class="feature-icon">{{ feat.icon }}</div>
                 <div class="feature-title-row">
                   <h3 class="feature-title">{{ feat.title }}</h3>
                   <span class="feature-tag">{{ feat.tag }}</span>
                 </div>
                 <p class="feature-desc">{{ feat.desc }}</p>
-                <div class="feature-arrow">→</div>
-              </div>
+              </article>
+            </div>
+
+            <div class="feature-cta">
+              <router-link to="/features" class="feature-cta-btn">查看全部功能</router-link>
+              <router-link to="/download" class="feature-cta-btn ghost">下载客户端</router-link>
             </div>
           </div>
         </section>
@@ -174,7 +175,7 @@
             <p class="section-desc">知识库最新收录与修订的笔记。</p>
 
             <div v-if="loading" class="recent-empty">加载中…</div>
-            <div v-else-if="recentDocs.length === 0" class="recent-empty">还没有笔记，去「管理后台」上传第一篇吧 📤</div>
+            <div v-else-if="recentDocs.length === 0" class="recent-empty">还没有笔记公开内容</div>
             <RecentMarquee v-else :docs="recentDocs" />
           </div>
         </section>
@@ -192,6 +193,7 @@
               <router-link to="/guide" class="footer-link">使用引导</router-link>
               <router-link to="/changelog" class="footer-link">更新日志</router-link>
               <router-link to="/download" class="footer-link">下载客户端</router-link>
+              <router-link to="/#contact" class="footer-link">联系我们</router-link>
             </div>
           </div>
           <div class="footer-copy">© 2026 知屿 · 保留所有权利</div>
@@ -220,13 +222,11 @@ import { storeToRefs } from 'pinia'
 
 import SpotlightCarousel from '@/components/SpotlightCarousel.vue'
 import RecentMarquee from '@/components/RecentMarquee.vue'
-import CountUp from '@/components/CountUp.vue'
 
 const router = useRouter()
-const { site, search, subjects, features } = kbConfig
-
-// 安卓版 APK 下载地址（与 Download 页一致，走域名 HTTPS；移动端/桌面端都展示安卓下载入口）
-const androidApkUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android-debug.apk'
+const { site, subjects, features } = kbConfig
+// 首页只展示精选 4 项，完整功能与截图在 /features
+const highlightFeatures = computed(() => features.slice(0, 4))
 
 
 
@@ -241,8 +241,6 @@ const onMouseMove = (e) => {
 // ── 数据 ───────────────────────────────────────────────────
 const store = useFileListStore()
 const { fileListData, typesData, loading } = storeToRefs(store)
-const aiOpen = ref(false)
-const searchQuery = ref('')
 
 // ── 科目笔记数 ──
 const subjectCount = (name) => {
@@ -332,23 +330,8 @@ const recentDocs = computed(() => {
 const fmtDate = (s) => (s || '').slice(0, 10)
 
 // ── 跳转 ───────────────────────────────────────────────────
-const doSearch = async () => {
-  const q = searchQuery.value.trim()
-  // 搜索结果统一去笔记广场展示（带搜索词过滤），让用户自己挑选
-  router.push({ path: '/notes', query: q ? { search: q } : {} })
-}
-const goSubject = (name) => router.push({ path: '/notes', query: { type: name } })
-const goDoc = (doc) => router.push(`/docs/${doc.public_id}`)
-// 移动端「开始探索知屿」：未登录去登录页，已登录去笔记广场
-const goExplore = () => router.push(auth.isLogin ? '/notes' : '/login')
-
-const onFeatureClick = (feat) => {
-  if (feat.title === 'AI 助手') { aiOpen.value = true; return }
-  if (feat.title === '上传 PDF / Markdown') { router.push('/admin'); return }
-  if (feat.title === '全文检索') { document.querySelector('.search-input')?.focus(); return }
-  // 图片转笔记：下一阶段由 AI 处理，先打开助手
-  aiOpen.value = true
-}
+const goSubject = (name) => router.push({ path: '/zhiyu/notes', query: { type: name } })
+const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
 
 // ── 科目横向漫游 ─────────────────────────────────────────
 // PC(鼠标)：下滑仅横移 —— 280vh sticky，页面滚动驱动图谱横向平移（恢复原行为）
@@ -533,32 +516,48 @@ const updateSubjectsProgress = () => {
 
 /* ═══════════ Hero ═══════════ */
 .kb-hero {
-  min-height: calc(100vh - 40px);
+  min-height: calc(100vh - 72px);
   display: flex;
   align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 96px 24px 40px;
+  padding: 88px 24px 48px;
 }
-.hero-inner { max-width: 860px; }
-.hero-kicker {
-  font-size: 13px;
-  letter-spacing: 3px;
+.hero-grid {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: center;
+}
+.hero-copy { min-width: 0; }
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 2.5px;
   text-transform: uppercase;
   color: var(--brand-1);
-  font-weight: 600;
-  margin-bottom: 18px;
+  font-weight: 700;
+  margin: 0 0 18px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--brand-1) 35%, transparent);
+  background: color-mix(in srgb, var(--brand-1) 10%, transparent);
+  animation: hero-in .7s ease both;
 }
 .hero-title {
-  font-size: clamp(44px, 7vw, 76px);
+  font-size: clamp(42px, 6.2vw, 68px);
   font-weight: 800;
   line-height: 1.08;
-  letter-spacing: -0.02em;
-  margin: 0 0 18px;
+  letter-spacing: -0.03em;
+  margin: 0 0 8px;
   color: var(--text1);
+  animation: hero-in .7s .08s ease both;
 }
-/* 仅"个人知识库"渐变色：缓缓流动（14s 一个来回） */
 .hero-title-accent {
+  display: block;
   background: var(--kb-grad);
   background-size: 260% 100%;
   -webkit-background-clip: text;
@@ -567,79 +566,176 @@ const updateSubjectsProgress = () => {
   animation: grad-flow 10s ease-in-out infinite alternate;
 }
 .hero-tagline {
-  font-size: clamp(17px, 2.4vw, 22px);
+  font-size: clamp(17px, 2.2vw, 21px);
   color: var(--text1);
   font-weight: 600;
-  margin: 0 0 10px;
+  margin: 12px 0 10px;
+  animation: hero-in .7s .14s ease both;
 }
-.hero-desc { color: var(--text2); font-size: 15px; margin: 0 0 34px; }
-
-.hero-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 560px;
-  margin: 0 auto 36px;
-  padding: 8px 8px 8px 18px;
-  border-radius: 999px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-1);
-  backdrop-filter: blur(10px);
-  transition: border-color .25s, box-shadow .25s;
-}
-.hero-search:focus-within {
-  border-color: var(--brand-1);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-1) 14%, transparent), var(--shadow-1);
-}
-.search-icon { font-size: 16px; }
-.search-input {
-  flex: 1;
-  border: none;
-  background: transparent;
-  outline: none;
+.hero-desc {
+  color: var(--text2);
   font-size: 15px;
-  color: var(--text1);
+  line-height: 1.75;
+  margin: 0 0 28px;
+  max-width: 440px;
+  animation: hero-in .7s .2s ease both;
 }
-.search-input::placeholder { color: var(--text2); }
-.search-btn {
-  border: none;
+
+.hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 22px;
+  animation: hero-in .7s .28s ease both;
+}
+.btn-hero {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 26px;
   border-radius: 999px;
-  padding: 10px 22px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  color: #fff;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  transition: opacity .2s, transform .2s;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--text1);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card-bg) 80%, transparent);
+  backdrop-filter: blur(8px);
+  transition: transform .22s, box-shadow .22s, border-color .22s;
+  position: relative;
+  overflow: hidden;
 }
-.search-btn:hover { opacity: .9; transform: translateY(-1px); }
+.btn-hero.primary {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--brand-1) 35%, transparent);
+}
+.btn-hero.primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform .55s ease;
+}
+.btn-hero.primary:hover::after { transform: translateX(120%); }
+.btn-hero:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--brand-1) 45%, var(--border));
+}
+.btn-hero.primary:hover {
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--brand-1) 45%, transparent);
+}
 
 .today-strip {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px;
-  margin: 18px auto 0; padding: 12px 22px;
-  max-width: 640px; border-radius: 999px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+  margin: 0 0 18px; padding: 10px 16px;
+  width: fit-content; max-width: 100%;
+  border-radius: 999px;
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  font-size: 13px; color: var(--text2);
+  font-size: 12.5px; color: var(--text2);
+  animation: hero-in .7s .22s ease both;
 }
-.ts-item b { color: var(--brand-1); font-size: 14px; }
+.ts-item b { color: var(--brand-1); font-size: 13px; }
 .ts-link {
   color: #fff; text-decoration: none;
   background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-  padding: 5px 14px; border-radius: 999px; font-size: 12.5px;
+  padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
 }
-.hero-stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 26px 20px;
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--card-bg) 72%, transparent);
+
+.hero-stats-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text2);
+  animation: hero-in .7s .36s ease both;
+}
+.hero-stats-inline b {
+  color: var(--text1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hero-stats-inline i {
+  width: 3px; height: 3px; border-radius: 50%;
+  background: var(--text2); opacity: .45;
+}
+
+/* 右侧悬浮界面 */
+.hero-visual {
+  position: relative;
+  min-height: 360px;
+  animation: hero-in .85s .18s ease both;
+}
+.hero-glow {
+  position: absolute;
+  width: 78%;
+  height: 70%;
+  left: 12%;
+  top: 12%;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-1) 28%, transparent), transparent 68%);
+  filter: blur(28px);
+  pointer-events: none;
+}
+.hero-shot {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--brand-1) 25%, var(--border));
+  background: var(--card-bg);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, .22),
+    0 0 0 1px color-mix(in srgb, #fff 6%, transparent) inset;
+  transform: perspective(1200px) rotateY(-8deg) rotateX(4deg) rotate(1.5deg);
+  animation: shot-float 7s ease-in-out infinite;
+}
+.hero-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+.hero-float {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
   border: 1px solid var(--border);
   backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .14);
+  z-index: 2;
+}
+.hero-float span { font-size: 22px; line-height: 1; }
+.hero-float b { display: block; font-size: 13px; color: var(--text1); }
+.hero-float i {
+  display: block; font-style: normal; font-size: 11px;
+  color: var(--text2); margin-top: 2px;
+}
+.hero-float.f1 {
+  left: -8%;
+  bottom: 18%;
+  animation: shot-float 6s .4s ease-in-out infinite;
+}
+.hero-float.f2 {
+  right: -4%;
+  top: 12%;
+  animation: shot-float 8s .8s ease-in-out infinite reverse;
+}
+
+@keyframes hero-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes shot-float {
+  0%, 100% { transform: perspective(1200px) rotateY(-8deg) rotateX(4deg) rotate(1.5deg) translateY(0); }
+  50% { transform: perspective(1200px) rotateY(-8deg) rotateX(4deg) rotate(1.5deg) translateY(-10px); }
 }
 
 /* ═══════════ 科目横向漫游 ═══════════ */
@@ -804,6 +900,58 @@ const updateSubjectsProgress = () => {
 .kb-features, .kb-feed {
   padding: 60px 0 20px;
 }
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+.feature-card {
+  position: relative;
+  padding: 24px;
+  border-radius: 22px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-1);
+  cursor: default;
+  transition: transform .3s ease, border-color .3s ease, box-shadow .3s ease;
+  overflow: hidden;
+}
+.feature-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--brand-1) 40%, var(--border));
+}
+.feature-cta {
+  display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+  margin-top: 32px;
+}
+.feature-cta-btn {
+  display: inline-flex; align-items: center;
+  padding: 11px 22px; border-radius: 999px;
+  text-decoration: none; font-size: 14px; font-weight: 600;
+  background: linear-gradient(135deg, rgba(59,130,246,.28), rgba(37,99,235,.16));
+  border: 1px solid rgba(59,130,246,.5);
+  color: var(--text1);
+}
+.feature-cta-btn.ghost {
+  background: transparent;
+  border-color: var(--border);
+}
+/* 联系我们 */
+.kb-contact { padding: 56px 0 24px; }
+.contact-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 28px;
+}
+.contact-card {
+  padding: 22px 20px; border-radius: 18px;
+  background: var(--bg-soft); border: 1px solid var(--border);
+}
+.contact-label { font-size: 12px; color: var(--text2); margin-bottom: 8px; }
+.contact-value { font-size: 15px; color: var(--text1); text-decoration: none; font-weight: 600; }
+.contact-value:hover { color: var(--brand-1); }
+@media (max-width: 900px) {
+  .feature-grid { grid-template-columns: repeat(2, 1fr); }
+  .contact-grid { grid-template-columns: 1fr; }
+}
 .feed-stats {
   margin-top: 26px;
   display: grid;
@@ -967,122 +1115,47 @@ const updateSubjectsProgress = () => {
   .subjects-viewport::-webkit-scrollbar { display: none; }
   .subjects-track { user-select: none; gap: 30px; } /* 卡片之间隔开一点 */
 }
+@media (max-width: 900px) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .hero-visual { min-height: 0; order: 2; }
+  .hero-copy { text-align: center; }
+  .hero-desc { margin-left: auto; margin-right: auto; }
+  .hero-cta { justify-content: center; }
+  .today-strip { margin-left: auto; margin-right: auto; }
+  .hero-stats-inline { justify-content: center; }
+  .hero-shot {
+    transform: perspective(1200px) rotateX(2deg) rotate(0deg);
+    max-width: 520px;
+    margin: 0 auto;
+  }
+  .hero-float.f1 { left: 0; bottom: 10%; }
+  .hero-float.f2 { right: 0; top: 8%; }
+}
+
 @media (max-width: 720px) {
   .nav-links { display: none; }
   .theme-label { display: none; }
-  /* 手机端无鼠标：隐藏跟随光晕（fixed 光晕停在左上角会让内容视觉偏右） */
   .mouse-glow { display: none; }
-  .today-strip {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
-    margin: 16px auto 0; padding: 9px 16px;
-    max-width: 480px; border-radius: 999px;
-    background: var(--bg-soft);
-    border: 1px solid var(--border);
-    font-size: 12.5px; color: var(--text2);
-  }
-.ts-item b { color: var(--brand-1); font-size: 14px; }
-.ts-link {
-  color: #fff; text-decoration: none;
-  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-  padding: 5px 14px; border-radius: 999px; font-size: 12.5px;
-}
-  .hero-stats { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .subject-card { width: 258px; min-height: 330px; }
-  /* ── 手机端首页：App 风格（紧凑顶部 + 2×2 功能宫格），不再是全屏大字封面 ── */
-  .kb-hero { min-height: auto; padding: 36px 16px 18px; }
-  .hero-inner { width: 100%; }
-  .hero-kicker {
-    display: inline-block;
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--brand-1) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--brand-1) 28%, transparent);
-    font-size: 11px;
-    letter-spacing: 1.5px;
-    margin-bottom: 12px;
-  }
-  .hero-title { font-size: 26px; line-height: 1.2; margin-bottom: 10px; }
-  .hero-title-accent { display: inline; font-size: inherit; }
-  .hero-tagline { font-size: 14px; margin-bottom: 6px; }
-  .hero-desc { display: none; }
-  /* 移动端加长文案替代原 desc */
-  .hero-desc-ext {
-    display: block;
-    font-size: 13.5px;
-    color: var(--text2);
-    margin: 0 0 20px;
-    line-height: 1.7;
-    max-width: 420px;
-  }
-  /* 移动端隐藏搜索框与统计卡 */
-  .mobile-hidden { display: none !important; }
-  /* 移动端显示安卓下载按钮（桌面默认隐藏） */
-  .mobile-only { display: inline-flex !important; }
-  /* 移动端「开始探索知屿」按钮（替代统计卡） */
-  .hero-explore-btn {
-    display: inline-block;
-    margin: 6px auto 24px;
-    padding: 12px 34px;
-    border: none;
-    border-radius: 999px;
-    font-size: 15px;
-    font-weight: 700;
-    color: #fff;
-    cursor: pointer;
-    background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-    box-shadow: 0 12px 28px color-mix(in srgb, var(--brand-1) 35%, transparent);
-    transition: transform .25s, box-shadow .25s;
-  }
-  .hero-explore-btn:active { transform: scale(0.96); }
-  /* 下载入口组：桌面版 + 安卓版并排（移动端纵向堆叠） */
-  .hero-dl-group {
-    display: flex; flex-wrap: wrap; justify-content: center; gap: 12px;
-    margin-top: 22px;
-  }
-  /* 桌面版/安卓版下载入口（大按钮风格） */
-  .hero-dl-btn {
-    display: inline-flex; align-items: center; gap: 12px;
-    margin: 0;
-    padding: 13px 30px;
-    border-radius: 16px;
-    background: linear-gradient(135deg, rgba(59, 130, 246, .18), rgba(37, 99, 235, .08));
-    border: 1px solid rgba(59, 130, 246, .45);
-    text-decoration: none;
-    transition: all .25s;
-  }
-  .hero-dl-btn:hover {
-    border-color: var(--brand-1);
-    transform: translateY(-2px);
-    box-shadow: 0 12px 32px rgba(59, 130, 246, .28);
-  }
-  .dl-ico { font-size: 22px; line-height: 1; }
-  .dl-txt { text-align: left; }
-  .dl-txt b { display: block; font-size: 15px; color: var(--c-text-1, #e8ecf8); font-weight: 700; }
-  .dl-txt i { display: block; font-size: 12px; color: var(--c-text-2, #9aa4bd); font-style: normal; margin-top: 2px; letter-spacing: .3px; }
-  /* 移动端：最近更新跑马灯自然接在 hero 内容下方（首屏露出，往下延伸）；与精选笔记拉开间距 */
+  .kb-hero { min-height: auto; padding: 100px 16px 28px; }
+  .hero-title { font-size: clamp(32px, 9vw, 40px); }
+  .hero-title-accent { display: block; }
+  .hero-tagline { font-size: 15px; }
+  .hero-desc { font-size: 14px; margin-bottom: 20px; }
+  .hero-float { display: none; }
+  .hero-shot { border-radius: 14px; }
+  .btn-hero { padding: 12px 20px; font-size: 14px; }
   .recent-mobile {
     display: block;
     width: 100%;
-    margin-top: 20px;
-    margin-bottom: 44px;
+    margin-top: 8px;
+    margin-bottom: 36px;
   }
-  /* 移动端隐藏桌面版底部最近更新区块（已上移） */
   .kb-recent.desktop-only { display: none; }
-  .hero-search {
-    max-width: 100%;
-    padding: 6px 6px 6px 16px;
-    margin-bottom: 20px;
-    box-shadow: var(--shadow-1);
-  }
-  .hero-stats { padding: 14px 12px; }
-  /* 功能宫格 2×2：图标 + 标题居中（去掉描述/角标/箭头） */
   .feature-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
-  .feature-card { padding: 18px 14px; border-radius: 18px; text-align: center; }
-  .feature-icon { font-size: 26px; margin-bottom: 10px; }
-  .feature-title-row { justify-content: center; margin-bottom: 0; }
-  .feature-title { font-size: 15px; }
-  .feature-tag, .feature-desc, .feature-arrow { display: none; }
-  /* 宫格卡片窄高：竖向居中，更高更窄 */
   .feature-card {
     padding: 26px 14px;
     min-height: 104px;
@@ -1090,32 +1163,15 @@ const updateSubjectsProgress = () => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    text-align: center;
   }
-  /* 手机端 hero：居中布局，竖高占满一页，卡片内部 padding 收紧 */
-  /* 手机端 hero：顶部自适应留白让按钮落在视口中部，跑马灯紧接其下自然延伸（首屏露出大半） */
-  .kb-hero { align-items: center; padding: clamp(140px, 22vh, 220px) 20px 16px; }
-  .hero-inner { width: 100%; max-width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-  .hero-kicker { margin-bottom: 16px; }
-  .hero-title { font-size: 30px; line-height: 1.22; margin-bottom: 14px; }
-  .hero-tagline { font-size: 14.5px; margin-bottom: 10px; }
-  /* 搜索框：对称 padding + 绝对居中 */
-  .hero-search { width: 100%; max-width: 420px; margin: 0 auto 30px; padding: 6px 6px 6px 14px; }
-  /* 今日概览：居中细胶囊，限宽不贴边 */
-  .today-strip {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-    margin: 0 auto 26px;
-    padding: 8px 12px;
-    max-width: 420px;
-    border-radius: 999px;
-    font-size: 12.5px;
-  }
-  /* 统计卡：2×2 限宽居中（视觉略偏右，整体左移一点点） */
-  .hero-stats { width: 100%; max-width: 420px; margin: 0 auto; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 12px 10px; transform: translateX(-10px); }
+  .feature-icon { font-size: 26px; margin-bottom: 10px; }
+  .feature-title-row { justify-content: center; margin-bottom: 0; }
+  .feature-title { font-size: 15px; }
+  .feature-tag, .feature-desc, .feature-arrow { display: none; }
   .kb-features { padding: 44px 20px; }
   .kb-recent { padding: 44px 20px 60px; }
   .kb-features .section-desc, .kb-recent .section-desc { margin-bottom: 28px; }
-  .feature-grid { gap: 14px; }
-  .feature-icon { margin-bottom: 12px; }
 }
 @keyframes grad-flow {
   0% { background-position: 0% 50%; }

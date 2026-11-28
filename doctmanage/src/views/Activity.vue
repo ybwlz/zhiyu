@@ -100,7 +100,7 @@ const grouped = computed(() => {
   return Array.from(map.entries()).map(([label, items]) => ({ label, items }))
 })
 
-const goDoc = (slug) => { if (slug) router.push(`/docs/${slug}`) }
+const goDoc = (slug) => { if (slug) router.push(`/zhiyu/docs/${slug}`) }
 
 
 </script>

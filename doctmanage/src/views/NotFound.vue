@@ -6,8 +6,8 @@
       <p class="nf-desc">你访问的页面不存在，可能已被移动或删除。</p>
       <div class="nf-actions">
         <button class="nf-btn primary" @click="router.push('/')">🏠 返回首页</button>
-        <button class="nf-btn" @click="router.push('/notes')">📚 逛逛笔记广场</button>
-        <button class="nf-btn" @click="router.push('/docs')">📖 前往阅览室</button>
+        <button class="nf-btn" @click="router.push('/zhiyu/notes')">📚 逛逛笔记广场</button>
+        <button class="nf-btn" @click="router.push('/zhiyu/docs')">📖 前往阅览室</button>
       </div>
     </div>
   </div>

@@ -125,8 +125,8 @@ const toggle = async (u) => {
   } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
 }
 
-const goUser = (id) => { router.push('/user/' + id) }
-const openChat = (id) => { router.push('/messages?with=' + id) }
+const goUser = (id) => { router.push('/zhiyu/user/' + id) }
+const openChat = (id) => { router.push('/zhiyu/messages?with=' + id) }
 
 onMounted(load)
 </script>

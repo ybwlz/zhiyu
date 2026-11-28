@@ -198,7 +198,7 @@ const addList = computed(() => {
 })
 
 // 编辑当前文档
-const editCurrent = () => { if (currentDoc.value) router.push('/edit/' + currentDoc.value.id) }
+const editCurrent = () => { if (currentDoc.value) router.push('/zhiyu/edit/' + currentDoc.value.id) }
 
 // AI 工具改完笔记后刷新当前阅览室内容
 const onAiChanged = () => {
@@ -207,7 +207,7 @@ const onAiChanged = () => {
 
 // 全局 AI 助手「去编辑页查看修改」→ 用当前文档 id 跳编辑页（编辑页会自动加载 AI 草稿并弹红绿 diff）
 const onAiGotoCurrentEdit = () => {
-  if (currentDoc.value) router.push('/edit/' + currentDoc.value.id + '?from=docs')
+  if (currentDoc.value) router.push('/zhiyu/edit/' + currentDoc.value.id + '?from=docs')
 }
 
 // 全局 AI 助手「局部替换」→ 在原文中定位被替换的块，替换为新块后预填编辑页
@@ -229,7 +229,7 @@ const onAiLocalEdit = (e) => {
       content: newContent, ts: Date.now(), ai: true,
     }))
   } catch (err) {}
-  router.push('/edit/' + doc.id + '?from=docs')
+  router.push('/zhiyu/edit/' + doc.id + '?from=docs')
 }
 
 // 全局 AI 助手「说改就改」→ 把 AI 修改内容写入编辑页草稿并跳转编辑页（编辑页左侧源码+右侧预览，可微调再保存）
@@ -243,7 +243,7 @@ const onAiGotoEdit = (e) => {
       content: text, ts: Date.now(), ai: true,
     }))
   } catch (err) {}
-  router.push('/edit/' + doc.id + '?from=docs')
+  router.push('/zhiyu/edit/' + doc.id + '?from=docs')
 }
 
 // 全局 AI 助手「应用修改」→ 载入 AI 修改预览（在阅览室预览区先看效果，确认后再保存）
@@ -274,7 +274,7 @@ const applyAiPreview = async () => {
     }))
   } catch (err) {}
   aiPreview.value = null
-  router.push('/edit/' + doc.id + '?from=docs')
+  router.push('/zhiyu/edit/' + doc.id + '?from=docs')
 }
 const cancelAiPreview = () => { aiPreview.value = null }
 
@@ -292,7 +292,7 @@ const onAiOpenNote = (e) => {
     selectDoc(doc)
     ElMessage.success('已在阅览室打开《' + (doc.title || '') + '》')
   } else {
-    router.push('/notes/' + (pubId || id))
+    router.push('/zhiyu/notes/' + (pubId || id))
   }
 }
 
@@ -308,7 +308,7 @@ const onAiInsert = async (e) => {
       content: (doc.content || '') + '\n\n' + text, ts: Date.now(), ai: true,
     }))
   } catch (err) {}
-  router.push('/edit/' + doc.id + '?from=docs')
+  router.push('/zhiyu/edit/' + doc.id + '?from=docs')
 }
 
 // 侧栏收起
@@ -348,7 +348,7 @@ onMounted(() => {
     if (route.params.key || autoOpenedFirst || !auth.isLogin) return
     if (rl) return
     const first = sd[0]
-    if (first && first.public_id) { autoOpenedFirst = true; router.replace('/docs/' + first.public_id) }
+    if (first && first.public_id) { autoOpenedFirst = true; router.replace('/zhiyu/docs/' + first.public_id) }
   })
 })
 
@@ -493,7 +493,7 @@ const toggleGroup = (t) => {
 }
 
 const selectDoc = (doc) => {
-  router.push(`/docs/${doc.public_id}`)
+  router.push(`/zhiyu/docs/${doc.public_id}`)
 }
 
 const goHome = () => router.push('/')
@@ -991,8 +991,8 @@ const nextDoc = computed(() => {
 
 <template>
   <div class="docs-layout" :class="{ immersive }">
-    <!-- 一键回到顶部 / 到底部（与笔记阅读页同款，仅沉浸式阅读显示） -->
-    <div class="scroll-jump" v-if="immersive">
+    <!-- 一键回到顶部 / 到底部（与笔记阅读页同款；原来只在沉浸式显示，现常态显示） -->
+    <div class="scroll-jump">
       <button class="sj-btn" data-tip="回到顶部" data-tip-align="left" @click="jumpTo('top')">↑</button>
       <button class="sj-btn" data-tip="到底部" data-tip-align="left" @click="jumpTo('bottom')">↓</button>
     </div>
@@ -1219,11 +1219,19 @@ const nextDoc = computed(() => {
         </div>
       </div>
     </div>
+    <!-- 一键回到顶部 / 到底部（原有实现，在 1001 行附近） -->
 
   </div>
 </template>
 
 <style scoped>
+/* 一键回到顶部 / 到底部：基础样式在下方原有的 .scroll-jump / .sj-btn 里，
+   这里只补充「移动端让开底部导航栏」的覆盖（原先只在沉浸式显示，无处可让） */
+@media (max-width: 900px) {
+  .scroll-jump { right: 12px; bottom: 140px; }
+  .sj-btn { width: 36px; height: 36px; font-size: 15px; }
+}
+
 .docs-layout {
   min-height: 100vh;
   /* 背景透明：透出 App 全局主题背景 */
