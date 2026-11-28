@@ -2,12 +2,12 @@
   <div class="nf-page">
     <div class="nf-card">
       <div class="nf-code">4<span class="nf-zero">0</span>4</div>
-      <h2 class="nf-title">这片星域还没有笔记 ✨</h2>
+      <h2 class="nf-title">这片星域还没有笔记</h2>
       <p class="nf-desc">你访问的页面不存在，可能已被移动或删除。</p>
       <div class="nf-actions">
-        <button class="nf-btn primary" @click="router.push('/')">🏠 返回首页</button>
-        <button class="nf-btn" @click="router.push('/zhiyu/notes')">📚 逛逛笔记广场</button>
-        <button class="nf-btn" @click="router.push('/zhiyu/docs')">📖 前往阅览室</button>
+        <button class="nf-btn primary" @click="router.push('/')"><AppIcon name="home" /> 返回首页</button>
+        <button class="nf-btn" @click="router.push('/zhiyu/notes')"><AppIcon name="compass" /> 逛逛笔记广场</button>
+        <button class="nf-btn" @click="router.push('/zhiyu/docs')"><AppIcon name="book-open" /> 前往阅览室</button>
       </div>
     </div>
   </div>
@@ -15,6 +15,7 @@
 
 <script setup>
 import { useRouter } from 'vue-router'
+import AppIcon from '@/design/AppIcon.vue'
 const router = useRouter()
 </script>
 
@@ -59,12 +60,14 @@ const router = useRouter()
 .nf-desc { font-size: 13.5px; color: var(--text2); margin: 0 0 30px; }
 .nf-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .nf-btn {
+  display: inline-flex; align-items: center; gap: 6px;
   padding: 10px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border);
   background: var(--btn-bg); color: var(--text2);
   font-size: 13.5px;
   transition: all .2s;
 }
+.nf-btn .app-ic { width: 15px; height: 15px; }
 .nf-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); transform: translateY(-2px); }
 .nf-btn.primary {
   color: #fff; border-color: transparent;

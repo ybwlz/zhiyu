@@ -17,6 +17,7 @@ import 'katex/dist/katex.min.css'
 import api from '@/utils/api.js'
 import DoodleBall from '@/components/DoodleBall.vue'
 import { setupAnnotation, bindAnnotations, ensureDoodleCanvas, drawStrokes, bindAnnGlobal, normalizeStrokes } from '@/utils/annotation.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -604,7 +605,7 @@ const insertAnnotation = async () => {
   body.setAttribute('placeholder', '输入批注内容…')
   const foot = document.createElement('div')
   foot.className = 'ann-foot'
-  foot.innerHTML = '<button class="ann-del" data-ann-del>🗑 删除批注</button>'
+  foot.innerHTML = '<button class="ann-del" data-ann-del>删除批注</button>'
   // 批注框内独立手绘层：永久属于批注框，用外部 ✏️ 手绘激活，「✔ 完成」退出
   const doneBtn = document.createElement('button')
   doneBtn.type = 'button'
@@ -653,7 +654,7 @@ const insertAnnotation = async () => {
     const s4 = window.getSelection()
     s4.removeAllRanges(); s4.addRange(r)
   }
-  ElMessage.success('批注已插入：直接在里面写字，✏️ 手绘可涂画，回车可加宽')
+  ElMessage.success('批注已插入：直接在里面写字，手绘可涂画，回车可加宽')
 }
 const onEdit = (e) => {
   if (!rightEl.value) return
@@ -2125,10 +2126,10 @@ onBeforeUnmount(() => {
               <button data-tip="插入公式（点公式可改源码）" @click="openEqInsert">∑ 公式</button>
               <button data-tip="数学符号面板" @click="symbolPanel = !symbolPanel">∑ 符号</button>
               <button data-tip="插入块级公式" @click="openEqInsertBlock">块公式</button>
-              <button data-tip="插入图片（也可直接 Ctrl+V 粘贴）" @click="pickImage">🖼 图片</button>
-              <button data-tip="手绘：在笔记上自由涂写画线" @click="openDoodle">✏️ 手绘</button>
-              <button data-tip="AI：修改选中文字，或在光标处新增内容" @click="openAiEdit">✨ AI</button>
-              <button data-tip="插入批注：以 ① 形式挂在对应文字右侧，点开查看" @click="insertAnnotation">📝 批注</button>
+              <button data-tip="插入图片（也可直接 Ctrl+V 粘贴）" @click="pickImage"><AppIcon name="image" /> 图片</button>
+              <button data-tip="手绘：在笔记上自由涂写画线" @click="openDoodle"><AppIcon name="pen" /> 手绘</button>
+              <button data-tip="AI：修改选中文字，或在光标处新增内容" @click="openAiEdit"><AppIcon name="sparkles" /> AI</button>
+              <button data-tip="插入批注：以 ① 形式挂在对应文字右侧，点开查看" @click="insertAnnotation"><AppIcon name="doc" /> 批注</button>
             </span>
             <button v-if="sourceClosed" class="src-toggle" @click="openSource">&lt;/&gt; 源码</button>
             <div v-if="symbolPanel" class="symbol-panel">
@@ -2154,7 +2155,7 @@ onBeforeUnmount(() => {
           </div>
           <!-- AI 修改建议：内嵌到正文对应位置（Cursor 式），顶部提供全部接受/拒绝 -->
           <div v-if="aiBlocks.length" class="ai-blocks-toolbar">
-            <span class="ai-blocks-toolbar-tip">🤖 已找到 {{ aiBlocks.length }} 处修改建议（已内嵌到正文，逐个接受/拒绝）</span>
+            <span class="ai-blocks-toolbar-tip"><AppIcon name="bot" /> 已找到 {{ aiBlocks.length }} 处修改建议（已内嵌到正文，逐个接受/拒绝）</span>
             <span class="ai-blocks-toolbar-ops">
               <button class="ai-reject2" type="button" @click="rejectAllBlocks">✕ 全部拒绝</button>
               <button class="ai-accept2" type="button" @click="acceptAllBlocks">✓ 全部接受</button>
@@ -2197,8 +2198,8 @@ onBeforeUnmount(() => {
         :style="{ left: caretAi.x + 'px', top: caretAi.y + 'px' }"
         @mousedown.prevent
       >
-        <button class="caret-ai" data-tip="告诉 AI 在光标处新增内容" @click="openAiEdit">✨</button>
-        <button class="caret-ai" data-tip="在光标处插入批注" @click="insertAnnotation">📝</button>
+        <button class="caret-ai" data-tip="告诉 AI 在光标处新增内容" @click="openAiEdit"><AppIcon name="sparkles" /></button>
+        <button class="caret-ai" data-tip="在光标处插入批注" @click="insertAnnotation"><AppIcon name="doc" /></button>
       </div>
 
       <!-- 选中文字快捷工具条 -->
@@ -2209,13 +2210,13 @@ onBeforeUnmount(() => {
         <button data-tip="标题 1" @click="selFmtBlock('H1')">H1</button>
         <button data-tip="标题 2" @click="selFmtBlock('H2')">H2</button>
         <button data-tip="引用" @click="selFmtBlock('blockquote')">❝</button>
-        <button data-tip="AI 修改选中文字" @click="openAiEdit">✨ AI</button>
+        <button data-tip="AI 修改选中文字" @click="openAiEdit"><AppIcon name="sparkles" /> AI</button>
       </div>
 
       <!-- AI 修改指令弹窗 -->
       <div v-if="aiInstOpen" class="modal-mask" @click.self="aiInstOpen = false">
         <div class="modal">
-          <h3>✨ AI 修改选中内容</h3>
+          <h3><AppIcon name="sparkles" /> AI 修改选中内容</h3>
           <p class="modal-tip">{{ aiSelRange && aiSelRange.toString().trim() ? '选中：' + aiSelRange.toString().slice(0, 120) : '未选中 → 将在光标处新增' }}</p>
           <textarea v-model="aiInstText" class="eq-input" rows="3" spellcheck="false" placeholder="例如：在二倍角公式后面加半角公式 / 在下方添加一个xxx"></textarea>
           <div class="modal-actions">
@@ -2459,7 +2460,9 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 12.5px; cursor: pointer; line-height: 1.35;
   transition: all .15s;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 }
+.tb-btns button .app-ic { width: 14px; height: 14px; }
 .tb-btns button:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .src-toggle {
   margin-left: auto; padding: 5px 16px; border-radius: 999px;
@@ -2488,7 +2491,9 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 .sel-bar button {
   min-width: 26px; padding: 3px 8px; border: none; border-radius: 7px;
   background: transparent; color: var(--text1); font-size: 12.5px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 }
+.sel-bar button .app-ic { width: 14px; height: 14px; }
 .sel-bar button:hover { background: var(--btn-bg); color: var(--brand-1); }
 .caret-tools {
   position: fixed; z-index: 120;
@@ -2502,8 +2507,9 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 .caret-ai {
   background: transparent; border: none; padding: 2px 4px; line-height: 1;
   color: var(--brand-1); font-size: 15px; cursor: pointer;
-  transition: all .15s;
+  transition: all .15s; display: inline-flex; align-items: center; justify-content: center;
 }
+.caret-ai .app-ic { width: 15px; height: 15px; }
 .caret-ai:hover { transform: scale(1.15); color: var(--brand-2); }
 .editable-area :deep(.ai-inline-diff) {
   border: 1px solid var(--border);
@@ -2592,7 +2598,8 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   flex-wrap: wrap;
   font-size: 13px;
 }
-.ai-blocks-toolbar-tip { color: var(--brand-1); font-weight: 600; }
+.ai-blocks-toolbar-tip { color: var(--brand-1); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.ai-blocks-toolbar-tip .app-ic { width: 15px; height: 15px; }
 .ai-blocks-toolbar-ops { display: flex; gap: 8px; }
 .ai-accept2, .ai-reject2 { padding: 8px 22px; border-radius: 999px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s; }
 .ai-accept2 { background: linear-gradient(120deg, #10b981, #059669); color: #fff; }

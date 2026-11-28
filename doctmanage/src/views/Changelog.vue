@@ -1,10 +1,12 @@
 <!-- 更新日志：左侧竖轨时间线，版本节点连到右侧详情卡 -->
 <template>
-  <div class="changelog-page">
-    <div class="page-header">
-      <p class="kicker">CHANGELOG</p>
-      <h1 class="title">更新<span class="grad">日志</span></h1>
-      <p class="desc">知屿知识库的每一次迭代，都记录在这里。</p>
+  <div class="kb-site changelog-page">
+    <div class="st-grain" aria-hidden="true"></div>
+    <div class="st-wrap">
+    <div class="st-head reveal">
+      <p class="st-kicker">CHANGELOG · 版本档案</p>
+      <h1 class="st-title">更新日志</h1>
+      <p class="st-desc">知屿知识库的每一次迭代，都记录在这里。</p>
     </div>
 
     <div class="cl-timeline">
@@ -50,11 +52,16 @@
         </div>
       </div>
     </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import '@/design/site.css'
+import { useSiteReveal } from '@/design/siteReveal.js'
+
+useSiteReveal()
 
 const activeVersion = ref('')
 
@@ -95,7 +102,22 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.12.2', date: '2026-09-10', latest: true,
+    version: '1.13.0', date: '2026-11-29', latest: true,
+    summary: '暖纸视觉全面重构：官网与应用统一成报纸式暖纸风；登录后应用改为左侧栏 + 每日简报首页；笔记支持文件夹整理；图标与衬线字体全站统一自托管；默认主题改为暖纸。',
+    sections: {
+      feat: [
+        { title: '暖纸视觉重构', desc: '全站统一成暖纸底、棕墨字、铜棕点缀、衬线标题的视觉语言：官网介绍页按报纸式重做（巨衬线刊头 + 朱红「屿」印章），功能、下载、使用引导、联系我们、更新日志、用户协议六个页面同步统一；登录后应用改用左侧栏壳，导航不再像后台管理系统。' },
+        { title: '每日简报首页', desc: '登录后直达每日简报：今日一问、继续阅读、最近更新、今日待复习，替代原来的总览统计页；点左上角「知屿」随时回到简报。' },
+        { title: '笔记文件夹', desc: '笔记按文件夹整理（替代原来扁平的分类），支持新建、重命名、删除、拖入移动；未分类与他人的笔记单独成组，空文件夹也会显示。' },
+        { title: '图标与字体全站统一', desc: '应用内残留的 emoji 图标全部换成暖纸风细线图标（含管理后台与 404 页）；衬线字体改为本地自托管，全端渲染一致，不再依赖外部字体请求。' },
+      ],
+      fixed: [
+        { title: '默认主题改为暖纸', desc: '首次打开默认就是暖纸主题，导航栏蓝渐变 logo 改为铜棕；仍可在导航栏或设置里切换蓝天、深空星际、纯色简约。' },
+      ],
+    },
+  },
+  {
+    version: '1.12.2', date: '2026-09-10',
     summary: '修复桌面版点击备案号/外链时终端黑框闪一下，以及点卸载、自动更新过程中的同类闪现。',
     sections: {
       fixed: [
@@ -125,7 +147,7 @@ const versions = [
     sections: {
       feat: [
         { title: '批注成为文档块', desc: '批注、图片、手绘统一为文档块模型（正文只留锚点，内容独立保存），Markdown 重渲染时会复用原有批注节点——textarea、画布、光标和输入状态不再被刷新销毁。' },
-        { title: '批注内可加图片', desc: '批注里点「🖼 图片」直接插入图片，与文字、手绘同框共存；图片存到批注记录，不污染正文 Markdown。' },
+        { title: '批注内可加图片', desc: '批注里点「图片」直接插入图片，与文字、手绘同框共存；图片存到批注记录，不污染正文 Markdown。' },
         { title: '阅读页批注可见', desc: '笔记阅读页 / 阅览室中批注默认展开显示（文字、图片、手绘），不再只剩一个 ① 角标。' },
         { title: '批注块可移动', desc: '批注框提供 ↑↓ 按钮，把批注与其相邻正文块交换位置，随时调整批注在笔记里的顺序。' },
         { title: '公开笔记手绘层公开', desc: '公开笔记的手绘/批注随笔记一起公开，任何人在阅读页 / 阅览室都能看到作者的字迹；私密笔记仍仅自己可见。' },
@@ -137,7 +159,7 @@ const versions = [
         { title: '批注统一保存', desc: '保存笔记时先把所有批注文字落库再保存正文，防抖没跑完也不会丢字。' },
         { title: '批注撤销 / 重做（Ctrl+Z / Ctrl+Y）', desc: '批注的新增、删除、移动、加图、手绘都可撤销/重做；保存笔记后撤销历史清空（保存即提交）。' },
         { title: '涂鸦增量绘制', desc: '画笔画到哪只追加新线段，不再每帧清屏重画全部笔迹——笔画多、点数多也不卡。' },
-        { title: '触控笔 / 手指 / 鼠标区分', desc: '触控笔与鼠标默认书写；手指默认用于滚动/平移页面，不再一碰就画脏；涂鸦面板可开启「👆 手指也绘制」用手指画。' },
+        { title: '触控笔 / 手指 / 鼠标区分', desc: '触控笔与鼠标默认书写；手指默认用于滚动/平移页面，不再一碰就画脏；涂鸦面板可开启「手指也绘制」用手指画。' },
       ],
       fixed: [
         { title: '修复 AI 流式最后才一次性输出', desc: 'AI 回复改为真正的逐字打字机输出，思考过程也逐字滚动，不再「三个点转半天、最后整段瞬间吐出」。' },
@@ -252,7 +274,7 @@ const versions = [
         { title: '无语言代码块自动高亮', desc: '阅览室对未标注语言的代码块自动检测高亮（与笔记阅读页一致），星空主题下不再显示看不清的白色文字。' },
         { title: 'Markdown 能力对齐', desc: '笔记阅读页与编辑区补齐 Docs 已有能力：代码组 ::: code-group（tabs 切换）、代码块行高亮 {n}、行号 :line-numbers；编辑区保存时容器/警报/代码组语法完整还原。' },
         { title: '自定义容器与警报深色适配', desc: '深空星际主题下代码高亮改用 GitHub Dark 配色、GitHub 警报深色化，容器/警报/代码块在星空背景下清晰可读。' },
-        { title: '笔记广场置顶补齐', desc: '热门榜/最新收录/收藏列表置顶笔记排最前并显示 📌 标记。' },
+        { title: '笔记广场置顶补齐', desc: '热门榜/最新收录/收藏列表置顶笔记排最前并显示置顶标记。' },
       ],
       fixed: [
         { title: '笔记广场快速下滑空白', desc: '列表图片去掉懒加载并加占位背景，快速滚动不再白屏。' },
@@ -267,7 +289,7 @@ const versions = [
     sections: {
       improved: [
         { title: '消息通知支持删除', desc: '通知铃铛下拉每条右侧新增「✕」删除按钮（悬停显示），也支持右键直接删除该条；删除后即时从列表移除并同步未读数。' },
-        { title: '笔记阅读页附件下载', desc: '笔记广场打开笔记的阅读页新增「📎 附件」按钮：上传过附件的笔记可直接下载/查看附件（此前仅在阅览室可下载）。' },
+        { title: '笔记阅读页附件下载', desc: '笔记广场打开笔记的阅读页新增「附件」按钮：上传过附件的笔记可直接下载/查看附件（此前仅在阅览室可下载）。' },
         { title: '验证码发送更安全', desc: '验证码不再无条件随接口返回：仅本地开发且未配置邮箱时才回显 dev_code，一旦配置了 SMTP（生产环境）即使开发模式也严格不返回，杜绝「任意邮箱注册任意账号」的漏洞。' },
         { title: 'AI 额度统一', desc: 'AI 私信与 AI 助手共用同一免费额度，超限提示可去知屿币商城兑换，防止开放注册后被刷 API 额度。' },
       ],
@@ -330,7 +352,7 @@ const versions = [
         { title: '编辑器移动端顶部精简', desc: '移动端隐藏全局导航（页面自带「← 返回」）；顶部改为「返回 + 标题 + 保存」一行、分类 + 私密/公开一行；工具栏单行横滑不再换行错位，块公式按钮精简为「块公式」，源码按钮固定同行。' },
         { title: '书房移动端布局优化', desc: '关注 / 私信 / 商城移到「我的书房」标题右侧（右上小字、右下三链接）；☰ 抽屉按钮与「新建笔记」对齐、打开/关闭同款按钮；侧边栏抽屉毛玻璃半透明。' },
         { title: '笔记广场移动端搜索同一排', desc: '搜索框与「刷新」按钮同行，搜索框弹性占满剩余宽度，不再换行。' },
-        { title: '更新日志移动端档案交互', desc: '选中版本后档案面板自动收起；面板紧贴「📦 版本档案」按钮下方。' },
+        { title: '更新日志移动端档案交互', desc: '选中版本后档案面板自动收起；面板紧贴「版本档案」按钮下方。' },
         { title: '首页科目图谱移动端横移不滚页', desc: '触摸左右滑动图谱时锁定页面上下滚动、图谱跟手；桌面下滑漫游保持不变。' },
       ],
       fixed: [
@@ -378,7 +400,7 @@ const versions = [
       improved: [
         { title: '阅览室侧栏抽屉式丝滑', desc: '左右侧栏收起/展开不再跳变、不卡顿：内容常驻 DOM（连续点击不重建）、头部固定高度防止卡片上下跳动、动画启动不再停顿一帧；平板收起两侧栏后正文保持居中、展开不再遮挡侧栏。' },
         { title: '平板/手机首页科目图谱改为普通区块', desc: '触摸设备上图谱不再占用 280vh 滚动空间：下滑正常滚动直达下方内容，图谱区左右滑动探索，进度条随滑动同步；与精选笔记间距拉开。' },
-        { title: '悬浮球与 AI 助手头像统一线条机器人图标', desc: '用内联 SVG 替代 🤖 emoji，消除 Android 平板把机器人渲染成方块的差异，全平台图标一致。' },
+        { title: '悬浮球与 AI 助手头像统一线条机器人图标', desc: '用内联 SVG 线条机器人图标替代原表情符号，消除 Android 平板把机器人渲染成方块的差异，全平台图标一致。' },
       ],
       fixed: [
         { title: '修复首页「下滑仅横移」失效', desc: '某次改动给首页容器加的 overflow-x:hidden 会破坏内部 sticky 定位，导致 PC 下滑时图谱不固定、页面跟着滚；改用 overflow-x:clip 后恢复：PC 端下滑驱动图谱横向平移，图谱不再随页面滚走。' },
@@ -412,7 +434,7 @@ const versions = [
     sections: {
       feat: [
         { title: '代码块深色高亮', desc: 'github-dark 主题 + 深色代码块背景，长代码不再白底浅字看不清。' },
-        { title: '选中文字定位评论', desc: '选中正文文字弹出「📍 定位到评论」浮层，直接定位评论锚点，替代评论区按钮。' },
+        { title: '选中文字定位评论', desc: '选中正文文字弹出「定位到评论」浮层，直接定位评论锚点，替代评论区按钮。' },
         { title: '删除评论自定义确认框', desc: '删除评论改用站内主题确认弹窗，不再使用浏览器原生弹窗。' },
         { title: '一键回到顶部 / 底部', desc: '右下角悬浮按钮，点击平滑跳转到页面顶部或底部。' },
       ],
@@ -423,8 +445,8 @@ const versions = [
     summary: 'AI 修改全面 Cursor 化：内嵌红绿 diff 逐个确认、真流式 + 思考可见、所有 AI 写入都先预览后生效。',
     sections: {
       feat: [
-        { title: 'AI 修改建议内嵌 diff（Cursor 式）', desc: '工具栏 ✨ AI 不选中文字时，AI 自己定位全文中的多处修改点，每处直接内嵌到正文对应位置显示红绿 diff，逐个接受/拒绝，也可全部接受/拒绝；选中文字时同样内嵌定点修改。' },
-        { title: 'AI 流式输出 + 思考过程可见', desc: 'AI 回答改为真正的逐 token 打字机输出；DeepSeek 的思考过程单独以「🧠 查看思考过程」折叠块展示，可展开查看。' },
+        { title: 'AI 修改建议内嵌 diff（Cursor 式）', desc: '工具栏 AI 不选中文字时，AI 自己定位全文中的多处修改点，每处直接内嵌到正文对应位置显示红绿 diff，逐个接受/拒绝，也可全部接受/拒绝；选中文字时同样内嵌定点修改。' },
+        { title: 'AI 流式输出 + 思考过程可见', desc: 'AI 回答改为真正的逐 token 打字机输出；DeepSeek 的思考过程单独以「查看思考过程」折叠块展示，可展开查看。' },
         { title: '所有 AI 写入统一先预览 diff', desc: 'AI 修改/插入/重写笔记一律先存草稿并跳编辑器弹红绿 diff，你确认后才保存；write_note 工具不再直接覆盖正式笔记。' },
         { title: 'AI 按标题搜笔记跳转', desc: '说「打开《数据结构大纲》」AI 会先按标题搜索到笔记 ID 再跳转，不用再手动提供链接。' },
         { title: 'AI 上下文扩容', desc: '当前笔记全文上限提升到 10 万字符（约 3-4 万 token），长笔记也能完整理解。' },
@@ -446,8 +468,8 @@ const versions = [
     sections: {
       feat: [
         { title: '单向关注系统', desc: '好友改为关注/粉丝模式：主页一键关注/取关，粉丝与关注列表可回关/取关，支持按 ID（@用户名）或昵称搜索用户。' },
-        { title: '私信上线', desc: '站内信对话：会话列表（未读角标）+ 对话窗口，Enter 发送、自动刷新新消息；在个人主页点「✉️ 私信」直达对方会话。' },
-        { title: 'AI 助手页面感知', desc: 'AI 知道你在哪个页面：阅览室回答后可「📥 插入笔记」直接写进当前笔记，编辑器可「插入正文」，广场/阅读页可「存为笔记」「写评论」。' },
+        { title: '私信上线', desc: '站内信对话：会话列表（未读角标）+ 对话窗口，Enter 发送、自动刷新新消息；在个人主页点「私信」直达对方会话。' },
+        { title: 'AI 助手页面感知', desc: 'AI 知道你在哪个页面：阅览室回答后可「插入笔记」直接写进当前笔记，编辑器可「插入正文」，广场/阅读页可「存为笔记」「写评论」。' },
         { title: 'AI 章节结构规则', desc: '给笔记加新主题时按教材章节体系插入独立章节并自动重排后续编号，不再塞进现有章节当子小节（如「串」作为独立第四章）。' },
         { title: '个人主页改版', desc: '两栏布局：右侧「TA 的关注 / TA 的粉丝」卡片；资料卡右上角关注/私信按钮；统计改为关注/粉丝/笔记/获赞/积分/阅读。' },
         { title: '关注页重做', desc: '「我的关注 / 我的粉丝 / 发现用户」三个 Tab，一键取关/回关，搜索用户直接关注。' },
@@ -502,7 +524,7 @@ const versions = [
         { title: 'DeepSeek AI 助手', desc: '基于自己笔记的检索问答，免费 20 次基础额度；流式打字机、多轮对话记忆。' },
         { title: '在线编辑器', desc: 'Markdown 实时预览 + ∑ 数学符号面板（49 个 LaTeX 符号）+ AI 一键起稿。' },
         { title: '涂鸦式批注', desc: '荧光笔手绘（5 色/细中粗/橡皮擦），持久化保存，可隐藏收起。' },
-        { title: '消息通知', desc: '🔔 铃铛实时提醒：点赞/收藏/评论/好友申请/每日摘要，未读红点 + 60 秒轮询。' },
+        { title: '消息通知', desc: '铃铛实时提醒：点赞/收藏/评论/好友申请/每日摘要，未读红点 + 60 秒轮询。' },
         { title: '首页升级', desc: '社区动态流、登录用户今日概览（阅读时长/AI 用量/积分）、科目笔记数徽章。' },
         { title: '阅读体验', desc: '☰ 四级阅读大纲（滚动高亮）、上一篇/下一篇、顶部阅读进度条、沉浸模式。' },
       ],
@@ -555,27 +577,8 @@ const versions = [
 </script>
 
 <style scoped>
-.changelog-page {
-  max-width: 1020px;
-  margin: 0 auto;
-  padding: 110px 28px 70px;
-  min-height: calc(100vh - 60px);
-  box-sizing: border-box;
-}
-.page-header { text-align: center; margin-bottom: 48px; }
-.kicker {
-  font-size: 12px; letter-spacing: 3px; text-transform: uppercase;
-  color: var(--brand-1); font-weight: 700; margin: 0 0 10px;
-}
-.title {
-  font-size: clamp(30px, 4vw, 46px); font-weight: 800; margin: 0 0 12px;
-}
-.grad {
-  background: var(--kb-grad); background-size: 260% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: grad-flow 10s ease-in-out infinite alternate;
-}
-.desc { color: var(--text2); font-size: 15px; margin: 0; }
+.changelog-page { background: var(--st-bg); }
+.changelog-page .st-wrap { max-width: 1020px; }
 
 /* ── 竖轨时间线 ── */
 .cl-timeline { position: relative; }
@@ -594,11 +597,7 @@ const versions = [
   top: 30px;
   bottom: 0;
   width: 2px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--brand-1) 35%, var(--border)),
-    var(--border)
-  );
+  background: var(--st-line);
   transform: translateX(-1px);
   z-index: 0;
 }
@@ -616,26 +615,28 @@ const versions = [
   background: transparent;
   padding: 0;
   cursor: pointer;
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--text2);
+  font-family: var(--st-serif);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--st-mute);
   font-variant-numeric: tabular-nums;
   transition: color .2s;
 }
 .tl-ver:hover,
-.tl-item.on .tl-ver { color: var(--brand-1); }
+.tl-item.on .tl-ver { color: var(--st-copper); }
 .tl-latest {
   font-size: 10px;
   font-weight: 700;
-  color: #fff;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  padding: 1px 6px;
+  color: #fffdf6;
+  background: var(--st-copper2);
+  padding: 2px 7px;
   border-radius: 999px;
+  font-family: inherit;
 }
 .tl-date {
   margin-top: 6px;
   font-size: 12px;
-  color: var(--text2);
+  color: var(--st-mute);
   font-variant-numeric: tabular-nums;
 }
 
@@ -651,21 +652,21 @@ const versions = [
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--brand-1) 55%, var(--border));
-  background: var(--bg);
+  border: 2px solid rgba(154, 106, 53, .55);
+  background: var(--st-bg);
   z-index: 2;
   transition: background .2s, border-color .2s, box-shadow .2s, transform .2s;
 }
 .tl-item.on .tl-dot {
-  border-color: var(--brand-1);
-  background: var(--brand-1);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-1) 18%, transparent);
+  border-color: var(--st-copper);
+  background: var(--st-copper);
+  box-shadow: 0 0 0 4px rgba(154, 106, 53, .18);
   transform: scale(1.08);
 }
 .tl-dot.latest {
-  border-color: var(--brand-1);
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-1) 16%, transparent);
+  border-color: var(--st-seal);
+  background: var(--st-seal);
+  box-shadow: 0 0 0 4px rgba(180, 68, 44, .16);
 }
 .tl-connector {
   position: absolute;
@@ -673,39 +674,38 @@ const versions = [
   top: 30px;
   width: 20px;
   height: 2px;
-  background: color-mix(in srgb, var(--brand-1) 30%, var(--border));
+  background: var(--st-line);
   z-index: 1;
 }
 .tl-item.on .tl-connector {
-  background: color-mix(in srgb, var(--brand-1) 55%, var(--border));
+  background: rgba(154, 106, 53, .55);
 }
 
 .detail-card {
-  border-radius: 20px;
-  border: 1px solid var(--border);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-1);
+  border-radius: 18px;
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
   padding: 28px 30px;
   transition: border-color .2s, box-shadow .2s;
 }
 .tl-item.on .detail-card {
-  border-color: color-mix(in srgb, var(--brand-1) 35%, var(--border));
-  box-shadow: 0 14px 40px color-mix(in srgb, var(--brand-1) 10%, transparent);
+  border-color: rgba(154, 106, 53, .4);
+  box-shadow: 0 14px 40px rgba(72, 52, 28, .1);
 }
 .detail-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; flex-wrap: wrap;
 }
 .detail-version {
-  font-size: 24px; font-weight: 800; margin: 0;
+  font-family: var(--st-serif);
+  font-size: 24px; font-weight: 700; margin: 0;
   display: flex; align-items: center; gap: 10px;
-  color: var(--text1);
 }
-.detail-date { font-size: 13px; color: var(--text2); }
+.detail-date { font-size: 13px; color: var(--st-mute); font-variant-numeric: tabular-nums; }
 .detail-summary {
-  color: var(--text2); line-height: 1.8;
+  color: var(--st-mute); line-height: 1.8;
   margin: 14px 0 24px; padding-bottom: 18px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--st-line);
 }
 
 .detail-section { margin-bottom: 24px; }
@@ -715,9 +715,21 @@ const versions = [
   font-size: 12px; font-weight: 700; letter-spacing: 1px;
   padding: 5px 13px; border-radius: 999px;
 }
-.badge-feat, .badge-new { color: #10b981; background: rgba(16, 185, 129, .12); border: 1px solid rgba(16, 185, 129, .3); }
-.badge-fixed { color: #ef4444; background: rgba(239, 68, 68, .12); border: 1px solid rgba(239, 68, 68, .3); }
-.badge-improved { color: #f59e0b; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .3); }
+.badge-feat, .badge-new {
+  color: var(--st-copper);
+  background: rgba(154, 106, 53, .1);
+  border: 1px solid rgba(154, 106, 53, .3);
+}
+.badge-fixed {
+  color: #fffdf6;
+  background: var(--st-seal);
+  border: 1px solid var(--st-seal);
+}
+.badge-improved {
+  color: #f6f0e1;
+  background: var(--st-ink);
+  border: 1px solid var(--st-ink);
+}
 
 .section-item {
   display: flex; gap: 16px; padding: 12px 14px;
@@ -725,27 +737,21 @@ const versions = [
   transition: background .2s;
   min-width: 0;
 }
-.section-item:hover { background: var(--btn-bg); }
+.section-item:hover { background: var(--st-bg-soft); }
 .item-no {
-  font-size: 12px; font-weight: 700; color: var(--brand-1);
+  font-family: var(--st-serif);
+  font-size: 13px; font-weight: 700; color: var(--st-copper);
   padding-top: 3px; flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 .item-body { min-width: 0; flex: 1; }
-.item-body h4 { font-size: 15px; margin: 0 0 5px; color: var(--text1); }
+.item-body h4 { font-size: 15px; margin: 0 0 5px; }
 .item-body p {
-  font-size: 13.5px; color: var(--text2); margin: 0; line-height: 1.7;
+  font-size: 13.5px; color: var(--st-mute); margin: 0; line-height: 1.7;
   overflow-wrap: break-word; word-break: break-word;
 }
 
-@keyframes grad-flow {
-  0% { background-position: 0% 50%; filter: hue-rotate(0deg); }
-  100% { background-position: 100% 50%; filter: hue-rotate(22deg); }
-}
-
 @media (max-width: 720px) {
-  .changelog-page { padding: 100px 16px 56px; }
-  .page-header { margin-bottom: 32px; }
   .tl-item {
     grid-template-columns: 72px minmax(0, 1fr);
     padding-bottom: 28px;

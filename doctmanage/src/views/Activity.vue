@@ -16,7 +16,7 @@
       登录后查看<b>你自己的</b>修改记录
       <button class="login-btn" @click="router.push('/login')">去登录 →</button>
     </div>
-    <div v-else-if="!loading && filteredRecords.length === 0" class="empty">你还没有修改记录，去书房创建第一篇吧 ✍️</div>
+    <div v-else-if="!loading && filteredRecords.length === 0" class="empty">你还没有修改记录，去书房创建第一篇吧</div>
     <div v-if="!loading && filteredRecords.length > 0" class="act-list">
       <div class="act-day" v-for="day in grouped" :key="day.label">
         <p class="day-label">{{ day.label }} <span class="day-count">{{ day.items.length }} 条</span></p>

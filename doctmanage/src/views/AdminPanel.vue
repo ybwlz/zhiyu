@@ -1,10 +1,10 @@
 <template>
   <div class="admin-panel">
     <aside class="ap-side">
-      <div class="ap-brand">⚙️ 知屿管理后台</div>
+      <div class="ap-brand"><AppIcon name="settings" /> 知屿管理后台</div>
       <nav class="ap-nav">
         <button v-for="m in visibleMenus" :key="m.id" class="ap-nav-item" :class="{ on: mod === m.id }" @click="mod = m.id">
-          {{ m.icon }} {{ m.label }}
+          <AppIcon :name="m.icon" /> {{ m.label }}
         </button>
       </nav>
       <div class="ap-foot">
@@ -16,41 +16,41 @@
       <!-- ── 仪表盘 ── -->
       <section v-if="mod === 'dash'">
         <div class="stat-grid">
-          <div class="stat-card"><div class="sc-icon">👥</div><b>{{ stats.users ?? '-' }}</b><span>用户总数</span></div>
-          <div class="stat-card"><div class="sc-icon">📄</div><b>{{ stats.docs ?? '-' }}</b><span>笔记总数</span></div>
-          <div class="stat-card"><div class="sc-icon">🌐</div><b>{{ stats.docs_public ?? '-' }}</b><span>公开笔记</span></div>
-          <div class="stat-card"><div class="sc-icon">🤖</div><b>{{ stats.ai_usage ?? '-' }}</b><span>AI 使用次数</span></div>
-          <div class="stat-card warn" @click="mod = 'audits'"><div class="sc-icon">🔍</div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></div>
+          <div class="stat-card"><div class="sc-icon"><AppIcon name="users" /></div><b>{{ stats.users ?? '-' }}</b><span>用户总数</span></div>
+          <div class="stat-card"><div class="sc-icon"><AppIcon name="doc" /></div><b>{{ stats.docs ?? '-' }}</b><span>笔记总数</span></div>
+          <div class="stat-card"><div class="sc-icon"><AppIcon name="globe" /></div><b>{{ stats.docs_public ?? '-' }}</b><span>公开笔记</span></div>
+          <div class="stat-card"><div class="sc-icon"><AppIcon name="bot" /></div><b>{{ stats.ai_usage ?? '-' }}</b><span>AI 使用次数</span></div>
+          <div class="stat-card warn" @click="mod = 'audits'"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></div>
         </div>
         <div class="chart-pair" style="margin-bottom: 14px;">
           <div class="trend-card wide">
-            <h3>📊 近 7 天增长</h3>
+            <h3><AppIcon name="chart" /> 近 7 天增长</h3>
             <div ref="interactChartRef" class="echart-box tall"></div>
           </div>
           <div class="trend-card">
-            <h3>⚡ 快捷入口</h3>
+            <h3><AppIcon name="zap" /> 快捷入口</h3>
             <div class="quick-list">
-              <button class="quick-item" @click="mod = 'audits'">🔍 待审队列（{{ stats.audit_pending ?? 0 }}）</button>
-              <button class="quick-item" @click="mod = 'users'">👥 用户管理</button>
-              <button class="quick-item" @click="mod = 'docs'">📄 笔记管理</button>
-              <button class="quick-item" @click="mod = 'codes'">🎫 生成兑换码</button>
-              <button class="quick-item" @click="mod = 'notices'">📢 发通知</button>
+              <button class="quick-item" @click="mod = 'audits'"><AppIcon name="search" /> 待审队列（{{ stats.audit_pending ?? 0 }}）</button>
+              <button class="quick-item" @click="mod = 'users'"><AppIcon name="users" /> 用户管理</button>
+              <button class="quick-item" @click="mod = 'docs'"><AppIcon name="doc" /> 笔记管理</button>
+              <button class="quick-item" @click="mod = 'codes'"><AppIcon name="ticket" /> 生成兑换码</button>
+              <button class="quick-item" @click="mod = 'notices'"><AppIcon name="megaphone" /> 发通知</button>
             </div>
           </div>
         </div>
         <div class="chart-pair">
           <div class="trend-card wide">
-            <h3>📈 近 7 天趋势</h3>
+            <h3><AppIcon name="trending-up" /> 近 7 天趋势</h3>
             <div ref="lineChartRef" class="echart-box tall"></div>
           </div>
           <div class="trend-card">
-            <h3>🥧 数据分布</h3>
+            <h3><AppIcon name="pie" /> 数据分布</h3>
             <div ref="pieRef" class="echart-box tall"></div>
           </div>
         </div>
         <div class="dash-bottom">
           <div class="trend-card">
-            <h3>🆕 最新注册</h3>
+            <h3><AppIcon name="user-plus" /> 最新注册</h3>
             <div v-for="u in userList.slice(0, 6)" :key="u.id" class="dash-row">
               <span class="dr-name">{{ u.nickname || u.username }}</span>
               <span class="dr-role" :class="u.role">{{ roleLabel(u.role) }}</span>
@@ -58,7 +58,7 @@
             </div>
           </div>
           <div class="trend-card">
-            <h3>📄 最新笔记</h3>
+            <h3><AppIcon name="doc" /> 最新笔记</h3>
             <div v-for="d in docList.slice(0, 6)" :key="d.id" class="dash-row">
               <span class="dr-name ellipsis">{{ d.title }}</span>
               <span class="ap-meta">{{ d.nickname || d.username || '系统' }} · {{ d.updated_at }}</span>
@@ -82,7 +82,7 @@
               <td>{{ u.nickname || '-' }}</td>
               <td><span class="role-tag" :class="u.role">{{ roleLabel(u.role) }}</span></td>
               <td>{{ u.points }}</td>
-              <td>{{ u.banned ? '❌ 已封禁' : '✅ 正常' }}</td>
+              <td><span :class="u.banned ? 'st-bad' : 'st-ok'"><AppIcon :name="u.banned ? 'x' : 'check'" /> {{ u.banned ? '已封禁' : '正常' }}</span></td>
               <td>{{ u.created_at }}</td>
               <td class="ops">
                 <button v-if="!u.banned && u.role !== 'admin'" class="ap-btn sm danger" @click="banUser(u)">封禁</button>
@@ -145,8 +145,8 @@
 
       <!-- ── 审核队列 ── -->
       <section v-else-if="mod === 'audits'">
-        <div class="audit-tip">⏳ AI 不可用时先上架的笔记，人工复核</div>
-        <div v-if="!auditList.length" class="empty-tip">✅ 暂无待审笔记</div>
+        <div class="audit-tip"><AppIcon name="hourglass" /> AI 不可用时先上架的笔记，人工复核</div>
+        <div v-if="!auditList.length" class="empty-tip"><AppIcon name="check" /> 暂无待审笔记</div>
         <div v-for="a in auditList" :key="a.id" class="audit-card">
           <div class="audit-head">
             <b>{{ a.title }}</b>
@@ -154,8 +154,8 @@
           </div>
           <p class="audit-content">{{ a.content }}</p>
           <div class="audit-ops">
-            <button class="ap-btn sm" @click="approveAudit(a)">✅ 通过</button>
-            <button class="ap-btn sm danger" @click="rejectAudit(a)">⛔ 拒绝</button>
+            <button class="ap-btn sm" @click="approveAudit(a)"><AppIcon name="check" /> 通过</button>
+            <button class="ap-btn sm danger" @click="rejectAudit(a)"><AppIcon name="ban" /> 拒绝</button>
             <button class="ap-btn sm ghost" @click="previewDoc(a)">预览全文</button>
           </div>
         </div>
@@ -168,9 +168,9 @@
 
       <!-- ── AI 每日摘要 ── -->
       <section v-else-if="mod === 'digests'">
-        <div class="audit-tip">📅 每日自动生成的站内摘要历史</div>
+        <div class="audit-tip"><AppIcon name="calendar" /> 每日自动生成的站内摘要历史</div>
         <div v-for="dg in digestList" :key="dg.id" class="digest-card">
-          <div class="digest-head"><b>📅 {{ dg.digest_date }}</b><span class="ap-meta">{{ dg.created_at }}</span></div>
+          <div class="digest-head"><b><AppIcon name="calendar" /> {{ dg.digest_date }}</b><span class="ap-meta">{{ dg.created_at }}</span></div>
           <p class="digest-body">{{ dg.summary }}</p>
         </div>
         <div v-if="!digestList.length" class="empty-tip">暂无每日摘要</div>
@@ -267,7 +267,7 @@
               <td>{{ cd.id }}</td>
               <td class="mono">{{ cd.code }}</td>
               <td>{{ cd.amount }}</td>
-              <td>{{ cd.used_by ? '✅ 已使用' : '待使用' }}</td>
+              <td><span :class="cd.used_by ? 'st-ok' : ''"><AppIcon v-if="cd.used_by" name="check" /> {{ cd.used_by ? '已使用' : '待使用' }}</span></td>
               <td>{{ cd.used_username || '—' }}</td>
               <td>{{ cd.created_at }}</td>
             </tr>
@@ -300,7 +300,7 @@
           </div>
           <button class="ap-btn" @click="sendNotice">发送通知</button>
         </div>
-        <h3 class="ap-sec">📜 历史通知</h3>
+        <h3 class="ap-sec"><AppIcon name="list" /> 历史通知</h3>
         <table class="ap-table">
           <thead><tr><th>时间</th><th>标题</th><th>内容摘要</th><th>发给</th></tr></thead>
           <tbody>
@@ -317,7 +317,7 @@
 
       <!-- ── 管理员管理 ── -->
       <section v-else-if="mod === 'admins'">
-        <div class="audit-tip">🛡️ 在「用户管理」里设置辅助管理员，这里调整权限/取消</div>
+        <div class="audit-tip"><AppIcon name="shield" /> 在「用户管理」里设置辅助管理员，这里调整权限/取消</div>
         <table class="ap-table">
           <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>权限点</th><th>操作</th></tr></thead>
           <tbody>
@@ -341,7 +341,7 @@
 
       <!-- ── 备案管理 ── -->
       <section v-else-if="mod === 'beian'">
-        <div class="audit-tip">📇 填写网站备案信息（ICP/公安），保存后主页页脚自动展示。公安备案只需填「备案号」，官方图标与查询链接会自动带上。</div>
+        <div class="audit-tip"><AppIcon name="doc" /> 填写网站备案信息（ICP/公安），保存后主页页脚自动展示。公安备案只需填「备案号」，官方图标与查询链接会自动带上。</div>
         <div class="form-card">
           <div class="form-row">
             <label class="beian-label">ICP 备案号</label>
@@ -395,7 +395,7 @@
 
       <!-- ── 占位模块 ── -->
       <section v-else>
-        <h2 class="ap-title">{{ currentMenu?.icon }} {{ currentMenu?.label }}</h2>
+        <h2 class="ap-title"><AppIcon v-if="currentMenu" :name="currentMenu.icon" /> {{ currentMenu?.label }}</h2>
         <div class="empty-tip">该模块开发中，即将上线。</div>
       </section>
 
@@ -470,7 +470,7 @@
       <!-- 发币弹窗（用户管理里直接给某人发） -->
       <div v-if="coinForModal" class="modal-mask" @click.self="coinForModal = null">
         <div class="modal small">
-          <div class="modal-head"><b>🪙 给 {{ coinForModal.name }} 发知屿币</b><button class="modal-close" @click="coinForModal = null">✕</button></div>
+          <div class="modal-head"><b><AppIcon name="coin" /> 给 {{ coinForModal.name }} 发知屿币</b><button class="modal-close" @click="coinForModal = null">✕</button></div>
           <div class="modal-body">
             <div class="form-row">
               <input v-model.number="coinForModal.amount" class="ap-input" type="number" placeholder="数量（≥1）" />
@@ -487,7 +487,7 @@
       <!-- 权限设置弹窗 -->
       <div v-if="permModal" class="modal-mask" @click.self="permModal = null">
         <div class="modal small">
-          <div class="modal-head"><b>🛡️ {{ permModal.nickname || permModal.username }} · 权限设置</b><button class="modal-close" @click="permModal = null">✕</button></div>
+          <div class="modal-head"><b><AppIcon name="shield" /> {{ permModal.nickname || permModal.username }} · 权限设置</b><button class="modal-close" @click="permModal = null">✕</button></div>
           <div class="modal-body">
             <label v-for="p in permKeys" :key="p" class="perm-item big">
               <input type="checkbox" :value="p" v-model="permModal.perms" />
@@ -524,6 +524,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
+import AppIcon from '@/design/AppIcon.vue'
 
 echarts.use([PieChart, BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
@@ -534,18 +535,18 @@ const auth = useAuthStore()
 const md = new MarkdownIt({ breaks: true, linkify: true, html: false }).use(emoji).use(mdImgSize)
 
 const menus = [
-  { id: 'dash', icon: '📊', label: '仪表盘' },
-  { id: 'users', icon: '👥', label: '用户管理', perm: 'users' },
-  { id: 'docs', icon: '📄', label: '笔记管理', perm: 'notes' },
-  { id: 'audits', icon: '🔍', label: '审核队列', perm: 'audit' },
-  { id: 'comments', icon: '💬', label: '评论管理', perm: 'comments' },
-  { id: 'coins', icon: '🪙', label: '知屿币', perm: 'coins' },
-  { id: 'codes', icon: '🎫', label: '兑换码', perm: 'codes' },
-  { id: 'notices', icon: '📢', label: '通知', perm: 'notices' },
-  { id: 'digests', icon: '📅', label: 'AI 摘要', perm: 'notes' },
-  { id: 'ailogs', icon: '🤖', label: 'AI 日志', perm: 'notes' },
-  { id: 'beian', icon: '📇', label: '备案管理', perm: '__admin__' },
-  { id: 'admins', icon: '🛡️', label: '管理员', perm: 'admins' },
+  { id: 'dash', icon: 'chart', label: '仪表盘' },
+  { id: 'users', icon: 'users', label: '用户管理', perm: 'users' },
+  { id: 'docs', icon: 'doc', label: '笔记管理', perm: 'notes' },
+  { id: 'audits', icon: 'search', label: '审核队列', perm: 'audit' },
+  { id: 'comments', icon: 'chat', label: '评论管理', perm: 'comments' },
+  { id: 'coins', icon: 'coin', label: '知屿币', perm: 'coins' },
+  { id: 'codes', icon: 'ticket', label: '兑换码', perm: 'codes' },
+  { id: 'notices', icon: 'megaphone', label: '通知', perm: 'notices' },
+  { id: 'digests', icon: 'calendar', label: 'AI 摘要', perm: 'notes' },
+  { id: 'ailogs', icon: 'bot', label: 'AI 日志', perm: 'notes' },
+  { id: 'beian', icon: 'doc', label: '备案管理', perm: '__admin__' },
+  { id: 'admins', icon: 'shield', label: '管理员', perm: 'admins' },
 ]
 const mod = ref('dash')
 // 侧边栏按角色/权限过滤：admin 全显示；moderator 只显示勾选权限的模块（备案管理仅 admin）
@@ -717,7 +718,7 @@ const auditTotal = ref(0)
 const aPage = ref(1)
 
 const roleLabel = r => ({ admin: '站长', moderator: '管理员', user: '用户' }[r] || r)
-const auditLabel = s => ({ approved: '✅ 通过', pending: '⏳ 待审', blocked: '⛔ 拒绝' }[s] || '—')
+const auditLabel = s => ({ approved: '通过', pending: '待审', blocked: '拒绝' }[s] || '—')
 
 async function loadStats() {
   try { stats.value = (await api.get('/admin/stats')).data } catch (e) { /* 权限不足 */ }
@@ -1111,7 +1112,9 @@ onUnmounted(() => {
   border-radius: 0;
   border: none;
 }
-.ap-brand { font-weight: 700; font-size: 14px; padding: 6px 10px 14px; color: var(--text1); border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.ap-brand { font-weight: 700; font-size: 14px; padding: 6px 10px 14px; color: var(--text1); border-bottom: 1px solid var(--border); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.ap-brand .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
+.ap-nav-item .app-ic { width: 15px; height: 15px; }
 .ap-nav { display: flex; flex-direction: column; gap: 6px; }
 .ap-nav-item { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: none; background: transparent; color: var(--text2); font-size: 14px; cursor: pointer; border-radius: 10px; text-align: left; line-height: 1.4; }
 .ap-nav-item:hover { background: color-mix(in srgb, var(--text2) 10%, transparent); color: var(--text1); }
@@ -1122,11 +1125,16 @@ onUnmounted(() => {
 .ap-main { flex: 1; min-width: 0; margin-top: 0; margin-left: 240px; }
 /* 去掉模块大标题后，内容顶部保留间距（与侧边栏同高，不贴导航栏） */
 .ap-main > section { padding-top: 14px; }
-.ap-title { font-size: 18px; font-weight: 700; color: var(--text1); margin: 4px 0 16px; }
+.ap-title { font-size: 18px; font-weight: 700; color: var(--text1); margin: 4px 0 16px; display: flex; align-items: center; gap: 8px; }
+.ap-title .app-ic { width: 18px; height: 18px; color: var(--brand-1); }
 .ap-sub { font-size: 12.5px; color: var(--text2); font-weight: 400; }
 .stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 18px; }
 .stat-card { padding: 18px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--btn-bg); position: relative; overflow: hidden; }
-.sc-icon { font-size: 22px; margin-bottom: 8px; }
+.sc-icon { font-size: 22px; margin-bottom: 8px; display: flex; color: var(--brand-1); }
+.sc-icon .app-ic { width: 22px; height: 22px; }
+.st-ok { color: #16a34a; display: inline-flex; align-items: center; gap: 4px; }
+.st-bad { color: #dc2626; display: inline-flex; align-items: center; gap: 4px; }
+.st-ok .app-ic, .st-bad .app-ic { width: 13px; height: 13px; }
 .stat-card b { display: block; font-size: 26px; color: var(--text1); margin-bottom: 4px; }
 .stat-card span { font-size: 12.5px; color: var(--text2); }
 .stat-card.warn { cursor: pointer; }
@@ -1143,6 +1151,7 @@ onUnmounted(() => {
 .bar-day { font-size: 10.5px; color: var(--text2); }
 .quick-list { display: flex; flex-direction: column; gap: 6px; }
 .quick-item { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text1); font-size: 13.5px; cursor: pointer; text-align: left; }
+.quick-item .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
 .quick-item:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
 /* 仪表盘底部：最新注册 / 最新笔记 */
 .dash-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
@@ -1165,14 +1174,16 @@ onUnmounted(() => {
 .dr-role.admin { background: color-mix(in srgb, #f59e0b 20%, transparent); color: #f59e0b; }
 .dr-role.moderator { background: color-mix(in srgb, var(--brand-1) 20%, transparent); color: var(--brand-1); }
 /* 模块提示小字（替代标题） */
-.audit-tip { font-size: 12.5px; color: var(--text2); margin: 2px 0 14px; }
+.audit-tip { font-size: 12.5px; color: var(--text2); margin: 2px 0 14px; display: flex; align-items: flex-start; gap: 6px; }
+.audit-tip .app-ic { width: 14px; height: 14px; flex: none; margin-top: 1px; }
 /* AI 摘要卡片 */
 .digest-card { border: 1px solid var(--border); border-radius: 12px; background: var(--btn-bg); padding: 14px 16px; margin-bottom: 10px; }
 .digest-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .digest-head b { color: var(--text1); font-size: 13.5px; }
 .digest-body { margin: 0; color: var(--text2); font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
 .trend-card, .audit-card { border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg); padding: 16px; margin-bottom: 12px; }
-.trend-card h3 { font-size: 14px; margin: 0 0 10px; color: var(--text1); }
+.trend-card h3 { font-size: 14px; margin: 0 0 10px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
+.trend-card h3 .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
 .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
 /* 主题风格分段筛选（替代原生 select） */
 .filter-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--btn-bg); border: 1px solid var(--border); }
@@ -1181,7 +1192,8 @@ onUnmounted(() => {
 .filter-seg button.on { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); font-weight: 600; }
 .ap-input { padding: 8px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13px; outline: none; min-width: 180px; }
 .ap-input.sel { min-width: 120px; }
-.ap-btn { padding: 8px 16px; border: none; border-radius: 9px; cursor: pointer; font-size: 13px; background: var(--brand-1); color: #fff; font-weight: 600; transition: background .15s, transform .1s; }
+.ap-btn { padding: 8px 16px; border: none; border-radius: 9px; cursor: pointer; font-size: 13px; background: var(--brand-1); color: #fff; font-weight: 600; transition: background .15s, transform .1s; display: inline-flex; align-items: center; gap: 5px; }
+.ap-btn .app-ic { width: 13px; height: 13px; }
 .ap-btn:hover { background: color-mix(in srgb, var(--brand-1) 82%, #000); }
 .ap-btn:active { transform: scale(.97); }
 .ap-btn.sm { padding: 5px 10px; font-size: 12px; }
@@ -1227,7 +1239,13 @@ onUnmounted(() => {
 .beian-preview-link:hover { color: var(--text1); }
 .beian-preview-hint { color: var(--text2); font-size: 12px; opacity: .7; }
 .beian-icon { height: 16px; width: auto; display: block; flex-shrink: 0; }
-.ap-sec { font-size: 14px; margin: 16px 0 10px; color: var(--text1); }
+.ap-sec { font-size: 14px; margin: 16px 0 10px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
+.ap-sec .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
+.empty-tip .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
+.digest-head b { display: inline-flex; align-items: center; gap: 5px; }
+.digest-head b .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
+.modal-head b { display: inline-flex; align-items: center; gap: 6px; }
+.modal-head b .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
 .mono { font-family: Consolas, monospace; letter-spacing: .5px; }
 .code-box { margin-top: 12px; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--brand-1) 8%, transparent); border: 1px dashed color-mix(in srgb, var(--brand-1) 40%, transparent); }
 .code-box-head { font-size: 12.5px; color: var(--text2); margin-bottom: 8px; }

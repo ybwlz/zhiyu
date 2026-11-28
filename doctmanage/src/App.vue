@@ -60,8 +60,10 @@ const isWebAppShell = computed(() => !isMobile.value && !isAiPage.value && isApp
 
 // ── 应用层主题守卫：进 /zhiyu/* 自动切暖纸（应用像应用），回官网恢复原主题 ──
 // 只跟路由走：登录直进应用、点 logo 回简报都经过这里；用户在设置里手动换主题
-// 不会被守卫打断（守卫只在进出应用层时触发一次）
-let themeBeforeApp = themeState.id === 'paper' ? 'sky' : themeState.id
+// 不会被守卫打断（守卫只在进出应用层时触发一次）。
+// 注意：暖纸已是全站默认主题，守卫不得把 paper 当成“应用专属”反向还原成蓝天；
+// themeBeforeApp 就是用户在官网层的真实主题（默认暖纸）。
+let themeBeforeApp = themeState.id
 watch(isAppLayer, (inApp) => {
   if (inApp) {
     if (themeState.id !== 'paper') themeBeforeApp = themeState.id
@@ -264,13 +266,14 @@ body.immersive .square-page {
 body.immersive {
   background: var(--bg);
 }
-/* 沉浸按钮：无背景纯图标（⛶），hover 提示用站内统一 data-tip 气泡（0.5s 向下浮现）；位置由各页面 scoped 指定：阅览室左侧、笔记页右侧 */
+/* 沉浸按钮：无背景纯图标（maximize 线条图标），hover 提示用站内统一 data-tip 气泡（0.5s 向下浮现）；位置由各页面 scoped 指定：阅览室左侧、笔记页右侧 */
 .immersive-btn {
   display: inline-flex; align-items: center; justify-content: center;
   background: transparent; border: none; color: var(--text2);
   font-size: 18px; line-height: 1; cursor: pointer; padding: 6px;
   transition: color .2s;
 }
+.immersive-btn .app-ic { width: 18px; height: 18px; }
 .immersive-btn:hover { color: var(--brand-1); }
 
 /* 手绘删除确认弹窗（DoodleBall） */
@@ -290,7 +293,8 @@ body.immersive {
   align-items: center;
   gap: 8px;
 }
-.zhy-doodle-confirm .el-message-box__title::before { content: '🗑️'; font-size: 17px; }
+/* 涂鸦删除确认框：标题前的 emoji 已去掉（CSS 伪元素放不进 AppIcon，标题本身足够） */
+.zhy-doodle-confirm .el-message-box__title::before { content: none; }
 .zhy-doodle-confirm .el-message-box__content {
   color: var(--text2);
   font-size: 13.5px;

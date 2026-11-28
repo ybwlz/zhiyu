@@ -11,7 +11,7 @@
           <template v-else>队列还是空的</template>
         </p>
       </div>
-      <div v-if="stats.streak > 0" class="rv-streak">🔥 {{ stats.streak }} 天</div>
+      <div v-if="stats.streak > 0" class="rv-streak"><AppIcon name="flame" /> {{ stats.streak }} 天</div>
     </div>
 
     <!-- 进度 -->
@@ -31,7 +31,7 @@
       <h2 class="rv-name">{{ current.title }}</h2>
       <p v-if="current.excerpt" class="rv-excerpt">{{ current.excerpt }}</p>
       <div class="rv-tags">
-        <span v-if="current.ann_count > 0">📝 {{ current.ann_count }} 条批注</span>
+        <span v-if="current.ann_count > 0"><AppIcon name="doc" /> {{ current.ann_count }} 条批注</span>
         <span>间隔 {{ current.interval_days }} 天</span>
       </div>
 
@@ -39,13 +39,13 @@
 
       <div class="rv-grades">
         <button class="rv-grade forgot" type="button" :disabled="busy" @click="grade('forgot')">
-          <b>😖 忘了</b><i>明天再来</i>
+          <b><AppIcon name="frown" /> 忘了</b><i>明天再来</i>
         </button>
         <button class="rv-grade hard" type="button" :disabled="busy" @click="grade('hard')">
-          <b>🤔 模糊</b><i>3 天后</i>
+          <b><AppIcon name="meh" /> 模糊</b><i>3 天后</i>
         </button>
         <button class="rv-grade good" type="button" :disabled="busy" @click="grade('good')">
-          <b>😄 记住了</b><i>拉长间隔</i>
+          <b><AppIcon name="smile" /> 记住了</b><i>拉长间隔</i>
         </button>
       </div>
 
@@ -54,7 +54,7 @@
 
     <!-- 完成态 -->
     <div v-else-if="loaded" class="rv-done">
-      <div class="rv-done-ico">🎉</div>
+      <div class="rv-done-ico"><AppIcon name="sparkles" /></div>
       <h2>今日复习完成</h2>
       <p v-if="stats.done_today">今天共复习 {{ stats.done_today }} 条</p>
       <p v-else>还没有需要复习的笔记</p>
@@ -74,6 +74,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const router = useRouter()
 const queue = ref([])
@@ -162,7 +163,9 @@ onMounted(load)
   background: color-mix(in srgb, var(--brand-1, #3b82f6) 10%, transparent);
   border-radius: 999px;
   padding: 5px 11px;
+  display: inline-flex; align-items: center; gap: 4px;
 }
+.rv-streak .app-ic { width: 13px; height: 13px; color: var(--brand-1); }
 
 .rv-bar {
   height: 4px;
@@ -242,7 +245,11 @@ onMounted(load)
   transition: transform .14s ease, border-color .16s ease;
 }
 .rv-grade:active { transform: scale(.96); }
-.rv-grade b { font-size: 13px; font-weight: 700; color: var(--text1); }
+.rv-grade b { font-size: 13px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 5px; }
+.rv-grade b .app-ic { width: 15px; height: 15px; }
+.rv-grade.forgot b .app-ic { color: #e5484d; }
+.rv-grade.hard b .app-ic { color: #f59e0b; }
+.rv-grade.good b .app-ic { color: #10b981; }
 .rv-grade i { font-size: 10.5px; font-style: normal; color: var(--text2); }
 .rv-grade.forgot { border-color: color-mix(in srgb, #e5484d 40%, var(--border)); }
 .rv-grade.hard { border-color: color-mix(in srgb, #f59e0b 40%, var(--border)); }
@@ -261,7 +268,8 @@ onMounted(load)
 }
 
 .rv-done { text-align: center; padding: 44px 10px; }
-.rv-done-ico { font-size: 40px; margin-bottom: 12px; }
+.rv-done-ico { font-size: 40px; margin-bottom: 12px; display: inline-flex; color: var(--brand-1); }
+.rv-done-ico .app-ic { width: 40px; height: 40px; }
 .rv-done h2 { margin: 0 0 8px; font-size: 18px; font-weight: 800; color: var(--text1); }
 .rv-done p { margin: 0 0 6px; font-size: 13px; color: var(--text2); }
 .rv-done-hint { font-size: 11.5px !important; opacity: .8; margin-bottom: 20px !important; }

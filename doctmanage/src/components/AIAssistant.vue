@@ -27,7 +27,7 @@
             </div>
           </div>
           <div class="ai-header-right">
-            <button class="ai-close" type="button" data-tip="清空对话" @click="clearChat">🗑</button>
+            <button class="ai-close" type="button" data-tip="清空对话" @click="clearChat"><AppIcon name="trash" /></button>
             <!-- 整页模式：返回上一页（浮窗模式仍是关闭） -->
             <button v-if="fullPage" class="ai-close" type="button" aria-label="返回" @click="leavePage">✕</button>
             <button v-else class="ai-close" type="button" @click="open = false">✕</button>
@@ -43,7 +43,7 @@
           >
             <div v-if="m.reasoning" class="ai-reasoning">
               <button type="button" class="ai-reasoning-toggle" @click="m.reasoningOpen = !m.reasoningOpen">
-                <span class="ai-reasoning-dot">🧠</span>
+                <span class="ai-reasoning-dot"><AppIcon name="sparkles" /></span>
                 <span>{{ m.reasoningOpen ? '收起思考过程' : '查看思考过程' }}</span>
                 <span class="ai-reasoning-arrow">{{ m.reasoningOpen ? '▾' : '▸' }}</span>
               </button>
@@ -64,7 +64,7 @@
             <div class="ai-msg-bubble" v-else-if="m.content && !m.stream" v-html="renderMd(m.content)"></div>
             <div class="ai-msg-bubble ai-plain" v-else-if="m.content && m.stream">{{ m.content }}</div>
             <div v-if="m.actions && m.actions.length" class="ai-actions">
-              <button v-for="(a, ai) in m.actions" :key="ai" class="ai-act" @click="runAction(a)">{{ a.label }}</button>
+              <button v-for="(a, ai) in m.actions" :key="ai" class="ai-act" @click="runAction(a)"><AppIcon v-if="a.icon" :name="a.icon" /> {{ a.label }}</button>
             </div>
           </div>
           <div v-if="thinking && !messages.some(m => m.stream && (m.content || m.reasoning))" class="ai-msg assistant">
@@ -122,6 +122,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { kbConfig } from '@/constants/homeConfig.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const toolNameMap = { read_note: 'read', search_note: 'search', save_draft: 'write', write_note: 'write', navigate: '跳转', new_note: 'new', send_message: '私信', web_search: 'web' }
 const toolName = (n) => toolNameMap[n] || n
@@ -247,17 +248,17 @@ const renderMd = (t) => {
 
 // 不同页面的欢迎语：让助手显得更专业
 const WELCOME_BY_PAGE = {
-  'note-reader': '👋 我是知屿 AI。我正在读这篇笔记，可以帮你总结要点、讲解难点、回答疑问，也能帮你写评论。',
-  'notes-square': '👋 我是知屿 AI。在笔记广场告诉我你想找什么，我帮你检索相关笔记并直接打开。',
-  other: '👋 我是知屿 AI。我已经能基于你的笔记库检索答疑了——直接问我，比如"这篇笔记讲了什么""某个知识点怎么理解"，也可以让我帮你写笔记、总结要点、讲解难点。',
+  'note-reader': '我是知屿 AI。我正在读这篇笔记，可以帮你总结要点、讲解难点、回答疑问，也能帮你写评论。',
+  'notes-square': '我是知屿 AI。在笔记广场告诉我你想找什么，我帮你检索相关笔记并直接打开。',
+  other: '我是知屿 AI。我已经能基于你的笔记库检索答疑了——直接问我，比如"这篇笔记讲了什么""某个知识点怎么理解"，也可以让我帮你写笔记、总结要点、讲解难点。',
 }
 // 欢迎语：编辑器区分「新建空笔记」与「编辑已有笔记」
 const welcomeMsg = () => {
   const pi = pageInfo.value
   if (pi.kind === 'editor') {
     return pi.isNew
-      ? '👋 我是知屿 AI。你正在新建一篇空笔记——直接告诉我你想写什么：主题、提纲、要覆盖的知识点都可以，我帮你生成 Markdown + LaTeX 内容，点「📥 插入正文」即可用。'
-      : '👋 我是知屿 AI。正在编辑这篇笔记——续写、总结、润色、解答疑问，告诉我就行。'
+      ? '我是知屿 AI。你正在新建一篇空笔记——直接告诉我你想写什么：主题、提纲、要覆盖的知识点都可以，我帮你生成 Markdown + LaTeX 内容，点「插入正文」即可用。'
+      : '我是知屿 AI。正在编辑这篇笔记——续写、总结、润色、解答疑问，告诉我就行。'
   }
   return WELCOME_BY_PAGE[pi.kind] || WELCOME_BY_PAGE.other
 }
@@ -390,9 +391,9 @@ const send = async () => {
     })
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
-      if (resp.status === 402) assistantMsg.content = '⚠️ 免费额度已用完，可去知屿币商城兑换 AI 次数'
+      if (resp.status === 402) assistantMsg.content = '免费额度已用完，可去知屿币商城兑换 AI 次数'
       else if (resp.status === 401) assistantMsg.content = '请先登录后使用 AI 助手。'
-      else assistantMsg.content = '😅 AI 服务暂时不可用：' + (err.error || '网络异常')
+      else assistantMsg.content = 'AI 服务暂时不可用：' + (err.error || '网络异常')
       assistantMsg.stream = false
       scrollToBottom()
     } else {
@@ -425,7 +426,7 @@ const send = async () => {
               assistantMsg.tools.push({ name: obj.tool_call.name, label: obj.tool_call.label, detail: obj.tool_call.detail, open: false })
               scrollToBottom()
             } else if (obj.error) {
-              assistantMsg.content += '\n\n😅 ' + obj.error
+              assistantMsg.content += '\n\n' + obj.error
             } else if (obj.action) {
               // AI 工具触发的前端动作：跳转页面 / 新建笔记
               const a = obj.action
@@ -478,7 +479,7 @@ const send = async () => {
       }
       // 动作按钮：检索到的笔记可打开 + 页面能力 + 生成内容可存为笔记
       const acts = []
-      for (const n of ctxNotes) acts.push({ type: 'open', id: n.id, label: '📄 打开《' + n.title + '》' })
+      for (const n of ctxNotes) acts.push({ type: 'open', id: n.id, icon: 'doc', label: '打开《' + n.title + '》' })
       const lastUser = [...messages.value].reverse().find(m => m.role === 'user')
       const intent = lastUser ? (lastUser.content || '') : ''
       // 意图判定：区分「诊断/检查」与「生成/写入」——"看看这篇有什么问题"是检查，不是让 AI 生成内容
@@ -532,7 +533,7 @@ const send = async () => {
         } else if (/^#{1,6}\s/.test(assistantMsg.content.trim())) {
           // AI 输出了笔记内容（整篇或片段，无论是否带声明）→ 自动进编辑页预览，AI 自己判断，无需用户触发
           window.dispatchEvent(new CustomEvent('zhiyu:ai-goto-edit', { detail: { text: assistantMsg.content } }))
-        } else if (meta === '追加到末尾') acts.push({ type: 'insert-doc', label: '📥 追加到末尾' })
+        } else if (meta === '追加到末尾') acts.push({ type: 'insert-doc', icon: 'download', label: '追加到末尾' })
       }
       // 声明行是给系统的指令，从用户看到的回复里去掉
       assistantMsg.content = assistantMsg.content.replace(/【知屿应用[:：][^】]*】/g, '').replace(/【知屿操作[:：][^】]*】/g, '').replace(/【知屿标题[:：][^】]*】/g, '').trim()
@@ -543,22 +544,22 @@ const send = async () => {
       if (writeIntent && !diagIntent && !aiIsQuestion && aiContent.length > 100 && !aiChanged) {
         // aiChanged（AI 已通过 save_draft/write_note 存草稿/改笔记）时不再弹「存为笔记/插入」：
         // 内容已进草稿，再存会把 AI 的对话总结误存成新笔记（脏数据）
-        acts.push({ type: 'save-note', label: '📥 存为笔记' })
+        acts.push({ type: 'save-note', icon: 'download', label: '存为笔记' })
         // 正在编辑 / 正在阅读某篇具体笔记时，AI 内容可插入（更新）当前笔记（编辑器已自动插入的场合不再显示按钮）
-        if (pageInfo.value.kind === 'editor' && !insertIntent) acts.push({ type: 'insert', label: '📥 插入正文' })
-        if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'insert', label: '📥 插入笔记' })
+        if (pageInfo.value.kind === 'editor' && !insertIntent) acts.push({ type: 'insert', icon: 'download', label: '插入正文' })
+        if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'insert', icon: 'download', label: '插入笔记' })
       }
       // AI 已通过工具改了笔记/存草稿 → 任何页面都提供「去编辑页查看红绿 diff」入口
       if (aiChanged) {
-        acts.push({ type: 'goto-edit-current', label: '✏️ 去编辑页查看修改' })
+        acts.push({ type: 'goto-edit-current', icon: 'pen', label: '去编辑页查看修改' })
       }
-      if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'comment', label: '💬 写评论' })
+      if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'comment', icon: 'chat', label: '写评论' })
       assistantMsg.actions = acts
       scrollToBottom()
     }
   } catch (e) {
     flushType()
-    assistantMsg.content = '😅 网络异常，AI 回答中断：' + e.message
+    assistantMsg.content = '网络异常，AI 回答中断：' + e.message
     assistantMsg.stream = false
     scrollToBottom()
   }
@@ -784,8 +785,9 @@ watch(open, (v) => { if (v) scrollToBottom() })
 .ai-close {
   border: none; background: transparent; color: var(--text2);
   font-size: 15px; cursor: pointer; padding: 6px;
-  border-radius: 8px;
+  border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
 }
+.ai-close .app-ic { width: 15px; height: 15px; }
 .ai-close:hover { background: var(--btn-bg-hover); color: var(--text1); }
 
 .ai-messages {
@@ -838,7 +840,8 @@ watch(open, (v) => { if (v) scrollToBottom() })
   transition: all .2s;
 }
 .ai-reasoning-toggle:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
-.ai-reasoning-dot { font-size: 13px; }
+.ai-reasoning-dot { font-size: 13px; display: inline-flex; color: var(--brand-1); }
+.ai-reasoning-dot .app-ic { width: 14px; height: 14px; }
 .ai-reasoning-arrow { font-size: 10px; }
 .ai-reasoning-body {
   margin-top: 6px;
@@ -905,8 +908,9 @@ watch(open, (v) => { if (v) scrollToBottom() })
   border: 1px solid color-mix(in srgb, var(--brand-1) 40%, transparent);
   background: color-mix(in srgb, var(--brand-1) 10%, transparent);
   color: var(--brand-1); font-size: 12.5px;
-  transition: all .15s;
+  transition: all .15s; display: inline-flex; align-items: center; gap: 5px;
 }
+.ai-act .app-ic { width: 14px; height: 14px; }
 .ai-act:hover { background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); color: #fff; border-color: transparent; }
 .typing { display: flex; gap: 5px; align-items: center; padding: 12px 14px; }
 .typing i {

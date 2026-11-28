@@ -53,8 +53,8 @@
         <p v-if="p.content" class="post-content" :class="{ open: detailId === p.id }" @click="toggleDetail(p)">{{ p.content }}</p>
 
         <div class="post-acts">
-          <button type="button" @click="toggleDetail(p)">💬 {{ p.comments_count || 0 }}</button>
-          <button type="button" :class="{ on: liked[p.id] }" @click="toggleLike(p)">👍 {{ p.likes_count || 0 }}</button>
+          <button type="button" @click="toggleDetail(p)"><AppIcon name="chat" /> {{ p.comments_count || 0 }}</button>
+          <button type="button" :class="{ on: liked[p.id] }" @click="toggleLike(p)"><AppIcon name="like" /> {{ p.likes_count || 0 }}</button>
         </div>
 
         <div v-if="detailId === p.id" class="detail-box">
@@ -82,6 +82,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -293,7 +294,9 @@ onMounted(load)
 .post-acts { display: flex; gap: 16px; }
 .post-acts button {
   border: none; background: none; color: var(--text2); font-size: 12.5px; cursor: pointer; padding: 0;
+  display: inline-flex; align-items: center; gap: 4px;
 }
+.post-acts button .app-ic { width: 14px; height: 14px; }
 .post-acts button.on { color: var(--brand-1); }
 
 .detail-box {

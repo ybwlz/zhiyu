@@ -20,7 +20,7 @@
           >
             <div class="spot-card-inner">
               <span class="spot-type">{{ doc.type }}</span>
-              <span class="spot-emoji">{{ emojiFor(doc.type) }}</span>
+              <span class="spot-emoji"><AppIcon v-if="!typeGlyph(doc.type)" :name="typeIcon(doc.type)" /><template v-else>{{ typeGlyph(doc.type) }}</template></span>
               <h3 class="spot-title">{{ doc.title }}</h3>
               <p class="spot-desc">{{ excerpt(doc) }}</p>
               <span class="spot-date">{{ fmtDate(doc.updated_at || doc.created_at) }}</span>
@@ -48,6 +48,8 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { cleanText } from '@/utils/mdText.js'
+import { typeGlyph, typeIcon } from '@/utils/typeIcon.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const props = defineProps({ docs: { type: Array, default: () => [] } })
 const router = useRouter()
@@ -80,21 +82,6 @@ const PALETTES = [
   ['#f59e0b', '#ef4444'],
   ['#ec4899', '#8b5cf6'],
 ]
-
-const TYPE_EMOJI = {
-  高等数学: '∫',
-  中学公式: '∑',
-  线性代数: '🧮',
-  概率论: '🎲',
-  数据结构: '🌳',
-  计算机组成原理: '⚙️',
-  操作系统: '🛠️',
-  计算机网络: '🌐',
-  英语: '🔤',
-  政治: '📜',
-}
-
-const emojiFor = (type) => TYPE_EMOJI[type] || '📄'
 
 const excerpt = (doc) => {
   const t = cleanText(doc.content)
@@ -244,7 +231,9 @@ const onCard = (i) => {
   opacity: 0.14;
   line-height: 1;
   user-select: none;
+  display: inline-flex;
 }
+.spot-emoji .app-ic { width: 64px; height: 64px; }
 .spot-title {
   font-size: 22px;
   font-weight: 700;

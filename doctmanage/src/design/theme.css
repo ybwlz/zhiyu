@@ -31,6 +31,9 @@
 
   --overlay-bg: rgba(0, 0, 0, .45);
 
+  /* 衬线标题字体：放 :root（而非 paper 主题块），四个主题下都生效 */
+  --font-display: "Zhiyu Serif", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+
   /* 渐变字体统一用高对比色（青→紫→粉），深浅主题下都清晰可见 */
   --kb-grad: linear-gradient(120deg, #38bdf8 0%, #8b5cf6 50%, #ec4899 100%);
 
@@ -256,8 +259,6 @@ html[data-theme="paper"] {
   --switch-track-hover: var(--btn-bg-hover);
 
   --overlay-bg: rgba(46, 38, 28, .42);
-
-  --font-display: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
 }
 /* 平板/触屏：点击按钮/链接时不闪浏览器默认高亮（保留各组件自定义 hover/active 反馈） */
 button, a, [role='button'] { -webkit-tap-highlight-color: transparent; }

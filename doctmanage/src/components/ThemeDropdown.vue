@@ -3,7 +3,7 @@
 <template>
   <div ref="wrapRef" class="kb-theme-wrap">
     <button class="kb-theme-trigger" type="button" :data-tip="'主题：' + current.label" data-tip-align="right" @click.stop="toggle">
-      <span class="kb-trigger-icon">{{ current.icon }}</span>
+      <span class="kb-trigger-icon"><AppIcon :name="current.icon" /></span>
       <span class="kb-trigger-label">{{ current.short }}</span>
       <span class="kb-trigger-caret" :class="{ open: visible }">▾</span>
     </button>
@@ -18,7 +18,7 @@
           @click="pick(t.id)"
         >
           <span class="kb-theme-swatch" :class="'swatch-' + t.id">
-            <span class="swatch-icon">{{ t.icon }}</span>
+            <span class="swatch-icon"><AppIcon :name="t.icon" /></span>
           </span>
           <span class="kb-theme-info">
             <span class="kb-theme-name">{{ t.label }}</span>
@@ -34,6 +34,7 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { THEMES, themeState, applyTheme } from '@/design/theme.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const wrapRef = ref(null)
 const menuRef = ref(null)
@@ -104,7 +105,8 @@ onUnmounted(() => {
   border-color: var(--btn-border-hover);
   background: var(--btn-bg-hover);
 }
-.kb-trigger-icon { font-size: 15px; line-height: 1; }
+.kb-trigger-icon { font-size: 15px; line-height: 1; display: inline-flex; }
+.kb-trigger-icon .app-ic { width: 15px; height: 15px; }
 .kb-trigger-caret {
   font-size: 10px;
   color: var(--text2);
@@ -209,7 +211,9 @@ onUnmounted(() => {
   font-size: 12px;
   font-style: normal;
   line-height: 1;
+  display: inline-flex;
 }
+.swatch-icon .app-ic { width: 13px; height: 13px; }
 
 .kb-theme-info {
   flex: 1;

@@ -86,7 +86,7 @@
                   @click="openNoti(n)"
                   @contextmenu.prevent="delNoti(n)"
                 >
-                  <span class="bell-icon">{{ notiIcon(n.type) }}</span>
+                  <span class="bell-icon"><AppIcon :name="notiIcon(n.type)" /></span>
                   <span class="bell-text">{{ notiText(n) }}</span>
                   <span class="bell-time">{{ n.created_at?.slice(5, 16) }}</span>
                   <button class="bell-del" data-tip="删除" @click.stop="delNoti(n)">✕</button>
@@ -144,6 +144,7 @@
 
 <script setup>
 import ThemeDropdown from '@/components/ThemeDropdown.vue'
+import AppIcon from '@/design/AppIcon.vue'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
@@ -239,12 +240,12 @@ const openNoti = async (n) => {
   else if (n.type === 'friend_request') router.push('/zhiyu/friends')
   else if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
 }
-const notiIcon = (t) => ({ like: '👍', favorite: '⭐', comment: '💬', friend_request: '👋', digest: '🤖', message: '✉️', admin_notice: '📢', admin_coins: '🪙', redeem: '🎫' }[t] || '🔔')
+const notiIcon = (t) => ({ like: 'like', favorite: 'star', comment: 'chat', friend_request: 'smile', digest: 'bot', message: 'mail', admin_notice: 'megaphone', admin_coins: 'coin', redeem: 'ticket' }[t] || 'bell')
 const notiText = (n) => {
   if (n.type === 'digest') return '每日摘要'
   // 管理员通知 / 发币 / 兑换码：读取 extra（JSON）
   if (n.type === 'admin_notice') {
-    try { const e = JSON.parse(n.extra || '{}'); return `📢 ${e.title || '系统通知'}` } catch (err) { return '📢 系统通知' }
+    try { const e = JSON.parse(n.extra || '{}'); return `${e.title || '系统通知'}` } catch (err) { return '系统通知' }
   }
   if (n.type === 'admin_coins') {
     try { const e = JSON.parse(n.extra || '{}'); return `站长给你发放了 ${e.amount || 0} 知屿币` } catch (err) { return '收到站长发放的知屿币' }
@@ -365,7 +366,8 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   background: none;
   padding: 0;
   cursor: pointer;
-  font-family: inherit;
+  font-family: var(--font-display);
+  letter-spacing: .06em;
 }
 .site-dialog-mask {
   position: fixed;
@@ -533,7 +535,8 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
 .bell-item.unread::before {
   content: '●'; font-size: 9px; color: var(--brand-1); flex-shrink: 0;
 }
-.bell-icon { font-size: 16px; flex-shrink: 0; }
+.bell-icon { font-size: 16px; flex-shrink: 0; display: inline-flex; color: var(--brand-1); }
+.bell-icon .app-ic { width: 16px; height: 16px; }
 .bell-text {
   flex: 1; font-size: 13px; color: var(--text1);
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;

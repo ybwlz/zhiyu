@@ -92,11 +92,11 @@ const go = (p) => router.push(p)
 .as-logo {
   font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: .04em;
   color: var(--text1);
-  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  font-family: var(--font-display);
 }
 .as-sub {
   font-size: 11px; letter-spacing: .42em; color: var(--text2);
-  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  font-family: var(--font-display);
 }
 .as-nav { display: flex; flex-direction: column; flex: 1; }
 .as-item {

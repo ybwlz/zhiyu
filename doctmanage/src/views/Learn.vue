@@ -186,7 +186,7 @@ onMounted(loadAll)
 .dg-date {
   margin: 0 0 8px; font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: .02em;
   color: var(--text1);
-  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  font-family: var(--font-display);
 }
 .dg-sub { margin: 0; font-size: 14px; color: var(--text2); }
 .dg-head-right { display: flex; align-items: center; gap: 12px; padding-top: 12px; flex-shrink: 0; }
@@ -216,7 +216,7 @@ onMounted(loadAll)
   border: none; border-radius: 50%;
   background: var(--tan-btn, #c08a4e); color: #fff;
   font-size: 16px; font-weight: 700; cursor: pointer;
-  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  font-family: var(--font-display);
   display: inline-flex; align-items: center; justify-content: center;
 }
 .dg-dot {
@@ -228,7 +228,7 @@ onMounted(loadAll)
 .dg-sec { margin-bottom: 32px; }
 .dg-h {
   margin: 0 0 14px; font-size: 22px; font-weight: 700; color: var(--text1);
-  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  font-family: var(--font-display);
   display: flex; align-items: center; gap: 10px;
 }
 .dg-h .app-ic { width: 20px; height: 20px; color: var(--brand-1); }
@@ -244,12 +244,12 @@ onMounted(loadAll)
   background: var(--amber-q, #e8b04b); color: #fff;
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 28px; font-weight: 700;
-  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  font-family: var(--font-display);
 }
 .dg-q-body { flex: 1; min-width: 0; }
 .dg-q-title {
   margin: 0 0 6px; font-size: 19px; font-weight: 700; color: var(--text1);
-  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  font-family: var(--font-display);
 }
 .dg-meta { margin: 0; font-size: 13.5px; color: var(--text2); }
 .dg-q-btn {
@@ -263,7 +263,7 @@ onMounted(loadAll)
 .dg-read-body { flex: 1; min-width: 0; }
 .dg-row-title {
   margin: 0 0 6px; font-size: 17px; font-weight: 700; color: var(--text1);
-  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  font-family: var(--font-display);
 }
 .dg-link { flex-shrink: 0; font-size: 14px; color: var(--brand-1); white-space: nowrap; }
 .dg-empty { margin: 0; font-size: 13.5px; color: var(--text2); padding: 8px 0; }
@@ -284,7 +284,7 @@ onMounted(loadAll)
 .dr-ic .app-ic { width: 17px; height: 17px; }
 .dr-name {
   font-size: 15.5px; color: var(--text1); min-width: 0; flex: 1;
-  font-family: var(--font-display, "Noto Serif SC", "Songti SC", "STSong", serif);
+  font-family: var(--font-display);
 }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

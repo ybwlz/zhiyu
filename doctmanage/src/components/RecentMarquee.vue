@@ -5,7 +5,7 @@
       <div class="marquee-track track-right" :style="{ animationDuration: marqueeDur(row1) }">
         <div class="marquee-item" v-for="(doc, i) in doubled(row1)" :key="doc.id + '-r1-' + i" :style="marqueeCardStyle(i)" @click="goDoc(doc)">
           <span class="marquee-type">{{ doc.type }}</span>
-          <span class="marquee-emoji">{{ marqueeEmoji(doc.type) }}</span>
+          <span class="marquee-emoji"><AppIcon v-if="!typeGlyph(doc.type)" :name="typeIcon(doc.type)" /><template v-else>{{ typeGlyph(doc.type) }}</template></span>
           <h3 class="marquee-title">{{ doc.title }}</h3>
           <p class="marquee-desc">{{ marqueeExcerpt(doc) }}</p>
           <span class="marquee-date">{{ fmtDate(doc.updated_at || doc.created_at) }}</span>
@@ -16,7 +16,7 @@
       <div class="marquee-track track-left" :style="{ animationDuration: marqueeDur(row2) }">
         <div class="marquee-item" v-for="(doc, i) in doubled(row2)" :key="doc.id + '-r2-' + i" :style="marqueeCardStyle(i)" @click="goDoc(doc)">
           <span class="marquee-type">{{ doc.type }}</span>
-          <span class="marquee-emoji">{{ marqueeEmoji(doc.type) }}</span>
+          <span class="marquee-emoji"><AppIcon v-if="!typeGlyph(doc.type)" :name="typeIcon(doc.type)" /><template v-else>{{ typeGlyph(doc.type) }}</template></span>
           <h3 class="marquee-title">{{ doc.title }}</h3>
           <p class="marquee-desc">{{ marqueeExcerpt(doc) }}</p>
           <span class="marquee-date">{{ fmtDate(doc.updated_at || doc.created_at) }}</span>
@@ -38,6 +38,8 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { cleanText } from '@/utils/mdText.js'
+import { typeGlyph, typeIcon } from '@/utils/typeIcon.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const props = defineProps({ docs: { type: Array, default: () => [] } })
 const router = useRouter()
@@ -50,11 +52,6 @@ const doubled = (arr) => [...arr, ...arr]
 // 滚动速度随卡片数自适应（偏慢，持续滚动）
 const marqueeDur = (arr) => Math.max(40, arr.length * 12) + 's'
 
-const TYPE_EMOJI = {
-  高等数学: '∫', 中学公式: '∑', 线性代数: '🧮', 概率论: '🎲', 数据结构: '🌳',
-  计算机组成原理: '⚙️', 操作系统: '🛠️', 计算机网络: '🌐', 英语: '🔤', 政治: '📜',
-}
-const marqueeEmoji = (type) => TYPE_EMOJI[type] || '📄'
 const PALETTES = [
   ['#0ea5e9', '#6366f1'], ['#8b5cf6', '#ec4899'], ['#10b981', '#38bdf8'],
   ['#f59e0b', '#ef4444'], ['#ec4899', '#8b5cf6'],
@@ -142,7 +139,9 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
   line-height: 1;
   user-select: none;
   pointer-events: none;
+  display: inline-flex;
 }
+.marquee-emoji .app-ic { width: 64px; height: 64px; }
 .marquee-title {
   font-size: 20px;
   font-weight: 700;
@@ -180,6 +179,7 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
   .marquee-title { font-size: 17px; margin: 18px 0 8px; }
   .marquee-desc { -webkit-line-clamp: 2; }
   .marquee-emoji { font-size: 56px; }
+  .marquee-emoji .app-ic { width: 48px; height: 48px; }
 }
 
 /* ── 少量数据：垂直列表 ── */

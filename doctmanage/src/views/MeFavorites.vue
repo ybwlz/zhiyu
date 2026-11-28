@@ -9,13 +9,13 @@
 
     <div v-if="loading" class="fav-tip">加载中…</div>
     <div v-else-if="!list.length" class="fav-tip">
-      还没有收藏<br /><span>在笔记页点「⭐ 收藏」，这里就会出现</span>
+      还没有收藏<br /><span>在笔记页点「收藏」，这里就会出现</span>
     </div>
 
     <button v-for="d in list" :key="d.id" class="fav-item" type="button" @click="open(d)">
       <span class="fav-type">{{ d.type || '未分类' }}</span>
       <b class="fav-name">{{ d.title }}</b>
-      <span class="fav-meta">❤ {{ d.likes_count || 0 }} · ⭐ {{ d.favorites_count || 0 }}</span>
+      <span class="fav-meta"><AppIcon name="heart" :filled="true" /> {{ d.likes_count || 0 }} · <AppIcon name="star" :filled="true" /> {{ d.favorites_count || 0 }}</span>
     </button>
   </div>
 </template>
@@ -25,6 +25,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -90,5 +91,6 @@ onMounted(async () => {
   padding: 3px 9px;
 }
 .fav-name { font-size: 14.5px; font-weight: 700; color: var(--text1); line-height: 1.5; }
-.fav-meta { font-size: 11px; color: var(--text2); }
+.fav-meta { font-size: 11px; color: var(--text2); display: inline-flex; align-items: center; gap: 3px; }
+.fav-meta .app-ic { width: 12px; height: 12px; }
 </style>

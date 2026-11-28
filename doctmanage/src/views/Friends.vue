@@ -21,7 +21,7 @@
           <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points }}</div>
         </div>
         <div class="f-acts">
-          <button class="msg-btn sm" data-tip="私信" @click="openChat(u.other_public_id || u.other_id || u.id)">✉️</button>
+          <button class="msg-btn sm" data-tip="私信" @click="openChat(u.other_public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
           <button class="follow-btn sm on" @click="toggle(u)">已关注</button>
         </div>
       </div>
@@ -40,7 +40,7 @@
           <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points }}</div>
         </div>
         <div class="f-acts">
-          <button class="msg-btn sm" data-tip="私信" @click="openChat(u.other_public_id || u.other_id || u.id)">✉️</button>
+          <button class="msg-btn sm" data-tip="私信" @click="openChat(u.other_public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
           <button v-if="!u.is_me" class="follow-btn sm" :class="{ on: u.is_following }" @click="toggle(u)">{{ u.is_following ? '已关注' : '回关' }}</button>
         </div>
       </div>
@@ -64,7 +64,7 @@
             <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points }}</div>
           </div>
           <div class="f-acts">
-            <button class="msg-btn sm" data-tip="私信" @click="openChat(u.other_public_id || u.other_id || u.id)">✉️</button>
+            <button class="msg-btn sm" data-tip="私信" @click="openChat(u.other_public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
             <button v-if="!u.is_me" class="follow-btn sm" :class="{ on: u.is_following }" @click="toggle(u)">{{ u.is_following ? '已关注' : '+ 关注' }}</button>
           </div>
         </div>
@@ -79,6 +79,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -150,7 +151,9 @@ onMounted(load)
   padding: 6px 12px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 13px; transition: all .18s; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
 }
+.msg-btn .app-ic { width: 15px; height: 15px; }
 .msg-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .f-row {
   display: flex; align-items: center; gap: 14px; padding: 12px 14px;

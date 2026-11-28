@@ -13,7 +13,7 @@
         </div>
 
         <button class="cs-item" type="button" :disabled="busy" @click="writeNote">
-          <span class="cs-ico">✏️</span>
+          <span class="cs-ico"><AppIcon name="pen" /></span>
           <span class="cs-txt">
             <b>写笔记</b>
             <i>打开编辑器，写正文、公式、代码</i>
@@ -22,7 +22,7 @@
         </button>
 
         <button class="cs-item" type="button" :disabled="busy" @click="pickPhoto">
-          <span class="cs-ico">📷</span>
+          <span class="cs-ico"><AppIcon name="camera" /></span>
           <span class="cs-txt">
             <b>{{ busy ? '上传中…' : '拍照' }}</b>
             <i>拍书、板书、试卷，存成图文笔记</i>
@@ -31,7 +31,7 @@
         </button>
 
         <button class="cs-item is-disabled" type="button" disabled>
-          <span class="cs-ico">🎤</span>
+          <span class="cs-ico"><AppIcon name="mic" /></span>
           <span class="cs-txt">
             <b>语音</b>
             <i>录一段，自动转文字</i>
@@ -53,6 +53,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const props = defineProps({ open: { type: Boolean, default: false } })
 const emit = defineEmits(['update:open'])
@@ -167,7 +168,8 @@ async function onPick(e) {
 .cs-item:active { transform: scale(.985); }
 .cs-item.is-disabled { opacity: .5; cursor: not-allowed; }
 
-.cs-ico { font-size: 21px; flex-shrink: 0; }
+.cs-ico { font-size: 21px; flex-shrink: 0; display: inline-flex; }
+.cs-ico .app-ic { width: 21px; height: 21px; }
 .cs-txt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .cs-txt b { font-size: 14px; color: var(--text1); font-weight: 700; }
 .cs-txt i { font-size: 11.5px; color: var(--text2); font-style: normal; }

@@ -1,7 +1,7 @@
 <template>
   <Transition name="upd-fade">
     <div v-if="show && data" class="update-notice">
-      <div class="upd-icon">🎉</div>
+      <div class="upd-icon"><AppIcon name="sparkles" /></div>
       <div class="upd-body">
         <div class="upd-title">发现新版本 v{{ data.version }}</div>
         <div class="upd-notes" v-if="!downloading">{{ data.notes }}</div>
@@ -24,6 +24,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import AppIcon from '@/design/AppIcon.vue'
 
 const show = ref(false)
 const data = ref(null)
@@ -111,7 +112,8 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   border: 1px solid var(--border);
   box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
 }
-.upd-icon { font-size: 22px; flex-shrink: 0; }
+.upd-icon { font-size: 22px; flex-shrink: 0; display: inline-flex; color: var(--brand-1); }
+.upd-icon .app-ic { width: 22px; height: 22px; }
 .upd-body { flex: 1; min-width: 0; }
 .upd-title { font-size: 14px; font-weight: 700; color: var(--text1); margin-bottom: 3px; }
 .upd-notes {

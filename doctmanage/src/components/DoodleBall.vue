@@ -11,18 +11,18 @@
         </div>
         <!-- 当前笔状态条 -->
         <div class="dball-current">
-          <span class="dball-cur-ico">{{ tool === 'eraser' ? '🧽' : (tool === 'pen' ? '🖊' : tool === 'ball' ? '🖋' : tool === 'pencil' ? '✏️' : '🖍') }}</span>
+          <span class="dball-cur-ico"><AppIcon :name="toolIcon" /></span>
           <span class="dball-cur-name">{{ tool === 'eraser' ? '橡皮' : (tool === 'pen' ? '钢笔' : tool === 'ball' ? '圆珠笔' : tool === 'pencil' ? '铅笔' : '荧光笔') }}</span>
           <span v-if="tool !== 'eraser'" class="dball-cur-color" :style="{ background: color }"></span>
           <span v-if="tool !== 'eraser'" class="dball-cur-line" :style="{ height: Math.max(2, width) + 'px', background: color }"></span>
         </div>
         <!-- 笔类型 -->
         <div class="dball-sec">
-          <button class="dball-tool" :class="{ sel: tool === 'pen' }" data-tip="钢笔：细而流畅（默认黑色）" @click="pickTool('pen')">🖊 钢笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'pencil' }" data-tip="铅笔：硬笔细线" @click="pickTool('pencil')">✏️ 铅笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'ball' }" data-tip="圆珠笔：中等圆润" @click="pickTool('ball')">🖋 圆珠笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'hl' }" data-tip="荧光笔：粗而醒目" @click="pickTool('hl')">🖍 荧光笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'eraser' }" data-tip="橡皮擦" @click="pickTool('eraser')">🧽 橡皮</button>
+          <button class="dball-tool" :class="{ sel: tool === 'pen' }" data-tip="钢笔：细而流畅（默认黑色）" @click="pickTool('pen')"><AppIcon name="fountain-pen" /> 钢笔</button>
+          <button class="dball-tool" :class="{ sel: tool === 'pencil' }" data-tip="铅笔：硬笔细线" @click="pickTool('pencil')"><AppIcon name="pencil" /> 铅笔</button>
+          <button class="dball-tool" :class="{ sel: tool === 'ball' }" data-tip="圆珠笔：中等圆润" @click="pickTool('ball')"><AppIcon name="pen" /> 圆珠笔</button>
+          <button class="dball-tool" :class="{ sel: tool === 'hl' }" data-tip="荧光笔：粗而醒目" @click="pickTool('hl')"><AppIcon name="highlighter" /> 荧光笔</button>
+          <button class="dball-tool" :class="{ sel: tool === 'eraser' }" data-tip="橡皮擦" @click="pickTool('eraser')"><AppIcon name="eraser" /> 橡皮</button>
         </div>
         <!-- 颜色 -->
         <div class="dball-sec dball-colors">
@@ -45,13 +45,13 @@
         <!-- 操作：先撤销/清空本批，清空后才显示「删已存」 -->
         <div class="dball-sec dball-ops">
           <button class="dball-tool" @click="undo">↩ 撤销</button>
-          <button class="dball-tool" @click="clearAll">🧽 清空</button>
-          <button v-if="savedStrokes.length && !strokes.length" class="dball-tool del" data-tip="删除已保存的手绘（需先清空本批）" @click="delSaved">🗑️ 删已存</button>
+          <button class="dball-tool" @click="clearAll"><AppIcon name="eraser" /> 清空</button>
+          <button v-if="savedStrokes.length && !strokes.length" class="dball-tool del" data-tip="删除已保存的手绘（需先清空本批）" @click="delSaved"><AppIcon name="trash" /> 删已存</button>
         </div>
         <!-- 手指是否也绘制：默认关，触控笔/鼠标书写、手指滚动页面；开启后手指也能画 -->
         <label class="dball-finger">
           <input type="checkbox" v-model="fingerDraw" @change="onFingerDrawChange" />
-          👆 手指也绘制
+          手指也绘制
         </label>
         <button class="dball-save" @click="save">{{ saveText }}</button>
       </div>
@@ -70,9 +70,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { normalizeStrokes } from '@/utils/annotation.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 export default {
   name: 'DoodleBall',
+  components: { AppIcon },
   props: {
     // 要覆盖的正文卡片 selector（NoteReader 用 .reader-card，阅览室用 .doc-card）
     target: { type: String, default: '.reader-card' },
@@ -110,8 +112,11 @@ export default {
       return this.isMine ? '在笔记上自由手绘，保存即存到当前笔记' : '在笔记上自由手绘（仅预览，不改原版）'
     },
     saveText() {
-      if (this._tgtCanvas) return '✔ 完成并并入批注'
-      return this.isMine ? '💾 保存手绘' : '💾 保存并加入书房'
+      if (this._tgtCanvas) return '完成并并入批注'
+      return this.isMine ? '保存手绘' : '保存并加入书房'
+    },
+    toolIcon() {
+      return { eraser: 'eraser', pen: 'fountain-pen', ball: 'pen', pencil: 'pencil', hl: 'highlighter' }[this.tool] || 'fountain-pen'
     },
   },
   watch: {
@@ -617,7 +622,8 @@ export default {
   border: 1px solid var(--border); border-radius: 10px;
   background: var(--btn-bg);
 }
-.dball-cur-ico { font-size: 16px; }
+.dball-cur-ico { font-size: 16px; display: inline-flex; color: var(--text1); }
+.dball-cur-ico .app-ic { width: 16px; height: 16px; }
 .dball-cur-name { font-size: 12.5px; font-weight: 600; color: var(--text1); }
 .dball-cur-color {
   width: 16px; height: 16px; border-radius: 50%;
@@ -633,7 +639,9 @@ export default {
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 12.5px;
   transition: all .15s;
+  display: inline-flex; align-items: center; gap: 5px;
 }
+.dball-tool .app-ic { width: 14px; height: 14px; }
 .dball-tool:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .dball-tool.sel { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); }
 .dball-colors { display: flex; gap: 8px; }

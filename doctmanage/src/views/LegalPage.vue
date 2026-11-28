@@ -1,20 +1,21 @@
 <!-- 服务条款 / 隐私协议（PC 端独立页面，移动端由登录页弹窗承载） -->
 <template>
-  <div class="legal-page">
-    <div class="legal-container">
-      <div class="legal-head">
+  <div class="kb-site legal-page">
+    <div class="st-grain" aria-hidden="true"></div>
+    <div class="st-wrap narrow">
+      <header class="legal-head">
         <div class="legal-head-main">
-          <p class="legal-kicker">{{ isTerms ? 'TERMS OF SERVICE' : 'PRIVACY POLICY' }}</p>
-          <h1 class="legal-title">{{ isTerms ? '知屿 · 服务条款' : '知屿 · 隐私协议' }}</h1>
+          <p class="st-kicker">{{ isTerms ? 'TERMS OF SERVICE · 服务条款' : 'PRIVACY POLICY · 隐私协议' }}</p>
+          <h1 class="st-title"><span class="st-seal-xs" aria-hidden="true">屿</span>{{ isTerms ? '服务条款' : '隐私协议' }}</h1>
           <p class="legal-meta">最后更新：2026-08-12 · 适用于知屿全部服务</p>
         </div>
-        <button class="page-back" @click="pageBack">← BACK</button>
-      </div>
+        <button class="legal-back" @click="pageBack">← BACK</button>
+      </header>
 
       <div class="legal-body">
-        <section v-for="sec in sections" :key="sec.title" class="legal-sec">
-          <h2 class="legal-sec-title">{{ sec.title }}</h2>
-          <p v-for="(p, i) in sec.paras" :key="i" class="legal-para" :class="{ 'is-bold': p.includes('加粗') || i === 0 }">{{ p }}</p>
+        <section v-for="(sec, i) in sections" :key="sec.title" class="legal-sec reveal">
+          <h2 class="legal-sec-title"><span class="st-num">{{ String(i + 1).padStart(2, '0') }}</span>{{ sec.title }}</h2>
+          <p v-for="(p, j) in sec.paras" :key="j" class="legal-para" :class="{ 'is-bold': p.includes('加粗') || j === 0 }">{{ p }}</p>
         </section>
       </div>
     </div>
@@ -25,6 +26,10 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { TERMS_SECTIONS, PRIVACY_SECTIONS } from '@/constants/legal.js'
+import '@/design/site.css'
+import { useSiteReveal } from '@/design/siteReveal.js'
+
+useSiteReveal()
 
 const route = useRoute()
 const router = useRouter()
@@ -38,85 +43,65 @@ const pageBack = () => {
 </script>
 
 <style scoped>
-.legal-page {
-  min-height: 100vh;
-  padding: 100px 24px 60px;
-  box-sizing: border-box;
-}
-/* 标题区：左标题 + 右侧返回按钮（与标题区底部对齐，更靠下） */
+.legal-page { background: var(--st-bg); }
+.legal-page .st-wrap { max-width: 780px; }
+
+/* 标题区：左标题 + 右侧返回按钮 */
 .legal-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 30px;
+  margin-bottom: 40px;
+  padding-bottom: 28px;
+  border-bottom: 2px solid var(--st-ink);
 }
 .legal-head-main { min-width: 0; }
-/* 与设置页同款返回按钮（位于标题右侧） */
-.page-back {
+.legal-head .st-title { margin-bottom: 10px; }
+.legal-meta { font-size: 13px; color: var(--st-mute); margin: 0; }
+.legal-back {
   background: transparent;
   border: none;
-  color: var(--text2);
-  font-size: 14px;
+  color: var(--st-mute);
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 2px;
   padding: 10px 12px;
   line-height: 1.6;
   cursor: pointer;
+  font-family: inherit;
   transition: color .15s;
   flex-shrink: 0;
 }
-.page-back:hover { color: var(--brand-1); }
-.legal-container {
-  max-width: 760px;
-  margin: 0 auto;
-}
-.legal-kicker {
-  font-size: 12px;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  color: var(--brand-1);
-  font-weight: 700;
-  margin: 0 0 10px;
-}
-.legal-title {
-  font-size: 32px;
-  font-weight: 800;
-  color: var(--text1);
-  margin: 0 0 8px;
-}
-.legal-meta {
-  font-size: 13px;
-  color: var(--text2);
-  margin: 0;
-}
-.legal-body {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.legal-sec {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 24px 26px;
-  box-shadow: var(--shadow-1);
-}
+.legal-back:hover { color: var(--st-copper); }
+
+/* 正文：连续文书体，章节间以细线分隔（不用卡片） */
+.legal-body { display: flex; flex-direction: column; }
+.legal-sec { padding: 30px 0; border-bottom: 1px solid var(--st-line); }
+.legal-sec:first-child { padding-top: 0; }
 .legal-sec-title {
-  font-size: 17px;
+  font-family: var(--st-serif);
+  font-size: 21px;
   font-weight: 700;
-  color: var(--text1);
-  margin: 0 0 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  margin: 0 0 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
 }
+.legal-sec-title .st-num { font-size: 15px; flex: none; }
 .legal-para {
-  font-size: 14px;
-  line-height: 1.85;
-  color: var(--text2);
+  font-size: 14.5px;
+  line-height: 1.9;
+  color: var(--st-mute);
   margin: 0 0 12px;
 }
 .legal-para:last-child { margin-bottom: 0; }
-.legal-para.is-bold { color: var(--text1); }
+.legal-para.is-bold { color: var(--st-ink); font-weight: 600; }
+
+@media (max-width: 720px) {
+  .legal-head { margin-bottom: 28px; padding-bottom: 20px; }
+  .legal-sec { padding: 24px 0; }
+  .legal-sec-title { font-size: 19px; }
+}
 </style>

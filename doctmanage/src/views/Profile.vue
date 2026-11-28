@@ -114,7 +114,7 @@ const loadTab = async (t) => {
 }
 
 const switchTab = (t) => { tab.value = t; loadTab(t) }
-const feedIcon = (f) => ({ doc: '📝', like: '👍', favorite: '⭐', comment: '💬', user: '👋' }[f.type] || '✨')
+const feedIcon = (f) => ({ doc: 'doc', like: 'like', favorite: 'star', comment: 'chat', user: 'user' }[f.type] || 'sparkles')
 const feedText = (f) => {
   const t = f.doc_title ? `《${String(f.doc_title).slice(0, 16)}》` : ''
   return { doc: `发布了笔记 ${t}`, like: `点赞了笔记 ${t}`, favorite: `收藏了笔记 ${t}`, comment: `评论了笔记 ${t}`, user: '加入了知屿' }[f.type] || ''
@@ -289,11 +289,11 @@ watch(() => route.params.key, () => {
       <div class="profile-card">
         <div v-if="profile.cover" class="profile-bg" :style="{ backgroundImage: 'url(' + profile.cover + ')' }"></div>
         <div class="cover" :class="{ 'has-cover': profile.cover }">
-          <button v-if="isMe" class="cover-edit" @click="bgOpen = true; loadCovers()">🎨 背景</button>
+          <button v-if="isMe" class="cover-edit" @click="bgOpen = true; loadCovers()"><AppIcon name="image" /> 背景</button>
         </div>
         <div v-if="!isMe" class="profile-actions-bar">
           <button class="follow-btn" :class="{ on: profile.is_following }" @click="toggleFollow">{{ profile.is_following ? '✓ 已关注' : '+ 关注' }}</button>
-          <button class="msg-btn" @click="openChat">✉️ 私信</button>
+          <button class="msg-btn" @click="openChat"><AppIcon name="mail" /> 私信</button>
         </div>
         <div class="profile-main">
           <div class="avatar-wrap">
@@ -309,11 +309,11 @@ watch(() => route.params.key, () => {
           <h2 class="nickname">
             {{ profile.nickname || profile.username }}
             <span v-if="profile.role === 'admin' || profile.role === 'moderator'" class="role-admin-badge">管理员</span>
-            <span v-if="profile.badge === 'scholar'" class="badge-scholar" data-tip="学霸徽章">🏅 学霸</span>
+            <span v-if="profile.badge === 'scholar'" class="badge-scholar" data-tip="学霸徽章"><AppIcon name="award" /> 学霸</span>
           </h2>
-          <div v-if="isMe" class="my-id" data-tip="点击复制我的 ID" @click="copyId">ID: {{ profile.username }} 📋</div>
+          <div v-if="isMe" class="my-id" data-tip="点击复制我的 ID" @click="copyId">ID: {{ profile.username }} <AppIcon name="copy" /></div>
           <p v-if="profile.bio" class="bio">{{ profile.bio }}</p>
-          <p v-if="profile.interests" class="interests">🎯 {{ profile.interests }}</p>
+          <p v-if="profile.interests" class="interests"><AppIcon name="target" /> {{ profile.interests }}</p>
           <div class="stats-row">
             <div v-if="isMe" class="stat clickable" @click="openFollowList('following')"><b>{{ profile.following_count }}</b><span>关注</span></div>
             <div v-if="isMe" class="stat clickable" @click="openFollowList('followers')"><b>{{ profile.followers_count }}</b><span>粉丝</span></div>
@@ -326,13 +326,13 @@ watch(() => route.params.key, () => {
            （与 Admin.vue 的 top-links 同款层级，避免一排扁平按钮被挤变形） -->
       <div v-if="isMe" class="profile-actions-me">
         <div class="pam-main">
-          <button class="p-btn" @click="editOpen = true">✏️ 编辑资料</button>
-          <button class="p-btn" @click="goSettings">⚙️ 设置</button>
+          <button class="p-btn" @click="editOpen = true"><AppIcon name="pen" /> 编辑资料</button>
+          <button class="p-btn" @click="goSettings"><AppIcon name="settings" /> 设置</button>
         </div>
         <div class="pam-links">
-          <button class="p-link" @click="$router.push('/zhiyu/user/stats')">📊 学习统计</button>
-          <button class="p-link" @click="$router.push('/zhiyu/docs')">📖 阅览室</button>
-          <button class="p-link" @click="$router.push('/zhiyu/user/favorites')">⭐ 收藏</button>
+          <button class="p-link" @click="$router.push('/zhiyu/user/stats')"><AppIcon name="chart" /> 学习统计</button>
+          <button class="p-link" @click="$router.push('/zhiyu/docs')"><AppIcon name="book-open" /> 阅览室</button>
+          <button class="p-link" @click="$router.push('/zhiyu/user/favorites')"><AppIcon name="star" /> 收藏</button>
         </div>
       </div>
         </div>
@@ -353,7 +353,7 @@ watch(() => route.params.key, () => {
         </div>
         <div class="tabs-side">
           <input v-if="tab !== 'feed'" v-model="noteQuery" class="tabs-search" placeholder="搜索本页笔记…" />
-          <button v-if="isMe" class="p-btn new-note" @click="$router.push('/zhiyu/edit')">✍️ 发布笔记</button>
+          <button v-if="isMe" class="p-btn new-note" @click="$router.push('/zhiyu/edit')"><AppIcon name="pen" /> 发布笔记</button>
         </div>
       </div>
 
@@ -362,7 +362,7 @@ watch(() => route.params.key, () => {
       <div v-if="tab === 'feed'" class="feed-list">
         <div v-if="lists.feed.length === 0" class="center empty">TA 还没有动态</div>
         <div v-for="(f, i) in lists.feed" :key="i" class="feed-item" @click="f.doc_id && openNote(f.doc_public_id || f.doc_id)">
-          <span class="feed-ic">{{ feedIcon(f) }}</span>
+          <span class="feed-ic"><AppIcon :name="feedIcon(f)" /></span>
           <span class="feed-txt">{{ feedText(f) }}</span>
           <span class="feed-time">{{ String(f.ts || '').slice(0, 16) }}</span>
         </div>
@@ -375,9 +375,9 @@ watch(() => route.params.key, () => {
           </div>
           <h3 class="card-title">{{ n.title }}</h3>
           <div class="card-stats">
-            <span>👍 {{ n.likes_count }}</span>
-            <span>⭐ {{ n.favorites_count }}</span>
-            <span>💬 {{ n.comments_count }}</span>
+            <span><AppIcon name="like" /> {{ n.likes_count }}</span>
+            <span><AppIcon name="star" :filled="true" /> {{ n.favorites_count }}</span>
+            <span><AppIcon name="chat" /> {{ n.comments_count }}</span>
           </div>
         </div>
       </div>
@@ -423,7 +423,7 @@ watch(() => route.params.key, () => {
             </div>
           </div>
           <div class="as-card">
-            <div class="as-head"><span class="as-title">📊 我的阅读热力图</span></div>
+            <div class="as-head"><span class="as-title"><AppIcon name="chart" /> 我的阅读热力图</span></div>
             <div class="as-heat-grid">
               <span v-for="(c, i) in heatmap" :key="i" class="as-heat-cell" :style="{ background: heatColor(heatLevel(c.seconds)) }" :data-tip="c.date + '：' + Math.round(c.seconds / 60) + ' 分钟'"></span>
             </div>
@@ -432,26 +432,26 @@ watch(() => route.params.key, () => {
         </template>
         <template v-else>
           <div class="as-card">
-            <div class="as-head"><span class="as-title">📚 TA 的最新公开笔记</span></div>
+            <div class="as-head"><span class="as-title"><AppIcon name="book" /> TA 的最新公开笔记</span></div>
             <div v-if="!lists.notes.length" class="as-empty">TA 还没有公开笔记</div>
             <div v-for="n in lists.notes.slice(0, 6)" :key="n.id" class="as-note" @click="openNote(n.public_id || n.id)">
               <span class="as-note-type">{{ n.type }}</span>
               <span class="as-note-title">{{ n.title }}</span>
-              <span class="as-note-meta">👍 {{ n.likes_count || 0 }} · 💬 {{ n.comments_count || 0 }}</span>
+              <span class="as-note-meta"><AppIcon name="like" /> {{ n.likes_count || 0 }} · <AppIcon name="chat" /> {{ n.comments_count || 0 }}</span>
             </div>
           </div>
           <div class="as-card">
-            <div class="as-head"><span class="as-title">👤 关于 TA</span></div>
+            <div class="as-head"><span class="as-title"><AppIcon name="user" /> 关于 TA</span></div>
             <div class="as-bio">{{ profile.bio || '这个人很懒，什么也没写' }}</div>
             <div class="as-meta">
-              <span v-if="profile.created_at">🕐 {{ joinYear(profile.created_at) }} 加入</span>
-              <span>🪙 {{ profile.points || 0 }} 知屿币</span>
-              <span>⏱ 阅读 {{ fmtSeconds(profile.read_seconds) }}</span>
-              <span v-if="profile.interests">🎯 {{ profile.interests }}</span>
+              <span v-if="profile.created_at"><AppIcon name="clock" /> {{ joinYear(profile.created_at) }} 加入</span>
+              <span><AppIcon name="coin" /> {{ profile.points || 0 }} 知屿币</span>
+              <span><AppIcon name="clock" /> 阅读 {{ fmtSeconds(profile.read_seconds) }}</span>
+              <span v-if="profile.interests"><AppIcon name="target" /> {{ profile.interests }}</span>
             </div>
           </div>
           <div class="as-card">
-            <div class="as-head"><span class="as-title">📊 阅读热力图</span></div>
+            <div class="as-head"><span class="as-title"><AppIcon name="chart" /> 阅读热力图</span></div>
             <div class="as-heat-grid">
               <span v-for="(c, i) in heatmap" :key="i" class="as-heat-cell" :style="{ background: heatColor(heatLevel(c.seconds)) }" :data-tip="c.date + '：' + Math.round(c.seconds / 60) + ' 分钟'"></span>
             </div>
@@ -556,7 +556,8 @@ watch(() => route.params.key, () => {
 .profile-aside { display: flex; flex-direction: column; gap: 16px; }
 .as-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; }
 .as-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.as-title { font-size: 13.5px; font-weight: 700; color: var(--text1); }
+.as-title { font-size: 13.5px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
+.as-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
 .as-more { font-size: 12px; color: var(--brand-1); background: none; border: none; cursor: pointer; }
 .as-empty { font-size: 12.5px; color: var(--text2); padding: 10px 0; }
 .as-note {
@@ -573,6 +574,10 @@ watch(() => route.params.key, () => {
 .as-note-meta { flex-shrink: 0; font-size: 11px; color: var(--text2); }
 .as-bio { font-size: 12.5px; color: var(--text2); line-height: 1.7; margin-bottom: 8px; }
 .as-meta { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text2); }
+.as-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.as-meta .app-ic { width: 13px; height: 13px; }
+.as-note-meta { display: inline-flex; align-items: center; gap: 3px; }
+.as-note-meta .app-ic { width: 12px; height: 12px; }
 .as-heat-grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; margin: 4px 0 6px; }
 .as-heat-cell { aspect-ratio: 1; border-radius: 2px; }
 .as-heat-total { font-size: 11px; color: var(--text2); }
@@ -617,14 +622,18 @@ watch(() => route.params.key, () => {
 .p-link {
   border: none; background: none; padding: 0; cursor: pointer;
   color: var(--text2); font-size: 12.5px; transition: color .16s;
+  display: inline-flex; align-items: center; gap: 4px;
 }
+.p-link .app-ic { width: 14px; height: 14px; }
 .p-link:hover { color: var(--brand-1); }
 .p-btn {
   padding: 9px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px; font-weight: 600; transition: all .18s;
+  display: inline-flex; align-items: center; gap: 5px;
   white-space: nowrap; flex: 0 0 auto;
 }
+.p-btn .app-ic { width: 15px; height: 15px; }
 .p-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 50%, transparent); }
 /* 移动端：主按钮收紧一档，文字链接排一行 */
 @media (max-width: 640px) {
@@ -635,7 +644,9 @@ watch(() => route.params.key, () => {
   padding: 9px 22px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px; font-weight: 600; transition: all .18s;
+  display: inline-flex; align-items: center; gap: 5px;
 }
+.msg-btn .app-ic { width: 15px; height: 15px; }
 .msg-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 50%, transparent); }
 .profile-actions-bar .follow-btn {
   background: var(--btn-bg);
@@ -712,14 +723,15 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
 .nickname { font-size: 21px; font-weight: 800; margin: 10px 0 4px; color: var(--text1); display: flex; align-items: center; gap: 10px; }
 .badge-scholar {
   font-size: 11.5px; font-weight: 700;
-  padding: 3px 12px; border-radius: 999px;
-  color: #8a5a00;
-  background: linear-gradient(135deg, #ffe066, #ffb300);
-  border: 1px solid #e6a800;
-  box-shadow: 0 2px 8px rgba(255, 179, 0, .35);
-  mix-blend-mode: normal; /* 防止继承父级 difference 混合导致金色变蓝 */
+  padding: 3px 10px; border-radius: 999px;
+  color: var(--brand-1);
+  background: color-mix(in srgb, var(--brand-1) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent);
+  mix-blend-mode: normal; /* 防止继承父级 difference 混合导致颜色失真 */
   margin-left: 8px;
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
 }
+.badge-scholar .app-ic { width: 12px; height: 12px; }
 .role-admin-badge {
   font-size: 11.5px; font-weight: 700;
   padding: 3px 10px; border-radius: 999px;
@@ -753,7 +765,8 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
 .hub-label { flex: 1; min-width: 0; }
 .hub-chev { color: var(--text2); font-size: 16px; flex-shrink: 0; }
 .bio { color: var(--text2); font-size: 14px; margin: 4px 0; }
-.interests { color: var(--text2); font-size: 13px; margin: 4px 0; }
+.interests { color: var(--text2); font-size: 13px; margin: 4px 0; display: flex; align-items: center; gap: 5px; }
+.interests .app-ic { width: 14px; height: 14px; }
 .stats-row { display: flex; flex-wrap: wrap; gap: 20px 28px; margin: 16px 0 14px; }
 .stat { display: flex; flex-direction: row; align-items: baseline; gap: 5px; white-space: nowrap; }
 .stat b { font-size: 17px; color: var(--text1); }
@@ -764,18 +777,21 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
 }
 .edit-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .my-id {
-  display: inline-block; font-size: 12.5px; color: var(--text2);
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text2);
   background: var(--btn-bg); border: 1px solid var(--border);
   padding: 2px 12px; border-radius: 999px; cursor: pointer; margin: 0 0 8px;
 }
+.my-id .app-ic { width: 12px; height: 12px; }
 .my-id:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 
 .cover-edit {
   position: absolute; top: 10px; right: 12px;
   padding: 4px 12px; border-radius: 999px;
   background: rgba(0,0,0,.35); color: #fff; font-size: 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px;
   backdrop-filter: blur(4px); z-index: 2;
 }
+.cover-edit .app-ic { width: 13px; height: 13px; }
 .cover-edit:hover { background: rgba(0,0,0,.5); }
 .bg-modal { max-width: 460px; }
 .bg-section { margin-bottom: 16px; }
@@ -860,7 +876,8 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
   cursor: pointer; transition: all .2s;
 }
 .feed-item:hover { transform: translateX(4px); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
-.feed-ic { font-size: 16px; }
+.feed-ic { font-size: 16px; display: inline-flex; color: var(--brand-1); }
+.feed-ic .app-ic { width: 15px; height: 15px; }
 .feed-txt { flex: 1; font-size: 13.5px; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .feed-time { font-size: 12px; color: var(--text2); flex-shrink: 0; }
 .note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
@@ -878,6 +895,8 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
 .vis { font-size: 11px; color: var(--text2); }
 .card-title { font-size: 15px; font-weight: 700; margin: 0 0 10px; color: var(--text1); line-height: 1.4; }
 .card-stats { display: flex; gap: 12px; font-size: 12px; color: var(--text2); }
+.card-stats span { display: inline-flex; align-items: center; gap: 3px; }
+.card-stats .app-ic { width: 13px; height: 13px; }
 .empty { color: var(--text2); }
 
 .modal-mask {

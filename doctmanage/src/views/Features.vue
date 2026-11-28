@@ -1,60 +1,77 @@
 <!-- 官网 · 功能一览：场景 + 真机截图，不跳应用、不逼登录 -->
 <template>
-  <div class="site-page features-page">
-    <div class="page-header">
-      <p class="kicker">FEATURES</p>
-      <h1 class="title">功能<span class="grad">一览</span></h1>
-      <p class="desc">从采集、整理到复习，覆盖个人知识库的完整链路。以下为产品实拍界面，无需登录即可浏览。</p>
-    </div>
+  <div class="kb-site features-page">
+    <div class="st-grain" aria-hidden="true"></div>
+    <div class="st-wrap">
+      <header class="st-head">
+        <p class="st-kicker">FEATURES · 功能一览</p>
+        <h1 class="st-title">为“记得住”而做的事</h1>
+        <p class="st-desc">从采集、整理到复习，覆盖个人知识库的完整链路。以下为产品实拍界面，无需登录即可浏览。</p>
+      </header>
 
-    <!-- 场景展示：图文交替 -->
-    <section
-      v-for="(s, i) in showcases"
-      :key="s.title"
-      class="show-block"
-      :class="{ flip: i % 2 === 1 }"
-    >
-      <div class="show-copy">
-        <p class="show-kicker">{{ s.kicker }}</p>
-        <h2 class="show-title">{{ s.title }}</h2>
-        <p class="show-desc">{{ s.desc }}</p>
-        <ul class="show-points">
-          <li v-for="p in s.points" :key="p">{{ p }}</li>
+      <!-- 场景展示：图文交替 -->
+      <section
+        v-for="(s, i) in showcases"
+        :key="s.title"
+        class="show-block reveal"
+        :class="{ flip: i % 2 === 1 }"
+      >
+        <div class="show-copy">
+          <p class="show-kicker"><span class="st-num">{{ String(i + 1).padStart(2, '0') }}</span> — {{ s.kicker }}</p>
+          <h2 class="show-title">{{ s.title }}</h2>
+          <p class="show-desc">{{ s.desc }}</p>
+          <ul class="show-points">
+            <li v-for="p in s.points" :key="p"><AppIcon name="check" class="show-check" />{{ p }}</li>
+          </ul>
+        </div>
+        <div class="show-shot">
+          <img :src="s.img" :alt="s.title" loading="lazy" />
+        </div>
+      </section>
+
+      <!-- 其余能力：编号索引 -->
+      <section class="more-block reveal">
+        <header class="st-sec-head">
+          <p class="st-sec-kicker">MORE · 更多能力</p>
+          <h2 class="st-sec-title">不止截图里的这些</h2>
+        </header>
+        <ol class="feat-list">
+          <li class="feat-item" v-for="(f, i) in moreFeatures" :key="f.title">
+            <span class="st-num feat-no">{{ String(i + 1).padStart(2, '0') }}</span>
+            <span class="st-ic"><AppIcon :name="featIcon(f.title)" /></span>
+            <div class="feat-body">
+              <h3 class="feat-title">{{ f.title }}<span class="st-tag">{{ f.tag }}</span></h3>
+              <p class="feat-desc">{{ f.desc }}</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <!-- 为什么做成自己的知识库：宣言式 -->
+      <section class="why-block reveal">
+        <p class="st-sec-kicker">WHY · 为什么是自己的知识库</p>
+        <p class="why-text">不替你思考，<em>只替你把思考留住。</em></p>
+        <ul class="why-list">
+          <li>
+            <b>本地优先的阅读体验</b>
+            <span>网页、桌面、手机共用一套内容，打开就能读。</span>
+          </li>
+          <li>
+            <b>为学习场景设计</b>
+            <span>科目组织、间隔复习、批注涂鸦，对着 408 / 数学长期积累。</span>
+          </li>
+          <li>
+            <b>AI 服务于你的笔记</b>
+            <span>问答与改写基于你的知识库检索，而不是空泛闲聊。</span>
+          </li>
         </ul>
-      </div>
-      <div class="show-shot">
-        <img :src="s.img" :alt="s.title" loading="lazy" />
-      </div>
-    </section>
+      </section>
 
-    <!-- 其余能力速览 -->
-    <section class="more-block">
-      <h2 class="block-title">更多能力</h2>
-      <div class="feat-grid">
-        <article class="feat-card" v-for="f in moreFeatures" :key="f.title">
-          <div class="feat-icon">{{ f.icon }}</div>
-          <div class="feat-head">
-            <h3>{{ f.title }}</h3>
-            <span class="feat-tag">{{ f.tag }}</span>
-          </div>
-          <p>{{ f.desc }}</p>
-        </article>
+      <div class="page-cta reveal">
+        <router-link class="st-btn solid" to="/download">下载客户端</router-link>
+        <router-link class="st-btn" to="/guide">使用引导</router-link>
+        <router-link class="st-btn" to="/contact">联系我们</router-link>
       </div>
-    </section>
-
-    <section class="feat-block">
-      <h2 class="block-title">为什么做成「自己的知识库」</h2>
-      <ul class="block-list">
-        <li><b>本地优先的阅读体验</b>：网页、桌面、手机共用一套内容，打开就能读。</li>
-        <li><b>为学习场景设计</b>：科目组织、间隔复习、批注涂鸦，对着 408 / 数学长期积累。</li>
-        <li><b>AI 服务于你的笔记</b>：问答与改写基于你的知识库检索，而不是空泛闲聊。</li>
-      </ul>
-    </section>
-
-    <div class="page-cta">
-      <router-link class="btn primary" to="/download">下载客户端</router-link>
-      <router-link class="btn ghost" to="/guide">使用引导</router-link>
-      <router-link class="btn ghost" to="/contact">联系我们</router-link>
     </div>
   </div>
 </template>
@@ -62,8 +79,26 @@
 <script setup>
 import { computed } from 'vue'
 import { kbConfig } from '@/constants/homeConfig.js'
+import '@/design/site.css'
+import { useSiteReveal } from '@/design/siteReveal.js'
+import AppIcon from '@/design/AppIcon.vue'
+
+useSiteReveal()
 
 const { features } = kbConfig
+
+// 功能图标：与 Home.vue 同一份映射
+const featIconMap = {
+  'AI 助手': 'chat',
+  'Markdown 编辑': 'pen',
+  '图片与文件入库': 'doc',
+  '全文检索': 'search',
+  '科目与标签': 'folder',
+  '间隔复习': 'hourglass',
+  '批注与涂鸦': 'book-open',
+  '多端同步': 'refresh',
+}
+const featIcon = (title) => featIconMap[title] || 'doc'
 
 const showcases = [
   {
@@ -111,43 +146,56 @@ const moreFeatures = computed(() => {
 </script>
 
 <style scoped>
-.features-page { max-width: 1080px; margin: 0 auto; padding: 96px 24px 80px; }
-.page-header { text-align: center; margin-bottom: 48px; }
-.kicker { font-size: 12px; letter-spacing: .18em; color: var(--text2); margin: 0 0 10px; }
-.title { font-size: 36px; font-weight: 800; margin: 0 0 12px; color: var(--text1); }
-.grad {
-  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.desc { color: var(--text2); margin: 0 auto; max-width: 560px; line-height: 1.7; }
+.features-page { background: var(--st-bg); }
 
+/* 场景展示：图文交替 */
 .show-block {
   display: grid;
   grid-template-columns: 1fr 1.15fr;
-  gap: 36px;
+  gap: 56px;
   align-items: center;
-  margin-bottom: 56px;
+  padding: 44px 0;
+  border-top: 1px solid var(--st-line);
 }
 .show-block.flip { direction: rtl; }
 .show-block.flip > * { direction: ltr; }
-
 .show-kicker {
-  font-size: 11px; letter-spacing: .16em; color: var(--brand-1);
-  font-weight: 700; margin: 0 0 8px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+  letter-spacing: 2.5px;
+  color: var(--st-copper);
+  font-weight: 700;
+  margin: 0 0 14px;
 }
-.show-title { font-size: 24px; margin: 0 0 12px; font-weight: 800; }
-.show-desc { margin: 0 0 14px; color: var(--text2); line-height: 1.75; font-size: 14.5px; }
-.show-points {
-  margin: 0; padding-left: 18px; color: var(--text2);
-  font-size: 13.5px; line-height: 1.9;
+.show-kicker .st-num { font-size: 15px; }
+.show-title {
+  font-family: var(--st-serif);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+  margin: 0 0 12px;
 }
+.show-desc { margin: 0 0 18px; color: var(--st-mute); line-height: 1.8; font-size: 15px; }
+.show-points { margin: 0; padding: 0; list-style: none; }
+.show-points li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--st-line);
+  font-size: 14px;
+  color: var(--st-ink2);
+}
+.show-points li:last-child { border-bottom: 1px solid var(--st-line); }
+.show-check { width: 15px !important; height: 15px !important; color: var(--st-copper); }
 
 .show-shot {
-  border-radius: 16px;
+  border-radius: 18px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  background: var(--bg-soft);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, .12);
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  box-shadow: 0 24px 56px rgba(72, 52, 28, .13);
 }
 .show-shot img {
   display: block;
@@ -156,50 +204,71 @@ const moreFeatures = computed(() => {
   vertical-align: middle;
 }
 
-.more-block { margin-top: 8px; }
-.block-title { font-size: 20px; margin: 0 0 16px; }
-.feat-grid {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+/* 更多能力：编号索引 */
+.more-block { padding: 72px 0 8px; }
+.feat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 64px;
 }
-.feat-card {
-  padding: 20px 18px; border-radius: 16px;
-  background: var(--bg-soft); border: 1px solid var(--border);
+.feat-item {
+  display: flex;
+  gap: 18px;
+  padding: 26px 0;
+  border-top: 1px solid var(--st-line);
 }
-.feat-icon { font-size: 24px; margin-bottom: 10px; }
-.feat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.feat-head h3 { font-size: 15px; margin: 0; font-weight: 700; }
-.feat-tag {
-  font-size: 11px; padding: 2px 8px; border-radius: 999px;
-  background: color-mix(in srgb, var(--brand-1) 14%, transparent);
-  color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent);
-}
-.feat-card p { margin: 0; font-size: 13px; color: var(--text2); line-height: 1.7; }
+.feat-no { font-size: 15px; width: 28px; flex: none; padding-top: 5px; }
+.feat-body { min-width: 0; }
+.feat-title { font-size: 17px; font-weight: 700; margin: 0 0 6px; }
+.feat-title .st-tag { margin-left: 8px; vertical-align: 2px; }
+.feat-desc { font-size: 14px; color: var(--st-mute); line-height: 1.75; margin: 0; }
 
-.feat-block { margin-top: 40px; }
-.block-list { margin: 0; padding-left: 18px; color: var(--text2); line-height: 1.9; }
-.block-list b { color: var(--text1); }
+/* 为什么：宣言式 */
+.why-block { padding: 84px 0 8px; text-align: center; }
+.why-block .st-sec-kicker { margin-bottom: 22px; }
+.why-text {
+  font-family: var(--st-serif);
+  font-size: clamp(26px, 3.6vw, 38px);
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 0 auto 44px;
+  max-width: 720px;
+}
+.why-text em { font-style: normal; color: var(--st-copper); }
+.why-list {
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  max-width: 760px;
+  text-align: left;
+}
+.why-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  padding: 18px 4px;
+  border-top: 1px solid var(--st-line);
+}
+.why-list li:last-child { border-bottom: 1px solid var(--st-line); }
+.why-list b { font-size: 16px; flex: none; min-width: 190px; }
+.why-list span { font-size: 14px; color: var(--st-mute); line-height: 1.7; }
 
-.page-cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 48px; }
-.btn {
-  display: inline-flex; align-items: center; padding: 11px 22px;
-  border-radius: 999px; text-decoration: none; font-size: 14px; font-weight: 600;
-  border: 1px solid var(--border); color: var(--text1);
-}
-.btn.primary {
-  background: linear-gradient(135deg, rgba(59,130,246,.3), rgba(37,99,235,.18));
-  border-color: rgba(59,130,246,.55);
-}
-.btn.ghost { background: transparent; }
+.page-cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 64px 0 0; }
 
 @media (max-width: 900px) {
   .show-block,
   .show-block.flip {
     grid-template-columns: 1fr;
     direction: ltr;
-    gap: 18px;
-    margin-bottom: 40px;
+    gap: 24px;
+    padding: 36px 0;
   }
-  .feat-grid { grid-template-columns: 1fr; }
-  .title { font-size: 28px; }
+  .feat-list { grid-template-columns: 1fr; gap: 0; }
+  .feat-no { width: 22px; }
+  .why-list li { flex-direction: column; gap: 4px; }
+  .why-list b { min-width: 0; }
 }
 </style>

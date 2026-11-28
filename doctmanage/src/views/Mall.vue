@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const auth = useAuthStore()
 const points = ref(0)
@@ -24,9 +25,9 @@ const redeem = async () => {
 }
 
 const GOODS = [
-  { id: 1, name: 'AI 助手额度 ×5', desc: '额外 5 次 DeepSeek 智能问答额度', cost: 100, icon: '🤖' },
-  { id: 2, name: '笔记广场置顶 24h', desc: '让你的公开笔记在广场顶部展示一天', cost: 200, icon: '📌' },
-  { id: 3, name: '专属徽章·学霸', desc: '个人主页永久展示「学霸」金色徽章', cost: 500, icon: '🏅' },
+  { id: 1, name: 'AI 助手额度 ×5', desc: '额外 5 次 DeepSeek 智能问答额度', cost: 100, icon: 'bot' },
+  { id: 2, name: '笔记广场置顶 24h', desc: '让你的公开笔记在广场顶部展示一天', cost: 200, icon: 'pin' },
+  { id: 3, name: '专属徽章·学霸', desc: '个人主页永久展示「学霸」徽章', cost: 500, icon: 'award' },
 ]
 
 const load = async () => {
@@ -59,7 +60,7 @@ const exchange = async (g) => {
   try {
     const res = await api.post('/mall/exchange', { goods_id: g.id })
     points.value = res.data.points_left
-    if (res.data.badge) ElMessage.success(`兑换成功！🏅「学霸」徽章已佩戴到你的主页`)
+    if (res.data.badge) ElMessage.success(`兑换成功！「学霸」徽章已佩戴到你的主页`)
     else ElMessage.success(`兑换成功！「${g.name}」已到账（AI 额度 +${res.data.bonus} 次）`)
   } catch (e) {
     ElMessage.error(e.response?.data?.error || '兑换失败')
@@ -99,7 +100,7 @@ onMounted(load)
     <h3 class="section-title">兑换好物</h3>
     <div class="goods-grid">
       <div v-for="g in GOODS" :key="g.id" class="goods-card">
-        <div class="goods-icon">{{ g.icon }}</div>
+        <div class="goods-icon"><AppIcon :name="g.icon" /></div>
         <h4>{{ g.name }}</h4>
         <p>{{ g.desc }}</p>
 
@@ -109,7 +110,7 @@ onMounted(load)
 
     <!-- 兑换码兑换 -->
     <div class="redeem-card">
-      <h3 class="section-title">🎫 兑换码</h3>
+      <h3 class="section-title"><AppIcon name="ticket" /> 兑换码</h3>
       <p class="redeem-tip">输入兑换码领取知屿币（兑换码由管理员发放）</p>
       <div class="redeem-row">
         <input v-model="redeemCode" class="redeem-input" placeholder="请输入兑换码" @keyup.enter="redeem" />
@@ -120,14 +121,14 @@ onMounted(load)
     <!-- 置顶选笔记弹窗 -->
     <div v-if="pickGoods" class="modal-mask" @click.self="pickGoods = null">
       <div class="modal">
-        <h3>📌 选择要置顶的笔记（24h）</h3>
+        <h3><AppIcon name="pin" /> 选择要置顶的笔记（24h）</h3>
         <p class="modal-tip">仅公开笔记可置顶 · 消耗 {{ pickGoods.cost }} 知屿币</p>
         <div v-if="loadingNotes" class="center">加载中…</div>
         <div v-else-if="myNotes.length === 0" class="center empty">你还没有公开笔记，先去发布一篇吧</div>
         <div v-else class="note-pick-list">
           <div v-for="n in myNotes" :key="n.id" class="note-pick" @click="confirmPin(n)">
             <span class="np-title">{{ n.title }}</span>
-            <span class="np-stats">👍{{ n.likes_count }} ⭐{{ n.favorites_count }}</span>
+            <span class="np-stats"><AppIcon name="like" />{{ n.likes_count }} <AppIcon name="star" :filled="true" />{{ n.favorites_count }}</span>
           </div>
         </div>
         <div class="modal-actions">
@@ -161,7 +162,8 @@ onMounted(load)
 .balance-num { font-size: 44px; font-weight: 800; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .balance-label { font-size: 13.5px; color: var(--text2); margin: 4px 0 10px; }
 .balance-tip { font-size: 12.5px; color: var(--text2); margin: 0; }
-.section-title { font-size: 16px; font-weight: 700; margin: 26px 0 14px; color: var(--text1); }
+.section-title { font-size: 16px; font-weight: 700; margin: 26px 0 14px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
+.section-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 /* 兑换码 */
 .redeem-card { margin-top: 6px; padding: 16px; border-radius: 14px; border: 1px dashed var(--border); background: var(--btn-bg); }
 .redeem-card .section-title { margin: 0 0 6px; }
@@ -176,7 +178,8 @@ onMounted(load)
   backdrop-filter: blur(8px); transition: transform .25s, border-color .25s;
 }
 .goods-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
-.goods-icon { font-size: 30px; margin-bottom: 8px; }
+.goods-icon { font-size: 30px; margin-bottom: 8px; display: flex; color: var(--brand-1); }
+.goods-icon .app-ic { width: 30px; height: 30px; }
 .goods-card h4 { margin: 0 0 6px; font-size: 15px; color: var(--text1); }
 .goods-card p { margin: 0 0 14px; font-size: 12.5px; color: var(--text2); line-height: 1.5; }
 .exchange-btn {
@@ -216,7 +219,8 @@ onMounted(load)
 }
 .note-pick:hover { border-color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 6%, transparent); }
 .np-title { flex: 1; font-size: 13.5px; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.np-stats { font-size: 12px; color: var(--text2); flex-shrink: 0; }
+.np-stats { font-size: 12px; color: var(--text2); flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; }
+.np-stats .app-ic { width: 13px; height: 13px; }
 .modal-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
 .cancel { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
 .empty { font-size: 13px; }

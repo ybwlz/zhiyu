@@ -26,7 +26,7 @@
             </div>
             <div v-if="openTypes[g.type]" class="type-items">
               <div v-for="n in g.items" :key="n.id" class="type-item" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
-                <span class="ti-format">{{ n.format && n.format !== 'md' ? '📎' : '' }}</span>
+                <span class="ti-format"><AppIcon v-if="n.format && n.format !== 'md'" name="paperclip" /></span>
                 <span class="ti-title">{{ n.title }}<span v-if="n.origin_id" class="from-square">来自广场</span></span>
               </div>
             </div>
@@ -43,9 +43,9 @@
     <main class="study-main">
       <div class="main-top">
         <div class="top-actions">
-          <button class="act-btn primary" @click="newNote">✏️ 新建笔记</button>
-          <button class="act-btn ai" @click="aiOpen = true">🤖 AI 构建</button>
-          <button class="act-btn" @click="uploadOpen = true">📤 上传</button>
+          <button class="act-btn primary" @click="newNote"><AppIcon name="pen" /> 新建笔记</button>
+          <button class="act-btn ai" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
+          <button class="act-btn" @click="uploadOpen = true"><AppIcon name="upload" /> 上传</button>
         </div>
         <div class="top-links">
           <router-link to="/zhiyu/friends" class="link-btn">关注</router-link>
@@ -75,7 +75,7 @@
             <div class="card-top">
               <span class="fmt-badge" :class="'fmt-' + (n.format || 'md')">{{ fmtLabel(n.format) }}</span>
               <span class="vis-badge" :class="{ pub: n.visibility === 'public' }">{{ n.visibility === 'public' ? '公开' : '私密' }}</span>
-              <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge">📌</span>
+              <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /></span>
               <span v-if="n.price > 0" class="coin-badge">{{ n.price }} 币</span>
               <span v-if="n.preview_only" class="pv-badge">仅预览</span>
             </div>
@@ -83,7 +83,7 @@
             <p class="card-preview">{{ (n.content || '').slice(0, 60).replace(/[#*$`>]/g, '') }}</p>
             <div class="card-foot">
               <span class="card-time">{{ (n.updated_at || '').slice(0, 10) }}</span>
-              <span class="card-room" :class="{ in: roomIds.has(n.id) }" @click.stop="toggleRoom(n)">{{ roomIds.has(n.id) ? '✓ 已在阅览室' : '📖 加入阅览室' }}</span>
+              <span class="card-room" :class="{ in: roomIds.has(n.id) }" @click.stop="toggleRoom(n)"><template v-if="roomIds.has(n.id)">✓ 已在阅览室</template><template v-else><AppIcon name="book-open" /> 加入阅览室</template></span>
               <span class="card-edit" @click.stop="editNote(n.id)">编辑 →</span>
             </div>
           </div>
@@ -93,15 +93,15 @@
 
     <!-- 右键菜单：打开 / 编辑 / 删除（主题风格） -->
     <div v-if="ctxMenu.show" class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
-      <button class="ctx-item" @click="ctxOpen">📄 打开</button>
-      <button class="ctx-item" @click="ctxEdit">✏️ 编辑</button>
-      <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)">🗑 删除</button>
+      <button class="ctx-item" @click="ctxOpen"><AppIcon name="doc" /> 打开</button>
+      <button class="ctx-item" @click="ctxEdit"><AppIcon name="pen" /> 编辑</button>
+      <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)"><AppIcon name="trash" /> 删除</button>
     </div>
 
     <!-- 删除确认（主题风格弹窗） -->
     <div v-if="delOpen" class="modal-mask" @click.self="delOpen = false">
       <div class="modal-card">
-        <div class="modal-title">🗑 删除笔记</div>
+        <div class="modal-title"><AppIcon name="trash" /> 删除笔记</div>
         <p class="modal-desc">确定删除《{{ delTarget?.title }}》吗？将同时清除它的草稿、版本、评论与批注，且<b>不可恢复</b>。</p>
         <div class="modal-actions">
           <button class="modal-btn ghost" @click="delOpen = false">取消</button>
@@ -113,7 +113,7 @@
     <!-- 上传弹窗 -->
     <div v-if="uploadOpen" class="modal-mask" @click.self="uploadOpen = false">
       <div class="modal">
-        <h3>📤 上传笔记</h3>
+        <h3><AppIcon name="upload" /> 上传笔记</h3>
         <p class="modal-tip">支持 Markdown / PDF / PPT / Word / 图片 / 文本（md 自动解析为笔记，其他作为附件）</p>
         <input type="file" multiple class="file-input" @change="onPickFiles" />
         <div v-if="uploadFiles.length" class="file-list">
@@ -145,7 +145,7 @@
     <!-- AI 构建弹窗 -->
     <div v-if="aiOpen" class="modal-mask" @click.self="aiOpen = false">
       <div class="modal wide">
-        <h3>🤖 AI 构建笔记</h3>
+        <h3><AppIcon name="bot" /> AI 构建笔记</h3>
         <div v-if="aiMode === 'draft'">
           <p class="modal-tip">输入主题，AI 基于你的知识库生成一份 Markdown 笔记草稿，预览确认后加入书房。</p>
           <div class="modal-row"><label>主题</label><input v-model="aiTopic" class="modal-input" placeholder="如：二重积分的换序方法" @keyup.enter="aiGenerate" /></div>
@@ -182,10 +182,11 @@
 import api from '@/utils/api.js'
 import { ElMessage } from 'element-plus'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
+import AppIcon from '@/design/AppIcon.vue'
 
 export default {
   name: 'AdminStudy',
-  components: { VisibilitySelect },
+  components: { VisibilitySelect, AppIcon },
   data() {
     return {
       myNotes: [],
@@ -354,7 +355,7 @@ export default {
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
           body: JSON.stringify({ question: `请为「${topic}」写一篇结构清晰的 Markdown 学习笔记：包含标题、概述、重点内容（分点）、公式（LaTeX）与小结。直接输出 Markdown 正文。`, stream: true }),
         })
-        if (!resp.ok) { this.aiGen = '😅 生成失败' }
+        if (!resp.ok) { this.aiGen = '生成失败' }
         else {
           const reader = resp.body.getReader()
           const decoder = new TextDecoder('utf-8')
@@ -371,12 +372,12 @@ export default {
               try {
                 const obj = JSON.parse(line.slice(5).trim())
                 if (obj.delta) this.aiGen += obj.delta
-                else if (obj.error) this.aiGen += '\n😅 ' + obj.error
+                else if (obj.error) this.aiGen += '\n' + obj.error
               } catch (e) { /* 忽略 */ }
             }
           }
         }
-      } catch (e) { this.aiGen = '😅 网络异常：' + e.message }
+      } catch (e) { this.aiGen = '网络异常：' + e.message }
       this.aiBusy = false
     },
     async aiConfirm() {
@@ -513,12 +514,14 @@ export default {
 .type-items { padding-left: 18px; }
 .type-item { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--text2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .type-item:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 6%, transparent); }
-.ti-format { font-size: 11px; }
+.ti-format { font-size: 11px; display: inline-flex; color: var(--text2); }
+.ti-format .app-ic { width: 12px; height: 12px; }
 .ti-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .study-main { flex: 1; padding: 24px 56px 60px; min-width: 0; }
 .main-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
 .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.act-btn { padding: 9px 18px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; transition: all .2s; }
+.act-btn { padding: 9px 18px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; transition: all .2s; display: inline-flex; align-items: center; gap: 5px; }
+.act-btn .app-ic { width: 15px; height: 15px; }
 .act-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); transform: translateY(-1px); }
 .act-btn.primary { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); }
 .act-btn.ai { color: #fff; border-color: transparent; background: linear-gradient(120deg, #6366f1, #8b5cf6); }
@@ -547,7 +550,8 @@ export default {
 .fmt-png, .fmt-jpg { color: #059669; background: #d1fae5; }
 .vis-badge { color: #64748b; background: #e2e8f0; }
 .vis-badge.pub { color: #059669; background: #d1fae5; }
-.pin-badge { color: #d97706; background: #fef3c7; }
+.pin-badge { color: #d97706; background: #fef3c7; display: inline-flex; align-items: center; }
+.pin-badge .app-ic { width: 11px; height: 11px; }
 .coin-badge { color: #b45309; background: #fde68a; }
 .pv-badge { color: #7c3aed; background: #ede9fe; }
 .card-title { font-size: 15px; font-weight: 700; color: var(--text1); margin: 0 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -558,8 +562,9 @@ export default {
 .card-room {
   font-size: 11.5px; color: var(--text2); border: 1px solid var(--border);
   border-radius: 999px; padding: 2px 10px; cursor: pointer; white-space: nowrap;
-  transition: all .15s;
+  transition: all .15s; display: inline-flex; align-items: center; gap: 4px;
 }
+.card-room .app-ic { width: 12px; height: 12px; }
 .card-room:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .card-room.in { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; }
@@ -604,7 +609,9 @@ html[data-theme="starlight"] .vis-select {
   border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px;
   box-shadow: var(--shadow-1); color: var(--text1);
 }
-.modal-title { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+.modal-title { font-size: 16px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+.modal-title .app-ic, .modal h3 .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
+.modal h3 { display: flex; align-items: center; gap: 6px; }
 .modal-desc { font-size: 13.5px; line-height: 1.8; color: var(--text2); margin: 0 0 4px; }
 .ctx-menu {
   position: fixed; z-index: 300; min-width: 150px;
@@ -612,10 +619,11 @@ html[data-theme="starlight"] .vis-select {
   border-radius: 12px; padding: 6px; box-shadow: var(--shadow-1);
 }
 .ctx-item {
-  display: block; width: 100%; text-align: left; padding: 8px 12px;
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 12px;
   border: none; background: transparent; border-radius: 8px;
   font-size: 13.5px; color: var(--text1); cursor: pointer;
 }
+.ctx-item .app-ic { width: 14px; height: 14px; }
 .ctx-item:hover { background: var(--btn-bg); }
 .ctx-item.danger { color: var(--danger, #e45); }
 .ctx-item.danger:hover { background: color-mix(in srgb, var(--danger, #e45) 12%, transparent); }

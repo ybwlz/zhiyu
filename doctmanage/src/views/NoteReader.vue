@@ -16,6 +16,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import ImageViewer from '@/components/ImageViewer.vue'
 import DoodleBall from '@/components/DoodleBall.vue'
 import { setupAnnotation, bindAnnotations, bindAnnGlobal } from '@/utils/annotation.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -739,7 +740,7 @@ const aiSummary = async () => {
     })
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
-      summary.value = err.error === 'AI 额度已用完，可去知屿币商城兑换' ? '⚠️ AI 额度已用完，可去知屿币商城兑换' : '😅 总结失败：' + (err.error || '网络异常')
+      summary.value = err.error === 'AI 额度已用完，可去知屿币商城兑换' ? 'AI 额度已用完，可去知屿币商城兑换' : '总结失败：' + (err.error || '网络异常')
     } else {
       const reader = resp.body.getReader()
       const decoder = new TextDecoder('utf-8')
@@ -756,13 +757,13 @@ const aiSummary = async () => {
           try {
             const obj = JSON.parse(line.slice(5).trim())
             if (obj.delta) summary.value += obj.delta
-            else if (obj.error) summary.value += '\n😅 ' + obj.error
+            else if (obj.error) summary.value += '\n' + obj.error
           } catch (e) { /* 忽略 */ }
         }
       }
     }
   } catch (e) {
-    summary.value = '😅 网络异常：' + e.message
+    summary.value = '网络异常：' + e.message
   }
   summaryLoading.value = false
 }
@@ -827,7 +828,7 @@ const sendFriendReq = async () => {
       </aside>
 
       <article class="reader-card">
-        <button class="immersive-btn" :class="{ on: immersive }" @click="toggleImmersive" data-tip="沉浸">⛶</button>
+        <button class="immersive-btn" :class="{ on: immersive }" @click="toggleImmersive" data-tip="沉浸"><AppIcon name="maximize" /></button>
         <div class="reader-head">
           <h1 class="reader-title">{{ doc.title }}</h1>
           <div class="reader-meta">
@@ -847,21 +848,21 @@ const sendFriendReq = async () => {
         <!-- 互动条 -->
         <div class="action-bar">
           <button class="act-btn" :class="{ on: interact.liked }" @click="toggleLike">
-            👍 {{ doc.likes_count }}
+            <AppIcon name="like" /> {{ doc.likes_count }}
           </button>
           <button class="act-btn" :class="{ on: interact.favorited }" @click="toggleFav">
-            ⭐ {{ doc.favorites_count }}
+            <AppIcon name="star" :filled="interact.favorited" /> {{ doc.favorites_count }}
           </button>
           <button class="act-btn" :class="{ on: interact.shared }" @click="share">↗ 转发</button>
-          <button class="act-btn" @click="download">⬇ 下载 {{ doc.downloads_count }}</button>
-          <a v-if="doc.attachment" class="act-btn att-link" :href="'/uploads/' + doc.attachment" target="_blank" rel="noopener">📎 附件</a>
-          <button class="act-btn" :class="{ on: summaryOpen }" @click="aiSummary">🤖 AI 总结</button>
+          <button class="act-btn" @click="download"><AppIcon name="download" /> 下载 {{ doc.downloads_count }}</button>
+          <a v-if="doc.attachment" class="act-btn att-link" :href="'/uploads/' + doc.attachment" target="_blank" rel="noopener"><AppIcon name="paperclip" /> 附件</a>
+          <button class="act-btn" :class="{ on: summaryOpen }" @click="aiSummary"><AppIcon name="bot" /> AI 总结</button>
         </div>
 
         <!-- AI 总结面板 -->
         <div v-if="summaryOpen" class="summary-panel">
           <div class="summary-head">
-            <span>🤖 AI 总结</span>
+            <span><AppIcon name="bot" /> AI 总结</span>
             <span v-if="summaryLoading" class="summary-loading">生成中…</span>
             <span class="anchor-x" @click="summaryOpen = false">✕</span>
           </div>
@@ -877,7 +878,7 @@ const sendFriendReq = async () => {
             <div class="author-info">
               <div class="author-name" @click="goUser(author.public_id || author.id)">
                 {{ author.nickname || author.username }}
-                <span v-if="author.badge === 'scholar'" class="badge-gold">🏅 学霸</span>
+                <span v-if="author.badge === 'scholar'" class="badge-gold"><AppIcon name="award" /> 学霸</span>
                 <span class="author-uid">@{{ author.username }}</span>
               </div>
               <div class="author-bio">{{ author.bio || '这个人很懒，什么也没写' }}</div>
@@ -886,7 +887,7 @@ const sendFriendReq = async () => {
           <div class="author-right">
             <button v-if="auth.isLogin && auth.user?.id !== author.id && !friendState" class="fr-btn" @click="sendFriendReq">＋ 加好友</button>
             <span v-else-if="friendState === '好友'" class="fr-state">✓ 已是好友</span>
-            <span v-else-if="friendState === '申请中'" class="fr-state">⏳ 申请中</span>
+            <span v-else-if="friendState === '申请中'" class="fr-state"><AppIcon name="hourglass" /> 申请中</span>
           </div>
           <div v-if="authorNotes.length" class="author-notes">
             <span class="an-label">TA 的其他笔记：</span>
@@ -897,7 +898,7 @@ const sendFriendReq = async () => {
         <!-- 主题评分 -->
         <div class="rate-section">
           <div class="rate-bar">
-            <button class="rate-btn" @click="openRate">⭐ 主题评分</button>
+            <button class="rate-btn" @click="openRate"><AppIcon name="star" /> 主题评分</button>
             <span class="rate-count">{{ rating.count }} 人已评分</span>
           </div>
           <div v-if="rating.count > 0" class="rate-stats">
@@ -940,13 +941,13 @@ const sendFriendReq = async () => {
         <!-- 评论区 -->
         <div class="comment-box">
           <h3 class="comment-title">评论（{{ doc.comments_count }}）</h3>
-          <div v-if="commentAnchor" class="comment-anchor" @click="scrollToAnchorText(commentAnchor)">📍 评论段落：{{ commentAnchor }} <span class="anchor-x" @click.stop="commentAnchor = ''">✕</span></div>
+          <div v-if="commentAnchor" class="comment-anchor" @click="scrollToAnchorText(commentAnchor)"><AppIcon name="pin" /> 评论段落：{{ commentAnchor }} <span class="anchor-x" @click.stop="commentAnchor = ''">✕</span></div>
           <div v-if="replyTarget" class="reply-banner">
             ↪ 回复 <b>@{{ replyTarget.nickname || replyTarget.username }}</b> <span class="anchor-x" @click="cancelReply">✕</span>
           </div>
           <div class="comment-input-row">
             <div class="emoji-wrap">
-              <button class="anchor-btn" data-tip="插入表情" @click="emojiOpen = !emojiOpen">😊</button>
+              <button class="anchor-btn" data-tip="插入表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
               <Transition name="bell-panel">
                 <div v-if="emojiOpen" class="emoji-panel">
                   <button v-for="e in emojis" :key="e" class="emoji-item" @click="insertEmoji(e)">{{ e }}</button>
@@ -963,7 +964,7 @@ const sendFriendReq = async () => {
               <span v-else>{{ (c.nickname || c.username || '?').slice(0, 1) }}</span>
             </span>
             <div class="c-body">
-              <div v-if="c.anchor" class="c-anchor" @click="scrollToAnchorText(c.anchor)">📍 {{ c.anchor }}</div>
+              <div v-if="c.anchor" class="c-anchor" @click="scrollToAnchorText(c.anchor)"><AppIcon name="pin" /> {{ c.anchor }}</div>
               <div class="c-meta">
                 <span class="c-name" @click="goUser(c.user_public_id || c.user_id)">{{ c.nickname || c.username }}</span>
                 <span v-if="c.parent_id" class="c-reply-to">回复 @{{ c.parent_nickname || c.parent_username }}</span>
@@ -993,7 +994,7 @@ const sendFriendReq = async () => {
 
       <!-- 右栏：阅读大纲 -->
       <aside class="nr-side nr-right">
-        <div class="nr-side-head"><span class="nr-side-title">📑 大纲</span></div>
+        <div class="nr-side-head"><span class="nr-side-title"><AppIcon name="list" /> 大纲</span></div>
         <div class="nr-outline">
           <div
             v-for="h in outline" :key="h.id"
@@ -1108,7 +1109,8 @@ const sendFriendReq = async () => {
   box-shadow: var(--shadow-1);
 }
 .nr-side-head { margin-bottom: 4px; }
-.nr-side-title { font-size: 13.5px; font-weight: 700; color: var(--text1); }
+.nr-side-title { font-size: 13.5px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
+.nr-side-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
 .nr-side-sub { font-size: 11.5px; color: var(--text2); margin: 10px 0 6px; font-weight: 600; }
 .nr-author {
   display: flex; align-items: center; gap: 8px; cursor: pointer;
@@ -1216,8 +1218,9 @@ const sendFriendReq = async () => {
   padding: 9px 18px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 13.5px; cursor: pointer;
-  transition: all .2s;
+  transition: all .2s; display: inline-flex; align-items: center; gap: 5px;
 }
+.act-btn .app-ic { width: 15px; height: 15px; }
 .act-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 /* 附件下载按钮（<a> 伪装成按钮） */
 .act-btn.att-link {
@@ -1289,7 +1292,8 @@ const sendFriendReq = async () => {
   cursor: pointer; flex-shrink: 0;
 }
 .author-name { font-size: 15px; font-weight: 700; color: var(--text1); cursor: pointer; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.badge-gold { font-size: 11.5px; background: linear-gradient(120deg, #f59e0b, #fbbf24); color: #fff; padding: 1px 8px; border-radius: 999px; }
+.badge-gold { font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent); padding: 1px 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 3px; }
+.badge-gold .app-ic { width: 12px; height: 12px; }
 .author-uid { font-size: 12px; color: var(--text2); font-weight: 400; }
 .author-bio { font-size: 12.5px; color: var(--text2); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
 .author-right { flex-shrink: 0; }
@@ -1328,7 +1332,8 @@ const sendFriendReq = async () => {
 /* ── 主题评分 ── */
 .rate-section { margin-top: 40px; }
 .rate-bar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 16px; }
-.rate-btn { border: none; background: none; color: var(--text1); font-size: 14.5px; font-weight: 600; padding: 6px 4px; cursor: pointer; }
+.rate-btn { border: none; background: none; color: var(--text1); font-size: 14.5px; font-weight: 600; padding: 6px 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.rate-btn .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
 .rate-btn:hover { color: var(--brand-1); }
 .rate-count { color: var(--text2); font-size: 13px; }
 .rate-stats { display: flex; gap: 26px; align-items: stretch; border-top: 1px solid var(--border); padding-top: 18px; flex-wrap: wrap; }
@@ -1433,10 +1438,14 @@ const sendFriendReq = async () => {
 .anchor-btn {
   width: 40px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--btn-bg);
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text2);
   font-size: 16px; cursor: pointer; transition: all .2s;
 }
+.anchor-btn .app-ic { width: 18px; height: 18px; }
 .anchor-btn:hover { border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); transform: scale(1.05); }
+.comment-anchor .app-ic, .c-anchor .app-ic { width: 13px; height: 13px; }
 .c-anchor {
+  display: inline-flex; align-items: center; gap: 4px;
   font-size: 12px; color: var(--brand-1);
   background: color-mix(in srgb, var(--brand-1) 8%, transparent);
   border-radius: 8px; padding: 3px 10px;

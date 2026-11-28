@@ -56,7 +56,7 @@
             <div class="a-foot">
               <span class="a-time">{{ timeAgo(a.created_at) }}</span>
               <button class="a-like" :class="{ on: liked[a.id] }" type="button" @click="toggleLike(a)">
-                👍 {{ a.likes_count || 0 }}
+                <AppIcon name="like" /> {{ a.likes_count || 0 }}
               </button>
             </div>
           </div>
@@ -83,6 +83,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -270,7 +271,9 @@ onMounted(load)
 .a-like {
   border: 1px solid var(--border); background: transparent; color: var(--text2);
   border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px;
 }
+.a-like .app-ic { width: 14px; height: 14px; }
 .a-like.on { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
 
 .empty { text-align: center; color: var(--text2); padding: 28px 10px; font-size: 13px; }

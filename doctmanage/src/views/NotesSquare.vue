@@ -43,25 +43,25 @@
       <!-- ── 左栏：科目导航 + 快捷入口 ── -->
       <aside class="sq-left">
         <div class="panel">
-          <div class="panel-title">📂 科目导航</div>
+          <div class="panel-title"><AppIcon name="folder" /> 科目导航</div>
           <div class="cat-list">
-            <div class="cat-item" :class="{ on: typeFilter === '' }" @click="setType('')">🌐 全部笔记</div>
+            <div class="cat-item" :class="{ on: typeFilter === '' }" @click="setType('')"><AppIcon name="globe" /> 全部笔记</div>
             <div v-for="t in types" :key="t" class="cat-item" :class="{ on: typeFilter === t }" @click="setType(t)">{{ t }}</div>
           </div>
         </div>
         <div class="panel">
-          <div class="panel-title">🔀 排序方式</div>
+          <div class="panel-title"><AppIcon name="shuffle" /> 排序方式</div>
           <div class="cat-list">
-            <div class="cat-item" :class="{ on: sortBy === 'new' }" @click="sortBy = 'new'">🕐 最新发布</div>
-            <div class="cat-item" :class="{ on: sortBy === 'hot' }" @click="sortBy = 'hot'">🔥 最热笔记</div>
-            <div class="cat-item" :class="{ on: sortBy === 'fav' }" @click="sortBy = 'fav'">⭐ 我的收藏</div>
+            <div class="cat-item" :class="{ on: sortBy === 'new' }" @click="sortBy = 'new'"><AppIcon name="clock" /> 最新发布</div>
+            <div class="cat-item" :class="{ on: sortBy === 'hot' }" @click="sortBy = 'hot'"><AppIcon name="flame" /> 最热笔记</div>
+            <div class="cat-item" :class="{ on: sortBy === 'fav' }" @click="sortBy = 'fav'"><AppIcon name="star" /> 我的收藏</div>
           </div>
         </div>
         <div class="panel">
-          <div class="panel-title">🧭 快捷入口</div>
+          <div class="panel-title"><AppIcon name="compass" /> 快捷入口</div>
           <div class="cat-list">
-            <div class="cat-item" @click="$router.push('/zhiyu/admin')">🏠 我的书房</div>
-            <div class="cat-item" @click="$router.push('/zhiyu/edit')">✍️ 发布笔记</div>
+            <div class="cat-item" @click="$router.push('/zhiyu/admin')"><AppIcon name="home" /> 我的书房</div>
+            <div class="cat-item" @click="$router.push('/zhiyu/edit')"><AppIcon name="pen" /> 发布笔记</div>
           </div>
         </div>
       </aside>
@@ -81,10 +81,10 @@
               <div class="row-author">
                 <span class="row-author-name" @click="goUser(n.author_public_id || n.user_id)">{{ n.author_nickname || n.author_username || '系统' }}</span>
                 <span class="type-badge">{{ n.type }}</span>
-                <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge">📌</span>
-                <span v-if="n.price > 0" class="coin-badge">💎 {{ n.price }}</span>
-                <span v-if="n.preview_only" class="pv-badge">🔒 仅预览</span>
-                <span v-if="n.downloadable === 0" class="no-dl">📵 不可下载</span>
+                <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /></span>
+                <span v-if="n.price > 0" class="coin-badge"><AppIcon name="gem" /> {{ n.price }}</span>
+                <span v-if="n.preview_only" class="pv-badge"><AppIcon name="lock" /> 仅预览</span>
+                <span v-if="n.downloadable === 0" class="no-dl"><AppIcon name="ban" /> 不可下载</span>
                 <span class="row-time">{{ timeAgo(n.updated_at) }}</span>
               </div>
               <h3 class="row-title" @click="openNote(n.public_id || n.id)">{{ n.title }}</h3>
@@ -94,15 +94,16 @@
               </div>
               <div class="row-actions">
                 <button class="fa-btn" :class="{ on: liked[n.id] }" @click="toggleLike(n)">
-                  {{ liked[n.id] ? '❤️' : '🤍' }} {{ n.likes_count || 0 }}
+                  <AppIcon name="heart" :filled="liked[n.id]" /> {{ n.likes_count || 0 }}
                 </button>
                 <button class="fa-btn" :class="{ on: faved[n.id] }" @click="toggleFav(n)">
-                  {{ faved[n.id] ? '⭐' : '☆' }} {{ (n.favorites_count || 0) + (faved[n.id] ? 1 : 0) }}
+                  <AppIcon name="star" :filled="faved[n.id]" /> {{ (n.favorites_count || 0) + (faved[n.id] ? 1 : 0) }}
                 </button>
-                <button class="fa-btn" @click="openNoteComment(n.public_id || n.id)">💬 {{ n.comments_count || 0 }}</button>
-                <button class="fa-btn" @click="downloadNote(n)">⬇ {{ n.downloads_count || 0 }}</button>
+                <button class="fa-btn" @click="openNoteComment(n.public_id || n.id)"><AppIcon name="chat" /> {{ n.comments_count || 0 }}</button>
+                <button class="fa-btn" @click="downloadNote(n)"><AppIcon name="download" /> {{ n.downloads_count || 0 }}</button>
                 <button class="fa-btn add" :class="{ in: isCollected(n) }" :data-tip="isCollected(n) ? '已在你的书房（归你所有，可编辑）' : '加入书房（复制一份归你所有）'" @click="toggleCollect(n)">
-                  {{ isCollected(n) ? '✓ 已在书房' : '📥 加入书房' }}
+                  <template v-if="isCollected(n)"><AppIcon name="check" /> 已在书房</template>
+                  <template v-else><AppIcon name="download" /> 加入书房</template>
                 </button>
               </div>
             </div>
@@ -117,16 +118,16 @@
       <!-- ── 右栏：热门榜 / 最新 / 社区数据 ── -->
       <aside class="sq-right">
         <div class="panel">
-          <div class="panel-title">🔥 热门榜</div>
+          <div class="panel-title"><AppIcon name="flame" /> 热门榜</div>
           <div v-for="(n, i) in hotNotes" :key="n.id" class="rank-item" @click="openNote(n.public_id || n.id)">
             <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
-            <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge">📌</span>
+            <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /></span>
             <span class="rank-title">{{ n.title }}</span>
-            <span class="rank-meta">👍 {{ n.likes_count || 0 }}</span>
+            <span class="rank-meta"><AppIcon name="like" /> {{ n.likes_count || 0 }}</span>
           </div>
         </div>
         <div class="panel">
-          <div class="panel-title">✨ 最新收录</div>
+          <div class="panel-title"><AppIcon name="sparkles" /> 最新收录</div>
           <div v-for="n in recentNotes" :key="n.id" class="rank-item" @click="openNote(n.public_id || n.id)">
             <span class="rank-dot"></span>
             <span class="rank-title">{{ n.title }}</span>
@@ -134,7 +135,7 @@
           </div>
         </div>
         <div class="panel">
-          <div class="panel-title">📊 社区数据</div>
+          <div class="panel-title"><AppIcon name="chart" /> 社区数据</div>
           <div class="stat-grid">
             <div class="stat-cell"><b>{{ comm.notes }}</b><span>篇笔记</span></div>
             <div class="stat-cell"><b>{{ comm.likes }}</b><span>次点赞</span></div>
@@ -150,9 +151,11 @@
 <script>
 import api from '@/utils/api.js'
 import { cleanText } from '@/utils/mdText.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 export default {
   name: 'NotesSquareFeed',
+  components: { AppIcon },
   data() {
     return {
       notes: [], loading: true, search: '', typeFilter: '',
@@ -480,7 +483,9 @@ export default {
 
 .panel { display: flex; flex-direction: column; }
 .panel + .panel { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(130, 134, 162, 0.14); }
-.panel-title { font-size: 13px; font-weight: 700; color: var(--text1); margin-bottom: 10px; }
+.panel-title { font-size: 13px; font-weight: 700; color: var(--text1); margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+.panel-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
+.cat-item .app-ic { width: 14px; height: 14px; }
 .cat-list { display: flex; flex-direction: column; gap: 2px; }
 .cat-item {
   padding: 8px 10px; border-radius: 9px; font-size: 13px; color: var(--text2);
@@ -498,7 +503,8 @@ export default {
 .rank-no.top { background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); color: #fff; }
 .rank-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-1); opacity: .6; flex-shrink: 0; }
 .rank-title { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.rank-meta { font-size: 11px; color: var(--text2); flex-shrink: 0; }
+.rank-meta { font-size: 11px; color: var(--text2); flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; }
+.rank-meta .app-ic { width: 12px; height: 12px; }
 
 .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .stat-cell {
@@ -523,10 +529,11 @@ export default {
 .row-author-name { font-size: 14.5px; font-weight: 700; color: var(--text1); cursor: pointer; }
 .row-author-name:hover { color: var(--brand-1); }
 .type-badge { color: #6366f1; background: #eef2ff; border-radius: 999px; padding: 0 8px; font-size: 10.5px; }
-.pin-badge { color: #d97706; background: #fef3c7; border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
-.coin-badge { color: #b45309; background: #fde68a; border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
-.pv-badge { color: #7c3aed; background: #ede9fe; border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
-.no-dl { color: #dc2626; background: #fee2e2; border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
+.pin-badge { color: #d97706; background: #fef3c7; border-radius: 999px; padding: 0 6px; font-size: 10.5px; display: inline-flex; align-items: center; gap: 3px; }
+.pin-badge .app-ic, .coin-badge .app-ic, .pv-badge .app-ic, .no-dl .app-ic { width: 11px; height: 11px; }
+.coin-badge { color: #b45309; background: #fde68a; border-radius: 999px; padding: 0 6px; font-size: 10.5px; display: inline-flex; align-items: center; gap: 3px; }
+.pv-badge { color: #7c3aed; background: #ede9fe; border-radius: 999px; padding: 0 6px; font-size: 10.5px; display: inline-flex; align-items: center; gap: 3px; }
+.no-dl { color: #dc2626; background: #fee2e2; border-radius: 999px; padding: 0 6px; font-size: 10.5px; display: inline-flex; align-items: center; gap: 3px; }
 .row-time { color: var(--text2); font-size: 12px; margin-left: auto; white-space: nowrap; }
 .row-title { font-size: 19px; font-weight: 800; color: var(--text1); margin: 0 0 6px; cursor: pointer; line-height: 1.5; }
 .row-title:hover { color: var(--brand-1); }
@@ -534,7 +541,8 @@ export default {
 .row-imgs { display: flex; flex-wrap: nowrap; gap: 8px; margin: 2px 0 12px; cursor: pointer; overflow: hidden; }
 .row-imgs img { width: 148px; height: 100px; object-fit: cover; border-radius: 8px; flex-shrink: 0; display: block; background: var(--btn-bg); }
 .row-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.fa-btn { border: none; background: none; color: var(--text2); font-size: 12.5px; padding: 6px 10px; border-radius: 999px; cursor: pointer; transition: all .15s; }
+.fa-btn { border: none; background: none; color: var(--text2); font-size: 12.5px; padding: 6px 10px; border-radius: 999px; cursor: pointer; transition: all .15s; display: inline-flex; align-items: center; gap: 4px; }
+.fa-btn .app-ic { width: 14px; height: 14px; }
 .fa-btn:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); color: var(--brand-1); transform: translateY(-1px); }
 .fa-btn.on { color: #e11d48; }
 .fa-btn.add { border: none; color: var(--brand-1); font-weight: 600; }

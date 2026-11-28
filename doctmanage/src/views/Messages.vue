@@ -2,7 +2,7 @@
   <div class="msg-page" :class="{ chatting: !!active || !!activeGroup }">
     <div class="msg-list">
       <div class="msg-list-head">
-        <span class="head-title">💬 私信</span>
+        <span class="head-title"><AppIcon name="chat" /> 私信</span>
         <span class="head-acts">
           <button class="head-btn" data-tip="创建群聊" @click="openGroupModal">＋ 建群</button>
           <span class="head-sub">{{ convs.length + groups.length }} 会话</span>
@@ -11,7 +11,7 @@
 
       <!-- AI 助手（官方账号，默认置顶会话） -->
       <div v-if="aiInfo" class="msg-item ai" :class="{ on: !activeGroup && active === (aiInfo.public_id || aiInfo.id) }" @click="openConv(aiInfo.public_id || aiInfo.id)">
-        <div class="m-avatar ai-avatar">🤖</div>
+        <div class="m-avatar ai-avatar"><AppIcon name="bot" /></div>
         <div class="m-info">
           <div class="m-top"><span class="m-name">{{ aiInfo.nickname || 'AI 助手' }}</span><span class="m-time">官方账号</span></div>
           <div class="m-last">随时问我问题，对话会一直保留</div>
@@ -22,7 +22,7 @@
       <template v-if="groups.length">
         <div class="list-divider">群聊 · {{ groups.length }}</div>
         <div v-for="g in groups" :key="g.id" class="msg-item" :class="{ on: activeGroup === g.id }" @click="openGroup(g.id)">
-          <div class="m-avatar group-avatar">👥</div>
+          <div class="m-avatar group-avatar"><AppIcon name="users" /></div>
           <div class="m-info">
             <div class="m-top"><span class="m-name">{{ g.name }}</span><span class="m-time">{{ g.member_count }} 人</span></div>
             <div class="m-last">{{ g.last_content || '群聊已创建' }}</div>
@@ -50,8 +50,8 @@
       </template>
 
       <div v-if="!convs.length && !groups.length" class="center empty">
-        <div class="empty-emoji">💌</div>
-        还没有会话<br /><span class="sub">在别人主页点「✉️ 私信」即可开聊</span>
+        <div class="empty-emoji"><AppIcon name="mail" /></div>
+        还没有会话<br /><span class="sub">在别人主页点「私信」即可开聊</span>
       </div>
     </div>
 
@@ -61,7 +61,7 @@
         <div class="chat-head">
           <button class="chat-back" data-tip="返回列表" @click="backToList">←</button>
           <div class="ch-user">
-            <span class="ch-avatar group-avatar">👥</span>
+            <span class="ch-avatar group-avatar"><AppIcon name="users" /></span>
             <div class="ch-txt">
               <div class="ch-name">{{ gName }}</div>
               <div class="ch-id">{{ gMembers.length }} 位成员</div>
@@ -69,7 +69,7 @@
           </div>
         </div>
         <div class="chat-body" ref="gBody">
-          <div v-if="!gMsgs.length" class="center empty"><div class="empty-emoji">👋</div>群聊刚建立，说句话吧</div>
+          <div v-if="!gMsgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>群聊刚建立，说句话吧</div>
           <template v-for="(m, i) in gMsgs" :key="m.id">
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
             <div class="chat-row" :class="{ mine: m.sender_id === meId }">
@@ -87,7 +87,7 @@
       <!-- 私聊会话 -->
       <template v-else>
         <div v-if="!peer" class="center empty big">
-          <div class="empty-emoji">💬</div>
+          <div class="empty-emoji"><AppIcon name="chat" /></div>
           选择左侧会话开始聊天
         </div>
         <template v-else>
@@ -103,10 +103,10 @@
                 <div class="ch-id">@{{ peer.username }}</div>
               </div>
             </div>
-            <button class="ch-clear" data-tip="清空聊天记录" @click="clearOpen = true">🗑</button>
+            <button class="ch-clear" data-tip="清空聊天记录" @click="clearOpen = true"><AppIcon name="trash" /></button>
           </div>
           <div class="chat-body" ref="chatBody">
-            <div v-if="!msgs.length" class="center empty"><div class="empty-emoji">👋</div>还没有消息，打个招呼吧</div>
+            <div v-if="!msgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>还没有消息，打个招呼吧</div>
             <template v-for="(m, i) in msgs" :key="m.id">
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div class="chat-row" :class="{ mine: m.mine }">
@@ -147,7 +147,7 @@
     <!-- 清空聊天记录弹窗 -->
     <div v-if="clearOpen" class="g-modal" @click.self="clearOpen = false">
       <div class="g-dialog g-clear-dialog">
-        <h3>🗑 清空聊天记录</h3>
+        <h3><AppIcon name="trash" /> 清空聊天记录</h3>
         <p class="g-clear-tip">确定清空与「{{ (peer && (peer.nickname || peer.username)) || '对方' }}」的聊天记录吗？此操作不可恢复。</p>
         <div class="g-foot">
           <button class="g-cancel" @click="clearOpen = false">取消</button>
@@ -162,9 +162,11 @@
 import api from '@/utils/api.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/design/AppIcon.vue'
 
 export default {
   name: 'Messages',
+  components: { AppIcon },
   data() {
     return {
       convs: [],
@@ -397,7 +399,8 @@ export default {
   display: flex; align-items: center; justify-content: space-between;
   background: transparent;
 }
-.head-title { font-size: 15px; font-weight: 800; color: var(--text1); }
+.head-title { font-size: 15px; font-weight: 800; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
+.head-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .head-acts { display: flex; align-items: center; gap: 10px; }
 .head-sub { font-size: 11.5px; font-weight: 500; color: var(--text2); }
 .head-btn {
@@ -428,6 +431,7 @@ export default {
 }
 .m-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .ai-avatar { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 20px; }
+.ai-avatar .app-ic, .group-avatar .app-ic { width: 20px; height: 20px; }
 .group-avatar { background: linear-gradient(135deg, #10b981, #38bdf8); color: #fff; font-size: 18px; }
 .m-badge {
   position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px;
@@ -478,7 +482,9 @@ export default {
 .ch-clear {
   padding: 6px 10px; border-radius: 999px; cursor: pointer;
   border: none; background: transparent; color: var(--text2); font-size: 15px; transition: background .18s;
+  display: inline-flex; align-items: center; justify-content: center;
 }
+.ch-clear .app-ic { width: 15px; height: 15px; }
 .ch-clear:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); }
 /* 清空聊天记录弹窗 */
 .g-clear-dialog { max-width: 340px; }
@@ -532,7 +538,8 @@ export default {
 
 .center.empty { text-align: center; color: var(--text2); font-size: 13px; padding: 40px 16px; line-height: 1.8; }
 .center.empty.big { font-size: 14px; padding: 80px 16px; }
-.empty-emoji { font-size: 34px; margin-bottom: 8px; }
+.empty-emoji { font-size: 34px; margin-bottom: 8px; display: flex; justify-content: center; color: var(--text2); opacity: .7; }
+.empty-emoji .app-ic { width: 34px; height: 34px; }
 .center.empty .sub { font-size: 12px; color: var(--text2); opacity: .75; }
 
 /* 建群弹窗 */

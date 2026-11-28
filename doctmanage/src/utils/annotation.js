@@ -28,7 +28,7 @@ export function setupAnnotation(md) {
           return '<div class="ann-block" data-ann-id="' + id + '">'
             + '<div class="ann-badge" data-ann-toggle></div>'
             + '<textarea class="ann-body" rows="3" spellcheck="false" placeholder="输入批注内容…"></textarea>'
-            + '<div class="ann-foot"><button class="ann-mv" data-ann-mv="up" title="上移">↑</button><button class="ann-mv" data-ann-mv="down" title="下移">↓</button><button class="ann-img" data-ann-img>🖼 图片</button><button class="ann-del" data-ann-del>🗑 删除批注</button></div>'
+            + '<div class="ann-foot"><button class="ann-mv" data-ann-mv="up" title="上移">↑</button><button class="ann-mv" data-ann-mv="down" title="下移">↓</button><button class="ann-img" data-ann-img>图片</button><button class="ann-del" data-ann-del>删除批注</button></div>'
             + '</div>'
         }
         // 旧格式：内容渲染进 div（兼容）
@@ -40,7 +40,7 @@ export function setupAnnotation(md) {
       const isNew = !!_annOpenId
       _annOpenId = ''
       if (isNew) return ''
-      return '</div><div class="ann-foot"><button class="ann-del" data-ann-del>🗑 删除批注</button></div></div>'
+      return '</div><div class="ann-foot"><button class="ann-del" data-ann-del>删除批注</button></div></div>'
     },
   })
 }

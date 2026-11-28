@@ -182,17 +182,17 @@ const ctxActions = computed(() => {
   const acts = []
   // 阅览室只放书房里选进来的笔记：这里只有移出 + 打开
   if (roomIds.value.has(doc.id)) {
-    acts.push({ label: '📤 移出阅览室', fn: moveOutRoom })
+    acts.push({ icon: 'upload', label: '移出阅览室', fn: moveOutRoom })
   }
   // 自己的笔记：移至文件夹（平铺，子文件夹标「父 / 子」）
   if (isMyDoc(doc)) {
     for (const f of folderFlat.value) {
       if (doc.folder_id === f.id) continue
-      acts.push({ label: '📁 移至「' + folderPathName(f) + '」', fn: () => moveDocToFolder(doc, f.id) })
+      acts.push({ icon: 'folder', label: '移至「' + folderPathName(f) + '」', fn: () => moveDocToFolder(doc, f.id) })
     }
-    if (doc.folder_id) acts.push({ label: '📁 移出文件夹', fn: () => moveDocToFolder(doc, null) })
+    if (doc.folder_id) acts.push({ icon: 'folder', label: '移出文件夹', fn: () => moveDocToFolder(doc, null) })
   }
-  acts.push({ label: '🔗 打开笔记', fn: () => { selectDoc(doc); closeCtxMenu() } })
+  acts.push({ icon: 'link', label: '打开笔记', fn: () => { selectDoc(doc); closeCtxMenu() } })
   return acts
 })
 
@@ -1196,7 +1196,7 @@ const nextDoc = computed(() => {
                   <span v-html="highlightTitle(item.title)"></span>
                   <span v-if="item.origin_id" class="from-square">来自广场</span>
                   <span v-if="item.format && item.format !== 'md'" class="dl-fmt">{{ item.format.toUpperCase() }}</span>
-                  <span v-if="roomIds.has(item.id)" class="dl-room">📖</span>
+                  <span v-if="roomIds.has(item.id)" class="dl-room"><AppIcon name="book-open" /></span>
                 </div>
               </div>
             </div>
@@ -1215,13 +1215,13 @@ const nextDoc = computed(() => {
           <div class="doc-container">
             <article class="doc-card">
               <div class="doc-tools" v-if="currentDoc">
-                <a v-if="currentDoc.attachment" class="att-link" :href="'/uploads/' + currentDoc.attachment" target="_blank" rel="noopener">📎 附件</a>
-                <button v-if="isMyDoc(currentDoc) || auth.user?.role === 'admin'" class="tool-btn" @click="editCurrent">✏️ 编辑此页</button>
-                <button class="immersive-btn" :class="{ on: immersive }" @click="toggleImmersive" data-tip="沉浸">⛶</button>
+                <a v-if="currentDoc.attachment" class="att-link" :href="'/uploads/' + currentDoc.attachment" target="_blank" rel="noopener"><AppIcon name="paperclip" /> 附件</a>
+                <button v-if="isMyDoc(currentDoc) || auth.user?.role === 'admin'" class="tool-btn" @click="editCurrent"><AppIcon name="pen" /> 编辑此页</button>
+                <button class="immersive-btn" :class="{ on: immersive }" @click="toggleImmersive" data-tip="沉浸"><AppIcon name="maximize" /></button>
               </div>
               <div v-if="aiPreview" class="ai-preview-bar">
                 <div class="ai-preview-info">
-                  <b>🤖 AI 修改预览</b>
+                  <b><AppIcon name="bot" /> AI 修改预览</b>
                   <span>下面是 AI 修改后的内容（尚未保存），确认无误后点「应用修改」</span>
                 </div>
                 <div class="ai-preview-actions">
@@ -1230,15 +1230,15 @@ const nextDoc = computed(() => {
                 </div>
               </div>
               <div v-if="docLoading" class="doc-loading">加载中…</div>
-              <div v-else-if="!currentDoc" class="doc-empty">{{ auth.isLogin ? '📖 从左侧列表选择一篇笔记开始阅读' : '🔑 请先登录后使用阅览室' }}</div>
+              <div v-else-if="!currentDoc" class="doc-empty"><template v-if="auth.isLogin"><AppIcon name="book-open" /> 从左侧列表选择一篇笔记开始阅读</template><template v-else><AppIcon name="lock" /> 请先登录后使用阅览室</template></div>
               <div v-else class="markdown-body" v-html="rendered" @click="onContentClick"></div>
               <!-- 附件：上传的文件（PDF/Office 等）可下载 -->
               <div v-if="currentDoc && currentDoc.attachment" class="doc-attachment">
-                <a :href="'/uploads/' + currentDoc.attachment" download class="att-link">📎 下载附件</a>
+                <a :href="'/uploads/' + currentDoc.attachment" download class="att-link"><AppIcon name="paperclip" /> 下载附件</a>
               </div>
               <!-- 附件下载（创建时上传的 PDF/Excel 等） -->
               <div v-if="currentDoc && currentDoc.attachment" class="doc-attachment">
-                <a :href="'/uploads/' + currentDoc.attachment" download class="att-link">📎 下载附件</a>
+                <a :href="'/uploads/' + currentDoc.attachment" download class="att-link"><AppIcon name="paperclip" /> 下载附件</a>
               </div>
               <ImageViewer :visible="viewerOpen" :url="viewerUrl" @close="viewerOpen = false" />
               <DoodleBall v-if="currentDoc" target=".doc-card" :doc-id="currentDoc.id" :is-mine="isMyDoc(currentDoc)" />
@@ -1330,7 +1330,7 @@ const nextDoc = computed(() => {
         v-for="a in ctxActions" :key="a.label"
         class="ctx-item" :class="{ disabled: a.disabled }"
         @click="a.fn && a.fn(ctxMenu.doc)"
-      >{{ a.label }}</div>
+      ><AppIcon v-if="a.icon" :name="a.icon" /> {{ a.label }}</div>
     </div>
 
     <!-- 添加笔记弹窗 -->
@@ -2257,7 +2257,8 @@ const nextDoc = computed(() => {
 .rs-btn { flex: 1; padding: 5px 0; border-radius: 8px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 11.5px; cursor: pointer; transition: all .15s; }
 .rs-btn.on { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 50%, transparent); background: color-mix(in srgb, var(--brand-1) 10%, transparent); font-weight: 600; }
 .dl-fmt { font-size: 9.5px; color: var(--text2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
-.dl-room { font-size: 10px; margin-left: 4px; }
+.dl-room { font-size: 10px; margin-left: 4px; display: inline-flex; color: var(--brand-1); }
+.dl-room .app-ic { width: 12px; height: 12px; }
 .sidebar-restore { display: none; }
 .sidebar-restore svg { display: none; }
 .doc-tools { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-bottom: 14px; }
@@ -2303,7 +2304,11 @@ const nextDoc = computed(() => {
   text-decoration: none;
 }
 .att-link:hover { text-decoration: underline; }
-.tool-btn { padding: 7px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent); background: color-mix(in srgb, var(--brand-1) 8%, transparent); color: var(--brand-1); font-size: 12.5px; cursor: pointer; transition: all .2s; }
+.tool-btn { padding: 7px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent); background: color-mix(in srgb, var(--brand-1) 8%, transparent); color: var(--brand-1); font-size: 12.5px; cursor: pointer; transition: all .2s; display: inline-flex; align-items: center; gap: 5px; }
+.tool-btn .app-ic, .att-link .app-ic { width: 14px; height: 14px; }
+.doc-empty .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
+.ai-preview-info b { display: inline-flex; align-items: center; gap: 5px; }
+.ai-preview-info b .app-ic { width: 15px; height: 15px; }
 .tool-btn:hover { background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); color: #fff; border-color: transparent; }
 
 /* AI 修改预览横幅 */
@@ -2323,7 +2328,8 @@ const nextDoc = computed(() => {
 .ai-pv-apply { background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); color: #fff; }
 .ai-pv-apply:hover { filter: brightness(1.1); }
 .ctx-menu { position: fixed; z-index: 300; min-width: 150px; max-height: 60vh; overflow-y: auto; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 12px; padding: 6px; box-shadow: var(--shadow-1); }
-.ctx-item { padding: 8px 14px; border-radius: 8px; font-size: 13px; color: var(--text2); cursor: pointer; transition: all .12s; }
+.ctx-item { padding: 8px 14px; border-radius: 8px; font-size: 13px; color: var(--text2); cursor: pointer; transition: all .12s; display: flex; align-items: center; gap: 8px; }
+.ctx-item .app-ic { width: 14px; height: 14px; }
 .ctx-item:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); color: var(--brand-1); }
 .ctx-item.disabled { opacity: .45; cursor: default; }
 .ctx-item.disabled:hover { background: none; color: var(--text2); }
