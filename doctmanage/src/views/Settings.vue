@@ -14,7 +14,7 @@
       <div class="set-row">
         <div class="set-row-txt">
           <div class="set-row-title">主题</div>
-          <div class="set-row-sub">应用内固定暖纸外观；星空主题仅在官网展示</div>
+          <div class="set-row-sub">应用内统一暖纸外观；星空、蓝天、简约主题只在官网生效，进应用后会自动切回暖纸</div>
         </div>
         <div class="theme-pick">
           <button
@@ -81,8 +81,6 @@
       <div class="set-row"><label>新密码</label><input v-model="pwd.nw" type="password" class="set-input" placeholder="至少 6 位" /></div>
       <div class="set-row"><label>确认新密码</label><input v-model="pwd.confirm" type="password" class="set-input" /></div>
       <div class="set-actions"><button class="set-btn primary" @click="savePwd">修改密码</button></div>
-      <div class="set-divider"></div>
-      <div class="set-actions start"><button class="set-btn danger" @click="doLogout">退出登录</button></div>
     </section>
 
     <!-- 隐私设置 -->
@@ -123,6 +121,10 @@
         <span class="set-row-txt"><span class="set-row-title">检查更新</span></span>
         <span class="set-chev">{{ checkingUpdate ? '检查中…' : '›' }}</span>
       </button>
+      <router-link class="set-row set-link" to="/changelog">
+        <span class="set-row-txt"><span class="set-row-title">更新日志</span></span>
+        <span class="set-chev">›</span>
+      </router-link>
       <router-link class="set-row set-link" to="/privacy">
         <span class="set-row-txt"><span class="set-row-title">隐私政策</span></span>
         <span class="set-chev">›</span>
@@ -132,6 +134,11 @@
         <span class="set-chev">›</span>
       </router-link>
     </section>
+
+    <!-- 退出登录：吸底固定栏，滚到哪都能点，不再藏在某个分组中间 -->
+    <div class="set-logout-bar">
+      <button class="set-btn danger logout-btn" @click="doLogout">退出登录</button>
+    </div>
 
     <!-- 修改 ID 弹窗 -->
     <div v-if="idOpen" class="modal-mask" @click.self="idOpen = false">
@@ -197,7 +204,9 @@ export default {
   computed: {
     currentTheme() { return themeState.id },
     themeOptions() {
-      // 应用内只提供暖纸：星空/浅色是官网层的外观，进应用会被守卫拉回暖纸，列出来只会误导
+      // 应用内只提供暖纸——不是漏了选项：App.vue 有应用层主题守卫，
+      // 在 /zhiyu/* 里手动切星空/蓝天/简约会被守卫立刻拉回暖纸，列出来就是假选项。
+      // 真要恢复多主题切换，得先改 App.vue 的守卫（另开一轮），这里如实说明原因。
       return [
         { id: 'paper', label: '暖纸' },
       ]
@@ -425,7 +434,7 @@ export default {
 }
 .set-group {
   margin: 0 0 6px; font-family: var(--font-display);
-  font-size: 17px; font-weight: 700; color: var(--text1);
+  font-size: 16px; font-weight: 700; color: var(--text1);
   display: flex; align-items: center; gap: 8px;
 }
 .set-group .app-ic { color: var(--brand-1); }
@@ -469,7 +478,8 @@ export default {
 .acct-stats .stat b { display: block; font-size: 14px; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .acct-stats .stat span { font-size: 11px; color: var(--text2); }
 .avatar-row { display: flex; align-items: center; gap: 16px; padding: 12px 0 4px; }
-.set-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+/* 行高统一 52px：border-box 下 min-height 就是整行高，内容高的行（多行输入）自然长高 */
+.set-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); box-sizing: border-box; min-height: 52px; }
 .set-row:last-child { border-bottom: none; }
 .set-row label { width: 86px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }
 .set-row-txt { flex: 1; min-width: 0; }
@@ -486,7 +496,6 @@ export default {
 .set-input:focus { outline: none; border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .set-hint { font-size: 11.5px; color: var(--text2); }
 .set-actions { display: flex; justify-content: flex-end; padding-top: 14px; }
-.set-actions.start { justify-content: flex-start; }
 .set-btn {
   padding: 9px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
@@ -542,7 +551,15 @@ export default {
 .theme-opt.on .theme-dot { box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--brand-1); }
 .theme-label { font-size: 12px; color: var(--text2); }
 .theme-opt.on .theme-label { color: var(--text1); font-weight: 700; }
-/* 关于里的链接行 */
+/* 退出登录吸底栏：sticky 贴视口底部，滚到哪都看得见、点得到；
+   实底背景 + 阴影，浮在内容上时不透字 */
+.set-logout-bar {
+  position: sticky; bottom: 12px; z-index: 20;
+  background: var(--card-bg); border: 1px solid var(--border);
+  border-radius: 16px; padding: 12px 16px; margin-top: 4px;
+  box-shadow: var(--shadow-1);
+}
+.logout-btn { width: 100%; padding: 11px 20px; font-size: 14.5px; }
 .set-link { width: 100%; cursor: pointer; text-decoration: none; color: inherit; font-family: inherit; background: none; border: none; padding: 0; text-align: left; }
 .set-link:hover .set-row-title { color: var(--brand-1); }
 .set-chev { font-size: 16px; color: var(--text2); flex-shrink: 0; }
@@ -564,5 +581,10 @@ export default {
   .set-row label { width: 100%; }
   .theme-pick { gap: 14px; }
   .modal { max-width: 86vw; padding: 18px 16px; }
+}
+/* 移动端（≤900px）底部有 54px 高的 MobileTabBar（+ 刘海安全区）：
+   吸底栏要停在 tab 栏上方，不能被它盖住或盖住它 */
+@media (max-width: 900px) {
+  .set-logout-bar { bottom: calc(54px + env(safe-area-inset-bottom, 0px) + 12px); }
 }
 </style>
