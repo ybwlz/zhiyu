@@ -3,13 +3,28 @@
   <div class="dq-page">
     <header class="dq-head">
       <span class="dq-kicker">每日一问</span>
-      <span class="dq-date">{{ formatDate(question?.qdate) || todayLabel }}</span>
+      <span class="dq-head-right">
+        <span v-if="auth.isLogin && streak" class="dq-streak" title="连续答题天数">
+          <AppIcon name="flame" /> 连续答题 {{ streak.streak }} 天
+          <span class="dq-streak-total">累计 {{ streak.total_days }} 天</span>
+        </span>
+        <span class="dq-date">{{ formatDate(question?.qdate) || todayLabel }}</span>
+      </span>
     </header>
+
+    <button v-if="viewingPast" type="button" class="dq-back" @click="backToToday">
+      ‹ 返回今日一问
+    </button>
 
     <section v-if="question" class="q-block">
       <h1 class="q-title">{{ question.title }}</h1>
       <p v-if="question.body" class="q-body">{{ question.body }}</p>
       <p class="q-meta">{{ question.answer_count || 0 }} 人已答 · 每人最多 3 条 · 回答 +2 知屿币</p>
+
+      <div v-if="myAnswers.length > 1" class="q-mine">
+        <span class="q-mine-tag">你当时答了</span>
+        <p v-for="m in myAnswers" :key="m.id" class="q-mine-text">{{ m.content }}</p>
+      </div>
 
       <div v-if="auth.isLogin" class="q-compose">
         <textarea
@@ -32,6 +47,24 @@
     </section>
     <div v-else-if="!loading" class="empty big">今天还没有一问，稍后再来</div>
 
+    <section v-if="feedback" class="fb-section">
+      <h2 class="sec-title"><AppIcon name="check" /> {{ feedback.fresh ? '已提交' : '你的回答' }}</h2>
+      <p class="fb-mine">{{ feedback.myContent }}</p>
+      <div v-if="feedback.reference" class="fb-ref">
+        <span class="fb-label">参考答案</span>
+        <p>{{ feedback.reference }}</p>
+      </div>
+      <div v-else class="fb-ref fb-ref-none">
+        <span class="fb-label">参考答案</span>
+        <p>暂无官方参考答案</p>
+        <p v-if="feedback.top" class="fb-top">
+          <span class="fb-label">最受认可的回答 · {{ feedback.top.nickname || feedback.top.username }}</span>
+          {{ feedback.top.content }}
+        </p>
+      </div>
+      <p class="fb-note">这是一道开放题，没有标准对错，看看大家的回答吧。</p>
+    </section>
+
     <section v-if="question" class="a-section">
       <h2 class="sec-title">全部回答 <span class="sec-count">{{ question.answers?.length || 0 }}</span></h2>
       <div v-if="!question.answers?.length" class="empty">还没有人回答，来当第一个</div>
@@ -39,11 +72,11 @@
         <article v-for="(a, i) in question.answers" :key="a.id" class="a-item">
           <span class="a-rank">{{ i + 1 }}</span>
           <div class="a-ava" @click="goUser(a)">
-            <img v-if="a.avatar" :src="a.avatar" alt="" />
+            <img v-if="a.avatar" :src="a.avatar" alt="" @error="a.avatar = ''" />
             <span v-else>{{ (a.nickname || a.username || '?').slice(0, 1) }}</span>
           </div>
           <div class="a-body">
-            <div class="a-name" @click="goUser(a)">{{ a.nickname || a.username }}</div>
+            <div class="a-name" @click="goUser(a)">{{ a.nickname || a.username }} <span v-if="a.user_id === auth.user?.id" class="a-mine">我的回答</span></div>
             <p class="a-text">{{ a.content }}</p>
             <div class="a-foot">
               <span class="a-time">{{ timeAgo(a.created_at) }}</span>
@@ -59,11 +92,16 @@
     <section v-if="history.length" class="h-section">
       <h2 class="sec-title">往期一问</h2>
       <div class="h-list">
-        <div v-for="h in history" :key="h.id" class="h-item">
+        <button
+          v-for="h in visibleHistory" :key="h.id" type="button" class="h-item"
+          @click="openHistory(h)"
+        >
           <span class="h-date">{{ formatDate(h.qdate) }}</span>
           <span class="h-title">{{ h.title }}</span>
+          <span v-if="answeredDates.has(h.qdate)" class="h-done">已答</span>
           <span class="h-cnt">{{ h.answer_count || 0 }} 答</span>
-        </div>
+          <span class="h-go">›</span>
+        </button>
       </div>
     </section>
   </div>
@@ -85,6 +123,18 @@ const draft = ref('')
 const sending = ref(false)
 const liked = ref({})
 const loading = ref(true)
+const streak = ref(null)
+const viewingPast = ref(false)
+const feedback = ref(null)
+
+const myAnswers = computed(() => {
+  if (!question.value) return []
+  if (question.value.my_answers?.length) return question.value.my_answers
+  if (!auth.isLogin || !auth.user?.id) return []
+  return (question.value.answers || []).filter((a) => a.user_id === auth.user.id)
+})
+const answeredDates = computed(() => new Set(streak.value?.answered_dates || []))
+const visibleHistory = computed(() => (history.value || []).filter((x) => x.id !== question.value?.id))
 
 const canSubmit = computed(() => draft.value.trim().length >= 2)
 const formatDate = (s) => (s || '').replace(/-/g, '.')
@@ -108,26 +158,65 @@ function goUser(a) {
   if (k) router.push('/zhiyu/user/' + k)
 }
 
+function applyFeedback(fresh = false, myContent = '') {
+  const q = question.value
+  if (!q) { feedback.value = null; return }
+  const mine = myAnswers.value
+  if (!mine.length && !fresh) { feedback.value = null; return }
+  const content = fresh ? myContent : mine[mine.length - 1].content
+  const top = (q.answers || []).find((a) => a.user_id !== auth.user?.id) || null
+  feedback.value = { fresh, myContent: content, reference: q.reference_answer || '', top }
+}
+
 async function load() {
   loading.value = true
   try {
     const r = await api.get('/daily/today')
     question.value = r.data.question
     const h = await api.get('/daily/history')
-    history.value = (h.data.items || []).filter((x) => x.id !== question.value?.id)
+    history.value = h.data.items || []
+    viewingPast.value = false
+    applyFeedback()
   } catch (e) { /* 忽略 */ } finally {
     loading.value = false
   }
+  if (auth.isLogin) {
+    try { streak.value = (await api.get('/daily/streak')).data } catch (e) { /* 忽略 */ }
+  }
+}
+
+async function openHistory(h) {
+  try {
+    const r = await api.get(`/daily/${h.id}`)
+    question.value = r.data.question
+    viewingPast.value = true
+    draft.value = ''
+    applyFeedback()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  } catch (e) {
+    ElMessage.error('打开失败')
+  }
+}
+
+async function backToToday() {
+  await load()
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 async function submit() {
   if (!canSubmit.value || !question.value) return
   sending.value = true
   try {
-    await api.post('/daily/answer', { question_id: question.value.id, content: draft.value.trim() })
+    const content = draft.value.trim()
+    await api.post('/daily/answer', { question_id: question.value.id, content })
     ElMessage.success('已回答 +2 知屿币')
     draft.value = ''
-    await load()
+    const r = await api.get(`/daily/${question.value.id}`)
+    question.value = r.data.question
+    applyFeedback(true, content)
+    if (auth.isLogin) {
+      try { streak.value = (await api.get('/daily/streak')).data } catch (e) { /* 忽略 */ }
+    }
   } catch (e) {
     ElMessage.error(e.response?.data?.error || '提交失败')
   } finally {
@@ -162,6 +251,52 @@ onMounted(load)
   color: var(--brand-1);
 }
 .dq-date { font-size: 12.5px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.dq-head-right { display: flex; align-items: center; gap: 12px; }
+.dq-streak {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 12.5px; font-weight: 700; color: var(--brand-1);
+  background: var(--bg-soft); border: 1px solid var(--border);
+  border-radius: 999px; padding: 4px 10px; white-space: nowrap;
+}
+.dq-streak .app-ic { width: 14px; height: 14px; }
+.dq-streak-total { font-weight: 400; color: var(--text2); }
+
+.dq-back {
+  display: inline-flex; align-items: center; gap: 2px;
+  border: none; background: none; cursor: pointer;
+  color: var(--brand-1); font-size: 13px; font-weight: 700;
+  padding: 0; margin: -8px 0 18px;
+}
+
+.q-mine {
+  margin: 0 0 20px; padding: 12px 14px;
+  border: 1px solid var(--border); border-left: 3px solid var(--brand-1);
+  border-radius: 10px; background: var(--bg-soft);
+}
+.q-mine-tag { display: block; font-size: 11.5px; font-weight: 700; color: var(--brand-1); margin-bottom: 6px; }
+.q-mine-text { margin: 0 0 6px; font-size: 13.5px; line-height: 1.7; color: var(--text1); white-space: pre-wrap; word-break: break-word; }
+.q-mine-text:last-child { margin-bottom: 0; }
+
+.fb-section {
+  margin: 0 0 32px; padding: 16px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--card-bg);
+}
+.fb-section .sec-title { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.fb-section .sec-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
+.fb-mine { margin: 0 0 14px; font-size: 14px; line-height: 1.7; color: var(--text1); white-space: pre-wrap; word-break: break-word; }
+.fb-ref { border-top: 1px solid var(--hairline, var(--border)); padding-top: 12px; }
+.fb-ref p { margin: 0 0 8px; font-size: 14px; line-height: 1.7; color: var(--text1); white-space: pre-wrap; word-break: break-word; }
+.fb-label { display: block; font-size: 11.5px; font-weight: 700; color: var(--brand-1); margin-bottom: 6px; }
+.fb-ref-none > p:first-of-type { color: var(--text2); }
+.fb-top { border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 10px; }
+.fb-note { margin: 12px 0 0; font-size: 12px; color: var(--text2); line-height: 1.6; }
+
+.a-mine {
+  font-size: 10.5px; font-weight: 700; color: var(--brand-1);
+  background: var(--bg-soft); border: 1px solid var(--border);
+  border-radius: 999px; padding: 1px 7px; margin-left: 4px; vertical-align: 1px;
+}
 
 .q-block { margin-bottom: 36px; }
 .q-title {
@@ -257,18 +392,28 @@ onMounted(load)
 .h-section { margin-top: 36px; }
 .h-list { display: flex; flex-direction: column; }
 .h-item {
-  display: flex; align-items: center; gap: 12px;
-  padding: 13px 2px;
-  border-bottom: 1px solid var(--hairline, var(--border));
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 13px 2px; text-align: left; cursor: pointer;
+  border: none; border-bottom: 1px solid var(--hairline, var(--border));
+  background: none; font-family: inherit;
 }
 .h-item:last-child { border-bottom: none; }
+.h-item:hover .h-title { color: var(--brand-1); }
 .h-date { flex-shrink: 0; font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; width: 64px; }
 .h-title { flex: 1; min-width: 0; font-size: 13.5px; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-done {
+  flex-shrink: 0; font-size: 10.5px; font-weight: 700; color: var(--brand-1);
+  background: var(--bg-soft); border: 1px solid var(--border);
+  border-radius: 999px; padding: 1px 7px;
+}
 .h-cnt { flex-shrink: 0; font-size: 12px; color: var(--text2); }
+.h-go { flex-shrink: 0; font-size: 16px; color: var(--text2); line-height: 1; }
 
 @media (max-width: 720px) {
   .dq-page { padding: 100px 16px 76px; }
   .q-title { font-size: 22px; }
   .a-rank { display: none; }
+  .dq-streak-total { display: none; }
+  .dq-head { flex-wrap: wrap; gap: 8px; }
 }
 </style>

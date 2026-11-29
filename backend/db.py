@@ -507,6 +507,10 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             KEY idx_qdate (qdate)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # P1-13：参考答案/解析（管理员可填；开放题无标准对错，空着前端就诚实显示“暂无参考答案”）
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='daily_questions' AND COLUMN_NAME='reference_answer'")
+        if cur.fetchone()['c'] == 0:
+            cur.execute("ALTER TABLE daily_questions ADD COLUMN reference_answer TEXT DEFAULT NULL")
         cur.execute("""CREATE TABLE IF NOT EXISTS question_answers (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             question_id BIGINT NOT NULL,
