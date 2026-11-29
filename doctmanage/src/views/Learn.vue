@@ -27,6 +27,18 @@
       </div>
     </header>
 
+    <!-- 加载中：骨架屏（和广场同款灰块占位），不是空着的“还没有一问” -->
+    <div v-if="loading" class="dg-skel-wrap" aria-hidden="true">
+      <div v-for="i in 3" :key="'dg-skel-' + i" class="dg-skel-sec">
+        <span class="dg-skel dg-skel-h"></span>
+        <span class="dg-skel dg-skel-card"></span>
+      </div>
+    </div>
+    <div v-else-if="loadError" class="dg-load-error">
+      <p>简报加载失败，可能是网络问题</p>
+      <button type="button" class="dg-retry" @click="loadAll">重新加载</button>
+    </div>
+    <template v-else>
     <section class="dg-sec">
       <h2 class="dg-h">今日一问</h2>
       <div v-if="dailyQ" class="dg-card dg-q" @click="go('/zhiyu/daily')">
@@ -72,8 +84,10 @@
 
     <button class="dg-review-strip" type="button" @click="goReview">
       <span class="dg-review-left"><AppIcon name="hourglass" />今日待复习 {{ stats.due }} 篇</span>
+      <span v-if="stats.streak > 0 || stats.done_today > 0" class="dg-review-mid">今日已读 {{ stats.done_today }} 篇 · 连续 {{ stats.streak }} 天</span>
       <span class="dg-review-right">{{ stats.due > 0 ? '查看复习计划 →' : '去广场逛逛 →' }}</span>
     </button>
+    </template>
   </div>
 </template>
 
@@ -88,6 +102,8 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const stats = ref({ due: 0, done_today: 0, streak: 0, reviewed_total: 0 })
+const loading = ref(true)
+const loadError = ref(false)
 const readingList = ref([])
 const dailyQ = ref(null)
 const myNotes = ref([])
@@ -157,16 +173,21 @@ function fmtDateTime(s) {
 
 async function loadAll() {
   if (!auth.isLogin) return
-  try { stats.value = (await api.get('/review/stats')).data || stats.value } catch (e) { /* 忽略 */ }
-  try { readingList.value = (await api.get('/reading-list')).data || [] } catch (e) { /* 忽略 */ }
+  loading.value = true
+  loadError.value = false
+  let failed = false
+  try { stats.value = (await api.get('/review/stats')).data || stats.value } catch (e) { failed = true }
+  try { readingList.value = (await api.get('/reading-list')).data || [] } catch (e) { failed = true }
   try {
     const r = await api.get('/docs', { params: { scope: 'mine' } })
     myNotes.value = r.data || []
-  } catch (e) { /* 忽略 */ }
+  } catch (e) { failed = true }
   try {
     const r = await api.get('/daily/today')
     dailyQ.value = r.data?.question || null
-  } catch (e) { dailyQ.value = null }
+  } catch (e) { dailyQ.value = null; failed = true }
+  loadError.value = failed
+  loading.value = false
 }
 
 onMounted(loadAll)
@@ -273,6 +294,19 @@ onMounted(loadAll)
 }
 .dg-link { flex-shrink: 0; font-size: 14px; color: var(--brand-1); white-space: nowrap; }
 .dg-empty { margin: 0; font-size: 13.5px; color: var(--text2); padding: 8px 0; }
+/* 骨架屏：暖纸灰块 + 呼吸（和广场同款，不用渐变） */
+.dg-skel-wrap { display: flex; flex-direction: column; gap: 26px; padding-top: 4px; }
+.dg-skel-sec { display: flex; flex-direction: column; gap: 12px; }
+.dg-skel { display: block; border-radius: 6px; background: color-mix(in srgb, var(--text2) 16%, transparent); animation: dg-skel-pulse 1.4s ease-in-out infinite; }
+.dg-skel-h { width: 72px; height: 14px; }
+.dg-skel-card { width: 100%; height: 64px; border-radius: 12px; }
+@keyframes dg-skel-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+/* 加载失败：不假装“还没有”，给重试 */
+.dg-load-error { text-align: center; padding: 48px 0; color: var(--text2); font-size: 14px; }
+.dg-load-error p { margin: 0 0 16px; }
+.dg-retry { padding: 9px 22px; border-radius: 999px; border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1); font-size: 14px; cursor: pointer; }
+.dg-retry:hover { background: var(--brand-1); color: #fff; }
+.dg-review-mid { font-size: 12.5px; color: var(--text2); }
 
 /* 最近更新：行与行之间只用细线，不用卡片包起来 */
 .dg-list {
