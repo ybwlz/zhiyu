@@ -55,13 +55,15 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
-import { isAppShell } from '@/utils/env.js'
+import { isDesktopApp } from '@/utils/env.js'
 import { computed } from 'vue'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
-const isApp = isAppShell()
+// 只在桌面端留 140px 窗口按钮区：WindowControls 只在 Electron UA 下渲染；
+// 之前用 isAppShell()（桌面+安卓都真），安卓上根本没有窗口按钮，顶栏右侧白白空出 140px 死区。
+const isApp = isDesktopApp()
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
 
 const bellOpen = ref(false)

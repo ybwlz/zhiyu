@@ -29,6 +29,12 @@ const emitCapture = () => { window.dispatchEvent(new CustomEvent('zhiyu:capture'
 const profile = ref(null)
 const tab = ref('notes') // notes | favorites | likes | mine
 const noteQuery = ref('')   // 本页笔记搜索
+// 笔记 tab 视图切换：grid（封面文件夹格子，默认）/ list（逐条行）；记住选择
+const notesView = ref(localStorage.getItem('zhiyu_profile_notes_view') || 'grid')
+const setNotesView = (v) => {
+  notesView.value = v
+  try { localStorage.setItem('zhiyu_profile_notes_view', v) } catch (e) { /* 忽略 */ }
+}
 const filteredNotes = computed(() => {
   const list = lists.value[tab.value] || []
   const q = noteQuery.value.trim()
@@ -454,6 +460,10 @@ watch(() => route.params.key, () => {
           <button class="tab" :class="{ on: tab === 'feed' }" @click="switchTab('feed')">动态 {{ lists.feed.length }}</button>
         </div>
         <div class="tabs-side">
+          <div v-if="tab === 'notes' && isMe" class="view-toggle" role="group" aria-label="视图切换">
+            <button type="button" :class="{ on: notesView === 'grid' }" @click="setNotesView('grid')">格子</button>
+            <button type="button" :class="{ on: notesView === 'list' }" @click="setNotesView('list')">列表</button>
+          </div>
           <input v-if="tab !== 'feed'" v-model="noteQuery" class="tabs-search" placeholder="搜索本页笔记…" />
           <button v-if="isMe" class="p-btn new-note" @click="$router.push('/zhiyu/edit')"><AppIcon name="pen" /> 发布笔记</button>
         </div>
@@ -469,8 +479,8 @@ watch(() => route.params.key, () => {
           <span class="feed-time">{{ String(f.ts || '').slice(0, 16) }}</span>
         </div>
       </div>
-      <!-- 自己主页的「笔记」tab：封面文件夹格子（不逐条列全部笔记，那是书房的事） -->
-      <div v-if="tab === 'notes' && isMe && folderTiles" class="folder-grid">
+      <!-- 自己主页的「笔记」tab：默认封面文件夹格子（不逐条列全部笔记，那是书房的事）；可切列表逐条看 -->
+      <div v-if="tab === 'notes' && isMe && folderTiles && notesView === 'grid'" class="folder-grid">
         <div v-for="t in folderTiles" :key="t.key" class="folder-tile" @click="$router.push(t.go)">
           <BookCover :doc="t.doc" size="lg" />
           <p class="folder-name">{{ t.name }}</p>
@@ -982,6 +992,25 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
 }
 .tabs-search:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .tabs-search::placeholder { color: var(--text2); }
+.view-toggle {
+  display: flex;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--btn-bg);
+}
+.view-toggle button {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.view-toggle button.on { background: var(--brand-1); color: #fff; }
 .new-note { white-space: nowrap; }
 .tab {
   padding: 8px 18px; border: none; border-radius: 999px;

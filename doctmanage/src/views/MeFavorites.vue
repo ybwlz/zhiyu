@@ -12,18 +12,20 @@
       还没有收藏<br /><span>在笔记页点「收藏」，这里就会出现</span>
     </div>
 
-    <button v-for="d in list" :key="d.id" class="fav-item" type="button" @click="open(d)">
+    <div v-for="d in list" :key="d.id" class="fav-item" role="button" tabindex="0" @click="open(d)" @keyup.enter="open(d)">
+      <button class="fav-unfav" type="button" aria-label="取消收藏" @click.stop="confirmUnfav(d)">✕</button>
       <span class="fav-type">{{ d.type || '未分类' }}</span>
       <b class="fav-name">{{ d.title }}</b>
       <span v-if="firstLine(d)" class="fav-excerpt">{{ firstLine(d) }}</span>
       <span class="fav-meta"><AppIcon name="heart" :filled="true" /> {{ d.likes_count || 0 }} · <AppIcon name="star" :filled="true" /> {{ d.favorites_count || 0 }}<span class="fav-date">{{ fmtDate(d.updated_at || d.created_at) }}</span></span>
-    </button>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -35,6 +37,24 @@ const loading = ref(true)
 
 function open(d) {
   router.push('/zhiyu/notes/' + (d.public_id || d.id))
+}
+
+// 取消收藏：先弹确认（误删一次就没了），确认后调 DELETE /notes/:id/favorite 并从列表里去掉
+async function confirmUnfav(d) {
+  try {
+    await ElMessageBox.confirm(`确定取消收藏「${d.title}」吗？`, '取消收藏', {
+      confirmButtonText: '确定取消',
+      cancelButtonText: '再想想',
+      type: 'warning',
+    })
+  } catch (e) { return }
+  try {
+    await api.delete(`/notes/${d.id}/favorite`)
+    list.value = list.value.filter((x) => x.id !== d.id)
+    ElMessage.success('已取消收藏')
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.error || '取消失败')
+  }
 }
 
 // 摘要：正文首行（去 markdown 符号），空的就不显示
@@ -90,6 +110,7 @@ onMounted(async () => {
 
 .fav-item {
   width: 100%;
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -102,6 +123,21 @@ onMounted(async () => {
   text-align: left;
 }
 .fav-item:active { transform: scale(.99); }
+.fav-unfav {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text2) 10%, transparent);
+  color: var(--text2);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+.fav-unfav:active { transform: scale(.92); }
 .fav-type {
   align-self: flex-start;
   font-size: 10.5px;
