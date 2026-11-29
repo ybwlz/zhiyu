@@ -1,10 +1,13 @@
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
+import EmptyState from '@/components/EmptyState.vue'
 
+const router = useRouter()
 const auth = useAuthStore()
 const points = ref(0)
 const logs = ref([])
@@ -126,6 +129,12 @@ const reasonText = (r) => ({
   exchange_pin: '兑换笔记置顶', redeem_code: '兑换码领取', admin_grant: '管理员发放',
 }[r] || r)
 
+// 置顶选笔记弹窗为空时：关弹窗，去编辑器写一篇公开笔记
+const goWriteNote = () => {
+  pickGoods.value = null
+  router.push('/zhiyu/edit')
+}
+
 onMounted(load)
 </script>
 
@@ -155,7 +164,7 @@ onMounted(load)
 
     <h3 class="section-title">兑换记录</h3>
     <div v-if="loading" class="center">加载中…</div>
-    <div v-else-if="exchanges.length === 0" class="center empty">还没有兑换记录，兑换一件好物后会显示在这里</div>
+    <EmptyState v-else-if="exchanges.length === 0" icon="coin" title="还没有兑换记录" text="兑换一件好物后会显示在这里" />
     <div v-else class="log-list ex-list">
       <div v-for="x in exchanges" :key="x.id" class="log-row">
         <span class="ex-icon"><AppIcon :name="x.goods_icon || 'award'" /></span>
@@ -194,7 +203,7 @@ onMounted(load)
         <h3><AppIcon name="pin" /> 选择要置顶的笔记（24h）</h3>
         <p class="modal-tip">仅公开笔记可置顶 · 消耗 {{ pickGoods.cost }} 知屿币</p>
         <div v-if="loadingNotes" class="center">加载中…</div>
-        <div v-else-if="myNotes.length === 0" class="center empty">你还没有公开笔记，先去发布一篇吧</div>
+        <EmptyState v-else-if="myNotes.length === 0" icon="doc" title="你还没有公开笔记" text="先去发布一篇吧" cta-text="去写一篇" @cta="goWriteNote" />
         <div v-else class="note-pick-list">
           <div v-for="n in myNotes" :key="n.id" class="note-pick" @click="confirmPin(n)">
             <span class="np-title">{{ n.title }}</span>
@@ -209,7 +218,7 @@ onMounted(load)
 
     <h3 class="section-title">知屿币明细</h3>
     <div v-if="loading" class="center">加载中…</div>
-    <div v-else-if="logs.length === 0" class="center empty">暂无知屿币记录</div>
+    <EmptyState v-else-if="logs.length === 0" icon="coin" title="暂无知屿币记录" />
     <div v-else class="log-list points-log-list">
       <div v-for="(l, i) in logs" :key="i" class="log-row">
         <span class="log-reason">{{ reasonText(l.reason) }}</span>
@@ -221,8 +230,8 @@ onMounted(load)
 </template>
 
 <style scoped>
-.mall-page { max-width: 760px; margin: 0 auto; min-height: 100vh; padding: 96px 24px 60px; box-sizing: border-box; }
-.page-title { font-size: 26px; font-weight: 800; margin: 0 0 20px; color: var(--text1); }
+.mall-page { max-width: var(--content-narrow); margin: 0 auto; min-height: 100vh; padding: var(--page-pad-top) 24px 60px; box-sizing: border-box; }
+.page-title { font-size: var(--title-lg); font-weight: 800; margin: 0 0 20px; color: var(--text1); }
 .balance-card {
   background: color-mix(in srgb, var(--brand-1) 10%, var(--card-bg));
   border: 1px solid var(--border); border-radius: 20px;
@@ -305,16 +314,25 @@ onMounted(load)
 .np-stats .app-ic { width: 13px; height: 13px; }
 .modal-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
 .cancel { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
-.empty { font-size: 13px; }
 
+@media (max-width: 900px) {
+  /* 平板：兑换记录行（图标+商品名+状态+时间+扣费）提前换行，不挤出视口 */
+  .log-row { flex-wrap: wrap; gap: 8px; }
+  .balance-card { padding: 22px 16px; }
+}
 @media (max-width: 640px) {
-  .mall-page { padding: 84px 16px 60px; }
+  .mall-page { padding: var(--page-pad-top) 16px 60px; }
   .balance-num { font-size: 36px; }
   .goods-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .goods-cover { height: 96px; }
   .goods-cover-char { font-size: 36px; }
   .goods-body { padding: 12px 12px 14px; }
   .goods-card h4 { font-size: 14px; }
-  .log-row { flex-wrap: wrap; gap: 8px; }
+  .redeem-row { max-width: none; }
+  .modal { padding: 20px 16px; }
+}
+/* 触屏：兑换/取消按钮点按区垫到 44px */
+@media (hover: none) and (pointer: coarse) {
+  .exchange-btn, .cancel { min-height: 44px; }
 }
 </style>

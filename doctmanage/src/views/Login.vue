@@ -336,7 +336,7 @@ const doPwdLogin = () => {
   font-size: 22px;
   box-shadow: 0 8px 22px color-mix(in srgb, var(--brand-1) 45%, transparent);
 }
-.brand-name { font-size: 22px; font-weight: 800; margin: 12px 0 4px; color: var(--text1); }
+.brand-name { font-size: var(--title-md); font-weight: 800; margin: 12px 0 4px; color: var(--text1); }
 .brand-tagline { font-size: 13px; color: var(--text2); margin: 0; }
 
 .login-tabs {
@@ -531,4 +531,20 @@ const doPwdLogin = () => {
 }
 .legal-fade-enter-active, .legal-fade-leave-active { transition: opacity .2s ease; }
 .legal-fade-enter-from, .legal-fade-leave-to { opacity: 0; }
+
+/* ── P1-2：基础断点（本页无空状态）── */
+@media (max-width: 900px) {
+  .legal-modal { width: 94vw; height: 86vh; }
+}
+@media (max-width: 480px) {
+  .login-page { padding: 72px 16px 32px; }
+  .login-card { padding: 26px 20px 22px; border-radius: 18px; }
+  .brand-mark { width: 42px; height: 42px; font-size: 20px; }
+  .code-btn { padding: 0 12px; font-size: 12.5px; }
+  .legal-modal-head, .legal-modal-body { padding-left: 16px; padding-right: 16px; }
+}
+/* 触屏：页签与提交按钮点按区垫到 44px */
+@media (hover: none) and (pointer: coarse) {
+  .tab-btn, .submit-btn { min-height: 44px; }
+}
 </style>

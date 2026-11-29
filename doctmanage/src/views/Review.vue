@@ -53,17 +53,11 @@
     </div>
 
     <!-- 完成态 -->
-    <div v-else-if="loaded" class="rv-done">
-      <div class="rv-done-ico"><AppIcon name="sparkles" /></div>
-      <h2>今日复习完成</h2>
-      <p v-if="stats.done_today">今天共复习 {{ stats.done_today }} 条</p>
-      <p v-else>还没有需要复习的笔记</p>
-      <p class="rv-done-hint">去「发现」里看看别人的笔记，或从「我的」里把笔记加入复习</p>
-      <div class="rv-done-acts">
-        <button type="button" class="rv-btn primary" @click="$router.push('/zhiyu/notes')">去发现</button>
-        <button type="button" class="rv-btn" @click="$router.push('/zhiyu/admin')">我的笔记</button>
-      </div>
-    </div>
+    <EmptyState v-else-if="loaded" icon="sparkles" title="今日复习完成"
+      :text="stats.done_today ? `今天共复习 ${stats.done_today} 条` : '还没有需要复习的笔记'"
+      hint="去「发现」里看看别人的笔记，或从「我的」里把笔记加入复习"
+      cta-text="去发现" secondary-cta-text="我的笔记"
+      @cta="$router.push('/zhiyu/notes')" @cta-secondary="$router.push('/zhiyu/admin')" />
 
     <div v-else class="rv-loading">加载中…</div>
   </div>
@@ -75,6 +69,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import AppIcon from '@/design/AppIcon.vue'
+import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
 const queue = ref([])
@@ -142,8 +137,8 @@ onMounted(load)
 
 <style scoped>
 .review-page {
-  padding: 64px 14px 76px;
-  max-width: 720px;
+  padding: var(--page-pad-top) 14px 76px;
+  max-width: var(--content-narrow);
   margin: 0 auto;
 }
 .rv-head {
@@ -153,7 +148,7 @@ onMounted(load)
   gap: 10px;
   margin-bottom: 12px;
 }
-.rv-title { margin: 0 0 4px; font-size: 20px; font-weight: 800; color: var(--text1); }
+.rv-title { margin: 0 0 4px; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
 .rv-sub { margin: 0; font-size: 12px; color: var(--text2); }
 .rv-streak {
   flex-shrink: 0;
@@ -267,27 +262,20 @@ onMounted(load)
   padding: 6px;
 }
 
-.rv-done { text-align: center; padding: 44px 10px; }
-.rv-done-ico { font-size: 40px; margin-bottom: 12px; display: inline-flex; color: var(--brand-1); }
-.rv-done-ico .app-ic { width: 40px; height: 40px; }
-.rv-done h2 { margin: 0 0 8px; font-size: 18px; font-weight: 800; color: var(--text1); }
-.rv-done p { margin: 0 0 6px; font-size: 13px; color: var(--text2); }
-.rv-done-hint { font-size: 11.5px !important; opacity: .8; margin-bottom: 20px !important; }
-.rv-done-acts { display: flex; gap: 10px; justify-content: center; }
-.rv-btn {
-  border: 1px solid var(--border);
-  background: var(--bg-soft, #fff);
-  border-radius: 999px;
-  padding: 9px 20px;
-  font-size: 13px;
-  color: var(--text1);
-  cursor: pointer;
-}
-.rv-btn.primary {
-  background: var(--brand-1, #3b82f6);
-  border-color: var(--brand-1, #3b82f6);
-  color: #fff;
-  font-weight: 700;
-}
 .rv-loading { text-align: center; padding: 50px 0; color: var(--text2); font-size: 13px; }
+
+/* ── P1-2：基础断点 ── */
+@media (max-width: 900px) {
+  .review-page { padding-left: 12px; padding-right: 12px; }
+}
+@media (max-width: 480px) {
+  .rv-card { padding: 14px 12px; }
+  .rv-grades { gap: 6px; }
+  .rv-grade { padding: 10px 2px; }
+  .rv-grade b { font-size: 12px; }
+}
+/* 触屏：跳过按钮点按区垫到 44px（评分按钮本身已高于 44px） */
+@media (hover: none) and (pointer: coarse) {
+  .rv-skip { min-height: 44px; }
+}
 </style>

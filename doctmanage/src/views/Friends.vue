@@ -10,7 +10,7 @@
 
     <!-- 我的关注 -->
     <div v-if="tab === 'following'" class="f-list">
-      <div v-if="!following.length" class="center empty">还没有关注任何人，去「发现用户」找找吧</div>
+      <EmptyState v-if="!following.length" icon="users" title="还没有关注任何人" text="去「发现用户」找找吧" cta-text="去发现用户" @cta="switchTab('discover')" />
       <div v-for="u in following" :key="u.id" class="f-row">
         <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id || u.id)">
           <img v-if="u.avatar" :src="u.avatar" alt="" />
@@ -29,7 +29,7 @@
 
     <!-- 我的粉丝 -->
     <div v-else-if="tab === 'followers'" class="f-list">
-      <div v-if="!followers.length" class="center empty">还没有粉丝</div>
+      <EmptyState v-if="!followers.length" icon="users" title="还没有粉丝" />
       <div v-for="u in followers" :key="u.id" class="f-row">
         <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id || u.id)">
           <img v-if="u.avatar" :src="u.avatar" alt="" />
@@ -53,7 +53,7 @@
         <button class="search-btn" @click="search">搜索</button>
       </div>
       <div v-if="searched" class="f-list">
-        <div v-if="!results.length" class="center empty">没有找到相关用户</div>
+        <EmptyState v-if="!results.length" icon="search" title="没有找到相关用户" />
         <div v-for="u in results" :key="u.id" class="f-row">
           <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id || u.id)">
             <img v-if="u.avatar" :src="u.avatar" alt="" />
@@ -80,6 +80,7 @@ import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
+import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -133,8 +134,8 @@ onMounted(load)
 </script>
 
 <style scoped>
-.friends-page { max-width: 720px; margin: 0 auto; padding: 92px 18px 60px; }
-.page-title { font-size: 24px; font-weight: 800; color: var(--text1); margin: 0 0 18px; }
+.friends-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 60px; }
+.page-title { font-size: var(--title-lg); font-weight: 800; color: var(--text1); margin: 0 0 18px; }
 .f-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .f-tab {
   padding: 8px 18px; border-radius: 999px; cursor: pointer;
@@ -195,5 +196,22 @@ onMounted(load)
   color: #fff; font-size: 13.5px; font-weight: 600; border: none; transition: opacity .18s;
 }
 .search-btn:hover { opacity: .88; }
-.center.empty { text-align: center; color: var(--text2); font-size: 13px; padding: 40px 0; }
+
+/* ── P1-2：基础断点 ── */
+@media (max-width: 900px) {
+  .friends-page { padding-left: 14px; padding-right: 14px; }
+  .f-tabs { flex-wrap: wrap; }
+  .f-row { gap: 10px; padding: 12px; }
+}
+@media (max-width: 480px) {
+  .f-id { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .f-acts { gap: 6px; }
+  .follow-btn { padding: 6px 14px; }
+  .search-row { gap: 8px; }
+  .search-btn { padding: 10px 16px; }
+}
+/* 触屏：点按区垫到 44px（P1-27 同款做法，只放大透明 padding，视觉图标不变） */
+@media (hover: none) and (pointer: coarse) {
+  .f-tab, .follow-btn, .msg-btn, .search-btn { min-height: 44px; }
+}
 </style>

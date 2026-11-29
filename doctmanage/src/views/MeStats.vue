@@ -7,11 +7,7 @@
     </div>
 
     <!-- 零数据引导：什么都没读过时不留一页空白 -->
-    <div v-if="isEmpty" class="st-empty">
-      <p class="st-empty-title">还没有学习记录</p>
-      <p class="st-empty-sub">读一篇笔记，这里就开始有你的足迹了。</p>
-      <button class="st-empty-go" type="button" @click="$router.push('/zhiyu/docs')">去读一篇笔记</button>
-    </div>
+    <EmptyState v-if="isEmpty" icon="chart" title="还没有学习记录" text="读一篇笔记，这里就开始有你的足迹了。" cta-text="去读一篇笔记" @cta="$router.push('/zhiyu/docs')" />
 
     <!-- 复习 -->
     <section class="st-block">
@@ -61,6 +57,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import api from '@/utils/api.js'
+import EmptyState from '@/components/EmptyState.vue'
 
 const stats = ref({ due: 0, done_today: 0, streak: 0, reviewed_total: 0 })
 const raw = ref([])
@@ -107,10 +104,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.st-page { padding: 64px 14px 76px; max-width: 720px; margin: 0 auto; }
+.st-page { padding: var(--page-pad-top) 14px 76px; max-width: var(--content-narrow); margin: 0 auto; }
 .st-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .st-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px 4px; }
-.st-title { margin: 0; font-size: 19px; font-weight: 800; color: var(--text1); }
+.st-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
 
 .st-block { margin-bottom: 20px; }
 .st-h2 { margin: 0 0 10px 2px; font-size: 13px; font-weight: 700; color: var(--text2); letter-spacing: .5px; }
@@ -162,25 +159,18 @@ onMounted(async () => {
 }
 .st-legend .st-dot { width: 12px; height: 12px; aspect-ratio: auto; }
 
-.st-empty {
-  text-align: center;
-  padding: 26px 16px 22px;
-  margin-bottom: 20px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--bg-soft, #fff);
+/* ── P1-2：基础断点 ── */
+@media (max-width: 900px) {
+  .st-page { padding-left: 12px; padding-right: 12px; }
 }
-.st-empty-title { margin: 0 0 6px; font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--text1); }
-.st-empty-sub { margin: 0 0 14px; font-size: 12.5px; color: var(--text2); }
-.st-empty-go {
-  border: none;
-  border-radius: 999px;
-  padding: 9px 18px;
-  background: var(--brand-1);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
+@media (max-width: 480px) {
+  .st-grid { gap: 6px; }
+  .st-cell { padding: 12px 2px; }
+  .st-cell b { font-size: 17px; }
+  .st-heat { gap: 3px; }
 }
-.st-empty-go:active { transform: scale(.97); }
+/* 触屏：返回键点按区垫到 44px（视觉图标不变） */
+@media (hover: none) and (pointer: coarse) {
+  .st-back { min-width: 44px; min-height: 44px; }
+}
 </style>

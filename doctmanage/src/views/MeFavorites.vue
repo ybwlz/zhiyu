@@ -8,9 +8,7 @@
     </div>
 
     <div v-if="loading" class="fav-tip">加载中…</div>
-    <div v-else-if="!list.length" class="fav-tip">
-      还没有收藏<br /><span>在笔记页点「收藏」，这里就会出现</span>
-    </div>
+    <EmptyState v-else-if="!list.length" icon="star" title="还没有收藏" text="在笔记页点「收藏」，这里就会出现" cta-text="去广场看看" @cta="$router.push('/zhiyu/notes')" />
 
     <div v-for="d in list" :key="d.id" class="fav-item" role="button" tabindex="0" @click="open(d)" @keyup.enter="open(d)">
       <button class="fav-unfav" type="button" aria-label="取消收藏" @click.stop="confirmUnfav(d)">✕</button>
@@ -29,6 +27,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
+import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -90,7 +89,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.fav-page { padding: 64px 14px 76px; max-width: 720px; margin: 0 auto; }
+.fav-page { padding: var(--page-pad-top) 14px 76px; max-width: var(--content-narrow); margin: 0 auto; }
 .fav-head {
   display: flex;
   align-items: center;
@@ -102,7 +101,7 @@ onMounted(async () => {
   font-size: 18px; color: var(--text1); cursor: pointer;
   padding: 2px 4px;
 }
-.fav-title { margin: 0; font-size: 19px; font-weight: 800; color: var(--text1); flex: 1; }
+.fav-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; }
 .fav-count { font-size: 12px; color: var(--text2); }
 
 .fav-tip { text-align: center; padding: 44px 0; color: var(--text2); font-size: 13px; line-height: 1.9; }
@@ -110,6 +109,7 @@ onMounted(async () => {
 
 .fav-item {
   width: 100%;
+  box-sizing: border-box; /* 全站无全局 border-box：width:100% + padding 会横向溢出（390px 下曾溢出 14px） */
   position: relative;
   display: flex;
   flex-direction: column;
@@ -152,4 +152,18 @@ onMounted(async () => {
 .fav-meta { font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 3px; }
 .fav-date { margin-left: auto; font-size: 11px; color: var(--text2); }
 .fav-meta .app-ic { width: 12px; height: 12px; }
+
+/* ── P1-2：基础断点 ── */
+@media (max-width: 900px) {
+  .fav-page { padding-left: 12px; padding-right: 12px; }
+}
+@media (max-width: 480px) {
+  .fav-item { padding: 12px; }
+  .fav-name { font-size: 15px; padding-right: 28px; }
+}
+/* 触屏：返回键与取消收藏键的点按区垫到 44px（视觉图标不变） */
+@media (hover: none) and (pointer: coarse) {
+  .fav-back { min-width: 44px; min-height: 44px; }
+  .fav-unfav { width: 44px; height: 44px; }
+}
 </style>
