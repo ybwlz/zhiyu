@@ -45,7 +45,8 @@ const sendCode = async () => {
   sending.value = true
   try {
     const res = await auth.sendCode(email)
-    if (res.dev_code) {
+    // dev_code 只在开发构建里生效：生产构建会被 tree-shake 掉，永远不会自动填验证码
+    if (import.meta.env.DEV && res.dev_code) {
       emailForm.value.code = res.dev_code
       ElMessage.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
     } else {

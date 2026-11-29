@@ -206,7 +206,7 @@ onMounted(load)
 .kicker { font-size: 11px; letter-spacing: 2px; color: var(--text2); margin: 0 0 6px; }
 .title { font-size: 28px; font-weight: 800; margin: 0 0 6px; }
 .grad {
-  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .desc { color: var(--text2); font-size: 13.5px; margin: 0; }
@@ -214,7 +214,7 @@ onMounted(load)
 .post-btn {
   flex-shrink: 0; border: none; border-radius: 999px; padding: 10px 18px;
   font-size: 13px; font-weight: 700; cursor: pointer; color: #fff;
-  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--brand-1) 25%, transparent);
 }
 
@@ -240,7 +240,7 @@ onMounted(load)
 }
 .compose-acts button.primary {
   border: none; color: #fff; font-weight: 700;
-  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
 }
 .compose-acts button.primary:disabled { opacity: .5; }
 
@@ -313,7 +313,7 @@ onMounted(load)
 }
 .c-bar button {
   border: none; border-radius: 999px; padding: 8px 14px; font-size: 13px; cursor: pointer;
-  color: #fff; font-weight: 600; background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
+  color: #fff; font-weight: 600; background: var(--brand-1);
 }
 .c-bar button:disabled { opacity: .45; }
 

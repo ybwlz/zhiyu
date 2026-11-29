@@ -2350,7 +2350,7 @@ onBeforeUnmount(() => {
 }
 .save-btn {
   padding: 9px 26px; border: none; border-radius: 999px;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
   color: #fff; font-weight: 600; font-size: 14px; cursor: pointer;
 }
 /* 分类+可见性 组合行（桌面端内联，移动端整行换行） */
@@ -2377,7 +2377,7 @@ onBeforeUnmount(() => {
 .modal-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .cancel { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
-.save { padding: 8px 20px; border: none; border-radius: 999px; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; cursor: pointer; font-weight: 600; }
+.save { padding: 8px 20px; border: none; border-radius: 999px; background: var(--brand-1); color: #fff; cursor: pointer; font-weight: 600; }
 .save:disabled { opacity: .5; cursor: not-allowed; }
 
 
@@ -2626,7 +2626,7 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   padding: 8px 14px;
   border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent);
   border-radius: 12px;
-  background: linear-gradient(120deg, rgba(0, 198, 255, .06), rgba(227, 5, 247, .06));
+  background: color-mix(in srgb, var(--brand-1) 6%, transparent);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2638,7 +2638,7 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 .ai-blocks-toolbar-tip .app-ic { width: 15px; height: 15px; }
 .ai-blocks-toolbar-ops { display: flex; gap: 8px; }
 .ai-accept2, .ai-reject2 { padding: 8px 22px; border-radius: 999px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s; }
-.ai-accept2 { background: linear-gradient(120deg, #10b981, #059669); color: #fff; }
+.ai-accept2 { background: var(--brand-1); color: #fff; }
 .ai-accept2:hover { filter: brightness(1.1); }
 .ai-reject2 { background: var(--btn-bg); border: 1px solid var(--border); color: var(--text2); }
 .ai-reject2:hover { color: var(--text1); }

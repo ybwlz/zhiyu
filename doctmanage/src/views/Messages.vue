@@ -421,18 +421,18 @@ export default {
 .msg-item.on { background: color-mix(in srgb, var(--brand-1) 13%, transparent); }
 .msg-item.on::before {
   content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px;
-  border-radius: 3px; background: linear-gradient(180deg, var(--brand-1), var(--brand-2));
+  border-radius: 3px; background: var(--brand-1);
 }
 .m-avatar {
   position: relative; width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-1) 70%, transparent), color-mix(in srgb, var(--brand-2) 60%, transparent));
+  background: color-mix(in srgb, var(--brand-1) 65%, transparent);
   color: var(--text1); font-size: 16px; font-weight: 700;
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
 .m-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.ai-avatar { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 20px; }
+.ai-avatar { background: var(--brand-1); color: #fff; font-size: 20px; }
 .ai-avatar .app-ic, .group-avatar .app-ic { width: 20px; height: 20px; }
-.group-avatar { background: linear-gradient(135deg, #10b981, #38bdf8); color: #fff; font-size: 18px; }
+.group-avatar { background: var(--brand-1); color: #fff; font-size: 18px; }
 .m-badge {
   position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: 999px; background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
@@ -465,7 +465,7 @@ export default {
 }
 .ch-avatar {
   width: 42px; height: 42px; border-radius: 50%; overflow: hidden;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-1) 70%, transparent), color-mix(in srgb, var(--brand-2) 60%, transparent));
+  background: color-mix(in srgb, var(--brand-1) 65%, transparent);
   color: var(--text1); font-size: 16px; font-weight: 700;
   display: flex; align-items: center; justify-content: center;
 }
@@ -513,7 +513,7 @@ export default {
   color: var(--text1); border-bottom-right-radius: 4px;
 }
 .chat-row:not(.mine) .bubble { border-bottom-left-radius: 4px; }
-.ai-bubble { background: color-mix(in srgb, #6366f1 10%, var(--btn-bg)); border-color: color-mix(in srgb, #6366f1 30%, var(--border)); }
+.ai-bubble { background: color-mix(in srgb, var(--brand-1) 10%, var(--btn-bg)); border-color: color-mix(in srgb, var(--brand-1) 30%, var(--border)); }
 .bubble-name { display: block; font-size: 11.5px; color: var(--brand-1); font-weight: 600; margin-bottom: 3px; }
 .chat-time { font-size: 10px; color: var(--text2); margin: 3px 4px 8px; }
 

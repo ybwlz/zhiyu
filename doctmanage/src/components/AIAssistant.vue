@@ -682,12 +682,12 @@ watch(open, (v) => {
 .ai-status { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 5px; }
 .status-dot {
   width: 7px; height: 7px; border-radius: 50%;
-  background: #f59e0b;
-  box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
+  background: var(--text2);
+  box-shadow: none;
 }
 .status-dot.on {
-  background: #10b981;
-  box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
+  background: var(--brand-1);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--brand-1) 60%, transparent);
 }
 .quota-tag {
   font-size: 11px;

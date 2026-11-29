@@ -1527,7 +1527,7 @@ const sendFriendReq = async () => {
 .center-hint { text-align: center; color: var(--text2); padding: 80px 0; }
 .back-btn {
   margin-top: 14px; padding: 9px 22px; border: none; border-radius: 999px;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; cursor: pointer;
+  background: var(--brand-1); color: #fff; cursor: pointer;
 }
 /* 全屏阅读：单列居中，大纲已退到左侧抽屉，作者笔记在文末作者卡片里 */
 .reader-layout {
@@ -1561,7 +1561,7 @@ const sendFriendReq = async () => {
 .author:hover { color: var(--brand-1); }
 .avatar-mini {
   width: 24px; height: 24px; border-radius: 50%;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
   color: #fff; font-size: 12px;
   display: inline-flex; align-items: center; justify-content: center;
 }
@@ -1601,7 +1601,7 @@ const sendFriendReq = async () => {
 .summary-panel {
   margin: 0 0 24px; padding: 18px 22px;
   border-radius: 16px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-1) 7%, var(--bg-soft)), var(--bg-soft));
+  background: var(--bg-soft);
   border: 1px solid color-mix(in srgb, var(--brand-1) 25%, transparent);
 }
 .summary-head {
@@ -1680,7 +1680,7 @@ const sendFriendReq = async () => {
   width: 44px; height: 44px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   font-size: 18px; font-weight: 700; color: #fff;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
   cursor: pointer; flex-shrink: 0;
 }
 .author-name { font-size: 15px; font-weight: 700; color: var(--text1); cursor: pointer; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -1696,7 +1696,7 @@ const sendFriendReq = async () => {
   color: var(--brand-1); font-size: 13px;
   transition: all .2s;
 }
-.fr-btn:hover { background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); color: #fff; border-color: transparent; }
+.fr-btn:hover { background: var(--brand-1); color: #fff; border-color: transparent; }
 .fr-state { font-size: 12.5px; color: var(--text2); padding: 6px 12px; border: 1px dashed var(--border); border-radius: 999px; }
 .author-notes { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px dashed var(--border); }
 .an-label { font-size: 12px; color: var(--text2); }
@@ -1738,13 +1738,13 @@ const sendFriendReq = async () => {
 .rate-mid { flex: 1; min-width: 190px; display: flex; flex-direction: column; justify-content: center; gap: 7px; }
 .rate-dim { display: flex; align-items: center; gap: 10px; }
 .rd-name { font-size: 12.5px; color: var(--text2); width: 34px; }
-.rd-stars { font-size: 13.5px; letter-spacing: 1px; color: #f59e0b; }
+.rd-stars { font-size: 13.5px; letter-spacing: 1px; color: var(--brand-1); }
 .rate-right { flex: 1.2; min-width: 220px; display: flex; flex-direction: column; justify-content: center; gap: 7px; position: relative; }
 .radar { width: 210px; height: 190px; display: block; margin: 0 auto; }
 .radar-grid { fill: none; stroke: var(--text2); stroke-opacity: .3; stroke-width: 1; }
 .radar-axis { stroke: var(--text2); stroke-opacity: .22; stroke-width: 1; }
-.radar-data { fill: rgba(249, 115, 22, .32); stroke: #f97316; stroke-width: 2; stroke-linejoin: round; }
-.radar-dot { fill: #f97316; }
+.radar-data { fill: color-mix(in srgb, var(--brand-1) 32%, transparent); stroke: var(--brand-1); stroke-width: 2; stroke-linejoin: round; }
+.radar-dot { fill: var(--brand-1); }
 .radar-label { font-size: 10.5px; fill: var(--text2); }
 .rt-tooltip { position: absolute; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 11.5px; color: var(--text1); box-shadow: var(--shadow-1); opacity: 0; visibility: hidden; transition: opacity .12s; z-index: 50; min-width: 128px; pointer-events: none; }
 .rt-tooltip.show { opacity: 1; visibility: visible; }
@@ -1765,15 +1765,15 @@ const sendFriendReq = async () => {
 .rdd-name { font-size: 13.5px; width: 44px; }
 .rdd-stars { display: flex; gap: 3px; }
 .rdd-star { font-size: 25px; color: #d1d5db; cursor: pointer; transition: transform .1s; line-height: 1; }
-.rdd-star.on { color: #f59e0b; }
+.rdd-star.on { color: var(--brand-1); }
 .rdd-star:hover { transform: scale(1.15); }
 .rate-dialog-tags { margin-bottom: 18px; }
 .rdt-label { font-size: 13px; margin-right: 4px; }
 .rdt-pill { display: inline-block; font-size: 12px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text2); margin: 5px 6px 0 0; cursor: pointer; }
-.rdt-pill.on { color: #fff; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); border-color: transparent; }
+.rdt-pill.on { color: #fff; background: var(--brand-1); border-color: transparent; }
 .rate-dialog-foot { display: flex; justify-content: flex-end; gap: 10px; }
 .rdf-cancel { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
-.rdf-save { padding: 8px 20px; border: none; border-radius: 999px; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; cursor: pointer; font-weight: 600; }
+.rdf-save { padding: 8px 20px; border: none; border-radius: 999px; background: var(--brand-1); color: #fff; cursor: pointer; font-weight: 600; }
 .rdf-save:disabled { opacity: .5; cursor: not-allowed; }
 .comment-box { margin-top: 36px; }
 .comment-title { font-size: 16px; font-weight: 700; margin: 0 0 16px; color: var(--text1); }
@@ -1800,7 +1800,7 @@ const sendFriendReq = async () => {
 .comment-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .comment-send {
   padding: 10px 22px; border: none; border-radius: 999px;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
   color: #fff; font-size: 13.5px; font-weight: 600; cursor: pointer;
 }
 .no-comment { color: var(--text2); font-size: 13px; padding: 14px 0; }
@@ -1849,7 +1849,7 @@ const sendFriendReq = async () => {
 .comment-item { display: flex; gap: 12px; padding: 14px 0; border-top: 1px solid var(--border); }
 .c-avatar {
   width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
   color: #fff; font-size: 14px;
   display: inline-flex; align-items: center; justify-content: center;
   overflow: hidden;
