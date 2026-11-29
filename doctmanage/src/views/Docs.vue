@@ -83,6 +83,20 @@ const currentVisible = computed(() => {
   return c && matchFilter(c) ? c : null
 })
 
+// ── 类型 chips：按桌上书的真实 type 分组，有数据的类型才出现 ──
+const typeOptions = computed(() => {
+  const map = new Map()
+  roomList.value.forEach(d => {
+    const t = d.type || '未分类'
+    map.set(t, (map.get(t) || 0) + 1)
+  })
+  return [...map.entries()].map(([name, count]) => ({ name, count }))
+})
+const setType = (t) => { filterType.value = t }
+
+// ── 空“读完”折叠：默认收起成一行，点开才看说明 ──
+const finishedOpen = ref(false)
+
 // ── 时间文案 ──
 const fmtDateTime = (s) => {
   if (!s) return ''
@@ -148,6 +162,8 @@ const addLoading = ref(false)
 const openAdd = async () => {
   addOpen.value = true
   addQuery.value = ''
+  addPage.value = 1
+  selectedAdd.value = []
   if (!myNotes.value.length) {
     addLoading.value = true
     try {
@@ -161,6 +177,53 @@ const addList = computed(() => {
   const q = addQuery.value.trim()
   return myNotes.value.filter(d => !q || (d.title || '').includes(q))
 })
+
+// 添加弹窗分页（8 篇/页）+ 批量勾选：分页真实切数据，不是假按钮
+const ADD_PAGE_SIZE = 8
+const addPage = ref(1)
+const addTotalPages = computed(() => Math.max(1, Math.ceil(addList.value.length / ADD_PAGE_SIZE)))
+const addPageList = computed(() => {
+  const page = Math.min(addPage.value, addTotalPages.value)
+  return addList.value.slice((page - 1) * ADD_PAGE_SIZE, page * ADD_PAGE_SIZE)
+})
+watch(addQuery, () => { addPage.value = 1 })
+const selectedAdd = ref([])
+const isSelected = (id) => selectedAdd.value.includes(id)
+const toggleSelect = (id) => {
+  if (isInRoom({ id })) return
+  selectedAdd.value = isSelected(id)
+    ? selectedAdd.value.filter(x => x !== id)
+    : [...selectedAdd.value, id]
+}
+const pageSelectable = computed(() => addPageList.value.filter(d => !isInRoom(d)))
+const pageAllSelected = computed(() => pageSelectable.value.length > 0 && pageSelectable.value.every(d => isSelected(d.id)))
+const togglePageAll = () => {
+  if (pageAllSelected.value) {
+    const ids = new Set(pageSelectable.value.map(d => d.id))
+    selectedAdd.value = selectedAdd.value.filter(id => !ids.has(id))
+  } else {
+    const ids = new Set(selectedAdd.value)
+    pageSelectable.value.forEach(d => ids.add(d.id))
+    selectedAdd.value = [...ids]
+  }
+}
+const batchAdding = ref(false)
+const batchAdd = async () => {
+  const inRoom = new Set(roomList.value.map(d => d.id))
+  const ids = selectedAdd.value.filter(id => !inRoom.has(id))
+  if (!ids.length || batchAdding.value) return
+  batchAdding.value = true
+  let ok = 0
+  for (const id of ids) {
+    try { await api.post('/reading-list', { doc_id: id, source: 'study' }); ok++ } catch (e) { /* 记失败，继续 */ }
+  }
+  batchAdding.value = false
+  selectedAdd.value = []
+  await loadRoom()
+  if (ok === ids.length) ElMessage.success(`已加入 ${ok} 本`)
+  else if (ok > 0) ElMessage.warning(`已加入 ${ok} 本，${ids.length - ok} 本失败`)
+  else ElMessage.error('加入失败')
+}
 
 // 全局 AI 助手「打开笔记」→ 在阅览室就地打开（去全屏阅读器）；不在阅览室才跳广场
 const onAiOpenNote = (e) => {
@@ -210,6 +273,12 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
     </div>
 
     <template v-else>
+      <!-- 类型 chips：按桌上书的真实类型分组 -->
+      <div v-if="typeOptions.length > 1" class="type-chips">
+        <button type="button" class="chip" :class="{ on: !filterType }" @click="setType('')">全部 <span>{{ roomList.length }}</span></button>
+        <button v-for="t in typeOptions" :key="t.name" type="button" class="chip" :class="{ on: filterType === t.name }" @click="setType(t.name)">{{ t.name }} <span>{{ t.count }}</span></button>
+      </div>
+
       <!-- 正在读：桌上最大的一本 -->
       <section v-if="currentVisible" class="room-sec">
         <h2 class="room-h">正在读</h2>
@@ -257,7 +326,13 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
             <button class="desk-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
           </div>
         </div>
-        <p v-else class="room-quiet">还没有读完的书——一本书读到末尾，就会自动留在这里。</p>
+        <div v-else class="fold">
+          <button class="fold-row" type="button" @click="finishedOpen = !finishedOpen" :aria-expanded="finishedOpen">
+            <span>{{ finishedList.length ? `没有匹配「${searchText || filterType}」的已读书` : '还没有读完的书' }}</span>
+            <span class="fold-chev" :class="{ open: finishedOpen }">›</span>
+          </button>
+          <p v-if="finishedOpen" class="room-quiet">{{ finishedList.length ? '换个类型或清空搜索，就能看到已读完的书。' : '一本书读到末尾，就会自动留在这里。' }}</p>
+        </div>
       </section>
     </template>
 
@@ -270,7 +345,8 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
         <div v-if="addLoading" class="add-empty">加载中…</div>
         <div v-else-if="!addList.length" class="add-empty">没有匹配的笔记</div>
         <div v-else class="add-list">
-          <div v-for="d in addList" :key="d.id" class="add-item">
+          <div v-for="d in addPageList" :key="d.id" class="add-item">
+            <button class="add-check" type="button" :class="{ sel: isSelected(d.id) }" :disabled="isInRoom(d)" :aria-label="isInRoom(d) ? '已在阅览室' : '勾选'" @click="toggleSelect(d.id)">{{ isSelected(d.id) ? '✓' : '' }}</button>
             <span class="add-title">{{ d.title }}</span>
             <span class="add-meta">{{ d.type }}</span>
             <button
@@ -278,6 +354,18 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
               :class="{ in: isInRoom(d) }"
               @click="isInRoom(d) ? removeFromRoom(d) : addToRoom(d)"
             >{{ isInRoom(d) ? '✓ 已加入' : '加入' }}</button>
+          </div>
+        </div>
+        <div v-if="addList.length" class="add-foot">
+          <div v-if="addTotalPages > 1" class="add-pager">
+            <button type="button" :disabled="addPage <= 1" @click="addPage--">‹ 上一页</button>
+            <span>{{ addPage }} / {{ addTotalPages }}</span>
+            <button type="button" :disabled="addPage >= addTotalPages" @click="addPage++">下一页 ›</button>
+          </div>
+          <span v-else class="add-count">{{ addList.length }} 篇笔记</span>
+          <div class="add-foot-right">
+            <button v-if="pageSelectable.length" type="button" class="add-select-all" @click="togglePageAll">{{ pageAllSelected ? '取消全选' : '全选本页' }}</button>
+            <button v-if="selectedAdd.length" type="button" class="add-batch" :disabled="batchAdding" @click="batchAdd">{{ batchAdding ? '加入中…' : `批量加入（${selectedAdd.length}）` }}</button>
           </div>
         </div>
       </div>
@@ -334,7 +422,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
   display: flex; align-items: center; gap: 18px;
   border-top: 1px solid var(--hairline, var(--border));
   border-bottom: 1px solid var(--hairline, var(--border));
-  padding: 22px 2px; cursor: pointer; position: relative;
+  padding: 22px 2px; cursor: pointer;
 }
 .now-ic {
   width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%;
@@ -351,15 +439,16 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 }
 .now-card:hover .now-title { color: var(--brand-1); }
 .now-meta { margin: 0 0 12px; font-size: 13.5px; color: var(--text2); }
-.now-bar { height: 2px; background: var(--hairline, var(--border)); border-radius: 2px; overflow: hidden; }
+.now-bar { height: 6px; background: var(--hairline, var(--border)); border-radius: 3px; overflow: hidden; }
 .now-fill { height: 100%; background: var(--brand-1); transition: width .3s ease; }
 .now-prog { margin: 10px 0 0; font-size: 13px; color: var(--text2); }
 .now-go { flex-shrink: 0; font-size: 14.5px; font-weight: 600; color: var(--brand-1); white-space: nowrap; }
+/* 移出按钮在卡片内部右上角，不再骑在顶边上 */
 .now-out {
-  position: absolute; right: 2px; top: -11px;
+  flex-shrink: 0; align-self: flex-start; margin-top: 4px;
   border: 1px solid var(--border); border-radius: 999px;
-  background: var(--bg); color: var(--text2);
-  font-size: 11.5px; padding: 2px 10px; cursor: pointer;
+  background: transparent; color: var(--text2);
+  font-size: 11.5px; padding: 3px 10px; cursor: pointer;
 }
 .now-out:hover { color: var(--brand-1); border-color: var(--brand-1); }
 
@@ -382,7 +471,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 .desk-row:hover .desk-title { color: var(--brand-1); }
 .desk-row.done .desk-title { color: var(--text2); }
 .desk-meta { margin: 0; font-size: 12.5px; color: var(--text2); }
-.desk-bar { height: 2px; background: var(--hairline, var(--border)); border-radius: 2px; overflow: hidden; margin-top: 8px; max-width: 220px; }
+.desk-bar { height: 4px; background: var(--hairline, var(--border)); border-radius: 2px; overflow: hidden; margin-top: 8px; }
 .desk-fill { height: 100%; background: var(--brand-1); }
 .desk-tag { flex-shrink: 0; font-size: 11.5px; color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; }
 .desk-out {
@@ -394,6 +483,33 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 .desk-out .app-ic { width: 14px; height: 14px; }
 .desk-row:hover .desk-out { opacity: 1; }
 .desk-out:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+
+/* 类型 chips：按桌上书的真实类型分组 */
+.type-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.chip {
+  padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card-bg);
+  color: var(--text2); font-size: 13px;
+}
+.chip span { margin-left: 2px; font-size: 12px; opacity: .75; }
+.chip.on {
+  border-color: var(--brand-1); color: var(--brand-1); font-weight: 600;
+  background: color-mix(in srgb, var(--brand-1) 10%, transparent);
+}
+.chip.on span { color: var(--brand-1); opacity: 1; }
+
+/* 空“读完”折叠成一行，点开才看说明 */
+.fold-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; padding: 12px 2px; cursor: pointer; text-align: left;
+  background: transparent; border: none;
+  border-top: 1px solid var(--hairline, var(--border));
+  border-bottom: 1px solid var(--hairline, var(--border));
+  color: var(--text2); font-size: 13.5px;
+}
+.fold-chev { font-size: 20px; line-height: 1; color: var(--brand-1); transition: transform .2s; }
+.fold-chev.open { transform: rotate(90deg); }
+.fold .room-quiet { padding-top: 10px; }
 
 .room-quiet { margin: 0; font-size: 13.5px; color: var(--text2); padding: 8px 0; }
 .room-empty { text-align: center; padding: 72px 16px; color: var(--text2); }
@@ -445,6 +561,33 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
   background: transparent; color: var(--brand-1); font-size: 13px;
 }
 .add-btn.in { background: color-mix(in srgb, var(--brand-1) 12%, transparent); border-color: transparent; }
+
+.add-check {
+  width: 20px; height: 20px; flex-shrink: 0; padding: 0;
+  border-radius: 6px; border: 1px solid var(--border);
+  background: transparent; color: var(--brand-1); font-size: 13px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.add-check.sel { border-color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
+.add-check:disabled { opacity: .35; cursor: default; }
+.add-foot {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  padding-top: 14px; margin-top: 4px; border-top: 1px solid var(--hairline, var(--border));
+}
+.add-foot-right { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.add-pager { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text2); }
+.add-pager button {
+  border: 1px solid var(--border); background: var(--card-bg); color: var(--text1);
+  border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 13px;
+}
+.add-pager button:disabled { opacity: .4; cursor: default; }
+.add-count { font-size: 12.5px; color: var(--text2); }
+.add-select-all { background: none; border: none; color: var(--brand-1); font-size: 12.5px; cursor: pointer; padding: 0; }
+.add-batch {
+  padding: 8px 18px; border-radius: 999px; border: none; cursor: pointer;
+  background: var(--brand-1); color: #fff; font-size: 13.5px; font-weight: 600;
+}
+.add-batch:disabled { opacity: .6; cursor: default; }
 
 @media (max-width: 860px) {
   .room { padding: 68px 16px 80px; /* 68px：让开顶部 52px 固定栏 */ }
