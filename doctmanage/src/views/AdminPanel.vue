@@ -73,7 +73,7 @@
           <input v-model="uQuery" class="ap-input" placeholder="搜索用户名/昵称/邮箱" @keyup.enter="loadUsers(1)" />
           <button class="ap-btn" @click="loadUsers(1)">搜索</button>
         </div>
-        <table class="ap-table">
+        <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>角色</th><th>积分</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="u in userList" :key="u.id">
@@ -93,7 +93,7 @@
               </td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
         <div class="page-bar" v-if="userTotal > 20">
           <button class="ap-btn sm" :disabled="uPage <= 1" @click="loadUsers(uPage - 1)">上一页</button>
           <span>{{ uPage }} / {{ Math.ceil(userTotal / 20) }}</span>
@@ -118,7 +118,7 @@
           </div>
           <button class="ap-btn" @click="loadDocs(1)">搜索</button>
         </div>
-        <table class="ap-table">
+        <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>标题</th><th>作者</th><th>可见性</th><th>审核</th><th>更新时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="d in docList" :key="d.id">
@@ -135,7 +135,7 @@
               </td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
         <div class="page-bar" v-if="docTotal > 20">
           <button class="ap-btn sm" :disabled="dPage <= 1" @click="loadDocs(dPage - 1)">上一页</button>
           <span>{{ dPage }} / {{ Math.ceil(docTotal / 20) }}</span>
@@ -187,7 +187,7 @@
           <input v-model="cQuery" class="ap-input" placeholder="搜索评论内容" @keyup.enter="loadComments(1)" />
           <button class="ap-btn" @click="loadComments(1)">搜索</button>
         </div>
-        <table class="ap-table">
+        <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>评论内容</th><th>用户</th><th>所属笔记</th><th>时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="c in commentList" :key="c.id">
@@ -199,7 +199,7 @@
               <td class="ops"><button class="ap-btn sm danger" @click="delComment(c)">删除</button></td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
         <div class="page-bar" v-if="commentTotal > 20">
           <button class="ap-btn sm" :disabled="cPage <= 1" @click="loadComments(cPage - 1)">上一页</button>
           <span>{{ cPage }} / {{ Math.ceil(commentTotal / 20) }}</span>
@@ -224,7 +224,7 @@
           </div>
         </div>
         <h3 class="ap-sec">发放记录</h3>
-        <table class="ap-table">
+        <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户</th><th>数量</th><th>时间</th></tr></thead>
           <tbody>
             <tr v-for="l in coinLogs" :key="l.id">
@@ -234,7 +234,7 @@
               <td>{{ l.created_at }}</td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
         <div class="page-bar" v-if="coinTotal > 20">
           <button class="ap-btn sm" :disabled="coinPage <= 1" @click="loadCoins(coinPage - 1)">上一页</button>
           <span>{{ coinPage }} / {{ Math.ceil(coinTotal / 20) }}</span>
@@ -260,7 +260,7 @@
             <button class="ap-btn sm ghost" @click="copyAllCodes">复制全部</button>
           </div>
         </div>
-        <table class="ap-table">
+        <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>兑换码</th><th>面值</th><th>状态</th><th>使用者</th><th>生成时间</th></tr></thead>
           <tbody>
             <tr v-for="cd in codeList" :key="cd.id">
@@ -272,7 +272,7 @@
               <td>{{ cd.created_at }}</td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
         <div class="page-bar" v-if="codeTotal > 20">
           <button class="ap-btn sm" :disabled="codePage <= 1" @click="loadCodes(codePage - 1)">上一页</button>
           <span>{{ codePage }} / {{ Math.ceil(codeTotal / 20) }}</span>
@@ -301,7 +301,7 @@
           <button class="ap-btn" @click="sendNotice">发送通知</button>
         </div>
         <h3 class="ap-sec"><AppIcon name="list" /> 历史通知</h3>
-        <table class="ap-table">
+        <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>时间</th><th>标题</th><th>内容摘要</th><th>发给</th></tr></thead>
           <tbody>
             <tr v-for="h in noticeHistory" :key="h.id">
@@ -312,13 +312,13 @@
             </tr>
             <tr v-if="!noticeHistory.length"><td colspan="4" class="empty-tip">暂无历史通知</td></tr>
           </tbody>
-        </table>
+        </table></div>
       </section>
 
       <!-- ── 管理员管理 ── -->
       <section v-else-if="mod === 'admins'">
         <div class="audit-tip"><AppIcon name="shield" /> 在「用户管理」里设置辅助管理员，这里调整权限/取消</div>
-        <table class="ap-table">
+        <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>权限点</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="m in mgrList" :key="m.id">
@@ -336,7 +336,7 @@
               </td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
       </section>
 
       <!-- ── 备案管理 ── -->
@@ -375,7 +375,7 @@
 
       <!-- ── AI 日志 ── -->
       <section v-else-if="mod === 'ailogs'">
-        <table class="ap-table">
+        <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户</th><th>页面</th><th>时间</th></tr></thead>
           <tbody>
             <tr v-for="l in aiLogs" :key="l.id">
@@ -385,7 +385,7 @@
               <td>{{ l.created_at }}</td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
         <div class="page-bar" v-if="aiLogTotal > 20">
           <button class="ap-btn sm" :disabled="aiPage <= 1" @click="loadAiLogs(aiPage - 1)">上一页</button>
           <span>{{ aiPage }} / {{ Math.ceil(aiLogTotal / 20) }}</span>
@@ -1200,6 +1200,8 @@ onUnmounted(() => {
 .ap-btn.danger { background: #e5484d; }
 .ap-btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text2); }
 .ap-btn:disabled { opacity: .5; cursor: not-allowed; }
+/* 表格横向滚动容器：窄屏上表格保持自然列宽、横向滚，不把字压成竖排 */
+.ap-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .ap-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ap-table th { text-align: left; padding: 9px 10px; color: var(--text2); font-weight: 600; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .ap-table td { padding: 9px 10px; color: var(--text1); border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
@@ -1304,11 +1306,29 @@ onUnmounted(() => {
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(16px); }
 
 @media (max-width: 900px) {
-  .admin-panel { flex-direction: column; padding: 70px 12px 30px; }
-  .ap-side { width: 100%; position: static; margin-top: 10px; max-height: none; overflow-y: visible; }
-  .ap-nav { flex-direction: row; flex-wrap: wrap; }
+  .admin-panel { flex-direction: column; padding: 66px 12px 90px; }
+  .ap-side { width: 100%; position: static; margin-top: 10px; max-height: none; overflow-y: visible; padding: 0 0 8px; }
+  .ap-brand { display: none; }
+  /* 顶部导航：单行横向滚动，不换行成格子（格子会把按钮压成竖排字） */
+  .ap-nav { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .ap-nav::-webkit-scrollbar { display: none; }
+  .ap-nav-item { flex-shrink: 0; white-space: nowrap; padding: 9px 12px; }
   .ap-main { margin-top: 10px; margin-left: 0; }
-  .ap-table { font-size: 12px; }
+  /* 数据卡：5 列 → 2 列，最后一张跨两列；标签永不竖排 */
+  .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat-card:last-child { grid-column: span 2; }
+  .stat-card { padding: 14px; }
+  .stat-card b { font-size: 22px; }
+  .stat-card span { white-space: nowrap; }
+  /* 图表 + 快捷入口 + 底部两栏：上下堆叠，按钮全宽不竖排 */
+  .chart-pair { grid-template-columns: 1fr; }
+  .dash-bottom { grid-template-columns: 1fr; }
+  .quick-item { white-space: nowrap; }
+  /* 表格：横向滚动，列宽不被压，标题列最多两行 */
+  .ap-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -2px; }
+  .ap-table { font-size: 12px; min-width: 640px; }
+  .ap-table td { white-space: nowrap; }
+  .ap-table td .ellipsis, .ap-table .ellipsis { max-width: 200px; }
   .ops { flex-direction: column; }
 }
 </style>

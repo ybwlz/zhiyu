@@ -140,6 +140,7 @@
           <div class="row-body">
             <div class="row-author">
               <span class="row-author-name" @click="goUser(item.n.author_public_id || item.n.user_id)">{{ item.n.author_nickname || item.n.author_username || '系统' }}</span>
+              <span v-if="item.n.author_level" class="lv-badge sm" :data-tip="item.n.author_level_title || ''">LV.{{ item.n.author_level }}</span>
               <span v-if="item.n.type" class="type-badge">#{{ item.n.type }}</span>
               <span v-if="item.n.pinned_until && new Date(item.n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /> 置顶</span>
               <span class="row-time">{{ timeAgo(item.n.updated_at) }}</span>
@@ -227,11 +228,12 @@ export default {
       searchOpen: false,
       searchHistory: [],
       typeFilter: '',
-      tab: 'recommend', // recommend | following | latest
+      tab: 'recommend', // recommend | following | latest | hot
       tabs: [
         { key: 'recommend', label: '推荐' },
         { key: 'following', label: '关注' },
         { key: 'latest', label: '最新' },
+        { key: 'hot', label: '热门' },
       ],
       visibleCount: 10, PAGE_STEP: 10,
       allTypes: [],
@@ -278,6 +280,10 @@ export default {
             || ((b.likes_count || 0) - (a.likes_count || 0))
             || String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''))
         })
+      } else if (this.tab === 'hot') {
+        // 热门：点赞 + 收藏 + 评论综合热度
+        const heat = (n) => (n.likes_count || 0) * 2 + (n.favorites_count || 0) * 3 + (n.comments_count || 0)
+        list.sort((a, b) => heat(b) - heat(a) || String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
       } else {
         // 关注 / 最新：按更新时间倒序
         list.sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
@@ -630,8 +636,15 @@ export default {
   gap: 4px;
   border-bottom: 1px solid var(--hairline, var(--border));
   margin-bottom: 14px;
+  /* 牛客式单行标签栏：不换行，超了横向滚 */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
+.sq-tabs::-webkit-scrollbar { display: none; }
 .sq-tab {
+  flex-shrink: 0;
   border: none;
   background: none;
   padding: 10px 14px;

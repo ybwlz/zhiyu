@@ -17,11 +17,46 @@ import AIAssistant from '@/components/AIAssistant.vue'
 import ToolBall from '@/components/ToolBall.vue'
 import WindowControls from '@/components/WindowControls.vue'
 import UpdateNotice from '@/components/UpdateNotice.vue'
+import UpdateDialog from '@/components/UpdateDialog.vue'
+import pkg from '../package.json'
 
 const auth = useAuthStore()
 const route = useRoute()
 // 启动时用最新 /auth/me 刷新登录用户信息（后端字段有更新时，localStorage 旧缓存也能补上 public_id 等新字段）
 onMounted(() => { auth.fetchMe() })
+
+// ── 手机端应用内更新（安卓 APK）：桌面已有 UpdateNotice（走 window.desktop），手机版原来直接跳过，
+//    用户每次都要手动下安装包。改成：读服务端 /downloads/version.json，比当前版新就弹牛客式更新弹窗，
+//    点「立即更新」直接打开 APK 下载链接；取不到 version.json（部署还没上）就静默不打扰。
+const appVersion = pkg.version
+const updateInfo = ref(null)
+const cmpVer = (a, b) => {
+  const pa = String(a || '').split('.').map((x) => parseInt(x, 10) || 0)
+  const pb = String(b || '').split('.').map((x) => parseInt(x, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0)
+    if (d) return d
+  }
+  return 0
+}
+const dismissUpdate = () => {
+  try { localStorage.setItem('kb-update-dismissed', updateInfo.value?.version || '') } catch (e) {}
+  updateInfo.value = null
+}
+onMounted(async () => {
+  if (!/Android/i.test(navigator.userAgent)) return
+  try {
+    const ctrl = new AbortController()
+    const t = setTimeout(() => ctrl.abort(), 5000)
+    const r = await fetch('https://www.zhiyur.cn/downloads/version.json', { signal: ctrl.signal })
+    clearTimeout(t)
+    if (!r.ok) return
+    const d = await r.json()
+    if (!d || !d.version) return
+    const dismissed = localStorage.getItem('kb-update-dismissed') || ''
+    if (cmpVer(d.version, appVersion) > 0 && d.version !== dismissed) updateInfo.value = d
+  } catch (e) { /* 取不到就静默：更新通道还没部署 */ }
+})
 
 // ── 移动端布局（≤900px，与 NavBar/Home 断点一致）──
 // 移动端：隐藏桌面导航栏，改用 MobileHeader（左上 AI 入口 + ✉️/🔔）+ MobileTabBar
@@ -144,6 +179,7 @@ onMounted(async () => {
   <ToolBall v-if="!isAiPage && !isReader && !isMobile" />
   <WindowControls />
   <UpdateNotice />
+  <UpdateDialog v-if="updateInfo" :info="updateInfo" :current="appVersion" @close="dismissUpdate" />
 
   <!-- 卸载进度（卸载模式启动时：进度条，与安装器同款） -->
   <div v-if="showUninstall" class="uninstall-mask">

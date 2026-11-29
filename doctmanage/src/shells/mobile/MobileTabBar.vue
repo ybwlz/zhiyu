@@ -1,5 +1,5 @@
-<!-- 移动端底部栏：简报 | 阅览室 | 广场 | 消息 | 我的
-     · 五个平铺 tab，不放「复习」——复习入口已在简报页的待复习条里
+<!-- 移动端底部栏：首页 | 阅览室 | 广场 | 消息 | 我
+     · 五个平铺 tab，不放「复习」——复习入口已在首页的待复习条里
      · 收藏不在底栏：收进「我的」枢纽页；消息（原私信）占原来收藏的位置
      · 居中的 ＋ 采集按钮已拿掉：采集收进「我的」枢纽页（发 zhiyu:capture 事件）
      仅登录后渲染（未登录是官网态，不显示应用导航）。 -->
@@ -7,7 +7,7 @@
   <nav class="m-tabbar">
     <router-link to="/zhiyu/learn" class="mt-item" :class="{ on: isOn('/zhiyu/learn') }">
       <AppIcon name="doc" />
-      <span>简报</span>
+      <span>首页</span>
     </router-link>
 
     <router-link to="/zhiyu/docs" class="mt-item" :class="{ on: isOn('/zhiyu/docs') }">
@@ -27,7 +27,7 @@
 
     <router-link :to="myPath" class="mt-item" :class="{ on: isMine }">
       <AppIcon name="user" />
-      <span>我的</span>
+      <span>我</span>
     </router-link>
   </nav>
 </template>
@@ -43,7 +43,7 @@ const auth = useAuthStore()
 
 const isOn = (base) => route.path === base || route.path.startsWith(base + '/')
 
-// 「我的」= 自己的主页（沿用已有 /user/:key，不另造个人中心）
+// 「我」= 自己的主页（沿用已有 /user/:key，不另造个人中心）
 const myPath = computed(() => {
   const key = auth.user?.public_id || auth.user?.id
   return key ? '/zhiyu/user/' + key : '/login'

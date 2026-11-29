@@ -87,6 +87,10 @@ def init_db():
             cur.execute("CREATE UNIQUE INDEX uq_docs_public_id ON docs(public_id)")
         except Exception:
             pass
+        try:
+            cur.execute("ALTER TABLE docs ADD COLUMN cover VARCHAR(255) NULL")
+        except Exception:
+            pass
         # 用户表
         cur.execute("""
             CREATE TABLE IF NOT EXISTS users (

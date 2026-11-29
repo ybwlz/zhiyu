@@ -12,7 +12,8 @@ from db import get_conn
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
 from utils import (IMG_RE, DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
-                   gen_public_id, check_sensitive, ai_moderate, grant_points, daily_points, bump_doc_count)
+                   gen_public_id, check_sensitive, ai_moderate, grant_points, daily_points, bump_doc_count,
+                   author_levels)
 
 bp = Blueprint('docs', __name__)
 
@@ -73,6 +74,13 @@ def list_docs():
                 sql += " ORDER BY (d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC, d.updated_at DESC"
                 cur.execute(sql, params)
                 rows = cur.fetchall()
+                # 作者等级徽章（批量算一次，挂在每条笔记上供广场展示）
+                levels = author_levels(cur, [r.get('user_id') for r in rows])
+                for r in rows:
+                    lv = levels.get(r.get('user_id'))
+                    if lv:
+                        r['author_level'] = lv['level']
+                        r['author_level_title'] = lv['title']
                 # 列表只返回前 2000 字做预览，但提前从完整正文提取图片列表（不受截断影响）
                 for r in rows:
                     c = r.get('content') or ''
@@ -367,6 +375,7 @@ def update_doc(doc_id: int, user=None):
         type_val = data.get('type')
         title_val = data.get('title')
         content_val = data.get('content')
+        cover_val = data.get('cover')
         if type_val is None or title_val is None or content_val is None:
             return jsonify({'error': 'bad_request'}), 400
         visibility = data.get('visibility')
@@ -419,6 +428,9 @@ def update_doc(doc_id: int, user=None):
                          new_price,
                          1 if pv else 0, datetime.now(), doc_id)
                     )
+                # 封面：只有编辑器显式传了才改（空字符串=清除），不传则保留原封面
+                if cover_val is not None:
+                    cur.execute("UPDATE docs SET cover=%s WHERE id=%s", (cover_val or None, doc_id))
             conn.commit()
         finally:
             conn.close()

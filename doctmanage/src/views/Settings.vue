@@ -46,7 +46,7 @@
       <div class="acct-stats">
         <div class="stat"><b>{{ account.points ?? 0 }}</b><span>知屿币</span></div>
         <div class="stat"><b>{{ fmtSeconds(account.read_seconds) }}</b><span>阅读时长</span></div>
-        <div class="stat"><b>{{ (account.created_at || '').slice(0, 10) }}</b><span>加入时间</span></div>
+        <div class="stat"><b :title="(account.created_at || '').slice(0, 10)">{{ fmtJoinDate(account.created_at) }}</b><span>加入时间</span></div>
       </div>
       <div class="set-divider"></div>
       <div class="avatar-row">
@@ -257,6 +257,13 @@ export default {
       if (s < 3600) return Math.floor(s / 60) + ' 分'
       return (s / 3600).toFixed(1) + ' 时'
     },
+    // 加入时间只显年月（2026年8月）：窄屏上 2026-08-08 会被折成两行，很掉价；完整日期放 title 里
+    fmtJoinDate(s) {
+      const d = String(s || '').slice(0, 10)
+      if (!d) return ''
+      const [y, m] = d.split('-')
+      return y && m ? `${Number(y)}年${Number(m)}月` : d
+    },
     async onAvatar(e) {
       const file = e.target.files && e.target.files[0]
       if (!file) return
@@ -414,11 +421,12 @@ export default {
 .acct-email { font-size: 12.5px; color: var(--text2); margin-top: 4px; }
 .acct-stats { display: flex; gap: 10px; }
 .acct-stats .stat {
-  flex: 1; text-align: center; padding: 10px 6px;
+  flex: 1; min-width: 0; text-align: center; padding: 10px 6px;
   background: var(--btn-bg); border: 1px solid var(--border);
   border-radius: 12px;
 }
-.acct-stats .stat b { display: block; font-size: 15px; color: var(--text1); }
+/* 数值永不换行成两排：窄屏上宁可字小一点，也不能把日期折成两行 */
+.acct-stats .stat b { display: block; font-size: 14px; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .acct-stats .stat span { font-size: 11px; color: var(--text2); }
 .avatar-row { display: flex; align-items: center; gap: 16px; padding: 12px 0 4px; }
 .set-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }

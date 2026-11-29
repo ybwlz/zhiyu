@@ -52,7 +52,7 @@ const items = computed(() => [
   { icon: 'help', label: '每日一问', to: '/zhiyu/daily' },
   { icon: 'hash', label: '知屿话题', to: '/zhiyu/topics' },
   { icon: 'star', label: '收藏', to: '/zhiyu/user/favorites' },
-  { icon: 'user', label: '我的', to: mePath.value },
+  { icon: 'user', label: '我', to: mePath.value },
 ])
 
 function isActive(it) {

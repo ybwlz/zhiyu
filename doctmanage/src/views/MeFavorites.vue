@@ -15,7 +15,8 @@
     <button v-for="d in list" :key="d.id" class="fav-item" type="button" @click="open(d)">
       <span class="fav-type">{{ d.type || '未分类' }}</span>
       <b class="fav-name">{{ d.title }}</b>
-      <span class="fav-meta"><AppIcon name="heart" :filled="true" /> {{ d.likes_count || 0 }} · <AppIcon name="star" :filled="true" /> {{ d.favorites_count || 0 }}</span>
+      <span v-if="firstLine(d)" class="fav-excerpt">{{ firstLine(d) }}</span>
+      <span class="fav-meta"><AppIcon name="heart" :filled="true" /> {{ d.likes_count || 0 }} · <AppIcon name="star" :filled="true" /> {{ d.favorites_count || 0 }}<span class="fav-date">{{ fmtDate(d.updated_at || d.created_at) }}</span></span>
     </button>
   </div>
 </template>
@@ -34,6 +35,26 @@ const loading = ref(true)
 
 function open(d) {
   router.push('/zhiyu/notes/' + (d.public_id || d.id))
+}
+
+// 摘要：正文首行（去 markdown 符号），空的就不显示
+// 收藏接口只回 excerpt（前 200 字），不回全文
+function firstLine(d) {
+  const raw = (d.excerpt || d.content || '').replace(/\r/g, '')
+  for (const line of raw.split('\n')) {
+    const t = line.replace(/[#>*`~|\-]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim()
+    if (t) return t.length > 60 ? t.slice(0, 60) + '…' : t
+  }
+  return ''
+}
+
+function fmtDate(s) {
+  if (!s) return ''
+  const d = String(s).slice(0, 10)
+  const now = new Date()
+  const y = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+  if (d === y) return '今天'
+  return d.slice(5).replace('-', '月') + '日'
 }
 
 onMounted(async () => {
@@ -90,7 +111,9 @@ onMounted(async () => {
   border-radius: 999px;
   padding: 3px 9px;
 }
-.fav-name { font-size: 14.5px; font-weight: 700; color: var(--text1); line-height: 1.5; }
-.fav-meta { font-size: 11px; color: var(--text2); display: inline-flex; align-items: center; gap: 3px; }
+.fav-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--text1); line-height: 1.5; }
+.fav-excerpt { font-size: 13px; color: var(--text2); line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav-meta { font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 3px; }
+.fav-date { margin-left: auto; font-size: 11px; color: var(--text2); }
 .fav-meta .app-ic { width: 12px; height: 12px; }
 </style>

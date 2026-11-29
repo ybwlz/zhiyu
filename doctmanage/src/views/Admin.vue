@@ -771,6 +771,12 @@ export default {
     this.loadFavorites()
     this.loadReviewDue()
     this.readLocalDraft()
+    // 从「我」页的封面文件夹点进来：?folder=all|root|f<id>，直接选中对应文件夹
+    const qf = this.$route && this.$route.query && this.$route.query.folder
+    if (qf === 'all' || qf === 'root' || /^f\d+$/.test(String(qf || ''))) {
+      this.activeFolder = qf
+      this.showAllRecent = false
+    }
     this.$nextTick(() => {
       document.addEventListener('click', this.closeCtxMenuGlobal)
       window.addEventListener('blur', this.closeCtxMenu)

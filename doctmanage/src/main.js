@@ -34,3 +34,16 @@ if (navigator.userAgent.includes('Electron')) {
 }
 
 app.mount('#app')
+
+// 开屏海报：路由就绪（首屏已渲染）后淡出移除；最迟 3.5s 兜底，保证不会一直挡着
+let splashGone = false
+const hideSplash = () => {
+  if (splashGone) return
+  splashGone = true
+  const el = document.getElementById('splash')
+  if (!el) return
+  el.classList.add('hide')
+  setTimeout(() => el.remove(), 650)
+}
+router.isReady().then(() => setTimeout(hideSplash, 350))
+setTimeout(hideSplash, 3500)

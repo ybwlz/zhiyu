@@ -16,6 +16,7 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import api from '@/utils/api.js'
 import DoodleBall from '@/components/DoodleBall.vue'
+import BookCover from '@/components/BookCover.vue'
 import { setupAnnotation, bindAnnotations, ensureDoodleCanvas, drawStrokes, bindAnnGlobal, normalizeStrokes } from '@/utils/annotation.js'
 import AppIcon from '@/design/AppIcon.vue'
 
@@ -29,6 +30,24 @@ const goBack = () => {
   else router.push('/zhiyu/admin')
 }
 
+// 封面：选图 → /api/upload/image → 存 URL，保存时随正文一起提交
+const onCoverPick = async (e) => {
+  const file = e.target.files && e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  const fd = new FormData()
+  fd.append('file', file)
+  try {
+    const r = await api.post('/upload/image', fd)
+    if (r.data && r.data.url) {
+      cover.value = r.data.url
+      ElMessage.success('封面已上传，保存后生效')
+    }
+  } catch (err) {
+    ElMessage.error((err.response && err.response.data && err.response.data.error) || '上传失败')
+  }
+}
+
 const isEdit = computed(() => !!route.params.id)
 const docId = computed(() => Number(route.params.id))
 
@@ -36,6 +55,7 @@ const title = ref('')
 const type = ref('')
 const visibility = ref('private')
 const content = ref('')
+const cover = ref('') // 封面图 URL（空=自动生成封面）
 const busy = ref(false)
 const loading = ref(false)
 const notFound = ref(false)
@@ -1382,6 +1402,7 @@ const load = async () => {
     loadedPubId.value = res.data.public_id || ''
     type.value = res.data.type
     content.value = res.data.content
+    cover.value = res.data.cover || ''
     visibility.value = res.data.visibility
     await nextTick()
     renderRight()
@@ -1454,7 +1475,7 @@ const save = async (opts = {}) => {
     if (isEdit.value) {
       // 统一保存：批注文字先落库（防抖没跑完的补上），再保存正文
       await flushAnnText()
-      await api.put(`/docs/${docId.value}`, { type: type.value, title: title.value, content: content.value, visibility: visibility.value })
+      await api.put(`/docs/${docId.value}`, { type: type.value, title: title.value, content: content.value, visibility: visibility.value, cover: cover.value })
       // 保存是撤销栈边界：清理孤儿批注记录 + 清空撤销/重做栈
       await cleanupOrphanAnns()
       annUndoStack.length = 0
@@ -2092,6 +2113,12 @@ onBeforeUnmount(() => {
       <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存' }}</button>
       <div class="edit-meta-row">
         <input v-model="type" class="type-input" placeholder="分类（如：高等数学）" />
+        <label class="cover-btn" data-tip="上传一张封面，阅览室会像书一样展示它">
+          <BookCover :doc="{ title: title || '未命名', type: type || '笔记', cover: cover }" size="sm" />
+          <span>{{ cover ? '换封面' : '设封面' }}</span>
+          <input type="file" accept="image/*" hidden @change="onCoverPick" />
+        </label>
+        <button v-if="cover" class="cover-clear" type="button" @click="cover = ''">✕ 清除封面</button>
         <div class="vis-seg">
           <button class="vis-opt" :class="{ on: visibility === 'private' }" @click="visibility = 'private'">私密</button>
           <button class="vis-opt" :class="{ on: visibility === 'public' }" @click="visibility = 'public'">公开</button>
@@ -2292,6 +2319,15 @@ onBeforeUnmount(() => {
   color: var(--text1); font-size: 16px; font-weight: 600; outline: none;
 }
 .title-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
+/* 封面：小封面缩略图 + 上传按钮（点封面即换图） */
+.cover-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 10px 4px 4px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--btn-bg); color: var(--text2); font-size: 12.5px; cursor: pointer;
+}
+.cover-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.cover-clear { border: none; background: none; color: var(--text2); font-size: 12px; cursor: pointer; padding: 4px 6px; }
+.cover-clear:hover { color: var(--brand-1); }
 .type-input {
   width: 150px; padding: 9px 14px; border-radius: 12px;
   border: 1px solid var(--border); background: var(--btn-bg);

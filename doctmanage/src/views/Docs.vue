@@ -13,6 +13,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { ElMessage } from 'element-plus'
 import AppIcon from '@/design/AppIcon.vue'
+import BookCover from '@/components/BookCover.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -204,7 +205,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
       <section v-if="currentVisible" class="room-sec">
         <h2 class="room-h">正在读</h2>
         <div class="now-card" @click="openDoc(currentVisible)">
-          <span class="now-ic"><AppIcon name="book-open" /></span>
+          <BookCover :doc="currentVisible" size="lg" />
           <div class="now-body">
             <p class="now-title">{{ currentVisible.title }}</p>
             <p class="now-meta">{{ currentVisible.author_nickname || currentVisible.author_username || '系统' }} · {{ currentVisible.type || '笔记' }}</p>
@@ -222,7 +223,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
         <h2 class="room-h">桌上的书 <span class="room-h-count">{{ waitingList.length }} 本等读</span></h2>
         <div class="desk-list">
           <div v-for="d in waitingList" :key="d.id" class="desk-row" @click="openDoc(d)">
-            <span class="desk-ic"><AppIcon name="doc" /></span>
+            <BookCover :doc="d" size="sm" />
             <div class="desk-body">
               <p class="desk-title">{{ d.title }}</p>
               <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }}<span v-if="progressPct(d) > 0"> · 已读 {{ progressPct(d) }}%</span></p>
@@ -239,7 +240,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
         <h2 class="room-h">读完</h2>
         <div v-if="finishedFiltered.length" class="desk-list">
           <div v-for="d in finishedFiltered" :key="d.id" class="desk-row done" @click="openDoc(d)">
-            <span class="desk-ic done-ic"><AppIcon name="check" /></span>
+            <BookCover :doc="d" size="sm" />
             <div class="desk-body">
               <p class="desk-title">{{ d.title }}</p>
               <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }} · 已读完</p>

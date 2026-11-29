@@ -7,7 +7,7 @@ import secrets
 from config import FREE_AI_QUOTA, UPLOAD_FOLDER
 from db import get_conn
 from auth import get_current_user, require_login
-from utils import DOC_SELECT
+from utils import DOC_SELECT, author_levels, level_for_score
 
 bp = Blueprint('users', __name__)
 
@@ -51,6 +51,8 @@ def user_profile(uid):
             cur.execute("""SELECT COUNT(*) AS c FROM note_likes l
                 JOIN docs d ON l.doc_id=d.id WHERE d.user_id=%s""", (uid,))
             u['received_likes'] = cur.fetchone()['c']
+            # 用户等级（QQ 式）：写笔记、被点赞、被收藏都涨经验
+            u['level'] = author_levels(cur, [uid]).get(uid) or level_for_score(0)
             cur.execute("""SELECT COUNT(*) AS c FROM friendships WHERE (user_id=%s OR friend_id=%s) AND status='accepted'""", (uid, uid))
             u['friends_count'] = cur.fetchone()['c']
             cur.execute("SELECT COUNT(*) AS c FROM follows WHERE follower_id=%s", (uid,))
@@ -76,9 +78,9 @@ def user_notes(uid):
             if scope == 'mine':
                 if not viewer or viewer['id'] != uid:
                     return jsonify({'error': 'forbidden'}), 403
-                cur.execute(DOC_SELECT + " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s ORDER BY d.updated_at DESC", (uid,))
+                cur.execute(DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s ORDER BY d.updated_at DESC", (uid,))
             else:
-                cur.execute(DOC_SELECT + " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s AND d.visibility='public' ORDER BY d.updated_at DESC", (uid,))
+                cur.execute(DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s AND d.visibility='public' ORDER BY d.updated_at DESC", (uid,))
             rows = cur.fetchall()
     finally:
         conn.close()
@@ -95,7 +97,7 @@ def user_favorites(uid):
             row = cur.fetchone()
             if row and not row['favorites_public'] and not (viewer and viewer['id'] == uid):
                 return jsonify([])
-            cur.execute(DOC_SELECT + """ FROM docs d
+            cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
                 LEFT JOIN users u ON d.user_id=u.id
                 JOIN note_favorites f ON f.doc_id=d.id
                 WHERE f.user_id=%s AND d.visibility='public'
@@ -116,7 +118,7 @@ def user_likes(uid):
             row = cur.fetchone()
             if row and not row['likes_public'] and not (viewer and viewer['id'] == uid):
                 return jsonify([])
-            cur.execute(DOC_SELECT + """ FROM docs d
+            cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
                 LEFT JOIN users u ON d.user_id=u.id
                 JOIN note_likes l ON l.doc_id=d.id
                 WHERE l.user_id=%s AND d.visibility='public'

@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
+import BookCover from '@/components/BookCover.vue'
 import AppIcon from '@/design/AppIcon.vue'
 
 const route = useRoute()
@@ -34,6 +35,71 @@ const filteredNotes = computed(() => {
   return q ? list.filter(n => (n.title || '').includes(q)) : list
 })
 const lists = ref({ notes: [], favorites: [], likes: [], mine: [], feed: [] })
+
+// ── 「笔记」tab（仅自己主页）：不逐条列全部笔记（那是书房的事），改成封面文件夹格子 ──
+//    每个文件夹一张封面（取该夹第一篇有封面的笔记，没有就按夹名生成），点开进书房对应文件夹。
+//    再加「全部笔记」「未分类」两格。别人主页没有文件夹树，照旧按条列。
+const flatFolders = (nodes, depth = 0) => {
+  const out = []
+  for (const n of nodes || []) {
+    out.push({ id: n.id, name: n.name, depth })
+    out.push(...flatFolders(n.children, depth + 1))
+  }
+  return out
+}
+const folderTiles = computed(() => {
+  if (!isMe.value) return null
+  const mine = lists.value.mine || []
+  const byFolder = {}
+  let unfiled = 0
+  for (const n of mine) {
+    if (n.folder_id) {
+      if (!byFolder[n.folder_id]) byFolder[n.folder_id] = []
+      byFolder[n.folder_id].push(n)
+    } else unfiled++
+  }
+  const tiles = flatFolders(folders.value).map((f) => {
+    const notes = byFolder[f.id] || []
+    const withCover = notes.find((n) => n.cover)
+    return {
+      key: 'f' + f.id, name: f.name, count: notes.length,
+      cover: withCover ? withCover.cover : null,
+      // 生成封面用的标题：夹名；type 传夹名，BookCover 按它配色
+      doc: { title: f.name, type: f.name, cover: withCover ? withCover.cover : null },
+      go: '/zhiyu/admin?folder=f' + f.id,
+    }
+  })
+  tiles.push({
+    key: 'root', name: '未分类', count: unfiled,
+    cover: null, doc: { title: '未分类', type: '未分类', cover: null },
+    go: '/zhiyu/admin?folder=root',
+  })
+  tiles.unshift({
+    key: 'all', name: '全部笔记', count: mine.length,
+    cover: (mine.find((n) => n.cover) || {}).cover || null,
+    doc: { title: '全部笔记', type: '全部笔记', cover: (mine.find((n) => n.cover) || {}).cover || null },
+    go: '/zhiyu/admin',
+  })
+  return tiles
+})
+
+// 摘要：正文首行（接口只回 excerpt 前 200 字，不回全文）
+const firstLine = (n) => {
+  const raw = (n.excerpt || n.content || '').replace(/\r/g, '')
+  for (const line of raw.split('\n')) {
+    const t = line.replace(/[#>*`~|\-]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim()
+    if (t) return t.length > 60 ? t.slice(0, 60) + '…' : t
+  }
+  return ''
+}
+const fmtDate = (s) => {
+  if (!s) return ''
+  const d = String(s).slice(0, 10)
+  const now = new Date()
+  const y = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+  if (d === y) return '今天'
+  return d.slice(5).replace('-', '月') + '日'
+}
 const loading = ref(true)
 const notFound = ref(false)
 
@@ -76,11 +142,13 @@ const editForm = ref({ nickname: '', bio: '', interests: '' })
 // 我的枢纽计数：笔记（profile 已有 total_notes/public_notes）、文件夹数、连续复习天数
 // —— 均来自已有接口，不新增后端；任一失败就只显示能拿到的一段，不编数据
 const folderCount = ref(null)
+const folders = ref([]) // 文件夹树（/folders），供「笔记」tab 的封面文件夹格子用
 const streak = ref(null)
 const notesCount = computed(() => profile.value?.total_notes ?? profile.value?.public_notes ?? 0)
 const loadHubCounts = async () => {
   try {
     const r = await api.get('/folders')
+    folders.value = Array.isArray(r.data) ? r.data : []
     const countNodes = (nodes) => (nodes || []).reduce((s, n) => s + 1 + countNodes(n.children), 0)
     folderCount.value = countNodes(r.data)
   } catch (e) { /* 忽略：不显示文件夹数 */ }
@@ -328,9 +396,11 @@ watch(() => route.params.key, () => {
           </div>
           <h2 class="nickname">
             {{ profile.nickname || profile.username }}
+            <span v-if="profile.level" class="lv-badge" :data-tip="profile.level.title + ' · ' + profile.level.score + ' 经验'">LV.{{ profile.level.level }}</span>
             <span v-if="profile.role === 'admin' || profile.role === 'moderator'" class="role-admin-badge">管理员</span>
             <span v-if="profile.badge === 'scholar'" class="badge-scholar" data-tip="学霸徽章"><AppIcon name="award" /> 学霸</span>
           </h2>
+          <p v-if="profile.level && isMe" class="level-line">{{ profile.level.title }} · {{ profile.level.score }} 经验<span v-if="profile.level.next_at">，再攒 {{ profile.level.next_at - profile.level.score }} 到下一级</span></p>
           <div v-if="isMe" class="my-id" data-tip="点击复制我的 ID" @click="copyId">ID: {{ profile.username }} <AppIcon name="copy" /></div>
           <p v-if="profile.bio" class="bio">{{ profile.bio }}</p>
           <p v-if="profile.interests" class="interests"><AppIcon name="target" /> {{ profile.interests }}</p>
@@ -358,7 +428,7 @@ watch(() => route.params.key, () => {
         <button class="hub-row" @click="router.push('/zhiyu/admin')"><AppIcon name="book" /><span class="hub-label">书房</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="router.push('/zhiyu/user/favorites')"><AppIcon name="star" /><span class="hub-label">收藏</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="router.push('/zhiyu/messages')"><AppIcon name="chat" /><span class="hub-label">消息</span><span class="hub-chev">›</span></button>
-        <button class="hub-row" @click="router.push('/zhiyu/activity')"><AppIcon name="refresh" /><span class="hub-label">修改记录</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/activity')"><AppIcon name="refresh" /><span class="hub-label">动态</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="router.push('/zhiyu/mall')"><AppIcon name="bag" /><span class="hub-label">商城</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="router.push('/zhiyu/settings')"><AppIcon name="settings" /><span class="hub-label">设置</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="emitCapture"><AppIcon name="pen" /><span class="hub-label">采集</span><span class="hub-chev">›</span></button>
@@ -399,17 +469,31 @@ watch(() => route.params.key, () => {
           <span class="feed-time">{{ String(f.ts || '').slice(0, 16) }}</span>
         </div>
       </div>
-      <div v-if="tab !== 'feed'" class="note-grid">
-        <div v-for="n in filteredNotes" :key="n.id" class="note-card" @click="openNote(n.public_id || n.id)">
-          <div class="card-top">
-            <span class="type-badge">{{ n.type }}</span>
-            <span class="vis" v-if="tab === 'mine'">{{ n.visibility === 'public' ? '公开' : '私密' }}</span>
-          </div>
-          <h3 class="card-title">{{ n.title }}</h3>
-          <div class="card-stats">
-            <span><AppIcon name="like" /> {{ n.likes_count }}</span>
-            <span><AppIcon name="star" :filled="true" /> {{ n.favorites_count }}</span>
-            <span><AppIcon name="chat" /> {{ n.comments_count }}</span>
+      <!-- 自己主页的「笔记」tab：封面文件夹格子（不逐条列全部笔记，那是书房的事） -->
+      <div v-if="tab === 'notes' && isMe && folderTiles" class="folder-grid">
+        <div v-for="t in folderTiles" :key="t.key" class="folder-tile" @click="$router.push(t.go)">
+          <BookCover :doc="t.doc" size="lg" />
+          <p class="folder-name">{{ t.name }}</p>
+          <p class="folder-count">{{ t.count }} 篇</p>
+        </div>
+      </div>
+      <!-- 其它 tab / 别人主页：信息密度更高的行（封面 + 标题 + 摘要 + 日期 + 计数） -->
+      <div v-else-if="tab !== 'feed'" class="note-list">
+        <div v-for="n in filteredNotes" :key="n.id" class="note-row" @click="openNote(n.public_id || n.id)">
+          <BookCover :doc="n" size="sm" />
+          <div class="note-row-body">
+            <div class="note-row-top">
+              <span class="type-badge">{{ n.type }}</span>
+              <span class="vis" v-if="tab === 'mine'">{{ n.visibility === 'public' ? '公开' : '私密' }}</span>
+              <span class="note-row-date">{{ fmtDate(n.updated_at || n.created_at) }}</span>
+            </div>
+            <h3 class="note-row-title">{{ n.title }}</h3>
+            <p v-if="firstLine(n)" class="note-row-excerpt">{{ firstLine(n) }}</p>
+            <div class="card-stats">
+              <span><AppIcon name="like" /> {{ n.likes_count }}</span>
+              <span><AppIcon name="star" :filled="true" /> {{ n.favorites_count }}</span>
+              <span><AppIcon name="chat" /> {{ n.comments_count }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -741,6 +825,7 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
   display: flex; align-items: center; justify-content: center;
 }
 .nickname { font-size: 21px; font-weight: 800; margin: 10px 0 4px; color: var(--text1); display: flex; align-items: center; gap: 10px; }
+.level-line { margin: 0 0 8px; font-size: 12.5px; color: var(--brand-1); font-weight: 600; }
 .badge-scholar {
   font-size: 11.5px; font-weight: 700;
   padding: 3px 10px; border-radius: 999px;
@@ -918,6 +1003,30 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
 .feed-txt { flex: 1; font-size: 13.5px; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .feed-time { font-size: 12px; color: var(--text2); flex-shrink: 0; }
 .note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+/* 封面文件夹格子：每格一张大封面 + 夹名 + 篇数，点开进书房对应文件夹 */
+.folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 16px 12px;
+}
+.folder-tile { cursor: pointer; text-align: center; }
+.folder-tile .book-cover { margin: 0 auto; box-shadow: 0 4px 14px rgba(0, 0, 0, .16); }
+.folder-tile:active .book-cover { transform: scale(.97); }
+.folder-name { margin: 8px 0 0; font-size: 13.5px; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.folder-count { margin: 2px 0 0; font-size: 11.5px; color: var(--text2); }
+/* 信息行：封面缩略图 + 标题 + 摘要 + 日期 + 计数（比原来只有标题多得多） */
+.note-list { display: flex; flex-direction: column; gap: 10px; }
+.note-row {
+  display: flex; gap: 12px; align-items: flex-start;
+  background: var(--card-bg); border: 1px solid var(--border);
+  border-radius: 14px; padding: 12px 14px; cursor: pointer;
+}
+.note-row:active { transform: scale(.99); }
+.note-row-body { flex: 1; min-width: 0; }
+.note-row-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.note-row-date { margin-left: auto; font-size: 11px; color: var(--text2); flex-shrink: 0; }
+.note-row-title { font-family: var(--font-display); font-size: 15.5px; font-weight: 700; margin: 0 0 3px; color: var(--text1); line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.note-row-excerpt { margin: 0 0 6px; font-size: 12.5px; color: var(--text2); line-height: 1.55; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .note-card {
   background: var(--card-bg); border: 1px solid var(--border);
   border-radius: 16px; padding: 18px 20px; cursor: pointer;

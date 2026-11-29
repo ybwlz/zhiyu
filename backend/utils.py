@@ -72,12 +72,48 @@ def can_view_doc(user, doc):
 
 # 图片引用：支持 ![alt](url)、![alt](url "=宽x高")(带 title 尺寸参数，空格+引号，不截断 URL)
 IMG_RE = re.compile(r'!\[[^\]]*\]\(([^)\s]+)(?:\s+["\'][^"\']*["\'])?\)')
-DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility,
+DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility, d.cover,
     d.likes_count, d.favorites_count, d.comments_count, d.downloads_count, d.pinned_until,
     d.downloadable, d.price, d.preview_only, d.format, d.attachment,
     d.origin_id, d.folder_id,
     CAST(d.updated_at AS CHAR) as updated_at, CAST(d.created_at AS CHAR) as created_at,
     d.user_id, u.nickname AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.public_id AS author_public_id"""
+
+# ── 用户等级（QQ 式）：写笔记、被点赞、被收藏都涨经验 ──
+# 经验 = 笔记数×10 + 被点赞数×2 + 被收藏数×3
+LEVEL_LADDER = [
+    (0, 1, '见习笔者'),
+    (100, 2, '勤奋学徒'),
+    (300, 3, '博闻学者'),
+    (600, 4, '渊博专家'),
+    (1000, 5, '泰山北斗'),
+]
+
+def level_for_score(score):
+    level, title = 1, '见习笔者'
+    next_at = None
+    for threshold, lv, t in LEVEL_LADDER:
+        if score >= threshold:
+            level, title = lv, t
+        elif next_at is None:
+            next_at = threshold
+    return {'level': level, 'title': title, 'score': int(score), 'next_at': next_at}
+
+def author_levels(cur, uids):
+    """批量算一批作者的等级（列表页用，一次查询，不逐个查库）。"""
+    uids = [u for u in set(uids or []) if u]
+    if not uids:
+        return {}
+    fmt = ','.join(['%s'] * len(uids))
+    cur.execute(f"""SELECT u.id AS uid,
+        (SELECT COUNT(*) FROM docs WHERE user_id=u.id) AS notes,
+        (SELECT COUNT(*) FROM note_likes l JOIN docs d ON l.doc_id=d.id WHERE d.user_id=u.id) AS likes,
+        (SELECT COUNT(*) FROM note_favorites f JOIN docs d ON f.doc_id=d.id WHERE d.user_id=u.id) AS favs
+        FROM users u WHERE u.id IN ({fmt})""", list(uids))
+    out = {}
+    for r in cur.fetchall():
+        out[r['uid']] = level_for_score((r['notes'] or 0) * 10 + (r['likes'] or 0) * 2 + (r['favs'] or 0) * 3)
+    return out
 
 def notify(conn, user_id, actor_id, ntype, doc_id=None):
     """给 user_id 插入一条通知（actor 触发，排除自己通知自己）"""

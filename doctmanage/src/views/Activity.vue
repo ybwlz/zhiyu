@@ -1,11 +1,11 @@
-<!-- 修改记录：笔记库最近的上传/更新明细（按更新时间倒序） -->
+<!-- 动态：我的笔记更新时间线（按更新时间倒序，仅本人可见） -->
 <template>
   <div class="activity-page">
-    <div class="page-header">
-      <p class="kicker">ACTIVITY</p>
-      <h1 class="title">修改<span class="grad">记录</span></h1>
-      <p class="desc">你在书房的笔记更新明细（仅本人可见），共 {{ total }} 条。</p>
-    </div>
+    <header class="act-head">
+      <h1 class="act-title">动态</h1>
+      <span class="act-count">{{ total }} 条</span>
+    </header>
+    <p class="act-sub">你的笔记更新时间线，仅本人可见。</p>
 
     <div v-if="loading" class="empty">加载中…</div>
     <div v-if="typeOptions.length > 1" class="act-filters">
@@ -13,10 +13,10 @@
       <button v-for="t in typeOptions" :key="t" class="af-chip" :class="{ on: typeFilter === t }" @click="typeFilter = t">{{ t }}</button>
     </div>
     <div v-if="!auth.isLogin" class="empty">
-      登录后查看<b>你自己的</b>修改记录
+      登录后查看<b>你自己的</b>动态
       <button class="login-btn" @click="router.push('/login')">去登录 →</button>
     </div>
-    <div v-else-if="!loading && filteredRecords.length === 0" class="empty">你还没有修改记录，去书房创建第一篇吧</div>
+    <div v-else-if="!loading && filteredRecords.length === 0" class="empty">还没有动态，去书房创建第一篇吧</div>
     <div v-if="!loading && filteredRecords.length > 0" class="act-list">
       <div class="act-day" v-for="day in grouped" :key="day.label">
         <p class="day-label">{{ day.label }} <span class="day-count">{{ day.items.length }} 条</span></p>
@@ -88,7 +88,7 @@ const fmtDay = (s) => {
   if (d === yest) return '昨天'
   return d
 }
-const fmtTime = (s) => (s || '').slice(0, 16).replace('T', ' ')
+const fmtTime = (s) => (s || '').slice(11, 16) || (s || '').slice(0, 10)
 
 const grouped = computed(() => {
   const map = new Map()
@@ -106,8 +106,14 @@ const goDoc = (slug) => { if (slug) router.push(`/zhiyu/docs/${slug}`) }
 </script>
 
 <style scoped>
-.act-filters { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0 0 22px; }
+/* 标签：单行横向滚动，不换行占四排（跟广场话题栏同款） */
+.act-filters {
+  display: flex; flex-wrap: nowrap; gap: 8px; margin: 0 0 22px;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.act-filters::-webkit-scrollbar { display: none; }
 .af-chip {
+  flex-shrink: 0;
   padding: 6px 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 12.5px;
@@ -116,27 +122,20 @@ const goDoc = (slug) => { if (slug) router.push(`/zhiyu/docs/${slug}`) }
 .af-chip:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
 .af-chip.on {
   color: #fff; border-color: transparent;
-  background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
 }
 .activity-page {
   max-width: 860px;
   margin: 0 auto;
-  padding: 110px 28px 70px;
+  padding: 76px 28px 70px;
   min-height: calc(100vh - 60px);
   box-sizing: border-box;
 }
-.page-header { text-align: center; margin-bottom: 40px; }
-.kicker {
-  font-size: 12px; letter-spacing: 3px; text-transform: uppercase;
-  color: var(--brand-1); font-weight: 700; margin: 0 0 10px;
-}
-.title { font-size: clamp(30px, 4vw, 46px); font-weight: 800; margin: 0 0 12px; }
-.grad {
-  background: var(--kb-grad); background-size: 260% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: grad-flow 10s ease-in-out infinite alternate;
-}
-.desc { color: var(--text2); font-size: 15px; margin: 0; }
+/* 页头：应用内页的瘦标题（不要落地页式的大标题 + 渐变字） */
+.act-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.act-title { margin: 0; font-size: 22px; font-weight: 800; color: var(--text1); font-family: var(--font-display); }
+.act-count { font-size: 12.5px; color: var(--text2); }
+.act-sub { margin: 0 0 18px; font-size: 13px; color: var(--text2); }
 
 .act-list { display: flex; flex-direction: column; gap: 26px; }
 .act-day { }
@@ -183,8 +182,12 @@ const goDoc = (slug) => { if (slug) router.push(`/zhiyu/docs/${slug}`) }
 
 .empty { text-align: center; padding: 80px 0; min-height: 40vh; display: flex; align-items: center; justify-content: center; color: var(--text2); border: 1px dashed var(--border); border-radius: 16px; }
 
-@keyframes grad-flow {
-  0% { background-position: 0% 50%; filter: hue-rotate(0deg); }
-  100% { background-position: 100% 50%; filter: hue-rotate(22deg); }
+@media (max-width: 720px) {
+  .activity-page { padding: 68px 16px 80px; }
+  /* 手机上一行只留：类型 + 标题 + 时间（更新徽标和箭头是多余的，标题才有地方） */
+  .act-action, .act-arrow { display: none; }
+  .act-item { gap: 10px; padding: 11px 13px; }
+  .act-type { min-width: 0; padding: 3px 9px; }
+  .day-items { padding-left: 12px; }
 }
 .login-btn { margin-left: 10px; padding: 6px 18px; border-radius: 999px; border: none; cursor: pointer; color: #fff; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); font-size: 13px; }</style>

@@ -5,6 +5,24 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>知屿</title>
+    <!-- 开屏海报（静态，先于 JS 渲染；App 就绪后由 main.js 淡出移除） -->
+    <style>
+      #splash { position: fixed; inset: 0; z-index: 9999; background: #f5efe2;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        transition: opacity .6s ease; font-family: "Noto Serif SC", "Songti SC", STSong, serif; }
+      #splash.hide { opacity: 0; pointer-events: none; }
+      .sp-seal { width: 84px; height: 84px; border-radius: 22px; background: #b4442c; color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 44px; font-weight: 700; line-height: 1;
+        box-shadow: 0 14px 34px rgba(180, 68, 44, .35); }
+      .sp-name { margin: 26px 0 0; font-size: 34px; font-weight: 700; color: #2b2118; letter-spacing: .28em; text-indent: .28em; }
+      .sp-slogan { margin: 10px 0 0; font-size: 14px; color: #8a7a68; letter-spacing: .32em; text-indent: .32em; }
+      .sp-bar { width: 120px; height: 2px; margin-top: 44px; background: rgba(43, 33, 24, .14); border-radius: 2px; overflow: hidden; }
+      .sp-bar i { display: block; height: 100%; width: 40%; background: #b4442c; border-radius: 2px;
+        animation: sp-load 1.2s ease-in-out infinite; }
+      @keyframes sp-load { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }
+      .sp-foot { position: absolute; bottom: 28px; font-size: 11px; color: #a89a86; letter-spacing: .18em; }
+    </style>
     <!-- MathJax 运行时加载（不参与打包：组件化加载与 vite 构建不兼容） -->
     <script>
       window.MathJax = {
@@ -16,6 +34,13 @@
     <script src="./mathjax/tex-svg.js" defer></script>
   </head>
   <body style="margin: 0; padding: 0;">
+    <div id="splash">
+      <div class="sp-seal">屿</div>
+      <p class="sp-name">知屿</p>
+      <p class="sp-slogan">记录与思考</p>
+      <div class="sp-bar"><i></i></div>
+      <div class="sp-foot">知屿 · 个人知识库</div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

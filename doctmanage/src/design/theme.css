@@ -93,13 +93,24 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text1);
+  /* 关掉橡皮筋拖拽：手机上整页能被随意拖动、把底部导航栏甩出屏幕就是它 */
+  overscroll-behavior: none;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
     Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
 }
-/* html 层背景跟随主题：透明滚动条轨道/边缘区域透出的是主题色，
-   而不是窗口底色（Electron 窗口 backgroundColor 为深色，否则右侧会出现黑条） */
+/* ── 用户等级徽章（QQ 式 LV）：铜棕底白字，广场作者名旁、个人主页昵称旁共用 ── */
+.lv-badge {
+  display: inline-flex; align-items: center;
+  font-size: 10px; font-weight: 800; line-height: 1;
+  padding: 3px 6px; border-radius: 6px;
+  background: var(--brand-1); color: #fff;
+  letter-spacing: .02em;
+  flex-shrink: 0;
+}
+.lv-badge.sm { font-size: 9.5px; padding: 2px 5px; border-radius: 5px; }
 html {
   background: var(--bg);
+  overscroll-behavior: none;
 }
 
 /* ============================================================
