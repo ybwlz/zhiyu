@@ -237,6 +237,21 @@
         </div>
       </aside>
     </div>
+
+    <!-- ── 平板降级：1024–1279px 右栏不再直接消失，改为底部横向卡片（P1-28）── -->
+    <section v-if="hotNotes.length" class="sq-rail-strip">
+      <div class="strip-head">
+        <span class="strip-title"><AppIcon name="flame" /> 热门榜</span>
+        <span class="strip-stats">{{ comm.notes }} 篇笔记 · {{ comm.likes }} 次点赞 · {{ comm.comments }} 条评论 · {{ comm.downloads }} 次下载</span>
+      </div>
+      <div class="strip-scroll">
+        <button v-for="(n, i) in hotNotes" :key="n.id" type="button" class="strip-card" @click="openNote(n.public_id || n.id)">
+          <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
+          <span class="strip-card-title">{{ n.title }}</span>
+          <span class="strip-card-meta"><AppIcon name="heart" /> {{ n.likes_count || 0 }}</span>
+        </button>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -675,6 +690,32 @@ export default {
 }
 @media (max-width: 1279px) {
   .sq-right { display: none; }
+}
+
+/* ── 平板降级：1024–1279px 右栏改为底部横向卡片（P1-28，热门榜 + 社区数据，点卡进阅读器）── */
+.sq-rail-strip { display: none; }
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .sq-rail-strip {
+    display: block;
+    margin-top: 28px; padding-top: 18px;
+    border-top: 1px solid var(--hairline, var(--border));
+  }
+  .strip-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .strip-title { font-family: var(--font-display); font-size: 14px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
+  .strip-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
+  .strip-stats { font-size: 12px; color: var(--text2); }
+  .strip-scroll { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+  .strip-scroll::-webkit-scrollbar { display: none; }
+  .strip-card {
+    flex: 0 0 220px; min-width: 0;
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 14px; border-radius: 12px; cursor: pointer; text-align: left;
+    border: 1px solid var(--border); background: var(--card-bg); color: var(--text1);
+  }
+  .strip-card:hover { border-color: var(--brand-1); }
+  .strip-card-title { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .strip-card-meta { font-size: 11px; color: var(--text2); flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; }
+  .strip-card-meta .app-ic { width: 12px; height: 12px; }
 }
 
 /* ── 顶栏：搜索入口（微博式：顶栏常驻，替代悬浮按钮） ── */
