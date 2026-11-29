@@ -328,7 +328,8 @@ export default {
       this.sending = true
       try {
         const r = await api.post('/auth/send-code', { email: this.email.value })
-        if (r.data.dev_code) { this.email.code = r.data.dev_code; ElMessage.success('开发模式：验证码已自动填入') }
+        // dev_code 只在开发构建里生效：生产构建会被 tree-shake 掉（与 Login.vue 同款防护，P0-5 补漏）
+        if (import.meta.env.DEV && r.data.dev_code) { this.email.code = r.data.dev_code; ElMessage.success('开发模式：验证码已自动填入') }
         else ElMessage.success('验证码已发送到邮箱')
       } catch (e) { ElMessage.error(e.response?.data?.error || '发送失败') }
       this.sending = false
