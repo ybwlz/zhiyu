@@ -1,7 +1,7 @@
 <!-- 书房：私人工作台（不是书架陈列）。
      布局：左栏文件夹筛选 + 主区「继续写 / 筛选后的笔记列表 / 收藏的句子 / 待复习」。
-     新建笔记：唯一入口是应用侧栏顶部的「+ 新建」（直达空白编辑器 /zhiyu/edit），
-     本页不再重复放按钮；文件夹在写完之后再定（编辑器不预选文件夹；归档用右键「移入文件夹」）。
+     新建笔记：页头右上角铜色「+ 新建笔记」是本页唯一的入口（直达空白编辑器 /zhiyu/edit），
+     侧栏不再放全局新建按钮；文件夹在写完之后再定（编辑器不预选文件夹；归档用右键「移入文件夹」）。
      左栏点文件夹只看该文件夹（全部笔记 / 未归档 / 各文件夹），文件夹右键可重命名/删除。 -->
 <template>
   <div class="study-page" :class="{ collapsed: sideCollapsed, 'side-open': sideOpen }">
@@ -58,6 +58,7 @@
         </div>
         <p class="main-sub">共 {{ myNotes.length }} 篇 · {{ flatFolders.length }} 个文件夹</p>
         <div class="top-actions">
+          <button class="act-btn primary" @click="newNote"><span class="plus">+</span> 新建笔记</button>
           <button class="act-btn" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
           <button class="act-btn" @click="uploadOpen = true"><AppIcon name="upload" /> 上传</button>
         </div>
@@ -84,7 +85,7 @@
           <span class="section-num">{{ filteredNotes.length }} 篇</span>
         </div>
         <div v-if="loading" class="list-empty">加载中…</div>
-        <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，点左上角「+ 新建笔记」开始写第一篇</div>
+        <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，点右上角「新建笔记」开始写第一篇</div>
         <div v-else-if="!filteredNotes.length" class="list-empty">这个文件夹还是空的</div>
         <div v-else class="note-list">
           <div v-for="n in recentNotes" :key="n.id" class="note-row" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
@@ -573,6 +574,7 @@ export default {
       }
     },
     editNote(id) { this.$router.push('/zhiyu/edit/' + id + '?from=study') },
+    newNote() { this.$router.push('/zhiyu/edit') },
     onPickFiles(e) {
       // 累积选择：多次点选追加而不是覆盖（避免先选 md 再选图片时 md 丢失）
       const picked = Array.from(e.target.files || [])
