@@ -69,6 +69,14 @@ const captureOpen = ref(false)
 const onCaptureEvent = () => { captureOpen.value = true }
 onMounted(() => { window.addEventListener('zhiyu:capture', onCaptureEvent) })
 onUnmounted(() => { window.removeEventListener('zhiyu:capture', onCaptureEvent) })
+// 设置页“检查更新”手动触发：安卓在设置里点了检查更新、有新版时发 zhiyu-show-update 事件，
+// 这里直接弹出更新弹窗（和开机自动检查同一张弹窗；Settings 已清掉 kb-update-dismissed 标记）
+const onShowUpdateEvent = (e) => {
+  const d = e && e.detail
+  if (d && d.version && cmpVer(d.version, appVersion) > 0) updateInfo.value = d
+}
+onMounted(() => { window.addEventListener('zhiyu-show-update', onShowUpdateEvent) })
+onUnmounted(() => { window.removeEventListener('zhiyu-show-update', onShowUpdateEvent) })
 const syncMobile = () => { isMobile.value = !!(mq && mq.matches) }
 onMounted(() => {
   syncMobile()

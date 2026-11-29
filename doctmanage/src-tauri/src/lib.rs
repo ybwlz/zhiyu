@@ -637,13 +637,15 @@ Object.defineProperty(window, 'desktop', {
   }
 });
 
-// 无边框窗口拖拽：桌面模式下导航栏/编辑顶栏作标题栏可拖动。
+// 无边框窗口拖拽：桌面模式下导航栏/编辑顶栏/侧栏标题栏作标题栏可拖动。
 // Electron 用 -webkit-app-region:drag，WebView2 不认，改用 startDragging。
 // 命中按钮/输入框/链接/主题菜单等交互元素时不触发拖拽，保证可正常点击。
+// .as-titlebar 是 PC 切侧栏后的标题栏条带（审计 §2.3）：它本身没有可交互元素，
+// 品牌按钮与导航项在标题栏下方，不在拖拽区内，正常点击。
 document.addEventListener('mousedown', (e) => {
   const t = e.target;
   if (!(t instanceof Element)) return;
-  const bar = t.closest('.kb-navbar, .edit-topbar');
+  const bar = t.closest('.kb-navbar, .edit-topbar, .as-titlebar');
   if (!bar) return;
   if (t.closest('button, input, select, textarea, a, label, [role="button"], .nav-right, .kb-theme-menu, .kb-theme-wrap, .vis-seg')) return;
   try { window.__TAURI__.window.getCurrentWindow().startDragging(); } catch (_) {}
@@ -836,7 +838,9 @@ pub fn run() {
             let mut win_builder = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url))
                 .title("知屿")
                 .inner_size(1280.0, 860.0)
-                .min_inner_size(940.0, 640.0);
+                // 侧栏时代最小宽 1080（审计 §2.3）：240px 侧栏 + 内容区最小舒适宽约 720px + 边距；
+                // 940px 下书房双栏（240 应用侧栏 + 260 书房侧栏）只剩 440px 内容宽，太挤。
+                .min_inner_size(1080.0, 640.0);
             // 无边框仅桌面版（前端自绘标题栏），安卓用系统默认全屏窗口
             #[cfg(not(target_os = "android"))]
             {

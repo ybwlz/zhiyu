@@ -160,6 +160,8 @@
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/toast.js'
+import { isAndroidApp } from '@/utils/env.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { applyTheme, themeState } from '@/design/theme.js'
@@ -200,7 +202,8 @@ export default {
         { id: 'paper', label: '暖纸' },
       ]
     },
-    // 检查更新只在桌面版存在（window.desktop.checkUpdate），网页/手机没有更新机制
+    // 检查更新：桌面与安卓都有（window.desktop 在两端都被注入），网页没有更新机制。
+    // 安卓走 HTTPS version.json + 更新弹窗；桌面走 window.desktop.checkUpdate（读 HTTP 直连 IP 的 version.json）。
     hasUpdateCheck() { return !!(window.desktop && window.desktop.checkUpdate) },
   },
   async mounted() {
@@ -237,19 +240,52 @@ export default {
       if (id !== themeState.id) applyTheme(id)
     },
     async checkUpdate() {
-      if (this.checkingUpdate || !window.desktop?.checkUpdate) return
+      if (this.checkingUpdate) return
       this.checkingUpdate = true
       try {
+        // 安卓：不走桌面版的 window.desktop.checkUpdate（它读 HTTP 直连 IP 的 version.json，
+        // 且“发现新版本”后只弹 toast、没有下载入口）。直接读 HTTPS version.json，
+        // 有新版就发事件让 App.vue 弹出更新弹窗（和开机自动检查同一张弹窗），没新版就弹单例提示。
+        if (isAndroidApp()) {
+          const ctrl = new AbortController()
+          const timer = setTimeout(() => ctrl.abort(), 5000)
+          try {
+            const r = await fetch('https://www.zhiyur.cn/downloads/version.json', { signal: ctrl.signal })
+            const d = await r.json()
+            if (d && d.version && this.cmpVer(d.version, this.version) > 0) {
+              try { localStorage.removeItem('kb-update-dismissed') } catch (e) {}
+              window.dispatchEvent(new CustomEvent('zhiyu-show-update', { detail: d }))
+            } else {
+              toast.success('已是最新版本')
+            }
+          } catch (e) {
+            toast.error('检查更新失败，请稍后重试')
+          } finally {
+            clearTimeout(timer)
+          }
+          return
+        }
+        if (!window.desktop?.checkUpdate) return
         const d = await window.desktop.checkUpdate()
         if (d && d.version && d.version !== this.version) {
           // 清掉该版本的“已忽略”标记，让现有的 UpdateNotice 更新卡片能在下次检测时正常弹出
           try { localStorage.removeItem('kb-update-dismissed') } catch (e) {}
-          ElMessage.success('发现新版本 v' + d.version)
+          toast.success('发现新版本 v' + d.version)
         } else {
-          ElMessage.success('已是最新版本')
+          toast.success('已是最新版本')
         }
-      } catch (e) { ElMessage.error('检查更新失败，请稍后重试') }
-      this.checkingUpdate = false
+      } catch (e) { toast.error('检查更新失败，请稍后重试') }
+      finally { this.checkingUpdate = false }
+    },
+    // 版本比较：1.14.10 > 1.14.9 返回正数，相等返回 0（和 App.vue 的 cmpVer 同款）
+    cmpVer(a, b) {
+      const pa = String(a || '').split('.').map((x) => parseInt(x, 10) || 0)
+      const pb = String(b || '').split('.').map((x) => parseInt(x, 10) || 0)
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pa[i] || 0) - (pb[i] || 0)
+        if (d) return d
+      }
+      return 0
     },
     fmtSeconds(s) {
       s = Number(s) || 0

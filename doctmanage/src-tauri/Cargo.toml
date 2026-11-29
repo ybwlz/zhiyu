@@ -1,6 +1,6 @@
 [package]
 name = "zhiyu"
-version = "1.14.10"
+version = "1.14.11"
 edition = "2021"
 description = "知屿桌面版（Tauri）"
 
