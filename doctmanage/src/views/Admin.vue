@@ -860,6 +860,11 @@ export default {
 /* 文件夹管理按钮（···）：桌面右键的平替，手机上也能重命名/删除 */
 .type-menu { margin-left: auto; border: none; background: transparent; color: var(--text2); font-size: 16px; line-height: 1; letter-spacing: 1px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
 .type-menu:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); }
+/* 触摸目标 ≥44px（审计 P1-27）：触屏上文件夹行高提到 44px，··· 按钮点按区垫到 44×44 */
+@media (hover: none) and (pointer: coarse) {
+  .side-type { padding-top: 12px; padding-bottom: 12px; min-height: 44px; box-sizing: border-box; }
+  .type-menu { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
 /* 左栏新建文件夹 */
 .rail-new { margin-top: 14px; }
 .rail-new-btn {

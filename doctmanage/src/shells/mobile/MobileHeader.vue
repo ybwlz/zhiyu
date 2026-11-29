@@ -205,6 +205,10 @@ watch(() => route.fullPath, () => { bellOpen.value = false })
 .mh-icon:active { transform: scale(.92); }
 .mh-icon svg { width: 19px; height: 19px; }
 .mh-icon:hover, .mh-icon.has { color: var(--text1); }
+/* 触摸目标 ≥44px（审计 P1-27）：触屏上图标点按区垫到 44×44，视觉图标仍是 19px，只放大透明区域 */
+@media (hover: none) and (pointer: coarse) {
+  .mh-icon { width: 44px; height: 44px; }
+}
 
 .mh-dot {
   position: absolute;
