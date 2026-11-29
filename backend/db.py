@@ -477,6 +477,28 @@ def init_db():
             used_at DATETIME DEFAULT NULL,
             KEY idx_used (used_by)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+    # ── 商城：商品走后端配置（P1-17）──
+    # id/cost/type/value 必须与 misc_routes.py 的 MALL_GOODS 对上（兑换接口仍读
+    # 那份字典）；INSERT IGNORE 保证管理员在库里改过的商品不会被部署覆盖。
+    # image 为空时前端用暖纸纯色底 + 衬线首字兜底；虚拟权益不限量，不设库存字段。
+    with conn.cursor() as cur:
+        cur.execute("""CREATE TABLE IF NOT EXISTS mall_goods (
+            id INT PRIMARY KEY,
+            name VARCHAR(64) NOT NULL,
+            `desc` VARCHAR(255) NOT NULL DEFAULT '',
+            cost INT NOT NULL,
+            type VARCHAR(32) NOT NULL,
+            value INT NOT NULL DEFAULT 0,
+            icon VARCHAR(32) NOT NULL DEFAULT '',
+            image VARCHAR(255) DEFAULT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            active TINYINT NOT NULL DEFAULT 1
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""INSERT IGNORE INTO mall_goods
+            (id, name, `desc`, cost, type, value, icon, image, sort_order, active) VALUES
+            (1, 'AI 助手额度 ×5', '额外 5 次 DeepSeek 智能问答额度', 100, 'ai_quota', 5, 'bot', NULL, 1, 1),
+            (2, '笔记广场置顶 24h', '让你的公开笔记在广场顶部展示一天', 200, 'pin', 1, 'pin', NULL, 2, 1),
+            (3, '专属徽章·学霸', '个人主页永久展示「学霸」徽章', 500, 'badge', 1, 'award', NULL, 3, 1)""")
     # ── 管理后台：操作审计（谁删了评论/发了币/改了权限，可追溯） ──
     with conn.cursor() as cur:
         cur.execute("""CREATE TABLE IF NOT EXISTS admin_logs (

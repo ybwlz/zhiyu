@@ -8,8 +8,17 @@ import AppIcon from '@/design/AppIcon.vue'
 const auth = useAuthStore()
 const points = ref(0)
 const logs = ref([])
+const exchanges = ref([])
 const loading = ref(true)
 const redeemCode = ref('')
+
+// 商品走后端 /api/mall/goods；接口挂了才回退到这份与后端 MALL_GOODS 一致的硬编码，页面永不挂
+const FALLBACK_GOODS = [
+  { id: 1, name: 'AI 助手额度 ×5', desc: '额外 5 次 DeepSeek 智能问答额度', cost: 100, icon: 'bot', image: null },
+  { id: 2, name: '笔记广场置顶 24h', desc: '让你的公开笔记在广场顶部展示一天', cost: 200, icon: 'pin', image: null },
+  { id: 3, name: '专属徽章·学霸', desc: '个人主页永久展示「学霸」徽章', cost: 500, icon: 'award', image: null },
+]
+const goods = ref([...FALLBACK_GOODS])
 
 const redeem = async () => {
   if (!auth.isLogin) { ElMessage.warning('请先登录'); return }
@@ -24,12 +33,6 @@ const redeem = async () => {
   }
 }
 
-const GOODS = [
-  { id: 1, name: 'AI 助手额度 ×5', desc: '额外 5 次 DeepSeek 智能问答额度', cost: 100, icon: 'bot' },
-  { id: 2, name: '笔记广场置顶 24h', desc: '让你的公开笔记在广场顶部展示一天', cost: 200, icon: 'pin' },
-  { id: 3, name: '专属徽章·学霸', desc: '个人主页永久展示「学霸」徽章', cost: 500, icon: 'award' },
-]
-
 const load = async () => {
   loading.value = true
   try {
@@ -37,7 +40,30 @@ const load = async () => {
     points.value = res.data.points
     logs.value = res.data.logs
   } catch (e) { /* 忽略 */ }
+  try {
+    const res = await api.get('/mall/goods')
+    goods.value = Array.isArray(res.data) && res.data.length ? res.data : FALLBACK_GOODS
+  } catch (e) { goods.value = FALLBACK_GOODS }
+  try {
+    const res = await api.get('/mall/exchanges')
+    exchanges.value = Array.isArray(res.data) ? res.data : []
+  } catch (e) { exchanges.value = [] }
   loading.value = false
+}
+
+const loadExchanges = async () => {
+  try {
+    const res = await api.get('/mall/exchanges')
+    exchanges.value = Array.isArray(res.data) ? res.data : []
+  } catch (e) { /* 忽略 */ }
+}
+
+const loadLogs = async () => {
+  try {
+    const res = await api.get('/user/points')
+    points.value = res.data.points
+    logs.value = res.data.logs
+  } catch (e) { /* 忽略 */ }
 }
 
 const pickGoods = ref(null)
@@ -68,6 +94,8 @@ const doExchange = async (g) => {
   try {
     const res = await api.post('/mall/exchange', { goods_id: g.id })
     points.value = res.data.points_left
+    loadExchanges()
+    loadLogs()
     if (res.data.badge) ElMessage.success(`兑换成功！「学霸」徽章已佩戴到你的主页`)
     else ElMessage.success(`兑换成功！「${g.name}」已到账（AI 额度 +${res.data.bonus} 次）`)
   } catch (e) {
@@ -81,6 +109,8 @@ const confirmPin = async (note) => {
     const res = await api.post('/mall/exchange', { goods_id: pickGoods.value.id, doc_id: note.id })
     points.value = res.data.points_left
     pickGoods.value = null
+    loadExchanges()
+    loadLogs()
     ElMessage.success(`「${note.title}」已置顶 24 小时，快去广场看看！`)
   } catch (e) {
     ElMessage.error(e.response?.data?.error || '兑换失败')
@@ -91,6 +121,9 @@ const reasonText = (r) => ({
   read: '阅读笔记', note_commented: '发表评论', note_liked: '笔记被点赞',
   note_favorited: '笔记被收藏', note_shared: '笔记被转发',
   note_received_comment: '笔记收到评论', note_published: '发布公开笔记',
+  note_rating: '笔记被评分', daily_answer: '每日一问答题',
+  exchange_ai_quota: '兑换 AI 助手额度', exchange_badge: '兑换专属徽章',
+  exchange_pin: '兑换笔记置顶', redeem_code: '兑换码领取', admin_grant: '管理员发放',
 }[r] || r)
 
 onMounted(load)
@@ -107,12 +140,29 @@ onMounted(load)
 
     <h3 class="section-title">兑换好物</h3>
     <div class="goods-grid">
-      <div v-for="g in GOODS" :key="g.id" class="goods-card">
-        <div class="goods-icon"><AppIcon :name="g.icon" /></div>
-        <h4>{{ g.name }}</h4>
-        <p>{{ g.desc }}</p>
+      <div v-for="g in goods" :key="g.id" class="goods-card">
+        <div class="goods-cover">
+          <img v-if="g.image" :src="g.image" :alt="g.name" />
+          <span v-else class="goods-cover-char">{{ g.name.charAt(0) }}</span>
+        </div>
+        <div class="goods-body">
+          <h4>{{ g.name }}</h4>
+          <p>{{ g.desc }}</p>
+          <button class="exchange-btn" :disabled="!loading && points < g.cost" @click="exchange(g)">{{ !loading && points < g.cost ? '积分不足' : '兑换 · ' + g.cost + ' 知屿币' }}</button>
+        </div>
+      </div>
+    </div>
 
-        <button class="exchange-btn" :disabled="!loading && points < g.cost" @click="exchange(g)">{{ !loading && points < g.cost ? '积分不足' : '兑换 · ' + g.cost + ' 知屿币' }}</button>
+    <h3 class="section-title">兑换记录</h3>
+    <div v-if="loading" class="center">加载中…</div>
+    <div v-else-if="exchanges.length === 0" class="center empty">还没有兑换记录，兑换一件好物后会显示在这里</div>
+    <div v-else class="log-list ex-list">
+      <div v-for="x in exchanges" :key="x.id" class="log-row">
+        <span class="ex-icon"><AppIcon :name="x.goods_icon || 'award'" /></span>
+        <span class="log-reason">{{ x.goods_name }}</span>
+        <span class="ex-status">{{ x.status }}</span>
+        <span class="log-time">{{ x.created_at }}</span>
+        <span class="log-delta">-{{ x.cost }}</span>
       </div>
     </div>
 
@@ -160,11 +210,11 @@ onMounted(load)
     <h3 class="section-title">知屿币明细</h3>
     <div v-if="loading" class="center">加载中…</div>
     <div v-else-if="logs.length === 0" class="center empty">暂无知屿币记录</div>
-    <div v-else class="log-list">
+    <div v-else class="log-list points-log-list">
       <div v-for="(l, i) in logs" :key="i" class="log-row">
         <span class="log-reason">{{ reasonText(l.reason) }}</span>
         <span class="log-time">{{ l.created_at }}</span>
-        <span class="log-delta" :class="{ plus: l.delta > 0 }">+{{ l.delta }}</span>
+        <span class="log-delta" :class="{ plus: l.delta > 0 }">{{ l.delta > 0 ? '+' + l.delta : l.delta }}</span>
       </div>
     </div>
   </div>
@@ -174,12 +224,12 @@ onMounted(load)
 .mall-page { max-width: 760px; margin: 0 auto; min-height: 100vh; padding: 96px 24px 60px; box-sizing: border-box; }
 .page-title { font-size: 26px; font-weight: 800; margin: 0 0 20px; color: var(--text1); }
 .balance-card {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-1) 18%, var(--card-bg)), color-mix(in srgb, var(--brand-2) 12%, var(--card-bg)));
+  background: color-mix(in srgb, var(--brand-1) 10%, var(--card-bg));
   border: 1px solid var(--border); border-radius: 20px;
   padding: 28px; text-align: center; margin-bottom: 26px;
   box-shadow: var(--shadow-1);
 }
-.balance-num { font-size: 44px; font-weight: 800; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.balance-num { font-size: 44px; font-weight: 800; color: var(--brand-1); }
 .balance-label { font-size: 13.5px; color: var(--text2); margin: 4px 0 10px; }
 .balance-tip { font-size: 12.5px; color: var(--text2); margin: 0; }
 .section-title { font-size: 16px; font-weight: 700; margin: 26px 0 14px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
@@ -194,12 +244,19 @@ onMounted(load)
 .goods-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 .goods-card {
   background: var(--card-bg); border: 1px solid var(--border);
-  border-radius: 16px; padding: 20px; text-align: center;
-  backdrop-filter: blur(8px); transition: transform .25s, border-color .25s;
+  border-radius: 16px; overflow: hidden; text-align: center;
+  transition: transform .25s, border-color .25s;
 }
 .goods-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
-.goods-icon { font-size: 30px; margin-bottom: 8px; display: flex; color: var(--brand-1); }
-.goods-icon .app-ic { width: 30px; height: 30px; }
+/* 商品图：有真实图片显示真图；没有时暖纸纯色底 + 衬线首字兜底，不用假图 */
+.goods-cover {
+  height: 120px; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--brand-1) 12%, var(--bg-soft));
+  border-bottom: 1px solid var(--border); overflow: hidden;
+}
+.goods-cover img { width: 100%; height: 100%; object-fit: cover; }
+.goods-cover-char { font-family: var(--font-display, serif); font-size: 44px; font-weight: 700; color: var(--brand-1); }
+.goods-body { padding: 16px 20px 20px; }
 .goods-card h4 { margin: 0 0 6px; font-size: 15px; color: var(--text1); }
 .goods-card p { margin: 0 0 14px; font-size: 12.5px; color: var(--text2); line-height: 1.5; }
 .exchange-btn {
@@ -216,7 +273,10 @@ onMounted(load)
   border-radius: 12px; padding: 11px 16px; font-size: 13.5px;
 }
 .log-reason { flex: 1; color: var(--text1); }
-.log-time { color: var(--text2); font-size: 12px; }
+.ex-icon { display: inline-flex; color: var(--brand-1); flex-shrink: 0; }
+.ex-icon .app-ic { width: 16px; height: 16px; }
+.ex-status { color: var(--text2); font-size: 12px; white-space: nowrap; }
+.log-time { color: var(--text2); font-size: 12px; white-space: nowrap; }
 .log-delta { font-weight: 700; color: var(--brand-1); }
 .center { text-align: center; color: var(--text2); padding: 24px 0; }
 .modal-mask {
@@ -246,4 +306,15 @@ onMounted(load)
 .modal-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
 .cancel { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
 .empty { font-size: 13px; }
+
+@media (max-width: 640px) {
+  .mall-page { padding: 84px 16px 60px; }
+  .balance-num { font-size: 36px; }
+  .goods-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .goods-cover { height: 96px; }
+  .goods-cover-char { font-size: 36px; }
+  .goods-body { padding: 12px 12px 14px; }
+  .goods-card h4 { font-size: 14px; }
+  .log-row { flex-wrap: wrap; gap: 8px; }
+}
 </style>
