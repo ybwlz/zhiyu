@@ -238,7 +238,7 @@ onMounted(load)
 
 <style scoped>
 /* 暖纸单栏：一张纸卡 + 细线分隔，标题衬线，无渐变、无卡片墙 */
-.dq-page { max-width: 640px; margin: 0 auto; padding: 88px 20px 90px; }
+.dq-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 20px 90px; }
 
 .dq-head {
   display: flex; align-items: baseline; justify-content: space-between;
@@ -302,7 +302,7 @@ onMounted(load)
 .q-title {
   margin: 0 0 14px;
   font-family: var(--font-display);
-  font-size: 27px; line-height: 1.45; font-weight: 700;
+  font-size: var(--title-lg); line-height: 1.45; font-weight: 700;
   color: var(--text1);
 }
 .q-body { margin: 0 0 16px; color: var(--text2); font-size: 14.5px; line-height: 1.8; }
@@ -410,8 +410,8 @@ onMounted(load)
 .h-go { flex-shrink: 0; font-size: 16px; color: var(--text2); line-height: 1; }
 
 @media (max-width: 720px) {
-  .dq-page { padding: 100px 16px 76px; }
-  .q-title { font-size: 22px; }
+  .dq-page { padding: var(--page-pad-top) 16px 76px; }
+  .q-title { font-size: var(--title-md); }
   .a-rank { display: none; }
   .dq-streak-total { display: none; }
   .dq-head { flex-wrap: wrap; gap: 8px; }

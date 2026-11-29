@@ -314,14 +314,14 @@ onMounted(() => { load(); loadStats() })
 </script>
 
 <style scoped>
-.tp-page { max-width: 720px; margin: 0 auto; padding: 88px 20px 90px; }
+.tp-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 20px 90px; }
 
 .tp-hero {
   display: flex; align-items: flex-end; justify-content: space-between;
   gap: 12px; margin-bottom: 18px;
 }
 .kicker { font-size: 11px; letter-spacing: 2px; color: var(--text2); margin: 0 0 6px; }
-.title { font-size: 28px; font-weight: 800; margin: 0 0 6px; }
+.title { font-size: var(--title-lg); font-weight: 800; margin: 0 0 6px; }
 .grad {
   background: var(--brand-1);
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -468,8 +468,8 @@ onMounted(() => { load(); loadStats() })
 .ti-stat b { color: var(--text1); white-space: nowrap; }
 
 @media (max-width: 720px) {
-  .tp-page { padding: 100px 14px 76px; }
-  .title { font-size: 22px; }
+  .tp-page { padding: var(--page-pad-top) 14px 76px; }
+  .title { font-size: var(--title-md); }
   .tp-hero { flex-direction: column; align-items: stretch; }
   .post-btn { width: 100%; }
   .topic-grid { grid-template-columns: 1fr; }

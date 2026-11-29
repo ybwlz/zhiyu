@@ -529,9 +529,9 @@ export default {
 <style scoped>
 .msg-page {
   height: calc(100vh - 64px);
-  padding: 76px 16px 16px;
+  padding: var(--page-pad-top) 16px 16px;
   box-sizing: border-box;
-  max-width: 1100px; margin: 0 auto;
+  max-width: var(--content-full); margin: 0 auto;
   display: grid; grid-template-columns: 300px 1px minmax(0, 1fr);
   gap: 0 14px;
 }
@@ -803,7 +803,7 @@ export default {
     height: calc(100vh - 60px);
     min-height: 0;
     max-width: 100%;
-    padding: 70px 0 0;
+    padding: var(--page-pad-top) 0 0;
     gap: 0;
   }
   .msg-list { border-radius: 0; border: none; max-height: none; }

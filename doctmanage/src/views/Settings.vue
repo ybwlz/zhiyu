@@ -412,11 +412,11 @@ export default {
 </script>
 
 <style scoped>
-.settings-page { max-width: 680px; margin: 0 auto; padding: 84px 20px 60px; }
+.settings-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 20px 60px; }
 .set-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .set-title {
   font-family: var(--font-display);
-  font-size: 28px; font-weight: 700; margin: 0 0 4px; color: var(--text1);
+  font-size: var(--title-lg); font-weight: 700; margin: 0 0 4px; color: var(--text1);
 }
 .set-sub { font-size: 13px; color: var(--text2); margin: 0; }
 .page-back {
@@ -571,7 +571,7 @@ export default {
   border-radius: 18px; padding: 26px 26px 22px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
 }
-.modal h3 { margin: 0 0 10px; font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--text1); letter-spacing: .02em; }
+.modal h3 { margin: 0 0 10px; font-family: var(--font-display); font-size: var(--title-sm); font-weight: 700; color: var(--text1); letter-spacing: .02em; }
 .modal-tip { font-size: 12.5px; color: var(--text2); margin: 0 0 16px; line-height: 1.7; }
 .modal-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .modal-row label { width: 60px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }

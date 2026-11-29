@@ -1717,7 +1717,7 @@ const sendFriendReq = async () => {
   box-sizing: border-box;
 }
 .reader-head { margin-bottom: 28px; padding-bottom: 24px; border-bottom: 1px solid var(--hairline, var(--border)); }
-.reader-title { font-size: 28px; font-weight: 800; margin: 0 0 12px; color: var(--text1); font-family: var(--font-display); letter-spacing: .01em; }
+.reader-title { font-size: var(--title-lg); font-weight: 800; margin: 0 0 12px; color: var(--text1); font-family: var(--font-display); letter-spacing: .01em; }
 .reader-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .author { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--text2); cursor: pointer; }
 .author:hover { color: var(--brand-1); }
@@ -2054,7 +2054,7 @@ const sendFriendReq = async () => {
     backdrop-filter: none;
     padding: 20px 16px;
   }
-  .reader-title { font-size: 22px; }
+  .reader-title { font-size: var(--title-md); }
   .reader-layout { padding: 0 4px; }
   /* 工具栏：手机上不放文章标题（正文标题就在下面），四个按钮刚好一排；实底不毛玻璃，滚动不晃 */
   .rd-toolbar { gap: 4px; padding: 0 8px; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }

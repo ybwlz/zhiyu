@@ -331,15 +331,15 @@ const goDoc = (r) => {
   background: var(--brand-1);
 }
 .activity-page {
-  max-width: 860px;
+  max-width: var(--content-wide);
   margin: 0 auto;
-  padding: 76px 28px 70px;
+  padding: var(--page-pad-top) 28px 70px;
   min-height: calc(100vh - 60px);
   box-sizing: border-box;
 }
 /* 页头：应用内页的瘦标题（不要落地页式的大标题 + 渐变字） */
 .act-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
-.act-title { margin: 0; font-size: 22px; font-weight: 800; color: var(--text1); font-family: var(--font-display); }
+.act-title { margin: 0; font-size: var(--title-md); font-weight: 800; color: var(--text1); font-family: var(--font-display); }
 .act-count { font-size: 12.5px; color: var(--text2); }
 .act-sub { margin: 0 0 18px; font-size: 13px; color: var(--text2); }
 
@@ -392,7 +392,7 @@ const goDoc = (r) => {
   border-radius: 999px;
   border: 1px solid;
 }
-.act-title { flex: 1; font-size: 15px; font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-main .act-title { flex: 1; font-size: 15px; font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .act-excerpt {
   margin: 0; font-size: 13px; line-height: 1.65; color: var(--text2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -433,7 +433,7 @@ const goDoc = (r) => {
 .eg-btn.primary { background: var(--brand-1); border-color: transparent; color: #fff; }
 
 @media (max-width: 720px) {
-  .activity-page { padding: 68px 16px 80px; }
+  .activity-page { padding: var(--page-pad-top) 16px 80px; }
   .act-item { padding: 12px 14px; }
   .act-type { padding: 2px 8px; }
   .day-items { padding-left: 12px; }

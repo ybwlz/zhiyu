@@ -658,9 +658,9 @@ export default {
 
 <style scoped>
 .square-page {
-  max-width: 1120px;
+  max-width: var(--content-full);
   margin: 0 auto;
-  padding: 64px 20px 80px;
+  padding: var(--page-pad-top) 20px 80px;
   min-height: 100vh;
   box-sizing: border-box;
   position: relative;
@@ -739,7 +739,7 @@ export default {
 .sq-head { margin-bottom: 18px; }
 .sq-title {
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: var(--title-lg);
   font-weight: 700;
   color: var(--text1);
   margin: 0 0 4px;
@@ -1009,7 +1009,7 @@ export default {
 .follow-btn.on { color: var(--text2); }
 .row-title {
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: var(--title-sm);
   font-weight: 700;
   color: var(--text1);
   margin: 0 0 6px;
@@ -1152,11 +1152,11 @@ export default {
 
 /* ── 手机端 ── */
 @media (max-width: 720px) {
-  .square-page { padding: 64px 14px 80px; }
+  .square-page { padding: var(--page-pad-top) 14px 80px; }
   /* 顶栏搜索 + Tab 双行吸顶：搜索贴顶栏下方，Tab 贴在搜索下方 */
   .sq-topbar { position: sticky; top: 52px; z-index: 21; background: var(--bg); margin-left: -14px; margin-right: -14px; padding: 8px 14px; margin-bottom: 0; }
   .sq-tabs { position: sticky; top: 104px; z-index: 20; background: var(--bg); margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
-  .sq-title { font-size: 26px; }
+  .sq-title { font-size: var(--title-md); }
   .feed-row { padding: 18px 2px; gap: 10px; }
   .row-avatar { width: 38px; height: 38px; }
   .row-title { font-size: 17px; }

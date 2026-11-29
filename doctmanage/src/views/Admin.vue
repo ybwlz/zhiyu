@@ -940,7 +940,7 @@ export default {
 </script>
 
 <style scoped>
-.study-page { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; padding-top: 60px; box-sizing: border-box; transition: grid-template-columns .25s ease; }
+.study-page { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; padding-top: var(--page-pad-top); box-sizing: border-box; transition: grid-template-columns .25s ease; }
 .study-page.collapsed { grid-template-columns: 48px minmax(0, 1fr); }
 .side-toggle {
   width: 28px; height: 28px; flex-shrink: 0; border-radius: 8px; cursor: pointer;
@@ -1021,7 +1021,7 @@ export default {
 .study-main { flex: 1; padding: 24px 56px 60px; min-width: 0; }
 .main-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 8px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
 .head-titles { display: flex; align-items: baseline; gap: 12px; flex: 1 1 auto; min-width: 0; }
-.main-title { font-size: 22px; font-weight: 800; color: var(--text1); margin: 0; font-family: var(--font-display); }
+.main-title { font-size: var(--title-md); font-weight: 800; color: var(--text1); margin: 0; font-family: var(--font-display); }
 .private-mark {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 12px; color: var(--text2);
@@ -1146,7 +1146,7 @@ export default {
   .modal { max-width: 86vw; padding: 18px 16px; border-radius: 14px; }
 }
 .modal.wide { width: 640px; }
-.modal h3 { margin: 0 0 8px; font-size: 17px; color: var(--text1); }
+.modal h3 { margin: 0 0 8px; font-size: var(--title-sm); color: var(--text1); }
 .modal-tip { font-size: 12.5px; color: var(--text2); margin: 0 0 16px; line-height: 1.7; }
 .file-input { margin-bottom: 10px; }
 .file-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }

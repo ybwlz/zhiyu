@@ -2386,7 +2386,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .edit-page {
   height: 100vh; min-height: 0;
-  padding: 86px 20px 0;
+  padding: var(--page-pad-top) 20px 0;
   box-sizing: border-box;
   display: flex; flex-direction: column;
 }
