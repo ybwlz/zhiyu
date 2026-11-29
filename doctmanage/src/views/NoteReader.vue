@@ -516,7 +516,8 @@ const remainMin = computed(() => {
   const left = Math.max(0, end - (window.scrollY + window.innerHeight * 0.5))
   // 本章剩余字数 ≈ 全文字数 × 本章剩余高度占全文高度的比例
   const remainChars = Math.round(total * (left / document.documentElement.scrollHeight))
-  return Math.max(0, Math.round(remainChars / 400))
+  // 还有内容没读完时至少显示 1 分钟（短文章总字数 <400 时直接 round 会得 0，误显“即将读完”）
+  return remainChars > 0 ? Math.max(1, Math.round(remainChars / 400)) : 0
 })
 const remainText = computed(() => {
   if (!outline.value.length) return remainMin.value > 0 ? `还剩约 ${remainMin.value} 分钟` : '即将读完'
