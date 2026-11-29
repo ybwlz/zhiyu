@@ -29,6 +29,43 @@
       <button v-for="t in tags" :key="t" class="tag-chip" :class="{ on: tag === t }" type="button" @click="setTag(t)">#{{ t }}</button>
     </div>
 
+    <!-- P1-14：话题总览（封面 + 排序），只在未选话题时显示 -->
+    <div v-if="!tag && topicList.length" class="topics-sec">
+      <div class="topics-head">
+        <h2 class="topics-title"><AppIcon name="hash" /> 全部话题</h2>
+        <div class="sort-seg" role="group" aria-label="话题排序">
+          <button type="button" :class="{ on: sortBy === 'heat' }" @click="sortBy = 'heat'"><AppIcon name="flame" /> 按热度</button>
+          <button type="button" :class="{ on: sortBy === 'count' }" @click="sortBy = 'count'"><AppIcon name="doc" /> 按帖子数</button>
+        </div>
+      </div>
+      <div class="topic-grid">
+        <button v-for="t in topicList" :key="t.tag" type="button" class="topic-card" @click="setTag(t.tag)">
+          <span class="tc-cover">
+            <img v-if="t.cover" :src="t.cover" alt="" />
+            <span v-else class="tc-char">{{ t.tag.slice(0, 1) }}</span>
+          </span>
+          <span class="tc-body">
+            <span class="tc-name">#{{ t.tag }}</span>
+            <span class="tc-meta"><span class="tc-num">{{ t.count }} 篇帖子</span><span class="tc-dot">·</span><span class="tc-num">热度 {{ t.heat }}</span></span>
+            <span v-if="t.latest" class="tc-latest">最近更新 {{ timeAgo(t.latest) }}</span>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- P1-14：话题页简介（后端无描述字段，展示真实统计并注明暂无简介） -->
+    <div v-if="tag && currentTopic" class="topic-intro">
+      <button type="button" class="ti-back" @click="setTag('')">‹ 全部话题</button>
+      <h2 class="ti-name">#{{ tag }}</h2>
+      <p class="ti-desc">暂无简介</p>
+      <div class="ti-stats">
+        <span class="ti-stat"><AppIcon name="doc" /><b>{{ currentTopic.count }}</b> 篇帖子</span>
+        <span class="ti-stat"><AppIcon name="users" /><b>{{ currentTopic.authors }}</b> 人参与</span>
+        <span class="ti-stat"><AppIcon name="flame" /><b>{{ currentTopic.heat }}</b> 热度</span>
+        <span v-if="currentTopic.latest" class="ti-stat"><AppIcon name="clock" />最近更新 {{ timeAgo(currentTopic.latest) }}</span>
+      </div>
+    </div>
+
     <div v-if="loading" class="empty">加载中…</div>
     <div v-else-if="!items.length" class="empty big">
       <p>还没有话题</p>
@@ -77,7 +114,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
@@ -98,6 +135,85 @@ const detailId = ref(null)
 const detail = ref(null)
 const detailLoading = ref(false)
 const commentDraft = ref('')
+
+// ── P1-14：话题统计与封面（只读现有接口，不改后端） ──
+// 热度口径：话题下全部帖子的（点赞数 + 评论数）之和；帖子数 = 该话题的帖子条数。
+// 封面口径：话题名与笔记科目（docs.type）同名时，取该科目下热度最高笔记的
+// 真实封面（docs.cover）；无封面时卡片用暖纸纯色底 + 衬线首字兜底，不造假图。
+const allPosts = ref([])
+const sortBy = ref('heat') // 'heat' | 'count'，默认按热度
+const docCoverByType = ref({})
+
+const tagStatsMap = computed(() => {
+  const m = new Map()
+  for (const p of allPosts.value) {
+    const t = (p.tag || '').trim()
+    if (!t) continue
+    let s = m.get(t)
+    if (!s) { s = { tag: t, count: 0, heat: 0, authors: new Set(), latest: '' }; m.set(t, s) }
+    s.count += 1
+    s.heat += (p.likes_count || 0) + (p.comments_count || 0)
+    if (p.user_id) s.authors.add(p.user_id)
+    if (p.created_at && (!s.latest || p.created_at > s.latest)) s.latest = p.created_at
+  }
+  return m
+})
+
+const topicList = computed(() => {
+  const list = [...tagStatsMap.value.values()].map(s => ({
+    tag: s.tag, count: s.count, heat: s.heat,
+    authors: s.authors.size, latest: s.latest,
+    cover: docCoverByType.value[s.tag] || ''
+  }))
+  if (list.length) {
+    const byHeat = (a, b) => (b.heat - a.heat) || (b.count - a.count) || a.tag.localeCompare(b.tag, 'zh')
+    const byCount = (a, b) => (b.count - a.count) || (b.heat - a.heat) || a.tag.localeCompare(b.tag, 'zh')
+    return list.sort(sortBy.value === 'count' ? byCount : byHeat)
+  }
+  // 统计尚未拉到时，用接口返回的 tags 兜底（零数据、不造数）
+  return tags.value.map(t => ({ tag: t, count: 0, heat: 0, authors: 0, latest: '', cover: docCoverByType.value[t] || '' }))
+})
+
+const currentTopic = computed(() => {
+  if (!tag.value) return null
+  const hit = topicList.value.find(t => t.tag === tag.value)
+  if (hit) return hit
+  // 统计里没有该话题（极少见：统计拉取失败），用当前页可见帖子诚实降级
+  return {
+    tag: tag.value, count: items.value.length,
+    heat: items.value.reduce((s, p) => s + (p.likes_count || 0) + (p.comments_count || 0), 0),
+    authors: new Set(items.value.map(p => p.user_id).filter(Boolean)).size,
+    latest: '', cover: ''
+  }
+})
+
+async function loadStats() {
+  // 拉全量帖子做话题统计：/topics 单页最多 50 条，翻页直到取完（最多 5 页防死循环）
+  try {
+    const posts = []
+    for (let page = 1; page <= 5; page++) {
+      const r = await api.get('/topics', { params: { size: 50, page } })
+      const batch = r.data.items || []
+      posts.push(...batch)
+      if (batch.length < 50) break
+    }
+    allPosts.value = posts
+  } catch (e) { /* 统计失败不阻塞正文 */ }
+  // 封面：取各科目下热度最高且有封面的笔记
+  try {
+    const r = await api.get('/docs', { params: { scope: 'public' } })
+    const docs = Array.isArray(r.data) ? r.data : (r.data.items || [])
+    const best = {}
+    for (const d of docs) {
+      if (!d.cover || !d.type) continue
+      const heat = (d.likes_count || 0) + (d.comments_count || 0)
+      if (!best[d.type] || heat > best[d.type].heat) best[d.type] = { cover: d.cover, heat }
+    }
+    const m = {}
+    for (const k of Object.keys(best)) m[k] = best[k].cover
+    docCoverByType.value = m
+  } catch (e) { /* 封面失败则全部走纯色首字兜底 */ }
+}
 
 function setTag(t) {
   tag.value = t
@@ -177,6 +293,7 @@ async function submitPost() {
     composeOpen.value = false
     form.value = { title: '', content: '', tag: '' }
     await load()
+    await loadStats()
   } catch (e) {
     ElMessage.error(e.response?.data?.error || '发布失败')
   } finally {
@@ -193,7 +310,7 @@ async function toggleLike(p) {
   } catch (e) { /* 忽略 */ }
 }
 
-onMounted(load)
+onMounted(() => { load(); loadStats() })
 </script>
 
 <style scoped>
@@ -320,10 +437,42 @@ onMounted(load)
 .empty { text-align: center; color: var(--text2); padding: 40px 10px; font-size: 13px; }
 .empty.big { padding: 56px 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 
+/* P1-14：话题总览（封面 + 排序）与话题页简介 */
+.topics-sec { margin-bottom: 16px; }
+.topics-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.topics-title { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 800; margin: 0; }
+.topics-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
+.sort-seg { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); }
+.sort-seg button { display: inline-flex; align-items: center; gap: 4px; border: none; background: transparent; color: var(--text2); font-size: 12.5px; padding: 6px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.sort-seg button .app-ic { width: 13px; height: 13px; }
+.sort-seg button.on { background: var(--brand-1); color: #fff; font-weight: 700; }
+.topic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.topic-card { display: block; width: 100%; text-align: left; padding: 0; overflow: hidden; border-radius: 16px; border: 1px solid var(--border); background: var(--card-bg); cursor: pointer; font-family: inherit; color: var(--text1); }
+.topic-card:hover { border-color: color-mix(in srgb, var(--brand-1) 30%, var(--border)); }
+.tc-cover { display: flex; align-items: center; justify-content: center; height: 96px; background: var(--bg-soft); overflow: hidden; }
+.tc-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tc-char { font-family: var(--font-display); font-size: 40px; font-weight: 700; color: var(--brand-1); line-height: 1; }
+.tc-body { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
+.tc-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; }
+.tc-meta { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text2); }
+.tc-num { white-space: nowrap; }
+.tc-dot { color: var(--text2); }
+.tc-latest { font-size: 12px; color: var(--text2); }
+.topic-intro { border: 1px solid var(--border); border-radius: 16px; background: var(--card-bg); padding: 16px; margin-bottom: 14px; }
+.ti-back { border: none; background: none; color: var(--brand-1); font-size: 13px; font-weight: 700; cursor: pointer; padding: 0 0 8px; }
+.ti-name { font-family: var(--font-display); font-size: 22px; margin: 0 0 4px; }
+.ti-desc { color: var(--text2); font-size: 13px; margin: 0 0 12px; }
+.ti-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.ti-stat { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text2); white-space: nowrap; }
+.ti-stat .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
+.ti-stat b { color: var(--text1); white-space: nowrap; }
+
 @media (max-width: 720px) {
   .tp-page { padding: 100px 14px 76px; }
   .title { font-size: 22px; }
   .tp-hero { flex-direction: column; align-items: stretch; }
   .post-btn { width: 100%; }
+  .topic-grid { grid-template-columns: 1fr; }
+  .tc-cover { height: 84px; }
 }
 </style>
