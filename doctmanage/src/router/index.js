@@ -123,12 +123,16 @@ router.beforeEach((to, from, next) => {
     ].some(p => path === p || path.startsWith(p + '/'))
     if (need) {
         if (auth.isLogin) next()
-        else next('/login')
+        else next({ path: '/login', query: { redirect: to.fullPath } })
         return
     }
     if (path === '/login') {
         // 登录成功后进应用；官网层保留（不再从官网首页强跳）
-        if (auth.isLogin) next('/zhiyu/learn')
+        // 带 redirect 参数时去原想访问的页（见 Login.vue 的 goAfterLogin）
+        if (auth.isLogin) {
+            const back = to.query.redirect
+            next(typeof back === 'string' && back.startsWith('/zhiyu/') ? back : '/zhiyu/learn')
+        }
         else next()
         return
     }

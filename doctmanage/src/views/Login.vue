@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth.js'
 import api from '@/utils/api.js'
@@ -8,6 +8,14 @@ import { TERMS_SECTIONS, PRIVACY_SECTIONS } from '@/constants/legal.js'
 
 const router = useRouter()
 const auth = useAuthStore()
+const route = useRoute()
+
+// 登录成功后去哪：带 ?redirect=/zhiyu/xxx 时回原想访问的页（只认 /zhiyu/ 开头的站内地址，防开放重定向），否则去每日简报
+const goAfterLogin = () => {
+  const back = route.query.redirect
+  const target = typeof back === 'string' && back.startsWith('/zhiyu/') ? back : '/zhiyu/learn'
+  router.replace(target)
+}
 
 // 登录方式：email = 邮箱登录（验证码，首次自动建号）/ pwd = 密码登录
 const tab = ref('email')
@@ -149,7 +157,7 @@ const doEmailLogin = () => {
   try {
     auth.codeLogin({ email, code: emailForm.value.code, agree: agree.value }).then((u) => {
       ElMessage.success(`欢迎来到知屿，${u.nickname || u.username}`)
-      router.replace('/zhiyu/learn')
+      goAfterLogin()
     }).catch((e) => {
       ElMessage.error(e?.response?.data?.error || '登录失败')
     }).finally(() => { loading.value = false })
@@ -174,7 +182,7 @@ const doPwdLogin = () => {
   try {
     auth.login(account, pwdForm.value.password).then((u) => {
       ElMessage.success(`欢迎回来，${u.nickname || u.username}`)
-      router.replace('/zhiyu/learn')
+      goAfterLogin()
     }).catch((e) => {
       ElMessage.error(e?.response?.data?.error || '登录失败')
     }).finally(() => { loading.value = false })
