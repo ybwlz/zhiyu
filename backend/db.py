@@ -222,6 +222,17 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uq_fav (user_id, doc_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 句子收藏：书房「收藏的句子」用，同一用户同一篇笔记的同一句话只存一条
+        cur.execute("""CREATE TABLE IF NOT EXISTS sentence_favorites (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            doc_id BIGINT NOT NULL,
+            sentence TEXT NOT NULL,
+            sentence_hash CHAR(64) NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_sentence (user_id, doc_id, sentence_hash),
+            KEY idx_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         cur.execute("""CREATE TABLE IF NOT EXISTS note_shares (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

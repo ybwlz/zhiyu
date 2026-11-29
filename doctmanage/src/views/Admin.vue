@@ -13,8 +13,6 @@
     <aside class="study-side">
       <template v-if="!sideCollapsed">
         <div class="side-head">
-          <button class="sb-inline" data-tip="关闭书房" @click="sideOpen = false">✕</button>
-          <span class="side-title">我的书房</span>
           <span class="side-count">{{ myNotes.length }} 篇</span>
           <button class="side-toggle" data-tip="收起左侧栏" @click="sideCollapsed = true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
@@ -42,7 +40,6 @@
             </div>
           </div>
         </div>
-        <div class="side-foot"><AppIcon name="lock" /> 仅你可见</div>
       </template>
       <button v-else class="sb-rail" data-tip="展开书房" data-tip-align="left" @click="sideCollapsed = false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
@@ -98,10 +95,13 @@
               <div class="row-meta">
                 <span class="row-folder"><AppIcon name="folder" /> {{ folderName(n.folder_id) }}</span>
                 <span>{{ fmtTime(n.updated_at) }}</span>
+                <span>{{ wordCountText(n) }}</span>
+                <span v-if="progressText(n)" class="row-progress">{{ progressText(n) }}</span>
               </div>
             </div>
             <div class="row-acts">
               <button class="row-act" @click.stop="toggleRoom(n)"><AppIcon name="book-open" /> {{ roomIds.has(n.id) ? '已在阅览室' : '加入阅览室' }}</button>
+              <button class="row-act" title="收藏句子" @click.stop="openSentencePicker(n)"><AppIcon name="star" /><span class="star-txt">收藏句子</span></button>
               <button class="row-act strong" @click.stop="editNote(n.id)">编辑 →</button>
             </div>
           </div>
@@ -117,14 +117,16 @@
             <router-link class="more-link" to="/zhiyu/user/favorites">全部收藏 →</router-link>
           </div>
           <div v-if="favLoading" class="list-empty">加载中…</div>
-          <div v-else-if="!favSentences.length" class="list-empty">还没有收藏的句子<br /><span class="empty-hint">在笔记页点「收藏」，句子会出现在这里</span></div>
+          <div v-else-if="!favSentences.length" class="list-empty">还没有收藏的句子<br /><span class="empty-hint">在笔记行点「收藏句子」，挑一句收进来</span></div>
           <div v-else class="sentence-list">
-            <div v-for="s in favSentences" :key="s.id" class="sentence-row" @click="openNote(s.public_id || s.id)">
-              <p class="sentence-text">“{{ s.line }}”</p>
-              <div class="sentence-src">—— 《{{ s.title }}》</div>
+            <div v-for="s in favSentences" :key="s.id" class="sentence-row" @click="openNote(s.public_id || s.doc_id)">
+              <p class="sentence-text">“{{ s.sentence }}”</p>
+              <div class="sentence-foot">
+                <span class="sentence-src">—— 《{{ s.title }}》</span>
+                <button class="sentence-unfav" type="button" title="取消收藏" @click.stop="unfavSentence(s)"><AppIcon name="star" filled /> 取消收藏</button>
+              </div>
             </div>
           </div>
-          <p class="section-hint">句子收藏功能尚未上线，当前展示你收藏的笔记首行。</p>
         </section>
         <section class="wb-section half">
           <div class="section-head">
@@ -146,16 +148,17 @@
       </div>
     </main>
 
-    <!-- 右键菜单：打开 / 编辑 / 移入文件夹 / 删除 -->
-    <div v-if="ctxMenu.show" class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
+    <!-- 右键菜单：打开 / 编辑 / 收藏句子 / 移入文件夹 / 删除 -->
+    <div v-if="ctxMenu.show" ref="ctxMenuEl" class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
       <button class="ctx-item" @click="ctxOpen"><AppIcon name="doc" /> 打开</button>
       <button class="ctx-item" @click="ctxEdit"><AppIcon name="pen" /> 编辑</button>
+      <button class="ctx-item" @click="ctxFavSentence"><AppIcon name="star" /> 收藏句子</button>
       <button class="ctx-item" @click="openMoveModal(ctxMenu.doc)"><AppIcon name="folder" /> 移入文件夹</button>
       <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)"><AppIcon name="trash" /> 删除</button>
     </div>
 
     <!-- 文件夹右键菜单：重命名 / 删除 -->
-    <div v-if="folderMenu.show" class="ctx-menu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }">
+    <div v-if="folderMenu.show" ref="folderMenuEl" class="ctx-menu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }">
       <button class="ctx-item" @click="askRenameFolder"><AppIcon name="pen" /> 重命名</button>
       <button class="ctx-item danger" @click="askDeleteFolder"><AppIcon name="trash" /> 删除</button>
     </div>
@@ -216,30 +219,61 @@
       </div>
     </div>
 
+    <!-- 收藏句子：从这篇笔记里挑一句收进书房 -->
+    <div v-if="sentenceOpen" class="modal-mask" @click.self="sentenceOpen = false">
+      <div class="modal-card wide">
+        <div class="modal-title"><AppIcon name="star" /> 收藏句子</div>
+        <p class="modal-desc">《{{ sentenceTarget?.title }}》</p>
+        <div v-if="sentenceLoading" class="list-empty">加载中…</div>
+        <div v-else-if="!sentenceOptions.length" class="list-empty">这篇笔记没有可收藏的句子</div>
+        <div v-else class="sentence-pick-list">
+          <button v-for="(s, i) in sentenceOptions" :key="i" type="button" class="sentence-pick" @click="favSentence(s)">“{{ s }}”</button>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-btn ghost" @click="sentenceOpen = false">关闭</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 上传弹窗 -->
     <div v-if="uploadOpen" class="modal-mask" @click.self="uploadOpen = false">
       <div class="modal">
         <h3><AppIcon name="upload" /> 上传笔记</h3>
         <p class="modal-tip">支持 Markdown / PDF / PPT / Word / 图片 / 文本（md 自动解析为笔记，其他作为附件）</p>
-        <input type="file" multiple class="file-input" @change="onPickFiles" />
-        <div v-if="uploadFiles.length" class="file-list">
-          <span v-for="f in uploadFiles" :key="f.name" class="file-item">{{ f.name }}</span>
+        <div class="sec-group">
+          <button type="button" class="sec-head" @click="upSec.file = !upSec.file"><span class="sec-chev" :class="{ open: upSec.file }"></span>文件</button>
+          <div v-if="upSec.file" class="sec-body">
+            <input type="file" multiple class="file-input" @change="onPickFiles" />
+            <div v-if="uploadFiles.length" class="file-list">
+              <span v-for="f in uploadFiles" :key="f.name" class="file-item">{{ f.name }}</span>
+            </div>
+          </div>
         </div>
-        <div class="modal-row"><label>科目</label><input v-model="uploadType" class="modal-input" placeholder="如：高等数学" /></div>
-        <div class="modal-row">
-          <label>公开</label>
-          <VisibilitySelect v-model="uploadVis" :options="uploadVisOptions" />
+        <div class="sec-group">
+          <button type="button" class="sec-head" @click="upSec.meta = !upSec.meta"><span class="sec-chev" :class="{ open: upSec.meta }"></span>分类与可见</button>
+          <div v-if="upSec.meta" class="sec-body">
+            <div class="modal-row"><label>科目</label><input v-model="uploadType" class="modal-input" placeholder="如：高等数学" /></div>
+            <div class="modal-row">
+              <label>公开</label>
+              <VisibilitySelect v-model="uploadVis" :options="uploadVisOptions" />
+            </div>
+          </div>
         </div>
-        <div class="modal-row">
-          <label>开放下载</label><input type="checkbox" v-model="uploadDL" />
-          <label class="ml">收费（知屿币）</label><input v-model.number="uploadPrice" type="number" min="0" max="99999" class="modal-input w60" :class="{ 'input-err': uploadPriceErr || uploadPriceMaxErr }" :disabled="uploadVis === 'private'" />
-          <span v-if="uploadPriceErr" class="price-err">价格不能为负数</span>
-          <span v-else-if="uploadPriceMaxErr" class="price-err">价格不能超过 99999</span>
-          <span v-else-if="uploadVis === 'private'" class="hint">私密笔记不可购买，无需定价</span>
-        </div>
-        <div class="modal-row">
-          <label>仅预览</label><input type="checkbox" v-model="uploadPreview" />
-          <span class="hint">开启后未购买者只能预览前 500 字</span>
+        <div class="sec-group">
+          <button type="button" class="sec-head" @click="upSec.price = !upSec.price"><span class="sec-chev" :class="{ open: upSec.price }"></span>下载与定价</button>
+          <div v-if="upSec.price" class="sec-body">
+            <div class="modal-row">
+              <label>开放下载</label><input type="checkbox" v-model="uploadDL" />
+              <label class="ml">收费（知屿币）</label><input v-model.number="uploadPrice" type="number" min="0" max="99999" class="modal-input w60" :class="{ 'input-err': uploadPriceErr || uploadPriceMaxErr }" :disabled="uploadVis === 'private'" />
+              <span v-if="uploadPriceErr" class="price-err">价格不能为负数</span>
+              <span v-else-if="uploadPriceMaxErr" class="price-err">价格不能超过 99999</span>
+              <span v-else-if="uploadVis === 'private'" class="hint">私密笔记不可购买，无需定价</span>
+            </div>
+            <div class="modal-row">
+              <label>仅预览</label><input type="checkbox" v-model="uploadPreview" />
+              <span class="hint">开启后未购买者只能预览前 500 字</span>
+            </div>
+          </div>
         </div>
         <div class="modal-actions">
           <button class="modal-btn ghost" @click="uploadOpen = false">取消</button>
@@ -262,16 +296,30 @@
           </div>
         </div>
         <div v-else>
-          <div class="modal-row"><label>标题</label><input v-model="aiTitle" class="modal-input" /></div>
-          <div class="modal-row"><label>科目</label><input v-model="aiType" class="modal-input" /></div>
-          <div class="modal-row">
-            <label>公开</label>
-            <VisibilitySelect v-model="aiVis" :options="aiVisOptions" />
-            <label class="ml">开放下载</label><input type="checkbox" v-model="aiDL" />
-            <label class="ml">收费</label><input v-model.number="aiPrice" type="number" min="0" max="99999" class="modal-input w60" :class="{ 'input-err': aiPriceErr || aiPriceMaxErr }" :disabled="aiVis === 'private'" />
-            <span v-if="aiPriceErr" class="price-err">价格不能为负数</span>
-            <span v-else-if="aiPriceMaxErr" class="price-err">价格不能超过 99999</span>
-            <label class="ml">仅预览</label><input type="checkbox" v-model="aiPreview" />
+          <div class="sec-group">
+            <button type="button" class="sec-head" @click="aiSec.meta = !aiSec.meta"><span class="sec-chev" :class="{ open: aiSec.meta }"></span>基本信息</button>
+            <div v-if="aiSec.meta" class="sec-body">
+              <div class="modal-row"><label>标题</label><input v-model="aiTitle" class="modal-input" /></div>
+              <div class="modal-row"><label>科目</label><input v-model="aiType" class="modal-input" /></div>
+            </div>
+          </div>
+          <div class="sec-group">
+            <button type="button" class="sec-head" @click="aiSec.pub = !aiSec.pub"><span class="sec-chev" :class="{ open: aiSec.pub }"></span>发布设置</button>
+            <div v-if="aiSec.pub" class="sec-body">
+              <div class="modal-row">
+                <label>公开</label>
+                <VisibilitySelect v-model="aiVis" :options="aiVisOptions" />
+              </div>
+              <div class="modal-row">
+                <label>开放下载</label><input type="checkbox" v-model="aiDL" />
+                <label class="ml">收费</label><input v-model.number="aiPrice" type="number" min="0" max="99999" class="modal-input w60" :class="{ 'input-err': aiPriceErr || aiPriceMaxErr }" :disabled="aiVis === 'private'" />
+                <span v-if="aiPriceErr" class="price-err">价格不能为负数</span>
+                <span v-else-if="aiPriceMaxErr" class="price-err">价格不能超过 99999</span>
+              </div>
+              <div class="modal-row">
+                <label>仅预览</label><input type="checkbox" v-model="aiPreview" />
+              </div>
+            </div>
           </div>
           <div class="ai-preview"><pre class="ai-gen">{{ aiGen }}</pre></div>
           <div class="modal-actions">
@@ -289,7 +337,6 @@ import api from '@/utils/api.js'
 import { ElMessage } from 'element-plus'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import AppIcon from '@/design/AppIcon.vue'
-import { useAuthStore } from '@/stores/auth.js'
 
 export default {
   name: 'AdminStudy',
@@ -303,22 +350,28 @@ export default {
       newFolderOpen: false,
       newFolderName: '',
       creatingFolder: false,
-      // 收藏的句子（由收藏的笔记首行兜底）与待复习
+      // 收藏的句子（真实句子收藏）与待复习
       favSentences: [],
       favLoading: true,
+      // 收藏句子选择器：从一篇笔记的正文里挑一句
+      sentenceOpen: false, sentenceTarget: null, sentenceOptions: [], sentenceLoading: false,
       reviewDue: [],
       reviewLoading: true,
+      // 阅读进度：doc_id → { pct, finished }（云端 reading_progress）
+      progressMap: {},
       // 本地未保存的新建草稿（编辑器 zhiyu_draft_new）
       localDraft: null,
-      recentLimit: 8,
+      recentLimit: 12,
       showAllRecent: false,
       searchText: '',  // 书房内搜索：标题/内容，跨文件夹
       uploadOpen: false, uploadFiles: [], uploadType: '数学', uploadVis: 'private',
       uploadDL: true, uploadPrice: 0, uploadPreview: false, uploading: false,
+      upSec: { file: true, meta: true, price: false }, // 上传弹窗分组折叠
       uploadVisOptions: [{ value: 'private', label: '私密（仅自己）' }, { value: 'public', label: '公开（上笔记广场）' }],
       aiVisOptions: [{ value: 'private', label: '私密' }, { value: 'public', label: '公开' }],
       aiOpen: false, aiTopic: '', aiTitle: '', aiType: '数学', aiVis: 'private',
       aiDL: true, aiPrice: 0, aiPreview: false, aiGen: '', aiBusy: false, aiMode: 'draft',
+      aiSec: { meta: true, pub: false }, // AI 弹窗分组折叠
       sideCollapsed: false,
       sideOpen: false, // 移动端：侧边栏抽屉开合
       roomIds: new Set(),
@@ -467,6 +520,7 @@ export default {
     onFolderCtx(e, f) {
       if (!f.key || !String(f.key).startsWith('f')) return
       this.folderMenu = { show: true, x: e.clientX, y: e.clientY, folder: { id: Number(f.key.slice(1)), name: f.name } }
+      this.clampMenu('folder')
     },
     closeFolderMenu() { this.folderMenu.show = false },
     askRenameFolder() {
@@ -546,16 +600,85 @@ export default {
     async loadFavorites() {
       this.favLoading = true
       try {
-        const uid = useAuthStore().user?.id
-        if (uid) {
-          const r = await api.get('/users/' + uid + '/favorites')
-          const list = Array.isArray(r.data) ? r.data : []
-          this.favSentences = list.map(d => ({
-            id: d.id, public_id: d.public_id, title: d.title, line: this.firstLine(d),
-          })).filter(s => s.line !== '（空笔记）').slice(0, 5)
-        }
+        const r = await api.get('/sentence-favorites')
+        const list = Array.isArray(r.data) ? r.data : []
+        this.favSentences = list.slice(0, 5)
       } catch (e) { /* 忽略 */ }
       this.favLoading = false
+    },
+    // ── 句子收藏 ──
+    // 把正文拆成句子（按中文句末标点与换行切，去 markdown 符号，太短的碎片不要）
+    splitSentences(content) {
+      const raw = (content || '').replace(/\r/g, '')
+      const out = []
+      for (const line of raw.split('\n')) {
+        const t = line.replace(/[#>*`~|]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim()
+        if (!t) continue
+        if (/^[\s\-:—–]+$/.test(t)) continue // 表格分隔行（---|---|---）不是句子
+        for (const part of t.split(/(?<=[。！？；…])\s*/)) {
+          const s = part.trim()
+          if (s.length >= 4 && s.length <= 200) out.push(s)
+          if (out.length >= 40) return out
+        }
+      }
+      return out
+    },
+    async openSentencePicker(n) {
+      this.sentenceTarget = n
+      this.sentenceOpen = true
+      this.sentenceLoading = true
+      this.sentenceOptions = []
+      try {
+        // 取全文（列表只给前 2000 字），句子从完整正文里挑
+        const r = await api.get('/docs/' + n.id)
+        this.sentenceOptions = this.splitSentences(r.data && r.data.content)
+      } catch (e) { /* 忽略 */ }
+      this.sentenceLoading = false
+    },
+    async favSentence(s) {
+      if (!this.sentenceTarget) return
+      try {
+        const r = await api.post('/sentence-favorites', { doc_id: this.sentenceTarget.id, sentence: s })
+        ElMessage.success(r.data && r.data.duplicated ? '这句已经收藏过了' : '已收藏')
+        this.sentenceOpen = false
+        await this.loadFavorites()
+      } catch (e) {
+        ElMessage.error(e.response?.data?.error || '收藏失败')
+      }
+    },
+    async unfavSentence(s) {
+      try {
+        await api.delete('/sentence-favorites/' + s.id)
+        ElMessage.success('已取消收藏')
+        await this.loadFavorites()
+      } catch (e) {
+        ElMessage.error(e.response?.data?.error || '取消失败')
+      }
+    },
+    // ── 字数与阅读进度（真实数据，不瞎编） ──
+    // 字数：按列表返回的真实正文去 markdown 后计非空白字符；正文截到 2000 字，截断的标 2000+
+    wordCountText(n) {
+      const raw = (n.content || '').replace(/[#>*`~|\-]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      if ((n.content || '').length >= 2000) return '2000+ 字'
+      return raw.replace(/\s/g, '').length + ' 字'
+    },
+    progressOf(n) {
+      return this.progressMap[n.id] || null
+    },
+    progressText(n) {
+      const p = this.progressOf(n)
+      if (!p) return ''
+      if (p.finished || (p.pct || 0) >= 98) return '已读完'
+      if ((p.pct || 0) > 0) return '已读 ' + p.pct + '%'
+      return ''
+    },
+    async loadProgress() {
+      try {
+        const r = await api.get('/reading-progress')
+        const map = {}
+        for (const row of (Array.isArray(r.data) ? r.data : [])) map[row.doc_id] = row
+        this.progressMap = map
+      } catch (e) { /* 忽略 */ }
     },
     async loadReviewDue() {
       this.reviewLoading = true
@@ -712,6 +835,18 @@ export default {
     // ── 右键菜单：打开 / 编辑 / 移入文件夹 / 删除 ──
     openCtxMenu(e, doc) {
       this.ctxMenu = { show: true, x: e.clientX, y: e.clientY, doc }
+      this.clampMenu('note')
+    },
+    // 右键菜单边缘收敛：靠近视口边缘时收进视口内，不溢出
+    clampMenu(which) {
+      this.$nextTick(() => {
+        const el = which === 'folder' ? this.$refs.folderMenuEl : this.$refs.ctxMenuEl
+        if (!el) return
+        const menu = which === 'folder' ? this.folderMenu : this.ctxMenu
+        const w = el.offsetWidth, h = el.offsetHeight
+        menu.x = Math.max(8, Math.min(menu.x, window.innerWidth - w - 8))
+        menu.y = Math.max(8, Math.min(menu.y, window.innerHeight - h - 8))
+      })
     },
     closeCtxMenu() { this.ctxMenu.show = false; this.folderMenu.show = false },
     closeCtxMenuGlobal(e) {
@@ -723,6 +858,11 @@ export default {
       const d = this.ctxMenu.doc
       this.closeCtxMenu()
       if (d) this.editNote(d.id)
+    },
+    ctxFavSentence() {
+      const d = this.ctxMenu.doc
+      this.closeCtxMenu()
+      if (d) this.openSentencePicker(d)
     },
     ctxOpen() {
       const d = this.ctxMenu.doc
@@ -778,6 +918,7 @@ export default {
     this.loadFolders()
     this.loadRoom()
     this.loadFavorites()
+    this.loadProgress()
     this.loadReviewDue()
     this.readLocalDraft()
     // 从「我」页的封面文件夹点进来：?folder=all|root|f<id>，直接选中对应文件夹
@@ -846,8 +987,7 @@ export default {
   user-select: none;
 }
 .side-head { display: flex; align-items: center; gap: 8px; padding: 0 6px 14px; }
-.side-title { flex: 1; font-size: 15px; font-weight: 800; color: var(--text1); }
-.side-count { font-size: 12px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
+.side-count { font-size: 12px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; margin-right: auto; }
 .side-empty { color: var(--text2); font-size: 13px; padding: 20px 8px; text-align: center; }
 .side-nav { flex: 1; min-height: 0; overflow-y: auto; }
 .side-group { margin-bottom: 2px; }
@@ -877,14 +1017,6 @@ export default {
 .rail-new-row .modal-input { width: 100%; box-sizing: border-box; }
 .rail-new-acts { display: flex; justify-content: flex-end; gap: 8px; }
 .rail-new-acts .modal-btn { padding: 7px 16px; font-size: 12.5px; }
-.side-foot {
-  display: flex; align-items: center; gap: 6px;
-  padding: 14px 10px 2px; margin-top: 12px;
-  border-top: 1px solid var(--border);
-  font-size: 12px; color: var(--text2);
-}
-.side-foot .app-ic { width: 13px; height: 13px; }
-
 /* ── 主区 ── */
 .study-main { flex: 1; padding: 24px 56px 60px; min-width: 0; }
 .main-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 8px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
@@ -919,7 +1051,6 @@ export default {
 .more-link { margin-left: auto; font-size: 12.5px; color: var(--brand-1); text-decoration: none; white-space: nowrap; }
 .list-empty { padding: 26px 0; text-align: center; color: var(--text2); font-size: 13px; line-height: 1.9; }
 .empty-hint { font-size: 11.5px; opacity: .8; }
-.section-hint { font-size: 11.5px; color: var(--text2); opacity: .85; margin: 10px 0 0; }
 
 /* 继续写 */
 .resume-list { border-top: 1px solid var(--border); }
@@ -959,6 +1090,7 @@ export default {
 .from-square { font-size: 10px; color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px 6px; border-radius: 999px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
 .row-preview { font-size: 12.5px; color: var(--text2); margin: 5px 0 0; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-meta { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--text2); margin-top: 6px; }
+.row-progress { color: var(--brand-1); font-weight: 600; }
 .row-folder { display: inline-flex; align-items: center; gap: 4px; }
 .row-folder .app-ic { width: 12px; height: 12px; }
 .row-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding-top: 2px; }
@@ -983,7 +1115,23 @@ export default {
 .sentence-row { padding: 12px 4px; cursor: pointer; border-bottom: 1px solid var(--border); }
 .sentence-row:hover .sentence-text { color: var(--brand-1); }
 .sentence-text { font-size: 13.5px; line-height: 1.7; color: var(--text1); margin: 0 0 4px; font-family: var(--font-display); }
-.sentence-src { font-size: 11.5px; color: var(--text2); text-align: right; }
+.sentence-foot { display: flex; align-items: center; gap: 8px; }
+.sentence-src { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text2); }
+.sentence-unfav {
+  border: none; background: transparent; cursor: pointer; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 11.5px; color: var(--text2); padding: 2px 4px; border-radius: 6px;
+}
+.sentence-unfav:hover { color: var(--brand-1); }
+.sentence-unfav .app-ic { width: 12px; height: 12px; color: var(--brand-1); }
+/* 收藏句子选择器：点一句即收藏 */
+.sentence-pick-list { max-height: 320px; overflow-y: auto; margin: 12px 0 4px; border-top: 1px solid var(--border); }
+.sentence-pick {
+  display: block; width: 100%; text-align: left; padding: 11px 4px; cursor: pointer;
+  border: none; border-bottom: 1px solid var(--border); background: transparent;
+  font-size: 13.5px; line-height: 1.7; color: var(--text1); font-family: var(--font-display);
+}
+.sentence-pick:hover { color: var(--brand-1); }
 .review-row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; cursor: pointer; border-bottom: 1px solid var(--border); }
 .review-row:hover .review-title { color: var(--brand-1); }
 .review-info { flex: 1; min-width: 0; }
@@ -1028,11 +1176,28 @@ html[data-theme="starlight"] .vis-select {
 .modal-btn.danger { color: #fff; border-color: transparent; background: var(--danger, #e45); }
 .modal-btn.danger:hover { filter: brightness(1.08); }
 .modal-btn.danger:disabled { opacity: .5; cursor: not-allowed; }
+/* 弹窗内分組折叠（上传 / AI）：标题行点一下展开收起，默认只开常用组 */
+.sec-group { border-top: 1px solid var(--border); margin-bottom: 4px; }
+.sec-group:first-of-type { border-top: none; }
+.sec-head {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 12px 2px; border: none; background: transparent; cursor: pointer;
+  font-size: 13.5px; font-weight: 700; color: var(--text1); text-align: left;
+}
+.sec-chev {
+  width: 7px; height: 7px; flex-shrink: 0;
+  border-right: 1.8px solid var(--text2); border-bottom: 1.8px solid var(--text2);
+  transform: rotate(-45deg); transition: transform .2s;
+}
+.sec-chev.open { transform: rotate(45deg); }
+.sec-body { padding-bottom: 6px; }
+.sec-body .modal-row:last-child { margin-bottom: 6px; }
 .modal-card {
   width: 380px; max-width: 92vw; background: var(--bg-soft, #fff);
   border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px;
   box-shadow: var(--shadow-1); color: var(--text1);
 }
+.modal-card.wide { width: 520px; }
 .modal-title { font-size: 16px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
 .modal-title .app-ic, .modal h3 .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .modal h3 { display: flex; align-items: center; gap: 6px; }
@@ -1073,16 +1238,6 @@ html[data-theme="starlight"] .vis-select {
   box-shadow: var(--shadow-1);
 }
 .sb-open:hover { color: var(--brand-1); }
-/* 抽屉内关闭按钮（复刻 ☰ 展开按钮样式，仅移动端抽屉打开时显示） */
-.sb-inline {
-  display: none;
-  width: 34px; height: 34px; border-radius: 10px;
-  align-items: center; justify-content: center;
-  border: 1px solid var(--border); background: var(--bg-soft);
-  color: var(--text2); font-size: 16px; cursor: pointer;
-  box-shadow: var(--shadow-1); flex-shrink: 0;
-}
-.sb-inline:hover { color: var(--brand-1); }
 
 @media (max-width: 860px) {
   .study-page { grid-template-columns: 1fr; }
@@ -1104,15 +1259,15 @@ html[data-theme="starlight"] .vis-select {
   .sb-mask { display: block; }
   /* ☰ 按钮位置：60 导航 + 24 内容留白 */
   .sb-open { display: flex; top: 86px; }
-  /* 抽屉打开时：隐藏浮层按钮，改用标题行内的同款关闭按钮（并排不挡字） */
-  .study-page.side-open .sb-open { display: none; }
-  .study-page.side-open .sb-inline { display: inline-flex; }
+  /* 抽屉打开时：同一颗按钮变成 ✕，移到遮罩区右上角（仍是同一套开关，不另设关闭按钮） */
+  .study-page.side-open .sb-open { left: auto; right: 12px; top: 68px; z-index: 130; }
   .study-main { padding: 20px 16px 60px; }
   .main-head { gap: 8px 12px; padding-left: 46px; /* 给左上角浮动的 ☰ 按钮让位，别盖住“我的书房” */ }
   .top-actions { margin-left: 0; width: 100%; }
   .wb-bottom { grid-template-columns: 1fr; gap: 0; }
   .wb-bottom .wb-section { margin-bottom: 30px; }
   .row-acts { flex-direction: column; align-items: flex-end; gap: 2px; }
+  .star-txt { display: none; }
   .folder-items { padding-left: 12px; }
 }
 </style>
