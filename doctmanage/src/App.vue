@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import { useRoute } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
 import AppShell from '@/shells/app/AppShell.vue'
-import { isAppShell } from '@/utils/env.js'
+import { isAppShell, isAndroidApp } from '@/utils/env.js'
 import { themeState, applyTheme } from '@/design/theme.js'
 import MobileHeader from '@/shells/mobile/MobileHeader.vue'
 import MobileTabBar from '@/shells/mobile/MobileTabBar.vue'
@@ -93,9 +93,15 @@ const isReader = computed(() => route.path.startsWith('/zhiyu/notes/'))
 // 应用层（/zhiyu/*）：官网层即使已登录也不挂应用底栏/采集
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
 // 桌面网页版的应用壳：左侧导航（不含总览）；
-// 客户端（Tauri 桌面）这次先不动——它的顶栏同时是窗口拖拽区，
-// 切左侧栏要另做拖拽区 + 窗口按钮避让，等桌面端单独一轮再切
-const isWebAppShell = computed(() => !isMobile.value && !isAiPage.value && !isReader.value && isAppLayer.value && !isAppShell())
+// 桌面 Tauri 切左侧栏（审计 §2.3）：灰度开关 localStorage zhiyu-desktop-sidebar，
+//   默认关（先合开关默认关的版本验构建，再小范围开、全量）。
+//   开关开时：桌面进侧栏（只排除安卓，不再排除整个客户端）；
+//   开关关时：旧行为（客户端一律走顶部 NavBar）。
+//   注意不能直接删 !isAppShell()，否则安卓平板（宽 >900px）也会进侧栏——安卓没有窗口按钮，侧栏顶栏拖拽区无意义。
+const desktopSidebar = (() => {
+  try { return localStorage.getItem('zhiyu-desktop-sidebar') === 'on' } catch (e) { return false }
+})()
+const isWebAppShell = computed(() => !isMobile.value && !isAiPage.value && !isReader.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
 
 // ── 应用层主题守卫：进 /zhiyu/* 自动切暖纸（应用像应用），回官网恢复原主题 ──
 // 只跟路由走：登录直进应用、点 logo 回简报都经过这里；用户在设置里手动换主题

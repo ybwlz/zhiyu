@@ -307,6 +307,12 @@ html.desktop-electron .edit-topbar input,
 html.desktop-electron .edit-topbar .vis-seg {
   -webkit-app-region: no-drag;
 }
+/* 侧栏时代的标题栏条带（审计 §2.3，加法：.kb-navbar 规则保留，桌面切侧栏后才生效）：
+   AppShell 的 .as-titlebar 是 36px 通栏拖拽区，窗口按钮区（右上 138px）已在组件内留空；
+   侧栏内的品牌按钮与导航项不在标题栏里，不需要 no-drag（它们在标题栏下方，正常点击）。 */
+html.desktop-electron .as-titlebar {
+  -webkit-app-region: drag;
+}
 html.desktop-electron body { padding-top: 0; }
 
 /* Electron 桌面版：不显示「下载桌面版」按钮（客户端无需下载自身） */

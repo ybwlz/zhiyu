@@ -5,7 +5,11 @@
      点开即空白编辑器（/zhiyu/edit），文件夹在写完之后再定。
      复习走简报底部的待复习条；修改记录 / 商城 / 设置 / 管理后台收进「我的」。 -->
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'has-titlebar': isDesktop }">
+    <!-- 桌面端标题栏条带（审计 §2.3）：36px 通栏拖拽区，窗口按钮（WindowControls，右上固定 138px）收纳在它上面；
+         只在桌面 Tauri 下渲染，网页/平板/手机没有窗口可拖，不占地方。真正的拖拽逻辑在 lib.rs（待补选择器），
+         这里先给 CSS 层（-webkit-app-region: drag）与布局（padding-top 36px）占位。 -->
+    <div v-if="isDesktop" class="as-titlebar" aria-hidden="true" />
     <aside class="as-side">
       <button class="as-brand" type="button" @click="go('/zhiyu/learn')" title="回到今日简报">
         <span class="as-brand-ic"><AppIcon name="book-open" /></span>
@@ -34,11 +38,13 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
+import { isDesktopApp } from '@/utils/env.js'
 import AppIcon from '@/design/AppIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const isDesktop = isDesktopApp()
 
 const mePath = computed(() => {
   const key = auth.user?.public_id || auth.user?.id
@@ -68,6 +74,18 @@ const go = (p) => router.push(p)
 
 <style scoped>
 .app-shell { display: flex; min-height: 100vh; position: relative; z-index: 1; }
+/* 桌面端标题栏条带：36px 通栏，固定在顶部；窗口按钮区（右上 138px）留空给 WindowControls */
+.as-titlebar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 36px;
+  padding-right: 138px;
+  background: var(--side-bg, #eee4cf);
+  border-bottom: 1px solid var(--side-border, rgba(96, 74, 44, .12));
+  -webkit-app-region: drag;
+  z-index: 60;
+}
+.app-shell.has-titlebar { padding-top: 36px; }
 .as-side {
   width: 240px;
   box-sizing: border-box;
