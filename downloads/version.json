@@ -1,1 +1,1 @@
-{"apk_url":"https://www.zhiyur.cn/downloads/zhiyu-android.apk","notes":["广场加载改成骨架屏（先占位再出字），标签栏下滑吸顶","下载页安卓体积改成实测 43MB，安装包去掉 debug 文件名","更新日志补上 1.14.1–1.14.3"],"version":"1.14.4","win_url":"https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip"}
+{"apk_url":"https://www.zhiyur.cn/downloads/zhiyu-android.apk","notes":["引导与功能页文案按当前产品重写，收藏可取消（先确认），学习统计零数据有引导","阅读进度存云端（换设备也带走），登录页加忘记密码","我页笔记 tab 可切格子/列表，安卓平板顶栏不再空出 140px"],"version":"1.14.10","win_url":"https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip"}
