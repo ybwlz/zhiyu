@@ -161,7 +161,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { ElMessage } from 'element-plus'
 import { toast } from '@/utils/toast.js'
-import { isAndroidApp } from '@/utils/env.js'
+import { isAndroidApp, isDesktopApp } from '@/utils/env.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { applyTheme, themeState } from '@/design/theme.js'
@@ -207,7 +207,10 @@ export default {
     hasUpdateCheck() { return !!(window.desktop && window.desktop.checkUpdate) },
   },
   async mounted() {
-    this.isDesktop = !!window.desktop
+    // 注意：不能用 !!window.desktop 判桌面——Tauri 在安卓上也会注入 window.desktop，
+    // 手机会被误判成桌面，通用（开机自启动）就显示出来了（yao 2026-11-30 反馈）。
+    // 真桌面端 UA 含 Electron，安卓 UA 是 zhiyu/x.x.x，用 isDesktopApp() 区分。
+    this.isDesktop = isDesktopApp()
     if (this.isDesktop && window.desktop.getAutoLaunch) {
       try { this.autoLaunch = await window.desktop.getAutoLaunch() } catch (e) { /* 忽略 */ }
     }
