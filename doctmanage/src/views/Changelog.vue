@@ -7,6 +7,22 @@
       <p class="st-kicker">CHANGELOG · 版本档案</p>
       <h1 class="st-title">更新日志</h1>
       <p class="st-desc">知屿知识库的每一次迭代，都记录在这里。</p>
+
+      <div class="cl-subscribe">
+        <div class="sub-info">
+          <AppIcon name="bell" class="sub-icon" />
+          <div>
+            <p class="sub-title">订阅更新 · 当前版本 v{{ canonicalVersion }}</p>
+            <p class="sub-desc">新版本发布时，用 RSS 阅读器订阅本页，第一时间看到更新。</p>
+          </div>
+        </div>
+        <div class="sub-actions">
+          <a class="st-btn solid" href="/changelog.xml" target="_blank" rel="noopener">RSS 订阅</a>
+          <button type="button" class="st-btn" @click="copyRss"><AppIcon name="copy" />复制 RSS 链接</button>
+        </div>
+        <p v-if="rssCopied" class="sub-copied">RSS 链接已复制：{{ rssUrl }}</p>
+        <p v-if="!canonicalInLog" class="sub-warn">当前版本 v{{ canonicalVersion }} 尚未写入下方日志。</p>
+      </div>
     </div>
 
     <div class="cl-timeline">
@@ -60,8 +76,27 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import '@/design/site.css'
 import { useSiteReveal } from '@/design/siteReveal.js'
+import AppIcon from '@/design/AppIcon.vue'
+import pkg from '../../package.json'
 
 useSiteReveal()
+
+// 版本同源：最新版以 package.json 为准，与下载页（Download.vue 同样读 pkg.version）同一来源，
+// 日志里不再手写 latest，避免两边改漏。应用内更新用的 downloads/version.json 由部署流程随包同步。
+const canonicalVersion = pkg.version
+
+const rssUrl = ref('')
+const rssCopied = ref(false)
+const copyRss = async () => {
+  rssUrl.value = window.location.origin + '/changelog.xml'
+  try {
+    await navigator.clipboard.writeText(rssUrl.value)
+    rssCopied.value = true
+  } catch {
+    rssCopied.value = false
+    window.open(rssUrl.value, '_blank')
+  }
+}
 
 const activeVersion = ref('')
 
@@ -730,11 +765,35 @@ const versions = [
     },
   },
 ]
+
+// 「最新」标记按 package.json 的当前版本动态算，不再手写 latest，避免日志与下载页改漏
+versions.forEach((v) => { v.latest = v.version === canonicalVersion })
+const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
 </script>
 
 <style scoped>
 .changelog-page { background: var(--st-bg); }
 .changelog-page .st-wrap { max-width: 1020px; }
+
+/* ── 订阅 ── */
+.cl-subscribe {
+  margin-top: 22px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  display: flex; flex-direction: column; gap: 14px;
+  text-align: left;
+}
+.sub-info { display: flex; gap: 12px; align-items: flex-start; }
+.sub-icon { width: 20px; height: 20px; color: var(--st-copper); flex-shrink: 0; margin-top: 2px; }
+.sub-title { margin: 0 0 4px; font-size: 15px; font-weight: 700; font-family: var(--st-serif); }
+.sub-desc { margin: 0; font-size: 13.5px; color: var(--st-mute); line-height: 1.7; }
+.sub-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.sub-actions .st-btn { display: inline-flex; align-items: center; gap: 6px; }
+.sub-actions .st-btn :deep(svg) { width: 15px; height: 15px; }
+.sub-copied { margin: 0; font-size: 12.5px; color: var(--st-copper); overflow-wrap: break-word; }
+.sub-warn { margin: 0; font-size: 12.5px; color: var(--st-seal); }
 
 /* ── 竖轨时间线 ── */
 .cl-timeline { position: relative; }

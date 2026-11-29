@@ -9,21 +9,38 @@
         <p class="st-desc">三步上手知屿，把散落的笔记收进一座知识库。</p>
       </header>
 
-      <div class="guide-list">
-        <div class="guide-step" v-for="(s, i) in steps" :key="s.title">
-          <div class="step-no"><span class="st-num">{{ String(i + 1).padStart(2, '0') }}</span></div>
-          <div class="step-content" :ref="el => collectStep(el, i)">
-            <div class="step-branch"></div>
-            <div class="step-body">
-              <h3>{{ s.title }}</h3>
-              <p>{{ s.desc }}</p>
-              <div class="step-tags">
-                <span v-for="t in s.tags" :key="t" class="st-tag">{{ t }}</span>
+      <section class="quick-start reveal">
+        <h2 class="sec-title">快速开始 · 3 步</h2>
+        <div class="guide-list">
+          <div class="guide-step" v-for="(s, i) in quickSteps" :key="s.title">
+            <div class="step-no"><span class="st-num">{{ String(i + 1).padStart(2, '0') }}</span></div>
+            <div class="step-content" :ref="el => collectStep(el, i)">
+              <div class="step-branch"></div>
+              <div class="step-body">
+                <h3>{{ s.title }}</h3>
+                <p>{{ s.desc }}</p>
+                <div class="step-shot"><img :src="s.img" :alt="s.title" loading="lazy" /></div>
+                <div class="step-tags">
+                  <span v-for="t in s.tags" :key="t" class="st-tag">{{ t }}</span>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
+
+      <section class="advanced reveal">
+        <h2 class="sec-title">进阶玩法</h2>
+        <div class="adv-list">
+          <div class="adv-row" v-for="a in advanced" :key="a.title">
+            <h3>{{ a.title }}</h3>
+            <p>{{ a.desc }}</p>
+            <div class="step-tags">
+              <span v-for="t in a.tags" :key="t" class="st-tag">{{ t }}</span>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <aside class="tips reveal">
         <h3 class="tips-title"><AppIcon name="sparkles" />小贴士</h3>
@@ -81,46 +98,54 @@ onUnmounted(() => {
   if (rafId) cancelAnimationFrame(rafId)
 })
 
-const steps = [
+// 快速开始 3 步：每步一句话 + 一张真实产品截图（public/guide/ 下的图片由 e2e/capture-guide-shots.js 实拍）
+const quickSteps = [
   {
-    title: '书房：你的私人笔记库',
-    desc: '登录后顶部进入「书房」。左侧是分科目的多级目录（高等数学 → 各章节），右键笔记可打开/编辑/删除；右上角可新建笔记（Markdown 编辑器）、AI 构建（输入主题 → 生成草稿 → 预览 → 确认入库）、上传（支持 md/pdf/ppt/word/图片/文本，非 md 自动存为附件）、涂鸦。发布时可设公开/私密、开放下载、收费（知屿币）或仅预览。',
-    tags: ['多级目录', '右键管理', 'AI 构建', '多格式上传', '权限设置'],
+    title: '写下第一篇笔记',
+    desc: '书房点「+ 新建笔记」，在编辑器里写下来——支持 Markdown、公式与图片，写完点保存。',
+    img: '/guide/step-1.jpg',
+    tags: ['编辑器', 'Markdown', 'LaTeX 公式'],
   },
+  {
+    title: '在阅览室读起来',
+    desc: '把笔记放进阅览室，打开全屏阅读，读完进档案；进度自动同步，换设备接着读。',
+    img: '/guide/step-2.jpg',
+    tags: ['全屏阅读', '阅读进度', '读完归档'],
+  },
+  {
+    title: '去广场逛逛',
+    desc: '看别人的公开笔记，喜欢就一键加入书房，慢慢读；也可以写点什么，发一篇。',
+    img: '/guide/step-3.jpg',
+    tags: ['信息流', '热门榜', '一键加入'],
+  },
+]
+
+// 进阶：其余能力各一句话，不再各占一个大步骤
+const advanced = [
   {
     title: '编辑器：Markdown + LaTeX 双栏写作',
-    desc: '编辑器左侧源码、右侧实时预览：∑ 工具栏一键插入 49 个 LaTeX 数学符号，公式用 $...$ 行内 / $$...$$ 独立（MathJax 渲染）；支持表格、代码块（语法高亮）、图片、批注与涂鸦。内容自动暂存到本机（防刷新丢失），「← 返回」按来源跳回书房/阅览室/笔记页。',
-    tags: ['LaTeX 公式', '实时预览', '代码高亮', '自动暂存'],
-  },
-  {
-    title: '阅览室：本次要学的工作台',
-    desc: '「阅览室」= 把书房里的笔记（自己写的 + 从广场加入的）挑进来定点学习：正在读一张大卡片带进度，桌上的书等你翻开。点一本打开全屏阅读（点正文中央唤出工具栏：目录/排版/书签/搜索），读完的进档案。',
-    tags: ['正在读', '全屏阅读', '边看边改', '读完归档'],
-  },
-  {
-    title: '笔记广场：逛别人的公开笔记',
-    desc: '「笔记广场」像刷信息流一样浏览公开笔记（推荐/关注/最新/热门四档，话题横滑筛选）：点一篇进全屏阅读，点评论直达评论区；觉得好就点「加入书房」复制一份归你（带「来自广场」角标，可编辑）。顶部「写点什么…」随时发一篇。',
-    tags: ['信息流', '热门榜', '一键添加', '点赞可取消'],
+    desc: '左侧源码、右侧实时预览；工具栏一键插入 49 个 LaTeX 数学符号，公式用 $...$ 行内 / $$...$$ 独立；支持表格、代码块、图片、批注与涂鸦，内容自动暂存。',
+    tags: ['实时预览', '代码高亮', '自动暂存'],
   },
   {
     title: 'AI 助手：全站智能体',
-    desc: '右下角悬浮球（屿）打开 AI 助手，全站可用：回答知识库问题（优先检索你的笔记）、联网搜索实时信息；在编辑器/阅览室可直接帮你改笔记——修改以红绿 diff 展示，逐条接受或拒绝，也可让 AI 改标题、新建笔记（带分类）或搜笔记跳转。额度用完可去知屿币商城兑换。',
-    tags: ['检索问答', '联网搜索', '红绿 diff', '改标题/建笔记'],
+    desc: '右下角悬浮球打开：优先检索你的笔记作答，也能联网搜索；在编辑器里可直接帮你改笔记，修改以红绿 diff 展示，逐条接受或拒绝。',
+    tags: ['检索问答', '联网搜索', '红绿 diff'],
   },
   {
     title: '阅读批注与互动',
-    desc: '阅读页把鼠标移到段落左侧出现批注入口，可写批注、书签、贴手写图——都挂在具体文字段落后；选中文字可「引用」定位到评论。点赞（再点取消）、收藏、评论（可删除自己的）、评分都能赚「知屿币」。',
-    tags: ['段落批注', '引用评论', '点赞/评分', '赚知屿币'],
+    desc: '阅读页段落旁可写批注、贴手写图；选中文字可引用定位到评论；点赞、收藏、评论、评分都能赚知屿币。',
+    tags: ['段落批注', '引用评论', '点赞/评分'],
   },
   {
     title: '知屿币商城与通知',
-    desc: '互动获得的「知屿币」去「商城」兑换：AI 助手次数、笔记置顶、个性徽章等。顶栏铃铛收通知（被赞、被评论、被回复、消息、系统公告）；「好友」管理关系、发消息（AI 也能帮你发）。',
-    tags: ['知屿币', 'AI 额度兑换', '通知', '消息'],
+    desc: '互动获得的知屿币去商城兑换 AI 助手次数、笔记置顶、个性徽章；顶栏铃铛收通知（被赞、被评论、被回复、系统公告）。',
+    tags: ['知屿币', 'AI 额度兑换', '通知'],
   },
   {
     title: '个性化与成长',
-    desc: '应用内固定暖纸外观（星空主题仅在官网展示）；「设置」页管理资料、换头像、改密码；个人主页有学习热力图（近 90 天阅读分布）、贡献统计与公开笔记。每天阅读、评分、互动都会沉淀为你的知识资产。',
-    tags: ['暖纸外观', '设置页', '学习热力图', '成长记录'],
+    desc: '应用内固定暖纸外观；设置页管理资料、换头像、改密码；个人主页有学习热力图、贡献统计与公开笔记。',
+    tags: ['暖纸外观', '设置页', '学习热力图'],
   },
 ]
 
@@ -179,6 +204,22 @@ const tips = [
 .step-body h3 { font-family: var(--st-serif); font-size: 19px; margin: 0 0 8px; }
 .step-body p { font-size: 14.5px; line-height: 1.8; color: var(--st-mute); margin: 0 0 14px; }
 .step-tags { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* 截图：真实产品截图，按原比例展示 */
+.step-shot { margin: 0 0 14px; }
+.step-shot img { display: block; width: 100%; border-radius: 12px; border: 1px solid var(--st-line); }
+
+/* 区块标题与进阶区 */
+.sec-title { font-family: var(--st-serif); font-size: 21px; margin: 0 0 20px; }
+.quick-start { margin-top: 8px; }
+.advanced { margin-top: 44px; }
+.adv-list { display: flex; flex-direction: column; gap: 14px; }
+.adv-row {
+  padding: 20px 22px; border-radius: 18px;
+  background: var(--st-card); border: 1px solid var(--st-line);
+}
+.adv-row h3 { font-family: var(--st-serif); font-size: 17px; margin: 0 0 6px; }
+.adv-row p { font-size: 14px; line-height: 1.8; color: var(--st-mute); margin: 0 0 12px; }
 
 .tips {
   margin-top: 36px;

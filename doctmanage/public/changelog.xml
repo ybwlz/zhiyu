@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 由 scripts/gen-changelog-rss.mjs 从 src/views/Changelog.vue 生成；改日志后重新运行该脚本 -->
+<rss version="2.0">
+  <channel>
+    <title>知屿更新日志</title>
+    <link>https://www.zhiyur.cn/changelog</link>
+    <description>知屿知识库的每一次迭代，都记录在这里。</description>
+    <language>zh-CN</language>
+    <lastBuildDate>Mon, 30 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>知屿 v1.14.11</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.11</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.11</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>提示不再叠加（检查更新连点也只有一条）；安卓检查更新走真流程（有新版直接弹更新弹窗）；PC 侧栏迁移补完。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.10</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.10</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.10</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>引导与功能页文案按当前产品重写；收藏可取消（先确认）；学习统计零数据有引导、热力图加图例；我页笔记 tab 可切格子/列表；安卓平板顶栏不再空出 140px。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.9</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.9</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.9</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>阅读进度存云端（换设备也带走），读到 98% 自动标记读完；阅览室云端优先、本地兜底。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.8</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.8</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.8</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>登录页加「忘记密码？」：邮箱验证码 + 新密码，无需登录就能重置。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.7</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.7</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.7</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>商城兑换先弹确认，积分不足按钮置灰；书房页内搜索标题与内容，文件夹行加「···」菜单（手机可重命名/删除）。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.6</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.6</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.6</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>首页加载改成骨架屏，加载失败可重试；待复习条带显示今日已读与连续天数。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.5</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.5</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.5</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>应用层去渐变/去蓝紫（阅读器、消息、话题、编辑器统一铜棕扁平）；验证码自动填只在开发构建里生效。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.4</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.4</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.4</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>广场加载改成骨架屏（先占位再出字），标签栏下滑吸顶；下载页安卓体积改成实测 43MB，安装包去掉 debug 文件名；更新日志补上 1.14.1–1.14.3。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.3</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.3</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.3</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>笔记封面、用户等级、应用内更新弹窗、开屏海报、我页文件夹格子、管理后台移动端、设置排版；收藏页与动态页重做。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.2</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.2</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.2</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>手机端修复：底栏改版、屿印图标、阅读器防溢出、星空背景只留官网、书房新建入口改回页内。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.1</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.1</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.1</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>安卓黑屏修复：本地服务器改读内嵌资源，登录页不再 404。</description>
+    </item>
+    <item>
+      <title>知屿 v1.14.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.14.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.14.0</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+      <description>真重做一轮：AI 面板改为右侧停靠、阅读器与简报按报纸排版、弹窗下拉等默认件统一成纸的语言；翻页与作者卡片去卡片化。</description>
+    </item>
+    <item>
+      <title>知屿 v1.13.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.13.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.13.0</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+      <description>暖纸视觉全面重构：官网与应用统一成报纸式暖纸风；登录后应用改为左侧栏 + 每日简报首页；笔记支持文件夹整理；图标与衬线字体全站统一自托管；默认主题改为暖纸。</description>
+    </item>
+    <item>
+      <title>知屿 v1.12.2</title>
+      <link>https://www.zhiyur.cn/changelog#v1.12.2</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.12.2</guid>
+      <pubDate>Thu, 10 Sep 2026 00:00:00 GMT</pubDate>
+      <description>修复桌面版点击备案号/外链时终端黑框闪一下，以及点卸载、自动更新过程中的同类闪现。</description>
+    </item>
+    <item>
+      <title>知屿 v1.12.1</title>
+      <link>https://www.zhiyur.cn/changelog#v1.12.1</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.12.1</guid>
+      <pubDate>Thu, 10 Sep 2026 00:00:00 GMT</pubDate>
+      <description>桌面版自动更新正式可用（启动自动检测、断点续传、可暂停取消、下载完自动替换重启）；公安备案官方图标自动展示；修复软件版点备案号/外链打不开浏览器。</description>
+    </item>
+    <item>
+      <title>知屿 v1.12.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.12.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.12.0</guid>
+      <pubDate>Sat, 15 Aug 2026 00:00:00 GMT</pubDate>
+      <description>批注升级为文档块 + AI 体验集中修复：AI 真流式不吞字、diff 红绿渲染、LaTeX 公式转义、图片可删可移、托盘菜单完善。</description>
+    </item>
+    <item>
+      <title>知屿 v1.11.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.11.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.11.0</guid>
+      <pubDate>Sat, 15 Aug 2026 00:00:00 GMT</pubDate>
+      <description>安装器/卸载器全面改用 C++：体积 180MB → 26MB，双击秒开，卸载独立化。</description>
+    </item>
+    <item>
+      <title>知屿 v1.10.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.10.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.10.0</guid>
+      <pubDate>Fri, 14 Aug 2026 00:00:00 GMT</pubDate>
+      <description>安装器单文件化 + 全新毛玻璃卸载器：下载即装、卸载不再掉价。</description>
+    </item>
+    <item>
+      <title>知屿 v1.9.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.9.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.9.0</guid>
+      <pubDate>Fri, 14 Aug 2026 00:00:00 GMT</pubDate>
+      <description>桌面端体验大升级：全新自绘安装器、登录态持久、聊天可清空。</description>
+    </item>
+    <item>
+      <title>知屿 v1.8.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.8.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.8.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>桌面版体验升级：应用内自动更新、一键安装包、官网域名上线。</description>
+    </item>
+    <item>
+      <title>知屿 v1.7.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.7.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.7.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>管理后台上线：用户、笔记、审核、评论、知屿币、兑换码、通知一站式管理。</description>
+    </item>
+    <item>
+      <title>知屿 v1.6.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.6.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.6.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>阅读滚动流畅、编辑区图片可拉伸、Markdown 能力对齐。</description>
+    </item>
+    <item>
+      <title>知屿 v1.5.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.5.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.5.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>安全加固与体验完善：上传/价格/限流修复、附件下载补全、消息通知可删除。</description>
+    </item>
+    <item>
+      <title>知屿 v1.4.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.4.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.4.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>登录页改版：邮箱验证码登录即注册（无独立注册流程），密码登录保留。</description>
+    </item>
+    <item>
+      <title>知屿 v1.3.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.3.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.3.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>协议入口完善：条款链接直达首页页脚、协议页返回按钮、更新日志移动端修复。</description>
+    </item>
+    <item>
+      <title>知屿 v1.2.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.2.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.2.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>后端架构拆分 + 阅览室侧栏平滑 + 平板首页布局修复。</description>
+    </item>
+    <item>
+      <title>知屿 v1.1.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.1.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.1.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>移动端体验集中优化：阅览室平板大纲、编辑器顶部精简、书房布局、广场搜索、更新日志档案交互。</description>
+    </item>
+    <item>
+      <title>知屿 v1.0.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.0.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.0.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>品牌焕新：知屿正式定名 + 葫芦图标 + 手机端首页 App 化 + 分享链接脱敏。</description>
+    </item>
+    <item>
+      <title>知屿 v0.9.0</title>
+      <link>https://www.zhiyur.cn/changelog#v0.9.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.9.0</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>沉浸式阅读全面丝滑：一帧切换、只隐藏必要元素、导航栏固定置顶。</description>
+    </item>
+    <item>
+      <title>知屿 v0.9.1</title>
+      <link>https://www.zhiyur.cn/changelog#v0.9.1</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.9.1</guid>
+      <pubDate>Wed, 12 Aug 2026 00:00:00 GMT</pubDate>
+      <description>侧栏与导航体验打磨 + 首页图谱横移回归：抽屉式丝滑动画、导航高亮修复、平板图谱左右滑动探索、悬浮球跨平台统一。</description>
+    </item>
+    <item>
+      <title>知屿 v0.8.0</title>
+      <link>https://www.zhiyur.cn/changelog#v0.8.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.8.0</guid>
+      <pubDate>Tue, 11 Aug 2026 00:00:00 GMT</pubDate>
+      <description>阅览室体验优化：大纲自绘面板、加载态简洁、移动端正文铺满。</description>
+    </item>
+    <item>
+      <title>知屿 v0.7.0</title>
+      <link>https://www.zhiyur.cn/changelog#v0.7.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.7.0</guid>
+      <pubDate>Tue, 11 Aug 2026 00:00:00 GMT</pubDate>
+      <description>阅读页体验升级：代码块深色高亮、选中文字定位评论、自定义删除确认。</description>
+    </item>
+    <item>
+      <title>知屿 v0.6.0</title>
+      <link>https://www.zhiyur.cn/changelog#v0.6.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.6.0</guid>
+      <pubDate>Tue, 11 Aug 2026 00:00:00 GMT</pubDate>
+      <description>AI 修改全面 Cursor 化：内嵌红绿 diff 逐个确认、真流式 + 思考可见、所有 AI 写入都先预览后生效。</description>
+    </item>
+    <item>
+      <title>知屿 v0.5.0</title>
+      <link>https://www.zhiyur.cn/changelog#v0.5.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.5.0</guid>
+      <pubDate>Tue, 11 Aug 2026 00:00:00 GMT</pubDate>
+      <description>社交升级：单向关注 + 私信上线；AI 助手按页面给动作；个人主页改版。</description>
+    </item>
+    <item>
+      <title>知屿 v0.4.0</title>
+      <link>https://www.zhiyur.cn/changelog#v0.4.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.4.0</guid>
+      <pubDate>Mon, 10 Aug 2026 00:00:00 GMT</pubDate>
+      <description>广场三栏化 + 主题评分 + 首页搜索直达 + 隐私与体验全面升级。</description>
+    </item>
+    <item>
+      <title>知屿 v0.3.0</title>
+      <link>https://www.zhiyur.cn/changelog#v0.3.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.3.0</guid>
+      <pubDate>Sat, 01 Aug 2026 00:00:00 GMT</pubDate>
+      <description>社区化一期 + 全站打磨：多用户、互动、好友、积分、笔记广场、AI 检索问答、在线创作与阅读体验全面升级。</description>
+    </item>
+    <item>
+      <title>知屿 v0.2.0</title>
+      <link>https://www.zhiyur.cn/changelog#v0.2.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.2.0</guid>
+      <pubDate>Sat, 01 Aug 2026 00:00:00 GMT</pubDate>
+      <description>知识库首页全面改版：三套全局主题、精选轮播、科目图谱、AI 助手入口。</description>
+    </item>
+    <item>
+      <title>知屿 v0.1.0</title>
+      <link>https://www.zhiyur.cn/changelog#v0.1.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v0.1.0</guid>
+      <pubDate>Fri, 01 May 2026 00:00:00 GMT</pubDate>
+      <description>考研笔记平台初版：Markdown 文档上传、分类管理与在线预览。</description>
+    </item>
+  </channel>
+</rss>

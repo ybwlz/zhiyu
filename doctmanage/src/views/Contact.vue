@@ -14,7 +14,7 @@
 
       <form class="contact-form st-card reveal" @submit.prevent="submit">
         <label class="st-field">
-          <span>我们有什么可以帮您 <em>*</em></span>
+          <span>反馈分类 <em>*</em></span>
           <select v-model="form.topic" class="st-input" required>
             <option value="" disabled>请选择</option>
             <option v-for="t in topics" :key="t" :value="t">{{ t }}</option>
@@ -41,6 +41,17 @@
       </form>
 
       <div v-if="toast" class="toast">{{ toast }}</div>
+
+      <div v-if="submitted" class="submit-done st-card reveal">
+        <h3 class="done-title"><AppIcon name="check" />反馈已生成</h3>
+        <dl class="done-rows">
+          <div><dt>反馈分类</dt><dd>{{ submitted.topic }}</dd></div>
+          <div><dt>联系邮箱</dt><dd>{{ submitted.email }}</dd></div>
+          <div><dt>发送时间</dt><dd>{{ submitted.time }}</dd></div>
+        </dl>
+        <p class="done-note">请在弹出的邮件客户端中确认发送；我们会在 3 个工作日内回复到你的邮箱。目前反馈走邮件发送，暂无系统工单号——如需跟进，请直接回复我们发给你的邮件。</p>
+        <button type="button" class="st-btn" @click="resetForm">再发一条</button>
+      </div>
 
       <section class="contact-aside reveal">
         <header class="st-sec-head">
@@ -72,15 +83,18 @@ import { ElMessage } from 'element-plus'
 import { kbConfig } from '@/constants/homeConfig.js'
 import '@/design/site.css'
 import { useSiteReveal } from '@/design/siteReveal.js'
+import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
 
 useSiteReveal()
 
 const email = kbConfig.contact?.email || '505340458@qq.com'
-const topics = ['产品使用问题', '功能建议', 'Bug 反馈', '商务 / 合作', '其他']
+// 反馈分类（审计 P1-23：Bug / 建议 / 其他）；分类随提交一起发给后端（目前走邮件主题与正文）
+const topics = ['Bug 反馈', '功能建议', '产品使用问题', '商务 / 合作', '其他']
 
 const form = ref({ topic: '', email: '', message: '' })
 const toast = ref('')
+const submitted = ref(null)
 const ready = computed(() => form.value.topic && form.value.email && form.value.message)
 
 const submit = () => {
@@ -93,9 +107,21 @@ const submit = () => {
     form.value.message,
   ].join('\n')
   const href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  // 先渲染确认面板，再唤起邮件客户端（mailto 跳转可能中断后续 JS）
+  submitted.value = {
+    topic: form.value.topic,
+    email: form.value.email,
+    time: new Date().toLocaleString('zh-CN', { hour12: false }),
+  }
   window.location.href = href
   toast.value = '已尝试打开邮件客户端；若未弹出，请直接发送至 ' + email
   ElMessage.success('已生成邮件，请在邮件客户端中确认发送')
+}
+
+const resetForm = () => {
+  form.value = { topic: '', email: '', message: '' }
+  submitted.value = null
+  toast.value = ''
 }
 
 const copyEmail = async () => {
@@ -130,6 +156,19 @@ const copyEmail = async () => {
   font-size: 13.5px;
   line-height: 1.7;
 }
+
+/* 提交确认：分类/邮箱/时间 + 跟进说明（暂无系统工单号，见正文说明） */
+.submit-done { margin-top: 16px; padding: 24px 26px; }
+.done-title {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 16px; font-size: 17px; font-family: var(--st-serif);
+}
+.done-title :deep(svg) { width: 19px; height: 19px; color: var(--st-copper); }
+.done-rows { margin: 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.done-rows > div { display: flex; gap: 12px; font-size: 14px; }
+.done-rows dt { color: var(--st-mute); flex-shrink: 0; }
+.done-rows dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
+.done-note { margin: 0 0 16px; font-size: 13.5px; color: var(--st-mute); line-height: 1.8; }
 
 .contact-aside { margin-top: 64px; }
 .aside-list { margin: 0; padding: 0; }
