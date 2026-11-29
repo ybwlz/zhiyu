@@ -109,39 +109,6 @@ const fmtDate = (s) => {
 const loading = ref(true)
 const notFound = ref(false)
 
-const heatmap = ref([])
-const heatLoading = ref(false)
-const heatTotal = ref(0)
-const loadHeatmap = async () => {
-  heatLoading.value = true
-  try {
-    const res = await api.get('/user/heatmap', { params: { uid: uid.value } })
-    const map = {}
-    res.data.data.forEach(d => { map[d.date] = d.seconds })
-    // 生成最近约 90 天的热力图：起点对齐到周日（保证列=周），终点=今天，日期连续顺延到今天
-    const cells = []
-    const now = new Date()
-    const start = new Date(now)
-    start.setDate(start.getDate() - 90)
-    start.setDate(start.getDate() - start.getDay()) // 对齐到周日
-    for (let d = new Date(start); d <= now; d.setDate(d.getDate() + 1)) {
-      const key = d.toISOString().slice(0, 10)
-      cells.push({ date: key, seconds: map[key] || 0 })
-    }
-    heatTotal.value = cells.reduce((s, c) => s + c.seconds, 0)
-    heatmap.value = cells
-  } catch (e) { /* 忽略 */ }
-  heatLoading.value = false
-}
-const heatLevel = (sec) => {
-  if (sec <= 0) return 0
-  if (sec < 600) return 1
-  if (sec < 1800) return 2
-  if (sec < 3600) return 3
-  return 4
-}
-const heatColor = (lvl) => ['var(--btn-bg)', '#9be9a8', '#40c463', '#30a14e', '#216e39'][lvl]
-
 const editOpen = ref(false)
 const editForm = ref({ nickname: '', bio: '', interests: '' })
 
@@ -181,7 +148,6 @@ const loadProfile = async () => {
     const tabs = ['notes', 'favorites', 'likes', 'feed']
     if (isMe.value) tabs.push('mine')
     await Promise.all(tabs.map(loadTab))
-    loadHeatmap()
     loadFollowSide()
     if (isMe.value) loadHubCounts()
   } catch (e) {
@@ -374,7 +340,6 @@ watch(() => route.params.key, () => {
   folderCount.value = null
   streak.value = null
   loading.value = true
-  heatmap.value = []
   loadProfile()
 })
 </script>
@@ -458,8 +423,7 @@ watch(() => route.params.key, () => {
       </div>
 
 
-      <!-- 学习热力图（仅本人可见） -->
-      <!-- 热力图已移至右侧栏 -->
+      <!-- 热力图只在学习统计页（/zhiyu/user/stats）展示，这里不重复；连续天数只留计数行里的数字 -->
 
       <!-- 标签页 -->
       <div class="tabs-row">
@@ -547,13 +511,6 @@ watch(() => route.params.key, () => {
               <span class="as-id">@{{ u.username }}</span>
             </div>
           </div>
-          <div class="as-card">
-            <div class="as-head"><span class="as-title"><AppIcon name="chart" /> 我的阅读热力图</span></div>
-            <div class="as-heat-grid">
-              <span v-for="(c, i) in heatmap" :key="i" class="as-heat-cell" :style="{ background: heatColor(heatLevel(c.seconds)) }" :data-tip="c.date + '：' + Math.round(c.seconds / 60) + ' 分钟'"></span>
-            </div>
-            <div class="as-heat-total">近 90 天累计阅读 {{ Math.round(heatTotal / 60) }} 分钟</div>
-          </div>
         </template>
         <template v-else>
           <div class="as-card">
@@ -574,13 +531,6 @@ watch(() => route.params.key, () => {
               <span><AppIcon name="clock" /> 阅读 {{ fmtSeconds(profile.read_seconds) }}</span>
               <span v-if="profile.interests"><AppIcon name="target" /> {{ profile.interests }}</span>
             </div>
-          </div>
-          <div class="as-card">
-            <div class="as-head"><span class="as-title"><AppIcon name="chart" /> 阅读热力图</span></div>
-            <div class="as-heat-grid">
-              <span v-for="(c, i) in heatmap" :key="i" class="as-heat-cell" :style="{ background: heatColor(heatLevel(c.seconds)) }" :data-tip="c.date + '：' + Math.round(c.seconds / 60) + ' 分钟'"></span>
-            </div>
-            <div class="as-heat-total">近 90 天累计阅读 {{ Math.round(heatTotal / 60) }} 分钟</div>
           </div>
         </template>
       </aside>
@@ -709,9 +659,6 @@ watch(() => route.params.key, () => {
 .as-meta .app-ic { width: 13px; height: 13px; }
 .as-note-meta { display: inline-flex; align-items: center; gap: 3px; }
 .as-note-meta .app-ic { width: 12px; height: 12px; }
-.as-heat-grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; margin: 4px 0 6px; }
-.as-heat-cell { aspect-ratio: 1; border-radius: 2px; }
-.as-heat-total { font-size: 11px; color: var(--text2); }
 .as-user { display: flex; align-items: center; gap: 10px; padding: 7px 0; cursor: pointer; border-radius: 10px; transition: background .15s; }
 .as-user:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .as-avatar {
@@ -988,34 +935,6 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
 .cover-thumb-name { position: absolute; left: 6px; bottom: 5px; z-index: 1; font-size: 10.5px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.55); }
 .upload-bg { display: inline-flex; align-items: center; }
 
-.heatmap-card {
-  background: var(--card-bg); border: 1px solid var(--border);
-  border-radius: 18px; padding: 18px 22px;
-  margin-bottom: 20px; backdrop-filter: blur(8px);
-}
-.heatmap-head {
-  display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 14px; flex-wrap: wrap; gap: 6px;
-}
-.heatmap-title { font-size: 14.5px; font-weight: 700; color: var(--text1); }
-.heatmap-total { font-size: 12.5px; color: var(--text2); }
-.heat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11px, 1fr));
-  gap: 3px;
-}
-.heat-cell {
-  aspect-ratio: 1;
-  border-radius: 3px;
-  transition: transform .15s;
-}
-.heat-cell:hover { transform: scale(1.25); }
-.heat-legend {
-  display: flex; align-items: center; gap: 4px;
-  margin-top: 10px; justify-content: flex-end;
-  font-size: 11px; color: var(--text2);
-}
-.heat-cell.mini { width: 11px; height: 11px; aspect-ratio: auto; }
 .center.small { font-size: 12.5px; padding: 12px 0; }
 
 .tabs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
