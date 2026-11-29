@@ -4,9 +4,10 @@
     <div class="st-grain" aria-hidden="true"></div>
     <div class="st-wrap">
       <header class="st-head">
-        <p class="st-kicker">DOWNLOAD · 三端同行</p>
+        <p class="st-kicker">DOWNLOAD · 多端同行</p>
         <h1 class="st-title">下载知屿</h1>
         <p class="st-desc">同一套账号与云端知识库 · 网页打开即用，客户端更适合长期学习</p>
+        <p class="dl-version">当前版本 v{{ version }}</p>
       </header>
 
       <!-- 桌面客户端内：已安装提示 -->
@@ -23,7 +24,16 @@
           <h2>网页版</h2>
           <p class="plat-desc">浏览器直接使用，适合快速检索与轻量编辑，无需安装。</p>
           <a class="st-btn solid plat-btn" href="/zhiyu/learn">打开网页版</a>
-          <p class="plat-meta">桌面 / 平板 / 手机浏览器均可</p>
+          <p class="plat-meta">v{{ version }} · 打开即用</p>
+        </article>
+
+        <article class="plat-card st-card">
+          <span class="plat-badge soon">敬请期待</span>
+          <span class="st-ic plat-ic"><HomeIcon name="phone" /></span>
+          <h2>iOS</h2>
+          <p class="plat-desc">iPhone / iPad 客户端尚未上架 App Store，敬请期待。</p>
+          <router-link class="st-btn plat-btn" to="/login">先用网页版</router-link>
+          <p class="plat-meta">iOS 暂未上架 · 网页版已可用</p>
         </article>
 
         <article class="plat-card st-card featured">
@@ -184,6 +194,13 @@ const saclSteps = [
 .download-page .st-wrap { max-width: 1020px; }
 
 /* 已安装提示 */
+.dl-version {
+  margin: 14px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--st-copper);
+  font-variant-numeric: tabular-nums;
+}
 .dl-installed {
   text-align: center;
   padding: 44px 24px;
@@ -207,7 +224,7 @@ const saclSteps = [
 /* 三端卡片 */
 .plat-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 16px;
   margin-bottom: 56px;
 }
@@ -235,6 +252,11 @@ const saclSteps = [
   border-radius: 999px;
 }
 .plat-ic { margin-bottom: 6px; }
+.plat-badge.soon {
+  background: transparent;
+  color: var(--st-mute);
+  border: 1px solid var(--st-line);
+}
 .plat-card h2 { font-family: var(--st-serif); margin: 4px 0 0; font-size: 20px; }
 .plat-desc { margin: 0; font-size: 13.5px; color: var(--st-mute); line-height: 1.7; min-height: 3.4em; }
 .plat-btn { margin-top: 10px; }

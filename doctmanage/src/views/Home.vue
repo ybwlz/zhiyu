@@ -8,9 +8,9 @@
       <section class="lh-hero">
         <div class="lh-hero-inner">
           <div class="lh-hero-copy">
-            <p class="lh-kicker"><span class="lh-kicker-rule"></span>{{ site.kicker }} · 个人知识库</p>
-            <h1 class="lh-title">知屿<span class="lh-seal" aria-hidden="true">屿</span></h1>
-            <p class="lh-tagline">{{ site.tagline }}</p>
+            <p class="lh-kicker"><span class="lh-kicker-rule"></span>知屿 · {{ site.kicker }}</p>
+            <h1 class="lh-title">把散落的笔记，<br />变成<em>记得住</em>的知识<span class="lh-seal" aria-hidden="true">屿</span></h1>
+            <p class="lh-tagline">为考研与自学者做的个人知识库——按科目成岛，公式代码随手记，AI 只基于你的笔记作答，复习到了自动提醒。</p>
             <p class="lh-desc">{{ site.desc }}</p>
 
             <div class="lh-cta">
@@ -31,27 +31,13 @@
             </p>
           </div>
 
-          <!-- 右：手搭的“纸岛”——叠放的笔记卡 + 批注 + 印章 -->
-          <div class="lh-hero-art" aria-hidden="true">
-            <div class="lh-island">
-              <div class="lh-card back">
-                <p class="lh-card-kicker">408 · 操作系统</p>
-                <p class="lh-card-title">进程与线程</p>
-                <div class="lh-card-lines"><i></i><i></i><i></i></div>
-              </div>
-              <div class="lh-card front">
-                <p class="lh-card-kicker">高等数学 · 第二章</p>
-                <p class="lh-card-title">极限</p>
-                <div class="lh-card-lines"><i></i><i></i><i></i><i></i></div>
-                <p class="lh-card-formula">lim<span>x → 0</span> sin x / x = 1</p>
-                <p class="lh-card-note">夹逼定理，先记结论。</p>
-              </div>
-              <span class="lh-seal-sm">屿</span>
-              <svg class="lh-scribble" viewBox="0 0 120 40" fill="none">
-                <path d="M4 26 C 30 6, 70 6, 116 20" stroke="#9a6a35" stroke-width="1.6" stroke-linecap="round" />
-                <path d="M108 14 L 117 20 L 107 26" stroke="#9a6a35" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            </div>
+          <!-- 右：真实产品截图（本地实拍，非效果图） -->
+          <div class="lh-hero-art">
+            <figure class="lh-shot-frame">
+              <div class="lh-shot-bar"><i></i><i></i><i></i><span>zhiyur.cn · 每日简报</span></div>
+              <img class="lh-shot-img" :src="shotDigest" alt="知屿每日简报：今日一问、继续阅读与最近更新" />
+              <figcaption class="lh-shot-cap">实拍 · 每日简报——今天该看什么，一打开就知道</figcaption>
+            </figure>
             <div class="lh-chip c1">
               <AppIcon name="pen" />
               <div><b>Markdown</b><i>公式 · 代码 · 批注</i></div>
@@ -149,9 +135,32 @@
         </ul>
       </section>
 
+      <!-- ═══════ 大家在写什么：真实公开笔记墙（社会证明，不编评价） ═══════ -->
+      <section class="lh-voices reveal">
+        <header class="lh-sec-head">
+          <p class="lh-sec-kicker">04 — VOICES · 大家在写什么</p>
+          <h2 class="lh-sec-title">没有编造的评价，只有真实的笔记</h2>
+          <p class="lh-sec-desc">下面是知识库里真实的公开笔记，来自真实作者——点任意一篇，去看看他们是怎么记的。</p>
+        </header>
+        <div v-if="wallDocs.length === 0" class="lh-empty">还没有公开笔记</div>
+        <div v-else class="lh-voice-grid">
+          <article v-for="doc in wallDocs" :key="doc.public_id || doc.id" class="lh-voice-card">
+            <a class="lh-voice-link" href="#" @click.prevent="goDoc(doc)">
+              <p class="lh-voice-top"><span class="lh-voice-type">{{ doc.type || '笔记' }}</span><span class="lh-voice-date">{{ fmtDate(doc.updated_at || doc.created_at) }}</span></p>
+              <h3 class="lh-voice-title">{{ doc.title }}</h3>
+              <p class="lh-voice-meta">
+                <span class="lh-voice-author">{{ doc.author_nickname || doc.author_username || '知屿用户' }}</span>
+                <span class="lh-voice-num"><AppIcon name="heart" />{{ doc.likes_count || 0 }}</span>
+                <span class="lh-voice-num"><AppIcon name="chat" />{{ doc.comments_count || 0 }}</span>
+              </p>
+            </a>
+          </article>
+        </div>
+      </section>
+
       <!-- ═══════ 社区数据：安静的数字 ═══════ -->
       <section class="lh-comm reveal">
-        <p class="lh-sec-kicker">04 — COMMUNITY · 社区数据</p>
+        <p class="lh-sec-kicker">05 — COMMUNITY · 社区数据</p>
         <p class="lh-comm-text">知屿正在生长的足迹——只统计总量，不公开任何个人行为。</p>
         <div class="lh-comm-stats">
           <div class="lh-comm-stat"><b>{{ communityStats.notes }}</b><span>篇笔记</span></div>
@@ -166,7 +175,7 @@
       <section class="lh-dl reveal" id="download">
         <div class="lh-dl-inner">
           <div class="lh-dl-copy">
-            <p class="lh-sec-kicker">05 — DOWNLOAD · 三端同行</p>
+            <p class="lh-sec-kicker">06 — DOWNLOAD · 三端同行</p>
             <h2 class="lh-sec-title">随身带着你的岛</h2>
             <p class="lh-sec-desc">网页、Windows、Android 共用一套云端知识库，在哪里写下，都在哪里找得到。</p>
             <router-link to="/guide" class="lh-dl-guide">先看使用引导 <HomeIcon name="arrow" /></router-link>
@@ -181,7 +190,7 @@
             <div class="lh-dl-card">
               <span class="lh-dl-ic"><HomeIcon name="monitor" /></span>
               <h3>Windows</h3>
-              <p>安装版约 26MB，也有绿色免安装版</p>
+              <p>安装版约 56MB，也有绿色免安装版</p>
               <a class="lh-dl-btn" :href="setupUrl" download>下载安装版</a>
               <a class="lh-dl-link" :href="zipUrl" download>绿色免安装 zip</a>
             </div>
@@ -257,6 +266,9 @@ const zipUrl = 'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip'
 const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android-debug.apk'
 const contactEmail = kbConfig.contact?.email || '505340458@qq.com'
 
+// Hero 实拍：本地开发服务器上对真实产品截的图（public/shots/shot-digest.jpg），非效果图
+const shotDigest = import.meta.env.BASE_URL + 'shots/shot-digest.jpg'
+
 // ── 数据 ───────────────────────────────────────────────────
 const store = useFileListStore()
 const { fileListData, typesData, loading } = storeToRefs(store)
@@ -311,6 +323,13 @@ const recentDocs = computed(() => {
   return docs
     .sort((a, b) => (b.updated_at || b.created_at || '').localeCompare(a.updated_at || a.created_at || ''))
     .slice(0, 12)
+})
+
+// 大家在写什么：只取公开笔记，按（点赞×2 + 收藏×3 + 评论）取前 6 篇；不编造评价
+const wallDocs = computed(() => {
+  const docs = Array.isArray(fileListData.value) ? [...fileListData.value] : []
+  const score = (d) => (Number(d.likes_count) || 0) * 2 + (Number(d.favorites_count) || 0) * 3 + (Number(d.comments_count) || 0)
+  return docs.filter((d) => d.visibility === 'public').sort((a, b) => score(b) - score(a)).slice(0, 6)
 })
 
 const fmtDate = (s) => (s || '').slice(0, 10)
@@ -467,19 +486,20 @@ onUnmounted(() => {
 .lh-kicker-rule { width: 44px; height: 1px; background: var(--lh-copper); }
 .lh-title {
   font-family: var(--lh-serif);
-  font-size: clamp(76px, 10vw, 136px);
+  font-size: clamp(42px, 5vw, 66px);
   font-weight: 700;
-  line-height: 1;
-  letter-spacing: .02em;
-  margin: 0 0 26px;
+  line-height: 1.28;
+  letter-spacing: .01em;
+  margin: 0 0 22px;
 }
+.lh-title em { font-style: normal; color: var(--lh-copper); }
 .lh-seal {
   display: inline-grid;
   place-items: center;
-  width: clamp(36px, 4.2vw, 56px);
-  height: clamp(36px, 4.2vw, 56px);
+  width: clamp(28px, 3vw, 40px);
+  height: clamp(28px, 3vw, 40px);
   margin-left: .14em;
-  font-size: clamp(20px, 2.4vw, 30px);
+  font-size: clamp(16px, 1.8vw, 22px);
   font-family: var(--lh-serif);
   font-weight: 700;
   color: #fffdf6;
@@ -512,72 +532,40 @@ onUnmounted(() => {
 .lh-stats b { color: var(--lh-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 .lh-stats i { width: 3px; height: 3px; border-radius: 50%; background: var(--lh-mute); opacity: .5; }
 
-/* 右：纸岛 */
-.lh-hero-art { position: relative; min-height: 480px; animation: lh-in .9s .2s ease both; }
-.lh-island { position: relative; width: 100%; max-width: 460px; margin: 0 auto; animation: lh-float 7s ease-in-out infinite; }
-@keyframes lh-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
-.lh-card {
+/* 右：真实截图（浏览器框） */
+.lh-hero-art { position: relative; animation: lh-in .9s .2s ease both; }
+.lh-shot-frame {
+  margin: 0;
   border: 1px solid var(--lh-line);
   border-radius: 18px;
-  padding: 24px 26px;
-  box-shadow: 0 24px 56px rgba(72, 52, 28, .14);
-}
-.lh-card.back {
-  position: absolute;
-  top: 26px;
-  right: -10px;
-  width: 78%;
-  background: #f3ead6;
-  transform: rotate(5deg);
-  padding-bottom: 20px;
-}
-.lh-card.front {
-  position: relative;
-  width: 82%;
+  overflow: hidden;
   background: var(--lh-card);
-  transform: rotate(-2deg);
+  box-shadow: 0 24px 56px rgba(72, 52, 28, .16);
+  animation: lh-float 7s ease-in-out infinite;
 }
-.lh-card-kicker { font-size: 11px; letter-spacing: 2px; color: var(--lh-copper); font-weight: 700; margin: 0 0 10px; }
-.lh-card-title { font-family: var(--lh-serif); font-size: 26px; font-weight: 700; margin: 0 0 16px; }
-.lh-card-lines i { display: block; height: 1px; background: var(--lh-line); margin: 13px 0; }
-.lh-card-lines i:nth-child(1) { width: 96%; }
-.lh-card-lines i:nth-child(2) { width: 88%; }
-.lh-card-lines i:nth-child(3) { width: 92%; }
-.lh-card-lines i:nth-child(4) { width: 64%; }
-.lh-card-formula {
-  font-family: var(--lh-serif);
-  font-size: 15px;
-  color: var(--lh-ink2);
-  margin: 18px 0 0;
+@keyframes lh-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+.lh-shot-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 16px;
+  background: var(--lh-bg-soft);
+  border-bottom: 1px solid var(--lh-line);
+  font-size: 12px;
+  color: var(--lh-mute);
   letter-spacing: .02em;
 }
-.lh-card-formula span { font-size: 11px; vertical-align: sub; margin: 0 2px; }
-.lh-card-note {
-  color: var(--lh-copper);
-  font-size: 13px;
-  margin: 16px 0 0;
-  padding-top: 14px;
-  border-top: 1px dashed var(--lh-line);
+.lh-shot-bar i { width: 10px; height: 10px; border-radius: 50%; background: rgba(96, 74, 44, .28); }
+.lh-shot-bar i:nth-child(1) { background: rgba(180, 68, 44, .55); }
+.lh-shot-bar span { margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lh-shot-img { display: block; width: 100%; height: auto; }
+.lh-shot-cap {
+  padding: 12px 18px;
+  font-size: 12.5px;
+  color: var(--lh-mute);
+  border-top: 1px solid var(--lh-line);
+  background: var(--lh-card);
 }
-.lh-seal-sm {
-  position: absolute;
-  bottom: -16px;
-  right: 4%;
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  font-family: var(--lh-serif);
-  font-size: 26px;
-  font-weight: 700;
-  color: #fffdf6;
-  background: var(--lh-seal);
-  border-radius: 5px;
-  transform: rotate(-6deg);
-  box-shadow: 0 8px 22px rgba(180, 68, 44, .35);
-  z-index: 2;
-}
-.lh-scribble { position: absolute; top: -14px; right: 4%; width: 110px; opacity: .9; }
 .lh-chip {
   position: absolute;
   display: flex;
@@ -594,8 +582,8 @@ onUnmounted(() => {
 }
 .lh-chip b { display: block; font-size: 13px; color: var(--lh-ink); }
 .lh-chip i { display: block; font-style: normal; font-size: 11px; color: var(--lh-mute); margin-top: 2px; }
-.lh-chip.c1 { left: -2%; bottom: 4%; }
-.lh-chip.c2 { right: -1%; top: 5%; animation-delay: 1.1s; animation-direction: reverse; }
+.lh-chip.c1 { left: -2%; bottom: 12%; }
+.lh-chip.c2 { right: -1%; top: 3%; animation-delay: 1.1s; animation-direction: reverse; }
 
 .lh-scroll {
   position: absolute;
@@ -774,6 +762,54 @@ onUnmounted(() => {
   border-radius: 18px;
 }
 
+/* ═══════════ 大家在写什么 ═══════════ */
+.lh-voices { padding: 92px 0; }
+.lh-voice-grid {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.lh-voice-card {
+  border: 1px solid var(--lh-line);
+  border-radius: 18px;
+  background: var(--lh-card);
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.lh-voice-card:hover { transform: translateY(-3px); border-color: rgba(154, 106, 53, .45); box-shadow: 0 14px 32px rgba(72, 52, 28, .12); }
+.lh-voice-link { display: block; padding: 22px 22px 18px; text-decoration: none; color: var(--lh-ink); }
+.lh-voice-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 12px; }
+.lh-voice-type {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--lh-copper);
+  background: rgba(154, 106, 53, .1);
+  border: 1px solid rgba(154, 106, 53, .28);
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.lh-voice-date { font-size: 12px; color: var(--lh-mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lh-voice-title {
+  font-family: var(--lh-serif);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.45;
+  margin: 0 0 14px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.9em;
+}
+.lh-voice-meta { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 13px; color: var(--lh-mute); }
+.lh-voice-author { font-weight: 600; color: var(--lh-ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.lh-voice-num { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lh-voice-num :deep(svg) { width: 14px; height: 14px; color: var(--lh-copper); }
+
 /* ═══════════ 社区数据 ═══════════ */
 .lh-comm { max-width: 1160px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
 .lh-comm-text { color: var(--lh-mute); font-size: 15px; line-height: 1.8; margin: 0 0 30px; max-width: 560px; }
@@ -911,14 +947,15 @@ onUnmounted(() => {
   .lh-feat-list { grid-template-columns: 1fr; gap: 0; }
 }
 @media (max-width: 720px) {
-  .lh-hero { padding: 96px 20px 76px; }
-  .lh-title { font-size: clamp(64px, 19vw, 84px); }
-  .lh-tagline { font-size: 19px; }
+  .lh-hero { padding: 72px 20px 56px; }
+  .lh-title { font-size: clamp(32px, 9vw, 40px); }
+  .lh-tagline { font-size: 17px; }
   .lh-desc { font-size: 14px; }
   .lh-btn { padding: 12px 20px; font-size: 14px; }
   .lh-scroll { display: none; }
   .lh-mani { padding: 84px 20px; }
-  .lh-index, .lh-feats, .lh-recent, .lh-comm { padding: 64px 0; }
+  .lh-index, .lh-feats, .lh-recent, .lh-voices, .lh-comm { padding: 64px 0; }
+  .lh-voice-grid { grid-template-columns: 1fr; }
   .lh-index-groups { grid-template-columns: 1fr; gap: 36px; }
   .lh-sub-row { grid-template-columns: 1fr auto 18px; gap: 12px; }
   .lh-sub-desc { display: none; }
@@ -932,15 +969,13 @@ onUnmounted(() => {
   .lh-dl { padding: 64px 16px 84px; }
   .lh-dl-inner { padding: 40px 24px; border-radius: 22px; }
   .lh-dl-cards { grid-template-columns: 1fr; }
-  .lh-chip.c1 { left: 0; bottom: 0; }
-  .lh-chip.c2 { right: 0; top: 2%; }
-  .lh-hero-art { padding-bottom: 64px; }
-  .lh-scribble { display: none; }
+  .lh-chip { display: none; }
+  .lh-hero-art { padding-bottom: 8px; }
   .lh-foot-main { flex-direction: column; gap: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; transition: none; }
-  .lh-island, .lh-chip, .lh-scroll-line { animation: none; }
+  .lh-shot-frame, .lh-chip, .lh-scroll-line { animation: none; }
   .lh-hero-copy > * { animation: none; }
 }
 </style>
