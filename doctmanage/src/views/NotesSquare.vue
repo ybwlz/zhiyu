@@ -1,12 +1,5 @@
 <template>
   <div class="square-page">
-    <!-- 搜索：右上角悬浮按钮，点开浮层（历史 + 热门） -->
-    <button class="search-fab" type="button" aria-label="搜索" @click="openSearch">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
-      </svg>
-    </button>
-
     <!-- 搜索浮层：历史 + 热门 -->
     <div v-if="searchOpen" class="search-sheet-mask" @click.self="searchOpen = false">
       <div class="search-sheet">
@@ -41,6 +34,16 @@
 
     <div class="square-layout">
       <main class="sq-main">
+    <!-- ── 顶栏：搜索入口（微博式：顶栏常驻搜索框，替代右下角悬浮按钮） ── -->
+    <div class="sq-topbar">
+      <button type="button" class="sq-search" @click="openSearch">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
+        </svg>
+        <span>搜索笔记标题、内容或科目…</span>
+      </button>
+    </div>
+
     <!-- ── 顶部 Tab：推荐 / 关注 / 最新 ── -->
     <nav class="sq-tabs">
       <button
@@ -82,6 +85,13 @@
           placeholder="把想法写下来…支持 Markdown"
           rows="4"
         ></textarea>
+        <div v-if="draftImages.length || uploadingImg" class="composer-imgs">
+          <span v-for="(u, i) in draftImages" :key="u" class="composer-img">
+            <img :src="u" alt="" />
+            <button type="button" class="composer-img-x" @click="removeDraftImage(i)" aria-label="删除图片">×</button>
+          </span>
+          <span v-if="uploadingImg" class="composer-img uploading">上传中…</span>
+        </div>
         <div class="composer-foot">
           <label class="composer-field">
             <span>科目</span>
@@ -96,6 +106,10 @@
               <option value="private">仅自己</option>
             </select>
           </label>
+          <button type="button" class="composer-tool" :disabled="uploadingImg || draftImages.length >= 5" @click="pickImages">
+            <AppIcon name="image" /> 图片<span v-if="draftImages.length"> {{ draftImages.length }}/5</span>
+          </button>
+          <input ref="imgInputRef" type="file" accept="image/*" multiple class="composer-file" @change="onImagesPicked" />
           <span class="composer-spacer"></span>
           <button type="button" class="composer-link" @click="goEditor">去编辑器写长文</button>
           <button type="button" class="composer-publish" :disabled="publishing" @click="publishDraft">
@@ -150,11 +164,13 @@
           </div>
           <div class="row-body">
             <div class="row-author">
-              <span class="row-author-name" @click="goUser(item.n.author_public_id || item.n.user_id)">{{ item.n.author_nickname || item.n.author_username || '系统' }}</span>
-              <span v-if="item.n.author_level" class="lv-badge sm" :data-tip="item.n.author_level_title || ''">LV.{{ item.n.author_level }}</span>
-              <span v-if="item.n.type" class="type-badge">#{{ item.n.type }}</span>
-              <span v-if="item.n.pinned_until && new Date(item.n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /> 置顶</span>
-              <span class="row-time">{{ timeAgo(item.n.updated_at) }}</span>
+              <span class="row-author-left">
+                <span class="row-author-name" @click="goUser(item.n.author_public_id || item.n.user_id)">{{ item.n.author_nickname || item.n.author_username || '系统' }}</span>
+                <span v-if="item.n.author_level" class="lv-badge sm" :data-tip="item.n.author_level_title || ''">LV.{{ item.n.author_level }}</span>
+                <span v-if="item.n.type" class="type-badge">#{{ item.n.type }}</span>
+                <span v-if="item.n.pinned_until && new Date(item.n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /> 置顶</span>
+                <span class="row-time">{{ timeAgo(item.n.updated_at) }}</span>
+              </span>
               <button
                 v-if="me && item.n.user_id && item.n.user_id !== me.id"
                 type="button"
@@ -164,9 +180,11 @@
               >{{ followingIds.has(item.n.user_id) ? '已关注' : '+ 关注' }}</button>
             </div>
             <h3 class="row-title" @click="openNote(item.n.public_id || item.n.id)">{{ item.n.title }}</h3>
-            <p class="row-preview" @click="openNote(item.n.public_id || item.n.id)">{{ previewText(item.n) }}</p>
-            <div v-if="imagesOf(item.n).length" class="row-imgs" @click="openNote(item.n.public_id || item.n.id)">
+            <p class="row-preview" :class="{ expanded: isExpanded(item.n.id) }" @click="openNote(item.n.public_id || item.n.id)">{{ previewText(item.n) }}</p>
+            <button v-if="hasLongPreview(item.n)" type="button" class="preview-more" @click.stop="toggleExpand(item.n.id)">{{ isExpanded(item.n.id) ? '收起' : '展开' }}</button>
+            <div v-if="imagesOf(item.n).length" class="row-imgs" :class="{ single: imagesOf(item.n).length === 1 }" @click="openNote(item.n.public_id || item.n.id)">
               <img v-for="(img, i) in imagesOf(item.n)" :key="i" :src="img" alt="" @error="onImgError" />
+              <span v-if="imageTotal(item.n) > 1" class="imgs-count">共 {{ imageTotal(item.n) }} 张</span>
             </div>
             <div class="row-actions">
               <button class="fa-btn" :class="{ on: liked[item.n.id] }" @click="toggleLike(item.n)">
@@ -185,9 +203,8 @@
       </template>
     </div>
 
-    <div v-if="visibleCount < filteredNotes.length" class="more-wrap">
-      <button class="more-btn" type="button" @click="showMore">加载更多（{{ filteredNotes.length - visibleCount }} 篇）</button>
-    </div>
+    <div v-if="visibleCount < filteredNotes.length" ref="moreSentinel" class="more-sentinel" aria-hidden="true"></div>
+    <div v-else-if="feedItems.length" class="feed-end">已经到底啦</div>
       </main>
 
       <!-- ── 右栏：热门榜 / 最新收录 / 社区数据 ── -->
@@ -235,6 +252,7 @@ export default {
   data() {
     return {
       notes: [], loading: true,
+      railNotes: [], // 右栏用：不过滤的全站公开笔记（与信息流的搜索/话题过滤无关）
       search: '',
       searchOpen: false,
       searchHistory: [],
@@ -250,12 +268,15 @@ export default {
       allTypes: [],
       liked: {}, faved: {}, shared: {},
       followingIds: new Set(),
+      expandedIds: new Set(), // 已展开全文的笔记 id
       brokenAvatars: new Set(), // 加载失败的头像 URL：失败即改显示首字，不留破图
       me: null,
       dailyQ: null,
       // 发布框
       composerOpen: false,
       draftTitle: '', draftContent: '', draftType: '', draftVisibility: 'public',
+      draftImages: [], // 本次要随帖子发的图片 URL（复用编辑器封面的 /api/upload/image）
+      uploadingImg: false,
       publishing: false,
     }
   },
@@ -308,16 +329,18 @@ export default {
       this.notes.forEach((n) => { if (n.type) set.add(n.type); if (n.title) set.add(String(n.title).slice(0, 12)) })
       return [...set].slice(0, 10)
     },
-    // 右栏：热门榜（点赞前 5）、最新收录（最近 5 篇）、社区数据（由已加载笔记汇总）
+    // 右栏：热门榜（点赞前 5）、最新收录（最近 5 篇）、社区数据（全站汇总，不跟随搜索/话题过滤）
+    railSource() { return this.railNotes.length ? this.railNotes : this.notes },
     hotNotes() {
-      return this.pinnedFirst([...this.notes].sort((a, b) => (b.likes_count || 0) - (a.likes_count || 0))).slice(0, 5)
+      return this.pinnedFirst([...this.railSource].sort((a, b) => (b.likes_count || 0) - (a.likes_count || 0))).slice(0, 5)
     },
     recentNotes() {
-      return this.pinnedFirst([...this.notes].sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))).slice(0, 5)
+      return this.pinnedFirst([...this.railSource].sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))).slice(0, 5)
     },
     comm() {
-      const sum = (k) => this.notes.reduce((a, d) => a + (Number(d[k]) || 0), 0)
-      return { notes: this.notes.length, likes: sum('likes_count'), comments: sum('comments_count'), downloads: sum('downloads_count') }
+      const src = this.railSource
+      const sum = (k) => src.reduce((a, d) => a + (Number(d[k]) || 0), 0)
+      return { notes: src.length, likes: sum('likes_count'), comments: sum('comments_count'), downloads: sum('downloads_count') }
     },
     // 信息流：每 6 条动态后插一张今日一问卡
     feedItems() {
@@ -332,7 +355,14 @@ export default {
     },
   },
   methods: {
-    onImgError(e) { e.target.style.display = 'none' },
+    onImgError(e) {
+      e.target.style.display = 'none'
+      // 该条笔记的图片全挂了就把整个图片区藏掉，不留一个孤零零的“共 N 张”
+      const wrap = e.target.closest('.row-imgs')
+      if (wrap && ![...wrap.querySelectorAll('img')].some((img) => img.style.display !== 'none')) {
+        wrap.style.display = 'none'
+      }
+    },
     // 置顶优先：pinned_until 未过期的笔记排最前（次级排序保持原序）
     pinnedFirst(list) {
       const now = Date.now()
@@ -360,6 +390,17 @@ export default {
       } catch (e) { /* 忽略 */ }
       this.loading = false
       this.visibleCount = this.PAGE_STEP
+      this.setupObserver()
+    },
+    // 右栏数据：单独拉一份不过滤的全站公开笔记（不受搜索/话题过滤影响）
+    async loadRail() {
+      try {
+        const res = await api.get('/docs?scope=public&t=' + Date.now())
+        this.railNotes = res.data || []
+        if (!this.allTypes.length) {
+          this.allTypes = [...new Set(this.railNotes.map((n) => n.type).filter(Boolean))]
+        }
+      } catch (e) { /* 忽略：右栏拉不到时用信息流数据兜底 */ }
     },
     async loadDaily() {
       try {
@@ -390,6 +431,7 @@ export default {
       this.tab = key
       this.visibleCount = this.PAGE_STEP
       if (key === 'following') this.loadFollowing()
+      this.setupObserver()
     },
     setTopic(t) {
       this.typeFilter = t
@@ -425,15 +467,42 @@ export default {
     },
     expandComposer() { this.composerOpen = true },
     goEditor() { this.$router.push('/zhiyu/edit') },
+    pickImages() { this.$refs.imgInputRef?.click() },
+    // 发布框配图：复用编辑器封面的 /api/upload/image（file 字段，2MB 上限），最多 5 张
+    async onImagesPicked(e) {
+      const files = [...(e.target.files || [])]
+      e.target.value = ''
+      if (!files.length) return
+      const room = 5 - this.draftImages.length
+      if (room <= 0) { ElMessage.warning('最多 5 张图'); return }
+      const picked = files.slice(0, room)
+      if (files.length > room) ElMessage.warning('最多 5 张图，只取了前 ' + room + ' 张')
+      this.uploadingImg = true
+      for (const f of picked) {
+        if (!/^image\//.test(f.type)) { ElMessage.warning('只能上传图片'); continue }
+        const fd = new FormData()
+        fd.append('file', f)
+        try {
+          const r = await api.post('/upload/image', fd)
+          if (r.data?.url) this.draftImages.push(r.data.url)
+        } catch (err) {
+          ElMessage.error(err.response?.data?.error || '图片上传失败')
+        }
+      }
+      this.uploadingImg = false
+    },
+    removeDraftImage(i) { this.draftImages.splice(i, 1) },
     async publishDraft() {
       const title = this.draftTitle.trim()
       if (!title) { ElMessage.warning('先写个标题'); return }
       const type = this.draftType || this.draftTypes[0]
       this.publishing = true
+      // 配图以 Markdown 图片语法缀在正文末尾，后端自动提取 preview_imgs，信息流直接出图
+      const content = this.draftContent + this.draftImages.map((u) => '\n![](' + u + ')').join('')
       try {
         const res = await api.post('/docs', {
           title,
-          content: this.draftContent,
+          content,
           type,
           visibility: this.draftVisibility,
         })
@@ -443,18 +512,20 @@ export default {
           const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
           this.notes.unshift({
             id: res.data.id, public_id: res.data.public_id, slug: res.data.slug,
-            title, content: this.draftContent, type,
+            title, content, type,
             user_id: this.me?.id, author_nickname: this.meName, author_username: this.me?.username,
             author_avatar: this.meAvatar, author_public_id: this.me?.public_id,
             likes_count: 0, favorites_count: 0, comments_count: 0, downloads_count: 0,
-            updated_at: now, created_at: now, preview_imgs: [],
+            updated_at: now, created_at: now, preview_imgs: [...this.draftImages],
           })
           if (!this.allTypes.includes(type)) this.allTypes.push(type)
+          // 右栏是全站数据：新公开笔记发出去后也刷新一份
+          this.loadRail()
           ElMessage.success('已发布到广场')
         } else {
           ElMessage.success('已保存为私密笔记')
         }
-        this.draftTitle = ''; this.draftContent = ''
+        this.draftTitle = ''; this.draftContent = ''; this.draftImages = []
         this.composerOpen = false
       } catch (e) {
         ElMessage.error(e.response?.data?.error || '发布失败')
@@ -504,11 +575,32 @@ export default {
     openNoteComment(id) { this.$router.push('/zhiyu/notes/' + id + '?focus=comment') },
     goUser(uid) { if (uid) this.$router.push('/zhiyu/user/' + uid) },
     goDaily() { this.$router.push('/zhiyu/daily') },
-    showMore() { this.visibleCount += this.PAGE_STEP },
+    showMore() { this.visibleCount += this.PAGE_STEP; this.setupObserver() },
+    // 无限滚动：滑到底自动加载更多（替代手动翻页按钮）
+    setupObserver() {
+      if (this._io) { this._io.disconnect(); this._io = null }
+      this.$nextTick(() => {
+        const el = this.$refs.moreSentinel
+        if (!el || typeof IntersectionObserver === 'undefined') return
+        this._io = new IntersectionObserver((entries) => {
+          if (entries.some((en) => en.isIntersecting)) this.showMore()
+        }, { rootMargin: '240px 0px' })
+        this._io.observe(el)
+      })
+    },
     previewText(n) {
       const s = cleanText(n.content)
-      if (s.length > 90) return s.slice(0, 90) + '…'
+      if (this.expandedIds.has(n.id)) return s
+      if (s.length > 120) return s.slice(0, 120) + '…'
       return s
+    },
+    hasLongPreview(n) { return cleanText(n.content).length > 120 },
+    isExpanded(id) { return this.expandedIds.has(id) },
+    toggleExpand(id) {
+      const s = new Set(this.expandedIds)
+      if (s.has(id)) s.delete(id)
+      else s.add(id)
+      this.expandedIds = s
     },
     // 正文里的图片（优先用后端提取的 preview_imgs），最多 3 张
     imagesOf(n) {
@@ -522,6 +614,19 @@ export default {
         if (/^\/uploads\//.test(u) || /\.(?:png|jpe?g|gif|webp)(?:[?#]|$)/i.test(u)) urls.push(u)
       }
       return urls
+    },
+    // 图片总数（后端最多提取 5 张）：用于“共 N 张”提示
+    imageTotal(n) {
+      if (n.preview_imgs && n.preview_imgs.length) return n.preview_imgs.length
+      const re = /!\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g
+      const c = n.content || ''
+      let count = 0
+      let m
+      while ((m = re.exec(c))) {
+        const u = m[1]
+        if (/^\/uploads\//.test(u) || /\.(?:png|jpe?g|gif|webp)(?:[?#]|$)/i.test(u)) count++
+      }
+      return count
     },
     timeAgo(s) {
       if (!s) return ''
@@ -541,8 +646,12 @@ export default {
     const sq = this.$route.query.search
     if (sq) { this.search = String(sq) }
     this.load()
+    this.loadRail()
     this.loadDaily()
     this.loadFollowing()
+  },
+  beforeUnmount() {
+    if (this._io) { this._io.disconnect(); this._io = null }
   },
 }
 </script>
@@ -568,21 +677,18 @@ export default {
   .sq-right { display: none; }
 }
 
-/* 搜索：右上角悬浮按钮，点开浮层 */
-.search-fab {
-  position: fixed;
-  top: 78px;
-  right: max(20px, calc(50% - 560px));
-  z-index: 40;
-  width: 40px; height: 40px; border-radius: 50%;
+/* ── 顶栏：搜索入口（微博式：顶栏常驻，替代悬浮按钮） ── */
+.sq-topbar { margin-bottom: 12px; }
+.sq-search {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; box-sizing: border-box;
+  padding: 9px 14px; border-radius: 999px;
   border: 1px solid var(--border);
-  background: var(--card-bg);
-  color: var(--text2);
-  display: inline-flex; align-items: center; justify-content: center;
-  cursor: pointer;
-  box-shadow: var(--shadow-1, 0 4px 16px rgba(0,0,0,.06));
+  background: var(--btn-bg);
+  color: var(--text2); font-size: 13.5px; cursor: pointer; text-align: left;
 }
-.search-fab:hover { color: var(--brand-1); border-color: var(--brand-1); }
+.sq-search:hover { color: var(--brand-1); border-color: var(--brand-1); }
+.sq-search svg { flex-shrink: 0; }
 .search-sheet-mask {
   position: fixed; inset: 0; z-index: 3000;
   background: rgba(0,0,0,.28);
@@ -766,6 +872,32 @@ export default {
 .composer-content { font-size: 14px; line-height: 1.7; }
 .composer-title::placeholder,
 .composer-content::placeholder { color: var(--text2); }
+.composer-tool {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: transparent; color: var(--text2);
+  font-size: 12.5px; padding: 5px 10px; cursor: pointer;
+}
+.composer-tool:hover { color: var(--brand-1); border-color: var(--brand-1); }
+.composer-tool:disabled { opacity: .5; cursor: default; }
+.composer-tool .app-ic { width: 14px; height: 14px; }
+.composer-file { display: none; }
+.composer-imgs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.composer-img {
+  position: relative; width: 84px; height: 84px; border-radius: 10px;
+  overflow: hidden; background: var(--btn-bg); flex-shrink: 0;
+}
+.composer-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.composer-img-x {
+  position: absolute; top: 4px; right: 4px; width: 20px; height: 20px;
+  border-radius: 50%; border: none; background: rgba(0,0,0,.55); color: #fff;
+  font-size: 13px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.composer-img.uploading {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; color: var(--text2);
+}
 .composer-foot {
   display: flex;
   align-items: center;
@@ -843,7 +975,9 @@ export default {
   background: var(--brand-1);
 }
 .row-body { flex: 1; min-width: 0; }
-.row-author { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+/* 作者行：左半边可换行，关注按钮固定在行尾不掉行 */
+.row-author { display: flex; align-items: flex-start; gap: 6px; flex-wrap: nowrap; margin-bottom: 6px; }
+.row-author-left { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .row-author-name { font-size: 14.5px; font-weight: 700; color: var(--text1); cursor: pointer; }
 .row-author-name:hover { color: var(--brand-1); }
 .type-badge { color: var(--brand-1); font-size: 12px; }
@@ -861,6 +995,7 @@ export default {
 .row-time { color: var(--text2); font-size: 12px; white-space: nowrap; }
 .follow-btn {
   margin-left: auto;
+  flex-shrink: 0;
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text2);
@@ -888,20 +1023,30 @@ export default {
   margin: 0 0 10px;
   line-height: 1.75;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   cursor: pointer;
 }
-.row-imgs { display: flex; gap: 8px; margin: 2px 0 12px; cursor: pointer; overflow: hidden; }
+.row-preview.expanded { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.preview-more {
+  border: none; background: none; color: var(--brand-1);
+  font-size: 12.5px; cursor: pointer; padding: 0 0 10px; text-align: left;
+}
+/* 图片：按原比例显示，不固定裁切；单图通栏，多图三列等分 */
+.row-imgs { display: flex; gap: 8px; margin: 2px 0 12px; cursor: pointer; position: relative; }
 .row-imgs img {
-  width: 148px;
-  height: 100px;
-  object-fit: cover;
   border-radius: 8px;
-  flex-shrink: 0;
   display: block;
   background: var(--btn-bg);
+}
+.row-imgs.single img { width: 100%; max-width: 460px; height: auto; max-height: 380px; object-fit: contain; }
+.row-imgs:not(.single) img { flex: 1 1 0; min-width: 0; width: 0; height: 180px; object-fit: contain; }
+.imgs-count {
+  position: absolute; right: 8px; bottom: 8px;
+  background: rgba(0,0,0,.55); color: #fff;
+  font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  pointer-events: none;
 }
 .row-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .fa-btn {
@@ -968,17 +1113,8 @@ export default {
 }
 .q-go .app-ic { width: 13px; height: 13px; }
 
-.more-wrap { display: flex; justify-content: center; margin-top: 26px; }
-.more-btn {
-  padding: 10px 34px;
-  border-radius: 999px;
-  cursor: pointer;
-  border: 1px solid var(--brand-1);
-  background: transparent;
-  color: var(--brand-1);
-  font-size: 13.5px;
-}
-.more-btn:hover { background: var(--brand-1); color: #fff; }
+.more-sentinel { height: 1px; }
+.feed-end { text-align: center; color: var(--text2); font-size: 12px; padding: 24px 0 8px; }
 
 /* ── 右栏：热门榜 / 最新收录 / 社区数据（暖纸：细线分隔、衬线标题、无卡片墙） ── */
 .panel { display: flex; flex-direction: column; }
@@ -1017,19 +1153,17 @@ export default {
 /* ── 手机端 ── */
 @media (max-width: 720px) {
   .square-page { padding: 64px 14px 80px; }
-  /* 力扣式吸顶标签栏：下滑时 Tab 贴在顶栏下方常驻，话题行随内容滚走 */
-  .sq-tabs { position: sticky; top: 52px; z-index: 20; background: var(--bg); margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
-  .search-fab { top: auto; bottom: 72px; right: 16px; }
+  /* 顶栏搜索 + Tab 双行吸顶：搜索贴顶栏下方，Tab 贴在搜索下方 */
+  .sq-topbar { position: sticky; top: 52px; z-index: 21; background: var(--bg); margin-left: -14px; margin-right: -14px; padding: 8px 14px; margin-bottom: 0; }
+  .sq-tabs { position: sticky; top: 104px; z-index: 20; background: var(--bg); margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
   .sq-title { font-size: 26px; }
   .feed-row { padding: 18px 2px; gap: 10px; }
   .row-avatar { width: 38px; height: 38px; }
   .row-title { font-size: 17px; }
-  .row-imgs { overflow-x: auto; }
-  .row-imgs img { width: 120px; height: 82px; }
-  .follow-btn { margin-left: 0; }
+  .row-imgs.single img { max-height: 300px; }
+  .row-imgs:not(.single) img { height: 120px; }
   .q-card { padding: 14px 12px; gap: 10px; }
   .q-mark { width: 34px; height: 34px; font-size: 17px; }
   .q-go { display: none; }
-  .more-btn { width: 100%; }
 }
 </style>
