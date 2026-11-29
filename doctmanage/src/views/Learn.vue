@@ -6,7 +6,7 @@
     <header class="dg-head">
       <div class="dg-head-left">
         <p class="dg-date">{{ dateText }}</p>
-        <p class="dg-sub">今天，心情平静，适合记录与思考</p>
+        <p class="dg-sub">{{ subText }}</p>
       </div>
       <div class="dg-head-right">
         <label class="dg-search">
@@ -122,6 +122,15 @@ const dateText = computed(() => {
   const d = new Date()
   const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()]
   return `${d.getMonth() + 1}月${d.getDate()}日 星期${week}`
+})
+// 副标题按数据生成（P0-10）：有学习数据时讲数据，没数据时讲星期，始终只是一句平静的话
+const subText = computed(() => {
+  const s = stats.value
+  if (s.streak >= 3) return `连续学习 ${s.streak} 天，今天继续`
+  if (s.done_today > 0) return `今天已读 ${s.done_today} 篇，继续保持`
+  if (s.due > 0) return `今天还有 ${s.due} 篇待复习`
+  const week = ['日', '一', '二', '三', '四', '五', '六'][new Date().getDay()]
+  return `星期${week}，适合记录与思考`
 })
 // 没有阅读记录时，先读总索引（学习路线图），再退到最近一篇自己的笔记
 const lastRead = computed(() => {
