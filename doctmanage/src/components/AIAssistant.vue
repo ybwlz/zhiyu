@@ -4,6 +4,33 @@
     <!-- 聊天面板（由全局工具球 ToolBall 调起） -->
     <Transition name="panel">
       <div v-if="open || fullPage" class="ai-panel">
+        <!-- 会话历史（P1-16）：抽屉；整页宽屏时为常驻左栏 -->
+        <Transition name="drawer">
+          <aside v-if="sessionsOpen" class="ai-sessions">
+            <div class="ai-sessions-head">
+              <span class="ai-sessions-title">会话历史</span>
+              <button class="ai-close" type="button" aria-label="关闭会话列表" @click="sessionsOpen = false">✕</button>
+            </div>
+            <button class="ai-sessions-new" type="button" :disabled="thinking" @click="createSession">＋ 新建会话</button>
+            <div class="ai-sessions-list">
+              <div v-if="!sessions.length" class="ai-sessions-empty">还没有会话</div>
+              <div
+                v-for="s in sortedSessions"
+                :key="s.id"
+                class="ai-session-item"
+                :class="{ active: s.id === currentSessionId }"
+                @click="switchSession(s.id)"
+              >
+                <span class="ai-session-main">
+                  <span class="ai-session-title">{{ s.title }}</span>
+                  <span class="ai-session-time">{{ fmtTime(s.updatedAt) }}</span>
+                </span>
+                <button class="ai-session-del" type="button" aria-label="删除会话" @click.stop="deleteSession(s.id)"><AppIcon name="x" /></button>
+              </div>
+            </div>
+          </aside>
+        </Transition>
+        <div class="ai-chat">
         <header class="ai-header">
           <div class="ai-header-left">
             <span class="ai-avatar">
@@ -20,6 +47,7 @@
             </div>
           </div>
           <div class="ai-header-right">
+            <button class="ai-close" type="button" data-tip="会话历史" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
             <button class="ai-close" type="button" data-tip="清空对话" @click="clearChat"><AppIcon name="trash" /></button>
             <!-- 整页模式：返回上一页（浮窗模式仍是关闭） -->
             <button v-if="fullPage" class="ai-close" type="button" aria-label="返回" @click="leavePage">✕</button>
@@ -59,16 +87,31 @@
             <div v-if="m.actions && m.actions.length" class="ai-actions">
               <button v-for="(a, ai) in m.actions" :key="ai" class="ai-act" @click="runAction(a)"><AppIcon v-if="a.icon" :name="a.icon" /> {{ a.label }}</button>
             </div>
+            <!-- 每条 AI 回答的操作（P1-16）：复制 / 重新生成 / 点赞 -->
+            <div v-if="m.role === 'assistant' && m.content && !m.stream && hasPrevUser(i)" class="ai-msg-ops">
+              <button class="ai-op" type="button" @click="copyMsg(m)"><AppIcon name="copy" /> {{ m.copied ? '已复制' : '复制' }}</button>
+              <button class="ai-op" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重新生成</button>
+              <button class="ai-op" type="button" :class="{ liked: m.liked }" @click="m.liked = !m.liked"><AppIcon name="like" /> {{ m.liked ? '已赞' : '点赞' }}</button>
+            </div>
           </div>
           <div v-if="thinking && !messages.some(m => m.stream && (m.content || m.reasoning))" class="ai-msg assistant">
             <div class="ai-typing"><i></i><i></i><i></i></div>
           </div>
         </div>
 
-        <!-- 开场推荐：索引行（细线分隔的条目，点一下即向自己的笔记提问） -->
+        <!-- 开场推荐（P1-16）：先给当前上下文的问题（正在读/正在编辑的笔记），再给最近笔记的卡片；
+             都没有才给通用问题——不再是写死的固定几条 -->
         <div v-if="!hasUserMessage" class="ai-suggest" :class="{ 'as-page': fullPage }">
-          <div class="ai-suggest-label">从你的笔记出发</div>
+          <template v-if="contextQuestions.length">
+            <div class="ai-suggest-label">{{ contextLabel }}</div>
+            <div class="ai-chip-row">
+              <button v-for="cq in contextQuestions" :key="cq.label" type="button" class="ai-chip" @click="quickAsk(cq.q)">
+                {{ cq.label }}
+              </button>
+            </div>
+          </template>
           <template v-if="suggestCards.length">
+            <div class="ai-suggest-label">从你的笔记出发</div>
             <button
               v-for="c in suggestCards"
               :key="c.title"
@@ -84,10 +127,13 @@
               </span>
             </button>
           </template>
-          <template v-else>
-            <button v-for="s in ai.suggestions" :key="s" type="button" class="ai-chip" @click="quickAsk(s)">
-              {{ s }}
-            </button>
+          <template v-else-if="!contextQuestions.length">
+            <div class="ai-suggest-label">可以试试</div>
+            <div class="ai-chip-row">
+              <button v-for="s in genericQuestions" :key="s" type="button" class="ai-chip" @click="quickAsk(s)">
+                {{ s }}
+              </button>
+            </div>
           </template>
         </div>
 
@@ -101,6 +147,7 @@
           />
           <button class="ai-send" type="button" :disabled="!input.trim() || thinking" @click="send">发送</button>
         </footer>
+        </div><!-- /.ai-chat -->
       </div>
     </Transition>
   </div>
@@ -124,7 +171,8 @@ const toolName = (n) => toolNameMap[n] || n
 const open = defineModel('open', { default: false })
 
 // 整页模式：移动端 AI 独立页（/ai）用它；false = 桌面悬浮球调起的浮窗
-const props = defineProps({ fullPage: { type: Boolean, default: false } })
+// sessionsDefaultOpen：整页模式在宽屏下默认展开左侧会话栏（AiPage 传 true），浮窗默认收起
+const props = defineProps({ fullPage: { type: Boolean, default: false }, sessionsDefaultOpen: { type: Boolean, default: false } })
 
 // 开场推荐卡片：读用户自己的最近笔记生成（接口 /api/ai/suggestions）
 const suggestCards = ref([])
@@ -135,8 +183,8 @@ async function loadSuggestCards() {
     suggestCards.value = res.data?.cards || []
   } catch (e) { /* 忽略，回退到配置里的静态建议 */ }
 }
-// 整页模式（移动端 /ai）：挂载即拉推荐卡片
-onMounted(() => { if (props.fullPage) loadSuggestCards() })
+// 整页模式（移动端 /ai）：挂载即拉推荐卡片 + 当前笔记标题（快捷问题用）
+onMounted(() => { if (props.fullPage) { loadSuggestCards(); loadCurrentNoteTitle() } })
 
 // 缩略图取不到（本地库没同步该图片等）→ 直接移除，别在卡片里留一块空白
 const onThumbError = (e) => {
@@ -159,9 +207,11 @@ if (typeof window !== 'undefined') {
     if (open.value) loadQuota()
     // 打开时拉一次开场推荐卡片
     if (open.value && !suggestCards.value.length) loadSuggestCards()
+    // 打开时刷新当前笔记标题（快捷问题按上下文生成）
+    if (open.value) loadCurrentNoteTitle()
     // 打开时若还没有对话，把欢迎语换成当前页面的
     if (open.value && !(messages.value && messages.value.some(m => m.role === 'user'))) {
-      messages.value = [{ role: 'assistant', content: welcomeMsg() }]
+      setMessages([{ role: 'assistant', content: welcomeMsg() }])
     }
   })
 }
@@ -223,17 +273,145 @@ const messages = ref([
   { role: 'assistant', content: welcomeMsg() },
 ])
 
+// ── 历史会话（P1-16）：localStorage 持久化；新建/切换/删除，切换后恢复当时的消息记录 ──
+const SESSIONS_KEY = 'zhiyu_ai_sessions_v1'
+const genSessionId = () => 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
+const sessions = ref([])
+const currentSessionId = ref(null)
+// 整页宽屏默认展开左栏（AiPage 传 sessionsDefaultOpen）；浮窗/窄屏默认收起抽屉
+const sessionsOpen = ref(props.sessionsDefaultOpen && typeof window !== 'undefined' && window.innerWidth >= 900)
+const currentSession = computed(() => sessions.value.find((s) => s.id === currentSessionId.value) || null)
+const sortedSessions = computed(() => [...sessions.value].sort((a, b) => b.updatedAt - a.updatedAt))
+// 存盘前去掉瞬时字段（流式标记、复制提示），工具调用默认收起
+const sanitizeMessages = (list) => (list || []).map((m) => {
+  const c = { ...m }
+  delete c.stream
+  delete c.copied
+  if (c.tools) c.tools = c.tools.map((t) => ({ ...t, open: false }))
+  return c
+})
+let persistTimer = null
+const schedulePersist = () => {
+  if (persistTimer) return
+  persistTimer = setTimeout(() => { persistTimer = null; persistSessions() }, 400)
+}
+const persistSessions = () => {
+  const dump = () => JSON.stringify({ currentId: currentSessionId.value, sessions: sessions.value.map((s) => ({ ...s, messages: sanitizeMessages(s.messages) })) })
+  try {
+    localStorage.setItem(SESSIONS_KEY, dump())
+  } catch (e) {
+    // 存不下（localStorage 满了）：删掉最旧的非当前会话再试一次
+    try {
+      const others = sessions.value.filter((s) => s.id !== currentSessionId.value).sort((a, b) => a.updatedAt - b.updatedAt)
+      if (others.length) {
+        sessions.value = sessions.value.filter((s) => s.id !== others[0].id)
+        localStorage.setItem(SESSIONS_KEY, dump())
+      }
+    } catch (e2) {}
+  }
+}
+const updateSessionTitle = (s) => {
+  const firstUser = (s.messages || []).find((m) => m.role === 'user')
+  s.title = firstUser ? String(firstUser.content || '').replace(/\s+/g, ' ').slice(0, 18) || '新会话' : '新会话'
+}
+// 消息数组与当前会话双向绑定：所有 messages.value = [...] 都走这里，会话里同步换掉
+const setMessages = (arr) => {
+  messages.value = arr
+  const s = currentSession.value
+  if (s) s.messages = arr
+}
+const loadSessions = () => {
+  let stored = null
+  try { stored = JSON.parse(localStorage.getItem(SESSIONS_KEY) || 'null') } catch (e) {}
+  if (stored && Array.isArray(stored.sessions) && stored.sessions.length) {
+    sessions.value = stored.sessions
+    currentSessionId.value = stored.sessions.some((s) => s.id === stored.currentId) ? stored.currentId : stored.sessions[0].id
+    messages.value = currentSession.value.messages
+  } else {
+    const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value }
+    sessions.value = [s]
+    currentSessionId.value = s.id
+  }
+}
+loadSessions()
+
+// 消息变化 → 更新会话标题/时间并持久化（防抖，流式输出时不逐字写盘）
+watch(messages, () => {
+  const s = currentSession.value
+  if (!s) return
+  s.updatedAt = Date.now()
+  updateSessionTitle(s)
+  schedulePersist()
+}, { deep: true })
+
 // 切换页面：保留对话（上下文延续），不再显示提示；AI 每轮请求都带当前页面信息，能感知跳转
 
 const hasUserMessage = computed(() => messages.value.some((m) => m.role === 'user'))
 const online = computed(() => !!localStorage.getItem('kb_token'))
+
+// ── 快捷问题按上下文生成（P1-16）：正在读/正在编辑哪篇笔记，就问哪篇；没有上下文才给通用问题 ──
+const currentNoteTitle = ref('')
+async function loadCurrentNoteTitle() {
+  const pi = pageInfo.value
+  const key = pi.note_key || pi.note_slug
+  if ((pi.kind === 'note-reader' || pi.kind === 'docs-reader') && key) {
+    try {
+      const r = await api.get('/docs/by-key/' + encodeURIComponent(key))
+      currentNoteTitle.value = r.data?.title || ''
+    } catch (e) { currentNoteTitle.value = '' }
+  } else {
+    currentNoteTitle.value = ''
+  }
+}
+// 编辑器：取本地暂存草稿的标题（有标题才带上，没标题就按“这篇笔记”问）
+const editorTitle = computed(() => {
+  const pi = pageInfo.value
+  if (pi.kind !== 'editor' || !pi.note_id) return ''
+  try {
+    const d = JSON.parse(localStorage.getItem('zhiyu_draft_' + pi.note_id) || 'null')
+    return (d && d.title) || ''
+  } catch (e) { return '' }
+})
+const contextQuestions = computed(() => {
+  if (currentNoteTitle.value) {
+    const t = '《' + currentNoteTitle.value + '》'
+    return [
+      { label: '总结要点', q: '总结' + t + '的要点' },
+      { label: '讲讲难点', q: t + '里最难理解的概念是什么？用通俗的话讲一讲' },
+      { label: '出几道题', q: '根据' + t + '出几道复习题，并附答案' },
+    ]
+  }
+  if (pageInfo.value.kind === 'editor') {
+    const t = editorTitle.value ? '《' + editorTitle.value + '》' : '这篇笔记'
+    return [
+      { label: '帮我续写', q: '帮我续写' + t },
+      { label: '检查问题', q: '检查' + t + '有什么问题' },
+      { label: '润色一下', q: '把' + t + '润色得更通顺' },
+    ]
+  }
+  return []
+})
+const contextLabel = computed(() => {
+  if (currentNoteTitle.value) return '关于《' + currentNoteTitle.value + '》'
+  if (pageInfo.value.kind === 'editor') return '正在编辑这篇笔记'
+  return '就当前内容问问'
+})
+// 没有任何上下文时的通用问题（不绑定任何具体学科/章节）
+const genericQuestions = [
+  '今天有哪些内容值得复习？',
+  '帮我把最近的笔记整理成一份复习提纲',
+  '基于我的笔记，给我出几道复习题',
+]
+// 路由变化 → 重新取当前笔记标题（快捷问题跟着页面走）
+watch(pageInfo, () => { loadCurrentNoteTitle() })
+
 // 清空当前 AI 对话（回到欢迎消息）
 const clearChat = () => {
   if (!hasUserMessage.value) return
   ElMessageBox.confirm('确定清空与 AI 助手的本次对话吗？', '清空对话', {
     confirmButtonText: '清空', cancelButtonText: '取消', type: 'warning',
   }).then(() => {
-    messages.value = [{ role: 'assistant', content: welcomeMsg() }]
+    setMessages([{ role: 'assistant', content: welcomeMsg() }])
     input.value = ''
     ElMessage.success('对话已清空')
   }).catch(() => {})
@@ -242,6 +420,58 @@ const clearChat = () => {
 const scrollToBottom = async () => {
   await nextTick()
   if (msgBoxRef.value) msgBoxRef.value.scrollTop = msgBoxRef.value.scrollHeight
+}
+
+// ── 会话操作：新建 / 切换 / 删除（思考中不允许，避免流式回答写进错的会话） ──
+const fmtTime = (ts) => {
+  const d = new Date(ts)
+  const now = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  const hm = pad(d.getHours()) + ':' + pad(d.getMinutes())
+  if (d.toDateString() === now.toDateString()) return '今天 ' + hm
+  const yest = new Date(now)
+  yest.setDate(now.getDate() - 1)
+  if (d.toDateString() === yest.toDateString()) return '昨天 ' + hm
+  return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + hm
+}
+const createSession = () => {
+  if (thinking.value) return
+  const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }] }
+  sessions.value.unshift(s)
+  switchSession(s.id)
+}
+const switchSession = (id) => {
+  if (thinking.value || id === currentSessionId.value) return
+  currentSessionId.value = id
+  const s = currentSession.value
+  if (s) { messages.value = s.messages; scrollToBottom() }
+  // 抽屉模式切完就收起；整页宽屏的常驻左栏保持展开
+  if (!(props.fullPage && window.innerWidth >= 900)) sessionsOpen.value = false
+  schedulePersist()
+}
+const deleteSession = (id) => {
+  if (thinking.value) return
+  ElMessageBox.confirm('确定删除这个会话吗？删除后无法恢复。', '删除会话', {
+    confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning',
+  }).then(() => {
+    const idx = sessions.value.findIndex((s) => s.id === id)
+    if (idx < 0) return
+    const wasCurrent = id === currentSessionId.value
+    sessions.value.splice(idx, 1)
+    if (!sessions.value.length) {
+      const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }] }
+      sessions.value = [s]
+      currentSessionId.value = s.id
+      messages.value = s.messages
+    } else if (wasCurrent) {
+      const next = sessions.value[Math.max(0, idx - 1)]
+      currentSessionId.value = next.id
+      messages.value = next.messages
+      scrollToBottom()
+    }
+    schedulePersist()
+    ElMessage.success('会话已删除')
+  }).catch(() => {})
 }
 
 const quickAsk = (text) => {
@@ -270,6 +500,11 @@ const send = async () => {
   }
   messages.value.push({ role: 'user', content: text })
   input.value = ''
+  askQuestion(text)
+}
+
+// 流式提问（send 与“重新生成”共用）：用户消息已入队，这里只发请求并逐字呈现回答
+const askQuestion = async (text) => {
   thinking.value = true
   scrollToBottom()
   // 流式回答（打字机）：reasoning（思考）+ content 都实时累加，气泡不提前空显示
@@ -523,6 +758,47 @@ const send = async () => {
   thinking.value = false
   // 刷新额度
   loadQuota()
+}
+
+// ── 每条 AI 回答的操作（P1-16）：复制 / 重新生成 / 点赞 ──
+// 该条回答前面有没有用户提问（欢迎语没有，操作按钮不显示）
+const hasPrevUser = (i) => {
+  for (let j = i - 1; j >= 0; j--) if (messages.value[j].role === 'user') return true
+  return false
+}
+const copyMsg = async (m) => {
+  let text = m.content || ''
+  if (m.html) {
+    const d = document.createElement('div')
+    d.innerHTML = text
+    text = d.textContent || ''
+  }
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch (e) {
+    // 剪贴板 API 不可用（非安全上下文等）→ 兜底 textarea 复制
+    const ta = document.createElement('textarea')
+    ta.value = text
+    document.body.appendChild(ta)
+    ta.select()
+    try { document.execCommand('copy') } catch (e2) {}
+    ta.remove()
+  }
+  m.copied = true
+  ElMessage.success('已复制')
+  setTimeout(() => { m.copied = false }, 1500)
+}
+const regenerate = (m) => {
+  if (thinking.value) return
+  const idx = messages.value.indexOf(m)
+  if (idx < 0) return
+  let userIdx = -1
+  for (let j = idx - 1; j >= 0; j--) { if (messages.value[j].role === 'user') { userIdx = j; break } }
+  if (userIdx < 0) return
+  const q = messages.value[userIdx].content
+  // 截断到该条用户提问（含），删掉这条回答及之后内容，再用同一问题重新提问（不重复追加用户消息）
+  setMessages(messages.value.slice(0, userIdx + 1))
+  askQuestion(q)
 }
 
 // 拉取 AI 次数（已用/总额）
@@ -978,7 +1254,77 @@ watch(open, (v) => {
 .ai-send:hover { background: var(--brand-2); }
 .ai-send:disabled { opacity: 0.45; cursor: not-allowed; }
 
+/* ── 聊天列：平时不生成盒子（子元素直接参与面板的纵向布局）；整页宽屏时才成为独立列 ── */
+.ai-chat { display: contents; }
+
+/* ── 会话历史（P1-16）：浮窗/窄屏为左侧滑出的抽屉；整页宽屏为常驻左栏 ── */
+.ai-sessions {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: min(300px, 86%);
+  z-index: 6;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+}
+/* 浮窗（400px 窄面板）：抽屉铺满整个面板，不留一截聊天露在外面 */
+.ai-assistant:not(.is-page) .ai-sessions { width: 100%; }
+.ai-sessions-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 10px; }
+.ai-sessions-title { font-family: var(--font-display); font-weight: 700; font-size: 16px; color: var(--text1); }
+.ai-sessions-new {
+  margin: 0 16px 10px; padding: 9px 0; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--btn-border); background: transparent; color: var(--brand-1);
+  font-size: 13.5px; font-weight: 600;
+}
+.ai-sessions-new:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.ai-sessions-new:disabled { opacity: .45; cursor: not-allowed; }
+.ai-sessions-list { flex: 1; overflow-y: auto; padding: 0 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ai-sessions-empty { padding: 20px 16px; font-size: 13px; color: var(--text2); text-align: center; }
+.ai-session-item {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  box-sizing: border-box;
+  padding: 10px; border: none; border-left: 2px solid transparent; border-radius: 8px;
+  background: transparent; cursor: pointer; text-align: left;
+}
+.ai-session-item:hover { background: var(--btn-bg); }
+.ai-session-item.active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); border-left-color: var(--brand-1); }
+.ai-session-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ai-session-title { display: block; font-size: 13.5px; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-session-time { font-size: 11px; color: var(--text2); }
+.ai-session-del {
+  border: none; background: transparent; color: var(--text2); cursor: pointer;
+  padding: 4px; border-radius: 6px; display: inline-flex; flex-shrink: 0;
+}
+.ai-session-del:hover { color: #b4442c; background: var(--btn-bg); }
+.ai-session-del .app-ic { width: 13px; height: 13px; }
+
+/* ── 每条 AI 回答的操作：复制 / 重新生成 / 点赞（小字文字钮，无填充） ── */
+.ai-msg-ops { display: flex; gap: 2px; margin-top: 8px; }
+.ai-op {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 8px; border: none; border-radius: 7px;
+  background: transparent; color: var(--text2); font-size: 12px; cursor: pointer;
+}
+.ai-op .app-ic { width: 13px; height: 13px; }
+.ai-op:hover { color: var(--brand-1); background: var(--btn-bg); }
+.ai-op:disabled { opacity: .4; cursor: default; }
+.ai-op.liked { color: var(--brand-1); }
+
+/* 快捷问题多枚并排：自动换行 */
+.ai-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.ai-chip-row .ai-chip { margin-top: 0; }
+
+/* 整页宽屏（≥900px）：会话栏常驻左侧，聊天列占剩余宽度 */
+@media (min-width: 900px) {
+  .ai-assistant.is-page .ai-panel { flex-direction: row; }
+  .ai-assistant.is-page .ai-chat { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .ai-assistant.is-page .ai-sessions { position: static; width: 280px; flex-shrink: 0; z-index: 1; }
+}
+
 /* 停靠面板：右侧滑入滑出 */
 .panel-enter-active, .panel-leave-active { transition: opacity 0.25s ease, transform 0.28s ease; }
 .panel-enter-from, .panel-leave-to { opacity: 0; transform: translateX(48px); }
+/* 会话抽屉：左侧滑入滑出 */
+.drawer-enter-active, .drawer-leave-active { transition: transform 0.25s ease; }
+.drawer-enter-from, .drawer-leave-to { transform: translateX(-105%); }
 </style>
