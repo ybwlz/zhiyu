@@ -16,6 +16,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import ImageViewer from '@/components/ImageViewer.vue'
 import DoodleBall from '@/components/DoodleBall.vue'
+import BookmarksPanel from '@/components/BookmarksPanel.vue'
 import { setupAnnotation, bindAnnotations, bindAnnGlobal } from '@/utils/annotation.js'
 import AppIcon from '@/design/AppIcon.vue'
 
@@ -552,6 +553,16 @@ const saveProgressThrottled = () => {
 }
 const restoreProgress = async () => {
   if (route.query.focus === 'comment') return
+  // 书签跳转：?jump=<pct> 优先于上次进度
+  const jump = Number(route.query.jump)
+  if (Number.isFinite(jump) && jump >= 0 && jump <= 100) {
+    jumpToPct(jump)
+    // 文末作者/评分是异步渲染的，首跳时页高还没定型，0.8 秒后再按同一百分比补跳一次；
+    // 用户若已手动滚动则不再补跳
+    const y0 = window.scrollY
+    setTimeout(() => { if (Math.abs(window.scrollY - y0) < 2) jumpToPct(jump) }, 800)
+    return
+  }
   // 云端优先（换设备也带走），拿不到再用本地
   let pct = null
   try {
@@ -600,7 +611,10 @@ watch(() => route.params.key, () => {
   toolbarVisible.value = false
   typesetOpen.value = false
   outlineOpen.value = false
+  bookmarksOpen.value = false
   bookmarked.value = false
+  authorOpen.value = false
+  rateSectionOpen.value = false
   readProgress.value = 0
   activeId.value = ''
   reported.value = 0
@@ -618,25 +632,44 @@ const searchIdx = ref(-1)
 const hintVisible = ref(false)
 let hintTimer = null
 
-// 排版：字号 / 行距，存本地（zhiyu_reader_typeset），只影响本阅读器正文
-const typeset = ref({ fs: 15.5, lh: 2 })
+// 排版：字号 / 行距 / 字体 / 背景 / 亮度，存本地（zhiyu_reader_typeset），只影响本阅读器正文
+const typeset = ref({ fs: 15.5, lh: 2, font: 'sans', bg: 'paper', brightness: 100 })
 try {
   const saved = JSON.parse(localStorage.getItem('zhiyu_reader_typeset') || 'null')
-  if (saved && typeof saved.fs === 'number') typeset.value = { fs: saved.fs, lh: saved.lh || 2 }
+  if (saved && typeof saved.fs === 'number') {
+    typeset.value = {
+      fs: saved.fs, lh: saved.lh || 2,
+      font: saved.font === 'serif' ? 'serif' : 'sans',
+      bg: ['paper', 'cream', 'dark'].includes(saved.bg) ? saved.bg : 'paper',
+      brightness: typeof saved.brightness === 'number' ? Math.min(100, Math.max(60, saved.brightness)) : 100,
+    }
+  }
 } catch (e) { /* 忽略 */ }
-const mdStyle = computed(() => ({ fontSize: typeset.value.fs + 'px', lineHeight: typeset.value.lh }))
+const mdStyle = computed(() => ({
+  fontSize: typeset.value.fs + 'px',
+  lineHeight: typeset.value.lh,
+  fontFamily: typeset.value.font === 'serif' ? 'var(--font-display)' : undefined,
+}))
+const saveTypeset = () => {
+  try { localStorage.setItem('zhiyu_reader_typeset', JSON.stringify(typeset.value)) } catch (e) {}
+}
 const setFontSize = (fs) => {
   typeset.value.fs = Math.min(19, Math.max(13.5, fs))
-  try { localStorage.setItem('zhiyu_reader_typeset', JSON.stringify(typeset.value)) } catch (e) {}
+  saveTypeset()
 }
 const setLineHeight = (lh) => {
   typeset.value.lh = lh
-  try { localStorage.setItem('zhiyu_reader_typeset', JSON.stringify(typeset.value)) } catch (e) {}
+  saveTypeset()
 }
+const setFont = (f) => { typeset.value.font = f; saveTypeset() }
+const setReaderBg = (b) => { typeset.value.bg = b; saveTypeset() }
+const setBrightness = (v) => { typeset.value.brightness = Math.min(100, Math.max(60, Number(v) || 100)); saveTypeset() }
 
-// 书签：存本地（zhiyu_bookmarks，docId → { heading, pct, ts }）。
-// 后端没有书签接口，书签只留在这台设备上。
+// 书签：存本地（zhiyu_bookmarks，docId → { heading, pct, ts, title, key }）。
+// 后端没有书签接口，书签只留在这台设备上；title/key 一并存下，书签列表页直接用，
+// 老条目没有 title/key 时列表页再按 id 查 /docs/<id> 补。
 const bookmarked = ref(false)
+const bookmarksOpen = ref(false)
 const loadBookmark = () => {
   try {
     const all = JSON.parse(localStorage.getItem('zhiyu_bookmarks') || '{}')
@@ -651,18 +684,38 @@ const toggleBookmark = () => {
     bookmarked.value = false
     ElMessage.info('已取消书签')
   } else {
-    all[docId.value] = { heading: currentChapter.value, pct: readProgress.value, ts: Date.now() }
+    all[docId.value] = { heading: currentChapter.value, pct: readProgress.value, ts: Date.now(), title: doc.value?.title || '', key: docKey.value || '' }
     bookmarked.value = true
     ElMessage.success('已加入书签')
   }
   try { localStorage.setItem('zhiyu_bookmarks', JSON.stringify(all)) } catch (e) {}
 }
+// 跳到指定阅读百分比（书签跳转 / ?jump= 用）
+const jumpToPct = (pct) => {
+  const p = Math.min(100, Math.max(0, Number(pct) || 0))
+  const h = document.documentElement.scrollHeight - window.innerHeight
+  if (h > 0) window.scrollTo({ top: Math.round(h * p / 100), behavior: 'instant' })
+}
+// 书签列表里点了一条：本篇直接跳位置；别篇先跳过去，加载完再按 ?jump= 定位
+const onBookmarkJump = (item) => {
+  if (!item) return
+  bookmarksOpen.value = false
+  if (String(item.id) === String(docId.value)) {
+    nextTick(() => jumpToPct(item.pct))
+    return
+  }
+  if (item.key) {
+    router.push('/zhiyu/notes/' + item.key + '?jump=' + Math.round(item.pct || 0))
+  } else {
+    ElMessage.info('这条旧书签没有文章链接，无法跳转')
+  }
+}
 
-const closePanels = () => { typesetOpen.value = false; searchOpen.value = false; outlineOpen.value = false }
+const closePanels = () => { typesetOpen.value = false; searchOpen.value = false; outlineOpen.value = false; bookmarksOpen.value = false }
 const exitReader = () => { router.push('/zhiyu/docs') }
 const onKeyDown = (e) => {
   if (e.key !== 'Escape') return
-  if (typesetOpen.value || searchOpen.value || outlineOpen.value) { closePanels(); return }
+  if (typesetOpen.value || searchOpen.value || outlineOpen.value || bookmarksOpen.value) { closePanels(); return }
   // 正在输入框里打字时按 Esc 不退出（避免写评论时误触回阅览室）
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
@@ -671,7 +724,7 @@ const onKeyDown = (e) => {
 // 正文中央轻点呼出 / 收起工具栏：选了文字、点了链接/按钮/图片/代码操作时不触发
 const onReaderTap = (e) => {
   const t = e.target
-  if (t.closest('a, button, input, img, .code-group-tab, .copy-code-btn, mark, .ann-block, summary')) return
+  if (t.closest('a, button, input, textarea, img, .code-group-tab, .copy-code-btn, mark, .ann-block, summary')) return
   const sel = window.getSelection()
   if (sel && sel.toString().trim()) return
   toolbarVisible.value = !toolbarVisible.value
@@ -833,6 +886,13 @@ const download = async () => {
 }
 const replyTarget = ref(null)
 const inputRef = ref(null)
+// 评论框自适应高度（textarea，最高 120px 后内部滚动）
+const autoGrowComment = () => {
+  const el = inputRef.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = Math.min(120, el.scrollHeight) + 'px'
+}
 const startReply = (c) => {
   if (!requireLogin()) return
   replyTarget.value = c
@@ -872,6 +932,7 @@ const sendComment = async () => {
     commentText.value = ''
     commentAnchor.value = ''
     replyTarget.value = null
+    nextTick(autoGrowComment)
     doc.value.comments_count += 1
     const cm = await api.get(`/notes/${docId.value}/comments`)
     comments.value = cm.data
@@ -887,18 +948,32 @@ const openNote = (n) => { const k = n?.public_id || n?.id; if (k) router.push('/
 const emojis = ['👍', '🔥', '😂', '💯', '🙏', '📚', '💡', '✨', '❤️', '👏']
 const emojiOpen = ref(false)
 const insertEmoji = (e) => { commentText.value += e }
-// ── 上一篇 / 下一篇 ──
+// ── 上一篇 / 下一篇：先同作者，再同科目（type），最后才兜底公开列表顺序 ──
 const prevNote = ref(null)
 const nextNote = ref(null)
+const neighborKind = ref('') // author | type | public
 const loadNeighbors = async () => {
+  if (!doc.value) return
+  neighborKind.value = ''
+  const pick = (list) => {
+    const idx = (list || []).findIndex(n => n.id === docId.value)
+    if (idx < 0) return false
+    if (idx > 0) prevNote.value = list[idx - 1] || null
+    if (idx < list.length - 1) nextNote.value = list[idx + 1] || null
+    return !!(prevNote.value || nextNote.value)
+  }
+  try {
+    const an = await api.get(`/users/${doc.value.user_id}/notes?scope=public`)
+    if (pick(an.data || [])) { neighborKind.value = 'author'; return }
+  } catch (e) { /* 忽略，往下走 */ }
   try {
     const res = await api.get('/docs?scope=public')
-    const all = res.data || []
-    const idx = all.findIndex(n => n.id === docId.value)
-    if (idx > 0) prevNote.value = all[idx - 1] || null
-    if (idx >= 0 && idx < all.length - 1) nextNote.value = all[idx + 1] || null
+    const sameType = (res.data || []).filter(n => n.type === doc.value.type)
+    if (pick(sameType)) { neighborKind.value = 'type'; return }
+    if (pick(res.data || [])) { neighborKind.value = 'public'; return }
   } catch (e) { /* 忽略 */ }
 }
+const neighborLabel = computed(() => neighborKind.value === 'author' ? '同作者' : neighborKind.value === 'type' ? '同科目' : neighborKind.value === 'public' ? '公开列表' : '')
 
 // ── AI 总结 ──
 const summary = ref('')
@@ -1012,6 +1087,9 @@ const aiSummary = async () => {
 }
 
 // ── 作者卡片 ──
+// 文末分区默认收起，点开再展开（微信读书式）
+const authorOpen = ref(false)
+const rateSectionOpen = ref(false)
 const author = ref(null)
 const authorNotes = ref([])
 const friendState = ref('')
@@ -1044,9 +1122,11 @@ const sendFriendReq = async () => {
 </script>
 
 <template>
-  <div class="reader-page" :class="{ 'has-toolbar': toolbarVisible }">
+  <div class="reader-page" :class="{ 'has-toolbar': toolbarVisible, 'rd-bg-cream': typeset.bg === 'cream', 'rd-bg-dark': typeset.bg === 'dark' }">
     <!-- 顶部 2px 铜棕进度线（一直保留） -->
     <div class="reading-bar" :style="{ width: readProgress + '%' }"></div>
+    <!-- 亮度：低于 100% 时盖一层黑色半透明遮罩（不拦截点击，工具栏/抽屉/弹窗在它上面） -->
+    <div v-if="typeset.brightness < 100" class="rd-dim" :style="{ background: 'rgba(0,0,0,' + ((100 - typeset.brightness) / 100).toFixed(2) + ')' }"></div>
 
     <!-- 顶部工具栏：点正文中央呼出 / 再点收起；Esc 或 ← 回阅览室 -->
     <Transition name="rd-bar">
@@ -1056,10 +1136,10 @@ const sendFriendReq = async () => {
         </button>
         <span class="rd-tb-title">{{ doc.title }}</span>
         <div class="rd-tb-acts">
-          <button class="rd-tb-btn" :class="{ on: outlineOpen }" type="button" @click="outlineOpen = !outlineOpen; typesetOpen = false; searchOpen = false"><AppIcon name="list" /> 目录</button>
-          <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false"><AppIcon name="type" /> 排版</button>
-          <button class="rd-tb-btn" :class="{ on: bookmarked }" type="button" @click="toggleBookmark"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
-          <button class="rd-tb-btn" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; if (searchOpen) nextTick(() => document.querySelector('.rd-search-input')?.focus())"><AppIcon name="search" /> 搜索</button>
+          <button class="rd-tb-btn" :class="{ on: outlineOpen }" type="button" @click="outlineOpen = !outlineOpen; typesetOpen = false; searchOpen = false; bookmarksOpen = false"><AppIcon name="list" /> 目录</button>
+          <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false; bookmarksOpen = false"><AppIcon name="type" /> 排版</button>
+          <button class="rd-tb-btn" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
+          <button class="rd-tb-btn" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; if (searchOpen) nextTick(() => document.querySelector('.rd-search-input')?.focus())"><AppIcon name="search" /> 搜索</button>
         </div>
       </header>
     </Transition>
@@ -1078,6 +1158,23 @@ const sendFriendReq = async () => {
           <button class="rd-ts-btn" :class="{ on: typeset.lh === 1.8 }" type="button" @click="setLineHeight(1.8)">紧凑</button>
           <button class="rd-ts-btn" :class="{ on: typeset.lh === 2 }" type="button" @click="setLineHeight(2)">标准</button>
           <button class="rd-ts-btn" :class="{ on: typeset.lh === 2.3 }" type="button" @click="setLineHeight(2.3)">疏朗</button>
+        </div>
+        <div class="rd-ts-row">
+          <span class="rd-ts-label">字体</span>
+          <button class="rd-ts-btn" :class="{ on: typeset.font === 'serif' }" type="button" @click="setFont('serif')">衬线</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.font === 'sans' }" type="button" @click="setFont('sans')">无衬线</button>
+        </div>
+        <div class="rd-ts-row">
+          <span class="rd-ts-label">背景</span>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'paper' }" type="button" @click="setReaderBg('paper')">暖纸</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'cream' }" type="button" @click="setReaderBg('cream')">米白</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'dark' }" type="button" @click="setReaderBg('dark')">暗色</button>
+        </div>
+        <div class="rd-ts-row">
+          <AppIcon name="sun" class="rd-ts-sun" />
+          <span class="rd-ts-label">亮度</span>
+          <input class="rd-ts-range" type="range" min="60" max="100" step="5" :value="typeset.brightness" aria-label="亮度" @input="setBrightness($event.target.value)" />
+          <span class="rd-ts-val">{{ typeset.brightness }}%</span>
         </div>
       </div>
     </Transition>
@@ -1142,8 +1239,15 @@ const sendFriendReq = async () => {
           <div class="summary-body" v-html="summaryMd(summary)"></div>
         </div>
 
-        <!-- 作者卡片 -->
-        <div v-if="author" class="author-card">
+        <!-- 作者卡片（默认收起，点开再展开） -->
+        <section v-if="author" class="rd-fold" :class="{ open: authorOpen }">
+          <button class="rd-fold-head" type="button" @click="authorOpen = !authorOpen">
+            <span class="rd-fold-avatar">{{ (author.nickname || author.username || '?').slice(0, 1) }}</span>
+            <span class="rd-fold-title">{{ author.nickname || author.username }}</span>
+            <span class="rd-fold-sub">作者</span>
+            <span class="rd-fold-chev">›</span>
+          </button>
+          <div v-show="authorOpen" class="author-card">
           <div class="author-left">
             <span class="author-avatar" @click="goUser(author.public_id || author.id)">
               {{ (author.nickname || author.username || '?').slice(0, 1) }}
@@ -1166,10 +1270,17 @@ const sendFriendReq = async () => {
             <span class="an-label">TA 的其他笔记：</span>
             <span v-for="n in authorNotes" :key="n.id" class="an-item" @click="openNote(n)">{{ n.title }}</span>
           </div>
-        </div>
+          </div>
+        </section>
 
-        <!-- 主题评分 -->
-        <div class="rate-section">
+        <!-- 主题评分（默认收起，点开再展开） -->
+        <section class="rd-fold" :class="{ open: rateSectionOpen }">
+          <button class="rd-fold-head" type="button" @click="rateSectionOpen = !rateSectionOpen">
+            <span class="rd-fold-title">主题评分</span>
+            <span class="rd-fold-sub">{{ rating.count }} 人已评分</span>
+            <span class="rd-fold-chev">›</span>
+          </button>
+          <div v-show="rateSectionOpen" class="rate-section">
           <div class="rate-bar">
             <button class="rate-btn" @click="openRate"><AppIcon name="star" /> 主题评分</button>
             <span class="rate-count">{{ rating.count }} 人已评分</span>
@@ -1202,7 +1313,8 @@ const sendFriendReq = async () => {
               </svg>
             </div>
           </div>
-        </div>
+          </div>
+        </section>
 
         <!-- 选中文字定位：Teleport 到 body，避开 .reader-card 的 backdrop-filter 破坏 fixed 视口定位 -->
         <Teleport to="body">
@@ -1227,7 +1339,7 @@ const sendFriendReq = async () => {
                 </div>
               </Transition>
             </div>
-            <input ref="inputRef" v-model="commentText" class="comment-input" :placeholder="replyTarget ? '回复 @' + (replyTarget.nickname || replyTarget.username) + '…' : '写下你的评论…'" @keyup.enter="sendComment" />
+            <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="replyTarget ? '回复 @' + (replyTarget.nickname || replyTarget.username) + '…' : '写下你的评论…（Ctrl+Enter 发表）'" @input="autoGrowComment" @keydown.enter.ctrl.exact.prevent="sendComment" @keydown.enter.meta.exact.prevent="sendComment"></textarea>
             <button class="comment-send" :disabled="busy" @click="sendComment">发表</button>
           </div>
           <div v-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
@@ -1253,12 +1365,12 @@ const sendFriendReq = async () => {
         <!-- 上一篇 / 下一篇 -->
         <div class="prev-next">
           <div v-if="prevNote" class="pn-item" @click="openNote(prevNote)">
-            <span class="pn-dir">← 上一篇</span>
+            <span class="pn-dir-row"><span class="pn-dir">← 上一篇</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
             <span class="pn-title">{{ prevNote.title }}</span>
           </div>
           <div v-else class="pn-item disabled">← 已是第一篇</div>
           <div v-if="nextNote" class="pn-item right" @click="openNote(nextNote)">
-            <span class="pn-dir">下一篇 →</span>
+            <span class="pn-dir-row"><span class="pn-dir">下一篇 →</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
             <span class="pn-title">{{ nextNote.title }}</span>
           </div>
           <div v-else class="pn-item disabled right">已是最后一篇 →</div>
@@ -1288,6 +1400,20 @@ const sendFriendReq = async () => {
         </div>
       </aside>
     </Transition>
+
+    <!-- 书签列表：左侧滑出抽屉（点条目跳到对应位置） -->
+    <BookmarksPanel
+      :open="bookmarksOpen"
+      :doc-id="docId"
+      :doc-title="doc?.title || ''"
+      :doc-key="docKey"
+      :doc-heading="currentChapter"
+      :doc-pct="readProgress"
+      :bookmarked="bookmarked"
+      @close="bookmarksOpen = false"
+      @toggle="toggleBookmark"
+      @jump="onBookmarkJump"
+    />
 
     <!-- 底部进度条：随工具栏同显同隐；轨道可点按 / 拖动跳转 -->
     <Transition name="rd-bar">
@@ -1362,7 +1488,24 @@ const sendFriendReq = async () => {
 
 <style scoped>
 /* 全屏阅读：没有应用侧栏、没有顶栏、没有底栏，正文从视口顶部开始 */
-.reader-page { min-height: 100vh; padding: 28px 24px 120px; box-sizing: border-box; overflow-x: hidden; }
+.reader-page { min-height: 100vh; padding: 28px 24px 120px; box-sizing: border-box; overflow-x: hidden; background: var(--bg); }
+/* 排版背景：暖纸是默认（沿用全局暖纸 token）；米白/暗色只改本阅读器子树内的变量，铜棕点缀不动 */
+.reader-page.rd-bg-cream {
+  --bg: #faf7ef; --bg-soft: #fffdf7;
+  --text1: rgba(56, 47, 40, .94); --text2: rgba(112, 96, 76, .75);
+  --border: rgba(96, 74, 44, .16); --hairline: rgba(96, 74, 44, .12);
+  --card-bg: #fffdf7; --btn-bg: #fffdf7; --overlay-bg: rgba(56, 47, 40, .42);
+}
+.reader-page.rd-bg-dark {
+  --bg: #221e1a; --bg-soft: #2b2620;
+  --text1: rgba(233, 224, 210, .94); --text2: rgba(190, 175, 152, .78);
+  --border: rgba(233, 224, 210, .16); --hairline: rgba(233, 224, 210, .12);
+  --card-bg: #2b2620; --btn-bg: #2b2620; --overlay-bg: rgba(0, 0, 0, .55);
+  --code-kw: #ff7b72; --code-str: #7ee787; --code-num: #79c0ff; --code-com: #8b949e;
+  --code-tit: #d2a8ff; --code-typ: #79c0ff; --code-attr: #ffa657; --code-meta: #8b949e;
+}
+/* 亮度遮罩：盖住正文区，不拦截点击；工具栏（110）/ 抽屉（131）/ 弹窗（1200）都在它上面 */
+.rd-dim { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
 /* 工具栏呼出时把正文顶下去，标题不再藏到工具栏底下 */
 .reader-page.has-toolbar { padding-top: 68px; }
 /* 阅读进度：顶部一条 2px 铜棕细线，无渐变、无光晕 */
@@ -1412,6 +1555,9 @@ const sendFriendReq = async () => {
   border-bottom: 1px solid var(--hairline, var(--border));
 }
 .rd-ts-row { display: flex; align-items: center; gap: 8px; }
+.rd-typeset { flex-wrap: wrap; row-gap: 10px; }
+.rd-ts-sun { width: 16px; height: 16px; color: var(--text2); flex-shrink: 0; }
+.rd-ts-range { width: 130px; accent-color: var(--brand-1); cursor: pointer; }
 .rd-ts-label { font-size: 13px; color: var(--text2); }
 .rd-ts-btn {
   padding: 6px 14px; border-radius: 999px; cursor: pointer;
@@ -1691,6 +1837,23 @@ const sendFriendReq = async () => {
   border: none;
   border-top: 1px solid var(--border);
 }
+/* ── 文末分区折叠（作者 / 评分默认收起）── */
+.rd-fold { margin-top: 40px; border-top: 1px solid var(--border); }
+.rd-fold-head {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 14px 2px; background: none; border: none; cursor: pointer; text-align: left;
+}
+.rd-fold-avatar {
+  width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; color: #fff; background: var(--brand-1);
+}
+.rd-fold-title { font-size: 14.5px; font-weight: 700; color: var(--text1); font-family: var(--font-display); }
+.rd-fold-sub { font-size: 12.5px; color: var(--text2); }
+.rd-fold-chev { margin-left: auto; color: var(--text2); font-size: 18px; line-height: 1; transition: transform .2s ease; }
+.rd-fold.open .rd-fold-chev { transform: rotate(90deg); }
+.rd-fold .author-card { border-top: none; margin-bottom: 0; padding-top: 4px; }
+.rd-fold .rate-section { margin-top: 0; }
 .author-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 200px; }
 .author-avatar {
   width: 44px; height: 44px; border-radius: 50%;
@@ -1736,6 +1899,8 @@ const sendFriendReq = async () => {
 .pn-item.right { text-align: right; }
 .pn-item.disabled { opacity: .45; cursor: default; transform: none !important; }
 .pn-dir { font-size: 12px; letter-spacing: 0.12em; color: var(--text2); }
+.pn-dir-row { display: flex; align-items: center; gap: 8px; }
+.pn-src { font-size: 11px; letter-spacing: 0; color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px 8px; border-radius: 999px; }
 .pn-title { font-family: var(--font-display); font-size: 16px; font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ── 主题评分 ── */
 .rate-section { margin-top: 40px; }
@@ -1807,17 +1972,17 @@ const sendFriendReq = async () => {
   transition: transform .12s;
 }
 .emoji-item:hover { transform: scale(1.25); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
-.comment-input-row { display: flex; gap: 10px; margin-bottom: 18px; }
+.comment-input-row { display: flex; gap: 10px; margin-bottom: 18px; align-items: flex-end; }
 .comment-input {
-  flex: 1; padding: 10px 16px; border-radius: 999px;
+  flex: 1; padding: 10px 16px; border-radius: 16px; min-height: 40px; max-height: 120px;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1);
-  font-size: 14px; outline: none;
+  font-size: 14px; line-height: 1.6; font-family: inherit; outline: none; resize: none;
 }
 .comment-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .comment-send {
   padding: 10px 22px; border: none; border-radius: 999px;
   background: var(--brand-1);
-  color: #fff; font-size: 13.5px; font-weight: 600; cursor: pointer;
+  color: #fff; font-size: 13.5px; font-weight: 600; cursor: pointer; flex-shrink: 0;
 }
 .no-comment { color: var(--text2); font-size: 13px; padding: 14px 0; }
 .comment-anchor {
@@ -1844,7 +2009,7 @@ const sendFriendReq = async () => {
 .anchor-x { cursor: pointer; color: var(--text2); }
 .anchor-x:hover { color: #ef4444; }
 .anchor-btn {
-  width: 40px; border-radius: 999px;
+  width: 40px; height: 40px; border-radius: 999px; flex-shrink: 0;
   border: 1px solid var(--border); background: var(--btn-bg);
   display: inline-flex; align-items: center; justify-content: center; color: var(--text2);
   font-size: 16px; cursor: pointer; transition: all .2s;
@@ -1929,4 +2094,7 @@ const sendFriendReq = async () => {
 .reader-md .hljs-meta { color: var(--code-meta) !important; }
 .reader-md .hljs-variable, .reader-md .hljs-template-variable { color: var(--code-typ) !important; }
 .reader-md .hljs-deletion { color: var(--code-kw) !important; }
+/* 表格隔行底色：跟随阅读器主题变量（docs-theme.css 里的 --c-bg-soft 是写死的 #f9f9f9，暗色下会整块发白） */
+.reader-md th { background: color-mix(in srgb, var(--text1) 7%, transparent) !important; }
+.reader-md tr:nth-child(2n) { background: color-mix(in srgb, var(--text1) 4%, transparent) !important; }
 </style>
