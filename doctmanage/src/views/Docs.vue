@@ -66,7 +66,13 @@ const filterType = ref(route.query.type || '')
 watch(() => route.query.search, (s) => { searchText.value = s || '' })
 watch(() => route.query.type, (t) => { filterType.value = t || '' })
 const matchFilter = (d) => {
-  if (searchText.value && !(d.title || '').includes(searchText.value)) return false
+  // 搜索：标题 + 分类 + 作者 + 正文摘要，不区分大小写（之前只搜标题且区分大小写）
+  if (searchText.value) {
+    const q = searchText.value.toLowerCase()
+    const hay = [d.title, d.type, d.author_nickname, d.author_username, d.excerpt]
+      .filter(Boolean).join(' ').toLowerCase()
+    if (!hay.includes(q)) return false
+  }
   if (filterType.value && (d.type || '未分类') !== filterType.value) return false
   return true
 }

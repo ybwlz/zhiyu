@@ -16,7 +16,7 @@ def reading_list(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(DOC_SELECT + """, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at
+            cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at
                 FROM docs d LEFT JOIN users u ON d.user_id=u.id
                 JOIN reading_list rl ON rl.doc_id = d.id
                 LEFT JOIN reading_progress rp ON rp.user_id=%s AND rp.doc_id=d.id
