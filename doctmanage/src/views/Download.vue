@@ -33,7 +33,7 @@
           <p class="plat-desc">本地渲染更顺手，应用内自动更新，适合长期备考与写作。</p>
           <a class="st-btn copper plat-btn" :href="setupUrl" download>下载安装版</a>
           <a class="plat-link" :href="zipUrl" download>绿色免安装 zip</a>
-          <p class="plat-meta">v{{ version }} · 约 26MB</p>
+          <p class="plat-meta">v{{ version }} · 安装版约 26MB</p>
         </article>
 
         <article class="plat-card st-card">
@@ -41,7 +41,7 @@
           <h2>Android</h2>
           <p class="plat-desc">手机采集与碎片阅读，和网页版共用同一知识库。</p>
           <a class="st-btn copper plat-btn" :href="androidUrl" download>下载 APK</a>
-          <p class="plat-meta">测试版 · 约 9MB · 需允许未知来源</p>
+          <p class="plat-meta">测试版 · 约 43MB · 需允许未知来源</p>
         </article>
       </div>
 
@@ -131,7 +131,7 @@ useSiteReveal()
 const version = pkg.version
 const setupUrl = 'https://www.zhiyur.cn/downloads/知屿安装器.exe'
 const zipUrl = 'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip'
-const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android-debug.apk'
+const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android.apk'
 const isDesktop = typeof document !== 'undefined' && document.documentElement.classList.contains('desktop-electron')
 const saclSteps = [
   { text: '打开 Windows 安全中心', img: './sacl-guide/sacl-1.webp' },

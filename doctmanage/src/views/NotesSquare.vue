@@ -105,8 +105,19 @@
       </div>
     </section>
 
-    <!-- ── 信息流 ── -->
-    <div v-if="loading" class="loading">加载中…</div>
+    <!-- ── 信息流：加载中是骨架屏（像牛客/力扣那样先占位再出字），不是一句“加载中…” -->
+    <div v-if="loading" class="feed" aria-hidden="true">
+      <article v-for="i in 3" :key="'skel-' + i" class="feed-row skel-row">
+        <span class="skel skel-avatar"></span>
+        <div class="row-body">
+          <div class="skel skel-name"></div>
+          <div class="skel skel-title"></div>
+          <div class="skel skel-line"></div>
+          <div class="skel skel-line short"></div>
+          <div class="skel skel-actions"></div>
+        </div>
+      </article>
+    </div>
     <div v-else-if="feedItems.length === 0" class="empty">
       <template v-if="tab === 'following' && !me">登录后，才能看到你关注的人的动态</template>
       <template v-else-if="tab === 'following' && followingIds.size === 0">你还没有关注任何人，去推荐里逛逛吧</template>
@@ -642,6 +653,16 @@ export default {
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
+/* 骨架屏：暖纸灰块 + 呼吸，不用渐变（暖纸方向不允许渐变） */
+.skel-row { pointer-events: none; }
+.skel { display: block; border-radius: 6px; background: color-mix(in srgb, var(--text2) 16%, transparent); animation: skel-pulse 1.4s ease-in-out infinite; }
+.skel-avatar { width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; }
+.skel-name { width: 32%; height: 12px; margin: 4px 0 12px; }
+.skel-title { width: 78%; height: 16px; margin-bottom: 10px; }
+.skel-line { width: 100%; height: 12px; margin-bottom: 8px; }
+.skel-line.short { width: 62%; }
+.skel-actions { width: 55%; height: 14px; margin-top: 12px; border-radius: 999px; }
+@keyframes skel-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 .sq-tabs::-webkit-scrollbar { display: none; }
 .sq-tab {
   flex-shrink: 0;
@@ -996,6 +1017,8 @@ export default {
 /* ── 手机端 ── */
 @media (max-width: 720px) {
   .square-page { padding: 64px 14px 80px; }
+  /* 力扣式吸顶标签栏：下滑时 Tab 贴在顶栏下方常驻，话题行随内容滚走 */
+  .sq-tabs { position: sticky; top: 52px; z-index: 20; background: var(--bg); margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
   .search-fab { top: auto; bottom: 72px; right: 16px; }
   .sq-title { font-size: 26px; }
   .feed-row { padding: 18px 2px; gap: 10px; }
