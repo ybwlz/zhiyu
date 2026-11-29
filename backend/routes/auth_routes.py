@@ -233,6 +233,44 @@ def auth_change_password(user=None):
         conn.close()
     return jsonify({'success': True})
 
+@bp.route('/api/auth/reset-password', methods=['POST'])
+def auth_reset_password():
+    # 忘记密码：邮箱验证码 + 新密码（无需登录）。复用 send-code 的验证码机制。
+    data = request.get_json(silent=True) or {}
+    email = (data.get('email') or '').strip().lower()
+    code = (data.get('code') or '').strip()
+    new_pw = data.get('new_password') or ''
+    if not re.match(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$', email):
+        return jsonify({'error': '邮箱格式不正确'}), 400
+    if len(new_pw) < 6:
+        return jsonify({'error': '新密码至少 6 位'}), 400
+    rec = EMAIL_CODES.get(email)
+    if not rec or rec['expires'] < datetime.now():
+        return jsonify({'error': '验证码已过期，请重新获取'}), 400
+    if not hmac.compare_digest(rec['code'], code):
+        rec['tries'] = rec.get('tries', 0) + 1
+        if rec['tries'] >= CODE_MAX_TRIES:
+            EMAIL_CODES.pop(email, None)
+            return jsonify({'error': '验证码错误次数过多，请重新获取'}), 400
+        return jsonify({'error': '验证码错误'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, username FROM users WHERE email=%s", (email,))
+            row = cur.fetchone()
+            if not row:
+                return jsonify({'error': '该邮箱未注册账号'}), 400
+            cur.execute('UPDATE users SET password_hash=%s WHERE id=%s',
+                        (generate_password_hash(new_pw), row['id']))
+        conn.commit()
+        EMAIL_CODES.pop(email, None)
+        # 重置成功后解除该账号的登录锁定（免得刚改完密码还被锁着）
+        _login_ok(email)
+        _login_ok(row['username'])
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
 @bp.route('/api/auth/update-email', methods=['POST'])
 @require_login
 def auth_update_email(user=None):

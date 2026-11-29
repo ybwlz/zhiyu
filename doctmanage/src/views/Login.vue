@@ -3,6 +3,7 @@ import { ref, computed, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth.js'
+import api from '@/utils/api.js'
 import { TERMS_SECTIONS, PRIVACY_SECTIONS } from '@/constants/legal.js'
 
 const router = useRouter()
@@ -16,6 +17,70 @@ const countdown = ref(0)
 
 const emailForm = ref({ email: '', code: '' })
 const pwdForm = ref({ account: '', password: '' })
+
+// 忘记密码：邮箱验证码 + 新密码（无需登录）
+const resetOpen = ref(false)
+const resetForm = ref({ email: '', code: '', newPassword: '' })
+const resetting = ref(false)
+const resetSending = ref(false)
+const resetCountdown = ref(0)
+let resetTimer = null
+onBeforeUnmount(() => { if (resetTimer) clearInterval(resetTimer) })
+const sendResetCode = async () => {
+  const email = resetForm.value.email.trim()
+  if (!email || !emailRule.test(email)) {
+    ElMessage.warning('请先输入正确的邮箱')
+    return
+  }
+  resetSending.value = true
+  try {
+    const res = await auth.sendCode(email)
+    if (import.meta.env.DEV && res.dev_code) {
+      resetForm.value.code = res.dev_code
+      ElMessage.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
+    } else {
+      ElMessage.success('验证码已发送到 ' + email + '，10 分钟内有效')
+    }
+    resetCountdown.value = 60
+    if (resetTimer) clearInterval(resetTimer)
+    resetTimer = setInterval(() => {
+      resetCountdown.value--
+      if (resetCountdown.value <= 0) { clearInterval(resetTimer); resetTimer = null }
+    }, 1000)
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.error || '发送失败')
+  } finally {
+    resetSending.value = false
+  }
+}
+const doReset = async () => {
+  const email = resetForm.value.email.trim()
+  if (!email || !emailRule.test(email)) {
+    ElMessage.warning('请输入正确的邮箱')
+    return
+  }
+  if (!resetForm.value.code) {
+    ElMessage.warning('请输入验证码')
+    return
+  }
+  if (!resetForm.value.newPassword || resetForm.value.newPassword.length < 6) {
+    ElMessage.warning('新密码至少 6 位')
+    return
+  }
+  resetting.value = true
+  try {
+    await api.post('/auth/reset-password', { email, code: resetForm.value.code, new_password: resetForm.value.newPassword })
+    ElMessage.success('密码已重置，请用新密码登录')
+    resetOpen.value = false
+    resetForm.value = { email: '', code: '', newPassword: '' }
+    tab.value = 'pwd'
+    pwdForm.value.account = email
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.error || '重置失败')
+  } finally {
+    resetting.value = false
+  }
+}
 
 // 验证码倒计时定时器（组件卸载时清理）
 let codeTimer = null
@@ -170,9 +235,41 @@ const doPwdLogin = () => {
           <el-input v-model="pwdForm.password" type="password" placeholder="密码" show-password @keyup.enter="doPwdLogin" />
         </div>
         <el-button class="submit-btn" type="primary" :loading="loading" @click="doPwdLogin">登 录</el-button>
-        <p class="login-hint">没有密码？<a class="hint-link" @click="tab = 'email'">用邮箱验证码登录</a></p>
+        <p class="login-hint">没有密码？<a class="hint-link" @click="tab = 'email'">用邮箱验证码登录</a> · <a class="hint-link" @click="resetOpen = true; resetForm.email = pwdForm.account">忘记密码？</a></p>
       </div>
     </div>
+
+    <!-- 忘记密码弹窗：邮箱验证码 + 新密码 -->
+    <Teleport to="body">
+      <div v-if="resetOpen" class="legal-mask" @click.self="resetOpen = false">
+        <div class="legal-modal">
+          <div class="legal-modal-head">
+            <h3>忘记密码</h3>
+            <button class="legal-close" type="button" aria-label="关闭" @click="resetOpen = false">✕</button>
+          </div>
+          <div class="login-fields">
+            <div class="field">
+              <label class="field-label">邮箱</label>
+              <el-input v-model="resetForm.email" placeholder="注册时用的邮箱" clearable />
+            </div>
+            <div class="field">
+              <label class="field-label">验证码</label>
+              <div class="code-row">
+                <el-input v-model="resetForm.code" placeholder="6 位验证码" clearable @keyup.enter="doReset" />
+                <el-button class="code-btn" :disabled="resetCountdown > 0 || resetSending" @click="sendResetCode">
+                  {{ resetCountdown > 0 ? resetCountdown + 's 后重发' : (resetSending ? '发送中…' : '获取验证码') }}
+                </el-button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label">新密码</label>
+              <el-input v-model="resetForm.newPassword" type="password" placeholder="至少 6 位" show-password @keyup.enter="doReset" />
+            </div>
+            <el-button class="submit-btn" type="primary" :loading="resetting" @click="doReset">重置密码</el-button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
     <!-- 条款 / 协议弹窗（移动端） -->
     <Teleport to="body">
