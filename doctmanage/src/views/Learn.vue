@@ -66,7 +66,7 @@
     </section>
 
     <section class="dg-sec">
-      <h2 class="dg-h">最近更新</h2>
+      <h2 class="dg-h">最近更新<button v-if="myNotes.length > 4" class="dg-link dg-all" type="button" @click="go('/zhiyu/admin')">查看全部 →</button></h2>
       <div v-if="recentUpdates.length" class="dg-list">
         <div
           v-for="n in recentUpdates"
@@ -79,7 +79,7 @@
           <span class="dg-meta">{{ fmtDateTime(n.updated_at) }}</span>
         </div>
       </div>
-      <p v-else class="dg-empty">还没有笔记，写下第一篇吧</p>
+      <p v-else class="dg-empty">还没有笔记，<button class="dg-link dg-all" type="button" @click="go('/zhiyu/edit')">写下第一篇 →</button></p>
     </section>
 
     <button class="dg-review-strip" type="button" @click="goReview">
@@ -154,7 +154,8 @@ function doSearch() {
 }
 function openDoc(doc) {
   const key = doc.public_id || doc.doc_id || doc.id
-  if (key) router.push('/zhiyu/docs/' + key)
+  // 直跳阅读器，不绕 /zhiyu/docs/:key 再重定向（少一次路由跳转）
+  if (key) router.push('/zhiyu/notes/' + key)
 }
 function fmtDateTime(s) {
   if (!s) return ''
@@ -293,6 +294,8 @@ onMounted(loadAll)
   font-family: var(--font-display);
 }
 .dg-link { flex-shrink: 0; font-size: 14px; color: var(--brand-1); white-space: nowrap; }
+/* 最近更新的“查看全部”与空态的“写下第一篇”：button 当链接用，去掉按钮默认样式 */
+.dg-all { background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; letter-spacing: normal; }
 .dg-empty { margin: 0; font-size: 13.5px; color: var(--text2); padding: 8px 0; }
 /* 骨架屏：暖纸灰块 + 呼吸（和广场同款，不用渐变） */
 .dg-skel-wrap { display: flex; flex-direction: column; gap: 26px; padding-top: 4px; }

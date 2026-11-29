@@ -5311,7 +5311,7 @@ dependencies = [
 
 [[package]]
 name = "zhiyu"
-version = "1.14.10"
+version = "1.14.11"
 dependencies = [
  "axum",
  "futures-util",
