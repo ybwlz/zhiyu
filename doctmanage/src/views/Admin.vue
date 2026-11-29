@@ -28,6 +28,7 @@
               <AppIcon name="folder" />
               <span class="type-name">{{ f.name }}</span>
               <span class="type-num">{{ f.count }}</span>
+              <button v-if="f.key !== 'all' && f.key !== 'root'" class="type-menu" type="button" title="管理文件夹" @click.stop="onFolderCtx($event, f)">···</button>
             </div>
           </div>
           <div class="rail-new">
@@ -83,8 +84,10 @@
         <div class="section-head">
           <h3 class="section-title">{{ listTitle }}</h3>
           <span class="section-num">{{ filteredNotes.length }} 篇</span>
+          <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" placeholder="搜标题或内容…" /></label>
         </div>
         <div v-if="loading" class="list-empty">加载中…</div>
+        <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记</div>
         <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，点右上角「新建笔记」开始写第一篇</div>
         <div v-else-if="!filteredNotes.length" class="list-empty">这个文件夹还是空的</div>
         <div v-else class="note-list">
@@ -309,6 +312,7 @@ export default {
       localDraft: null,
       recentLimit: 8,
       showAllRecent: false,
+      searchText: '',  // 书房内搜索：标题/内容，跨文件夹
       uploadOpen: false, uploadFiles: [], uploadType: '数学', uploadVis: 'private',
       uploadDL: true, uploadPrice: 0, uploadPreview: false, uploading: false,
       uploadVisOptions: [{ value: 'private', label: '私密（仅自己）' }, { value: 'public', label: '公开（上笔记广场）' }],
@@ -361,14 +365,19 @@ export default {
       if (rootCount > 0 || !nav.length) nav.push({ key: 'root', name: '未归档', depth: 0, count: rootCount })
       return nav
     },
-    // 按左栏筛选后的笔记（最新在前）：全部 / 未归档 / 某文件夹
+    // 按左栏筛选后的笔记（最新在前）：全部 / 未归档 / 某文件夹；再按搜索词过滤标题与内容
     filteredNotes() {
       const sorted = [...this.myNotes].sort((a, b) =>
         String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
-      if (this.activeFolder === 'all') return sorted
-      if (this.activeFolder === 'root') return sorted.filter(n => !n.folder_id)
-      const fid = Number(String(this.activeFolder).slice(1))
-      return sorted.filter(n => n.folder_id === fid)
+      let list = sorted
+      if (this.activeFolder === 'root') list = sorted.filter(n => !n.folder_id)
+      else if (this.activeFolder !== 'all') {
+        const fid = Number(String(this.activeFolder).slice(1))
+        list = sorted.filter(n => n.folder_id === fid)
+      }
+      const q = this.searchText.trim().toLowerCase()
+      if (q) list = list.filter(n => (n.title || '').toLowerCase().includes(q) || (n.content || '').toLowerCase().includes(q))
+      return list
     },
     // 筛选后列表的标题
     listTitle() {
@@ -848,6 +857,9 @@ export default {
 .side-type .app-ic { width: 15px; height: 15px; flex-shrink: 0; }
 .type-name { flex: 1; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .type-num { font-size: 11px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+/* 文件夹管理按钮（···）：桌面右键的平替，手机上也能重命名/删除 */
+.type-menu { margin-left: auto; border: none; background: transparent; color: var(--text2); font-size: 16px; line-height: 1; letter-spacing: 1px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.type-menu:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); }
 /* 左栏新建文件夹 */
 .rail-new { margin-top: 14px; }
 .rail-new-btn {
@@ -892,6 +904,11 @@ export default {
 /* ── 工作台分区 ── */
 .wb-section { margin-bottom: 30px; }
 .section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+/* 书房内搜索：标题/内容 */
+.study-search { margin-left: auto; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--btn-bg); padding: 6px 12px; }
+.study-search .app-ic { width: 14px; height: 14px; color: var(--text2); flex-shrink: 0; }
+.study-search input { border: none; outline: none; background: transparent; font-size: 13px; color: var(--text1); width: 130px; }
+.study-search input::placeholder { color: var(--text2); }
 .section-title { font-size: 16px; font-weight: 800; color: var(--text1); margin: 0; font-family: var(--font-display); }
 .section-num { font-size: 12px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
 .more-link { margin-left: auto; font-size: 12.5px; color: var(--brand-1); text-decoration: none; white-space: nowrap; }

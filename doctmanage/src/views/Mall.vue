@@ -41,11 +41,13 @@ const load = async () => {
 }
 
 const pickGoods = ref(null)
+const confirmGoods = ref(null)
 const myNotes = ref([])
 const loadingNotes = ref(false)
 
 const exchange = async (g) => {
   if (!auth.isLogin) { ElMessage.warning('请先登录'); return }
+  if (!loading.value && points.value < g.cost) { ElMessage.warning('知屿币不足（需 ' + g.cost + ' 知屿币）'); return }
   if (g.id === 2) {
     // 置顶商品：选择笔记弹窗
     pickGoods.value = g
@@ -57,6 +59,12 @@ const exchange = async (g) => {
     loadingNotes.value = false
     return
   }
+  // 先弹确认（商品名 + 积分），不再一点就直接扣
+  confirmGoods.value = g
+}
+
+const doExchange = async (g) => {
+  confirmGoods.value = null
   try {
     const res = await api.post('/mall/exchange', { goods_id: g.id })
     points.value = res.data.points_left
@@ -104,7 +112,19 @@ onMounted(load)
         <h4>{{ g.name }}</h4>
         <p>{{ g.desc }}</p>
 
-        <button class="exchange-btn" @click="exchange(g)">兑换 · {{ g.cost }} 知屿币</button>
+        <button class="exchange-btn" :disabled="!loading && points < g.cost" @click="exchange(g)">{{ !loading && points < g.cost ? '积分不足' : '兑换 · ' + g.cost + ' 知屿币' }}</button>
+      </div>
+    </div>
+
+    <!-- 兑换确认弹窗 -->
+    <div v-if="confirmGoods" class="modal-mask" @click.self="confirmGoods = null">
+      <div class="modal">
+        <h3>确认兑换</h3>
+        <p class="modal-tip">兑换「{{ confirmGoods.name }}」，消耗 {{ confirmGoods.cost }} 知屿币（当前 {{ points }}）。</p>
+        <div class="modal-actions">
+          <button class="cancel" @click="confirmGoods = null">取消</button>
+          <button class="exchange-btn" @click="doExchange(confirmGoods)">确认兑换</button>
+        </div>
       </div>
     </div>
 
@@ -184,9 +204,11 @@ onMounted(load)
 .goods-card p { margin: 0 0 14px; font-size: 12.5px; color: var(--text2); line-height: 1.5; }
 .exchange-btn {
   width: 100%; padding: 9px 0; border: none; border-radius: 999px;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  background: var(--brand-1);
   color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
 }
+/* 积分不足：置灰禁用，不再能点 */
+.exchange-btn:disabled { background: color-mix(in srgb, var(--text2) 25%, transparent); color: var(--text2); cursor: not-allowed; }
 .log-list { display: flex; flex-direction: column; gap: 8px; }
 .log-row {
   display: flex; align-items: center; gap: 12px;
