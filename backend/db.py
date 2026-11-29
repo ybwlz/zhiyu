@@ -280,6 +280,15 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uq_rl (user_id, doc_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS reading_progress (
+            user_id BIGINT NOT NULL,
+            doc_id BIGINT NOT NULL,
+            pct TINYINT NOT NULL DEFAULT 0,
+            heading VARCHAR(255) NULL,
+            finished TINYINT NOT NULL DEFAULT 0,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, doc_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         cur.execute("""CREATE TABLE IF NOT EXISTS purchased_docs (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

@@ -41,10 +41,13 @@ const loadRoom = async () => {
 watch(() => auth.isLogin, (v) => { if (v) loadRoom() }, { immediate: true })
 onMounted(loadRoom)
 
-// ── 本地阅读进度：阅读器滚动时写入 zhiyu_progress_<docId> ──
-//    { pct: 0-100, heading: 当前小节标题, ts: 保存时间 }；没有记录 = 还没读过。
+// ── 阅读进度：云端优先（reading-list 接口带 progress_pct/heading/finished），本地兜底 ──
+//    云端是阅读器滚动时同步的（NoteReader.saveProgress），换设备也带走；本地 zhiyu_progress_<docId> 只作离线兜底。
 const FINISHED_PCT = 98
 const progressOf = (doc) => {
+  if (doc && typeof doc.progress_pct === 'number') {
+    return { pct: doc.progress_pct, heading: doc.progress_heading || null, ts: doc.progress_updated_at ? new Date(doc.progress_updated_at).getTime() : null }
+  }
   try {
     const raw = localStorage.getItem('zhiyu_progress_' + doc.id)
     if (!raw) return null

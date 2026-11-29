@@ -537,20 +537,36 @@ const saveProgress = () => {
       ts: Date.now(),
     }))
   } catch (e) { /* 忽略 */ }
+  // 云端同步（best-effort：失败只留本地，不打扰阅读；≥98% 自动标记读完）
+  api.post('/reading-progress', {
+    doc_id: docId.value,
+    pct: readProgress.value,
+    heading: currentChapter.value || null,
+    finished: readProgress.value >= 98,
+  }).catch(() => {})
 }
 let saveTimer = null
 const saveProgressThrottled = () => {
   if (saveTimer) return
   saveTimer = setTimeout(() => { saveTimer = null; saveProgress() }, 3000)
 }
-const restoreProgress = () => {
+const restoreProgress = async () => {
   if (route.query.focus === 'comment') return
+  // 云端优先（换设备也带走），拿不到再用本地
+  let pct = null
   try {
-    const p = JSON.parse(localStorage.getItem(progressKey()) || 'null')
-    if (!p || typeof p.pct !== 'number' || p.pct < 2 || p.pct > 97) return
-    const h = document.documentElement.scrollHeight - window.innerHeight
-    if (h > 0) window.scrollTo({ top: Math.round(h * p.pct / 100), behavior: 'instant' })
-  } catch (e) { /* 忽略 */ }
+    const r = await api.get('/reading-progress', { params: { doc_id: docId.value } })
+    if (r.data && typeof r.data.pct === 'number') pct = r.data.pct
+  } catch (e) { /* 忽略，走本地 */ }
+  if (pct == null) {
+    try {
+      const p = JSON.parse(localStorage.getItem(progressKey()) || 'null')
+      if (p && typeof p.pct === 'number') pct = p.pct
+    } catch (e) { /* 忽略 */ }
+  }
+  if (pct == null || pct < 2 || pct > 97) return
+  const h = document.documentElement.scrollHeight - window.innerHeight
+  if (h > 0) window.scrollTo({ top: Math.round(h * pct / 100), behavior: 'instant' })
 }
 
 // 滚动处理统一 rAF 节流：一次滚动帧内只执行一次，避免高频 getBoundingClientRect 卡顿

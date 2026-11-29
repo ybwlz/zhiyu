@@ -16,15 +16,67 @@ def reading_list(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(DOC_SELECT + """ FROM docs d LEFT JOIN users u ON d.user_id=u.id
+            cur.execute(DOC_SELECT + """, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at
+                FROM docs d LEFT JOIN users u ON d.user_id=u.id
                 JOIN reading_list rl ON rl.doc_id = d.id
-                WHERE rl.user_id=%s ORDER BY rl.created_at DESC""", (user['id'],))
+                LEFT JOIN reading_progress rp ON rp.user_id=%s AND rp.doc_id=d.id
+                WHERE rl.user_id=%s ORDER BY rl.created_at DESC""", (user['id'], user['id']))
             rows = cur.fetchall()
             for r in rows:
                 r['in_room'] = True
     finally:
         conn.close()
     return jsonify(rows)
+
+# ── 阅读进度（云端）：按篇存 pct / 读到哪章 / 是否读完，换设备也带走 ──
+@bp.route('/api/reading-progress', methods=['GET'])
+@require_login
+def reading_progress_get(user=None):
+    doc_id = request.args.get('doc_id', type=int)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if doc_id:
+                cur.execute("SELECT doc_id, pct, heading, finished, updated_at FROM reading_progress WHERE user_id=%s AND doc_id=%s",
+                            (user['id'], doc_id))
+                row = cur.fetchone()
+                return jsonify(row or {})
+            cur.execute("SELECT doc_id, pct, heading, finished, updated_at FROM reading_progress WHERE user_id=%s ORDER BY updated_at DESC",
+                        (user['id'],))
+            return jsonify(cur.fetchall())
+    finally:
+        conn.close()
+
+@bp.route('/api/reading-progress', methods=['POST'])
+@require_login
+def reading_progress_save(user=None):
+    data = request.get_json(silent=True) or {}
+    try:
+        doc_id = int(data.get('doc_id') or 0)
+    except (TypeError, ValueError):
+        doc_id = 0
+    try:
+        pct = max(0, min(100, int(data.get('pct') or 0)))
+    except (TypeError, ValueError):
+        pct = 0
+    heading = (data.get('heading') or '')[:255] or None
+    finished = 1 if data.get('finished') else (1 if pct >= 98 else 0)
+    if not doc_id:
+        return jsonify({'error': '缺少笔记'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM docs WHERE id=%s", (doc_id,))
+            if not cur.fetchone():
+                return jsonify({'error': '笔记不存在'}), 404
+            cur.execute(
+                "INSERT INTO reading_progress (user_id, doc_id, pct, heading, finished) VALUES (%s, %s, %s, %s, %s) "
+                "ON DUPLICATE KEY UPDATE pct=VALUES(pct), heading=VALUES(heading), finished=VALUES(finished)",
+                (user['id'], doc_id, pct, heading, finished))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'pct': pct, 'finished': finished})
 
 @bp.route('/api/reading-list', methods=['POST'])
 @require_login
