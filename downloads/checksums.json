@@ -1,0 +1,1 @@
+{"files":{"zhiyu-android.apk":{"sha256":"98ff5333322c772b0c2df475ddea0538ef81d88b7faaa4f535d8b78ea0ba1bb2","size":43448842,"size_human":"约 43MB"}},"note":"部署时把本文件与 version.json 一起放到服务器 /www/wwwroot/zhiyu/downloads/；每次发版更新对应文件的 sha256 与 size（sha256sum <文件>）。Windows 安装器 / 绿色 zip 尚未重新打包，暂无条目，打包后补上。","updated":"2026-11-30","version":"1.14.11"}

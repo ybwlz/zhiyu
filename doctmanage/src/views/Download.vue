@@ -33,7 +33,11 @@
           <p class="plat-desc">本地渲染更顺手，应用内自动更新，适合长期备考与写作。</p>
           <a class="st-btn copper plat-btn" :href="setupUrl" download>下载安装版</a>
           <a class="plat-link" :href="zipUrl" download>绿色免安装 zip</a>
-          <p class="plat-meta">v{{ version }} · 安装版约 26MB</p>
+          <p class="plat-meta">v{{ version }} · 安装版约 56MB</p>
+          <p v-if="checksums['知屿安装器.exe']" class="plat-sha" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
+            SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
+            <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : '复制' }}</span>
+          </p>
         </article>
 
         <article class="plat-card st-card">
@@ -41,7 +45,11 @@
           <h2>Android</h2>
           <p class="plat-desc">手机采集与碎片阅读，和网页版共用同一知识库。</p>
           <a class="st-btn copper plat-btn" :href="androidUrl" download>下载 APK</a>
-          <p class="plat-meta">测试版 · 约 43MB · 需允许未知来源</p>
+          <p class="plat-meta">v{{ version }} · 测试版 · 约 43MB · 需允许未知来源</p>
+          <p v-if="checksums['zhiyu-android.apk']" class="plat-sha" @click="copySha('zhiyu-android.apk')" title="点击复制完整 SHA256">
+            SHA256: {{ shortSha(checksums['zhiyu-android.apk'].sha256) }}
+            <span class="plat-sha-copy">{{ copiedKey === 'zhiyu-android.apk' ? '已复制' : '复制' }}</span>
+          </p>
         </article>
       </div>
 
@@ -120,6 +128,7 @@
 </template>
 
 <script setup>
+import { ref, onMounted } from 'vue'
 import pkg from '../../package.json'
 import '@/design/site.css'
 import { useSiteReveal } from '@/design/siteReveal.js'
@@ -132,6 +141,35 @@ const version = pkg.version
 const setupUrl = 'https://www.zhiyur.cn/downloads/知屿安装器.exe'
 const zipUrl = 'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip'
 const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android.apk'
+
+// ── 下载校验和（P0-1）：读服务器 downloads/checksums.json，部署时随安装包一起更新；
+// 未部署 / 读取失败时不显示，不影响下载 ──
+const checksums = ref({})
+const copiedKey = ref('')
+const shortSha = (s) => (s ? s.slice(0, 8) + '…' + s.slice(-4) : '')
+const copySha = async (key) => {
+  const h = checksums.value[key]?.sha256
+  if (!h) return
+  try { await navigator.clipboard.writeText(h) } catch {
+    const ta = document.createElement('textarea')
+    ta.value = h
+    document.body.appendChild(ta)
+    ta.select()
+    document.execCommand('copy')
+    ta.remove()
+  }
+  copiedKey.value = key
+  setTimeout(() => { if (copiedKey.value === key) copiedKey.value = '' }, 2000)
+}
+onMounted(async () => {
+  try {
+    const r = await fetch('https://www.zhiyur.cn/downloads/checksums.json', { cache: 'no-store' })
+    if (r.ok) {
+      const j = await r.json()
+      if (j && j.files) checksums.value = j.files
+    }
+  } catch { /* 未部署时不显示校验和 */ }
+})
 const isDesktop = typeof document !== 'undefined' && document.documentElement.classList.contains('desktop-electron')
 const saclSteps = [
   { text: '打开 Windows 安全中心', img: './sacl-guide/sacl-1.webp' },
@@ -208,6 +246,8 @@ const saclSteps = [
 }
 .plat-link:hover { color: var(--st-copper); }
 .plat-meta { margin: 6px 0 0; font-size: 12px; color: var(--st-mute); font-variant-numeric: tabular-nums; }
+.plat-sha { margin: 6px 0 0; font-size: 11px; color: var(--st-mute); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; word-break: break-all; }
+.plat-sha-copy { color: var(--st-copper); margin-left: 6px; font-family: inherit; }
 
 /* 三端共性：细线行 */
 .dl-points {
