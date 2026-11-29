@@ -2,37 +2,44 @@
   <div class="msg-page" :class="{ chatting: !!active || !!activeGroup }">
     <div class="msg-list">
       <div class="msg-list-head">
-        <span class="head-title"><AppIcon name="chat" /> 消息</span>
-        <span class="head-acts">
-          <button class="head-btn" data-tip="创建群聊" @click="openGroupModal">＋ 建群</button>
-        </span>
+        <div class="head-row">
+          <span class="head-title"><AppIcon name="chat" /> 消息</span>
+          <span class="head-acts">
+            <button class="head-btn" data-tip="创建群聊" @click="openGroupModal">＋ 建群</button>
+          </span>
+        </div>
+        <div class="msg-search">
+          <AppIcon name="search" />
+          <input v-model="q" type="search" placeholder="搜索会话、群聊或消息内容" />
+          <button v-if="q" class="msg-search-clear" type="button" data-tip="清空搜索" @click="q = ''"><AppIcon name="x" /></button>
+        </div>
       </div>
 
       <!-- AI 助手（官方账号，默认置顶会话） -->
-      <div v-if="aiInfo" class="msg-item ai" :class="{ on: !activeGroup && active === (aiInfo.public_id || aiInfo.id) }" @click="openConv(aiInfo.public_id || aiInfo.id)">
+      <div v-if="aiInfo && showAi" class="msg-item ai" :class="{ on: !activeGroup && active === (aiInfo.public_id || aiInfo.id) }" @click="openConv(aiInfo.public_id || aiInfo.id)">
         <div class="m-avatar ai-avatar"><AppIcon name="bot" /></div>
         <div class="m-info">
-          <div class="m-top"><span class="m-name">{{ aiInfo.nickname || 'AI 助手' }}</span><span class="m-time">官方账号</span></div>
+          <div class="m-top"><span class="m-name">{{ aiInfo.nickname || 'AI 助手' }}</span><span class="m-type">官方账号</span></div>
           <div class="m-last">随时问我问题，对话会一直保留</div>
         </div>
       </div>
 
       <!-- 群聊 -->
-      <template v-if="groups.length">
-        <div class="list-divider">群聊 · {{ groups.length }}</div>
-        <div v-for="g in groups" :key="g.id" class="msg-item" :class="{ on: activeGroup === g.id }" @click="openGroup(g.id)">
+      <template v-if="filteredGroups.length">
+        <div class="list-divider">群聊 · {{ filteredGroups.length }}</div>
+        <div v-for="g in filteredGroups" :key="g.id" class="msg-item" :class="{ on: activeGroup === g.id }" @click="openGroup(g.id)">
           <div class="m-avatar group-avatar"><AppIcon name="users" /></div>
           <div class="m-info">
-            <div class="m-top"><span class="m-name">{{ g.name }}</span><span class="m-time">{{ g.member_count }} 人</span></div>
-            <div class="m-last">{{ g.last_content || '群聊已创建' }}</div>
+            <div class="m-top"><span class="m-name">{{ g.name }}</span><span class="m-type">群聊 · {{ g.member_count }} 人</span><span class="m-time">{{ fmtTime(g.last_at) }}</span></div>
+            <div class="m-last">{{ previewOf(g.last_content || '群聊已创建') }}</div>
           </div>
         </div>
       </template>
 
       <!-- 私聊 -->
-      <template v-if="convs.length">
-        <div class="list-divider">私聊 · {{ convs.length }}</div>
-        <div v-for="c in convs" :key="c.peer.id" class="msg-item" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id) }" @click="openConv(c.peer.public_id || c.peer.id)">
+      <template v-if="filteredConvs.length">
+        <div class="list-divider">私聊 · {{ filteredConvs.length }}</div>
+        <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id) }" @click="openConv(c.peer.public_id || c.peer.id)">
           <div class="m-avatar">
             <img v-if="c.peer.avatar" :src="c.peer.avatar" alt="" />
             <span v-else>{{ (c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
@@ -41,19 +48,27 @@
           <div class="m-info">
             <div class="m-top">
               <span class="m-name">{{ c.peer.nickname || c.peer.username || '未知用户' }}</span>
+              <span class="m-type">单聊</span>
               <span class="m-time">{{ fmtTime(c.last_at) }}</span>
             </div>
-            <div class="m-last" :class="{ unread: c.unread }">{{ (c.mine ? '我：' : '') + c.last }}</div>
+            <div class="m-last" :class="{ unread: c.unread }">{{ (c.mine ? '我：' : '') + previewOf(c.last) }}</div>
           </div>
         </div>
       </template>
 
-      <div v-if="!convs.length && !groups.length" class="center empty">
+      <div v-if="q && !filteredConvs.length && !filteredGroups.length && !showAi" class="search-empty">
+        没有找到相关会话<br /><span class="sub">换个关键词试试</span>
+      </div>
+
+      <div v-if="!q && !convs.length && !groups.length" class="center empty">
         <div class="empty-emoji"><AppIcon name="mail" /></div>
         还没有会话<br /><span class="sub">在别人主页点「消息」即可开聊</span>
         <button class="empty-go" type="button" @click="$router.push('/zhiyu/notes')">去广场看看</button>
       </div>
     </div>
+
+    <!-- 列表与对话区之间的分隔线（仅桌面端） -->
+    <div class="msg-divider" aria-hidden="true"></div>
 
     <div class="msg-chat">
       <!-- 群聊会话 -->
@@ -73,14 +88,24 @@
           <template v-for="(m, i) in gMsgs" :key="m.id">
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
             <div class="chat-row" :class="{ mine: m.sender_id === meId }">
-              <div class="bubble"><span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>{{ m.content }}</div>
+              <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) }"><span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span><img v-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" /><template v-else>{{ m.content }}</template></div>
               <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}</div>
             </div>
           </template>
         </div>
-        <div class="chat-input-row">
-          <textarea v-model="draft" class="chat-input" rows="1" placeholder="发送到群聊…（Enter 发送）" @keydown.enter.exact.prevent="send"></textarea>
-          <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
+        <div class="chat-input-area">
+          <div class="chat-tools">
+            <button class="tool-btn" type="button" data-tip="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
+            <button class="tool-btn" type="button" data-tip="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+            <span v-if="uploading" class="tool-tip">图片上传中…</span>
+          </div>
+          <div v-if="emojiOpen" class="emoji-panel">
+            <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
+          </div>
+          <div class="chat-input-row">
+            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="发送到群聊…（Enter 发送）" @keydown.enter.exact.prevent="send"></textarea>
+            <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
+          </div>
         </div>
       </template>
 
@@ -110,18 +135,31 @@
             <template v-for="(m, i) in msgs" :key="m.id">
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div class="chat-row" :class="{ mine: m.mine }">
-                <div class="bubble">{{ m.content }}</div>
+                <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) }"><img v-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" /><template v-else>{{ m.content }}</template></div>
                 <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}</div>
               </div>
             </template>
           </div>
-          <div class="chat-input-row">
-            <textarea v-model="draft" class="chat-input" rows="1" placeholder="输入消息…（Enter 发送，Shift+Enter 换行）" @keydown.enter.exact.prevent="send"></textarea>
-            <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
+          <div class="chat-input-area">
+            <div class="chat-tools">
+              <button class="tool-btn" type="button" data-tip="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
+              <button class="tool-btn" type="button" data-tip="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+              <span v-if="uploading" class="tool-tip">图片上传中…</span>
+            </div>
+            <div v-if="emojiOpen" class="emoji-panel">
+              <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
+            </div>
+            <div class="chat-input-row">
+              <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="输入消息…（Enter 发送，Shift+Enter 换行）" @keydown.enter.exact.prevent="send"></textarea>
+              <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
+            </div>
           </div>
         </template>
       </template>
     </div>
+
+    <!-- 图片选择（隐藏 input，工具栏图片按钮触发） -->
+    <input ref="imgInput" type="file" accept="image/*" hidden @change="onImagePick" />
 
     <!-- 建群弹窗 -->
     <div v-if="groupModal" class="g-modal" @click.self="groupModal = false">
@@ -180,6 +218,10 @@ export default {
       gMembers: [],
       draft: '',
       sending: false,
+      uploading: false,
+      emojiOpen: false,
+      q: '',
+      emojiList: ['😀', '😄', '😂', '🤣', '😊', '😍', '😘', '😜', '😎', '🤔', '😅', '😢', '😭', '😡', '😴', '🥰', '😇', '🤗', '👍', '👏', '🙏', '🎉', '❤️', '🔥'],
       timer: null,
       groupModal: false,
       clearOpen: false,
@@ -191,13 +233,34 @@ export default {
   computed: {
     meId() { return useAuthStore().user?.id },
     gName() { const g = this.groups.find(x => x.id === this.activeGroup); return g ? g.name : '群聊' },
+    // 列表搜索：按对方昵称/用户名/群名/最新一条内容过滤（纯前端过滤，不请求后端）
+    filteredConvs() {
+      const q = this.q.trim().toLowerCase()
+      if (!q) return this.convs
+      return this.convs.filter(c => {
+        const name = ((c.peer.nickname || '') + ' ' + (c.peer.username || '')).toLowerCase()
+        return name.includes(q) || (c.last || '').toLowerCase().includes(q)
+      })
+    },
+    filteredGroups() {
+      const q = this.q.trim().toLowerCase()
+      if (!q) return this.groups
+      return this.groups.filter(g => (g.name || '').toLowerCase().includes(q) || (g.last_content || '').toLowerCase().includes(q))
+    },
+    showAi() {
+      const q = this.q.trim().toLowerCase()
+      if (!q) return true
+      return 'ai 助手'.includes(q) || 'ai助手'.includes(q) || '官方账号'.includes(q) || '随时问我问题，对话会一直保留'.includes(q)
+    },
   },
   mounted() {
     const withKey = this.$route.query.with
     this.loadAll()
     if (withKey) this.openConv(withKey)
-    // 轻量轮询：有新消息时自动刷新（6s）
+    // 轻量轮询：有新消息时自动刷新（6s）；正在发送/上传时跳过，
+    // 否则轮询的 loadMsgs 会把乐观更新的临时消息冲掉（发出去又闪没，等重载才回来）
     this.timer = setInterval(() => {
+      if (this.sending || this.uploading) return
       if (this.activeGroup) this.loadGMsgs()
       else if (this.active) this.loadMsgs()
     }, 6000)
@@ -229,11 +292,24 @@ export default {
       try {
         const res = await api.get('/groups')
         this.groups = res.data
+        this.loadGroupLastTimes()
       } catch (e) { /* 忽略 */ }
+    },
+    async loadGroupLastTimes() {
+      // 群列表接口不返回最后一条消息时间：逐群取最后一条的 created_at（真实数据）；
+      // 无消息的群用建群时间兜底
+      for (const g of this.groups) {
+        try {
+          const r = await api.get('/groups/' + g.id + '/messages')
+          const list = r.data || []
+          g.last_at = list.length ? list[list.length - 1].created_at : g.created_at
+        } catch (e) { g.last_at = g.created_at }
+      }
     },
     // ── 群聊 ──
     async openGroup(gid) {
       this.aiOpen = false
+      this.emojiOpen = false
       this.activeGroup = gid
       this.active = null
       this.peer = null
@@ -299,12 +375,14 @@ export default {
     },
     // ── 私聊 ──
     async openConv(pid) {
+      this.emojiOpen = false
       this.active = pid
       this.activeGroup = null
       await this.loadMsgs()
     },
     // 移动端 QQ 式：从聊天返回会话列表
     backToList() {
+      this.emojiOpen = false
       this.active = null
       this.activeGroup = null
       this.peer = null
@@ -353,10 +431,80 @@ export default {
       }
       this.sending = false
     },
+    // ── 图片 / 表情 ──
+    // 图片消息 = 内容本身就是图片 URL（/uploads/images/...），走现有 /api/upload/image
+    // 上传后把 URL 当正文发出去；气泡里按 URL 渲染成图，列表预览显示「[图片]」
+    isImageMsg(c) {
+      return typeof c === 'string' && /^\/uploads\/images\/[^\s]+\.(png|jpe?g|gif|webp)$/i.test(c.trim())
+    },
+    previewOf(c) {
+      if (!c) return ''
+      return this.isImageMsg(c) ? '[图片]' : c
+    },
+    openImage(url) { window.open(url, '_blank') },
+    pickImage() {
+      if (this.uploading) return
+      const el = this.$refs.imgInput
+      if (el) el.click()
+    },
+    async onImagePick(e) {
+      const file = e.target.files && e.target.files[0]
+      e.target.value = ''
+      if (!file) return
+      if (!file.type.startsWith('image/')) { ElMessage.error('请选择图片文件'); return }
+      if (file.size > 2 * 1024 * 1024) { ElMessage.error('图片不能超过 2MB'); return }
+      this.uploading = true
+      try {
+        const fd = new FormData()
+        fd.append('file', file)
+        const r = await api.post('/upload/image', fd)
+        const url = r.data && r.data.url
+        if (!url) throw new Error('上传失败')
+        await this.sendImage(url)
+      } catch (err) {
+        ElMessage.error(err.response?.data?.error || '图片上传失败')
+      } finally {
+        this.uploading = false
+      }
+    },
+    async sendImage(url) {
+      if (this.sending) return
+      this.sending = true
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+      try {
+        if (this.activeGroup) {
+          this.gMsgs.push({ id: Date.now(), _tmp: true, sender_id: this.meId, content: url, created_at: now })
+          this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
+          await api.post('/groups/' + this.activeGroup + '/messages', { content: url })
+          await this.loadGMsgs()
+          this.loadGroups()
+        } else {
+          if (!this.active) return
+          this.msgs.push({ id: Date.now(), _tmp: true, mine: true, content: url, created_at: now })
+          this.$nextTick(() => { const el = this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
+          await api.post('/messages', { to_user_id: this.active, content: url })
+          await this.loadMsgs()
+          this.loadConvs()
+        }
+      } catch (err) {
+        ElMessage.error(err.response?.data?.error || '发送失败')
+        if (this.activeGroup) this.gMsgs = this.gMsgs.filter(m => !m._tmp)
+        else this.msgs = this.msgs.filter(m => !m._tmp)
+      }
+      this.sending = false
+    },
+    insertEmoji(e) {
+      this.draft += e
+      this.emojiOpen = false
+      this.$nextTick(() => { const ta = this.$refs.chatInput; if (ta) ta.focus() })
+    },
     goUser(id) { this.$router.push('/zhiyu/user/' + id) },
     fmtTime(ts) {
       if (!ts) return ''
-      const d = new Date(String(ts).replace(' ', 'T'))
+      // 会话列表接口返回的 last_at 是 Flask 的 RFC 1123 串（如 Sat, 29 Nov 2026 20:24:01 GMT），
+      // 直接 new Date 能解析；CHAR 格式（2026-11-29 08:00:00）走替换 T 的老路
+      let d = new Date(ts)
+      if (isNaN(d)) d = new Date(String(ts).replace(' ', 'T'))
       if (isNaN(d)) return String(ts).slice(5, 16)
       const now = new Date()
       const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
@@ -384,9 +532,11 @@ export default {
   padding: 76px 16px 16px;
   box-sizing: border-box;
   max-width: 1100px; margin: 0 auto;
-  display: grid; grid-template-columns: 300px minmax(0, 1fr);
-  gap: 14px;
+  display: grid; grid-template-columns: 300px 1px minmax(0, 1fr);
+  gap: 0 14px;
 }
+/* 列表与对话区之间的分隔线 */
+.msg-divider { width: 1px; background: var(--border); margin: 10px 0; }
 .msg-list {
   background: color-mix(in srgb, var(--card-bg) 80%, transparent);
   border: 1px solid var(--border); border-radius: 16px;
@@ -395,11 +545,33 @@ export default {
 }
 .msg-list-head {
   position: sticky; top: 0; z-index: 2;
-  padding: 14px 18px;
-  display: flex; align-items: center; justify-content: space-between;
-  background: transparent;
+  padding: 12px 14px 10px;
+  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  backdrop-filter: blur(10px);
 }
-.head-title { font-size: 15px; font-weight: 800; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
+.head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.head-title { font-family: var(--font-display); font-size: 16px; font-weight: 800; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
+/* 列表顶部搜索（微信式：会话搜索归列表，不归对话区） */
+.msg-search {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px; border-radius: 999px;
+  background: var(--btn-bg); border: 1px solid var(--border);
+}
+.msg-search:focus-within { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
+.msg-search .app-ic { width: 15px; height: 15px; color: var(--text2); flex-shrink: 0; }
+.msg-search input {
+  flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+  color: var(--text1); font-size: 13px; font-family: inherit; padding: 0;
+}
+.msg-search input::placeholder { color: var(--text2); }
+.msg-search input::-webkit-search-cancel-button { display: none; }
+.msg-search-clear {
+  border: none; background: transparent; color: var(--text2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; flex-shrink: 0;
+}
+.msg-search-clear .app-ic { width: 13px; height: 13px; }
+.search-empty { text-align: center; color: var(--text2); font-size: 13px; padding: 32px 16px; line-height: 1.8; }
+.search-empty .sub { font-size: 12px; opacity: .75; }
 .head-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .head-acts { display: flex; align-items: center; gap: 10px; }
 .head-sub { font-size: 11.5px; font-weight: 500; color: var(--text2); }
@@ -440,8 +612,15 @@ export default {
   display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.25);
 }
 .m-info { flex: 1; min-width: 0; }
-.m-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.m-name { font-size: 13.5px; font-weight: 700; color: var(--text1); }
+.m-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.m-name { font-size: 13.5px; font-weight: 700; color: var(--text1); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 会话类型标签：单聊 / 群聊·N 人 / 官方账号 */
+.m-type {
+  font-size: 10.5px; font-weight: 600; color: var(--brand-1); white-space: nowrap; flex-shrink: 0;
+  background: color-mix(in srgb, var(--brand-1) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 25%, transparent);
+  padding: 1px 6px; border-radius: 999px;
+}
 .m-time { font-size: 11px; color: var(--text2); flex-shrink: 0; }
 .m-last { font-size: 12px; color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-last.unread { color: var(--text1); font-weight: 600; }
@@ -513,13 +692,42 @@ export default {
   color: var(--text1); border-bottom-right-radius: 4px;
 }
 .chat-row:not(.mine) .bubble { border-bottom-left-radius: 4px; }
+/* 图片消息：气泡里直接放图，点开新标签页看原图 */
+.bubble.img-only { padding: 6px; }
+.bubble-img { display: block; max-width: 220px; width: 100%; border-radius: 10px; cursor: zoom-in; }
 .ai-bubble { background: color-mix(in srgb, var(--brand-1) 10%, var(--btn-bg)); border-color: color-mix(in srgb, var(--brand-1) 30%, var(--border)); }
 .bubble-name { display: block; font-size: 11.5px; color: var(--brand-1); font-weight: 600; margin-bottom: 3px; }
 .chat-time { font-size: 10px; color: var(--text2); margin: 3px 4px 8px; }
 
-.chat-input-row {
-  display: flex; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--border); align-items: flex-end;
+/* 输入区：工具栏（图片/表情）+ 表情面板 + 输入行 */
+.chat-input-area {
+  position: relative; flex-shrink: 0;
+  border-top: 1px solid var(--border);
   background: color-mix(in srgb, var(--card-bg) 70%, transparent);
+}
+.chat-tools { display: flex; align-items: center; gap: 2px; padding: 8px 14px 0; }
+.tool-btn {
+  width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer;
+  background: transparent; color: var(--text2);
+  display: inline-flex; align-items: center; justify-content: center; transition: background .15s, color .15s;
+}
+.tool-btn:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); }
+.tool-btn:disabled { opacity: .45; cursor: not-allowed; }
+.tool-btn .app-ic { width: 19px; height: 19px; }
+.tool-tip { font-size: 12px; color: var(--text2); margin-left: 6px; }
+.emoji-panel {
+  position: absolute; left: 14px; right: 14px; bottom: calc(100% + 6px); z-index: 5;
+  background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px;
+  padding: 10px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px;
+  box-shadow: var(--shadow-1);
+}
+.emoji-cell {
+  border: none; background: transparent; font-size: 20px; line-height: 1;
+  padding: 7px 0; cursor: pointer; border-radius: 8px;
+}
+.emoji-cell:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.chat-input-row {
+  display: flex; gap: 10px; padding: 10px 14px 12px; align-items: flex-end;
 }
 .chat-input {
   flex: 1; padding: 10px 14px; border-radius: 13px; resize: none;
@@ -599,6 +807,7 @@ export default {
     gap: 0;
   }
   .msg-list { border-radius: 0; border: none; max-height: none; }
+  .msg-divider { display: none; }
   /* 手机端列表用实底：fixed 顶栏同款道理，毛玻璃在安卓 WebView 滚动时抖 */
   .msg-list {
     background: var(--bg);
