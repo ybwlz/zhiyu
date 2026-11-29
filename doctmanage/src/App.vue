@@ -51,12 +51,16 @@ onUnmounted(() => {
 
 // AI 独立页：整屏，不挂任何全局导航（顶部栏 / 底部五栏 / 悬浮球全部让位）
 const isAiPage = computed(() => route.path === '/zhiyu/ai')
+// 全屏阅读器（/zhiyu/notes/:key，注意不是 /zhiyu/notes 广场）：
+// 侧栏、顶栏、底部栏、悬浮球全部让位，像微信读书一样只剩正文。
+// /zhiyu/notes 本身（无 key）是笔记广场，不算阅读器。
+const isReader = computed(() => route.path.startsWith('/zhiyu/notes/'))
 // 应用层（/zhiyu/*）：官网层即使已登录也不挂应用底栏/采集
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
 // 桌面网页版的应用壳：左侧导航（不含总览）；
 // 客户端（Tauri 桌面）这次先不动——它的顶栏同时是窗口拖拽区，
 // 切左侧栏要另做拖拽区 + 窗口按钮避让，等桌面端单独一轮再切
-const isWebAppShell = computed(() => !isMobile.value && !isAiPage.value && isAppLayer.value && !isAppShell())
+const isWebAppShell = computed(() => !isMobile.value && !isAiPage.value && !isReader.value && isAppLayer.value && !isAppShell())
 
 // ── 应用层主题守卫：进 /zhiyu/* 自动切暖纸（应用像应用），回官网恢复原主题 ──
 // 只跟路由走：登录直进应用、点 logo 回简报都经过这里；用户在设置里手动换主题
@@ -107,8 +111,8 @@ onMounted(async () => {
   <!-- 桌面端顶部导航；应用层（网页版）改用左侧应用壳，不再挂顶栏；
        移动端由 MobileHeader 接管（见 script 里的 isMobile）
        AI 独立页（/ai）是整屏页面：不显示任何全局导航栏 -->
-  <NavBar v-if="!isMobile && !isAiPage && !isWebAppShell" />
-  <MobileHeader v-if="isMobile && !isAiPage" />
+  <NavBar v-if="!isMobile && !isAiPage && !isReader && !isWebAppShell" />
+  <MobileHeader v-if="isMobile && !isAiPage && !isReader" />
 
   <!-- 桌面网页版应用壳：左侧导航 + 内容区（总览不在导航里，点 logo 回今日简报） -->
   <AppShell v-if="isWebAppShell">
@@ -117,7 +121,7 @@ onMounted(async () => {
 
   <!-- AI 独立页：必须渲染路由（AiPage 里是 full-page 的 AIAssistant）；
        之前 v-if 掉了 router-view 导致整页只剩背景 = 白屏 -->
-  <div v-else-if="!isAiPage" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer }">
+  <div v-else-if="!isAiPage" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer && !isReader }">
     <router-view />
   </div>
   <router-view v-else />
@@ -125,14 +129,14 @@ onMounted(async () => {
   <!-- 移动端底部五栏 + 采集面板：只在应用层（/zhiyu/*）且登录后显示；
        官网层即使已登录也不挂应用底栏。AI 独立页也不显示。
        采集面板由「我的」枢纽页的采集入口（zhiyu:capture 事件）打开。 -->
-  <MobileTabBar v-if="isMobile && auth.isLogin && !isAiPage && isAppLayer" />
+  <MobileTabBar v-if="isMobile && auth.isLogin && !isAiPage && !isReader && isAppLayer" />
   <CaptureSheet v-if="isMobile && isAppLayer" v-model:open="captureOpen" />
 
-  <AIAssistant v-if="!isAiPage" />
+  <AIAssistant v-if="!isAiPage && !isReader" />
   <!-- AI 悬浮球：桌面端保留（宽屏不挡内容）；移动端不显示——左上角已有 AI 头像入口，
        且悬浮球会压住页面右下角的按钮（到顶/到底、操作按钮等）。
        /ai 独立页也不显示。 -->
-  <ToolBall v-if="!isAiPage && !isMobile" />
+  <ToolBall v-if="!isAiPage && !isReader && !isMobile" />
   <WindowControls />
   <UpdateNotice />
 

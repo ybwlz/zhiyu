@@ -1,6 +1,8 @@
 <!-- 应用壳：登录后应用（网页端 / 平板 / 宽屏）的唯一导航。
      按方案一（每日简报参考图）：240px 平铺左侧栏，7 项导航，无分组、
-     无「写笔记」按钮、无页脚链接、无版本号——左下角留空。
+     无页脚链接、无版本号——左下角留空。
+     顶部常驻「+ 新建」：书房要求随手可建新笔记，直达空白编辑器（/zhiyu/edit），
+     文件夹在写完之后再定。
      复习走简报底部的待复习条；修改记录 / 商城 / 设置 / 管理后台收进「我的」。 -->
 <template>
   <div class="app-shell">
@@ -11,6 +13,9 @@
           <span class="as-logo">知屿</span>
           <span class="as-sub">个人知识库</span>
         </span>
+      </button>
+      <button class="as-new" type="button" @click="go('/zhiyu/edit')">
+        <span class="as-new-plus">+</span> 新建笔记
       </button>
       <nav class="as-nav">
         <router-link
@@ -68,6 +73,7 @@ const go = (p) => router.push(p)
 .app-shell { display: flex; min-height: 100vh; position: relative; z-index: 1; }
 .as-side {
   width: 240px;
+  box-sizing: border-box;
   flex-shrink: 0;
   position: fixed;
   left: 0;
@@ -99,6 +105,17 @@ const go = (p) => router.push(p)
   font-family: var(--font-display);
 }
 .as-nav { display: flex; flex-direction: column; flex: 1; }
+/* 常驻新建入口：铜色实心，直达空白编辑器（不预选文件夹） */
+.as-new {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; padding: 11px 14px; margin-bottom: 12px;
+  border: none; border-radius: 12px; cursor: pointer;
+  background: var(--brand-1); color: #fff;
+  font-size: 14.5px; font-weight: 700;
+  transition: filter .15s;
+}
+.as-new:hover { filter: brightness(1.08); }
+.as-new-plus { font-size: 17px; line-height: 1; font-weight: 400; }
 .as-item {
   display: flex; align-items: center; gap: 12px;
   padding: 11px 14px; border-radius: 12px;

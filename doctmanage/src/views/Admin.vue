@@ -1,37 +1,37 @@
+<!-- 书房：私人工作台（不是书架陈列）。
+     布局：左栏文件夹导航 + 主区「继续写 / 最近更新 / 文件夹 / 收藏的句子 / 待复习」。
+     新建笔记：页头铜色按钮、左栏按钮、应用侧栏「+ 新建」都直达空白编辑器（/zhiyu/edit），
+     文件夹在写完之后再定（编辑器不预选文件夹；归档用右键「移入文件夹」）。 -->
 <template>
   <div class="study-page" :class="{ collapsed: sideCollapsed, 'side-open': sideOpen }">
     <!-- 移动端：打开/关闭侧边栏抽屉（同一按钮切换，样式一致） -->
     <button class="sb-open" :data-tip="sideOpen ? '关闭书房' : '打开书房'" @click="sideOpen = !sideOpen">{{ sideOpen ? '✕' : '☰' }}</button>
     <!-- 移动端：抽屉遮罩，点击关闭 -->
     <div v-if="sideOpen" class="sb-mask" @click="sideOpen = false"></div>
-    <!-- 左侧：我的笔记目录（多级） -->
+    <!-- 左侧：文件夹导航 -->
     <aside class="study-side">
       <template v-if="!sideCollapsed">
         <div class="side-head">
           <button class="sb-inline" data-tip="关闭书房" @click="sideOpen = false">✕</button>
-          <span class="side-title">✧ 我的书房</span>
+          <span class="side-title">我的书房</span>
           <span class="side-count">{{ myNotes.length }} 篇</span>
           <button class="side-toggle" data-tip="收起左侧栏" @click="sideCollapsed = true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
           </button>
         </div>
+        <button class="side-new" type="button" @click="newNote"><span class="plus">+</span> 新建笔记</button>
         <div class="side-nav">
           <div v-if="loading" class="side-empty">加载中…</div>
-          <div v-else-if="!grouped.length" class="side-empty">还没有笔记，点右上角开始创建</div>
-          <div v-for="g in grouped" :key="g.type" class="side-group">
-            <div class="side-type" :class="{ on: activeType === g.type }" @click="scrollToSection(g.type)">
-              <span class="type-caret" :class="{ open: openTypes[g.type] }" @click.stop="toggleType(g.type)">▸</span>
-              <span class="type-name">{{ g.type }}</span>
-              <span class="type-num">{{ g.items.length }}</span>
-            </div>
-            <div v-if="openTypes[g.type]" class="type-items">
-              <div v-for="n in g.items" :key="n.id" class="type-item" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
-                <span class="ti-format"><AppIcon v-if="n.format && n.format !== 'md'" name="paperclip" /></span>
-                <span class="ti-title">{{ n.title }}<span v-if="n.origin_id" class="from-square">来自广场</span></span>
-              </div>
+          <div v-else-if="!folderNav.length" class="side-empty">还没有文件夹</div>
+          <div v-for="f in folderNav" :key="f.key" class="side-group">
+            <div class="side-type" :class="{ on: activeFolder === f.key }" :style="{ paddingLeft: (10 + f.depth * 14) + 'px' }" @click="scrollToFolder(f.key)">
+              <AppIcon name="folder" />
+              <span class="type-name">{{ f.name }}</span>
+              <span class="type-num">{{ f.count }}</span>
             </div>
           </div>
         </div>
+        <div class="side-foot"><AppIcon name="lock" /> 仅你可见</div>
       </template>
       <button v-else class="sb-rail" data-tip="展开书房" data-tip-align="left" @click="sideCollapsed = false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
@@ -39,63 +39,158 @@
       </button>
     </aside>
 
-    <!-- 右侧主区：所有标签 + 全部笔记 -->
+    <!-- 右侧主区：工作台 -->
     <main class="study-main">
-      <div class="main-top">
+      <div class="main-head">
+        <div class="head-titles">
+          <h2 class="main-title">我的书房</h2>
+          <span class="private-mark"><AppIcon name="lock" /> 仅你可见</span>
+        </div>
+        <p class="main-sub">共 {{ myNotes.length }} 篇 · {{ flatFolders.length }} 个文件夹</p>
         <div class="top-actions">
-          <button class="act-btn primary" @click="newNote"><AppIcon name="pen" /> 新建笔记</button>
-          <button class="act-btn ai" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
+          <button class="act-btn primary" @click="newNote"><span class="plus">+</span> 新建笔记</button>
+          <button class="act-btn" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
           <button class="act-btn" @click="uploadOpen = true"><AppIcon name="upload" /> 上传</button>
         </div>
-        <div class="top-links">
-          <router-link to="/zhiyu/friends" class="link-btn">关注</router-link>
-          <router-link to="/zhiyu/messages" class="link-btn">私信</router-link>
-          <router-link to="/zhiyu/mall" class="link-btn">商城</router-link>
-        </div>
       </div>
 
-      <div class="main-head">
-        <h2 class="main-title">我的书房</h2>
-        <span class="main-sub">共 {{ myNotes.length }} 篇 · 点击进入阅读 / 编辑</span>
-        <div class="top-links head-links">
-          <router-link to="/zhiyu/friends" class="link-btn">关注</router-link>
-          <router-link to="/zhiyu/messages" class="link-btn">私信</router-link>
-          <router-link to="/zhiyu/mall" class="link-btn">商城</router-link>
-        </div>
-      </div>
-
-      <div v-if="!myNotes.length" class="main-empty">还没有笔记，点右上角开始创建</div>
-      <div v-for="g in grouped" :key="g.type" class="study-section" :data-type="g.type">
-        <div class="section-head">
-          <h3 class="section-type">{{ g.type }}</h3>
-          <span class="section-num">{{ g.items.length }} 篇</span>
-        </div>
-        <div class="note-grid">
-          <div v-for="n in g.items" :key="n.id" class="note-card" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
-            <div class="card-top">
-              <span class="fmt-badge" :class="'fmt-' + (n.format || 'md')">{{ fmtLabel(n.format) }}</span>
-              <span class="vis-badge" :class="{ pub: n.visibility === 'public' }">{{ n.visibility === 'public' ? '公开' : '私密' }}</span>
-              <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /></span>
-              <span v-if="n.price > 0" class="coin-badge">{{ n.price }} 币</span>
-              <span v-if="n.preview_only" class="pv-badge">仅预览</span>
+      <!-- 继续写：未保存的本地草稿 + 最近编辑的 2 篇 -->
+      <section v-if="resumeList.length" class="wb-section">
+        <div class="section-head"><h3 class="section-title">继续写</h3></div>
+        <div class="resume-list">
+          <div v-for="r in resumeList" :key="r.key" class="resume-row" @click="resumeGo(r)">
+            <div class="resume-info">
+              <div class="resume-title">{{ r.title || '未命名笔记' }}<span v-if="r.unsaved" class="unsaved-tag">未保存</span></div>
+              <div class="resume-meta">{{ r.meta }}</div>
             </div>
-            <h3 class="card-title">{{ n.title }}<span v-if="n.origin_id" class="from-square">来自广场</span></h3>
-            <p class="card-preview">{{ (n.content || '').slice(0, 60).replace(/[#*$`>]/g, '') }}</p>
-            <div class="card-foot">
-              <span class="card-time">{{ (n.updated_at || '').slice(0, 10) }}</span>
-              <span class="card-room" :class="{ in: roomIds.has(n.id) }" @click.stop="toggleRoom(n)"><template v-if="roomIds.has(n.id)">✓ 已在阅览室</template><template v-else><AppIcon name="book-open" /> 加入阅览室</template></span>
-              <span class="card-edit" @click.stop="editNote(n.id)">编辑 →</span>
+            <span class="resume-go">继续写 →</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 最近更新 -->
+      <section class="wb-section">
+        <div class="section-head">
+          <h3 class="section-title">最近更新</h3>
+          <span class="section-num">{{ myNotes.length }} 篇</span>
+        </div>
+        <div v-if="loading" class="list-empty">加载中…</div>
+        <div v-else-if="!myNotes.length" class="list-empty">还没有笔记，点右上角「新建笔记」开始写第一篇</div>
+        <div v-else class="note-list">
+          <div v-for="n in recentNotes" :key="n.id" class="note-row" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
+            <div class="row-main">
+              <div class="row-title">{{ n.title }}<span v-if="n.visibility === 'public'" class="pub-badge">已发布</span><span v-if="n.origin_id" class="from-square">来自广场</span></div>
+              <p class="row-preview">{{ firstLine(n) }}</p>
+              <div class="row-meta">
+                <span class="row-folder"><AppIcon name="folder" /> {{ folderName(n.folder_id) }}</span>
+                <span>{{ fmtTime(n.updated_at) }}</span>
+              </div>
+            </div>
+            <div class="row-acts">
+              <button class="row-act" @click.stop="toggleRoom(n)"><AppIcon name="book-open" /> {{ roomIds.has(n.id) ? '已在阅览室' : '加入阅览室' }}</button>
+              <button class="row-act strong" @click.stop="editNote(n.id)">编辑 →</button>
             </div>
           </div>
         </div>
+        <button v-if="myNotes.length > recentLimit" class="more-btn" type="button" @click="showAllRecent = !showAllRecent">{{ showAllRecent ? '收起' : '查看全部 ' + myNotes.length + ' 篇' }}</button>
+      </section>
+
+      <!-- 文件夹：可折叠分组 + 计数 -->
+      <section class="wb-section">
+        <div class="section-head">
+          <h3 class="section-title">文件夹</h3>
+          <button class="mini-btn" type="button" @click="newFolderOpen = !newFolderOpen">+ 新建文件夹</button>
+        </div>
+        <div v-if="newFolderOpen" class="new-folder-row">
+          <input v-model="newFolderName" class="modal-input" placeholder="文件夹名称" @keyup.enter="createFolder" />
+          <button class="modal-btn primary" type="button" :disabled="!newFolderName.trim() || creatingFolder" @click="createFolder">创建</button>
+        </div>
+        <div v-if="!folderGroups.length && !loading" class="list-empty">还没有文件夹，先在上面新建一个，或直接写笔记（写完再归档）</div>
+        <div v-for="g in folderGroups" :key="g.key" class="folder-section" :data-folder="g.key">
+          <div class="folder-head" @click="toggleFolder(g.key)">
+            <span class="folder-caret" :class="{ open: openFolders[g.key] }">▸</span>
+            <AppIcon name="folder" />
+            <span class="folder-name">{{ g.name }}</span>
+            <span class="folder-count">{{ g.items.length }} 篇</span>
+          </div>
+          <div v-if="openFolders[g.key]" class="folder-items">
+            <div v-if="!g.items.length" class="folder-empty">这个文件夹还是空的</div>
+            <div v-for="n in g.items" :key="n.id" class="note-row compact" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
+              <div class="row-main">
+                <div class="row-title">{{ n.title }}<span v-if="n.visibility === 'public'" class="pub-badge">已发布</span><span v-if="n.origin_id" class="from-square">来自广场</span></div>
+                <div class="row-meta"><span>{{ fmtTime(n.updated_at) }}</span></div>
+              </div>
+              <div class="row-acts">
+                <button class="row-act strong" @click.stop="editNote(n.id)">编辑 →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 底部：收藏的句子 / 待复习 -->
+      <div class="wb-bottom">
+        <section class="wb-section half">
+          <div class="section-head">
+            <h3 class="section-title">收藏的句子</h3>
+            <router-link class="more-link" to="/zhiyu/user/favorites">全部收藏 →</router-link>
+          </div>
+          <div v-if="favLoading" class="list-empty">加载中…</div>
+          <div v-else-if="!favSentences.length" class="list-empty">还没有收藏的句子<br /><span class="empty-hint">在笔记页点「收藏」，句子会出现在这里</span></div>
+          <div v-else class="sentence-list">
+            <div v-for="s in favSentences" :key="s.id" class="sentence-row" @click="openNote(s.public_id || s.id)">
+              <p class="sentence-text">“{{ s.line }}”</p>
+              <div class="sentence-src">—— 《{{ s.title }}》</div>
+            </div>
+          </div>
+          <p class="section-hint">句子收藏功能尚未上线，当前展示你收藏的笔记首行。</p>
+        </section>
+        <section class="wb-section half">
+          <div class="section-head">
+            <h3 class="section-title">待复习</h3>
+            <router-link class="more-link" to="/zhiyu/review">去复习 →</router-link>
+          </div>
+          <div v-if="reviewLoading" class="list-empty">加载中…</div>
+          <div v-else-if="!reviewDue.length" class="list-empty">今日没有到期的复习</div>
+          <div v-else class="review-list">
+            <div v-for="r in reviewDue" :key="r.doc_id" class="review-row" @click="openNote(r.public_id || r.doc_id)">
+              <div class="review-info">
+                <div class="review-title">{{ r.title }}</div>
+                <div class="review-meta">间隔 {{ r.interval_days }} 天 · 第 {{ (r.reps || 0) + 1 }} 次</div>
+              </div>
+              <span class="review-go">复习 →</span>
+            </div>
+          </div>
+        </section>
       </div>
     </main>
 
-    <!-- 右键菜单：打开 / 编辑 / 删除（主题风格） -->
+    <!-- 右键菜单：打开 / 编辑 / 移入文件夹 / 删除 -->
     <div v-if="ctxMenu.show" class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
       <button class="ctx-item" @click="ctxOpen"><AppIcon name="doc" /> 打开</button>
       <button class="ctx-item" @click="ctxEdit"><AppIcon name="pen" /> 编辑</button>
+      <button class="ctx-item" @click="openMoveModal(ctxMenu.doc)"><AppIcon name="folder" /> 移入文件夹</button>
       <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)"><AppIcon name="trash" /> 删除</button>
+    </div>
+
+    <!-- 移入文件夹 -->
+    <div v-if="moveOpen" class="modal-mask" @click.self="moveOpen = false">
+      <div class="modal-card">
+        <div class="modal-title"><AppIcon name="folder" /> 移入文件夹</div>
+        <p class="modal-desc">《{{ moveTarget?.title }}》</p>
+        <div class="move-list">
+          <button
+            v-for="f in moveOptions" :key="f.key" type="button"
+            class="move-opt" :class="{ on: moveFolderId === f.id }"
+            :style="{ paddingLeft: (14 + (f.depth || 0) * 14) + 'px' }"
+            @click="moveFolderId = f.id"
+          ><AppIcon name="folder" /> {{ f.name }}</button>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-btn ghost" @click="moveOpen = false">取消</button>
+          <button class="modal-btn primary" :disabled="moving" @click="confirmMove">{{ moving ? '移动中…' : '确认移动' }}</button>
+        </div>
+      </div>
     </div>
 
     <!-- 删除确认（主题风格弹窗） -->
@@ -183,6 +278,7 @@ import api from '@/utils/api.js'
 import { ElMessage } from 'element-plus'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import AppIcon from '@/design/AppIcon.vue'
+import { useAuthStore } from '@/stores/auth.js'
 
 export default {
   name: 'AdminStudy',
@@ -191,8 +287,21 @@ export default {
     return {
       myNotes: [],
       loading: true,
-      openTypes: {},
-      activeType: '',
+      folders: [],          // /api/folders 返回的嵌套树
+      openFolders: {},      // key -> 是否展开
+      activeFolder: '',
+      newFolderOpen: false,
+      newFolderName: '',
+      creatingFolder: false,
+      // 收藏的句子（由收藏的笔记首行兜底）与待复习
+      favSentences: [],
+      favLoading: true,
+      reviewDue: [],
+      reviewLoading: true,
+      // 本地未保存的新建草稿（编辑器 zhiyu_draft_new）
+      localDraft: null,
+      recentLimit: 8,
+      showAllRecent: false,
       uploadOpen: false, uploadFiles: [], uploadType: '数学', uploadVis: 'private',
       uploadDL: true, uploadPrice: 0, uploadPreview: false, uploading: false,
       uploadVisOptions: [{ value: 'private', label: '私密（仅自己）' }, { value: 'public', label: '公开（上笔记广场）' }],
@@ -205,6 +314,8 @@ export default {
       // 右键菜单 + 删除确认（主题风格弹窗）
       ctxMenu: { show: false, x: 0, y: 0, doc: null },
       delOpen: false, delTarget: null, deleting: false,
+      // 移入文件夹
+      moveOpen: false, moveTarget: null, moveFolderId: null, moving: false,
     }
   },
   computed: {
@@ -214,26 +325,121 @@ export default {
     // 价格超上限提示（封顶 99999）
     uploadPriceMaxErr() { return this.uploadVis !== 'private' && this.uploadPrice > 99999 },
     aiPriceMaxErr() { return this.aiVis !== 'private' && this.aiPrice > 99999 },
-    grouped() {
-      const map = new Map()
-      for (const n of this.myNotes) {
-        const k = n.type || '未分类'
-        if (!map.has(k)) map.set(k, [])
-        map.get(k).push(n)
+    // 文件夹树拍平（保留层级深度与树内顺序）
+    flatFolders() {
+      const out = []
+      const walk = (nodes, depth) => {
+        for (const n of nodes || []) {
+          out.push({ id: n.id, name: n.name, depth, doc_count: n.doc_count || 0 })
+          walk(n.children, depth + 1)
+        }
       }
-      return Array.from(map.entries()).map(([type, items]) => ({ type, items }))
+      walk(this.folders, 0)
+      return out
+    },
+    // 侧栏导航：各文件夹计数 + 未归档
+    folderNav() {
+      const nav = this.flatFolders.map(f => ({
+        key: 'f' + f.id, name: f.name, depth: f.depth,
+        count: this.myNotes.filter(n => n.folder_id === f.id).length,
+      }))
+      const rootCount = this.myNotes.filter(n => !n.folder_id).length
+      if (rootCount > 0 || !nav.length) nav.push({ key: 'root', name: '未归档', depth: 0, count: rootCount })
+      return nav
+    },
+    // 主区文件夹分组：树顺序 + 未归档（有内容时）
+    folderGroups() {
+      const groups = this.flatFolders.map(f => ({
+        key: 'f' + f.id, name: f.name, depth: f.depth,
+        items: this.myNotes.filter(n => n.folder_id === f.id),
+      }))
+      const rootItems = this.myNotes.filter(n => !n.folder_id)
+      if (rootItems.length) groups.push({ key: 'root', name: '未归档', depth: 0, items: rootItems })
+      return groups
+    },
+    // 移入文件夹的选项：全部文件夹 + 未归档
+    moveOptions() {
+      const opts = this.flatFolders.map(f => ({ key: 'f' + f.id, id: f.id, name: f.name, depth: f.depth }))
+      opts.push({ key: 'root', id: null, name: '未归档（根目录）', depth: 0 })
+      return opts
+    },
+    // 继续写：未保存的本地草稿 + 最近编辑的 2 篇
+    resumeList() {
+      const list = []
+      if (this.localDraft && (this.localDraft.title || this.localDraft.content)) {
+        list.push({
+          key: 'local-draft', unsaved: true, docId: null,
+          title: this.localDraft.title || '未命名笔记',
+          meta: '未保存的草稿 · ' + this.fmtTime(this.localDraft.ts),
+        })
+      }
+      for (const n of this.myNotes.slice(0, 2)) {
+        if (list.length >= 2 && !this.localDraft) break
+        if (list.length >= 2) break
+        list.push({
+          key: 'doc-' + n.id, unsaved: false, docId: n.id,
+          title: n.title, meta: '上次编辑 · ' + this.fmtTime(n.updated_at),
+        })
+      }
+      return list.slice(0, 2)
+    },
+    recentNotes() {
+      return this.showAllRecent ? this.myNotes : this.myNotes.slice(0, this.recentLimit)
     },
   },
   methods: {
-    fmtLabel(f) { return ({ md: 'MD', pdf: 'PDF', ppt: 'PPT', pptx: 'PPTX', doc: 'WORD', docx: 'WORD', png: '图', jpg: '图', jpeg: '图', webp: '图', gif: '图', doodle: '手绘', text: '文本' }[f] || (f || 'MD').toUpperCase()) },
-    // 点击侧栏标签：高亮并滚动到主区域对应分区
-    scrollToSection(type) {
-      this.activeType = type
+    // 笔记正文首行（去 markdown 符号，截 90 字）
+    firstLine(n) {
+      const raw = (n.content || '').replace(/\r/g, '')
+      for (const line of raw.split('\n')) {
+        const t = line.replace(/[#>*`~|\-]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim()
+        if (t) return t.length > 90 ? t.slice(0, 90) + '…' : t
+      }
+      return '（空笔记）'
+    },
+    // 今天显示 HH:MM，否则 YYYY-MM-DD（数字时间戳也支持）
+    fmtTime(ts) {
+      if (!ts) return ''
+      let s = String(ts)
+      if (/^\d{10,}$/.test(s)) {
+        const d = new Date(Number(s))
+        const pad = (x) => String(x).padStart(2, '0')
+        s = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+      }
+      const d = new Date()
+      const pad = (x) => String(x).padStart(2, '0')
+      const today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+      if (s.slice(0, 10) === today) return '今天 ' + s.slice(11, 16)
+      return s.slice(0, 10)
+    },
+    folderName(fid) {
+      if (!fid) return '未归档'
+      const f = this.flatFolders.find(x => x.id === fid)
+      return f ? f.name : '未归档'
+    },
+    readLocalDraft() {
+      try {
+        const raw = localStorage.getItem('zhiyu_draft_new')
+        if (!raw) { this.localDraft = null; return }
+        const d = JSON.parse(raw)
+        this.localDraft = { title: d.title || '', content: d.content || '', ts: d.ts || 0 }
+      } catch (e) { this.localDraft = null }
+    },
+    resumeGo(r) {
+      if (r.unsaved || !r.docId) this.$router.push('/zhiyu/edit')
+      else this.$router.push('/zhiyu/edit/' + r.docId + '?from=study')
+    },
+    // 点击侧栏文件夹：高亮并滚动到主区域对应分组
+    scrollToFolder(key) {
+      this.activeFolder = key
       this.sideOpen = false // 移动端抽屉：点击目录后收起
       this.$nextTick(() => {
-        const el = this.$el.querySelector('.study-section[data-type="' + type + '"]')
+        const el = this.$el.querySelector('.folder-section[data-folder="' + key + '"]')
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
       })
+    },
+    toggleFolder(key) {
+      this.openFolders = { ...this.openFolders, [key]: !this.openFolders[key] }
     },
     async loadMyNotes() {
       this.loading = true
@@ -242,17 +448,60 @@ export default {
         const resp = await fetch('/api/docs?scope=mine&t=' + Date.now(), { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' })
         const data = await resp.json()
         this.myNotes = data || []
-        const types = {}
-        for (const n of (data || [])) types[n.type || '未分类'] = true
-        this.openTypes = types
-        if (!this.activeType && this.grouped.length) this.activeType = this.grouped[0].type
+        this.ensureOpenFolders()
       } catch (e) { /* 忽略 */ }
       this.loading = false
     },
-    toggleType(t) {
-      const s = { ...this.openTypes }
-      if (s[t]) delete s[t]; else s[t] = true
-      this.openTypes = s
+    // 文件夹分组默认全部展开（笔记/文件夹任一先到都补齐）
+    ensureOpenFolders() {
+      const open = { ...this.openFolders }
+      for (const g of this.folderGroups) if (!(g.key in open)) open[g.key] = true
+      this.openFolders = open
+    },
+    async loadFolders() {
+      try {
+        const res = await api.get('/folders')
+        this.folders = Array.isArray(res.data) ? res.data : []
+        this.ensureOpenFolders()
+      } catch (e) { /* 忽略 */ }
+    },
+    async createFolder() {
+      const name = this.newFolderName.trim()
+      if (!name) return
+      this.creatingFolder = true
+      try {
+        await api.post('/folders', { name })
+        this.newFolderName = ''
+        this.newFolderOpen = false
+        await this.loadFolders()
+        ElMessage.success('文件夹已创建')
+      } catch (e) {
+        ElMessage.error(e.response?.data?.error || '创建失败')
+      } finally {
+        this.creatingFolder = false
+      }
+    },
+    async loadFavorites() {
+      this.favLoading = true
+      try {
+        const uid = useAuthStore().user?.id
+        if (uid) {
+          const r = await api.get('/users/' + uid + '/favorites')
+          const list = Array.isArray(r.data) ? r.data : []
+          this.favSentences = list.slice(0, 5).map(d => ({
+            id: d.id, public_id: d.public_id, title: d.title, line: this.firstLine(d),
+          }))
+        }
+      } catch (e) { /* 忽略 */ }
+      this.favLoading = false
+    },
+    async loadReviewDue() {
+      this.reviewLoading = true
+      try {
+        const r = await api.get('/review/due')
+        this.reviewDue = (r.data.list || []).slice(0, 5)
+      } catch (e) { /* 忽略 */ }
+      this.reviewLoading = false
     },
     openNote(id) { this.$router.push('/zhiyu/notes/' + id) },
     // 阅览室：把书房的笔记放进去（引用），定点学习
@@ -272,6 +521,7 @@ export default {
       }
     },
     editNote(id) { this.$router.push('/zhiyu/edit/' + id + '?from=study') },
+    // 新建笔记：直接进空白编辑器，不预选文件夹；文件夹写完再归档
     newNote() { this.$router.push('/zhiyu/edit') },
     onPickFiles(e) {
       // 累积选择：多次点选追加而不是覆盖（避免先选 md 再选图片时 md 丢失）
@@ -398,13 +648,13 @@ export default {
       } catch (e) { /* 忽略 */ }
       this.aiBusy = false
     },
-    // ── 右键菜单（参照阅览室）：打开 / 编辑 / 删除 ──
+    // ── 右键菜单：打开 / 编辑 / 移入文件夹 / 删除 ──
     openCtxMenu(e, doc) {
       this.ctxMenu = { show: true, x: e.clientX, y: e.clientY, doc }
     },
     closeCtxMenu() { this.ctxMenu.show = false },
     closeCtxMenuGlobal(e) {
-      if (e.target.closest('.ctx-menu') || e.target.closest('.note-card') || e.target.closest('.type-item')) return
+      if (e.target.closest('.ctx-menu') || e.target.closest('.note-row') || e.target.closest('.resume-row')) return
       this.ctxMenu.show = false
     },
     ctxEdit() {
@@ -416,6 +666,29 @@ export default {
       const d = this.ctxMenu.doc
       this.closeCtxMenu()
       if (d) this.openNote(d.public_id || d.id)
+    },
+    openMoveModal(doc) {
+      this.closeCtxMenu()
+      if (!doc) return
+      this.moveTarget = doc
+      this.moveFolderId = doc.folder_id || null
+      this.moveOpen = true
+    },
+    async confirmMove() {
+      if (!this.moveTarget) return
+      this.moving = true
+      try {
+        await api.post('/docs/' + this.moveTarget.id + '/move', { folder_id: this.moveFolderId })
+        this.moveOpen = false
+        ElMessage.success('已移入' + this.folderName(this.moveFolderId))
+        await this.loadMyNotes()
+        await this.loadFolders()
+      } catch (e) {
+        ElMessage.error(e.response?.data?.error || '移动失败')
+      } finally {
+        this.moving = false
+        this.moveTarget = null
+      }
     },
     askDelete(doc) {
       this.delTarget = doc
@@ -440,7 +713,11 @@ export default {
   },
   mounted() {
     this.loadMyNotes()
+    this.loadFolders()
     this.loadRoom()
+    this.loadFavorites()
+    this.loadReviewDue()
+    this.readLocalDraft()
     this.$nextTick(() => {
       document.addEventListener('click', this.closeCtxMenuGlobal)
       window.addEventListener('blur', this.closeCtxMenu)
@@ -476,6 +753,7 @@ export default {
   padding: 20px 18px;
   height: calc(100vh - 60px); overflow-y: auto;
   position: sticky; top: 60px;
+  display: flex; flex-direction: column;
 }
 .study-page.collapsed .study-side {
   padding: 0; border-right: none; overflow: hidden;
@@ -503,73 +781,159 @@ export default {
 .side-title { flex: 1; font-size: 15px; font-weight: 800; color: var(--text1); }
 .side-count { font-size: 12px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
 .side-empty { color: var(--text2); font-size: 13px; padding: 20px 8px; text-align: center; }
-.side-group { margin-bottom: 4px; }
-.side-type { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 10px; cursor: pointer; color: var(--text2); transition: all .15s; }
+.side-new {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; padding: 10px 14px; margin-bottom: 14px;
+  border: none; border-radius: 12px; cursor: pointer;
+  background: var(--brand-1); color: #fff;
+  font-size: 14px; font-weight: 700;
+  transition: filter .15s;
+}
+.side-new:hover { filter: brightness(1.08); }
+.side-new .plus { font-size: 17px; line-height: 1; font-weight: 400; }
+.side-nav { flex: 1; min-height: 0; overflow-y: auto; }
+.side-group { margin-bottom: 2px; }
+.side-type { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 10px; cursor: pointer; color: var(--text2); transition: all .15s; }
 .side-type:hover { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
 .side-type.on { color: var(--brand-1); font-weight: 600; background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
-.type-caret { font-size: 10px; transition: transform .2s; }
-.type-caret.open { transform: rotate(90deg); }
-.type-name { flex: 1; font-size: 13.5px; }
+.side-type .app-ic { width: 15px; height: 15px; flex-shrink: 0; }
+.type-name { flex: 1; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .type-num { font-size: 11px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
-.type-items { padding-left: 18px; }
-.type-item { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--text2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.type-item:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 6%, transparent); }
-.ti-format { font-size: 11px; display: inline-flex; color: var(--text2); }
-.ti-format .app-ic { width: 12px; height: 12px; }
-.ti-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-foot {
+  display: flex; align-items: center; gap: 6px;
+  padding: 14px 10px 2px; margin-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px; color: var(--text2);
+}
+.side-foot .app-ic { width: 13px; height: 13px; }
+
+/* ── 主区 ── */
 .study-main { flex: 1; padding: 24px 56px 60px; min-width: 0; }
-.main-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
-.top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.main-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 8px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+.head-titles { display: flex; align-items: baseline; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.main-title { font-size: 22px; font-weight: 800; color: var(--text1); margin: 0; font-family: var(--font-display); }
+.private-mark {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 12px; color: var(--text2);
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px;
+  white-space: nowrap;
+}
+.private-mark .app-ic { width: 12px; height: 12px; }
+.main-sub { font-size: 12.5px; color: var(--text2); margin: 0; flex: 1 1 100%; order: 3; }
+.top-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .act-btn { padding: 9px 18px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; transition: all .2s; display: inline-flex; align-items: center; gap: 5px; }
 .act-btn .app-ic { width: 15px; height: 15px; }
-.act-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); transform: translateY(-1px); }
-.act-btn.primary { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); }
-.act-btn.ai { color: #fff; border-color: transparent; background: linear-gradient(120deg, #6366f1, #8b5cf6); }
-.top-links { display: flex; gap: 4px; }
-.link-btn { padding: 8px 16px; border-radius: 10px; cursor: pointer; color: var(--text2); text-decoration: none; font-size: 13.5px; transition: all .15s; }
-.link-btn:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
-.main-head { margin-bottom: 18px; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
-.main-title { font-size: 22px; font-weight: 800; color: var(--text1); margin: 0 0 6px; flex: 1 1 100%; }
-.main-sub { font-size: 12.5px; color: var(--text2); }
-/* 标题右侧链接（关注/私信/商城）：仅移动端显示，桌面隐藏 */
-.head-links { display: none; }
-.main-empty { padding: 60px 0; text-align: center; color: var(--text2); }
-.study-section { margin-bottom: 34px; scroll-margin-top: 130px; }
-.section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.section-type { font-size: 16px; font-weight: 800; color: var(--text1); margin: 0; }
+.act-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.act-btn.primary { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: 700; }
+.act-btn.primary:hover { filter: brightness(1.08); color: #fff; }
+.act-btn .plus { font-size: 16px; line-height: 1; font-weight: 400; }
+
+/* ── 工作台分区 ── */
+.wb-section { margin-bottom: 30px; }
+.section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.section-title { font-size: 16px; font-weight: 800; color: var(--text1); margin: 0; font-family: var(--font-display); }
 .section-num { font-size: 12px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
-.note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.note-card { padding: 16px 18px; border-radius: 16px; cursor: pointer; background: var(--bg-soft); border: 1px solid var(--border); transition: all .2s; }
-.note-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); box-shadow: var(--shadow-1); }
-.card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-.fmt-badge, .vis-badge, .pin-badge, .coin-badge, .pv-badge { font-size: 10.5px; padding: 1px 8px; border-radius: 999px; }
-.fmt-badge { color: #64748b; background: #e2e8f0; }
-.fmt-pdf { color: #dc2626; background: #fee2e2; }
-.fmt-ppt { color: #d97706; background: #fef3c7; }
-.fmt-doc { color: #2563eb; background: #dbeafe; }
-.fmt-png, .fmt-jpg { color: #059669; background: #d1fae5; }
-.vis-badge { color: #64748b; background: #e2e8f0; }
-.vis-badge.pub { color: #059669; background: #d1fae5; }
-.pin-badge { color: #d97706; background: #fef3c7; display: inline-flex; align-items: center; }
-.pin-badge .app-ic { width: 11px; height: 11px; }
-.coin-badge { color: #b45309; background: #fde68a; }
-.pv-badge { color: #7c3aed; background: #ede9fe; }
-.card-title { font-size: 15px; font-weight: 700; color: var(--text1); margin: 0 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-preview { font-size: 12.5px; color: var(--text2); margin: 0 0 12px; height: 36px; overflow: hidden; }
-.card-foot { display: flex; align-items: center; justify-content: space-between; }
-.card-time { font-size: 11.5px; color: var(--text2); }
-.card-edit { font-size: 12px; color: var(--brand-1); font-weight: 600; }
-.card-room {
-  font-size: 11.5px; color: var(--text2); border: 1px solid var(--border);
-  border-radius: 999px; padding: 2px 10px; cursor: pointer; white-space: nowrap;
-  transition: all .15s; display: inline-flex; align-items: center; gap: 4px;
+.mini-btn {
+  margin-left: auto; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 12.5px;
 }
-.card-room .app-ic { width: 12px; height: 12px; }
-.card-room:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
-.card-room.in { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.mini-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.more-link { margin-left: auto; font-size: 12.5px; color: var(--brand-1); text-decoration: none; white-space: nowrap; }
+.list-empty { padding: 26px 0; text-align: center; color: var(--text2); font-size: 13px; line-height: 1.9; }
+.empty-hint { font-size: 11.5px; opacity: .8; }
+.section-hint { font-size: 11.5px; color: var(--text2); opacity: .85; margin: 10px 0 0; }
+
+/* 继续写 */
+.resume-list { border-top: 1px solid var(--border); }
+.resume-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 4px; cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.resume-row:hover .resume-title { color: var(--brand-1); }
+.resume-info { flex: 1; min-width: 0; }
+.resume-title { font-size: 15px; font-weight: 700; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unsaved-tag {
+  font-size: 10.5px; font-weight: 600; color: var(--brand-1);
+  background: color-mix(in srgb, var(--brand-1) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent);
+  padding: 1px 7px; border-radius: 999px; margin-left: 8px; vertical-align: middle; white-space: nowrap;
+}
+.resume-meta { font-size: 12px; color: var(--text2); margin-top: 3px; }
+.resume-go { font-size: 13px; color: var(--brand-1); font-weight: 600; white-space: nowrap; }
+
+/* 笔记行（细线分隔，无卡片） */
+.note-list { border-top: 1px solid var(--border); }
+.note-row {
+  display: flex; align-items: flex-start; gap: 16px;
+  padding: 14px 4px; cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.note-row:hover .row-title { color: var(--brand-1); }
+.row-main { flex: 1; min-width: 0; }
+.row-title { font-size: 15px; font-weight: 700; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pub-badge {
+  font-size: 10.5px; font-weight: 600; color: var(--brand-1);
+  background: color-mix(in srgb, var(--brand-1) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent);
+  padding: 1px 7px; border-radius: 999px; margin-left: 8px; vertical-align: middle; white-space: nowrap;
+}
+.from-square { font-size: 10px; color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px 6px; border-radius: 999px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
+.row-preview { font-size: 12.5px; color: var(--text2); margin: 5px 0 0; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-meta { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--text2); margin-top: 6px; }
+.row-folder { display: inline-flex; align-items: center; gap: 4px; }
+.row-folder .app-ic { width: 12px; height: 12px; }
+.row-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding-top: 2px; }
+.row-act {
+  padding: 5px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid transparent; background: transparent; color: var(--text2);
+  font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+}
+.row-act .app-ic { width: 13px; height: 13px; }
+.row-act:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.row-act.strong { color: var(--brand-1); font-weight: 600; }
+.note-row.compact { padding: 10px 4px; }
+.note-row.compact .row-preview { display: none; }
+.more-btn {
+  display: block; margin: 14px auto 0; padding: 8px 20px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13px;
+}
+.more-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+
+/* 文件夹分组 */
+.new-folder-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.folder-section { margin-bottom: 6px; scroll-margin-top: 130px; }
+.folder-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 4px; cursor: pointer; border-bottom: 1px solid var(--border);
+}
+.folder-head:hover .folder-name { color: var(--brand-1); }
+.folder-caret { font-size: 10px; color: var(--text2); transition: transform .2s; width: 12px; text-align: center; }
+.folder-caret.open { transform: rotate(90deg); }
+.folder-head .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
+.folder-name { flex: 1; font-size: 14.5px; font-weight: 700; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-count { font-size: 11.5px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 1px 9px; border-radius: 999px; }
+.folder-items { padding-left: 24px; }
+.folder-empty { padding: 14px 4px; font-size: 12.5px; color: var(--text2); border-bottom: 1px solid var(--border); }
+
+/* 底部两栏 */
+.wb-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+.wb-bottom .wb-section { margin-bottom: 0; }
+.sentence-list, .review-list { border-top: 1px solid var(--border); }
+.sentence-row { padding: 12px 4px; cursor: pointer; border-bottom: 1px solid var(--border); }
+.sentence-row:hover .sentence-text { color: var(--brand-1); }
+.sentence-text { font-size: 13.5px; line-height: 1.7; color: var(--text1); margin: 0 0 4px; font-family: var(--font-display); }
+.sentence-src { font-size: 11.5px; color: var(--text2); text-align: right; }
+.review-row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; cursor: pointer; border-bottom: 1px solid var(--border); }
+.review-row:hover .review-title { color: var(--brand-1); }
+.review-info { flex: 1; min-width: 0; }
+.review-title { font-size: 14px; font-weight: 700; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-meta { font-size: 11.5px; color: var(--text2); margin-top: 3px; }
+.review-go { font-size: 12.5px; color: var(--brand-1); font-weight: 600; white-space: nowrap; }
+
+/* 弹窗与右键菜单 */
 .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; }
 .modal { width: 460px; max-width: 92vw; max-height: 86vh; overflow-y: auto; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 18px; padding: 26px 28px; }
-/* 移动端：弹窗收小 */
 @media (max-width: 560px) {
   .modal { max-width: 86vw; padding: 18px 16px; border-radius: 14px; }
 }
@@ -585,21 +949,21 @@ export default {
 .modal-input { flex: 1; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13.5px; }
 .modal-input.w60 { width: 70px; flex: none; }
 .modal-input:disabled { opacity: .5; cursor: not-allowed; }
-/* 价格负数错误提示（登录框同款红色） */
 .input-err { border-color: var(--danger, #e5484d) !important; }
 .price-err { font-size: 12px; color: var(--danger, #e5484d); font-weight: 600; flex-shrink: 0; }
-/* 公开/私密下拉：跟随深色主题（含展开的选项列表），星空背景下不再是白色 */
 .vis-select { flex: 1; min-width: 0; }
 html[data-theme="starlight"] .vis-select {
   background: #232b3d;
   border-color: rgba(255, 255, 255, .14);
   color: #e8ecf8;
-  color-scheme: dark; /* 原生下拉选项列表也按暗色渲染 */
+  color-scheme: dark;
 }
 .hint { font-size: 11.5px; color: var(--text2); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .modal-btn { padding: 9px 22px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; }
-.modal-btn.primary { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); }
+.modal-btn.primary { color: #fff; border-color: transparent; background: var(--brand-1); }
+.modal-btn.primary:hover { filter: brightness(1.08); }
+.modal-btn.primary:disabled { opacity: .5; cursor: not-allowed; }
 .modal-btn.ghost:hover { color: var(--brand-1); }
 .modal-btn.danger { color: #fff; border-color: transparent; background: var(--danger, #e45); }
 .modal-btn.danger:hover { filter: brightness(1.08); }
@@ -613,6 +977,15 @@ html[data-theme="starlight"] .vis-select {
 .modal-title .app-ic, .modal h3 .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .modal h3 { display: flex; align-items: center; gap: 6px; }
 .modal-desc { font-size: 13.5px; line-height: 1.8; color: var(--text2); margin: 0 0 4px; }
+.move-list { max-height: 300px; overflow-y: auto; margin: 12px 0 4px; border-top: 1px solid var(--border); }
+.move-opt {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  padding: 10px 14px; border: none; border-bottom: 1px solid var(--border);
+  background: transparent; font-size: 13.5px; color: var(--text1); cursor: pointer;
+}
+.move-opt .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
+.move-opt:hover { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
+.move-opt.on { color: var(--brand-1); font-weight: 700; background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .ctx-menu {
   position: fixed; z-index: 300; min-width: 150px;
   background: var(--bg-soft); border: 1px solid var(--border);
@@ -654,7 +1027,7 @@ html[data-theme="starlight"] .vis-select {
 @media (max-width: 860px) {
   .study-page { grid-template-columns: 1fr; }
   .study-page.collapsed { grid-template-columns: 1fr; }
-  /* 侧边栏变抽屉：默认滑出屏幕外，点 ☰ 打开（像 docs 的收起）；毛玻璃半透明 */
+  /* 侧边栏变抽屉：默认滑出屏幕外，点 ☰ 打开；毛玻璃半透明 */
   .study-side {
     position: fixed; left: 0; top: 60px; bottom: 0; z-index: 120;
     width: 260px; max-width: 82vw;
@@ -674,25 +1047,13 @@ html[data-theme="starlight"] .vis-select {
   /* 抽屉打开时：隐藏浮层按钮，改用标题行内的同款关闭按钮（并排不挡字） */
   .study-page.side-open .sb-open { display: none; }
   .study-page.side-open .sb-inline { display: inline-flex; }
-  /* 关注/私信/商城移到「我的书房」标题右侧；原 main-top 里的隐藏 */
-  .main-top .top-links { display: none; }
-  /* 移动端头部：两行 —— 左上标题，右上小字，右下三个链接 */
-  .main-head {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    grid-template-areas:
-      "title sub"
-      ".     links";
-    align-items: center;
-    column-gap: 12px;
-    row-gap: 8px;
-  }
-  .main-title { grid-area: title; flex: none; margin: 0; }
-  .main-sub { grid-area: sub; justify-self: end; text-align: right; }
-  .head-links { display: flex; grid-area: links; justify-self: end; align-items: center; }
-  .head-links .link-btn { padding: 6px 12px; font-size: 12.5px; }
-  .note-grid { grid-template-columns: 1fr; }
+  .study-main { padding: 20px 16px 60px; }
+  .main-head { gap: 8px 12px; }
+  .top-actions { margin-left: 0; width: 100%; }
+  .act-btn.primary { flex: 1; justify-content: center; }
+  .wb-bottom { grid-template-columns: 1fr; gap: 0; }
+  .wb-bottom .wb-section { margin-bottom: 30px; }
+  .row-acts { flex-direction: column; align-items: flex-end; gap: 2px; }
+  .folder-items { padding-left: 12px; }
 }
-
-.from-square { font-size: 10px; color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px 6px; border-radius: 999px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
 </style>

@@ -73,6 +73,23 @@ const heatColor = (lvl) => ['var(--btn-bg)', '#9be9a8', '#40c463', '#30a14e', '#
 const editOpen = ref(false)
 const editForm = ref({ nickname: '', bio: '', interests: '' })
 
+// 我的枢纽计数：笔记（profile 已有 total_notes/public_notes）、文件夹数、连续复习天数
+// —— 均来自已有接口，不新增后端；任一失败就只显示能拿到的一段，不编数据
+const folderCount = ref(null)
+const streak = ref(null)
+const notesCount = computed(() => profile.value?.total_notes ?? profile.value?.public_notes ?? 0)
+const loadHubCounts = async () => {
+  try {
+    const r = await api.get('/folders')
+    const countNodes = (nodes) => (nodes || []).reduce((s, n) => s + 1 + countNodes(n.children), 0)
+    folderCount.value = countNodes(r.data)
+  } catch (e) { /* 忽略：不显示文件夹数 */ }
+  try {
+    const r = await api.get('/review/stats')
+    streak.value = r.data.streak ?? null
+  } catch (e) { /* 忽略：不显示连续天数 */ }
+}
+
 const loadProfile = async () => {
   loading.value = true
   notFound.value = false
@@ -92,6 +109,7 @@ const loadProfile = async () => {
     await Promise.all(tabs.map(loadTab))
     loadHeatmap()
     loadFollowSide()
+    if (isMe.value) loadHubCounts()
   } catch (e) {
     if (e.response?.status === 404) notFound.value = true
     else notFound.value = true // 其它错误同样进入错误态，避免渲染空 profile
@@ -272,6 +290,8 @@ onMounted(loadProfile)
 // 同一组件内路由参数变化（user/xxx -> user/yyy）时重新加载，否则页面停留旧用户数据
 watch(() => route.params.key, () => {
   resolvedId.value = null
+  folderCount.value = null
+  streak.value = null
   loading.value = true
   heatmap.value = []
   loadProfile()
@@ -283,10 +303,10 @@ watch(() => route.params.key, () => {
     <div v-if="loading" class="center">加载中…</div>
     <div v-else-if="notFound || !profile" class="center">用户不存在或加载失败</div>
 
-    <div v-else class="profile-wrap">
+    <div v-else class="profile-wrap" :class="{ 'is-me': isMe }">
       <div class="profile-main-col">
-      <!-- 资料卡 -->
-      <div class="profile-card">
+      <!-- 资料卡（自己主页 = 枢纽头：头像 + 名字 + 徽章 + 一行计数；他人主页保持原样） -->
+      <div class="profile-card" :class="{ 'is-me': isMe }">
         <div v-if="profile.cover" class="profile-bg" :style="{ backgroundImage: 'url(' + profile.cover + ')' }"></div>
         <div class="cover" :class="{ 'has-cover': profile.cover }">
           <button v-if="isMe" class="cover-edit" @click="bgOpen = true; loadCovers()"><AppIcon name="image" /> 背景</button>
@@ -314,28 +334,40 @@ watch(() => route.params.key, () => {
           <div v-if="isMe" class="my-id" data-tip="点击复制我的 ID" @click="copyId">ID: {{ profile.username }} <AppIcon name="copy" /></div>
           <p v-if="profile.bio" class="bio">{{ profile.bio }}</p>
           <p v-if="profile.interests" class="interests"><AppIcon name="target" /> {{ profile.interests }}</p>
-          <div class="stats-row">
-            <div v-if="isMe" class="stat clickable" @click="openFollowList('following')"><b>{{ profile.following_count }}</b><span>关注</span></div>
-            <div v-if="isMe" class="stat clickable" @click="openFollowList('followers')"><b>{{ profile.followers_count }}</b><span>粉丝</span></div>
+          <!-- 自己主页：一行计数（笔记 · 文件夹 · 连续复习天数），其余统计收进下方 -->
+          <div v-if="isMe" class="counts-line">
+            <span><b>{{ notesCount }}</b> 篇笔记</span>
+            <span v-if="folderCount !== null"><b>{{ folderCount }}</b> 个文件夹</span>
+            <span v-if="streak !== null"><b>{{ streak }}</b> 天连续复习</span>
+          </div>
+          <div v-else class="stats-row">
             <div class="stat"><b>{{ profile.public_notes }}</b><span>笔记</span></div>
             <div class="stat"><b>{{ profile.received_likes }}</b><span>获赞</span></div>
             <div class="stat"><b>{{ profile.points }}</b><span>知屿币</span></div>
             <div class="stat"><b>{{ fmtSeconds(profile.read_seconds) }}</b><span>阅读</span></div>
           </div>
-      <!-- 编辑资料/设置（自己主页）：主按钮一行，次级入口用小字文字链接
-           （与 Admin.vue 的 top-links 同款层级，避免一排扁平按钮被挤变形） -->
+      <!-- 自己主页：只留一个安静的「编辑资料」文字入口；设置等收进下方枢纽菜单 -->
       <div v-if="isMe" class="profile-actions-me">
-        <div class="pam-main">
-          <button class="p-btn" @click="editOpen = true"><AppIcon name="pen" /> 编辑资料</button>
-          <button class="p-btn" @click="goSettings"><AppIcon name="settings" /> 设置</button>
-        </div>
-        <div class="pam-links">
-          <button class="p-link" @click="$router.push('/zhiyu/user/stats')"><AppIcon name="chart" /> 学习统计</button>
-          <button class="p-link" @click="$router.push('/zhiyu/docs')"><AppIcon name="book-open" /> 阅览室</button>
-          <button class="p-link" @click="$router.push('/zhiyu/user/favorites')"><AppIcon name="star" /> 收藏</button>
-        </div>
+        <button class="p-link" @click="editOpen = true"><AppIcon name="pen" /> 编辑资料</button>
       </div>
         </div>
+      </div>
+
+      <!-- 我的枢纽：仅自己主页可见，紧跟身份区 -->
+      <div v-if="isOwnPage" class="hub-card">
+        <button class="hub-row" @click="router.push('/zhiyu/admin')"><AppIcon name="book" /><span class="hub-label">书房</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/messages')"><AppIcon name="chat" /><span class="hub-label">私信</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/activity')"><AppIcon name="refresh" /><span class="hub-label">修改记录</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/mall')"><AppIcon name="bag" /><span class="hub-label">商城</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/settings')"><AppIcon name="settings" /><span class="hub-label">设置</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="emitCapture"><AppIcon name="pen" /><span class="hub-label">采集</span><span class="hub-chev">›</span></button>
+        <button v-if="isAdminUser" class="hub-row" @click="router.push('/zhiyu/admin-panel')"><AppIcon name="user" /><span class="hub-label">管理后台</span><span class="hub-chev">›</span></button>
+      </div>
+      <!-- 枢纽次级入口：学习统计 / 收藏 / 阅览室（原 pam-links，保留可达） -->
+      <div v-if="isMe" class="hub-sub">
+        <button class="p-link" @click="$router.push('/zhiyu/user/stats')"><AppIcon name="chart" /> 学习统计</button>
+        <button class="p-link" @click="$router.push('/zhiyu/user/favorites')"><AppIcon name="star" /> 收藏</button>
+        <button class="p-link" @click="$router.push('/zhiyu/docs')"><AppIcon name="book-open" /> 阅览室</button>
       </div>
 
 
@@ -380,18 +412,6 @@ watch(() => route.params.key, () => {
             <span><AppIcon name="chat" /> {{ n.comments_count }}</span>
           </div>
         </div>
-      </div>
-
-      <!-- 我的枢纽：仅自己主页可见 -->
-      <div v-if="isOwnPage" class="hub-card">
-        <h3 class="hub-title">快捷入口</h3>
-        <button class="hub-row" @click="router.push('/zhiyu/admin')"><AppIcon name="book" /><span class="hub-label">书房</span><span class="hub-chev">›</span></button>
-        <button class="hub-row" @click="router.push('/zhiyu/messages')"><AppIcon name="chat" /><span class="hub-label">私信</span><span class="hub-chev">›</span></button>
-        <button class="hub-row" @click="router.push('/zhiyu/activity')"><AppIcon name="refresh" /><span class="hub-label">修改记录</span><span class="hub-chev">›</span></button>
-        <button class="hub-row" @click="router.push('/zhiyu/mall')"><AppIcon name="bag" /><span class="hub-label">商城</span><span class="hub-chev">›</span></button>
-        <button class="hub-row" @click="router.push('/zhiyu/settings')"><AppIcon name="settings" /><span class="hub-label">设置</span><span class="hub-chev">›</span></button>
-        <button class="hub-row" @click="emitCapture"><AppIcon name="pen" /><span class="hub-label">采集</span><span class="hub-chev">›</span></button>
-        <button v-if="isAdminUser" class="hub-row" @click="router.push('/zhiyu/admin-panel')"><AppIcon name="user" /><span class="hub-label">管理后台</span><span class="hub-chev">›</span></button>
       </div>
       </div>
 
@@ -764,6 +784,23 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
 .hub-row:hover .hub-label { color: var(--brand-1); }
 .hub-label { flex: 1; min-width: 0; }
 .hub-chev { color: var(--text2); font-size: 16px; flex-shrink: 0; }
+
+/* ── 自己主页（枢纽形态）：扁平纸面，去渐变、去阴影 ──
+   全部挂在 .is-me 下，他人主页的样式与结构不受影响 */
+.profile-card.is-me { box-shadow: none; border-radius: 18px; margin-bottom: 0; }
+.profile-card.is-me .cover { background: var(--bg-soft); }
+.profile-card.is-me .cover.has-cover { background: none; }
+.profile-card.is-me .profile-main { background: transparent; }
+.profile-card.is-me .avatar-big { background: var(--bg-soft); color: var(--text1); }
+.counts-line {
+  display: flex; flex-wrap: wrap; align-items: baseline;
+  margin: 14px 0 4px; font-size: 13px; color: var(--text2);
+}
+.counts-line b { font-size: 15px; color: var(--text1); font-weight: 700; margin-right: 2px; font-variant-numeric: tabular-nums; }
+.counts-line span + span::before { content: '·'; margin: 0 12px; color: var(--text2); }
+.profile-card.is-me .profile-actions-me { margin: 10px 0 0; }
+.hub-card { box-shadow: none; padding: 6px 20px 8px; }
+.hub-sub { display: flex; flex-wrap: wrap; gap: 18px; padding: 2px 6px 0; }
 .bio { color: var(--text2); font-size: 14px; margin: 4px 0; }
 .interests { color: var(--text2); font-size: 13px; margin: 4px 0; display: flex; align-items: center; gap: 5px; }
 .interests .app-ic { width: 14px; height: 14px; }

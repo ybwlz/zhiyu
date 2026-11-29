@@ -11,6 +11,7 @@ import alerts from 'markdown-it-github-alerts'
 import mdImgSize from '@/utils/mdImgSize.js'
 import anchor from 'markdown-it-anchor'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { ChatLineSquare } from '@element-plus/icons-vue'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import ImageViewer from '@/components/ImageViewer.vue'
@@ -393,7 +394,7 @@ const collectOutline = () => {
   const mb = document.querySelector('.markdown-body')
   const hs = mb ? [...mb.querySelectorAll('h1, h2, h3')] : []
   // 同时缓存标题位置，滚动时不再逐个 getBoundingClientRect（避免强制同步布局卡顿）
-  outline.value = hs.map(h => ({ id: h.id, title: h.innerText.trim().slice(0, 40), level: Number(h.tagName[1]), top: h.getBoundingClientRect().top + window.scrollY }))
+  outline.value = hs.map(h => ({ id: h.id, title: h.innerText.replace(/^§\s*/, '').trim().slice(0, 40), level: Number(h.tagName[1]), top: h.getBoundingClientRect().top + window.scrollY }))
 }
 const scrollToHeading = (id) => {
   const el = document.getElementById(id)
@@ -403,6 +404,85 @@ const scrollToHeading = (id) => {
     outlineOpen.value = false
   }
 }
+
+// ── 底部进度条：点按 / 拖动跳转 ──
+const trackRef = ref(null)
+let seeking = false
+const seekToEvent = (e) => {
+  const track = trackRef.value
+  if (!track) return
+  const rect = track.getBoundingClientRect()
+  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+  const h = document.documentElement.scrollHeight - window.innerHeight
+  window.scrollTo({ top: Math.round(h * ratio), behavior: seeking ? 'instant' : 'smooth' })
+}
+const onTrackDown = (e) => {
+  seeking = true
+  try { e.currentTarget.setPointerCapture(e.pointerId) } catch (err) {}
+  seekToEvent(e)
+}
+const onTrackMove = (e) => { if (seeking) seekToEvent(e) }
+const onTrackUp = () => { seeking = false; saveProgress() }
+
+// ── 正文内搜索：把命中包成 <mark>，上下切换跳转；关闭时拆掉标记 ──
+const clearSearchMarks = () => {
+  const mb = document.querySelector('.reader-md')
+  if (!mb) return
+  mb.querySelectorAll('mark.rd-find').forEach((m) => {
+    const p = m.parentNode
+    if (!p) return
+    p.replaceChild(document.createTextNode(m.textContent), m)
+    p.normalize()
+  })
+  searchMarks.value = []
+  searchIdx.value = -1
+}
+const jumpToMatch = (i) => {
+  const marks = searchMarks.value
+  if (!marks.length) return
+  searchIdx.value = ((i % marks.length) + marks.length) % marks.length
+  marks.forEach((m, j) => m.classList.toggle('on', j === searchIdx.value))
+  marks[searchIdx.value].scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+const runSearch = () => {
+  clearSearchMarks()
+  const q = (searchQuery.value || '').trim()
+  if (!q) return
+  const mb = document.querySelector('.reader-md')
+  if (!mb) return
+  const lower = q.toLowerCase()
+  const walker = document.createTreeWalker(mb, NodeFilter.SHOW_TEXT)
+  const nodes = []
+  while (walker.nextNode()) {
+    const n = walker.currentNode
+    if (!n.nodeValue || !n.nodeValue.toLowerCase().includes(lower)) continue
+    if (n.parentElement && n.parentElement.closest('mjx-container')) continue
+    nodes.push(n)
+  }
+  for (const node of nodes) {
+    const frag = document.createDocumentFragment()
+    let rest = node.nodeValue
+    while (true) {
+      const i = rest.toLowerCase().indexOf(lower)
+      if (i === -1) { if (rest) frag.appendChild(document.createTextNode(rest)); break }
+      if (i > 0) frag.appendChild(document.createTextNode(rest.slice(0, i)))
+      const m = document.createElement('mark')
+      m.className = 'rd-find'
+      m.textContent = rest.slice(i, i + q.length)
+      frag.appendChild(m)
+      searchMarks.value.push(m)
+      rest = rest.slice(i + q.length)
+    }
+    node.parentNode.replaceChild(frag, node)
+  }
+  if (searchMarks.value.length) jumpToMatch(0)
+}
+let searchTimer = null
+const onSearchInput = () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(runSearch, 300)
+}
+const closeSearch = () => { searchOpen.value = false; searchQuery.value = ''; clearSearchMarks() }
 const readProgress = ref(0)
 const onScrollProgress = () => {
   const h = document.documentElement.scrollHeight - window.innerHeight
@@ -417,6 +497,61 @@ const onScrollOutline = () => {
   }
   activeId.value = cur
 }
+// ── 当前章节 + 本章剩余时间 ──
+//    当前章节 = 滚动位置所在的最近 h2/h3（无标题时用全文）；剩余分钟 = 本章剩余字数 / 400 字每分钟。
+const currentChapter = computed(() => {
+  const h = outline.value.find(o => o.id === activeId.value)
+  return h ? h.title : (doc.value?.title || '')
+})
+const remainMin = computed(() => {
+  // 依赖 readProgress：滚动时重新计算，否则 computed 不会跟随滚动更新
+  void readProgress.value
+  const total = (doc.value?.content || '').replace(/\s/g, '').length
+  if (!total) return 0
+  const h = document.documentElement.scrollHeight - window.innerHeight
+  if (h <= 0) return Math.max(1, Math.round(total / 400))
+  // 本章范围：当前标题 top → 下一标题 top（无下一标题则到文末）
+  const idx = outline.value.findIndex(o => o.id === activeId.value)
+  const end = idx >= 0 && outline.value[idx + 1] ? outline.value[idx + 1].top : document.documentElement.scrollHeight
+  const left = Math.max(0, end - (window.scrollY + window.innerHeight * 0.5))
+  // 本章剩余字数 ≈ 全文字数 × 本章剩余高度占全文高度的比例
+  const remainChars = Math.round(total * (left / document.documentElement.scrollHeight))
+  return Math.max(0, Math.round(remainChars / 400))
+})
+const remainText = computed(() => {
+  if (!outline.value.length) return remainMin.value > 0 ? `还剩约 ${remainMin.value} 分钟` : '即将读完'
+  return remainMin.value > 0 ? `本章还剩约 ${remainMin.value} 分钟` : '本章即将读完'
+})
+
+// ── 阅读进度本地存取（供阅览室「正在读」用：zhiyu_progress_<docId>） ──
+//    后端 read_logs 只有累计秒数、无按篇查询接口，所以进度只存本地；换设备不带走。
+const progressKey = () => 'zhiyu_progress_' + docId.value
+const saveProgress = () => {
+  if (!docId.value || !doc.value) return
+  try {
+    localStorage.setItem(progressKey(), JSON.stringify({
+      pct: readProgress.value,
+      heading: currentChapter.value,
+      y: window.scrollY,
+      ts: Date.now(),
+    }))
+  } catch (e) { /* 忽略 */ }
+}
+let saveTimer = null
+const saveProgressThrottled = () => {
+  if (saveTimer) return
+  saveTimer = setTimeout(() => { saveTimer = null; saveProgress() }, 3000)
+}
+const restoreProgress = () => {
+  if (route.query.focus === 'comment') return
+  try {
+    const p = JSON.parse(localStorage.getItem(progressKey()) || 'null')
+    if (!p || typeof p.pct !== 'number' || p.pct < 2 || p.pct > 97) return
+    const h = document.documentElement.scrollHeight - window.innerHeight
+    if (h > 0) window.scrollTo({ top: Math.round(h * p.pct / 100), behavior: 'instant' })
+  } catch (e) { /* 忽略 */ }
+}
+
 // 滚动处理统一 rAF 节流：一次滚动帧内只执行一次，避免高频 getBoundingClientRect 卡顿
 let scrollRaf = 0
 const onScroll = () => {
@@ -425,6 +560,7 @@ const onScroll = () => {
     scrollRaf = 0
     onScrollProgress()
     onScrollOutline()
+    saveProgressThrottled()
   })
 }
 const outlineWatch = watch(rendered, () => {
@@ -443,12 +579,86 @@ watch(() => route.params.key, () => {
   prevNote.value = null
   nextNote.value = null
   summaryOpen.value = false
+  closeSearch()
+  toolbarVisible.value = false
+  typesetOpen.value = false
+  outlineOpen.value = false
+  bookmarked.value = false
+  readProgress.value = 0
+  activeId.value = ''
+  reported.value = 0
+  readStart.value = Date.now()
   load()
 })
-const immersive = ref(false)
-const toggleImmersive = () => {
-  immersive.value = !immersive.value
-  document.body.classList.toggle('immersive', immersive.value)
+// ── 全屏阅读器 UI（微信读书式）：点正文中央呼出工具栏，Esc / ← 回阅览室 ──
+//    工具栏与底部进度条同显同隐；大纲是左侧滑出抽屉；排版 / 搜索是工具栏下的面板。
+const toolbarVisible = ref(false)
+const typesetOpen = ref(false)
+const searchOpen = ref(false)
+const searchQuery = ref('')
+const searchMarks = ref([])
+const searchIdx = ref(-1)
+const hintVisible = ref(false)
+let hintTimer = null
+
+// 排版：字号 / 行距，存本地（zhiyu_reader_typeset），只影响本阅读器正文
+const typeset = ref({ fs: 15.5, lh: 2 })
+try {
+  const saved = JSON.parse(localStorage.getItem('zhiyu_reader_typeset') || 'null')
+  if (saved && typeof saved.fs === 'number') typeset.value = { fs: saved.fs, lh: saved.lh || 2 }
+} catch (e) { /* 忽略 */ }
+const mdStyle = computed(() => ({ fontSize: typeset.value.fs + 'px', lineHeight: typeset.value.lh }))
+const setFontSize = (fs) => {
+  typeset.value.fs = Math.min(19, Math.max(13.5, fs))
+  try { localStorage.setItem('zhiyu_reader_typeset', JSON.stringify(typeset.value)) } catch (e) {}
+}
+const setLineHeight = (lh) => {
+  typeset.value.lh = lh
+  try { localStorage.setItem('zhiyu_reader_typeset', JSON.stringify(typeset.value)) } catch (e) {}
+}
+
+// 书签：存本地（zhiyu_bookmarks，docId → { heading, pct, ts }）。
+// 后端没有书签接口，书签只留在这台设备上。
+const bookmarked = ref(false)
+const loadBookmark = () => {
+  try {
+    const all = JSON.parse(localStorage.getItem('zhiyu_bookmarks') || '{}')
+    bookmarked.value = !!all[docId.value]
+  } catch (e) { bookmarked.value = false }
+}
+const toggleBookmark = () => {
+  let all = {}
+  try { all = JSON.parse(localStorage.getItem('zhiyu_bookmarks') || '{}') } catch (e) {}
+  if (all[docId.value]) {
+    delete all[docId.value]
+    bookmarked.value = false
+    ElMessage.info('已取消书签')
+  } else {
+    all[docId.value] = { heading: currentChapter.value, pct: readProgress.value, ts: Date.now() }
+    bookmarked.value = true
+    ElMessage.success('已加入书签')
+  }
+  try { localStorage.setItem('zhiyu_bookmarks', JSON.stringify(all)) } catch (e) {}
+}
+
+const closePanels = () => { typesetOpen.value = false; searchOpen.value = false; outlineOpen.value = false }
+const exitReader = () => { router.push('/zhiyu/docs') }
+const onKeyDown = (e) => {
+  if (e.key !== 'Escape') return
+  if (typesetOpen.value || searchOpen.value || outlineOpen.value) { closePanels(); return }
+  // 正在输入框里打字时按 Esc 不退出（避免写评论时误触回阅览室）
+  const t = e.target
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+  exitReader()
+}
+// 正文中央轻点呼出 / 收起工具栏：选了文字、点了链接/按钮/图片/代码操作时不触发
+const onReaderTap = (e) => {
+  const t = e.target
+  if (t.closest('a, button, input, img, .code-group-tab, .copy-code-btn, mark, .ann-block, summary')) return
+  const sel = window.getSelection()
+  if (sel && sel.toString().trim()) return
+  toolbarVisible.value = !toolbarVisible.value
+  if (!toolbarVisible.value) closePanels()
 }
 
 // 全局 AI 助手「写评论」动作 → 填评论框
@@ -501,6 +711,9 @@ const load = async () => {
   loadAuthor()
   loadRating()
   loadNeighbors()
+  loadBookmark()
+  // 回到上次读到的位置（本地进度，见 restoreProgress）
+  setTimeout(restoreProgress, 350)
   // 通知跳转：?focus=comment 时定位到评论区
   if (route.query.focus === 'comment') {
     await nextTick()
@@ -524,20 +737,32 @@ onMounted(() => {
   load()
   readTimer = setInterval(reportRead, 60000)
   window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('keydown', onKeyDown)
   window.addEventListener('zhiyu:ai-comment', onAiComment)
   window.addEventListener('zhiyu:ai-insert', onAiInsert)
   window.addEventListener('zhiyu:ai-goto-current-edit', onAiGotoCurrentEdit)
   document.addEventListener('selectionchange', onSelChange)
   document.addEventListener('click', onCodeGroupClick)
+  // 首次打开阅读器：提示轻点正文中央呼出工具栏，3 秒后淡出（只提示一次）
+  try {
+    if (!localStorage.getItem('zhiyu_reader_hint_shown')) {
+      hintVisible.value = true
+      hintTimer = setTimeout(() => { hintVisible.value = false }, 3500)
+      localStorage.setItem('zhiyu_reader_hint_shown', '1')
+    }
+  } catch (e) { /* 忽略 */ }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('zhiyu:ai-comment', onAiComment)
   window.removeEventListener('zhiyu:ai-insert', onAiInsert)
   window.removeEventListener('zhiyu:ai-goto-current-edit', onAiGotoCurrentEdit)
   document.removeEventListener('selectionchange', onSelChange)
   document.removeEventListener('click', onCodeGroupClick)
-  document.body.classList.remove('immersive')
+  if (hintTimer) clearTimeout(hintTimer)
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+  saveProgress()
 })
 onBeforeUnmount(() => {
   clearInterval(readTimer)
@@ -676,6 +901,11 @@ const onContentClick = (e) => {
     viewerOpen.value = true
   }
 }
+// 正文 / 评论里的图片加载失败时直接隐藏（上传文件缺失时也不留破图）
+const onContentImgError = (e) => {
+  const t = e.target
+  if (t && t.tagName === 'IMG') t.style.display = 'none'
+}
 // 删除批注（作者）：从 content 移除对应容器并保存
 const onDelAnn = async (block, index) => {
   if (!auth.isLogin || doc.value?.user_id !== auth.user?.id) { ElMessage.warning('只能删除自己笔记的批注'); return }
@@ -797,8 +1027,56 @@ const sendFriendReq = async () => {
 </script>
 
 <template>
-  <div class="reader-page" :class="{ immersive }">
+  <div class="reader-page">
+    <!-- 顶部 2px 铜棕进度线（一直保留） -->
     <div class="reading-bar" :style="{ width: readProgress + '%' }"></div>
+
+    <!-- 顶部工具栏：点正文中央呼出 / 再点收起；Esc 或 ← 回阅览室 -->
+    <Transition name="rd-bar">
+      <header v-if="toolbarVisible && doc" class="rd-toolbar">
+        <button class="rd-tb-btn rd-back" type="button" @click="exitReader">
+          <span class="rd-back-arrow">←</span> 回阅览室
+        </button>
+        <span class="rd-tb-title">{{ doc.title }}</span>
+        <div class="rd-tb-acts">
+          <button class="rd-tb-btn" :class="{ on: outlineOpen }" type="button" @click="outlineOpen = !outlineOpen; typesetOpen = false; searchOpen = false"><AppIcon name="list" /> 目录</button>
+          <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false"><AppIcon name="type" /> 排版</button>
+          <button class="rd-tb-btn" :class="{ on: bookmarked }" type="button" @click="toggleBookmark"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
+          <button class="rd-tb-btn" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; if (searchOpen) nextTick(() => document.querySelector('.rd-search-input')?.focus())"><AppIcon name="search" /> 搜索</button>
+        </div>
+      </header>
+    </Transition>
+
+    <!-- 排版面板 -->
+    <Transition name="rd-bar">
+      <div v-if="toolbarVisible && typesetOpen" class="rd-panel rd-typeset">
+        <div class="rd-ts-row">
+          <span class="rd-ts-label">字号</span>
+          <button class="rd-ts-btn" type="button" @click="setFontSize(typeset.fs - 1)">A−</button>
+          <span class="rd-ts-val">{{ typeset.fs }}px</span>
+          <button class="rd-ts-btn" type="button" @click="setFontSize(typeset.fs + 1)">A＋</button>
+        </div>
+        <div class="rd-ts-row">
+          <span class="rd-ts-label">行距</span>
+          <button class="rd-ts-btn" :class="{ on: typeset.lh === 1.8 }" type="button" @click="setLineHeight(1.8)">紧凑</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2 }" type="button" @click="setLineHeight(2)">标准</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2.3 }" type="button" @click="setLineHeight(2.3)">疏朗</button>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- 搜索面板 -->
+    <Transition name="rd-bar">
+      <div v-if="toolbarVisible && searchOpen" class="rd-panel rd-search">
+        <AppIcon name="search" />
+        <input v-model="searchQuery" class="rd-search-input" type="search" placeholder="在正文中搜索…" @input="onSearchInput" @keyup.enter="jumpToMatch(searchIdx + 1)" />
+        <span class="rd-search-count">{{ searchMarks.length ? `${searchIdx + 1} / ${searchMarks.length}` : (searchQuery ? '无匹配' : '') }}</span>
+        <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx - 1)">↑</button>
+        <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx + 1)">↓</button>
+        <button class="rd-search-x" type="button" @click="closeSearch">✕</button>
+      </div>
+    </Transition>
+
     <div v-if="loading" class="center-hint">加载中…</div>
     <div v-else-if="notFound" class="center-hint">
       笔记不存在或没有权限查看
@@ -806,25 +1084,7 @@ const sendFriendReq = async () => {
     </div>
 
     <div v-else class="reader-layout">
-      <!-- 左栏：该作者的笔记 -->
-      <aside class="nr-side nr-left">
-        <div class="nr-side-head">
-          <span class="nr-author" @click="goUser(doc.author_public_id || doc.user_id)">
-            <span class="avatar-mini">{{ (doc.author_nickname || doc.author_username || '?').slice(0, 1) }}</span>
-            <span class="nr-author-name">{{ doc.author_nickname || doc.author_username || '系统' }}</span>
-          </span>
-        </div>
-        <div class="nr-side-sub">TA 的笔记</div>
-        <div class="nr-list">
-          <div v-for="n in authorNotes" :key="n.id" class="nr-item" :class="{ on: n.id === docId }" @click="router.push('/zhiyu/notes/' + (n.public_id || n.id))">
-            <span class="nr-item-title">{{ n.title }}</span>
-          </div>
-          <div v-if="!authorNotes.length" class="nr-empty">暂无其他公开笔记</div>
-        </div>
-      </aside>
-
-      <article class="reader-card">
-        <button class="immersive-btn" :class="{ on: immersive }" @click="toggleImmersive" data-tip="沉浸"><AppIcon name="maximize" /></button>
+      <article class="reader-card" @click="onReaderTap">
         <div class="reader-head">
           <h1 class="reader-title">{{ doc.title }}</h1>
           <div class="reader-meta">
@@ -837,7 +1097,7 @@ const sendFriendReq = async () => {
           </div>
         </div>
 
-        <div class="markdown-body reader-md" v-html="rendered" @click="onContentClick"></div>
+        <div class="markdown-body reader-md" :style="mdStyle" v-html="rendered" @click="onContentClick" @error.capture="onContentImgError"></div>
         <ImageViewer :visible="viewerOpen" :url="viewerUrl" @close="viewerOpen = false" />
         <DoodleBall v-if="doc" target=".reader-card" :doc-id="docId" :is-mine="doc.user_id === auth.user?.id" />
 
@@ -966,7 +1226,7 @@ const sendFriendReq = async () => {
                 <span v-if="c.parent_id" class="c-reply-to">回复 @{{ c.parent_nickname || c.parent_username }}</span>
                 <span class="c-time">{{ c.created_at }}</span>
               </div>
-              <div class="c-content" v-html="renderCmt(c.content)"></div>
+              <div class="c-content" v-html="renderCmt(c.content)" @error.capture="onContentImgError"></div>
               <button class="c-reply-btn" @click="startReply(c)">回复</button>
               <button v-if="auth.user && c.user_id === auth.user.id" class="c-reply-btn c-del" @click="askDelCmt(c)">删除</button>
             </div>
@@ -987,21 +1247,53 @@ const sendFriendReq = async () => {
           <div v-else class="pn-item disabled right">已是最后一篇 →</div>
         </div>
       </article>
+    </div>
 
-      <!-- 右栏：阅读大纲 -->
-      <aside class="nr-side nr-right">
-        <div class="nr-side-head"><span class="nr-side-title"><AppIcon name="list" /> 大纲</span></div>
-        <div class="nr-outline">
+    <!-- 大纲：左侧滑出抽屉（点条目跳转后自动收起） -->
+    <Transition name="rd-fade">
+      <div v-if="outlineOpen && doc" class="rd-mask" @click="outlineOpen = false"></div>
+    </Transition>
+    <Transition name="rd-drawer">
+      <aside v-if="outlineOpen && doc" class="rd-outline">
+        <div class="rd-ol-head">
+          <span class="rd-ol-title">目录</span>
+          <button class="rd-ol-x" type="button" @click="outlineOpen = false">✕</button>
+        </div>
+        <div class="rd-ol-book">{{ doc.title }}</div>
+        <div class="rd-ol-list">
           <div
             v-for="h in outline" :key="h.id"
-            class="nr-ol-item"
+            class="rd-ol-item"
             :class="{ 'indent-2': h.level === 2, 'indent-3': h.level === 3, active: activeId === h.id }"
             @click="scrollToHeading(h.id)"
           >{{ h.title }}</div>
-          <div v-if="outline.length === 0" class="nr-empty">本篇暂无小节标题</div>
+          <div v-if="outline.length === 0" class="rd-ol-empty">本篇暂无小节标题</div>
         </div>
       </aside>
-    </div>
+    </Transition>
+
+    <!-- 底部进度条：随工具栏同显同隐；轨道可点按 / 拖动跳转 -->
+    <Transition name="rd-bar">
+      <footer v-if="toolbarVisible && doc" class="rd-bottombar">
+        <div class="rd-bb-chapter">{{ currentChapter }}</div>
+        <div
+          ref="trackRef" class="rd-bb-track"
+          @pointerdown="onTrackDown" @pointermove="onTrackMove" @pointerup="onTrackUp" @pointercancel="onTrackUp"
+        >
+          <div class="rd-bb-fill" :style="{ width: readProgress + '%' }"></div>
+          <div class="rd-bb-thumb" :style="{ left: readProgress + '%' }"></div>
+        </div>
+        <div class="rd-bb-meta">
+          <span>{{ readProgress }}%</span>
+          <span>{{ remainText }}</span>
+        </div>
+      </footer>
+    </Transition>
+
+    <!-- 首次提示：轻点正文中央呼出工具栏 -->
+    <Transition name="rd-bar">
+      <div v-if="hintVisible && doc" class="rd-hint">轻点正文中央，呼出工具栏</div>
+    </Transition>
 
     <!-- 主题评分弹窗 -->
     <div v-if="rateOpen" class="rate-modal" @click.self="rateOpen = false">
@@ -1052,119 +1344,202 @@ const sendFriendReq = async () => {
 </template>
 
 <style scoped>
-.reader-page { min-height: 100vh; padding: 92px 24px 60px; box-sizing: border-box; overflow-x: hidden; }
+/* 全屏阅读：没有应用侧栏、没有顶栏、没有底栏，正文从视口顶部开始 */
+.reader-page { min-height: 100vh; padding: 28px 24px 120px; box-sizing: border-box; overflow-x: hidden; }
 /* 阅读进度：顶部一条 2px 铜棕细线，无渐变、无光晕 */
 .reading-bar {
   position: fixed; top: 0; left: 0; height: 2px; z-index: 120;
   background: var(--brand-1);
   transition: width .15s ease-out;
 }
-/* 沉浸：只隐藏右侧大纲栏（与 docs 只隐藏 sidebar 同款，轻量丝滑）；头部/操作栏/评论区保留，padding 不变 */
-.reader-page.immersive .nr-side { display: none; }
-.reader-page.immersive .reader-layout {
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 100%;
-  justify-content: center;
+
+/* ── 顶部工具栏（fixed，纸面 + 底细线）── */
+.rd-toolbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 110;
+  display: flex; align-items: center; gap: 16px;
+  height: 52px; padding: 0 16px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--hairline, var(--border));
 }
-/* 沉浸按钮：阅读页放文章卡片右上角（reader-card 已相对定位；hover 提示用全局 data-tip） */
-.immersive-btn { position: absolute; top: 14px; right: 16px; z-index: 60; }
+.rd-tb-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: none; background: transparent; color: var(--text2);
+  font-size: 13.5px; cursor: pointer; padding: 7px 8px; border-radius: 8px;
+  white-space: nowrap;
+}
+.rd-tb-btn .app-ic { width: 16px; height: 16px; }
+.rd-tb-btn:hover { color: var(--brand-1); }
+.rd-tb-btn.on { color: var(--brand-1); font-weight: 600; }
+.rd-back { color: var(--text1); font-weight: 600; flex-shrink: 0; }
+.rd-back-arrow { font-size: 15px; }
+.rd-tb-title {
+  flex: 1; min-width: 0; text-align: center;
+  font-size: 14.5px; font-weight: 600; color: var(--text1);
+  font-family: var(--font-display);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rd-tb-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+
+/* ── 工具栏下的面板（排版 / 搜索）── */
+.rd-panel {
+  position: fixed; top: 52px; left: 0; right: 0; z-index: 109;
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 20px;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--hairline, var(--border));
+}
+.rd-ts-row { display: flex; align-items: center; gap: 8px; }
+.rd-ts-label { font-size: 13px; color: var(--text2); }
+.rd-ts-btn {
+  padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card-bg);
+  color: var(--text2); font-size: 13px;
+}
+.rd-ts-btn:hover { color: var(--brand-1); border-color: var(--brand-1); }
+.rd-ts-btn.on { color: var(--brand-1); border-color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.rd-ts-val { font-size: 13px; color: var(--text1); min-width: 38px; text-align: center; }
+.rd-search { gap: 10px; }
+.rd-search .app-ic { width: 16px; height: 16px; color: var(--text2); flex-shrink: 0; }
+.rd-search-input {
+  flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+  font-size: 14px; color: var(--text1); padding: 4px 0;
+}
+.rd-search-count { font-size: 12.5px; color: var(--text2); flex-shrink: 0; }
+.rd-search-nav, .rd-search-x {
+  border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg);
+  color: var(--text2); font-size: 13px; cursor: pointer; padding: 4px 10px; flex-shrink: 0;
+}
+.rd-search-nav:disabled { opacity: .4; cursor: default; }
+.rd-search-nav:hover:not(:disabled), .rd-search-x:hover { color: var(--brand-1); border-color: var(--brand-1); }
+
+/* 搜索命中：铜棕淡底，当前命中加深 */
+.markdown-body :deep(mark.rd-find) {
+  background: color-mix(in srgb, var(--brand-1) 22%, transparent);
+  color: inherit; border-radius: 3px; padding: 0 1px;
+}
+.markdown-body :deep(mark.rd-find.on) {
+  background: var(--brand-1); color: #fff;
+}
+
+/* ── 大纲抽屉（左侧滑出）+ 遮罩 ── */
+.rd-mask {
+  position: fixed; inset: 0; z-index: 130;
+  background: var(--overlay-bg);
+}
+.rd-outline {
+  position: fixed; top: 0; left: 0; bottom: 0; z-index: 131;
+  width: min(78vw, 320px);
+  background: var(--bg-soft);
+  border-right: 1px solid var(--hairline, var(--border));
+  display: flex; flex-direction: column;
+  padding: 18px 0 24px;
+}
+.rd-ol-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px 12px;
+}
+.rd-ol-title { font-size: 12px; font-weight: 700; letter-spacing: .28em; color: var(--brand-1); font-family: var(--font-display); }
+.rd-ol-x { border: none; background: transparent; color: var(--text2); font-size: 14px; cursor: pointer; padding: 4px 8px; }
+.rd-ol-x:hover { color: var(--brand-1); }
+.rd-ol-book {
+  padding: 0 20px 14px; margin-bottom: 8px;
+  font-size: 15px; font-weight: 700; color: var(--text1); font-family: var(--font-display);
+  border-bottom: 1px solid var(--hairline, var(--border));
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rd-ol-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 10px; }
+.rd-ol-item {
+  padding: 7px 10px; border-radius: 8px; cursor: pointer;
+  font-size: 13.5px; color: var(--text2); line-height: 1.5;
+  font-family: var(--font-display);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: color .15s;
+}
+.rd-ol-item.indent-2 { padding-left: 22px; }
+.rd-ol-item.indent-3 { padding-left: 32px; }
+.rd-ol-item:hover { color: var(--brand-1); }
+.rd-ol-item.active { color: var(--brand-1); font-weight: 700; }
+.rd-ol-empty { padding: 14px 8px; text-align: center; color: var(--text2); font-size: 12px; }
+
+/* ── 底部进度条（随工具栏同显同隐）── */
+.rd-bottombar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 110;
+  padding: 10px 20px 14px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--hairline, var(--border));
+}
+.rd-bb-chapter {
+  font-size: 12.5px; color: var(--text2); margin-bottom: 8px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rd-bb-track {
+  position: relative; height: 22px; cursor: pointer;
+  display: flex; align-items: center;
+  touch-action: none;
+}
+.rd-bb-track::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%;
+  height: 2px; margin-top: -1px; border-radius: 2px;
+  background: var(--hairline, var(--border));
+}
+.rd-bb-fill {
+  position: absolute; left: 0; top: 50%; height: 2px; margin-top: -1px;
+  background: var(--brand-1); border-radius: 2px;
+}
+.rd-bb-thumb {
+  position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  border-radius: 50%; background: var(--bg-soft);
+  border: 2px solid var(--brand-1);
+}
+.rd-bb-meta {
+  display: flex; justify-content: space-between; gap: 12px;
+  margin-top: 6px; font-size: 12px; color: var(--text2);
+}
+
+/* 首次提示 */
+.rd-hint {
+  position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 105;
+  padding: 9px 18px; border-radius: 999px; white-space: nowrap;
+  background: color-mix(in srgb, var(--bg-soft) 92%, transparent);
+  border: 1px solid var(--border); color: var(--text2); font-size: 13px;
+  box-shadow: var(--shadow-1); pointer-events: none;
+}
+
+/* 工具栏 / 面板 / 抽屉 / 遮罩的出入场 */
+.rd-bar-enter-active, .rd-bar-leave-active { transition: opacity .2s ease, transform .2s ease; }
+.rd-bar-enter-from, .rd-bar-leave-to { opacity: 0; }
+.rd-toolbar.rd-bar-enter-from, .rd-toolbar.rd-bar-leave-to { transform: translateY(-100%); }
+.rd-bottombar.rd-bar-enter-from, .rd-bottombar.rd-bar-leave-to { transform: translateY(100%); }
+.rd-drawer-enter-active, .rd-drawer-leave-active { transition: transform .25s ease; }
+.rd-drawer-enter-from, .rd-drawer-leave-to { transform: translateX(-100%); }
+.rd-fade-enter-active, .rd-fade-leave-active { transition: opacity .2s ease; }
+.rd-fade-enter-from, .rd-fade-leave-to { opacity: 0; }
 
 .center-hint { text-align: center; color: var(--text2); padding: 80px 0; }
 .back-btn {
   margin-top: 14px; padding: 9px 22px; border: none; border-radius: 999px;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; cursor: pointer;
 }
+/* 全屏阅读：单列居中，大纲已退到左侧抽屉，作者笔记在文末作者卡片里 */
 .reader-layout {
-  display: grid;
-  grid-template-columns: 230px minmax(0, 1fr) 230px;
-  gap: 22px;
-  max-width: 1280px;
+  display: block;
+  max-width: 760px;
   margin: 0 auto;
   padding: 0 20px;
-  align-items: start;
-}
-/* 单篇阅读页左右侧栏（与阅览室同风格：玻璃卡片、吸顶） */
-/* 两侧栏去卡片化：纸面 + 细线分隔，无圆角、无阴影、无毛玻璃（右栏另有左细线，见 .nr-right） */
-.nr-side {
-  position: sticky;
-  top: 80px;
-  max-height: calc(100vh - 100px);
-  overflow-y: auto;
-  padding: 18px 20px 18px 0;
-  background: transparent;
-  border: none;
-  border-right: 1px solid var(--hairline, var(--border));
-  border-radius: 0;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-.nr-side-head { margin-bottom: 4px; }
-.nr-side-title { font-size: 13.5px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
-.nr-side-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
-.nr-side-sub { font-size: 11.5px; color: var(--text2); margin: 10px 0 6px; font-weight: 600; }
-.nr-author {
-  display: flex; align-items: center; gap: 8px; cursor: pointer;
-  padding: 4px 2px; border-radius: 10px;
-}
-.nr-author:hover .nr-author-name { color: var(--brand-1); }
-.nr-author-name { font-size: 14px; font-weight: 700; color: var(--text1); }
-.nr-list { display: flex; flex-direction: column; gap: 2px; }
-.nr-item {
-  padding: 7px 10px; border-radius: 9px; cursor: pointer;
-  font-size: 12.5px; color: var(--text2); line-height: 1.5;
-  overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  transition: all .15s;
-}
-.nr-item:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
-.nr-item.on { color: var(--brand-1); font-weight: 600; background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
-.nr-outline { display: flex; flex-direction: column; gap: 2px; }
-.nr-ol-item {
-  padding: 6px 10px; border-radius: 8px; cursor: pointer;
-  font-size: 12.5px; color: var(--text2); line-height: 1.45;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  transition: all .15s;
-}
-.nr-ol-item.indent-2 { padding-left: 22px; }
-.nr-ol-item.indent-3 { padding-left: 32px; }
-.nr-ol-item:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
-.nr-ol-item.active { color: var(--brand-1); font-weight: 600; background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
-/* 右栏大纲：页边索引——去卡片化，左侧一条细线分隔，小号衬线，无药丸底色 */
-.nr-right {
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  padding: 18px 0 18px 20px;
-  border-left: 1px solid var(--hairline, var(--border));
-}
-.nr-right .nr-side-title { font-size: 11px; letter-spacing: .22em; color: var(--text2); font-weight: 700; }
-.nr-right .nr-side-title .app-ic { width: 13px; height: 13px; }
-.nr-right .nr-ol-item {
-  font-family: var(--font-display);
-  font-size: 13px;
-  border-radius: 0;
-  padding: 5px 8px;
-  background: transparent;
-}
-.nr-right .nr-ol-item:hover { background: transparent; }
-.nr-right .nr-ol-item.active { background: transparent; font-weight: 700; }
-.nr-right .nr-ol-item.indent-2 { padding-left: 20px; }
-.nr-right .nr-ol-item.indent-3 { padding-left: 30px; }
-.nr-empty { padding: 14px 8px; text-align: center; color: var(--text2); font-size: 12px; }
-@media (max-width: 1180px) {
-  .reader-layout { grid-template-columns: minmax(0, 1fr); max-width: 920px; }
-  .nr-side { display: none; } /* 窄屏隐藏侧栏 */
 }
 /* 正文栏：不是卡片——纸面无边框、无阴影，行宽收窄到约 680px 居中，像杂志栏 */
 .reader-card {
   position: relative;
-  min-width: 0; /* 允许 grid 列收缩，长标题/内容不会把列撑开超出视口 */
+  min-width: 0;
   width: 100%;
   max-width: 680px;
-  justify-self: center;
+  margin: 0 auto;
   background: transparent;
   border: none;
   border-radius: 0;
@@ -1482,7 +1857,7 @@ const sendFriendReq = async () => {
 
 /* 手机端：卡片铺满屏幕（去掉卡片围边，和 docs 一致），内容不再撑开 */
 @media (max-width: 720px) {
-  .reader-page { padding: 84px 0 50px; }
+  .reader-page { padding: 20px 0 110px; }
   .reader-card {
     background: transparent;
     border: none;
@@ -1493,6 +1868,10 @@ const sendFriendReq = async () => {
   }
   .reader-title { font-size: 22px; }
   .reader-layout { padding: 0 4px; }
+  .rd-toolbar { gap: 8px; padding: 0 10px; }
+  .rd-tb-btn { font-size: 12.5px; padding: 7px 5px; }
+  .rd-tb-title { font-size: 13.5px; }
+  .rd-bottombar { padding: 8px 16px 12px; }
   .markdown-body :deep(table) { display: block; overflow-x: auto; }
   .markdown-body :deep(blockquote) { padding: 6px 10px; }
 }
