@@ -1,5 +1,6 @@
-<!-- 移动端底部栏：简报 | 阅览室 | 广场 | 收藏 | 我的
+<!-- 移动端底部栏：简报 | 阅览室 | 广场 | 消息 | 我的
      · 五个平铺 tab，不放「复习」——复习入口已在简报页的待复习条里
+     · 收藏不在底栏：收进「我的」枢纽页；消息（原私信）占原来收藏的位置
      · 居中的 ＋ 采集按钮已拿掉：采集收进「我的」枢纽页（发 zhiyu:capture 事件）
      仅登录后渲染（未登录是官网态，不显示应用导航）。 -->
 <template>
@@ -19,9 +20,9 @@
       <span>广场</span>
     </router-link>
 
-    <router-link to="/zhiyu/user/favorites" class="mt-item" :class="{ on: isOn('/zhiyu/user/favorites') }">
-      <AppIcon name="star" />
-      <span>收藏</span>
+    <router-link to="/zhiyu/messages" class="mt-item" :class="{ on: isOn('/zhiyu/messages') }">
+      <AppIcon name="chat" />
+      <span>消息</span>
     </router-link>
 
     <router-link :to="myPath" class="mt-item" :class="{ on: isMine }">
@@ -47,7 +48,7 @@ const myPath = computed(() => {
   const key = auth.user?.public_id || auth.user?.id
   return key ? '/zhiyu/user/' + key : '/login'
 })
-const isMine = computed(() => !!auth.user && route.path.startsWith('/zhiyu/user/') && route.path !== '/zhiyu/user/favorites')
+const isMine = computed(() => !!auth.user && route.path.startsWith('/zhiyu/user/'))
 </script>
 
 <style scoped>
@@ -62,9 +63,7 @@ const isMine = computed(() => !!auth.user && route.path.startsWith('/zhiyu/user/
   height: 54px;
   padding-bottom: env(safe-area-inset-bottom, 0);
   display: flex;
-  background: color-mix(in srgb, var(--bg-soft) 92%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--bg-soft);
   border-top: 1px solid var(--border);
   z-index: 200;
 }

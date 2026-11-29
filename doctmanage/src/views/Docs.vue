@@ -172,10 +172,6 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 <template>
   <div class="room">
     <header class="room-head">
-      <div>
-        <h1 class="room-title">阅览室</h1>
-        <p class="room-sub">正在读的，和等着读的，都在桌上</p>
-      </div>
       <div class="room-head-right">
         <label class="room-search">
           <AppIcon name="search" />
@@ -285,18 +281,12 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
   margin: 0 auto;
   padding: 48px 40px 64px;
 }
+/* 页头只剩一行搜索 + 添加（不要大标题 + 简介，像个真应用） */
 .room-head {
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
-  margin-bottom: 30px; padding-bottom: 26px;
-  border-bottom: 1px solid var(--hairline, var(--border));
+  display: flex; align-items: center; justify-content: flex-end; gap: 24px;
+  margin-bottom: 22px;
 }
-.room-title {
-  margin: 0 0 8px; font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: .02em;
-  color: var(--text1);
-  font-family: var(--font-display);
-}
-.room-sub { margin: 0; font-size: 14px; color: var(--text2); }
-.room-head-right { display: flex; align-items: center; gap: 12px; padding-bottom: 6px; flex-shrink: 0; }
+.room-head-right { display: flex; align-items: center; gap: 12px; flex: 1; }
 .room-search {
   display: flex; align-items: center; gap: 8px;
   width: 220px; padding: 9px 16px;
@@ -448,8 +438,6 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 
 @media (max-width: 860px) {
   .room { padding: 68px 16px 80px; /* 68px：让开顶部 52px 固定栏 */ }
-  .room-head { flex-direction: column; align-items: flex-start; gap: 16px; }
-  .room-title { font-size: 30px; }
   .room-head-right { width: 100%; padding-bottom: 0; }
   .room-search { flex: 1; width: auto; }
   .now-card { flex-wrap: wrap; gap: 14px; }

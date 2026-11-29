@@ -1,6 +1,6 @@
 <!-- 移动端顶部栏：按层切换。
      官网层：品牌 + 登录/进入应用（不挂应用入口）
-     应用层：AI + ✉️ 私信 + 🔔 通知（个人中心在底部「我的」） -->
+     应用层：AI + ✉️ 消息 + 🔔 通知（个人中心在底部「我的」） -->
 <template>
   <header ref="headerRoot" class="m-header" :class="{ 'is-app': isApp }">
     <div class="mh-left">
@@ -9,9 +9,9 @@
       <router-link v-else to="/" class="mh-brand">知屿</router-link>
     </div>
     <div class="mh-right">
-      <!-- 应用层且已登录：私信 + 通知 -->
+      <!-- 应用层且已登录：消息 + 通知 -->
       <template v-if="isAppLayer && auth.isLogin">
-        <router-link to="/zhiyu/messages" class="mh-icon" data-tip="私信" aria-label="私信">
+        <router-link to="/zhiyu/messages" class="mh-icon" data-tip="消息" aria-label="消息">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.4 9.4 0 0 1-2.8-.4L4 21l1.4-4.2A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4Z"/>
@@ -78,7 +78,7 @@ const notiText = (n) => {
     case 'comment': return `${who} 评论了你的笔记`
     case 'follow': return `${who} 关注了你`
     case 'friend_request': return `${who} 请求加你为好友`
-    case 'message': return `${who} 给你发来一条私信`
+    case 'message': return `${who} 给你发来一条消息`
     case 'digest': return '每日社区摘要已生成'
     case 'admin_notice': return '收到一条站内公告'
     case 'admin_coins': return '收到知屿币'
@@ -141,8 +141,8 @@ watch(() => route.fullPath, () => { bellOpen.value = false })
 </script>
 
 <style scoped>
-/* 顶栏：固定置顶，高度 52px；半透明参数与桌面 NavBar 同款
-   （NavBar 用 --bg 的 72%→32%→8% 渐变；这里高度矮，取同款起手值并加轻 blur） */
+/* 顶栏：固定置顶，高度 52px；手机端用实底、不毛玻璃——Android WebView 里
+   fixed + backdrop-filter 滚动时会重绘抖动（顶栏“晃”），实底最稳 */
 .m-header {
   position: fixed;
   top: 0; left: 0; right: 0;
@@ -152,13 +152,8 @@ watch(() => route.fullPath, () => { bellOpen.value = false })
   justify-content: space-between;
   padding: 0 14px;
   z-index: 120;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--bg) 72%, transparent) 0%,
-    color-mix(in srgb, var(--bg) 32%, transparent) 40px,
-    color-mix(in srgb, var(--bg) 8%, transparent) 100%
-  );
-  backdrop-filter: blur(10px);
+  background: var(--bg);
+  border-bottom: 1px solid var(--hairline, var(--border));
 }
 /* 桌面客户端：顶部要留出拖拽区（与 WindowControls 共存） */
 .m-header.is-app { padding-right: 140px; }

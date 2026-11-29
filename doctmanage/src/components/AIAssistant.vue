@@ -118,7 +118,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 
-const toolNameMap = { read_note: 'read', search_note: 'search', save_draft: 'write', write_note: 'write', navigate: '跳转', new_note: 'new', send_message: '私信', web_search: 'web' }
+const toolNameMap = { read_note: 'read', search_note: 'search', save_draft: 'write', write_note: 'write', navigate: '跳转', new_note: 'new', send_message: '消息', web_search: 'web' }
 const toolName = (n) => toolNameMap[n] || n
 
 const open = defineModel('open', { default: false })

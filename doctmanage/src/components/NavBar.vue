@@ -62,9 +62,9 @@
         <button class="nav-burger" data-tip="菜单" data-tip-align="right" @click="menuOpen = !menuOpen">☰</button>
         <!-- 主题下拉 -->
         <ThemeDropdown />
-        <!-- 应用层：消息铃铛/私信；官网层不挂应用角标 -->
+        <!-- 应用层：消息铃铛/消息；官网层不挂应用角标 -->
         <template v-if="auth.isLogin && !isSiteLayer">
-          <router-link to="/zhiyu/messages" class="msg-link" data-tip="私信" data-tip-align="right">
+          <router-link to="/zhiyu/messages" class="msg-link" data-tip="消息" data-tip-align="right">
             <svg class="msg-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.6 1.3 4.9 3.4 6.5-.1 1.2-.5 2.3-1.2 3.2-.2.3 0 .6.3.6 1.9 0 3.6-.7 4.8-1.5 1 .2 1.8.3 2.7.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg>
           </router-link>
           <div ref="bellWrap" class="bell-wrap">
@@ -120,7 +120,7 @@
           <router-link v-for="link in appLinks" :key="link.label" class="mm-link" :to="link.to" :class="{ active: isNavActive(link) }" @click="menuOpen = false">{{ link.label }}</router-link>
           <router-link class="mm-link" :to="myPath" :class="{ active: isNavActive({ to: myPath }) }" @click="menuOpen = false">我的</router-link>
           <router-link v-if="isManager()" class="mm-link" to="/zhiyu/admin-panel" @click="menuOpen = false">管理后台</router-link>
-          <router-link class="mm-link" to="/zhiyu/messages" @click="menuOpen = false">私信</router-link>
+          <router-link class="mm-link" to="/zhiyu/messages" @click="menuOpen = false">消息</router-link>
           <router-link class="mm-link" to="/zhiyu/friends" @click="menuOpen = false">关注</router-link>
           <router-link class="mm-link" to="/zhiyu/mall" @click="menuOpen = false">商城</router-link>
           <router-link class="mm-link" to="/zhiyu/settings" @click="menuOpen = false">设置</router-link>
@@ -259,7 +259,7 @@ const notiText = (n) => {
     favorite: `收藏了你的笔记「${(n.doc_title || '').slice(0, 12)}」`,
     comment: `评论了你的笔记「${(n.doc_title || '').slice(0, 12)}」`,
     friend_request: '请求添加你为好友',
-    message: '给你发来一条私信',
+    message: '给你发来一条消息',
   }[n.type]
   return who + ' ' + (t || '有新动态')
 }

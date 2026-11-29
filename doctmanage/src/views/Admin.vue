@@ -541,9 +541,9 @@ export default {
         if (uid) {
           const r = await api.get('/users/' + uid + '/favorites')
           const list = Array.isArray(r.data) ? r.data : []
-          this.favSentences = list.slice(0, 5).map(d => ({
+          this.favSentences = list.map(d => ({
             id: d.id, public_id: d.public_id, title: d.title, line: this.firstLine(d),
-          }))
+          })).filter(s => s.line !== '（空笔记）').slice(0, 5)
         }
       } catch (e) { /* 忽略 */ }
       this.favLoading = false
@@ -1080,7 +1080,7 @@ html[data-theme="starlight"] .vis-select {
   .study-page.side-open .sb-open { display: none; }
   .study-page.side-open .sb-inline { display: inline-flex; }
   .study-main { padding: 20px 16px 60px; }
-  .main-head { gap: 8px 12px; }
+  .main-head { gap: 8px 12px; padding-left: 46px; /* 给左上角浮动的 ☰ 按钮让位，别盖住“我的书房” */ }
   .top-actions { margin-left: 0; width: 100%; }
   .wb-bottom { grid-template-columns: 1fr; gap: 0; }
   .wb-bottom .wb-section { margin-bottom: 30px; }

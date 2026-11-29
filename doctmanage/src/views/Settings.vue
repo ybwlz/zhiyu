@@ -14,7 +14,7 @@
       <div class="set-row">
         <div class="set-row-txt">
           <div class="set-row-title">主题</div>
-          <div class="set-row-sub">暖纸是知屿的默认外观</div>
+          <div class="set-row-sub">应用内固定暖纸外观；星空主题仅在官网展示</div>
         </div>
         <div class="theme-pick">
           <button
@@ -195,10 +195,9 @@ export default {
   computed: {
     currentTheme() { return themeState.id },
     themeOptions() {
+      // 应用内只提供暖纸：星空/浅色是官网层的外观，进应用会被守卫拉回暖纸，列出来只会误导
       return [
         { id: 'paper', label: '暖纸' },
-        { id: 'sky', label: '浅色' },
-        { id: 'starlight', label: '深色' },
       ]
     },
     // 检查更新只在桌面版存在（window.desktop.checkUpdate），网页/手机没有更新机制
@@ -500,12 +499,14 @@ export default {
 .set-link:hover .set-row-title { color: var(--brand-1); }
 .set-chev { font-size: 16px; color: var(--text2); flex-shrink: 0; }
 .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; }
+/* 弹窗按应用的设计语言走：暖纸底 + 顶部铜棕细线 + 衬线标题，别像浏览器系统弹窗 */
 .modal {
-  width: 440px; max-width: 92vw; background: var(--card-bg);
-  border: 1px solid var(--border); border-radius: 16px; padding: 24px 26px;
-  box-shadow: var(--shadow-1);
+  width: 440px; max-width: 92vw; background: var(--bg-soft);
+  border: 1px solid var(--border); border-top: 3px solid var(--brand-1);
+  border-radius: 18px; padding: 26px 26px 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
 }
-.modal h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: 16px; color: var(--text1); }
+.modal h3 { margin: 0 0 10px; font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--text1); letter-spacing: .02em; }
 .modal-tip { font-size: 12.5px; color: var(--text2); margin: 0 0 16px; line-height: 1.7; }
 .modal-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .modal-row label { width: 60px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }

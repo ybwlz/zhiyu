@@ -76,6 +76,11 @@ watch(isAppLayer, (inApp) => {
     applyTheme(themeBeforeApp)
   }
 }, { immediate: true })
+// 星空只属于官网：用户在应用内（设置里）手动切了深色/浅色也要拉回暖纸，
+// 否则应用会一直挂着星空背景 + 蓝色主色（新建笔记按钮都变蓝了）。
+watch(() => themeState.id, (id) => {
+  if (isAppLayer.value && id !== 'paper') applyTheme('paper')
+})
 const showUninstall = ref(false)
 const uninstPct = ref(0)
 const uninstMsg = ref('准备卸载…')
@@ -377,18 +382,22 @@ body.immersive {
   transition-delay: 0s;
   z-index: 99999;
 }
-[data-tip]:hover::after,
-[data-tip]:focus-visible::after,
-[data-tip]:hover::before,
-[data-tip]:focus-visible::before {
-  opacity: 1;
-  visibility: visible;
-  transition-delay: .5s;
-}
-[data-tip]:hover::after,
-[data-tip]:focus-visible::after {
-  transform: translateX(-50%) translateY(0);
-  transition-delay: .5s;
+/* 悬浮提示只在有鼠标的设备上出现：手机上点按会触发 :hover/:focus-visible，
+   提示框会盖住按钮还关不掉，所以触屏设备一律不显示 */
+@media (hover: hover) and (pointer: fine) {
+  [data-tip]:hover::after,
+  [data-tip]:focus-visible::after,
+  [data-tip]:hover::before,
+  [data-tip]:focus-visible::before {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: .5s;
+  }
+  [data-tip]:hover::after,
+  [data-tip]:focus-visible::after {
+    transform: translateX(-50%) translateY(0);
+    transition-delay: .5s;
+  }
 }
 /* 靠右边缘的按钮：提示框右对齐，避免溢出视口 */
 [data-tip][data-tip-align="right"]::after {

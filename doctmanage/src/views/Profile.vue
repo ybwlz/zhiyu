@@ -139,7 +139,7 @@ const feedText = (f) => {
 }
 const openNote = (id) => router.push('/zhiyu/notes/' + id)
 
-// ── 单向关注 / 私信 ──
+// ── 单向关注 / 消息 ──
 const followingList = ref([])
 const followersList = ref([])
 const followListOpen = ref(null) // 'following' | 'followers' | null
@@ -313,7 +313,7 @@ watch(() => route.params.key, () => {
         </div>
         <div v-if="!isMe" class="profile-actions-bar">
           <button class="follow-btn" :class="{ on: profile.is_following }" @click="toggleFollow">{{ profile.is_following ? '✓ 已关注' : '+ 关注' }}</button>
-          <button class="msg-btn" @click="openChat"><AppIcon name="mail" /> 私信</button>
+          <button class="msg-btn" @click="openChat"><AppIcon name="mail" /> 消息</button>
         </div>
         <div class="profile-main">
           <div class="avatar-wrap">
@@ -356,17 +356,17 @@ watch(() => route.params.key, () => {
       <!-- 我的枢纽：仅自己主页可见，紧跟身份区 -->
       <div v-if="isOwnPage" class="hub-card">
         <button class="hub-row" @click="router.push('/zhiyu/admin')"><AppIcon name="book" /><span class="hub-label">书房</span><span class="hub-chev">›</span></button>
-        <button class="hub-row" @click="router.push('/zhiyu/messages')"><AppIcon name="chat" /><span class="hub-label">私信</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/user/favorites')"><AppIcon name="star" /><span class="hub-label">收藏</span><span class="hub-chev">›</span></button>
+        <button class="hub-row" @click="router.push('/zhiyu/messages')"><AppIcon name="chat" /><span class="hub-label">消息</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="router.push('/zhiyu/activity')"><AppIcon name="refresh" /><span class="hub-label">修改记录</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="router.push('/zhiyu/mall')"><AppIcon name="bag" /><span class="hub-label">商城</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="router.push('/zhiyu/settings')"><AppIcon name="settings" /><span class="hub-label">设置</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="emitCapture"><AppIcon name="pen" /><span class="hub-label">采集</span><span class="hub-chev">›</span></button>
         <button v-if="isAdminUser" class="hub-row" @click="router.push('/zhiyu/admin-panel')"><AppIcon name="user" /><span class="hub-label">管理后台</span><span class="hub-chev">›</span></button>
       </div>
-      <!-- 枢纽次级入口：学习统计 / 收藏 / 阅览室（原 pam-links，保留可达） -->
+      <!-- 枢纽次级入口：学习统计 / 阅览室（收藏已升为上方枢纽行，保留可达） -->
       <div v-if="isMe" class="hub-sub">
         <button class="p-link" @click="$router.push('/zhiyu/user/stats')"><AppIcon name="chart" /> 学习统计</button>
-        <button class="p-link" @click="$router.push('/zhiyu/user/favorites')"><AppIcon name="star" /> 收藏</button>
         <button class="p-link" @click="$router.push('/zhiyu/docs')"><AppIcon name="book-open" /> 阅览室</button>
       </div>
 

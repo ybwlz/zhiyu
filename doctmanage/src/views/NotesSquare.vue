@@ -41,12 +41,6 @@
 
     <div class="square-layout">
       <main class="sq-main">
-    <!-- ── 页头 ── -->
-    <header class="sq-head">
-      <h1 class="sq-title">笔记广场</h1>
-      <p class="sq-sub">社区里的公开笔记，像刷动态一样慢慢看</p>
-    </header>
-
     <!-- ── 顶部 Tab：推荐 / 关注 / 最新 ── -->
     <nav class="sq-tabs">
       <button
@@ -540,7 +534,7 @@ export default {
 .square-page {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 72px 20px 80px;
+  padding: 64px 20px 80px;
   min-height: 100vh;
   box-sizing: border-box;
   position: relative;
@@ -658,13 +652,19 @@ export default {
 }
 
 /* ── 话题 chips ── */
+/* 话题：单行横向滚动，不换行占三排（像真社交 App 的话题栏） */
 .sq-topics {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-bottom: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
+.sq-topics::-webkit-scrollbar { display: none; }
 .topic-chip {
+  flex-shrink: 0;
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--border);

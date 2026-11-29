@@ -2,10 +2,9 @@
   <div class="msg-page" :class="{ chatting: !!active || !!activeGroup }">
     <div class="msg-list">
       <div class="msg-list-head">
-        <span class="head-title"><AppIcon name="chat" /> 私信</span>
+        <span class="head-title"><AppIcon name="chat" /> 消息</span>
         <span class="head-acts">
           <button class="head-btn" data-tip="创建群聊" @click="openGroupModal">＋ 建群</button>
-          <span class="head-sub">{{ convs.length + groups.length }} 会话</span>
         </span>
       </div>
 
@@ -51,7 +50,8 @@
 
       <div v-if="!convs.length && !groups.length" class="center empty">
         <div class="empty-emoji"><AppIcon name="mail" /></div>
-        还没有会话<br /><span class="sub">在别人主页点「私信」即可开聊</span>
+        还没有会话<br /><span class="sub">在别人主页点「消息」即可开聊</span>
+        <button class="empty-go" type="button" @click="$router.push('/zhiyu/notes')">去广场看看</button>
       </div>
     </div>
 
@@ -541,6 +541,11 @@ export default {
 .empty-emoji { font-size: 34px; margin-bottom: 8px; display: flex; justify-content: center; color: var(--text2); opacity: .7; }
 .empty-emoji .app-ic { width: 34px; height: 34px; }
 .center.empty .sub { font-size: 12px; color: var(--text2); opacity: .75; }
+.empty-go {
+  display: block; width: fit-content; margin: 18px auto 0; padding: 9px 22px; border-radius: 999px;
+  border: none; cursor: pointer; font-size: 13.5px; font-weight: 700;
+  background: var(--brand-1); color: #fff;
+}
 
 /* 建群弹窗 */
 .g-modal { position: fixed; inset: 0; background: var(--overlay-bg); z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -594,13 +599,17 @@ export default {
     gap: 0;
   }
   .msg-list { border-radius: 0; border: none; max-height: none; }
-  /* 列表背景与顶部导航栏同款半透明毛玻璃 */
+  /* 手机端列表用实底：fixed 顶栏同款道理，毛玻璃在安卓 WebView 滚动时抖 */
   .msg-list {
-    background: color-mix(in srgb, var(--bg) 55%, transparent);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     box-shadow: none;
   }
+  /* 手机端会话行放大一号，像微信/小红书的消息列表 */
+  .m-avatar { width: 46px; height: 46px; font-size: 17px; }
+  .m-name { font-size: 15px; }
+  .m-last { font-size: 13px; }
   .msg-chat { display: none; border-radius: 0; border: none; }
   .msg-page.chatting .msg-list { display: none; }
   .msg-page.chatting .msg-chat { display: flex; }
