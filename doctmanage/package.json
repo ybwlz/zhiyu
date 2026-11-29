@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "electron": "electron .",
     "build:electron": "vite build --base=./ --outDir dist-electron && electron .",
-    "pack:win": "electron-packager . 知屿 --platform=win32 --arch=x64 --out=release --overwrite --ignore=^/node_modules$ --ignore=^/src --ignore=^/dist$ --ignore=^/release --ignore=^/docs"
+    "pack:win": "electron-packager . 知屿 --platform=win32 --arch=x64 --out=release --overwrite --ignore=^/node_modules$ --ignore=^/src --ignore=^/dist$ --ignore=^/release --ignore=^/docs",
+    "tauri": "tauri"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
@@ -36,6 +37,7 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.11.5",
     "@vitejs/plugin-vue": "^5.2.1",
     "electron": "^43.4.0",
     "electron-packager": "^17.1.2",
