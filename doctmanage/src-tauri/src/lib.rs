@@ -146,39 +146,42 @@ async fn proxy(req: Request<Body>, backend: &str, path: &str, query: Option<&str
     }
 }
 
-async fn serve_frontend(req: Request<Body>, dist: Arc<String>) -> Response<Body> {
+async fn serve_frontend<R: tauri::Runtime>(
+    req: Request<Body>,
+    dist: Arc<String>,
+    assets: tauri::AssetResolver<R>,
+) -> Response<Body> {
     let p = req.uri().path().to_string();
-    if p.starts_with("/zhiyu") {
-        let idx = format!("{}/index.html", dist);
-        match tokio::fs::read(idx).await {
-            Ok(b) => Response::builder()
-                .header("content-type", "text/html; charset=utf-8")
-                .body(Body::from(b))
-                .unwrap(),
-            Err(_) => Response::builder().status(404).body(Body::from("Not Found")).unwrap(),
-        }
-    } else {
-        let rel = p.trim_start_matches('/');
-        let file = std::path::Path::new(dist.as_str()).join(if rel.is_empty() { "index.html" } else { rel });
-        match tokio::fs::read(&file).await {
-            Ok(b) => {
-                let ct = mime_type(&file.to_string_lossy());
-                Response::builder().header("content-type", ct).body(Body::from(b)).unwrap()
-            }
-            Err(_) => {
-                if p == "/" || p.is_empty() {
-                    let idx = format!("{}/index.html", dist);
-                    if let Ok(b) = tokio::fs::read(idx).await {
-                        return Response::builder()
-                            .header("content-type", "text/html; charset=utf-8")
-                            .body(Body::from(b))
-                            .unwrap();
-                    }
-                }
-                Response::builder().status(404).body(Body::from("Not Found")).unwrap()
-            }
-        }
+    let rel = p.trim_start_matches('/');
+    // 1) 磁盘上的 dist（桌面 exe 旁边有 dist-electron 文件夹时）
+    let file = std::path::Path::new(dist.as_str()).join(if rel.is_empty() { "index.html" } else { rel });
+    if let Ok(b) = tokio::fs::read(&file).await {
+        let ct = mime_type(&file.to_string_lossy());
+        return Response::builder().header("content-type", ct).body(Body::from(b)).unwrap();
     }
+    // 2) 编译进程序的内嵌资源（安卓：dist 文件夹不在手机磁盘上，前端编进了 .so）
+    let key = if rel.is_empty() { "index.html".to_string() } else { rel.to_string() };
+    if let Some(asset) = assets.get(key) {
+        return Response::builder()
+            .header("content-type", asset.mime_type)
+            .body(Body::from(asset.bytes))
+            .unwrap();
+    }
+    // 3) SPA 兜底：未知路由（/login、/zhiyu/*）都回 index.html，让前端路由接管
+    if let Some(asset) = assets.get("index.html".to_string()) {
+        return Response::builder()
+            .header("content-type", "text/html; charset=utf-8")
+            .body(Body::from(asset.bytes))
+            .unwrap();
+    }
+    // 4) 磁盘 dist 里也没有 index.html 时才 404
+    if let Ok(b) = tokio::fs::read(format!("{}/index.html", dist)).await {
+        return Response::builder()
+            .header("content-type", "text/html; charset=utf-8")
+            .body(Body::from(b))
+            .unwrap();
+    }
+    Response::builder().status(404).body(Body::from("Not Found")).unwrap()
 }
 
 fn mime_type(file: &str) -> &'static str {
@@ -201,7 +204,7 @@ fn mime_type(file: &str) -> &'static str {
     }
 }
 
-async fn start_server(dist: String, backend: String) {
+async fn start_server<R: tauri::Runtime>(dist: String, backend: String, assets: tauri::AssetResolver<R>) {
     let dist_arc = Arc::new(dist.clone());
     let backend_arc = Arc::new(backend.clone());
     let app = Router::new()
@@ -229,9 +232,11 @@ async fn start_server(dist: String, backend: String) {
         }))
         .fallback({
             let d = dist_arc.clone();
+            let a = assets.clone();
             move |req: Request<Body>| {
                 let d = d.clone();
-                async move { serve_frontend(req, d).await }
+                let a = a.clone();
+                async move { serve_frontend(req, d, a).await }
             }
         });
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", PORT)).await.unwrap();
@@ -684,6 +689,10 @@ fn install_panic_report() {
     }));
 }
 
+// 安卓 .so 校验要求：Tauri v2 移动端入口必须加 mobile_entry_point 宏，
+// 否则 Gradle 的 rustBuild 校验失败（build12：does not include required
+// runtime symbols）。桌面端不受影响（mobile cfg 只在移动端生效）。
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "android")]
     install_panic_report();
@@ -766,8 +775,9 @@ pub fn run() {
         .setup(move |app| {
             let dist_clone = dist.clone();
             let backend_clone = backend.clone();
+            let assets = app.asset_resolver();
             tauri::async_runtime::spawn(async move {
-                start_server(dist_clone, backend_clone).await;
+                start_server(dist_clone, backend_clone, assets).await;
             });
 
             // 托盘（桌面专属，安卓跳过）
