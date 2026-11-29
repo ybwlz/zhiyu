@@ -1180,7 +1180,8 @@ const sendAiEdit = async () => {
 const hideSelBar = () => { selBar.value.show = false }
 const showSource = ref(false)
 const sourceClosed = ref(true) // 源码面板动画完全结束后才显示“源码”按钮
-const openSource = () => { flushEdit(); sourceClosed.value = false; showSource.value = true }
+const openSource = () => { flushEdit(); sourceClosed.value = false; showSource.value = true; if (window.innerWidth >= 1100) saveSplitPref(true) }
+const closeSource = () => { showSource.value = false; if (window.innerWidth >= 1100) saveSplitPref(false) }
 const onSrcAfterLeave = () => { sourceClosed.value = true }
 const fileInput = ref(null)
 const fmt = (cmd) => { rightEl.value?.focus(); document.execCommand(cmd); onEdit() }
@@ -1320,8 +1321,11 @@ const onPaste = async (e) => {
 const editorRef = ref(null)
 const symbolPanel = ref(false)
 const symbolBarRef = ref(null)
+const moreRef = ref(null)
+const moreOpen = ref(false)
 const closeSymbolPanel = (e) => {
   if (symbolBarRef.value && !symbolBarRef.value.contains(e.target)) symbolPanel.value = false
+  if (moreRef.value && !moreRef.value.contains(e.target)) moreOpen.value = false
 }
 const symbolTab = ref('latex')
 
@@ -1454,12 +1458,15 @@ const load = async () => {
   loading.value = false
   await nextTick()
   renderRight()
+  // 初始快照：刚加载的原文不算修改，不触发自动保存
+  if (!notFound.value) { savedSnapshot = snapshot(); loadedOnce.value = true; saveStatus.value = 'saved' }
 }
 
 const save = async (opts = {}) => {
-  if (!title.value.trim()) { ElMessage.warning('请填写标题'); return }
-  if (!content.value.trim()) { ElMessage.warning('内容不能为空'); return }
-  if (!type.value.trim()) { ElMessage.warning('请填写分类（如：高等数学）'); return }
+  const silent = !!opts.silent // 自动保存：不弹 toast、不报必填，失败只反映在状态栏
+  if (!title.value.trim()) { if (!silent) ElMessage.warning('请填写标题'); return false }
+  if (!content.value.trim()) { if (!silent) ElMessage.warning('内容不能为空'); return false }
+  if (!type.value.trim()) { if (!silent) ElMessage.warning('请填写分类（如：高等数学）'); return false }
   // AI 接受/拒绝场景（opts.noFlush）：content.value 已是权威值，跳过 flushEdit，
   // 避免 turndown 把预览区里残留的 diff 块按钮文字（✓ 接受 ✕ 拒绝）转进正文
   if (!opts.noFlush) {
@@ -1470,6 +1477,9 @@ const save = async (opts = {}) => {
     }
     flushEdit()   // 确保编辑区最新内容已转成 markdown
   }
+  // 保存开始时刻的快照：保存期间用户又打了字，快照以此刻为准，
+  // 否则 markSaved 会把还没落库的新内容也算成已保存，之后就不再补存
+  const snap = snapshot()
   busy.value = true
   try {
     if (isEdit.value) {
@@ -1480,7 +1490,7 @@ const save = async (opts = {}) => {
       await cleanupOrphanAnns()
       annUndoStack.length = 0
       annRedoStack.length = 0
-      ElMessage.success('已保存')
+      if (!silent) ElMessage.success('已保存')
       clearDraft()
     } else {
       const fd = new FormData()
@@ -1489,14 +1499,94 @@ const save = async (opts = {}) => {
       fd.append('title', title.value)
       fd.append('visibility', visibility.value)
       const res = await api.post('/docs', fd)
-      ElMessage.success('发布成功')
+      if (!silent) ElMessage.success('发布成功')
       clearDraft()
       router.replace('/zhiyu/edit/' + res.data.id)
     }
+    markSaved(snap)
+    return true
   } catch (e) {
-    ElMessage.error(e.response?.data?.error || '保存失败')
+    if (!silent) ElMessage.error(e.response?.data?.error || '保存失败')
+    return false
+  } finally {
+    busy.value = false
   }
-  busy.value = false
+}
+
+// ── 自动保存：编辑后防抖 2 秒静默保存（复用 save），底部状态栏显示保存状态 ──
+// 快照对比：只在内容真正变化时才保存；刚加载完的原文不触发保存
+const saveStatus = ref('idle') // idle 未保存 | saving 保存中 | saved 已保存 | error 保存失败
+const saveTime = ref('')
+const saveStatusText = computed(() => {
+  if (saveStatus.value === 'saving') return '保存中…'
+  if (saveStatus.value === 'saved') return saveTime.value ? `已保存 ${saveTime.value}` : '已保存'
+  if (saveStatus.value === 'error') return '保存失败，点我重试'
+  return '未保存'
+})
+const snapshot = () => JSON.stringify({ title: title.value, type: type.value, visibility: visibility.value, cover: cover.value, content: content.value })
+let savedSnapshot = ''
+const loadedOnce = ref(false)
+const markSaved = (snap) => {
+  savedSnapshot = snap || snapshot()
+  saveStatus.value = 'saved'
+  saveTime.value = new Date().toTimeString().slice(0, 5)
+}
+let autoTimer = null
+const runAutosave = async () => {
+  if (!loadedOnce.value || loading.value || notFound.value) return
+  if (busy.value || saveStatus.value === 'saving') return
+  if (snapshot() === savedSnapshot) { saveStatus.value = 'saved'; return }
+  if (!title.value.trim() || !type.value.trim() || !content.value.trim()) return // 必填不全时不自动保存，等手动保存提示
+  saveStatus.value = 'saving'
+  const ok = await save({ silent: true })
+  if (!ok && saveStatus.value === 'saving') saveStatus.value = 'error'
+}
+watch([content, title, type, visibility, cover], () => {
+  if (!loadedOnce.value) return
+  if (saveStatus.value !== 'saving') saveStatus.value = 'idle'
+  if (autoTimer) clearTimeout(autoTimer)
+  autoTimer = setTimeout(runAutosave, 2000)
+})
+
+// ── 字数统计与预计阅读时长（底部状态栏，实时计算） ──
+// 去 markdown 语法后计数：中文按字，英文/数字按词；阅读按 400 字/分钟
+const stripMd = (s) => String(s || '')
+  .replace(/```/g, ' ')
+  .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/^#{1,6}\s*/gm, '')
+  .replace(/^[>\s]*[-*+]\s+/gm, '')
+  .replace(/^\s*\d+[.)、]\s+/gm, '')
+  .replace(/[*_`~>|]/g, '')
+  .replace(/\$/g, '')
+  .replace(/<[^>]+>/g, '')
+  .replace(/^:::.*$/gm, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+const wordCount = computed(() => {
+  const t = stripMd(content.value)
+  if (!t) return 0
+  const cjk = (t.match(/[\u4e00-\u9fa5\u3040-\u30ff\uac00-\ud7af]/g) || []).length
+  const rest = t.replace(/[\u4e00-\u9fa5\u3040-\u30ff\uac00-\ud7af]/g, ' ')
+  const words = rest.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)).length
+  return cjk + words
+})
+const readMinutes = computed(() => Math.max(1, Math.ceil(wordCount.value / 400)))
+
+// ── 分栏：宽屏默认编辑 + 源码左右分栏，窄屏保留单栏 + 源码切换 ──
+const SPLIT_KEY = 'zhiyu_editor_split'
+const splitPref = () => { try { return localStorage.getItem(SPLIT_KEY) } catch (e) { return null } }
+const saveSplitPref = (on) => { try { localStorage.setItem(SPLIT_KEY, on ? '1' : '0') } catch (e) {} }
+const setSplit = (on) => {
+  if (on) openSource()
+  else showSource.value = false
+  saveSplitPref(on)
+}
+const initSplit = () => {
+  const pref = splitPref()
+  const wide = window.innerWidth >= 1100
+  const on = pref === '1' ? true : pref === '0' ? false : wide
+  if (on) { sourceClosed.value = false; showSource.value = true } // 初始打开不走 flushEdit：刚加载时编辑区还是空的
 }
 
 // ── 本地自动暂存：编辑内容防抖存 localStorage，防刷新丢失；保存成功后清除 ──
@@ -2024,6 +2114,8 @@ const locateAiDiff = () => {
 }
 
 onMounted(() => {
+  // 新建页：以空内容为初始快照，之后恢复的草稿算作未保存的更改，会触发自动保存
+  if (!isEdit.value) { savedSnapshot = snapshot(); loadedOnce.value = true }
   // 新建页：载入暂存草稿（zhiyu_draft_new）——AI 预填的直接应用并删除；用户普通暂存（未保存的新建内容）也恢复
   if (!isEdit.value) {
     // 上传流程带来的草稿（md 正文 + 图片已组装成 markdown）：直接应用并清除，之后跳过本地普通草稿恢复
@@ -2090,6 +2182,7 @@ onMounted(() => {
   window.addEventListener('scroll', hideSelBar, true)
   // 移动端编辑页隐藏全局导航（页面自带返回按钮）
   document.body.classList.add('editing')
+  initSplit()
 })
 onBeforeUnmount(() => {
   document.body.classList.remove('editing')
@@ -2142,23 +2235,31 @@ onBeforeUnmount(() => {
             <span class="tb-btns">
               <button data-tip="加粗" @click="fmt('bold')"><b>B</b></button>
               <button data-tip="斜体" @click="fmt('italic')"><i>I</i></button>
-              <button data-tip="删除线" @click="fmt('strikeThrough')"><s>S</s></button>
               <button data-tip="标题 1" @click="fmtBlock('H1')">H1</button>
-              <button data-tip="标题 2" @click="fmtBlock('H2')">H2</button>
-              <button data-tip="标题 3" @click="fmtBlock('H3')">H3</button>
               <button data-tip="无序列表" @click="fmt('insertUnorderedList')">☰ 列表</button>
-              <button data-tip="有序列表" @click="fmt('insertOrderedList')">1. 列表</button>
-              <button data-tip="引用" @click="fmtBlock('blockquote')">❝ 引用</button>
-              <button data-tip="代码块" @click="fmtBlock('pre')">&lt;/&gt; 代码</button>
-              <button data-tip="插入公式（点公式可改源码）" @click="openEqInsert">∑ 公式</button>
-              <button data-tip="数学符号面板" @click="symbolPanel = !symbolPanel">∑ 符号</button>
-              <button data-tip="插入块级公式" @click="openEqInsertBlock">块公式</button>
               <button data-tip="插入图片（也可直接 Ctrl+V 粘贴）" @click="pickImage"><AppIcon name="image" /> 图片</button>
-              <button data-tip="手绘：在笔记上自由涂写画线" @click="openDoodle"><AppIcon name="pen" /> 手绘</button>
-              <button data-tip="AI：修改选中文字，或在光标处新增内容" @click="openAiEdit"><AppIcon name="sparkles" /> AI</button>
-              <button data-tip="插入批注：以 ① 形式挂在对应文字右侧，点开查看" @click="insertAnnotation"><AppIcon name="doc" /> 批注</button>
             </span>
-            <button v-if="sourceClosed" class="src-toggle" @click="openSource">&lt;/&gt; 源码</button>
+            <span class="tb-more" ref="moreRef">
+              <button class="tb-more-btn" type="button" @click="moreOpen = !moreOpen">更多 ▾</button>
+              <span class="tb-more-menu" :class="{ open: moreOpen }">
+                <button data-tip="删除线" @click="fmt('strikeThrough'); moreOpen = false"><s>S</s></button>
+                <button data-tip="标题 2" @click="fmtBlock('H2'); moreOpen = false">H2</button>
+                <button data-tip="标题 3" @click="fmtBlock('H3'); moreOpen = false">H3</button>
+                <button data-tip="有序列表" @click="fmt('insertOrderedList'); moreOpen = false">1. 列表</button>
+                <button data-tip="引用" @click="fmtBlock('blockquote'); moreOpen = false">❝ 引用</button>
+                <button data-tip="代码块" @click="fmtBlock('pre'); moreOpen = false">&lt;/&gt; 代码</button>
+                <button data-tip="插入公式（点公式可改源码）" @click="openEqInsert(); moreOpen = false">∑ 公式</button>
+                <button data-tip="数学符号面板" @click="symbolPanel = !symbolPanel; moreOpen = false">∑ 符号</button>
+                <button data-tip="插入块级公式" @click="openEqInsertBlock(); moreOpen = false">块公式</button>
+                <button data-tip="手绘：在笔记上自由涂写画线" @click="openDoodle(); moreOpen = false"><AppIcon name="pen" /> 手绘</button>
+                <button data-tip="AI：修改选中文字，或在光标处新增内容" @click="openAiEdit(); moreOpen = false"><AppIcon name="sparkles" /> AI</button>
+                <button data-tip="插入批注：以 ① 形式挂在对应文字右侧，点开查看" @click="insertAnnotation(); moreOpen = false"><AppIcon name="doc" /> 批注</button>
+              </span>
+            </span>
+            <span class="tb-right">
+              <button class="split-toggle" type="button" @click="setSplit(!showSource)">{{ showSource ? '单栏' : '分栏' }}</button>
+              <button v-if="sourceClosed" class="src-toggle" @click="openSource">&lt;/&gt; 源码</button>
+            </span>
             <div v-if="symbolPanel" class="symbol-panel">
               <div class="sym-tabs">
                 <button :class="{ on: symbolTab === 'latex' }" @click="symbolTab = 'latex'">LaTeX 公式</button>
@@ -2212,10 +2313,16 @@ onBeforeUnmount(() => {
           placeholder="用 Markdown 写笔记：&#10;# 标题&#10;## 小节&#10;$\\frac{a}{b}$ 行内公式&#10;$$ ... $$ 块级公式&#10;```代码```"
           spellcheck="false"
         ></textarea>
-        <button class="src-close" @click="showSource = false">收起 ▸</button>
+        <button class="src-close" @click="closeSource">收起 ▸</button>
         </div>
         </div>
         </Transition>
+      </div>
+
+      <!-- 底部状态栏：字数 / 阅读时长 / 自动保存状态 -->
+      <div class="edit-footer">
+        <span class="edit-stats">共 {{ wordCount }} 字 · 约 {{ readMinutes }} 分钟</span>
+        <span class="save-status" :class="saveStatus" :data-tip="saveStatus === 'error' ? '点击重试保存' : '编辑后 2 秒自动保存'" @click="saveStatus === 'error' && runAutosave()"><i class="save-dot"></i>{{ saveStatusText }}</span>
       </div>
 
       <!-- 光标后悬浮工具条：AI 新增 + 插入批注 -->
@@ -2491,17 +2598,28 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 }
 .tb-label { font-size: 12px; color: var(--text2); letter-spacing: .06em; white-space: nowrap; font-weight: 600; }
 .tb-btns { display: flex; gap: 4px; flex-wrap: wrap; }
-.tb-btns button {
+.tb-btns button, .tb-more-menu button {
   min-width: 30px; padding: 4px 10px; border-radius: 8px;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 12.5px; cursor: pointer; line-height: 1.35;
   transition: all .15s;
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 }
-.tb-btns button .app-ic { width: 14px; height: 14px; }
-.tb-btns button:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.tb-btns button .app-ic, .tb-more-menu button .app-ic { width: 14px; height: 14px; }
+.tb-btns button:hover, .tb-more-menu button:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+/* 更多菜单：桌面端直接横排在工具栏里（与 tb-btns 按钮同款），移动端收进下拉菜单 */
+.tb-more { display: contents; }
+.tb-more-btn { display: none; }
+.tb-more-menu { display: flex; gap: 4px; flex-wrap: wrap; }
+.tb-right { margin-left: auto; display: inline-flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.split-toggle {
+  padding: 5px 16px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--btn-bg);
+  color: var(--text2); font-size: 12.5px; cursor: pointer; white-space: nowrap;
+}
+.split-toggle:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .src-toggle {
-  margin-left: auto; padding: 5px 16px; border-radius: 999px;
+  padding: 5px 16px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 12.5px; cursor: pointer; white-space: nowrap;
 }
@@ -2587,6 +2705,23 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   resize: vertical; outline: none;
 }
 .eq-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
+/* 底部状态栏：字数 / 阅读时长 / 自动保存状态 */
+.edit-footer {
+  max-width: 1280px; width: 100%; margin: 0 auto;
+  box-sizing: border-box;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 4px 12px; flex-shrink: 0;
+  font-size: 12px; color: var(--text2);
+}
+.edit-stats { white-space: nowrap; }
+.save-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
+.save-status .save-dot { width: 7px; height: 7px; border-radius: 50%; background: #b0a89a; flex-shrink: 0; }
+.save-status.saving .save-dot { background: #c08a2d; }
+.save-status.saved { color: var(--brand-1); }
+.save-status.saved .save-dot { background: var(--brand-1); }
+.save-status.error { color: #cf3a3a; cursor: pointer; }
+.save-status.error .save-dot { background: #cf3a3a; }
+
 .preview-label { font-size: 11.5px; color: var(--text2); margin-bottom: 8px; letter-spacing: .08em; }
 .markdown-body { line-height: 1.8; font-size: 14.5px; color: var(--text1); }
 .markdown-body :deep(h1) { font-size: 1.7rem; margin: 14px 0 12px; }
@@ -2610,14 +2745,29 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   .edit-meta-row { order: 2; flex: 1 0 100%; width: 100%; gap: 8px; }
   .edit-meta-row .type-input { flex: 1; min-width: 0; }
   .draft-badge { display: none; }
-  /* 工具栏：单行横滑，不再换行留空；源码按钮固定最右同一行 */
+  /* data-tip 提示框在触屏上本就不显示（全局只在 hover:hover 时出现），
+     但它的 ::after/::before 盒子一直存在（opacity:0 也占 scrollWidth），
+     工具栏按钮的长提示（如“插入图片（也可直接 Ctrl+V 粘贴）”）和底部
+     保存状态的提示会把整页撑出横向溢出；移动端直接去掉盒子 */
+  [data-tip]::after, [data-tip]::before { display: none; }
+  /* 工具栏：只留常用 5 个工具，其余折叠进“更多”菜单，不再横向溢出 */
   .tb-row { padding: 6px 8px; gap: 6px; flex-wrap: nowrap; }
   .tb-btns { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
   .tb-btns::-webkit-scrollbar { display: none; }
-  .tb-btns button { flex-shrink: 0; padding: 4px 8px; font-size: 12px; }
-  .src-toggle { flex-shrink: 0; }
-  .editor-cols { grid-template-columns: 1fr; }
+  .tb-btns button { flex-shrink: 0; padding: 4px 6px; font-size: 12px; }
+  .tb-more { display: inline-flex; position: relative; flex-shrink: 0; }
+  .tb-more-btn { display: inline-flex; align-items: center; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .tb-more-menu { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; min-width: 150px; flex-direction: column; align-items: stretch; gap: 2px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 12px; padding: 6px; box-shadow: var(--shadow-1); }
+  .tb-more-menu.open { display: flex; }
+  .tb-more-menu button { justify-content: flex-start; width: 100%; padding: 8px 12px; border: none; background: transparent; }
+  .tb-more-menu button:hover { background: var(--btn-bg); }
+  .split-toggle { display: none; }
+  .src-toggle { flex-shrink: 0; padding: 5px 8px; }
+  /* 源码打开时上下叠放，不再左右挤压 */
+  .editor-cols { flex-direction: column; }
+  .editor-col { min-height: 280px; }
   .preview-area { min-height: 300px; }
+  .edit-footer { padding: 8px 2px 10px; }
 }
 
 /* AI 修改建议操作条（内嵌 diff 已插到正文对应位置，这里只放全局接受/拒绝） */
