@@ -73,17 +73,26 @@
           <input v-model="uQuery" class="ap-input" placeholder="搜索用户名/昵称/邮箱" @keyup.enter="loadUsers(1)" />
           <button class="ap-btn" @click="loadUsers(1)">搜索</button>
         </div>
+        <div class="batch-bar" v-if="userList.length">
+          <button class="ap-btn sm ghost" @click="selUsers.toggleAll(userList)">{{ userList.length > 0 && userList.every(u => selUsers.has(u.id)) ? '取消全选' : '全选本页' }}</button>
+          <span class="batch-count">已选 {{ selUsers.count }} 项</span>
+          <button class="ap-btn sm" :disabled="!selUsers.count" @click="batchBanUsers">批量封禁</button>
+          <button class="ap-btn sm danger" :disabled="!selUsers.count" @click="batchDelUsers">批量删除</button>
+          <button class="ap-btn sm ghost" v-if="selUsers.count" @click="selUsers.clear()">清除选择</button>
+        </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>角色</th><th>积分</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="userList.length > 0 && userList.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(userList)" aria-label="全选本页" /></th><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>积分</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="u in userList" :key="u.id">
-              <td>{{ u.id }}</td>
-              <td>{{ u.username }}</td>
-              <td>{{ u.nickname || '-' }}</td>
-              <td><span class="role-tag" :class="u.role">{{ roleLabel(u.role) }}</span></td>
-              <td>{{ u.points }}</td>
-              <td><span :class="u.banned ? 'st-bad' : 'st-ok'"><AppIcon :name="u.banned ? 'x' : 'check'" /> {{ u.banned ? '已封禁' : '正常' }}</span></td>
-              <td>{{ u.created_at }}</td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin'" @change="selUsers.toggle(u.id, $event.target.checked)" /></td>
+              <td data-label="ID">{{ u.id }}</td>
+              <td data-label="用户名">{{ u.username }}</td>
+              <td data-label="昵称">{{ u.nickname || '-' }}</td>
+              <td data-label="邮箱" class="ellipsis">{{ u.email || '—' }}</td>
+              <td data-label="角色"><span class="role-tag" :class="u.role">{{ roleLabel(u.role) }}</span></td>
+              <td data-label="积分">{{ u.points }}</td>
+              <td data-label="状态"><span :class="u.banned ? 'st-bad' : 'st-ok'"><AppIcon :name="u.banned ? 'x' : 'check'" /> {{ u.banned ? '已封禁' : '正常' }}</span></td>
+              <td data-label="注册时间">{{ u.created_at }}</td>
               <td class="ops">
                 <button v-if="!u.banned && u.role !== 'admin'" class="ap-btn sm danger" @click="banUser(u)">封禁</button>
                 <button v-if="u.banned" class="ap-btn sm" @click="unbanUser(u)">解封</button>
@@ -118,16 +127,24 @@
           </div>
           <button class="ap-btn" @click="loadDocs(1)">搜索</button>
         </div>
+        <div class="batch-bar" v-if="docList.length">
+          <button class="ap-btn sm ghost" @click="selDocs.toggleAll(docList)">{{ docList.length > 0 && docList.every(d => selDocs.has(d.id)) ? '取消全选' : '全选本页' }}</button>
+          <span class="batch-count">已选 {{ selDocs.count }} 项</span>
+          <button class="ap-btn sm" :disabled="!selDocs.count" @click="batchUnpublishDocs">批量下架</button>
+          <button class="ap-btn sm danger" :disabled="!selDocs.count" @click="batchDelDocs">批量删除</button>
+          <button class="ap-btn sm ghost" v-if="selDocs.count" @click="selDocs.clear()">清除选择</button>
+        </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>ID</th><th>标题</th><th>作者</th><th>可见性</th><th>审核</th><th>更新时间</th><th>操作</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="docList.length > 0 && docList.every(d => selDocs.has(d.id))" @change="selDocs.toggleAll(docList)" aria-label="全选本页" /></th><th>ID</th><th>标题</th><th>作者</th><th>可见性</th><th>审核</th><th>更新时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="d in docList" :key="d.id">
-              <td>{{ d.id }}</td>
-              <td class="ellipsis">{{ d.title }}</td>
-              <td>{{ d.nickname || d.username || '系统' }}</td>
-              <td>{{ d.visibility === 'public' ? '公开' : '私密' }}</td>
-              <td><span class="audit-tag" :class="d.audit_status">{{ auditLabel(d.audit_status) }}</span></td>
-              <td>{{ d.updated_at }}</td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selDocs.has(d.id)" @change="selDocs.toggle(d.id, $event.target.checked)" /></td>
+              <td data-label="ID">{{ d.id }}</td>
+              <td data-label="标题" class="ellipsis">{{ d.title }}</td>
+              <td data-label="作者">{{ d.nickname || d.username || '系统' }}</td>
+              <td data-label="可见性">{{ d.visibility === 'public' ? '公开' : '私密' }}</td>
+              <td data-label="审核"><span class="audit-tag" :class="d.audit_status">{{ auditLabel(d.audit_status) }}</span></td>
+              <td data-label="更新时间">{{ d.updated_at }}</td>
               <td class="ops">
                 <button class="ap-btn sm" @click="previewDoc(d)">预览</button>
                 <button v-if="d.visibility === 'public'" class="ap-btn sm" @click="unpublishDoc(d)">下架</button>
@@ -146,9 +163,17 @@
       <!-- ── 审核队列 ── -->
       <section v-else-if="mod === 'audits'">
         <div class="audit-tip"><AppIcon name="hourglass" /> AI 不可用时先上架的笔记，人工复核</div>
+        <div class="batch-bar" v-if="auditList.length">
+          <button class="ap-btn sm ghost" @click="selAudits.toggleAll(auditList)">{{ auditList.length > 0 && auditList.every(a => selAudits.has(a.id)) ? '取消全选' : '全选本页' }}</button>
+          <span class="batch-count">已选 {{ selAudits.count }} 项</span>
+          <button class="ap-btn sm" :disabled="!selAudits.count" @click="batchApproveAudits">批量通过</button>
+          <button class="ap-btn sm danger" :disabled="!selAudits.count" @click="batchRejectAudits">批量拒绝</button>
+          <button class="ap-btn sm ghost" v-if="selAudits.count" @click="selAudits.clear()">清除选择</button>
+        </div>
         <div v-if="!auditList.length" class="empty-tip"><AppIcon name="check" /> 暂无待审笔记</div>
         <div v-for="a in auditList" :key="a.id" class="audit-card">
           <div class="audit-head">
+            <input type="checkbox" class="card-check" :checked="selAudits.has(a.id)" @change="selAudits.toggle(a.id, $event.target.checked)" aria-label="选择该笔记" />
             <b>{{ a.title }}</b>
             <span class="ap-meta">{{ a.nickname || a.username || '系统' }} · {{ a.updated_at }}</span>
           </div>
@@ -187,15 +212,22 @@
           <input v-model="cQuery" class="ap-input" placeholder="搜索评论内容" @keyup.enter="loadComments(1)" />
           <button class="ap-btn" @click="loadComments(1)">搜索</button>
         </div>
+        <div class="batch-bar" v-if="commentList.length">
+          <button class="ap-btn sm ghost" @click="selComments.toggleAll(commentList)">{{ commentList.length > 0 && commentList.every(c => selComments.has(c.id)) ? '取消全选' : '全选本页' }}</button>
+          <span class="batch-count">已选 {{ selComments.count }} 项</span>
+          <button class="ap-btn sm danger" :disabled="!selComments.count" @click="batchDelComments">批量删除</button>
+          <button class="ap-btn sm ghost" v-if="selComments.count" @click="selComments.clear()">清除选择</button>
+        </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>ID</th><th>评论内容</th><th>用户</th><th>所属笔记</th><th>时间</th><th>操作</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="commentList.length > 0 && commentList.every(c => selComments.has(c.id))" @change="selComments.toggleAll(commentList)" aria-label="全选本页" /></th><th>ID</th><th>评论内容</th><th>用户</th><th>所属笔记</th><th>时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="c in commentList" :key="c.id">
-              <td>{{ c.id }}</td>
-              <td class="ellipsis">{{ c.content }}</td>
-              <td>{{ c.nickname || c.username || '—' }}</td>
-              <td class="ellipsis">{{ c.doc_title || '—' }}</td>
-              <td>{{ c.created_at }}</td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selComments.has(c.id)" @change="selComments.toggle(c.id, $event.target.checked)" /></td>
+              <td data-label="ID">{{ c.id }}</td>
+              <td data-label="评论内容" class="ellipsis">{{ c.content }}</td>
+              <td data-label="用户">{{ c.nickname || c.username || '—' }}</td>
+              <td data-label="所属笔记" class="ellipsis">{{ c.doc_title || '—' }}</td>
+              <td data-label="时间">{{ c.created_at }}</td>
               <td class="ops"><button class="ap-btn sm danger" @click="delComment(c)">删除</button></td>
             </tr>
           </tbody>
@@ -228,10 +260,10 @@
           <thead><tr><th>ID</th><th>用户</th><th>数量</th><th>时间</th></tr></thead>
           <tbody>
             <tr v-for="l in coinLogs" :key="l.id">
-              <td>{{ l.id }}</td>
-              <td>{{ l.nickname || l.username || l.user_id }}</td>
-              <td style="color:#22c55e">+{{ l.delta }}</td>
-              <td>{{ l.created_at }}</td>
+              <td data-label="ID">{{ l.id }}</td>
+              <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
+              <td data-label="数量" style="color:#2f7d6d">+{{ l.delta }}</td>
+              <td data-label="时间">{{ l.created_at }}</td>
             </tr>
           </tbody>
         </table></div>
@@ -264,12 +296,12 @@
           <thead><tr><th>ID</th><th>兑换码</th><th>面值</th><th>状态</th><th>使用者</th><th>生成时间</th></tr></thead>
           <tbody>
             <tr v-for="cd in codeList" :key="cd.id">
-              <td>{{ cd.id }}</td>
-              <td class="mono">{{ cd.code }}</td>
-              <td>{{ cd.amount }}</td>
-              <td><span :class="cd.used_by ? 'st-ok' : ''"><AppIcon v-if="cd.used_by" name="check" /> {{ cd.used_by ? '已使用' : '待使用' }}</span></td>
-              <td>{{ cd.used_username || '—' }}</td>
-              <td>{{ cd.created_at }}</td>
+              <td data-label="ID">{{ cd.id }}</td>
+              <td data-label="兑换码" class="mono">{{ cd.code }}</td>
+              <td data-label="面值">{{ cd.amount }}</td>
+              <td data-label="状态"><span :class="cd.used_by ? 'st-ok' : ''"><AppIcon v-if="cd.used_by" name="check" /> {{ cd.used_by ? '已使用' : '待使用' }}</span></td>
+              <td data-label="使用者">{{ cd.used_username || '—' }}</td>
+              <td data-label="生成时间">{{ cd.created_at }}</td>
             </tr>
           </tbody>
         </table></div>
@@ -305,10 +337,10 @@
           <thead><tr><th>时间</th><th>标题</th><th>内容摘要</th><th>发给</th></tr></thead>
           <tbody>
             <tr v-for="h in noticeHistory" :key="h.id">
-              <td class="nowrap">{{ h.created_at }}</td>
-              <td class="ellipsis" style="max-width:180px">{{ h.title }}</td>
-              <td class="ellipsis" style="max-width:320px">{{ h.content }}</td>
-              <td>{{ h.target_id }}</td>
+              <td data-label="时间" class="nowrap">{{ h.created_at }}</td>
+              <td data-label="标题" class="ellipsis" style="max-width:180px">{{ h.title }}</td>
+              <td data-label="内容摘要" class="ellipsis" style="max-width:320px">{{ h.content }}</td>
+              <td data-label="发给">{{ h.target_id }}</td>
             </tr>
             <tr v-if="!noticeHistory.length"><td colspan="4" class="empty-tip">暂无历史通知</td></tr>
           </tbody>
@@ -322,10 +354,10 @@
           <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>权限点</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="m in mgrList" :key="m.id">
-              <td>{{ m.id }}</td>
-              <td>{{ m.nickname || m.username }}</td>
-              <td><span class="role-tag" :class="m.role">{{ roleLabel(m.role) }}</span></td>
-              <td>
+              <td data-label="ID">{{ m.id }}</td>
+              <td data-label="用户名">{{ m.nickname || m.username }}</td>
+              <td data-label="角色"><span class="role-tag" :class="m.role">{{ roleLabel(m.role) }}</span></td>
+              <td data-label="权限点">
                 <template v-if="m.role === 'admin'"><span class="ap-meta">全部权限</span></template>
                 <template v-else>
                   <button class="ap-btn sm" @click="openPerm(m)">调整权限</button>
@@ -379,10 +411,10 @@
           <thead><tr><th>ID</th><th>用户</th><th>页面</th><th>时间</th></tr></thead>
           <tbody>
             <tr v-for="l in aiLogs" :key="l.id">
-              <td>{{ l.id }}</td>
-              <td>{{ l.nickname || l.username || l.user_id }}</td>
-              <td>{{ l.page || '—' }}</td>
-              <td>{{ l.created_at }}</td>
+              <td data-label="ID">{{ l.id }}</td>
+              <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
+              <td data-label="页面">{{ l.page || '—' }}</td>
+              <td data-label="时间">{{ l.created_at }}</td>
             </tr>
           </tbody>
         </table></div>
@@ -519,14 +551,14 @@ import { full as emoji } from 'markdown-it-emoji'
 import mdImgSize from '@/utils/mdImgSize.js'
 import * as echarts from 'echarts/core'
 import { PieChart, BarChart, LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
+import { GridComponent, TooltipComponent, LegendComponent, GraphicComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import AppIcon from '@/design/AppIcon.vue'
 
-echarts.use([PieChart, BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
+echarts.use([PieChart, BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, GraphicComponent, CanvasRenderer])
 
 const router = useRouter()
 const route = useRoute()
@@ -646,14 +678,14 @@ function renderCharts() {
   lineChart.setOption({
     tooltip: { trigger: 'axis' },
     legend: { data: ['新增用户', '新增笔记', 'AI 使用次数'], textStyle: { color: 'var(--text2)' }, top: 0 },
-    graphic: hasTrend ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无新增数据', fill: '#9aa4bd', fontSize: 13 } }],
+    graphic: hasTrend ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无新增数据', fill: '#8a7d6b', fontSize: 13 } }],
     grid: { left: 34, right: 12, top: 28, bottom: 4 },
     xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: 'var(--text2)' }, axisLine: { lineStyle: { color: 'var(--border)' } } },
     yAxis: { type: 'value', minInterval: 1, axisLabel: { color: 'var(--text2)' }, splitLine: { lineStyle: { color: 'var(--border)' } } },
     series: [
-      { name: '新增用户', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.users_7, d)), itemStyle: { color: '#3b82f6' }, areaStyle: { opacity: .08, color: '#3b82f6' } },
-      { name: '新增笔记', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.docs_7, d)), itemStyle: { color: '#22c55e' }, areaStyle: { opacity: .08, color: '#22c55e' } },
-      { name: 'AI 使用次数', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.ai_7_daily, d)), itemStyle: { color: '#a855f7' }, areaStyle: { opacity: .08, color: '#a855f7' } },
+      { name: '新增用户', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.users_7, d)), itemStyle: { color: '#9a6a35' }, areaStyle: { opacity: .08, color: '#9a6a35' } },
+      { name: '新增笔记', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.docs_7, d)), itemStyle: { color: '#2f7d6d' }, areaStyle: { opacity: .08, color: '#2f7d6d' } },
+      { name: 'AI 使用次数', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.ai_7_daily, d)), itemStyle: { color: '#b4442c' }, areaStyle: { opacity: .08, color: '#b4442c' } },
     ],
   })
   // 柱状图：近 7 天 评论/点赞/收藏 堆叠增长（每天一根粗柱）
@@ -664,9 +696,9 @@ function renderCharts() {
     xAxis: { type: 'category', data: days, axisLabel: { color: 'var(--text2)' }, axisLine: { lineStyle: { color: 'var(--border)' } } },
     yAxis: { type: 'value', minInterval: 1, axisLabel: { color: 'var(--text2)' }, splitLine: { lineStyle: { color: 'var(--border)' } } },
     series: [
-      { name: '新增评论', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.comments_7, d)), itemStyle: { color: '#f59e0b' }, barWidth: 22 },
-      { name: '新增点赞', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.likes_7, d)), itemStyle: { color: '#ec4899' }, barWidth: 22 },
-      { name: '新增收藏', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.favorites_7, d)), itemStyle: { color: '#06b6d4' }, barWidth: 22 },
+      { name: '新增评论', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.comments_7, d)), itemStyle: { color: '#c08a4e' }, barWidth: 22 },
+      { name: '新增点赞', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.likes_7, d)), itemStyle: { color: '#b4442c' }, barWidth: 22 },
+      { name: '新增收藏', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.favorites_7, d)), itemStyle: { color: '#7a7a3a' }, barWidth: 22 },
     ],
   })
   // 环形饼图：数据分布（公开/私密/待审/AI 使用次数）
@@ -681,10 +713,10 @@ function renderCharts() {
       label: { show: false },
       emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c}' } },
       data: [
-        { value: stats.value.docs_public || 0, name: '公开笔记', itemStyle: { color: '#3b82f6' } },
-        { value: stats.value.docs_private || 0, name: '私密笔记', itemStyle: { color: '#22c55e' } },
-        { value: stats.value.audit_pending || 0, name: '待审笔记', itemStyle: { color: '#f59e0b' } },
-        { value: stats.value.ai_usage || 0, name: 'AI 使用次数', itemStyle: { color: '#a855f7' } },
+        { value: stats.value.docs_public || 0, name: '公开笔记', itemStyle: { color: '#9a6a35' } },
+        { value: stats.value.docs_private || 0, name: '私密笔记', itemStyle: { color: '#2f7d6d' } },
+        { value: stats.value.audit_pending || 0, name: '待审笔记', itemStyle: { color: '#c08a4e' } },
+        { value: stats.value.ai_usage || 0, name: 'AI 使用次数', itemStyle: { color: '#7a7a3a' } },
       ],
     }],
   })
@@ -719,6 +751,85 @@ const aPage = ref(1)
 
 const roleLabel = r => ({ admin: '站长', moderator: '管理员', user: '用户' }[r] || r)
 const auditLabel = s => ({ approved: '通过', pending: '待审', blocked: '拒绝' }[s] || '—')
+
+// ── 批量操作 ──
+// 后端没有批量接口：批量 = 前端多选 + 逐条调现有单条接口，最后汇总结果；不合规的行（站长/已封禁/
+// 已是私密）在执行前过滤并计入“跳过”，不画点了没反应的假按钮。
+function useSelection() {
+  const sel = ref(new Set())
+  const has = (id) => sel.value.has(id)
+  const toggle = (id, checked) => {
+    const s = new Set(sel.value)
+    if (checked) s.add(id); else s.delete(id)
+    sel.value = s
+  }
+  const toggleAll = (items) => {
+    const ids = (items || []).map(i => i.id)
+    const all = ids.length > 0 && ids.every(id => sel.value.has(id))
+    sel.value = all ? new Set() : new Set(ids)
+  }
+  const clear = () => { sel.value = new Set() }
+  const count = computed(() => sel.value.size)
+  return { sel, has, toggle, toggleAll, clear, count }
+}
+const selUsers = useSelection()
+const selDocs = useSelection()
+const selAudits = useSelection()
+const selComments = useSelection()
+async function runBatch(items, label, fn, after) {
+  let ok = 0, fail = 0
+  for (const it of items) {
+    try { await fn(it); ok++ } catch (e) { fail++ }
+  }
+  toast(fail ? `${label}完成 ${ok} 项，失败 ${fail} 项` : `${label}已完成 ${ok} 项`, fail ? 'err' : 'ok')
+  after()
+}
+async function batchBanUsers() {
+  const list = userList.value.filter(u => selUsers.has(u.id) && u.role !== 'admin' && !u.banned)
+  const skip = selUsers.count.value - list.length
+  if (!list.length) { toast(skip ? '所选用户均不可封禁（站长或已封禁）' : '请先勾选用户', 'err'); return }
+  if (!(await askConfirm({ title: '批量封禁', msg: `确认封禁所选 ${list.length} 位用户？${skip ? `（${skip} 位不可封禁，已跳过）` : ''}封禁后其公开笔记会隐藏。`, danger: true }))) return
+  await runBatch(list, '批量封禁', u => api.post(`/admin/users/${u.id}/ban`), () => { selUsers.clear(); loadUsers(uPage.value) })
+}
+async function batchDelUsers() {
+  const list = userList.value.filter(u => selUsers.has(u.id) && u.role !== 'admin')
+  const skip = selUsers.count.value - list.length
+  if (!list.length) { toast(skip ? '所选用户均为站长，不可删除' : '请先勾选用户', 'err'); return }
+  if (!(await askConfirm({ title: '批量删除用户', msg: `确认删除所选 ${list.length} 位用户？${skip ? `（${skip} 位站长，已跳过）` : ''}其全部笔记/评论/数据将被清除，不可恢复！`, danger: true }))) return
+  await runBatch(list, '批量删除用户', u => api.delete(`/admin/users/${u.id}`), () => { selUsers.clear(); loadUsers(uPage.value) })
+}
+async function batchUnpublishDocs() {
+  const list = docList.value.filter(d => selDocs.has(d.id) && d.visibility === 'public')
+  const skip = selDocs.count.value - list.length
+  if (!list.length) { toast(skip ? '所选笔记均已是私密，无需下架' : '请先勾选笔记', 'err'); return }
+  if (!(await askConfirm({ title: '批量下架', msg: `确认下架所选 ${list.length} 篇公开笔记？${skip ? `（${skip} 篇已是私密，已跳过）` : ''}转为私密。`, danger: true }))) return
+  await runBatch(list, '批量下架', d => api.post(`/admin/docs/${d.id}/unpublish`), () => { selDocs.clear(); loadDocs(dPage.value) })
+}
+async function batchDelDocs() {
+  const list = docList.value.filter(d => selDocs.has(d.id))
+  if (!list.length) { toast('请先勾选笔记', 'err'); return }
+  if (!(await askConfirm({ title: '批量删除笔记', msg: `确认删除所选 ${list.length} 篇笔记？不可恢复！`, danger: true }))) return
+  await runBatch(list, '批量删除笔记', d => api.delete(`/admin/docs/${d.id}`), () => { selDocs.clear(); loadDocs(dPage.value) })
+}
+async function batchApproveAudits() {
+  const list = auditList.value.filter(a => selAudits.has(a.id))
+  if (!list.length) { toast('请先勾选待审笔记', 'err'); return }
+  if (!(await askConfirm({ title: '批量通过', msg: `确认通过所选 ${list.length} 篇待审笔记？` }))) return
+  await runBatch(list, '批量通过', a => api.post(`/admin/audits/${a.id}/approve`), () => { selAudits.clear(); loadAudits(aPage.value) })
+}
+async function batchRejectAudits() {
+  const list = auditList.value.filter(a => selAudits.has(a.id))
+  if (!list.length) { toast('请先勾选待审笔记', 'err'); return }
+  const reason = await askPrompt({ title: '批量拒绝', placeholder: '拒绝原因（将记录并通知，应用于全部所选）' })
+  if (reason === null || !reason.trim()) return
+  await runBatch(list, '批量拒绝', a => api.post(`/admin/audits/${a.id}/reject`, { reason }), () => { selAudits.clear(); loadAudits(aPage.value) })
+}
+async function batchDelComments() {
+  const list = commentList.value.filter(c => selComments.has(c.id))
+  if (!list.length) { toast('请先勾选评论', 'err'); return }
+  if (!(await askConfirm({ title: '批量删除评论', msg: `确认删除所选 ${list.length} 条评论？`, danger: true }))) return
+  await runBatch(list, '批量删除评论', c => api.delete(`/admin/comments/${c.id}`), () => { selComments.clear(); loadComments(cPage.value) })
+}
 
 async function loadStats() {
   try { stats.value = (await api.get('/admin/stats')).data } catch (e) { /* 权限不足 */ }
@@ -1200,6 +1311,14 @@ onUnmounted(() => {
 .ap-btn.danger { background: #e5484d; }
 .ap-btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text2); }
 .ap-btn:disabled { opacity: .5; cursor: not-allowed; }
+/* 批量操作栏 */
+.batch-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--btn-bg); }
+.batch-count { font-size: 12.5px; color: var(--text2); margin-right: 2px; white-space: nowrap; }
+.batch-bar .ap-btn:disabled { opacity: .45; cursor: not-allowed; }
+/* 多选列 */
+.sel-col { width: 34px; }
+.sel-col input, .sel-cell input, .card-check { width: 16px; height: 16px; accent-color: var(--brand-1); cursor: pointer; }
+.card-check { flex: none; margin-top: 2px; }
 /* 表格横向滚动容器：窄屏上表格保持自然列宽、横向滚，不把字压成竖排 */
 .ap-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .ap-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -1324,11 +1443,21 @@ onUnmounted(() => {
   .chart-pair { grid-template-columns: 1fr; }
   .dash-bottom { grid-template-columns: 1fr; }
   .quick-item { white-space: nowrap; }
-  /* 表格：横向滚动，列宽不被压，标题列最多两行 */
-  .ap-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -2px; }
-  .ap-table { font-size: 12px; min-width: 640px; }
-  .ap-table td { white-space: nowrap; }
-  .ap-table td .ellipsis, .ap-table .ellipsis { max-width: 200px; }
-  .ops { flex-direction: column; }
+  /* 表格 → 卡片：每行一张卡，字段按“标签：值”排布，操作按钮成行；不再横向滚动 */
+  .ap-table-wrap { overflow-x: visible; margin: 0; }
+  .ap-table { font-size: 13px; min-width: 0; }
+  .ap-table thead { display: none; }
+  .ap-table, .ap-table tbody, .ap-table tr, .ap-table td { display: block; width: 100%; box-sizing: border-box; }
+  .ap-table tr { border: 1px solid var(--border); border-radius: 12px; background: var(--btn-bg); padding: 10px 14px; margin-bottom: 10px; }
+  .ap-table td { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 45%, transparent); overflow-wrap: anywhere; }
+  .ap-table td:last-child { border-bottom: none; }
+  .ap-table td::before { content: attr(data-label); flex: none; font-size: 12px; color: var(--text2); }
+  .ap-table td .ellipsis, .ap-table .ellipsis { max-width: none; white-space: normal; }
+  .ap-table td.ops { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+  .ap-table td.ops::before { display: none; }
+  .ops { flex-direction: row; }
+  .sel-col input, .sel-cell input, .card-check { width: 18px; height: 18px; }
+  /* 批量栏在手机端贴紧内容 */
+  .batch-bar { padding: 8px 10px; gap: 6px; }
 }
 </style>
