@@ -1,1 +1,1 @@
-{"apk_url":"https://www.zhiyur.cn/downloads/zhiyu-android.apk","notes":["引导与功能页文案按当前产品重写，收藏可取消（先确认），学习统计零数据有引导","阅读进度存云端（换设备也带走），登录页加忘记密码","我页笔记 tab 可切格子/列表，安卓平板顶栏不再空出 140px"],"version":"1.14.10","win_url":"https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip"}
+{"apk_url":"https://www.zhiyur.cn/downloads/zhiyu-android.apk","notes":["提示不再叠加（检查更新连点也只有一条），安卓检查更新走真流程","有新版直接弹更新弹窗，点立即更新下安装包","PC 侧栏迁移补完（灰度开关仍默认关）"],"version":"1.14.11","win_url":"https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip"}
