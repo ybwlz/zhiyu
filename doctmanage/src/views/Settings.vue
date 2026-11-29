@@ -543,7 +543,7 @@ export default {
 .theme-label { font-size: 12px; color: var(--text2); }
 .theme-opt.on .theme-label { color: var(--text1); font-weight: 700; }
 /* 关于里的链接行 */
-.set-link { width: 100%; cursor: pointer; text-decoration: none; color: inherit; font-family: inherit; background: none; text-align: left; }
+.set-link { width: 100%; cursor: pointer; text-decoration: none; color: inherit; font-family: inherit; background: none; border: none; padding: 0; text-align: left; }
 .set-link:hover .set-row-title { color: var(--brand-1); }
 .set-chev { font-size: 16px; color: var(--text2); flex-shrink: 0; }
 .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; }
