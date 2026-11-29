@@ -1,7 +1,8 @@
 <!-- 书房：私人工作台（不是书架陈列）。
-     布局：左栏文件夹导航 + 主区「继续写 / 最近更新 / 文件夹 / 收藏的句子 / 待复习」。
-     新建笔记：页头铜色按钮、左栏按钮、应用侧栏「+ 新建」都直达空白编辑器（/zhiyu/edit），
-     文件夹在写完之后再定（编辑器不预选文件夹；归档用右键「移入文件夹」）。 -->
+     布局：左栏文件夹筛选 + 主区「继续写 / 筛选后的笔记列表 / 收藏的句子 / 待复习」。
+     新建笔记：唯一入口是应用侧栏顶部的「+ 新建」（直达空白编辑器 /zhiyu/edit），
+     本页不再重复放按钮；文件夹在写完之后再定（编辑器不预选文件夹；归档用右键「移入文件夹」）。
+     左栏点文件夹只看该文件夹（全部笔记 / 未归档 / 各文件夹），文件夹右键可重命名/删除。 -->
 <template>
   <div class="study-page" :class="{ collapsed: sideCollapsed, 'side-open': sideOpen }">
     <!-- 移动端：打开/关闭侧边栏抽屉（同一按钮切换，样式一致） -->
@@ -19,15 +20,24 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
           </button>
         </div>
-        <button class="side-new" type="button" @click="newNote"><span class="plus">+</span> 新建笔记</button>
         <div class="side-nav">
           <div v-if="loading" class="side-empty">加载中…</div>
           <div v-else-if="!folderNav.length" class="side-empty">还没有文件夹</div>
           <div v-for="f in folderNav" :key="f.key" class="side-group">
-            <div class="side-type" :class="{ on: activeFolder === f.key }" :style="{ paddingLeft: (10 + f.depth * 14) + 'px' }" @click="scrollToFolder(f.key)">
+            <div class="side-type" :class="{ on: activeFolder === f.key }" :style="{ paddingLeft: (10 + f.depth * 14) + 'px' }" @click="selectFolder(f.key)" @contextmenu.prevent="onFolderCtx($event, f)">
               <AppIcon name="folder" />
               <span class="type-name">{{ f.name }}</span>
               <span class="type-num">{{ f.count }}</span>
+            </div>
+          </div>
+          <div class="rail-new">
+            <button v-if="!newFolderOpen" class="rail-new-btn" type="button" @click="newFolderOpen = true">+ 新建文件夹</button>
+            <div v-else class="rail-new-row">
+              <input v-model="newFolderName" class="modal-input" placeholder="文件夹名称" @keyup.enter="createFolder" />
+              <div class="rail-new-acts">
+                <button class="modal-btn ghost" type="button" @click="newFolderOpen = false; newFolderName = ''">取消</button>
+                <button class="modal-btn primary" type="button" :disabled="!newFolderName.trim() || creatingFolder" @click="createFolder">创建</button>
+              </div>
             </div>
           </div>
         </div>
@@ -48,7 +58,6 @@
         </div>
         <p class="main-sub">共 {{ myNotes.length }} 篇 · {{ flatFolders.length }} 个文件夹</p>
         <div class="top-actions">
-          <button class="act-btn primary" @click="newNote"><span class="plus">+</span> 新建笔记</button>
           <button class="act-btn" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
           <button class="act-btn" @click="uploadOpen = true"><AppIcon name="upload" /> 上传</button>
         </div>
@@ -68,14 +77,15 @@
         </div>
       </section>
 
-      <!-- 最近更新 -->
+      <!-- 笔记列表：按左栏文件夹筛选（全部 / 未归档 / 某文件夹），最新在前 -->
       <section class="wb-section">
         <div class="section-head">
-          <h3 class="section-title">最近更新</h3>
-          <span class="section-num">{{ myNotes.length }} 篇</span>
+          <h3 class="section-title">{{ listTitle }}</h3>
+          <span class="section-num">{{ filteredNotes.length }} 篇</span>
         </div>
         <div v-if="loading" class="list-empty">加载中…</div>
-        <div v-else-if="!myNotes.length" class="list-empty">还没有笔记，点右上角「新建笔记」开始写第一篇</div>
+        <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，点左上角「+ 新建笔记」开始写第一篇</div>
+        <div v-else-if="!filteredNotes.length" class="list-empty">这个文件夹还是空的</div>
         <div v-else class="note-list">
           <div v-for="n in recentNotes" :key="n.id" class="note-row" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
             <div class="row-main">
@@ -92,40 +102,7 @@
             </div>
           </div>
         </div>
-        <button v-if="myNotes.length > recentLimit" class="more-btn" type="button" @click="showAllRecent = !showAllRecent">{{ showAllRecent ? '收起' : '查看全部 ' + myNotes.length + ' 篇' }}</button>
-      </section>
-
-      <!-- 文件夹：可折叠分组 + 计数 -->
-      <section class="wb-section">
-        <div class="section-head">
-          <h3 class="section-title">文件夹</h3>
-          <button class="mini-btn" type="button" @click="newFolderOpen = !newFolderOpen">+ 新建文件夹</button>
-        </div>
-        <div v-if="newFolderOpen" class="new-folder-row">
-          <input v-model="newFolderName" class="modal-input" placeholder="文件夹名称" @keyup.enter="createFolder" />
-          <button class="modal-btn primary" type="button" :disabled="!newFolderName.trim() || creatingFolder" @click="createFolder">创建</button>
-        </div>
-        <div v-if="!folderGroups.length && !loading" class="list-empty">还没有文件夹，先在上面新建一个，或直接写笔记（写完再归档）</div>
-        <div v-for="g in folderGroups" :key="g.key" class="folder-section" :data-folder="g.key">
-          <div class="folder-head" @click="toggleFolder(g.key)">
-            <span class="folder-caret" :class="{ open: openFolders[g.key] }">▸</span>
-            <AppIcon name="folder" />
-            <span class="folder-name">{{ g.name }}</span>
-            <span class="folder-count">{{ g.items.length }} 篇</span>
-          </div>
-          <div v-if="openFolders[g.key]" class="folder-items">
-            <div v-if="!g.items.length" class="folder-empty">这个文件夹还是空的</div>
-            <div v-for="n in g.items" :key="n.id" class="note-row compact" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
-              <div class="row-main">
-                <div class="row-title">{{ n.title }}<span v-if="n.visibility === 'public'" class="pub-badge">已发布</span><span v-if="n.origin_id" class="from-square">来自广场</span></div>
-                <div class="row-meta"><span>{{ fmtTime(n.updated_at) }}</span></div>
-              </div>
-              <div class="row-acts">
-                <button class="row-act strong" @click.stop="editNote(n.id)">编辑 →</button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <button v-if="filteredNotes.length > recentLimit" class="more-btn" type="button" @click="showAllRecent = !showAllRecent">{{ showAllRecent ? '收起' : '查看全部 ' + filteredNotes.length + ' 篇' }}</button>
       </section>
 
       <!-- 底部：收藏的句子 / 待复习 -->
@@ -171,6 +148,36 @@
       <button class="ctx-item" @click="ctxEdit"><AppIcon name="pen" /> 编辑</button>
       <button class="ctx-item" @click="openMoveModal(ctxMenu.doc)"><AppIcon name="folder" /> 移入文件夹</button>
       <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)"><AppIcon name="trash" /> 删除</button>
+    </div>
+
+    <!-- 文件夹右键菜单：重命名 / 删除 -->
+    <div v-if="folderMenu.show" class="ctx-menu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }">
+      <button class="ctx-item" @click="askRenameFolder"><AppIcon name="pen" /> 重命名</button>
+      <button class="ctx-item danger" @click="askDeleteFolder"><AppIcon name="trash" /> 删除</button>
+    </div>
+
+    <!-- 重命名文件夹 -->
+    <div v-if="renameOpen" class="modal-mask" @click.self="renameOpen = false">
+      <div class="modal-card">
+        <div class="modal-title"><AppIcon name="folder" /> 重命名文件夹</div>
+        <div class="modal-row" style="margin-top: 12px;"><input v-model="renameName" class="modal-input" placeholder="文件夹名称" @keyup.enter="confirmRenameFolder" /></div>
+        <div class="modal-actions">
+          <button class="modal-btn ghost" @click="renameOpen = false">取消</button>
+          <button class="modal-btn primary" :disabled="!renameName.trim() || renaming" @click="confirmRenameFolder">{{ renaming ? '保存中…' : '确认' }}</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 删除文件夹确认（仅空文件夹可删） -->
+    <div v-if="folderDelOpen" class="modal-mask" @click.self="folderDelOpen = false">
+      <div class="modal-card">
+        <div class="modal-title"><AppIcon name="trash" /> 删除文件夹</div>
+        <p class="modal-desc">确定删除「{{ folderDelTarget?.name }}」吗？仅空文件夹可以删除，里面还有笔记或子文件夹时请先移出。</p>
+        <div class="modal-actions">
+          <button class="modal-btn ghost" @click="folderDelOpen = false">取消</button>
+          <button class="modal-btn danger" :disabled="deletingFolder" @click="confirmDeleteFolder">{{ deletingFolder ? '删除中…' : '确认删除' }}</button>
+        </div>
+      </div>
     </div>
 
     <!-- 移入文件夹 -->
@@ -288,8 +295,7 @@ export default {
       myNotes: [],
       loading: true,
       folders: [],          // /api/folders 返回的嵌套树
-      openFolders: {},      // key -> 是否展开
-      activeFolder: '',
+      activeFolder: 'all',  // all | root | f<id>：左栏筛选，默认全部
       newFolderOpen: false,
       newFolderName: '',
       creatingFolder: false,
@@ -316,6 +322,10 @@ export default {
       delOpen: false, delTarget: null, deleting: false,
       // 移入文件夹
       moveOpen: false, moveTarget: null, moveFolderId: null, moving: false,
+      // 文件夹右键菜单 + 重命名/删除
+      folderMenu: { show: false, x: 0, y: 0, folder: null },
+      renameOpen: false, renameTarget: null, renameName: '', renaming: false,
+      folderDelOpen: false, folderDelTarget: null, deletingFolder: false,
     }
   },
   computed: {
@@ -337,25 +347,33 @@ export default {
       walk(this.folders, 0)
       return out
     },
-    // 侧栏导航：各文件夹计数 + 未归档
+    // 侧栏导航：全部笔记 + 各文件夹计数 + 未归档（点一下只看该文件夹）
     folderNav() {
-      const nav = this.flatFolders.map(f => ({
-        key: 'f' + f.id, name: f.name, depth: f.depth,
-        count: this.myNotes.filter(n => n.folder_id === f.id).length,
-      }))
+      const nav = [{ key: 'all', name: '全部笔记', depth: 0, count: this.myNotes.length }]
+      for (const f of this.flatFolders) {
+        nav.push({
+          key: 'f' + f.id, name: f.name, depth: f.depth,
+          count: this.myNotes.filter(n => n.folder_id === f.id).length,
+        })
+      }
       const rootCount = this.myNotes.filter(n => !n.folder_id).length
       if (rootCount > 0 || !nav.length) nav.push({ key: 'root', name: '未归档', depth: 0, count: rootCount })
       return nav
     },
-    // 主区文件夹分组：树顺序 + 未归档（有内容时）
-    folderGroups() {
-      const groups = this.flatFolders.map(f => ({
-        key: 'f' + f.id, name: f.name, depth: f.depth,
-        items: this.myNotes.filter(n => n.folder_id === f.id),
-      }))
-      const rootItems = this.myNotes.filter(n => !n.folder_id)
-      if (rootItems.length) groups.push({ key: 'root', name: '未归档', depth: 0, items: rootItems })
-      return groups
+    // 按左栏筛选后的笔记（最新在前）：全部 / 未归档 / 某文件夹
+    filteredNotes() {
+      const sorted = [...this.myNotes].sort((a, b) =>
+        String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
+      if (this.activeFolder === 'all') return sorted
+      if (this.activeFolder === 'root') return sorted.filter(n => !n.folder_id)
+      const fid = Number(String(this.activeFolder).slice(1))
+      return sorted.filter(n => n.folder_id === fid)
+    },
+    // 筛选后列表的标题
+    listTitle() {
+      if (this.activeFolder === 'all') return '最近更新'
+      if (this.activeFolder === 'root') return '未归档'
+      return this.folderName(Number(String(this.activeFolder).slice(1)))
     },
     // 移入文件夹的选项：全部文件夹 + 未归档
     moveOptions() {
@@ -384,7 +402,7 @@ export default {
       return list.slice(0, 2)
     },
     recentNotes() {
-      return this.showAllRecent ? this.myNotes : this.myNotes.slice(0, this.recentLimit)
+      return this.showAllRecent ? this.filteredNotes : this.filteredNotes.slice(0, this.recentLimit)
     },
   },
   methods: {
@@ -429,17 +447,59 @@ export default {
       if (r.unsaved || !r.docId) this.$router.push('/zhiyu/edit')
       else this.$router.push('/zhiyu/edit/' + r.docId + '?from=study')
     },
-    // 点击侧栏文件夹：高亮并滚动到主区域对应分组
-    scrollToFolder(key) {
+    // 点击侧栏文件夹：只看该文件夹的笔记（全部 / 未归档 / 某文件夹）
+    selectFolder(key) {
       this.activeFolder = key
-      this.sideOpen = false // 移动端抽屉：点击目录后收起
-      this.$nextTick(() => {
-        const el = this.$el.querySelector('.folder-section[data-folder="' + key + '"]')
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      })
+      this.showAllRecent = false
+      this.sideOpen = false // 移动端抽屉：点击后收起
     },
-    toggleFolder(key) {
-      this.openFolders = { ...this.openFolders, [key]: !this.openFolders[key] }
+    // 文件夹右键菜单：仅真实文件夹可重命名/删除（全部笔记、未归档不行）
+    onFolderCtx(e, f) {
+      if (!f.key || !String(f.key).startsWith('f')) return
+      this.folderMenu = { show: true, x: e.clientX, y: e.clientY, folder: { id: Number(f.key.slice(1)), name: f.name } }
+    },
+    closeFolderMenu() { this.folderMenu.show = false },
+    askRenameFolder() {
+      const f = this.folderMenu.folder
+      this.closeFolderMenu()
+      if (!f) return
+      this.renameTarget = f
+      this.renameName = f.name
+      this.renameOpen = true
+    },
+    async confirmRenameFolder() {
+      const name = this.renameName.trim()
+      if (!name || !this.renameTarget) return
+      this.renaming = true
+      try {
+        await api.patch('/folders/' + this.renameTarget.id, { name })
+        this.renameOpen = false
+        ElMessage.success('已重命名')
+        await this.loadFolders()
+      } catch (e) {
+        ElMessage.error(e.response?.data?.error || '重命名失败')
+      } finally { this.renaming = false }
+    },
+    askDeleteFolder() {
+      const f = this.folderMenu.folder
+      this.closeFolderMenu()
+      if (!f) return
+      this.folderDelTarget = f
+      this.folderDelOpen = true
+    },
+    async confirmDeleteFolder() {
+      if (!this.folderDelTarget) return
+      this.deletingFolder = true
+      try {
+        await api.delete('/folders/' + this.folderDelTarget.id)
+        this.folderDelOpen = false
+        if (this.activeFolder === 'f' + this.folderDelTarget.id) this.activeFolder = 'all'
+        ElMessage.success('文件夹已删除')
+        await this.loadFolders()
+        await this.loadMyNotes()
+      } catch (e) {
+        ElMessage.error(e.response?.data?.error || '删除失败')
+      } finally { this.deletingFolder = false; this.folderDelTarget = null }
     },
     async loadMyNotes() {
       this.loading = true
@@ -448,21 +508,13 @@ export default {
         const resp = await fetch('/api/docs?scope=mine&t=' + Date.now(), { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' })
         const data = await resp.json()
         this.myNotes = data || []
-        this.ensureOpenFolders()
       } catch (e) { /* 忽略 */ }
       this.loading = false
-    },
-    // 文件夹分组默认全部展开（笔记/文件夹任一先到都补齐）
-    ensureOpenFolders() {
-      const open = { ...this.openFolders }
-      for (const g of this.folderGroups) if (!(g.key in open)) open[g.key] = true
-      this.openFolders = open
     },
     async loadFolders() {
       try {
         const res = await api.get('/folders')
         this.folders = Array.isArray(res.data) ? res.data : []
-        this.ensureOpenFolders()
       } catch (e) { /* 忽略 */ }
     },
     async createFolder() {
@@ -521,8 +573,6 @@ export default {
       }
     },
     editNote(id) { this.$router.push('/zhiyu/edit/' + id + '?from=study') },
-    // 新建笔记：直接进空白编辑器，不预选文件夹；文件夹写完再归档
-    newNote() { this.$router.push('/zhiyu/edit') },
     onPickFiles(e) {
       // 累积选择：多次点选追加而不是覆盖（避免先选 md 再选图片时 md 丢失）
       const picked = Array.from(e.target.files || [])
@@ -652,10 +702,11 @@ export default {
     openCtxMenu(e, doc) {
       this.ctxMenu = { show: true, x: e.clientX, y: e.clientY, doc }
     },
-    closeCtxMenu() { this.ctxMenu.show = false },
+    closeCtxMenu() { this.ctxMenu.show = false; this.folderMenu.show = false },
     closeCtxMenuGlobal(e) {
       if (e.target.closest('.ctx-menu') || e.target.closest('.note-row') || e.target.closest('.resume-row')) return
       this.ctxMenu.show = false
+      this.folderMenu.show = false
     },
     ctxEdit() {
       const d = this.ctxMenu.doc
@@ -781,16 +832,6 @@ export default {
 .side-title { flex: 1; font-size: 15px; font-weight: 800; color: var(--text1); }
 .side-count { font-size: 12px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
 .side-empty { color: var(--text2); font-size: 13px; padding: 20px 8px; text-align: center; }
-.side-new {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  width: 100%; padding: 10px 14px; margin-bottom: 14px;
-  border: none; border-radius: 12px; cursor: pointer;
-  background: var(--brand-1); color: #fff;
-  font-size: 14px; font-weight: 700;
-  transition: filter .15s;
-}
-.side-new:hover { filter: brightness(1.08); }
-.side-new .plus { font-size: 17px; line-height: 1; font-weight: 400; }
 .side-nav { flex: 1; min-height: 0; overflow-y: auto; }
 .side-group { margin-bottom: 2px; }
 .side-type { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 10px; cursor: pointer; color: var(--text2); transition: all .15s; }
@@ -799,6 +840,18 @@ export default {
 .side-type .app-ic { width: 15px; height: 15px; flex-shrink: 0; }
 .type-name { flex: 1; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .type-num { font-size: 11px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+/* 左栏新建文件夹 */
+.rail-new { margin-top: 14px; }
+.rail-new-btn {
+  width: 100%; padding: 8px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed var(--border); background: transparent; color: var(--text2); font-size: 12.5px;
+  transition: all .15s;
+}
+.rail-new-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.rail-new-row { display: flex; flex-direction: column; gap: 8px; }
+.rail-new-row .modal-input { width: 100%; box-sizing: border-box; }
+.rail-new-acts { display: flex; justify-content: flex-end; gap: 8px; }
+.rail-new-acts .modal-btn { padding: 7px 16px; font-size: 12.5px; }
 .side-foot {
   display: flex; align-items: center; gap: 6px;
   padding: 14px 10px 2px; margin-top: 12px;
@@ -833,11 +886,6 @@ export default {
 .section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .section-title { font-size: 16px; font-weight: 800; color: var(--text1); margin: 0; font-family: var(--font-display); }
 .section-num { font-size: 12px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
-.mini-btn {
-  margin-left: auto; padding: 5px 12px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 12.5px;
-}
-.mini-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .more-link { margin-left: auto; font-size: 12.5px; color: var(--brand-1); text-decoration: none; white-space: nowrap; }
 .list-empty { padding: 26px 0; text-align: center; color: var(--text2); font-size: 13px; line-height: 1.9; }
 .empty-hint { font-size: 11.5px; opacity: .8; }
@@ -892,29 +940,11 @@ export default {
 .row-act .app-ic { width: 13px; height: 13px; }
 .row-act:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .row-act.strong { color: var(--brand-1); font-weight: 600; }
-.note-row.compact { padding: 10px 4px; }
-.note-row.compact .row-preview { display: none; }
 .more-btn {
   display: block; margin: 14px auto 0; padding: 8px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13px;
 }
 .more-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
-
-/* 文件夹分组 */
-.new-folder-row { display: flex; gap: 8px; margin-bottom: 12px; }
-.folder-section { margin-bottom: 6px; scroll-margin-top: 130px; }
-.folder-head {
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 4px; cursor: pointer; border-bottom: 1px solid var(--border);
-}
-.folder-head:hover .folder-name { color: var(--brand-1); }
-.folder-caret { font-size: 10px; color: var(--text2); transition: transform .2s; width: 12px; text-align: center; }
-.folder-caret.open { transform: rotate(90deg); }
-.folder-head .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
-.folder-name { flex: 1; font-size: 14.5px; font-weight: 700; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folder-count { font-size: 11.5px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 1px 9px; border-radius: 999px; }
-.folder-items { padding-left: 24px; }
-.folder-empty { padding: 14px 4px; font-size: 12.5px; color: var(--text2); border-bottom: 1px solid var(--border); }
 
 /* 底部两栏 */
 .wb-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
@@ -1042,7 +1072,7 @@ html[data-theme="starlight"] .vis-select {
   .study-page.side-open .study-side { transform: translateX(0); }
   .side-toggle, .sb-rail { display: none; }
   .sb-mask { display: block; }
-  /* ☰ 按钮垂直对齐「新建笔记」按钮（60 导航 + 24 内容留白 + 按钮中心） */
+  /* ☰ 按钮位置：60 导航 + 24 内容留白 */
   .sb-open { display: flex; top: 86px; }
   /* 抽屉打开时：隐藏浮层按钮，改用标题行内的同款关闭按钮（并排不挡字） */
   .study-page.side-open .sb-open { display: none; }
@@ -1050,7 +1080,6 @@ html[data-theme="starlight"] .vis-select {
   .study-main { padding: 20px 16px 60px; }
   .main-head { gap: 8px 12px; }
   .top-actions { margin-left: 0; width: 100%; }
-  .act-btn.primary { flex: 1; justify-content: center; }
   .wb-bottom { grid-template-columns: 1fr; gap: 0; }
   .wb-bottom .wb-section { margin-bottom: 30px; }
   .row-acts { flex-direction: column; align-items: flex-end; gap: 2px; }

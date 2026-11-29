@@ -1,20 +1,50 @@
 <template>
   <div class="square-page">
+    <!-- 搜索：右上角悬浮按钮，点开浮层（历史 + 热门） -->
+    <button class="search-fab" type="button" aria-label="搜索" @click="openSearch">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
+      </svg>
+    </button>
+
+    <!-- 搜索浮层：历史 + 热门 -->
+    <div v-if="searchOpen" class="search-sheet-mask" @click.self="searchOpen = false">
+      <div class="search-sheet">
+        <div class="ss-bar">
+          <input
+            ref="searchInputRef"
+            v-model="search"
+            class="ss-input"
+            placeholder="搜索笔记标题、内容或科目…"
+            @keyup.enter="submitSearch"
+          />
+          <button class="ss-go" type="button" @click="submitSearch">搜索</button>
+          <button class="ss-close" type="button" @click="searchOpen = false">取消</button>
+        </div>
+        <div v-if="!search && searchHistory.length" class="ss-block">
+          <div class="ss-head">
+            <span>历史搜索</span>
+            <button type="button" class="ss-clear" @click="clearHistory">清空</button>
+          </div>
+          <div class="ss-tags">
+            <button v-for="h in searchHistory" :key="h" type="button" class="ss-tag" @click="applySearch(h)">{{ h }}</button>
+          </div>
+        </div>
+        <div v-if="!search" class="ss-block">
+          <div class="ss-head"><span>热门搜索</span></div>
+          <div class="ss-tags">
+            <button v-for="h in hotSearches" :key="'hs-' + h" type="button" class="ss-tag hot" @click="applySearch(h)">{{ h }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="square-layout">
+      <main class="sq-main">
     <!-- ── 页头 ── -->
     <header class="sq-head">
       <h1 class="sq-title">笔记广场</h1>
       <p class="sq-sub">社区里的公开笔记，像刷动态一样慢慢看</p>
-      <div class="sq-search">
-        <AppIcon name="search" />
-        <input
-          v-model="searchInput"
-          class="sq-search-input"
-          placeholder="搜索笔记标题、内容或科目…"
-          @keyup.enter="submitSearch"
-        />
-        <button v-if="searchInput" class="sq-search-clear" type="button" @click="clearSearch">清空</button>
-        <button class="sq-search-go" type="button" @click="submitSearch">搜索</button>
-      </div>
     </header>
 
     <!-- ── 顶部 Tab：推荐 / 关注 / 最新 ── -->
@@ -152,11 +182,44 @@
     <div v-if="visibleCount < filteredNotes.length" class="more-wrap">
       <button class="more-btn" type="button" @click="showMore">加载更多（{{ filteredNotes.length - visibleCount }} 篇）</button>
     </div>
+      </main>
+
+      <!-- ── 右栏：热门榜 / 最新收录 / 社区数据 ── -->
+      <aside class="sq-right">
+        <div class="panel">
+          <div class="panel-title"><AppIcon name="flame" /> 热门榜</div>
+          <div v-for="(n, i) in hotNotes" :key="n.id" class="rank-item" @click="openNote(n.public_id || n.id)">
+            <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
+            <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /></span>
+            <span class="rank-title">{{ n.title }}</span>
+            <span class="rank-meta"><AppIcon name="heart" /> {{ n.likes_count || 0 }}</span>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title"><AppIcon name="sparkles" /> 最新收录</div>
+          <div v-for="n in recentNotes" :key="n.id" class="rank-item" @click="openNote(n.public_id || n.id)">
+            <span class="rank-dot"></span>
+            <span class="rank-title">{{ n.title }}</span>
+            <span class="rank-meta">{{ timeAgo(n.updated_at) }}</span>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title"><AppIcon name="chart" /> 社区数据</div>
+          <div class="stat-grid">
+            <div class="stat-cell"><b>{{ comm.notes }}</b><span>篇笔记</span></div>
+            <div class="stat-cell"><b>{{ comm.likes }}</b><span>次点赞</span></div>
+            <div class="stat-cell"><b>{{ comm.comments }}</b><span>条评论</span></div>
+            <div class="stat-cell"><b>{{ comm.downloads }}</b><span>次下载</span></div>
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
 </template>
 
 <script>
 import api from '@/utils/api.js'
+import { ElMessage } from 'element-plus'
 import { cleanText } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
 
@@ -166,7 +229,9 @@ export default {
   data() {
     return {
       notes: [], loading: true,
-      search: '', searchInput: '',
+      search: '',
+      searchOpen: false,
+      searchHistory: [],
       typeFilter: '',
       tab: 'recommend', // recommend | following | latest
       tabs: [
@@ -226,6 +291,23 @@ export default {
       return list
     },
     visibleNotes() { return this.filteredNotes.slice(0, this.visibleCount) },
+    // 热门搜索：科目 + 标题前 12 字
+    hotSearches() {
+      const set = new Set()
+      this.notes.forEach((n) => { if (n.type) set.add(n.type); if (n.title) set.add(String(n.title).slice(0, 12)) })
+      return [...set].slice(0, 10)
+    },
+    // 右栏：热门榜（点赞前 5）、最新收录（最近 5 篇）、社区数据（由已加载笔记汇总）
+    hotNotes() {
+      return this.pinnedFirst([...this.notes].sort((a, b) => (b.likes_count || 0) - (a.likes_count || 0))).slice(0, 5)
+    },
+    recentNotes() {
+      return this.pinnedFirst([...this.notes].sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))).slice(0, 5)
+    },
+    comm() {
+      const sum = (k) => this.notes.reduce((a, d) => a + (Number(d[k]) || 0), 0)
+      return { notes: this.notes.length, likes: sum('likes_count'), comments: sum('comments_count'), downloads: sum('downloads_count') }
+    },
     // 信息流：每 6 条动态后插一张今日一问卡
     feedItems() {
       const items = []
@@ -240,6 +322,12 @@ export default {
   },
   methods: {
     onImgError(e) { e.target.style.display = 'none' },
+    // 置顶优先：pinned_until 未过期的笔记排最前（次级排序保持原序）
+    pinnedFirst(list) {
+      const now = Date.now()
+      const isPinned = (n) => n.pinned_until && new Date(n.pinned_until).getTime() > now
+      return [...list].sort((a, b) => (isPinned(b) ? 1 : 0) - (isPinned(a) ? 1 : 0))
+    },
     avatarOk(url) { return !!url && !this.brokenAvatars.has(url) },
     markAvatarBroken(url) { if (url) this.brokenAvatars.add(url) },
     async load() {
@@ -297,13 +385,32 @@ export default {
       this.load()
     },
     submitSearch() {
-      this.search = this.searchInput.trim()
+      this.pushHistory(this.search)
+      this.searchOpen = false
       this.load()
     },
-    clearSearch() {
-      this.searchInput = ''
-      this.search = ''
-      this.load()
+    openSearch() {
+      this.searchOpen = true
+      this.loadHistory()
+      this.$nextTick(() => { this.$refs.searchInputRef?.focus() })
+    },
+    loadHistory() {
+      try { this.searchHistory = JSON.parse(localStorage.getItem('kb-search-hist') || '[]') } catch { this.searchHistory = [] }
+    },
+    pushHistory(q) {
+      const k = String(q || '').trim()
+      if (!k) return
+      const list = [k, ...this.searchHistory.filter((x) => x !== k)].slice(0, 10)
+      this.searchHistory = list
+      try { localStorage.setItem('kb-search-hist', JSON.stringify(list)) } catch { /* 忽略 */ }
+    },
+    clearHistory() {
+      this.searchHistory = []
+      try { localStorage.removeItem('kb-search-hist') } catch { /* 忽略 */ }
+    },
+    applySearch(q) {
+      this.search = q
+      this.submitSearch()
     },
     expandComposer() { this.composerOpen = true },
     goEditor() { this.$router.push('/zhiyu/edit') },
@@ -416,11 +523,12 @@ export default {
   },
   mounted() {
     this.loadMe()
+    this.loadHistory()
     // 支持从首页科目图谱带 ?type= / ?search= 进来
     const tp = this.$route.query.type
     if (tp) this.typeFilter = String(tp)
     const sq = this.$route.query.search
-    if (sq) { this.search = String(sq); this.searchInput = String(sq) }
+    if (sq) { this.search = String(sq) }
     this.load()
     this.loadDaily()
     this.loadFollowing()
@@ -430,12 +538,85 @@ export default {
 
 <style scoped>
 .square-page {
-  max-width: 680px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 72px 20px 80px;
   min-height: 100vh;
   box-sizing: border-box;
+  position: relative;
 }
+
+/* ── 两栏：主信息流 + 右栏 ── */
+.square-layout { display: flex; gap: 24px; align-items: flex-start; justify-content: center; }
+.sq-main { flex: 0 1 680px; min-width: 0; }
+.sq-right {
+  width: 280px; flex-shrink: 0; position: sticky; top: 86px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+@media (max-width: 1279px) {
+  .sq-right { display: none; }
+}
+
+/* 搜索：右上角悬浮按钮，点开浮层 */
+.search-fab {
+  position: fixed;
+  top: 78px;
+  right: max(20px, calc(50% - 560px));
+  z-index: 40;
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text2);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-1, 0 4px 16px rgba(0,0,0,.06));
+}
+.search-fab:hover { color: var(--brand-1); border-color: var(--brand-1); }
+.search-sheet-mask {
+  position: fixed; inset: 0; z-index: 3000;
+  background: rgba(0,0,0,.28);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 12vh 16px 16px;
+}
+.search-sheet {
+  width: min(560px, 100%);
+  border-radius: 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 48px rgba(0,0,0,.12);
+  padding: 14px;
+}
+.ss-bar { display: flex; gap: 8px; align-items: center; }
+.ss-input {
+  flex: 1; min-width: 0;
+  padding: 10px 14px; border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--btn-bg);
+  color: var(--text1); font-size: 14px; outline: none;
+}
+.ss-input::placeholder { color: var(--text2); }
+.ss-go, .ss-close {
+  border-radius: 999px; padding: 8px 14px; font-size: 13px; cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--btn-bg);
+  color: var(--text2);
+}
+.ss-go { border: none; color: #fff; font-weight: 600; background: var(--brand-1); }
+.ss-block { margin-top: 14px; }
+.ss-head {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 12px; color: var(--text2); margin-bottom: 8px;
+}
+.ss-clear { border: none; background: none; color: var(--text2); cursor: pointer; font-size: 12px; }
+.ss-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.ss-tag {
+  padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--btn-bg);
+  color: var(--text2); font-size: 12.5px; cursor: pointer;
+}
+.ss-tag:hover { color: var(--brand-1); border-color: var(--brand-1); }
+.ss-tag.hot { color: var(--brand-1); }
 
 /* ── 页头 ── */
 .sq-head { margin-bottom: 18px; }
@@ -448,45 +629,6 @@ export default {
   letter-spacing: .02em;
 }
 .sq-sub { margin: 0 0 14px; font-size: 13px; color: var(--text2); }
-.sq-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--card-bg);
-}
-.sq-search .app-ic { width: 16px; height: 16px; color: var(--text2); flex-shrink: 0; }
-.sq-search-input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text1);
-  font-size: 14px;
-}
-.sq-search-input::placeholder { color: var(--text2); }
-.sq-search-clear {
-  border: none;
-  background: none;
-  color: var(--text2);
-  font-size: 12px;
-  cursor: pointer;
-  padding: 2px 4px;
-  flex-shrink: 0;
-}
-.sq-search-go {
-  border: none;
-  background: var(--brand-1);
-  color: #fff;
-  font-size: 12.5px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
 
 /* ── Tab：推荐 / 关注 / 最新 ── */
 .sq-tabs {
@@ -804,9 +946,44 @@ export default {
 }
 .more-btn:hover { background: var(--brand-1); color: #fff; }
 
+/* ── 右栏：热门榜 / 最新收录 / 社区数据（暖纸：细线分隔、衬线标题、无卡片墙） ── */
+.panel { display: flex; flex-direction: column; }
+.panel + .panel { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--hairline, var(--border)); }
+.panel-title {
+  font-family: var(--font-display);
+  font-size: 14px; font-weight: 700; color: var(--text1);
+  margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
+}
+.panel-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
+.rank-item {
+  display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-radius: 8px;
+  cursor: pointer; transition: background .15s;
+}
+.rank-item:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.rank-no {
+  width: 20px; height: 20px; border-radius: 6px; flex-shrink: 0;
+  background: var(--btn-bg); color: var(--text2);
+  font-size: 11px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.rank-no.top { background: var(--brand-1); color: #fff; }
+.rank-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-1); opacity: .6; flex-shrink: 0; }
+.rank-title { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rank-meta { font-size: 11px; color: var(--text2); flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; }
+.rank-meta .app-ic { width: 12px; height: 12px; }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat-cell {
+  border: 1px solid var(--hairline, var(--border));
+  border-radius: 10px; padding: 10px 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.stat-cell b { font-size: 18px; font-weight: 800; color: var(--text1); line-height: 1.1; font-family: var(--font-display); }
+.stat-cell span { font-size: 11px; color: var(--text2); }
+
 /* ── 手机端 ── */
 @media (max-width: 720px) {
   .square-page { padding: 64px 14px 80px; }
+  .search-fab { top: auto; bottom: 72px; right: 16px; }
   .sq-title { font-size: 26px; }
   .feed-row { padding: 18px 2px; gap: 10px; }
   .row-avatar { width: 38px; height: 38px; }
