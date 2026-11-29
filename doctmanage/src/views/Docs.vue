@@ -377,7 +377,9 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 .room {
   max-width: 880px;
   margin: 0 auto;
-  padding: 48px 40px 64px;
+  /* P1-24：同 Learn.vue——顶部留白 48px → P1-1 token（64px），清 60px 固定顶栏；
+     手机 ≤860px 仍走 68px 规则（下方 @media 覆盖，不受影响）。 */
+  padding: var(--page-pad-top) 40px 64px;
 }
 /* 页头只剩一行搜索 + 添加（不要大标题 + 简介，像个真应用） */
 .room-head {

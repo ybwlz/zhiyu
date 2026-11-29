@@ -9,8 +9,15 @@
 export const isDesktopApp = () => typeof navigator !== 'undefined'
   && navigator.userAgent.includes('Electron')
 
-export const isAndroidApp = () => typeof navigator !== 'undefined'
-  && /zhiyu\/\d/i.test(navigator.userAgent)
+export const isAndroidApp = () => {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent
+  // 注意：桌面客户端的 UA 里也有 zhiyu/1.12.2（lib.rs 伪造的 UA 含 zhiyu 版本号 + Electron），
+  // 不能只凭 zhiyu/\d 判定安卓——否则桌面会被误判为安卓：灰度开关永远进不了侧栏
+  // （App.vue 的 desktopSidebar 分支），设置页“检查更新”也会错走安卓 APK 流程。
+  // 安卓 UA 有 zhiyu/x.x.x 且没有 Electron，桌面 UA 两者都有，以 Electron 为准排除。
+  return /zhiyu\/\d/i.test(ua) && !ua.includes('Electron')
+}
 
 /** 是否是客户端（桌面版或手机 App）——客户端不承载官网层 */
 export const isAppShell = () => isDesktopApp() || isAndroidApp()

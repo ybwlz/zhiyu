@@ -30,6 +30,86 @@ const UPDATE_URL: &str = "http://182.254.209.123/downloads/version.json";
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
 (KHTML, like Gecko) zhiyu/1.12.2 Chrome/131.0.0.0 Electron/33.0.0 Safari/537.36";
 
+// ── 窗口状态持久化（P1-24）──
+// 不引新插件：tauri-plugin-window-state 不在离线 cargo 缓存里（registry 里没有），
+// 直接用 serde_json + app_data_dir/window-state.json 实现，零新增依赖：
+//   启动时读档恢复上次位置/尺寸/最大化；运行中在 Moved/Resized 时节流保存，
+//   CloseRequested 时立即保存。quit_app 走 app.exit(0) 不经过窗口事件，
+//   但位置/尺寸只会在移动/缩放时变化，那两类事件已覆盖，退出时状态最多滞后节流窗口。
+//   仅桌面版启用（安卓是系统全屏窗口，位置/尺寸无意义）。
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
+struct WindowState {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    maximized: bool,
+}
+
+const WINDOW_STATE_FILE: &str = "window-state.json";
+
+fn window_state_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_data_dir().ok().map(|d| d.join(WINDOW_STATE_FILE))
+}
+
+fn load_window_state(app: &tauri::AppHandle) -> Option<WindowState> {
+    let path = window_state_path(app)?;
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn save_window_state(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
+    let Some(path) = window_state_path(app) else {
+        return;
+    };
+    let Ok(maximized) = window.is_maximized() else {
+        return;
+    };
+    // 最大化时只记 maximized 标志，不覆盖上次的正常尺寸/位置（否则下次还原会拿到全屏尺寸）。
+    let mut state = load_window_state(app).unwrap_or(WindowState {
+        x: 0,
+        y: 0,
+        width: 1280,
+        height: 860,
+        maximized: false,
+    });
+    state.maximized = maximized;
+    if !maximized {
+        if let Ok(pos) = window.outer_position() {
+            state.x = pos.x;
+            state.y = pos.y;
+        }
+        if let Ok(size) = window.inner_size() {
+            state.width = size.width;
+            state.height = size.height;
+        }
+    }
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(text) = serde_json::to_string(&state) {
+        let _ = std::fs::write(path, text);
+    }
+}
+
+// 读档校验：尺寸不得小于最小窗（1080×640），位置必须落在主显示器内，
+// 否则丢弃（换显示器/分辨率后旧坐标可能落在屏外），用默认 1280×860。
+fn validated_window_state(app: &tauri::AppHandle) -> Option<WindowState> {
+    let st = load_window_state(app)?;
+    if st.width < 1080 || st.height < 640 {
+        return None;
+    }
+    let mon = app.primary_monitor().ok().flatten()?;
+    let size = mon.size();
+    if st.width > size.width || st.height > size.height {
+        return None;
+    }
+    if st.x < 0 || st.y < 0 || (st.x as u32) >= size.width || (st.y as u32) >= size.height {
+        return None;
+    }
+    Some(st)
+}
+
 // ── 静默启动控制台子进程 ──
 /// main.rs 里 release 版是 `windows_subsystem = "windows"`，即纯 GUI 进程、自己不挂控制台。
 /// Windows 的规则是：无控制台的进程去启动**控制台子系统程序**（cmd.exe / powershell.exe /
@@ -642,13 +722,29 @@ Object.defineProperty(window, 'desktop', {
 // 命中按钮/输入框/链接/主题菜单等交互元素时不触发拖拽，保证可正常点击。
 // .as-titlebar 是 PC 切侧栏后的标题栏条带（审计 §2.3）：它本身没有可交互元素，
 // 品牌按钮与导航项在标题栏下方，不在拖拽区内，正常点击。
+// 双击最大化（P1-24）：350ms 内的第二次 mousedown 不触发拖拽，否则第一次
+// mousedown 的 startDragging 会抢掉双击；无移动的单次 startDragging 本身无可见副作用。
+let lastBarDown = 0;
 document.addEventListener('mousedown', (e) => {
   const t = e.target;
   if (!(t instanceof Element)) return;
   const bar = t.closest('.kb-navbar, .edit-topbar, .as-titlebar');
   if (!bar) return;
   if (t.closest('button, input, select, textarea, a, label, [role="button"], .nav-right, .kb-theme-menu, .kb-theme-wrap, .vis-seg')) return;
+  const now = Date.now();
+  if (now - lastBarDown < 350) return;
+  lastBarDown = now;
   try { window.__TAURI__.window.getCurrentWindow().startDragging(); } catch (_) {}
+});
+
+// 双击标题栏最大化/还原（P1-24，Windows 用户肌肉记忆）：与拖拽同一组选择器与排除列表。
+document.addEventListener('dblclick', (e) => {
+  const t = e.target;
+  if (!(t instanceof Element)) return;
+  const bar = t.closest('.kb-navbar, .edit-topbar, .as-titlebar');
+  if (!bar) return;
+  if (t.closest('button, input, select, textarea, a, label, [role="button"], .nav-right, .kb-theme-menu, .kb-theme-wrap, .vis-seg')) return;
+  try { window.__TAURI__.window.getCurrentWindow().toggleMaximize(); } catch (_) {}
 });
 
 // 外链(ICP备案/官网等 target=_blank)在桌面端用系统默认浏览器打开：
@@ -835,9 +931,18 @@ pub fn run() {
                 // 分阶段打印日志（tauri android 会把 stdout 导到 logcat），失败不 panic（native panic 会 abort 进程=闪退）。
                 println!("[zhiyu-android] setup: backend={backend}, url={url}");
             }
+            // P1-24 窗口状态恢复（仅桌面；安卓用系统全屏窗口，validated_window_state
+            // 在安卓 target 下恒为 None——app_data_dir 存在但恢复无意义，故直接跳过）。
+            #[cfg(not(target_os = "android"))]
+            let restored = validated_window_state(app.handle());
+            #[cfg(target_os = "android")]
+            let restored: Option<WindowState> = None;
+            let (init_w, init_h) = restored
+                .map(|s| (s.width as f64, s.height as f64))
+                .unwrap_or((1280.0, 860.0));
             let mut win_builder = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url))
                 .title("知屿")
-                .inner_size(1280.0, 860.0)
+                .inner_size(init_w, init_h)
                 // 侧栏时代最小宽 1080（审计 §2.3）：240px 侧栏 + 内容区最小舒适宽约 720px + 边距；
                 // 940px 下书房双栏（240 应用侧栏 + 260 书房侧栏）只剩 440px 内容宽，太挤。
                 .min_inner_size(1080.0, 640.0);
@@ -845,6 +950,12 @@ pub fn run() {
             #[cfg(not(target_os = "android"))]
             {
                 win_builder = win_builder.decorations(false);
+            }
+            if let Some(st) = restored {
+                win_builder = win_builder.position(st.x as f64, st.y as f64);
+                if st.maximized {
+                    win_builder = win_builder.maximized(true);
+                }
             }
             let win_builder = win_builder
                 .user_agent(USER_AGENT)
@@ -864,6 +975,33 @@ pub fn run() {
                     return Ok(());
                 }
             };
+            // P1-24 窗口状态保存（仅桌面）：移动/缩放时节流保存（800ms 内最多一次），
+            // 关闭请求时立即保存。quit_app 走 app.exit(0) 不经过窗口事件，但位置/尺寸
+            // 只会在移动/缩放时变化，那两类事件已覆盖。
+            #[cfg(not(target_os = "android"))]
+            {
+                let app_handle = app.handle().clone();
+                let win_for_events = _win.clone();
+                let last_save = std::sync::Arc::new(std::sync::Mutex::new(
+                    std::time::Instant::now() - std::time::Duration::from_secs(10),
+                ));
+                _win.on_window_event(move |event| {
+                    use tauri::WindowEvent;
+                    match event {
+                        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                            let mut last = last_save.lock().unwrap();
+                            if last.elapsed() > std::time::Duration::from_millis(800) {
+                                *last = std::time::Instant::now();
+                                save_window_state(&app_handle, &win_for_events);
+                            }
+                        }
+                        WindowEvent::CloseRequested { .. } => {
+                            save_window_state(&app_handle, &win_for_events);
+                        }
+                        _ => {}
+                    }
+                });
+            }
             #[cfg(not(target_os = "android"))]
             if let Some(ic) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon-256.png")).ok() {
                 let _ = _win.set_icon(ic);

@@ -207,7 +207,10 @@ onMounted(loadAll)
 .digest {
   max-width: 880px;
   margin: 0 auto;
-  padding: 48px 40px 64px;
+  /* P1-24：顶部留白 48px → P1-1 token（64px），清 60px 固定顶栏；
+     审计原文说“补到 60px”，token 值 64px（≥60px 且与广场/书房同档收敛），
+     手机 ≤860px 仍走 68px 规则（下方 @media 覆盖，不受影响）。 */
+  padding: var(--page-pad-top) 40px 64px;
 }
 .dg-head {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;

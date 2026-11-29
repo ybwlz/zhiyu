@@ -63,6 +63,11 @@ onMounted(async () => {
 // 初值同步取一次，避免首帧按桌面渲染再切换（悬浮球等会闪一下）
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)') : null
 const isMobile = ref(!!(mq && mq.matches))
+// ── 平板竖屏（P1-26）：768–900px 不再是手机——横竖屏都保留左侧栏，不挂手机底栏。
+//    手机分水岭改到 767px：isPhone 只决定手机壳（MobileHeader / MobileTabBar / 悬浮球），
+//    isMobile（900px）仍负责官网层（≤900px 的官网仍用 MobileHeader）与 page-shell 的移动类。
+const mqPhone = typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)') : null
+const isPhone = ref(!!(mqPhone && mqPhone.matches))
 const captureOpen = ref(false)
 // 「我的」枢纽页里的「采集」入口：发 zhiyu:capture 事件打开采集面板
 // （底部栏的 ＋ 按钮已拿掉，采集不再占 tab 位）
@@ -78,17 +83,27 @@ const onShowUpdateEvent = (e) => {
 onMounted(() => { window.addEventListener('zhiyu-show-update', onShowUpdateEvent) })
 onUnmounted(() => { window.removeEventListener('zhiyu-show-update', onShowUpdateEvent) })
 const syncMobile = () => { isMobile.value = !!(mq && mq.matches) }
+const syncPhone = () => { isPhone.value = !!(mqPhone && mqPhone.matches) }
 onMounted(() => {
   syncMobile()
+  syncPhone()
   if (mq) {
     if (mq.addEventListener) mq.addEventListener('change', syncMobile)
     else mq.addListener(syncMobile)
+  }
+  if (mqPhone) {
+    if (mqPhone.addEventListener) mqPhone.addEventListener('change', syncPhone)
+    else mqPhone.addListener(syncPhone)
   }
 })
 onUnmounted(() => {
   if (mq) {
     if (mq.removeEventListener) mq.removeEventListener('change', syncMobile)
     else mq.removeListener(syncMobile)
+  }
+  if (mqPhone) {
+    if (mqPhone.removeEventListener) mqPhone.removeEventListener('change', syncPhone)
+    else mqPhone.removeListener(syncPhone)
   }
 })
 
@@ -109,7 +124,10 @@ const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWi
 const desktopSidebar = (() => {
   try { return localStorage.getItem('zhiyu-desktop-sidebar') === 'on' } catch (e) { return false }
 })()
-const isWebAppShell = computed(() => !isMobile.value && !isAiPage.value && !isReader.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
+const isWebAppShell = computed(() => !isPhone.value && !isAiPage.value && !isReader.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
+// 手机顶栏：手机（≤767px）全层显示；平板竖屏 768–900px 的应用层改走左侧栏，不再挂手机顶栏，
+// 但官网层 ≤900px 仍用手机顶栏（NavBar 在 ≤900px 只剩汉堡菜单，官网窄屏仍需 MobileHeader）。
+const showMobileHeader = computed(() => !isAiPage.value && !isReader.value && (isPhone.value || (isMobile.value && !isAppLayer.value)))
 
 // ── 应用层主题守卫：进 /zhiyu/* 自动切暖纸（应用像应用），回官网恢复原主题 ──
 // 只跟路由走：登录直进应用、点 logo 回简报都经过这里；用户在设置里手动换主题
@@ -166,7 +184,7 @@ onMounted(async () => {
        移动端由 MobileHeader 接管（见 script 里的 isMobile）
        AI 独立页（/ai）是整屏页面：不显示任何全局导航栏 -->
   <NavBar v-if="!isMobile && !isAiPage && !isReader && !isWebAppShell" />
-  <MobileHeader v-if="isMobile && !isAiPage && !isReader" />
+  <MobileHeader v-if="showMobileHeader" />
 
   <!-- 桌面网页版应用壳：左侧导航 + 内容区（总览不在导航里，点 logo 回今日简报） -->
   <AppShell v-if="isWebAppShell">
@@ -183,14 +201,14 @@ onMounted(async () => {
   <!-- 移动端底部五栏 + 采集面板：只在应用层（/zhiyu/*）且登录后显示；
        官网层即使已登录也不挂应用底栏。AI 独立页也不显示。
        采集面板由「我的」枢纽页的采集入口（zhiyu:capture 事件）打开。 -->
-  <MobileTabBar v-if="isMobile && auth.isLogin && !isAiPage && !isReader && isAppLayer" />
+  <MobileTabBar v-if="isPhone && auth.isLogin && !isAiPage && !isReader && isAppLayer" />
   <CaptureSheet v-if="isMobile && isAppLayer" v-model:open="captureOpen" />
 
   <AIAssistant v-if="!isAiPage && !isReader" />
   <!-- AI 悬浮球：桌面端保留（宽屏不挡内容）；移动端不显示——左上角已有 AI 头像入口，
        且悬浮球会压住页面右下角的按钮（到顶/到底、操作按钮等）。
        /ai 独立页也不显示。 -->
-  <ToolBall v-if="!isAiPage && !isReader && !isMobile" />
+  <ToolBall v-if="!isAiPage && !isReader && !isPhone" />
   <WindowControls />
   <UpdateNotice />
   <UpdateDialog v-if="updateInfo" :info="updateInfo" :current="appVersion" @close="dismissUpdate" />
@@ -208,6 +226,20 @@ onMounted(async () => {
 </template>
 
 <style>
+/* ── P1-24 桌面顶栏收缩：940–1100px ──
+   NavBar.vue 不在本轮文件范围，收缩策略放在应用根组件的全局样式里。
+   桌面窗口最小宽已是 1080px（lib.rs），顶栏链接共约 650px + 品牌 90px + 右侧 200px +
+   窗口按钮预留 138px ≈ 1080px，刚好顶满；窗口再窄一点或官网层链接稍多就会挤压。
+   策略按审计改法：链接收紧（字号/内边距）+ 链接区横向滚动兜底（不裁链接、不换行），
+   汉堡菜单在桌面是死代码（NavBar 自身 @media 900px 以下才显示，桌面最小 1080px 永远到不了），
+   这里不重复隐藏它，删它属于 NavBar.vue 的后续清理。 */
+@media (min-width: 940px) and (max-width: 1100px) {
+  .kb-navbar .nav-inner { gap: 12px; }
+  .kb-navbar .nav-links { overflow-x: auto; scrollbar-width: none; }
+  .kb-navbar .nav-links::-webkit-scrollbar { display: none; }
+  .kb-navbar .nav-link { padding-left: 8px; padding-right: 8px; font-size: 13px; }
+  .kb-navbar .nav-link.active::after { left: 8px; right: 8px; }
+}
 /* 卸载确认弹窗（覆盖层，桌面版卸载模式，与安装器卸载页同款：胶囊按钮） */
 .uninstall-mask {
   position: fixed;
