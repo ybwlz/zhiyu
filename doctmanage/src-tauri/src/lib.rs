@@ -149,7 +149,7 @@ async fn proxy(req: Request<Body>, backend: &str, path: &str, query: Option<&str
 async fn serve_frontend(
     req: Request<Body>,
     dist: Arc<String>,
-    assets: tauri::AssetResolver<tauri::Wry>,
+    assets: Arc<tauri::AssetResolver<tauri::Wry>>,
 ) -> Response<Body> {
     let p = req.uri().path().to_string();
     let rel = p.trim_start_matches('/');
@@ -204,7 +204,7 @@ fn mime_type(file: &str) -> &'static str {
     }
 }
 
-async fn start_server(dist: String, backend: String, assets: tauri::AssetResolver<tauri::Wry>) {
+async fn start_server(dist: String, backend: String, assets: Arc<tauri::AssetResolver<tauri::Wry>>) {
     let dist_arc = Arc::new(dist.clone());
     let backend_arc = Arc::new(backend.clone());
     let app = Router::new()
@@ -775,7 +775,7 @@ pub fn run() {
         .setup(move |app| {
             let dist_clone = dist.clone();
             let backend_clone = backend.clone();
-            let assets = app.asset_resolver();
+            let assets = Arc::new(app.asset_resolver());
             tauri::async_runtime::spawn(async move {
                 start_server(dist_clone, backend_clone, assets).await;
             });
