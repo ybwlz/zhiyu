@@ -218,6 +218,12 @@ const followingList = ref([])
 const followersList = ref([])
 const followListOpen = ref(null) // 'following' | 'followers' | null
 const followList = ref([])
+const followQuery = ref('') // 关注/粉丝列表搜索（昵称/用户名，不区分大小写）
+const filteredFollowList = computed(() => {
+  const q = followQuery.value.trim().toLowerCase()
+  if (!q) return followList.value
+  return followList.value.filter(u => ((u.nickname || '') + ' ' + (u.username || '')).toLowerCase().includes(q))
+})
 const loadFollowSide = async () => {
   try {
     const [f1, f2] = await Promise.all([
@@ -239,6 +245,7 @@ const toggleFollow = async () => {
 const openChat = () => { router.push('/zhiyu/messages?with=' + (profile.value.public_id || uid.value)) }
 const openFollowList = async (kind) => {
   followListOpen.value = kind
+  followQuery.value = ''
   try {
     const res = await api.get('/users/' + uid.value + (kind === 'following' ? '/following' : '/followers'))
     followList.value = res.data
@@ -410,21 +417,26 @@ watch(() => route.params.key, () => {
           <div v-if="isMe" class="my-id" data-tip="点击复制我的 ID" @click="copyId">ID: {{ profile.username }} <AppIcon name="copy" /></div>
           <p v-if="profile.bio" class="bio">{{ profile.bio }}</p>
           <p v-if="profile.interests" class="interests"><AppIcon name="target" /> {{ profile.interests }}</p>
-          <!-- 自己主页：一行计数（笔记 · 文件夹 · 连续复习天数），其余统计收进下方 -->
+          <!-- 自己主页：一行计数（笔记 · 获赞 · 文件夹 · 连续复习天数 · 加入时间），其余统计收进下方 -->
           <div v-if="isMe" class="counts-line">
             <span><b>{{ notesCount }}</b> 篇笔记</span>
+            <span v-if="profile.received_likes !== undefined && profile.received_likes !== null"><b>{{ profile.received_likes }}</b> 获赞</span>
             <span v-if="folderCount !== null"><b>{{ folderCount }}</b> 个文件夹</span>
             <span v-if="streak !== null"><b>{{ streak }}</b> 天连续复习</span>
+            <span v-if="profile.created_at" class="join-item">{{ joinYear(profile.created_at) }}加入</span>
           </div>
           <div v-else class="stats-row">
             <div class="stat"><b>{{ profile.public_notes }}</b><span>笔记</span></div>
             <div class="stat"><b>{{ profile.received_likes }}</b><span>获赞</span></div>
             <div class="stat"><b>{{ profile.points }}</b><span>知屿币</span></div>
             <div class="stat"><b>{{ fmtSeconds(profile.read_seconds) }}</b><span>阅读</span></div>
+            <div v-if="profile.created_at" class="stat"><b>{{ joinYear(profile.created_at) }}</b><span>加入</span></div>
           </div>
       <!-- 自己主页：只留一个安静的「编辑资料」文字入口；设置等收进下方枢纽菜单 -->
+      <!-- 管理员入口：移到身份区显眼位置（铜色实心按钮），不再藏在枢纽列表底部 -->
       <div v-if="isMe" class="profile-actions-me">
         <button class="p-link" @click="editOpen = true"><AppIcon name="pen" /> 编辑资料</button>
+        <button v-if="isAdminUser" class="admin-cta" @click="router.push('/zhiyu/admin-panel')"><AppIcon name="shield" /> 管理后台</button>
       </div>
         </div>
       </div>
@@ -438,7 +450,6 @@ watch(() => route.params.key, () => {
         <button class="hub-row" @click="router.push('/zhiyu/mall')"><AppIcon name="bag" /><span class="hub-label">商城</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="router.push('/zhiyu/settings')"><AppIcon name="settings" /><span class="hub-label">设置</span><span class="hub-chev">›</span></button>
         <button class="hub-row" @click="emitCapture"><AppIcon name="pen" /><span class="hub-label">采集</span><span class="hub-chev">›</span></button>
-        <button v-if="isAdminUser" class="hub-row" @click="router.push('/zhiyu/admin-panel')"><AppIcon name="user" /><span class="hub-label">管理后台</span><span class="hub-chev">›</span></button>
       </div>
       <!-- 枢纽次级入口：学习统计 / 阅览室（收藏已升为上方枢纽行，保留可达） -->
       <div v-if="isMe" class="hub-sub">
@@ -515,7 +526,7 @@ watch(() => route.params.key, () => {
           <div class="as-card">
             <div class="as-head">
               <span class="as-title">我的关注</span>
-              <button v-if="profile.following_count > 5" class="as-more" @click="openFollowList('following')">全部 {{ profile.following_count }}</button>
+              <button v-if="profile.following_count > 0" class="as-more" @click="openFollowList('following')">全部 {{ profile.following_count }}</button>
             </div>
             <div v-if="!followingList.length" class="as-empty">还没有关注任何人</div>
             <div v-for="u in followingList.slice(0, 5)" :key="u.id" class="as-user" @click="goUser(u)">
@@ -527,7 +538,7 @@ watch(() => route.params.key, () => {
           <div class="as-card">
             <div class="as-head">
               <span class="as-title">我的粉丝</span>
-              <button v-if="profile.followers_count > 5" class="as-more" @click="openFollowList('followers')">全部 {{ profile.followers_count }}</button>
+              <button v-if="profile.followers_count > 0" class="as-more" @click="openFollowList('followers')">全部 {{ profile.followers_count }}</button>
             </div>
             <div v-if="!followersList.length" class="as-empty">还没有粉丝</div>
             <div v-for="u in followersList.slice(0, 5)" :key="u.id" class="as-user" @click="goUser(u)">
@@ -575,13 +586,19 @@ watch(() => route.params.key, () => {
       </aside>
     </div>
 
-    <!-- 关注/粉丝列表弹窗 -->
+    <!-- 关注/粉丝列表弹窗（带搜索：按昵称/用户名过滤） -->
     <div v-if="followListOpen" class="modal-mask" @click.self="followListOpen = null">
       <div class="modal">
-        <h3>{{ followListOpen === 'following' ? 'TA 的关注' : 'TA 的粉丝' }}（{{ followList.length }}）</h3>
+        <h3>{{ isMe ? (followListOpen === 'following' ? '我的关注' : '我的粉丝') : (followListOpen === 'following' ? 'TA 的关注' : 'TA 的粉丝') }}（{{ followList.length }}）</h3>
+        <div v-if="followList.length" class="fl-search">
+          <AppIcon name="search" />
+          <input v-model="followQuery" placeholder="搜索昵称或用户名…" />
+          <button v-if="followQuery" class="fl-clear" @click="followQuery = ''" aria-label="清空搜索">×</button>
+        </div>
         <div v-if="!followList.length" class="center empty">这里还空空的</div>
-        <div class="fl-scroll">
-          <div v-for="u in followList" :key="u.id" class="fl-row" @click="goUser(u)">
+        <div v-else-if="!filteredFollowList.length" class="center empty">没有找到「{{ followQuery }}」相关用户</div>
+        <div v-else class="fl-scroll">
+          <div v-for="u in filteredFollowList" :key="u.id" class="fl-row" @click="goUser(u)">
             <span class="as-avatar"><img v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></span>
             <div class="fl-info">
               <div class="fl-name">{{ u.nickname || u.username }}</div>
@@ -731,6 +748,15 @@ watch(() => route.params.key, () => {
   backdrop-filter: blur(6px);
 }
 .profile-actions-me { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 4px; align-items: flex-start; }
+/* 管理后台入口：身份区显眼位置的铜色实心按钮（仅管理员可见） */
+.admin-cta {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 20px; border-radius: 999px; border: none; cursor: pointer;
+  background: var(--brand-1); color: #fff; font-size: 13px; font-weight: 700;
+  transition: background .18s; white-space: nowrap;
+}
+.admin-cta .app-ic { width: 14px; height: 14px; }
+.admin-cta:hover { background: var(--brand-2); }
 .pam-main { display: flex; flex-wrap: wrap; gap: 10px; }
 .pam-links { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 12.5px; }
 .p-link {
@@ -777,6 +803,17 @@ html[data-theme="starlight"] .stat span {
   text-shadow: none;
 }
 .fl-scroll { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+/* 关注/粉丝列表搜索框 */
+.fl-search {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--card-bg); margin-bottom: 10px;
+}
+.fl-search .app-ic { width: 14px; height: 14px; color: var(--text2); flex-shrink: 0; }
+.fl-search input { flex: 1; min-width: 0; border: none; background: none; outline: none; font-size: 13px; color: var(--text1); }
+.fl-search input::placeholder { color: var(--text2); }
+.fl-clear { border: none; background: none; color: var(--text2); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; }
+.fl-clear:hover { color: var(--brand-1); }
 .fl-row { display: flex; align-items: center; gap: 12px; padding: 9px 4px; cursor: pointer; border-radius: 12px; transition: background .15s; }
 .fl-row:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .fl-info { flex: 1; min-width: 0; }
