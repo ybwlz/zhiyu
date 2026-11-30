@@ -967,6 +967,10 @@ pub fn run() {
             }
             if let Some(st) = restored {
                 win_builder = win_builder.position(st.x as f64, st.y as f64);
+                // maximized() 只在 desktop cfg 下存在（tauri 2.11.5 webview_window.rs 的
+                // 该 impl 块有 #[cfg(desktop)]，安卓 target 下方法不存在，编译 E0599；
+                // 安卓 restored 恒为 None，本分支本来就走不到）。
+                #[cfg(not(target_os = "android"))]
                 if st.maximized {
                     win_builder = win_builder.maximized(true);
                 }
