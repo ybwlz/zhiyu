@@ -111,6 +111,42 @@ def init_db():
                 INDEX idx_hw_doc (doc_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # MCP 接入（P2-26）：每用户 API token。库里只存 SHA256（token_hash），
+        # 明文只在创建时返回一次；audience 预留给二期 OAuth 2.1。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS mcp_tokens (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                name VARCHAR(64) NOT NULL DEFAULT '默认',
+                token_hash CHAR(64) NOT NULL UNIQUE,
+                token_prefix VARCHAR(12) NOT NULL,
+                scopes VARCHAR(255) NOT NULL DEFAULT 'notes:read,folders:read',
+                audience VARCHAR(64) NOT NULL DEFAULT 'zhiyu-mcp',
+                expires_at DATETIME NULL,
+                revoked_at DATETIME NULL,
+                call_count BIGINT NOT NULL DEFAULT 0,
+                last_used_at DATETIME NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_mcp_token_hash (token_hash),
+                INDEX idx_mcp_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        # MCP 写操作确认记录（P2-26：接口已留好，本期无任何写工具调用它；
+        # 写工具上线后先建 pending 记录、等用户在站内点确认才执行）。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS mcp_confirmations (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                token_id BIGINT NOT NULL,
+                action VARCHAR(32) NOT NULL,
+                payload LONGTEXT NOT NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'pending',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                decided_at DATETIME NULL,
+                INDEX idx_mcp_conf_token (token_id),
+                INDEX idx_mcp_conf_status (status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         # 全文检索（P2-24）：生产 MySQL 建 ngram 全文索引（标题单列 + 标题/正文/提取文本/科目）；
         # 本地 MariaDB 不支持 ngram 解析器，跳过建索引（运行时自动走 LIKE 兜底）。
         # 注意：索引名要与 search.py 的 has_fulltext() 检查一致；69 篇小表，建索引极快。
