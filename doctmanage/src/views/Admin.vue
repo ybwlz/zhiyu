@@ -782,7 +782,7 @@ export default {
       } catch (e) { /* 忽略 */ }
       this.reviewLoading = false
     },
-    openNote(id) { this.$router.push('/zhiyu/notes/' + id) },
+    openNote(id) { this.$router.push('/zhiyu/notes/' + id + '?from=study') },
     // 阅览室：把书房的笔记放进去（引用），定点学习
     async loadRoom() {
       try {

@@ -29,9 +29,9 @@ const auth = useAuthStore()
 // 沉浸式阅读：从阅览室进来（?from=docs）只剩文章 + 上下篇，作者卡片/TA 的其他笔记/主题评分/评论区全部隐藏；
 // 从广场进来保持原样。上下篇仍用现有 loadNeighbors 逻辑（同作者 → 同科目 → 公开列表），不另造口径。
 const immersive = computed(() => route.query.from === 'docs')
-// 从哪来回哪去：阅览室 ?from=docs → 回阅览室；广场 ?from=notes（或无参数）→ 回笔记广场
-const backTarget = computed(() => (route.query.from === 'docs' ? '/zhiyu/docs' : '/zhiyu/notes'))
-const backLabel = computed(() => (route.query.from === 'docs' ? '回阅览室' : '回笔记广场'))
+// 从哪来回哪去：阅览室 ?from=docs → 回阅览室；书房 ?from=study → 回书房；广场 ?from=notes（或无参数）→ 回笔记广场
+const backTarget = computed(() => (route.query.from === 'docs' ? '/zhiyu/docs' : (route.query.from === 'study' ? '/zhiyu/admin' : '/zhiyu/notes')))
+const backLabel = computed(() => (route.query.from === 'docs' ? '回阅览室' : (route.query.from === 'study' ? '回书房' : '回笔记广场')))
 
 const doc = ref(null)
 const loading = ref(true)
@@ -598,11 +598,28 @@ const restoreProgress = async () => {
 }
 
 // 滚动处理统一 rAF 节流：一次滚动帧内只执行一次，避免高频 getBoundingClientRect 卡顿
+// ── 上下栏滚动自动隐藏（批次 12-4）：下滑藏、上滑现；顶部附近永远现；有面板打开时不藏 ──
+const barsAutoHidden = ref(false)
+let lastScrollY = 0
+const anyPanelOpen = () => typesetOpen.value || searchOpen.value || outlineOpen.value || bookmarksOpen.value || moreOpen.value
+const onBarsMouseMove = (e) => {
+  if (!barsAutoHidden.value) return
+  // 鼠标移到顶部 / 底部边缘：把上下栏唤回来
+  if (e.clientY < 72 || e.clientY > window.innerHeight - 72) barsAutoHidden.value = false
+}
 let scrollRaf = 0
 const onScroll = () => {
   if (scrollRaf) return
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = 0
+    const y = window.scrollY
+    const dy = y - lastScrollY
+    lastScrollY = y
+    if (!anyPanelOpen()) {
+      if (y < 80) barsAutoHidden.value = false
+      else if (dy > 8) barsAutoHidden.value = true
+      else if (dy < -8) barsAutoHidden.value = false
+    }
     onScrollProgress()
     onScrollOutline()
     saveProgressThrottled()
@@ -626,6 +643,7 @@ watch(() => route.params.key, () => {
   summaryOpen.value = false
   closeSearch()
   toolbarVisible.value = loadToolbarPref() !== 'closed'
+  barsAutoHidden.value = false
   typesetOpen.value = false
   outlineOpen.value = false
   bookmarksOpen.value = false
@@ -758,6 +776,8 @@ const onReaderTap = (e) => {
   if (t.closest('a, button, input, textarea, img, .code-group-tab, .copy-code-btn, mark, .ann-block, summary')) return
   const sel = window.getSelection()
   if (sel && sel.toString().trim()) return
+  // 点正文是明确操作：先把滚动自动隐藏清掉，再按用户偏好开关工具栏
+  barsAutoHidden.value = false
   toolbarVisible.value = !toolbarVisible.value
   saveToolbarPref()
   if (!toolbarVisible.value) closePanels()
@@ -852,6 +872,7 @@ onMounted(() => {
   load()
   readTimer = setInterval(reportRead, 60000)
   window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('mousemove', onBarsMouseMove, { passive: true })
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('zhiyu:ai-comment', onAiComment)
   window.addEventListener('zhiyu:ai-insert', onAiInsert)
@@ -870,6 +891,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('mousemove', onBarsMouseMove)
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('zhiyu:ai-comment', onAiComment)
   window.removeEventListener('zhiyu:ai-insert', onAiInsert)
@@ -1176,7 +1198,7 @@ const sendFriendReq = async () => {
 
     <!-- 顶部工具栏：点正文中央呼出 / 再点收起；Esc 或 ← 回阅览室 -->
     <Transition name="rd-bar">
-      <header v-if="toolbarVisible && doc" class="rd-toolbar">
+      <header v-if="toolbarVisible && !barsAutoHidden && doc" class="rd-toolbar">
         <button class="rd-tb-btn rd-back" type="button" @click="exitReader">
           <span class="rd-back-arrow">←</span> {{ backLabel }}
         </button>
@@ -1488,20 +1510,21 @@ const sendFriendReq = async () => {
       @jump="onBookmarkJump"
     />
 
-    <!-- 底部进度条：常驻可拖（P0'-2：不再随工具栏同显同隐）；轨道可点按 / 拖动跳转 -->
+    <!-- 底部进度条：常驻可拖（P0'-2：不再随工具栏同显同隐）；轨道可点按 / 拖动跳转；
+         批次 12-4：滚动下滑时随工具栏一起自动隐藏，上滑 / 鼠标到边缘时回来 -->
     <Transition name="rd-bar">
-      <footer v-if="doc" class="rd-bottombar">
-        <div class="rd-bb-chapter">{{ currentChapter }}</div>
-        <div
-          ref="trackRef" class="rd-bb-track"
-          @pointerdown="onTrackDown" @pointermove="onTrackMove" @pointerup="onTrackUp" @pointercancel="onTrackUp"
-        >
-          <div class="rd-bb-fill" :style="{ width: readProgress + '%' }"></div>
-          <div class="rd-bb-thumb" :style="{ left: readProgress + '%' }"></div>
-        </div>
-        <div class="rd-bb-meta">
-          <span>{{ readProgress }}%</span>
-          <span>{{ remainText }}</span>
+      <footer v-if="doc && !barsAutoHidden" class="rd-bottombar">
+        <div class="rd-bb-row">
+          <span class="rd-bb-chapter">{{ currentChapter }}</span>
+          <div
+            ref="trackRef" class="rd-bb-track"
+            @pointerdown="onTrackDown" @pointermove="onTrackMove" @pointerup="onTrackUp" @pointercancel="onTrackUp"
+          >
+            <div class="rd-bb-fill" :style="{ width: readProgress + '%' }"></div>
+            <div class="rd-bb-thumb" :style="{ left: readProgress + '%' }"></div>
+          </div>
+          <span class="rd-bb-pct">{{ readProgress }}%</span>
+          <span class="rd-bb-remain">{{ remainText }}</span>
         </div>
       </footer>
     </Transition>
@@ -1725,8 +1748,9 @@ const sendFriendReq = async () => {
   border-bottom: 1px solid var(--hairline, var(--border));
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.rd-ol-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 10px; }
+.rd-ol-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 10px; min-height: 0; }
 .rd-ol-item {
+  flex-shrink: 0;
   padding: 7px 10px; border-radius: 8px; cursor: pointer;
   font-size: 13.5px; color: var(--text2); line-height: 1.5;
   font-family: var(--font-display);
@@ -1742,21 +1766,26 @@ const sendFriendReq = async () => {
 /* ── 底部进度条（随工具栏同显同隐；底部留出 gesture 条安全区）── */
 .rd-bottombar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 110;
-  padding: 10px 20px calc(14px + var(--sab));
+  padding: 10px 20px calc(12px + var(--sab));
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--hairline, var(--border));
 }
+/* 底部栏压成一行（批次 12-4）：章节名 + 进度轨 + 百分比 + 剩余时间同一行 */
+.rd-bb-row { display: flex; align-items: center; gap: 14px; }
 .rd-bb-chapter {
-  font-size: 12.5px; color: var(--text2); margin-bottom: 8px;
+  flex: 1 1 auto; min-width: 0;
+  font-size: 12.5px; color: var(--text2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .rd-bb-track {
   position: relative; height: 22px; cursor: pointer;
+  flex: 1 1 200px; min-width: 80px;
   display: flex; align-items: center;
   touch-action: none;
 }
+.rd-bb-pct, .rd-bb-remain { flex-shrink: 0; font-size: 12px; color: var(--text2); white-space: nowrap; }
 .rd-bb-track::before {
   content: ''; position: absolute; left: 0; right: 0; top: 50%;
   height: 2px; margin-top: -1px; border-radius: 2px;
@@ -1770,10 +1799,6 @@ const sendFriendReq = async () => {
   position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
   border-radius: 50%; background: var(--bg-soft);
   border: 2px solid var(--brand-1);
-}
-.rd-bb-meta {
-  display: flex; justify-content: space-between; gap: 12px;
-  margin-top: 6px; font-size: 12px; color: var(--text2);
 }
 
 /* 首次提示：工具栏底边再往下 12px（也要算安全区，免得刘海机上提示叠进工具栏） */
@@ -1825,6 +1850,16 @@ const sendFriendReq = async () => {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-sizing: border-box;
+}
+/* ── 宽屏放宽字栏（批次 12-4，仿广场 batch 8 的 1440/1760 断点）：
+   680px 杂志栏在 2048 宽屏上只占三分之一；放宽但仍收窄居中，保住杂志栏气质 ── */
+@media (min-width: 1440px) {
+  .reader-layout { max-width: 1020px; }
+  .reader-card { max-width: 860px; }
+}
+@media (min-width: 1760px) {
+  .reader-layout { max-width: 1160px; }
+  .reader-card { max-width: 980px; }
 }
 .reader-head { margin-bottom: 28px; padding-bottom: 24px; border-bottom: 1px solid var(--hairline, var(--border)); }
 .reader-title { font-size: var(--title-lg); font-weight: 800; margin: 0 0 12px; color: var(--text1); font-family: var(--font-display); letter-spacing: .01em; }
@@ -2177,6 +2212,9 @@ const sendFriendReq = async () => {
   .rd-tb-title { display: none; }
   .rd-panel { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .rd-bottombar { padding: 8px 16px calc(12px + var(--sab)); background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* 窄屏底部栏单行放不下：章节 + 百分比 + 剩余时间一行，进度轨另起一行 */
+  .rd-bb-row { flex-wrap: wrap; gap: 4px 10px; }
+  .rd-bb-track { flex: 1 1 100%; order: 3; }
   .markdown-body :deep(blockquote) { padding: 6px 10px; }
 }
 
