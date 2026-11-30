@@ -1,18 +1,163 @@
 # -*- coding: utf-8 -*-
-"""私信 / 群聊 / AI 官方账号回复"""
+"""私信 / 群聊 / AI 官方账号回复；P2-28：群管理、文件消息、typing、在线、已读回执"""
 from flask import Blueprint, request, jsonify
 import json
+import os
+import re
+import secrets
+import time
 import urllib.request
 import pymysql
 
 from pymysql.cursors import DictCursor
 
-from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_MODEL, DEEPSEEK_RESPONSES_URL, FREE_AI_QUOTA
+from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_MODEL, DEEPSEEK_RESPONSES_URL, FREE_AI_QUOTA, UPLOAD_FOLDER
 from db import get_conn
 from auth import require_login
 from utils import notify
 
 bp = Blueprint('messages', __name__)
+
+# ── 轻量内存态（P2-28）：typing 与在线不建表、不上 Redis；单进程够用，
+# 重启即丢（typing 丢了无所谓，在线 30 秒内靠心跳重建）。gunicorn 多 worker
+# 下各 worker 各自记一份，属已知限制，见 docs 备注。
+_typing = {}      # {('d', lo, hi) | ('g', gid): {user_id: expiry_epoch}}
+_presence = {}    # {user_id: last_seen_epoch}
+TYPING_TTL = 5
+PRESENCE_TTL = 30
+
+
+def _now():
+    return time.time()
+
+
+def _mark_presence(uid):
+    _presence[uid] = _now()
+
+
+def _is_online(uid):
+    return _now() - _presence.get(uid, 0) <= PRESENCE_TTL
+
+
+def _typing_key_direct(a, b):
+    lo, hi = (a, b) if a < b else (b, a)
+    return ('d', lo, hi)
+
+
+def _set_typing(key, uid):
+    _typing.setdefault(key, {})[uid] = _now() + TYPING_TTL
+
+
+def _get_typing(key, exclude_uid=None):
+    """返回 key 下未过期的 typing 用户 id 列表（不含 exclude_uid）"""
+    now = _now()
+    users = _typing.get(key) or {}
+    alive = {u: exp for u, exp in users.items() if exp > now}
+    if alive:
+        _typing[key] = alive
+    elif key in _typing:
+        del _typing[key]
+    return [u for u in alive if u != exclude_uid]
+
+
+# ── 文件上传（P2-28）：白名单 + 魔数 + 20MB，与 import_routes.py 同款做法 ──
+CHAT_FILE_EXT = {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'zip',
+                 'png', 'jpg', 'jpeg', 'gif', 'webp'}
+CHAT_FILE_MAX = 20 * 1024 * 1024
+CHAT_URL_RE = re.compile(r'^/uploads/chat/[0-9a-f]{16}\.[a-z0-9]+$')
+
+
+def _check_chat_magic(ext, head):
+    if ext in ('docx', 'pptx', 'xlsx', 'zip') and not head.startswith(b'PK\x03\x04'):
+        return False
+    if ext == 'pdf' and not head.startswith(b'%PDF'):
+        return False
+    if ext == 'png' and not head.startswith(b'\x89PNG'):
+        return False
+    if ext in ('jpg', 'jpeg') and not head.startswith(b'\xff\xd8\xff'):
+        return False
+    if ext == 'gif' and not head.startswith(b'GIF8'):
+        return False
+    if ext == 'webp' and not (head.startswith(b'RIFF') and len(head) >= 12 and head[8:12] == b'WEBP'):
+        return False
+    return True
+
+
+def _save_chat_file(file):
+    """校验并落盘聊天文件，返回 (url, name, size, mime) 或 (None, error)。"""
+    orig_name = (file.filename or '').strip()
+    if not orig_name:
+        return None, '请先选择文件'
+    ext = orig_name.rsplit('.', 1)[-1].lower() if '.' in orig_name else ''
+    if ext not in CHAT_FILE_EXT:
+        return None, '不支持的文件类型'
+    try:
+        file.stream.seek(0, os.SEEK_END)
+        fsize = file.stream.tell()
+        file.stream.seek(0)
+    except Exception:
+        fsize = 0
+    if fsize > CHAT_FILE_MAX:
+        return None, '文件不能超过 20MB'
+    if fsize == 0:
+        return None, '文件为空'
+    try:
+        head = file.stream.read(12)
+        file.stream.seek(0)
+    except Exception:
+        head = b''
+    if not _check_chat_magic(ext, head):
+        return None, '文件损坏或不是真正的 %s 文件' % ext
+    chat_dir = os.path.join(UPLOAD_FOLDER, 'chat')
+    os.makedirs(chat_dir, exist_ok=True)
+    fname = secrets.token_hex(8) + '.' + ext
+    file.save(os.path.join(chat_dir, fname))
+    return {'url': '/uploads/chat/' + fname, 'name': orig_name, 'size': fsize,
+            'mime': file.mimetype or ''}, None
+
+
+def _validate_attachment(att):
+    """文件消息附件校验：只认本站 chat 目录下的随机名。返回 (ok, error)。"""
+    if not isinstance(att, dict):
+        return False, '附件格式错误'
+    url = str(att.get('url') or '')
+    name = str(att.get('name') or '')
+    size = att.get('size')
+    if not CHAT_URL_RE.match(url):
+        return False, '附件链接非法'
+    if not name or len(name) > 200:
+        return False, '附件名非法'
+    if not isinstance(size, int) or size <= 0 or size > CHAT_FILE_MAX:
+        return False, '附件大小非法'
+    return True, None
+
+
+def _shape_msg(row):
+    """给消息行补 kind/attachment（旧行无这两列时默认 text）。"""
+    kind = row.get('kind') or 'text'
+    att = row.get('attachment')
+    if isinstance(att, str):
+        try:
+            att = json.loads(att)
+        except Exception:
+            att = None
+    row['kind'] = kind
+    row['attachment'] = att
+    return row
+
+
+@bp.route('/api/messages/upload', methods=['POST'])
+@require_login
+def message_upload(user=None):
+    """聊天文件上传（图片也可走这里；图片消息仍保留旧的 /api/upload/image 路径）。"""
+    file = request.files.get('file')
+    if not file:
+        return jsonify({'error': '请先选择文件'}), 400
+    meta, err = _save_chat_file(file)
+    if err:
+        return jsonify({'error': err}), 400
+    return jsonify(meta)
+
 
 @bp.route('/api/messages', methods=['POST'])
 @require_login
@@ -20,9 +165,18 @@ def message_send(user=None):
     data = request.get_json(silent=True) or {}
     to_key = str(data.get('to_user_id') or '').strip()
     content = (data.get('content') or '').strip()
+    kind = str(data.get('kind') or 'text')
+    att = data.get('attachment')
     if not to_key:
         return jsonify({'error': '参数错误'}), 400
-    if not content or len(content) > 2000:
+    if kind not in ('text', 'file'):
+        return jsonify({'error': '参数错误'}), 400
+    if kind == 'file':
+        ok, err = _validate_attachment(att)
+        if not ok:
+            return jsonify({'error': err}), 400
+        content = str(att.get('name') or '')
+    elif not content or len(content) > 2000:
         return jsonify({'error': '内容需在 1-2000 字内'}), 400
     conn = get_conn()
     try:
@@ -41,8 +195,8 @@ def message_send(user=None):
             cur.execute("SELECT id FROM users WHERE id=%s", (to_id,))
             if not cur.fetchone():
                 return jsonify({'error': '用户不存在'}), 404
-            cur.execute("INSERT INTO messages (sender_id, receiver_id, content) VALUES (%s, %s, %s)",
-                        (user['id'], to_id, content))
+            cur.execute("INSERT INTO messages (sender_id, receiver_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
+                        (user['id'], to_id, content, kind, json.dumps(att, ensure_ascii=False) if att else None))
             msg_id = cur.lastrowid
             # 私信通知接收方（排除自己 / AI 账号不通知）
             ai_row = None
@@ -62,6 +216,7 @@ def message_send(user=None):
         conn.close()
     return jsonify({'success': True, 'id': msg_id})
 
+
 @bp.route('/api/messages/clear', methods=['POST'])
 @require_login
 def message_clear(user):
@@ -79,6 +234,7 @@ def message_clear(user):
     finally:
         conn.close()
     return jsonify({'success': True})
+
 
 def _ai_reply(user_id, content):
     """AI 官方账号回复：带上与 AI 的最近对话作多轮上下文，返回回复文本（失败返回 None）"""
@@ -181,10 +337,12 @@ def group_create(user=None):
         conn.close()
     return jsonify({'success': True, 'id': gid})
 
+
 @bp.route('/api/groups', methods=['GET'])
 @require_login
 def group_list(user=None):
     """我的群列表（含成员数与最后一条消息）"""
+    _mark_presence(user['id'])
     conn = get_conn()
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cur:
@@ -200,10 +358,12 @@ def group_list(user=None):
         conn.close()
     return jsonify(rows)
 
+
 @bp.route('/api/groups/<int:gid>', methods=['GET'])
 @require_login
 def group_detail(gid, user=None):
-    """群详情 + 成员"""
+    """群详情 + 成员（含在线状态）"""
+    _mark_presence(user['id'])
     conn = get_conn()
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cur:
@@ -214,36 +374,175 @@ def group_detail(gid, user=None):
             g = cur.fetchone()
             cur.execute("SELECT u.id, u.username, u.nickname, u.avatar FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
             members = cur.fetchall()
+            for m in members:
+                m['online'] = _is_online(m['id'])
     finally:
         conn.close()
     return jsonify({'group': g, 'members': members})
 
+
+@bp.route('/api/groups/<int:gid>', methods=['PATCH'])
+@require_login
+def group_rename(gid, user=None):
+    """改群名（仅群主）"""
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or '').strip()
+    if not name or len(name) > 30:
+        return jsonify({'error': '群名需在 1-30 字内'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT owner_id FROM chat_groups WHERE id=%s", (gid,))
+            g = cur.fetchone()
+            if not g:
+                return jsonify({'error': '群不存在'}), 404
+            if g['owner_id'] != user['id']:
+                return jsonify({'error': '只有群主能改群名'}), 403
+            cur.execute("UPDATE chat_groups SET name=%s WHERE id=%s", (name, gid))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
+@bp.route('/api/groups/<int:gid>/members', methods=['POST'])
+@require_login
+def group_add_members(gid, user=None):
+    """加人（仅群主）：{user_ids:[]}"""
+    data = request.get_json(silent=True) or {}
+    try:
+        user_ids = [int(x) for x in (data.get('user_ids') or [])]
+    except (TypeError, ValueError):
+        return jsonify({'error': '参数错误'}), 400
+    user_ids = [u for u in user_ids if u != user['id']]
+    if not user_ids:
+        return jsonify({'error': '请选择要添加的成员'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT owner_id FROM chat_groups WHERE id=%s", (gid,))
+            g = cur.fetchone()
+            if not g:
+                return jsonify({'error': '群不存在'}), 404
+            if g['owner_id'] != user['id']:
+                return jsonify({'error': '只有群主能加人'}), 403
+            for uid in user_ids:
+                cur.execute("SELECT id FROM users WHERE id=%s", (uid,))
+                if not cur.fetchone():
+                    return jsonify({'error': '用户不存在：%s' % uid}), 404
+                cur.execute("INSERT IGNORE INTO chat_group_members (group_id, user_id) VALUES (%s, %s)", (gid, uid))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
+@bp.route('/api/groups/<int:gid>/members/<int:uid>', methods=['DELETE'])
+@require_login
+def group_remove_member(gid, uid, user=None):
+    """移出成员（仅群主，不能移出群主本人）"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT owner_id FROM chat_groups WHERE id=%s", (gid,))
+            g = cur.fetchone()
+            if not g:
+                return jsonify({'error': '群不存在'}), 404
+            if g['owner_id'] != user['id']:
+                return jsonify({'error': '只有群主能移出成员'}), 403
+            if uid == g['owner_id']:
+                return jsonify({'error': '不能移出群主'}), 400
+            cur.execute("DELETE FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, uid))
+            cur.execute("DELETE FROM message_reads WHERE user_id=%s AND message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (uid, gid))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
+@bp.route('/api/groups/<int:gid>/leave', methods=['POST'])
+@require_login
+def group_leave(gid, user=None):
+    """退群：群主退群时群主转给最早入群的成员；最后一人退群则群解散"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT owner_id FROM chat_groups WHERE id=%s", (gid,))
+            g = cur.fetchone()
+            if not g:
+                return jsonify({'error': '群不存在'}), 404
+            cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
+            if not cur.fetchone():
+                return jsonify({'error': '你不是群成员'}), 403
+            cur.execute("DELETE FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
+            cur.execute("DELETE FROM message_reads WHERE user_id=%s AND message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (user['id'], gid))
+            cur.execute("SELECT user_id FROM chat_group_members WHERE group_id=%s ORDER BY id ASC LIMIT 1", (gid,))
+            nxt = cur.fetchone()
+            if nxt:
+                if g['owner_id'] == user['id']:
+                    cur.execute("UPDATE chat_groups SET owner_id=%s WHERE id=%s", (nxt['user_id'], gid))
+            else:
+                cur.execute("DELETE FROM message_reads WHERE message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (gid,))
+                cur.execute("DELETE FROM group_messages WHERE group_id=%s", (gid,))
+                cur.execute("DELETE FROM chat_groups WHERE id=%s", (gid,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
 @bp.route('/api/groups/<int:gid>/messages', methods=['GET'])
 @require_login
 def group_messages_list(gid, user=None):
+    """群消息：返回即标记已读（message_reads），带每条已读数与 typing"""
+    _mark_presence(user['id'])
     conn = get_conn()
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cur:
             cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
+            # 标记已读（不含自己发的）
+            cur.execute("""INSERT IGNORE INTO message_reads (message_id, user_id)
+                SELECT id, %s FROM group_messages WHERE group_id=%s AND sender_id<>%s""",
+                (user['id'], gid, user['id']))
+            conn.commit()
+            cur.execute("SELECT COUNT(*) AS c FROM chat_group_members WHERE group_id=%s", (gid,))
+            member_count = cur.fetchone()['c']
             cur.execute("""
-                SELECT gm.id, gm.sender_id, gm.content,
+                SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
-                    u.username, u.nickname, u.avatar
+                    u.username, u.nickname, u.avatar,
+                    (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
                 WHERE gm.group_id=%s ORDER BY gm.id ASC LIMIT 200""", (gid,))
-            rows = cur.fetchall()
+            rows = [_shape_msg(r) for r in cur.fetchall()]
+            # typing 中的其他成员
+            typing_ids = _get_typing(('g', gid), exclude_uid=user['id'])
+            typing = []
+            if typing_ids:
+                cur.execute("SELECT id, nickname, username FROM users WHERE id IN (%s)" % ','.join(['%s'] * len(typing_ids)), typing_ids)
+                typing = cur.fetchall()
     finally:
         conn.close()
-    return jsonify(rows)
+    return jsonify({'messages': rows, 'member_count': member_count, 'typing': typing})
+
 
 @bp.route('/api/groups/<int:gid>/messages', methods=['POST'])
 @require_login
 def group_message_send(gid, user=None):
     data = request.get_json(silent=True) or {}
     content = (data.get('content') or '').strip()
-    if not content or len(content) > 2000:
+    kind = str(data.get('kind') or 'text')
+    att = data.get('attachment')
+    if kind not in ('text', 'file'):
+        return jsonify({'error': '参数错误'}), 400
+    if kind == 'file':
+        ok, err = _validate_attachment(att)
+        if not ok:
+            return jsonify({'error': err}), 400
+        content = str(att.get('name') or '')
+    elif not content or len(content) > 2000:
         return jsonify({'error': '内容需在 1-2000 字内'}), 400
     conn = get_conn()
     try:
@@ -251,16 +550,75 @@ def group_message_send(gid, user=None):
             cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
-            cur.execute("INSERT INTO group_messages (group_id, sender_id, content) VALUES (%s, %s, %s)", (gid, user['id'], content))
+            cur.execute("INSERT INTO group_messages (group_id, sender_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
+                        (gid, user['id'], content, kind, json.dumps(att, ensure_ascii=False) if att else None))
         conn.commit()
     finally:
         conn.close()
     return jsonify({'success': True})
 
+
+@bp.route('/api/messages/typing', methods=['POST'])
+@require_login
+def message_typing(user=None):
+    """typing 心跳：{scope: 'direct'|'group', peer_id|group_id}，5 秒过期"""
+    data = request.get_json(silent=True) or {}
+    scope = str(data.get('scope') or '')
+    _mark_presence(user['id'])
+    if scope == 'direct':
+        # peer_id 支持 public_id 或数字 id（前端 openConv 传的是 public_id）
+        peer_key = str(data.get('peer_id') or '').strip()
+        peer_id = 0
+        if peer_key.isdigit():
+            peer_id = int(peer_key)
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                if not peer_id:
+                    cur.execute("SELECT id FROM users WHERE public_id=%s LIMIT 1", (peer_key,))
+                    r = cur.fetchone()
+                    if r:
+                        peer_id = r['id']
+                else:
+                    cur.execute("SELECT id FROM users WHERE id=%s", (peer_id,))
+                    if not cur.fetchone():
+                        peer_id = 0
+        finally:
+            conn.close()
+        if not peer_id or peer_id == user['id']:
+            return jsonify({'error': '参数错误'}), 400
+        _set_typing(_typing_key_direct(user['id'], peer_id), user['id'])
+    elif scope == 'group':
+        gid = int(data.get('group_id') or 0)
+        if not gid:
+            return jsonify({'error': '参数错误'}), 400
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
+                if not cur.fetchone():
+                    return jsonify({'error': '你不是群成员'}), 403
+        finally:
+            conn.close()
+        _set_typing(('g', gid), user['id'])
+    else:
+        return jsonify({'error': '参数错误'}), 400
+    return jsonify({'success': True})
+
+
+@bp.route('/api/messages/presence', methods=['POST'])
+@require_login
+def message_presence(user=None):
+    """在线心跳（前端轮询时调用）；30 秒无心跳即离线"""
+    _mark_presence(user['id'])
+    return jsonify({'success': True, 'online': True})
+
+
 @bp.route('/api/messages/conversations', methods=['GET'])
 @require_login
 def message_conversations(user=None):
-    """会话列表：对方信息 + 最后一条 + 未读数"""
+    """会话列表：对方信息 + 最后一条 + 未读数 + 在线状态"""
+    _mark_presence(user['id'])
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -295,7 +653,7 @@ def message_conversations(user=None):
                 unread = cur.fetchone()['c']
                 result.append({
                     'peer': pu, 'last': last['content'], 'last_at': last['created_at'],
-                    'mine': bool(last['mine']), 'unread': unread,
+                    'mine': bool(last['mine']), 'unread': unread, 'online': _is_online(pid),
                 })
     finally:
         conn.close()
@@ -310,14 +668,16 @@ def message_conversations(user=None):
         conn.close()
     return jsonify({'list': result, 'ai': ai_info})
 
+
 @bp.route('/api/messages', methods=['GET'])
 @require_login
 def message_history(user=None):
-    """与某人对话（with=<peer_id>），返回后标记已读"""
+    """与某人对话（with=<peer_id>），返回后标记已读；带对方 typing 与在线"""
     data = request.args
     with_key = str(data.get('with') or '').strip()
     if not with_key:
         return jsonify({'error': '缺少对方'}), 400
+    _mark_presence(user['id'])
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -336,14 +696,17 @@ def message_history(user=None):
             peer = cur.fetchone()
             if not peer:
                 return jsonify({'error': '用户不存在'}), 404
-            cur.execute("""SELECT id, sender_id, receiver_id, content, CAST(created_at AS CHAR) AS created_at
+            cur.execute("""SELECT id, sender_id, receiver_id, content, kind, attachment, read_at,
+                    CAST(created_at AS CHAR) AS created_at
                 FROM messages WHERE (sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)
                 ORDER BY id ASC LIMIT 500""", (user['id'], peer_id, peer_id, user['id']))
-            rows = cur.fetchall()
+            rows = [_shape_msg(r) for r in cur.fetchall()]
             for r in rows:
                 r['mine'] = (r['sender_id'] == user['id'])
+                r['read_at'] = str(r['read_at']) if r.get('read_at') else None
             cur.execute("UPDATE messages SET read_at=NOW() WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (peer_id, user['id']))
         conn.commit()
     finally:
         conn.close()
-    return jsonify({'peer': peer, 'messages': rows})
+    peer_typing = bool(_get_typing(_typing_key_direct(user['id'], peer_id)))
+    return jsonify({'peer': peer, 'messages': rows, 'typing': peer_typing, 'peer_online': _is_online(peer_id)})

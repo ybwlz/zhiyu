@@ -466,6 +466,31 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             KEY idx_group (group_id, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 消息升级（P2-28）：文件消息 kind/attachment + 群已读回执 message_reads
+        try:
+            cur.execute("ALTER TABLE messages ADD COLUMN kind VARCHAR(16) NOT NULL DEFAULT 'text'")
+        except Exception:
+            pass
+        try:
+            cur.execute("ALTER TABLE messages ADD COLUMN attachment TEXT NULL")
+        except Exception:
+            pass
+        try:
+            cur.execute("ALTER TABLE group_messages ADD COLUMN kind VARCHAR(16) NOT NULL DEFAULT 'text'")
+        except Exception:
+            pass
+        try:
+            cur.execute("ALTER TABLE group_messages ADD COLUMN attachment TEXT NULL")
+        except Exception:
+            pass
+        cur.execute("""CREATE TABLE IF NOT EXISTS message_reads (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            message_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            read_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_msg_user (message_id, user_id),
+            KEY idx_msg (message_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         cur.execute("""CREATE TABLE IF NOT EXISTS point_logs (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

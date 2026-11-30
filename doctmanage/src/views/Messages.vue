@@ -44,6 +44,7 @@
             <img v-if="c.peer.avatar" :src="c.peer.avatar" alt="" />
             <span v-else>{{ (c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
             <span v-if="c.unread" class="m-badge">{{ c.unread > 99 ? '99+' : c.unread }}</span>
+            <span v-if="c.online" class="online-dot" title="在线"></span>
           </div>
           <div class="m-info">
             <div class="m-top">
@@ -82,28 +83,40 @@
               <div class="ch-id">{{ gMembers.length }} 位成员</div>
             </div>
           </div>
+          <button class="ch-manage" data-tip="群管理" @click="openGroupSettings"><AppIcon name="settings" /></button>
         </div>
         <div class="chat-body" ref="gBody">
           <div v-if="!gMsgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>群聊刚建立，说句话吧</div>
           <template v-for="(m, i) in gMsgs" :key="m.id">
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
             <div class="chat-row" :class="{ mine: m.sender_id === meId }">
-              <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) }"><span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span><img v-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" /><template v-else>{{ m.content }}</template></div>
-              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}</div>
+              <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file' }">
+                <span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>
+                <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download>
+                  <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
+                  <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · 点击下载</span></span>
+                  <AppIcon name="download" class="file-dl" />
+                </a>
+                <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
+                <template v-else>{{ m.content }}</template>
+              </div>
+              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && m.read_count > 0" class="read-mark"> · 已读 {{ m.read_count }}/{{ Math.max(gMemberCount - 1, 1) }}</span></div>
             </div>
           </template>
         </div>
+        <div v-if="gTypingText" class="typing-ind">{{ gTypingText }}</div>
         <div class="chat-input-area">
           <div class="chat-tools">
             <button class="tool-btn" type="button" data-tip="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
+            <button class="tool-btn" type="button" data-tip="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
             <button class="tool-btn" type="button" data-tip="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
-            <span v-if="uploading" class="tool-tip">图片上传中…</span>
+            <span v-if="uploading" class="tool-tip">上传中…</span>
           </div>
           <div v-if="emojiOpen" class="emoji-panel">
             <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
           </div>
           <div class="chat-input-row">
-            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="发送到群聊…（Enter 发送）" @keydown.enter.exact.prevent="send"></textarea>
+            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="发送到群聊…（Enter 发送）" @keydown.enter.exact.prevent="send" @input="onTypeInput"></textarea>
             <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
           </div>
         </div>
@@ -122,10 +135,11 @@
               <span class="ch-avatar">
                 <img v-if="peer.avatar" :src="peer.avatar" alt="" />
                 <span v-else>{{ (peer.nickname || peer.username || '?').slice(0, 1) }}</span>
+                <span v-if="peerOnline" class="online-dot" title="在线"></span>
               </span>
               <div class="ch-txt">
                 <div class="ch-name">{{ peer.nickname || peer.username }}</div>
-                <div class="ch-id">@{{ peer.username }}</div>
+                <div class="ch-id">@{{ peer.username }} · {{ peerOnline ? '在线' : '离线' }}</div>
               </div>
             </div>
             <button class="ch-clear" data-tip="清空聊天记录" @click="clearOpen = true"><AppIcon name="trash" /></button>
@@ -135,22 +149,32 @@
             <template v-for="(m, i) in msgs" :key="m.id">
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div class="chat-row" :class="{ mine: m.mine }">
-                <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) }"><img v-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" /><template v-else>{{ m.content }}</template></div>
-                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}</div>
+                <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file' }">
+                  <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download>
+                    <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
+                    <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · 点击下载</span></span>
+                    <AppIcon name="download" class="file-dl" />
+                  </a>
+                  <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
+                  <template v-else>{{ m.content }}</template>
+                </div>
+                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx" class="read-mark"> · {{ m.read_at ? '已读' : '未读' }}</span></div>
               </div>
             </template>
           </div>
+          <div v-if="peerTyping" class="typing-ind">对方正在输入…</div>
           <div class="chat-input-area">
             <div class="chat-tools">
               <button class="tool-btn" type="button" data-tip="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
+              <button class="tool-btn" type="button" data-tip="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
               <button class="tool-btn" type="button" data-tip="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
-              <span v-if="uploading" class="tool-tip">图片上传中…</span>
+              <span v-if="uploading" class="tool-tip">上传中…</span>
             </div>
             <div v-if="emojiOpen" class="emoji-panel">
               <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
             </div>
             <div class="chat-input-row">
-              <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="输入消息…（Enter 发送，Shift+Enter 换行）" @keydown.enter.exact.prevent="send"></textarea>
+              <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="输入消息…（Enter 发送，Shift+Enter 换行）" @keydown.enter.exact.prevent="send" @input="onTypeInput"></textarea>
               <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
             </div>
           </div>
@@ -160,6 +184,43 @@
 
     <!-- 图片选择（隐藏 input，工具栏图片按钮触发） -->
     <input ref="imgInput" type="file" accept="image/*" hidden @change="onImagePick" />
+    <!-- 文件选择（隐藏 input，工具栏回形针触发） -->
+    <input ref="fileInput" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.zip,.png,.jpg,.jpeg,.gif,.webp" hidden @change="onFilePick" />
+
+    <!-- 群管理弹窗 -->
+    <div v-if="groupSetOpen" class="g-modal" @click.self="groupSetOpen = false">
+      <div class="g-dialog">
+        <h3>群管理</h3>
+        <div class="g-label">群名称</div>
+        <div class="g-rename-row">
+          <input v-model="gNewName" class="g-input" maxlength="30" placeholder="群名称" :disabled="!isGroupOwner" />
+          <button class="g-create" :disabled="!isGroupOwner || !gNewName.trim() || gNewName.trim() === gName" @click="saveGroupName">保存</button>
+        </div>
+        <div class="g-label">成员（{{ gMembers.length }}）</div>
+        <div class="g-pick">
+          <div v-for="m in gMembers" :key="m.id" class="g-user">
+            <span class="g-avatar"><img v-if="m.avatar" :src="m.avatar" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
+            <span class="g-uname">{{ m.nickname || m.username }}<span v-if="m.id === groupOwnerId" class="g-owner-tag">群主</span></span>
+            <span class="g-online" :class="{ on: m.online }">{{ m.online ? '在线' : '离线' }}</span>
+            <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" data-tip="移出" @click="removeGroupMember(m.id)"><AppIcon name="x" /></button>
+          </div>
+        </div>
+        <div v-if="isGroupOwner" class="g-label">添加成员</div>
+        <div v-if="isGroupOwner" class="g-pick">
+          <div v-if="!addableFriends.length" class="center empty">没有可添加的好友</div>
+          <div v-for="f in addableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" @click="toggleAddPick(f.other_id)">
+            <span class="g-avatar"><img v-if="f.avatar" :src="f.avatar" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
+            <span class="g-uname">{{ f.nickname || f.username }}</span>
+            <span class="g-check">✓</span>
+          </div>
+        </div>
+        <div class="g-foot">
+          <button v-if="isGroupOwner && gAddPick.length" class="g-create" @click="addGroupMembers">添加 {{ gAddPick.length }} 人</button>
+          <button class="g-cancel" @click="groupSetOpen = false">关闭</button>
+          <button class="g-create danger" @click="leaveGroup">退群</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 建群弹窗 -->
     <div v-if="groupModal" class="g-modal" @click.self="groupModal = false">
@@ -228,11 +289,41 @@ export default {
       groupName: '',
       groupFriends: [],
       groupPick: [],
+      // P2-28：typing / 在线 / 已读 / 文件 / 群管理
+      peerTyping: false,
+      peerOnline: false,
+      gTyping: [],
+      gMemberCount: 0,
+      lastTypingAt: 0,
+      groupSetOpen: false,
+      gNewName: '',
+      gAddPick: [],
+      groupOwnerId: 0,
     }
   },
   computed: {
     meId() { return useAuthStore().user?.id },
     gName() { const g = this.groups.find(x => x.id === this.activeGroup); return g ? g.name : '群聊' },
+    isGroupOwner() { return !!this.groupOwnerId && this.groupOwnerId === this.meId },
+    addableFriends() {
+      const inGroup = new Set(this.gMembers.map(m => m.id))
+      return this.groupFriends.filter(f => !inGroup.has(f.other_id))
+    },
+    gTypingText() {
+      if (!this.gTyping.length) return ''
+      const names = this.gTyping.map(t => t.nickname || t.username).filter(Boolean)
+      if (!names.length) return ''
+      return names.length === 1 ? names[0] + ' 正在输入…' : names.join('、') + ' 正在输入…'
+    },
+    // 最后一条自己发的消息下标（已读回执只标在这一条上，避免满屏）
+    lastOwnIdx() {
+      for (let i = this.msgs.length - 1; i >= 0; i--) if (this.msgs[i].mine) return i
+      return -1
+    },
+    lastOwnGIdx() {
+      for (let i = this.gMsgs.length - 1; i >= 0; i--) if (this.gMsgs[i].sender_id === this.meId) return i
+      return -1
+    },
     // 列表搜索：按对方昵称/用户名/群名/最新一条内容过滤（纯前端过滤，不请求后端）
     filteredConvs() {
       const q = this.q.trim().toLowerCase()
@@ -259,7 +350,9 @@ export default {
     if (withKey) this.openConv(withKey)
     // 轻量轮询：有新消息时自动刷新（6s）；正在发送/上传时跳过，
     // 否则轮询的 loadMsgs 会把乐观更新的临时消息冲掉（发出去又闪没，等重载才回来）
+    // P2-28：每次轮询顺带发一次在线心跳（30 秒无心跳即离线）
     this.timer = setInterval(() => {
+      api.post('/messages/presence').catch(() => {})
       if (this.sending || this.uploading) return
       if (this.activeGroup) this.loadGMsgs()
       else if (this.active) this.loadMsgs()
@@ -301,7 +394,7 @@ export default {
       for (const g of this.groups) {
         try {
           const r = await api.get('/groups/' + g.id + '/messages')
-          const list = r.data || []
+          const list = r.data.messages || r.data || []
           g.last_at = list.length ? list[list.length - 1].created_at : g.created_at
         } catch (e) { g.last_at = g.created_at }
       }
@@ -319,7 +412,9 @@ export default {
       if (!this.activeGroup) return
       try {
         const res = await api.get('/groups/' + this.activeGroup + '/messages')
-        this.gMsgs = res.data
+        this.gMsgs = res.data.messages || res.data || []
+        this.gMemberCount = res.data.member_count || this.gMembers.length || 0
+        this.gTyping = res.data.typing || []
         this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
       } catch (e) { /* 忽略 */ }
     },
@@ -327,6 +422,7 @@ export default {
       try {
         const res = await api.get('/groups/' + gid)
         this.gMembers = res.data.members || []
+        this.groupOwnerId = (res.data.group && res.data.group.owner_id) || 0
       } catch (e) { /* 忽略 */ }
     },
     async sendGroup() {
@@ -403,6 +499,8 @@ export default {
         const res = await api.get('/messages?with=' + this.active)
         this.peer = res.data.peer
         this.msgs = res.data.messages
+        this.peerTyping = !!res.data.typing
+        this.peerOnline = !!res.data.peer_online
         const conv = this.convs.find(c => (c.peer.public_id || c.peer.id) === this.active)
         if (conv) conv.unread = 0
         this.$nextTick(() => {
@@ -497,6 +595,132 @@ export default {
       this.draft += e
       this.emojiOpen = false
       this.$nextTick(() => { const ta = this.$refs.chatInput; if (ta) ta.focus() })
+    },
+    // ── typing / 文件 / 群管理（P2-28）──
+    onTypeInput() {
+      // 输入时发 typing 心跳，3 秒节流（后端 5 秒过期）
+      const now = Date.now()
+      if (now - this.lastTypingAt < 3000) return
+      this.lastTypingAt = now
+      if (this.activeGroup) api.post('/messages/typing', { scope: 'group', group_id: this.activeGroup }).catch(() => {})
+      else if (this.active) api.post('/messages/typing', { scope: 'direct', peer_id: this.active }).catch(() => {})
+    },
+    isImageFile(att) {
+      const name = (att && att.name) || ''
+      return /\.(png|jpe?g|gif|webp)$/i.test(name)
+    },
+    fmtSize(n) {
+      n = Number(n) || 0
+      if (n < 1024) return n + ' B'
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
+      return (n / 1024 / 1024).toFixed(1) + ' MB'
+    },
+    pickFile() {
+      if (this.uploading) return
+      const el = this.$refs.fileInput
+      if (el) el.click()
+    },
+    async onFilePick(e) {
+      const file = e.target.files && e.target.files[0]
+      e.target.value = ''
+      if (!file) return
+      if (file.size > 20 * 1024 * 1024) { ElMessage.error('文件不能超过 20MB'); return }
+      this.uploading = true
+      try {
+        const fd = new FormData()
+        fd.append('file', file)
+        const r = await api.post('/messages/upload', fd)
+        const att = r.data
+        if (!att || !att.url) throw new Error('上传失败')
+        await this.sendFile(att)
+      } catch (err) {
+        ElMessage.error(err.response?.data?.error || '文件上传失败')
+      } finally {
+        this.uploading = false
+      }
+    },
+    async sendFile(att) {
+      if (this.sending) return
+      this.sending = true
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+      try {
+        if (this.activeGroup) {
+          this.gMsgs.push({ id: Date.now(), _tmp: true, sender_id: this.meId, content: att.name, kind: 'file', attachment: att, created_at: now })
+          this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
+          await api.post('/groups/' + this.activeGroup + '/messages', { kind: 'file', attachment: att })
+          await this.loadGMsgs()
+          this.loadGroups()
+        } else {
+          if (!this.active) return
+          this.msgs.push({ id: Date.now(), _tmp: true, mine: true, content: att.name, kind: 'file', attachment: att, created_at: now })
+          this.$nextTick(() => { const el = this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
+          await api.post('/messages', { to_user_id: this.active, kind: 'file', attachment: att })
+          await this.loadMsgs()
+          this.loadConvs()
+        }
+      } catch (err) {
+        ElMessage.error(err.response?.data?.error || '发送失败')
+        if (this.activeGroup) this.gMsgs = this.gMsgs.filter(m => !m._tmp)
+        else this.msgs = this.msgs.filter(m => !m._tmp)
+      }
+      this.sending = false
+    },
+    // ── 群管理 ──
+    async openGroupSettings() {
+      this.gNewName = this.gName
+      this.gAddPick = []
+      try {
+        const res = await api.get('/friends')
+        this.groupFriends = (res.data.list || []).filter(f => f.status === 'accepted')
+      } catch (e) { this.groupFriends = [] }
+      await this.loadGroupDetail(this.activeGroup)
+      this.groupSetOpen = true
+    },
+    async saveGroupName() {
+      const name = this.gNewName.trim()
+      if (!name || name === this.gName) return
+      try {
+        await api.patch('/groups/' + this.activeGroup, { name })
+        await this.loadGroups()
+        ElMessage.success('群名已修改')
+      } catch (e) { ElMessage.error(e.response?.data?.error || '修改失败') }
+    },
+    toggleAddPick(id) {
+      const i = this.gAddPick.indexOf(id)
+      if (i >= 0) this.gAddPick.splice(i, 1)
+      else this.gAddPick.push(id)
+    },
+    async addGroupMembers() {
+      if (!this.gAddPick.length) return
+      try {
+        await api.post('/groups/' + this.activeGroup + '/members', { user_ids: this.gAddPick })
+        this.gAddPick = []
+        await this.loadGroupDetail(this.activeGroup)
+        await this.loadGroups()
+        ElMessage.success('已添加成员')
+      } catch (e) { ElMessage.error(e.response?.data?.error || '添加失败') }
+    },
+    async removeGroupMember(uid) {
+      try {
+        await ElMessageBox.confirm('确定把这位成员移出群聊吗？', '移出成员', { confirmButtonText: '移出', cancelButtonText: '取消', type: 'warning' })
+      } catch (e) { return }
+      try {
+        await api.delete('/groups/' + this.activeGroup + '/members/' + uid)
+        await this.loadGroupDetail(this.activeGroup)
+        await this.loadGroups()
+      } catch (e) { ElMessage.error(e.response?.data?.error || '移出失败') }
+    },
+    async leaveGroup() {
+      try {
+        await ElMessageBox.confirm('确定退出这个群聊吗？退出后将不再收到群消息。', '退群', { confirmButtonText: '退出', cancelButtonText: '取消', type: 'warning' })
+      } catch (e) { return }
+      try {
+        await api.post('/groups/' + this.activeGroup + '/leave')
+        this.groupSetOpen = false
+        this.activeGroup = null
+        await this.loadGroups()
+        ElMessage.success('已退出群聊')
+      } catch (e) { ElMessage.error(e.response?.data?.error || '退群失败') }
     },
     goUser(id) { this.$router.push('/zhiyu/user/' + id) },
     fmtTime(ts) {
@@ -698,6 +922,55 @@ export default {
 .ai-bubble { background: color-mix(in srgb, var(--brand-1) 10%, var(--btn-bg)); border-color: color-mix(in srgb, var(--brand-1) 30%, var(--border)); }
 .bubble-name { display: block; font-size: 11.5px; color: var(--brand-1); font-weight: 600; margin-bottom: 3px; }
 .chat-time { font-size: 10px; color: var(--text2); margin: 3px 4px 8px; }
+/* P2-28：在线绿点 / typing 提示 / 已读回执 / 文件气泡 / 群管理 */
+.online-dot {
+  position: absolute; right: 0; bottom: 1px; width: 11px; height: 11px; border-radius: 50%;
+  background: #3fa66a; border: 2px solid var(--card-bg); z-index: 2;
+}
+.ch-avatar { position: relative; }
+.typing-ind {
+  flex-shrink: 0; padding: 6px 18px 0; font-size: 12px; color: var(--brand-1);
+  background: color-mix(in srgb, var(--card-bg) 70%, transparent);
+}
+.read-mark { color: var(--brand-1); font-weight: 600; }
+.bubble.file-only { padding: 8px; max-width: 100%; }
+.file-card {
+  display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 260px;
+  color: var(--text1); text-decoration: none; cursor: pointer;
+}
+.file-ic {
+  width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+  background: color-mix(in srgb, var(--brand-1) 14%, transparent); color: var(--brand-1);
+  display: flex; align-items: center; justify-content: center;
+}
+.file-ic .app-ic { width: 19px; height: 19px; }
+.file-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.file-name { font-size: 13px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file-size { font-size: 11px; color: var(--text2); }
+.file-dl { width: 16px; height: 16px; color: var(--text2); flex-shrink: 0; }
+.ch-manage {
+  padding: 6px 10px; border-radius: 999px; cursor: pointer;
+  border: none; background: transparent; color: var(--text2);
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.ch-manage:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); }
+.ch-manage .app-ic { width: 16px; height: 16px; }
+.g-rename-row { display: flex; gap: 8px; }
+.g-rename-row .g-input { flex: 1; min-width: 0; }
+.g-owner-tag {
+  font-size: 10px; color: var(--brand-1); font-weight: 700;
+  background: color-mix(in srgb, var(--brand-1) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 25%, transparent);
+  padding: 0 5px; border-radius: 999px; margin-left: 6px;
+}
+.g-online { font-size: 11px; color: var(--text2); flex-shrink: 0; }
+.g-online.on { color: #3fa66a; font-weight: 600; }
+.g-remove {
+  border: none; background: transparent; color: var(--text2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; padding: 2px; flex-shrink: 0;
+}
+.g-remove:hover { color: #dc2626; }
+.g-remove .app-ic { width: 13px; height: 13px; }
 
 /* 输入区：工具栏（图片/表情）+ 表情面板 + 输入行 */
 .chat-input-area {
