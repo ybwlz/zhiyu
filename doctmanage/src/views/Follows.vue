@@ -1,0 +1,210 @@
+<!-- 关注与粉丝（独立列表页，小红书式）：头像 + 名字 + 简介 + 关注按钮；
+     tab：关注 / 粉丝 / 推荐。?user=<key> 看某人的列表（默认自己），?tab= 初始 tab -->
+<template>
+  <div class="follows-page">
+    <div class="fw-head">
+      <button class="fw-back" type="button" @click="$router.back()" aria-label="返回">←</button>
+      <h1 class="fw-title">{{ ownerName ? ownerName + '的关注与粉丝' : '关注与粉丝' }}</h1>
+    </div>
+
+    <div class="fw-tabs" role="tablist">
+      <button type="button" class="fw-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">关注 {{ following.length }}</button>
+      <button type="button" class="fw-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">粉丝 {{ followers.length }}</button>
+      <button type="button" class="fw-tab" :class="{ on: tab === 'recommended' }" @click="switchTab('recommended')">推荐</button>
+    </div>
+
+    <div v-if="tab !== 'recommended'" class="fw-search">
+      <AppIcon name="search" />
+      <input v-model="q" type="search" placeholder="搜索昵称或用户名…" />
+      <button v-if="q" class="fw-clear" type="button" @click="q = ''" aria-label="清空搜索">×</button>
+    </div>
+    <p v-else class="fw-rec-hint">根据公开笔记与粉丝数，为你推荐值得关注的人</p>
+
+    <div v-if="loading" class="center">加载中…</div>
+    <template v-else>
+      <EmptyState v-if="tab === 'following' && !filtered.length" icon="users" title="还没有关注任何人" text="去「推荐」里找找感兴趣的人吧" cta-text="看看推荐" @cta="switchTab('recommended')" />
+      <EmptyState v-else-if="tab === 'followers' && !filtered.length" icon="users" title="还没有粉丝" text="多发笔记，慢慢会有人关注你" />
+      <EmptyState v-else-if="tab === 'recommended' && !recommended.length" icon="users" title="暂无推荐" text="等你多读多写，推荐会慢慢出现" />
+      <div v-else class="fw-list">
+        <div v-for="u in filtered" :key="u.id" class="fw-row" @click="goUser(u)">
+          <span class="fw-avatar"><img v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></span>
+          <span class="fw-info">
+            <span class="fw-name">{{ u.nickname || u.username }}</span>
+            <span class="fw-bio">{{ u.bio || ('@' + u.username + (u.points ? ' · 知屿币 ' + u.points : '')) }}</span>
+          </span>
+          <button v-if="!u.is_me" type="button" class="fw-follow" :class="{ on: u.is_following }" @click.stop="toggleFollow(u)">
+            {{ tab === 'followers' ? (u.is_following ? '已关注' : '回关') : (u.is_following ? '已关注' : '+ 关注') }}
+          </button>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import api from '@/utils/api.js'
+import { useAuthStore } from '@/stores/auth.js'
+import AppIcon from '@/design/AppIcon.vue'
+import EmptyState from '@/components/EmptyState.vue'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+
+const tab = ref(['following', 'followers', 'recommended'].includes(route.query.tab) ? route.query.tab : 'following')
+const ownerId = ref(null)
+const ownerName = ref('')
+const following = ref([])
+const followers = ref([])
+const recommended = ref([])
+const recLoaded = ref(false)
+const q = ref('')
+const loading = ref(true)
+
+const current = computed(() => (tab.value === 'following' ? following.value : tab.value === 'followers' ? followers.value : recommended.value))
+const filtered = computed(() => {
+  const query = q.value.trim().toLowerCase()
+  if (!query) return current.value
+  return current.value.filter((u) => ((u.nickname || '') + ' ' + (u.username || '')).toLowerCase().includes(query))
+})
+
+const resolveOwner = async () => {
+  const key = route.query.user
+  if (!key) {
+    if (!auth.isLogin) { router.push('/login'); return false }
+    ownerId.value = auth.user.id
+    ownerName.value = ''
+    return true
+  }
+  try {
+    const r = await api.get('/users/by-key/' + encodeURIComponent(key))
+    ownerId.value = r.data.id
+    ownerName.value = r.data.nickname || r.data.username || ''
+    return true
+  } catch (e) {
+    ElMessage.error('用户不存在')
+    router.push('/zhiyu/learn')
+    return false
+  }
+}
+
+const loadLists = async () => {
+  loading.value = true
+  try {
+    const [f1, f2] = await Promise.all([
+      api.get('/users/' + ownerId.value + '/following'),
+      api.get('/users/' + ownerId.value + '/followers'),
+    ])
+    following.value = f1.data
+    followers.value = f2.data
+  } catch (e) { following.value = []; followers.value = [] }
+  loading.value = false
+}
+
+const loadRecommended = async () => {
+  if (recLoaded.value) return
+  try {
+    const r = await api.get('/users/recommended')
+    recommended.value = r.data
+    recLoaded.value = true
+  } catch (e) { recommended.value = [] }
+}
+
+const switchTab = (t) => {
+  tab.value = t
+  q.value = ''
+  if (t === 'recommended') loadRecommended()
+}
+
+const toggleFollow = async (u) => {
+  if (!auth.isLogin) { ElMessage.warning('请先登录'); return }
+  try {
+    const res = await api.post('/follows/toggle', { user_id: u.id })
+    u.is_following = res.data.following
+    if (!u.is_following && tab.value === 'following') {
+      following.value = following.value.filter((x) => x.id !== u.id)
+    }
+  } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
+}
+
+const goUser = (u) => {
+  const k = u.public_id || u.id
+  if (k) router.push('/zhiyu/user/' + k)
+}
+
+watch(() => route.query.tab, (t) => { if (['following', 'followers', 'recommended'].includes(t)) switchTab(t) })
+
+onMounted(async () => {
+  if (!(await resolveOwner())) return
+  await loadLists()
+  if (tab.value === 'recommended') loadRecommended()
+})
+</script>
+
+<style scoped>
+.follows-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 76px; box-sizing: border-box; }
+.fw-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.fw-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px 4px; }
+.fw-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
+/* tab：单行不换行（横向可滑），选中只变底色/文字色，尺寸与未选中完全一致 */
+.fw-tabs { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
+.fw-tabs::-webkit-scrollbar { display: none; }
+.fw-tab {
+  flex: 0 0 auto; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--btn-bg);
+  color: var(--text2); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background .18s, color .18s;
+}
+.fw-tab.on { background: var(--brand-1); color: #fff; border-color: transparent; }
+.fw-search {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--card-bg); margin-bottom: 12px;
+}
+.fw-search .app-ic { width: 14px; height: 14px; color: var(--text2); flex-shrink: 0; }
+.fw-search input { flex: 1; min-width: 0; border: none; background: none; outline: none; font-size: 13px; color: var(--text1); }
+.fw-search input::placeholder { color: var(--text2); }
+.fw-clear { border: none; background: none; color: var(--text2); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; }
+.fw-rec-hint { margin: 0 2px 12px; font-size: 12px; color: var(--text2); }
+.fw-list { display: flex; flex-direction: column; gap: 10px; }
+.fw-row {
+  display: flex; align-items: center; gap: 14px; padding: 12px 14px;
+  background: var(--card-bg); border: 1px solid var(--border);
+  border-radius: 14px; cursor: pointer; transition: border-color .18s;
+}
+.fw-row:hover { border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
+.fw-avatar {
+  width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+  color: #fff; font-size: 18px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.fw-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.fw-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fw-name { font-size: 14.5px; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fw-bio { font-size: 12.5px; color: var(--text2); line-height: 1.5; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fw-follow {
+  flex-shrink: 0; padding: 7px 18px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
+  font-size: 12.5px; font-weight: 600; transition: background .18s; white-space: nowrap;
+}
+.fw-follow:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
+.fw-follow.on {
+  background: color-mix(in srgb, var(--brand-1) 16%, transparent);
+  color: var(--brand-1);
+  border-color: color-mix(in srgb, var(--brand-1) 42%, transparent);
+}
+.center { text-align: center; color: var(--text2); padding: 80px 0; }
+@media (max-width: 480px) {
+  .follows-page { padding-left: 14px; padding-right: 14px; }
+  .fw-row { gap: 10px; padding: 12px; }
+  .fw-avatar { width: 42px; height: 42px; }
+  .fw-follow { padding: 7px 14px; }
+}
+@media (hover: none) and (pointer: coarse) {
+  .fw-back, .fw-tab, .fw-follow { min-height: 44px; }
+  .fw-back { min-width: 44px; }
+}
+</style>

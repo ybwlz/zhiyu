@@ -26,6 +26,10 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
+// 沉浸式阅读：从阅览室进来（?from=docs）只剩文章 + 上下篇，作者卡片/TA 的其他笔记/主题评分/评论区全部隐藏；
+// 从广场进来保持原样。上下篇仍用现有 loadNeighbors 逻辑（同作者 → 同科目 → 公开列表），不另造口径。
+const immersive = computed(() => route.query.from === 'docs')
+
 const doc = ref(null)
 const loading = ref(true)
 const notFound = ref(false)
@@ -645,6 +649,8 @@ const saveToolbarPref = () => {
 }
 const typesetOpen = ref(false)
 const searchOpen = ref(false)
+// 更多菜单（窄屏）：书签/搜索收进 ⋯ 菜单，工具栏单行放不下也不重叠；桌面端四个按钮全露，不显示更多
+const moreOpen = ref(false)
 const searchQuery = ref('')
 const searchMarks = ref([])
 const searchIdx = ref(-1)
@@ -730,11 +736,14 @@ const onBookmarkJump = (item) => {
   }
 }
 
-const closePanels = () => { typesetOpen.value = false; searchOpen.value = false; outlineOpen.value = false; bookmarksOpen.value = false }
+const closePanels = () => { typesetOpen.value = false; searchOpen.value = false; outlineOpen.value = false; bookmarksOpen.value = false; moreOpen.value = false }
+// 搜索面板打开后把焦点放进输入框：不能直接在模板里写 document.querySelector——
+// 模板内联表达式里的 document 会被编译成 _ctx.document（undefined），一点搜索就报 pageerror。
+const focusSearchInput = () => { nextTick(() => document.querySelector('.rd-search-input')?.focus()) }
 const exitReader = () => { router.push('/zhiyu/docs') }
 const onKeyDown = (e) => {
   if (e.key !== 'Escape') return
-  if (typesetOpen.value || searchOpen.value || outlineOpen.value || bookmarksOpen.value) { closePanels(); return }
+  if (typesetOpen.value || searchOpen.value || outlineOpen.value || bookmarksOpen.value || moreOpen.value) { closePanels(); return }
   // 正在输入框里打字时按 Esc 不退出（避免写评论时误触回阅览室）
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
@@ -976,7 +985,7 @@ const sendComment = async () => {
   busy.value = false
 }
 const goUser = (uid) => { if (uid) router.push('/zhiyu/user/' + uid) }
-const openNote = (n) => { const k = n?.public_id || n?.id; if (k) router.push('/zhiyu/notes/' + k) }
+const openNote = (n) => { const k = n?.public_id || n?.id; if (k) router.push('/zhiyu/notes/' + k + (immersive.value ? '?from=docs' : '')) }
 
 // ── 评论 emoji 快捷 ──
 const emojis = ['👍', '🔥', '😂', '💯', '🙏', '📚', '💡', '✨', '❤️', '👏']
@@ -1170,13 +1179,21 @@ const sendFriendReq = async () => {
         </button>
         <span class="rd-tb-title">{{ doc.title }}</span>
         <div class="rd-tb-acts">
-          <button class="rd-tb-btn" :class="{ on: outlineOpen }" type="button" @click="outlineOpen = !outlineOpen; typesetOpen = false; searchOpen = false; bookmarksOpen = false"><AppIcon name="list" /> 目录</button>
-          <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false; bookmarksOpen = false"><AppIcon name="type" /> 排版</button>
-          <button class="rd-tb-btn" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
-          <button class="rd-tb-btn" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; if (searchOpen) nextTick(() => document.querySelector('.rd-search-input')?.focus())"><AppIcon name="search" /> 搜索</button>
+          <button class="rd-tb-btn" :class="{ on: outlineOpen }" type="button" @click="outlineOpen = !outlineOpen; typesetOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="list" /> 目录</button>
+          <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="type" /> 排版</button>
+          <button class="rd-tb-btn rd-tb-opt" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
+          <button class="rd-tb-btn rd-tb-opt" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> 搜索</button>
+          <button class="rd-tb-btn rd-tb-more" :class="{ on: moreOpen }" type="button" aria-label="更多" @click="moreOpen = !moreOpen; typesetOpen = false; searchOpen = false; outlineOpen = false; bookmarksOpen = false"><AppIcon name="more" /> 更多</button>
         </div>
       </header>
     </Transition>
+
+    <!-- 更多菜单（窄屏）：书签 / 搜索收在这里；点遮罩或选一项后关闭 -->
+    <div v-if="toolbarVisible && moreOpen" class="rd-more-mask" @click="moreOpen = false"></div>
+    <div v-if="toolbarVisible && moreOpen" class="rd-more-menu" role="menu">
+      <button class="rd-more-item" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
+      <button class="rd-more-item" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> 搜索</button>
+    </div>
 
     <!-- 排版面板 -->
     <Transition name="rd-bar">
@@ -1292,8 +1309,8 @@ const sendFriendReq = async () => {
           <div class="summary-body" v-html="summaryMd(summary)"></div>
         </div>
 
-        <!-- 作者卡片（默认收起，点开再展开） -->
-        <section v-if="author" class="rd-fold" :class="{ open: authorOpen }">
+        <!-- 作者卡片（默认收起，点开再展开）；沉浸模式不渲染 -->
+        <section v-if="author && !immersive" class="rd-fold" :class="{ open: authorOpen }">
           <button class="rd-fold-head" type="button" @click="authorOpen = !authorOpen">
             <span class="rd-fold-avatar">{{ (author.nickname || author.username || '?').slice(0, 1) }}</span>
             <span class="rd-fold-title">{{ author.nickname || author.username }}</span>
@@ -1326,8 +1343,8 @@ const sendFriendReq = async () => {
           </div>
         </section>
 
-        <!-- 主题评分（默认收起，点开再展开） -->
-        <section class="rd-fold" :class="{ open: rateSectionOpen }">
+        <!-- 主题评分（默认收起，点开再展开）；沉浸模式不渲染 -->
+        <section v-if="!immersive" class="rd-fold" :class="{ open: rateSectionOpen }">
           <button class="rd-fold-head" type="button" @click="rateSectionOpen = !rateSectionOpen">
             <span class="rd-fold-title">主题评分</span>
             <span class="rd-fold-sub">{{ rating.count }} 人已评分</span>
@@ -1376,8 +1393,8 @@ const sendFriendReq = async () => {
           </div>
         </Teleport>
 
-        <!-- 评论区 -->
-        <div class="comment-box">
+        <!-- 评论区；沉浸模式不渲染 -->
+        <div v-if="!immersive" class="comment-box">
           <h3 class="comment-title">评论（{{ doc.comments_count }}）</h3>
           <div v-if="commentAnchor" class="comment-anchor" @click="scrollToAnchorText(commentAnchor)"><AppIcon name="pin" /> 评论段落：{{ commentAnchor }} <span class="anchor-x" @click.stop="commentAnchor = ''">✕</span></div>
           <div v-if="replyTarget" class="reply-banner">
@@ -1567,23 +1584,25 @@ const sendFriendReq = async () => {
   background: var(--brand-1);
   transition: width .15s ease-out;
 }
+/* 工具栏呼出时进度线改贴工具栏底边，免得横穿工具栏 */
+.reader-page.has-toolbar .reading-bar { top: calc(52px + var(--sat) - 2px); }
 
-/* ── 顶部工具栏（fixed，纸面 + 底细线；总高 52px + 安全区，内容区仍是 52px）── */
+/* ── 顶部工具栏（fixed，实底 + 底细线；总高 52px + 安全区，内容区仍是 52px）──
+   注意：背景必须是实底，不能是 92% 半透明 + 毛玻璃——正文滚到工具栏底下时，
+   h2 的章节角标（01/02…）和标题字会透出来，在工具栏里叠成残影（横屏已复现）。 */
 .rd-toolbar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 110;
   display: flex; align-items: center; gap: 16px;
   height: calc(52px + var(--sat)); box-sizing: border-box;
   padding: var(--sat) 16px 0;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--bg);
   border-bottom: 1px solid var(--hairline, var(--border));
 }
 .rd-tb-btn {
   display: inline-flex; align-items: center; gap: 5px;
   border: none; background: transparent; color: var(--text2);
   font-size: 13.5px; cursor: pointer; padding: 7px 8px; border-radius: 8px;
-  white-space: nowrap;
+  white-space: nowrap; box-sizing: border-box; flex-shrink: 0;
 }
 .rd-tb-btn .app-ic { width: 16px; height: 16px; }
 .rd-tb-btn:hover { color: var(--brand-1); }
@@ -1596,23 +1615,44 @@ const sendFriendReq = async () => {
   font-family: var(--font-display);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.rd-tb-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.rd-tb-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.rd-tb-acts::-webkit-scrollbar { display: none; }
+/* 更多按钮只在窄屏出现（桌面端四个按钮全露）；更多菜单是工具栏下的右对齐下拉 */
+.rd-tb-more { display: none; }
+.rd-more-mask { position: fixed; inset: 0; z-index: 111; background: transparent; }
+.rd-more-menu {
+  position: fixed; top: calc(52px + var(--sat) + 6px); right: 8px; z-index: 112;
+  min-width: 148px; padding: 6px;
+  background: var(--bg-soft); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: var(--shadow-1);
+  display: flex; flex-direction: column;
+}
+.rd-more-item {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 10px 12px; border: none; background: transparent;
+  color: var(--text1); font-size: 14px; cursor: pointer; border-radius: 8px; text-align: left;
+  white-space: nowrap; box-sizing: border-box;
+}
+.rd-more-item .app-ic { width: 16px; height: 16px; color: var(--text2); flex-shrink: 0; }
+.rd-more-item.on { color: var(--brand-1); font-weight: 600; }
+.rd-more-item:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 
-/* ── 工具栏下的面板（排版 / 搜索）── */
+/* ── 工具栏下的面板（排版 / 搜索）：top 必须跟工具栏同高（52px + 安全区），
+   否则刘海机上工具栏 52+sat 高、面板却从 52px 起，第一行会被工具栏盖住 ── */
 .rd-panel {
-  position: fixed; top: 52px; left: 0; right: 0; z-index: 109;
+  position: fixed; top: calc(52px + var(--sat)); left: 0; right: 0; z-index: 109;
   display: flex; align-items: center; gap: 14px;
   padding: 12px 20px;
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--bg);
   border-bottom: 1px solid var(--hairline, var(--border));
 }
-.rd-ts-row { display: flex; align-items: center; gap: 8px; }
+.rd-ts-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rd-typeset { flex-wrap: wrap; row-gap: 10px; }
 .rd-ts-sun { width: 16px; height: 16px; color: var(--text2); flex-shrink: 0; }
 .rd-ts-range { width: 130px; accent-color: var(--brand-1); cursor: pointer; }
-.rd-ts-label { font-size: 13px; color: var(--text2); }
+/* 排版标签列：定宽 + 不换行 + 不参与压缩——中文在 flex 里最小内容宽只有 1 个字，
+   行被挤时标签会先缩成一字一行竖排；定死它，超宽的行宁可让按钮换行 */
+.rd-ts-label { font-size: 13px; color: var(--text2); flex-shrink: 0; white-space: nowrap; min-width: 28px; }
 .rd-ts-btn {
   padding: 6px 14px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--card-bg);
@@ -1642,6 +1682,18 @@ const sendFriendReq = async () => {
 }
 .markdown-body :deep(mark.rd-find.on) {
   background: var(--brand-1); color: #fff;
+}
+
+/* 行内公式：MathJax 容器默认是 display:inline，overflow-x / max-width 对行内元素无效，
+   长公式（(2) cos 2α = … 这种一整行）会直接溢出卡片、右端被裁且没法看全。
+   改成 inline-block 后 max-width:100% + 块内横滑生效；短公式仍留在行内无变化，
+   基线由容器内的 strut 决定，MathJax 自己的 vertical-align 偏移保留，对齐不变。
+   （行间 $$ 公式 docs-theme.css 已有 block + 横滑规则，这里不重复。） */
+.markdown-body :deep(mjx-container:not([display="true"])) {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 /* ── 大纲抽屉（左侧滑出）+ 遮罩 ── */
@@ -1721,9 +1773,9 @@ const sendFriendReq = async () => {
   margin-top: 6px; font-size: 12px; color: var(--text2);
 }
 
-/* 首次提示 */
+/* 首次提示：工具栏底边再往下 12px（也要算安全区，免得刘海机上提示叠进工具栏） */
 .rd-hint {
-  position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 105;
+  position: fixed; left: 50%; top: calc(64px + var(--sat)); transform: translateX(-50%); z-index: 105;
   padding: 9px 18px; border-radius: 999px; white-space: nowrap;
   max-width: calc(100vw - 32px);
   background: color-mix(in srgb, var(--bg-soft) 92%, transparent);
@@ -2113,9 +2165,12 @@ const sendFriendReq = async () => {
   }
   .reader-title { font-size: var(--title-md); }
   .reader-layout { padding: 0 4px; }
-  /* 工具栏：手机上不放文章标题（正文标题就在下面），四个按钮刚好一排；实底不毛玻璃，滚动不晃（顶留安全区） */
+  /* 工具栏：手机上不放文章标题（正文标题就在下面），书签/搜索收进更多菜单；
+     实底不毛玻璃，滚动不晃（顶留安全区）；按钮 ≥44px 触摸目标 */
   .rd-toolbar { gap: 4px; padding: var(--sat) 8px 0; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .rd-tb-btn { font-size: 12.5px; padding: 7px 5px; }
+  .rd-tb-btn { font-size: 12.5px; padding: 7px 5px; min-height: 44px; }
+  .rd-tb-opt { display: none; }
+  .rd-tb-more { display: inline-flex; }
   .rd-tb-title { display: none; }
   .rd-panel { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .rd-bottombar { padding: 8px 16px calc(12px + var(--sab)); background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }

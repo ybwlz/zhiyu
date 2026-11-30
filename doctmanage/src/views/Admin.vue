@@ -3,7 +3,7 @@
      新建笔记：页头右上角铜色「+ 新建笔记」是本页唯一的入口（直达空白编辑器 /zhiyu/edit），
      侧栏不再放全局新建按钮；文件夹在写完之后再定（编辑器不预选文件夹；归档用右键「移入文件夹」）。
      导入文件：页头「导入文件」按钮（P2-22），Word/PDF/PPT/Excel/MD/TXT/HTML 解析为 Markdown 草稿。
-     左栏点文件夹只看该文件夹（全部笔记 / 未归档 / 各文件夹），文件夹右键可重命名/删除。 -->
+     左栏点文件夹只看该文件夹（全部笔记 / 未分类 / 各文件夹），文件夹右键可重命名/删除。 -->
 <template>
   <div class="study-page" :class="{ collapsed: sideCollapsed, 'side-open': sideOpen, 'tablet-open': tabletOpen }">
     <!-- 移动端：打开/关闭侧边栏抽屉（同一按钮切换，样式一致） -->
@@ -78,7 +78,7 @@
         </div>
       </section>
 
-      <!-- 笔记列表：按左栏文件夹筛选（全部 / 未归档 / 某文件夹），最新在前 -->
+      <!-- 笔记列表：按左栏文件夹筛选（全部 / 未分类 / 某文件夹），最新在前 -->
       <section class="wb-section">
         <div class="section-head">
           <h3 class="section-title">{{ listTitle }}</h3>
@@ -89,22 +89,22 @@
         <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记</div>
         <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，点右上角「新建笔记」开始写第一篇</div>
         <div v-else-if="!filteredNotes.length" class="list-empty">这个文件夹还是空的</div>
-        <div v-else class="note-list">
-          <div v-for="n in recentNotes" :key="n.id" class="note-row" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
-            <div class="row-main">
-              <div class="row-title">{{ n.title }}<span v-if="n.ink_pages" class="ink-badge"><AppIcon name="pen" /> 手写</span><span v-if="n.visibility === 'public'" class="pub-badge">已发布</span><span v-if="n.origin_id" class="from-square">来自广场</span></div>
-              <p class="row-preview" v-html="previewHtml(n)"></p>
-              <div class="row-meta">
-                <span class="row-folder"><AppIcon name="folder" /> {{ folderName(n.folder_id) }}</span>
-                <span>{{ fmtTime(n.updated_at) }}</span>
-                <span>{{ wordCountText(n) }}</span>
-                <span v-if="progressText(n)" class="row-progress">{{ progressText(n) }}</span>
-              </div>
+        <div v-else class="shelf-list">
+          <div v-for="shelf in noteShelves" :key="shelf.key" class="shelf">
+            <div class="shelf-head">
+              <AppIcon name="folder" />
+              <span class="shelf-name">{{ shelf.name }}</span>
+              <span class="shelf-count">{{ shelf.docs.length }} 本</span>
             </div>
-            <div class="row-acts">
-              <button class="row-act" @click.stop="toggleRoom(n)"><AppIcon name="book-open" /> {{ roomIds.has(n.id) ? '已在阅览室' : '加入阅览室' }}</button>
-              <button class="row-act" title="收藏句子" @click.stop="openSentencePicker(n)"><AppIcon name="star" /><span class="star-txt">收藏句子</span></button>
-              <button class="row-act strong" @click.stop="editNote(n.id)">编辑 →</button>
+            <div class="book-grid">
+              <div v-for="n in shelf.docs" :key="n.id" class="book-cell" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
+                <div class="book-cover-wrap">
+                  <BookCover :doc="n" size="lg" />
+                  <button class="book-more" type="button" title="更多操作：移入文件夹 / 删除" @click.stop="openCtxMenu($event, n)">···</button>
+                </div>
+                <p class="book-title">{{ n.title }}<span v-if="n.ink_pages" class="ink-badge"><AppIcon name="pen" /> 手写</span></p>
+                <p class="book-meta">{{ n.type || '笔记' }} · {{ fmtTime(n.updated_at) }}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -150,12 +150,13 @@
       </div>
     </main>
 
-    <!-- 右键菜单：打开 / 编辑 / 收藏句子 / 移入文件夹 / 删除 -->
+    <!-- 右键菜单：打开 / 编辑 / 收藏句子 / 移入文件夹 / 加入阅览室 / 删除 -->
     <div v-if="ctxMenu.show" ref="ctxMenuEl" class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
       <button class="ctx-item" @click="ctxOpen"><AppIcon name="doc" /> 打开</button>
       <button class="ctx-item" @click="ctxEdit"><AppIcon name="pen" /> 编辑</button>
       <button class="ctx-item" @click="ctxFavSentence"><AppIcon name="star" /> 收藏句子</button>
       <button class="ctx-item" @click="openMoveModal(ctxMenu.doc)"><AppIcon name="folder" /> 移入文件夹</button>
+      <button class="ctx-item" @click="ctxToggleRoom"><AppIcon name="book-open" /> {{ ctxMenu.doc && roomIds.has(ctxMenu.doc.id) ? '移出阅览室' : '加入阅览室' }}</button>
       <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)"><AppIcon name="trash" /> 删除</button>
     </div>
 
@@ -356,11 +357,12 @@ import api from '@/utils/api.js'
 import { ElMessage } from 'element-plus'
 import { escapeHtml } from '@/utils/mdText.js'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
+import BookCover from '@/components/BookCover.vue'
 import AppIcon from '@/design/AppIcon.vue'
 
 export default {
   name: 'AdminStudy',
-  components: { VisibilitySelect, AppIcon },
+  components: { VisibilitySelect, AppIcon, BookCover },
   data() {
     return {
       myNotes: [],
@@ -438,7 +440,7 @@ export default {
       walk(this.folders, 0)
       return out
     },
-    // 侧栏导航：全部笔记 + 各文件夹计数 + 未归档（点一下只看该文件夹）
+    // 侧栏导航：全部笔记 + 各文件夹计数 + 未分类（点一下只看该文件夹）
     folderNav() {
       const nav = [{ key: 'all', name: '全部笔记', depth: 0, count: this.myNotes.length }]
       for (const f of this.flatFolders) {
@@ -448,10 +450,10 @@ export default {
         })
       }
       const rootCount = this.myNotes.filter(n => !n.folder_id).length
-      if (rootCount > 0 || !nav.length) nav.push({ key: 'root', name: '未归档', depth: 0, count: rootCount })
+      if (rootCount > 0 || !nav.length) nav.push({ key: 'root', name: '未分类', depth: 0, count: rootCount })
       return nav
     },
-    // 按左栏筛选后的笔记（最新在前）：全部 / 未归档 / 某文件夹；再按搜索词过滤标题与内容
+    // 按左栏筛选后的笔记（最新在前）：全部 / 未分类 / 某文件夹；再按搜索词过滤标题与内容
     filteredNotes() {
       // 搜索中：直接用后端按相关度排好的结果（已按文件夹过滤），不再本地重排/重滤
       if (this.searchResults !== null) return this.searchResults
@@ -470,13 +472,13 @@ export default {
     // 筛选后列表的标题
     listTitle() {
       if (this.activeFolder === 'all') return '最近更新'
-      if (this.activeFolder === 'root') return '未归档'
+      if (this.activeFolder === 'root') return '未分类'
       return this.folderName(Number(String(this.activeFolder).slice(1)))
     },
-    // 移入文件夹的选项：全部文件夹 + 未归档
+    // 移入文件夹的选项：全部文件夹 + 未分类
     moveOptions() {
       const opts = this.flatFolders.map(f => ({ key: 'f' + f.id, id: f.id, name: f.name, depth: f.depth }))
-      opts.push({ key: 'root', id: null, name: '未归档（根目录）', depth: 0 })
+      opts.push({ key: 'root', id: null, name: '未分类（根目录）', depth: 0 })
       return opts
     },
     // 继续写：未保存的本地草稿 + 最近编辑的 2 篇
@@ -501,6 +503,22 @@ export default {
     },
     recentNotes() {
       return this.showAllRecent ? this.filteredNotes : this.filteredNotes.slice(0, this.recentLimit)
+    },
+    // 书架分组：把当前页的笔记按文件夹分架（树内顺序，未分类垫底）；
+    // 侧栏已选某文件夹时只有一架；搜索时只剩有结果的架
+    noteShelves() {
+      const byKey = new Map()
+      for (const n of this.recentNotes) {
+        const key = n.folder_id || 'root'
+        if (!byKey.has(key)) byKey.set(key, [])
+        byKey.get(key).push(n)
+      }
+      const shelves = []
+      for (const f of this.flatFolders) {
+        if (byKey.has(f.id)) shelves.push({ key: f.id, name: f.name, docs: byKey.get(f.id) })
+      }
+      if (byKey.has('root')) shelves.push({ key: 'root', name: '未分类', docs: byKey.get('root') })
+      return shelves
     },
   },
   methods: {
@@ -561,9 +579,9 @@ export default {
       return s.slice(0, 10)
     },
     folderName(fid) {
-      if (!fid) return '未归档'
+      if (!fid) return '未分类'
       const f = this.flatFolders.find(x => x.id === fid)
-      return f ? f.name : '未归档'
+      return f ? f.name : '未分类'
     },
     readLocalDraft() {
       try {
@@ -587,7 +605,7 @@ export default {
       if (this.isTablet) this.tabletOpen = false
       else this.sideCollapsed = true
     },
-    // 点击侧栏文件夹：只看该文件夹的笔记（全部 / 未归档 / 某文件夹）
+    // 点击侧栏文件夹：只看该文件夹的笔记（全部 / 未分类 / 某文件夹）
     selectFolder(key) {
       this.activeFolder = key
       this.showAllRecent = false
@@ -596,7 +614,7 @@ export default {
       // 搜索中换文件夹：按新文件夹重搜
       if (this.searchText.trim()) this.doSearch()
     },
-    // 文件夹右键菜单：仅真实文件夹可重命名/删除（全部笔记、未归档不行）
+    // 文件夹右键菜单：仅真实文件夹可重命名/删除（全部笔记、未分类不行）
     onFolderCtx(e, f) {
       if (!f.key || !String(f.key).startsWith('f')) return
       this.folderMenu = { show: true, x: e.clientX, y: e.clientY, folder: { id: Number(f.key.slice(1)), name: f.name } }
@@ -962,7 +980,7 @@ export default {
     },
     closeCtxMenu() { this.ctxMenu.show = false; this.folderMenu.show = false },
     closeCtxMenuGlobal(e) {
-      if (e.target.closest('.ctx-menu') || e.target.closest('.note-row') || e.target.closest('.resume-row')) return
+      if (e.target.closest('.ctx-menu') || e.target.closest('.note-row') || e.target.closest('.book-cell') || e.target.closest('.resume-row')) return
       this.ctxMenu.show = false
       this.folderMenu.show = false
     },
@@ -975,6 +993,11 @@ export default {
       const d = this.ctxMenu.doc
       this.closeCtxMenu()
       if (d) this.openSentencePicker(d)
+    },
+    ctxToggleRoom() {
+      const d = this.ctxMenu.doc
+      this.closeCtxMenu()
+      if (d) this.toggleRoom(d)
     },
     ctxOpen() {
       const d = this.ctxMenu.doc
@@ -1133,6 +1156,7 @@ export default {
 @media (hover: none) and (pointer: coarse) {
   .side-type { padding-top: 12px; padding-bottom: 12px; min-height: 44px; box-sizing: border-box; }
   .type-menu { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .book-more { opacity: 1; width: 34px; height: 34px; }
 }
 /* 左栏新建文件夹 */
 .rail-new { margin-top: 14px; }
@@ -1200,23 +1224,41 @@ export default {
 .resume-meta { font-size: 12px; color: var(--text2); margin-top: 3px; }
 .resume-go { font-size: 13px; color: var(--brand-1); font-weight: 600; white-space: nowrap; }
 
-/* 笔记行（细线分隔，无卡片） */
-.note-list { border-top: 1px solid var(--border); }
-.note-row {
-  display: flex; align-items: flex-start; gap: 16px;
-  padding: 14px 4px; cursor: pointer;
-  border-bottom: 1px solid var(--border);
+/* 书架：文件夹是一架书（架头：线图标 + 夹名 + 本数），笔记是一本本书
+   （封面 + 标题，和“我的”页的书壳样式一致）；架与架之间只用细线分隔 */
+.shelf-list { border-top: 1px solid var(--border); }
+.shelf { padding: 18px 0 10px; border-bottom: 1px solid var(--border); }
+.shelf-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.shelf-head .app-ic { width: 17px; height: 17px; color: var(--brand-1); flex-shrink: 0; }
+.shelf-name { font-size: 15px; font-weight: 700; color: var(--text1); font-family: var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shelf-count { font-size: 12px; color: var(--text2); flex-shrink: 0; }
+.book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 18px 12px;
 }
-.note-row:hover .row-title { color: var(--brand-1); }
-.row-main { flex: 1; min-width: 0; }
-.row-title { font-size: 15px; font-weight: 700; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pub-badge {
-  font-size: 10.5px; font-weight: 600; color: var(--brand-1);
-  background: color-mix(in srgb, var(--brand-1) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent);
-  padding: 1px 7px; border-radius: 999px; margin-left: 8px; vertical-align: middle; white-space: nowrap;
+.book-cell { cursor: pointer; text-align: center; min-width: 0; }
+.book-cover-wrap { position: relative; display: inline-block; }
+.book-cell .book-cover { margin: 0 auto; box-shadow: 0 4px 14px rgba(0, 0, 0, .16); }
+.book-cell:active .book-cover { transform: scale(.97); }
+.book-title {
+  margin: 8px 0 0; font-size: 13.5px; font-weight: 700; color: var(--text1);
+  font-family: var(--font-display); line-height: 1.4;
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-.from-square { font-size: 10px; color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px 6px; border-radius: 999px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
+.book-cell:hover .book-title { color: var(--brand-1); }
+.book-meta { margin: 3px 0 0; font-size: 11.5px; color: var(--text2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 书上的「···」：管理入口（编辑/移入文件夹/加入阅览室/删除）；桌面悬停才显，触屏常显 */
+.book-more {
+  position: absolute; top: 4px; right: 4px; z-index: 2;
+  width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  border: none; background: rgba(255, 255, 255, .92); color: var(--text1);
+  font-size: 15px; letter-spacing: 1px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity .15s;
+}
+.book-cell:hover .book-more { opacity: 1; }
+.book-more:hover { color: var(--brand-1); }
 /* 手写标识（P2-25）：铜棕描边小徽章 */
 .ink-badge {
   display: inline-flex; align-items: center; gap: 3px;
@@ -1226,22 +1268,6 @@ export default {
   padding: 1px 7px; border-radius: 999px; margin-left: 8px; vertical-align: middle; white-space: nowrap;
 }
 .ink-badge .app-ic { width: 11px; height: 11px; }
-.row-preview { font-size: 12.5px; color: var(--text2); margin: 5px 0 0; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 搜索命中高亮：铜棕淡底，不用浏览器默认黄底 */
-.row-preview mark { background: color-mix(in srgb, var(--brand-1) 24%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
-.row-meta { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--text2); margin-top: 6px; }
-.row-progress { color: var(--brand-1); font-weight: 600; }
-.row-folder { display: inline-flex; align-items: center; gap: 4px; }
-.row-folder .app-ic { width: 12px; height: 12px; }
-.row-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding-top: 2px; }
-.row-act {
-  padding: 5px 10px; border-radius: 999px; cursor: pointer;
-  border: 1px solid transparent; background: transparent; color: var(--text2);
-  font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
-}
-.row-act .app-ic { width: 13px; height: 13px; }
-.row-act:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
-.row-act.strong { color: var(--brand-1); font-weight: 600; }
 .more-btn {
   display: block; margin: 14px auto 0; padding: 8px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13px;
@@ -1428,8 +1454,8 @@ html[data-theme="starlight"] .vis-select {
   .top-actions { margin-left: 0; width: 100%; }
   .wb-bottom { grid-template-columns: 1fr; gap: 0; }
   .wb-bottom .wb-section { margin-bottom: 30px; }
-  .row-acts { flex-direction: column; align-items: flex-end; gap: 2px; }
-  .star-txt { display: none; }
+  /* 手机上书格更密：3 本一行 */
+  .book-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; }
   .folder-items { padding-left: 12px; }
 }
 </style>

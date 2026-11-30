@@ -236,6 +236,27 @@ def user_following(uid):
         conn.close()
     return jsonify(rows)
 
+@bp.route('/api/users/recommended', methods=['GET'])
+@require_login
+def users_recommended(user=None):
+    """为你推荐：有公开笔记、未关注、非本人，按粉丝数倒序，20 个"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.points, u.bio, u.public_id,
+                (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id=u.id) AS fans
+                FROM users u
+                WHERE u.id<>%s AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
+                AND EXISTS (SELECT 1 FROM docs d WHERE d.user_id=u.id AND d.visibility='public')
+                ORDER BY fans DESC, u.id DESC LIMIT 20""", (user['id'], user['id']))
+            rows = cur.fetchall()
+            for r in rows:
+                r['is_following'] = False
+                r['is_me'] = False
+    finally:
+        conn.close()
+    return jsonify(rows)
+
 @bp.route('/api/users/search', methods=['GET'])
 @require_login
 def user_search(user=None):

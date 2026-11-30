@@ -54,7 +54,7 @@ export const useAuthStore = defineStore('auth', () => {
   const updateProfile = async (payload) => {
     const res = await api.put('/user/profile', payload)
     if (user.value) {
-      for (const k of ['nickname', 'bio', 'interests', 'avatar', 'likes_public', 'favorites_public']) {
+      for (const k of ['nickname', 'bio', 'interests', 'avatar', 'likes_public', 'favorites_public', 'gender', 'birthday', 'region']) {
         if (payload[k] !== undefined) user.value[k] = payload[k]
       }
       localStorage.setItem('kb_user', JSON.stringify(user.value))

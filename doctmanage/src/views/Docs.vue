@@ -38,8 +38,36 @@ const loadRoom = async () => {
   } catch (e) { roomList.value = [] }
   roomLoading.value = false
 }
-watch(() => auth.isLogin, (v) => { if (v) loadRoom() }, { immediate: true })
-onMounted(loadRoom)
+
+// ── 文件夹名：GET /api/folders 拍平为 id→显示名（嵌套用「父 / 子」全路径） ──
+//    注意放 watcher 前面：watch immediate 会立刻执行，const 有 TDZ
+const folderNameMap = ref({})
+const flatFolderOrder = ref([])
+const loadFolders = async () => {
+  if (!auth.isLogin) { folderNameMap.value = {}; flatFolderOrder.value = []; return }
+  try {
+    const res = await api.get('/folders')
+    const tree = Array.isArray(res.data) ? res.data : []
+    const map = {}
+    const order = []
+    const walk = (nodes, prefix) => {
+      nodes.forEach(n => {
+        const label = prefix ? `${prefix} / ${n.name}` : n.name
+        map[n.id] = label
+        order.push(n.id)
+        if (n.children?.length) walk(n.children, label)
+      })
+    }
+    walk(tree, '')
+    folderNameMap.value = map
+    flatFolderOrder.value = order
+  } catch (e) { folderNameMap.value = {}; flatFolderOrder.value = [] }
+}
+
+// watcher 必须放在 loadRoom/loadFolders 两个 const 定义之后：
+// immediate 回调在 watch() 调用时立刻执行，const 有 TDZ
+watch(() => auth.isLogin, (v) => { if (v) { loadRoom(); loadFolders() } }, { immediate: true })
+onMounted(() => { loadRoom(); loadFolders() })
 
 // ── 阅读进度：云端优先（reading-list 接口带 progress_pct/heading/finished），本地兜底 ──
 //    云端是阅读器滚动时同步的（NoteReader.saveProgress），换设备也带走；本地 zhiyu_progress_<docId> 只作离线兜底。
@@ -97,6 +125,52 @@ const setType = (t) => { filterType.value = t }
 // ── 空“读完”折叠：默认收起成一行，点开才看说明 ──
 const finishedOpen = ref(false)
 
+// ── 文件夹分组：桌上的书与读完都按 folder_id 分组；没有文件夹的书进「未分类」组 ──
+const UNCATEGORIZED_KEY = 'uncat'
+const groupDocs = (docs) => {
+  const byKey = new Map()
+  docs.forEach(d => {
+    const key = d.folder_id ?? UNCATEGORIZED_KEY
+    if (!byKey.has(key)) byKey.set(key, [])
+    byKey.get(key).push(d)
+  })
+  const groups = []
+  // 文件夹按树内顺序；folder_id 指向已删文件夹的孤儿并入未分类
+  const orphans = []
+  byKey.forEach((list, key) => {
+    if (key === UNCATEGORIZED_KEY) return
+    if (flatFolderOrder.value.includes(key)) {
+      groups.push({ key, name: folderNameMap.value[key], docs: list })
+    } else {
+      orphans.push(...list)
+    }
+  })
+  groups.sort((a, b) => flatFolderOrder.value.indexOf(a.key) - flatFolderOrder.value.indexOf(b.key))
+  const uncat = [...(byKey.get(UNCATEGORIZED_KEY) || []), ...orphans]
+  if (uncat.length) groups.push({ key: UNCATEGORIZED_KEY, name: '未分类', docs: uncat })
+  return groups
+}
+const waitingGroups = computed(() => groupDocs(waitingList.value))
+const finishedGroups = computed(() => groupDocs(finishedFiltered.value))
+// 展开状态：默认全部收起（只剩文件夹头 + 本数，一眼看清结构）；
+// 只有一组时直接展开；搜索/类型筛选时有结果的组自动展开。
+// 注意：等读区与读完区各有一套同名文件夹，展开状态必须按区段分开存
+// （否则读完区展开「未分类」，等读区的「未分类」会被迫一起展开）。
+const openFolders = ref(new Set())
+const totalGroups = computed(() => waitingGroups.value.length + finishedGroups.value.length)
+const isGroupOpen = (sec, key) => {
+  if (searchText.value || filterType.value) return true
+  if (totalGroups.value <= 1) return true
+  return openFolders.value.has(sec + ':' + key)
+}
+const toggleGroup = (sec, key) => {
+  const s = new Set(openFolders.value)
+  const k = sec + ':' + key
+  if (s.has(k)) s.delete(k)
+  else s.add(k)
+  openFolders.value = s
+}
+
 // ── 时间文案 ──
 const fmtDateTime = (s) => {
   if (!s) return ''
@@ -138,7 +212,8 @@ const progressPct = (doc) => Math.round(progressOf(doc)?.pct ?? 0)
 // ── 打开 / 移出 / 加入 ──
 const openDoc = (doc) => {
   const key = doc.public_id || doc.id
-  if (key) router.push('/zhiyu/notes/' + key)
+  // 从阅览室进阅读器 = 沉浸模式（只剩文章 + 上下篇，见 NoteReader 的 immersive）
+  if (key) router.push('/zhiyu/notes/' + key + '?from=docs')
 }
 const removeFromRoom = async (doc) => {
   try { await api.delete('/reading-list/' + doc.id) } catch (e) { /* 忽略 */ }
@@ -327,36 +402,54 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
       </section>
       <p v-else-if="currentRead && !currentVisible" class="room-empty-sub">没有匹配「{{ searchText || filterType }}」的书</p>
 
-      <!-- 桌上的书：等读 -->
+      <!-- 桌上的书：等读——按文件夹分组（文件夹头 + 本数，点开看书；未分类垫底） -->
       <section v-if="waitingList.length" class="room-sec">
         <h2 class="room-h">桌上的书 <span class="room-h-count">{{ waitingList.length }} 本等读</span></h2>
-        <div class="desk-list">
-          <div v-for="d in waitingList" :key="d.id" class="desk-row" @click="openDoc(d)">
-            <BookCover :doc="d" size="sm" />
-            <div class="desk-body">
-              <p class="desk-title">{{ d.title }}</p>
-              <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }}<span v-if="progressPct(d) > 0"> · 已读 {{ progressPct(d) }}%</span></p>
-              <div v-if="progressPct(d) > 0" class="desk-bar"><div class="desk-fill" :style="{ width: progressPct(d) + '%' }"></div></div>
+        <div v-for="g in waitingGroups" :key="g.key" class="folder-group">
+          <button type="button" class="folder-head" :aria-expanded="isGroupOpen('wait', g.key)" @click="toggleGroup('wait', g.key)">
+            <AppIcon name="folder" />
+            <span class="folder-name">{{ g.name }}</span>
+            <span class="folder-count">{{ g.docs.length }} 本</span>
+            <span class="folder-chev" :class="{ open: isGroupOpen('wait', g.key) }">›</span>
+          </button>
+          <div v-if="isGroupOpen('wait', g.key)" class="desk-list folder-body">
+            <div v-for="d in g.docs" :key="d.id" class="desk-row" @click="openDoc(d)">
+              <BookCover :doc="d" size="sm" />
+              <div class="desk-body">
+                <p class="desk-title">{{ d.title }}</p>
+                <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }}<span v-if="progressPct(d) > 0"> · 已读 {{ progressPct(d) }}%</span></p>
+                <div v-if="progressPct(d) > 0" class="desk-bar"><div class="desk-fill" :style="{ width: progressPct(d) + '%' }"></div></div>
+              </div>
+              <span v-if="d.origin_id" class="desk-tag">来自广场</span>
+              <button class="desk-done" type="button" :disabled="marking[d.id]" title="手动标记为读完" @click.stop="toggleFinished(d, true)">✓ 读完</button>
+              <button class="desk-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
             </div>
-            <span v-if="d.origin_id" class="desk-tag">来自广场</span>
-            <button class="desk-done" type="button" :disabled="marking[d.id]" title="手动标记为读完" @click.stop="toggleFinished(d, true)">✓ 读完</button>
-            <button class="desk-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
           </div>
         </div>
       </section>
 
-      <!-- 读完：云端进度 ≥98% 或手动标记的书；行内可“移出读完”放回桌上 -->
+      <!-- 读完：云端进度 ≥98% 或手动标记的书；行内可“移出读完”放回桌上；同样按文件夹分组 -->
       <section class="room-sec">
         <h2 class="room-h">读完</h2>
-        <div v-if="finishedFiltered.length" class="desk-list">
-          <div v-for="d in finishedFiltered" :key="d.id" class="desk-row done" @click="openDoc(d)">
-            <BookCover :doc="d" size="sm" />
-            <div class="desk-body">
-              <p class="desk-title">{{ d.title }}</p>
-              <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }} · 已读完</p>
+        <div v-if="finishedFiltered.length">
+          <div v-for="g in finishedGroups" :key="g.key" class="folder-group">
+            <button type="button" class="folder-head" :aria-expanded="isGroupOpen('done', g.key)" @click="toggleGroup('done', g.key)">
+              <AppIcon name="folder" />
+              <span class="folder-name">{{ g.name }}</span>
+              <span class="folder-count">{{ g.docs.length }} 本</span>
+              <span class="folder-chev" :class="{ open: isGroupOpen('done', g.key) }">›</span>
+            </button>
+            <div v-if="isGroupOpen('done', g.key)" class="desk-list folder-body">
+              <div v-for="d in g.docs" :key="d.id" class="desk-row done" @click="openDoc(d)">
+                <BookCover :doc="d" size="sm" />
+                <div class="desk-body">
+                  <p class="desk-title">{{ d.title }}</p>
+                  <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }} · 已读完</p>
+                </div>
+                <button class="desk-done" type="button" :disabled="marking[d.id]" title="移出读完，放回桌上" @click.stop="toggleFinished(d, false)">移出读完</button>
+                <button class="desk-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
+              </div>
             </div>
-            <button class="desk-done" type="button" :disabled="marking[d.id]" title="移出读完，放回桌上" @click.stop="toggleFinished(d, false)">移出读完</button>
-            <button class="desk-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
           </div>
         </div>
         <div v-else class="fold">
@@ -534,6 +627,27 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 .desk-out .app-ic { width: 14px; height: 14px; }
 .desk-row:hover .desk-out { opacity: 1; }
 .desk-out:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+
+/* 文件夹分组：文件夹头一行（线图标 + 名称 + 本数 + 折叠箭头），点开看里面的书；
+   组与组之间只用细线分隔，书行相对文件夹头缩进 8px，显出层级 */
+.folder-group { border-top: 1px solid var(--hairline, var(--border)); }
+.folder-head {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 13px 2px; cursor: pointer; text-align: left;
+  background: transparent; border: none;
+}
+.folder-head .app-ic { width: 18px; height: 18px; color: var(--brand-1); flex-shrink: 0; }
+.folder-name {
+  font-size: 15.5px; font-weight: 700; color: var(--text1);
+  font-family: var(--font-display);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.folder-head:hover .folder-name { color: var(--brand-1); }
+.folder-count { font-size: 12.5px; color: var(--text2); flex-shrink: 0; white-space: nowrap; }
+.folder-chev { margin-left: auto; font-size: 20px; line-height: 1; color: var(--brand-1); transition: transform .2s; flex-shrink: 0; }
+.folder-chev.open { transform: rotate(90deg); }
+.folder-body { border-top: none; }
+.folder-body .desk-row { padding-left: 8px; }
 
 /* 类型 chips：按桌上书的真实类型分组 */
 .type-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }

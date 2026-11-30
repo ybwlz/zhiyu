@@ -9,6 +9,8 @@ import Guide from "@/views/Guide.vue";
 import NotesSquare from "@/views/NotesSquare.vue";
 import NoteReader from "@/views/NoteReader.vue";
 import Profile from "@/views/Profile.vue";
+import Follows from "@/views/Follows.vue";
+import EditProfile from "@/views/EditProfile.vue";
 import Friends from "@/views/Friends.vue";
 import Messages from "@/views/Messages.vue";
 import Mall from "@/views/Mall.vue";
@@ -61,6 +63,8 @@ const router = createRouter({
         { path: '/zhiyu/notes', component: NotesSquare },
         { path: '/zhiyu/notes/:key', component: NoteReader },
         { path: '/zhiyu/user/:key', component: Profile },
+        { path: '/zhiyu/follows', component: Follows },
+        { path: '/zhiyu/edit-profile', component: EditProfile },
         { path: '/zhiyu/friends', component: Friends },
         { path: '/zhiyu/messages', component: Messages },
         { path: '/zhiyu/mall', component: Mall },
@@ -118,6 +122,7 @@ router.beforeEach((to, from, next) => {
     // 需要登录的页面（应用层）
     const need = [
         '/zhiyu/admin', '/zhiyu/edit', '/zhiyu/messages', '/zhiyu/friends',
+        '/zhiyu/follows', '/zhiyu/edit-profile',
         '/zhiyu/settings', '/zhiyu/mall', '/zhiyu/learn', '/zhiyu/review',
         '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',
     ].some(p => path === p || path.startsWith(p + '/'))

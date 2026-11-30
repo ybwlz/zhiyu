@@ -5,6 +5,7 @@
         <div class="head-row">
           <span class="head-title"><AppIcon name="chat" /> 消息</span>
           <span class="head-acts">
+            <button class="head-btn" @click="$router.push('/zhiyu/follows')">关注 · 粉丝</button>
             <button class="head-btn" data-tip="创建群聊" @click="openGroupModal">＋ 建群</button>
           </span>
         </div>
