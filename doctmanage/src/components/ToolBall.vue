@@ -1,23 +1,55 @@
-<!-- AI 球：唯一悬浮球（zy + 白色外圈，可拖拽），点击打开 AI 助手面板（跟随球位置） -->
+<!-- AI 球：唯一悬浮球（小屿吉祥物 + 白色外圈，可拖拽）。
+     桌宠（批次12-任务10）：待机浮动/眨眼/绿芽摇（动效在 AiAvatar 里），
+     60 秒无操作打瞌睡（闭眼 + 飘 Zzz，鼠标靠近就醒）；
+     点一下摸头：蹦一下 + 小爱心 + 气泡（真实提醒或打招呼，内含打开 AI 助手）；
+     双击直接打开 AI 面板；拖到角落自动吸附收起成小圆点，点圆点弹回。
+     位置与收起状态记进 localStorage。 -->
 <template>
   <div
     ref="ballEl"
     class="tball"
-    :class="{ placed: !!ballPos, 'is-hidden': panelOpen }"
+    :class="{ placed: !!ballPos, 'is-hidden': panelOpen, minimized, sleeping, dragging: !!drag }"
     :style="ballStyle"
     @pointerdown="onDown"
     @pointermove="onMove"
     @pointerup="onUp"
+    @dblclick="openAI"
   >
-    <div class="tball-inner">
+    <div class="tball-inner" :class="{ petting }">
       <!-- AI 头像：小屿 svg（可爱小岛吉祥物，不用字印） -->
-      <AiAvatar />
+      <AiAvatar :sleeping="sleeping && !minimized" />
+    </div>
+    <!-- 打瞌睡：飘 Zzz -->
+    <div v-if="sleeping && !minimized" class="tball-zzz" aria-hidden="true"><span>Z</span><span>z</span><span>z</span></div>
+    <!-- 摸头冒出的小爱心（SVG 画，不是 emoji） -->
+    <div class="tball-hearts" aria-hidden="true">
+      <span
+        v-for="h in hearts"
+        :key="h.id"
+        class="tball-heart"
+        :style="{ left: h.x + 'px', top: h.y + 'px', width: h.s + 'px', height: h.s + 'px' }"
+      >
+        <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" fill="#c96f4a" /></svg>
+      </span>
+    </div>
+    <!-- 摸头气泡：打招呼 / 今日提醒 + 打开 AI 助手；几秒后自动消失，不挡操作 -->
+    <div v-if="bubble && !minimized" class="tball-bubble" :class="bubbleClass" @pointerdown.stop>
+      <span class="tball-bubble-text">{{ bubble.text }}</span>
+      <button class="tball-bubble-go" type="button" @click.stop="openAI">打开 AI 助手</button>
+      <button class="tball-bubble-x" type="button" aria-label="关闭" @click.stop="bubble = null">✕</button>
     </div>
   </div>
 </template>
 
 <script>
 import AiAvatar from './AiAvatar.vue'
+import api from '@/utils/api.js'
+
+const STORE_KEY = 'zhiyu_toolball_v1'
+const IDLE_MS = 60000        // 闲 60 秒无操作 → 打瞌睡
+const DOT = 16               // 收起后的小圆点直径
+const SNAP_BOX = 72          // 拖到离角落这么近就吸附收起
+const WAKE_DIST = 150        // 鼠标离球这么近就醒
 
 export default {
   name: 'ToolBall',
@@ -27,47 +59,205 @@ export default {
       ballPos: null,        // 拖拽后的位置（null = CSS 默认右下角）
       drag: null,
       panelOpen: false,     // 面板打开时把球藏起来（停靠面板占满右沿，球会盖住输入框）
+      sleeping: false,      // 打瞌睡中
+      petting: false,       // 摸头蹦一下的动画进行中
+      hearts: [],           // 飘着的小爱心
+      heartSeq: 0,
+      bubble: null,         // 摸头气泡 { text }
+      minimized: false,     // 已收起成角落小圆点
+      corner: 'br',         // 收起在哪个角落：tl / tr / bl / br
+      idleTimer: null,
+      bubbleTimer: null,
+      reviewCache: null,    // { data, ts }：简报提醒缓存 5 分钟
     }
   },
   mounted() {
     window.addEventListener('zhiyu:ai-panel-state', this.onPanelState)
+    window.addEventListener('pointerdown', this.onActivity)
+    window.addEventListener('keydown', this.onActivity)
+    window.addEventListener('wheel', this.onActivity, { passive: true })
+    window.addEventListener('mousemove', this.onMouseMove)
+    window.addEventListener('resize', this.onResize)
+    this.restorePos()
+    this.resetIdle()
   },
   beforeUnmount() {
     window.removeEventListener('zhiyu:ai-panel-state', this.onPanelState)
+    window.removeEventListener('pointerdown', this.onActivity)
+    window.removeEventListener('keydown', this.onActivity)
+    window.removeEventListener('wheel', this.onActivity)
+    window.removeEventListener('mousemove', this.onMouseMove)
+    window.removeEventListener('resize', this.onResize)
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    if (this.bubbleTimer) clearTimeout(this.bubbleTimer)
   },
   computed: {
     ballStyle() {
       return this.ballPos ? { left: this.ballPos.x + 'px', top: this.ballPos.y + 'px' } : null
     },
+    // 气泡贴哪边：球在右半边就向左贴着球，球贴顶就把气泡放球下面
+    bubbleClass() {
+      if (!this.ballPos) return ''
+      const cls = []
+      cls.push(this.ballPos.x + this.ballSize() / 2 > window.innerWidth / 2 ? 'at-right' : 'at-left')
+      if (this.ballPos.y + this.ballSize() / 2 < 150) cls.push('below')
+      return cls.join(' ')
+    },
   },
   methods: {
     onPanelState(e) {
       this.panelOpen = !!(e.detail && e.detail.open)
+      if (this.panelOpen) { this.bubble = null; this.hearts = [] }
     },
+    // 完整球直径（≤900px 窄屏 46px，桌面 52px）；收起是 16px 小圆点
+    ballSize() {
+      return this.minimized ? DOT : (window.innerWidth <= 900 ? 46 : 52)
+    },
+    // 某个角落的落点（收起用 12px 小边距贴角，完整球用 20px；窄屏底角留 70px 避开底部导航栏，顶角留 48px 避开标题栏）
+    cornerPos(corner, minimized) {
+      const size = minimized ? DOT : (window.innerWidth <= 900 ? 46 : 52)
+      const ix = 12
+      const topY = 48
+      const botY = window.innerWidth <= 900 ? 70 : 20
+      const x = corner.endsWith('l') ? ix : window.innerWidth - size - ix
+      const y = corner.startsWith('t') ? topY : window.innerHeight - size - botY
+      return { x, y }
+    },
+    savePos() {
+      if (!this.ballPos) return
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify({ x: this.ballPos.x, y: this.ballPos.y, minimized: this.minimized, corner: this.corner }))
+      } catch (e) { /* 忽略 */ }
+    },
+    restorePos() {
+      let stored = null
+      try { stored = JSON.parse(localStorage.getItem(STORE_KEY) || 'null') } catch (e) {}
+      if (!stored || typeof stored.x !== 'number' || typeof stored.y !== 'number') return
+      this.corner = ['tl', 'tr', 'bl', 'br'].includes(stored.corner) ? stored.corner : 'br'
+      this.minimized = !!stored.minimized
+      // 收起态按角落重算（视口可能变了），完整球直接用存的位置
+      this.ballPos = this.minimized ? this.cornerPos(this.corner, true) : { x: stored.x, y: stored.y }
+    },
+    onResize() {
+      // 视口变了：收起的小圆点跟回自己的角落
+      if (this.minimized && this.corner) this.ballPos = this.cornerPos(this.corner, true)
+    },
+    // ── 闲置 / 打瞌睡 ──
+    resetIdle() {
+      this.sleeping = false
+      if (this.idleTimer) clearTimeout(this.idleTimer)
+      this.idleTimer = setTimeout(() => { if (!this.minimized) this.sleeping = true }, IDLE_MS)
+    },
+    onActivity() { this.resetIdle() },
+    onMouseMove(e) {
+      // 睡着时鼠标靠近就醒
+      if (!this.sleeping || this.minimized || !this.$refs.ballEl) return
+      const r = this.$refs.ballEl.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      if (Math.hypot(e.clientX - cx, e.clientY - cy) < WAKE_DIST) this.resetIdle()
+    },
+    // ── 拖动 / 点击 / 收起 ──
     onDown(e) {
       if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId)
-      const rect = e.currentTarget.getBoundingClientRect()
-      this.ballPos = { x: rect.left, y: rect.top }
-      this.drag = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, moved: false, sx: e.clientX, sy: e.clientY }
+      let rect = e.currentTarget.getBoundingClientRect()
+      const wasMin = this.minimized
+      if (wasMin) {
+        // 抓起小圆点：先弹回完整球（就地按角落放回），再开始拖动
+        const pos = this.cornerPos(this.corner, false)
+        this.minimized = false
+        this.ballPos = pos
+        const size = this.ballSize()
+        rect = { left: pos.x, top: pos.y, width: size, height: size }
+        this.savePos()
+      } else if (!this.ballPos) {
+        this.ballPos = { x: rect.left, y: rect.top }
+      }
+      this.drag = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, moved: false, sx: e.clientX, sy: e.clientY, wasMin }
     },
     onMove(e) {
       if (!this.drag) return
       if (Math.abs(e.clientX - this.drag.sx) > 4 || Math.abs(e.clientY - this.drag.sy) > 4) this.drag.moved = true
-      const x = Math.max(8, Math.min(e.clientX - this.drag.dx, window.innerWidth - 52 - 8))
-      const y = Math.max(8, Math.min(e.clientY - this.drag.dy, window.innerHeight - 52 - 8))
+      const size = this.ballSize()
+      const x = Math.max(8, Math.min(e.clientX - this.drag.dx, window.innerWidth - size - 8))
+      const y = Math.max(8, Math.min(e.clientY - this.drag.dy, window.innerHeight - size - 8))
       this.ballPos = { x, y }
     },
     onUp(e) {
       if (!this.drag) return
       const wasClick = !this.drag.moved
+      const wasMin = this.drag.wasMin
       this.drag = null
       if (e.currentTarget.releasePointerCapture) {
         try { e.currentTarget.releasePointerCapture(e.pointerId) } catch (err) { /* 忽略 */ }
       }
-      // 点击（按下未拖动）→ 打开 AI 助手
-      if (wasClick) this.openAI()
+      // 点小圆点只是弹回（onDown 里已弹回），不摸头、不开面板
+      if (wasClick) {
+        if (wasMin) return
+        this.pet()
+        return
+      }
+      // 拖动结束：贴近角落 → 吸附收起成小圆点，否则只记位置
+      const c = this.nearestCorner()
+      if (c) {
+        this.corner = c
+        this.minimized = true
+        this.sleeping = false
+        this.ballPos = this.cornerPos(c, true)
+      }
+      this.savePos()
+    },
+    nearestCorner() {
+      if (!this.ballPos) return null
+      const size = this.ballSize()
+      const cx = this.ballPos.x + size / 2
+      const cy = this.ballPos.y + size / 2
+      const W = window.innerWidth
+      const H = window.innerHeight
+      if (cx < SNAP_BOX && cy < SNAP_BOX) return 'tl'
+      if (W - cx < SNAP_BOX && cy < SNAP_BOX) return 'tr'
+      if (cx < SNAP_BOX && H - cy < SNAP_BOX) return 'bl'
+      if (W - cx < SNAP_BOX && H - cy < SNAP_BOX) return 'br'
+      return null
+    },
+    // ── 摸头 ──
+    async pet() {
+      this.resetIdle() // 醒来
+      // 开心地蹦一下
+      this.petting = true
+      setTimeout(() => { this.petting = false }, 600)
+      // 冒一两个小爱心
+      const mk = (dx) => ({ id: ++this.heartSeq, x: 26 + dx * 13 + (Math.random() * 8 - 4), y: 2, s: 13 + Math.random() * 5 })
+      const h1 = mk(-1)
+      const h2 = mk(1)
+      this.hearts.push(h1, h2)
+      setTimeout(() => { this.hearts = this.hearts.filter((h) => h.id !== h1.id && h.id !== h2.id) }, 1500)
+      // 气泡：真实提醒优先，没有就打招呼
+      const text = await this.reminderText()
+      this.bubble = { text }
+      if (this.bubbleTimer) clearTimeout(this.bubbleTimer)
+      this.bubbleTimer = setTimeout(() => { this.bubble = null }, 5000)
+    },
+    // 今日提醒：简报数据（今日待复习 / 今日已读 / 连续天数），5 分钟缓存一次
+    async reminderText() {
+      const now = Date.now()
+      if (!this.reviewCache || now - this.reviewCache.ts > 5 * 60 * 1000) {
+        try {
+          const r = await api.get('/review/stats')
+          this.reviewCache = { data: r.data || {}, ts: now }
+        } catch (e) { this.reviewCache = { data: null, ts: now } }
+      }
+      const s = this.reviewCache.data
+      if (s && typeof s.due === 'number') {
+        if (s.due > 0) return '今天还有 ' + s.due + ' 篇待复习' + (s.streak > 0 ? '，已经连续学了 ' + s.streak + ' 天' : '')
+        if (s.done_today > 0) return '今天已读 ' + s.done_today + ' 篇，复习都完成啦'
+        return '今天的复习都完成啦，逛逛广场吧'
+      }
+      const greetings = ['你好呀，今天也要加油哦', '摸摸头，今天过得怎么样？', '小屿在呢，有什么想聊的吗？', '累了就歇一会儿，喝口水吧']
+      return greetings[Math.floor(Math.random() * greetings.length)]
     },
     openAI() {
+      this.bubble = null
       const r = this.$refs.ballEl ? this.$refs.ballEl.getBoundingClientRect() : null
       const pos = r ? { x: r.left, y: r.top } : { x: window.innerWidth - 76, y: window.innerHeight - 76 }
       window.dispatchEvent(new CustomEvent('zhiyu:toggle-ai', { detail: pos }))
@@ -84,15 +274,23 @@ export default {
   z-index: 2147483000;
   width: 52px;
   height: 52px;
+  /* 待机：轻轻上下浮动 */
+  animation: tball-float 3.6s ease-in-out infinite;
+  transition: opacity .2s ease, width .25s ease, height .25s ease;
 }
+@keyframes tball-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+/* 拖动 / 收起成小圆点时不浮动 */
+.tball.dragging, .tball.minimized { animation: none; }
 .tball.placed { right: auto; }
 /* 面板打开时球淡出（不拦截面板底部的输入框/发送按钮），关闭后淡回 */
 .tball.is-hidden { opacity: 0; pointer-events: none; }
-.tball { transition: opacity .2s ease; }
 .tball-inner {
   position: absolute;
   inset: 0;
-  width: 52px; height: 52px;
+  width: 100%; height: 100%;
   box-sizing: border-box;
   border-radius: 50%;
   border: 2.5px solid #fff;              /* 最外圈白色（缩小一倍） */
@@ -106,11 +304,102 @@ export default {
   transition: box-shadow .2s, transform .15s;
 }
 .tball-inner:hover { transform: scale(1.06); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38); }
+/* 摸头：开心地蹦一下 */
+.tball-inner.petting { animation: tball-hop .55s ease; }
+@keyframes tball-hop {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-16px) scale(1.05); }
+  60% { transform: translateY(0) scale(0.97); }
+  100% { transform: translateY(0) scale(1); }
+}
+/* 收起：缩成贴在角落的小圆点 */
+.tball.minimized { width: 16px; height: 16px; cursor: pointer; }
+.tball.minimized .tball-inner { border-width: 1.5px; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+
+/* 打瞌睡飘出的 Zzz */
+.tball-zzz {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  font-family: var(--font-display);
+  color: #8a6d4b;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tball-zzz span { display: inline-block; opacity: 0; animation: tball-zzz-rise 2.6s linear infinite; }
+.tball-zzz span:nth-child(1) { font-size: 16px; animation-delay: 0s; }
+.tball-zzz span:nth-child(2) { font-size: 13px; animation-delay: .85s; }
+.tball-zzz span:nth-child(3) { font-size: 11px; animation-delay: 1.7s; }
+@keyframes tball-zzz-rise {
+  0% { opacity: 0; transform: translate(0, 0); }
+  25% { opacity: .9; }
+  100% { opacity: 0; transform: translate(10px, -26px); }
+}
+
+/* 小爱心：从球顶飘上去、淡出（容器不拦截点击） */
+.tball-hearts { position: absolute; inset: 0; pointer-events: none; }
+.tball-heart { position: absolute; display: block; animation: tball-heart-rise 1.4s ease-out forwards; }
+.tball-heart svg { width: 100%; height: 100%; display: block; }
+@keyframes tball-heart-rise {
+  0% { opacity: 0; transform: translateY(6px) scale(.6); }
+  20% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-36px) scale(1.1); }
+}
+
+/* 摸头气泡：暖纸底 + 细线边，不挡操作（容器 pointer-events:none，只有按钮可点） */
+.tball-bubble {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 210px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 11px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .18);
+  pointer-events: none;
+  z-index: 2;
+}
+.tball-bubble.at-left { left: -4px; transform: none; }
+.tball-bubble.at-right { left: auto; right: -4px; transform: none; }
+.tball-bubble.below { bottom: auto; top: calc(100% + 12px); }
+.tball-bubble-text { font-size: 13px; line-height: 1.55; color: var(--text1); padding-right: 14px; }
+.tball-bubble-go {
+  pointer-events: auto;
+  border: 1px solid var(--brand-1);
+  background: transparent;
+  color: var(--brand-1);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.tball-bubble-go:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.tball-bubble-x {
+  position: absolute;
+  top: 2px; right: 4px;
+  pointer-events: auto;
+  border: none; background: transparent;
+  color: var(--text2);
+  font-size: 11px;
+  padding: 5px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.tball-bubble-x:hover { color: var(--text1); }
 
 /* 移动端：抬高到底部导航栏（54px）之上，避免遮住「我的」等按钮；
    同时略缩一号，减少对内容的遮挡（桌面端不变） */
 @media (max-width: 900px) {
   .tball { right: 14px; bottom: 70px; width: 46px; height: 46px; }
-  .tball-inner { width: 46px; height: 46px; }
 }
 </style>

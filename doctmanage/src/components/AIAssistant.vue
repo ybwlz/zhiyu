@@ -49,6 +49,8 @@
           <div class="ai-header-right">
             <button class="ai-close" type="button" data-tip="会话历史" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
             <button class="ai-close" type="button" data-tip="清空对话" @click="clearChat"><AppIcon name="trash" /></button>
+            <!-- 导出对话（批次12-任务13）：当前会话导出成 .md 文件下载 -->
+            <button class="ai-close" type="button" data-tip="导出对话" :disabled="!hasUserMessage" @click="exportChat"><AppIcon name="download" /></button>
             <!-- 整页模式：返回上一页（浮窗模式仍是关闭） -->
             <button v-if="fullPage" class="ai-close" type="button" aria-label="返回" @click="leavePage">✕</button>
             <button v-else class="ai-close" type="button" @click="open = false">✕</button>
@@ -802,6 +804,52 @@ const regenerate = (m) => {
   askQuestion(q)
 }
 
+// ── 导出对话（批次12-任务13）：当前会话导出成 .md 文件下载 ──
+const exportChat = () => {
+  if (!hasUserMessage.value) return
+  const pad = (n) => String(n).padStart(2, '0')
+  const now = new Date()
+  const dateStr = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate())
+  const timeStr = dateStr + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes())
+  // 系统声明行（【知屿操作/应用/标题】）是指令，不进导出文件
+  const stripMeta = (t) => String(t || '')
+    .replace(/【知屿应用[:：][^】]*】/g, '')
+    .replace(/【知屿操作[:：][^】]*】/g, '')
+    .replace(/【知屿标题[:：][^】]*】/g, '').trim()
+  // html:true 的消息是后端直接给的富文本，转纯文本再导出
+  const stripHtml = (html) => {
+    const d = document.createElement('div')
+    d.innerHTML = html
+    return (d.textContent || '').trim()
+  }
+  const lines = ['# 知屿 AI 对话', '', '导出时间：' + timeStr, '']
+  for (let i = 0; i < messages.value.length; i++) {
+    const m = messages.value[i]
+    if (m.role === 'user') {
+      lines.push('## 你', '', (m.content || '').trim(), '')
+    } else if (m.role === 'assistant' && m.content && !m.stream && hasPrevUser(i)) {
+      // 欢迎语（前面没有用户提问）不导出
+      const text = stripMeta(m.html ? stripHtml(m.content) : m.content)
+      if (!text) continue
+      if (m.reasoning) {
+        lines.push('> 思考：' + String(m.reasoning).trim().split('\n').join('\n> '), '')
+      }
+      lines.push('## 知屿 AI', '', text, '')
+      lines.push('---', '')
+    }
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'zhiyu-ai-chat-' + dateStr + '.md'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  ElMessage.success('对话已导出为 Markdown')
+}
+
 // 拉取 AI 次数（已用/总额）
 const loadQuota = async () => {
   try {
@@ -925,6 +973,14 @@ watch(open, (v) => {
     bottom: 0;
     width: auto;
     border-left: none;
+    /* 根因修复（批次12-任务8）：≤900px 时外层 .ai-assistant 被置为 static，
+       它身上的 z-index:2000 随之失效（z-index 只对定位元素生效），而面板本身
+       没有 z-index，在根层叠上下文里是 z-auto，与带 z-index:1 的 .app-shell
+       （AppShell.vue）同层比较时按 DOM 顺序应居上——但 .app-shell 是
+       position:relative + z-index:1 的层叠上下文，整块（含设置页）都压在
+       z-auto 的面板上面，于是面板全屏铺开了却被设置页内容盖住。
+       给面板自己 z-index:2000，让它回到 .app-shell 之上。 */
+    z-index: 2000;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     box-sizing: border-box;
@@ -973,6 +1029,8 @@ watch(open, (v) => {
 }
 .ai-close .app-ic { width: 15px; height: 15px; }
 .ai-close:hover { background: var(--btn-bg-hover); color: var(--text1); }
+.ai-close:disabled { opacity: .35; cursor: default; }
+.ai-close:disabled:hover { background: transparent; color: var(--text2); }
 
 /* ── 消息区：无气泡。用户提问 = 衬线引用块；AI 回答 = 疏朗正文段落 ── */
 .ai-messages {
