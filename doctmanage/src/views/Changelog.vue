@@ -77,6 +77,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import '@/design/site.css'
 import { useSiteReveal } from '@/design/siteReveal.js'
 import AppIcon from '@/design/AppIcon.vue'
+import { openExternal } from '@/utils/openExternal.js'
 import pkg from '../../package.json'
 
 useSiteReveal()
@@ -94,7 +95,7 @@ const copyRss = async () => {
     rssCopied.value = true
   } catch {
     rssCopied.value = false
-    window.open(rssUrl.value, '_blank')
+    openExternal(rssUrl.value)
   }
 }
 

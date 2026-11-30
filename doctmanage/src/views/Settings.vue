@@ -14,7 +14,7 @@
       <div class="set-row">
         <div class="set-row-txt">
           <div class="set-row-title">主题</div>
-          <div class="set-row-sub">应用内统一暖纸外观；星空、蓝天、简约主题只在官网生效，进应用后会自动切回暖纸</div>
+          <div class="set-row-sub">全站生效：官网和应用都用选中的主题，在设置页里统一切换</div>
         </div>
         <div class="theme-pick">
           <button
@@ -121,10 +121,16 @@
         <span class="set-row-txt"><span class="set-row-title">检查更新</span></span>
         <span class="set-chev">{{ checkingUpdate ? '检查中…' : '›' }}</span>
       </button>
-      <router-link class="set-row set-link" to="/changelog">
-        <span class="set-row-txt"><span class="set-row-title">更新日志</span></span>
+      <!-- 最新版简介：只说最新版的简略内容（读 /changelog.xml 第一项），
+           完整更新日志只在官网，不再从应用里链进去 -->
+      <div class="set-row">
+        <span class="set-row-txt"><span class="set-row-title">最新版</span><span class="set-row-sub">{{ latestSummary || ('当前版本 v' + version) }}</span></span>
+      </div>
+      <!-- 知屿官网：桌面端走系统浏览器打开，不在应用壳内打开官网页 -->
+      <button class="set-row set-link" @click="openSite">
+        <span class="set-row-txt"><span class="set-row-title">知屿官网</span></span>
         <span class="set-chev">›</span>
-      </router-link>
+      </button>
       <router-link class="set-row set-link" to="/privacy">
         <span class="set-row-txt"><span class="set-row-title">隐私政策</span></span>
         <span class="set-chev">›</span>
@@ -171,7 +177,8 @@ import { toast } from '@/utils/toast.js'
 import { isAndroidApp, isDesktopApp } from '@/utils/env.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import AppIcon from '@/design/AppIcon.vue'
-import { applyTheme, themeState } from '@/design/theme.js'
+import { applyTheme, themeState, THEMES } from '@/design/theme.js'
+import { openExternal } from '@/utils/openExternal.js'
 import pkg from '../../package.json'
 
 export default {
@@ -199,17 +206,15 @@ export default {
       // 关于：版本号取自 package.json，不硬编码
       version: pkg.version,
       checkingUpdate: false,
+      // 最新版简介：读 /changelog.xml 第一项的标题 + 描述（一句话），读不到就只显示当前版本
+      latestSummary: '',
     }
   },
   computed: {
     currentTheme() { return themeState.id },
     themeOptions() {
-      // 应用内只提供暖纸——不是漏了选项：App.vue 有应用层主题守卫，
-      // 在 /zhiyu/* 里手动切星空/蓝天/简约会被守卫立刻拉回暖纸，列出来就是假选项。
-      // 真要恢复多主题切换，得先改 App.vue 的守卫（另开一轮），这里如实说明原因。
-      return [
-        { id: 'paper', label: '暖纸' },
-      ]
+      // 四个主题全在设置页里切换（2026-11-30：顶栏主题下拉已删，守卫不再拉回暖纸）
+      return THEMES.map((t) => ({ id: t.id, label: t.short }))
     },
     // 检查更新：桌面与安卓都有（window.desktop 在两端都被注入），网页没有更新机制。
     // 安卓走 HTTPS version.json + 更新弹窗；桌面走 window.desktop.checkUpdate（读 HTTP 直连 IP 的 version.json）。
@@ -220,9 +225,10 @@ export default {
     // 手机会被误判成桌面，通用（开机自启动）就显示出来了（yao 2026-11-30 反馈）。
     // 真桌面端 UA 含 Electron，安卓 UA 是 zhiyu/x.x.x，用 isDesktopApp() 区分。
     this.isDesktop = isDesktopApp()
-    if (this.isDesktop && window.desktop.getAutoLaunch) {
+    if (this.isDesktop && window.desktop?.getAutoLaunch) {
       try { this.autoLaunch = await window.desktop.getAutoLaunch() } catch (e) { /* 忽略 */ }
     }
+    this.loadLatestSummary()
   },
   created() {
     this.auth = useAuthStore()
@@ -251,6 +257,21 @@ export default {
     setTheme(id) {
       if (id !== themeState.id) applyTheme(id)
     },
+    // 最新版简介：读 /changelog.xml 第一项（标题 + 描述），只取一句话；失败就留空（模板 fallback 显示当前版本）
+    async loadLatestSummary() {
+      try {
+        const r = await fetch('/changelog.xml', { cache: 'no-store' })
+        if (!r.ok) return
+        const xml = new DOMParser().parseFromString(await r.text(), 'text/xml')
+        const item = xml.querySelector('item')
+        if (!item) return
+        const title = (item.querySelector('title')?.textContent || '').replace(/^知屿\s*/, '')
+        const desc = (item.querySelector('description')?.textContent || '').trim()
+        if (title || desc) this.latestSummary = title + (desc ? '：' + desc : '')
+      } catch (e) { /* 忽略，fallback 显示当前版本 */ }
+    },
+    // 知屿官网：系统浏览器打开，不在应用壳内打开官网页
+    openSite() { openExternal('https://www.zhiyur.cn/') },
     async checkUpdate() {
       if (this.checkingUpdate) return
       this.checkingUpdate = true
@@ -531,7 +552,7 @@ export default {
   transition: left .2s;
 }
 .switch.on i { left: 23px; }
-/* 主题三选 */
+/* 主题四选 */
 .theme-pick { display: flex; gap: 18px; flex-shrink: 0; }
 .theme-opt {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
@@ -547,6 +568,7 @@ export default {
 .dot-paper { background: #f5efe2; color: var(--brand-1); box-shadow: inset 0 0 0 2px rgba(154,106,53,.25); }
 .dot-sky { background: #e8f1f8; }
 .dot-starlight { background: #171c2b; }
+.dot-minimal { background: #f8f8f6; }
 .theme-opt.on .theme-dot { box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--brand-1); }
 .theme-label { font-size: 12px; color: var(--text2); }
 .theme-opt.on .theme-label { color: var(--text1); font-weight: 700; }

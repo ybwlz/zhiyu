@@ -60,8 +60,9 @@
       <div class="nav-right" :class="{ 'logged-out': !auth.isLogin }">
         <!-- 移动端汉堡菜单 -->
         <button class="nav-burger" data-tip="菜单" data-tip-align="right" @click="menuOpen = !menuOpen">☰</button>
-        <!-- 主题下拉 -->
-        <ThemeDropdown />
+        <!-- 主题下拉：只在官网层保留（官网没有设置页，顶栏是唯一的主题入口）；
+             应用层删掉——主题改在设置页里统一切换（2026-11-30 用户要求） -->
+        <ThemeDropdown v-if="isSiteLayer || !auth.isLogin" />
         <!-- 应用层：消息铃铛/消息；官网层不挂应用角标 -->
         <template v-if="auth.isLogin && !isSiteLayer">
           <router-link to="/zhiyu/messages" class="msg-link" data-tip="消息" data-tip-align="right">
@@ -148,6 +149,7 @@
 
 <script setup>
 import ThemeDropdown from '@/components/ThemeDropdown.vue'
+import { openExternal } from '@/utils/openExternal.js'
 import AppIcon from '@/design/AppIcon.vue'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -162,7 +164,9 @@ const router = useRouter()
 const siteDialog = ref(false)
 const openSite = () => {
   siteDialog.value = false
-  window.open('https://www.zhiyur.cn/', '_blank', 'noopener')
+  // 桌面端必须走 Rust open_external（系统浏览器）：window.open 在 WebView2 里
+  // 静默失败，之前“打开官网”点不动就是这个原因；网页版走新标签页。
+  openExternal('https://www.zhiyur.cn/')
 }
 
 // 导航高亮：vue-router 内置 active 要求 name 相等，带参数子路由（如 /docs/:key）会让父入口（/docs）不亮。

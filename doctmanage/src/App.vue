@@ -1,11 +1,11 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useRoute } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
 import AppShell from '@/shells/app/AppShell.vue'
 import { isAppShell, isAndroidApp } from '@/utils/env.js'
-import { themeState, applyTheme } from '@/design/theme.js'
+import { themeState } from '@/design/theme.js'
 import MobileHeader from '@/shells/mobile/MobileHeader.vue'
 import MobileTabBar from '@/shells/mobile/MobileTabBar.vue'
 import CaptureSheet from '@/components/CaptureSheet.vue'
@@ -122,37 +122,23 @@ const isEditorFull = computed(() => route.path === '/zhiyu/edit' || route.path.s
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
 // 桌面网页版的应用壳：左侧导航（不含总览）；
 // 桌面 Tauri 切左侧栏（审计 §2.3）：灰度开关 localStorage zhiyu-desktop-sidebar，
-//   默认关（先合开关默认关的版本验构建，再小范围开、全量）。
+//   2026-11-30 起默认开（用户定稿：PC 用左侧栏，顶栏只留给官网层）；
+//   想回旧顶栏可把开关设为 'off'。
 //   开关开时：桌面进侧栏（只排除安卓，不再排除整个客户端）；
 //   开关关时：旧行为（客户端一律走顶部 NavBar）。
 //   注意不能直接删 !isAppShell()，否则安卓平板（宽 >900px）也会进侧栏——安卓没有窗口按钮，侧栏顶栏拖拽区无意义。
 const desktopSidebar = (() => {
-  try { return localStorage.getItem('zhiyu-desktop-sidebar') === 'on' } catch (e) { return false }
+  try { return localStorage.getItem('zhiyu-desktop-sidebar') !== 'off' } catch (e) { return true }
 })()
 const isWebAppShell = computed(() => !isPhone.value && !isAiPage.value && !isReader.value && !isMessagesFull.value && !isEditorFull.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
 // 手机顶栏：手机（≤767px）全层显示；平板竖屏 768–900px 的应用层改走左侧栏，不再挂手机顶栏，
 // 但官网层 ≤900px 仍用手机顶栏（NavBar 在 ≤900px 只剩汉堡菜单，官网窄屏仍需 MobileHeader）。
 const showMobileHeader = computed(() => !isAiPage.value && !isReader.value && (isPhone.value || (isMobile.value && !isAppLayer.value)))
 
-// ── 应用层主题守卫：进 /zhiyu/* 自动切暖纸（应用像应用），回官网恢复原主题 ──
-// 只跟路由走：登录直进应用、点 logo 回简报都经过这里；用户在设置里手动换主题
-// 不会被守卫打断（守卫只在进出应用层时触发一次）。
-// 注意：暖纸已是全站默认主题，守卫不得把 paper 当成“应用专属”反向还原成蓝天；
-// themeBeforeApp 就是用户在官网层的真实主题（默认暖纸）。
-let themeBeforeApp = themeState.id
-watch(isAppLayer, (inApp) => {
-  if (inApp) {
-    if (themeState.id !== 'paper') themeBeforeApp = themeState.id
-    applyTheme('paper')
-  } else if (themeState.id === 'paper') {
-    applyTheme(themeBeforeApp)
-  }
-}, { immediate: true })
-// 星空只属于官网：用户在应用内（设置里）手动切了深色/浅色也要拉回暖纸，
-// 否则应用会一直挂着星空背景 + 蓝色主色（新建笔记按钮都变蓝了）。
-watch(() => themeState.id, (id) => {
-  if (isAppLayer.value && id !== 'paper') applyTheme('paper')
-})
+// ── 应用层主题：不强制切暖纸。主题是用户在设置页里显式选的（全站生效），
+// 进出应用层不再自动改主题——2026-11-30 用户要求主题只在设置页里改，
+// 顶栏的主题下拉已删；之前守卫把应用内一切主题都拉回暖纸，设置页的选项是假的。
+// 默认仍是暖纸（theme.js getTheme 无保存记录时返回 paper）。
 const showUninstall = ref(false)
 const uninstPct = ref(0)
 const uninstMsg = ref('准备卸载…')

@@ -265,6 +265,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import AiAvatar from '@/components/AiAvatar.vue'
+import { openExternal } from '@/utils/openExternal.js'
 
 export default {
   name: 'Messages',
@@ -542,7 +543,7 @@ export default {
       if (!c) return ''
       return this.isImageMsg(c) ? '[图片]' : c
     },
-    openImage(url) { window.open(url, '_blank') },
+    openImage(url) { openExternal(url) },
     pickImage() {
       if (this.uploading) return
       const el = this.$refs.imgInput

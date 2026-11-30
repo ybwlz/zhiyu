@@ -19,6 +19,8 @@
 </template>
 
 <script setup>
+import { openExternal } from '@/utils/openExternal.js'
+
 const props = defineProps({
   info: { type: Object, required: true },
   current: { type: String, required: true },
@@ -27,7 +29,8 @@ defineEmits(['close'])
 
 function goUpdate() {
   const url = props.info.apk_url || props.info.url || ''
-  if (url) window.open(url, '_blank')
+  // 桌面端走系统浏览器（window.open 在 WebView2 里静默失败）
+  if (url) openExternal(url)
 }
 </script>
 
