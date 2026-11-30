@@ -4,6 +4,8 @@
 <template>
   <header ref="headerRoot" class="m-header" :class="{ 'is-app': isApp }">
     <div class="mh-left">
+      <!-- 自己主页：汉堡在顶栏最左边，和 AI/消息/铃铛同一行；别的页没有 -->
+      <button v-if="isAppLayer && isOwnProfile" class="mh-burger" type="button" aria-label="打开菜单" @click="openProfileDrawer"><AppIcon name="menu" /></button>
       <!-- 应用层：低调 AI 文字入口；官网层：品牌回首页 -->
       <router-link v-if="isAppLayer" to="/zhiyu/ai" class="mh-ai" aria-label="知屿 AI">AI</router-link>
       <router-link v-else to="/" class="mh-brand">知屿</router-link>
@@ -54,6 +56,7 @@
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
+import AppIcon from '@/design/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { isDesktopApp } from '@/utils/env.js'
 import { computed } from 'vue'
@@ -65,6 +68,16 @@ const router = useRouter()
 // 之前用 isAppShell()（桌面+安卓都真），安卓上根本没有窗口按钮，顶栏右侧白白空出 140px 死区。
 const isApp = isDesktopApp()
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
+// 只在自己主页（/zhiyu/user/:key 且 key 是本人）才在顶栏最左边放汉堡；
+// /zhiyu/user/favorites、/zhiyu/user/stats 是静态路由、params.key 为空，不会误判；别人主页也没有
+const isOwnProfile = computed(() => {
+  if (!auth.isLogin || !auth.user) return false
+  const k = route.params.key
+  if (!k) return false
+  return String(k) === String(auth.user.public_id || '') || String(k) === String(auth.user.id || '')
+})
+// 汉堡点开 Profile 的抽屉：Profile 监听这个全局事件（采集同款写法）
+const openProfileDrawer = () => window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer'))
 
 const bellOpen = ref(false)
 const unread = ref(0)
@@ -162,6 +175,19 @@ watch(() => route.fullPath, () => { bellOpen.value = false })
 }
 /* 桌面客户端：顶部要留出拖拽区（与 WindowControls 共存） */
 .m-header.is-app { padding-right: 140px; }
+
+.mh-left { display: flex; align-items: center; gap: 10px; }
+/* 自己主页的顶栏汉堡：和 AI 胶囊同一行，最左边；触屏点按区垫到 44px */
+.mh-burger {
+  width: 30px; height: 30px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; background: transparent; color: var(--text1); cursor: pointer; padding: 0;
+}
+.mh-burger .app-ic { width: 22px; height: 22px; }
+.mh-burger:active { transform: scale(.92); }
+@media (hover: none) and (pointer: coarse) {
+  .mh-burger { width: 44px; height: 44px; }
+}
 
 .mh-brand {
   font-size: 16px;

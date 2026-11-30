@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
@@ -137,6 +137,10 @@ watch(drawerOpen, (open, _old, onCleanup) => {
   window.addEventListener('keydown', onKey)
   onCleanup(() => window.removeEventListener('keydown', onKey))
 })
+// 顶栏汉堡（MobileHeader，只在自己主页渲染）发全局事件开抽屉；采集同款写法
+const onOpenDrawerEvent = () => { if (isOwnPage.value) openDrawer() }
+onMounted(() => window.addEventListener('zhiyu:open-profile-drawer', onOpenDrawerEvent))
+onUnmounted(() => window.removeEventListener('zhiyu:open-profile-drawer', onOpenDrawerEvent))
 
 // ── 阅读热力图（/api/user/heatmap，90 天逐日秒数；他人主页传 ?uid= 看 TA 的）──
 //    MeStats 的口径原样复用（分钟分档 lv0–4），这里按周排成 GitHub 式月历。
@@ -823,6 +827,15 @@ watch(() => route.params.key, () => {
 .ach-tier-state { margin-left: auto; font-size: 11.5px; color: var(--text2); white-space: nowrap; }
 .ach-detail-next { margin-top: 6px; font-size: 12px; color: var(--text2); }
 @media (max-width: 480px) { .ach-grid { gap: 8px; } .ach-ic { width: 36px; height: 36px; } }
+/* 手机端不做卡片：成就与阅读足迹直接铺在暖纸底上——扁平排布，无底色/边框/圆角；
+   桌面 1440px 保持原样；文件夹书格是书的设计，不动 */
+@media (max-width: 767px) {
+  .ach-card { background: transparent; border: none; border-radius: 0; box-shadow: none; padding: 0; margin-bottom: 0; }
+  .ach-item { background: transparent; border: none; border-radius: 0; box-shadow: none; padding: 10px 2px 8px; }
+  .ach-ic, .ach-item.locked .ach-ic { width: auto; height: auto; background: transparent; }
+  .ach-ic .app-ic { width: 24px; height: 24px; }
+  /* 阅读足迹与头区汉堡的覆写在 .heat-card 基样式之后（文件后半段），见该处 */
+}
 .bio { color: var(--text2); font-size: 14px; margin: 4px 0; }
 .interests { color: var(--text2); font-size: 13px; margin: 4px 0; display: flex; align-items: center; gap: 5px; }
 .interests .app-ic { width: 14px; height: 14px; }
@@ -1045,6 +1058,12 @@ span.hstat { cursor: default; }
 
 /* ══ 阅读足迹（热力图重做）：按周排的月历格子 + 铜色深浅 + 月份标签 + 图例 ══ */
 .heat-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 16px 18px; }
+/* 手机端不做卡片（续）：阅读足迹同成就一样铺平；汉堡已进顶栏，头区原位置手机端隐藏。
+   注意：这两条基样式在文件后半段，覆写必须放在它们之后（与成就那段分开放），否则会被基样式盖掉 */
+@media (max-width: 767px) {
+  .heat-card { background: transparent; border: none; border-radius: 0; box-shadow: none; padding: 0; }
+  .hero-burger { display: none; }
+}
 .heat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .heat-title { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--text1); }
 .heat-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
