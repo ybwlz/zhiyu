@@ -64,6 +64,9 @@
             class="ai-msg"
             :class="m.role"
           >
+            <!-- 思考中：只要流式回答还没出正文，就只显示简洁的“正在思考…”；思考内容不逐字裸露，
+                 回答完才收到折叠区里默认合上（无论后端给不给 reasoning 帧，等待首字时也是这个状态） -->
+            <div v-if="m.stream && !m.content" class="ai-thinking"><span class="ai-thinking-ico"><AppIcon name="sparkles" /></span>正在思考…</div>
             <div v-if="m.reasoning" class="ai-reasoning">
               <button type="button" class="ai-reasoning-toggle" @click="m.reasoningOpen = !m.reasoningOpen">
                 <span class="ai-reasoning-dot"><AppIcon name="sparkles" /></span>
@@ -82,6 +85,10 @@
                 <div v-if="t.open" class="ai-tool-detail">{{ t.detail }}</div>
               </div>
             </div>
+            <!-- 用户消息带的图片（批次12-任务5）：气泡里直接显示缩略图；只在内存里，落盘/同步时剥离（见 sanitizeMessages） -->
+            <div v-if="m.role === 'user' && m.images && m.images.length" class="ai-user-imgs">
+              <img v-for="(src, si) in m.images" :key="si" :src="src" alt="图片" />
+            </div>
             <div class="ai-answer" v-if="m.html" v-html="m.content"></div>
             <div class="ai-user-q" v-else-if="m.role === 'user'">{{ m.content }}</div>
             <div class="ai-answer" v-else-if="m.content && !m.stream" v-html="renderMd(m.content)"></div>
@@ -95,9 +102,6 @@
               <button class="ai-op" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重新生成</button>
               <button class="ai-op" type="button" :class="{ liked: m.liked }" @click="m.liked = !m.liked"><AppIcon name="like" /> {{ m.liked ? '已赞' : '点赞' }}</button>
             </div>
-          </div>
-          <div v-if="thinking && !messages.some(m => m.stream && (m.content || m.reasoning))" class="ai-msg assistant">
-            <div class="ai-typing"><i></i><i></i><i></i></div>
           </div>
         </div>
 
@@ -139,7 +143,17 @@
           </template>
         </div>
 
+        <!-- 待发送图片预览（批次12-任务5）：选图后缩略图，可逐张移除；最多 3 张 -->
+        <div v-if="pendingImages.length" class="ai-pending-imgs">
+          <span v-for="(p, i) in pendingImages" :key="i" class="ai-pending-thumb">
+            <img :src="p.dataUrl" alt="图片" />
+            <button type="button" class="ai-pending-x" aria-label="移除图片" @click="removePendingImage(i)">✕</button>
+          </span>
+          <span class="ai-pending-hint">{{ pendingImages.length }}/3 张</span>
+        </div>
+
         <footer class="ai-footer">
+          <button class="ai-img-btn" type="button" data-tip="上传图片" :disabled="thinking" @click="pickImages"><AppIcon name="image" /></button>
           <input
             v-model="input"
             class="ai-input"
@@ -147,8 +161,9 @@
             :placeholder="ai.placeholder"
             @keyup.enter="send"
           />
-          <button class="ai-send" type="button" :disabled="!input.trim() || thinking" @click="send">发送</button>
+          <button class="ai-send" type="button" :disabled="(!input.trim() && !pendingImages.length) || thinking" @click="send">发送</button>
         </footer>
+        <input ref="imgInputRef" type="file" accept="image/*" multiple hidden @change="onImagesPicked" />
         </div><!-- /.ai-chat -->
       </div>
     </Transition>
@@ -187,7 +202,7 @@ async function loadSuggestCards() {
   } catch (e) { /* 忽略，回退到配置里的静态建议 */ }
 }
 // 整页模式（移动端 /ai）：挂载即拉推荐卡片 + 当前笔记标题（快捷问题用）
-onMounted(() => { if (props.fullPage) { loadSuggestCards(); loadCurrentNoteTitle() } })
+onMounted(() => { if (props.fullPage) { loadSuggestCards(); loadCurrentNoteTitle(); syncFromServer() } })
 
 // 缩略图取不到（本地库没同步该图片等）→ 直接移除，别在卡片里留一块空白
 const onThumbError = (e) => {
@@ -212,6 +227,8 @@ if (typeof window !== 'undefined') {
     if (open.value && !suggestCards.value.length) loadSuggestCards()
     // 打开时刷新当前笔记标题（快捷问题按上下文生成）
     if (open.value) loadCurrentNoteTitle()
+    // 打开时刷新会话列表（别的浏览器改过也能看到）
+    if (open.value) syncFromServer()
     // 打开时若还没有对话，把欢迎语换成当前页面的
     if (open.value && !(messages.value && messages.value.some(m => m.role === 'user'))) {
       setMessages([{ role: 'assistant', content: welcomeMsg() }])
@@ -235,6 +252,40 @@ const pageInfo = computed(() => {
 const ai = kbConfig.ai
 const input = ref('')
 const thinking = ref(false)
+
+// ── 图片上传（批次12-任务5）：输入框旁回形针/图片按钮，选图后缩略图预览、可移除；
+// 发送时以 base64 dataURL 放进 JSON 的 image（1 张）/ images（多张）字段随问题一起发 /api/ai/chat。
+// 后端约定：最多 3 张，单个 dataURL 上限 8MB 字符（约 6MB 图）。
+const MAX_AI_IMAGES = 3
+const MAX_AI_IMAGE_CHARS = 8 * 1024 * 1024
+const pendingImages = ref([]) // [{ dataUrl, name }]
+const imgInputRef = ref(null)
+const pickImages = () => {
+  if (!thinking.value && imgInputRef.value) imgInputRef.value.click()
+}
+const removePendingImage = (i) => { pendingImages.value.splice(i, 1) }
+const readAsDataURL = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader()
+  r.onload = () => resolve(r.result)
+  r.onerror = () => reject(new Error('读取图片失败'))
+  r.readAsDataURL(file)
+})
+const onImagesPicked = async (e) => {
+  const files = [...(e.target.files || [])]
+  e.target.value = ''
+  for (const file of files) {
+    if (pendingImages.value.length >= MAX_AI_IMAGES) { ElMessage.warning('一次最多发 3 张图片'); break }
+    if (!file.type.startsWith('image/')) { ElMessage.error('请选择图片文件'); continue }
+    try {
+      const dataUrl = await readAsDataURL(file)
+      if (typeof dataUrl !== 'string' || dataUrl.length > MAX_AI_IMAGE_CHARS) {
+        ElMessage.error('图片「' + file.name + '」太大了（单张上限约 6MB），请压缩后重试')
+        continue
+      }
+      pendingImages.value.push({ dataUrl, name: file.name })
+    } catch (err) { ElMessage.error('读取图片失败：' + file.name) }
+  }
+}
 const msgBoxRef = ref(null)
 const quota = ref(null) // {used, quota}
 
@@ -276,23 +327,42 @@ const messages = ref([
   { role: 'assistant', content: welcomeMsg() },
 ])
 
-// ── 历史会话（P1-16）：localStorage 持久化；新建/切换/删除，切换后恢复当时的消息记录 ──
+// ── 历史会话：服务端存（/api/ai/sessions），localStorage 只作缓存/兜底 ──
+// 服务端是唯一真源：打开面板拉列表、点进会话拉详情；新建/改动/删除同步调 POST/PUT/DELETE。
+// 服务端拉不到（离线/接口异常）时用本地缓存顶着，恢复后以服务端为准。
+// 本地旧会话（localStorage 里的 s_ 开头 id）首次加载时一次性迁上服务端，成功后写迁移标记键。
 const SESSIONS_KEY = 'zhiyu_ai_sessions_v1'
+const MIGRATED_KEY = 'zhiyu_ai_sessions_migrated_v1'
 const genSessionId = () => 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
+// 服务端 id 是数字，本地临时的才是 's_...' 字符串
+const isServerId = (id) => typeof id === 'number'
 const sessions = ref([])
 const currentSessionId = ref(null)
 // 整页宽屏默认展开左栏（AiPage 传 sessionsDefaultOpen）；浮窗/窄屏默认收起抽屉
 const sessionsOpen = ref(props.sessionsDefaultOpen && typeof window !== 'undefined' && window.innerWidth >= 900)
 const currentSession = computed(() => sessions.value.find((s) => s.id === currentSessionId.value) || null)
 const sortedSessions = computed(() => [...sessions.value].sort((a, b) => b.updatedAt - a.updatedAt))
-// 存盘前去掉瞬时字段（流式标记、复制提示），工具调用默认收起
+// 存盘前去掉瞬时字段（流式标记、复制提示），工具调用默认收起，思考过程默认合上；
+// base64 图片只留在内存气泡里，不进 localStorage/服务端（单张可达 8MB 字符，写盘会爆 quota）
 const sanitizeMessages = (list) => (list || []).map((m) => {
   const c = { ...m }
   delete c.stream
   delete c.copied
+  delete c.images
+  c.reasoningOpen = false
   if (c.tools) c.tools = c.tools.map((t) => ({ ...t, open: false }))
   return c
 })
+// 发给服务端的消息体：只保留 role/content/reasoning 三个字段
+const serverMessages = (list) => sanitizeMessages(list)
+  .filter((m) => m.role === 'user' || m.role === 'assistant')
+  .map((m) => ({ role: m.role, content: m.content || '', reasoning: m.reasoning || undefined }))
+// 服务端 updated_at 是 'YYYY-MM-DD HH:mm:ss' 字符串（CAST AS CHAR），转本地毫秒
+const parseServerTime = (v) => {
+  if (typeof v === 'number') return v
+  const t = Date.parse(String(v || '').replace(' ', 'T'))
+  return Number.isFinite(t) ? t : Date.now()
+}
 let persistTimer = null
 const schedulePersist = () => {
   if (persistTimer) return
@@ -323,28 +393,186 @@ const setMessages = (arr) => {
   const s = currentSession.value
   if (s) s.messages = arr
 }
+
+// ── 服务端同步：本地会话首次落盘用 POST（拿回服务端 id），之后改动用 PUT（防抖） ──
+let serverSyncTimer = null
+const scheduleServerSync = () => {
+  if (serverSyncTimer) return
+  serverSyncTimer = setTimeout(() => { serverSyncTimer = null; syncCurrentSession() }, 1200)
+}
+const syncCurrentSession = async () => {
+  const s = currentSession.value
+  if (!s || !localStorage.getItem('kb_token')) return
+  // 只有用户说过话的会话才值得建到服务端（纯欢迎语的空会话不同步）
+  if (!(s.messages || []).some((m) => m.role === 'user')) return
+  await syncSessionToServer(s)
+}
+const syncSessionToServer = async (s) => {
+  try {
+    if (isServerId(s.id)) {
+      await api.put('/ai/sessions/' + s.id, { title: s.title, messages: serverMessages(s.messages) })
+    } else {
+      const res = await api.post('/ai/sessions', { title: s.title, messages: serverMessages(s.messages) })
+      const newId = res.data && res.data.id
+      if (typeof newId === 'number') {
+        const wasCurrent = s.id === currentSessionId.value
+        s.id = newId
+        s._server = true
+        s._loaded = true
+        if (wasCurrent) currentSessionId.value = newId
+        persistSessions()
+      }
+    }
+  } catch (e) { /* 同步失败不打扰用户：本地缓存还在，下次改动再试 */ }
+}
+
+// ── 从服务端拉列表 + 一次性迁移本地旧会话 ──
+const readLocalSessions = () => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(SESSIONS_KEY) || 'null')
+    if (stored && Array.isArray(stored.sessions)) return stored
+  } catch (e) {}
+  return null
+}
+// 返回 Map<本地旧 id, 服务端新 id>（null = 服务端已有重复，丢弃本地副本）
+const migrateLocalSessions = async (serverList) => {
+  const idMap = new Map()
+  if (localStorage.getItem(MIGRATED_KEY)) return idMap
+  const stored = readLocalSessions()
+  if (!stored) { localStorage.setItem(MIGRATED_KEY, '1'); return idMap }
+  const pending = stored.sessions.filter((s) => !isServerId(s.id) && (s.messages || []).some((m) => m.role === 'user'))
+  let allOk = true
+  for (const s of pending) {
+    // 已在服务端（同标题 + 同消息数，多半是上次迁移成功后没来得及写标记）→ 跳过，不重复建
+    const msgCount = sanitizeMessages(s.messages).filter((m) => m.role === 'user' || m.role === 'assistant').length
+    const dup = serverList.some((sv) => sv.title === s.title && Number(sv.message_count) === msgCount)
+    if (dup) { idMap.set(s.id, null); continue }
+    try {
+      const res = await api.post('/ai/sessions', { title: s.title || '新会话', messages: serverMessages(s.messages) })
+      if (typeof res.data?.id === 'number') idMap.set(s.id, res.data.id)
+      else allOk = false
+    } catch (e) { allOk = false }
+  }
+  if (allOk) {
+    try { localStorage.removeItem(SESSIONS_KEY) } catch (e) {}
+    localStorage.setItem(MIGRATED_KEY, '1')
+  }
+  return idMap
+}
+// 点进服务端会话时拉详情（列表接口不带消息）
+const loadSessionDetail = async (s) => {
+  if (!isServerId(s.id) || s._loaded) return
+  try {
+    const res = await api.get('/ai/sessions/' + s.id)
+    const msgs = (res.data?.messages || []).map((m) => ({ role: m.role, content: m.content || '', reasoning: m.reasoning || '', reasoningOpen: false }))
+    s.messages = msgs.length ? msgs : [{ role: 'assistant', content: welcomeMsg() }]
+    s._loaded = true
+    if (s.id === currentSessionId.value) messages.value = s.messages
+  } catch (e) { /* 拉不到详情就用本地缓存顶着 */ }
+}
+// ── 服务端拉取 + 迁移：跨实例共享，只跑一份（不碰任何实例状态） ──
+// 同一页面可能短暂挂两个 AIAssistant 实例（路由 /ai → /zhiyu/ai 跳转瞬间，App.vue 的浮窗实例
+// 先挂载、随即卸载，AiPage 的整页实例后挂载），各实例闭包里的守卫互不相通，并发跑会在服务端
+// 造出重复会话。所以“拉取 + 迁移”只跑一份（window 级共享 promise），各实例拿到同一份
+// { serverList, idMap } 后，各自把结果应用到自己的 sessions 上（见下面的 syncFromServer）。
+const fetchServerState = () => {
+  const g = window.__zhiyuAiSync || (window.__zhiyuAiSync = {})
+  if (!g.promise) g.promise = doFetchServerState().finally(() => { g.promise = null })
+  return g.promise
+}
+const doFetchServerState = async () => {
+  let serverList = (await api.get('/ai/sessions')).data?.sessions || []
+  // 首次：把本地旧会话迁上服务端（只跑一次，成功后写标记键）
+  const idMap = await migrateLocalSessions(serverList)
+  if ([...idMap.values()].some((v) => typeof v === 'number')) {
+    try { serverList = (await api.get('/ai/sessions')).data?.sessions || serverList } catch (e) {}
+  }
+  return { serverList, idMap }
+}
+// 把服务端状态应用到本实例：以服务端列表为准重建自己的 sessions（每个实例各自跑一遍）
+let syncPromise = null
+const syncFromServer = () => {
+  if (!localStorage.getItem('kb_token')) return Promise.resolve()
+  if (!syncPromise) syncPromise = applyServerState().finally(() => { syncPromise = null })
+  return syncPromise
+}
+const applyServerState = async () => {
+  try {
+    const { serverList, idMap } = await fetchServerState()
+    // 刚迁上去的本地会话：内存里的消息要带到服务端新 id 那条上
+    const byId = new Map(sessions.value.map((s) => [s.id, s]))
+    const migratedMsgs = new Map()
+    for (const [oldId, newId] of idMap) {
+      if (typeof newId === 'number' && byId.get(oldId)) migratedMsgs.set(newId, byId.get(oldId).messages)
+    }
+    // 以服务端列表为准重建；内存里已有消息的会话保留消息数组（与 messages.value 保持同一引用，
+    // 避免详情拉取失败时双数组脱节丢消息）；但 _loaded 只认刚迁移上来的——其余点进/打开时
+    // 都要拉一次详情，避免缓存里的旧消息盖住别的浏览器新发的
+    const next = serverList.map((sv) => {
+      const old = byId.get(sv.id)
+      const carried = migratedMsgs.get(sv.id)
+      return {
+        id: sv.id, title: sv.title || '新会话',
+        createdAt: parseServerTime(sv.updated_at), updatedAt: parseServerTime(sv.updated_at),
+        messages: old ? old.messages : (carried || []), _server: true, _loaded: !!carried,
+      }
+    })
+    // 本地独占会话（还没迁上去的）追加在后面，丢了就不可恢复
+    for (const s of sessions.value) {
+      if (isServerId(s.id)) continue
+      if (idMap.has(s.id)) continue // 已迁（服务端列表里已有）或服务端已有重复
+      next.push(s)
+    }
+    // 当前会话若是刚迁上去的本地会话，切到服务端新 id
+    if (idMap.has(currentSessionId.value) && idMap.get(currentSessionId.value)) {
+      currentSessionId.value = idMap.get(currentSessionId.value)
+    }
+    sessions.value = next
+    if (!sessions.value.length) {
+      const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
+      sessions.value = [s]
+      currentSessionId.value = s.id
+    } else if (!currentSession.value) {
+      currentSessionId.value = sessions.value[0].id
+      messages.value = currentSession.value.messages
+    }
+    // 当前会话以服务端详情为准刷新一次（别的浏览器改过也能看到）
+    if (currentSession.value && isServerId(currentSession.value.id)) {
+      await loadSessionDetail(currentSession.value)
+      scrollToBottom()
+    }
+    persistSessions()
+  } catch (e) { /* 服务端拉不到：本地缓存兜底，不动现有会话 */ }
+}
 const loadSessions = () => {
   let stored = null
   try { stored = JSON.parse(localStorage.getItem(SESSIONS_KEY) || 'null') } catch (e) {}
   if (stored && Array.isArray(stored.sessions) && stored.sessions.length) {
-    sessions.value = stored.sessions
+    // 缓存里的消息直接可用（_loaded=true）；思考过程重进默认合上
+    sessions.value = stored.sessions.map((s) => ({
+      ...s, _server: isServerId(s.id), _loaded: true,
+      messages: (s.messages || []).map((m) => ({ ...m, reasoningOpen: false, stream: false })),
+    }))
     currentSessionId.value = stored.sessions.some((s) => s.id === stored.currentId) ? stored.currentId : stored.sessions[0].id
     messages.value = currentSession.value.messages
   } else {
-    const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value }
+    const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
     sessions.value = [s]
     currentSessionId.value = s.id
   }
 }
 loadSessions()
+// 先读本地缓存秒开，再以后台同步服务端为准（失败也不影响使用）
+syncFromServer()
 
-// 消息变化 → 更新会话标题/时间并持久化（防抖，流式输出时不逐字写盘）
+// 消息变化 → 更新会话标题/时间并持久化（防抖，流式输出时不逐字写盘）；同时防抖同步到服务端
 watch(messages, () => {
   const s = currentSession.value
   if (!s) return
   s.updatedAt = Date.now()
   updateSessionTitle(s)
   schedulePersist()
+  scheduleServerSync()
 }, { deep: true })
 
 // 切换页面：保留对话（上下文延续），不再显示提示；AI 每轮请求都带当前页面信息，能感知跳转
@@ -416,6 +644,8 @@ const clearChat = () => {
   }).then(() => {
     setMessages([{ role: 'assistant', content: welcomeMsg() }])
     input.value = ''
+    // 显式把清空后的状态同步到服务端（无用户消息的会话平时不同步，这里必须推一次，否则重进还会看到旧消息）
+    if (currentSession.value) syncSessionToServer(currentSession.value)
     ElMessage.success('对话已清空')
   }).catch(() => {})
 }
@@ -437,17 +667,35 @@ const fmtTime = (ts) => {
   if (d.toDateString() === yest.toDateString()) return '昨天 ' + hm
   return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + hm
 }
-const createSession = () => {
+const createSession = async () => {
   if (thinking.value) return
-  const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }] }
+  const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }], _server: false, _loaded: true }
   sessions.value.unshift(s)
   switchSession(s.id)
+  // 先在服务端占位，拿到服务端 id；失败则保持本地态，首条消息发出时再建
+  if (localStorage.getItem('kb_token')) {
+    try {
+      const res = await api.post('/ai/sessions', { title: '新会话', messages: [] })
+      if (typeof res.data?.id === 'number') {
+        const wasCurrent = s.id === currentSessionId.value
+        s.id = res.data.id
+        s._server = true
+        if (wasCurrent) currentSessionId.value = res.data.id
+        persistSessions()
+      }
+    } catch (e) {}
+  }
 }
-const switchSession = (id) => {
+const switchSession = async (id) => {
   if (thinking.value || id === currentSessionId.value) return
   currentSessionId.value = id
   const s = currentSession.value
-  if (s) { messages.value = s.messages; scrollToBottom() }
+  if (s) {
+    // 服务端会话首次点进才拉详情（列表接口不带消息）
+    if (isServerId(s.id) && !s._loaded) await loadSessionDetail(s)
+    messages.value = s.messages
+    scrollToBottom()
+  }
   // 抽屉模式切完就收起；整页宽屏的常驻左栏保持展开
   if (!(props.fullPage && window.innerWidth >= 900)) sessionsOpen.value = false
   schedulePersist()
@@ -456,19 +704,24 @@ const deleteSession = (id) => {
   if (thinking.value) return
   ElMessageBox.confirm('确定删除这个会话吗？删除后无法恢复。', '删除会话', {
     confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning',
-  }).then(() => {
+  }).then(async () => {
     const idx = sessions.value.findIndex((s) => s.id === id)
     if (idx < 0) return
     const wasCurrent = id === currentSessionId.value
+    // 服务端也删掉（失败也不拦本地删除，服务端 404 视为已删）
+    if (isServerId(id)) {
+      try { await api.delete('/ai/sessions/' + id) } catch (e) {}
+    }
     sessions.value.splice(idx, 1)
     if (!sessions.value.length) {
-      const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }] }
+      const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }], _server: false, _loaded: true }
       sessions.value = [s]
       currentSessionId.value = s.id
       messages.value = s.messages
     } else if (wasCurrent) {
       const next = sessions.value[Math.max(0, idx - 1)]
       currentSessionId.value = next.id
+      if (isServerId(next.id) && !next._loaded) await loadSessionDetail(next)
       messages.value = next.messages
       scrollToBottom()
     }
@@ -495,22 +748,27 @@ const pushAssistant = (html) => {
 
 const send = async () => {
   const text = input.value.trim()
-  if (!text || thinking.value) return
+  const imgs = pendingImages.value.map((p) => p.dataUrl)
+  if ((!text && !imgs.length) || thinking.value) return
   if (!auth.isLogin) {
     ElMessage.warning('请先登录使用 AI 助手')
     router.push('/login')
     return
   }
-  messages.value.push({ role: 'user', content: text })
+  // 只发图不写字：问题用后端同样的默认文案，气泡里同时显示图片
+  const q = text || '请描述这张图片的内容'
+  messages.value.push({ role: 'user', content: q, images: imgs.length ? imgs : undefined })
   input.value = ''
-  askQuestion(text)
+  pendingImages.value = []
+  askQuestion(q, imgs)
 }
 
 // 流式提问（send 与“重新生成”共用）：用户消息已入队，这里只发请求并逐字呈现回答
-const askQuestion = async (text) => {
+const askQuestion = async (text, images = []) => {
   thinking.value = true
   scrollToBottom()
-  // 流式回答（打字机）：reasoning（思考）+ content 都实时累加，气泡不提前空显示
+  // 流式回答（打字机）：content 实时逐字累加；reasoning 只在后台累积，流结束才一次性放进折叠区（默认合上），
+  // 思考中界面上只显示“正在思考…”（流式消息还没出正文时），不逐字裸露思考内容
   const assistantMsg = reactive({ role: 'assistant', content: '', reasoning: '', stream: true, actions: [], reasoningOpen: false, tools: [] })
   messages.value.push(assistantMsg)
   scrollToBottom()
@@ -538,26 +796,8 @@ const askQuestion = async (text) => {
       }
     }, 16)
   }
-  // 思考过程打字机（与正文一致：把 reasoning 也逐字输出，避免整批 reasoning 一次性出现）
+  // 思考过程只在后台累积（不打字机、不渲染），流结束才一次性交给 reasoning 折叠区
   let reasoningBuf = ''
-  let reasoningTimer = null
-  const flushReasoning = () => {
-    if (reasoningTimer) { clearInterval(reasoningTimer); reasoningTimer = null }
-    if (reasoningBuf) { assistantMsg.reasoning += reasoningBuf; reasoningBuf = '' }
-  }
-  const startReasoningType = () => {
-    if (reasoningTimer) return
-    reasoningTimer = setInterval(() => {
-      if (reasoningBuf) {
-        assistantMsg.reasoning += reasoningBuf.slice(0, 1)
-        reasoningBuf = reasoningBuf.slice(1)
-        scrollToBottom()
-      } else {
-        clearInterval(reasoningTimer)
-        reasoningTimer = null
-      }
-    }, 16)
-  }
   let ctxNotes = []
   let aiChanged = false
   try {
@@ -576,6 +816,8 @@ const askQuestion = async (text) => {
       body: JSON.stringify({
         question: text,
         stream: true,
+        // 图片走 JSON（优先，不用 multipart）：1 张用 image，2-3 张用 images 数组
+        ...(images.length === 1 ? { image: images[0] } : images.length > 1 ? { images } : {}),
         page: pageInfo.value.kind,
         note_id: pageInfo.value.note_id || undefined,
         note_slug: pageInfo.value.note_slug || undefined,
@@ -588,6 +830,7 @@ const askQuestion = async (text) => {
       const err = await resp.json().catch(() => ({}))
       if (resp.status === 402) assistantMsg.content = '免费额度已用完，可去知屿币商城兑换 AI 次数'
       else if (resp.status === 401) assistantMsg.content = '请先登录后使用 AI 助手。'
+      else if (resp.status === 503) assistantMsg.content = 'AI 服务未配置：本地没有配置 DeepSeek key，图片识别和问答暂不可用，请稍后再试。'
       else assistantMsg.content = 'AI 服务暂时不可用：' + (err.error || '网络异常')
       assistantMsg.stream = false
       scrollToBottom()
@@ -609,10 +852,8 @@ const askQuestion = async (text) => {
           try {
             const obj = JSON.parse(raw)
             if (obj.reasoning) {
-              // 思考过程逐字打字机（与正文一致）
+              // 思考内容只进后台缓冲，不渲染、不打字机
               reasoningBuf += obj.reasoning
-              assistantMsg.reasoningOpen = true
-              startReasoningType()
             } else if (obj.delta) {
               typeBuf += obj.delta
               startType()
@@ -645,14 +886,14 @@ const askQuestion = async (text) => {
           } catch (e) { /* 忽略坏帧 */ }
         }
       }
-      // 流结束：不一次性补齐（否则整批 delta 在一次 read 到达时会被 flushType 瞬间倒出，打字机失效）。
-      // 等逐字定时器把残余 typeBuf 输出完（打字机自然收尾），超时/异常才兜底补齐，保证 content 完整。
+      // 流结束：等正文打字机把残余 typeBuf 输出完（自然收尾），超时/异常才兜底补齐，保证 content 完整。
+      // 思考内容此时才一次性交给 reasoning 折叠区（默认合上，reasoningOpen 保持 false）
       const tWait0 = Date.now()
-      while ((typeBuf || reasoningBuf) && Date.now() - tWait0 < 10000) {
+      while (typeBuf && Date.now() - tWait0 < 10000) {
         await new Promise(r => setTimeout(r, 20))
       }
       flushType()
-      flushReasoning()
+      if (reasoningBuf) { assistantMsg.reasoning = reasoningBuf; reasoningBuf = '' }
       assistantMsg.stream = false
       // 思考识别：DeepSeek-chat 的思考是 content 开头的叙述段（无 reasoning_content 字段），
       // 把开头「我来/我先/根据/用户要求/需要/好的/接下来/这是插入…」等思考口吻的段落挪进 reasoning 折叠框
@@ -754,6 +995,7 @@ const askQuestion = async (text) => {
     }
   } catch (e) {
     flushType()
+    if (reasoningBuf) { assistantMsg.reasoning = reasoningBuf; reasoningBuf = '' }
     assistantMsg.content = '网络异常，AI 回答中断：' + e.message
     assistantMsg.stream = false
     scrollToBottom()
@@ -890,16 +1132,31 @@ const runAction = async (act) => {
   if (act.type === 'save-note') {
     // 剥离 AI 回复中的对话性叙述（"我注意到…你看要不要…回复「新建」即可"），只存真正的正文
     let text = (msg?.content || '').replace(/^```(?:markdown)?\s*/m, '').replace(/\s*```$/, '').trim()
-    text = text
+    // 先补一个换行再剥离：剥离规则要求行尾有换行，而正文进这里前已被 trim，最后一行没有换行——
+    // 否则结尾那句客套话（如“你可以选择继续或者重来”）永远剥不掉，会跟着存进笔记
+    text = (text + '\n')
       .replace(/^(我(?:注意到|查看|看了|发现)|根据|你(?:提到|说|想要)|这是(?:给|在)[^\n]*)[^\n]*\n+/g, '')
       .replace(/(?:你看|你觉得|你想|要不要|是否要|回复「|请(?:告诉|回复|选择)|你可以选择|需要我)[^\n]*\n+/g, '')
       .replace(/^\s*(新建|确定|还是|或者|告诉|请回复)[：:][^\n]*\n+/g, '')
       .trim()
-    // 标题：取正文第一个 Markdown 标题行；没有则用正文首行
-    const title = (text.match(/^#\s+(.+)$/m) || [])[1]?.trim() || text.split('\n').find(l => l.trim())?.slice(0, 20) || 'AI 笔记'
+    // 标题优先级：① 正在总结/来源笔记的标题（在读/在编某篇笔记时用它，如“总结《三角函数》的要点”就存成《三角函数》，而不是“AI 笔记”）；
+    // ② 正文第一个 Markdown 标题行；③ 剥离对话性叙述后的正文首句；④ 剥离后为空时用剥离前的原文首句；
+    // ⑤ 实在都没有才用用户的问题当标题。永远不用“AI 笔记”这种无意义名字，也绝不发空标题。
+    const firstLine = (t) => String(t || '').split('\n').find((l) => l.trim())?.trim() || ''
+    const cleanTitle = (t) => String(t || '')
+      .replace(/^#{1,6}\s+/, '').replace(/[*_`]+/g, '').replace(/^\d+[.、]\s*/, '')
+      .replace(/[：:。.!！?？、，,；;]+$/g, '').trim()
+    const lastUser = [...messages.value].reverse().find((m) => m.role === 'user')
+    let title = cleanTitle(currentNoteTitle.value || editorTitle.value)
+    if (!title) title = cleanTitle((text.match(/^#{1,6}\s+(.+)$/m) || [])[1])
+    if (!title) title = cleanTitle(firstLine(text)).slice(0, 30)
+    if (!title) title = cleanTitle(firstLine(msg?.content)).slice(0, 30)
+    if (!title) title = cleanTitle(lastUser?.content).slice(0, 30)
     try {
-      const res = await api.post('/docs', { type: 'AI 笔记', title: title.slice(0, 50), content: text || (msg?.content || ''), visibility: 'private' })
-      ElMessage.success('已保存到书房')
+      // 存为真笔记（AI 专用入口 /api/ai/save-note）：在 docs 表里建一条真正的私密笔记。
+      // 确认机制保留：只有用户点了「存为笔记」才调接口，AI 不会自动存；点一次存一篇。
+      const res = await api.post('/ai/save-note', { title: title.slice(0, 50), content: text || (msg?.content || '') })
+      ElMessage.success('已保存为笔记，可在书房查看')
       router.push('/zhiyu/edit/' + res.data.id)
     } catch (e) { ElMessage.error(e.response?.data?.error || '保存失败') }
     return
@@ -1120,6 +1377,18 @@ watch(open, (v) => {
 /* 流式中的纯文本：与正文同款排版（不再是等宽字体） */
 .ai-answer.ai-streaming { white-space: pre-wrap; }
 
+/* 思考中：简洁的“正在思考…”状态（思考内容不裸露） */
+.ai-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  color: var(--text2);
+  font-size: 12.5px;
+}
+.ai-thinking-ico { display: inline-flex; color: var(--brand-1); animation: think-pulse 1.4s ease-in-out infinite; }
+.ai-thinking-ico .app-ic { width: 14px; height: 14px; }
+@keyframes think-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 /* 思考过程：细线 + 小字，不再是虚线圆角框 */
 .ai-reasoning {
   width: 100%;
@@ -1168,11 +1437,6 @@ watch(open, (v) => {
   font-size: 12px; line-height: 1.65; white-space: pre-wrap; word-break: break-word;
   max-height: 160px; overflow-y: auto;
 }
-@keyframes typing {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
-  30% { transform: translateY(-5px); opacity: 1; }
-}
-
 /* 快捷操作：纸面描边小钮（无渐变） */
 .ai-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .ai-act {
@@ -1184,16 +1448,6 @@ watch(open, (v) => {
 }
 .ai-act .app-ic { width: 14px; height: 14px; }
 .ai-act:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
-/* 思考中：三个点，无气泡底 */
-.ai-typing { display: flex; gap: 5px; align-items: center; padding: 4px 0; }
-.ai-typing i {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: var(--text2);
-  animation: typing 1.2s ease-in-out infinite;
-}
-.ai-typing i:nth-child(2) { animation-delay: 0.18s; }
-.ai-typing i:nth-child(3) { animation-delay: 0.36s; }
-
 /* ── 开场推荐：索引行（细线分隔的条目，无灰色方块卡片） ── */
 .ai-suggest {
   display: flex;
@@ -1271,6 +1525,51 @@ watch(open, (v) => {
   border-color: var(--brand-1);
   color: var(--brand-1);
 }
+
+/* ── 用户消息里的图片（批次12-任务5）：缩略图排在问题文字上方 ── */
+.ai-user-imgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px; }
+.ai-user-imgs img {
+  max-width: min(200px, 100%);
+  max-height: 160px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  object-fit: contain;
+  background: var(--bg-soft);
+}
+
+/* ── 待发送图片预览（批次12-任务5）：输入框上方一排小缩略图，可逐张移除 ── */
+.ai-pending-imgs {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 10px 16px 0;
+  background: var(--bg);
+}
+.ai-pending-thumb { position: relative; display: inline-flex; }
+.ai-pending-thumb img {
+  width: 56px; height: 56px; object-fit: cover;
+  border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+.ai-pending-x {
+  position: absolute; top: -7px; right: -7px;
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--bg);
+  color: var(--text2); font-size: 10px; line-height: 1;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0;
+}
+.ai-pending-x:hover { color: #b4442c; border-color: #b4442c; }
+.ai-pending-hint { font-size: 11.5px; color: var(--text2); }
+/* 图片上传按钮：输入框左侧的幽灵圆钮（暖纸风格，线条图标，不用 emoji） */
+.ai-img-btn {
+  flex-shrink: 0;
+  width: 38px; height: 38px; border-radius: 10px;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--text2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ai-img-btn .app-ic { width: 18px; height: 18px; }
+.ai-img-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
+.ai-img-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 .ai-footer {
   display: flex;

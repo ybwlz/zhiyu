@@ -190,13 +190,15 @@
             <template v-for="(m, i) in msgs" :key="m.id">
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div class="chat-row" :class="{ mine: m.mine }">
-                <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file' }">
+                <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file' }">
                   <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download>
                     <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
                     <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · 点击下载</span></span>
                     <AppIcon name="download" class="file-dl" />
                   </a>
                   <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
+                  <!-- AI 会话图片回合（批次12-任务5）：本轮只活在内存里，图片以 dataURL 直接放气泡，不走 /messages -->
+                  <img v-else-if="isLocalImage(m.content)" class="bubble-img" :src="m.content" alt="图片" />
                   <template v-else>{{ m.content }}</template>
                 </div>
                 <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx" class="read-mark"> · {{ m.read_at ? '已读' : '未读' }}</span></div>
@@ -211,20 +213,28 @@
               <button class="tool-btn" type="button" data-tip="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
               <span v-if="uploading" class="tool-tip">上传中…</span>
             </div>
+            <!-- AI 会话待发送图片预览（批次12-任务5）：仅 AI 助手会话显示，缩略图可逐张移除 -->
+            <div v-if="isAiPeer && aiPendingImages.length" class="ai-pending-imgs">
+              <span v-for="(p, i) in aiPendingImages" :key="i" class="ai-pending-thumb">
+                <img :src="p.dataUrl" alt="图片" />
+                <button type="button" class="ai-pending-x" aria-label="移除图片" @click="removeAiPendingImage(i)">✕</button>
+              </span>
+              <span class="ai-pending-hint">{{ aiPendingImages.length }}/3 张 · 随文字一起发给 AI 识别</span>
+            </div>
             <div v-if="emojiOpen" class="emoji-panel">
               <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
             </div>
             <div class="chat-input-row">
               <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="输入消息…（Enter 发送，Shift+Enter 换行）" @keydown.enter.exact.prevent="send" @input="onTypeInput"></textarea>
-              <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
+              <button class="send-btn" :disabled="sendBtnDisabled" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
             </div>
           </div>
         </template>
       </template>
     </div>
 
-    <!-- 图片选择（隐藏 input，工具栏图片按钮触发） -->
-    <input ref="imgInput" type="file" accept="image/*" hidden @change="onImagePick" />
+    <!-- 图片选择（隐藏 input，工具栏图片按钮触发；AI 会话支持多选待发送，见 onImagePick） -->
+    <input ref="imgInput" type="file" accept="image/*" multiple hidden @change="onImagePick" />
     <!-- 文件选择（隐藏 input，工具栏回形针触发） -->
     <input ref="fileInput" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.zip,.png,.jpg,.jpeg,.gif,.webp" hidden @change="onFilePick" />
 
@@ -347,10 +357,21 @@ export default {
       gNewName: '',
       gAddPick: [],
       groupOwnerId: 0,
+      // 批次 12 任务 5：AI 会话图片回合（只活在内存里，不走 /messages，见 sendAiImageTurn）
+      aiPendingImages: [], // [{ dataUrl, name }] 待发送图片
+      aiLocalMsgs: [], // 本轮图片问答的本地消息（用户图 + AI 回答），每次 loadMsgs 后拼回 msgs 末尾
     }
   },
   computed: {
     meId() { return useAuthStore().user?.id },
+    // 当前打开的是不是 AI 助手官方账号会话
+    isAiPeer() { return !!this.peer && this.peer.username === 'ai' },
+    // 发送按钮：AI 会话有待发图片时，没写字也能发
+    sendBtnDisabled() {
+      if (this.sending) return true
+      if (!this.draft.trim() && this.isAiPeer && this.aiPendingImages.length) return false
+      return !this.draft.trim()
+    },
     gName() { const g = this.groups.find(x => x.id === this.activeGroup); return g ? g.name : '群聊' },
     isGroupOwner() { return !!this.groupOwnerId && this.groupOwnerId === this.meId },
     addableFriends() {
@@ -580,7 +601,9 @@ export default {
         const who = m.mine ? '我' : aiName
         const t = String(m.created_at || '').slice(0, 16)
         let c = m.content || ''
-        if (this.isImageMsg(c)) c = '[图片](' + c.trim() + ')'
+        // 本地图片回合的 dataURL 绝不原样进导出文件（几 MB 的 base64），只留一个 [图片] 占位
+        if (typeof c === 'string' && c.startsWith('data:image/')) c = '[图片]'
+        else if (this.isImageMsg(c)) c = '[图片](' + c.trim() + ')'
         else if (m.kind === 'file') c = '[文件：' + ((m.attachment && m.attachment.name) || c) + ']'
         lines.push('## ' + who + (t ? ' ' + t : ''), '', c, '')
       }
@@ -602,6 +625,7 @@ export default {
       try {
         await api.post('/messages/clear', { to_user_id: this.active })
         this.msgs = []
+        this.aiLocalMsgs = [] // AI 会话图片回合只活在内存里，清空时一并清掉
         this.clearOpen = false
         ElMessage.success('聊天记录已清空')
       } catch (e) { ElMessage.error(e.response?.data?.error || '清空失败') }
@@ -611,6 +635,8 @@ export default {
         const res = await api.get('/messages?with=' + this.active)
         this.peer = res.data.peer
         this.msgs = res.data.messages
+        // AI 会话的图片回合只活在内存里：每次重载后把本地回合拼回末尾（刷新页面后消失，见 sendAiImageTurn）
+        if (this.isAiPeer && this.aiLocalMsgs.length) this.msgs = this.msgs.concat(this.aiLocalMsgs)
         this.peerTyping = !!res.data.typing
         this.peerOnline = !!res.data.peer_online
         const conv = this.convs.find(c => (c.peer.public_id || c.peer.id) === this.active)
@@ -623,6 +649,8 @@ export default {
     },
     async send() {
       if (this.activeGroup) return this.sendGroup()
+      // AI 会话有待发图片 → 走图片回合（/api/ai/chat），不走 POST /messages（见 sendAiImageTurn）
+      if (this.isAiPeer && this.aiPendingImages.length) return this.sendAiImageTurn()
       const text = this.draft.trim()
       if (!text || this.sending) return
       this.sending = true
@@ -641,6 +669,105 @@ export default {
       }
       this.sending = false
     },
+    // ── AI 会话图片回合（批次12-任务5） ──
+    // 为什么不走 POST /messages：后端 _ai_reply(user_id, content) 只收纯文本、调的也是纯文本模型，
+    // 且任何 POST /messages 发给 AI 都会立刻触发一次不看图的自动回复——把图硬塞进去只会多一条答非所问的
+    // 回复，还白扣一次额度。所以图片回合改走 /api/ai/chat（与悬浮球面板同一路，非流式，一次拿全回答），
+    // 问答只显示在当前会话里（aiLocalMsgs，内存态，刷新页面后消失）；普通文字消息仍走原链路不动。
+    // 后端约定：JSON 的 image（1 张）/ images（多张）字段传 base64 dataURL，最多 3 张，单张上限 8MB 字符。
+    isLocalImage(c) {
+      return typeof c === 'string' && c.startsWith('data:image/')
+    },
+    removeAiPendingImage(i) {
+      this.aiPendingImages.splice(i, 1)
+    },
+    readAiImageAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader()
+        r.onload = () => resolve(r.result)
+        r.onerror = () => reject(new Error('读取图片失败'))
+        r.readAsDataURL(file)
+      })
+    },
+    async addAiPendingImages(files) {
+      for (const file of files) {
+        if (this.aiPendingImages.length >= 3) { ElMessage.warning('一次最多发 3 张图片'); break }
+        if (!file.type.startsWith('image/')) { ElMessage.error('请选择图片文件'); continue }
+        try {
+          const dataUrl = await this.readAiImageAsDataURL(file)
+          if (typeof dataUrl !== 'string' || dataUrl.length > 8 * 1024 * 1024) {
+            ElMessage.error('图片「' + file.name + '」太大了（单张上限约 6MB），请压缩后重试')
+            continue
+          }
+          this.aiPendingImages.push({ dataUrl, name: file.name })
+        } catch (e) { ElMessage.error('读取图片失败：' + file.name) }
+      }
+    },
+    mergeAiLocalMsgs() {
+      // 去掉旧的本地回合再拼回（避免 loadMsgs/轮询重复追加）
+      this.msgs = this.msgs.filter((m) => !m._local).concat(this.aiLocalMsgs)
+    },
+    scrollChatBottom() {
+      this.$nextTick(() => { const el = this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
+    },
+    nowStr() { return new Date().toISOString().slice(0, 19).replace('T', ' ') },
+    async sendAiImageTurn() {
+      if (this.sending) return
+      const text = this.draft.trim()
+      const imgs = this.aiPendingImages.map((p) => p.dataUrl)
+      const question = text || '请描述这张图片的内容'
+      const now = this.nowStr()
+      this.sending = true
+      this.peerTyping = true
+      this.draft = ''
+      this.aiPendingImages = []
+      // 乐观显示：文字（若有）+ 图片气泡先行，回答随后补上
+      if (text) this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-t', _local: true, mine: true, content: text, created_at: now })
+      imgs.forEach((u, i) => this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-img' + i, _local: true, mine: true, content: u, created_at: now }))
+      this.mergeAiLocalMsgs()
+      this.scrollChatBottom()
+      try {
+        const token = localStorage.getItem('kb_token') || ''
+        const history = this.msgs
+          .filter((m) => !m._local && m.content && !this.isLocalImage(m.content))
+          .slice(-8)
+          .map((m) => ({ role: m.mine ? 'user' : 'assistant', content: String(m.content).slice(0, 1000) }))
+        const resp = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({
+            question,
+            stream: false,
+            history,
+            ...(imgs.length === 1 ? { image: imgs[0] } : { images: imgs }),
+          }),
+        })
+        const data = await resp.json().catch(() => ({}))
+        if (!resp.ok) {
+          // 明确提示，不静默失败：503 是本地没配 DeepSeek key，402 是额度用完
+          const msg = resp.status === 503
+            ? 'AI 服务未配置：本地没有配置 DeepSeek key，图片识别暂不可用，请稍后再试。'
+            : resp.status === 402
+              ? 'AI 额度已用完，可去知屿币商城兑换额度后继续使用'
+              : resp.status === 401
+                ? '请先登录后使用 AI 助手。'
+                : 'AI 服务暂时不可用：' + (data.error || '网络异常')
+          this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-err', _local: true, mine: false, content: msg, created_at: this.nowStr() })
+          ElMessage.error(msg)
+        } else {
+          const answer = String(data.answer || '').trim()
+          this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-ans', _local: true, mine: false, content: answer || 'AI 没有返回内容，请重试。', created_at: this.nowStr() })
+        }
+      } catch (e) {
+        const msg = '网络异常，图片未能发送：' + (e.message || '请检查网络后重试')
+        this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-net', _local: true, mine: false, content: msg, created_at: this.nowStr() })
+        ElMessage.error(msg)
+      }
+      this.mergeAiLocalMsgs()
+      this.scrollChatBottom()
+      this.sending = false
+      this.peerTyping = false
+    },
     // ── 图片 / 表情 ──
     // 图片消息 = 内容本身就是图片 URL（/uploads/images/...），走现有 /api/upload/image
     // 上传后把 URL 当正文发出去；气泡里按 URL 渲染成图，列表预览显示「[图片]」
@@ -658,9 +785,12 @@ export default {
       if (el) el.click()
     },
     async onImagePick(e) {
-      const file = e.target.files && e.target.files[0]
+      const files = [...(e.target.files || [])]
       e.target.value = ''
-      if (!file) return
+      if (!files.length) return
+      // AI 会话：图片先进入待发送预览（可多选、最多 3 张），随文字一起走 /api/ai/chat，不立即上传发送
+      if (this.isAiPeer && !this.activeGroup) { await this.addAiPendingImages(files); return }
+      const file = files[0]
       if (!file.type.startsWith('image/')) { ElMessage.error('请选择图片文件'); return }
       if (file.size > 2 * 1024 * 1024) { ElMessage.error('图片不能超过 2MB'); return }
       this.uploading = true
@@ -1139,6 +1269,27 @@ export default {
 .tool-btn:disabled { opacity: .45; cursor: not-allowed; }
 .tool-btn .app-ic { width: 19px; height: 19px; }
 .tool-tip { font-size: 12px; color: var(--text2); margin-left: 6px; }
+/* AI 会话待发送图片预览（批次12-任务5）：输入框上方一排小缩略图，可逐张移除 */
+.ai-pending-imgs {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 10px 14px 0;
+}
+.ai-pending-thumb { position: relative; display: inline-flex; }
+.ai-pending-thumb img {
+  width: 56px; height: 56px; object-fit: cover;
+  border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+.ai-pending-x {
+  position: absolute; top: -7px; right: -7px;
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--bg);
+  color: var(--text2); font-size: 10px; line-height: 1;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0;
+}
+.ai-pending-x:hover { color: #b4442c; border-color: #b4442c; }
+.ai-pending-hint { font-size: 11.5px; color: var(--text2); }
 .emoji-panel {
   position: absolute; left: 14px; right: 14px; bottom: calc(100% + 6px); z-index: 5;
   background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px;
