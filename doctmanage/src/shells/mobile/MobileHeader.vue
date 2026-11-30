@@ -159,7 +159,9 @@ watch(() => route.fullPath, () => { bellOpen.value = false })
 /* 顶栏：固定置顶，高度 52px；手机端用实底、不毛玻璃——Android WebView 里
    fixed + backdrop-filter 滚动时会重绘抖动（顶栏“晃”），实底最稳。
    安全区：Tauri 安卓 WebView 延伸到状态栏下，顶栏用 --sat 把内容顶出状态栏
-   （border-box：总高 52px + sat，内容区仍是 52px，图标垂直居中不变） */
+   （border-box：总高 52px + sat，内容区仍是 52px，图标垂直居中不变）
+   猛滑钉死：fixed 层在安卓 WebView 猛滑时靠主线程重绘会滞后/跳动（顶栏跟着内容晃），
+   translateZ(0) + will-change 把顶栏提到独立合成层，上下猛滑也钉死在视口顶部。 */
 .m-header {
   position: fixed;
   top: 0; left: 0; right: 0;
@@ -172,6 +174,9 @@ watch(() => route.fullPath, () => { bellOpen.value = false })
   z-index: 120;
   background: var(--bg);
   border-bottom: 1px solid var(--hairline, var(--border));
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
 }
 /* 桌面客户端：顶部要留出拖拽区（与 WindowControls 共存） */
 .m-header.is-app { padding-right: 140px; }
