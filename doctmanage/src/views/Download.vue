@@ -43,7 +43,7 @@
           <p class="plat-desc">本地渲染更顺手，应用内自动更新，适合长期备考与写作。</p>
           <a class="st-btn copper plat-btn" :href="setupUrl" download>下载安装版</a>
           <a class="plat-link" :href="zipUrl" download>绿色免安装 zip</a>
-          <p class="plat-meta">v{{ version }} · 安装版约 56MB</p>
+          <p class="plat-meta">v{{ version }} · 安装版约 32MB</p>
           <p v-if="checksums['知屿安装器.exe']" class="plat-sha" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
             <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : '复制' }}</span>
@@ -86,7 +86,7 @@
           <h2 class="st-sec-title">Windows 安装步骤</h2>
         </header>
         <ol class="steps-list">
-          <li><span class="st-num">01</span><p>下载 <b>知屿安装器.exe</b>（约 26MB）；</p></li>
+          <li><span class="st-num">01</span><p>下载 <b>知屿安装器.exe</b>（约 32MB）；</p></li>
           <li><span class="st-num">02</span><p>双击运行，按向导安装（默认到用户目录 AppData\Local\知屿）；</p></li>
           <li><span class="st-num">03</span><p>完成后桌面会出现「知屿」快捷方式；</p></li>
           <li><span class="st-num">04</span><p>若提示「无法验证发布者」：点「更多信息」→「仍要运行」；</p></li>
