@@ -91,6 +91,10 @@ def init_db():
             cur.execute("ALTER TABLE docs ADD COLUMN cover VARCHAR(255) NULL")
         except Exception:
             pass
+        try:
+            cur.execute("ALTER TABLE docs ADD COLUMN extracted_md LONGTEXT NULL")
+        except Exception:
+            pass
         # 用户表
         cur.execute("""
             CREATE TABLE IF NOT EXISTS users (

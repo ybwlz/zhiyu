@@ -1,0 +1,253 @@
+# -*- coding: utf-8 -*-
+"""多格式导入（P2-22）：上传 Office / PDF / MD / TXT / HTML → 解析为 Markdown → 存为私密草稿。
+
+解析链（见 docs/research-multiformat-mcp.md）：
+  PDF  → PyMuPDF 先提文本，空了再走 MarkItDown；仍为空说明是扫描件 → 明确报错
+  docx/pptx/xlsx/html → MarkItDown 统一转 Markdown，失败/为空时用专用库兜底
+  md/txt → 直接读文本
+原文件存 uploads/imports/（以后 P2-23 预览直接用）；解析结果存 docs.extracted_md，
+正文 content 同步放一份（加一行来源标记），编辑器/阅读器/搜索不用改就能用。
+"""
+from flask import Blueprint, request, jsonify
+import os
+import re
+import secrets
+from datetime import datetime
+
+from config import UPLOAD_FOLDER
+from db import get_conn
+from auth import require_login
+from utils import make_slug, ensure_unique_slug, gen_public_id
+
+bp = Blueprint('import', __name__)
+
+MAX_IMPORT_SIZE = 20 * 1024 * 1024          # 单文件 20MB
+MAX_MD_CHARS = 200_000                       # 提取文本上限（约 20 万字）
+ALLOWED_EXT = {'docx', 'pptx', 'xlsx', 'pdf', 'md', 'markdown', 'txt', 'html', 'htm'}
+# 扩展名 → 前端展示用的类型名（仅用于错误提示）
+EXT_LABEL = {'docx': 'Word', 'pptx': 'PPT', 'xlsx': 'Excel', 'pdf': 'PDF',
+             'md': 'Markdown', 'markdown': 'Markdown', 'txt': '文本', 'html': '网页', 'htm': '网页'}
+
+
+def _clean_md(text):
+    """基本清洗：统一换行、去行尾空白、3+ 空行压成 2 行、去首尾空白。"""
+    text = (text or '').replace('\r\n', '\n').replace('\r', '\n')
+    text = '\n'.join(ln.rstrip() for ln in text.split('\n'))
+    text = re.sub(r'\n{3,}', '\n\n', text).strip()
+    return text
+
+
+def _extract_pdf(path):
+    """PyMuPDF 逐页提文本（电子版 PDF 最快最准）。"""
+    try:
+        import pymupdf
+    except ImportError:
+        import fitz as pymupdf
+    parts = []
+    doc = pymupdf.open(path)
+    try:
+        for page in doc:
+            parts.append(page.get_text())
+    finally:
+        doc.close()
+    return '\n\n'.join(p for p in parts if p.strip())
+
+
+def _extract_markitdown(path):
+    from markitdown import MarkItDown
+    res = MarkItDown().convert(path)
+    return (res.text_content or '') if res else ''
+
+
+def _extract_docx_fallback(path):
+    """python-docx 兜底：段落 + 表格（表格按行拼成 | 分隔的文本行）。"""
+    import docx
+    d = docx.Document(path)
+    parts = [p.text for p in d.paragraphs if p.text.strip()]
+    for t in d.tables:
+        for row in t.rows:
+            parts.append(' | '.join(c.text.strip() for c in row.cells if c.text.strip()))
+    return '\n\n'.join(parts)
+
+
+def _extract_pptx_fallback(path):
+    """python-pptx 兜底：按幻灯片取形状文本。"""
+    from pptx import Presentation
+    prs = Presentation(path)
+    parts = []
+    for i, slide in enumerate(prs.slides, 1):
+        texts = []
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                for para in shape.text_frame.paragraphs:
+                    t = ''.join(r.text for r in para.runs).strip()
+                    if t:
+                        texts.append(t)
+            if shape.has_table:
+                for row in shape.table.rows:
+                    texts.append(' | '.join(c.text.strip() for c in row.cells if c.text.strip()))
+        if texts:
+            parts.append('## 幻灯片 %d\n\n%s' % (i, '\n\n'.join(texts)))
+    return '\n\n'.join(parts)
+
+
+def _extract_xlsx_fallback(path):
+    """openpyxl 兜底：按工作表逐行拼文本。"""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    parts = []
+    try:
+        for ws in wb.worksheets:
+            rows = []
+            for row in ws.iter_rows(values_only=True):
+                cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
+                if cells:
+                    rows.append(' | '.join(cells))
+            if rows:
+                parts.append('## %s\n\n%s' % (ws.title, '\n'.join(rows)))
+    finally:
+        wb.close()
+    return '\n\n'.join(parts)
+
+
+def _extract_html_fallback(path):
+    """BeautifulSoup 兜底：去标签取纯文本。"""
+    from bs4 import BeautifulSoup
+    with open(path, 'r', encoding='utf-8', errors='ignore') as f:
+        soup = BeautifulSoup(f.read(), 'html.parser')
+    for tag in soup(['script', 'style']):
+        tag.decompose()
+    return soup.get_text('\n')
+
+
+_FALLBACKS = {'docx': _extract_docx_fallback, 'pptx': _extract_pptx_fallback,
+              'xlsx': _extract_xlsx_fallback, 'html': _extract_html_fallback, 'htm': _extract_html_fallback}
+
+
+def _extract(path, ext):
+    """按扩展名分流提取；返回 (markdown, error_msg)，error_msg 非空表示明确失败。"""
+    try:
+        if ext in ('md', 'markdown', 'txt'):
+            with open(path, 'r', encoding='utf-8', errors='ignore') as f:
+                return _clean_md(f.read()), None
+        if ext == 'pdf':
+            md = _clean_md(_extract_pdf(path))
+            if md:
+                return md, None
+            # 文本层为空（扫描件或纯图 PDF）：再试 MarkItDown，仍为空就明说
+            try:
+                md = _clean_md(_extract_markitdown(path))
+            except Exception:
+                md = ''
+            if md:
+                return md, None
+            return '', '未提取到文字：这份 PDF 可能是扫描件，暂不支持图片型 PDF'
+        # Office / 网页：MarkItDown 主链路，失败或为空走专用库兜底
+        md = ''
+        try:
+            md = _clean_md(_extract_markitdown(path))
+        except Exception as e:
+            print('[import] markitdown 失败：', e)
+        if not md:
+            fb = _FALLBACKS.get(ext)
+            if fb:
+                try:
+                    md = _clean_md(fb(path))
+                except Exception as e:
+                    print('[import] 兜底解析失败：', e)
+        if not md:
+            return '', '解析失败：%s 文件中没有提取到有效内容' % EXT_LABEL.get(ext, ext)
+        return md, None
+    except Exception as e:
+        print('[import] 提取异常：', e)
+        return '', '解析失败：%s' % e
+
+
+@bp.route('/api/import', methods=['POST'])
+@require_login
+def import_file(user=None):
+    """上传一个文件并导入为私密笔记草稿。表单：file / title（可选）/ type（可选）/ folder_id（可选）。"""
+    try:
+        file = request.files.get('file')
+        if not file or not (file.filename or '').strip():
+            return jsonify({'error': '请先选择文件'}), 400
+        orig_name = file.filename.strip()
+        ext = orig_name.rsplit('.', 1)[-1].lower() if '.' in orig_name else ''
+        if ext not in ALLOWED_EXT:
+            return jsonify({'error': '不支持的文件类型：仅支持 docx / pptx / xlsx / pdf / md / txt / html'}), 400
+        # 真实大小校验
+        try:
+            file.stream.seek(0, os.SEEK_END)
+            fsize = file.stream.tell()
+            file.stream.seek(0)
+        except Exception:
+            fsize = 0
+        if fsize > MAX_IMPORT_SIZE:
+            return jsonify({'error': '文件不能超过 20MB'}), 400
+        if fsize == 0:
+            return jsonify({'error': '文件为空'}), 400
+        # 魔数校验：zip 系（docx/pptx/xlsx）与 PDF 防扩展名造假
+        try:
+            head = file.stream.read(8)
+            file.stream.seek(0)
+        except Exception:
+            head = b''
+        if ext in ('docx', 'pptx', 'xlsx') and not head.startswith(b'PK\x03\x04'):
+            return jsonify({'error': '文件损坏或不是真正的 %s 文件' % EXT_LABEL.get(ext, ext)}), 400
+        if ext == 'pdf' and not head.startswith(b'%PDF'):
+            return jsonify({'error': '文件损坏或不是真正的 PDF 文件'}), 400
+        # 落盘原文件（随机名，防路径遍历；以后 P2-23 预览直接用）
+        imp_dir = os.path.join(UPLOAD_FOLDER, 'imports')
+        os.makedirs(imp_dir, exist_ok=True)
+        att_name = '%s.%s' % (secrets.token_hex(8), ext)
+        att_path = os.path.join(imp_dir, att_name)
+        file.save(att_path)
+        # 解析
+        md, err = _extract(att_path, ext)
+        if err:
+            try:
+                os.remove(att_path)
+            except Exception:
+                pass
+            return jsonify({'error': err}), 400
+        truncated = False
+        if len(md) > MAX_MD_CHARS:
+            md = md[:MAX_MD_CHARS].rstrip() + '\n\n> （内容过长，已截断前 20 万字）'
+            truncated = True
+        # 标题 / 科目 / 文件夹
+        title_val = (request.form.get('title') or '').strip() or orig_name.rsplit('.', 1)[0][:100] or '导入的笔记'
+        type_val = (request.form.get('type') or '').strip() or '笔记'
+        folder_id = None
+        if request.form.get('folder_id'):
+            try:
+                folder_id = int(request.form.get('folder_id'))
+            except (TypeError, ValueError):
+                return jsonify({'error': 'folder_id 非法'}), 400
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                if folder_id is not None:
+                    cur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
+                                (folder_id, user['id']))
+                    if not cur.fetchone():
+                        return jsonify({'error': '目标文件夹不存在'}), 400
+                base_slug = make_slug(title_val)
+                slug_val = ensure_unique_slug(conn, base_slug)
+                pid_val = gen_public_id()
+                source_mark = '> 导入自「%s」· %s' % (orig_name, datetime.now().strftime('%Y-%m-%d'))
+                content_val = source_mark + '\n\n' + md
+                cur.execute(
+                    "INSERT INTO docs (type, title, slug, public_id, content, extracted_md, user_id, visibility, audit_status, format, attachment, folder_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, 'private', '', 'md', %s, %s, %s, %s)",
+                    (type_val, title_val, slug_val, pid_val, content_val, md, user['id'],
+                     'imports/' + att_name, folder_id, datetime.now(), datetime.now())
+                )
+                new_id = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({'id': new_id, 'slug': slug_val, 'public_id': pid_val,
+                        'title': title_val, 'chars': len(md), 'truncated': truncated,
+                        'source_file': orig_name})
+    except Exception as e:
+        print('[ERROR]', e)
+        return jsonify({'error': 'server_error'}), 500

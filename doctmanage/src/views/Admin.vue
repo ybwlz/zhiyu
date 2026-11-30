@@ -2,6 +2,7 @@
      布局：左栏文件夹筛选 + 主区「继续写 / 筛选后的笔记列表 / 收藏的句子 / 待复习」。
      新建笔记：页头右上角铜色「+ 新建笔记」是本页唯一的入口（直达空白编辑器 /zhiyu/edit），
      侧栏不再放全局新建按钮；文件夹在写完之后再定（编辑器不预选文件夹；归档用右键「移入文件夹」）。
+     导入文件：页头「导入文件」按钮（P2-22），Word/PDF/PPT/Excel/MD/TXT/HTML 解析为 Markdown 草稿。
      左栏点文件夹只看该文件夹（全部笔记 / 未归档 / 各文件夹），文件夹右键可重命名/删除。 -->
 <template>
   <div class="study-page" :class="{ collapsed: sideCollapsed, 'side-open': sideOpen, 'tablet-open': tabletOpen }">
@@ -57,6 +58,7 @@
         <p class="main-sub">共 {{ myNotes.length }} 篇 · {{ flatFolders.length }} 个文件夹</p>
         <div class="top-actions">
           <button class="act-btn primary" @click="newNote"><span class="plus">+</span> 新建笔记</button>
+          <button class="act-btn" @click="importOpen = true"><AppIcon name="doc" /> 导入文件</button>
           <button class="act-btn" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
           <button class="act-btn" @click="uploadOpen = true"><AppIcon name="upload" /> 上传</button>
         </div>
@@ -282,6 +284,23 @@
       </div>
     </div>
 
+    <!-- 导入弹窗：多格式文件解析为 Markdown 草稿（P2-22） -->
+    <div v-if="importOpen" class="modal-mask" @click.self="importOpen = false">
+      <div class="modal">
+        <h3><AppIcon name="doc" /> 导入文件</h3>
+        <p class="modal-tip">支持 Word / PDF / PPT / Excel / Markdown / 文本 / 网页，解析为 Markdown 草稿存入书房，可继续编辑。单个文件不超过 20MB；扫描版 PDF（无文字层）暂不支持。</p>
+        <div class="modal-row"><label>文件</label><input type="file" class="file-input" accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" @change="onPickImportFile" /></div>
+        <div v-if="importFile" class="file-list"><span class="file-item">{{ importFile.name }}（{{ (importFile.size / 1024).toFixed(0) }} KB）</span></div>
+        <div class="modal-row"><label>标题</label><input v-model="importTitle" class="modal-input" placeholder="留空则用文件名" /></div>
+        <div class="modal-row"><label>科目</label><input v-model="importType" class="modal-input" placeholder="如：高等数学" /></div>
+        <p v-if="importErr" class="price-err">{{ importErr }}</p>
+        <div class="modal-actions">
+          <button class="modal-btn ghost" @click="importOpen = false">取消</button>
+          <button class="modal-btn primary" :disabled="!importFile || importing" @click="doImport">{{ importing ? '正在解析…' : '开始导入' }}</button>
+        </div>
+      </div>
+    </div>
+
     <!-- AI 构建弹窗 -->
     <div v-if="aiOpen" class="modal-mask" @click.self="aiOpen = false">
       <div class="modal wide">
@@ -366,6 +385,8 @@ export default {
       searchText: '',  // 书房内搜索：标题/内容，跨文件夹
       uploadOpen: false, uploadFiles: [], uploadType: '数学', uploadVis: 'private',
       uploadDL: true, uploadPrice: 0, uploadPreview: false, uploading: false,
+      // 多格式导入（P2-22）：单文件解析为 Markdown 草稿
+      importOpen: false, importFile: null, importTitle: '', importType: '数学', importing: false, importErr: '',
       upSec: { file: true, meta: true, price: false }, // 上传弹窗分组折叠
       uploadVisOptions: [{ value: 'private', label: '私密（仅自己）' }, { value: 'public', label: '公开（上笔记广场）' }],
       aiVisOptions: [{ value: 'private', label: '私密' }, { value: 'public', label: '公开' }],
@@ -792,6 +813,36 @@ export default {
       this.uploadOpen = false
       this.uploadFiles = []
       if (ok) { this.loadMyNotes(); this.loadRoom() }
+    },
+    // ── 多格式导入（P2-22）：单文件解析为 Markdown 草稿 ──
+    onPickImportFile(e) {
+      const f = (e.target.files || [])[0] || null
+      this.importFile = f
+      this.importErr = ''
+      if (f) this.importTitle = f.name.replace(/\.[^.]+$/, '').slice(0, 100)
+      e.target.value = ''
+    },
+    async doImport() {
+      if (!this.importFile || this.importing) return
+      this.importing = true
+      this.importErr = ''
+      try {
+        const fd = new FormData()
+        fd.append('file', this.importFile)
+        fd.append('title', this.importTitle.trim() || this.importFile.name.replace(/\.[^.]+$/, ''))
+        fd.append('type', this.importType.trim() || '笔记')
+        const res = await api.post('/import', fd, { timeout: 120000 })
+        const d = res.data
+        this.importOpen = false
+        this.importFile = null
+        ElMessage.success('已导入「' + (d.title || '') + '」，提取 ' + (d.chars || 0) + ' 字' + (d.truncated ? '（内容过长已截断）' : ''))
+        this.loadMyNotes()
+        this.$router.push('/zhiyu/edit/' + d.id + '?from=import')
+      } catch (e) {
+        this.importErr = (e.response && e.response.data && e.response.data.error) || '导入失败，请重试'
+      } finally {
+        this.importing = false
+      }
     },
     async aiGenerate() {
       const topic = this.aiTopic.trim()
