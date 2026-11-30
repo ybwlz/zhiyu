@@ -710,3 +710,60 @@ def message_history(user=None):
         conn.close()
     peer_typing = bool(_get_typing(_typing_key_direct(user['id'], peer_id)))
     return jsonify({'peer': peer, 'messages': rows, 'typing': peer_typing, 'peer_online': _is_online(peer_id)})
+
+
+# ── 系统通知（用户侧入口，批次 12 任务 17） ──
+# 管理后台发通知走 /api/admin/notices，写入 notifications 表（type='admin_notice'，
+# extra 是 JSON {"title": ..., "content": ...}，每人一行）；这里只读当前用户自己的行，
+# 不动管理后台的发通知功能和接口。
+@bp.route('/api/notices', methods=['GET'])
+@require_login
+def user_notices(user=None):
+    """当前用户可见的系统通知（管理后台发给全体/该用户的），按时间倒序"""
+    page = max(1, int(request.args.get('page') or 1))
+    size = min(50, max(10, int(request.args.get('size') or 20)))
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) c FROM notifications WHERE user_id=%s AND type='admin_notice'", (user['id'],))
+            total = cur.fetchone()['c']
+            cur.execute("SELECT COUNT(*) c FROM notifications WHERE user_id=%s AND type='admin_notice' AND is_read=0", (user['id'],))
+            unread = cur.fetchone()['c']
+            cur.execute("""SELECT id, extra, is_read, CAST(created_at AS CHAR) created_at
+                FROM notifications WHERE user_id=%s AND type='admin_notice'
+                ORDER BY id DESC LIMIT %s OFFSET %s""", (user['id'], size, (page - 1) * size))
+            items = []
+            for r in cur.fetchall():
+                try:
+                    e = json.loads(r['extra'] or '{}')
+                    title = e.get('title') or '系统通知'
+                    content = e.get('content') or ''
+                except Exception:
+                    title = '系统通知'
+                    content = (r['extra'] or '')[:500]
+                items.append({'id': r['id'], 'title': title, 'content': content,
+                              'is_read': bool(r['is_read']), 'created_at': r['created_at']})
+        return jsonify({'total': total, 'unread': unread, 'page': page, 'items': items})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/notices/read', methods=['POST'])
+@require_login
+def user_notices_read(user=None):
+    """把系统通知标为已读：不传 ids 则全部标已读，传 ids 只标指定几条"""
+    data = request.get_json(silent=True) or {}
+    ids = [int(x) for x in (data.get('ids') or []) if str(x).isdigit()]
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if ids:
+                ph = ','.join(['%s'] * len(ids))
+                cur.execute("UPDATE notifications SET is_read=1 WHERE user_id=%s AND type='admin_notice' AND id IN (" + ph + ")",
+                            (user['id'], *ids))
+            else:
+                cur.execute("UPDATE notifications SET is_read=1 WHERE user_id=%s AND type='admin_notice' AND is_read=0", (user['id'],))
+        conn.commit()
+        return jsonify({'ok': True})
+    finally:
+        conn.close()

@@ -3,7 +3,11 @@
     <div class="msg-list">
       <div class="msg-list-head">
         <div class="head-row">
-          <span class="head-title"><AppIcon name="chat" /> 消息</span>
+          <span class="head-left">
+            <!-- 批次 12 任务 7：桌面端回应用的返回按钮（消息页全屏后应用壳没了） -->
+            <button class="head-back" type="button" data-tip="返回每日简报" @click="backToApp">← 返回</button>
+            <span class="head-title"><AppIcon name="chat" /> 消息</span>
+          </span>
           <span class="head-acts">
             <button class="head-btn" @click="$router.push('/zhiyu/follows')">关注 · 粉丝</button>
             <button class="head-btn" data-tip="创建群聊" @click="openGroupModal">＋ 建群</button>
@@ -22,6 +26,17 @@
         <div class="m-info">
           <div class="m-top"><span class="m-name">{{ aiInfo.nickname || 'AI 助手' }}</span><span class="m-type">官方账号</span></div>
           <div class="m-last">随时问我问题，对话会一直保留</div>
+        </div>
+      </div>
+
+      <!-- 系统通知（置顶会话，批次 12 任务 17：管理后台发的通知，用户侧入口） -->
+      <div v-if="showNotices" class="msg-item sys" :class="{ on: activeNotices }" @click="openNotices">
+        <div class="m-avatar sys-avatar"><AppIcon name="megaphone" />
+          <span v-if="noticesUnread" class="m-badge">{{ noticesUnread > 99 ? '99+' : noticesUnread }}</span>
+        </div>
+        <div class="m-info">
+          <div class="m-top"><span class="m-name">系统通知</span><span class="m-type">系统</span><span v-if="latestNotice" class="m-time">{{ fmtTime(latestNotice.created_at) }}</span></div>
+          <div class="m-last" :class="{ unread: noticesUnread }">{{ latestNotice ? latestNotice.title : '站长发来的通知会出现在这里' }}</div>
         </div>
       </div>
 
@@ -58,11 +73,11 @@
         </div>
       </template>
 
-      <div v-if="q && !filteredConvs.length && !filteredGroups.length && !showAi" class="search-empty">
+      <div v-if="q && !filteredConvs.length && !filteredGroups.length && !showAi && !showNotices" class="search-empty">
         没有找到相关会话<br /><span class="sub">换个关键词试试</span>
       </div>
 
-      <div v-if="!q && !convs.length && !groups.length" class="center empty">
+      <div v-if="!q && !convs.length && !groups.length && !notices.length" class="center empty">
         <div class="empty-emoji"><AppIcon name="mail" /></div>
         还没有会话<br /><span class="sub">在别人主页点「消息」即可开聊</span>
         <button class="empty-go" type="button" @click="$router.push('/zhiyu/notes')">去广场看看</button>
@@ -73,8 +88,30 @@
     <div class="msg-divider" aria-hidden="true"></div>
 
     <div class="msg-chat">
+      <!-- 系统通知 -->
+      <template v-if="activeNotices">
+        <div class="chat-head notice-head">
+          <button class="chat-back" data-tip="返回列表" @click="backToList">←</button>
+          <div class="ch-user">
+            <span class="ch-avatar sys-avatar"><AppIcon name="megaphone" /></span>
+            <div class="ch-txt">
+              <div class="ch-name">系统通知</div>
+              <div class="ch-id">站长发来的通知</div>
+            </div>
+          </div>
+        </div>
+        <div class="chat-body notice-body">
+          <div v-if="!notices.length" class="center empty"><div class="empty-emoji"><AppIcon name="megaphone" /></div>暂无系统通知</div>
+          <div v-for="n in notices" :key="n.id" class="notice-row" :class="{ unread: !n.is_read }">
+            <div class="notice-title">{{ n.title }}</div>
+            <div class="notice-content">{{ n.content }}</div>
+            <div class="notice-time">{{ fmtTime(n.created_at) }}</div>
+          </div>
+        </div>
+      </template>
+
       <!-- 群聊会话 -->
-      <template v-if="activeGroup">
+      <template v-else-if="activeGroup">
         <div class="chat-head">
           <button class="chat-back" data-tip="返回列表" @click="backToList">←</button>
           <div class="ch-user">
@@ -144,6 +181,8 @@
                 <div class="ch-id">@{{ peer.username }} · {{ peerOnline ? '在线' : '离线' }}</div>
               </div>
             </div>
+            <!-- 批次 12 任务 13：AI 会话导出为 Markdown（仅 AI 助手会话显示） -->
+            <button v-if="peer.username === 'ai' && msgs.length" class="ch-export" data-tip="导出对话为 Markdown" @click="exportAiChat"><AppIcon name="download" />导出</button>
             <button class="ch-clear" data-tip="清空聊天记录" @click="clearOpen = true"><AppIcon name="trash" /></button>
           </div>
           <div class="chat-body" ref="chatBody">
@@ -261,6 +300,7 @@
 
 <script>
 import api from '@/utils/api.js'
+import toast from '@/utils/toast.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -296,6 +336,10 @@ export default {
       // P2-28：typing / 在线 / 已读 / 文件 / 群管理
       peerTyping: false,
       peerOnline: false,
+      // 批次 12 任务 17：系统通知（用户侧入口）
+      notices: [],
+      noticesUnread: 0,
+      activeNotices: false,
       gTyping: [],
       gMemberCount: 0,
       lastTypingAt: 0,
@@ -347,6 +391,13 @@ export default {
       if (!q) return true
       return 'ai 助手'.includes(q) || 'ai助手'.includes(q) || '官方账号'.includes(q) || '随时问我问题，对话会一直保留'.includes(q)
     },
+    // 系统通知入口：无搜索时常驻置顶；搜索时只在关键词相关时出现
+    showNotices() {
+      const q = this.q.trim().toLowerCase()
+      if (!q) return true
+      return '系统通知'.includes(q) || '通知'.includes(q) || '站长'.includes(q)
+    },
+    latestNotice() { return this.notices.length ? this.notices[0] : null },
   },
   mounted() {
     const withKey = this.$route.query.with
@@ -359,6 +410,7 @@ export default {
       api.post('/messages/presence').catch(() => {})
       if (this.sending || this.uploading) return
       if (this.activeGroup) this.loadGMsgs()
+      else if (this.activeNotices) this.loadNotices()
       else if (this.active) this.loadMsgs()
     }, 6000)
   },
@@ -369,14 +421,41 @@ export default {
   watch: {
     active() { this.syncChatting() },
     activeGroup() { this.syncChatting() },
+    activeNotices() { this.syncChatting() },
   },
   methods: {
     // 进入具体聊天（移动端）：隐藏顶部导航栏，聊天页全屏
     syncChatting() {
-      document.body.classList.toggle('chatting', !!this.active || !!this.activeGroup)
+      document.body.classList.toggle('chatting', !!this.active || !!this.activeGroup || !!this.activeNotices)
+    },
+    // 批次 12 任务 7：消息页全屏后没有应用壳，桌面端点此回每日简报
+    backToApp() {
+      this.$router.push('/zhiyu/learn')
     },
     async loadAll() {
-      await Promise.all([this.loadConvs(), this.loadGroups()])
+      await Promise.all([this.loadConvs(), this.loadGroups(), this.loadNotices()])
+    },
+    // ── 系统通知（批次 12 任务 17） ──
+    async loadNotices() {
+      try {
+        const res = await api.get('/notices')
+        this.notices = res.data.items || []
+        this.noticesUnread = res.data.unread || 0
+      } catch (e) { /* 忽略：无通知或接口未就绪时只显示空态 */ }
+    },
+    async openNotices() {
+      this.emojiOpen = false
+      this.activeNotices = true
+      this.activeGroup = null
+      this.active = null
+      this.peer = null
+      await this.loadNotices()
+      // 点开即视为已读：清掉未读数与列表行上的未读标记
+      if (this.noticesUnread) {
+        this.noticesUnread = 0
+        this.notices.forEach(n => { n.is_read = true })
+        api.post('/notices/read').catch(() => {})
+      }
     },
     async loadConvs() {
       try {
@@ -407,6 +486,7 @@ export default {
     async openGroup(gid) {
       this.aiOpen = false
       this.emojiOpen = false
+      this.activeNotices = false
       this.activeGroup = gid
       this.active = null
       this.peer = null
@@ -476,6 +556,7 @@ export default {
     // ── 私聊 ──
     async openConv(pid) {
       this.emojiOpen = false
+      this.activeNotices = false
       this.active = pid
       this.activeGroup = null
       await this.loadMsgs()
@@ -483,9 +564,36 @@ export default {
     // 移动端 QQ 式：从聊天返回会话列表
     backToList() {
       this.emojiOpen = false
+      this.activeNotices = false
       this.active = null
       this.activeGroup = null
       this.peer = null
+    },
+    // ── 批次 12 任务 13：把当前 AI 对话导出成 .md 文件下载 ──
+    exportAiChat() {
+      if (!this.msgs.length) return
+      const aiName = (this.peer && (this.peer.nickname || this.peer.username)) || 'AI 助手'
+      const now = new Date()
+      const ds = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+      const lines = ['# 知屿AI对话', '', '导出时间：' + ds + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), '']
+      for (const m of this.msgs) {
+        const who = m.mine ? '我' : aiName
+        const t = String(m.created_at || '').slice(0, 16)
+        let c = m.content || ''
+        if (this.isImageMsg(c)) c = '[图片](' + c.trim() + ')'
+        else if (m.kind === 'file') c = '[文件：' + ((m.attachment && m.attachment.name) || c) + ']'
+        lines.push('## ' + who + (t ? ' ' + t : ''), '', c, '')
+      }
+      const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = '知屿AI对话-' + ds + '.md'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      toast.success('对话已导出为 Markdown')
     },
     clearChat() {
       this.clearOpen = true
@@ -782,6 +890,14 @@ export default {
   backdrop-filter: blur(10px);
 }
 .head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.head-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+/* 批次 12 任务 7：桌面端回应用的返回按钮（仅桌面端显示，手机端仍用聊天页内的 ← 回列表） */
+.head-back {
+  padding: 4px 10px; border-radius: 999px; cursor: pointer; font-size: 12.5px; font-weight: 700;
+  border: 1px solid var(--border); background: transparent; color: var(--text1);
+  display: inline-flex; align-items: center; flex-shrink: 0; transition: background .18s, color .18s;
+}
+.head-back:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 35%, transparent); }
 .head-title { font-family: var(--font-display); font-size: 16px; font-weight: 800; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
 /* 列表顶部搜索（微信式：会话搜索归列表，不归对话区） */
 .msg-search {
@@ -835,6 +951,9 @@ export default {
 }
 .m-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .ai-avatar { background: var(--brand-1); color: #fff; font-size: 20px; }
+/* 批次 12 任务 17：系统通知头像——铜棕底线条喇叭，不用 emoji */
+.sys-avatar { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); }
+.sys-avatar .app-ic { width: 20px; height: 20px; }
 .group-avatar .app-ic { width: 20px; height: 20px; }
 .group-avatar { background: var(--brand-1); color: #fff; font-size: 18px; }
 .m-badge {
@@ -899,6 +1018,28 @@ export default {
 }
 .ch-clear .app-ic { width: 15px; height: 15px; }
 .ch-clear:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); }
+/* 批次 12 任务 13：AI 对话导出按钮——暖纸幽灵按钮，不用 Element 默认按钮 */
+.ch-export {
+  padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--text2);
+  font-size: 12.5px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  transition: background .18s, color .18s, border-color .18s;
+}
+.ch-export:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 35%, transparent); }
+.ch-export .app-ic { width: 14px; height: 14px; }
+/* 批次 12 任务 17：系统通知列表——内容直接铺暖纸底，细分隔线，不要白卡片 */
+.notice-head .ch-user { cursor: default; }
+.notice-body { gap: 0; }
+.notice-row { padding: 14px 4px; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
+.notice-row:last-child { border-bottom: none; }
+.notice-title { font-size: 13.5px; font-weight: 700; color: var(--text1); }
+.notice-row.unread .notice-title::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--brand-1); margin-right: 7px; vertical-align: 1px;
+}
+.notice-content { font-size: 13px; line-height: 1.7; color: var(--text1); margin-top: 5px; white-space: pre-wrap; word-break: break-word; }
+.notice-time { font-size: 11px; color: var(--text2); margin-top: 6px; }
 /* 清空聊天记录弹窗 */
 .g-clear-dialog { max-width: 340px; }
 .g-clear-tip { color: var(--text2); font-size: 13.5px; line-height: 1.7; margin: 6px 0 0; }
@@ -1107,5 +1248,7 @@ export default {
   .msg-page.chatting .msg-chat { display: flex; }
   .msg-page.chatting { padding-top: 0; height: 100vh; } /* 进入会话：导航栏已隐藏，聊天全屏 */
   .chat-back { display: inline-flex; }
+  /* 手机端列表头不放回应用按钮：手机端仍用聊天页内的 ← 回列表、系统返回回应用 */
+  .head-back { display: none; }
 }
 </style>
