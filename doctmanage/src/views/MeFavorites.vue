@@ -23,7 +23,8 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
+import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -50,9 +51,9 @@ async function confirmUnfav(d) {
   try {
     await api.delete(`/notes/${d.id}/favorite`)
     list.value = list.value.filter((x) => x.id !== d.id)
-    ElMessage.success('已取消收藏')
+    toast.success('已取消收藏')
   } catch (e) {
-    ElMessage.error(e?.response?.data?.error || '取消失败')
+    toast.error(e?.response?.data?.error || '取消失败')
   }
 }
 
@@ -89,7 +90,11 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.fav-page { padding: var(--page-pad-top) 14px 76px; max-width: var(--content-narrow); margin: 0 auto; }
+/* 批次12：去白卡片——内容直接铺暖纸底，行与行之间细分隔线；
+   容器与 Profile 页对齐：1060 → 1400（≥1440px）→ 1640（≥1760px） */
+.fav-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
+@media (min-width: 1440px) { .fav-page { max-width: 1400px; } }
+@media (min-width: 1760px) { .fav-page { max-width: 1640px; } }
 .fav-head {
   display: flex;
   align-items: center;
@@ -113,15 +118,17 @@ onMounted(async () => {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 13px 14px;
-  margin-bottom: 9px;
-  border: 1px solid var(--border);
-  border-radius: 15px;
-  background: var(--bg-soft, #fff);
+  gap: 3px;
+  padding: 11px 4px;
+  margin-bottom: 0;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
   text-align: left;
 }
+.fav-item:hover { background: rgba(154, 106, 53, .04); }
 .fav-item:active { transform: scale(.99); }
 .fav-unfav {
   position: absolute;
@@ -147,8 +154,8 @@ onMounted(async () => {
   border-radius: 999px;
   padding: 3px 9px;
 }
-.fav-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--text1); line-height: 1.5; }
-.fav-excerpt { font-size: 13px; color: var(--text2); line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--text1); line-height: 1.45; padding-right: 30px; }
+.fav-excerpt { font-size: 13px; color: var(--text2); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 30px; }
 .fav-meta { font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 3px; }
 .fav-date { margin-left: auto; font-size: 11px; color: var(--text2); }
 .fav-meta .app-ic { width: 12px; height: 12px; }
@@ -158,8 +165,8 @@ onMounted(async () => {
   .fav-page { padding-left: 12px; padding-right: 12px; }
 }
 @media (max-width: 480px) {
-  .fav-item { padding: 12px; }
-  .fav-name { font-size: 15px; padding-right: 28px; }
+  .fav-item { padding: 10px 2px; }
+  .fav-name { font-size: 15px; }
 }
 /* 触屏：返回键与取消收藏键的点按区垫到 44px（视觉图标不变） */
 @media (hover: none) and (pointer: coarse) {

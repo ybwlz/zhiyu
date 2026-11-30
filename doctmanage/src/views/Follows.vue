@@ -44,7 +44,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -85,7 +85,7 @@ const resolveOwner = async () => {
     ownerName.value = r.data.nickname || r.data.username || ''
     return true
   } catch (e) {
-    ElMessage.error('用户不存在')
+    toast.error('用户不存在')
     router.push('/zhiyu/learn')
     return false
   }
@@ -120,14 +120,15 @@ const switchTab = (t) => {
 }
 
 const toggleFollow = async (u) => {
-  if (!auth.isLogin) { ElMessage.warning('请先登录'); return }
+  if (!auth.isLogin) { toast.warning('请先登录'); return }
   try {
     const res = await api.post('/follows/toggle', { user_id: u.id })
     u.is_following = res.data.following
+    toast.success(u.is_following ? '已关注' : '已取消关注')
     if (!u.is_following && tab.value === 'following') {
       following.value = following.value.filter((x) => x.id !== u.id)
     }
-  } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
+  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
 }
 
 const goUser = (u) => {
@@ -145,48 +146,52 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.follows-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 76px; box-sizing: border-box; }
+.follows-page { max-width: var(--content-wide); margin: 0 auto; padding: var(--page-pad-top) 18px 76px; box-sizing: border-box; }
 .fw-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .fw-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px 4px; }
 .fw-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
 /* tab：单行不换行（横向可滑），选中只变底色/文字色，尺寸与未选中完全一致 */
 .fw-tabs { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
 .fw-tabs::-webkit-scrollbar { display: none; }
+/* 切换条：暖纸扁平——未选中透明无边框，选中只变铜棕底色/文字色（仿主页 .tab，不做白卡片） */
 .fw-tab {
   flex: 0 0 auto; padding: 8px 18px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--border); background: var(--btn-bg);
+  border: none; background: transparent;
   color: var(--text2); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background .18s, color .18s;
 }
-.fw-tab.on { background: var(--brand-1); color: #fff; border-color: transparent; }
+.fw-tab.on { background: color-mix(in srgb, var(--brand-1) 14%, transparent); color: var(--brand-1); }
+/* 搜索框：暖纸扁平——透明底 + 细边框，不做白卡片 */
 .fw-search {
   display: flex; align-items: center; gap: 8px;
   padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
-  background: var(--card-bg); margin-bottom: 12px;
+  background: transparent; margin-bottom: 12px; transition: border-color .18s;
 }
+.fw-search:focus-within { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .fw-search .app-ic { width: 14px; height: 14px; color: var(--text2); flex-shrink: 0; }
 .fw-search input { flex: 1; min-width: 0; border: none; background: none; outline: none; font-size: 13px; color: var(--text1); }
 .fw-search input::placeholder { color: var(--text2); }
 .fw-clear { border: none; background: none; color: var(--text2); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; }
 .fw-rec-hint { margin: 0 2px 12px; font-size: 12px; color: var(--text2); }
-.fw-list { display: flex; flex-direction: column; gap: 10px; }
+/* 列表行铺平（批次12-12）：不做白卡片墙，行直接铺暖纸底、行间细分隔线；行距收紧 */
+.fw-list { display: flex; flex-direction: column; }
 .fw-row {
-  display: flex; align-items: center; gap: 14px; padding: 12px 14px;
-  background: var(--card-bg); border: 1px solid var(--border);
-  border-radius: 14px; cursor: pointer; transition: border-color .18s;
+  display: flex; align-items: center; gap: 10px; padding: 10px 2px;
+  border-bottom: 1px solid var(--hairline, var(--border));
+  cursor: pointer; transition: background .15s;
 }
-.fw-row:hover { border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
+.fw-row:hover { background: color-mix(in srgb, var(--brand-1) 5%, transparent); }
 .fw-avatar {
-  width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0;
+  width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   color: #fff; font-size: 18px;
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
 .fw-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.fw-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.fw-name { font-size: 14.5px; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.fw-bio { font-size: 12.5px; color: var(--text2); line-height: 1.5; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fw-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fw-name { font-size: 14px; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fw-bio { font-size: 12.5px; color: var(--text2); line-height: 1.45; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fw-follow {
-  flex-shrink: 0; padding: 7px 18px; border-radius: 999px; cursor: pointer;
+  flex-shrink: 0; padding: 6px 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
   font-size: 12.5px; font-weight: 600; transition: background .18s; white-space: nowrap;
 }
@@ -199,12 +204,22 @@ onMounted(async () => {
 .center { text-align: center; color: var(--text2); padding: 80px 0; }
 @media (max-width: 480px) {
   .follows-page { padding-left: 14px; padding-right: 14px; }
-  .fw-row { gap: 10px; padding: 12px; }
-  .fw-avatar { width: 42px; height: 42px; }
-  .fw-follow { padding: 7px 14px; }
+  .fw-row { gap: 10px; padding: 10px 2px; }
+  .fw-avatar { width: 40px; height: 40px; }
+  .fw-follow { padding: 6px 14px; }
 }
 @media (hover: none) and (pointer: coarse) {
   .fw-back, .fw-tab, .fw-follow { min-height: 44px; }
   .fw-back { min-width: 44px; }
+}
+/* ── 宽屏放宽（批次12-12，与主页断点对齐）：≥1440px 放宽一档并双列、≥1760px 再放宽一档。
+     容器与每日简报同节奏（--content-wide 880px）。
+     注意：这段必须放在样式最后——.fw-list 基样式在文件前半段，同权重的媒体查询放前面会被基样式盖掉 ── */
+@media (min-width: 1440px) {
+  .follows-page { max-width: 1120px; }
+  .fw-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+}
+@media (min-width: 1760px) {
+  .follows-page { max-width: 1360px; }
 }
 </style>

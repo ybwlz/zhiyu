@@ -76,17 +76,43 @@
         <span>多</span>
       </div>
     </section>
+
+    <!-- 图表（批次12）：数字卡片在上，图表在下；没数据时图内显示“暂无数据”，不留空白图 -->
+    <section v-if="!isEmpty" class="st-block st-charts">
+      <h2 class="st-h2">阅读趋势</h2>
+      <div ref="trendRef" class="st-chart st-chart-trend" />
+      <div class="st-charts-2col">
+        <div class="st-chart-col">
+          <h2 class="st-h2">复习完成</h2>
+          <div ref="reviewRef" class="st-chart st-chart-donut" />
+          <p class="st-chart-cap">本周已完成 {{ compare?.this_week.reviews_done || 0 }} 篇 · 待复习 {{ stats.due || 0 }} 篇</p>
+        </div>
+        <div class="st-chart-col">
+          <h2 class="st-h2">分类分布</h2>
+          <div ref="catRef" class="st-chart st-chart-donut" />
+          <p class="st-chart-cap">共 {{ catTotal }} 篇笔记</p>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import * as echarts from 'echarts/core'
+import { LineChart, PieChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent, LegendComponent, GraphicComponent, TitleComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
+
+// 与 AdminPanel.vue 同一套引入方式，不引新库
+echarts.use([LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent, GraphicComponent, TitleComponent, CanvasRenderer])
 
 const stats = ref({ due: 0, done_today: 0, streak: 0, reviewed_total: 0 })
 const raw = ref([])
 const compare = ref(null)
+const catRows = ref([]) // 我的全部笔记（仅取 type 做分类聚合）
 
 // 对比涨跌：只显示真实差值；上周无数据时显示“暂无对比”，不编数字
 const deltaText = (d) => {
@@ -145,6 +171,114 @@ const showHeatTip = (e, d) => {
   heatTip.value = { x, y: r.top - wr.top - 8, text: `${fmtHeatDate(d.date)} · ${d.minutes > 0 ? '阅读 ' + d.minutes + ' 分钟' : '未阅读'}` }
 }
 
+// ── 图表（批次12）──
+// 暖纸配色（与 AdminPanel.vue 同一套）：铜棕主色，橄榄绿/陶土点缀；
+// ECharts 跑在 canvas 里不解析 CSS 变量，图例/文字一律写真实色值。
+const INK = '#2e261c'      // 正文深棕
+const MUTED = '#8a7d6b'    // 次要文字深棕灰
+const HAIRLINE = 'rgba(96, 74, 44, 0.14)'
+const COPPER = '#9a6a35'
+const COPPER_LT = '#c08a4e'
+const OLIVE = '#2f7d6d'
+const TERRA = '#b4442c'
+const CAT_COLORS = [COPPER, OLIVE, TERRA, COPPER_LT, '#7a7a3a', MUTED, '#d9a05b']
+
+// 阅读趋势：热力图 90 天数据取近 30 天，每日阅读分钟
+const trend30 = computed(() => heat.value.slice(-30))
+const hasTrend = computed(() => trend30.value.some(d => d.minutes > 0))
+// 复习完成：本周已完成（/stats/compare）vs 待复习（/review/stats），两处现有接口拼出来，不新增后端接口
+const reviewDone = computed(() => compare.value?.this_week.reviews_done || 0)
+const reviewDue = computed(() => stats.value.due || 0)
+const reviewRate = computed(() => {
+  const total = reviewDone.value + reviewDue.value
+  return total ? Math.round((reviewDone.value / total) * 100) : 0
+})
+// 分类分布：GET /api/docs?scope=mine 全量取回后按 type 聚合，前 6 名 + 其他
+const catData = computed(() => {
+  const counts = {}
+  catRows.value.forEach(d => { const t = (d.type || '未分类').trim() || '未分类'; counts[t] = (counts[t] || 0) + 1 })
+  const arr = Object.entries(counts).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
+  if (arr.length <= 6) return arr
+  const top = arr.slice(0, 6)
+  const rest = arr.slice(6).reduce((a, x) => a + x.value, 0)
+  return [...top, { name: '其他', value: rest }]
+})
+const catTotal = computed(() => catRows.value.length)
+
+const trendRef = ref(null)
+const reviewRef = ref(null)
+const catRef = ref(null)
+let trendChart = null
+let reviewChart = null
+let catChart = null
+function resizeCharts() { trendChart?.resize(); reviewChart?.resize(); catChart?.resize() }
+function initCharts() {
+  if (trendRef.value && !trendChart) trendChart = echarts.init(trendRef.value)
+  if (reviewRef.value && !reviewChart) reviewChart = echarts.init(reviewRef.value)
+  if (catRef.value && !catChart) catChart = echarts.init(catRef.value)
+  if (trendChart || reviewChart || catChart) window.addEventListener('resize', resizeCharts)
+}
+function renderCharts() {
+  if (!trendChart && !reviewChart && !catChart) return
+  try {
+    if (trendChart) {
+      const days = trend30.value.map(d => d.date.slice(5))
+      trendChart.setOption({
+        tooltip: { trigger: 'axis', formatter: (ps) => `${ps[0].name}<br/>阅读 ${ps[0].value} 分钟` },
+        graphic: hasTrend.value ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 30 天暂无阅读数据', fill: MUTED, fontSize: 13 } }],
+        grid: { left: 34, right: 12, top: 12, bottom: 4 },
+        xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: MUTED, interval: 2 }, axisLine: { lineStyle: { color: HAIRLINE } } },
+        yAxis: { type: 'value', minInterval: 1, axisLabel: { color: MUTED }, splitLine: { lineStyle: { color: HAIRLINE } } },
+        series: [{
+          name: '阅读分钟', type: 'line', smooth: true, symbol: 'none',
+          data: trend30.value.map(d => d.minutes),
+          lineStyle: { color: COPPER, width: 2 },
+          itemStyle: { color: COPPER },
+          areaStyle: { opacity: .08, color: COPPER },
+        }],
+      })
+    }
+    if (reviewChart) {
+      const total = reviewDone.value + reviewDue.value
+      reviewChart.setOption({
+        tooltip: { trigger: 'item', formatter: '{b}: {c} 篇（{d}%）' },
+        title: total ? {
+          text: reviewRate.value + '%', subtext: '本周完成率',
+          left: 'center', top: '34%',
+          textStyle: { fontSize: 22, fontWeight: 700, color: INK },
+          subtextStyle: { fontSize: 12, color: MUTED },
+        } : undefined,
+        legend: { bottom: 0, textStyle: { color: MUTED } },
+        graphic: total ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '暂无复习数据', fill: MUTED, fontSize: 13 } }],
+        series: [{
+          type: 'pie', radius: ['46%', '68%'], center: ['50%', '44%'],
+          itemStyle: { borderRadius: 6, borderColor: '#f5efe2', borderWidth: 2 },
+          label: { show: false },
+          emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c} 篇' } },
+          data: [
+            { value: reviewDone.value, name: '本周已完成', itemStyle: { color: OLIVE } },
+            { value: reviewDue.value, name: '待复习', itemStyle: { color: COPPER_LT } },
+          ],
+        }],
+      })
+    }
+    if (catChart) {
+      catChart.setOption({
+        tooltip: { trigger: 'item', formatter: '{b}: {c} 篇（{d}%）' },
+        legend: { bottom: 0, textStyle: { color: MUTED } },
+        graphic: catData.value.length ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '暂无笔记分类数据', fill: MUTED, fontSize: 13 } }],
+        series: [{
+          type: 'pie', radius: ['42%', '68%'], center: ['50%', '44%'],
+          itemStyle: { borderRadius: 6, borderColor: '#f5efe2', borderWidth: 2 },
+          label: { show: false },
+          emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c} 篇' } },
+          data: catData.value.map((d, i) => ({ ...d, itemStyle: { color: CAT_COLORS[i % CAT_COLORS.length] } })),
+        }],
+      })
+    }
+  } catch (e) { console.error('图表渲染失败', e) }
+}
+
 onMounted(async () => {
   try {
     const r = await api.get('/review/stats')
@@ -158,32 +292,52 @@ onMounted(async () => {
     const c = await api.get('/stats/compare')
     compare.value = c.data || null
   } catch (e) { /* 忽略：对比卡片不渲染 */ }
+  try {
+    // 分类分布：复用现有列表接口，前端按 type 聚合（失败则该图显示空状态）
+    const d = await api.get('/docs', { params: { scope: 'mine' } })
+    catRows.value = Array.isArray(d.data) ? d.data : []
+  } catch (e) { /* 忽略：分类图显示空状态 */ }
+  // 数据回来后图表区（v-if="!isEmpty"）才挂载，等 DOM 更新再初始化
+  await nextTick()
+  initCharts()
+  renderCharts()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', resizeCharts)
+  trendChart?.dispose(); reviewChart?.dispose(); catChart?.dispose()
+  trendChart = reviewChart = catChart = null
 })
 </script>
 
 <style scoped>
-.st-page { padding: var(--page-pad-top) 14px 76px; max-width: var(--content-narrow); margin: 0 auto; }
+/* 批次12：去白卡片——内容直接铺暖纸底，区块之间细分隔线；
+   容器与 Profile 页对齐：1060 → 1400（≥1440px）→ 1640（≥1760px） */
+.st-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
+@media (min-width: 1440px) { .st-page { max-width: 1400px; } }
+@media (min-width: 1760px) { .st-page { max-width: 1640px; } }
 .st-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .st-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px 4px; }
 .st-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
 
-.st-block { margin-bottom: 20px; }
-.st-h2 { margin: 0 0 10px 2px; font-size: 13px; font-weight: 700; color: var(--text2); letter-spacing: .5px; }
+.st-block { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.st-block:last-child { border-bottom: none; }
+.st-h2 { margin: 0 0 8px 2px; font-size: 13px; font-weight: 700; color: var(--text2); letter-spacing: .5px; }
 
 .st-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: 6px;
 }
 .st-cell {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 14px 4px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--bg-soft, #fff);
+  gap: 2px;
+  padding: 10px 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 .st-cell b { font-size: 19px; font-weight: 800; color: var(--text1); white-space: nowrap; }
 .st-cell span { font-size: 10.5px; color: var(--text2); text-align: center; }
@@ -200,7 +354,7 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(15, 1fr);
   gap: 4px;
-  margin-top: 14px;
+  margin-top: 10px;
 }
 /* 悬停提示：深棕气泡，划过格子立刻出现（代替系统 title） */
 .st-tip {
@@ -238,15 +392,26 @@ onMounted(async () => {
 }
 .st-legend .st-dot { width: 12px; height: 12px; aspect-ratio: auto; }
 
+/* ── 图表（批次12）── */
+.st-chart { width: 100%; }
+.st-chart-trend { height: 240px; }
+.st-chart-donut { height: 260px; }
+.st-charts-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; margin-top: 20px; }
+.st-chart-col { min-width: 0; }
+.st-chart-cap { margin: 2px 2px 0; font-size: 11.5px; color: var(--text2); text-align: center; }
+
 /* ── P1-2：基础断点 ── */
 @media (max-width: 900px) {
   .st-page { padding-left: 12px; padding-right: 12px; }
+  .st-charts-2col { grid-template-columns: 1fr; gap: 16px; }
 }
 @media (max-width: 480px) {
   .st-grid { gap: 6px; }
-  .st-cell { padding: 12px 2px; }
+  .st-cell { padding: 8px 2px; }
   .st-cell b { font-size: 17px; }
   .st-heat { gap: 3px; }
+  .st-chart-trend { height: 200px; }
+  .st-chart-donut { height: 240px; }
 }
 /* 触屏：返回键点按区垫到 44px（视觉图标不变） */
 @media (hover: none) and (pointer: coarse) {

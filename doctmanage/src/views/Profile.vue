@@ -1,7 +1,6 @@
 <script setup>
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { toast } from '@/utils/toast.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -269,12 +268,12 @@ const openNote = (id) => router.push('/zhiyu/notes/' + id)
 
 // ── 单向关注 / 消息 ──
 const toggleFollow = async () => {
-  if (!auth.isLogin) { ElMessage.warning('请先登录'); return }
+  if (!auth.isLogin) { toast.warning('请先登录'); return }
   try {
     const res = await api.post('/follows/toggle', { user_id: uid.value })
     profile.value.is_following = res.data.following
     profile.value.followers_count = res.data.followers_count
-  } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
+  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
 }
 const openChat = () => { router.push('/zhiyu/messages?with=' + (profile.value.public_id || uid.value)) }
 
@@ -293,8 +292,8 @@ const onCropDone = async (file) => {
   try {
     const res = await auth.uploadAvatar(file)
     profile.value.avatar = res.avatar
-    ElMessage.success('头像已更新')
-  } catch (err) { ElMessage.error(err.response?.data?.error || '上传失败') }
+    toast.success('头像已更新')
+  } catch (err) { toast.error(err.response?.data?.error || '上传失败') }
 }
 
 const onCoverChange = async (e) => {
@@ -307,8 +306,8 @@ const onCoverChange = async (e) => {
     profile.value.cover = res.data.cover
     if (auth.user) { auth.user.cover = res.data.cover; localStorage.setItem('kb_user', JSON.stringify(auth.user)) }
     loadCovers()
-    ElMessage.success('背景已更新')
-  } catch (err) { ElMessage.error(err.response?.data?.error || '上传失败') }
+    toast.success('背景已更新')
+  } catch (err) { toast.error(err.response?.data?.error || '上传失败') }
   e.target.value = ''
 }
 
@@ -347,8 +346,8 @@ const applyCover = async (cover) => {
     profile.value.cover = cover
     if (auth.user) { auth.user.cover = cover; localStorage.setItem('kb_user', JSON.stringify(auth.user)) }
     loadCovers()
-    ElMessage.success('背景已应用')
-  } catch (e) { ElMessage.error(e.response?.data?.error || '应用失败') }
+    toast.success('背景已应用')
+  } catch (e) { toast.error(e.response?.data?.error || '应用失败') }
 }
 const resetCover = async () => {
   try {
@@ -356,8 +355,8 @@ const resetCover = async () => {
     profile.value.cover = null
     if (auth.user) { auth.user.cover = null; localStorage.setItem('kb_user', JSON.stringify(auth.user)) }
     loadCovers()
-    ElMessage.success('已恢复初始背景')
-  } catch (e) { ElMessage.error('恢复失败') }
+    toast.success('已恢复初始背景')
+  } catch (e) { toast.error('恢复失败') }
 }
 const copyId = async () => {
   const id = String(profile.value?.username || uid.value)
@@ -369,7 +368,7 @@ const copyId = async () => {
     document.execCommand('copy')
     document.body.removeChild(ta)
   }
-  ElMessage.success('我的 ID 已复制: ' + id)
+  toast.success('我的 ID 已复制: ' + id)
 }
 
 onMounted(loadProfile)
@@ -1047,4 +1046,21 @@ span.hstat { cursor: default; }
 .heat-dot.lv4 { background: var(--brand-1); }
 .heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 10px; font-size: 11px; color: var(--text2); }
 .heat-legend .heat-dot { width: 12px; height: 12px; }
+/* ── 宽屏放宽（批次12-5，仿广场 batch 8 断点）：2048 宽屏上 1060px 上限两边空 400–500px；
+     ≥1440px 放宽一档、≥1760px 再放宽一档；右栏同步加宽，全幅头内宽跟着对齐；
+     笔记列表宽屏改双列（自己主页单列也一样，双列填满加宽后的主栏）；
+     窄屏/手机端不走这几条，保持现状。
+     注意：这段必须放在样式最后——.note-list/.ach-grid/.hero-main 的基样式在文件前半段，
+     同权重的媒体查询放前面会被基样式盖掉 ── */
+@media (min-width: 1440px) {
+  .profile-wrap { max-width: 1400px; grid-template-columns: minmax(0, 1fr) 300px; }
+  .profile-hero .hero-main, .profile-hero .hero-top { max-width: 1344px; }
+  .note-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .ach-grid { grid-template-columns: repeat(4, 1fr); }
+}
+@media (min-width: 1760px) {
+  .profile-wrap { max-width: 1640px; grid-template-columns: minmax(0, 1fr) 320px; }
+  .profile-hero .hero-main, .profile-hero .hero-top { max-width: 1584px; }
+  .ach-grid { grid-template-columns: repeat(6, 1fr); }
+}
 </style>
