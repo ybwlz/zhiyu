@@ -149,9 +149,19 @@ const dailyQDesc = computed(() => {
   return dailyQ.value.description || dailyQ.value.desc
     || `${dailyQ.value.answer_count || 0} 人已回答`
 })
-const recentUpdates = computed(() => [...myNotes.value]
-  .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0))
-  .slice(0, 4))
+const recentUpdates = computed(() => {
+  // P1'-12：最近更新排除已在“继续阅读”里的那一篇，别让同一标题上下重复出现
+  const lr = lastRead.value
+  const sameDoc = (a, b) => !!a && !!b && (
+    (a.id != null && a.id === b.id) ||
+    (a.public_id && a.public_id === b.public_id) ||
+    (a.doc_id != null && a.doc_id === b.doc_id)
+  )
+  return [...myNotes.value]
+    .filter(n => !sameDoc(n, lr))
+    .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0))
+    .slice(0, 4)
+})
 
 const go = (p) => router.push(p)
 function goReview() {

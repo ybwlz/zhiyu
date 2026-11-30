@@ -2734,6 +2734,15 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 .markdown-body :deep(th), .markdown-body :deep(td) { border: 1px solid var(--border); padding: 7px 12px; }
 .markdown-body :deep(blockquote) { border-left: 3px solid var(--brand-1); margin: 12px 0; padding: 4px 14px; color: var(--text2); background: color-mix(in srgb, var(--brand-1) 6%, transparent); }
 
+/* P1'-3：[data-tip] 的 ::after/::before 即使 opacity:0 也占 scrollWidth，
+   桌面编辑器因此多出 13px 横向溢出（P1-15 只在 ≤900px 去掉了盒子）。
+   平时去掉盒子，鼠标悬停时再恢复，桌面提示功能保留 */
+[data-tip]::after, [data-tip]::before { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  [data-tip]:hover::after, [data-tip]:focus-visible::after,
+  [data-tip]:hover::before, [data-tip]:focus-visible::before { display: block; }
+}
+
 @media (max-width: 900px) {
   /* 顶部精简：导航已隐藏（body.editing），页面顶部让位减小 */
   .edit-page { padding: 14px 12px 0; }

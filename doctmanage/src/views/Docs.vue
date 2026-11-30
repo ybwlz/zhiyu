@@ -145,6 +145,36 @@ const removeFromRoom = async (doc) => {
   roomList.value = roomList.value.filter(d => d.id !== doc.id)
   ElMessage.success('已移出阅览室')
 }
+// 手动标记读完 / 移出读完（P0-9 补齐）：走已有云端进度接口 POST /reading-progress，
+// 100% = 读完、0% = 移出读完；98% 阈值只作自动判定的默认。写完同步本地字段，立刻重算分区。
+const marking = ref({})
+const toggleFinished = async (doc, mark) => {
+  if (marking.value[doc.id]) return
+  marking.value[doc.id] = true
+  const pct = mark ? 100 : 0
+  try {
+    await api.post('/reading-progress', {
+      doc_id: doc.id,
+      pct,
+      heading: mark ? (progressOf(doc)?.heading || null) : null,
+      finished: mark,
+    })
+  } catch (e) {
+    marking.value[doc.id] = false
+    ElMessage.error(e.response?.data?.error || '标记失败')
+    return
+  }
+  doc.progress_pct = pct
+  doc.progress_heading = mark ? (doc.progress_heading || progressOf(doc)?.heading || null) : null
+  doc.progress_updated_at = mark ? new Date().toISOString() : null
+  try {
+    localStorage.setItem('zhiyu_progress_' + doc.id, JSON.stringify({
+      pct, heading: doc.progress_heading, y: 0, ts: Date.now(),
+    }))
+  } catch (e) { /* 忽略 */ }
+  marking.value[doc.id] = false
+  ElMessage.success(mark ? '已标记读完' : '已移出读完')
+}
 const addToRoom = async (doc) => {
   try {
     await api.post('/reading-list', { doc_id: doc.id, source: 'study' })
@@ -291,6 +321,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
             <p class="now-prog">{{ progressText(currentVisible) }}<span v-if="progressPct(currentVisible) > 0"> · 已读 {{ progressPct(currentVisible) }}%</span></p>
           </div>
           <span class="now-go">继续阅读 →</span>
+          <button class="now-out now-done" type="button" :disabled="marking[currentVisible.id]" title="手动标记为读完" @click.stop="toggleFinished(currentVisible, true)">标记读完</button>
           <button class="now-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(currentVisible)">移出</button>
         </div>
       </section>
@@ -308,12 +339,13 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
               <div v-if="progressPct(d) > 0" class="desk-bar"><div class="desk-fill" :style="{ width: progressPct(d) + '%' }"></div></div>
             </div>
             <span v-if="d.origin_id" class="desk-tag">来自广场</span>
+            <button class="desk-done" type="button" :disabled="marking[d.id]" title="手动标记为读完" @click.stop="toggleFinished(d, true)">✓ 读完</button>
             <button class="desk-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
           </div>
         </div>
       </section>
 
-      <!-- 读完：本地进度 ≥98% 的书（后端没有「已读完」状态，见文件头注释） -->
+      <!-- 读完：云端进度 ≥98% 或手动标记的书；行内可“移出读完”放回桌上 -->
       <section class="room-sec">
         <h2 class="room-h">读完</h2>
         <div v-if="finishedFiltered.length" class="desk-list">
@@ -323,6 +355,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
               <p class="desk-title">{{ d.title }}</p>
               <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }} · 已读完</p>
             </div>
+            <button class="desk-done" type="button" :disabled="marking[d.id]" title="移出读完，放回桌上" @click.stop="toggleFinished(d, false)">移出读完</button>
             <button class="desk-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
           </div>
         </div>
@@ -453,6 +486,22 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
   font-size: 11.5px; padding: 3px 10px; cursor: pointer;
 }
 .now-out:hover { color: var(--brand-1); border-color: var(--brand-1); }
+/* 手动标记读完：铜棕描边小 pill，与“移出”并排 */
+.now-done { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.now-done:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.now-done:disabled, .desk-done:disabled { opacity: .5; cursor: default; }
+.desk-done {
+  flex-shrink: 0; font-size: 11.5px; color: var(--brand-1); white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent);
+  border-radius: 999px; padding: 2px 10px; background: transparent; cursor: pointer;
+}
+.desk-done:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+
+/* P1'-9：正在读封面 76px 宽里塞三行标题 + 科目太挤；科目已在下方 meta 行（作者 · 类型）出现，
+   封面里不再重复，标题最多两行，封面略加宽到 84px */
+.now-card :deep(.book-cover.size-lg) { width: 84px; height: 108px; }
+.now-card :deep(.book-cover .bc-title) { -webkit-line-clamp: 2; font-size: 13px; }
+.now-card :deep(.book-cover .bc-type) { display: none; }
 
 /* 桌上的书：行与行之间只用细线 */
 .desk-list { border-top: 1px solid var(--hairline, var(--border)); }

@@ -608,7 +608,7 @@ watch(() => route.params.key, () => {
   nextNote.value = null
   summaryOpen.value = false
   closeSearch()
-  toolbarVisible.value = false
+  toolbarVisible.value = loadToolbarPref() !== 'closed'
   typesetOpen.value = false
   outlineOpen.value = false
   bookmarksOpen.value = false
@@ -623,7 +623,16 @@ watch(() => route.params.key, () => {
 })
 // ── 全屏阅读器 UI（微信读书式）：点正文中央呼出工具栏，Esc / ← 回阅览室 ──
 //    工具栏与底部进度条同显同隐；大纲是左侧滑出抽屉；排版 / 搜索是工具栏下的面板。
-const toolbarVisible = ref(false)
+//    工具栏显隐偏好（P0'-2，P0-11 未兑现）：首次进入默认展开一次；用户点正文收起/呼出后
+//    记住选择（zhiyu_reader_toolbar），下次按他的选择来，不再每次强制展开。
+const TOOLBAR_PREF_KEY = 'zhiyu_reader_toolbar'
+const loadToolbarPref = () => {
+  try { return localStorage.getItem(TOOLBAR_PREF_KEY) } catch (e) { return null }
+}
+const toolbarVisible = ref(loadToolbarPref() !== 'closed')
+const saveToolbarPref = () => {
+  try { localStorage.setItem(TOOLBAR_PREF_KEY, toolbarVisible.value ? 'open' : 'closed') } catch (e) {}
+}
 const typesetOpen = ref(false)
 const searchOpen = ref(false)
 const searchQuery = ref('')
@@ -728,6 +737,7 @@ const onReaderTap = (e) => {
   const sel = window.getSelection()
   if (sel && sel.toString().trim()) return
   toolbarVisible.value = !toolbarVisible.value
+  saveToolbarPref()
   if (!toolbarVisible.value) closePanels()
 }
 
@@ -813,7 +823,8 @@ onMounted(() => {
   window.addEventListener('zhiyu:ai-goto-current-edit', onAiGotoCurrentEdit)
   document.addEventListener('selectionchange', onSelChange)
   document.addEventListener('click', onCodeGroupClick)
-  // 首次打开阅读器：提示轻点正文中央呼出工具栏，3 秒后淡出（只提示一次）
+  // 首次打开阅读器：工具栏默认已展开（见上方偏好），只用一枚轻 toast 告诉用户
+  // “点正文中央可收起工具栏”；toast 贴在顶部工具栏下方，绝不盖评论输入框（只提示一次）
   try {
     if (!localStorage.getItem('zhiyu_reader_hint_shown')) {
       hintVisible.value = true
@@ -1415,9 +1426,9 @@ const sendFriendReq = async () => {
       @jump="onBookmarkJump"
     />
 
-    <!-- 底部进度条：随工具栏同显同隐；轨道可点按 / 拖动跳转 -->
+    <!-- 底部进度条：常驻可拖（P0'-2：不再随工具栏同显同隐）；轨道可点按 / 拖动跳转 -->
     <Transition name="rd-bar">
-      <footer v-if="toolbarVisible && doc" class="rd-bottombar">
+      <footer v-if="doc" class="rd-bottombar">
         <div class="rd-bb-chapter">{{ currentChapter }}</div>
         <div
           ref="trackRef" class="rd-bb-track"
@@ -1433,9 +1444,9 @@ const sendFriendReq = async () => {
       </footer>
     </Transition>
 
-    <!-- 首次提示：轻点正文中央呼出工具栏 -->
+    <!-- 首次提示：轻 toast，贴在顶部工具栏下方，不盖评论输入框 -->
     <Transition name="rd-bar">
-      <div v-if="hintVisible && doc" class="rd-hint">轻点正文中央，呼出工具栏</div>
+      <div v-if="hintVisible && doc" class="rd-hint">点正文中央可收起工具栏</div>
     </Transition>
 
     <!-- 主题评分弹窗 -->
@@ -1669,8 +1680,9 @@ const sendFriendReq = async () => {
 
 /* 首次提示 */
 .rd-hint {
-  position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 105;
+  position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 105;
   padding: 9px 18px; border-radius: 999px; white-space: nowrap;
+  max-width: calc(100vw - 32px);
   background: color-mix(in srgb, var(--bg-soft) 92%, transparent);
   border: 1px solid var(--border); color: var(--text2); font-size: 13px;
   box-shadow: var(--shadow-1); pointer-events: none;
