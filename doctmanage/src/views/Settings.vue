@@ -575,12 +575,12 @@ export default {
 .theme-label { font-size: 12px; color: var(--text2); }
 .theme-opt.on .theme-label { color: var(--text1); font-weight: 700; }
 /* 退出登录吸底栏：sticky 贴视口底部，滚到哪都看得见、点得到；
-   实底背景 + 阴影，浮在内容上时不透字 */
+   去卡片：直接铺暖纸底，只留按钮自己的一圈边框（双边框修复） */
 .set-logout-bar {
   position: sticky; bottom: 12px; z-index: 20;
-  background: var(--card-bg); border: 1px solid var(--border);
-  border-radius: 16px; padding: 12px 16px; margin-top: 4px;
-  box-shadow: var(--shadow-1);
+  background: transparent; border: none;
+  border-radius: 0; padding: 12px 16px; margin-top: 4px;
+  box-shadow: none;
 }
 .logout-btn { width: 100%; padding: 11px 20px; font-size: 14.5px; background: transparent; color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .logout-btn:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
