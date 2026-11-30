@@ -489,9 +489,9 @@ def delete_doc(doc_id: int, user=None):
                         return jsonify({'error': 'forbidden'}), 403
                 elif doc['user_id'] != user['id']:
                     return jsonify({'error': 'forbidden'}), 403
-                # 级联清理关联数据（草稿/版本/点赞/收藏/分享/评论/批注/阅读记录）
+                # 级联清理关联数据（草稿/版本/点赞/收藏/分享/评论/批注/阅读记录/手写页）
                 for tbl in ('doc_drafts', 'doc_versions', 'note_likes', 'note_favorites', 'note_shares',
-                            'note_comments', 'note_annotations', 'reading_list'):
+                            'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
                     cur.execute(f"DELETE FROM {tbl} WHERE doc_id=%s", (doc_id,))
                 cur.execute("DELETE FROM docs WHERE id=%s", (doc_id,))
             conn.commit()

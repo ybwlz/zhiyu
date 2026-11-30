@@ -76,6 +76,7 @@ DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility,
     d.likes_count, d.favorites_count, d.comments_count, d.downloads_count, d.pinned_until,
     d.downloadable, d.price, d.preview_only, d.format, d.attachment,
     d.origin_id, d.folder_id,
+    (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     CAST(d.updated_at AS CHAR) as updated_at, CAST(d.created_at AS CHAR) as created_at,
     d.user_id, u.nickname AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.public_id AS author_public_id"""
 

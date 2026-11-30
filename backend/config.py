@@ -27,4 +27,8 @@ SMTP_FROM = os.getenv('SMTP_FROM', SMTP_USER)
 DEEPSEEK_API_KEY = os.getenv('DEEPSEEK_API_KEY', '')
 DEEPSEEK_RESPONSES_URL = 'https://api.deepseek.com/responses'
 DEEPSEEK_RESPONSES_MODEL = 'deepseek-v4-flash'
+# 手写 OCR（P2-25）：走 Chat Completions 的视觉模型 deepseek-chat（支持图片输入），
+# 与 Responses API 共用同一个 DEEPSEEK_API_KEY；key 未配时识别接口直接 503 降级。
+DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/chat/completions'
+DEEPSEEK_VISION_MODEL = 'deepseek-chat'
 FREE_AI_QUOTA = 20  # 每个用户免费次数

@@ -95,6 +95,22 @@ def init_db():
             cur.execute("ALTER TABLE docs ADD COLUMN extracted_md LONGTEXT NULL")
         except Exception:
             pass
+        # 手写页（P2-25）：矢量墨迹（点列 + pressure 的 JSON）存在 handwriting_pages，
+        # 不存图片；OCR 文本另存 transcribed_md（每页）并同步进 docs.extracted_md 的手写区块供检索。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS handwriting_pages (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                doc_id BIGINT NOT NULL,
+                page_no INT NOT NULL,
+                strokes LONGTEXT NOT NULL,
+                transcribed_md LONGTEXT NULL,
+                ocr_status VARCHAR(16) NOT NULL DEFAULT 'none',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_hw_doc_page (doc_id, page_no),
+                INDEX idx_hw_doc (doc_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         # 全文检索（P2-24）：生产 MySQL 建 ngram 全文索引（标题单列 + 标题/正文/提取文本/科目）；
         # 本地 MariaDB 不支持 ngram 解析器，跳过建索引（运行时自动走 LIKE 兜底）。
         # 注意：索引名要与 search.py 的 has_fulltext() 检查一致；69 篇小表，建索引极快。

@@ -17,6 +17,7 @@ import 'katex/dist/katex.min.css'
 import api from '@/utils/api.js'
 import DoodleBall from '@/components/DoodleBall.vue'
 import BookCover from '@/components/BookCover.vue'
+import InkPage from '@/components/InkPage.vue'
 import { setupAnnotation, bindAnnotations, ensureDoodleCanvas, drawStrokes, bindAnnGlobal, normalizeStrokes } from '@/utils/annotation.js'
 import AppIcon from '@/design/AppIcon.vue'
 
@@ -1548,6 +1549,102 @@ watch([content, title, type, visibility, cover], () => {
   autoTimer = setTimeout(runAutosave, 2000)
 })
 
+// ── 手写页（P2-25）：矢量墨迹页，与文字正文共存于同一篇笔记 ──
+// 墨迹只存矢量 JSON（点列 + pressure），走独立接口保存，不经过 markdown 保存；
+// 识别文本进 extracted_md 手写区块（后端重建），复用 P2-24 全文检索。
+const inkMode = ref(false)
+const inkLoaded = ref(false)
+const inkLoading = ref(false)
+const inkPages = ref([])
+const ocrAvailable = ref(false)
+const inkSaveText = ref('')
+const inkRefs = {}
+const inkTimers = {}
+const setInkRef = (pageNo, el) => { if (el) inkRefs[pageNo] = el; else delete inkRefs[pageNo] }
+
+const toggleInk = async () => {
+  if (!inkMode.value && !docId.value) { ElMessage.warning('请先保存笔记再用手写'); return }
+  inkMode.value = !inkMode.value
+  if (inkMode.value && !inkLoaded.value) await loadInkPages()
+}
+const loadInkPages = async () => {
+  inkLoading.value = true
+  try {
+    const res = await api.get(`/docs/${docId.value}/handwriting`)
+    ocrAvailable.value = !!res.data.ocr_available
+    inkPages.value = (res.data.pages || []).map((p) => ({ ...p, ocrBusy: false, showOcr: false, confirmDel: false }))
+    inkLoaded.value = true
+  } catch (e) {
+    ElMessage.error(e.response?.data?.error || '手写页加载失败')
+  } finally {
+    inkLoading.value = false
+  }
+}
+const addInkPage = async () => {
+  try {
+    const res = await api.post(`/docs/${docId.value}/handwriting`)
+    inkPages.value.push({ ...res.data, ocrBusy: false, showOcr: false, confirmDel: false })
+    await nextTick()
+    document.querySelector('.ink-page-block:last-child')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } catch (e) {
+    ElMessage.error(e.response?.data?.error || '新建手写页失败')
+  }
+}
+const onInkChange = (p) => {
+  inkSaveText.value = '有未保存的墨迹…'
+  if (inkTimers[p.page_no]) clearTimeout(inkTimers[p.page_no])
+  inkTimers[p.page_no] = setTimeout(() => saveInkPage(p), 800)
+}
+const saveInkPage = async (p) => {
+  inkSaveText.value = '保存中…'
+  try {
+    await api.put(`/docs/${docId.value}/handwriting/${p.page_no}`, { strokes: p.strokes })
+    inkSaveText.value = '已保存 ' + new Date().toTimeString().slice(0, 5)
+  } catch (e) {
+    inkSaveText.value = '保存失败，稍后重试'
+  }
+}
+const delInkPage = async (p) => {
+  if (!p.confirmDel) {
+    p.confirmDel = true
+    setTimeout(() => { p.confirmDel = false }, 3000)
+    return
+  }
+  try {
+    await api.delete(`/docs/${docId.value}/handwriting/${p.page_no}`)
+    inkPages.value = inkPages.value.filter((x) => x.page_no !== p.page_no)
+    ElMessage.success('已删除该页')
+  } catch (e) {
+    ElMessage.error(e.response?.data?.error || '删除失败')
+  }
+}
+const ocrInkPage = async (p) => {
+  if (!ocrAvailable.value || p.ocrBusy) return
+  const comp = inkRefs[p.page_no]
+  if (!comp) return
+  p.ocrBusy = true
+  try {
+    const image = comp.exportPng()
+    const res = await api.post(`/docs/${docId.value}/handwriting/${p.page_no}/ocr`, { image })
+    p.transcribed_md = res.data.text || ''
+    p.showOcr = true
+    ElMessage.success(res.data.text ? '已识别，可对照修改' : '这页没有识别出文字')
+  } catch (e) {
+    if (e.response?.status === 503) ElMessage.error('未配置识别服务')
+    else ElMessage.error(e.response?.data?.message || '识别失败，请稍后重试')
+  } finally {
+    p.ocrBusy = false
+  }
+}
+const saveInkText = async (p) => {
+  try {
+    await api.put(`/docs/${docId.value}/handwriting/${p.page_no}`, { transcribed_md: p.transcribed_md })
+    ElMessage.success('识别文本已保存，可全文检索')
+  } catch (e) {
+    ElMessage.error(e.response?.data?.error || '保存失败')
+  }
+}
+
 // ── 字数统计与预计阅读时长（底部状态栏，实时计算） ──
 // 去 markdown 语法后计数：中文按字，英文/数字按词；阅读按 400 字/分钟
 const stripMd = (s) => String(s || '')
@@ -2229,7 +2326,7 @@ onBeforeUnmount(() => {
     <div v-else-if="notFound" class="center">笔记不存在或没有权限</div>
 
     <div v-else class="editor-wrap">
-      <div class="editor-cols" :class="{ single: !showSource }">
+      <div v-show="!inkMode" class="editor-cols" :class="{ single: !showSource }">
         <div class="preview-area">
           <div class="tb-row" ref="symbolBarRef">
             <span class="tb-btns">
@@ -2257,6 +2354,7 @@ onBeforeUnmount(() => {
               </span>
             </span>
             <span class="tb-right">
+              <button class="ink-toggle" :class="{ on: inkMode }" type="button" data-tip="手写页：新建一页纸，用触控笔或手指书写" @click="toggleInk"><AppIcon name="pen" /> 手写</button>
               <button class="split-toggle" type="button" @click="setSplit(!showSource)">{{ showSource ? '单栏' : '分栏' }}</button>
               <button v-if="sourceClosed" class="src-toggle" @click="openSource">&lt;/&gt; 源码</button>
             </span>
@@ -2319,8 +2417,47 @@ onBeforeUnmount(() => {
         </Transition>
       </div>
 
+      <!-- 手写页模式（P2-25）：矢量墨迹页，与文字正文共存于同一篇笔记 -->
+      <div v-if="inkMode" class="ink-mode">
+        <div class="ink-mode-head">
+          <span class="ink-mode-title">手写页 <span class="ink-count">{{ inkPages.length }} 页</span></span>
+          <span class="ink-save-status">{{ inkSaveText }}</span>
+          <button class="ink-new-page" type="button" @click="addInkPage">＋ 新建一页</button>
+        </div>
+        <p v-if="!ocrAvailable" class="ink-ocr-off">手写识别未配置（未配置识别服务），墨迹仍可正常书写与保存</p>
+        <div v-if="inkLoading" class="center">加载手写页…</div>
+        <div v-else-if="!inkPages.length" class="ink-empty">还没有手写页，点右上角「新建一页」开始写</div>
+        <div v-else class="ink-pages">
+          <section v-for="p in inkPages" :key="p.page_no" class="ink-page-block">
+            <div class="ink-page-head">
+              <span class="ink-page-no">第 {{ p.page_no }} 页</span>
+              <span class="ink-page-ops">
+                <button
+                  class="ink-ocr-btn"
+                  type="button"
+                  :disabled="!ocrAvailable || p.ocrBusy"
+                  :data-tip="ocrAvailable ? '把这页手写识别成文字' : '未配置识别服务'"
+                  @click="ocrInkPage(p)"
+                >{{ p.ocrBusy ? '识别中…' : '转为文字' }}</button>
+                <button v-if="p.transcribed_md" class="ink-ocr-toggle" type="button" @click="p.showOcr = !p.showOcr">{{ p.showOcr ? '收起识别文字' : '识别文字' }}</button>
+                <button class="ink-del" type="button" @click="delInkPage(p)">{{ p.confirmDel ? '确认删除？' : '删除' }}</button>
+              </span>
+            </div>
+            <InkPage v-model="p.strokes" :page-no="p.page_no" :ref="(el) => setInkRef(p.page_no, el)" @change="onInkChange(p)" />
+            <div v-if="p.showOcr" class="ink-ocr-panel">
+              <div class="ink-ocr-head">识别文字（可对照手写页修改）</div>
+              <textarea v-model="p.transcribed_md" rows="3" spellcheck="false" placeholder="点「转为文字」识别，或直接输入…"></textarea>
+              <div class="ink-ocr-actions">
+                <button type="button" @click="saveInkText(p)">保存识别文本</button>
+                <span class="ink-ocr-hint">保存后可全文检索</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
       <!-- 底部状态栏：字数 / 阅读时长 / 自动保存状态 -->
-      <div class="edit-footer">
+      <div v-show="!inkMode" class="edit-footer">
         <span class="edit-stats">共 {{ wordCount }} 字 · 约 {{ readMinutes }} 分钟</span>
         <span class="save-status" :class="saveStatus" :data-tip="saveStatus === 'error' ? '点击重试保存' : '编辑后 2 秒自动保存'" @click="saveStatus === 'error' && runAutosave()"><i class="save-dot"></i>{{ saveStatusText }}</span>
       </div>
@@ -2801,4 +2938,62 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 .ai-accept2:hover { filter: brightness(1.1); }
 .ai-reject2 { background: var(--btn-bg); border: 1px solid var(--border); color: var(--text2); }
 .ai-reject2:hover { color: var(--text1); }
+
+/* 手写页模式（P2-25） */
+.ink-toggle {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 16px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--btn-bg);
+  color: var(--text2); font-size: 12.5px; cursor: pointer; white-space: nowrap;
+}
+.ink-toggle:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.ink-toggle.on {
+  background: color-mix(in srgb, var(--brand-1) 12%, transparent);
+  border-color: color-mix(in srgb, var(--brand-1) 55%, transparent);
+  color: var(--brand-1);
+}
+.ink-toggle .app-ic { width: 13px; height: 13px; }
+.ink-mode {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: none;
+  max-width: 880px; width: 100%; margin: 0 auto; padding: 4px 2px 24px;
+}
+.ink-mode-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.ink-mode-title { font-size: 16px; font-weight: 700; color: var(--text1); }
+.ink-count { color: var(--text2); font-size: 13px; font-weight: 400; }
+.ink-save-status { font-size: 12.5px; color: var(--text2); }
+.ink-new-page {
+  margin-left: auto; padding: 8px 18px; border-radius: 999px; border: none;
+  background: var(--brand-1); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.ink-new-page:hover { filter: brightness(1.08); }
+.ink-ocr-off {
+  font-size: 12.5px; color: #8a6d1a; background: #fff8e6;
+  border: 1px solid #f0e0b8; border-radius: 10px; padding: 8px 12px; margin: 0 0 12px;
+}
+.ink-empty { text-align: center; color: var(--text2); padding: 60px 0; }
+.ink-pages { display: flex; flex-direction: column; gap: 28px; }
+.ink-page-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.ink-page-no { font-weight: 700; color: var(--text1); font-size: 14px; }
+.ink-page-ops { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ink-ocr-btn, .ink-ocr-toggle, .ink-del {
+  padding: 6px 14px; min-height: 36px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--btn-bg);
+  color: var(--text2); font-size: 12.5px; cursor: pointer;
+}
+.ink-ocr-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ink-del { color: #b4442c; }
+.ink-ocr-panel { margin-top: 10px; border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--btn-bg); }
+.ink-ocr-head { font-size: 13px; font-weight: 700; color: var(--text1); margin-bottom: 8px; }
+.ink-ocr-panel textarea {
+  width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 12px; font-size: 14px; line-height: 1.7; background: transparent;
+  color: var(--text1); resize: vertical; outline: none;
+}
+.ink-ocr-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.ink-ocr-actions button { padding: 7px 16px; border-radius: 999px; border: none; background: var(--brand-1); color: #fff; font-size: 13px; cursor: pointer; }
+.ink-ocr-hint { font-size: 12px; color: var(--text2); }
+@media (max-width: 640px) {
+  .ink-new-page { margin-left: 0; }
+  .ink-mode-head { gap: 8px; }
+}
 </style>

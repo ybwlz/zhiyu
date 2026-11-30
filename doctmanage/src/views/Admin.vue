@@ -92,7 +92,7 @@
         <div v-else class="note-list">
           <div v-for="n in recentNotes" :key="n.id" class="note-row" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
             <div class="row-main">
-              <div class="row-title">{{ n.title }}<span v-if="n.visibility === 'public'" class="pub-badge">已发布</span><span v-if="n.origin_id" class="from-square">来自广场</span></div>
+              <div class="row-title">{{ n.title }}<span v-if="n.ink_pages" class="ink-badge"><AppIcon name="pen" /> 手写</span><span v-if="n.visibility === 'public'" class="pub-badge">已发布</span><span v-if="n.origin_id" class="from-square">来自广场</span></div>
               <p class="row-preview" v-html="previewHtml(n)"></p>
               <div class="row-meta">
                 <span class="row-folder"><AppIcon name="folder" /> {{ folderName(n.folder_id) }}</span>
@@ -1217,6 +1217,15 @@ export default {
   padding: 1px 7px; border-radius: 999px; margin-left: 8px; vertical-align: middle; white-space: nowrap;
 }
 .from-square { font-size: 10px; color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px 6px; border-radius: 999px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
+/* 手写标识（P2-25）：铜棕描边小徽章 */
+.ink-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10.5px; font-weight: 600; color: var(--brand-1);
+  background: color-mix(in srgb, var(--brand-1) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent);
+  padding: 1px 7px; border-radius: 999px; margin-left: 8px; vertical-align: middle; white-space: nowrap;
+}
+.ink-badge .app-ic { width: 11px; height: 11px; }
 .row-preview { font-size: 12.5px; color: var(--text2); margin: 5px 0 0; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 搜索命中高亮：铜棕淡底，不用浏览器默认黄底 */
 .row-preview mark { background: color-mix(in srgb, var(--brand-1) 24%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
