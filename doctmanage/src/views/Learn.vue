@@ -258,13 +258,18 @@ onMounted(loadAll)
 .dg-bell .app-ic { width: 18px; height: 18px; }
 .dg-avatar {
   position: relative; width: 40px; height: 40px; flex-shrink: 0;
+  /* 头像变椭圆根因：<button> 的 UA 默认 padding 是 1px 6px，之前没清；
+     Element Plus 的 *{box-sizing:border-box} 下内容盒只剩 28×38，
+     img 的 width/height:100% 按内容盒算就成了 28×38 竖椭圆。
+     padding:0 让内容盒恢复 40×40；overflow:hidden 兜底裁掉溢出部分。 */
+  padding: 0; overflow: hidden;
   border: none; border-radius: 50%;
   background: var(--tan-btn, #c08a4e); color: #fff;
   font-size: 16px; font-weight: 700; cursor: pointer;
   font-family: var(--font-display);
   display: inline-flex; align-items: center; justify-content: center;
 }
-.dg-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.dg-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .dg-dot {
   position: absolute; right: -1px; bottom: -1px;
   width: 11px; height: 11px; border-radius: 50%;
