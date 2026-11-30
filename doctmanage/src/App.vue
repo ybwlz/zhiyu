@@ -15,6 +15,7 @@ import MinimalBackground from '@/components/MinimalBackground.vue'
 import PaperBackground from '@/design/PaperBackground.vue'
 import AIAssistant from '@/components/AIAssistant.vue'
 import ToolBall from '@/components/ToolBall.vue'
+import MyMenu from '@/components/MyMenu.vue'
 import WindowControls from '@/components/WindowControls.vue'
 import UpdateNotice from '@/components/UpdateNotice.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
@@ -115,6 +116,8 @@ const isAiPage = computed(() => route.path === '/zhiyu/ai')
 const isReader = computed(() => route.path.startsWith('/zhiyu/notes/'))
 // 消息页全屏（像阅读器一样）：不挂左侧栏与顶栏，会话列表 + 对话区铺满整屏
 const isMessagesFull = computed(() => route.path === '/zhiyu/messages')
+// 编辑页全屏（同理）：/zhiyu/edit 与 /zhiyu/edit/:id；注意 /zhiyu/edit-profile 不算
+const isEditorFull = computed(() => route.path === '/zhiyu/edit' || route.path.startsWith('/zhiyu/edit/'))
 // 应用层（/zhiyu/*）：官网层即使已登录也不挂应用底栏/采集
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
 // 桌面网页版的应用壳：左侧导航（不含总览）；
@@ -126,7 +129,7 @@ const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWi
 const desktopSidebar = (() => {
   try { return localStorage.getItem('zhiyu-desktop-sidebar') === 'on' } catch (e) { return false }
 })()
-const isWebAppShell = computed(() => !isPhone.value && !isAiPage.value && !isReader.value && !isMessagesFull.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
+const isWebAppShell = computed(() => !isPhone.value && !isAiPage.value && !isReader.value && !isMessagesFull.value && !isEditorFull.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
 // 手机顶栏：手机（≤767px）全层显示；平板竖屏 768–900px 的应用层改走左侧栏，不再挂手机顶栏，
 // 但官网层 ≤900px 仍用手机顶栏（NavBar 在 ≤900px 只剩汉堡菜单，官网窄屏仍需 MobileHeader）。
 const showMobileHeader = computed(() => !isAiPage.value && !isReader.value && (isPhone.value || (isMobile.value && !isAppLayer.value)))
@@ -185,7 +188,7 @@ onMounted(async () => {
   <!-- 桌面端顶部导航；应用层（网页版）改用左侧应用壳，不再挂顶栏；
        移动端由 MobileHeader 接管（见 script 里的 isMobile）
        AI 独立页（/ai）是整屏页面：不显示任何全局导航栏 -->
-  <NavBar v-if="!isMobile && !isAiPage && !isReader && !isMessagesFull && !isWebAppShell" />
+  <NavBar v-if="!isMobile && !isAiPage && !isReader && !isMessagesFull && !isEditorFull && !isWebAppShell" />
   <MobileHeader v-if="showMobileHeader" />
 
   <!-- 桌面网页版应用壳：左侧导航 + 内容区（总览不在导航里，点 logo 回今日简报） -->
@@ -211,6 +214,8 @@ onMounted(async () => {
        且悬浮球会压住页面右下角的按钮（到顶/到底、操作按钮等）。
        /ai 独立页也不显示。 -->
   <ToolBall v-if="!isAiPage && !isReader && !isPhone" />
+  <!-- 我的菜单抽屉（全局）：侧栏知屿旁的汉堡 / 手机顶栏汉堡发事件打开；登录后挂载 -->
+  <MyMenu v-if="auth.isLogin && !isAiPage && !isReader" />
   <WindowControls />
   <UpdateNotice />
   <UpdateDialog v-if="updateInfo" :info="updateInfo" :current="appVersion" @close="dismissUpdate" />

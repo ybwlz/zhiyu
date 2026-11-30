@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
@@ -17,16 +17,6 @@ const auth = useAuthStore()
 const resolvedId = ref(null)
 const uid = computed(() => resolvedId.value)
 const isMe = computed(() => auth.isLogin && auth.user?.id === uid.value)
-// “我的”枢纽：路由 key 等于登录用户的 public_id 或 id 即为自己的主页
-//（isMe 是解析后的数字 id 比对，作为兜底）
-const isOwnPage = computed(() => {
-  if (!auth.isLogin || !auth.user) return false
-  const key = String(route.params.key || '')
-  return key === String(auth.user.public_id || '') || key === String(auth.user.id) || isMe.value
-})
-const isAdminUser = computed(() => auth.user?.role === 'admin' || auth.user?.role === 'moderator')
-// 采集：不直接引采集组件，只发一个全局事件，由挂载采集入口的地方响应
-const emitCapture = () => { window.dispatchEvent(new CustomEvent('zhiyu:capture')) }
 const profile = ref(null)
 const tab = ref('notes') // notes | favorites | likes | mine
 const noteQuery = ref('')   // 本页笔记搜索
@@ -113,34 +103,7 @@ const fmtDate = (s) => {
 const loading = ref(true)
 const notFound = ref(false)
 
-// ── 抽屉菜单（仅自己主页）：左上角汉堡打开，点遮罩/左滑/× 关闭；打开时锁住页面滚动
-const drawerOpen = ref(false)
-const drawerTouchX = ref(null)
-const openDrawer = () => {
-  drawerOpen.value = true
-  try { document.body.style.overflow = 'hidden' } catch (e) { /* 忽略 */ }
-}
-const closeDrawer = () => {
-  drawerOpen.value = false
-  try { document.body.style.overflow = '' } catch (e) { /* 忽略 */ }
-}
-const goDrawer = (to) => { closeDrawer(); if (to) router.push(to) }
-const onDrawerTouchStart = (e) => { drawerTouchX.value = e.touches[0]?.clientX ?? null }
-const onDrawerTouchEnd = (e) => {
-  if (drawerTouchX.value == null) return
-  if (drawerTouchX.value - (e.changedTouches[0]?.clientX ?? drawerTouchX.value) > 60) closeDrawer()
-  drawerTouchX.value = null
-}
-watch(drawerOpen, (open, _old, onCleanup) => {
-  if (!open) return
-  const onKey = (e) => { if (e.key === 'Escape') closeDrawer() }
-  window.addEventListener('keydown', onKey)
-  onCleanup(() => window.removeEventListener('keydown', onKey))
-})
-// 顶栏汉堡（MobileHeader，只在自己主页渲染）发全局事件开抽屉；采集同款写法
-const onOpenDrawerEvent = () => { if (isOwnPage.value) openDrawer() }
-onMounted(() => window.addEventListener('zhiyu:open-profile-drawer', onOpenDrawerEvent))
-onUnmounted(() => window.removeEventListener('zhiyu:open-profile-drawer', onOpenDrawerEvent))
+// ── 抽屉菜单已移到全局组件 MyMenu（App.vue 挂载，侧栏汉堡开）──
 
 // ── 阅读热力图（/api/user/heatmap，90 天逐日秒数；他人主页传 ?uid= 看 TA 的）──
 //    MeStats 的口径原样复用（分钟分档 lv0–4），这里按周排成 GitHub 式月历。
@@ -428,10 +391,10 @@ watch(() => route.params.key, () => {
 
     <div v-else>
     <!-- 全幅头：背景整张铺满到边缘（暖纸底上的暖色渐变/封面图），不再是浮着的白卡片；
-         左上角汉堡开抽屉（仅自己主页），统计数字点开关注/粉丝独立列表页 -->
+         「我的菜单」汉堡已移到侧栏知屿 logo 右侧（全局，MyMenu 组件），头区不再放汉堡；
+         统计数字点开关注/粉丝独立列表页 -->
     <div class="profile-hero" :class="{ 'is-me': isMe, 'has-cover': !!profile.cover }" :style="profile.cover ? { backgroundImage: 'url(' + profile.cover + ')' } : {}">
       <div class="hero-top">
-        <button v-if="isOwnPage" class="hero-burger" type="button" aria-label="打开菜单" @click="openDrawer"><AppIcon name="menu" /></button>
         <span class="hero-top-spacer"></span>
         <button v-if="isMe" class="cover-edit" @click="bgOpen = true; loadCovers()"><AppIcon name="image" /> 背景</button>
       </div>
@@ -624,34 +587,6 @@ watch(() => route.params.key, () => {
     </div>
 
     <!-- 侧边抽屉（仅自己主页）：左上角汉堡打开；头像+名字+简介在顶，设置放最底部；点遮罩/左滑/Esc/× 关闭 -->
-    <div v-if="isOwnPage && drawerOpen && profile" class="drawer-mask" @click="closeDrawer"></div>
-    <aside v-if="isOwnPage && profile" class="drawer" :class="{ open: drawerOpen }" aria-label="我的菜单"
-           @touchstart="onDrawerTouchStart" @touchend="onDrawerTouchEnd">
-      <div class="drawer-head">
-        <span class="drawer-avatar"><img v-if="profile.avatar" :src="profile.avatar" alt="" /><span v-else>{{ (profile.nickname || profile.username || '?').slice(0, 1) }}</span></span>
-        <div class="drawer-id">
-          <b>{{ profile.nickname || profile.username }}</b>
-          <span>{{ profile.bio || '这个人很懒，什么也没写' }}</span>
-        </div>
-        <button class="drawer-close" type="button" aria-label="关闭菜单" @click="closeDrawer"><AppIcon name="x" /></button>
-      </div>
-      <nav class="drawer-nav">
-        <button type="button" @click="goDrawer('/zhiyu/edit-profile')"><AppIcon name="pen" /><span>编辑资料</span><i>›</i></button>
-        <button type="button" @click="goDrawer('/zhiyu/admin')"><AppIcon name="book" /><span>书房</span><i>›</i></button>
-        <button type="button" @click="goDrawer('/zhiyu/user/favorites')"><AppIcon name="star" /><span>收藏</span><i>›</i></button>
-        <button type="button" @click="goDrawer('/zhiyu/messages')"><AppIcon name="chat" /><span>消息</span><i>›</i></button>
-        <button type="button" @click="goDrawer('/zhiyu/activity')"><AppIcon name="refresh" /><span>动态</span><i>›</i></button>
-        <button type="button" @click="goDrawer('/zhiyu/mall')"><AppIcon name="bag" /><span>商城</span><i>›</i></button>
-        <button type="button" @click="closeDrawer(); emitCapture()"><AppIcon name="pen" /><span>采集</span><i>›</i></button>
-        <button type="button" @click="goDrawer('/zhiyu/user/stats')"><AppIcon name="chart" /><span>学习统计</span><i>›</i></button>
-        <button type="button" @click="goDrawer('/zhiyu/docs')"><AppIcon name="book-open" /><span>阅览室</span><i>›</i></button>
-        <button v-if="isAdminUser" type="button" @click="goDrawer('/zhiyu/admin-panel')"><AppIcon name="shield" /><span>管理后台</span><i>›</i></button>
-      </nav>
-      <div class="drawer-foot">
-        <button type="button" @click="goDrawer('/zhiyu/settings')"><AppIcon name="settings" /><span>设置</span><i>›</i></button>
-      </div>
-    </aside>
-
     <!-- 更换背景面板 -->
     <div v-if="bgOpen" class="modal-mask" @click.self="bgOpen = false">
       <div class="modal bg-modal">
@@ -1046,13 +981,6 @@ watch(() => route.params.key, () => {
 .profile-hero .hero-main { max-width: 1004px; margin: 0 auto; }
 .profile-hero .hero-top { max-width: 1004px; margin: 0 auto 6px; display: flex; align-items: center; }
 .hero-top-spacer { flex: 1; }
-.hero-burger {
-  width: 44px; height: 44px; border-radius: 12px; cursor: pointer;
-  border: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 60%, transparent);
-  color: var(--text1); display: inline-flex; align-items: center; justify-content: center;
-}
-.hero-burger .app-ic { width: 22px; height: 22px; }
-.hero-burger:hover { border-color: color-mix(in srgb, var(--brand-1) 50%, transparent); color: var(--brand-1); }
 .hero-stats { display: flex; gap: 26px; margin: 16px 0 0; flex-wrap: wrap; }
 .hstat {
   display: flex; flex-direction: row; align-items: baseline; gap: 5px;
@@ -1075,11 +1003,10 @@ span.hstat { cursor: default; }
 
 /* ══ 阅读足迹（热力图重做）：按周排的月历格子 + 铜色深浅 + 月份标签 + 图例 ══ */
 .heat-card { position: relative; background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 16px 18px; }
-/* 手机端不做卡片（续）：阅读足迹同成就一样铺平；汉堡已进顶栏，头区原位置手机端隐藏。
+/* 手机端不做卡片（续）：阅读足迹同成就一样铺平。
    注意：这两条基样式在文件后半段，覆写必须放在它们之后（与成就那段分开放），否则会被基样式盖掉 */
 @media (max-width: 767px) {
   .heat-card { background: transparent; border: none; border-radius: 0; box-shadow: none; padding: 0; }
-  .hero-burger { display: none; }
 }
 .heat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .heat-title { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--text1); }
@@ -1120,50 +1047,4 @@ span.hstat { cursor: default; }
 .heat-dot.lv4 { background: var(--brand-1); }
 .heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 10px; font-size: 11px; color: var(--text2); }
 .heat-legend .heat-dot { width: 12px; height: 12px; }
-
-/* ══ 侧边抽屉：左侧滑出，遮罩盖住内容页；设置放最底部 ══ */
-.drawer-mask { position: fixed; inset: 0; z-index: 250; background: rgba(0, 0, 0, .38); }
-.drawer {
-  position: fixed; top: 0; left: 0; bottom: 0; z-index: 260;
-  width: min(300px, 84vw);
-  background: var(--bg-soft); border-right: 1px solid var(--border);
-  box-shadow: 8px 0 32px rgba(0, 0, 0, .18);
-  display: flex; flex-direction: column;
-  padding: calc(env(safe-area-inset-top, 0px) + 14px) 0 calc(env(safe-area-inset-bottom, 0px) + 14px);
-  box-sizing: border-box;
-  transform: translateX(-105%); visibility: hidden;
-  transition: transform .28s ease, visibility 0s .28s;
-}
-.drawer.open { transform: none; visibility: visible; transition: transform .28s ease; }
-.drawer-head { display: flex; align-items: center; gap: 12px; padding: 6px 18px 14px; border-bottom: 1px solid var(--border); }
-.drawer-avatar {
-  width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  color: #fff; font-size: 19px;
-  display: flex; align-items: center; justify-content: center; overflow: hidden;
-}
-.drawer-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.drawer-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.drawer-id b { font-size: 15px; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.drawer-id span { font-size: 12px; color: var(--text2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.drawer-close { border: none; background: none; color: var(--text2); cursor: pointer; padding: 6px; flex-shrink: 0; }
-.drawer-close .app-ic { width: 18px; height: 18px; }
-.drawer-close:hover { color: var(--brand-1); }
-.drawer-nav { flex: 1; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; }
-.drawer-nav button, .drawer-foot button {
-  display: flex; align-items: center; gap: 12px; width: 100%;
-  padding: 13px 10px; background: none; border: none; border-bottom: 1px solid var(--border);
-  cursor: pointer; font-size: 14px; color: var(--text1); text-align: left; font-family: inherit;
-}
-.drawer-nav button:last-child { border-bottom: none; }
-.drawer-nav button .app-ic, .drawer-foot button .app-ic { width: 18px; height: 18px; color: var(--text2); flex-shrink: 0; }
-.drawer-nav button span, .drawer-foot button span { flex: 1; min-width: 0; }
-.drawer-nav button i, .drawer-foot button i { font-style: normal; color: var(--text2); font-size: 16px; flex-shrink: 0; }
-.drawer-nav button:hover span, .drawer-foot button:hover span { color: var(--brand-1); }
-.drawer-foot { border-top: 1px solid var(--border); padding: 8px 10px 0; }
-.drawer-foot button { border-bottom: none; }
-@media (hover: none) and (pointer: coarse) {
-  .hero-burger, .drawer-close { min-width: 44px; min-height: 44px; }
-  .drawer-nav button, .drawer-foot button { min-height: 48px; }
-}
 </style>

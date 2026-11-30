@@ -2884,6 +2884,10 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   padding: 10px 4px 12px; flex-shrink: 0;
   font-size: 12px; color: var(--text2);
 }
+/* 全屏（App.vue 已把编辑页移出应用壳）：桌面端顶栏/工具条/双栏/底栏不再限 1280px，铺满整屏 */
+@media (min-width: 901px) {
+  .edit-topbar, .symbol-bar, .editor-cols, .edit-footer { max-width: none; }
+}
 .edit-stats { white-space: nowrap; }
 .save-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
 .save-status .save-dot { width: 7px; height: 7px; border-radius: 50%; background: #b0a89a; flex-shrink: 0; }

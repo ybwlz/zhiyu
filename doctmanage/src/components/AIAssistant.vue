@@ -34,8 +34,8 @@
         <header class="ai-header">
           <div class="ai-header-left">
             <span class="ai-avatar">
-              <!-- 与悬浮球同款「屿」印 -->
-              <span class="ai-avatar-mark">屿</span>
+              <!-- AI 头像：小屿 svg -->
+              <AiAvatar />
             </span>
             <div>
               <div class="ai-title">{{ ai.title }}</div>
@@ -164,6 +164,7 @@ import { kbConfig } from '@/constants/homeConfig.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
+import AiAvatar from './AiAvatar.vue'
 
 const toolNameMap = { read_note: 'read', search_note: 'search', save_draft: 'write', write_note: 'write', navigate: '跳转', new_note: 'new', send_message: '消息', web_search: 'web' }
 const toolName = (n) => toolNameMap[n] || n
@@ -946,13 +947,6 @@ watch(open, (v) => {
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   display: flex; align-items: center; justify-content: center;
   font-size: 20px;
-}
-.ai-avatar-mark {
-  font-family: var(--font-display);
-  font-weight: 700;
-  line-height: 1;
-  color: #fff;
-  transform: translateY(-1px);
 }
 .ai-title { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--text1); letter-spacing: .02em; }
 .ai-status { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 5px; }

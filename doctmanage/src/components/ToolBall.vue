@@ -10,15 +10,18 @@
     @pointerup="onUp"
   >
     <div class="tball-inner">
-      <!-- 朱红「屿」印：AI 助手入口即品牌印章，不再用线条机器人 -->
-      <span class="tball-mark">屿</span>
+      <!-- AI 头像：小屿 svg（可爱小岛吉祥物，不用字印） -->
+      <AiAvatar />
     </div>
   </div>
 </template>
 
 <script>
+import AiAvatar from './AiAvatar.vue'
+
 export default {
   name: 'ToolBall',
+  components: { AiAvatar },
   data() {
     return {
       ballPos: null,        // 拖拽后的位置（null = CSS 默认右下角）
@@ -102,14 +105,6 @@ export default {
   user-select: none;
   transition: box-shadow .2s, transform .15s;
 }
-.tball-mark {
-  font-family: var(--font-display);
-  font-size: 25px;
-  font-weight: 700;
-  line-height: 1;
-  color: #fff;
-  transform: translateY(-1px);
-}
 .tball-inner:hover { transform: scale(1.06); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38); }
 
 /* 移动端：抬高到底部导航栏（54px）之上，避免遮住「我的」等按钮；
@@ -117,6 +112,5 @@ export default {
 @media (max-width: 900px) {
   .tball { right: 14px; bottom: 70px; width: 46px; height: 46px; }
   .tball-inner { width: 46px; height: 46px; }
-  .tball-inner svg { width: 22px; height: 22px; }
 }
 </style>

@@ -697,6 +697,17 @@ export default {
   width: 280px; flex-shrink: 0; position: sticky; top: 86px;
   display: flex; flex-direction: column; gap: 14px;
 }
+/* ── 宽屏铺开（2026-11-30：1120px 上限 + 680px 信息流在宽屏上两边空荡）：桌面端按视口放宽，信息流可长到 860/980px ── */
+@media (min-width: 1440px) {
+  .square-page { max-width: 1440px; }
+  .sq-main { flex: 1 1 680px; max-width: 860px; }
+  .sq-right { width: 300px; }
+}
+@media (min-width: 1760px) {
+  .square-page { max-width: 1680px; }
+  .sq-main { max-width: 980px; }
+  .sq-right { width: 320px; }
+}
 @media (max-width: 1279px) {
   .sq-right { display: none; }
 }

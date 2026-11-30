@@ -13,13 +13,17 @@
          这里先给 CSS 层（-webkit-app-region: drag）与布局（padding-top 36px）占位。 -->
     <div v-if="isDesktop" class="as-titlebar" aria-hidden="true" />
     <aside class="as-side">
-      <button class="as-brand" type="button" @click="go('/zhiyu/learn')" title="回到今日简报">
-        <span class="as-brand-ic"><AppIcon name="book-open" /></span>
-        <span class="as-brand-text">
-          <span class="as-logo">知屿</span>
-          <span class="as-sub">个人知识库</span>
-        </span>
-      </button>
+      <!-- 品牌行：知屿 logo + 右侧汉堡（开「我的菜单」抽屉，全局可用；2026-11-30 用户要求从我的页头区移到侧栏知屿旁边） -->
+      <div class="as-brand-row">
+        <button class="as-brand" type="button" @click="go('/zhiyu/learn')" title="回到今日简报">
+          <span class="as-brand-ic"><AppIcon name="book-open" /></span>
+          <span class="as-brand-text">
+            <span class="as-logo">知屿</span>
+            <span class="as-sub">个人知识库</span>
+          </span>
+        </button>
+        <button class="as-menu-btn" type="button" aria-label="我的菜单" title="我的菜单" @click="openMyMenu"><AppIcon name="menu" /></button>
+      </div>
       <nav class="as-nav">
         <router-link
           v-for="it in items"
@@ -50,6 +54,8 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const isDesktop = isDesktopApp()
+
+const openMyMenu = () => { window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer')) }
 
 const mePath = computed(() => {
   const key = auth.user?.public_id || auth.user?.id
@@ -109,11 +115,22 @@ const go = (p) => router.push(p)
   display: flex;
   flex-direction: column;
 }
+.as-brand-row { display: flex; align-items: flex-start; gap: 6px; padding: 0 10px 26px; }
 .as-brand {
+  flex: 1; min-width: 0;
   border: none; background: transparent; cursor: pointer;
   display: flex; align-items: flex-start; gap: 12px;
-  text-align: left; padding: 0 10px 26px;
+  text-align: left; padding: 0;
 }
+/* 品牌行右侧汉堡：开我的菜单；图标轨模式（768–900px）隐藏，只留 logo 图标 */
+.as-menu-btn {
+  flex-shrink: 0; width: 34px; height: 34px; margin-top: 1px;
+  border-radius: 10px; border: 1px solid var(--border);
+  background: transparent; color: var(--text2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.as-menu-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.as-menu-btn .app-ic { width: 18px; height: 18px; }
 .as-brand-ic { color: var(--brand-1); display: inline-flex; padding-top: 4px; }
 .as-brand-ic .app-ic { width: 30px; height: 30px; }
 .as-brand-text { display: flex; flex-direction: column; gap: 2px; }
@@ -153,7 +170,9 @@ const go = (p) => router.push(p)
    ≤767px 不挂 AppShell（走手机底栏），所以这里下限 768px，不会误伤手机。 */
 @media (min-width: 768px) and (max-width: 900px) {
   .as-side { width: 64px; padding: 20px 8px 16px; }
-  .as-brand { padding: 0 0 20px; justify-content: center; }
+  .as-brand-row { padding: 0 0 20px; justify-content: center; }
+  .as-menu-btn { display: none; }
+  .as-brand { padding: 0; justify-content: center; }
   .as-brand-text { display: none; }
   .as-brand-ic .app-ic { width: 26px; height: 26px; }
   .as-item { justify-content: center; padding: 11px 0; font-size: 0; gap: 0; }
