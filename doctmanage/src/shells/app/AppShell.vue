@@ -117,6 +117,10 @@ const go = (p) => router.push(p)
   z-index: 60;
 }
 .app-shell.has-titlebar { padding-top: 36px; }
+/* 桌面端标题栏条带是 fixed 定位、盖在侧栏上面（z-index 60 > 侧栏 50）：
+   侧栏本身也是 fixed top:0，壳的 padding-top 推不动它，品牌行前 8px 会被条带盖住
+   （知屿标题顶部被切掉）。侧栏也从 36px 起，品牌完整露出来。 */
+.app-shell.has-titlebar .as-side { top: 36px; }
 .as-side {
   width: 240px;
   box-sizing: border-box;

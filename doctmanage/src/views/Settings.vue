@@ -172,7 +172,6 @@
 <script>
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
-import { ElMessage } from 'element-plus'
 import { toast } from '@/utils/toast.js'
 import { isAndroidApp, isDesktopApp } from '@/utils/env.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
@@ -346,29 +345,29 @@ export default {
         const res = await this.auth.uploadAvatar(file)
         this.form.avatar = res.avatar
         this.account.avatar = res.avatar
-        ElMessage.success('头像已更换')
-      } catch (err) { ElMessage.error('头像上传失败') }
+        toast.success('头像已更换')
+      } catch (err) { toast.error('头像上传失败') }
     },
     async saveProfile() {
       try {
         await this.auth.updateProfile({ nickname: this.form.nickname, bio: this.form.bio, interests: this.form.interests, avatar: this.form.avatar })
         this.account.nickname = this.form.nickname
-        ElMessage.success('资料已保存')
-      } catch (e) { ElMessage.error('保存失败') }
+        toast.success('资料已保存')
+      } catch (e) { toast.error('保存失败') }
     },
     async sendEmailCode() {
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(this.email.value)) { ElMessage.warning('邮箱格式不正确'); return }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(this.email.value)) { toast.warning('邮箱格式不正确'); return }
       this.sending = true
       try {
         const r = await api.post('/auth/send-code', { email: this.email.value })
         // dev_code 只在开发构建里生效：生产构建会被 tree-shake 掉（与 Login.vue 同款防护，P0-5 补漏）
-        if (import.meta.env.DEV && r.data.dev_code) { this.email.code = r.data.dev_code; ElMessage.success('开发模式：验证码已自动填入') }
-        else ElMessage.success('验证码已发送到邮箱')
-      } catch (e) { ElMessage.error(e.response?.data?.error || '发送失败') }
+        if (import.meta.env.DEV && r.data.dev_code) { this.email.code = r.data.dev_code; toast.success('开发模式：验证码已自动填入') }
+        else toast.success('验证码已发送到邮箱')
+      } catch (e) { toast.error(e.response?.data?.error || '发送失败') }
       this.sending = false
     },
     async saveEmail() {
-      if (!this.email.value || !this.email.code) { ElMessage.warning('请填写邮箱和验证码'); return }
+      if (!this.email.value || !this.email.code) { toast.warning('请填写邮箱和验证码'); return }
       try {
         const r = await api.post('/auth/update-email', { email: this.email.value, code: this.email.code })
         this.currentEmail = r.data.email
@@ -377,13 +376,13 @@ export default {
           localStorage.setItem('kb_user', JSON.stringify(this.auth.user))
         }
         this.email = { value: '', code: '' }
-        ElMessage.success('邮箱已绑定')
-      } catch (e) { ElMessage.error(e.response?.data?.error || '绑定失败') }
+        toast.success('邮箱已绑定')
+      } catch (e) { toast.error(e.response?.data?.error || '绑定失败') }
     },
     openIdModal() { this.idForm.username = this.account.username || ''; this.idOpen = true },
     async saveId() {
       const v = this.idForm.username.trim()
-      if (!v) { ElMessage.warning('请输入新 ID'); return }
+      if (!v) { toast.warning('请输入新 ID'); return }
       try {
         const r = await api.post('/auth/update-username', { username: v })
         this.account.username = r.data.username
@@ -392,28 +391,28 @@ export default {
           localStorage.setItem('kb_user', JSON.stringify(this.auth.user))
         }
         this.idOpen = false
-        ElMessage.success('ID 已修改，下次修改需等 30 天')
-      } catch (e) { ElMessage.error(e.response?.data?.error || '修改失败') }
+        toast.success('ID 已修改，下次修改需等 30 天')
+      } catch (e) { toast.error(e.response?.data?.error || '修改失败') }
     },
     async togglePriv(key) {
       this.privacy[key] = !this.privacy[key]
       try {
         await this.auth.updateProfile({ [key]: this.privacy[key] ? 1 : 0 })
-        ElMessage.success(key === 'likes_public' ? '点赞可见性已更新' : '收藏可见性已更新')
+        toast.success(key === 'likes_public' ? '点赞可见性已更新' : '收藏可见性已更新')
       } catch (e) {
         this.privacy[key] = !this.privacy[key]
-        ElMessage.error('保存失败')
+        toast.error('保存失败')
       }
     },
     async savePwd() {
-      if (this.pwd.nw.length < 6) { ElMessage.warning('新密码至少 6 位'); return }
-      if (this.pwd.nw !== this.pwd.confirm) { ElMessage.warning('两次输入的新密码不一致'); return }
+      if (this.pwd.nw.length < 6) { toast.warning('新密码至少 6 位'); return }
+      if (this.pwd.nw !== this.pwd.confirm) { toast.warning('两次输入的新密码不一致'); return }
       // 未设置过密码（邮箱验证码注册）可留空旧密码直接设置；已设置密码则后端校验旧密码
       try {
         await api.post('/auth/change-password', { old_password: this.pwd.old, new_password: this.pwd.nw })
-        ElMessage.success('密码已修改')
+        toast.success('密码已修改')
         this.pwd = { old: '', nw: '', confirm: '' }
-      } catch (e) { ElMessage.error(e.response?.data?.error || '修改失败') }
+      } catch (e) { toast.error(e.response?.data?.error || '修改失败') }
     },
     async doLogout() {
       await this.auth.logout()
@@ -425,8 +424,8 @@ export default {
       try {
         await window.desktop.setAutoLaunch(next)
         this.autoLaunch = next
-        ElMessage.success(next ? '已开启开机自启动' : '已关闭开机自启动')
-      } catch (e) { ElMessage.error('操作失败') }
+        toast.success(next ? '已开启开机自启动' : '已关闭开机自启动')
+      } catch (e) { toast.error('操作失败') }
     },
   },
 }
@@ -447,12 +446,15 @@ export default {
   cursor: pointer; transition: color .15s;
 }
 .page-back:hover { color: var(--brand-1); }
+/* 设置分区不再用白卡片：直接铺在暖纸底上，分区间只留一条细分隔线
+   （白卡片在暖纸底上太突兀，和每日简报的平铺分区一个做法） */
 .set-card {
   position: relative;
-  background: var(--card-bg); border: 1px solid var(--border);
-  border-radius: 20px; padding: 20px 24px; margin-bottom: 18px;
-  box-shadow: var(--shadow-1);
+  background: transparent; border: none;
+  border-radius: 0; padding: 20px 24px 8px; margin-bottom: 6px;
+  box-shadow: none;
 }
+.set-card + .set-card { border-top: 1px solid var(--border); }
 .set-group {
   margin: 0 0 6px; font-family: var(--font-display);
   font-size: 16px; font-weight: 700; color: var(--text1);

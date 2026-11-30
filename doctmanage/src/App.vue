@@ -421,7 +421,7 @@ body.immersive {
   font-weight: 600;
 }
 .el-message.zhiyu-toast .el-message__icon { font-size: 17px; }
-.el-message--success.zhiyu-toast .el-message__icon { color: #6b8f5e; }
+.el-message--success.zhiyu-toast .el-message__icon { color: var(--brand-1); }
 .el-message--error.zhiyu-toast .el-message__icon { color: #b4442c; }
 .el-message--warning.zhiyu-toast .el-message__icon { color: var(--brand-1); }
 .el-message--info.zhiyu-toast .el-message__icon { color: var(--text2); }

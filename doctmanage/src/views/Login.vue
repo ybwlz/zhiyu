@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import toast from '@/utils/toast.js'
 import { useAuthStore } from '@/stores/auth.js'
 import api from '@/utils/api.js'
 import { TERMS_SECTIONS, PRIVACY_SECTIONS } from '@/constants/legal.js'
@@ -37,7 +37,7 @@ onBeforeUnmount(() => { if (resetTimer) clearInterval(resetTimer) })
 const sendResetCode = async () => {
   const email = resetForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
-    ElMessage.warning('请先输入正确的邮箱')
+    toast.warning('请先输入正确的邮箱')
     return
   }
   resetSending.value = true
@@ -45,9 +45,9 @@ const sendResetCode = async () => {
     const res = await auth.sendCode(email)
     if (import.meta.env.DEV && res.dev_code) {
       resetForm.value.code = res.dev_code
-      ElMessage.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
+      toast.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
     } else {
-      ElMessage.success('验证码已发送到 ' + email + '，10 分钟内有效')
+      toast.success('验证码已发送到 ' + email + '，10 分钟内有效')
     }
     resetCountdown.value = 60
     if (resetTimer) clearInterval(resetTimer)
@@ -56,7 +56,7 @@ const sendResetCode = async () => {
       if (resetCountdown.value <= 0) { clearInterval(resetTimer); resetTimer = null }
     }, 1000)
   } catch (e) {
-    ElMessage.error(e?.response?.data?.error || '发送失败')
+    toast.error(e?.response?.data?.error || '发送失败')
   } finally {
     resetSending.value = false
   }
@@ -64,27 +64,27 @@ const sendResetCode = async () => {
 const doReset = async () => {
   const email = resetForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
-    ElMessage.warning('请输入正确的邮箱')
+    toast.warning('请输入正确的邮箱')
     return
   }
   if (!resetForm.value.code) {
-    ElMessage.warning('请输入验证码')
+    toast.warning('请输入验证码')
     return
   }
   if (!resetForm.value.newPassword || resetForm.value.newPassword.length < 6) {
-    ElMessage.warning('新密码至少 6 位')
+    toast.warning('新密码至少 6 位')
     return
   }
   resetting.value = true
   try {
     await api.post('/auth/reset-password', { email, code: resetForm.value.code, new_password: resetForm.value.newPassword })
-    ElMessage.success('密码已重置，请用新密码登录')
+    toast.success('密码已重置，请用新密码登录')
     resetOpen.value = false
     resetForm.value = { email: '', code: '', newPassword: '' }
     tab.value = 'pwd'
     pwdForm.value.account = email
   } catch (e) {
-    ElMessage.error(e?.response?.data?.error || '重置失败')
+    toast.error(e?.response?.data?.error || '重置失败')
   } finally {
     resetting.value = false
   }
@@ -112,7 +112,7 @@ const emailRule = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
 const sendCode = async () => {
   const email = emailForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
-    ElMessage.warning('请先输入正确的邮箱')
+    toast.warning('请先输入正确的邮箱')
     return
   }
   sending.value = true
@@ -121,9 +121,9 @@ const sendCode = async () => {
     // dev_code 只在开发构建里生效：生产构建会被 tree-shake 掉，永远不会自动填验证码
     if (import.meta.env.DEV && res.dev_code) {
       emailForm.value.code = res.dev_code
-      ElMessage.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
+      toast.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
     } else {
-      ElMessage.success('验证码已发送到 ' + email + '，10 分钟内有效')
+      toast.success('验证码已发送到 ' + email + '，10 分钟内有效')
     }
     countdown.value = 60
     if (codeTimer) clearInterval(codeTimer)
@@ -132,7 +132,7 @@ const sendCode = async () => {
       if (countdown.value <= 0) { clearInterval(codeTimer); codeTimer = null }
     }, 1000)
   } catch (e) {
-    ElMessage.error(e?.response?.data?.error || '发送失败')
+    toast.error(e?.response?.data?.error || '发送失败')
   } finally {
     sending.value = false
   }
@@ -141,28 +141,28 @@ const sendCode = async () => {
 // 邮箱登录（首次自动建号）
 const doEmailLogin = () => {
   if (!agree.value) {
-    ElMessage.warning('请先阅读并同意《服务条款》和《隐私协议》')
+    toast.warning('请先阅读并同意《服务条款》和《隐私协议》')
     return
   }
   const email = emailForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
-    ElMessage.warning('请输入正确的邮箱')
+    toast.warning('请输入正确的邮箱')
     return
   }
   if (!emailForm.value.code) {
-    ElMessage.warning('请输入验证码')
+    toast.warning('请输入验证码')
     return
   }
   loading.value = true
   try {
     auth.codeLogin({ email, code: emailForm.value.code, agree: agree.value }).then((u) => {
-      ElMessage.success(`欢迎来到知屿，${u.nickname || u.username}`)
+      toast.success(`欢迎来到知屿，${u.nickname || u.username}`)
       goAfterLogin()
     }).catch((e) => {
-      ElMessage.error(e?.response?.data?.error || '登录失败')
+      toast.error(e?.response?.data?.error || '登录失败')
     }).finally(() => { loading.value = false })
   } catch (e) {
-    ElMessage.error(e?.response?.data?.error || '登录失败')
+    toast.error(e?.response?.data?.error || '登录失败')
     loading.value = false
   }
 }
@@ -171,23 +171,23 @@ const doEmailLogin = () => {
 const doPwdLogin = () => {
   const account = pwdForm.value.account.trim()
   if (!account) {
-    ElMessage.warning('请输入邮箱或用户名')
+    toast.warning('请输入邮箱或用户名')
     return
   }
   if (!pwdForm.value.password) {
-    ElMessage.warning('请输入密码')
+    toast.warning('请输入密码')
     return
   }
   loading.value = true
   try {
     auth.login(account, pwdForm.value.password).then((u) => {
-      ElMessage.success(`欢迎回来，${u.nickname || u.username}`)
+      toast.success(`欢迎回来，${u.nickname || u.username}`)
       goAfterLogin()
     }).catch((e) => {
-      ElMessage.error(e?.response?.data?.error || '登录失败')
+      toast.error(e?.response?.data?.error || '登录失败')
     }).finally(() => { loading.value = false })
   } catch (e) {
-    ElMessage.error(e?.response?.data?.error || '登录失败')
+    toast.error(e?.response?.data?.error || '登录失败')
     loading.value = false
   }
 }
