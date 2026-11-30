@@ -22,6 +22,14 @@ export const texToText = (tex) => tex
   .replace(/\\/g, '')
   .trim()
 
+// HTML 转义（搜索摘要 v-html 用：服务端已转义只留 <mark>，这里给纯文本预览兜底）
+export const escapeHtml = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;')
+
 // markdown + 公式清洗 → 可读纯文本（压成单行）
 export const cleanText = (content) => String(content || '')
   .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')            // 图片

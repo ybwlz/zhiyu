@@ -1,0 +1,293 @@
+# -*- coding: utf-8 -*-
+"""全文检索（P2-24）：数据库方言抽象。
+
+生产 MySQL：FULLTEXT + ngram 解析器（ft_docs_title / ft_docs_body，
+全文索引在 init_db 里建，见 db.py）；本地 MariaDB 没有 ngram 解析器，
+运行时自动退回 LIKE（同等语义：多关键词 AND、标题加权、excerpt）。
+
+两条路共用同一份结果成型（excerpt / word_count / matched_in / score），
+调用方（/api/search 与 /api/docs?search=）只拿到成型后的行，不碰 SQL。
+"""
+import html
+import re
+
+from utils import DOC_SELECT, IMG_RE, author_levels
+
+MAX_TERMS = 10          # 最多关键词数（空格分词）
+MAX_TERM_LEN = 50       # 单个关键词最长
+MAX_Q_LEN = 100         # 关键词串最长
+DEFAULT_LIMIT = 20
+MAX_LIMIT = 50
+EXCERPT_LEN = 140       # 摘要总长（命中词前后截取）
+
+FT_TITLE_INDEX = 'ft_docs_title'
+FT_BODY_INDEX = 'ft_docs_body'
+
+_dialect_cache = None
+_ft_cache = None
+
+
+def tokenize(q):
+    """空格分词：去重、截长、上限。返回 [] 表示没有可用关键词。"""
+    terms = []
+    for t in re.split(r'\s+', (q or '').strip()):
+        t = t.strip()
+        if not t:
+            continue
+        t = t[:MAX_TERM_LEN]
+        if t not in terms:
+            terms.append(t)
+        if len(terms) >= MAX_TERMS:
+            break
+    return terms
+
+
+def _escape_like(t):
+    """LIKE 通配转义：% _ \ 一律按字面匹配（MySQL/MariaDB 默认 LIKE 转义符就是 \\）。"""
+    return t.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+
+def _bool_term(t):
+    """布尔全文模式专用词：去掉 + - > < ( ) ~ * " @ \\ 这些运算符，剩空则丢弃该词。"""
+    return re.sub(r'[+\-<>()~*"@\\]', '', t)
+
+
+def get_dialect(cur):
+    """运行时判库：'mysql' 或 'mariadb'（按 VERSION() 字符串，进程内缓存）。"""
+    global _dialect_cache
+    if _dialect_cache:
+        return _dialect_cache
+    cur.execute("SELECT VERSION() AS v")
+    v = (cur.fetchone() or {}).get('v', '')
+    _dialect_cache = 'mariadb' if 'MariaDB' in v else 'mysql'
+    return _dialect_cache
+
+
+def has_fulltext(cur):
+    """生产 MySQL 且两个 ngram 全文索引都在，才走 FULLTEXT；否则 LIKE 兜底。"""
+    global _ft_cache
+    if _ft_cache is not None:
+        return _ft_cache
+    if get_dialect(cur) != 'mysql':
+        _ft_cache = False
+        return False
+    cur.execute("""SELECT COUNT(DISTINCT index_name) AS c FROM information_schema.statistics
+                   WHERE table_schema = DATABASE() AND table_name = 'docs'
+                   AND index_name IN (%s, %s)""", (FT_TITLE_INDEX, FT_BODY_INDEX))
+    _ft_cache = (cur.fetchone() or {}).get('c', 0) >= 2
+    return _ft_cache
+
+
+def _visibility_sql(scope, user):
+    """与 list_docs 同款可见性：mixed=公开+自己的，mine=仅自己的，public=仅公开。"""
+    uid = user['id'] if user else None
+    if scope == 'mine':
+        return " AND d.user_id=%s", [uid]
+    if scope == 'public':
+        return " AND d.visibility='public'", []
+    if uid:
+        return " AND (d.visibility='public' OR d.user_id=%s OR d.user_id IS NULL)", [uid]
+    return " AND (d.visibility='public' OR d.user_id IS NULL)", []
+
+
+def _clean_snippet(text):
+    """摘要清洗：去图片/链接语法与 markdown 符号，压成单行纯文本。"""
+    text = re.sub(r'!\[[^\]]*\]\([^)]*\)', ' ', text or '')
+    text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)
+    text = re.sub(r'[#>*`~|]', ' ', text)
+    text = re.sub(r'\s+', ' ', text).strip()
+    return text
+
+
+def make_excerpt(title, content, extracted_md, terms):
+    """命中词前后截取的摘要。
+    优先 content，其次 extracted_md（导入文档的提取文本），最后 title；
+    只命中科目时取正文开头。返回 (excerpt_html, excerpt_text, matched_in)，
+    html 版先转义再把命中词包进 <mark>（前端 v-html 直接用，安全）。"""
+    fields = [('content', content), ('extracted', extracted_md), ('title', title)]
+    best_field, best_pos, best_term = None, -1, None
+    for name, text in fields:
+        if not text:
+            continue
+        low = text.lower()
+        for t in terms:
+            p = low.find(t.lower())
+            if p >= 0:
+                best_field, best_pos, best_term = name, p, t
+                break
+        if best_field:
+            break
+    if best_field is None:
+        plain = _clean_snippet(content)[:EXCERPT_LEN]
+        return html.escape(plain), plain, 'type'
+    src = {'content': content, 'extracted': extracted_md, 'title': title}[best_field]
+    start = max(0, best_pos - 35)
+    end = min(len(src), best_pos + len(best_term) + 105)
+    window = src[start:end]
+    if start > 0:
+        window = '…' + window
+    if end < len(src):
+        window = window + '…'
+    plain = _clean_snippet(window)
+    # 高亮：先转义全文，再用一个正则同时包所有词（按词长倒序，长的先匹配）
+    esc_terms = sorted({html.escape(t) for t in terms if t}, key=len, reverse=True)
+    marked = html.escape(plain)
+    if esc_terms:
+        pat = re.compile('(' + '|'.join(re.escape(t) for t in esc_terms) + ')', re.I)
+        marked = pat.sub(lambda m: '<mark>' + m.group(1) + '</mark>', marked)
+    return marked, plain, best_field
+
+
+def _shape_rows(rows, terms):
+    """结果成型：excerpt / word_count / matched_in / score；全文 content 不进响应，
+    content 只留纯文本摘要（列表预览、字数行直接复用），extracted_md 不返回。"""
+    for r in rows:
+        content = r.pop('content', None) or ''
+        extracted = r.pop('extracted_md', None) or ''
+        score = r.pop('_score', None)
+        excerpt_html, excerpt_text, matched_in = make_excerpt(
+            r.get('title') or '', content, extracted, terms)
+        r['excerpt'] = excerpt_html
+        r['excerpt_text'] = excerpt_text
+        r['matched_in'] = matched_in
+        r['score'] = float(score) if score is not None else 0
+        r['word_count'] = len(re.sub(r'\s', '', _clean_snippet(content)))
+        r['content'] = excerpt_text
+    return rows
+
+
+def enrich_rows(cur, rows, user):
+    """列表通用富化（与 list_docs 同款）：作者等级、我赞过/收藏过、preview_imgs。"""
+    if not rows:
+        return rows
+    levels = author_levels(cur, [r.get('user_id') for r in rows])
+    for r in rows:
+        lv = levels.get(r.get('user_id'))
+        if lv:
+            r['author_level'] = lv['level']
+            r['author_level_title'] = lv['title']
+    for r in rows:
+        c = r.get('content') or ''
+        imgs = []
+        for m in IMG_RE.finditer(c):
+            u = m.group(1)
+            if u.startswith('/uploads/') or re.search(r'\.(?:png|jpe?g|gif|webp)(?:[?#]|$)', u, re.I):
+                imgs.append(u)
+            if len(imgs) >= 5:
+                break
+        r['preview_imgs'] = imgs
+    if user:
+        cur.execute("SELECT doc_id FROM note_likes WHERE user_id=%s", (user['id'],))
+        liked_set = {x['doc_id'] for x in cur.fetchall()}
+        cur.execute("SELECT doc_id FROM note_favorites WHERE user_id=%s", (user['id'],))
+        faved_set = {x['doc_id'] for x in cur.fetchall()}
+        for r in rows:
+            r['liked_by_me'] = r['id'] in liked_set
+            r['faved_by_me'] = r['id'] in faved_set
+    return rows
+
+
+def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params):
+    """WHERE 子句（不含 ORDER/LIMIT）：SELECT 与 COUNT 共用，保证总数与结果一致。"""
+    if use_ft:
+        sql = (vis_sql + extra_sql
+               + " AND MATCH(d.title, d.content, d.extracted_md, d.type)"
+               " AGAINST (%s IN BOOLEAN MODE)")
+        return sql, vis_params + extra_params + [bool_q]
+    pats = ['%' + _escape_like(t) + '%' for t in terms]
+    where_parts, where_params = [], []
+    for p in pats:
+        where_parts.append("(d.title LIKE %s OR d.content LIKE %s"
+                           " OR d.extracted_md LIKE %s OR d.type LIKE %s)")
+        where_params += [p, p, p, p]
+    return vis_sql + extra_sql + " AND " + " AND ".join(where_parts), vis_params + extra_params + where_params
+
+
+def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit):
+    """拼搜索 SQL（可单独测试）：返回 (sql, params, engine)。
+    use_ft=True 时用布尔全文（bool_q 为 '+词1 +词2'）；否则 LIKE 兜底。"""
+    select_head = DOC_SELECT + ", d.content AS content, d.extracted_md AS extracted_md, "
+    base_from = " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE 1=1"
+    where_sql, where_params = build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params)
+    if use_ft:
+        score_sql = ("(MATCH(d.title) AGAINST (%s IN BOOLEAN MODE) * 10"
+                     " + MATCH(d.title, d.content, d.extracted_md, d.type)"
+                     " AGAINST (%s IN BOOLEAN MODE)) AS _score")
+        sql = (select_head + score_sql + base_from + where_sql
+               + " ORDER BY _score DESC, d.updated_at DESC LIMIT %s")
+        return sql, [bool_q, bool_q] + where_params + [limit], 'fulltext'
+    pats = ['%' + _escape_like(t) + '%' for t in terms]
+    score_parts, score_params = [], []
+    for p in pats:
+        score_parts.append("(CASE WHEN d.title LIKE %s THEN 10 ELSE 0 END)")
+        score_params.append(p)
+        score_parts.append("(CASE WHEN d.content LIKE %s THEN 1 ELSE 0 END)")
+        score_params.append(p)
+    sql = (select_head
+           + "(" + " + ".join(score_parts) + ") AS _score"
+           + base_from + where_sql
+           + " ORDER BY _score DESC, d.updated_at DESC LIMIT %s")
+    return sql, score_params + where_params + [limit], 'like'
+
+
+def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter='', limit=DEFAULT_LIMIT):
+    """统一搜索入口。返回 (rows, engine, terms, total)，engine 为 'fulltext' 或 'like'，
+    total 为全部命中数（不受 limit 截断）。
+    folder_filter：数字 id=该文件夹内，'root'=未归档，空=不过滤；
+    文件夹不存在或不是本人的 → 返回空列表（不泄露）。"""
+    terms = tokenize(q)
+    if not terms:
+        return [], 'like', [], 0
+    limit = max(1, min(MAX_LIMIT, int(limit or DEFAULT_LIMIT)))
+    # 文件夹归属校验（与 list_docs 同款）
+    folder_id, folder_root = None, False
+    if folder_filter == 'root':
+        folder_root = True
+    elif folder_filter:
+        try:
+            folder_id = int(folder_filter)
+        except (TypeError, ValueError):
+            return [], 'like', terms, 0
+        if not user:
+            return [], 'like', terms, 0
+        with conn.cursor() as fcur:
+            fcur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
+                         (folder_id, user['id']))
+            if not fcur.fetchone():
+                return [], 'like', terms, 0
+
+    with conn.cursor() as cur:
+        vis_sql, vis_params = _visibility_sql(scope, user)
+        extra_sql, extra_params = '', []
+        if type_filter:
+            extra_sql += " AND d.type=%s"
+            extra_params.append(type_filter)
+        if folder_id is not None:
+            extra_sql += " AND d.folder_id=%s"
+            extra_params.append(folder_id)
+        elif folder_root:
+            extra_sql += " AND d.folder_id IS NULL"
+
+        use_ft = has_fulltext(cur)
+        bool_q = None
+        if use_ft:
+            ft_terms = [t for t in (_bool_term(t) for t in terms) if t]
+            # 单字词（ngram 默认二元切分搜不到）或全是运算符时，回落 LIKE
+            if ft_terms and all(len(t) >= 2 for t in ft_terms):
+                bool_q = ' +' + ' +'.join(ft_terms)
+            else:
+                use_ft = False
+
+        sql, params, engine = build_sql(
+            terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit)
+        cur.execute(sql, params)
+        rows = cur.fetchall()
+        # 总数：同一份 WHERE，不带 ORDER/LIMIT
+        where_sql, where_params = build_where(
+            terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params)
+        cur.execute("SELECT COUNT(*) AS c FROM docs d WHERE 1=1" + where_sql, where_params)
+        total = (cur.fetchone() or {}).get('c', 0)
+        # 富化要在成型之前做：preview_imgs 需要全文 content
+        enrich_rows(cur, rows, user)
+        _shape_rows(rows, terms)
+        return rows, engine, terms, total

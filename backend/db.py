@@ -95,6 +95,23 @@ def init_db():
             cur.execute("ALTER TABLE docs ADD COLUMN extracted_md LONGTEXT NULL")
         except Exception:
             pass
+        # 全文检索（P2-24）：生产 MySQL 建 ngram 全文索引（标题单列 + 标题/正文/提取文本/科目）；
+        # 本地 MariaDB 不支持 ngram 解析器，跳过建索引（运行时自动走 LIKE 兜底）。
+        # 注意：索引名要与 search.py 的 has_fulltext() 检查一致；69 篇小表，建索引极快。
+        try:
+            cur.execute("SELECT VERSION() AS v")
+            _ver = (cur.fetchone() or {}).get('v', '')
+            if 'MariaDB' not in _ver:
+                try:
+                    cur.execute("CREATE FULLTEXT INDEX ft_docs_title ON docs(title) WITH PARSER ngram")
+                except Exception:
+                    pass
+                try:
+                    cur.execute("CREATE FULLTEXT INDEX ft_docs_body ON docs(title, content, extracted_md, type) WITH PARSER ngram")
+                except Exception:
+                    pass
+        except Exception:
+            pass
         # 用户表
         cur.execute("""
             CREATE TABLE IF NOT EXISTS users (

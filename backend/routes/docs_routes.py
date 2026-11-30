@@ -69,8 +69,13 @@ def list_docs():
                 elif folder_root:
                     sql += " AND d.folder_id IS NULL"
                 if search:
-                    sql += " AND (d.title LIKE %s OR d.content LIKE %s OR d.type LIKE %s)"
-                    params += [f'%{search}%', f'%{search}%', f'%{search}%']
+                    # 全文检索（P2-24）：生产 MySQL 走 FULLTEXT+ngram，本地 MariaDB 走 LIKE 兜底；
+                    # 相关度排序（标题加权）+ 命中摘要 + 上限 50 条，由 search.py 统一实现
+                    from search import run_search
+                    rows, _engine, _terms, _total = run_search(
+                        conn, search, scope=scope, user=user,
+                        type_filter=type_filter, folder_filter=folder_filter, limit=50)
+                    return jsonify(rows)
                 sql += " ORDER BY (d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC, d.updated_at DESC"
                 cur.execute(sql, params)
                 rows = cur.fetchall()

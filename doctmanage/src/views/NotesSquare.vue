@@ -195,7 +195,7 @@
               >{{ followingIds.has(item.n.user_id) ? '已关注' : '+ 关注' }}</button>
             </div>
             <h3 class="row-title" @click="openNote(item.n.public_id || item.n.id)">{{ item.n.title }}</h3>
-            <p class="row-preview" :class="{ expanded: isExpanded(item.n.id) }" @click="openNote(item.n.public_id || item.n.id)">{{ previewText(item.n) }}</p>
+            <p class="row-preview" :class="{ expanded: isExpanded(item.n.id) }" @click="openNote(item.n.public_id || item.n.id)" v-html="previewHtml(item.n)"></p>
             <button v-if="hasLongPreview(item.n)" type="button" class="preview-more" @click.stop="toggleExpand(item.n.id)">{{ isExpanded(item.n.id) ? '收起' : '展开' }}</button>
             <div v-if="imagesOf(item.n).length" class="row-imgs" :class="{ single: imagesOf(item.n).length === 1 }" @click="openNote(item.n.public_id || item.n.id)">
               <img v-for="(img, i) in imagesOf(item.n)" :key="i" :src="img" alt="" @error="onImgError" />
@@ -259,7 +259,7 @@
 <script>
 import api from '@/utils/api.js'
 import { ElMessage } from 'element-plus'
-import { cleanText } from '@/utils/mdText.js'
+import { cleanText, escapeHtml } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
 
 export default {
@@ -320,6 +320,8 @@ export default {
       if (this.tab === 'following') {
         list = list.filter((n) => this.followingIds.has(n.user_id))
       }
+      // 搜索时保持服务端相关度排序（P2-24：标题加权），只把置顶提到前面，不再按点赞重排
+      if (this.search) return this.pinnedFirst(list)
       if (this.tab === 'recommend') {
         // 推荐：置顶优先，再按点赞数，最后按更新时间
         list.sort((a, b) => {
@@ -610,7 +612,13 @@ export default {
       if (s.length > 120) return s.slice(0, 120) + '…'
       return s
     },
-    hasLongPreview(n) { return cleanText(n.content).length > 120 },
+    // 搜索摘要优先（P2-24：服务端已给带 <mark> 高亮的 excerpt，转义过可直接 v-html）；
+    // 非搜索行用纯文本预览（转义后插，避免正文里的 < 被当标签解析）
+    previewHtml(n) {
+      if (n.excerpt) return n.excerpt
+      return escapeHtml(this.previewText(n))
+    },
+    hasLongPreview(n) { if (n.excerpt) return false; return cleanText(n.content).length > 120 },
     isExpanded(id) { return this.expandedIds.has(id) },
     toggleExpand(id) {
       const s = new Set(this.expandedIds)
@@ -1073,6 +1081,8 @@ export default {
   cursor: pointer;
 }
 .row-preview.expanded { display: block; -webkit-line-clamp: unset; overflow: visible; }
+/* 搜索命中高亮：铜棕淡底，不用浏览器默认黄底 */
+.row-preview mark { background: color-mix(in srgb, var(--brand-1) 24%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .preview-more {
   border: none; background: none; color: var(--brand-1);
   font-size: 12.5px; cursor: pointer; padding: 0 0 10px; text-align: left;

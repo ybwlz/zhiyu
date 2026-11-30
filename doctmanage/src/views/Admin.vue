@@ -83,7 +83,7 @@
         <div class="section-head">
           <h3 class="section-title">{{ listTitle }}</h3>
           <span class="section-num">{{ filteredNotes.length }} 篇</span>
-          <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" placeholder="搜标题或内容…" /></label>
+          <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" placeholder="搜标题或内容…" @input="onSearchInput" /></label>
         </div>
         <div v-if="loading" class="list-empty">加载中…</div>
         <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记</div>
@@ -93,7 +93,7 @@
           <div v-for="n in recentNotes" :key="n.id" class="note-row" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
             <div class="row-main">
               <div class="row-title">{{ n.title }}<span v-if="n.visibility === 'public'" class="pub-badge">已发布</span><span v-if="n.origin_id" class="from-square">来自广场</span></div>
-              <p class="row-preview">{{ firstLine(n) }}</p>
+              <p class="row-preview" v-html="previewHtml(n)"></p>
               <div class="row-meta">
                 <span class="row-folder"><AppIcon name="folder" /> {{ folderName(n.folder_id) }}</span>
                 <span>{{ fmtTime(n.updated_at) }}</span>
@@ -354,6 +354,7 @@
 <script>
 import api from '@/utils/api.js'
 import { ElMessage } from 'element-plus'
+import { escapeHtml } from '@/utils/mdText.js'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import AppIcon from '@/design/AppIcon.vue'
 
@@ -383,6 +384,10 @@ export default {
       recentLimit: 12,
       showAllRecent: false,
       searchText: '',  // 书房内搜索：标题/内容，跨文件夹
+      searchResults: null, // 后端搜索结果（null=未搜索，用本地列表；数组=按相关度排好的结果）
+      searching: false,
+      _searchTimer: null,
+      _searchSeq: 0,
       uploadOpen: false, uploadFiles: [], uploadType: '数学', uploadVis: 'private',
       uploadDL: true, uploadPrice: 0, uploadPreview: false, uploading: false,
       // 多格式导入（P2-22）：单文件解析为 Markdown 草稿
@@ -448,6 +453,8 @@ export default {
     },
     // 按左栏筛选后的笔记（最新在前）：全部 / 未归档 / 某文件夹；再按搜索词过滤标题与内容
     filteredNotes() {
+      // 搜索中：直接用后端按相关度排好的结果（已按文件夹过滤），不再本地重排/重滤
+      if (this.searchResults !== null) return this.searchResults
       const sorted = [...this.myNotes].sort((a, b) =>
         String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
       let list = sorted
@@ -506,6 +513,38 @@ export default {
       }
       return '（空笔记）'
     },
+    // 搜索摘要优先（P2-24：服务端已给带 <mark> 高亮的 excerpt，转义过可直接 v-html）；
+    // 非搜索行用正文首行（转义后插）
+    previewHtml(n) {
+      if (n.excerpt) return n.excerpt
+      return escapeHtml(this.firstLine(n))
+    },
+    // 书房搜索：走后端 /api/search（P2-24），300ms 防抖；清空即回本地列表
+    onSearchInput() {
+      if (this._searchTimer) { clearTimeout(this._searchTimer); this._searchTimer = null }
+      const q = this.searchText.trim()
+      if (!q) { this.searchResults = null; this.searching = false; return }
+      this.searching = true
+      this._searchTimer = setTimeout(() => this.doSearch(), 300)
+    },
+    async doSearch() {
+      const q = this.searchText.trim()
+      if (!q) { this.searchResults = null; this.searching = false; return }
+      const seq = ++this._searchSeq
+      const params = { q, scope: 'mine', limit: 50 }
+      if (this.activeFolder === 'root') params.folder_id = 'root'
+      else if (this.activeFolder !== 'all') params.folder_id = Number(String(this.activeFolder).slice(1))
+      try {
+        const res = await api.get('/search', { params })
+        if (seq !== this._searchSeq) return // 后来的请求已发出，丢弃过期结果
+        this.searchResults = res.data?.results || []
+      } catch (e) {
+        if (seq !== this._searchSeq) return
+        this.searchResults = []
+      } finally {
+        if (seq === this._searchSeq) this.searching = false
+      }
+    },
     // 今天显示 HH:MM，否则 YYYY-MM-DD（数字时间戳也支持）
     fmtTime(ts) {
       if (!ts) return ''
@@ -554,6 +593,8 @@ export default {
       this.showAllRecent = false
       this.sideOpen = false // 移动端抽屉：点击后收起
       this.tabletOpen = false // 平板抽屉：点击后收起
+      // 搜索中换文件夹：按新文件夹重搜
+      if (this.searchText.trim()) this.doSearch()
     },
     // 文件夹右键菜单：仅真实文件夹可重命名/删除（全部笔记、未归档不行）
     onFolderCtx(e, f) {
@@ -696,7 +737,9 @@ export default {
     },
     // ── 字数与阅读进度（真实数据，不瞎编） ──
     // 字数：按列表返回的真实正文去 markdown 后计非空白字符；正文截到 2000 字，截断的标 2000+
+    // 搜索结果行：正文只有摘要，字数用服务端按全文算好的 word_count
     wordCountText(n) {
+      if (typeof n.word_count === 'number') return n.word_count + ' 字'
       const raw = (n.content || '').replace(/[#>*`~|\-]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       if ((n.content || '').length >= 2000) return '2000+ 字'
       return raw.replace(/\s/g, '').length + ' 字'
@@ -1175,6 +1218,8 @@ export default {
 }
 .from-square { font-size: 10px; color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px 6px; border-radius: 999px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
 .row-preview { font-size: 12.5px; color: var(--text2); margin: 5px 0 0; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 搜索命中高亮：铜棕淡底，不用浏览器默认黄底 */
+.row-preview mark { background: color-mix(in srgb, var(--brand-1) 24%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .row-meta { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--text2); margin-top: 6px; }
 .row-progress { color: var(--brand-1); font-weight: 600; }
 .row-folder { display: inline-flex; align-items: center; gap: 4px; }
