@@ -2313,7 +2313,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="edit-page">
     <div class="edit-topbar">
-      <button class="back-btn" @click="goBack">← 返回</button>
+      <button class="back-btn" aria-label="返回" @click="goBack">←</button>
       <input v-model="title" class="title-input" :placeholder="isEdit ? '笔记标题' : '新笔记标题'" />
       <span v-if="draftTs && !showDraftRestore" class="draft-badge" data-tip="内容已自动暂存到本机，防刷新丢失">● 已暂存 {{ draftTime }}</span>
       <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存' }}</button>

@@ -5,7 +5,7 @@
         <div class="head-row">
           <span class="head-left">
             <!-- 批次 12 任务 7：桌面端回应用的返回按钮（消息页全屏后应用壳没了） -->
-            <button class="head-back" type="button" data-tip="返回每日简报" @click="backToApp">← 返回</button>
+            <button class="head-back" type="button" data-tip="返回每日简报" aria-label="返回" @click="backToApp">←</button>
             <span class="head-title"><AppIcon name="chat" /> 消息</span>
           </span>
           <span class="head-acts">
@@ -1227,7 +1227,7 @@ export default {
     height: calc(100vh - 60px);
     min-height: 0;
     max-width: 100%;
-    padding: var(--page-pad-top) 0 0;
+    padding: 0;
     gap: 0;
   }
   .msg-list { border-radius: 0; border: none; max-height: none; }

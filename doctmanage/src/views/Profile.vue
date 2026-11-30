@@ -16,6 +16,8 @@ const auth = useAuthStore()
 const resolvedId = ref(null)
 const uid = computed(() => resolvedId.value)
 const isMe = computed(() => auth.isLogin && auth.user?.id === uid.value)
+// 顶栏撤掉后：自己主页的汉堡放进封面右上角（仅手机端显示），点开全局「我的菜单」抽屉（MyMenu 监听此事件）
+const openProfileDrawer = () => window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer'))
 const profile = ref(null)
 const tab = ref('notes') // notes | favorites | likes | mine
 const noteQuery = ref('')   // 本页笔记搜索
@@ -396,6 +398,7 @@ watch(() => route.params.key, () => {
       <div class="hero-top">
         <span class="hero-top-spacer"></span>
         <button v-if="isMe" class="cover-edit" @click="bgOpen = true; loadCovers()"><AppIcon name="image" /> 背景</button>
+        <button v-if="isMe" class="hero-menu" type="button" aria-label="打开菜单" @click="openProfileDrawer"><AppIcon name="menu" /></button>
       </div>
       <div class="hero-main">
         <div class="avatar-wrap">
@@ -636,9 +639,9 @@ watch(() => route.params.key, () => {
 
 <style scoped>
 .profile-page { min-height: 100vh; padding: 92px 24px 60px; box-sizing: border-box; overflow-x: hidden; /* 防横向滚动导致弹窗视觉偏移 */ }
-/* 移动端：页面左右边距收窄，与其他页面一致 */
-@media (max-width: 640px) {
-  .profile-page { padding: 84px 14px 50px; }
+/* 移动端：页面左右边距收窄，与其他页面一致；顶栏已撤，顶部不再让 52px 固定栏 */
+@media (max-width: 767px) {
+  .profile-page { padding: 16px 14px 50px; }
 }
 .center { text-align: center; color: var(--text2); padding: 80px 0; }
 .profile-wrap {
@@ -805,6 +808,15 @@ watch(() => route.params.key, () => {
   border: 1px solid var(--border);
 }
 .cover-edit:hover { border-color: color-mix(in srgb, var(--brand-1) 50%, transparent); color: var(--brand-1); }
+/* 头区汉堡（仅手机端显示）：顶栏撤掉后，菜单入口放进封面右上角；桌面端汉堡在侧栏，这里不显示 */
+.hero-menu {
+  display: none;
+  width: 32px; height: 32px; flex-shrink: 0;
+  align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 50%;
+  background: color-mix(in srgb, var(--bg) 55%, transparent); color: var(--text1); cursor: pointer;
+}
+.hero-menu .app-ic { width: 18px; height: 18px; }
 .cover-edit .app-ic { width: 13px; height: 13px; }
 .cover-edit:hover { background: rgba(0,0,0,.5); }
 .bg-modal { max-width: 460px; }
@@ -963,8 +975,8 @@ watch(() => route.params.key, () => {
   margin: -92px -24px 0;
   padding: 104px 28px 24px;
   background:
-    radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--brand-2) 22%, transparent), transparent 55%),
-    linear-gradient(150deg, color-mix(in srgb, var(--brand-1) 16%, transparent), color-mix(in srgb, var(--brand-2) 10%, transparent) 55%, transparent);
+    radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--brand-2) 32%, transparent), transparent 55%),
+    linear-gradient(150deg, color-mix(in srgb, var(--brand-1) 26%, transparent), color-mix(in srgb, var(--brand-2) 18%, transparent) 55%, transparent);
   background-size: cover;
   background-position: center;
   border-bottom: 1px solid var(--border);
@@ -994,10 +1006,11 @@ span.hstat { cursor: default; }
 .hero-actions { display: flex; gap: 10px; margin-top: 16px; }
 /* 自己主页单列（右侧栏已拿掉关注/粉丝卡片，不再占 280px） */
 .profile-wrap.is-me { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 640px) {
-  .profile-hero { margin: 0 -14px 0; padding: 16px 16px 20px; }
+@media (max-width: 767px) {
+  .profile-hero { margin: -16px -14px 0; padding: 16px 16px 20px; /* 顶栏已撤：封面顶到页面顶边，不再留死空白 */ }
   .profile-hero .hero-main, .profile-hero .hero-top { max-width: none; }
   .hero-stats { gap: 20px; }
+  .hero-menu { display: inline-flex; }
 }
 
 /* ══ 阅读足迹（热力图重做）：按周排的月历格子 + 铜色深浅 + 月份标签 + 图例 ══ */

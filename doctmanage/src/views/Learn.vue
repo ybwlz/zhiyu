@@ -18,6 +18,7 @@
             @keyup.enter="doSearch"
           />
         </label>
+        <button class="dg-ai" type="button" aria-label="知屿 AI" @click="go('/zhiyu/ai')">AI</button>
         <button class="dg-bell" type="button" aria-label="动态" title="动态" @click="go('/zhiyu/activity')">
           <AppIcon name="bell" />
         </button>
@@ -256,6 +257,15 @@ onMounted(loadAll)
 }
 .dg-bell:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .dg-bell .app-ic { width: 18px; height: 18px; }
+/* 首页 AI 入口：顶栏撤掉后，手机端 AI 从这里进（桌面端有悬浮球，手机端没有） */
+.dg-ai {
+  width: 40px; height: 40px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 50%;
+  background: var(--card-bg); color: var(--text1); cursor: pointer;
+  font-size: 13px; font-weight: 800; letter-spacing: .5px;
+}
+.dg-ai:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .dg-avatar {
   position: relative; width: 40px; height: 40px; flex-shrink: 0;
   /* 头像变椭圆根因：<button> 的 UA 默认 padding 是 1px 6px，之前没清；
@@ -375,7 +385,7 @@ onMounted(loadAll)
 .dg-review-right { font-size: 14px; color: var(--brand-1); white-space: nowrap; }
 
 @media (max-width: 860px) {
-  .digest { padding: 68px 16px 80px; /* 68px：让开顶部 52px 固定栏 */ }
+  .digest { padding: 16px 16px 80px; /* 顶栏已撤：不再让 52px 固定栏 */ }
   .dg-head { flex-direction: column; gap: 16px; }
   .dg-date { font-size: 30px; }
   .dg-head-right { width: 100%; padding-top: 0; }

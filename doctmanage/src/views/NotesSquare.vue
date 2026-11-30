@@ -1215,12 +1215,12 @@ export default {
 .stat-cell b { font-size: 18px; font-weight: 800; color: var(--text1); line-height: 1.1; font-family: var(--font-display); }
 .stat-cell span { font-size: 11px; color: var(--text2); }
 
-/* ── 手机端 ── */
-@media (max-width: 720px) {
-  .square-page { padding: var(--page-pad-top) 14px 80px; }
-  /* 顶栏搜索 + Tab 双行吸顶：搜索贴顶栏下方，Tab 贴在搜索下方 */
-  .sq-topbar { position: sticky; top: 52px; z-index: 21; background: var(--bg); margin-left: -14px; margin-right: -14px; padding: 8px 14px; margin-bottom: 0; }
-  .sq-tabs { position: sticky; top: 104px; z-index: 20; background: var(--bg); margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
+/* ── 手机端（≤767px，与 isPhone 断点一致） ── */
+@media (max-width: 767px) {
+  .square-page { padding: 12px 14px 80px; /* 顶栏已撤：不再让 52px 固定栏 */ }
+  /* 搜索 + Tab 双行吸顶：搜索贴视口顶边，Tab 贴在搜索下方（顶栏已撤） */
+  .sq-topbar { position: sticky; top: var(--sat); z-index: 21; background: var(--bg); margin-left: -14px; margin-right: -14px; padding: 8px 14px; margin-bottom: 0; }
+  .sq-tabs { position: sticky; top: calc(var(--sat) + 52px); z-index: 20; background: var(--bg); margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
   .sq-title { font-size: var(--title-md); }
   .feed-row { padding: 18px 2px; gap: 10px; }
   .row-avatar { width: 38px; height: 38px; }

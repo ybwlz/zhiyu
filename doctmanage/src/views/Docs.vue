@@ -755,7 +755,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 .add-batch:disabled { opacity: .6; cursor: default; }
 
 @media (max-width: 860px) {
-  .room { padding: 68px 16px 80px; /* 68px：让开顶部 52px 固定栏 */ }
+  .room { padding: 16px 16px 80px; /* 顶栏已撤：不再让 52px 固定栏 */ }
   .room-head-right { width: 100%; padding-bottom: 0; }
   .room-search { flex: 1; width: auto; }
   .now-card { flex-wrap: wrap; gap: 14px; }

@@ -8,7 +8,7 @@
         </button>
       </nav>
       <div class="ap-foot">
-        <button class="ap-back" @click="goBack">← 返回网站</button>
+        <button class="ap-back" aria-label="返回网站" @click="goBack">←</button>
       </div>
     </aside>
 

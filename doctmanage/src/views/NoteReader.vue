@@ -31,7 +31,6 @@ const auth = useAuthStore()
 const immersive = computed(() => route.query.from === 'docs')
 // 从哪来回哪去：阅览室 ?from=docs → 回阅览室；书房 ?from=study → 回书房；广场 ?from=notes（或无参数）→ 回笔记广场
 const backTarget = computed(() => (route.query.from === 'docs' ? '/zhiyu/docs' : (route.query.from === 'study' ? '/zhiyu/admin' : '/zhiyu/notes')))
-const backLabel = computed(() => (route.query.from === 'docs' ? '回阅览室' : (route.query.from === 'study' ? '回书房' : '回笔记广场')))
 
 const doc = ref(null)
 const loading = ref(true)
@@ -1191,17 +1190,14 @@ const sendFriendReq = async () => {
 
 <template>
   <div class="reader-page" :class="{ 'has-toolbar': toolbarVisible, 'rd-bg-cream': typeset.bg === 'cream', 'rd-bg-dark': typeset.bg === 'dark' }">
-    <!-- 顶部阅读进度条：全宽浅色轨道 + 铜棕填充，固定贴顶（工具栏呼出/收起都不移动） -->
-    <div class="reading-bar-track"></div>
-    <div class="reading-bar" :style="{ width: readProgress + '%' }"></div>
     <!-- 亮度：低于 100% 时盖一层黑色半透明遮罩（不拦截点击，工具栏/抽屉/弹窗在它上面） -->
     <div v-if="typeset.brightness < 100" class="rd-dim" :style="{ background: 'rgba(0,0,0,' + ((100 - typeset.brightness) / 100).toFixed(2) + ')' }"></div>
 
     <!-- 顶部工具栏：点正文中央呼出 / 再点收起；Esc 或 ← 回阅览室 -->
     <Transition name="rd-bar">
       <header v-if="toolbarVisible && !barsAutoHidden && doc" class="rd-toolbar">
-        <button class="rd-tb-btn rd-back" type="button" @click="exitReader">
-          <span class="rd-back-arrow">←</span> {{ backLabel }}
+        <button class="rd-tb-btn rd-back" type="button" aria-label="返回" @click="exitReader">
+          <span class="rd-back-arrow">←</span>
         </button>
         <span class="rd-tb-title">{{ doc.title }}</span>
         <div class="rd-tb-acts">
@@ -1271,7 +1267,7 @@ const sendFriendReq = async () => {
     <div v-if="loading" class="center-hint">加载中…</div>
     <div v-else-if="notFound" class="center-hint">
       笔记不存在或没有权限查看
-      <div><button class="back-btn" @click="router.push('/zhiyu/notes')">返回广场</button></div>
+      <div><button class="back-btn" aria-label="返回广场" @click="router.push('/zhiyu/notes')">←</button></div>
     </div>
 
     <div v-else class="reader-layout">
@@ -1511,6 +1507,9 @@ const sendFriendReq = async () => {
       @jump="onBookmarkJump"
     />
 
+    <!-- 底部常驻进度细线：底部栏收起时显示进度（底部栏展开时它隐藏，两者不叠）；3px 铜棕贴底，不挡正文 -->
+    <div v-if="doc && barsAutoHidden" class="reading-bar-bottom" :style="{ width: readProgress + '%' }"></div>
+
     <!-- 底部进度条：常驻可拖（P0'-2：不再随工具栏同显同隐）；轨道可点按 / 拖动跳转；
          批次 12-4：滚动下滑时随工具栏一起自动隐藏，上滑 / 鼠标到边缘时回来 -->
     <Transition name="rd-bar">
@@ -1605,16 +1604,10 @@ const sendFriendReq = async () => {
 .rd-dim { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
 /* 工具栏呼出时把正文顶下去，标题不再藏到工具栏底下（工具栏总高 52px + 安全区） */
 .reader-page.has-toolbar { padding-top: calc(68px + var(--sat)); }
-/* 阅读进度条：全宽浅色轨道 + 铜棕填充，钉死在视口最顶端（top: 0），盖在所有内容上面；
-   工具栏呼出/收起、滚动到任何位置都不移动它。一眼能认出是进度条，而不是正文里一条没来由的细线。 */
-.reading-bar-track {
-  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 119;
-  background: rgba(154, 106, 53, 0.16);
-  background: color-mix(in srgb, var(--brand-1) 16%, transparent);
-  pointer-events: none;
-}
-.reading-bar {
-  position: fixed; top: 0; left: 0; height: 3px; z-index: 120;
+/* 底部常驻进度细线：底部栏收起（barsAutoHidden）时显示进度，底部栏展开时隐藏，两者不叠；
+   3px 铜棕贴在屏幕最底边，不挡正文、不拦截点击。 */
+.reading-bar-bottom {
+  position: fixed; bottom: 0; left: 0; height: 3px; z-index: 120;
   background: var(--brand-1);
   transition: width .15s ease-out;
   pointer-events: none;
