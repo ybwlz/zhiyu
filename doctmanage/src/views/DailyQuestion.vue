@@ -20,6 +20,9 @@
       <h1 class="q-title">{{ question.title }}</h1>
       <p v-if="question.body" class="q-body">{{ question.body }}</p>
       <p class="q-meta">{{ question.answer_count || 0 }} 人已答 · 每人最多 3 条 · 回答 +2 知屿币</p>
+      <div class="q-actions">
+        <button type="button" class="q-share" @click="shareQuestion"><AppIcon name="link" /> 分享这道题</button>
+      </div>
 
       <div v-if="myAnswers.length > 1" class="q-mine">
         <span class="q-mine-tag">你当时答了</span>
@@ -90,6 +93,25 @@
               <button class="a-like" :class="{ on: liked[a.id] }" type="button" @click="toggleLike(a)">
                 <AppIcon name="like" /> {{ a.likes_count || 0 }}
               </button>
+              <button class="a-reply-btn" type="button" @click="toggleReplies(a)">
+                <AppIcon name="chat" /> 回复（{{ a.reply_count || 0 }}）
+              </button>
+            </div>
+            <div v-if="replyOpen[a.id]" class="a-replies">
+              <div v-for="r in replies[a.id] || []" :key="r.id" class="a-reply">
+                <span class="a-reply-name">{{ r.nickname || r.username }}</span>
+                <p class="a-reply-text">{{ r.content }}</p>
+                <div class="a-reply-foot">
+                  <span class="a-time">{{ timeAgo(r.created_at) }}</span>
+                  <button v-if="canDelReply(r)" class="a-reply-del" type="button" @click="delReply(a, r)">删除</button>
+                </div>
+              </div>
+              <div v-if="!(replies[a.id] || []).length" class="a-reply-empty">暂无回复</div>
+              <div v-if="auth.isLogin" class="a-reply-compose">
+                <input v-model="replyDraft[a.id]" maxlength="1000" placeholder="写下你的回复…" @keyup.enter="sendReply(a)" />
+                <button type="button" :disabled="!replyDraft[a.id]?.trim() || replySending[a.id]" @click="sendReply(a)">回复</button>
+              </div>
+              <div v-else class="a-reply-login">登录后可回复</div>
             </div>
           </div>
         </article>
@@ -116,7 +138,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -124,6 +146,7 @@ import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const question = ref(null)
 const history = ref([])
@@ -134,6 +157,11 @@ const loading = ref(true)
 const streak = ref(null)
 const viewingPast = ref(false)
 const feedback = ref(null)
+// 回答的回复（P2-29）：按回答 id 存列表/展开态/草稿
+const replies = ref({})
+const replyOpen = ref({})
+const replyDraft = ref({})
+const replySending = ref({})
 
 const myAnswers = computed(() => {
   if (!question.value) return []
@@ -185,6 +213,16 @@ async function load() {
     history.value = h.data.items || []
     viewingPast.value = false
     applyFeedback()
+    // 分享直达：/zhiyu/daily?q=<题目 id> 打开指定一问
+    const qid = route.query.q
+    if (qid) {
+      try {
+        const d = await api.get(`/daily/${qid}`)
+        question.value = d.data.question
+        viewingPast.value = true
+        applyFeedback()
+      } catch (e) { /* 题目不存在就回落今日一问 */ }
+    }
   } catch (e) { /* 忽略 */ } finally {
     loading.value = false
   }
@@ -192,6 +230,51 @@ async function load() {
     try { streak.value = (await api.get('/daily/streak')).data } catch (e) { /* 忽略 */ }
   }
 }
+
+// ── 分享（P2-29）：系统分享优先，否则复制链接 ──
+async function shareQuestion() {
+  const q = question.value
+  if (!q) return
+  const url = `${window.location.origin}/zhiyu/daily?q=${q.id}`
+  const text = `每日一问：${q.title}`
+  try {
+    if (navigator.share) { await navigator.share({ title: '知屿·每日一问', text, url }); return }
+  } catch (e) { if (e?.name === 'AbortError') return }
+  try { await navigator.clipboard.writeText(url); ElMessage.success('链接已复制') }
+  catch (e) { ElMessage.error('复制失败，请手动复制地址栏链接') }
+}
+
+// ── 回答的回复（P2-29） ──
+async function toggleReplies(a) {
+  replyOpen.value = { ...replyOpen.value, [a.id]: !replyOpen.value[a.id] }
+  if (replyOpen.value[a.id] && !replies.value[a.id]) {
+    try {
+      const r = await api.get(`/daily/answers/${a.id}/replies`)
+      replies.value = { ...replies.value, [a.id]: r.data.items || [] }
+    } catch (e) { /* 忽略 */ }
+  }
+}
+async function sendReply(a) {
+  const content = (replyDraft.value[a.id] || '').trim()
+  if (!content || replySending.value[a.id]) return
+  replySending.value = { ...replySending.value, [a.id]: true }
+  try {
+    await api.post(`/daily/answers/${a.id}/replies`, { content })
+    const r = await api.get(`/daily/answers/${a.id}/replies`)
+    replies.value = { ...replies.value, [a.id]: r.data.items || [] }
+    a.reply_count = (replies.value[a.id] || []).length
+    replyDraft.value = { ...replyDraft.value, [a.id]: '' }
+  } catch (e) { ElMessage.error(e.response?.data?.error || '回复失败') }
+  finally { replySending.value = { ...replySending.value, [a.id]: false } }
+}
+async function delReply(a, r) {
+  try {
+    await api.delete(`/daily/replies/${r.id}`)
+    replies.value = { ...replies.value, [a.id]: (replies.value[a.id] || []).filter((x) => x.id !== r.id) }
+    a.reply_count = Math.max(0, (a.reply_count || 0) - 1)
+  } catch (e) { ElMessage.error(e.response?.data?.error || '删除失败') }
+}
+const canDelReply = (r) => auth.isLogin && (r.user_id === auth.user?.id || ['admin', 'moderator'].includes(auth.user?.role))
 
 async function openHistory(h) {
   try {
@@ -393,6 +476,51 @@ onMounted(load)
 .a-like .app-ic { width: 14px; height: 14px; }
 .a-like:hover { color: var(--brand-1); }
 .a-like.on { color: var(--brand-1); }
+
+/* 分享 + 回答回复（P2-29） */
+.q-actions { display: flex; gap: 8px; margin: -8px 0 20px; }
+.q-share {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px;
+  background: var(--card-bg); color: var(--brand-1); font-size: 12.5px; font-weight: 700;
+  cursor: pointer; font-family: inherit;
+}
+.q-share:hover { border-color: var(--brand-1); }
+.q-share .app-ic { width: 14px; height: 14px; }
+.a-reply-btn {
+  border: none; background: none; color: var(--text2);
+  padding: 0; font-size: 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.a-reply-btn .app-ic { width: 14px; height: 14px; }
+.a-reply-btn:hover { color: var(--brand-1); }
+.a-replies {
+  margin-top: 12px; padding: 12px 12px 10px;
+  border-radius: 10px; background: var(--bg-soft);
+  border: 1px solid var(--hairline, var(--border));
+}
+.a-reply { padding: 8px 0; border-bottom: 1px dashed var(--border); }
+.a-reply:last-of-type { border-bottom: none; }
+.a-reply-name { font-size: 12.5px; font-weight: 700; color: var(--text1); }
+.a-reply-text { margin: 3px 0 6px; font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; color: var(--text1); }
+.a-reply-foot { display: flex; align-items: center; gap: 12px; }
+.a-reply-del { border: none; background: none; color: var(--text2); font-size: 11.5px; cursor: pointer; padding: 0; }
+.a-reply-del:hover { color: #dc2626; }
+.a-reply-empty { font-size: 12.5px; color: var(--text2); padding: 4px 0 8px; }
+.a-reply-login { font-size: 12.5px; color: var(--text2); padding-top: 8px; }
+.a-reply-compose { display: flex; gap: 8px; margin-top: 10px; }
+.a-reply-compose input {
+  flex: 1; min-width: 0; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px;
+  background: var(--card-bg); color: var(--text1); font-size: 13px; font-family: inherit; outline: none;
+}
+.a-reply-compose input:focus { border-color: var(--brand-1); }
+.a-reply-compose button {
+  flex-shrink: 0; border: none; border-radius: 999px; padding: 8px 16px;
+  font-size: 12.5px; font-weight: 700; cursor: pointer;
+  color: var(--btn-text-contrast, #fff); background: var(--brand-1);
+}
+.a-reply-compose button:disabled { opacity: .45; cursor: not-allowed; }
 
 .empty { text-align: center; color: var(--text2); padding: 28px 10px; font-size: 13px; }
 .empty.big { padding: 60px 20px; }

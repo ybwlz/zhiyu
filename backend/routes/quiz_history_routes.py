@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
-from auth import require_login, get_current_user
+from auth import require_login, get_current_user, require_backend
 
 bp = Blueprint('quiz_history', __name__)
 
@@ -33,6 +33,7 @@ def _question_detail(cur, qid, user_id=None):
     q['qdate'] = str(q['qdate'])
     cur.execute("""SELECT a.id, a.content, a.likes_count,
                           CAST(a.created_at AS CHAR) AS created_at,
+                          (SELECT COUNT(*) FROM question_replies r WHERE r.answer_id=a.id) AS reply_count,
                           u.id AS user_id, u.nickname, u.username, u.avatar, u.public_id
                    FROM question_answers a
                    LEFT JOIN users u ON u.id = a.user_id
@@ -93,10 +94,9 @@ def daily_streak(user):
 
 
 @bp.route('/api/daily/<int:qid>/reference', methods=['POST'])
-@require_login
+@require_backend
 def daily_reference(user, qid):
-    if user.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
+    """管理员/辅助管理员设置/清空参考答案（P2-29：从仅 admin 放宽到 admin+moderator，与管理后台每日一问模块一致）。"""
     data = request.get_json(silent=True) or {}
     ref = (data.get('reference_answer') or '').strip()
     if len(ref) > 2000:

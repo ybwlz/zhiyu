@@ -683,6 +683,16 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (answer_id, user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # P2-29：回答的回复（thread；一层，不嵌套）
+        cur.execute("""CREATE TABLE IF NOT EXISTS question_replies (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            answer_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            content TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_answer (answer_id),
+            KEY idx_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
 
     # ── 知屿话题（轻帖，不是笔记） ──
     with conn.cursor() as cur:

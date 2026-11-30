@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
-from auth import require_login
+from auth import require_login, require_backend
 from utils import grant_points, daily_points
 
 bp = Blueprint('community', __name__)
@@ -40,6 +40,7 @@ def daily_today():
             answers = []
             cur.execute("""SELECT a.id, a.content, a.likes_count,
                                   CAST(a.created_at AS CHAR) AS created_at,
+                                  (SELECT COUNT(*) FROM question_replies r WHERE r.answer_id=a.id) AS reply_count,
                                   u.id AS user_id, u.nickname, u.username, u.avatar, u.public_id
                            FROM question_answers a
                            LEFT JOIN users u ON u.id = a.user_id
@@ -155,6 +156,99 @@ def admin_create_daily(user):
                            VALUES (%s, %s, %s, %s)
                            ON DUPLICATE KEY UPDATE title=VALUES(title), body=VALUES(body)""",
                         (qd, title, body, user['id']))
+        conn.commit()
+        return jsonify({'ok': True})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/admin/daily', methods=['GET'])
+@require_backend
+def admin_list_daily(user):
+    """管理后台·每日一问列表（P2-29）：日期、题目、参考答案有无、回答数。"""
+    page = max(1, int(request.args.get('page', 1)))
+    size = min(50, max(1, int(request.args.get('size', 20))))
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS c FROM daily_questions")
+            total = cur.fetchone()['c']
+            cur.execute("""SELECT q.id, q.qdate, q.title,
+                                  (q.reference_answer IS NOT NULL AND q.reference_answer <> '') AS has_reference,
+                                  (SELECT COUNT(*) FROM question_answers a WHERE a.question_id=q.id) AS answer_count
+                           FROM daily_questions q
+                           ORDER BY q.qdate DESC LIMIT %s OFFSET %s""",
+                        (size, (page - 1) * size))
+            items = cur.fetchall()
+            for it in items:
+                it['qdate'] = str(it['qdate'])
+                it['has_reference'] = bool(it['has_reference'])
+            return jsonify({'items': items, 'total': total})
+    finally:
+        conn.close()
+
+
+# ═══════════ 回答的回复（thread，一层） ═══════════
+
+@bp.route('/api/daily/answers/<int:aid>/replies', methods=['GET'])
+def daily_answer_replies(aid):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM question_answers WHERE id=%s", (aid,))
+            if not cur.fetchone():
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("""SELECT r.id, r.content, CAST(r.created_at AS CHAR) AS created_at,
+                                  u.id AS user_id, u.nickname, u.username, u.avatar, u.public_id
+                           FROM question_replies r
+                           LEFT JOIN users u ON u.id = r.user_id
+                           WHERE r.answer_id=%s
+                           ORDER BY r.created_at ASC LIMIT 100""", (aid,))
+            return jsonify({'items': cur.fetchall()})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/daily/answers/<int:aid>/replies', methods=['POST'])
+@require_login
+def daily_answer_reply(user, aid):
+    data = request.get_json(silent=True) or {}
+    content = (data.get('content') or '').strip()
+    if not content:
+        return jsonify({'error': 'content_required'}), 400
+    if len(content) > 1000:
+        return jsonify({'error': 'too_long'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM question_answers WHERE id=%s", (aid,))
+            if not cur.fetchone():
+                conn.rollback()
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("INSERT INTO question_replies (answer_id, user_id, content) VALUES (%s,%s,%s)",
+                        (aid, user['id'], content))
+            rid = cur.lastrowid
+        conn.commit()
+        return jsonify({'id': rid, 'ok': True})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/daily/replies/<int:rid>', methods=['DELETE'])
+@require_login
+def daily_reply_delete(user, rid):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT user_id FROM question_replies WHERE id=%s", (rid,))
+            row = cur.fetchone()
+            if not row:
+                conn.rollback()
+                return jsonify({'error': 'not_found'}), 404
+            if row['user_id'] != user['id'] and user.get('role') not in ('admin', 'moderator'):
+                conn.rollback()
+                return jsonify({'error': 'forbidden'}), 403
+            cur.execute("DELETE FROM question_replies WHERE id=%s", (rid,))
         conn.commit()
         return jsonify({'ok': True})
     finally:
