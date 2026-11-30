@@ -42,11 +42,21 @@ const onCoverPick = async (e) => {
     const r = await api.post('/upload/image', fd)
     if (r.data && r.data.url) {
       cover.value = r.data.url
+      coverModalOpen.value = false
       ElMessage.success('封面已上传，保存后生效')
     }
   } catch (err) {
     ElMessage.error((err.response && err.response.data && err.response.data.error) || '上传失败')
   }
+}
+
+// 封面弹窗：点文字按钮打开，上传/移除都在弹窗里做，顶部只留一个文字按钮
+const coverModalOpen = ref(false)
+const coverFileInput = ref(null)
+const coverThumbErr = ref(false)
+const clearCover = () => {
+  cover.value = ''
+  coverModalOpen.value = false
 }
 
 const isEdit = computed(() => !!route.params.id)
@@ -57,6 +67,7 @@ const type = ref('')
 const visibility = ref('private')
 const content = ref('')
 const cover = ref('') // 封面图 URL（空=自动生成封面）
+watch(cover, () => { coverThumbErr.value = false }) // 换了新封面 URL，小预览失败标记要复位
 const busy = ref(false)
 const loading = ref(false)
 const notFound = ref(false)
@@ -2303,12 +2314,12 @@ onBeforeUnmount(() => {
       <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存' }}</button>
       <div class="edit-meta-row">
         <input v-model="type" class="type-input" placeholder="分类（如：高等数学）" />
-        <label class="cover-btn" data-tip="上传一张封面，阅览室会像书一样展示它">
-          <BookCover :doc="{ title: title || '未命名', type: type || '笔记', cover: cover }" size="sm" />
-          <span>{{ cover ? '换封面' : '设封面' }}</span>
-          <input type="file" accept="image/*" hidden @change="onCoverPick" />
-        </label>
-        <button v-if="cover" class="cover-clear" type="button" @click="cover = ''">✕ 清除封面</button>
+        <button class="cover-text-btn" type="button" @click="coverModalOpen = true">
+          <img v-if="cover && !coverThumbErr" :src="cover" class="cover-thumb" alt="" @error="coverThumbErr = true" />
+          <AppIcon name="image" />
+          <span>{{ cover ? '更换封面' : '设封面' }}</span>
+        </button>
+        <input ref="coverFileInput" type="file" accept="image/*" hidden @change="onCoverPick" />
         <div class="vis-seg">
           <button class="vis-opt" :class="{ on: visibility === 'private' }" @click="visibility = 'private'">私密</button>
           <button class="vis-opt" :class="{ on: visibility === 'public' }" @click="visibility = 'public'">公开</button>
@@ -2515,6 +2526,22 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
+
+      <!-- 封面弹窗：原生手机弹窗样式（左对齐标题与正文、大圆角、右对齐文字按钮） -->
+      <div v-if="coverModalOpen" class="modal-mask cover-modal-mask" @click.self="coverModalOpen = false">
+        <div class="modal cover-modal" role="dialog" aria-label="设置封面">
+          <h3>设置封面</h3>
+          <p class="modal-tip">封面会在阅览室像书一样展示；不设封面时按标题自动生成。</p>
+          <div class="cover-modal-preview">
+            <BookCover :doc="{ title: title || '未命名', type: type || '笔记', cover: cover }" size="lg" />
+          </div>
+          <div class="modal-actions">
+            <button v-if="cover" class="cover-modal-danger" type="button" @click="clearCover">移除封面</button>
+            <button class="cover-modal-text" type="button" @click="coverModalOpen = false">取消</button>
+            <button class="cover-modal-text primary" type="button" @click="coverFileInput && coverFileInput.click()">选择图片</button>
+          </div>
+        </div>
+      </div>
     </div>
     <DoodleBall target=".editable-area" :doc-id="docId" :is-mine="true" />
   </div>
@@ -2563,17 +2590,24 @@ onBeforeUnmount(() => {
   color: var(--text1); font-size: 16px; font-weight: 600; outline: none;
 }
 .title-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
-/* 封面：小封面缩略图 + 上传按钮（点封面即换图） */
-.cover-btn {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 4px 10px 4px 4px; border: 1px solid var(--border); border-radius: 10px;
-  background: var(--btn-bg); color: var(--text2); font-size: 12.5px; cursor: pointer;
+/* 封面：只留一个文字按钮（设封面/更换封面），点开弹窗上传；顶部不再摊封面卡 */
+.cover-text-btn {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--btn-bg); color: var(--text2); font-size: 13px; cursor: pointer;
+  white-space: nowrap;
 }
-.cover-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
-.cover-clear { border: none; background: none; color: var(--text2); font-size: 12px; cursor: pointer; padding: 4px 6px; }
-.cover-clear:hover { color: var(--brand-1); }
+.cover-text-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.cover-text-btn .app-ic { width: 14px; height: 14px; }
+.cover-thumb { width: 22px; height: 28px; object-fit: cover; border-radius: 3px; flex-shrink: 0; }
+/* 封面弹窗：原生手机弹窗样式——左对齐标题与正文、大圆角、右对齐文字按钮（无填充胶囊） */
+.cover-modal-preview { display: flex; justify-content: center; padding: 6px 0 10px; }
+.cover-modal .modal-actions button { border: none; background: transparent; padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--text2); }
+.cover-modal .modal-actions button:hover { background: var(--btn-bg); }
+.cover-modal-text.primary { color: var(--brand-1); }
+.cover-modal-danger { color: #b4442c !important; margin-right: auto; }
 .type-input {
-  width: 150px; padding: 9px 14px; border-radius: 12px;
+  width: 150px; padding: 9px 14px; border-radius: 12px; box-sizing: border-box;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px; outline: none;
 }
@@ -2597,8 +2631,8 @@ onBeforeUnmount(() => {
   background: var(--brand-1);
   color: #fff; font-weight: 600; font-size: 14px; cursor: pointer;
 }
-/* 分类+可见性 组合行（桌面端内联，移动端整行换行） */
-.edit-meta-row { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+/* 分类+可见性 组合行（桌面端内联，移动端整行换行）；宁可换行也不挤垮 */
+.edit-meta-row { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
 .save-btn:disabled { opacity: .5; cursor: not-allowed; }
 .modal-mask {
   position: fixed; inset: 0; z-index: 200;
@@ -2881,7 +2915,7 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 }
 
 @media (max-width: 900px) {
-  /* 顶部精简：导航已隐藏（body.editing），页面顶部让位减小 */
+  /* 顶部精简：body.editing 只藏桌面导航 .kb-navbar，平板（768–900px，无 MobileHeader）顶部让位减小 */
   .edit-page { padding: 14px 12px 0; }
   .edit-topbar { gap: 8px; margin-bottom: 10px; }
   /* 第一行：返回 + 标题 + 保存；第二行：分类 + 私密/公开 */
@@ -2889,31 +2923,41 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   .title-input { order: 1; flex: 1; min-width: 0; padding: 10px 14px; font-size: 20px; font-weight: 700; }
   .save-btn { order: 1; margin-left: auto; padding: 8px 18px; font-size: 13px; flex-shrink: 0; }
   .edit-meta-row { order: 2; flex: 1 0 100%; width: 100%; gap: 8px; }
-  .edit-meta-row .type-input { flex: 1; min-width: 0; }
+  .edit-meta-row .type-input { flex: 1; min-width: 120px; }
+  .edit-meta-row .cover-text-btn, .edit-meta-row .vis-seg { flex-shrink: 0; }
   .draft-badge { display: none; }
   /* data-tip 提示框在触屏上本就不显示（全局只在 hover:hover 时出现），
      但它的 ::after/::before 盒子一直存在（opacity:0 也占 scrollWidth），
      工具栏按钮的长提示（如“插入图片（也可直接 Ctrl+V 粘贴）”）和底部
      保存状态的提示会把整页撑出横向溢出；移动端直接去掉盒子 */
   [data-tip]::after, [data-tip]::before { display: none; }
-  /* 工具栏：只留常用 5 个工具，其余折叠进“更多”菜单，不再横向溢出 */
+  /* 工具栏：只留常用 5 个工具，其余折叠进“更多”菜单，不再横向溢出；
+     粗指针下触控目标 ≥44px：按钮一律 min-height 44px */
   .tb-row { padding: 6px 8px; gap: 6px; flex-wrap: nowrap; }
   .tb-btns { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
   .tb-btns::-webkit-scrollbar { display: none; }
-  .tb-btns button { flex-shrink: 0; padding: 4px 6px; font-size: 12px; }
+  .tb-btns button { flex-shrink: 0; min-height: 44px; padding: 10px 12px; font-size: 12px; }
   .tb-more { display: inline-flex; position: relative; flex-shrink: 0; }
-  .tb-more-btn { display: inline-flex; align-items: center; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .tb-more-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 12px; cursor: pointer; white-space: nowrap; }
   .tb-more-menu { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; min-width: 150px; flex-direction: column; align-items: stretch; gap: 2px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 12px; padding: 6px; box-shadow: var(--shadow-1); }
   .tb-more-menu.open { display: flex; }
-  .tb-more-menu button { justify-content: flex-start; width: 100%; padding: 8px 12px; border: none; background: transparent; }
+  .tb-more-menu button { justify-content: flex-start; width: 100%; min-height: 44px; padding: 10px 12px; border: none; background: transparent; }
   .tb-more-menu button:hover { background: var(--btn-bg); }
   .split-toggle { display: none; }
-  .src-toggle { flex-shrink: 0; padding: 5px 8px; }
+  .src-toggle { flex-shrink: 0; min-height: 44px; padding: 10px 12px; }
+  .ink-toggle { min-height: 44px; padding: 10px 16px; }
   /* 源码打开时上下叠放，不再左右挤压 */
   .editor-cols { flex-direction: column; }
   .editor-col { min-height: 280px; }
   .preview-area { min-height: 300px; }
   .edit-footer { padding: 8px 2px 10px; }
+}
+
+/* 手机（≤767px）：MobileHeader 是 52px + --sat 的固定栏，body.editing 藏不掉它；
+   编辑页顶部必须让出整个固定栏（壳已垫 --sat，这里再垫 52px + 14px 间距），
+   否则标题行会被顶栏盖住——之前标题行只露半截就是这个原因 */
+@media (max-width: 767px) {
+  .edit-page { padding-top: calc(52px + 14px); }
 }
 
 /* AI 修改建议操作条（内嵌 diff 已插到正文对应位置，这里只放全局接受/拒绝） */
