@@ -396,6 +396,15 @@ AI_TOOLS = [
         }, 'required': ['content']},
     }},
     {'type': 'function', 'function': {
+        'name': 'delete_note',
+        'description': '删除一篇笔记（同时清理草稿/版本/点赞/收藏/评论等关联数据，删除后无法恢复）。仅当用户当前这条消息明确要求删除某篇笔记（「删掉这篇笔记」「删除《标题》」「把这篇删了」）或确认删除时才能调用；用户没明确说删时绝对不要调用，先问清楚删哪篇并提醒无法恢复。只能删用户自己的笔记。定位用 note_ref（search_note / list_notes 返回的【N1】这类临时编号，优先用它）。',
+        'parameters': {'type': 'object', 'properties': {
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1；优先用它）'},
+            'note_id': {'type': 'integer', 'description': '笔记数字 ID（仅阅览室/编辑器里系统提示给出的当前笔记 ID 才用，不要自己编）'},
+            'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
+        }},
+    }},
+    {'type': 'function', 'function': {
         'name': 'search_note',
         'description': '全文检索站内笔记（标题+正文都搜，不只标题），返回匹配的笔记列表（只有标题、分类和临时编号，如【N1】，不含任何 ID）。用户要求「打开/跳转到某篇笔记」但你不知道它的编号时，先调用它搜索得到编号，再调用 navigate 跳 /notes/编号；只有标题关键词时也可以用它。',
         'parameters': {'type': 'object', 'properties': {'keyword': {'type': 'string', 'description': '搜索关键词，如「行列式」「数据结构大纲」（命中标题或正文都算）'}}, 'required': ['keyword']},
@@ -559,6 +568,22 @@ def user_wants_new_note(question):
     拿不准的一律返回 False（门禁默认拒绝，模型转而询问用户是否保存）。"""
     return bool(_NEW_NOTE_INTENT.search(str(question or '')))
 
+# ── 删除笔记门禁（2026-12-01）：与新建笔记门禁同款硬门禁——只有用户当前这条消息
+# 明确要求删除某篇笔记（或确认删除）时，才放行 delete_note 工具调用；其他情况
+# 一律拒绝，模型转而向用户确认删哪篇 / 是否确定。动词 + 目标缺一不可（「删掉这篇」
+# 「删除《标题》」放行；光说「删掉」不指明目标、或只说「不要这篇了」都不放行）。
+_DELETE_VERB = re.compile(r'(删除|删掉|删了|删一下)')
+_DELETE_TARGET = re.compile(r'(笔记|文章|这篇|这个|这份|该篇|《[^》]+》)')
+_DELETE_CONFIRM = re.compile(r'(确认删除|确认删|确定删除|确定删|就删吧|删吧|好.?删|可以删)')
+
+def user_wants_delete_note(question):
+    """用户当前这条消息是否明确要求删除笔记。只看当前消息，不看历史；
+    拿不准的一律返回 False（门禁默认拒绝，模型转而向用户确认）。"""
+    q = str(question or '')
+    if _DELETE_CONFIRM.search(q):
+        return True
+    return bool(_DELETE_VERB.search(q) and _DELETE_TARGET.search(q))
+
 def _resolve_new_note_title(args, source_title=''):
     """新建笔记标题兜底：模型传的明确标题 > 内容里的 # 标题 > 来源笔记标题 > 内容首句 > '新笔记'。
     永远不产出 'AI笔记'：模型传了 'AI笔记'/空标题都当作没传。"""
@@ -585,7 +610,7 @@ def _resolve_new_note_title(args, source_title=''):
             return s[:30]
     return '新笔记'
 
-def run_ai_tool(name, args, user, allow_new_note=False):
+def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False):
     """执行 AI 工具调用，返回 (结果文本, changed)。changed=True 表示笔记/草稿有变化，前端需刷新。"""
     try:
         if name == 'read_note':
@@ -625,6 +650,36 @@ def run_ai_tool(name, args, user, allow_new_note=False):
             finally:
                 conn.close()
             return '修改内容已存为草稿，请让用户到编辑器查看红绿 diff 并确认（提示用户去编辑页）', True
+        if name == 'delete_note':
+            # 门禁：只有用户当前消息明确要求删除时才放行；否则拒绝这次工具调用，
+            # 让模型先向用户确认删哪篇 / 是否确定，不要自己猜着删。
+            if not allow_delete_note:
+                return ('用户没有明确要求删除笔记，不能直接删除。'
+                        '请先向用户确认要删除哪篇笔记（用标题指明），并提醒删除后无法恢复；'
+                        '只有用户明确说删除某篇笔记（或确认删除）时，才能调用 delete_note。', False)
+            row = _resolve_note_row(user, args)
+            if not row:
+                return '找不到该笔记（不存在或无权限）；请先用 search_note 按标题找到编号再调 delete_note', False
+            # 归属校验：只删自己的笔记（与 DELETE /api/docs/:id 同款规则：无主系统笔记仅 admin 可删）
+            if row['user_id'] is None:
+                if user.get('role') != 'admin':
+                    return '只能删除自己的笔记', False
+            elif row['user_id'] != user['id']:
+                return '只能删除自己的笔记', False
+            title = row['title']
+            nid = row['id']
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    # 与 DELETE /api/docs/:id 同款级联清理：草稿/版本/点赞/收藏/分享/评论/批注/阅读记录/手写页
+                    for tbl in ('doc_drafts', 'doc_versions', 'note_likes', 'note_favorites', 'note_shares',
+                                'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
+                        cur.execute(f"DELETE FROM {tbl} WHERE doc_id=%s", (nid,))
+                    cur.execute("DELETE FROM docs WHERE id=%s", (nid,))
+                conn.commit()
+            finally:
+                conn.close()
+            return f'已删除笔记《{title}》（删除后无法恢复）', True
         if name == 'navigate':
             # 前端动作：由 sse_gen 转发 action 事件给前端执行跳转
             # 把 id/slug 路径统一转成 public_id，保证对外 URL 不暴露明文
@@ -897,7 +952,7 @@ def run_ai_tool(name, args, user, allow_new_note=False):
 
 def tool_label(name, args, result=''):
     """生成工具调用 chip 的可读标签（前端显示 read: 《标题》）。"""
-    if name == 'read_note':
+    if name in ('read_note', 'delete_note'):
         m = re.search(r'《(.+?)》', result or '')
         return '《' + (m.group(1) if m else str(args.get('note_id') or args.get('public_id') or '')) + '》'
     if name == 'search_note':
@@ -1004,6 +1059,8 @@ def ai_chat(user=None):
         return jsonify({'error': '问题需在 1-500 字内'}), 400
     # 新建笔记门禁：只有用户当前这条消息明确要求保存/建笔记时，才放行 new_note 工具调用与前端新建动作
     allow_new_note = user_wants_new_note(question)
+    # 删除笔记门禁：只有用户当前这条消息明确要求删除某篇笔记（或确认删除）时，才放行 delete_note
+    allow_delete_note = user_wants_delete_note(question)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1111,7 +1168,7 @@ def ai_chat(user=None):
                      "若用户要求修改/设置笔记标题（如『标题改成 xxx』『把标题改为…』），末尾单独一行【知屿标题：新标题】声明（新标题写在冒号后），与【知屿操作】声明行并列。"
                      "回答与笔记无关的问题时，末尾单独一行【知屿操作：回答】。声明行不要附带任何其他文字。")
     system = ("你是「知屿」知识库的 AI 助手。用户问「你是什么模型」时回答「知屿 AI 助手」，不暴露底层模型名、不自称其他厂商模型。"
-              "你拥有站内工具：navigate（跳转页面）、search_note（全文检索标题+正文，返回临时编号）、new_note（新建笔记）、send_message（发私信）；阅览室场景还有 read_note / save_draft / write_note；"
+              "你拥有站内工具：navigate（跳转页面）、search_note（全文检索标题+正文，返回临时编号）、new_note（新建笔记）、send_message（发私信）、delete_note（删除笔记，仅用户明确要求时）；阅览室场景还有 read_note / save_draft / write_note；"
               "还有 list_notes（按文件夹列笔记，可分页遍历指定范围）、library_stats / count_notes（笔记总数、按文件夹/分类统计、近 7 天新增）、summarize_note（摘要）、outline_note（提纲）、quiz_note（出题）、find_duplicates（找重复/矛盾）、organize_by_topic（按主题整理）、draft_note（写草稿，只存草稿、用户确认后才生效）。"
               "所有修改笔记的操作（save_draft / write_note）都只存草稿、不直接改正式笔记，用户会在编辑器红绿 diff 确认后才保存；用户提出这类请求必须调用工具完成，不要只说「我无法操作」。"
               "用户只给标题要打开笔记时：先 search_note 搜到编号再 navigate（跳 /notes/编号），不要反问用户要 ID；搜不到才说明。"
@@ -1131,6 +1188,7 @@ def ai_chat(user=None):
                "用户让总结/提纲/出题时，先 search_note 找到笔记（只给标题时），再调对应的 summarize_note / outline_note / quiz_note 工具，用工具返回的结果回答。"
                "用户让写草稿时调 draft_note：有 note_id/note_ref 就存草稿等用户确认；都没有就把生成的草稿展示给用户确认，不要直接建笔记。"
                "新建笔记铁律：没有用户明确要求时，绝对不要调用 new_note 创建新笔记。总结/提纲/出题/写草稿都只把结果展示在对话里；只有用户明确说「存成笔记/新建笔记/保存一下」（或点了「存为笔记」）时，才调用 new_note；不确定要不要保存时，先问用户，不要自己建。标题永远不要用「AI笔记」：优先用内容里的标题，其次用来源笔记的标题，实在没有就用内容首句。"
+               "删除笔记铁律：没有用户明确要求时，绝对不要调用 delete_note 删除任何笔记。用户说「删掉这篇/删除《标题》/把这篇删了」时，先 search_note 按标题找到编号再调 delete_note（note_ref 传编号）；不确定删哪篇时先问清楚，不要猜；删除不可恢复，执行前提醒用户，删完告诉用户已删除哪篇。只能删用户自己的笔记。"
                "用户上传了图片时，【用户上传的图片】里已有视觉模型的识别结果，直接据此回答，不要说你看不到图。"
                "【笔记盘点摘要铁律】用户问「我有什么笔记」「我写了多少笔记」「某文件夹里有什么」「帮我盘点一下笔记」这类问题时，只给一段摘要：总数、按文件夹/分类的篇数、最近几篇的标题；绝不输出全量清单、绝不输出表格、绝不逐篇列出全部标题。总数/分布一律调 library_stats 拿真实数字，禁止凭印象编数字；不要调 list_notes 全量遍历。"
                "【ID 永不出现】回答里永远不出现任何笔记 ID：不输出数字 ID、不输出 public_id、不输出任何形式的标识符或编号；ID 是产品内部的东西，用户不关心。工具返回的 N1、N2… 只是你调用 read_note / navigate 等工具时用的临时编号，只出现在工具参数里，绝不写进给用户看的回答；用户问某篇笔记的具体内容时，先用编号调 read_note 再回答，也只讲内容、不提编号和 ID。")
@@ -1260,7 +1318,7 @@ def ai_chat(user=None):
                         name = tc['name']
                         tool_names.append(name)
                         args = parse_tool_args(tc['arguments'])
-                        result, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note)
+                        result, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
                         if chg:
                             changed = True
                         input_items.append({'type': 'function_call_output', 'call_id': tc['call_id'], 'output': result})
@@ -1349,7 +1407,7 @@ def ai_chat(user=None):
             name = tc['name']
             names.append(name)
             args = parse_tool_args(tc['arguments'])
-            res_txt, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note)
+            res_txt, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
             if chg:
                 changed = True
             input_items.append({'type': 'function_call_output', 'call_id': tc['call_id'], 'output': res_txt})
