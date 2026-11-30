@@ -29,6 +29,9 @@ const auth = useAuthStore()
 // 沉浸式阅读：从阅览室进来（?from=docs）只剩文章 + 上下篇，作者卡片/TA 的其他笔记/主题评分/评论区全部隐藏；
 // 从广场进来保持原样。上下篇仍用现有 loadNeighbors 逻辑（同作者 → 同科目 → 公开列表），不另造口径。
 const immersive = computed(() => route.query.from === 'docs')
+// 从哪来回哪去：阅览室 ?from=docs → 回阅览室；广场 ?from=notes（或无参数）→ 回笔记广场
+const backTarget = computed(() => (route.query.from === 'docs' ? '/zhiyu/docs' : '/zhiyu/notes'))
+const backLabel = computed(() => (route.query.from === 'docs' ? '回阅览室' : '回笔记广场'))
 
 const doc = ref(null)
 const loading = ref(true)
@@ -740,7 +743,7 @@ const closePanels = () => { typesetOpen.value = false; searchOpen.value = false;
 // 搜索面板打开后把焦点放进输入框：不能直接在模板里写 document.querySelector——
 // 模板内联表达式里的 document 会被编译成 _ctx.document（undefined），一点搜索就报 pageerror。
 const focusSearchInput = () => { nextTick(() => document.querySelector('.rd-search-input')?.focus()) }
-const exitReader = () => { router.push('/zhiyu/docs') }
+const exitReader = () => { router.push(backTarget.value) }
 const onKeyDown = (e) => {
   if (e.key !== 'Escape') return
   if (typesetOpen.value || searchOpen.value || outlineOpen.value || bookmarksOpen.value || moreOpen.value) { closePanels(); return }
@@ -985,7 +988,7 @@ const sendComment = async () => {
   busy.value = false
 }
 const goUser = (uid) => { if (uid) router.push('/zhiyu/user/' + uid) }
-const openNote = (n) => { const k = n?.public_id || n?.id; if (k) router.push('/zhiyu/notes/' + k + (immersive.value ? '?from=docs' : '')) }
+const openNote = (n) => { const k = n?.public_id || n?.id; const f = route.query.from; if (k) router.push('/zhiyu/notes/' + k + (f ? '?from=' + f : '')) }
 
 // ── 评论 emoji 快捷 ──
 const emojis = ['👍', '🔥', '😂', '💯', '🙏', '📚', '💡', '✨', '❤️', '👏']
@@ -1175,7 +1178,7 @@ const sendFriendReq = async () => {
     <Transition name="rd-bar">
       <header v-if="toolbarVisible && doc" class="rd-toolbar">
         <button class="rd-tb-btn rd-back" type="button" @click="exitReader">
-          <span class="rd-back-arrow">←</span> 回阅览室
+          <span class="rd-back-arrow">←</span> {{ backLabel }}
         </button>
         <span class="rd-tb-title">{{ doc.title }}</span>
         <div class="rd-tb-acts">

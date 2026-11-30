@@ -1,6 +1,6 @@
 <!-- 应用壳：登录后应用（网页端 / 平板 / 宽屏）的唯一导航。
      按方案一（每日简报参考图）：240px 平铺左侧栏，9 项导航，无分组、
-     无页脚链接、无版本号——左下角留空。
+     无页脚链接、无版本号——左下角是设置入口（进整页设置）。
      导航 IA 见 docs/ia-nav-unified.md（P1-25 定稿，四端统一：首页/阅览室/笔记广场/
      书房/每日一问/知屿话题/消息/收藏/我；管理后台、设置、商城、动态收进「我」枢纽）。
      新建笔记不在侧栏：书房页头右上角有唯一的「+ 新建笔记」入口，
@@ -30,8 +30,10 @@
           :class="{ on: isActive(it) }"
         ><span class="as-ic"><AppIcon :name="it.icon" /></span>{{ it.label }}</router-link>
       </nav>
-      <!-- 左下角刻意留空：版本号、主题切换都不放这里，设置是一整页 -->
-      <div class="as-foot" aria-hidden="true" />
+      <!-- 左下角：设置入口（进整页设置；2026-11-30 用户要求放在左下角） -->
+      <div class="as-foot">
+        <router-link to="/zhiyu/settings" class="as-item" :class="{ on: route.path.startsWith('/zhiyu/settings') }" title="设置"><span class="as-ic"><AppIcon name="settings" /></span>设置</router-link>
+      </div>
     </aside>
     <main class="as-main"><slot /></main>
   </div>
@@ -138,7 +140,8 @@ const go = (p) => router.push(p)
 }
 .as-ic { width: 20px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: inherit; }
 .as-ic .app-ic { width: 18px; height: 18px; }
-.as-foot { min-height: 8px; }
+.as-foot { border-top: 1px solid var(--side-border, var(--border)); padding-top: 10px; margin-top: 8px; }
+.as-foot .as-item { margin-bottom: 0; }
 .as-main { flex: 1; min-width: 0; margin-left: 240px; }
 /* ── P1-26 平板断点带：横竖屏都保留侧栏，导航形态不随旋转互换 ── */
 /* 平板横屏 901–1100px：侧栏收窄到 200px */

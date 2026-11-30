@@ -113,6 +113,8 @@ const isAiPage = computed(() => route.path === '/zhiyu/ai')
 // 侧栏、顶栏、底部栏、悬浮球全部让位，像微信读书一样只剩正文。
 // /zhiyu/notes 本身（无 key）是笔记广场，不算阅读器。
 const isReader = computed(() => route.path.startsWith('/zhiyu/notes/'))
+// 消息页全屏（像阅读器一样）：不挂左侧栏与顶栏，会话列表 + 对话区铺满整屏
+const isMessagesFull = computed(() => route.path === '/zhiyu/messages')
 // 应用层（/zhiyu/*）：官网层即使已登录也不挂应用底栏/采集
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
 // 桌面网页版的应用壳：左侧导航（不含总览）；
@@ -124,7 +126,7 @@ const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWi
 const desktopSidebar = (() => {
   try { return localStorage.getItem('zhiyu-desktop-sidebar') === 'on' } catch (e) { return false }
 })()
-const isWebAppShell = computed(() => !isPhone.value && !isAiPage.value && !isReader.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
+const isWebAppShell = computed(() => !isPhone.value && !isAiPage.value && !isReader.value && !isMessagesFull.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
 // 手机顶栏：手机（≤767px）全层显示；平板竖屏 768–900px 的应用层改走左侧栏，不再挂手机顶栏，
 // 但官网层 ≤900px 仍用手机顶栏（NavBar 在 ≤900px 只剩汉堡菜单，官网窄屏仍需 MobileHeader）。
 const showMobileHeader = computed(() => !isAiPage.value && !isReader.value && (isPhone.value || (isMobile.value && !isAppLayer.value)))
@@ -183,7 +185,7 @@ onMounted(async () => {
   <!-- 桌面端顶部导航；应用层（网页版）改用左侧应用壳，不再挂顶栏；
        移动端由 MobileHeader 接管（见 script 里的 isMobile）
        AI 独立页（/ai）是整屏页面：不显示任何全局导航栏 -->
-  <NavBar v-if="!isMobile && !isAiPage && !isReader && !isWebAppShell" />
+  <NavBar v-if="!isMobile && !isAiPage && !isReader && !isMessagesFull && !isWebAppShell" />
   <MobileHeader v-if="showMobileHeader" />
 
   <!-- 桌面网页版应用壳：左侧导航 + 内容区（总览不在导航里，点 logo 回今日简报） -->

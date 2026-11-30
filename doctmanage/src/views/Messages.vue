@@ -18,7 +18,7 @@
 
       <!-- AI 助手（官方账号，默认置顶会话） -->
       <div v-if="aiInfo && showAi" class="msg-item ai" :class="{ on: !activeGroup && active === (aiInfo.public_id || aiInfo.id) }" @click="openConv(aiInfo.public_id || aiInfo.id)">
-        <div class="m-avatar ai-avatar"><AppIcon name="bot" /></div>
+        <div class="m-avatar ai-avatar"><span class="ai-seal">屿</span></div>
         <div class="m-info">
           <div class="m-top"><span class="m-name">{{ aiInfo.nickname || 'AI 助手' }}</span><span class="m-type">官方账号</span></div>
           <div class="m-last">随时问我问题，对话会一直保留</div>
@@ -133,8 +133,9 @@
           <div class="chat-head">
             <button class="chat-back" data-tip="返回列表" @click="backToList">←</button>
             <div class="ch-user" @click="goUser(peer.public_id || peer.id)">
-              <span class="ch-avatar">
+              <span class="ch-avatar" :class="{ 'ai-avatar': peer.username === 'ai' }">
                 <img v-if="peer.avatar" :src="peer.avatar" alt="" />
+                <span v-else-if="peer.username === 'ai'" class="ai-seal">屿</span>
                 <span v-else>{{ (peer.nickname || peer.username || '?').slice(0, 1) }}</span>
                 <span v-if="peerOnline" class="online-dot" title="在线"></span>
               </span>
@@ -760,6 +761,10 @@ export default {
   display: grid; grid-template-columns: 300px 1px minmax(0, 1fr);
   gap: 0 14px;
 }
+/* 桌面端全屏（App.vue 已把消息页移出应用壳）：不留侧栏与顶栏，会话列表 + 对话区铺满整屏 */
+@media (min-width: 901px) {
+  .msg-page { max-width: none; height: 100vh; padding: 16px; grid-template-columns: 320px 1px minmax(0, 1fr); }
+}
 /* 列表与对话区之间的分隔线 */
 .msg-divider { width: 1px; background: var(--border); margin: 10px 0; }
 .msg-list {
@@ -828,7 +833,8 @@ export default {
 }
 .m-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .ai-avatar { background: var(--brand-1); color: #fff; font-size: 20px; }
-.ai-avatar .app-ic, .group-avatar .app-ic { width: 20px; height: 20px; }
+.ai-avatar .ai-seal { font-family: var(--font-display); font-size: 20px; line-height: 1; }
+.group-avatar .app-ic { width: 20px; height: 20px; }
 .group-avatar { background: var(--brand-1); color: #fff; font-size: 18px; }
 .m-badge {
   position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px;
@@ -874,6 +880,9 @@ export default {
   display: flex; align-items: center; justify-content: center;
 }
 .ch-avatar img { width: 100%; height: 100%; object-fit: cover; }
+/* AI 会话头：同款「屿」印（与列表行、悬浮球、AI 面板一致，不用机器人图标） */
+.ch-avatar.ai-avatar { background: var(--brand-1); color: #fff; }
+.ch-avatar .ai-seal { font-family: var(--font-display); font-size: 20px; line-height: 1; }
 .ch-txt { line-height: 1.3; }
 .ch-name { font-size: 14.5px; font-weight: 800; color: var(--text1); }
 .ch-id { font-size: 11.5px; color: var(--text2); }

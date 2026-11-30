@@ -119,7 +119,7 @@
       </div>
     </section>
 
-    <!-- ── 平板降级：1024–1279px 右栏改为 feed 顶部吸顶横条（P1-28 + P1'-7，热门榜 + 社区数据，点卡进阅读器；吸顶在 52px 固定顶栏下方，不再沉底被无限滚动越推越下）── -->
+    <!-- ── 平板降级：1024–1279px 右栏改为 feed 顶部横条（P1-28 + P1'-7，热门榜 + 社区数据，点卡进阅读器；横条不吸顶，翻下去就走）── -->
     <section v-if="hotNotes.length" class="sq-rail-strip">
       <div class="strip-head">
         <span class="strip-title"><AppIcon name="flame" /> 热门榜</span>
@@ -589,8 +589,8 @@ export default {
         }
       }
     },
-    openNote(id) { this.$router.push('/zhiyu/notes/' + id) },
-    openNoteComment(id) { this.$router.push('/zhiyu/notes/' + id + '?focus=comment') },
+    openNote(id) { this.$router.push('/zhiyu/notes/' + id + '?from=notes') },
+    openNoteComment(id) { this.$router.push('/zhiyu/notes/' + id + '?from=notes&focus=comment') },
     goUser(uid) { if (uid) this.$router.push('/zhiyu/user/' + uid) },
     goDaily() { this.$router.push('/zhiyu/daily') },
     showMore() { this.visibleCount += this.PAGE_STEP; this.setupObserver() },
@@ -701,12 +701,12 @@ export default {
   .sq-right { display: none; }
 }
 
-/* ── 平板降级：1024–1279px 右栏改为 feed 顶部吸顶横条（P1-28，热门榜 + 社区数据，点卡进阅读器；P1'-7：吸顶在 52px 固定顶栏下方，不再沉底被无限滚动越推越下）── */
+/* ── 平板降级：1024–1279px 右栏改为 feed 顶部横条（P1-28，热门榜 + 社区数据，点卡进阅读器）。
+     横条不吸顶：它只是 feed 顶部的一段内容，往下翻就跟着翻走，不再追着人跑（2026-11-30 用户反馈）── */
 .sq-rail-strip { display: none; }
 @media (min-width: 1024px) and (max-width: 1279px) {
   .sq-rail-strip {
     display: block;
-    position: sticky; top: 52px; z-index: 15;
     margin: 0 -20px 18px; padding: 12px 20px;
     background: var(--bg);
     border-bottom: 1px solid var(--hairline, var(--border));

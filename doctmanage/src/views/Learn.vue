@@ -22,7 +22,8 @@
           <AppIcon name="bell" />
         </button>
         <button class="dg-avatar" type="button" aria-label="我的" title="我的" @click="go(mePath)">
-          {{ avatarChar }}<span class="dg-dot" />
+          <img v-if="auth.user?.avatar" :src="auth.user.avatar" alt="" />
+          <template v-else>{{ avatarChar }}</template><span class="dg-dot" />
         </button>
       </div>
     </header>
@@ -263,6 +264,7 @@ onMounted(loadAll)
   font-family: var(--font-display);
   display: inline-flex; align-items: center; justify-content: center;
 }
+.dg-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .dg-dot {
   position: absolute; right: -1px; bottom: -1px;
   width: 11px; height: 11px; border-radius: 50%;

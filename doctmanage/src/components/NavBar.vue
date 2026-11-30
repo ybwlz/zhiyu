@@ -101,8 +101,12 @@
             <span v-else class="me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
           </router-link>
         </template>
-        <!-- 官网层右侧：未登录=登录；已登录=进入应用（官网不自动跳转，由用户主动进入） -->
+        <!-- 官网层右侧：未登录=登录；已登录=头像 + 进入应用 -->
         <template v-else-if="isSiteLayer && auth.isLogin">
+          <router-link v-if="auth.user" class="me-link" :to="'/zhiyu/user/' + (auth.user.public_id || auth.user.id)" data-tip="个人主页">
+            <img v-if="auth.user.avatar" class="me-avatar" :src="auth.user.avatar" alt="avatar" />
+            <span v-else class="me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
+          </router-link>
           <router-link class="nav-link admin-link enter-app" to="/zhiyu/learn">进入应用</router-link>
         </template>
         <router-link v-if="!auth.isLogin" class="nav-link admin-link" to="/login" active-class="active">登录</router-link>

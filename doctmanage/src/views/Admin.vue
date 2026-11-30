@@ -5,11 +5,11 @@
      导入文件：页头「导入文件」按钮（P2-22），Word/PDF/PPT/Excel/MD/TXT/HTML 解析为 Markdown 草稿。
      左栏点文件夹只看该文件夹（全部笔记 / 未分类 / 各文件夹），文件夹右键可重命名/删除。 -->
 <template>
-  <div class="study-page" :class="{ collapsed: sideCollapsed, 'side-open': sideOpen, 'tablet-open': tabletOpen }">
+  <div class="study-page" :class="{ collapsed: sideCollapsed, 'side-open': sideOpen }">
     <!-- 移动端：打开/关闭侧边栏抽屉（同一按钮切换，样式一致） -->
     <button class="sb-open" :data-tip="sideOpen ? '关闭书房' : '打开书房'" @click="sideOpen = !sideOpen">{{ sideOpen ? '✕' : '☰' }}</button>
-    <!-- 移动端 / 平板抽屉遮罩，点击关闭 -->
-    <div v-if="sideOpen || tabletOpen" class="sb-mask" @click="sideOpen = false; tabletOpen = false"></div>
+    <!-- 移动端抽屉遮罩，点击关闭 -->
+    <div v-if="sideOpen" class="sb-mask" @click="sideOpen = false"></div>
     <!-- 左侧：文件夹导航 -->
     <aside class="study-side">
       <template v-if="sideFull">
@@ -44,7 +44,6 @@
       </template>
       <button v-else class="sb-rail" data-tip="展开书房" data-tip-align="left" @click="onRailClick">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
-        <span class="sb-rail-text">书房</span>
       </button>
     </aside>
 
@@ -402,8 +401,6 @@ export default {
       aiSec: { meta: true, pub: false }, // AI 弹窗分组折叠
       sideCollapsed: false,
       sideOpen: false, // 移动端：侧边栏抽屉开合
-      isTablet: false, // 平板 901–1180px：侧栏默认收起为 48px 图标轨（P1-28）
-      tabletOpen: false, // 平板：图标轨点开后的悬浮抽屉
       roomIds: new Set(),
       // 右键菜单 + 删除确认（主题风格弹窗）
       ctxMenu: { show: false, x: 0, y: 0, doc: null },
@@ -417,10 +414,10 @@ export default {
     }
   },
   computed: {
-    // 平板 901–1180px：侧栏默认只留 48px 图标轨，点开才以悬浮抽屉展开（P1-28）。
-    // 桌面端仍由 sideCollapsed 控制；平板下 sideCollapsed 不影响图标轨的默认收起。
+    // 侧栏展开态：只由收起按钮控制；901–1180px 也不再强制收成图标轨 + 悬浮抽屉
+    //（2026-11-30：桌面浏览器窗口在这个宽度下也要内联侧栏，不要抽屉和遮罩）。
     sideFull() {
-      return (!this.sideCollapsed && !this.isTablet) || (this.isTablet && this.tabletOpen)
+      return !this.sideCollapsed
     },
     // 价格负数提示（私密时价格已禁用，无需提示）
     uploadPriceErr() { return this.uploadVis !== 'private' && this.uploadPrice < 0 },
@@ -595,22 +592,19 @@ export default {
       if (r.unsaved || !r.docId) this.$router.push('/zhiyu/edit')
       else this.$router.push('/zhiyu/edit/' + r.docId + '?from=study')
     },
-    // 图标轨点击：平板下打开悬浮抽屉，桌面端恢复展开
+    // 图标轨点击：恢复展开（内联侧栏）
     onRailClick() {
-      if (this.isTablet) this.tabletOpen = true
-      else this.sideCollapsed = false
+      this.sideCollapsed = false
     },
-    // 侧栏内收起按钮：平板下关闭悬浮抽屉，桌面端收起为图标轨
+    // 侧栏内收起按钮：收起为图标轨
     onSideToggle() {
-      if (this.isTablet) this.tabletOpen = false
-      else this.sideCollapsed = true
+      this.sideCollapsed = true
     },
     // 点击侧栏文件夹：只看该文件夹的笔记（全部 / 未分类 / 某文件夹）
     selectFolder(key) {
       this.activeFolder = key
       this.showAllRecent = false
       this.sideOpen = false // 移动端抽屉：点击后收起
-      this.tabletOpen = false // 平板抽屉：点击后收起
       // 搜索中换文件夹：按新文件夹重搜
       if (this.searchText.trim()) this.doSearch()
     },
@@ -1078,23 +1072,10 @@ export default {
       document.addEventListener('click', this.closeCtxMenuGlobal)
       window.addEventListener('blur', this.closeCtxMenu)
     })
-    // 平板断点监听（P1-28）：901–1180px 侧栏默认收起为图标轨
-    this._tabletMQ = window.matchMedia('(min-width: 901px) and (max-width: 1180px)')
-    this._onTabletMQ = (e) => {
-      this.isTablet = e.matches
-      if (!e.matches) this.tabletOpen = false
-    }
-    this.isTablet = this._tabletMQ.matches
-    if (this._tabletMQ.addEventListener) this._tabletMQ.addEventListener('change', this._onTabletMQ)
-    else this._tabletMQ.addListener(this._onTabletMQ)
   },
   beforeDestroy() {
     document.removeEventListener('click', this.closeCtxMenuGlobal)
     window.removeEventListener('blur', this.closeCtxMenu)
-    if (this._tabletMQ) {
-      if (this._tabletMQ.removeEventListener) this._tabletMQ.removeEventListener('change', this._onTabletMQ)
-      else this._tabletMQ.removeListener(this._onTabletMQ)
-    }
   },
 }
 </script>
@@ -1144,12 +1125,6 @@ export default {
 }
 .sb-rail:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
 .sb-rail svg { width: 20px; height: 20px; color: var(--brand-1); }
-.sb-rail-text {
-  writing-mode: vertical-rl;
-  font-size: 11.5px; letter-spacing: 3px;
-  color: inherit;
-  user-select: none;
-}
 .side-head { display: flex; align-items: center; gap: 8px; padding: 0 6px 14px; }
 .side-count { font-size: 12px; color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; margin-right: auto; }
 .side-empty { color: var(--text2); font-size: 13px; padding: 20px 8px; text-align: center; }
@@ -1416,28 +1391,6 @@ html[data-theme="starlight"] .vis-select {
   box-shadow: var(--shadow-1);
 }
 .sb-open:hover { color: var(--brand-1); }
-
-/* ── 平板 901–1180px（P1-28）：侧栏默认收起为 48px 图标轨，点开变悬浮抽屉 ── */
-@media (min-width: 901px) and (max-width: 1180px) {
-  /* 图标轨只占 48px，主区多出 212px（1024px 横屏下内容从 412px 回到 624px 左右） */
-  .study-page, .study-page.collapsed { grid-template-columns: 48px minmax(0, 1fr); }
-  /* 图标轨态：侧栏只留图标轨（复用桌面收起态的 .sb-rail） */
-  .study-side {
-    padding: 0; border-right: none; overflow: hidden;
-    display: flex;
-  }
-  /* 抽屉打开时：侧栏变悬浮抽屉（fixed 盖住壳侧栏与主区，遮罩在下，点文件夹/遮罩即关） */
-  .study-page.tablet-open .study-side {
-    position: fixed; left: 0; top: var(--drawer-top); bottom: 0; z-index: 120;
-    width: 260px; max-width: 82vw; box-sizing: border-box;
-    padding: 20px 18px; border-right: 1px solid var(--border);
-    background: var(--bg-soft); box-shadow: var(--shadow-1);
-    overflow-y: auto; display: flex; flex-direction: column;
-    animation: sb-tablet-in .25s ease;
-  }
-  .study-page.tablet-open .sb-mask { display: block; }
-}
-@keyframes sb-tablet-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 
 @media (max-width: 860px) {
   .study-page { grid-template-columns: 1fr; }

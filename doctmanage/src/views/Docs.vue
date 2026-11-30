@@ -21,7 +21,7 @@ const auth = useAuthStore()
 
 // /zhiyu/docs/:key 不再就地渲染正文：直接转全屏阅读器（旧链接继续可用）
 const redirectToReader = (key) => {
-  if (key) router.replace('/zhiyu/notes/' + key)
+  if (key) router.replace('/zhiyu/notes/' + key + '?from=docs')
 }
 if (route.params.key) redirectToReader(route.params.key)
 watch(() => route.params.key, (key) => { if (key) redirectToReader(key) })
