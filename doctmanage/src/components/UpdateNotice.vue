@@ -36,12 +36,22 @@ function dismiss() {
   show.value = false
   try { localStorage.setItem('kb-update-dismissed', data.value?.version || '') } catch (e) {}
 }
+function downloadUrl() {
+  // version.json 里没有 url 字段，只有 win_url（电脑版）/ apk_url（安卓）；
+  // 直接读 data.url 会是空、按钮点下去静默退出（1.14.11 电脑版实测）。
+  return data.value?.url || data.value?.win_url || ''
+}
 async function startDownload() {
-  if (!window.desktop?.downloadUpdate || !data.value?.url) return
+  if (!window.desktop?.downloadUpdate) return
+  const url = downloadUrl()
+  if (!url) {
+    data.value = { ...data.value, notes: '没有可用的更新下载地址，请到官网手动下载' }
+    return
+  }
   downloading.value = true
   paused.value = false
   pct.value = 0
-  const r = await window.desktop.downloadUpdate(data.value.url).catch((e) => ({ ok: false, error: e.message }))
+  const r = await window.desktop.downloadUpdate(url).catch((e) => ({ ok: false, error: e.message }))
   if (r && r.ok === false && !r.paused && !r.cancelled) {
     downloading.value = false
     data.value = { ...data.value, notes: '下载失败：' + (r.error || '网络异常') }
@@ -52,7 +62,13 @@ function pause() {
 }
 async function resume() {
   paused.value = false
-  const r = await window.desktop.downloadUpdate(data.value.url).catch((e) => ({ ok: false, error: e.message }))
+  const url = downloadUrl()
+  if (!url) {
+    paused.value = true
+    data.value = { ...data.value, notes: '没有可用的更新下载地址，请到官网手动下载' }
+    return
+  }
+  const r = await window.desktop.downloadUpdate(url).catch((e) => ({ ok: false, error: e.message }))
   if (r && r.ok === false && !r.paused && !r.cancelled) {
     paused.value = true
     data.value = { ...data.value, notes: '继续下载失败：' + (r.error || '网络异常') }
