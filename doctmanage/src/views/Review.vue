@@ -42,7 +42,7 @@
           <b><AppIcon name="frown" /> 忘了</b><i>明天再来</i>
         </button>
         <button class="rv-grade hard" type="button" :disabled="busy" @click="grade('hard')">
-          <b><AppIcon name="meh" /> 模糊</b><i>3 天后</i>
+          <b><AppIcon name="meh" /> 模糊</b><i>{{ hardLabel }}</i>
         </button>
         <button class="rv-grade good" type="button" :disabled="busy" @click="grade('good')">
           <b><AppIcon name="smile" /> 记住了</b><i>拉长间隔</i>
@@ -79,6 +79,12 @@ const busy = ref(false)
 const loaded = ref(false)
 
 const current = computed(() => queue.value[0] || null)
+// “模糊”按钮的下次间隔：读后端 /api/review/due 返回的 next_hard_days
+//（与后端 grade 的 hard 分支同一公式），不再写死“3 天后”（P1'-2）
+const hardLabel = computed(() => {
+  const d = current.value?.next_hard_days
+  return d ? `${d} 天后` : '3 天后'
+})
 const progress = computed(() => {
   if (!total.value) return 0
   return Math.round(((total.value - queue.value.length) / total.value) * 100)
@@ -172,7 +178,7 @@ onMounted(load)
 .rv-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--brand-1, #3b82f6), var(--brand-2, #6366f1));
+  background: linear-gradient(90deg, var(--brand-1, #9a6a35), var(--brand-2, #c08a4e));
   transition: width .3s ease;
 }
 

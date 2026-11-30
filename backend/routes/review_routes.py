@@ -76,6 +76,16 @@ def _seed_candidates(cur, uid, exclude_ids):
     return seeded
 
 
+def _next_hard_interval(interval):
+    """'模糊' 后的下次间隔天数，与 review_grade 的 hard 分支同一公式。
+
+    1 → 3 → 7，上限 30。/api/review/due 返回 next_hard_days 供前端按钮
+    文案（P1'-2）使用，不再写死“3 天后”。
+    """
+    interval = int(interval or 1)
+    return 3 if interval < 3 else min(30, int(interval * 1.2) or 3)
+
+
 @bp.route('/api/review/due', methods=['GET'])
 @require_login
 def review_due(user=None):
@@ -122,6 +132,7 @@ def review_due(user=None):
             'format': r['format'],
             'excerpt': _excerpt(r['content']),
             'interval_days': r['interval_days'],
+            'next_hard_days': _next_hard_interval(r['interval_days']),
             'reps': r['reps'],
             'ann_count': r['ann_count'],
             'last_reviewed_at': r['last_reviewed_at'].strftime('%Y-%m-%d') if r['last_reviewed_at'] else None,
@@ -159,8 +170,7 @@ def review_grade(doc_id, user=None):
                 lapses += 1
                 ease = max(1.3, ease - 0.2)
             elif grade == 'hard':
-                # 1 → 3 → 7，上限 30
-                interval = 3 if interval < 3 else min(30, int(interval * 1.2) or 3)
+                interval = _next_hard_interval(interval)
                 reps += 1
                 ease = max(1.3, ease - 0.15)
             else:  # good
@@ -226,6 +236,14 @@ def review_stats(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 与 /api/review/due 同口径：统计前先从阅读/收藏/批注补种，
+            # 否则新用户首次打开复习页前待复习数恒为 0（P0'-1）
+            cur.execute("""SELECT doc_id FROM review_schedule
+                WHERE user_id=%s AND next_review_at <= NOW() LIMIT %s""", (uid, DAILY_LIMIT))
+            due_ids = [r['doc_id'] for r in cur.fetchall()]
+            if len(due_ids) < DAILY_LIMIT:
+                _seed_candidates(cur, uid, set(due_ids))
+                conn.commit()
             cur.execute("""SELECT COUNT(*) AS c FROM review_schedule
                 WHERE user_id=%s AND next_review_at <= NOW()""", (uid,))
             due = cur.fetchone()['c']
