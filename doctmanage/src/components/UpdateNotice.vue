@@ -25,6 +25,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
 import AppIcon from '@/design/AppIcon.vue'
+import { dismissKey, isNewer } from '@/buildInfo.js'
 
 const show = ref(false)
 const data = ref(null)
@@ -34,7 +35,8 @@ const pct = ref(0)
 
 function dismiss() {
   show.value = false
-  try { localStorage.setItem('kb-update-dismissed', data.value?.version || '') } catch (e) {}
+  // “不再提醒”按 version+build 存（如 1.15.0-11），只存 version 会把同版本的新 build 也静默掉
+  try { localStorage.setItem('kb-update-dismissed', dismissKey(data.value)) } catch (e) {}
 }
 function downloadUrl() {
   // version.json 里没有 url 字段，只有 win_url（电脑版）/ apk_url（安卓）；
@@ -84,8 +86,10 @@ onMounted(() => {
   // 手机版不做应用内更新（APK 到下载页手动更新），不弹无用提示
   if (/Android/i.test(navigator.userAgent)) return
   const dismissed = localStorage.getItem('kb-update-dismissed')
+  // 有新版 = version 更新，或 version 相同但 Windows build 更大（见 buildInfo.js 的 isNewer）；
+  // “不再提醒”按 version+build 比对，旧 build 的忽略记录挡不住新 build
   const offer = (d) => {
-    if (d && d.version && d.version !== dismissed) {
+    if (d && isNewer(d) && dismissKey(d) !== dismissed) {
       data.value = d
       show.value = true
     }

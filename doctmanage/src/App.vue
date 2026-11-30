@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import NavBar from '@/components/NavBar.vue'
 import AppShell from '@/shells/app/AppShell.vue'
 import { isAppShell, isAndroidApp } from '@/utils/env.js'
+import { dismissKey, isNewer } from '@/buildInfo.js'
 import { themeState } from '@/design/theme.js'
 import MobileHeader from '@/shells/mobile/MobileHeader.vue'
 import MobileTabBar from '@/shells/mobile/MobileTabBar.vue'
@@ -29,19 +30,12 @@ onMounted(() => { auth.fetchMe() })
 // ── 手机端应用内更新（安卓 APK）：桌面已有 UpdateNotice（走 window.desktop），手机版原来直接跳过，
 //    用户每次都要手动下安装包。改成：读服务端 /downloads/version.json，比当前版新就弹牛客式更新弹窗，
 //    点「立即更新」直接打开 APK 下载链接；取不到 version.json（部署还没上）就静默不打扰。
+//    “新”按 buildInfo.js 的 isNewer 判：version 更新，或 version 相同但安卓 build 号更大
+//    （如手机装的 build25 也是 1.15.0，服务端 build26 也要弹）；“不再提醒”按 version+build 存。
 const appVersion = pkg.version
 const updateInfo = ref(null)
-const cmpVer = (a, b) => {
-  const pa = String(a || '').split('.').map((x) => parseInt(x, 10) || 0)
-  const pb = String(b || '').split('.').map((x) => parseInt(x, 10) || 0)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0)
-    if (d) return d
-  }
-  return 0
-}
 const dismissUpdate = () => {
-  try { localStorage.setItem('kb-update-dismissed', updateInfo.value?.version || '') } catch (e) {}
+  try { localStorage.setItem('kb-update-dismissed', dismissKey(updateInfo.value)) } catch (e) {}
   updateInfo.value = null
 }
 onMounted(async () => {
@@ -55,7 +49,7 @@ onMounted(async () => {
     const d = await r.json()
     if (!d || !d.version) return
     const dismissed = localStorage.getItem('kb-update-dismissed') || ''
-    if (cmpVer(d.version, appVersion) > 0 && d.version !== dismissed) updateInfo.value = d
+    if (isNewer(d) && dismissKey(d) !== dismissed) updateInfo.value = d
   } catch (e) { /* 取不到就静默：更新通道还没部署 */ }
 })
 
@@ -79,7 +73,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:capture', onCaptureEvent) 
 // 这里直接弹出更新弹窗（和开机自动检查同一张弹窗；Settings 已清掉 kb-update-dismissed 标记）
 const onShowUpdateEvent = (e) => {
   const d = e && e.detail
-  if (d && d.version && cmpVer(d.version, appVersion) > 0) updateInfo.value = d
+  if (d && isNewer(d)) updateInfo.value = d
 }
 onMounted(() => { window.addEventListener('zhiyu-show-update', onShowUpdateEvent) })
 onUnmounted(() => { window.removeEventListener('zhiyu-show-update', onShowUpdateEvent) })

@@ -5,7 +5,7 @@
         <h2 class="set-title">设置</h2>
         <p class="set-sub">管理你的账号、外观与偏好</p>
       </div>
-      <button class="page-back" @click="pageBack">← 返回</button>
+      <button class="page-back" aria-label="返回" @click="pageBack">←</button>
     </div>
 
     <!-- 外观 -->
@@ -177,6 +177,7 @@ import { isAndroidApp, isDesktopApp } from '@/utils/env.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { applyTheme, themeState, THEMES } from '@/design/theme.js'
+import { isNewer } from '@/buildInfo.js'
 import { openExternal } from '@/utils/openExternal.js'
 import pkg from '../../package.json'
 
@@ -284,7 +285,9 @@ export default {
           try {
             const r = await fetch('https://www.zhiyur.cn/downloads/version.json', { signal: ctrl.signal })
             const d = await r.json()
-            if (d && d.version && this.cmpVer(d.version, this.version) > 0) {
+            // “新”按 buildInfo.js 的 isNewer 判（与 App.vue 自动检查同一套逻辑）：
+            // version 更新，或 version 相同但安卓 build 更大（如 1.15.0 build25 → build26）
+            if (d && isNewer(d)) {
               try { localStorage.removeItem('kb-update-dismissed') } catch (e) {}
               window.dispatchEvent(new CustomEvent('zhiyu-show-update', { detail: d }))
             } else {
@@ -299,7 +302,9 @@ export default {
         }
         if (!window.desktop?.checkUpdate) return
         const d = await window.desktop.checkUpdate()
-        if (d && d.version && d.version !== this.version) {
+        // 桌面分支同一套逻辑：check_update 只取数不比对（Rust 侧不知道本机 build 号），
+        // 这里用 isNewer 判——version 相同但 build.windows 更大也要提示有新版
+        if (d && isNewer(d)) {
           // 清掉该版本的“已忽略”标记，让现有的 UpdateNotice 更新卡片能在下次检测时正常弹出
           try { localStorage.removeItem('kb-update-dismissed') } catch (e) {}
           toast.success('发现新版本 v' + d.version)
@@ -308,16 +313,6 @@ export default {
         }
       } catch (e) { toast.error('检查更新失败，请稍后重试') }
       finally { this.checkingUpdate = false }
-    },
-    // 版本比较：1.14.10 > 1.14.9 返回正数，相等返回 0（和 App.vue 的 cmpVer 同款）
-    cmpVer(a, b) {
-      const pa = String(a || '').split('.').map((x) => parseInt(x, 10) || 0)
-      const pb = String(b || '').split('.').map((x) => parseInt(x, 10) || 0)
-      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-        const d = (pa[i] || 0) - (pb[i] || 0)
-        if (d) return d
-      }
-      return 0
     },
     fmtSeconds(s) {
       s = Number(s) || 0

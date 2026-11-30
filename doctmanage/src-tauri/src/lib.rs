@@ -471,26 +471,13 @@ async fn check_update() -> Option<serde_json::Value> {
     let client = reqwest::Client::new();
     let resp = client.get(UPDATE_URL).send().await.ok()?;
     let data: serde_json::Value = resp.json().await.ok()?;
-    let new_ver = data.get("version")?.as_str()?;
-    let cur = env!("CARGO_PKG_VERSION");
-    if compare_version(new_ver, cur) > 0 {
-        Some(data)
-    } else {
-        None
-    }
-}
-
-fn compare_version(a: &str, b: &str) -> i32 {
-    let pa: Vec<u32> = a.split('.').map(|x| x.parse().unwrap_or(0)).collect();
-    let pb: Vec<u32> = b.split('.').map(|x| x.parse().unwrap_or(0)).collect();
-    for i in 0..3 {
-        let x = pa.get(i).copied().unwrap_or(0);
-        let y = pb.get(i).copied().unwrap_or(0);
-        if x != y {
-            return x as i32 - y as i32;
-        }
-    }
-    0
+    // 只取数、不比对：version 相同但 build.windows 更大也是更新（如 1.15.0 build11 → build12），
+    // 而 Rust 侧只有 CARGO_PKG_VERSION、不知道本机 build 号，没法在这一层比 build。
+    // 比对统一交给前端 buildInfo.js 的 isNewer：UpdateNotice.offer 与 Settings.checkUpdate
+    // 收到数据后都会再判 isNewer，返回旧版数据也不会误弹。version 字段缺失时返回 None
+    //（数据损坏时不让前端误判）。
+    let _ = data.get("version")?.as_str()?;
+    Some(data)
 }
 
 // ── 应用内自动更新：下载 / 进度 / 暂停续传 / 取消 / 替换重启 ──
