@@ -40,6 +40,12 @@
   --title-md: 22px;
   --title-sm: 20px;
 
+  /* ── 安卓顶栏安全区（P2-28 后小修）：Tauri 安卓 WebView 默认延伸到状态栏/刘海下，
+     index.html 的 viewport-fit=cover 让 env() 在有刘海/手势条的机型上给出真实值，
+     其余为 0。经 --sat/--sab 中转：生产只读 env()，验证时可注入模拟值覆盖。 */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+
   --switch-track: var(--bg-soft);
   --switch-track-border: var(--border);
   --switch-thumb: var(--card-bg);

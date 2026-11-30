@@ -1559,20 +1559,21 @@ const sendFriendReq = async () => {
 }
 /* 亮度遮罩：盖住正文区，不拦截点击；工具栏（110）/ 抽屉（131）/ 弹窗（1200）都在它上面 */
 .rd-dim { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
-/* 工具栏呼出时把正文顶下去，标题不再藏到工具栏底下 */
-.reader-page.has-toolbar { padding-top: 68px; }
-/* 阅读进度：顶部一条 2px 铜棕细线，无渐变、无光晕 */
+/* 工具栏呼出时把正文顶下去，标题不再藏到工具栏底下（工具栏总高 52px + 安全区） */
+.reader-page.has-toolbar { padding-top: calc(68px + var(--sat)); }
+/* 阅读进度：顶部一条 2px 铜棕细线，无渐变、无光晕（顶出状态栏，否则会被状态栏盖住） */
 .reading-bar {
-  position: fixed; top: 0; left: 0; height: 2px; z-index: 120;
+  position: fixed; top: var(--sat); left: 0; height: 2px; z-index: 120;
   background: var(--brand-1);
   transition: width .15s ease-out;
 }
 
-/* ── 顶部工具栏（fixed，纸面 + 底细线）── */
+/* ── 顶部工具栏（fixed，纸面 + 底细线；总高 52px + 安全区，内容区仍是 52px）── */
 .rd-toolbar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 110;
   display: flex; align-items: center; gap: 16px;
-  height: 52px; padding: 0 16px;
+  height: calc(52px + var(--sat)); box-sizing: border-box;
+  padding: var(--sat) 16px 0;
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -1683,10 +1684,10 @@ const sendFriendReq = async () => {
 .rd-ol-item.active { color: var(--brand-1); font-weight: 700; }
 .rd-ol-empty { padding: 14px 8px; text-align: center; color: var(--text2); font-size: 12px; }
 
-/* ── 底部进度条（随工具栏同显同隐）── */
+/* ── 底部进度条（随工具栏同显同隐；底部留出 gesture 条安全区）── */
 .rd-bottombar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 110;
-  padding: 10px 20px 14px;
+  padding: 10px 20px calc(14px + var(--sab));
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -2099,7 +2100,7 @@ const sendFriendReq = async () => {
 /* 手机端：卡片铺满屏幕（去掉卡片围边，和 docs 一致），内容不再撑开 */
 @media (max-width: 720px) {
   .reader-page { padding: 20px 0 110px; }
-  .reader-page.has-toolbar { padding-top: 64px; }
+  .reader-page.has-toolbar { padding-top: calc(64px + var(--sat)); }
   .reader-card {
     background: transparent;
     border: none;
@@ -2110,12 +2111,12 @@ const sendFriendReq = async () => {
   }
   .reader-title { font-size: var(--title-md); }
   .reader-layout { padding: 0 4px; }
-  /* 工具栏：手机上不放文章标题（正文标题就在下面），四个按钮刚好一排；实底不毛玻璃，滚动不晃 */
-  .rd-toolbar { gap: 4px; padding: 0 8px; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* 工具栏：手机上不放文章标题（正文标题就在下面），四个按钮刚好一排；实底不毛玻璃，滚动不晃（顶留安全区） */
+  .rd-toolbar { gap: 4px; padding: var(--sat) 8px 0; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .rd-tb-btn { font-size: 12.5px; padding: 7px 5px; }
   .rd-tb-title { display: none; }
   .rd-panel { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .rd-bottombar { padding: 8px 16px 12px; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .rd-bottombar { padding: 8px 16px calc(12px + var(--sab)); background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .markdown-body :deep(table) { display: block; max-width: 100%; overflow-x: auto; }
   .markdown-body :deep(blockquote) { padding: 6px 10px; }
 }

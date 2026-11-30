@@ -144,15 +144,18 @@ watch(() => route.fullPath, () => { bellOpen.value = false })
 
 <style scoped>
 /* 顶栏：固定置顶，高度 52px；手机端用实底、不毛玻璃——Android WebView 里
-   fixed + backdrop-filter 滚动时会重绘抖动（顶栏“晃”），实底最稳 */
+   fixed + backdrop-filter 滚动时会重绘抖动（顶栏“晃”），实底最稳。
+   安全区：Tauri 安卓 WebView 延伸到状态栏下，顶栏用 --sat 把内容顶出状态栏
+   （border-box：总高 52px + sat，内容区仍是 52px，图标垂直居中不变） */
 .m-header {
   position: fixed;
   top: 0; left: 0; right: 0;
-  height: 52px;
+  height: calc(52px + var(--sat));
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  padding: var(--sat) 14px 0;
   z-index: 120;
   background: var(--bg);
   border-bottom: 1px solid var(--hairline, var(--border));
@@ -234,10 +237,10 @@ watch(() => route.fullPath, () => { bellOpen.value = false })
   text-decoration: none;
 }
 
-/* 通知面板：从顶栏下方展开 */
+/* 通知面板：从顶栏下方展开（顶栏总高 52px + 安全区） */
 .mh-panel {
   position: absolute;
-  top: 52px; right: 10px; left: 10px;
+  top: calc(52px + var(--sat)); right: 10px; left: 10px;
   max-height: 60vh;
   overflow-y: auto;
   background: var(--bg-soft, #fff);

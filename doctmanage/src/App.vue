@@ -517,9 +517,11 @@ body.immersive {
   z-index: 1;
 }
 /* 移动端：让开顶部 52px 固定栏；登录后底部再让开 56px 五栏
-   （各页面自身已有 padding，这里只保证不会被固定栏遮住首屏） */
-.page-shell.is-mobile { padding-top: 0; }
-.page-shell.is-mobile.has-tabbar { padding-bottom: 56px; }
+   （各页面自身已有 padding，这里只保证不会被固定栏遮住首屏）
+   安全区：顶栏总高是 52px + --sat，内容区同步顶出 --sat；
+   底栏总高是 54px + --sab，内容区底部同步留出 --sab */
+.page-shell.is-mobile { padding-top: var(--sat); }
+.page-shell.is-mobile.has-tabbar { padding-bottom: calc(56px + var(--sab)); }
 .bg-fade-enter-active,
 .bg-fade-leave-active {
   transition: opacity .45s ease;

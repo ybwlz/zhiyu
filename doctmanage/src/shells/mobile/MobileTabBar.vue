@@ -60,8 +60,9 @@ const isMine = computed(() => !!auth.user && route.path.startsWith('/zhiyu/user/
   width: 100%;
   max-width: 100vw;
   box-sizing: border-box;
-  height: 54px;
-  padding-bottom: env(safe-area-inset-bottom, 0);
+  /* 安全区：总高 54px + 手势条，内容区仍是 54px（border-box，padding-bottom 是手势条留白） */
+  height: calc(54px + var(--sab));
+  padding-bottom: var(--sab);
   display: flex;
   background: var(--bg-soft);
   border-top: 1px solid var(--border);
