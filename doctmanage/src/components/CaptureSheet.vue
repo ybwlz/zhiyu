@@ -1,8 +1,10 @@
-<!-- 采集面板：只负责「选来源」，面板里不设任何输入框，不另造编辑器。
+<!-- 采集面板：只负责「选来源」，面板里不另造编辑器。
      写笔记 → 直接开现有编辑器 /edit
      拍照   → 上传图片 → 开 /edit（图已插进正文）
      语音   → 即将上线（灰显）
-     低频的「文件 / 链接」上传不进手机采集面板，属于书房电脑端流程（见设计文档 §2.3）。 -->
+     桌面网页版（居中弹窗形态）多一行「链接 / 文字」：手动粘贴链接或文字，存成笔记再进 /edit
+     确认——网页版没有系统剪贴板直读能力时走降级：输入框手动粘贴，不抛错。
+     手机端保持原来的底部 sheet 形态，链接行不显示（低频的文件/链接上传属于书房电脑端流程）。 -->
 <template>
   <Transition name="cs-fade">
     <div v-if="open" class="cs-mask" @click.self="close">
@@ -39,6 +41,13 @@
           <span class="cs-soon">即将上线</span>
         </button>
 
+        <!-- 桌面网页版：链接 / 文字采集（手机 sheet 里不显示） -->
+        <div class="cs-link-row">
+          <input v-model="linkText" class="cs-link-input" type="text" placeholder="粘贴链接或文字，存成笔记…" @keyup.enter="submitLink" />
+          <button class="cs-link-paste" type="button" @click="pasteFromClipboard">粘贴</button>
+          <button class="cs-link-go" type="button" :disabled="!linkText.trim() || busy" @click="submitLink">存成笔记</button>
+        </div>
+
         <p v-if="err" class="cs-err">{{ err }}</p>
       </div>
 
@@ -63,8 +72,42 @@ const auth = useAuthStore()
 const fileRef = ref(null)
 const busy = ref(false)
 const err = ref('')
+const linkText = ref('')
 
 function close() { emit('update:open', false); err.value = '' }
+
+// 链接 / 文字采集（桌面网页版）：走「上传→编辑器」同一通道（zhiyu_upload_new），
+// 进 /edit 后用户确认再保存。链接存成 markdown 链接，纯文字直接当正文。
+function submitLink() {
+  if (!ensureLogin()) return
+  const text = linkText.value.trim()
+  if (!text) { err.value = '先粘贴链接或写点文字'; return }
+  err.value = ''
+  const title = '采集笔记 ' + new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const isUrl = /^https?:\/\/\S+$/.test(text)
+  sessionStorage.setItem('zhiyu_upload_new', JSON.stringify({
+    title,
+    type: '',
+    visibility: 'private',
+    content: isUrl ? `[${text}](${text})` : text,
+  }))
+  linkText.value = ''
+  emit('update:open', false)
+  router.push('/zhiyu/edit')
+}
+
+// 剪贴板直读是网页端的可选能力：浏览器拒绝或不支持时不抛错，
+// 只提示手动粘贴——输入框本身就是降级通道。
+async function pasteFromClipboard() {
+  err.value = ''
+  try {
+    const t = await navigator.clipboard?.readText?.()
+    if (t) linkText.value = t
+    else err.value = '剪贴板是空的，请手动粘贴'
+  } catch (e) {
+    err.value = '浏览器不允许直接读取剪贴板，请手动粘贴'
+  }
+}
 
 function ensureLogin() {
   if (auth.isLogin) return true
@@ -121,6 +164,7 @@ async function onPick(e) {
 </script>
 
 <style scoped>
+/* 默认（桌面网页版）：居中弹窗，约 480px 宽，暖纸底 + 细边框 + 柔和阴影 */
 .cs-mask {
   position: fixed;
   inset: 0;
@@ -128,14 +172,19 @@ async function onPick(e) {
   background: rgba(0, 0, 0, .42);
   backdrop-filter: blur(4px);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
 }
 .cs-sheet {
-  width: 100%;
+  width: 480px;
+  max-width: calc(100vw - 40px);
+  box-sizing: border-box;
   background: var(--bg-soft, #fff);
-  border-radius: 20px 20px 0 0;
-  padding: 12px 14px calc(20px + env(safe-area-inset-bottom, 0));
-  border-top: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px 20px;
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 64px rgba(60, 42, 20, .28);
 }
 .cs-head {
   display: flex;
@@ -188,8 +237,64 @@ async function onPick(e) {
 }
 .cs-file { display: none; }
 
+/* 链接 / 文字采集行（桌面弹窗专属）：输入框 + 粘贴 + 铜棕存成笔记按钮 */
+.cs-link-row { display: flex; gap: 8px; margin: 4px 0 8px; }
+.cs-link-input {
+  flex: 1; min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-1, #fff);
+  color: var(--text1);
+  font-size: 13.5px;
+  outline: none;
+}
+.cs-link-input:focus { border-color: var(--brand-1); }
+.cs-link-input::placeholder { color: var(--text2); }
+.cs-link-paste {
+  flex-shrink: 0;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text2);
+  font-size: 13px;
+  cursor: pointer;
+}
+.cs-link-paste:hover { color: var(--text1); border-color: var(--text1); }
+.cs-link-go {
+  flex-shrink: 0;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: none;
+  background: var(--brand-1);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cs-link-go:hover { background: color-mix(in srgb, var(--brand-1) 82%, #000); }
+.cs-link-go:disabled { opacity: .5; cursor: not-allowed; }
+
 .cs-fade-enter-active, .cs-fade-leave-active { transition: opacity .2s ease; }
 .cs-fade-enter-from, .cs-fade-leave-to { opacity: 0; }
 .cs-fade-enter-active .cs-sheet, .cs-fade-leave-active .cs-sheet { transition: transform .22s ease; }
-.cs-fade-enter-from .cs-sheet, .cs-fade-leave-to .cs-sheet { transform: translateY(100%); }
+.cs-fade-enter-from .cs-sheet, .cs-fade-leave-to .cs-sheet { transform: translateY(12px); }
+
+/* 手机端（≤900px）：恢复原来的底部 sheet 形态，链接行不显示 */
+@media (max-width: 900px) {
+  .cs-mask { align-items: flex-end; padding: 0; }
+  .cs-sheet {
+    width: 100%;
+    max-width: none;
+    border-radius: 20px 20px 0 0;
+    padding: 12px 14px calc(20px + env(safe-area-inset-bottom, 0));
+    border: none;
+    border-top: 1px solid var(--border);
+    box-shadow: none;
+  }
+  .cs-link-row { display: none; }
+  .cs-fade-enter-from .cs-sheet, .cs-fade-leave-to .cs-sheet { transform: translateY(100%); }
+}
 </style>

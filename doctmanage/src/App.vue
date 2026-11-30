@@ -118,6 +118,9 @@ const isReader = computed(() => route.path.startsWith('/zhiyu/notes/'))
 const isMessagesFull = computed(() => route.path === '/zhiyu/messages')
 // 编辑页全屏（同理）：/zhiyu/edit 与 /zhiyu/edit/:id；注意 /zhiyu/edit-profile 不算
 const isEditorFull = computed(() => route.path === '/zhiyu/edit' || route.path.startsWith('/zhiyu/edit/'))
+// 管理后台全屏（批次 12）：/zhiyu/admin-panel 脱离应用壳，只留 AdminPanel 自己的侧栏；
+// AdminPanel 的 .ap-side 是 fixed left:0 top:0 的独立导航，包进 AppShell 会和壳侧栏叠在同一列。
+const isAdminFull = computed(() => route.path === '/zhiyu/admin-panel')
 // 应用层（/zhiyu/*）：官网层即使已登录也不挂应用底栏/采集
 const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWith('/zhiyu/'))
 // 桌面网页版的应用壳：左侧导航（不含总览）；
@@ -130,10 +133,11 @@ const isAppLayer = computed(() => route.path === '/zhiyu' || route.path.startsWi
 const desktopSidebar = (() => {
   try { return localStorage.getItem('zhiyu-desktop-sidebar') !== 'off' } catch (e) { return true }
 })()
-const isWebAppShell = computed(() => !isPhone.value && !isAiPage.value && !isReader.value && !isMessagesFull.value && !isEditorFull.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
+const isWebAppShell = computed(() => !isPhone.value && !isAiPage.value && !isReader.value && !isMessagesFull.value && !isEditorFull.value && !isAdminFull.value && isAppLayer.value && (desktopSidebar ? !isAndroidApp() : !isAppShell()))
 // 手机顶栏：手机（≤767px）全层显示；平板竖屏 768–900px 的应用层改走左侧栏，不再挂手机顶栏，
 // 但官网层 ≤900px 仍用手机顶栏（NavBar 在 ≤900px 只剩汉堡菜单，官网窄屏仍需 MobileHeader）。
-const showMobileHeader = computed(() => !isAiPage.value && !isReader.value && (isPhone.value || (isMobile.value && !isAppLayer.value)))
+// 管理后台全屏页自带导航，不挂手机顶栏。
+const showMobileHeader = computed(() => !isAiPage.value && !isReader.value && !isAdminFull.value && (isPhone.value || (isMobile.value && !isAppLayer.value)))
 
 // ── 应用层主题：不强制切暖纸。主题是用户在设置页里显式选的（全站生效），
 // 进出应用层不再自动改主题——2026-11-30 用户要求主题只在设置页里改，
@@ -174,7 +178,7 @@ onMounted(async () => {
   <!-- 桌面端顶部导航；应用层（网页版）改用左侧应用壳，不再挂顶栏；
        移动端由 MobileHeader 接管（见 script 里的 isMobile）
        AI 独立页（/ai）是整屏页面：不显示任何全局导航栏 -->
-  <NavBar v-if="!isMobile && !isAiPage && !isReader && !isMessagesFull && !isEditorFull && !isWebAppShell" />
+  <NavBar v-if="!isMobile && !isAiPage && !isReader && !isMessagesFull && !isEditorFull && !isAdminFull && !isWebAppShell" />
   <MobileHeader v-if="showMobileHeader" />
 
   <!-- 桌面网页版应用壳：左侧导航 + 内容区（总览不在导航里，点 logo 回今日简报） -->
@@ -184,16 +188,17 @@ onMounted(async () => {
 
   <!-- AI 独立页：必须渲染路由（AiPage 里是 full-page 的 AIAssistant）；
        之前 v-if 掉了 router-view 导致整页只剩背景 = 白屏 -->
-  <div v-else-if="!isAiPage" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer && !isReader }">
+  <div v-else-if="!isAiPage" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer && !isReader && !isAdminFull }">
     <router-view />
   </div>
   <router-view v-else />
 
   <!-- 移动端底部五栏 + 采集面板：只在应用层（/zhiyu/*）且登录后显示；
        官网层即使已登录也不挂应用底栏。AI 独立页也不显示。
-       采集面板由「我的」枢纽页的采集入口（zhiyu:capture 事件）打开。 -->
-  <MobileTabBar v-if="isPhone && auth.isLogin && !isAiPage && !isReader && isAppLayer" />
-  <CaptureSheet v-if="isMobile && isAppLayer" v-model:open="captureOpen" />
+       采集面板由「我的」枢纽页的采集入口（zhiyu:capture 事件）打开。
+       管理后台全屏页不挂底栏；采集面板桌面网页版也渲染（居中弹窗），不再只限手机。 -->
+  <MobileTabBar v-if="isPhone && auth.isLogin && !isAiPage && !isReader && !isAdminFull && isAppLayer" />
+  <CaptureSheet v-if="isAppLayer" v-model:open="captureOpen" />
 
   <AIAssistant v-if="!isAiPage && !isReader" />
   <!-- AI 悬浮球：桌面端保留（宽屏不挡内容）；移动端不显示——左上角已有 AI 头像入口，

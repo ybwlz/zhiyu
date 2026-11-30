@@ -715,14 +715,16 @@ function renderCharts() {
   try {
     const days = trendDays.value.map(d => d.slice(5))
   // 折线图：近 7 天 用户/笔记/AI 趋势
+  // 注意：ECharts 跑在 canvas 里，不解析 CSS 变量——'var(--text2)' 会被当成非法色值丢掉，
+  // 图例/坐标轴文字就按默认色画。暖纸主题下直接写真实色值（#8a7d6b 深棕灰、rgba 细线）。
   const hasTrend = trendDays.value.some(d => dayCount(stats.value.users_7, d) || dayCount(stats.value.docs_7, d) || dayCount(stats.value.ai_7_daily, d))
   lineChart.setOption({
     tooltip: { trigger: 'axis' },
-    legend: { data: ['新增用户', '新增笔记', 'AI 使用次数'], textStyle: { color: 'var(--text2)' }, top: 0 },
+    legend: { data: ['新增用户', '新增笔记', 'AI 使用次数'], textStyle: { color: '#8a7d6b' }, top: 0 },
     graphic: hasTrend ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无新增数据', fill: '#8a7d6b', fontSize: 13 } }],
     grid: { left: 34, right: 12, top: 28, bottom: 4 },
-    xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: 'var(--text2)' }, axisLine: { lineStyle: { color: 'var(--border)' } } },
-    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: 'var(--text2)' }, splitLine: { lineStyle: { color: 'var(--border)' } } },
+    xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: '#8a7d6b' }, axisLine: { lineStyle: { color: 'rgba(96, 74, 44, 0.14)' } } },
+    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#8a7d6b' }, splitLine: { lineStyle: { color: 'rgba(96, 74, 44, 0.14)' } } },
     series: [
       { name: '新增用户', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.users_7, d)), itemStyle: { color: '#9a6a35' }, areaStyle: { opacity: .08, color: '#9a6a35' } },
       { name: '新增笔记', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.docs_7, d)), itemStyle: { color: '#2f7d6d' }, areaStyle: { opacity: .08, color: '#2f7d6d' } },
@@ -730,12 +732,15 @@ function renderCharts() {
     ],
   })
   // 柱状图：近 7 天 评论/点赞/收藏 堆叠增长（每天一根粗柱）
+  // 全零时加空状态（照着趋势图的做法）：不然只剩三根 0 高柱子 + 空坐标轴，看着像图坏了。
+  const hasInteract = trendDays.value.some(d => dayCount(stats.value.comments_7, d) || dayCount(stats.value.likes_7, d) || dayCount(stats.value.favorites_7, d))
   interactChart.setOption({
     tooltip: { trigger: 'axis' },
-    legend: { data: ['新增评论', '新增点赞', '新增收藏'], textStyle: { color: 'var(--text2)' }, top: 0 },
+    legend: { data: ['新增评论', '新增点赞', '新增收藏'], textStyle: { color: '#8a7d6b' }, top: 0 },
+    graphic: hasInteract ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无互动数据', fill: '#8a7d6b', fontSize: 13 } }],
     grid: { left: 34, right: 12, top: 28, bottom: 4 },
-    xAxis: { type: 'category', data: days, axisLabel: { color: 'var(--text2)' }, axisLine: { lineStyle: { color: 'var(--border)' } } },
-    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: 'var(--text2)' }, splitLine: { lineStyle: { color: 'var(--border)' } } },
+    xAxis: { type: 'category', data: days, axisLabel: { color: '#8a7d6b' }, axisLine: { lineStyle: { color: 'rgba(96, 74, 44, 0.14)' } } },
+    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#8a7d6b' }, splitLine: { lineStyle: { color: 'rgba(96, 74, 44, 0.14)' } } },
     series: [
       { name: '新增评论', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.comments_7, d)), itemStyle: { color: '#c08a4e' }, barWidth: 22 },
       { name: '新增点赞', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.likes_7, d)), itemStyle: { color: '#b4442c' }, barWidth: 22 },
@@ -745,12 +750,12 @@ function renderCharts() {
   // 环形饼图：数据分布（公开/私密/待审/AI 使用次数）
   pieChart.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c}（{d}%）' },
-    legend: { bottom: 0, textStyle: { color: 'var(--text2)' } },
+    legend: { bottom: 0, textStyle: { color: '#8a7d6b' } },
     series: [{
       type: 'pie',
       radius: ['42%', '68%'],
       center: ['50%', '44%'],
-      itemStyle: { borderRadius: 6, borderColor: 'var(--bg)', borderWidth: 2 },
+      itemStyle: { borderRadius: 6, borderColor: '#f5efe2', borderWidth: 2 },
       label: { show: false },
       emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c}' } },
       data: [
@@ -1284,10 +1289,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.admin-panel { display: flex; min-height: calc(100vh - 60px); max-width: 1680px; margin: 0 auto; padding: 66px 24px 40px; gap: 20px; }
+/* 批次 12：管理后台已脱离应用壳全屏（App.vue isAdminFull），页内不再有 60px 顶栏——
+   侧栏从顶部起，内容顶部只留正常留白，不再双倍顶出。 */
+.admin-panel { display: flex; min-height: 100vh; max-width: 1680px; margin: 0 auto; padding: 24px 24px 40px; gap: 20px; }
 .ap-side {
   width: 232px; flex-shrink: 0;
-  position: fixed; left: 0; top: 60px; bottom: 0;
+  position: fixed; left: 0; top: 0; bottom: 0;
   overflow-y: auto;
   background: transparent;
   padding: 18px 14px;
@@ -1311,8 +1318,9 @@ onUnmounted(() => {
 .ap-title { font-size: 18px; font-weight: 700; color: var(--text1); margin: 4px 0 16px; display: flex; align-items: center; gap: 8px; }
 .ap-title .app-ic { width: 18px; height: 18px; color: var(--brand-1); }
 .ap-sub { font-size: 12.5px; color: var(--text2); font-weight: 400; }
-.stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 18px; }
-.stat-card { padding: 18px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--btn-bg); position: relative; overflow: hidden; }
+/* 统计卡片铺平：内容直接铺暖纸底，不再是白卡片墙；整排下面只留一条细分隔线 */
+.stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.stat-card { padding: 18px 8px 14px; border: none; border-radius: 0; background: transparent; position: relative; overflow: hidden; }
 .sc-icon { font-size: 22px; margin-bottom: 8px; display: flex; color: var(--brand-1); }
 .sc-icon .app-ic { width: 22px; height: 22px; }
 .st-ok { color: #16a34a; display: inline-flex; align-items: center; gap: 4px; }
@@ -1501,8 +1509,8 @@ onUnmounted(() => {
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(16px); }
 
 @media (max-width: 900px) {
-  .admin-panel { flex-direction: column; padding: 66px 12px 90px; }
-  .ap-side { width: 100%; position: static; margin-top: 10px; max-height: none; overflow-y: visible; padding: 0 0 8px; }
+  .admin-panel { flex-direction: column; padding: 16px 12px 32px; }
+  .ap-side { width: 100%; position: static; margin-top: 0; max-height: none; overflow-y: visible; padding: 0 0 8px; }
   .ap-brand { display: none; }
   /* 顶部导航：单行横向滚动，不换行成格子（格子会把按钮压成竖排字） */
   .ap-nav { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
