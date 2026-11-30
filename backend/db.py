@@ -147,6 +147,41 @@ def init_db():
                 INDEX idx_mcp_conf_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 成就徽章（P2-27）：achievements 是目录（事实来源在 achievements.py，
+        # 这里是入库镜像）；user_achievements 一行一档位（铜/银/金各一行），
+        # 结算时 INSERT IGNORE 保证同一档位只发一次。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS achievements (
+                `key` VARCHAR(32) PRIMARY KEY,
+                name VARCHAR(32) NOT NULL,
+                description VARCHAR(128) NOT NULL,
+                icon VARCHAR(32) NOT NULL DEFAULT 'award',
+                unit VARCHAR(8) NOT NULL DEFAULT '',
+                tiers VARCHAR(64) NOT NULL DEFAULT '7,30,100',
+                sort_order INT NOT NULL DEFAULT 0
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS user_achievements (
+                user_id BIGINT NOT NULL,
+                achievement_key VARCHAR(32) NOT NULL,
+                tier TINYINT NOT NULL,
+                achieved_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, achievement_key, tier),
+                INDEX idx_ua_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        try:
+            from achievements import ACHIEVEMENTS as _ACH_DEFS
+            for _i, _a in enumerate(_ACH_DEFS):
+                cur.execute("""INSERT INTO achievements (`key`, name, description, icon, unit, tiers, sort_order)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s)
+                               ON DUPLICATE KEY UPDATE name=VALUES(name), description=VALUES(description),
+                               icon=VALUES(icon), unit=VALUES(unit), tiers=VALUES(tiers), sort_order=VALUES(sort_order)""",
+                            (_a['key'], _a['name'], _a['description'], _a['icon'], _a['unit'],
+                             ','.join(str(t) for t in _a['tiers']), _i))
+        except Exception:
+            pass
         # 全文检索（P2-24）：生产 MySQL 建 ngram 全文索引（标题单列 + 标题/正文/提取文本/科目）；
         # 本地 MariaDB 不支持 ngram 解析器，跳过建索引（运行时自动走 LIKE 兜底）。
         # 注意：索引名要与 search.py 的 has_fulltext() 检查一致；69 篇小表，建索引极快。

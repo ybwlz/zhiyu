@@ -9,6 +9,30 @@
     <!-- 零数据引导：什么都没读过时不留一页空白 -->
     <EmptyState v-if="isEmpty" icon="chart" title="还没有学习记录" text="读一篇笔记，这里就开始有你的足迹了。" cta-text="去读一篇笔记" @cta="$router.push('/zhiyu/docs')" />
 
+    <!-- 本周对比（P2-27）：本周 vs 上周；上周无数据时只显示本周数字 + “暂无对比” -->
+    <section v-if="compare" class="st-block">
+      <h2 class="st-h2">本周对比</h2>
+      <div class="st-grid">
+        <div class="st-cell">
+          <b>{{ compare.this_week.read_docs }}</b><span>本周阅读篇数</span>
+          <i class="st-delta" :class="deltaClass(compare.this_week.read_docs - compare.last_week.read_docs)">{{ deltaText(compare.this_week.read_docs - compare.last_week.read_docs) }}</i>
+        </div>
+        <div class="st-cell">
+          <b>{{ compare.this_week.read_minutes }}</b><span>本周阅读分钟</span>
+          <i class="st-delta" :class="deltaClass(compare.this_week.read_minutes - compare.last_week.read_minutes)">{{ deltaText(compare.this_week.read_minutes - compare.last_week.read_minutes) }}</i>
+        </div>
+        <div class="st-cell">
+          <b>{{ compare.this_week.new_notes }}</b><span>本周新增笔记</span>
+          <i class="st-delta" :class="deltaClass(compare.this_week.new_notes - compare.last_week.new_notes)">{{ deltaText(compare.this_week.new_notes - compare.last_week.new_notes) }}</i>
+        </div>
+        <div class="st-cell">
+          <b>{{ compare.this_week.reviews_done }}</b><span>本周复习完成</span>
+          <i class="st-delta" :class="deltaClass(compare.this_week.reviews_done - compare.last_week.reviews_done)">{{ deltaText(compare.this_week.reviews_done - compare.last_week.reviews_done) }}</i>
+        </div>
+      </div>
+      <p class="st-compare-hint">{{ compare.has_compare ? '与上周相比 · 本周从 ' + compare.week_start + ' 开始' : '上周暂无数据，暂无对比' }}</p>
+    </section>
+
     <!-- 复习 -->
     <section class="st-block">
       <h2 class="st-h2">复习</h2>
@@ -29,7 +53,7 @@
     </section>
 
     <!-- 阅读 -->
-    <section class="st-block">
+    <section class="st-block st-reading">
       <h2 class="st-h2">阅读</h2>
       <div class="st-grid">
         <div class="st-cell">
@@ -61,6 +85,19 @@ import EmptyState from '@/components/EmptyState.vue'
 
 const stats = ref({ due: 0, done_today: 0, streak: 0, reviewed_total: 0 })
 const raw = ref([])
+const compare = ref(null)
+
+// 对比涨跌：只显示真实差值；上周无数据时显示“暂无对比”，不编数字
+const deltaText = (d) => {
+  if (!compare.value?.has_compare) return '暂无对比'
+  if (d > 0) return '↑ +' + d
+  if (d < 0) return '↓ ' + d
+  return '— 持平'
+}
+const deltaClass = (d) => {
+  if (!compare.value?.has_compare) return ''
+  return d > 0 ? 'up' : d < 0 ? 'down' : 'flat'
+}
 
 const readMinutes = computed(() =>
   Math.round(raw.value.reduce((a, x) => a + (x.seconds || 0), 0) / 60))
@@ -100,6 +137,10 @@ onMounted(async () => {
     const h = await api.get('/user/heatmap')
     raw.value = h.data?.data || []
   } catch (e) { /* 忽略 */ }
+  try {
+    const c = await api.get('/stats/compare')
+    compare.value = c.data || null
+  } catch (e) { /* 忽略：对比卡片不渲染 */ }
 })
 </script>
 
@@ -127,10 +168,15 @@ onMounted(async () => {
   border-radius: 14px;
   background: var(--bg-soft, #fff);
 }
-.st-cell b { font-size: 19px; font-weight: 800; color: var(--text1); }
+.st-cell b { font-size: 19px; font-weight: 800; color: var(--text1); white-space: nowrap; }
 .st-cell span { font-size: 10.5px; color: var(--text2); text-align: center; }
-/* 阅读那一组是两列 */
-.st-block:nth-of-type(2) .st-grid { grid-template-columns: repeat(2, 1fr); }
+/* 对比涨跌：铜棕表示上升，灰色表示下降/持平；数字不换行 */
+.st-delta { font-style: normal; font-size: 11px; color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-delta.up { color: var(--brand-1); font-weight: 700; }
+.st-compare-hint { margin: 10px 2px 0; font-size: 11px; color: var(--text2); }
+/* 阅读那一组是两列（用 class 定，不用 nth-of-type，前面插对比卡片也不错位） */
+.st-block.st-reading .st-grid { grid-template-columns: repeat(2, 1fr); }
+/* 阅读那一组是两列（上面 .st-reading 规则已定） */
 
 .st-heat {
   display: grid;

@@ -3,6 +3,7 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
+import { toast } from '@/utils/toast.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import BookCover from '@/components/BookCover.vue'
@@ -112,6 +113,24 @@ const notFound = ref(false)
 const editOpen = ref(false)
 const editForm = ref({ nickname: '', bio: '', interests: '' })
 
+// ── 成就徽章（P2-27）：打开“我的”时惰性结算；newly 只含本次新达成的档位，弹一次轻提示
+const achievements = ref([])
+const earnedTiers = ref(0)
+const totalTiers = ref(0)
+const expandedBadge = ref(null)
+const loadAchievements = async () => {
+  try {
+    const r = await api.get('/achievements')
+    achievements.value = r.data?.achievements || []
+    earnedTiers.value = r.data?.earned_tiers ?? 0
+    totalTiers.value = r.data?.total_tiers ?? 0
+    const newly = r.data?.newly || []
+    if (newly.length) {
+      toast.success('获得新徽章：' + newly.map(n => n.name + '·' + n.label).join('、'))
+    }
+  } catch (e) { /* 忽略：徽章墙不渲染，不编数据 */ }
+}
+
 // 我的枢纽计数：笔记（profile 已有 total_notes/public_notes）、文件夹数、连续复习天数
 // —— 均来自已有接口，不新增后端；任一失败就只显示能拿到的一段，不编数据
 const folderCount = ref(null)
@@ -150,6 +169,7 @@ const loadProfile = async () => {
     await Promise.all(tabs.map(loadTab))
     loadFollowSide()
     if (isMe.value) loadHubCounts()
+    if (isMe.value) loadAchievements()
   } catch (e) {
     if (e.response?.status === 404) notFound.value = true
     else notFound.value = true // 其它错误同样进入错误态，避免渲染空 profile
@@ -420,6 +440,38 @@ watch(() => route.params.key, () => {
       <div v-if="isMe" class="hub-sub">
         <button class="p-link" @click="$router.push('/zhiyu/user/stats')"><AppIcon name="chart" /> 学习统计</button>
         <button class="p-link" @click="$router.push('/zhiyu/docs')"><AppIcon name="book-open" /> 阅览室</button>
+      </div>
+
+      <!-- 成就徽章墙（P2-27）：仅自己主页；已获得亮色、未获得灰色；点开看档位与进度 -->
+      <div v-if="isMe && achievements.length" class="ach-card">
+        <div class="ach-head">
+          <span class="ach-title"><AppIcon name="award" /> 成就</span>
+          <span class="ach-count">已获得 {{ earnedTiers }} / {{ totalTiers }}</span>
+        </div>
+        <div class="ach-grid">
+          <button v-for="a in achievements" :key="a.key" type="button" class="ach-item"
+                  :class="{ locked: a.tier === 0, 'tier-1': a.tier === 1, 'tier-2': a.tier === 2, 'tier-3': a.tier === 3 }"
+                  @click="expandedBadge = expandedBadge === a.key ? null : a.key">
+            <span class="ach-ic"><AppIcon :name="a.icon" /></span>
+            <span class="ach-name">{{ a.name }}</span>
+            <span class="ach-tier">{{ a.tier ? ['', '铜', '银', '金'][a.tier] : '未获得' }}</span>
+            <span class="ach-prog">{{ a.next ? a.metric + ' / ' + a.next.threshold + ' ' + a.unit : '已满级' }}</span>
+          </button>
+        </div>
+        <div v-if="expandedBadge" class="ach-detail">
+          <template v-for="a in achievements" :key="'d-' + a.key">
+            <div v-if="a.key === expandedBadge" class="ach-detail-body">
+              <div class="ach-detail-title">{{ a.name }} · {{ a.description }}</div>
+              <div v-for="t in a.tiers" :key="t.tier" class="ach-tier-row">
+                <span class="ach-tier-dot" :class="{ got: t.earned }">{{ t.label }}</span>
+                <span>{{ t.threshold }} {{ a.unit }}</span>
+                <span class="ach-tier-state">{{ t.earned ? ('已达成 · ' + (t.achieved_at || '').slice(0, 10)) : '未达成' }}</span>
+              </div>
+              <div v-if="a.next" class="ach-detail-next">下一档：{{ a.next.label }}，还差 {{ a.next.remaining }} {{ a.unit }}</div>
+              <div v-else class="ach-detail-next">已达成全部档位</div>
+            </div>
+          </template>
+        </div>
       </div>
 
 
@@ -880,6 +932,32 @@ html[data-theme="starlight"] .profile-bg { opacity: .32; }
 .profile-card.is-me .profile-actions-me { margin: 10px 0 0; }
 .hub-card { box-shadow: none; padding: 6px 20px 8px; }
 .hub-sub { display: flex; flex-wrap: wrap; gap: 18px; padding: 2px 6px 0; }
+/* ── 成就徽章墙（P2-27）：线条图标 + 铜棕，数字不换行 ── */
+.ach-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 14px 16px; margin-bottom: 16px; }
+.ach-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+.ach-title { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--text1); }
+.ach-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
+.ach-count { font-size: 12px; color: var(--text2); white-space: nowrap; }
+.ach-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ach-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 12px 4px 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-soft, #fff); cursor: pointer; color: var(--text1); font-family: inherit; }
+.ach-ic { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); }
+.ach-ic .app-ic { width: 20px; height: 20px; }
+.ach-item.locked { opacity: .55; }
+.ach-item.locked .ach-ic { background: color-mix(in srgb, var(--border) 55%, transparent); color: var(--text2); }
+.ach-item.tier-1 .ach-ic { color: #b0703c; }
+.ach-item.tier-2 .ach-ic { color: #8b9096; }
+.ach-item.tier-3 .ach-ic { color: #c09a3e; }
+.ach-name { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.ach-tier { font-size: 11px; color: var(--text2); white-space: nowrap; }
+.ach-prog { font-size: 11px; color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ach-detail { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; }
+.ach-detail-title { font-size: 13px; font-weight: 700; color: var(--text1); margin-bottom: 8px; }
+.ach-tier-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text1); padding: 4px 0; }
+.ach-tier-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: color-mix(in srgb, var(--border) 55%, transparent); color: var(--text2); flex: 0 0 auto; }
+.ach-tier-dot.got { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); font-weight: 700; }
+.ach-tier-state { margin-left: auto; font-size: 11.5px; color: var(--text2); white-space: nowrap; }
+.ach-detail-next { margin-top: 6px; font-size: 12px; color: var(--text2); }
+@media (max-width: 480px) { .ach-grid { gap: 8px; } .ach-ic { width: 36px; height: 36px; } }
 .bio { color: var(--text2); font-size: 14px; margin: 4px 0; }
 .interests { color: var(--text2); font-size: 13px; margin: 4px 0; display: flex; align-items: center; gap: 5px; }
 .interests .app-ic { width: 14px; height: 14px; }
