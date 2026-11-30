@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """AI 助手：检索问答 / 流式对话 / 编辑建议 / 日志"""
 from flask import Blueprint, request, jsonify, Response
+import base64
 import os
 import re
 import json
@@ -9,34 +10,306 @@ import urllib.request
 import urllib.error
 
 from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_URL, DEEPSEEK_RESPONSES_MODEL, FREE_AI_QUOTA
+try:
+    from config import DEEPSEEK_CHAT_URL, DEEPSEEK_VISION_MODEL
+except ImportError:  # 旧版 config（生产）没有这两个常量时用公开默认值
+    DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/chat/completions'
+    DEEPSEEK_VISION_MODEL = 'deepseek-chat'
 from db import get_conn
 from auth import require_login
 
 bp = Blueprint('ai', __name__)
 
+# ── AI 升级：全文检索 / 视觉 / skills / 长期记忆 ──
+MAX_IMAGE_CHARS = 8 * 1024 * 1024  # 图片 dataURL 上限（与手写 OCR 一致，约 6MB 图）
+MAX_NOTE_IMAGES = 3                # 单次最多识别的图片数
+_FT_ENSURED = False
+_FT_COLS = "title, content, extracted_md, type"  # 与 ft_docs_body 索引列完全一致，MATCH 必须与之对应
+
+def ensure_fulltext_indexes():
+    """懒创建 docs 全文索引（首次 AI 检索时执行一次，之后不再执行）。
+    两个索引与生产保持同名同列：ft_docs_title（标题单列）、ft_docs_body（标题/正文/提取文本/分类复合列）。
+    MySQL 用 WITH PARSER ngram（中文分词）；本地 MariaDB 没有 ngram 解析器，建 ngram 失败时退回普通 FULLTEXT，
+    再失败（已存在等）直接跳过——每个 CREATE 各自包 try/except，互不影响（P2-24 迁移写法）。"""
+    global _FT_ENSURED
+    if _FT_ENSURED:
+        return
+    _FT_ENSURED = True
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            for _name, _cols in (('ft_docs_title', 'title'),
+                                 ('ft_docs_body', 'title, content, extracted_md, type')):
+                try:
+                    cur.execute(f"CREATE FULLTEXT INDEX {_name} ON docs({_cols}) WITH PARSER ngram")
+                except Exception:
+                    try:
+                        cur.execute(f"CREATE FULLTEXT INDEX {_name} ON docs({_cols})")
+                    except Exception:
+                        pass
+        conn.commit()
+    except Exception:
+        pass
+    finally:
+        conn.close()
+
+def _fulltext_search_rows(cur, uid, query_text, limit=8):
+    """MATCH 全文检索（可见范围）。成功返回行列表（含 score）；无索引/语法不支持/无命中返回 None，调用方回退 LIKE。"""
+    q = (query_text or '').strip()
+    if not q:
+        return None
+    try:
+        cur.execute(
+            "SELECT id, title, type, content, public_id, folder_id, "
+            f"MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) AS score FROM docs "
+            "WHERE (visibility='public' OR user_id=%s) "
+            f"AND MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) "
+            "ORDER BY score DESC, updated_at DESC LIMIT %s",
+            (q, uid, q, limit))
+        rows = cur.fetchall()
+        return rows or None
+    except Exception:
+        return None
+
+def _like_search_rows(cur, uid, words, limit=8):
+    """LIKE 兜底：标题/正文任一关键词命中即算（全文索引缺失或无命中时用）。
+    长词额外拆成二字滑动窗口（如「行列式是什」→ 行列/列式/式是/是什），
+    否则整词 LIKE 在 MariaDB 普通全文索引缺失时几乎命中不了中文问句。"""
+    terms = []
+    for w in words or []:
+        w = (w or '').strip()
+        if not w:
+            continue
+        terms.append(w)
+        if len(w) >= 3:
+            terms += [w[i:i + 2] for i in range(len(w) - 1)]
+    seen = set()
+    terms = [t for t in terms if not (t in seen or seen.add(t))][:16]
+    base = "SELECT id, title, type, content, public_id, folder_id FROM docs WHERE (visibility='public' OR user_id=%s)"
+    params = [uid]
+    if terms:
+        conds = []
+        for w in terms:
+            conds.append("(title LIKE %s OR content LIKE %s)")
+            params += [f'%{w}%', f'%{w}%']
+        base += " AND (" + " OR ".join(conds) + ")"
+    base += " ORDER BY updated_at DESC LIMIT %s"
+    params.append(limit)
+    cur.execute(base, params)
+    return cur.fetchall()
+
+def _describe_image(data_url, instruction=None):
+    """视觉模型直收图：deepseek-chat（Chat Completions + image_url），与手写 OCR 同一路调用（已实测可收图）。
+    返回图片的文字描述；未配 key / 图片非法 / 调用失败返回 ''，不抛异常。"""
+    if not DEEPSEEK_API_KEY:
+        return ''
+    if not isinstance(data_url, str) or not data_url.startswith('data:image/') or len(data_url) > MAX_IMAGE_CHARS:
+        return ''
+    prompt = instruction or '请详细描述这张图片的内容，包括图中全部文字、公式、图表和结构。只描述图片本身，不要编造。'
+    payload = json.dumps({
+        'model': DEEPSEEK_VISION_MODEL,
+        'messages': [{'role': 'user', 'content': [
+            {'type': 'text', 'text': prompt},
+            {'type': 'image_url', 'image_url': {'url': data_url}},
+        ]}],
+        'max_tokens': 1000,
+        'temperature': 0,
+    }).encode('utf-8')
+    req = urllib.request.Request(DEEPSEEK_CHAT_URL, data=payload, headers={
+        'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEEPSEEK_API_KEY})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+        return (data['choices'][0]['message']['content'] or '').strip()
+    except Exception:
+        return ''
+
+def _image_to_data_url(src):
+    """笔记里的图片地址转 dataURL：data: 直接用；http(s) 下载；/uploads/… 读本地文件。失败返回 None。"""
+    if not src:
+        return None
+    src = str(src).strip()
+    if src.startswith('data:image/'):
+        return src if len(src) <= MAX_IMAGE_CHARS else None
+    try:
+        if src.startswith(('http://', 'https://')):
+            req = urllib.request.Request(src, headers={'User-Agent': 'zhiyu-ai/1.0'})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                ctype = (resp.headers.get('Content-Type') or '')
+                if 'image' not in ctype:
+                    return None
+                raw = resp.read(6 * 1024 * 1024 + 1)
+            if len(raw) > 6 * 1024 * 1024:
+                return None
+            mime = ctype.split(';')[0].strip() or 'image/png'
+            return f"data:{mime};base64," + base64.b64encode(raw).decode()
+        path = src.split('?', 1)[0].split('#', 1)[0].lstrip('/')
+        backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for cand in (os.path.join(backend_dir, path),
+                     os.path.join(backend_dir, 'uploads', os.path.basename(path))):
+            if os.path.isfile(cand) and os.path.getsize(cand) <= 6 * 1024 * 1024:
+                ext = os.path.splitext(cand)[1].lower().lstrip('.') or 'png'
+                mime = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+                        'gif': 'image/gif', 'webp': 'image/webp'}.get(ext, 'image/png')
+                with open(cand, 'rb') as f:
+                    return f"data:{mime};base64," + base64.b64encode(f.read()).decode()
+    except Exception:
+        return None
+    return None
+
+def _note_image_sources(row):
+    """一篇笔记关联的图片地址：cover + attachment + 正文 Markdown 图片，去重，最多 MAX_NOTE_IMAGES 张。"""
+    srcs = []
+    for v in ((row or {}).get('cover'), (row or {}).get('attachment')):
+        if v and v not in srcs:
+            srcs.append(v)
+    for m in re.finditer(r'!\[[^\]]*\]\(([^)\s]+)', str((row or {}).get('content') or '')):
+        u = m.group(1).strip()
+        if u and u not in srcs:
+            srcs.append(u)
+    return srcs[:MAX_NOTE_IMAGES]
+
+def _describe_note_images(row):
+    """把笔记里图片走视觉模型后的描述拼成上下文段落（无图返回 ''）。"""
+    parts = []
+    for i, src in enumerate(_note_image_sources(row), 1):
+        data_url = _image_to_data_url(src)
+        if not data_url:
+            continue
+        desc = _describe_image(data_url)
+        if desc:
+            parts.append(f"第{i}张图片（{src}）：{desc}")
+    if not parts:
+        return ''
+    return "【该笔记所含图片（视觉模型识别结果）】\n" + "\n".join(parts)
+
+def _resolve_note_row(user, args):
+    """按 note_id / public_id 取一篇可见笔记（id/title/content/attachment/cover/folder_id/type/user_id）。找不到返回 None。"""
+    nid = args.get('note_id')
+    pid = str(args.get('public_id') or args.get('id') or '')
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            r = None
+            if nid:
+                try:
+                    cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (int(nid), user['id']))
+                    r = cur.fetchone()
+                except (TypeError, ValueError):
+                    pass
+            if not r and pid:
+                cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE public_id=%s AND (visibility='public' OR user_id=%s)", (pid, user['id']))
+                r = cur.fetchone()
+    finally:
+        conn.close()
+    return r
+
+def _call_deepseek_text(system, user_msg, temperature=0.5):
+    """skills 用的纯文本模型调用（Responses API 非流式，与 ai_edit_suggest 同一路）。
+    返回 (text, err)；无 key 或调用失败时 text=''。"""
+    if not DEEPSEEK_API_KEY:
+        return '', 'AI 服务未配置'
+    payload = {
+        'model': DEEPSEEK_RESPONSES_MODEL,
+        'instructions': system,
+        'input': [{'role': 'user', 'content': user_msg}],
+        'temperature': temperature,
+        'reasoning': {'effort': 'none'},
+        'stream': False,
+    }
+    req = urllib.request.Request(
+        DEEPSEEK_RESPONSES_URL,
+        data=json.dumps(payload).encode('utf-8'),
+        headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEEPSEEK_API_KEY},
+        method='POST',
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            result = json.loads(resp.read().decode('utf-8'))
+    except urllib.error.HTTPError as e:
+        return '', f'AI 服务错误: {e.code}'
+    except Exception as e:
+        return '', f'AI 服务异常: {str(e)[:100]}'
+    text = ''
+    for item in result.get('output') or []:
+        if item.get('type') == 'message':
+            for c in item.get('content') or []:
+                if c.get('type') == 'output_text':
+                    text += c.get('text') or ''
+    text = re.sub(r'\\+([a-zA-Z])', r'\\\1', text.strip())
+    return text, ''
+
+def _format_user_memory(mem):
+    """长期记忆 dict → 系统提示段落。key 不固定时通用渲染：偏好/风格/学习进度优先，其余键值原样列出；总长截断 2000 字。"""
+    if not isinstance(mem, dict) or not mem:
+        return ''
+    order = ['preferences', '偏好', 'style', '风格', 'progress', '学习进度', 'learning_progress',
+             'facts', '事实', 'goals', '目标', 'interests', '兴趣']
+    lines = []
+    def _val(v):
+        if isinstance(v, dict):
+            return '；'.join(f"{k}：{_val(x)}" for k, x in v.items() if _val(x))
+        if isinstance(v, list):
+            return '、'.join(str(x) for x in v if str(x).strip())
+        return str(v or '').strip()
+    for k in order:
+        if k in mem and _val(mem[k]):
+            lines.append(f"{k}：{_val(mem[k])}")
+    for k, v in mem.items():
+        if k not in order and _val(v):
+            lines.append(f"{k}：{_val(v)}")
+    return '\n'.join(lines).strip()[:2000]
+
+def _collect_image_data_urls(values):
+    out = []
+    for v in values or []:
+        if isinstance(v, str) and v.startswith('data:image/') and len(v) <= MAX_IMAGE_CHARS:
+            out.append(v)
+    return out
+
+def _parse_chat_request():
+    """解析 /api/ai/chat 请求体：JSON（image / images 字段传 base64 dataURL）或 multipart（image 文件字段）。
+    返回 (data, images)：data 为请求字段 dict，images 为 dataURL 列表（最多 MAX_NOTE_IMAGES 张）。"""
+    if request.content_type and 'multipart/form-data' in request.content_type:
+        data = {k: request.form.get(k) for k in request.form}
+        if data.get('history'):
+            try:
+                data['history'] = json.loads(data['history'])
+            except Exception:
+                data['history'] = []
+        if isinstance(data.get('stream'), str):
+            data['stream'] = data['stream'] in ('1', 'true', 'True')
+        images = []
+        for key in ('image', 'images'):
+            for f in request.files.getlist(key):
+                try:
+                    raw = f.read(6 * 1024 * 1024 + 1)
+                except Exception:
+                    continue
+                if not raw or len(raw) > 6 * 1024 * 1024:
+                    continue
+                mime = (f.mimetype or '').strip() or 'image/png'
+                if 'image' not in mime:
+                    mime = 'image/png'
+                images.append(f"data:{mime};base64," + base64.b64encode(raw).decode())
+        images += _collect_image_data_urls([data.get('image')] + (data.get('images') if isinstance(data.get('images'), list) else []))
+        return data, images[:MAX_NOTE_IMAGES]
+    data = request.get_json(silent=True) or {}
+    vals = ([data['image']] if isinstance(data.get('image'), str) else []) + (data.get('images') if isinstance(data.get('images'), list) else [])
+    return data, _collect_image_data_urls(vals)[:MAX_NOTE_IMAGES]
+
 def ai_search_context(user, question, limit=8, max_chars=4000):
-    """从可见笔记中检索相关片段：关键词 LIKE 匹配 title/content"""
+    """从可见笔记中检索相关片段：优先 ngram 全文 MATCH(title, content, extracted_md, type)，无索引/无命中回退 LIKE。"""
+    ensure_fulltext_indexes()
     words = re.findall(r'[\u4e00-\u9fa5]{2,6}|[A-Za-z]{3,}', question)
     words = [w for w in words if w][:8]
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             uid = user['id'] if user else None
-            base = "SELECT id, title, type, content FROM docs WHERE (visibility='public'"
-            params = []
-            if uid:
-                base += " OR user_id=%s"; params.append(uid)
-            base += ")"
-            if words:
-                conds = []
-                for w in words:
-                    conds.append("(title LIKE %s OR content LIKE %s)")
-                    params += [f'%{w}%', f'%{w}%']
-                base += " AND (" + " OR ".join(conds) + ")"
-            base += " ORDER BY updated_at DESC LIMIT %s"
-            params.append(limit)
-            cur.execute(base, params)
-            rows = cur.fetchall()
+            rows = _fulltext_search_rows(cur, uid, ' '.join(words), limit) if words else None
+            if rows is None:
+                rows = _like_search_rows(cur, uid, words, limit)
     finally:
         conn.close()
     ctx = []
@@ -73,8 +346,82 @@ AI_TOOLS = [
     }},
     {'type': 'function', 'function': {
         'name': 'search_note',
-        'description': '按标题关键词搜索站内笔记，返回匹配的笔记列表（含 ID、标题、分类）。用户要求「打开/跳转到某篇笔记」但你不知道它的 ID 时，先调用它按标题搜索到 ID，再调用 navigate 跳转。',
-        'parameters': {'type': 'object', 'properties': {'keyword': {'type': 'string', 'description': '标题关键词，如「数据结构大纲」'}}, 'required': ['keyword']},
+        'description': '全文检索站内笔记（标题+正文都搜，不只标题），返回匹配的笔记列表（含 ID、标题、分类）。用户要求「打开/跳转到某篇笔记」但你不知道它的 ID 时，先调用它搜索到 ID，再调用 navigate 跳转；只有标题关键词时也可以用它。',
+        'parameters': {'type': 'object', 'properties': {'keyword': {'type': 'string', 'description': '搜索关键词，如「行列式」「数据结构大纲」（命中标题或正文都算）'}}, 'required': ['keyword']},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'list_notes',
+        'description': '按文件夹列出用户自己的笔记，支持分页遍历指定范围。用户问「某文件夹里有什么 / 列出某分类的笔记 / 看看我的笔记」时调用；folder_id 或 folder_name 二选一，不传则列全部笔记；page/size 分页，遍历整个文件夹时逐页调。',
+        'parameters': {'type': 'object', 'properties': {
+            'folder_id': {'type': 'integer', 'description': '文件夹数字 ID'},
+            'folder_name': {'type': 'string', 'description': '文件夹名，如「408」'},
+            'page': {'type': 'integer', 'description': '页码，从 1 开始，默认 1'},
+            'size': {'type': 'integer', 'description': '每页条数，默认 20，最大 50'},
+        }},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'library_stats',
+        'description': '用户笔记库统计：笔记总数、公开/私密数、近 7 天新增数、按文件夹统计、按分类统计。用户问「我写了多少笔记了 / 我的笔记有多少 / 各分类多少篇」时必须调用它拿真实数字再回答，禁止凭印象编数字。',
+        'parameters': {'type': 'object', 'properties': {}},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'count_notes',
+        'description': '快速统计用户写了多少篇笔记（总数、公开/私密、近 7 天新增）。library_stats 的简版；只问总数时用它。',
+        'parameters': {'type': 'object', 'properties': {}},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'summarize_note',
+        'description': '对指定笔记做摘要：提炼要点条列返回。用户说「总结/概括这篇笔记」时调用；只给标题时先 search_note 找到 ID 再调。',
+        'parameters': {'type': 'object', 'properties': {
+            'note_id': {'type': 'integer', 'description': '笔记数字 ID'},
+            'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
+            'focus': {'type': 'string', 'description': '重点关注的方面（可选）'},
+        }},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'outline_note',
+        'description': '给指定笔记提纲：按逻辑结构输出层级提纲。用户说「提纲/列个大纲/梳理结构」时调用；只给标题时先 search_note 找到 ID 再调。',
+        'parameters': {'type': 'object', 'properties': {
+            'note_id': {'type': 'integer', 'description': '笔记数字 ID'},
+            'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
+        }},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'quiz_note',
+        'description': '按指定笔记内容出题：出题并附答案与解析。用户说「出几道题/考考我/测验一下」时调用；只给标题时先 search_note 找到 ID 再调。',
+        'parameters': {'type': 'object', 'properties': {
+            'note_id': {'type': 'integer', 'description': '笔记数字 ID'},
+            'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
+            'count': {'type': 'integer', 'description': '出题数量，默认 5，最多 10'},
+        }},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'find_duplicates',
+        'description': '找重复/矛盾：找出与指定笔记标题/内容相近的笔记，报告标题重叠词与正文命中关键词；是否重复、是否矛盾由你结合正文判断。用户说「有没有重复的笔记 / 这篇和哪篇重复 / 检查矛盾」时调用；没有指定笔记时传 keyword 按关键词找相近笔记。',
+        'parameters': {'type': 'object', 'properties': {
+            'note_id': {'type': 'integer', 'description': '笔记数字 ID'},
+            'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
+            'keyword': {'type': 'string', 'description': '关键词（没有指定笔记时用它找相近笔记）'},
+        }},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'organize_by_topic',
+        'description': '按主题整理：按主题检索相关笔记，按文件夹/分类分组列出。用户说「把关于 XX 的笔记整理一下 / XX 主题都有哪些笔记」时调用。',
+        'parameters': {'type': 'object', 'properties': {
+            'topic': {'type': 'string', 'description': '主题，如「三角函数」'},
+        }, 'required': ['topic']},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'draft_note',
+        'description': '写草稿：按主题/要求生成一篇 Markdown 笔记草稿。有 note_id 时把草稿存进该笔记的编辑草稿（走 save_draft 同一机制，用户到编辑器确认后才生效，不直接改正式笔记）；没有 note_id 时只返回草稿正文，由你展示给用户确认，不要直接建笔记。',
+        'parameters': {'type': 'object', 'properties': {
+            'note_id': {'type': 'integer', 'description': '要写入草稿的笔记数字 ID（可选；有则存草稿，无则只生成正文）'},
+            'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
+            'topic': {'type': 'string', 'description': '草稿主题，如「三角函数诱导公式」'},
+            'title': {'type': 'string', 'description': '草稿标题（可选）'},
+            'instructions': {'type': 'string', 'description': '对草稿的具体要求（可选）'},
+            'content': {'type': 'string', 'description': '已写好的草稿正文（可选；传了就直接存草稿，不再调用模型生成）'},
+        }},
     }},
     {'type': 'function', 'function': {
         'name': 'navigate',
@@ -83,7 +430,7 @@ AI_TOOLS = [
     }},
     {'type': 'function', 'function': {
         'name': 'new_note',
-        'description': '新建一篇笔记并打开编辑器。用户要求「新建笔记 / 帮我写一篇新笔记 / 在某分类下写一篇笔记」时调用；content 可传预填内容，title 可传标题，type 可传分类（用户指定分类时）。',
+        'description': '新建一篇笔记并打开编辑器。仅当用户明确要求「新建笔记 / 帮我写一篇新笔记 / 存成笔记 / 保存一下」时才调用；用户没说要保存时绝对不要调用（只把内容展示在对话里并询问是否保存）。content 可传预填内容，title 可传标题，type 可传分类（用户指定分类时）。标题永远不要用「AI笔记」，优先用内容里的标题。',
         'parameters': {'type': 'object', 'properties': {
             'title': {'type': 'string', 'description': '笔记标题（可选）'},
             'content': {'type': 'string', 'description': '预填内容（Markdown，可选）'},
@@ -133,30 +480,56 @@ def to_public_path(to, user):
         return '/' + m.group(1) + '/' + r['public_id']
     return to or '/'
 
-def run_ai_tool(name, args, user):
+# ── 新建笔记门禁（2026-12-01 紧急修复）：模型工具只有在用户当前这条消息明确要求
+# 保存/建笔记时才能新建笔记。只靠系统提示词拦不住模型自己决定建笔记，所以在服务端硬门禁。
+_NEW_NOTE_INTENT = re.compile(
+    r'(存成笔记|保存为笔记|存为笔记|保存成笔记|另存为笔记|新建笔记|创建笔记|新建一篇笔记|创建一篇笔记|新建一篇.*笔记|创建一篇.*笔记|新建一个.*笔记|'
+    r'写成笔记|写一篇笔记|写篇笔记|写一篇.*笔记|整理成笔记|做成笔记|记成笔记|'
+    r'保存这篇|保存这个|保存这份|保存这段|存这篇|存这个|存这份|存这段|'
+    r'保存一下|存一下|帮我存|帮我保存|保存到笔记|存到笔记|保存到我的笔记)')
+# 永远不许作为新建笔记标题的无意义名字（模型传了也当作没传，从内容里重新取）
+_BAD_NEW_NOTE_TITLES = {'AI笔记', 'AI 笔记', 'AI笔记草稿', '新笔记', '无标题', '未命名', '新建笔记'}
+
+def user_wants_new_note(question):
+    """用户当前这条消息是否明确要求新建/保存成笔记。只看当前消息，不看历史；
+    拿不准的一律返回 False（门禁默认拒绝，模型转而询问用户是否保存）。"""
+    return bool(_NEW_NOTE_INTENT.search(str(question or '')))
+
+def _resolve_new_note_title(args, source_title=''):
+    """新建笔记标题兜底：模型传的明确标题 > 内容里的 # 标题 > 来源笔记标题 > 内容首句 > '新笔记'。
+    永远不产出 'AI笔记'：模型传了 'AI笔记'/空标题都当作没传。"""
+    title = str(args.get('title') or '').strip()
+    if title and title not in _BAD_NEW_NOTE_TITLES:
+        return title
+    content = str(args.get('content') or '')
+    for line in content.splitlines():
+        s = line.strip()
+        if s.startswith('#'):
+            t = s.lstrip('#').strip()
+            if t and t not in _BAD_NEW_NOTE_TITLES:
+                return t[:60]
+    st = str(source_title or '').strip()
+    if st and st not in _BAD_NEW_NOTE_TITLES:
+        return st[:60]
+    for line in content.splitlines():
+        s = line.strip()
+        if not s or s.startswith('```'):
+            continue
+        s = re.sub(r'^(#{1,6}\s*|\d+[.、]\s*|[-*•]\s+|>+\s*)', '', s)
+        s = s.strip('*`_ ').strip()
+        if s and s not in _BAD_NEW_NOTE_TITLES:
+            return s[:30]
+    return '新笔记'
+
+def run_ai_tool(name, args, user, allow_new_note=False):
     """执行 AI 工具调用，返回 (结果文本, changed)。changed=True 表示笔记/草稿有变化，前端需刷新。"""
     try:
         if name == 'read_note':
-            nid = args.get('note_id')
-            pid = str(args.get('public_id') or args.get('id') or '')
-            conn = get_conn()
-            try:
-                with conn.cursor() as cur:
-                    r = None
-                    if nid:
-                        try:
-                            cur.execute("SELECT id, title, content FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (int(nid), user['id']))
-                            r = cur.fetchone()
-                        except (TypeError, ValueError):
-                            pass
-                    if not r and pid:
-                        cur.execute("SELECT id, title, content FROM docs WHERE public_id=%s AND (visibility='public' OR user_id=%s)", (pid, user['id']))
-                        r = cur.fetchone()
-            finally:
-                conn.close()
-            if not r:
+            row = _resolve_note_row(user, args)
+            if not row:
                 return '找不到该笔记（不存在或无权限）', False
-            return f"《{r['title']}》全文（Markdown 源码）：\n{r['content']}", False
+            img_txt = _describe_note_images(row)
+            return f"《{row['title']}》全文（Markdown 源码）：\n{row['content']}" + (f"\n\n{img_txt}" if img_txt else ''), False
         if name == 'save_draft':
             nid = int(args.get('note_id') or 0)
             content = str(args.get('content') or '')
@@ -193,28 +566,240 @@ def run_ai_tool(name, args, user):
             # 把 id/slug 路径统一转成 public_id，保证对外 URL 不暴露明文
             return '已通知前端跳转到 ' + to_public_path(str(args.get('to') or '/'), user), False
         if name == 'search_note':
-            # 按标题搜索笔记（可见范围内），返回 public_id + 标题列表供 AI 用 navigate 跳转
+            # 全文检索（标题+正文）：先 MATCH，无索引/无命中回退 LIKE
             keyword = str(args.get('keyword') or '').strip()
             if not keyword:
                 return '请输入搜索关键词', False
+            ensure_fulltext_indexes()
             conn = get_conn()
             try:
                 with conn.cursor() as cur:
+                    rows = _fulltext_search_rows(cur, user['id'], keyword, 10)
+                    if rows is None:
+                        rows = _like_search_rows(cur, user['id'], [keyword], 10)
+            finally:
+                conn.close()
+            if not rows:
+                return f'没有找到与「{keyword}」相关的笔记', False
+            lines = [f"数字ID={r['id']}，public_id={r['public_id']}，《{r['title']}》（{r['type']}）" for r in rows]
+            return '全文检索到的笔记（标题/正文命中，read_note 用「数字ID」，navigate 跳转用 /notes/{public_id}）：\n' + '\n'.join(lines), False
+        if name == 'list_notes':
+            # 按文件夹列笔记（只列自己的），分页遍历
+            try:
+                page = max(1, int(args.get('page') or 1))
+                size = min(50, max(1, int(args.get('size') or 20)))
+            except (TypeError, ValueError):
+                return 'page/size 须为数字', False
+            folder_name_arg = str(args.get('folder_name') or '').strip()
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    fid = None
+                    fname = ''
+                    if args.get('folder_id') is not None:
+                        try:
+                            fid_want = int(args.get('folder_id'))
+                        except (TypeError, ValueError):
+                            return 'folder_id 须为数字', False
+                        cur.execute("SELECT id, name FROM folders WHERE id=%s AND user_id=%s", (fid_want, user['id']))
+                        f = cur.fetchone()
+                        if not f:
+                            return '找不到该文件夹（不存在或不是你的文件夹）', False
+                        fid, fname = f['id'], f['name']
+                    elif folder_name_arg:
+                        cur.execute("SELECT id, name FROM folders WHERE user_id=%s AND name=%s LIMIT 1", (user['id'], folder_name_arg))
+                        f = cur.fetchone()
+                        if not f:
+                            cur.execute("SELECT id, name FROM folders WHERE user_id=%s AND name LIKE %s LIMIT 1", (user['id'], '%' + folder_name_arg + '%'))
+                            f = cur.fetchone()
+                        if not f:
+                            return f'找不到名为「{folder_name_arg}」的文件夹', False
+                        fid, fname = f['id'], f['name']
+                    where = "d.user_id=%s"
+                    params = [user['id']]
+                    if fid:
+                        where += " AND d.folder_id=%s"
+                        params.append(fid)
+                    cur.execute(f"SELECT COUNT(*) AS c FROM docs d WHERE {where}", params)
+                    total = (cur.fetchone() or {}).get('c') or 0
                     cur.execute(
-                        "SELECT id, title, type, public_id FROM docs "
-                        "WHERE (visibility='public' OR user_id=%s) AND title LIKE %s "
-                        "ORDER BY updated_at DESC LIMIT 10",
-                        (user['id'], '%' + keyword + '%'))
+                        "SELECT d.id, d.title, d.type, d.public_id, d.updated_at, f.name AS folder_name FROM docs d "
+                        "LEFT JOIN folders f ON f.id=d.folder_id "
+                        f"WHERE {where} ORDER BY d.updated_at DESC LIMIT %s OFFSET %s",
+                        params + [size, (page - 1) * size])
                     rows = cur.fetchall()
             finally:
                 conn.close()
             if not rows:
-                return f'没有找到标题包含「{keyword}」的笔记', False
-            lines = [f"数字ID={r['id']}，public_id={r['public_id']}，《{r['title']}》（{r['type']}）" for r in rows]
-            return '按标题搜索到的笔记（read_note 用「数字ID」，navigate 跳转用 /notes/{public_id}）：\n' + '\n'.join(lines), False
+                return f"文件夹「{fname or '全部笔记'}」共 {total} 篇，第 {page} 页没有笔记", False
+            lines = [f"数字ID={r['id']}，public_id={r['public_id']}，《{r['title']}》（{r['type']}，{(r.get('folder_name') or '未分类')}，{r['updated_at']}）" for r in rows]
+            return f"文件夹「{fname or '全部笔记'}」共 {total} 篇（第 {page} 页，每页 {size} 条）：\n" + '\n'.join(lines), False
+        if name in ('library_stats', 'count_notes'):
+            # 笔记库统计：总数、公开/私密、近 7 天新增、按文件夹、按分类
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s", (user['id'],))
+                    total = (cur.fetchone() or {}).get('c') or 0
+                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND visibility='public'", (user['id'],))
+                    pub = (cur.fetchone() or {}).get('c') or 0
+                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", (user['id'],))
+                    last7 = (cur.fetchone() or {}).get('c') or 0
+                    cur.execute("SELECT COALESCE(f.name,'未分类') AS name, COUNT(*) AS c FROM docs d LEFT JOIN folders f ON f.id=d.folder_id WHERE d.user_id=%s GROUP BY f.name ORDER BY c DESC", (user['id'],))
+                    by_folder = cur.fetchall()
+                    cur.execute("SELECT type, COUNT(*) AS c FROM docs WHERE user_id=%s GROUP BY type ORDER BY c DESC", (user['id'],))
+                    by_type = cur.fetchall()
+            finally:
+                conn.close()
+            if name == 'count_notes':
+                return f"你一共写了 {total} 篇笔记，其中公开 {pub} 篇、私密 {total - pub} 篇，近 7 天新增 {last7} 篇。", False
+            parts = [f"你一共写了 {total} 篇笔记，其中公开 {pub} 篇、私密 {total - pub} 篇，近 7 天新增 {last7} 篇。"]
+            if by_folder:
+                parts.append("按文件夹：" + "、".join(f"{r['name']} {r['c']} 篇" for r in by_folder))
+            if by_type:
+                parts.append("按分类：" + "、".join(f"{r['type']} {r['c']} 篇" for r in by_type))
+            return "\n".join(parts), False
+        if name in ('summarize_note', 'outline_note', 'quiz_note'):
+            row = _resolve_note_row(user, args)
+            if not row:
+                return '找不到该笔记（不存在或无权限）', False
+            if name == 'summarize_note':
+                focus = str(args.get('focus') or '').strip()
+                txt, err = _call_deepseek_text(
+                    '你是「知屿」知识库的 AI 助手，擅长提炼笔记要点。只根据提供的笔记内容总结，不编造没有的内容。公式用 LaTeX 源码（$...$）。',
+                    f"请总结下面这篇笔记的要点（条列，简洁）：\n\n《{row['title']}》\n{row['content'][:20000]}" + (f"\n\n重点关注：{focus}" if focus else ''))
+                if err:
+                    return f"总结失败：{err}", False
+                return f"《{row['title']}》摘要：\n{txt}", False
+            if name == 'outline_note':
+                txt, err = _call_deepseek_text(
+                    '你是「知屿」知识库的 AI 助手，擅长梳理文章结构。只根据提供的笔记内容提纲，不编造没有的章节。',
+                    f"请给下面这篇笔记列一个层级提纲（## / ### 结构，简洁）：\n\n《{row['title']}》\n{row['content'][:20000]}")
+                if err:
+                    return f"提纲失败：{err}", False
+                return f"《{row['title']}》提纲：\n{txt}", False
+            try:
+                count = min(10, max(1, int(args.get('count') or 5)))
+            except (TypeError, ValueError):
+                count = 5
+            txt, err = _call_deepseek_text(
+                '你是「知屿」知识库的 AI 助手，擅长按笔记内容出题。出题紧扣笔记原文，不编造笔记没有的知识点；题后附答案与解析。',
+                f"请根据下面这篇笔记出 {count} 道题（选择题/填空/简答混合，覆盖要点），每道题后附答案与一句话解析：\n\n《{row['title']}》\n{row['content'][:20000]}",
+                temperature=0.7)
+            if err:
+                return f"出题失败：{err}", False
+            return f"《{row['title']}》练习题（{count} 道）：\n{txt}", False
+        if name == 'find_duplicates':
+            row = _resolve_note_row(user, args) if (args.get('note_id') or args.get('public_id')) else None
+            if (args.get('note_id') or args.get('public_id')) and not row:
+                return '找不到该笔记（不存在或无权限）', False
+            keyword = str(args.get('keyword') or '').strip()
+            if not row and not keyword:
+                return '请提供 note_id/public_id 或 keyword', False
+            probe = keyword or row['title']
+            words = [w for w in re.findall(r'[\u4e00-\u9fa5]{2,6}|[A-Za-z]{3,}', probe)][:8]
+            if row:
+                words += [w for w in re.findall(r'[\u4e00-\u9fa5]{2,6}|[A-Za-z]{3,}', (row['content'] or '')[:2000])][:4]
+            seen = set()
+            words = [w for w in words if not (w in seen or seen.add(w))]
+            if not words:
+                return '无法从标题/内容提取关键词', False
+            ensure_fulltext_indexes()
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    rows = _fulltext_search_rows(cur, user['id'], ' '.join(words), 10)
+                    if rows is None:
+                        rows = _like_search_rows(cur, user['id'], words, 10)
+            finally:
+                conn.close()
+            cands = [r for r in rows if not row or r['id'] != row['id']]
+            scored = []
+            overlap_terms = list(words)
+            for _w in words:
+                if len(_w) >= 3:
+                    overlap_terms += [_w[i:i + 2] for i in range(len(_w) - 1)]
+            for r in cands:
+                overlap = [w for w in overlap_terms if w in (r['title'] or '') or w in (r['content'] or '')]
+                if overlap:
+                    scored.append((len(overlap), r, overlap))
+            scored.sort(key=lambda x: -x[0])
+            if not scored:
+                return '没有找到内容相近的笔记', False
+            lines = []
+            for _n, r, overlap in scored[:5]:
+                lines.append(f"数字ID={r['id']}，public_id={r['public_id']}，《{r['title']}》（{r['type']}）——重叠关键词：{'、'.join(overlap) or '无'}")
+            head = f"与《{row['title']}》" if row else f"与「{keyword}」"
+            return head + '内容相近的笔记（请结合正文判断是否重复/矛盾）：\n' + '\n'.join(lines), False
+        if name == 'organize_by_topic':
+            topic = str(args.get('topic') or '').strip()
+            if not topic:
+                return '请提供主题（topic）', False
+            ensure_fulltext_indexes()
+            words = [w for w in re.findall(r'[\u4e00-\u9fa5]{2,6}|[A-Za-z]{3,}', topic)][:8] or [topic]
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    rows = _fulltext_search_rows(cur, user['id'], ' '.join(words), 30)
+                    if rows is None:
+                        rows = _like_search_rows(cur, user['id'], words, 30)
+                    cur.execute("SELECT id, name FROM folders WHERE user_id=%s", (user['id'],))
+                    folder_names = {f['id']: f['name'] for f in cur.fetchall()}
+            finally:
+                conn.close()
+            if not rows:
+                return f'没有找到与「{topic}」相关的笔记', False
+            groups = {}
+            for r in rows:
+                key = (folder_names.get(r.get('folder_id')) or '未分类') + ' / ' + (r['type'] or '未分类')
+                groups.setdefault(key, []).append(r)
+            parts = [f"主题「{topic}」相关笔记共 {len(rows)} 篇："]
+            for g, rs in groups.items():
+                parts.append(f"【{g}】（{len(rs)} 篇）")
+                parts += [f"  数字ID={r['id']}，public_id={r['public_id']}，《{r['title']}》" for r in rs]
+            return '\n'.join(parts), False
+        if name == 'draft_note':
+            topic = str(args.get('topic') or '').strip()
+            title = str(args.get('title') or '').strip()
+            content = str(args.get('content') or '').strip()
+            row = _resolve_note_row(user, args) if (args.get('note_id') or args.get('public_id')) else None
+            if (args.get('note_id') or args.get('public_id')) and not row:
+                return '找不到该笔记（不存在或无权限）', False
+            if not content:
+                if not topic and not row:
+                    return '请提供主题（topic）或要改写的笔记', False
+                instr = str(args.get('instructions') or '').strip()
+                base = f"《{row['title']}》\n{row['content'][:20000]}" if row else ''
+                txt, err = _call_deepseek_text(
+                    '你是「知屿」知识库的 AI 助手，帮用户写 Markdown 笔记草稿。结构清晰（## 小节标题、要点列表），数学公式用 LaTeX 源码（$...$ 行内、$$...$$ 独立），只输出笔记正文，不要客套话。',
+                    (f"参考笔记：\n{base}\n\n" if base else '') + f"请写一篇笔记草稿，主题：{topic or row['title']}。" + (f"\n要求：{instr}" if instr else '') + (f"\n标题：{title}" if title else ''))
+                if err:
+                    return f"写草稿失败：{err}", False
+                content = txt
+            if row:
+                # 走现有 save_draft 机制：只存草稿，用户到编辑器确认后才生效，不直接改正式笔记
+                if row['user_id'] != user['id']:
+                    return '只能给自己的笔记写草稿', False
+                conn = get_conn()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("INSERT INTO doc_drafts (doc_id, content) VALUES (%s, %s) ON DUPLICATE KEY UPDATE content=VALUES(content)", (row['id'], content))
+                    conn.commit()
+                finally:
+                    conn.close()
+                return f"草稿已保存到《{row['title']}》，用户可在编辑器里看到并确认", True
+            # 无 note_id：不直接建笔记，把草稿正文返回给模型展示给用户确认（或由 new_note 预填打开编辑器）
+            return f"草稿已生成（尚未保存，请让用户确认后再由 new_note 建笔记或自行保存）：\n{content}", False
         if name == 'new_note':
+            # 门禁：只有用户当前消息明确要求保存/建笔记时（allow_new_note）才放行；
+            # 否则拒绝这次工具调用，让模型把内容展示给用户并询问是否保存，不要自己建。
+            if not allow_new_note:
+                return ('用户没有明确要求创建新笔记，不能直接新建笔记。'
+                        '请把内容直接展示给用户，并询问是否需要存成笔记；'
+                        '只有用户明确说存成笔记/新建笔记（或点了「存为笔记」）时，才能调用 new_note。', False)
             # 前端动作：由 sse_gen 转发 action 事件给前端打开新建笔记编辑器
-            return '已通知前端打开新建笔记编辑器', False
+            _t = _resolve_new_note_title(args)
+            return f'已通知前端打开新建笔记编辑器（标题：《{_t}》）', False
         if name == 'send_message':
             to = str(args.get('to') or '').strip()
             content = str(args.get('content') or '').strip()
@@ -248,12 +833,23 @@ def tool_label(name, args, result=''):
         return '《' + (m.group(1) if m else str(args.get('note_id') or args.get('public_id') or '')) + '》'
     if name == 'search_note':
         return '「' + str(args.get('keyword') or '') + '」'
+    if name == 'list_notes':
+        return '「' + str(args.get('folder_name') or args.get('folder_id') or '全部笔记') + '」'
+    if name in ('library_stats', 'count_notes'):
+        return '统计'
+    if name in ('summarize_note', 'outline_note', 'quiz_note', 'find_duplicates', 'organize_by_topic', 'draft_note'):
+        prefix = {'summarize_note': '摘要', 'outline_note': '提纲', 'quiz_note': '出题',
+                  'find_duplicates': '查重', 'organize_by_topic': '整理', 'draft_note': '草稿'}[name]
+        m = re.search(r'《(.+?)》', result or '')
+        if m:
+            return prefix + '《' + m.group(1) + '》'
+        return prefix + '「' + str(args.get('topic') or args.get('keyword') or '') + '」'
     if name in ('save_draft', 'write_note'):
         return '《当前笔记》'
     if name == 'navigate':
         return str(args.get('to') or '')
     if name == 'new_note':
-        return '《' + str(args.get('title') or '新笔记') + '》'
+        return '《' + _resolve_new_note_title(args) + '》'
     if name == 'send_message':
         return str(args.get('to') or '')
     return ''
@@ -330,10 +926,14 @@ def log_ai_chat(user, page, note_id, question, system_prompt, answer, reasoning,
 def ai_chat(user=None):
     if not DEEPSEEK_API_KEY:
         return jsonify({'error': 'AI 服务未配置'}), 503
-    data = request.get_json(silent=True) or {}
+    data, images = _parse_chat_request()
     question = (data.get('question') or '').strip()
+    if images and not question:
+        question = '请描述这张图片的内容'
     if not question or len(question) > 500:
         return jsonify({'error': '问题需在 1-500 字内'}), 400
+    # 新建笔记门禁：只有用户当前这条消息明确要求保存/建笔记时，才放行 new_note 工具调用与前端新建动作
+    allow_new_note = user_wants_new_note(question)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -345,9 +945,22 @@ def ai_chat(user=None):
     quota = FREE_AI_QUOTA + (u['ai_quota_bonus'] if u else 0)
     if used >= quota:
         return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换', 'used': used, 'quota': quota}), 402
+    # 长期记忆（第 5 项）：ai_memory.py 由另一工人提供 get_user_memory(conn, user_id) -> dict；
+    # 导入失败 / 表不存在 / 读取异常都当记忆为空，不影响对话。
+    memory_txt = ''
+    try:
+        from ai_memory import get_user_memory
+        _mconn = get_conn()
+        try:
+            memory_txt = _format_user_memory(get_user_memory(_mconn, user['id']))
+        finally:
+            _mconn.close()
+    except Exception:
+        memory_txt = ''
     # 检索相关笔记（支持指定笔记全文：note_id / 编辑页未保存草稿：draft_content）
     ctx = ai_search_context(user, question)
     note_ctx = ''
+    note_row = None
     # 当前笔记全文上限：模型窗口 100w token，10 万字符（约 3-4 万 token）足够容纳绝大多数长笔记
     NOTE_CTX_MAX = 100000
     if data.get('draft_content'):
@@ -358,11 +971,12 @@ def ai_chat(user=None):
             conn2 = get_conn()
             try:
                 with conn2.cursor() as cur:
-                    cur.execute("SELECT id, title, content FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (nid, user['id']))
+                    cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (nid, user['id']))
                     nr = cur.fetchone()
             finally:
                 conn2.close()
             if nr:
+                note_row = nr
                 note_ctx = f"【用户正在阅读的笔记《{nr['title']}》（ID: {nr['id']}）全文】\n{nr['content'][:NOTE_CTX_MAX]}"
         except Exception:
             pass
@@ -373,14 +987,28 @@ def ai_chat(user=None):
             conn2 = get_conn()
             try:
                 with conn2.cursor() as cur:
-                    cur.execute("SELECT id, title, content FROM docs WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s)", (key, key, key, user['id']))
+                    cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s)", (key, key, key, user['id']))
                     nr = cur.fetchone()
             finally:
                 conn2.close()
             if nr:
+                note_row = nr
                 note_ctx = f"【用户正在阅读的笔记《{nr['title']}》（ID: {nr['id']}）全文】\n{nr['content'][:NOTE_CTX_MAX]}"
         except Exception:
             pass
+    # 当前笔记带图片时：把图走视觉模型后的描述也放进上下文，让 AI 能看懂笔记里的图
+    if note_row:
+        _note_img_txt = _describe_note_images(note_row)
+        if _note_img_txt:
+            note_ctx += f"\n\n{_note_img_txt}"
+    # 用户上传的图片：视觉模型先识别成文字，再喂给主模型（主模型走 Responses API，不直接收图）
+    image_ctx = ''
+    if images:
+        _descs = []
+        for _i, _du in enumerate(images, 1):
+            _d = _describe_image(_du)
+            _descs.append(f"第{_i}张图：{_d}" if _d else f"第{_i}张图：（无法识别）")
+        image_ctx = "【用户上传的图片（视觉模型 deepseek-chat 识别结果）】\n" + "\n".join(_descs)
     # 页面感知：告诉 AI 用户当前在哪个页面，从而给出对应的动作指引
     page = (data.get('page') or '').strip()
     page_hint = ''
@@ -413,7 +1041,8 @@ def ai_chat(user=None):
                      "若用户要求修改/设置笔记标题（如『标题改成 xxx』『把标题改为…』），末尾单独一行【知屿标题：新标题】声明（新标题写在冒号后），与【知屿操作】声明行并列。"
                      "回答与笔记无关的问题时，末尾单独一行【知屿操作：回答】。声明行不要附带任何其他文字。")
     system = ("你是「知屿」知识库的 AI 助手。用户问「你是什么模型」时回答「知屿 AI 助手」，不暴露底层模型名、不自称其他厂商模型。"
-              "你拥有站内工具：navigate（跳转页面）、search_note（按标题搜笔记拿 ID）、new_note（新建笔记）、send_message（发私信）；阅览室场景还有 read_note / save_draft / write_note。"
+              "你拥有站内工具：navigate（跳转页面）、search_note（全文检索标题+正文拿 ID）、new_note（新建笔记）、send_message（发私信）；阅览室场景还有 read_note / save_draft / write_note；"
+              "还有 list_notes（按文件夹列笔记，可分页遍历指定范围）、library_stats / count_notes（笔记总数、按文件夹/分类统计、近 7 天新增）、summarize_note（摘要）、outline_note（提纲）、quiz_note（出题）、find_duplicates（找重复/矛盾）、organize_by_topic（按主题整理）、draft_note（写草稿，只存草稿、用户确认后才生效）。"
               "所有修改笔记的操作（save_draft / write_note）都只存草稿、不直接改正式笔记，用户会在编辑器红绿 diff 确认后才保存；用户提出这类请求必须调用工具完成，不要只说「我无法操作」。"
               "用户只给标题要打开笔记时：先 search_note 搜到 ID 再 navigate，不要反问用户要 ID；搜不到才说明。"
               "优先用【知识库相关笔记】的片段回答；片段没有相关信息就用自己的知识回答并说明。回答简洁有条理。"
@@ -428,6 +1057,13 @@ def ai_chat(user=None):
               "问题涉及实时/最新信息（新闻、天气、赛事、股票、最新政策、版本更新等）时，先 web_search 联网搜索再回答，简要标注来源，不编造链接。"
               "当用户提到你不确定的名词、方法或编号（如「张宇121-1、123-2大法」）时，必须先 web_search 搜索确认后再写，禁止凭记忆猜测或编造。")
     system += "调用工具时静默执行，不要先输出计划文字（如「我先读取」「让我搜索一下」）；工具返回结果后必须立刻给出最终回答，禁止停在「我先…」然后什么都不输出。"
+    system += ("用户问「我写了多少笔记」「某文件夹里有什么」时，必须调用 library_stats / list_notes 拿真实数字再回答，禁止凭印象编数字。"
+               "用户让总结/提纲/出题时，先 search_note 找到笔记（只给标题时），再调对应的 summarize_note / outline_note / quiz_note 工具，用工具返回的结果回答。"
+               "用户让写草稿时调 draft_note：有 note_id 就存草稿等用户确认；没有 note_id 就把生成的草稿展示给用户确认，不要直接建笔记。"
+               "新建笔记铁律：没有用户明确要求时，绝对不要调用 new_note 创建新笔记。总结/提纲/出题/写草稿都只把结果展示在对话里；只有用户明确说「存成笔记/新建笔记/保存一下」（或点了「存为笔记」）时，才调用 new_note；不确定要不要保存时，先问用户，不要自己建。标题永远不要用「AI笔记」：优先用内容里的标题，其次用来源笔记的标题，实在没有就用内容首句。"
+               "用户上传了图片时，【用户上传的图片】里已有视觉模型的识别结果，直接据此回答，不要说你看不到图。")
+    if memory_txt:
+        system += "\n\n【用户的长期记忆】\n" + memory_txt + "\n回答时按这里的偏好、风格和学习进度来，不要重复问已知的信息。"
     if page_hint:
         system += "\n\n" + page_hint
     history = data.get('history') or []
@@ -439,7 +1075,7 @@ def ai_chat(user=None):
             parts.append(f"{role}：{str(h.get('content', ''))[:500]}")
         history_txt = "对话历史：\n" + "\n".join(parts) + "\n\n"
     user_msg = history_txt + f"知识库相关笔记：\n\n" + ("\n\n---\n\n".join(f"【{c['title']}】（{c['type']}）\n{c['snippet']}" for c in ctx) if ctx else "（未检索到相关笔记）") + \
-               (f"\n\n{note_ctx}" if note_ctx else "") + f"\n\n用户问题：{question}"
+               (f"\n\n{note_ctx}" if note_ctx else "") + (f"\n\n{image_ctx}" if image_ctx else "") + f"\n\n用户问题：{question}"
     # ai_chat 走 DeepSeek Responses API：deepseek-v4-flash + 服务端联网搜索 web_search + function 工具
     stream = bool(data.get('stream'))
     q_note_id = data.get('note_id')
@@ -552,7 +1188,7 @@ def ai_chat(user=None):
                         name = tc['name']
                         tool_names.append(name)
                         args = parse_tool_args(tc['arguments'])
-                        result, chg = run_ai_tool(name, args, user)
+                        result, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note)
                         if chg:
                             changed = True
                         input_items.append({'type': 'function_call_output', 'call_id': tc['call_id'], 'output': result})
@@ -561,8 +1197,8 @@ def ai_chat(user=None):
                         # 前端动作工具：把 action 事件推给前端执行（跳转 / 新建笔记）
                         if name == 'navigate':
                             yield f"data: {json.dumps({'action': {'type': 'navigate', 'to': str(args.get('to') or '/')}}, ensure_ascii=False)}\n\n"
-                        elif name == 'new_note':
-                            yield f"data: {json.dumps({'action': {'type': 'new_note', 'title': str(args.get('title') or ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')}}, ensure_ascii=False)}\n\n"
+                        elif name == 'new_note' and allow_new_note:
+                            yield f"data: {json.dumps({'action': {'type': 'new_note', 'title': _resolve_new_note_title(args, note_row['title'] if note_row else ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')}}, ensure_ascii=False)}\n\n"
                 else:
                     yield f"data: {json.dumps({'done': True, 'changed': changed, 'incomplete': truncated, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]}, ensure_ascii=False)}\n\n"
             except urllib.error.HTTPError as e:
@@ -641,14 +1277,14 @@ def ai_chat(user=None):
             name = tc['name']
             names.append(name)
             args = parse_tool_args(tc['arguments'])
-            res_txt, chg = run_ai_tool(name, args, user)
+            res_txt, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note)
             if chg:
                 changed = True
             input_items.append({'type': 'function_call_output', 'call_id': tc['call_id'], 'output': res_txt})
             if name == 'navigate':
                 actions.append({'type': 'navigate', 'to': str(args.get('to') or '/')})
-            elif name == 'new_note':
-                actions.append({'type': 'new_note', 'title': str(args.get('title') or ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')})
+            elif name == 'new_note' and allow_new_note:
+                actions.append({'type': 'new_note', 'title': _resolve_new_note_title(args, note_row['title'] if note_row else ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')})
         continue
     # 计数
     conn = get_conn()
