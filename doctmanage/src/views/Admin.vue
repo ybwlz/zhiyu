@@ -1,13 +1,11 @@
 <!-- 书房：私人工作台（不是书架陈列）。
      布局：左栏文件夹筛选 + 主区「继续写 / 筛选后的笔记列表 / 收藏的句子 / 待复习」。
-     新建笔记：页头右上角铜色「+ 新建笔记」是本页唯一的入口（直达空白编辑器 /zhiyu/edit），
+     新建笔记：标题行右端铜色「+ 新建笔记」是本页新建的唯一主入口（直达空白编辑器 /zhiyu/edit），
      侧栏不再放全局新建按钮；文件夹在写完之后再定（编辑器不预选文件夹；归档用右键「移入文件夹」）。
-     导入文件：页头「导入文件」按钮（P2-22），Word/PDF/PPT/Excel/MD/TXT/HTML 解析为 Markdown 草稿。
+     导入文件 / AI 构建 / 上传：标题行下方一行小字按钮（P2-22），Word/PDF/PPT/Excel/MD/TXT/HTML 解析为 Markdown 草稿。
      左栏点文件夹只看该文件夹（全部笔记 / 未分类 / 各文件夹），文件夹右键可重命名/删除。 -->
 <template>
   <div class="study-page" :class="{ collapsed: sideCollapsed, 'side-open': sideOpen }">
-    <!-- 移动端：打开/关闭侧边栏抽屉（同一按钮切换，样式一致） -->
-    <button class="sb-open" :data-tip="sideOpen ? '关闭书房' : '打开书房'" @click="sideOpen = !sideOpen">{{ sideOpen ? '✕' : '☰' }}</button>
     <!-- 移动端抽屉遮罩，点击关闭 -->
     <div v-if="sideOpen" class="sb-mask" @click="sideOpen = false"></div>
     <!-- 左侧：文件夹导航 -->
@@ -18,6 +16,8 @@
           <button class="side-toggle" data-tip="收起左侧栏" @click="onSideToggle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
           </button>
+          <!-- 移动端抽屉内关闭按钮（仅 ≤860px 显示）：标题行里的 ☰ 打开抽屉后会被遮罩盖住，抽屉里要留一个 ✕ -->
+          <button class="side-close" type="button" aria-label="关闭书房" @click="sideOpen = false">✕</button>
         </div>
         <div class="side-nav">
           <div v-if="loading" class="side-empty">加载中…</div>
@@ -50,16 +50,19 @@
     <!-- 右侧主区：工作台 -->
     <main class="study-main">
       <div class="main-head">
-        <div class="head-titles">
+        <div class="head-row">
+          <!-- 移动端：打开文件夹抽屉（仅 ≤860px 显示，收在标题行里，不悬浮） -->
+          <button class="sb-open" :data-tip="sideOpen ? '关闭书房' : '打开书房'" @click="sideOpen = !sideOpen">{{ sideOpen ? '✕' : '☰' }}</button>
           <h2 class="main-title">我的书房</h2>
-          <span class="private-mark"><AppIcon name="lock" /> 仅你可见</span>
-        </div>
-        <p class="main-sub">共 {{ myNotes.length }} 篇 · {{ flatFolders.length }} 个文件夹</p>
-        <div class="top-actions">
           <button class="act-btn primary" @click="newNote"><span class="plus">+</span> 新建笔记</button>
-          <button class="act-btn" @click="importOpen = true"><AppIcon name="doc" /> 导入文件</button>
-          <button class="act-btn" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
-          <button class="act-btn" @click="uploadOpen = true"><AppIcon name="upload" /> 上传</button>
+        </div>
+        <div class="head-meta">
+          <span class="main-sub">共 {{ myNotes.length }} 篇 · {{ flatFolders.length }} 个文件夹</span>
+          <div class="mini-actions">
+            <button class="mini-act" @click="importOpen = true"><AppIcon name="doc" /> 导入文件</button>
+            <button class="mini-act" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
+            <button class="mini-act" @click="uploadOpen = true"><AppIcon name="upload" /> 上传</button>
+          </div>
         </div>
       </div>
 
@@ -1159,18 +1162,18 @@ export default {
 .rail-new-acts .modal-btn { padding: 7px 16px; font-size: 12.5px; }
 /* ── 主区 ── */
 .study-main { flex: 1; padding: 24px 56px 60px; min-width: 0; }
-.main-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 8px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
-.head-titles { display: flex; align-items: baseline; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.main-head { margin-bottom: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+/* 标题行：☰（仅手机）+ 标题 + 唯一主按钮「+ 新建笔记」 */
+.head-row { display: flex; align-items: center; gap: 10px; }
+.head-row .main-title { flex: 1 1 auto; min-width: 0; }
 .main-title { font-size: var(--title-md); font-weight: 800; color: var(--text1); margin: 0; font-family: var(--font-display); }
-.private-mark {
-  display: inline-flex; align-items: center; gap: 4px;
-  font-size: 12px; color: var(--text2);
-  border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px;
-  white-space: nowrap;
-}
-.private-mark .app-ic { width: 12px; height: 12px; }
-.main-sub { font-size: 12.5px; color: var(--text2); margin: 0; flex: 1 1 100%; order: 3; }
-.top-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+/* 标题行下方小字行：篇数统计（小灰字）+ 导入/AI构建/上传（一行小字按钮，不摞墙） */
+.head-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; flex-wrap: wrap; margin-top: 6px; }
+.main-sub { font-size: 12px; color: var(--text2); margin: 0; }
+.mini-actions { display: flex; align-items: center; gap: 14px; }
+.mini-act { border: none; background: transparent; color: var(--text2); font-size: 12.5px; padding: 4px 2px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.mini-act .app-ic { width: 13px; height: 13px; }
+.mini-act:hover { color: var(--brand-1); }
 .act-btn { padding: 9px 18px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; transition: all .2s; display: inline-flex; align-items: center; gap: 5px; }
 .act-btn .app-ic { width: 15px; height: 15px; }
 .act-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
@@ -1380,20 +1383,24 @@ html[data-theme="starlight"] .vis-select {
 .ctx-item.danger:hover { background: color-mix(in srgb, var(--danger, #e45) 12%, transparent); }
 .ai-preview { border: 1px solid var(--border); border-radius: 12px; padding: 14px; max-height: 300px; overflow-y: auto; background: var(--btn-bg); }
 .ai-gen { margin: 0; white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; color: var(--text1); font-family: inherit; }
-/* 移动端打开侧栏按钮（仅 ≤860px 显示） */
+/* 移动端文件夹抽屉开关：收在标题行里（仅 ≤860px 显示），不悬浮、不固定 */
 .sb-open {
   display: none;
-  position: fixed; left: 12px; top: 68px; z-index: 110;
-  width: 34px; height: 34px; border-radius: 10px;
+  flex-shrink: 0;
+  width: 36px; height: 36px; border-radius: 10px;
   align-items: center; justify-content: center;
-  border: 1px solid var(--border); background: var(--bg-soft);
-  color: var(--text2); font-size: 16px; cursor: pointer;
-  box-shadow: var(--shadow-1);
+  border: none; background: transparent;
+  color: var(--text1); font-size: 18px; cursor: pointer; padding: 0;
 }
 .sb-open:hover { color: var(--brand-1); }
+.sb-open:active { transform: scale(.92); }
+/* 抽屉内关闭按钮：标题行里的 ☰ 打开抽屉后会被遮罩盖住，抽屉里要留一个 ✕（仅手机） */
+.side-close { display: none; }
 
 @media (max-width: 860px) {
-  .study-page { grid-template-columns: 1fr; }
+  /* 全局顶栏已撤：页面顶边只留 16px（之前 64px 是给 52px 顶栏留的）；
+     抽屉也顶到安全区，不再从 52px 处开始 */
+  .study-page { grid-template-columns: 1fr; padding-top: 16px; --drawer-top: var(--sat); }
   .study-page.collapsed { grid-template-columns: 1fr; }
   /* 侧边栏变抽屉：默认滑出屏幕外，点 ☰ 打开；毛玻璃半透明 */
   .study-side {
@@ -1410,13 +1417,20 @@ html[data-theme="starlight"] .vis-select {
   .study-page.side-open .study-side { transform: translateX(0); }
   .side-toggle, .sb-rail { display: none; }
   .sb-mask { display: block; }
-  /* ☰ 按钮位置：60 导航 + 24 内容留白 */
-  .sb-open { display: flex; top: 86px; }
-  /* 抽屉打开时：同一颗按钮变成 ✕，移到遮罩区右上角（仍是同一套开关，不另设关闭按钮） */
-  .study-page.side-open .sb-open { left: auto; right: 12px; top: 68px; z-index: 130; }
+  /* ☰ 收在标题行里，不再悬浮 */
+  .sb-open { display: inline-flex; }
+  /* 抽屉打开时：标题行里的 ☰/✕ 藏起来，别透过毛玻璃抽屉露出来（抽屉里已有自己的 ✕） */
+  .study-page.side-open .sb-open { visibility: hidden; }
+  /* 抽屉内关闭按钮：标题行里的 ☰ 被遮罩盖住时用它关 */
+  .side-close {
+    display: inline-flex; flex-shrink: 0;
+    width: 32px; height: 32px; border-radius: 8px;
+    align-items: center; justify-content: center;
+    border: none; background: transparent;
+    color: var(--text2); font-size: 15px; cursor: pointer; padding: 0;
+  }
+  .side-close:hover { color: var(--brand-1); }
   .study-main { padding: 20px 16px 60px; }
-  .main-head { gap: 8px 12px; padding-left: 46px; /* 给左上角浮动的 ☰ 按钮让位，别盖住“我的书房” */ }
-  .top-actions { margin-left: 0; width: 100%; }
   .wb-bottom { grid-template-columns: 1fr; gap: 0; }
   .wb-bottom .wb-section { margin-bottom: 30px; }
   /* 手机上书格更密：3 本一行 */

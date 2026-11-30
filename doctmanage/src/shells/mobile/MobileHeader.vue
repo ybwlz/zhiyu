@@ -2,9 +2,9 @@
      官网层：品牌 + 登录/进入应用（不挂应用入口）
      应用层：AI + ✉️ 消息 + 🔔 通知（个人中心在底部「我的」） -->
 <template>
-  <!-- 手机软件式页面（五个主 tab：首页/阅览室/广场/消息/我）不挂固定顶栏：
+  <!-- 手机软件式页面（五个主 tab：首页/阅览室/广场/消息/我 + 书房）不挂固定顶栏：
        底栏已有全部入口（消息）、首页内容里有搜索+铃铛+头像+AI、消息页自带标题+搜索，
-       顶栏的消息图标去了消息页就是多余；官网层与应用子页保留顶栏。 -->
+       书房顶部留给自己的标题行；顶栏的消息图标去了消息页就是多余；官网层与应用子页保留顶栏。 -->
   <header v-if="headerVisible" ref="headerRoot" class="m-header" :class="{ 'is-app': isApp }">
     <div class="mh-left">
       <!-- 自己主页：汉堡在顶栏最左边，和 AI/消息/铃铛同一行；别的页没有 -->
@@ -79,10 +79,11 @@ const isOwnProfile = computed(() => {
   if (!k) return false
   return String(k) === String(auth.user.public_id || '') || String(k) === String(auth.user.id || '')
 })
-// 主 tab 页不渲染顶栏：首页 /zhiyu/learn、阅览室 /zhiyu/docs、广场 /zhiyu/notes、
-// 消息 /zhiyu/messages、我的 /zhiyu/user/*（含收藏/统计子页，底栏已把它们算进「我」）。
+// 主 tab 页 + 书房不渲染顶栏：首页 /zhiyu/learn、阅览室 /zhiyu/docs、广场 /zhiyu/notes、
+// 消息 /zhiyu/messages、我的 /zhiyu/user/*（含收藏/统计子页，底栏已把它们算进「我」）、
+// 书房 /zhiyu/admin（手机软件式工作台，顶部留给自己的标题行，不挂全局顶栏）。
 // 官网层（非 /zhiyu/ 路由）与应用子页（设置/好友/关注等）保留顶栏。
-const APP_TAB_PATHS = ['/zhiyu/learn', '/zhiyu/docs', '/zhiyu/notes', '/zhiyu/messages']
+const APP_TAB_PATHS = ['/zhiyu/learn', '/zhiyu/docs', '/zhiyu/notes', '/zhiyu/messages', '/zhiyu/admin']
 const isAppTab = computed(() => {
   if (!isAppLayer.value) return false
   if (APP_TAB_PATHS.includes(route.path)) return true
