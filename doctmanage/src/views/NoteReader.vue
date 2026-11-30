@@ -15,6 +15,7 @@ import { ChatLineSquare } from '@element-plus/icons-vue'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import ImageViewer from '@/components/ImageViewer.vue'
+import PdfPreview from '@/components/PdfPreview.vue'
 import DoodleBall from '@/components/DoodleBall.vue'
 import BookmarksPanel from '@/components/BookmarksPanel.vue'
 import { setupAnnotation, bindAnnotations, bindAnnGlobal } from '@/utils/annotation.js'
@@ -386,6 +387,14 @@ const rendered = computed(() => doc.value ? md.render(doc.value.content) : '')
 // 路由参数是对外 key（public_id），兼容旧数字 id 链接；数字 id 等拿到文档后从 doc 取
 const docKey = computed(() => route.params.key || route.params.id)
 const docId = computed(() => doc.value?.id || null)
+// 原文件预览（P2-23）：导入笔记（attachment 在 imports/ 下）且原文件是 PDF/Office 时可看
+const previewOpen = ref(false)
+const previewableExt = computed(() => {
+  const att = doc.value?.attachment || ''
+  if (!att.startsWith('imports/')) return ''
+  const ext = att.split('.').pop().toLowerCase()
+  return ['pdf', 'docx', 'pptx', 'xlsx', 'doc', 'ppt', 'xls'].includes(ext) ? ext : ''
+})
 
 // ── 阅读大纲 ──
 const outline = ref([])
@@ -1224,6 +1233,7 @@ const sendFriendReq = async () => {
 
         <div class="markdown-body reader-md" :style="mdStyle" v-html="rendered" @click="onContentClick" @error.capture="onContentImgError"></div>
         <ImageViewer :visible="viewerOpen" :url="viewerUrl" @close="viewerOpen = false" />
+        <PdfPreview v-if="previewOpen && doc" :doc-id="docId" :title="doc.title" @close="previewOpen = false" />
         <DoodleBall v-if="doc" target=".reader-card" :doc-id="docId" :is-mine="doc.user_id === auth.user?.id" />
 
         <!-- 互动条 -->
@@ -1237,6 +1247,7 @@ const sendFriendReq = async () => {
           <button class="act-btn" :class="{ on: interact.shared }" @click="share">↗ 转发</button>
           <button class="act-btn" @click="download"><AppIcon name="download" /> 下载 {{ doc.downloads_count }}</button>
           <a v-if="doc.attachment" class="act-btn att-link" :href="'/uploads/' + doc.attachment" target="_blank" rel="noopener"><AppIcon name="paperclip" /> 附件</a>
+          <button v-if="previewableExt" class="act-btn" @click="previewOpen = true"><AppIcon name="doc" /> 查看原文件</button>
           <button class="act-btn" :class="{ on: summaryOpen }" @click="aiSummary"><AppIcon name="bot" /> AI 总结</button>
         </div>
 
