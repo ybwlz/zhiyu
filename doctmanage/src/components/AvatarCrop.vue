@@ -168,6 +168,6 @@ export default {
 .crop-val { font-size: 12px; color: var(--text2); width: 44px; text-align: right; }
 .crop-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .crop-btn { padding: 8px 20px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13px; transition: all .2s; }
-.crop-btn.primary { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); }
+.crop-btn.primary { color: #fff; border-color: transparent; background: var(--brand-1); }
 .crop-btn:hover { opacity: .9; }
 </style>

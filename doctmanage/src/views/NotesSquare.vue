@@ -119,6 +119,21 @@
       </div>
     </section>
 
+    <!-- ── 平板降级：1024–1279px 右栏改为 feed 顶部吸顶横条（P1-28 + P1'-7，热门榜 + 社区数据，点卡进阅读器；吸顶在 52px 固定顶栏下方，不再沉底被无限滚动越推越下）── -->
+    <section v-if="hotNotes.length" class="sq-rail-strip">
+      <div class="strip-head">
+        <span class="strip-title"><AppIcon name="flame" /> 热门榜</span>
+        <span class="strip-stats">{{ comm.notes }} 篇笔记 · {{ comm.likes }} 次点赞 · {{ comm.comments }} 条评论 · {{ comm.downloads }} 次下载</span>
+      </div>
+      <div class="strip-scroll">
+        <button v-for="(n, i) in hotNotes" :key="n.id" type="button" class="strip-card" @click="openNote(n.public_id || n.id)">
+          <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
+          <span class="strip-card-title">{{ n.title }}</span>
+          <span class="strip-card-meta"><AppIcon name="heart" /> {{ n.likes_count || 0 }}</span>
+        </button>
+      </div>
+    </section>
+
     <!-- ── 信息流：加载中是骨架屏（像牛客/力扣那样先占位再出字），不是一句“加载中…” -->
     <div v-if="loading" class="feed" aria-hidden="true">
       <article v-for="i in 3" :key="'skel-' + i" class="feed-row skel-row">
@@ -238,20 +253,6 @@
       </aside>
     </div>
 
-    <!-- ── 平板降级：1024–1279px 右栏不再直接消失，改为底部横向卡片（P1-28）── -->
-    <section v-if="hotNotes.length" class="sq-rail-strip">
-      <div class="strip-head">
-        <span class="strip-title"><AppIcon name="flame" /> 热门榜</span>
-        <span class="strip-stats">{{ comm.notes }} 篇笔记 · {{ comm.likes }} 次点赞 · {{ comm.comments }} 条评论 · {{ comm.downloads }} 次下载</span>
-      </div>
-      <div class="strip-scroll">
-        <button v-for="(n, i) in hotNotes" :key="n.id" type="button" class="strip-card" @click="openNote(n.public_id || n.id)">
-          <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
-          <span class="strip-card-title">{{ n.title }}</span>
-          <span class="strip-card-meta"><AppIcon name="heart" /> {{ n.likes_count || 0 }}</span>
-        </button>
-      </div>
-    </section>
   </div>
 </template>
 
@@ -692,13 +693,15 @@ export default {
   .sq-right { display: none; }
 }
 
-/* ── 平板降级：1024–1279px 右栏改为底部横向卡片（P1-28，热门榜 + 社区数据，点卡进阅读器）── */
+/* ── 平板降级：1024–1279px 右栏改为 feed 顶部吸顶横条（P1-28，热门榜 + 社区数据，点卡进阅读器；P1'-7：吸顶在 52px 固定顶栏下方，不再沉底被无限滚动越推越下）── */
 .sq-rail-strip { display: none; }
 @media (min-width: 1024px) and (max-width: 1279px) {
   .sq-rail-strip {
     display: block;
-    margin-top: 28px; padding-top: 18px;
-    border-top: 1px solid var(--hairline, var(--border));
+    position: sticky; top: 52px; z-index: 15;
+    margin: 0 -20px 18px; padding: 12px 20px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--hairline, var(--border));
   }
   .strip-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
   .strip-title { font-family: var(--font-display); font-size: 14px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }

@@ -1258,7 +1258,7 @@ onUnmounted(() => {
 .bars { display: flex; align-items: flex-end; gap: 6px; height: 130px; }
 .bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .bar { width: 60%; max-width: 26px; min-height: 2px; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, var(--brand-1), var(--brand-2)); transition: height .3s; }
-.bar.note { background: linear-gradient(180deg, #22c55e, #16a34a); }
+.bar.note { background: var(--brand-1); }
 .bar-day { font-size: 10.5px; color: var(--text2); }
 .quick-list { display: flex; flex-direction: column; gap: 6px; }
 .quick-item { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text1); font-size: 13.5px; cursor: pointer; text-align: left; }

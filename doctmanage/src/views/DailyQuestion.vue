@@ -45,7 +45,14 @@
         <button type="button" @click="router.push('/login')">去登录</button>
       </div>
     </section>
-    <div v-else-if="!loading" class="empty big">今天还没有一问，稍后再来</div>
+    <EmptyState
+      v-else-if="!loading"
+      icon="help"
+      title="今天还没有一问"
+      text="管理员还没出今天的题，明天再来看看"
+      cta-text="去写笔记"
+      @cta="router.push('/zhiyu/edit')"
+    />
 
     <section v-if="feedback" class="fb-section">
       <h2 class="sec-title"><AppIcon name="check" /> {{ feedback.fresh ? '已提交' : '你的回答' }}</h2>
@@ -114,6 +121,7 @@ import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
+import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
 const auth = useAuthStore()

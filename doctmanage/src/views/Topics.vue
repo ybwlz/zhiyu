@@ -67,10 +67,14 @@
     </div>
 
     <div v-if="loading" class="empty">加载中…</div>
-    <div v-else-if="!items.length" class="empty big">
-      <p>还没有话题</p>
-      <button v-if="auth.isLogin" type="button" class="post-btn" @click="openCompose">发第一条</button>
-    </div>
+    <EmptyState
+      v-else-if="!items.length"
+      icon="chat"
+      title="还没有话题"
+      text="轻量讨论：提问、吐槽、分享方法，来发第一条吧"
+      :cta-text="auth.isLogin ? '发第一条' : ''"
+      @cta="openCompose"
+    />
 
     <div v-else class="feed">
       <article v-for="p in items" :key="p.id" class="post">
@@ -120,6 +124,7 @@ import { ElMessage } from 'element-plus'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
+import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
 const auth = useAuthStore()

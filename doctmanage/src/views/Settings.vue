@@ -137,7 +137,7 @@
 
     <!-- 退出登录：吸底固定栏，滚到哪都能点，不再藏在某个分组中间 -->
     <div class="set-logout-bar">
-      <button class="set-btn danger logout-btn" @click="doLogout">退出登录</button>
+      <button class="set-btn logout-btn" @click="doLogout">退出登录</button>
     </div>
 
     <!-- 修改 ID 弹窗 -->
@@ -504,7 +504,6 @@ export default {
 }
 .set-btn.primary { color: #fff; border-color: transparent; background: var(--brand-1); }
 .set-btn.ghost { padding: 8px 14px; font-size: 12.5px; }
-.set-btn.danger { color: #fff; border-color: transparent; background: #b3402e; }
 .set-btn:hover { transform: translateY(-1px); opacity: .92; }
 .set-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .set-switch {
@@ -559,7 +558,8 @@ export default {
   border-radius: 16px; padding: 12px 16px; margin-top: 4px;
   box-shadow: var(--shadow-1);
 }
-.logout-btn { width: 100%; padding: 11px 20px; font-size: 14.5px; }
+.logout-btn { width: 100%; padding: 11px 20px; font-size: 14.5px; background: transparent; color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.logout-btn:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .set-link { width: 100%; cursor: pointer; text-decoration: none; color: inherit; font-family: inherit; background: none; border: none; padding: 0; text-align: left; }
 .set-link:hover .set-row-title { color: var(--brand-1); }
 .set-chev { font-size: 16px; color: var(--text2); flex-shrink: 0; }

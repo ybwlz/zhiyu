@@ -7,7 +7,7 @@
         <div class="legal-head-main">
           <p class="st-kicker">{{ isTerms ? 'TERMS OF SERVICE · 服务条款' : 'PRIVACY POLICY · 隐私协议' }}</p>
           <h1 class="st-title"><span class="st-seal-xs" aria-hidden="true">屿</span>{{ isTerms ? '服务条款' : '隐私协议' }}</h1>
-          <p class="legal-meta">最后更新：2026-08-12 · 适用于知屿全部服务</p>
+          <p class="legal-meta">最后更新：<template v-if="updatedDate">{{ updatedDate }} · </template>适用于知屿全部服务</p>
         </div>
         <button class="legal-back" @click="pageBack">← BACK</button>
       </header>
@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { TERMS_SECTIONS, PRIVACY_SECTIONS } from '@/constants/legal.js'
 import '@/design/site.css'
@@ -35,6 +35,24 @@ const route = useRoute()
 const router = useRouter()
 const isTerms = computed(() => route.path === '/terms')
 const sections = computed(() => (isTerms.value ? TERMS_SECTIONS : PRIVACY_SECTIONS))
+// 条款日期与更新日志同批：读 /changelog.xml（由 scripts/gen-changelog-rss.mjs 从
+// Changelog.vue 生成）的 lastBuildDate，不再硬编码；读不到时退回当前页面的
+// lastModified（即本次构建/部署时间），再读不到就不显示日期。
+const updatedDate = ref('')
+const fmtDate = (d) => {
+  if (!d || Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+onMounted(async () => {
+  try {
+    const r = await fetch('/changelog.xml', { cache: 'no-store' })
+    if (r.ok) {
+      const m = (await r.text()).match(/<lastBuildDate>([^<]+)<\/lastBuildDate>/)
+      if (m) updatedDate.value = fmtDate(new Date(m[1]))
+    }
+  } catch { /* 忽略，走 fallback */ }
+  if (!updatedDate.value) updatedDate.value = fmtDate(new Date(document.lastModified))
+})
 // 与设置页同款返回：回上一页，无历史时回首页
 const pageBack = () => {
   if (window.history.length > 1) router.back()
