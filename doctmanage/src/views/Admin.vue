@@ -354,7 +354,7 @@
 
 <script>
 import api from '@/utils/api.js'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/toast.js'
 import { escapeHtml } from '@/utils/mdText.js'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import BookCover from '@/components/BookCover.vue'
@@ -636,10 +636,10 @@ export default {
       try {
         await api.patch('/folders/' + this.renameTarget.id, { name })
         this.renameOpen = false
-        ElMessage.success('已重命名')
+        toast.success('已重命名')
         await this.loadFolders()
       } catch (e) {
-        ElMessage.error(e.response?.data?.error || '重命名失败')
+        toast.error(e.response?.data?.error || '重命名失败')
       } finally { this.renaming = false }
     },
     askDeleteFolder() {
@@ -656,11 +656,11 @@ export default {
         await api.delete('/folders/' + this.folderDelTarget.id)
         this.folderDelOpen = false
         if (this.activeFolder === 'f' + this.folderDelTarget.id) this.activeFolder = 'all'
-        ElMessage.success('文件夹已删除')
+        toast.success('文件夹已删除')
         await this.loadFolders()
         await this.loadMyNotes()
       } catch (e) {
-        ElMessage.error(e.response?.data?.error || '删除失败')
+        toast.error(e.response?.data?.error || '删除失败')
       } finally { this.deletingFolder = false; this.folderDelTarget = null }
     },
     async loadMyNotes() {
@@ -688,9 +688,9 @@ export default {
         this.newFolderName = ''
         this.newFolderOpen = false
         await this.loadFolders()
-        ElMessage.success('文件夹已创建')
+        toast.success('文件夹已创建')
       } catch (e) {
-        ElMessage.error(e.response?.data?.error || '创建失败')
+        toast.error(e.response?.data?.error || '创建失败')
       } finally {
         this.creatingFolder = false
       }
@@ -737,20 +737,20 @@ export default {
       if (!this.sentenceTarget) return
       try {
         const r = await api.post('/sentence-favorites', { doc_id: this.sentenceTarget.id, sentence: s })
-        ElMessage.success(r.data && r.data.duplicated ? '这句已经收藏过了' : '已收藏')
+        toast.success(r.data && r.data.duplicated ? '这句已经收藏过了' : '已收藏')
         this.sentenceOpen = false
         await this.loadFavorites()
       } catch (e) {
-        ElMessage.error(e.response?.data?.error || '收藏失败')
+        toast.error(e.response?.data?.error || '收藏失败')
       }
     },
     async unfavSentence(s) {
       try {
         await api.delete('/sentence-favorites/' + s.id)
-        ElMessage.success('已取消收藏')
+        toast.success('已取消收藏')
         await this.loadFavorites()
       } catch (e) {
-        ElMessage.error(e.response?.data?.error || '取消失败')
+        toast.error(e.response?.data?.error || '取消失败')
       }
     },
     // ── 字数与阅读进度（真实数据，不瞎编） ──
@@ -896,7 +896,7 @@ export default {
         const d = res.data
         this.importOpen = false
         this.importFile = null
-        ElMessage.success('已导入「' + (d.title || '') + '」，提取 ' + (d.chars || 0) + ' 字' + (d.truncated ? '（内容过长已截断）' : ''))
+        toast.success('已导入「' + (d.title || '') + '」，提取 ' + (d.chars || 0) + ' 字' + (d.truncated ? '（内容过长已截断）' : ''))
         this.loadMyNotes()
         this.$router.push('/zhiyu/edit/' + d.id + '?from=import')
       } catch (e) {
@@ -1016,12 +1016,22 @@ export default {
       this.moving = true
       try {
         await api.post('/docs/' + this.moveTarget.id + '/move', { folder_id: this.moveFolderId })
+        // 先立刻改本地状态：笔记当场换架、侧栏计数跟着变，不等重新拉取；
+        // 搜索进行中时列表读的是搜索快照，那份也要同步改，否则书架不动
+        const moved = this.myNotes.find((n) => n.id === this.moveTarget.id)
+        if (moved) moved.folder_id = this.moveFolderId
+        if (this.searchResults !== null) {
+          const hit = this.searchResults.find((n) => n.id === this.moveTarget.id)
+          if (hit) hit.folder_id = this.moveFolderId
+        }
         this.moveOpen = false
-        ElMessage.success('已移入' + this.folderName(this.moveFolderId))
+        toast.success('已移入' + this.folderName(this.moveFolderId))
         await this.loadMyNotes()
         await this.loadFolders()
+        // 搜索进行中时结果是移动前的快照，重新搜一次才跟得上这次移动
+        if (this.searchResults !== null) this.doSearch()
       } catch (e) {
-        ElMessage.error(e.response?.data?.error || '移动失败')
+        toast.error(e.response?.data?.error || '移动失败')
       } finally {
         this.moving = false
         this.moveTarget = null
@@ -1038,9 +1048,11 @@ export default {
       try {
         await api.delete('/docs/' + this.delTarget.id)
         this.myNotes = this.myNotes.filter(n => n.id !== this.delTarget.id)
-        ElMessage.success('笔记已删除')
+        if (this.searchResults !== null) this.searchResults = this.searchResults.filter(n => n.id !== this.delTarget.id)
+        if (this.searchResults !== null) this.doSearch()
+        toast.success('笔记已删除')
       } catch (err) {
-        ElMessage.error('删除失败：' + ((err.response?.data?.error) || '网络异常'))
+        toast.error('删除失败：' + ((err.response?.data?.error) || '网络异常'))
       } finally {
         this.deleting = false
         this.delOpen = false

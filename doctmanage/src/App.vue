@@ -414,6 +414,25 @@ body.immersive {
   color: var(--text2);
 }
 
+/* ── 项目定制 toast（ElMessage + zhiyu-toast）：暖纸底 + 铜色字，不再是 Element 默认白底 ── */
+.el-message.zhiyu-toast {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 10px 28px rgba(60, 42, 20, .18);
+  padding: 11px 18px;
+}
+.el-message.zhiyu-toast .el-message__content {
+  color: var(--text1);
+  font-size: 14px;
+  font-weight: 600;
+}
+.el-message.zhiyu-toast .el-message__icon { font-size: 17px; }
+.el-message--success.zhiyu-toast .el-message__icon { color: #6b8f5e; }
+.el-message--error.zhiyu-toast .el-message__icon { color: #b4442c; }
+.el-message--warning.zhiyu-toast .el-message__icon { color: var(--brand-1); }
+.el-message--info.zhiyu-toast .el-message__icon { color: var(--text2); }
+
 
 /* ═══ 全局自定义 Tooltip（替代原生 title 黑框）═══
    用法：元素加 data-tip="提示文字"，悬停显示毛玻璃风格提示框 */

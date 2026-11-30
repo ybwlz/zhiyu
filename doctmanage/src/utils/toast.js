@@ -19,7 +19,7 @@ function show(type, message, options = {}) {
   lastAt = now
   // 弹新提示前先清掉旧的，不叠加
   ElMessage.closeAll()
-  return ElMessage({ type, message: msg, duration: 3000, ...options })
+  return ElMessage({ type, message: msg, duration: 3000, customClass: 'zhiyu-toast', ...options })
 }
 
 export const toast = {
