@@ -1052,8 +1052,8 @@ watch(open, (v) => {
 .ai-answer :deep(li) { margin-bottom: 4px; }
 .ai-answer :deep(a) { color: var(--brand-1); }
 .ai-answer :deep(hr) { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
-.ai-answer :deep(table) { border-collapse: collapse; margin: 10px 0; font-size: 13px; }
-.ai-answer :deep(th), .ai-answer :deep(td) { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+.ai-answer :deep(table) { border-collapse: collapse; margin: 10px 0; font-size: 13px; display: block; overflow-x: auto; }
+.ai-answer :deep(th), .ai-answer :deep(td) { border: 1px solid var(--border); padding: 6px 10px; text-align: left; min-width: 5em; }
 /* 对话内图片限宽，避免撑满面板 */
 .ai-answer :deep(img) {
   max-width: min(280px, 100%) !important;

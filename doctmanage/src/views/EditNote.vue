@@ -2901,8 +2901,8 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 .markdown-body :deep(pre) { background: var(--bg-soft); border: 1px solid var(--border); border-radius: 10px; padding: 14px; overflow-x: auto; }
 .markdown-body :deep(code) { background: color-mix(in srgb, var(--text1) 8%, transparent); border-radius: 5px; padding: 2px 6px; font-size: 13px; }
 .markdown-body :deep(pre code) { background: transparent; padding: 0; }
-.markdown-body :deep(table) { border-collapse: collapse; margin: 12px 0; }
-.markdown-body :deep(th), .markdown-body :deep(td) { border: 1px solid var(--border); padding: 7px 12px; }
+.markdown-body :deep(table) { border-collapse: collapse; margin: 12px 0; display: block; overflow-x: auto; }
+.markdown-body :deep(th), .markdown-body :deep(td) { border: 1px solid var(--border); padding: 7px 12px; min-width: 5em; }
 .markdown-body :deep(blockquote) { border-left: 3px solid var(--brand-1); margin: 12px 0; padding: 4px 14px; color: var(--text2); background: color-mix(in srgb, var(--brand-1) 6%, transparent); }
 
 /* P1'-3：[data-tip] 的 ::after/::before 即使 opacity:0 也占 scrollWidth，

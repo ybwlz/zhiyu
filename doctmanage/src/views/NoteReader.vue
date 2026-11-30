@@ -1810,8 +1810,10 @@ const sendFriendReq = async () => {
 .markdown-body :deep(pre) { background: color-mix(in srgb, var(--bg-soft) 80%, transparent); color: var(--text1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; overflow-x: auto; }
 .markdown-body :deep(code) { background: color-mix(in srgb, var(--text1) 8%, transparent); border-radius: 5px; padding: 2px 6px; font-size: 13.5px; overflow-wrap: anywhere; word-break: break-word; }
 .markdown-body :deep(pre code) { background: transparent; padding: 0; }
-.markdown-body :deep(table) { border-collapse: collapse; margin: 14px 0; width: 100%; }
-.markdown-body :deep(th), .markdown-body :deep(td) { border: 1px solid var(--border); padding: 8px 12px; }
+.markdown-body :deep(table) { border-collapse: collapse; margin: 14px 0; width: 100%; display: block; overflow-x: auto; }
+/* 表格列宽底线（m47）：中文无空格，单元格 min-content 只有一字宽，自动布局在窄屏下会把窄列压成一字一竖排；
+   每列至少 5em（约 5 个汉字），超宽的表在卡片内横滑，不溢出页面 */
+.markdown-body :deep(th), .markdown-body :deep(td) { border: 1px solid var(--border); padding: 8px 12px; min-width: 5em; }
 .markdown-body :deep(img) { max-width: 100%; height: auto; border-radius: 10px; }
 .markdown-body :deep(blockquote) { border-left: 3px solid var(--brand-1); margin: 14px 0; padding: 6px 16px; color: var(--text2); background: color-mix(in srgb, var(--brand-1) 6%, transparent); border-radius: 0 10px 10px 0; }
 
@@ -2117,7 +2119,6 @@ const sendFriendReq = async () => {
   .rd-tb-title { display: none; }
   .rd-panel { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .rd-bottombar { padding: 8px 16px calc(12px + var(--sab)); background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .markdown-body :deep(table) { display: block; max-width: 100%; overflow-x: auto; }
   .markdown-body :deep(blockquote) { padding: 6px 10px; }
 }
 
