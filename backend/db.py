@@ -521,7 +521,7 @@ def init_db():
         #   内容由对话侧逐步积累，ai_memory.py 只提供存取入口。
         cur.execute("""CREATE TABLE IF NOT EXISTS user_ai_memory (
             user_id BIGINT PRIMARY KEY,
-            memory LONGTEXT NOT NULL DEFAULT '{}',
+            memory LONGTEXT NOT NULL,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── AI 历史会话（第 6 项，后端）：服务端存会话 + 消息，
