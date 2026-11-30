@@ -183,10 +183,58 @@ def _describe_note_images(row):
         return ''
     return "【该笔记所含图片（视觉模型识别结果）】\n" + "\n".join(parts)
 
+# ── 笔记临时编号映射（AI 摘要铁律配套）：模型可见的只是临时编号 N1/N2…，
+# 真实数字 id / public_id 绝不出现在模型可见的文本里；服务端用本映射把编号
+# 还原成真实 id 再查库，工具内部用 id 查文档的链路不变。
+_NOTE_REFS = {}      # {(user_id, ref): {'id': int, 'public_id': str}}
+_NOTE_REF_SEQ = {}   # {user_id: int}，同一用户编号单调递增，永不复用，避免跨次串号
+
+
+def _register_note_refs(user_id, rows):
+    """为一次工具调用返回的笔记登记临时编号（N1、N2…），返回与 rows 对齐的编号列表。"""
+    if len([k for k in _NOTE_REFS if k[0] == user_id]) > 200:
+        for k in [k for k in _NOTE_REFS if k[0] == user_id]:
+            del _NOTE_REFS[k]
+        _NOTE_REF_SEQ[user_id] = 0
+    seq = _NOTE_REF_SEQ.get(user_id, 0)
+    refs = []
+    for r in rows:
+        seq += 1
+        ref = f'N{seq}'
+        _NOTE_REFS[(user_id, ref)] = {'id': r['id'], 'public_id': r.get('public_id') or ''}
+        refs.append(ref)
+    _NOTE_REF_SEQ[user_id] = seq
+    return refs
+
+
+def _lookup_note_ref(user_id, ref):
+    """临时编号 → {'id': int, 'public_id': str}，无则 None。只接受 N+数字格式，裸数字永不当编号。"""
+    if not ref:
+        return None
+    m = re.match(r'^N(\d+)$', str(ref).strip())
+    if not m:
+        return None
+    return _NOTE_REFS.get((user_id, f'N{int(m.group(1))}'))
+
+
+def _resolve_note_id_arg(user, args):
+    """工具参数里的笔记定位 → 真实数字 id：note_ref 经服务端映射优先，其次 note_id。拿不到返回 0。"""
+    ref = _lookup_note_ref(user['id'], args.get('note_ref')) if args.get('note_ref') else None
+    if ref:
+        return int(ref['id'])
+    try:
+        return int(args.get('note_id') or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _resolve_note_row(user, args):
-    """按 note_id / public_id 取一篇可见笔记（id/title/content/attachment/cover/folder_id/type/user_id）。找不到返回 None。"""
-    nid = args.get('note_id')
-    pid = str(args.get('public_id') or args.get('id') or '')
+    """按 note_ref（服务端编号映射）/ note_id / public_id 取一篇可见笔记（id/title/content/attachment/cover/folder_id/type/user_id）。找不到返回 None。"""
+    ref = _lookup_note_ref(user['id'], args.get('note_ref')) if args.get('note_ref') else None
+    if args.get('note_ref') and not ref:
+        return None
+    nid = ref['id'] if ref else args.get('note_id')
+    pid = ref['public_id'] if ref else str(args.get('public_id') or args.get('id') or '')
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -324,7 +372,8 @@ AI_TOOLS = [
         'name': 'read_note',
         'description': '读取一篇笔记的完整 Markdown 源码。修改笔记前若上下文里的内容不完整，可调用它获取全文。',
         'parameters': {'type': 'object', 'properties': {
-            'note_id': {'type': 'integer', 'description': '笔记数字 ID（search_note 返回的「数字ID」）'},
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1；优先用它）'},
+            'note_id': {'type': 'integer', 'description': '笔记数字 ID（仅阅览室/编辑器里系统提示给出的当前笔记 ID 才用，不要自己编）'},
             'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
         }},
     }},
@@ -332,26 +381,28 @@ AI_TOOLS = [
         'name': 'save_draft',
         'description': '把修改后的笔记内容保存为编辑草稿（不直接写入正式笔记）。用户会在编辑器的草稿里看到并确认后再保存。默认修改笔记时用它，让用户先确认。',
         'parameters': {'type': 'object', 'properties': {
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1）'},
             'note_id': {'type': 'integer', 'description': '笔记 ID'},
             'content': {'type': 'string', 'description': '修改后的完整笔记内容（Markdown 源码）'},
-        }, 'required': ['note_id', 'content']},
+        }, 'required': ['content']},
     }},
     {'type': 'function', 'function': {
         'name': 'write_note',
         'description': '把修改后的完整内容写入正式笔记（自动备份旧版本，可回滚）。注意：本工具现在与 save_draft 行为一致——写入草稿而非直接覆盖正式笔记，用户会在编辑器看到红绿 diff 并确认后再保存。任何修改笔记场景（包括用户说「直接改」）都默认用它存草稿，让用户确认。',
         'parameters': {'type': 'object', 'properties': {
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1）'},
             'note_id': {'type': 'integer', 'description': '笔记 ID'},
             'content': {'type': 'string', 'description': '修改后的完整笔记内容（Markdown 源码）'},
-        }, 'required': ['note_id', 'content']},
+        }, 'required': ['content']},
     }},
     {'type': 'function', 'function': {
         'name': 'search_note',
-        'description': '全文检索站内笔记（标题+正文都搜，不只标题），返回匹配的笔记列表（含 ID、标题、分类）。用户要求「打开/跳转到某篇笔记」但你不知道它的 ID 时，先调用它搜索到 ID，再调用 navigate 跳转；只有标题关键词时也可以用它。',
+        'description': '全文检索站内笔记（标题+正文都搜，不只标题），返回匹配的笔记列表（只有标题、分类和临时编号，如【N1】，不含任何 ID）。用户要求「打开/跳转到某篇笔记」但你不知道它的编号时，先调用它搜索得到编号，再调用 navigate 跳 /notes/编号；只有标题关键词时也可以用它。',
         'parameters': {'type': 'object', 'properties': {'keyword': {'type': 'string', 'description': '搜索关键词，如「行列式」「数据结构大纲」（命中标题或正文都算）'}}, 'required': ['keyword']},
     }},
     {'type': 'function', 'function': {
         'name': 'list_notes',
-        'description': '按文件夹列出用户自己的笔记，支持分页遍历指定范围。用户问「某文件夹里有什么 / 列出某分类的笔记 / 看看我的笔记」时调用；folder_id 或 folder_name 二选一，不传则列全部笔记；page/size 分页，遍历整个文件夹时逐页调。',
+        'description': '按文件夹列出用户自己的笔记标题，支持分页遍历指定范围。仅当用户明确要求「列出/看看某文件夹里的笔记标题」时调用；问总数、盘点、「我有什么笔记」时一律调 library_stats 只给摘要，绝不要调它全量遍历。返回只有标题、分类、文件夹和临时编号（如【N1】），不含任何 ID；要读/改某篇时用编号传 note_ref。folder_id 或 folder_name 二选一，不传则列全部笔记；page/size 分页，遍历整个文件夹时逐页调。',
         'parameters': {'type': 'object', 'properties': {
             'folder_id': {'type': 'integer', 'description': '文件夹数字 ID'},
             'folder_name': {'type': 'string', 'description': '文件夹名，如「408」'},
@@ -371,8 +422,9 @@ AI_TOOLS = [
     }},
     {'type': 'function', 'function': {
         'name': 'summarize_note',
-        'description': '对指定笔记做摘要：提炼要点条列返回。用户说「总结/概括这篇笔记」时调用；只给标题时先 search_note 找到 ID 再调。',
+        'description': '对指定笔记做摘要：提炼要点条列返回。用户说「总结/概括这篇笔记」时调用；只给标题时先 search_note 找到编号再调（note_ref 传编号）。',
         'parameters': {'type': 'object', 'properties': {
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1；优先用它）'},
             'note_id': {'type': 'integer', 'description': '笔记数字 ID'},
             'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
             'focus': {'type': 'string', 'description': '重点关注的方面（可选）'},
@@ -380,16 +432,18 @@ AI_TOOLS = [
     }},
     {'type': 'function', 'function': {
         'name': 'outline_note',
-        'description': '给指定笔记提纲：按逻辑结构输出层级提纲。用户说「提纲/列个大纲/梳理结构」时调用；只给标题时先 search_note 找到 ID 再调。',
+        'description': '给指定笔记提纲：按逻辑结构输出层级提纲。用户说「提纲/列个大纲/梳理结构」时调用；只给标题时先 search_note 找到编号再调（note_ref 传编号）。',
         'parameters': {'type': 'object', 'properties': {
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1；优先用它）'},
             'note_id': {'type': 'integer', 'description': '笔记数字 ID'},
             'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
         }},
     }},
     {'type': 'function', 'function': {
         'name': 'quiz_note',
-        'description': '按指定笔记内容出题：出题并附答案与解析。用户说「出几道题/考考我/测验一下」时调用；只给标题时先 search_note 找到 ID 再调。',
+        'description': '按指定笔记内容出题：出题并附答案与解析。用户说「出几道题/考考我/测验一下」时调用；只给标题时先 search_note 找到编号再调（note_ref 传编号）。',
         'parameters': {'type': 'object', 'properties': {
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1；优先用它）'},
             'note_id': {'type': 'integer', 'description': '笔记数字 ID'},
             'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
             'count': {'type': 'integer', 'description': '出题数量，默认 5，最多 10'},
@@ -399,6 +453,7 @@ AI_TOOLS = [
         'name': 'find_duplicates',
         'description': '找重复/矛盾：找出与指定笔记标题/内容相近的笔记，报告标题重叠词与正文命中关键词；是否重复、是否矛盾由你结合正文判断。用户说「有没有重复的笔记 / 这篇和哪篇重复 / 检查矛盾」时调用；没有指定笔记时传 keyword 按关键词找相近笔记。',
         'parameters': {'type': 'object', 'properties': {
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1；优先用它）'},
             'note_id': {'type': 'integer', 'description': '笔记数字 ID'},
             'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
             'keyword': {'type': 'string', 'description': '关键词（没有指定笔记时用它找相近笔记）'},
@@ -413,8 +468,9 @@ AI_TOOLS = [
     }},
     {'type': 'function', 'function': {
         'name': 'draft_note',
-        'description': '写草稿：按主题/要求生成一篇 Markdown 笔记草稿。有 note_id 时把草稿存进该笔记的编辑草稿（走 save_draft 同一机制，用户到编辑器确认后才生效，不直接改正式笔记）；没有 note_id 时只返回草稿正文，由你展示给用户确认，不要直接建笔记。',
+        'description': '写草稿：按主题/要求生成一篇 Markdown 笔记草稿。有 note_id 或 note_ref 时把草稿存进该笔记的编辑草稿（走 save_draft 同一机制，用户到编辑器确认后才生效，不直接改正式笔记）；都没有时只返回草稿正文，由你展示给用户确认，不要直接建笔记。',
         'parameters': {'type': 'object', 'properties': {
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1）'},
             'note_id': {'type': 'integer', 'description': '要写入草稿的笔记数字 ID（可选；有则存草稿，无则只生成正文）'},
             'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
             'topic': {'type': 'string', 'description': '草稿主题，如「三角函数诱导公式」'},
@@ -425,8 +481,8 @@ AI_TOOLS = [
     }},
     {'type': 'function', 'function': {
         'name': 'navigate',
-        'description': '跳转到站内页面。可用路径：/（首页）、/notes（笔记广场）、/docs（阅览室）、/notes/{public_id}（打开某篇笔记，public_id 由 search_note 返回，不要自己编）、/edit/{id}（编辑某篇笔记，仍用数字 id）、/edit（新建笔记）、/admin（书房）、/friends（好友）、/mall（知屿币商城）、/messages（消息）、/changelog（更新日志）、/guide（使用引导）、/user/{public_id}（个人主页，不编 id）。用户要求「帮我跳转到某页 / 打开某笔记 / 去 XX」时调用；若用户只给了笔记标题而你不知道 public_id，先调用 search_note 按标题搜索得到 public_id 后再跳转。注意：用户只是让你「参考/读取某篇笔记」时，用 read_note 后台读取即可，不要 navigate 跳转；只有用户明确说「打开/跳转/去」才 navigate。',
-        'parameters': {'type': 'object', 'properties': {'to': {'type': 'string', 'description': '站内路径，如 /notes/55'}}, 'required': ['to']},
+        'description': '跳转到站内页面。可用路径：/（首页）、/notes（笔记广场）、/docs（阅览室）、/notes/{编号}（打开某篇笔记，编号由 search_note 返回，如 /notes/N1，不要自己编）、/edit/{编号}（编辑某篇笔记，同样用编号，如 /edit/N1）、/edit（新建笔记）、/admin（书房）、/friends（好友）、/mall（知屿币商城）、/messages（消息）、/changelog（更新日志）、/guide（使用引导）、/user/{public_id}（个人主页，不编 id）。用户要求「帮我跳转到某页 / 打开某笔记 / 去 XX」时调用；若用户只给了笔记标题而你不知道编号，先调用 search_note 按标题搜索得到编号后再跳转。注意：用户只是让你「参考/读取某篇笔记」时，用 read_note 后台读取即可，不要 navigate 跳转；只有用户明确说「打开/跳转/去」才 navigate。',
+        'parameters': {'type': 'object', 'properties': {'to': {'type': 'string', 'description': '站内路径，如 /notes/N1'}}, 'required': ['to']},
     }},
     {'type': 'function', 'function': {
         'name': 'new_note',
@@ -456,11 +512,19 @@ AI_TOOLS_RESPONSES = [
 ] + [{'type': 'web_search'}]
 
 def to_public_path(to, user):
-    """把 AI 生成的 /notes/{id}、/docs/{slug}、/user/{id} 等路径转成 public_id 形式（对外 URL 不暴露明文 id/slug）。"""
-    m = re.match(r'^/(notes|docs|user)/([^/?#]+)', to or '')
+    """把 AI 生成的 /notes/{id}、/docs/{slug}、/user/{id} 等路径转成 public_id 形式（对外 URL 不暴露明文 id/slug）。
+    也处理工具返回的临时编号（/notes/N1、/edit/N1）：经服务端编号映射还原成真实 id/public_id。"""
+    m = re.match(r'^/(notes|docs|user|edit)/([^/?#]+)', to or '')
     if not m:
         return to or '/'
     seg = m.group(2)
+    ref = _lookup_note_ref(user['id'], seg) if user else None
+    if ref:
+        if m.group(1) == 'edit':
+            return '/edit/' + str(ref['id'])
+        return '/' + m.group(1) + '/' + (ref['public_id'] or str(ref['id']))
+    if m.group(1) == 'edit':
+        return to or '/'
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -531,7 +595,7 @@ def run_ai_tool(name, args, user, allow_new_note=False):
             img_txt = _describe_note_images(row)
             return f"《{row['title']}》全文（Markdown 源码）：\n{row['content']}" + (f"\n\n{img_txt}" if img_txt else ''), False
         if name == 'save_draft':
-            nid = int(args.get('note_id') or 0)
+            nid = _resolve_note_id_arg(user, args)
             content = str(args.get('content') or '')
             conn = get_conn()
             try:
@@ -546,7 +610,7 @@ def run_ai_tool(name, args, user, allow_new_note=False):
                 conn.close()
             return '草稿已保存，用户可在编辑器里看到并确认', True
         if name == 'write_note':
-            nid = int(args.get('note_id') or 0)
+            nid = _resolve_note_id_arg(user, args)
             content = str(args.get('content') or '')
             conn = get_conn()
             try:
@@ -581,8 +645,9 @@ def run_ai_tool(name, args, user, allow_new_note=False):
                 conn.close()
             if not rows:
                 return f'没有找到与「{keyword}」相关的笔记', False
-            lines = [f"数字ID={r['id']}，public_id={r['public_id']}，《{r['title']}》（{r['type']}）" for r in rows]
-            return '全文检索到的笔记（标题/正文命中，read_note 用「数字ID」，navigate 跳转用 /notes/{public_id}）：\n' + '\n'.join(lines), False
+            refs = _register_note_refs(user['id'], rows)
+            lines = [f"【{ref}】《{r['title']}》（{r['type']}）" for ref, r in zip(refs, rows)]
+            return '全文检索到的笔记（标题/正文命中；要读/改某篇时用 read_note 等工具传 note_ref=编号，如 N1；要跳转时用 navigate 跳 /notes/编号）：\n' + '\n'.join(lines), False
         if name == 'list_notes':
             # 按文件夹列笔记（只列自己的），分页遍历
             try:
@@ -632,7 +697,8 @@ def run_ai_tool(name, args, user, allow_new_note=False):
                 conn.close()
             if not rows:
                 return f"文件夹「{fname or '全部笔记'}」共 {total} 篇，第 {page} 页没有笔记", False
-            lines = [f"数字ID={r['id']}，public_id={r['public_id']}，《{r['title']}》（{r['type']}，{(r.get('folder_name') or '未分类')}，{r['updated_at']}）" for r in rows]
+            refs = _register_note_refs(user['id'], rows)
+            lines = [f"【{ref}】《{r['title']}》（{r['type']}，{(r.get('folder_name') or '未分类')}，{r['updated_at']}）" for ref, r in zip(refs, rows)]
             return f"文件夹「{fname or '全部笔记'}」共 {total} 篇（第 {page} 页，每页 {size} 条）：\n" + '\n'.join(lines), False
         if name in ('library_stats', 'count_notes'):
             # 笔记库统计：总数、公开/私密、近 7 天新增、按文件夹、按分类
@@ -690,12 +756,12 @@ def run_ai_tool(name, args, user, allow_new_note=False):
                 return f"出题失败：{err}", False
             return f"《{row['title']}》练习题（{count} 道）：\n{txt}", False
         if name == 'find_duplicates':
-            row = _resolve_note_row(user, args) if (args.get('note_id') or args.get('public_id')) else None
-            if (args.get('note_id') or args.get('public_id')) and not row:
+            row = _resolve_note_row(user, args) if (args.get('note_ref') or args.get('note_id') or args.get('public_id')) else None
+            if (args.get('note_ref') or args.get('note_id') or args.get('public_id')) and not row:
                 return '找不到该笔记（不存在或无权限）', False
             keyword = str(args.get('keyword') or '').strip()
             if not row and not keyword:
-                return '请提供 note_id/public_id 或 keyword', False
+                return '请提供 note_ref/note_id/public_id 或 keyword', False
             probe = keyword or row['title']
             words = [w for w in re.findall(r'[\u4e00-\u9fa5]{2,6}|[A-Za-z]{3,}', probe)][:8]
             if row:
@@ -726,9 +792,11 @@ def run_ai_tool(name, args, user, allow_new_note=False):
             scored.sort(key=lambda x: -x[0])
             if not scored:
                 return '没有找到内容相近的笔记', False
+            top = scored[:5]
+            refs = _register_note_refs(user['id'], [r for _n, r, _o in top])
             lines = []
-            for _n, r, overlap in scored[:5]:
-                lines.append(f"数字ID={r['id']}，public_id={r['public_id']}，《{r['title']}》（{r['type']}）——重叠关键词：{'、'.join(overlap) or '无'}")
+            for ref, (_n, r, overlap) in zip(refs, top):
+                lines.append(f"【{ref}】《{r['title']}》（{r['type']}）——重叠关键词：{'、'.join(overlap) or '无'}")
             head = f"与《{row['title']}》" if row else f"与「{keyword}」"
             return head + '内容相近的笔记（请结合正文判断是否重复/矛盾）：\n' + '\n'.join(lines), False
         if name == 'organize_by_topic':
@@ -756,14 +824,15 @@ def run_ai_tool(name, args, user, allow_new_note=False):
             parts = [f"主题「{topic}」相关笔记共 {len(rows)} 篇："]
             for g, rs in groups.items():
                 parts.append(f"【{g}】（{len(rs)} 篇）")
-                parts += [f"  数字ID={r['id']}，public_id={r['public_id']}，《{r['title']}》" for r in rs]
+                refs = _register_note_refs(user['id'], rs)
+                parts += [f"  【{ref}】《{r['title']}》" for ref, r in zip(refs, rs)]
             return '\n'.join(parts), False
         if name == 'draft_note':
             topic = str(args.get('topic') or '').strip()
             title = str(args.get('title') or '').strip()
             content = str(args.get('content') or '').strip()
-            row = _resolve_note_row(user, args) if (args.get('note_id') or args.get('public_id')) else None
-            if (args.get('note_id') or args.get('public_id')) and not row:
+            row = _resolve_note_row(user, args) if (args.get('note_ref') or args.get('note_id') or args.get('public_id')) else None
+            if (args.get('note_ref') or args.get('note_id') or args.get('public_id')) and not row:
                 return '找不到该笔记（不存在或无权限）', False
             if not content:
                 if not topic and not row:
@@ -847,7 +916,8 @@ def tool_label(name, args, result=''):
     if name in ('save_draft', 'write_note'):
         return '《当前笔记》'
     if name == 'navigate':
-        return str(args.get('to') or '')
+        m = re.search(r'跳转到 (\S+)', result or '')
+        return m.group(1) if m else str(args.get('to') or '')
     if name == 'new_note':
         return '《' + _resolve_new_note_title(args) + '》'
     if name == 'send_message':
@@ -1041,10 +1111,10 @@ def ai_chat(user=None):
                      "若用户要求修改/设置笔记标题（如『标题改成 xxx』『把标题改为…』），末尾单独一行【知屿标题：新标题】声明（新标题写在冒号后），与【知屿操作】声明行并列。"
                      "回答与笔记无关的问题时，末尾单独一行【知屿操作：回答】。声明行不要附带任何其他文字。")
     system = ("你是「知屿」知识库的 AI 助手。用户问「你是什么模型」时回答「知屿 AI 助手」，不暴露底层模型名、不自称其他厂商模型。"
-              "你拥有站内工具：navigate（跳转页面）、search_note（全文检索标题+正文拿 ID）、new_note（新建笔记）、send_message（发私信）；阅览室场景还有 read_note / save_draft / write_note；"
+              "你拥有站内工具：navigate（跳转页面）、search_note（全文检索标题+正文，返回临时编号）、new_note（新建笔记）、send_message（发私信）；阅览室场景还有 read_note / save_draft / write_note；"
               "还有 list_notes（按文件夹列笔记，可分页遍历指定范围）、library_stats / count_notes（笔记总数、按文件夹/分类统计、近 7 天新增）、summarize_note（摘要）、outline_note（提纲）、quiz_note（出题）、find_duplicates（找重复/矛盾）、organize_by_topic（按主题整理）、draft_note（写草稿，只存草稿、用户确认后才生效）。"
               "所有修改笔记的操作（save_draft / write_note）都只存草稿、不直接改正式笔记，用户会在编辑器红绿 diff 确认后才保存；用户提出这类请求必须调用工具完成，不要只说「我无法操作」。"
-              "用户只给标题要打开笔记时：先 search_note 搜到 ID 再 navigate，不要反问用户要 ID；搜不到才说明。"
+              "用户只给标题要打开笔记时：先 search_note 搜到编号再 navigate（跳 /notes/编号），不要反问用户要 ID；搜不到才说明。"
               "优先用【知识库相关笔记】的片段回答；片段没有相关信息就用自己的知识回答并说明。回答简洁有条理。"
               "回答时结合你当前所在页面：若附带了【用户正在阅读/编辑的笔记】，围绕这篇笔记展开；其他页面问题正常回答即可。"
               "表格必须用规范 Markdown 表格语法（第一行 | 列1 | 列2 |，第二行 | --- | --- |，之后 | 值 | 值 |），严禁写成逐行竖排文本；表格内公式用 $...$。"
@@ -1057,11 +1127,13 @@ def ai_chat(user=None):
               "问题涉及实时/最新信息（新闻、天气、赛事、股票、最新政策、版本更新等）时，先 web_search 联网搜索再回答，简要标注来源，不编造链接。"
               "当用户提到你不确定的名词、方法或编号（如「张宇121-1、123-2大法」）时，必须先 web_search 搜索确认后再写，禁止凭记忆猜测或编造。")
     system += "调用工具时静默执行，不要先输出计划文字（如「我先读取」「让我搜索一下」）；工具返回结果后必须立刻给出最终回答，禁止停在「我先…」然后什么都不输出。"
-    system += ("用户问「我写了多少笔记」「某文件夹里有什么」时，必须调用 library_stats / list_notes 拿真实数字再回答，禁止凭印象编数字。"
+    system += ("用户问「我写了多少笔记」时，必须调用 library_stats 拿真实数字再回答，禁止凭印象编数字；用户问「某文件夹里有什么」且明确要看标题清单时才调 list_notes，只给标题、不给表格、不给 ID。"
                "用户让总结/提纲/出题时，先 search_note 找到笔记（只给标题时），再调对应的 summarize_note / outline_note / quiz_note 工具，用工具返回的结果回答。"
-               "用户让写草稿时调 draft_note：有 note_id 就存草稿等用户确认；没有 note_id 就把生成的草稿展示给用户确认，不要直接建笔记。"
+               "用户让写草稿时调 draft_note：有 note_id/note_ref 就存草稿等用户确认；都没有就把生成的草稿展示给用户确认，不要直接建笔记。"
                "新建笔记铁律：没有用户明确要求时，绝对不要调用 new_note 创建新笔记。总结/提纲/出题/写草稿都只把结果展示在对话里；只有用户明确说「存成笔记/新建笔记/保存一下」（或点了「存为笔记」）时，才调用 new_note；不确定要不要保存时，先问用户，不要自己建。标题永远不要用「AI笔记」：优先用内容里的标题，其次用来源笔记的标题，实在没有就用内容首句。"
-               "用户上传了图片时，【用户上传的图片】里已有视觉模型的识别结果，直接据此回答，不要说你看不到图。")
+               "用户上传了图片时，【用户上传的图片】里已有视觉模型的识别结果，直接据此回答，不要说你看不到图。"
+               "【笔记盘点摘要铁律】用户问「我有什么笔记」「我写了多少笔记」「某文件夹里有什么」「帮我盘点一下笔记」这类问题时，只给一段摘要：总数、按文件夹/分类的篇数、最近几篇的标题；绝不输出全量清单、绝不输出表格、绝不逐篇列出全部标题。总数/分布一律调 library_stats 拿真实数字，禁止凭印象编数字；不要调 list_notes 全量遍历。"
+               "【ID 永不出现】回答里永远不出现任何笔记 ID：不输出数字 ID、不输出 public_id、不输出任何形式的标识符或编号；ID 是产品内部的东西，用户不关心。工具返回的 N1、N2… 只是你调用 read_note / navigate 等工具时用的临时编号，只出现在工具参数里，绝不写进给用户看的回答；用户问某篇笔记的具体内容时，先用编号调 read_note 再回答，也只讲内容、不提编号和 ID。")
     if memory_txt:
         system += "\n\n【用户的长期记忆】\n" + memory_txt + "\n回答时按这里的偏好、风格和学习进度来，不要重复问已知的信息。"
     if page_hint:
@@ -1196,7 +1268,7 @@ def ai_chat(user=None):
                         yield f"data: {json.dumps({'tool_call': {'id': tc['call_id'], 'name': name, 'label': tool_label(name, args, result), 'detail': (result or '')[:1500]}}, ensure_ascii=False)}\n\n"
                         # 前端动作工具：把 action 事件推给前端执行（跳转 / 新建笔记）
                         if name == 'navigate':
-                            yield f"data: {json.dumps({'action': {'type': 'navigate', 'to': str(args.get('to') or '/')}}, ensure_ascii=False)}\n\n"
+                            yield f"data: {json.dumps({'action': {'type': 'navigate', 'to': to_public_path(str(args.get('to') or '/'), user)}}, ensure_ascii=False)}\n\n"
                         elif name == 'new_note' and allow_new_note:
                             yield f"data: {json.dumps({'action': {'type': 'new_note', 'title': _resolve_new_note_title(args, note_row['title'] if note_row else ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')}}, ensure_ascii=False)}\n\n"
                 else:
@@ -1282,7 +1354,7 @@ def ai_chat(user=None):
                 changed = True
             input_items.append({'type': 'function_call_output', 'call_id': tc['call_id'], 'output': res_txt})
             if name == 'navigate':
-                actions.append({'type': 'navigate', 'to': str(args.get('to') or '/')})
+                actions.append({'type': 'navigate', 'to': to_public_path(str(args.get('to') or '/'), user)})
             elif name == 'new_note' and allow_new_note:
                 actions.append({'type': 'new_note', 'title': _resolve_new_note_title(args, note_row['title'] if note_row else ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')})
         continue
