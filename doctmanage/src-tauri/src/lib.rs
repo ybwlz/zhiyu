@@ -27,8 +27,22 @@ const UPDATE_URL: &str = "http://182.254.209.123/downloads/version.json";
 // 前端靠 navigator.userAgent.includes('Electron') 判断桌面模式（决定是否显示 -□× 窗口按钮、
 // 隐藏下载按钮、把导航栏当标题栏）。Tauri 用 WebView2，UA 里没有 Electron，故这里补上，
 // 让前端零改动就按桌面版渲染（与 Electron 版行为完全一致）。
-const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-(KHTML, like Gecko) zhiyu/1.12.2 Chrome/131.0.0.0 Electron/33.0.0 Safari/537.36";
+//
+// ⚠️ 桌面版专用：安卓绝不能用这个 UA——它含 Electron，手机会被前端误判成桌面，
+// 手机顶部会冒出 -□× 窗口按钮、设置页会错走桌面分支、main.js 还会给 html 挂
+// desktop-electron。安卓用下面的移动 UA（只带 zhiyu/<版本>，不含 Electron、不含
+// Windows），前端 isAndroidApp() 靠它识别。两个 UA 的版本号都取 CARGO_PKG_VERSION，
+// 跟 tauri.conf.json 同步，禁止手写死版本号（之前手写的 1.12.2 早就过期了）。
+const USER_AGENT: &str = concat!(
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ",
+    "(KHTML, like Gecko) zhiyu/", env!("CARGO_PKG_VERSION"),
+    " Chrome/131.0.0.0 Electron/33.0.0 Safari/537.36"
+);
+const USER_AGENT_ANDROID: &str = concat!(
+    "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 ",
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 zhiyu/",
+    env!("CARGO_PKG_VERSION")
+);
 
 // ── 窗口状态持久化（P1-24）──
 // 不引新插件：tauri-plugin-window-state 不在离线 cargo 缓存里（registry 里没有），
@@ -958,7 +972,8 @@ pub fn run() {
                 }
             }
             let win_builder = win_builder
-                .user_agent(USER_AGENT)
+                // 桌面版伪造 Electron UA，安卓用移动 UA（绝不能含 Electron，见 USER_AGENT 注释）
+                .user_agent(if cfg!(target_os = "android") { USER_AGENT_ANDROID } else { USER_AGENT })
                 // WebView2(Win11) 默认用 Fluent 覆盖式滚动条（自动隐藏、忽略 ::-webkit-scrollbar），
                 // 关掉它让前端细滚动条像 Electron 一样常驻显示
                 .additional_browser_args("--disable-features=OverlayScrollbar,FluentOverlayScrollbar")
