@@ -1,6 +1,6 @@
 <!-- 全局导航栏：品牌在左、导航链接居中、右侧管理后台(同款样式) + 主题下拉；无边框无阴影 -->
 <template>
-  <nav ref="navBarRoot" class="kb-navbar">
+  <nav ref="navBarRoot" class="kb-navbar" :class="{ 'nav-hidden': navHidden }">
     <div class="nav-inner">
       <button v-if="isAppShell()" type="button" class="nav-brand" @click="siteDialog = true">
         <span class="brand-mark">
@@ -309,6 +309,33 @@ onBeforeUnmount(() => {
 // 见 docs/移动端与官网分层设计.md §1.2
 const isSiteLayer = computed(() => isSitePath(route.path))
 
+// ── 官网层顶栏滚动渐隐渐现（任务20）：只在官网层启用 ──
+// NavBar 也在应用层复用（App.vue:181），应用层顶栏常驻、不参与渐隐。
+// 官网层：下滑超过 80px 后滑出隐藏，上滑立即滑回，回顶部时一定在。
+// 用 transform + opacity 过渡，不用 display 跳变。
+const navHidden = ref(false)
+let lastScrollY = 0
+const onScrollHide = () => {
+  if (!isSiteLayer.value) { navHidden.value = false; lastScrollY = window.scrollY || 0; return }
+  const y = window.scrollY || 0
+  if (y <= 0) navHidden.value = false
+  else if (y > lastScrollY && y > 80) {
+    navHidden.value = true
+    menuOpen.value = false
+    bellOpen.value = false
+  } else if (y < lastScrollY) navHidden.value = false
+  lastScrollY = y
+}
+onMounted(() => {
+  window.addEventListener('scroll', onScrollHide, { passive: true })
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScrollHide)
+})
+// 切页 / 进出官网层时复位：顶栏回到可见，滚动基准清零
+watch(() => route.path, () => { navHidden.value = false; lastScrollY = window.scrollY || 0 })
+watch(isSiteLayer, (v) => { if (!v) navHidden.value = false })
+
 const links = [
   { to: '/', label: '首页', exact: true },
   { to: '/features', label: '功能' },
@@ -344,13 +371,18 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   left: 0;
   right: 0;
   z-index: 100;
-  /* 极淡蒙版：不加 blur，只保留顶部渐变过渡，让导航有轻微底色但无"蒙版条"感 */
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--bg) 72%, transparent) 0%,
-    color-mix(in srgb, var(--bg) 32%, transparent) 46px,
-    color-mix(in srgb, var(--bg) 8%, transparent) 100%
-  );
+  /* 柔和底：跟主题走的均匀半透明底 + 一根细分隔线。
+     之前是顶部 72% → 底部 8% 的渐变，星空主题下深蓝底盖在浅色页上，
+     像一块深色板压在页面上（“背景遮蔽”）；均匀底没有那条渐隐的边。 */
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border-bottom: 1px solid var(--border);
+  transition: transform .25s ease, opacity .25s ease;
+}
+/* 官网层滚动渐隐：下滑滑出、上滑滑回（transform + opacity，不用 display 跳变） */
+.kb-navbar.nav-hidden {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
 }
 .nav-inner {
   max-width: var(--layout-max-width);

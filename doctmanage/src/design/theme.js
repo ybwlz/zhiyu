@@ -16,6 +16,48 @@ export const THEMES = [
   { id: 'paper', label: '暖纸', short: '暖纸', icon: 'doc', dark: false, desc: '纸墨暖阳 · 阅读专注' },
 ]
 
+// ── 官网首页专用变量（theme.css 里没有的，组件里不再写死 hex）──
+// 印章红（屿印）、下载区深色版块、实心按钮三色；随主题一起切，
+// applyTheme 时写到 <html> 行内样式上，Home.vue 只引用变量名。
+const HOME_VARS = {
+  starlight: {
+    '--seal': '#c65a40',
+    '--on-seal': '#fffdf6',
+    '--home-panel': '#0d1424',
+    '--home-panel-text': '#e9edf7',
+    '--solid-btn-bg': '#e9edf7',
+    '--solid-btn-text': '#070b16',
+    '--solid-btn-hover': '#c3cee6',
+  },
+  sky: {
+    '--seal': '#b4442c',
+    '--on-seal': '#fffdf6',
+    '--home-panel': '#1c2b3a',
+    '--home-panel-text': '#f4f9fe',
+    '--solid-btn-bg': '#1c2b3a',
+    '--solid-btn-text': '#f4f9fe',
+    '--solid-btn-hover': '#2e4356',
+  },
+  minimal: {
+    '--seal': '#b4442c',
+    '--on-seal': '#fffdf6',
+    '--home-panel': '#17181a',
+    '--home-panel-text': '#fafafa',
+    '--solid-btn-bg': '#17181a',
+    '--solid-btn-text': '#fafafa',
+    '--solid-btn-hover': '#35383d',
+  },
+  paper: {
+    '--seal': '#b4442c',
+    '--on-seal': '#fffdf6',
+    '--home-panel': '#2b2318',
+    '--home-panel-text': '#f6f0e1',
+    '--solid-btn-bg': '#2c241a',
+    '--solid-btn-text': '#f6f0e1',
+    '--solid-btn-hover': '#4a3a28',
+  },
+}
+
 export function getTheme() {
   const saved = localStorage.getItem(THEME_KEY)
   if (saved && THEMES.some((t) => t.id === saved)) return saved
@@ -31,6 +73,9 @@ export function applyTheme(id) {
   const theme = THEMES.find((t) => t.id === id) || THEMES[0]
   document.documentElement.setAttribute('data-theme', theme.id)
   document.documentElement.classList.toggle('dark', theme.dark)
+  // 官网首页专用变量随主题一起更新（见上方 HOME_VARS）
+  const homeVars = HOME_VARS[theme.id] || HOME_VARS.paper
+  for (const [k, v] of Object.entries(homeVars)) document.documentElement.style.setProperty(k, v)
   localStorage.setItem(THEME_KEY, theme.id)
   localStorage.setItem(LEGACY_KEY, theme.dark ? 'dark' : 'light')
   themeState.id = theme.id

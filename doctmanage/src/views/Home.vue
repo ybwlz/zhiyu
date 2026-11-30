@@ -359,23 +359,26 @@ onUnmounted(() => {
 </script>
 <style scoped>
 /* ══════════════════════════════════════════════════════════
-   官网介绍页 · 专属视觉（不受全局主题影响）
+   官网介绍页 · 专属视觉（跟随全局主题）
    编辑感暖纸：巨衬线刊头、细线、留白、朱红印章。
-   全部色板只定义在 .kb-home 上，不动全局主题变量。
+   全部色板只定义在 .kb-home 上，不动全局主题变量；
+   色值一律取全局主题变量（--bg/--text1/--brand-* 等）或
+   theme.js 里按主题补的官网变量（--seal/--home-panel/--solid-btn-*），
+   组件内不再写死 hex——切主题时整页跟着走。
    ══════════════════════════════════════════════════════════ */
 .kb-home {
-  --lh-bg: #f6f0e1;
-  --lh-bg-soft: #efe7d2;
-  --lh-card: #fffdf6;
-  --lh-ink: #2c241a;
-  --lh-ink2: rgba(60, 48, 32, .8);
-  --lh-mute: rgba(96, 80, 60, .72);
-  --lh-line: rgba(96, 74, 44, .18);
-  --lh-copper: #9a6a35;
-  --lh-copper2: #c08a4e;
-  --lh-gold: #d9a05b;
-  --lh-seal: #b4442c;
-  --lh-dark: #2b2318;
+  --lh-bg: var(--bg);
+  --lh-bg-soft: var(--bg-soft);
+  --lh-card: var(--card-bg);
+  --lh-ink: var(--text1);
+  --lh-ink2: color-mix(in srgb, var(--text1) 80%, transparent);
+  --lh-mute: var(--text2);
+  --lh-line: var(--border);
+  --lh-copper: var(--brand-1);
+  --lh-copper2: var(--brand-2);
+  --lh-gold: var(--brand-3);
+  --lh-seal: var(--seal);
+  --lh-dark: var(--home-panel);
   --lh-serif: var(--font-display);
   position: relative;
   min-height: 100vh;
@@ -412,7 +415,7 @@ onUnmounted(() => {
   font-weight: 700;
   text-decoration: none;
   color: var(--lh-ink);
-  border: 1px solid rgba(96, 74, 44, .35);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 35%, transparent);
   background: transparent;
   cursor: pointer;
   transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease, background .22s ease;
@@ -420,13 +423,13 @@ onUnmounted(() => {
 .lh-btn :deep(svg) { width: 16px; height: 16px; transition: transform .22s ease; }
 .lh-btn:hover :deep(svg) { transform: translateX(3px); }
 .lh-btn.solid {
-  background: var(--lh-ink);
+  background: var(--solid-btn-bg);
   border-color: transparent;
-  color: #f6f0e1;
-  box-shadow: 0 10px 26px rgba(44, 36, 26, .22);
+  color: var(--solid-btn-text);
+  box-shadow: var(--shadow-1);
 }
-.lh-btn.solid:hover { background: #4a3a28; transform: translateY(-2px); }
-.lh-btn:not(.solid):hover { border-color: var(--lh-copper); background: rgba(255, 253, 246, .65); transform: translateY(-2px); }
+.lh-btn.solid:hover { background: var(--solid-btn-hover); transform: translateY(-2px); }
+.lh-btn:not(.solid):hover { border-color: var(--lh-copper); background: color-mix(in srgb, var(--card-bg) 65%, transparent); transform: translateY(-2px); }
 
 .lh-sec-head { max-width: 1160px; margin: 0 auto 48px; padding: 0 24px; }
 .lh-sec-kicker {
@@ -502,12 +505,12 @@ onUnmounted(() => {
   font-size: clamp(16px, 1.8vw, 22px);
   font-family: var(--lh-serif);
   font-weight: 700;
-  color: #fffdf6;
+  color: var(--on-seal);
   background: var(--lh-seal);
   border-radius: 4px;
   transform: rotate(-5deg);
   vertical-align: top;
-  box-shadow: 0 6px 18px rgba(180, 68, 44, .35);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--seal) 35%, transparent);
   letter-spacing: 0;
 }
 .lh-tagline {
@@ -540,7 +543,7 @@ onUnmounted(() => {
   border-radius: 18px;
   overflow: hidden;
   background: var(--lh-card);
-  box-shadow: 0 24px 56px rgba(72, 52, 28, .16);
+  box-shadow: var(--shadow-1);
   animation: lh-float 7s ease-in-out infinite;
 }
 @keyframes lh-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
@@ -555,8 +558,8 @@ onUnmounted(() => {
   color: var(--lh-mute);
   letter-spacing: .02em;
 }
-.lh-shot-bar i { width: 10px; height: 10px; border-radius: 50%; background: rgba(96, 74, 44, .28); }
-.lh-shot-bar i:nth-child(1) { background: rgba(180, 68, 44, .55); }
+.lh-shot-bar i { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--brand-1) 28%, transparent); }
+.lh-shot-bar i:nth-child(1) { background: color-mix(in srgb, var(--seal) 55%, transparent); }
 .lh-shot-bar span { margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lh-shot-img { display: block; width: 100%; height: auto; }
 .lh-shot-cap {
@@ -573,9 +576,9 @@ onUnmounted(() => {
   gap: 10px;
   padding: 11px 14px;
   border-radius: 14px;
-  background: rgba(255, 253, 246, .94);
+  background: color-mix(in srgb, var(--card-bg) 94%, transparent);
   border: 1px solid var(--lh-line);
-  box-shadow: 0 12px 32px rgba(72, 52, 28, .14);
+  box-shadow: var(--shadow-1);
   color: var(--lh-copper);
   z-index: 2;
   animation: lh-float 6s .5s ease-in-out infinite;
@@ -654,8 +657,8 @@ onUnmounted(() => {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--lh-copper);
-  background: rgba(154, 106, 53, .1);
-  border: 1px solid rgba(154, 106, 53, .28);
+  background: color-mix(in srgb, var(--brand-1) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 28%, transparent);
   padding: 2px 9px;
   border-radius: 999px;
   white-space: nowrap;
@@ -674,7 +677,7 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 10px;
   padding: 30px 28px;
-  border: 1px dashed rgba(96, 74, 44, .4);
+  border: 1px dashed color-mix(in srgb, var(--brand-1) 40%, transparent);
   border-radius: 18px;
   background: var(--lh-bg-soft);
   cursor: pointer;
@@ -723,8 +726,8 @@ onUnmounted(() => {
   font-size: 11px;
   font-weight: 600;
   color: var(--lh-copper);
-  background: rgba(154, 106, 53, .1);
-  border: 1px solid rgba(154, 106, 53, .28);
+  background: color-mix(in srgb, var(--brand-1) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 28%, transparent);
   padding: 2px 8px;
   border-radius: 999px;
   margin-left: 8px;
@@ -778,7 +781,7 @@ onUnmounted(() => {
   background: var(--lh-card);
   transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
-.lh-voice-card:hover { transform: translateY(-3px); border-color: rgba(154, 106, 53, .45); box-shadow: 0 14px 32px rgba(72, 52, 28, .12); }
+.lh-voice-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); box-shadow: var(--shadow-1); }
 .lh-voice-link { display: block; padding: 22px 22px 18px; text-decoration: none; color: var(--lh-ink); }
 .lh-voice-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 12px; }
 .lh-voice-type {
@@ -786,8 +789,8 @@ onUnmounted(() => {
   font-weight: 700;
   letter-spacing: 1px;
   color: var(--lh-copper);
-  background: rgba(154, 106, 53, .1);
-  border: 1px solid rgba(154, 106, 53, .28);
+  background: color-mix(in srgb, var(--brand-1) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-1) 28%, transparent);
   padding: 2px 9px;
   border-radius: 999px;
   white-space: nowrap;
@@ -822,7 +825,7 @@ onUnmounted(() => {
   text-align: center;
   transition: transform .2s ease, border-color .2s ease;
 }
-.lh-comm-stat:hover { transform: translateY(-3px); border-color: rgba(154, 106, 53, .45); }
+.lh-comm-stat:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .lh-comm-stat b { display: block; font-family: var(--lh-serif); font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .lh-comm-stat span { display: block; font-size: 12.5px; color: var(--lh-mute); margin-top: 8px; }
 
@@ -832,7 +835,7 @@ onUnmounted(() => {
   max-width: 1160px;
   margin: 0 auto;
   background: var(--lh-dark);
-  color: #f5efe2;
+  color: var(--home-panel-text);
   border-radius: 28px;
   padding: 64px 56px;
   display: grid;
@@ -841,8 +844,8 @@ onUnmounted(() => {
   align-items: start;
 }
 .lh-dl .lh-sec-kicker { color: var(--lh-gold); }
-.lh-dl .lh-sec-title { color: #f6f0e1; }
-.lh-dl .lh-sec-desc { color: rgba(245, 239, 226, .72); }
+.lh-dl .lh-sec-title { color: var(--home-panel-text); }
+.lh-dl .lh-sec-desc { color: color-mix(in srgb, var(--home-panel-text) 72%, transparent); }
 .lh-dl-guide {
   display: inline-flex;
   align-items: center;
@@ -852,7 +855,7 @@ onUnmounted(() => {
   font-weight: 600;
   color: var(--lh-gold);
   text-decoration: none;
-  border-bottom: 1px solid rgba(217, 160, 91, .5);
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-3) 50%, transparent);
   padding-bottom: 3px;
 }
 .lh-dl-guide :deep(svg) { width: 15px; height: 15px; }
@@ -862,7 +865,7 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: flex-start;
   padding: 26px 22px;
-  border: 1px solid rgba(245, 239, 226, .18);
+  border: 1px solid color-mix(in srgb, var(--home-panel-text) 18%, transparent);
   border-radius: 18px;
 }
 .lh-dl-ic {
@@ -870,13 +873,13 @@ onUnmounted(() => {
   height: 42px;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(245, 239, 226, .25);
+  border: 1px solid color-mix(in srgb, var(--home-panel-text) 25%, transparent);
   border-radius: 12px;
   color: var(--lh-gold);
   margin-bottom: 16px;
 }
-.lh-dl-card h3 { font-size: 18px; font-weight: 700; margin: 0 0 6px; color: #f6f0e1; }
-.lh-dl-card p { font-size: 13.5px; line-height: 1.7; color: rgba(245, 239, 226, .65); margin: 0 0 20px; flex: 1; }
+.lh-dl-card h3 { font-size: 18px; font-weight: 700; margin: 0 0 6px; color: var(--home-panel-text); }
+.lh-dl-card p { font-size: 13.5px; line-height: 1.7; color: color-mix(in srgb, var(--home-panel-text) 65%, transparent); margin: 0 0 20px; flex: 1; }
 .lh-dl-btn {
   display: inline-flex;
   align-items: center;
@@ -884,7 +887,7 @@ onUnmounted(() => {
   padding: 11px 20px;
   border-radius: 999px;
   background: var(--lh-copper2);
-  color: #fff;
+  color: var(--btn-text-contrast);
   font-size: 14px;
   font-weight: 700;
   text-decoration: none;
@@ -894,11 +897,11 @@ onUnmounted(() => {
 .lh-dl-link {
   margin-top: 12px;
   font-size: 13px;
-  color: rgba(245, 239, 226, .7);
+  color: color-mix(in srgb, var(--home-panel-text) 70%, transparent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.lh-dl-link:hover { color: #f6f0e1; }
+.lh-dl-link:hover { color: var(--home-panel-text); }
 
 /* ═══════════ 页脚 ═══════════ */
 .lh-footer { max-width: 1160px; margin: 0 auto; padding: 0 24px 56px; }
@@ -920,7 +923,7 @@ onUnmounted(() => {
   font-family: var(--lh-serif);
   font-size: 13px;
   font-weight: 700;
-  color: #fffdf6;
+  color: var(--on-seal);
   background: var(--lh-seal);
   border-radius: 3px;
   transform: rotate(-4deg);
