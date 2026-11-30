@@ -267,7 +267,7 @@ const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android-debug.apk'
 const contactEmail = kbConfig.contact?.email || '505340458@qq.com'
 
 // Hero 实拍：本地开发服务器上对真实产品截的图（public/shots/shot-digest.jpg），非效果图
-const shotDigest = import.meta.env.BASE_URL + 'shots/shot-digest.jpg'
+const shotDigest = '/shots/shot-digest.jpg'
 
 // ── 数据 ───────────────────────────────────────────────────
 const store = useFileListStore()
@@ -295,7 +295,7 @@ async function loadSiteConfig() {
   try { siteConfig.value = (await api.get('/site-config')).data || {} } catch (e) { /* 忽略 */ }
 }
 // 公安备案：图标随项目打包（官方图标本地化，不依赖外链）
-const gonganIcon = import.meta.env.BASE_URL + 'gongan-beian.png'
+const gonganIcon = '/gongan-beian.png'
 // 链接优先级：后台填的「公安链接」> 用备案号按官方规则自动拼 > 官方查询首页
 const gonganHref = computed(() => {
   if (siteConfig.value.gongan_link) return siteConfig.value.gongan_link
