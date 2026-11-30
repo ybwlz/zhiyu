@@ -1191,10 +1191,8 @@ const sendAiEdit = async () => {
 
 const hideSelBar = () => { selBar.value.show = false }
 const showSource = ref(false)
-const sourceClosed = ref(true) // 源码面板动画完全结束后才显示“源码”按钮
-const openSource = () => { flushEdit(); sourceClosed.value = false; showSource.value = true; if (window.innerWidth >= 1100) saveSplitPref(true) }
+const openSource = () => { flushEdit(); showSource.value = true; if (window.innerWidth >= 1100) saveSplitPref(true) }
 const closeSource = () => { showSource.value = false; if (window.innerWidth >= 1100) saveSplitPref(false) }
-const onSrcAfterLeave = () => { sourceClosed.value = true }
 const fileInput = ref(null)
 const fmt = (cmd) => { rightEl.value?.focus(); document.execCommand(cmd); onEdit() }
 const fmtBlock = (tag) => { rightEl.value?.focus(); document.execCommand('formatBlock', false, tag); onEdit() }
@@ -1325,9 +1323,16 @@ const onPaste = async (e) => {
   const items = e.clipboardData?.items || []
   let file = null
   for (const it of items) { if (it.type && it.type.startsWith('image/')) { file = it.getAsFile(); break } }
-  if (!file) return
-  e.preventDefault()
-  await insertImage(file)
+  if (file) {
+    e.preventDefault()
+    await insertImage(file)
+    return
+  }
+  // 纯文字：模板的 .prevent 已取消浏览器默认粘贴，手动以纯文本插入（不带格式），
+  // 复用 insertAtCursor：光标在所见即所得区就插正文、在源码框就插源码，并触发内容更新
+  const text = e.clipboardData?.getData('text/plain') || ''
+  if (!text) return
+  insertAtCursor(text)
 }
 
 const editorRef = ref(null)
@@ -1694,7 +1699,7 @@ const initSplit = () => {
   const pref = splitPref()
   const wide = window.innerWidth >= 1100
   const on = pref === '1' ? true : pref === '0' ? false : wide
-  if (on) { sourceClosed.value = false; showSource.value = true } // 初始打开不走 flushEdit：刚加载时编辑区还是空的
+  if (on) { showSource.value = true } // 初始打开不走 flushEdit：刚加载时编辑区还是空的
 }
 
 // ── 本地自动暂存：编辑内容防抖存 localStorage，防刷新丢失；保存成功后清除 ──
@@ -2367,7 +2372,6 @@ onBeforeUnmount(() => {
             <span class="tb-right">
               <button class="ink-toggle" :class="{ on: inkMode }" type="button" data-tip="手写页：新建一页纸，用触控笔或手指书写" @click="toggleInk"><AppIcon name="pen" /> 手写</button>
               <button class="split-toggle" type="button" @click="setSplit(!showSource)">{{ showSource ? '单栏' : '分栏' }}</button>
-              <button v-if="sourceClosed" class="src-toggle" @click="openSource">&lt;/&gt; 源码</button>
             </span>
             <div v-if="symbolPanel" class="symbol-panel">
               <div class="sym-tabs">
@@ -2412,7 +2416,7 @@ onBeforeUnmount(() => {
           ></div>
           <input ref="fileInput" type="file" accept="image/*" hidden @change="onFilePick" />
         </div>
-        <Transition name="src-slide" @after-leave="onSrcAfterLeave">
+        <Transition name="src-slide">
         <div v-if="showSource" class="editor-col">
         <div class="src-card">
         <textarea
@@ -2422,6 +2426,10 @@ onBeforeUnmount(() => {
           placeholder="用 Markdown 写笔记：&#10;# 标题&#10;## 小节&#10;$\\frac{a}{b}$ 行内公式&#10;$$ ... $$ 块级公式&#10;```代码```"
           spellcheck="false"
         ></textarea>
+        <div v-if="!content.trim()" class="src-empty-hint">
+          <span class="src-empty-title">源码为空</span>
+          <span>先在左侧写点内容，源码会实时同步到这里</span>
+        </div>
         <button class="src-close" @click="closeSource">收起 ▸</button>
         </div>
         </div>
@@ -2789,13 +2797,15 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   color: var(--text2); font-size: 12.5px; cursor: pointer; white-space: nowrap;
 }
 .split-toggle:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
-.src-toggle {
-  padding: 5px 16px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--btn-bg);
-  color: var(--text2); font-size: 12.5px; cursor: pointer; white-space: nowrap;
-}
-.src-toggle:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .src-card { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* 空文档时的源码栏提示：居中悬在源码区，不挡点击（pointer-events: none），内容一出现就消失 */
+.src-empty-hint {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  pointer-events: none; text-align: center; padding: 0 24px;
+  color: var(--text2); font-size: 13px; line-height: 1.7;
+}
+.src-empty-title { color: var(--brand-1); font-size: 14px; font-weight: 600; letter-spacing: .08em; }
 .src-close {
   position: absolute; top: 10px; right: 14px; z-index: 5;
   padding: 4px 14px; border-radius: 999px;
@@ -2947,8 +2957,6 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   .tb-more-menu.open { display: flex; }
   .tb-more-menu button { justify-content: flex-start; width: 100%; min-height: 44px; padding: 10px 12px; border: none; background: transparent; }
   .tb-more-menu button:hover { background: var(--btn-bg); }
-  .split-toggle { display: none; }
-  .src-toggle { flex-shrink: 0; min-height: 44px; padding: 10px 12px; }
   .ink-toggle { min-height: 44px; padding: 10px 16px; }
   /* 源码打开时上下叠放，不再左右挤压 */
   .editor-cols { flex-direction: column; }
