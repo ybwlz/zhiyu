@@ -1191,7 +1191,8 @@ const sendFriendReq = async () => {
 
 <template>
   <div class="reader-page" :class="{ 'has-toolbar': toolbarVisible, 'rd-bg-cream': typeset.bg === 'cream', 'rd-bg-dark': typeset.bg === 'dark' }">
-    <!-- 顶部 2px 铜棕进度线（一直保留） -->
+    <!-- 顶部阅读进度条：全宽浅色轨道 + 铜棕填充，固定贴顶（工具栏呼出/收起都不移动） -->
+    <div class="reading-bar-track"></div>
     <div class="reading-bar" :style="{ width: readProgress + '%' }"></div>
     <!-- 亮度：低于 100% 时盖一层黑色半透明遮罩（不拦截点击，工具栏/抽屉/弹窗在它上面） -->
     <div v-if="typeset.brightness < 100" class="rd-dim" :style="{ background: 'rgba(0,0,0,' + ((100 - typeset.brightness) / 100).toFixed(2) + ')' }"></div>
@@ -1604,14 +1605,20 @@ const sendFriendReq = async () => {
 .rd-dim { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
 /* 工具栏呼出时把正文顶下去，标题不再藏到工具栏底下（工具栏总高 52px + 安全区） */
 .reader-page.has-toolbar { padding-top: calc(68px + var(--sat)); }
-/* 阅读进度：顶部一条 2px 铜棕细线，无渐变、无光晕（顶出状态栏，否则会被状态栏盖住） */
+/* 阅读进度条：全宽浅色轨道 + 铜棕填充，钉死在视口最顶端（top: 0），盖在所有内容上面；
+   工具栏呼出/收起、滚动到任何位置都不移动它。一眼能认出是进度条，而不是正文里一条没来由的细线。 */
+.reading-bar-track {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 119;
+  background: rgba(154, 106, 53, 0.16);
+  background: color-mix(in srgb, var(--brand-1) 16%, transparent);
+  pointer-events: none;
+}
 .reading-bar {
-  position: fixed; top: var(--sat); left: 0; height: 2px; z-index: 120;
+  position: fixed; top: 0; left: 0; height: 3px; z-index: 120;
   background: var(--brand-1);
   transition: width .15s ease-out;
+  pointer-events: none;
 }
-/* 工具栏呼出时进度线改贴工具栏底边，免得横穿工具栏 */
-.reader-page.has-toolbar .reading-bar { top: calc(52px + var(--sat) - 2px); }
 
 /* ── 顶部工具栏（fixed，实底 + 底细线；总高 52px + 安全区，内容区仍是 52px）──
    注意：背景必须是实底，不能是 92% 半透明 + 毛玻璃——正文滚到工具栏底下时，
