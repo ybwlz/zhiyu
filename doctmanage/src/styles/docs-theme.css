@@ -55,8 +55,14 @@ a {
 }
 
 /* ── 细无边框滚动条（全站统一） ───────────────────────────── */
+/* 桌面软件式的悬浮滚动条：平时滑块透明、看不见（不再像浏览器常驻一条轨道）；
+   滚动时（html.is-scrolling，main.js 的全局滚动监听加）或鼠标划到滑块上时才显形。 */
 * {
   scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+html.is-scrolling,
+html.is-scrolling * {
   scrollbar-color: color-mix(in srgb, var(--c-text-2) 28%, transparent) transparent;
 }
 *::-webkit-scrollbar {
@@ -67,6 +73,10 @@ a {
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+html.is-scrolling::-webkit-scrollbar-thumb,
+html.is-scrolling *::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--c-text-2) 28%, transparent);
   border-radius: 8px;
   border: none;

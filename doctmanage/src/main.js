@@ -31,6 +31,15 @@ app.use(ElementPlus, { message: { max: 1, grouping: true } })
 app.use(pinia)
 initTheme()
 
+// 滚动条平时隐藏、滚动时才显形（桌面软件式的悬浮滚动条）：任何地方一滚动就给
+// <html> 加 is-scrolling，停 900ms 后摘掉；样式在 styles/docs-theme.css。
+let scrollHideTimer = 0
+window.addEventListener('scroll', () => {
+  document.documentElement.classList.add('is-scrolling')
+  clearTimeout(scrollHideTimer)
+  scrollHideTimer = setTimeout(() => document.documentElement.classList.remove('is-scrolling'), 900)
+}, { capture: true, passive: true })
+
 // Electron 桌面版：导航栏自身作为标题栏（容器可拖拽，交互元素可点），无需额外拖拽条
 if (navigator.userAgent.includes('Electron')) {
   document.documentElement.classList.add('desktop-electron')

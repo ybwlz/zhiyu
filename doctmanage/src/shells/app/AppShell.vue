@@ -15,7 +15,7 @@
     <aside class="as-side">
       <!-- 品牌行：知屿 logo + 右侧汉堡（开「我的菜单」抽屉，全局可用；2026-11-30 用户要求从我的页头区移到侧栏知屿旁边） -->
       <div class="as-brand-row">
-        <button class="as-brand" type="button" @click="go('/zhiyu/learn')" title="回到今日简报">
+        <button class="as-brand" type="button" @click="go('/zhiyu/learn')" @mouseenter="(e) => showTip(e, '回到今日简报')" @mouseleave="hideTip">
           <span class="as-brand-ic"><AppIcon name="book-open" /></span>
           <span class="as-brand-text">
             <span class="as-logo">知屿</span>
@@ -30,21 +30,25 @@
           :key="it.to"
           :to="it.to"
           class="as-item"
-          :title="it.label"
           :class="{ on: isActive(it) }"
+          @mouseenter="(e) => showTip(e, it.label)"
+          @mouseleave="hideTip"
         ><span class="as-ic"><AppIcon :name="it.icon" /></span>{{ it.label }}</router-link>
       </nav>
       <!-- 左下角：设置入口（进整页设置；2026-11-30 用户要求放在左下角） -->
       <div class="as-foot">
-        <router-link to="/zhiyu/settings" class="as-item" :class="{ on: route.path.startsWith('/zhiyu/settings') }" title="设置"><span class="as-ic"><AppIcon name="settings" /></span>设置</router-link>
+        <router-link to="/zhiyu/settings" class="as-item" :class="{ on: route.path.startsWith('/zhiyu/settings') }" @mouseenter="(e) => showTip(e, '设置')" @mouseleave="hideTip"><span class="as-ic"><AppIcon name="settings" /></span>设置</router-link>
       </div>
     </aside>
+    <!-- 图标轨悬浮提示：侧栏收成 64px 图标轨时，鼠标移到图标上立刻显示带样式的气泡
+         （不用浏览器原生 title：原生白框要等约 1 秒才出、没有样式） -->
+    <div class="as-tip" :class="{ show: railTip.show }" :style="{ top: railTip.top + 'px' }" aria-hidden="true">{{ railTip.text }}</div>
     <main class="as-main"><slot /></main>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
 import { isDesktopApp } from '@/utils/env.js'
@@ -54,6 +58,20 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const isDesktop = isDesktopApp()
+
+// ── 图标轨悬浮提示 ──
+// 只在 768–900px 图标轨模式下显示：侧栏只剩图标、文字藏起来了，鼠标移到哪个图标
+// 就立刻在它右侧弹出带样式的气泡（暖纸底 + 铜棕字 + 淡入滑入动画），移开就消失。
+// 全宽侧栏文字本来就看得见，不需要提示；≤767px 走手机底栏，也没有图标轨。
+const railTip = ref({ show: false, text: '', top: 0 })
+const isRail = () => window.matchMedia('(min-width: 768px) and (max-width: 900px)').matches
+function showTip(e, text) {
+  if (!isRail()) return
+  const r = e.currentTarget.getBoundingClientRect()
+  railTip.value = { show: true, text, top: r.top + r.height / 2 }
+}
+function hideTip() { railTip.value.show = false }
+window.addEventListener('resize', hideTip)
 
 const openMyMenu = () => { window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer')) }
 
@@ -159,6 +177,26 @@ const go = (p) => router.push(p)
 .as-ic .app-ic { width: 18px; height: 18px; }
 .as-foot { border-top: 1px solid var(--side-border, var(--border)); padding-top: 10px; margin-top: 8px; }
 .as-foot .as-item { margin-bottom: 0; }
+/* ── 图标轨悬浮提示：暖纸气泡，淡入 + 从左滑入，无延迟（鼠标一到就显示） ── */
+.as-tip {
+  position: fixed;
+  left: 76px;
+  z-index: 80;
+  transform: translateY(-50%) translateX(-6px);
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--text1);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-1);
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s ease, transform .16s ease;
+}
+.as-tip.show { opacity: 1; transform: translateY(-50%) translateX(0); }
 .as-main { flex: 1; min-width: 0; margin-left: 240px; }
 /* ── P1-26 平板断点带：横竖屏都保留侧栏，导航形态不随旋转互换 ── */
 /* 平板横屏 901–1100px：侧栏收窄到 200px */
