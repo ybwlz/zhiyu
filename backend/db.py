@@ -516,6 +516,33 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             KEY idx_ai_logs_created (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── AI 长期记忆（第 3 项）：每用户一行，memory 存 JSON
+        #   {preferences: {}, style: '', progress: {}, facts: []}；
+        #   内容由对话侧逐步积累，ai_memory.py 只提供存取入口。
+        cur.execute("""CREATE TABLE IF NOT EXISTS user_ai_memory (
+            user_id BIGINT PRIMARY KEY,
+            memory LONGTEXT NOT NULL DEFAULT '{}',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── AI 历史会话（第 6 项，后端）：服务端存会话 + 消息，
+        #   替代前端 localStorage（zhiyu_ai_sessions_v1），各端互通。
+        cur.execute("""CREATE TABLE IF NOT EXISTS ai_sessions (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            title VARCHAR(255) NOT NULL DEFAULT '新会话',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_ai_sess_user (user_id, updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS ai_session_messages (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            session_id BIGINT NOT NULL,
+            role VARCHAR(16) NOT NULL,
+            content LONGTEXT NOT NULL,
+            reasoning LONGTEXT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_ai_msg_sess (session_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         cur.execute("""CREATE TABLE IF NOT EXISTS notifications (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

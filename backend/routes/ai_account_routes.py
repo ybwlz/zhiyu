@@ -1,0 +1,257 @@
+# -*- coding: utf-8 -*-
+"""AI 账号侧接口：长期记忆 / 历史会话服务端存 / 存为真笔记。
+
+与 ai_routes.py（聊天入口）分离，避免多人同时改同一文件。
+鉴权照抄 ai_routes.py：@require_login，处理函数签名 (user=None)。
+"""
+import json
+from flask import Blueprint, request, jsonify
+
+from db import get_conn
+from auth import require_login
+from ai_memory import get_user_memory, save_user_memory
+from utils import gen_public_id, make_slug, ensure_unique_slug
+
+bp = Blueprint('ai_account', __name__)
+
+MEMORY_DEFAULT = {'preferences': {}, 'style': '', 'progress': {}, 'facts': []}
+
+
+def _normalize_memory(data):
+    """记忆 JSON 归一化：只保留约定字段，缺失补默认。"""
+    if not isinstance(data, dict):
+        return None
+    out = dict(MEMORY_DEFAULT)
+    for k in MEMORY_DEFAULT:
+        if k in data:
+            out[k] = data[k]
+    # 额外字段也保留（向前兼容），不丢数据
+    for k, v in data.items():
+        if k not in out:
+            out[k] = v
+    return out
+
+
+# ═══════════════ 长期记忆 ═══════════════
+
+@bp.route('/api/ai/memory', methods=['GET'])
+@require_login
+def get_memory(user=None):
+    conn = get_conn()
+    try:
+        memory = get_user_memory(conn, user['id'])
+    finally:
+        conn.close()
+    return jsonify(_normalize_memory(memory))
+
+
+@bp.route('/api/ai/memory', methods=['POST'])
+@require_login
+def post_memory(user=None):
+    data = request.get_json(silent=True) or {}
+    # 兼容两种 body：直接是记忆 JSON，或包一层 {"memory": {...}}
+    if isinstance(data.get('memory'), dict) and len(data) == 1:
+        data = data['memory']
+    memory = _normalize_memory(data)
+    if memory is None:
+        return jsonify({'error': '记忆需为 JSON 对象'}), 400
+    conn = get_conn()
+    try:
+        save_user_memory(conn, user['id'], memory)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'ok': True, 'memory': memory})
+
+
+# ═══════════════ 历史会话 ═══════════════
+
+def _clean_messages(messages):
+    """校验并清洗消息列表；非法返回 None。"""
+    if messages is None:
+        return []
+    if not isinstance(messages, list) or len(messages) > 500:
+        return None
+    cleaned = []
+    for m in messages:
+        if not isinstance(m, dict):
+            return None
+        role = m.get('role')
+        if role not in ('user', 'assistant'):
+            return None
+        content = m.get('content')
+        if not isinstance(content, str):
+            return None
+        reasoning = m.get('reasoning')
+        if reasoning is not None and not isinstance(reasoning, str):
+            return None
+        cleaned.append({
+            'role': role,
+            'content': content[:200000],
+            'reasoning': (reasoning or '')[:200000] or None,
+        })
+    return cleaned
+
+
+def _default_title(messages):
+    for m in (messages or []):
+        if m.get('role') == 'user' and (m.get('content') or '').strip():
+            return (m['content'].strip().replace('\n', ' '))[:30]
+    return '新会话'
+
+
+@bp.route('/api/ai/sessions', methods=['GET'])
+@require_login
+def list_sessions(user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT s.id, s.title,
+                CAST(s.updated_at AS CHAR) AS updated_at,
+                (SELECT COUNT(*) FROM ai_session_messages m WHERE m.session_id=s.id) AS message_count
+                FROM ai_sessions s WHERE s.user_id=%s
+                ORDER BY s.updated_at DESC, s.id DESC""", (user['id'],))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return jsonify({'sessions': rows})
+
+
+@bp.route('/api/ai/sessions/<int:session_id>', methods=['GET'])
+@require_login
+def get_session(session_id, user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, title FROM ai_sessions WHERE id=%s AND user_id=%s",
+                        (session_id, user['id']))
+            sess = cur.fetchone()
+            if not sess:
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("""SELECT role, content, reasoning,
+                CAST(created_at AS CHAR) AS created_at
+                FROM ai_session_messages WHERE session_id=%s ORDER BY id ASC""", (session_id,))
+            messages = cur.fetchall()
+    finally:
+        conn.close()
+    return jsonify({'id': sess['id'], 'title': sess['title'], 'messages': messages})
+
+
+@bp.route('/api/ai/sessions', methods=['POST'])
+@require_login
+def create_session(user=None):
+    data = request.get_json(silent=True) or {}
+    messages = _clean_messages(data.get('messages'))
+    if messages is None:
+        return jsonify({'error': 'messages 非法'}), 400
+    title = (data.get('title') or '').strip()
+    if not title:
+        title = _default_title(messages)
+    title = title[:255]
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO ai_sessions (user_id, title) VALUES (%s, %s)",
+                        (user['id'], title))
+            sid = cur.lastrowid
+            for m in messages:
+                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning) VALUES (%s, %s, %s, %s)",
+                            (sid, m['role'], m['content'], m['reasoning']))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'id': sid})
+
+
+@bp.route('/api/ai/sessions/<int:session_id>', methods=['PUT'])
+@require_login
+def update_session(session_id, user=None):
+    data = request.get_json(silent=True) or {}
+    messages = _clean_messages(data.get('messages'))
+    if messages is None:
+        return jsonify({'error': 'messages 非法'}), 400
+    title = data.get('title')
+    if title is not None:
+        title = str(title).strip()[:255]
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM ai_sessions WHERE id=%s AND user_id=%s",
+                        (session_id, user['id']))
+            if not cur.fetchone():
+                return jsonify({'error': 'not_found'}), 404
+            # 全量替换消息
+            cur.execute("DELETE FROM ai_session_messages WHERE session_id=%s", (session_id,))
+            for m in messages:
+                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning) VALUES (%s, %s, %s, %s)",
+                            (session_id, m['role'], m['content'], m['reasoning']))
+            if title:
+                cur.execute("UPDATE ai_sessions SET title=%s, updated_at=NOW() WHERE id=%s",
+                            (title, session_id))
+            else:
+                cur.execute("UPDATE ai_sessions SET updated_at=NOW() WHERE id=%s", (session_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'ok': True})
+
+
+@bp.route('/api/ai/sessions/<int:session_id>', methods=['DELETE'])
+@require_login
+def delete_session(session_id, user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM ai_sessions WHERE id=%s AND user_id=%s",
+                        (session_id, user['id']))
+            if not cur.fetchone():
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("DELETE FROM ai_session_messages WHERE session_id=%s", (session_id,))
+            cur.execute("DELETE FROM ai_sessions WHERE id=%s", (session_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'ok': True})
+
+
+# ═══════════════ 存为真笔记 ═══════════════
+
+@bp.route('/api/ai/save-note', methods=['POST'])
+@require_login
+def save_note(user=None):
+    """把 AI 回答存成 docs 表里真正的笔记（private）。
+    复用 POST /api/docs 的建笔记逻辑：type='AI 笔记'、slug/public_id 生成、
+    folder 归属校验；私密笔记不走公开审核。"""
+    data = request.get_json(silent=True) or {}
+    title = (data.get('title') or '').strip()
+    content = data.get('content') or ''
+    if not title:
+        return jsonify({'error': '标题不能为空'}), 400
+    if not isinstance(content, str):
+        return jsonify({'error': 'content 非法'}), 400
+    folder_id = None
+    if data.get('folder_id') is not None:
+        try:
+            folder_id = int(data.get('folder_id'))
+        except (TypeError, ValueError):
+            return jsonify({'error': 'folder_id 非法'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if folder_id is not None:
+                cur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
+                            (folder_id, user['id']))
+                if not cur.fetchone():
+                    return jsonify({'error': '目标文件夹不存在'}), 400
+            slug_val = ensure_unique_slug(conn, make_slug(title))
+            pid_val = gen_public_id()
+            cur.execute(
+                """INSERT INTO docs (type, title, slug, public_id, content, user_id,
+                    visibility, format, folder_id)
+                   VALUES ('AI 笔记', %s, %s, %s, %s, %s, 'private', 'md', %s)""",
+                (title[:255], slug_val, pid_val, content, user['id'], folder_id))
+            new_id = cur.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'ok': True, 'id': new_id, 'public_id': pid_val})
