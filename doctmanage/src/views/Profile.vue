@@ -191,6 +191,22 @@ const heatWeeks = computed(() => {
 })
 const heatActiveDays = computed(() => heatDays.value.filter((d) => d.minutes > 0).length)
 const heatTotalMinutes = computed(() => heatDays.value.reduce((a, d) => a + d.minutes, 0))
+// 热力图悬停提示：鼠标划过格子立刻显示日期 + 当天阅读分钟（代替系统 title，出现更快、样式统一）；点按也显示，方便触屏
+const heatCard = ref(null)
+const heatTip = ref(null)
+const fmtHeatDate = (key) => {
+  const [, m, d] = key.split('-')
+  return `${parseInt(m, 10)}月${parseInt(d, 10)}日`
+}
+const showHeatTip = (e, d) => {
+  const card = heatCard.value
+  const el = e.currentTarget
+  if (!card || !el) return
+  const cr = card.getBoundingClientRect()
+  const r = el.getBoundingClientRect()
+  const x = Math.max(56, Math.min(cr.width - 56, r.left - cr.left + r.width / 2))
+  heatTip.value = { x, y: r.top - cr.top - 8, text: `${fmtHeatDate(d.date)} · ${d.minutes > 0 ? '阅读 ' + d.minutes + ' 分钟' : '未阅读'}` }
+}
 
 // 统计数字点开关注/粉丝独立列表页
 const goFollows = (tab) => {
@@ -497,7 +513,7 @@ watch(() => route.params.key, () => {
       <!-- 热力图只在学习统计页（/zhiyu/user/stats）展示，这里不重复；连续天数只留计数行里的数字 -->
       <!-- 阅读足迹：学习统计页的热力图搬到这里重做——按周排的月历格子、铜色深浅、月份标签、图例；
            口径与 MeStats 完全一致（/api/user/heatmap 90 天逐日秒数），他人主页传 ?uid= 看 TA 的 -->
-      <section class="heat-card">
+      <section class="heat-card" ref="heatCard">
         <div class="heat-head">
           <span class="heat-title"><AppIcon name="chart" /> 阅读足迹</span>
           <span class="heat-side">
@@ -507,16 +523,17 @@ watch(() => route.params.key, () => {
         </div>
         <p class="heat-meta">近 90 天 · 有阅读 {{ heatActiveDays }} 天 · 共 {{ heatTotalMinutes }} 分钟</p>
         <div v-if="heatActiveDays === 0" class="heat-empty">还没有阅读记录，读一篇笔记就开始留下足迹</div>
-        <div class="heat-grid-wrap">
+        <div class="heat-grid-wrap" @mouseleave="heatTip = null">
           <div class="heat-labels">
             <span v-for="(w, i) in heatWeeks.weeks" :key="i" class="heat-label">{{ heatWeeks.labels[i] }}</span>
           </div>
           <div class="heat-grid">
             <div v-for="(w, i) in heatWeeks.weeks" :key="i" class="heat-col">
-              <span v-for="(d, j) in w" :key="j" class="heat-dot" :class="d ? 'lv' + d.level : 'blank'" :title="d ? d.date + ' · ' + d.minutes + ' 分钟' : ''"></span>
+              <span v-for="(d, j) in w" :key="j" class="heat-dot" :class="d ? 'lv' + d.level : 'blank'" @mouseenter="(e) => d && showHeatTip(e, d)" @click="(e) => d && showHeatTip(e, d)"></span>
             </div>
           </div>
         </div>
+        <div v-if="heatTip" class="heat-tip" :style="{ left: heatTip.x + 'px', top: heatTip.y + 'px' }">{{ heatTip.text }}</div>
         <div class="heat-legend"><span>少</span><i class="heat-dot lv0" /><i class="heat-dot lv1" /><i class="heat-dot lv2" /><i class="heat-dot lv3" /><i class="heat-dot lv4" /><span>多</span></div>
       </section>
 
@@ -1057,7 +1074,7 @@ span.hstat { cursor: default; }
 }
 
 /* ══ 阅读足迹（热力图重做）：按周排的月历格子 + 铜色深浅 + 月份标签 + 图例 ══ */
-.heat-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 16px 18px; }
+.heat-card { position: relative; background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 16px 18px; }
 /* 手机端不做卡片（续）：阅读足迹同成就一样铺平；汉堡已进顶栏，头区原位置手机端隐藏。
    注意：这两条基样式在文件后半段，覆写必须放在它们之后（与成就那段分开放），否则会被基样式盖掉 */
 @media (max-width: 767px) {
@@ -1081,6 +1098,21 @@ span.hstat { cursor: default; }
 .heat-label { flex: 0 0 auto; width: 14px; font-size: 10px; color: var(--text2); white-space: nowrap; overflow: visible; }
 .heat-col { flex: 0 0 auto; width: 14px; display: flex; flex-direction: column; gap: 3px; }
 .heat-dot { width: 14px; height: 14px; border-radius: 4px; background: color-mix(in srgb, var(--border) 60%, transparent); }
+/* 悬停提示：深棕气泡，划过格子立刻出现（代替系统 title） */
+.heat-tip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  background: rgba(43, 33, 24, .94);
+  color: #f5efe2;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 7px 10px;
+  border-radius: 8px;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
+  z-index: 5;
+}
 .heat-dot.blank { background: transparent; }
 .heat-dot.lv1 { background: color-mix(in srgb, var(--brand-1) 28%, transparent); }
 .heat-dot.lv2 { background: color-mix(in srgb, var(--brand-1) 50%, transparent); }

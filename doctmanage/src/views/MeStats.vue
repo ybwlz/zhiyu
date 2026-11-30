@@ -64,9 +64,10 @@
         </div>
       </div>
 
-      <div class="st-heat">
+      <div class="st-heat" ref="heatWrap" @mouseleave="heatTip = null">
         <div v-for="(d, i) in heat" :key="i" class="st-dot" :class="'lv' + d.level"
-             :title="d.date + ' · ' + d.minutes + ' 分钟'" />
+             @mouseenter="(e) => showHeatTip(e, d)" @click="(e) => showHeatTip(e, d)" />
+        <div v-if="heatTip" class="st-tip" :style="{ left: heatTip.x + 'px', top: heatTip.y + 'px' }">{{ heatTip.text }}</div>
       </div>
       <p class="st-heat-hint">最近 90 天阅读强度</p>
       <div class="st-legend">
@@ -127,6 +128,22 @@ const heat = computed(() => {
   }
   return out
 })
+// 热力图悬停提示：鼠标划过格子立刻显示日期 + 当天阅读分钟（代替系统 title，出现更快、样式统一）；点按也显示，方便触屏
+const heatWrap = ref(null)
+const heatTip = ref(null)
+const fmtHeatDate = (key) => {
+  const [, m, d] = key.split('-')
+  return `${parseInt(m, 10)}月${parseInt(d, 10)}日`
+}
+const showHeatTip = (e, d) => {
+  const wrap = heatWrap.value
+  const el = e.currentTarget
+  if (!wrap || !el) return
+  const wr = wrap.getBoundingClientRect()
+  const r = el.getBoundingClientRect()
+  const x = Math.max(48, Math.min(wr.width - 48, r.left - wr.left + r.width / 2))
+  heatTip.value = { x, y: r.top - wr.top - 8, text: `${fmtHeatDate(d.date)} · ${d.minutes > 0 ? '阅读 ' + d.minutes + ' 分钟' : '未阅读'}` }
+}
 
 onMounted(async () => {
   try {
@@ -179,10 +196,26 @@ onMounted(async () => {
 /* 阅读那一组是两列（上面 .st-reading 规则已定） */
 
 .st-heat {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(15, 1fr);
   gap: 4px;
   margin-top: 14px;
+}
+/* 悬停提示：深棕气泡，划过格子立刻出现（代替系统 title） */
+.st-tip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  background: rgba(43, 33, 24, .94);
+  color: #f5efe2;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 7px 10px;
+  border-radius: 8px;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
+  z-index: 5;
 }
 .st-dot {
   aspect-ratio: 1;
