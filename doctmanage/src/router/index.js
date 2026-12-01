@@ -7,6 +7,7 @@ import Changelog from "@/views/Changelog.vue";
 import Activity from "@/views/Activity.vue";
 import Guide from "@/views/Guide.vue";
 import NotesSquare from "@/views/NotesSquare.vue";
+import Rankings from "@/views/Rankings.vue";
 import NoteReader from "@/views/NoteReader.vue";
 import Profile from "@/views/Profile.vue";
 import Follows from "@/views/Follows.vue";
@@ -61,6 +62,7 @@ const router = createRouter({
         { path: '/zhiyu/activity', component: Activity },
         { path: '/zhiyu/admin-panel', component: AdminPanel },
         { path: '/zhiyu/notes', component: NotesSquare },
+        { path: '/zhiyu/rankings', component: Rankings },
         { path: '/zhiyu/notes/:key', component: NoteReader },
         { path: '/zhiyu/user/:key', component: Profile },
         { path: '/zhiyu/follows', component: Follows },

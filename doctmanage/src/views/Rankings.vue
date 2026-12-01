@@ -1,0 +1,295 @@
+<!-- 排行榜：公开笔记按累计互动排名（总榜）
+     三个榜同一页三个文字 tab：热度榜 / 点赞榜 / 收藏榜，默认热度榜。
+     行＝排名数字＋标题/作者·时间＋右侧数字，60 高，无封面，无卡片墙。
+     数据：GET /api/rankings?type=likes|favorites|heat&period=total&limit=20（公开接口，不用登录）。
+     每个榜一份内存缓存，切回来不重复请求；加载 5 行骨架；失败是失败态（带重试），绝不画成空态。 -->
+<template>
+  <div class="rankings-page">
+    <header class="rk-head">
+      <h1 class="rk-title">排行榜</h1>
+      <p class="rk-sub">全站公开笔记 · 按累计互动排名</p>
+    </header>
+
+    <div class="rk-tabs" role="tablist">
+      <button
+        v-for="t in tabs"
+        :key="t.key"
+        type="button"
+        class="rk-tab"
+        :class="{ on: tab === t.key }"
+        role="tab"
+        @click="setTab(t.key)"
+      >{{ t.label }}</button>
+    </div>
+
+    <!-- 加载骨架：5 行，和行同高同宽 -->
+    <div v-if="loading" class="rk-list" aria-hidden="true">
+      <div v-for="i in 5" :key="i" class="rk-row rk-skel">
+        <span class="sk sk-no"></span>
+        <div class="rk-main">
+          <span class="sk sk-title"></span>
+          <span class="sk sk-meta"></span>
+        </div>
+        <span class="sk sk-num"></span>
+      </div>
+    </div>
+
+    <!-- 失败态：绝不能画成“没有笔记” -->
+    <div v-else-if="loadError" class="rk-state">
+      <span class="rk-state-icon"><AppIcon name="refresh" /></span>
+      <p class="rk-state-title">榜单加载失败</p>
+      <p class="rk-state-desc">网络出了点问题，榜单没拉下来。</p>
+      <div class="rk-state-actions">
+        <button type="button" class="rk-btn primary" @click="reload">重试</button>
+        <button type="button" class="rk-btn" @click="goSquare">去广场看看</button>
+      </div>
+    </div>
+
+    <!-- 空态：某榜 0 行 -->
+    <div v-else-if="rows.length === 0" class="rk-state">
+      <span class="rk-state-icon"><AppIcon name="flame" /></span>
+      <p class="rk-state-title">{{ emptyCopy }}</p>
+      <p class="rk-state-desc">多给好笔记点个赞，榜单就热闹起来了。</p>
+      <div class="rk-state-actions">
+        <button type="button" class="rk-btn primary" @click="goSquare">去广场看看</button>
+      </div>
+    </div>
+
+    <!-- 榜单列表 -->
+    <div v-else class="rk-list">
+      <div v-for="n in rows" :key="n.doc_id" class="rk-row" @click="openNote(n.public_id || n.doc_id)">
+        <span class="rk-no" :class="{ top: n.rank <= 3 }">{{ n.rank }}</span>
+        <div class="rk-main">
+          <div class="rk-row-title">{{ n.title }}</div>
+          <div class="rk-row-meta">
+            <template v-if="n.author_nickname">
+              <span class="rk-author" @click.stop="goUser(n.author_id)">{{ n.author_nickname }}</span>
+              <span> · {{ timeAgo(n.updated_at) }}</span>
+            </template>
+            <template v-else>{{ timeAgo(n.updated_at) }}</template>
+          </div>
+        </div>
+        <span class="rk-num"><AppIcon :name="numIcon" /> {{ formatHeat(numValue(n)) }}</span>
+        <i class="rk-div"></i>
+      </div>
+      <!-- 榜单短：不足 20 行时留一行提示 -->
+      <div v-if="rows.length < 20" class="rk-short">
+        站内互动还不多——多给好笔记点个赞，榜单就热闹起来了
+        <button type="button" class="rk-short-link" @click="goSquare">去广场看看 ›</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import api from '@/utils/api.js'
+import AppIcon from '@/design/AppIcon.vue'
+
+export default {
+  name: 'Rankings',
+  components: { AppIcon },
+  data() {
+    return {
+      tab: 'heat',
+      tabs: [
+        { key: 'heat', label: '热度榜' },
+        { key: 'likes', label: '点赞榜' },
+        { key: 'favorites', label: '收藏榜' },
+      ],
+      // 每个榜一份内存缓存：切回来直接显示，不闪骨架、不重复请求
+      cache: { heat: null, likes: null, favorites: null },
+      loading: true,
+      loadError: false,
+    }
+  },
+  computed: {
+    rows() { return this.cache[this.tab] || [] },
+    numIcon() {
+      return this.tab === 'likes' ? 'heart' : this.tab === 'favorites' ? 'star' : 'flame'
+    },
+    emptyCopy() {
+      return this.tab === 'likes'
+        ? '还没有人点过赞'
+        : this.tab === 'favorites'
+          ? '还没有人收藏过笔记'
+          : '还没有产生热度'
+    },
+  },
+  methods: {
+    setTab(key) {
+      if (key === this.tab) return
+      this.tab = key
+      if (this.cache[key] == null) this.load()
+    },
+    async load() {
+      this.loading = true
+      this.loadError = false
+      try {
+        const { data } = await api.get('/api/rankings', {
+          params: { type: this.tab, period: 'total', limit: 20 },
+        })
+        if (data && data.success && Array.isArray(data.rankings)) {
+          this.cache[this.tab] = data.rankings
+        } else {
+          throw new Error('bad response')
+        }
+      } catch (e) {
+        this.loadError = true
+      } finally {
+        this.loading = false
+      }
+    },
+    reload() { this.load() },
+    numValue(n) {
+      if (this.tab === 'likes') return n.likes_count || 0
+      if (this.tab === 'favorites') return n.favorites_count || 0
+      return n.heat || 0
+    },
+    // 热度数格式：＜1000 原数，1000～9999 一位小数 k，≥10000 一位小数万（和 Flutter 端 formatHeat 同一套）
+    formatHeat(n) {
+      const v = Number(n) || 0
+      if (v < 1000) return String(v)
+      const one = (x) => {
+        const s = x.toFixed(1)
+        return s.endsWith('.0') ? s.slice(0, -2) : s
+      }
+      if (v < 10000) return one(v / 1000) + 'k'
+      return one(v / 10000) + '万'
+    },
+    openNote(id) { this.$router.push('/zhiyu/notes/' + id + '?from=notes') },
+    goUser(uid) { if (uid) this.$router.push('/zhiyu/user/' + uid) },
+    goSquare() { this.$router.push('/zhiyu/notes') },
+    timeAgo(s) {
+      if (!s) return ''
+      const d = new Date(String(s).replace(' ', 'T'))
+      const diff = (Date.now() - d.getTime()) / 1000
+      if (diff < 3600) return Math.max(1, Math.floor(diff / 60)) + ' 分钟前'
+      if (diff < 86400) return Math.floor(diff / 3600) + ' 小时前'
+      return Math.floor(diff / 86400) + ' 天前'
+    },
+  },
+  mounted() {
+    // 支持从广场带 ?type=likes|favorites 进来（默认热度榜）
+    const t = this.$route.query.type
+    if (t === 'likes' || t === 'favorites') this.tab = t
+    this.load()
+  },
+}
+</script>
+
+<style scoped>
+.rankings-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+.rk-head { margin-bottom: 16px; }
+.rk-title {
+  font-family: var(--font-display);
+  font-size: 20px; font-weight: 700; color: var(--text1);
+  margin: 0 0 4px;
+}
+.rk-sub { font-size: 12px; color: var(--text2); margin: 0; }
+
+/* tab 行：文字 tab，选中铜棕＋18×2 下划线，未选中透明下划线占位（切换不跳行） */
+.rk-tabs {
+  display: flex; gap: 20px;
+  border-bottom: 0.5px solid var(--hairline, var(--border));
+  margin-bottom: 4px;
+}
+.rk-tab {
+  background: none; border: none; cursor: pointer;
+  font-size: 15px; color: var(--text2);
+  padding: 8px 0 10px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -0.5px;
+}
+.rk-tab.on { color: var(--brand-1); font-weight: 700; }
+.rk-tab.on::after {
+  content: ''; display: block; width: 18px; height: 2px;
+  background: var(--brand-1); border-radius: 1px; margin: 3px auto 0;
+}
+
+/* 榜单行：60 高，排名＋标题/作者·时间＋右侧数字 */
+.rk-row {
+  position: relative;
+  display: flex; align-items: flex-start;
+  padding: 10px 0;
+  min-height: 60px;
+  cursor: pointer;
+}
+.rk-row:last-child .rk-div { display: none; }
+.rk-div {
+  position: absolute; left: 48px; right: 0; bottom: 0;
+  height: 0.5px; background: var(--hairline, var(--border));
+}
+.rk-no {
+  width: 28px; flex-shrink: 0;
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 500; color: var(--text2);
+  line-height: 1.35; padding-top: 1px;
+}
+.rk-no.top { font-size: 17px; font-weight: 700; color: #b4442c; }
+.rk-main { flex: 1; min-width: 0; margin-left: 4px; }
+.rk-row-title {
+  font-family: var(--font-display);
+  font-size: 16px; font-weight: 600; color: var(--text1);
+  line-height: 1.35;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.rk-row-meta { font-size: 12px; color: var(--text2); margin-top: 3px; line-height: 1.4; }
+.rk-author { cursor: pointer; }
+.rk-author:hover { color: var(--brand-1); }
+.rk-num {
+  flex-shrink: 0; margin-left: 8px;
+  display: inline-flex; align-items: center; gap: 2px;
+  font-size: 13px; font-weight: 700; color: var(--brand-1);
+  line-height: 1.35; padding-top: 1px;
+}
+.rk-num .app-ic { width: 13px; height: 13px; }
+
+/* 榜单短提示：就是一行字，不是卡片 */
+.rk-short {
+  text-align: center; font-size: 12px; color: var(--text2);
+  padding: 20px 0 8px; line-height: 1.8;
+}
+.rk-short-link {
+  background: none; border: none; cursor: pointer;
+  font-size: 12px; color: var(--brand-1); padding: 0;
+}
+
+/* 空态 / 失败态：平铺在暖纸底上，不要白卡片 */
+.rk-state { text-align: center; padding: 72px 16px; }
+.rk-state-icon { display: inline-flex; margin-bottom: 12px; }
+.rk-state-icon .app-ic { width: 32px; height: 32px; color: var(--text2); }
+.rk-state-title { font-size: 15px; font-weight: 600; color: var(--text1); margin: 0 0 6px; }
+.rk-state-desc { font-size: 13px; color: var(--text2); margin: 0 0 18px; }
+.rk-state-actions { display: flex; gap: 12px; justify-content: center; }
+.rk-btn {
+  background: none; border: 1px solid var(--border); border-radius: 999px;
+  padding: 8px 18px; font-size: 13px; color: var(--text1); cursor: pointer;
+}
+.rk-btn.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
+
+/* 骨架：5 行，和行同高同宽，微光扫过 */
+.rk-skel { cursor: default; }
+.sk {
+  display: block; border-radius: 4px;
+  background: linear-gradient(90deg, var(--btn-bg) 25%, var(--card-bg) 50%, var(--btn-bg) 75%);
+  background-size: 200% 100%;
+  animation: rk-shimmer 1.4s infinite linear;
+}
+.sk-no { width: 20px; height: 18px; margin-top: 2px; }
+.sk-title { width: 62%; height: 15px; margin-bottom: 7px; }
+.sk-meta { width: 38%; height: 12px; }
+.sk-num { width: 44px; height: 14px; margin-left: 8px; margin-top: 2px; }
+@keyframes rk-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (max-width: 767px) {
+  .rankings-page { padding: 16px 16px 40px; }
+  .rk-title { font-size: 17px; }
+}
+</style>

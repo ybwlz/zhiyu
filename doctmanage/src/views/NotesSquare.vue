@@ -124,6 +124,7 @@
       <div class="strip-head">
         <span class="strip-title"><AppIcon name="flame" /> 热门榜</span>
         <span class="strip-stats">{{ comm.notes }} 篇笔记 · {{ comm.likes }} 次点赞 · {{ comm.comments }} 条评论 · {{ comm.downloads }} 次下载</span>
+        <button type="button" class="panel-more" @click="goRankings">查看全部 ›</button>
       </div>
       <div class="strip-scroll">
         <button v-for="(n, i) in hotNotes" :key="n.id" type="button" class="strip-card" @click="openNote(n.public_id || n.id)">
@@ -219,13 +220,16 @@
     </div>
 
     <div v-if="visibleCount < filteredNotes.length" ref="moreSentinel" class="more-sentinel" aria-hidden="true"></div>
-    <div v-else-if="feedItems.length" class="feed-end">已经到底啦</div>
+    <template v-else-if="feedItems.length">
+      <div v-if="tab === 'hot'" class="rankings-entry" @click="goRankings"><AppIcon name="flame" /> 查看完整榜单 ›</div>
+      <div class="feed-end">已经到底啦</div>
+    </template>
       </main>
 
       <!-- ── 右栏：热门榜 / 最新收录 / 社区数据 ── -->
       <aside class="sq-right">
         <div class="panel">
-          <div class="panel-title"><AppIcon name="flame" /> 热门榜</div>
+          <div class="panel-title"><AppIcon name="flame" /> 热门榜<button type="button" class="panel-more" @click="goRankings">查看全部 ›</button></div>
           <div v-for="(n, i) in hotNotes" :key="n.id" class="rank-item" @click="openNote(n.public_id || n.id)">
             <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
             <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /></span>
@@ -592,6 +596,7 @@ export default {
     openNote(id) { this.$router.push('/zhiyu/notes/' + id + '?from=notes') },
     openNoteComment(id) { this.$router.push('/zhiyu/notes/' + id + '?from=notes&focus=comment') },
     goUser(uid) { if (uid) this.$router.push('/zhiyu/user/' + uid) },
+    goRankings() { this.$router.push('/zhiyu/rankings') },
     goDaily() { this.$router.push('/zhiyu/daily') },
     showMore() { this.visibleCount += this.PAGE_STEP; this.setupObserver() },
     // 无限滚动：滑到底自动加载更多（替代手动翻页按钮）
@@ -1190,6 +1195,21 @@ export default {
   margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
 }
 .panel-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
+/* 榜单入口：面板标题行右侧 / 横条右侧，12px muted，hover 铜棕 */
+.panel-more {
+  margin-left: auto; background: none; border: none; cursor: pointer;
+  font-size: 12px; color: var(--text2); padding: 0; flex-shrink: 0;
+}
+.panel-more:hover { color: var(--brand-1); }
+/* 手机端热门 feed 底部入口：只在无右栏的宽度出现 */
+.rankings-entry { display: none; }
+@media (max-width: 1023px) {
+  .rankings-entry {
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    height: 44px; color: var(--brand-1); font-size: 13px; cursor: pointer;
+  }
+  .rankings-entry .app-ic { width: 14px; height: 14px; }
+}
 .rank-item {
   display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-radius: 8px;
   cursor: pointer; transition: background .15s;

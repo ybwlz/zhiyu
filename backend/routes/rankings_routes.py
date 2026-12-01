@@ -1,0 +1,97 @@
+# -*- coding: utf-8 -*-
+"""站内排行榜：公开笔记按点赞 / 收藏 / 热度排名（总榜）。
+
+公开接口，不用登录（和 /api/feed 一样；游客模式能看榜单）。
+v1 只做总榜：period 传 total 以外的值返回 400（参数位先留好，
+以后单周全站互动事件数 >= 50 时再开 period=week）。
+无新表、无迁移、无缓存。
+"""
+from flask import Blueprint, request, jsonify
+from datetime import datetime
+
+from db import get_conn
+
+bp = Blueprint('rankings', __name__)
+
+_RANK_TYPES = ('likes', 'favorites', 'heat')
+
+
+def _fmt_ts(v):
+    if v is None:
+        return None
+    if hasattr(v, 'strftime'):
+        return v.strftime('%Y-%m-%dT%H:%M:%S')
+    return str(v)
+
+
+@bp.route('/api/rankings')
+def rankings():
+    rtype = request.args.get('type', '')
+    if rtype not in _RANK_TYPES:
+        return jsonify({'success': False, 'error': 'invalid type'}), 400
+    period = request.args.get('period', 'total')
+    if period != 'total':
+        return jsonify({'success': False, 'error': 'period not supported yet'}), 400
+    try:
+        limit = int(request.args.get('limit', 20))
+    except (TypeError, ValueError):
+        limit = 20
+    limit = max(1, min(50, limit))
+
+    if rtype == 'likes':
+        where = "d.visibility = 'public' AND d.likes_count > 0"
+        order = "d.likes_count DESC, d.updated_at DESC"
+    elif rtype == 'favorites':
+        where = "d.visibility = 'public' AND d.favorites_count > 0"
+        order = "d.favorites_count DESC, d.updated_at DESC"
+    else:  # heat：热度分 = 点赞×2 ＋ 收藏×3 ＋ 评论（与广场热门排序同一个公式）
+        where = ("d.visibility = 'public' AND "
+                 "(d.likes_count > 0 OR d.favorites_count > 0 OR d.comments_count > 0)")
+        order = ("(d.likes_count * 2 + d.favorites_count * 3 + d.comments_count) DESC, "
+                 "d.updated_at DESC")
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT d.id, d.public_id, d.title, d.type, d.cover,
+                          d.likes_count, d.favorites_count, d.comments_count,
+                          (d.likes_count * 2 + d.favorites_count * 3 + d.comments_count) AS heat,
+                          d.updated_at,
+                          u.id AS author_id, u.nickname AS author_nickname, u.avatar AS author_avatar
+                   FROM docs d LEFT JOIN users u ON u.id = d.user_id
+                   WHERE """ + where + """
+                   ORDER BY """ + order + """
+                   LIMIT %s""", (limit,))
+            rows = cur.fetchall()
+    except Exception as e:
+        print('[rankings] 查询失败：', e)
+        return jsonify({'success': False, 'error': 'internal error'}), 500
+    finally:
+        conn.close()
+
+    out = []
+    for i, r in enumerate(rows, start=1):
+        out.append({
+            'rank': i,
+            'doc_id': r['id'],
+            'public_id': r.get('public_id'),
+            'title': r.get('title') or '无标题',
+            'type': r.get('type') or '笔记',
+            'cover': r.get('cover'),
+            'author_id': r.get('author_id'),
+            'author_nickname': r.get('author_nickname') or '',
+            'author_avatar': r.get('author_avatar'),
+            'likes_count': r.get('likes_count') or 0,
+            'favorites_count': r.get('favorites_count') or 0,
+            'comments_count': r.get('comments_count') or 0,
+            'heat': r.get('heat') or 0,
+            'updated_at': _fmt_ts(r.get('updated_at')),
+        })
+    return jsonify({
+        'success': True,
+        'type': rtype,
+        'period': 'total',
+        'generated_at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
+        'rankings': out,
+    })
