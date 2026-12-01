@@ -181,20 +181,23 @@
             <router-link to="/guide" class="lh-dl-guide">先看使用引导 <HomeIcon name="arrow" /></router-link>
           </div>
           <div class="lh-dl-cards">
-            <div class="lh-dl-card">
+            <div class="lh-dl-card" :class="{ 'is-recommended': recommendedPlat === 'web' }">
+              <span v-if="recommendedPlat === 'web'" class="lh-dl-reco">推荐</span>
               <span class="lh-dl-ic"><AppIcon name="globe" /></span>
               <h3>网页版</h3>
               <p>无需安装，打开即用</p>
               <router-link to="/login" class="lh-dl-btn">打开网页版</router-link>
             </div>
-            <div class="lh-dl-card">
+            <div class="lh-dl-card" :class="{ 'is-recommended': recommendedPlat === 'windows' }">
+              <span v-if="recommendedPlat === 'windows'" class="lh-dl-reco">推荐</span>
               <span class="lh-dl-ic"><HomeIcon name="monitor" /></span>
               <h3>Windows</h3>
               <p>安装版约 56MB，也有绿色免安装版</p>
               <a class="lh-dl-btn" :href="setupUrl" download>下载安装版</a>
               <a class="lh-dl-link" :href="zipUrl" download>绿色免安装 zip</a>
             </div>
-            <div class="lh-dl-card">
+            <div class="lh-dl-card" :class="{ 'is-recommended': recommendedPlat === 'android' }">
+              <span v-if="recommendedPlat === 'android'" class="lh-dl-reco">推荐</span>
               <span class="lh-dl-ic"><HomeIcon name="phone" /></span>
               <h3>Android</h3>
               <p>测试包，数据与网页版互通</p>
@@ -265,6 +268,15 @@ const setupUrl = 'https://www.zhiyur.cn/downloads/知屿安装器.exe'
 const zipUrl = 'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip'
 const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android-debug.apk'
 const contactEmail = kbConfig.contact?.email || '505340458@qq.com'
+
+// 按当前设备推荐下载项：安卓手机 → 安卓 APK，Windows 电脑 → 安装版，
+// 其余（iPhone / iPad / Mac / 其他）→ 网页版（免安装，打开即用）
+const recommendedPlat = computed(() => {
+  const ua = (typeof navigator !== 'undefined' ? navigator.userAgent : '') || ''
+  if (/Android/i.test(ua)) return 'android'
+  if (/Windows/i.test(ua)) return 'windows'
+  return 'web'
+})
 
 // Hero 实拍：本地开发服务器上对真实产品截的图（public/shots/shot-digest.jpg），非效果图
 const shotDigest = '/shots/shot-digest.jpg'
@@ -386,6 +398,12 @@ onUnmounted(() => {
   color: var(--lh-ink);
   overflow-x: clip;
 }
+/* 星空 / 蓝天主题：官网整页底色透明，让全局背景透出来
+   （星空的星空画布+星云+流星、蓝天的太阳+白云+光晕）。
+   之前 .kb-home 铺了一层不透明的 --lh-bg，星空被盖成纯黑、蓝天只剩一片平色；
+   卡片（截图框、功能卡）自带 --lh-card 底色，文字可读性不受影响。 */
+html[data-theme="starlight"] .kb-home,
+html[data-theme="sky"] .kb-home { background: transparent; }
 .lh-grain {
   position: fixed;
   inset: 0;
@@ -861,12 +879,28 @@ onUnmounted(() => {
 .lh-dl-guide :deep(svg) { width: 15px; height: 15px; }
 .lh-dl-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .lh-dl-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   padding: 26px 22px;
   border: 1px solid color-mix(in srgb, var(--home-panel-text) 18%, transparent);
   border-radius: 18px;
+}
+/* 按设备推荐的那一项：铜棕描边 + “推荐”小徽标 */
+.lh-dl-card.is-recommended { border-color: var(--lh-copper2); box-shadow: 0 0 0 1px var(--lh-copper2); }
+.lh-dl-reco {
+  position: absolute;
+  top: -10px;
+  right: 12px;
+  background: var(--lh-copper2);
+  color: var(--btn-text-contrast);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
 }
 .lh-dl-ic {
   width: 42px;
@@ -971,7 +1005,16 @@ onUnmounted(() => {
   .lh-comm-stat:last-child { grid-column: span 2; }
   .lh-dl { padding: 64px 16px 84px; }
   .lh-dl-inner { padding: 40px 24px; border-radius: 22px; }
-  .lh-dl-cards { grid-template-columns: 1fr; }
+  /* 移动端下载区：三项横向铺开（3 列紧凑卡片），不再竖着叠满一页；
+     每项只留图标 + 名字 + 按钮，描述和绿色免安装链接收起，推荐项仍有徽标 */
+  .lh-dl-cards { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .lh-dl-card { padding: 18px 10px 16px; align-items: center; text-align: center; }
+  .lh-dl-ic { width: 36px; height: 36px; margin-bottom: 10px; }
+  .lh-dl-card h3 { font-size: 14.5px; margin-bottom: 12px; }
+  .lh-dl-card p { display: none; }
+  .lh-dl-btn { padding: 9px 10px; font-size: 12.5px; width: 100%; }
+  .lh-dl-link { display: none; }
+  .lh-dl-reco { top: -9px; right: 8px; font-size: 10px; padding: 3px 7px; }
   .lh-chip { display: none; }
   .lh-hero-art { padding-bottom: 8px; }
   .lh-foot-main { flex-direction: column; gap: 24px; }

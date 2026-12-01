@@ -3,8 +3,9 @@
     <button class="wc-btn" title="最小化" aria-label="最小化" @click="minimize">
       <svg width="11" height="11" viewBox="0 0 11 11"><line x1="0.5" y1="5.5" x2="10.5" y2="5.5" stroke="currentColor" stroke-width="1.1" /></svg>
     </button>
-    <button class="wc-btn" title="最大化/还原" aria-label="最大化" @click="maximize">
-      <svg width="11" height="11" viewBox="0 0 11 11"><rect x="0.8" y="0.8" width="9.4" height="9.4" fill="none" stroke="currentColor" stroke-width="1.1" /></svg>
+    <button class="wc-btn" :title="isMaximized ? '还原' : '最大化'" :aria-label="isMaximized ? '还原' : '最大化'" @click="maximize">
+      <svg v-if="!isMaximized" width="11" height="11" viewBox="0 0 11 11"><rect x="0.8" y="0.8" width="9.4" height="9.4" fill="none" stroke="currentColor" stroke-width="1.1" /></svg>
+      <svg v-else width="11" height="11" viewBox="0 0 11 11"><path d="M2.8 2.8 V0.8 H10.2 V8.2 H8.2" fill="none" stroke="currentColor" stroke-width="1.1" /><rect x="0.8" y="2.8" width="7.4" height="7.4" fill="none" stroke="currentColor" stroke-width="1.1" /></svg>
     </button>
     <button class="wc-btn wc-close" title="关闭" aria-label="关闭" @click="close">
       <svg width="11" height="11" viewBox="0 0 11 11"><line x1="1" y1="1" x2="10" y2="10" stroke="currentColor" stroke-width="1.1" /><line x1="10" y1="1" x2="1" y2="10" stroke="currentColor" stroke-width="1.1" /></svg>
@@ -31,10 +32,33 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 const isElectron = typeof navigator !== 'undefined' && navigator.userAgent.includes('Electron')
 const minimize = () => window.desktop?.windowControls?.minimize()
-const maximize = () => window.desktop?.windowControls?.maximize()
+
+// 最大化状态：窗口最大化时中间按钮要变成“还原”（两个叠加的方框），而不是一直一个方框。
+// Tauri 的 maximize() 只是切换，没有状态回调；用 Tauri 窗口 API 查询 + resize 事件同步
+// （双击标题栏、Win+方向键最大化也会触发 resize，一并覆盖）。
+const isMaximized = ref(false)
+const syncMaximized = async () => {
+  try {
+    const w = window.__TAURI__?.window?.getCurrentWindow?.()
+    if (w && typeof w.isMaximized === 'function') { isMaximized.value = await w.isMaximized(); return }
+  } catch (e) {}
+  // 兜底：窗口外框基本等于屏幕可用区时判定为最大化
+  try { isMaximized.value = Math.abs(window.outerWidth - window.screen.availWidth) < 2 && Math.abs(window.outerHeight - window.screen.availHeight) < 2 } catch (e) {}
+}
+const maximize = () => {
+  window.desktop?.windowControls?.maximize()
+  // 切换是异步的，resize 可能先到；补查一次
+  setTimeout(syncMaximized, 150)
+}
+onMounted(() => {
+  if (!isElectron) return
+  syncMaximized()
+  window.addEventListener('resize', syncMaximized)
+})
+onUnmounted(() => window.removeEventListener('resize', syncMaximized))
 
 const closeModal = ref(false)
 const dontAsk = ref(false)

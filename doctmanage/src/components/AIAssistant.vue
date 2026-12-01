@@ -34,8 +34,8 @@
         <header class="ai-header">
           <div class="ai-header-left">
             <span class="ai-avatar">
-              <!-- AI 头像：小屿 svg -->
-              <AiAvatar />
+              <!-- AI 头像：按所选形象画（小屿/小舟/小灯塔/小书）；思考中播思考动作 -->
+              <AiAvatar :mood="thinking ? 'thinking' : 'idle'" />
             </span>
             <div>
               <div class="ai-title">{{ ai.title }}</div>
@@ -47,6 +47,7 @@
             </div>
           </div>
           <div class="ai-header-right">
+            <button class="ai-close" type="button" data-tip="换形象" @click="characterPickerOpen = !characterPickerOpen"><AppIcon name="smile" /></button>
             <button class="ai-close" type="button" data-tip="会话历史" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
             <button class="ai-close" type="button" data-tip="清空对话" @click="clearChat"><AppIcon name="trash" /></button>
             <!-- 导出对话（批次12-任务13）：当前会话导出成 .md 文件下载 -->
@@ -54,6 +55,11 @@
             <!-- 整页模式：返回上一页（浮窗模式仍是关闭） -->
             <button v-if="fullPage" class="ai-close" type="button" aria-label="返回" @click="leavePage">✕</button>
             <button v-else class="ai-close" type="button" @click="open = false">✕</button>
+          </div>
+          <!-- 换形象：小屿/小舟/小灯塔/小书，点一下即换，全站头像同步 -->
+          <div v-if="characterPickerOpen" class="ai-char-pop">
+            <div class="ai-char-pop-title">换个形象</div>
+            <AiCharacterPicker @change="characterPickerOpen = false" />
           </div>
         </header>
 
@@ -182,6 +188,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import AiAvatar from './AiAvatar.vue'
+import AiCharacterPicker from './AiCharacterPicker.vue'
 
 const toolNameMap = { read_note: 'read', search_note: 'search', save_draft: 'write', write_note: 'write', navigate: '跳转', new_note: 'new', send_message: '消息', web_search: 'web' }
 const toolName = (n) => toolNameMap[n] || n
@@ -252,6 +259,8 @@ const pageInfo = computed(() => {
 const ai = kbConfig.ai
 const input = ref('')
 const thinking = ref(false)
+// 换形象浮层开关（AI 面板头里的笑脸按钮）
+const characterPickerOpen = ref(false)
 
 // ── 图片上传（批次12-任务5）：输入框旁回形针/图片按钮，选图后缩略图预览、可移除；
 // 发送时以 base64 dataURL 放进 JSON 的 image（1 张）/ images（多张）字段随问题一起发 /api/ai/chat。
@@ -331,8 +340,12 @@ const messages = ref([
 // 服务端是唯一真源：打开面板拉列表、点进会话拉详情；新建/改动/删除同步调 POST/PUT/DELETE。
 // 服务端拉不到（离线/接口异常）时用本地缓存顶着，恢复后以服务端为准。
 // 本地旧会话（localStorage 里的 s_ 开头 id）首次加载时一次性迁上服务端，成功后写迁移标记键。
-const SESSIONS_KEY = 'zhiyu_ai_sessions_v1'
-const MIGRATED_KEY = 'zhiyu_ai_sessions_migrated_v1'
+// 会话缓存按用户隔离：换号 / 退出后不再把上一个用户的聊天记录拿出来。
+// 之前是固定 key，组件又是全局常驻的，换号后内存里的旧会话还在、本地缓存也被新号直接读走；
+// 没登录时也一样（面板上写着“登录后使用”，底下却还显示旧记录）。
+const currentUid = () => auth.user?.value?.id || 'guest'
+const sessionsKey = () => 'zhiyu_ai_sessions_v1_' + currentUid()
+const migratedKey = () => 'zhiyu_ai_sessions_migrated_v1_' + currentUid()
 const genSessionId = () => 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
 // 服务端 id 是数字，本地临时的才是 's_...' 字符串
 const isServerId = (id) => typeof id === 'number'
@@ -371,14 +384,14 @@ const schedulePersist = () => {
 const persistSessions = () => {
   const dump = () => JSON.stringify({ currentId: currentSessionId.value, sessions: sessions.value.map((s) => ({ ...s, messages: sanitizeMessages(s.messages) })) })
   try {
-    localStorage.setItem(SESSIONS_KEY, dump())
+    localStorage.setItem(sessionsKey(), dump())
   } catch (e) {
     // 存不下（localStorage 满了）：删掉最旧的非当前会话再试一次
     try {
       const others = sessions.value.filter((s) => s.id !== currentSessionId.value).sort((a, b) => a.updatedAt - b.updatedAt)
       if (others.length) {
         sessions.value = sessions.value.filter((s) => s.id !== others[0].id)
-        localStorage.setItem(SESSIONS_KEY, dump())
+        localStorage.setItem(sessionsKey(), dump())
       }
     } catch (e2) {}
   }
@@ -429,7 +442,7 @@ const syncSessionToServer = async (s) => {
 // ── 从服务端拉列表 + 一次性迁移本地旧会话 ──
 const readLocalSessions = () => {
   try {
-    const stored = JSON.parse(localStorage.getItem(SESSIONS_KEY) || 'null')
+    const stored = JSON.parse(localStorage.getItem(sessionsKey()) || 'null')
     if (stored && Array.isArray(stored.sessions)) return stored
   } catch (e) {}
   return null
@@ -437,9 +450,9 @@ const readLocalSessions = () => {
 // 返回 Map<本地旧 id, 服务端新 id>（null = 服务端已有重复，丢弃本地副本）
 const migrateLocalSessions = async (serverList) => {
   const idMap = new Map()
-  if (localStorage.getItem(MIGRATED_KEY)) return idMap
+  if (localStorage.getItem(migratedKey())) return idMap
   const stored = readLocalSessions()
-  if (!stored) { localStorage.setItem(MIGRATED_KEY, '1'); return idMap }
+  if (!stored) { localStorage.setItem(migratedKey(), '1'); return idMap }
   const pending = stored.sessions.filter((s) => !isServerId(s.id) && (s.messages || []).some((m) => m.role === 'user'))
   let allOk = true
   for (const s of pending) {
@@ -454,8 +467,8 @@ const migrateLocalSessions = async (serverList) => {
     } catch (e) { allOk = false }
   }
   if (allOk) {
-    try { localStorage.removeItem(SESSIONS_KEY) } catch (e) {}
-    localStorage.setItem(MIGRATED_KEY, '1')
+    try { localStorage.removeItem(sessionsKey()) } catch (e) {}
+    localStorage.setItem(migratedKey(), '1')
   }
   return idMap
 }
@@ -545,8 +558,16 @@ const applyServerState = async () => {
   } catch (e) { /* 服务端拉不到：本地缓存兜底，不动现有会话 */ }
 }
 const loadSessions = () => {
+  // 没登录不读任何缓存：退出后面板不能再显示任何人的旧记录，只留一条新的欢迎语
+  if (!localStorage.getItem('kb_token')) {
+    messages.value = [{ role: 'assistant', content: welcomeMsg() }]
+    const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
+    sessions.value = [s]
+    currentSessionId.value = s.id
+    return
+  }
   let stored = null
-  try { stored = JSON.parse(localStorage.getItem(SESSIONS_KEY) || 'null') } catch (e) {}
+  try { stored = JSON.parse(localStorage.getItem(sessionsKey()) || 'null') } catch (e) {}
   if (stored && Array.isArray(stored.sessions) && stored.sessions.length) {
     // 缓存里的消息直接可用（_loaded=true）；思考过程重进默认合上
     sessions.value = stored.sessions.map((s) => ({
@@ -564,6 +585,17 @@ const loadSessions = () => {
 loadSessions()
 // 先读本地缓存秒开，再以后台同步服务端为准（失败也不影响使用）
 syncFromServer()
+
+// 换号 / 退出 / 登录时：先把内存里的旧会话清掉、消息回到欢迎语，
+// 再按新用户重新加载，否则全局常驻的面板一直拿着上一个人的会话，缓存也会被新号读走。
+watch(() => auth.user?.value?.id, (uid, prevUid) => {
+  if (uid === prevUid) return
+  sessions.value = []
+  currentSessionId.value = null
+  messages.value = [{ role: 'assistant', content: welcomeMsg() }]
+  loadSessions()
+  syncFromServer()
+})
 
 // 消息变化 → 更新会话标题/时间并持久化（防抖，流式输出时不逐字写盘）；同时防抖同步到服务端
 watch(messages, () => {
@@ -1246,6 +1278,7 @@ watch(open, (v) => {
 
 /* ── 顶栏：纸底 + 「屿」印 + 衬线标题，底部细线分隔（无拖拽） ── */
 .ai-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1253,6 +1286,19 @@ watch(open, (v) => {
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
+/* 换形象浮层：贴在面板头下方，右对齐 */
+.ai-char-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 12px;
+  z-index: 120;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px 14px;
+  box-shadow: 0 8px 28px rgba(60, 40, 20, .18);
+}
+.ai-char-pop-title { font-size: 12.5px; color: var(--text2); margin-bottom: 10px; }
 .ai-header-left { display: flex; align-items: center; gap: 10px; }
 .ai-avatar {
   width: 38px; height: 38px;

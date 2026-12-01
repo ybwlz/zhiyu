@@ -111,8 +111,10 @@ const go = (p) => router.push(p)
   top: 0; left: 0; right: 0;
   height: 36px;
   padding-right: 138px;
-  background: var(--side-bg, #eee4cf);
-  border-bottom: 1px solid var(--side-border, rgba(96, 74, 44, .12));
+  /* 跟侧栏用同一个底色（--side-bg 只在暖纸主题里定义，其余主题回退到 --bg-soft）：
+     之前这里回退写死 #eee4cf，换蓝天/星空/简约主题时顶栏还留在暖纸色，跟页面脱节 */
+  background: var(--side-bg, var(--bg-soft));
+  border-bottom: 1px solid var(--side-border, var(--border));
   -webkit-app-region: drag;
   z-index: 60;
 }

@@ -14,6 +14,8 @@
       <router-link v-else to="/" class="mh-brand">知屿</router-link>
     </div>
     <div class="mh-right">
+      <!-- 官网层：汉堡菜单（首页/功能/下载/使用引导/联系我们），放登录左边 -->
+      <button v-if="!isAppLayer" class="mh-burger" type="button" aria-label="打开菜单" @click.stop="siteMenuOpen = !siteMenuOpen"><AppIcon name="menu" /></button>
       <!-- 应用层且已登录：消息 + 通知 -->
       <template v-if="isAppLayer && auth.isLogin">
         <router-link to="/zhiyu/messages" class="mh-icon" data-tip="消息" aria-label="消息">
@@ -50,6 +52,13 @@
           <span class="mh-panel-text">{{ notiText(n) }}</span>
           <span class="mh-panel-time">{{ (n.created_at || '').slice(5, 16) }}</span>
         </div>
+      </div>
+    </Transition>
+
+    <!-- 官网导航菜单（移动端官网：首页/功能/下载/使用引导/联系我们） -->
+    <Transition name="mh-fade">
+      <div v-if="siteMenuOpen" class="mh-panel mh-site-menu">
+        <router-link v-for="l in siteLinks" :key="l.to" class="mh-site-link" :class="{ on: route.path === l.to }" :to="l.to" @click="siteMenuOpen = false">{{ l.label }}</router-link>
       </div>
     </Transition>
   </header>
@@ -94,6 +103,15 @@ const headerVisible = computed(() => !isAppTab.value)
 const openProfileDrawer = () => window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer'))
 
 const bellOpen = ref(false)
+// 官网层汉堡菜单：首页/功能/下载/使用引导/联系我们（跟桌面 NavBar 的官网导航一致）
+const siteMenuOpen = ref(false)
+const siteLinks = [
+  { to: '/', label: '首页' },
+  { to: '/features', label: '功能' },
+  { to: '/download', label: '下载' },
+  { to: '/guide', label: '使用引导' },
+  { to: '/contact', label: '联系我们' },
+]
 const unread = ref(0)
 const msgUnread = ref(0)
 const notifications = ref([])
@@ -143,13 +161,13 @@ const headerRoot = ref(null)
 
 // 与桌面 NavBar 同款收起逻辑：点击面板外 / 页面滚动 / 切页都自动收起
 const onOutside = (e) => {
-  if (headerRoot.value && !headerRoot.value.contains(e.target)) bellOpen.value = false
+  if (headerRoot.value && !headerRoot.value.contains(e.target)) { bellOpen.value = false; siteMenuOpen.value = false }
 }
 const onWheel = (e) => {
   if (headerRoot.value && headerRoot.value.contains(e.target)) return
-  bellOpen.value = false
+  bellOpen.value = false; siteMenuOpen.value = false
 }
-const onScroll = () => { bellOpen.value = false }
+const onScroll = () => { bellOpen.value = false; siteMenuOpen.value = false }
 
 onMounted(() => {
   document.addEventListener('click', onOutside)
@@ -166,7 +184,7 @@ onUnmounted(() => {
   window.removeEventListener('scroll', onScroll)
   if (timer) clearInterval(timer)
 })
-watch(() => route.fullPath, () => { bellOpen.value = false })
+watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value = false })
 </script>
 
 <style scoped>
@@ -294,6 +312,18 @@ watch(() => route.fullPath, () => { bellOpen.value = false })
   box-shadow: var(--shadow-1, 0 10px 30px rgba(0,0,0,.18));
   padding: 6px;
 }
+/* 官网导航菜单：跟通知面板同款位置，但收窄、右对齐（下拉菜单，不是通栏） */
+.mh-site-menu { left: auto; width: 200px; }
+.mh-site-link {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--text1);
+  text-decoration: none;
+}
+.mh-site-link:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.mh-site-link.on { color: var(--brand-1); font-weight: 700; }
 .mh-panel-head {
   display: flex;
   align-items: center;

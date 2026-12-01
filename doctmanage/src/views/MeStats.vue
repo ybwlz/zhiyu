@@ -324,10 +324,13 @@ onUnmounted(() => {
 .st-block:last-child { border-bottom: none; }
 .st-h2 { margin: 0 0 8px 2px; font-size: 13px; font-weight: 700; color: var(--text2); letter-spacing: .5px; }
 
+/* 数字组收拢：单格封顶 148px、左对齐聚拢，不再被 1640px 宽容器拉散成四列大空地；
+   窄屏时 minmax(0,148px) 会自动缩到与 1fr 同宽，手机表现不变 */
 .st-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 148px));
+  justify-content: start;
+  gap: 6px 28px;
 }
 .st-cell {
   display: flex;
@@ -345,8 +348,8 @@ onUnmounted(() => {
 .st-delta { font-style: normal; font-size: 11px; color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .st-delta.up { color: var(--brand-1); font-weight: 700; }
 .st-compare-hint { margin: 10px 2px 0; font-size: 11px; color: var(--text2); }
-/* 阅读那一组是两列（用 class 定，不用 nth-of-type，前面插对比卡片也不错位） */
-.st-block.st-reading .st-grid { grid-template-columns: repeat(2, 1fr); }
+/* 阅读那一组是两列（用 class 定，不用 nth-of-type，前面插对比卡片也不错位）；单格同样封顶 148px 收拢 */
+.st-block.st-reading .st-grid { grid-template-columns: repeat(2, minmax(0, 148px)); }
 /* 阅读那一组是两列（上面 .st-reading 规则已定） */
 
 .st-heat {
@@ -391,6 +394,22 @@ onUnmounted(() => {
   color: var(--text2);
 }
 .st-legend .st-dot { width: 12px; height: 12px; aspect-ratio: auto; }
+
+/* ── PC 宽屏：热力图改 GitHub 式紧凑格 ──
+   15 列 × 13px 格 + 3px 间距 = 整图 237px 宽，fit-content 收拢后居中；
+   标题和图例也居中对齐到图下方。配色分档（.lv0–lv4）原样不动，只改尺寸布局。
+   窄屏（<901px）不进这条规则，保持原有流式 1fr 格子不变。 */
+@media (min-width: 901px) {
+  .st-heat {
+    grid-template-columns: repeat(15, 13px);
+    gap: 3px;
+    width: fit-content;
+    margin: 10px auto 0;
+  }
+  .st-heat .st-dot { border-radius: 2px; }
+  .st-heat-hint { text-align: center; }
+  .st-legend { justify-content: center; }
+}
 
 /* ── 图表（批次12）── */
 .st-chart { width: 100%; }

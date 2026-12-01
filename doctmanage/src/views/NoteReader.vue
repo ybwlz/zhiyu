@@ -31,6 +31,8 @@ const auth = useAuthStore()
 const immersive = computed(() => route.query.from === 'docs')
 // 从哪来回哪去：阅览室 ?from=docs → 回阅览室；书房 ?from=study → 回书房；广场 ?from=notes（或无参数）→ 回笔记广场
 const backTarget = computed(() => (route.query.from === 'docs' ? '/zhiyu/docs' : (route.query.from === 'study' ? '/zhiyu/admin' : '/zhiyu/notes')))
+// 桌面端（Tauri）：右上角有 3 个窗口按钮（138px），工具栏右侧要给它们让位，否则目录/排版/搜索会被盖住点不到
+const isDesktopApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('Electron')
 
 const doc = ref(null)
 const loading = ref(true)
@@ -423,23 +425,31 @@ const scrollToHeading = (id) => {
 }
 
 // ── 底部进度条：点按 / 拖动跳转 ──
+// 拖动时滑块跟手指/鼠标走（dragRatio），不跟滚动进度走：滚动事件有延迟，
+// 而且不阻止默认行为时浏览器会把拖动当成“选中文字”，选区自动滚动跟程序滚动打架，
+// 直接用滚动进度画滑块就会一跳一跳；松手后 dragRatio 清空，滑块回到滚动进度（两者一致，不跳变）
 const trackRef = ref(null)
 let seeking = false
+const dragRatio = ref(null)
+const shownProgress = computed(() => dragRatio.value !== null ? Math.round(dragRatio.value * 100) : readProgress.value)
 const seekToEvent = (e) => {
   const track = trackRef.value
   if (!track) return
   const rect = track.getBoundingClientRect()
   const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+  dragRatio.value = ratio
   const h = document.documentElement.scrollHeight - window.innerHeight
   window.scrollTo({ top: Math.round(h * ratio), behavior: seeking ? 'instant' : 'smooth' })
 }
 const onTrackDown = (e) => {
+  // 阻止浏览器把这次拖动当成“选中文字”：不阻止的话，拖动会选中正文、选区自动滚动跟程序滚动打架，页面就一跳一跳
+  e.preventDefault()
   seeking = true
   try { e.currentTarget.setPointerCapture(e.pointerId) } catch (err) {}
   seekToEvent(e)
 }
 const onTrackMove = (e) => { if (seeking) seekToEvent(e) }
-const onTrackUp = () => { seeking = false; saveProgress() }
+const onTrackUp = () => { seeking = false; dragRatio.value = null; saveProgress() }
 
 // ── 正文内搜索：把命中包成 <mark>，上下切换跳转；关闭时拆掉标记 ──
 const clearSearchMarks = () => {
@@ -1195,7 +1205,7 @@ const sendFriendReq = async () => {
 
     <!-- 顶部工具栏：点正文中央呼出 / 再点收起；Esc 或 ← 回阅览室 -->
     <Transition name="rd-bar">
-      <header v-if="toolbarVisible && !barsAutoHidden && doc" class="rd-toolbar">
+      <header v-if="toolbarVisible && !barsAutoHidden && doc" class="rd-toolbar" :class="{ 'rd-toolbar--desktop': isDesktopApp }">
         <button class="rd-tb-btn rd-back" type="button" aria-label="返回" @click="exitReader">
           <span class="rd-back-arrow">←</span>
         </button>
@@ -1520,10 +1530,10 @@ const sendFriendReq = async () => {
             ref="trackRef" class="rd-bb-track"
             @pointerdown="onTrackDown" @pointermove="onTrackMove" @pointerup="onTrackUp" @pointercancel="onTrackUp"
           >
-            <div class="rd-bb-fill" :style="{ width: readProgress + '%' }"></div>
-            <div class="rd-bb-thumb" :style="{ left: readProgress + '%' }"></div>
+            <div class="rd-bb-fill" :style="{ width: shownProgress + '%' }"></div>
+            <div class="rd-bb-thumb" :style="{ left: shownProgress + '%' }"></div>
           </div>
-          <span class="rd-bb-pct">{{ readProgress }}%</span>
+          <span class="rd-bb-pct">{{ shownProgress }}%</span>
           <span class="rd-bb-remain">{{ remainText }}</span>
         </div>
       </footer>
@@ -1624,6 +1634,9 @@ const sendFriendReq = async () => {
   background: var(--bg);
   border-bottom: 1px solid var(--hairline, var(--border));
 }
+/* 桌面端：工具栏右侧给窗口按钮（最小化/最大化/关闭，共 138px）让位，
+   否则最右边的目录/排版/搜索会被窗口按钮盖住、点不到 */
+.rd-toolbar--desktop { padding-right: 146px; }
 .rd-tb-btn {
   display: inline-flex; align-items: center; gap: 5px;
   border: none; background: transparent; color: var(--text2);
@@ -1784,6 +1797,8 @@ const sendFriendReq = async () => {
   flex: 1 1 200px; min-width: 80px;
   display: flex; align-items: center;
   touch-action: none;
+  /* 拖动进度条时禁止选中文字：否则鼠标一拖就选中正文、选区滚动跟跳转打架导致跳变 */
+  user-select: none; -webkit-user-select: none;
 }
 .rd-bb-pct, .rd-bb-remain { flex-shrink: 0; font-size: 12px; color: var(--text2); white-space: nowrap; }
 .rd-bb-track::before {
