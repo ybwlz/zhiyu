@@ -5,6 +5,7 @@ import base64
 import os
 import re
 import json
+import secrets
 import time
 import urllib.request
 import urllib.error
@@ -553,6 +554,19 @@ def to_public_path(to, user):
         return '/' + m.group(1) + '/' + r['public_id']
     return to or '/'
 
+# ── 「怎么/如何…」问句不算意图（2026-12-02）：「怎么删除笔记」「如何新建笔记」只是在问
+# 做法，不知道怎么做；先把含怎么/如何/怎样的分句去掉，再按原规则判断，剩下的才是真意图。
+_HOW_QUESTION = re.compile(r'(怎么|如何|怎样|咋)')
+_SEG_SPLIT = re.compile(r'[？?。！!；;，,\n]')
+
+def _strip_how_questions(q):
+    """去掉消息里「怎么/如何…」的问句分句，剩下的才是可能含真实意图的部分。
+    如「怎么删除笔记？顺便帮我删掉《人类》」→ 只剩后半句，仍算删除意图；
+    「怎么删除笔记」本身 → 剩空串，不算意图。"""
+    parts = [p for p in _SEG_SPLIT.split(str(q or '')) if p.strip()]
+    kept = [p for p in parts if not _HOW_QUESTION.search(p)]
+    return ''.join(kept)
+
 # ── 新建笔记门禁（2026-12-01 紧急修复）：模型工具只有在用户当前这条消息明确要求
 # 保存/建笔记时才能新建笔记。只靠系统提示词拦不住模型自己决定建笔记，所以在服务端硬门禁。
 _NEW_NOTE_INTENT = re.compile(
@@ -565,8 +579,9 @@ _BAD_NEW_NOTE_TITLES = {'AI笔记', 'AI 笔记', 'AI笔记草稿', '新笔记', 
 
 def user_wants_new_note(question):
     """用户当前这条消息是否明确要求新建/保存成笔记。只看当前消息，不看历史；
-    拿不准的一律返回 False（门禁默认拒绝，模型转而询问用户是否保存）。"""
-    return bool(_NEW_NOTE_INTENT.search(str(question or '')))
+    拿不准的一律返回 False（门禁默认拒绝，模型转而询问用户是否保存）。
+    「怎么/如何新建笔记」这类问句不算意图（先去掉问句分句再判断）。"""
+    return bool(_NEW_NOTE_INTENT.search(_strip_how_questions(question)))
 
 # ── 删除笔记门禁（2026-12-01）：与新建笔记门禁同款硬门禁——只有用户当前这条消息
 # 明确要求删除某篇笔记（或确认删除）时，才放行 delete_note 工具调用；其他情况
@@ -578,8 +593,9 @@ _DELETE_CONFIRM = re.compile(r'(确认删除|确认删|确定删除|确定删|�
 
 def user_wants_delete_note(question):
     """用户当前这条消息是否明确要求删除笔记。只看当前消息，不看历史；
-    拿不准的一律返回 False（门禁默认拒绝，模型转而向用户确认）。"""
-    q = str(question or '')
+    拿不准的一律返回 False（门禁默认拒绝，模型转而向用户确认）。
+    「怎么/如何删除笔记」这类问句不算意图（先去掉问句分句再判断）。"""
+    q = _strip_how_questions(question)
     if _DELETE_CONFIRM.search(q):
         return True
     return bool(_DELETE_VERB.search(q) and _DELETE_TARGET.search(q))
@@ -609,6 +625,95 @@ def _resolve_new_note_title(args, source_title=''):
         if s and s not in _BAD_NEW_NOTE_TITLES:
             return s[:30]
     return '新笔记'
+
+# ── 破坏性工具真挂起确认（2026-12-02）：delete_note / write_note / save_draft 被模型调用时
+# 不立即执行，先写 ai_tool_confirmations 表挂起、给前端发 confirm_required 事件、结束本轮 SSE；
+# 用户在客户端点确认后调 POST /api/ai/tool-confirm 才真正执行。gunicorn 多 worker 跑，
+# 挂起记录必须落库（内存 dict 会让确认请求落到另一个 worker 上找不到记录）。
+_DESTRUCTIVE_AI_TOOLS = ('delete_note', 'write_note', 'save_draft')
+_TOOL_CONFIRM_TTL_MINUTES = 10  # 挂起记录有效期（分钟），过期拒绝并删除
+
+
+def _cleanup_expired_confirmations(cur):
+    """删掉过期的挂起记录（每次新建/确认时顺手清，别让表一直涨）。"""
+    try:
+        cur.execute("DELETE FROM ai_tool_confirmations WHERE created_at < NOW() - INTERVAL %s MINUTE",
+                    (_TOOL_CONFIRM_TTL_MINUTES,))
+    except Exception:
+        pass
+
+
+def _normalize_pending_args(user, args):
+    """挂起参数归一化：note_ref（N1…）是进程内存映射，确认请求可能落到别的 worker 上，
+    映射一丢就定位不到笔记；挂起前先在当前进程把 note_ref 解析成真实 note_id / public_id
+    存下来，并去掉 note_ref，确认时直接按 id 执行。"""
+    out = dict(args or {})
+    ref = _lookup_note_ref(user['id'], out.get('note_ref')) if out.get('note_ref') else None
+    if ref:
+        out['note_id'] = ref['id']
+        if ref.get('public_id'):
+            out['public_id'] = ref['public_id']
+        out.pop('note_ref', None)
+    return out
+
+
+def _create_pending_confirmation(user_id, session_id, tool, args, flags):
+    """新建一条挂起记录，返回 tool_call_id。"""
+    tool_call_id = secrets.token_hex(16)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _cleanup_expired_confirmations(cur)
+            cur.execute(
+                "INSERT INTO ai_tool_confirmations (tool_call_id, user_id, session_id, tool, args_json, flags_json) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                (tool_call_id, user_id, session_id, tool,
+                 json.dumps(args, ensure_ascii=False), json.dumps(flags, ensure_ascii=False)))
+        conn.commit()
+    finally:
+        conn.close()
+    return tool_call_id
+
+
+def _pending_tool_summary(tool, args, user):
+    """挂起确认框用的一句人话 + 笔记标题（拿不到标题就给 None，摘要里不写标题）。"""
+    title = None
+    try:
+        if tool == 'delete_note':
+            row = _resolve_note_row(user, args)
+            title = row['title'] if row else None
+        elif tool in ('write_note', 'save_draft'):
+            nid = _resolve_note_id_arg(user, args)
+            if nid:
+                conn = get_conn()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT title FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)",
+                                    (nid, user['id']))
+                        r = cur.fetchone()
+                        title = r['title'] if r else None
+                finally:
+                    conn.close()
+    except Exception:
+        title = None
+    if tool == 'delete_note':
+        summary = f"删除笔记《{title}》" if title else "删除一篇笔记"
+    elif tool == 'write_note':
+        summary = f"把内容写入笔记《{title}》" if title else "把内容写入一篇笔记"
+    else:  # save_draft
+        summary = f"把草稿保存到笔记《{title}》" if title else "把草稿保存到一篇笔记"
+    return title, summary
+
+
+def _suspend_tool_call(user, session_id, name, args, allow_new_note, allow_delete_note):
+    """破坏性工具挂起：参数归一化（note_ref → 真实 id）→ 写库 → 返回 confirm_required 事件 payload。"""
+    norm_args = _normalize_pending_args(user, args)
+    title, summary = _pending_tool_summary(name, norm_args, user)
+    tool_call_id = _create_pending_confirmation(
+        user['id'], session_id, name, norm_args,
+        {'allow_new_note': allow_new_note, 'allow_delete_note': allow_delete_note})
+    return {'tool_call_id': tool_call_id, 'tool': name, 'title': title, 'summary': summary}
+
 
 def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False):
     """执行 AI 工具调用，返回 (结果文本, changed)。changed=True 表示笔记/草稿有变化，前端需刷新。"""
@@ -1138,6 +1243,8 @@ def ai_chat(user=None):
         image_ctx = "【用户上传的图片（视觉模型 deepseek-chat 识别结果）】\n" + "\n".join(_descs)
     # 页面感知：告诉 AI 用户当前在哪个页面，从而给出对应的动作指引
     page = (data.get('page') or '').strip()
+    # 会话标识（客户端传的聊天会话 id，可选）：挂起确认记录绑上它，确认时对不上会话返回 403
+    session_id = str(data.get('session_id') or '').strip() or None
     page_hint = ''
     if page == 'notes-square':
         page_hint = ("用户当前在「笔记广场」浏览公开笔记。若用户想找某篇笔记或让你推荐，"
@@ -1236,6 +1343,7 @@ def ai_chat(user=None):
                 changed = False
                 charge = True   # 服务端明确失败（response.failed）时不扣费
                 truncated = False  # response.incomplete：回答被截断
+                pending_confirm = False  # 本轮有破坏性工具被挂起：发完 confirm_required 就结束 SSE
                 # 工具调用循环（最多 3 轮：AI 可自主读笔记 → 写草稿/改笔记，或联网搜索后给出答案）
                 for _round in range(6):
                     resp_payload = {
@@ -1318,6 +1426,14 @@ def ai_chat(user=None):
                         name = tc['name']
                         tool_names.append(name)
                         args = parse_tool_args(tc['arguments'])
+                        if name in _DESTRUCTIVE_AI_TOOLS:
+                            # 破坏性工具：不执行，先挂起；发 confirm_required 事件后结束本轮 SSE，
+                            # 不把调用结果喂回模型、不让模型以为已执行；客户端弹确认框就是信号。
+                            payload = _suspend_tool_call(user, session_id, name, args,
+                                                         allow_new_note, allow_delete_note)
+                            yield f"data: {json.dumps({'confirm_required': payload}, ensure_ascii=False)}\n\n"
+                            pending_confirm = True
+                            break
                         result, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
                         if chg:
                             changed = True
@@ -1329,6 +1445,9 @@ def ai_chat(user=None):
                             yield f"data: {json.dumps({'action': {'type': 'navigate', 'to': to_public_path(str(args.get('to') or '/'), user)}}, ensure_ascii=False)}\n\n"
                         elif name == 'new_note' and allow_new_note:
                             yield f"data: {json.dumps({'action': {'type': 'new_note', 'title': _resolve_new_note_title(args, note_row['title'] if note_row else ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')}}, ensure_ascii=False)}\n\n"
+                    if pending_confirm:
+                        # 挂起后不再继续工具循环：本轮 SSE 到此结束（不发 done 事件）
+                        break
                 else:
                     yield f"data: {json.dumps({'done': True, 'changed': changed, 'incomplete': truncated, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]}, ensure_ascii=False)}\n\n"
             except urllib.error.HTTPError as e:
@@ -1407,6 +1526,24 @@ def ai_chat(user=None):
             name = tc['name']
             names.append(name)
             args = parse_tool_args(tc['arguments'])
+            if name in _DESTRUCTIVE_AI_TOOLS:
+                # 破坏性工具：不执行，先挂起；直接返回 confirm_required，让客户端弹确认框
+                payload = _suspend_tool_call(user, session_id, name, args,
+                                             allow_new_note, allow_delete_note)
+                try:
+                    conn = get_conn()
+                    try:
+                        with conn.cursor() as cur:
+                            cur.execute("UPDATE users SET ai_used = ai_used + 1 WHERE id=%s", (user['id'],))
+                        conn.commit()
+                    finally:
+                        conn.close()
+                except Exception:
+                    pass
+                log_ai_chat(user, page, data.get('note_id'), question, system, '', '', names, changed, '', 0, int((time.time() - t0n) * 1000))
+                return jsonify({'answer': '', 'confirm_required': payload, 'changed': changed,
+                                'actions': actions,
+                                'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
             res_txt, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
             if chg:
                 changed = True
@@ -1427,6 +1564,73 @@ def ai_chat(user=None):
     answer = re.sub(r'\\+([a-zA-Z])', r'\\\1', answer)  # \\sin -> \sin
     log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
     return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
+
+@bp.route('/api/ai/tool-confirm', methods=['POST'])
+@require_login
+def ai_tool_confirm(user=None):
+    """破坏性工具挂起确认：模型调 delete_note / write_note / save_draft 被挂起后，
+    客户端用户点确认/取消调这里。confirm=true 真正执行（走 run_ai_tool，删除门禁按挂起时
+    存的 flags 再算一遍）；confirm=false 丢弃，不执行。记录一次性：无论确认还是取消，
+    取出来就删掉，防重复执行。过期（10 分钟）返回 410；不存在返回 404；别人的记录返回 403。"""
+    data = request.get_json(silent=True) or {}
+    tool_call_id = str(data.get('tool_call_id') or '').strip()
+    confirm = data.get('confirm')
+    if not tool_call_id:
+        return jsonify({'ok': False, 'error': 'expired_or_not_found'}), 404
+    if confirm is not True and confirm is not False:
+        return jsonify({'ok': False, 'error': 'invalid_request'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, user_id, session_id, tool, args_json, flags_json, "
+                "(created_at < NOW() - INTERVAL %s MINUTE) AS expired "
+                "FROM ai_tool_confirmations WHERE tool_call_id=%s",
+                (_TOOL_CONFIRM_TTL_MINUTES, tool_call_id))
+            row = cur.fetchone()
+            if not row:
+                _cleanup_expired_confirmations(cur)
+                conn.commit()
+                return jsonify({'ok': False, 'error': 'expired_or_not_found'}), 404
+            if row['user_id'] != user['id']:
+                _cleanup_expired_confirmations(cur)
+                conn.commit()
+                return jsonify({'ok': False, 'error': 'forbidden'}), 403
+            req_session = str(data.get('session_id') or '').strip() or None
+            if row['session_id'] and req_session and row['session_id'] != req_session:
+                _cleanup_expired_confirmations(cur)
+                conn.commit()
+                return jsonify({'ok': False, 'error': 'forbidden'}), 403
+            if row['expired']:
+                cur.execute("DELETE FROM ai_tool_confirmations WHERE tool_call_id=%s", (tool_call_id,))
+                _cleanup_expired_confirmations(cur)
+                conn.commit()
+                return jsonify({'ok': False, 'error': 'expired_or_not_found'}), 410
+            # 一次性：取出来就删掉（确认/取消都一样），防重复执行
+            cur.execute("DELETE FROM ai_tool_confirmations WHERE tool_call_id=%s", (tool_call_id,))
+            _cleanup_expired_confirmations(cur)
+        conn.commit()
+    finally:
+        conn.close()
+    if confirm is not True:
+        return jsonify({'ok': True, 'executed': False})
+    try:
+        args = json.loads(row['args_json'] or '{}')
+    except Exception:
+        args = {}
+    if not isinstance(args, dict):
+        args = {}
+    try:
+        flags = json.loads(row['flags_json'] or '{}')
+    except Exception:
+        flags = {}
+    if not isinstance(flags, dict):
+        flags = {}
+    result, chg = run_ai_tool(row['tool'], args, user,
+                              allow_new_note=bool(flags.get('allow_new_note')),
+                              allow_delete_note=bool(flags.get('allow_delete_note')))
+    return jsonify({'ok': True, 'executed': bool(chg), 'message': result})
+
 
 @bp.route('/api/ai/suggestions', methods=['GET'])
 @require_login

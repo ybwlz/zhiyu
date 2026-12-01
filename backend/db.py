@@ -147,6 +147,28 @@ def init_db():
                 INDEX idx_mcp_conf_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # AI 破坏性工具挂起确认（2026-12-02）：模型调 delete_note / write_note / save_draft 时
+        # 不立即执行，先写一条 pending 记录、给前端发 confirm_required 事件；用户在客户端确认后
+        # 调 POST /api/ai/tool-confirm 才真正执行。必须落库（gunicorn 多 worker 跑，内存 dict
+        # 会让确认请求落到另一个 worker 上找不到记录）。TTL 10 分钟：读到过期记录拒绝并删除，
+        # 每次新建/确认时顺手清理过期记录。flags_json 存挂起时的门禁 flags（allow_delete_note 等），
+        # 确认执行时按它再算一遍门禁；args_json 里的 note_ref 已在挂起时解析成真实 note_id。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS ai_tool_confirmations (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                tool_call_id VARCHAR(64) NOT NULL UNIQUE,
+                user_id BIGINT NOT NULL,
+                session_id VARCHAR(64) NULL,
+                tool VARCHAR(32) NOT NULL,
+                args_json LONGTEXT NOT NULL,
+                flags_json LONGTEXT NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'pending',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                decided_at DATETIME NULL,
+                INDEX idx_atc_user (user_id),
+                INDEX idx_atc_created (created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         # 成就徽章（P2-27）：achievements 是目录（事实来源在 achievements.py，
         # 这里是入库镜像）；user_achievements 一行一档位（铜/银/金各一行），
         # 结算时 INSERT IGNORE 保证同一档位只发一次。
