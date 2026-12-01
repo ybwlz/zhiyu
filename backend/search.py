@@ -233,7 +233,7 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
 def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter='', limit=DEFAULT_LIMIT):
     """统一搜索入口。返回 (rows, engine, terms, total)，engine 为 'fulltext' 或 'like'，
     total 为全部命中数（不受 limit 截断）。
-    folder_filter：数字 id=该文件夹内，'root'=未归档，空=不过滤；
+    folder_filter：数字 id=该文件夹内，'root'=未分类，空=不过滤；
     文件夹不存在或不是本人的 → 返回空列表（不泄露）。"""
     terms = tokenize(q)
     if not terms:
