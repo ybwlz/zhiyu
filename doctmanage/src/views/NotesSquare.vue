@@ -69,8 +69,8 @@
       >#{{ t }}</button>
     </div>
 
-    <!-- ── 发布框 ── -->
-    <section class="composer">
+    <!-- ── 发布框（仅登录用户；未登录只看不写，点发布不再拿 401 报错）── -->
+    <section v-if="me" class="composer">
       <div class="composer-top" @click="expandComposer">
         <span v-if="avatarOk(meAvatar)" class="composer-avatar"><img :src="meAvatar" alt="" @error="markAvatarBroken(meAvatar)" /></span>
         <span v-else class="composer-avatar composer-avatar-ph">{{ (meName || '?').slice(0, 1) }}</span>
@@ -116,6 +116,14 @@
             {{ publishing ? '发布中…' : '发布笔记' }}
           </button>
         </div>
+      </div>
+    </section>
+    <!-- 未登录：发布框换成登录提示，不让游客点发布去撞 401 -->
+    <section v-else class="composer composer-guest">
+      <div class="composer-top" @click="$router.push('/login')">
+        <span class="composer-avatar composer-avatar-ph">?</span>
+        <span class="composer-fake">登录后发布你的笔记…</span>
+        <span class="composer-guest-btn">去登录</span>
       </div>
     </section>
 
@@ -262,7 +270,7 @@
 
 <script>
 import api from '@/utils/api.js'
-import { ElMessage } from 'element-plus'
+import toast from '@/utils/toast.js'
 import { cleanText, escapeHtml } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
 
@@ -447,7 +455,7 @@ export default {
         if (res.data?.following) s.add(uid)
         else s.delete(uid)
         this.followingIds = s
-      } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
+      } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
     },
     setTab(key) {
       this.tab = key
@@ -496,27 +504,29 @@ export default {
       e.target.value = ''
       if (!files.length) return
       const room = 5 - this.draftImages.length
-      if (room <= 0) { ElMessage.warning('最多 5 张图'); return }
+      if (room <= 0) { toast.warning('最多 5 张图'); return }
       const picked = files.slice(0, room)
-      if (files.length > room) ElMessage.warning('最多 5 张图，只取了前 ' + room + ' 张')
+      if (files.length > room) toast.warning('最多 5 张图，只取了前 ' + room + ' 张')
       this.uploadingImg = true
       for (const f of picked) {
-        if (!/^image\//.test(f.type)) { ElMessage.warning('只能上传图片'); continue }
+        if (!/^image\//.test(f.type)) { toast.warning('只能上传图片'); continue }
         const fd = new FormData()
         fd.append('file', f)
         try {
           const r = await api.post('/upload/image', fd)
           if (r.data?.url) this.draftImages.push(r.data.url)
         } catch (err) {
-          ElMessage.error(err.response?.data?.error || '图片上传失败')
+          toast.error(err.response?.data?.error || '图片上传失败')
         }
       }
       this.uploadingImg = false
     },
     removeDraftImage(i) { this.draftImages.splice(i, 1) },
     async publishDraft() {
+      // 未登录不调接口：直接提示并去登录页，不再让后端 401 的 "unauthorized" 原样弹出来
+      if (!this.me) { toast.warning('请先登录'); this.$router.push('/login'); return }
       const title = this.draftTitle.trim()
-      if (!title) { ElMessage.warning('先写个标题'); return }
+      if (!title) { toast.warning('先写个标题'); return }
       const type = this.draftType || this.draftTypes[0]
       this.publishing = true
       // 配图以 Markdown 图片语法缀在正文末尾，后端自动提取 preview_imgs，信息流直接出图
@@ -543,14 +553,16 @@ export default {
           if (!this.allTypes.includes(type)) this.allTypes.push(type)
           // 右栏是全站数据：新公开笔记发出去后也刷新一份
           this.loadRail()
-          ElMessage.success('已发布到广场')
+          toast.success('已发布到广场')
         } else {
-          ElMessage.success('已保存为私密笔记')
+          toast.success('已保存为私密笔记')
         }
         this.draftTitle = ''; this.draftContent = ''; this.draftImages = []
         this.composerOpen = false
       } catch (e) {
-        ElMessage.error(e.response?.data?.error || '发布失败')
+        // 401（登录过期）不说 "unauthorized"，只说请先登录
+        if (e.response?.status === 401) { toast.warning('请先登录'); return }
+        toast.error(e.response?.data?.error || '发布失败')
       }
       this.publishing = false
     },
@@ -585,11 +597,11 @@ export default {
       try {
         await api.post('/notes/' + n.id + '/share')
         this.shared[n.id] = true
-        ElMessage.success('已分享')
+        toast.success('已分享')
       } catch (e) {
         if (e.response && e.response.status === 409) {
           this.shared[n.id] = true
-          ElMessage.info('你已经分享过这篇笔记')
+          toast.info('你已经分享过这篇笔记')
         }
       }
     },
@@ -895,6 +907,18 @@ export default {
   border-radius: 16px;
   background: var(--card-bg);
   margin-bottom: 8px;
+}
+/* 未登录的发布提示：同一条发布框位置，只留“登录后发布”+ 去登录按钮 */
+.composer-guest .composer-top { cursor: pointer; }
+.composer-guest-btn {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--brand-1);
+  padding: 6px 14px;
+  border-radius: 999px;
+  flex-shrink: 0;
 }
 .composer-top {
   display: flex;

@@ -110,7 +110,7 @@
           </router-link>
           <router-link class="nav-link admin-link enter-app" to="/zhiyu/learn">进入应用</router-link>
         </template>
-        <router-link v-if="!auth.isLogin" class="nav-link admin-link" to="/login" active-class="active">登录</router-link>
+        <router-link v-if="!auth.isLogin && route.path !== '/login'" class="nav-link admin-link" to="/login" active-class="active">登录</router-link>
       </div>
     </div>
     <!-- 移动端菜单面板：官网层永远是官网项；应用层才是功能项 -->
@@ -118,8 +118,8 @@
       <div v-if="menuOpen" class="nav-mobile-menu">
         <template v-if="isSiteLayer || !auth.isLogin">
           <router-link v-for="link in links" :key="link.label" class="mm-link" :to="link.to" :class="{ active: isNavActive(link) }" @click="menuOpen = false">{{ link.label }}</router-link>
-          <router-link v-if="!auth.isLogin" class="mm-link" to="/login" @click="menuOpen = false">登录</router-link>
-          <router-link v-else class="mm-link" to="/zhiyu/learn" @click="menuOpen = false">进入应用</router-link>
+          <router-link v-if="!auth.isLogin && route.path !== '/login'" class="mm-link" to="/login" @click="menuOpen = false">登录</router-link>
+          <router-link v-else-if="auth.isLogin" class="mm-link" to="/zhiyu/learn" @click="menuOpen = false">进入应用</router-link>
         </template>
         <template v-else>
           <router-link v-for="link in appLinks" :key="link.label" class="mm-link" :to="link.to" :class="{ active: isNavActive(link) }" @click="menuOpen = false">{{ link.label }}</router-link>

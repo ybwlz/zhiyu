@@ -19,7 +19,8 @@
 
       <!-- 三端并列 -->
       <div v-else class="plat-grid reveal">
-        <article class="plat-card st-card">
+        <article class="plat-card st-card" :class="{ featured: recommendedPlat === 'web' }">
+          <span v-if="recommendedPlat === 'web'" class="plat-badge">推荐</span>
           <span class="st-ic plat-ic"><AppIcon name="globe" /></span>
           <h2>网页版</h2>
           <p class="plat-desc">浏览器直接使用，适合快速检索与轻量编辑，无需安装。</p>
@@ -36,8 +37,8 @@
           <p class="plat-meta">iOS 暂未上架 · 网页版已可用</p>
         </article>
 
-        <article class="plat-card st-card featured">
-          <span class="plat-badge">推荐</span>
+        <article class="plat-card st-card" :class="{ featured: recommendedPlat === 'windows' }">
+          <span v-if="recommendedPlat === 'windows'" class="plat-badge">推荐</span>
           <span class="st-ic plat-ic"><HomeIcon name="monitor" /></span>
           <h2>Windows</h2>
           <p class="plat-desc">本地渲染更顺手，应用内自动更新，适合长期备考与写作。</p>
@@ -50,7 +51,8 @@
           </p>
         </article>
 
-        <article class="plat-card st-card">
+        <article class="plat-card st-card" :class="{ featured: recommendedPlat === 'android' }">
+          <span v-if="recommendedPlat === 'android'" class="plat-badge">推荐</span>
           <span class="st-ic plat-ic"><HomeIcon name="phone" /></span>
           <h2>Android</h2>
           <p class="plat-desc">手机采集与碎片阅读，和网页版共用同一知识库。</p>
@@ -138,7 +140,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import pkg from '../../package.json'
 import '@/design/site.css'
 import { useSiteReveal } from '@/design/siteReveal.js'
@@ -151,6 +153,15 @@ const version = pkg.version
 const setupUrl = 'https://www.zhiyur.cn/downloads/知屿安装器.exe'
 const zipUrl = 'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip'
 const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android.apk'
+
+// 按当前设备推荐下载项：安卓手机 → 安卓 APK，Windows 电脑 → 安装版，
+// 其余（iPhone / iPad / Mac / 其他）→ 网页版（免安装，打开即用）
+const recommendedPlat = computed(() => {
+  const ua = (typeof navigator !== 'undefined' ? navigator.userAgent : '') || ''
+  if (/Android/i.test(ua)) return 'android'
+  if (/Windows/i.test(ua)) return 'windows'
+  return 'web'
+})
 
 // ── 下载校验和（P0-1）：读服务器 downloads/checksums.json，部署时随安装包一起更新；
 // 未部署 / 读取失败时不显示，不影响下载 ──
@@ -357,11 +368,17 @@ const saclSteps = [
 }
 
 @media (max-width: 800px) {
-  .plat-grid { grid-template-columns: 1fr; }
+  /* 移动端下载卡片：两列横向铺开（2×2），不再居中竖着叠满一页；
+     卡片收紧，校验和与绿色免安装链接收起（桌面端保留） */
+  .plat-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .plat-card { padding: 22px 12px 18px; }
+  .plat-card h2 { font-size: 17px; }
+  .plat-desc { min-height: 0; font-size: 12.5px; }
+  .plat-sha, .plat-link { display: none; }
+  .plat-badge { top: 10px; right: 10px; font-size: 10px; padding: 2px 8px; }
   .dl-points { grid-template-columns: 1fr; gap: 0; }
   .dl-points li { border-bottom: none; padding: 16px 0; }
   .dl-points li:last-child { border-bottom: 1px solid var(--st-line); }
-  .plat-desc { min-height: 0; }
   .sacl-step { gap: 14px; }
 }
 </style>

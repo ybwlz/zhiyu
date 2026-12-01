@@ -34,9 +34,9 @@
           <span v-if="unread > 0" class="mh-dot">{{ unread > 99 ? '99+' : unread }}</span>
         </button>
       </template>
-      <!-- 官网层：登录 / 进入应用 -->
-      <router-link v-else-if="auth.isLogin" to="/zhiyu/learn" class="mh-login">进入应用</router-link>
-      <router-link v-else to="/login" class="mh-login">登录</router-link>
+      <!-- 官网层：登录 / 进入应用（登录页本身不显示，点了也是原地） -->
+      <router-link v-else-if="auth.isLogin && route.path !== '/login'" to="/zhiyu/learn" class="mh-login">进入应用</router-link>
+      <router-link v-else-if="!auth.isLogin && route.path !== '/login'" to="/login" class="mh-login">登录</router-link>
     </div>
 
     <!-- 通知面板 -->
