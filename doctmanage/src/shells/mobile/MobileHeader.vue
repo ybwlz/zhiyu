@@ -5,7 +5,7 @@
   <!-- 手机软件式页面（五个主 tab：首页/阅览室/广场/消息/我 + 书房）不挂固定顶栏：
        底栏已有全部入口（消息）、首页内容里有搜索+铃铛+头像+AI、消息页自带标题+搜索，
        书房顶部留给自己的标题行；顶栏的消息图标去了消息页就是多余；官网层与应用子页保留顶栏。 -->
-  <header v-if="headerVisible" ref="headerRoot" class="m-header" :class="{ 'is-app': isApp, 'header-hidden': headerHidden }">
+  <header v-if="headerVisible" ref="headerRoot" class="m-header" :class="{ 'is-app': isApp, 'header-hidden': headerHidden, 'header-transparent': headerTransparent }">
     <div class="mh-left">
       <!-- 自己主页：汉堡在顶栏最左边，和 AI/消息/铃铛同一行；别的页没有 -->
       <button v-if="isAppLayer && isOwnProfile" class="mh-burger" type="button" aria-label="打开菜单" @click="openProfileDrawer"><AppIcon name="menu" /></button>
@@ -207,9 +207,14 @@ const onScroll = () => { bellOpen.value = false; siteMenuOpen.value = false; meM
 // 下滑超过 80px 后滑出隐藏，上滑立即滑回，回顶部时一定在；应用子页顶栏常驻
 const headerHidden = ref(false)
 let lastScrollY = 0
+// 官网层顶部透明（yao 2026-12-01）：滚到顶时背景透明，下滑后恢复实底；
+// 只在官网层启用，应用子页顶栏常驻实底；菜单打开时也恢复实底（保证按钮可读）
+const scrollYRef = ref(0)
+const headerTransparent = computed(() => !isAppLayer.value && scrollYRef.value <= 8 && !siteMenuOpen.value && !meMenuOpen.value && !bellOpen.value)
 const onScrollHide = () => {
-  if (isAppLayer.value) { headerHidden.value = false; lastScrollY = window.scrollY || 0; return }
+  if (isAppLayer.value) { headerHidden.value = false; lastScrollY = window.scrollY || 0; scrollYRef.value = window.scrollY || 0; return }
   const y = window.scrollY || 0
+  scrollYRef.value = y
   if (y <= 0) headerHidden.value = false
   else if (y > lastScrollY && y > 80) {
     headerHidden.value = true
@@ -262,10 +267,15 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   transform: translateZ(0);
   will-change: transform;
   backface-visibility: hidden;
-  transition: transform .28s ease;
+  transition: transform .28s ease, background-color .25s ease, border-color .25s ease;
 }
 /* 官网层滚动渐隐：下滑滑出、上滑滑回（跟桌面 NavBar 同款） */
 .m-header.header-hidden { transform: translateZ(0) translateY(-110%); }
+/* 官网层顶部透明（yao 2026-12-01）：滚到顶时背景透明，下滑后恢复实底；
+   不用 backdrop-filter（安卓 WebView 会卡顿），只靠透明 + 实底切换。
+   文字用主题色（--text1/--brand-1），官网各页已跟主题走（site.css），
+   所以透明时文字落在同主题的页面底色上，可读。 */
+.m-header.header-transparent { background: transparent; border-bottom-color: transparent; }
 /* 桌面客户端：顶部要留出拖拽区（与 WindowControls 共存） */
 .m-header.is-app { padding-right: 140px; }
 
