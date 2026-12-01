@@ -25,6 +25,31 @@
   color: var(--st-ink);
   overflow-x: clip;
 }
+/* 官网子页面跟主题走（2026-12-01）：--st-* 不再写死暖纸，改走全局主题变量。
+   暖纸主题下映射回来的值与原来一致（--bg #f5efe2、--card-bg #fffdf6、--brand-1 #9a6a35），
+   不回退；其余三个主题（蓝天/星空/简约）按各自的底色、墨色、强调色走。
+   --st-seal（朱红印章）与 --st-dark（代码块深底）例外：印章红是品牌色，四主题通用；
+   代码块在任何主题下都保持深底浅字，所以 --st-dark 按主题各给一个深色，不直接套 --text1
+   （星空主题的 --text1 是浅色，套上去代码块会变浅、浅字就看不见了）。 */
+html[data-theme="paper"] .kb-site,
+html[data-theme="sky"] .kb-site,
+html[data-theme="starlight"] .kb-site,
+html[data-theme="minimal"] .kb-site {
+  --st-bg: var(--bg);
+  --st-bg-soft: var(--bg-soft);
+  --st-card: var(--card-bg);
+  --st-ink: var(--text1);
+  --st-ink2: var(--text2);
+  --st-mute: var(--text2);
+  --st-line: var(--border);
+  --st-copper: var(--brand-1);
+  --st-copper2: var(--brand-2);
+  --st-gold: var(--brand-3);
+}
+html[data-theme="paper"] .kb-site { --st-dark: #2b2318; }
+html[data-theme="sky"] .kb-site { --st-dark: #1c2b3a; }
+html[data-theme="starlight"] .kb-site { --st-dark: #1a2030; }
+html[data-theme="minimal"] .kb-site { --st-dark: #17181a; }
 .kb-site :deep(.app-ic) { width: 20px; height: 20px; }
 .kb-site :deep(svg) { flex: none; }
 

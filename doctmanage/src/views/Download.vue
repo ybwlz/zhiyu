@@ -257,7 +257,7 @@ const saclSteps = [
   right: 14px;
   font-size: 11px;
   font-weight: 700;
-  color: #fffdf6;
+  color: var(--btn-text-contrast, #fffdf6);
   background: var(--st-copper2);
   padding: 3px 10px;
   border-radius: 999px;
