@@ -138,17 +138,19 @@ router.beforeEach((to, from, next) => {
         // 带 redirect 参数时去原想访问的页（见 Login.vue 的 goAfterLogin）
         if (auth.isLogin) {
             const back = to.query.redirect
-            next(typeof back === 'string' && back.startsWith('/zhiyu/') ? back : '/zhiyu/learn')
+            next(typeof back === 'string' && back.startsWith('/zhiyu/') ? back : '/')
         }
         else next()
         return
     }
-    // 根路径分流（官网 vs 应用）：
-    // 未登录 → 官网首页（招呼新访客）；已登录 → 直进应用工作台，不再经过官网。
-    // 客户端（桌面/手机 App）本来就不承载官网，未登录去登录页。
+    // 根路径永远是官网首页（2026-12-01 用户定）：
+    // 网页端不论登录与否都留在官网，登录后顶栏现头像下拉，点“进入应用”才进工作台；
+    // 客户端（桌面/手机 App）本来就不承载官网，登录后直进工作台、未登录去登录页。
     if (path === '/') {
-        if (auth.isLogin) { next('/zhiyu/learn'); return }
-        if (isAppShell()) { next('/login'); return }
+        if (isAppShell()) {
+            if (auth.isLogin) { next('/zhiyu/learn'); return }
+            next('/login'); return
+        }
         next(); return
     }
     next()

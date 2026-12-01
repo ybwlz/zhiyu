@@ -10,10 +10,10 @@ const router = useRouter()
 const auth = useAuthStore()
 const route = useRoute()
 
-// 登录成功后去哪：带 ?redirect=/zhiyu/xxx 时回原想访问的页（只认 /zhiyu/ 开头的站内地址，防开放重定向），否则去每日简报
+// 登录成功后去哪：带 ?redirect=/zhiyu/xxx 时回原想访问的页（只认 /zhiyu/ 开头的站内地址，防开放重定向），否则回官网首页（2026-12-01：根路径永远是官网，进应用要点头像下拉里的“进入应用”）
 const goAfterLogin = () => {
   const back = route.query.redirect
-  const target = typeof back === 'string' && back.startsWith('/zhiyu/') ? back : '/zhiyu/learn'
+  const target = typeof back === 'string' && back.startsWith('/zhiyu/') ? back : '/'
   router.replace(target)
 }
 

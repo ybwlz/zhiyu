@@ -34,10 +34,29 @@
           <span v-if="unread > 0" class="mh-dot">{{ unread > 99 ? '99+' : unread }}</span>
         </button>
       </template>
-      <!-- 官网层：登录 / 进入应用（登录页本身不显示，点了也是原地） -->
-      <router-link v-else-if="auth.isLogin && route.path !== '/login'" to="/zhiyu/learn" class="mh-login">进入应用</router-link>
+      <!-- 官网层：登录 / 头像下拉（登录页本身不显示，点了也是原地） -->
+      <button v-else-if="auth.isLogin && route.path !== '/login'" type="button" class="mh-me-btn" @click="meMenuOpen = !meMenuOpen" aria-label="我的账号">
+        <img v-if="auth.user.avatar" class="mh-me-avatar" :src="auth.user.avatar" alt="avatar" />
+        <span v-else class="mh-me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
+      </button>
       <router-link v-else-if="!auth.isLogin && route.path !== '/login'" to="/login" class="mh-login">登录</router-link>
     </div>
+
+    <!-- 官网层头像下拉：名字/邮箱/进入应用/退出登录 -->
+    <Transition name="mh-fade">
+      <div v-if="meMenuOpen" class="mh-panel mh-me-menu">
+        <div class="mh-me-head">
+          <img v-if="auth.user.avatar" class="mh-me-avatar-lg" :src="auth.user.avatar" alt="" />
+          <span v-else class="mh-me-avatar-lg">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
+          <div class="mh-me-info">
+            <div class="mh-me-name">{{ auth.user.nickname || auth.user.username }}</div>
+            <div class="mh-me-email">{{ auth.user.email || auth.user.username }}</div>
+          </div>
+        </div>
+        <router-link class="mh-me-item" to="/zhiyu/learn" @click="meMenuOpen = false">进入应用</router-link>
+        <button type="button" class="mh-me-item" @click="logoutMobile">退出登录</button>
+      </div>
+    </Transition>
 
     <!-- 通知面板 -->
     <Transition name="mh-fade">
@@ -109,6 +128,13 @@ const headerVisible = computed(() => !isAppTab.value)
 const openProfileDrawer = () => window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer'))
 
 const bellOpen = ref(false)
+// 官网层头像下拉（轻量账号菜单：名字/邮箱/进入应用/退出登录；跟桌面 NavBar 同款，不是应用内设置页）
+const meMenuOpen = ref(false)
+const logoutMobile = async () => {
+  meMenuOpen.value = false
+  await auth.logout()
+  if (route.path.startsWith('/zhiyu/')) router.push('/')
+}
 // 官网层汉堡菜单：首页/功能/下载/使用引导/联系我们（跟桌面 NavBar 的官网导航一致）
 const siteMenuOpen = ref(false)
 const siteLinks = [
@@ -169,13 +195,13 @@ const headerRoot = ref(null)
 
 // 与桌面 NavBar 同款收起逻辑：点击面板外 / 页面滚动 / 切页都自动收起
 const onOutside = (e) => {
-  if (headerRoot.value && !headerRoot.value.contains(e.target)) { bellOpen.value = false; siteMenuOpen.value = false }
+  if (headerRoot.value && !headerRoot.value.contains(e.target)) { bellOpen.value = false; siteMenuOpen.value = false; meMenuOpen.value = false }
 }
 const onWheel = (e) => {
   if (headerRoot.value && headerRoot.value.contains(e.target)) return
-  bellOpen.value = false; siteMenuOpen.value = false
+  bellOpen.value = false; siteMenuOpen.value = false; meMenuOpen.value = false
 }
-const onScroll = () => { bellOpen.value = false; siteMenuOpen.value = false }
+const onScroll = () => { bellOpen.value = false; siteMenuOpen.value = false; meMenuOpen.value = false }
 
 // 移动端顶栏滚动渐隐渐现（跟桌面 NavBar 同款）：只在官网层启用，
 // 下滑超过 80px 后滑出隐藏，上滑立即滑回，回顶部时一定在；应用子页顶栏常驻
@@ -188,6 +214,7 @@ const onScrollHide = () => {
   else if (y > lastScrollY && y > 80) {
     headerHidden.value = true
     siteMenuOpen.value = false
+    meMenuOpen.value = false
     bellOpen.value = false
   } else if (y < lastScrollY) headerHidden.value = false
   lastScrollY = y
@@ -210,7 +237,7 @@ onUnmounted(() => {
   window.removeEventListener('scroll', onScrollHide)
   if (timer) clearInterval(timer)
 })
-watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value = false; headerHidden.value = false; lastScrollY = window.scrollY || 0 })
+watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value = false; meMenuOpen.value = false; headerHidden.value = false; lastScrollY = window.scrollY || 0 })
 </script>
 
 <style scoped>
@@ -368,6 +395,32 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 }
 .mh-site-theme:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .mh-site-theme.on { color: var(--brand-1); font-weight: 700; border-color: var(--brand-1); }
+/* 官网层头像：32px 圆头像按钮（登录后顶栏显示，点开下拉） */
+.mh-me-btn { border: none; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; }
+.mh-me-avatar {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--brand-1); color: #fff; font-size: 14px; font-weight: 700;
+  object-fit: cover;
+}
+.mh-me-menu { left: auto; width: 248px; }
+.mh-me-head { display: flex; align-items: center; gap: 10px; padding: 10px 6px 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.mh-me-avatar-lg {
+  width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--brand-1); color: #fff; font-size: 17px; font-weight: 700;
+  object-fit: cover;
+}
+.mh-me-info { min-width: 0; }
+.mh-me-name { font-size: 14px; font-weight: 700; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-me-email { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.mh-me-item {
+  display: block; width: 100%; box-sizing: border-box;
+  padding: 10px 12px; border-radius: 10px;
+  font-size: 14px; color: var(--text1); text-decoration: none;
+  background: transparent; border: none; cursor: pointer; text-align: left;
+}
+.mh-me-item:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .mh-panel-head {
   display: flex;
   align-items: center;

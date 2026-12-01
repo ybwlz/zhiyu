@@ -102,13 +102,29 @@
             <span v-else class="me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
           </router-link>
         </template>
-        <!-- 官网层右侧：未登录=登录；已登录=头像 + 进入应用 -->
+        <!-- 官网层右侧：未登录=登录；已登录=头像，点击开下拉（名字/邮箱/进入应用/退出登录）——
+             官网的轻量账号菜单，不是应用内的设置页（2026-12-01 用户定） -->
         <template v-else-if="isSiteLayer && auth.isLogin">
-          <router-link v-if="auth.user" class="me-link" :to="'/zhiyu/user/' + (auth.user.public_id || auth.user.id)" data-tip="个人主页">
-            <img v-if="auth.user.avatar" class="me-avatar" :src="auth.user.avatar" alt="avatar" />
-            <span v-else class="me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
-          </router-link>
-          <router-link class="nav-link admin-link enter-app" to="/zhiyu/learn">进入应用</router-link>
+          <div ref="siteMeWrap" class="site-me-wrap">
+            <button type="button" class="me-link site-me-btn" @click="toggleSiteMe" :aria-expanded="siteMeOpen" data-tip="我的账号">
+              <img v-if="auth.user.avatar" class="me-avatar" :src="auth.user.avatar" alt="avatar" />
+              <span v-else class="me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
+            </button>
+            <Transition name="bell-panel">
+              <div v-if="siteMeOpen" class="site-me-panel">
+                <div class="site-me-head">
+                  <img v-if="auth.user.avatar" class="site-me-avatar" :src="auth.user.avatar" alt="" />
+                  <span v-else class="site-me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
+                  <div class="site-me-info">
+                    <div class="site-me-name">{{ auth.user.nickname || auth.user.username }}</div>
+                    <div class="site-me-email">{{ auth.user.email || auth.user.username }}</div>
+                  </div>
+                </div>
+                <router-link class="site-me-item" to="/zhiyu/learn" @click="siteMeOpen = false">进入应用</router-link>
+                <button type="button" class="site-me-item" @click="logoutSite">退出登录</button>
+              </div>
+            </Transition>
+          </div>
         </template>
         <router-link v-if="!auth.isLogin && route.path !== '/login'" class="nav-link admin-link" to="/login" active-class="active">登录</router-link>
       </div>
@@ -185,6 +201,16 @@ const isNavActive = (link) => {
 const bellOpen = ref(false)
 const menuOpen = ref(false)
 
+// ── 官网层头像下拉（轻量账号菜单：名字/邮箱/进入应用/退出登录；不是应用内设置页） ──
+const siteMeOpen = ref(false)
+const siteMeWrap = ref(null)
+const toggleSiteMe = () => { siteMeOpen.value = !siteMeOpen.value }
+const logoutSite = async () => {
+  siteMeOpen.value = false
+  await auth.logout()
+  if (route.path.startsWith('/zhiyu/')) router.push('/')
+}
+
 // ── 易收起：点击外部 / 滚轮滚动时自动收起所有下拉（与主题下拉同款逻辑） ──
 const bellWrap = ref(null)
 const navBarRoot = ref(null)
@@ -192,18 +218,22 @@ const onAnyOutside = (e) => {
   if (navBarRoot.value && !navBarRoot.value.contains(e.target)) {
     bellOpen.value = false
     menuOpen.value = false
+    siteMeOpen.value = false
     return
   }
   if (bellWrap.value && !bellWrap.value.contains(e.target) && !e.target.closest('.bell-btn')) bellOpen.value = false
+  if (siteMeWrap.value && !siteMeWrap.value.contains(e.target)) siteMeOpen.value = false
   if (!e.target.closest('.nav-burger') && !e.target.closest('.nav-mobile-menu')) menuOpen.value = false
 }
 const onAnyWheel = (e) => {
   // 面板/导航内部滚动（通知列表、移动菜单）不收起，仅页面其他区域滚动时收起
   const t = e.target
   if (bellWrap.value && bellWrap.value.contains(t)) return
+  if (siteMeWrap.value && siteMeWrap.value.contains(t)) return
   if (navBarRoot.value && navBarRoot.value.contains(t)) return
   bellOpen.value = false
   menuOpen.value = false
+  siteMeOpen.value = false
 }
 const unread = ref(0)
 const notifications = ref([])
@@ -551,6 +581,36 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   box-shadow: var(--shadow-1);
   z-index: 300;
 }
+/* 官网层头像下拉：轻量账号菜单（跟通知面板同款卡片） */
+.site-me-wrap { position: relative; }
+.site-me-btn { border: none; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; }
+.site-me-panel {
+  position: absolute; top: 46px; right: 0;
+  width: 248px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-1);
+  z-index: 300;
+  padding: 6px;
+}
+.site-me-head { display: flex; align-items: center; gap: 10px; padding: 10px 10px 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.site-me-avatar {
+  width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--brand-1); color: #fff; font-size: 17px; font-weight: 700;
+  object-fit: cover;
+}
+.site-me-info { min-width: 0; }
+.site-me-name { font-size: 14px; font-weight: 700; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site-me-email { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.site-me-item {
+  display: block; width: 100%; box-sizing: border-box;
+  padding: 10px 12px; border-radius: 10px;
+  font-size: 14px; color: var(--text1); text-decoration: none;
+  background: transparent; border: none; cursor: pointer; text-align: left;
+}
+.site-me-item:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .bell-head {
   display: flex; justify-content: space-between; align-items: center;
   padding: 12px 16px;
