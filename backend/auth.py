@@ -71,7 +71,7 @@ def get_current_user():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT u.id, u.username, u.role, u.nickname, u.email, u.avatar, u.cover, u.public_id, u.likes_public, u.favorites_public, u.admin_perms, u.banned
+            cur.execute("""SELECT u.id, u.username, u.role, u.nickname, u.email, u.avatar, u.avatar_index, u.cover, u.public_id, u.likes_public, u.favorites_public, u.admin_perms, u.banned
                 FROM tokens t JOIN users u ON u.id = t.user_id
                 WHERE t.token=%s""", (token,))
             row = cur.fetchone()

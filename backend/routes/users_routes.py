@@ -34,7 +34,7 @@ def user_profile(uid):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT id, username, nickname, avatar, cover, bio, interests, points, read_seconds, badge, public_id, role,
+            cur.execute("""SELECT id, username, nickname, avatar, avatar_index, cover, bio, interests, points, read_seconds, badge, public_id, role,
                 likes_public, favorites_public, gender, region,
                 CAST(birthday AS CHAR) AS birthday,
                 CAST(created_at AS CHAR) AS created_at FROM users WHERE id=%s""", (uid,))
@@ -137,12 +137,21 @@ def update_profile(user=None):
     try:
         with conn.cursor() as cur:
             # 未传的字段保持原值（避免只改隐私时清空资料）
-            cur.execute("SELECT nickname, bio, interests, avatar, likes_public, favorites_public, gender, birthday, region FROM users WHERE id=%s", (user['id'],))
+            cur.execute("SELECT nickname, bio, interests, avatar, avatar_index, likes_public, favorites_public, gender, birthday, region FROM users WHERE id=%s", (user['id'],))
             row = cur.fetchone()
             nickname = row['nickname'] if data.get('nickname') is None else ((data.get('nickname') or '').strip()[:32] or None)
             bio = row['bio'] if data.get('bio') is None else ((data.get('bio') or '').strip()[:200] or None)
             interests = row['interests'] if data.get('interests') is None else ((data.get('interests') or '').strip()[:200] or None)
             avatar = row['avatar'] if data.get('avatar') is None else ((data.get('avatar') or '').strip()[:255] or None)
+            # 选中的默认头像插画下标：只接受 0-5 的整数，非法值直接丢弃、保持原值
+            avatar_index = row['avatar_index']
+            if data.get('avatar_index') is not None:
+                try:
+                    _ai = int(data.get('avatar_index'))
+                    if 0 <= _ai <= 5:
+                        avatar_index = _ai
+                except (TypeError, ValueError):
+                    pass
             likes_public = row['likes_public'] if data.get('likes_public') is None else (1 if data.get('likes_public') else 0)
             favorites_public = row['favorites_public'] if data.get('favorites_public') is None else (1 if data.get('favorites_public') else 0)
             # 个人信息（编辑资料页新增；非法值直接丢弃、保持原值）
@@ -159,8 +168,8 @@ def update_profile(user=None):
                 except Exception:
                     birthday = row['birthday']
             region = row['region'] if data.get('region') is None else ((data.get('region') or '').strip()[:64] or None)
-            cur.execute("UPDATE users SET nickname=%s, bio=%s, interests=%s, avatar=%s, likes_public=%s, favorites_public=%s, gender=%s, birthday=%s, region=%s WHERE id=%s",
-                        (nickname, bio, interests, avatar, likes_public, favorites_public, gender, birthday, region, user['id']))
+            cur.execute("UPDATE users SET nickname=%s, bio=%s, interests=%s, avatar=%s, avatar_index=%s, likes_public=%s, favorites_public=%s, gender=%s, birthday=%s, region=%s WHERE id=%s",
+                        (nickname, bio, interests, avatar, avatar_index, likes_public, favorites_public, gender, birthday, region, user['id']))
         conn.commit()
     finally:
         conn.close()

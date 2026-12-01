@@ -233,6 +233,9 @@ def init_db():
         # ── 用户资料扩展：头像/简介/喜好/知屿币/阅读时长 ──
         for col, ddl in [
             ("avatar", "VARCHAR(255)"),
+            # 选中的默认头像插画下标（0-5）：NULL 表示用系统按 id 哈希分配的那个；
+            # 用户在注册完善页里选了别的插画才写这里（新用户昵称 + 完善页，2026-12-02）
+            ("avatar_index", "INT DEFAULT NULL"),
             ("bio", "VARCHAR(255)"),
             ("interests", "VARCHAR(255)"),
             ("points", "INT NOT NULL DEFAULT 0"),

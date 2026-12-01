@@ -16,6 +16,30 @@ from utils import gen_public_id
 
 bp = Blueprint('auth', __name__)
 
+# ── 默认昵称：暖词 +“的小屿”，重名加随机数字后缀 ──
+# yao 2026-12-02：QQ 邮箱注册的新用户昵称不能直接是 QQ 号（2209176400
+# 杵在主页上很难看）。注册时用户没填昵称就自动生成一个友好的默认
+# 昵称；只影响新注册，老用户昵称不动。
+_NICK_WORDS = ['晨光', '云朵', '微风', '书香', '星野', '青禾', '晚风', '清风']
+
+
+def _gen_default_nickname(cur):
+    """生成一个未被占用的默认昵称：<暖词>的小屿。
+
+    先试不带后缀的；被占了就加 4 位随机数字后缀再试（最多 20 次）。
+    """
+    word = secrets.choice(_NICK_WORDS)
+    base = f'{word}的小屿'
+    cur.execute("SELECT COUNT(*) AS cnt FROM users WHERE nickname=%s", (base,))
+    if cur.fetchone()['cnt'] == 0:
+        return base
+    for _ in range(20):
+        cand = f'{base}{secrets.randbelow(9000) + 1000}'
+        cur.execute("SELECT COUNT(*) AS cnt FROM users WHERE nickname=%s", (cand,))
+        if cur.fetchone()['cnt'] == 0:
+            return cand
+    return f'{base}{secrets.token_hex(3)}'
+
 # ── 登录防爆破（内存，重启失效） ──
 LOGIN_FAILS = {}   # 归一化账号 -> {'count': n, 'lock_until': datetime}
 CODE_SEND_IP = {}  # 客户端 ip -> {'last': datetime}
@@ -99,9 +123,11 @@ def auth_register():
                 cur.execute("SELECT COUNT(*) AS cnt FROM users WHERE username=%s", (final_user,))
                 if cur.fetchone()['cnt'] > 0:
                     final_user = f'{username[:32]}_{secrets.token_hex(3)}'
+            # 没填昵称就生成默认昵称（<暖词>的小屿），不再把邮箱前缀/QQ 号当昵称
+            final_nick = nickname or _gen_default_nickname(cur)
             cur.execute(
                 "INSERT INTO users (username, password_hash, role, nickname, email, email_verified, public_id) VALUES (%s, %s, %s, %s, %s, 1, %s)",
-                (final_user, generate_password_hash(password), role, nickname or None, email, gen_public_id())
+                (final_user, generate_password_hash(password), role, final_nick, email, gen_public_id())
             )
             new_id = cur.lastrowid
             # AI 官方账号自动关注新用户
@@ -138,7 +164,7 @@ def auth_code_login():
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, username, password_hash, role, nickname, email, avatar, cover, public_id FROM users WHERE email=%s",
+                "SELECT id, username, password_hash, role, nickname, email, avatar, avatar_index, cover, public_id FROM users WHERE email=%s",
                 (email,)
             )
             user = cur.fetchone()
@@ -156,16 +182,17 @@ def auth_code_login():
                     cur.execute("SELECT COUNT(*) AS cnt FROM users WHERE username=%s", (final_user,))
                     if cur.fetchone()['cnt'] > 0:
                         final_user = f'{username[:32]}_{secrets.token_hex(3)}'
+                # 首次使用自动建号：昵称也走默认昵称生成，不再把邮箱前缀/QQ 号当昵称
                 cur.execute(
                     "INSERT INTO users (username, password_hash, role, nickname, email, email_verified, public_id) VALUES (%s, %s, %s, %s, %s, 1, %s)",
-                    (final_user, '', role, base[:20] or None, email, gen_public_id())
+                    (final_user, '', role, _gen_default_nickname(cur), email, gen_public_id())
                 )
                 new_id = cur.lastrowid
                 # AI 官方账号自动关注新用户
                 cur.execute("INSERT IGNORE INTO follows (follower_id, followee_id) SELECT id, %s FROM users WHERE username='ai'", (new_id,))
                 conn.commit()
                 cur.execute(
-                    "SELECT id, username, password_hash, role, nickname, email, avatar, cover, public_id FROM users WHERE id=%s",
+                    "SELECT id, username, password_hash, role, nickname, email, avatar, avatar_index, cover, public_id FROM users WHERE id=%s",
                     (new_id,)
                 )
                 user = cur.fetchone()
@@ -175,7 +202,7 @@ def auth_code_login():
     EMAIL_CODES.pop(email, None)
     token = issue_token(user['username'])
     return jsonify({'token': token, 'user': {
-        'id': user['id'], 'username': user['username'], 'role': user['role'], 'nickname': user['nickname'], 'email': user['email'], 'avatar': user['avatar'], 'cover': user['cover'], 'public_id': user['public_id']
+        'id': user['id'], 'username': user['username'], 'role': user['role'], 'nickname': user['nickname'], 'email': user['email'], 'avatar': user['avatar'], 'avatar_index': user['avatar_index'], 'cover': user['cover'], 'public_id': user['public_id']
     }})
 
 @bp.route('/api/auth/login', methods=['POST'])
@@ -191,7 +218,7 @@ def auth_login():
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, username, password_hash, role, nickname, email, avatar, cover, public_id FROM users WHERE email=%s OR username=%s",
+                "SELECT id, username, password_hash, role, nickname, email, avatar, avatar_index, cover, public_id FROM users WHERE email=%s OR username=%s",
                 (email_part, raw)
             )
             user = cur.fetchone()
@@ -204,7 +231,7 @@ def auth_login():
     _login_ok(email_part)
     token = issue_token(user['username'])
     return jsonify({'token': token, 'user': {
-        'id': user['id'], 'username': user['username'], 'role': user['role'], 'nickname': user['nickname'], 'email': user['email'], 'avatar': user['avatar'], 'cover': user['cover'], 'public_id': user['public_id']
+        'id': user['id'], 'username': user['username'], 'role': user['role'], 'nickname': user['nickname'], 'email': user['email'], 'avatar': user['avatar'], 'avatar_index': user['avatar_index'], 'cover': user['cover'], 'public_id': user['public_id']
     }})
 
 @bp.route('/api/auth/change-password', methods=['POST'])
