@@ -5,7 +5,7 @@
   <!-- 手机软件式页面（五个主 tab：首页/阅览室/广场/消息/我 + 书房）不挂固定顶栏：
        底栏已有全部入口（消息）、首页内容里有搜索+铃铛+头像+AI、消息页自带标题+搜索，
        书房顶部留给自己的标题行；顶栏的消息图标去了消息页就是多余；官网层与应用子页保留顶栏。 -->
-  <header v-if="headerVisible" ref="headerRoot" class="m-header" :class="{ 'is-app': isApp }">
+  <header v-if="headerVisible" ref="headerRoot" class="m-header" :class="{ 'is-app': isApp, 'header-hidden': headerHidden }">
     <div class="mh-left">
       <!-- 自己主页：汉堡在顶栏最左边，和 AI/消息/铃铛同一行；别的页没有 -->
       <button v-if="isAppLayer && isOwnProfile" class="mh-burger" type="button" aria-label="打开菜单" @click="openProfileDrawer"><AppIcon name="menu" /></button>
@@ -55,10 +55,15 @@
       </div>
     </Transition>
 
-    <!-- 官网导航菜单（移动端官网：首页/功能/下载/使用引导/联系我们） -->
+    <!-- 官网导航菜单（移动端官网：首页/功能/下载/使用引导/联系我们 + 主题） -->
     <Transition name="mh-fade">
       <div v-if="siteMenuOpen" class="mh-panel mh-site-menu">
         <router-link v-for="l in siteLinks" :key="l.to" class="mh-site-link" :class="{ on: route.path === l.to }" :to="l.to" @click="siteMenuOpen = false">{{ l.label }}</router-link>
+        <div class="mh-site-sep"></div>
+        <div class="mh-site-theme-label">主题</div>
+        <div class="mh-site-themes">
+          <button v-for="t in THEMES" :key="t.id" type="button" class="mh-site-theme" :class="{ on: themeState.id === t.id }" @click="pickTheme(t.id)">{{ t.short }}</button>
+        </div>
       </div>
     </Transition>
   </header>
@@ -71,6 +76,7 @@ import api from '@/utils/api.js'
 import AppIcon from '@/design/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { isDesktopApp } from '@/utils/env.js'
+import { applyTheme, themeState, THEMES } from '@/design/theme.js'
 import { computed } from 'vue'
 
 const auth = useAuthStore()
@@ -112,6 +118,8 @@ const siteLinks = [
   { to: '/guide', label: '使用引导' },
   { to: '/contact', label: '联系我们' },
 ]
+// 官网层主题切换（移动端官网没有设置页，汉堡菜单是唯一的主题入口；点后不收菜单，方便连着试几个风格）
+const pickTheme = (id) => { if (id !== themeState.id) applyTheme(id) }
 const unread = ref(0)
 const msgUnread = ref(0)
 const notifications = ref([])
@@ -169,10 +177,27 @@ const onWheel = (e) => {
 }
 const onScroll = () => { bellOpen.value = false; siteMenuOpen.value = false }
 
+// 移动端顶栏滚动渐隐渐现（跟桌面 NavBar 同款）：只在官网层启用，
+// 下滑超过 80px 后滑出隐藏，上滑立即滑回，回顶部时一定在；应用子页顶栏常驻
+const headerHidden = ref(false)
+let lastScrollY = 0
+const onScrollHide = () => {
+  if (isAppLayer.value) { headerHidden.value = false; lastScrollY = window.scrollY || 0; return }
+  const y = window.scrollY || 0
+  if (y <= 0) headerHidden.value = false
+  else if (y > lastScrollY && y > 80) {
+    headerHidden.value = true
+    siteMenuOpen.value = false
+    bellOpen.value = false
+  } else if (y < lastScrollY) headerHidden.value = false
+  lastScrollY = y
+}
+
 onMounted(() => {
   document.addEventListener('click', onOutside)
   document.addEventListener('wheel', onWheel, { passive: true })
   window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('scroll', onScrollHide, { passive: true })
   if (!auth.isLogin) return
   loadNoti()
   // 与 NavBar 一致的 60 秒轮询；移动端顶部栏独立挂载，需要自己拉一次
@@ -182,9 +207,10 @@ onUnmounted(() => {
   document.removeEventListener('click', onOutside)
   document.removeEventListener('wheel', onWheel)
   window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('scroll', onScrollHide)
   if (timer) clearInterval(timer)
 })
-watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value = false })
+watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value = false; headerHidden.value = false; lastScrollY = window.scrollY || 0 })
 </script>
 
 <style scoped>
@@ -209,7 +235,10 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   transform: translateZ(0);
   will-change: transform;
   backface-visibility: hidden;
+  transition: transform .28s ease;
 }
+/* 官网层滚动渐隐：下滑滑出、上滑滑回（跟桌面 NavBar 同款） */
+.m-header.header-hidden { transform: translateZ(0) translateY(-110%); }
 /* 桌面客户端：顶部要留出拖拽区（与 WindowControls 共存） */
 .m-header.is-app { padding-right: 140px; }
 
@@ -324,6 +353,21 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 }
 .mh-site-link:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .mh-site-link.on { color: var(--brand-1); font-weight: 700; }
+/* 菜单里的主题切换：2×2 小按钮，当前主题铜棕加粗 */
+.mh-site-sep { height: 1px; background: var(--border); margin: 6px 4px; }
+.mh-site-theme-label { font-size: 11px; color: var(--text2); padding: 6px 14px 4px; letter-spacing: 1px; }
+.mh-site-themes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 6px 6px; }
+.mh-site-theme {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text1);
+  font-size: 13px;
+  padding: 9px 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.mh-site-theme:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.mh-site-theme.on { color: var(--brand-1); font-weight: 700; border-color: var(--brand-1); }
 .mh-panel-head {
   display: flex;
   align-items: center;
