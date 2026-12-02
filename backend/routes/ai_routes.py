@@ -253,9 +253,9 @@ def _resolve_note_row(user, args):
         conn.close()
     return r
 
-def _call_deepseek_text(system, user_msg, temperature=0.5):
+def _call_deepseek_text(system, user_msg, temperature=0.5, timeout=120):
     """skills 用的纯文本模型调用（Responses API 非流式，与 ai_edit_suggest 同一路）。
-    返回 (text, err)；无 key 或调用失败时 text=''。"""
+    返回 (text, err)；无 key 或调用失败时 text=''。timeout 可调：跟进消息这类短调用用 30 秒。"""
     if not DEEPSEEK_API_KEY:
         return '', 'AI 服务未配置'
     payload = {
@@ -273,7 +273,7 @@ def _call_deepseek_text(system, user_msg, temperature=0.5):
         method='POST',
     )
     try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             result = json.loads(resp.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
         return '', f'AI 服务错误: {e.code}'
@@ -287,6 +287,24 @@ def _call_deepseek_text(system, user_msg, temperature=0.5):
                     text += c.get('text') or ''
     text = re.sub(r'\\+([a-zA-Z])', r'\\\1', text.strip())
     return text, ''
+
+
+def _generate_tool_follow_up(tool, summary, result):
+    """确认执行成功后的跟进消息：一次非流式模型调用（短超时 30 秒）生成 1-2 句中文，
+    只说结果（搞定了、多少篇、去哪了、还剩多少）。模型调用失败（没 key / 超时 / 报错）
+    时回退成现成文本，绝不让确认请求因此失败。"""
+    text, err = _call_deepseek_text(
+        '你是「知屿」知识库的 AI 助手。用户刚确认了一个操作，操作已经执行完毕。'
+        '请用 1-2 句中文告诉用户结果：只说结果（搞定了、多少篇、去哪了、还剩多少），'
+        '不要客套、不要重复执行细节、不要输出多余内容。',
+        f'工具：{tool}\n操作：{summary}\n执行结果：{result}',
+        temperature=0.3, timeout=30)
+    if text:
+        return text.strip()
+    core = (result or '').strip()
+    if core.startswith('已'):
+        core = core[1:]
+    return '已完成：' + core if core else '已完成。'
 
 def _format_user_memory(mem):
     """长期记忆 dict → 系统提示段落。key 不固定时通用渲染：偏好/风格/学习进度优先，其余键值原样列出；总长截断 2000 字。"""
@@ -961,6 +979,8 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
             return f'已新建文件夹「{fname}」', True
         if name == 'move_notes_to_folder':
             # 批量结构变更：正常由确认流程挂起后才调到这里（run_ai_tool 直接调也按同样逻辑执行）
+            # 执行结果带关键数字（移了多少篇、目标文件夹、未分类还剩多少篇），供确认后的跟进消息直接引用。
+            uncat = 0
             conn = get_conn()
             try:
                 with conn.cursor() as cur:
@@ -980,14 +1000,21 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                                 [user['id']] + note_ids + [fid])
                     to_move = [r['id'] for r in cur.fetchall()]
                     if not to_move:
-                        return f'这 {len(note_ids)} 篇笔记已经在文件夹「{fname}」里了，不用移动', False
+                        cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND folder_id IS NULL",
+                                    (user['id'],))
+                        uncat = (cur.fetchone() or {}).get('c') or 0
+                        return f'这 {len(note_ids)} 篇笔记已经在文件夹「{fname}」里了，不用移动，未分类还剩 {uncat} 篇', False
                     ph2 = ','.join(['%s'] * len(to_move))
                     cur.execute(f"UPDATE docs SET folder_id=%s WHERE user_id=%s AND id IN ({ph2})",
                                 [fid, user['id']] + to_move)
+                    # UPDATE 后再查（同一事务内可见自己的更新），才是移动后的真实未分类数
+                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND folder_id IS NULL",
+                                (user['id'],))
+                    uncat = (cur.fetchone() or {}).get('c') or 0
                 conn.commit()
             finally:
                 conn.close()
-            return f'已把 {len(to_move)} 篇笔记移到文件夹「{fname}」', True
+            return f'已把 {len(to_move)} 篇笔记移到文件夹「{fname}」，未分类还剩 {uncat} 篇', True
         if name == 'navigate':
             # 前端动作：由 sse_gen 转发 action 事件给前端执行跳转
             # 把 id/slug 路径统一转成 public_id，保证对外 URL 不暴露明文
@@ -1505,13 +1532,17 @@ def ai_chat(user=None):
               "用 save_draft / write_note 修改笔记后，最终回答只简短说明改了什么、让用户到编辑器查看红绿 diff 确认即可；绝对不要把修改后的完整笔记内容再重复输出一遍。"
               "问题涉及实时/最新信息（新闻、天气、赛事、股票、最新政策、版本更新等）时，先 web_search 联网搜索再回答，简要标注来源，不编造链接。"
               "当用户提到你不确定的名词、方法或编号（如「张宇121-1、123-2大法」）时，必须先 web_search 搜索确认后再写，禁止凭记忆猜测或编造。")
-    system += "调用工具时静默执行，不要先输出计划文字（如「我先读取」「让我搜索一下」）；工具返回结果后必须立刻给出最终回答，禁止停在「我先…」然后什么都不输出。"
+    system += ("只读工具（search_note / read_note / list_notes / library_stats / count_notes / organize_by_topic 等）调用时静默执行，"
+               "不要先输出计划文字（如「我先读取」「让我搜索一下」）；"
+               "但调用破坏性工具（delete_note / write_note / save_draft / move_notes_to_folder）之前，必须先用一两句话在对话框里说明要做什么"
+               "（具体：做什么、多少篇/哪篇、目标是什么），然后再调用工具；不要静默调用、不要只弹确认框不说话。"
+               "工具返回结果后必须立刻给出最终回答，禁止停在「我先…」然后什么都不输出。")
     system += ("用户问「我写了多少笔记」时，必须调用 library_stats 拿真实数字再回答，禁止凭印象编数字；用户问「某文件夹里有什么」且明确要看标题清单时才调 list_notes，只给标题、不给表格、不给 ID。"
                "用户让总结/提纲/出题时，先 search_note 找到笔记（只给标题时），再调对应的 summarize_note / outline_note / quiz_note 工具，用工具返回的结果回答。"
                "用户让写草稿时调 draft_note：有 note_id/note_ref 就存草稿等用户确认；都没有就把生成的草稿展示给用户确认，不要直接建笔记。"
                "新建笔记铁律：没有用户明确要求时，绝对不要调用 new_note 创建新笔记。总结/提纲/出题/写草稿都只把结果展示在对话里；只有用户明确说「存成笔记/新建笔记/保存一下」（或点了「存为笔记」）时，才调用 new_note；不确定要不要保存时，先问用户，不要自己建。标题永远不要用「AI笔记」：优先用内容里的标题，其次用来源笔记的标题，实在没有就用内容首句。"
                "删除笔记：你有 delete_note 工具，可以删除用户自己的笔记。用户明确要求删除某篇笔记（「删掉这篇/删除《标题》/把这篇删了」）时，先 search_note 按标题找到编号再调 delete_note（note_ref 传编号）；用户没明确说删哪篇时，先问清楚，不要猜；没有用户明确要求时，不要调用 delete_note。删除不可恢复，执行前提醒用户，删完告诉用户已删除哪篇。只能删用户自己的笔记。"
-               "文件夹管理：你有 create_folder（新建文件夹）和 move_notes_to_folder（批量移动笔记进文件夹）工具。用户说「把 XX 都收进一个文件夹 / 把关于 XX 的笔记移到 XX 文件夹」时：先用 search_note / organize_by_topic / list_notes 找到相关笔记（或直接按分类），再调 move_notes_to_folder（传 note_refs 列表、keyword 或 category 任选一种；folder_name 从用户的话里取，没有明确名字时按主题起一个；目标文件夹不存在时会自动新建，不用先调 create_folder）。批量移动会先弹确认框让用户确认（显示篇数和文件夹名），用户确认后才真正执行；不要在回答里编造已移动。用户只说「建个 XX 文件夹」时调 create_folder（重名自动复用）。"
+               "文件夹管理：你有 create_folder（新建文件夹）和 move_notes_to_folder（批量移动笔记进文件夹）工具。用户说「把 XX 都收进一个文件夹 / 把关于 XX 的笔记移到 XX 文件夹」时：必须调用 move_notes_to_folder 工具完成移动，不要只输出建议表格/计划/「建议新建文件夹」之类的文字而不调工具；先用 search_note / organize_by_topic / list_notes 找到相关笔记（或直接按分类），再调 move_notes_to_folder（传 note_refs 列表、keyword 或 category 任选一种；folder_name 从用户的话里取，没有明确名字时按主题起一个；目标文件夹不存在时会自动新建，不用先调 create_folder）。调用前先一句话说明（找到多少篇、移到哪个文件夹），例如「找到 29 篇关于智能小车的笔记，移到「智能小车」文件夹」。批量移动会先弹确认框让用户确认（显示篇数和文件夹名），用户确认后才真正执行；不要在回答里编造已移动。用户只说「建个 XX 文件夹」时调 create_folder（重名自动复用）。"
                "用户上传了图片时，【用户上传的图片】里已有视觉模型的识别结果，直接据此回答，不要说你看不到图。"
                "【笔记盘点摘要铁律】用户问「我有什么笔记」「我写了多少笔记」「某文件夹里有什么」「帮我盘点一下笔记」这类问题时，只给一段摘要：总数、按文件夹/分类的篇数、最近几篇的标题；绝不输出全量清单、绝不输出表格、绝不逐篇列出全部标题。总数/分布一律调 library_stats 拿真实数字，禁止凭印象编数字；不要调 list_notes 全量遍历。"
                "【ID 永不出现】回答里永远不出现任何笔记 ID：不输出数字 ID、不输出 public_id、不输出任何形式的标识符或编号；ID 是产品内部的东西，用户不关心。工具返回的 N1、N2… 只是你调用 read_note / navigate 等工具时用的临时编号，只出现在工具参数里，绝不写进给用户看的回答；用户问某篇笔记的具体内容时，先用编号调 read_note 再回答，也只讲内容、不提编号和 ID。")
@@ -1756,8 +1787,8 @@ def ai_chat(user=None):
                         conn.close()
                 except Exception:
                     pass
-                log_ai_chat(user, page, data.get('note_id'), question, system, '', '', names, changed, '', 0, int((time.time() - t0n) * 1000))
-                return jsonify({'answer': '', 'confirm_required': payload, 'changed': changed,
+                log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
+                return jsonify({'answer': answer, 'confirm_required': payload, 'changed': changed,
                                 'actions': actions,
                                 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
             res_txt, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
@@ -1842,10 +1873,15 @@ def ai_tool_confirm(user=None):
         flags = {}
     if not isinstance(flags, dict):
         flags = {}
+    # 跟进消息用的摘要要在执行前算好：删除类工具执行完笔记已不在库里，之后再算就拿不到标题了
+    _title, _summary = _pending_tool_summary(row['tool'], args, user)
     result, chg = run_ai_tool(row['tool'], args, user,
                               allow_new_note=bool(flags.get('allow_new_note')),
                               allow_delete_note=bool(flags.get('allow_delete_note')))
-    return jsonify({'ok': True, 'executed': bool(chg), 'message': result})
+    if not chg:
+        return jsonify({'ok': True, 'executed': False, 'message': result})
+    follow_up = _generate_tool_follow_up(row['tool'], _summary, result)
+    return jsonify({'ok': True, 'executed': True, 'message': result, 'follow_up': follow_up})
 
 
 @bp.route('/api/ai/suggestions', methods=['GET'])
