@@ -229,21 +229,78 @@ def note_comments(doc_id):
     row, err = fetch_doc_visible(doc_id=doc_id)
     if err:
         return err
+    user = get_current_user()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            if user:
+                liked_sql = ", EXISTS(SELECT 1 FROM comment_likes cl WHERE cl.comment_id=c.id AND cl.user_id=%s) AS liked_by_me"
+                params = (user['id'], doc_id)
+            else:
+                liked_sql = ", 0 AS liked_by_me"
+                params = (doc_id,)
             cur.execute("""SELECT c.id, c.content, c.parent_id, c.anchor, CAST(c.created_at AS CHAR) AS created_at,
                 c.user_id, u.nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS user_public_id,
-                pu.nickname AS parent_nickname, pu.username AS parent_username, pu.avatar_index AS parent_avatar_index
+                pu.nickname AS parent_nickname, pu.username AS parent_username, pu.avatar_index AS parent_avatar_index,
+                (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id=c.id) AS likes_count""" + liked_sql + """
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id
                 LEFT JOIN note_comments pc ON pc.id = c.parent_id
                 LEFT JOIN users pu ON pu.id = pc.user_id
-                WHERE c.doc_id=%s ORDER BY c.created_at ASC""", (doc_id,))
+                WHERE c.doc_id=%s ORDER BY c.created_at ASC""", params)
             rows = cur.fetchall()
     finally:
         conn.close()
+    for r in rows:
+        r['likes_count'] = int(r.get('likes_count') or 0)
+        r['liked_by_me'] = bool(r.get('liked_by_me'))
     return jsonify(rows)
+
+@bp.route('/api/notes/<int:doc_id>/comments/<int:comment_id>/like', methods=['POST'])
+@require_login
+def note_comment_like(doc_id, comment_id, user=None):
+    """评论点赞：评论须属于该 doc；重复点赞 409 already_liked（同文章点赞）；
+    不加点赞得币、不发通知。"""
+    row, err = fetch_doc_visible(doc_id=doc_id)
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM note_comments WHERE id=%s AND doc_id=%s", (comment_id, doc_id))
+            if not cur.fetchone():
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("INSERT INTO comment_likes (user_id, comment_id) VALUES (%s, %s)", (user['id'], comment_id))
+            cur.execute("SELECT COUNT(*) AS n FROM comment_likes WHERE comment_id=%s", (comment_id,))
+            n = (cur.fetchone() or {}).get('n', 0)
+        conn.commit()
+        return jsonify({'success': True, 'likes_count': int(n)})
+    except pymysql.err.IntegrityError:
+        conn.rollback()
+        return jsonify({'error': 'already_liked'}), 409
+    finally:
+        conn.close()
+
+@bp.route('/api/notes/<int:doc_id>/comments/<int:comment_id>/like', methods=['DELETE'])
+@require_login
+def note_comment_unlike(doc_id, comment_id, user=None):
+    """取消评论点赞：没点过也返回成功（幂等）。"""
+    row, err = fetch_doc_visible(doc_id=doc_id)
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM note_comments WHERE id=%s AND doc_id=%s", (comment_id, doc_id))
+            if not cur.fetchone():
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("DELETE FROM comment_likes WHERE user_id=%s AND comment_id=%s", (user['id'], comment_id))
+            cur.execute("SELECT COUNT(*) AS n FROM comment_likes WHERE comment_id=%s", (comment_id,))
+            n = (cur.fetchone() or {}).get('n', 0)
+        conn.commit()
+        return jsonify({'success': True, 'likes_count': int(n)})
+    finally:
+        conn.close()
 
 @bp.route('/api/notes/<int:doc_id>/comments', methods=['POST'])
 @require_login

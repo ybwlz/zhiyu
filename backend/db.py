@@ -480,6 +480,15 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             KEY idx_doc (doc_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 评论点赞：一个用户对一条评论只记一条（点赞数用 COUNT 子查询算，不另存列）
+        cur.execute("""CREATE TABLE IF NOT EXISTS comment_likes (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            comment_id BIGINT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_comment_like (user_id, comment_id),
+            KEY idx_comment (comment_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         try:
             cur.execute("ALTER TABLE note_comments ADD COLUMN anchor VARCHAR(128)")
         except Exception:
