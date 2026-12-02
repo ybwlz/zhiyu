@@ -83,6 +83,24 @@ def _check_chat_magic(ext, head):
     return True
 
 
+def _detect_image_format(head):
+    """按魔数识别图片真实格式，返回 png/jpg/gif/webp，认不出返回 None。
+
+    文件名后缀不可信：手机相册选图（imageQuality 重压）会把 PNG
+    压成 JPEG，但文件名仍保留原 .png 后缀——以后缀验魔数会误杀
+    这种图。保存后缀以内容为准。
+    """
+    if head.startswith(b'\x89PNG'):
+        return 'png'
+    if head.startswith(b'\xff\xd8\xff'):
+        return 'jpg'
+    if head.startswith(b'GIF8'):
+        return 'gif'
+    if head.startswith(b'RIFF') and len(head) >= 12 and head[8:12] == b'WEBP':
+        return 'webp'
+    return None
+
+
 def _save_chat_file(file):
     """校验并落盘聊天文件，返回 (url, name, size, mime) 或 (None, error)。"""
     orig_name = (file.filename or '').strip()
@@ -106,7 +124,14 @@ def _save_chat_file(file):
         file.stream.seek(0)
     except Exception:
         head = b''
-    if not _check_chat_magic(ext, head):
+    if ext in ('png', 'jpg', 'jpeg', 'gif', 'webp'):
+        # 图片：按魔数识别真实格式，保存后缀以内容为准（见 _detect_image_format）。
+        # 只有内容完全不认、不是任何已知图片时，才报“文件损坏”。
+        real_ext = _detect_image_format(head)
+        if real_ext is None:
+            return None, '文件损坏或不是真正的 %s 文件' % ext
+        ext = real_ext
+    elif not _check_chat_magic(ext, head):
         return None, '文件损坏或不是真正的 %s 文件' % ext
     chat_dir = os.path.join(UPLOAD_FOLDER, 'chat')
     os.makedirs(chat_dir, exist_ok=True)
