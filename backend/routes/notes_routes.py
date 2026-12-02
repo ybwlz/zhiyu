@@ -233,8 +233,8 @@ def note_comments(doc_id):
     try:
         with conn.cursor() as cur:
             cur.execute("""SELECT c.id, c.content, c.parent_id, c.anchor, CAST(c.created_at AS CHAR) AS created_at,
-                c.user_id, u.nickname, u.username, u.avatar, u.public_id AS user_public_id,
-                pu.nickname AS parent_nickname, pu.username AS parent_username
+                c.user_id, u.nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS user_public_id,
+                pu.nickname AS parent_nickname, pu.username AS parent_username, pu.avatar_index AS parent_avatar_index
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id
                 LEFT JOIN note_comments pc ON pc.id = c.parent_id

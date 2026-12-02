@@ -15,7 +15,7 @@ def notifications_list(user=None):
     try:
         with conn.cursor() as cur:
             cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
-                u.nickname, u.username, u.public_id AS actor_public_id, d.title AS doc_title
+                u.nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, d.title AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id
                 LEFT JOIN docs d ON n.doc_id=d.id
@@ -106,13 +106,13 @@ def friend_list(user=None):
     try:
         with conn.cursor() as cur:
             cur.execute("""SELECT f.id, f.status, f.created_at,
-                u.id AS other_id, u.username, u.nickname, u.avatar, u.bio, u.points, u.public_id AS other_public_id
+                u.id AS other_id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.bio, u.points, u.public_id AS other_public_id
                 FROM friendships f JOIN users u ON u.id = IF(f.user_id=%s, f.friend_id, f.user_id)
                 WHERE (f.user_id=%s OR f.friend_id=%s)
                 ORDER BY f.created_at DESC""", (user['id'], user['id'], user['id']))
             rows = cur.fetchall()
             # 区分：发给我的（user_id=对方）
-            cur.execute("""SELECT f.id, f.status, u.id AS other_id, u.username, u.nickname, u.avatar, u.public_id AS other_public_id
+            cur.execute("""SELECT f.id, f.status, u.id AS other_id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS other_public_id
                 FROM friendships f JOIN users u ON u.id=f.user_id
                 WHERE f.friend_id=%s AND f.status='pending'""", (user['id'],))
             incoming = cur.fetchall()
@@ -201,7 +201,7 @@ def user_followers(uid):
     try:
         with conn.cursor() as cur:
             viewer = get_current_user()
-            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.points, u.bio, u.public_id, u.public_id AS other_public_id
+            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.follower_id
                 WHERE f.followee_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))
             rows = cur.fetchall()
@@ -222,7 +222,7 @@ def user_following(uid):
     try:
         with conn.cursor() as cur:
             viewer = get_current_user()
-            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.points, u.bio, u.public_id, u.public_id AS other_public_id
+            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.followee_id
                 WHERE f.follower_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))
             rows = cur.fetchall()
@@ -243,7 +243,7 @@ def users_recommended(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.points, u.bio, u.public_id,
+            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id,
                 (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id=u.id) AS fans
                 FROM users u
                 WHERE u.id<>%s AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
@@ -267,7 +267,7 @@ def user_search(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT id, username, nickname, avatar, points, public_id FROM users
+            cur.execute("""SELECT id, username, nickname, avatar, avatar_index AS author_avatar_index, points, public_id FROM users
                 WHERE username LIKE %s OR nickname LIKE %s ORDER BY id ASC LIMIT 20""",
                 ('%' + q + '%', '%' + q + '%'))
             rows = cur.fetchall()

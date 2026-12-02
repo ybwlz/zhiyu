@@ -18,7 +18,7 @@ FIRST_COMMENT_DAILY_LIMIT = 5
 
 
 def _user_brief(cur, uid):
-    cur.execute("""SELECT id, username, nickname, avatar, public_id, role
+    cur.execute("""SELECT id, username, nickname, avatar, avatar_index, public_id, role
                    FROM users WHERE id=%s""", (uid,))
     return cur.fetchone()
 
@@ -41,7 +41,7 @@ def daily_today():
             cur.execute("""SELECT a.id, a.content, a.likes_count,
                                   CAST(a.created_at AS CHAR) AS created_at,
                                   (SELECT COUNT(*) FROM question_replies r WHERE r.answer_id=a.id) AS reply_count,
-                                  u.id AS user_id, u.nickname, u.username, u.avatar, u.public_id
+                                  u.id AS user_id, u.nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id
                            FROM question_answers a
                            LEFT JOIN users u ON u.id = a.user_id
                            WHERE a.question_id=%s
@@ -199,7 +199,7 @@ def daily_answer_replies(aid):
             if not cur.fetchone():
                 return jsonify({'error': 'not_found'}), 404
             cur.execute("""SELECT r.id, r.content, CAST(r.created_at AS CHAR) AS created_at,
-                                  u.id AS user_id, u.nickname, u.username, u.avatar, u.public_id
+                                  u.id AS user_id, u.nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id
                            FROM question_replies r
                            LEFT JOIN users u ON u.id = r.user_id
                            WHERE r.answer_id=%s
@@ -272,7 +272,7 @@ def topics_list():
         with conn.cursor() as cur:
             cur.execute(f"""SELECT p.id, p.title, p.content, p.tag, p.likes_count, p.comments_count,
                                    CAST(p.created_at AS CHAR) AS created_at,
-                                   u.id AS user_id, u.nickname, u.username, u.avatar, u.public_id
+                                   u.id AS user_id, u.nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id
                             FROM topic_posts p
                             LEFT JOIN users u ON u.id = p.user_id
                             {where}
@@ -317,14 +317,14 @@ def topics_detail(pid):
         with conn.cursor() as cur:
             cur.execute("""SELECT p.id, p.title, p.content, p.tag, p.likes_count, p.comments_count,
                                   CAST(p.created_at AS CHAR) AS created_at,
-                                  u.id AS user_id, u.nickname, u.username, u.avatar, u.public_id
+                                  u.id AS user_id, u.nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id
                            FROM topic_posts p LEFT JOIN users u ON u.id=p.user_id
                            WHERE p.id=%s""", (pid,))
             post = cur.fetchone()
             if not post:
                 return jsonify({'error': 'not_found'}), 404
             cur.execute("""SELECT c.id, c.content, CAST(c.created_at AS CHAR) AS created_at,
-                                  u.id AS user_id, u.nickname, u.username, u.avatar, u.public_id
+                                  u.id AS user_id, u.nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id
                            FROM topic_comments c LEFT JOIN users u ON u.id=c.user_id
                            WHERE c.post_id=%s ORDER BY c.created_at ASC LIMIT 200""", (pid,))
             post['comments'] = cur.fetchall()

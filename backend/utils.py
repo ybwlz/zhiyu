@@ -78,7 +78,7 @@ DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility,
     d.origin_id, d.folder_id,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     CAST(d.updated_at AS CHAR) as updated_at, CAST(d.created_at AS CHAR) as created_at,
-    d.user_id, u.nickname AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.public_id AS author_public_id"""
+    d.user_id, u.nickname AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
 
 # ── 用户等级（QQ 式）：写笔记、被点赞、被收藏都涨经验 ──
 # 经验 = 笔记数×10 + 被点赞数×2 + 被收藏数×3

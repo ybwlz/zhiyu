@@ -372,7 +372,7 @@ def group_detail(gid, user=None):
                 return jsonify({'error': '你不是群成员'}), 403
             cur.execute("SELECT id, name, owner_id, CAST(created_at AS CHAR) AS created_at FROM chat_groups WHERE id=%s", (gid,))
             g = cur.fetchone()
-            cur.execute("SELECT u.id, u.username, u.nickname, u.avatar FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
+            cur.execute("SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
             members = cur.fetchall()
             for m in members:
                 m['online'] = _is_online(m['id'])
@@ -512,7 +512,7 @@ def group_messages_list(gid, user=None):
             cur.execute("""
                 SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
-                    u.username, u.nickname, u.avatar,
+                    u.username, u.nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
                 WHERE gm.group_id=%s ORDER BY gm.id ASC LIMIT 200""", (gid,))
@@ -521,7 +521,7 @@ def group_messages_list(gid, user=None):
             typing_ids = _get_typing(('g', gid), exclude_uid=user['id'])
             typing = []
             if typing_ids:
-                cur.execute("SELECT id, nickname, username FROM users WHERE id IN (%s)" % ','.join(['%s'] * len(typing_ids)), typing_ids)
+                cur.execute("SELECT id, nickname, username, avatar_index FROM users WHERE id IN (%s)" % ','.join(['%s'] * len(typing_ids)), typing_ids)
                 typing = cur.fetchall()
     finally:
         conn.close()
@@ -647,7 +647,7 @@ def message_conversations(user=None):
                 if ai_id and pid == ai_id:
                     continue
                 last = msgs[0]
-                cur.execute("SELECT id, username, nickname, avatar, public_id FROM users WHERE id=%s", (pid,))
+                cur.execute("SELECT id, username, nickname, avatar, avatar_index, public_id FROM users WHERE id=%s", (pid,))
                 pu = cur.fetchone() or {}
                 cur.execute("SELECT COUNT(*) AS c FROM messages WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (pid, user['id']))
                 unread = cur.fetchone()['c']
@@ -662,7 +662,7 @@ def message_conversations(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, username, nickname, avatar, public_id FROM users WHERE username='ai'")
+            cur.execute("SELECT id, username, nickname, avatar, avatar_index, public_id FROM users WHERE username='ai'")
             ai_info = cur.fetchone()
     finally:
         conn.close()
@@ -692,14 +692,15 @@ def message_history(user=None):
                     peer_id = r['id']
             if not peer_id:
                 return jsonify({'error': '用户不存在'}), 404
-            cur.execute("SELECT id, username, nickname, avatar, public_id FROM users WHERE id=%s", (peer_id,))
+            cur.execute("SELECT id, username, nickname, avatar, avatar_index, public_id FROM users WHERE id=%s", (peer_id,))
             peer = cur.fetchone()
             if not peer:
                 return jsonify({'error': '用户不存在'}), 404
-            cur.execute("""SELECT id, sender_id, receiver_id, content, kind, attachment, read_at,
-                    CAST(created_at AS CHAR) AS created_at
-                FROM messages WHERE (sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)
-                ORDER BY id ASC LIMIT 500""", (user['id'], peer_id, peer_id, user['id']))
+            cur.execute("""SELECT m.id, m.sender_id, m.receiver_id, m.content, m.kind, m.attachment, m.read_at,
+                    CAST(m.created_at AS CHAR) AS created_at, u.avatar_index AS sender_avatar_index
+                FROM messages m LEFT JOIN users u ON u.id = m.sender_id
+                WHERE (m.sender_id=%s AND m.receiver_id=%s) OR (m.sender_id=%s AND m.receiver_id=%s)
+                ORDER BY m.id ASC LIMIT 500""", (user['id'], peer_id, peer_id, user['id']))
             rows = [_shape_msg(r) for r in cur.fetchall()]
             for r in rows:
                 r['mine'] = (r['sender_id'] == user['id'])

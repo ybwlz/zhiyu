@@ -58,7 +58,8 @@ def rankings():
                           d.likes_count, d.favorites_count, d.comments_count,
                           (d.likes_count * 2 + d.favorites_count * 3 + d.comments_count) AS heat,
                           d.updated_at,
-                          u.id AS author_id, u.nickname AS author_nickname, u.avatar AS author_avatar
+                          u.id AS author_id, u.nickname AS author_nickname, u.avatar AS author_avatar,
+                          u.avatar_index AS author_avatar_index
                    FROM docs d LEFT JOIN users u ON u.id = d.user_id
                    WHERE """ + where + """
                    ORDER BY """ + order + """
@@ -82,6 +83,7 @@ def rankings():
             'author_id': r.get('author_id'),
             'author_nickname': r.get('author_nickname') or '',
             'author_avatar': r.get('author_avatar'),
+            'author_avatar_index': r.get('author_avatar_index'),
             'likes_count': r.get('likes_count') or 0,
             'favorites_count': r.get('favorites_count') or 0,
             'comments_count': r.get('comments_count') or 0,
