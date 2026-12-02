@@ -17,6 +17,35 @@ from utils import (IMG_RE, DOC_SELECT, can_view_doc, make_slug, ensure_unique_sl
 
 bp = Blueprint('docs', __name__)
 
+
+def _attach_tags(cur, rows):
+    """批量一次取回这些 doc 的标签名，挂在每条上（tags: [名字...]，没标签为空数组）。"""
+    if not rows:
+        return
+    ids = [r['id'] for r in rows]
+    placeholders = ','.join(['%s'] * len(ids))
+    cur.execute("SELECT nt.note_id AS doc_id, t.name FROM note_tags nt "
+                "JOIN tags t ON t.id=nt.tag_id "
+                f"WHERE nt.note_id IN ({placeholders}) ORDER BY t.name ASC", ids)
+    by_doc = {}
+    for r in cur.fetchall():
+        by_doc.setdefault(r['doc_id'], []).append(r['name'])
+    for r in rows:
+        r['tags'] = by_doc.get(r['id'], [])
+
+
+def _attach_tags_single(row):
+    """单篇文档挂标签（get_doc_by_key / by-slug / get_doc 用；列表走 _attach_tags）。"""
+    if not row:
+        return
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _attach_tags(cur, [row])
+    finally:
+        conn.close()
+
+
 @bp.route('/api/docs', methods=['GET'])
 def list_docs():
     try:
@@ -24,6 +53,8 @@ def list_docs():
         scope = request.args.get('scope', 'mixed')  # mixed|mine|public
         type_filter = request.args.get('type', '').strip()
         search = request.args.get('search', '').strip()
+        # 标签过滤：只返回贴了该名字标签的笔记（按名字匹配，不限标签归属用户）
+        tag_filter = request.args.get('tag', '').strip()
         # folder_id 过滤：数字 id=该文件夹内；root=不属于任何文件夹（根目录）
         folder_filter = request.args.get('folder_id', '').strip()
         folder_id = None
@@ -64,6 +95,9 @@ def list_docs():
                         sql += " AND (d.visibility='public' OR d.user_id IS NULL)"
                 if type_filter:
                     sql += " AND d.type=%s"; params.append(type_filter)
+                if tag_filter:
+                    sql += (" AND EXISTS (SELECT 1 FROM note_tags nt JOIN tags t ON t.id=nt.tag_id "
+                            "WHERE nt.note_id=d.id AND t.name=%s)"); params.append(tag_filter)
                 if folder_id is not None:
                     sql += " AND d.folder_id=%s"; params.append(folder_id)
                 elif folder_root:
@@ -75,6 +109,12 @@ def list_docs():
                     rows, _engine, _terms, _total = run_search(
                         conn, search, scope=scope, user=user,
                         type_filter=type_filter, folder_filter=folder_filter, limit=50)
+                    if tag_filter:
+                        # search.py 不接标签参数：这里按标签再筛一遍（批量取标签名）
+                        _attach_tags(cur, rows)
+                        rows = [r for r in rows if tag_filter in r.get('tags', [])]
+                    else:
+                        _attach_tags(cur, rows)
                     return jsonify(rows)
                 sql += " ORDER BY (d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC, d.updated_at DESC"
                 cur.execute(sql, params)
@@ -107,6 +147,8 @@ def list_docs():
                     for r in rows:
                         r['liked_by_me'] = r['id'] in liked_set
                         r['faved_by_me'] = r['id'] in faved_set
+                # 每篇挂标签（批量一次查询，不 N+1；登录与否都挂）
+                _attach_tags(cur, rows)
         finally:
             conn.close()
         return jsonify(rows)
@@ -122,6 +164,7 @@ def get_doc_by_key(key: str):
         row, err = fetch_doc_visible(key=key)
         if err:
             return err
+        _attach_tags_single(row)
         return jsonify(row)
     except Exception as e:
         print('[ERROR]', e)
@@ -133,6 +176,7 @@ def get_doc_by_slug(slug: str):
         row, err = fetch_doc_visible(slug=slug)
         if err:
             return err
+        _attach_tags_single(row)
         return jsonify(row)
     except Exception as e:
         print('[ERROR]', e)
@@ -144,6 +188,7 @@ def get_doc(doc_id: int):
         row, err = fetch_doc_visible(doc_id=doc_id)
         if err:
             return err
+        _attach_tags_single(row)
         return jsonify(row)
     except Exception as e:
         print('[ERROR]', e)

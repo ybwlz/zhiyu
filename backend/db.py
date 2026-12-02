@@ -169,6 +169,28 @@ def init_db():
                 INDEX idx_atc_created (created_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 标签（2026-12-02）：用户自定义标签，一篇笔记可贴多个；与 type（分类/文件夹）
+        # 逻辑无关，是叠加的维度。tags 按用户隔离（同用户下 name 唯一）；
+        # note_tags 只做关联，不加外键（项目里别的关联表也没加，照旧）。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS tags (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                name VARCHAR(20) NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_tag_user_name (user_id, name),
+                INDEX idx_tag_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS note_tags (
+                note_id BIGINT NOT NULL,
+                tag_id BIGINT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_note_tag (note_id, tag_id),
+                INDEX idx_nt_tag (tag_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         # 成就徽章（P2-27）：achievements 是目录（事实来源在 achievements.py，
         # 这里是入库镜像）；user_achievements 一行一档位（铜/银/金各一行），
         # 结算时 INSERT IGNORE 保证同一档位只发一次。
