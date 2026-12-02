@@ -119,7 +119,12 @@ class TestIntentRegex(unittest.TestCase):
 
     def test_delete_real_intent(self):
         for q in ('帮我删掉《人类》这篇笔记', '删除《人类》', '确认删除',
-                  '删掉这篇', '把这篇笔记删了', '确定删吧'):
+                  '删掉这篇', '把这篇笔记删了', '确定删吧',
+                  # yao 原话（2026-12-02 13:34）：“你可以帮我删掉那篇测试吗？”——
+                  # 目标正则须认“那篇”，否则门禁挡住 delete_note，走不通。
+                  '你可以帮我删掉那篇测试吗？', '删掉那篇测试',
+                  # 这/那对称：“那份”与“这份”同款
+                  '删掉那份笔记'):
             self.assertTrue(user_wants_delete_note(q), q)
 
     def test_delete_how_question_plus_real_instruction(self):

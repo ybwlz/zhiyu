@@ -229,6 +229,21 @@ def init_db():
                 INDEX idx_fs_plan (plan_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # AI 总结缓存（2026-12-02，阅读器批遗留第 7 项）：一文一人一行，
+        # 阅读器打开时先读缓存、有旧的直接显示，点“重新生成”才调模型
+        # 并覆盖；总结按 user_id + doc_id 存取，不随笔记公开。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS note_summaries (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                doc_id BIGINT NOT NULL,
+                user_id BIGINT NOT NULL,
+                summary TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_note_summary (doc_id, user_id),
+                INDEX idx_ns_user (user_id, updated_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         # 成就徽章（P2-27）：achievements 是目录（事实来源在 achievements.py，
         # 这里是入库镜像）；user_achievements 一行一档位（铜/银/金各一行），
         # 结算时 INSERT IGNORE 保证同一档位只发一次。

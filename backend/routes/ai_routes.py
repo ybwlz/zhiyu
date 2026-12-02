@@ -588,7 +588,7 @@ def user_wants_new_note(question):
 # 一律拒绝，模型转而向用户确认删哪篇 / 是否确定。动词 + 目标缺一不可（「删掉这篇」
 # 「删除《标题》」放行；光说「删掉」不指明目标、或只说「不要这篇了」都不放行）。
 _DELETE_VERB = re.compile(r'(删除|删掉|删了|删一下)')
-_DELETE_TARGET = re.compile(r'(笔记|文章|这篇|这个|这份|该篇|《[^》]+》)')
+_DELETE_TARGET = re.compile(r'(笔记|文章|这篇|那篇|这个|这份|那份|该篇|《[^》]+》)')
 _DELETE_CONFIRM = re.compile(r'(确认删除|确认删|确定删除|确定删|就删吧|删吧|好.?删|可以删)')
 
 def user_wants_delete_note(question):
