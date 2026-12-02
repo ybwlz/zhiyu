@@ -9,6 +9,7 @@ import secrets
 import time
 import urllib.request
 import urllib.error
+from datetime import date
 
 from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_URL, DEEPSEEK_RESPONSES_MODEL, FREE_AI_QUOTA
 try:
@@ -549,6 +550,14 @@ AI_TOOLS = [
             'content': {'type': 'string', 'description': '消息内容'},
         }, 'required': ['to', 'content']},
     }},
+    {'type': 'function', 'function': {
+        'name': 'propose_study_plan',
+        'description': '为一个学习目标制定计划方案：按目标在用户自己的笔记库里找相关笔记，算出小节数和每天量，返回方案（标题、目标类型、目标数量、截止日期、关联笔记、每天量）。用户说「帮我制定一个学习计划 / 给 XX 目标做个计划 / 帮我规划一下 XX」时调用。只提方案、不建计划：不要自己编造已建好，方案要由用户在计划页确认后才建。目标里没有明确日期时不要编一个截止日期，返回空让用户自己选。',
+        'parameters': {'type': 'object', 'properties': {
+            'goal': {'type': 'string', 'description': '学习目标，如「英语六级」「学 Python」「期末复习」'},
+            'deadline': {'type': 'string', 'description': '截止日期（可选，YYYY-MM-DD；用户明确说了日期时传，没说就别传）'},
+        }, 'required': ['goal']},
+    }},
 ]
 
 # Responses API 版工具：function 展平成扁平格式（name/description/parameters 顶层）+ 服务端联网搜索 web_search。
@@ -863,6 +872,226 @@ def _suspend_tool_call(user, session_id, name, args, allow_new_note, allow_delet
         user['id'], session_id, name, norm_args,
         {'allow_new_note': allow_new_note, 'allow_delete_note': allow_delete_note})
     return {'tool_call_id': tool_call_id, 'tool': name, 'title': title, 'summary': summary}
+
+
+
+# ── AI 制定计划：通用目标 → 相关笔记 → 计划方案（2026-12-03）───
+# 取代原来写死的「一键新建 408 考研计划」：不预设任何考试/科目/文件夹，
+# 用户输入任意目标（考试、考证、学技能、期末复习……），服务端按目标在
+# 用户自己的笔记库里找相关笔记、按标题切小节、算每天量，给出方案。
+# 只提方案、不建计划：建计划由前端在用户确认后调已有 POST /api/plans。
+_PROPOSE_MAX_NOTES = 30  # 方案里最多关联的笔记篇数
+_PROPOSE_MAX_UNCERTAIN = 10  # “可能相关”最多列出的篇数
+_GOAL_KEYWORD_RE = re.compile(r'[\u4e00-\u9fa5]{2,6}|[A-Za-z0-9]{2,}')
+_HEADING_RE = re.compile(r'^(#{1,3})\s+.+$')
+
+
+def _extract_goal_keywords(goal):
+    """从目标文本提关键词：中文 2-6 字词 + 2 位以上字母数字词，去重，上限 8 个。
+    与 organize_by_topic / find_duplicates 同款提词法（另加数字词，如 408、CET6）。"""
+    words = []
+    seen = set()
+    for w in _GOAL_KEYWORD_RE.findall(goal or ''):
+        if w not in seen:
+            seen.add(w)
+            words.append(w)
+        if len(words) >= 8:
+            break
+    return words
+
+
+def _count_doc_sections(content):
+    """一篇 Markdown 按标题切出的小节数，与 Flutter 端 splitDocSections 同款：
+    每遇到一个行首 ATX 标题（# / ## / ###）起一个新小节，标题前的内容算「开头」
+    小节；全文无标题时整篇 1 节；空文档 0 节；``` 围栏里的 # 不算标题。"""
+    sections = 0
+    started = False  # 是否已遇到第一个标题
+    body_nonempty = False  # 当前小节是否已有非空正文
+    in_fence = False
+    has_content = False
+    for line in (content or '').split('\n'):
+        stripped = line.strip()
+        if stripped:
+            has_content = True
+        if stripped.startswith('```'):
+            in_fence = not in_fence
+            if stripped:
+                body_nonempty = True
+            continue
+        if not in_fence and _HEADING_RE.match(line):
+            if started or body_nonempty:
+                sections += 1
+            started = True
+            body_nonempty = False
+            continue
+        if stripped:
+            body_nonempty = True
+    if not has_content:
+        return 0
+    if started or body_nonempty:
+        sections += 1
+    return sections
+
+
+def _parse_goal_deadline(text, now=None):
+    """从目标文本里抠截止日期：2026-12-20 / 2026/12/20 / 2026年12月20日 /
+    12月20日 / 12-20（当年已过的日期算明年）。抠不到返回 None。"""
+    t = text or ''
+    m = re.search(r'(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})', t)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
+        except ValueError:
+            return None
+    n = now or date.today()
+    m = re.search(r'(\d{1,2})月(\d{1,2})[日号]?', t)
+    if m:
+        try:
+            d = date(n.year, int(m.group(1)), int(m.group(2)))
+        except ValueError:
+            return None
+        if d < n:
+            try:
+                d = date(n.year + 1, int(m.group(1)), int(m.group(2)))
+            except ValueError:
+                return None
+        return d.isoformat()
+    m = re.search(r'(\d{1,2})-(\d{1,2})', t)
+    if m:
+        try:
+            d = date(n.year, int(m.group(1)), int(m.group(2)))
+        except ValueError:
+            return None
+        if d < n:
+            try:
+                d = date(n.year + 1, int(m.group(1)), int(m.group(2)))
+            except ValueError:
+                return None
+        return d.isoformat()
+    return None
+
+
+def _propose_study_plan(user, goal, deadline_hint=None):
+    """通用制定计划方案：按目标在用户自己的笔记库里找相关笔记，给出计划方案。
+    只读：不写库、不建计划。返回 dict：
+    {goal, title, target_type, target_value, deadline, days_left, daily_target,
+     notes: [{id, title, folder, sections}], uncertain: [...],
+     total_notes, total_sections, found, message}。"""
+    goal = (goal or '').strip()
+    if not goal:
+        return {'goal': '', 'title': '', 'target_type': 'read', 'target_value': 0,
+                'deadline': None, 'days_left': None, 'daily_target': None,
+                'notes': [], 'uncertain': [], 'total_notes': 0, 'total_sections': 0,
+                'found': False, 'message': '请先输入学习目标'}
+    if len(goal) > 100:
+        goal = goal[:100]
+    keywords = _extract_goal_keywords(goal)
+    # 长词拆二字窗口做匹配词（“英语六级”→“英语/六级”），提召回；
+    # 关键词本身仍用于正文 LIKE（那里另有拆词）。
+    match_terms = list(keywords)
+    for w in keywords:
+        if len(w) >= 3 and re.search(r'[\u4e00-\u9fa5]', w):
+            match_terms += [w[i:i + 2] for i in range(len(w) - 1)]
+    match_terms = list(dict.fromkeys(match_terms))
+    # 截止日期：显式传的优先，其次从目标文本里抠
+    deadline = None
+    if deadline_hint:
+        try:
+            deadline = date.fromisoformat(str(deadline_hint).strip()[:10]).isoformat()
+        except ValueError:
+            deadline = None
+    if not deadline:
+        deadline = _parse_goal_deadline(goal)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, name FROM folders WHERE user_id=%s", (user['id'],))
+            folders = {f['id']: f['name'] for f in cur.fetchall()}
+            # 文件夹名命中关键词 → 整个文件夹都算相关
+            matched_folder_ids = set()
+            for fid, fname in folders.items():
+                for kw in match_terms:
+                    if kw in fname or (len(fname) >= 2 and fname in kw):
+                        matched_folder_ids.add(fid)
+                        break
+            cur.execute("SELECT id, title, type, folder_id, updated_at FROM docs WHERE user_id=%s ORDER BY updated_at DESC",
+                        (user['id'],))
+            metas = cur.fetchall()
+            # 正文命中：SQL LIKE（长词拆二字窗口提召回，与 _like_search_rows 同款）
+            content_hit_ids = set()
+            terms = []
+            for w in keywords:
+                terms.append(w)
+                if len(w) >= 3 and re.search(r'[\u4e00-\u9fa5]', w):
+                    terms += [w[i:i + 2] for i in range(len(w) - 1)]
+            terms = list(dict.fromkeys(terms))[:16]
+            if terms:
+                conds = " OR ".join(["content LIKE %s"] * len(terms))
+                cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND ({conds})",
+                            [user['id']] + [f'%{t}%' for t in terms])
+                content_hit_ids = {r['id'] for r in cur.fetchall()}
+            # 评分：文件夹 +3、标题 +2、分类 +2、正文 +1；≥2 分进方案，1 分进“可能相关”
+            scored = []
+            for m in metas:
+                score = 0
+                if m.get('folder_id') in matched_folder_ids:
+                    score += 3
+                title = m.get('title') or ''
+                typ = m.get('type') or ''
+                if any(kw in title or (len(title) >= 2 and title in kw) for kw in match_terms):
+                    score += 2
+                if any(kw in typ or (len(typ) >= 2 and typ in kw) for kw in match_terms):
+                    score += 2
+                if m['id'] in content_hit_ids:
+                    score += 1
+                if score > 0:
+                    scored.append((score, m))
+            # 稳定排序：分数倒序，分数相同时保持更新时间倒序（SQL 已排好）
+            scored.sort(key=lambda x: -x[0])
+            strong = [s for s in scored if s[0] >= 2][:_PROPOSE_MAX_NOTES]
+            weak = [s for s in scored if s[0] == 1][:_PROPOSE_MAX_UNCERTAIN]
+            picked_ids = [m['id'] for _s, m in strong] + [m['id'] for _s, m in weak]
+            contents = {}
+            if picked_ids:
+                ph = ','.join(['%s'] * len(picked_ids))
+                cur.execute(f"SELECT id, content FROM docs WHERE id IN ({ph})", picked_ids)
+                contents = {r['id']: r['content'] or '' for r in cur.fetchall()}
+    finally:
+        conn.close()
+
+    def _entry(pair):
+        _s, m = pair
+        return {'id': m['id'], 'title': m.get('title') or '',
+                'folder': folders.get(m.get('folder_id')) or '未分类',
+                'sections': _count_doc_sections(contents.get(m['id'], ''))}
+
+    notes = [_entry(s) for s in strong]
+    uncertain = [_entry(s) for s in weak]
+    total_sections = sum(n['sections'] for n in notes)
+    days_left = None
+    daily_target = None
+    if deadline:
+        try:
+            days_left = (date.fromisoformat(deadline) - date.today()).days
+        except ValueError:
+            days_left = None
+            deadline = None
+    if days_left is not None:
+        if total_sections <= 0:
+            daily_target = 0
+        elif days_left <= 0:
+            daily_target = total_sections
+        else:
+            daily_target = (total_sections + days_left - 1) // days_left
+    return {
+        'goal': goal, 'title': goal, 'target_type': 'read',
+        'target_value': total_sections, 'deadline': deadline,
+        'days_left': days_left, 'daily_target': daily_target,
+        'notes': notes, 'uncertain': uncertain,
+        'total_notes': len(notes), 'total_sections': total_sections,
+        'found': bool(notes),
+        'message': '' if notes else f'没有找到与「{goal}」相关的笔记',
+    }
 
 
 def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False):
@@ -1217,6 +1446,32 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                 refs = _register_note_refs(user['id'], rs)
                 parts += [f"  【{ref}】《{r['title']}》" for ref, r in zip(refs, rs)]
             return '\n'.join(parts), False
+        if name == 'propose_study_plan':
+            # 只提方案、不建计划：只读工具，直接执行，不走确认挂起。
+            # 建计划由用户在计划页确认方案后调 POST /api/plans。
+            goal = str(args.get('goal') or '').strip()
+            if not goal:
+                return '请告诉我要为哪个目标制定计划（例如：英语六级、学 Python）', False
+            proposal = _propose_study_plan(user, goal, args.get('deadline'))
+            if not proposal['found']:
+                return ("没有找到与「" + goal + "」相关的笔记：笔记库里还没有这个目标的资料。"
+                        "请如实告诉用户没找到，不要硬凑一个空计划；可以建议用户换个说法再试，"
+                        "或者先去书房写几篇相关笔记。"), False
+            lines = ["为「" + goal + "」制定的计划方案（只是方案，还没建计划）：",
+                     "标题：" + proposal['title'] + "；目标：读完 " + str(proposal['total_sections']) + " 节"
+                     "（" + str(proposal['total_notes']) + " 篇笔记）"]
+            if proposal['deadline']:
+                lines.append("截止：" + proposal['deadline'] + "（还剩 " + str(proposal['days_left']) + " 天），"
+                             "每天约 " + str(proposal['daily_target']) + " 节")
+            else:
+                lines.append("截止日期：目标里没有明确日期，建计划时请让用户自己选一个截止日期")
+            shown = proposal['notes'][:10]
+            lines.append("关联笔记：" + "、".join("《" + n['title'] + "》" for n in shown)
+                         + (" 等共 " + str(proposal['total_notes']) + " 篇" if proposal['total_notes'] > 10 else ""))
+            if proposal['uncertain']:
+                lines.append("可能相关的笔记（没自动加进方案，用户可以自己勾选）：" +
+                             "、".join("《" + n['title'] + "》" for n in proposal['uncertain'][:5]))
+            return '\n'.join(lines), False
         if name == 'draft_note':
             topic = str(args.get('topic') or '').strip()
             title = str(args.get('title') or '').strip()
@@ -1324,6 +1579,8 @@ def tool_label(name, args, result=''):
         if n:
             return f'移动 {n} 篇笔记'
         return '移动笔记'
+    if name == 'propose_study_plan':
+        return '制定计划「' + str(args.get('goal') or '') + '」'
     return ''
 
 def _fix_json_latex(s):
@@ -1882,6 +2139,22 @@ def ai_tool_confirm(user=None):
         return jsonify({'ok': True, 'executed': False, 'message': result})
     follow_up = _generate_tool_follow_up(row['tool'], _summary, result)
     return jsonify({'ok': True, 'executed': True, 'message': result, 'follow_up': follow_up})
+
+
+@bp.route('/api/ai/propose-study-plan', methods=['POST'])
+@require_login
+def ai_propose_study_plan(user=None):
+    """AI 制定计划：按目标分析用户自己的笔记库，返回计划方案（不建计划）。
+    body: {goal*, deadline?('YYYY-MM-DD')}。只读，不写库；建计划由前端在用户
+    确认方案后调已有 POST /api/plans。"""
+    data = request.get_json(silent=True) or {}
+    goal = str(data.get('goal') or '').strip()
+    if not goal:
+        return jsonify({'error': '请填写学习目标'}), 400
+    if len(goal) > 100:
+        return jsonify({'error': '目标不能超过 100 字'}), 400
+    proposal = _propose_study_plan(user, goal, data.get('deadline'))
+    return jsonify({'proposal': proposal})
 
 
 @bp.route('/api/ai/suggestions', methods=['GET'])
