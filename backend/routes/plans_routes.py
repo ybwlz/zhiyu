@@ -132,6 +132,8 @@ def list_plans(user=None):
     """我的计划列表。?status=active|done|archived，不传则全部；
     进行中在前、已完成/已归档在后，同状态按创建时间倒序。"""
     status = (request.args.get('status') or '').strip()
+    if status == 'all':
+        status = ''
     if status and status not in ('active', 'done', 'archived'):
         return jsonify({'error': 'status 须为 active / done / archived'}), 400
     conn = get_conn()

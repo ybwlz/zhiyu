@@ -790,7 +790,7 @@ def message_history(user=None):
         conn.commit()
     finally:
         conn.close()
-    peer_typing = bool(_get_typing(_typing_key_direct(user['id'], peer_id)))
+    peer_typing = bool(_get_typing(_typing_key_direct(user['id'], peer_id), exclude_uid=user['id']))
     return jsonify({'peer': peer, 'messages': rows, 'typing': peer_typing, 'peer_online': _is_online(peer_id)})
 
 
