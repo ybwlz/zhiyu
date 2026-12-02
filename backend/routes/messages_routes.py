@@ -348,7 +348,7 @@ def group_list(user=None):
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cur:
             cur.execute("""
-                SELECT g.id, g.name, g.owner_id,
+                SELECT g.id, g.name, g.owner_id, g.avatar,
                     CAST(g.created_at AS CHAR) AS created_at,
                     (SELECT COUNT(*) FROM chat_group_members m2 WHERE m2.group_id=g.id) AS member_count,
                     (SELECT gm.content FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_content,
@@ -374,7 +374,7 @@ def group_detail(gid, user=None):
             cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
-            cur.execute("SELECT id, name, owner_id, CAST(created_at AS CHAR) AS created_at FROM chat_groups WHERE id=%s", (gid,))
+            cur.execute("SELECT id, name, owner_id, avatar, CAST(created_at AS CHAR) AS created_at FROM chat_groups WHERE id=%s", (gid,))
             g = cur.fetchone()
             cur.execute("SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
             members = cur.fetchall()
@@ -387,12 +387,27 @@ def group_detail(gid, user=None):
 
 @bp.route('/api/groups/<int:gid>', methods=['PATCH'])
 @require_login
-def group_rename(gid, user=None):
-    """改群名（仅群主）"""
+def group_update(gid, user=None):
+    """改群名 / 换群头像（仅群主）：{name?, avatar?}，至少传一个"""
     data = request.get_json(silent=True) or {}
-    name = (data.get('name') or '').strip()
-    if not name or len(name) > 30:
-        return jsonify({'error': '群名需在 1-30 字内'}), 400
+    name = None
+    avatar = None
+    if 'name' in data:
+        raw_name = data.get('name')
+        if not isinstance(raw_name, str):
+            return jsonify({'error': '群名需在 1-30 字内'}), 400
+        name = raw_name.strip()
+        if not name or len(name) > 30:
+            return jsonify({'error': '群名需在 1-30 字内'}), 400
+    if 'avatar' in data:
+        raw_avatar = data.get('avatar')
+        if not isinstance(raw_avatar, str):
+            return jsonify({'error': '群头像地址无效'}), 400
+        avatar = raw_avatar.strip()
+        if not avatar or len(avatar) > 255:
+            return jsonify({'error': '群头像地址无效'}), 400
+    if name is None and avatar is None:
+        return jsonify({'error': '没有要改的内容'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -401,8 +416,13 @@ def group_rename(gid, user=None):
             if not g:
                 return jsonify({'error': '群不存在'}), 404
             if g['owner_id'] != user['id']:
-                return jsonify({'error': '只有群主能改群名'}), 403
-            cur.execute("UPDATE chat_groups SET name=%s WHERE id=%s", (name, gid))
+                return jsonify({'error': '只有群主能改群信息'}), 403
+            if name is not None and avatar is not None:
+                cur.execute("UPDATE chat_groups SET name=%s, avatar=%s WHERE id=%s", (name, avatar, gid))
+            elif name is not None:
+                cur.execute("UPDATE chat_groups SET name=%s WHERE id=%s", (name, gid))
+            else:
+                cur.execute("UPDATE chat_groups SET avatar=%s WHERE id=%s", (avatar, gid))
         conn.commit()
     finally:
         conn.close()
@@ -530,6 +550,41 @@ def group_messages_list(gid, user=None):
     finally:
         conn.close()
     return jsonify({'messages': rows, 'member_count': member_count, 'typing': typing})
+
+
+@bp.route('/api/groups/<int:gid>/messages/search', methods=['GET'])
+@require_login
+def group_messages_search(gid, user=None):
+    """群内搜聊天记录（build 50）：GET ?q=关键词&limit=50，只搜本群，
+    按正文 + 附件名匹配，最新在前；只读，不标记已读。"""
+    q = (request.args.get('q') or '').strip()
+    if not q or len(q) > 100:
+        return jsonify({'error': '关键词需在 1-100 字内'}), 400
+    try:
+        limit = int(request.args.get('limit', 50))
+    except (TypeError, ValueError):
+        limit = 50
+    limit = max(1, min(100, limit))
+    conn = get_conn()
+    try:
+        with conn.cursor(pymysql.cursors.DictCursor) as cur:
+            cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
+            if not cur.fetchone():
+                return jsonify({'error': '你不是群成员'}), 403
+            like = '%' + q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+            cur.execute("""SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
+                    CAST(gm.created_at AS CHAR) AS created_at,
+                    u.username, u.nickname, u.avatar, u.avatar_index AS sender_avatar_index,
+                    (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
+                FROM group_messages gm JOIN users u ON u.id=gm.sender_id
+                WHERE gm.group_id=%s AND (gm.content LIKE %s ESCAPE '\\' OR gm.attachment LIKE %s ESCAPE '\\')
+                ORDER BY gm.id DESC LIMIT %s""", (gid, like, like, limit))
+            rows = [_shape_msg(r) for r in cur.fetchall()]
+            cur.execute("SELECT COUNT(*) AS c FROM group_messages WHERE group_id=%s AND (content LIKE %s ESCAPE '\\' OR attachment LIKE %s ESCAPE '\\')", (gid, like, like))
+            total = cur.fetchone()['c']
+    finally:
+        conn.close()
+    return jsonify({'messages': rows, 'total': total})
 
 
 @bp.route('/api/groups/<int:gid>/messages', methods=['POST'])
