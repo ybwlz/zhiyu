@@ -421,6 +421,26 @@ AI_TOOLS = [
         }},
     }},
     {'type': 'function', 'function': {
+        'name': 'create_folder',
+        'description': '新建一个文件夹（顶层）。用户说「建个文件夹 / 新建一个 XX 文件夹」时调用。文件夹名从用户的话里取；同名文件夹已存在时直接复用，不报错。',
+        'parameters': {'type': 'object', 'properties': {
+            'name': {'type': 'string', 'description': '文件夹名，如「智能小车」'},
+            'parent_id': {'type': 'integer', 'description': '父文件夹 ID（可选，不传为顶层）'},
+        }, 'required': ['name']},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'move_notes_to_folder',
+        'description': '把一批笔记移进指定文件夹（批量结构变更）。用户说「把 XX 都收进一个文件夹 / 把关于 XX 的笔记移到 XX 文件夹」时调用。先用 search_note / organize_by_topic / list_notes 找到相关笔记再调它；也可以直接传 keyword（按关键词检索）或 category（按分类，如「智能小车」）让服务端自己找。目标文件夹用 folder_id 或 folder_name；folder_name 指定的文件夹不存在时会自动新建。调用后会先弹确认框让用户确认（显示篇数和文件夹名），用户确认后才真正移动；不要在回答里编造已移动。',
+        'parameters': {'type': 'object', 'properties': {
+            'folder_id': {'type': 'integer', 'description': '目标文件夹数字 ID（folder_id 与 folder_name 二选一）'},
+            'folder_name': {'type': 'string', 'description': '目标文件夹名，如「智能小车」（不存在时自动新建）'},
+            'note_ids': {'type': 'array', 'items': {'type': 'integer'}, 'description': '要移动的笔记数字 ID 列表'},
+            'note_refs': {'type': 'array', 'items': {'type': 'string'}, 'description': '要移动的笔记临时编号列表，如 ["N1","N2"]（search_note / list_notes 返回的编号）'},
+            'keyword': {'type': 'string', 'description': '按关键词检索要移动的笔记（标题/正文命中，如「智能小车」）'},
+            'category': {'type': 'string', 'description': '按分类筛选要移动的笔记（笔记的 type 字段，如「智能小车」）'},
+        }},
+    }},
+    {'type': 'function', 'function': {
         'name': 'library_stats',
         'description': '用户笔记库统计：笔记总数、公开/私密数、近 7 天新增数、按文件夹统计、按分类统计。用户问「我写了多少笔记了 / 我的笔记有多少 / 各分类多少篇」时必须调用它拿真实数字再回答，禁止凭印象编数字。',
         'parameters': {'type': 'object', 'properties': {}},
@@ -630,8 +650,9 @@ def _resolve_new_note_title(args, source_title=''):
 # 不立即执行，先写 ai_tool_confirmations 表挂起、给前端发 confirm_required 事件、结束本轮 SSE；
 # 用户在客户端点确认后调 POST /api/ai/tool-confirm 才真正执行。gunicorn 多 worker 跑，
 # 挂起记录必须落库（内存 dict 会让确认请求落到另一个 worker 上找不到记录）。
-_DESTRUCTIVE_AI_TOOLS = ('delete_note', 'write_note', 'save_draft')
+_DESTRUCTIVE_AI_TOOLS = ('delete_note', 'write_note', 'save_draft', 'move_notes_to_folder')
 _TOOL_CONFIRM_TTL_MINUTES = 10  # 挂起记录有效期（分钟），过期拒绝并删除
+_MOVE_MAX_NOTES = 200  # 一次批量移动的上限（防关键词命中过多失控）
 
 
 def _cleanup_expired_confirmations(cur):
@@ -643,10 +664,13 @@ def _cleanup_expired_confirmations(cur):
         pass
 
 
-def _normalize_pending_args(user, args):
+def _normalize_pending_args(user, args, tool=None):
     """挂起参数归一化：note_ref（N1…）是进程内存映射，确认请求可能落到别的 worker 上，
     映射一丢就定位不到笔记；挂起前先在当前进程把 note_ref 解析成真实 note_id / public_id
-    存下来，并去掉 note_ref，确认时直接按 id 执行。"""
+    存下来，并去掉 note_ref，确认时直接按 id 执行。
+    move_notes_to_folder：把 note_refs / keyword / category 解析成冻结的 note_ids 存下来
+    （确认时按这份名单执行，不会把挂起后新增的笔记也卷进来）；folder_name 能解析到的
+    换成 folder_id + 规范名，解析不到的留原样（执行时按名自动新建文件夹）。"""
     out = dict(args or {})
     ref = _lookup_note_ref(user['id'], out.get('note_ref')) if out.get('note_ref') else None
     if ref:
@@ -654,7 +678,104 @@ def _normalize_pending_args(user, args):
         if ref.get('public_id'):
             out['public_id'] = ref['public_id']
         out.pop('note_ref', None)
+    if tool == 'move_notes_to_folder':
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                note_ids, nerr = _resolve_move_note_ids(cur, user, out)
+                if not nerr and note_ids is not None:
+                    out['note_ids'] = note_ids
+                    for k in ('note_refs', 'keyword', 'category'):
+                        out.pop(k, None)
+                fid, fname, ferr = _resolve_move_folder(cur, user, out, create=False)
+                if not ferr:
+                    out['folder_id'] = fid
+                    out['folder_name'] = fname
+        finally:
+            conn.close()
     return out
+
+
+def _resolve_move_folder(cur, user, args, create=False):
+    """解析移动目标文件夹 → (folder_id, folder_name, error)。
+    folder_id 优先，其次 folder_name（精确，失败再 LIKE）。create=True 时
+    folder_name 指定的文件夹不存在则自动新建（顶层）。"""
+    if args.get('folder_id') is not None:
+        try:
+            fid_want = int(args.get('folder_id'))
+        except (TypeError, ValueError):
+            return None, None, 'folder_id 须为数字'
+        cur.execute("SELECT id, name FROM folders WHERE id=%s AND user_id=%s", (fid_want, user['id']))
+        f = cur.fetchone()
+        if not f:
+            return None, None, '找不到目标文件夹（不存在或不是你的文件夹）'
+        return f['id'], f['name'], None
+    fname_arg = str(args.get('folder_name') or '').strip()
+    if fname_arg:
+        cur.execute("SELECT id, name FROM folders WHERE user_id=%s AND name=%s LIMIT 1", (user['id'], fname_arg))
+        f = cur.fetchone()
+        if not f:
+            cur.execute("SELECT id, name FROM folders WHERE user_id=%s AND name LIKE %s LIMIT 1", (user['id'], '%' + fname_arg + '%'))
+            f = cur.fetchone()
+        if f:
+            return f['id'], f['name'], None
+        if create:
+            if len(fname_arg) > 100:
+                return None, None, '文件夹名不能超过 100 字'
+            cur.execute("SELECT COALESCE(MAX(sort_order), -1) AS m FROM folders WHERE user_id=%s AND parent_id IS NULL",
+                        (user['id'],))
+            sort_order = (cur.fetchone() or {}).get('m', -1) + 1
+            cur.execute("INSERT INTO folders (user_id, parent_id, name, sort_order) VALUES (%s, NULL, %s, %s)",
+                        (user['id'], fname_arg, sort_order))
+            return cur.lastrowid, fname_arg, None
+        return None, None, f'找不到名为「{fname_arg}」的文件夹'
+    return None, None, '请提供目标文件夹（folder_id 或 folder_name）'
+
+
+def _resolve_move_note_ids(cur, user, args):
+    """解析要移动的笔记 id 列表。优先级 note_ids > note_refs > keyword > category。
+    返回 (ids, error)：无选择器时 ids=None；有选择器但零命中时 ids=[]。只返回本人名下的笔记 id。"""
+    raw_ids = args.get('note_ids')
+    if raw_ids:
+        ids = []
+        for v in (raw_ids if isinstance(raw_ids, list) else [raw_ids]):
+            try:
+                ids.append(int(v))
+            except (TypeError, ValueError):
+                return [], 'note_ids 里有非数字'
+        if not ids:
+            return [], None
+        ids = sorted(set(ids))[:_MOVE_MAX_NOTES]
+        ph = ','.join(['%s'] * len(ids))
+        cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND id IN ({ph})", [user['id']] + ids)
+        return [r['id'] for r in cur.fetchall()], None
+    raw_refs = args.get('note_refs')
+    if raw_refs:
+        refs = raw_refs if isinstance(raw_refs, list) else [raw_refs]
+        ids = []
+        for ref in refs:
+            r = _lookup_note_ref(user['id'], ref)
+            if r:
+                ids.append(int(r['id']))
+        if not ids:
+            return [], '临时编号已失效（请重新检索再移动）'
+        ids = sorted(set(ids))[:_MOVE_MAX_NOTES]
+        ph = ','.join(['%s'] * len(ids))
+        cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND id IN ({ph})", [user['id']] + ids)
+        return [r['id'] for r in cur.fetchall()], None
+    keyword = str(args.get('keyword') or '').strip()
+    if keyword:
+        ensure_fulltext_indexes()
+        rows = _fulltext_search_rows(cur, user['id'], keyword, _MOVE_MAX_NOTES)
+        if rows is None:
+            rows = _like_search_rows(cur, user['id'], [keyword], _MOVE_MAX_NOTES)
+        return [r['id'] for r in (rows or [])], None
+    category = str(args.get('category') or '').strip()
+    if category:
+        cur.execute("SELECT id FROM docs WHERE user_id=%s AND type=%s ORDER BY updated_at DESC LIMIT %s",
+                    (user['id'], category, _MOVE_MAX_NOTES))
+        return [r['id'] for r in cur.fetchall()], None
+    return None, None
 
 
 def _create_pending_confirmation(user_id, session_id, tool, args, flags):
@@ -700,6 +821,17 @@ def _pending_tool_summary(tool, args, user):
         summary = f"删除笔记《{title}》" if title else "删除一篇笔记"
     elif tool == 'write_note':
         summary = f"把内容写入笔记《{title}》" if title else "把内容写入一篇笔记"
+    elif tool == 'move_notes_to_folder':
+        n = len(args.get('note_ids') or [])
+        fname = args.get('folder_name') or ''
+        if n and fname:
+            summary = f"把 {n} 篇笔记移到文件夹「{fname}」"
+        elif n:
+            summary = f"把 {n} 篇笔记移到文件夹"
+        elif fname:
+            summary = f"把一批笔记移到文件夹「{fname}」"
+        else:
+            summary = "把一批笔记移到文件夹"
     else:  # save_draft
         summary = f"把草稿保存到笔记《{title}》" if title else "把草稿保存到一篇笔记"
     return title, summary
@@ -707,7 +839,7 @@ def _pending_tool_summary(tool, args, user):
 
 def _suspend_tool_call(user, session_id, name, args, allow_new_note, allow_delete_note):
     """破坏性工具挂起：参数归一化（note_ref → 真实 id）→ 写库 → 返回 confirm_required 事件 payload。"""
-    norm_args = _normalize_pending_args(user, args)
+    norm_args = _normalize_pending_args(user, args, name)
     title, summary = _pending_tool_summary(name, norm_args, user)
     tool_call_id = _create_pending_confirmation(
         user['id'], session_id, name, norm_args,
@@ -785,6 +917,77 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
             finally:
                 conn.close()
             return f'已删除笔记《{title}》（删除后无法恢复）', True
+        if name == 'create_folder':
+            # 低风险操作：直接执行，不走确认流程；同名复用，不报错
+            fname = str(args.get('name') or '').strip()
+            if not fname:
+                return '请提供文件夹名', False
+            if len(fname) > 100:
+                return '文件夹名不能超过 100 字', False
+            parent_id = args.get('parent_id')
+            if parent_id is not None:
+                try:
+                    parent_id = int(parent_id)
+                except (TypeError, ValueError):
+                    return 'parent_id 非法', False
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    if parent_id is not None:
+                        cur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s", (parent_id, user['id']))
+                        if not cur.fetchone():
+                            return '父文件夹不存在', False
+                    if parent_id is None:
+                        cur.execute("SELECT id, name FROM folders WHERE user_id=%s AND parent_id IS NULL AND name=%s LIMIT 1",
+                                    (user['id'], fname))
+                    else:
+                        cur.execute("SELECT id, name FROM folders WHERE user_id=%s AND parent_id=%s AND name=%s LIMIT 1",
+                                    (user['id'], parent_id, fname))
+                    f = cur.fetchone()
+                    if f:
+                        return f"文件夹「{f['name']}」已存在，直接复用", False
+                    if parent_id is None:
+                        cur.execute("SELECT COALESCE(MAX(sort_order), -1) AS m FROM folders WHERE user_id=%s AND parent_id IS NULL",
+                                    (user['id'],))
+                    else:
+                        cur.execute("SELECT COALESCE(MAX(sort_order), -1) AS m FROM folders WHERE user_id=%s AND parent_id=%s",
+                                    (user['id'], parent_id))
+                    sort_order = (cur.fetchone() or {}).get('m', -1) + 1
+                    cur.execute("INSERT INTO folders (user_id, parent_id, name, sort_order) VALUES (%s, %s, %s, %s)",
+                                (user['id'], parent_id, fname, sort_order))
+                conn.commit()
+            finally:
+                conn.close()
+            return f'已新建文件夹「{fname}」', True
+        if name == 'move_notes_to_folder':
+            # 批量结构变更：正常由确认流程挂起后才调到这里（run_ai_tool 直接调也按同样逻辑执行）
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    fid, fname, ferr = _resolve_move_folder(cur, user, args, create=True)
+                    if ferr:
+                        return ferr, False
+                    note_ids, nerr = _resolve_move_note_ids(cur, user, args)
+                    if nerr:
+                        return nerr, False
+                    if note_ids is None:
+                        return '请提供要移动的笔记（note_ids / note_refs / keyword / category 任选一种）', False
+                    if not note_ids:
+                        return '没有找到要移动的笔记', False
+                    # 只移动尚未在目标文件夹里的（已在里面的不重复计数）
+                    ph = ','.join(['%s'] * len(note_ids))
+                    cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND id IN ({ph}) AND (folder_id IS NULL OR folder_id<>%s)",
+                                [user['id']] + note_ids + [fid])
+                    to_move = [r['id'] for r in cur.fetchall()]
+                    if not to_move:
+                        return f'这 {len(note_ids)} 篇笔记已经在文件夹「{fname}」里了，不用移动', False
+                    ph2 = ','.join(['%s'] * len(to_move))
+                    cur.execute(f"UPDATE docs SET folder_id=%s WHERE user_id=%s AND id IN ({ph2})",
+                                [fid, user['id']] + to_move)
+                conn.commit()
+            finally:
+                conn.close()
+            return f'已把 {len(to_move)} 篇笔记移到文件夹「{fname}」', True
         if name == 'navigate':
             # 前端动作：由 sse_gen 转发 action 事件给前端执行跳转
             # 把 id/slug 路径统一转成 public_id，保证对外 URL 不暴露明文
@@ -1082,6 +1285,18 @@ def tool_label(name, args, result=''):
         return '《' + _resolve_new_note_title(args) + '》'
     if name == 'send_message':
         return str(args.get('to') or '')
+    if name == 'create_folder':
+        return '新建文件夹「' + str(args.get('name') or '') + '」'
+    if name == 'move_notes_to_folder':
+        n = len(args.get('note_ids') or args.get('note_refs') or [])
+        fname = str(args.get('folder_name') or '')
+        if n and fname:
+            return f'移动 {n} 篇到「{fname}」'
+        if fname:
+            return '移到「' + fname + '」'
+        if n:
+            return f'移动 {n} 篇笔记'
+        return '移动笔记'
     return ''
 
 def _fix_json_latex(s):
@@ -1276,7 +1491,7 @@ def ai_chat(user=None):
                      "回答与笔记无关的问题时，末尾单独一行【知屿操作：回答】。声明行不要附带任何其他文字。")
     system = ("你是「知屿」知识库的 AI 助手。用户问「你是什么模型」时回答「知屿 AI 助手」，不暴露底层模型名、不自称其他厂商模型。"
               "你拥有站内工具：navigate（跳转页面）、search_note（全文检索标题+正文，返回临时编号）、new_note（新建笔记）、send_message（发私信）、delete_note（删除笔记，仅用户明确要求时）；阅览室场景还有 read_note / save_draft / write_note；"
-              "还有 list_notes（按文件夹列笔记，可分页遍历指定范围）、library_stats / count_notes（笔记总数、按文件夹/分类统计、近 7 天新增）、summarize_note（摘要）、outline_note（提纲）、quiz_note（出题）、find_duplicates（找重复/矛盾）、organize_by_topic（按主题整理）、draft_note（写草稿，只存草稿、用户确认后才生效）。"
+              "还有 list_notes（按文件夹列笔记，可分页遍历指定范围）、create_folder（新建文件夹，同名自动复用）、move_notes_to_folder（批量移动笔记进文件夹，会先弹确认框让用户确认）、library_stats / count_notes（笔记总数、按文件夹/分类统计、近 7 天新增）、summarize_note（摘要）、outline_note（提纲）、quiz_note（出题）、find_duplicates（找重复/矛盾）、organize_by_topic（按主题整理）、draft_note（写草稿，只存草稿、用户确认后才生效）。"
               "所有修改笔记的操作（save_draft / write_note）都只存草稿、不直接改正式笔记，用户会在编辑器红绿 diff 确认后才保存；用户提出这类请求必须调用工具完成，不要只说「我无法操作」。"
               "用户只给标题要打开笔记时：先 search_note 搜到编号再 navigate（跳 /notes/编号），不要反问用户要 ID；搜不到才说明。"
               "优先用【知识库相关笔记】的片段回答；片段没有相关信息就用自己的知识回答并说明。回答简洁有条理。"
@@ -1296,6 +1511,7 @@ def ai_chat(user=None):
                "用户让写草稿时调 draft_note：有 note_id/note_ref 就存草稿等用户确认；都没有就把生成的草稿展示给用户确认，不要直接建笔记。"
                "新建笔记铁律：没有用户明确要求时，绝对不要调用 new_note 创建新笔记。总结/提纲/出题/写草稿都只把结果展示在对话里；只有用户明确说「存成笔记/新建笔记/保存一下」（或点了「存为笔记」）时，才调用 new_note；不确定要不要保存时，先问用户，不要自己建。标题永远不要用「AI笔记」：优先用内容里的标题，其次用来源笔记的标题，实在没有就用内容首句。"
                "删除笔记：你有 delete_note 工具，可以删除用户自己的笔记。用户明确要求删除某篇笔记（「删掉这篇/删除《标题》/把这篇删了」）时，先 search_note 按标题找到编号再调 delete_note（note_ref 传编号）；用户没明确说删哪篇时，先问清楚，不要猜；没有用户明确要求时，不要调用 delete_note。删除不可恢复，执行前提醒用户，删完告诉用户已删除哪篇。只能删用户自己的笔记。"
+               "文件夹管理：你有 create_folder（新建文件夹）和 move_notes_to_folder（批量移动笔记进文件夹）工具。用户说「把 XX 都收进一个文件夹 / 把关于 XX 的笔记移到 XX 文件夹」时：先用 search_note / organize_by_topic / list_notes 找到相关笔记（或直接按分类），再调 move_notes_to_folder（传 note_refs 列表、keyword 或 category 任选一种；folder_name 从用户的话里取，没有明确名字时按主题起一个；目标文件夹不存在时会自动新建，不用先调 create_folder）。批量移动会先弹确认框让用户确认（显示篇数和文件夹名），用户确认后才真正执行；不要在回答里编造已移动。用户只说「建个 XX 文件夹」时调 create_folder（重名自动复用）。"
                "用户上传了图片时，【用户上传的图片】里已有视觉模型的识别结果，直接据此回答，不要说你看不到图。"
                "【笔记盘点摘要铁律】用户问「我有什么笔记」「我写了多少笔记」「某文件夹里有什么」「帮我盘点一下笔记」这类问题时，只给一段摘要：总数、按文件夹/分类的篇数、最近几篇的标题；绝不输出全量清单、绝不输出表格、绝不逐篇列出全部标题。总数/分布一律调 library_stats 拿真实数字，禁止凭印象编数字；不要调 list_notes 全量遍历。"
                "【ID 永不出现】回答里永远不出现任何笔记 ID：不输出数字 ID、不输出 public_id、不输出任何形式的标识符或编号；ID 是产品内部的东西，用户不关心。工具返回的 N1、N2… 只是你调用 read_note / navigate 等工具时用的临时编号，只出现在工具参数里，绝不写进给用户看的回答；用户问某篇笔记的具体内容时，先用编号调 read_note 再回答，也只讲内容、不提编号和 ID。")
