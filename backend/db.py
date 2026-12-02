@@ -191,6 +191,44 @@ def init_db():
                 INDEX idx_nt_tag (tag_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 计划 / 番茄钟（2026-12-02，v2.2 计划功能）：plans 是学习目标，
+        # focus_sessions 是一次专注记录；统计接口直接按这两张表聚合，不另建统计表。
+        # target_type：minutes=累计专注分钟 / read=读完（current_value 是关联笔记的
+        # 阅读进度 pct，target_value 一般为 100）/ review=复习篇数（一次完成番茄计 1 篇）。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS plans (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                title VARCHAR(100) NOT NULL,
+                doc_id BIGINT NULL,
+                folder VARCHAR(64) NULL,
+                target_type VARCHAR(16) NOT NULL DEFAULT 'minutes',
+                target_value INT NOT NULL DEFAULT 0,
+                current_value INT NOT NULL DEFAULT 0,
+                deadline DATE NULL,
+                daily_tomatoes INT NOT NULL DEFAULT 0,
+                status VARCHAR(16) NOT NULL DEFAULT 'active',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_plan_user (user_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS focus_sessions (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                plan_id BIGINT NULL,
+                doc_id BIGINT NULL,
+                duration_min INT NOT NULL DEFAULT 25,
+                actual_min INT NULL,
+                status VARCHAR(16) NULL,
+                started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                ended_at DATETIME NULL,
+                interrupt_reason VARCHAR(64) NULL,
+                INDEX idx_fs_user (user_id, started_at),
+                INDEX idx_fs_plan (plan_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         # 成就徽章（P2-27）：achievements 是目录（事实来源在 achievements.py，
         # 这里是入库镜像）；user_achievements 一行一档位（铜/银/金各一行），
         # 结算时 INSERT IGNORE 保证同一档位只发一次。

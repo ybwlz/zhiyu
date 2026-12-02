@@ -231,6 +231,7 @@ def message_clear(user):
             cur.execute(
                 "DELETE FROM messages WHERE (sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)",
                 (user['id'], to_user_id, to_user_id, user['id']))
+        conn.commit()
     finally:
         conn.close()
     return jsonify({'success': True})
@@ -351,9 +352,11 @@ def group_list(user=None):
                     CAST(g.created_at AS CHAR) AS created_at,
                     (SELECT COUNT(*) FROM chat_group_members m2 WHERE m2.group_id=g.id) AS member_count,
                     (SELECT gm.content FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_content,
-                    (SELECT CAST(gm.created_at AS CHAR) FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_at
+                    (SELECT CAST(gm.created_at AS CHAR) FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_at,
+                    (SELECT COUNT(*) FROM group_messages gm WHERE gm.group_id=g.id AND gm.sender_id<>%s
+                        AND NOT EXISTS (SELECT 1 FROM message_reads r WHERE r.message_id=gm.id AND r.user_id=%s)) AS unread_count
                 FROM chat_groups g JOIN chat_group_members m ON m.group_id=g.id
-                WHERE m.user_id=%s ORDER BY g.id DESC""", (user['id'],))
+                WHERE m.user_id=%s ORDER BY g.id DESC""", (user['id'], user['id'], user['id']))
             rows = cur.fetchall()
     finally:
         conn.close()
@@ -553,6 +556,28 @@ def group_message_send(gid, user=None):
                 return jsonify({'error': '你不是群成员'}), 403
             cur.execute("INSERT INTO group_messages (group_id, sender_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
                         (gid, user['id'], content, kind, json.dumps(att, ensure_ascii=False) if att else None))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
+@bp.route('/api/groups/<int:gid>/messages/clear', methods=['POST'])
+@require_login
+def group_messages_clear(gid, user=None):
+    """清空群聊记录（群里全部人的消息都删，含已读回执），与私信版
+    POST /api/messages/clear 同语义；必须是群成员（非成员 403，群不存在 404）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM chat_groups WHERE id=%s", (gid,))
+            if not cur.fetchone():
+                return jsonify({'error': '群不存在'}), 404
+            cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
+            if not cur.fetchone():
+                return jsonify({'error': '你不是群成员'}), 403
+            cur.execute("DELETE FROM message_reads WHERE message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (gid,))
+            cur.execute("DELETE FROM group_messages WHERE group_id=%s", (gid,))
         conn.commit()
     finally:
         conn.close()

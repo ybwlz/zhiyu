@@ -131,6 +131,8 @@ def review_due(user=None):
             'type': r['type'],
             'format': r['format'],
             'excerpt': _excerpt(r['content']),
+            # 全文也返回：复习改小节制需要全文切小节，前端直接读这个字段，不再逐篇拉正文
+            'content': r['content'],
             'interval_days': r['interval_days'],
             'next_hard_days': _next_hard_interval(r['interval_days']),
             'reps': r['reps'],
