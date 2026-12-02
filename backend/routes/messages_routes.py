@@ -350,7 +350,8 @@ def group_list(user=None):
                 SELECT g.id, g.name, g.owner_id,
                     CAST(g.created_at AS CHAR) AS created_at,
                     (SELECT COUNT(*) FROM chat_group_members m2 WHERE m2.group_id=g.id) AS member_count,
-                    (SELECT gm.content FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_content
+                    (SELECT gm.content FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_content,
+                    (SELECT CAST(gm.created_at AS CHAR) FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_at
                 FROM chat_groups g JOIN chat_group_members m ON m.group_id=g.id
                 WHERE m.user_id=%s ORDER BY g.id DESC""", (user['id'],))
             rows = cur.fetchall()
