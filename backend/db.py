@@ -229,6 +229,28 @@ def init_db():
                 INDEX idx_fs_plan (plan_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 计划关联多篇笔记（2026-12-02，build 52）：plan_docs 是 plans 与 docs
+        # 的关联表，一个计划可挂多篇笔记；plans.doc_id 仍保留，恒等于关联的
+        # 第一篇（主笔记），老客户端与 focus/read 进度逻辑继续走它。
+        # 复合主键即去重；回填把已有单篇 doc_id 的计划迁进来（INSERT IGNORE，
+        # 包 try/except，可重跑——P2-24 全文索引的教训：多条 DDL 各自包，
+        # 别让一条失败拖住后面）。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS plan_docs (
+                plan_id BIGINT NOT NULL,
+                doc_id BIGINT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (plan_id, doc_id),
+                INDEX idx_pd_doc (doc_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        try:
+            cur.execute("""
+                INSERT IGNORE INTO plan_docs (plan_id, doc_id)
+                SELECT id, doc_id FROM plans WHERE doc_id IS NOT NULL
+            """)
+        except Exception:
+            pass
         # AI 总结缓存（2026-12-02，阅读器批遗留第 7 项）：一文一人一行，
         # 阅读器打开时先读缓存、有旧的直接显示，点“重新生成”才调模型
         # 并覆盖；总结按 user_id + doc_id 存取，不随笔记公开。

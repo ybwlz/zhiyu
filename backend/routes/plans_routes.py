@@ -65,8 +65,90 @@ def _visible_doc(cur, doc_id, user_id):
     return None
 
 
+# 一个计划最多关联的笔记数（POST/PUT doc_ids 共用；超了 400）
+MAX_PLAN_DOCS = 50
+
+
+def _parse_doc_ids(raw):
+    """解析 doc_ids 入参。
+    返回 (ids, error)：ids 为去重保序的 int 列表，None 表示字段未传；
+    error 为 None 或错误文案（格式不对 / 超上限）。0 与负数直接丢弃。"""
+    if raw is None:
+        return None, None
+    if not isinstance(raw, list):
+        return None, 'doc_ids 须为整数数组'
+    ids = []
+    seen = set()
+    for v in raw:
+        n = _parse_int(v, 0)
+        if n <= 0 or n in seen:
+            continue
+        seen.add(n)
+        ids.append(n)
+    if len(ids) > MAX_PLAN_DOCS:
+        return None, '一个计划最多关联 %d 篇笔记' % MAX_PLAN_DOCS
+    return ids, None
+
+
+def _check_doc_ids_visible(cur, doc_ids, user_id):
+    """逐个校验可见性（复用 _visible_doc）；返回第一个不可见/不存在的 id，
+    全部通过返回 None。"""
+    for doc_id in doc_ids:
+        if not _visible_doc(cur, doc_id, user_id):
+            return doc_id
+    return None
+
+
+def _replace_plan_docs(cur, plan_id, doc_ids):
+    """plan_docs 全量替换为给定集合（调用方已校验/去重）。"""
+    cur.execute("DELETE FROM plan_docs WHERE plan_id=%s", (plan_id,))
+    if doc_ids:
+        cur.executemany(
+            "INSERT INTO plan_docs (plan_id, doc_id) VALUES (%s, %s)",
+            [(plan_id, d) for d in doc_ids])
+
+
+def _load_plan_docs(cur, plan_ids):
+    """一次取回多个计划的关联笔记：{plan_id: [{id, title}, ...]}。
+    plan_docs.created_at 只有秒级精度，同秒插入的顺序以 doc_id 兜底，
+    故返回顺序只保证确定性，不保证与入参顺序完全一致；
+    主笔记排第一由 _main_first 另行保证。"""
+    if not plan_ids:
+        return {}
+    fmt = ','.join(['%s'] * len(plan_ids))
+    cur.execute(
+        "SELECT pd.plan_id, d.id, d.title FROM plan_docs pd "
+        "JOIN docs d ON d.id=pd.doc_id WHERE pd.plan_id IN (" + fmt + ") "
+        "ORDER BY pd.plan_id, pd.created_at, pd.doc_id",
+        tuple(plan_ids))
+    grouped = {}
+    for r in cur.fetchall():
+        grouped.setdefault(r['plan_id'], []).append({'id': r['id'], 'title': r['title']})
+    return grouped
+
+
+def _main_first(docs, main_doc_id):
+    """把主笔记（plans.doc_id，即关联第一篇）挪到 docs[0]，其余保持原顺序。"""
+    if not main_doc_id or not docs:
+        return docs
+    for i, d in enumerate(docs):
+        if d['id'] == main_doc_id:
+            return [d] + docs[:i] + docs[i + 1:]
+    return docs
+
+
+def _attach_plan_docs(cur, rows):
+    """给计划行列表挂上 docs（就地写 row['docs']，主笔记在首位），返回 rows 本身。"""
+    grouped = _load_plan_docs(cur, [r['id'] for r in rows])
+    for r in rows:
+        r['docs'] = _main_first(grouped.get(r['id'], []), r.get('doc_id'))
+    return rows
+
+
 def _shape_plan(row):
-    """计划行 → 返回体：进度（0-1）、倒计时天数（无截止日为 None，负数=已逾期）。"""
+    """计划行 → 返回体：进度（0-1）、倒计时天数（无截止日为 None，负数=已逾期）。
+    docs 是关联笔记 [{id, title}]（主笔记在首位）；doc_id/doc_title 保留，
+    恒等于第一篇，老客户端与 focus/read 进度逻辑继续走它们。"""
     target = int(row['target_value'] or 0)
     current = int(row['current_value'] or 0)
     progress = min(1.0, current / target) if target > 0 else 0.0
@@ -74,11 +156,16 @@ def _shape_plan(row):
     if isinstance(deadline, datetime):
         deadline = deadline.date()
     days_left = (deadline - date.today()).days if deadline else None
+    docs = row.get('docs') or []
+    doc_title = row.get('doc_title')
+    if doc_title is None and docs:
+        doc_title = docs[0]['title']
     return {
         'id': row['id'],
         'title': row['title'],
         'doc_id': row['doc_id'],
-        'doc_title': row.get('doc_title'),
+        'doc_title': doc_title,
+        'docs': [{'id': d['id'], 'title': d['title']} for d in docs],
         'folder': row['folder'],
         'target_type': row['target_type'],
         'target_value': target,
@@ -149,7 +236,9 @@ def list_plans(user=None):
             sql += (" ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'done' THEN 1 "
                     "ELSE 2 END, p.created_at DESC")
             cur.execute(sql, args)
-            plans = [_shape_plan(r) for r in cur.fetchall()]
+            rows = cur.fetchall()
+            _attach_plan_docs(cur, rows)  # 一条 IN 查询取全部关联笔记，不 N+1
+            plans = [_shape_plan(r) for r in rows]
     finally:
         conn.close()
     return jsonify({'plans': plans})
@@ -158,8 +247,10 @@ def list_plans(user=None):
 @bp.route('/api/plans', methods=['POST'])
 @require_login
 def create_plan(user=None):
-    """新建计划。body: {title*, target_type*, target_value*, doc_id?, folder?,
-    deadline?('YYYY-MM-DD'), daily_tomatoes?}"""
+    """新建计划。body: {title*, target_type*, target_value*, doc_id?, doc_ids?,
+    folder?, deadline?('YYYY-MM-DD'), daily_tomatoes?}。
+    doc_ids 优先于 doc_id：传了 doc_ids 就按它落库（plans.doc_id=第一篇，
+    plan_docs 写全量）；没传则走现有 doc_id 逻辑（单篇也同步写 plan_docs）。"""
     data = request.get_json(silent=True) or {}
     title = (data.get('title') or '').strip()
     if not title or len(title) > 100:
@@ -170,7 +261,14 @@ def create_plan(user=None):
     target_value = _parse_int(data.get('target_value'), 0)
     if target_value <= 0:
         return jsonify({'error': 'target_value 须为正整数'}), 400
-    doc_id = _parse_int(data.get('doc_id'), 0) or None
+    doc_ids, doc_err = _parse_doc_ids(data.get('doc_ids'))
+    if doc_err:
+        return jsonify({'error': doc_err}), 400
+    if doc_ids is None:
+        doc_id = _parse_int(data.get('doc_id'), 0) or None
+        doc_ids = [doc_id] if doc_id else []
+    else:
+        doc_id = doc_ids[0] if doc_ids else None
     folder = (data.get('folder') or '').strip()[:64] or None
     deadline = _parse_date(data.get('deadline'))
     if deadline is False:
@@ -179,7 +277,8 @@ def create_plan(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if doc_id and not _visible_doc(cur, doc_id, user['id']):
+            bad = _check_doc_ids_visible(cur, doc_ids, user['id'])
+            if bad is not None:
                 return jsonify({'error': '笔记不存在或无权关联'}), 404
             cur.execute(
                 """INSERT INTO plans (user_id, title, doc_id, folder, target_type,
@@ -188,8 +287,11 @@ def create_plan(user=None):
                 (user['id'], title, doc_id, folder, target_type, target_value,
                  deadline, daily_tomatoes))
             plan_id = cur.lastrowid
+            _replace_plan_docs(cur, plan_id, doc_ids)
             cur.execute("SELECT * FROM plans WHERE id=%s", (plan_id,))
-            plan = _shape_plan(cur.fetchone())
+            row = cur.fetchone()
+            _attach_plan_docs(cur, [row])
+            plan = _shape_plan(row)
         conn.commit()
     finally:
         conn.close()
@@ -209,18 +311,30 @@ def update_plan(plan_id, user=None):
             if not plan:
                 return jsonify({'error': 'not_found'}), 404
             sets, args = [], []
+            doc_ids = None  # None = 本次不动关联；列表（含空）= 替换整个集合
             if 'title' in data:
                 title = (data.get('title') or '').strip()
                 if not title or len(title) > 100:
                     return jsonify({'error': '标题需在 1-100 字内'}), 400
                 sets.append('title=%s')
                 args.append(title)
-            if 'doc_id' in data:
+            if data.get('doc_ids') is not None:
+                # doc_ids 优先于 doc_id：传了就按它替换集合，并同步 plans.doc_id
+                doc_ids, doc_err = _parse_doc_ids(data.get('doc_ids'))
+                if doc_err:
+                    return jsonify({'error': doc_err}), 400
+                bad = _check_doc_ids_visible(cur, doc_ids, user['id'])
+                if bad is not None:
+                    return jsonify({'error': '笔记不存在或无权关联'}), 404
+                sets.append('doc_id=%s')
+                args.append(doc_ids[0] if doc_ids else None)
+            elif 'doc_id' in data:
                 doc_id = _parse_int(data.get('doc_id'), 0) or None
                 if doc_id and not _visible_doc(cur, doc_id, user['id']):
                     return jsonify({'error': '笔记不存在或无权关联'}), 404
                 sets.append('doc_id=%s')
                 args.append(doc_id)
+                doc_ids = [doc_id] if doc_id else []
             if 'folder' in data:
                 sets.append('folder=%s')
                 args.append((data.get('folder') or '').strip()[:64] or None)
@@ -248,13 +362,66 @@ def update_plan(plan_id, user=None):
                 return jsonify({'error': '没有可更新的字段'}), 400
             cur.execute("UPDATE plans SET " + ', '.join(sets) + " WHERE id=%s",
                         (*args, plan_id))
+            if doc_ids is not None:
+                _replace_plan_docs(cur, plan_id, doc_ids)
             cur.execute("SELECT p.*, d.title AS doc_title FROM plans p "
                         "LEFT JOIN docs d ON d.id=p.doc_id WHERE p.id=%s", (plan_id,))
-            plan = _shape_plan(cur.fetchone())
+            row = cur.fetchone()
+            _attach_plan_docs(cur, [row])
+            plan = _shape_plan(row)
         conn.commit()
     finally:
         conn.close()
     return jsonify({'plan': plan})
+
+
+@bp.route('/api/plans/<int:plan_id>/docs', methods=['GET'])
+@require_login
+def get_plan_docs(plan_id, user=None):
+    """取一个计划关联的全部笔记 [{id, title}]（主笔记在首位）；不是自己的 404。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            plan = _own_plan(cur, plan_id, user['id'])
+            if not plan:
+                return jsonify({'error': 'not_found'}), 404
+            docs = _load_plan_docs(cur, [plan_id]).get(plan_id, [])
+            docs = _main_first(docs, plan.get('doc_id'))
+    finally:
+        conn.close()
+    return jsonify({'docs': docs})
+
+
+@bp.route('/api/plans/<int:plan_id>/docs', methods=['PUT'])
+@require_login
+def set_plan_docs(plan_id, user=None):
+    """替换一个计划的全部关联笔记。body: {doc_ids: [...]}（空数组 = 清空关联）；
+    逐个校验可见性、去重、上限 50 篇，并同步 plans.doc_id 为第一篇；
+    不是自己的 404。"""
+    data = request.get_json(silent=True) or {}
+    if data.get('doc_ids') is None:
+        return jsonify({'error': '缺少 doc_ids'}), 400
+    doc_ids, doc_err = _parse_doc_ids(data.get('doc_ids'))
+    if doc_err:
+        return jsonify({'error': doc_err}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            plan = _own_plan(cur, plan_id, user['id'])
+            if not plan:
+                return jsonify({'error': 'not_found'}), 404
+            bad = _check_doc_ids_visible(cur, doc_ids, user['id'])
+            if bad is not None:
+                return jsonify({'error': '笔记不存在或无权关联'}), 404
+            _replace_plan_docs(cur, plan_id, doc_ids)
+            cur.execute("UPDATE plans SET doc_id=%s WHERE id=%s",
+                        (doc_ids[0] if doc_ids else None, plan_id))
+            docs = _main_first(_load_plan_docs(cur, [plan_id]).get(plan_id, []),
+                               doc_ids[0] if doc_ids else None)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'docs': docs})
 
 
 @bp.route('/api/plans/<int:plan_id>/archive', methods=['POST'])
