@@ -35,7 +35,7 @@ def user_profile(uid):
     try:
         with conn.cursor() as cur:
             cur.execute("""SELECT id, username, nickname, avatar, avatar_index, cover, bio, interests, points, read_seconds, badge, public_id, role,
-                likes_public, favorites_public, gender, region,
+                likes_public, favorites_public, gender, region, email,
                 CAST(birthday AS CHAR) AS birthday,
                 CAST(created_at AS CHAR) AS created_at FROM users WHERE id=%s""", (uid,))
             u = cur.fetchone()
@@ -45,10 +45,11 @@ def user_profile(uid):
             u['public_notes'] = cur.fetchone()['c']
             cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s", (uid,))
             u['total_notes'] = cur.fetchone()['c']
-            # 隐私：他人访问时不暴露私有笔记数
+            # 隐私：他人访问时不暴露私有笔记数和邮箱
             viewer = get_current_user()
             if not (viewer and viewer['id'] == uid):
                 u.pop('total_notes', None)
+                u.pop('email', None)
             cur.execute("""SELECT COUNT(*) AS c FROM note_likes l
                 JOIN docs d ON l.doc_id=d.id WHERE d.user_id=%s""", (uid,))
             u['received_likes'] = cur.fetchone()['c']
