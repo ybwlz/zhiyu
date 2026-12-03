@@ -462,6 +462,25 @@ def update_doc(doc_id: int, user=None):
                 new_price = int(price or 0) if price is not None else 0
                 if new_price < 0 or new_price > 99999:
                     return jsonify({'error': '价格需在 0~99999 之间'}), 400
+                # 改文件夹（P1-39）：只有请求里显式带了 folder_id 才动
+                # （不带=不动）；null=移回根目录（未分类）；数字 id 必须
+                # 存在且属于本人，不存在 400、不是本人的 403。
+                move_folder = 'folder_id' in data
+                folder_id_val = None
+                if move_folder:
+                    fid = data.get('folder_id')
+                    if fid is not None:
+                        try:
+                            fid = int(fid)
+                        except (TypeError, ValueError):
+                            return jsonify({'error': 'folder_id 非法'}), 400
+                        cur.execute("SELECT id, user_id FROM folders WHERE id=%s", (fid,))
+                        frow = cur.fetchone()
+                        if not frow:
+                            return jsonify({'error': '文件夹不存在'}), 400
+                        if frow['user_id'] != user['id']:
+                            return jsonify({'error': 'forbidden'}), 403
+                        folder_id_val = fid
                 if visibility in ('public', 'private'):
                     cur.execute(
                         "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, visibility=%s, audit_status=%s, downloadable=%s, price=%s, preview_only=%s, updated_at=%s WHERE id=%s",
@@ -481,6 +500,9 @@ def update_doc(doc_id: int, user=None):
                 # 封面：只有编辑器显式传了才改（空字符串=清除），不传则保留原封面
                 if cover_val is not None:
                     cur.execute("UPDATE docs SET cover=%s WHERE id=%s", (cover_val or None, doc_id))
+                # 文件夹：同上，只有显式带了 folder_id 才改
+                if move_folder:
+                    cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id_val, doc_id))
             conn.commit()
         finally:
             conn.close()
