@@ -721,6 +721,33 @@ def init_db():
                 cur.execute("ALTER TABLE note_annotations ADD COLUMN " + acol)
             except Exception:
                 pass
+        # v2.4 编辑器 + 手写：批注锚定到内容块（块 id + 文字范围）+ 类型/扩展数据。
+        # 旧列一个不动，网站版批注流程不受影响；新字段不传时为 NULL。
+        for acol in ("anchor_block_id VARCHAR(64) NULL", "anchor_start INT NULL", "anchor_end INT NULL",
+                     "ann_type VARCHAR(32) NULL", "ann_data LONGTEXT NULL"):
+            try:
+                cur.execute("ALTER TABLE note_annotations ADD COLUMN " + acol)
+            except Exception:
+                pass
+        # v2.4 墨迹块（内容）：编辑器正文流里的手写块，矢量点 JSON 存 strokes，
+        # 不污染 docs.content（Markdown 仍是文字的唯一事实来源）。
+        # block_id 是 Flutter 端墨迹块 id，同一笔记内唯一。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS note_inks (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                note_id BIGINT NOT NULL,
+                user_id BIGINT NOT NULL,
+                block_id VARCHAR(64) NOT NULL,
+                strokes LONGTEXT NOT NULL,
+                color VARCHAR(16) NULL,
+                width FLOAT NULL,
+                order_idx INT NOT NULL DEFAULT 0,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_inks_note (note_id),
+                UNIQUE KEY uq_inks_block (note_id, block_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         cur.execute("""CREATE TABLE IF NOT EXISTS read_logs (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

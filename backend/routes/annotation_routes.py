@@ -27,6 +27,7 @@ def note_annotations_get(doc_id):
             if d.get('visibility') == 'public':
                 # 公开笔记：批注/手绘 = 笔记作者的那一层，随笔记一起公开
                 cur.execute("""SELECT id, strokes, canvas_w, canvas_h, kind, para_idx, sel_text, note_text, img_path,
+                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data,
                                       CAST(created_at AS CHAR) AS created_at
                     FROM note_annotations WHERE doc_id=%s AND user_id=%s ORDER BY created_at ASC""",
                     (doc_id, d['user_id']))
@@ -34,6 +35,7 @@ def note_annotations_get(doc_id):
                 if not user:
                     return jsonify({'error': 'unauthorized'}), 401
                 cur.execute("""SELECT id, strokes, canvas_w, canvas_h, kind, para_idx, sel_text, note_text, img_path,
+                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data,
                                       CAST(created_at AS CHAR) AS created_at
                     FROM note_annotations WHERE doc_id=%s AND user_id=%s ORDER BY created_at ASC""",
                     (doc_id, user['id']))
@@ -45,6 +47,12 @@ def note_annotations_get(doc_id):
             r['strokes'] = json.loads(r['strokes'])
         except Exception:
             r['strokes'] = []
+        # ann_data 存的是 JSON（dict/list），读出来还原；非 JSON 字符串原样返回
+        if r.get('ann_data') is not None:
+            try:
+                r['ann_data'] = json.loads(r['ann_data'])
+            except Exception:
+                pass
     return jsonify(rows)
 
 @bp.route('/api/notes/<int:doc_id>/annotations', methods=['POST'])
@@ -59,6 +67,21 @@ def note_annotations_save(doc_id, user=None):
         return jsonify({'error': '只能在自己的笔记上添加批注/手绘'}), 403
     data = request.get_json(silent=True) or {}
     kind = (data.get('kind') or 'doodle')[:12]
+    # v2.4 锚定字段（可选；不传时为 NULL，行为与原来一模一样）：
+    # ann_type=highlight/underline/ink/margin-note，anchor_* 锚到内容块 + 文字范围，
+    # ann_data 是扩展 JSON（dict/list 存 JSON 字符串，字符串原样存）。
+    ann_type = str(data.get('ann_type') or '')[:32] or None
+    anchor_block_id = str(data.get('anchor_block_id') or '')[:64] or None
+    try:
+        anchor_start = int(data.get('anchor_start')) if data.get('anchor_start') is not None else None
+    except (TypeError, ValueError):
+        anchor_start = None
+    try:
+        anchor_end = int(data.get('anchor_end')) if data.get('anchor_end') is not None else None
+    except (TypeError, ValueError):
+        anchor_end = None
+    _ad = data.get('ann_data')
+    ann_data = json.dumps(_ad, ensure_ascii=False) if isinstance(_ad, (dict, list)) else (str(_ad) if _ad is not None else None)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -73,9 +96,11 @@ def note_annotations_save(doc_id, user=None):
                 note_text = str(data.get('note_text') or '')[:2000]
                 img_path = str(data.get('img_path') or '')[:255] or None
                 # 批注允许空内容创建（先插占位，文字/笔迹随后防抖保存）
-                cur.execute("""INSERT INTO note_annotations (doc_id, user_id, strokes, canvas_w, canvas_h, kind, para_idx, sel_text, note_text, img_path)
-                    VALUES (%s, %s, '', 0, 0, %s, %s, %s, %s, %s)""",
-                    (doc_id, user['id'], kind, para_idx, sel_text, note_text, img_path))
+                cur.execute("""INSERT INTO note_annotations (doc_id, user_id, strokes, canvas_w, canvas_h, kind, para_idx, sel_text, note_text, img_path,
+                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data)
+                    VALUES (%s, %s, '', 0, 0, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (doc_id, user['id'], kind, para_idx, sel_text, note_text, img_path,
+                     anchor_block_id, anchor_start, anchor_end, ann_type, ann_data))
                 aid = cur.lastrowid
             else:
                 strokes = data.get('strokes')
@@ -88,9 +113,11 @@ def note_annotations_save(doc_id, user=None):
                     h = max(0, min(int(data.get('canvas_h') or 0), 10000))
                 except (TypeError, ValueError):
                     w = h = 0
-                cur.execute("""INSERT INTO note_annotations (doc_id, user_id, strokes, canvas_w, canvas_h)
-                    VALUES (%s, %s, %s, %s, %s)""",
-                    (doc_id, user['id'], json.dumps(strokes, ensure_ascii=False), w, h))
+                cur.execute("""INSERT INTO note_annotations (doc_id, user_id, strokes, canvas_w, canvas_h,
+                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (doc_id, user['id'], json.dumps(strokes, ensure_ascii=False), w, h,
+                     anchor_block_id, anchor_start, anchor_end, ann_type, ann_data))
                 aid = cur.lastrowid
         conn.commit()
     finally:
@@ -160,6 +187,27 @@ def note_annotations_update(aid, user=None):
             w = h = 0
         sets.append('canvas_w=%s'); vals.append(w)
         sets.append('canvas_h=%s'); vals.append(h)
+    # v2.4 锚定字段：只在传了时更新，不传不碰旧值
+    if 'ann_type' in data:
+        sets.append('ann_type=%s'); vals.append(str(data.get('ann_type') or '')[:32] or None)
+    if 'anchor_block_id' in data:
+        sets.append('anchor_block_id=%s'); vals.append(str(data.get('anchor_block_id') or '')[:64] or None)
+    if 'anchor_start' in data:
+        try:
+            _s = int(data.get('anchor_start')) if data.get('anchor_start') is not None else None
+        except (TypeError, ValueError):
+            _s = None
+        sets.append('anchor_start=%s'); vals.append(_s)
+    if 'anchor_end' in data:
+        try:
+            _e = int(data.get('anchor_end')) if data.get('anchor_end') is not None else None
+        except (TypeError, ValueError):
+            _e = None
+        sets.append('anchor_end=%s'); vals.append(_e)
+    if 'ann_data' in data:
+        _ad = data.get('ann_data')
+        sets.append('ann_data=%s')
+        vals.append(json.dumps(_ad, ensure_ascii=False) if isinstance(_ad, (dict, list)) else (str(_ad) if _ad is not None else None))
     if not sets:
         return jsonify({'error': 'nothing_to_update'}), 400
     vals.append(aid); vals.append(user['id'])
