@@ -47,6 +47,13 @@ def note_annotations_get(doc_id):
             r['strokes'] = json.loads(r['strokes'])
         except Exception:
             r['strokes'] = []
+        # 旧记录兼容：ann_type 上线前存的涂鸦没有 ann_type，前端批注层只认
+        # ann_type 非空的行，这些手绘会整批不显示。读时按内容推断——有笔画的
+        # 涂鸦就是墨迹（ink）；段落批注（kind='note'）是网页时代的 :::annotation，
+        # 不进批注层，保持原样。只改返回值，不写库。
+        if not r.get('ann_type') and r.get('kind') == 'doodle' \
+                and isinstance(r['strokes'], list) and r['strokes']:
+            r['ann_type'] = 'ink'
         # ann_data 存的是 JSON（dict/list），读出来还原；非 JSON 字符串原样返回
         if r.get('ann_data') is not None:
             try:
