@@ -431,6 +431,54 @@ def init_db():
             limit_bytes BIGINT DEFAULT 5368709120,
             plan VARCHAR(16) DEFAULT 'free'
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── 统一手写 + AI 异步任务（00 §3.5 / 07 §3.2 §3.3，第二批）：只建表 ──
+        # ink_strokes：块/图层/批注手写统一存储，笔画二进制存 LONGBLOB 本体。
+        # AUTO_INCREMENT 抬到 1e9：与旧 note_inks 的小 id 空间错开，
+        # 使 /api/inks/<id> 的新旧分发可按「哪张表有这行」无歧义判定。
+        cur.execute("""CREATE TABLE IF NOT EXISTS ink_strokes (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            resource_id BIGINT NOT NULL,
+            kind ENUM('block','layer','annotation') NOT NULL,
+            block_id VARCHAR(64) NULL,
+            page_id BIGINT NULL,
+            owner_user_id BIGINT NOT NULL,
+            strokes LONGBLOB NOT NULL,
+            bbox_x DOUBLE, bbox_y DOUBLE,
+            bbox_w DOUBLE, bbox_h DOUBLE,
+            canvas_w INT, canvas_h INT,
+            source_version INT,
+            created_at DATETIME,
+            updated_at DATETIME,
+            INDEX idx_res_kind (resource_id, kind)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        try:
+            cur.execute("ALTER TABLE ink_strokes AUTO_INCREMENT = 1000000000")
+        except Exception:
+            pass
+        cur.execute("""CREATE TABLE IF NOT EXISTS ai_tasks (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            kind VARCHAR(32) NOT NULL,
+            input_ref VARCHAR(255),
+            model VARCHAR(64),
+            prompt_version INT,
+            status ENUM('pending','running','done','failed'),
+            tokens_in INT, tokens_out INT,
+            cost_cents INT,
+            result_ref VARCHAR(255),
+            error TEXT,
+            created_at DATETIME, finished_at DATETIME
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS ai_artifacts (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            resource_id BIGINT NOT NULL,
+            kind ENUM('summary','outline','flashcards','quiz') NOT NULL,
+            payload LONGTEXT,
+            source_version INT NOT NULL,
+            stale TINYINT(1) DEFAULT 0,
+            created_at DATETIME,
+            INDEX idx_res_kind (resource_id, kind, stale)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── 文件夹树（P1）：parent_id 为 NULL 表示顶层；同用户同父级下 name 唯一
         #   由 API 层保证（MySQL 唯一索引把 NULL 视为互不相同，无法直接约束顶层重名）
         cur.execute("""CREATE TABLE IF NOT EXISTS folders (
