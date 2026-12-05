@@ -402,6 +402,7 @@ def init_db():
             ("audit_status", "VARCHAR(16) NOT NULL DEFAULT ''"),
             ("audit_reason", "VARCHAR(255) DEFAULT NULL"),
             ("folder_id", "BIGINT DEFAULT NULL"),
+            ("version", "INT NOT NULL DEFAULT 1"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE docs ADD COLUMN {col} {ddl}")
@@ -411,6 +412,25 @@ def init_db():
             cur.execute("CREATE INDEX idx_docs_folder ON docs(folder_id)")
         except Exception:
             pass
+        # ── 文件注册表 + 用户配额（00 §3.5）：本批只建表，上传逻辑未接 ──
+        # limit_bytes 默认 5GB=5368709120（00 原稿 5242880 是笔误，实为 5MB）
+        cur.execute("""CREATE TABLE IF NOT EXISTS files (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            sha256 CHAR(64) UNIQUE NOT NULL,
+            size_bytes BIGINT NOT NULL,
+            mime VARCHAR(64),
+            owner_user_id BIGINT NOT NULL,
+            ref_count INT DEFAULT 1,
+            storage_path VARCHAR(255) NOT NULL,
+            created_at DATETIME,
+            INDEX idx_owner (owner_user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS user_quota (
+            user_id BIGINT PRIMARY KEY,
+            used_bytes BIGINT DEFAULT 0,
+            limit_bytes BIGINT DEFAULT 5368709120,
+            plan VARCHAR(16) DEFAULT 'free'
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── 文件夹树（P1）：parent_id 为 NULL 表示顶层；同用户同父级下 name 唯一
         #   由 API 层保证（MySQL 唯一索引把 NULL 视为互不相同，无法直接约束顶层重名）
         cur.execute("""CREATE TABLE IF NOT EXISTS folders (
