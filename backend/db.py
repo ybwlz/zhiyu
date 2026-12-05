@@ -229,6 +229,28 @@ def init_db():
                 INDEX idx_fs_plan (plan_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 计划关联多篇笔记（2026-12-02，build 52）：plan_docs 是 plans 与 docs
+        # 的关联表，一个计划可挂多篇笔记；plans.doc_id 仍保留，恒等于关联的
+        # 第一篇（主笔记），老客户端与 focus/read 进度逻辑继续走它。
+        # 复合主键即去重；回填把已有单篇 doc_id 的计划迁进来（INSERT IGNORE，
+        # 包 try/except，可重跑——P2-24 全文索引的教训：多条 DDL 各自包，
+        # 别让一条失败拖住后面）。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS plan_docs (
+                plan_id BIGINT NOT NULL,
+                doc_id BIGINT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (plan_id, doc_id),
+                INDEX idx_pd_doc (doc_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        try:
+            cur.execute("""
+                INSERT IGNORE INTO plan_docs (plan_id, doc_id)
+                SELECT id, doc_id FROM plans WHERE doc_id IS NOT NULL
+            """)
+        except Exception:
+            pass
         # AI 总结缓存（2026-12-02，阅读器批遗留第 7 项）：一文一人一行，
         # 阅读器打开时先读缓存、有旧的直接显示，点“重新生成”才调模型
         # 并覆盖；总结按 user_id + doc_id 存取，不随笔记公开。
@@ -380,6 +402,7 @@ def init_db():
             ("audit_status", "VARCHAR(16) NOT NULL DEFAULT ''"),
             ("audit_reason", "VARCHAR(255) DEFAULT NULL"),
             ("folder_id", "BIGINT DEFAULT NULL"),
+            ("version", "INT NOT NULL DEFAULT 1"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE docs ADD COLUMN {col} {ddl}")
@@ -389,6 +412,73 @@ def init_db():
             cur.execute("CREATE INDEX idx_docs_folder ON docs(folder_id)")
         except Exception:
             pass
+        # ── 文件注册表 + 用户配额（00 §3.5）：本批只建表，上传逻辑未接 ──
+        # limit_bytes 默认 5GB=5368709120（00 原稿 5242880 是笔误，实为 5MB）
+        cur.execute("""CREATE TABLE IF NOT EXISTS files (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            sha256 CHAR(64) UNIQUE NOT NULL,
+            size_bytes BIGINT NOT NULL,
+            mime VARCHAR(64),
+            owner_user_id BIGINT NOT NULL,
+            ref_count INT DEFAULT 1,
+            storage_path VARCHAR(255) NOT NULL,
+            created_at DATETIME,
+            INDEX idx_owner (owner_user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS user_quota (
+            user_id BIGINT PRIMARY KEY,
+            used_bytes BIGINT DEFAULT 0,
+            limit_bytes BIGINT DEFAULT 5368709120,
+            plan VARCHAR(16) DEFAULT 'free'
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── 统一手写 + AI 异步任务（00 §3.5 / 07 §3.2 §3.3，第二批）：只建表 ──
+        # ink_strokes：块/图层/批注手写统一存储，笔画二进制存 LONGBLOB 本体。
+        # AUTO_INCREMENT 抬到 1e9：与旧 note_inks 的小 id 空间错开，
+        # 使 /api/inks/<id> 的新旧分发可按「哪张表有这行」无歧义判定。
+        cur.execute("""CREATE TABLE IF NOT EXISTS ink_strokes (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            resource_id BIGINT NOT NULL,
+            kind ENUM('block','layer','annotation') NOT NULL,
+            block_id VARCHAR(64) NULL,
+            page_id BIGINT NULL,
+            owner_user_id BIGINT NOT NULL,
+            strokes LONGBLOB NOT NULL,
+            bbox_x DOUBLE, bbox_y DOUBLE,
+            bbox_w DOUBLE, bbox_h DOUBLE,
+            canvas_w INT, canvas_h INT,
+            source_version INT,
+            created_at DATETIME,
+            updated_at DATETIME,
+            INDEX idx_res_kind (resource_id, kind)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        try:
+            cur.execute("ALTER TABLE ink_strokes AUTO_INCREMENT = 1000000000")
+        except Exception:
+            pass
+        cur.execute("""CREATE TABLE IF NOT EXISTS ai_tasks (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            kind VARCHAR(32) NOT NULL,
+            input_ref VARCHAR(255),
+            model VARCHAR(64),
+            prompt_version INT,
+            status ENUM('pending','running','done','failed'),
+            tokens_in INT, tokens_out INT,
+            cost_cents INT,
+            result_ref VARCHAR(255),
+            error TEXT,
+            created_at DATETIME, finished_at DATETIME
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS ai_artifacts (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            resource_id BIGINT NOT NULL,
+            kind ENUM('summary','outline','flashcards','quiz') NOT NULL,
+            payload LONGTEXT,
+            source_version INT NOT NULL,
+            stale TINYINT(1) DEFAULT 0,
+            created_at DATETIME,
+            INDEX idx_res_kind (resource_id, kind, stale)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── 文件夹树（P1）：parent_id 为 NULL 表示顶层；同用户同父级下 name 唯一
         #   由 API 层保证（MySQL 唯一索引把 NULL 视为互不相同，无法直接约束顶层重名）
         cur.execute("""CREATE TABLE IF NOT EXISTS folders (
@@ -457,6 +547,15 @@ def init_db():
             anchor VARCHAR(128),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             KEY idx_doc (doc_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 评论点赞：一个用户对一条评论只记一条（点赞数用 COUNT 子查询算，不另存列）
+        cur.execute("""CREATE TABLE IF NOT EXISTS comment_likes (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            comment_id BIGINT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_comment_like (user_id, comment_id),
+            KEY idx_comment (comment_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         try:
             cur.execute("ALTER TABLE note_comments ADD COLUMN anchor VARCHAR(128)")
@@ -690,6 +789,33 @@ def init_db():
                 cur.execute("ALTER TABLE note_annotations ADD COLUMN " + acol)
             except Exception:
                 pass
+        # v2.4 编辑器 + 手写：批注锚定到内容块（块 id + 文字范围）+ 类型/扩展数据。
+        # 旧列一个不动，网站版批注流程不受影响；新字段不传时为 NULL。
+        for acol in ("anchor_block_id VARCHAR(64) NULL", "anchor_start INT NULL", "anchor_end INT NULL",
+                     "ann_type VARCHAR(32) NULL", "ann_data LONGTEXT NULL"):
+            try:
+                cur.execute("ALTER TABLE note_annotations ADD COLUMN " + acol)
+            except Exception:
+                pass
+        # v2.4 墨迹块（内容）：编辑器正文流里的手写块，矢量点 JSON 存 strokes，
+        # 不污染 docs.content（Markdown 仍是文字的唯一事实来源）。
+        # block_id 是 Flutter 端墨迹块 id，同一笔记内唯一。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS note_inks (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                note_id BIGINT NOT NULL,
+                user_id BIGINT NOT NULL,
+                block_id VARCHAR(64) NOT NULL,
+                strokes LONGTEXT NOT NULL,
+                color VARCHAR(16) NULL,
+                width FLOAT NULL,
+                order_idx INT NOT NULL DEFAULT 0,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_inks_note (note_id),
+                UNIQUE KEY uq_inks_block (note_id, block_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         cur.execute("""CREATE TABLE IF NOT EXISTS read_logs (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

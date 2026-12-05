@@ -39,7 +39,11 @@ const dismissUpdate = () => {
   updateInfo.value = null
 }
 onMounted(async () => {
-  if (!/Android/i.test(navigator.userAgent)) return
+  // 只在安卓 App 壳里才查更新：以前用 /Android/i.test(UA)，
+  // 手机浏览器（Chrome/夸克/微信内置浏览器）的 UA 也含 Android，
+  // 导致在官网首页也会弹更新窗、把首页盖住。App 壳的 UA 含 zhiyu/<版本>，
+  // 普通浏览器没有，用 isAndroidApp() 判定才准。
+  if (!isAndroidApp()) return
   try {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 5000)

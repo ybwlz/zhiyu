@@ -417,7 +417,7 @@ def collect_doc(doc_id: int, user=None):
         print('[ERROR]', e)
         return jsonify({'error': 'server_error'}), 500
 
-@bp.route('/api/docs/<int:doc_id>', methods=['PUT'])
+@bp.route('/api/docs/<int:doc_id>', methods=['PUT', 'PATCH'])
 @require_login
 def update_doc(doc_id: int, user=None):
     try:
@@ -442,7 +442,7 @@ def update_doc(doc_id: int, user=None):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (doc_id,))
+                cur.execute("SELECT id, user_id, version FROM docs WHERE id=%s", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': 'not_found'}), 404
@@ -452,6 +452,16 @@ def update_doc(doc_id: int, user=None):
                         return jsonify({'error': 'forbidden'}), 403
                 elif doc['user_id'] != user['id']:
                     return jsonify({'error': 'forbidden'}), 403
+                # 乐观锁（07 契约）：请求带了 version 且与当前值不一致 → 409 version_conflict；
+                # 没带 version 照常更新（向后兼容，现网 App 不传 version，不能让它保存失败）
+                req_version = data.get('version')
+                if req_version is not None:
+                    try:
+                        req_version = int(req_version)
+                    except (TypeError, ValueError):
+                        req_version = None
+                    if req_version != doc['version']:
+                        return jsonify({'error': 'version_conflict', 'version': doc['version']}), 409
                 base_slug = make_slug(title_val)
                 slug_val = ensure_unique_slug(conn, base_slug)
                 # 修改前备份旧版本到 doc_versions（改错可回滚）
@@ -462,9 +472,28 @@ def update_doc(doc_id: int, user=None):
                 new_price = int(price or 0) if price is not None else 0
                 if new_price < 0 or new_price > 99999:
                     return jsonify({'error': '价格需在 0~99999 之间'}), 400
+                # 改文件夹（P1-39）：只有请求里显式带了 folder_id 才动
+                # （不带=不动）；null=移回根目录（未分类）；数字 id 必须
+                # 存在且属于本人，不存在 400、不是本人的 403。
+                move_folder = 'folder_id' in data
+                folder_id_val = None
+                if move_folder:
+                    fid = data.get('folder_id')
+                    if fid is not None:
+                        try:
+                            fid = int(fid)
+                        except (TypeError, ValueError):
+                            return jsonify({'error': 'folder_id 非法'}), 400
+                        cur.execute("SELECT id, user_id FROM folders WHERE id=%s", (fid,))
+                        frow = cur.fetchone()
+                        if not frow:
+                            return jsonify({'error': '文件夹不存在'}), 400
+                        if frow['user_id'] != user['id']:
+                            return jsonify({'error': 'forbidden'}), 403
+                        folder_id_val = fid
                 if visibility in ('public', 'private'):
                     cur.execute(
-                        "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, visibility=%s, audit_status=%s, downloadable=%s, price=%s, preview_only=%s, updated_at=%s WHERE id=%s",
+                        "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, visibility=%s, audit_status=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
                         (type_val, title_val, slug_val, content_val, visibility, audit_status,
                          1 if dl is None else (1 if dl else 0),
                          new_price,
@@ -472,7 +501,7 @@ def update_doc(doc_id: int, user=None):
                     )
                 else:
                     cur.execute(
-                        "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, downloadable=%s, price=%s, preview_only=%s, updated_at=%s WHERE id=%s",
+                        "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
                         (type_val, title_val, slug_val, content_val,
                          1 if dl is None else (1 if dl else 0),
                          new_price,
@@ -481,6 +510,9 @@ def update_doc(doc_id: int, user=None):
                 # 封面：只有编辑器显式传了才改（空字符串=清除），不传则保留原封面
                 if cover_val is not None:
                     cur.execute("UPDATE docs SET cover=%s WHERE id=%s", (cover_val or None, doc_id))
+                # 文件夹：同上，只有显式带了 folder_id 才改
+                if move_folder:
+                    cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id_val, doc_id))
             conn.commit()
         finally:
             conn.close()
@@ -495,7 +527,7 @@ def update_doc(doc_id: int, user=None):
                 conn2.close()
         except Exception:
             pass
-        return jsonify({'success': True, 'slug': slug_val})
+        return jsonify({'success': True, 'slug': slug_val, 'version': doc['version'] + 1})
     except Exception as e:
         print('[ERROR]', e)
         return jsonify({'error': 'server_error'}), 500
