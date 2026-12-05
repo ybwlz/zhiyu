@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify
 from datetime import datetime, timedelta
 
 from db import get_conn
+from resource_sync import sync_doc, sync_user_docs_deleted
 from auth import require_perm, require_role, require_backend, user_can, ALL_PERMS
 from utils import grant_points, log_admin, check_sensitive, ai_moderate
 
@@ -170,6 +171,7 @@ def admin_delete_user(user, uid):
                 except Exception:
                     pass
             cur.execute("DELETE FROM docs WHERE user_id=%s", (uid,))
+            sync_user_docs_deleted(cur, uid)  # resources 双写：批量软删（失败不阻断主写）
             cur.execute("DELETE FROM users WHERE id=%s", (uid,))
         conn.commit()
         log_admin(conn, user['id'], 'delete_user', 'user', uid)
@@ -225,6 +227,7 @@ def admin_unpublish_doc(user, did):
     try:
         with conn.cursor() as cur:
             cur.execute("UPDATE docs SET visibility='private' WHERE id=%s", (did,))
+            sync_doc(cur, did)  # resources 双写（失败不阻断主写）
         conn.commit()
         log_admin(conn, user['id'], 'unpublish_doc', 'doc', did)
         conn.commit()
@@ -240,6 +243,7 @@ def admin_delete_doc(user, did):
     try:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM docs WHERE id=%s", (did,))
+            sync_doc(cur, did)  # resources 双写：软删（失败不阻断主写）
         conn.commit()
         log_admin(conn, user['id'], 'delete_doc', 'doc', did)
         conn.commit()
@@ -282,6 +286,7 @@ def admin_approve(user, did):
     try:
         with conn.cursor() as cur:
             cur.execute("UPDATE docs SET audit_status='approved', audit_reason=NULL WHERE id=%s", (did,))
+            sync_doc(cur, did)  # resources 双写（失败不阻断主写）
         conn.commit()
         log_admin(conn, user['id'], 'audit_approve', 'doc', did)
         conn.commit()
@@ -301,6 +306,7 @@ def admin_reject(user, did):
             cur.execute("UPDATE docs SET audit_status='blocked', audit_reason=%s WHERE id=%s", (reason, did))
             # 下架（转私密）
             cur.execute("UPDATE docs SET visibility='private' WHERE id=%s", (did,))
+            sync_doc(cur, did)  # resources 双写（失败不阻断主写）
         conn.commit()
         log_admin(conn, user['id'], 'audit_reject', 'doc', did, reason)
         conn.commit()

@@ -479,6 +479,28 @@ def init_db():
             created_at DATETIME,
             INDEX idx_res_kind (resource_id, kind, stale)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── 统一资源表（00 §3.5，第三批）：只建表 + docs 双写，读路径不切 ──
+        # resources.id == docs.id（第二批 ink_strokes/ai_tasks 的 resource_id
+        # 已按此约定存 docs.id）；双写逻辑见 resource_sync.py。
+        cur.execute("""CREATE TABLE IF NOT EXISTS resources (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            kind ENUM('note','paper','file') NOT NULL,
+            title VARCHAR(255) NOT NULL,
+            visibility ENUM('private','unlisted','public') DEFAULT 'private',
+            allow_clone TINYINT(1) DEFAULT 1,
+            folder_id BIGINT NULL,
+            cover_file_id BIGINT NULL,
+            version INT NOT NULL DEFAULT 1,
+            content_size INT DEFAULT 0,
+            audit_status VARCHAR(16) DEFAULT 'pass',
+            origin_resource_id BIGINT NULL,
+            created_at DATETIME,
+            updated_at DATETIME,
+            deleted_at DATETIME NULL,
+            INDEX idx_user_kind (user_id, kind, deleted_at),
+            INDEX idx_sync (user_id, updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── 文件夹树（P1）：parent_id 为 NULL 表示顶层；同用户同父级下 name 唯一
         #   由 API 层保证（MySQL 唯一索引把 NULL 视为互不相同，无法直接约束顶层重名）
         cur.execute("""CREATE TABLE IF NOT EXISTS folders (

@@ -8,6 +8,7 @@ import json
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from resource_sync import sync_doc
 from auth import require_login
 from ai_memory import get_user_memory, save_user_memory
 from utils import gen_public_id, make_slug, ensure_unique_slug
@@ -251,6 +252,7 @@ def save_note(user=None):
                    VALUES ('AI 笔记', %s, %s, %s, %s, %s, 'private', 'md', %s)""",
                 (title[:255], slug_val, pid_val, content, user['id'], folder_id))
             new_id = cur.lastrowid
+            sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
         conn.commit()
     finally:
         conn.close()

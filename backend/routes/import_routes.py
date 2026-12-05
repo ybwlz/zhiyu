@@ -16,6 +16,7 @@ from datetime import datetime
 
 from config import UPLOAD_FOLDER
 from db import get_conn
+from resource_sync import sync_doc
 from auth import require_login
 from utils import make_slug, ensure_unique_slug, gen_public_id
 
@@ -242,6 +243,7 @@ def import_file(user=None):
                      'imports/' + att_name, folder_id, datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
+                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
             conn.commit()
         finally:
             conn.close()

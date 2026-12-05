@@ -18,6 +18,7 @@ except ImportError:  # 旧版 config（生产）没有这两个常量时用公�
     DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/chat/completions'
     DEEPSEEK_VISION_MODEL = 'deepseek-chat'
 from db import get_conn
+from resource_sync import sync_doc, sync_docs
 from auth import require_login
 
 bp = Blueprint('ai', __name__)
@@ -1160,6 +1161,7 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                                 'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
                         cur.execute(f"DELETE FROM {tbl} WHERE doc_id=%s", (nid,))
                     cur.execute("DELETE FROM docs WHERE id=%s", (nid,))
+                    sync_doc(cur, nid)  # resources 双写：软删（失败不阻断主写）
                 conn.commit()
             finally:
                 conn.close()
@@ -1236,6 +1238,7 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                     ph2 = ','.join(['%s'] * len(to_move))
                     cur.execute(f"UPDATE docs SET folder_id=%s WHERE user_id=%s AND id IN ({ph2})",
                                 [fid, user['id']] + to_move)
+                    sync_docs(cur, to_move)  # resources 双写（失败不阻断主写）
                     # UPDATE 后再查（同一事务内可见自己的更新），才是移动后的真实未分类数
                     cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND folder_id IS NULL",
                                 (user['id'],))

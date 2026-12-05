@@ -9,6 +9,7 @@ from datetime import datetime
 
 from config import UPLOAD_FOLDER
 from db import get_conn
+from resource_sync import sync_doc
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
 from utils import (IMG_RE, DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
@@ -317,6 +318,7 @@ def create_doc(user=None):
                     (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
+                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
             if visibility == 'public' and daily_points(conn, user['id'], 'note_published', 9) < 9:
                 grant_points(conn, user['id'], 3, 'note_published')
             conn.commit()
@@ -366,6 +368,7 @@ def copy_doc_to_studio(doc_id: int, user=None):
                     (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
+                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
                 if strokes:
                     cur.execute(
                         "INSERT INTO note_annotations (doc_id, user_id, strokes, canvas_w, canvas_h, kind) VALUES (%s, %s, %s, %s, %s, 'doodle')",
@@ -406,6 +409,7 @@ def collect_doc(doc_id: int, user=None):
                     (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), doc_id, datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
+                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
                 # 副本自动加入阅览室
                 cur.execute("INSERT INTO reading_list (user_id, doc_id, source) VALUES (%s, %s, %s) ON DUPLICATE KEY UPDATE source=VALUES(source)",
                             (user['id'], new_id, 'collect'))
@@ -513,6 +517,7 @@ def update_doc(doc_id: int, user=None):
                 # 文件夹：同上，只有显式带了 folder_id 才改
                 if move_folder:
                     cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id_val, doc_id))
+                sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
             conn.commit()
         finally:
             conn.close()
@@ -571,6 +576,7 @@ def delete_doc(doc_id: int, user=None):
                             'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
                     cur.execute(f"DELETE FROM {tbl} WHERE doc_id=%s", (doc_id,))
                 cur.execute("DELETE FROM docs WHERE id=%s", (doc_id,))
+                sync_doc(cur, doc_id)  # resources 双写：软删（失败不阻断主写）
             conn.commit()
         finally:
             conn.close()
