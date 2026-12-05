@@ -293,7 +293,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 }
 
 .mh-brand {
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 800;
   letter-spacing: .5px;
   color: var(--text1);
@@ -305,9 +305,9 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   align-items: center;
   justify-content: center;
   height: 28px;
-  padding: 0 12px;
+  padding: 0 var(--sp-3);
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   letter-spacing: .5px;
   color: var(--text1);
@@ -346,8 +346,8 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   position: absolute;
   top: -2px; right: -4px;
   min-width: 15px; height: 15px;
-  padding: 0 4px;
-  border-radius: 8px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-sm);
   background: var(--danger, #e5484d);
   color: #fff;
   font-size: 9px;
@@ -357,7 +357,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 }
 
 .mh-login {
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: #fff;
   background: var(--brand-1, #3b82f6);
@@ -382,7 +382,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 .mh-site-menu { left: auto; width: 200px; }
 .mh-site-link {
   display: block;
-  padding: 12px 14px;
+  padding: var(--sp-3) 14px;
   border-radius: 10px;
   font-size: 14px;
   color: var(--text1);
@@ -391,14 +391,14 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 .mh-site-link:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .mh-site-link.on { color: var(--brand-1); font-weight: 700; }
 /* 菜单里的主题切换：2×2 小按钮，当前主题铜棕加粗 */
-.mh-site-sep { height: 1px; background: var(--border); margin: 6px 4px; }
-.mh-site-theme-label { font-size: 11px; color: var(--text2); padding: 6px 14px 4px; letter-spacing: 1px; }
+.mh-site-sep { height: 1px; background: var(--border); margin: 6px var(--sp-1); }
+.mh-site-theme-label { font-size: var(--fs-xs); color: var(--text2); padding: 6px 14px var(--sp-1); letter-spacing: 1px; }
 .mh-site-themes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 6px 6px; }
 .mh-site-theme {
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text1);
-  font-size: 13px;
+  font-size: var(--fs-md);
   padding: 9px 0;
   border-radius: 10px;
   cursor: pointer;
@@ -414,7 +414,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   object-fit: cover;
 }
 .mh-me-menu { left: auto; width: 248px; }
-.mh-me-head { display: flex; align-items: center; gap: 10px; padding: 10px 6px 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.mh-me-head { display: flex; align-items: center; gap: 10px; padding: 10px 6px var(--sp-3); border-bottom: 1px solid var(--border); margin-bottom: var(--sp-1); }
 .mh-me-avatar-lg {
   width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
@@ -423,10 +423,10 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 }
 .mh-me-info { min-width: 0; }
 .mh-me-name { font-size: 14px; font-weight: 700; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mh-me-email { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.mh-me-email { font-size: var(--fs-sm); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .mh-me-item {
   display: block; width: 100%; box-sizing: border-box;
-  padding: 10px 12px; border-radius: 10px;
+  padding: 10px var(--sp-3); border-radius: 10px;
   font-size: 14px; color: var(--text1); text-decoration: none;
   background: transparent; border: none; cursor: pointer; text-align: left;
 }
@@ -435,17 +435,17 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
-  font-size: 13px;
+  padding: var(--sp-2) 10px;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: var(--text1);
 }
 .mh-panel-head button {
   border: none; background: transparent;
   color: var(--brand-1, #3b82f6);
-  font-size: 12px; cursor: pointer;
+  font-size: var(--fs-sm); cursor: pointer;
 }
-.mh-panel-empty { padding: 22px 0; text-align: center; color: var(--text2); font-size: 13px; }
+.mh-panel-empty { padding: 22px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); }
 .mh-panel-item {
   display: flex;
   align-items: center;
@@ -457,8 +457,8 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 }
 .mh-panel-item:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .mh-panel-item.unread { background: color-mix(in srgb, var(--brand-1) 5%, transparent); }
-.mh-panel-text { font-size: 13px; color: var(--text1); }
-.mh-panel-time { font-size: 11px; color: var(--text2); flex-shrink: 0; }
+.mh-panel-text { font-size: var(--fs-md); color: var(--text1); }
+.mh-panel-time { font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; }
 
 .mh-fade-enter-active, .mh-fade-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .mh-fade-enter-from, .mh-fade-leave-to { opacity: 0; transform: translateY(-6px); }

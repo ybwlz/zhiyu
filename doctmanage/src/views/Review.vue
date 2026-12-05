@@ -152,19 +152,19 @@ onMounted(load)
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: var(--sp-3);
 }
-.rv-title { margin: 0 0 4px; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
-.rv-sub { margin: 0; font-size: 12px; color: var(--text2); }
+.rv-title { margin: 0 0 var(--sp-1); font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
+.rv-sub { margin: 0; font-size: var(--fs-sm); color: var(--text2); }
 .rv-streak {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   color: var(--text1);
   background: color-mix(in srgb, var(--brand-1, #3b82f6) 10%, transparent);
   border-radius: 999px;
   padding: 5px 11px;
-  display: inline-flex; align-items: center; gap: 4px;
+  display: inline-flex; align-items: center; gap: var(--sp-1);
 }
 .rv-streak .app-ic { width: 13px; height: 13px; color: var(--brand-1); }
 
@@ -173,7 +173,7 @@ onMounted(load)
   border-radius: 999px;
   background: color-mix(in srgb, var(--border) 70%, transparent);
   overflow: hidden;
-  margin-bottom: 16px;
+  margin-bottom: var(--sp-4);
 }
 .rv-bar-fill {
   height: 100%;
@@ -186,7 +186,7 @@ onMounted(load)
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--bg-soft, #fff);
-  padding: 16px 15px 14px;
+  padding: var(--sp-4) 15px 14px;
   box-shadow: var(--shadow-1, 0 8px 26px rgba(0,0,0,.08));
   animation: rvIn .22s ease;
 }
@@ -198,47 +198,47 @@ onMounted(load)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-2);
   margin-bottom: 9px;
 }
 .rv-type {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   color: var(--brand-1, #3b82f6);
   background: color-mix(in srgb, var(--brand-1, #3b82f6) 11%, transparent);
   border-radius: 999px;
   padding: 3px 9px;
 }
-.rv-meta { font-size: 11px; color: var(--text2); }
-.rv-name { margin: 0 0 8px; font-size: 17px; font-weight: 800; color: var(--text1); line-height: 1.4; }
+.rv-meta { font-size: var(--fs-xs); color: var(--text2); }
+.rv-name { margin: 0 0 var(--sp-2); font-size: 17px; font-weight: 800; color: var(--text1); line-height: 1.4; }
 .rv-excerpt {
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.7;
   color: var(--text2);
 }
-.rv-tags { display: flex; gap: 12px; font-size: 11.5px; color: var(--text2); margin-bottom: 12px; }
+.rv-tags { display: flex; gap: var(--sp-3); font-size: 11.5px; color: var(--text2); margin-bottom: var(--sp-3); }
 
 .rv-open {
   width: 100%;
   border: 1px solid var(--border);
   background: transparent;
-  border-radius: 12px;
+  border-radius: var(--r-md);
   padding: 10px;
   font-size: 12.5px;
   color: var(--text1);
   cursor: pointer;
-  margin-bottom: 12px;
+  margin-bottom: var(--sp-3);
 }
 .rv-open:active { transform: scale(.99); }
 
-.rv-grades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rv-grades { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
 .rv-grade {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 12px 4px;
+  padding: var(--sp-3) var(--sp-1);
   border-radius: 13px;
   border: 1px solid var(--border);
   background: var(--bg-1, #fff);
@@ -246,7 +246,7 @@ onMounted(load)
   transition: transform .14s ease, border-color .16s ease;
 }
 .rv-grade:active { transform: scale(.96); }
-.rv-grade b { font-size: 13px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 5px; }
+.rv-grade b { font-size: var(--fs-md); font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 5px; }
 .rv-grade b .app-ic { width: 15px; height: 15px; }
 .rv-grade.forgot b .app-ic { color: #e5484d; }
 .rv-grade.hard b .app-ic { color: #f59e0b; }
@@ -263,22 +263,22 @@ onMounted(load)
   border: none;
   background: transparent;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   cursor: pointer;
   padding: 6px;
 }
 
-.rv-loading { text-align: center; padding: 50px 0; color: var(--text2); font-size: 13px; }
+.rv-loading { text-align: center; padding: 50px 0; color: var(--text2); font-size: var(--fs-md); }
 
 /* ── P1-2：基础断点 ── */
 @media (max-width: 900px) {
-  .review-page { padding-left: 12px; padding-right: 12px; }
+  .review-page { padding-left: var(--sp-3); padding-right: var(--sp-3); }
 }
 @media (max-width: 480px) {
-  .rv-card { padding: 14px 12px; }
+  .rv-card { padding: 14px var(--sp-3); }
   .rv-grades { gap: 6px; }
   .rv-grade { padding: 10px 2px; }
-  .rv-grade b { font-size: 12px; }
+  .rv-grade b { font-size: var(--fs-sm); }
 }
 /* 触屏：跳过按钮点按区垫到 44px（评分按钮本身已高于 44px） */
 @media (hover: none) and (pointer: coarse) {

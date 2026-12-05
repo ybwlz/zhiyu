@@ -23,7 +23,7 @@ const router = useRouter()
 .nf-page {
   min-height: 100vh;
   display: flex; align-items: center; justify-content: center;
-  padding: 100px 24px 60px;
+  padding: 100px var(--sp-6) 60px;
   box-sizing: border-box;
 }
 .nf-card {
@@ -56,7 +56,7 @@ const router = useRouter()
   0%, 100% { transform: translateY(0) rotate(-4deg); }
   50% { transform: translateY(-14px) rotate(4deg); }
 }
-.nf-title { font-size: 20px; font-weight: 700; color: var(--text1); margin: 0 0 10px; }
+.nf-title { font-size: var(--fs-xl); font-weight: 700; color: var(--text1); margin: 0 0 10px; }
 .nf-desc { font-size: 13.5px; color: var(--text2); margin: 0 0 30px; }
 .nf-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .nf-btn {
@@ -74,7 +74,7 @@ const router = useRouter()
   background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
 }
 @media (max-width: 520px) {
-  .nf-card { padding: 40px 24px; }
+  .nf-card { padding: 40px var(--sp-6); }
   .nf-code { font-size: 64px; }
 }
 </style>

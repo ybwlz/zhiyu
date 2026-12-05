@@ -148,10 +148,10 @@ export default {
 
 <style scoped>
 .crop-mask { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,.55); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; }
-.crop-panel { width: 380px; max-width: 92vw; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; box-shadow: var(--shadow-1); }
-.crop-panel h3 { margin: 0 0 4px; font-size: 16px; color: var(--text1); }
-.crop-tip { font-size: 12px; color: var(--text2); margin: 0 0 14px; }
-.crop-stage { position: relative; width: 300px; height: 300px; margin: 0 auto 14px; border-radius: 12px; overflow: hidden; background: #111; cursor: grab; user-select: none; touch-action: none; }
+.crop-panel { width: 380px; max-width: 92vw; background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 22px var(--sp-6); box-shadow: var(--shadow-1); }
+.crop-panel h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); color: var(--text1); }
+.crop-tip { font-size: var(--fs-sm); color: var(--text2); margin: 0 0 14px; }
+.crop-stage { position: relative; width: 300px; height: 300px; margin: 0 auto 14px; border-radius: var(--r-md); overflow: hidden; background: #111; cursor: grab; user-select: none; touch-action: none; }
 .crop-stage:active { cursor: grabbing; }
 .crop-img { position: absolute; max-width: none; }
 .crop-box {
@@ -162,12 +162,12 @@ export default {
   pointer-events: none;
   width: v-bind(boxPx + 'px'); height: v-bind(boxPx + 'px');
 }
-.crop-ctrl { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.crop-ctrl { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .crop-lbl { font-size: 12.5px; color: var(--text2); }
 .crop-range { flex: 1; accent-color: var(--brand-1); }
-.crop-val { font-size: 12px; color: var(--text2); width: 44px; text-align: right; }
+.crop-val { font-size: var(--fs-sm); color: var(--text2); width: 44px; text-align: right; }
 .crop-actions { display: flex; justify-content: flex-end; gap: 10px; }
-.crop-btn { padding: 8px 20px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13px; transition: all .2s; }
+.crop-btn { padding: var(--sp-2) 20px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: var(--fs-md); transition: all .2s; }
 .crop-btn.primary { color: #fff; border-color: transparent; background: var(--brand-1); }
 .crop-btn:hover { opacity: .9; }
 </style>

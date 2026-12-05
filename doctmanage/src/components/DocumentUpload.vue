@@ -389,7 +389,7 @@ const submitForm = () => {
 }
 
 .upload-demo .el-upload__text {
-  font-size: 16px;
+  font-size: var(--fs-lg);
   color: var(--text2);
   white-space: normal;
 }
@@ -408,7 +408,7 @@ const submitForm = () => {
   align-items: center;
   cursor: pointer;
   box-shadow: var(--shadow-1);
-  font-size: 24px;
+  font-size: var(--fs-xxl);
   z-index: 100;
 }
 
@@ -443,7 +443,7 @@ const submitForm = () => {
 .required:before {
   color: var(--el-color-danger);
   content: "*";
-  margin-right: 4px;
+  margin-right: var(--sp-1);
 }
 
 .required {
@@ -493,20 +493,20 @@ const submitForm = () => {
   box-sizing: border-box;
   background-color: var(--bg);
   /* border: 1px solid var(--border); 移除边框，因为标签页已经有边框了 */
-  /* border-radius: 4px; */
+  /* border-radius: var(--r-xs); */
 }
 
 .preview-content {
   max-width: 880px;
   margin: 0 auto;
-  padding: 32px 100px 50px;
+  padding: var(--sp-8) 100px 50px;
   box-sizing: border-box;
 }
 
 /* 响应式 padding，保持与 DocsLayout 一致 */
 @media (max-width: 959px) {
   .preview-content {
-    padding: 24px 24px;
+    padding: var(--sp-6) var(--sp-6);
   }
 }
 
@@ -538,7 +538,7 @@ const submitForm = () => {
   font-size: 14px;
   line-height: 1.6;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   resize: none;
   overflow-y: auto !important;
   overflow-x: hidden;

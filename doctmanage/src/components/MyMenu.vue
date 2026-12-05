@@ -89,7 +89,7 @@ onUnmounted(() => window.removeEventListener('zhiyu:open-profile-drawer', onOpen
   transition: transform .28s ease, visibility 0s .28s;
 }
 .drawer.open { transform: none; visibility: visible; transition: transform .28s ease; }
-.drawer-head { display: flex; align-items: center; gap: 12px; padding: 6px 18px 14px; border-bottom: 1px solid var(--border); }
+.drawer-head { display: flex; align-items: center; gap: var(--sp-3); padding: 6px 18px 14px; border-bottom: 1px solid var(--border); }
 .drawer-avatar {
   width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
@@ -98,23 +98,23 @@ onUnmounted(() => window.removeEventListener('zhiyu:open-profile-drawer', onOpen
 }
 .drawer-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .drawer-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.drawer-id b { font-size: 15px; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.drawer-id span { font-size: 12px; color: var(--text2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.drawer-id b { font-size: var(--fs-base); color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.drawer-id span { font-size: var(--fs-sm); color: var(--text2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .drawer-close { border: none; background: none; color: var(--text2); cursor: pointer; padding: 6px; flex-shrink: 0; }
 .drawer-close .app-ic { width: 18px; height: 18px; }
 .drawer-close:hover { color: var(--brand-1); }
-.drawer-nav { flex: 1; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; }
+.drawer-nav { flex: 1; overflow-y: auto; padding: var(--sp-2) 10px; display: flex; flex-direction: column; }
 .drawer-nav button, .drawer-foot button {
-  display: flex; align-items: center; gap: 12px; width: 100%;
+  display: flex; align-items: center; gap: var(--sp-3); width: 100%;
   padding: 13px 10px; background: none; border: none; border-bottom: 1px solid var(--border);
   cursor: pointer; font-size: 14px; color: var(--text1); text-align: left; font-family: inherit;
 }
 .drawer-nav button:last-child { border-bottom: none; }
 .drawer-nav button .app-ic, .drawer-foot button .app-ic { width: 18px; height: 18px; color: var(--text2); flex-shrink: 0; }
 .drawer-nav button span, .drawer-foot button span { flex: 1; min-width: 0; }
-.drawer-nav button i, .drawer-foot button i { font-style: normal; color: var(--text2); font-size: 16px; flex-shrink: 0; }
+.drawer-nav button i, .drawer-foot button i { font-style: normal; color: var(--text2); font-size: var(--fs-lg); flex-shrink: 0; }
 .drawer-nav button:hover span, .drawer-foot button:hover span { color: var(--brand-1); }
-.drawer-foot { border-top: 1px solid var(--border); padding: 8px 10px 0; }
+.drawer-foot { border-top: 1px solid var(--border); padding: var(--sp-2) 10px 0; }
 .drawer-foot button { border-bottom: none; }
 @media (hover: none) and (pointer: coarse) {
   .drawer-close { min-width: 44px; min-height: 44px; }

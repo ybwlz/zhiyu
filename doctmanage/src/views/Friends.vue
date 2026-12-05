@@ -136,28 +136,28 @@ onMounted(load)
 <style scoped>
 .friends-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 60px; }
 .page-title { font-size: var(--title-lg); font-weight: 800; color: var(--text1); margin: 0 0 18px; }
-.f-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.f-tabs { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-4); }
 .f-tab {
-  padding: 8px 18px; border-radius: 999px; cursor: pointer;
+  padding: var(--sp-2) 18px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
-  color: var(--text2); font-size: 13px; transition: all .18s;
+  color: var(--text2); font-size: var(--fs-md); transition: all .18s;
 }
 .f-tab.on {
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   color: #fff; border-color: transparent; font-weight: 600;
 }
 .f-list { display: flex; flex-direction: column; gap: 10px; }
-.f-acts { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.f-acts { display: flex; align-items: center; gap: var(--sp-2); flex-shrink: 0; }
 .msg-btn {
-  padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  padding: 6px var(--sp-3); border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
-  color: var(--text2); font-size: 13px; transition: all .18s; flex-shrink: 0;
+  color: var(--text2); font-size: var(--fs-md); transition: all .18s; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .msg-btn .app-ic { width: 15px; height: 15px; }
 .msg-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .f-row {
-  display: flex; align-items: center; gap: 14px; padding: 12px 14px;
+  display: flex; align-items: center; gap: 14px; padding: var(--sp-3) 14px;
   background: var(--card-bg); border: 1px solid var(--border);
   border-radius: 14px; transition: border-color .18s;
 }
@@ -171,7 +171,7 @@ onMounted(load)
 .f-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .f-info { flex: 1; min-width: 0; cursor: pointer; }
 .f-name { font-size: 14px; font-weight: 700; color: var(--text1); }
-.f-id { font-size: 12px; color: var(--text2); margin-top: 3px; }
+.f-id { font-size: var(--fs-sm); color: var(--text2); margin-top: 3px; }
 .follow-btn {
   padding: 6px 18px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
@@ -183,15 +183,15 @@ onMounted(load)
   color: var(--brand-1);
   border-color: color-mix(in srgb, var(--brand-1) 42%, transparent);
 }
-.f-search .search-row { display: flex; gap: 10px; margin-bottom: 16px; }
+.f-search .search-row { display: flex; gap: 10px; margin-bottom: var(--sp-4); }
 .search-input {
-  flex: 1; padding: 10px 16px; border-radius: 12px;
+  flex: 1; padding: 10px var(--sp-4); border-radius: var(--r-md);
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px; outline: none; transition: border-color .18s;
 }
 .search-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .search-btn {
-  padding: 10px 22px; border-radius: 12px; cursor: pointer;
+  padding: 10px 22px; border-radius: var(--r-md); cursor: pointer;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   color: #fff; font-size: 13.5px; font-weight: 600; border: none; transition: opacity .18s;
 }
@@ -201,14 +201,14 @@ onMounted(load)
 @media (max-width: 900px) {
   .friends-page { padding-left: 14px; padding-right: 14px; }
   .f-tabs { flex-wrap: wrap; }
-  .f-row { gap: 10px; padding: 12px; }
+  .f-row { gap: 10px; padding: var(--sp-3); }
 }
 @media (max-width: 480px) {
   .f-id { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .f-acts { gap: 6px; }
   .follow-btn { padding: 6px 14px; }
-  .search-row { gap: 8px; }
-  .search-btn { padding: 10px 16px; }
+  .search-row { gap: var(--sp-2); }
+  .search-btn { padding: 10px var(--sp-4); }
 }
 /* 触屏：点按区垫到 44px（P1-27 同款做法，只放大透明 padding，视觉图标不变） */
 @media (hover: none) and (pointer: coarse) {

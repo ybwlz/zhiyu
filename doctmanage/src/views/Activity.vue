@@ -296,10 +296,10 @@ const goDoc = (r) => {
 
 <style scoped>
 /* 维度切换：我的动态 / 关注的人 */
-.scope-tabs { display: flex; gap: 8px; margin: 0 0 16px; }
+.scope-tabs { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
 .scope-tab {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 8px 18px; border-radius: 999px; cursor: pointer;
+  padding: var(--sp-2) 18px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 13.5px;
 }
@@ -314,13 +314,13 @@ const goDoc = (r) => {
 
 /* 标签：单行横向滚动，不换行占四排（跟广场话题栏同款） */
 .act-filters {
-  display: flex; flex-wrap: nowrap; gap: 8px; margin: 0 0 22px;
+  display: flex; flex-wrap: nowrap; gap: var(--sp-2); margin: 0 0 22px;
   overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 .act-filters::-webkit-scrollbar { display: none; }
 .af-chip {
   flex-shrink: 0;
-  padding: 6px 16px; border-radius: 999px; cursor: pointer;
+  padding: 6px var(--sp-4); border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 12.5px;
   transition: all .2s;
@@ -341,25 +341,25 @@ const goDoc = (r) => {
 .act-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
 .act-title { margin: 0; font-size: var(--title-md); font-weight: 800; color: var(--text1); font-family: var(--font-display); }
 .act-count { font-size: 12.5px; color: var(--text2); }
-.act-sub { margin: 0 0 18px; font-size: 13px; color: var(--text2); }
+.act-sub { margin: 0 0 18px; font-size: var(--fs-md); color: var(--text2); }
 
 .act-list { display: flex; flex-direction: column; gap: 26px; }
 .act-day { }
 .day-label {
-  font-size: 13px; font-weight: 700; color: var(--text1);
+  font-size: var(--fs-md); font-weight: 700; color: var(--text1);
   margin: 0 0 10px;
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: var(--sp-2);
 }
-.day-count { font-size: 12px; color: var(--text2); font-weight: 400; }
+.day-count { font-size: var(--fs-sm); color: var(--text2); font-weight: 400; }
 .day-items {
-  display: flex; flex-direction: column; gap: 8px;
+  display: flex; flex-direction: column; gap: var(--sp-2);
   border-left: 2px solid var(--border);
   padding-left: 18px;
-  margin-left: 4px;
+  margin-left: var(--sp-1);
 }
 .act-item {
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 14px 16px;
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: 14px var(--sp-4);
   border-radius: 14px;
   background: var(--card-bg);
   border: 1px solid var(--border);
@@ -372,16 +372,16 @@ const goDoc = (r) => {
   box-shadow: var(--shadow-1);
 }
 .act-item:focus-visible { outline: 2px solid var(--brand-1); outline-offset: 2px; }
-.act-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.act-top { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .act-avatar {
   width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--brand-1) 14%, transparent);
-  color: var(--brand-1); font-size: 12px; font-weight: 700; overflow: hidden;
+  color: var(--brand-1); font-size: var(--fs-sm); font-weight: 700; overflow: hidden;
 }
 .act-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.act-author { font-size: 13px; font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.act-action { flex-shrink: 0; font-size: 11px; padding: 2px 8px; border-radius: 999px; color: #2f7d6d; background: rgba(47, 125, 109, .12); }
+.act-author { font-size: var(--fs-md); font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-action { flex-shrink: 0; font-size: var(--fs-xs); padding: 2px var(--sp-2); border-radius: 999px; color: #2f7d6d; background: rgba(47, 125, 109, .12); }
 .act-action.is-new { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
 .act-time { margin-left: auto; flex-shrink: 0; font-size: 12.5px; color: var(--text2); }
 .act-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -392,29 +392,29 @@ const goDoc = (r) => {
   border-radius: 999px;
   border: 1px solid;
 }
-.act-main .act-title { flex: 1; font-size: 15px; font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-main .act-title { flex: 1; font-size: var(--fs-base); font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .act-excerpt {
-  margin: 0; font-size: 13px; line-height: 1.65; color: var(--text2);
+  margin: 0; font-size: var(--fs-md); line-height: 1.65; color: var(--text2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.act-meta { display: flex; align-items: center; gap: 16px; font-size: 12px; color: var(--text2); }
-.act-meta .m-item { display: inline-flex; align-items: center; gap: 4px; }
+.act-meta { display: flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-sm); color: var(--text2); }
+.act-meta .m-item { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .act-meta .app-ic { width: 14px; height: 14px; }
 .act-go { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: var(--brand-1); font-weight: 600; }
 
 .load-sentinel { height: 1px; }
-.more-wrap { display: flex; justify-content: center; padding: 8px 0 4px; }
+.more-wrap { display: flex; justify-content: center; padding: var(--sp-2) 0 var(--sp-1); }
 .more-btn {
-  padding: 10px 24px; border-radius: 999px; cursor: pointer;
+  padding: 10px var(--sp-6); border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px;
 }
 .more-btn:hover { border-color: var(--brand-1); color: var(--brand-1); }
-.list-end { text-align: center; font-size: 12.5px; color: var(--text2); margin: 8px 0 0; }
+.list-end { text-align: center; font-size: 12.5px; color: var(--text2); margin: var(--sp-2) 0 0; }
 
-.empty { text-align: center; padding: 80px 0; min-height: 40vh; display: flex; align-items: center; justify-content: center; color: var(--text2); border: 1px dashed var(--border); border-radius: 16px; }
+.empty { text-align: center; padding: 80px 0; min-height: 40vh; display: flex; align-items: center; justify-content: center; color: var(--text2); border: 1px dashed var(--border); border-radius: var(--r-lg); }
 /* 空状态引导：图标 + 标题 + 说明 + 入口按钮 */
-.empty-guide { flex-direction: column; gap: 8px; padding: 56px 20px; }
+.empty-guide { flex-direction: column; gap: var(--sp-2); padding: 56px 20px; }
 .eg-icon {
   width: 56px; height: 56px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
@@ -422,8 +422,8 @@ const goDoc = (r) => {
   color: var(--brand-1); margin-bottom: 6px;
 }
 .eg-icon .app-ic { width: 26px; height: 26px; }
-.eg-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--text1); }
-.eg-desc { margin: 0 0 10px; font-size: 13px; color: var(--text2); max-width: 420px; }
+.eg-title { margin: 0; font-size: var(--fs-base); font-weight: 700; color: var(--text1); }
+.eg-desc { margin: 0 0 10px; font-size: var(--fs-md); color: var(--text2); max-width: 420px; }
 .eg-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .eg-btn {
   padding: 9px 20px; border-radius: 999px; cursor: pointer;
@@ -434,12 +434,12 @@ const goDoc = (r) => {
 
 @media (max-width: 720px) {
   .activity-page { padding: var(--page-pad-top) 16px 80px; }
-  .act-item { padding: 12px 14px; }
-  .act-type { padding: 2px 8px; }
-  .day-items { padding-left: 12px; }
-  .act-meta { gap: 12px; }
-  .scope-tab { padding: 8px 14px; }
+  .act-item { padding: var(--sp-3) 14px; }
+  .act-type { padding: 2px var(--sp-2); }
+  .day-items { padding-left: var(--sp-3); }
+  .act-meta { gap: var(--sp-3); }
+  .scope-tab { padding: var(--sp-2) 14px; }
   .scope-tabs { overflow-x: auto; scrollbar-width: none; }
   .scope-tabs::-webkit-scrollbar { display: none; }
 }
-.login-btn { margin-left: 10px; padding: 6px 18px; border-radius: 999px; border: none; cursor: pointer; color: #fff; background: var(--brand-1); font-size: 13px; }</style>
+.login-btn { margin-left: 10px; padding: 6px 18px; border-radius: 999px; border: none; cursor: pointer; color: #fff; background: var(--brand-1); font-size: var(--fs-md); }</style>

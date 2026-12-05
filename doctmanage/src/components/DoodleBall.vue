@@ -603,13 +603,13 @@ export default {
   width: 248px;
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 12px;
+  border-radius: var(--r-lg);
+  padding: var(--sp-3);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
-  display: flex; flex-direction: column; gap: 8px;
+  display: flex; flex-direction: column; gap: var(--sp-2);
 }
-.dball-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: move; user-select: none; touch-action: none; }
-.dball-tip { font-size: 12px; color: var(--text2); line-height: 1.5; flex: 1; }
+.dball-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); cursor: move; user-select: none; touch-action: none; }
+.dball-tip { font-size: var(--fs-sm); color: var(--text2); line-height: 1.5; flex: 1; }
 .dball-close {
   border: none; background: none; cursor: pointer;
   color: var(--text2); font-size: 14px; padding: 2px 6px; border-radius: 6px;
@@ -617,12 +617,12 @@ export default {
 .dball-close:hover { color: #ef4444; background: color-mix(in srgb, #ef4444 10%, transparent); }
 /* 当前笔状态条 */
 .dball-current {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: var(--sp-2);
   padding: 6px 10px;
   border: 1px solid var(--border); border-radius: 10px;
   background: var(--btn-bg);
 }
-.dball-cur-ico { font-size: 16px; display: inline-flex; color: var(--text1); }
+.dball-cur-ico { font-size: var(--fs-lg); display: inline-flex; color: var(--text1); }
 .dball-cur-ico .app-ic { width: 16px; height: 16px; }
 .dball-cur-name { font-size: 12.5px; font-weight: 600; color: var(--text1); }
 .dball-cur-color {
@@ -635,7 +635,7 @@ export default {
 }
 .dball-sec { display: flex; flex-wrap: wrap; gap: 6px; }
 .dball-tool {
-  padding: 5px 11px; border-radius: 8px; cursor: pointer;
+  padding: 5px 11px; border-radius: var(--r-sm); cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 12.5px;
   transition: all .15s;
@@ -644,7 +644,7 @@ export default {
 .dball-tool .app-ic { width: 14px; height: 14px; }
 .dball-tool:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .dball-tool.sel { color: #fff; border-color: transparent; background: linear-gradient(120deg, var(--brand-1), var(--brand-2)); }
-.dball-colors { display: flex; gap: 8px; }
+.dball-colors { display: flex; gap: var(--sp-2); }
 .dball-color {
   width: 26px; height: 26px;
   border-radius: 50%;
@@ -659,7 +659,7 @@ export default {
   border: 2px dashed var(--border);
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  font-size: 13px; color: var(--text2);
+  font-size: var(--fs-md); color: var(--text2);
   overflow: hidden;
   transition: transform .15s;
 }
@@ -668,15 +668,15 @@ export default {
   position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer;
 }
 .dball-ops { justify-content: space-between; }
-.dball-widths { display: flex; align-items: center; gap: 8px; }
-.dball-w-label { font-size: 12px; color: var(--text2); flex-shrink: 0; }
+.dball-widths { display: flex; align-items: center; gap: var(--sp-2); }
+.dball-w-label { font-size: var(--fs-sm); color: var(--text2); flex-shrink: 0; }
 .dball-w-range { flex: 1; accent-color: var(--brand-1); cursor: pointer; }
-.dball-w-val { font-size: 12px; color: var(--text1); min-width: 30px; text-align: right; flex-shrink: 0; }
+.dball-w-val { font-size: var(--fs-sm); color: var(--text1); min-width: 30px; text-align: right; flex-shrink: 0; }
 .dball-tool.del {
   color: #dc2626;
   background: rgba(220, 38, 38, 0.08);
   border-color: rgba(220, 38, 38, 0.35);
-  display: inline-flex; align-items: center; gap: 4px;
+  display: inline-flex; align-items: center; gap: var(--sp-1);
   font-weight: 600;
 }
 .dball-tool.del:hover { color: #fff; background: #ef4444; border-color: transparent; }
@@ -687,8 +687,8 @@ export default {
 }
 .dball-finger {
   display: flex; align-items: center; gap: 6px;
-  font-size: 12px; color: var(--text2); cursor: pointer;
-  padding: 4px 2px; user-select: none;
+  font-size: var(--fs-sm); color: var(--text2); cursor: pointer;
+  padding: var(--sp-1) 2px; user-select: none;
 }
 .dball-finger input { accent-color: var(--brand-1); width: 15px; height: 15px; cursor: pointer; }
 .dball-canvas {

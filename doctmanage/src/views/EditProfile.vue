@@ -170,15 +170,15 @@ onMounted(load)
 <style scoped>
 .ep-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 76px; box-sizing: border-box; }
 .ep-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
-.ep-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px 4px; }
+.ep-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
 .ep-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
 .center { text-align: center; color: var(--text2); padding: 80px 0; }
 .ep-sec {
   background: var(--card-bg); border: 1px solid var(--border);
   border-radius: 18px; padding: 18px 20px; margin-bottom: 14px;
 }
-.ep-h2 { margin: 0 0 14px; font-size: 15px; font-weight: 800; color: var(--text1); }
-.ep-avatar-row { display: flex; align-items: center; gap: 16px; }
+.ep-h2 { margin: 0 0 14px; font-size: var(--fs-base); font-weight: 800; color: var(--text1); }
+.ep-avatar-row { display: flex; align-items: center; gap: var(--sp-4); }
 .ep-avatar {
   width: 72px; height: 72px; border-radius: 50%; flex-shrink: 0;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
@@ -186,20 +186,20 @@ onMounted(load)
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
 .ep-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.ep-avatar-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ep-avatar-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; }
 .ep-btn {
-  display: inline-flex; align-items: center; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; padding: var(--sp-2) 18px; border-radius: 999px; cursor: pointer;
   border: 1px solid color-mix(in srgb, var(--brand-1) 55%, transparent);
-  background: transparent; color: var(--brand-1); font-size: 13px; font-weight: 600;
+  background: transparent; color: var(--brand-1); font-size: var(--fs-md); font-weight: 600;
 }
 .ep-btn:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
-.ep-hint { font-size: 12px; color: var(--text2); line-height: 1.6; margin: 0; }
-.ep-field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; }
+.ep-hint { font-size: var(--fs-sm); color: var(--text2); line-height: 1.6; margin: 0; }
+.ep-field { display: flex; flex-direction: column; gap: 7px; margin-bottom: var(--sp-4); }
 .ep-field:last-child { margin-bottom: 0; }
-.ep-label { font-size: 13px; font-weight: 700; color: var(--text1); }
+.ep-label { font-size: var(--fs-md); font-weight: 700; color: var(--text1); }
 .ep-req { color: #b4442c; font-style: normal; }
 .ep-field input, .ep-field textarea {
-  padding: 11px 14px; border-radius: 12px; border: 1px solid var(--border);
+  padding: 11px 14px; border-radius: var(--r-md); border: 1px solid var(--border);
   background: var(--bg-soft); color: var(--text1); font-size: 14px; outline: none; resize: none; font-family: inherit;
   transition: border-color .18s;
 }
@@ -207,15 +207,15 @@ onMounted(load)
 .ep-field input::placeholder, .ep-field textarea::placeholder { color: var(--text2); }
 .ep-hint-row { display: flex; justify-content: space-between; align-items: baseline; }
 .ep-count { font-size: 11.5px; color: var(--text2); font-variant-numeric: tabular-nums; }
-.ep-id-row { display: flex; align-items: baseline; gap: 12px; padding-top: 2px; }
+.ep-id-row { display: flex; align-items: baseline; gap: var(--sp-3); padding-top: 2px; }
 .ep-id { font-size: 13.5px; color: var(--text2); }
 .ep-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--bg-soft); align-self: flex-start; }
 .ep-seg button {
-  border: none; background: transparent; padding: 8px 20px;
-  font-size: 13px; font-weight: 700; color: var(--text2); cursor: pointer; white-space: nowrap;
+  border: none; background: transparent; padding: var(--sp-2) 20px;
+  font-size: var(--fs-md); font-weight: 700; color: var(--text2); cursor: pointer; white-space: nowrap;
 }
 .ep-seg button.on { background: var(--brand-1); color: #fff; }
-.ep-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.ep-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
 .ep-chip {
   padding: 6px 14px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
@@ -224,18 +224,18 @@ onMounted(load)
 .ep-chip:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 50%, transparent); }
 .ep-actions { display: flex; gap: 10px; margin-top: 6px; }
 .ep-cancel {
-  flex: 1; padding: 12px; border-radius: 999px; cursor: pointer;
+  flex: 1; padding: var(--sp-3); border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: transparent; color: var(--text2); font-size: 14px; font-weight: 600;
 }
 .ep-save {
-  flex: 2; padding: 12px; border-radius: 999px; cursor: pointer; border: none;
+  flex: 2; padding: var(--sp-3); border-radius: 999px; cursor: pointer; border: none;
   background: var(--brand-1); color: #fff; font-size: 14px; font-weight: 700;
 }
 .ep-save:disabled { opacity: .6; cursor: default; }
 .ep-save:not(:disabled):hover { background: var(--brand-2); }
 @media (max-width: 480px) {
   .ep-page { padding-left: 14px; padding-right: 14px; }
-  .ep-sec { padding: 16px; }
+  .ep-sec { padding: var(--sp-4); }
 }
 @media (hover: none) and (pointer: coarse) {
   .ep-back, .ep-btn, .ep-seg button, .ep-chip, .ep-cancel, .ep-save { min-height: 44px; }

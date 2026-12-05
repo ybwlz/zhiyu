@@ -69,7 +69,7 @@ const pageBack = () => {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--sp-4);
   flex-wrap: wrap;
   margin-bottom: 40px;
   padding-bottom: 28px;
@@ -77,15 +77,15 @@ const pageBack = () => {
 }
 .legal-head-main { min-width: 0; }
 .legal-head .st-title { margin-bottom: 10px; }
-.legal-meta { font-size: 13px; color: var(--st-mute); margin: 0; }
+.legal-meta { font-size: var(--fs-md); color: var(--st-mute); margin: 0; }
 .legal-back {
   background: transparent;
   border: none;
   color: var(--st-mute);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 700;
   letter-spacing: 2px;
-  padding: 10px 12px;
+  padding: 10px var(--sp-3);
   line-height: 1.6;
   cursor: pointer;
   font-family: inherit;
@@ -102,24 +102,24 @@ const pageBack = () => {
   font-family: var(--st-serif);
   font-size: 21px;
   font-weight: 700;
-  margin: 0 0 16px;
+  margin: 0 0 var(--sp-4);
   display: flex;
   align-items: baseline;
   gap: 14px;
 }
-.legal-sec-title .st-num { font-size: 15px; flex: none; }
+.legal-sec-title .st-num { font-size: var(--fs-base); flex: none; }
 .legal-para {
   font-size: 14.5px;
   line-height: 1.9;
   color: var(--st-mute);
-  margin: 0 0 12px;
+  margin: 0 0 var(--sp-3);
 }
 .legal-para:last-child { margin-bottom: 0; }
 .legal-para.is-bold { color: var(--st-ink); font-weight: 600; }
 
 @media (max-width: 720px) {
   .legal-head { margin-bottom: 28px; padding-bottom: 20px; }
-  .legal-sec { padding: 24px 0; }
+  .legal-sec { padding: var(--sp-6) 0; }
   .legal-sec-title { font-size: 19px; }
 }
 </style>

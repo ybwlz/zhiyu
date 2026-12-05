@@ -124,9 +124,9 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   z-index: 2147483002;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-3);
   max-width: 420px;
-  padding: 14px 16px;
+  padding: 14px var(--sp-4);
   border-radius: 14px;
   background: var(--card-bg, var(--bg));
   border: 1px solid var(--border);
@@ -137,7 +137,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .upd-body { flex: 1; min-width: 0; }
 .upd-title { font-size: 14px; font-weight: 700; color: var(--text1); margin-bottom: 3px; }
 .upd-notes {
-  font-size: 12px; color: var(--text2); line-height: 1.5;
+  font-size: var(--fs-sm); color: var(--text2); line-height: 1.5;
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
 /* 下载进度 */
@@ -145,7 +145,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .upd-bar {
   height: 6px; border-radius: 999px;
   background: color-mix(in srgb, var(--text2) 18%, transparent);
-  overflow: hidden; margin: 4px 0 6px;
+  overflow: hidden; margin: var(--sp-1) 0 6px;
 }
 .upd-fill {
   height: 100%; border-radius: 999px;
@@ -153,7 +153,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   transition: width .2s;
 }
 .upd-pct { font-size: 11.5px; color: var(--text2); }
-.upd-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.upd-actions { display: flex; gap: var(--sp-2); flex-shrink: 0; }
 .upd-btn {
   padding: 7px 14px; border: none; border-radius: 999px; cursor: pointer;
   font-size: 12.5px; font-weight: 600;

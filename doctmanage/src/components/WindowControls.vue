@@ -116,7 +116,7 @@ const doQuit = () => { remember('quit'); closeModal.value = false; window.deskto
 .modal {
   background: var(--bg-1);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   width: 380px;
   max-width: 92vw;
   box-shadow: 0 24px 64px rgba(0, 0, 0, .35);
@@ -132,31 +132,31 @@ html[data-theme="minimal"] .modal { background: #ffffff; }
   align-items: center;
   justify-content: space-between;
   padding: 18px 20px 0;
-  font-size: 16px;
+  font-size: var(--fs-lg);
   color: var(--text1);
 }
 .modal-close {
   background: none;
   border: none;
   color: var(--text2);
-  font-size: 15px;
+  font-size: var(--fs-base);
   cursor: pointer;
-  padding: 4px;
+  padding: var(--sp-1);
   border-radius: 6px;
 }
 .modal-close:hover { background: rgba(255,255,255,.08); color: var(--text1); }
-.modal-body { padding: 14px 20px 8px; }
+.modal-body { padding: 14px 20px var(--sp-2); }
 .modal-desc {
   color: var(--text2);
   font-size: 14px;
   line-height: 1.7;
-  margin: 0 0 16px;
+  margin: 0 0 var(--sp-4);
 }
 .dont-ask {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
   color: var(--text2);
   cursor: pointer;
   user-select: none;
@@ -166,11 +166,11 @@ html[data-theme="minimal"] .modal { background: #ffffff; }
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  padding: 12px 20px 18px;
+  padding: var(--sp-3) 20px 18px;
 }
 .ap-btn {
-  padding: 8px 20px;
-  border-radius: 8px;
+  padding: var(--sp-2) 20px;
+  border-radius: var(--r-sm);
   border: none;
   font-size: 14px;
   cursor: pointer;

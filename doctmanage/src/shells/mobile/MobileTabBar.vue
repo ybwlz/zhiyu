@@ -77,7 +77,7 @@ const isMine = computed(() => !!auth.user && route.path.startsWith('/zhiyu/user/
   gap: 2px;
   color: var(--text2);
   text-decoration: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   position: relative;
   padding-top: 2px;
 }

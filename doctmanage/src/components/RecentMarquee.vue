@@ -122,11 +122,11 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
 }
 .marquee-type {
   align-self: flex-start;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--c1);
   background: color-mix(in srgb, var(--c1) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--c1) 35%, transparent);
-  padding: 4px 12px;
+  padding: var(--sp-1) var(--sp-3);
   border-radius: 999px;
 }
 .marquee-emoji {
@@ -143,9 +143,9 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
 }
 .marquee-emoji .app-ic { width: 64px; height: 64px; }
 .marquee-title {
-  font-size: 20px;
+  font-size: var(--fs-xl);
   font-weight: 700;
-  margin: 22px 0 12px;
+  margin: 22px 0 var(--sp-3);
   color: var(--text1);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -173,10 +173,10 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
   .marquee-item {
     width: 250px;
     height: 250px;
-    padding: 20px 20px 16px;
+    padding: 20px 20px var(--sp-4);
     border-radius: 18px;
   }
-  .marquee-title { font-size: 17px; margin: 18px 0 8px; }
+  .marquee-title { font-size: 17px; margin: 18px 0 var(--sp-2); }
   .marquee-desc { -webkit-line-clamp: 2; }
   .marquee-emoji { font-size: 56px; }
   .marquee-emoji .app-ic { width: 48px; height: 48px; }
@@ -191,9 +191,9 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
 .recent-item {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--sp-4);
   padding: 15px 20px;
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   background: var(--card-bg);
   border: 1px solid var(--border);
   cursor: pointer;
@@ -206,17 +206,17 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
 }
 .recent-type {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--brand-1);
   background: color-mix(in srgb, var(--brand-1) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--brand-1) 28%, transparent);
-  padding: 4px 12px;
+  padding: var(--sp-1) var(--sp-3);
   border-radius: 999px;
   min-width: 74px;
   text-align: center;
 }
-.recent-title { flex: 1; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-time { font-size: 13px; color: var(--text2); flex-shrink: 0; }
+.recent-title { flex: 1; font-size: var(--fs-base); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-time { font-size: var(--fs-md); color: var(--text2); flex-shrink: 0; }
 .recent-arrow { color: var(--text2); transition: all .2s; }
 .recent-item:hover .recent-arrow { color: var(--brand-1); transform: translateX(3px); }
 </style>

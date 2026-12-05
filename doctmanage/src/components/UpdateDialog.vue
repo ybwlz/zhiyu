@@ -39,24 +39,24 @@ function goUpdate() {
   position: fixed; inset: 0; z-index: 400;
   background: rgba(0, 0, 0, .32);
   display: flex; align-items: center; justify-content: center;
-  padding: 24px;
+  padding: var(--sp-6);
 }
 .upd-card {
   width: 320px; max-width: 92vw;
   background: var(--bg-soft);
   border: none;
-  border-radius: 28px;
-  padding: 24px 24px 16px;
+  border-radius: var(--r-panel);
+  padding: var(--sp-6) var(--sp-6) var(--sp-4);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .18), 0 2px 8px rgba(0, 0, 0, .12);
   text-align: left;
 }
-.upd-title { margin: 0 0 16px; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--text1); }
-.upd-body { margin-bottom: 16px; }
-.upd-ver { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--text1); }
-.upd-note { margin: 0 0 4px; font-size: 14px; color: var(--text1); line-height: 1.6; }
-.upd-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.upd-title { margin: 0 0 var(--sp-4); font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 700; color: var(--text1); }
+.upd-body { margin-bottom: var(--sp-4); }
+.upd-ver { margin: 0 0 var(--sp-2); font-size: 14px; font-weight: 600; color: var(--text1); }
+.upd-note { margin: 0 0 var(--sp-1); font-size: 14px; color: var(--text1); line-height: 1.6; }
+.upd-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .upd-btn {
-  padding: 10px 12px; border: none; border-radius: 8px; cursor: pointer;
+  padding: 10px var(--sp-3); border: none; border-radius: var(--r-sm); cursor: pointer;
   background: none; font-size: 14px; font-weight: 600; color: var(--text2);
 }
 .upd-btn.primary { color: var(--brand-1); }

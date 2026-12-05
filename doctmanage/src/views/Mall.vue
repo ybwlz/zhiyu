@@ -234,26 +234,26 @@ onMounted(load)
 .page-title { font-size: var(--title-lg); font-weight: 800; margin: 0 0 20px; color: var(--text1); }
 .balance-card {
   background: color-mix(in srgb, var(--brand-1) 10%, var(--card-bg));
-  border: 1px solid var(--border); border-radius: 20px;
+  border: 1px solid var(--border); border-radius: var(--r-xl);
   padding: 28px; text-align: center; margin-bottom: 26px;
   box-shadow: var(--shadow-1);
 }
 .balance-num { font-size: 44px; font-weight: 800; color: var(--brand-1); }
-.balance-label { font-size: 13.5px; color: var(--text2); margin: 4px 0 10px; }
+.balance-label { font-size: 13.5px; color: var(--text2); margin: var(--sp-1) 0 10px; }
 .balance-tip { font-size: 12.5px; color: var(--text2); margin: 0; }
-.section-title { font-size: 16px; font-weight: 700; margin: 26px 0 14px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
+.section-title { font-size: var(--fs-lg); font-weight: 700; margin: 26px 0 14px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
 .section-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 /* 兑换码 */
-.redeem-card { margin-top: 6px; padding: 16px; border-radius: 14px; border: 1px dashed var(--border); background: var(--btn-bg); }
+.redeem-card { margin-top: 6px; padding: var(--sp-4); border-radius: 14px; border: 1px dashed var(--border); background: var(--btn-bg); }
 .redeem-card .section-title { margin: 0 0 6px; }
-.redeem-tip { color: var(--text2); font-size: 12.5px; margin: 0 0 12px; }
+.redeem-tip { color: var(--text2); font-size: 12.5px; margin: 0 0 var(--sp-3); }
 .redeem-row { display: flex; gap: 10px; max-width: 460px; }
 .redeem-input { flex: 1; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text1); font-size: 14px; letter-spacing: 1px; text-transform: uppercase; outline: none; }
 .redeem-input:focus { border-color: var(--brand-1); }
 .goods-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 .goods-card {
   background: var(--card-bg); border: 1px solid var(--border);
-  border-radius: 16px; overflow: hidden; text-align: center;
+  border-radius: var(--r-lg); overflow: hidden; text-align: center;
   transition: transform .25s, border-color .25s;
 }
 .goods-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
@@ -265,29 +265,29 @@ onMounted(load)
 }
 .goods-cover img { width: 100%; height: 100%; object-fit: cover; }
 .goods-cover-char { font-family: var(--font-display, serif); font-size: 44px; font-weight: 700; color: var(--brand-1); }
-.goods-body { padding: 16px 20px 20px; }
-.goods-card h4 { margin: 0 0 6px; font-size: 15px; color: var(--text1); }
+.goods-body { padding: var(--sp-4) 20px 20px; }
+.goods-card h4 { margin: 0 0 6px; font-size: var(--fs-base); color: var(--text1); }
 .goods-card p { margin: 0 0 14px; font-size: 12.5px; color: var(--text2); line-height: 1.5; }
 .exchange-btn {
   width: 100%; padding: 9px 0; border: none; border-radius: 999px;
   background: var(--brand-1);
-  color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+  color: #fff; font-size: var(--fs-md); font-weight: 600; cursor: pointer;
 }
 /* 积分不足：置灰禁用，不再能点 */
 .exchange-btn:disabled { background: color-mix(in srgb, var(--text2) 25%, transparent); color: var(--text2); cursor: not-allowed; }
-.log-list { display: flex; flex-direction: column; gap: 8px; }
+.log-list { display: flex; flex-direction: column; gap: var(--sp-2); }
 .log-row {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: var(--sp-3);
   background: var(--card-bg); border: 1px solid var(--border);
-  border-radius: 12px; padding: 11px 16px; font-size: 13.5px;
+  border-radius: var(--r-md); padding: 11px var(--sp-4); font-size: 13.5px;
 }
 .log-reason { flex: 1; color: var(--text1); }
 .ex-icon { display: inline-flex; color: var(--brand-1); flex-shrink: 0; }
 .ex-icon .app-ic { width: 16px; height: 16px; }
-.ex-status { color: var(--text2); font-size: 12px; white-space: nowrap; }
-.log-time { color: var(--text2); font-size: 12px; white-space: nowrap; }
+.ex-status { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
+.log-time { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
 .log-delta { font-weight: 700; color: var(--brand-1); }
-.center { text-align: center; color: var(--text2); padding: 24px 0; }
+.center { text-align: center; color: var(--text2); padding: var(--sp-6) 0; }
 .modal-mask {
   position: fixed; inset: 0; z-index: 200;
   background: var(--overlay-bg);
@@ -296,12 +296,12 @@ onMounted(load)
 .modal {
   width: 420px; max-width: 92vw; max-height: 70vh;
   background: var(--bg-soft); border: 1px solid var(--border);
-  border-radius: 18px; padding: 24px;
+  border-radius: 18px; padding: var(--sp-6);
   display: flex; flex-direction: column;
 }
 .modal h3 { margin: 0 0 6px; color: var(--text1); }
 .modal-tip { font-size: 12.5px; color: var(--text2); margin: 0 0 14px; }
-.note-pick-list { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.note-pick-list { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: var(--sp-2); }
 .note-pick {
   display: flex; align-items: center; gap: 10px;
   padding: 11px 14px; border-radius: 10px;
@@ -310,15 +310,15 @@ onMounted(load)
 }
 .note-pick:hover { border-color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 6%, transparent); }
 .np-title { flex: 1; font-size: 13.5px; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.np-stats { font-size: 12px; color: var(--text2); flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; }
+.np-stats { font-size: var(--fs-sm); color: var(--text2); flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; }
 .np-stats .app-ic { width: 13px; height: 13px; }
 .modal-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
-.cancel { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
+.cancel { padding: var(--sp-2) 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
 
 @media (max-width: 900px) {
   /* 平板：兑换记录行（图标+商品名+状态+时间+扣费）提前换行，不挤出视口 */
-  .log-row { flex-wrap: wrap; gap: 8px; }
-  .balance-card { padding: 22px 16px; }
+  .log-row { flex-wrap: wrap; gap: var(--sp-2); }
+  .balance-card { padding: 22px var(--sp-4); }
 }
 @media (max-width: 640px) {
   .mall-page { padding: var(--page-pad-top) 16px 60px; }
@@ -326,10 +326,10 @@ onMounted(load)
   .goods-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .goods-cover { height: 96px; }
   .goods-cover-char { font-size: 36px; }
-  .goods-body { padding: 12px 12px 14px; }
+  .goods-body { padding: var(--sp-3) var(--sp-3) 14px; }
   .goods-card h4 { font-size: 14px; }
   .redeem-row { max-width: none; }
-  .modal { padding: 20px 16px; }
+  .modal { padding: 20px var(--sp-4); }
 }
 /* 触屏：兑换/取消按钮点按区垫到 44px */
 @media (hover: none) and (pointer: coarse) {

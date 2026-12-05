@@ -207,20 +207,20 @@ const saclSteps = [
 /* 已安装提示 */
 .dl-version {
   margin: 14px 0 0;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: var(--st-copper);
   font-variant-numeric: tabular-nums;
 }
 .dl-installed {
   text-align: center;
-  padding: 44px 24px;
+  padding: 44px var(--sp-6);
   margin-bottom: 28px;
 }
 .dl-ok {
   width: 52px;
   height: 52px;
-  margin: 0 auto 16px;
+  margin: 0 auto var(--sp-4);
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -229,24 +229,24 @@ const saclSteps = [
   color: var(--st-copper);
 }
 .dl-ok :deep(svg) { width: 24px; height: 24px; }
-.dl-name { font-family: var(--st-serif); font-size: 22px; margin: 0 0 8px; }
+.dl-name { font-family: var(--st-serif); font-size: 22px; margin: 0 0 var(--sp-2); }
 .dl-hint { color: var(--st-mute); font-size: 14px; margin: 0; }
 
 /* 三端卡片 */
 .plat-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
+  gap: var(--sp-4);
   margin-bottom: 56px;
 }
 .plat-card {
   position: relative;
   text-align: center;
-  padding: 32px 20px 28px;
+  padding: var(--sp-8) 20px 28px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   transition: transform .22s ease, border-color .22s ease;
 }
 .plat-card:hover { transform: translateY(-3px); border-color: rgba(154, 106, 53, .45); }
@@ -255,7 +255,7 @@ const saclSteps = [
   position: absolute;
   top: 14px;
   right: 14px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   color: var(--btn-text-contrast, #fffdf6);
   background: var(--st-copper2);
@@ -268,18 +268,18 @@ const saclSteps = [
   color: var(--st-mute);
   border: 1px solid var(--st-line);
 }
-.plat-card h2 { font-family: var(--st-serif); margin: 4px 0 0; font-size: 20px; }
+.plat-card h2 { font-family: var(--st-serif); margin: var(--sp-1) 0 0; font-size: var(--fs-xl); }
 .plat-desc { margin: 0; font-size: 13.5px; color: var(--st-mute); line-height: 1.7; min-height: 3.4em; }
 .plat-btn { margin-top: 10px; }
 .plat-link {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--st-mute);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .plat-link:hover { color: var(--st-copper); }
-.plat-meta { margin: 6px 0 0; font-size: 12px; color: var(--st-mute); font-variant-numeric: tabular-nums; }
-.plat-sha { margin: 6px 0 0; font-size: 11px; color: var(--st-mute); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; word-break: break-all; }
+.plat-meta { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--st-mute); font-variant-numeric: tabular-nums; }
+.plat-sha { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--st-mute); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; word-break: break-all; }
 .plat-sha-copy { color: var(--st-copper); margin-left: 6px; font-family: inherit; }
 
 /* 三端共性：细线行 */
@@ -293,14 +293,14 @@ const saclSteps = [
 }
 .dl-points li {
   display: flex;
-  gap: 16px;
+  gap: var(--sp-4);
   padding: 20px 0;
   border-top: 1px solid var(--st-line);
   border-bottom: 1px solid var(--st-line);
   align-items: flex-start;
 }
-.dl-points b { display: block; font-size: 15px; margin-bottom: 4px; }
-.dl-points span span { display: block; font-size: 13px; color: var(--st-mute); line-height: 1.7; }
+.dl-points b { display: block; font-size: var(--fs-base); margin-bottom: var(--sp-1); }
+.dl-points span span { display: block; font-size: var(--fs-md); color: var(--st-mute); line-height: 1.7; }
 
 /* 步骤区块 */
 .dl-steps { margin-bottom: 64px; }
@@ -309,11 +309,11 @@ const saclSteps = [
   display: flex;
   gap: 20px;
   align-items: baseline;
-  padding: 14px 4px;
+  padding: 14px var(--sp-1);
   border-top: 1px solid var(--st-line);
 }
 .steps-list li:last-child { border-bottom: 1px solid var(--st-line); }
-.steps-list .st-num { font-size: 15px; flex: none; }
+.steps-list .st-num { font-size: var(--fs-base); flex: none; }
 .steps-list p { margin: 0; font-size: 14.5px; line-height: 1.8; color: var(--st-ink2); }
 .steps-list b { color: var(--st-ink); }
 .dl-note { font-size: 14px; color: var(--st-mute); line-height: 1.8; margin: 18px 0 0; }
@@ -323,7 +323,7 @@ const saclSteps = [
   border: 1px solid rgba(154, 106, 53, .25);
   padding: 2px 7px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--st-ink);
 }
 
@@ -331,9 +331,9 @@ const saclSteps = [
 .sacl-steps { display: flex; flex-direction: column; gap: 0; }
 .sacl-step { display: flex; gap: 20px; padding: 20px 0; border-top: 1px solid var(--st-line); }
 .sacl-step:last-child { border-bottom: 1px solid var(--st-line); }
-.sacl-no { font-size: 15px; flex: none; padding-top: 2px; }
+.sacl-no { font-size: var(--fs-base); flex: none; padding-top: 2px; }
 .sacl-body { flex: 1; min-width: 0; }
-.sacl-text { color: var(--st-ink); font-size: 14.5px; margin: 0 0 12px; }
+.sacl-text { color: var(--st-ink); font-size: 14.5px; margin: 0 0 var(--sp-3); }
 .sacl-img {
   max-width: 100%;
   border-radius: 14px;
@@ -370,14 +370,14 @@ const saclSteps = [
 @media (max-width: 800px) {
   /* 移动端下载卡片：两列横向铺开（2×2），不再居中竖着叠满一页；
      卡片收紧，校验和与绿色免安装链接收起（桌面端保留） */
-  .plat-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
-  .plat-card { padding: 22px 12px 18px; }
+  .plat-grid { grid-template-columns: repeat(2, 1fr); gap: var(--sp-3); }
+  .plat-card { padding: 22px var(--sp-3) 18px; }
   .plat-card h2 { font-size: 17px; }
   .plat-desc { min-height: 0; font-size: 12.5px; }
   .plat-sha, .plat-link { display: none; }
-  .plat-badge { top: 10px; right: 10px; font-size: 10px; padding: 2px 8px; }
+  .plat-badge { top: 10px; right: 10px; font-size: 10px; padding: 2px var(--sp-2); }
   .dl-points { grid-template-columns: 1fr; gap: 0; }
-  .dl-points li { border-bottom: none; padding: 16px 0; }
+  .dl-points li { border-bottom: none; padding: var(--sp-4) 0; }
   .dl-points li:last-child { border-bottom: 1px solid var(--st-line); }
   .sacl-step { gap: 14px; }
 }

@@ -90,9 +90,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-2);
   width: 100%;
-  padding: 8px 12px;
+  padding: var(--sp-2) var(--sp-3);
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--btn-bg);
@@ -119,7 +119,7 @@ onUnmounted(() => {
   position: fixed;
   z-index: 4000;
   padding: 6px;
-  border-radius: 12px;
+  border-radius: var(--r-md);
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg-soft) 92%, transparent);
   backdrop-filter: blur(18px);
@@ -134,8 +134,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
   font-size: 13.5px;
   color: var(--text1);
   cursor: pointer;

@@ -147,31 +147,31 @@ onMounted(async () => {
 
 <style scoped>
 .follows-page { max-width: var(--content-wide); margin: 0 auto; padding: var(--page-pad-top) 18px 76px; box-sizing: border-box; }
-.fw-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-.fw-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px 4px; }
+.fw-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
+.fw-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
 .fw-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
 /* tab：单行不换行（横向可滑），选中只变底色/文字色，尺寸与未选中完全一致 */
-.fw-tabs { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
+.fw-tabs { display: flex; gap: var(--sp-2); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
 .fw-tabs::-webkit-scrollbar { display: none; }
 /* 切换条：暖纸扁平——未选中透明无边框，选中只变铜棕底色/文字色（仿主页 .tab，不做白卡片） */
 .fw-tab {
-  flex: 0 0 auto; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+  flex: 0 0 auto; padding: var(--sp-2) 18px; border-radius: 999px; cursor: pointer;
   border: none; background: transparent;
   color: var(--text2); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background .18s, color .18s;
 }
 .fw-tab.on { background: color-mix(in srgb, var(--brand-1) 14%, transparent); color: var(--brand-1); }
 /* 搜索框：暖纸扁平——透明底 + 细边框，不做白卡片 */
 .fw-search {
-  display: flex; align-items: center; gap: 8px;
-  padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
-  background: transparent; margin-bottom: 12px; transition: border-color .18s;
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3); border-radius: 10px; border: 1px solid var(--border);
+  background: transparent; margin-bottom: var(--sp-3); transition: border-color .18s;
 }
 .fw-search:focus-within { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .fw-search .app-ic { width: 14px; height: 14px; color: var(--text2); flex-shrink: 0; }
-.fw-search input { flex: 1; min-width: 0; border: none; background: none; outline: none; font-size: 13px; color: var(--text1); }
+.fw-search input { flex: 1; min-width: 0; border: none; background: none; outline: none; font-size: var(--fs-md); color: var(--text1); }
 .fw-search input::placeholder { color: var(--text2); }
-.fw-clear { border: none; background: none; color: var(--text2); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; }
-.fw-rec-hint { margin: 0 2px 12px; font-size: 12px; color: var(--text2); }
+.fw-clear { border: none; background: none; color: var(--text2); cursor: pointer; font-size: var(--fs-base); line-height: 1; padding: 2px var(--sp-1); }
+.fw-rec-hint { margin: 0 2px var(--sp-3); font-size: var(--fs-sm); color: var(--text2); }
 /* 列表行铺平（批次12-12）：不做白卡片墙，行直接铺暖纸底、行间细分隔线；行距收紧 */
 .fw-list { display: flex; flex-direction: column; }
 .fw-row {
@@ -191,7 +191,7 @@ onMounted(async () => {
 .fw-name { font-size: 14px; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fw-bio { font-size: 12.5px; color: var(--text2); line-height: 1.45; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fw-follow {
-  flex-shrink: 0; padding: 6px 16px; border-radius: 999px; cursor: pointer;
+  flex-shrink: 0; padding: 6px var(--sp-4); border-radius: 999px; cursor: pointer;
   border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
   font-size: 12.5px; font-weight: 600; transition: background .18s; white-space: nowrap;
 }
@@ -217,7 +217,7 @@ onMounted(async () => {
      注意：这段必须放在样式最后——.fw-list 基样式在文件前半段，同权重的媒体查询放前面会被基样式盖掉 ── */
 @media (min-width: 1440px) {
   .follows-page { max-width: 1120px; }
-  .fw-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .fw-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-8); }
 }
 @media (min-width: 1760px) {
   .follows-page { max-width: 1360px; }

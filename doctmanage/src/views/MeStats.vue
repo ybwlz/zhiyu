@@ -316,13 +316,13 @@ onUnmounted(() => {
 .st-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
 @media (min-width: 1440px) { .st-page { max-width: 1400px; } }
 @media (min-width: 1760px) { .st-page { max-width: 1640px; } }
-.st-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-.st-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px 4px; }
+.st-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
+.st-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
 .st-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
 
-.st-block { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.st-block { margin-bottom: var(--sp-4); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
 .st-block:last-child { border-bottom: none; }
-.st-h2 { margin: 0 0 8px 2px; font-size: 13px; font-weight: 700; color: var(--text2); letter-spacing: .5px; }
+.st-h2 { margin: 0 0 var(--sp-2) 2px; font-size: var(--fs-md); font-weight: 700; color: var(--text2); letter-spacing: .5px; }
 
 /* 数字组收拢：单格封顶 148px、左对齐聚拢，不再被 1640px 宽容器拉散成四列大空地；
    窄屏时 minmax(0,148px) 会自动缩到与 1fr 同宽，手机表现不变 */
@@ -345,9 +345,9 @@ onUnmounted(() => {
 .st-cell b { font-size: 19px; font-weight: 800; color: var(--text1); white-space: nowrap; }
 .st-cell span { font-size: 10.5px; color: var(--text2); text-align: center; }
 /* 对比涨跌：铜棕表示上升，灰色表示下降/持平；数字不换行 */
-.st-delta { font-style: normal; font-size: 11px; color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-delta { font-style: normal; font-size: var(--fs-xs); color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .st-delta.up { color: var(--brand-1); font-weight: 700; }
-.st-compare-hint { margin: 10px 2px 0; font-size: 11px; color: var(--text2); }
+.st-compare-hint { margin: 10px 2px 0; font-size: var(--fs-xs); color: var(--text2); }
 /* 阅读那一组是两列（用 class 定，不用 nth-of-type，前面插对比卡片也不错位）；单格同样封顶 148px 收拢 */
 .st-block.st-reading .st-grid { grid-template-columns: repeat(2, minmax(0, 148px)); }
 /* 阅读那一组是两列（上面 .st-reading 规则已定） */
@@ -356,7 +356,7 @@ onUnmounted(() => {
   position: relative;
   display: grid;
   grid-template-columns: repeat(15, 1fr);
-  gap: 4px;
+  gap: var(--sp-1);
   margin-top: 10px;
 }
 /* 悬停提示：深棕气泡，划过格子立刻出现（代替系统 title） */
@@ -365,32 +365,32 @@ onUnmounted(() => {
   transform: translate(-50%, -100%);
   background: rgba(43, 33, 24, .94);
   color: #f5efe2;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1;
   white-space: nowrap;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   pointer-events: none;
   box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
   z-index: 5;
 }
 .st-dot {
   aspect-ratio: 1;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: color-mix(in srgb, var(--border) 60%, transparent);
 }
 .st-dot.lv1 { background: color-mix(in srgb, var(--brand-1, #3b82f6) 28%, transparent); }
 .st-dot.lv2 { background: color-mix(in srgb, var(--brand-1, #3b82f6) 50%, transparent); }
 .st-dot.lv3 { background: color-mix(in srgb, var(--brand-1, #3b82f6) 72%, transparent); }
 .st-dot.lv4 { background: var(--brand-1, #3b82f6); }
-.st-heat-hint { margin: 10px 2px 0; font-size: 11px; color: var(--text2); }
+.st-heat-hint { margin: 10px 2px 0; font-size: var(--fs-xs); color: var(--text2); }
 .st-legend {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
-  margin-top: 8px;
-  font-size: 11px;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
   color: var(--text2);
 }
 .st-legend .st-dot { width: 12px; height: 12px; aspect-ratio: auto; }
@@ -415,18 +415,18 @@ onUnmounted(() => {
 .st-chart { width: 100%; }
 .st-chart-trend { height: 240px; }
 .st-chart-donut { height: 260px; }
-.st-charts-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; margin-top: 20px; }
+.st-charts-2col { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2) var(--sp-8); margin-top: 20px; }
 .st-chart-col { min-width: 0; }
 .st-chart-cap { margin: 2px 2px 0; font-size: 11.5px; color: var(--text2); text-align: center; }
 
 /* ── P1-2：基础断点 ── */
 @media (max-width: 900px) {
-  .st-page { padding-left: 12px; padding-right: 12px; }
-  .st-charts-2col { grid-template-columns: 1fr; gap: 16px; }
+  .st-page { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+  .st-charts-2col { grid-template-columns: 1fr; gap: var(--sp-4); }
 }
 @media (max-width: 480px) {
   .st-grid { gap: 6px; }
-  .st-cell { padding: 8px 2px; }
+  .st-cell { padding: var(--sp-2) 2px; }
   .st-cell b { font-size: 17px; }
   .st-heat { gap: 3px; }
   .st-chart-trend { height: 200px; }

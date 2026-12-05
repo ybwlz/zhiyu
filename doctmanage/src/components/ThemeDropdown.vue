@@ -96,7 +96,7 @@ onUnmounted(() => {
   border: 1px solid var(--border);
   background: var(--btn-bg);
   color: var(--text1);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
   cursor: pointer;
   transition: all .2s;
@@ -105,7 +105,7 @@ onUnmounted(() => {
   border-color: var(--btn-border-hover);
   background: var(--btn-bg-hover);
 }
-.kb-trigger-icon { font-size: 15px; line-height: 1; display: inline-flex; }
+.kb-trigger-icon { font-size: var(--fs-base); line-height: 1; display: inline-flex; }
 .kb-trigger-icon .app-ic { width: 15px; height: 15px; }
 .kb-trigger-caret {
   font-size: 10px;
@@ -119,8 +119,8 @@ onUnmounted(() => {
 .kb-theme-menu {
   position: fixed;
   width: 232px;
-  padding: 8px;
-  border-radius: 16px;
+  padding: var(--sp-2);
+  border-radius: var(--r-lg);
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg-soft) 90%, transparent);
   backdrop-filter: blur(22px);
@@ -129,14 +129,14 @@ onUnmounted(() => {
   z-index: 3000;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 .kb-theme-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-3);
   padding: 9px 10px;
-  border-radius: 12px;
+  border-radius: var(--r-md);
   cursor: pointer;
   transition: background .2s;
 }
@@ -208,7 +208,7 @@ onUnmounted(() => {
   position: absolute;
   right: 3px;
   bottom: 1px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-style: normal;
   line-height: 1;
   display: inline-flex;
@@ -223,7 +223,7 @@ onUnmounted(() => {
   min-width: 0;
 }
 .kb-theme-name { font-size: 14px; font-weight: 600; color: var(--text1); }
-.kb-theme-desc { font-size: 12px; color: var(--text2); }
+.kb-theme-desc { font-size: var(--fs-sm); color: var(--text2); }
 .kb-theme-check { color: var(--brand-1); font-weight: 700; font-size: 14px; }
 
 .kb-drop-enter-active, .kb-drop-leave-active { transition: opacity .22s ease, transform .22s ease; }

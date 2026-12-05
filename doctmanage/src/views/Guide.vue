@@ -184,14 +184,14 @@ const tips = [
 }
 .step-no .st-num { font-size: 14px; }
 /* 内容：树枝横线 + 卡片 */
-.step-content { flex: 1; display: flex; align-items: flex-start; gap: 16px; min-width: 0; }
+.step-content { flex: 1; display: flex; align-items: flex-start; gap: var(--sp-4); min-width: 0; }
 .step-branch {
   width: 34px; height: 2px; flex-shrink: 0; margin-top: 20px; border-radius: 2px;
   background: rgba(154, 106, 53, .35);
 }
 .step-body {
   flex: 1; min-width: 0;
-  padding: 24px 26px; border-radius: 18px;
+  padding: var(--sp-6) 26px; border-radius: 18px;
   background: var(--st-card); border: 1px solid var(--st-line);
   transition: transform .3s, border-color .3s;
 }
@@ -201,17 +201,17 @@ const tips = [
 }
 /* 滚动驱动动效：opacity/transform 由 JS 按视口位置连续设置（中间实、两侧淡出滑移） */
 .guide-step .step-content { will-change: transform, opacity; }
-.step-body h3 { font-family: var(--st-serif); font-size: 19px; margin: 0 0 8px; }
+.step-body h3 { font-family: var(--st-serif); font-size: 19px; margin: 0 0 var(--sp-2); }
 .step-body p { font-size: 14.5px; line-height: 1.8; color: var(--st-mute); margin: 0 0 14px; }
-.step-tags { display: flex; gap: 8px; flex-wrap: wrap; }
+.step-tags { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 
 /* 截图：真实产品截图，按原比例展示 */
 .step-shot { margin: 0 0 14px; }
-.step-shot img { display: block; width: 100%; border-radius: 12px; border: 1px solid var(--st-line); }
+.step-shot img { display: block; width: 100%; border-radius: var(--r-md); border: 1px solid var(--st-line); }
 
 /* 区块标题与进阶区 */
 .sec-title { font-family: var(--st-serif); font-size: 21px; margin: 0 0 20px; }
-.quick-start { margin-top: 8px; }
+.quick-start { margin-top: var(--sp-2); }
 .advanced { margin-top: 44px; }
 .adv-list { display: flex; flex-direction: column; gap: 14px; }
 .adv-row {
@@ -219,7 +219,7 @@ const tips = [
   background: var(--st-card); border: 1px solid var(--st-line);
 }
 .adv-row h3 { font-family: var(--st-serif); font-size: 17px; margin: 0 0 6px; }
-.adv-row p { font-size: 14px; line-height: 1.8; color: var(--st-mute); margin: 0 0 12px; }
+.adv-row p { font-size: 14px; line-height: 1.8; color: var(--st-mute); margin: 0 0 var(--sp-3); }
 
 .tips {
   margin-top: 36px;
@@ -229,8 +229,8 @@ const tips = [
   border: 1px solid var(--st-line);
 }
 .tips-title {
-  display: flex; align-items: center; gap: 8px;
-  margin: 0 0 14px; font-size: 16px; font-family: var(--st-serif);
+  display: flex; align-items: center; gap: var(--sp-2);
+  margin: 0 0 14px; font-size: var(--fs-lg); font-family: var(--st-serif);
 }
 .tips-title :deep(svg) { width: 18px; height: 18px; color: var(--st-copper); }
 .tips-list { margin: 0; padding: 0; list-style: none; }
@@ -241,13 +241,13 @@ const tips = [
 }
 .tips-list li:last-child { border-bottom: 1px solid var(--st-line); }
 
-.page-cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 56px 0 0; }
+.page-cta { display: flex; flex-wrap: wrap; gap: var(--sp-3); justify-content: center; padding: 56px 0 0; }
 
 @media (max-width: 720px) {
   .guide-list::before { left: 15px; }
   .step-no { width: 32px; height: 32px; }
-  .step-no .st-num { font-size: 12px; }
-  .step-branch { width: 18px; margin-top: 16px; }
+  .step-no .st-num { font-size: var(--fs-sm); }
+  .step-branch { width: 18px; margin-top: var(--sp-4); }
   .step-body { padding: 20px 18px; }
 }
 </style>

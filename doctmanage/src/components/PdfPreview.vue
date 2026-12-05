@@ -233,12 +233,12 @@ onBeforeUnmount(() => {
   font-family: var(--font-body, inherit);
 }
 .pv-head {
-  flex-shrink: 0; display: flex; align-items: center; gap: 12px;
-  padding: 10px 16px; border-bottom: 1px solid var(--hairline, var(--border));
+  flex-shrink: 0; display: flex; align-items: center; gap: var(--sp-3);
+  padding: 10px var(--sp-4); border-bottom: 1px solid var(--hairline, var(--border));
   background: var(--surface, #fffdf6);
 }
 .pv-title {
-  font-family: var(--font-display, serif); font-size: 15px; font-weight: 700;
+  font-family: var(--font-display, serif); font-size: var(--fs-base); font-weight: 700;
   color: var(--text1); display: inline-flex; align-items: center; gap: 6px;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -246,9 +246,9 @@ onBeforeUnmount(() => {
 .pv-meta { font-size: 12.5px; color: var(--text2); white-space: nowrap; }
 .pv-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .pv-btn {
-  width: 30px; height: 30px; border-radius: 8px; cursor: pointer;
+  width: 30px; height: 30px; border-radius: var(--r-sm); cursor: pointer;
   border: 1px solid var(--border); background: transparent; color: var(--text1);
-  font-size: 16px; line-height: 1;
+  font-size: var(--fs-lg); line-height: 1;
 }
 .pv-btn:disabled { opacity: .4; cursor: default; }
 .pv-btn:hover:not(:disabled) { border-color: var(--brand-1); color: var(--brand-1); }
@@ -258,17 +258,17 @@ onBeforeUnmount(() => {
   background: transparent; color: var(--text1); font-size: 14px; cursor: pointer;
 }
 .pv-close:hover { border-color: var(--brand-1); color: var(--brand-1); }
-.pv-body { flex: 1; overflow-y: auto; padding: 16px; }
+.pv-body { flex: 1; overflow-y: auto; padding: var(--sp-4); }
 .pv-pages { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .pv-page {
-  background: #fff; border-radius: 6px; padding: 14px 12px 8px;
+  background: #fff; border-radius: 6px; padding: 14px var(--sp-3) var(--sp-2);
   box-shadow: 0 2px 14px rgba(90, 60, 20, .12);
   max-width: 100%;
 }
-.pv-page-no { font-size: 11.5px; color: var(--text2); margin-bottom: 8px; text-align: center; }
+.pv-page-no { font-size: 11.5px; color: var(--text2); margin-bottom: var(--sp-2); text-align: center; }
 .pv-page canvas { display: block; max-width: 100%; height: auto; }
 .pv-state { text-align: center; padding: 22vh 20px 0; }
-.pv-state-t { font-family: var(--font-display, serif); font-size: 18px; font-weight: 700; color: var(--text1); margin: 0 0 8px; }
+.pv-state-t { font-family: var(--font-display, serif); font-size: 18px; font-weight: 700; color: var(--text1); margin: 0 0 var(--sp-2); }
 .pv-state-d { font-size: 13.5px; color: var(--text2); margin: 0; }
 .pv-retry {
   margin-top: 18px; padding: 9px 22px; border-radius: 999px; cursor: pointer;
@@ -277,9 +277,9 @@ onBeforeUnmount(() => {
 }
 .pv-retry:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 @media (max-width: 640px) {
-  .pv-head { gap: 8px; padding: 8px 10px; }
+  .pv-head { gap: var(--sp-2); padding: var(--sp-2) 10px; }
   .pv-meta { display: none; }
-  .pv-body { padding: 10px 8px; }
-  .pv-page { padding: 8px 6px 6px; }
+  .pv-body { padding: 10px var(--sp-2); }
+  .pv-page { padding: var(--sp-2) 6px 6px; }
 }
 </style>

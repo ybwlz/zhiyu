@@ -132,7 +132,7 @@ const go = (p) => router.push(p)
   top: 0;
   bottom: 0;
   overflow-y: auto;
-  padding: 28px 16px 20px;
+  padding: 28px var(--sp-4) 20px;
   border-right: 1px solid var(--side-border, var(--border));
   background: var(--side-bg, var(--bg-soft));
   z-index: 50;
@@ -143,7 +143,7 @@ const go = (p) => router.push(p)
 .as-brand {
   flex: 1; min-width: 0;
   border: none; background: transparent; cursor: pointer;
-  display: flex; align-items: flex-start; gap: 12px;
+  display: flex; align-items: flex-start; gap: var(--sp-3);
   text-align: left; padding: 0;
 }
 /* 品牌行右侧汉堡：开我的菜单；图标轨模式（768–900px）隐藏，只留 logo 图标 */
@@ -155,7 +155,7 @@ const go = (p) => router.push(p)
 }
 .as-menu-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .as-menu-btn .app-ic { width: 18px; height: 18px; }
-.as-brand-ic { color: var(--brand-1); display: inline-flex; padding-top: 4px; }
+.as-brand-ic { color: var(--brand-1); display: inline-flex; padding-top: var(--sp-1); }
 .as-brand-ic .app-ic { width: 30px; height: 30px; }
 .as-brand-text { display: flex; flex-direction: column; gap: 2px; }
 .as-logo {
@@ -164,15 +164,15 @@ const go = (p) => router.push(p)
   font-family: var(--font-display);
 }
 .as-sub {
-  font-size: 11px; letter-spacing: .42em; color: var(--text2);
+  font-size: var(--fs-xs); letter-spacing: .42em; color: var(--text2);
   font-family: var(--font-display);
 }
 .as-nav { display: flex; flex-direction: column; flex: 1; }
 .as-item {
-  display: flex; align-items: center; gap: 12px;
-  padding: 11px 14px; border-radius: 12px;
-  color: var(--text2); font-size: 15px; text-decoration: none;
-  line-height: 1.4; margin-bottom: 4px;
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: 11px 14px; border-radius: var(--r-md);
+  color: var(--text2); font-size: var(--fs-base); text-decoration: none;
+  line-height: 1.4; margin-bottom: var(--sp-1);
 }
 .as-item:hover { background: color-mix(in srgb, var(--text2) 8%, transparent); color: var(--text1); }
 .as-item.on {
@@ -181,7 +181,7 @@ const go = (p) => router.push(p)
 }
 .as-ic { width: 20px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: inherit; }
 .as-ic .app-ic { width: 18px; height: 18px; }
-.as-foot { border-top: 1px solid var(--side-border, var(--border)); padding-top: 10px; margin-top: 8px; }
+.as-foot { border-top: 1px solid var(--side-border, var(--border)); padding-top: 10px; margin-top: var(--sp-2); }
 .as-foot .as-item { margin-bottom: 0; }
 /* ── 图标轨悬浮提示：暖纸气泡，淡入 + 从左滑入，无延迟（鼠标一到就显示） ── */
 .as-tip {
@@ -189,13 +189,13 @@ const go = (p) => router.push(p)
   left: 76px;
   z-index: 80;
   transform: translateY(-50%) translateX(-6px);
-  padding: 7px 12px;
+  padding: 7px var(--sp-3);
   border-radius: 10px;
   background: var(--bg-soft);
   color: var(--text1);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-1);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.4;
   white-space: nowrap;
   opacity: 0;
@@ -207,13 +207,13 @@ const go = (p) => router.push(p)
 /* ── P1-26 平板断点带：横竖屏都保留侧栏，导航形态不随旋转互换 ── */
 /* 平板横屏 901–1100px：侧栏收窄到 200px */
 @media (min-width: 901px) and (max-width: 1100px) {
-  .as-side { width: 200px; padding: 24px 12px 16px; }
+  .as-side { width: 200px; padding: var(--sp-6) var(--sp-3) var(--sp-4); }
   .as-main { margin-left: 200px; }
 }
 /* 平板竖屏 768–900px：侧栏折叠为 64px 图标轨（只留图标，文字隐藏，hover 显示标题）；
    ≤767px 不挂 AppShell（走手机底栏），所以这里下限 768px，不会误伤手机。 */
 @media (min-width: 768px) and (max-width: 900px) {
-  .as-side { width: 64px; padding: 20px 8px 16px; }
+  .as-side { width: 64px; padding: 20px var(--sp-2) var(--sp-4); }
   .as-brand-row { padding: 0 0 20px; justify-content: center; }
   .as-menu-btn { display: none; }
   .as-brand { padding: 0; justify-content: center; }

@@ -46,7 +46,7 @@ function coverUrl(u) {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 8px 7px 7px;
+  padding: var(--sp-2) 7px 7px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
 }
 .book-cover::before {
@@ -65,7 +65,7 @@ function coverUrl(u) {
   object-fit: cover;
 }
 .size-sm { width: 42px; height: 56px; }
-.size-lg { width: 76px; height: 102px; padding: 12px 10px 10px; }
+.size-lg { width: 76px; height: 102px; padding: var(--sp-3) 10px 10px; }
 .bc-title {
   font-family: var(--font-display);
   font-weight: 700;

@@ -30,7 +30,7 @@ defineEmits(['cta', 'cta-secondary'])
 </script>
 
 <style scoped>
-.empty-state { text-align: center; padding: 44px 16px; }
+.empty-state { text-align: center; padding: 44px var(--sp-4); }
 .es-ico {
   display: inline-flex;
   width: 64px;
@@ -44,8 +44,8 @@ defineEmits(['cta', 'cta-secondary'])
 }
 .es-ico .app-ic { width: 30px; height: 30px; }
 .es-title { margin: 0 0 6px; font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--text1); }
-.es-text { margin: 0; font-size: 13px; color: var(--text2); line-height: 1.7; }
-.es-hint { margin: 6px 0 0; font-size: 12px; color: var(--text2); opacity: .8; line-height: 1.7; }
+.es-text { margin: 0; font-size: var(--fs-md); color: var(--text2); line-height: 1.7; }
+.es-hint { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--text2); opacity: .8; line-height: 1.7; }
 .es-acts { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
 .es-cta {
   border: none;

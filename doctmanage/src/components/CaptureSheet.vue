@@ -181,8 +181,8 @@ async function onPick(e) {
   max-width: calc(100vw - 40px);
   box-sizing: border-box;
   background: var(--bg-soft, #fff);
-  border-radius: 16px;
-  padding: 16px 18px 20px;
+  border-radius: var(--r-lg);
+  padding: var(--sp-4) 18px 20px;
   border: 1px solid var(--border);
   box-shadow: 0 24px 64px rgba(60, 42, 20, .28);
 }
@@ -190,23 +190,23 @@ async function onPick(e) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 2px 12px;
+  padding: var(--sp-1) 2px var(--sp-3);
   font-size: 14px;
   font-weight: 800;
   color: var(--text1);
 }
 .cs-close {
   border: none; background: transparent;
-  color: var(--text2); font-size: 15px; cursor: pointer;
+  color: var(--text2); font-size: var(--fs-base); cursor: pointer;
 }
 
 .cs-item {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 13px 12px;
-  margin-bottom: 8px;
+  gap: var(--sp-3);
+  padding: 13px var(--sp-3);
+  margin-bottom: var(--sp-2);
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--bg-1, #fff);
@@ -228,20 +228,20 @@ async function onPick(e) {
   color: var(--text2);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 2px 8px;
+  padding: 2px var(--sp-2);
 }
 .cs-err {
   margin: 6px 2px 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--danger, #e5484d);
 }
 .cs-file { display: none; }
 
 /* 链接 / 文字采集行（桌面弹窗专属）：输入框 + 粘贴 + 铜棕存成笔记按钮 */
-.cs-link-row { display: flex; gap: 8px; margin: 4px 0 8px; }
+.cs-link-row { display: flex; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-2); }
 .cs-link-input {
   flex: 1; min-width: 0;
-  padding: 10px 12px;
+  padding: 10px var(--sp-3);
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-1, #fff);
@@ -258,18 +258,18 @@ async function onPick(e) {
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--fs-md);
   cursor: pointer;
 }
 .cs-link-paste:hover { color: var(--text1); border-color: var(--text1); }
 .cs-link-go {
   flex-shrink: 0;
-  padding: 0 16px;
+  padding: 0 var(--sp-4);
   border-radius: 10px;
   border: none;
   background: var(--brand-1);
   color: #fff;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -288,8 +288,8 @@ async function onPick(e) {
   .cs-sheet {
     width: 100%;
     max-width: none;
-    border-radius: 20px 20px 0 0;
-    padding: 12px 14px calc(20px + env(safe-area-inset-bottom, 0));
+    border-radius: var(--r-xl) 20px 0 0;
+    padding: var(--sp-3) 14px calc(20px + env(safe-area-inset-bottom, 0));
     border: none;
     border-top: 1px solid var(--border);
     box-shadow: none;

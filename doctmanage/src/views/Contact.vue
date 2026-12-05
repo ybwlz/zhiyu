@@ -143,12 +143,12 @@ const copyEmail = async () => {
   flex-direction: column;
   gap: 20px;
 }
-.form-foot { display: flex; flex-direction: column; gap: 16px; }
+.form-foot { display: flex; flex-direction: column; gap: var(--sp-4); }
 .hint { margin: 0; font-size: 12.5px; color: var(--st-mute); line-height: 1.7; }
 .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 .toast {
-  margin-top: 16px;
-  padding: 13px 16px;
+  margin-top: var(--sp-4);
+  padding: 13px var(--sp-4);
   border-radius: 14px;
   background: rgba(154, 106, 53, .1);
   border: 1px solid rgba(154, 106, 53, .3);
@@ -158,17 +158,17 @@ const copyEmail = async () => {
 }
 
 /* 提交确认：分类/邮箱/时间 + 跟进说明（暂无系统工单号，见正文说明） */
-.submit-done { margin-top: 16px; padding: 24px 26px; }
+.submit-done { margin-top: var(--sp-4); padding: var(--sp-6) 26px; }
 .done-title {
-  display: flex; align-items: center; gap: 8px;
-  margin: 0 0 16px; font-size: 17px; font-family: var(--st-serif);
+  display: flex; align-items: center; gap: var(--sp-2);
+  margin: 0 0 var(--sp-4); font-size: 17px; font-family: var(--st-serif);
 }
 .done-title :deep(svg) { width: 19px; height: 19px; color: var(--st-copper); }
-.done-rows { margin: 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
-.done-rows > div { display: flex; gap: 12px; font-size: 14px; }
+.done-rows { margin: 0 0 14px; display: flex; flex-direction: column; gap: var(--sp-2); }
+.done-rows > div { display: flex; gap: var(--sp-3); font-size: 14px; }
 .done-rows dt { color: var(--st-mute); flex-shrink: 0; }
 .done-rows dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
-.done-note { margin: 0 0 16px; font-size: 13.5px; color: var(--st-mute); line-height: 1.8; }
+.done-note { margin: 0 0 var(--sp-4); font-size: 13.5px; color: var(--st-mute); line-height: 1.8; }
 
 .contact-aside { margin-top: 64px; }
 .aside-list { margin: 0; padding: 0; }
@@ -176,15 +176,15 @@ const copyEmail = async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--sp-4);
   padding: 18px 6px;
   border-top: 1px solid var(--st-line);
   text-decoration: none;
   color: var(--st-ink);
 }
 .aside-list .aside-row:last-child { border-bottom: 1px solid var(--st-line); }
-.aside-row b { display: block; font-size: 16px; font-weight: 700; margin-bottom: 3px; transition: color .2s ease; }
-.aside-row span span { display: block; font-size: 13px; color: var(--st-mute); }
+.aside-row b { display: block; font-size: var(--fs-lg); font-weight: 700; margin-bottom: 3px; transition: color .2s ease; }
+.aside-row span span { display: block; font-size: var(--fs-md); color: var(--st-mute); }
 .aside-arrow { width: 17px !important; height: 17px !important; color: var(--st-copper); opacity: .45; transition: opacity .2s ease, transform .2s ease; }
 .aside-row:hover b { color: var(--st-copper); }
 .aside-row:hover .aside-arrow { opacity: 1; transform: translateX(3px); }

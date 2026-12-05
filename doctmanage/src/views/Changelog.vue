@@ -780,15 +780,15 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
 .cl-subscribe {
   margin-top: 22px;
   padding: 18px 20px;
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   border: 1px solid var(--st-line);
   background: var(--st-card);
   display: flex; flex-direction: column; gap: 14px;
   text-align: left;
 }
-.sub-info { display: flex; gap: 12px; align-items: flex-start; }
+.sub-info { display: flex; gap: var(--sp-3); align-items: flex-start; }
 .sub-icon { width: 20px; height: 20px; color: var(--st-copper); flex-shrink: 0; margin-top: 2px; }
-.sub-title { margin: 0 0 4px; font-size: 15px; font-weight: 700; font-family: var(--st-serif); }
+.sub-title { margin: 0 0 var(--sp-1); font-size: var(--fs-base); font-weight: 700; font-family: var(--st-serif); }
 .sub-desc { margin: 0; font-size: 13.5px; color: var(--st-mute); line-height: 1.7; }
 .sub-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .sub-actions .st-btn { display: inline-flex; align-items: center; gap: 6px; }
@@ -802,7 +802,7 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
 .tl-item {
   display: grid;
   grid-template-columns: 118px minmax(0, 1fr);
-  gap: 0 8px;
+  gap: 0 var(--sp-2);
   position: relative;
   padding-bottom: 36px;
 }
@@ -832,7 +832,7 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
   padding: 0;
   cursor: pointer;
   font-family: var(--st-serif);
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--st-mute);
   font-variant-numeric: tabular-nums;
@@ -851,7 +851,7 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
 }
 .tl-date {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--st-mute);
   font-variant-numeric: tabular-nums;
 }
@@ -910,25 +910,25 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
 }
 .detail-head {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; flex-wrap: wrap;
+  gap: var(--sp-3); flex-wrap: wrap;
 }
 .detail-version {
   font-family: var(--st-serif);
-  font-size: 24px; font-weight: 700; margin: 0;
+  font-size: var(--fs-xxl); font-weight: 700; margin: 0;
   display: flex; align-items: center; gap: 10px;
 }
-.detail-date { font-size: 13px; color: var(--st-mute); font-variant-numeric: tabular-nums; }
+.detail-date { font-size: var(--fs-md); color: var(--st-mute); font-variant-numeric: tabular-nums; }
 .detail-summary {
   color: var(--st-mute); line-height: 1.8;
-  margin: 14px 0 24px; padding-bottom: 18px;
+  margin: 14px 0 var(--sp-6); padding-bottom: 18px;
   border-bottom: 1px solid var(--st-line);
 }
 
-.detail-section { margin-bottom: 24px; }
+.detail-section { margin-bottom: var(--sp-6); }
 .detail-section:last-child { margin-bottom: 0; }
-.section-title { margin: 0 0 12px; }
+.section-title { margin: 0 0 var(--sp-3); }
 .section-badge {
-  font-size: 12px; font-weight: 700; letter-spacing: 1px;
+  font-size: var(--fs-sm); font-weight: 700; letter-spacing: 1px;
   padding: 5px 13px; border-radius: 999px;
 }
 .badge-feat, .badge-new {
@@ -948,7 +948,7 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
 }
 
 .section-item {
-  display: flex; gap: 16px; padding: 12px 14px;
+  display: flex; gap: var(--sp-4); padding: var(--sp-3) 14px;
   border-radius: 14px;
   transition: background .2s;
   min-width: 0;
@@ -956,12 +956,12 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
 .section-item:hover { background: var(--st-bg-soft); }
 .item-no {
   font-family: var(--st-serif);
-  font-size: 13px; font-weight: 700; color: var(--st-copper);
+  font-size: var(--fs-md); font-weight: 700; color: var(--st-copper);
   padding-top: 3px; flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 .item-body { min-width: 0; flex: 1; }
-.item-body h4 { font-size: 15px; margin: 0 0 5px; }
+.item-body h4 { font-size: var(--fs-base); margin: 0 0 5px; }
 .item-body p {
   font-size: 13.5px; color: var(--st-mute); margin: 0; line-height: 1.7;
   overflow-wrap: break-word; word-break: break-word;
@@ -973,14 +973,14 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
     padding-bottom: 28px;
   }
   .tl-item:not(.last)::before { left: 72px; top: 26px; }
-  .tl-meta { padding: 16px 10px 0 0; }
-  .tl-ver { font-size: 13px; }
-  .tl-date { font-size: 11px; }
+  .tl-meta { padding: var(--sp-4) 10px 0 0; }
+  .tl-ver { font-size: var(--fs-md); }
+  .tl-date { font-size: var(--fs-xs); }
   .tl-dot { top: 18px; left: -6px; width: 12px; height: 12px; }
   .tl-connector { top: 23px; width: 14px; left: 6px; }
   .tl-body { padding-left: 20px; }
-  .detail-card { padding: 20px 16px; border-radius: 16px; }
-  .detail-version { font-size: 20px; }
+  .detail-card { padding: 20px var(--sp-4); border-radius: var(--r-lg); }
+  .detail-version { font-size: var(--fs-xl); }
   .section-item { gap: 10px; padding: 10px 10px; }
 }
 </style>

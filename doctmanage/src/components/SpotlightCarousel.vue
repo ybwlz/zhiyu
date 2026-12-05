@@ -147,7 +147,7 @@ const onCard = (i) => {
   padding: 0 var(--layout-padding);
 }
 .section-kicker {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   letter-spacing: 3px;
   text-transform: uppercase;
   color: var(--brand-1);
@@ -158,7 +158,7 @@ const onCard = (i) => {
   font-size: clamp(28px, 3.6vw, 44px);
   font-weight: 800;
   line-height: 1.12;
-  margin: 0 0 12px;
+  margin: 0 0 var(--sp-3);
 }
 .grad {
   background: var(--kb-grad);
@@ -170,7 +170,7 @@ const onCard = (i) => {
 }
 .section-desc {
   color: var(--text2);
-  font-size: 15px;
+  font-size: var(--fs-base);
   margin: 0 0 30px;
 }
 
@@ -215,11 +215,11 @@ const onCard = (i) => {
 }
 .spot-type {
   align-self: flex-start;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--c1);
   background: color-mix(in srgb, var(--c1) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--c1) 35%, transparent);
-  padding: 4px 12px;
+  padding: var(--sp-1) var(--sp-3);
   border-radius: 999px;
 }
 .spot-emoji {
@@ -237,7 +237,7 @@ const onCard = (i) => {
 .spot-title {
   font-size: 22px;
   font-weight: 700;
-  margin: 34px 0 12px;
+  margin: 34px 0 var(--sp-3);
   color: var(--text1);
 }
 .spot-desc {
@@ -280,7 +280,7 @@ const onCard = (i) => {
 .spot-dots {
   display: flex;
   justify-content: center;
-  gap: 8px;
+  gap: var(--sp-2);
   margin-top: 18px;
 }
 .spot-dot {

@@ -70,6 +70,45 @@
   --code-typ: #0550ae;
   --code-attr: #953800;
   --code-meta: #57606a;
+
+  /* ── 标尺：圆角 / 字号 / 间距（docs/02 §3，主题无关，只定义一次）──
+     规则：组件与页面里不再写 `border-radius: 18px`、`font-size: 12.5px`、
+     `padding: 13px` 这类字面量，一律引用这里。
+     加档位比改十处用法更危险——要加先走 review。 */
+  --r-xs: 4px;      /* 标签、细条 */
+  --r-sm: 8px;      /* 小按钮、chip */
+  --r-md: 12px;     /* 输入框、图标胶囊（= 旧 --radius） */
+  --r-lg: 16px;     /* 卡片内层、代码块 */
+  --r-xl: 20px;     /* 卡片 */
+  --r-panel: 28px;  /* 浮层、底部面板 */
+
+  --fs-xs: 11px;    /* 极小标注 */
+  --fs-sm: 12px;    /* 辅助文字（下限，不再往下走） */
+  --fs-md: 13px;    /* 次要（列表右侧值、组标题） */
+  --fs-base: 15px;  /* 正文（与 Flutter 端统一为 15） */
+  --fs-lg: 16px;    /* 强调 */
+  --fs-xl: 20px;    /* 小标题 */
+  --fs-xxl: 24px;   /* 页标题 */
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* ── 语义槽（docs/02 §4）──
+     命名铁律：`--on-xxx` 永远是「xxx 那一层上面该用的前景色」。
+     只要坚持「底用 xxx，字用 on-xxx」，就不可能配错。
+     ⚠️ 新增槽必须在 html.dark 与四套主题块里同时给值，否则切主题就是新的一处配对错误。 */
+  --text3: rgba(96, 80, 60, .48);      /* onPageTertiary：提示、占位 */
+  --sheet: #fffdf6;                     /* 浮层底 */
+  --on-sheet: rgba(46, 38, 28, .92);    /* 浮层一级字 */
+  --on-sheet-2: rgba(96, 80, 60, .68);  /* 浮层次要字 */
+  --hover: rgba(46, 38, 28, .045);      /* 悬停态底 */
+  --selected: rgba(154, 106, 53, .16);  /* 选中态底 */
+  --disabled: rgba(46, 38, 28, .28);    /* 禁用态字 */
+  --divider: rgba(96, 74, 44, .10);     /* 分隔线（比 --border 更轻） */
 }
 
 html.dark {
@@ -101,6 +140,16 @@ html.dark {
   --switch-track-hover: var(--btn-bg-hover);
 
   --overlay-bg: rgba(0, 0, 0, .65);
+
+  /* 语义槽（与 :root 同键，深色派生） */
+  --text3: rgba(235, 235, 245, .48);
+  --sheet: #1b1e24;
+  --on-sheet: rgba(235, 235, 245, .88);
+  --on-sheet-2: rgba(235, 235, 245, .64);
+  --hover: rgba(255, 255, 255, .06);
+  --selected: rgba(168, 177, 255, .20);
+  --disabled: rgba(235, 235, 245, .28);
+  --divider: rgba(235, 235, 245, .08);
 
   /* 代码高亮配色（深色：亮色系） */
   --code-kw: #ff7b72;
@@ -175,6 +224,16 @@ html[data-theme="starlight"] {
 
   --overlay-bg: rgba(0, 0, 0, .68);
 
+  /* 语义槽（星空：亮字压在深底上） */
+  --text3: rgba(158, 169, 199, .52);
+  --sheet: #101728;
+  --on-sheet: rgba(233, 237, 247, .92);
+  --on-sheet-2: rgba(158, 169, 199, .72);
+  --hover: rgba(255, 255, 255, .07);
+  --selected: rgba(0, 198, 255, .20);
+  --disabled: rgba(233, 237, 247, .30);
+  --divider: rgba(233, 237, 247, .08);
+
   /* 代码高亮配色（星空：亮色系） */
   --code-kw: #ff7b72;
   --code-str: #7ee787;
@@ -216,6 +275,16 @@ html[data-theme="sky"] {
   --switch-track-hover: var(--btn-bg-hover);
 
   --overlay-bg: rgba(28, 43, 58, .42);
+
+  /* 语义槽（蓝天：白卡蓝底） */
+  --text3: rgba(90, 94, 102, .52);
+  --sheet: #ffffff;
+  --on-sheet: rgba(28, 43, 58, .92);
+  --on-sheet-2: rgba(28, 43, 58, .62);
+  --hover: rgba(28, 43, 58, .045);
+  --selected: rgba(14, 165, 233, .16);
+  --disabled: rgba(28, 43, 58, .28);
+  --divider: rgba(28, 43, 58, .08);
 }
 
 /* ── 主题三：纯色简约 Minimal（浅色） ────────────────────────── */
@@ -248,6 +317,16 @@ html[data-theme="minimal"] {
   --switch-track-hover: var(--btn-bg-hover);
 
   --overlay-bg: rgba(0, 0, 0, .4);
+
+  /* 语义槽（简约：纯白卡 + 中性灰字） */
+  --text3: rgba(90, 94, 102, .52);
+  --sheet: #ffffff;
+  --on-sheet: rgba(23, 24, 26, .92);
+  --on-sheet-2: rgba(90, 94, 102, .62);
+  --hover: rgba(0, 0, 0, .04);
+  --selected: rgba(59, 130, 246, .14);
+  --disabled: rgba(23, 24, 26, .26);
+  --divider: rgba(0, 0, 0, .07);
 }
 
 /* ── 主题四：暖纸 Paper（浅色，应用层默认） ────────────────────
@@ -294,6 +373,16 @@ html[data-theme="paper"] {
   --switch-track-hover: var(--btn-bg-hover);
 
   --overlay-bg: rgba(46, 38, 28, .42);
+
+  /* 语义槽（暖纸：与 :root 同值，显式写出以便主题块自洽） */
+  --text3: rgba(96, 80, 60, .48);
+  --sheet: #fffdf6;
+  --on-sheet: rgba(46, 38, 28, .92);
+  --on-sheet-2: rgba(96, 80, 60, .68);
+  --hover: rgba(46, 38, 28, .045);
+  --selected: rgba(154, 106, 53, .16);
+  --disabled: rgba(46, 38, 28, .28);
+  --divider: rgba(96, 74, 44, .10);
 }
 /* 平板/触屏：点击按钮/链接时不闪浏览器默认高亮（保留各组件自定义 hover/active 反馈） */
 button, a, [role='button'] { -webkit-tap-highlight-color: transparent; }

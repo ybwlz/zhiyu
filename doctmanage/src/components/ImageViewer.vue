@@ -52,9 +52,9 @@ export default {
 .iv-close {
   position: fixed; top: 18px; right: 22px;
   width: 40px; height: 40px; border-radius: 50%; border: none;
-  background: rgba(255, 255, 255, .14); color: #fff; font-size: 16px;
+  background: rgba(255, 255, 255, .14); color: #fff; font-size: var(--fs-lg);
   cursor: pointer; transition: background .15s;
 }
 .iv-close:hover { background: rgba(255, 255, 255, .3); }
-.iv-hint { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); font-size: 12px; color: rgba(255,255,255,.55); }
+.iv-hint { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); font-size: var(--fs-sm); color: rgba(255,255,255,.55); }
 </style>

@@ -226,10 +226,10 @@ onMounted(async () => {
    汉堡菜单在桌面是死代码（NavBar 自身 @media 900px 以下才显示，桌面最小 1080px 永远到不了），
    这里不重复隐藏它，删它属于 NavBar.vue 的后续清理。 */
 @media (min-width: 940px) and (max-width: 1100px) {
-  .kb-navbar .nav-inner { gap: 12px; }
+  .kb-navbar .nav-inner { gap: var(--sp-3); }
   .kb-navbar .nav-links { overflow-x: auto; scrollbar-width: none; }
   .kb-navbar .nav-links::-webkit-scrollbar { display: none; }
-  .kb-navbar .nav-link { padding-left: 8px; padding-right: 8px; font-size: 13px; }
+  .kb-navbar .nav-link { padding-left: var(--sp-2); padding-right: var(--sp-2); font-size: var(--fs-md); }
   .kb-navbar .nav-link.active::after { left: 8px; right: 8px; }
 }
 /* 卸载确认弹窗（覆盖层，桌面版卸载模式，与安装器卸载页同款：胶囊按钮） */
@@ -246,7 +246,7 @@ onMounted(async () => {
 .uninstall-modal {
   background: var(--bg-1);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   width: 400px;
   max-width: 92vw;
   box-shadow: 0 24px 64px rgba(0, 0, 0, .4);
@@ -260,7 +260,7 @@ html[data-theme="minimal"] .uninstall-modal { background: #ffffff; }
   align-items: center;
   justify-content: space-between;
   padding: 18px 20px 0;
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 800;
   color: var(--text1);
 }
@@ -270,12 +270,12 @@ html[data-theme="minimal"] .uninstall-modal { background: #ffffff; }
   color: var(--text2);
   font-size: 14px;
   cursor: pointer;
-  padding: 4px 6px;
+  padding: var(--sp-1) 6px;
   border-radius: 6px;
 }
 .um-close:hover { background: rgba(255,255,255,.08); color: var(--text1); }
-.um-body { padding: 12px 20px 4px; font-size: 13.5px; color: var(--text2); line-height: 1.7; }
-.um-foot { display: flex; justify-content: flex-end; gap: 12px; padding: 16px 20px 18px; }
+.um-body { padding: var(--sp-3) 20px var(--sp-1); font-size: 13.5px; color: var(--text2); line-height: 1.7; }
+.um-foot { display: flex; justify-content: flex-end; gap: var(--sp-3); padding: var(--sp-4) 20px 18px; }
 /* 与安装器一致的胶囊按钮 */
 .um-btn {
   padding: 10px 26px;
@@ -297,7 +297,7 @@ html[data-theme="minimal"] .uninstall-modal { background: #ffffff; }
 .um-btn.danger:hover { background: rgba(239, 68, 68, .28); }
 .um-bar { height: 14px; border-radius: 7px; background: rgba(255,255,255,.08); border: 1px solid var(--glass-border); overflow: hidden; margin: 14px 0 10px; }
 .um-fill { height: 100%; border-radius: 7px; background: linear-gradient(135deg, #3b82f6, #2563eb); transition: width .25s; }
-.um-msg { font-size: 13px; color: var(--text2); margin: 0; }
+.um-msg { font-size: var(--fs-md); color: var(--text2); margin: 0; }
 
 /* 沉浸式阅读：隐藏全局导航 */
 body.immersive .kb-navbar {
@@ -361,8 +361,8 @@ body.immersive {
 
 /* 手绘删除确认弹窗（DoodleBall） */
 .el-message-box.zhy-doodle-confirm {
-  border-radius: 16px;
-  padding: 24px;
+  border-radius: var(--r-lg);
+  padding: var(--sp-6);
   width: 390px;
   border: 1px solid var(--border);
   background: var(--bg-soft);
@@ -374,7 +374,7 @@ body.immersive {
   color: var(--text1);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
 }
 /* 涂鸦删除确认框：标题前的 emoji 已去掉（CSS 伪元素放不进 AppIcon，标题本身足够） */
 .zhy-doodle-confirm .el-message-box__title::before { content: none; }
@@ -382,7 +382,7 @@ body.immersive {
   color: var(--text2);
   font-size: 13.5px;
   line-height: 1.75;
-  margin-top: 8px;
+  margin-top: var(--sp-2);
 }
 .zhy-doodle-confirm .el-message-box__btns {
   margin-top: 20px;
@@ -394,13 +394,13 @@ body.immersive {
   background: linear-gradient(120deg, #ef4444, #dc2626);
   border: none;
   border-radius: 999px;
-  padding: 9px 24px;
+  padding: 9px var(--sp-6);
   font-weight: 600;
 }
 .zhy-doodle-confirm .el-message-box__btns .el-button--primary:hover { filter: brightness(1.1); }
 .zhy-doodle-confirm .el-message-box__btns .el-button--default {
   border-radius: 999px;
-  padding: 9px 24px;
+  padding: 9px var(--sp-6);
   border: 1px solid var(--border);
   background: var(--btn-bg);
   color: var(--text2);

@@ -258,17 +258,17 @@ onBeforeUnmount(() => {
 <style scoped>
 .ink-page { width: 100%; max-width: 794px; margin: 0 auto; }
 .ink-toolbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  padding: 8px 10px; margin-bottom: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) 10px; margin-bottom: 10px;
   background: var(--btn-bg, #fff); border: 1px solid var(--border, #e5ddd0);
-  border-radius: 12px;
+  border-radius: var(--r-md);
 }
-.ink-tool-group { display: inline-flex; align-items: center; gap: 4px; }
+.ink-tool-group { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ink-tool {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 6px 12px; min-height: 36px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  padding: 6px var(--sp-3); min-height: 36px; border-radius: 999px;
   border: 1px solid var(--border, #e5ddd0); background: transparent;
-  color: var(--text2, #6b6257); font-size: 13px; cursor: pointer;
+  color: var(--text2, #6b6257); font-size: var(--fs-md); cursor: pointer;
 }
 .ink-tool.on {
   background: color-mix(in srgb, var(--brand-1, #9a6a35) 12%, transparent);

@@ -99,17 +99,17 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 16px;
+  margin-bottom: var(--sp-4);
 }
 .fav-back {
   border: none; background: transparent;
   font-size: 18px; color: var(--text1); cursor: pointer;
-  padding: 2px 4px;
+  padding: 2px var(--sp-1);
 }
 .fav-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; }
-.fav-count { font-size: 12px; color: var(--text2); }
+.fav-count { font-size: var(--fs-sm); color: var(--text2); }
 
-.fav-tip { text-align: center; padding: 44px 0; color: var(--text2); font-size: 13px; line-height: 1.9; }
+.fav-tip { text-align: center; padding: 44px 0; color: var(--text2); font-size: var(--fs-md); line-height: 1.9; }
 .fav-tip span { font-size: 11.5px; opacity: .8; }
 
 .fav-item {
@@ -119,7 +119,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 11px 4px;
+  padding: 11px var(--sp-1);
   margin-bottom: 0;
   border: none;
   border-bottom: 1px solid var(--border);
@@ -140,7 +140,7 @@ onMounted(async () => {
   border-radius: 50%;
   background: color-mix(in srgb, var(--text2) 10%, transparent);
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1;
   cursor: pointer;
 }
@@ -154,19 +154,19 @@ onMounted(async () => {
   border-radius: 999px;
   padding: 3px 9px;
 }
-.fav-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--text1); line-height: 1.45; padding-right: 30px; }
-.fav-excerpt { font-size: 13px; color: var(--text2); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 30px; }
-.fav-meta { font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 3px; }
-.fav-date { margin-left: auto; font-size: 11px; color: var(--text2); }
+.fav-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; color: var(--text1); line-height: 1.45; padding-right: 30px; }
+.fav-excerpt { font-size: var(--fs-md); color: var(--text2); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 30px; }
+.fav-meta { font-size: var(--fs-xs); color: var(--text2); display: flex; align-items: center; gap: 3px; }
+.fav-date { margin-left: auto; font-size: var(--fs-xs); color: var(--text2); }
 .fav-meta .app-ic { width: 12px; height: 12px; }
 
 /* ── P1-2：基础断点 ── */
 @media (max-width: 900px) {
-  .fav-page { padding-left: 12px; padding-right: 12px; }
+  .fav-page { padding-left: var(--sp-3); padding-right: var(--sp-3); }
 }
 @media (max-width: 480px) {
   .fav-item { padding: 10px 2px; }
-  .fav-name { font-size: 15px; }
+  .fav-name { font-size: var(--fs-base); }
 }
 /* 触屏：返回键与取消收藏键的点按区垫到 44px（视觉图标不变） */
 @media (hover: none) and (pointer: coarse) {

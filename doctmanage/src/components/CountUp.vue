@@ -56,7 +56,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
   padding: 6px 0;
 }
 .stat-num {
@@ -71,9 +71,9 @@ onUnmounted(() => cancelAnimationFrame(raf))
   font-variant-numeric: tabular-nums;
   animation: stat-flow 10s ease-in-out infinite alternate;
 }
-.stat-suffix { font-size: 16px; margin-left: 2px; }
+.stat-suffix { font-size: var(--fs-lg); margin-left: 2px; }
 .stat-label {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text2);
 }
 @keyframes stat-flow {

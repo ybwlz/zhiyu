@@ -125,19 +125,19 @@ watch(() => props.open, (v) => { if (v) loadItems() })
   background: var(--bg-soft);
   border-right: 1px solid var(--hairline, var(--border));
   display: flex; flex-direction: column;
-  padding: 18px 0 24px;
+  padding: 18px 0 var(--sp-6);
 }
 .bm-head {
   display: flex; align-items: center; gap: 10px;
-  padding: 0 20px 12px;
+  padding: 0 20px var(--sp-3);
 }
-.bm-title { font-size: 12px; font-weight: 700; letter-spacing: .28em; color: var(--brand-1); font-family: var(--font-display); }
-.bm-count { font-size: 12px; color: var(--text2); }
-.bm-x { margin-left: auto; border: none; background: transparent; color: var(--text2); font-size: 14px; cursor: pointer; padding: 4px 8px; }
+.bm-title { font-size: var(--fs-sm); font-weight: 700; letter-spacing: .28em; color: var(--brand-1); font-family: var(--font-display); }
+.bm-count { font-size: var(--fs-sm); color: var(--text2); }
+.bm-x { margin-left: auto; border: none; background: transparent; color: var(--text2); font-size: 14px; cursor: pointer; padding: var(--sp-1) var(--sp-2); }
 .bm-x:hover { color: var(--brand-1); }
 .bm-current {
-  display: flex; align-items: center; gap: 8px;
-  padding: 0 20px 14px; margin-bottom: 8px;
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: 0 20px 14px; margin-bottom: var(--sp-2);
   border-bottom: 1px solid var(--hairline, var(--border));
 }
 .bm-pin { width: 15px; height: 15px; color: var(--brand-1); flex-shrink: 0; }
@@ -146,14 +146,14 @@ watch(() => props.open, (v) => { if (v) loadItems() })
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .bm-toggle {
-  flex-shrink: 0; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  flex-shrink: 0; padding: 5px var(--sp-3); border-radius: 999px; cursor: pointer;
   border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent);
   background: color-mix(in srgb, var(--brand-1) 10%, transparent);
-  color: var(--brand-1); font-size: 12px;
+  color: var(--brand-1); font-size: var(--fs-sm);
 }
 .bm-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 10px; }
 .bm-item {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: var(--sp-2);
   padding: 10px; border-radius: 10px; cursor: pointer;
 }
 .bm-item:hover { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
@@ -162,15 +162,15 @@ watch(() => props.open, (v) => { if (v) loadItems() })
   font-size: 13.5px; font-weight: 600; color: var(--text1); font-family: var(--font-display);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.bm-item-meta { display: flex; gap: 10px; margin-top: 3px; font-size: 12px; color: var(--text2); }
+.bm-item-meta { display: flex; gap: 10px; margin-top: 3px; font-size: var(--fs-sm); color: var(--text2); }
 .bm-item-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bm-del {
   flex-shrink: 0; border: none; background: transparent; color: var(--text2);
-  cursor: pointer; padding: 6px; border-radius: 8px;
+  cursor: pointer; padding: 6px; border-radius: var(--r-sm);
 }
 .bm-del .app-ic { width: 15px; height: 15px; }
 .bm-del:hover { color: #ef4444; }
-.bm-empty { padding: 28px 8px; text-align: center; color: var(--text2); font-size: 12.5px; line-height: 1.9; }
+.bm-empty { padding: 28px var(--sp-2); text-align: center; color: var(--text2); font-size: 12.5px; line-height: 1.9; }
 .bm-drawer-enter-active, .bm-drawer-leave-active { transition: transform .25s ease; }
 .bm-drawer-enter-from, .bm-drawer-leave-to { transform: translateX(-100%); }
 .bm-fade-enter-active, .bm-fade-leave-active { transition: opacity .2s ease; }

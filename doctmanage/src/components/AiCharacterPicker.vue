@@ -53,7 +53,7 @@ onUnmounted(() => window.removeEventListener(AI_CHARACTER_EVENT, onCharacterChan
 <style scoped>
 .ai-char-picker {
   display: flex;
-  gap: 12px;
+  gap: var(--sp-3);
   align-items: flex-start;
 }
 .ai-char-opt {
@@ -84,7 +84,7 @@ onUnmounted(() => window.removeEventListener(AI_CHARACTER_EVENT, onCharacterChan
   box-shadow: 0 0 0 2px rgba(154, 106, 53, 0.18);
 }
 .ai-char-name {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.2;
   color: var(--text2, rgba(96, 74, 44, 0.78));
 }

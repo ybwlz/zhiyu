@@ -421,12 +421,12 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   height: 60px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--sp-4);
 }
 .nav-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   text-decoration: none;
   color: var(--text1);
   font-weight: 700;
@@ -450,19 +450,19 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
 }
 .site-dialog {
   width: min(360px, 92vw);
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   padding: 22px 20px 18px;
   background: var(--card-bg);
   border: 1px solid var(--border);
   box-shadow: 0 20px 50px rgba(0, 0, 0, .2);
 }
-.site-dialog h3 { margin: 0 0 8px; font-size: 16px; }
-.site-dialog p { margin: 0 0 18px; font-size: 13px; color: var(--text2); line-height: 1.6; }
+.site-dialog h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); }
+.site-dialog p { margin: 0 0 18px; font-size: var(--fs-md); color: var(--text2); line-height: 1.6; }
 .site-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .sd-btn {
   border-radius: 999px;
-  padding: 8px 16px;
-  font-size: 13px;
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-md);
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text1);
@@ -483,7 +483,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--fs-base);
   box-shadow: 0 4px 14px color-mix(in srgb, var(--brand-1) 45%, transparent);
 }
 
@@ -493,7 +493,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 
 /* 链接统一样式：文字 + hover 高亮 + 当前页渐变下划线 */
@@ -503,7 +503,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   font-weight: 500;
   color: var(--text2);
   text-decoration: none;
-  padding: 8px 14px;
+  padding: var(--sp-2) 14px;
   border-radius: 10px;
   white-space: nowrap;
   transition: color .25s, background .25s;
@@ -558,7 +558,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   border: none; border-radius: 50%;
   background: var(--btn-bg);
   border: 1px solid var(--border);
-  font-size: 15px; cursor: pointer;
+  font-size: var(--fs-base); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
   transition: transform .2s;
 }
@@ -566,7 +566,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
 .bell-btn.has { border-color: color-mix(in srgb, var(--brand-1) 50%, transparent); }
 .bell-dot {
   position: absolute; top: -4px; right: -4px;
-  min-width: 16px; height: 16px; padding: 0 4px;
+  min-width: 16px; height: 16px; padding: 0 var(--sp-1);
   border-radius: 999px;
   background: #ef4444; color: #fff;
   font-size: 10px; font-weight: 700;
@@ -577,7 +577,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   width: 320px; max-height: 380px; overflow-y: auto;
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-1);
   z-index: 300;
 }
@@ -589,12 +589,12 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   width: 248px;
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-1);
   z-index: 300;
   padding: 6px;
 }
-.site-me-head { display: flex; align-items: center; gap: 10px; padding: 10px 10px 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.site-me-head { display: flex; align-items: center; gap: 10px; padding: 10px 10px var(--sp-3); border-bottom: 1px solid var(--border); margin-bottom: var(--sp-1); }
 .site-me-avatar {
   width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
@@ -603,29 +603,29 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
 }
 .site-me-info { min-width: 0; }
 .site-me-name { font-size: 14px; font-weight: 700; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.site-me-email { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.site-me-email { font-size: var(--fs-sm); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .site-me-item {
   display: block; width: 100%; box-sizing: border-box;
-  padding: 10px 12px; border-radius: 10px;
+  padding: 10px var(--sp-3); border-radius: 10px;
   font-size: 14px; color: var(--text1); text-decoration: none;
   background: transparent; border: none; cursor: pointer; text-align: left;
 }
 .site-me-item:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .bell-head {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 12px 16px;
+  padding: var(--sp-3) var(--sp-4);
   border-bottom: 1px solid var(--border);
   position: sticky; top: 0; background: var(--bg-soft);
 }
 .bell-title { font-size: 14px; font-weight: 700; color: var(--text1); }
 .bell-readall {
   border: none; background: none;
-  color: var(--brand-1); font-size: 12px; cursor: pointer;
+  color: var(--brand-1); font-size: var(--fs-sm); cursor: pointer;
 }
-.bell-empty { padding: 30px 0; text-align: center; color: var(--text2); font-size: 13px; }
+.bell-empty { padding: 30px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); }
 .bell-item {
   display: flex; align-items: center; gap: 10px;
-  padding: 11px 16px;
+  padding: 11px var(--sp-4);
   cursor: pointer;
   transition: background .15s;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
@@ -635,13 +635,13 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
 .bell-item.unread::before {
   content: '●'; font-size: 9px; color: var(--brand-1); flex-shrink: 0;
 }
-.bell-icon { font-size: 16px; flex-shrink: 0; display: inline-flex; color: var(--brand-1); }
+.bell-icon { font-size: var(--fs-lg); flex-shrink: 0; display: inline-flex; color: var(--brand-1); }
 .bell-icon .app-ic { width: 16px; height: 16px; }
 .bell-text {
-  flex: 1; font-size: 13px; color: var(--text1);
+  flex: 1; font-size: var(--fs-md); color: var(--text1);
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.bell-time { font-size: 11px; color: var(--text2); flex-shrink: 0; }
+.bell-time { font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; }
 /* 单条删除按钮（右侧 ✕，hover 变红） */
 .bell-del {
   flex-shrink: 0;
@@ -650,7 +650,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   border: none; border-radius: 50%;
   background: transparent;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   cursor: pointer;
   opacity: 0;
   transition: opacity .15s, background .15s, color .15s;
@@ -665,7 +665,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   width: 30px; height: 30px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  color: #fff; font-size: 13px; font-weight: 700;
+  color: #fff; font-size: var(--fs-md); font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center;
   border: 2px solid var(--bg);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
@@ -682,7 +682,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   /* 移动端重排：nav-right 占满剩余宽度——主题+通知+消息居中，头像+汉堡靠右贴边 */
   .nav-right { flex: 1; gap: 6px; }
   /* 导航内容占满视口（--layout-max-width 1152px 在手机端不适用，否则两侧 logo/头像被挤出视口） */
-  .nav-inner { max-width: 100%; padding: 0 12px; }
+  .nav-inner { max-width: 100%; padding: 0 var(--sp-3); }
   .nav-right .bell-wrap { order: 1; margin-left: auto; }
   .nav-right .kb-theme-wrap { order: 2; }
   .nav-right .msg-link { order: 3; }
@@ -705,12 +705,12 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
     width: min(320px, calc(100vw - 24px));
   }
   /* 头像与汉堡菜单靠右贴边 */
-  .kb-navbar { padding-right: 8px; }
+  .kb-navbar { padding-right: var(--sp-2); }
 }
-.nav-burger { display: none; background: none; border: none; color: var(--text2); font-size: 20px; cursor: pointer; padding: 4px 8px; }
-.nav-mobile-menu { position: fixed; top: 56px; right: 12px; z-index: 130; min-width: 170px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px; padding: 8px; box-shadow: var(--shadow-1); display: flex; flex-direction: column; }
-.mm-link { padding: 10px 16px; border-radius: 10px; color: var(--text2); text-decoration: none; font-size: 14px; }
+.nav-burger { display: none; background: none; border: none; color: var(--text2); font-size: var(--fs-xl); cursor: pointer; padding: var(--sp-1) var(--sp-2); }
+.nav-mobile-menu { position: fixed; top: 56px; right: 12px; z-index: 130; min-width: 170px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px; padding: var(--sp-2); box-shadow: var(--shadow-1); display: flex; flex-direction: column; }
+.mm-link { padding: 10px var(--sp-4); border-radius: 10px; color: var(--text2); text-decoration: none; font-size: 14px; }
 .mm-link:hover, .mm-link.active { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 @media (max-width: 900px) {
   .nav-burger { display: inline-block; }
-}.bell-digest { grid-column: 1 / -1; margin: 2px 0 4px; padding: 10px 12px; background: var(--btn-bg); border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; color: var(--text1); line-height: 1.7; white-space: pre-wrap; }</style>
+}.bell-digest { grid-column: 1 / -1; margin: 2px 0 var(--sp-1); padding: 10px var(--sp-3); background: var(--btn-bg); border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; color: var(--text1); line-height: 1.7; white-space: pre-wrap; }</style>

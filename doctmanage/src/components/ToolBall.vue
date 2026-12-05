@@ -297,7 +297,7 @@ export default {
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   display: flex; align-items: center; justify-content: center;
-  color: #fff; font-size: 24px; font-weight: 800; letter-spacing: 0;
+  color: #fff; font-size: var(--fs-xxl); font-weight: 800; letter-spacing: 0;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -329,9 +329,9 @@ export default {
   white-space: nowrap;
 }
 .tball-zzz span { display: inline-block; opacity: 0; animation: tball-zzz-rise 2.6s linear infinite; }
-.tball-zzz span:nth-child(1) { font-size: 16px; animation-delay: 0s; }
-.tball-zzz span:nth-child(2) { font-size: 13px; animation-delay: .85s; }
-.tball-zzz span:nth-child(3) { font-size: 11px; animation-delay: 1.7s; }
+.tball-zzz span:nth-child(1) { font-size: var(--fs-lg); animation-delay: 0s; }
+.tball-zzz span:nth-child(2) { font-size: var(--fs-md); animation-delay: .85s; }
+.tball-zzz span:nth-child(3) { font-size: var(--fs-xs); animation-delay: 1.7s; }
 @keyframes tball-zzz-rise {
   0% { opacity: 0; transform: translate(0, 0); }
   25% { opacity: .9; }
@@ -359,11 +359,11 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  padding: 11px 12px;
+  gap: var(--sp-2);
+  padding: 11px var(--sp-3);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   box-shadow: 0 10px 28px rgba(0, 0, 0, .18);
   pointer-events: none;
   z-index: 2;
@@ -371,7 +371,7 @@ export default {
 .tball-bubble.at-left { left: -4px; transform: none; }
 .tball-bubble.at-right { left: auto; right: -4px; transform: none; }
 .tball-bubble.below { bottom: auto; top: calc(100% + 12px); }
-.tball-bubble-text { font-size: 13px; line-height: 1.55; color: var(--text1); padding-right: 14px; }
+.tball-bubble-text { font-size: var(--fs-md); line-height: 1.55; color: var(--text1); padding-right: 14px; }
 .tball-bubble-go {
   pointer-events: auto;
   border: 1px solid var(--brand-1);
@@ -379,7 +379,7 @@ export default {
   color: var(--brand-1);
   font-size: 12.5px;
   font-weight: 600;
-  padding: 5px 12px;
+  padding: 5px var(--sp-3);
   border-radius: 999px;
   cursor: pointer;
 }
@@ -390,7 +390,7 @@ export default {
   pointer-events: auto;
   border: none; background: transparent;
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   padding: 5px;
   cursor: pointer;
   border-radius: 6px;

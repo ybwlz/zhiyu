@@ -336,13 +336,13 @@ const doPwdLogin = () => {
   font-size: 22px;
   box-shadow: 0 8px 22px color-mix(in srgb, var(--brand-1) 45%, transparent);
 }
-.brand-name { font-size: var(--title-md); font-weight: 800; margin: 12px 0 4px; color: var(--text1); }
-.brand-tagline { font-size: 13px; color: var(--text2); margin: 0; }
+.brand-name { font-size: var(--title-md); font-weight: 800; margin: var(--sp-3) 0 var(--sp-1); color: var(--text1); }
+.brand-tagline { font-size: var(--fs-md); color: var(--text2); margin: 0; }
 
 .login-tabs {
   display: flex;
   gap: 6px;
-  padding: 4px;
+  padding: var(--sp-1);
   border-radius: 999px;
   background: var(--btn-bg);
   border: 1px solid var(--border);
@@ -355,7 +355,7 @@ const doPwdLogin = () => {
   color: var(--text2);
   font-size: 14px;
   font-weight: 500;
-  padding: 8px 0;
+  padding: var(--sp-2) 0;
   border-radius: 999px;
   cursor: pointer;
   transition: all .2s;
@@ -369,11 +369,11 @@ const doPwdLogin = () => {
 
 .login-fields { display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
-.field-label { font-size: 13px; color: var(--text2); }
+.field-label { font-size: var(--fs-md); color: var(--text2); }
 
 .code-row {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-2);
   width: 100%;
 }
 .code-row .el-input { flex: 1; }
@@ -394,7 +394,7 @@ const doPwdLogin = () => {
   margin-top: 6px;
   border: none;
   border-radius: 999px;
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 600;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
 }
@@ -412,8 +412,8 @@ const doPwdLogin = () => {
 .agree-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  margin: 4px 0 14px;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0 14px;
   cursor: pointer;
   user-select: none;
 }
@@ -460,7 +460,7 @@ const doPwdLogin = () => {
   flex-direction: column;
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--r-xl);
   box-shadow: var(--shadow-1);
   overflow: hidden;
 }
@@ -469,12 +469,12 @@ const doPwdLogin = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
+  padding: var(--sp-4) 20px;
   border-bottom: 1px solid var(--border);
 }
 .legal-modal-head h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--text1);
 }
@@ -485,7 +485,7 @@ const doPwdLogin = () => {
   height: 30px;
   border-radius: 50%;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--fs-md);
   cursor: pointer;
   transition: all .2s;
 }
@@ -493,16 +493,16 @@ const doPwdLogin = () => {
 .legal-modal-body {
   flex: 1;
   overflow-y: auto;
-  padding: 18px 20px 24px;
+  padding: 18px 20px var(--sp-6);
   -webkit-overflow-scrolling: touch;
 }
 .lm-sec { margin-bottom: 22px; }
 .lm-sec-title {
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 700;
   color: var(--text1);
   margin: 0 0 10px;
-  padding-bottom: 8px;
+  padding-bottom: var(--sp-2);
   border-bottom: 1px solid var(--border);
 }
 .lm-para {
@@ -514,7 +514,7 @@ const doPwdLogin = () => {
 .lm-para:last-child { margin-bottom: 0; }
 .legal-modal-foot {
   flex-shrink: 0;
-  padding: 12px 20px;
+  padding: var(--sp-3) 20px;
   border-top: 1px solid var(--border);
   text-align: center;
 }
@@ -537,11 +537,11 @@ const doPwdLogin = () => {
   .legal-modal { width: 94vw; height: 86vh; }
 }
 @media (max-width: 480px) {
-  .login-page { padding: 72px 16px 32px; }
+  .login-page { padding: 72px var(--sp-4) var(--sp-8); }
   .login-card { padding: 26px 20px 22px; border-radius: 18px; }
-  .brand-mark { width: 42px; height: 42px; font-size: 20px; }
-  .code-btn { padding: 0 12px; font-size: 12.5px; }
-  .legal-modal-head, .legal-modal-body { padding-left: 16px; padding-right: 16px; }
+  .brand-mark { width: 42px; height: 42px; font-size: var(--fs-xl); }
+  .code-btn { padding: 0 var(--sp-3); font-size: 12.5px; }
+  .legal-modal-head, .legal-modal-body { padding-left: var(--sp-4); padding-right: var(--sp-4); }
 }
 /* 触屏：页签与提交按钮点按区垫到 44px */
 @media (hover: none) and (pointer: coarse) {

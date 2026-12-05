@@ -225,20 +225,20 @@ onMounted(loadAll)
   padding: var(--page-pad-top) 40px 64px;
 }
 .dg-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-6);
   margin-bottom: 30px; padding-bottom: 26px;
   border-bottom: 1px solid var(--hairline, var(--border));
 }
 .dg-date {
-  margin: 0 0 8px; font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: .02em;
+  margin: 0 0 var(--sp-2); font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: .02em;
   color: var(--text1);
   font-family: var(--font-display);
 }
 .dg-sub { margin: 0; font-size: 14px; color: var(--text2); }
-.dg-head-right { display: flex; align-items: center; gap: 12px; padding-top: 12px; flex-shrink: 0; }
+.dg-head-right { display: flex; align-items: center; gap: var(--sp-3); padding-top: var(--sp-3); flex-shrink: 0; }
 .dg-search {
-  display: flex; align-items: center; gap: 8px;
-  width: 250px; padding: 9px 16px;
+  display: flex; align-items: center; gap: var(--sp-2);
+  width: 250px; padding: 9px var(--sp-4);
   border: 1px solid var(--border); border-radius: 999px;
   background: var(--card-bg); color: var(--text2);
 }
@@ -263,7 +263,7 @@ onMounted(loadAll)
   display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid var(--border); border-radius: 50%;
   background: var(--card-bg); color: var(--text1); cursor: pointer;
-  font-size: 13px; font-weight: 800; letter-spacing: .5px;
+  font-size: var(--fs-md); font-weight: 800; letter-spacing: .5px;
 }
 .dg-ai:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .dg-avatar {
@@ -275,7 +275,7 @@ onMounted(loadAll)
   padding: 0; overflow: hidden;
   border: none; border-radius: 50%;
   background: var(--tan-btn, #c08a4e); color: #fff;
-  font-size: 16px; font-weight: 700; cursor: pointer;
+  font-size: var(--fs-lg); font-weight: 700; cursor: pointer;
   font-family: var(--font-display);
   display: inline-flex; align-items: center; justify-content: center;
 }
@@ -286,14 +286,14 @@ onMounted(loadAll)
   background: #22c55e; border: 2px solid var(--bg);
 }
 
-.dg-sec { margin-bottom: 32px; }
+.dg-sec { margin-bottom: var(--sp-8); }
 /* 区块之间用细线分隔，像报纸的栏目线 */
 .dg-sec + .dg-sec { border-top: 1px solid var(--hairline, var(--border)); padding-top: 30px; }
 /* 区块标题：kicker 式——小号衬线、宽字距、铜棕，后面一条细线拉满 */
 .dg-h {
-  margin: 0 0 16px; font-size: 12.5px; font-weight: 700; letter-spacing: .28em; color: var(--brand-1);
+  margin: 0 0 var(--sp-4); font-size: 12.5px; font-weight: 700; letter-spacing: .28em; color: var(--brand-1);
   font-family: var(--font-display);
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: var(--sp-3);
 }
 .dg-h::after { content: ''; flex: 1; height: 1px; background: var(--hairline, var(--border)); }
 /* 区块体：不是卡片——上下细线夹住，无底色、无阴影、无圆角 */
@@ -310,7 +310,7 @@ onMounted(loadAll)
   border: 1px solid color-mix(in srgb, var(--brand-1) 55%, transparent);
   background: transparent; color: var(--brand-1);
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 24px; font-weight: 700;
+  font-size: var(--fs-xxl); font-weight: 700;
   font-family: var(--font-display);
 }
 .dg-q-body { flex: 1; min-width: 0; }
@@ -324,7 +324,7 @@ onMounted(loadAll)
   background: transparent; color: var(--brand-1);
   font-size: 14.5px; font-weight: 600; white-space: nowrap;
 }
-.dg-read { display: flex; align-items: center; gap: 16px; }
+.dg-read { display: flex; align-items: center; gap: var(--sp-4); }
 .dg-read-ic { color: var(--brand-1); display: inline-flex; flex-shrink: 0; }
 .dg-read-ic .app-ic { width: 22px; height: 22px; }
 .dg-read-body { flex: 1; min-width: 0; }
@@ -335,17 +335,17 @@ onMounted(loadAll)
 .dg-link { flex-shrink: 0; font-size: 14px; color: var(--brand-1); white-space: nowrap; }
 /* 最近更新的“查看全部”与空态的“写下第一篇”：button 当链接用，去掉按钮默认样式 */
 .dg-all { background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; letter-spacing: normal; }
-.dg-empty { margin: 0; font-size: 13.5px; color: var(--text2); padding: 8px 0; }
+.dg-empty { margin: 0; font-size: 13.5px; color: var(--text2); padding: var(--sp-2) 0; }
 /* 骨架屏：暖纸灰块 + 呼吸（和广场同款，不用渐变） */
-.dg-skel-wrap { display: flex; flex-direction: column; gap: 26px; padding-top: 4px; }
-.dg-skel-sec { display: flex; flex-direction: column; gap: 12px; }
+.dg-skel-wrap { display: flex; flex-direction: column; gap: 26px; padding-top: var(--sp-1); }
+.dg-skel-sec { display: flex; flex-direction: column; gap: var(--sp-3); }
 .dg-skel { display: block; border-radius: 6px; background: color-mix(in srgb, var(--text2) 16%, transparent); animation: dg-skel-pulse 1.4s ease-in-out infinite; }
 .dg-skel-h { width: 72px; height: 14px; }
-.dg-skel-card { width: 100%; height: 64px; border-radius: 12px; }
+.dg-skel-card { width: 100%; height: 64px; border-radius: var(--r-md); }
 @keyframes dg-skel-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 /* 加载失败：不假装“还没有”，给重试 */
 .dg-load-error { text-align: center; padding: 48px 0; color: var(--text2); font-size: 14px; }
-.dg-load-error p { margin: 0 0 16px; }
+.dg-load-error p { margin: 0 0 var(--sp-4); }
 .dg-retry { padding: 9px 22px; border-radius: 999px; border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1); font-size: 14px; cursor: pointer; }
 .dg-retry:hover { background: var(--brand-1); color: #fff; }
 .dg-review-mid { font-size: 12.5px; color: var(--text2); }
@@ -357,7 +357,7 @@ onMounted(loadAll)
   box-shadow: none;
 }
 .dg-row {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: var(--sp-3);
   padding: 14px 0; border-bottom: 1px solid var(--hairline, rgba(130, 134, 162, .12));
   cursor: pointer;
 }
@@ -372,21 +372,21 @@ onMounted(loadAll)
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .dg-review-strip {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  width: 100%; padding: 20px 4px 0; margin-top: 4px;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4);
+  width: 100%; padding: 20px var(--sp-1) 0; margin-top: var(--sp-1);
   border: none; border-top: 1px solid var(--hairline, var(--border));
   background: transparent; cursor: pointer; text-align: left;
 }
 .dg-review-left {
   display: inline-flex; align-items: center; gap: 10px;
-  font-size: 15px; font-weight: 600; color: var(--text1);
+  font-size: var(--fs-base); font-weight: 600; color: var(--text1);
 }
 .dg-review-left .app-ic { width: 17px; height: 17px; color: var(--brand-1); }
 .dg-review-right { font-size: 14px; color: var(--brand-1); white-space: nowrap; }
 
 @media (max-width: 860px) {
-  .digest { padding: 16px 16px 80px; /* 顶栏已撤：不再让 52px 固定栏 */ }
-  .dg-head { flex-direction: column; gap: 16px; }
+  .digest { padding: var(--sp-4) var(--sp-4) 80px; /* 顶栏已撤：不再让 52px 固定栏 */ }
+  .dg-head { flex-direction: column; gap: var(--sp-4); }
   .dg-date { font-size: 30px; }
   .dg-head-right { width: 100%; padding-top: 0; }
   .dg-search { flex: 1; width: auto; }
