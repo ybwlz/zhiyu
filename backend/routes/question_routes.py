@@ -1,0 +1,525 @@
+# -*- coding: utf-8 -*-
+"""题库数据层（00 学习闭环，2026-12-06 定案：题目独立数据结构，不塞笔记）。
+
+本模块只做数据层 + 接口，不含刷题 UI：
+- questions：题目本体。stem 为题干文本（可含 Markdown），stem_image 是题干图；
+  options 是 [{key, text, image}]（image 可为 null）；answer 按题型存 JSON：
+    single   -> "A"（选项 key 字符串）
+    multiple -> ["A", "C"]
+    blank    -> "答案" 或 ["答案1", "答案2"]（任一命中即对）
+    essay    -> 参考答案文本（不自动判分）
+  source_type/source_id/source_anchor 只是回链来源（note/file/paper），
+  删来源不删题；original_image 是整题原图（纸层兜底，结构化抽取失败时看原图）。
+- question_attempts：每次作答一行，correct 为 1/0，主观题为 NULL（只记录）。
+- question_mastery：(user_id, question_id) 一行，掌握度 0..1 + 下次到期 due_at。
+
+掌握度规则（改规则先改这里 + 契约 §2.25）：
+- 步长 STEP=0.34：答对 +STEP（封顶 1.0），答错 -STEP（保底 0）。
+  即连续答对 3 次到 1.0（已掌握），答错一次掉一档。
+- 到期排程按「更新后的掌握度」定间隔：
+    mastery <= 0.34 -> 1 天；<= 0.68 -> 3 天；< 1.0 -> 7 天；= 1.0 -> 30 天；
+  答错直接覆盖为 10 分钟后（短间隔重练，不等间隔表）。
+- 主观题（essay）作答只记录，不判分、不动掌握度（mastery/due_at 原样返回）。
+
+响应一律走 07 §1.6 新信封 {ok, data/error} + 机器错误码 + Unix 秒 + null 不省略。
+题目只对作者可见可写：非作者访问一律 404（防泄露，与 tags/plans 惯例一致）。
+"""
+from flask import Blueprint, request, jsonify
+import json
+from datetime import datetime, timedelta
+
+from db import get_conn
+from auth import get_current_user
+
+bp = Blueprint('questions', __name__)
+
+QTYPES = ('single', 'multiple', 'blank', 'essay')
+SOURCE_TYPES = ('note', 'file', 'paper')
+MASTERY_STEP = 0.34
+WRONG_RETRY = timedelta(minutes=10)
+
+
+def _ok(data, status=200):
+    return jsonify({'ok': True, 'data': data}), status
+
+
+def _err(code, message, status):
+    return jsonify({'ok': False, 'error': {'code': code, 'message': message}}), status
+
+
+def _unix(dt):
+    if dt is None:
+        return None
+    if isinstance(dt, datetime):
+        return int(dt.timestamp())
+    return dt
+
+
+def _auth_user():
+    """新接口手动鉴权（不用 require_login，它的 401 是旧式 {error} 形态）。"""
+    user = get_current_user()
+    if not user:
+        return None, _err('unauthorized', '未登录或登录已过期', 401)
+    if user.get('banned'):
+        return None, _err('forbidden', '账号已被封禁', 403)
+    return user, None
+
+
+def _loads(v):
+    if v is None or isinstance(v, (list, dict)):
+        return v
+    try:
+        return json.loads(v)
+    except (TypeError, ValueError):
+        return v
+
+
+def _question_data(r, mastery_row=None):
+    data = {
+        'id': r['id'],
+        'owner_id': r['owner_id'],
+        'stem': r['stem'],
+        'stem_image': r.get('stem_image'),
+        'qtype': r['qtype'],
+        'options': _loads(r.get('options')),
+        'answer': _loads(r.get('answer')),
+        'explanation': r.get('explanation'),
+        'difficulty': r['difficulty'],
+        'source_type': r.get('source_type'),
+        'source_id': r.get('source_id'),
+        'source_anchor': r.get('source_anchor'),
+        'original_image': r.get('original_image'),
+        'created_at': _unix(r.get('created_at')),
+        'updated_at': _unix(r.get('updated_at')),
+    }
+    if mastery_row is not None:
+        data['mastery'] = mastery_row['mastery']
+        data['due_at'] = _unix(mastery_row.get('due_at'))
+    return data
+
+
+def _fetch_own(cur, qid, user_id):
+    cur.execute("SELECT * FROM questions WHERE id=%s AND owner_id=%s", (qid, user_id))
+    return cur.fetchone()
+
+
+def _validate_payload(body, partial):
+    """校验题目入参，返回 (fields, error_resp)。partial=True 时只校验出现的字段。"""
+    out = {}
+    if not partial or 'stem' in body:
+        stem = body.get('stem')
+        if not isinstance(stem, str) or not stem.strip():
+            return None, _err('validation_error', 'stem 不能为空', 400)
+        out['stem'] = stem
+    if not partial or 'qtype' in body:
+        qtype = body.get('qtype')
+        if qtype not in QTYPES:
+            return None, _err('validation_error', 'qtype 不合法', 400)
+        out['qtype'] = qtype
+    if 'stem_image' in body:
+        v = body['stem_image']
+        if v is not None and (not isinstance(v, str) or len(v) > 512):
+            return None, _err('validation_error', 'stem_image 不合法', 400)
+        out['stem_image'] = v
+    if 'options' in body:
+        v = body['options']
+        if v is not None:
+            if not isinstance(v, list):
+                return None, _err('validation_error', 'options 必须是数组', 400)
+            for opt in v:
+                if not isinstance(opt, dict) or 'key' not in opt or 'text' not in opt:
+                    return None, _err('validation_error', 'options 每项须含 key 与 text', 400)
+                opt.setdefault('image', None)
+        out['options'] = v
+    if 'answer' in body:
+        out['answer'] = body['answer']
+    if 'explanation' in body:
+        v = body['explanation']
+        if v is not None and not isinstance(v, str):
+            return None, _err('validation_error', 'explanation 必须是字符串', 400)
+        out['explanation'] = v
+    if 'difficulty' in body:
+        v = body['difficulty']
+        if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= 5:
+            return None, _err('validation_error', 'difficulty 须为 1-5 的整数', 400)
+        out['difficulty'] = v
+    if 'source_type' in body:
+        v = body['source_type']
+        if v is not None and v not in SOURCE_TYPES:
+            return None, _err('validation_error', 'source_type 不合法', 400)
+        out['source_type'] = v
+    if 'source_id' in body:
+        v = body['source_id']
+        if v is not None and (not isinstance(v, int) or isinstance(v, bool)):
+            return None, _err('validation_error', 'source_id 必须是整数', 400)
+        out['source_id'] = v
+    if 'source_anchor' in body:
+        v = body['source_anchor']
+        if v is not None and (not isinstance(v, str) or len(v) > 255):
+            return None, _err('validation_error', 'source_anchor 不合法', 400)
+        out['source_anchor'] = v
+    if 'original_image' in body:
+        v = body['original_image']
+        if v is not None and (not isinstance(v, str) or len(v) > 512):
+            return None, _err('validation_error', 'original_image 不合法', 400)
+        out['original_image'] = v
+    # 客观题必须有答案与选项（以合并后的题型为准，partial 时调用方补查）
+    return out, None
+
+
+def _check_objective(fields, base=None):
+    """客观题完整性校验：fields 是本次入参，base 是已存题目（更新时兜底）。"""
+    qtype = fields.get('qtype', (base or {}).get('qtype'))
+    if qtype in ('single', 'multiple'):
+        options = fields.get('options', _loads((base or {}).get('options')))
+        answer = fields.get('answer', _loads((base or {}).get('answer')))
+        if not options:
+            return _err('validation_error', '选择题必须有 options', 400)
+        keys = {o.get('key') for o in options if isinstance(o, dict)}
+        if qtype == 'single':
+            if not isinstance(answer, str) or answer not in keys:
+                return _err('validation_error', 'single 的 answer 必须是某个选项 key', 400)
+        else:
+            if (not isinstance(answer, list) or not answer
+                    or any(a not in keys for a in answer)):
+                return _err('validation_error', 'multiple 的 answer 必须是非空的选项 key 数组', 400)
+    elif qtype == 'blank':
+        answer = fields.get('answer', _loads((base or {}).get('answer')))
+        ok = (isinstance(answer, str) and answer.strip()) or (
+            isinstance(answer, list) and answer
+            and all(isinstance(a, str) and a.strip() for a in answer))
+        if not ok:
+            return _err('validation_error', 'blank 的 answer 必须是非空字符串或字符串数组', 400)
+    return None
+
+
+@bp.route('/api/questions', methods=['POST'])
+def questions_create():
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    fields, err = _validate_payload(body, partial=False)
+    if err:
+        return err
+    err = _check_objective(fields)
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""INSERT INTO questions
+                (owner_id, stem, stem_image, qtype, options, answer, explanation,
+                 difficulty, source_type, source_id, source_anchor, original_image,
+                 created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())""",
+                (user['id'], fields['stem'], fields.get('stem_image'), fields['qtype'],
+                 json.dumps(fields['options'], ensure_ascii=False) if fields.get('options') is not None else None,
+                 json.dumps(fields['answer'], ensure_ascii=False) if fields.get('answer') is not None else None,
+                 fields.get('explanation'), fields.get('difficulty', 3),
+                 fields.get('source_type'), fields.get('source_id'),
+                 fields.get('source_anchor'), fields.get('original_image')))
+            qid = cur.lastrowid
+        conn.commit()
+        with conn.cursor() as cur:
+            row = _fetch_own(cur, qid, user['id'])
+    finally:
+        conn.close()
+    return _ok(_question_data(row), status=201)
+
+
+@bp.route('/api/questions/<int:qid>', methods=['GET'])
+def questions_get(qid):
+    user, err = _auth_user()
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            row = _fetch_own(cur, qid, user['id'])
+            if not row:
+                return _err('not_found', '题目不存在', 404)
+            cur.execute("SELECT mastery, due_at FROM question_mastery WHERE user_id=%s AND question_id=%s",
+                        (user['id'], qid))
+            m = cur.fetchone() or {'mastery': 0.0, 'due_at': None}
+    finally:
+        conn.close()
+    return _ok(_question_data(row, m))
+
+
+@bp.route('/api/questions/<int:qid>', methods=['PUT'])
+def questions_update(qid):
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    fields, err = _validate_payload(body, partial=True)
+    if err:
+        return err
+    if not fields:
+        return _err('validation_error', '没有要更新的内容', 400)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            row = _fetch_own(cur, qid, user['id'])
+            if not row:
+                return _err('not_found', '题目不存在', 404)
+            err = _check_objective(fields, base=row)
+            if err:
+                return err
+            sets, vals = [], []
+            for col in ('stem', 'stem_image', 'qtype', 'explanation', 'difficulty',
+                        'source_type', 'source_id', 'source_anchor', 'original_image'):
+                if col in fields:
+                    sets.append(col + '=%s')
+                    vals.append(fields[col])
+            for col in ('options', 'answer'):
+                if col in fields:
+                    sets.append(col + '=%s')
+                    vals.append(json.dumps(fields[col], ensure_ascii=False)
+                                if fields[col] is not None else None)
+            sets.append('updated_at=NOW()')
+            vals.append(qid)
+            cur.execute("UPDATE questions SET " + ', '.join(sets) + " WHERE id=%s", vals)
+        conn.commit()
+        with conn.cursor() as cur:
+            row = _fetch_own(cur, qid, user['id'])
+    finally:
+        conn.close()
+    return _ok(_question_data(row))
+
+
+@bp.route('/api/questions/<int:qid>', methods=['DELETE'])
+def questions_delete(qid):
+    user, err = _auth_user()
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            row = _fetch_own(cur, qid, user['id'])
+            if not row:
+                return _err('not_found', '题目不存在', 404)
+            cur.execute("DELETE FROM question_attempts WHERE question_id=%s", (qid,))
+            cur.execute("DELETE FROM question_mastery WHERE question_id=%s", (qid,))
+            cur.execute("DELETE FROM questions WHERE id=%s", (qid,))
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok({'deleted': True})
+
+
+@bp.route('/api/questions', methods=['GET'])
+def questions_list():
+    """按来源列自己的题：?source_type=note&source_id=123；不传来源则列全部（分页）。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    source_type = request.args.get('source_type')
+    source_id = request.args.get('source_id')
+    if source_type is not None and source_type not in SOURCE_TYPES:
+        return _err('validation_error', 'source_type 不合法', 400)
+    where = ['owner_id=%s']
+    vals = [user['id']]
+    if source_type is not None:
+        where.append('source_type=%s')
+        vals.append(source_type)
+    if source_id is not None:
+        try:
+            source_id = int(source_id)
+        except (TypeError, ValueError):
+            return _err('validation_error', 'source_id 必须是整数', 400)
+        where.append('source_id=%s')
+        vals.append(source_id)
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+        limit = min(100, max(1, int(request.args.get('limit', 20))))
+    except (TypeError, ValueError):
+        return _err('validation_error', 'page/limit 必须是整数', 400)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS c FROM questions WHERE " + ' AND '.join(where), vals)
+            total = cur.fetchone()['c']
+            cur.execute("SELECT * FROM questions WHERE " + ' AND '.join(where) +
+                        " ORDER BY id DESC LIMIT %s OFFSET %s",
+                        vals + [limit, (page - 1) * limit])
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return _ok({'items': [_question_data(r) for r in rows],
+                'total': total, 'page': page, 'limit': limit,
+                'has_more': page * limit < total})
+
+
+@bp.route('/api/questions/draw', methods=['GET'])
+def questions_draw():
+    """抽题（每日一问预留）：到期未掌握优先，其次从未练过，再次未到期随机补齐。
+    ?count=1..50（默认 10）。只抽自己的题。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    try:
+        count = min(50, max(1, int(request.args.get('count', 10))))
+    except (TypeError, ValueError):
+        return _err('validation_error', 'count 必须是整数', 400)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT q.*, m.mastery AS m_mastery, m.due_at AS m_due_at
+                           FROM questions q
+                           LEFT JOIN question_mastery m
+                             ON m.question_id=q.id AND m.user_id=%s
+                           WHERE q.owner_id=%s
+                           ORDER BY
+                             CASE
+                               WHEN m.due_at IS NOT NULL AND m.due_at <= NOW()
+                                    AND m.mastery < 1 THEN 0
+                               WHEN m.question_id IS NULL THEN 1
+                               ELSE 2
+                             END,
+                             m.due_at ASC, RAND()
+                           LIMIT %s""", (user['id'], user['id'], count))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    items = []
+    for r in rows:
+        m = {'mastery': r['m_mastery'] if r['m_mastery'] is not None else 0.0,
+             'due_at': r['m_due_at']}
+        items.append(_question_data(r, m))
+    return _ok({'items': items, 'count': len(items)})
+
+
+@bp.route('/api/questions/wrong-book', methods=['GET'])
+def questions_wrong_book():
+    """错题本：最近一次作答答错、且尚未掌握（mastery < 1）的题，分页。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+        limit = min(100, max(1, int(request.args.get('limit', 20))))
+    except (TypeError, ValueError):
+        return _err('validation_error', 'page/limit 必须是整数', 400)
+    cond = """q.owner_id=%s
+              AND m.mastery < 1
+              AND (SELECT a.correct FROM question_attempts a
+                   WHERE a.user_id=%s AND a.question_id=q.id
+                   ORDER BY a.id DESC LIMIT 1) = 0"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT COUNT(*) AS c FROM questions q
+                           JOIN question_mastery m
+                             ON m.question_id=q.id AND m.user_id=%s
+                           WHERE """ + cond,
+                        (user['id'], user['id'], user['id']))
+            total = cur.fetchone()['c']
+            cur.execute("""SELECT q.*, m.mastery AS m_mastery, m.due_at AS m_due_at
+                           FROM questions q
+                           JOIN question_mastery m
+                             ON m.question_id=q.id AND m.user_id=%s
+                           WHERE """ + cond + """
+                           ORDER BY m.due_at ASC LIMIT %s OFFSET %s""",
+                        (user['id'], user['id'], user['id'],
+                         limit, (page - 1) * limit))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    items = []
+    for r in rows:
+        m = {'mastery': r['m_mastery'], 'due_at': r['m_due_at']}
+        items.append(_question_data(r, m))
+    return _ok({'items': items, 'total': total, 'page': page, 'limit': limit,
+                'has_more': page * limit < total})
+
+
+def _grade(qtype, answer, given):
+    """客观题判分，返回 True/False；essay 返回 None（不判分）。
+    single: given 须与 answer 字符串相等；multiple: 集合相等（顺序无关）；
+    blank: 去首尾空白后不分大小写比对，answer 为数组时任一命中。"""
+    if qtype == 'essay':
+        return None
+    if qtype == 'single':
+        return isinstance(given, str) and given == answer
+    if qtype == 'multiple':
+        if not isinstance(given, list) or not isinstance(answer, list):
+            return False
+        return sorted(map(str, given)) == sorted(map(str, answer))
+    if qtype == 'blank':
+        if not isinstance(given, str):
+            return False
+        g = given.strip().lower()
+        candidates = answer if isinstance(answer, list) else [answer]
+        return any(isinstance(c, str) and c.strip().lower() == g for c in candidates)
+    return False
+
+
+def _next_due(mastery, correct, now):
+    """答对按更新后 mastery 落档：<=0.34 一天、<=0.68 三天、<1.0 七天、=1.0 三十天。
+    答错不查表：10 分钟后重练。"""
+    if not correct:
+        return now + WRONG_RETRY
+    if mastery <= 0.34:
+        days = 1
+    elif mastery <= 0.68:
+        days = 3
+    elif mastery < 1.0:
+        days = 7
+    else:
+        days = 30
+    return now + timedelta(days=days)
+
+
+@bp.route('/api/questions/<int:qid>/attempts', methods=['POST'])
+def questions_attempt(qid):
+    """提交作答：客观题自动判分并更新掌握度；主观题只记录（correct=null）。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    if 'given_answer' not in body:
+        return _err('validation_error', '缺少 given_answer', 400)
+    given = body['given_answer']
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            row = _fetch_own(cur, qid, user['id'])
+            if not row:
+                return _err('not_found', '题目不存在', 404)
+            correct = _grade(row['qtype'], _loads(row.get('answer')), given)
+            cur.execute("""INSERT INTO question_attempts
+                (user_id, question_id, given_answer, correct, created_at)
+                VALUES (%s, %s, %s, %s, NOW())""",
+                (user['id'], qid,
+                 json.dumps(given, ensure_ascii=False) if given is not None else None,
+                 None if correct is None else (1 if correct else 0)))
+            attempt_id = cur.lastrowid
+            cur.execute("SELECT mastery, due_at FROM question_mastery WHERE user_id=%s AND question_id=%s",
+                        (user['id'], qid))
+            m = cur.fetchone()
+            mastery = m['mastery'] if m else 0.0
+            due_at = m['due_at'] if m else None
+            if correct is not None:
+                now = datetime.now()
+                if correct:
+                    mastery = min(1.0, round(mastery + MASTERY_STEP, 4))
+                else:
+                    mastery = max(0.0, round(mastery - MASTERY_STEP, 4))
+                due_at = _next_due(mastery, correct, now)
+                cur.execute("""INSERT INTO question_mastery
+                    (user_id, question_id, mastery, due_at, updated_at)
+                    VALUES (%s, %s, %s, %s, NOW())
+                    ON DUPLICATE KEY UPDATE mastery=VALUES(mastery),
+                        due_at=VALUES(due_at), updated_at=NOW()""",
+                    (user['id'], qid, mastery, due_at))
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok({'attempt_id': attempt_id,
+                'correct': correct,
+                'mastery': mastery,
+                'due_at': _unix(due_at),
+                'answer': _loads(row.get('answer')),
+                'explanation': row.get('explanation')})
