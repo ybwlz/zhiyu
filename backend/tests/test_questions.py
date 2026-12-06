@@ -1,0 +1,240 @@
+# -*- coding: utf-8 -*-
+"""题库数据层（2026-12-06）：题目 CRUD / 按来源列题 / 判分 / 掌握度升降 /
+到期抽题 / 错题本 / 权限隔离。
+
+跑法（在 backend 目录下）：
+    venv/bin/python -m pytest tests/test_questions.py -v
+连本地 MariaDB（backend/.env 里的开发库 document），用完清理自己建的测试数据；
+不要在生产库上跑。
+"""
+import os
+import secrets
+import sys
+import unittest
+from datetime import datetime, timedelta
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from db import get_conn, init_db  # noqa: E402
+from app import app  # noqa: E402
+
+OPTS = [{'key': 'A', 'text': '甲', 'image': None},
+        {'key': 'B', 'text': '乙', 'image': 'https://x/b.png'},
+        {'key': 'C', 'text': '丙', 'image': None}]
+
+
+def _seed_users():
+    suffix = secrets.token_hex(4)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            ids = {}
+            for name in ('a', 'b'):
+                cur.execute(
+                    "INSERT INTO users (username, password_hash, nickname) "
+                    "VALUES (%s, 'x', %s)", ('q-' + name + '-' + suffix, '题库' + name))
+                uid = cur.lastrowid
+                tok = secrets.token_hex(24)
+                cur.execute(
+                    "INSERT INTO tokens (token, user_id, expires_at) "
+                    "VALUES (%s, %s, NOW() + INTERVAL 7 DAY)", (tok, uid))
+                ids[name] = (uid, tok)
+        conn.commit()
+    finally:
+        conn.close()
+    return ids
+
+
+def _cleanup(uids):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            for uid in uids:
+                cur.execute("DELETE FROM question_attempts WHERE user_id=%s", (uid,))
+                cur.execute("DELETE FROM question_mastery WHERE user_id=%s", (uid,))
+                cur.execute("DELETE FROM questions WHERE owner_id=%s", (uid,))
+                cur.execute("DELETE FROM tokens WHERE user_id=%s", (uid,))
+                cur.execute("DELETE FROM users WHERE id=%s", (uid,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+class QuestionsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        init_db()
+        cls.client = app.test_client()
+        cls.users = _seed_users()
+        cls.uid_a, cls.tok_a = cls.users['a']
+        cls.uid_b, cls.tok_b = cls.users['b']
+
+    @classmethod
+    def tearDownClass(cls):
+        _cleanup([cls.uid_a, cls.uid_b])
+
+    def _h(self, tok):
+        return {'Authorization': 'Bearer ' + tok}
+
+    def _create(self, tok, **over):
+        body = {'stem': '1+1=?', 'qtype': 'single', 'options': OPTS,
+                'answer': 'B', 'explanation': '略', 'difficulty': 2,
+                'source_type': 'note', 'source_id': 424242,
+                'source_anchor': 'p3', 'original_image': 'https://x/orig.png'}
+        body.update(over)
+        r = self.client.post('/api/questions', json=body, headers=self._h(tok))
+        self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
+        return r.get_json()['data']
+
+    # ── CRUD + 信封 + 按来源列题 ──────────────────────────────
+    def test_crud_and_list_by_source(self):
+        q = self._create(self.tok_a)
+        self.assertEqual(q['answer'], 'B')
+        self.assertEqual(q['options'][1]['image'], 'https://x/b.png')
+        self.assertEqual(q['original_image'], 'https://x/orig.png')
+        self.assertIsInstance(q['created_at'], int)
+        self.assertEqual(q['mastery'], 0.0) if 'mastery' in q else None
+        # 详情带掌握度缺省
+        r = self.client.get('/api/questions/%d' % q['id'], headers=self._h(self.tok_a))
+        d = r.get_json()['data']
+        self.assertEqual(d['mastery'], 0.0)
+        self.assertIsNone(d['due_at'])
+        # 更新
+        r = self.client.put('/api/questions/%d' % q['id'],
+                            json={'difficulty': 5}, headers=self._h(self.tok_a))
+        self.assertEqual(r.get_json()['data']['difficulty'], 5)
+        # 按来源列题
+        r = self.client.get('/api/questions?source_type=note&source_id=424242',
+                            headers=self._h(self.tok_a))
+        d = r.get_json()['data']
+        self.assertEqual(d['total'], 1)
+        self.assertEqual(d['items'][0]['id'], q['id'])
+        self.assertFalse(d['has_more'])
+        # 删除
+        r = self.client.delete('/api/questions/%d' % q['id'], headers=self._h(self.tok_a))
+        self.assertTrue(r.get_json()['data']['deleted'])
+        r = self.client.get('/api/questions/%d' % q['id'], headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 404)
+
+    def test_validation(self):
+        r = self.client.post('/api/questions', json={'stem': 'x', 'qtype': 'single'},
+                             headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.get_json()['error']['code'], 'validation_error')
+        r = self.client.post('/api/questions',
+                             json={'stem': 'x', 'qtype': 'single', 'options': OPTS,
+                                   'answer': 'Z'}, headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 400)
+
+    # ── 判分 ──────────────────────────────────────────────────
+    def test_grading_objective_and_essay(self):
+        q = self._create(self.tok_a)
+        r = self.client.post('/api/questions/%d/attempts' % q['id'],
+                             json={'given_answer': 'B'}, headers=self._h(self.tok_a))
+        self.assertTrue(r.get_json()['data']['correct'])
+        r = self.client.post('/api/questions/%d/attempts' % q['id'],
+                             json={'given_answer': 'A'}, headers=self._h(self.tok_a))
+        self.assertFalse(r.get_json()['data']['correct'])
+        # 多选：集合相等、顺序无关
+        qm = self._create(self.tok_a, qtype='multiple', answer=['A', 'C'])
+        r = self.client.post('/api/questions/%d/attempts' % qm['id'],
+                             json={'given_answer': ['C', 'A']}, headers=self._h(self.tok_a))
+        self.assertTrue(r.get_json()['data']['correct'])
+        r = self.client.post('/api/questions/%d/attempts' % qm['id'],
+                             json={'given_answer': ['A']}, headers=self._h(self.tok_a))
+        self.assertFalse(r.get_json()['data']['correct'])
+        # 填空：多答案任一命中、不分大小写
+        qb = self._create(self.tok_a, qtype='blank', options=None,
+                          answer=['Hello', 'hi'])
+        r = self.client.post('/api/questions/%d/attempts' % qb['id'],
+                             json={'given_answer': ' hello '}, headers=self._h(self.tok_a))
+        self.assertTrue(r.get_json()['data']['correct'])
+        # 主观题：只记录，correct=null，掌握度不动
+        qe = self._create(self.tok_a, qtype='essay', options=None,
+                          answer='参考答案')
+        r = self.client.post('/api/questions/%d/attempts' % qe['id'],
+                             json={'given_answer': '我的作答'}, headers=self._h(self.tok_a))
+        d = r.get_json()['data']
+        self.assertIsNone(d['correct'])
+        self.assertEqual(d['mastery'], 0.0)
+        self.assertIsNone(d['due_at'])
+
+    # ── 掌握度升降 + 到期排程 ─────────────────────────────────
+    def test_mastery_up_down_and_due(self):
+        q = self._create(self.tok_a)
+        r = self.client.post('/api/questions/%d/attempts' % q['id'],
+                             json={'given_answer': 'B'}, headers=self._h(self.tok_a))
+        d = r.get_json()['data']
+        self.assertAlmostEqual(d['mastery'], 0.34)
+        due1 = datetime.fromtimestamp(d['due_at'])
+        self.assertTrue(timedelta(hours=23) < due1 - datetime.now() < timedelta(days=2))
+        # 再对一次 -> 0.68，间隔 3 天
+        r = self.client.post('/api/questions/%d/attempts' % q['id'],
+                             json={'given_answer': 'B'}, headers=self._h(self.tok_a))
+        d = r.get_json()['data']
+        self.assertAlmostEqual(d['mastery'], 0.68)
+        due2 = datetime.fromtimestamp(d['due_at'])
+        self.assertTrue(timedelta(days=2) < due2 - datetime.now() < timedelta(days=4))
+        # 答错 -> 掉回 0.34，10 分钟后到期
+        r = self.client.post('/api/questions/%d/attempts' % q['id'],
+                             json={'given_answer': 'A'}, headers=self._h(self.tok_a))
+        d = r.get_json()['data']
+        self.assertAlmostEqual(d['mastery'], 0.34)
+        due3 = datetime.fromtimestamp(d['due_at'])
+        self.assertTrue(timedelta(minutes=5) < due3 - datetime.now() < timedelta(minutes=15))
+
+    # ── 到期抽题 + 错题本 ─────────────────────────────────────
+    def test_draw_priority_and_wrong_book(self):
+        q_new = self._create(self.tok_a, stem='新题')
+        q_due = self._create(self.tok_a, stem='到期题')
+        q_future = self._create(self.tok_a, stem='未到期题')
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO question_mastery (user_id, question_id, mastery, due_at, updated_at) "
+                    "VALUES (%s, %s, 0.34, NOW() - INTERVAL 1 HOUR, NOW())",
+                    (self.uid_a, q_due['id']))
+                cur.execute(
+                    "INSERT INTO question_mastery (user_id, question_id, mastery, due_at, updated_at) "
+                    "VALUES (%s, %s, 0.68, NOW() + INTERVAL 3 DAY, NOW())",
+                    (self.uid_a, q_future['id']))
+                # 到期题最近一次答错 -> 进错题本
+                cur.execute(
+                    "INSERT INTO question_attempts (user_id, question_id, given_answer, correct, created_at) "
+                    "VALUES (%s, %s, '\"A\"', 0, NOW())", (self.uid_a, q_due['id']))
+            conn.commit()
+        finally:
+            conn.close()
+        r = self.client.get('/api/questions/draw?count=3', headers=self._h(self.tok_a))
+        items = r.get_json()['data']['items']
+        self.assertEqual(items[0]['id'], q_due['id'])       # 到期未掌握优先
+        self.assertEqual(items[1]['id'], q_new['id'])       # 其次没练过
+        self.assertEqual(items[2]['id'], q_future['id'])    # 最后补齐
+        r = self.client.get('/api/questions/wrong-book', headers=self._h(self.tok_a))
+        d = r.get_json()['data']
+        self.assertEqual(d['total'], 1)
+        self.assertEqual(d['items'][0]['id'], q_due['id'])
+
+    # ── 权限隔离 ──────────────────────────────────────────────
+    def test_permission_isolation(self):
+        q = self._create(self.tok_a)
+        for method in ('get', 'put', 'delete'):
+            fn = getattr(self.client, method)
+            kw = {'json': {'stem': 'x'}} if method == 'put' else {}
+            r = fn('/api/questions/%d' % q['id'], headers=self._h(self.tok_b), **kw)
+            self.assertEqual(r.status_code, 404, method)
+        r = self.client.post('/api/questions/%d/attempts' % q['id'],
+                             json={'given_answer': 'B'}, headers=self._h(self.tok_b))
+        self.assertEqual(r.status_code, 404)
+        r = self.client.get('/api/questions', headers=self._h(self.tok_b))
+        self.assertEqual(r.get_json()['data']['total'], 0)
+        r = self.client.get('/api/questions/draw', headers=self._h(self.tok_b))
+        self.assertEqual(r.get_json()['data']['count'], 0)
+        r = self.client.get('/api/questions')
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(r.get_json()['error']['code'], 'unauthorized')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -501,6 +501,47 @@ def init_db():
             INDEX idx_user_kind (user_id, kind, deleted_at),
             INDEX idx_sync (user_id, updated_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── 题库（00 学习闭环，2026-12-06 题库数据层批）：只建表 ──
+        # 题目独立于笔记：来源（source_type/source_id/source_anchor）只是回链，
+        # 删来源不删题。作答与掌握度按 (user_id, question_id) 挂，与题目作者解耦。
+        cur.execute("""CREATE TABLE IF NOT EXISTS questions (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            owner_id BIGINT NOT NULL,
+            stem TEXT NOT NULL,
+            stem_image VARCHAR(512) NULL,
+            qtype ENUM('single','multiple','blank','essay') NOT NULL,
+            options JSON NULL,
+            answer JSON NULL,
+            explanation TEXT NULL,
+            difficulty TINYINT NOT NULL DEFAULT 3,
+            source_type ENUM('note','file','paper') NULL,
+            source_id BIGINT NULL,
+            source_anchor VARCHAR(255) NULL,
+            original_image VARCHAR(512) NULL,
+            created_at DATETIME,
+            updated_at DATETIME,
+            INDEX idx_owner_source (owner_id, source_type, source_id),
+            INDEX idx_owner_created (owner_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS question_attempts (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            question_id BIGINT NOT NULL,
+            given_answer JSON NULL,
+            correct TINYINT(1) NULL,
+            created_at DATETIME,
+            INDEX idx_user_q (user_id, question_id, created_at),
+            INDEX idx_user_correct (user_id, correct, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS question_mastery (
+            user_id BIGINT NOT NULL,
+            question_id BIGINT NOT NULL,
+            mastery DOUBLE NOT NULL DEFAULT 0,
+            due_at DATETIME NULL,
+            updated_at DATETIME,
+            PRIMARY KEY (user_id, question_id),
+            INDEX idx_user_due (user_id, due_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── 文件夹树（P1）：parent_id 为 NULL 表示顶层；同用户同父级下 name 唯一
         #   由 API 层保证（MySQL 唯一索引把 NULL 视为互不相同，无法直接约束顶层重名）
         cur.execute("""CREATE TABLE IF NOT EXISTS folders (
