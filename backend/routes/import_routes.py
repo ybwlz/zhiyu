@@ -16,6 +16,8 @@ from datetime import datetime
 
 from config import UPLOAD_FOLDER
 from db import get_conn
+from quota import (check_quota, find_file_by_sha256, mime_for_ext,
+                   quota_exceeded_response, register_file, sha256_bytes)
 from resource_sync import sync_doc
 from auth import require_login
 from utils import make_slug, ensure_unique_slug, gen_public_id
@@ -197,19 +199,46 @@ def import_file(user=None):
             return jsonify({'error': '文件损坏或不是真正的 %s 文件' % EXT_LABEL.get(ext, ext)}), 400
         if ext == 'pdf' and not head.startswith(b'%PDF'):
             return jsonify({'error': '文件损坏或不是真正的 PDF 文件'}), 400
+        # 配额接线：先读字节算哈希；已存过的内容直接复用原文件解析，
+        # 不写新文件、不计费；新内容先查配额再落盘。
+        try:
+            file.stream.seek(0)
+            raw = file.stream.read()
+        except Exception:
+            raw = b''
+        digest = sha256_bytes(raw)
+        conn_q = get_conn()
+        try:
+            with conn_q.cursor() as cur:
+                dup = find_file_by_sha256(cur, digest)
+                if not dup:
+                    over = check_quota(cur, user['id'], fsize)
+                    if over:
+                        return quota_exceeded_response(*over)
+        finally:
+            conn_q.commit()
+            conn_q.close()
         # 落盘原文件（随机名，防路径遍历；以后 P2-23 预览直接用）
         imp_dir = os.path.join(UPLOAD_FOLDER, 'imports')
         os.makedirs(imp_dir, exist_ok=True)
-        att_name = '%s.%s' % (secrets.token_hex(8), ext)
-        att_path = os.path.join(imp_dir, att_name)
-        file.save(att_path)
+        if dup:
+            # 内容已存过：用已有文件解析，不再落盘
+            att_path = os.path.join(UPLOAD_FOLDER, dup['storage_path'])
+            attachment_rel = dup['storage_path']
+        else:
+            att_name = '%s.%s' % (secrets.token_hex(8), ext)
+            att_path = os.path.join(imp_dir, att_name)
+            with open(att_path, 'wb') as f:
+                f.write(raw)
+            attachment_rel = 'imports/' + att_name
         # 解析
         md, err = _extract(att_path, ext)
         if err:
-            try:
-                os.remove(att_path)
-            except Exception:
-                pass
+            if not dup:
+                try:
+                    os.remove(att_path)
+                except Exception:
+                    pass
             return jsonify({'error': err}), 400
         truncated = False
         if len(md) > MAX_MD_CHARS:
@@ -240,9 +269,15 @@ def import_file(user=None):
                 cur.execute(
                     "INSERT INTO docs (type, title, slug, public_id, content, extracted_md, user_id, visibility, audit_status, format, attachment, folder_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, 'private', '', 'md', %s, %s, %s, %s)",
                     (type_val, title_val, slug_val, pid_val, content_val, md, user['id'],
-                     'imports/' + att_name, folder_id, datetime.now(), datetime.now())
+                     attachment_rel, folder_id, datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
+                # 配额接线：导入成功后登记 files 行（去重命中时只加引用）
+                try:
+                    register_file(cur, user['id'], digest, fsize,
+                                  mime_for_ext(ext), attachment_rel)
+                except Exception:
+                    pass  # 登记失败不阻断导入（文件已落盘，孤儿扫描可找回）
                 sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
             conn.commit()
         finally:

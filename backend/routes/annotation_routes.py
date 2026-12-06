@@ -7,6 +7,9 @@ import secrets
 
 from config import UPLOAD_FOLDER
 from db import get_conn
+from quota import (check_quota, find_file_by_sha256, mime_for_ext,
+                   quota_exceeded_response, register_file, release_file,
+                   sha256_bytes)
 from auth import require_login, get_current_user
 from shared import fetch_doc_visible
 
@@ -164,10 +167,31 @@ def annotation_upload_img(user=None):
     if 'jpeg' in b64[:40] or 'jpg' in b64[:40]: ext = '.jpg'
     elif 'gif' in b64[:40]: ext = '.gif'
     elif 'webp' in b64[:40]: ext = '.webp'
-    name = f"ann_{secrets.token_hex(8)}{ext}"
-    with open(os.path.join(att_dir, name), 'wb') as f:
-        f.write(raw)
-    return jsonify({'success': True, 'path': f"attachments/{name}"})
+    # 配额接线：内容哈希去重；新内容先查配额再落盘
+    digest = sha256_bytes(raw)
+    mime = mime_for_ext(ext)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            dup = find_file_by_sha256(cur, digest)
+            if dup:
+                register_file(cur, user['id'], digest, len(raw), mime,
+                              dup['storage_path'])
+                conn.commit()
+                return jsonify({'success': True, 'path': dup['storage_path']})
+            over = check_quota(cur, user['id'], len(raw))
+            if over:
+                return quota_exceeded_response(*over)
+        name = f"ann_{secrets.token_hex(8)}{ext}"
+        rel = f"attachments/{name}"
+        with open(os.path.join(att_dir, name), 'wb') as f:
+            f.write(raw)
+        with conn.cursor() as cur:
+            register_file(cur, user['id'], digest, len(raw), mime, rel)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'path': rel})
 
 @bp.route('/api/annotations/<int:aid>', methods=['PUT'])
 @require_login
@@ -217,10 +241,18 @@ def note_annotations_update(aid, user=None):
         vals.append(json.dumps(_ad, ensure_ascii=False) if isinstance(_ad, (dict, list)) else (str(_ad) if _ad is not None else None))
     if not sets:
         return jsonify({'error': 'nothing_to_update'}), 400
+    # 配额接线：换图时记下旧 img_path，更新成功后释放旧图引用
+    old_img = None
+    if 'img_path' in data:
+        new_img = str(data.get('img_path') or '')[:255] or None
     vals.append(aid); vals.append(user['id'])
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            if 'img_path' in data:
+                cur.execute("SELECT img_path FROM note_annotations WHERE id=%s AND user_id=%s",
+                            (aid, user['id']))
+                old_img = (cur.fetchone() or {}).get('img_path')
             cur.execute("UPDATE note_annotations SET " + ', '.join(sets) + " WHERE id=%s AND user_id=%s", vals)
             affected = cur.rowcount
         conn.commit()
@@ -228,6 +260,17 @@ def note_annotations_update(aid, user=None):
         conn.close()
     if affected == 0:
         return jsonify({'error': 'not_found'}), 404
+    if 'img_path' in data and old_img and old_img != new_img:
+        try:
+            conn2 = get_conn()
+            try:
+                with conn2.cursor() as cur:
+                    release_file(cur, old_img)
+                conn2.commit()
+            finally:
+                conn2.close()
+        except Exception as e:
+            print('[quota] release on annotation update failed:', e)
     return jsonify({'success': True})
 
 @bp.route('/api/annotations/<int:aid>', methods=['DELETE'])
@@ -235,8 +278,13 @@ def note_annotations_update(aid, user=None):
 def note_annotations_delete(aid, user=None):
     """删除自己的批注页"""
     conn = get_conn()
+    old_img = None
     try:
         with conn.cursor() as cur:
+            # 配额接线：删前记下贴图路径，删后释放引用
+            cur.execute("SELECT img_path FROM note_annotations WHERE id=%s AND user_id=%s",
+                        (aid, user['id']))
+            old_img = (cur.fetchone() or {}).get('img_path')
             cur.execute("DELETE FROM note_annotations WHERE id=%s AND user_id=%s", (aid, user['id']))
             affected = cur.rowcount
         conn.commit()
@@ -244,4 +292,15 @@ def note_annotations_delete(aid, user=None):
         conn.close()
     if affected == 0:
         return jsonify({'error': 'not_found'}), 404
+    if old_img:
+        try:
+            conn2 = get_conn()
+            try:
+                with conn2.cursor() as cur:
+                    release_file(cur, old_img)
+                conn2.commit()
+            finally:
+                conn2.close()
+        except Exception as e:
+            print('[quota] release on annotation delete failed:', e)
     return jsonify({'success': True})

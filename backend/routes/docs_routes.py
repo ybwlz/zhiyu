@@ -9,6 +9,10 @@ from datetime import datetime
 
 from config import UPLOAD_FOLDER
 from db import get_conn
+from quota import (add_reference, check_quota, find_file_by_sha256,
+                   mime_for_ext, quota_exceeded_response, register_file,
+                   release_file, sha256_bytes, sha256_file,
+                   storage_path_to_url)
 from resource_sync import sync_doc
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
@@ -224,6 +228,7 @@ def create_doc(user=None):
             preview_only = 1 if request.json.get('preview_only') else 0
         fmt = 'md'
         attachment = None
+        digest = None  # 配额接线：附件内容哈希（md/txt 读作正文时不登记）
         content_val = ''
         if file:
             ext = (file.filename or '').rsplit('.', 1)[-1].lower() if '.' in (file.filename or '') else ''
@@ -257,6 +262,24 @@ def create_doc(user=None):
                     except Exception:
                         pass
                     return jsonify({'error': '不支持的文件类型'}), 400
+                # 配额接线：先按内容哈希查去重；全新内容才做上传前配额检查
+                # （去重命中时不产生新字节，不计费、也不拦截）。
+                digest = sha256_file(tmp_path)
+                conn_q = get_conn()
+                try:
+                    with conn_q.cursor() as cur:
+                        dup = find_file_by_sha256(cur, digest)
+                        if not dup:
+                            over = check_quota(cur, user['id'], fsize)
+                            if over:
+                                try:
+                                    os.remove(tmp_path)
+                                except Exception:
+                                    pass
+                                return quota_exceeded_response(*over)
+                finally:
+                    conn_q.commit()
+                    conn_q.close()
                 att_dir = os.path.join(UPLOAD_FOLDER, 'attachments')
                 try:
                     os.makedirs(att_dir, exist_ok=True)
@@ -277,7 +300,15 @@ def create_doc(user=None):
                             os.remove(tmp_path)
                         except Exception:
                             pass
-                attachment = f"attachments/{att_name}"
+                if dup:
+                    # 内容已存过：删刚落盘的重复文件，复用已有路径
+                    try:
+                        os.remove(att_path)
+                    except Exception:
+                        pass
+                    attachment = dup['storage_path']
+                else:
+                    attachment = f"attachments/{att_name}"
                 fmt = ext or 'file'
                 content_val = f'这是一篇 {ext.upper() if ext else "附件"} 笔记。\n\n> 附件已保存，可在预览中打开或下载。'
         elif request.is_json and request.json.get('content'):
@@ -318,6 +349,13 @@ def create_doc(user=None):
                     (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
+                if attachment and digest:
+                    # 配额接线：附件落盘成功后登记 files 行（去重命中时只加引用）
+                    try:
+                        register_file(cur, user['id'], digest, fsize,
+                                      mime_for_ext(ext), attachment)
+                    except Exception:
+                        pass  # 登记失败不阻断建笔记（文件已落盘，孤儿扫描可找回）
                 sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
             if visibility == 'public' and daily_points(conn, user['id'], 'note_published', 9) < 9:
                 grant_points(conn, user['id'], 3, 'note_published')
@@ -368,6 +406,12 @@ def copy_doc_to_studio(doc_id: int, user=None):
                     (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
+                if row.get('attachment'):
+                    # 配额接线：副本共用原附件，引用数 +1（历史未登记文件静默跳过）
+                    try:
+                        add_reference(cur, row['attachment'])
+                    except Exception:
+                        pass
                 sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
                 if strokes:
                     cur.execute(
@@ -409,6 +453,12 @@ def collect_doc(doc_id: int, user=None):
                     (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), doc_id, datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
+                if row.get('attachment'):
+                    # 配额接线：副本共用原附件，引用数 +1（历史未登记文件静默跳过）
+                    try:
+                        add_reference(cur, row['attachment'])
+                    except Exception:
+                        pass
                 sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
                 # 副本自动加入阅览室
                 cur.execute("INSERT INTO reading_list (user_id, doc_id, source) VALUES (%s, %s, %s) ON DUPLICATE KEY UPDATE source=VALUES(source)",
@@ -561,7 +611,7 @@ def delete_doc(doc_id: int, user=None):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (doc_id,))
+                cur.execute("SELECT id, user_id, attachment FROM docs WHERE id=%s", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': 'not_found'}), 404
@@ -571,6 +621,13 @@ def delete_doc(doc_id: int, user=None):
                         return jsonify({'error': 'forbidden'}), 403
                 elif doc['user_id'] != user['id']:
                     return jsonify({'error': 'forbidden'}), 403
+                # 配额接线：级联删之前先记下要释放的文件引用（附件 + 批注贴图）
+                doomed_files = []
+                if doc.get('attachment'):
+                    doomed_files.append(doc['attachment'])
+                cur.execute("SELECT img_path FROM note_annotations WHERE doc_id=%s "
+                            "AND img_path IS NOT NULL AND img_path != ''", (doc_id,))
+                doomed_files += [r['img_path'] for r in cur.fetchall()]
                 # 级联清理关联数据（草稿/版本/点赞/收藏/分享/评论/批注/阅读记录/手写页）
                 for tbl in ('doc_drafts', 'doc_versions', 'note_likes', 'note_favorites', 'note_shares',
                             'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
@@ -580,6 +637,23 @@ def delete_doc(doc_id: int, user=None):
             conn.commit()
         finally:
             conn.close()
+        # 配额接线：主删成功后释放文件引用（失败只记日志，不翻删除结果；
+        # 物理文件走 30 天软删，由 quota_gc.py 回收）
+        if doomed_files:
+            try:
+                conn2 = get_conn()
+                try:
+                    with conn2.cursor() as cur:
+                        for p in doomed_files:
+                            try:
+                                release_file(cur, p)
+                            except Exception:
+                                pass
+                    conn2.commit()
+                finally:
+                    conn2.close()
+            except Exception as e:
+                print('[quota] release on doc delete failed:', e)
         return jsonify({'success': True})
     except Exception as e:
         print('[ERROR]', e)
@@ -608,9 +682,32 @@ def upload_note_image(user=None):
     ext = os.path.splitext(file.filename)[1].lower()
     if ext not in ('.png', '.jpg', '.jpeg', '.gif', '.webp'):
         ext = '.png'
-    img_dir = os.path.join(UPLOAD_FOLDER, 'images')
-    os.makedirs(img_dir, exist_ok=True)
-    fname = f"n{user['id']}_{secrets.token_hex(6)}{ext}"
-    with open(os.path.join(img_dir, fname), 'wb') as f:
-        f.write(data)
+    # 配额接线：内容哈希去重；新内容先查配额再落盘，登记与落盘同事务
+    digest = sha256_bytes(data)
+    mime = mime_for_ext(ext)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            dup = find_file_by_sha256(cur, digest)
+            if dup:
+                # 内容已存过：只加引用，复用已有路径，不写新文件、不计费
+                register_file(cur, user['id'], digest, len(data), mime,
+                              dup['storage_path'])
+                conn.commit()
+                return jsonify({'success': True,
+                                'url': storage_path_to_url(dup['storage_path'])})
+            over = check_quota(cur, user['id'], len(data))
+            if over:
+                return quota_exceeded_response(*over)
+        img_dir = os.path.join(UPLOAD_FOLDER, 'images')
+        os.makedirs(img_dir, exist_ok=True)
+        fname = f"n{user['id']}_{secrets.token_hex(6)}{ext}"
+        rel = f"images/{fname}"
+        with open(os.path.join(img_dir, fname), 'wb') as f:
+            f.write(data)
+        with conn.cursor() as cur:
+            register_file(cur, user['id'], digest, len(data), mime, rel)
+        conn.commit()
+    finally:
+        conn.close()
     return jsonify({'success': True, 'url': f'/uploads/images/{fname}'})

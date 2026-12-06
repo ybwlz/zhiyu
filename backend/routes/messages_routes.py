@@ -13,6 +13,9 @@ from pymysql.cursors import DictCursor
 
 from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_MODEL, DEEPSEEK_RESPONSES_URL, FREE_AI_QUOTA, UPLOAD_FOLDER
 from db import get_conn
+from quota import (check_quota, find_file_by_sha256, quota_exceeded_response,
+                   register_file, release_file, sha256_bytes,
+                   storage_path_to_url)
 from auth import require_login
 from utils import notify
 
@@ -101,8 +104,11 @@ def _detect_image_format(head):
     return None
 
 
-def _save_chat_file(file):
-    """校验并落盘聊天文件，返回 (url, name, size, mime) 或 (None, error)。"""
+def _save_chat_file(file, user_id=None):
+    """校验并落盘聊天文件，返回 (url, name, size, mime) 或 (None, error)。
+    配额接线：内容哈希去重（命中则复用已有文件、不计费）；新内容先查
+    配额再落盘；超额时 err 为 {'quota': (used, limit)}，调用方按 07 纪律
+    回 quota_exceeded。user_id 为 None 时跳过配额接线（兼容旧调用）。"""
     orig_name = (file.filename or '').strip()
     if not orig_name:
         return None, '请先选择文件'
@@ -133,10 +139,49 @@ def _save_chat_file(file):
         ext = real_ext
     elif not _check_chat_magic(ext, head):
         return None, '文件损坏或不是真正的 %s 文件' % ext
+    # 配额接线：读出字节算哈希（≤20MB，已在上游限流）；去重命中直接复用
+    try:
+        file.stream.seek(0)
+        data = file.stream.read()
+    except Exception:
+        data = b''
+    if len(data) != fsize:
+        fsize = len(data)
+    digest = sha256_bytes(data)
+    mime = file.mimetype or ''
+    if user_id is not None:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                dup = find_file_by_sha256(cur, digest)
+                if dup:
+                    register_file(cur, user_id, digest, fsize, mime,
+                                  dup['storage_path'])
+                    conn.commit()
+                    return {'url': storage_path_to_url(dup['storage_path']),
+                            'name': orig_name, 'size': fsize,
+                            'mime': mime}, None
+                over = check_quota(cur, user_id, fsize)
+                if over:
+                    return None, {'quota': over}
+        finally:
+            conn.close()
     chat_dir = os.path.join(UPLOAD_FOLDER, 'chat')
     os.makedirs(chat_dir, exist_ok=True)
     fname = secrets.token_hex(8) + '.' + ext
+    try:
+        file.stream.seek(0)
+    except Exception:
+        pass
     file.save(os.path.join(chat_dir, fname))
+    if user_id is not None:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                register_file(cur, user_id, digest, fsize, mime, 'chat/' + fname)
+            conn.commit()
+        finally:
+            conn.close()
     return {'url': '/uploads/chat/' + fname, 'name': orig_name, 'size': fsize,
             'mime': file.mimetype or ''}, None
 
@@ -178,7 +223,9 @@ def message_upload(user=None):
     file = request.files.get('file')
     if not file:
         return jsonify({'error': '请先选择文件'}), 400
-    meta, err = _save_chat_file(file)
+    meta, err = _save_chat_file(file, user['id'])
+    if isinstance(err, dict) and 'quota' in err:
+        return quota_exceeded_response(*err['quota'])
     if err:
         return jsonify({'error': err}), 400
     return jsonify(meta)
@@ -242,6 +289,35 @@ def message_send(user=None):
     return jsonify({'success': True, 'id': msg_id})
 
 
+def _release_attachments(att_values):
+    """清空消息后释放其中文件附件的引用（失败只记日志，不翻清空结果；
+    物理文件走 30 天软删，由 quota_gc.py 回收）。"""
+    urls = []
+    for att in att_values:
+        try:
+            obj = json.loads(att) if isinstance(att, str) else att
+            if isinstance(obj, dict) and obj.get('url'):
+                urls.append(obj['url'])
+        except Exception:
+            pass
+    if not urls:
+        return
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                for u in urls:
+                    try:
+                        release_file(cur, u)
+                    except Exception:
+                        pass
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        print('[quota] release on messages clear failed:', e)
+
+
 @bp.route('/api/messages/clear', methods=['POST'])
 @require_login
 def message_clear(user):
@@ -251,14 +327,21 @@ def message_clear(user):
     if not to_user_id:
         return jsonify({'error': '参数错误'}), 400
     conn = get_conn()
+    doomed = []
     try:
         with conn.cursor() as cur:
+            # 配额接线：删前记下文件附件，删后释放引用
+            cur.execute(
+                "SELECT attachment FROM messages WHERE ((sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)) AND kind='file'",
+                (user['id'], to_user_id, to_user_id, user['id']))
+            doomed = [r['attachment'] for r in cur.fetchall()]
             cur.execute(
                 "DELETE FROM messages WHERE (sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)",
                 (user['id'], to_user_id, to_user_id, user['id']))
         conn.commit()
     finally:
         conn.close()
+    _release_attachments(doomed)
     return jsonify({'success': True})
 
 
@@ -648,6 +731,7 @@ def group_messages_clear(gid, user=None):
     """清空群聊记录（群里全部人的消息都删，含已读回执），与私信版
     POST /api/messages/clear 同语义；必须是群成员（非成员 403，群不存在 404）。"""
     conn = get_conn()
+    doomed = []
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM chat_groups WHERE id=%s", (gid,))
@@ -656,11 +740,15 @@ def group_messages_clear(gid, user=None):
             cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
+            # 配额接线：删前记下文件附件，删后释放引用
+            cur.execute("SELECT attachment FROM group_messages WHERE group_id=%s AND kind='file'", (gid,))
+            doomed = [r['attachment'] for r in cur.fetchall()]
             cur.execute("DELETE FROM message_reads WHERE message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (gid,))
             cur.execute("DELETE FROM group_messages WHERE group_id=%s", (gid,))
         conn.commit()
     finally:
         conn.close()
+    _release_attachments(doomed)
     return jsonify({'success': True})
 
 

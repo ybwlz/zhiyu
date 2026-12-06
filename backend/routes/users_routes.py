@@ -6,6 +6,10 @@ import secrets
 
 from config import FREE_AI_QUOTA, UPLOAD_FOLDER
 from db import get_conn
+from quota import (check_quota, find_file_by_sha256, mime_for_ext,
+                   normalize_storage_path, quota_exceeded_response,
+                   register_file, release_file, sha256_bytes,
+                   storage_path_to_url)
 from auth import get_current_user, require_login
 from utils import DOC_SELECT, author_levels, level_for_score
 
@@ -192,16 +196,41 @@ def upload_avatar(user=None):
         return jsonify({'error': '头像图片不能超过 2MB'}), 400
     if not data:
         return jsonify({'error': 'bad_request'}), 400
-    avatar_dir = os.path.join(UPLOAD_FOLDER, 'avatars')
-    os.makedirs(avatar_dir, exist_ok=True)
-    fname = f"u{user['id']}_{secrets.token_hex(6)}{ext}"
-    with open(os.path.join(avatar_dir, fname), 'wb') as f:
-        f.write(data)
-    path = f"/uploads/avatars/{fname}"
+    # 配额接线：内容哈希去重；新内容先查配额再落盘；替换后释放旧头像引用
+    digest = sha256_bytes(data)
+    mime = mime_for_ext(ext)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("UPDATE users SET avatar=%s WHERE id=%s", (path, user['id']))
+            cur.execute("SELECT avatar FROM users WHERE id=%s", (user['id'],))
+            old_avatar = (cur.fetchone() or {}).get('avatar')
+            dup = find_file_by_sha256(cur, digest)
+            if dup and normalize_storage_path(old_avatar) == dup['storage_path']:
+                # 与当前头像同一文件：空操作，不加引用、不释放
+                path = old_avatar
+            elif dup:
+                register_file(cur, user['id'], digest, len(data), mime,
+                              dup['storage_path'])
+                path = storage_path_to_url(dup['storage_path'])
+            else:
+                over = check_quota(cur, user['id'], len(data))
+                if over:
+                    return quota_exceeded_response(*over)
+                avatar_dir = os.path.join(UPLOAD_FOLDER, 'avatars')
+                os.makedirs(avatar_dir, exist_ok=True)
+                fname = f"u{user['id']}_{secrets.token_hex(6)}{ext}"
+                rel = f"avatars/{fname}"
+                with open(os.path.join(avatar_dir, fname), 'wb') as f:
+                    f.write(data)
+                register_file(cur, user['id'], digest, len(data), mime, rel)
+                path = f"/uploads/avatars/{fname}"
+            if path != old_avatar:
+                cur.execute("UPDATE users SET avatar=%s WHERE id=%s", (path, user['id']))
+                if old_avatar:
+                    try:
+                        release_file(cur, old_avatar)
+                    except Exception:
+                        pass
         conn.commit()
     finally:
         conn.close()
@@ -223,15 +252,31 @@ def upload_cover(user=None):
         return jsonify({'error': '封面图片不能超过 5MB'}), 400
     if not data:
         return jsonify({'error': 'bad_request'}), 400
-    cover_dir = os.path.join(UPLOAD_FOLDER, 'covers')
-    os.makedirs(cover_dir, exist_ok=True)
-    fname = "u" + str(user['id']) + "_" + secrets.token_hex(6) + ext
-    with open(os.path.join(cover_dir, fname), 'wb') as f:
-        f.write(data)
-    path = "/uploads/covers/" + fname
+    # 配额接线：内容哈希去重；新内容先查配额再落盘。
+    # 注意：旧封面不释放——user_covers 历史仍引用它（换回历史背景要能读到）。
+    digest = sha256_bytes(data)
+    mime = mime_for_ext(ext)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            dup = find_file_by_sha256(cur, digest)
+            if dup:
+                # 内容已存过：只加引用（user_covers 将新增一行指向同一文件）
+                register_file(cur, user['id'], digest, len(data), mime,
+                              dup['storage_path'])
+                path = storage_path_to_url(dup['storage_path'])
+            else:
+                over = check_quota(cur, user['id'], len(data))
+                if over:
+                    return quota_exceeded_response(*over)
+                cover_dir = os.path.join(UPLOAD_FOLDER, 'covers')
+                os.makedirs(cover_dir, exist_ok=True)
+                fname = "u" + str(user['id']) + "_" + secrets.token_hex(6) + ext
+                rel = "covers/" + fname
+                with open(os.path.join(cover_dir, fname), 'wb') as f:
+                    f.write(data)
+                register_file(cur, user['id'], digest, len(data), mime, rel)
+                path = "/uploads/covers/" + fname
             cur.execute('UPDATE users SET cover=%s WHERE id=%s', (path, user['id']))
             cur.execute('SELECT id FROM user_covers WHERE user_id=%s AND cover=%s', (user['id'], path))
             if not cur.fetchone():
