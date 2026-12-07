@@ -63,13 +63,24 @@ def _fulltext_search_rows(cur, uid, query_text, limit=8):
     if not q:
         return None
     try:
-        cur.execute(
-            "SELECT id, title, type, content, public_id, folder_id, "
-            f"MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) AS score FROM docs "
-            "WHERE (visibility='public' OR user_id=%s) "
-            f"AND MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) "
-            "ORDER BY score DESC, updated_at DESC LIMIT %s",
-            (q, uid, q, limit))
+        if use_resources():
+            # 全文 MATCH（resources 切读：resources JOIN docs 过渡形态；
+            # MATCH 仍走 docs 的 ft_docs_body 全文索引，d.* 限定列名，分数不变）
+            cur.execute(
+                "SELECT d.id, d.title, d.type, d.content, d.public_id, d.folder_id, "
+                "MATCH(d.title, d.content, d.extracted_md, d.type) AGAINST (%s IN NATURAL LANGUAGE MODE) AS score FROM resources r JOIN docs d ON d.id=r.id "
+                "WHERE (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL "
+                "AND MATCH(d.title, d.content, d.extracted_md, d.type) AGAINST (%s IN NATURAL LANGUAGE MODE) "
+                "ORDER BY score DESC, r.updated_at DESC LIMIT %s",
+                (q, uid, q, limit))
+        else:
+            cur.execute(
+                "SELECT id, title, type, content, public_id, folder_id, "
+                f"MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) AS score FROM docs "
+                "WHERE (visibility='public' OR user_id=%s) "
+                f"AND MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) "
+                "ORDER BY score DESC, updated_at DESC LIMIT %s",
+                (q, uid, q, limit))
         rows = cur.fetchall()
         return rows or None
     except Exception:
@@ -89,15 +100,21 @@ def _like_search_rows(cur, uid, words, limit=8):
             terms += [w[i:i + 2] for i in range(len(w) - 1)]
     seen = set()
     terms = [t for t in terms if not (t in seen or seen.add(t))][:16]
-    base = "SELECT id, title, type, content, public_id, folder_id FROM docs WHERE (visibility='public' OR user_id=%s)"
+    # LIKE 兜底（resources 切读：resources JOIN docs 过渡形态；行集/可见性/排序以 resources 为准，
+    # LIKE 条件仍走 d.title/d.content，join 下须加 d. 限定防二义性）
+    res = use_resources()
+    if res:
+        base = "SELECT d.id, d.title, d.type, d.content, d.public_id, d.folder_id FROM resources r JOIN docs d ON d.id=r.id WHERE (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL"
+    else:
+        base = "SELECT id, title, type, content, public_id, folder_id FROM docs WHERE (visibility='public' OR user_id=%s)"
     params = [uid]
     if terms:
         conds = []
         for w in terms:
-            conds.append("(title LIKE %s OR content LIKE %s)")
+            conds.append("(d.title LIKE %s OR d.content LIKE %s)" if res else "(title LIKE %s OR content LIKE %s)")
             params += [f'%{w}%', f'%{w}%']
         base += " AND (" + " OR ".join(conds) + ")"
-    base += " ORDER BY updated_at DESC LIMIT %s"
+    base += " ORDER BY r.updated_at DESC LIMIT %s" if res else " ORDER BY updated_at DESC LIMIT %s"
     params.append(limit)
     cur.execute(base, params)
     return cur.fetchall()
@@ -245,12 +262,21 @@ def _resolve_note_row(user, args):
             r = None
             if nid:
                 try:
-                    cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (int(nid), user['id']))
+                    # 工具取笔记行（resources 切读：resources JOIN docs 过渡形态；
+                    # 可见性以 resources 为准，content/attachment 等遗留列仍取 docs）
+                    if use_resources():
+                        cur.execute("SELECT d.id, r.title, d.content, d.public_id, d.type, d.folder_id, d.attachment, d.cover, d.user_id FROM resources r JOIN docs d ON d.id=r.id WHERE d.id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (int(nid), user['id']))
+                    else:
+                        cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (int(nid), user['id']))
                     r = cur.fetchone()
                 except (TypeError, ValueError):
                     pass
             if not r and pid:
-                cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE public_id=%s AND (visibility='public' OR user_id=%s)", (pid, user['id']))
+                # 按 public_id 取（resources 切读：public_id 仍按 docs 匹配，可见性以 resources 为准）
+                if use_resources():
+                    cur.execute("SELECT d.id, r.title, d.content, d.public_id, d.type, d.folder_id, d.attachment, d.cover, d.user_id FROM resources r JOIN docs d ON d.id=r.id WHERE d.public_id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (pid, user['id']))
+                else:
+                    cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE public_id=%s AND (visibility='public' OR user_id=%s)", (pid, user['id']))
                 r = cur.fetchone()
     finally:
         conn.close()
@@ -592,10 +618,18 @@ def to_public_path(to, user):
                     "SELECT public_id FROM users WHERE public_id=%s OR CAST(id AS CHAR)=%s OR username=%s LIMIT 1",
                     (seg, seg, seg))
             else:
-                cur.execute(
-                    "SELECT public_id FROM docs "
-                    "WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s) LIMIT 1",
-                    (seg, seg, seg, user['id']))
+                # 跳转 public_id 解析（resources 切读：resources JOIN docs 过渡形态；
+                # public_id/slug 仍按 docs 匹配，可见性以 resources 为准）
+                if use_resources():
+                    cur.execute(
+                        "SELECT d.public_id FROM resources r JOIN docs d ON d.id=r.id "
+                        "WHERE (d.public_id=%s OR d.slug=%s OR CAST(r.id AS CHAR)=%s) AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL LIMIT 1",
+                        (seg, seg, seg, user['id']))
+                else:
+                    cur.execute(
+                        "SELECT public_id FROM docs "
+                        "WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s) LIMIT 1",
+                        (seg, seg, seg, user['id']))
             r = cur.fetchone()
     finally:
         conn.close()
@@ -1028,8 +1062,14 @@ def _propose_study_plan(user, goal, deadline_hint=None):
                     if kw in fname or (len(fname) >= 2 and fname in kw):
                         matched_folder_ids.add(fid)
                         break
-            cur.execute("SELECT id, title, type, folder_id, updated_at FROM docs WHERE user_id=%s ORDER BY updated_at DESC",
-                        (user['id'],))
+            # 学习计划提议元数据（resources 切读：resources JOIN docs 过渡形态；
+            # 行集/排序以 resources 为准，type 仍取 docs）
+            if use_resources():
+                cur.execute("SELECT r.id, r.title, d.type, r.folder_id, r.updated_at FROM resources r JOIN docs d ON d.id=r.id WHERE r.user_id=%s AND r.deleted_at IS NULL ORDER BY r.updated_at DESC",
+                            (user['id'],))
+            else:
+                cur.execute("SELECT id, title, type, folder_id, updated_at FROM docs WHERE user_id=%s ORDER BY updated_at DESC",
+                            (user['id'],))
             metas = cur.fetchall()
             # 正文命中：SQL LIKE（长词拆二字窗口提召回，与 _like_search_rows 同款）
             content_hit_ids = set()
@@ -1040,9 +1080,15 @@ def _propose_study_plan(user, goal, deadline_hint=None):
                     terms += [w[i:i + 2] for i in range(len(w) - 1)]
             terms = list(dict.fromkeys(terms))[:16]
             if terms:
-                conds = " OR ".join(["content LIKE %s"] * len(terms))
-                cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND ({conds})",
-                            [user['id']] + [f'%{t}%' for t in terms])
+                # 正文命中 id 集（resources 切读：resources JOIN docs 过渡形态；LIKE 仍走 d.content）
+                if use_resources():
+                    conds = " OR ".join(["d.content LIKE %s"] * len(terms))
+                    cur.execute(f"SELECT r.id FROM resources r JOIN docs d ON d.id=r.id WHERE r.user_id=%s AND r.deleted_at IS NULL AND ({conds})",
+                                [user['id']] + [f'%{t}%' for t in terms])
+                else:
+                    conds = " OR ".join(["content LIKE %s"] * len(terms))
+                    cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND ({conds})",
+                                [user['id']] + [f'%{t}%' for t in terms])
                 content_hit_ids = {r['id'] for r in cur.fetchall()}
             # 评分：文件夹 +3、标题 +2、分类 +2、正文 +1；≥2 分进方案，1 分进“可能相关”
             scored = []
@@ -1068,7 +1114,11 @@ def _propose_study_plan(user, goal, deadline_hint=None):
             contents = {}
             if picked_ids:
                 ph = ','.join(['%s'] * len(picked_ids))
-                cur.execute(f"SELECT id, content FROM docs WHERE id IN ({ph})", picked_ids)
+                # 挑中笔记取正文（resources 切读：resources JOIN docs 过渡形态；正文仍取 docs）
+                if use_resources():
+                    cur.execute(f"SELECT d.id, d.content FROM resources r JOIN docs d ON d.id=r.id WHERE r.id IN ({ph}) AND r.deleted_at IS NULL", picked_ids)
+                else:
+                    cur.execute(f"SELECT id, content FROM docs WHERE id IN ({ph})", picked_ids)
                 contents = {r['id']: r['content'] or '' for r in cur.fetchall()}
     finally:
         conn.close()
@@ -1347,11 +1397,21 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                     else:
                         cur.execute(f"SELECT COUNT(*) AS c FROM docs d WHERE {where}", params)
                     total = (cur.fetchone() or {}).get('c') or 0
-                    cur.execute(
-                        "SELECT d.id, d.title, d.type, d.public_id, d.updated_at, f.name AS folder_name FROM docs d "
-                        "LEFT JOIN folders f ON f.id=d.folder_id "
-                        f"WHERE {where} ORDER BY d.updated_at DESC LIMIT %s OFFSET %s",
-                        params + [size, (page - 1) * size])
+                    # 按文件夹列笔记（resources 切读：resources JOIN docs 过渡形态；
+                    # 行集/排序以 resources 为准，type/public_id 仍取 docs）
+                    where_r = where.replace('d.', 'r.')
+                    if use_resources():
+                        cur.execute(
+                            "SELECT d.id, r.title, d.type, d.public_id, r.updated_at, f.name AS folder_name FROM resources r JOIN docs d ON d.id=r.id "
+                            "LEFT JOIN folders f ON f.id=r.folder_id "
+                            f"WHERE {where_r} AND r.deleted_at IS NULL ORDER BY r.updated_at DESC LIMIT %s OFFSET %s",
+                            params + [size, (page - 1) * size])
+                    else:
+                        cur.execute(
+                            "SELECT d.id, d.title, d.type, d.public_id, d.updated_at, f.name AS folder_name FROM docs d "
+                            "LEFT JOIN folders f ON f.id=d.folder_id "
+                            f"WHERE {where} ORDER BY d.updated_at DESC LIMIT %s OFFSET %s",
+                            params + [size, (page - 1) * size])
                     rows = cur.fetchall()
             finally:
                 conn.close()
@@ -1756,7 +1816,12 @@ def ai_chat(user=None):
             conn2 = get_conn()
             try:
                 with conn2.cursor() as cur:
-                    cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (nid, user['id']))
+                    # 当前笔记全文按 id（resources 切读：resources JOIN docs 过渡形态；
+                    # 可见性以 resources 为准，content/attachment 仍取 docs）
+                    if use_resources():
+                        cur.execute("SELECT d.id, r.title, d.content, d.attachment, d.cover FROM resources r JOIN docs d ON d.id=r.id WHERE d.id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (nid, user['id']))
+                    else:
+                        cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (nid, user['id']))
                     nr = cur.fetchone()
             finally:
                 conn2.close()
@@ -1772,7 +1837,12 @@ def ai_chat(user=None):
             conn2 = get_conn()
             try:
                 with conn2.cursor() as cur:
-                    cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s)", (key, key, key, user['id']))
+                    # 当前笔记全文按 key（resources 切读：resources JOIN docs 过渡形态；
+                    # public_id/slug 仍按 docs 匹配，可见性以 resources 为准）
+                    if use_resources():
+                        cur.execute("SELECT d.id, r.title, d.content, d.attachment, d.cover FROM resources r JOIN docs d ON d.id=r.id WHERE (d.public_id=%s OR d.slug=%s OR CAST(r.id AS CHAR)=%s) AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (key, key, key, user['id']))
+                    else:
+                        cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s)", (key, key, key, user['id']))
                     nr = cur.fetchone()
             finally:
                 conn2.close()
@@ -2226,9 +2296,16 @@ def ai_suggestions(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT id, public_id, title, type, content FROM docs
-                WHERE user_id = %s AND content IS NOT NULL AND content <> ''
-                ORDER BY updated_at DESC LIMIT 8""", (uid,))
+            # 开场推荐卡片取最近笔记（resources 切读：resources JOIN docs 过渡形态；
+            # 行集/排序以 resources 为准，正文/type/public_id 仍取 docs）
+            if use_resources():
+                cur.execute("""SELECT d.id, d.public_id, r.title, d.type, d.content FROM resources r JOIN docs d ON d.id=r.id
+                    WHERE r.user_id = %s AND r.deleted_at IS NULL AND d.content IS NOT NULL AND d.content <> ''
+                    ORDER BY r.updated_at DESC LIMIT 8""", (uid,))
+            else:
+                cur.execute("""SELECT id, public_id, title, type, content FROM docs
+                    WHERE user_id = %s AND content IS NOT NULL AND content <> ''
+                    ORDER BY updated_at DESC LIMIT 8""", (uid,))
             docs = cur.fetchall()
     finally:
         conn.close()
