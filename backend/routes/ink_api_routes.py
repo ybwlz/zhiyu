@@ -3,7 +3,7 @@
 
 与旧 ink_routes.py 的分工：
 - 旧接口 /api/notes/<doc_id>/inks（JSON 笔画，note_inks 表）一行未动，
-  是存量兼容接口；
+  已标 DEPRECATED（只剩阅读草稿在用），删除条件见 ink_routes.py 头部；
 - 本模块是新接口：笔画以二进制本体存 ink_strokes.strokes（LONGBLOB），
   按 block_id 锚定，响应一律走 §1.6 新信封 {ok, data/error} + 机器错误码。
 
@@ -196,12 +196,50 @@ def inks_create():
     return _ok(_ink_data(row))
 
 
+def _inks_list_by_note(user, note_id_raw):
+    """按笔记列出全部墨迹（GET /api/inks?note_id=）。
+
+    草稿切换的前置端点（2026-12-07）：阅读页「草稿」不在正文里、
+    没有 :::ink 锚点，只能按笔记列；本端点返回该笔记在 ink_strokes
+    里的全部行（含 block_id 带 reader-draft- 前缀的草稿），客户端
+    按前缀过滤。等它部署后，草稿的建/改/删/列表从旧 JSON 接口
+    （ink_routes.py）切过来，旧接口才许删（删除条件见 ink_routes.py
+    头部注释）。鉴权与单查一致：需登录，owner 或笔记公开可读。
+    """
+    try:
+        note_id = int(note_id_raw)
+    except (TypeError, ValueError):
+        return _err('validation_error', 'note_id 必须是整数', 400)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            doc = _fetch_doc(cur, note_id)
+            if not doc:
+                return _err('not_found', '笔记不存在', 404)
+            if not can_view_doc(user, doc):
+                return _err('forbidden', '无权查看该笔记的手写数据', 403)
+            cur.execute("""SELECT id, resource_id, kind, block_id, page_id, owner_user_id,
+                                  bbox_x, bbox_y, bbox_w, bbox_h, canvas_w, canvas_h,
+                                  source_version, created_at, updated_at
+                           FROM ink_strokes WHERE resource_id=%s ORDER BY id ASC""",
+                        (note_id,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return _ok({'items': [_ink_data(r) for r in rows]})
+
+
 @bp.route('/api/inks', methods=['GET'])
 def inks_get_by_block():
-    """按 block_id 取最新一条手写数据（需登录；owner 或笔记公开可读）。"""
+    """两种读法（都需登录；owner 或笔记公开可读）：
+    - 带 note_id：按笔记列全部墨迹，见 _inks_list_by_note；
+    - 带 block_id：取最新一条手写数据（原行为）。"""
     user, err = _auth_user()
     if err:
         return err
+    note_id = request.args.get('note_id')
+    if note_id is not None and note_id != '':
+        return _inks_list_by_note(user, note_id)
     block_id = (request.args.get('block_id') or '').strip()
     if not block_id:
         return _err('validation_error', '缺少 block_id 参数', 400)
