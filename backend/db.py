@@ -368,6 +368,8 @@ def init_db():
             ("username_changed_at", "DATETIME DEFAULT NULL"),
             ("banned", "TINYINT NOT NULL DEFAULT 0"),
             ("admin_perms", "TEXT NULL"),
+            # 账号注销（软注销）：非空=已注销，登录被拒、令牌失效、作者名展示「已注销用户」
+            ("cancelled_at", "DATETIME DEFAULT NULL"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")

@@ -164,10 +164,13 @@ def auth_code_login():
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, username, password_hash, role, nickname, email, avatar, avatar_index, cover, public_id FROM users WHERE email=%s",
+                "SELECT id, username, password_hash, role, nickname, email, avatar, avatar_index, cover, public_id, cancelled_at FROM users WHERE email=%s",
                 (email,)
             )
             user = cur.fetchone()
+            if user and user.get('cancelled_at'):
+                # 已注销账号：验证码登录同样拒绝（验证码只证明邮箱归属，不复活账号）
+                return jsonify({'error': '该账号已注销，无法登录'}), 403
             if not user:
                 # 首次使用：自动创建账号（需已同意条款）；无密码，登录后可在设置中设置密码
                 if not agree:
@@ -218,7 +221,7 @@ def auth_login():
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, username, password_hash, role, nickname, email, avatar, avatar_index, cover, public_id FROM users WHERE email=%s OR username=%s",
+                "SELECT id, username, password_hash, role, nickname, email, avatar, avatar_index, cover, public_id, cancelled_at FROM users WHERE email=%s OR username=%s",
                 (email_part, raw)
             )
             user = cur.fetchone()
@@ -228,6 +231,9 @@ def auth_login():
     if not user or not user['password_hash'] or not check_password_hash(user['password_hash'], password):
         _login_fail(email_part)
         return jsonify({'error': '账号或密码错误'}), 401
+    # 密码无误才告知注销状态（密码错仍回通用文案，不给探测注销状态留口子）
+    if user.get('cancelled_at'):
+        return jsonify({'error': '该账号已注销，无法登录'}), 403
     _login_ok(email_part)
     token = issue_token(user['username'])
     return jsonify({'token': token, 'user': {

@@ -34,7 +34,7 @@ def _question_detail(cur, qid, user_id=None):
     cur.execute("""SELECT a.id, a.content, a.likes_count,
                           CAST(a.created_at AS CHAR) AS created_at,
                           (SELECT COUNT(*) FROM question_replies r WHERE r.answer_id=a.id) AS reply_count,
-                          u.id AS user_id, u.nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id
+                          u.id AS user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id
                    FROM question_answers a
                    LEFT JOIN users u ON u.id = a.user_id
                    WHERE a.question_id=%s

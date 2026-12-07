@@ -73,6 +73,14 @@ def can_view_doc(user, doc):
 
 # 图片引用：支持 ![alt](url)、![alt](url "=宽x高")(带 title 尺寸参数，空格+引号，不截断 URL)
 IMG_RE = re.compile(r'!\[[^\]]*\]\(([^)\s]+)(?:\s+["\'][^"\']*["\'])?\)')
+# ── 已注销账号的作者展示名（账号注销·软注销口径）──
+# 公开内容保留，但作者一律展示为「已注销用户」。所有拼作者展示名的 SQL
+# 都必须用下面这个 CASE 表达式（别名按各查询的 users 别名替换），不许
+# 在接口里裸写 u.nickname 当展示名——裸写一处就漏一处。
+#   CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END
+CANCELLED_USER_NAME = '已注销用户'
+
+
 DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility, d.cover,
     d.hide_annotations,
     d.likes_count, d.favorites_count, d.comments_count, d.downloads_count, d.pinned_until,
@@ -80,7 +88,7 @@ DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility,
     d.origin_id, d.folder_id, d.version,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     CAST(d.updated_at AS CHAR) as updated_at, CAST(d.created_at AS CHAR) as created_at,
-    d.user_id, u.nickname AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
+    d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
 
 # resources 切读过渡形态的 SELECT（与 DOC_SELECT 返回完全相同的键，见 resource_read.py）：
 # resources 拥有的列（id/title/visibility/origin/folder/version/时间/user_id）取 r.*，
@@ -94,7 +102,7 @@ RES_DOC_SELECT = """SELECT r.id, d.type, r.title, d.slug, d.public_id, r.visibil
     r.origin_resource_id AS origin_id, r.folder_id, r.version,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     CAST(r.updated_at AS CHAR) as updated_at, CAST(r.created_at AS CHAR) as created_at,
-    r.user_id, u.nickname AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
+    r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
 
 # ── 用户等级（QQ 式）：写笔记、被点赞、被收藏都涨经验 ──
 # 经验 = 笔记数×10 + 被点赞数×2 + 被收藏数×3

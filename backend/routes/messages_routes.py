@@ -484,7 +484,7 @@ def group_detail(gid, user=None):
                 return jsonify({'error': '你不是群成员'}), 403
             cur.execute("SELECT id, name, owner_id, avatar, CAST(created_at AS CHAR) AS created_at FROM chat_groups WHERE id=%s", (gid,))
             g = cur.fetchone()
-            cur.execute("SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
+            cur.execute("SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
             members = cur.fetchall()
             for m in members:
                 m['online'] = _is_online(m['id'])
@@ -644,7 +644,7 @@ def group_messages_list(gid, user=None):
             cur.execute("""
                 SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
-                    u.username, u.nickname, u.avatar, u.avatar_index AS sender_avatar_index,
+                    u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
                 WHERE gm.group_id=%s ORDER BY gm.id ASC LIMIT 200""", (gid,))
@@ -653,7 +653,7 @@ def group_messages_list(gid, user=None):
             typing_ids = _get_typing(('g', gid), exclude_uid=user['id'])
             typing = []
             if typing_ids:
-                cur.execute("SELECT id, nickname, username, avatar_index FROM users WHERE id IN (%s)" % ','.join(['%s'] * len(typing_ids)), typing_ids)
+                cur.execute("SELECT id, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, username, avatar_index FROM users WHERE id IN (%s)" % ','.join(['%s'] * len(typing_ids)), typing_ids)
                 typing = cur.fetchall()
     finally:
         conn.close()
@@ -694,7 +694,7 @@ def group_messages_search(gid, user=None):
             like = _like_pattern(q)
             cur.execute("""SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
-                    u.username, u.nickname, u.avatar, u.avatar_index AS sender_avatar_index,
+                    u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
                 WHERE gm.group_id=%s AND (gm.content LIKE %s ESCAPE '!' OR gm.attachment LIKE %s ESCAPE '!')
@@ -853,7 +853,7 @@ def message_conversations(user=None):
                 if ai_id and pid == ai_id:
                     continue
                 last = msgs[0]
-                cur.execute("SELECT id, username, nickname, avatar, avatar_index, public_id FROM users WHERE id=%s", (pid,))
+                cur.execute("SELECT id, username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar, avatar_index, public_id FROM users WHERE id=%s", (pid,))
                 pu = cur.fetchone() or {}
                 cur.execute("SELECT COUNT(*) AS c FROM messages WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (pid, user['id']))
                 unread = cur.fetchone()['c']
@@ -898,7 +898,7 @@ def message_history(user=None):
                     peer_id = r['id']
             if not peer_id:
                 return jsonify({'error': '用户不存在'}), 404
-            cur.execute("SELECT id, username, nickname, avatar, avatar_index, public_id FROM users WHERE id=%s", (peer_id,))
+            cur.execute("SELECT id, username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar, avatar_index, public_id FROM users WHERE id=%s", (peer_id,))
             peer = cur.fetchone()
             if not peer:
                 return jsonify({'error': '用户不存在'}), 404

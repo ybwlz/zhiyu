@@ -240,8 +240,8 @@ def note_comments(doc_id):
                 liked_sql = ", 0 AS liked_by_me"
                 params = (doc_id,)
             cur.execute("""SELECT c.id, c.content, c.parent_id, c.anchor, CAST(c.created_at AS CHAR) AS created_at,
-                c.user_id, u.nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS user_public_id,
-                pu.nickname AS parent_nickname, pu.username AS parent_username, pu.avatar_index AS parent_avatar_index,
+                c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS user_public_id,
+                CASE WHEN pu.cancelled_at IS NOT NULL THEN '已注销用户' ELSE pu.nickname END AS parent_nickname, pu.username AS parent_username, pu.avatar_index AS parent_avatar_index,
                 (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id=c.id) AS likes_count""" + liked_sql + """
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id

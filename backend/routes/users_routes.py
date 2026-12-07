@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 """用户主页 / 资料 / 头像封面 / 今日概览 / 知屿币 / 热力图"""
 from flask import Blueprint, request, jsonify
+import hmac
 import os
 import secrets
+from datetime import datetime
+
+from werkzeug.security import check_password_hash
 
 from config import FREE_AI_QUOTA, UPLOAD_FOLDER
 from db import get_conn
@@ -11,8 +15,9 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    normalize_storage_path, quota_exceeded_response,
                    register_file, release_file, sha256_bytes,
                    storage_path_to_url)
-from auth import get_current_user, require_login
-from utils import DOC_SELECT, RES_DOC_SELECT, author_levels, level_for_score
+from auth import EMAIL_CODES, get_current_user, require_login
+from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT,
+                   author_levels, level_for_score)
 
 bp = Blueprint('users', __name__)
 
@@ -109,10 +114,25 @@ def user_profile(uid):
             cur.execute("""SELECT id, username, nickname, avatar, avatar_index, cover, bio, interests, points, read_seconds, badge, public_id, role,
                 likes_public, favorites_public, gender, region, email,
                 CAST(birthday AS CHAR) AS birthday,
-                CAST(created_at AS CHAR) AS created_at FROM users WHERE id=%s""", (uid,))
+                CAST(created_at AS CHAR) AS created_at,
+                CAST(cancelled_at AS CHAR) AS cancelled_at FROM users WHERE id=%s""", (uid,))
             u = cur.fetchone()
             if not u:
                 return jsonify({'error': 'not_found'}), 404
+            if u.get('cancelled_at'):
+                # 已注销账号的主页：只回注销状态，邮箱/简介/计数等个人信息一律不露
+                return jsonify({
+                    'id': u['id'], 'public_id': u['public_id'],
+                    'nickname': CANCELLED_USER_NAME, 'cancelled': True,
+                    'cancelled_at': u['cancelled_at'],
+                    'username': '', 'avatar': None, 'avatar_index': None,
+                    'cover': None, 'bio': None, 'interests': None,
+                    'points': 0, 'read_seconds': 0, 'badge': None,
+                    'role': u['role'], 'public_notes': 0, 'received_likes': 0,
+                    'level': level_for_score(0),
+                    'friends_count': 0, 'following_count': 0, 'followers_count': 0,
+                    'is_following': False, 'is_followed_by': False,
+                })
             # 主页公开数（resources 切读：计数类）
             if use_resources():
                 cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND visibility='public'", (uid,))
@@ -157,6 +177,8 @@ def user_profile(uid):
             if viewer and viewer['id'] == uid:
                 u['avatar_history'] = _avatar_history_rows(
                     cur, uid, u.get('avatar'), u.get('avatar_index'))
+            u['cancelled'] = False
+            u.pop('cancelled_at', None)
     finally:
         conn.close()
     return jsonify(u)
@@ -525,6 +547,50 @@ def reset_cover(user=None):
     try:
         with conn.cursor() as cur:
             cur.execute('UPDATE users SET cover=NULL WHERE id=%s', (user['id'],))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+@bp.route('/api/user/cancel-account', methods=['POST'])
+@require_login
+def cancel_account(user=None):
+    """账号注销（软注销）：二次确认后打标、令牌全失效，内容不删。
+
+    二次确认口径：账号设过密码 → 验密码（字段 password，兼容改密接口的
+    old_password 字段名）；没设过密码（验证码注册的账号）→ 验本人邮箱
+    验证码（字段 code，与 /api/auth/send-code 共用 EMAIL_CODES）。
+    执行后：users.cancelled_at 打标；tokens 全删、mcp_tokens 置
+    revoked_at（get_current_user 对已注销账号一律返回未登录，兜底漏网
+    令牌）；密码/验证码登录都回明确的「已注销」错误。公开内容保留、
+    作者展示「已注销用户」（utils 里 CASE 表达式收口）；私密
+    内容保留在库里但任何接口不可达；物理清理由后续定期任务做。
+    """
+    data = request.get_json(silent=True) or {}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT password_hash, email FROM users WHERE id=%s", (user['id'],))
+            row = cur.fetchone()
+            if not row:
+                return jsonify({'error': '账号不存在'}), 400
+            if row['password_hash']:
+                password = data.get('password') or data.get('old_password') or ''
+                if not password or not check_password_hash(row['password_hash'], password):
+                    return jsonify({'error': '密码不正确'}), 400
+            else:
+                code = (data.get('code') or '').strip()
+                mail = (row['email'] or '').strip().lower()
+                rec = EMAIL_CODES.get(mail)
+                if (not code or not rec or rec['expires'] < datetime.now()
+                        or not hmac.compare_digest(rec['code'], code)):
+                    return jsonify({'error': '邮箱验证码不正确'}), 400
+                EMAIL_CODES.pop(mail, None)
+            cur.execute("UPDATE users SET cancelled_at=NOW() WHERE id=%s AND cancelled_at IS NULL",
+                        (user['id'],))
+            cur.execute("DELETE FROM tokens WHERE user_id=%s", (user['id'],))
+            cur.execute("UPDATE mcp_tokens SET revoked_at=NOW() WHERE user_id=%s AND revoked_at IS NULL",
+                        (user['id'],))
         conn.commit()
     finally:
         conn.close()

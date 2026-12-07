@@ -18,7 +18,7 @@ def notifications_list(user=None):
             # 通知附带的笔记 public_id/标题（resources 切读：JOIN 过渡形态）
             if use_resources():
                 cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
-                u.nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, r.title AS doc_title
+                CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, r.title AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id
                 LEFT JOIN resources r ON n.doc_id=r.id AND r.deleted_at IS NULL
@@ -26,7 +26,7 @@ def notifications_list(user=None):
                 WHERE n.user_id=%s ORDER BY n.created_at DESC LIMIT 30""", (user['id'],))
             else:
                 cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
-                u.nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, d.title AS doc_title
+                CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, d.title AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id
                 LEFT JOIN docs d ON n.doc_id=d.id
@@ -117,13 +117,13 @@ def friend_list(user=None):
     try:
         with conn.cursor() as cur:
             cur.execute("""SELECT f.id, f.status, f.created_at,
-                u.id AS other_id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.bio, u.points, u.public_id AS other_public_id
+                u.id AS other_id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.bio, u.points, u.public_id AS other_public_id
                 FROM friendships f JOIN users u ON u.id = IF(f.user_id=%s, f.friend_id, f.user_id)
                 WHERE (f.user_id=%s OR f.friend_id=%s)
                 ORDER BY f.created_at DESC""", (user['id'], user['id'], user['id']))
             rows = cur.fetchall()
             # 区分：发给我的（user_id=对方）
-            cur.execute("""SELECT f.id, f.status, u.id AS other_id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS other_public_id
+            cur.execute("""SELECT f.id, f.status, u.id AS other_id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS other_public_id
                 FROM friendships f JOIN users u ON u.id=f.user_id
                 WHERE f.friend_id=%s AND f.status='pending'""", (user['id'],))
             incoming = cur.fetchall()
@@ -212,7 +212,7 @@ def user_followers(uid):
     try:
         with conn.cursor() as cur:
             viewer = get_current_user()
-            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
+            cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.follower_id
                 WHERE f.followee_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))
             rows = cur.fetchall()
@@ -233,7 +233,7 @@ def user_following(uid):
     try:
         with conn.cursor() as cur:
             viewer = get_current_user()
-            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
+            cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.followee_id
                 WHERE f.follower_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))
             rows = cur.fetchall()
@@ -258,7 +258,7 @@ def users_recommended(user=None):
             exists_sql = ("EXISTS (SELECT 1 FROM resources r WHERE r.user_id=u.id "
                           "AND r.visibility='public' AND r.deleted_at IS NULL)") if use_resources() else \
                          ("EXISTS (SELECT 1 FROM docs d WHERE d.user_id=u.id AND d.visibility='public')")
-            cur.execute(f"""SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id,
+            cur.execute(f"""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id,
                 (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id=u.id) AS fans
                 FROM users u
                 WHERE u.id<>%s AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)

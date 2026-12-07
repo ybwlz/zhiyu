@@ -203,21 +203,21 @@ def api_feed():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(f"""SELECT {_doc_cols}, 'doc' AS act, u.username, u.nickname, u.avatar_index AS author_avatar_index
+            cur.execute(f"""SELECT {_doc_cols}, 'doc' AS act, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
                            FROM {_doc_from}
                            WHERE {_vis} = 'public'{_alive}""" + uid_where + f" ORDER BY {_ts_col} DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'doc', 'doc_id': r['id'], 'doc_public_id': r['public_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             like_where = " AND nl.user_id = %s" if uid_f else ""
-            cur.execute(f"""SELECT nl.doc_id, {_title}, nl.created_at AS ts, u.username, u.nickname, u.avatar_index AS author_avatar_index
+            cur.execute(f"""SELECT nl.doc_id, {_title}, nl.created_at AS ts, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
                            FROM note_likes nl JOIN {_join.format(alias='nl')} JOIN users u ON u.id = nl.user_id
                            WHERE {_vis} = 'public'{_alive}""" + like_where + " ORDER BY nl.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'like', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             com_where = " AND nc.user_id = %s" if uid_f else ""
-            cur.execute(f"""SELECT nc.doc_id, {_title}, nc.created_at AS ts, u.username, u.nickname, u.avatar_index AS author_avatar_index, nc.content
+            cur.execute(f"""SELECT nc.doc_id, {_title}, nc.created_at AS ts, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index, nc.content
                            FROM note_comments nc JOIN {_join.format(alias='nc')} JOIN users u ON u.id = nc.user_id
                            WHERE {_vis} = 'public'{_alive}""" + com_where + " ORDER BY nc.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
@@ -225,16 +225,16 @@ def api_feed():
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index'),
                                        'snippet': (r['content'] or '')[:30]}))
             fav_where = " AND nf.user_id = %s" if uid_f else ""
-            cur.execute(f"""SELECT nf.doc_id, {_title}, nf.created_at AS ts, u.username, u.nickname, u.avatar_index AS author_avatar_index
+            cur.execute(f"""SELECT nf.doc_id, {_title}, nf.created_at AS ts, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
                            FROM note_favorites nf JOIN {_join.format(alias='nf')} JOIN users u ON u.id = nf.user_id
                            WHERE {_vis} = 'public'{_alive}""" + fav_where + " ORDER BY nf.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'favorite', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             if uid_f:
-                cur.execute("SELECT username, nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users WHERE id=%s", (uid_f,))
+                cur.execute("SELECT username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users WHERE id=%s", (uid_f,))
             else:
-                cur.execute("SELECT username, nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users ORDER BY id DESC LIMIT 3")
+                cur.execute("SELECT username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users ORDER BY id DESC LIMIT 3")
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'user', 'doc_id': None, 'doc_title': None,
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
@@ -262,13 +262,13 @@ def changelog_digest():
             # 更新日志文档动态（resources 切读：resources JOIN docs 过渡形态）
             if use_resources():
                 cur.execute("""SELECT r.title, d.type, r.id, d.public_id, CAST(r.updated_at AS CHAR) AS ts,
-                r.user_id, u.nickname, u.username, u.avatar_index AS author_avatar_index
+                r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index
                 FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id
                 WHERE r.updated_at >= NOW() - INTERVAL %s DAY AND r.visibility='public' AND r.deleted_at IS NULL
                 ORDER BY r.updated_at DESC LIMIT 20""", (days,))
             else:
                 cur.execute("""SELECT d.title, d.type, d.id, d.public_id, CAST(d.updated_at AS CHAR) AS ts,
-                d.user_id, u.nickname, u.username, u.avatar_index AS author_avatar_index
+                d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index
                 FROM docs d LEFT JOIN users u ON d.user_id=u.id
                 WHERE d.updated_at >= NOW() - INTERVAL %s DAY AND d.visibility='public'
                 ORDER BY d.updated_at DESC LIMIT 20""", (days,))
@@ -276,7 +276,7 @@ def changelog_digest():
             # 评论附带的笔记标题（resources 切读：标题在 resources）
             if use_resources():
                 cur.execute("""SELECT c.content, CAST(c.created_at AS CHAR) AS ts,
-                c.user_id, u.nickname, u.username, u.avatar_index AS author_avatar_index, r.title AS doc_title, c.doc_id
+                c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, r.title AS doc_title, c.doc_id
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id
                 LEFT JOIN resources r ON c.doc_id=r.id AND r.deleted_at IS NULL
@@ -284,14 +284,14 @@ def changelog_digest():
                 ORDER BY c.created_at DESC LIMIT 20""", (days,))
             else:
                 cur.execute("""SELECT c.content, CAST(c.created_at AS CHAR) AS ts,
-                c.user_id, u.nickname, u.username, u.avatar_index AS author_avatar_index, d.title AS doc_title, c.doc_id
+                c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, d.title AS doc_title, c.doc_id
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id
                 LEFT JOIN docs d ON c.doc_id=d.id
                 WHERE c.created_at >= NOW() - INTERVAL %s DAY
                 ORDER BY c.created_at DESC LIMIT 20""", (days,))
             comments = cur.fetchall()
-            cur.execute("""SELECT username, nickname, avatar_index AS author_avatar_index, CAST(created_at AS CHAR) AS ts FROM users
+            cur.execute("""SELECT username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar_index AS author_avatar_index, CAST(created_at AS CHAR) AS ts FROM users
                 WHERE created_at >= NOW() - INTERVAL %s DAY ORDER BY created_at DESC LIMIT 10""", (days,))
             new_users = cur.fetchall()
             cur.execute("SELECT COUNT(*) AS c FROM note_likes WHERE created_at >= NOW() - INTERVAL %s DAY", (days,))

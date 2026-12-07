@@ -64,7 +64,7 @@ def rankings():
                               d.likes_count, d.favorites_count, d.comments_count,
                               (d.likes_count * 2 + d.favorites_count * 3 + d.comments_count) AS heat,
                               r.updated_at,
-                              u.id AS author_id, u.nickname AS author_nickname, u.avatar AS author_avatar,
+                              u.id AS author_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.avatar AS author_avatar,
                               u.avatar_index AS author_avatar_index
                        FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON u.id = r.user_id
                        WHERE """ + where_r + """ AND r.deleted_at IS NULL
@@ -76,7 +76,7 @@ def rankings():
                               d.likes_count, d.favorites_count, d.comments_count,
                               (d.likes_count * 2 + d.favorites_count * 3 + d.comments_count) AS heat,
                               d.updated_at,
-                              u.id AS author_id, u.nickname AS author_nickname, u.avatar AS author_avatar,
+                              u.id AS author_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.avatar AS author_avatar,
                               u.avatar_index AS author_avatar_index
                        FROM docs d LEFT JOIN users u ON u.id = d.user_id
                        WHERE """ + where + """

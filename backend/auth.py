@@ -71,10 +71,15 @@ def get_current_user():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT u.id, u.username, u.role, u.nickname, u.email, u.avatar, u.avatar_index, u.cover, u.public_id, u.likes_public, u.favorites_public, u.admin_perms, u.banned
+            cur.execute("""SELECT u.id, u.username, u.role, u.nickname, u.email, u.avatar, u.avatar_index, u.cover, u.public_id, u.likes_public, u.favorites_public, u.admin_perms, u.banned, u.cancelled_at
                 FROM tokens t JOIN users u ON u.id = t.user_id
                 WHERE t.token=%s""", (token,))
             row = cur.fetchone()
+            if row and row.get('cancelled_at'):
+                # 已注销账号：令牌一律失效（注销时已批量删 tokens，这里兜底漏网的）
+                cur.execute("DELETE FROM tokens WHERE token=%s", (token,))
+                conn.commit()
+                row = None
             if row:
                 cur.execute("SELECT expires_at FROM tokens WHERE token=%s", (token,))
                 exp = cur.fetchone()['expires_at']
