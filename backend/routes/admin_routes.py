@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify
 from datetime import datetime, timedelta
 
 from db import get_conn
+from resource_read import use_resources
 from resource_sync import sync_doc, sync_user_docs_deleted
 from auth import require_perm, require_role, require_backend, user_can, ALL_PERMS
 from utils import grant_points, log_admin, check_sensitive, ai_moderate
@@ -27,15 +28,28 @@ def admin_stats(user):
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) c FROM users")
             user_total = cur.fetchone()['c']
-            cur.execute("SELECT COUNT(*) c FROM docs")
-            doc_total = cur.fetchone()['c']
-            cur.execute("SELECT COUNT(*) c FROM docs WHERE visibility='public'")
-            doc_public = cur.fetchone()['c']
-            cur.execute("SELECT COUNT(*) c FROM docs WHERE visibility='private'")
-            doc_private = cur.fetchone()['c']
+            # 仪表盘笔记总数/公开/私密（resources 切读：计数类）
+            if use_resources():
+                cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL")
+                doc_total = cur.fetchone()['c']
+                cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND visibility='public'")
+                doc_public = cur.fetchone()['c']
+                cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND visibility='private'")
+                doc_private = cur.fetchone()['c']
+            else:
+                cur.execute("SELECT COUNT(*) c FROM docs")
+                doc_total = cur.fetchone()['c']
+                cur.execute("SELECT COUNT(*) c FROM docs WHERE visibility='public'")
+                doc_public = cur.fetchone()['c']
+                cur.execute("SELECT COUNT(*) c FROM docs WHERE visibility='private'")
+                doc_private = cur.fetchone()['c']
             cur.execute("SELECT COUNT(*) c FROM ai_chat_logs")
             ai_total = cur.fetchone()['c']
-            cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending'")
+            # 仪表盘待审（resources 切读：audit_status 在 resources）
+            if use_resources():
+                cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND audit_status='pending'")
+            else:
+                cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending'")
             audit_pending = cur.fetchone()['c']
             # 用户角色分布
             cur.execute("SELECT role, COUNT(*) c FROM users GROUP BY role")
@@ -63,9 +77,15 @@ def admin_stats(user):
                 WHERE created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
                         (datetime.now() - timedelta(days=6),))
             users_7 = [{'date': str(r['d']), 'count': r['c']} for r in cur.fetchall()]
-            cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM docs
-                WHERE created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
-                        (datetime.now() - timedelta(days=6),))
+            # 近 7 天每日新增笔记（resources 切读：created_at 在 resources）
+            if use_resources():
+                cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM resources
+                    WHERE deleted_at IS NULL AND created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
+                            (datetime.now() - timedelta(days=6),))
+            else:
+                cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM docs
+                    WHERE created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
+                            (datetime.now() - timedelta(days=6),))
             docs_7 = [{'date': str(r['d']), 'count': r['c']} for r in cur.fetchall()]
         return jsonify({
             'users': user_total, 'docs': doc_total, 'docs_public': doc_public, 'docs_private': doc_private,
@@ -261,7 +281,11 @@ def admin_audits(user):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending'")
+            # 审核队列总数（resources 切读：audit_status 在 resources）
+            if use_resources():
+                cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND audit_status='pending'")
+            else:
+                cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending'")
             total = cur.fetchone()['c']
             cur.execute("""SELECT d.id, d.title, d.visibility, d.type, d.content,
                     CAST(d.updated_at AS CHAR) updated_at, d.user_id,

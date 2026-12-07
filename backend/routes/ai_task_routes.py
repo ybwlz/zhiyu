@@ -23,6 +23,7 @@ from datetime import datetime
 
 from db import get_conn
 from auth import get_current_user
+from resource_read import use_resources
 from utils import can_view_doc
 from config import DEEPSEEK_RESPONSES_MODEL
 from routes.ai_routes import _call_deepseek_text
@@ -88,7 +89,11 @@ def ai_task_create():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, user_id, visibility, version FROM docs WHERE id=%s", (resource_id,))
+            if use_resources():
+                # 切读（纯元数据）：id/user_id/visibility/version 均在 resources。
+                cur.execute("SELECT id, user_id, visibility, version FROM resources WHERE id=%s AND deleted_at IS NULL", (resource_id,))
+            else:
+                cur.execute("SELECT id, user_id, visibility, version FROM docs WHERE id=%s", (resource_id,))
             doc = cur.fetchone()
             if not doc:
                 return _err('not_found', '笔记不存在', 404)
@@ -136,7 +141,11 @@ def ai_task_get(task_id):
             resource_id, source_version = _parse_input_ref(task.get('input_ref'))
             stale = False
             if resource_id is not None:
-                cur.execute("SELECT version FROM docs WHERE id=%s", (resource_id,))
+                if use_resources():
+                    # 切读（纯元数据）：stale 判定用的 version 在 resources。
+                    cur.execute("SELECT version FROM resources WHERE id=%s AND deleted_at IS NULL", (resource_id,))
+                else:
+                    cur.execute("SELECT version FROM docs WHERE id=%s", (resource_id,))
                 d = cur.fetchone()
                 if d and source_version is not None and d.get('version') != source_version:
                     stale = True

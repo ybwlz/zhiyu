@@ -3,6 +3,7 @@
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from resource_read import use_resources
 from auth import get_current_user, require_login
 from utils import notify
 
@@ -243,11 +244,15 @@ def users_recommended(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id,
+            # 推荐用户：有公开笔记（resources 切读：EXISTS 子查询）
+            exists_sql = ("EXISTS (SELECT 1 FROM resources r WHERE r.user_id=u.id "
+                          "AND r.visibility='public' AND r.deleted_at IS NULL)") if use_resources() else \
+                         ("EXISTS (SELECT 1 FROM docs d WHERE d.user_id=u.id AND d.visibility='public')")
+            cur.execute(f"""SELECT u.id, u.username, u.nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id,
                 (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id=u.id) AS fans
                 FROM users u
                 WHERE u.id<>%s AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
-                AND EXISTS (SELECT 1 FROM docs d WHERE d.user_id=u.id AND d.visibility='public')
+                AND {exists_sql}
                 ORDER BY fans DESC, u.id DESC LIMIT 20""", (user['id'], user['id']))
             rows = cur.fetchall()
             for r in rows:

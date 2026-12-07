@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify
 from datetime import datetime
 
 from db import get_conn
+from resource_read import use_resources
 from auth import require_login
 from utils import DOC_SELECT, grant_points
 
@@ -66,7 +67,11 @@ def reading_progress_save(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id FROM docs WHERE id=%s", (doc_id,))
+            # 阅读进度存在性（resources 切读：纯元数据）
+            if use_resources():
+                cur.execute("SELECT id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+            else:
+                cur.execute("SELECT id FROM docs WHERE id=%s", (doc_id,))
             if not cur.fetchone():
                 return jsonify({'error': '笔记不存在'}), 404
             cur.execute(
@@ -92,7 +97,11 @@ def reading_list_add(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, visibility, user_id FROM docs WHERE id=%s", (doc_id,))
+            # 书单存在性与可见性（resources 切读：纯元数据）
+            if use_resources():
+                cur.execute("SELECT id, visibility, user_id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+            else:
+                cur.execute("SELECT id, visibility, user_id FROM docs WHERE id=%s", (doc_id,))
             d = cur.fetchone()
             if not d:
                 return jsonify({'error': '笔记不存在'}), 404
@@ -331,7 +340,11 @@ def mall_exchange(user=None):
                 cur.execute("INSERT INTO point_logs (user_id, delta, reason) VALUES (%s, %s, %s)",
                             (user['id'], -goods['cost'], 'exchange_badge'))
             elif goods['type'] == 'pin':
-                cur.execute("SELECT id, user_id, visibility FROM docs WHERE id=%s", (doc_id,))
+                # 置顶归属与可见性（resources 切读：纯元数据）
+                if use_resources():
+                    cur.execute("SELECT id, user_id, visibility FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("SELECT id, user_id, visibility FROM docs WHERE id=%s", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': '笔记不存在'}), 404

@@ -16,6 +16,7 @@
   不用定时任务；INSERT IGNORE 保证同一档位只发一次。
 """
 from datetime import datetime, timedelta, timezone
+from resource_read import use_resources
 
 CHINA_TZ = timezone(timedelta(hours=8))
 TIER_LABELS = {1: '铜', 2: '银', 3: '金'}
@@ -64,7 +65,11 @@ def _metric_reader(cur, uid):
 
 
 def _metric_writer(cur, uid):
-    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s", (uid,))
+    # 写笔记数（resources 切读：计数类）
+    if use_resources():
+        cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL", (uid,))
+    else:
+        cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s", (uid,))
     return int(cur.fetchone()['c'] or 0)
 
 
@@ -82,7 +87,12 @@ def _metric_collector(cur, uid):
 
 
 def _metric_liked(cur, uid):
-    cur.execute("""SELECT COUNT(*) AS c FROM note_likes nl
+    # 获赞数（resources 切读：join resources 定归属）
+    if use_resources():
+        cur.execute("""SELECT COUNT(*) AS c FROM note_likes nl
+                   JOIN resources r ON r.id = nl.doc_id WHERE r.user_id=%s AND r.deleted_at IS NULL""", (uid,))
+    else:
+        cur.execute("""SELECT COUNT(*) AS c FROM note_likes nl
                    JOIN docs d ON d.id = nl.doc_id WHERE d.user_id=%s""", (uid,))
     return int(cur.fetchone()['c'] or 0)
 
@@ -161,10 +171,17 @@ def week_compare(conn, uid):
                        AND CONVERT_TZ(created_at,'+00:00','+08:00') < %s""",
                     (uid, s, e))
         r = cur.fetchone()
-        cur.execute("""SELECT COUNT(*) AS c FROM docs WHERE user_id=%s
+        # 周对比新增笔记（resources 切读：created_at 在 resources）
+        if use_resources():
+            cur.execute("""SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL
                        AND CONVERT_TZ(created_at,'+00:00','+08:00') >= %s
                        AND CONVERT_TZ(created_at,'+00:00','+08:00') < %s""",
-                    (uid, s, e))
+                        (uid, s, e))
+        else:
+            cur.execute("""SELECT COUNT(*) AS c FROM docs WHERE user_id=%s
+                       AND CONVERT_TZ(created_at,'+00:00','+08:00') >= %s
+                       AND CONVERT_TZ(created_at,'+00:00','+08:00') < %s""",
+                        (uid, s, e))
         notes = cur.fetchone()['c']
         cur.execute("""SELECT COUNT(*) AS c FROM review_schedule WHERE user_id=%s
                        AND last_reviewed_at IS NOT NULL

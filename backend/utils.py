@@ -5,6 +5,7 @@ import json
 import secrets
 import urllib.request
 from datetime import datetime
+from resource_read import use_resources
 
 from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_URL, DEEPSEEK_RESPONSES_MODEL
 
@@ -81,6 +82,20 @@ DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility,
     CAST(d.updated_at AS CHAR) as updated_at, CAST(d.created_at AS CHAR) as created_at,
     d.user_id, u.nickname AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
 
+# resources 切读过渡形态的 SELECT（与 DOC_SELECT 返回完全相同的键，见 resource_read.py）：
+# resources 拥有的列（id/title/visibility/origin/folder/version/时间/user_id）取 r.*，
+# resources 没有的列（type/slug/public_id/cover/计数类/商城字段/format/attachment/
+# hide_annotations）取 d.*；配合 `FROM resources r JOIN docs d ON d.id=r.id
+# LEFT JOIN users u ON r.user_id=u.id ... AND r.deleted_at IS NULL` 使用。
+RES_DOC_SELECT = """SELECT r.id, d.type, r.title, d.slug, d.public_id, r.visibility, d.cover,
+    d.hide_annotations,
+    d.likes_count, d.favorites_count, d.comments_count, d.downloads_count, d.pinned_until,
+    d.downloadable, d.price, d.preview_only, d.format, d.attachment,
+    r.origin_resource_id AS origin_id, r.folder_id, r.version,
+    (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
+    CAST(r.updated_at AS CHAR) as updated_at, CAST(r.created_at AS CHAR) as created_at,
+    r.user_id, u.nickname AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
+
 # ── 用户等级（QQ 式）：写笔记、被点赞、被收藏都涨经验 ──
 # 经验 = 笔记数×10 + 被点赞数×2 + 被收藏数×3
 LEVEL_LADDER = [
@@ -107,11 +122,19 @@ def author_levels(cur, uids):
     if not uids:
         return {}
     fmt = ','.join(['%s'] * len(uids))
-    cur.execute(f"""SELECT u.id AS uid,
-        (SELECT COUNT(*) FROM docs WHERE user_id=u.id) AS notes,
-        (SELECT COUNT(*) FROM note_likes l JOIN docs d ON l.doc_id=d.id WHERE d.user_id=u.id) AS likes,
-        (SELECT COUNT(*) FROM note_favorites f JOIN docs d ON f.doc_id=d.id WHERE d.user_id=u.id) AS favs
-        FROM users u WHERE u.id IN ({fmt})""", list(uids))
+    # 作者等级三路计数（resources 切读：join resources 定归属）
+    if use_resources():
+        cur.execute(f"""SELECT u.id AS uid,
+            (SELECT COUNT(*) FROM resources WHERE user_id=u.id AND deleted_at IS NULL) AS notes,
+            (SELECT COUNT(*) FROM note_likes l JOIN resources r ON l.doc_id=r.id WHERE r.user_id=u.id AND r.deleted_at IS NULL) AS likes,
+            (SELECT COUNT(*) FROM note_favorites f JOIN resources r ON f.doc_id=r.id WHERE r.user_id=u.id AND r.deleted_at IS NULL) AS favs
+            FROM users u WHERE u.id IN ({fmt})""", list(uids))
+    else:
+        cur.execute(f"""SELECT u.id AS uid,
+            (SELECT COUNT(*) FROM docs WHERE user_id=u.id) AS notes,
+            (SELECT COUNT(*) FROM note_likes l JOIN docs d ON l.doc_id=d.id WHERE d.user_id=u.id) AS likes,
+            (SELECT COUNT(*) FROM note_favorites f JOIN docs d ON f.doc_id=d.id WHERE d.user_id=u.id) AS favs
+            FROM users u WHERE u.id IN ({fmt})""", list(uids))
     out = {}
     for r in cur.fetchall():
         out[r['uid']] = level_for_score((r['notes'] or 0) * 10 + (r['likes'] or 0) * 2 + (r['favs'] or 0) * 3)

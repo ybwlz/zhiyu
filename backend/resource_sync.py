@@ -1,6 +1,22 @@
 # -*- coding: utf-8 -*-
 """docs → resources 双写（00 产品规划 §3.5/§3.6 迁移第 1 步：建新表 + 双写，
-老表继续服务；切读是迁移第 5 步，本批不做，读路径一律不碰 resources）。
+老表继续服务）。
+
+迁移第 5–6 步再裁决（2026-12-07，对账 30 步第 23 步段 1，结论先于动手）：
+- note_contents 不建：Delta 正文 + md_cache 与正文改 Delta 绑定（未做）；
+  本批 resources 无 content 列，正文仍从 docs 取。
+- paper_pages 不建：归第 27 步（PDF→纸，未做）；kind='paper' 的行本批只有元数据，无页表。
+- 新 annotations 表不建：依赖编辑器输出稳定 block_id（00 §3.6 第 4 步，高风险）；
+  编辑器目前不输出稳定 block id；步骤 4 绝不在本批顺手做（需逐篇校验）。
+- 切读只做 resources 本体：步骤 3（迁手写）/步骤 4（迁批注锚点）不在本批。
+- 新增限制（实测发现）：resources 缺 DOC_SELECT 所需列（content/slug/public_id/
+  计数类 likes/favorites/comments/downloads/pinned_until/商城 downloadable/price/
+  preview_only/attachment/cover/format 与 type 分类），纯 `FROM resources` 切读对
+  详情/列表/搜索不可行。本批切读分两形态：(a) 纯元数据读（id/user_id/visibility/
+  version/folder_id/计数）直接读 resources；(b) 详情/列表等 DOC_SELECT 路径用
+  `resources JOIN docs` 过渡形态——行集、可见性、排序以 resources 为准，docs 只补
+  content 与遗留列；待 note_contents 与遗留列迁移落地后再去 join。
+- 切回：环境变量 RESOURCES_READ=1 开启切读，=0（默认）回 docs 读；见 resource_read.py。
 
 映射约定：
 - resources.id == docs.id。第二批已确立此约定：ink_strokes.resource_id 与

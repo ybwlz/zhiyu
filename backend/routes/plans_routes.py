@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from resource_read import use_resources
 from auth import require_login
 
 bp = Blueprint('plans', __name__)
@@ -55,8 +56,11 @@ def _own_plan(cur, plan_id, user_id):
 
 
 def _visible_doc(cur, doc_id, user_id):
-    """计划可关联的笔记：自己的，或公开的；否则 None。"""
-    cur.execute("SELECT id, user_id, visibility FROM docs WHERE id=%s", (doc_id,))
+    """计划可关联的笔记：自己的，或公开的；否则 None。（resources 切读：纯元数据）"""
+    if use_resources():
+        cur.execute("SELECT id, user_id, visibility FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+    else:
+        cur.execute("SELECT id, user_id, visibility FROM docs WHERE id=%s", (doc_id,))
     d = cur.fetchone()
     if not d:
         return None
