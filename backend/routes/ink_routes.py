@@ -5,6 +5,17 @@
 存 note_inks，不污染 docs.content。鉴权与可见性照抄 annotation_routes：
 公开笔记人人可见作者那层墨迹，未登录也能看；私密笔记仅本人可见；
 写操作只有笔记作者能做。
+
+【DEPRECATED，待删除（2026-12-07）】正文墨迹块的客户端已切断本
+模块的全部读写（只走 ink_api_routes.py 的统一接口，旧表数据不再
+读）；本模块现在只剩阅读页「草稿」还在用（客户端 api.dart 的
+「草稿旧接口隔离区」：建/改/删/列表）。删除条件（缺一不可）：
+① 新客户端 build 已上 yao 手机；② 草稿已切换到新接口
+（GET /api/inks?note_id= 列表端点已随本批补上，等它部署后客户端
+再切）。两个条件齐了的下一次部署，连同 PUT/DELETE /api/inks/<id>
+转调本模块 handler 的分发一起删。在此之前不许删：yao 现在装的
+build 76 还在用本模块的端点读写正文墨迹与草稿，删了他的手写
+立刻全坏——这是发布顺序问题，不是保留旧接口的意愿。
 """
 from flask import Blueprint, request, jsonify
 import json
