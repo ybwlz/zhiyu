@@ -11,38 +11,88 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    quota_exceeded_response, register_file, release_file,
                    sha256_bytes)
 from auth import require_login, get_current_user
+from utils import check_sensitive
 from shared import fetch_doc_visible
 
 bp = Blueprint('annotations', __name__)
 
+
+def _audit_status_for_text(note_text, sel_text):
+    """分歧 #9 防线 3（00 §9.3）：批注写时过审，返回 audit_status。
+
+    - 无文本可审（纯手绘/贴图行）：'approved'。
+    - 敏感词命中（utils.check_sensitive，现有能力）：'blocked'。
+    - 其余：'pending'——AI 二审未接线到批注写路径（同步调 AI 会拖慢
+      每次防抖保存；需异步任务，当前 ai/tasks 未接批注，见汇报缺口）。
+      pending 按 docs 的口径先上架+待审，公开读仍返回。
+    """
+    text = ((note_text or '') + '\n' + (sel_text or '')).strip()
+    if not text:
+        return 'approved'
+    if check_sensitive(text):
+        return 'blocked'
+    return 'pending'
+
+
+def _publicly_visible(row):
+    """公开读是否返回这一行（防线 3 读时复核）。
+
+    - blocked：不返回。
+    - pending（含建列前就存在的旧行）：读时再跑一次敏感词，命中不返回、
+      未命中返回（旧行写时没审过，读时补一道）。
+    - approved：返回。
+    """
+    status = (row.get('audit_status') or 'pending').strip().lower()
+    if status == 'blocked':
+        return False
+    if status == 'pending':
+        if check_sensitive((row.get('note_text') or '') + '\n' + (row.get('sel_text') or '')):
+            return False
+    return True
+
+
 @bp.route('/api/notes/<int:doc_id>/annotations', methods=['GET'])
 def note_annotations_get(doc_id):
-    """批注/手绘列表。公开笔记：批注层随笔记公开（返回笔记作者的手绘/批注，人人可见，未登录也能看）；
-    私密笔记：仅本人可见。"""
+    """批注/手绘列表。分歧 #9 三道防线（00 §9.3）后的行为：
+
+    - 公开笔记 + 非作者：hide_annotations 开 → 返回空数组；否则只返回
+      过审行（blocked 不返回，pending 读时复核敏感词）。
+    - 公开笔记 + 作者本人：全部行可见（含 blocked，带 audit_status）。
+    - 私密笔记：仅本人可见（未登录 401），全部行可见。
+    """
     user = get_current_user()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT user_id, visibility FROM docs WHERE id=%s", (doc_id,))
+            cur.execute("SELECT user_id, visibility, hide_annotations FROM docs WHERE id=%s", (doc_id,))
             d = cur.fetchone()
             if not d:
                 return jsonify({'error': 'not_found'}), 404
+            is_author = bool(user) and user['id'] == d['user_id']
             if d.get('visibility') == 'public':
-                # 公开笔记：批注/手绘 = 笔记作者的那一层，随笔记一起公开
-                cur.execute("""SELECT id, strokes, canvas_w, canvas_h, kind, para_idx, sel_text, note_text, img_path,
-                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data,
-                                      CAST(created_at AS CHAR) AS created_at
-                    FROM note_annotations WHERE doc_id=%s AND user_id=%s ORDER BY created_at ASC""",
-                    (doc_id, d['user_id']))
+                if not is_author and d.get('hide_annotations'):
+                    # 防线 2：公开时隐藏批注（作者本人不受影响）
+                    rows = []
+                else:
+                    # 公开笔记：批注/手绘 = 笔记作者的那一层，随笔记一起公开
+                    cur.execute("""SELECT id, strokes, canvas_w, canvas_h, kind, para_idx, sel_text, note_text, img_path,
+                                          anchor_block_id, anchor_start, anchor_end, ann_type, ann_data, audit_status,
+                                          CAST(created_at AS CHAR) AS created_at
+                        FROM note_annotations WHERE doc_id=%s AND user_id=%s ORDER BY created_at ASC""",
+                        (doc_id, d['user_id']))
+                    rows = cur.fetchall()
+                    if not is_author:
+                        # 防线 3：公开读只返回过审行
+                        rows = [r for r in rows if _publicly_visible(r)]
             else:
                 if not user:
                     return jsonify({'error': 'unauthorized'}), 401
                 cur.execute("""SELECT id, strokes, canvas_w, canvas_h, kind, para_idx, sel_text, note_text, img_path,
-                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data,
+                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data, audit_status,
                                       CAST(created_at AS CHAR) AS created_at
                     FROM note_annotations WHERE doc_id=%s AND user_id=%s ORDER BY created_at ASC""",
                     (doc_id, user['id']))
-            rows = cur.fetchall()
+                rows = cur.fetchall()
     finally:
         conn.close()
     for r in rows:
@@ -105,12 +155,15 @@ def note_annotations_save(doc_id, user=None):
                 sel_text = str(data.get('sel_text') or '')[:500]
                 note_text = str(data.get('note_text') or '')[:2000]
                 img_path = str(data.get('img_path') or '')[:255] or None
+                # 分歧 #9 防线 3：写时过审（敏感词命中记 blocked；保存不拦，
+                # 作者侧仍可见、可改，公开读才过滤）。
+                audit_status = _audit_status_for_text(note_text, sel_text)
                 # 批注允许空内容创建（先插占位，文字/笔迹随后防抖保存）
                 cur.execute("""INSERT INTO note_annotations (doc_id, user_id, strokes, canvas_w, canvas_h, kind, para_idx, sel_text, note_text, img_path,
-                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data)
-                    VALUES (%s, %s, '', 0, 0, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data, audit_status)
+                    VALUES (%s, %s, '', 0, 0, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                     (doc_id, user['id'], kind, para_idx, sel_text, note_text, img_path,
-                     anchor_block_id, anchor_start, anchor_end, ann_type, ann_data))
+                     anchor_block_id, anchor_start, anchor_end, ann_type, ann_data, audit_status))
                 aid = cur.lastrowid
             else:
                 strokes = data.get('strokes')
@@ -124,10 +177,12 @@ def note_annotations_save(doc_id, user=None):
                 except (TypeError, ValueError):
                     w = h = 0
                 cur.execute("""INSERT INTO note_annotations (doc_id, user_id, strokes, canvas_w, canvas_h,
-                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                      anchor_block_id, anchor_start, anchor_end, ann_type, ann_data, audit_status)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                     (doc_id, user['id'], json.dumps(strokes, ensure_ascii=False), w, h,
-                     anchor_block_id, anchor_start, anchor_end, ann_type, ann_data))
+                     anchor_block_id, anchor_start, anchor_end, ann_type, ann_data,
+                     # 手绘行无文本可审（笔画里的手写字无法 OCR），记 approved。
+                     'approved'))
                 aid = cur.lastrowid
         conn.commit()
     finally:
@@ -239,6 +294,22 @@ def note_annotations_update(aid, user=None):
         _ad = data.get('ann_data')
         sets.append('ann_data=%s')
         vals.append(json.dumps(_ad, ensure_ascii=False) if isinstance(_ad, (dict, list)) else (str(_ad) if _ad is not None else None))
+    if 'note_text' in data:
+        # 分歧 #9 防线 3：改批注文字重过审（只改文字时；改笔画/画布不重审）。
+        # sel_text 不走 PUT，用库里旧值一起审。
+        try:
+            _cr = get_conn()
+            try:
+                with _cr.cursor() as _cur:
+                    _cur.execute("SELECT sel_text FROM note_annotations WHERE id=%s AND user_id=%s",
+                                 (aid, user['id']))
+                    _old_sel = ((_cur.fetchone() or {}).get('sel_text')) or ''
+            finally:
+                _cr.close()
+        except Exception:
+            _old_sel = ''
+        sets.append('audit_status=%s')
+        vals.append(_audit_status_for_text(str(data.get('note_text') or '')[:5000], _old_sel))
     if not sets:
         return jsonify({'error': 'nothing_to_update'}), 400
     # 配额接线：换图时记下旧 img_path，更新成功后释放旧图引用
