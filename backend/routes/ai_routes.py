@@ -843,8 +843,16 @@ def _resolve_move_note_ids(cur, user, args):
         return [r['id'] for r in (rows or [])], None
     category = str(args.get('category') or '').strip()
     if category:
-        cur.execute("SELECT id FROM docs WHERE user_id=%s AND type=%s ORDER BY updated_at DESC LIMIT %s",
-                    (user['id'], category, _MOVE_MAX_NOTES))
+        # 移笔记解析（resources 切读：type 是用户分类标签，只在 join 下按 d.type 过滤，
+        # 不许翻译成 resources.kind；行集/排序以 resources 为准）
+        if use_resources():
+            cur.execute("SELECT r.id FROM resources r JOIN docs d ON d.id=r.id "
+                        "WHERE r.user_id=%s AND r.deleted_at IS NULL AND d.type=%s "
+                        "ORDER BY r.updated_at DESC LIMIT %s",
+                        (user['id'], category, _MOVE_MAX_NOTES))
+        else:
+            cur.execute("SELECT id FROM docs WHERE user_id=%s AND type=%s ORDER BY updated_at DESC LIMIT %s",
+                        (user['id'], category, _MOVE_MAX_NOTES))
         return [r['id'] for r in cur.fetchall()], None
     return None, None
 
@@ -1446,7 +1454,12 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                     else:
                         cur.execute("SELECT COALESCE(f.name,'未分类') AS name, COUNT(*) AS c FROM docs d LEFT JOIN folders f ON f.id=d.folder_id WHERE d.user_id=%s GROUP BY f.name ORDER BY c DESC", (user['id'],))
                     by_folder = cur.fetchall()
-                    cur.execute("SELECT type, COUNT(*) AS c FROM docs WHERE user_id=%s GROUP BY type ORDER BY c DESC", (user['id'],))
+                    # 按分类统计（resources 切读：type 是用户分类标签，join 下
+                    # GROUP BY d.type，不许翻译成 resources.kind）
+                    if use_resources():
+                        cur.execute("SELECT d.type, COUNT(*) AS c FROM resources r JOIN docs d ON d.id=r.id WHERE r.user_id=%s AND r.deleted_at IS NULL GROUP BY d.type ORDER BY c DESC", (user['id'],))
+                    else:
+                        cur.execute("SELECT type, COUNT(*) AS c FROM docs WHERE user_id=%s GROUP BY type ORDER BY c DESC", (user['id'],))
                     by_type = cur.fetchall()
             finally:
                 conn.close()

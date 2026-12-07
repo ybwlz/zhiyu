@@ -25,8 +25,11 @@ resources 模式”——后者证明读确实走了 resources，而不是两种
 - 第四片（ai_routes 剩余读路径 join 形态）：全文 MATCH / LIKE 兜底、工具取笔记行、
   跳转 public_id 解析、学习计划提议（元数据+正文命中+取正文）、list_notes 工具、
   ai_chat 当前笔记上下文（按 id / 按 key）、ai_suggestions 开场卡片
-未切的路径（按 key/slug 查详情、全文搜索、正文 content、商城字段、hide_annotations、
-type 分类）不在本文件断言，见 resource_sync.py 头注释的再裁决与
+- 第五片（search.py run_search + ai_routes type 读点 join 形态）：全文搜索
+  （MATCH 仍走 docs 全文索引、LIKE 兜底）、type 过滤（join 下 d.type 谓词，
+  不许翻译成 kind）、GROUP BY type 按分类统计
+未切的路径（按 key/slug 查详情、正文 content、商城字段、hide_annotations）
+不在本文件断言，见 resource_sync.py 头注释的再裁决与
 ~/workspace/tmp/resources-cutover-resume.md。
 """
 import hashlib
@@ -60,6 +63,7 @@ from routes.ai_routes import run_ai_tool, _resolve_move_note_ids  # noqa: E402
 from routes.ai_routes import _pending_tool_summary  # noqa: E402
 from routes.ai_routes import _resolve_note_row, _like_search_rows, _fulltext_search_rows  # noqa: E402
 from routes.ai_routes import _propose_study_plan, to_public_path, ensure_fulltext_indexes  # noqa: E402
+from search import run_search, build_sql  # noqa: E402
 from unittest import mock  # noqa: E402
 
 
@@ -1773,6 +1777,174 @@ class TestResourcesCutover(unittest.TestCase):
                                     headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
         self.assertIn(pub, [c.get('doc_id') for c in a.get_json()['cards']])
         self.assertNotIn(pub, [c.get('doc_id') for c in b.get_json()['cards']])
+
+    # ── 第五片 B5：search.py run_search + ai_routes type 读点（join 形态） ──
+    def _run_search_once(self, q, **kw):
+        conn = get_conn()
+        try:
+            return run_search(conn, q, **kw)
+        finally:
+            conn.close()
+
+    def _stagger_all_seed_times(self):
+        """五枚种子全部错峰（含 other / doc_c），双模式顺序才可严格比对。"""
+        for did, ts in ((self.seed['docs']['pub'], '2026-12-07 10:00:00'),
+                        (self.seed['docs']['priv'], '2026-12-07 09:00:00'),
+                        (self.seed['docs']['pdf'], '2026-12-07 08:00:00'),
+                        (self.seed['docs']['other'], '2026-12-07 07:00:00'),
+                        (self.seed['doc_c'], '2026-12-07 06:00:00')):
+            _exec("UPDATE docs SET updated_at=%s WHERE id=%s", (ts, did))
+            _exec("UPDATE resources SET updated_at=%s WHERE id=%s", (ts, did))
+
+    def test_run_search_like_from_resources(self):
+        self._stagger_all_seed_times()
+        uid_a = self.seed['uid_a']
+        user_a = {'id': uid_a}
+        pub = self.seed['docs']['pub']
+        priv = self.seed['docs']['priv']
+        pdf = self.seed['docs']['pdf']
+        other = self.seed['docs']['other']
+        doc_c = self.seed['doc_c']
+        want_order = [pub, priv, pdf, other, doc_c]
+        # mixed：公开+自己的全部 5 篇，顺序/总数/整行一致
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='mixed', user=user_a))
+        (rows_a, eng_a, terms_a, total_a), (rows_b, eng_b, terms_b, total_b) = a, b
+        self.assertEqual(eng_a, 'like')
+        self.assertEqual(eng_b, 'like')
+        self.assertEqual([r['id'] for r in rows_a], want_order)
+        self.assertEqual([r['id'] for r in rows_b], want_order)
+        self.assertEqual(total_a, 5)
+        self.assertEqual(total_b, 5)
+        self.assertEqual(rows_a, rows_b)
+        # 摘要成型一致：excerpt 含命中词、content 即 excerpt_text
+        self.assertIn('切读', rows_a[0]['excerpt_text'])
+        self.assertEqual(rows_a[0]['content'], rows_a[0]['excerpt_text'])
+        # 分页：limit=2 只回 2 行，总数仍 5
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='mixed', user=user_a, limit=2))
+        self.assertEqual(len(a[0]), 2)
+        self.assertEqual(len(b[0]), 2)
+        self.assertEqual(a[3], 5)
+        self.assertEqual(b[3], 5)
+        # type 过滤：走 join 下的 d.type 谓词，不许翻译成 kind
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='mixed', user=user_a,
+                                          type_filter='笔记'))
+        self.assertEqual([r['id'] for r in a[0]], want_order)
+        self.assertEqual([r['id'] for r in b[0]], want_order)
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='mixed', user=user_a,
+                                          type_filter='不存在的分类'))
+        self.assertEqual(list(a[0]), [])
+        self.assertEqual(list(b[0]), [])
+        self.assertEqual(a[3], 0)
+        self.assertEqual(b[3], 0)
+        # scope=mine：只回甲的 3 篇；scope=public（游客）：只回公开 4 篇
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='mine', user=user_a))
+        self.assertEqual([r['id'] for r in a[0]], [pub, priv, pdf])
+        self.assertEqual([r['id'] for r in b[0]], [pub, priv, pdf])
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='public', user=None))
+        self.assertEqual([r['id'] for r in a[0]], [pub, pdf, other, doc_c])
+        self.assertEqual([r['id'] for r in b[0]], [pub, pdf, other, doc_c])
+        # 文件夹过滤：pub 移进主夹后夹内只剩 pub，未分类不含 pub
+        _exec("UPDATE docs SET folder_id=%s WHERE id=%s", (self.seed['folder_main'], pub))
+        _exec("UPDATE resources SET folder_id=%s WHERE id=%s", (self.seed['folder_main'], pub))
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='mixed', user=user_a,
+                                          folder_filter=str(self.seed['folder_main'])))
+        self.assertEqual([r['id'] for r in a[0]], [pub])
+        self.assertEqual([r['id'] for r in b[0]], [pub])
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='mixed', user=user_a,
+                                          folder_filter='root'))
+        self.assertNotIn(pub, [r['id'] for r in a[0]])
+        self.assertNotIn(pub, [r['id'] for r in b[0]])
+        self.assertEqual(a[3], 4)
+        self.assertEqual(b[3], 4)
+        # 软删探针：resources 软删 pub 后 resources 模式不再返回
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='mixed', user=user_a))
+        self.assertIn(pub, [r['id'] for r in a[0]])
+        self.assertNotIn(pub, [r['id'] for r in b[0]])
+        self.assertEqual(a[3], 5)
+        self.assertEqual(b[3], 4)
+        # 可见性探针：他人公开笔记在 resources 改私密后 resources 模式不可见
+        _exec("UPDATE resources SET deleted_at=NULL WHERE id=%s", (pub,))
+        _exec("UPDATE resources SET visibility='private' WHERE id=%s", (other,))
+        a, b = self._both_modes(
+            lambda: self._run_search_once('切读', scope='mixed', user=user_a))
+        self.assertIn(other, [r['id'] for r in a[0]])
+        self.assertNotIn(other, [r['id'] for r in b[0]])
+
+    def test_build_sql_resources_shape(self):
+        # 纯 SQL 形态单测（不连库）：LIKE 与 FULLTEXT 两路的 resources 形态。
+        vis = " AND (d.visibility='public' OR d.user_id=%s OR d.user_id IS NULL)"
+        vis_r = vis.replace('d.', 'r.')
+        sql, params, engine = build_sql(
+            ['切读'], None, False, vis_r, [1], '', [], 20, use_res=True)
+        self.assertEqual(engine, 'like')
+        self.assertIn('FROM resources r JOIN docs d ON d.id=r.id', sql)
+        self.assertIn('r.deleted_at IS NULL', sql)
+        self.assertIn('r.updated_at DESC', sql)
+        self.assertIn('d.title LIKE %s', sql)
+        sql, params, engine = build_sql(
+            ['切读'], ' +切读', True, vis_r, [1], '', [], 20, use_res=True)
+        self.assertEqual(engine, 'fulltext')
+        self.assertIn('FROM resources r JOIN docs d ON d.id=r.id', sql)
+        self.assertIn('MATCH(d.title, d.content, d.extracted_md, d.type)', sql)
+        self.assertIn('r.updated_at DESC', sql)
+        # docs 形态不变：仍 FROM docs d、无 resources
+        sql, _, _ = build_sql(['切读'], None, False, vis, [1], '', [], 20)
+        self.assertIn('FROM docs d LEFT JOIN users u', sql)
+        self.assertNotIn('resources', sql)
+
+    def test_move_note_ids_category_from_resources(self):
+        self._stagger_seed_times()
+        pub = self.seed['docs']['pub']
+        priv = self.seed['docs']['priv']
+        pdf = self.seed['docs']['pdf']
+        args = {'category': '笔记'}
+        resource_read.USE_RESOURCES = False
+        a, _ = self._resolve_ids(args)
+        resource_read.USE_RESOURCES = True
+        b, _ = self._resolve_ids(args)
+        self.assertEqual(a, [pub, priv, pdf])
+        self.assertEqual(b, [pub, priv, pdf])
+        # 不存在的分类：两模式都空
+        resource_read.USE_RESOURCES = False
+        a, _ = self._resolve_ids({'category': '不存在的分类'})
+        resource_read.USE_RESOURCES = True
+        b, _ = self._resolve_ids({'category': '不存在的分类'})
+        self.assertEqual(a, [])
+        self.assertEqual(b, [])
+        # 软删探针：resources 软删 priv 后 resources 模式只剩 pub/pdf
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (priv,))
+        resource_read.USE_RESOURCES = False
+        a, _ = self._resolve_ids(args)
+        resource_read.USE_RESOURCES = True
+        b, _ = self._resolve_ids(args)
+        self.assertEqual(a, [pub, priv, pdf])
+        self.assertEqual(b, [pub, pdf])
+
+    def test_library_stats_by_type_from_resources(self):
+        pub = self.seed['docs']['pub']
+        resource_read.USE_RESOURCES = False
+        a, _ = run_ai_tool('library_stats', {}, self._user_a())
+        resource_read.USE_RESOURCES = True
+        b, _ = run_ai_tool('library_stats', {}, self._user_a())
+        self.assertIn('按分类：笔记 3 篇', a, a)
+        self.assertIn('按分类：笔记 3 篇', b, b)
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+        resource_read.USE_RESOURCES = False
+        a, _ = run_ai_tool('library_stats', {}, self._user_a())
+        resource_read.USE_RESOURCES = True
+        b, _ = run_ai_tool('library_stats', {}, self._user_a())
+        self.assertIn('按分类：笔记 3 篇', a, a)
+        self.assertIn('按分类：笔记 2 篇', b, b)
 
 if __name__ == '__main__':
     unittest.main()
