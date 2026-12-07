@@ -19,7 +19,7 @@ resources 模式”——后者证明读确实走了 resources，而不是两种
   author_levels、文件夹计数与删文件夹守卫、成就 writer/liked、周对比新增、
   推荐用户 EXISTS、MCP 文件夹计数、管理后台统计（孤儿差值感知断言）
 - 第三片（DOC_SELECT join 形态 + 剩余标题/计数 JOIN）：主页笔记/收藏/点赞、
-  继续阅读、动态流、更新日志、MCP 按 key 读笔记、管理后台笔记列表/审核队列/
+  继续阅读、动态流（含 resources 软删后 feed 的 doc/like 项消失）、更新日志、MCP 按 key 读笔记、管理后台笔记列表/审核队列/
   评论标题、待复习列表与补种候选、句子收藏、排行榜、计划关联标题、通知、
   标签计数、每日汇总计数 SQL 形态
 未切的路径（按 key/slug 查详情、全文搜索、正文 content、商城字段、hide_annotations、
@@ -1073,6 +1073,35 @@ class TestResourcesCutover(unittest.TestCase):
         jb = [r for r in b.get_json() if r['doc_id'] == pub]
         self.assertTrue(all(r['doc_title'] == '切读公开笔记' for r in ja))
         self.assertTrue(all(r['doc_title'] == '切读改名' for r in jb))
+
+    def test_feed_soft_deleted_resources_hidden(self):
+        """B3 缺口：resources 里软删 pub 后，feed 里对应的 doc/like 项消失
+        （resources 模式）；docs 模式不受影响（docs 行未动）。
+        反向保证：若实现丢了 `AND r.deleted_at IS NULL`，本条在 resources
+        模式下失败。setUp 会把 deleted_at 恢复为 NULL，无需本方法清理。"""
+        pub = self.seed['docs']['pub']
+        other = self.seed['docs']['other']
+        a, b = self._both_modes(lambda: self.client.get('/api/feed'))
+        self.assertEqual(a.status_code, 200, a.data)
+        self.assertEqual(b.status_code, 200, b.data)
+        ja = [r for r in a.get_json() if r['doc_id'] == pub]
+        jb = [r for r in b.get_json() if r['doc_id'] == pub]
+        self.assertTrue(any(r['type'] == 'doc' for r in ja))
+        self.assertTrue(any(r['type'] == 'like' for r in ja))
+        self.assertTrue(any(r['type'] == 'doc' for r in jb))
+        self.assertTrue(any(r['type'] == 'like' for r in jb))
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+        a, b = self._both_modes(lambda: self.client.get('/api/feed'))
+        ja = [r for r in a.get_json() if r['doc_id'] == pub]
+        jb = [r for r in b.get_json() if r['doc_id'] == pub]
+        self.assertTrue(any(r['type'] == 'doc' for r in ja),
+                        'docs 模式：docs 未动，feed 应仍有 pub 的 doc 项')
+        self.assertTrue(any(r['type'] == 'like' for r in ja),
+                        'docs 模式：docs 未动，feed 应仍有 pub 的 like 项')
+        self.assertEqual(jb, [], 'resources 模式：软删后 doc/like 项都应消失')
+        # 未软删的他人公开笔记不受影响（排除“整个 feed 空了”的假通过）
+        jb_other = [r for r in b.get_json() if r['doc_id'] == other]
+        self.assertTrue(any(r['type'] == 'doc' for r in jb_other))
 
     def test_changelog_from_resources(self):
         pub = self.seed['docs']['pub']
