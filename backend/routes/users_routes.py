@@ -6,6 +6,7 @@ import secrets
 
 from config import FREE_AI_QUOTA, UPLOAD_FOLDER
 from db import get_conn
+from resource_read import use_resources
 from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    normalize_storage_path, quota_exceeded_response,
                    register_file, release_file, sha256_bytes,
@@ -112,16 +113,29 @@ def user_profile(uid):
             u = cur.fetchone()
             if not u:
                 return jsonify({'error': 'not_found'}), 404
-            cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND visibility='public'", (uid,))
+            # 主页公开数（resources 切读：计数类）
+            if use_resources():
+                cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND visibility='public'", (uid,))
+            else:
+                cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND visibility='public'", (uid,))
             u['public_notes'] = cur.fetchone()['c']
-            cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s", (uid,))
+            # 主页总数（resources 切读：计数类）
+            if use_resources():
+                cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL", (uid,))
+            else:
+                cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s", (uid,))
             u['total_notes'] = cur.fetchone()['c']
             # 隐私：他人访问时不暴露私有笔记数和邮箱
             viewer = get_current_user()
             if not (viewer and viewer['id'] == uid):
                 u.pop('total_notes', None)
                 u.pop('email', None)
-            cur.execute("""SELECT COUNT(*) AS c FROM note_likes l
+            # 主页被赞数（resources 切读：join resources 定归属）
+            if use_resources():
+                cur.execute("""SELECT COUNT(*) AS c FROM note_likes l
+                JOIN resources r ON l.doc_id=r.id WHERE r.user_id=%s AND r.deleted_at IS NULL""", (uid,))
+            else:
+                cur.execute("""SELECT COUNT(*) AS c FROM note_likes l
                 JOIN docs d ON l.doc_id=d.id WHERE d.user_id=%s""", (uid,))
             u['received_likes'] = cur.fetchone()['c']
             # 用户等级（QQ 式）：写笔记、被点赞、被收藏都涨经验

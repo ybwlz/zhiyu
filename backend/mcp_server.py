@@ -30,6 +30,7 @@ from starlette.responses import JSONResponse
 from fastmcp import FastMCP, Context
 
 from db import get_conn
+from resource_read import use_resources
 from mcp_auth import verify_mcp_token, touch_mcp_token, TokenRateLimiter
 from search import run_search
 from utils import DOC_SELECT, can_view_doc
@@ -230,9 +231,15 @@ def list_folders(ctx: Context):
                 "CAST(created_at AS CHAR) AS created_at, CAST(updated_at AS CHAR) AS updated_at "
                 "FROM folders WHERE user_id=%s ORDER BY sort_order ASC, id ASC", (user['id'],))
             rows = cur.fetchall()
-            cur.execute(
-                "SELECT folder_id, COUNT(*) AS c FROM docs "
-                "WHERE user_id=%s AND folder_id IS NOT NULL GROUP BY folder_id", (user['id'],))
+            # 文件夹计数（resources 切读：folder_id 在 resources）
+            if use_resources():
+                cur.execute(
+                    "SELECT folder_id, COUNT(*) AS c FROM resources "
+                    "WHERE user_id=%s AND deleted_at IS NULL AND folder_id IS NOT NULL GROUP BY folder_id", (user['id'],))
+            else:
+                cur.execute(
+                    "SELECT folder_id, COUNT(*) AS c FROM docs "
+                    "WHERE user_id=%s AND folder_id IS NOT NULL GROUP BY folder_id", (user['id'],))
             doc_counts = {r['folder_id']: r['c'] for r in cur.fetchall()}
     finally:
         conn.close()

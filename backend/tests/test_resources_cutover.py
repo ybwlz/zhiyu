@@ -680,6 +680,10 @@ class TestResourcesCutover(unittest.TestCase):
             self.assertIn('2 篇笔记移到文件夹', a, a)
             _exec("UPDATE docs SET folder_id=NULL WHERE id IN (%s, %s)", (pub, priv))
             _exec("UPDATE resources SET folder_id=NULL WHERE id IN (%s, %s)", (pub, priv))
+            # 注意：上面 docs 模式的移动会走双写 sync_docs，upsert 把
+            # resources.deleted_at 置 NULL，priv 的软删已被复活；探针要在
+            # resources 模式调用前一刻把软删重打一次，否则测不到排除逻辑。
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (priv,))
             resource_read.USE_RESOURCES = True
             b, _ = run_ai_tool('move_notes_to_folder',
                                {'folder_name': fname_b, 'note_ids': [pub, priv]},
@@ -771,7 +775,9 @@ class TestResourcesCutover(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual(a[self.seed['uid_a']]['score'], 32)
-        self.assertEqual(b[self.seed['uid_a']]['score'], 22)
+        # 软删的是 pub，而种子里唯一的赞就在 pub 上；resources 模式的赞是
+        # JOIN 可见 resources 计的，pub 被删后赞也不计：2 篇*10 + 0 赞*2 = 20。
+        self.assertEqual(b[self.seed['uid_a']]['score'], 20)
 
     def test_folders_counts_from_resources(self):
         pub = self.seed['docs']['pub']
@@ -930,10 +936,10 @@ class TestResourcesCutover(unittest.TestCase):
         # resources 模式的计数 = docs 模式 + 同口径孤儿数；先量孤儿差值再断言。
         bound = datetime.now() - timedelta(days=6)
         row = _q("SELECT COUNT(*) AS total, "
-                 "COALESCE(SUM(visibility='public'),0) AS pub, "
-                 "COALESCE(SUM(visibility='private'),0) AS priv, "
-                 "COALESCE(SUM(audit_status='pending'),0) AS pend, "
-                 "COALESCE(SUM(created_at>=%s),0) AS d7 "
+                 "COALESCE(SUM(r.visibility='public'),0) AS pub, "
+                 "COALESCE(SUM(r.visibility='private'),0) AS priv, "
+                 "COALESCE(SUM(r.audit_status='pending'),0) AS pend, "
+                 "COALESCE(SUM(r.created_at>=%s),0) AS d7 "
                  "FROM resources r LEFT JOIN docs d ON d.id=r.id "
                  "WHERE d.id IS NULL AND r.deleted_at IS NULL", (bound,))
         a, b = self._both_modes(

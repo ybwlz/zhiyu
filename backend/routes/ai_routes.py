@@ -776,7 +776,11 @@ def _resolve_move_note_ids(cur, user, args):
             return [], None
         ids = sorted(set(ids))[:_MOVE_MAX_NOTES]
         ph = ','.join(['%s'] * len(ids))
-        cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND id IN ({ph})", [user['id']] + ids)
+        # 移笔记解析（resources 切读：纯 id 存在性）
+        if use_resources():
+            cur.execute(f"SELECT id FROM resources WHERE user_id=%s AND deleted_at IS NULL AND id IN ({ph})", [user['id']] + ids)
+        else:
+            cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND id IN ({ph})", [user['id']] + ids)
         return [r['id'] for r in cur.fetchall()], None
     raw_refs = args.get('note_refs')
     if raw_refs:
@@ -790,7 +794,11 @@ def _resolve_move_note_ids(cur, user, args):
             return [], '临时编号已失效（请重新检索再移动）'
         ids = sorted(set(ids))[:_MOVE_MAX_NOTES]
         ph = ','.join(['%s'] * len(ids))
-        cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND id IN ({ph})", [user['id']] + ids)
+        # 移笔记解析（resources 切读：纯 id 存在性）
+        if use_resources():
+            cur.execute(f"SELECT id FROM resources WHERE user_id=%s AND deleted_at IS NULL AND id IN ({ph})", [user['id']] + ids)
+        else:
+            cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND id IN ({ph})", [user['id']] + ids)
         return [r['id'] for r in cur.fetchall()], None
     keyword = str(args.get('keyword') or '').strip()
     if keyword:
@@ -1238,12 +1246,22 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                         return '没有找到要移动的笔记', False
                     # 只移动尚未在目标文件夹里的（已在里面的不重复计数）
                     ph = ','.join(['%s'] * len(note_ids))
-                    cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND id IN ({ph}) AND (folder_id IS NULL OR folder_id<>%s)",
-                                [user['id']] + note_ids + [fid])
+                    # 只移尚未在目标夹的（resources 切读：folder_id 在 resources）
+                    if use_resources():
+                        cur.execute(f"SELECT id FROM resources WHERE user_id=%s AND deleted_at IS NULL AND id IN ({ph}) AND (folder_id IS NULL OR folder_id<>%s)",
+                                    [user['id']] + note_ids + [fid])
+                    else:
+                        cur.execute(f"SELECT id FROM docs WHERE user_id=%s AND id IN ({ph}) AND (folder_id IS NULL OR folder_id<>%s)",
+                                    [user['id']] + note_ids + [fid])
                     to_move = [r['id'] for r in cur.fetchall()]
                     if not to_move:
-                        cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND folder_id IS NULL",
-                                    (user['id'],))
+                        # 未分类计数（resources 切读：folder_id 在 resources）
+                        if use_resources():
+                            cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND folder_id IS NULL",
+                                        (user['id'],))
+                        else:
+                            cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND folder_id IS NULL",
+                                        (user['id'],))
                         uncat = (cur.fetchone() or {}).get('c') or 0
                         return f'这 {len(note_ids)} 篇笔记已经在文件夹「{fname}」里了，不用移动，未分类还剩 {uncat} 篇', False
                     ph2 = ','.join(['%s'] * len(to_move))
@@ -1251,8 +1269,13 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                                 [fid, user['id']] + to_move)
                     sync_docs(cur, to_move)  # resources 双写（失败不阻断主写）
                     # UPDATE 后再查（同一事务内可见自己的更新），才是移动后的真实未分类数
-                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND folder_id IS NULL",
-                                (user['id'],))
+                    # 未分类计数（resources 切读：folder_id 在 resources）
+                    if use_resources():
+                        cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND folder_id IS NULL",
+                                    (user['id'],))
+                    else:
+                        cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND folder_id IS NULL",
+                                    (user['id'],))
                     uncat = (cur.fetchone() or {}).get('c') or 0
                 conn.commit()
             finally:
@@ -1318,7 +1341,11 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                     if fid:
                         where += " AND d.folder_id=%s"
                         params.append(fid)
-                    cur.execute(f"SELECT COUNT(*) AS c FROM docs d WHERE {where}", params)
+                    # 列表总数（resources 切读：where 只有 user_id/folder_id）
+                    if use_resources():
+                        cur.execute(f"SELECT COUNT(*) AS c FROM resources WHERE {where.replace('d.', '')} AND deleted_at IS NULL", params)
+                    else:
+                        cur.execute(f"SELECT COUNT(*) AS c FROM docs d WHERE {where}", params)
                     total = (cur.fetchone() or {}).get('c') or 0
                     cur.execute(
                         "SELECT d.id, d.title, d.type, d.public_id, d.updated_at, f.name AS folder_name FROM docs d "
@@ -1338,13 +1365,26 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
             conn = get_conn()
             try:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s", (user['id'],))
+                    # 笔记库统计（resources 切读：计数类）
+                    if use_resources():
+                        cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL", (user['id'],))
+                    else:
+                        cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s", (user['id'],))
                     total = (cur.fetchone() or {}).get('c') or 0
-                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND visibility='public'", (user['id'],))
+                    if use_resources():
+                        cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND visibility='public'", (user['id'],))
+                    else:
+                        cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND visibility='public'", (user['id'],))
                     pub = (cur.fetchone() or {}).get('c') or 0
-                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", (user['id'],))
+                    if use_resources():
+                        cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", (user['id'],))
+                    else:
+                        cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", (user['id'],))
                     last7 = (cur.fetchone() or {}).get('c') or 0
-                    cur.execute("SELECT COALESCE(f.name,'未分类') AS name, COUNT(*) AS c FROM docs d LEFT JOIN folders f ON f.id=d.folder_id WHERE d.user_id=%s GROUP BY f.name ORDER BY c DESC", (user['id'],))
+                    if use_resources():
+                        cur.execute("SELECT COALESCE(f.name,'未分类') AS name, COUNT(*) AS c FROM resources r LEFT JOIN folders f ON f.id=r.folder_id WHERE r.user_id=%s AND r.deleted_at IS NULL GROUP BY f.name ORDER BY c DESC", (user['id'],))
+                    else:
+                        cur.execute("SELECT COALESCE(f.name,'未分类') AS name, COUNT(*) AS c FROM docs d LEFT JOIN folders f ON f.id=d.folder_id WHERE d.user_id=%s GROUP BY f.name ORDER BY c DESC", (user['id'],))
                     by_folder = cur.fetchall()
                     cur.execute("SELECT type, COUNT(*) AS c FROM docs WHERE user_id=%s GROUP BY type ORDER BY c DESC", (user['id'],))
                     by_type = cur.fetchall()

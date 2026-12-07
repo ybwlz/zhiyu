@@ -5,6 +5,7 @@ import json
 import secrets
 import urllib.request
 from datetime import datetime
+from resource_read import use_resources
 
 from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_URL, DEEPSEEK_RESPONSES_MODEL
 
@@ -121,11 +122,19 @@ def author_levels(cur, uids):
     if not uids:
         return {}
     fmt = ','.join(['%s'] * len(uids))
-    cur.execute(f"""SELECT u.id AS uid,
-        (SELECT COUNT(*) FROM docs WHERE user_id=u.id) AS notes,
-        (SELECT COUNT(*) FROM note_likes l JOIN docs d ON l.doc_id=d.id WHERE d.user_id=u.id) AS likes,
-        (SELECT COUNT(*) FROM note_favorites f JOIN docs d ON f.doc_id=d.id WHERE d.user_id=u.id) AS favs
-        FROM users u WHERE u.id IN ({fmt})""", list(uids))
+    # 作者等级三路计数（resources 切读：join resources 定归属）
+    if use_resources():
+        cur.execute(f"""SELECT u.id AS uid,
+            (SELECT COUNT(*) FROM resources WHERE user_id=u.id AND deleted_at IS NULL) AS notes,
+            (SELECT COUNT(*) FROM note_likes l JOIN resources r ON l.doc_id=r.id WHERE r.user_id=u.id AND r.deleted_at IS NULL) AS likes,
+            (SELECT COUNT(*) FROM note_favorites f JOIN resources r ON f.doc_id=r.id WHERE r.user_id=u.id AND r.deleted_at IS NULL) AS favs
+            FROM users u WHERE u.id IN ({fmt})""", list(uids))
+    else:
+        cur.execute(f"""SELECT u.id AS uid,
+            (SELECT COUNT(*) FROM docs WHERE user_id=u.id) AS notes,
+            (SELECT COUNT(*) FROM note_likes l JOIN docs d ON l.doc_id=d.id WHERE d.user_id=u.id) AS likes,
+            (SELECT COUNT(*) FROM note_favorites f JOIN docs d ON f.doc_id=d.id WHERE d.user_id=u.id) AS favs
+            FROM users u WHERE u.id IN ({fmt})""", list(uids))
     out = {}
     for r in cur.fetchall():
         out[r['uid']] = level_for_score((r['notes'] or 0) * 10 + (r['likes'] or 0) * 2 + (r['favs'] or 0) * 3)
