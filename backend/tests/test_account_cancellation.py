@@ -306,9 +306,13 @@ class AccountCancellationTest(unittest.TestCase):
         did = self._doc(a['uid'], title, 'private')
         r = self._cancel(a, password=a['password'])
         self.assertEqual(r.status_code, 200, r.data[:300])
-        # 详情：他人不可达
+        # 详情：他人不可达。状态码口径与未注销时一致——平台既有
+        # fetch_doc_visible 对「存在但无权看」一律 403 forbidden（404 只给
+        # 不存在的文档），注销不改变这一口径，内容拿不到即满足不可达。
+        # （2026-12-08 实测对照：未注销作者的私密笔记他人访问同样 403。）
         r = self.client.get(f'/api/docs/{did}', headers=b['headers'])
-        self.assertEqual(r.status_code, 404, r.data[:300])
+        self.assertEqual(r.status_code, 403, r.data[:300])
+        self.assertNotIn('注销私密笔记', r.get_data(as_text=True))
         # 公开列表里没有
         r = self.client.get('/api/docs?scope=public&search=' + title,
                             headers=b['headers'])
