@@ -11,7 +11,8 @@
 import html
 import re
 
-from utils import DOC_SELECT, IMG_RE, author_levels
+from resource_read import use_resources
+from utils import DOC_SELECT, RES_DOC_SELECT, IMG_RE, author_levels
 
 MAX_TERMS = 10          # 最多关键词数（空格分词）
 MAX_TERM_LEN = 50       # 单个关键词最长
@@ -203,18 +204,28 @@ def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_par
     return vis_sql + extra_sql + " AND " + " AND ".join(where_parts), vis_params + extra_params + where_params
 
 
-def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit):
+def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit, use_res=False):
     """拼搜索 SQL（可单独测试）：返回 (sql, params, engine)。
-    use_ft=True 时用布尔全文（bool_q 为 '+词1 +词2'）；否则 LIKE 兜底。"""
-    select_head = DOC_SELECT + ", d.content AS content, d.extracted_md AS extracted_md, "
-    base_from = " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE 1=1"
+    use_ft=True 时用布尔全文（bool_q 为 '+词1 +词2'）；否则 LIKE 兜底。
+    use_res=True 时走 resources 切读过渡形态（resources r JOIN docs d ON d.id=r.id，
+    行集/可见性/排序以 resources 为准；MATCH/LIKE 仍走 d.* 的 docs 全文/正文列，
+    type 过滤仍走 join 下的 d.type 谓词——调用方须把 vis_sql/extra_sql 里
+    user_id/visibility/folder_id 换成 r. 前缀，d.type 保持不动）。"""
+    if use_res:
+        select_head = RES_DOC_SELECT + ", d.content AS content, d.extracted_md AS extracted_md, "
+        base_from = (" FROM resources r JOIN docs d ON d.id=r.id"
+                     " LEFT JOIN users u ON r.user_id=u.id WHERE r.deleted_at IS NULL")
+        order_tail = " ORDER BY _score DESC, r.updated_at DESC LIMIT %s"
+    else:
+        select_head = DOC_SELECT + ", d.content AS content, d.extracted_md AS extracted_md, "
+        base_from = " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE 1=1"
+        order_tail = " ORDER BY _score DESC, d.updated_at DESC LIMIT %s"
     where_sql, where_params = build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params)
     if use_ft:
         score_sql = ("(MATCH(d.title) AGAINST (%s IN BOOLEAN MODE) * 10"
                      " + MATCH(d.title, d.content, d.extracted_md, d.type)"
                      " AGAINST (%s IN BOOLEAN MODE)) AS _score")
-        sql = (select_head + score_sql + base_from + where_sql
-               + " ORDER BY _score DESC, d.updated_at DESC LIMIT %s")
+        sql = (select_head + score_sql + base_from + where_sql + order_tail)
         return sql, [bool_q, bool_q] + where_params + [limit], 'fulltext'
     pats = ['%' + _escape_like(t) + '%' for t in terms]
     score_parts, score_params = [], []
@@ -226,7 +237,7 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
     sql = (select_head
            + "(" + " + ".join(score_parts) + ") AS _score"
            + base_from + where_sql
-           + " ORDER BY _score DESC, d.updated_at DESC LIMIT %s")
+           + order_tail)
     return sql, score_params + where_params + [limit], 'like'
 
 
@@ -267,6 +278,12 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
             extra_params.append(folder_id)
         elif folder_root:
             extra_sql += " AND d.folder_id IS NULL"
+        use_res = use_resources()
+        if use_res:
+            # 切读（过渡形态）：行集/可见性/排序以 resources 为准；type 过滤是用户
+            # 分类标签，仍走 join 下的 d.type 谓词（不许翻译成 resources.kind）。
+            vis_sql = vis_sql.replace('d.', 'r.')
+            extra_sql = extra_sql.replace('d.folder_id', 'r.folder_id')
 
         use_ft = has_fulltext(cur)
         bool_q = None
@@ -279,13 +296,18 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
                 use_ft = False
 
         sql, params, engine = build_sql(
-            terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit)
+            terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit,
+            use_res=use_res)
         cur.execute(sql, params)
         rows = cur.fetchall()
         # 总数：同一份 WHERE，不带 ORDER/LIMIT
         where_sql, where_params = build_where(
             terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params)
-        cur.execute("SELECT COUNT(*) AS c FROM docs d WHERE 1=1" + where_sql, where_params)
+        if use_res:
+            cur.execute("SELECT COUNT(*) AS c FROM resources r JOIN docs d ON d.id=r.id "
+                        "WHERE r.deleted_at IS NULL" + where_sql, where_params)
+        else:
+            cur.execute("SELECT COUNT(*) AS c FROM docs d WHERE 1=1" + where_sql, where_params)
         total = (cur.fetchone() or {}).get('c', 0)
         # 富化要在成型之前做：preview_imgs 需要全文 content
         enrich_rows(cur, rows, user)
