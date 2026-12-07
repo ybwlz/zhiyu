@@ -117,7 +117,9 @@ class InkApiListTest(unittest.TestCase):
         body = r.get_json()
         self.assertTrue(body['ok'])
         items = body['data']['items']
-        mine = [x for x in items if x['resource_id'] == doc]
+        # 只看本用例自己建的三行：同 class 其他用例也会往 doc_priv 写墨迹
+        # （如单查回归的 blk-single），断言不能假设这篇笔记只有自己的行。
+        mine = [x for x in items if x['id'] in (id1, id2, id3)]
         self.assertEqual([x['id'] for x in mine], [id1, id2, id3])
         self.assertEqual([x['block_id'] for x in mine],
                          ['blk-list-1', 'reader-draft-1700000000001', 'blk-list-2'])
