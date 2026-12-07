@@ -66,9 +66,12 @@ def user_profile(uid):
             cur.execute("SELECT COUNT(*) AS c FROM follows WHERE followee_id=%s", (uid,))
             u['followers_count'] = cur.fetchone()['c']
             u['is_following'] = False
+            u['is_followed_by'] = False
             if viewer:
                 cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (viewer['id'], uid))
                 u['is_following'] = bool(cur.fetchone())
+                cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (uid, viewer['id']))
+                u['is_followed_by'] = bool(cur.fetchone())
     finally:
         conn.close()
     return jsonify(u)
