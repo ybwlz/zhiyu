@@ -222,7 +222,9 @@ def delete_session(session_id, user=None):
 def save_note(user=None):
     """把 AI 回答存成 docs 表里真正的笔记（private）。
     复用 POST /api/docs 的建笔记逻辑：type='AI 笔记'、slug/public_id 生成、
-    folder 归属校验；私密笔记不走公开审核。"""
+    folder 归属校验；私密笔记不走公开审核。
+    tags（可选）：AI 建议的标签名数组，沿用标签系统的口径落库
+    （不存在自动建、去重、单个 ≤20 字、最多 10 个；非数组 400）。"""
     data = request.get_json(silent=True) or {}
     title = (data.get('title') or '').strip()
     content = data.get('content') or ''
@@ -236,6 +238,15 @@ def save_note(user=None):
             folder_id = int(data.get('folder_id'))
         except (TypeError, ValueError):
             return jsonify({'error': 'folder_id 非法'}), 400
+    tag_names = []
+    if data.get('tags') is not None:
+        try:
+            from routes.tags_routes import _get_or_create_tag, _normalize_names
+        except ImportError:  # 顶层模块方式加载时
+            from tags_routes import _get_or_create_tag, _normalize_names
+        tag_names = _normalize_names(data.get('tags'))
+        if tag_names is None:
+            return jsonify({'error': 'tags 须为数组'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -253,6 +264,11 @@ def save_note(user=None):
                 (title[:255], slug_val, pid_val, content, user['id'], folder_id))
             new_id = cur.lastrowid
             sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+            for name in tag_names:
+                tag_id = _get_or_create_tag(cur, user['id'], name)
+                cur.execute(
+                    "INSERT IGNORE INTO note_tags (note_id, tag_id) VALUES (%s, %s)",
+                    (new_id, tag_id))
         conn.commit()
     finally:
         conn.close()
