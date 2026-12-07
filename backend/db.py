@@ -403,6 +403,8 @@ def init_db():
             ("audit_reason", "VARCHAR(255) DEFAULT NULL"),
             ("folder_id", "BIGINT DEFAULT NULL"),
             ("version", "INT NOT NULL DEFAULT 1"),
+            # 分歧 #9 防线 2（00 §9.3）：公开时隐藏批注，默认关 = 公开时批注可见。
+            ("hide_annotations", "TINYINT(1) NOT NULL DEFAULT 0"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE docs ADD COLUMN {col} {ddl}")
@@ -855,7 +857,11 @@ def init_db():
         # v2.4 编辑器 + 手写：批注锚定到内容块（块 id + 文字范围）+ 类型/扩展数据。
         # 旧列一个不动，网站版批注流程不受影响；新字段不传时为 NULL。
         for acol in ("anchor_block_id VARCHAR(64) NULL", "anchor_start INT NULL", "anchor_end INT NULL",
-                     "ann_type VARCHAR(32) NULL", "ann_data LONGTEXT NULL"):
+                     "ann_type VARCHAR(32) NULL", "ann_data LONGTEXT NULL",
+                     # 分歧 #9 防线 3（00 §9.3）：批注级审核状态。approved=过审可公开；
+                     # pending=未跑 AI 二审（与 docs 的先上架+待审同一口径，公开读仍返回）；
+                     # blocked=敏感词命中，公开读不返回、作者侧可见可改。
+                     "audit_status VARCHAR(16) NOT NULL DEFAULT 'pending'"):
             try:
                 cur.execute("ALTER TABLE note_annotations ADD COLUMN " + acol)
             except Exception:

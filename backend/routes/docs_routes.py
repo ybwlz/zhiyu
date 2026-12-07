@@ -23,6 +23,18 @@ from utils import (IMG_RE, DOC_SELECT, can_view_doc, make_slug, ensure_unique_sl
 bp = Blueprint('docs', __name__)
 
 
+def _as_flag(v):
+    """分歧 #9 防线 2：把 0/1、布尔、'0'/'1'/'true'/'false' 归一成 0/1。
+    注意 '0' 字符串在 Python 里是真值，不能直接 bool(v)。"""
+    if isinstance(v, bool):
+        return 1 if v else 0
+    if isinstance(v, (int, float)):
+        return 1 if v else 0
+    if isinstance(v, str):
+        return 1 if v.strip().lower() in ('1', 'true', 'yes', 'on') else 0
+    return 0
+
+
 def _attach_tags(cur, rows):
     """批量一次取回这些 doc 的标签名，挂在每条上（tags: [名字...]，没标签为空数组）。"""
     if not rows:
@@ -217,6 +229,11 @@ def create_doc(user=None):
             return jsonify({'error': 'bad_request'}), 400
         if visibility not in ('public', 'private'):
             visibility = 'private'
+        # 分歧 #9 防线 2：新建时可直接带 hide_annotations（JSON 与表单同理）。
+        if request.is_json:
+            hide_annotations = _as_flag(request.json.get('hide_annotations'))
+        else:
+            hide_annotations = _as_flag(request.form.get('hide_annotations'))
         downloadable = 1
         price = 0
         preview_only = 0
@@ -345,8 +362,8 @@ def create_doc(user=None):
                 slug_val = ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
                 cur.execute(
-                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, datetime.now(), datetime.now())
+                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, hide_annotations, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, hide_annotations, datetime.now(), datetime.now())
                 )
                 new_id = cur.lastrowid
                 if attachment and digest:
@@ -567,6 +584,11 @@ def update_doc(doc_id: int, user=None):
                 # 文件夹：同上，只有显式带了 folder_id 才改
                 if move_folder:
                     cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id_val, doc_id))
+                # 分歧 #9 防线 2：只有请求里显式带了 hide_annotations 才改
+                # （不带=不动；与 folder_id/cover 同一口径）。
+                if 'hide_annotations' in data:
+                    cur.execute("UPDATE docs SET hide_annotations=%s WHERE id=%s",
+                                (_as_flag(data.get('hide_annotations')), doc_id))
                 sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
             conn.commit()
         finally:
