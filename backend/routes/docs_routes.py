@@ -13,10 +13,11 @@ from quota import (add_reference, check_quota, find_file_by_sha256,
                    mime_for_ext, quota_exceeded_response, register_file,
                    release_file, sha256_bytes, sha256_file,
                    storage_path_to_url)
+from resource_read import use_resources
 from resource_sync import sync_doc
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
-from utils import (IMG_RE, DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
+from utils import (IMG_RE, DOC_SELECT, RES_DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
                    gen_public_id, check_sensitive, ai_moderate, grant_points, daily_points, bump_doc_count,
                    author_levels)
 
@@ -98,28 +99,37 @@ def list_docs():
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                sql = DOC_SELECT + ", d.content AS content FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE 1=1"
+                if use_resources():
+                    # 切读（过渡形态）：行集/可见性/排序以 resources 为准，docs 只补 content 与遗留列。
+                    # 注意：无主笔记（docs.user_id IS NULL）双写时跳过（已记账漂移），resources
+                    # 模式下不会出现在 mixed 列表里；生产现状 user_id 无空值。
+                    sql = RES_DOC_SELECT + ", d.content AS content FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id WHERE r.deleted_at IS NULL"
+                    a = 'r'
+                else:
+                    sql = DOC_SELECT + ", d.content AS content FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE 1=1"
+                    a = 'd'
                 params = []
                 uid = user['id'] if user else None
                 if scope == 'mine':
-                    sql += " AND d.user_id=%s"; params.append(uid)
+                    sql += f" AND {a}.user_id=%s"; params.append(uid)
                 elif scope == 'public':
-                    sql += " AND d.visibility='public'"
+                    sql += f" AND {a}.visibility='public'"
                 else:  # mixed：公开 + 自己的
                     if uid:
-                        sql += " AND (d.visibility='public' OR d.user_id=%s OR d.user_id IS NULL)"; params.append(uid)
+                        sql += f" AND ({a}.visibility='public' OR {a}.user_id=%s OR {a}.user_id IS NULL)"; params.append(uid)
                     else:
-                        sql += " AND (d.visibility='public' OR d.user_id IS NULL)"
+                        sql += f" AND ({a}.visibility='public' OR {a}.user_id IS NULL)"
                 if type_filter:
                     sql += " AND d.type=%s"; params.append(type_filter)
                 if tag_filter:
                     sql += (" AND EXISTS (SELECT 1 FROM note_tags nt JOIN tags t ON t.id=nt.tag_id "
                             "WHERE nt.note_id=d.id AND t.name=%s)"); params.append(tag_filter)
                 if folder_id is not None:
-                    sql += " AND d.folder_id=%s"; params.append(folder_id)
+                    sql += f" AND {a}.folder_id=%s"; params.append(folder_id)
                 elif folder_root:
-                    sql += " AND d.folder_id IS NULL"
+                    sql += f" AND {a}.folder_id IS NULL"
                 if search:
+                    # 未切：全文搜索 MATCH 在 docs.content 上，仍走 run_search（docs 读）。
                     # 全文检索（P2-24）：生产 MySQL 走 FULLTEXT+ngram，本地 MariaDB 走 LIKE 兜底；
                     # 相关度排序（标题加权）+ 命中摘要 + 上限 50 条，由 search.py 统一实现
                     from search import run_search
@@ -133,7 +143,7 @@ def list_docs():
                     else:
                         _attach_tags(cur, rows)
                     return jsonify(rows)
-                sql += " ORDER BY (d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC, d.updated_at DESC"
+                sql += f" ORDER BY (d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC, {a}.updated_at DESC"
                 cur.execute(sql, params)
                 rows = cur.fetchall()
                 # 作者等级徽章（批量算一次，挂在每条笔记上供广场展示）
