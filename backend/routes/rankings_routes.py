@@ -10,6 +10,7 @@ from flask import Blueprint, request, jsonify
 from datetime import datetime
 
 from db import get_conn
+from resource_read import use_resources
 
 bp = Blueprint('rankings', __name__)
 
@@ -53,17 +54,34 @@ def rankings():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                """SELECT d.id, d.public_id, d.title, d.type, d.cover,
-                          d.likes_count, d.favorites_count, d.comments_count,
-                          (d.likes_count * 2 + d.favorites_count * 3 + d.comments_count) AS heat,
-                          d.updated_at,
-                          u.id AS author_id, u.nickname AS author_nickname, u.avatar AS author_avatar,
-                          u.avatar_index AS author_avatar_index
-                   FROM docs d LEFT JOIN users u ON u.id = d.user_id
-                   WHERE """ + where + """
-                   ORDER BY """ + order + """
-                   LIMIT %s""", (limit,))
+            # 排行榜（resources 切读：resources JOIN docs 过渡形态；
+            # 排序/可见性以 resources 为准，计数类/type/cover/public_id 仍取 docs）
+            if use_resources():
+                where_r = where.replace('d.visibility', 'r.visibility')
+                order_r = order.replace('d.updated_at', 'r.updated_at')
+                cur.execute(
+                    """SELECT r.id, d.public_id, r.title, d.type, d.cover,
+                              d.likes_count, d.favorites_count, d.comments_count,
+                              (d.likes_count * 2 + d.favorites_count * 3 + d.comments_count) AS heat,
+                              r.updated_at,
+                              u.id AS author_id, u.nickname AS author_nickname, u.avatar AS author_avatar,
+                              u.avatar_index AS author_avatar_index
+                       FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON u.id = r.user_id
+                       WHERE """ + where_r + """ AND r.deleted_at IS NULL
+                       ORDER BY """ + order_r + """
+                       LIMIT %s""", (limit,))
+            else:
+                cur.execute(
+                    """SELECT d.id, d.public_id, d.title, d.type, d.cover,
+                              d.likes_count, d.favorites_count, d.comments_count,
+                              (d.likes_count * 2 + d.favorites_count * 3 + d.comments_count) AS heat,
+                              d.updated_at,
+                              u.id AS author_id, u.nickname AS author_nickname, u.avatar AS author_avatar,
+                              u.avatar_index AS author_avatar_index
+                       FROM docs d LEFT JOIN users u ON u.id = d.user_id
+                       WHERE """ + where + """
+                       ORDER BY """ + order + """
+                       LIMIT %s""", (limit,))
             rows = cur.fetchall()
     except Exception as e:
         print('[rankings] 查询失败：', e)

@@ -15,7 +15,17 @@ def notifications_list(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
+            # 通知附带的笔记 public_id/标题（resources 切读：JOIN 过渡形态）
+            if use_resources():
+                cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
+                u.nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, r.title AS doc_title
+                FROM notifications n
+                LEFT JOIN users u ON n.actor_id=u.id
+                LEFT JOIN resources r ON n.doc_id=r.id AND r.deleted_at IS NULL
+                LEFT JOIN docs d ON d.id=r.id
+                WHERE n.user_id=%s ORDER BY n.created_at DESC LIMIT 30""", (user['id'],))
+            else:
+                cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
                 u.nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, d.title AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id

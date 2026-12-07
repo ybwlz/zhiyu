@@ -120,11 +120,19 @@ def _load_plan_docs(cur, plan_ids):
     if not plan_ids:
         return {}
     fmt = ','.join(['%s'] * len(plan_ids))
-    cur.execute(
-        "SELECT pd.plan_id, d.id, d.title FROM plan_docs pd "
-        "JOIN docs d ON d.id=pd.doc_id WHERE pd.plan_id IN (" + fmt + ") "
-        "ORDER BY pd.plan_id, pd.created_at, pd.doc_id",
-        tuple(plan_ids))
+    # 计划关联笔记标题（resources 切读：标题在 resources）
+    if use_resources():
+        cur.execute(
+            "SELECT pd.plan_id, r.id, r.title FROM plan_docs pd "
+            "JOIN resources r ON r.id=pd.doc_id AND r.deleted_at IS NULL WHERE pd.plan_id IN (" + fmt + ") "
+            "ORDER BY pd.plan_id, pd.created_at, pd.doc_id",
+            tuple(plan_ids))
+    else:
+        cur.execute(
+            "SELECT pd.plan_id, d.id, d.title FROM plan_docs pd "
+            "JOIN docs d ON d.id=pd.doc_id WHERE pd.plan_id IN (" + fmt + ") "
+            "ORDER BY pd.plan_id, pd.created_at, pd.doc_id",
+            tuple(plan_ids))
     grouped = {}
     for r in cur.fetchall():
         grouped.setdefault(r['plan_id'], []).append({'id': r['id'], 'title': r['title']})
@@ -230,7 +238,13 @@ def list_plans(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            sql = """SELECT p.*, d.title AS doc_title FROM plans p
+            # 计划列表主笔记标题（resources 切读：标题在 resources）
+            if use_resources():
+                sql = """SELECT p.*, r.title AS doc_title FROM plans p
+                LEFT JOIN resources r ON r.id=p.doc_id AND r.deleted_at IS NULL
+                WHERE p.user_id=%s"""
+            else:
+                sql = """SELECT p.*, d.title AS doc_title FROM plans p
                 LEFT JOIN docs d ON d.id=p.doc_id
                 WHERE p.user_id=%s"""
             args = [user['id']]
@@ -368,8 +382,13 @@ def update_plan(plan_id, user=None):
                         (*args, plan_id))
             if doc_ids is not None:
                 _replace_plan_docs(cur, plan_id, doc_ids)
-            cur.execute("SELECT p.*, d.title AS doc_title FROM plans p "
-                        "LEFT JOIN docs d ON d.id=p.doc_id WHERE p.id=%s", (plan_id,))
+            # 更新后回读计划主笔记标题（resources 切读：标题在 resources）
+            if use_resources():
+                cur.execute("SELECT p.*, r.title AS doc_title FROM plans p "
+                            "LEFT JOIN resources r ON r.id=p.doc_id AND r.deleted_at IS NULL WHERE p.id=%s", (plan_id,))
+            else:
+                cur.execute("SELECT p.*, d.title AS doc_title FROM plans p "
+                            "LEFT JOIN docs d ON d.id=p.doc_id WHERE p.id=%s", (plan_id,))
             row = cur.fetchone()
             _attach_plan_docs(cur, [row])
             plan = _shape_plan(row)
