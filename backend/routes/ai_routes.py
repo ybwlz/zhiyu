@@ -2246,35 +2246,10 @@ def ai_logs(user=None):
         conn.close()
     return jsonify({'logs': rows})
 
-@bp.route('/api/ai/edit-suggest', methods=['POST'])
-@require_login
-def ai_edit_suggest(user=None):
-    # AI 编辑建议：返回「锚点 + 修改后文本」列表（Cursor 式，可多处修改）。
-    # 前端用 target（原文锚点）在全文里定位，展示红绿 diff，逐个接受/拒绝。
-    if not DEEPSEEK_API_KEY:
-        return jsonify({'error': 'AI 服务未配置'}), 503
-    data = request.get_json(silent=True) or {}
-    instruction = (data.get('instruction') or '').strip()
-    target = (data.get('target') or '').strip()
-    note_ctx = (data.get('context') or '')[:100000]
-    if not instruction:
-        return jsonify({'error': '请输入修改指令'}), 400
-    if len(instruction) > 500:
-        return jsonify({'error': '修改指令太长了（最多 500 字）'}), 400
-    # 模型窗口 100w token，10 万字符（约 3-4 万 token）足够容纳绝大多数长笔记全文，无需头尾截断
-    # target 可为空：表示未选中任何内容 → AI 自己定位全文中的修改/插入点（可多处）
-    conn = get_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute('SELECT ai_used, ai_quota_bonus FROM users WHERE id=%s', (user['id'],))
-            u = cur.fetchone()
-    finally:
-        conn.close()
-    used = u['ai_used'] if u else 0
-    quota = FREE_AI_QUOTA + (u['ai_quota_bonus'] if u else 0)
-    if used >= quota:
-        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换', 'used': used, 'quota': quota}), 402
-    system = (
+# ── AI 改写（edit-suggest）：一次返回与流式共用的 prompt / 清洗 / 计费 ──
+# 流式端点见 ai_edit_suggest_stream（专用无工具流式通道，不复用 /api/ai/chat，
+# 避免对话 agent 的工具调用副作用）。
+_EDIT_SUGGEST_SYSTEM = (
         '你是「知屿」知识库的 AI 编辑助手，帮用户在笔记编辑器里修改 Markdown 笔记。'
         '用户会提供【笔记上下文】（整篇 Markdown 源码）、【选中内容】（可能为空）和【修改指令】。'
         '你必须只输出一个 JSON 对象（不要输出任何解释、Markdown 代码块包裹或客套话），格式：'
@@ -2308,18 +2283,101 @@ def ai_edit_suggest(user=None):
         '禁止拆成多个 target 相同或重叠的 edit——前端一个位置只能展示一个修改块，重叠会导致部分修改看不见。'
         '12. 【例题/公式框：取舍】成块的例题可用 :::example 标题\\n内容\\n::: 包裹，独立的公式组可用 :::formula 包裹'
         '（站内会渲染成彩色框，格式与代码块类似）；但要取舍：行内公式、简短跟随文字的小题/公式不包，保持 LaTeX 行内即可，不要什么都套框。'
-    )
+)
+
+_EDIT_SUGGEST_EMPTY_CTX_SUFFIX = (
+    ' 注意：当前【笔记上下文】为空，这是一篇全新的空白笔记。'
+    '你直接生成完整的 Markdown 正文（可用 ## 小节标题、要点列表、LaTeX 公式用 $...$ / $$...$$ 源码），'
+    '输出正文本身即可；不要输出 JSON、不要输出解释、不要用 ```markdown 包裹。'
+)
+
+
+def _edit_suggest_user_msg(instruction, target, note_ctx):
+    """改写 user 消息（一次返回与流式共用同一份输入）。"""
     user_msg = ''
     if note_ctx:
         user_msg += '【笔记上下文】\n' + note_ctx + '\n\n'
     user_msg += '【选中内容】\n' + (target if target else '（未选中任何内容，请自行定位全文中的修改点）') + '\n\n'
     user_msg += '【修改指令】\n' + instruction
+    return user_msg
+
+
+def _clean_edit_suggest_edits(raw, note_ctx):
+    """解析改写模型输出 JSON → 清洗后的 edits 列表（一次返回与流式共用同一套规则）。
+    JSON 解析失败时抛 ValueError（一次返回端点按原有行为转 502；流式端点转 error 帧）。
+    无有效 edit 时返回 []。"""
+    m = re.search(r'\{.*\}', raw, re.S)
+    data_out = json.loads(m.group(0)) if m else {}
+    edits = data_out.get('edits') if isinstance(data_out, dict) else None
+    if not isinstance(edits, list):
+        return []
+    if len(edits) > 20:
+        edits = edits[:20]
+    cleaned = []
+    for e in edits:
+        if not isinstance(e, dict):
+            continue
+        t = str(e.get('target') or '').strip()
+        r = str(e.get('replacement') or '').strip()
+        if not r:
+            continue
+        # 空笔记场景：target 为空表示整篇新增（仅当笔记上下文为空时允许）
+        if not t and note_ctx.strip():
+            continue
+        # AI 常把 LaTeX 写成双反斜杠，归一为单反斜杠
+        r = re.sub(r'\\+([a-zA-Z])', r'\\\1', r)
+        cleaned.append({'target': t, 'replacement': r})
+    return cleaned
+
+
+def _bump_ai_used(user):
+    """AI 额度 +1（失败静默吞掉，与一次返回端点原有行为一致）。"""
+    try:
+        conn2 = get_conn()
+        try:
+            with conn2.cursor() as cur:
+                cur.execute('UPDATE users SET ai_used = ai_used + 1 WHERE id=%s', (user['id'],))
+            conn2.commit()
+        finally:
+            conn2.close()
+    except Exception:
+        pass
+
+
+@bp.route('/api/ai/edit-suggest', methods=['POST'])
+@require_login
+def ai_edit_suggest(user=None):
+    # AI 编辑建议：返回「锚点 + 修改后文本」列表（Cursor 式，可多处修改）。
+    # 前端用 target（原文锚点）在全文里定位，展示红绿 diff，逐个接受/拒绝。
+    if not DEEPSEEK_API_KEY:
+        return jsonify({'error': 'AI 服务未配置'}), 503
+    data = request.get_json(silent=True) or {}
+    instruction = (data.get('instruction') or '').strip()
+    target = (data.get('target') or '').strip()
+    note_ctx = (data.get('context') or '')[:100000]
+    if not instruction:
+        return jsonify({'error': '请输入修改指令'}), 400
+    if len(instruction) > 500:
+        return jsonify({'error': '修改指令太长了（最多 500 字）'}), 400
+    # 模型窗口 100w token，10 万字符（约 3-4 万 token）足够容纳绝大多数长笔记全文，无需头尾截断
+    # target 可为空：表示未选中任何内容 → AI 自己定位全文中的修改/插入点（可多处）
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT ai_used, ai_quota_bonus FROM users WHERE id=%s', (user['id'],))
+            u = cur.fetchone()
+    finally:
+        conn.close()
+    used = u['ai_used'] if u else 0
+    quota = FREE_AI_QUOTA + (u['ai_quota_bonus'] if u else 0)
+    if used >= quota:
+        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换', 'used': used, 'quota': quota}), 402
+    system = _EDIT_SUGGEST_SYSTEM
+    user_msg = _edit_suggest_user_msg(instruction, target, note_ctx)
 
     # 空笔记（新页面，无任何原文）：target 锚点模型不适用，直接生成完整正文返回给前端写入
     if not note_ctx.strip():
-        sys_full = (system + ' 注意：当前【笔记上下文】为空，这是一篇全新的空白笔记。'
-                    '你直接生成完整的 Markdown 正文（可用 ## 小节标题、要点列表、LaTeX 公式用 $...$ / $$...$$ 源码），'
-                    '输出正文本身即可；不要输出 JSON、不要输出解释、不要用 ```markdown 包裹。')
+        sys_full = system + _EDIT_SUGGEST_EMPTY_CTX_SUFFIX
         payload_full = {
             'model': DEEPSEEK_RESPONSES_MODEL,
             'instructions': sys_full,
@@ -2352,16 +2410,7 @@ def ai_edit_suggest(user=None):
             return jsonify({'error': 'AI 服务错误: ' + str(e.code) + ' ' + detail}), 502
         except Exception as e:
             return jsonify({'error': 'AI 服务异常: ' + str(e)}), 502
-        try:
-            conn2 = get_conn()
-            try:
-                with conn2.cursor() as cur:
-                    cur.execute('UPDATE users SET ai_used = ai_used + 1 WHERE id=%s', (user['id'],))
-                conn2.commit()
-            finally:
-                conn2.close()
-        except Exception:
-            pass
+        _bump_ai_used(user)
         return jsonify({'content': raw_full, 'used': used + 1, 'quota': quota})
 
     payload = {
@@ -2389,29 +2438,8 @@ def ai_edit_suggest(user=None):
                     if c.get('type') == 'output_text':
                         raw += c.get('text') or ''
         raw = raw.strip()
-        # 解析 JSON（容错：去掉可能的外层 ```json 包裹 / 提取首个 {…}）
-        import re as _re
-        m = _re.search(r'\{.*\}', raw, _re.S)
-        data_out = json.loads(m.group(0)) if m else {}
-        edits = data_out.get('edits') if isinstance(data_out, dict) else None
-        if not isinstance(edits, list):
-            edits = []
-        if len(edits) > 20:
-            edits = edits[:20]
-        cleaned = []
-        for e in edits:
-            if not isinstance(e, dict):
-                continue
-            t = str(e.get('target') or '').strip()
-            r = str(e.get('replacement') or '').strip()
-            if not r:
-                continue
-            # 空笔记场景：target 为空表示整篇新增（仅当笔记上下文为空时允许）
-            if not t and note_ctx.strip():
-                continue
-            # AI 常把 LaTeX 写成双反斜杠，归一为单反斜杠
-            r = _re.sub(r'\\+([a-zA-Z])', r'\\\1', r)
-            cleaned.append({'target': t, 'replacement': r})
+        # 解析 JSON（容错：去掉可能的外层 ```json 包裹 / 提取首个 {…}）；清洗规则见 _clean_edit_suggest_edits
+        cleaned = _clean_edit_suggest_edits(raw, note_ctx)
         if not cleaned:
             return jsonify({'error': 'AI 没有返回有效的修改方案，请换个说法重试', 'raw': raw[:300]}), 422
     except urllib.error.HTTPError as e:
@@ -2419,14 +2447,130 @@ def ai_edit_suggest(user=None):
         return jsonify({'error': 'AI 服务错误: ' + str(e.code) + ' ' + detail}), 502
     except Exception as e:
         return jsonify({'error': 'AI 服务异常: ' + str(e)}), 502
-    try:
-        conn2 = get_conn()
-        try:
-            with conn2.cursor() as cur:
-                cur.execute('UPDATE users SET ai_used = ai_used + 1 WHERE id=%s', (user['id'],))
-            conn2.commit()
-        finally:
-            conn2.close()
-    except Exception:
-        pass
+    _bump_ai_used(user)
     return jsonify({'edits': cleaned, 'used': used + 1, 'quota': quota})
+
+
+@bp.route('/api/ai/edit-suggest/stream', methods=['POST'])
+@require_login
+def ai_edit_suggest_stream(user=None):
+    # AI 改写流式：专用无工具流式通道（不对 /api/ai/chat 复用，避免对话 agent 的工具调用副作用）。
+    # 帧格式与 /api/ai/chat stream:true 同一套客户端消费约定（07 §2.19）：
+    # text/event-stream，每帧 `data: {JSON}\\n\\n`，按 key 分发——
+    #   {delta: string} 原文增量（有上下文时是 JSON 文本、空笔记时是 Markdown），一句句往外蹦；
+    #   {done: true, edits|content, used, quota} 终帧，带权威解析结果（delta 只作进度展示，
+    #     客户端以终帧为准，不要自己拼 JSON）；
+    #   {error: string} 流内失败（上游失败/截断/无有效产出），发完即结束，无 done 帧。
+    # 计费与超时/取消与 chat 流式一致：urlopen 超时 180s；只有成功终帧才扣一次额度
+    # （finally 里扣，与 chat 的 charge 标志同款）；服务端明确失败不扣；客户端断开
+    # （GeneratorExit）时已交付的部分增量视为已消费，仍扣一次；任何失败都不写库——
+    # 本端点本来就不写笔记，只动 ai_used。
+    # 开场校验（503/400/402）与一次返回端点一致，都是普通 JSON，不进流。
+    if not DEEPSEEK_API_KEY:
+        return jsonify({'error': 'AI 服务未配置'}), 503
+    data = request.get_json(silent=True) or {}
+    instruction = (data.get('instruction') or '').strip()
+    target = (data.get('target') or '').strip()
+    note_ctx = (data.get('context') or '')[:100000]
+    if not instruction:
+        return jsonify({'error': '请输入修改指令'}), 400
+    if len(instruction) > 500:
+        return jsonify({'error': '修改指令太长了（最多 500 字）'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT ai_used, ai_quota_bonus FROM users WHERE id=%s', (user['id'],))
+            u = cur.fetchone()
+    finally:
+        conn.close()
+    used = u['ai_used'] if u else 0
+    quota = FREE_AI_QUOTA + (u['ai_quota_bonus'] if u else 0)
+    if used >= quota:
+        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换', 'used': used, 'quota': quota}), 402
+    empty_ctx = not note_ctx.strip()
+    system = _EDIT_SUGGEST_SYSTEM
+    if empty_ctx:
+        system = system + _EDIT_SUGGEST_EMPTY_CTX_SUFFIX
+    payload = {
+        'model': DEEPSEEK_RESPONSES_MODEL,
+        'instructions': system,
+        'input': [{'role': 'user', 'content': _edit_suggest_user_msg(instruction, target, note_ctx)}],
+        'temperature': 0.5 if empty_ctx else 0.4,
+        'reasoning': {'effort': 'none'},
+        'stream': True,
+    }
+    if not empty_ctx:
+        payload['text'] = {'format': {'type': 'json_object'}}
+    req = urllib.request.Request(
+        DEEPSEEK_RESPONSES_URL,
+        data=json.dumps(payload).encode('utf-8'),
+        headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEEPSEEK_API_KEY},
+        method='POST',
+    )
+
+    def sse_gen():
+        charge = True  # 服务端明确失败时置 False，不扣费；其余情况 finally 里扣一次
+        raw = ''
+        truncated = False  # response.incomplete：输出被截断，终帧不发、按失败处理
+        try:
+            with urllib.request.urlopen(req, timeout=180) as resp:
+                for line_raw in resp:
+                    line = line_raw.decode('utf-8', errors='ignore').strip()
+                    if not line.startswith('data:'):
+                        continue
+                    data_s = line[5:].strip()
+                    if not data_s:
+                        continue
+                    try:
+                        obj = json.loads(data_s)
+                    except Exception:
+                        continue
+                    ev = obj.get('type') or ''
+                    if ev == 'response.output_text.delta':
+                        d = re.sub(r'\\+([a-zA-Z])', r'\\\1', obj.get('delta') or '')
+                        raw += d
+                        yield f"data: {json.dumps({'delta': d}, ensure_ascii=False)}\n\n"
+                    elif ev == 'response.incomplete':
+                        truncated = True
+                    elif ev == 'response.failed':
+                        err = ((obj.get('response') or {}).get('error') or {})
+                        err_msg = err.get('message') or err.get('code') or 'response.failed'
+                        charge = False
+                        yield f"data: {json.dumps({'error': 'AI 服务错误: ' + str(err_msg)}, ensure_ascii=False)}\n\n"
+                        return
+            # 流结束：解析并终帧（与一次返回同一套清洗规则）
+            if truncated:
+                # 截断的 JSON 拼不出完整 edits，半截结果不能当完整版发：按失败处理，不扣费
+                charge = False
+                yield f"data: {json.dumps({'error': 'AI 返回内容不完整，请重试', 'raw': raw[:300]}, ensure_ascii=False)}\n\n"
+                return
+            if empty_ctx:
+                content = re.sub(r'\\+([a-zA-Z])', r'\\\1', raw.strip())
+                if not content:
+                    charge = False
+                    yield f"data: {json.dumps({'error': 'AI 没有返回有效内容，请换个说法重试'}, ensure_ascii=False)}\n\n"
+                    return
+                yield f"data: {json.dumps({'done': True, 'content': content, 'used': used + 1, 'quota': quota}, ensure_ascii=False)}\n\n"
+            else:
+                try:
+                    edits = _clean_edit_suggest_edits(raw, note_ctx)
+                except ValueError:
+                    charge = False
+                    yield f"data: {json.dumps({'error': 'AI 没有返回有效的修改方案，请换个说法重试', 'raw': raw[:300]}, ensure_ascii=False)}\n\n"
+                    return
+                if not edits:
+                    charge = False
+                    yield f"data: {json.dumps({'error': 'AI 没有返回有效的修改方案，请换个说法重试', 'raw': raw[:300]}, ensure_ascii=False)}\n\n"
+                    return
+                yield f"data: {json.dumps({'done': True, 'edits': edits, 'used': used + 1, 'quota': quota}, ensure_ascii=False)}\n\n"
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode('utf-8', errors='ignore')[:200]
+            charge = False
+            yield f"data: {json.dumps({'error': 'AI 服务错误: ' + str(e.code) + ' ' + detail}, ensure_ascii=False)}\n\n"
+        except Exception as e:
+            charge = False
+            yield f"data: {json.dumps({'error': 'AI 服务异常: ' + str(e)}, ensure_ascii=False)}\n\n"
+        finally:
+            if charge:
+                _bump_ai_used(user)
+    return Response(sse_gen(), mimetype='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
