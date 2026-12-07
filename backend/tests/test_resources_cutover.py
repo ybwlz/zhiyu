@@ -22,6 +22,9 @@ resources 模式”——后者证明读确实走了 resources，而不是两种
   继续阅读、动态流（含 resources 软删后 feed 的 doc/like 项消失）、更新日志、MCP 按 key 读笔记、管理后台笔记列表/审核队列/
   评论标题、待复习列表与补种候选、句子收藏、排行榜、计划关联标题、通知、
   标签计数、每日汇总计数 SQL 形态
+- 第四片（ai_routes 剩余读路径 join 形态）：全文 MATCH / LIKE 兜底、工具取笔记行、
+  跳转 public_id 解析、学习计划提议（元数据+正文命中+取正文）、list_notes 工具、
+  ai_chat 当前笔记上下文（按 id / 按 key）、ai_suggestions 开场卡片
 未切的路径（按 key/slug 查详情、全文搜索、正文 content、商城字段、hide_annotations、
 type 分类）不在本文件断言，见 resource_sync.py 头注释的再裁决与
 ~/workspace/tmp/resources-cutover-resume.md。
@@ -55,6 +58,9 @@ from routes.review_routes import _seed_candidates  # noqa: E402
 from routes.plans_routes import _load_plan_docs  # noqa: E402
 from routes.ai_routes import run_ai_tool, _resolve_move_note_ids  # noqa: E402
 from routes.ai_routes import _pending_tool_summary  # noqa: E402
+from routes.ai_routes import _resolve_note_row, _like_search_rows, _fulltext_search_rows  # noqa: E402
+from routes.ai_routes import _propose_study_plan, to_public_path, ensure_fulltext_indexes  # noqa: E402
+from unittest import mock  # noqa: E402
 
 
 def _q(sql, params=()):
@@ -1487,6 +1493,286 @@ class TestResourcesCutover(unittest.TestCase):
         b = _q("SELECT COUNT(*) AS c FROM resources "
                "WHERE updated_at >= CURDATE() - INTERVAL 1 DAY AND visibility='public' AND deleted_at IS NULL")
         self.assertEqual(int(b['c']), int(a['c']) + orphans)
+
+    # ── 第四片 B4：ai_routes 剩余读路径（join 形态） ──
+    def _search_call(self, fn, *args):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                return fn(cur, *args)
+        finally:
+            conn.close()
+
+    def _stagger_seed_times(self):
+        """让三枚种子笔记的 updated_at 各不相同（固定时刻，两表一致）：
+        种子同秒插入时 ORDER BY updated_at DESC 的并列顺序在两种模式下
+        本就未定义（原 SQL 亦然），错峰后双模式顺序才可严格比对。"""
+        for key, ts in (('pub', '2026-12-07 10:00:00'),
+                        ('priv', '2026-12-07 09:00:00'),
+                        ('pdf', '2026-12-07 08:00:00')):
+            did = self.seed['docs'][key]
+            _exec("UPDATE docs SET updated_at=%s WHERE id=%s", (ts, did))
+            _exec("UPDATE resources SET updated_at=%s WHERE id=%s", (ts, did))
+
+    def test_fulltext_search_rows_from_resources(self):
+        # MATCH 在 docs 全文索引上：join 形态仍走 d.* 的 MATCH，分数与 docs 模式一致。
+        uid_a = self.seed['uid_a']
+        suffix = self.seed['suffix']
+        did = None
+        try:
+            ensure_fulltext_indexes()
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO docs (type, title, slug, public_id, content, format, "
+                        "user_id, visibility) VALUES ('笔记', 'determinant guide', %s, %s, "
+                        "'determinant calculation methods and examples.', 'md', %s, 'public')",
+                        ('cutover-ft-' + suffix, 'co' + suffix + 'ft', uid_a))
+                    did = cur.lastrowid
+                    assert sync_doc(cur, did), '双写失败'
+                conn.commit()
+            finally:
+                conn.close()
+            a, b = self._both_modes(
+                lambda: self._search_call(_fulltext_search_rows, uid_a, 'determinant', 8))
+            self.assertIsNotNone(a)
+            self.assertIsNotNone(b)
+            self.assertEqual([(r['id'], r['score']) for r in a],
+                             [(r['id'], r['score']) for r in b])
+            self.assertEqual([r['id'] for r in a], [did])
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (did,))
+            a, b = self._both_modes(
+                lambda: self._search_call(_fulltext_search_rows, uid_a, 'determinant', 8))
+            self.assertIsNotNone(a)
+            self.assertIsNone(b)
+        finally:
+            if did:
+                _exec("DELETE FROM resources WHERE id=%s", (did,))
+                _exec("DELETE FROM docs WHERE id=%s", (did,))
+
+    def test_like_search_rows_from_resources(self):
+        self._stagger_seed_times()
+        uid_a = self.seed['uid_a']
+        other = self.seed['docs']['other']
+        a, b = self._both_modes(
+            lambda: self._search_call(_like_search_rows, uid_a, ['切读'], 8))
+        self.assertEqual([r['id'] for r in a], [r['id'] for r in b])
+        self.assertEqual(set(r['id'] for r in a),
+                         {self.seed['docs']['pub'], self.seed['docs']['priv'],
+                          self.seed['docs']['pdf'], other, self.seed['doc_c']})
+        pub = self.seed['docs']['pub']
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: self._search_call(_like_search_rows, uid_a, ['切读'], 8))
+        self.assertIn(pub, [r['id'] for r in a])
+        self.assertNotIn(pub, [r['id'] for r in b])
+        # 可见性探针：他人公开笔记在 resources 改私密后，resources 模式不再返回
+        _exec("UPDATE resources SET deleted_at=NULL WHERE id=%s", (pub,))
+        _exec("UPDATE resources SET visibility='private' WHERE id=%s", (other,))
+        a, b = self._both_modes(
+            lambda: self._search_call(_like_search_rows, uid_a, ['切读'], 8))
+        self.assertIn(other, [r['id'] for r in a])
+        self.assertNotIn(other, [r['id'] for r in b])
+
+    def test_resolve_note_row_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        other = self.seed['docs']['other']
+        user_a = {'id': uid_a}
+        a, b = self._both_modes(lambda: _resolve_note_row(user_a, {'note_id': pub}))
+        self.assertEqual(a, b)
+        self.assertEqual(a['title'], '切读公开笔记')
+        a, b = self._both_modes(
+            lambda: _resolve_note_row(user_a, {'public_id': 'co' + self.seed['suffix'] + 'pub'}))
+        self.assertEqual(a, b)
+        self.assertEqual(a['id'], pub)
+        # 只改 resources 标题：只影响 resources 模式
+        _exec("UPDATE resources SET title='只改resources的标题' WHERE id=%s", (pub,))
+        a, b = self._both_modes(lambda: _resolve_note_row(user_a, {'note_id': pub}))
+        self.assertEqual(a['title'], '切读公开笔记')
+        self.assertEqual(b['title'], '只改resources的标题')
+        # 软删：resources 模式找不到
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+        a, b = self._both_modes(lambda: _resolve_note_row(user_a, {'note_id': pub}))
+        self.assertIsNotNone(a)
+        self.assertIsNone(b)
+        # 可见性：他人公开笔记在 resources 改私密后，resources 模式不可见
+        _exec("UPDATE resources SET deleted_at=NULL WHERE id=%s", (pub,))
+        _exec("UPDATE resources SET visibility='private' WHERE id=%s", (other,))
+        a, b = self._both_modes(lambda: _resolve_note_row(user_a, {'note_id': other}))
+        self.assertIsNotNone(a)
+        self.assertIsNone(b)
+
+    def test_to_public_path_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        other = self.seed['docs']['other']
+        user_a = {'id': uid_a}
+        pub_pid = 'co' + self.seed['suffix'] + 'pub'
+        other_pid = 'co' + self.seed['suffix'] + 'ot'
+        a, b = self._both_modes(lambda: to_public_path('/notes/%d' % pub, user_a))
+        self.assertEqual(a, '/notes/' + pub_pid)
+        self.assertEqual(b, '/notes/' + pub_pid)
+        # 可见性探针：他人公开笔记在 resources 改私密后，resources 模式不再解析出 public_id
+        _exec("UPDATE resources SET visibility='private' WHERE id=%s", (other,))
+        a, b = self._both_modes(lambda: to_public_path('/notes/%d' % other, user_a))
+        self.assertEqual(a, '/notes/' + other_pid)
+        self.assertEqual(b, '/notes/%d' % other)
+        # 软删探针
+        _exec("UPDATE resources SET visibility='public' WHERE id=%s", (other,))
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (other,))
+        a, b = self._both_modes(lambda: to_public_path('/notes/%d' % other, user_a))
+        self.assertEqual(a, '/notes/' + other_pid)
+        self.assertEqual(b, '/notes/%d' % other)
+
+    def test_propose_study_plan_from_resources(self):
+        self._stagger_seed_times()
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        a, b = self._both_modes(
+            lambda: _propose_study_plan({'id': uid_a}, '切读公开笔记'))
+        self.assertEqual(a, b)
+        self.assertTrue(a['found'])
+        self.assertEqual([n['id'] for n in a['notes']][:1], [pub])
+        _exec("UPDATE resources SET title='只改resources的标题' WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: _propose_study_plan({'id': uid_a}, '切读公开笔记'))
+        ta = [n for n in a['notes'] if n['id'] == pub][0]['title']
+        tb = [n for n in b['notes'] if n['id'] == pub][0]['title']
+        self.assertEqual(ta, '切读公开笔记')
+        self.assertEqual(tb, '只改resources的标题')
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: _propose_study_plan({'id': uid_a}, '切读公开笔记'))
+        self.assertIn(pub, [n['id'] for n in a['notes']])
+        self.assertNotIn(pub, [n['id'] for n in b['notes']])
+
+    def _reset_note_refs(self, uid):
+        for k in [k for k in ai_routes._NOTE_REFS if k[0] == uid]:
+            del ai_routes._NOTE_REFS[k]
+        ai_routes._NOTE_REF_SEQ[uid] = 0
+
+    def test_list_notes_tool_from_resources(self):
+        self._stagger_seed_times()
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        def _call():
+            self._reset_note_refs(uid_a)
+            return run_ai_tool('list_notes', {}, {'id': uid_a})
+        a, b = self._both_modes(_call)
+        self.assertEqual(a, b)
+        self.assertFalse(a[1])
+        self.assertIn('共 3 篇', a[0])
+        self.assertIn('切读公开笔记', a[0])
+        _exec("UPDATE resources SET title='只改resources的标题' WHERE id=%s", (pub,))
+        a, b = self._both_modes(_call)
+        self.assertIn('切读公开笔记', a[0])
+        self.assertIn('只改resources的标题', b[0])
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+        a, b = self._both_modes(_call)
+        self.assertIn('共 3 篇', a[0])
+        self.assertIn('共 2 篇', b[0])
+
+    def _chat_capture(self, payload):
+        """POST /api/ai/chat（非流式），mock 掉 Responses API 的 urlopen，
+        捕获发给模型的 user_msg；返回 (response, captured)。"""
+        captured = {}
+        class _FakeResp:
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+            def read(self):
+                return json.dumps({
+                    'status': 'completed',
+                    'output': [{'type': 'message',
+                                'content': [{'type': 'output_text', 'text': '模拟回答'}]}]}).encode('utf-8')
+        def _fake_urlopen(req, timeout=None):
+            captured['payload'] = json.loads(req.data.decode('utf-8'))
+            return _FakeResp()
+        _exec("UPDATE users SET ai_used=0 WHERE id=%s", (self.seed['uid_a'],))
+        with mock.patch('urllib.request.urlopen', _fake_urlopen):
+            with mock.patch.object(ai_routes, 'DEEPSEEK_API_KEY', 'test-key'):
+                r = self.client.post(
+                    '/api/ai/chat', data=json.dumps(payload),
+                    content_type='application/json',
+                    headers={'Authorization': 'Bearer ' + self.seed['tok_a']})
+        _exec("DELETE FROM ai_chat_logs WHERE user_id=%s AND question=%s",
+              (self.seed['uid_a'], payload.get('question')))
+        return r, captured
+
+    def test_ai_chat_note_ctx_by_id_from_resources(self):
+        pub = self.seed['docs']['pub']
+        a, b = self._both_modes(
+            lambda: self._chat_capture({'question': '请总结这篇笔记', 'note_id': pub}))
+        self.assertEqual(a[0].status_code, 200, a[0].data)
+        self.assertEqual(b[0].status_code, 200, b[0].data)
+        ma = a[1]['payload']['input'][0]['content']
+        mb = b[1]['payload']['input'][0]['content']
+        self.assertIn('【用户正在阅读的笔记《切读公开笔记》', ma)
+        self.assertIn('【用户正在阅读的笔记《切读公开笔记》', mb)
+        self.assertIn('正文内容', ma)
+        self.assertIn('正文内容', mb)
+        _exec("UPDATE resources SET title='只改resources的标题' WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: self._chat_capture({'question': '请总结这篇笔记', 'note_id': pub}))
+        ma = a[1]['payload']['input'][0]['content']
+        mb = b[1]['payload']['input'][0]['content']
+        self.assertIn('《切读公开笔记》', ma)
+        self.assertIn('《只改resources的标题》', mb)
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: self._chat_capture({'question': '请总结这篇笔记', 'note_id': pub}))
+        ma = a[1]['payload']['input'][0]['content']
+        mb = b[1]['payload']['input'][0]['content']
+        self.assertIn('【用户正在阅读的笔记', ma)
+        self.assertNotIn('【用户正在阅读的笔记', mb)
+
+    def test_ai_chat_note_ctx_by_key_from_resources(self):
+        pub = self.seed['docs']['pub']
+        pid = 'co' + self.seed['suffix'] + 'pub'
+        a, b = self._both_modes(
+            lambda: self._chat_capture({'question': '请总结这篇笔记', 'note_key': pid}))
+        self.assertEqual(a[0].status_code, 200, a[0].data)
+        self.assertEqual(b[0].status_code, 200, b[0].data)
+        ma = a[1]['payload']['input'][0]['content']
+        mb = b[1]['payload']['input'][0]['content']
+        self.assertIn('【用户正在阅读的笔记《切读公开笔记》', ma)
+        self.assertIn('【用户正在阅读的笔记《切读公开笔记》', mb)
+        _exec("UPDATE resources SET title='只改resources的标题' WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: self._chat_capture({'question': '请总结这篇笔记', 'note_key': pid}))
+        ma = a[1]['payload']['input'][0]['content']
+        mb = b[1]['payload']['input'][0]['content']
+        self.assertIn('《切读公开笔记》', ma)
+        self.assertIn('《只改resources的标题》', mb)
+
+    def test_ai_suggestions_from_resources(self):
+        self._stagger_seed_times()
+        pub = self.seed['docs']['pub']
+        a, b = self._both_modes(
+            lambda: self.client.get('/api/ai/suggestions',
+                                    headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+        self.assertEqual(a.status_code, 200, a.data)
+        self.assertEqual(a.get_json(), b.get_json())
+        cards_a = a.get_json()['cards']
+        self.assertEqual({c.get('doc_id') for c in cards_a if c.get('doc_id')},
+                         {pub, self.seed['docs']['priv'], self.seed['docs']['pdf']})
+        _exec("UPDATE resources SET title='只改resources的标题' WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: self.client.get('/api/ai/suggestions',
+                                    headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+        ta = [c for c in a.get_json()['cards'] if c.get('doc_id') == pub][0]['title']
+        tb = [c for c in b.get_json()['cards'] if c.get('doc_id') == pub][0]['title']
+        self.assertEqual(ta, '切读公开笔记')
+        self.assertEqual(tb, '只改resources的标题')
+        _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: self.client.get('/api/ai/suggestions',
+                                    headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+        self.assertIn(pub, [c.get('doc_id') for c in a.get_json()['cards']])
+        self.assertNotIn(pub, [c.get('doc_id') for c in b.get_json()['cards']])
 
 if __name__ == '__main__':
     unittest.main()
