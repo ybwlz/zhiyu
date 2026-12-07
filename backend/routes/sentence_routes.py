@@ -6,6 +6,7 @@ import hashlib
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from resource_read import use_resources
 from auth import require_login
 from shared import fetch_doc_visible
 
@@ -22,12 +23,22 @@ def list_sentence_favorites(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                """SELECT sf.id, sf.doc_id, sf.sentence, CAST(sf.created_at AS CHAR) AS created_at,
-                          d.title, d.public_id
-                   FROM sentence_favorites sf JOIN docs d ON d.id = sf.doc_id
-                   WHERE sf.user_id=%s ORDER BY sf.created_at DESC, sf.id DESC""",
-                (user['id'],))
+            # 句子收藏附带的笔记标题/public_id（resources 切读：JOIN 过渡形态）
+            if use_resources():
+                cur.execute(
+                    """SELECT sf.id, sf.doc_id, sf.sentence, CAST(sf.created_at AS CHAR) AS created_at,
+                              r.title, d.public_id
+                       FROM sentence_favorites sf JOIN resources r ON r.id = sf.doc_id
+                       JOIN docs d ON d.id = r.id
+                       WHERE sf.user_id=%s AND r.deleted_at IS NULL ORDER BY sf.created_at DESC, sf.id DESC""",
+                    (user['id'],))
+            else:
+                cur.execute(
+                    """SELECT sf.id, sf.doc_id, sf.sentence, CAST(sf.created_at AS CHAR) AS created_at,
+                              d.title, d.public_id
+                       FROM sentence_favorites sf JOIN docs d ON d.id = sf.doc_id
+                       WHERE sf.user_id=%s ORDER BY sf.created_at DESC, sf.id DESC""",
+                    (user['id'],))
             return jsonify(cur.fetchall())
     finally:
         conn.close()

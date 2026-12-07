@@ -18,10 +18,15 @@ resources 模式”——后者证明读确实走了 resources，而不是两种
 - 第二片（计数/IN）：AI 移笔记解析、移文件夹工具、笔记库统计、用户主页计数、
   author_levels、文件夹计数与删文件夹守卫、成就 writer/liked、周对比新增、
   推荐用户 EXISTS、MCP 文件夹计数、管理后台统计（孤儿差值感知断言）
+- 第三片（DOC_SELECT join 形态 + 剩余标题/计数 JOIN）：主页笔记/收藏/点赞、
+  继续阅读、动态流、更新日志、MCP 按 key 读笔记、管理后台笔记列表/审核队列/
+  评论标题、待复习列表与补种候选、句子收藏、排行榜、计划关联标题、通知、
+  标签计数、每日汇总计数 SQL 形态
 未切的路径（按 key/slug 查详情、全文搜索、正文 content、商城字段、hide_annotations、
 type 分类）不在本文件断言，见 resource_sync.py 头注释的再裁决与
 ~/workspace/tmp/resources-cutover-resume.md。
 """
+import hashlib
 import json
 import os
 import secrets
@@ -45,6 +50,9 @@ from routes import review_routes, tags_routes  # noqa: E402
 from routes import folders_routes, users_routes  # noqa: E402
 from routes import social_routes, admin_routes  # noqa: E402
 from routes import ai_routes  # noqa: E402
+from routes import sentence_routes, rankings_routes  # noqa: E402
+from routes.review_routes import _seed_candidates  # noqa: E402
+from routes.plans_routes import _load_plan_docs  # noqa: E402
 from routes.ai_routes import run_ai_tool, _resolve_move_note_ids  # noqa: E402
 from routes.ai_routes import _pending_tool_summary  # noqa: E402
 
@@ -217,7 +225,7 @@ class TestResourcesCutover(unittest.TestCase):
                    ink_api_routes.bp, plans_routes.bp, misc_routes.bp,
                    review_routes.bp, tags_routes.bp, folders_routes.bp,
                    users_routes.bp, social_routes.bp, admin_routes.bp,
-                   ai_routes.bp):
+                   ai_routes.bp, sentence_routes.bp, rankings_routes.bp):
             app.register_blueprint(bp)
         cls.client = app.test_client()
 
@@ -956,6 +964,500 @@ class TestResourcesCutover(unittest.TestCase):
         sb = sum(r['count'] for r in jb['docs_7'])
         self.assertEqual(sb, sa + int(row['d7']))
 
+
+    # ── 第三片：DOC_SELECT join 形态 + 剩余标题/计数 JOIN ──
+    def test_user_notes_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        a, b = self._both_modes(
+            lambda: self.client.get(f'/api/users/{uid_a}/notes'))
+        self.assertEqual(a.status_code, 200, a.data)
+        ja, jb = a.get_json(), b.get_json()
+        self.assertEqual([r['id'] for r in ja], [r['id'] for r in jb])
+        self.assertEqual(ja, jb)
+        self.assertEqual({r['id'] for r in ja},
+                         {pub, self.seed['docs']['pdf']})  # 公开 scope：只含两篇公开
+        a, b = self._both_modes(
+            lambda: self.client.get(f'/api/users/{uid_a}/notes?scope=mine',
+                                    headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+        self.assertEqual(a.get_json(), b.get_json())
+        self.assertEqual(len(a.get_json()), 3)  # 自己的全部：公开/私密/PDF
+        _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+        a, b = self._both_modes(
+            lambda: self.client.get(f'/api/users/{uid_a}/notes'))
+        ja = [r for r in a.get_json() if r['id'] == pub][0]
+        jb = [r for r in b.get_json() if r['id'] == pub][0]
+        self.assertEqual(ja['title'], '切读公开笔记')
+        self.assertEqual(jb['title'], '切读改名')
+
+    def test_user_favorites_likes_from_resources(self):
+        uid_b = self.seed['uid_b']
+        pub = self.seed['docs']['pub']
+        try:
+            _exec("INSERT INTO note_favorites (user_id, doc_id) VALUES (%s, %s)",
+                  (uid_b, pub))
+            a, b = self._both_modes(
+                lambda: self.client.get(f'/api/users/{uid_b}/favorites',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_b']}))
+            self.assertEqual(a.status_code, 200, a.data)
+            self.assertEqual(a.get_json(), b.get_json())
+            self.assertEqual([r['id'] for r in a.get_json()], [pub])
+            a, b = self._both_modes(
+                lambda: self.client.get(f'/api/users/{uid_b}/likes',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_b']}))
+            self.assertEqual(a.get_json(), b.get_json())
+            self.assertEqual([r['id'] for r in a.get_json()], [pub])
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get(f'/api/users/{uid_b}/favorites',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_b']}))
+            self.assertEqual(a.get_json()[0]['title'], '切读公开笔记')
+            self.assertEqual(b.get_json()[0]['title'], '切读改名')
+        finally:
+            _exec("DELETE FROM note_favorites WHERE user_id=%s AND doc_id=%s",
+                  (uid_b, pub))
+
+    def test_reading_list_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        try:
+            # 旧测试 test_reading_list_exists 走接口留下了 (uid_a, pub) 行，先清掉
+            _exec("DELETE FROM reading_list WHERE user_id=%s AND doc_id=%s",
+                  (uid_a, pub))
+            _exec("DELETE FROM reading_progress WHERE user_id=%s AND doc_id=%s",
+                  (uid_a, pub))
+            _exec("INSERT INTO reading_list (user_id, doc_id, source) VALUES (%s, %s, 'square')",
+                  (uid_a, pub))
+            _exec("INSERT INTO reading_progress (user_id, doc_id, pct, finished) VALUES (%s, %s, 50, 0)",
+                  (uid_a, pub))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/reading-list',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(a.status_code, 200, a.data)
+            self.assertEqual(a.get_json(), b.get_json())
+            self.assertEqual([r['id'] for r in a.get_json()], [pub])
+            self.assertEqual(a.get_json()[0]['progress_pct'], 50)
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/reading-list',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(a.get_json()[0]['title'], '切读公开笔记')
+            self.assertEqual(b.get_json()[0]['title'], '切读改名')
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/reading-list',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(len(a.get_json()), 1)
+            self.assertEqual(b.get_json(), [])
+        finally:
+            _exec("DELETE FROM reading_progress WHERE user_id=%s AND doc_id=%s",
+                  (uid_a, pub))
+            _exec("DELETE FROM reading_list WHERE user_id=%s AND doc_id=%s",
+                  (uid_a, pub))
+
+    def test_feed_from_resources(self):
+        pub = self.seed['docs']['pub']
+        seed_ids = set(self.seed['docs'].values()) | {self.seed['doc_c']}
+        a, b = self._both_modes(lambda: self.client.get('/api/feed'))
+        self.assertEqual(a.status_code, 200, a.data)
+        ja = sorted([r for r in a.get_json() if r['doc_id'] in seed_ids],
+                    key=lambda r: (r['type'], r['doc_id']))
+        jb = sorted([r for r in b.get_json() if r['doc_id'] in seed_ids],
+                    key=lambda r: (r['type'], r['doc_id']))
+        self.assertEqual(ja, jb)
+        self.assertTrue(any(r['type'] == 'doc' and r['doc_id'] == pub for r in ja))
+        self.assertTrue(any(r['type'] == 'like' and r['doc_id'] == pub for r in ja))
+        _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+        a, b = self._both_modes(lambda: self.client.get('/api/feed'))
+        ja = [r for r in a.get_json() if r['doc_id'] == pub]
+        jb = [r for r in b.get_json() if r['doc_id'] == pub]
+        self.assertTrue(all(r['doc_title'] == '切读公开笔记' for r in ja))
+        self.assertTrue(all(r['doc_title'] == '切读改名' for r in jb))
+
+    def test_changelog_from_resources(self):
+        pub = self.seed['docs']['pub']
+        seed_ids = set(self.seed['docs'].values()) | {self.seed['doc_c']}
+        try:
+            _exec("INSERT INTO note_comments (doc_id, user_id, content) VALUES (%s, %s, '切读评论')",
+                  (pub, self.seed['uid_b']))
+            a, b = self._both_modes(lambda: self.client.get('/api/changelog'))
+            self.assertEqual(a.status_code, 200, a.data)
+            ja, jb = a.get_json(), b.get_json()
+            da = sorted([r for r in ja['doc_updates'] if r['id'] in seed_ids],
+                        key=lambda r: r['id'])
+            db = sorted([r for r in jb['doc_updates'] if r['id'] in seed_ids],
+                        key=lambda r: r['id'])
+            self.assertEqual(da, db)
+            self.assertIn(pub, [r['id'] for r in da])
+            ca = [r for r in ja['comments'] if r['doc_id'] == pub]
+            cb = [r for r in jb['comments'] if r['doc_id'] == pub]
+            self.assertEqual(ca, cb)
+            self.assertEqual(ca[0]['doc_title'], '切读公开笔记')
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            a, b = self._both_modes(lambda: self.client.get('/api/changelog'))
+            ja, jb = a.get_json(), b.get_json()
+            da = [r for r in ja['doc_updates'] if r['id'] == pub][0]
+            db = [r for r in jb['doc_updates'] if r['id'] == pub][0]
+            self.assertEqual(da['title'], '切读公开笔记')
+            self.assertEqual(db['title'], '切读改名')
+            cb = [r for r in jb['comments'] if r['doc_id'] == pub][0]
+            self.assertEqual(cb['doc_title'], '切读改名')
+        finally:
+            _exec("DELETE FROM note_comments WHERE doc_id=%s AND user_id=%s AND content='切读评论'",
+                  (pub, self.seed['uid_b']))
+
+    def test_mcp_get_note_from_resources(self):
+        pub = self.seed['docs']['pub']
+        token = mcp_server._current_auth.set(
+            {'user': {'id': self.seed['uid_a'], 'role': 'user'}})
+        try:
+            resource_read.USE_RESOURCES = False
+            a = mcp_server.get_note(None, str(pub))
+            resource_read.USE_RESOURCES = True
+            b = mcp_server.get_note(None, str(pub))
+            self.assertEqual(a, b)
+            self.assertEqual(a['title'], '切读公开笔记')
+            resource_read.USE_RESOURCES = False
+            a = mcp_server.get_note(None, 'co' + self.seed['suffix'] + 'pub')
+            resource_read.USE_RESOURCES = True
+            b = mcp_server.get_note(None, 'co' + self.seed['suffix'] + 'pub')
+            self.assertEqual(a, b)
+            self.assertEqual(a['id'], pub)
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            resource_read.USE_RESOURCES = False
+            a = mcp_server.get_note(None, str(pub))
+            resource_read.USE_RESOURCES = True
+            b = mcp_server.get_note(None, str(pub))
+            self.assertEqual(a['title'], '切读公开笔记')
+            self.assertEqual(b['title'], '切读改名')
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+            resource_read.USE_RESOURCES = False
+            a = mcp_server.get_note(None, str(pub))
+            resource_read.USE_RESOURCES = True
+            b = mcp_server.get_note(None, str(pub))
+            self.assertEqual(a['title'], '切读公开笔记')
+            self.assertEqual(b, {'error': 'not_found'})
+        finally:
+            mcp_server._current_auth.reset(token)
+
+    def test_admin_docs_list_from_resources(self):
+        pub = self.seed['docs']['pub']
+        a, b = self._both_modes(
+            lambda: self.client.get('/api/admin/docs?q=切读公开',
+                                    headers={'Authorization': 'Bearer ' + self.seed['tok_admin']}))
+        self.assertEqual(a.status_code, 200, a.data)
+        ja, jb = a.get_json(), b.get_json()
+        self.assertEqual(ja['total'], jb['total'])
+        self.assertEqual(ja['items'], jb['items'])
+        self.assertIn(pub, [r['id'] for r in ja['items']])
+        _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+        # 改名后 q=切读公开 在 resources 模式搜不到 pub（标题已变），探针改用无 q 列表按 id 取
+        a, b = self._both_modes(
+            lambda: self.client.get('/api/admin/docs',
+                                    headers={'Authorization': 'Bearer ' + self.seed['tok_admin']}))
+        ja = [r for r in a.get_json()['items'] if r['id'] == pub][0]
+        jb = [r for r in b.get_json()['items'] if r['id'] == pub][0]
+        self.assertEqual(ja['title'], '切读公开笔记')
+        self.assertEqual(jb['title'], '切读改名')
+
+    def test_admin_audits_from_resources(self):
+        pub = self.seed['docs']['pub']
+        try:
+            _exec("UPDATE docs SET audit_status='pending' WHERE id=%s", (pub,))
+            _exec("UPDATE resources SET audit_status='pending' WHERE id=%s", (pub,))
+            # UPDATE docs 会顶 updated_at（ON UPDATE），把 resources 的也抄过去，
+            # 否则两模式 updated_at 差 1 秒（已知的计数 bump 不同步漂移，见断点说明）。
+            _exec("UPDATE resources r JOIN docs d ON d.id=r.id SET r.updated_at=d.updated_at WHERE r.id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/admin/audits',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_admin']}))
+            self.assertEqual(a.status_code, 200, a.data)
+            ia = [r for r in a.get_json()['items'] if r['id'] == pub]
+            ib = [r for r in b.get_json()['items'] if r['id'] == pub]
+            self.assertEqual(len(ia), 1)
+            self.assertEqual(ia, ib)
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/admin/audits',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_admin']}))
+            ia = [r for r in a.get_json()['items'] if r['id'] == pub]
+            ib = [r for r in b.get_json()['items'] if r['id'] == pub]
+            self.assertEqual(len(ia), 1)
+            self.assertEqual(ib, [])
+        finally:
+            _exec("UPDATE docs SET audit_status='' WHERE id=%s", (pub,))
+            _exec("UPDATE resources SET audit_status='' WHERE id=%s", (pub,))
+
+    def test_admin_comments_from_resources(self):
+        pub = self.seed['docs']['pub']
+        try:
+            _exec("INSERT INTO note_comments (doc_id, user_id, content) VALUES (%s, %s, '切读管理评论')",
+                  (pub, self.seed['uid_b']))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/admin/comments',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_admin']}))
+            self.assertEqual(a.status_code, 200, a.data)
+            ia = [r for r in a.get_json()['items'] if r['doc_id'] == pub]
+            ib = [r for r in b.get_json()['items'] if r['doc_id'] == pub]
+            self.assertEqual(ia, ib)
+            self.assertEqual(ia[0]['doc_title'], '切读公开笔记')
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/admin/comments',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_admin']}))
+            ib = [r for r in b.get_json()['items'] if r['doc_id'] == pub][0]
+            self.assertEqual(ib['doc_title'], '切读改名')
+        finally:
+            _exec("DELETE FROM note_comments WHERE doc_id=%s AND user_id=%s AND content='切读管理评论'",
+                  (pub, self.seed['uid_b']))
+
+    def test_review_due_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        try:
+            # 旧测试 test_review_add_exists 走接口留下了 (uid_a, pub) 行，先清掉
+            _exec("DELETE FROM review_schedule WHERE user_id=%s AND doc_id=%s",
+                  (uid_a, pub))
+            _exec("INSERT INTO review_schedule (user_id, doc_id, next_review_at, interval_days, ease, reps, lapses) "
+                  "VALUES (%s, %s, NOW() - INTERVAL 1 HOUR, 1, 2.5, 0, 0)", (uid_a, pub))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/review/due',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(a.status_code, 200, a.data)
+            self.assertEqual(a.get_json(), b.get_json())
+            self.assertEqual([r['doc_id'] for r in a.get_json()['list']], [pub])
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/review/due',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(a.get_json()['list'][0]['title'], '切读公开笔记')
+            self.assertEqual(b.get_json()['list'][0]['title'], '切读改名')
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/review/due',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(len(a.get_json()['list']), 1)
+            self.assertEqual(b.get_json()['list'], [])
+        finally:
+            _exec("DELETE FROM review_schedule WHERE user_id=%s AND doc_id=%s",
+                  (uid_a, pub))
+
+    def test_review_seed_candidates_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        try:
+            # 旧测试 test_review_add_exists 走接口留下了 (uid_a, pub) 行，先清掉，
+            # 否则 _seed_candidates 的 INSERT IGNORE 会返回 0（已存在不计入）
+            _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
+            _exec("INSERT INTO read_logs (user_id, doc_id, seconds) VALUES (%s, %s, 60)",
+                  (uid_a, pub))
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    resource_read.USE_RESOURCES = False
+                    na = _seed_candidates(cur, uid_a, set())
+                    conn.commit()
+                    _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
+                    resource_read.USE_RESOURCES = True
+                    nb = _seed_candidates(cur, uid_a, set())
+                    conn.commit()
+            finally:
+                conn.close()
+            self.assertEqual(na, 1)
+            self.assertEqual(nb, 1)
+            _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    resource_read.USE_RESOURCES = False
+                    na = _seed_candidates(cur, uid_a, set())
+                    conn.commit()
+                    _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
+                    resource_read.USE_RESOURCES = True
+                    nb = _seed_candidates(cur, uid_a, set())
+                    conn.commit()
+            finally:
+                conn.close()
+            self.assertEqual(na, 1)  # docs 模式：读过的 pub 仍在
+            self.assertEqual(nb, 0)  # resources 模式：pub 已软删，不补种
+        finally:
+            _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
+            _exec("DELETE FROM read_logs WHERE user_id=%s AND doc_id=%s",
+                  (uid_a, pub))
+
+    def test_sentence_favorites_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        try:
+            h = hashlib.sha256('切读好句子'.encode('utf-8')).hexdigest()
+            _exec("INSERT INTO sentence_favorites (user_id, doc_id, sentence, sentence_hash) VALUES (%s, %s, '切读好句子', %s)",
+                  (uid_a, pub, h))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/sentence-favorites',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(a.status_code, 200, a.data)
+            self.assertEqual(a.get_json(), b.get_json())
+            self.assertEqual(a.get_json()[0]['title'], '切读公开笔记')
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/sentence-favorites',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(a.get_json()[0]['title'], '切读公开笔记')
+            self.assertEqual(b.get_json()[0]['title'], '切读改名')
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/sentence-favorites',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(len(a.get_json()), 1)
+            self.assertEqual(b.get_json(), [])
+        finally:
+            _exec("DELETE FROM sentence_favorites WHERE user_id=%s AND doc_id=%s",
+                  (uid_a, pub))
+
+    def test_rankings_from_resources(self):
+        pub = self.seed['docs']['pub']
+        try:
+            _exec("UPDATE docs SET likes_count=5 WHERE id=%s", (pub,))
+            # UPDATE docs 会顶 updated_at，把 resources 的也抄过去（同 admin_audits 的漂移处理）
+            _exec("UPDATE resources r JOIN docs d ON d.id=r.id SET r.updated_at=d.updated_at WHERE r.id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/rankings?type=likes'))
+            self.assertEqual(a.status_code, 200, a.data)
+            ra = [r for r in a.get_json()['rankings'] if r['doc_id'] == pub]
+            rb = [r for r in b.get_json()['rankings'] if r['doc_id'] == pub]
+            self.assertEqual(len(ra), 1)
+            self.assertEqual(ra, rb)
+            self.assertEqual(ra[0]['title'], '切读公开笔记')
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/rankings?type=likes'))
+            ra = [r for r in a.get_json()['rankings'] if r['doc_id'] == pub][0]
+            rb = [r for r in b.get_json()['rankings'] if r['doc_id'] == pub][0]
+            self.assertEqual(ra['title'], '切读公开笔记')
+            self.assertEqual(rb['title'], '切读改名')
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/rankings?type=likes'))
+            self.assertEqual(len([r for r in a.get_json()['rankings'] if r['doc_id'] == pub]), 1)
+            self.assertEqual([r for r in b.get_json()['rankings'] if r['doc_id'] == pub], [])
+        finally:
+            _exec("UPDATE docs SET likes_count=0 WHERE id=%s", (pub,))
+
+    def test_plan_docs_titles_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        plan_id = self.seed['plan_id']
+        try:
+            _exec("UPDATE plans SET doc_id=%s WHERE id=%s", (pub, plan_id))
+            _exec("INSERT INTO plan_docs (plan_id, doc_id) VALUES (%s, %s)",
+                  (plan_id, pub))
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    resource_read.USE_RESOURCES = False
+                    a = _load_plan_docs(cur, [plan_id])
+                    resource_read.USE_RESOURCES = True
+                    b = _load_plan_docs(cur, [plan_id])
+            finally:
+                conn.close()
+            self.assertEqual(a, b)
+            self.assertEqual(a[plan_id][0]['title'], '切读公开笔记')
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/plans',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            pa = [p for p in a.get_json()['plans'] if p['id'] == plan_id][0]
+            pb = [p for p in b.get_json()['plans'] if p['id'] == plan_id][0]
+            self.assertEqual(pa['doc_title'], '切读公开笔记')
+            self.assertEqual(pb['doc_title'], '切读公开笔记')
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/plans',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            pa = [p for p in a.get_json()['plans'] if p['id'] == plan_id][0]
+            pb = [p for p in b.get_json()['plans'] if p['id'] == plan_id][0]
+            self.assertEqual(pa['doc_title'], '切读公开笔记')
+            self.assertEqual(pb['doc_title'], '切读改名')
+            self.assertEqual(pb['docs'][0]['title'], '切读改名')
+        finally:
+            _exec("DELETE FROM plan_docs WHERE plan_id=%s", (plan_id,))
+            _exec("UPDATE plans SET doc_id=NULL WHERE id=%s", (plan_id,))
+
+    def test_notifications_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        try:
+            _exec("INSERT INTO notifications (user_id, actor_id, type, doc_id) VALUES (%s, %s, 'like', %s)",
+                  (uid_a, self.seed['uid_b'], pub))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/notifications',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(a.status_code, 200, a.data)
+            la = [r for r in a.get_json()['list'] if r['doc_id'] == pub]
+            lb = [r for r in b.get_json()['list'] if r['doc_id'] == pub]
+            self.assertEqual(la, lb)
+            self.assertEqual(la[0]['doc_title'], '切读公开笔记')
+            _exec("UPDATE resources SET title='切读改名' WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/notifications',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            la = [r for r in a.get_json()['list'] if r['doc_id'] == pub][0]
+            lb = [r for r in b.get_json()['list'] if r['doc_id'] == pub][0]
+            self.assertEqual(la['doc_title'], '切读公开笔记')
+            self.assertEqual(lb['doc_title'], '切读改名')
+        finally:
+            _exec("DELETE FROM notifications WHERE user_id=%s AND doc_id=%s AND type='like'",
+                  (uid_a, pub))
+
+    def test_tags_list_counts_from_resources(self):
+        uid_a = self.seed['uid_a']
+        pub = self.seed['docs']['pub']
+        tag_id = None
+        try:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("INSERT INTO tags (user_id, name) VALUES (%s, '切读标签')",
+                                (uid_a,))
+                    tag_id = cur.lastrowid
+                conn.commit()
+            finally:
+                conn.close()
+            _exec("INSERT INTO note_tags (note_id, tag_id) VALUES (%s, %s)",
+                  (pub, tag_id))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/tags',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            self.assertEqual(a.status_code, 200, a.data)
+            ta = [t for t in a.get_json()['tags'] if t['id'] == tag_id][0]
+            tb = [t for t in b.get_json()['tags'] if t['id'] == tag_id][0]
+            self.assertEqual(ta, tb)
+            self.assertEqual(ta['count'], 1)
+            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
+            a, b = self._both_modes(
+                lambda: self.client.get('/api/tags',
+                                        headers={'Authorization': 'Bearer ' + self.seed['tok_a']}))
+            ta = [t for t in a.get_json()['tags'] if t['id'] == tag_id][0]
+            tb = [t for t in b.get_json()['tags'] if t['id'] == tag_id][0]
+            self.assertEqual(ta['count'], 1)
+            self.assertEqual(tb['count'], 0)
+        finally:
+            if tag_id:
+                _exec("DELETE FROM note_tags WHERE tag_id=%s", (tag_id,))
+                _exec("DELETE FROM tags WHERE id=%s", (tag_id,))
+
+    def test_app_daily_count_sql_from_resources(self):
+        # app.py 每日汇总线程的计数 SQL 形态验证（线程本身不单测）：
+        # resources 模式计数 = docs 模式 + 同口径 resources 孤儿数。
+        row = _q("SELECT COUNT(*) AS c FROM resources r LEFT JOIN docs d ON d.id=r.id "
+                 "WHERE d.id IS NULL AND r.deleted_at IS NULL "
+                 "AND r.updated_at >= CURDATE() - INTERVAL 1 DAY AND r.visibility='public'")
+        orphans = int(row['c'])
+        a = _q("SELECT COUNT(*) AS c FROM docs "
+               "WHERE updated_at >= CURDATE() - INTERVAL 1 DAY AND visibility='public'")
+        b = _q("SELECT COUNT(*) AS c FROM resources "
+               "WHERE updated_at >= CURDATE() - INTERVAL 1 DAY AND visibility='public' AND deleted_at IS NULL")
+        self.assertEqual(int(b['c']), int(a['c']) + orphans)
 
 if __name__ == '__main__':
     unittest.main()

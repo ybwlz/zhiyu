@@ -63,13 +63,23 @@ def list_tags(user=None):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT t.id, t.name, COUNT(d.id) AS `count` FROM tags t "
-                    "LEFT JOIN note_tags nt ON nt.tag_id=t.id "
-                    "LEFT JOIN docs d ON d.id=nt.note_id AND d.user_id=%s "
-                    "WHERE t.user_id=%s GROUP BY t.id, t.name "
-                    "ORDER BY `count` DESC, t.name ASC",
-                    (user['id'], user['id']))
+                # 标签计数（resources 切读：归属在 resources）
+                if use_resources():
+                    cur.execute(
+                        "SELECT t.id, t.name, COUNT(r.id) AS `count` FROM tags t "
+                        "LEFT JOIN note_tags nt ON nt.tag_id=t.id "
+                        "LEFT JOIN resources r ON r.id=nt.note_id AND r.user_id=%s AND r.deleted_at IS NULL "
+                        "WHERE t.user_id=%s GROUP BY t.id, t.name "
+                        "ORDER BY `count` DESC, t.name ASC",
+                        (user['id'], user['id']))
+                else:
+                    cur.execute(
+                        "SELECT t.id, t.name, COUNT(d.id) AS `count` FROM tags t "
+                        "LEFT JOIN note_tags nt ON nt.tag_id=t.id "
+                        "LEFT JOIN docs d ON d.id=nt.note_id AND d.user_id=%s "
+                        "WHERE t.user_id=%s GROUP BY t.id, t.name "
+                        "ORDER BY `count` DESC, t.name ASC",
+                        (user['id'], user['id']))
                 rows = [{'id': r['id'], 'name': r['name'], 'count': int(r['count'])}
                         for r in cur.fetchall()]
         finally:

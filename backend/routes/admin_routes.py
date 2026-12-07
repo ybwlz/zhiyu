@@ -226,14 +226,28 @@ def admin_docs(user):
                 where.append("d.audit_status=%s")
                 args.append(audit)
             wsql = ('WHERE ' + ' AND '.join(where)) if where else ''
-            cur.execute(f"SELECT COUNT(*) c FROM docs d LEFT JOIN users u ON u.id=d.user_id {wsql}", args)
-            total = cur.fetchone()['c']
-            cur.execute(f"""SELECT d.id, d.title, d.visibility, d.audit_status, d.audit_reason, d.type,
+            # 管理后台笔记列表（resources 切读：resources JOIN docs 过渡形态；
+            # type/price/audit_reason 仍取 docs，title/visibility/audit_status 取 resources）
+            if use_resources():
+                wsql_r = wsql.replace('d.title', 'r.title').replace('d.visibility', 'r.visibility').replace('d.audit_status', 'r.audit_status')
+                wsql_r = (wsql_r + ' AND r.deleted_at IS NULL') if wsql_r else 'WHERE r.deleted_at IS NULL'
+                cur.execute(f"SELECT COUNT(*) c FROM resources r LEFT JOIN users u ON u.id=r.user_id {wsql_r}", args)
+                total = cur.fetchone()['c']
+                cur.execute(f"""SELECT r.id, r.title, r.visibility, r.audit_status, d.audit_reason, d.type,
+                    CAST(r.updated_at AS CHAR) updated_at, d.price,
+                    u.username, u.nickname, u.role
+                FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON u.id=r.user_id {wsql_r}
+                ORDER BY r.id DESC LIMIT %s OFFSET %s""",
+                            args + [size, (page - 1) * size])
+            else:
+                cur.execute(f"SELECT COUNT(*) c FROM docs d LEFT JOIN users u ON u.id=d.user_id {wsql}", args)
+                total = cur.fetchone()['c']
+                cur.execute(f"""SELECT d.id, d.title, d.visibility, d.audit_status, d.audit_reason, d.type,
                     CAST(d.updated_at AS CHAR) updated_at, d.price,
                     u.username, u.nickname, u.role
                 FROM docs d LEFT JOIN users u ON u.id=d.user_id {wsql}
                 ORDER BY d.id DESC LIMIT %s OFFSET %s""",
-                        args + [size, (page - 1) * size])
+                            args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:
@@ -287,7 +301,16 @@ def admin_audits(user):
             else:
                 cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending'")
             total = cur.fetchone()['c']
-            cur.execute("""SELECT d.id, d.title, d.visibility, d.type, d.content,
+            # 审核队列列表（resources 切读：resources JOIN docs 过渡形态；content/type 仍取 docs）
+            if use_resources():
+                cur.execute("""SELECT r.id, r.title, r.visibility, d.type, d.content,
+                    CAST(r.updated_at AS CHAR) updated_at, r.user_id,
+                    u.username, u.nickname, u.role
+                FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON u.id=r.user_id
+                WHERE r.audit_status='pending' AND r.deleted_at IS NULL
+                ORDER BY r.id DESC LIMIT %s OFFSET %s""", (size, (page - 1) * size))
+            else:
+                cur.execute("""SELECT d.id, d.title, d.visibility, d.type, d.content,
                     CAST(d.updated_at AS CHAR) updated_at, d.user_id,
                     u.username, u.nickname, u.role
                 FROM docs d LEFT JOIN users u ON u.id=d.user_id
@@ -353,13 +376,23 @@ def admin_comments(user):
             args = [f'%{q}%'] if q else []
             cur.execute(f"SELECT COUNT(*) c FROM note_comments c {('WHERE ' + where) if q else ''}", args)
             total = cur.fetchone()['c']
-            cur.execute(f"""SELECT c.id, c.content, c.doc_id, CAST(c.created_at AS CHAR) created_at,
+            # 管理后台评论列表附带的笔记标题（resources 切读：标题在 resources）
+            if use_resources():
+                cur.execute(f"""SELECT c.id, c.content, c.doc_id, CAST(c.created_at AS CHAR) created_at,
+                    u.username, u.nickname, r.title AS doc_title
+                FROM note_comments c
+                LEFT JOIN users u ON u.id=c.user_id
+                LEFT JOIN resources r ON r.id=c.doc_id AND r.deleted_at IS NULL
+                WHERE {where} ORDER BY c.id DESC LIMIT %s OFFSET %s""",
+                            args + [size, (page - 1) * size])
+            else:
+                cur.execute(f"""SELECT c.id, c.content, c.doc_id, CAST(c.created_at AS CHAR) created_at,
                     u.username, u.nickname, d.title AS doc_title
                 FROM note_comments c
                 LEFT JOIN users u ON u.id=c.user_id
                 LEFT JOIN docs d ON d.id=c.doc_id
                 WHERE {where} ORDER BY c.id DESC LIMIT %s OFFSET %s""",
-                        args + [size, (page - 1) * size])
+                            args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:

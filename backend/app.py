@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 
 from config import DB_USER, DB_HOST, DB_NAME, UPLOAD_FOLDER
 from db import init_db, get_conn
+from resource_read import use_resources
 from routes.auth_routes import bp as auth_bp
 from routes.docs_routes import bp as docs_bp
 from routes.notes_routes import bp as notes_bp
@@ -108,7 +109,12 @@ def agent_daily_summary():
                     continue  # 别的 worker 正在生成，本 worker 跳过
                 try:
                     with conn.cursor() as cur:
-                        cur.execute("""SELECT COUNT(*) AS c FROM docs
+                        # 每日汇总新增公开笔记数（resources 切读：纯元数据）
+                        if use_resources():
+                            cur.execute("""SELECT COUNT(*) AS c FROM resources
+                            WHERE updated_at >= CURDATE() - INTERVAL 1 DAY AND visibility='public' AND deleted_at IS NULL""")
+                        else:
+                            cur.execute("""SELECT COUNT(*) AS c FROM docs
                             WHERE updated_at >= CURDATE() - INTERVAL 1 DAY AND visibility='public'""")
                         docs = cur.fetchone()['c']
                         cur.execute("""SELECT COUNT(*) AS c FROM note_comments

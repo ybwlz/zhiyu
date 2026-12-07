@@ -12,7 +12,7 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    register_file, release_file, sha256_bytes,
                    storage_path_to_url)
 from auth import get_current_user, require_login
-from utils import DOC_SELECT, author_levels, level_for_score
+from utils import DOC_SELECT, RES_DOC_SELECT, author_levels, level_for_score
 
 bp = Blueprint('users', __name__)
 
@@ -169,9 +169,15 @@ def user_notes(uid):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if scope == 'mine':
-                if not viewer or viewer['id'] != uid:
-                    return jsonify({'error': 'forbidden'}), 403
+            # 主页笔记（resources 切读：resources JOIN docs 过渡形态）
+            if scope == 'mine' and not (viewer and viewer['id'] == uid):
+                return jsonify({'error': 'forbidden'}), 403
+            if use_resources():
+                if scope == 'mine':
+                    cur.execute(RES_DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id WHERE r.user_id=%s AND r.deleted_at IS NULL ORDER BY r.updated_at DESC", (uid,))
+                else:
+                    cur.execute(RES_DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id WHERE r.user_id=%s AND r.visibility='public' AND r.deleted_at IS NULL ORDER BY r.updated_at DESC", (uid,))
+            elif scope == 'mine':
                 cur.execute(DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s ORDER BY d.updated_at DESC", (uid,))
             else:
                 cur.execute(DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s AND d.visibility='public' ORDER BY d.updated_at DESC", (uid,))
@@ -191,7 +197,15 @@ def user_favorites(uid):
             row = cur.fetchone()
             if row and not row['favorites_public'] and not (viewer and viewer['id'] == uid):
                 return jsonify([])
-            cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
+            # TA 收藏（resources 切读：resources JOIN docs 过渡形态）
+            if use_resources():
+                cur.execute(RES_DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id
+                LEFT JOIN users u ON r.user_id=u.id
+                JOIN note_favorites f ON f.doc_id=r.id
+                WHERE f.user_id=%s AND r.visibility='public' AND r.deleted_at IS NULL
+                ORDER BY f.created_at DESC""", (uid,))
+            else:
+                cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
                 LEFT JOIN users u ON d.user_id=u.id
                 JOIN note_favorites f ON f.doc_id=d.id
                 WHERE f.user_id=%s AND d.visibility='public'
@@ -212,7 +226,15 @@ def user_likes(uid):
             row = cur.fetchone()
             if row and not row['likes_public'] and not (viewer and viewer['id'] == uid):
                 return jsonify([])
-            cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
+            # TA 点赞（resources 切读：resources JOIN docs 过渡形态）
+            if use_resources():
+                cur.execute(RES_DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id
+                LEFT JOIN users u ON r.user_id=u.id
+                JOIN note_likes l ON l.doc_id=r.id
+                WHERE l.user_id=%s AND r.visibility='public' AND r.deleted_at IS NULL
+                ORDER BY l.created_at DESC""", (uid,))
+            else:
+                cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
                 LEFT JOIN users u ON d.user_id=u.id
                 JOIN note_likes l ON l.doc_id=d.id
                 WHERE l.user_id=%s AND d.visibility='public'

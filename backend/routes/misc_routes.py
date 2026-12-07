@@ -7,7 +7,7 @@ from datetime import datetime
 from db import get_conn
 from resource_read import use_resources
 from auth import require_login
-from utils import DOC_SELECT, grant_points
+from utils import DOC_SELECT, RES_DOC_SELECT, grant_points
 
 bp = Blueprint('misc', __name__)
 
@@ -17,7 +17,15 @@ def reading_list(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at
+            # 继续阅读（resources 切读：resources JOIN docs 过渡形态）
+            if use_resources():
+                cur.execute(RES_DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at
+                FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id
+                JOIN reading_list rl ON rl.doc_id = r.id
+                LEFT JOIN reading_progress rp ON rp.user_id=%s AND rp.doc_id=r.id
+                WHERE rl.user_id=%s AND r.deleted_at IS NULL ORDER BY rl.created_at DESC""", (user['id'], user['id']))
+            else:
+                cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at
                 FROM docs d LEFT JOIN users u ON d.user_id=u.id
                 JOIN reading_list rl ON rl.doc_id = d.id
                 LEFT JOIN reading_progress rp ON rp.user_id=%s AND rp.doc_id=d.id
@@ -171,36 +179,55 @@ def api_feed():
     """首页动态流：新笔记/点赞/评论/收藏/新用户（?user_id=X 过滤指定用户）"""
     rows = []
     uid_f = request.args.get('user_id', type=int)
-    uid_where = " AND d.user_id = %s" if uid_f else ""
+    # 首页动态流（resources 切读：行集/可见性以 resources 为准，public_id 仍取 docs）
+    if use_resources():
+        _doc_from = "resources r JOIN docs d ON d.id=r.id JOIN users u ON u.id = r.user_id"
+        _doc_cols = "r.id, d.public_id, r.title, r.created_at AS ts"
+        _vis = "r.visibility"
+        _uid_col = "r.user_id"
+        _ts_col = "r.created_at"
+        _join = "resources r ON r.id = {alias}.doc_id"
+        _title = "r.title"
+        _alive = " AND r.deleted_at IS NULL"
+    else:
+        _doc_from = "docs d JOIN users u ON u.id = d.user_id"
+        _doc_cols = "d.id, d.public_id, d.title, d.created_at AS ts"
+        _vis = "d.visibility"
+        _uid_col = "d.user_id"
+        _ts_col = "d.created_at"
+        _join = "docs d ON d.id = {alias}.doc_id"
+        _title = "d.title"
+        _alive = ""
+    uid_where = f" AND {_uid_col} = %s" if uid_f else ""
     uid_args = (uid_f,) if uid_f else ()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT d.id, d.public_id, d.title, d.created_at AS ts, 'doc' AS act, u.username, u.nickname, u.avatar_index AS author_avatar_index
-                           FROM docs d JOIN users u ON u.id = d.user_id
-                           WHERE d.visibility = 'public'""" + uid_where + " ORDER BY d.created_at DESC LIMIT 5", uid_args)
+            cur.execute(f"""SELECT {_doc_cols}, 'doc' AS act, u.username, u.nickname, u.avatar_index AS author_avatar_index
+                           FROM {_doc_from}
+                           WHERE {_vis} = 'public'{_alive}""" + uid_where + f" ORDER BY {_ts_col} DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'doc', 'doc_id': r['id'], 'doc_public_id': r['public_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             like_where = " AND nl.user_id = %s" if uid_f else ""
-            cur.execute("""SELECT nl.doc_id, d.title, nl.created_at AS ts, u.username, u.nickname, u.avatar_index AS author_avatar_index
-                           FROM note_likes nl JOIN docs d ON d.id = nl.doc_id JOIN users u ON u.id = nl.user_id
-                           WHERE d.visibility = 'public'""" + like_where + " ORDER BY nl.created_at DESC LIMIT 5", uid_args)
+            cur.execute(f"""SELECT nl.doc_id, {_title}, nl.created_at AS ts, u.username, u.nickname, u.avatar_index AS author_avatar_index
+                           FROM note_likes nl JOIN {_join.format(alias='nl')} JOIN users u ON u.id = nl.user_id
+                           WHERE {_vis} = 'public'{_alive}""" + like_where + " ORDER BY nl.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'like', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             com_where = " AND nc.user_id = %s" if uid_f else ""
-            cur.execute("""SELECT nc.doc_id, d.title, nc.created_at AS ts, u.username, u.nickname, u.avatar_index AS author_avatar_index, nc.content
-                           FROM note_comments nc JOIN docs d ON d.id = nc.doc_id JOIN users u ON u.id = nc.user_id
-                           WHERE d.visibility = 'public'""" + com_where + " ORDER BY nc.created_at DESC LIMIT 5", uid_args)
+            cur.execute(f"""SELECT nc.doc_id, {_title}, nc.created_at AS ts, u.username, u.nickname, u.avatar_index AS author_avatar_index, nc.content
+                           FROM note_comments nc JOIN {_join.format(alias='nc')} JOIN users u ON u.id = nc.user_id
+                           WHERE {_vis} = 'public'{_alive}""" + com_where + " ORDER BY nc.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'comment', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index'),
                                        'snippet': (r['content'] or '')[:30]}))
             fav_where = " AND nf.user_id = %s" if uid_f else ""
-            cur.execute("""SELECT nf.doc_id, d.title, nf.created_at AS ts, u.username, u.nickname, u.avatar_index AS author_avatar_index
-                           FROM note_favorites nf JOIN docs d ON d.id = nf.doc_id JOIN users u ON u.id = nf.user_id
-                           WHERE d.visibility = 'public'""" + fav_where + " ORDER BY nf.created_at DESC LIMIT 5", uid_args)
+            cur.execute(f"""SELECT nf.doc_id, {_title}, nf.created_at AS ts, u.username, u.nickname, u.avatar_index AS author_avatar_index
+                           FROM note_favorites nf JOIN {_join.format(alias='nf')} JOIN users u ON u.id = nf.user_id
+                           WHERE {_vis} = 'public'{_alive}""" + fav_where + " ORDER BY nf.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'favorite', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
@@ -232,13 +259,31 @@ def changelog_digest():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT d.title, d.type, d.id, d.public_id, CAST(d.updated_at AS CHAR) AS ts,
+            # 更新日志文档动态（resources 切读：resources JOIN docs 过渡形态）
+            if use_resources():
+                cur.execute("""SELECT r.title, d.type, r.id, d.public_id, CAST(r.updated_at AS CHAR) AS ts,
+                r.user_id, u.nickname, u.username, u.avatar_index AS author_avatar_index
+                FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id
+                WHERE r.updated_at >= NOW() - INTERVAL %s DAY AND r.visibility='public' AND r.deleted_at IS NULL
+                ORDER BY r.updated_at DESC LIMIT 20""", (days,))
+            else:
+                cur.execute("""SELECT d.title, d.type, d.id, d.public_id, CAST(d.updated_at AS CHAR) AS ts,
                 d.user_id, u.nickname, u.username, u.avatar_index AS author_avatar_index
                 FROM docs d LEFT JOIN users u ON d.user_id=u.id
                 WHERE d.updated_at >= NOW() - INTERVAL %s DAY AND d.visibility='public'
                 ORDER BY d.updated_at DESC LIMIT 20""", (days,))
             doc_updates = cur.fetchall()
-            cur.execute("""SELECT c.content, CAST(c.created_at AS CHAR) AS ts,
+            # 评论附带的笔记标题（resources 切读：标题在 resources）
+            if use_resources():
+                cur.execute("""SELECT c.content, CAST(c.created_at AS CHAR) AS ts,
+                c.user_id, u.nickname, u.username, u.avatar_index AS author_avatar_index, r.title AS doc_title, c.doc_id
+                FROM note_comments c
+                LEFT JOIN users u ON c.user_id=u.id
+                LEFT JOIN resources r ON c.doc_id=r.id AND r.deleted_at IS NULL
+                WHERE c.created_at >= NOW() - INTERVAL %s DAY
+                ORDER BY c.created_at DESC LIMIT 20""", (days,))
+            else:
+                cur.execute("""SELECT c.content, CAST(c.created_at AS CHAR) AS ts,
                 c.user_id, u.nickname, u.username, u.avatar_index AS author_avatar_index, d.title AS doc_title, c.doc_id
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id

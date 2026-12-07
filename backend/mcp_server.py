@@ -33,7 +33,7 @@ from db import get_conn
 from resource_read import use_resources
 from mcp_auth import verify_mcp_token, touch_mcp_token, TokenRateLimiter
 from search import run_search
-from utils import DOC_SELECT, can_view_doc
+from utils import DOC_SELECT, RES_DOC_SELECT, can_view_doc
 from routes.folders_routes import _build_tree
 from routes.review_routes import _seed_candidates, DAILY_LIMIT
 
@@ -186,10 +186,18 @@ def get_note(ctx: Context, key: str):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                DOC_SELECT + ", d.content FROM docs d LEFT JOIN users u ON d.user_id=u.id "
-                "WHERE d.public_id=%s OR d.slug=%s OR CAST(d.id AS CHAR)=%s",
-                (key, key, key))
+            # MCP 按 key 读笔记（resources 切读：resources JOIN docs 过渡形态；
+            # key 仍按 docs 的 public_id/slug 匹配，resources 无此二列）
+            if use_resources():
+                cur.execute(
+                    RES_DOC_SELECT + ", d.content FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id "
+                    "WHERE (d.public_id=%s OR d.slug=%s OR CAST(r.id AS CHAR)=%s) AND r.deleted_at IS NULL",
+                    (key, key, key))
+            else:
+                cur.execute(
+                    DOC_SELECT + ", d.content FROM docs d LEFT JOIN users u ON d.user_id=u.id "
+                    "WHERE d.public_id=%s OR d.slug=%s OR CAST(d.id AS CHAR)=%s",
+                    (key, key, key))
             row = cur.fetchone()
             bought = False
             if row and row.get('preview_only') and row.get('user_id') != user['id'] and user.get('role') != 'admin':
