@@ -389,6 +389,19 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_uid (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── 头像历史（编辑资料「更换头像」弹层：用过的头像可换回） ──
+        # kind='url' 自定义上传图（value=/uploads/... 路径）/
+        # kind='preset' 预置插画（value=下标字符串）；同一条目只存一行，
+        # 重新使用时删旧行重插（id 最大 = 最近使用，列表按 id DESC）。
+        cur.execute("""CREATE TABLE IF NOT EXISTS user_avatars (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            kind VARCHAR(8) NOT NULL,
+            value VARCHAR(255) NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_uid (user_id),
+            UNIQUE KEY uq_user_avatar (user_id, kind, value)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── docs 多用户化：user_id / 可见性 / 互动计数 ──
         for col, ddl in [
             ("user_id", "BIGINT DEFAULT NULL"),

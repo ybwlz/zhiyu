@@ -15,6 +15,73 @@ from utils import DOC_SELECT, author_levels, level_for_score
 
 bp = Blueprint('users', __name__)
 
+# ── 头像历史 ─────────────────────────────────────────────
+# user_avatars 表：kind='url'（自定义上传图，value=/uploads/... 路径）/
+# kind='preset'（预置插画，value=下标字符串）。与 user_covers 同款思路：
+# 用过的头像留一行，弹层里点一下就能换回。
+AVATAR_HISTORY_LIMIT = 12
+
+
+def _avatar_history_rows(cur, user_id, avatar=None, avatar_index=None):
+    """本人头像历史（最近使用在前），带 current 标记。
+
+    current 口径与客户端 ZyAvatar 一致：有自定义图时图生效，
+    没图时才看预置下标。
+    """
+    cur.execute(
+        "SELECT kind, value FROM user_avatars WHERE user_id=%s ORDER BY id DESC",
+        (user_id,))
+    rows = cur.fetchall()
+    for r in rows:
+        if r['kind'] == 'url':
+            r['current'] = bool(avatar) and r['value'] == avatar
+        else:
+            r['current'] = (not avatar and avatar_index is not None
+                            and r['value'] == str(avatar_index))
+    return rows
+
+
+def _record_avatar_history(cur, user_id, kind, value):
+    """记一条头像历史：去重（删旧行重插 → 挪到最前），超上限删最旧的。
+
+    被挤掉的 url 条目若不是当前头像，释放它的文件引用；还在历史里
+    的不释放——换回去要能显示（口径同 user_covers 不释放旧封面）。
+    """
+    if not value:
+        return
+    cur.execute(
+        "DELETE FROM user_avatars WHERE user_id=%s AND kind=%s AND value=%s",
+        (user_id, kind, value))
+    cur.execute(
+        "INSERT INTO user_avatars (user_id, kind, value) VALUES (%s, %s, %s)",
+        (user_id, kind, value))
+    cur.execute(
+        "SELECT id, kind, value FROM user_avatars WHERE user_id=%s ORDER BY id DESC",
+        (user_id,))
+    rows = cur.fetchall()
+    if len(rows) <= AVATAR_HISTORY_LIMIT:
+        return
+    cur.execute("SELECT avatar FROM users WHERE id=%s", (user_id,))
+    current = (cur.fetchone() or {}).get('avatar')
+    for r in rows[AVATAR_HISTORY_LIMIT:]:
+        cur.execute("DELETE FROM user_avatars WHERE id=%s", (r['id'],))
+        if r['kind'] == 'url' and r['value'] != current:
+            try:
+                release_file(cur, r['value'])
+            except Exception:
+                pass
+
+
+def _seed_current_avatar(cur, user_id):
+    """把当前生效头像补进历史（历史功能上线前设的头像不在表里，
+    换头像前先补记，免得换掉就找不回来）。"""
+    cur.execute("SELECT avatar, avatar_index FROM users WHERE id=%s", (user_id,))
+    row = cur.fetchone() or {}
+    if row.get('avatar'):
+        _record_avatar_history(cur, user_id, 'url', row['avatar'])
+    elif row.get('avatar_index') is not None:
+        _record_avatar_history(cur, user_id, 'preset', str(row['avatar_index']))
+
 @bp.route('/api/users/by-key/<key>', methods=['GET'])
 def user_by_key(key: str):
     """按对外 key（public_id）取用户；兼容旧链接（数字 id / 用户名）。"""
@@ -69,6 +136,10 @@ def user_profile(uid):
             if viewer:
                 cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (viewer['id'], uid))
                 u['is_following'] = bool(cur.fetchone())
+            # 头像历史只给本人（编辑资料页换头像用，他人看不到）
+            if viewer and viewer['id'] == uid:
+                u['avatar_history'] = _avatar_history_rows(
+                    cur, uid, u.get('avatar'), u.get('avatar_index'))
     finally:
         conn.close()
     return jsonify(u)
@@ -175,6 +246,20 @@ def update_profile(user=None):
             region = row['region'] if data.get('region') is None else ((data.get('region') or '').strip()[:64] or None)
             cur.execute("UPDATE users SET nickname=%s, bio=%s, interests=%s, avatar=%s, avatar_index=%s, likes_public=%s, favorites_public=%s, gender=%s, birthday=%s, region=%s WHERE id=%s",
                         (nickname, bio, interests, avatar, avatar_index, likes_public, favorites_public, gender, birthday, region, user['id']))
+            # 头像历史：头像/预置有变时，先把旧的有效头像补进历史，
+            # 再记下这次新用的（没变的重复提交不记，靠 _record 去重兜底）
+            changed_avatar = avatar != row['avatar']
+            changed_index = (data.get('avatar_index') is not None
+                             and avatar_index != row['avatar_index'])
+            if changed_avatar or changed_index:
+                if row['avatar']:
+                    _record_avatar_history(cur, user['id'], 'url', row['avatar'])
+                elif row['avatar_index'] is not None:
+                    _record_avatar_history(cur, user['id'], 'preset', str(row['avatar_index']))
+                if changed_avatar and avatar:
+                    _record_avatar_history(cur, user['id'], 'url', avatar)
+                if changed_index:
+                    _record_avatar_history(cur, user['id'], 'preset', str(avatar_index))
         conn.commit()
     finally:
         conn.close()
@@ -225,16 +310,78 @@ def upload_avatar(user=None):
                 register_file(cur, user['id'], digest, len(data), mime, rel)
                 path = f"/uploads/avatars/{fname}"
             if path != old_avatar:
+                # 换图前把旧的有效头像补进历史；旧图只要还在历史里
+                # 就不释放文件（换回去要能显示），被挤出历史时由
+                # _record_avatar_history 释放。
+                _seed_current_avatar(cur, user['id'])
                 cur.execute("UPDATE users SET avatar=%s WHERE id=%s", (path, user['id']))
-                if old_avatar:
-                    try:
-                        release_file(cur, old_avatar)
-                    except Exception:
-                        pass
+            _record_avatar_history(cur, user['id'], 'url', path)
         conn.commit()
     finally:
         conn.close()
     return jsonify({'success': True, 'avatar': path})
+
+@bp.route('/api/user/avatars', methods=['GET'])
+@require_login
+def user_avatar_history(user=None):
+    # 本人头像历史（最近使用在前），current 标记当前生效项
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT avatar, avatar_index FROM users WHERE id=%s", (user['id'],))
+            me = cur.fetchone() or {}
+            rows = _avatar_history_rows(
+                cur, user['id'], me.get('avatar'), me.get('avatar_index'))
+    finally:
+        conn.close()
+    return jsonify({'avatars': rows})
+
+@bp.route('/api/user/avatar/apply', methods=['POST'])
+@require_login
+def apply_avatar(user=None):
+    # 应用一个历史头像或预置插画：preset 要清掉自定义图（不然预置
+    # 永远压不过自定义图，选了跟没选一样）；url 必须是本人历史里
+    # 的（防拿别人的图路径乱填），口径同 /api/user/cover/apply。
+    data = request.get_json(silent=True) or {}
+    kind = (data.get('kind') or '').strip()
+    value = str(data.get('value') or '').strip()[:255]
+    if kind == 'preset':
+        try:
+            idx = int(value)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'bad_request'}), 400
+        if not (0 <= idx <= 5):
+            return jsonify({'error': 'bad_request'}), 400
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                _seed_current_avatar(cur, user['id'])
+                cur.execute("UPDATE users SET avatar=NULL, avatar_index=%s WHERE id=%s",
+                            (idx, user['id']))
+                _record_avatar_history(cur, user['id'], 'preset', str(idx))
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({'success': True, 'avatar': None, 'avatar_index': idx})
+    if kind == 'url':
+        if not value:
+            return jsonify({'error': 'bad_request'}), 400
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM user_avatars WHERE user_id=%s AND kind='url' AND value=%s",
+                            (user['id'], value))
+                if not cur.fetchone():
+                    return jsonify({'error': '该头像不属于你'}), 403
+                _seed_current_avatar(cur, user['id'])
+                cur.execute("UPDATE users SET avatar=%s WHERE id=%s",
+                            (value, user['id']))
+                _record_avatar_history(cur, user['id'], 'url', value)
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({'success': True, 'avatar': value})
+    return jsonify({'error': 'bad_request'}), 400
 
 @bp.route('/api/user/cover', methods=['POST'])
 @require_login
