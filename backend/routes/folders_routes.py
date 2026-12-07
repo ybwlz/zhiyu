@@ -4,6 +4,7 @@
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from resource_read import use_resources
 from resource_sync import sync_doc
 from auth import require_login
 
@@ -259,7 +260,11 @@ def move_doc(doc_id: int, user=None):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (doc_id,))
+                # 移文件夹归属校验（resources 切读：纯元数据）
+                if use_resources():
+                    cur.execute("SELECT id, user_id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': 'not_found'}), 404

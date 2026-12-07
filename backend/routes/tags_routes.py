@@ -4,6 +4,7 @@
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from resource_read import use_resources
 from auth import require_login
 
 bp = Blueprint('tags', __name__)
@@ -30,8 +31,12 @@ def _note_tags(cur, doc_id):
 
 
 def _own_doc(cur, doc_id, user_id):
-    """取属于该用户的笔记行；不存在或非本人返回 None（统一 404，不泄露）。"""
-    cur.execute("SELECT id FROM docs WHERE id=%s AND user_id=%s", (doc_id, user_id))
+    """取属于该用户的笔记行；不存在或非本人返回 None（统一 404，不泄露）。
+    （resources 切读：纯元数据）"""
+    if use_resources():
+        cur.execute("SELECT id FROM resources WHERE id=%s AND user_id=%s AND deleted_at IS NULL", (doc_id, user_id))
+    else:
+        cur.execute("SELECT id FROM docs WHERE id=%s AND user_id=%s", (doc_id, user_id))
     return cur.fetchone()
 
 

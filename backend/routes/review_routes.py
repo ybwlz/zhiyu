@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from resource_read import use_resources
 from auth import require_login
 
 bp = Blueprint('review', __name__)
@@ -202,7 +203,11 @@ def review_add(doc_id, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id FROM docs WHERE id=%s", (doc_id,))
+            # 复习加入存在性（resources 切读：纯元数据）
+            if use_resources():
+                cur.execute("SELECT id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+            else:
+                cur.execute("SELECT id FROM docs WHERE id=%s", (doc_id,))
             if not cur.fetchone():
                 return jsonify({'error': '笔记不存在'}), 404
             cur.execute("""INSERT INTO review_schedule

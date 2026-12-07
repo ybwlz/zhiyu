@@ -466,8 +466,11 @@ def collect_doc(doc_id: int, user=None):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                # 幂等：已有同源副本则直接返回
-                cur.execute("SELECT id FROM docs WHERE user_id=%s AND origin_id=%s LIMIT 1", (user['id'], doc_id))
+                # 幂等：已有同源副本则直接返回（resources 切读：origin_id→origin_resource_id）
+                if use_resources():
+                    cur.execute("SELECT id FROM resources WHERE user_id=%s AND origin_resource_id=%s AND deleted_at IS NULL LIMIT 1", (user['id'], doc_id))
+                else:
+                    cur.execute("SELECT id FROM docs WHERE user_id=%s AND origin_id=%s LIMIT 1", (user['id'], doc_id))
                 exist = cur.fetchone()
                 if exist:
                     return jsonify({'id': exist['id'], 'copied': False, 'title': row['title']})
@@ -523,7 +526,11 @@ def update_doc(doc_id: int, user=None):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT id, user_id, version FROM docs WHERE id=%s", (doc_id,))
+                # 归属+乐观锁版本（resources 切读：纯元数据）
+                if use_resources():
+                    cur.execute("SELECT id, user_id, version FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("SELECT id, user_id, version FROM docs WHERE id=%s", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': 'not_found'}), 404
@@ -626,7 +633,11 @@ def get_doc_draft(doc_id: int, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (doc_id,))
+            # 草稿归属校验（resources 切读：纯元数据）
+            if use_resources():
+                cur.execute("SELECT id, user_id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+            else:
+                cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (doc_id,))
             d = cur.fetchone()
             if not d or d['user_id'] != user['id']:
                 return jsonify({'error': 'forbidden'}), 403

@@ -21,6 +21,7 @@ from flask import Blueprint, request, jsonify
 import json
 
 from db import get_conn
+from resource_read import use_resources
 from auth import require_login, get_current_user
 from shared import fetch_doc_visible
 
@@ -56,7 +57,11 @@ def note_inks_get(doc_id):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT user_id, visibility FROM docs WHERE id=%s", (doc_id,))
+            # 墨迹可见性取笔记（resources 切读：纯元数据）
+            if use_resources():
+                cur.execute("SELECT user_id, visibility FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+            else:
+                cur.execute("SELECT user_id, visibility FROM docs WHERE id=%s", (doc_id,))
             d = cur.fetchone()
             if not d:
                 return jsonify({'error': 'not_found'}), 404

@@ -18,6 +18,7 @@ except ImportError:  # 旧版 config（生产）没有这两个常量时用公�
     DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/chat/completions'
     DEEPSEEK_VISION_MODEL = 'deepseek-chat'
 from db import get_conn
+from resource_read import use_resources
 from resource_sync import sync_doc, sync_docs
 from auth import require_login
 
@@ -837,8 +838,12 @@ def _pending_tool_summary(tool, args, user):
                 conn = get_conn()
                 try:
                     with conn.cursor() as cur:
-                        cur.execute("SELECT title FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)",
-                                    (nid, user['id']))
+                        if use_resources():
+                            cur.execute("SELECT title FROM resources WHERE id=%s AND (visibility='public' OR user_id=%s) AND deleted_at IS NULL",
+                                            (nid, user['id']))
+                        else:
+                            cur.execute("SELECT title FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)",
+                                            (nid, user['id']))
                         r = cur.fetchone()
                         title = r['title'] if r else None
                 finally:
@@ -1110,7 +1115,10 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
             conn = get_conn()
             try:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (nid,))
+                    if use_resources():
+                        cur.execute("SELECT id, user_id FROM resources WHERE id=%s AND deleted_at IS NULL", (nid,))
+                    else:
+                        cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (nid,))
                     d = cur.fetchone()
                     if not d or d['user_id'] != user['id']:
                         return '找不到该笔记或无权限', False
@@ -1125,7 +1133,10 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
             conn = get_conn()
             try:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (nid,))
+                    if use_resources():
+                        cur.execute("SELECT id, user_id FROM resources WHERE id=%s AND deleted_at IS NULL", (nid,))
+                    else:
+                        cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (nid,))
                     d = cur.fetchone()
                     if not d or d['user_id'] != user['id']:
                         return '找不到该笔记或无权限', False
