@@ -660,6 +660,18 @@ def group_messages_list(gid, user=None):
     return jsonify({'messages': rows, 'member_count': member_count, 'typing': typing})
 
 
+def _like_pattern(q):
+    """群内搜索的 LIKE 模式：用 ! 作转义符，不用反斜杠。
+
+    教训（2026-12-07，yao 真机 500）：旧写法在 SQL 里用反斜杠作
+    ESCAPE 字符，Python 运行时只剩单个反斜杠，MySQL 5.7 把它当成
+    转义引号、字符串没闭合，直接报 1064 语法错误；本地 MariaDB
+    却能跑，开发环境测不出来。转义符改用 ! 后整条 SQL 不出现
+    反斜杠，MySQL 与 MariaDB 行为一致。
+    """
+    return '%' + q.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+
+
 @bp.route('/api/groups/<int:gid>/messages/search', methods=['GET'])
 @require_login
 def group_messages_search(gid, user=None):
@@ -679,16 +691,16 @@ def group_messages_search(gid, user=None):
             cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
-            like = '%' + q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+            like = _like_pattern(q)
             cur.execute("""SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
                     u.username, u.nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
-                WHERE gm.group_id=%s AND (gm.content LIKE %s ESCAPE '\\' OR gm.attachment LIKE %s ESCAPE '\\')
+                WHERE gm.group_id=%s AND (gm.content LIKE %s ESCAPE '!' OR gm.attachment LIKE %s ESCAPE '!')
                 ORDER BY gm.id DESC LIMIT %s""", (gid, like, like, limit))
             rows = [_shape_msg(r) for r in cur.fetchall()]
-            cur.execute("SELECT COUNT(*) AS c FROM group_messages WHERE group_id=%s AND (content LIKE %s ESCAPE '\\' OR attachment LIKE %s ESCAPE '\\')", (gid, like, like))
+            cur.execute("SELECT COUNT(*) AS c FROM group_messages WHERE group_id=%s AND (content LIKE %s ESCAPE '!' OR attachment LIKE %s ESCAPE '!')", (gid, like, like))
             total = cur.fetchone()['c']
     finally:
         conn.close()

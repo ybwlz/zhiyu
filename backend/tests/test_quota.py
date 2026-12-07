@@ -219,9 +219,12 @@ class QuotaTest(unittest.TestCase):
         finally:
             _set_limit(self.seed['uid_a'], 5368709120)
 
-    # ── 头像：替换释放旧引用 ──
+    # ── 头像：替换后旧图进历史、引用保留 ──
     def test_avatar_replace_releases_old(self):
-        """换头像：旧文件 ref_count 归零、used_bytes 只剩新头像"""
+        """换头像（头像历史定案后口径）：旧图进 user_avatars 历史，
+        引用由历史持有不归零、used_bytes 两个都算；旧图被挤出历史
+        （上限 12）时才释放——口径同 user_covers 不释放旧封面。
+        历史本身的行为见 tests/test_avatar_history.py。"""
         pay_a, pay_b = _png(100), _png(200)
         r1 = self.client.post('/api/user/avatar', headers=self.h_a,
                               data={'avatar': (io.BytesIO(pay_a), 'av1.png')},
@@ -238,9 +241,9 @@ class QuotaTest(unittest.TestCase):
         self.__class__.created_paths.append(url2)
         row1 = _files_row(url1)
         self.assertIsNotNone(row1)
-        self.assertEqual(row1['ref_count'], 0, '换头像后旧头像引用应归零')
+        self.assertEqual(row1['ref_count'], 1, '旧头像进历史后引用应由历史持有')
         used2, _ = _used_bytes(self.seed['uid_a'])
-        self.assertEqual(used2 - used1, len(pay_b) - len(pay_a))
+        self.assertEqual(used2 - used1, len(pay_b))
         row2 = _files_row(url2)
         self.assertEqual(row2['ref_count'], 1)
 
