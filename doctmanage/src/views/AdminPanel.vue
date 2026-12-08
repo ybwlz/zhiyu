@@ -206,29 +206,6 @@
         </div>
       </section>
 
-      <!-- ── 每日一问管理（P2-29）：题目列表 + 参考答案编辑 ── -->
-      <section v-else-if="mod === 'daily'">
-        <div class="audit-tip"><AppIcon name="help" /> 管理每日一问的参考答案；点“编辑”填写或修改，保存后前台立即展示。未填的题目前台诚实显示“暂无官方参考答案”。</div>
-        <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>日期</th><th>题目</th><th>参考答案</th><th>回答数</th><th>操作</th></tr></thead>
-          <tbody>
-            <tr v-for="q in dailyList" :key="q.id">
-              <td data-label="日期">{{ q.qdate }}</td>
-              <td data-label="题目">{{ q.title }}</td>
-              <td data-label="参考答案"><span :class="q.has_reference ? 'st-ok' : 'st-miss'">{{ q.has_reference ? '已填' : '未填' }}</span></td>
-              <td data-label="回答数">{{ q.answer_count || 0 }}</td>
-              <td class="ops"><button class="ap-btn sm" @click="openDailyEdit(q)">编辑参考答案</button></td>
-            </tr>
-            <tr v-if="!dailyList.length"><td colspan="5" class="empty-tip">暂无每日一问</td></tr>
-          </tbody>
-        </table></div>
-        <div class="page-bar" v-if="dailyTotal > 20">
-          <button class="ap-btn sm" :disabled="dailyPage <= 1" @click="loadDailyAdmin(dailyPage - 1)">上一页</button>
-          <span>{{ dailyPage }} / {{ Math.ceil(dailyTotal / 20) }}</span>
-          <button class="ap-btn sm" :disabled="dailyPage >= Math.ceil(dailyTotal / 20)" @click="loadDailyAdmin(dailyPage + 1)">下一页</button>
-        </div>
-      </section>
-
       <!-- ── 评论管理 ── -->
       <section v-else-if="mod === 'comments'">
         <div class="toolbar">
@@ -556,22 +533,6 @@
         </div>
       </div>
 
-      <!-- 每日一问参考答案编辑弹窗（P2-29） -->
-      <div v-if="dailyEdit" class="modal-mask" @click.self="dailyEdit = null">
-        <div class="modal mid">
-          <div class="modal-head"><b><AppIcon name="help" /> 参考答案 · {{ dailyEdit.qdate }}</b><button class="modal-close" @click="dailyEdit = null">✕</button></div>
-          <div class="modal-body">
-            <p class="daily-edit-q">{{ dailyEdit.title }}</p>
-            <textarea v-model="dailyEditText" class="ap-input ta" rows="6" maxlength="2000" placeholder="写参考答案/解析（留空即清空，前台显示“暂无官方参考答案”）"></textarea>
-            <div class="daily-edit-cnt">{{ dailyEditText.length }}/2000</div>
-          </div>
-          <div class="modal-foot">
-            <button class="ap-btn ghost" @click="dailyEdit = null">取消</button>
-            <button class="ap-btn" @click="saveDailyRef">保存</button>
-          </div>
-        </div>
-      </div>
-
       <!-- 主题 toast -->
       <div class="ap-toasts">
         <TransitionGroup name="toast">
@@ -615,7 +576,6 @@ const menus = [
   { id: 'codes', icon: 'ticket', label: '兑换码', perm: 'codes' },
   { id: 'notices', icon: 'megaphone', label: '通知', perm: 'notices' },
   { id: 'digests', icon: 'calendar', label: 'AI 摘要', perm: 'notes' },
-  { id: 'daily', icon: 'help', label: '每日一问' },
   { id: 'ailogs', icon: 'bot', label: 'AI 日志', perm: 'notes' },
   { id: 'beian', icon: 'doc', label: '备案管理', perm: '__admin__' },
   { id: 'admins', icon: 'shield', label: '管理员', perm: 'admins' },
@@ -653,7 +613,6 @@ watch(mod, (v) => {
   if (v === 'ailogs') loadAiLogs(1)
   if (v === 'notices') loadNoticeHistory()
   if (v === 'digests') loadDigests(1)
-  if (v === 'daily') loadDailyAdmin(1)
   if (v === 'beian') loadBeian()
 })
 
@@ -1196,37 +1155,6 @@ async function loadDigests(page) {
   } catch (e) { digestList.value = [] }
 }
 
-// ── 每日一问管理（P2-29） ──
-const dailyList = ref([])
-const dailyTotal = ref(0)
-const dailyPage = ref(1)
-const dailyEdit = ref(null)
-const dailyEditText = ref('')
-async function loadDailyAdmin(page) {
-  dailyPage.value = page || 1
-  try {
-    const r = (await api.get('/admin/daily', { params: { page: dailyPage.value, size: 20 } })).data
-    dailyList.value = r.items || []
-    dailyTotal.value = r.total || 0
-  } catch (e) { dailyList.value = [] }
-}
-async function openDailyEdit(q) {
-  try {
-    const r = (await api.get(`/daily/${q.id}`)).data
-    dailyEditText.value = r.question?.reference_answer || ''
-  } catch (e) { dailyEditText.value = '' }
-  dailyEdit.value = q
-}
-async function saveDailyRef() {
-  if (!dailyEdit.value) return
-  try {
-    await api.post(`/daily/${dailyEdit.value.id}/reference`, { reference_answer: dailyEditText.value.trim() })
-    toast(dailyEditText.value.trim() ? '参考答案已保存' : '参考答案已清空')
-    dailyEdit.value = null
-    loadDailyAdmin(dailyPage.value)
-  } catch (e) { toast(e.response?.data?.error || '保存失败', 'err') }
-}
-
 // ── 备案管理 ──
 const beian = ref({ icp_no: '', icp_link: '', gongan_no: '', gongan_link: '' })
 // 页脚预览：图标随前端打包（官方图标本地化），链接留空时按备案号自动拼官方查询地址
@@ -1326,9 +1254,6 @@ onUnmounted(() => {
 .st-ok { color: #16a34a; display: inline-flex; align-items: center; gap: var(--sp-1); }
 .st-bad { color: #dc2626; display: inline-flex; align-items: center; gap: var(--sp-1); }
 .st-miss { color: var(--text2); display: inline-flex; align-items: center; gap: var(--sp-1); }
-/* 每日一问参考答案编辑（P2-29） */
-.daily-edit-q { margin: 0 0 10px; font-weight: 700; color: var(--text1); font-size: 14px; line-height: 1.6; }
-.daily-edit-cnt { margin-top: 6px; font-size: var(--fs-xs); color: var(--text2); text-align: right; font-variant-numeric: tabular-nums; }
 .st-ok .app-ic, .st-bad .app-ic { width: 13px; height: 13px; }
 .stat-card b { display: block; font-size: 26px; color: var(--text1); margin-bottom: var(--sp-1); }
 .stat-card span { font-size: 12.5px; color: var(--text2); }

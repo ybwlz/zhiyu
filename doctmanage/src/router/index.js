@@ -27,7 +27,6 @@ import MeStats from "@/views/MeStats.vue";
 import AiPage from "@/views/AiPage.vue";
 import Features from "@/views/Features.vue";
 import Contact from "@/views/Contact.vue";
-import DailyQuestion from "@/views/DailyQuestion.vue";
 import Topics from "@/views/Topics.vue";
 
 // 分层：官网层在根路径（/），应用层统一挂在 /zhiyu/ 下。
@@ -51,7 +50,6 @@ const router = createRouter({
         //    见 docs/移动端与官网分层设计.md §2
         { path: '/zhiyu', redirect: '/zhiyu/learn' },
         { path: '/zhiyu/learn', component: Learn },
-        { path: '/zhiyu/daily', component: DailyQuestion },
         { path: '/zhiyu/topics', component: Topics },
         { path: '/zhiyu/review', component: Review },
         { path: '/zhiyu/ai', component: AiPage },

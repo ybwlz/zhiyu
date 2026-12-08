@@ -16,7 +16,6 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import ImageViewer from '@/components/ImageViewer.vue'
 import PdfPreview from '@/components/PdfPreview.vue'
-import InkPage from '@/components/InkPage.vue'
 import DoodleBall from '@/components/DoodleBall.vue'
 import BookmarksPanel from '@/components/BookmarksPanel.vue'
 import { setupAnnotation, bindAnnotations, bindAnnGlobal } from '@/utils/annotation.js'
@@ -822,24 +821,11 @@ const onAiInsert = async (e) => {
 const onAiGotoCurrentEdit = () => {
   if (docId.value) router.push('/zhiyu/edit/' + docId.value + '?from=note')
 }
-// 手写页（P2-25）：只读渲染墨迹页 + 识别文字
-const inkPages = ref([])
-const inkLoading = ref(false)
-const loadInkPages = async () => {
-  inkLoading.value = true
-  try {
-    const res = await api.get(`/docs/${docId.value}/handwriting`)
-    inkPages.value = res.data.pages || []
-  } catch (e) { /* 墨迹页加载失败不阻塞正文 */ }
-  inkLoading.value = false
-}
 const load = async () => {
   loading.value = true
   try {
     const res = await api.get('/docs/by-key/' + docKey.value)
     doc.value = res.data
-    // 手写页（P2-25）：只读渲染；收费仅预览时不加载（未购买者看不到墨迹页）
-    if (doc.value.ink_pages && !doc.value.preview) loadInkPages()
     const st = await api.get(`/notes/${docId.value}/interact`)
     interact.value = st.data
     const cm = await api.get(`/notes/${docId.value}/comments`)
@@ -1295,22 +1281,6 @@ const sendFriendReq = async () => {
         </div>
 
         <div class="markdown-body reader-md" :style="mdStyle" v-html="rendered" @click="onContentClick" @error.capture="onContentImgError"></div>
-
-        <!-- 手写页（P2-25）：只读渲染墨迹页 + 识别文字 -->
-        <section v-if="doc && doc.ink_pages" class="ink-reader">
-          <h3 class="ink-reader-title"><AppIcon name="pen" /> 手写页</h3>
-          <div v-if="inkLoading" class="center">加载手写页…</div>
-          <div v-else class="ink-reader-pages">
-            <div v-for="p in inkPages" :key="p.page_no" class="ink-reader-page">
-              <div class="ink-reader-no">第 {{ p.page_no }} 页</div>
-              <InkPage :model-value="p.strokes" :page-no="p.page_no" readonly />
-              <div v-if="p.transcribed_md" class="ink-reader-text">
-                <div class="ink-reader-text-head">识别文字</div>
-                <p>{{ p.transcribed_md }}</p>
-              </div>
-            </div>
-          </div>
-        </section>
 
         <ImageViewer :visible="viewerOpen" :url="viewerUrl" @close="viewerOpen = false" />
         <PdfPreview v-if="previewOpen && doc" :doc-id="docId" :title="doc.title" @close="previewOpen = false" />
@@ -2264,20 +2234,4 @@ const sendFriendReq = async () => {
 /* 表格隔行底色：跟随阅读器主题变量（docs-theme.css 里的 --c-bg-soft 是写死的 #f9f9f9，暗色下会整块发白） */
 .reader-md th { background: color-mix(in srgb, var(--text1) 7%, transparent) !important; }
 .reader-md tr:nth-child(2n) { background: color-mix(in srgb, var(--text1) 4%, transparent) !important; }
-
-/* 手写页（P2-25）：只读墨迹页 + 识别文字 */
-.ink-reader { margin: 28px 0 var(--sp-2); }
-.ink-reader-title {
-  display: flex; align-items: center; gap: 6px;
-  font-size: 17px; font-weight: 700; color: var(--text1); margin: 0 0 14px;
-}
-.ink-reader-title .app-ic { width: 17px; height: 17px; color: var(--brand-1); }
-.ink-reader-pages { display: flex; flex-direction: column; gap: var(--sp-6); }
-.ink-reader-no { font-size: var(--fs-md); font-weight: 700; color: var(--text2); margin-bottom: var(--sp-2); }
-.ink-reader-text {
-  margin-top: 10px; border: 1px solid var(--border); border-radius: var(--r-md);
-  padding: var(--sp-3) 14px; background: var(--btn-bg);
-}
-.ink-reader-text-head { font-size: 12.5px; font-weight: 700; color: var(--brand-1); margin-bottom: 6px; }
-.ink-reader-text p { margin: 0; font-size: 14px; line-height: 1.8; color: var(--text1); white-space: pre-wrap; }
 </style>
