@@ -27,6 +27,7 @@ bp = Blueprint('ai', __name__)
 # ── AI 升级：全文检索 / 视觉 / skills / 长期记忆 ──
 MAX_IMAGE_CHARS = 8 * 1024 * 1024  # 图片 dataURL 上限（与手写 OCR 一致，约 6MB 图）
 MAX_NOTE_IMAGES = 3                # 单次最多识别的图片数
+FILE_CTX_MAX = 20000             # AI 读文件：喂给模型的解析文本上限（约 2 万字）
 _FT_ENSURED = False
 _FT_COLS = "title, content, extracted_md, type"  # 与 ft_docs_body 索引列完全一致，MATCH 必须与之对应
 
@@ -364,8 +365,9 @@ def _collect_image_data_urls(values):
     return out
 
 def _parse_chat_request():
-    """解析 /api/ai/chat 请求体：JSON（image / images 字段传 base64 dataURL）或 multipart（image 文件字段）。
-    返回 (data, images)：data 为请求字段 dict，images 为 dataURL 列表（最多 MAX_NOTE_IMAGES 张）。"""
+    """解析 /api/ai/chat 请求体：JSON（image / images 字段传 base64 dataURL）或 multipart（image 文件字段 / file 文件字段）。
+    返回 (data, images, chat_file)：data 为请求字段 dict，images 为 dataURL 列表（最多 MAX_NOTE_IMAGES 张），
+    chat_file 为 {'name': 文件名, 'data': 字节} 或 None（AI 读文件，对账第 25 步切片 4）。"""
     if request.content_type and 'multipart/form-data' in request.content_type:
         data = {k: request.form.get(k) for k in request.form}
         if data.get('history'):
@@ -389,10 +391,24 @@ def _parse_chat_request():
                     mime = 'image/png'
                 images.append(f"data:{mime};base64," + base64.b64encode(raw).decode())
         images += _collect_image_data_urls([data.get('image')] + (data.get('images') if isinstance(data.get('images'), list) else []))
-        return data, images[:MAX_NOTE_IMAGES]
+        # multipart 里图片 dataURL 也可能以多个同名字段发（App 带文件同发图片时）：
+        # getlist 全取，去重后补进 images（data.get 只取第一个，会漏）。
+        for _u in request.form.getlist('image') + request.form.getlist('images'):
+            if _u not in images:
+                images += _collect_image_data_urls([_u])
+        # AI 读文件：单个 file 字段（docx/pptx/xlsx/pdf/md/txt/html，≤20MB 校验在解析时做）
+        chat_file = None
+        f = request.files.get('file')
+        if f is not None and (f.filename or '').strip():
+            try:
+                raw = f.read(20 * 1024 * 1024 + 1)
+            except Exception:
+                raw = b''
+            chat_file = {'name': f.filename.strip(), 'data': raw}
+        return data, images[:MAX_NOTE_IMAGES], chat_file
     data = request.get_json(silent=True) or {}
     vals = ([data['image']] if isinstance(data.get('image'), str) else []) + (data.get('images') if isinstance(data.get('images'), list) else [])
-    return data, _collect_image_data_urls(vals)[:MAX_NOTE_IMAGES]
+    return data, _collect_image_data_urls(vals)[:MAX_NOTE_IMAGES], None
 
 def ai_search_context(user, question, limit=8, max_chars=4000):
     """从可见笔记中检索相关片段：优先 ngram 全文 MATCH(title, content, extracted_md, type)，无索引/无命中回退 LIKE。"""
@@ -1782,12 +1798,37 @@ def log_ai_chat(user, page, note_id, question, system_prompt, answer, reasoning,
 def ai_chat(user=None):
     if not DEEPSEEK_API_KEY:
         return jsonify({'error': 'AI 服务未配置'}), 503
-    data, images = _parse_chat_request()
+    data, images, chat_file = _parse_chat_request()
     question = (data.get('question') or '').strip()
     if images and not question:
         question = '请描述这张图片的内容'
+    if chat_file is not None and not question:
+        question = '请阅读这份文件并总结要点'
     if not question or len(question) > 500:
         return jsonify({'error': '问题需在 1-500 字内'}), 400
+    # AI 读文件（对账第 25 步切片 4）：复用 import 解析链在内存里解析成
+    # 文字喂模型，不落盘、不建笔记草稿。解析失败（不支持类型/超大/损坏/
+    # 扫描件 PDF）原样透传 import 的错误；配额只做只读拦截，不登记文件。
+    file_ctx = ''
+    if chat_file is not None:
+        from quota import check_quota, quota_exceeded_response
+        conn_q = get_conn()
+        try:
+            with conn_q.cursor() as cur:
+                over = check_quota(cur, user['id'], len(chat_file['data']))
+                if over:
+                    return quota_exceeded_response(*over)
+        finally:
+            conn_q.commit()
+            conn_q.close()
+        from routes.import_routes import extract_file_bytes
+        md, err = extract_file_bytes(chat_file['data'], chat_file['name'])
+        if err:
+            return jsonify({'error': err}), 400
+        shown = md[:FILE_CTX_MAX]
+        if len(md) > FILE_CTX_MAX:
+            shown += '\n\n（文件内容过长，仅取前 2 万字）'
+        file_ctx = "【用户上传的文件《%s》内容】\n%s" % (chat_file['name'], shown)
     # 新建笔记门禁：只有用户当前这条消息明确要求保存/建笔记时，才放行 new_note 工具调用与前端新建动作
     allow_new_note = user_wants_new_note(question)
     # 删除笔记门禁：只有用户当前这条消息明确要求删除某篇笔记（或确认删除）时，才放行 delete_note
@@ -1941,6 +1982,7 @@ def ai_chat(user=None):
                "删除笔记：你有 delete_note 工具，可以删除用户自己的笔记。用户明确要求删除某篇笔记（「删掉这篇/删除《标题》/把这篇删了」）时，先 search_note 按标题找到编号再调 delete_note（note_ref 传编号）；用户没明确说删哪篇时，先问清楚，不要猜；没有用户明确要求时，不要调用 delete_note。删除不可恢复，执行前提醒用户，删完告诉用户已删除哪篇。只能删用户自己的笔记。"
                "文件夹管理：你有 create_folder（新建文件夹）和 move_notes_to_folder（批量移动笔记进文件夹）工具。用户说「把 XX 都收进一个文件夹 / 把关于 XX 的笔记移到 XX 文件夹」时：必须调用 move_notes_to_folder 工具完成移动，不要只输出建议表格/计划/「建议新建文件夹」之类的文字而不调工具；先用 search_note / organize_by_topic / list_notes 找到相关笔记（或直接按分类），再调 move_notes_to_folder（传 note_refs 列表、keyword 或 category 任选一种；folder_name 从用户的话里取，没有明确名字时按主题起一个；目标文件夹不存在时会自动新建，不用先调 create_folder）。调用前先一句话说明（找到多少篇、移到哪个文件夹），例如「找到 29 篇关于智能小车的笔记，移到「智能小车」文件夹」。批量移动会先弹确认框让用户确认（显示篇数和文件夹名），用户确认后才真正执行；不要在回答里编造已移动。用户只说「建个 XX 文件夹」时调 create_folder（重名自动复用）。"
                "用户上传了图片时，【用户上传的图片】里已有视觉模型的识别结果，直接据此回答，不要说你看不到图。"
+               "用户上传了文件时，【用户上传的文件】里是解析后的文件全文，直接据此回答，不要说你看不到文件。"
                "【笔记盘点摘要铁律】用户问「我有什么笔记」「我写了多少笔记」「某文件夹里有什么」「帮我盘点一下笔记」这类问题时，只给一段摘要：总数、按文件夹/分类的篇数、最近几篇的标题；绝不输出全量清单、绝不输出表格、绝不逐篇列出全部标题。总数/分布一律调 library_stats 拿真实数字，禁止凭印象编数字；不要调 list_notes 全量遍历。"
                "【ID 永不出现】回答里永远不出现任何笔记 ID：不输出数字 ID、不输出 public_id、不输出任何形式的标识符或编号；ID 是产品内部的东西，用户不关心。工具返回的 N1、N2… 只是你调用 read_note / navigate 等工具时用的临时编号，只出现在工具参数里，绝不写进给用户看的回答；用户问某篇笔记的具体内容时，先用编号调 read_note 再回答，也只讲内容、不提编号和 ID。")
     if memory_txt:
@@ -1956,7 +1998,7 @@ def ai_chat(user=None):
             parts.append(f"{role}：{str(h.get('content', ''))[:500]}")
         history_txt = "对话历史：\n" + "\n".join(parts) + "\n\n"
     user_msg = history_txt + f"知识库相关笔记：\n\n" + ("\n\n---\n\n".join(f"【{c['title']}】（{c['type']}）\n{c['snippet']}" for c in ctx) if ctx else "（未检索到相关笔记）") + \
-               (f"\n\n{note_ctx}" if note_ctx else "") + (f"\n\n{image_ctx}" if image_ctx else "") + f"\n\n用户问题：{question}"
+               (f"\n\n{note_ctx}" if note_ctx else "") + (f"\n\n{image_ctx}" if image_ctx else "") + (f"\n\n{file_ctx}" if file_ctx else "") + f"\n\n用户问题：{question}"
     # ai_chat 走 DeepSeek Responses API：deepseek-v4-flash + 服务端联网搜索 web_search + function 工具
     stream = bool(data.get('stream'))
     q_note_id = data.get('note_id')
