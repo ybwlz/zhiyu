@@ -313,11 +313,40 @@ class _UpdateCases:
 
 
 # ────────────────── ③ 移动组 ──────────────────
-class TestWriteOff(_InsertCases, _UpdateCases, _Base):
+class _MoveCases:
+    def test_folder_move_endpoint(self):
+        f = self.client.post('/api/folders', json={'name': '移夹' + self.tag},
+                             headers=self._hdr(self.t1))
+        fid = f.get_json()['id']
+        d = self._create(self.t1, '待移动' + self.tag)
+        r = self.client.post(f"/api/docs/{d['id']}/move", json={'folder_id': fid},
+                             headers=self._hdr(self.t1))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(self._row('resources', d['id'])['folder_id'], fid)
+        if not self.WRITE:
+            self.assertEqual(self._row('docs', d['id'])['folder_id'], fid)
+
+    def test_ai_move_tool(self):
+        f = self.client.post('/api/folders', json={'name': 'AI移夹' + self.tag},
+                             headers=self._hdr(self.t1))
+        fid = f.get_json()['id']
+        d = self._create(self.t1, 'AI待移动' + self.tag)
+        from routes.ai_routes import run_ai_tool
+        msg, ok = run_ai_tool('move_notes_to_folder',
+                              {'note_ids': [d['id']], 'folder_id': fid},
+                              {'id': self.u1, 'role': 'user'})
+        self.assertTrue(ok, msg)
+        self.assertEqual(self._row('resources', d['id'])['folder_id'], fid)
+        if not self.WRITE:
+            self.assertEqual(self._row('docs', d['id'])['folder_id'], fid)
+
+
+# ────────────────── ④ 管理组 ──────────────────
+class TestWriteOff(_InsertCases, _UpdateCases, _MoveCases, _Base):
     WRITE = False
 
 
-class TestWriteOn(_InsertCases, _UpdateCases, _Base):
+class TestWriteOn(_InsertCases, _UpdateCases, _MoveCases, _Base):
     WRITE = True
 
 

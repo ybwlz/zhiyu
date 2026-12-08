@@ -20,6 +20,7 @@ except ImportError:  # 旧版 config（生产）没有这两个常量时用公�
 from db import get_conn
 from resource_read import use_resources
 from resource_sync import sync_doc, sync_docs
+from resource_write import use_resources_write
 from auth import require_login
 
 bp = Blueprint('ai', __name__)
@@ -1346,9 +1347,13 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                         uncat = (cur.fetchone() or {}).get('c') or 0
                         return f'这 {len(note_ids)} 篇笔记已经在文件夹「{fname}」里了，不用移动，未分类还剩 {uncat} 篇', False
                     ph2 = ','.join(['%s'] * len(to_move))
-                    cur.execute(f"UPDATE docs SET folder_id=%s WHERE user_id=%s AND id IN ({ph2})",
-                                [fid, user['id']] + to_move)
-                    sync_docs(cur, to_move)  # resources 双写（失败不阻断主写）
+                    if use_resources_write():
+                        cur.execute(f"UPDATE resources SET folder_id=%s, updated_at=NOW() WHERE user_id=%s AND deleted_at IS NULL AND id IN ({ph2})",
+                                    [fid, user['id']] + to_move)
+                    else:
+                        cur.execute(f"UPDATE docs SET folder_id=%s WHERE user_id=%s AND id IN ({ph2})",
+                                    [fid, user['id']] + to_move)
+                        sync_docs(cur, to_move)  # resources 双写（失败不阻断主写）
                     # UPDATE 后再查（同一事务内可见自己的更新），才是移动后的真实未分类数
                     # 未分类计数（resources 切读：folder_id 在 resources）
                     if use_resources():
