@@ -15,6 +15,7 @@ from quota import (add_reference, check_quota, find_file_by_sha256,
                    storage_path_to_url)
 from resource_read import use_resources
 from resource_sync import sync_doc
+from resource_write import use_resources_write, insert_resource
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
 from utils import (IMG_RE, DOC_SELECT, RES_DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
@@ -369,13 +370,26 @@ def create_doc(user=None):
                     if not cur.fetchone():
                         return jsonify({'error': '目标文件夹不存在'}), 400
                 base_slug = make_slug(title_val)
-                slug_val = ensure_unique_slug(conn, base_slug)
+                # 写重定向（片 4）：开关开时 slug 唯一性改查 resources、新行直接落 resources
+                slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
-                cur.execute(
-                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, hide_annotations, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, hide_annotations, datetime.now(), datetime.now())
-                )
-                new_id = cur.lastrowid
+                if use_resources_write():
+                    _now = datetime.now()
+                    new_id = insert_resource(
+                        cur, user_id=user['id'], type=type_val, title=title_val,
+                        slug=slug_val, public_id=pid_val, content=content_val,
+                        visibility=visibility, audit_status=audit_status,
+                        format=fmt, attachment=attachment,
+                        downloadable=downloadable, price=price,
+                        preview_only=preview_only, folder_id=folder_id,
+                        hide_annotations=hide_annotations,
+                        created_at=_now, updated_at=_now)
+                else:
+                    cur.execute(
+                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, hide_annotations, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, hide_annotations, datetime.now(), datetime.now())
+                    )
+                    new_id = cur.lastrowid
                 if attachment and digest:
                     # 配额接线：附件落盘成功后登记 files 行（去重命中时只加引用）
                     try:
@@ -426,20 +440,31 @@ def copy_doc_to_studio(doc_id: int, user=None):
                 # 别人的笔记：复制副本到书房（含涂鸦），原版不动
                 new_title = row['title'] + '（批注版）'
                 base_slug = make_slug(new_title)
-                slug_val = ensure_unique_slug(conn, base_slug)
+                slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
-                cur.execute(
-                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s)",
-                    (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), datetime.now(), datetime.now())
-                )
-                new_id = cur.lastrowid
+                if use_resources_write():
+                    _now = datetime.now()
+                    new_id = insert_resource(
+                        cur, user_id=user['id'], type=row['type'], title=new_title,
+                        slug=slug_val, public_id=pid_val, content=row['content'],
+                        visibility='private', format=row.get('format') or 'md',
+                        attachment=row.get('attachment'), downloadable=0,
+                        price=0, preview_only=0,
+                        created_at=_now, updated_at=_now)
+                else:
+                    cur.execute(
+                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s)",
+                        (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), datetime.now(), datetime.now())
+                    )
+                    new_id = cur.lastrowid
                 if row.get('attachment'):
                     # 配额接线：副本共用原附件，引用数 +1（历史未登记文件静默跳过）
                     try:
                         add_reference(cur, row['attachment'])
                     except Exception:
                         pass
-                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+                if not use_resources_write():
+                    sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
                 if strokes:
                     cur.execute(
                         "INSERT INTO note_annotations (doc_id, user_id, strokes, canvas_w, canvas_h, kind) VALUES (%s, %s, %s, %s, %s, 'doodle')",
@@ -476,20 +501,31 @@ def collect_doc(doc_id: int, user=None):
                     return jsonify({'id': exist['id'], 'copied': False, 'title': row['title']})
                 new_title = row['title']  # 加入书房：标题保留原名，来源用 origin_id 角标标识
                 base_slug = make_slug(new_title)
-                slug_val = ensure_unique_slug(conn, base_slug)
+                slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
-                cur.execute(
-                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, origin_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s, %s)",
-                    (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), doc_id, datetime.now(), datetime.now())
-                )
-                new_id = cur.lastrowid
+                if use_resources_write():
+                    _now = datetime.now()
+                    new_id = insert_resource(
+                        cur, user_id=user['id'], type=row['type'], title=new_title,
+                        slug=slug_val, public_id=pid_val, content=row['content'],
+                        visibility='private', format=row.get('format') or 'md',
+                        attachment=row.get('attachment'), downloadable=0,
+                        price=0, preview_only=0, origin_resource_id=doc_id,
+                        created_at=_now, updated_at=_now)
+                else:
+                    cur.execute(
+                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, origin_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s, %s)",
+                        (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), doc_id, datetime.now(), datetime.now())
+                    )
+                    new_id = cur.lastrowid
                 if row.get('attachment'):
                     # 配额接线：副本共用原附件，引用数 +1（历史未登记文件静默跳过）
                     try:
                         add_reference(cur, row['attachment'])
                     except Exception:
                         pass
-                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+                if not use_resources_write():
+                    sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
                 # 副本自动加入阅览室
                 cur.execute("INSERT INTO reading_list (user_id, doc_id, source) VALUES (%s, %s, %s) ON DUPLICATE KEY UPDATE source=VALUES(source)",
                             (user['id'], new_id, 'collect'))

@@ -6,6 +6,7 @@ import secrets
 import urllib.request
 from datetime import datetime
 from resource_read import use_resources
+from resource_write import use_resources_write
 
 from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_URL, DEEPSEEK_RESPONSES_MODEL
 
@@ -20,12 +21,17 @@ def make_slug(text: str) -> str:
     s = re.sub(r'-{2,}', '-', s).strip('-')
     return s or 'doc'
 
-def ensure_unique_slug(conn, base_slug: str) -> str:
+def ensure_unique_slug(conn, base_slug: str, table: str = 'docs') -> str:
+    """生成未被占用的 slug。table 只许 'docs'/'resources'（写重定向后
+    新建改查 resources；resources 有 UNIQUE 索引且软删行仍占位，
+    计数不许加 deleted_at 过滤，否则会撞唯一键）。"""
+    if table not in ('docs', 'resources'):
+        raise ValueError(f'ensure_unique_slug: 非法 table={table!r}')
     slug = base_slug
     idx = 1
     with conn.cursor() as cur:
         while True:
-            cur.execute("SELECT COUNT(*) AS cnt FROM docs WHERE slug=%s", (slug,))
+            cur.execute(f"SELECT COUNT(*) AS cnt FROM {table} WHERE slug=%s", (slug,))
             if cur.fetchone()['cnt'] == 0:
                 return slug
             idx += 1

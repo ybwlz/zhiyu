@@ -9,6 +9,7 @@ from flask import Blueprint, request, jsonify
 
 from db import get_conn
 from resource_sync import sync_doc
+from resource_write import use_resources_write, insert_resource
 from auth import require_login
 from ai_memory import get_user_memory, save_user_memory
 from utils import gen_public_id, make_slug, ensure_unique_slug
@@ -255,15 +256,23 @@ def save_note(user=None):
                             (folder_id, user['id']))
                 if not cur.fetchone():
                     return jsonify({'error': '目标文件夹不存在'}), 400
-            slug_val = ensure_unique_slug(conn, make_slug(title))
+            slug_val = ensure_unique_slug(conn, make_slug(title), table='resources') if use_resources_write() else ensure_unique_slug(conn, make_slug(title))
             pid_val = gen_public_id()
-            cur.execute(
-                """INSERT INTO docs (type, title, slug, public_id, content, user_id,
-                    visibility, format, folder_id)
-                   VALUES ('AI 笔记', %s, %s, %s, %s, %s, 'private', 'md', %s)""",
-                (title[:255], slug_val, pid_val, content, user['id'], folder_id))
-            new_id = cur.lastrowid
-            sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+            if use_resources_write():
+                # audit_status 显式写 ''（台账拍板默认：新建口径收敛，不走 resources 列默认 'pass'）
+                new_id = insert_resource(
+                    cur, user_id=user['id'], type='AI 笔记', title=title[:255],
+                    slug=slug_val, public_id=pid_val, content=content,
+                    visibility='private', audit_status='', format='md',
+                    folder_id=folder_id)
+            else:
+                cur.execute(
+                    """INSERT INTO docs (type, title, slug, public_id, content, user_id,
+                        visibility, format, folder_id)
+                       VALUES ('AI 笔记', %s, %s, %s, %s, %s, 'private', 'md', %s)""",
+                    (title[:255], slug_val, pid_val, content, user['id'], folder_id))
+                new_id = cur.lastrowid
+                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
             for name in tag_names:
                 tag_id = _get_or_create_tag(cur, user['id'], name)
                 cur.execute(

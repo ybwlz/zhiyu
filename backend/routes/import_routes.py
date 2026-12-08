@@ -20,6 +20,7 @@ from db import get_conn
 from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    quota_exceeded_response, register_file, sha256_bytes)
 from resource_sync import sync_doc
+from resource_write import use_resources_write, insert_resource
 from auth import require_login
 from utils import make_slug, ensure_unique_slug, gen_public_id
 
@@ -296,23 +297,33 @@ def import_file(user=None):
                     if not cur.fetchone():
                         return jsonify({'error': '目标文件夹不存在'}), 400
                 base_slug = make_slug(title_val)
-                slug_val = ensure_unique_slug(conn, base_slug)
+                slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
                 source_mark = '> 导入自「%s」· %s' % (orig_name, datetime.now().strftime('%Y-%m-%d'))
                 content_val = source_mark + '\n\n' + md
-                cur.execute(
-                    "INSERT INTO docs (type, title, slug, public_id, content, extracted_md, user_id, visibility, audit_status, format, attachment, folder_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, 'private', '', 'md', %s, %s, %s, %s)",
-                    (type_val, title_val, slug_val, pid_val, content_val, md, user['id'],
-                     attachment_rel, folder_id, datetime.now(), datetime.now())
-                )
-                new_id = cur.lastrowid
+                if use_resources_write():
+                    _now = datetime.now()
+                    new_id = insert_resource(
+                        cur, user_id=user['id'], type=type_val, title=title_val,
+                        slug=slug_val, public_id=pid_val, content=content_val,
+                        extracted_md=md, visibility='private', audit_status='',
+                        format='md', attachment=attachment_rel,
+                        folder_id=folder_id, created_at=_now, updated_at=_now)
+                else:
+                    cur.execute(
+                        "INSERT INTO docs (type, title, slug, public_id, content, extracted_md, user_id, visibility, audit_status, format, attachment, folder_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, 'private', '', 'md', %s, %s, %s, %s)",
+                        (type_val, title_val, slug_val, pid_val, content_val, md, user['id'],
+                         attachment_rel, folder_id, datetime.now(), datetime.now())
+                    )
+                    new_id = cur.lastrowid
                 # 配额接线：导入成功后登记 files 行（去重命中时只加引用）
                 try:
                     register_file(cur, user['id'], digest, fsize,
                                   mime_for_ext(ext), attachment_rel)
                 except Exception:
                     pass  # 登记失败不阻断导入（文件已落盘，孤儿扫描可找回）
-                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+                if not use_resources_write():
+                    sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
             conn.commit()
         finally:
             conn.close()

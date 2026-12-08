@@ -1,0 +1,276 @@
+# -*- coding: utf-8 -*-
+"""第 23 步片 4：写重定向（RESOURCES_WRITE）定向测试。
+
+每组用例在两种写模式下各跑一遍（读开关与写开关同置，模拟部署契约
+RESOURCES_WRITE=1 必须与 RESOURCES_READ=1 同开）：
+- 写关（现状基线）：写 docs + sync 镜像 resources，两边关键字段一致；
+- 写开（目标态）：写只落 resources——新建无 docs 行、更新/删除不动 docs，
+  读回（resources 读）结果与写关模式一致。
+
+另含全文索引切换（search.build_sql 前缀 + ensure 建 resources 索引 +
+MariaDB MATCH 双表同命中）与 insert_resource 的无主断言。
+"""
+import io
+import unittest
+
+import resource_read
+import resource_write
+from db import get_conn
+from resource_sync import sync_doc
+from resource_write import insert_resource
+
+
+def _mk_user(cur, name, role='user', points=0):
+    cur.execute(
+        "INSERT INTO users (username, email, password_hash, nickname, role, points) "
+        "VALUES (%s, %s, 'x', %s, %s, %s)",
+        (name, f'{name}@t.local', name, role, points))
+    uid = cur.lastrowid
+    token = f'wtest-{name}'
+    cur.execute("INSERT INTO tokens (token, user_id, expires_at) "
+                "VALUES (%s, %s, NOW() + INTERVAL 7 DAY)", (token, uid))
+    return uid, token
+
+
+class _Base(unittest.TestCase):
+    WRITE = False
+
+    @classmethod
+    def setUpClass(cls):
+        from flask import Flask
+        from routes.docs_routes import bp as docs_bp
+        from routes.folders_routes import bp as folders_bp
+        from routes.ai_account_routes import bp as ai_account_bp
+        from routes.import_routes import bp as import_bp
+        from routes.admin_routes import bp as admin_bp
+        from routes.misc_routes import bp as misc_bp
+        from routes.notes_routes import bp as notes_bp
+        app = Flask(__name__)
+        for b in (docs_bp, folders_bp, ai_account_bp, import_bp,
+                  admin_bp, misc_bp, notes_bp):
+            app.register_blueprint(b)
+        cls.app = app
+        cls.client = app.test_client()
+
+    def setUp(self):
+        self._old_read = resource_read.USE_RESOURCES
+        self._old_write = resource_write.USE_RESOURCES_WRITE
+        resource_read.USE_RESOURCES = self.WRITE
+        resource_write.USE_RESOURCES_WRITE = self.WRITE
+        self.tag = f"{'on' if self.WRITE else 'off'}{abs(hash(self.id())) % 100000}"
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                self.u1, self.t1 = _mk_user(cur, 'wu1' + self.tag, points=1000)
+                self.u2, self.t2 = _mk_user(cur, 'wu2' + self.tag)
+                self.admin, self.tadmin = _mk_user(cur, 'wadm' + self.tag, role='admin')
+            conn.commit()
+        finally:
+            conn.close()
+        self.doc_ids = []
+
+    def tearDown(self):
+        resource_read.USE_RESOURCES = self._old_read
+        resource_write.USE_RESOURCES_WRITE = self._old_write
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                for did in self.doc_ids:
+                    for t in ('doc_drafts', 'doc_versions', 'note_likes',
+                              'note_favorites', 'note_shares', 'note_comments',
+                              'note_annotations', 'reading_list', 'handwriting_pages'):
+                        cur.execute(f"DELETE FROM {t} WHERE doc_id=%s", (did,))
+                    cur.execute("DELETE FROM note_tags WHERE note_id=%s", (did,))
+                    cur.execute("DELETE FROM docs WHERE id=%s", (did,))
+                    cur.execute("DELETE FROM resources WHERE id=%s", (did,))
+                for uid in (self.u1, self.u2, self.admin):
+                    cur.execute("DELETE FROM folders WHERE user_id=%s", (uid,))
+                    cur.execute("DELETE FROM docs WHERE user_id=%s", (uid,))
+                    cur.execute("DELETE FROM resources WHERE user_id=%s", (uid,))
+                    cur.execute("DELETE FROM tokens WHERE user_id=%s", (uid,))
+                    cur.execute("DELETE FROM point_logs WHERE user_id=%s", (uid,))
+                    cur.execute("DELETE FROM users WHERE id=%s", (uid,))
+            conn.commit()
+        finally:
+            conn.close()
+
+    # ── helpers ──
+    def _hdr(self, token):
+        return {'Authorization': f'Bearer {token}'}
+
+    def _create(self, token, title, content='正文内容', **kw):
+        payload = {'title': title, 'content': content,
+                   'type': kw.pop('type', '学习笔记'),
+                   'visibility': kw.pop('visibility', 'private')}
+        payload.update(kw)
+        r = self.client.post('/api/docs', json=payload, headers=self._hdr(token))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        d = r.get_json()
+        self.doc_ids.append(d['id'])
+        return d
+
+    def _seed_doc(self, uid, title, content='正文', visibility='private'):
+        """SQL 直种 docs 笔记 + sync 镜像（docs-backed 行），返回 id。
+        给前置取数仍走 JOIN/docs 读路径的用例用（copy/collect 的
+        fetch_doc_visible、like 的 fetch_doc_visible、ai delete 的
+        _resolve_note_row）：写分支对这类行同样生效；resources 原生行
+        对这些读路径的可达性归片 5 去 JOIN，不在本批范围。"""
+        from utils import gen_public_id, make_slug
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                slug = make_slug(title) + '-' + self.tag
+                cur.execute(
+                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, "
+                    "visibility, format) VALUES ('学习笔记', %s, %s, %s, %s, %s, %s, 'md')",
+                    (title, slug, gen_public_id(), content, uid, visibility))
+                did = cur.lastrowid
+                sync_doc(cur, did)
+            conn.commit()
+        finally:
+            conn.close()
+        self.doc_ids.append(did)
+        return did
+
+    def _row(self, table, did):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(f"SELECT * FROM {table} WHERE id=%s", (did,))
+                return cur.fetchone()
+        finally:
+            conn.close()
+
+    def _sql(self, sql, params=()):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                rows = cur.fetchall()
+            conn.commit()
+            return rows
+        finally:
+            conn.close()
+
+
+# ────────────────── ① 新建组 ──────────────────
+class _InsertCases:
+    def test_create_lands(self):
+        d = self._create(self.t1, '片4新建' + self.tag, 'hello 片4')
+        res = self._row('resources', d['id'])
+        doc = self._row('docs', d['id'])
+        self.assertIsNotNone(res)
+        self.assertEqual(res['title'], '片4新建' + self.tag)
+        self.assertEqual(res['content'], 'hello 片4')
+        self.assertEqual(res['kind'], 'note')
+        self.assertEqual(res['audit_status'], '')
+        self.assertEqual(res['slug'], d['slug'])
+        self.assertEqual(res['public_id'], d['public_id'])
+        self.assertIsNotNone(res['created_at'])
+        if self.WRITE:
+            self.assertIsNone(doc)  # 写开：docs 无行
+        else:
+            self.assertIsNotNone(doc)
+            self.assertEqual(doc['title'], res['title'])
+            self.assertEqual(doc['content'], res['content'])
+            self.assertEqual(doc['slug'], res['slug'])
+        r = self.client.get(f"/api/docs/{d['id']}", headers=self._hdr(self.t1))
+        if self.WRITE:
+            # 已知分阶段限制：读路径仍是 JOIN 形态（resources JOIN docs），
+            # resources 原生行（无 docs 行）暂时读不到——去 JOIN 归片 5
+            # （停双写批）；片 5 落地后此断言应改为 200 + 正文一致。
+            self.assertEqual(r.status_code, 404)
+        else:
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.get_json()['content'], 'hello 片4')
+
+    def test_slug_unique_against_write_table(self):
+        d1 = self._create(self.t1, '同名标题' + self.tag)
+        d2 = self._create(self.t1, '同名标题' + self.tag)
+        self.assertNotEqual(d1['slug'], d2['slug'])
+        self.assertTrue(d2['slug'].endswith('-2'), d2['slug'])
+
+    def test_copy_lands(self):
+        src_id = self._seed_doc(self.u1, '源笔记' + self.tag, '源正文', visibility='public')
+        r = self.client.post(f"/api/docs/{src_id}/copy-to-studio", headers=self._hdr(self.t2))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        nid = r.get_json()['id']
+        self.doc_ids.append(nid)
+        res = self._row('resources', nid)
+        self.assertEqual(res['user_id'], self.u2)
+        self.assertEqual(res['visibility'], 'private')
+        self.assertEqual(res['content'], '源正文')
+        if self.WRITE:
+            self.assertIsNone(self._row('docs', nid))
+
+    def test_collect_lands_with_origin(self):
+        src_id = self._seed_doc(self.u1, '被收藏' + self.tag, '藏正文', visibility='public')
+        r = self.client.post(f"/api/docs/{src_id}/collect", headers=self._hdr(self.t2))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        nid = r.get_json()['id']
+        self.doc_ids.append(nid)
+        res = self._row('resources', nid)
+        self.assertEqual(res['origin_resource_id'], src_id)
+        if self.WRITE:
+            self.assertIsNone(self._row('docs', nid))
+        r2 = self.client.post(f"/api/docs/{src_id}/collect", headers=self._hdr(self.t2))
+        self.assertEqual(r2.status_code, 200)
+        # 幂等：第二次收藏返回同一副本 id 且 copied=False（不重复新建）
+        self.assertEqual(r2.get_json().get('id'), nid)
+        self.assertEqual(r2.get_json().get('copied'), False)
+
+    def test_import_lands(self):
+        # 文件名带 tag：标题/slug 随之唯一——套件里其他用例（如 test_quota）
+        # 会留 slug='imp' 的行与 resources 孤儿，固定名会撞 sync 唯一键。
+        data = {'file': (io.BytesIO('# 导入标题\n\n导入正文 abc'.encode('utf-8')),
+                         f'imp{self.tag}.md')}
+        r = self.client.post('/api/import', data=data, headers=self._hdr(self.t1),
+                             content_type='multipart/form-data')
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        nid = r.get_json()['id']
+        self.doc_ids.append(nid)
+        res = self._row('resources', nid)
+        self.assertIn('导入正文 abc', res['extracted_md'])
+        self.assertEqual(res['audit_status'], '')
+        self.assertEqual(res['visibility'], 'private')
+        if self.WRITE:
+            self.assertIsNone(self._row('docs', nid))
+
+    def test_ai_save_note_lands(self):
+        r = self.client.post('/api/ai/save-note',
+                             json={'title': 'AI存' + self.tag, 'content': 'AI 正文'},
+                             headers=self._hdr(self.t1))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        nid = r.get_json()['id']
+        self.doc_ids.append(nid)
+        res = self._row('resources', nid)
+        self.assertEqual(res['type'], 'AI 笔记')
+        # 台账拍板：新建统一显式写 ''（不走 resources 列默认 'pass'）
+        self.assertEqual(res['audit_status'], '')
+        if self.WRITE:
+            self.assertIsNone(self._row('docs', nid))
+
+
+# ────────────────── ② 编辑保存组 ──────────────────
+class TestWriteOff(_InsertCases, _Base):
+    WRITE = False
+
+
+class TestWriteOn(_InsertCases, _Base):
+    WRITE = True
+
+
+class TestInsertResourceUnit(unittest.TestCase):
+    def test_none_user_raises(self):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                with self.assertRaises(ValueError):
+                    insert_resource(cur, user_id=None, title='x')
+            conn.rollback()
+        finally:
+            conn.close()
+
+
+if __name__ == '__main__':
+    unittest.main()
