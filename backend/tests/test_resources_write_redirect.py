@@ -342,11 +342,90 @@ class _MoveCases:
 
 
 # ────────────────── ④ 管理组 ──────────────────
-class TestWriteOff(_InsertCases, _UpdateCases, _MoveCases, _Base):
+class _AdminCases:
+    def _seed_pending(self, did):
+        self._sql("UPDATE docs SET audit_status='pending' WHERE id=%s", (did,))
+        self._sql("UPDATE resources SET audit_status='pending' WHERE id=%s", (did,))
+
+    def test_admin_unpublish(self):
+        d = self._create(self.t1, '待下架' + self.tag, '公开正文', visibility='public')
+        r = self.client.post(f"/api/admin/docs/{d['id']}/unpublish",
+                             headers=self._hdr(self.tadmin))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(self._row('resources', d['id'])['visibility'], 'private')
+        if self.WRITE:
+            self.assertIsNone(self._row('docs', d['id']))
+        else:
+            self.assertEqual(self._row('docs', d['id'])['visibility'], 'private')
+
+    def test_admin_approve_reject(self):
+        d = self._create(self.t1, '待审' + self.tag, '正文', visibility='public')
+        self._seed_pending(d['id'])
+        r = self.client.post(f"/api/admin/audits/{d['id']}/approve",
+                             headers=self._hdr(self.tadmin))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(self._row('resources', d['id'])['audit_status'], 'approved')
+        r = self.client.post(f"/api/admin/audits/{d['id']}/reject",
+                             json={'reason': '测试驳回'}, headers=self._hdr(self.tadmin))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        res = self._row('resources', d['id'])
+        self.assertEqual(res['audit_status'], 'blocked')
+        self.assertEqual(res['visibility'], 'private')
+
+    def test_admin_delete_doc(self):
+        d = self._create(self.t1, '管理删' + self.tag, '正文')
+        r = self.client.delete(f"/api/admin/docs/{d['id']}",
+                               headers=self._hdr(self.tadmin))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        res = self._row('resources', d['id'])
+        self.assertIsNotNone(res['deleted_at'])
+        if self.WRITE:
+            self.assertIsNone(self._row('docs', d['id']))  # 本就无 docs 行
+        else:
+            self.assertIsNone(self._row('docs', d['id']))  # docs 模式硬删
+
+    def test_admin_delete_user_soft_deletes_notes(self):
+        victim, vtok = None, None
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                victim, vtok = _mk_user(cur, 'wvic' + self.tag)
+            conn.commit()
+        finally:
+            conn.close()
+        d = self._create(vtok, '受害者笔记' + self.tag, '正文')
+        r = self.client.delete(f"/api/admin/users/{victim}",
+                               headers=self._hdr(self.tadmin))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertIsNone(self._row('users', victim))
+        res = self._row('resources', d['id'])
+        self.assertIsNotNone(res)
+        self.assertIsNotNone(res['deleted_at'])
+        self._sql("DELETE FROM tokens WHERE user_id=%s", (victim,))
+
+    def test_admin_delete_comment_count(self):
+        d = self._create(self.t1, '评论计数' + self.tag, '正文')
+        self._sql("UPDATE docs SET comments_count=1 WHERE id=%s", (d['id'],))
+        self._sql("UPDATE resources SET comments_count=1 WHERE id=%s", (d['id'],))
+        rows = self._sql(
+            "INSERT INTO note_comments (doc_id, user_id, content) VALUES (%s, %s, 'hi')",
+            (d['id'], self.u2))
+        cid = self._sql("SELECT id FROM note_comments WHERE doc_id=%s", (d['id'],))[0]['id']
+        r = self.client.delete(f"/api/admin/comments/{cid}",
+                               headers=self._hdr(self.tadmin))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        if self.WRITE:
+            self.assertEqual(self._row('resources', d['id'])['comments_count'], 0)
+        else:
+            self.assertEqual(self._row('docs', d['id'])['comments_count'], 0)
+
+
+# ────────────────── ⑤ 删除组 ──────────────────
+class TestWriteOff(_InsertCases, _UpdateCases, _MoveCases, _AdminCases, _Base):
     WRITE = False
 
 
-class TestWriteOn(_InsertCases, _UpdateCases, _MoveCases, _Base):
+class TestWriteOn(_InsertCases, _UpdateCases, _MoveCases, _AdminCases, _Base):
     WRITE = True
 
 
