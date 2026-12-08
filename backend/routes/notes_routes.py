@@ -1,6 +1,13 @@
 # -*- coding: utf-8 -*-
 """笔记互动：互动状态 / 点赞 / 评分 / 收藏 / 转发 / 评论 / 下载 / 阅读时长"""
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, send_file
+import io
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
 import pymysql
 from pymysql.cursors import DictCursor
 
@@ -10,6 +17,19 @@ from shared import fetch_doc_visible
 from utils import bump_doc_count, grant_points, daily_points, notify
 
 bp = Blueprint('notes', __name__)
+
+# 导出 docx/pdf（对账第 25 步切片 3）：docx 走 pandoc，pdf 走
+# pandoc→docx→soffice；只做「仅文章」一档，手写块/打印分栏不在本片。
+_EXPORT_FORMATS = {
+    'docx': ('application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx'),
+    'pdf': ('application/pdf', '.pdf'),
+}
+_EXPORT_CONVERT_TIMEOUT = 120
+# 全局转码锁：soffice 单次峰值约 220MB，串行防 1.9GB 生产机并发 OOM
+#（preview_routes 同款做法）。
+_export_lock = threading.Lock()
+# 文件名非法字符：与 Flutter export_note.dart 同款口径（含全角版）。
+_EXPORT_BAD_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f：？＂＊／＼＜＞｜]')
 
 # ═══════════════ 笔记互动（点赞/收藏/转发/评论/下载/阅读） ═══════════════
 
@@ -370,20 +390,9 @@ def note_download(doc_id, user=None):
     if err:
         return err
     user = get_current_user()
-    is_author = user and row.get('user_id') and row['user_id'] == user['id']
-    if row.get('downloadable') == 0 and not is_author:
-        return jsonify({'error': '作者未开放下载'}), 403
-    if (row.get('preview_only') or (row.get('price') or 0) > 0) and not is_author:
-        conn = get_conn()
-        try:
-            with conn.cursor() as cur:
-                cur.execute("SELECT id FROM purchased_docs WHERE user_id=%s AND doc_id=%s", (user['id'] if user else 0, doc_id))
-                bought = cur.fetchone()
-        finally:
-            conn.close()
-        if not bought:
-            price = row.get('price') or 0
-            return jsonify({'error': f'仅预览，需 {price} 知屿币购买后下载'}), 402
+    denied = _check_download_allowed(row, user)
+    if denied:
+        return denied
     conn = get_conn()
     try:
         bump_doc_count(conn, doc_id, 'downloads_count', 1)
@@ -391,6 +400,119 @@ def note_download(doc_id, user=None):
     finally:
         conn.close()
     return jsonify({'success': True, 'title': row['title'], 'content': row.get('content', '')})
+
+
+def _check_download_allowed(row, user):
+    """下载权限/购买校验（/download 与 /export 共用）：通过返回 None，
+    不通过返回错误响应（原话，不自己编文案）。"""
+    is_author = user and row.get('user_id') and row['user_id'] == user['id']
+    if row.get('downloadable') == 0 and not is_author:
+        return jsonify({'error': '作者未开放下载'}), 403
+    if (row.get('preview_only') or (row.get('price') or 0) > 0) and not is_author:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM purchased_docs WHERE user_id=%s AND doc_id=%s", (user['id'] if user else 0, row['id']))
+                bought = cur.fetchone()
+        finally:
+            conn.close()
+        if not bought:
+            price = row.get('price') or 0
+            return jsonify({'error': f'仅预览，需 {price} 知屿币购买后下载'}), 402
+    return None
+
+
+def _export_filename(title, ext):
+    """标题 → 安全的下载文件名：去非法字符、过长截断、空标题兜底
+    「未命名笔记」（与 Flutter export_note.dart 同款口径）。"""
+    clean = _EXPORT_BAD_CHARS.sub('', title or '').strip()
+    if len(clean) > 50:
+        clean = clean[:50].strip()
+    clean = re.sub(r'[. ]+$', '', clean)
+    if not clean:
+        clean = '未命名笔记'
+    return clean + ext
+
+
+def _convert_markdown(content, fmt):
+    """Markdown → docx/pdf 字节。返回 (bytes, None) 或 (None, 错误信息)。
+    docx：pandoc 直转；pdf：pandoc→docx→soffice→pdf（soffice 不能直接
+    吃 md，需中间格式）。临时文件用完即清，不落永久文件。"""
+    pandoc = os.environ.get('PANDOC_BIN') or shutil.which('pandoc')
+    if not pandoc:
+        return None, '服务器未安装 pandoc，暂不支持导出'
+    tmpdir = tempfile.mkdtemp(prefix='zhiyu-export-')
+    try:
+        md_path = os.path.join(tmpdir, 'note.md')
+        with open(md_path, 'w', encoding='utf-8') as f:
+            f.write(content)
+        docx_path = os.path.join(tmpdir, 'note.docx')
+        try:
+            p = subprocess.run(
+                [pandoc, '-f', 'markdown', '-t', 'docx', '-o', docx_path, md_path],
+                capture_output=True, text=True, timeout=_EXPORT_CONVERT_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return None, '转换超时，请稍后重试'
+        if p.returncode != 0 or not os.path.isfile(docx_path):
+            detail = (p.stderr or p.stdout or '').strip()
+            return None, '转换失败：' + (detail[-300:] if detail else 'pandoc 未生成文件')
+        if fmt == 'docx':
+            with open(docx_path, 'rb') as f:
+                return f.read(), None
+        soffice = os.environ.get('SOFFICE_BIN') or shutil.which('soffice')
+        if not soffice:
+            return None, '服务器未安装 LibreOffice，暂不支持导出 PDF'
+        with _export_lock:
+            try:
+                p = subprocess.run(
+                    [soffice, '--headless', '--norestore',
+                     '-env:UserInstallation=file://' + os.path.join(tmpdir, 'profile'),
+                     '--convert-to', 'pdf', '--outdir', tmpdir, docx_path],
+                    capture_output=True, text=True, timeout=_EXPORT_CONVERT_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                return None, '转换超时，请稍后重试'
+        pdf_path = os.path.join(tmpdir, 'note.pdf')
+        if p.returncode != 0 or not os.path.isfile(pdf_path):
+            detail = (p.stderr or p.stdout or '').strip()
+            return None, '转换失败：' + (detail[-300:] if detail else 'soffice 未生成文件')
+        with open(pdf_path, 'rb') as f:
+            return f.read(), None
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+@bp.route('/api/notes/<int:doc_id>/export', methods=['POST'])
+@require_login
+def note_export(doc_id, user=None):
+    """导出 docx/pdf（对账第 25 步切片 3）：权限/购买校验复用 /download；
+    仅文章一档；转换失败原样透传；下载计数只在转换成功后 +1。"""
+    fmt = (request.args.get('format') or '').strip().lower()
+    if fmt not in _EXPORT_FORMATS:
+        return jsonify({'error': 'format 参数须为 docx 或 pdf'}), 400
+    row, err = fetch_doc_visible(doc_id=doc_id)
+    if err:
+        return err
+    user = get_current_user()
+    denied = _check_download_allowed(row, user)
+    if denied:
+        return denied
+    content = row.get('content') or ''
+    if not content.strip():
+        return jsonify({'error': '笔记正文为空，无法导出'}), 400
+    data, conv_err = _convert_markdown(content, fmt)
+    if conv_err:
+        status = 503 if '未安装' in conv_err else 502
+        return jsonify({'error': conv_err}), status
+    mime, ext = _EXPORT_FORMATS[fmt]
+    conn = get_conn()
+    try:
+        bump_doc_count(conn, doc_id, 'downloads_count', 1)
+        conn.commit()
+    finally:
+        conn.close()
+    return send_file(
+        io.BytesIO(data), mimetype=mime, as_attachment=True,
+        download_name=_export_filename(row.get('title') or '', ext))
 
 @bp.route('/api/notes/<int:doc_id>/read', methods=['POST'])
 @require_login
