@@ -42,19 +42,6 @@
     </div>
     <template v-else>
     <section class="dg-sec">
-      <h2 class="dg-h">今日一问</h2>
-      <div v-if="dailyQ" class="dg-card dg-q" @click="go('/zhiyu/daily')">
-        <span class="dg-q-mark">问</span>
-        <div class="dg-q-body">
-          <p class="dg-q-title">{{ dailyQ.title }}</p>
-          <p class="dg-meta">{{ dailyQDesc }}</p>
-        </div>
-        <span class="dg-q-btn">去回答 →</span>
-      </div>
-      <p v-else class="dg-empty">今天还没有一问</p>
-    </section>
-
-    <section class="dg-sec">
       <h2 class="dg-h">继续阅读</h2>
       <div v-if="lastRead" class="dg-card dg-read" @click="openDoc(lastRead)">
         <span class="dg-read-ic"><AppIcon name="doc" /></span>
@@ -107,7 +94,6 @@ const stats = ref({ due: 0, done_today: 0, streak: 0, reviewed_total: 0 })
 const loading = ref(true)
 const loadError = ref(false)
 const readingList = ref([])
-const dailyQ = ref(null)
 const myNotes = ref([])
 const searchText = ref('')
 
@@ -145,11 +131,6 @@ const lastReadSub = computed(() => {
   if (!r) return ''
   const t = fmtDateTime(r.updated_at || r.read_at)
   return t ? `上次读到这里 · ${t}` : '上次读到这里'
-})
-const dailyQDesc = computed(() => {
-  if (!dailyQ.value) return ''
-  return dailyQ.value.description || dailyQ.value.desc
-    || `${dailyQ.value.answer_count || 0} 人已回答`
 })
 const recentUpdates = computed(() => {
   // P1'-12：最近更新排除已在“继续阅读”里的那一篇，别让同一标题上下重复出现
@@ -204,10 +185,6 @@ async function loadAll() {
     const r = await api.get('/docs', { params: { scope: 'mine' } })
     myNotes.value = r.data || []
   } catch (e) { failed = true }
-  try {
-    const r = await api.get('/daily/today')
-    dailyQ.value = r.data?.question || null
-  } catch (e) { dailyQ.value = null; failed = true }
   loadError.value = failed
   loading.value = false
 }
@@ -302,28 +279,8 @@ onMounted(loadAll)
   border-radius: 0; background: transparent; padding: 20px 2px; cursor: pointer;
   box-shadow: none;
 }
-.dg-card:hover .dg-q-title, .dg-card:hover .dg-row-title { color: var(--brand-1); }
-.dg-q { display: flex; align-items: center; gap: 18px; }
-/* 今日一问徽章：细线圆圈 + 衬线“问”字，不再是琥珀实心圆 */
-.dg-q-mark {
-  width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--brand-1) 55%, transparent);
-  background: transparent; color: var(--brand-1);
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: var(--fs-xxl); font-weight: 700;
-  font-family: var(--font-display);
-}
-.dg-q-body { flex: 1; min-width: 0; }
-.dg-q-title {
-  margin: 0 0 6px; font-size: 19px; font-weight: 700; color: var(--text1);
-  font-family: var(--font-display);
-}
+.dg-card:hover .dg-row-title { color: var(--brand-1); }
 .dg-meta { margin: 0; font-size: 13.5px; color: var(--text2); }
-.dg-q-btn {
-  flex-shrink: 0; padding: 0; border-radius: 0;
-  background: transparent; color: var(--brand-1);
-  font-size: 14.5px; font-weight: 600; white-space: nowrap;
-}
 .dg-read { display: flex; align-items: center; gap: var(--sp-4); }
 .dg-read-ic { color: var(--brand-1); display: inline-flex; flex-shrink: 0; }
 .dg-read-ic .app-ic { width: 22px; height: 22px; }
@@ -390,8 +347,5 @@ onMounted(loadAll)
   .dg-date { font-size: 30px; }
   .dg-head-right { width: 100%; padding-top: 0; }
   .dg-search { flex: 1; width: auto; }
-  .dg-q { flex-wrap: wrap; }
-  .dg-q-body { flex: 1 1 calc(100% - 72px); }
-  .dg-q-btn { margin: 14px 0 0 70px; }
 }
 </style>

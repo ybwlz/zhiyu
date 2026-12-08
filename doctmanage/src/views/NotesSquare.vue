@@ -169,19 +169,8 @@
 
     <div v-else class="feed">
       <template v-for="item in feedItems" :key="item.key">
-        <!-- 今日一问插卡：每 6 条动态后出现一次 -->
-        <article v-if="item.kind === 'q'" class="q-card" @click="goDaily">
-          <span class="q-mark">问</span>
-          <div class="q-body">
-            <div class="q-label">今日一问</div>
-            <h3 class="q-title">{{ item.q.title }}</h3>
-            <div class="q-meta">{{ item.q.answer_count || 0 }} 个回答 · {{ item.q.qdate }}</div>
-          </div>
-          <span class="q-go">去回答 <AppIcon name="pen" /></span>
-        </article>
-
         <!-- 动态卡片 -->
-        <article v-else class="feed-row">
+        <article class="feed-row">
           <div class="row-avatar-wrap" @click="goUser(item.n.author_public_id || item.n.user_id)">
             <img v-if="avatarOk(item.n.author_avatar)" class="row-avatar" :src="item.n.author_avatar" alt="" @error="markAvatarBroken(item.n.author_avatar)" />
             <span v-else class="row-avatar row-avatar-ph">{{ (item.n.author_nickname || item.n.author_username || '?').slice(0, 1) }}</span>
@@ -299,7 +288,6 @@ export default {
       expandedIds: new Set(), // 已展开全文的笔记 id
       brokenAvatars: new Set(), // 加载失败的头像 URL：失败即改显示首字，不留破图
       me: null,
-      dailyQ: null,
       // 发布框
       composerOpen: false,
       draftTitle: '', draftContent: '', draftType: '', draftVisibility: 'public',
@@ -372,14 +360,10 @@ export default {
       const sum = (k) => src.reduce((a, d) => a + (Number(d[k]) || 0), 0)
       return { notes: src.length, likes: sum('likes_count'), comments: sum('comments_count'), downloads: sum('downloads_count') }
     },
-    // 信息流：每 6 条动态后插一张今日一问卡
     feedItems() {
       const items = []
       this.visibleNotes.forEach((n, i) => {
         items.push({ kind: 'note', key: 'n-' + n.id, n })
-        if (this.dailyQ && (i + 1) % 6 === 0) {
-          items.push({ kind: 'q', key: 'q-' + (i + 1), q: this.dailyQ })
-        }
       })
       return items
     },
@@ -431,12 +415,6 @@ export default {
           this.allTypes = [...new Set(this.railNotes.map((n) => n.type).filter(Boolean))]
         }
       } catch (e) { /* 忽略：右栏拉不到时用信息流数据兜底 */ }
-    },
-    async loadDaily() {
-      try {
-        const res = await api.get('/daily/today')
-        this.dailyQ = res.data?.question || null
-      } catch (e) { this.dailyQ = null }
     },
     loadMe() {
       try { this.me = JSON.parse(localStorage.getItem('kb_user') || 'null') } catch { this.me = null }
@@ -609,7 +587,6 @@ export default {
     openNoteComment(id) { this.$router.push('/zhiyu/notes/' + id + '?from=notes&focus=comment') },
     goUser(uid) { if (uid) this.$router.push('/zhiyu/user/' + uid) },
     goRankings() { this.$router.push('/zhiyu/rankings') },
-    goDaily() { this.$router.push('/zhiyu/daily') },
     showMore() { this.visibleCount += this.PAGE_STEP; this.setupObserver() },
     // 无限滚动：滑到底自动加载更多（替代手动翻页按钮）
     setupObserver() {
@@ -688,7 +665,6 @@ export default {
     if (sq) { this.search = String(sq) }
     this.load()
     this.loadRail()
-    this.loadDaily()
     this.loadFollowing()
   },
   beforeUnmount() {
@@ -1159,54 +1135,6 @@ export default {
 .fa-btn:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); color: var(--brand-1); }
 .fa-btn.on { color: var(--brand-1); font-weight: 600; }
 
-/* ── 今日一问插卡 ── */
-.q-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 18px 14px;
-  margin: 14px 0;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--card-bg);
-  cursor: pointer;
-}
-.q-mark {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border: 1.5px solid var(--brand-1);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display);
-  font-size: var(--fs-xl);
-  font-weight: 700;
-  color: var(--brand-1);
-}
-.q-body { flex: 1; min-width: 0; }
-.q-label { font-size: 11.5px; color: var(--brand-1); letter-spacing: .08em; margin-bottom: 2px; }
-.q-title {
-  font-family: var(--font-display);
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  color: var(--text1);
-  margin: 0 0 2px;
-  line-height: 1.5;
-}
-.q-meta { font-size: var(--fs-sm); color: var(--text2); }
-.q-go {
-  flex-shrink: 0;
-  font-size: 12.5px;
-  color: var(--brand-1);
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  white-space: nowrap;
-}
-.q-go .app-ic { width: 13px; height: 13px; }
-
 .more-sentinel { height: 1px; }
 .feed-end { text-align: center; color: var(--text2); font-size: var(--fs-sm); padding: var(--sp-6) 0 var(--sp-2); }
 
@@ -1271,8 +1199,5 @@ export default {
   .row-title { font-size: 17px; }
   .row-imgs.single img { max-height: 300px; }
   .row-imgs:not(.single) img { height: 120px; }
-  .q-card { padding: 14px var(--sp-3); gap: 10px; }
-  .q-mark { width: 34px; height: 34px; font-size: 17px; }
-  .q-go { display: none; }
 }
 </style>

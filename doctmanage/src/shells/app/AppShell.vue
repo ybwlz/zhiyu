@@ -2,7 +2,7 @@
      按方案一（每日简报参考图）：240px 平铺左侧栏，9 项导航，无分组、
      无页脚链接、无版本号——左下角是设置入口（进整页设置）。
      导航 IA 见 docs/ia-nav-unified.md（P1-25 定稿，四端统一：首页/阅览室/笔记广场/
-     书房/每日一问/知屿话题/消息/收藏/我；管理后台、设置、商城、动态收进「我」枢纽）。
+     书房/知屿话题/消息/收藏/我；管理后台、设置、商城、动态收进「我」枢纽）。
      新建笔记不在侧栏：书房页头右上角有唯一的「+ 新建笔记」入口，
      点开即空白编辑器（/zhiyu/edit），文件夹在写完之后再定。
      复习走简报底部的待复习条；修改记录 / 商城 / 设置 / 管理后台收进「我的」。 -->
@@ -85,7 +85,6 @@ const items = computed(() => [
   { icon: 'book-open', label: '阅览室', to: '/zhiyu/docs' },
   { icon: 'globe', label: '笔记广场', to: '/zhiyu/notes' },
   { icon: 'book', label: '书房', to: '/zhiyu/admin' },
-  { icon: 'help', label: '每日一问', to: '/zhiyu/daily' },
   { icon: 'hash', label: '知屿话题', to: '/zhiyu/topics' },
   { icon: 'mail', label: '消息', to: '/zhiyu/messages' },
   { icon: 'star', label: '收藏', to: '/zhiyu/user/favorites' },

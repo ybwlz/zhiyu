@@ -86,17 +86,6 @@ def _seed_all():
                 "INSERT INTO topic_comments (post_id, user_id, content) VALUES (%s, %s, '乙的话题评论')",
                 (topic_id, uid_b))
             cur.execute(
-                "INSERT INTO daily_questions (qdate, title, body, created_by) VALUES ('2031-06-15', '头像测试问题', '', %s)",
-                (uid_a,))
-            qid = cur.lastrowid
-            cur.execute(
-                "INSERT INTO question_answers (question_id, user_id, content) VALUES (%s, %s, '甲的回答')",
-                (qid, uid_a))
-            ans_id = cur.lastrowid
-            cur.execute(
-                "INSERT INTO question_replies (answer_id, user_id, content) VALUES (%s, %s, '乙的回复')",
-                (ans_id, uid_b))
-            cur.execute(
                 "INSERT INTO chat_groups (name, owner_id) VALUES ('头像测试群', %s)", (uid_a,))
             gid = cur.lastrowid
             for uid in (uid_a, uid_b):
@@ -115,7 +104,7 @@ def _seed_all():
         'suffix': suffix, 'uid_a': uid_a, 'uid_b': uid_b, 'uid_c': uid_c,
         'tok_a': tok_a, 'tok_b': tok_b, 'doc_a': doc_a, 'doc_c': doc_c,
         'cmt_b': cmt_b, 'cmt_reply': cmt_reply, 'topic_id': topic_id,
-        'qid': qid, 'ans_id': ans_id, 'gid': gid,
+        'gid': gid,
     }
 
 
@@ -133,9 +122,6 @@ def _cleanup_all(seed):
                 ('friendships', 'user_id', seed['uid_b']),
                 ('topic_comments', 'post_id', seed['topic_id']),
                 ('topic_posts', 'id', seed['topic_id']),
-                ('question_replies', 'answer_id', seed['ans_id']),
-                ('question_answers', 'question_id', seed['qid']),
-                ('daily_questions', 'id', seed['qid']),
                 ('group_messages', 'group_id', seed['gid']),
                 ('chat_group_members', 'group_id', seed['gid']),
                 ('chat_groups', 'id', seed['gid']),
@@ -228,18 +214,6 @@ class AvatarIndexTest(unittest.TestCase):
         post = self._get(f"/api/topics/{self.seed['topic_id']}")['post']
         self.assertEqual(post['author_avatar_index'], 3)
         self.assertIsNone(post['comments'][0]['author_avatar_index'])
-
-    def test_daily(self):
-        """每日一问回答/回复"""
-        q = self._get('/api/daily/today')['question']
-        ans = next(a for a in q['answers'] if a['id'] == self.seed['ans_id'])
-        self.assertEqual(ans['author_avatar_index'], 3)
-        reps = self._get(f"/api/daily/answers/{self.seed['ans_id']}/replies")
-        self.assertIsNone(reps['items'][0]['author_avatar_index'])
-        # quiz_history 的同一份回答查询（/api/daily/<qid>）
-        q2 = self._get(f"/api/daily/{self.seed['qid']}")['question']
-        ans2 = next(a for a in q2['answers'] if a['id'] == self.seed['ans_id'])
-        self.assertEqual(ans2['author_avatar_index'], 3)
 
     def test_group_members_and_messages(self):
         """群成员列表 + 群消息（发送者字段 sender_avatar_index）"""

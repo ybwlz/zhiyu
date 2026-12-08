@@ -334,7 +334,7 @@ onBeforeUnmount(() => {
 // ── 导航按「层」切换，不按登录态 ──
 // 官网层顶栏只留招呼新访客的入口（首页/功能/下载/使用引导/联系我们），
 // 更新日志不在顶栏，入口在官网页脚与联系页侧栏；
-// 应用层顶栏只留应用入口（工作台/阅览室/笔记广场/每日一问/知屿话题/书房/我的），
+// 应用层顶栏只留应用入口（工作台/阅览室/笔记广场/知屿话题/书房/我的），
 // 修改记录不在顶栏，入口在工作台卡片里（/zhiyu/activity 路由本身保留）。
 // 见 docs/移动端与官网分层设计.md §1.2
 const isSiteLayer = computed(() => isSitePath(route.path))
@@ -378,7 +378,6 @@ const appLinks = [
   { to: '/zhiyu/learn', label: '工作台' },
   { to: '/zhiyu/docs', label: '阅览室' },
   { to: '/zhiyu/notes', label: '笔记广场' },
-  { to: '/zhiyu/daily', label: '每日一问' },
   { to: '/zhiyu/topics', label: '知屿话题' },
   { to: '/zhiyu/admin', label: '书房' },
 ]
