@@ -137,6 +137,9 @@ def paper_info(doc_id):
         'source_ext': ext,
         'pages': len(sizes),
         'page_sizes': sizes,
+        # 归属：客户端据此决定给不给「在这一页写」（写走 /api/inks，
+        # 本就只认作者；这里只是让界面先藏掉，免得点进去才吃 403）。
+        'user_id': doc.get('user_id'),
     })
 
 

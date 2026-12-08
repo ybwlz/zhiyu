@@ -131,6 +131,7 @@ class PaperRoutesTest(unittest.TestCase):
         self.assertEqual(data['source_ext'], 'pdf')
         self.assertEqual(data['page_sizes'][0], [595.0, 842.0])
         self.assertEqual(data['page_sizes'][1], [420.0, 595.0])
+        self.assertEqual(data['user_id'], self.seed['uid_a'])
 
     def test_page_png_and_cache(self):
         for page in (1, 2):
