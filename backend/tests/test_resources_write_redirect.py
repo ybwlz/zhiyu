@@ -252,11 +252,72 @@ class _InsertCases:
 
 
 # ────────────────── ② 编辑保存组 ──────────────────
-class TestWriteOff(_InsertCases, _Base):
+class _UpdateCases:
+    def test_edit_save_and_version(self):
+        d = self._create(self.t1, '待编辑' + self.tag, '第一版正文')
+        r = self.client.put(f"/api/docs/{d['id']}",
+                            json={'title': '已编辑' + self.tag, 'content': '第二版正文',
+                                  'type': '学习笔记', 'version': 1},
+                            headers=self._hdr(self.t1))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()['version'], 2)
+        res = self._row('resources', d['id'])
+        self.assertEqual(res['content'], '第二版正文')
+        self.assertEqual(res['title'], '已编辑' + self.tag)
+        self.assertEqual(res['version'], 2)
+        # doc_versions 备份的是改前正文（备份源按写模式取表，两边都须对）
+        rows = self._sql("SELECT content FROM doc_versions WHERE doc_id=%s", (d['id'],))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['content'], '第一版正文')
+        if self.WRITE:
+            self.assertIsNone(self._row('docs', d['id']))
+
+    def test_edit_conflict_409(self):
+        d = self._create(self.t1, '冲突' + self.tag, 'v1')
+        r = self.client.put(f"/api/docs/{d['id']}",
+                            json={'title': '冲突' + self.tag, 'content': 'v2',
+                                  'type': '学习笔记', 'version': 99},
+                            headers=self._hdr(self.t1))
+        self.assertEqual(r.status_code, 409, r.get_data(as_text=True))
+        self.assertEqual(r.get_json().get('error'), 'version_conflict')
+        self.assertEqual(self._row('resources', d['id'])['content'], 'v1')
+
+    def test_edit_same_title_slug_parity(self):
+        # 基线实测语义（双模式必须一致）：同名保存时 ensure_unique_slug 会
+        # 数到笔记自己那一行，slug 顺延为 <base>-2——这是现状行为，本批
+        # 只保证写开关开/关两边完全一致，不改这个既有语义。
+        d = self._create(self.t1, '同名保存' + self.tag, 'v1')
+        r = self.client.put(f"/api/docs/{d['id']}",
+                            json={'title': '同名保存' + self.tag, 'content': 'v2',
+                                  'type': '学习笔记'},
+                            headers=self._hdr(self.t1))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()['slug'], d['slug'] + '-2')
+        self.assertEqual(self._row('resources', d['id'])['slug'], d['slug'] + '-2')
+
+    def test_edit_cover_folder_hide(self):
+        f = self.client.post('/api/folders', json={'name': '夹' + self.tag},
+                             headers=self._hdr(self.t1))
+        fid = f.get_json()['id']
+        d = self._create(self.t1, '封面' + self.tag, 'v1')
+        r = self.client.put(f"/api/docs/{d['id']}",
+                            json={'title': '封面' + self.tag, 'content': 'v1',
+                                  'type': '学习笔记', 'cover': '/uploads/c.png',
+                                  'folder_id': fid, 'hide_annotations': 1},
+                            headers=self._hdr(self.t1))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        res = self._row('resources', d['id'])
+        self.assertEqual(res['cover'], '/uploads/c.png')
+        self.assertEqual(res['folder_id'], fid)
+        self.assertEqual(res['hide_annotations'], 1)
+
+
+# ────────────────── ③ 移动组 ──────────────────
+class TestWriteOff(_InsertCases, _UpdateCases, _Base):
     WRITE = False
 
 
-class TestWriteOn(_InsertCases, _Base):
+class TestWriteOn(_InsertCases, _UpdateCases, _Base):
     WRITE = True
 
 

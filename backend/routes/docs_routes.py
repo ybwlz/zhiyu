@@ -587,9 +587,12 @@ def update_doc(doc_id: int, user=None):
                     if req_version != doc['version']:
                         return jsonify({'error': 'version_conflict', 'version': doc['version']}), 409
                 base_slug = make_slug(title_val)
-                slug_val = ensure_unique_slug(conn, base_slug)
-                # 修改前备份旧版本到 doc_versions（改错可回滚）
-                cur.execute("INSERT INTO doc_versions (doc_id, title, content) SELECT id, title, content FROM docs WHERE id=%s", (doc_id,))
+                slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
+                # 修改前备份旧版本到 doc_versions（改错可回滚）；写重定向时备份源改 resources（A1 正文落点）
+                if use_resources_write():
+                    cur.execute("INSERT INTO doc_versions (doc_id, title, content) SELECT id, title, content FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("INSERT INTO doc_versions (doc_id, title, content) SELECT id, title, content FROM docs WHERE id=%s", (doc_id,))
                 dl = data.get('downloadable')
                 price = data.get('price')
                 pv = data.get('preview_only')
@@ -616,33 +619,62 @@ def update_doc(doc_id: int, user=None):
                             return jsonify({'error': 'forbidden'}), 403
                         folder_id_val = fid
                 if visibility in ('public', 'private'):
-                    cur.execute(
-                        "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, visibility=%s, audit_status=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
-                        (type_val, title_val, slug_val, content_val, visibility, audit_status,
-                         1 if dl is None else (1 if dl else 0),
-                         new_price,
-                         1 if pv else 0, datetime.now(), doc_id)
-                    )
+                    if use_resources_write():
+                        cur.execute(
+                            "UPDATE resources SET type=%s, title=%s, slug=%s, content=%s, visibility=%s, audit_status=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s AND deleted_at IS NULL",
+                            (type_val, title_val, slug_val, content_val, visibility, audit_status,
+                             1 if dl is None else (1 if dl else 0),
+                             new_price,
+                             1 if pv else 0, datetime.now(), doc_id)
+                        )
+                    else:
+                        cur.execute(
+                            "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, visibility=%s, audit_status=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
+                            (type_val, title_val, slug_val, content_val, visibility, audit_status,
+                             1 if dl is None else (1 if dl else 0),
+                             new_price,
+                             1 if pv else 0, datetime.now(), doc_id)
+                        )
                 else:
-                    cur.execute(
-                        "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
-                        (type_val, title_val, slug_val, content_val,
-                         1 if dl is None else (1 if dl else 0),
-                         new_price,
-                         1 if pv else 0, datetime.now(), doc_id)
-                    )
+                    if use_resources_write():
+                        cur.execute(
+                            "UPDATE resources SET type=%s, title=%s, slug=%s, content=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s AND deleted_at IS NULL",
+                            (type_val, title_val, slug_val, content_val,
+                             1 if dl is None else (1 if dl else 0),
+                             new_price,
+                             1 if pv else 0, datetime.now(), doc_id)
+                        )
+                    else:
+                        cur.execute(
+                            "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
+                            (type_val, title_val, slug_val, content_val,
+                             1 if dl is None else (1 if dl else 0),
+                             new_price,
+                             1 if pv else 0, datetime.now(), doc_id)
+                        )
                 # 封面：只有编辑器显式传了才改（空字符串=清除），不传则保留原封面
                 if cover_val is not None:
-                    cur.execute("UPDATE docs SET cover=%s WHERE id=%s", (cover_val or None, doc_id))
+                    if use_resources_write():
+                        cur.execute("UPDATE resources SET cover=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (cover_val or None, doc_id))
+                    else:
+                        cur.execute("UPDATE docs SET cover=%s WHERE id=%s", (cover_val or None, doc_id))
                 # 文件夹：同上，只有显式带了 folder_id 才改
                 if move_folder:
-                    cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id_val, doc_id))
+                    if use_resources_write():
+                        cur.execute("UPDATE resources SET folder_id=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (folder_id_val, doc_id))
+                    else:
+                        cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id_val, doc_id))
                 # 分歧 #9 防线 2：只有请求里显式带了 hide_annotations 才改
                 # （不带=不动；与 folder_id/cover 同一口径）。
                 if 'hide_annotations' in data:
-                    cur.execute("UPDATE docs SET hide_annotations=%s WHERE id=%s",
-                                (_as_flag(data.get('hide_annotations')), doc_id))
-                sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
+                    if use_resources_write():
+                        cur.execute("UPDATE resources SET hide_annotations=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL",
+                                    (_as_flag(data.get('hide_annotations')), doc_id))
+                    else:
+                        cur.execute("UPDATE docs SET hide_annotations=%s WHERE id=%s",
+                                    (_as_flag(data.get('hide_annotations')), doc_id))
+                if not use_resources_write():
+                    sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
             conn.commit()
         finally:
             conn.close()
