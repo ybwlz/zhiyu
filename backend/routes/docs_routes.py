@@ -397,7 +397,8 @@ def create_doc(user=None):
                                       mime_for_ext(ext), attachment)
                     except Exception:
                         pass  # 登记失败不阻断建笔记（文件已落盘，孤儿扫描可找回）
-                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+                if not use_resources_write():
+                    sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
             if visibility == 'public' and daily_points(conn, user['id'], 'note_published', 9) < 9:
                 grant_points(conn, user['id'], 3, 'note_published')
             conn.commit()
