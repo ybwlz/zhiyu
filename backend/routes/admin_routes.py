@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from db import get_conn
 from resource_read import use_resources
 from resource_sync import sync_doc, sync_user_docs_deleted
+from resource_write import use_resources_write
 from auth import require_perm, require_role, require_backend, user_can, ALL_PERMS
 from utils import grant_points, log_admin, check_sensitive, ai_moderate
 
@@ -190,8 +191,12 @@ def admin_delete_user(user, uid):
                     cur.execute(f"DELETE FROM {t} WHERE user_id=%s OR actor_id=%s", (uid, uid))
                 except Exception:
                     pass
-            cur.execute("DELETE FROM docs WHERE user_id=%s", (uid,))
-            sync_user_docs_deleted(cur, uid)  # resources 双写：批量软删（失败不阻断主写）
+            if use_resources_write():
+                # 写重定向：该用户的笔记在 resources 侧批量软删（docs 行保留归档，与删除组同口径）
+                cur.execute("UPDATE resources SET deleted_at=NOW() WHERE user_id=%s AND deleted_at IS NULL", (uid,))
+            else:
+                cur.execute("DELETE FROM docs WHERE user_id=%s", (uid,))
+                sync_user_docs_deleted(cur, uid)  # resources 双写：批量软删（失败不阻断主写）
             cur.execute("DELETE FROM users WHERE id=%s", (uid,))
         conn.commit()
         log_admin(conn, user['id'], 'delete_user', 'user', uid)
@@ -260,8 +265,11 @@ def admin_unpublish_doc(user, did):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("UPDATE docs SET visibility='private' WHERE id=%s", (did,))
-            sync_doc(cur, did)  # resources 双写（失败不阻断主写）
+            if use_resources_write():
+                cur.execute("UPDATE resources SET visibility='private', updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (did,))
+            else:
+                cur.execute("UPDATE docs SET visibility='private' WHERE id=%s", (did,))
+                sync_doc(cur, did)  # resources 双写（失败不阻断主写）
         conn.commit()
         log_admin(conn, user['id'], 'unpublish_doc', 'doc', did)
         conn.commit()
@@ -276,8 +284,11 @@ def admin_delete_doc(user, did):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("DELETE FROM docs WHERE id=%s", (did,))
-            sync_doc(cur, did)  # resources 双写：软删（失败不阻断主写）
+            if use_resources_write():
+                cur.execute("UPDATE resources SET deleted_at=NOW() WHERE id=%s AND deleted_at IS NULL", (did,))
+            else:
+                cur.execute("DELETE FROM docs WHERE id=%s", (did,))
+                sync_doc(cur, did)  # resources 双写：软删（失败不阻断主写）
         conn.commit()
         log_admin(conn, user['id'], 'delete_doc', 'doc', did)
         conn.commit()
@@ -332,8 +343,11 @@ def admin_approve(user, did):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("UPDATE docs SET audit_status='approved', audit_reason=NULL WHERE id=%s", (did,))
-            sync_doc(cur, did)  # resources 双写（失败不阻断主写）
+            if use_resources_write():
+                cur.execute("UPDATE resources SET audit_status='approved', audit_reason=NULL, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (did,))
+            else:
+                cur.execute("UPDATE docs SET audit_status='approved', audit_reason=NULL WHERE id=%s", (did,))
+                sync_doc(cur, did)  # resources 双写（失败不阻断主写）
         conn.commit()
         log_admin(conn, user['id'], 'audit_approve', 'doc', did)
         conn.commit()
@@ -350,10 +364,15 @@ def admin_reject(user, did):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("UPDATE docs SET audit_status='blocked', audit_reason=%s WHERE id=%s", (reason, did))
-            # 下架（转私密）
-            cur.execute("UPDATE docs SET visibility='private' WHERE id=%s", (did,))
-            sync_doc(cur, did)  # resources 双写（失败不阻断主写）
+            if use_resources_write():
+                cur.execute("UPDATE resources SET audit_status='blocked', audit_reason=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (reason, did))
+                # 下架（转私密）
+                cur.execute("UPDATE resources SET visibility='private', updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (did,))
+            else:
+                cur.execute("UPDATE docs SET audit_status='blocked', audit_reason=%s WHERE id=%s", (reason, did))
+                # 下架（转私密）
+                cur.execute("UPDATE docs SET visibility='private' WHERE id=%s", (did,))
+                sync_doc(cur, did)  # resources 双写（失败不阻断主写）
         conn.commit()
         log_admin(conn, user['id'], 'audit_reject', 'doc', did, reason)
         conn.commit()
@@ -410,8 +429,11 @@ def admin_delete_comment(user, cid):
             if not row:
                 return jsonify({'error': '评论不存在'}), 404
             cur.execute("DELETE FROM note_comments WHERE id=%s", (cid,))
-            # 评论数 -1
-            cur.execute("UPDATE docs SET comments_count = GREATEST(comments_count-1, 0) WHERE id=%s", (row['doc_id'],))
+            # 评论数 -1（历史上此路径无 sync 双写；写重定向后计数列以 resources 为准）
+            if use_resources_write():
+                cur.execute("UPDATE resources SET comments_count = GREATEST(comments_count-1, 0) WHERE id=%s AND deleted_at IS NULL", (row['doc_id'],))
+            else:
+                cur.execute("UPDATE docs SET comments_count = GREATEST(comments_count-1, 0) WHERE id=%s", (row['doc_id'],))
         conn.commit()
         log_admin(conn, user['id'], 'delete_comment', 'comment', cid)
         conn.commit()

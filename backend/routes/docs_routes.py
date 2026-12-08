@@ -15,6 +15,7 @@ from quota import (add_reference, check_quota, find_file_by_sha256,
                    storage_path_to_url)
 from resource_read import use_resources
 from resource_sync import sync_doc
+from resource_write import use_resources_write, insert_resource
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
 from utils import (IMG_RE, DOC_SELECT, RES_DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
@@ -369,13 +370,26 @@ def create_doc(user=None):
                     if not cur.fetchone():
                         return jsonify({'error': '目标文件夹不存在'}), 400
                 base_slug = make_slug(title_val)
-                slug_val = ensure_unique_slug(conn, base_slug)
+                # 写重定向（片 4）：开关开时 slug 唯一性改查 resources、新行直接落 resources
+                slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
-                cur.execute(
-                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, hide_annotations, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, hide_annotations, datetime.now(), datetime.now())
-                )
-                new_id = cur.lastrowid
+                if use_resources_write():
+                    _now = datetime.now()
+                    new_id = insert_resource(
+                        cur, user_id=user['id'], type=type_val, title=title_val,
+                        slug=slug_val, public_id=pid_val, content=content_val,
+                        visibility=visibility, audit_status=audit_status,
+                        format=fmt, attachment=attachment,
+                        downloadable=downloadable, price=price,
+                        preview_only=preview_only, folder_id=folder_id,
+                        hide_annotations=hide_annotations,
+                        created_at=_now, updated_at=_now)
+                else:
+                    cur.execute(
+                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, hide_annotations, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, hide_annotations, datetime.now(), datetime.now())
+                    )
+                    new_id = cur.lastrowid
                 if attachment and digest:
                     # 配额接线：附件落盘成功后登记 files 行（去重命中时只加引用）
                     try:
@@ -383,7 +397,8 @@ def create_doc(user=None):
                                       mime_for_ext(ext), attachment)
                     except Exception:
                         pass  # 登记失败不阻断建笔记（文件已落盘，孤儿扫描可找回）
-                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+                if not use_resources_write():
+                    sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
             if visibility == 'public' and daily_points(conn, user['id'], 'note_published', 9) < 9:
                 grant_points(conn, user['id'], 3, 'note_published')
             conn.commit()
@@ -426,20 +441,31 @@ def copy_doc_to_studio(doc_id: int, user=None):
                 # 别人的笔记：复制副本到书房（含涂鸦），原版不动
                 new_title = row['title'] + '（批注版）'
                 base_slug = make_slug(new_title)
-                slug_val = ensure_unique_slug(conn, base_slug)
+                slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
-                cur.execute(
-                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s)",
-                    (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), datetime.now(), datetime.now())
-                )
-                new_id = cur.lastrowid
+                if use_resources_write():
+                    _now = datetime.now()
+                    new_id = insert_resource(
+                        cur, user_id=user['id'], type=row['type'], title=new_title,
+                        slug=slug_val, public_id=pid_val, content=row['content'],
+                        visibility='private', format=row.get('format') or 'md',
+                        attachment=row.get('attachment'), downloadable=0,
+                        price=0, preview_only=0,
+                        created_at=_now, updated_at=_now)
+                else:
+                    cur.execute(
+                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s)",
+                        (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), datetime.now(), datetime.now())
+                    )
+                    new_id = cur.lastrowid
                 if row.get('attachment'):
                     # 配额接线：副本共用原附件，引用数 +1（历史未登记文件静默跳过）
                     try:
                         add_reference(cur, row['attachment'])
                     except Exception:
                         pass
-                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+                if not use_resources_write():
+                    sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
                 if strokes:
                     cur.execute(
                         "INSERT INTO note_annotations (doc_id, user_id, strokes, canvas_w, canvas_h, kind) VALUES (%s, %s, %s, %s, %s, 'doodle')",
@@ -476,20 +502,31 @@ def collect_doc(doc_id: int, user=None):
                     return jsonify({'id': exist['id'], 'copied': False, 'title': row['title']})
                 new_title = row['title']  # 加入书房：标题保留原名，来源用 origin_id 角标标识
                 base_slug = make_slug(new_title)
-                slug_val = ensure_unique_slug(conn, base_slug)
+                slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
-                cur.execute(
-                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, origin_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s, %s)",
-                    (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), doc_id, datetime.now(), datetime.now())
-                )
-                new_id = cur.lastrowid
+                if use_resources_write():
+                    _now = datetime.now()
+                    new_id = insert_resource(
+                        cur, user_id=user['id'], type=row['type'], title=new_title,
+                        slug=slug_val, public_id=pid_val, content=row['content'],
+                        visibility='private', format=row.get('format') or 'md',
+                        attachment=row.get('attachment'), downloadable=0,
+                        price=0, preview_only=0, origin_resource_id=doc_id,
+                        created_at=_now, updated_at=_now)
+                else:
+                    cur.execute(
+                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, origin_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s, %s)",
+                        (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), doc_id, datetime.now(), datetime.now())
+                    )
+                    new_id = cur.lastrowid
                 if row.get('attachment'):
                     # 配额接线：副本共用原附件，引用数 +1（历史未登记文件静默跳过）
                     try:
                         add_reference(cur, row['attachment'])
                     except Exception:
                         pass
-                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+                if not use_resources_write():
+                    sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
                 # 副本自动加入阅览室
                 cur.execute("INSERT INTO reading_list (user_id, doc_id, source) VALUES (%s, %s, %s) ON DUPLICATE KEY UPDATE source=VALUES(source)",
                             (user['id'], new_id, 'collect'))
@@ -551,9 +588,12 @@ def update_doc(doc_id: int, user=None):
                     if req_version != doc['version']:
                         return jsonify({'error': 'version_conflict', 'version': doc['version']}), 409
                 base_slug = make_slug(title_val)
-                slug_val = ensure_unique_slug(conn, base_slug)
-                # 修改前备份旧版本到 doc_versions（改错可回滚）
-                cur.execute("INSERT INTO doc_versions (doc_id, title, content) SELECT id, title, content FROM docs WHERE id=%s", (doc_id,))
+                slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
+                # 修改前备份旧版本到 doc_versions（改错可回滚）；写重定向时备份源改 resources（A1 正文落点）
+                if use_resources_write():
+                    cur.execute("INSERT INTO doc_versions (doc_id, title, content) SELECT id, title, content FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("INSERT INTO doc_versions (doc_id, title, content) SELECT id, title, content FROM docs WHERE id=%s", (doc_id,))
                 dl = data.get('downloadable')
                 price = data.get('price')
                 pv = data.get('preview_only')
@@ -580,33 +620,62 @@ def update_doc(doc_id: int, user=None):
                             return jsonify({'error': 'forbidden'}), 403
                         folder_id_val = fid
                 if visibility in ('public', 'private'):
-                    cur.execute(
-                        "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, visibility=%s, audit_status=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
-                        (type_val, title_val, slug_val, content_val, visibility, audit_status,
-                         1 if dl is None else (1 if dl else 0),
-                         new_price,
-                         1 if pv else 0, datetime.now(), doc_id)
-                    )
+                    if use_resources_write():
+                        cur.execute(
+                            "UPDATE resources SET type=%s, title=%s, slug=%s, content=%s, visibility=%s, audit_status=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s AND deleted_at IS NULL",
+                            (type_val, title_val, slug_val, content_val, visibility, audit_status,
+                             1 if dl is None else (1 if dl else 0),
+                             new_price,
+                             1 if pv else 0, datetime.now(), doc_id)
+                        )
+                    else:
+                        cur.execute(
+                            "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, visibility=%s, audit_status=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
+                            (type_val, title_val, slug_val, content_val, visibility, audit_status,
+                             1 if dl is None else (1 if dl else 0),
+                             new_price,
+                             1 if pv else 0, datetime.now(), doc_id)
+                        )
                 else:
-                    cur.execute(
-                        "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
-                        (type_val, title_val, slug_val, content_val,
-                         1 if dl is None else (1 if dl else 0),
-                         new_price,
-                         1 if pv else 0, datetime.now(), doc_id)
-                    )
+                    if use_resources_write():
+                        cur.execute(
+                            "UPDATE resources SET type=%s, title=%s, slug=%s, content=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s AND deleted_at IS NULL",
+                            (type_val, title_val, slug_val, content_val,
+                             1 if dl is None else (1 if dl else 0),
+                             new_price,
+                             1 if pv else 0, datetime.now(), doc_id)
+                        )
+                    else:
+                        cur.execute(
+                            "UPDATE docs SET type=%s, title=%s, slug=%s, content=%s, downloadable=%s, price=%s, preview_only=%s, version=version+1, updated_at=%s WHERE id=%s",
+                            (type_val, title_val, slug_val, content_val,
+                             1 if dl is None else (1 if dl else 0),
+                             new_price,
+                             1 if pv else 0, datetime.now(), doc_id)
+                        )
                 # 封面：只有编辑器显式传了才改（空字符串=清除），不传则保留原封面
                 if cover_val is not None:
-                    cur.execute("UPDATE docs SET cover=%s WHERE id=%s", (cover_val or None, doc_id))
+                    if use_resources_write():
+                        cur.execute("UPDATE resources SET cover=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (cover_val or None, doc_id))
+                    else:
+                        cur.execute("UPDATE docs SET cover=%s WHERE id=%s", (cover_val or None, doc_id))
                 # 文件夹：同上，只有显式带了 folder_id 才改
                 if move_folder:
-                    cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id_val, doc_id))
+                    if use_resources_write():
+                        cur.execute("UPDATE resources SET folder_id=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (folder_id_val, doc_id))
+                    else:
+                        cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id_val, doc_id))
                 # 分歧 #9 防线 2：只有请求里显式带了 hide_annotations 才改
                 # （不带=不动；与 folder_id/cover 同一口径）。
                 if 'hide_annotations' in data:
-                    cur.execute("UPDATE docs SET hide_annotations=%s WHERE id=%s",
-                                (_as_flag(data.get('hide_annotations')), doc_id))
-                sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
+                    if use_resources_write():
+                        cur.execute("UPDATE resources SET hide_annotations=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL",
+                                    (_as_flag(data.get('hide_annotations')), doc_id))
+                    else:
+                        cur.execute("UPDATE docs SET hide_annotations=%s WHERE id=%s",
+                                    (_as_flag(data.get('hide_annotations')), doc_id))
+                if not use_resources_write():
+                    sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
             conn.commit()
         finally:
             conn.close()
@@ -654,7 +723,11 @@ def delete_doc(doc_id: int, user=None):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT id, user_id, attachment FROM docs WHERE id=%s", (doc_id,))
+                # 写重定向时归属/附件取数改 resources（软删行视为不存在，与 docs 硬删后查不到同语义）
+                if use_resources_write():
+                    cur.execute("SELECT id, user_id, attachment FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("SELECT id, user_id, attachment FROM docs WHERE id=%s", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': 'not_found'}), 404
@@ -675,8 +748,12 @@ def delete_doc(doc_id: int, user=None):
                 for tbl in ('doc_drafts', 'doc_versions', 'note_likes', 'note_favorites', 'note_shares',
                             'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
                     cur.execute(f"DELETE FROM {tbl} WHERE doc_id=%s", (doc_id,))
-                cur.execute("DELETE FROM docs WHERE id=%s", (doc_id,))
-                sync_doc(cur, doc_id)  # resources 双写：软删（失败不阻断主写）
+                if use_resources_write():
+                    # 写重定向：软删替代 DELETE（deleted_at=NOW()），docs 行保留归档
+                    cur.execute("UPDATE resources SET deleted_at=NOW() WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("DELETE FROM docs WHERE id=%s", (doc_id,))
+                    sync_doc(cur, doc_id)  # resources 双写：软删（失败不阻断主写）
             conn.commit()
         finally:
             conn.close()

@@ -6,6 +6,7 @@ from datetime import datetime
 
 from db import get_conn
 from resource_read import use_resources
+from resource_write import use_resources_write
 from auth import require_login
 from utils import DOC_SELECT, RES_DOC_SELECT, grant_points
 
@@ -386,10 +387,13 @@ def mall_exchange(user=None):
                             (user['id'], -goods['cost'], 'exchange_badge'))
             elif goods['type'] == 'pin':
                 # 置顶归属与可见性（resources 切读：纯元数据）
+                # 遗留缺口修复（片 4 ⑥）：两分支 SELECT 补 pinned_until——此前
+                # 两边都没查该列，下方「已在置顶中」守卫恒读到 None、从未生效，
+                # 可重复扣费续置顶；补列后双模式行为一致（守卫开始真正拦截）。
                 if use_resources():
-                    cur.execute("SELECT id, user_id, visibility FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                    cur.execute("SELECT id, user_id, visibility, pinned_until FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
                 else:
-                    cur.execute("SELECT id, user_id, visibility FROM docs WHERE id=%s", (doc_id,))
+                    cur.execute("SELECT id, user_id, visibility, pinned_until FROM docs WHERE id=%s", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': '笔记不存在'}), 404
@@ -399,7 +403,10 @@ def mall_exchange(user=None):
                     return jsonify({'error': '只能置顶公开笔记'}), 400
                 if doc.get('pinned_until') and datetime.strptime(str(doc['pinned_until'])[:19], '%Y-%m-%d %H:%M:%S') > datetime.now():
                     return jsonify({'error': '该笔记已在置顶中'}), 400
-                cur.execute("UPDATE docs SET pinned_until = NOW() + INTERVAL 24 HOUR WHERE id=%s", (doc_id,))
+                if use_resources_write():
+                    cur.execute("UPDATE resources SET pinned_until = NOW() + INTERVAL 24 HOUR WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("UPDATE docs SET pinned_until = NOW() + INTERVAL 24 HOUR WHERE id=%s", (doc_id,))
                 cur.execute("INSERT INTO point_logs (user_id, delta, reason) VALUES (%s, %s, %s)",
                             (user['id'], -goods['cost'], 'exchange_pin'))
             else:

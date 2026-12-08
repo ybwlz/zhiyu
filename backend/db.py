@@ -518,6 +518,25 @@ def init_db():
             INDEX idx_user_kind (user_id, kind, deleted_at),
             INDEX idx_sync (user_id, updated_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 写重定向 A1（第 23 步片 4）：正文落点在 resources，配套全文索引与
+        # docs 同机制——生产 MySQL 用 ngram 在此建；本地 MariaDB 无 ngram，
+        # 由 ai_routes.ensure_fulltext_indexes 惰性建普通 FULLTEXT 兜底
+        # （search.has_fulltext_res 只在 MySQL 且索引齐备时才走 MATCH，
+        # 索引未就绪自动回落 LIKE，不出现索引真空）。
+        try:
+            cur.execute("SELECT VERSION() AS v")
+            _dbv = (cur.fetchone() or {}).get('v', '')
+        except Exception:
+            _dbv = ''
+        if 'MariaDB' not in _dbv:
+            for _ft_sql in (
+                "CREATE FULLTEXT INDEX ft_resources_title ON resources(title) WITH PARSER ngram",
+                "CREATE FULLTEXT INDEX ft_resources_body ON resources(title, content, extracted_md, type) WITH PARSER ngram",
+            ):
+                try:
+                    cur.execute(_ft_sql)
+                except Exception:
+                    pass
         # ── 题库（00 学习闭环，2026-12-06 题库数据层批）：只建表 ──
         # 题目独立于笔记：来源（source_type/source_id/source_anchor）只是回链，
         # 删来源不删题。作答与掌握度按 (user_id, question_id) 挂，与题目作者解耦。

@@ -23,9 +23,12 @@ EXCERPT_LEN = 140       # 摘要总长（命中词前后截取）
 
 FT_TITLE_INDEX = 'ft_docs_title'
 FT_BODY_INDEX = 'ft_docs_body'
+FT_RES_TITLE_INDEX = 'ft_resources_title'
+FT_RES_BODY_INDEX = 'ft_resources_body'
 
 _dialect_cache = None
 _ft_cache = None
+_ft_res_cache = None
 
 
 def tokenize(q):
@@ -77,6 +80,23 @@ def has_fulltext(cur):
                    AND index_name IN (%s, %s)""", (FT_TITLE_INDEX, FT_BODY_INDEX))
     _ft_cache = (cur.fetchone() or {}).get('c', 0) >= 2
     return _ft_cache
+
+
+def has_fulltext_res(cur):
+    """resources 模式的全文可用性：ft_resources_title/body 都在才走 r.* MATCH
+    （写重定向 A1：正文已落 resources，先建索引再切查询——索引不在就 LIKE 兜底，
+    不出现 MATCH 报错或索引真空）。"""
+    global _ft_res_cache
+    if _ft_res_cache is not None:
+        return _ft_res_cache
+    if get_dialect(cur) != 'mysql':
+        _ft_res_cache = False
+        return False
+    cur.execute("""SELECT COUNT(DISTINCT index_name) AS c FROM information_schema.statistics
+                   WHERE table_schema = DATABASE() AND table_name = 'resources'
+                   AND index_name IN (%s, %s)""", (FT_RES_TITLE_INDEX, FT_RES_BODY_INDEX))
+    _ft_res_cache = (cur.fetchone() or {}).get('c', 0) >= 2
+    return _ft_res_cache
 
 
 def _visibility_sql(scope, user):
@@ -188,11 +208,14 @@ def enrich_rows(cur, rows, user):
     return rows
 
 
-def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params):
-    """WHERE 子句（不含 ORDER/LIMIT）：SELECT 与 COUNT 共用，保证总数与结果一致。"""
+def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, ft_prefix='d'):
+    """WHERE 子句（不含 ORDER/LIMIT）：SELECT 与 COUNT 共用，保证总数与结果一致。
+    ft_prefix：全文 MATCH 的表别名（docs 模式 'd'，resources 模式 'r'——
+    A1 正文落点在 resources，resources 模式 MATCH 走 r.* 列配 ft_resources_body）；
+    LIKE 兜底仍走 d.*（过渡形态下正文经 JOIN 可读，B4/B5 已立）。"""
     if use_ft:
         sql = (vis_sql + extra_sql
-               + " AND MATCH(d.title, d.content, d.extracted_md, d.type)"
+               + f" AND MATCH({ft_prefix}.title, {ft_prefix}.content, {ft_prefix}.extracted_md, {ft_prefix}.type)"
                " AGAINST (%s IN BOOLEAN MODE)")
         return sql, vis_params + extra_params + [bool_q]
     pats = ['%' + _escape_like(t) + '%' for t in terms]
@@ -208,7 +231,9 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
     """拼搜索 SQL（可单独测试）：返回 (sql, params, engine)。
     use_ft=True 时用布尔全文（bool_q 为 '+词1 +词2'）；否则 LIKE 兜底。
     use_res=True 时走 resources 切读过渡形态（resources r JOIN docs d ON d.id=r.id，
-    行集/可见性/排序以 resources 为准；MATCH/LIKE 仍走 d.* 的 docs 全文/正文列，
+    行集/可见性/排序以 resources 为准；LIKE 兜底仍走 d.* 的 docs 正文列，
+    全文 MATCH 在 resources 模式走 r.*（A1 正文落点 + ft_resources_* 索引，
+    索引未就绪时调用方 has_fulltext_res 返回 False 自动回落 LIKE），
     type 过滤仍走 join 下的 d.type 谓词——调用方须把 vis_sql/extra_sql 里
     user_id/visibility/folder_id 换成 r. 前缀，d.type 保持不动）。"""
     if use_res:
@@ -220,10 +245,11 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
         select_head = DOC_SELECT + ", d.content AS content, d.extracted_md AS extracted_md, "
         base_from = " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE 1=1"
         order_tail = " ORDER BY _score DESC, d.updated_at DESC LIMIT %s"
-    where_sql, where_params = build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params)
+    ft_prefix = 'r' if use_res else 'd'
+    where_sql, where_params = build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, ft_prefix=ft_prefix)
     if use_ft:
-        score_sql = ("(MATCH(d.title) AGAINST (%s IN BOOLEAN MODE) * 10"
-                     " + MATCH(d.title, d.content, d.extracted_md, d.type)"
+        score_sql = (f"(MATCH({ft_prefix}.title) AGAINST (%s IN BOOLEAN MODE) * 10"
+                     f" + MATCH({ft_prefix}.title, {ft_prefix}.content, {ft_prefix}.extracted_md, {ft_prefix}.type)"
                      " AGAINST (%s IN BOOLEAN MODE)) AS _score")
         sql = (select_head + score_sql + base_from + where_sql + order_tail)
         return sql, [bool_q, bool_q] + where_params + [limit], 'fulltext'
@@ -285,7 +311,7 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
             vis_sql = vis_sql.replace('d.', 'r.')
             extra_sql = extra_sql.replace('d.folder_id', 'r.folder_id')
 
-        use_ft = has_fulltext(cur)
+        use_ft = has_fulltext_res(cur) if use_res else has_fulltext(cur)
         bool_q = None
         if use_ft:
             ft_terms = [t for t in (_bool_term(t) for t in terms) if t]
@@ -302,7 +328,8 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
         rows = cur.fetchall()
         # 总数：同一份 WHERE，不带 ORDER/LIMIT
         where_sql, where_params = build_where(
-            terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params)
+            terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params,
+            ft_prefix='r' if use_res else 'd')
         if use_res:
             cur.execute("SELECT COUNT(*) AS c FROM resources r JOIN docs d ON d.id=r.id "
                         "WHERE r.deleted_at IS NULL" + where_sql, where_params)

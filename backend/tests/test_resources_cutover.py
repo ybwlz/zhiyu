@@ -1519,7 +1519,9 @@ class TestResourcesCutover(unittest.TestCase):
             _exec("UPDATE resources SET updated_at=%s WHERE id=%s", (ts, did))
 
     def test_fulltext_search_rows_from_resources(self):
-        # MATCH 在 docs 全文索引上：join 形态仍走 d.* 的 MATCH，分数与 docs 模式一致。
+        # 片 4（写重定向 A1）起 MATCH 切 resources 全文索引（r.*）：命中行集
+        # 与 docs 模式一致（正文是 sync 的同值副本）；分数不做跨索引相等断言
+        # ——两张表的 FT 索引 IDF 统计不同，分数天然不同（旧断言随裁决更新）。
         uid_a = self.seed['uid_a']
         suffix = self.seed['suffix']
         did = None
@@ -1542,8 +1544,7 @@ class TestResourcesCutover(unittest.TestCase):
                 lambda: self._search_call(_fulltext_search_rows, uid_a, 'determinant', 8))
             self.assertIsNotNone(a)
             self.assertIsNotNone(b)
-            self.assertEqual([(r['id'], r['score']) for r in a],
-                             [(r['id'], r['score']) for r in b])
+            self.assertEqual([r['id'] for r in a], [r['id'] for r in b])
             self.assertEqual([r['id'] for r in a], [did])
             _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (did,))
             a, b = self._both_modes(
@@ -1895,7 +1896,10 @@ class TestResourcesCutover(unittest.TestCase):
             ['切读'], ' +切读', True, vis_r, [1], '', [], 20, use_res=True)
         self.assertEqual(engine, 'fulltext')
         self.assertIn('FROM resources r JOIN docs d ON d.id=r.id', sql)
-        self.assertIn('MATCH(d.title, d.content, d.extracted_md, d.type)', sql)
+        # 片 4（写重定向 A1）起 resources 模式 MATCH 切 r.*（正文落点在
+        # resources，配 ft_resources_body 索引，先建索引再切查询）；
+        # 本断言随该裁决更新，旧形态的 d.* MATCH 已废止。
+        self.assertIn('MATCH(r.title, r.content, r.extracted_md, r.type)', sql)
         self.assertIn('r.updated_at DESC', sql)
         # docs 形态不变：仍 FROM docs d、无 resources
         sql, _, _ = build_sql(['切读'], None, False, vis, [1], '', [], 20)
