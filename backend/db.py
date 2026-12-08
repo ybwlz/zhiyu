@@ -58,6 +58,38 @@ def init_db():
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 编辑器草稿机制（2026-12-08 定案）：doc_drafts 扩三列，承载
+        # 「改已发布笔记先进草稿」——title=草稿标题、base_version=草稿
+        # 复制线上版时的版本号（NULL=AI 草稿，非用户编辑草稿）、
+        # cover=草稿里改过的封面（NULL=没动过封面，''=清掉封面）。
+        for col, ddl in [
+            ("title", "VARCHAR(255) NULL"),
+            ("base_version", "INT NULL"),
+            ("cover", "VARCHAR(255) NULL"),
+        ]:
+            try:
+                cur.execute(f"ALTER TABLE doc_drafts ADD COLUMN {col} {ddl}")
+            except Exception:
+                pass
+        # 草稿箱（2026-12-08 定案）：新建笔记先进这里，点「完成」才转正
+        # 为 docs 正式笔记。与 docs 完全隔离：不进书房列表/搜索/计数，
+        # 不走 resources 双写。cover/tags 是编辑器在草稿阶段改过的封面与
+        # 标签（tags 存 JSON 数组文本），转正时由客户端按既有路径补同步。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS note_drafts (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                title VARCHAR(255),
+                content LONGTEXT,
+                type VARCHAR(100),
+                folder_id BIGINT DEFAULT NULL,
+                cover VARCHAR(255),
+                tags TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_user_updated (user_id, updated_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS docs (
                 id BIGINT PRIMARY KEY AUTO_INCREMENT,
