@@ -8,7 +8,8 @@ audit_reason；origin_id 是改名映射到 origin_resource_id，不算缺口）
 落点方案见 ~/workspace/tmp/resources-write-redirect-plan.md §2.2/§3。
 本片：迁移 20261208_resources_full_columns.sql 给 resources 补齐 18 列
 （类型/可空/默认照 docs 实际定义；slug/public_id 的 UNIQUE 按方案推迟到
-回填校验后另加，本片不加），resource_sync 双写把 18 列一并同步。
+回填校验后另加，本片不加——第三片迁移 20261208_resources_slug_public_id_unique.sql
+已加，全量迁移后的全新库测试见 test_resources_verify.py），resource_sync 双写把 18 列一并同步。
 
 覆盖：
 - 开发库：种子 docs 带齐 18 列特征值 → sync_doc → resources 逐列一致；
@@ -17,7 +18,8 @@ audit_reason；origin_id 是改名映射到 origin_resource_id，不算缺口）
   这条断言守这个坑。）
 - 全新库（隔离临时库子进程，走文档化顺序 init_db + migrations 全序）：
   init_db 后 18 列尚不存在（缺口复现）→ 全部迁移后 18 列存在且类型/可空
-  与 docs 一致、slug/public_id 尚无 UNIQUE → 新迁移重复执行不报错（幂等）
+  与 docs 一致、slug/public_id 已带 UNIQUE（第三片迁移，见
+  test_resources_verify.py）→ 新迁移重复执行不报错（幂等）
   → 全新库上 sync 一篇带齐 18 列的 docs，resources 逐列一致。
 
 跑法（在 backend 目录下）：
@@ -206,12 +208,32 @@ def apply_sql(path):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            for stmt in sql.split(';'):
+            # DELIMITER 感知切分：存储过程迁移（如第三片 UNIQUE 索引迁移
+            # 20261208_resources_slug_public_id_unique.sql）用 DELIMITER //
+            # 包裹过程体，体内的 ';' 不是语句结束符；朴素按 ';' 切分会切碎
+            # 过程体。无 DELIMITER 的普通迁移文件行为与旧切分一致。
+            delim = ';'
+            buf = []
+
+            def _flush():
                 body = '\n'.join(
-                    l for l in stmt.splitlines()
+                    l for l in buf
                     if not l.strip().startswith('--')).strip()
+                buf.clear()
                 if body:
                     cur.execute(body)
+
+            for line in sql.splitlines():
+                stripped = line.strip()
+                if stripped.upper().startswith('DELIMITER '):
+                    _flush()
+                    delim = stripped.split(None, 1)[1].strip()
+                    continue
+                buf.append(line)
+                if stripped.endswith(delim):
+                    buf[-1] = line[:line.rfind(delim)]
+                    _flush()
+            _flush()
         conn.commit()
     finally:
         conn.close()
@@ -232,8 +254,14 @@ for name, (typ, nullable) in EXPECT.items():
         '%s 类型 %r != %r' % (name, cols[name]['COLUMN_TYPE'], typ)
     assert cols[name]['IS_NULLABLE'] == nullable, \
         '%s 可空性 %r != %r' % (name, cols[name]['IS_NULLABLE'], nullable)
-    assert cols[name]['COLUMN_KEY'] != 'UNI', \
-        '%s 本片不许加 UNIQUE（回填校验后另加）' % name
+    if name in ('slug', 'public_id'):
+        # 第三片（20261208_resources_slug_public_id_unique.sql）已加 UNIQUE：
+        # 全量迁移后这两列应带唯一索引；其余 16 列仍不许有 UNIQUE。
+        assert cols[name]['COLUMN_KEY'] == 'UNI', \
+            '%s 全量迁移后应有 UNIQUE（第三片已加）' % name
+    else:
+        assert cols[name]['COLUMN_KEY'] != 'UNI', \
+            '%s 不许加 UNIQUE' % name
 
 # 幂等：本片迁移重复执行不报错
 apply_sql('migrations/20261208_resources_full_columns.sql')

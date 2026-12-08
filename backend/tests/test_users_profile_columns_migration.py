@@ -64,12 +64,32 @@ def apply_sql(path):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            for stmt in sql.split(';'):
+            # DELIMITER 感知切分：存储过程迁移（如第三片 UNIQUE 索引迁移
+            # 20261208_resources_slug_public_id_unique.sql）用 DELIMITER //
+            # 包裹过程体，体内的 ';' 不是语句结束符；朴素按 ';' 切分会切碎
+            # 过程体。无 DELIMITER 的普通迁移文件行为与旧切分一致。
+            delim = ';'
+            buf = []
+
+            def _flush():
                 body = '\n'.join(
-                    l for l in stmt.splitlines()
+                    l for l in buf
                     if not l.strip().startswith('--')).strip()
+                buf.clear()
                 if body:
                     cur.execute(body)
+
+            for line in sql.splitlines():
+                stripped = line.strip()
+                if stripped.upper().startswith('DELIMITER '):
+                    _flush()
+                    delim = stripped.split(None, 1)[1].strip()
+                    continue
+                buf.append(line)
+                if stripped.endswith(delim):
+                    buf[-1] = line[:line.rfind(delim)]
+                    _flush()
+            _flush()
         conn.commit()
     finally:
         conn.close()
