@@ -1261,8 +1261,12 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                     for tbl in ('doc_drafts', 'doc_versions', 'note_likes', 'note_favorites', 'note_shares',
                                 'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
                         cur.execute(f"DELETE FROM {tbl} WHERE doc_id=%s", (nid,))
-                    cur.execute("DELETE FROM docs WHERE id=%s", (nid,))
-                    sync_doc(cur, nid)  # resources 双写：软删（失败不阻断主写）
+                    if use_resources_write():
+                        # 写重定向：软删替代 DELETE，docs 行保留归档
+                        cur.execute("UPDATE resources SET deleted_at=NOW() WHERE id=%s AND deleted_at IS NULL", (nid,))
+                    else:
+                        cur.execute("DELETE FROM docs WHERE id=%s", (nid,))
+                        sync_doc(cur, nid)  # resources 双写：软删（失败不阻断主写）
                 conn.commit()
             finally:
                 conn.close()

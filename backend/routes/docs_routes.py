@@ -722,7 +722,11 @@ def delete_doc(doc_id: int, user=None):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT id, user_id, attachment FROM docs WHERE id=%s", (doc_id,))
+                # 写重定向时归属/附件取数改 resources（软删行视为不存在，与 docs 硬删后查不到同语义）
+                if use_resources_write():
+                    cur.execute("SELECT id, user_id, attachment FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("SELECT id, user_id, attachment FROM docs WHERE id=%s", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': 'not_found'}), 404
@@ -743,8 +747,12 @@ def delete_doc(doc_id: int, user=None):
                 for tbl in ('doc_drafts', 'doc_versions', 'note_likes', 'note_favorites', 'note_shares',
                             'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
                     cur.execute(f"DELETE FROM {tbl} WHERE doc_id=%s", (doc_id,))
-                cur.execute("DELETE FROM docs WHERE id=%s", (doc_id,))
-                sync_doc(cur, doc_id)  # resources 双写：软删（失败不阻断主写）
+                if use_resources_write():
+                    # 写重定向：软删替代 DELETE（deleted_at=NOW()），docs 行保留归档
+                    cur.execute("UPDATE resources SET deleted_at=NOW() WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                else:
+                    cur.execute("DELETE FROM docs WHERE id=%s", (doc_id,))
+                    sync_doc(cur, doc_id)  # resources 双写：软删（失败不阻断主写）
             conn.commit()
         finally:
             conn.close()
