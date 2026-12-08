@@ -12,6 +12,7 @@ from flask import Blueprint, request, jsonify
 import os
 import re
 import secrets
+import tempfile
 from datetime import datetime
 
 from config import UPLOAD_FOLDER
@@ -164,6 +165,39 @@ def _extract(path, ext):
     except Exception as e:
         print('[import] 提取异常：', e)
         return '', '解析失败：%s' % e
+
+
+def extract_file_bytes(raw, filename):
+    """AI 读文件复用（对账第 25 步切片 4）：在内存里解析上传文件字节，
+    不落盘、不建笔记、不登记配额。返回 (markdown, error_msg)，
+    error_msg 非空表示明确失败（文案与 /api/import 端点一致）。
+    解析走同一条 _extract：扫描件 PDF 明确报错，不硬编。"""
+    raw = raw or b''
+    name = (filename or '').strip()
+    ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+    if ext not in ALLOWED_EXT:
+        return '', '不支持的文件类型：仅支持 docx / pptx / xlsx / pdf / md / txt / html'
+    if len(raw) > MAX_IMPORT_SIZE:
+        return '', '文件不能超过 20MB'
+    if len(raw) == 0:
+        return '', '文件为空'
+    # 魔数校验：zip 系（docx/pptx/xlsx）与 PDF 防扩展名造假（与端点一致）
+    head = raw[:8]
+    if ext in ('docx', 'pptx', 'xlsx') and not head.startswith(b'PK\x03\x04'):
+        return '', '文件损坏或不是真正的 %s 文件' % EXT_LABEL.get(ext, ext)
+    if ext == 'pdf' and not head.startswith(b'%PDF'):
+        return '', '文件损坏或不是真正的 PDF 文件'
+    # _extract 只认路径：写临时文件解析完即删，原文件不落盘
+    fd, path = tempfile.mkstemp(suffix='.' + ext)
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(raw)
+        return _extract(path, ext)
+    finally:
+        try:
+            os.remove(path)
+        except Exception:
+            pass
 
 
 @bp.route('/api/import', methods=['POST'])
