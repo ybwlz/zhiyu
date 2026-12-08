@@ -321,6 +321,69 @@ class TestWriteOn(_InsertCases, _UpdateCases, _Base):
     WRITE = True
 
 
+class TestFulltextSwitch(unittest.TestCase):
+    def test_build_sql_match_prefix(self):
+        from search import build_sql
+        sql_r, _, eng = build_sql(['x'], '+x', True, '', [], '', [], 10, use_res=True)
+        self.assertEqual(eng, 'fulltext')
+        self.assertIn('MATCH(r.title', sql_r)
+        self.assertIn('MATCH(r.title, r.content, r.extracted_md, r.type)', sql_r)
+        sql_d, _, _ = build_sql(['x'], '+x', True, '', [], '', [], 10, use_res=False)
+        self.assertIn('MATCH(d.title', sql_d)
+        self.assertIn('MATCH(d.title, d.content, d.extracted_md, d.type)', sql_d)
+
+    def test_ensure_creates_resources_indexes(self):
+        from routes.ai_routes import ensure_fulltext_indexes
+        ensure_fulltext_indexes()
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT DISTINCT index_name FROM information_schema.statistics "
+                    "WHERE table_schema=DATABASE() AND table_name='resources' "
+                    "AND index_name IN ('ft_resources_title','ft_resources_body')")
+                names = {r['index_name'] for r in cur.fetchall()}
+        finally:
+            conn.close()
+        self.assertEqual(names, {'ft_resources_title', 'ft_resources_body'})
+
+    def test_match_parity_english_keyword(self):
+        from routes.ai_routes import ensure_fulltext_indexes
+        ensure_fulltext_indexes()
+        conn = get_conn()
+        did = None
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM users LIMIT 1")
+                uid = cur.fetchone()['id']
+                cur.execute(
+                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, "
+                    "visibility, format) VALUES ('学习笔记', 'ftparity', 'ftparity-t', "
+                    "'ftpar00001', 'photosynthesis basics and details', %s, 'private', 'md')",
+                    (uid,))
+                did = cur.lastrowid
+                sync_doc(cur, did)
+            conn.commit()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id FROM docs WHERE MATCH(title, content, extracted_md, type) "
+                    "AGAINST ('photosynthesis' IN NATURAL LANGUAGE MODE)")
+                docs_hits = {r['id'] for r in cur.fetchall()}
+                cur.execute(
+                    "SELECT id FROM resources WHERE MATCH(title, content, extracted_md, type) "
+                    "AGAINST ('photosynthesis' IN NATURAL LANGUAGE MODE)")
+                res_hits = {r['id'] for r in cur.fetchall()}
+            self.assertIn(did, docs_hits)
+            self.assertIn(did, res_hits)
+        finally:
+            if did:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM docs WHERE id=%s", (did,))
+                    cur.execute("DELETE FROM resources WHERE id=%s", (did,))
+                conn.commit()
+            conn.close()
+
+
 class TestInsertResourceUnit(unittest.TestCase):
     def test_none_user_raises(self):
         conn = get_conn()

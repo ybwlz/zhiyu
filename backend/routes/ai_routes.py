@@ -32,8 +32,11 @@ _FT_ENSURED = False
 _FT_COLS = "title, content, extracted_md, type"  # 与 ft_docs_body 索引列完全一致，MATCH 必须与之对应
 
 def ensure_fulltext_indexes():
-    """懒创建 docs 全文索引（首次 AI 检索时执行一次，之后不再执行）。
-    两个索引与生产保持同名同列：ft_docs_title（标题单列）、ft_docs_body（标题/正文/提取文本/分类复合列）。
+    """懒创建 docs + resources 全文索引（首次 AI 检索时执行一次，之后不再执行）。
+    索引与生产保持同名同列：ft_docs_title/ft_resources_title（标题单列）、
+    ft_docs_body/ft_resources_body（标题/正文/提取文本/分类复合列）。
+    写重定向 A1（片 4）后 resources 的 MATCH 也要有索引：先建索引再切查询，
+    两张表各自补建、互不短路，索引缺失时 MATCH 抛错→上层回落 LIKE，无索引真空。
     MySQL 用 WITH PARSER ngram（中文分词）；本地 MariaDB 没有 ngram 解析器，建 ngram 失败时退回普通 FULLTEXT，
     再失败（已存在等）直接跳过——每个 CREATE 各自包 try/except，互不影响（P2-24 迁移写法）。"""
     global _FT_ENSURED
@@ -43,13 +46,15 @@ def ensure_fulltext_indexes():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            for _name, _cols in (('ft_docs_title', 'title'),
-                                 ('ft_docs_body', 'title, content, extracted_md, type')):
+            for _table, _name, _cols in (('docs', 'ft_docs_title', 'title'),
+                                         ('docs', 'ft_docs_body', 'title, content, extracted_md, type'),
+                                         ('resources', 'ft_resources_title', 'title'),
+                                         ('resources', 'ft_resources_body', 'title, content, extracted_md, type')):
                 try:
-                    cur.execute(f"CREATE FULLTEXT INDEX {_name} ON docs({_cols}) WITH PARSER ngram")
+                    cur.execute(f"CREATE FULLTEXT INDEX {_name} ON {_table}({_cols}) WITH PARSER ngram")
                 except Exception:
                     try:
-                        cur.execute(f"CREATE FULLTEXT INDEX {_name} ON docs({_cols})")
+                        cur.execute(f"CREATE FULLTEXT INDEX {_name} ON {_table}({_cols})")
                     except Exception:
                         pass
         conn.commit()
@@ -66,12 +71,14 @@ def _fulltext_search_rows(cur, uid, query_text, limit=8):
     try:
         if use_resources():
             # 全文 MATCH（resources 切读：resources JOIN docs 过渡形态；
-            # MATCH 仍走 docs 的 ft_docs_body 全文索引，d.* 限定列名，分数不变）
+            # MATCH 已切 r.*——A1 正文落点在 resources，走 ft_resources_body
+            # 索引（ensure_fulltext_indexes 先行补建）；行集/可见性/排序以
+            # resources 为准，返回列仍取 d.*（去 JOIN 归停双写切片））
             cur.execute(
                 "SELECT d.id, d.title, d.type, d.content, d.public_id, d.folder_id, "
-                "MATCH(d.title, d.content, d.extracted_md, d.type) AGAINST (%s IN NATURAL LANGUAGE MODE) AS score FROM resources r JOIN docs d ON d.id=r.id "
+                "MATCH(r.title, r.content, r.extracted_md, r.type) AGAINST (%s IN NATURAL LANGUAGE MODE) AS score FROM resources r JOIN docs d ON d.id=r.id "
                 "WHERE (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL "
-                "AND MATCH(d.title, d.content, d.extracted_md, d.type) AGAINST (%s IN NATURAL LANGUAGE MODE) "
+                "AND MATCH(r.title, r.content, r.extracted_md, r.type) AGAINST (%s IN NATURAL LANGUAGE MODE) "
                 "ORDER BY score DESC, r.updated_at DESC LIMIT %s",
                 (q, uid, q, limit))
         else:
