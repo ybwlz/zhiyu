@@ -464,14 +464,67 @@ class _DeleteCases:
 
 
 # ────────────────── ⑥ 计数/置顶组 ──────────────────
-class TestWriteOff(_InsertCases, _UpdateCases, _MoveCases, _AdminCases, _DeleteCases, _Base):
+class _CountsPinCases:
+    def test_like_favorite_counts(self):
+        did = self._seed_doc(self.u1, '计数' + self.tag, '正文', visibility='public')
+        r = self.client.post(f"/api/notes/{did}/like", headers=self._hdr(self.t2))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        r = self.client.post(f"/api/notes/{did}/favorite", headers=self._hdr(self.t2))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        res = self._row('resources', did)
+        doc = self._row('docs', did)
+        if self.WRITE:
+            # 写开：计数只落 resources，docs 计数列不动
+            self.assertEqual(res['likes_count'], 1)
+            self.assertEqual(res['favorites_count'], 1)
+            self.assertEqual(doc['likes_count'], 0)
+            self.assertEqual(doc['favorites_count'], 0)
+        else:
+            # 写关（现状）：计数落 docs；resources 镜像不跟（bump 历史上无
+            # sync，靠全量对账兜底——本批不改这个既有行为）
+            self.assertEqual(doc['likes_count'], 1)
+            self.assertEqual(doc['favorites_count'], 1)
+            self.assertEqual(res['likes_count'], 0)
+        r = self.client.delete(f"/api/notes/{did}/like", headers=self._hdr(self.t2))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        if self.WRITE:
+            self.assertEqual(self._row('resources', did)['likes_count'], 0)
+        else:
+            self.assertEqual(self._row('docs', did)['likes_count'], 0)
+
+    def test_pin_and_guard(self):
+        d = self._create(self.t1, '置顶' + self.tag, '正文', visibility='public')
+        pts0 = self._sql("SELECT points FROM users WHERE id=%s", (self.u1,))[0]['points']
+        r = self.client.post('/api/mall/exchange',
+                             json={'goods_id': 2, 'doc_id': d['id']},
+                             headers=self._hdr(self.t1))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        if self.WRITE:
+            self.assertIsNotNone(self._row('resources', d['id'])['pinned_until'])
+        else:
+            # 写关（现状）：置顶只写 docs（此路径历史上无 sync），resources 不跟
+            self.assertIsNotNone(self._row('docs', d['id'])['pinned_until'])
+        # 守卫修复：置顶中再次兑换必须被拦（修复前两模式都拦不住，会二次扣费）
+        r2 = self.client.post('/api/mall/exchange',
+                              json={'goods_id': 2, 'doc_id': d['id']},
+                              headers=self._hdr(self.t1))
+        self.assertEqual(r2.status_code, 400, r2.get_data(as_text=True))
+        self.assertIn('已在置顶中', r2.get_json().get('error', ''))
+        pts = self._sql("SELECT points FROM users WHERE id=%s", (self.u1,))[0]['points']
+        self.assertEqual(pts, pts0 - 200)  # 只扣一次 200（二次兑换被守卫拦下）
+
+
+class TestWriteOff(_InsertCases, _UpdateCases, _MoveCases, _AdminCases,
+                   _DeleteCases, _CountsPinCases, _Base):
     WRITE = False
 
 
-class TestWriteOn(_InsertCases, _UpdateCases, _MoveCases, _AdminCases, _DeleteCases, _Base):
+class TestWriteOn(_InsertCases, _UpdateCases, _MoveCases, _AdminCases,
+                  _DeleteCases, _CountsPinCases, _Base):
     WRITE = True
 
 
+# ────────────────── 全文索引切换 ──────────────────
 class TestFulltextSwitch(unittest.TestCase):
     def test_build_sql_match_prefix(self):
         from search import build_sql

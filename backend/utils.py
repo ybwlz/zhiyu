@@ -57,7 +57,12 @@ def bump_doc_count(conn, doc_id, col, delta):
     if col not in _ALLOWED_COUNT_COLS:
         return
     with conn.cursor() as cur:
-        cur.execute(f"UPDATE docs SET {col} = GREATEST({col} + %s, 0) WHERE id=%s", (delta, doc_id))
+        # 历史上此函数无 sync 双写（计数列靠全量对账兜底）；写重定向后
+        # 计数列以 resources 为准，直接改 resources（软删行不计）。
+        if use_resources_write():
+            cur.execute(f"UPDATE resources SET {col} = GREATEST({col} + %s, 0) WHERE id=%s AND deleted_at IS NULL", (delta, doc_id))
+        else:
+            cur.execute(f"UPDATE docs SET {col} = GREATEST({col} + %s, 0) WHERE id=%s", (delta, doc_id))
 
 def add_friend_row(conn, user_id, friend_id, status):
     with conn.cursor() as cur:
