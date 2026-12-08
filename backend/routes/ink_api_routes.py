@@ -288,6 +288,10 @@ def inks_get_by_block():
                 return _err('not_found', '笔记不存在', 404)
             if not can_view_doc(user, doc):
                 return _err('forbidden', '无权查看该笔记的手写数据', 403)
+            if _hide_annotations_applies(user, doc):
+                # 防线 2：公开时隐藏批注（单查按列表口径返回空 items；
+                # 片 A2，见 tests/test_privacy_ink_hide.py）
+                return _ok({'items': []})
     finally:
         conn.close()
     return _ok(_ink_data(row))
