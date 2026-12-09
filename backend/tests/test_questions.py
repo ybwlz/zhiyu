@@ -216,6 +216,41 @@ class QuestionsTest(unittest.TestCase):
         self.assertEqual(d['total'], 1)
         self.assertEqual(d['items'][0]['id'], q_due['id'])
 
+    # ── 闪卡自评（self_rated）：自评为准判分并回写掌握度 ────────
+    def test_self_rated_attempt(self):
+        # 简答题自评「会了」：旧口径里 correct=null、掌握度不动；
+        # 带 self_rated 后判 True、掌握度 +0.34、到期 1 天。
+        qe = self._create(self.tok_a, qtype='essay', options=None,
+                          answer='参考答案')
+        r = self.client.post('/api/questions/%d/attempts' % qe['id'],
+                             json={'self_rated': True},
+                             headers=self._h(self.tok_a))
+        d = r.get_json()['data']
+        self.assertTrue(d['correct'])
+        self.assertAlmostEqual(d['mastery'], 0.34)
+        self.assertIsNotNone(d['due_at'])
+        # 简答题自评「还不会」：掌握度掉回 0，10 分钟后到期。
+        r = self.client.post('/api/questions/%d/attempts' % qe['id'],
+                             json={'self_rated': False},
+                             headers=self._h(self.tok_a))
+        d = r.get_json()['data']
+        self.assertFalse(d['correct'])
+        self.assertAlmostEqual(d['mastery'], 0.0)
+        # 客观题自评优先于自动判分：given 明明答错，自评会了也算对。
+        q = self._create(self.tok_a)
+        r = self.client.post('/api/questions/%d/attempts' % q['id'],
+                             json={'given_answer': 'A', 'self_rated': True},
+                             headers=self._h(self.tok_a))
+        self.assertTrue(r.get_json()['data']['correct'])
+        # self_rated 非布尔值 400；既无 given_answer 又无 self_rated 也 400。
+        r = self.client.post('/api/questions/%d/attempts' % q['id'],
+                             json={'self_rated': 'yes'},
+                             headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post('/api/questions/%d/attempts' % q['id'],
+                             json={}, headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 400)
+
     # ── 权限隔离 ──────────────────────────────────────────────
     def test_permission_isolation(self):
         q = self._create(self.tok_a)
