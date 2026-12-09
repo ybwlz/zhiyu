@@ -6,6 +6,10 @@ docs.hide_annotations：公开笔记 + 非作者 + 开关开 → 列表返回空
 二进制返回 403（与批注 GET「返回空数组」口径对齐，二进制无数组可返，
 用 403）。作者本人与管理员不受影响；草稿行仅作者可见的现有逻辑不动。
 
+片 A2（2026-12-09）：单查 GET /api/inks?block_id=&resource_id= 同样
+执行开关——开关开时非作者返回空 items（按列表口径走，不另创新口径），
+开关关时照常返回单条墨迹；作者本人与管理员不受影响。
+
 跑法（在 backend 目录下）：
     DB_HOST=127.0.0.1 venv/bin/python -m pytest tests/test_privacy_ink_hide.py -v
 连本地 MariaDB（backend/.env 里的开发库 document），用完清理自己建
@@ -133,6 +137,12 @@ class PrivacyInkHideTest(unittest.TestCase):
     def _strokes(self, ink_id, headers):
         return self.client.get(f'/api/inks/{ink_id}/strokes', headers=headers)
 
+    def _single(self, block_id, headers, resource_id=None):
+        q = f'/api/inks?block_id={block_id}'
+        if resource_id is not None:
+            q += f'&resource_id={resource_id}'
+        return self.client.get(q, headers=headers)
+
     # ── 片 A：开关开时非作者看不到墨迹 ──
 
     def test_hide_on_list_empty_for_other_user(self):
@@ -231,6 +241,105 @@ class PrivacyInkHideTest(unittest.TestCase):
             self.assertIn(ink_id, ids)
         finally:
             resource_read.USE_RESOURCES = old
+            self._set_hide(self.seed['doc_pub'], False)
+
+    # ── 片 A2：单查 block_id 同样执行开关 ──
+
+    def test_hide_on_single_empty_for_other_user(self):
+        """开关开：登录非作者 block_id 单查（带 resource_id）→ 空 items
+       （按列表口径走，不另创新口径）。"""
+        ink_id = self._create_ink(self.seed['doc_pub'], 'blk-single-1')
+        self._set_hide(self.seed['doc_pub'], True)
+        try:
+            r = self._single('blk-single-1', self.h_b,
+                             resource_id=self.seed['doc_pub'])
+            self.assertEqual(r.status_code, 200, r.data[:300])
+            body = r.get_json()
+            self.assertTrue(body['ok'])
+            self.assertEqual(body['data'], {'items': []})
+        finally:
+            self._set_hide(self.seed['doc_pub'], False)
+
+    def test_hide_on_single_empty_without_resource_id(self):
+        """开关开：不带 resource_id 的单查同样对非作者返回空 items。"""
+        ink_id = self._create_ink(self.seed['doc_pub'], 'blk-single-2')
+        self._set_hide(self.seed['doc_pub'], True)
+        try:
+            r = self._single('blk-single-2', self.h_b)
+            self.assertEqual(r.status_code, 200, r.data[:300])
+            self.assertEqual(r.get_json()['data'], {'items': []})
+        finally:
+            self._set_hide(self.seed['doc_pub'], False)
+
+    def test_hide_off_single_visible_for_other_user(self):
+        """开关关：非作者单查照常返回单条墨迹（默认行为不变）。"""
+        ink_id = self._create_ink(self.seed['doc_pub'], 'blk-single-3')
+        r = self._single('blk-single-3', self.h_b,
+                         resource_id=self.seed['doc_pub'])
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        self.assertEqual(r.get_json()['data']['id'], ink_id)
+        r = self._single('blk-single-3', self.h_b)
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        self.assertEqual(r.get_json()['data']['id'], ink_id)
+
+    def test_hide_on_single_visible_for_author(self):
+        """开关开：作者本人单查不受影响。"""
+        ink_id = self._create_ink(self.seed['doc_pub'], 'blk-single-4')
+        self._set_hide(self.seed['doc_pub'], True)
+        try:
+            r = self._single('blk-single-4', self.h_a,
+                             resource_id=self.seed['doc_pub'])
+            self.assertEqual(r.status_code, 200, r.data[:300])
+            self.assertEqual(r.get_json()['data']['id'], ink_id)
+        finally:
+            self._set_hide(self.seed['doc_pub'], False)
+
+    def test_hide_on_single_visible_for_admin(self):
+        """开关开：管理员单查不受影响。"""
+        ink_id = self._create_ink(self.seed['doc_pub'], 'blk-single-5')
+        self._set_hide(self.seed['doc_pub'], True)
+        try:
+            r = self._single('blk-single-5', self.h_c,
+                             resource_id=self.seed['doc_pub'])
+            self.assertEqual(r.status_code, 200, r.data[:300])
+            self.assertEqual(r.get_json()['data']['id'], ink_id)
+        finally:
+            self._set_hide(self.seed['doc_pub'], False)
+
+    def test_hide_on_single_via_resources_branch(self):
+        """resources 切读分支：单查读 resources 表时开关同样生效。"""
+        ink_id = self._create_ink(self.seed['doc_pub'], 'blk-single-6')
+        self._set_hide(self.seed['doc_pub'], True)
+        old = resource_read.USE_RESOURCES
+        resource_read.USE_RESOURCES = True
+        try:
+            r = self._single('blk-single-6', self.h_b,
+                             resource_id=self.seed['doc_pub'])
+            self.assertEqual(r.status_code, 200, r.data[:300])
+            self.assertEqual(r.get_json()['data'], {'items': []})
+            r = self._single('blk-single-6', self.h_a,
+                             resource_id=self.seed['doc_pub'])
+            self.assertEqual(r.get_json()['data']['id'], ink_id)
+        finally:
+            resource_read.USE_RESOURCES = old
+            self._set_hide(self.seed['doc_pub'], False)
+
+    def test_draft_single_visible_to_author_when_hide_on(self):
+        """开关开：作者本人单查草稿行（reader-draft- 前缀）仍可见；
+        非作者单查草稿行同样返回空 items（草稿现有逻辑不动，只拦非作者）。"""
+        draft_id = self._create_ink(
+            self.seed['doc_pub'], 'reader-draft-1700000000003')
+        self._set_hide(self.seed['doc_pub'], True)
+        try:
+            r = self._single('reader-draft-1700000000003', self.h_a,
+                             resource_id=self.seed['doc_pub'])
+            self.assertEqual(r.status_code, 200, r.data[:300])
+            self.assertEqual(r.get_json()['data']['id'], draft_id)
+            r = self._single('reader-draft-1700000000003', self.h_b,
+                             resource_id=self.seed['doc_pub'])
+            self.assertEqual(r.status_code, 200, r.data[:300])
+            self.assertEqual(r.get_json()['data'], {'items': []})
+        finally:
             self._set_hide(self.seed['doc_pub'], False)
 
     # ── 既有行为锁定 ──
