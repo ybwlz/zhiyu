@@ -695,26 +695,94 @@ def update_doc(doc_id: int, user=None):
         print('[ERROR]', e)
         return jsonify({'error': 'server_error'}), 500
 
+def _draft_owner_check(cur, doc_id, user):
+    """草稿读写归属校验（仅本人；口径同原 get_doc_draft）。返回 (doc, err)。"""
+    if use_resources():
+        cur.execute("SELECT id, user_id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+    else:
+        cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (doc_id,))
+    d = cur.fetchone()
+    if not d or d['user_id'] != user['id']:
+        return None, (jsonify({'error': 'forbidden'}), 403)
+    return d, None
+
+
 @bp.route('/api/docs/<int:doc_id>/draft', methods=['GET'])
 @require_login
 def get_doc_draft(doc_id: int, user=None):
-    # 读取编辑草稿（AI 工具 save_draft 写入），仅本人可读
+    # 读取编辑草稿（AI 工具 save_draft 写入 / 用户编辑已发布笔记时写入），仅本人可读。
+    # title/base_version/cover 是 2026-12-08 草稿机制扩的列：base_version 非空
+    # = 用户编辑草稿（值是复制线上版时的版本号）；AI 草稿三列皆 NULL。
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 草稿归属校验（resources 切读：纯元数据）
-            if use_resources():
-                cur.execute("SELECT id, user_id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
-            else:
-                cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (doc_id,))
-            d = cur.fetchone()
-            if not d or d['user_id'] != user['id']:
-                return jsonify({'error': 'forbidden'}), 403
-            cur.execute("SELECT content FROM doc_drafts WHERE doc_id=%s", (doc_id,))
+            _, err = _draft_owner_check(cur, doc_id, user)
+            if err:
+                return err
+            cur.execute("SELECT content, title, base_version, cover FROM doc_drafts WHERE doc_id=%s", (doc_id,))
             r = cur.fetchone()
     finally:
         conn.close()
-    return jsonify({'draft': r['content'] if r else None})
+    return jsonify({
+        'draft': r['content'] if r else None,
+        'title': r['title'] if r else None,
+        'base_version': r['base_version'] if r else None,
+        'cover': r['cover'] if r else None,
+    })
+
+
+@bp.route('/api/docs/<int:doc_id>/draft', methods=['PUT'])
+@require_login
+def put_doc_draft(doc_id: int, user=None):
+    # 存编辑草稿（改已发布笔记的自动保存落点）：只写 doc_drafts，线上版不动。
+    # base_version 只在草稿行新建时落（COALESCE 不覆盖），后续自动保存不刷新——
+    # 它是「更新发布」时的乐观锁基准，发布走既有 PUT /api/docs/<id>。
+    data = request.get_json(silent=True) or {}
+    if data.get('content') is None:
+        return jsonify({'error': 'bad_request'}), 400
+    base_version = data.get('base_version')
+    if base_version is not None:
+        try:
+            base_version = int(base_version)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'bad_request'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _, err = _draft_owner_check(cur, doc_id, user)
+            if err:
+                return err
+            cur.execute(
+                "INSERT INTO doc_drafts (doc_id, content, title, base_version) VALUES (%s, %s, %s, %s) "
+                "ON DUPLICATE KEY UPDATE content=VALUES(content), title=VALUES(title), "
+                "base_version=COALESCE(base_version, VALUES(base_version))",
+                (doc_id, data.get('content'), (data.get('title') or None), base_version))
+            if 'cover' in data:
+                # cover 原样存（''=草稿里清掉了封面，与 NULL=没动过封面区分）
+                cover_val = data.get('cover')
+                cur.execute("UPDATE doc_drafts SET cover=%s WHERE doc_id=%s",
+                            (cover_val if isinstance(cover_val, str) else None, doc_id))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
+@bp.route('/api/docs/<int:doc_id>/draft', methods=['DELETE'])
+@require_login
+def delete_doc_draft(doc_id: int, user=None):
+    # 丢弃草稿：只删 doc_drafts 行，线上版不动。无草稿行也算成功（幂等）。
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _, err = _draft_owner_check(cur, doc_id, user)
+            if err:
+                return err
+            cur.execute("DELETE FROM doc_drafts WHERE doc_id=%s", (doc_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
 
 @bp.route('/api/docs/<int:doc_id>', methods=['DELETE'])
 @require_login
