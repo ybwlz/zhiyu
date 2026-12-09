@@ -20,11 +20,29 @@ uploads/previews/），PDF 直接用原件。
 - GET /api/paper/<doc_id>/page/<n>   第 n 页（1 起）渲染图 PNG
 渲染缓存 uploads/previews/paper/<源文件基名>/p<n>.png，缓存 mtime
 不早于 PDF mtime 才用（与 preview 缓存同口径）。
-"""
-from flask import Blueprint, jsonify, send_file
-import os
 
+扫描成纸（00 §6.4，第二片）：ML Kit Document Scanner 不在 pub-cache、
+禁止联网 pub get，端侧只做拍照/选图（image_picker 已在依赖里），
+图像处理放服务端——Pillow 校验 + EXIF 旋正 + 长边限宽 → PyMuPDF
+一图一页拼 PDF → 落成 imports/<16hex>.pdf 的私密 doc，之后整条纸链路
+（信息/逐页渲染/墨迹层）零改动直接复用。透视校正/裁剪没有可用的包，
+照片按原样整幅进纸；OCR 转可编辑不在本片（下一片）。
+- POST /api/paper/scan   收 1–20 张照片，返回 {id, title, pages}，201
+"""
+from flask import Blueprint, jsonify, request, send_file
+import io
+import os
+import secrets
+from datetime import datetime
+
+from auth import require_login
 from config import UPLOAD_FOLDER
+from db import get_conn
+from quota import (check_quota, find_file_by_sha256,
+                   quota_exceeded_response, register_file, sha256_bytes)
+from resource_sync import sync_doc
+from resource_write import use_resources_write, insert_resource
+from utils import make_slug, ensure_unique_slug, gen_public_id
 from routes.preview_routes import (
     _load_doc, _resolve_source, _ensure_pdf,
     DIRECT_EXT, CONVERTIBLE_EXT, NO_PREVIEW_EXT,
@@ -155,3 +173,204 @@ def paper_page(doc_id, page):
     resp = send_file(png_path, mimetype='image/png', max_age=0)
     resp.headers['Cache-Control'] = 'private, max-age=0'
     return resp
+
+
+# ── 扫描成纸（00 §6.4，第二片）─────────────────────────────
+
+# 上限与 /api/import 同口径收敛：单张 10MB、总计 40MB（app 的
+# MAX_CONTENT_LENGTH 是 50MB，留余量）、一次最多 20 页。
+MAX_SCAN_IMAGES = 20
+MAX_SCAN_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_SCAN_TOTAL_BYTES = 40 * 1024 * 1024
+# 拼 PDF 前的限宽：手机照片长边常 3000+，压到 2480 仍够手写批注看清，
+# PDF 体积也可控。改这里不影响已落盘的纸（页尺寸进 PDF 即钉死）。
+MAX_SCAN_LONG_SIDE = 2480
+SCAN_IMAGE_EXTS = {'jpg', 'jpeg', 'png', 'webp'}
+
+
+def _scan_image_to_jpeg(raw):
+    """Pillow 校验 + EXIF 旋正 + 长边限宽 → JPEG 字节。
+
+    按文件实际格式认（不只看扩展名）；读不出来/格式不对返回
+    (None, 'bad_image')。透明 PNG 转 RGB（底色黑，扫描照片无透明）。
+    """
+    try:
+        from PIL import Image, ImageOps
+    except ImportError:
+        return None, 'unsupported'
+    try:
+        img = Image.open(io.BytesIO(raw))
+        fmt = (img.format or '').lower()
+        if fmt not in ('jpeg', 'png', 'webp'):
+            return None, 'bad_image'
+        img = ImageOps.exif_transpose(img)
+        if img.mode != 'RGB':
+            img = img.convert('RGB')
+        if max(img.size) > MAX_SCAN_LONG_SIDE:
+            img.thumbnail((MAX_SCAN_LONG_SIDE, MAX_SCAN_LONG_SIDE),
+                          Image.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format='JPEG', quality=85)
+        return buf.getvalue(), None
+    except Exception:
+        return None, 'bad_image'
+
+
+def _build_scan_pdf(jpegs):
+    """一图一页拼 PDF：页长边 842pt（A4 长边），等比不拉伸；
+    返回 PDF 字节，失败返回 None。"""
+    try:
+        from PIL import Image
+        d = _pymupdf().open()
+        try:
+            for raw in jpegs:
+                with Image.open(io.BytesIO(raw)) as im:
+                    w, h = im.size
+                scale = 842.0 / max(w, h)
+                page = d.new_page(width=round(w * scale, 2),
+                                  height=round(h * scale, 2))
+                page.insert_image(page.rect, stream=raw)
+            return d.tobytes()
+        finally:
+            d.close()
+    except Exception as e:
+        print('[paper-scan] 拼 PDF 失败：', e)
+        return None
+
+
+@bp.route('/api/paper/scan', methods=['POST'])
+@require_login
+def paper_scan(user=None):
+    """扫描成纸：收 1–20 张照片 → 拼成一页一图的 PDF → 建私密 doc。
+
+    表单：images（多文件）/ title（可选）/ folder_id（可选）。
+    成功返回新信封 {ok, data: {id, title, pages}}，201；doc 的
+    attachment 是 imports/<16hex>.pdf，此后纸信息/逐页渲染/墨迹层
+    全走第一片的链路。配额与建 doc 与 /api/import 同口径。
+    """
+    total = request.content_length or 0
+    if total > MAX_SCAN_TOTAL_BYTES:
+        return _err('total_too_large', '照片加起来不能超过 40MB', 400)
+    files = request.files.getlist('images')
+    if not files:
+        return _err('no_images', '请先选至少一张照片', 400)
+    if len(files) > MAX_SCAN_IMAGES:
+        return _err('too_many_images', '一次最多扫 20 页', 400)
+    title_val = (request.form.get('title') or '').strip()
+    folder_id = None
+    if request.form.get('folder_id'):
+        try:
+            folder_id = int(request.form.get('folder_id'))
+        except (TypeError, ValueError):
+            return _err('bad_folder', 'folder_id 非法', 400)
+    jpegs = []
+    for i, f in enumerate(files, 1):
+        name = (f.filename or '').strip()
+        ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+        if ext not in SCAN_IMAGE_EXTS:
+            return _err('unsupported_image',
+                        '第 %d 张照片格式不对：只支持 jpg / png / webp' % i,
+                        400)
+        try:
+            raw = f.read()
+        except Exception:
+            return _err('bad_image',
+                        '第 %d 张照片读不出来，请换一张试试' % i, 400)
+        if len(raw) > MAX_SCAN_IMAGE_BYTES:
+            return _err('image_too_large',
+                        '第 %d 张照片不能超过 10MB' % i, 400)
+        if len(raw) == 0:
+            return _err('bad_image', '第 %d 张照片是空的' % i, 400)
+        jpg, err = _scan_image_to_jpeg(raw)
+        if err:
+            return _err('bad_image',
+                        '第 %d 张照片读不出来，请换一张试试' % i, 400)
+        jpegs.append(jpg)
+    pdf_bytes = _build_scan_pdf(jpegs)
+    if pdf_bytes is None:
+        return _err('build_failed', '拼 PDF 失败，请稍后重试', 500)
+    # 配额接线（与 /api/import 同口径）：按拼好的 PDF 大小算；
+    # 内容已存过直接复用原文件，不重复计费。
+    digest = sha256_bytes(pdf_bytes)
+    conn_q = get_conn()
+    try:
+        with conn_q.cursor() as cur:
+            dup = find_file_by_sha256(cur, digest)
+            if not dup:
+                over = check_quota(cur, user['id'], len(pdf_bytes))
+                if over:
+                    return quota_exceeded_response(*over)
+    finally:
+        conn_q.commit()
+        conn_q.close()
+    if not title_val:
+        title_val = '扫描件 ' + datetime.now().strftime('%Y-%m-%d %H:%M')
+    title_val = title_val[:100] or '扫描件'
+    pdf_name = '%s.pdf' % secrets.token_hex(8)
+    pdf_path = os.path.join(UPLOAD_FOLDER, 'imports', pdf_name)
+    attachment_rel = 'imports/' + pdf_name
+    wrote = False
+    if not dup:
+        try:
+            os.makedirs(os.path.dirname(pdf_path), exist_ok=True)
+            with open(pdf_path, 'wb') as fh:
+                fh.write(pdf_bytes)
+            wrote = True
+        except Exception as e:
+            print('[paper-scan] 写 PDF 失败：', e)
+            return _err('build_failed', '保存失败，请稍后重试', 500)
+    else:
+        attachment_rel = dup['storage_path']
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if folder_id is not None:
+                cur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
+                            (folder_id, user['id']))
+                if not cur.fetchone():
+                    return _err('bad_folder', '目标文件夹不存在', 400)
+            base_slug = make_slug(title_val)
+            if use_resources_write():
+                slug_val = ensure_unique_slug(conn, base_slug,
+                                              table='resources')
+            else:
+                slug_val = ensure_unique_slug(conn, base_slug)
+            pid_val = gen_public_id()
+            content_val = ('> 扫描自手机拍照 · %s\n\n'
+                           '（这是一份扫描件，在纸上打开、手写批注。）'
+                           % datetime.now().strftime('%Y-%m-%d'))
+            if use_resources_write():
+                _now = datetime.now()
+                new_id = insert_resource(
+                    cur, user_id=user['id'], type='笔记', title=title_val,
+                    slug=slug_val, public_id=pid_val, content=content_val,
+                    extracted_md='', visibility='private', audit_status='',
+                    format='md', attachment=attachment_rel,
+                    folder_id=folder_id, created_at=_now, updated_at=_now)
+            else:
+                cur.execute(
+                    "INSERT INTO docs (type, title, slug, public_id, content, extracted_md, user_id, visibility, audit_status, format, attachment, folder_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, 'private', '', 'md', %s, %s, %s, %s)",
+                    ('笔记', title_val, slug_val, pid_val, content_val, '',
+                     user['id'], attachment_rel, folder_id,
+                     datetime.now(), datetime.now()))
+                new_id = cur.lastrowid
+            # 配额接线：扫描成功后登记 files 行（去重命中时只加引用）。
+            try:
+                register_file(cur, user['id'], digest, len(pdf_bytes),
+                              'application/pdf', attachment_rel)
+            except Exception:
+                pass  # 登记失败不阻断（文件已落盘，孤儿扫描可找回）
+            if not use_resources_write():
+                sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+        conn.commit()
+    except Exception as e:
+        print('[paper-scan] 建 doc 失败：', e)
+        if wrote:
+            try:
+                os.remove(pdf_path)
+            except OSError:
+                pass
+        return _err('build_failed', '保存失败，请稍后重试', 500)
+    finally:
+        conn.close()
+    return _ok({'id': new_id, 'title': title_val, 'pages': len(jpegs)}, 201)
