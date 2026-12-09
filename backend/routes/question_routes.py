@@ -359,7 +359,9 @@ def questions_list():
 @bp.route('/api/questions/draw', methods=['GET'])
 def questions_draw():
     """抽题（每日一问预留）：到期未掌握优先，其次从未练过，再次未到期随机补齐。
-    ?count=1..50（默认 10）。只抽自己的题。"""
+    ?count=1..50（默认 10）。只抽自己的题。
+    可选 ?source_type=note&source_id=123 只抽该来源的题（与列表接口同口径）；
+    不传来源即全量抽。"""
     user, err = _auth_user()
     if err:
         return err
@@ -367,6 +369,23 @@ def questions_draw():
         count = min(50, max(1, int(request.args.get('count', 10))))
     except (TypeError, ValueError):
         return _err('validation_error', 'count 必须是整数', 400)
+    source_type = request.args.get('source_type')
+    source_id = request.args.get('source_id')
+    if source_type is not None and source_type not in SOURCE_TYPES:
+        return _err('validation_error', 'source_type 不合法', 400)
+    if source_id is not None:
+        try:
+            source_id = int(source_id)
+        except (TypeError, ValueError):
+            return _err('validation_error', 'source_id 必须是整数', 400)
+    where = ['q.owner_id=%s']
+    vals = [user['id']]
+    if source_type is not None:
+        where.append('q.source_type=%s')
+        vals.append(source_type)
+    if source_id is not None:
+        where.append('q.source_id=%s')
+        vals.append(source_id)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -374,7 +393,7 @@ def questions_draw():
                            FROM questions q
                            LEFT JOIN question_mastery m
                              ON m.question_id=q.id AND m.user_id=%s
-                           WHERE q.owner_id=%s
+                           WHERE """ + ' AND '.join(where) + """
                            ORDER BY
                              CASE
                                WHEN m.due_at IS NOT NULL AND m.due_at <= NOW()
@@ -383,7 +402,7 @@ def questions_draw():
                                ELSE 2
                              END,
                              m.due_at ASC, RAND()
-                           LIMIT %s""", (user['id'], user['id'], count))
+                           LIMIT %s""", [user['id']] + vals + [count])
             rows = cur.fetchall()
     finally:
         conn.close()

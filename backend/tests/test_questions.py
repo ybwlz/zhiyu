@@ -216,6 +216,39 @@ class QuestionsTest(unittest.TestCase):
         self.assertEqual(d['total'], 1)
         self.assertEqual(d['items'][0]['id'], q_due['id'])
 
+    # ── draw 按来源过滤（第七片）：只抽该来源的题，范围外一题都不出 ──
+    def test_draw_source_filter(self):
+        q_a1 = self._create(self.tok_a, stem='A组题1',
+                            source_type='note', source_id=111)
+        q_a2 = self._create(self.tok_a, stem='A组题2',
+                            source_type='note', source_id=111)
+        q_b1 = self._create(self.tok_a, stem='B组题1',
+                            source_type='note', source_id=222)
+        # 只抽 A 组：B 组的题一题都不许出现
+        r = self.client.get(
+            '/api/questions/draw?count=10&source_type=note&source_id=111',
+            headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        got = {i['id'] for i in r.get_json()['data']['items']}
+        self.assertEqual(got, {q_a1['id'], q_a2['id']})
+        # 只传 source_id 也过滤（与列表接口同口径）
+        r = self.client.get('/api/questions/draw?count=10&source_id=222',
+                            headers=self._h(self.tok_a))
+        got = [i['id'] for i in r.get_json()['data']['items']]
+        self.assertEqual(got, [q_b1['id']])
+        # 不传来源还是全量抽（旧调用兼容）
+        r = self.client.get('/api/questions/draw?count=50',
+                            headers=self._h(self.tok_a))
+        got = {i['id'] for i in r.get_json()['data']['items']}
+        self.assertTrue({q_a1['id'], q_a2['id'], q_b1['id']} <= got)
+        # 非法参数 400
+        r = self.client.get('/api/questions/draw?source_type=xyz',
+                            headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 400)
+        r = self.client.get('/api/questions/draw?source_id=abc',
+                            headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 400)
+
     # ── 权限隔离 ──────────────────────────────────────────────
     def test_permission_isolation(self):
         q = self._create(self.tok_a)
