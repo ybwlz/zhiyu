@@ -26,10 +26,14 @@
 """
 from flask import Blueprint, request, jsonify
 import json
+import time
 from datetime import datetime, timedelta
 
 from db import get_conn
 from auth import get_current_user
+from resource_read import use_resources
+from utils import can_view_doc
+from routes import ai_routes as _ai_routes
 
 bp = Blueprint('questions', __name__)
 
@@ -523,3 +527,140 @@ def questions_attempt(qid):
                 'due_at': _unix(due_at),
                 'answer': _loads(row.get('answer')),
                 'explanation': row.get('explanation')})
+
+
+# ── AI 出题：从笔记生成题目草稿（不入库，确认后由客户端逐条 POST /api/questions）──
+
+GENERATE_QTYPES = ('single', 'multiple', 'blank')
+GENERATE_MAX_COUNT = 20
+GENERATE_CONTENT_LIMIT = 12000
+
+_GEN_SYSTEM = (
+    '你是「知屿」题库的出题助手。根据用户给出的笔记内容出题，'
+    '只输出一个 JSON 数组，不要输出任何其他文字，不要用 Markdown 代码块包裹。'
+    '数组每项是一道题，字段：'
+    '{"stem": "题干", "qtype": "single", '
+    '"options": [{"key": "A", "text": "选项一"}, {"key": "B", "text": "选项二"}, '
+    '{"key": "C", "text": "选项三"}, {"key": "D", "text": "选项四"}], '
+    '"answer": "A", "explanation": "解析", "difficulty": 3}。'
+    '规则：qtype 只能用用户指定的题型；single 的 answer 是单个选项 key；'
+    'multiple 的 answer 是至少两个 key 的数组；blank 的 options 为 null、'
+    'answer 是填空答案字符串；每道题必须带 explanation（说明为什么是这个答案）；'
+    '题目必须能从笔记内容中找到依据，不要编造笔记里没有的事实；'
+    'difficulty 是 1-5 的整数。'
+)
+
+
+def _fetch_note_for_generate(cur, note_id, user):
+    """取一篇可用于出题的笔记行，返回 (row, error_resp)。
+    不存在 404、存在但不可见 403（与 ai_task_routes 同口径）。"""
+    if use_resources():
+        cur.execute("""SELECT d.id AS id, r.user_id AS user_id,
+                              r.visibility AS visibility, r.title AS title,
+                              d.content AS content
+                       FROM resources r JOIN docs d ON d.id = r.id
+                       WHERE d.id=%s AND r.deleted_at IS NULL""", (note_id,))
+    else:
+        cur.execute("SELECT id, user_id, visibility, title, content "
+                    "FROM docs WHERE id=%s", (note_id,))
+    row = cur.fetchone()
+    if not row:
+        return None, _err('not_found', '笔记不存在', 404)
+    if not can_view_doc(user, row):
+        return None, _err('forbidden', '无权访问该笔记', 403)
+    return row, None
+
+
+def _parse_generated_items(text):
+    """从模型输出里抠出 JSON 数组并解析；解析不出返回 []。"""
+    s = (text or '').strip()
+    start, end = s.find('['), s.rfind(']')
+    if start >= 0 and end > start:
+        s = s[start:end + 1]
+    try:
+        data = json.loads(s)
+    except (TypeError, ValueError):
+        data = _ai_routes.parse_tool_args(s)
+    return data if isinstance(data, list) else []
+
+
+def _draft_question(fields, user_id, note_id, now):
+    """生成草稿的 Question 形状（id=0，不入库），字段与 _question_data 对齐。"""
+    return {
+        'id': 0,
+        'owner_id': user_id,
+        'stem': fields['stem'],
+        'stem_image': None,
+        'qtype': fields['qtype'],
+        'options': fields.get('options'),
+        'answer': fields.get('answer'),
+        'explanation': fields.get('explanation'),
+        'difficulty': fields.get('difficulty', 3),
+        'source_type': 'note',
+        'source_id': note_id,
+        'source_anchor': None,
+        'original_image': None,
+        'created_at': now,
+        'updated_at': now,
+    }
+
+
+@bp.route('/api/questions/generate', methods=['POST'])
+def questions_generate():
+    """AI 从一篇笔记出题，返回题目草稿（不入库）。
+    每道草稿过 _validate_payload + _check_objective + 必须带解析，
+    不合格的直接丢弃；题数不足时如实返回已生成的，不编造补数。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    note_id = body.get('note_id')
+    if not isinstance(note_id, int) or isinstance(note_id, bool):
+        return _err('validation_error', 'note_id 必填且必须是整数', 400)
+    count = body.get('count', 5)
+    if not isinstance(count, int) or isinstance(count, bool):
+        return _err('validation_error', 'count 必须是整数', 400)
+    count = min(GENERATE_MAX_COUNT, max(1, count))
+    qtypes = body.get('qtypes') or ['single', 'blank']
+    if (not isinstance(qtypes, list) or not qtypes
+            or any(t not in GENERATE_QTYPES for t in qtypes)):
+        return _err('validation_error',
+                    'qtypes 只能是 single/multiple/blank 的非空数组', 400)
+    qtypes = list(dict.fromkeys(qtypes))
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            note, err = _fetch_note_for_generate(cur, note_id, user)
+            if err:
+                return err
+    finally:
+        conn.close()
+    content = (note.get('content') or '').strip()
+    if not content:
+        return _err('validation_error', '笔记内容为空，无法出题', 400)
+    user_msg = (
+        f"笔记标题：{note.get('title') or ''}\n"
+        f"请出 {count} 道题，题型只能从 {json.dumps(qtypes)} 里选。\n"
+        f"笔记内容：\n{content[:GENERATE_CONTENT_LIMIT]}"
+    )
+    text, ai_err = _ai_routes._call_deepseek_text(
+        _GEN_SYSTEM, user_msg, temperature=0.5)
+    if ai_err or not text:
+        return _err('ai_error', ai_err or 'AI 未返回内容', 502)
+    now = int(time.time())
+    items = []
+    for raw in _parse_generated_items(text):
+        if not isinstance(raw, dict) or raw.get('qtype') not in qtypes:
+            continue
+        fields, verr = _validate_payload(raw, partial=False)
+        if verr or _check_objective(fields):
+            continue
+        explanation = fields.get('explanation')
+        if not isinstance(explanation, str) or not explanation.strip():
+            continue  # 草稿必须带解析，缺解析的丢弃
+        items.append(_draft_question(fields, user['id'], note_id, now))
+        if len(items) >= count:
+            break
+    if not items:
+        return _err('ai_error', 'AI 未生成有效题目，请重试', 502)
+    return _ok({'items': items})
