@@ -591,6 +591,12 @@ def init_db():
             INDEX idx_owner_source (owner_id, source_type, source_id),
             INDEX idx_owner_created (owner_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 题库第六片（出题区完整形态）：原文依据 source_quote（00 §8.4
+        # 每道题必须附上它来自笔记的哪一句；generate 草稿与入库都透传）。
+        # 旧库补列（新库建表时列不存在，条件 ALTER 只跑一次）。
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='questions' AND COLUMN_NAME='source_quote'")
+        if cur.fetchone()['c'] == 0:
+            cur.execute("ALTER TABLE questions ADD COLUMN source_quote TEXT DEFAULT NULL")
         cur.execute("""CREATE TABLE IF NOT EXISTS question_attempts (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

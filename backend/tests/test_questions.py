@@ -116,6 +116,19 @@ class QuestionsTest(unittest.TestCase):
         r = self.client.get('/api/questions/%d' % q['id'], headers=self._h(self.tok_a))
         self.assertEqual(r.status_code, 404)
 
+    # ── source_quote 溯源：创建/读取/更新都透传 ─────────────
+    def test_source_quote_roundtrip(self):
+        q = self._create(self.tok_a, source_quote='1+1 的原文依据句。')
+        self.assertEqual(q['source_quote'], '1+1 的原文依据句。')
+        r = self.client.get('/api/questions/%d' % q['id'],
+                            headers=self._h(self.tok_a))
+        self.assertEqual(r.get_json()['data']['source_quote'],
+                         '1+1 的原文依据句。')
+        r = self.client.put('/api/questions/%d' % q['id'],
+                            json={'source_quote': '改后的依据句。'},
+                            headers=self._h(self.tok_a))
+        self.assertEqual(r.get_json()['data']['source_quote'], '改后的依据句。')
+
     def test_validation(self):
         r = self.client.post('/api/questions', json={'stem': 'x', 'qtype': 'single'},
                              headers=self._h(self.tok_a))

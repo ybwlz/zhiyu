@@ -88,6 +88,7 @@ def _question_data(r, mastery_row=None):
         'options': _loads(r.get('options')),
         'answer': _loads(r.get('answer')),
         'explanation': r.get('explanation'),
+        'source_quote': r.get('source_quote'),
         'difficulty': r['difficulty'],
         'source_type': r.get('source_type'),
         'source_id': r.get('source_id'),
@@ -142,6 +143,13 @@ def _validate_payload(body, partial):
         if v is not None and not isinstance(v, str):
             return None, _err('validation_error', 'explanation 必须是字符串', 400)
         out['explanation'] = v
+    if 'source_quote' in body:
+        # 原文依据（00 §8.4）：支撑这道题的笔记原文句子，原样抄，不改写；
+        # 模型没给 / 用户没填时为 null，不挡入库。
+        v = body['source_quote']
+        if v is not None and not isinstance(v, str):
+            return None, _err('validation_error', 'source_quote 必须是字符串', 400)
+        out['source_quote'] = v
     if 'difficulty' in body:
         v = body['difficulty']
         if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= 5:
@@ -214,13 +222,14 @@ def questions_create():
         with conn.cursor() as cur:
             cur.execute("""INSERT INTO questions
                 (owner_id, stem, stem_image, qtype, options, answer, explanation,
-                 difficulty, source_type, source_id, source_anchor, original_image,
-                 created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())""",
+                 source_quote, difficulty, source_type, source_id, source_anchor,
+                 original_image, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())""",
                 (user['id'], fields['stem'], fields.get('stem_image'), fields['qtype'],
                  json.dumps(fields['options'], ensure_ascii=False) if fields.get('options') is not None else None,
                  json.dumps(fields['answer'], ensure_ascii=False) if fields.get('answer') is not None else None,
-                 fields.get('explanation'), fields.get('difficulty', 3),
+                 fields.get('explanation'), fields.get('source_quote'),
+                 fields.get('difficulty', 3),
                  fields.get('source_type'), fields.get('source_id'),
                  fields.get('source_anchor'), fields.get('original_image')))
             qid = cur.lastrowid
@@ -272,8 +281,9 @@ def questions_update(qid):
             if err:
                 return err
             sets, vals = [], []
-            for col in ('stem', 'stem_image', 'qtype', 'explanation', 'difficulty',
-                        'source_type', 'source_id', 'source_anchor', 'original_image'):
+            for col in ('stem', 'stem_image', 'qtype', 'explanation', 'source_quote',
+                        'difficulty', 'source_type', 'source_id', 'source_anchor',
+                        'original_image'):
                 if col in fields:
                     sets.append(col + '=%s')
                     vals.append(fields[col])
@@ -542,10 +552,13 @@ _GEN_SYSTEM = (
     '{"stem": "题干", "qtype": "single", '
     '"options": [{"key": "A", "text": "选项一"}, {"key": "B", "text": "选项二"}, '
     '{"key": "C", "text": "选项三"}, {"key": "D", "text": "选项四"}], '
-    '"answer": "A", "explanation": "解析", "difficulty": 3}。'
+    '"answer": "A", "explanation": "解析", "difficulty": 3, '
+    '"source_quote": "支撑这道题的笔记原文句子"}。'
     '规则：qtype 只能用用户指定的题型；single 的 answer 是单个选项 key；'
     'multiple 的 answer 是至少两个 key 的数组；blank 的 options 为 null、'
     'answer 是填空答案字符串；每道题必须带 explanation（说明为什么是这个答案）；'
+    '每道题必须带 source_quote：从笔记里原样抄一句能支撑这道题的原文，'
+    '不要改写、不要编造；实在找不到对应原文句子时 source_quote 填 null；'
     '题目必须能从笔记内容中找到依据，不要编造笔记里没有的事实；'
     'difficulty 是 1-5 的整数。'
 )
@@ -595,6 +608,9 @@ def _draft_question(fields, user_id, note_id, now):
         'options': fields.get('options'),
         'answer': fields.get('answer'),
         'explanation': fields.get('explanation'),
+        # 原文依据：模型给了就带上（00 §8.4 每道题必须附上）；没给
+        # 也留 key、值为 null，题照常进预览，前端按无依据展示。
+        'source_quote': fields.get('source_quote'),
         'difficulty': fields.get('difficulty', 3),
         'source_type': 'note',
         'source_id': note_id,
