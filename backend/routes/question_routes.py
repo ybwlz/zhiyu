@@ -439,6 +439,66 @@ def questions_wrong_book():
                 'has_more': page * limit < total})
 
 
+@bp.route('/api/questions/mastery-summary', methods=['GET'])
+def questions_mastery_summary():
+    """掌握度地图：按来源分组汇总掌握度（只读，供掌握度地图页用）。
+
+    每组：{source_type, source_id, title, total, practiced, mastery, weak}。
+    - title：来源是笔记/文件/纸时取 resources.title；来源已删或未关联时 null。
+    - total：组内题数；practiced：有掌握度记录（练过客观题/自评过）的题数。
+    - mastery：组内全部题目的掌握度均值（没练过按 0 计），0–1。
+    - weak：练过且 mastery < 0.5 的组（待加强）。
+    排序：练过的组在前、按 mastery 升序（最弱置顶）；没练过的组在后。
+    """
+    user, err = _auth_user()
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT q.source_type AS source_type,
+                                  q.source_id AS source_id,
+                                  r.title AS title,
+                                  COUNT(*) AS total,
+                                  COUNT(m.question_id) AS practiced,
+                                  COALESCE(SUM(COALESCE(m.mastery, 0)), 0) AS mastery_sum
+                           FROM questions q
+                           LEFT JOIN question_mastery m
+                             ON m.question_id=q.id AND m.user_id=%s
+                           LEFT JOIN resources r
+                             ON r.id=q.source_id AND r.kind=q.source_type
+                                AND r.deleted_at IS NULL
+                           WHERE q.owner_id=%s
+                           GROUP BY q.source_type, q.source_id, r.title""",
+                        (user['id'], user['id']))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    groups = []
+    total_questions = 0
+    total_practiced = 0
+    for r in rows:
+        total = r['total']
+        practiced = r['practiced']
+        mastery = round(float(r['mastery_sum']) / total, 4) if total else 0.0
+        groups.append({
+            'source_type': r['source_type'],
+            'source_id': r['source_id'],
+            'title': r['title'],
+            'total': total,
+            'practiced': practiced,
+            'mastery': mastery,
+            'weak': practiced > 0 and mastery < 0.5,
+        })
+        total_questions += total
+        total_practiced += practiced
+    groups.sort(key=lambda g: (0 if g['practiced'] > 0 else 1,
+                               g['mastery'], -g['total']))
+    return _ok({'groups': groups,
+                'total_questions': total_questions,
+                'practiced_questions': total_practiced})
+
+
 def _grade(qtype, answer, given):
     """客观题判分，返回 True/False；essay 返回 None（不判分）。
     single: given 须与 answer 字符串相等；multiple: 集合相等（顺序无关）；
