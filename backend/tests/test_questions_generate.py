@@ -137,6 +137,36 @@ class QuestionsGenerateTest(unittest.TestCase):
                             headers=self._h(self.tok_a))
         self.assertEqual(r.get_json()['data']['total'], 0)
 
+    # ── source_quote 溯源：模型给了就带上，草稿与入库都透传 ──
+    def test_generate_returns_source_quote(self):
+        note_id = self._mk_note(self.tok_a)
+        quoted = dict(
+            GOOD_SINGLE,
+            source_quote='光合作用是植物利用光能，在叶绿体中把二氧化碳和水合成有机物并释放氧气的过程。')
+        payload = json.dumps([quoted], ensure_ascii=False)
+        with self._mock_ai(payload):
+            r = self._gen(self.tok_a, {'note_id': note_id, 'count': 1,
+                                       'qtypes': ['single']})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        items = r.get_json()['data']['items']
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['source_quote'], quoted['source_quote'])
+        self.assertEqual(items[0]['source_type'], 'note')
+        self.assertEqual(items[0]['source_id'], note_id)
+
+    def test_generate_without_source_quote_kept(self):
+        # 模型没给原文依据也不丢题：quote 为空，题照常进预览。
+        note_id = self._mk_note(self.tok_a)
+        payload = json.dumps([GOOD_SINGLE], ensure_ascii=False)
+        with self._mock_ai(payload):
+            r = self._gen(self.tok_a, {'note_id': note_id, 'count': 1,
+                                       'qtypes': ['single']})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        items = r.get_json()['data']['items']
+        self.assertEqual(len(items), 1)
+        self.assertIn('source_quote', items[0])
+        self.assertIsNone(items[0]['source_quote'])
+
     # ── 校验丢弃坏题（答案越界 / 缺解析 / 题型不在请求内）──
     def test_invalid_items_dropped(self):
         note_id = self._mk_note(self.tok_a)
