@@ -235,6 +235,51 @@ class QuestionsTest(unittest.TestCase):
         self.assertEqual(r.status_code, 401)
         self.assertEqual(r.get_json()['error']['code'], 'unauthorized')
 
+    # ── 掌握度汇总（掌握度地图页）────────────────────────────────
+    def test_mastery_summary_groups(self):
+        # A 组（笔记 999001）：两道题，一道答对一次（0.34）、一道没练过
+        qa = self._create(self.tok_a, stem='汇总A1',
+                          source_type='note', source_id=999001)
+        self._create(self.tok_a, stem='汇总A2',
+                     source_type='note', source_id=999001)
+        r = self.client.post('/api/questions/%d/attempts' % qa['id'],
+                             json={'given_answer': 'B'},
+                             headers=self._h(self.tok_a))
+        self.assertAlmostEqual(r.get_json()['data']['mastery'], 0.34)
+        # B 组（未关联来源）：一道题，答对三次到 1.0
+        qb = self._create(self.tok_a, stem='汇总B1',
+                          source_type=None, source_id=None)
+        for _ in range(3):
+            self.client.post('/api/questions/%d/attempts' % qb['id'],
+                             json={'given_answer': 'B'},
+                             headers=self._h(self.tok_a))
+        r = self.client.get('/api/questions/mastery-summary',
+                            headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        d = r.get_json()['data']
+        by_key = {(g['source_type'], g['source_id']): g for g in d['groups']}
+        ga = by_key[('note', 999001)]
+        self.assertEqual(ga['total'], 2)
+        self.assertEqual(ga['practiced'], 1)
+        self.assertAlmostEqual(ga['mastery'], 0.17)
+        self.assertTrue(ga['weak'])  # 练过且均值 < 0.5 -> 待加强
+        gb = by_key[(None, None)]
+        self.assertEqual(gb['total'], 1)
+        self.assertEqual(gb['practiced'], 1)
+        self.assertAlmostEqual(gb['mastery'], 1.0)
+        self.assertFalse(gb['weak'])
+        # 最弱的练过组置顶：A 组排在 B 组前面
+        keys = [(g['source_type'], g['source_id']) for g in d['groups']]
+        self.assertLess(keys.index(('note', 999001)),
+                        keys.index((None, None)))
+        # 隔离：B 用户看不到 A 用户的组；未登录 401
+        r = self.client.get('/api/questions/mastery-summary',
+                            headers=self._h(self.tok_b))
+        self.assertEqual(r.get_json()['data']['groups'], [])
+        r = self.client.get('/api/questions/mastery-summary')
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(r.get_json()['error']['code'], 'unauthorized')
+
 
 if __name__ == '__main__':
     unittest.main()
