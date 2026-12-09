@@ -26,13 +26,24 @@ uploads/previews/），PDF 直接用原件。
 图像处理放服务端——Pillow 校验 + EXIF 旋正 + 长边限宽 → PyMuPDF
 一图一页拼 PDF → 落成 imports/<16hex>.pdf 的私密 doc，之后整条纸链路
 （信息/逐页渲染/墨迹层）零改动直接复用。透视校正/裁剪没有可用的包，
-照片按原样整幅进纸；OCR 转可编辑不在本片（下一片）。
+照片按原样整幅进纸。
 - POST /api/paper/scan   收 1–20 张照片，返回 {id, title, pages}，201
+
+OCR 转可编辑（00 §6.5，第三片）：本地 tesseract 识别（chi_sim+eng），
+不走 AI vision（无逐词框、按图计费）。结果存 paper_ocr 表，一页一行，
+二次识别读缓存；PUT 只改用户校对后的 text，框不动。
+- POST /api/paper/<doc_id>/page/<n>/ocr   识别（有缓存直接返回）
+- GET  /api/paper/<doc_id>/page/<n>/ocr   读缓存，无则 404 no_ocr
+- PUT  /api/paper/<doc_id>/page/<n>/ocr   保存校对后的 text
 """
 from flask import Blueprint, jsonify, request, send_file
+import csv
 import io
+import json
 import os
 import secrets
+import shutil
+import subprocess
 from datetime import datetime
 
 from auth import require_login
@@ -374,3 +385,214 @@ def paper_scan(user=None):
     finally:
         conn.close()
     return _ok({'id': new_id, 'title': title_val, 'pages': len(jpegs)}, 201)
+
+
+# ── OCR 转可编辑（00 §6.5，第三片）─────────────────────────────
+
+OCR_LANGS = 'chi_sim+eng'  # 简体中文 + 英文（审计实测：印刷中文可用）
+OCR_ENGINE = 'tesseract'
+OCR_TIMEOUT = 120  # 单页识别超时（秒）；A4 2 倍图实测几秒
+
+
+def _load_ocr_row(doc_id, page):
+    """读 paper_ocr 缓存行；无则返回 None。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT text, words FROM paper_ocr "
+                        "WHERE doc_id=%s AND page=%s", (doc_id, page))
+            return cur.fetchone()
+    finally:
+        conn.close()
+
+
+def _ocr_row_to_data(row):
+    """paper_ocr 行 → 接口数据 {text, lines}；lines 存 words 列。"""
+    try:
+        lines = json.loads(row['words'] or '[]')
+    except (ValueError, TypeError):
+        lines = []
+    if not isinstance(lines, list):
+        lines = []
+    return {'text': row['text'] or '', 'lines': lines}
+
+
+def _save_ocr_row(doc_id, page, text, lines):
+    """写/覆盖一页识别结果（唯一键 doc_id+page）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO paper_ocr (doc_id, page, text, words, engine) "
+                "VALUES (%s, %s, %s, %s, %s) "
+                "ON DUPLICATE KEY UPDATE text=VALUES(text), "
+                "words=VALUES(words), engine=VALUES(engine)",
+                (doc_id, page, text, json.dumps(lines, ensure_ascii=False),
+                 OCR_ENGINE))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _join_words(words):
+    """把同行词拼成行文本：中文词之间不加空格（tesseract 已按词切分，
+    中文加空格会断词）；两个纯 ASCII 词之间加一个空格。"""
+    import re
+    out = ''
+    for w in words:
+        if not out:
+            out = w
+            continue
+        cjk = re.compile(r'[\u2e80-\u9fff]')
+        if cjk.search(out[-1]) or cjk.search(w[0]):
+            out += w
+        elif re.search(r'[A-Za-z0-9]', out[-1]) and re.search(r'[A-Za-z0-9]', w[0]):
+            out += ' ' + w
+        else:
+            out += w
+    return out
+
+
+def _parse_tesseract_tsv(tsv, img_w, img_h):
+    """tesseract TSV（level 5 = 词）→ {text, lines}；框 0–1 归一化。
+
+    行按 (block, par, line) 聚合、按出现顺序排；行框取词框并集；
+    行文本 = 词按 _join_words 拼；全文 = 行文本换行拼。"""
+    lines = []
+    by_key = {}
+    try:
+        reader = csv.DictReader(io.StringIO(tsv), delimiter='\t',
+                                quoting=csv.QUOTE_NONE)
+        rows = list(reader)
+    except Exception:
+        return {'text': '', 'lines': []}
+    for r in rows:
+        try:
+            if (r.get('level') or '').strip() != '5':
+                continue
+            text = (r.get('text') or '').strip()
+            if not text:
+                continue
+            left = float(r['left'])
+            top = float(r['top'])
+            width = float(r['width'])
+            height = float(r['height'])
+            if width <= 0 or height <= 0:
+                continue
+            try:
+                conf = float(r.get('conf') or -1)
+            except (TypeError, ValueError):
+                conf = -1
+        except (KeyError, TypeError, ValueError):
+            continue
+        box = [max(0.0, min(1.0, left / img_w)),
+               max(0.0, min(1.0, top / img_h)),
+               max(0.0, min(1.0, (left + width) / img_w)),
+               max(0.0, min(1.0, (top + height) / img_h))]
+        if box[2] <= box[0] or box[3] <= box[1]:
+            continue
+        key = (r.get('block_num'), r.get('par_num'), r.get('line_num'))
+        line = by_key.get(key)
+        if line is None:
+            line = {'text': '', 'box': box, 'words': []}
+            by_key[key] = line
+            lines.append(line)
+        line['words'].append({'text': text, 'box': box, 'conf': conf})
+        line['box'] = [min(line['box'][0], box[0]),
+                       min(line['box'][1], box[1]),
+                       max(line['box'][2], box[2]),
+                       max(line['box'][3], box[3])]
+    for line in lines:
+        line['text'] = _join_words([w['text'] for w in line['words']])
+    return {'text': '\n'.join(l['text'] for l in lines), 'lines': lines}
+
+
+def _run_tesseract(png_path):
+    """跑 tesseract 取 TSV；返回 (结果 dict, 错误码/None)。
+
+    错误码：ocr_unavailable（二进制缺失）、ocr_failed（识别失败/超时）。"""
+    if not shutil.which('tesseract'):
+        return None, 'ocr_unavailable'
+    try:
+        from PIL import Image
+        with Image.open(png_path) as im:
+            img_w, img_h = im.size
+    except Exception as e:
+        print('[paper-ocr] 读页图尺寸失败：', e)
+        return None, 'ocr_failed'
+    try:
+        proc = subprocess.run(
+            ['tesseract', png_path, 'stdout', '-l', OCR_LANGS, 'tsv'],
+            capture_output=True, text=True, timeout=OCR_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        print('[paper-ocr] tesseract 超时：', png_path)
+        return None, 'ocr_failed'
+    except FileNotFoundError:
+        return None, 'ocr_unavailable'
+    except Exception as e:
+        print('[paper-ocr] tesseract 执行失败：', e)
+        return None, 'ocr_failed'
+    if proc.returncode != 0:
+        print('[paper-ocr] tesseract 退出码 %s：%s'
+              % (proc.returncode, (proc.stderr or '')[:500]))
+        return None, 'ocr_failed'
+    return _parse_tesseract_tsv(proc.stdout or '', img_w, img_h), None
+
+
+@bp.route('/api/paper/<int:doc_id>/page/<int:page>/ocr', methods=['POST'])
+@require_login
+def paper_ocr_run(doc_id, page, user=None):
+    """识别一页：有缓存直接返回，否则跑 tesseract、存库返回。
+
+    门禁与纸信息同一套（_prepare_pdf：可见性 + 纸格式 + 原文件）；
+    页越界 404 not_found；本机缺 tesseract 时 503 ocr_unavailable。"""
+    doc, pdf_path, err = _prepare_pdf(doc_id)
+    if err:
+        return err
+    row = _load_ocr_row(doc_id, page)
+    if row is not None:
+        return _ok(_ocr_row_to_data(row))
+    png_path = _ensure_page_png(pdf_path, page)
+    if not png_path:
+        return _err('not_found', '没有这一页', 404)
+    result, err_code = _run_tesseract(png_path)
+    if err_code == 'ocr_unavailable':
+        return _err('ocr_unavailable', '服务器暂未安装文字识别服务', 503)
+    if err_code:
+        return _err('ocr_failed', '识别失败，请稍后重试', 502)
+    _save_ocr_row(doc_id, page, result['text'], result['lines'])
+    return _ok(result)
+
+
+@bp.route('/api/paper/<int:doc_id>/page/<int:page>/ocr', methods=['GET'])
+@require_login
+def paper_ocr_get(doc_id, page, user=None):
+    """读一页识别缓存；无则 404 no_ocr（前端据此显示「识别文字」）。"""
+    doc, pdf_path, err = _prepare_pdf(doc_id)
+    if err:
+        return err
+    row = _load_ocr_row(doc_id, page)
+    if row is None:
+        return _err('no_ocr', '这一页还没有识别结果', 404)
+    return _ok(_ocr_row_to_data(row))
+
+
+@bp.route('/api/paper/<int:doc_id>/page/<int:page>/ocr', methods=['PUT'])
+@require_login
+def paper_ocr_put(doc_id, page, user=None):
+    """保存用户校对后的 text（只改 text，不改框；框仍指向原文位置）。"""
+    doc, pdf_path, err = _prepare_pdf(doc_id)
+    if err:
+        return err
+    row = _load_ocr_row(doc_id, page)
+    if row is None:
+        return _err('no_ocr', '这一页还没有识别结果', 404)
+    body = request.get_json(silent=True) or {}
+    text = body.get('text')
+    if not isinstance(text, str):
+        return _err('bad_text', '请传校对后的文本 text', 400)
+    data = _ocr_row_to_data(row)
+    if text != data['text']:
+        _save_ocr_row(doc_id, page, text, data['lines'])
+        data = {'text': text, 'lines': data['lines']}
+    return _ok(data)

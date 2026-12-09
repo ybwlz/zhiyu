@@ -143,6 +143,23 @@ def init_db():
                 INDEX idx_hw_doc (doc_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 纸 OCR（2026-12-09 第三片，00 §6.5）：扫描页识别结果，一页一行。
+        # text 是全文（用户校对后只改 text），words 存逐行逐词框 JSON，
+        # 框 0–1 归一化；与正文/墨迹完全隔离，不写 docs.content。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS paper_ocr (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                doc_id BIGINT NOT NULL,
+                page INT NOT NULL,
+                text LONGTEXT NOT NULL DEFAULT '',
+                words LONGTEXT NOT NULL DEFAULT '[]',
+                engine VARCHAR(32) NOT NULL DEFAULT 'tesseract',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_paper_ocr_doc_page (doc_id, page),
+                INDEX idx_paper_ocr_doc (doc_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         # MCP 接入（P2-26）：每用户 API token。库里只存 SHA256（token_hash），
         # 明文只在创建时返回一次；audience 预留给二期 OAuth 2.1。
         cur.execute("""
