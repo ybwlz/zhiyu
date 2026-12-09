@@ -58,6 +58,38 @@ def init_db():
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 编辑器草稿机制（2026-12-08 定案）：doc_drafts 扩三列，承载
+        # 「改已发布笔记先进草稿」——title=草稿标题、base_version=草稿
+        # 复制线上版时的版本号（NULL=AI 草稿，非用户编辑草稿）、
+        # cover=草稿里改过的封面（NULL=没动过封面，''=清掉封面）。
+        for col, ddl in [
+            ("title", "VARCHAR(255) NULL"),
+            ("base_version", "INT NULL"),
+            ("cover", "VARCHAR(255) NULL"),
+        ]:
+            try:
+                cur.execute(f"ALTER TABLE doc_drafts ADD COLUMN {col} {ddl}")
+            except Exception:
+                pass
+        # 草稿箱（2026-12-08 定案）：新建笔记先进这里，点「完成」才转正
+        # 为 docs 正式笔记。与 docs 完全隔离：不进书房列表/搜索/计数，
+        # 不走 resources 双写。cover/tags 是编辑器在草稿阶段改过的封面与
+        # 标签（tags 存 JSON 数组文本），转正时由客户端按既有路径补同步。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS note_drafts (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                title VARCHAR(255),
+                content LONGTEXT,
+                type VARCHAR(100),
+                folder_id BIGINT DEFAULT NULL,
+                cover VARCHAR(255),
+                tags TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_user_updated (user_id, updated_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS docs (
                 id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -518,6 +550,25 @@ def init_db():
             INDEX idx_user_kind (user_id, kind, deleted_at),
             INDEX idx_sync (user_id, updated_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 写重定向 A1（第 23 步片 4）：正文落点在 resources，配套全文索引与
+        # docs 同机制——生产 MySQL 用 ngram 在此建；本地 MariaDB 无 ngram，
+        # 由 ai_routes.ensure_fulltext_indexes 惰性建普通 FULLTEXT 兜底
+        # （search.has_fulltext_res 只在 MySQL 且索引齐备时才走 MATCH，
+        # 索引未就绪自动回落 LIKE，不出现索引真空）。
+        try:
+            cur.execute("SELECT VERSION() AS v")
+            _dbv = (cur.fetchone() or {}).get('v', '')
+        except Exception:
+            _dbv = ''
+        if 'MariaDB' not in _dbv:
+            for _ft_sql in (
+                "CREATE FULLTEXT INDEX ft_resources_title ON resources(title) WITH PARSER ngram",
+                "CREATE FULLTEXT INDEX ft_resources_body ON resources(title, content, extracted_md, type) WITH PARSER ngram",
+            ):
+                try:
+                    cur.execute(_ft_sql)
+                except Exception:
+                    pass
         # ── 题库（00 学习闭环，2026-12-06 题库数据层批）：只建表 ──
         # 题目独立于笔记：来源（source_type/source_id/source_anchor）只是回链，
         # 删来源不删题。作答与掌握度按 (user_id, question_id) 挂，与题目作者解耦。

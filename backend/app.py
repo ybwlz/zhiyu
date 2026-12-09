@@ -21,6 +21,7 @@ from db import init_db, get_conn
 from resource_read import use_resources
 from routes.auth_routes import bp as auth_bp
 from routes.docs_routes import bp as docs_bp
+from routes.draft_routes import bp as draft_bp
 from routes.notes_routes import bp as notes_bp
 from routes.users_routes import bp as users_bp
 from routes.social_routes import bp as social_bp
@@ -38,13 +39,11 @@ from routes.community_routes import bp as community_bp
 from routes.folders_routes import bp as folders_bp
 from routes.tags_routes import bp as tags_bp
 from routes.sentence_routes import bp as sentence_bp
-from routes.quiz_history_routes import bp as quiz_history_bp
 from routes.mall_routes import bp as mall_bp
 from routes.import_routes import bp as import_bp
 from routes.preview_routes import bp as preview_bp
 from routes.paper_routes import bp as paper_bp
 from routes.search_routes import bp as search_bp
-from routes.handwriting_routes import bp as handwriting_bp
 from routes.mcp_routes import bp as mcp_bp
 from routes.achievement_routes import bp as achievement_bp
 from routes.rankings_routes import bp as rankings_bp
@@ -61,7 +60,7 @@ CORS(app, resources={r"/api/*": {"origins": [
 # 请求体上限（防磁盘/内存耗尽；正常笔记/上传远小于此）
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
-for _bp in (auth_bp, docs_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, quiz_history_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, handwriting_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp):
+for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp):
     app.register_blueprint(_bp)
 
 # 启动即初始化/迁移数据库：gunicorn 部署时也会执行（此前只在 __main__ 里跑，

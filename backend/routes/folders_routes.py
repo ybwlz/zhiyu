@@ -6,6 +6,7 @@ from flask import Blueprint, request, jsonify
 from db import get_conn
 from resource_read import use_resources
 from resource_sync import sync_doc
+from resource_write import use_resources_write
 from auth import require_login
 
 bp = Blueprint('folders', __name__)
@@ -286,8 +287,11 @@ def move_doc(doc_id: int, user=None):
                     return jsonify({'error': 'forbidden'}), 403
                 if folder_id is not None and not _folder_of(cur, folder_id, user['id']):
                     return jsonify({'error': '目标文件夹不存在'}), 400
-                cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id, doc_id))
-                sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
+                if use_resources_write():
+                    cur.execute("UPDATE resources SET folder_id=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (folder_id, doc_id))
+                else:
+                    cur.execute("UPDATE docs SET folder_id=%s WHERE id=%s", (folder_id, doc_id))
+                    sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
             conn.commit()
         finally:
             conn.close()

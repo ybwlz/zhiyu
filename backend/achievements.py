@@ -6,9 +6,8 @@
 - 读完笔记：reading_progress.finished = 1 的篇数。
 - 写笔记：docs 表本人篇数。收藏：note_favorites 篇数。
 - 获赞：note_likes 连 docs 统计本人笔记被点赞的总数。
-- 每日一问：开放题没有标准对错（quiz_history_routes.py 注释），“连续答对”
-  无法衡量；按连续回答天数结算（与 /api/daily/streak 同口径，按题目 qdate 计），
-  文案写“连续答题”不写“答对”。
+- 每日一问：开放题没有标准对错，“连续答对”无法衡量；按连续回答天数结算
+  （按题目 qdate 计），文案写“连续答题”不写“答对”。
 - 日期一律按东八区算：服务器是 UTC，created_at 存的是 UTC 墙钟时间，
   SQL 里用 CONVERT_TZ(created_at,'+00:00','+08:00') 转（纯数字偏移，
   不依赖时区表，MySQL/MariaDB 都可用）。
