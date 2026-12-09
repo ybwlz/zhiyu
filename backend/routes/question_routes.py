@@ -478,21 +478,30 @@ def _next_due(mastery, correct, now):
 
 @bp.route('/api/questions/<int:qid>/attempts', methods=['POST'])
 def questions_attempt(qid):
-    """提交作答：客观题自动判分并更新掌握度；主观题只记录（correct=null）。"""
+    """提交作答：客观题自动判分并更新掌握度；主观题只记录（correct=null）。
+    闪卡自评（2026-12-09）：可选 `self_rated` bool——传了就以自评为准
+    判分并回写掌握度（简答题也能评）；没传走旧口径。`self_rated`
+    传了时 `given_answer` 可不传（记 NULL）；都没传 400。"""
     user, err = _auth_user()
     if err:
         return err
     body = request.get_json(silent=True) or {}
-    if 'given_answer' not in body:
+    self_rated = body.get('self_rated')
+    if self_rated is not None and not isinstance(self_rated, bool):
+        return _err('validation_error', 'self_rated 必须是布尔值', 400)
+    if 'given_answer' not in body and self_rated is None:
         return _err('validation_error', '缺少 given_answer', 400)
-    given = body['given_answer']
+    given = body.get('given_answer')
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             row = _fetch_own(cur, qid, user['id'])
             if not row:
                 return _err('not_found', '题目不存在', 404)
-            correct = _grade(row['qtype'], _loads(row.get('answer')), given)
+            if self_rated is not None:
+                correct = self_rated
+            else:
+                correct = _grade(row['qtype'], _loads(row.get('answer')), given)
             cur.execute("""INSERT INTO question_attempts
                 (user_id, question_id, given_answer, correct, created_at)
                 VALUES (%s, %s, %s, %s, NOW())""",
