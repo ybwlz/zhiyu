@@ -30,7 +30,9 @@ uploads/previews/），PDF 直接用原件。
 - POST /api/paper/scan   收 1–20 张照片，返回 {id, title, pages}，201
 
 OCR 转可编辑（00 §6.5，第三片）：本地 tesseract 识别（chi_sim+eng），
-不走 AI vision（无逐词框、按图计费）。结果存 paper_ocr 表，一页一行，
+不走 AI vision（无逐词框、按图计费）。第四片改取图路径：优先取 PDF 页
+内嵌原图（零重采样，根治渲染后生僻字读成拉丁串），取不到再回退 2 倍
+渲染图；框仍以页坐标系为准、响应字段不变。结果存 paper_ocr 表，一页一行，
 二次识别读缓存；PUT 只改用户校对后的 text，框不动。
 - POST /api/paper/<doc_id>/page/<n>/ocr   识别（有缓存直接返回）
 - GET  /api/paper/<doc_id>/page/<n>/ocr   读缓存，无则 404 no_ocr
@@ -148,6 +150,125 @@ def _ensure_page_png(pdf_path, page):
         print('[paper] 渲染第 %d 页失败：' % page, e)
         return None
     return cache_path
+
+
+def _pick_embedded_image(page):
+    """页内嵌图片里挑最像正文的一张：面积最大，且宽高都不小于 50px
+    （小图标/装饰图/透明遮罩排除）。返回 (xref, 宽, 高)；没有合条件的
+    返回 None。get_images(full=True) 元组：(xref, smask, 宽, 高, ...)。"""
+    try:
+        images = page.get_images(full=True)
+    except Exception:
+        return None
+    best = None
+    for info in images or []:
+        try:
+            xref, w, h = info[0], int(info[2]), int(info[3])
+        except (IndexError, TypeError, ValueError):
+            continue
+        if w < 50 or h < 50:
+            continue
+        if best is None or w * h > best[1] * best[2]:
+            best = (xref, w, h)
+    return best
+
+
+def _embedded_cache_path(pdf_path, page, ext):
+    base = os.path.splitext(os.path.basename(pdf_path))[0]
+    return os.path.join(UPLOAD_FOLDER, 'previews', 'paper', base,
+                        'p%d-embedded.%s' % (page, ext))
+
+
+def _ensure_page_ocr_image(pdf_path, page):
+    """OCR 取图（第四片）：优先取页内嵌原图，取不到回退 2 倍渲染图。
+
+    为什么取原图：渲染图经 ~5% 插值重采样后，tesseract 多语言 LSTM
+    会把「知屿」这类生僻字读成拉丁串（64pt 夹具实测 RUG JE）；直接
+    OCR 原图（native 分辨率、零重采样）则全对。
+
+    返回 (图片路径, 落位矩形)：落位是该图在页内的归一化矩形
+    (x0, y0, w, h)，OCR 框先按图归一化、再按此矩形换算到页坐标；
+    整页图时为 (0, 0, 1, 1)。页越界/两路都失败返回 (None, None)。
+    内嵌图抽取失败（非常见格式、转码失败）时静默回退渲染，不报错。"""
+    try:
+        d = _open_pdf(pdf_path)
+        try:
+            if page < 1 or page > d.page_count:
+                return None, None
+            pg = d.load_page(page - 1)
+            pick = _pick_embedded_image(pg)
+            if pick is not None:
+                xref, _w, _h = pick
+                try:
+                    img = d.extract_image(xref)
+                except Exception:
+                    img = None
+                raw = (img or {}).get('image')
+                if raw:
+                    ext = str((img or {}).get('ext') or 'png').lower()
+                    if ext in ('png', 'jpg', 'jpeg', 'tif', 'tiff',
+                               'bmp', 'gif', 'webp'):
+                        blob, save_ext = raw, ext
+                    else:
+                        # JBIG2/JPX 等 tesseract 读不了的格式：PIL 转 PNG
+                        #（只转编码、不重采样，像素与原图一致）；转不了就回退渲染。
+                        try:
+                            from PIL import Image
+                            with Image.open(io.BytesIO(raw)) as im:
+                                buf = io.BytesIO()
+                                im.convert('RGB').save(buf, format='PNG')
+                            blob, save_ext = buf.getvalue(), 'png'
+                        except Exception:
+                            blob, save_ext = None, None
+                    if blob:
+                        cache_path = _embedded_cache_path(pdf_path, page,
+                                                          save_ext)
+                        if not (os.path.isfile(cache_path)
+                                and os.path.getmtime(cache_path)
+                                >= os.path.getmtime(pdf_path)):
+                            os.makedirs(os.path.dirname(cache_path),
+                                        exist_ok=True)
+                            with open(cache_path, 'wb') as f:
+                                f.write(blob)
+                        placement = (0.0, 0.0, 1.0, 1.0)
+                        try:
+                            rects = pg.get_image_rects(xref)
+                            if rects:
+                                r = max(rects,
+                                        key=lambda x: x.width * x.height)
+                                pw, ph = pg.rect.width, pg.rect.height
+                                placement = (
+                                    (r.x0 - pg.rect.x0) / pw,
+                                    (r.y0 - pg.rect.y0) / ph,
+                                    r.width / pw, r.height / ph)
+                        except Exception:
+                            pass
+                        return cache_path, placement
+            # 回退：2 倍渲染整页图（矢量文字页、空白页、无可用内嵌图）
+            return _ensure_page_png(pdf_path, page), (0.0, 0.0, 1.0, 1.0)
+        finally:
+            d.close()
+    except Exception as e:
+        print('[paper-ocr] 取 OCR 图失败：', e)
+        return None, None
+
+
+def _remap_boxes_to_page(result, placement):
+    """把图归一化框换算到页归一化坐标（内嵌图只占页一部分时用；
+    整页图时 placement 为 (0,0,1,1)，原样返回）。"""
+    x0, y0, w, h = placement
+    if (x0, y0, w, h) == (0.0, 0.0, 1.0, 1.0):
+        return result
+
+    def remap(box):
+        return [x0 + box[0] * w, y0 + box[1] * h,
+                x0 + box[2] * w, y0 + box[3] * h]
+
+    for line in result.get('lines', []):
+        line['box'] = remap(line['box'])
+        for wd in line.get('words', []):
+            wd['box'] = remap(wd['box'])
+    return result
 
 
 @bp.route('/api/paper/<int:doc_id>', methods=['GET'])
@@ -552,14 +673,15 @@ def paper_ocr_run(doc_id, page, user=None):
     row = _load_ocr_row(doc_id, page)
     if row is not None:
         return _ok(_ocr_row_to_data(row))
-    png_path = _ensure_page_png(pdf_path, page)
-    if not png_path:
+    img_path, placement = _ensure_page_ocr_image(pdf_path, page)
+    if not img_path:
         return _err('not_found', '没有这一页', 404)
-    result, err_code = _run_tesseract(png_path)
+    result, err_code = _run_tesseract(img_path)
     if err_code == 'ocr_unavailable':
         return _err('ocr_unavailable', '服务器暂未安装文字识别服务', 503)
     if err_code:
         return _err('ocr_failed', '识别失败，请稍后重试', 502)
+    result = _remap_boxes_to_page(result, placement)
     _save_ocr_row(doc_id, page, result['text'], result['lines'])
     return _ok(result)
 
