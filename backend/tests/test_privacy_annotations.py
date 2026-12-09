@@ -69,6 +69,7 @@ def _cleanup_all(seed):
     try:
         with conn.cursor() as cur:
             for doc_id in (seed['doc_pub'], seed['doc_priv']):
+                cur.execute("DELETE FROM note_inks WHERE note_id=%s", (doc_id,))
                 cur.execute("DELETE FROM note_annotations WHERE doc_id=%s", (doc_id,))
                 cur.execute("DELETE FROM docs WHERE id=%s", (doc_id,))
             for uid in (seed['uid_a'], seed['uid_b']):
@@ -244,12 +245,73 @@ class PrivacyAnnotationsTest(unittest.TestCase):
             finally:
                 conn.close()
 
+    def _create_ink(self, doc_id, block_id, headers=None):
+        r = self.client.post(f'/api/notes/{doc_id}/inks', json={
+            'block_id': block_id,
+            'strokes': [{'points': [[0, 0, 0.5], [10, 10, 0.5]],
+                         'color': '#000000', 'width': 2}],
+        }, headers=headers or self.h_a)
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        return r.get_json()['id']
+
+    def _get_inks(self, doc_id, headers=None):
+        r = self.client.get(f'/api/notes/{doc_id}/inks',
+                            headers=headers) if headers else \
+            self.client.get(f'/api/notes/{doc_id}/inks')
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        return r.get_json()
+
+    def _delete_ink_row(self, ink_id):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM note_inks WHERE id=%s", (ink_id,))
+            conn.commit()
+        finally:
+            conn.close()
+
     # ── 既有行为锁定 ──
 
     def test_private_get_anonymous_401(self):
         """私密笔记未登录读批注仍 401（既有行为不变）。"""
         r = self.client.get(f"/api/notes/{self.seed['doc_priv']}/annotations")
         self.assertEqual(r.status_code, 401)
+
+    # ── 旧墨迹路由防线 2（片 B1，G2 小修）──
+
+    def test_legacy_inks_hide_switch_hides_from_non_author(self):
+        """hide_annotations=1：未登录与非作者读旧墨迹端点都返回空数组。"""
+        ink_id = self._create_ink(self.seed['doc_pub'], 'legacy-hide-a')
+        self._set_hide(self.seed['doc_pub'], True)
+        try:
+            self.assertEqual(self._get_inks(self.seed['doc_pub']), [])
+            self.assertEqual(
+                self._get_inks(self.seed['doc_pub'], headers=self.h_b), [])
+        finally:
+            self._set_hide(self.seed['doc_pub'], False)
+            self._delete_ink_row(ink_id)
+
+    def test_legacy_inks_hide_switch_does_not_hide_from_author(self):
+        """开关开时作者本人读旧墨迹端点仍可见自己的墨迹。"""
+        ink_id = self._create_ink(self.seed['doc_pub'], 'legacy-hide-b')
+        self._set_hide(self.seed['doc_pub'], True)
+        try:
+            rows = self._get_inks(self.seed['doc_pub'], headers=self.h_a)
+            self.assertIn(ink_id, [x['id'] for x in rows])
+        finally:
+            self._set_hide(self.seed['doc_pub'], False)
+            self._delete_ink_row(ink_id)
+
+    def test_legacy_inks_hide_off_visible_to_non_author(self):
+        """开关关时非作者读旧墨迹端点可见（默认公开口径不变）。"""
+        ink_id = self._create_ink(self.seed['doc_pub'], 'legacy-hide-c')
+        try:
+            rows = self._get_inks(self.seed['doc_pub'])
+            self.assertIn(ink_id, [x['id'] for x in rows])
+            rows_b = self._get_inks(self.seed['doc_pub'], headers=self.h_b)
+            self.assertIn(ink_id, [x['id'] for x in rows_b])
+        finally:
+            self._delete_ink_row(ink_id)
 
 
 if __name__ == '__main__':

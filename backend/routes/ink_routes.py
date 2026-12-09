@@ -52,26 +52,36 @@ def _ink_row(r):
 @bp.route('/api/notes/<int:doc_id>/inks', methods=['GET'])
 def note_inks_get(doc_id):
     """墨迹块列表。公开笔记：返回笔记作者的墨迹块，人人可见，未登录也能看；
-    私密笔记：仅本人可见（返回自己的墨迹块）。"""
+    私密笔记：仅本人可见（返回自己的墨迹块）。
+    分歧 #9 防线 2（片 B1）：公开笔记 + hide_annotations 开 + 非作者
+    （含未登录）+ 非管理员 → 返回空数组；作者本人与管理员不受影响
+    （与片 A ink_api_routes._hide_annotations_applies 同口径）。"""
     user = get_current_user()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             # 墨迹可见性取笔记（resources 切读：纯元数据）
             if use_resources():
-                cur.execute("SELECT user_id, visibility FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                cur.execute("SELECT user_id, visibility, hide_annotations FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
             else:
-                cur.execute("SELECT user_id, visibility FROM docs WHERE id=%s", (doc_id,))
+                cur.execute("SELECT user_id, visibility, hide_annotations FROM docs WHERE id=%s", (doc_id,))
             d = cur.fetchone()
             if not d:
                 return jsonify({'error': 'not_found'}), 404
             if d.get('visibility') == 'public':
-                # 公开笔记：墨迹层随笔记公开（作者那层）
-                cur.execute("""SELECT id, note_id, block_id, strokes, color, width, order_idx,
-                                      CAST(created_at AS CHAR) AS created_at,
-                                      CAST(updated_at AS CHAR) AS updated_at
-                    FROM note_inks WHERE note_id=%s AND user_id=%s ORDER BY order_idx ASC, created_at ASC""",
-                    (doc_id, d['user_id']))
+                is_author = bool(user) and user['id'] == d['user_id']
+                is_admin = bool(user) and user.get('role') == 'admin'
+                if d.get('hide_annotations') and not is_author and not is_admin:
+                    # 防线 2：公开时隐藏墨迹（作者本人与管理员不受影响）
+                    rows = []
+                else:
+                    # 公开笔记：墨迹层随笔记公开（作者那层）
+                    cur.execute("""SELECT id, note_id, block_id, strokes, color, width, order_idx,
+                                          CAST(created_at AS CHAR) AS created_at,
+                                          CAST(updated_at AS CHAR) AS updated_at
+                        FROM note_inks WHERE note_id=%s AND user_id=%s ORDER BY order_idx ASC, created_at ASC""",
+                        (doc_id, d['user_id']))
+                    rows = cur.fetchall()
             else:
                 if not user:
                     return jsonify({'error': 'unauthorized'}), 401
@@ -80,7 +90,7 @@ def note_inks_get(doc_id):
                                       CAST(updated_at AS CHAR) AS updated_at
                     FROM note_inks WHERE note_id=%s AND user_id=%s ORDER BY order_idx ASC, created_at ASC""",
                     (doc_id, user['id']))
-            rows = cur.fetchall()
+                rows = cur.fetchall()
     finally:
         conn.close()
     return jsonify([_ink_row(r) for r in rows])
