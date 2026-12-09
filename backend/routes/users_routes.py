@@ -444,6 +444,42 @@ def apply_avatar(user=None):
         return jsonify({'success': True, 'avatar': value})
     return jsonify({'error': 'bad_request'}), 400
 
+@bp.route('/api/user/avatar/history', methods=['DELETE'])
+@require_login
+def delete_avatar_history(user=None):
+    # 删一条头像历史：只删 user_avatars 的行，不动 users 当前头像——
+    # 删的正好是当前头像时，当前头像照常生效，只是历史里不再有它。
+    # url 条目不是当前头像时释放一次文件引用（口径同 _record_avatar_
+    # history 超限挤出条目时的释放）；是当前头像时文件还被
+    # users.avatar 引用着，不释放。
+    data = request.get_json(silent=True) or {}
+    kind = (data.get('kind') or '').strip()
+    value = str(data.get('value') or '').strip()[:255]
+    if kind not in ('url', 'preset') or not value:
+        return jsonify({'error': 'bad_request'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM user_avatars WHERE user_id=%s AND kind=%s AND value=%s",
+                (user['id'], kind, value))
+            if cur.rowcount == 0:
+                conn.rollback()
+                return jsonify({'error': 'not_found'}), 404
+            if kind == 'url':
+                cur.execute("SELECT avatar FROM users WHERE id=%s",
+                            (user['id'],))
+                current = (cur.fetchone() or {}).get('avatar')
+                if value != current:
+                    try:
+                        release_file(cur, value)
+                    except Exception:
+                        pass
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
 @bp.route('/api/user/cover', methods=['POST'])
 @require_login
 def upload_cover(user=None):
