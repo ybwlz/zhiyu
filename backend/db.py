@@ -601,6 +601,19 @@ def init_db():
             INDEX idx_user_q (user_id, question_id, created_at),
             INDEX idx_user_correct (user_id, correct, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 题库第九片 AI 判题（2026-12-10）：判题结果落作答行本身——
+        # ai_score 0-100 分、ai_comment 评语（≤500 字，执行器写时截断）；
+        # correct 由执行器按「≥60 分算对」回填，掌握度与错题本共用该口径。
+        # ai_artifacts.kind 是 ENUM 无 'grade'，判题结果不进产物表。
+        for col, ddl in [
+            ("ai_score", "INT NULL"),
+            ("ai_comment", "TEXT NULL"),
+        ]:
+            cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
+                        "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='question_attempts' "
+                        "AND COLUMN_NAME=%s", (col,))
+            if (cur.fetchone() or {}).get('c', 0) == 0:
+                cur.execute(f"ALTER TABLE question_attempts ADD COLUMN {col} {ddl}")
         cur.execute("""CREATE TABLE IF NOT EXISTS question_mastery (
             user_id BIGINT NOT NULL,
             question_id BIGINT NOT NULL,
