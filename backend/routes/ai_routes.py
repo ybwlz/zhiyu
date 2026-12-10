@@ -291,7 +291,7 @@ def _resolve_note_row(user, args):
         conn.close()
     return r
 
-def _call_deepseek_text(system, user_msg, temperature=0.5, timeout=120):
+def _call_deepseek_text(system, user_msg, temperature=0.5, timeout=120, web_search=False):
     """skills 用的纯文本模型调用（Responses API 非流式，与 ai_edit_suggest 同一路）。
     返回 (text, err)；无 key 或调用失败时 text=''。timeout 可调：跟进消息这类短调用用 30 秒。"""
     if not DEEPSEEK_API_KEY:
@@ -304,6 +304,9 @@ def _call_deepseek_text(system, user_msg, temperature=0.5, timeout=120):
         'reasoning': {'effort': 'none'},
         'stream': False,
     }
+    if web_search:
+        # 服务端联网搜索（与 ai_chat 同一能力）：搜索结果自动注入模型上下文
+        payload['tools'] = [{'type': 'web_search'}]
     req = urllib.request.Request(
         DEEPSEEK_RESPONSES_URL,
         data=json.dumps(payload).encode('utf-8'),
@@ -542,12 +545,25 @@ AI_TOOLS = [
     }},
     {'type': 'function', 'function': {
         'name': 'quiz_note',
-        'description': '按指定笔记内容出题：出题并附答案与解析。用户说「出几道题/考考我/测验一下」时调用；只给标题时先 search_note 找到编号再调（note_ref 传编号）。',
+        'description': '（旧）按指定笔记内容出一段文本练习题，不进题库。用户要出题时优先用 generate_questions（出草稿卡片、确认后进题库）；只有用户明确只要在对话里看几道题、不要进题库时才用它。',
         'parameters': {'type': 'object', 'properties': {
             'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1；优先用它）'},
             'note_id': {'type': 'integer', 'description': '笔记数字 ID'},
             'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
             'count': {'type': 'integer', 'description': '出题数量，默认 5，最多 10'},
+        }},
+    }},
+    {'type': 'function', 'function': {
+        'name': 'generate_questions',
+        'description': '出题进题库：生成题目草稿并以卡片展示给用户过目，用户点「收进题库」确认后才入库（不确认不入库，不要说已入库）。用户说「给我出几道题/出 5 道 XX 的题/按这篇笔记出题/考考我/联网搜资料出题」时调用。来源三选一：指定笔记（note_ref/note_id/public_id，只给标题时先 search_note 找编号）、指定主题凭知识出（topic）、联网搜资料出（topic + use_web=true，用户明确说联网/搜资料/查最新时才开）。',
+        'parameters': {'type': 'object', 'properties': {
+            'topic': {'type': 'string', 'description': '出题主题，如「408 数据结构」「三角函数诱导公式」（按主题/联网出题时必填）'},
+            'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1；按笔记出题时传）'},
+            'note_id': {'type': 'integer', 'description': '笔记数字 ID（仅系统提示给出的当前笔记 ID 才用，不要自己编）'},
+            'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
+            'count': {'type': 'integer', 'description': '出题数量，默认 5，最多 10'},
+            'qtypes': {'type': 'array', 'items': {'type': 'string'}, 'description': '题型数组，只能从 single（单选）/multiple（多选）/blank（填空）里选；用户没指定就不传'},
+            'use_web': {'type': 'boolean', 'description': '是否先联网搜索资料再出题。用户明确要求联网/搜资料/按最新资料时传 true，其余不传'},
         }},
     }},
     {'type': 'function', 'function': {
@@ -1190,6 +1206,142 @@ def _propose_study_plan(user, goal, deadline_hint=None):
     }
 
 
+
+# ── AI 对话出题：草稿暂存（进程内存，与笔记临时编号同一套路）──
+# generate_questions 生成的草稿不入库，先暂存这里，SSE/非流式响应
+# 把它作为 question_drafts 事件发给前端出卡片；用户点「收进题库」
+# 才逐条走 POST /api/questions 入库。发完即清，不持久化。
+_QUESTION_DRAFTS = {}
+
+
+def _stash_question_drafts(user_id, payload):
+    _QUESTION_DRAFTS[user_id] = payload
+
+
+def _pop_question_drafts(user_id):
+    return _QUESTION_DRAFTS.pop(user_id, None)
+
+
+# 解析里不许出现的来源腔（yao 2026-12-10：解析讲知识点，
+# 不说「笔记里/资料里怎么怎么样」）
+_QUESTION_SOURCE_TALK = ('笔记里', '笔记中', '资料里', '资料中', '原文',
+                         '根据笔记', '根据资料', '搜索结果', '网上资料',
+                         '联网搜索', '查到的资料')
+_QUESTION_BLANK_RE = re.compile(r'_{2,}|（\s*）|\(\s*\)')
+
+
+def _question_quality_ok(fields):
+    """出题质量兜底（与题库口径一致；feat/question-quality-guard
+    未合入前本批生成侧先守）：填空真挖空、答案不在题干、
+    解析讲知识点不提来源、选项不重复。"""
+    stem = str(fields.get('stem') or '')
+    explanation = str(fields.get('explanation') or '')
+    if any(w in explanation for w in _QUESTION_SOURCE_TALK):
+        return False
+    if fields.get('qtype') == 'blank':
+        if not _QUESTION_BLANK_RE.search(stem):
+            return False
+        answers = fields.get('answer')
+        if isinstance(answers, str):
+            answers = [answers]
+        for a in answers or []:
+            a = str(a).strip()
+            if a and a in stem:
+                return False
+    if fields.get('qtype') in ('single', 'multiple'):
+        texts = [str(o.get('text') or '').strip()
+                 for o in fields.get('options') or [] if isinstance(o, dict)]
+        if len(texts) != len(set(texts)) or any(not t for t in texts):
+            return False
+    return True
+
+
+def _generate_question_drafts(user, args):
+    """AI 对话出题：三来源（指定笔记/指定主题/联网搜资料）生成
+    题目草稿。返回 (payload, error_text)：payload 是发给前端的
+    question_drafts 事件体（items 为 id=0 草稿，不入库）。"""
+    # 延迟导入避免循环：question_routes 顶层 import 了 ai_routes
+    from routes import question_routes as _qr
+    try:
+        count = min(10, max(1, int(args.get('count') or 5)))
+    except (TypeError, ValueError):
+        count = 5
+    qtypes = [t for t in (args.get('qtypes') or [])
+              if t in ('single', 'multiple', 'blank')]
+    qtypes = list(dict.fromkeys(qtypes)) or ['single', 'blank']
+    topic = str(args.get('topic') or '').strip()
+    use_web = args.get('use_web') is True
+    row = None
+    if args.get('note_ref') or args.get('note_id') or args.get('public_id'):
+        row = _resolve_note_row(user, args)
+        if not row:
+            return None, '找不到该笔记（不存在或无权限）；请先用 search_note 按标题找到编号再调 generate_questions'
+    if not row and not topic:
+        return None, '请告诉我要按什么出题：指定一篇笔记，或给一个主题（例如「408 数据结构」）'
+    if row:
+        source = 'note'
+        label = '《' + str(row.get('title') or '笔记') + '》'
+        material = ('笔记标题：' + str(row.get('title') or '') + '\n'
+                    '笔记内容：\n' + str(row.get('content') or '')[:12000])
+        if not str(row.get('content') or '').strip():
+            return None, '这篇笔记内容为空，无法出题'
+    elif use_web:
+        source = 'web'
+        label = topic
+        material = ('请先联网搜索与「' + topic + '」相关的可靠资料，'
+                    '再根据搜到的资料出题。')
+    else:
+        source = 'topic'
+        label = topic
+        material = '出题主题：' + topic
+    system = (
+        '你是「知屿」的出题助手。只输出一个 JSON 数组，不要任何解释文字、'
+        '不要 Markdown 代码块。每道题是一个对象：'
+        '{"stem": "题干", "qtype": "single", '
+        '"options": [{"key": "A", "text": "选项一"}, {"key": "B", "text": "选项二"}, '
+        '{"key": "C", "text": "选项三"}, {"key": "D", "text": "选项四"}], '
+        '"answer": "A", "explanation": "解析", "difficulty": 3}。'
+        '规则：qtype 只能用指定的题型；single 的 answer 是单个选项 key；'
+        'multiple 的 answer 是至少两个 key 的数组；blank 的 options 为 null，'
+        '题干必须把要填的答案挖掉、用 ____ 表示空位，答案本身不许出现在题干里，'
+        'answer 是填空答案字符串；每道题必须带 explanation，解析直接讲知识点'
+        '为什么是这个答案，不许提「笔记里/资料里/原文/搜索结果」这类来源说法；'
+        'difficulty 是 1-5 的整数；题目要能真正考查理解，不要出题干自带答案的题。'
+    )
+    user_msg = (material + '\n请出 ' + str(count) + ' 道题，题型只能从 '
+                + json.dumps(qtypes) + ' 里选。')
+    text, err = _call_deepseek_text(system, user_msg, temperature=0.5,
+                                    web_search=use_web)
+    if err or not text:
+        return None, '出题失败：' + (err or 'AI 未返回内容')
+    now = int(time.time())
+    items = []
+    for raw in _qr._parse_generated_items(text):
+        if not isinstance(raw, dict) or raw.get('qtype') not in qtypes:
+            continue
+        fields, verr = _qr._validate_payload(raw, partial=False)
+        if verr or _qr._check_objective(fields):
+            continue
+        explanation = fields.get('explanation')
+        if not isinstance(explanation, str) or not explanation.strip():
+            continue
+        if not _question_quality_ok(fields):
+            continue
+        item = _qr._draft_question(fields, user['id'],
+                                   row['id'] if row else None, now)
+        if not row:
+            item['source_type'] = None
+            item['source_id'] = None
+            item['source_anchor'] = ('联网出题：' if source == 'web'
+                                     else 'AI 对话出题：') + topic[:100]
+        items.append(item)
+        if len(items) >= count:
+            break
+    if not items:
+        return None, '这次没出成合格的题目，请换个说法或主题再试一次'
+    return {'label': label, 'source': source, 'items': items}, ''
+
+
 def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False):
     """执行 AI 工具调用，返回 (结果文本, changed)。changed=True 表示笔记/草稿有变化，前端需刷新。"""
     try:
@@ -1533,6 +1685,16 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
             if err:
                 return f"出题失败：{err}", False
             return f"《{row['title']}》练习题（{count} 道）：\n{txt}", False
+        if name == 'generate_questions':
+            payload, qerr = _generate_question_drafts(user, args)
+            if qerr:
+                return qerr, False
+            _stash_question_drafts(user['id'], payload)
+            return ('已生成 ' + str(len(payload['items'])) + ' 道草稿题（'
+                    + payload['label'] + '），题目卡片已展示给用户过目。'
+                    '用户点卡片上的「收进题库」确认后才入库，现在还没入库。'
+                    '请简短告诉用户题目出好了、过目后点「收进题库」就能收进题库练习；'
+                    '不要把题目逐题复述一遍，卡片里都有。'), False
         if name == 'find_duplicates':
             row = _resolve_note_row(user, args) if (args.get('note_ref') or args.get('note_id') or args.get('public_id')) else None
             if (args.get('note_ref') or args.get('note_id') or args.get('public_id')) and not row:
@@ -1710,8 +1872,8 @@ def tool_label(name, args, result=''):
         return '「' + str(args.get('folder_name') or args.get('folder_id') or '全部笔记') + '」'
     if name in ('library_stats', 'count_notes'):
         return '统计'
-    if name in ('summarize_note', 'outline_note', 'quiz_note', 'find_duplicates', 'organize_by_topic', 'draft_note'):
-        prefix = {'summarize_note': '摘要', 'outline_note': '提纲', 'quiz_note': '出题',
+    if name in ('summarize_note', 'outline_note', 'quiz_note', 'generate_questions', 'find_duplicates', 'organize_by_topic', 'draft_note'):
+        prefix = {'summarize_note': '摘要', 'outline_note': '提纲', 'quiz_note': '出题', 'generate_questions': '出题',
                   'find_duplicates': '查重', 'organize_by_topic': '整理', 'draft_note': '草稿'}[name]
         m = re.search(r'《(.+?)》', result or '')
         if m:
@@ -1969,7 +2131,7 @@ def ai_chat(user=None):
                      "回答与笔记无关的问题时，末尾单独一行【知屿操作：回答】。声明行不要附带任何其他文字。")
     system = ("你是「知屿」知识库的 AI 助手。用户问「你是什么模型」时回答「知屿 AI 助手」，不暴露底层模型名、不自称其他厂商模型。"
               "你拥有站内工具：navigate（跳转页面）、search_note（全文检索标题+正文，返回临时编号）、new_note（新建笔记）、send_message（发私信）、delete_note（删除笔记，仅用户明确要求时）；阅览室场景还有 read_note / save_draft / write_note；"
-              "还有 list_notes（按文件夹列笔记，可分页遍历指定范围）、create_folder（新建文件夹，同名自动复用）、move_notes_to_folder（批量移动笔记进文件夹，会先弹确认框让用户确认）、library_stats / count_notes（笔记总数、按文件夹/分类统计、近 7 天新增）、summarize_note（摘要）、outline_note（提纲）、quiz_note（出题）、find_duplicates（找重复/矛盾）、organize_by_topic（按主题整理）、draft_note（写草稿，只存草稿、用户确认后才生效）。"
+              "还有 list_notes（按文件夹列笔记，可分页遍历指定范围）、create_folder（新建文件夹，同名自动复用）、move_notes_to_folder（批量移动笔记进文件夹，会先弹确认框让用户确认）、library_stats / count_notes（笔记总数、按文件夹/分类统计、近 7 天新增）、summarize_note（摘要）、outline_note（提纲）、generate_questions（出题进题库：按笔记/按主题/联网搜资料出草稿题，卡片确认后才入库）、find_duplicates（找重复/矛盾）、organize_by_topic（按主题整理）、draft_note（写草稿，只存草稿、用户确认后才生效）。"
               "所有修改笔记的操作（save_draft / write_note）都只存草稿、不直接改正式笔记，用户会在编辑器红绿 diff 确认后才保存；用户提出这类请求必须调用工具完成，不要只说「我无法操作」。"
               "用户只给标题要打开笔记时：先 search_note 搜到编号再 navigate（跳 /notes/编号），不要反问用户要 ID；搜不到才说明。"
               "优先用【知识库相关笔记】的片段回答；片段没有相关信息就用自己的知识回答并说明。回答简洁有条理。"
@@ -1992,7 +2154,8 @@ def ai_chat(user=None):
                "（具体：做什么、多少篇/哪篇、目标是什么），然后再调用工具；不要静默调用、不要只弹确认框不说话。"
                "工具返回结果后必须立刻给出最终回答，禁止停在「我先…」然后什么都不输出。")
     system += ("用户问「我写了多少笔记」时，必须调用 library_stats 拿真实数字再回答，禁止凭印象编数字；用户问「某文件夹里有什么」且明确要看标题清单时才调 list_notes，只给标题、不给表格、不给 ID。"
-               "用户让总结/提纲/出题时，先 search_note 找到笔记（只给标题时），再调对应的 summarize_note / outline_note / quiz_note 工具，用工具返回的结果回答。"
+               "用户让总结/提纲时，先 search_note 找到笔记（只给标题时），再调 summarize_note / outline_note，用工具返回的结果回答。"
+               "用户让出题/考考我/测验时调 generate_questions：按某篇笔记出就传笔记编号（只给标题先 search_note）；按主题出传 topic（如「给我出 5 道 408 数据结构的题」）；用户明确说联网/搜资料/按最新资料出题时传 topic 并 use_web=true。草稿题会以卡片展示、用户点「收进题库」才入库，不要说已入库，也不要把题目在回答里逐题复述。"
                "用户让写草稿时调 draft_note：有 note_id/note_ref 就存草稿等用户确认；都没有就把生成的草稿展示给用户确认，不要直接建笔记。"
                "新建笔记铁律：没有用户明确要求时，绝对不要调用 new_note 创建新笔记。总结/提纲/出题/写草稿都只把结果展示在对话里；只有用户明确说「存成笔记/新建笔记/保存一下」（或点了「存为笔记」）时，才调用 new_note；不确定要不要保存时，先问用户，不要自己建。标题永远不要用「AI笔记」：优先用内容里的标题，其次用来源笔记的标题，实在没有就用内容首句。"
                "删除笔记：你有 delete_note 工具，可以删除用户自己的笔记。用户明确要求删除某篇笔记（「删掉这篇/删除《标题》/把这篇删了」）时，先 search_note 按标题找到编号再调 delete_note（note_ref 传编号）；用户没明确说删哪篇时，先问清楚，不要猜；没有用户明确要求时，不要调用 delete_note。删除不可恢复，执行前提醒用户，删完告诉用户已删除哪篇。只能删用户自己的笔记。"
@@ -2142,6 +2305,11 @@ def ai_chat(user=None):
                         input_items.append({'type': 'function_call_output', 'call_id': tc['call_id'], 'output': result})
                         # 工具调用 chip：发给前端（read: 《标题》可折叠查看结果）
                         yield f"data: {json.dumps({'tool_call': {'id': tc['call_id'], 'name': name, 'label': tool_label(name, args, result), 'detail': (result or '')[:1500]}}, ensure_ascii=False)}\n\n"
+                        # 出题草稿卡片：generate_questions 的草稿发给前端出卡，
+                        # 用户点「收进题库」确认后才入库（工具细节本身不展示）
+                        _qd = _pop_question_drafts(user['id'])
+                        if _qd:
+                            yield f"data: {json.dumps({'question_drafts': _qd}, ensure_ascii=False)}\n\n"
                         # 前端动作工具：把 action 事件推给前端执行（跳转 / 新建笔记）
                         if name == 'navigate':
                             yield f"data: {json.dumps({'action': {'type': 'navigate', 'to': to_public_path(str(args.get('to') or '/'), user)}}, ensure_ascii=False)}\n\n"
@@ -2172,6 +2340,7 @@ def ai_chat(user=None):
     answer = ''
     changed = False
     actions = []
+    question_drafts = None
     names = []
     t0n = time.time()
     truncated = False
@@ -2249,6 +2418,9 @@ def ai_chat(user=None):
             res_txt, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
             if chg:
                 changed = True
+            _qd = _pop_question_drafts(user['id'])
+            if _qd:
+                question_drafts = _qd
             input_items.append({'type': 'function_call_output', 'call_id': tc['call_id'], 'output': res_txt})
             if name == 'navigate':
                 actions.append({'type': 'navigate', 'to': to_public_path(str(args.get('to') or '/'), user)})
@@ -2265,7 +2437,7 @@ def ai_chat(user=None):
         conn.close()
     answer = re.sub(r'\\+([a-zA-Z])', r'\\\1', answer)  # \\sin -> \sin
     log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
-    return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
+    return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'question_drafts': question_drafts, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
 
 @bp.route('/api/ai/tool-confirm', methods=['POST'])
 @require_login
