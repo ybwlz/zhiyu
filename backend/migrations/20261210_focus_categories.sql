@@ -14,5 +14,5 @@ CREATE TABLE IF NOT EXISTS focus_categories (
     INDEX idx_fc_user (user_id, sort_order)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-ALTER TABLE focus_sessions ADD COLUMN category_id BIGINT NULL;
-ALTER TABLE focus_sessions ADD COLUMN category_name VARCHAR(32) NULL;
+ALTER TABLE focus_sessions ADD COLUMN IF NOT EXISTS category_id BIGINT NULL;
+ALTER TABLE focus_sessions ADD COLUMN IF NOT EXISTS category_name VARCHAR(32) NULL;
