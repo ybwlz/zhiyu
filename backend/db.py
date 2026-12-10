@@ -452,11 +452,36 @@ def init_db():
         # ── 持久化登录会话（token 存库，服务重启不失效） ──
         cur.execute("""CREATE TABLE IF NOT EXISTS tokens (
             token CHAR(48) PRIMARY KEY,
+            session_id CHAR(36) NULL,
             user_id BIGINT NOT NULL,
+            device_name VARCHAR(80) NULL,
+            platform VARCHAR(32) NULL,
+            user_agent VARCHAR(255) NULL,
+            ip_address VARCHAR(64) NULL,
+            last_seen_at DATETIME NULL,
             expires_at DATETIME NOT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 登录设备管理：老 token 补公开 session_id（不暴露 token 本身）
+        # 与设备元数据。init_db 幂等，生产启动自动迁移。
+        for col, ddl in [
+            ("session_id", "CHAR(36) NULL"),
+            ("device_name", "VARCHAR(80) NULL"),
+            ("platform", "VARCHAR(32) NULL"),
+            ("user_agent", "VARCHAR(255) NULL"),
+            ("ip_address", "VARCHAR(64) NULL"),
+            ("last_seen_at", "DATETIME NULL"),
+        ]:
+            try:
+                cur.execute(f"ALTER TABLE tokens ADD COLUMN {col} {ddl}")
+            except Exception:
+                pass
+        try:
+            cur.execute("UPDATE tokens SET session_id=UUID() WHERE session_id IS NULL OR session_id=''")
+            cur.execute("CREATE UNIQUE INDEX uq_tokens_session_id ON tokens(session_id)")
+        except Exception:
+            pass
         # ── 主页背景历史（QQ 风格，可回看历史背景） ──
         cur.execute("""CREATE TABLE IF NOT EXISTS user_covers (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
