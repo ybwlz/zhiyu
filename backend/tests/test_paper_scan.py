@@ -142,9 +142,24 @@ class PaperScanTest(unittest.TestCase):
                          'a.jpg')])
         self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
         data = r.get_json()['data']
-        self.assertTrue(data['title'].startswith('扫描件 '), data['title'])
+        self.assertTrue(data['title'].startswith('扫描文档 '), data['title'])
         self.assertEqual(data['pages'], 1)
         self._track(data['id'])
+
+    def test_scan_avif_and_heic_named_images(self):
+        # 手机照片新格式：AVIF 内容、.heic 扩展名都不许再 400。
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new('RGB', (300, 400), (90, 90, 160)).save(buf, format='AVIF')
+        r = self._scan([(io.BytesIO(buf.getvalue()), 'photo.avif')],
+                       title='avif 扫描')
+        self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
+        self._track(r.get_json()['data']['id'])
+        # 扩展名 .heic、内容可解码时按实际格式认，不看名字拦。
+        r = self._scan([(io.BytesIO(_make_png(300, 400, (10, 10, 10))),
+                         'IMG_0001.heic')], title='heic 扫描')
+        self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
+        self._track(r.get_json()['data']['id'])
 
     def test_scan_requires_login(self):
         r = self.client.post(

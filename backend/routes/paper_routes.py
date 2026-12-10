@@ -317,7 +317,8 @@ MAX_SCAN_TOTAL_BYTES = 40 * 1024 * 1024
 # 拼 PDF 前的限宽：手机照片长边常 3000+，压到 2480 仍够手写批注看清，
 # PDF 体积也可控。改这里不影响已落盘的纸（页尺寸进 PDF 即钉死）。
 MAX_SCAN_LONG_SIDE = 2480
-SCAN_IMAGE_EXTS = {'jpg', 'jpeg', 'png', 'webp'}
+SCAN_IMAGE_EXTS = {'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif',
+                   'avif', 'gif', 'bmp', 'tif', 'tiff'}
 
 
 def _scan_image_to_jpeg(raw):
@@ -330,10 +331,18 @@ def _scan_image_to_jpeg(raw):
         from PIL import Image, ImageOps
     except ImportError:
         return None, 'unsupported'
+    # 手机照片常见 HEIF/HEIC（小米等默认高效格式）：有 pillow-heif 就
+    # 注册解码器；没有也不报错，落到下面按实际格式判断。
+    try:
+        from pillow_heif import register_heif_opener
+        register_heif_opener()
+    except Exception:
+        pass
     try:
         img = Image.open(io.BytesIO(raw))
         fmt = (img.format or '').lower()
-        if fmt not in ('jpeg', 'png', 'webp'):
+        if fmt not in ('jpeg', 'png', 'webp', 'avif', 'heif', 'gif',
+                       'bmp', 'tiff'):
             return None, 'bad_image'
         img = ImageOps.exif_transpose(img)
         if img.mode != 'RGB':
@@ -373,7 +382,7 @@ def _build_scan_pdf(jpegs):
 @bp.route('/api/paper/scan', methods=['POST'])
 @require_login
 def paper_scan(user=None):
-    """扫描成纸：收 1–20 张照片 → 拼成一页一图的 PDF → 建私密 doc。
+    """拍照扫描：收 1–20 张照片 → 拼成一页一图的 PDF → 建私密 doc。
 
     表单：images（多文件）/ title（可选）/ folder_id（可选）。
     成功返回新信封 {ok, data: {id, title, pages}}，201；doc 的
@@ -401,13 +410,13 @@ def paper_scan(user=None):
         ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
         if ext not in SCAN_IMAGE_EXTS:
             return _err('unsupported_image',
-                        '第 %d 张照片格式不对：只支持 jpg / png / webp' % i,
+                        '第 %d 张照片的格式读不了，换一张 jpg / png 照片试试' % i,
                         400)
         try:
             raw = f.read()
         except Exception:
             return _err('bad_image',
-                        '第 %d 张照片读不出来，请换一张试试' % i, 400)
+                        '第 %d 张照片读不出来，可能是格式太新，换一张 jpg / png 照片试试' % i, 400)
         if len(raw) > MAX_SCAN_IMAGE_BYTES:
             return _err('image_too_large',
                         '第 %d 张照片不能超过 10MB' % i, 400)
@@ -416,7 +425,7 @@ def paper_scan(user=None):
         jpg, err = _scan_image_to_jpeg(raw)
         if err:
             return _err('bad_image',
-                        '第 %d 张照片读不出来，请换一张试试' % i, 400)
+                        '第 %d 张照片读不出来，可能是格式太新，换一张 jpg / png 照片试试' % i, 400)
         jpegs.append(jpg)
     pdf_bytes = _build_scan_pdf(jpegs)
     if pdf_bytes is None:
@@ -436,8 +445,8 @@ def paper_scan(user=None):
         conn_q.commit()
         conn_q.close()
     if not title_val:
-        title_val = '扫描件 ' + datetime.now().strftime('%Y-%m-%d %H:%M')
-    title_val = title_val[:100] or '扫描件'
+        title_val = '扫描文档 ' + datetime.now().strftime('%Y-%m-%d %H:%M')
+    title_val = title_val[:100] or '扫描文档'
     pdf_name = '%s.pdf' % secrets.token_hex(8)
     pdf_path = os.path.join(UPLOAD_FOLDER, 'imports', pdf_name)
     attachment_rel = 'imports/' + pdf_name
@@ -469,7 +478,7 @@ def paper_scan(user=None):
                 slug_val = ensure_unique_slug(conn, base_slug)
             pid_val = gen_public_id()
             content_val = ('> 扫描自手机拍照 · %s\n\n'
-                           '（这是一份扫描件，在纸上打开、手写批注。）'
+                           '（这是一份扫描文档，打开后可以在每一页上写字批注。）'
                            % datetime.now().strftime('%Y-%m-%d'))
             if use_resources_write():
                 _now = datetime.now()
