@@ -1058,6 +1058,37 @@ def init_db():
             UNIQUE KEY uq_user_doc (user_id, doc_id),
             KEY idx_due (user_id, next_review_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 复习队列来源标记（2026-12-10 闪卡收口）：存量行默认 'auto'
+        # （历史上从阅读/收藏/批注自动补种来的，进度照旧保留）；自动
+        # 补种已停，之后只有手动 /add 进来的行标 'manual'。
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='review_schedule' AND COLUMN_NAME='origin'")
+        if cur.fetchone()['c'] == 0:
+            cur.execute("ALTER TABLE review_schedule ADD COLUMN origin VARCHAR(16) NOT NULL DEFAULT 'auto'")
+        # ── 闪卡库（2026-12-10 定案）：卡只来自三个用户指定的来源 ──
+        # manual 手选 / ai 抽取确认 / wrong 错题转卡；排程字段与
+        # review_schedule 同一套简化 SM-2 口径，卡自带排程不挂笔记。
+        # uq_user_question 保证同一道错题只转一次（NULL 不参与唯一）。
+        cur.execute("""CREATE TABLE IF NOT EXISTS flashcards (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            front TEXT NOT NULL,
+            back TEXT NOT NULL,
+            source ENUM('manual','ai','wrong') NOT NULL DEFAULT 'manual',
+            source_note_id BIGINT NULL,
+            source_question_id BIGINT NULL,
+            source_quote TEXT NULL,
+            next_review_at DATETIME NULL,
+            interval_days INT NOT NULL DEFAULT 1,
+            ease FLOAT NOT NULL DEFAULT 2.5,
+            reps INT NOT NULL DEFAULT 0,
+            lapses INT NOT NULL DEFAULT 0,
+            last_reviewed_at DATETIME NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_user_question (user_id, source_question_id),
+            KEY idx_user_due (user_id, next_review_at),
+            KEY idx_user_created (user_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
     # 为已有文档回填 public_id（对外 URL 用不可猜测的随机短串，不暴露数字 id 或明文 slug）
     try:
         with conn.cursor() as cur:
