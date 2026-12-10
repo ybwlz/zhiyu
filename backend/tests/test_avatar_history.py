@@ -246,5 +246,90 @@ class AvatarHistoryTest(unittest.TestCase):
                          (target['kind'], target['value']))
 
 
+    # ── 删除历史（DELETE /api/user/avatar/history） ──────
+
+    def _delete_history(self, headers, kind, value):
+        return self.client.delete('/api/user/avatar/history', headers=headers,
+                                  json={'kind': kind, 'value': value})
+
+    def _file_ref_count(self, path):
+        rel = path[len('/uploads/'):]
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT ref_count FROM files WHERE storage_path=%s",
+                            (rel,))
+                row = cur.fetchone()
+                return None if row is None else row['ref_count']
+        finally:
+            conn.close()
+
+    def test_10_delete_url_entry_not_current(self):
+        uid, h = self._make_user()
+        p1 = self._upload(h, 1)
+        p2 = self._upload(h, 2)
+        ref1_before = self._file_ref_count(p1)
+        ref2_before = self._file_ref_count(p2)
+        r = self._delete_history(h, 'url', p1)
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        rows = self._avatars(h)
+        self.assertEqual([x['value'] for x in rows], [p2])
+        # 当前头像不受影响
+        mine = self._profile(uid, h)
+        self.assertEqual(mine['avatar'], p2)
+        # 被删的不是当前头像 → 文件引用释放一次（同内容跨用例去重，
+        # ref_count 是累计值，只断言相对变化）
+        self.assertEqual(self._file_ref_count(p1), ref1_before - 1)
+        self.assertEqual(self._file_ref_count(p2), ref2_before)
+
+    def test_11_delete_current_url_entry_keeps_avatar(self):
+        uid, h = self._make_user()
+        p1 = self._upload(h, 1)
+        ref_before = self._file_ref_count(p1)
+        r = self._delete_history(h, 'url', p1)
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        self.assertEqual(self._avatars(h), [])
+        # 历史里没了，但当前头像照常生效、文件引用不释放
+        mine = self._profile(uid, h)
+        self.assertEqual(mine['avatar'], p1)
+        self.assertEqual(self._file_ref_count(p1), ref_before)
+
+    def test_12_delete_preset_entry_keeps_avatar_index(self):
+        uid, h = self._make_user()
+        self.client.put('/api/user/profile', headers=h,
+                        json={'avatar_index': 3})
+        self.assertEqual(len(self._avatars(h)), 1)
+        r = self._delete_history(h, 'preset', '3')
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        self.assertEqual(self._avatars(h), [])
+        mine = self._profile(uid, h)
+        self.assertEqual(mine['avatar_index'], 3)
+
+    def test_13_delete_missing_and_foreign(self):
+        uid, h = self._make_user()
+        _, h_other = self._make_user()
+        p1 = self._upload(h, 1)
+        # 不存在的条目 → 404
+        r = self._delete_history(h, 'url', '/uploads/avatars/nope.jpg')
+        self.assertEqual(r.status_code, 404, r.data[:300])
+        # 别人的 token 删我的条目 → 404（按 user_id 圈定，当作不存在）
+        r = self._delete_history(h_other, 'url', p1)
+        self.assertEqual(r.status_code, 404, r.data[:300])
+        self.assertEqual(len(self._avatars(h)), 1)
+        # 没登录 → 401
+        r = self.client.delete('/api/user/avatar/history',
+                               json={'kind': 'url', 'value': p1})
+        self.assertEqual(r.status_code, 401, r.data[:300])
+
+    def test_14_delete_bad_request(self):
+        _, h = self._make_user()
+        for payload in ({'kind': 'xxx', 'value': '1'},
+                        {'kind': 'url', 'value': ''},
+                        {'kind': '', 'value': '1'}):
+            r = self.client.delete('/api/user/avatar/history', headers=h,
+                                   json=payload)
+            self.assertEqual(r.status_code, 400, (payload, r.data[:300]))
+
+
 if __name__ == '__main__':
     unittest.main()
