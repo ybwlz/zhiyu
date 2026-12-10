@@ -113,18 +113,27 @@ def _insert_doc(cur, uid, vals):
     return cur.lastrowid
 
 
-def _insert_stock_resource(cur, doc_id, uid):
+def _insert_stock_resource(cur, doc_id, uid, slug=''):
     """写一行 resources：18 新列逐列填加列时的初值（STOCK），行状态与
     生产存量行（先有行、后 ADD COLUMN 补列）逐列一致。不能靠 INSERT
     省略列取默认——严格模式下 type/slug/content 无默认会直接报错，
-    而 ADD COLUMN 给存量行填隐含默认是另一条路径。"""
+    而 ADD COLUMN 给存量行填隐含默认是另一条路径。
+
+    注意：slug='' 是补列时的隐含默认，但 20261208 迁移已给 slug 加了
+    UNIQUE 索引（uq_resources_slug），库里不可能同时存在两行 slug=''
+    的存量行。一次要种多行存量行时，调用方必须传各不相同的 slug
+    （如 'stock-<suffix>-<i>'），否则第二行 INSERT 即撞唯一键——
+    这是测试种子数据的约束，不是回填脚本的问题（脚本只 UPDATE、
+    从不 INSERT，不会造出空 slug 行）。"""
     cols = ', '.join(NEW_COLS)
     ph = ', '.join(['%s'] * len(NEW_COLS))
+    stock = dict(STOCK)
+    stock['slug'] = slug
     cur.execute(
         "INSERT INTO resources (id, user_id, kind, title, visibility, "
         "audit_status, %s) VALUES (%%s, %%s, 'note', '回填种子', "
         "'public', 'blocked', %s)" % (cols, ph),
-        [doc_id, uid] + [STOCK[c] for c in NEW_COLS])
+        [doc_id, uid] + [stock[c] for c in NEW_COLS])
 
 
 def _reset_stock(cur, doc_id):
@@ -170,11 +179,11 @@ class BackfillTest(unittest.TestCase):
             self.conn.close()
 
     # ── 工具 ──
-    def _seed(self, vals, with_resource=True):
+    def _seed(self, vals, with_resource=True, stock_slug=''):
         doc_id = _insert_doc(self.cur, self.uid, vals)
         self.doc_ids.append(doc_id)
         if with_resource:
-            _insert_stock_resource(self.cur, doc_id, self.uid)
+            _insert_stock_resource(self.cur, doc_id, self.uid, stock_slug)
         self.conn.commit()
         return doc_id
 
@@ -244,16 +253,23 @@ class BackfillTest(unittest.TestCase):
         self.assertEqual(_cols_of(_fetch(self.cur, 'resources', doc_id)), first)
 
     def test_resume_start_id_and_small_batches(self):
-        ids = [self._seed(_feature_values(self.suffix + str(i)))
+        # 存量行 slug 各不相同：uq_resources_slug 下库里容不下两行
+        # slug=''（见 _insert_stock_resource 注释），未动行的断言按
+        # 各自种下的 slug 比（其余 17 列仍是 STOCK 原值）。
+        stock_slugs = ['stock-' + self.suffix + str(i) for i in range(3)]
+        ids = [self._seed(_feature_values(self.suffix + str(i)),
+                          stock_slug=stock_slugs[i])
                for i in range(3)]
         ids.sort()
         # 只从第二篇之后续跑：前两篇保持存量，第三篇被填
         stats = self._run(batch_size=1, start_id=ids[1],
                           end_id=ids[-1])
         self.assertEqual(stats['scanned'], 1)
-        for did in ids[:2]:
+        for j, did in enumerate(ids[:2]):
+            expected = dict(STOCK)
+            expected['slug'] = stock_slugs[j]
             self.assertEqual(
-                _cols_of(_fetch(self.cur, 'resources', did)), STOCK,
+                _cols_of(_fetch(self.cur, 'resources', did)), expected,
                 'start_id 之前的行不许动 id=%s' % did)
         self.assertNotEqual(
             _cols_of(_fetch(self.cur, 'resources', ids[2])), STOCK)
