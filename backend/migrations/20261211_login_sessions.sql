@@ -8,4 +8,4 @@ ALTER TABLE tokens ADD COLUMN IF NOT EXISTS ip_address VARCHAR(64) NULL;
 ALTER TABLE tokens ADD COLUMN IF NOT EXISTS last_seen_at DATETIME NULL;
 UPDATE tokens SET session_id=UUID() WHERE session_id IS NULL OR session_id='';
 -- 若索引已存在，MySQL 会报错；init_db 里用 try/except 包裹同一步。
-CREATE UNIQUE INDEX uq_tokens_session_id ON tokens(session_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_tokens_session_id ON tokens(session_id);
