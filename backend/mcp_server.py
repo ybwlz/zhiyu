@@ -35,7 +35,7 @@ from mcp_auth import verify_mcp_token, touch_mcp_token, TokenRateLimiter
 from search import run_search
 from utils import DOC_SELECT, RES_DOC_SELECT, can_view_doc
 from routes.folders_routes import _build_tree
-from routes.review_routes import _seed_candidates, DAILY_LIMIT
+from routes.review_routes import DAILY_LIMIT
 
 logging.basicConfig(
     level=logging.INFO,
@@ -310,9 +310,7 @@ def get_review_stats(ctx: Context):
                 "SELECT doc_id FROM review_schedule "
                 "WHERE user_id=%s AND next_review_at <= NOW() LIMIT %s", (uid, DAILY_LIMIT))
             due_ids = [r['doc_id'] for r in cur.fetchall()]
-            if len(due_ids) < DAILY_LIMIT:
-                _seed_candidates(cur, uid, set(due_ids))
-                conn.commit()
+            # 2026-12-10 收口：不再自动补种，与站内 /api/review 同口径。
             cur.execute(
                 "SELECT COUNT(*) AS c FROM review_schedule "
                 "WHERE user_id=%s AND next_review_at <= NOW()", (uid,))

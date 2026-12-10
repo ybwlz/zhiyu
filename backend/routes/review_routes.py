@@ -2,8 +2,12 @@
 """复习队列（间隔重复）：/api/review/*
 
 - 数据表 review_schedule 由 db.init_db() 幂等创建
-- 候选来源（用户零额外操作）：read_logs 读过的 / note_favorites 收藏的 /
-  note_annotations 有批注的 / 用户手动加入的
+- 候选来源（2026-12-10 收口）：**只有用户手动加入的**（/add）。
+  老路「读过/收藏过/批注过就自动补种」已被 yao 否定下线——他不想
+  复习的笔记不该自己跑进队列。存量排期行不删、进度（reps/间隔/
+  上次复习时间）原样保留，只是不再新增自动补种；存量行 origin=
+  'auto'、手动加入的 origin='manual'（db.init_db 补列，存量默认
+  'auto'）。
 - 算法：简化 SM-2（见 docs/移动端与官网分层设计.md §3.3）
 """
 from datetime import datetime, timedelta
@@ -18,8 +22,6 @@ bp = Blueprint('review', __name__)
 
 # 每日队列上限（避免一次性堆太多把人压垮）
 DAILY_LIMIT = 20
-# 自动入队时最多从历史里补种多少条
-SEED_LIMIT = 20
 # 摘要长度
 EXCERPT_LEN = 80
 
@@ -36,61 +38,6 @@ def _excerpt(content):
     return txt[:EXCERPT_LEN] + ('…' if len(txt) > EXCERPT_LEN else '')
 
 
-def _seed_candidates(cur, uid, exclude_ids):
-    """从阅读记录 / 收藏 / 批注里挑候选补种进 review_schedule，返回补种条数。
-
-    补种条件：用户自己的笔记（私密也算自己的），或公开的。
-    已存在的（含被排除的）不重复补种。
-    """
-    seeded = 0
-    # 候选来源：最近读过的 20 篇 + 收藏的（resources 切读：归属/可见性在 resources）
-    if use_resources():
-        cur.execute("""
-            SELECT r.id FROM read_logs rl JOIN resources r ON r.id = rl.doc_id
-            WHERE rl.user_id = %s AND (r.user_id = %s OR r.visibility = 'public') AND r.deleted_at IS NULL
-            GROUP BY r.id ORDER BY MAX(rl.created_at) DESC LIMIT %s
-        """, (uid, uid, SEED_LIMIT))
-    else:
-        cur.execute("""
-            SELECT d.id FROM read_logs r JOIN docs d ON d.id = r.doc_id
-            WHERE r.user_id = %s AND (d.user_id = %s OR d.visibility = 'public')
-            GROUP BY d.id ORDER BY MAX(r.created_at) DESC LIMIT %s
-        """, (uid, uid, SEED_LIMIT))
-    cand = [r['id'] for r in cur.fetchall()]
-
-    cur.execute("SELECT doc_id FROM note_favorites WHERE user_id=%s ORDER BY created_at DESC LIMIT %s",
-                (uid, SEED_LIMIT))
-    cand += [r['doc_id'] for r in cur.fetchall()]
-
-    # 批注来源（resources 切读：归属/可见性在 resources）
-    if use_resources():
-        cur.execute("""
-            SELECT DISTINCT r.id FROM note_annotations a JOIN resources r ON r.id = a.doc_id
-            WHERE a.user_id = %s AND (r.user_id = %s OR r.visibility = 'public') AND r.deleted_at IS NULL LIMIT %s
-        """, (uid, uid, SEED_LIMIT))
-    else:
-        cur.execute("""
-            SELECT DISTINCT d.id FROM note_annotations a JOIN docs d ON d.id = a.doc_id
-            WHERE a.user_id = %s AND (d.user_id = %s OR d.visibility = 'public') LIMIT %s
-        """, (uid, uid, SEED_LIMIT))
-    cand += [r['id'] for r in cur.fetchall()]
-
-    seen = set(exclude_ids)
-    now = datetime.now()
-    for did in cand:
-        if did in seen:
-            continue
-        seen.add(did)
-        try:
-            cur.execute("""INSERT IGNORE INTO review_schedule
-                (user_id, doc_id, next_review_at, interval_days, ease, reps, lapses)
-                VALUES (%s, %s, %s, 1, 2.5, 0, 0)""", (uid, did, now))
-            seeded += cur.rowcount or 0
-        except Exception:
-            pass
-    return seeded
-
-
 def _next_hard_interval(interval):
     """'模糊' 后的下次间隔天数，与 review_grade 的 hard 分支同一公式。
 
@@ -104,7 +51,8 @@ def _next_hard_interval(interval):
 @bp.route('/api/review/due', methods=['GET'])
 @require_login
 def review_due(user=None):
-    """今日待复习列表。首次进入时从阅读/收藏/批注自动补种。"""
+    """今日待复习列表。2026-12-10 收口后只含手动入队的排期，
+    不再从阅读/收藏/批注自动补种；存量排期照常返回。"""
     uid = user['id']
     conn = get_conn()
     try:
@@ -114,15 +62,6 @@ def review_due(user=None):
                 WHERE user_id=%s AND next_review_at <= NOW() LIMIT %s""", (uid, DAILY_LIMIT))
             due_ids = [r['doc_id'] for r in cur.fetchall()]
 
-            # 不足则从历史补种，再取一次
-            if len(due_ids) < DAILY_LIMIT:
-                _seed_candidates(cur, uid, set(due_ids))
-                conn.commit()
-                cur.execute("""SELECT doc_id FROM review_schedule
-                    WHERE user_id=%s AND next_review_at <= NOW()
-                    ORDER BY next_review_at ASC LIMIT %s""", (uid, DAILY_LIMIT))
-                due_ids = [r['doc_id'] for r in cur.fetchall()]
-
             if not due_ids:
                 return jsonify({'success': True, 'list': [], 'total': 0})
 
@@ -131,14 +70,14 @@ def review_due(user=None):
             # public_id/type/content/format 仍取 docs）
             if use_resources():
                 cur.execute(f"""SELECT r.id, d.public_id, r.title, d.type, d.content, d.format,
-                    s.interval_days, s.reps, s.ease, s.last_reviewed_at,
+                    s.interval_days, s.reps, s.ease, s.last_reviewed_at, s.origin,
                     (SELECT COUNT(*) FROM note_annotations a WHERE a.doc_id=r.id AND a.user_id=%s) AS ann_count
                 FROM resources r JOIN docs d ON d.id=r.id JOIN review_schedule s ON s.doc_id = r.id
                 WHERE s.user_id=%s AND r.id IN ({fmt}) AND r.deleted_at IS NULL
                 ORDER BY s.next_review_at ASC""", (uid, uid, *due_ids))
             else:
                 cur.execute(f"""SELECT d.id, d.public_id, d.title, d.type, d.content, d.format,
-                    s.interval_days, s.reps, s.ease, s.last_reviewed_at,
+                    s.interval_days, s.reps, s.ease, s.last_reviewed_at, s.origin,
                     (SELECT COUNT(*) FROM note_annotations a WHERE a.doc_id=d.id AND a.user_id=%s) AS ann_count
                 FROM docs d JOIN review_schedule s ON s.doc_id = d.id
                 WHERE s.user_id=%s AND d.id IN ({fmt})
@@ -161,6 +100,8 @@ def review_due(user=None):
             'interval_days': r['interval_days'],
             'next_hard_days': _next_hard_interval(r['interval_days']),
             'reps': r['reps'],
+            # 来源标记：存量自动补种 'auto' / 手动加入 'manual'
+            'origin': r.get('origin') or 'auto',
             'ann_count': r['ann_count'],
             'last_reviewed_at': r['last_reviewed_at'].strftime('%Y-%m-%d') if r['last_reviewed_at'] else None,
         })
@@ -235,9 +176,9 @@ def review_add(doc_id, user=None):
             if not cur.fetchone():
                 return jsonify({'error': '笔记不存在'}), 404
             cur.execute("""INSERT INTO review_schedule
-                (user_id, doc_id, next_review_at, interval_days, ease, reps, lapses)
-                VALUES (%s, %s, NOW(), 1, 2.5, 0, 0)
-                ON DUPLICATE KEY UPDATE next_review_at = NOW()""", (uid, doc_id))
+                (user_id, doc_id, next_review_at, interval_days, ease, reps, lapses, origin)
+                VALUES (%s, %s, NOW(), 1, 2.5, 0, 0, 'manual')
+                ON DUPLICATE KEY UPDATE next_review_at = NOW(), origin = 'manual'""", (uid, doc_id))
         conn.commit()
     finally:
         conn.close()
@@ -267,14 +208,7 @@ def review_stats(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 与 /api/review/due 同口径：统计前先从阅读/收藏/批注补种，
-            # 否则新用户首次打开复习页前待复习数恒为 0（P0'-1）
-            cur.execute("""SELECT doc_id FROM review_schedule
-                WHERE user_id=%s AND next_review_at <= NOW() LIMIT %s""", (uid, DAILY_LIMIT))
-            due_ids = [r['doc_id'] for r in cur.fetchall()]
-            if len(due_ids) < DAILY_LIMIT:
-                _seed_candidates(cur, uid, set(due_ids))
-                conn.commit()
+            # 2026-12-10 收口后只数已手动入队的排期，不再补种。
             cur.execute("""SELECT COUNT(*) AS c FROM review_schedule
                 WHERE user_id=%s AND next_review_at <= NOW()""", (uid,))
             due = cur.fetchone()['c']
