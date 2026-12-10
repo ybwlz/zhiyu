@@ -278,6 +278,31 @@ def init_db():
                 INDEX idx_fs_plan (plan_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 专注分类（2026-12-10 专注重做）：专注与笔记脱钩——背单词、看网课、
+        # 看纸质书都不发生在笔记里，专注先选分类再计时，计划/笔记只做可选
+        # 关联。focus_categories 是每人一份的分类表（首次读取时由接口种下
+        # 预置五类：背单词/网课/刷题/看书/写作业，可自建/改名/删）。
+        # focus_sessions 加 category_id + category_name 快照：快照保证删分类
+        # 不丢历史统计，改名时接口同步刷快照。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS focus_categories (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                name VARCHAR(32) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_fc_user_name (user_id, name),
+                INDEX idx_fc_user (user_id, sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        for col, ddl in [
+            ("category_id", "BIGINT NULL"),
+            ("category_name", "VARCHAR(32) NULL"),
+        ]:
+            try:
+                cur.execute(f"ALTER TABLE focus_sessions ADD COLUMN {col} {ddl}")
+            except Exception:
+                pass
         # 计划关联多篇笔记（2026-12-02，build 52）：plan_docs 是 plans 与 docs
         # 的关联表，一个计划可挂多篇笔记；plans.doc_id 仍保留，恒等于关联的
         # 第一篇（主笔记），老客户端与 focus/read 进度逻辑继续走它。

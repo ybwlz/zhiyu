@@ -16,6 +16,17 @@
 - 计时以后端 started_at 为准：actual_min 由服务端按
   TIMESTAMPDIFF(MINUTE, started_at, NOW()) 算，不信任客户端上报；
   切后台/锁屏回来时间依然对得上。
+
+专注分类（2026-12-10 专注重做，yao 定性）：旧番茄绑死笔记——背单词、
+看网课、看纸质书都不在笔记里发生，绑笔记的番茄没人用得上。改法：
+- 专注先选分类（focus_categories，预置 背单词/网课/刷题/看书/写作业，
+  可自建/改名/删），plan_id / doc_id 降为可选关联，不选也能计时落账。
+- 会话落 category_id + category_name 快照：删分类只解绑 id、历史名
+  保留；改名同步刷该分类全部历史快照，统计不裂成两个分类。
+- /api/focus/overview 给今日 / 本周 / 全年三档（总数 + 按分类 +
+  全年按天明细，供前端画 GitHub 式热力图）；/api/focus/records 给
+  最近记录列表（完成与放弃都在，放弃带原因）。统计口径与
+  /api/focus/stats 一致：只算 status='done'，放弃只进记录不进统计。
 """
 from datetime import date, datetime, timedelta
 
@@ -479,21 +490,168 @@ def done_plan(plan_id, user=None):
     return jsonify({'success': True})
 
 
+# ── 专注分类 ─────────────────────────────────────────────────────────
+# 预置五类（yao 2026-12-10 点的真实学习场景）：背单词、网课、刷题、
+# 看书、写作业。首次读取分类时种下，之后与自建分类同等对待
+# （可改名、可删除，没有特殊保护）。
+FOCUS_PRESET_CATEGORIES = ['背单词', '网课', '刷题', '看书', '写作业']
+FOCUS_CATEGORY_NAME_MAX = 16
+FOCUS_CATEGORY_MAX_COUNT = 30
+
+
+def _shape_category(row):
+    return {'id': row['id'], 'name': row['name']}
+
+
+def _own_category(cur, category_id, user_id):
+    """取属于该用户的分类行；不存在或非本人返回 None（统一 404）。"""
+    cur.execute("SELECT * FROM focus_categories WHERE id=%s AND user_id=%s",
+                (category_id, user_id))
+    return cur.fetchone()
+
+
+def _list_categories(cur, user_id):
+    """分类列表（按 sort_order、id）；一个都没有时种下预置五类
+    （调用方负责 commit）。"""
+    cur.execute("SELECT * FROM focus_categories WHERE user_id=%s "
+                "ORDER BY sort_order, id", (user_id,))
+    rows = cur.fetchall()
+    if rows:
+        return rows
+    cur.executemany(
+        "INSERT INTO focus_categories (user_id, name, sort_order) "
+        "VALUES (%s, %s, %s)",
+        [(user_id, name, i) for i, name in enumerate(FOCUS_PRESET_CATEGORIES)])
+    cur.execute("SELECT * FROM focus_categories WHERE user_id=%s "
+                "ORDER BY sort_order, id", (user_id,))
+    return cur.fetchall()
+
+
+def _parse_category_name(data):
+    """分类名：去空白后 1..16 字；不合法返回 None（调用方判 400）。"""
+    name = (data.get('name') or '').strip()
+    if not name or len(name) > FOCUS_CATEGORY_NAME_MAX:
+        return None
+    return name
+
+
+@bp.route('/api/focus/categories', methods=['GET'])
+@require_login
+def focus_categories(user=None):
+    """我的专注分类列表；首次访问自动种下预置五类。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            rows = _list_categories(cur, user['id'])
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'categories': [_shape_category(r) for r in rows]})
+
+
+@bp.route('/api/focus/categories', methods=['POST'])
+@require_login
+def focus_category_create(user=None):
+    """新建分类。body: {name*}；重名 / 超量 400。"""
+    data = request.get_json(silent=True) or {}
+    name = _parse_category_name(data)
+    if name is None:
+        return jsonify({'error': '分类名需在 1-%d 字内' % FOCUS_CATEGORY_NAME_MAX}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            rows = _list_categories(cur, user['id'])
+            if any(r['name'] == name for r in rows):
+                return jsonify({'error': '分类名已存在'}), 400
+            if len(rows) >= FOCUS_CATEGORY_MAX_COUNT:
+                return jsonify({'error': '分类太多了'}), 400
+            max_sort = max([r['sort_order'] for r in rows], default=-1)
+            cur.execute(
+                "INSERT INTO focus_categories (user_id, name, sort_order) "
+                "VALUES (%s, %s, %s)",
+                (user['id'], name, max_sort + 1))
+            category = _own_category(cur, cur.lastrowid, user['id'])
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'category': _shape_category(category)})
+
+
+@bp.route('/api/focus/categories/<int:category_id>', methods=['PUT'])
+@require_login
+def focus_category_rename(category_id, user=None):
+    """分类改名。body: {name*}。改名同步刷历史会话的分类名快照，
+    不然统计里同一个分类会裂成新旧两个名字。不是自己的 404。"""
+    data = request.get_json(silent=True) or {}
+    name = _parse_category_name(data)
+    if name is None:
+        return jsonify({'error': '分类名需在 1-%d 字内' % FOCUS_CATEGORY_NAME_MAX}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            category = _own_category(cur, category_id, user['id'])
+            if not category:
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("SELECT * FROM focus_categories "
+                        "WHERE user_id=%s AND name=%s", (user['id'], name))
+            dup = cur.fetchone()
+            if dup and dup['id'] != category_id:
+                return jsonify({'error': '分类名已存在'}), 400
+            cur.execute("UPDATE focus_categories SET name=%s WHERE id=%s",
+                        (name, category_id))
+            cur.execute("UPDATE focus_sessions SET category_name=%s "
+                        "WHERE user_id=%s AND category_id=%s",
+                        (name, user['id'], category_id))
+            category = _own_category(cur, category_id, user['id'])
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'category': _shape_category(category)})
+
+
+@bp.route('/api/focus/categories/<int:category_id>', methods=['DELETE'])
+@require_login
+def focus_category_delete(category_id, user=None):
+    """删除分类：历史会话只解绑 category_id，分类名快照保留——
+    删分类不删历史，全年统计里的老分类照样显示。不是自己的 404。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if not _own_category(cur, category_id, user['id']):
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("UPDATE focus_sessions SET category_id=NULL "
+                        "WHERE user_id=%s AND category_id=%s",
+                        (user['id'], category_id))
+            cur.execute("DELETE FROM focus_categories WHERE id=%s",
+                        (category_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
 @bp.route('/api/focus/start', methods=['POST'])
 @require_login
 def focus_start(user=None):
-    """开始一次专注。body: {plan_id?, doc_id?, duration_min?=25}。
-    plan_id/doc_id 任选：只传 plan_id 时 doc 取计划关联的笔记。
+    """开始一次专注。body: {category_id?, plan_id?, doc_id?, duration_min?=25}。
+    三个关联全可选：只选分类就能开（背单词/网课/纸质书的真实场景）；
+    只传 plan_id 时 doc 取计划关联的笔记。分类名以快照落进会话。
     开始前把我之前未结束的专注记为打断（防切后台/闪退后悬着未结的会话）。"""
     data = request.get_json(silent=True) or {}
     plan_id = _parse_int(data.get('plan_id'), 0) or None
     doc_id = _parse_int(data.get('doc_id'), 0) or None
+    category_id = _parse_int(data.get('category_id'), 0) or None
     duration_min = _parse_int(data.get('duration_min'), 25)
     if duration_min <= 0 or duration_min > 180:
         return jsonify({'error': 'duration_min 须在 1-180 分钟内'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            category = None
+            if category_id:
+                category = _own_category(cur, category_id, user['id'])
+                if not category:
+                    return jsonify({'error': '分类不存在'}), 404
             plan = None
             if plan_id:
                 plan = _own_plan(cur, plan_id, user['id'])
@@ -511,11 +669,14 @@ def focus_start(user=None):
                     actual_min=TIMESTAMPDIFF(MINUTE, started_at, NOW())
                 WHERE user_id=%s AND ended_at IS NULL""", (user['id'],))
             cur.execute(
-                """INSERT INTO focus_sessions (user_id, plan_id, doc_id, duration_min)
-                   VALUES (%s, %s, %s, %s)""",
-                (user['id'], plan_id, doc_id, duration_min))
+                """INSERT INTO focus_sessions (user_id, plan_id, doc_id, duration_min,
+                    category_id, category_name)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (user['id'], plan_id, doc_id, duration_min,
+                 category_id, category['name'] if category else None))
             session_id = cur.lastrowid
-            cur.execute("SELECT id, plan_id, doc_id, duration_min, "
+            cur.execute("SELECT id, plan_id, doc_id, duration_min, category_id, "
+                        "category_name, "
                         "CAST(started_at AS CHAR) AS started_at FROM focus_sessions "
                         "WHERE id=%s", (session_id,))
             session = cur.fetchone()
@@ -638,3 +799,160 @@ def focus_stats(user=None):
                  'by_day': by_day},
         'streak': streak,
     })
+
+
+@bp.route('/api/focus/overview', methods=['GET'])
+@require_login
+def focus_overview(user=None):
+    """专注总览：今日 / 本周 / 全年三档——总分钟、次数、按分类汇总，
+    外加全年按天明细（1 月 1 日到今天，0 填充，前端画热力图直接用）
+    与连续天数。只统计已完成（status='done'）的会话，口径与
+    /api/focus/stats 一致；放弃的会话只进 /api/focus/records，不进统计。
+    聚合在 Python 里做：一人一年的已完成会话最多几千条，拉回来按天 /
+    按分类分桶，三档数字天然对得上（同一批行算出来的）。"""
+    today = date.today()
+    jan1 = date(today.year, 1, 1)
+    monday = today - timedelta(days=today.weekday())
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT CAST(started_at AS CHAR) AS started_at, actual_min, "
+                "category_name FROM focus_sessions "
+                "WHERE user_id=%s AND status='done' AND started_at >= %s "
+                "ORDER BY started_at",
+                (user['id'], jan1.isoformat()))
+            year_rows = cur.fetchall()
+            cur.execute("""SELECT DISTINCT DATE(started_at) AS d FROM focus_sessions
+                WHERE user_id=%s AND status='done' ORDER BY d DESC LIMIT 400""",
+                        (user['id'],))
+            day_rows = cur.fetchall()
+    finally:
+        conn.close()
+
+    def _day_of(row):
+        return date.fromisoformat(str(row['started_at'])[:10])
+
+    def _bucket(rows):
+        """一批会话 → (总分钟, 次数, 按分类[{name, minutes, sessions}])，
+        分类按分钟降序；没分类的老记录归「未分类」。"""
+        by_name = {}
+        minutes = 0
+        for r in rows:
+            mins = int(r['actual_min'] or 0)
+            minutes += mins
+            name = (r['category_name'] or '').strip() or '未分类'
+            b = by_name.setdefault(name, {'name': name, 'minutes': 0,
+                                          'sessions': 0})
+            b['minutes'] += mins
+            b['sessions'] += 1
+        by_category = sorted(by_name.values(),
+                             key=lambda b: (-b['minutes'], b['name']))
+        return minutes, len(rows), by_category
+
+    per_day = {}
+    for r in year_rows:
+        b = per_day.setdefault(_day_of(r), {'minutes': 0, 'sessions': 0})
+        b['minutes'] += int(r['actual_min'] or 0)
+        b['sessions'] += 1
+
+    def _days_between(first, last):
+        out = []
+        d = first
+        while d <= last:
+            b = per_day.get(d, {'minutes': 0, 'sessions': 0})
+            out.append({'date': str(d), 'minutes': b['minutes'],
+                        'sessions': b['sessions']})
+            d += timedelta(days=1)
+        return out
+
+    year_days = _days_between(jan1, today)
+    t_min, t_sess, t_cat = _bucket(
+        [r for r in year_rows if _day_of(r) == today])
+    w_min, w_sess, w_cat = _bucket(
+        [r for r in year_rows if monday <= _day_of(r) <= today])
+    y_min, y_sess, y_cat = _bucket(year_rows)
+
+    # 连续天数：口径与 /api/focus/stats 完全一致（从今天或昨天往前数）。
+    done_days = []
+    for r in day_rows:
+        dv = r['d']
+        if isinstance(dv, datetime):
+            dv = dv.date()
+        elif isinstance(dv, str):
+            dv = date.fromisoformat(dv[:10])
+        done_days.append(dv)
+    streak = 0
+    if done_days:
+        cursor_day = today
+        if done_days[0] != today:
+            cursor_day = today - timedelta(days=1)
+        day_set = set(done_days)
+        while cursor_day in day_set:
+            streak += 1
+            cursor_day -= timedelta(days=1)
+
+    return jsonify({
+        'today': {'minutes': t_min, 'sessions': t_sess, 'by_category': t_cat},
+        'week': {'minutes': w_min, 'sessions': w_sess,
+                 'by_day': _days_between(monday, today),
+                 'by_category': w_cat},
+        'year': {'minutes': y_min, 'sessions': y_sess,
+                 'active_days': sum(1 for x in year_days if x['minutes'] > 0),
+                 'by_category': y_cat, 'days': year_days},
+        'streak': streak,
+    })
+
+
+@bp.route('/api/focus/records', methods=['GET'])
+@require_login
+def focus_records(user=None):
+    """最近的专注记录（已结束的会话，倒序）：完成与放弃都在，
+    放弃的带 interrupt_reason；分类名、关联计划名、关联笔记名都带上。
+    ?limit 默认 50，上限 200。未结束的会话不出现。"""
+    limit = _parse_int(request.args.get('limit'), 50)
+    limit = min(200, max(1, limit))
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT fs.id, fs.category_name, fs.plan_id, "
+                "p.title AS plan_title, fs.doc_id, fs.duration_min, "
+                "fs.actual_min, fs.status, fs.interrupt_reason, "
+                "CAST(fs.started_at AS CHAR) AS started_at, "
+                "CAST(fs.ended_at AS CHAR) AS ended_at "
+                "FROM focus_sessions fs "
+                "LEFT JOIN plans p ON p.id=fs.plan_id "
+                "WHERE fs.user_id=%s AND fs.ended_at IS NOT NULL "
+                "ORDER BY fs.started_at DESC LIMIT %s",
+                (user['id'], limit))
+            rows = cur.fetchall()
+            # 笔记标题单独查：标题在哪张表随切读开关走，与计划列表同款。
+            doc_ids = sorted({r['doc_id'] for r in rows if r['doc_id']})
+            titles = {}
+            if doc_ids:
+                fmt = ','.join(['%s'] * len(doc_ids))
+                if use_resources():
+                    cur.execute("SELECT id, title FROM resources WHERE id IN (" + fmt + ") "
+                                "AND deleted_at IS NULL", tuple(doc_ids))
+                else:
+                    cur.execute("SELECT id, title FROM docs WHERE id IN (" + fmt + ")",
+                                tuple(doc_ids))
+                titles = {r['id']: r['title'] for r in cur.fetchall()}
+    finally:
+        conn.close()
+    records = [{
+        'id': r['id'],
+        'category': r['category_name'],
+        'plan_id': r['plan_id'],
+        'plan_title': r['plan_title'],
+        'doc_id': r['doc_id'],
+        'doc_title': titles.get(r['doc_id']),
+        'duration_min': int(r['duration_min'] or 0),
+        'actual_min': r['actual_min'],
+        'status': r['status'],
+        'interrupt_reason': r['interrupt_reason'],
+        'started_at': r['started_at'],
+        'ended_at': r['ended_at'],
+    } for r in rows]
+    return jsonify({'records': records})
