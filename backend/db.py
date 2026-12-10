@@ -702,10 +702,22 @@ def init_db():
             series_id BIGINT NOT NULL,
             doc_id BIGINT NOT NULL,
             sort_order INT NOT NULL DEFAULT 0,
+            upload_key VARCHAR(80) NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uq_series_doc (series_id, doc_id),
+            UNIQUE KEY uq_series_upload_key (series_id, upload_key),
             KEY idx_series (series_id, sort_order)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 整套上传幂等键：单篇失败重试时靠它认出已传好的章节，
+        # 不重复建文章。旧库补列/补唯一索引（已存在就跳过）。
+        try:
+            cur.execute("ALTER TABLE note_series_items ADD COLUMN upload_key VARCHAR(80) NULL")
+        except Exception:
+            pass
+        try:
+            cur.execute("CREATE UNIQUE INDEX uq_series_upload_key ON note_series_items(series_id, upload_key)")
+        except Exception:
+            pass
         # 旧笔记归属：迁移给第一个 admin（若无主则保持 NULL=系统笔记）
         cur.execute("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")
         first_admin = cur.fetchone()

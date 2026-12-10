@@ -7,6 +7,7 @@ from flask import Blueprint, request, jsonify
 from db import get_conn
 from auth import get_current_user
 from search import run_search, MAX_Q_LEN, DEFAULT_LIMIT, MAX_LIMIT
+from routes.series_routes import search_series
 
 bp = Blueprint('search', __name__)
 
@@ -35,9 +36,22 @@ def search_notes():
             rows, engine, terms, total = run_search(
                 conn, q, scope=scope, user=user,
                 type_filter=type_filter, folder_filter=folder_filter, limit=limit)
+            # 合集优先（2026-12-10）：命中的系列单独成卡排在单篇前面，
+            # 搜「智能小车」先看到整本，不是一堆散章。系列搜索失败
+            # 不拖垮笔记搜索。
+            series_results = []
+            if not folder_filter:
+                try:
+                    with conn.cursor() as cur:
+                        series_results = search_series(
+                            cur, q, scope=scope, user=user,
+                            type_filter=type_filter)
+                except Exception as e:
+                    print('[search series]', e)
         finally:
             conn.close()
-        return jsonify({'results': rows, 'total': total, 'engine': engine, 'terms': terms})
+        return jsonify({'results': rows, 'series_results': series_results,
+                        'total': total, 'engine': engine, 'terms': terms})
     except Exception as e:
         print('[ERROR]', e)
         return jsonify({'error': 'server_error'}), 500

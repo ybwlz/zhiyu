@@ -7,6 +7,7 @@
 连本地 MariaDB（backend/.env 里的开发库 document），用完清理自己建的测试数据；
 不要在生产库上跑。
 """
+import io
 import os
 import secrets
 import sys
@@ -241,6 +242,159 @@ class SeriesTest(unittest.TestCase):
         r = self.client.get('/api/series/%d' % s['id'],
                             headers=self._h(self.tok_a))
         self.assertEqual(r.status_code, 404)
+
+    # ── 整套上传 + 单篇重试 ─────────────────────────────────
+    def test_batch_upload_partial_failure_and_retry(self):
+        data = {
+            'title': '智能小车整套',
+            'description': '一次传完',
+            'type': '智能小车',
+            'files': [
+                (io.BytesIO('# 第十篇\n正文十'.encode()), '第10篇.md'),
+                (io.BytesIO(b'not a real program'), '坏文件.exe'),
+                (io.BytesIO('# 第二篇\n正文二'.encode()), '第2篇.md'),
+            ],
+            'titles': ['第10篇', '坏文件', '第2篇'],
+            'upload_keys': ['batch-k10', 'batch-kbad', 'batch-k2'],
+            'positions': ['2', '1', '0'],
+        }
+        r = self.client.post('/api/series/batch-upload', data=data,
+                             headers=self._h(self.tok_a),
+                             content_type='multipart/form-data')
+        self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
+        payload = r.get_json()['data']
+        series = payload['series']
+        results = {x['upload_key']: x for x in payload['results']}
+        self.assertEqual(results['batch-k10']['status'], 'created')
+        self.assertEqual(results['batch-k2']['status'], 'created')
+        self.assertEqual(results['batch-kbad']['status'], 'failed')
+        self.assertIn('不支持的文件类型', results['batch-kbad']['error'])
+        # 成功的照常成书，并按 positions 排（第2篇在第10篇前）。
+        self.assertEqual([c['title'] for c in series['chapters']],
+                         ['第2篇', '第10篇'])
+        self.assertTrue(all(c['visibility'] == 'public'
+                            for c in series['chapters']))
+        doc_ids = [c['doc_id'] for c in series['chapters']]
+        try:
+            # 同一成功文件重发：认回原章节，不重复建文章。
+            retry_ok = {
+                'files': [(io.BytesIO('# 第二篇\n正文二'.encode()), '第2篇.md')],
+                'titles': ['第2篇'],
+                'upload_keys': ['batch-k2'],
+                'positions': ['0'],
+                'insert_at_positions': '1',
+            }
+            r = self.client.post(
+                '/api/series/%d/batch-upload' % series['id'], data=retry_ok,
+                headers=self._h(self.tok_a),
+                content_type='multipart/form-data')
+            self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+            one = r.get_json()['data']['results'][0]
+            self.assertEqual(one['status'], 'existing')
+            self.assertEqual(one['doc_id'], results['batch-k2']['doc_id'])
+
+            # 失败篇换好文件、带同一 key 重试，回到原位置（中间）。
+            retry_bad = {
+                'files': [(io.BytesIO('# 第五篇\n正文五'.encode()), '第5篇.md')],
+                'titles': ['第5篇'],
+                'upload_keys': ['batch-kbad'],
+                'positions': ['1'],
+                'insert_at_positions': '1',
+                'type': '智能小车',
+            }
+            r = self.client.post(
+                '/api/series/%d/batch-upload' % series['id'], data=retry_bad,
+                headers=self._h(self.tok_a),
+                content_type='multipart/form-data')
+            self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+            fixed = r.get_json()['data']
+            self.assertEqual(fixed['results'][0]['status'], 'created')
+            doc_ids.append(fixed['results'][0]['doc_id'])
+            self.assertEqual([c['title'] for c in fixed['series']['chapters']],
+                             ['第2篇', '第5篇', '第10篇'])
+            # 编辑页里直接改章节名。
+            r = self.client.put(
+                '/api/series/%d/items/%d' % (
+                    series['id'], fixed['results'][0]['doc_id']),
+                json={'title': '第五篇（改）'}, headers=self._h(self.tok_a))
+            self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+            self.assertIn('第五篇（改）',
+                          [c['title'] for c in r.get_json()['data']['chapters']])
+            # 非作者不能往别人的系列补章。
+            r = self.client.post(
+                '/api/series/%d/batch-upload' % series['id'],
+                data={'files': [(io.BytesIO('# x'.encode()), 'x.md')]},
+                headers=self._h(self.tok_b),
+                content_type='multipart/form-data')
+            self.assertEqual(r.status_code, 404)
+        finally:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM note_series_items "
+                                "WHERE series_id=%s", (series['id'],))
+                    cur.execute("DELETE FROM note_series WHERE id=%s",
+                                (series['id'],))
+                    for did in doc_ids:
+                        cur.execute("DELETE FROM resources WHERE id=%s", (did,))
+                        cur.execute("DELETE FROM docs WHERE id=%s", (did,))
+                conn.commit()
+            finally:
+                conn.close()
+
+    # ── 广场只占一个入口 + 搜索优先 + 单章归属 ───────────────
+    def test_square_feed_hides_chapters_but_search_finds_them(self):
+        # 用独立三篇：类级共用文档还挂在别的测试系列里，NOT EXISTS
+        # 按「任一系列」收起，拿共用文档测移出回流会误判。
+        d1 = _seed_doc(self.uid_a, '广场合集甲篇', 'public')
+        d2 = _seed_doc(self.uid_a, '广场合集乙篇', 'public')
+        d3 = _seed_doc(self.uid_a, '广场合集丙篇', 'public')
+        try:
+            s = self._create(self.tok_a, title='广场合集')
+            self._set_items(self.tok_a, s['id'], [d1, d2, d3])
+            # 广场信息流（推荐/热门/分类共用 scope=public）不散列章节。
+            for url in ('/api/docs?scope=public',
+                        '/api/docs?scope=public&type=笔记'):
+                r = self.client.get(url)
+                ids = {x['id'] for x in r.get_json()}
+                self.assertNotIn(d1, ids)
+                self.assertNotIn(d2, ids)
+            # 搜索仍能找到单章，且系列结果单独排在前面成卡。
+            r = self.client.get('/api/search?q=广场合集&scope=public')
+            payload = r.get_json()
+            self.assertIn(s['id'],
+                          [x['id'] for x in payload['series_results']])
+            self.assertIn(d1, [x['id'] for x in payload['results']])
+            # 分类筛选时系列仍是一个入口。
+            r = self.client.get('/api/series?type=笔记')
+            self.assertIn(s['id'],
+                          [x['id'] for x in r.get_json()['data']['items']])
+            # 单章归属：位置与上下章。
+            r = self.client.get('/api/series/by-doc/%d' % d2)
+            ctx = [x for x in r.get_json()['data']['items']
+                   if x['series']['id'] == s['id']][0]
+            self.assertEqual(ctx['position'], 2)
+            self.assertEqual(ctx['total'], 3)
+            self.assertEqual(ctx['previous']['doc_id'], d1)
+            self.assertEqual(ctx['next']['doc_id'], d3)
+            # 移出系列后回到信息流。
+            self._set_items(self.tok_a, s['id'], [d2, d3])
+            r = self.client.get('/api/docs?scope=public')
+            ids = {x['id'] for x in r.get_json()}
+            self.assertIn(d1, ids)
+            self.assertNotIn(d2, ids)
+        finally:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    for did in (d1, d2, d3):
+                        cur.execute("DELETE FROM note_series_items "
+                                    "WHERE doc_id=%s", (did,))
+                        cur.execute("DELETE FROM resources WHERE id=%s", (did,))
+                        cur.execute("DELETE FROM docs WHERE id=%s", (did,))
+                conn.commit()
+            finally:
+                conn.close()
 
     # ── 整本收藏（加入阅览室）────────────────────────────────
     def test_collect_whole_series(self):
