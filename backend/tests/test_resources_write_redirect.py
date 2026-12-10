@@ -222,7 +222,12 @@ class _InsertCases:
     def test_import_lands(self):
         # 文件名带 tag：标题/slug 随之唯一——套件里其他用例（如 test_quota）
         # 会留 slug='imp' 的行与 resources 孤儿，固定名会撞 sync 唯一键。
-        data = {'file': (io.BytesIO('# 导入标题\n\n导入正文 abc'.encode('utf-8')),
+        # 正文也带 tag：/api/import 按内容 sha256 去重（files 表是共用
+        # 开发库、uploads/ 却各 checkout 一份），固定正文会在别处
+        # checkout 跑出的 files 行上命中去重、复用那个 checkout 的
+        # uploads/imports/<随机名>.md——本机没有那个文件就 400。
+        # 正文带 tag 后每次 sha 都不同、每次都新落盘，不再跨 checkout 耦合。
+        data = {'file': (io.BytesIO(('# 导入标题\n\n导入正文 abc ' + self.tag).encode('utf-8')),
                          f'imp{self.tag}.md')}
         r = self.client.post('/api/import', data=data, headers=self._hdr(self.t1),
                              content_type='multipart/form-data')
