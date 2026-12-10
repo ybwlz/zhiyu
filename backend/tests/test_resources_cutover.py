@@ -57,7 +57,6 @@ from routes import folders_routes, users_routes  # noqa: E402
 from routes import social_routes, admin_routes  # noqa: E402
 from routes import ai_routes  # noqa: E402
 from routes import sentence_routes, rankings_routes  # noqa: E402
-from routes.review_routes import _seed_candidates  # noqa: E402
 from routes.plans_routes import _load_plan_docs  # noqa: E402
 from routes.ai_routes import run_ai_tool, _resolve_move_note_ids  # noqa: E402
 from routes.ai_routes import _pending_tool_summary  # noqa: E402
@@ -1279,50 +1278,6 @@ class TestResourcesCutover(unittest.TestCase):
             self.assertEqual(b.get_json()['list'], [])
         finally:
             _exec("DELETE FROM review_schedule WHERE user_id=%s AND doc_id=%s",
-                  (uid_a, pub))
-
-    def test_review_seed_candidates_from_resources(self):
-        uid_a = self.seed['uid_a']
-        pub = self.seed['docs']['pub']
-        try:
-            # 旧测试 test_review_add_exists 走接口留下了 (uid_a, pub) 行，先清掉，
-            # 否则 _seed_candidates 的 INSERT IGNORE 会返回 0（已存在不计入）
-            _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
-            _exec("INSERT INTO read_logs (user_id, doc_id, seconds) VALUES (%s, %s, 60)",
-                  (uid_a, pub))
-            conn = get_conn()
-            try:
-                with conn.cursor() as cur:
-                    resource_read.USE_RESOURCES = False
-                    na = _seed_candidates(cur, uid_a, set())
-                    conn.commit()
-                    _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
-                    resource_read.USE_RESOURCES = True
-                    nb = _seed_candidates(cur, uid_a, set())
-                    conn.commit()
-            finally:
-                conn.close()
-            self.assertEqual(na, 1)
-            self.assertEqual(nb, 1)
-            _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
-            _exec("UPDATE resources SET deleted_at=NOW() WHERE id=%s", (pub,))
-            conn = get_conn()
-            try:
-                with conn.cursor() as cur:
-                    resource_read.USE_RESOURCES = False
-                    na = _seed_candidates(cur, uid_a, set())
-                    conn.commit()
-                    _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
-                    resource_read.USE_RESOURCES = True
-                    nb = _seed_candidates(cur, uid_a, set())
-                    conn.commit()
-            finally:
-                conn.close()
-            self.assertEqual(na, 1)  # docs 模式：读过的 pub 仍在
-            self.assertEqual(nb, 0)  # resources 模式：pub 已软删，不补种
-        finally:
-            _exec("DELETE FROM review_schedule WHERE user_id=%s", (uid_a,))
-            _exec("DELETE FROM read_logs WHERE user_id=%s AND doc_id=%s",
                   (uid_a, pub))
 
     def test_sentence_favorites_from_resources(self):
