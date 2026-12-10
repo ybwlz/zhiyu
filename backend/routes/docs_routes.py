@@ -115,6 +115,14 @@ def list_docs():
                     sql += f" AND {a}.user_id=%s"; params.append(uid)
                 elif scope == 'public':
                     sql += f" AND {a}.visibility='public'"
+                    if not search:
+                        # 广场信息流只占一个入口（2026-12-10 yao 定案）：
+                        # 已编进合集的章节不在推荐/热门/分类里散列，
+                        # 系列卡是唯一入口。直达链接、作者主页、搜索
+                        # （search 参数）仍能找到单章；移出系列后自动
+                        # 回到信息流（NOT EXISTS 实时判，含存量）。
+                        sql += (" AND NOT EXISTS (SELECT 1 FROM "
+                                "note_series_items si WHERE si.doc_id = d.id)")
                 else:  # mixed：公开 + 自己的
                     if uid:
                         sql += f" AND ({a}.visibility='public' OR {a}.user_id=%s OR {a}.user_id IS NULL)"; params.append(uid)

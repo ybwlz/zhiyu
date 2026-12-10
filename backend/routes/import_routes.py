@@ -201,46 +201,35 @@ def extract_file_bytes(raw, filename):
             pass
 
 
-@bp.route('/api/import', methods=['POST'])
-@require_login
-def import_file(user=None):
-    """上传一个文件并导入为私密笔记草稿。表单：file / title（可选）/ type（可选）/ folder_id（可选）。"""
+def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
+                        folder_id=None, visibility='private'):
+    """把一个文件字节导入成笔记，返回 (result, error_dict, status)。
+
+    /api/import（私密草稿）与系列整套上传（直接公开并编入目录）共用
+    同一条解析/配额/落盘链，避免两套导入口径。visibility 只接受
+    private/public，调用方负责在自己的业务层决定。
+    """
     try:
-        file = request.files.get('file')
-        if not file or not (file.filename or '').strip():
-            return jsonify({'error': '请先选择文件'}), 400
-        orig_name = file.filename.strip()
+        raw = raw or b''
+        if not (filename or '').strip():
+            return None, {'error': '请先选择文件'}, 400
+        orig_name = filename.strip()
         ext = orig_name.rsplit('.', 1)[-1].lower() if '.' in orig_name else ''
         if ext not in ALLOWED_EXT:
-            return jsonify({'error': '不支持的文件类型：仅支持 docx / pptx / xlsx / pdf / md / txt / html'}), 400
-        # 真实大小校验
-        try:
-            file.stream.seek(0, os.SEEK_END)
-            fsize = file.stream.tell()
-            file.stream.seek(0)
-        except Exception:
-            fsize = 0
+            return None, {'error': '不支持的文件类型：仅支持 docx / pptx / xlsx / pdf / md / txt / html'}, 400
+        fsize = len(raw)
         if fsize > MAX_IMPORT_SIZE:
-            return jsonify({'error': '文件不能超过 20MB'}), 400
+            return None, {'error': '文件不能超过 20MB'}, 400
         if fsize == 0:
-            return jsonify({'error': '文件为空'}), 400
+            return None, {'error': '文件为空'}, 400
         # 魔数校验：zip 系（docx/pptx/xlsx）与 PDF 防扩展名造假
-        try:
-            head = file.stream.read(8)
-            file.stream.seek(0)
-        except Exception:
-            head = b''
+        head = raw[:8]
         if ext in ('docx', 'pptx', 'xlsx') and not head.startswith(b'PK\x03\x04'):
-            return jsonify({'error': '文件损坏或不是真正的 %s 文件' % EXT_LABEL.get(ext, ext)}), 400
+            return None, {'error': '文件损坏或不是真正的 %s 文件' % EXT_LABEL.get(ext, ext)}, 400
         if ext == 'pdf' and not head.startswith(b'%PDF'):
-            return jsonify({'error': '文件损坏或不是真正的 PDF 文件'}), 400
-        # 配额接线：先读字节算哈希；已存过的内容直接复用原文件解析，
-        # 不写新文件、不计费；新内容先查配额再落盘。
-        try:
-            file.stream.seek(0)
-            raw = file.stream.read()
-        except Exception:
-            raw = b''
+            return None, {'error': '文件损坏或不是真正的 PDF 文件'}, 400
+        # 配额接线：已存过的内容直接复用原文件解析，不写新文件、
+        # 不计费；新内容先查配额再落盘。
         digest = sha256_bytes(raw)
         conn_q = get_conn()
         try:
@@ -249,7 +238,8 @@ def import_file(user=None):
                 if not dup:
                     over = check_quota(cur, user['id'], fsize)
                     if over:
-                        return quota_exceeded_response(*over)
+                        resp, status = quota_exceeded_response(*over)
+                        return None, resp.get_json(), status
         finally:
             conn_q.commit()
             conn_q.close()
@@ -274,20 +264,16 @@ def import_file(user=None):
                     os.remove(att_path)
                 except Exception:
                     pass
-            return jsonify({'error': err}), 400
+            return None, {'error': err}, 400
         truncated = False
         if len(md) > MAX_MD_CHARS:
             md = md[:MAX_MD_CHARS].rstrip() + '\n\n> （内容过长，已截断前 20 万字）'
             truncated = True
         # 标题 / 科目 / 文件夹
-        title_val = (request.form.get('title') or '').strip() or orig_name.rsplit('.', 1)[0][:100] or '导入的笔记'
-        type_val = (request.form.get('type') or '').strip() or '笔记'
-        folder_id = None
-        if request.form.get('folder_id'):
-            try:
-                folder_id = int(request.form.get('folder_id'))
-            except (TypeError, ValueError):
-                return jsonify({'error': 'folder_id 非法'}), 400
+        title_val = (title or '').strip()[:255] or orig_name.rsplit('.', 1)[0][:100] or '导入的笔记'
+        type_val = (type_val or '').strip() or '笔记'
+        if visibility not in ('private', 'public'):
+            visibility = 'private'
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -295,7 +281,7 @@ def import_file(user=None):
                     cur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
                                 (folder_id, user['id']))
                     if not cur.fetchone():
-                        return jsonify({'error': '目标文件夹不存在'}), 400
+                        return None, {'error': '目标文件夹不存在'}, 400
                 base_slug = make_slug(title_val)
                 slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
@@ -306,13 +292,13 @@ def import_file(user=None):
                     new_id = insert_resource(
                         cur, user_id=user['id'], type=type_val, title=title_val,
                         slug=slug_val, public_id=pid_val, content=content_val,
-                        extracted_md=md, visibility='private', audit_status='',
+                        extracted_md=md, visibility=visibility, audit_status='',
                         format='md', attachment=attachment_rel,
                         folder_id=folder_id, created_at=_now, updated_at=_now)
                 else:
                     cur.execute(
-                        "INSERT INTO docs (type, title, slug, public_id, content, extracted_md, user_id, visibility, audit_status, format, attachment, folder_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, 'private', '', 'md', %s, %s, %s, %s)",
-                        (type_val, title_val, slug_val, pid_val, content_val, md, user['id'],
+                        "INSERT INTO docs (type, title, slug, public_id, content, extracted_md, user_id, visibility, audit_status, format, attachment, folder_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, '', 'md', %s, %s, %s, %s)",
+                        (type_val, title_val, slug_val, pid_val, content_val, md, user['id'], visibility,
                          attachment_rel, folder_id, datetime.now(), datetime.now())
                     )
                     new_id = cur.lastrowid
@@ -327,9 +313,38 @@ def import_file(user=None):
             conn.commit()
         finally:
             conn.close()
-        return jsonify({'id': new_id, 'slug': slug_val, 'public_id': pid_val,
-                        'title': title_val, 'chars': len(md), 'truncated': truncated,
-                        'source_file': orig_name})
+        return ({'id': new_id, 'slug': slug_val, 'public_id': pid_val,
+                 'title': title_val, 'chars': len(md),
+                 'truncated': truncated, 'source_file': orig_name},
+                None, 200)
     except Exception as e:
         print('[ERROR]', e)
-        return jsonify({'error': 'server_error'}), 500
+        return None, {'error': 'server_error'}, 500
+
+
+@bp.route('/api/import', methods=['POST'])
+@require_login
+def import_file(user=None):
+    """上传一个文件并导入为私密笔记草稿。表单：file / title（可选）/ type（可选）/ folder_id（可选）。"""
+    file = request.files.get('file')
+    if not file or not (file.filename or '').strip():
+        return jsonify({'error': '请先选择文件'}), 400
+    folder_id = None
+    if request.form.get('folder_id'):
+        try:
+            folder_id = int(request.form.get('folder_id'))
+        except (TypeError, ValueError):
+            return jsonify({'error': 'folder_id 非法'}), 400
+    try:
+        file.stream.seek(0)
+        raw = file.stream.read()
+    except Exception:
+        raw = b''
+    result, error, status = import_bytes_to_doc(
+        user, raw, file.filename,
+        title=request.form.get('title') or '',
+        type_val=request.form.get('type') or '笔记',
+        folder_id=folder_id, visibility='private')
+    if error:
+        return jsonify(error), status
+    return jsonify(result), status
