@@ -328,6 +328,11 @@ def init_db():
                 intimacy INT NOT NULL DEFAULT 0,
                 unlocked VARCHAR(255) NOT NULL DEFAULT '',
                 outfit VARCHAR(64) NOT NULL DEFAULT '',
+                personality_preset VARCHAR(32) NOT NULL DEFAULT '',
+                personality_custom VARCHAR(500) NOT NULL DEFAULT '',
+                mood INT NOT NULL DEFAULT 60,
+                last_interact_at DATETIME NULL,
+                last_fed_at DATETIME NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -338,6 +343,11 @@ def init_db():
             ("pet_name", "VARCHAR(32) NOT NULL DEFAULT ''"),
             ("intimacy", "INT NOT NULL DEFAULT 0"),
             ("unlocked", "VARCHAR(255) NOT NULL DEFAULT ''"),
+            ("personality_preset", "VARCHAR(32) NOT NULL DEFAULT ''"),
+            ("personality_custom", "VARCHAR(500) NOT NULL DEFAULT ''"),
+            ("mood", "INT NOT NULL DEFAULT 60"),
+            ("last_interact_at", "DATETIME NULL"),
+            ("last_fed_at", "DATETIME NULL"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE pet_state ADD COLUMN {col} {ddl}")
