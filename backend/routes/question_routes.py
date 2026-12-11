@@ -536,11 +536,26 @@ def questions_wrong_book():
         limit = min(100, max(1, int(request.args.get('limit', 20))))
     except (TypeError, ValueError):
         return _err('validation_error', 'page/limit 必须是整数', 400)
+    qtype = request.args.get('qtype')
+    if qtype is not None and qtype not in QTYPES:
+        return _err('validation_error', 'qtype 不合法', 400)
+    status = request.args.get('status') or 'all'
+    if status not in ('all', 'due', 'upcoming'):
+        return _err('validation_error', 'status 只能是 all/due/upcoming', 400)
     cond = """q.owner_id=%s
               AND m.mastery < 1
               AND (SELECT a.correct FROM question_attempts a
                    WHERE a.user_id=%s AND a.question_id=q.id
                    ORDER BY a.id DESC LIMIT 1) = 0"""
+    extra, extra_vals = '', []
+    if qtype:
+        extra += ' AND q.qtype=%s'
+        extra_vals.append(qtype)
+    if status == 'due':
+        extra += ' AND m.due_at IS NOT NULL AND m.due_at <= NOW()'
+    elif status == 'upcoming':
+        extra += ' AND (m.due_at IS NULL OR m.due_at > NOW())'
+    cond += extra
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -548,7 +563,7 @@ def questions_wrong_book():
                            JOIN question_mastery m
                              ON m.question_id=q.id AND m.user_id=%s
                            WHERE """ + cond,
-                        (user['id'], user['id'], user['id']))
+                        (user['id'], user['id'], user['id'], *extra_vals))
             total = cur.fetchone()['c']
             cur.execute("""SELECT q.*, m.mastery AS m_mastery, m.due_at AS m_due_at
                            FROM questions q
@@ -556,7 +571,7 @@ def questions_wrong_book():
                              ON m.question_id=q.id AND m.user_id=%s
                            WHERE """ + cond + """
                            ORDER BY m.due_at ASC LIMIT %s OFFSET %s""",
-                        (user['id'], user['id'], user['id'],
+                        (user['id'], user['id'], user['id'], *extra_vals,
                          limit, (page - 1) * limit))
             rows = cur.fetchall()
     finally:
@@ -567,6 +582,41 @@ def questions_wrong_book():
         items.append(_question_data(r, m))
     return _ok({'items': items, 'total': total, 'page': page, 'limit': limit,
                 'has_more': page * limit < total})
+
+
+@bp.route('/api/questions/<int:qid>/wrong-book/action', methods=['POST'])
+def questions_wrong_book_action(qid):
+    """错题本管理（2026-12-12 yao：错题本要能管理）。
+
+    action=mastered 标记掌握（mastery=1、清到期，题还在题库）；
+    action=remove 移出错题本（删掌握度记录，题还在题库，下次答错
+    会重新进来）。删题走既有 DELETE /api/questions/<id>。
+    """
+    user, err = _auth_user()
+    if err:
+        return err
+    action = (request.get_json(silent=True) or {}).get('action')
+    if action not in ('mastered', 'remove'):
+        return _err('validation_error', 'action 只能是 mastered/remove', 400)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if not _fetch_own(cur, qid, user['id']):
+                return _err('not_found', '题目不存在', 404)
+            if action == 'mastered':
+                cur.execute("""INSERT INTO question_mastery
+                    (user_id, question_id, mastery, due_at, updated_at)
+                    VALUES (%s, %s, 1, NULL, NOW())
+                    ON DUPLICATE KEY UPDATE mastery=1, due_at=NULL,
+                        updated_at=NOW()""", (user['id'], qid))
+            else:
+                cur.execute("""DELETE FROM question_mastery
+                    WHERE user_id=%s AND question_id=%s""",
+                            (user['id'], qid))
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok({'id': qid, 'action': action})
 
 
 @bp.route('/api/questions/mastery-summary', methods=['GET'])

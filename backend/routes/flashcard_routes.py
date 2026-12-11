@@ -60,6 +60,7 @@ def _card_data(r):
         'source_note_id': r.get('source_note_id'),
         'source_question_id': r.get('source_question_id'),
         'source_quote': r.get('source_quote'),
+        'deck': r.get('deck') or '',
         'interval_days': r['interval_days'],
         'next_hard_days': _next_hard_interval(r['interval_days']),
         'reps': r['reps'],
@@ -82,6 +83,7 @@ def _draft_card(front, back, source_quote, note_id):
         'source_note_id': note_id,
         'source_question_id': None,
         'source_quote': source_quote,
+        'deck': '',
         'interval_days': 1,
         'next_hard_days': 3,
         'reps': 0,
@@ -108,6 +110,15 @@ def _clean_text(v, limit):
     return v
 
 
+def _clean_deck(v):
+    """分组名：None/空串 = 未分组；非字符串或超 60 字返回 False。"""
+    if v is None:
+        return ''
+    if not isinstance(v, str) or len(v.strip()) > 60:
+        return False
+    return v.strip()
+
+
 # ── 建卡（三条来源共用；确认入库也走这里） ───────────────────
 
 @bp.route('/api/flashcards', methods=['POST'])
@@ -127,6 +138,9 @@ def flashcards_create():
         return _err('validation_error', 'source 只能是 manual/ai/wrong', 400)
     note_id = body.get('source_note_id')
     question_id = body.get('source_question_id')
+    deck = _clean_deck(body.get('deck'))
+    if deck is False:
+        return _err('validation_error', 'deck 分组名 ≤ 60 字', 400)
     quote = body.get('source_quote')
     if quote is not None and not isinstance(quote, str):
         return _err('validation_error', 'source_quote 必须是字符串', 400)
@@ -147,10 +161,10 @@ def flashcards_create():
                     return _err('not_found', '题目不存在', 404)
             cur.execute("""INSERT INTO flashcards
                 (user_id, front, back, source, source_note_id,
-                 source_question_id, source_quote, next_review_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())""",
+                 source_question_id, source_quote, deck, next_review_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())""",
                         (user['id'], front, back, source, note_id,
-                         question_id, quote))
+                         question_id, quote, deck))
             cid = cur.lastrowid
         conn.commit()
         with conn.cursor() as cur:
@@ -263,34 +277,53 @@ def flashcards_list():
     source = request.args.get('source')
     if source is not None and source not in SOURCES:
         return _err('validation_error', 'source 只能是 manual/ai/wrong', 400)
+    deck = request.args.get('deck')
+    if deck is not None and len(deck) > 60:
+        return _err('validation_error', 'deck 分组名 ≤ 60 字', 400)
+    where = ['user_id=%s']
+    vals = [user['id']]
+    if source:
+        where.append('source=%s')
+        vals.append(source)
+    if deck is not None:
+        where.append('deck=%s')
+        vals.append(deck)
+    cond = ' AND '.join(where)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if source:
-                cur.execute("SELECT COUNT(*) AS c FROM flashcards "
-                            "WHERE user_id=%s AND source=%s",
-                            (user['id'], source))
-            else:
-                cur.execute("SELECT COUNT(*) AS c FROM flashcards "
-                            "WHERE user_id=%s", (user['id'],))
+            cur.execute("SELECT COUNT(*) AS c FROM flashcards WHERE " + cond, vals)
             total = cur.fetchone()['c']
-            if source:
-                cur.execute("""SELECT * FROM flashcards
-                               WHERE user_id=%s AND source=%s
-                               ORDER BY created_at DESC, id DESC
-                               LIMIT %s OFFSET %s""",
-                            (user['id'], source, limit, (page - 1) * limit))
-            else:
-                cur.execute("""SELECT * FROM flashcards WHERE user_id=%s
-                               ORDER BY created_at DESC, id DESC
-                               LIMIT %s OFFSET %s""",
-                            (user['id'], limit, (page - 1) * limit))
+            cur.execute("SELECT * FROM flashcards WHERE " + cond +
+                        " ORDER BY created_at DESC, id DESC LIMIT %s OFFSET %s",
+                        (*vals, limit, (page - 1) * limit))
             rows = cur.fetchall()
     finally:
         conn.close()
     return _ok({'items': [_card_data(r) for r in rows], 'total': total,
                 'page': page, 'limit': limit,
                 'has_more': page * limit < total})
+
+
+@bp.route('/api/flashcards/decks', methods=['GET'])
+def flashcards_decks():
+    """分组一览：每组张数与今日到期数（空串组 = 未分组）。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT deck, COUNT(*) AS total,
+                           SUM(next_review_at <= NOW()) AS due
+                           FROM flashcards WHERE user_id=%s
+                           GROUP BY deck ORDER BY deck""", (user['id'],))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return _ok({'items': [
+        {'deck': r['deck'] or '', 'total': int(r['total']),
+         'due': int(r['due'] or 0)} for r in rows]})
 
 
 @bp.route('/api/flashcards/due', methods=['GET'])
@@ -337,6 +370,12 @@ def flashcards_update(cid):
             return _err('validation_error', 'back 不能为空', 400)
         sets.append('back=%s')
         vals.append(back)
+    if 'deck' in body:
+        deck = _clean_deck(body.get('deck'))
+        if deck is False:
+            return _err('validation_error', 'deck 分组名 ≤ 60 字', 400)
+        sets.append('deck=%s')
+        vals.append(deck)
     if not sets:
         return _err('validation_error', '没有要改的内容', 400)
     conn = get_conn()
