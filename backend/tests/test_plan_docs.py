@@ -273,13 +273,18 @@ class TestPlanDocsEndpoints(unittest.TestCase):
         self.client = app.test_client()
         self._patch_user = mock.patch.object(
             auth, 'get_current_user', lambda: {'id': 1, 'banned': False})
+        self._patch_session = mock.patch.object(
+            auth, 'get_current_session',
+            lambda: ({'id': 1, 'banned': False}, None))
         self._patch_conn = mock.patch.object(
             pr, 'get_conn', lambda: _FakeConn(self.store))
         self._patch_user.start()
+        self._patch_session.start()
         self._patch_conn.start()
 
     def tearDown(self):
         self._patch_user.stop()
+        self._patch_session.stop()
         self._patch_conn.stop()
 
     def test_get_docs(self):

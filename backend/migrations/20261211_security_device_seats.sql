@@ -1,6 +1,6 @@
 -- 安全红线（2026-12-11）：设备席位每类只许 1 个 + 踢旧提醒墓碑
-ALTER TABLE tokens ADD COLUMN device_category VARCHAR(16) NULL;
-ALTER TABLE tokens ADD COLUMN browser_id VARCHAR(64) NULL;
+ALTER TABLE tokens ADD COLUMN IF NOT EXISTS device_category VARCHAR(16) NULL;
+ALTER TABLE tokens ADD COLUMN IF NOT EXISTS browser_id VARCHAR(64) NULL;
 CREATE TABLE IF NOT EXISTS revoked_tokens (
     token_hash CHAR(64) PRIMARY KEY,
     user_id BIGINT NOT NULL,

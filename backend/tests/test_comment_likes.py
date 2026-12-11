@@ -182,6 +182,9 @@ class CommentLikesTest(unittest.TestCase):
         self._patches = [
             mock.patch.object(auth, 'get_current_user',
                               lambda: self.holder['user']),
+            # require_login 走 get_current_session（设备席位踢旧提醒）
+            mock.patch.object(auth, 'get_current_session',
+                              lambda: (self.holder['user'], None)),
             mock.patch.object(nr, 'get_current_user',
                               lambda: self.holder['user']),
             mock.patch.object(shared, 'get_current_user',
