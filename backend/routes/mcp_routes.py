@@ -487,7 +487,14 @@ def pairing_start():
     data = request.get_json(silent=True) or {}
     name = str(data.get('client_name') or data.get('name')
                or '未命名助手').strip()[:64] or '未命名助手'
-    perms = normalize_permissions(data.get('permissions'))
+    # 配对是 agent 发起：没申请的权限不默认给（只读起步，用户确认页可改）；
+    # 「新接入默认全开」只适用于用户自己在 App 里新建的接入。
+    req = data.get('permissions') if isinstance(
+        data.get('permissions'), dict) else {}
+    perms = normalize_permissions({
+        'read': req.get('read', True), 'draft': req.get('draft', False),
+        'publish': req.get('publish', False),
+        'pets_submit': req.get('pets_submit', False)})
     ip = request.headers.get('X-Forwarded-For', '').split(',')[0].strip() \
         or request.remote_addr or ''
     conn = get_conn()
