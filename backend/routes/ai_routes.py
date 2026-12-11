@@ -2168,6 +2168,15 @@ def ai_chat(user=None):
         system += "\n\n【用户的长期记忆】\n" + memory_txt + "\n回答时按这里的偏好、风格和学习进度来，不要重复问已知的信息。"
     if page_hint:
         system += "\n\n" + page_hint
+    # 六宠物性格注入（2026-12-11）：已领养时当前宠物的性格定聊天语气，
+    # 未领养/读不到返回空串，不影响原助手口径。
+    try:
+        from routes.pet_routes import active_pet_system_prompt
+        _pet_prompt = active_pet_system_prompt(user['id'])
+        if _pet_prompt:
+            system += "\n\n" + _pet_prompt
+    except Exception:
+        pass
     history = data.get('history') or []
     history_txt = ''
     if isinstance(history, list) and history:

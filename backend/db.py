@@ -287,8 +287,37 @@ def init_db():
                 user_id BIGINT PRIMARY KEY,
                 growth INT NOT NULL DEFAULT 0,
                 outfit VARCHAR(64) NOT NULL DEFAULT '',
+                active_species VARCHAR(32) NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        # 六宠物（2026-12-11）：user_pets 拥有的宠物+亲密度；
+        # pet_state.active_species 当前陪伴物种（老表补列，未领养 NULL，
+        # 老用户 growth 保留、领养后继承）；pet_interact_log 互动日计数
+        # 防刷（喂食 species='' 哨兵按用户计数）。
+        try:
+            cur.execute("ALTER TABLE pet_state ADD COLUMN active_species VARCHAR(32) NULL")
+        except Exception:
+            pass
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS user_pets (
+                user_id BIGINT NOT NULL,
+                species VARCHAR(32) NOT NULL,
+                name VARCHAR(32) NOT NULL DEFAULT '',
+                intimacy INT NOT NULL DEFAULT 0,
+                owned_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, species)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS pet_interact_log (
+                user_id BIGINT NOT NULL,
+                species VARCHAR(32) NOT NULL DEFAULT '',
+                kind VARCHAR(16) NOT NULL,
+                day DATE NOT NULL,
+                cnt INT NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, species, kind, day)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
         cur.execute("""
