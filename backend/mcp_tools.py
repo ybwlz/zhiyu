@@ -73,6 +73,23 @@ TOOL_DEFS = [
     ('get_review_stats', 'notes:read',
      '取当前用户的复习统计：待复习数、今日已复习、连续天数、累计复习次数。',
      {'type': 'object', 'properties': {}}),
+    ('submit_custom_pet', 'pets:submit',
+     '提交一只自定义宠物（规格 docs/custom-pet-spec.md）：manifest 对象 + '
+     'sprites {相对路径: PNG base64} 一次传整包。机器校验不过回人话错误'
+     '清单；通过落待审核，管理员通过定档后才上架，不直接生效。'
+     '作者只认 token，manifest.author 只是展示名。须 pets:submit 开关打开。',
+     {'type': 'object', 'properties': {
+         'manifest': {'type': 'object', 'description': '宠物包清单（规格 §3.1）'},
+         'sprites': {'type': 'object',
+                     'description': '{相对路径: PNG base64}，整包 ≤8MB'}},
+      'required': ['manifest', 'sprites']}),
+    ('list_custom_pets', 'pets:read',
+     '列我提交的全部自定义宠物：id/名字/版本/状态/驳回理由/最终定价。',
+     {'type': 'object', 'properties': {}}),
+    ('get_custom_pet', 'pets:read',
+     '查我提交的单只自定义宠物详情（含审核状态与理由）；别人的回 not_found。',
+     {'type': 'object', 'properties': {
+         'id': {'type': 'string'}}, 'required': ['id']}),
 ]
 TOOL_NAMES = [d[0] for d in TOOL_DEFS]
 
@@ -443,6 +460,25 @@ def _get_review_stats(user, args):
             'reviewed_total': reviewed_total}
 
 
+def _submit_custom_pet(user, args):
+    import custom_pets
+    return custom_pets.submit_package(user['id'], args.get('manifest'),
+                                      args.get('sprites'))
+
+
+def _list_custom_pets(user, args):
+    import custom_pets
+    return custom_pets.list_own(user['id'])
+
+
+def _get_custom_pet(user, args):
+    import custom_pets
+    pet_id = str(args.get('id') or '').strip()
+    if not pet_id:
+        return {'error': 'id 必填'}
+    return custom_pets.get_own(user['id'], pet_id)
+
+
 _HANDLERS = {
     'search_notes': _search_notes,
     'get_note': _get_note,
@@ -453,6 +489,9 @@ _HANDLERS = {
     'get_daily_digest': _get_daily_digest,
     'get_daily_question': _get_daily_question,
     'get_review_stats': _get_review_stats,
+    'submit_custom_pet': _submit_custom_pet,
+    'list_custom_pets': _list_custom_pets,
+    'get_custom_pet': _get_custom_pet,
 }
 _REQUIRED_SCOPE = {name: scope for name, scope, _d, _s in TOOL_DEFS}
 
@@ -469,7 +508,9 @@ def call_tool(user, scopes, name, args):
         if not ok:
             hint = {'notes:write': '这个接入还没开「可建草稿」，请在知屿设置里打开（notes:write）',
                     'notes:publish': '这个接入还没开「可发布」，请在知屿设置里打开（notes:publish）',
-                    'notes:read': '这个接入还没开「只读」，请在知屿设置里打开（notes:read）'}
+                    'notes:read': '这个接入还没开「只读」，请在知屿设置里打开（notes:read）',
+                    'pets:submit': '这个接入还没开「可提交宠物」，请在知屿设置里打开（pets:submit）',
+                    'pets:read': '这个接入还没开「只读」，请在知屿设置里打开（pets:read）'}
             return {'error': hint.get(need, f'该 token 没有 {need} 权限'),
                     'missing_scope': need}
     return _HANDLERS[name](user, args or {})

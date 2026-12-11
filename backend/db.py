@@ -173,6 +173,7 @@ def init_db():
                 perm_read TINYINT NOT NULL DEFAULT 1,
                 perm_draft TINYINT NOT NULL DEFAULT 0,
                 perm_publish TINYINT NOT NULL DEFAULT 0,
+                perm_pets_submit TINYINT NOT NULL DEFAULT 0,
                 audience VARCHAR(64) NOT NULL DEFAULT 'zhiyu-mcp',
                 expires_at DATETIME NULL,
                 revoked_at DATETIME NULL,
@@ -189,7 +190,8 @@ def init_db():
         # + 调用审计表（只记摘要不记正文，保留 90 天，写入时顺手清理）。
         for col, ddl in [("perm_read", "TINYINT NOT NULL DEFAULT 1"),
                          ("perm_draft", "TINYINT NOT NULL DEFAULT 0"),
-                         ("perm_publish", "TINYINT NOT NULL DEFAULT 0")]:
+                         ("perm_publish", "TINYINT NOT NULL DEFAULT 0"),
+                         ("perm_pets_submit", "TINYINT NOT NULL DEFAULT 0")]:
             try:
                 cur.execute(f"ALTER TABLE mcp_tokens ADD COLUMN {col} {ddl}")
                 if col == "perm_draft":
@@ -351,6 +353,36 @@ def init_db():
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uq_pet_feed (user_id, source, ref_key),
                 INDEX idx_pet_feed_user (user_id, id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        # 自定义宠物开放（2026-12-11）：宠物包+审核状态机，pending_* 为
+        # 已上架新版本待审（旧版照常上架）；revenue_share_rate 分成留
+        # 口子恒 0。规格 docs/custom-pet-spec.md，迁移同名 SQL 留痕。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS custom_pets (
+                pet_id VARCHAR(32) PRIMARY KEY,
+                author_id BIGINT NOT NULL,
+                author_display VARCHAR(64) NOT NULL DEFAULT '',
+                default_name VARCHAR(32) NOT NULL DEFAULT '',
+                kind VARCHAR(32) NOT NULL DEFAULT '',
+                description VARCHAR(255) NOT NULL DEFAULT '',
+                manifest LONGTEXT NOT NULL,
+                version VARCHAR(16) NOT NULL DEFAULT '1.0.0',
+                status VARCHAR(16) NOT NULL DEFAULT 'pending_review',
+                reject_reason VARCHAR(500) NULL,
+                suggested_price INT NOT NULL DEFAULT 600,
+                final_price INT NULL,
+                revenue_share_rate DECIMAL(5,4) NOT NULL DEFAULT 0,
+                sprites_dir VARCHAR(255) NULL,
+                pending_manifest LONGTEXT NULL,
+                pending_version VARCHAR(16) NULL,
+                pending_sprites_dir VARCHAR(255) NULL,
+                reviewed_by BIGINT NULL,
+                reviewed_at DATETIME NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_cp_author_status (author_id, status),
+                INDEX idx_cp_status (status, updated_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
         # 专注分类（2026-12-10 专注重做）：专注与笔记脱钩——背单词、看网课、

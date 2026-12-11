@@ -207,6 +207,25 @@ def get_review_stats(ctx: Context):
     return _call(ctx, 'get_review_stats', {})
 
 
+@mcp.tool
+def submit_custom_pet(ctx: Context, manifest: dict, sprites: dict):
+    """提交自定义宠物包（manifest + 精灵图 base64），落待审核。须 pets:submit。"""
+    return _call(ctx, 'submit_custom_pet',
+                 {'manifest': manifest, 'sprites': sprites})
+
+
+@mcp.tool
+def list_custom_pets(ctx: Context):
+    """列我提交的全部自定义宠物及审核状态。"""
+    return _call(ctx, 'list_custom_pets', {})
+
+
+@mcp.tool
+def get_custom_pet(ctx: Context, id: str):
+    """查我提交的单只自定义宠物详情；别人的回 not_found。"""
+    return _call(ctx, 'get_custom_pet', {'id': id})
+
+
 def create_app():
     """返回 Starlette 应用（供测试与外部挂载）。"""
     return mcp.http_app(

@@ -52,6 +52,7 @@ from routes.plans_routes import bp as plans_bp
 from routes.summary_routes import bp as summary_bp
 from routes.question_routes import bp as question_bp
 from routes.pet_routes import bp as pet_bp
+from routes.custom_pet_routes import bp as custom_pet_bp
 from routes.feedback_routes import bp as feedback_bp
 from routes.series_routes import bp as series_bp
 from routes.flashcard_routes import bp as flashcard_bp
@@ -66,7 +67,7 @@ CORS(app, resources={r"/api/*": {"origins": [
 # 请求体上限（防磁盘/内存耗尽；正常笔记/上传远小于此）
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
-for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp, feedback_bp, uploads_bp):
+for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp, uploads_bp):
     app.register_blueprint(_bp)
 
 # 统一错误口径（2026-12-11 崩溃措施）：接口报错只回人话 JSON，

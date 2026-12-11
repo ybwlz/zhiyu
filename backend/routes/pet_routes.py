@@ -88,6 +88,21 @@ def pet_personality_prompt(cur, user_id):
         return ''
     info = PET_BY_SPECIES.get(row['species'])
     if not info:
+        # 自定义宠物（已上架才注入；性格段+服务端固定尾巴照官方口径）
+        if str(row['species']).startswith('custom_'):
+            try:
+                import json as _json
+                import custom_pets
+                cur.execute(
+                    "SELECT manifest FROM custom_pets WHERE pet_id=%s "
+                    "AND status='listed'", (row['species'],))
+                cp = cur.fetchone()
+                if cp:
+                    return custom_pets.build_personality_prompt(
+                        _json.loads(cp['manifest']),
+                        row.get('pet_name') or '')
+            except Exception:
+                return ''
         return ''
     name = row.get('pet_name') or info['default_name']
     return ('【宠物性格】' + info['personality'].replace('{名字}', name) +
@@ -163,6 +178,24 @@ def _shape(cur, user_id):
                         'unlock_coins': c['unlock_coins'],
                         'locked': locked,
                         'current': c['species'] == species})
+    # 已上架自定义宠物并入目录（规格 §5：不进初始免费池，未解锁
+    # 一律 locked，含未领养时；详情数组 custom_pets 对齐 Flutter
+    # CustomPetInfo.fromDetailJson）。表未建等异常不拖垮宠物主流程。
+    custom_pets_list = []
+    try:
+        import custom_pets as _cp
+        custom_pets_list = _cp.listed_public(cur, user_id)
+    except Exception:
+        custom_pets_list = []
+    for c in custom_pets_list:
+        catalog.append({
+            'species': c['id'], 'default_name': c['default_name'],
+            'kind': c['kind'],
+            'unlock_coins': int(c.get('final_price') or
+                                c.get('suggested_price') or 0),
+            # 作者自动解锁自己的已上架宠物（规格 §5，免费）
+            'locked': c['id'] not in unlocked and not c['is_mine'],
+            'current': c['id'] == species})
     cur.execute("SELECT points FROM users WHERE id=%s", (user_id,))
     row = cur.fetchone()
     coins = int(row['points'] or 0) if row else 0
@@ -178,7 +211,8 @@ def _shape(cur, user_id):
                      (info['default_name'] if info else '')),
             'intimacy': intimacy, 'intimacy_level': level,
             'next_intimacy_at': next_intimacy,
-            'catalog': catalog, 'coins': coins,
+            'catalog': catalog, 'custom_pets': custom_pets_list,
+            'coins': coins,
             'checked_in_today': checked_today, 'logs': logs}
 
 
@@ -211,6 +245,27 @@ def pet_checkin(user=None):
     return jsonify({'success': True, 'fed': fed, 'pet': data})
 
 
+def _resolve_species(cur, species, user_id):
+    """官方六只或已上架自定义（custom_ 前缀）统一成
+    {default_name, unlock_coins, is_custom, is_mine}；未上架/
+    不存在的 custom_ 与未知 species 一律 None（诚实拒绝）。"""
+    info = PET_BY_SPECIES.get(species)
+    if info:
+        return {**info, 'is_custom': False, 'is_mine': False}
+    if not str(species).startswith('custom_'):
+        return None
+    try:
+        import custom_pets as _cp
+        row = _cp.listed_row(cur, species)
+    except Exception:
+        return None
+    if not row:
+        return None
+    return {'species': species, 'default_name': row['default_name'],
+            'kind': row['kind'], 'unlock_coins': _cp.unlock_price(row),
+            'is_custom': True, 'is_mine': row['author_id'] == user_id}
+
+
 @bp.route('/api/pet/adopt', methods=['POST'])
 @require_login
 def pet_adopt(user=None):
@@ -218,19 +273,28 @@ def pet_adopt(user=None):
     换养须已解锁（花知屿币解锁过），锁定的 403 诚实拒绝并带价格。"""
     data = request.get_json(silent=True) or {}
     species = str(data.get('species') or '')
-    info = PET_BY_SPECIES.get(species)
-    if not info:
-        return jsonify({'error': '没有这种宠物'}), 400
     name = str(data.get('name') or '').strip()[:12]
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            info = _resolve_species(cur, species, user['id'])
+            if not info:
+                return jsonify({'error': '没有这种宠物'}), 400
             state = _ensure_state(cur, user['id'])
             cur_species = state.get('species') or ''
             unlocked = {x for x in (state.get('unlocked') or '').split(',')
                         if x}
             if cur_species:
                 unlocked.add(cur_species)
+            if info['is_mine']:
+                unlocked.add(species)  # 作者自动解锁（规格 §5）
+            if info['is_custom'] and not cur_species:
+                # 规格 §5：自定义不进初始免费领养池
+                return jsonify({
+                    'error': '自定义宠物不能当第一只伙伴，'
+                             '先免费领养一只官方伙伴，'
+                             '之后再花知屿币解锁它',
+                    'unlock_coins': info['unlock_coins']}), 403
             if cur_species and species not in unlocked:
                 return jsonify({
                     'error': f"{info['default_name']}还没解锁，"
@@ -258,13 +322,13 @@ def pet_unlock(user=None):
     防并发重复扣费。"""
     data = request.get_json(silent=True) or {}
     species = str(data.get('species') or '')
-    info = PET_BY_SPECIES.get(species)
-    if not info:
-        return jsonify({'error': '没有这种宠物'}), 400
-    price = int(info['unlock_coins'])
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            info = _resolve_species(cur, species, user['id'])
+            if not info:
+                return jsonify({'error': '没有这种宠物'}), 400
+            price = int(info['unlock_coins'])
             _ensure_state(cur, user['id'])
             cur.execute("SELECT * FROM pet_state WHERE user_id=%s FOR UPDATE",
                         (user['id'],))
@@ -276,6 +340,16 @@ def pet_unlock(user=None):
             unlocked = {x for x in (state.get('unlocked') or '').split(',')
                         if x}
             unlocked.add(cur_species)
+            if info['is_mine'] and species not in unlocked:
+                # 作者自解锁免费（规格 §5）：不扣币、不记扣费流水
+                unlocked.add(species)
+                cur.execute("UPDATE pet_state SET unlocked=%s "
+                            "WHERE user_id=%s",
+                            (','.join(sorted(unlocked)), user['id']))
+                data_out = _shape(cur, user['id'])
+                conn.commit()
+                return jsonify({'success': True, 'charged': 0,
+                                'pet': data_out})
             if species in unlocked:
                 data_out = _shape(cur, user['id'])
                 conn.commit()
