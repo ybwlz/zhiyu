@@ -20,13 +20,13 @@ def reading_list(user=None):
         with conn.cursor() as cur:
             # 继续阅读（resources 切读：resources JOIN docs 过渡形态）
             if use_resources():
-                cur.execute(RES_DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at
+                cur.execute(RES_DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at, rl.source AS rl_source
                 FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id
                 JOIN reading_list rl ON rl.doc_id = r.id
                 LEFT JOIN reading_progress rp ON rp.user_id=%s AND rp.doc_id=r.id
                 WHERE rl.user_id=%s AND r.deleted_at IS NULL ORDER BY rl.created_at DESC""", (user['id'], user['id']))
             else:
-                cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at
+                cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at, rl.source AS rl_source
                 FROM docs d LEFT JOIN users u ON d.user_id=u.id
                 JOIN reading_list rl ON rl.doc_id = d.id
                 LEFT JOIN reading_progress rp ON rp.user_id=%s AND rp.doc_id=d.id
@@ -34,9 +34,65 @@ def reading_list(user=None):
             rows = cur.fetchall()
             for r in rows:
                 r['in_room'] = True
+            _annotate_series(cur, rows)
     finally:
         conn.close()
     return jsonify(rows)
+
+def _annotate_series(cur, rows):
+    """整本收藏（source='series'）的行标注所属合集，阅览室据此把
+    章节收成一本合集书，不逐篇铺开（yao 2026-12-11 真机反馈）。
+    存量行没有 series_id 列，靠 note_series_items 反查——已铺开的
+    存量数据自动收拢，不用迁移。一篇同时在多个合集里时，归到
+    「本次整本收藏章节重合最多」的那个合集。"""
+    series_doc_ids = [r['id'] for r in rows if r.get('rl_source') == 'series']
+    if not series_doc_ids:
+        return
+    ph = ','.join(['%s'] * len(series_doc_ids))
+    try:
+        cur.execute(
+            "SELECT nsi.doc_id, nsi.series_id, nsi.sort_order, "
+            "ns.title AS series_title, ns.cover AS series_cover "
+            "FROM note_series_items nsi "
+            "JOIN note_series ns ON ns.id = nsi.series_id "
+            "WHERE nsi.doc_id IN (" + ph + ")", series_doc_ids)
+        memberships = cur.fetchall()
+    except Exception:
+        return  # 合集表还没建（旧库）：不标注，退回逐篇形态
+    if not memberships:
+        return
+    # 每个合集在这批行里占几篇：篇数多的才是整本收藏的那个。
+    overlap = {}
+    for m in memberships:
+        overlap[m['series_id']] = overlap.get(m['series_id'], 0) + 1
+    # 合集公开章节总数（卡片「共 N 篇」）。
+    series_ids = list(overlap)
+    ph2 = ','.join(['%s'] * len(series_ids))
+    counts = {}
+    try:
+        cur.execute(
+            "SELECT nsi.series_id, COUNT(*) AS n FROM note_series_items nsi "
+            "JOIN docs d ON d.id = nsi.doc_id "
+            "WHERE nsi.series_id IN (" + ph2 + ") "
+            "AND d.visibility = 'public' GROUP BY nsi.series_id", series_ids)
+        counts = {r['series_id']: r['n'] for r in cur.fetchall()}
+    except Exception:
+        counts = {}
+    best = {}
+    for m in memberships:
+        cur_best = best.get(m['doc_id'])
+        if cur_best is None or (overlap[m['series_id']], m['series_id']) > \
+                (overlap[cur_best['series_id']], cur_best['series_id']):
+            best[m['doc_id']] = m
+    for r in rows:
+        m = best.get(r['id'])
+        if m is None or r.get('rl_source') != 'series':
+            continue
+        r['series_id'] = m['series_id']
+        r['series_title'] = m['series_title']
+        r['series_cover'] = m['series_cover']
+        r['series_sort_order'] = m['sort_order']
+        r['series_chapter_count'] = counts.get(m['series_id'], overlap[m['series_id']])
 
 # ── 阅读进度（云端）：按篇存 pct / 读到哪章 / 是否读完，换设备也带走 ──
 @bp.route('/api/reading-progress', methods=['GET'])

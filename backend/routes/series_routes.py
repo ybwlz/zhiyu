@@ -1068,14 +1068,16 @@ def collect_series(series_id):
                 already = {r['doc_id'] for r in cur.fetchall()}
                 added = 0
                 for did in doc_ids:
-                    if did in already:
-                        continue
+                    # 已在阅览室的章节也要盖上 source='series'：整本
+                    # 收藏后阅览室靠这个标记把章节收成一本书，单篇
+                    # 先加进来的不盖章就会继续逐篇铺开。
                     cur.execute(
                         "INSERT INTO reading_list (user_id, doc_id, source) "
                         "VALUES (%s, %s, 'series') "
                         "ON DUPLICATE KEY UPDATE source = VALUES(source)",
                         (user['id'], did))
-                    added += 1
+                    if did not in already:
+                        added += 1
             conn.commit()
         finally:
             conn.close()
@@ -1403,6 +1405,32 @@ def sync_series_from_folder(series_id):
         finally:
             conn.close()
         return _ok(data)
+    except Exception as e:
+        print('[ERROR]', e)
+        return _err('server_error', '服务器开小差了，请稍后再试', 500)
+
+
+@bp.route('/api/series/<int:series_id>/collect', methods=['DELETE'])
+def uncollect_series(series_id):
+    """整本移出阅览室：只删整本收藏进来的行（source='series' 且
+    属于本合集），单篇收藏的同一篇不动。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE rl FROM reading_list rl "
+                    "JOIN note_series_items nsi ON nsi.doc_id = rl.doc_id "
+                    "WHERE rl.user_id = %s AND rl.source = 'series' "
+                    "AND nsi.series_id = %s", (user['id'], series_id))
+                removed = cur.rowcount
+            conn.commit()
+        finally:
+            conn.close()
+        return _ok({'removed': removed})
     except Exception as e:
         print('[ERROR]', e)
         return _err('server_error', '服务器开小差了，请稍后再试', 500)

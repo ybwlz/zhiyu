@@ -423,6 +423,53 @@ class SeriesTest(unittest.TestCase):
                              headers=self._h(self.tok_b))
         self.assertEqual(r.get_json()['data']['added'], 0)
 
+    def test_reading_list_annotates_series_and_uncollect(self):
+        # 整本收藏后阅览室接口给章节标注所属合集（前端收成一本书）；
+        # 单篇收藏不标注；整本移出只删整本进来的行。
+        s = self._create(self.tok_a)
+        fresh = [_seed_doc(self.uid_a, '收拢章%d' % i, 'public')
+                 for i in range(3)]
+        self._set_items(self.tok_a, s['id'], fresh)
+        r = self.client.post('/api/series/%d/collect' % s['id'],
+                             headers=self._h(self.tok_b))
+        self.assertEqual(r.get_json()['data']['total'], 3)
+        # 单篇收藏另一篇（不在合集里）
+        solo = _seed_doc(self.uid_a, '单篇收藏', 'public')
+        try:
+            r = self.client.post('/api/reading-list',
+                                 json={'doc_id': solo, 'source': 'square'},
+                                 headers=self._h(self.tok_b))
+            self.assertEqual(r.status_code, 200)
+            r = self.client.get('/api/reading-list',
+                                headers=self._h(self.tok_b))
+            rows = {row['id']: row for row in r.get_json()}
+            for did in fresh:
+                self.assertEqual(rows[did].get('series_id'), s['id'])
+                self.assertTrue(rows[did].get('series_title'))
+                self.assertEqual(rows[did].get('series_chapter_count'), 3)
+            self.assertIsNone(rows[solo].get('series_id'))
+            orders = [rows[d]['series_sort_order'] for d in fresh]
+            self.assertEqual(orders, [0, 1, 2])
+            # 整本移出：合集三篇没了，单篇还在
+            r = self.client.delete('/api/series/%d/collect' % s['id'],
+                                   headers=self._h(self.tok_b))
+            self.assertEqual(r.get_json()['data']['removed'], 3)
+            r = self.client.get('/api/reading-list',
+                                headers=self._h(self.tok_b))
+            ids = {row['id'] for row in r.get_json()}
+            self.assertIn(solo, ids)
+            self.assertTrue(set(fresh).isdisjoint(ids))
+        finally:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    for did in fresh + [solo]:
+                        cur.execute("DELETE FROM reading_list WHERE doc_id=%s", (did,))
+                        cur.execute("DELETE FROM docs WHERE id=%s", (did,))
+                conn.commit()
+            finally:
+                conn.close()
+
 
 if __name__ == '__main__':
     unittest.main()
