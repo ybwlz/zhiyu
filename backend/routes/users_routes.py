@@ -112,7 +112,7 @@ def user_profile(uid):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT id, username, nickname, avatar, avatar_index, cover, bio, home_signature, interests, points, read_seconds, badge, public_id, role,
+            cur.execute("""SELECT id, username, nickname, avatar, avatar_index, cover, bio, home_signature, interests, points, read_seconds, badge, avatar_frame, public_id, role,
                 likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, region, email,
                 CAST(birthday AS CHAR) AS birthday,
                 CAST(created_at AS CHAR) AS created_at,
@@ -128,7 +128,7 @@ def user_profile(uid):
                     'cancelled_at': u['cancelled_at'],
                     'username': '', 'avatar': None, 'avatar_index': None,
                     'cover': None, 'bio': None, 'home_signature': None, 'interests': None,
-                    'points': 0, 'read_seconds': 0, 'badge': None,
+                    'points': 0, 'read_seconds': 0, 'badge': None, 'avatar_frame': None,
                     'role': u['role'], 'public_notes': 0, 'received_likes': 0,
                     'level': level_for_score(0),
                     'friends_count': 0, 'following_count': 0, 'followers_count': 0,

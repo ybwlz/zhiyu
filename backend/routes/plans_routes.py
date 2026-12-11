@@ -745,6 +745,12 @@ def focus_finish(user=None):
                              else FEED_AMOUNTS['focus'], session_id)
                 except Exception:
                     pass  # 宠物喂养失败不许拖垮专注主流程
+                # 商城赚币：专注满 25 分钟 +20，每日封顶防刷
+                if actual_min >= 25:
+                    from routes.mall_routes import EARN_FOCUS_25MIN, EARN_FOCUS_DAILY_CAP
+                    from utils import grant_points, daily_points
+                    if daily_points(conn, user['id'], 'focus_done', EARN_FOCUS_DAILY_CAP) + EARN_FOCUS_25MIN <= EARN_FOCUS_DAILY_CAP:
+                        grant_points(conn, user['id'], EARN_FOCUS_25MIN, 'focus_done')
         conn.commit()
     finally:
         conn.close()

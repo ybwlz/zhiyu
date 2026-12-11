@@ -197,8 +197,9 @@ def note_favorite(doc_id, user=None):
             cur.execute("INSERT INTO note_favorites (user_id, doc_id) VALUES (%s, %s)", (user['id'], doc_id))
         bump_doc_count(conn, doc_id, 'favorites_count', 1)
         if row.get('user_id') and row['user_id'] != user['id']:
-            if daily_points(conn, row['user_id'], 'note_favorited', 30) < 30:
-                grant_points(conn, row['user_id'], 1, 'note_favorited')
+            from routes.mall_routes import EARN_FAVORITED, EARN_FAVORITED_DAILY_CAP
+            if daily_points(conn, row['user_id'], 'note_favorited', EARN_FAVORITED_DAILY_CAP) + EARN_FAVORITED <= EARN_FAVORITED_DAILY_CAP:
+                grant_points(conn, row['user_id'], EARN_FAVORITED, 'note_favorited')
             notify(conn, row['user_id'], user['id'], 'favorite', doc_id)
         conn.commit()
         return jsonify({'success': True, 'favorites_count': row.get('favorites_count', 0) + 1})

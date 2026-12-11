@@ -456,8 +456,10 @@ def create_doc(user=None):
                         pass  # 登记失败不阻断建笔记（文件已落盘，孤儿扫描可找回）
                 if not use_resources_write():
                     sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
-            if visibility == 'public' and daily_points(conn, user['id'], 'note_published', 9) < 9:
-                grant_points(conn, user['id'], 3, 'note_published')
+            if visibility == 'public':
+                from routes.mall_routes import EARN_PUBLISH, EARN_PUBLISH_DAILY_CAP
+                if daily_points(conn, user['id'], 'note_published', EARN_PUBLISH_DAILY_CAP) + EARN_PUBLISH <= EARN_PUBLISH_DAILY_CAP:
+                    grant_points(conn, user['id'], EARN_PUBLISH, 'note_published')
             conn.commit()
         finally:
             conn.close()
