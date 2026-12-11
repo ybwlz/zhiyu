@@ -129,14 +129,18 @@ def _call(ctx, name, args):
     auth = _get_auth(ctx)
     if not auth:
         return {'error': 'unauthorized'}
-    scopes = [x for x in (auth['token'].get('scopes') or '').split(',') if x]
+    token = auth.get('token') or {}
+    # 无 token 的 auth 只来自进程内直连（旧调用方/测试注入 user），
+    # 按登录态全通（scopes=None）；HTTP 入口恒经中间件带 token 把关。
+    scopes = ([x for x in (token.get('scopes') or '').split(',') if x]
+              if token else None)
     import time as _time
     started = _time.monotonic()
     payload = mcp_tools.call_tool(auth['user'], scopes, name, args)
     conn = get_conn()
     try:
-        record_audit(conn, auth['user']['id'], auth['token']['id'],
-                     auth['token'].get('name') or '', name,
+        record_audit(conn, auth['user']['id'], token.get('id'),
+                     token.get('name') or '', name,
                      'error' not in payload,
                      int((_time.monotonic() - started) * 1000), args,
                      payload.get('error', ''))
