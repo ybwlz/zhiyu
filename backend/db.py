@@ -577,6 +577,8 @@ def init_db():
             # 用户在注册完善页里选了别的插画才写这里（新用户昵称 + 完善页，2026-12-02）
             ("avatar_index", "INT DEFAULT NULL"),
             ("bio", "VARCHAR(255)"),
+            # 主页签名（2026-12-12 yao 定）：首页顶部胶囊显示，空=用默认鼓励句轮换
+            ("home_signature", "VARCHAR(120)"),
             ("interests", "VARCHAR(255)"),
             ("points", "INT NOT NULL DEFAULT 0"),
             ("read_seconds", "INT NOT NULL DEFAULT 0"),

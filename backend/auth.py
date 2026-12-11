@@ -247,7 +247,7 @@ def get_current_session():
     try:
         with conn.cursor() as cur:
             cur.execute("""SELECT u.id, u.username, u.role, u.nickname, u.email,
-                    u.avatar, u.avatar_index, u.cover, u.public_id,
+                    u.avatar, u.avatar_index, u.cover, u.public_id, u.home_signature,
                     u.likes_public, u.favorites_public, u.admin_perms,
                     u.banned, u.cancelled_at,
                     t.session_id, t.device_name, t.platform, t.ip_address, t.device_category,
