@@ -455,6 +455,34 @@ def list_own(author_id):
         conn.close()
 
 
+def _public_shape(row, viewer_id):
+    """已上架公开形状（客户端 CustomPetInfo.fromDetailJson 契约）：
+    详情字段 + manifest + sprites_dir + is_mine；待审新版本
+    （pending_*）与作者账号 id 不外泄。"""
+    out = _shape(row, detail=True)
+    out.pop('pending_manifest', None)
+    out.pop('pending_sprites_dir', None)
+    out.pop('pending_version', None)
+    out['personality_display'] = (
+        out.get('manifest', {}).get('personality_display') or '')
+    out['is_mine'] = row.get('author_id') == viewer_id
+    return out
+
+
+def list_listed(viewer_id):
+    """已上架自定义宠物公开列表：非作者也能看到（领养页/商城宠物区
+    展示用）；只有 listed 进来，待审/驳回/下架一律不露。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_SELECT + "WHERE status='listed' "
+                        "ORDER BY updated_at DESC")
+            return {'pets': [_public_shape(r, viewer_id)
+                             for r in cur.fetchall()]}
+    finally:
+        conn.close()
+
+
 def get_own(author_id, pet_id):
     conn = get_conn()
     try:

@@ -33,6 +33,13 @@ def submit_custom_pet(user=None):
         user['id'], data.get('manifest'), data.get('sprites')), 201)
 
 
+@bp.route('/api/custom-pets/listed', methods=['GET'])
+@require_login
+def listed_custom_pets(user=None):
+    """已上架公开列表（非作者可见，字段对齐 Flutter 客户端解析）。"""
+    return jsonify(custom_pets.list_listed(user['id']))
+
+
 @bp.route('/api/custom-pets/<pet_id>', methods=['GET'])
 @require_login
 def my_custom_pet(pet_id, user=None):
