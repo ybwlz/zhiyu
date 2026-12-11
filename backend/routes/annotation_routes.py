@@ -70,7 +70,16 @@ def note_annotations_get(doc_id):
                 return jsonify({'error': 'not_found'}), 404
             is_author = bool(user) and user['id'] == d['user_id']
             if d.get('visibility') == 'public':
-                if not is_author and d.get('hide_annotations'):
+                # 批注公开关（2026-12-11）：作者关了 annotations_public，
+                # 非作者看不到他的批注（作者本人照常）
+                _ann_public = True
+                if not is_author:
+                    cur.execute(
+                        "SELECT annotations_public FROM users WHERE id=%s",
+                        (d['user_id'],))
+                    _ar = cur.fetchone()
+                    _ann_public = bool(_ar and _ar['annotations_public'])
+                if not is_author and (d.get('hide_annotations') or not _ann_public):
                     # 防线 2：公开时隐藏批注（作者本人不受影响）
                     rows = []
                 else:

@@ -42,6 +42,17 @@ def _is_online(uid):
     return _now() - _presence.get(uid, 0) <= PRESENCE_TTL
 
 
+def _online_shown(cur, uid, viewer_id=None):
+    """在线状态是否对 viewer 可见：本人照常，online_visible 关则藏。"""
+    if viewer_id is not None and viewer_id == uid:
+        return _is_online(uid)
+    if not _is_online(uid):
+        return False
+    cur.execute("SELECT online_visible FROM users WHERE id=%s", (uid,))
+    row = cur.fetchone()
+    return bool(row and row['online_visible'])
+
+
 def _typing_key_direct(a, b):
     lo, hi = (a, b) if a < b else (b, a)
     return ('d', lo, hi)
@@ -264,9 +275,22 @@ def message_send(user=None):
                     to_id = r['id']
             if not to_id or to_id == user['id']:
                 return jsonify({'error': '参数错误'}), 400
-            cur.execute("SELECT id FROM users WHERE id=%s", (to_id,))
-            if not cur.fetchone():
+            cur.execute("SELECT id, username, dm_permission FROM users WHERE id=%s", (to_id,))
+            _to_row = cur.fetchone()
+            if not _to_row:
                 return jsonify({'error': '用户不存在'}), 404
+            # 私信权限（2026-12-11）：none 不接受；followers 只收
+            # 「我关注的人」发的（接收方关注发送方才通）。AI 账号豁免。
+            _dm = _to_row.get('dm_permission') or 'all'
+            if _to_row.get('username') != 'ai' and _dm != 'all':
+                if _dm == 'none':
+                    return jsonify({'error': '对方不接受私信'}), 403
+                if _dm == 'followers':
+                    cur.execute(
+                        "SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s",
+                        (to_id, user['id']))
+                    if not cur.fetchone():
+                        return jsonify({'error': '对方只接受关注的人私信'}), 403
             cur.execute("INSERT INTO messages (sender_id, receiver_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
                         (user['id'], to_id, content, kind, json.dumps(att, ensure_ascii=False) if att else None))
             msg_id = cur.lastrowid
@@ -484,10 +508,11 @@ def group_detail(gid, user=None):
                 return jsonify({'error': '你不是群成员'}), 403
             cur.execute("SELECT id, name, owner_id, avatar, CAST(created_at AS CHAR) AS created_at FROM chat_groups WHERE id=%s", (gid,))
             g = cur.fetchone()
-            cur.execute("SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
+            cur.execute("SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.online_visible FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
             members = cur.fetchall()
             for m in members:
-                m['online'] = _is_online(m['id'])
+                m['online'] = _is_online(m['id']) and (
+                    m['id'] == user['id'] or bool(m.pop('online_visible', 1)))
     finally:
         conn.close()
     return jsonify({'group': g, 'members': members})
@@ -853,13 +878,14 @@ def message_conversations(user=None):
                 if ai_id and pid == ai_id:
                     continue
                 last = msgs[0]
-                cur.execute("SELECT id, username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar, avatar_index, public_id FROM users WHERE id=%s", (pid,))
+                cur.execute("SELECT id, username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar, avatar_index, public_id, online_visible FROM users WHERE id=%s", (pid,))
                 pu = cur.fetchone() or {}
+                _peer_online_visible = pu.pop('online_visible', 1)
                 cur.execute("SELECT COUNT(*) AS c FROM messages WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (pid, user['id']))
                 unread = cur.fetchone()['c']
                 result.append({
                     'peer': pu, 'last': last['content'], 'last_at': last['created_at'],
-                    'mine': bool(last['mine']), 'unread': unread, 'online': _is_online(pid),
+                    'mine': bool(last['mine']), 'unread': unread, 'online': _is_online(pid) and bool(_peer_online_visible),
                 })
     finally:
         conn.close()
@@ -908,15 +934,33 @@ def message_history(user=None):
                 WHERE (m.sender_id=%s AND m.receiver_id=%s) OR (m.sender_id=%s AND m.receiver_id=%s)
                 ORDER BY m.id ASC LIMIT 500""", (user['id'], peer_id, peer_id, user['id']))
             rows = [_shape_msg(r) for r in cur.fetchall()]
+            # 已读回执（2026-12-11）：我关了回执，对方看不到我读没读
+            # （内部仍标记已读，未读计数不受影响）；对方关了回执，
+            # 我也看不到他读没读。
+            cur.execute(
+                "SELECT id, read_receipts, online_visible FROM users WHERE id IN (%s, %s)",
+                (user['id'], peer_id))
+            _priv = {r['id']: r for r in cur.fetchall()}
+            _my_receipts = (_priv.get(user['id']) or {}).get('read_receipts', 1)
+            _peer_receipts = (_priv.get(peer_id) or {}).get('read_receipts', 1)
+            _peer_online_visible = (_priv.get(peer_id) or {}).get(
+                'online_visible', 1)
             for r in rows:
                 r['mine'] = (r['sender_id'] == user['id'])
                 r['read_at'] = str(r['read_at']) if r.get('read_at') else None
+                # 对方发的、我读的：我的回执关了就遮蔽
+                if r['sender_id'] == peer_id and not _my_receipts:
+                    r['read_at'] = None
+                # 我发的、对方读的：对方回执关了就遮蔽
+                if r['sender_id'] == user['id'] and not _peer_receipts:
+                    r['read_at'] = None
             cur.execute("UPDATE messages SET read_at=NOW() WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (peer_id, user['id']))
         conn.commit()
     finally:
         conn.close()
     peer_typing = bool(_get_typing(_typing_key_direct(user['id'], peer_id), exclude_uid=user['id']))
-    return jsonify({'peer': peer, 'messages': rows, 'typing': peer_typing, 'peer_online': _is_online(peer_id)})
+    return jsonify({'peer': peer, 'messages': rows, 'typing': peer_typing,
+                    'peer_online': _is_online(peer_id) and bool(_peer_online_visible)})
 
 
 # ── 系统通知（用户侧入口，批次 12 任务 17） ──

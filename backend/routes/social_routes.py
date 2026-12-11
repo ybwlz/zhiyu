@@ -228,11 +228,15 @@ def user_followers(uid):
 
 @bp.route('/api/users/<int:uid>/following', methods=['GET'])
 def user_following(uid):
-    """TA 关注的人"""
+    """TA 关注的人（following_public 关时他人不可见，本人照常）"""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             viewer = get_current_user()
+            cur.execute("SELECT following_public FROM users WHERE id=%s", (uid,))
+            _row = cur.fetchone()
+            if _row and not _row['following_public'] and not (viewer and viewer['id'] == uid):
+                return jsonify([])
             cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.followee_id
                 WHERE f.follower_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))
@@ -261,7 +265,7 @@ def users_recommended(user=None):
             cur.execute(f"""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id,
                 (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id=u.id) AS fans
                 FROM users u
-                WHERE u.id<>%s AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
+                WHERE u.id<>%s AND u.search_visible=1 AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
                 AND {exists_sql}
                 ORDER BY fans DESC, u.id DESC LIMIT 20""", (user['id'], user['id']))
             rows = cur.fetchall()
@@ -282,9 +286,11 @@ def user_search(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # search_visible 关的人搜不到（本人搜自己除外）
             cur.execute("""SELECT id, username, nickname, avatar, avatar_index AS author_avatar_index, points, public_id FROM users
-                WHERE username LIKE %s OR nickname LIKE %s ORDER BY id ASC LIMIT 20""",
-                ('%' + q + '%', '%' + q + '%'))
+                WHERE (username LIKE %s OR nickname LIKE %s)
+                AND (search_visible=1 OR id=%s) ORDER BY id ASC LIMIT 20""",
+                ('%' + q + '%', '%' + q + '%', user['id']))
             rows = cur.fetchall()
             for r in rows:
                 r['is_me'] = (r['id'] == user['id'])
