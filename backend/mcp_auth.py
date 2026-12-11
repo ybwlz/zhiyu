@@ -16,10 +16,12 @@ from collections import deque
 
 TOKEN_PREFIX = 'zhiyu_'
 # 可发的 scope：默认只读（SCOPES_READ），notes:write 须显式申请。
-SCOPES_READ = ('notes:read', 'folders:read')
-SCOPES_ALL = ('notes:read', 'folders:read', 'notes:write', 'notes:publish')
+# 自定义宠物（2026-12-11）：pets:read 随只读默认开，pets:submit 默认关。
+SCOPES_READ = ('notes:read', 'folders:read', 'pets:read')
+SCOPES_ALL = ('notes:read', 'folders:read', 'notes:write', 'notes:publish',
+              'pets:read', 'pets:submit')
 AUDIT_RETENTION_DAYS = 90
-DEFAULT_SCOPES = 'notes:read,folders:read'
+DEFAULT_SCOPES = 'notes:read,folders:read,pets:read'
 AUDIENCE = 'zhiyu-mcp'  # 预留：二期 OAuth 2.1 时绑定 audience，防 token 透传
 
 
@@ -43,17 +45,20 @@ def normalize_scopes(scopes):
 def permissions_from_scopes(scopes):
     s = set(normalize_scopes(scopes))
     return {'read': 'notes:read' in s, 'draft': 'notes:write' in s,
-            'publish': 'notes:publish' in s}
+            'publish': 'notes:publish' in s,
+            'pets_submit': 'pets:submit' in s}
 
 
 def scopes_from_permissions(perms):
     out = []
     if perms.get('read'):
-        out += ['notes:read', 'folders:read']
+        out += ['notes:read', 'folders:read', 'pets:read']
     if perms.get('draft'):
         out.append('notes:write')
     if perms.get('publish'):
         out.append('notes:publish')
+    if perms.get('pets_submit'):
+        out.append('pets:submit')
     return out
 
 
@@ -62,10 +67,12 @@ def normalize_permissions(perms, fallback_scopes=None):
     if isinstance(perms, dict):
         return {'read': bool(perms.get('read', True)),
                 'draft': bool(perms.get('draft', False)),
-                'publish': bool(perms.get('publish', False))}
+                'publish': bool(perms.get('publish', False)),
+                'pets_submit': bool(perms.get('pets_submit', False))}
     if fallback_scopes:
         return permissions_from_scopes(fallback_scopes)
-    return {'read': True, 'draft': False, 'publish': False}
+    return {'read': True, 'draft': False, 'publish': False,
+            'pets_submit': False}
 
 
 def issue_mcp_token(conn, user_id, name, scopes=None, expires_days=None,
@@ -82,11 +89,13 @@ def issue_mcp_token(conn, user_id, name, scopes=None, expires_days=None,
         cur.execute(
             """INSERT INTO mcp_tokens
                (user_id, name, token_hash, token_prefix, scopes,
-                perm_read, perm_draft, perm_publish, audience, expires_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                perm_read, perm_draft, perm_publish, perm_pets_submit,
+                audience, expires_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (user_id, (name or '默认')[:64], hash_token(plaintext), plaintext[:12],
              ','.join(scopes), int(perms['read']), int(perms['draft']),
-             int(perms['publish']), AUDIENCE, expires_at))
+             int(perms['publish']), int(perms['pets_submit']),
+             AUDIENCE, expires_at))
         token_id = cur.lastrowid
     conn.commit()
     return {
@@ -108,7 +117,7 @@ def verify_mcp_token(conn, plaintext):
     with conn.cursor() as cur:
         cur.execute(
             """SELECT t.id AS token_id, t.user_id, t.name, t.scopes, t.token_prefix,
-                      t.perm_read, t.perm_draft, t.perm_publish,
+                      t.perm_read, t.perm_draft, t.perm_publish, t.perm_pets_submit,
                       t.token_hash, t.expires_at, t.revoked_at,
                       u.username, u.role, u.nickname, u.banned, u.cancelled_at
                FROM mcp_tokens t JOIN users u ON u.id = t.user_id
@@ -139,7 +148,8 @@ def verify_mcp_token(conn, plaintext):
     # 权限以逐项开关为准（用户在管理页关掉后立刻生效），scopes 串只是同步副本
     perms = {'read': bool(row.get('perm_read')),
              'draft': bool(row.get('perm_draft')),
-             'publish': bool(row.get('perm_publish'))}
+             'publish': bool(row.get('perm_publish')),
+             'pets_submit': bool(row.get('perm_pets_submit'))}
     return {
         'user': {'id': row['user_id'], 'username': row['username'],
                  'role': row['role'], 'nickname': row['nickname']},

@@ -88,6 +88,21 @@ def pet_personality_prompt(cur, user_id):
         return ''
     info = PET_BY_SPECIES.get(row['species'])
     if not info:
+        # 自定义宠物（已上架才注入；性格段+服务端固定尾巴照官方口径）
+        if str(row['species']).startswith('custom_'):
+            try:
+                import json as _json
+                import custom_pets
+                cur.execute(
+                    "SELECT manifest FROM custom_pets WHERE pet_id=%s "
+                    "AND status='listed'", (row['species'],))
+                cp = cur.fetchone()
+                if cp:
+                    return custom_pets.build_personality_prompt(
+                        _json.loads(cp['manifest']),
+                        row.get('pet_name') or '')
+            except Exception:
+                return ''
         return ''
     name = row.get('pet_name') or info['default_name']
     return ('【宠物性格】' + info['personality'].replace('{名字}', name) +

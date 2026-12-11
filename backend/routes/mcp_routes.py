@@ -44,7 +44,8 @@ def _status(row):
 def _public_token_row(row):
     perms = {'read': bool(row.get('perm_read', 1)),
              'draft': bool(row.get('perm_draft', 0)),
-             'publish': bool(row.get('perm_publish', 0))}
+             'publish': bool(row.get('perm_publish', 0)),
+             'pets_submit': bool(row.get('perm_pets_submit', 0))}
     return {
         'id': row['id'], 'name': row['name'], 'scopes': row['scopes'],
         'permissions': perms,
@@ -59,6 +60,7 @@ def _public_token_row(row):
 
 
 _SELECT = ("SELECT id, name, scopes, perm_read, perm_draft, perm_publish, "
+           "perm_pets_submit, "
            "token_prefix, expires_at, revoked_at, call_count, "
            "last_used_at, created_at FROM mcp_tokens ")
 
@@ -159,14 +161,16 @@ def update_mcp_client(cid, user=None):
                     return jsonify({'error': 'permissions 须为对象'}), 400
                 cur_perms = {'read': bool(row.get('perm_read')),
                              'draft': bool(row.get('perm_draft')),
-                             'publish': bool(row.get('perm_publish'))}
-                for k in ('read', 'draft', 'publish'):
+                             'publish': bool(row.get('perm_publish')),
+                             'pets_submit': bool(row.get('perm_pets_submit'))}
+                for k in ('read', 'draft', 'publish', 'pets_submit'):
                     if k in data['permissions']:
                         cur_perms[k] = bool(data['permissions'][k])
                 sets += ['perm_read=%s', 'perm_draft=%s', 'perm_publish=%s',
-                         'scopes=%s']
+                         'perm_pets_submit=%s', 'scopes=%s']
                 vals += [int(cur_perms['read']), int(cur_perms['draft']),
                          int(cur_perms['publish']),
+                         int(cur_perms['pets_submit']),
                          ','.join(scopes_from_permissions(cur_perms))]
             if 'expires_days' in data:
                 days, err = _parse_expires_days(data)

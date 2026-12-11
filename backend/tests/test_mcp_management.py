@@ -84,7 +84,8 @@ class TestMcpManagement(unittest.TestCase):
     def test_default_readonly_then_enable_draft(self):
         c = self.create_client()
         self.assertEqual(c['permissions'],
-                         {'read': True, 'draft': False, 'publish': False})
+                         {'read': True, 'draft': False, 'publish': False,
+                          'pets_submit': False})
         self.assertTrue(c['token'].startswith('zhiyu_'))
         # 默认只读：建草稿被拒
         result, payload = self.tool_payload(
