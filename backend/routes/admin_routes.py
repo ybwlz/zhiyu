@@ -13,6 +13,15 @@ from utils import grant_points, log_admin, check_sensitive, ai_moderate
 
 bp = Blueprint('admin', __name__)
 
+
+def mask_email(email):
+    """管理员列表邮箱脱敏：只留首字母与域名，不回明文（安全红线）。"""
+    e = (email or '').strip()
+    if '@' not in e:
+        return ''
+    name, domain = e.split('@', 1)
+    return f"{name[:1]}***@{domain}" if name else f"***@{domain}"
+
 PERM_LABELS = {
     'audit': '内容审核', 'notes': '笔记管理', 'comments': '评论管理',
     'coins': '知屿币', 'codes': '兑换码', 'users': '用户管理',
@@ -46,6 +55,15 @@ def admin_stats(user):
                 doc_private = cur.fetchone()['c']
             cur.execute("SELECT COUNT(*) c FROM ai_chat_logs")
             ai_total = cur.fetchone()['c']
+            cur.execute("SELECT COUNT(*) c FROM users WHERE banned=1")
+            banned_total = cur.fetchone()['c']
+            # 反馈待处理（user_feedback 表随帮助与反馈分支上线；表不在时回 0，不拖垮概览）
+            feedback_pending = 0
+            try:
+                cur.execute("SELECT COUNT(*) c FROM user_feedback WHERE status='new'")
+                feedback_pending = cur.fetchone()['c']
+            except Exception:
+                feedback_pending = 0
             # 仪表盘待审（resources 切读：audit_status 在 resources）
             if use_resources():
                 cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND audit_status='pending'")
@@ -92,7 +110,8 @@ def admin_stats(user):
             'users': user_total, 'docs': doc_total, 'docs_public': doc_public, 'docs_private': doc_private,
             'ai_usage': ai_total, 'audit_pending': audit_pending, 'ai_7': ai_7, 'ai_7_daily': ai_7_daily,
             'comments_7': comments_7, 'likes_7': likes_7, 'favorites_7': favorites_7,
-            'users_roles': roles,
+            'users_roles': roles, 'banned_users': banned_total,
+            'feedback_pending': feedback_pending,
             'users_7': users_7, 'docs_7': docs_7,
         })
     finally:
@@ -128,6 +147,7 @@ def admin_users(user):
                         args + [size, (page - 1) * size])
             rows = [dict(r) for r in cur.fetchall()]
             for r in rows:
+                r['email'] = mask_email(r.get('email'))
                 try:
                     r['admin_perms'] = r.get('admin_perms') or '[]'
                 except Exception:
