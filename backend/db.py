@@ -278,6 +278,31 @@ def init_db():
                 INDEX idx_fs_plan (plan_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # AI 助手宠物（2026-12-11 提前做）：抽象光晕陪伴体，后端只存
+        # 成长值与喂养流水，不碰核心数据。outfit 是商城装扮预留字段。
+        # pet_feed_log 唯一键 (user_id, source, ref_key) 保证同一件事
+        # 只喂一次（专注会话/计划/签到日期做 ref_key）。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS pet_state (
+                user_id BIGINT PRIMARY KEY,
+                growth INT NOT NULL DEFAULT 0,
+                outfit VARCHAR(64) NOT NULL DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS pet_feed_log (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                source VARCHAR(16) NOT NULL,
+                amount INT NOT NULL DEFAULT 0,
+                ref_key VARCHAR(64) NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_pet_feed (user_id, source, ref_key),
+                INDEX idx_pet_feed_user (user_id, id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         # 专注分类（2026-12-10 专注重做）：专注与笔记脱钩——背单词、看网课、
         # 看纸质书都不发生在笔记里，专注先选分类再计时，计划/笔记只做可选
         # 关联。focus_categories 是每人一份的分类表（首次读取时由接口种下
