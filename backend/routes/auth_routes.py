@@ -14,6 +14,7 @@ from auth import (EMAIL_CODES, CODE_TTL, CODE_RESEND, CODE_MAX_TRIES,
                   send_email_code, issue_token, get_current_user, get_current_session,
                   current_bearer_token, require_login)
 from utils import gen_public_id
+import login_guard
 
 bp = Blueprint('auth', __name__)
 
@@ -41,27 +42,29 @@ def _gen_default_nickname(cur):
             return cand
     return f'{base}{secrets.token_hex(3)}'
 
-# ── 登录防爆破（内存，重启失效） ──
-LOGIN_FAILS = {}   # 归一化账号 -> {'count': n, 'lock_until': datetime}
-CODE_SEND_IP = {}  # 客户端 ip -> {'last': datetime}
+# ── 登录/注册防刷（login_guard：账号+IP 计数、图形验证码、临时锁定） ──
+CODE_SEND_IP = {}  # 客户端 ip -> {'last': datetime, 'hour': [datetime]}
 
 
-def _login_locked(key):
-    rec = LOGIN_FAILS.get(key)
-    return bool(rec and rec.get('lock_until') and datetime.now() < rec['lock_until'])
+def _client_ip():
+    forwarded = request.headers.get('X-Forwarded-For', '')
+    ip = forwarded.split(',')[0].strip() if forwarded else request.remote_addr
+    return ip or ''
 
 
-def _login_fail(key):
-    rec = LOGIN_FAILS.get(key) or {'count': 0, 'lock_until': None}
-    rec['count'] = rec.get('count', 0) + 1
-    if rec['count'] >= 5:
-        rec['lock_until'] = datetime.now() + timedelta(minutes=10)
-        rec['count'] = 0
-    LOGIN_FAILS[key] = rec
+def _guard_keys(account):
+    ip = _client_ip()
+    return f'login:{account}|{ip}', f'login-ip:{ip}'
 
 
-def _login_ok(key):
-    LOGIN_FAILS.pop(key, None)
+def _captcha_gate(key, data, captcha_after=login_guard.CAPTCHA_AFTER):
+    """需要验证码时校验；返回错误响应或 None。答错/没答都算一次失败。"""
+    _locked, needed = login_guard.state(key, captcha_after=captcha_after)
+    if not needed:
+        return None
+    if login_guard.verify_captcha(data.get('captcha_id'), data.get('captcha')):
+        return None
+    return jsonify({'error': '请输入图片里的验证码', 'captcha_required': True}), 400
 
 
 def _session_payload(session, current_session_id=None):
@@ -95,6 +98,12 @@ def _issued_session_payload(token):
         return None
     return _session_payload(session, session.get('session_id'))
 
+@bp.route('/api/auth/captcha', methods=['GET'])
+def auth_captcha():
+    cid, image = login_guard.issue_captcha()
+    return jsonify({'captcha_id': cid, 'image': image})
+
+
 @bp.route('/api/auth/send-code', methods=['POST'])
 def auth_send_code():
     data = request.get_json(silent=True) or {}
@@ -103,11 +112,15 @@ def auth_send_code():
         return jsonify({'error': '邮箱格式不正确'}), 400
     now = datetime.now()
     # IP 维度限流：同一 IP 5 秒内只能发一次（防刷邮件）
-    ip = request.remote_addr or ''
-    ip_prev = CODE_SEND_IP.get(ip)
-    if ip_prev and now - ip_prev['last'] < timedelta(seconds=5):
+    ip = _client_ip()
+    ip_prev = CODE_SEND_IP.get(ip) or {'last': None, 'hour': []}
+    if ip_prev['last'] and now - ip_prev['last'] < timedelta(seconds=5):
         return jsonify({'error': '发送太频繁，请稍后再试'}), 429
-    CODE_SEND_IP[ip] = {'last': now}
+    hour = [t for t in ip_prev.get('hour', []) if now - t < timedelta(hours=1)]
+    if len(hour) >= 30:
+        return jsonify({'error': '发送太频繁，请稍后再试'}), 429
+    hour.append(now)
+    CODE_SEND_IP[ip] = {'last': now, 'hour': hour}
     prev = EMAIL_CODES.get(email)
     if prev and prev['last_sent'] and now - prev['last_sent'] < CODE_RESEND:
         return jsonify({'error': '发送太频繁，请 60 秒后再试'}), 429
@@ -130,6 +143,22 @@ def auth_register():
     nickname = (data.get('nickname') or '').strip()
     if not re.match(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$', email):
         return jsonify({'error': '邮箱格式不正确'}), 400
+    reg_key = f'register:{_client_ip()}'
+    locked, _need = login_guard.state(
+        reg_key, captcha_after=login_guard.REGISTER_CAPTCHA_AFTER)
+    if locked:
+        return jsonify({'error': login_guard.human_lock_message(locked),
+                        'retry_after_seconds': locked}), 429
+    gate = _captcha_gate(reg_key, data,
+                         captcha_after=login_guard.REGISTER_CAPTCHA_AFTER)
+    if gate:
+        login_guard.record_fail(reg_key,
+                                lock_after=login_guard.REGISTER_LOCK_AFTER,
+                                lock_minutes=login_guard.REGISTER_LOCK_MINUTES)
+        return gate
+    login_guard.record_fail(reg_key,
+                            lock_after=login_guard.REGISTER_LOCK_AFTER,
+                            lock_minutes=login_guard.REGISTER_LOCK_MINUTES)
     if len(password) < 6:
         return jsonify({'error': '密码至少 6 位'}), 400
     rec = EMAIL_CODES.get(email)
@@ -248,8 +277,26 @@ def auth_login():
     password = data.get('password') or ''
     # 邮箱不区分大小写；用户名区分大小写（修复大写用户名无法登录）
     email_part = raw.lower()
-    if _login_locked(email_part):
-        return jsonify({'error': '尝试次数过多，请 10 分钟后再试'}), 429
+    acct_key, ip_key = _guard_keys(email_part)
+    for key, ca in ((acct_key, login_guard.CAPTCHA_AFTER),
+                    (ip_key, login_guard.IP_CAPTCHA_AFTER)):
+        locked, _need = login_guard.state(key, captcha_after=ca)
+        if locked:
+            return jsonify({'error': login_guard.human_lock_message(locked),
+                            'retry_after_seconds': locked,
+                            'captcha_required': True}), 429
+    _l1, need_acct = login_guard.state(acct_key)
+    _l2, need_ip = login_guard.state(
+        ip_key, captcha_after=login_guard.IP_CAPTCHA_AFTER)
+    gate = None
+    if (need_acct or need_ip) and not login_guard.verify_captcha(
+            data.get('captcha_id'), data.get('captcha')):
+        gate = (jsonify({'error': '请输入图片里的验证码',
+                         'captcha_required': True}), 400)
+    if gate:
+        login_guard.record_fail(acct_key)
+        login_guard.record_fail(ip_key, lock_after=login_guard.IP_LOCK_AFTER)
+        return gate
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -262,12 +309,19 @@ def auth_login():
         conn.close()
 
     if not user or not user['password_hash'] or not check_password_hash(user['password_hash'], password):
-        _login_fail(email_part)
-        return jsonify({'error': '账号或密码错误'}), 401
+        login_guard.record_fail(acct_key)
+        login_guard.record_fail(ip_key, lock_after=login_guard.IP_LOCK_AFTER)
+        locked, need = login_guard.state(acct_key)
+        if locked:
+            return jsonify({'error': login_guard.human_lock_message(locked),
+                            'retry_after_seconds': locked,
+                            'captcha_required': True}), 429
+        return jsonify({'error': '账号或密码错误',
+                        'captcha_required': need}), 401
     # 密码无误才告知注销状态（密码错仍回通用文案，不给探测注销状态留口子）
     if user.get('cancelled_at'):
         return jsonify({'error': '该账号已注销，无法登录'}), 403
-    _login_ok(email_part)
+    login_guard.record_success(acct_key)
     token = issue_token(user['username'])
     return jsonify({'token': token, 'session': _issued_session_payload(token), 'user': {
         'id': user['id'], 'username': user['username'], 'role': user['role'], 'nickname': user['nickname'], 'email': user['email'], 'avatar': user['avatar'], 'avatar_index': user['avatar_index'], 'cover': user['cover'], 'public_id': user['public_id']
@@ -336,8 +390,8 @@ def auth_reset_password():
         conn.commit()
         EMAIL_CODES.pop(email, None)
         # 重置成功后解除该账号的登录锁定（免得刚改完密码还被锁着）
-        _login_ok(email)
-        _login_ok(row['username'])
+        login_guard.clear_account(email)
+        login_guard.clear_account((row['username'] or '').lower())
     finally:
         conn.close()
     return jsonify({'success': True})
