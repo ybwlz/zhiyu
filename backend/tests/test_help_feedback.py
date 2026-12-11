@@ -97,5 +97,14 @@ class HelpFeedbackTest(unittest.TestCase):
         self.assertIn('@', r.get_json()['contact_email'])
 
 
+    def test_api_errors_are_human_json(self):
+        r = self.client.get('/api/no-such-thing-hfb')
+        self.assertEqual(r.status_code, 404)
+        body = r.get_data(as_text=True)
+        self.assertIn('error', r.get_json())
+        self.assertNotIn('/home/', body)
+        self.assertNotIn('Traceback', body)
+
+
 if __name__ == '__main__':
     unittest.main()
