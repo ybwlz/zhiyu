@@ -2166,6 +2166,20 @@ def ai_chat(user=None):
                "【ID 永不出现】回答里永远不出现任何笔记 ID：不输出数字 ID、不输出 public_id、不输出任何形式的标识符或编号；ID 是产品内部的东西，用户不关心。工具返回的 N1、N2… 只是你调用 read_note / navigate 等工具时用的临时编号，只出现在工具参数里，绝不写进给用户看的回答；用户问某篇笔记的具体内容时，先用编号调 read_note 再回答，也只讲内容、不提编号和 ID。")
     if memory_txt:
         system += "\n\n【用户的长期记忆】\n" + memory_txt + "\n回答时按这里的偏好、风格和学习进度来，不要重复问已知的信息。"
+    # 宠物性格（2026-12-11 六只改版）：领养了宠物，AI 对话带它的性格；
+    # 查不到/表不存在就跳过，绝不拖垮对话主流程。
+    try:
+        from routes.pet_routes import pet_personality_prompt
+        _pconn = get_conn()
+        try:
+            with _pconn.cursor() as _pcur:
+                _pet_prompt = pet_personality_prompt(_pcur, user['id'])
+        finally:
+            _pconn.close()
+        if _pet_prompt:
+            system += "\n\n" + _pet_prompt
+    except Exception:
+        pass
     if page_hint:
         system += "\n\n" + page_hint
     history = data.get('history') or []

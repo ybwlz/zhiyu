@@ -35,6 +35,7 @@ from flask import Blueprint, request, jsonify
 from db import get_conn
 from resource_read import use_resources
 from auth import require_login
+from routes.pet_routes import FEED_AMOUNTS, feed_pet
 
 bp = Blueprint('plans', __name__)
 
@@ -481,9 +482,16 @@ def done_plan(plan_id, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if not _own_plan(cur, plan_id, user['id']):
+            plan = _own_plan(cur, plan_id, user['id'])
+            if not plan:
                 return jsonify({'error': 'not_found'}), 404
             cur.execute("UPDATE plans SET status='done' WHERE id=%s", (plan_id,))
+            if plan['status'] != 'done':
+                try:
+                    feed_pet(cur, user['id'], 'plan',
+                             FEED_AMOUNTS['plan'], plan_id)
+                except Exception:
+                    pass  # 宠物喂养失败不许拖垮计划主流程
         conn.commit()
     finally:
         conn.close()
@@ -731,6 +739,12 @@ def focus_finish(user=None):
                     new_pct = _bump_reading(cur, user['id'], doc_id)
                 if plan:
                     _advance_plan(cur, plan, actual_min, new_pct)
+                try:
+                    feed_pet(cur, user['id'], 'focus',
+                             FEED_AMOUNTS['focus_long'] if actual_min >= 25
+                             else FEED_AMOUNTS['focus'], session_id)
+                except Exception:
+                    pass  # 宠物喂养失败不许拖垮专注主流程
         conn.commit()
     finally:
         conn.close()
