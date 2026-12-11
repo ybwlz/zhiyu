@@ -364,6 +364,22 @@ def init_db():
                 INDEX idx_ua_user (user_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 成就奖励账本（2026-12-11）：达成建 pending、领取原子转 claimed
+        # 并走 point_logs 发币；迁移文件 20261211_achievement_rewards.sql 同定义。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS achievement_rewards (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                achievement_key VARCHAR(32) NOT NULL,
+                tier TINYINT NOT NULL,
+                coins INT NOT NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'pending',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                claimed_at DATETIME NULL,
+                UNIQUE KEY uq_ach_reward (user_id, achievement_key, tier),
+                INDEX idx_ar_user (user_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         try:
             from achievements import ACHIEVEMENTS as _ACH_DEFS
             for _i, _a in enumerate(_ACH_DEFS):

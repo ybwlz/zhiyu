@@ -82,7 +82,8 @@ def add_header(response):
     if request.method == 'GET' and response.status_code == 200:
         # 动态数据接口（评论/互动/笔记/用户/好友/知屿币/AI）不缓存，避免新数据被旧缓存遮挡
         if request.path.startswith(('/api/notes/', '/api/docs', '/api/users', '/api/friends',
-                                    '/api/user/', '/api/changelog', '/api/ai/')):
+                                    '/api/user/', '/api/changelog', '/api/ai/',
+                                    '/api/achievements', '/api/reading/')):
             response.headers['Cache-Control'] = 'no-store'
         else:
             # 其余 GET 缓存 10 分钟 (600 秒)
