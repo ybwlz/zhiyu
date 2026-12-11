@@ -175,6 +175,13 @@ def _like_escape(s):
     return s.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 
 
+def _custom_pet_id(rel):
+    parts = rel.split('/')
+    if len(parts) >= 3 and parts[0] == 'custom_pets' and parts[1]:
+        return parts[1]
+    return None
+
+
 def has_public_reference(cur, rel):
     """文件是否被公开内容引用（公开笔记封面/附件/正文、合集封面、
     用户头像/主页背景）。被公开引用 → 按公开文件对待。"""
@@ -185,6 +192,21 @@ def has_public_reference(cur, rel):
     url = '/uploads/' + rel
     like = '%' + _like_escape(url) + '%'
     found = False
+    pet_id = _custom_pet_id(rel)
+    if pet_id:
+        # 自定义宠物：已上架且是当前版精灵图 → 商城/领养页公开可见；
+        # 待审新版（pending_sprites_dir）不公开，只走归属校验。
+        try:
+            cur.execute(
+                "SELECT sprites_dir FROM custom_pets "
+                "WHERE pet_id=%s AND status='listed' LIMIT 1", (pet_id,))
+            row = cur.fetchone()
+            sd = (row or {}).get('sprites_dir') if row else None
+            if sd and (rel == sd or rel.startswith(sd.rstrip('/') + '/')):
+                _public_ref_cache[rel] = (True, now + _PUBLIC_REF_TTL)
+                return True
+        except Exception:
+            pass
     queries = [
         ("SELECT 1 FROM docs WHERE visibility='public' AND "
          "(cover=%s OR attachment=%s OR attachment=%s OR content LIKE %s) "
@@ -233,6 +255,17 @@ def user_may_access(cur, rel, user):
          "(a.user_id=%s OR d.user_id=%s OR d.visibility='public') LIMIT 1",
          (rel, url, uid, uid)),
     ]
+    pet_id = _custom_pet_id(rel)
+    if pet_id:
+        # 自定义宠物作者（含待审版预览）；已解锁/正在用的用户
+        # （下架后已买的还能陪，pet_state.unlocked 逗号分隔）。
+        checks.append((
+            "SELECT 1 FROM custom_pets WHERE pet_id=%s AND author_id=%s "
+            "LIMIT 1", (pet_id, uid)))
+        checks.append((
+            "SELECT 1 FROM pet_state WHERE user_id=%s AND "
+            "(species=%s OR FIND_IN_SET(%s, unlocked) > 0) LIMIT 1",
+            (uid, pet_id, pet_id)))
     if rel.startswith('chat/'):
         checks.append((
             "SELECT 1 FROM messages WHERE (sender_id=%s OR receiver_id=%s) "

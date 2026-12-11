@@ -64,7 +64,11 @@ class SignedUploadsTest(unittest.TestCase):
             with conn.cursor() as cur:
                 for did in cls.doc_ids:
                     cur.execute("DELETE FROM docs WHERE id=%s", (did,))
+                cur.execute("DELETE FROM custom_pets WHERE pet_id LIKE %s",
+                            ('signpet-%',))
                 for uid in cls.uids:
+                    cur.execute("DELETE FROM pet_state WHERE user_id=%s",
+                                (uid,))
                     cur.execute("DELETE FROM messages WHERE sender_id=%s "
                                 "OR receiver_id=%s", (uid, uid))
                     cur.execute("DELETE FROM files WHERE owner_user_id=%s",
@@ -250,6 +254,60 @@ class SignedUploadsTest(unittest.TestCase):
         self.assertNotIn('sig=', row['content'])
         self.assertIn('/uploads/' + rel, row['content'])
         self.assertEqual(row['cover'], '/uploads/' + rel)
+
+    def test_custom_pet_sprites_access(self):
+        """自定义宠物精灵图：已上架当前版公开可读；待审版只有作者/
+        管理员；下架后已解锁者仍可读，陌生人 403。"""
+        uid_a, _ = self.users['a']
+        uid_b, _ = self.users['b']
+        pet_id = 'signpet-' + self.suffix
+        cur_rel = self._write_file(
+            'custom_pets/%s/1.0.0/sprites/idle.png' % pet_id)
+        pend_rel = self._write_file(
+            'custom_pets/%s/2.0.0/sprites/idle.png' % pet_id)
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO custom_pets (pet_id, author_id, "
+                    "default_name, manifest, version, status, sprites_dir, "
+                    "pending_version, pending_sprites_dir) VALUES "
+                    "(%s, %s, '签名宠', '{}', '1.0.0', 'listed', %s, "
+                    "'2.0.0', %s)",
+                    (pet_id, uid_a,
+                     'custom_pets/%s/1.0.0' % pet_id,
+                     'custom_pets/%s/2.0.0' % pet_id))
+            conn.commit()
+        finally:
+            conn.close()
+        # 已上架当前版：无登录照常读（商城/领养页）
+        r = self.client.get('/uploads/' + cur_rel)
+        self.assertEqual(r.status_code, 200)
+        # 待审版：陌生人/未登录 403，作者带登录态可读（审核预览同理走管理员）
+        r = self.client.get('/uploads/' + pend_rel)
+        self.assertEqual(r.status_code, 403)
+        r = self.client.get('/uploads/' + pend_rel, headers=self._auth('b'))
+        self.assertEqual(r.status_code, 403)
+        r = self.client.get('/uploads/' + pend_rel, headers=self._auth('a'))
+        self.assertEqual(r.status_code, 200)
+        # 下架后：公开读关掉，已解锁者仍可读
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE custom_pets SET status='approved' "
+                            "WHERE pet_id=%s", (pet_id,))
+                cur.execute(
+                    "INSERT INTO pet_state (user_id, species, unlocked) "
+                    "VALUES (%s, '', %s) ON DUPLICATE KEY UPDATE "
+                    "unlocked=VALUES(unlocked)", (uid_b, pet_id))
+            conn.commit()
+        finally:
+            conn.close()
+        su._public_ref_cache.clear()
+        r = self.client.get('/uploads/' + cur_rel)
+        self.assertEqual(r.status_code, 403)
+        r = self.client.get('/uploads/' + cur_rel, headers=self._auth('b'))
+        self.assertEqual(r.status_code, 200)
 
 
 if __name__ == '__main__':

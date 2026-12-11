@@ -29,6 +29,7 @@ from auth import get_current_user
 from resource_read import use_resources
 from routes.import_routes import import_bytes_to_doc
 from utils import DOC_SELECT, RES_DOC_SELECT
+from signed_uploads import sign_url, strip_signatures
 
 bp = Blueprint('series', __name__)
 
@@ -253,7 +254,8 @@ def _fetch_chapters(cur, series_id, only_public, user_id=None):
         chapters.append({
             'doc_id': r['id'],
             'title': r['title'],
-            'cover': r.get('cover'),
+            'cover': (r.get('cover') if r.get('visibility') == 'public'
+                      else sign_url(r.get('cover'))),
             'type': r.get('type'),
             'public_id': r.get('public_id'),
             'visibility': r.get('visibility'),
@@ -304,7 +306,7 @@ def _valid_cover(raw):
         return None, None
     if not isinstance(raw, str) or len(raw) > MAX_COVER_LEN:
         return None, _err('validation_error', '封面地址不合法', 400)
-    return (raw or None), None
+    return (strip_signatures(raw) or None), None
 
 
 def _valid_desc(raw):
