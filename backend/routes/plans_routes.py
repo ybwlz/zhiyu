@@ -731,6 +731,12 @@ def focus_finish(user=None):
                     new_pct = _bump_reading(cur, user['id'], doc_id)
                 if plan:
                     _advance_plan(cur, plan, actual_min, new_pct)
+                # 商城赚币：专注满 25 分钟 +20，每日封顶防刷
+                if actual_min >= 25:
+                    from routes.mall_routes import EARN_FOCUS_25MIN, EARN_FOCUS_DAILY_CAP
+                    from utils import grant_points, daily_points
+                    if daily_points(conn, user['id'], 'focus_done', EARN_FOCUS_DAILY_CAP) + EARN_FOCUS_25MIN <= EARN_FOCUS_DAILY_CAP:
+                        grant_points(conn, user['id'], EARN_FOCUS_25MIN, 'focus_done')
         conn.commit()
     finally:
         conn.close()

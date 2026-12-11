@@ -436,6 +436,7 @@ def init_db():
             ("ai_used", "INT NOT NULL DEFAULT 0"),
             ("ai_quota_bonus", "INT NOT NULL DEFAULT 0"),
             ("badge", "VARCHAR(32) DEFAULT NULL"),
+            ("avatar_frame", "VARCHAR(32) DEFAULT NULL"),
             ("cover", "VARCHAR(255) DEFAULT NULL"),
             ("likes_public", "TINYINT NOT NULL DEFAULT 1"),
             ("favorites_public", "TINYINT NOT NULL DEFAULT 1"),
@@ -1185,11 +1186,45 @@ def init_db():
             sort_order INT NOT NULL DEFAULT 0,
             active TINYINT NOT NULL DEFAULT 1
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        try:
+            cur.execute("ALTER TABLE mall_goods ADD COLUMN sku VARCHAR(64) NOT NULL DEFAULT ''")
+        except Exception:
+            pass
         cur.execute("""INSERT IGNORE INTO mall_goods
-            (id, name, `desc`, cost, type, value, icon, image, sort_order, active) VALUES
-            (1, 'AI 助手额度 ×5', '额外 5 次 DeepSeek 智能问答额度', 100, 'ai_quota', 5, 'bot', NULL, 1, 1),
-            (2, '笔记广场置顶 24h', '让你的公开笔记在广场顶部展示一天', 200, 'pin', 1, 'pin', NULL, 2, 1),
-            (3, '专属徽章·学霸', '个人主页永久展示「学霸」徽章', 500, 'badge', 1, 'award', NULL, 3, 1)""")
+            (id, name, `desc`, cost, type, value, icon, image, sort_order, active, sku) VALUES
+            (1, 'AI 助手额度 ×5', '额外 5 次智能问答额度', 100, 'ai_quota', 5, 'bot', NULL, 1, 1, 'ai_quota_5'),
+            (2, '笔记置顶 24 小时', '选一篇公开笔记，在广场顶部展示一天', 200, 'pin', 1, 'pin', NULL, 2, 1, 'pin_24h'),
+            (4, '头像框 · 铜棕', '头像外圈一圈铜棕细线', 300, 'avatar_frame', 0, 'frame', NULL, 3, 1, 'avatar_frame:bronze'),
+            (3, '专属徽章 · 学霸', '个人主页展示「学霸」徽章', 500, 'badge', 1, 'award', NULL, 4, 1, 'badge:scholar'),
+            (6, '主题 · 墨绿', '深绿底、米白字，夜里看书不刺眼', 500, 'theme', 0, 'palette', NULL, 5, 1, 'theme:forest'),
+            (5, '头像框 · 鎏金', '头像外圈双层金线', 800, 'avatar_frame', 0, 'frame', NULL, 6, 1, 'avatar_frame:gold'),
+            (7, '主题 · 晚霞', '暖橙底、深棕字', 800, 'theme', 0, 'palette', NULL, 7, 1, 'theme:sunset'),
+            (8, '主题 · 深海', '深蓝底、浅蓝字', 1000, 'theme', 0, 'palette', NULL, 8, 1, 'theme:deepsea'),
+            (9, '存储扩容 1GB · 30 天', '文件空间多 1GB，一个月', 1000, 'storage', 0, 'storage', NULL, 9, 1, 'storage_1gb')""")
+        # 存量三件补 sku（INSERT IGNORE 不会更新旧行）
+        cur.execute("UPDATE mall_goods SET sku='ai_quota_5' WHERE id=1 AND sku=''")
+        cur.execute("UPDATE mall_goods SET sku='pin_24h' WHERE id=2 AND sku=''")
+        cur.execute("UPDATE mall_goods SET sku='badge:scholar' WHERE id=3 AND sku=''")
+        cur.execute("""CREATE TABLE IF NOT EXISTS user_items (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            goods_id INT NOT NULL,
+            sku VARCHAR(64) NOT NULL,
+            expires_at DATETIME DEFAULT NULL,
+            reclaimed TINYINT NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS mall_orders (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            goods_id INT NOT NULL,
+            sku VARCHAR(64) NOT NULL DEFAULT '',
+            cost INT NOT NULL,
+            idempotency_key VARCHAR(64) DEFAULT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_idem (user_id, idempotency_key)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
     # ── 管理后台：操作审计（谁删了评论/发了币/改了权限，可追溯） ──
     with conn.cursor() as cur:
         cur.execute("""CREATE TABLE IF NOT EXISTS admin_logs (

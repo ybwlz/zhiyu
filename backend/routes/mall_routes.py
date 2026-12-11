@@ -1,58 +1,140 @@
 # -*- coding: utf-8 -*-
-"""知屿币商城补充接口（P1-17）：商品走后端配置、兑换记录。
-- GET /api/mall/goods：上架中的商品（mall_goods 表；表为空时回退到与旧版
-  MALL_GOODS 完全一致的 3 件硬编码商品，保证页面永不挂）。
-- GET /api/mall/exchanges：当前登录用户的兑换记录。兑换流水一直写在
-  point_logs 里（reason=exchange_ai_quota/exchange_badge/exchange_pin），
-  这里按 reason 映射回商品（3 件商品 type 各不相同，不会串）。
-  注意：point_logs 没记 doc_id，置顶类记录不显示具体是哪篇笔记，只显示
-  “笔记置顶 24h”；要精确到商品 id/笔记 id，需另建 mall_exchanges 表并
-  在 exchange 流程里多写一行（后续小改动，不在本轮范围）。
-商品没有库存概念（AI 额度/置顶/徽章都是虚拟权益，不限量），所以不编库存数；
-image 为空时前端用暖纸纯色底 + 衬线首字兜底，不用假图。
+"""知屿币商城（第一版，2026-12-11 yao 拍板提前做）。
+
+规则数字全是下面配置常量，yao 后改只动这里：
+- 赚币：每日签到 10；专注满 25 分钟 20（每日封顶 60，防刷）；
+  发布公开笔记 30（每日封顶 90）；笔记被收藏 5/篇（每日封顶 50）。
+  专注/发布/被收藏钩子在 plans_routes/docs_routes/notes_routes，
+  数字从这里 import，不各写一份。
+- 花币：AI 额度 100、置顶 24h 200、徽章 500（旧三件，权益真生效）；
+  头像框 300/800、主题皮肤 500/800/1000、存储扩容 1GB·30天 1000。
+  纯虚拟，无真钱充值。
+权益真生效口径：头像框写 users.avatar_frame 并在资料接口回；
+主题皮肤购买后在设置里解锁（前端按 my-items 判锁，equip 接口校验拥有）；
+扩容真加 user_quota.limit_bytes，到期懒回收（home/buy 时查过期行扣回）；
+置顶走既有 pinned_until。做不到真生效的不上架。
+购买幂等：mall_orders(user_id, idempotency_key) 唯一，重复请求回原结果不重扣。
 """
+from datetime import datetime, timedelta
+
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
 from auth import require_login
+from quota import ensure_quota_row
+from resource_read import use_resources
+from resource_write import use_resources_write
+from utils import grant_points
 
 bp = Blueprint('mall', __name__)
 
-# 与旧版 MALL_GOODS（misc_routes.py）完全一致的 3 件商品，仅作表为空时的回退。
-# id/cost/type/value 必须与 MALL_GOODS 对上，否则 /api/mall/exchange 认不到。
-FALLBACK_GOODS = [
-    {'id': 1, 'name': 'AI 助手额度 ×5', 'desc': '额外 5 次 DeepSeek 智能问答额度',
-     'cost': 100, 'type': 'ai_quota', 'value': 5, 'icon': 'bot', 'image': None},
-    {'id': 2, 'name': '笔记广场置顶 24h', 'desc': '让你的公开笔记在广场顶部展示一天',
-     'cost': 200, 'type': 'pin', 'value': 1, 'icon': 'pin', 'image': None},
-    {'id': 3, 'name': '专属徽章·学霸', 'desc': '个人主页永久展示「学霸」徽章',
-     'cost': 500, 'type': 'badge', 'value': 1, 'icon': 'award', 'image': None},
-]
+# ── 规则配置（yao 后改数字只动这里）──
+EARN_CHECKIN = 10
+EARN_FOCUS_25MIN = 20
+EARN_FOCUS_DAILY_CAP = 60
+EARN_PUBLISH = 30
+EARN_PUBLISH_DAILY_CAP = 90
+EARN_FAVORITED = 5
+EARN_FAVORITED_DAILY_CAP = 50
+STORAGE_EXPAND_BYTES = 1024 * 1024 * 1024  # 1GB
+STORAGE_EXPAND_DAYS = 30
 
-# reason -> (type, 兜底商品名, 兜底 icon, 兜底 goods_id, 到账状态文案)
-EXCHANGE_REASONS = {
-    'exchange_ai_quota': ('ai_quota', 'AI 助手额度 ×5', 'bot', 1, '已到账'),
-    'exchange_badge': ('badge', '专属徽章·学霸', 'award', 3, '已佩戴'),
-    'exchange_pin': ('pin', '笔记广场置顶 24h', 'pin', 2, '已置顶 24h'),
+# 商品目录：id 与旧 MALL_GOODS 对齐（1/2/3 不动），新品 4 起。
+# sku 是权益标识：avatar_frame:<名> / theme:<主题id> / storage_1gb。
+CATALOG = [
+    {'id': 1, 'sku': 'ai_quota_5', 'name': 'AI 助手额度 ×5', 'desc': '额外 5 次智能问答额度',
+     'cost': 100, 'type': 'ai_quota', 'value': 5, 'icon': 'bot', 'sort_order': 1},
+    {'id': 2, 'sku': 'pin_24h', 'name': '笔记置顶 24 小时', 'desc': '选一篇公开笔记，在广场顶部展示一天',
+     'cost': 200, 'type': 'pin', 'value': 1, 'icon': 'pin', 'sort_order': 2},
+    {'id': 4, 'sku': 'avatar_frame:bronze', 'name': '头像框 · 铜棕', 'desc': '头像外圈一圈铜棕细线',
+     'cost': 300, 'type': 'avatar_frame', 'value': 0, 'icon': 'frame', 'sort_order': 3},
+    {'id': 3, 'sku': 'badge:scholar', 'name': '专属徽章 · 学霸', 'desc': '个人主页展示「学霸」徽章',
+     'cost': 500, 'type': 'badge', 'value': 1, 'icon': 'award', 'sort_order': 4},
+    {'id': 6, 'sku': 'theme:forest', 'name': '主题 · 墨绿', 'desc': '深绿底、米白字，夜里看书不刺眼',
+     'cost': 500, 'type': 'theme', 'value': 0, 'icon': 'palette', 'sort_order': 5},
+    {'id': 5, 'sku': 'avatar_frame:gold', 'name': '头像框 · 鎏金', 'desc': '头像外圈双层金线',
+     'cost': 800, 'type': 'avatar_frame', 'value': 0, 'icon': 'frame', 'sort_order': 6},
+    {'id': 7, 'sku': 'theme:sunset', 'name': '主题 · 晚霞', 'desc': '暖橙底、深棕字',
+     'cost': 800, 'type': 'theme', 'value': 0, 'icon': 'palette', 'sort_order': 7},
+    {'id': 8, 'sku': 'theme:deepsea', 'name': '主题 · 深海', 'desc': '深蓝底、浅蓝字',
+     'cost': 1000, 'type': 'theme', 'value': 0, 'icon': 'palette', 'sort_order': 8},
+    {'id': 9, 'sku': 'storage_1gb', 'name': '存储扩容 1GB · 30 天', 'desc': '文件空间多 1GB，一个月',
+     'cost': 1000, 'type': 'storage', 'value': 0, 'icon': 'storage', 'sort_order': 9},
+]
+CATALOG_BY_ID = {g['id']: g for g in CATALOG}
+# 可重复买的类型（其余买过即拥有、不可重复扣）
+REPEATABLE_TYPES = {'ai_quota', 'pin', 'storage'}
+
+REASON_LABELS = {
+    'checkin': '每日签到', 'focus_done': '专注奖励', 'note_published': '发布笔记',
+    'note_favorited': '笔记被收藏', 'note_liked': '笔记被点赞',
+    'note_commented': '发表评论', 'note_received_comment': '收到评论',
+    'note_rating': '笔记评分', 'note_shared': '笔记被分享', 'read': '阅读奖励',
+    'first_comment': '首次评论', 'redeem_code': '兑换码', 'admin_grant': '管理员发放',
+    'note_buy': '购买笔记', 'note_sold': '笔记售出',
+    'exchange_ai_quota': '买 AI 额度', 'exchange_pin': '买置顶',
+    'exchange_badge': '买徽章', 'mall_buy': '商城购买',
 }
 
 
 def _goods_from_db(cur):
-    """读 mall_goods 表；表空返回 None（调用方回退硬编码）。"""
     try:
         cur.execute(
-            """SELECT id, name, `desc`, cost, type, value, icon, image
+            """SELECT id, name, `desc`, cost, type, value, icon, image, sku
                FROM mall_goods WHERE active=1 ORDER BY sort_order, id""")
         rows = cur.fetchall()
     except Exception:
         return None
     if not rows:
         return None
-    return [{
-        'id': r['id'], 'name': r['name'], 'desc': r['desc'] or '',
-        'cost': r['cost'], 'type': r['type'], 'value': r['value'] or 0,
-        'icon': r['icon'] or '', 'image': r['image'] or None,
-    } for r in rows]
+    out = []
+    for r in rows:
+        g = dict(CATALOG_BY_ID.get(r['id'], {}))
+        g.update({'id': r['id'], 'name': r['name'], 'desc': r['desc'] or '',
+                  'cost': r['cost'], 'type': r['type'], 'value': r['value'] or 0,
+                  'icon': r['icon'] or '', 'image': r['image'] or None,
+                  'sku': r.get('sku') or g.get('sku', '')})
+        out.append(g)
+    return out
+
+
+def _catalog(cur):
+    return _goods_from_db(cur) or [dict(g, image=None) for g in CATALOG]
+
+
+def _owned_skus(cur, user_id):
+    try:
+        cur.execute(
+            """SELECT sku FROM user_items
+               WHERE user_id=%s AND (expires_at IS NULL OR expires_at > NOW())""",
+            (user_id,))
+        return {r['sku'] for r in cur.fetchall()}
+    except Exception:
+        return set()
+
+
+def _reclaim_expired_storage(cur, user_id):
+    """扩容到期懒回收：过期未回收行扣回 limit_bytes 并标记。"""
+    try:
+        cur.execute(
+            """SELECT id FROM user_items WHERE user_id=%s AND sku='storage_1gb'
+               AND expires_at IS NOT NULL AND expires_at <= NOW() AND reclaimed=0""",
+            (user_id,))
+        rows = cur.fetchall()
+    except Exception:
+        return
+    for r in rows:
+        ensure_quota_row(cur, user_id)
+        cur.execute(
+            "UPDATE user_quota SET limit_bytes = GREATEST(limit_bytes - %s, 0) WHERE user_id=%s",
+            (STORAGE_EXPAND_BYTES, user_id))
+        cur.execute("UPDATE user_items SET reclaimed=1 WHERE id=%s", (r['id'],))
+
+
+def _balance(cur, user_id):
+    cur.execute("SELECT points FROM users WHERE id=%s", (user_id,))
+    row = cur.fetchone()
+    return int(row['points'] or 0) if row else 0
 
 
 @bp.route('/api/mall/goods', methods=['GET'])
@@ -60,10 +142,235 @@ def mall_goods():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            goods = _goods_from_db(cur)
-        return jsonify(goods if goods is not None else FALLBACK_GOODS)
+            return jsonify(_catalog(cur))
     finally:
         conn.close()
+
+
+@bp.route('/api/mall/home', methods=['GET'])
+@require_login
+def mall_home(user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _reclaim_expired_storage(cur, user['id'])
+            conn.commit()
+            goods = _catalog(cur)
+            owned = _owned_skus(cur, user['id'])
+            cur.execute(
+                """SELECT COUNT(*) AS c FROM point_logs
+                   WHERE user_id=%s AND reason='checkin' AND DATE(created_at)=CURDATE()""",
+                (user['id'],))
+            checked = cur.fetchone()['c'] > 0
+            cur.execute("SELECT avatar_frame, badge FROM users WHERE id=%s", (user['id'],))
+            me = cur.fetchone() or {}
+            balance = _balance(cur, user['id'])
+        for g in goods:
+            g['owned'] = g['sku'] in owned or (
+                g['type'] == 'badge' and bool(me.get('badge')))
+            g['equipped'] = (
+                (g['type'] == 'avatar_frame' and me.get('avatar_frame') == g['sku'].split(':', 1)[-1]))
+        return jsonify({
+            'balance': balance, 'checked_in_today': checked,
+            'checkin_reward': EARN_CHECKIN, 'goods': goods,
+            'avatar_frame': me.get('avatar_frame'),
+            'earn_rules': [
+                {'name': '每日签到', 'amount': EARN_CHECKIN},
+                {'name': '专注满 25 分钟', 'amount': EARN_FOCUS_25MIN},
+                {'name': '发布公开笔记', 'amount': EARN_PUBLISH},
+                {'name': '笔记被收藏', 'amount': EARN_FAVORITED},
+            ]})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/mall/checkin', methods=['POST'])
+@require_login
+def mall_checkin(user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT COUNT(*) AS c FROM point_logs
+                   WHERE user_id=%s AND reason='checkin' AND DATE(created_at)=CURDATE()
+                   FOR UPDATE""", (user['id'],))
+            if cur.fetchone()['c'] > 0:
+                return jsonify({'error': '今天已经签过了'}), 400
+            grant_points(conn, user['id'], EARN_CHECKIN, 'checkin')
+            balance = _balance(cur, user['id'])
+        conn.commit()
+        return jsonify({'success': True, 'amount': EARN_CHECKIN, 'balance': balance})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/mall/buy', methods=['POST'])
+@require_login
+def mall_buy(user=None):
+    data = request.get_json(silent=True) or {}
+    try:
+        goods_id = int(data.get('goods_id') or 0)
+    except (TypeError, ValueError):
+        goods_id = 0
+    idem = str(data.get('idempotency_key') or '').strip()[:64] or None
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            goods = {g['id']: g for g in _catalog(cur)}.get(goods_id)
+            if not goods:
+                return jsonify({'error': '商品不存在'}), 404
+            if idem:
+                cur.execute(
+                    "SELECT goods_id, cost FROM mall_orders WHERE user_id=%s AND idempotency_key=%s",
+                    (user['id'], idem))
+                prev = cur.fetchone()
+                if prev:
+                    return jsonify({'success': True, 'duplicate': True,
+                                    'balance': _balance(cur, user['id'])})
+            _reclaim_expired_storage(cur, user['id'])
+            if goods['type'] not in REPEATABLE_TYPES and goods['sku'] in _owned_skus(cur, user['id']):
+                return jsonify({'error': '已经拥有了'}), 400
+            cur.execute("SELECT points, badge FROM users WHERE id=%s FOR UPDATE", (user['id'],))
+            me = cur.fetchone()
+            if goods['type'] == 'badge' and me.get('badge'):
+                return jsonify({'error': '已经拥有了'}), 400
+            if int(me['points'] or 0) < goods['cost']:
+                return jsonify({'error': '知屿币不够'}), 400
+            expires = None
+            if goods['type'] == 'pin':
+                try:
+                    doc_id = int(data.get('doc_id') or 0)
+                except (TypeError, ValueError):
+                    doc_id = 0
+                if not doc_id:
+                    return jsonify({'error': '请选择要置顶的笔记'}), 400
+                tbl = 'resources' if use_resources() else 'docs'
+                extra = ' AND deleted_at IS NULL' if tbl == 'resources' else ''
+                cur.execute(f"SELECT user_id, visibility, pinned_until FROM {tbl} WHERE id=%s{extra}", (doc_id,))
+                doc = cur.fetchone()
+                if not doc:
+                    return jsonify({'error': '笔记不存在'}), 404
+                if doc['user_id'] != user['id']:
+                    return jsonify({'error': '只能置顶自己的笔记'}), 403
+                if doc['visibility'] != 'public':
+                    return jsonify({'error': '只能置顶公开笔记'}), 400
+                if doc.get('pinned_until') and str(doc['pinned_until'])[:19] > datetime.now().strftime('%Y-%m-%d %H:%M:%S'):
+                    return jsonify({'error': '该笔记已在置顶中'}), 400
+                wtbl = 'resources' if use_resources_write() else 'docs'
+                wextra = ' AND deleted_at IS NULL' if wtbl == 'resources' else ''
+                cur.execute(f"UPDATE {wtbl} SET pinned_until = NOW() + INTERVAL 24 HOUR WHERE id=%s{wextra}", (doc_id,))
+            elif goods['type'] == 'ai_quota':
+                cur.execute("UPDATE users SET ai_quota_bonus = ai_quota_bonus + %s WHERE id=%s",
+                            (goods['value'], user['id']))
+            elif goods['type'] == 'badge':
+                cur.execute("UPDATE users SET badge='scholar' WHERE id=%s", (user['id'],))
+            elif goods['type'] == 'storage':
+                ensure_quota_row(cur, user['id'])
+                cur.execute("UPDATE user_quota SET limit_bytes = limit_bytes + %s WHERE user_id=%s",
+                            (STORAGE_EXPAND_BYTES, user['id']))
+                expires = datetime.now() + timedelta(days=STORAGE_EXPAND_DAYS)
+            # 扣币 + 记账 + 拥有记录 + 订单（幂等）
+            reason = {'ai_quota': 'exchange_ai_quota', 'pin': 'exchange_pin',
+                      'badge': 'exchange_badge'}.get(goods['type'], 'mall_buy')
+            grant_points(conn, user['id'], -goods['cost'], reason)
+            if goods['type'] not in ('ai_quota', 'pin'):
+                cur.execute(
+                    """INSERT INTO user_items (user_id, goods_id, sku, expires_at)
+                       VALUES (%s, %s, %s, %s)""",
+                    (user['id'], goods['id'], goods['sku'], expires))
+            if goods['type'] == 'avatar_frame':
+                cur.execute("UPDATE users SET avatar_frame=%s WHERE id=%s",
+                            (goods['sku'].split(':', 1)[-1], user['id']))
+            cur.execute(
+                """INSERT INTO mall_orders (user_id, goods_id, sku, cost, idempotency_key)
+                   VALUES (%s, %s, %s, %s, %s)""",
+                (user['id'], goods['id'], goods['sku'], goods['cost'], idem))
+            balance = _balance(cur, user['id'])
+        conn.commit()
+        return jsonify({'success': True, 'balance': balance, 'sku': goods['sku'],
+                        'expires_at': expires.strftime('%Y-%m-%d %H:%M:%S') if expires else None})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/mall/equip', methods=['POST'])
+@require_login
+def mall_equip(user=None):
+    """佩戴/使用已拥有的头像框或主题。sku 传空字符串 = 摘下头像框。"""
+    data = request.get_json(silent=True) or {}
+    sku = str(data.get('sku') or '').strip()
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if sku == '':
+                cur.execute("UPDATE users SET avatar_frame=NULL WHERE id=%s", (user['id'],))
+                conn.commit()
+                return jsonify({'success': True, 'avatar_frame': None})
+            if sku not in _owned_skus(cur, user['id']):
+                return jsonify({'error': '还没有这个物品'}), 403
+            if sku.startswith('avatar_frame:'):
+                frame = sku.split(':', 1)[-1]
+                cur.execute("UPDATE users SET avatar_frame=%s WHERE id=%s", (frame, user['id']))
+                conn.commit()
+                return jsonify({'success': True, 'avatar_frame': frame})
+            if sku.startswith('theme:'):
+                return jsonify({'success': True, 'theme': sku.split(':', 1)[-1]})
+            return jsonify({'error': '这个物品不用佩戴'}), 400
+    finally:
+        conn.close()
+
+
+@bp.route('/api/mall/my-items', methods=['GET'])
+@require_login
+def mall_my_items(user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _reclaim_expired_storage(cur, user['id'])
+            conn.commit()
+            cur.execute(
+                """SELECT id, goods_id, sku, CAST(expires_at AS CHAR) AS expires_at,
+                          CAST(created_at AS CHAR) AS created_at
+                   FROM user_items WHERE user_id=%s
+                     AND (expires_at IS NULL OR expires_at > NOW())
+                   ORDER BY created_at DESC""", (user['id'],))
+            items = cur.fetchall()
+            cur.execute("SELECT avatar_frame, badge FROM users WHERE id=%s", (user['id'],))
+            me = cur.fetchone() or {}
+        names = {g['sku']: g['name'] for g in CATALOG}
+        for it in items:
+            it['name'] = names.get(it['sku'], it['sku'])
+            it['equipped'] = it['sku'] == f"avatar_frame:{me.get('avatar_frame')}"
+        return jsonify({'items': items, 'avatar_frame': me.get('avatar_frame'),
+                        'badge': me.get('badge')})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/mall/bills', methods=['GET'])
+@require_login
+def mall_bills(user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, delta, reason, CAST(created_at AS CHAR) AS created_at
+                   FROM point_logs WHERE user_id=%s
+                   ORDER BY created_at DESC, id DESC LIMIT 100""", (user['id'],))
+            rows = cur.fetchall()
+            balance = _balance(cur, user['id'])
+        for r in rows:
+            r['label'] = REASON_LABELS.get(r['reason'], r['reason'])
+        return jsonify({'balance': balance, 'bills': rows})
+    finally:
+        conn.close()
+
+
+EXCHANGE_REASONS = {
+    'exchange_ai_quota': ('ai_quota', 'AI 助手额度 ×5', 'bot', 1, '已到账'),
+    'exchange_badge': ('badge', '专属徽章·学霸', 'award', 3, '已佩戴'),
+    'exchange_pin': ('pin', '笔记置顶 24 小时', 'pin', 2, '已置顶 24 小时'),
+}
 
 
 @bp.route('/api/mall/exchanges', methods=['GET'])
@@ -72,15 +379,10 @@ def mall_exchanges(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            goods = _goods_from_db(cur)
-            by_type = {}
-            if goods:
-                for g in goods:
-                    by_type[g['type']] = g
             cur.execute(
                 """SELECT id, delta, reason, CAST(created_at AS CHAR) AS created_at
                    FROM point_logs
-                   WHERE user_id=%s AND reason IN ('exchange_ai_quota','exchange_badge','exchange_pin')
+                   WHERE user_id=%s AND reason IN ('exchange_ai_quota','exchange_badge','exchange_pin','mall_buy')
                    ORDER BY created_at DESC, id DESC LIMIT 50""",
                 (user['id'],))
             rows = cur.fetchall()
@@ -89,16 +391,9 @@ def mall_exchanges(user=None):
     out = []
     for r in rows:
         gtype, fb_name, fb_icon, fb_id, status = EXCHANGE_REASONS.get(
-            r['reason'], ('', r['reason'], '', 0, '已完成'))
-        g = by_type.get(gtype) if gtype else None
-        out.append({
-            'id': r['id'],
-            'goods_id': g['id'] if g else fb_id,
-            'goods_name': g['name'] if g else fb_name,
-            'goods_icon': g['icon'] if g else fb_icon,
-            'goods_type': gtype,
-            'cost': -r['delta'],
-            'status': status,
-            'created_at': r['created_at'],
-        })
+            r['reason'], ('', '商城购买', '', 0, '已完成'))
+        out.append({'id': r['id'], 'goods_id': fb_id, 'goods_name': fb_name,
+                    'goods_icon': fb_icon, 'goods_type': gtype,
+                    'cost': -r['delta'], 'status': status,
+                    'created_at': r['created_at']})
     return jsonify(out)
