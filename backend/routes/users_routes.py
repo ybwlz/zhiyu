@@ -16,7 +16,7 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    register_file, release_file, sha256_bytes,
                    storage_path_to_url)
 from auth import EMAIL_CODES, get_current_user, require_login
-from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT,
+from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT, mask_email,
                    author_levels, level_for_score)
 
 bp = Blueprint('users', __name__)
@@ -150,6 +150,10 @@ def user_profile(uid):
             if not (viewer and viewer['id'] == uid):
                 u.pop('total_notes', None)
                 u.pop('email', None)
+            else:
+                # 本人邮箱也只脱敏显示
+                u['email'] = mask_email(u.get('email'))
+                u['email_masked'] = u['email']
             # 主页被赞数（resources 切读：join resources 定归属）
             if use_resources():
                 cur.execute("""SELECT COUNT(*) AS c FROM note_likes l
