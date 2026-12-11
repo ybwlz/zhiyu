@@ -174,6 +174,7 @@ def init_db():
                 perm_draft TINYINT NOT NULL DEFAULT 0,
                 perm_publish TINYINT NOT NULL DEFAULT 0,
                 perm_pets_submit TINYINT NOT NULL DEFAULT 0,
+                perm_modify TINYINT NOT NULL DEFAULT 1,
                 audience VARCHAR(64) NOT NULL DEFAULT 'zhiyu-mcp',
                 expires_at DATETIME NULL,
                 revoked_at DATETIME NULL,
@@ -191,12 +192,18 @@ def init_db():
         for col, ddl in [("perm_read", "TINYINT NOT NULL DEFAULT 1"),
                          ("perm_draft", "TINYINT NOT NULL DEFAULT 0"),
                          ("perm_publish", "TINYINT NOT NULL DEFAULT 0"),
-                         ("perm_pets_submit", "TINYINT NOT NULL DEFAULT 0")]:
+                         ("perm_pets_submit", "TINYINT NOT NULL DEFAULT 0"),
+                         ("perm_modify", "TINYINT NOT NULL DEFAULT 0")]:
             try:
                 cur.execute(f"ALTER TABLE mcp_tokens ADD COLUMN {col} {ddl}")
                 if col == "perm_draft":
                     cur.execute("UPDATE mcp_tokens SET perm_draft=1 "
                                 "WHERE scopes LIKE '%notes:write%'")
+                if col == "perm_modify":
+                    # 存量接入保留原选择：旧 draft/publish 任一开才算可修改，
+                    # 不因新默认开而悄悄放大已发令牌的权限。
+                    cur.execute("UPDATE mcp_tokens SET perm_modify=1 "
+                                "WHERE perm_draft=1 OR perm_publish=1")
                 if col == "perm_read":
                     cur.execute("UPDATE mcp_tokens SET perm_read=0 "
                                 "WHERE scopes NOT LIKE '%notes:read%'")

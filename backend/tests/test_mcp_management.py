@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """MCP 管理面（2026-12-11）定向测试。
 
-覆盖：默认只读建草稿被拒、打开可建草稿开关后可建、改名、过期设置、
-一键撤销后 401、过期后 401、可发布开关默认关/打开后只能发自己草稿、
+覆盖：权限两档只读/可修改默认都开、关掉可修改后写工具被拒、改名、
+过期设置、一键撤销后 401、过期后 401、发布归可修改且只能发自己草稿、
 调用审计查得到且不含笔记全文、越权查别人接入/日志被拒。
 """
 import json
@@ -81,16 +81,17 @@ class TestMcpManagement(unittest.TestCase):
         result = r.get_json()['result']
         return result, json.loads(result['content'][0]['text'])
 
-    def test_default_readonly_then_enable_draft(self):
+    def test_default_modify_on_then_disable(self):
         c = self.create_client()
         self.assertEqual(c['permissions'],
-                         {'read': True, 'draft': False, 'publish': False,
-                          'pets_submit': False})
+                         {'read': True, 'modify': True, 'draft': True,
+                          'publish': True, 'pets_submit': False})
         self.assertTrue(c['token'].startswith('zhiyu_'))
-        # 默认只读：建草稿被拒
-        result, payload = self.tool_payload(
-            'create_note', {'title': 'x', 'content': 'y'}, c['token'])
-        self.assertTrue(result.get('isError'))
+        # 默认可修改：直接能建草稿
+        _, payload = self.tool_payload(
+            'create_note', {'title': self.tag + '默认可改', 'content': 'y'},
+            c['token'])
+        self.assertTrue(payload.get('draft_id'))
         # 列表里不回明文
         r = self.client.get('/api/mcp/clients', headers=self.auth())
         rows = r.get_json()['clients']
@@ -98,16 +99,18 @@ class TestMcpManagement(unittest.TestCase):
         self.assertNotIn('token', rows[0])
         self.assertEqual(rows[0]['status'], 'active')
         self.assertIn('created_at', rows[0])
-        # 打开可建草稿开关后可建
+        # 关掉可修改后写工具被拒、读工具照常
         r = self.client.patch(f"/api/mcp/clients/{c['id']}",
                               headers=self.auth(),
-                              json={'permissions': {'draft': True}})
+                              json={'permissions': {'modify': False}})
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
-        self.assertTrue(r.get_json()['client']['permissions']['draft'])
-        _, payload = self.tool_payload(
+        self.assertFalse(r.get_json()['client']['permissions']['modify'])
+        result, payload = self.tool_payload(
             'create_note', {'title': self.tag + '草稿', 'content': '正文'},
             c['token'])
-        self.assertTrue(payload.get('draft_id'))
+        self.assertTrue(result.get('isError'))
+        _, payload = self.tool_payload('list_folders', {}, c['token'])
+        self.assertIn('folders', payload)
         # 改名 + 过期
         r = self.client.patch(f"/api/mcp/clients/{c['id']}",
                               headers=self.auth(),
@@ -140,18 +143,19 @@ class TestMcpManagement(unittest.TestCase):
         self.assertEqual(by_id[c['id']]['status'], 'revoked')
         self.assertEqual(by_id[c2['id']]['status'], 'expired')
 
-    def test_publish_switch_default_off_and_own_draft_only(self):
-        c = self.create_client(permissions={'read': True, 'draft': True,
-                                            'publish': False})
+    def test_publish_in_modify_and_own_draft_only(self):
+        c = self.create_client()
         _, payload = self.tool_payload(
             'create_note', {'title': self.tag + '待发', 'content': '内容'},
             c['token'])
         draft_id = payload['draft_id']
+        self.client.patch(f"/api/mcp/clients/{c['id']}", headers=self.auth(),
+                          json={'permissions': {'modify': False}})
         result, payload = self.tool_payload(
             'publish_note', {'draft_id': draft_id}, c['token'])
-        self.assertTrue(result.get('isError'))  # 开关没开
+        self.assertTrue(result.get('isError'))  # 可修改关着
         self.client.patch(f"/api/mcp/clients/{c['id']}", headers=self.auth(),
-                          json={'permissions': {'publish': True}})
+                          json={'permissions': {'modify': True}})
         # 别人的草稿发不了
         conn = get_conn()
         try:
