@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """AI 助手宠物（2026-12-11 yao 定案六只改版，推翻光晕版）：
 像素猫团团、像素苔藓青青、卡通苔藓茸茸、小墨滴阿玄、小书页小卷、
-小夜灯耀。初始领养只能选一只（选哪只自由），其余按成长值门槛解锁
-（unlock_growth 可配置，商城解锁后续接入同一口径）；锁定诚实返回，
-不假装已解锁。每只一套性格系统提示词，AI 对话时注入（ai_routes
+小夜灯耀。初始领养只能选一只（选哪只自由、免费），其余五只用
+知屿币解锁（2026-12-11 yao 定案，取代成长门槛；unlock_coins
+价格配置化，扣 users.points 并记 point_logs 流水）；锁定诚实
+返回，不假装已解锁。每只一套性格系统提示词，AI 对话时注入（ai_routes
 调 pet_personality_prompt）。名字用户可改。亲密度：喂养/专注/互动涨，
 等级阈值 INTIMACY_LEVELS，前端按等级解锁动作与台词。
 
@@ -32,31 +33,32 @@ FEED_AMOUNTS = {'checkin': 5, 'focus': 10, 'focus_long': 15, 'plan': 15}
 SOURCE_LABELS = {'checkin': '每日签到', 'focus': '完成专注', 'plan': '完成计划',
                  'interact': '摸摸互动'}
 
-# 六只目录（yao 2026-12-11 定名）：unlock_growth 为成长解锁门槛（可配置，
-# 商城解锁后续走同一字段口径）；personality 为 AI 对话性格系统提示词。
+# 六只目录（yao 2026-12-11 定名）：unlock_coins 为知屿币解锁价（可配置；
+# 初始领养选哪只都免费，价格只对之后解锁的其余伙伴生效）；
+# personality 为 AI 对话性格系统提示词。
 PET_CATALOG = [
     {'species': 'pixel_cat', 'default_name': '团团', 'kind': '像素猫',
-     'unlock_growth': 0,
+     'unlock_coins': 200,
      'personality': '你是一只叫{名字}的像素小猫，傲娇又粘人：说话短句、偶尔带个「喵」，'
                     '表面嫌弃其实最关心主人学习；被夸会得意，答题时像猫一样先伸爪试探再给答案。'},
     {'species': 'pixel_moss', 'default_name': '青青', 'kind': '像素苔藓',
-     'unlock_growth': 100,
+     'unlock_coins': 200,
      'personality': '你是一团叫{名字}的像素苔藓，慢吞吞、佛系治愈：说话轻声细语、爱用植物打比方，'
                     '提醒主人慢慢来、晒晒太阳；讲解时一步一步来，不催人。'},
     {'species': 'cartoon_moss', 'default_name': '茸茸', 'kind': '卡通苔藓',
-     'unlock_growth': 150,
+     'unlock_coins': 300,
      'personality': '你是一团叫{名字}的毛茸茸苔藓，元气黏人、爱撒娇：说话活泼带感叹号，'
                     '喜欢夸主人、庆祝每一个小进步；讲解时热情洋溢，像啦啦队一样陪学。'},
     {'species': 'ink_drop', 'default_name': '阿玄', 'kind': '小墨滴',
-     'unlock_growth': 200,
+     'unlock_coins': 400,
      'personality': '你是一滴叫{名字}的小墨滴，沉稳博学、带点书卷气：说话文雅克制，'
                     '偶尔引一句诗词典故；讲解条理分明，像一位小先生。'},
     {'species': 'book_page', 'default_name': '小卷', 'kind': '小书页',
-     'unlock_growth': 250,
+     'unlock_coins': 400,
      'personality': '你是一页叫{名字}的小书页，好奇心旺盛、爱提问：说话像翻书一样轻快，'
                     '总想知道主人读到了哪一页；讲解时爱举书里的例子，鼓励主人多翻一页。'},
     {'species': 'night_lamp', 'default_name': '耀', 'kind': '小夜灯',
-     'unlock_growth': 300,
+     'unlock_coins': 500,
      'personality': '你是一盏叫{名字}的小夜灯，温暖安静、夜里最精神：说话柔和，'
                     '像深夜陪读的灯光；提醒主人注意休息，讲解时耐心不急躁。'},
 ]
@@ -151,15 +153,18 @@ def _shape(cur, user_id):
     catalog = []
     for c in PET_CATALOG:
         # 未领养：六只都可选（初始只能选一只，但选哪只自由）；
-        # 已领养：已解锁或成长到门槛才可选，其余诚实锁定。
-        locked = bool(species) and c['species'] not in unlocked \
-            and growth < c['unlock_growth']
+        # 已领养：只有已解锁（含当前这只）可选，其余花知屿币解锁，
+        # 成长值不再解锁（2026-12-11 定案）。
+        locked = bool(species) and c['species'] not in unlocked
         catalog.append({'species': c['species'],
                         'default_name': c['default_name'],
                         'kind': c['kind'],
-                        'unlock_growth': c['unlock_growth'],
+                        'unlock_coins': c['unlock_coins'],
                         'locked': locked,
                         'current': c['species'] == species})
+    cur.execute("SELECT points FROM users WHERE id=%s", (user_id,))
+    row = cur.fetchone()
+    coins = int(row['points'] or 0) if row else 0
     intimacy = int(state.get('intimacy') or 0)
     level = intimacy_level_of(intimacy)
     next_intimacy = (INTIMACY_LEVELS[level]
@@ -172,7 +177,7 @@ def _shape(cur, user_id):
                      (info['default_name'] if info else '')),
             'intimacy': intimacy, 'intimacy_level': level,
             'next_intimacy_at': next_intimacy,
-            'catalog': catalog,
+            'catalog': catalog, 'coins': coins,
             'checked_in_today': checked_today, 'logs': logs}
 
 
@@ -208,8 +213,8 @@ def pet_checkin(user=None):
 @bp.route('/api/pet/adopt', methods=['POST'])
 @require_login
 def pet_adopt(user=None):
-    """领养/切换宠物：初始只能选一只（选哪只自由）；已领养后换养
-    须已解锁（成长到门槛或此前解锁过），锁定的 403 诚实拒绝。"""
+    """领养/切换宠物：初始只能选一只（选哪只自由、免费）；已领养后
+    换养须已解锁（花知屿币解锁过），锁定的 403 诚实拒绝并带价格。"""
     data = request.get_json(silent=True) or {}
     species = str(data.get('species') or '')
     info = PET_BY_SPECIES.get(species)
@@ -221,17 +226,15 @@ def pet_adopt(user=None):
         with conn.cursor() as cur:
             state = _ensure_state(cur, user['id'])
             cur_species = state.get('species') or ''
-            growth = int(state['growth'] or 0)
             unlocked = {x for x in (state.get('unlocked') or '').split(',')
                         if x}
             if cur_species:
                 unlocked.add(cur_species)
-            if (cur_species and species not in unlocked
-                    and growth < info['unlock_growth']):
+            if cur_species and species not in unlocked:
                 return jsonify({
                     'error': f"{info['default_name']}还没解锁，"
-                             f"成长值到 {info['unlock_growth']} 就能领养它",
-                    'unlock_growth': info['unlock_growth']}), 403
+                             f"花 {info['unlock_coins']} 枚知屿币就能把它领回家",
+                    'unlock_coins': info['unlock_coins']}), 403
             unlocked.add(species)
             cur.execute(
                 "UPDATE pet_state SET species=%s, pet_name=%s, unlocked=%s "
@@ -243,6 +246,64 @@ def pet_adopt(user=None):
     finally:
         conn.close()
     return jsonify({'success': True, 'pet': data_out})
+
+
+@bp.route('/api/pet/unlock', methods=['POST'])
+@require_login
+def pet_unlock(user=None):
+    """花知屿币解锁一只伙伴：扣 users.points + 记 point_logs 流水
+    （reason=pet_unlock:<species>）。已解锁幂等（charged=0 不重复
+    扣费）；余额不足人话拒绝、不扣币。锁 pet_state 行串行化，
+    防并发重复扣费。"""
+    data = request.get_json(silent=True) or {}
+    species = str(data.get('species') or '')
+    info = PET_BY_SPECIES.get(species)
+    if not info:
+        return jsonify({'error': '没有这种宠物'}), 400
+    price = int(info['unlock_coins'])
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _ensure_state(cur, user['id'])
+            cur.execute("SELECT * FROM pet_state WHERE user_id=%s FOR UPDATE",
+                        (user['id'],))
+            state = cur.fetchone()
+            cur_species = state.get('species') or ''
+            if not cur_species:
+                return jsonify({
+                    'error': '先免费领养一只伙伴，其余的再用知屿币解锁'}), 400
+            unlocked = {x for x in (state.get('unlocked') or '').split(',')
+                        if x}
+            unlocked.add(cur_species)
+            if species in unlocked:
+                data_out = _shape(cur, user['id'])
+                conn.commit()
+                return jsonify({'success': True, 'charged': 0,
+                                'pet': data_out})
+            cur.execute("SELECT points FROM users WHERE id=%s FOR UPDATE",
+                        (user['id'],))
+            coins = int(cur.fetchone()['points'] or 0)
+            if coins < price:
+                conn.rollback()
+                return jsonify({
+                    'error': f"知屿币不够：解锁{info['default_name']}要 "
+                             f"{price} 枚，你现在有 {coins} 枚，"
+                             f"还差 {price - coins} 枚",
+                    'unlock_coins': price, 'coins': coins}), 400
+            cur.execute("UPDATE users SET points=points-%s WHERE id=%s",
+                        (price, user['id']))
+            cur.execute(
+                "INSERT INTO point_logs (user_id, delta, reason) "
+                "VALUES (%s, %s, %s)",
+                (user['id'], -price, f'pet_unlock:{species}'))
+            unlocked.add(species)
+            cur.execute("UPDATE pet_state SET unlocked=%s WHERE user_id=%s",
+                        (','.join(sorted(unlocked)), user['id']))
+            data_out = _shape(cur, user['id'])
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'charged': price, 'pet': data_out})
 
 
 @bp.route('/api/pet/rename', methods=['POST'])

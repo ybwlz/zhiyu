@@ -114,7 +114,8 @@ if __name__ == '__main__':
 
 
 class PetSixTest(unittest.TestCase):
-    """六只改版：领养只能先选一只、其余按成长解锁、改名、亲密度。"""
+    """六只改版：领养只能先选一只、其余用知屿币解锁（2026-12-11
+    yao 定案取代成长门槛）、改名、亲密度。"""
     @classmethod
     def setUpClass(cls):
         init_db()
@@ -144,7 +145,7 @@ class PetSixTest(unittest.TestCase):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                for t in ('pet_feed_log', 'pet_state', 'tokens'):
+                for t in ('pet_feed_log', 'pet_state', 'point_logs', 'tokens'):
                     cur.execute(f"DELETE FROM {t} WHERE user_id=%s", (cls.uid,))
                 cur.execute("DELETE FROM users WHERE id=%s", (cls.uid,))
             conn.commit()
@@ -210,7 +211,8 @@ class PetSixTest(unittest.TestCase):
         self.assertGreaterEqual(p['intimacy_level'], 1)
         self.assertIn('next_intimacy_at', p)
 
-    def test_04_unlock_by_growth_then_switch(self):
+    def test_04_growth_no_longer_unlocks(self):
+        # 成长门槛口径废弃：成长值再高，没花知屿币解锁的仍锁定。
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -220,9 +222,74 @@ class PetSixTest(unittest.TestCase):
         finally:
             conn.close()
         p = self.pet()
-        self.assertTrue(all(not c['locked'] for c in p['catalog']))
+        lamp = next(c for c in p['catalog'] if c['species'] == 'night_lamp')
+        self.assertTrue(lamp['locked'])
+        self.assertGreater(lamp['unlock_coins'], 0)
+        self.assertIn('coins', p)
         r = self.client.post('/api/pet/adopt', headers=self.headers,
                              json={'species': 'night_lamp'})
+        self.assertEqual(r.status_code, 403, r.data)
+        self.assertEqual(r.get_json()['unlock_coins'], lamp['unlock_coins'])
+        self.assertIn('知屿币', r.get_json()['error'])
+        self.assertEqual(self.pet()['species'], 'pixel_cat')
+
+    def test_05_unlock_with_coins(self):
+        price = next(c['unlock_coins'] for c in self.pet()['catalog']
+                     if c['species'] == 'night_lamp')
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE users SET points=%s WHERE id=%s",
+                            (price - 1, self.uid))
+            conn.commit()
+        finally:
+            conn.close()
+        # 余额不足：人话拒绝、不扣币、不解锁、不记流水
+        r = self.client.post('/api/pet/unlock', headers=self.headers,
+                             json={'species': 'night_lamp'})
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertIn('知屿币不够', r.get_json()['error'])
+        self.assertEqual(self.pet()['coins'], price - 1)
+        # 补足后解锁：真扣币、记流水、目录变已解锁
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE users SET points=%s WHERE id=%s",
+                            (price + 50, self.uid))
+            conn.commit()
+        finally:
+            conn.close()
+        r = self.client.post('/api/pet/unlock', headers=self.headers,
+                             json={'species': 'night_lamp'})
         self.assertEqual(r.status_code, 200, r.data)
-        self.assertEqual(r.get_json()['pet']['species'], 'night_lamp')
-        self.assertEqual(r.get_json()['pet']['name'], '耀')
+        self.assertEqual(r.get_json()['charged'], price)
+        p = r.get_json()['pet']
+        self.assertEqual(p['coins'], 50)
+        lamp = next(c for c in p['catalog'] if c['species'] == 'night_lamp')
+        self.assertFalse(lamp['locked'])
+        # 重复解锁幂等：不重复扣费
+        r2 = self.client.post('/api/pet/unlock', headers=self.headers,
+                              json={'species': 'night_lamp'})
+        self.assertEqual(r2.status_code, 200, r2.data)
+        self.assertEqual(r2.get_json()['charged'], 0)
+        self.assertEqual(self.pet()['coins'], 50)
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT delta, reason FROM point_logs WHERE user_id=%s "
+                    "AND reason LIKE 'pet_unlock%%'", (self.uid,))
+                rows = cur.fetchall()
+        finally:
+            conn.close()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['delta'], -price)
+        self.assertEqual(rows[0]['reason'], 'pet_unlock:night_lamp')
+        # 解锁后可切换；不存在的种类 400
+        r3 = self.client.post('/api/pet/adopt', headers=self.headers,
+                              json={'species': 'night_lamp'})
+        self.assertEqual(r3.status_code, 200, r3.data)
+        self.assertEqual(r3.get_json()['pet']['species'], 'night_lamp')
+        r4 = self.client.post('/api/pet/unlock', headers=self.headers,
+                              json={'species': 'dragon'})
+        self.assertEqual(r4.status_code, 400)
