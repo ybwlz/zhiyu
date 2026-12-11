@@ -153,6 +153,37 @@ class DraftBoxTests(_Base):
             (self.u1, '草稿标题'))
         self.assertEqual(rows, [])
 
+    def test_list_word_count_and_doc_drafts(self):
+        # 草稿箱做厚：列表带字数；改已发布笔记的草稿副本一并列出
+        # （标 doc_id），AI 草稿（base_version 空）不进草稿箱。
+        self._mk_draft(content='一二三四五')
+        doc_id = self._mk_public_doc()
+        r = self.client.put(f'/api/docs/{doc_id}/draft', json={
+            'content': '改了一半的正文', 'title': '改名草稿',
+            'base_version': 1}, headers=self._hdr(self.t1))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        ai_doc = self._mk_public_doc(title='AI 草稿的笔记')
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO doc_drafts (doc_id, content) VALUES (%s, %s)",
+                    (ai_doc, 'AI 写的草稿'))
+            conn.commit()
+        finally:
+            conn.close()
+        r = self.client.get('/api/drafts', headers=self._hdr(self.t1))
+        body = r.get_json()
+        self.assertEqual(body['drafts'][0]['word_count'], 5)
+        self.assertEqual(len(body['doc_drafts']), 1)
+        dd = body['doc_drafts'][0]
+        self.assertEqual(dd['doc_id'], doc_id)
+        self.assertEqual(dd['title'], '改名草稿')
+        self.assertEqual(dd['word_count'], 7)
+        # 他人看不到
+        r = self.client.get('/api/drafts', headers=self._hdr(self.t2))
+        self.assertEqual(r.get_json()['doc_drafts'], [])
+
     def test_create_empty_rejected(self):
         for payload in ({'title': '', 'content': ''},
                         {'title': '  ', 'content': ' \n '},
