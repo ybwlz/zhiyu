@@ -5,8 +5,8 @@
 - 一期只做每用户 API token，不上 OAuth 2.1；token 自带 scopes，默认只给读权限。
 - 库里只存 token 的 SHA256，`token_prefix`（明文前 12 位）仅供展示与日志定位；
   明文只在创建时返回一次。日志里只记前 8 位。
-- 写操作本期不开放：`notes:write` scope 发不出来；确认机制的表与接口已留好
-  （mcp_confirmations + create_confirmation），等写工具上线时再接。
+- 写只开 create_note 落私有草稿箱（2026-12-11）：`notes:write` 须显式申请、
+  默认不发；改/删/发布仍不开，确认机制（mcp_confirmations）留给将来的高危写。
 """
 import hashlib
 import hmac
@@ -15,9 +15,10 @@ import time
 from collections import deque
 
 TOKEN_PREFIX = 'zhiyu_'
-# 本期可发的 scope：只读。notes:write 在路由层直接拒绝（写工具未上线）。
+# 可发的 scope：默认只读（SCOPES_READ），notes:write 须显式申请。
 SCOPES_READ = ('notes:read', 'folders:read')
-SCOPES_ALL = ('notes:read', 'folders:read', 'notes:write')
+SCOPES_ALL = ('notes:read', 'folders:read', 'notes:write', 'notes:publish')
+AUDIT_RETENTION_DAYS = 90
 DEFAULT_SCOPES = 'notes:read,folders:read'
 AUDIENCE = 'zhiyu-mcp'  # 预留：二期 OAuth 2.1 时绑定 audience，防 token 透传
 
@@ -39,10 +40,40 @@ def normalize_scopes(scopes):
     return [s for s in SCOPES_ALL if s in set(parts)]
 
 
-def issue_mcp_token(conn, user_id, name, scopes=None, expires_days=None):
+def permissions_from_scopes(scopes):
+    s = set(normalize_scopes(scopes))
+    return {'read': 'notes:read' in s, 'draft': 'notes:write' in s,
+            'publish': 'notes:publish' in s}
+
+
+def scopes_from_permissions(perms):
+    out = []
+    if perms.get('read'):
+        out += ['notes:read', 'folders:read']
+    if perms.get('draft'):
+        out.append('notes:write')
+    if perms.get('publish'):
+        out.append('notes:publish')
+    return out
+
+
+def normalize_permissions(perms, fallback_scopes=None):
+    """逐项开关：只读默认开、可建草稿/可发布默认关。perms 为 dict 时以它为准。"""
+    if isinstance(perms, dict):
+        return {'read': bool(perms.get('read', True)),
+                'draft': bool(perms.get('draft', False)),
+                'publish': bool(perms.get('publish', False))}
+    if fallback_scopes:
+        return permissions_from_scopes(fallback_scopes)
+    return {'read': True, 'draft': False, 'publish': False}
+
+
+def issue_mcp_token(conn, user_id, name, scopes=None, expires_days=None,
+                    permissions=None):
     """发一个 token。返回 dict（含明文 token，调用方只在创建响应里展示一次）。"""
     from datetime import datetime, timedelta
-    scopes = normalize_scopes(scopes) or list(SCOPES_READ)
+    perms = normalize_permissions(permissions, scopes)
+    scopes = scopes_from_permissions(perms)
     plaintext = new_token_plaintext()
     expires_at = None
     if expires_days:
@@ -50,15 +81,18 @@ def issue_mcp_token(conn, user_id, name, scopes=None, expires_days=None):
     with conn.cursor() as cur:
         cur.execute(
             """INSERT INTO mcp_tokens
-               (user_id, name, token_hash, token_prefix, scopes, audience, expires_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+               (user_id, name, token_hash, token_prefix, scopes,
+                perm_read, perm_draft, perm_publish, audience, expires_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (user_id, (name or '默认')[:64], hash_token(plaintext), plaintext[:12],
-             ','.join(scopes), AUDIENCE, expires_at))
+             ','.join(scopes), int(perms['read']), int(perms['draft']),
+             int(perms['publish']), AUDIENCE, expires_at))
         token_id = cur.lastrowid
     conn.commit()
     return {
         'id': token_id, 'token': plaintext, 'name': (name or '默认')[:64],
-        'scopes': scopes, 'token_prefix': plaintext[:12],
+        'scopes': scopes, 'permissions': perms,
+        'token_prefix': plaintext[:12],
         'expires_at': expires_at.isoformat() if expires_at else None,
     }
 
@@ -73,9 +107,10 @@ def verify_mcp_token(conn, plaintext):
     computed = hash_token(plaintext)
     with conn.cursor() as cur:
         cur.execute(
-            """SELECT t.id AS token_id, t.user_id, t.scopes, t.token_prefix,
+            """SELECT t.id AS token_id, t.user_id, t.name, t.scopes, t.token_prefix,
+                      t.perm_read, t.perm_draft, t.perm_publish,
                       t.token_hash, t.expires_at, t.revoked_at,
-                      u.username, u.role, u.nickname
+                      u.username, u.role, u.nickname, u.banned, u.cancelled_at
                FROM mcp_tokens t JOIN users u ON u.id = t.user_id
                WHERE t.token_hash = %s""",
             (computed,))
@@ -87,6 +122,10 @@ def verify_mcp_token(conn, plaintext):
         return None
     if row.get('revoked_at') is not None:
         return None
+    # 与登录 token 同口径：封禁/已注销账号的 MCP token 一律失效
+    # （此前只查吊销/过期，封禁后旧 token 还能读写）。
+    if row.get('banned') or row.get('cancelled_at') is not None:
+        return None
     exp = row.get('expires_at')
     if exp is not None:
         from datetime import datetime
@@ -97,10 +136,16 @@ def verify_mcp_token(conn, plaintext):
                 return None
         if exp <= datetime.now():
             return None
+    # 权限以逐项开关为准（用户在管理页关掉后立刻生效），scopes 串只是同步副本
+    perms = {'read': bool(row.get('perm_read')),
+             'draft': bool(row.get('perm_draft')),
+             'publish': bool(row.get('perm_publish'))}
     return {
         'user': {'id': row['user_id'], 'username': row['username'],
                  'role': row['role'], 'nickname': row['nickname']},
-        'token': {'id': row['token_id'], 'scopes': row['scopes'],
+        'token': {'id': row['token_id'], 'name': row.get('name') or '',
+                  'scopes': ','.join(scopes_from_permissions(perms)),
+                  'permissions': perms,
                   'token_prefix': row['token_prefix']},
     }
 
@@ -131,7 +176,7 @@ def revoke_mcp_token(conn, token_id, user_id):
     return hit
 
 
-# ── 写操作确认机制（接口已留好，本期无任何写工具调用它） ──────────────
+# ── 写操作确认机制（接口已留好，改/删/发布类写工具上线时再接） ──────
 def create_confirmation(conn, token_id, action, payload):
     """建一条待确认记录（写/删/分享操作上线后，工具先建记录、等用户在站内点确认才执行）。"""
     import json
@@ -151,6 +196,52 @@ def get_confirmation(conn, cid):
             "SELECT id, token_id, action, payload, status, created_at, decided_at "
             "FROM mcp_confirmations WHERE id = %s", (cid,))
         return cur.fetchone()
+
+
+def summarize_args(args):
+    """参数摘要：只记键名与长度/编号，绝不记标题、正文、搜索词等原文。"""
+    if not isinstance(args, dict) or not args:
+        return ''
+    parts = []
+    for k in sorted(args)[:8]:
+        v = args[k]
+        if k in ('folder_id', 'draft_id', 'limit') and isinstance(v, int):
+            parts.append(f'{k}={v}')
+        elif k == 'scope' and v in ('mixed', 'mine', 'public'):
+            parts.append(f'scope={v}')
+        elif isinstance(v, str):
+            parts.append(f'{k}_len={len(v)}')
+        elif isinstance(v, list):
+            parts.append(f'{k}_n={len(v)}')
+        else:
+            parts.append(f'{k}=?')
+    return ','.join(parts)[:255]
+
+
+def record_audit(conn, user_id, token_id, client_name, tool_name,
+                 success, duration_ms, args=None, error=''):
+    """调用审计落库（best-effort）。保留 90 天，写入时顺手清过期行。"""
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO mcp_audit_logs
+                   (user_id, token_id, client_name, tool_name, success,
+                    duration_ms, args_summary, error_summary)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (user_id, token_id, (client_name or '')[:64],
+                 (tool_name or '')[:64], int(bool(success)),
+                 int(duration_ms or 0), summarize_args(args),
+                 str(error or '')[:255]))
+            cur.execute(
+                "DELETE FROM mcp_audit_logs WHERE user_id=%s "
+                "AND created_at < NOW() - INTERVAL %s DAY",
+                (user_id, AUDIT_RETENTION_DAYS))
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
 
 
 class TokenRateLimiter:
