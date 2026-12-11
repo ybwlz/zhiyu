@@ -18,6 +18,7 @@ from resource_sync import sync_doc
 from resource_write import use_resources_write, insert_resource
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
+from signed_uploads import rewrite_content, sign_doc_row, sign_url, strip_signatures
 from utils import (IMG_RE, DOC_SELECT, RES_DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
                    gen_public_id, check_sensitive, ai_moderate, grant_points, daily_points, bump_doc_count,
                    author_levels)
@@ -167,6 +168,8 @@ def list_docs():
                         rows = [r for r in rows if tag_filter in r.get('tags', [])]
                     else:
                         _attach_tags(cur, rows)
+                    for r in rows:
+                        sign_doc_row(r)
                     if paging:
                         total = len(rows)
                         rows = rows[(page - 1) * limit: page * limit]
@@ -219,6 +222,9 @@ def list_docs():
                         r['faved_by_me'] = r['id'] in faved_set
                 # 每篇挂标签（批量一次查询，不 N+1；登录与否都挂）
                 _attach_tags(cur, rows)
+                # 私有笔记的封面/预览图/正文图片换签名 URL（公开原样）
+                for r in rows:
+                    sign_doc_row(r)
         finally:
             conn.close()
         resp = jsonify(rows)
@@ -241,6 +247,7 @@ def get_doc_by_key(key: str):
         if err:
             return err
         _attach_tags_single(row)
+        sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
         print('[ERROR]', e)
@@ -253,6 +260,7 @@ def get_doc_by_slug(slug: str):
         if err:
             return err
         _attach_tags_single(row)
+        sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
         print('[ERROR]', e)
@@ -265,6 +273,7 @@ def get_doc(doc_id: int):
         if err:
             return err
         _attach_tags_single(row)
+        sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
         print('[ERROR]', e)
@@ -388,10 +397,10 @@ def create_doc(user=None):
                 fmt = ext or 'file'
                 content_val = f'这是一篇 {ext.upper() if ext else "附件"} 笔记。\n\n> 附件已保存，可在预览中打开或下载。'
         elif request.is_json and request.json.get('content'):
-            content_val = request.json.get('content')
+            content_val = strip_signatures(request.json.get('content'))
             fmt = (request.json.get('format') or 'md')[:16]
             if request.json.get('attachment'):
-                attachment = request.json.get('attachment')[:255]
+                attachment = strip_signatures(request.json.get('attachment'))[:255]
         # ── 公开笔记内容审核（敏感词秒拦 → AI 二审；AI 不可用先上架+待审） ──
         audit_status = ''
         if visibility == 'public' and content_val:
@@ -593,8 +602,8 @@ def update_doc(doc_id: int, user=None):
         data = request.get_json(silent=True) or {}
         type_val = data.get('type')
         title_val = data.get('title')
-        content_val = data.get('content')
-        cover_val = data.get('cover')
+        content_val = strip_signatures(data.get('content'))
+        cover_val = strip_signatures(data.get('cover')) if isinstance(data.get('cover'), str) else data.get('cover')
         if type_val is None or title_val is None or content_val is None:
             return jsonify({'error': 'bad_request'}), 400
         visibility = data.get('visibility')
@@ -772,10 +781,10 @@ def get_doc_draft(doc_id: int, user=None):
     finally:
         conn.close()
     return jsonify({
-        'draft': r['content'] if r else None,
+        'draft': rewrite_content(r['content']) if r and r['content'] else (r['content'] if r else None),
         'title': r['title'] if r else None,
         'base_version': r['base_version'] if r else None,
-        'cover': r['cover'] if r else None,
+        'cover': sign_url(r['cover']) if r and r['cover'] else (r['cover'] if r else None),
     })
 
 
@@ -804,10 +813,10 @@ def put_doc_draft(doc_id: int, user=None):
                 "INSERT INTO doc_drafts (doc_id, content, title, base_version) VALUES (%s, %s, %s, %s) "
                 "ON DUPLICATE KEY UPDATE content=VALUES(content), title=VALUES(title), "
                 "base_version=COALESCE(base_version, VALUES(base_version))",
-                (doc_id, data.get('content'), (data.get('title') or None), base_version))
+                (doc_id, strip_signatures(data.get('content')), (data.get('title') or None), base_version))
             if 'cover' in data:
                 # cover 原样存（''=草稿里清掉了封面，与 NULL=没动过封面区分）
-                cover_val = data.get('cover')
+                cover_val = strip_signatures(data.get('cover')) if isinstance(data.get('cover'), str) else data.get('cover')
                 cur.execute("UPDATE doc_drafts SET cover=%s WHERE doc_id=%s",
                             (cover_val if isinstance(cover_val, str) else None, doc_id))
         conn.commit()
@@ -931,7 +940,7 @@ def upload_note_image(user=None):
                               dup['storage_path'])
                 conn.commit()
                 return jsonify({'success': True,
-                                'url': storage_path_to_url(dup['storage_path'])})
+                                'url': sign_url(storage_path_to_url(dup['storage_path']))})
             over = check_quota(cur, user['id'], len(data))
             if over:
                 return quota_exceeded_response(*over)
@@ -946,4 +955,4 @@ def upload_note_image(user=None):
         conn.commit()
     finally:
         conn.close()
-    return jsonify({'success': True, 'url': f'/uploads/images/{fname}'})
+    return jsonify({'success': True, 'url': sign_url(f'/uploads/images/{fname}')})

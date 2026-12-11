@@ -64,33 +64,33 @@ class TestChatFileMagic(unittest.TestCase):
         """yao 的原案：.png 文件名 + JPEG 内容 → 存成 .jpg，不报错。"""
         meta, err = self._save('screenshot.png', JPG)
         self.assertIsNone(err)
-        self.assertTrue(meta['url'].endswith('.jpg'), meta['url'])
+        self.assertTrue(meta['url'].split('?')[0].endswith('.jpg'), meta['url'])
         self.assertEqual(meta['name'], 'screenshot.png')
         self.assertTrue(os.path.exists(
-            os.path.join(self.tmp, 'chat', meta['url'].rsplit('/', 1)[-1])))
+            os.path.join(self.tmp, 'chat', meta['url'].split('?')[0].rsplit('/', 1)[-1])))
 
     def test_real_png_stays_png(self):
         meta, err = self._save('a.png', PNG)
         self.assertIsNone(err)
-        self.assertTrue(meta['url'].endswith('.png'))
+        self.assertTrue(meta['url'].split('?')[0].endswith('.png'))
 
     def test_real_jpg_stays_jpg(self):
         meta, err = self._save('b.jpg', JPG)
         self.assertIsNone(err)
-        self.assertTrue(meta['url'].endswith('.jpg'))
+        self.assertTrue(meta['url'].split('?')[0].endswith('.jpg'))
 
     def test_jpg_name_png_content_saves_as_png(self):
         meta, err = self._save('c.jpg', PNG)
         self.assertIsNone(err)
-        self.assertTrue(meta['url'].endswith('.png'))
+        self.assertTrue(meta['url'].split('?')[0].endswith('.png'))
 
     def test_gif_and_webp_detected(self):
         meta, err = self._save('d.png', GIF)
         self.assertIsNone(err)
-        self.assertTrue(meta['url'].endswith('.gif'))
+        self.assertTrue(meta['url'].split('?')[0].endswith('.gif'))
         meta, err = self._save('e.jpg', WEBP)
         self.assertIsNone(err)
-        self.assertTrue(meta['url'].endswith('.webp'))
+        self.assertTrue(meta['url'].split('?')[0].endswith('.webp'))
 
     def test_garbage_content_still_rejected(self):
         """内容完全不认、确实损坏时，才报那句错。"""
@@ -108,10 +108,10 @@ class TestChatFileMagic(unittest.TestCase):
         """非图片走老路：PDF/ZIP 魔数对上就过，对不上就拒。"""
         meta, err = self._save('h.pdf', PDF)
         self.assertIsNone(err)
-        self.assertTrue(meta['url'].endswith('.pdf'))
+        self.assertTrue(meta['url'].split('?')[0].endswith('.pdf'))
         meta, err = self._save('i.docx', ZIP)
         self.assertIsNone(err)
-        self.assertTrue(meta['url'].endswith('.docx'))
+        self.assertTrue(meta['url'].split('?')[0].endswith('.docx'))
         meta, err = self._save('j.pdf', GARBAGE)
         self.assertIsNone(meta)
         self.assertEqual(err, '文件损坏或不是真正的 pdf 文件')

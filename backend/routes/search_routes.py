@@ -8,6 +8,7 @@ from db import get_conn
 from auth import get_current_user
 from search import run_search, MAX_Q_LEN, DEFAULT_LIMIT, MAX_LIMIT
 from routes.series_routes import search_series
+from signed_uploads import sign_doc_row
 
 bp = Blueprint('search', __name__)
 
@@ -50,6 +51,8 @@ def search_notes():
                     print('[search series]', e)
         finally:
             conn.close()
+        for r in rows:
+            sign_doc_row(r)
         return jsonify({'results': rows, 'series_results': series_results,
                         'total': total, 'engine': engine, 'terms': terms})
     except Exception as e:

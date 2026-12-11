@@ -19,6 +19,7 @@ from resource_sync import sync_doc
 from resource_write import use_resources_write, insert_resource
 from auth import require_login
 from utils import make_slug, ensure_unique_slug, gen_public_id
+from signed_uploads import rewrite_content, sign_url, strip_signatures
 
 bp = Blueprint('drafts', __name__)
 
@@ -40,7 +41,7 @@ def _draft_row_json(row, full=False):
         'title': row['title'] or '',
         'type': row['type'] or '笔记',
         'folder_id': row['folder_id'],
-        'cover': row['cover'] or '',
+        'cover': sign_url(row['cover']) if row['cover'] else '',
         'updated_at': row['updated_at'].strftime('%Y-%m-%d %H:%M:%S')
         if row.get('updated_at') else '',
         'created_at': row['created_at'].strftime('%Y-%m-%d %H:%M:%S')
@@ -48,7 +49,7 @@ def _draft_row_json(row, full=False):
     }
     content = row['content'] or ''
     if full:
-        out['content'] = content
+        out['content'] = rewrite_content(content)
         try:
             out['tags'] = json.loads(row['tags']) if row.get('tags') else []
         except Exception:
@@ -69,7 +70,7 @@ def _fetch_own(cur, draft_id, user_id):
 def create_draft(user=None):
     data = request.get_json(silent=True) or {}
     title = (data.get('title') or '')[:255]
-    content = data.get('content') or ''
+    content = strip_signatures(data.get('content') or '')
     if _is_empty(title, content):
         return jsonify({'error': 'empty_draft'}), 400
     type_val = (data.get('type') or '笔记').strip() or '笔记'
@@ -90,7 +91,7 @@ def create_draft(user=None):
                 "INSERT INTO note_drafts (user_id, title, content, type, folder_id, cover, tags) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s)",
                 (user['id'], title, content, type_val, folder_id,
-                 (data.get('cover') or None),
+                 (strip_signatures(data.get('cover')) or None),
                  json.dumps(tags, ensure_ascii=False) if isinstance(tags, list) else None))
             draft_id = cur.lastrowid
             row = _fetch_own(cur, draft_id, user['id'])
@@ -143,7 +144,7 @@ def update_draft(draft_id: int, user=None):
                 return jsonify({'error': 'not_found'}), 404
             title = (data['title'][:255] if 'title' in data
                      else (row['title'] or ''))
-            content = data['content'] if 'content' in data else (row['content'] or '')
+            content = strip_signatures(data['content']) if 'content' in data else (row['content'] or '')
             # 全删空 = 空草稿：直接删行，不留痕（定案兜底）
             if _is_empty(title, content):
                 cur.execute("DELETE FROM note_drafts WHERE id=%s", (draft_id,))
@@ -161,7 +162,7 @@ def update_draft(draft_id: int, user=None):
                     err = _check_folder(cur, folder_id, user['id'])
                     if err:
                         return jsonify({'error': err}), 400
-            cover = data['cover'] if 'cover' in data else row['cover']
+            cover = (strip_signatures(data['cover']) if isinstance(data['cover'], str) else data['cover']) if 'cover' in data else row['cover']
             tags = row['tags']
             if isinstance(data.get('tags'), list):
                 tags = json.dumps(data['tags'], ensure_ascii=False)

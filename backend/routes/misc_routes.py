@@ -9,6 +9,7 @@ from resource_read import use_resources
 from resource_write import use_resources_write
 from auth import require_login
 from utils import DOC_SELECT, RES_DOC_SELECT, grant_points
+from signed_uploads import sign_doc_row
 
 bp = Blueprint('misc', __name__)
 
@@ -34,6 +35,7 @@ def reading_list(user=None):
             rows = cur.fetchall()
             for r in rows:
                 r['in_room'] = True
+                sign_doc_row(r)
             _annotate_series(cur, rows)
     finally:
         conn.close()
