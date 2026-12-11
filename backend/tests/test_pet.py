@@ -111,3 +111,118 @@ class PetTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PetSixTest(unittest.TestCase):
+    """六只改版：领养只能先选一只、其余按成长解锁、改名、亲密度。"""
+    @classmethod
+    def setUpClass(cls):
+        init_db()
+        cls.client = app.test_client()
+        suffix = secrets.token_hex(4)
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO users (username, password_hash, nickname, "
+                    "email, email_verified, public_id) VALUES (%s,%s,%s,%s,1,%s)",
+                    (f'pet6-{suffix}', generate_password_hash('x'),
+                     f'六只{suffix}', f'pet6-{suffix}@example.com',
+                     secrets.token_hex(8)))
+                cls.uid = cur.lastrowid
+                tok = secrets.token_hex(24)
+                cur.execute(
+                    "INSERT INTO tokens (token, user_id, expires_at) "
+                    "VALUES (%s,%s,NOW() + INTERVAL 7 DAY)", (tok, cls.uid))
+                cls.headers = {'Authorization': 'Bearer ' + tok}
+            conn.commit()
+        finally:
+            conn.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                for t in ('pet_feed_log', 'pet_state', 'tokens'):
+                    cur.execute(f"DELETE FROM {t} WHERE user_id=%s", (cls.uid,))
+                cur.execute("DELETE FROM users WHERE id=%s", (cls.uid,))
+            conn.commit()
+        finally:
+            conn.close()
+
+    def pet(self):
+        r = self.client.get('/api/pet', headers=self.headers)
+        self.assertEqual(r.status_code, 200, r.data)
+        return r.get_json()['pet']
+
+    def test_01_catalog_six_unadopted(self):
+        p = self.pet()
+        self.assertFalse(p['adopted'])
+        self.assertEqual(len(p['catalog']), 6)
+        names = {c['species']: c['default_name'] for c in p['catalog']}
+        self.assertEqual(names, {
+            'pixel_cat': '团团', 'pixel_moss': '青青', 'cartoon_moss': '茸茸',
+            'ink_drop': '阿玄', 'book_page': '小卷', 'night_lamp': '耀'})
+        # 未领养时六只都可选（初始只能选一只，但选哪只自由）
+        self.assertTrue(all(not c['locked'] for c in p['catalog']))
+
+    def test_02_adopt_one_then_others_locked(self):
+        r = self.client.post('/api/pet/adopt', headers=self.headers,
+                             json={'species': 'pixel_cat'})
+        self.assertEqual(r.status_code, 200, r.data)
+        p = r.get_json()['pet']
+        self.assertTrue(p['adopted'])
+        self.assertEqual(p['species'], 'pixel_cat')
+        self.assertEqual(p['name'], '团团')
+        locked = {c['species']: c['locked'] for c in p['catalog']}
+        self.assertFalse(locked['pixel_cat'])
+        self.assertTrue(locked['night_lamp'])
+        # 成长没到门槛，换养锁定的被拒（诚实锁定，不假装解锁）
+        r2 = self.client.post('/api/pet/adopt', headers=self.headers,
+                              json={'species': 'night_lamp'})
+        self.assertEqual(r2.status_code, 403, r2.data)
+        self.assertEqual(self.pet()['species'], 'pixel_cat')
+        # 不存在的种类 400
+        r3 = self.client.post('/api/pet/adopt', headers=self.headers,
+                              json={'species': 'dragon'})
+        self.assertEqual(r3.status_code, 400)
+
+    def test_03_rename_and_intimacy(self):
+        r = self.client.post('/api/pet/rename', headers=self.headers,
+                             json={'name': '团子'})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.get_json()['pet']['name'], '团子')
+        r = self.client.post('/api/pet/rename', headers=self.headers,
+                             json={'name': '  '})
+        self.assertEqual(r.status_code, 400)
+        before = self.pet()['intimacy']
+        r = self.client.post('/api/pet/interact', headers=self.headers,
+                             json={'kind': 'tap'})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertGreater(r.get_json()['pet']['intimacy'], before)
+        # 同一小时重复互动不刷亲密度
+        mid = self.pet()['intimacy']
+        self.client.post('/api/pet/interact', headers=self.headers,
+                         json={'kind': 'tap'})
+        self.assertEqual(self.pet()['intimacy'], mid)
+        p = self.pet()
+        self.assertGreaterEqual(p['intimacy_level'], 1)
+        self.assertIn('next_intimacy_at', p)
+
+    def test_04_unlock_by_growth_then_switch(self):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE pet_state SET growth=1000 WHERE user_id=%s",
+                            (self.uid,))
+            conn.commit()
+        finally:
+            conn.close()
+        p = self.pet()
+        self.assertTrue(all(not c['locked'] for c in p['catalog']))
+        r = self.client.post('/api/pet/adopt', headers=self.headers,
+                             json={'species': 'night_lamp'})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.get_json()['pet']['species'], 'night_lamp')
+        self.assertEqual(r.get_json()['pet']['name'], '耀')

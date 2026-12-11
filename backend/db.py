@@ -278,19 +278,34 @@ def init_db():
                 INDEX idx_fs_plan (plan_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
-        # AI 助手宠物（2026-12-11 提前做）：抽象光晕陪伴体，后端只存
-        # 成长值与喂养流水，不碰核心数据。outfit 是商城装扮预留字段。
+        # AI 助手宠物（2026-12-11 六只改版）：后端只存种类/名字/成长/
+        # 亲密度/解锁与喂养流水，不碰核心数据。outfit 是商城装扮预留。
         # pet_feed_log 唯一键 (user_id, source, ref_key) 保证同一件事
         # 只喂一次（专注会话/计划/签到日期做 ref_key）。
         cur.execute("""
             CREATE TABLE IF NOT EXISTS pet_state (
                 user_id BIGINT PRIMARY KEY,
                 growth INT NOT NULL DEFAULT 0,
+                species VARCHAR(32) NOT NULL DEFAULT '',
+                pet_name VARCHAR(32) NOT NULL DEFAULT '',
+                intimacy INT NOT NULL DEFAULT 0,
+                unlocked VARCHAR(255) NOT NULL DEFAULT '',
                 outfit VARCHAR(64) NOT NULL DEFAULT '',
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 六只改版给已存在的 pet_state 补列（幂等，列在就跳过）。
+        for col, ddl in [
+            ("species", "VARCHAR(32) NOT NULL DEFAULT ''"),
+            ("pet_name", "VARCHAR(32) NOT NULL DEFAULT ''"),
+            ("intimacy", "INT NOT NULL DEFAULT 0"),
+            ("unlocked", "VARCHAR(255) NOT NULL DEFAULT ''"),
+        ]:
+            try:
+                cur.execute(f"ALTER TABLE pet_state ADD COLUMN {col} {ddl}")
+            except Exception:
+                pass
         cur.execute("""
             CREATE TABLE IF NOT EXISTS pet_feed_log (
                 id BIGINT PRIMARY KEY AUTO_INCREMENT,
