@@ -722,6 +722,18 @@ def init_db():
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             KEY idx_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 文件夹与合集打通（2026-12-11，yao 质疑文件夹为何不能直接当合集）：
+        # note_series.source_folder_id 记住合集来自哪个文件夹（NULL=手动建/
+        # 整套上传）。文件夹仍是私人整理、合集仍是公开成书，只加来源关联，
+        # 不合并两张表。加列幂等包 try，迁移文件同步一份。
+        try:
+            cur.execute("ALTER TABLE note_series ADD COLUMN source_folder_id BIGINT NULL")
+        except Exception:
+            pass
+        try:
+            cur.execute("CREATE INDEX idx_series_source_folder ON note_series (source_folder_id)")
+        except Exception:
+            pass
         cur.execute("""CREATE TABLE IF NOT EXISTS note_series_items (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             series_id BIGINT NOT NULL,

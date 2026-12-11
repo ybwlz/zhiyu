@@ -51,16 +51,25 @@ def _descendant_ids(cur, user_id, fid):
     return seen
 
 
-def _build_tree(rows, doc_counts):
-    """把平铺的行组装成嵌套树；每节点附直接子笔记数 doc_count。"""
+def _build_tree(rows, doc_counts, linked=None):
+    """把平铺的行组装成嵌套树；每节点附直接子笔记数 doc_count。
+    linked = {folder_id: {series_id, series_title, series_cover,
+    pending_sync_count}}：文件夹已发布/认领为合集时的关联信息
+    （2026-12-11 文件夹与合集打通），没关联的节点三字段为 null。"""
+    linked = linked or {}
     nodes = {}
     for r in rows:
+        info = linked.get(r['id']) or {}
         nodes[r['id']] = {
             'id': r['id'],
             'parent_id': r['parent_id'],
             'name': r['name'],
             'sort_order': r['sort_order'],
             'doc_count': doc_counts.get(r['id'], 0),
+            'series_id': info.get('series_id'),
+            'series_title': info.get('series_title'),
+            'series_cover': info.get('series_cover'),
+            'pending_sync_count': info.get('pending_sync_count', 0),
             'created_at': r['created_at'],
             'updated_at': r['updated_at'],
             'children': [],
@@ -95,9 +104,48 @@ def list_folders(user=None):
                     cur.execute("SELECT folder_id, COUNT(*) AS c FROM docs "
                                 "WHERE user_id=%s AND folder_id IS NOT NULL GROUP BY folder_id", (user['id'],))
                 doc_counts = {r['folder_id']: r['c'] for r in cur.fetchall()}
+                # 已发布/认领为合集的文件夹：带合集 id/名/封面 + 待同步
+                # 篇数（文件夹公开笔记还没进合集的），前端据此显示
+                # 「已发布为合集 / 同步 N 篇」入口。老库还没 source_folder_id
+                # 列时静默跳过，文件夹树照常返回。
+                linked = {}
+                try:
+                    cur.execute(
+                        "SELECT s.id AS series_id, s.title AS series_title, "
+                        "s.cover AS series_cover, s.source_folder_id "
+                        "FROM note_series s WHERE s.user_id=%s "
+                        "AND s.source_folder_id IS NOT NULL", (user['id'],))
+                    for r in cur.fetchall():
+                        linked[r['source_folder_id']] = {
+                            'series_id': r['series_id'],
+                            'series_title': r['series_title'],
+                            'series_cover': r['series_cover'],
+                            'pending_sync_count': 0,
+                        }
+                    for fid, info in linked.items():
+                        if use_resources():
+                            cur.execute(
+                                "SELECT COUNT(*) AS c FROM resources r "
+                                "WHERE r.user_id=%s AND r.folder_id=%s "
+                                "AND r.visibility='public' "
+                                "AND r.deleted_at IS NULL AND r.id NOT IN "
+                                "(SELECT doc_id FROM note_series_items "
+                                "WHERE series_id=%s)",
+                                (user['id'], fid, info['series_id']))
+                        else:
+                            cur.execute(
+                                "SELECT COUNT(*) AS c FROM docs d "
+                                "WHERE d.user_id=%s AND d.folder_id=%s "
+                                "AND d.visibility='public' AND d.id NOT IN "
+                                "(SELECT doc_id FROM note_series_items "
+                                "WHERE series_id=%s)",
+                                (user['id'], fid, info['series_id']))
+                        info['pending_sync_count'] = cur.fetchone()['c']
+                except Exception:
+                    linked = {}
         finally:
             conn.close()
-        return jsonify(_build_tree(rows, doc_counts))
+        return jsonify(_build_tree(rows, doc_counts, linked))
     except Exception as e:
         print('[ERROR]', e)
         return jsonify({'error': 'server_error'}), 500
