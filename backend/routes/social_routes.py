@@ -6,6 +6,7 @@ from db import get_conn
 from resource_read import use_resources
 from auth import get_current_user, require_login
 from utils import notify
+from privacy import can_view_follow_list
 
 bp = Blueprint('social', __name__)
 
@@ -212,6 +213,8 @@ def user_followers(uid):
     try:
         with conn.cursor() as cur:
             viewer = get_current_user()
+            if not can_view_follow_list(cur, viewer['id'] if viewer else None, uid):
+                return jsonify({'error': '对方已隐藏关注列表'}), 403
             cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.follower_id
                 WHERE f.followee_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))
@@ -233,6 +236,8 @@ def user_following(uid):
     try:
         with conn.cursor() as cur:
             viewer = get_current_user()
+            if not can_view_follow_list(cur, viewer['id'] if viewer else None, uid):
+                return jsonify({'error': '对方已隐藏关注列表'}), 403
             cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.followee_id
                 WHERE f.follower_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))
@@ -261,7 +266,7 @@ def users_recommended(user=None):
             cur.execute(f"""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id,
                 (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id=u.id) AS fans
                 FROM users u
-                WHERE u.id<>%s AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
+                WHERE u.id<>%s AND COALESCE(u.profile_visibility,'all')<>'only_me' AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
                 AND {exists_sql}
                 ORDER BY fans DESC, u.id DESC LIMIT 20""", (user['id'], user['id']))
             rows = cur.fetchall()

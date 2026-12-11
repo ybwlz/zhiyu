@@ -24,6 +24,7 @@ from db import get_conn
 from resource_read import use_resources
 from auth import require_login, get_current_user
 from shared import fetch_doc_visible
+from privacy import get_privacy
 
 bp = Blueprint('inks', __name__)
 
@@ -71,7 +72,7 @@ def note_inks_get(doc_id):
             if d.get('visibility') == 'public':
                 is_author = bool(user) and user['id'] == d['user_id']
                 is_admin = bool(user) and user.get('role') == 'admin'
-                if d.get('hide_annotations') and not is_author and not is_admin:
+                if (d.get('hide_annotations') or not get_privacy(cur, d['user_id'])['annotation_default_public']) and not is_author and not is_admin:
                     # 防线 2：公开时隐藏墨迹（作者本人与管理员不受影响）
                     rows = []
                 else:

@@ -13,6 +13,7 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
 from auth import require_login, get_current_user
 from utils import check_sensitive
 from shared import fetch_doc_visible
+from privacy import get_privacy
 
 bp = Blueprint('annotations', __name__)
 
@@ -70,7 +71,7 @@ def note_annotations_get(doc_id):
                 return jsonify({'error': 'not_found'}), 404
             is_author = bool(user) and user['id'] == d['user_id']
             if d.get('visibility') == 'public':
-                if not is_author and d.get('hide_annotations'):
+                if not is_author and (d.get('hide_annotations') or not get_privacy(cur, d['user_id'])['annotation_default_public']):
                     # 防线 2：公开时隐藏批注（作者本人不受影响）
                     rows = []
                 else:

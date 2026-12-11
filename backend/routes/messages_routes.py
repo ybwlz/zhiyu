@@ -18,6 +18,7 @@ from quota import (check_quota, find_file_by_sha256, quota_exceeded_response,
                    storage_path_to_url)
 from auth import require_login
 from utils import notify
+from privacy import can_message
 
 bp = Blueprint('messages', __name__)
 
@@ -264,9 +265,15 @@ def message_send(user=None):
                     to_id = r['id']
             if not to_id or to_id == user['id']:
                 return jsonify({'error': '参数错误'}), 400
-            cur.execute("SELECT id FROM users WHERE id=%s", (to_id,))
-            if not cur.fetchone():
+            cur.execute("SELECT id, username FROM users WHERE id=%s", (to_id,))
+            to_row = cur.fetchone()
+            if not to_row:
                 return jsonify({'error': '用户不存在'}), 404
+            # 消息权限（隐私开关）：AI 官方账号不受限，其余按对方设置拦截
+            if to_row.get('username') != 'ai':
+                ok, err = can_message(cur, user['id'], to_id)
+                if not ok:
+                    return jsonify({'error': err}), 403
             cur.execute("INSERT INTO messages (sender_id, receiver_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
                         (user['id'], to_id, content, kind, json.dumps(att, ensure_ascii=False) if att else None))
             msg_id = cur.lastrowid

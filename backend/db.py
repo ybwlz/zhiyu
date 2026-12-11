@@ -439,6 +439,12 @@ def init_db():
             ("cover", "VARCHAR(255) DEFAULT NULL"),
             ("likes_public", "TINYINT NOT NULL DEFAULT 1"),
             ("favorites_public", "TINYINT NOT NULL DEFAULT 1"),
+            # 隐私开关（2026-12-11）：消息权限/主页可见/关注列表/批注默认公开，
+            # 拦截逻辑在 privacy.py，迁移 20261211_privacy_switches.sql
+            ("msg_permission", "VARCHAR(16) NOT NULL DEFAULT 'all'"),
+            ("profile_visibility", "VARCHAR(16) NOT NULL DEFAULT 'all'"),
+            ("follow_list_public", "TINYINT NOT NULL DEFAULT 1"),
+            ("annotation_default_public", "TINYINT NOT NULL DEFAULT 1"),
             ("username_changed_at", "DATETIME DEFAULT NULL"),
             ("banned", "TINYINT NOT NULL DEFAULT 0"),
             ("admin_perms", "TEXT NULL"),

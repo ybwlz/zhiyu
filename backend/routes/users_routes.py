@@ -16,6 +16,8 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    register_file, release_file, sha256_bytes,
                    storage_path_to_url)
 from auth import EMAIL_CODES, get_current_user, require_login
+from privacy import (MSG_PERMISSIONS, PROFILE_VISIBILITIES,
+                     can_view_profile, get_privacy)
 from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT,
                    author_levels, level_for_score)
 
@@ -133,6 +135,27 @@ def user_profile(uid):
                     'friends_count': 0, 'following_count': 0, 'followers_count': 0,
                     'is_following': False, 'is_followed_by': False,
                 })
+            # 主页可见范围（隐私开关）：无权看的人只拿到名字/头像，
+            # 资料详情、计数、笔记入口一律不露，前端显示「主页已设为私密」
+            viewer0 = get_current_user()
+            if not can_view_profile(cur, viewer0['id'] if viewer0 else None, uid):
+                is_following = False
+                if viewer0:
+                    cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (viewer0['id'], uid))
+                    is_following = bool(cur.fetchone())
+                return jsonify({
+                    'id': u['id'], 'public_id': u['public_id'],
+                    'username': u['username'], 'nickname': u['nickname'],
+                    'avatar': u['avatar'], 'avatar_index': u['avatar_index'],
+                    'cover': None, 'bio': None, 'interests': None,
+                    'points': 0, 'read_seconds': 0, 'badge': None,
+                    'role': u['role'], 'public_notes': 0, 'received_likes': 0,
+                    'level': level_for_score(0),
+                    'friends_count': 0, 'following_count': 0,
+                    'followers_count': 0,
+                    'is_following': is_following, 'is_followed_by': False,
+                    'cancelled': False, 'profile_private': True,
+                })
             # 主页公开数（resources 切读：计数类）
             if use_resources():
                 cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND visibility='public'", (uid,))
@@ -194,6 +217,9 @@ def user_notes(uid):
             # 主页笔记（resources 切读：resources JOIN docs 过渡形态）
             if scope == 'mine' and not (viewer and viewer['id'] == uid):
                 return jsonify({'error': 'forbidden'}), 403
+            if scope != 'mine' and not can_view_profile(
+                    cur, viewer['id'] if viewer else None, uid):
+                return jsonify([])
             if use_resources():
                 if scope == 'mine':
                     cur.execute(RES_DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id WHERE r.user_id=%s AND r.deleted_at IS NULL ORDER BY r.updated_at DESC", (uid,))
@@ -218,6 +244,8 @@ def user_favorites(uid):
             cur.execute("SELECT favorites_public FROM users WHERE id=%s", (uid,))
             row = cur.fetchone()
             if row and not row['favorites_public'] and not (viewer and viewer['id'] == uid):
+                return jsonify([])
+            if not can_view_profile(cur, viewer['id'] if viewer else None, uid):
                 return jsonify([])
             # TA 收藏（resources 切读：resources JOIN docs 过渡形态）
             if use_resources():
@@ -248,6 +276,8 @@ def user_likes(uid):
             row = cur.fetchone()
             if row and not row['likes_public'] and not (viewer and viewer['id'] == uid):
                 return jsonify([])
+            if not can_view_profile(cur, viewer['id'] if viewer else None, uid):
+                return jsonify([])
             # TA 点赞（resources 切读：resources JOIN docs 过渡形态）
             if use_resources():
                 cur.execute(RES_DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id
@@ -265,6 +295,50 @@ def user_likes(uid):
     finally:
         conn.close()
     return jsonify(rows)
+
+@bp.route('/api/user/privacy', methods=['GET'])
+@require_login
+def get_my_privacy(user=None):
+    """我的四项隐私开关（设置页回显）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            data = get_privacy(cur, user['id'])
+    finally:
+        conn.close()
+    return jsonify(data)
+
+
+@bp.route('/api/user/privacy', methods=['PUT'])
+@require_login
+def update_my_privacy(user=None):
+    """改隐私开关：只传改了的那项，非法值 400 不落库，改完即生效。"""
+    data = request.get_json(silent=True) or {}
+    updates = {}
+    if data.get('msg_permission') is not None:
+        if data['msg_permission'] not in MSG_PERMISSIONS:
+            return jsonify({'error': '消息权限取值不对'}), 400
+        updates['msg_permission'] = data['msg_permission']
+    if data.get('profile_visibility') is not None:
+        if data['profile_visibility'] not in PROFILE_VISIBILITIES:
+            return jsonify({'error': '主页可见范围取值不对'}), 400
+        updates['profile_visibility'] = data['profile_visibility']
+    for key in ('follow_list_public', 'annotation_default_public'):
+        if data.get(key) is not None:
+            updates[key] = 1 if data[key] else 0
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if updates:
+                sets = ', '.join(f'{k}=%s' for k in updates)
+                cur.execute(f"UPDATE users SET {sets} WHERE id=%s",
+                            (*updates.values(), user['id']))
+            result = get_privacy(cur, user['id'])
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(result)
+
 
 @bp.route('/api/user/profile', methods=['PUT'])
 @require_login
