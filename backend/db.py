@@ -170,6 +170,9 @@ def init_db():
                 token_hash CHAR(64) NOT NULL UNIQUE,
                 token_prefix VARCHAR(12) NOT NULL,
                 scopes VARCHAR(255) NOT NULL DEFAULT 'notes:read,folders:read',
+                perm_read TINYINT NOT NULL DEFAULT 1,
+                perm_draft TINYINT NOT NULL DEFAULT 0,
+                perm_publish TINYINT NOT NULL DEFAULT 0,
                 audience VARCHAR(64) NOT NULL DEFAULT 'zhiyu-mcp',
                 expires_at DATETIME NULL,
                 revoked_at DATETIME NULL,
@@ -179,6 +182,38 @@ def init_db():
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 INDEX idx_mcp_token_hash (token_hash),
                 INDEX idx_mcp_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
+        # MCP 管理面（2026-12-11）：权限逐项开关列（老表补列；仅补列成功那次
+        # 按旧 scopes 回填，之后开关与 scopes 同步写，不再回填以免复活已关权限）
+        # + 调用审计表（只记摘要不记正文，保留 90 天，写入时顺手清理）。
+        for col, ddl in [("perm_read", "TINYINT NOT NULL DEFAULT 1"),
+                         ("perm_draft", "TINYINT NOT NULL DEFAULT 0"),
+                         ("perm_publish", "TINYINT NOT NULL DEFAULT 0")]:
+            try:
+                cur.execute(f"ALTER TABLE mcp_tokens ADD COLUMN {col} {ddl}")
+                if col == "perm_draft":
+                    cur.execute("UPDATE mcp_tokens SET perm_draft=1 "
+                                "WHERE scopes LIKE '%notes:write%'")
+                if col == "perm_read":
+                    cur.execute("UPDATE mcp_tokens SET perm_read=0 "
+                                "WHERE scopes NOT LIKE '%notes:read%'")
+            except Exception:
+                pass
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS mcp_audit_logs (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                token_id BIGINT NULL,
+                client_name VARCHAR(64) NOT NULL DEFAULT '',
+                tool_name VARCHAR(64) NOT NULL,
+                success TINYINT NOT NULL DEFAULT 1,
+                duration_ms INT NOT NULL DEFAULT 0,
+                args_summary VARCHAR(255) NOT NULL DEFAULT '',
+                error_summary VARCHAR(255) NOT NULL DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_mcp_audit_user (user_id, created_at),
+                INDEX idx_mcp_audit_token (token_id, created_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
         # MCP 写操作确认记录（P2-26：接口已留好，本期无任何写工具调用它；

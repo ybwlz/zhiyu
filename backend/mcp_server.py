@@ -30,7 +30,7 @@ from starlette.responses import JSONResponse
 from fastmcp import FastMCP, Context
 
 from db import get_conn
-from mcp_auth import verify_mcp_token, touch_mcp_token, TokenRateLimiter
+from mcp_auth import verify_mcp_token, touch_mcp_token, TokenRateLimiter, record_audit
 import mcp_tools
 
 logging.basicConfig(
@@ -130,7 +130,19 @@ def _call(ctx, name, args):
     if not auth:
         return {'error': 'unauthorized'}
     scopes = [x for x in (auth['token'].get('scopes') or '').split(',') if x]
-    return mcp_tools.call_tool(auth['user'], scopes, name, args)
+    import time as _time
+    started = _time.monotonic()
+    payload = mcp_tools.call_tool(auth['user'], scopes, name, args)
+    conn = get_conn()
+    try:
+        record_audit(conn, auth['user']['id'], auth['token']['id'],
+                     auth['token'].get('name') or '', name,
+                     'error' not in payload,
+                     int((_time.monotonic() - started) * 1000), args,
+                     payload.get('error', ''))
+    finally:
+        conn.close()
+    return payload
 
 
 @mcp.tool
@@ -153,6 +165,12 @@ def create_note(ctx: Context, title: str, content: str,
     """新建笔记草稿（只进草稿箱不发布；须 notes:write scope）。"""
     return _call(ctx, 'create_note', {'title': title, 'content': content,
                                       'folder_id': folder_id, 'tags': tags})
+
+
+@mcp.tool
+def publish_note(ctx: Context, draft_id: int):
+    """把自己草稿转成正式笔记（私有，不发广场；须可发布开关打开）。"""
+    return _call(ctx, 'publish_note', {'draft_id': draft_id})
 
 
 @mcp.tool

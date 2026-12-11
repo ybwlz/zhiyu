@@ -53,6 +53,11 @@ TOOL_DEFS = [
          'folder_id': {'type': 'integer'},
          'tags': {'type': 'array', 'items': {'type': 'string'}}},
       'required': ['title', 'content']}),
+    ('publish_note', 'notes:publish',
+     '把自己的一篇草稿转成正式笔记（draft_id 来自 create_note；'
+     '转正后是私有笔记，不会自动发到广场）。须可发布开关打开。',
+     {'type': 'object', 'properties': {
+         'draft_id': {'type': 'integer'}}, 'required': ['draft_id']}),
     ('list_folders', 'folders:read',
      '列当前用户的文件夹树（嵌套 children，每节点附直接子笔记数 doc_count）。',
      {'type': 'object', 'properties': {}}),
@@ -202,6 +207,76 @@ def _create_note(user, args):
         conn.close()
     return {'draft_id': draft_id, 'title': title, 'folder_id': folder_id,
             'note': '已存入草稿箱（未发布）。用户在知屿草稿箱点「完成」后转正为正式笔记。'}
+
+
+def _publish_note(user, args):
+    """发布=草稿转正为正式笔记（visibility 固定 private，同站内「完成」口径；
+    发到广场是转正后的单独动作，本工具不做）。只能发自己的草稿。"""
+    try:
+        draft_id = int(args.get('draft_id'))
+    except (TypeError, ValueError):
+        return {'error': 'draft_id 必填且须为整数'}
+    from datetime import datetime as _dt
+    from resource_sync import sync_doc
+    from resource_write import use_resources_write, insert_resource
+    from utils import make_slug, ensure_unique_slug, gen_public_id
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM note_drafts WHERE id=%s AND user_id=%s",
+                        (draft_id, user['id']))
+            row = cur.fetchone()
+            if not row:
+                return {'error': 'not_found'}
+            title = (row['title'] or '').strip()
+            content = row['content'] or ''
+            if not title:
+                for line in content.splitlines():
+                    if line.strip():
+                        title = line.strip().lstrip('#').strip()[:255]
+                        break
+            if not title and not content.strip():
+                return {'error': '空草稿不能发布'}
+            folder_id = row['folder_id']
+            if folder_id is not None:
+                cur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
+                            (folder_id, user['id']))
+                if not cur.fetchone():
+                    folder_id = None
+            slug_val = (ensure_unique_slug(conn, make_slug(title), table='resources')
+                        if use_resources_write()
+                        else ensure_unique_slug(conn, make_slug(title)))
+            pid_val = gen_public_id()
+            now = _dt.now()
+            type_val = (row['type'] or '笔记').strip() or '笔记'
+            if use_resources_write():
+                new_id = insert_resource(
+                    cur, user_id=user['id'], type=type_val, title=title,
+                    slug=slug_val, public_id=pid_val, content=content,
+                    visibility='private', audit_status='', format='md',
+                    attachment=None, downloadable=1, price=0, preview_only=0,
+                    folder_id=folder_id, hide_annotations=0,
+                    cover=(row.get('cover') or None),
+                    created_at=now, updated_at=now)
+            else:
+                cur.execute(
+                    "INSERT INTO docs (type, title, slug, public_id, content, user_id, "
+                    "visibility, audit_status, format, attachment, downloadable, price, "
+                    "preview_only, folder_id, hide_annotations, cover, created_at, updated_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, 'private', '', 'md', NULL, 1, 0, 0, "
+                    "%s, 0, %s, %s, %s)",
+                    (type_val, title, slug_val, pid_val, content, user['id'],
+                     folder_id, (row.get('cover') or None), now, now))
+                new_id = cur.lastrowid
+                sync_doc(cur, new_id)
+            cur.execute("DELETE FROM note_drafts WHERE id=%s AND user_id=%s",
+                        (draft_id, user['id']))
+        conn.commit()
+    finally:
+        conn.close()
+    return {'id': new_id, 'slug': slug_val, 'public_id': pid_val,
+            'visibility': 'private',
+            'note': '草稿已转成正式笔记（私有，未发到广场）。'}
 
 
 def _list_folders(user, args):
@@ -372,6 +447,7 @@ _HANDLERS = {
     'search_notes': _search_notes,
     'get_note': _get_note,
     'create_note': _create_note,
+    'publish_note': _publish_note,
     'list_folders': _list_folders,
     'list_series': _list_series,
     'get_daily_digest': _get_daily_digest,
@@ -391,5 +467,9 @@ def call_tool(user, scopes, name, args):
         # folders:read 可由 notes:read 覆盖（旧 token 两种都发，宽松兼容）
         ok = need in scopes or (need == 'folders:read' and 'notes:read' in scopes)
         if not ok:
-            return {'error': f'该 token 没有 {need} 权限'}
+            hint = {'notes:write': '这个接入还没开「可建草稿」，请在知屿设置里打开（notes:write）',
+                    'notes:publish': '这个接入还没开「可发布」，请在知屿设置里打开（notes:publish）',
+                    'notes:read': '这个接入还没开「只读」，请在知屿设置里打开（notes:read）'}
+            return {'error': hint.get(need, f'该 token 没有 {need} 权限'),
+                    'missing_scope': need}
     return _HANDLERS[name](user, args or {})
