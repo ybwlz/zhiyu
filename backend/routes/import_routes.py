@@ -246,20 +246,23 @@ def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
         # 落盘原文件（随机名，防路径遍历；以后 P2-23 预览直接用）
         imp_dir = os.path.join(UPLOAD_FOLDER, 'imports')
         os.makedirs(imp_dir, exist_ok=True)
-        if dup:
+        if dup and os.path.exists(os.path.join(UPLOAD_FOLDER, dup['storage_path'])):
             # 内容已存过：用已有文件解析，不再落盘
             att_path = os.path.join(UPLOAD_FOLDER, dup['storage_path'])
             attachment_rel = dup['storage_path']
+            wrote_new = False
         else:
+            # 无 dup，或 dup 记录在但文件已不在盘上（被清/换机）：照常落盘解析
             att_name = '%s.%s' % (secrets.token_hex(8), ext)
             att_path = os.path.join(imp_dir, att_name)
             with open(att_path, 'wb') as f:
                 f.write(raw)
             attachment_rel = 'imports/' + att_name
+            wrote_new = True
         # 解析
         md, err = _extract(att_path, ext)
         if err:
-            if not dup:
+            if wrote_new:
                 try:
                     os.remove(att_path)
                 except Exception:
