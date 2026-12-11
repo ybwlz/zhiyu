@@ -21,6 +21,25 @@ curl -X POST https://www.zhiyur.cn/api/mcp \
        "params":{"name":"search_notes","arguments":{"query":"解析几何","scope":"mine"}}}'
 ```
 
+## 扫码配对（推荐，2026-12-12）
+
+不用手动抄 token：
+
+1. agent `POST /api/mcp/pairing/start`（免登录，IP 限流）报
+   `client_name` + 申请的 `permissions`（默认只读），拿到 8 位配对码、
+   二维码内容 `qr_payload` 和只给 agent 的 `device_secret`（库里只存哈希）。
+   此时没有任何访问权。
+2. 用户在知屿 设置 → 外部接入 → 扫一扫连接（或输入配对码），
+   确认页显示谁在连、申请什么权限，可当场改权限，点确认才算数；
+   拒绝/过期/不确认，agent 什么都拿不到。配对码 10 分钟过期、一次性。
+3. agent 每 3 秒 `POST /api/mcp/pairing/poll` 带 `device_secret`：
+   未确认 202、拒绝 403、过期/已领取 410；确认后第一次 poll 现场发
+   token（明文只出现这一次），之后按上面 Bearer 方式调用。
+   确认/拒绝/领取都进审计日志；撤销在管理页一键完成，立刻失效。
+
+给 agent 的接入说明文件：`GET /api/mcp/skill`（无密钥，可公开分享），
+应用里 设置 → 外部接入 → 给 AI 的接入说明 可预览/分享/复制。
+
 ## 架构
 
 ```text
