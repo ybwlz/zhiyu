@@ -111,7 +111,7 @@ def user_profile(uid):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT id, username, nickname, avatar, avatar_index, cover, bio, interests, points, read_seconds, badge, public_id, role,
+            cur.execute("""SELECT id, username, nickname, avatar, avatar_index, cover, bio, home_signature, interests, points, read_seconds, badge, public_id, role,
                 likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, region, email,
                 CAST(birthday AS CHAR) AS birthday,
                 CAST(created_at AS CHAR) AS created_at,
@@ -126,7 +126,7 @@ def user_profile(uid):
                     'nickname': CANCELLED_USER_NAME, 'cancelled': True,
                     'cancelled_at': u['cancelled_at'],
                     'username': '', 'avatar': None, 'avatar_index': None,
-                    'cover': None, 'bio': None, 'interests': None,
+                    'cover': None, 'bio': None, 'home_signature': None, 'interests': None,
                     'points': 0, 'read_seconds': 0, 'badge': None,
                     'role': u['role'], 'public_notes': 0, 'received_likes': 0,
                     'level': level_for_score(0),
@@ -150,6 +150,7 @@ def user_profile(uid):
             if not (viewer and viewer['id'] == uid):
                 u.pop('total_notes', None)
                 u.pop('email', None)
+                u.pop('home_signature', None)
                 # 主页不公开（2026-12-11）：他人只看得到名字与头像，
                 # 简介/喜好/性别/地区/生日/封面/币/阅读时长一律不露
                 if not u.get('profile_visible', 1):
@@ -286,10 +287,12 @@ def update_profile(user=None):
     try:
         with conn.cursor() as cur:
             # 未传的字段保持原值（避免只改隐私时清空资料）
-            cur.execute("SELECT nickname, bio, interests, avatar, avatar_index, likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, birthday, region FROM users WHERE id=%s", (user['id'],))
+            cur.execute("SELECT nickname, bio, home_signature, interests, avatar, avatar_index, likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, birthday, region FROM users WHERE id=%s", (user['id'],))
             row = cur.fetchone()
             nickname = row['nickname'] if data.get('nickname') is None else ((data.get('nickname') or '').strip()[:32] or None)
             bio = row['bio'] if data.get('bio') is None else ((data.get('bio') or '').strip()[:200] or None)
+            # 主页签名：未传保持原值，传空串清空（回默认鼓励句轮换），上限 40 字
+            home_signature = row['home_signature'] if data.get('home_signature') is None else ((data.get('home_signature') or '').strip()[:40] or None)
             interests = row['interests'] if data.get('interests') is None else ((data.get('interests') or '').strip()[:200] or None)
             avatar = row['avatar'] if data.get('avatar') is None else ((data.get('avatar') or '').strip()[:255] or None)
             # 选中的默认头像插画下标：只接受 0-5 的整数，非法值直接丢弃、保持原值
@@ -329,8 +332,8 @@ def update_profile(user=None):
                 except Exception:
                     birthday = row['birthday']
             region = row['region'] if data.get('region') is None else ((data.get('region') or '').strip()[:64] or None)
-            cur.execute("UPDATE users SET nickname=%s, bio=%s, interests=%s, avatar=%s, avatar_index=%s, likes_public=%s, favorites_public=%s, search_visible=%s, online_visible=%s, read_receipts=%s, annotations_public=%s, profile_visible=%s, following_public=%s, dm_permission=%s, gender=%s, birthday=%s, region=%s WHERE id=%s",
-                        (nickname, bio, interests, avatar, avatar_index, likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, birthday, region, user['id']))
+            cur.execute("UPDATE users SET nickname=%s, bio=%s, home_signature=%s, interests=%s, avatar=%s, avatar_index=%s, likes_public=%s, favorites_public=%s, search_visible=%s, online_visible=%s, read_receipts=%s, annotations_public=%s, profile_visible=%s, following_public=%s, dm_permission=%s, gender=%s, birthday=%s, region=%s WHERE id=%s",
+                        (nickname, bio, home_signature, interests, avatar, avatar_index, likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, birthday, region, user['id']))
             # 头像历史：头像/预置有变时，先把旧的有效头像补进历史，
             # 再记下这次新用的（没变的重复提交不记，靠 _record 去重兜底）
             changed_avatar = avatar != row['avatar']
@@ -348,7 +351,8 @@ def update_profile(user=None):
         conn.commit()
     finally:
         conn.close()
-    return jsonify({'success': True, 'likes_public': likes_public,
+    return jsonify({'success': True, 'home_signature': home_signature,
+                    'likes_public': likes_public,
                     'favorites_public': favorites_public,
                     'search_visible': search_visible,
                     'online_visible': online_visible,
