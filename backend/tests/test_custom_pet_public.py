@@ -162,3 +162,81 @@ class CustomPetPublicTest(unittest.TestCase):
         pa = self.pet('author')
         da = {c['id']: c for c in pa['custom_pets']}
         self.assertTrue(da[pid]['is_mine'])
+
+    def set_points(self, who, points):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE users SET points=%s WHERE id=%s",
+                            (points, self.users[who]['id']))
+            conn.commit()
+        finally:
+            conn.close()
+
+    # ── 3. unlock/adopt 支持 custom_（扣币/防重复/余额不足人话） ──
+    def test_03_unlock_adopt_custom(self):
+        pid = self.listed_pet(price=900)
+        h = self.users['other']['headers']
+        # 不进初始免费池：没领养官方伙伴不能直接领养自定义
+        r = self.client.post('/api/pet/adopt', headers=h,
+                             json={'species': pid})
+        self.assertIn(r.status_code, (400, 403), r.data)
+        self.assertIn('官方', r.get_json()['error'])
+        # 先免费领养官方一只
+        r = self.client.post('/api/pet/adopt', headers=h,
+                             json={'species': 'pixel_cat'})
+        self.assertEqual(r.status_code, 200, r.data)
+        # 未解锁直接换养：403 带价格
+        r = self.client.post('/api/pet/adopt', headers=h,
+                             json={'species': pid})
+        self.assertEqual(r.status_code, 403, r.data)
+        self.assertEqual(r.get_json()['unlock_coins'], 900)
+        # 余额不足：人话拒绝、不扣币
+        self.set_points('other', 100)
+        r = self.client.post('/api/pet/unlock', headers=h,
+                             json={'species': pid})
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertIn('知屿币不够', r.get_json()['error'])
+        self.assertEqual(self.pet('other')['coins'], 100)
+        # 够币解锁：扣定档价、流水一条、重复解锁不重复扣
+        self.set_points('other', 2000)
+        r = self.client.post('/api/pet/unlock', headers=h,
+                             json={'species': pid})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.get_json()['charged'], 900)
+        self.assertEqual(r.get_json()['pet']['coins'], 1100)
+        r = self.client.post('/api/pet/unlock', headers=h,
+                             json={'species': pid})
+        self.assertEqual(r.get_json()['charged'], 0)
+        self.assertEqual(self.pet('other')['coins'], 1100)
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT delta, reason FROM point_logs WHERE user_id=%s "
+                    "AND reason=%s",
+                    (self.users['other']['id'], f'pet_unlock:{pid}'))
+                rows = cur.fetchall()
+        finally:
+            conn.close()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(int(rows[0]['delta']), -900)
+        # 解锁后换养成功，默认名/catalog 状态对齐
+        r = self.client.post('/api/pet/adopt', headers=h,
+                             json={'species': pid})
+        self.assertEqual(r.status_code, 200, r.data)
+        p = r.get_json()['pet']
+        self.assertEqual(p['species'], pid)
+        self.assertEqual(p['name'], '小雨')
+        entry = {c['species']: c for c in p['catalog']}[pid]
+        self.assertFalse(entry['locked'])
+        self.assertTrue(entry['current'])
+        # 未上架/不存在的 custom_ 一律拒绝
+        pending = self.pending_pet()
+        for bad in (pending, 'custom_no_such_pet'):
+            r = self.client.post('/api/pet/unlock', headers=h,
+                                 json={'species': bad})
+            self.assertEqual(r.status_code, 400, (bad, r.data))
+            r = self.client.post('/api/pet/adopt', headers=h,
+                                 json={'species': bad})
+            self.assertEqual(r.status_code, 400, (bad, r.data))

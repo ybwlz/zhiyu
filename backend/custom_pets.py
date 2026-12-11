@@ -487,6 +487,21 @@ def list_listed(viewer_id):
         conn.close()
 
 
+def unlock_price(row):
+    """解锁价：审核定档 final_price 为准；缺失（异常数据）退建议价
+    最近六档（CONFIG price_tiers 规格默认值）。"""
+    if row.get('final_price'):
+        return int(row['final_price'])
+    return _nearest_tier(int(row.get('suggested_price') or
+                             CONFIG['price_min']))
+
+
+def listed_row(cur, pet_id):
+    """同事务查已上架行（unlock/adopt 用）；未上架/不存在返回 None。"""
+    cur.execute(_SELECT + "WHERE pet_id=%s AND status='listed'", (pet_id,))
+    return cur.fetchone()
+
+
 def get_own(author_id, pet_id):
     conn = get_conn()
     try:
