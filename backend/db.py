@@ -571,6 +571,9 @@ def init_db():
             ("user_agent", "VARCHAR(255) NULL"),
             ("ip_address", "VARCHAR(64) NULL"),
             ("last_seen_at", "DATETIME NULL"),
+            # 设备席位（2026-12-11）：四类各一，网页靠 browser_id 认同一浏览器
+            ("device_category", "VARCHAR(16) NULL"),
+            ("browser_id", "VARCHAR(64) NULL"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE tokens ADD COLUMN {col} {ddl}")
@@ -581,6 +584,15 @@ def init_db():
             cur.execute("CREATE UNIQUE INDEX uq_tokens_session_id ON tokens(session_id)")
         except Exception:
             pass
+        # 被同类新登录踢下线的墓碑：旧设备收到明确提醒（只存 token 哈希）
+        cur.execute("""CREATE TABLE IF NOT EXISTS revoked_tokens (
+            token_hash CHAR(64) PRIMARY KEY,
+            user_id BIGINT NOT NULL,
+            reason VARCHAR(255) NOT NULL,
+            expires_at DATETIME NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── 主页背景历史（QQ 风格，可回看历史背景） ──
         cur.execute("""CREATE TABLE IF NOT EXISTS user_covers (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,

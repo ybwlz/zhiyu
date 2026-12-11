@@ -10,6 +10,51 @@ from resource_write import use_resources_write
 
 from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_URL, DEEPSEEK_RESPONSES_MODEL
 
+# ── 敏感信息脱敏（安全红线 2026-12-11）──
+# 所有 API 响应不许带密码/哈希/他人邮箱电话姓名明文；本人邮箱也只脱敏显示。
+_SENSITIVE_DROP_KEYS = {
+    'password', 'password_hash', 'passwd', 'pwd', 'old_password',
+    'new_password', 'token_hash', 'api_key', 'secret', 'private_key',
+}
+_EMAIL_KEYS = {'email', 'user_email', 'author_email', 'owner_email'}
+_PHONE_KEYS = {'phone', 'mobile', 'telephone', 'phone_number', 'mobile_number'}
+
+def mask_email(email):
+    """邮箱脱敏：首字母+***@域名，如 y***@qq.com。空值原样返回。"""
+    if not email or not isinstance(email, str) or '@' not in email:
+        return email
+    local, _, domain = email.partition('@')
+    if not local:
+        return '***@' + domain
+    return f'{local[0]}***@{domain}'
+
+def mask_phone(phone):
+    if not phone or not isinstance(phone, str):
+        return phone
+    digits = re.sub(r'\D', '', phone)
+    if len(digits) < 7:
+        return '***'
+    return digits[:3] + '****' + digits[-4:]
+
+def scrub_sensitive(obj):
+    """递归清洗响应对象：删密码类字段，邮箱/电话字段脱敏。返回新对象。"""
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            lk = str(k).lower()
+            if lk in _SENSITIVE_DROP_KEYS:
+                continue
+            if lk in _EMAIL_KEYS and isinstance(v, str):
+                out[k] = mask_email(v)
+            elif lk in _PHONE_KEYS and isinstance(v, str):
+                out[k] = mask_phone(v)
+            else:
+                out[k] = scrub_sensitive(v)
+        return out
+    if isinstance(obj, list):
+        return [scrub_sensitive(v) for v in obj]
+    return obj
+
 def gen_public_id():
     """生成对外展示用的不可猜测短 ID（去掉易混淆字符 O/0/I/l/1）。"""
     alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'

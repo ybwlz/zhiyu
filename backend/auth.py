@@ -5,6 +5,7 @@ import secrets
 import json
 import smtplib
 import uuid
+import hashlib
 from email.mime.text import MIMEText
 from datetime import datetime, timedelta
 from functools import wraps
@@ -58,8 +59,9 @@ def _request_device_meta():
     if not isinstance(data, dict):  # 如 MCP 批量 JSON-RPC 的数组 body
         data = {}
     ua = _clean_meta(request.headers.get('User-Agent'), 255)
-    platform = _clean_meta(
+    explicit_platform = _clean_meta(
         data.get('platform') or request.headers.get('X-Platform'), 32)
+    platform = explicit_platform
     device_name = _clean_meta(
         data.get('device_name') or request.headers.get('X-Device-Name'), 80)
     if not platform and ua:
@@ -87,43 +89,147 @@ def _request_device_meta():
         }.get(platform or '', '未知设备')
     forwarded = request.headers.get('X-Forwarded-For', '')
     ip = forwarded.split(',')[0].strip() if forwarded else request.remote_addr
+    browser_id = _clean_meta(
+        data.get('browser_id') or request.headers.get('X-Browser-Id')
+        or request.cookies.get(BROWSER_COOKIE), 64)
     return {
         'device_name': device_name,
         'platform': platform,
         'user_agent': ua,
         'ip_address': _clean_meta(ip, 64),
+        # 席位只认显式上报的平台；UA 推断的 platform 不能把网页误判成电脑
+        'device_category': classify_device_category(
+            data.get('device_type') or data.get('device_category')
+            or request.headers.get('X-Device-Type'),
+            explicit_platform, ua, device_name),
+        'browser_id': browser_id,
     }
 
 
-def issue_token(username):
-    """签发登录 token：写入数据库（服务重启仍有效）。
+# ── 设备席位（安全红线 2026-12-11）：手机/平板/电脑/网页每类只许 1 个 ──
+BROWSER_COOKIE = 'zhiyu_browser_id'
+DEVICE_CATEGORIES = ('phone', 'tablet', 'desktop', 'web')
+_CATEGORY_LABEL = {'phone': '手机', 'tablet': '平板', 'desktop': '电脑', 'web': '网页'}
 
-    每个 token 对应一台登录设备；session_id 是可公开给前端管理
-    设备用的编号，真正的 token 永不出现在设备列表里。
-    """
+
+def classify_device_category(hint, platform, ua, device_name):
+    """把登录归到四类席位之一。hint 为客户端显式上报优先；
+    无平台上报且 UA 是浏览器 => 网页（同浏览器靠 cookie 认）；
+    原生端按平台分手机/平板/电脑。"""
+    h = str(hint or '').strip().lower()
+    if h in DEVICE_CATEGORIES:
+        return h
+    if h in ('mobile', 'android_phone', 'iphone'):
+        return 'phone'
+    if h in ('pad', 'ipad'):
+        return 'tablet'
+    if h in ('pc', 'windows', 'macos', 'linux', 'mac'):
+        return 'desktop'
+    if h in ('browser',):
+        return 'web'
+    plat = str(platform or '').strip().lower()
+    text = f"{ua or ''} {device_name or ''}".lower()
+    is_tablet = any(k in text for k in ('ipad', 'tablet', '平板', ' pad', 'pad '))
+    if plat in ('web', 'browser'):
+        return 'web'
+    if plat in ('android', 'ios'):
+        return 'tablet' if is_tablet else 'phone'
+    if plat in ('windows', 'macos', 'linux', 'mac'):
+        return 'desktop'
+    # 没上报平台：浏览器 UA 一律算网页席位（网页在手机/平板/电脑上都算网页）
+    if 'mozilla' in text or 'applewebkit' in text:
+        return 'web'
+    if is_tablet:
+        return 'tablet'
+    if 'android' in text or 'iphone' in text:
+        return 'phone'
+    if any(k in text for k in ('windows', 'macintosh', 'linux')):
+        return 'desktop'
+    return 'web'
+
+
+def _token_hash(token):
+    return hashlib.sha256(str(token).encode()).hexdigest()
+
+
+def issue_token_with_info(username):
+    """签发 token 并执行设备席位：同类旧登录踢下线（网页同浏览器
+    cookie 视为同一浏览器、直接替换不算踢人），被踢的留墓碑，
+    旧设备下次请求会收到明确的下线提醒。返回 (token, info)。"""
     token = secrets.token_hex(24)
     meta = _request_device_meta()
+    # 网页端没带浏览器标识时现场生成一个，靠响应 cookie 续认同一浏览器
+    if meta['device_category'] == 'web' and not meta.get('browser_id'):
+        meta['browser_id'] = secrets.token_hex(16)
     now = datetime.now()
+    info = {'device_category': meta['device_category'],
+            'browser_id': meta.get('browser_id'),
+            'kicked': 0, 'notice': None}
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM users WHERE username=%s", (username,))
             r = cur.fetchone()
             if not r:
-                return token
+                return token, info
+            uid = r['id']
+            # 同类旧会话：老数据无 category 时按 platform/UA 现场归类兜底
+            cur.execute(
+                """SELECT token, device_category, platform, user_agent,
+                          device_name, browser_id
+                   FROM tokens WHERE user_id=%s AND expires_at >= NOW()""",
+                (uid,))
+            for old in cur.fetchall():
+                cat = old.get('device_category') or classify_device_category(
+                    None, old.get('platform'), old.get('user_agent'),
+                    old.get('device_name'))
+                if cat != meta['device_category']:
+                    continue
+                same_browser = (
+                    cat == 'web' and meta.get('browser_id')
+                    and old.get('browser_id') == meta['browser_id'])
+                if not same_browser:
+                    try:
+                        cur.execute(
+                            """INSERT INTO revoked_tokens
+                               (token_hash, user_id, reason, expires_at)
+                               VALUES (%s,%s,%s,%s)
+                               ON DUPLICATE KEY UPDATE reason=VALUES(reason),
+                                   expires_at=VALUES(expires_at)""",
+                            (_token_hash(old['token']), uid,
+                             f"账号已在另一{_CATEGORY_LABEL[cat]}登录，此设备已下线",
+                             now + timedelta(days=30)))
+                    except Exception:
+                        pass
+                    info['kicked'] += 1
+                cur.execute("DELETE FROM tokens WHERE token=%s", (old['token'],))
+            if info['kicked']:
+                info['notice'] = (
+                    f"检测到同类设备已有登录，旧{_CATEGORY_LABEL[meta['device_category']]}"
+                    "已被下线（每类设备只许一台在线）")
             cur.execute(
                 """INSERT INTO tokens
                    (token, session_id, user_id, device_name, platform,
-                    user_agent, ip_address, last_seen_at, expires_at)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                (token, str(uuid.uuid4()), r['id'], meta['device_name'],
+                    user_agent, ip_address, last_seen_at, expires_at,
+                    device_category, browser_id)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (token, str(uuid.uuid4()), uid, meta['device_name'],
                  meta['platform'], meta['user_agent'], meta['ip_address'],
-                 now, now + SESSION_TTL))
-            # 顺带清理过期 token，防止表无限增长
+                 now, now + SESSION_TTL, meta['device_category'],
+                 meta.get('browser_id')))
             cur.execute("DELETE FROM tokens WHERE expires_at < NOW()")
+            try:
+                cur.execute("DELETE FROM revoked_tokens WHERE expires_at < NOW()")
+            except Exception:
+                pass
         conn.commit()
     finally:
         conn.close()
+    return token, info
+
+
+def issue_token(username):
+    token, _info = issue_token_with_info(username)
     return token
 
 
@@ -144,13 +250,24 @@ def get_current_session():
                     u.avatar, u.avatar_index, u.cover, u.public_id,
                     u.likes_public, u.favorites_public, u.admin_perms,
                     u.banned, u.cancelled_at,
-                    t.session_id, t.device_name, t.platform, t.ip_address,
+                    t.session_id, t.device_name, t.platform, t.ip_address, t.device_category,
                     t.created_at AS session_created_at,
                     t.last_seen_at, t.expires_at
                 FROM tokens t JOIN users u ON u.id = t.user_id
                 WHERE t.token=%s""", (token,))
             row = cur.fetchone()
             if not row:
+                # 被同类新登录踢下线的设备：给明确提醒，不装普通未登录
+                try:
+                    cur.execute(
+                        "SELECT reason FROM revoked_tokens "
+                        "WHERE token_hash=%s AND expires_at >= NOW()",
+                        (_token_hash(token),))
+                    rev = cur.fetchone()
+                except Exception:
+                    rev = None
+                if rev:
+                    return None, {'revoked_reason': rev['reason']}
                 return None, None
             now = datetime.now()
             created_at = row.get('session_created_at') or now
@@ -194,6 +311,7 @@ def get_current_session():
                 'session_id': row.pop('session_id', None),
                 'device_name': row.pop('device_name', None),
                 'platform': row.pop('platform', None),
+                'device_category': row.pop('device_category', None),
                 'ip_address': row.pop('ip_address', None),
                 'created_at': row.pop('session_created_at', None),
                 'last_seen_at': row.pop('last_seen_at', None),
@@ -213,8 +331,11 @@ def get_current_user():
 def require_login(f):
     @wraps(f)
     def wrapper(*args, **kwargs):
-        user = get_current_user()
+        user, session = get_current_session()
         if not user:
+            if session and session.get('revoked_reason'):
+                return jsonify({'error': 'session_revoked',
+                                'message': session['revoked_reason']}), 401
             return jsonify({'error': 'unauthorized'}), 401
         if user.get('banned'):
             return jsonify({'error': '账号已被封禁，如有疑问请联系站长'}), 403
@@ -244,8 +365,11 @@ def require_role(*roles):
     def deco(f):
         @wraps(f)
         def wrapper(*args, **kwargs):
-            user = get_current_user()
+            user, session = get_current_session()
             if not user:
+                if session and session.get('revoked_reason'):
+                    return jsonify({'error': 'session_revoked',
+                                    'message': session['revoked_reason']}), 401
                 return jsonify({'error': 'unauthorized'}), 401
             if user.get('banned'):
                 return jsonify({'error': '账号已被封禁，如有疑问请联系站长'}), 403
@@ -259,8 +383,11 @@ def require_backend(f):
     """后台通用装饰器：admin 或 moderator（不限权限点，用于仪表盘等基础页面）"""
     @wraps(f)
     def wrapper(*args, **kwargs):
-        user = get_current_user()
+        user, session = get_current_session()
         if not user:
+            if session and session.get('revoked_reason'):
+                return jsonify({'error': 'session_revoked',
+                                'message': session['revoked_reason']}), 401
             return jsonify({'error': 'unauthorized'}), 401
         if user.get('banned'):
             return jsonify({'error': '账号已被封禁，如有疑问请联系站长'}), 403
@@ -274,8 +401,11 @@ def require_perm(perm):
     def deco(f):
         @wraps(f)
         def wrapper(*args, **kwargs):
-            user = get_current_user()
+            user, session = get_current_session()
             if not user:
+                if session and session.get('revoked_reason'):
+                    return jsonify({'error': 'session_revoked',
+                                    'message': session['revoked_reason']}), 401
                 return jsonify({'error': 'unauthorized'}), 401
             if user.get('banned'):
                 return jsonify({'error': '账号已被封禁，如有疑问请联系站长'}), 403

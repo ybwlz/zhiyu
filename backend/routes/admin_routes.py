@@ -9,7 +9,7 @@ from resource_read import use_resources
 from resource_sync import sync_doc, sync_user_docs_deleted
 from resource_write import use_resources_write
 from auth import require_perm, require_role, require_backend, user_can, ALL_PERMS
-from utils import grant_points, log_admin, check_sensitive, ai_moderate
+from utils import grant_points, log_admin, check_sensitive, ai_moderate, mask_email
 
 bp = Blueprint('admin', __name__)
 
@@ -147,7 +147,9 @@ def admin_users(user):
                         args + [size, (page - 1) * size])
             rows = [dict(r) for r in cur.fetchall()]
             for r in rows:
+                # 他人邮箱不回明文（安全红线），管理员也只看脱敏
                 r['email'] = mask_email(r.get('email'))
+                r['email_masked'] = r['email']
                 try:
                     r['admin_perms'] = r.get('admin_perms') or '[]'
                 except Exception:

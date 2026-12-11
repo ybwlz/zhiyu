@@ -11,9 +11,10 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from config import DEV_MODE, SMTP_HOST, SMTP_USER
 from db import get_conn
 from auth import (EMAIL_CODES, CODE_TTL, CODE_RESEND, CODE_MAX_TRIES,
-                  send_email_code, issue_token, get_current_user, get_current_session,
+                  send_email_code, issue_token, issue_token_with_info, BROWSER_COOKIE,
+                  get_current_user, get_current_session,
                   current_bearer_token, require_login)
-from utils import gen_public_id
+from utils import gen_public_id, mask_email
 
 bp = Blueprint('auth', __name__)
 
@@ -71,6 +72,7 @@ def _session_payload(session, current_session_id=None):
         'session_id': session.get('session_id'),
         'device_name': session.get('device_name') or '未知设备',
         'platform': session.get('platform') or '',
+        'device_category': session.get('device_category') or '',
         'ip_address': session.get('ip_address') or '',
         'created_at': fmt(session.get('created_at')),
         'last_seen_at': fmt(session.get('last_seen_at')),
@@ -85,7 +87,7 @@ def _issued_session_payload(token):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                """SELECT session_id, device_name, platform, ip_address,
+                """SELECT session_id, device_name, platform, ip_address, device_category,
                           created_at, last_seen_at, expires_at
                    FROM tokens WHERE token=%s""", (token,))
             session = cur.fetchone()
@@ -94,6 +96,24 @@ def _issued_session_payload(token):
     if not session:
         return None
     return _session_payload(session, session.get('session_id'))
+
+
+def _login_response(user):
+    """登录响应：本人邮箱只脱敏显示；网页端下发浏览器 cookie 认同一浏览器。"""
+    token, seat = issue_token_with_info(user['username'])
+    resp = jsonify({'token': token, 'session': _issued_session_payload(token),
+                    'seat': seat, 'user': {
+        'id': user['id'], 'username': user['username'], 'role': user['role'],
+        'nickname': user['nickname'], 'email': mask_email(user['email']),
+        'email_masked': mask_email(user['email']),
+        'avatar': user['avatar'], 'avatar_index': user['avatar_index'],
+        'cover': user['cover'], 'public_id': user['public_id']}})
+    if seat.get('device_category') == 'web' and seat.get('browser_id'):
+        resp.set_cookie(BROWSER_COOKIE, seat['browser_id'],
+                        max_age=365 * 24 * 3600, httponly=True,
+                        samesite='Lax', path='/')
+    return resp
+
 
 @bp.route('/api/auth/send-code', methods=['POST'])
 def auth_send_code():
@@ -236,10 +256,7 @@ def auth_code_login():
         conn.close()
     # 登录/建号成功后才消费验证码
     EMAIL_CODES.pop(email, None)
-    token = issue_token(user['username'])
-    return jsonify({'token': token, 'session': _issued_session_payload(token), 'user': {
-        'id': user['id'], 'username': user['username'], 'role': user['role'], 'nickname': user['nickname'], 'email': user['email'], 'avatar': user['avatar'], 'avatar_index': user['avatar_index'], 'cover': user['cover'], 'public_id': user['public_id']
-    }})
+    return _login_response(user)
 
 @bp.route('/api/auth/login', methods=['POST'])
 def auth_login():
@@ -268,10 +285,7 @@ def auth_login():
     if user.get('cancelled_at'):
         return jsonify({'error': '该账号已注销，无法登录'}), 403
     _login_ok(email_part)
-    token = issue_token(user['username'])
-    return jsonify({'token': token, 'session': _issued_session_payload(token), 'user': {
-        'id': user['id'], 'username': user['username'], 'role': user['role'], 'nickname': user['nickname'], 'email': user['email'], 'avatar': user['avatar'], 'avatar_index': user['avatar_index'], 'cover': user['cover'], 'public_id': user['public_id']
-    }})
+    return _login_response(user)
 
 @bp.route('/api/auth/change-password', methods=['POST'])
 @require_login
@@ -371,7 +385,7 @@ def auth_update_email(user=None):
         EMAIL_CODES.pop(email, None)
     finally:
         conn.close()
-    return jsonify({'success': True, 'email': email})
+    return jsonify({'success': True, 'email': mask_email(email), 'email_masked': mask_email(email)})
 
 @bp.route('/api/auth/update-username', methods=['POST'])
 @require_login
@@ -404,7 +418,14 @@ def auth_update_username(user=None):
 def auth_me():
     user, session = get_current_session()
     if not user:
+        if session and session.get('revoked_reason'):
+            return jsonify({'error': 'session_revoked',
+                            'message': session['revoked_reason']}), 401
         return jsonify({'error': 'unauthorized'}), 401
+    # 本人邮箱只脱敏显示，不回明文（安全红线）
+    user['email'] = mask_email(user.get('email'))
+    user['email_masked'] = user['email']
+    user.pop('admin_perms', None)
     # 附带是否已设置密码（验证码注册的无密码用户据此提示设置密码）
     conn = get_conn()
     try:
@@ -439,7 +460,7 @@ def auth_sessions(user=None):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                """SELECT session_id, device_name, platform, ip_address,
+                """SELECT session_id, device_name, platform, ip_address, device_category,
                           created_at, last_seen_at, expires_at
                    FROM tokens
                    WHERE user_id=%s AND expires_at >= NOW()

@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from config import DB_USER, DB_HOST, DB_NAME, UPLOAD_FOLDER
 from db import init_db, get_conn
 from resource_read import use_resources
+from utils import scrub_sensitive
 from routes.auth_routes import bp as auth_bp
 from routes.docs_routes import bp as docs_bp
 from routes.draft_routes import bp as draft_bp
@@ -95,6 +96,22 @@ try:
     init_db()
 except Exception as _e:
     print('[init_db] 数据库初始化/迁移失败：', _e)
+
+@app.after_request
+def scrub_sensitive_response(response):
+    # 安全红线兜底：所有 JSON 响应剔除密码类字段、邮箱/电话脱敏，
+    # 防任何接口序列化漏网（流式响应不碰）。
+    try:
+        if response.mimetype == 'application/json' and not response.is_streamed:
+            data = response.get_json(silent=True)
+            if data is not None:
+                cleaned = scrub_sensitive(data)
+                if cleaned != data:
+                    response.set_data(jsonify(cleaned).get_data())
+    except Exception:
+        pass
+    return response
+
 
 @app.after_request
 def add_header(response):
