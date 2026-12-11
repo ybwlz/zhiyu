@@ -75,11 +75,12 @@ curl -X DELETE http://127.0.0.1:5000/api/mcp/tokens/1 -H "Authorization: Bearer 
 ```
 
 - 每人最多 10 个有效 token；`expires_days` 1~365 天，不填为永不过期。
-- scope：`notes:read`、`folders:read`（默认）；`notes:write` 须显式申请才给，
-  只解锁 `create_note`（落草稿箱）。
+- scope：只读档 `notes:read`、`folders:read`、`pets:read`；可修改档
+  `notes:write` + `notes:publish`（2026-12-12 两档化，默认都开，
+  管理页可关）。`pets:submit` 独立默认关。
 - 状态：`GET /api/mcp/status`。
 
-## 工具（9 个）
+## 工具（32 个）
 
 | 工具 | 参数 | 说明 |
 |---|---|---|
@@ -88,13 +89,25 @@ curl -X DELETE http://127.0.0.1:5000/api/mcp/tokens/1 -H "Authorization: Bearer 
 | `list_folders` | — | 当前用户的文件夹树（嵌套 children，附 doc_count） |
 | `get_daily_question` | — | 今日一问（只取今天及以前最新一题，未来排期的题不提前给）+ 参考答案 + 回答数 + 前 3 条高赞回答（各 200 字） |
 | `get_review_stats` | — | 复习统计（待复习 / 今日已复习 / 连续天数 / 累计），与站内复习页同口径 |
-| `create_note` | `title`、`content`（Markdown）、`folder_id`、`tags` | 新建**草稿**（只进草稿箱、不发布，用户点「完成」才转正）；须「可建草稿」开关（`notes:write`） |
-| `publish_note` | `draft_id` | 把自己的草稿转成正式笔记（私有，不发广场）；须「可发布」开关（`notes:publish`，默认关），别人的草稿回 `not_found` |
+| `create_note` | `title`、`content`（Markdown）、`folder_id`、`tags` | 新建**草稿**（只进草稿箱、不发布，用户点「完成」才转正）；须「可建草稿」开关 |
+| `publish_note` | `draft_id` | 把自己的草稿转成正式笔记（私有，不发广场）；须「可发布」开关，别人的草稿回 `not_found` |
+| `update_note` | `doc_id`、`content`（修改后完整正文）、`title?` | 改已发布笔记，**改完直接生效不用确认**（yao 2026-12-12 定）；旧版进 `doc_versions` 快照可回退，调用记审计。已有未处理草稿时拒绝覆盖 |
+| `list_pending_edits` / `list_drafts` | — | 未发布的编辑草稿 / 草稿箱列表 |
+| `move_note` | `doc_id`、`folder_id`（null=未分类） | 移自己的笔记到文件夹 |
+| `create_questions` | `questions[]`、`source_note_id?` | 出题入库（≤20 道，坏题跳过报原因；题型 single/multiple/blank/essay） |
+| `list_questions` / `get_wrong_book` / `get_attempts` | `limit?` | 题库列表 / 错题本 / 做题结果 |
+| `list_flashcards` / `create_flashcards` / `grade_flashcard` | 见工具说明 | 闪卡列表（可只看到期）/ 建卡（≤30）/ 打分排程 |
+| `list_plans` / `create_plan` / `update_plan` / `get_focus_stats` | 见工具说明 | 学习计划增改查 + 专注统计 |
+| `create_series` / `add_to_series` / `reorder_series` | 见工具说明 | 合集建/加章/调序（只动自己的） |
+| `list_favorites` / `favorite_note` | `doc_id`、`favorite?` | 收藏列表 / 收藏取消（自己的或公开的） |
 | `list_series` | — | 我编的合集（系列）：标题、篇数、章节目录；合集表未上线时返回空+说明 |
 | `get_daily_digest` | — | 今日简报：最新每日摘要、待复习数、最近更新的笔记、今日一问 |
 
 `publish_note` 只把**自己的草稿**转正为私有正式笔记（同站内点「完成」口径，
-不自动发广场），且须「可发布」开关打开（默认关）。没有 `update_note` / 删除工具。工具逻辑在 `backend/mcp_tools.py`，
+不自动发广场）。改已发布走 `update_note` 直接生效；改错了用户靠历史快照回退
+（`GET /api/docs/<id>/versions` 历史、
+`POST .../versions/<vid>/restore` 回退）。没有删除工具。
+工具逻辑在 `backend/mcp_tools.py`，
 Flask 端点与独立 FastMCP 进程共用一份。
 
 ## 错误口径
@@ -119,17 +132,23 @@ Flask 端点与独立 FastMCP 进程共用一份。
 | 接口 | 说明 |
 |---|---|
 | `GET /api/mcp/clients` | 列我的接入：名称、创建时间、最近调用、权限开关、过期时间、状态（`active`/`expired`/`revoked`）、调用次数。只有 `token_prefix`，没有明文 |
-| `POST /api/mcp/clients` | 新建接入：`{name, permissions:{read,draft,publish}, expires_days}`。明文 token 只在这次响应出现一次。`expires_days` 1~365，不填=永不过期。每人最多 10 个有效接入 |
+| `POST /api/mcp/clients` | 新建接入：`{name, permissions:{read,draft,publish,pets_submit}, expires_days}`（旧 modify 字段兼容为 draft+publish）。明文 token 只在这次响应出现一次。`expires_days` 1~365，不填=永不过期。每人最多 10 个有效接入 |
 | `PATCH /api/mcp/clients/<id>` | 改名 / 权限逐项开关 / 改过期（`expires_days: null`=永不过期）。只改自己的，已撤销的不能改；开关改完立刻生效（校验时以开关列为准） |
 | `POST /api/mcp/clients/<id>/revoke` | 一键撤销整个接入，令牌立刻 401 |
+| `DELETE /api/mcp/clients/<id>` | 真删接入记录，只许删已撤销/已过期的（还有效的回 400 先撤销）；审计记录保留 90 天 |
 | `DELETE /api/mcp/tokens/<id>` | 吊销单把令牌（旧接口保留；一个接入一把令牌，与撤销同效） |
 | `GET /api/mcp/audit?page=&page_size=&client_id=` | 调用记录：接入名、工具、时间、成败、耗时、参数摘要。分页（每页 ≤50），可按接入筛选；查别人的接入回 404 |
 
-权限分级（逐项开关存 `perm_read/perm_draft/perm_publish`，与 scopes 串同步写）：
+权限档位保持原样（2026-12-12 yao 纠正，开关存
+`perm_read/perm_draft/perm_publish`，与 scopes 串同步写）：
 
-- **只读**（默认开）：搜/读笔记、文件夹、合集、简报、每日一问、复习统计。
-- **可建草稿**（默认关）：解锁 `create_note`，只落草稿箱。
-- **可发布**（默认关）：解锁 `publish_note`，只能把自己的草稿转正为私有正式笔记。
+- **只读**（默认开）：搜/读笔记、文件夹、合集、简报、每日一问、复习统计、
+  题库/错题/做题结果、闪卡、计划、专注、收藏列表。
+- **可建草稿**（默认开，管理页可关）：建草稿、改已发布（直接生效）、出题、
+  建闪卡/打分、建改计划、合集整理、收藏、移文件夹。
+- **可发布**（默认开，管理页可关）：把自己的草稿转成正式笔记。
+  存量接入保留原选择，不因新默认悄悄放大权限。
+- **可提交宠物**（默认关，独立开关）：`submit_custom_pet`，落待审核。
 
 旧的 `POST/GET /api/mcp/tokens` + `scopes` 写法保留兼容（`notes:publish`
 也可显式申请）。过期令牌自动失效（校验时比 `expires_at`，回 401），

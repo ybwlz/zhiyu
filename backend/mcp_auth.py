@@ -2,11 +2,15 @@
 """MCP token 鉴权（P2-26）：Flask 发 token 的路由与 MCP 服务共用这一份逻辑。
 
 设计（见 docs/research-multiformat-mcp.md 4.3）：
-- 一期只做每用户 API token，不上 OAuth 2.1；token 自带 scopes，默认只给读权限。
+- 一期只做每用户 API token，不上 OAuth 2.1；token 自带 scopes。
+- 权限档位保持原样（2026-12-12 yao 纠正）：只读 / 可建草稿 / 可发布，
+  改已发布文章归可建草稿这一类（可修改类），新接入三档默认全开，
+  用户可在 MCP 管理页逐项关；存量接入保留原选择。提交宠物是独立
+  开关，默认关（要上架审核，单独把关）。
 - 库里只存 token 的 SHA256，`token_prefix`（明文前 12 位）仅供展示与日志定位；
   明文只在创建时返回一次。日志里只记前 8 位。
-- 写只开 create_note 落私有草稿箱（2026-12-11）：`notes:write` 须显式申请、
-  默认不发；改/删/发布仍不开，确认机制（mcp_confirmations）留给将来的高危写。
+- 改已发布直接生效（2026-12-12 yao 定），不用用户确认；改前旧版进
+  doc_versions 快照可回退，调用全记审计。删除类工具不开。
 """
 import hashlib
 import hmac
@@ -15,13 +19,13 @@ import time
 from collections import deque
 
 TOKEN_PREFIX = 'zhiyu_'
-# 可发的 scope：默认只读（SCOPES_READ），notes:write 须显式申请。
-# 自定义宠物（2026-12-11）：pets:read 随只读默认开，pets:submit 默认关。
+# 可发的 scope：只读 = notes/folders/pets read；可建草稿（可修改类，
+# 含改已发布、出题等写工具）= notes:write；可发布 = notes:publish。
+# pets:submit 独立默认关。
 SCOPES_READ = ('notes:read', 'folders:read', 'pets:read')
-SCOPES_ALL = ('notes:read', 'folders:read', 'notes:write', 'notes:publish',
-              'pets:read', 'pets:submit')
+SCOPES_ALL = SCOPES_READ + ('notes:write', 'notes:publish', 'pets:submit')
 AUDIT_RETENTION_DAYS = 90
-DEFAULT_SCOPES = 'notes:read,folders:read,pets:read'
+DEFAULT_SCOPES = 'notes:read,folders:read,pets:read,notes:write,notes:publish'
 AUDIENCE = 'zhiyu-mcp'  # 预留：二期 OAuth 2.1 时绑定 audience，防 token 透传
 
 
@@ -44,7 +48,8 @@ def normalize_scopes(scopes):
 
 def permissions_from_scopes(scopes):
     s = set(normalize_scopes(scopes))
-    return {'read': 'notes:read' in s, 'draft': 'notes:write' in s,
+    return {'read': 'notes:read' in s,
+            'draft': 'notes:write' in s,
             'publish': 'notes:publish' in s,
             'pets_submit': 'pets:submit' in s}
 
@@ -63,15 +68,21 @@ def scopes_from_permissions(perms):
 
 
 def normalize_permissions(perms, fallback_scopes=None):
-    """逐项开关：只读默认开、可建草稿/可发布默认关。perms 为 dict 时以它为准。"""
+    """档位保持原样：只读 / 可建草稿 / 可发布，新接入默认全开
+    （yao 2026-12-12），提交宠物默认关。传了哪项以哪项为准；
+    旧字段 modify 兼容为 draft+publish 同开同关。"""
     if isinstance(perms, dict):
-        return {'read': bool(perms.get('read', True)),
-                'draft': bool(perms.get('draft', False)),
-                'publish': bool(perms.get('publish', False)),
-                'pets_submit': bool(perms.get('pets_submit', False))}
+        out = {'read': bool(perms.get('read', True)),
+               'draft': bool(perms.get('draft', True)),
+               'publish': bool(perms.get('publish', True)),
+               'pets_submit': bool(perms.get('pets_submit', False))}
+        if 'modify' in perms and 'draft' not in perms \
+                and 'publish' not in perms:
+            out['draft'] = out['publish'] = bool(perms.get('modify'))
+        return out
     if fallback_scopes:
         return permissions_from_scopes(fallback_scopes)
-    return {'read': True, 'draft': False, 'publish': False,
+    return {'read': True, 'draft': True, 'publish': True,
             'pets_submit': False}
 
 
@@ -186,6 +197,30 @@ def revoke_mcp_token(conn, token_id, user_id):
     return hit
 
 
+def delete_mcp_token(conn, token_id, user_id):
+    """真删自己的接入记录（2026-12-12 yao：撤销了删不掉）。
+
+    只许删已撤销或已过期的；还有效的先撤销再删，避免误删活钥匙。
+    返回 'deleted' / 'not_found' / 'active'。审计记录保留（只记摘要，
+    token_id 悬空无妨，90 天自动清）。
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT revoked_at, expires_at FROM mcp_tokens "
+                    "WHERE id=%s AND user_id=%s", (token_id, user_id))
+        row = cur.fetchone()
+        if not row:
+            return 'not_found'
+        from datetime import datetime
+        exp = row.get('expires_at')
+        expired = exp is not None and exp <= datetime.now()
+        if not row.get('revoked_at') and not expired:
+            return 'active'
+        cur.execute("DELETE FROM mcp_tokens WHERE id=%s AND user_id=%s",
+                    (token_id, user_id))
+    conn.commit()
+    return 'deleted'
+
+
 # ── 写操作确认机制（接口已留好，改/删/发布类写工具上线时再接） ──────
 def create_confirmation(conn, token_id, action, payload):
     """建一条待确认记录（写/删/分享操作上线后，工具先建记录、等用户在站内点确认才执行）。"""
@@ -215,7 +250,8 @@ def summarize_args(args):
     parts = []
     for k in sorted(args)[:8]:
         v = args[k]
-        if k in ('folder_id', 'draft_id', 'limit') and isinstance(v, int):
+        if k in ('folder_id', 'draft_id', 'limit', 'doc_id', 'series_id',
+                 'plan_id', 'card_id', 'source_note_id') and isinstance(v, int):
             parts.append(f'{k}={v}')
         elif k == 'scope' and v in ('mixed', 'mine', 'public'):
             parts.append(f'scope={v}')

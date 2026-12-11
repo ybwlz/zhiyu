@@ -832,6 +832,172 @@ def delete_doc_draft(doc_id: int, user=None):
         conn.close()
     return jsonify({'success': True})
 
+# ── 编辑草稿对比/确认 + 历史版本（2026-12-12）：用户自己的编辑草稿
+# 在这里看对比、确认替换线上版（旧版进 doc_versions 快照），丢弃只删
+# 草稿。MCP 改已发布已改为直接生效，不走这里；历史版本可查可回退
+# （回退前当前版也进快照），AI 改错了靠这个回退。 ──
+
+def _live_doc(cur, doc_id):
+    if use_resources():
+        cur.execute("SELECT id, user_id, title, content, visibility, version "
+                    "FROM resources WHERE id=%s AND deleted_at IS NULL",
+                    (doc_id,))
+    else:
+        cur.execute("SELECT id, user_id, title, content, visibility, version "
+                    "FROM docs WHERE id=%s", (doc_id,))
+    return cur.fetchone()
+
+
+def _apply_doc_content(cur, doc, title, content):
+    """替换线上版标题/正文：先快照旧版，再更新并 version+1。"""
+    if use_resources_write():
+        cur.execute("INSERT INTO doc_versions (doc_id, title, content) "
+                    "SELECT id, title, content FROM resources "
+                    "WHERE id=%s AND deleted_at IS NULL", (doc['id'],))
+        cur.execute("UPDATE resources SET title=%s, content=%s, "
+                    "version=version+1, updated_at=NOW() "
+                    "WHERE id=%s AND deleted_at IS NULL",
+                    (title, content, doc['id']))
+    else:
+        cur.execute("INSERT INTO doc_versions (doc_id, title, content) "
+                    "SELECT id, title, content FROM docs WHERE id=%s",
+                    (doc['id'],))
+        cur.execute("UPDATE docs SET title=%s, content=%s, "
+                    "version=version+1, updated_at=NOW() WHERE id=%s",
+                    (title, content, doc['id']))
+        sync_doc(cur, doc['id'])
+
+
+@bp.route('/api/docs/<int:doc_id>/edit-proposal', methods=['GET'])
+@require_login
+def get_edit_proposal(doc_id: int, user=None):
+    """修改稿对比数据：线上版 vs 草稿版（仅本人）。无草稿 proposal=null。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            doc = _live_doc(cur, doc_id)
+            if not doc or doc['user_id'] != user['id']:
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("SELECT content, title, base_version, "
+                        "CAST(updated_at AS CHAR) AS updated_at "
+                        "FROM doc_drafts WHERE doc_id=%s", (doc_id,))
+            draft = cur.fetchone()
+    finally:
+        conn.close()
+    if not draft:
+        return jsonify({'proposal': None,
+                        'live': {'title': doc['title'],
+                                 'content': doc['content'],
+                                 'version': doc['version']}})
+    return jsonify({
+        'proposal': {'title': draft['title'] or doc['title'],
+                     'content': draft['content'],
+                     'base_version': draft['base_version'],
+                     'updated_at': draft['updated_at'],
+                     'stale': draft['base_version'] is not None
+                     and draft['base_version'] != doc['version']},
+        'live': {'title': doc['title'], 'content': doc['content'],
+                 'version': doc['version']},
+    })
+
+
+@bp.route('/api/docs/<int:doc_id>/edit-proposal/confirm', methods=['POST'])
+@require_login
+def confirm_edit_proposal(doc_id: int, user=None):
+    """确认修改稿：快照旧版→替换线上版→删草稿。线上版已变（base_version
+    对不上）回 409，让用户先看新对比，不盲盖。公开笔记过敏感词检查。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            doc = _live_doc(cur, doc_id)
+            if not doc or doc['user_id'] != user['id']:
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("SELECT content, title, base_version FROM doc_drafts "
+                        "WHERE doc_id=%s", (doc_id,))
+            draft = cur.fetchone()
+            if not draft:
+                return jsonify({'error': '没有待确认的修改稿'}), 404
+            if draft['base_version'] is not None and \
+                    draft['base_version'] != doc['version']:
+                return jsonify({'error': 'version_conflict',
+                                'version': doc['version']}), 409
+            content = draft['content'] or ''
+            title = (draft['title'] or doc['title'] or '').strip()[:255]
+            if doc['visibility'] == 'public' and content:
+                bad = check_sensitive(content)
+                if bad:
+                    return jsonify({'error': f'内容含敏感词「{bad}」，'
+                                             '无法替换公开笔记'}), 400
+            _apply_doc_content(cur, doc, title, content)
+            cur.execute("DELETE FROM doc_drafts WHERE doc_id=%s", (doc_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'version': doc['version'] + 1})
+
+
+@bp.route('/api/docs/<int:doc_id>/edit-proposal/reject', methods=['POST'])
+@require_login
+def reject_edit_proposal(doc_id: int, user=None):
+    """丢弃修改稿：只删 doc_drafts，线上版不动（幂等）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            doc = _live_doc(cur, doc_id)
+            if not doc or doc['user_id'] != user['id']:
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("DELETE FROM doc_drafts WHERE doc_id=%s", (doc_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
+@bp.route('/api/docs/<int:doc_id>/versions', methods=['GET'])
+@require_login
+def list_doc_versions(doc_id: int, user=None):
+    """历史快照列表（仅本人）：id/标题/时间/字数，不带全文。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            doc = _live_doc(cur, doc_id)
+            if not doc or doc['user_id'] != user['id']:
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("SELECT id, title, CHAR_LENGTH(content) AS chars, "
+                        "CAST(created_at AS CHAR) AS created_at "
+                        "FROM doc_versions WHERE doc_id=%s "
+                        "ORDER BY id DESC LIMIT 50", (doc_id,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return jsonify({'versions': rows})
+
+
+@bp.route('/api/docs/<int:doc_id>/versions/<int:version_id>/restore',
+          methods=['POST'])
+@require_login
+def restore_doc_version(doc_id: int, version_id: int, user=None):
+    """回退到某历史快照：当前版先快照，再替换，可再回退回来。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            doc = _live_doc(cur, doc_id)
+            if not doc or doc['user_id'] != user['id']:
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("SELECT title, content FROM doc_versions "
+                        "WHERE id=%s AND doc_id=%s", (version_id, doc_id))
+            ver = cur.fetchone()
+            if not ver:
+                return jsonify({'error': 'not_found'}), 404
+            _apply_doc_content(cur, doc, ver['title'] or doc['title'],
+                               ver['content'] or '')
+            cur.execute("DELETE FROM doc_drafts WHERE doc_id=%s", (doc_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'version': doc['version'] + 1})
+
+
 @bp.route('/api/docs/<int:doc_id>', methods=['DELETE'])
 @require_login
 def delete_doc(doc_id: int, user=None):
