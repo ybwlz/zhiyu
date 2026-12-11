@@ -7,13 +7,15 @@
 
 ## 快速接入
 
-- URL：`https://zhiyur.cn/api/mcp`（本地 `http://127.0.0.1:5000/api/mcp`）
-- 传输：JSON-RPC 2.0 over HTTP（无状态；`initialize` / `tools/list` / `tools/call`）
+- URL：`https://www.zhiyur.cn/api/mcp`（本地 `http://127.0.0.1:5000/api/mcp`）
+- 传输：Streamable HTTP（无状态；POST 发 JSON-RPC `initialize` / `tools/list` / `tools/call`，GET 开 SSE 流供客户端探测/等服务端消息）
+- `Accept` 头不做门槛：不带、只带 `application/json`、带 `application/json, text/event-stream` 都接受，不会 406；只要 SSE 的客户端 POST 结果以 SSE 帧返回
+- 地址必须带 `www`：证书只签了 `www.zhiyur.cn`，裸域 `zhiyur.cn` 会被 TLS 主机名校验拦下（证书重签含裸域后再说）
 - 鉴权：`Authorization: Bearer <MCP token>`（见下发 token；也可用登录 token 直连）
 - 未登录/无效 token 一律 401；MCP token 每分钟 60 次，超了 429
 
 ```bash
-curl -X POST https://zhiyur.cn/api/mcp \
+curl -X POST https://www.zhiyur.cn/api/mcp \
   -H 'Authorization: Bearer zhiyu_...' -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
        "params":{"name":"search_notes","arguments":{"query":"解析几何","scope":"mine"}}}'
@@ -128,7 +130,7 @@ Flask 端点与独立 FastMCP 进程共用一份。
 以 Cherry Studio / Claude Desktop 为例，MCP 服务器填：
 
 - 类型：Streamable HTTP
-- URL：`https://zhiyur.cn/api/mcp`（本地 `http://127.0.0.1:5000/api/mcp`）
+- URL：`https://www.zhiyur.cn/api/mcp`（本地 `http://127.0.0.1:5000/api/mcp`）
 - 请求头：`Authorization: Bearer zhiyu_...`
 
 最小的测试客户端：`scripts/mcp-smoke.py`（见下）。

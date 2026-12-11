@@ -11,7 +11,7 @@
 旧的 POST/GET /api/mcp/tokens 保留兼容。权限：只读默认开，
 可建草稿 / 可发布默认关，用户逐项开关存库，工具层按开关把关。
 """
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, Response, stream_with_context
 
 import json
 import time
@@ -260,7 +260,7 @@ def mcp_status():
     return jsonify({
         'enabled': True,
         'endpoint': '/api/mcp',
-        'transport': 'JSON-RPC 2.0 over HTTP (stateless)',
+        'transport': 'Streamable HTTP (stateless): POST JSON-RPC, GET SSE stream',
         'tools': mcp_tools.TOOL_NAMES,
         'write_enabled': True,
         'write_note': 'create_note 只建私有草稿；publish_note 把自己草稿转正'
@@ -365,6 +365,25 @@ def _handle_rpc(user, scopes, token_id, client_name, msg):
     return _rpc_error(rid, -32601, f'Method not found: {method}')
 
 
+def _wants_sse_only():
+    """客户端只要 SSE、不要 JSON 时才用 SSE 帧回 POST 结果。
+
+    Accept 缺失或写得不规范一律放宽（不少客户端默认不带这个头，
+    以前会吃 406）：当普通 JSON 请求处理，绝不因 Accept 拒请求。
+    """
+    accept = (request.headers.get('Accept') or '').lower()
+    if not accept or '*/*' in accept:
+        return False
+    return 'text/event-stream' in accept and 'application/json' not in accept
+
+
+def _sse_reply(payload):
+    frame = 'event: message\ndata: ' + json.dumps(
+        payload, ensure_ascii=False, default=str) + '\n\n'
+    return Response(frame, mimetype='text/event-stream', headers={
+        'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
+
+
 @bp.route('/api/mcp', methods=['POST'])
 def mcp_endpoint():
     user, scopes, token_id, client_name = _authenticate()
@@ -372,7 +391,8 @@ def mcp_endpoint():
         return jsonify(_rpc_error(None, -32000, '每分钟最多 60 次')), 429
     if not user:
         return jsonify(_rpc_error(None, -32001, 'unauthorized')), 401
-    body = request.get_json(silent=True)
+    # Accept 不做门槛：缺失/不规范都接受（见 _wants_sse_only）
+    body = request.get_json(silent=True, force=True)
     if body is None:
         return jsonify(_rpc_error(None, -32700, 'Parse error')), 400
     if isinstance(body, list):
@@ -384,15 +404,40 @@ def mcp_endpoint():
                    if r is not None]
         if not replies:
             return '', 202
+        if _wants_sse_only():
+            return _sse_reply(replies)
         return jsonify(replies)
     reply = _handle_rpc(user, scopes, token_id, client_name, body)
     if reply is None:
         return '', 202
+    if _wants_sse_only():
+        return _sse_reply(reply)
     return jsonify(reply)
 
 
 @bp.route('/api/mcp', methods=['GET'])
 def mcp_endpoint_get():
-    return jsonify({'error': '请用 POST 发送 JSON-RPC 请求',
-                    'endpoint': '/api/mcp',
-                    'tools': mcp_tools.TOOL_NAMES}), 405
+    """Streamable HTTP 的 SSE 那一半：客户端先发 GET 探测/开流。
+
+    以前直接 405，有些客户端探测失败就放弃连接。现在按规范开一条
+    text/event-stream：先发 retry + 注释帧让客户端确认流活着，之后
+    每 15 秒一个心跳注释。服务端暂时没有主动推送的消息，流开着等
+    即可；鉴权与 POST 同口径，没钥匙 401（JSON-RPC error 形状）。
+    """
+    user, scopes, token_id, client_name = _authenticate()
+    if user == 'rate_limited':
+        return jsonify(_rpc_error(None, -32000, '每分钟最多 60 次')), 429
+    if not user:
+        return jsonify(_rpc_error(None, -32001, 'unauthorized')), 401
+
+    def gen():
+        yield 'retry: 5000\n: zhiyu-mcp stream open\n\n'
+        while True:
+            time.sleep(15)
+            yield ': ping\n\n'
+
+    return Response(stream_with_context(gen()),
+                    mimetype='text/event-stream', headers={
+                        'Cache-Control': 'no-cache',
+                        'X-Accel-Buffering': 'no',
+                        'Connection': 'keep-alive'})

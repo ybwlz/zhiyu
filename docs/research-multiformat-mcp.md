@@ -223,7 +223,7 @@ MCP 协议本身由 Anthropic 发起，现行规范版本 **2026-07-28**：Strea
 
 ### 4.2 最小可用 MCP 服务长什么样
 
-独立进程，与 Flask 并列（不要塞进 Flask 进程里——协议、鉴权、生命周期都不一样），建议端口如 `8001`，反代挂 `https://zhiyur.cn/mcp`：
+独立进程，与 Flask 并列（不要塞进 Flask 进程里——协议、鉴权、生命周期都不一样），建议端口如 `8001`，反代挂 `https://www.zhiyur.cn/mcp`：
 
 ```text
 知屿 MCP 服务（FastMCP，Streamable HTTP）

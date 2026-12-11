@@ -10,7 +10,6 @@
   routes/               各域蓝图（auth/docs/notes/users/social/messages/ai/misc/annotations）
 """
 from flask import Flask, jsonify, request, send_from_directory
-from flask_cors import CORS
 import os
 import threading
 import time
@@ -58,11 +57,9 @@ from routes.series_routes import bp as series_bp
 from routes.flashcard_routes import bp as flashcard_bp
 
 app = Flask(__name__)
-# CORS 白名单（仅允许前端站点跨域）——只注册一次，避免第二次 CORS(app) 用默认全放行覆盖白名单
-CORS(app, resources={r"/api/*": {"origins": [
-    "http://localhost:5173", "http://127.0.0.1:5173",
-    "http://localhost:4173", "http://192.168.1.230:5173",
-]}})
+# CORS：按 Origin 动态校验（正式域名 + 本机/局域网任意端口），见 cors_policy.py
+from cors_policy import apply_cors
+apply_cors(app)
 # 请求体上限（防磁盘/内存耗尽；正常笔记/上传远小于此）
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
