@@ -9,7 +9,7 @@
   shared.py             路由间共享业务函数（fetch_doc_visible）
   routes/               各域蓝图（auth/docs/notes/users/social/messages/ai/misc/annotations）
 """
-from flask import Flask, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 import os
 import threading
@@ -51,6 +51,7 @@ from routes.plans_routes import bp as plans_bp
 from routes.summary_routes import bp as summary_bp
 from routes.question_routes import bp as question_bp
 from routes.pet_routes import bp as pet_bp
+from routes.feedback_routes import bp as feedback_bp
 from routes.series_routes import bp as series_bp
 from routes.flashcard_routes import bp as flashcard_bp
 
@@ -63,8 +64,30 @@ CORS(app, resources={r"/api/*": {"origins": [
 # 请求体上限（防磁盘/内存耗尽；正常笔记/上传远小于此）
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
-for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp):
+for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp, feedback_bp):
     app.register_blueprint(_bp)
+
+# 统一错误口径（2026-12-11 崩溃措施）：接口报错只回人话 JSON，
+# 不把原始异常、堆栈、服务器路径透给客户端；细节只进服务器日志。
+from werkzeug.exceptions import HTTPException as _HTTPException
+
+
+@app.errorhandler(_HTTPException)
+def _handle_http_error(e):
+    if request.path.startswith('/api/'):
+        msg = {404: '这个接口不存在', 405: '请求方式不对',
+               413: '文件太大了'}.get(e.code, '请求没处理成，稍后再试')
+        return jsonify({'error': msg}), e.code
+    return e
+
+
+@app.errorhandler(Exception)
+def _handle_unexpected_error(e):
+    app.logger.exception('未处理异常 %s %s', request.method, request.path)
+    if request.path.startswith('/api/'):
+        return jsonify({'error': '服务器开小差了，稍后再试'}), 500
+    return '服务器开小差了，稍后再试', 500
+
 
 # 启动即初始化/迁移数据库：gunicorn 部署时也会执行（此前只在 __main__ 里跑，
 # 导致 gunicorn 部署时新表/新列不迁移）。init_db 幂等，失败仅告警不阻塞启动。
