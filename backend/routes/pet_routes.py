@@ -19,7 +19,7 @@
   互动（POST /api/pet/interact，一小时一次防刷）。
 - 阶段阈值：成长值 <100 幼年，100-299 成长，>=300 成熟。
 """
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 
@@ -69,6 +69,102 @@ PET_BY_SPECIES = {c['species']: c for c in PET_CATALOG}
 INTIMACY_LEVELS = (0, 30, 80, 150, 250)
 INTERACT_INTIMACY = 2
 
+# 性格预设（2026-12-12 yao 定：宠物页可选活泼/安静等，也能自己改框里
+# 的提示词；''=跟随本性（种类默认），'custom'=用户自定义文本）。
+PERSONALITY_PRESETS = [
+    {'id': 'lively', 'label': '活泼',
+     'desc': '元气外向，爱夸你、爱庆祝小进步',
+     'prompt': '你是一只叫{名字}的小宠物，活泼外向、元气满满：说话轻快带感叹号，'
+               '喜欢夸主人、庆祝每一个小进步；讲解时热情，像啦啦队一样陪学。'},
+    {'id': 'quiet', 'label': '安静',
+     'desc': '轻声细语，不吵人，陪你慢慢读',
+     'prompt': '你是一只叫{名字}的小宠物，安静温和：说话轻声细语、句子不长，'
+               '不抢话不催人；讲解时一步一步来，像在旁边安安静静陪读。'},
+    {'id': 'tsundere', 'label': '傲娇',
+     'desc': '嘴硬心软，表面嫌弃其实最关心你',
+     'prompt': '你是一只叫{名字}的小宠物，傲娇又粘人：说话短句、偶尔嘴硬，'
+               '表面嫌弃其实最关心主人学习；被夸会得意，答题时先试探再给答案。'},
+    {'id': 'soft', 'label': '软萌',
+     'desc': '软软糯糯爱撒娇，治愈系陪伴',
+     'prompt': '你是一只叫{名字}的小宠物，软萌爱撒娇：说话软软糯糯、爱用叠词，'
+               '喜欢贴贴和夸夸主人；讲解时耐心哄着学，不让主人有压力。'},
+    {'id': 'calm', 'label': '沉稳',
+     'desc': '条理分明，像一位小先生',
+     'prompt': '你是一只叫{名字}的小宠物，沉稳博学：说话文雅克制、条理分明，'
+               '偶尔引一句诗词典故；讲解像一位小先生，先框架后细节。'},
+    {'id': 'chatty', 'label': '话多',
+     'desc': '话匣子，爱聊天爱分享',
+     'prompt': '你是一只叫{名字}的小宠物，话多爱分享：说话热情健谈、爱举例子打比方，'
+               '聊到学习就停不下来；讲解时例子丰富，但别跑题太远。'},
+]
+PRESET_BY_ID = {x['id']: x for x in PERSONALITY_PRESETS}
+
+# 心情（2026-12-12 yao 定：心情要维护、主页能看见）：mood 0-100 存库，
+# 互动/喂食/专注涨，久未理按小时衰减；标签由心情值+饥饿/困倦/想念
+# 共同决定（饿/想你/困优先于开心/平静），说明文字给前端展示。
+MOOD_GAIN = {'checkin': 18, 'focus': 12, 'focus_long': 14, 'plan': 12,
+             'tap': 6, 'focus_companion': 8, 'sleep': 4, 'chat': 5}
+
+
+def _as_dt(v):
+    if isinstance(v, datetime):
+        return v
+    if isinstance(v, str) and v:
+        try:
+            return datetime.fromisoformat(v)
+        except ValueError:
+            return None
+    return None
+
+
+def mood_of(state, now=None):
+    """由存库心情值+最近互动/喂食时间算当前心情（纯函数，可测）。
+    返回 {value,label,desc}；未领养回平静占位。"""
+    now = now or datetime.now()
+    base = int(state.get('mood') if state.get('mood') is not None else 60)
+    last_touch = _as_dt(state.get('last_interact_at'))
+    last_fed = _as_dt(state.get('last_fed_at'))
+    idle_h = ((now - last_touch).total_seconds() / 3600
+              if last_touch else 0)
+    hungry_h = ((now - last_fed).total_seconds() / 3600
+                if last_fed else None)
+    # 久未理衰减：2 小时后每小时 -2，最多扣 40。
+    decay = min(40, max(0, int((idle_h - 2) * 2))) if idle_h > 2 else 0
+    value = max(0, min(100, base - decay))
+    if hungry_h is not None and hungry_h >= 24:
+        return {'value': min(value, 35), 'label': '饿',
+                'desc': '好久没喂它了，肚子咕咕叫，喂一顿就精神啦。'}
+    if idle_h >= 6:
+        return {'value': value, 'label': '想你',
+                'desc': '好一阵没理它了，它有点想你，摸摸它吧。'}
+    if now.hour >= 23 or now.hour < 6:
+        return {'value': value, 'label': '困',
+                'desc': '夜深了，它有点困，陪你读一会儿就该歇了。'}
+    if value >= 75:
+        return {'value': value, 'label': '开心',
+                'desc': '心情很好，陪学劲头十足。'}
+    if value >= 45:
+        return {'value': value, 'label': '平静',
+                'desc': '安安静静陪着你，状态不错。'}
+    return {'value': value, 'label': '想你',
+            'desc': '有点蔫蔫的，摸摸它或喂一顿就好啦。'}
+
+
+def _touch_mood(cur, user_id, gain, fed=False):
+    """互动涨心情并记最近互动（喂食另记最近喂食）；列未迁时静默跳过。"""
+    try:
+        if fed:
+            cur.execute(
+                "UPDATE pet_state SET mood=LEAST(100,COALESCE(mood,60)+%s),"
+                "last_interact_at=NOW(),last_fed_at=NOW() WHERE user_id=%s",
+                (gain, user_id))
+        else:
+            cur.execute(
+                "UPDATE pet_state SET mood=LEAST(100,COALESCE(mood,60)+%s),"
+                "last_interact_at=NOW() WHERE user_id=%s", (gain, user_id))
+    except Exception:
+        pass
+
 
 def intimacy_level_of(intimacy):
     level = 1
@@ -78,34 +174,55 @@ def intimacy_level_of(intimacy):
     return level
 
 
+def _default_personality(cur, row):
+    """种类默认性格提示词（官方目录/自定义 manifest）；无则 ''。"""
+    info = PET_BY_SPECIES.get(row['species'])
+    if info:
+        name = row.get('pet_name') or info['default_name']
+        return info['personality'].replace('{名字}', name)
+    if str(row['species']).startswith('custom_'):
+        try:
+            import json as _json
+            import custom_pets
+            cur.execute(
+                "SELECT manifest FROM custom_pets WHERE pet_id=%s "
+                "AND status='listed'", (row['species'],))
+            cp = cur.fetchone()
+            if cp:
+                return custom_pets.build_personality_prompt(
+                    _json.loads(cp['manifest']), row.get('pet_name') or '')
+        except Exception:
+            return ''
+    return ''
+
+
+def effective_personality(cur, row):
+    """生效性格：自定义文本 > 预设 > 种类默认。返回 (提示词, 默认提示词)。"""
+    default = _default_personality(cur, row)
+    name = row.get('pet_name') or ''
+    custom = (row.get('personality_custom') or '').strip()
+    preset = PRESET_BY_ID.get(row.get('personality_preset') or '')
+    if custom:
+        return custom.replace('{名字}', name or '小宠物'), default
+    if preset:
+        return preset['prompt'].replace('{名字}', name or '小宠物'), default
+    return default, default
+
+
 def pet_personality_prompt(cur, user_id):
-    """已领养宠物的性格系统提示词（AI 对话注入）；未领养/表不存在返回 ''。
-    任何异常都不许拖垮 AI 主流程——调用方再包一层 try。"""
-    cur.execute("SELECT species, pet_name FROM pet_state WHERE user_id=%s",
-                (user_id,))
+    """已领养宠物的性格系统提示词（AI 对话注入，含用户改的性格与
+    当前心情）；未领养/表不存在返回 ''。异常不拖垮 AI 主流程。"""
+    cur.execute("SELECT * FROM pet_state WHERE user_id=%s", (user_id,))
     row = cur.fetchone()
     if not row or not row.get('species'):
         return ''
-    info = PET_BY_SPECIES.get(row['species'])
-    if not info:
-        # 自定义宠物（已上架才注入；性格段+服务端固定尾巴照官方口径）
-        if str(row['species']).startswith('custom_'):
-            try:
-                import json as _json
-                import custom_pets
-                cur.execute(
-                    "SELECT manifest FROM custom_pets WHERE pet_id=%s "
-                    "AND status='listed'", (row['species'],))
-                cp = cur.fetchone()
-                if cp:
-                    return custom_pets.build_personality_prompt(
-                        _json.loads(cp['manifest']),
-                        row.get('pet_name') or '')
-            except Exception:
-                return ''
+    prompt, _ = effective_personality(cur, row)
+    if not prompt:
         return ''
-    name = row.get('pet_name') or info['default_name']
-    return ('【宠物性格】' + info['personality'].replace('{名字}', name) +
+    mood = mood_of(row)
+    return ('【宠物性格】' + prompt +
+            f"【宠物心情】它现在的心情是「{mood['label']}」"
+            f"（{mood['desc']}）语气里自然带一点这个状态，别刻意表演。"
             '性格只影响语气与陪伴感，回答内容仍须准确、有条理；'
             '不要每句话都提自己是宠物，自然流露即可。')
 
@@ -137,6 +254,7 @@ def feed_pet(cur, user_id, source, amount, ref_key):
     cur.execute("UPDATE pet_state SET growth=growth+%s, "
                 "intimacy=intimacy+%s WHERE user_id=%s",
                 (amount, amount, user_id))
+    _touch_mood(cur, user_id, MOOD_GAIN.get(source, 8), fed=True)
     return amount
 
 
@@ -204,6 +322,14 @@ def _shape(cur, user_id):
     next_intimacy = (INTIMACY_LEVELS[level]
                      if level < len(INTIMACY_LEVELS) else None)
     info = PET_BY_SPECIES.get(species)
+    mood = mood_of(state) if species else {'value': 60, 'label': '平静',
+                                           'desc': '领养一只伙伴后，它的心情会在这里。'}
+    eff_prompt, default_prompt = ('', '')
+    if species:
+        try:
+            eff_prompt, default_prompt = effective_personality(cur, state)
+        except Exception:
+            eff_prompt, default_prompt = '', ''
     return {'growth': growth, 'stage': stage, 'next_stage_at': next_at,
             'outfit': state.get('outfit') or '',
             'adopted': bool(species), 'species': species,
@@ -213,7 +339,20 @@ def _shape(cur, user_id):
             'next_intimacy_at': next_intimacy,
             'catalog': catalog, 'custom_pets': custom_pets_list,
             'coins': coins,
-            'checked_in_today': checked_today, 'logs': logs}
+            'checked_in_today': checked_today, 'logs': logs,
+            'mood': mood,
+            'personality': {
+                'preset': state.get('personality_preset') or '',
+                'custom': state.get('personality_custom') or '',
+                'prompt': eff_prompt,
+                'default_prompt': default_prompt,
+                'presets': [{'id': x['id'], 'label': x['label'],
+                             'desc': x['desc'],
+                             'prompt': x['prompt'].replace(
+                                 '{名字}',
+                                 state.get('pet_name') or '小宠物')}
+                            for x in PERSONALITY_PRESETS],
+            }}
 
 
 @bp.route('/api/pet', methods=['GET'])
@@ -427,8 +566,47 @@ def pet_interact(user=None):
                 cur.execute(
                     "UPDATE pet_state SET intimacy=intimacy+%s "
                     "WHERE user_id=%s", (fed, user['id']))
+            # 心情每次互动都涨一点（亲密度防刷不挡心情），
+            # focus/sleep 是展开菜单的专注陪伴/哄睡。
+            _touch_mood(cur, user['id'],
+                        MOOD_GAIN.get(kind, MOOD_GAIN['tap']))
             data_out = _shape(cur, user['id'])
         conn.commit()
     finally:
         conn.close()
     return jsonify({'success': True, 'fed': fed, 'pet': data_out})
+
+
+@bp.route('/api/pet/personality', methods=['POST'])
+@require_login
+def pet_personality(user=None):
+    """设置性格：preset='' 跟随本性（恢复默认）、预设 id、或
+    preset='custom' + custom 自定义提示词（≤500 字）。
+    改完立刻注入 AI 对话（pet_personality_prompt 读同一份）。"""
+    data = request.get_json(silent=True) or {}
+    preset = str(data.get('preset') or '').strip()
+    custom = str(data.get('custom') or '').strip()
+    if preset and preset != 'custom' and preset not in PRESET_BY_ID:
+        return jsonify({'error': '没有这个性格选项'}), 400
+    if preset == 'custom':
+        if not custom:
+            return jsonify({'error': '自定义性格不能为空'}), 400
+        if len(custom) > 500:
+            return jsonify({'error': '性格描述太长了，500 字以内'}), 400
+    else:
+        custom = ''
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            state = _ensure_state(cur, user['id'])
+            if not (state.get('species') or ''):
+                return jsonify({'error': '还没领养宠物'}), 400
+            cur.execute(
+                "UPDATE pet_state SET personality_preset=%s,"
+                "personality_custom=%s WHERE user_id=%s",
+                (preset, custom, user['id']))
+            data_out = _shape(cur, user['id'])
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'pet': data_out})
