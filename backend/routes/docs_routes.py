@@ -76,6 +76,22 @@ def list_docs():
         tag_filter = request.args.get('tag', '').strip()
         # folder_id 过滤：数字 id=该文件夹内；root=不属于任何文件夹（根目录）
         folder_filter = request.args.get('folder_id', '').strip()
+        # 可选分页（广场滑到底加载下一页）：带 page 或 limit 才分页，
+        # 响应仍是裸列表，总数/还有没有下一页走响应头，老客户端不破。
+        page_raw = request.args.get('page')
+        limit_raw = request.args.get('limit')
+        paging = page_raw is not None or limit_raw is not None
+        page = 1
+        limit = 20
+        if paging:
+            try:
+                page = int(page_raw) if page_raw is not None else 1
+                limit = int(limit_raw) if limit_raw is not None else 20
+            except ValueError:
+                return jsonify({'error': 'page/limit 非法'}), 400
+            if page < 1 or limit < 1:
+                return jsonify({'error': 'page/limit 非法'}), 400
+            limit = min(limit, 100)
         folder_id = None
         folder_root = False
         if folder_filter == 'root':
@@ -151,8 +167,26 @@ def list_docs():
                         rows = [r for r in rows if tag_filter in r.get('tags', [])]
                     else:
                         _attach_tags(cur, rows)
+                    if paging:
+                        total = len(rows)
+                        rows = rows[(page - 1) * limit: page * limit]
+                        resp = jsonify(rows)
+                        resp.headers['X-Total-Count'] = str(total)
+                        resp.headers['X-Page'] = str(page)
+                        resp.headers['X-Limit'] = str(limit)
+                        resp.headers['X-Has-More'] = \
+                            '1' if page * limit < total else '0'
+                        return resp
                     return jsonify(rows)
-                sql += f" ORDER BY (d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC, {a}.updated_at DESC"
+                total = None
+                if paging:
+                    cur.execute(
+                        f"SELECT COUNT(*) AS c FROM ({sql}) _cnt", params)
+                    total = cur.fetchone()['c']
+                sql += f" ORDER BY (d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC, {a}.updated_at DESC, d.id DESC"
+                if paging:
+                    sql += " LIMIT %s OFFSET %s"
+                    params = params + [limit, (page - 1) * limit]
                 cur.execute(sql, params)
                 rows = cur.fetchall()
                 # 作者等级徽章（批量算一次，挂在每条笔记上供广场展示）
@@ -187,7 +221,13 @@ def list_docs():
                 _attach_tags(cur, rows)
         finally:
             conn.close()
-        return jsonify(rows)
+        resp = jsonify(rows)
+        if paging:
+            resp.headers['X-Total-Count'] = str(total)
+            resp.headers['X-Page'] = str(page)
+            resp.headers['X-Limit'] = str(limit)
+            resp.headers['X-Has-More'] = '1' if page * limit < total else '0'
+        return resp
     except Exception as e:
         print('[ERROR]', e)
         return jsonify({'error': 'server_error'}), 500
