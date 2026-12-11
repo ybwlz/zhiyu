@@ -210,6 +210,10 @@ def mcp_endpoint():
     if body is None:
         return jsonify(_rpc_error(None, -32700, 'Parse error')), 400
     if isinstance(body, list):
+        # 限流按 HTTP 请求计数，批量数组须封顶，防一条请求塞几百次调用绕过 60/分
+        if len(body) > 20:
+            return jsonify(_rpc_error(None, -32600,
+                                      '批量请求最多 20 条')), 400
         replies = [r for r in (_handle_rpc(user, scopes, m) for m in body)
                    if r is not None]
         if not replies:

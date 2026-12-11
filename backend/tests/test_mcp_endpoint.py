@@ -208,6 +208,119 @@ class TestMcpEndpoint(unittest.TestCase):
         self.assertIn('review_due', payload)
         self.assertIn('recent_notes', payload)
 
+    def test_search_mixed_no_leak_other_private(self):
+        _, payload = self.call_tool('search_notes',
+                                    {'query': self.tag, 'scope': 'mixed'})
+        ids = [x['id'] for x in payload['results']]
+        self.assertIn(self.doc1, ids)
+        self.assertNotIn(self.doc2, ids)
+        self.assertNotIn('秘密', json.dumps(payload, ensure_ascii=False))
+
+    def test_banned_user_mcp_token_401(self):
+        tok = self.issue_mcp_token(['notes:read', 'folders:read'])
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE users SET banned=1 WHERE id=%s", (self.u1,))
+            conn.commit()
+        finally:
+            conn.close()
+        r = self.rpc('tools/list', token=tok)
+        self.assertEqual(r.status_code, 401)
+
+    def test_daily_question_no_future_leak_and_review_stats(self):
+        conn = get_conn()
+        future_id = None
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO daily_questions (qdate, title, body, reference_answer) "
+                    "VALUES (CURDATE() + INTERVAL 30 DAY, %s, '未来题', %s) "
+                    "ON DUPLICATE KEY UPDATE title=VALUES(title), "
+                    "reference_answer=VALUES(reference_answer)",
+                    (self.tag + '未来题', self.tag + '未来答案'))
+                future_id = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+        try:
+            _, payload = self.call_tool('get_daily_question')
+            blob = json.dumps(payload, ensure_ascii=False)
+            self.assertNotIn(self.tag + '未来题', blob)
+            self.assertNotIn(self.tag + '未来答案', blob)
+            _, payload = self.call_tool('get_daily_digest')
+            self.assertNotIn(self.tag + '未来题',
+                             json.dumps(payload, ensure_ascii=False))
+        finally:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM daily_questions "
+                                "WHERE qdate = CURDATE() + INTERVAL 30 DAY "
+                                "AND title=%s", (self.tag + '未来题',))
+                conn.commit()
+            finally:
+                conn.close()
+        _, payload = self.call_tool('get_review_stats')
+        for k in ('due', 'done_today', 'streak', 'reviewed_total'):
+            self.assertIn(k, payload)
+
+    def test_list_series_own_only(self):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) AS c FROM information_schema.TABLES "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'note_series'")
+                if not cur.fetchone()['c']:
+                    self.skipTest('note_series 表未上线')
+                cur.execute("INSERT INTO note_series (user_id, title) "
+                            "VALUES (%s, %s)", (self.u1, self.tag + '我的合集'))
+                mine = cur.lastrowid
+                cur.execute("INSERT INTO note_series_items "
+                            "(series_id, doc_id, sort_order) VALUES (%s, %s, 0)",
+                            (mine, self.doc1))
+                cur.execute("INSERT INTO note_series (user_id, title) "
+                            "VALUES (%s, %s)", (self.u2, self.tag + '他人合集'))
+            conn.commit()
+        finally:
+            conn.close()
+        try:
+            _, payload = self.call_tool('list_series')
+            titles = [s['title'] for s in payload['series']]
+            self.assertIn(self.tag + '我的合集', titles)
+            self.assertNotIn(self.tag + '他人合集', titles)
+            mine_row = [s for s in payload['series']
+                        if s['title'] == self.tag + '我的合集'][0]
+            self.assertEqual(mine_row['chapter_count'], 1)
+        finally:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE i FROM note_series_items i "
+                                "JOIN note_series s ON s.id=i.series_id "
+                                "WHERE s.user_id IN (%s, %s)",
+                                (self.u1, self.u2))
+                    cur.execute("DELETE FROM note_series "
+                                "WHERE user_id IN (%s, %s)",
+                                (self.u1, self.u2))
+                conn.commit()
+            finally:
+                conn.close()
+
+    def test_batch_cap_and_bad_arg_types(self):
+        r = self.client.post(
+            '/api/mcp', headers={'Authorization': 'Bearer ' + self.t1},
+            json=[{'jsonrpc': '2.0', 'id': i, 'method': 'ping'}
+                  for i in range(21)])
+        self.assertEqual(r.status_code, 400)
+        result, payload = self.call_tool(
+            'create_note', {'title': 123, 'content': 'c'})
+        self.assertTrue(result.get('isError'))
+        result, payload = self.call_tool('search_notes', {'query': 123})
+        self.assertTrue(result.get('isError'))
+
     def test_status_lists_new_tools(self):
         r = self.client.get('/api/mcp/status')
         data = r.get_json()

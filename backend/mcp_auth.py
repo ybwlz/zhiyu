@@ -75,7 +75,7 @@ def verify_mcp_token(conn, plaintext):
         cur.execute(
             """SELECT t.id AS token_id, t.user_id, t.scopes, t.token_prefix,
                       t.token_hash, t.expires_at, t.revoked_at,
-                      u.username, u.role, u.nickname
+                      u.username, u.role, u.nickname, u.banned, u.cancelled_at
                FROM mcp_tokens t JOIN users u ON u.id = t.user_id
                WHERE t.token_hash = %s""",
             (computed,))
@@ -86,6 +86,10 @@ def verify_mcp_token(conn, plaintext):
     if not hmac.compare_digest(computed, row['token_hash']):
         return None
     if row.get('revoked_at') is not None:
+        return None
+    # 与登录 token 同口径：封禁/已注销账号的 MCP token 一律失效
+    # （此前只查吊销/过期，封禁后旧 token 还能读写）。
+    if row.get('banned') or row.get('cancelled_at') is not None:
         return None
     exp = row.get('expires_at')
     if exp is not None:

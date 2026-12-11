@@ -54,7 +54,9 @@ def _clean_meta(value, limit):
 
 def _request_device_meta():
     """从登录请求里取设备信息；老网页端没传时用 UA/IP 兜底。"""
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):  # 如 MCP 批量 JSON-RPC 的数组 body
+        data = {}
     ua = _clean_meta(request.headers.get('User-Agent'), 255)
     platform = _clean_meta(
         data.get('platform') or request.headers.get('X-Platform'), 32)

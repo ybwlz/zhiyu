@@ -87,7 +87,9 @@ def _pick(row, fields):
 
 
 def _search_notes(user, args):
-    query = (args.get('query') or '').strip()
+    if not isinstance(args.get('query'), str):
+        return {'error': '请输入关键词'}
+    query = args['query'].strip()
     if not query:
         return {'error': '请输入关键词'}
     scope = args.get('scope') or 'mixed'
@@ -160,6 +162,9 @@ def _get_note(user, args):
 
 
 def _create_note(user, args):
+    if not isinstance(args.get('title') or '', str) or \
+            not isinstance(args.get('content') or '', str):
+        return {'error': 'title/content 须为字符串'}
     title = (args.get('title') or '').strip()[:255]
     content = args.get('content') or ''
     if not title and not content.strip():
@@ -168,6 +173,11 @@ def _create_note(user, args):
         return {'error': f'正文过长（上限 {CREATE_MAX_CHARS} 字）'}
     folder_id = args.get('folder_id')
     tags = args.get('tags')
+    if isinstance(tags, list):
+        tags = [t.strip()[:50] for t in tags
+                if isinstance(t, str) and t.strip()][:20] or None
+    else:
+        tags = None
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -256,7 +266,8 @@ def _get_daily_digest(user, args):
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT CAST(digest_date AS CHAR) AS digest_date, summary "
-                "FROM daily_digests ORDER BY digest_date DESC LIMIT 1")
+                "FROM daily_digests WHERE digest_date <= CURDATE() "
+                "ORDER BY digest_date DESC LIMIT 1")
             digest = cur.fetchone()
             cur.execute(
                 "SELECT COUNT(*) AS c FROM review_schedule "
@@ -275,7 +286,7 @@ def _get_daily_digest(user, args):
             recent = cur.fetchall()
             cur.execute(
                 "SELECT CAST(qdate AS CHAR) AS qdate, title FROM daily_questions "
-                "ORDER BY qdate DESC LIMIT 1")
+                "WHERE qdate <= CURDATE() ORDER BY qdate DESC LIMIT 1")
             question = cur.fetchone()
     finally:
         conn.close()
@@ -288,8 +299,9 @@ def _get_daily_question(user, args):
     try:
         with conn.cursor() as cur:
             cur.execute(
+                # 只取今天及以前的题：未来排期的题（含参考答案）不能提前漏
                 "SELECT id, qdate, title, body, reference_answer FROM daily_questions "
-                "ORDER BY qdate DESC LIMIT 1")
+                "WHERE qdate <= CURDATE() ORDER BY qdate DESC LIMIT 1")
             q = cur.fetchone()
             if not q:
                 return {'question': None}
@@ -319,19 +331,12 @@ def _get_daily_question(user, args):
 
 
 def _get_review_stats(user, args):
-    from routes.review_routes import _seed_candidates, DAILY_LIMIT
+    # 与站内 /api/review/stats 同口径（2026-12-10 收口：只数已入队排期，
+    # 不再自动补种；读工具也不该写库）。此前引已删除的 _seed_candidates 必挂。
     uid = user['id']
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT doc_id FROM review_schedule "
-                "WHERE user_id=%s AND next_review_at <= NOW() LIMIT %s",
-                (uid, DAILY_LIMIT))
-            due_ids = [r['doc_id'] for r in cur.fetchall()]
-            if len(due_ids) < DAILY_LIMIT:
-                _seed_candidates(cur, uid, set(due_ids))
-                conn.commit()
             cur.execute(
                 "SELECT COUNT(*) AS c FROM review_schedule "
                 "WHERE user_id=%s AND next_review_at <= NOW()", (uid,))

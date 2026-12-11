@@ -64,7 +64,7 @@ curl -X DELETE http://127.0.0.1:5000/api/mcp/tokens/1 -H "Authorization: Bearer 
 | `search_notes` | `query`（必填）、`scope`=`mixed\|mine\|public`、`folder_id`、`limit`（≤20） | 搜笔记，多关键词 AND，标题命中加权；返回 excerpt、matched_in、word_count |
 | `get_note` | `key`（数字 id / public_id / slug） | 读一篇全文，正文最多 8000 字；收费仅预览的笔记，未购买者只给前 500 字 |
 | `list_folders` | — | 当前用户的文件夹树（嵌套 children，附 doc_count） |
-| `get_daily_question` | — | 今日一问 + 参考答案 + 回答数 + 前 3 条高赞回答（各 200 字） |
+| `get_daily_question` | — | 今日一问（只取今天及以前最新一题，未来排期的题不提前给）+ 参考答案 + 回答数 + 前 3 条高赞回答（各 200 字） |
 | `get_review_stats` | — | 复习统计（待复习 / 今日已复习 / 连续天数 / 累计），与站内复习页同口径 |
 | `create_note` | `title`、`content`（Markdown）、`folder_id`、`tags` | 新建**草稿**（只进草稿箱、不发布，用户点「完成」才转正）；须 `notes:write` |
 | `list_series` | — | 我编的合集（系列）：标题、篇数、章节目录；合集表未上线时返回空+说明 |
@@ -72,6 +72,20 @@ curl -X DELETE http://127.0.0.1:5000/api/mcp/tokens/1 -H "Authorization: Bearer 
 
 没有 `update_note` / 删除 / 发布工具。工具逻辑在 `backend/mcp_tools.py`，
 Flask 端点与独立 FastMCP 进程共用一份。
+
+## 错误口径
+
+- 未带 token / token 无效、过期、已吊销，或账号被封禁/已注销：HTTP 401，
+  JSON-RPC error code `-32001`（`unauthorized`）。登录 token 与 MCP token 同口径。
+- MCP token 超过每分钟 60 次：HTTP 429，code `-32000`。批量数组请求最多 20 条，
+  超了 HTTP 400、code `-32600`（防一条请求塞几百次调用绕限流）。
+- 请求体不是合法 JSON：HTTP 400，code `-32700`；未知方法 `-32601`；
+  未知工具 `-32602`；`notifications/*` 回 HTTP 202 无体。
+- 工具层失败不抛 JSON-RPC error，而是正常 result 里 `isError: true`，
+  `structuredContent.error` 给人话原因（如 `该 token 没有 notes:write 权限`、
+  `目标文件夹不存在`）。越权读他人私密笔记与笔记不存在同为 `not_found`，
+  不泄露存在性。公开读口径与站内一致：只能读自己的或 `public` 的，
+  收费仅预览的未购买只给前 500 字。
 
 ## 客户端怎么接
 
@@ -113,8 +127,10 @@ Flask 端点与独立 FastMCP 进程共用一份。
 ```bash
 ./backend/venv/bin/python scripts/mcp-smoke.py
 # 26 项：token 发放（只显示一次）/ 只读工具全过 / 错 token 401 / 无 token 401 /
-# 吊销后 401 / 61 次调用触发 429 / 注入笔记只当数据返回 / notes:write 发不出 /
+# 吊销后 401 / 61 次调用触发 429 / 注入笔记只当数据返回 /
 # 测试数据全部还原（docs=72、rs28=0、rp28=0、fav28=2，测试 token 行删掉）
+# 定向单测：backend/tests/test_mcp_endpoint.py（搜/读/建草稿/越权/封禁 token/
+# 每日一问不漏未来题/合集只列自己的/批量上限，DB_HOST=127.0.0.1 跑 pytest）
 ```
 
 ## 遗留
