@@ -91,6 +91,18 @@ def _make_docx_bytes(marker):
     return buf.getvalue()
 
 
+def _make_pptx_bytes(marker):
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])  # 空白版式
+    box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1))
+    box.text_frame.text = marker
+    buf = io.BytesIO()
+    prs.save(buf)
+    return buf.getvalue()
+
+
 def _make_pdf_bytes(text=None):
     import pymupdf
     doc = pymupdf.open()
@@ -195,12 +207,64 @@ class TestAiReadFile(unittest.TestCase):
         sent = self._model_input_text(captured)
         self.assertIn(marker, sent)
 
+    def test_pptx_file_parsed(self):
+        marker = '读文件标记戊' + secrets.token_hex(4)
+        before = self._doc_count()
+        r, captured = self._post({'question': '总结这份演示'},
+                                 (_make_pptx_bytes(marker), 'slides.pptx'))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        sent = self._model_input_text(captured)
+        self.assertIn(marker, sent, 'pptx 解析后的文字必须喂给模型')
+        self.assertEqual(self._doc_count(), before)
+
     def test_scanned_pdf_rejected(self):
         r, captured = self._post({'question': '读一下'},
                                  (_make_pdf_bytes(None), 'scan.pdf'))
         self.assertEqual(r.status_code, 400)
+        self.assertIn('没有文字层', r.get_json()['error'])
         self.assertIn('扫描件', r.get_json()['error'])
+        self.assertIn('拍照扫描', r.get_json()['error'],
+                      '扫描件提示要指向拍照扫描')
         self.assertEqual(captured, [], '扫描件报错时不许调模型')
+
+    def test_corrupt_docx_human_error(self):
+        # PK 魔数过关但内容是垃圾：错误须是人话，不许透原始异常
+        r, captured = self._post({'question': '读一下'},
+                                 (b'PK\x03\x04' + b'x' * 200, 'broken.docx'))
+        self.assertEqual(r.status_code, 400)
+        err = r.get_json()['error']
+        self.assertEqual(err, '这个文件读不出来，可能已损坏，换一个试试')
+        self.assertNotIn('Package not found', err)
+        self.assertNotIn('Exception', err)
+        self.assertEqual(captured, [], '损坏文件报错时不许调模型')
+
+    def test_corrupt_pdf_human_error_no_raw_exception(self):
+        # %PDF 魔数过关但内容是垃圾：原始异常（含临时文件路径）不许透出
+        r, captured = self._post({'question': '读一下'},
+                                 (b'%PDF-1.4 ' + b'x' * 100, 'broken.pdf'))
+        self.assertEqual(r.status_code, 400)
+        err = r.get_json()['error']
+        self.assertEqual(err, '这个文件读不出来，可能已损坏，换一个试试')
+        self.assertNotIn('Failed to open', err)
+        self.assertNotIn('/tmp/', err)
+        self.assertEqual(captured, [])
+
+    def test_blank_docx_empty_human_error(self):
+        # 文件没坏、只是没内容：与损坏区分，提示没读到文字
+        r, captured = self._post({'question': '读一下'},
+                                 (_make_docx_bytes(''), 'blank.docx'))
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.get_json()['error'],
+                         '这个文件里没读到文字内容，换一个试试')
+        self.assertEqual(captured, [])
+
+    def test_empty_md_human_error(self):
+        r, captured = self._post({'question': '读一下'},
+                                 (b'   \n\n  \n', 'empty.md'))
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.get_json()['error'],
+                         '这个文件里没读到文字内容，换一个试试')
+        self.assertEqual(captured, [], '空文件不许把空内容喂给模型')
 
     def test_unsupported_type_rejected(self):
         r, captured = self._post({'question': '读一下'},

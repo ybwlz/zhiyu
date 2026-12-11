@@ -129,43 +129,58 @@ _FALLBACKS = {'docx': _extract_docx_fallback, 'pptx': _extract_pptx_fallback,
               'xlsx': _extract_xlsx_fallback, 'html': _extract_html_fallback, 'htm': _extract_html_fallback}
 
 
+# 给用户看的错误文案一律人话：原始异常只进日志，不许透给用户
+#（异常里可能带临时文件路径、英文库报错，用户看不懂也没法处理）。
+_ERR_DAMAGED = '这个文件读不出来，可能已损坏，换一个试试'
+_ERR_EMPTY = '这个文件里没读到文字内容，换一个试试'
+_ERR_SCANNED_PDF = '这份 PDF 没有文字层，像是扫描件，可以用拍照扫描'
+
+
 def _extract(path, ext):
     """按扩展名分流提取；返回 (markdown, error_msg)，error_msg 非空表示明确失败。"""
     try:
         if ext in ('md', 'markdown', 'txt'):
             with open(path, 'r', encoding='utf-8', errors='ignore') as f:
-                return _clean_md(f.read()), None
+                md = _clean_md(f.read())
+            if not md:
+                return '', _ERR_EMPTY
+            return md, None
         if ext == 'pdf':
             md = _clean_md(_extract_pdf(path))
             if md:
                 return md, None
-            # 文本层为空（扫描件或纯图 PDF）：再试 MarkItDown，仍为空就明说
+            # 文本层为空（扫描件或纯图 PDF）：再试 MarkItDown，仍为空就明说，
+            # 并指向拍照扫描（那条路能 OCR），不让用户对着报错干瞪眼
             try:
                 md = _clean_md(_extract_markitdown(path))
             except Exception:
                 md = ''
             if md:
                 return md, None
-            return '', '未提取到文字：这份 PDF 可能是扫描件，暂不支持图片型 PDF'
+            return '', _ERR_SCANNED_PDF
         # Office / 网页：MarkItDown 主链路，失败或为空走专用库兜底
         md = ''
         try:
             md = _clean_md(_extract_markitdown(path))
         except Exception as e:
             print('[import] markitdown 失败：', e)
+        fallback_failed = False
         if not md:
             fb = _FALLBACKS.get(ext)
             if fb:
                 try:
                     md = _clean_md(fb(path))
                 except Exception as e:
+                    # 专用库都读不开 = 文件本身坏了（MarkItDown 失败可能只是
+                    # 缺可选依赖，不算文件坏，故只认兜底这一路）
                     print('[import] 兜底解析失败：', e)
+                    fallback_failed = True
         if not md:
-            return '', '解析失败：%s 文件中没有提取到有效内容' % EXT_LABEL.get(ext, ext)
+            return '', _ERR_DAMAGED if fallback_failed else _ERR_EMPTY
         return md, None
     except Exception as e:
         print('[import] 提取异常：', e)
-        return '', '解析失败：%s' % e
+        return '', _ERR_DAMAGED
 
 
 def extract_file_bytes(raw, filename):
