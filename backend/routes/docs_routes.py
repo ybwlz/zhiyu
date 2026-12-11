@@ -792,6 +792,142 @@ def delete_doc_draft(doc_id: int, user=None):
         conn.close()
     return jsonify({'success': True})
 
+
+# ── 历史版本（2026-12-11）────────────────────────────────────
+# doc_versions 早就在每次保存前自动备份旧版，但一直没有读的入口，
+# 用户改错了找不回来。这里补列表 / 预览 / 恢复三件，仅作者本人。
+# 恢复不是覆盖了事：先把当前版也备份进 doc_versions，再把选中的
+# 旧版写成新版（version+1），当前版不会丢，随时能再恢复回来。
+
+def _version_preview(content):
+    """列表里的一行预览：脱掉 Markdown 标记，截 120 字。"""
+    t = content or ''
+    t = re.sub(r'```.*?```', ' ', t, flags=re.S)
+    t = re.sub(r'!\[[^\]]*\]\([^)]*\)', ' ', t)
+    t = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', t)
+    t = re.sub(r'[#>*_`~\-]+', ' ', t)
+    t = re.sub(r'\s+', ' ', t).strip()
+    return t[:120]
+
+
+@bp.route('/api/docs/<int:doc_id>/versions', methods=['GET'])
+@require_login
+def list_doc_versions(doc_id: int, user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _, err = _draft_owner_check(cur, doc_id, user)
+            if err:
+                return err
+            cur.execute(
+                "SELECT id, title, content, created_at FROM doc_versions "
+                "WHERE doc_id=%s ORDER BY id DESC LIMIT 200", (doc_id,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    out = []
+    prev_key = None
+    for r in rows:
+        # 自动保存会连着备份出一串一模一样的旧版，列表里折叠成一条
+        # （留最新那条的时间），免得用户在一堆重复项里翻。
+        key = (r['title'], r['content'])
+        if key == prev_key:
+            continue
+        prev_key = key
+        out.append({
+            'id': r['id'],
+            'title': r['title'] or '',
+            'created_at': str(r['created_at']) if r['created_at'] else '',
+            'char_count': len(r['content'] or ''),
+            'preview': _version_preview(r['content']),
+        })
+        if len(out) >= 100:
+            break
+    return jsonify({'versions': out})
+
+
+@bp.route('/api/docs/<int:doc_id>/versions/<int:version_id>', methods=['GET'])
+@require_login
+def get_doc_version(doc_id: int, version_id: int, user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _, err = _draft_owner_check(cur, doc_id, user)
+            if err:
+                return err
+            cur.execute(
+                "SELECT id, title, content, created_at FROM doc_versions "
+                "WHERE id=%s AND doc_id=%s", (version_id, doc_id))
+            r = cur.fetchone()
+            if not r:
+                return jsonify({'error': 'not_found'}), 404
+    finally:
+        conn.close()
+    return jsonify({
+        'id': r['id'],
+        'title': r['title'] or '',
+        'content': r['content'] or '',
+        'created_at': str(r['created_at']) if r['created_at'] else '',
+    })
+
+
+@bp.route('/api/docs/<int:doc_id>/versions/<int:version_id>/restore',
+          methods=['POST'])
+@require_login
+def restore_doc_version(doc_id: int, version_id: int, user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            doc, err = _draft_owner_check(cur, doc_id, user)
+            if err:
+                return err
+            cur.execute(
+                "SELECT title, content FROM doc_versions "
+                "WHERE id=%s AND doc_id=%s", (version_id, doc_id))
+            v = cur.fetchone()
+            if not v:
+                return jsonify({'error': 'not_found'}), 404
+            title_val = v['title'] or ''
+            content_val = v['content'] or ''
+            base_slug = make_slug(title_val)
+            slug_val = (ensure_unique_slug(conn, base_slug, table='resources')
+                        if use_resources_write()
+                        else ensure_unique_slug(conn, base_slug))
+            # 先备份当前版，恢复错了还能再找回来
+            if use_resources_write():
+                cur.execute(
+                    "INSERT INTO doc_versions (doc_id, title, content) "
+                    "SELECT id, title, content FROM resources "
+                    "WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                cur.execute(
+                    "UPDATE resources SET title=%s, slug=%s, content=%s, "
+                    "version=version+1, updated_at=%s "
+                    "WHERE id=%s AND deleted_at IS NULL",
+                    (title_val, slug_val, content_val, datetime.now(), doc_id))
+            else:
+                cur.execute(
+                    "INSERT INTO doc_versions (doc_id, title, content) "
+                    "SELECT id, title, content FROM docs WHERE id=%s",
+                    (doc_id,))
+                cur.execute(
+                    "UPDATE docs SET title=%s, slug=%s, content=%s, "
+                    "version=version+1, updated_at=%s WHERE id=%s",
+                    (title_val, slug_val, content_val, datetime.now(), doc_id))
+                sync_doc(cur, doc_id)
+            if use_resources():
+                cur.execute("SELECT version FROM resources WHERE id=%s",
+                            (doc_id,))
+            else:
+                cur.execute("SELECT version FROM docs WHERE id=%s", (doc_id,))
+            row = cur.fetchone()
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'slug': slug_val,
+                    'version': row['version'] if row else None,
+                    'title': title_val, 'content': content_val})
+
+
 @bp.route('/api/docs/<int:doc_id>', methods=['DELETE'])
 @require_login
 def delete_doc(doc_id: int, user=None):
