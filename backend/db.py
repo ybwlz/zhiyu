@@ -1293,6 +1293,7 @@ def init_db():
             source_note_id BIGINT NULL,
             source_question_id BIGINT NULL,
             source_quote TEXT NULL,
+            deck VARCHAR(60) NOT NULL DEFAULT '',
             next_review_at DATETIME NULL,
             interval_days INT NOT NULL DEFAULT 1,
             ease FLOAT NOT NULL DEFAULT 2.5,
@@ -1305,6 +1306,11 @@ def init_db():
             KEY idx_user_due (user_id, next_review_at),
             KEY idx_user_created (user_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 闪卡分组（2026-12-12 yao：闪卡要能分组管理）：deck 是用户
+        # 自己起的组名，空串=未分组；存量表幂等补列。
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='flashcards' AND COLUMN_NAME='deck'")
+        if cur.fetchone()['c'] == 0:
+            cur.execute("ALTER TABLE flashcards ADD COLUMN deck VARCHAR(60) NOT NULL DEFAULT ''")
     # 为已有文档回填 public_id（对外 URL 用不可猜测的随机短串，不暴露数字 id 或明文 slug）
     try:
         with conn.cursor() as cur:
