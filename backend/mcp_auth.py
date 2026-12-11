@@ -5,8 +5,8 @@
 - 一期只做每用户 API token，不上 OAuth 2.1；token 自带 scopes，默认只给读权限。
 - 库里只存 token 的 SHA256，`token_prefix`（明文前 12 位）仅供展示与日志定位；
   明文只在创建时返回一次。日志里只记前 8 位。
-- 写操作本期不开放：`notes:write` scope 发不出来；确认机制的表与接口已留好
-  （mcp_confirmations + create_confirmation），等写工具上线时再接。
+- 写只开 create_note 落私有草稿箱（2026-12-11）：`notes:write` 须显式申请、
+  默认不发；改/删/发布仍不开，确认机制（mcp_confirmations）留给将来的高危写。
 """
 import hashlib
 import hmac
@@ -15,7 +15,7 @@ import time
 from collections import deque
 
 TOKEN_PREFIX = 'zhiyu_'
-# 本期可发的 scope：只读。notes:write 在路由层直接拒绝（写工具未上线）。
+# 可发的 scope：默认只读（SCOPES_READ），notes:write 须显式申请。
 SCOPES_READ = ('notes:read', 'folders:read')
 SCOPES_ALL = ('notes:read', 'folders:read', 'notes:write')
 DEFAULT_SCOPES = 'notes:read,folders:read'
@@ -131,7 +131,7 @@ def revoke_mcp_token(conn, token_id, user_id):
     return hit
 
 
-# ── 写操作确认机制（接口已留好，本期无任何写工具调用它） ──────────────
+# ── 写操作确认机制（接口已留好，改/删/发布类写工具上线时再接） ──────
 def create_confirmation(conn, token_id, action, payload):
     """建一条待确认记录（写/删/分享操作上线后，工具先建记录、等用户在站内点确认才执行）。"""
     import json
