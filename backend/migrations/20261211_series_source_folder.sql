@@ -4,5 +4,5 @@
 -- 文件夹与合集各自的数据。db.init_db() 里有等价幂等加列，两边对齐。
 -- 生产 MySQL 5.7 不支持 ADD COLUMN IF NOT EXISTS，本文件只跑一次；
 -- 重跑报 Duplicate column 属正常（init_db 已加过时跳过本文件即可）。
-ALTER TABLE note_series ADD COLUMN source_folder_id BIGINT NULL;
-CREATE INDEX idx_series_source_folder ON note_series (source_folder_id);
+ALTER TABLE note_series ADD COLUMN IF NOT EXISTS source_folder_id BIGINT NULL;
+CREATE INDEX IF NOT EXISTS idx_series_source_folder ON note_series (source_folder_id);
