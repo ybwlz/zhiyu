@@ -3,14 +3,14 @@
 
 设计（见 docs/research-multiformat-mcp.md 4.3）：
 - 一期只做每用户 API token，不上 OAuth 2.1；token 自带 scopes。
-- 权限两档（2026-12-12 yao 定）：只读 / 可修改，可修改含建草稿、改已发布
-  （提修改稿待用户确认）、发布、出题等全部写工具，新接入默认开，
-  用户可在 MCP 管理页关；存量接入保留原选择（旧 draft/publish 任一开
-  即视为可修改）。提交宠物是独立开关，默认关（要上架审核，单独把关）。
+- 权限档位保持原样（2026-12-12 yao 纠正）：只读 / 可建草稿 / 可发布，
+  改已发布文章归可建草稿这一类（可修改类），新接入三档默认全开，
+  用户可在 MCP 管理页逐项关；存量接入保留原选择。提交宠物是独立
+  开关，默认关（要上架审核，单独把关）。
 - 库里只存 token 的 SHA256，`token_prefix`（明文前 12 位）仅供展示与日志定位；
   明文只在创建时返回一次。日志里只记前 8 位。
-- 改已发布只提修改稿（doc_drafts），用户在知屿里红绿对比确认才替换，
-  AI 不能自己确认；删除类工具不开。
+- 改已发布直接生效（2026-12-12 yao 定），不用用户确认；改前旧版进
+  doc_versions 快照可回退，调用全记审计。删除类工具不开。
 """
 import hashlib
 import hmac
@@ -19,12 +19,11 @@ import time
 from collections import deque
 
 TOKEN_PREFIX = 'zhiyu_'
-# 可发的 scope：只读档 = notes/folders/pets read；可修改档 =
-# notes:write + notes:publish（写工具统一挂 notes:write，发布挂
-# notes:publish，两者同开同关）。pets:submit 独立默认关。
+# 可发的 scope：只读 = notes/folders/pets read；可建草稿（可修改类，
+# 含改已发布、出题等写工具）= notes:write；可发布 = notes:publish。
+# pets:submit 独立默认关。
 SCOPES_READ = ('notes:read', 'folders:read', 'pets:read')
-SCOPES_MODIFY = ('notes:write', 'notes:publish')
-SCOPES_ALL = SCOPES_READ + SCOPES_MODIFY + ('pets:submit',)
+SCOPES_ALL = SCOPES_READ + ('notes:write', 'notes:publish', 'pets:submit')
 AUDIT_RETENTION_DAYS = 90
 DEFAULT_SCOPES = 'notes:read,folders:read,pets:read,notes:write,notes:publish'
 AUDIENCE = 'zhiyu-mcp'  # 预留：二期 OAuth 2.1 时绑定 audience，防 token 透传
@@ -49,9 +48,9 @@ def normalize_scopes(scopes):
 
 def permissions_from_scopes(scopes):
     s = set(normalize_scopes(scopes))
-    modify = bool(s & set(SCOPES_MODIFY))
-    return {'read': 'notes:read' in s, 'modify': modify,
-            'draft': modify, 'publish': modify,
+    return {'read': 'notes:read' in s,
+            'draft': 'notes:write' in s,
+            'publish': 'notes:publish' in s,
             'pets_submit': 'pets:submit' in s}
 
 
@@ -59,29 +58,31 @@ def scopes_from_permissions(perms):
     out = []
     if perms.get('read'):
         out += ['notes:read', 'folders:read', 'pets:read']
-    if perms.get('modify') or perms.get('draft') or perms.get('publish'):
-        out += ['notes:write', 'notes:publish']
+    if perms.get('draft'):
+        out.append('notes:write')
+    if perms.get('publish'):
+        out.append('notes:publish')
     if perms.get('pets_submit'):
         out.append('pets:submit')
     return out
 
 
 def normalize_permissions(perms, fallback_scopes=None):
-    """两档开关：只读默认开、可修改默认开（yao 2026-12-12），
-    提交宠物默认关。旧客户端传 draft/publish 任一即视为可修改。"""
+    """档位保持原样：只读 / 可建草稿 / 可发布，新接入默认全开
+    （yao 2026-12-12），提交宠物默认关。传了哪项以哪项为准；
+    旧字段 modify 兼容为 draft+publish 同开同关。"""
     if isinstance(perms, dict):
-        if 'modify' in perms:
-            modify = bool(perms.get('modify'))
-        elif 'draft' in perms or 'publish' in perms:
-            modify = bool(perms.get('draft') or perms.get('publish'))
-        else:
-            modify = True
-        return {'read': bool(perms.get('read', True)),
-                'modify': modify, 'draft': modify, 'publish': modify,
-                'pets_submit': bool(perms.get('pets_submit', False))}
+        out = {'read': bool(perms.get('read', True)),
+               'draft': bool(perms.get('draft', True)),
+               'publish': bool(perms.get('publish', True)),
+               'pets_submit': bool(perms.get('pets_submit', False))}
+        if 'modify' in perms and 'draft' not in perms \
+                and 'publish' not in perms:
+            out['draft'] = out['publish'] = bool(perms.get('modify'))
+        return out
     if fallback_scopes:
         return permissions_from_scopes(fallback_scopes)
-    return {'read': True, 'modify': True, 'draft': True, 'publish': True,
+    return {'read': True, 'draft': True, 'publish': True,
             'pets_submit': False}
 
 
@@ -100,13 +101,12 @@ def issue_mcp_token(conn, user_id, name, scopes=None, expires_days=None,
             """INSERT INTO mcp_tokens
                (user_id, name, token_hash, token_prefix, scopes,
                 perm_read, perm_draft, perm_publish, perm_pets_submit,
-                perm_modify,
                 audience, expires_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (user_id, (name or '默认')[:64], hash_token(plaintext), plaintext[:12],
-             ','.join(scopes), int(perms['read']), int(perms['modify']),
-             int(perms['modify']), int(perms['pets_submit']),
-             int(perms['modify']), AUDIENCE, expires_at))
+             ','.join(scopes), int(perms['read']), int(perms['draft']),
+             int(perms['publish']), int(perms['pets_submit']),
+             AUDIENCE, expires_at))
         token_id = cur.lastrowid
     conn.commit()
     return {
@@ -129,7 +129,6 @@ def verify_mcp_token(conn, plaintext):
         cur.execute(
             """SELECT t.id AS token_id, t.user_id, t.name, t.scopes, t.token_prefix,
                       t.perm_read, t.perm_draft, t.perm_publish, t.perm_pets_submit,
-                      t.perm_modify,
                       t.token_hash, t.expires_at, t.revoked_at,
                       u.username, u.role, u.nickname, u.banned, u.cancelled_at
                FROM mcp_tokens t JOIN users u ON u.id = t.user_id
@@ -158,10 +157,9 @@ def verify_mcp_token(conn, plaintext):
         if exp <= datetime.now():
             return None
     # 权限以逐项开关为准（用户在管理页关掉后立刻生效），scopes 串只是同步副本
-    modify = bool(row.get('perm_modify')) or bool(row.get('perm_draft')) \
-        or bool(row.get('perm_publish'))
-    perms = {'read': bool(row.get('perm_read')), 'modify': modify,
-             'draft': modify, 'publish': modify,
+    perms = {'read': bool(row.get('perm_read')),
+             'draft': bool(row.get('perm_draft')),
+             'publish': bool(row.get('perm_publish')),
              'pets_submit': bool(row.get('perm_pets_submit'))}
     return {
         'user': {'id': row['user_id'], 'username': row['username'],
@@ -197,6 +195,30 @@ def revoke_mcp_token(conn, token_id, user_id):
         hit = cur.rowcount > 0
     conn.commit()
     return hit
+
+
+def delete_mcp_token(conn, token_id, user_id):
+    """真删自己的接入记录（2026-12-12 yao：撤销了删不掉）。
+
+    只许删已撤销或已过期的；还有效的先撤销再删，避免误删活钥匙。
+    返回 'deleted' / 'not_found' / 'active'。审计记录保留（只记摘要，
+    token_id 悬空无妨，90 天自动清）。
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT revoked_at, expires_at FROM mcp_tokens "
+                    "WHERE id=%s AND user_id=%s", (token_id, user_id))
+        row = cur.fetchone()
+        if not row:
+            return 'not_found'
+        from datetime import datetime
+        exp = row.get('expires_at')
+        expired = exp is not None and exp <= datetime.now()
+        if not row.get('revoked_at') and not expired:
+            return 'active'
+        cur.execute("DELETE FROM mcp_tokens WHERE id=%s AND user_id=%s",
+                    (token_id, user_id))
+    conn.commit()
+    return 'deleted'
 
 
 # ── 写操作确认机制（接口已留好，改/删/发布类写工具上线时再接） ──────

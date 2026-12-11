@@ -832,9 +832,10 @@ def delete_doc_draft(doc_id: int, user=None):
         conn.close()
     return jsonify({'success': True})
 
-# ── 修改稿确认（2026-12-12 MCP 改已发布）：AI 只提修改稿落 doc_drafts，
-# 用户在这里看对比、确认才替换线上版（旧版进 doc_versions 快照），
-# 丢弃只删草稿。历史版本可查可回退（回退前当前版也进快照）。 ──
+# ── 编辑草稿对比/确认 + 历史版本（2026-12-12）：用户自己的编辑草稿
+# 在这里看对比、确认替换线上版（旧版进 doc_versions 快照），丢弃只删
+# 草稿。MCP 改已发布已改为直接生效，不走这里；历史版本可查可回退
+# （回退前当前版也进快照），AI 改错了靠这个回退。 ──
 
 def _live_doc(cur, doc_id):
     if use_resources():

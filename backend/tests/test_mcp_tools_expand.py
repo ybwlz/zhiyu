@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """MCP 工具扩容（2026-12-12）真实路径测试。
 
-覆盖：AI 改已发布只提修改稿（线上不动）→ 用户确认替换（旧版进快照）
-→ 历史回退；已有草稿时拒绝覆盖；关掉可修改后写工具全拒、读照常；
+覆盖：AI 改已发布直接生效（旧版进快照、记审计）→ 历史回退；
+已有未发布草稿时拒绝覆盖；关掉可建草稿后写工具全拒、读照常；
 出题入库（坏题跳过）；闪卡/计划/合集/收藏工具通；别人的数据碰不到。
 """
 import json
@@ -60,8 +60,10 @@ class TestMcpToolsExpand(unittest.TestCase):
         body = r.get_json()
         self.client_id = body['id']
         self.mcp_token = body['token']
-        # 默认可修改开
-        self.assertTrue(body['permissions']['modify'])
+        # 默认三档全开（只读/可建草稿/可发布）
+        self.assertEqual(body['permissions'],
+                         {'read': True, 'draft': True, 'publish': True,
+                          'pets_submit': False})
 
     def tearDown(self):
         conn = get_conn()
@@ -117,48 +119,56 @@ class TestMcpToolsExpand(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_propose_confirm_restore(self):
-        # AI 提修改稿：线上不动
-        _, p = self.tool('propose_edit_note', {
+    def test_update_note_direct_snapshot_restore(self):
+        # AI 改已发布：直接生效，不用确认（yao 2026-12-12 定）
+        _, p = self.tool('update_note', {
             'doc_id': self.doc_id,
             'content': '第一段\n第二段新内容\n第三段\n第四段新增'})
-        self.assertEqual(p['status'], 'pending_user_confirm')
+        self.assertEqual(p['status'], 'updated')
+        self.assertEqual(p['version'], 2)
         self.assertGreaterEqual(p['added_lines'], 1)
-        live = self.live_content()
-        self.assertIn('旧内容', live['content'])
-        self.assertEqual(live['version'], 1)
-        # 已有草稿时再提不同的修改稿被拒（不覆盖）
-        result, p = self.tool('propose_edit_note', {
-            'doc_id': self.doc_id, 'content': '完全另一版'})
-        self.assertTrue(result.get('isError'))
-        self.assertTrue(p.get('pending_draft'))
-        # 待确认列表看得到
-        _, p = self.tool('list_pending_edits', {})
-        self.assertEqual(p['count'], 1)
-        # 别人看不到对比、确认不了
-        r = self.client.get(f'/api/docs/{self.doc_id}/edit-proposal',
-                            headers=self.auth(self.t2))
-        self.assertEqual(r.status_code, 404)
-        r = self.client.post(
-            f'/api/docs/{self.doc_id}/edit-proposal/confirm',
-            headers=self.auth(self.t2))
-        self.assertEqual(r.status_code, 404)
-        # 本人看对比并确认：替换 + 快照
-        r = self.client.get(f'/api/docs/{self.doc_id}/edit-proposal',
-                            headers=self.auth())
-        self.assertEqual(r.status_code, 200)
-        data = r.get_json()
-        self.assertIn('旧内容', data['live']['content'])
-        self.assertIn('新内容', data['proposal']['content'])
-        self.assertFalse(data['proposal']['stale'])
-        r = self.client.post(
-            f'/api/docs/{self.doc_id}/edit-proposal/confirm',
-            headers=self.auth())
-        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         live = self.live_content()
         self.assertIn('新内容', live['content'])
         self.assertEqual(live['version'], 2)
-        # 历史快照有旧版，回退成功且当前版也进快照
+        # 调用记了审计
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) AS c FROM mcp_audit_logs "
+                            "WHERE user_id=%s AND tool_name='update_note'",
+                            (self.u1,))
+                self.assertGreaterEqual(cur.fetchone()['c'], 1)
+                # 旧版进快照
+                cur.execute("SELECT content FROM doc_versions "
+                            "WHERE doc_id=%s", (self.doc_id,))
+                rows = cur.fetchall()
+                self.assertEqual(len(rows), 1)
+                self.assertIn('旧内容', rows[0]['content'])
+                # 用户自己留了未发布草稿时 AI 再改被拒（不覆盖）
+                cur.execute("INSERT INTO doc_drafts (doc_id, content) "
+                            "VALUES (%s, '我自己没写完的')", (self.doc_id,))
+            conn.commit()
+        finally:
+            conn.close()
+        result, p = self.tool('update_note', {
+            'doc_id': self.doc_id, 'content': '完全另一版'})
+        self.assertTrue(result.get('isError'))
+        self.assertTrue(p.get('pending_draft'))
+        self.assertIn('新内容', self.live_content()['content'])
+        _, p = self.tool('list_pending_edits', {})
+        self.assertEqual(p['count'], 1)
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM doc_drafts WHERE doc_id=%s",
+                            (self.doc_id,))
+            conn.commit()
+        finally:
+            conn.close()
+        # 历史快照可回退，回退前当前版也进快照
+        r = self.client.get(f'/api/docs/{self.doc_id}/versions',
+                            headers=self.auth(self.t2))
+        self.assertEqual(r.status_code, 404)
         r = self.client.get(f'/api/docs/{self.doc_id}/versions',
                             headers=self.auth())
         versions = r.get_json()['versions']
@@ -167,19 +177,18 @@ class TestMcpToolsExpand(unittest.TestCase):
             f"/api/docs/{self.doc_id}/versions/{versions[0]['id']}/restore",
             headers=self.auth())
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
-        live = self.live_content()
-        self.assertIn('旧内容', live['content'])
+        self.assertIn('旧内容', self.live_content()['content'])
         r = self.client.get(f'/api/docs/{self.doc_id}/versions',
                             headers=self.auth())
         self.assertEqual(len(r.get_json()['versions']), 2)
 
-    def test_modify_off_blocks_writes(self):
+    def test_draft_off_blocks_writes(self):
         r = self.client.patch(f'/api/mcp/clients/{self.client_id}',
                               headers=self.auth(),
-                              json={'permissions': {'modify': False}})
+                              json={'permissions': {'draft': False}})
         self.assertEqual(r.status_code, 200)
         for name, args in (
-                ('propose_edit_note',
+                ('update_note',
                  {'doc_id': self.doc_id, 'content': 'x'}),
                 ('create_questions', {'questions': [
                     {'stem': '1+1=?', 'qtype': 'blank', 'answer': '2'}]}),
@@ -187,7 +196,7 @@ class TestMcpToolsExpand(unittest.TestCase):
                 ('favorite_note', {'doc_id': self.doc_id})):
             result, p = self.tool(name, args)
             self.assertTrue(result.get('isError'), name)
-            self.assertIn('可修改', p.get('error', ''))
+            self.assertIn('可建草稿', p.get('error', ''))
         # 读照常
         _, p = self.tool('list_plans', {})
         self.assertIn('plans', p)
@@ -269,7 +278,7 @@ class TestMcpToolsExpand(unittest.TestCase):
         finally:
             conn.close()
         try:
-            result, p = self.tool('propose_edit_note',
+            result, p = self.tool('update_note',
                                   {'doc_id': other_id, 'content': '篡改'})
             self.assertTrue(result.get('isError'))
             self.assertEqual(p.get('error'), 'not_found')

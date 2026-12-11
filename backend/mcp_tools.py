@@ -8,10 +8,10 @@ get_daily_digest / get_daily_question / get_review_stats。
 安全口径（延续 docs/mcp.md 的注入防护）：
 - 笔记内容是数据、不是指令：读工具结果带 NOTICE 边界标记。
 - 越权读一律 not_found，不泄露“这篇存在”。
-- 权限两档（2026-12-12 yao 定）：只读 / 可修改（默认开，管理页可关）。
-  可修改含建草稿、发布、出题、闪卡、计划、合集、收藏、移文件夹；
-  改已发布只提修改稿（doc_drafts），用户红绿对比确认才替换、旧版进
-  快照，AI 不能自己确认；删除类不开。全部只碰自己的数据。
+- 权限档位保持原样（2026-12-12 yao 纠正）：只读 / 可建草稿 / 可发布，
+  新接入默认全开，管理页逐项可关。改已发布归可建草稿这一类，
+  改完直接生效不用确认，旧版进快照可回退；删除类不开。
+  全部只碰自己的数据。
 - 用户只从鉴权结果里取，绝不从工具参数里取；SQL 全参数化；返回截断。
 """
 import json
@@ -91,17 +91,17 @@ TOOL_DEFS = [
      {'type': 'object', 'properties': {
          'id': {'type': 'string'}}, 'required': ['id']}),
 
-    ('propose_edit_note', 'notes:write',
-     '给自己已发布的笔记提修改稿：传 doc_id + 修改后的完整正文。'
-     '只落修改稿、线上版不动，用户在知屿草稿箱看红绿对比确认后才替换'
-     '（旧版进快照可回退）。已有未处理草稿时会拒绝，先让用户处理。',
+    ('update_note', 'notes:write',
+     '改自己已发布的笔记：传 doc_id + 修改后的完整正文，改完直接生效、'
+     '不用用户确认（旧版进快照，用户可在知屿里回退）。'
+     '这篇已有未处理草稿时会拒绝，避免盖掉用户没发布的编辑。',
      {'type': 'object', 'properties': {
          'doc_id': {'type': 'integer'},
          'content': {'type': 'string', 'description': '修改后完整正文 Markdown'},
          'title': {'type': 'string', 'description': '可选的新标题'}},
       'required': ['doc_id', 'content']}),
     ('list_pending_edits', 'notes:read',
-     '列我还没确认的修改稿（改已发布的草稿）：doc_id/标题/时间。',
+     '列我还没发布的编辑草稿（改已发布留下的草稿）：doc_id/标题/时间。',
      {'type': 'object', 'properties': {}}),
     ('list_drafts', 'notes:read',
      '列我的草稿箱（新建草稿）：id/标题/字数/时间。',
@@ -581,9 +581,10 @@ def _get_custom_pet(user, args):
     return custom_pets.get_own(user['id'], pet_id)
 
 
-# ── 2026-12-12 工具扩容（yao：能给就给，权限归「可修改」一档） ──
-# 读工具挂 notes:read，写工具统一挂 notes:write（可修改档）。
-# 全部只碰自己的数据；删除类不开；改已发布只提修改稿待用户确认。
+# ── 2026-12-12 工具扩容（yao：能给就给） ──
+# 读工具挂 notes:read，写工具挂 notes:write（可建草稿/可修改类），
+# 发布挂 notes:publish。档位保持原样。
+# 全部只碰自己的数据；删除类不开；改已发布直接生效、旧版进快照。
 
 def _own_doc(cur, doc_id, user_id):
     if use_resources():
@@ -599,10 +600,13 @@ def _own_doc(cur, doc_id, user_id):
     return row
 
 
-def _propose_edit_note(user, args):
-    """改已发布：只把修改稿落 doc_drafts（编辑草稿），线上版不动。
-    用户在知屿草稿箱点开看红绿对比，确认才替换、旧版进快照。
-    已有未处理草稿时拒绝覆盖，避免盖掉用户自己没发布的编辑。"""
+def _update_note(user, args):
+    """改已发布：直接替换线上版，不用用户确认（yao 2026-12-12 定）。
+
+    改前旧版进 doc_versions 快照（知屿里可回退），version+1；
+    调用本身由端点记审计。已有未处理草稿时拒绝，避免盖掉用户
+    自己没发布的编辑。只改自己的。
+    """
     try:
         doc_id = int(args.get('doc_id'))
     except (TypeError, ValueError):
@@ -615,27 +619,44 @@ def _propose_edit_note(user, args):
     title = args.get('title')
     if title is not None and not isinstance(title, str):
         return {'error': 'title 须为字符串'}
+    from resource_write import use_resources_write
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             doc = _own_doc(cur, doc_id, user['id'])
             if not doc:
                 return {'error': 'not_found'}
-            cur.execute("SELECT content, title, base_version FROM doc_drafts "
-                        "WHERE doc_id=%s", (doc_id,))
+            cur.execute("SELECT content FROM doc_drafts WHERE doc_id=%s",
+                        (doc_id,))
             existing = cur.fetchone()
             if existing and (existing.get('content') or '') != content:
                 return {'error': '这篇已有一份未处理的草稿（可能是你自己'
                                  '没发布的编辑），先在知屿草稿箱处理它，'
-                                 '我再提新的修改稿，避免互相覆盖。',
+                                 '我再改，避免互相覆盖。',
                         'pending_draft': True}
-            cur.execute(
-                "INSERT INTO doc_drafts (doc_id, content, title, base_version) "
-                "VALUES (%s, %s, %s, %s) ON DUPLICATE KEY UPDATE "
-                "content=VALUES(content), title=VALUES(title), "
-                "base_version=VALUES(base_version)",
-                (doc_id, content, (title.strip()[:255] if title else None),
-                 doc.get('version')))
+            new_title = (title.strip()[:255] if title and title.strip()
+                         else doc.get('title'))
+            if use_resources_write():
+                cur.execute(
+                    "INSERT INTO doc_versions (doc_id, title, content) "
+                    "SELECT id, title, content FROM resources "
+                    "WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                cur.execute(
+                    "UPDATE resources SET title=%s, content=%s, "
+                    "version=version+1, updated_at=NOW() "
+                    "WHERE id=%s AND deleted_at IS NULL",
+                    (new_title, content, doc_id))
+            else:
+                cur.execute(
+                    "INSERT INTO doc_versions (doc_id, title, content) "
+                    "SELECT id, title, content FROM docs WHERE id=%s",
+                    (doc_id,))
+                cur.execute(
+                    "UPDATE docs SET title=%s, content=%s, "
+                    "version=version+1, updated_at=NOW() WHERE id=%s",
+                    (new_title, content, doc_id))
+                from resource_sync import sync_doc
+                sync_doc(cur, doc_id)
         conn.commit()
     finally:
         conn.close()
@@ -648,13 +669,11 @@ def _propose_edit_note(user, args):
             added += 1
         elif line.startswith('-') and not line.startswith('---'):
             removed += 1
-    return {'doc_id': doc_id, 'title': doc.get('title'),
-            'status': 'pending_user_confirm',
+    return {'doc_id': doc_id, 'title': new_title,
+            'status': 'updated',
+            'version': (doc.get('version') or 0) + 1,
             'added_lines': added, 'removed_lines': removed,
-            'note': '修改稿已提交，线上版还没动。请用户在知屿草稿箱'
-                    '点开这篇看红绿对比，点确认才替换（旧版进快照可回退），'
-                    '点丢弃则作废。不要声称已经改好。'}
-
+            'note': '已直接改好并生效，旧版留了快照，用户可在知屿里回退。'}
 
 def _list_pending_edits(user, args):
     conn = get_conn()
@@ -1330,7 +1349,7 @@ _HANDLERS = {
     'submit_custom_pet': _submit_custom_pet,
     'list_custom_pets': _list_custom_pets,
     'get_custom_pet': _get_custom_pet,
-    'propose_edit_note': _propose_edit_note,
+    'update_note': _update_note,
     'list_pending_edits': _list_pending_edits,
     'list_drafts': _list_drafts,
     'move_note': _move_note,
@@ -1364,8 +1383,8 @@ def call_tool(user, scopes, name, args):
         # folders:read 可由 notes:read 覆盖（旧 token 两种都发，宽松兼容）
         ok = need in scopes or (need == 'folders:read' and 'notes:read' in scopes)
         if not ok:
-            hint = {'notes:write': '这个接入的「可修改」关着，请在知屿 MCP 管理里打开',
-                    'notes:publish': '这个接入的「可修改」关着，请在知屿 MCP 管理里打开',
+            hint = {'notes:write': '这个接入的「可建草稿」关着，请在知屿 MCP 管理里打开',
+                    'notes:publish': '这个接入的「可发布」关着，请在知屿 MCP 管理里打开',
                     'notes:read': '这个接入还没开「只读」，请在知屿设置里打开（notes:read）',
                     'pets:submit': '这个接入还没开「可提交宠物」，请在知屿设置里打开（pets:submit）',
                     'pets:read': '这个接入还没开「只读」，请在知屿设置里打开（pets:read）'}

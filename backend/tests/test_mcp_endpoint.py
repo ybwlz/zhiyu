@@ -190,7 +190,7 @@ class TestMcpEndpoint(unittest.TestCase):
         result, payload = self.call_tool(
             'create_note', {'title': 'x', 'content': 'y'}, token=ro)
         self.assertTrue(result.get('isError'))
-        self.assertIn('可修改', payload.get('error', ''))
+        self.assertIn('可建草稿', payload.get('error', ''))
         rw = self.issue_mcp_token(['notes:read', 'folders:read', 'notes:write'])
         _, payload = self.call_tool(
             'create_note', {'title': self.tag + ' 写token', 'content': 'c'},
