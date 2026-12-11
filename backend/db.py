@@ -452,11 +452,36 @@ def init_db():
         # ── 持久化登录会话（token 存库，服务重启不失效） ──
         cur.execute("""CREATE TABLE IF NOT EXISTS tokens (
             token CHAR(48) PRIMARY KEY,
+            session_id CHAR(36) NULL,
             user_id BIGINT NOT NULL,
+            device_name VARCHAR(80) NULL,
+            platform VARCHAR(32) NULL,
+            user_agent VARCHAR(255) NULL,
+            ip_address VARCHAR(64) NULL,
+            last_seen_at DATETIME NULL,
             expires_at DATETIME NOT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 登录设备管理：老 token 补公开 session_id（不暴露 token 本身）
+        # 与设备元数据。init_db 幂等，生产启动自动迁移。
+        for col, ddl in [
+            ("session_id", "CHAR(36) NULL"),
+            ("device_name", "VARCHAR(80) NULL"),
+            ("platform", "VARCHAR(32) NULL"),
+            ("user_agent", "VARCHAR(255) NULL"),
+            ("ip_address", "VARCHAR(64) NULL"),
+            ("last_seen_at", "DATETIME NULL"),
+        ]:
+            try:
+                cur.execute(f"ALTER TABLE tokens ADD COLUMN {col} {ddl}")
+            except Exception:
+                pass
+        try:
+            cur.execute("UPDATE tokens SET session_id=UUID() WHERE session_id IS NULL OR session_id=''")
+            cur.execute("CREATE UNIQUE INDEX uq_tokens_session_id ON tokens(session_id)")
+        except Exception:
+            pass
         # ── 主页背景历史（QQ 风格，可回看历史背景） ──
         cur.execute("""CREATE TABLE IF NOT EXISTS user_covers (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -697,6 +722,18 @@ def init_db():
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             KEY idx_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 文件夹与合集打通（2026-12-11，yao 质疑文件夹为何不能直接当合集）：
+        # note_series.source_folder_id 记住合集来自哪个文件夹（NULL=手动建/
+        # 整套上传）。文件夹仍是私人整理、合集仍是公开成书，只加来源关联，
+        # 不合并两张表。加列幂等包 try，迁移文件同步一份。
+        try:
+            cur.execute("ALTER TABLE note_series ADD COLUMN source_folder_id BIGINT NULL")
+        except Exception:
+            pass
+        try:
+            cur.execute("CREATE INDEX idx_series_source_folder ON note_series (source_folder_id)")
+        except Exception:
+            pass
         cur.execute("""CREATE TABLE IF NOT EXISTS note_series_items (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             series_id BIGINT NOT NULL,

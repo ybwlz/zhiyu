@@ -26,6 +26,7 @@
 """
 from flask import Blueprint, request, jsonify
 import json
+import re
 import time
 from datetime import datetime, timedelta
 
@@ -203,6 +204,95 @@ def _check_objective(fields, base=None):
         if not ok:
             return _err('validation_error', 'blank 的 answer 必须是非空字符串或字符串数组', 400)
     return None
+
+
+# 填空空位标记：____ / ＿＿ / （ ） / ( ) / 【 】 / [ ]
+_BLANK_MARK = re.compile(r'_{2,}|＿{2,}|（\s*）|\(\s*\)|【\s*】|\[\s*\]')
+
+
+def _question_quality_ok(qtype, stem, options, answer):
+    """一眼能判坏的题返回 False（2026-12-10 yao 真机实测：每日一问的
+    「填空题」题干是完整陈述句、没有空，答案「有穷性」就留在题干里，
+    用户按判断题答「对」被判错——出题坏了，不是用户错）。
+
+    只拦明显坏题，不做语义判断：
+    - blank：题干必须有空位标记；答案原文（2 字及以上）不得出现在题干里
+      （单字答案如「对」在题干里出现太常见，不拦）。
+    - single/multiple：选项至少 2 个、选项文字非空且不重复；
+      multiple 的 answer 至少 2 个 key 且不重复。
+    essay 不判（不自动出题、人工题不拦）。
+    生成草稿不合格直接丢弃（与 invalid 同口径）；抽题时跳过不下发、不删库。
+    """
+    stem = stem if isinstance(stem, str) else ''
+    if qtype == 'blank':
+        if not _BLANK_MARK.search(stem):
+            return False
+        candidates = answer if isinstance(answer, list) else [answer]
+        compact_stem = re.sub(r'\s+', '', stem)
+        for c in candidates:
+            if isinstance(c, str):
+                word = re.sub(r'\s+', '', c)
+                if len(word) >= 2 and word in compact_stem:
+                    return False
+        return True
+    if qtype in ('single', 'multiple'):
+        if not isinstance(options, list) or len(options) < 2:
+            return False
+        texts = []
+        for opt in options:
+            text = opt.get('text') if isinstance(opt, dict) else None
+            if not isinstance(text, str) or not text.strip():
+                return False
+            texts.append(re.sub(r'\s+', '', text).lower())
+        if len(set(texts)) != len(texts):
+            return False
+        if qtype == 'multiple':
+            if (not isinstance(answer, list) or len(answer) < 2
+                    or len(set(map(str, answer))) != len(answer)):
+                return False
+        return True
+    return True
+
+
+# 解析里的来源话术（2026-12-10 yao 当面定：解析是讲知识点的，直接讲
+# 为什么对、为什么错，不许说「笔记里列出…」「原文中…」这类提来源的话）。
+# 句首来源前缀：须带「里/中」或「列出/提到」等动词才剥，
+# 免得把「笔记的定义是…」这类正文句子剥坏。
+_EXPL_SOURCE_PREFIX = re.compile(
+    r'^\s*(?:(?:笔记|原文|材料|资料)(?:里|中)'
+    r'(?:列出|提到|指出|说明|写道|记载|介绍|说|讲)?'
+    r'|(?:笔记|原文|文中|本文)'
+    r'(?:列出|提到|指出|说明|写道|记载|介绍))'
+    r'[了：:，,]?\s*')
+_EXPL_SOURCE_WORDS = ('笔记里', '笔记中', '原文里', '原文中', '文中',
+                      '本文中', '材料里', '资料里', '笔记列出', '原文列出')
+
+
+def _clean_explanation(text):
+    """剥掉解析里的来源话术，返回干净解析；剥完没内容返回 None（丢题）。
+
+    先剥句首「笔记列出/原文中提到…」这类前缀（yao 原题解析
+    「笔记列出算法特性为有穷性…」剥完是「算法特性为有穷性…」，可留）；
+    再逐句丢掉仍含「笔记里/原文中/文中」等来源字样的句子。
+    """
+    if not isinstance(text, str) or not text.strip():
+        return None
+    kept = []
+    for part in re.split(r'(?<=[。！？])', text.strip()):
+        if not part.strip():
+            continue
+        if any(w in part for w in _EXPL_SOURCE_WORDS) \
+                or _EXPL_SOURCE_PREFIX.match(part):
+            stripped = _EXPL_SOURCE_PREFIX.sub('', part, count=1)
+            stripped = stripped.lstrip('：:，,、；; ')
+            # 剥完还剩一整句知识点才留；只剩「相关内容」这类残句整句丢
+            if len(stripped.strip()) >= 10 and not any(
+                    w in stripped for w in _EXPL_SOURCE_WORDS):
+                kept.append(stripped)
+            continue
+        kept.append(part)
+    result = ''.join(kept).strip()
+    return result if len(result) >= 4 else None
 
 
 @bp.route('/api/questions', methods=['POST'])
@@ -399,6 +489,9 @@ def questions_draw():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 多取一些再过质量校验：存量坏题（填空没挖空等）跳过不下发、
+            # 不删库，名额由后面的好题补齐（2026-12-10 yao 真机实测）。
+            fetch = min(200, count * 4 + 20)
             cur.execute("""SELECT q.*, m.mastery AS m_mastery, m.due_at AS m_due_at
                            FROM questions q
                            LEFT JOIN question_mastery m
@@ -412,15 +505,23 @@ def questions_draw():
                                ELSE 2
                              END,
                              m.due_at ASC, RAND()
-                           LIMIT %s""", [user['id']] + vals + [count])
+                           LIMIT %s""", [user['id']] + vals + [fetch])
             rows = cur.fetchall()
     finally:
         conn.close()
+    rows = [r for r in rows
+            if _question_quality_ok(r['qtype'], r['stem'],
+                                    _loads(r.get('options')),
+                                    _loads(r.get('answer')))][:count]
     items = []
     for r in rows:
         m = {'mastery': r['m_mastery'] if r['m_mastery'] is not None else 0.0,
              'due_at': r['m_due_at']}
-        items.append(_question_data(r, m))
+        item = _question_data(r, m)
+        # 存量解析里的来源话术下发前剥干净（只改展示，不动库里原文）
+        if item.get('explanation'):
+            item['explanation'] = _clean_explanation(item['explanation'])
+        items.append(item)
     return _ok({'items': items, 'count': len(items)})
 
 
@@ -644,7 +745,14 @@ _GEN_SYSTEM = (
     '"source_quote": "支撑这道题的笔记原文句子"}。'
     '规则：qtype 只能用用户指定的题型；single 的 answer 是单个选项 key；'
     'multiple 的 answer 是至少两个 key 的数组；blank 的 options 为 null、'
-    'answer 是填空答案字符串；每道题必须带 explanation（说明为什么是这个答案）；'
+    'answer 是填空答案字符串；'
+    'blank 必须真挖空：stem 里必须有明确空位（用 ____ 表示），把答案词从'
+    '题干里挖掉，答案原文不得出现在 stem 中任何位置；不许把完整陈述句'
+    '标成填空题（陈述句加对/错是判断题，本系统没有判断题，不要出）；'
+    'single/multiple 的选项文字不得重复；'
+    '每道题必须带 explanation（说明为什么是这个答案）；'
+    'explanation 是讲知识点的，直接讲为什么对、为什么错，'
+    '不许提来源：禁止出现「笔记里列出」「原文中提到」「文中说」这类话；'
     '每道题必须带 source_quote：从笔记里原样抄一句能支撑这道题的原文，'
     '不要改写、不要编造；实在找不到对应原文句子时 source_quote 填 null；'
     '题目必须能从笔记内容中找到依据，不要编造笔记里没有的事实；'
@@ -759,9 +867,14 @@ def questions_generate():
         fields, verr = _validate_payload(raw, partial=False)
         if verr or _check_objective(fields):
             continue
-        explanation = fields.get('explanation')
-        if not isinstance(explanation, str) or not explanation.strip():
-            continue  # 草稿必须带解析，缺解析的丢弃
+        if not _question_quality_ok(fields['qtype'], fields['stem'],
+                                     fields.get('options'),
+                                     fields.get('answer')):
+            continue  # 明显坏题（填空没挖空/答案漏在题干/选项重复）丢弃
+        explanation = _clean_explanation(fields.get('explanation'))
+        if explanation is None:
+            continue  # 草稿必须带解析；缺解析或剥完来源话术没内容的丢弃
+        fields['explanation'] = explanation
         items.append(_draft_question(fields, user['id'], note_id, now))
         if len(items) >= count:
             break

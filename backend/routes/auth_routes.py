@@ -11,7 +11,8 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from config import DEV_MODE, SMTP_HOST, SMTP_USER
 from db import get_conn
 from auth import (EMAIL_CODES, CODE_TTL, CODE_RESEND, CODE_MAX_TRIES,
-                  send_email_code, issue_token, get_current_user, require_login)
+                  send_email_code, issue_token, get_current_user, get_current_session,
+                  current_bearer_token, require_login)
 from utils import gen_public_id
 
 bp = Blueprint('auth', __name__)
@@ -61,6 +62,38 @@ def _login_fail(key):
 
 def _login_ok(key):
     LOGIN_FAILS.pop(key, None)
+
+
+def _session_payload(session, current_session_id=None):
+    def fmt(v):
+        return v.strftime('%Y-%m-%d %H:%M:%S') if hasattr(v, 'strftime') else v
+    return {
+        'session_id': session.get('session_id'),
+        'device_name': session.get('device_name') or '未知设备',
+        'platform': session.get('platform') or '',
+        'ip_address': session.get('ip_address') or '',
+        'created_at': fmt(session.get('created_at')),
+        'last_seen_at': fmt(session.get('last_seen_at')),
+        'expires_at': fmt(session.get('expires_at')),
+        'is_current': bool(current_session_id and
+                           session.get('session_id') == current_session_id),
+    }
+
+
+def _issued_session_payload(token):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT session_id, device_name, platform, ip_address,
+                          created_at, last_seen_at, expires_at
+                   FROM tokens WHERE token=%s""", (token,))
+            session = cur.fetchone()
+    finally:
+        conn.close()
+    if not session:
+        return None
+    return _session_payload(session, session.get('session_id'))
 
 @bp.route('/api/auth/send-code', methods=['POST'])
 def auth_send_code():
@@ -204,7 +237,7 @@ def auth_code_login():
     # 登录/建号成功后才消费验证码
     EMAIL_CODES.pop(email, None)
     token = issue_token(user['username'])
-    return jsonify({'token': token, 'user': {
+    return jsonify({'token': token, 'session': _issued_session_payload(token), 'user': {
         'id': user['id'], 'username': user['username'], 'role': user['role'], 'nickname': user['nickname'], 'email': user['email'], 'avatar': user['avatar'], 'avatar_index': user['avatar_index'], 'cover': user['cover'], 'public_id': user['public_id']
     }})
 
@@ -236,7 +269,7 @@ def auth_login():
         return jsonify({'error': '该账号已注销，无法登录'}), 403
     _login_ok(email_part)
     token = issue_token(user['username'])
-    return jsonify({'token': token, 'user': {
+    return jsonify({'token': token, 'session': _issued_session_payload(token), 'user': {
         'id': user['id'], 'username': user['username'], 'role': user['role'], 'nickname': user['nickname'], 'email': user['email'], 'avatar': user['avatar'], 'avatar_index': user['avatar_index'], 'cover': user['cover'], 'public_id': user['public_id']
     }})
 
@@ -261,6 +294,9 @@ def auth_change_password(user=None):
                 return jsonify({'error': '旧密码不正确'}), 400
             cur.execute('UPDATE users SET password_hash=%s WHERE id=%s',
                         (generate_password_hash(new_pw), user['id']))
+            # 改密后其他设备立即下线，本机保留，避免盗号者继续在线。
+            cur.execute('DELETE FROM tokens WHERE user_id=%s AND token<>%s',
+                        (user['id'], current_bearer_token()))
         conn.commit()
     finally:
         conn.close()
@@ -295,6 +331,8 @@ def auth_reset_password():
                 return jsonify({'error': '该邮箱未注册账号'}), 400
             cur.execute('UPDATE users SET password_hash=%s WHERE id=%s',
                         (generate_password_hash(new_pw), row['id']))
+            # 找回密码后旧登录全部失效，必须用新密码重新登录。
+            cur.execute('DELETE FROM tokens WHERE user_id=%s', (row['id'],))
         conn.commit()
         EMAIL_CODES.pop(email, None)
         # 重置成功后解除该账号的登录锁定（免得刚改完密码还被锁着）
@@ -364,7 +402,7 @@ def auth_update_username(user=None):
 
 @bp.route('/api/auth/me', methods=['GET'])
 def auth_me():
-    user = get_current_user()
+    user, session = get_current_session()
     if not user:
         return jsonify({'error': 'unauthorized'}), 401
     # 附带是否已设置密码（验证码注册的无密码用户据此提示设置密码）
@@ -376,12 +414,82 @@ def auth_me():
             user['has_password'] = bool(row and row['password_hash'])
     finally:
         conn.close()
+    user['session'] = _session_payload(session, session.get('session_id'))
     return jsonify(user)
+
+
+@bp.route('/api/auth/refresh', methods=['POST'])
+def auth_refresh():
+    """静默续期：get_current_session 已按滑动口径延长有效期。"""
+    user, session = get_current_session()
+    if not user:
+        return jsonify({'error': 'unauthorized'}), 401
+    return jsonify({
+        'success': True,
+        'session': _session_payload(session, session.get('session_id')),
+    })
+
+
+@bp.route('/api/auth/sessions', methods=['GET'])
+@require_login
+def auth_sessions(user=None):
+    _me, current = get_current_session()
+    current_id = current.get('session_id') if current else None
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT session_id, device_name, platform, ip_address,
+                          created_at, last_seen_at, expires_at
+                   FROM tokens
+                   WHERE user_id=%s AND expires_at >= NOW()
+                   ORDER BY last_seen_at DESC, created_at DESC""",
+                (user['id'],))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return jsonify({
+        'sessions': [_session_payload(r, current_id) for r in rows],
+    })
+
+
+@bp.route('/api/auth/sessions/<session_id>', methods=['DELETE'])
+@require_login
+def auth_revoke_session(session_id, user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'DELETE FROM tokens WHERE user_id=%s AND session_id=%s',
+                (user['id'], session_id))
+            deleted = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    if not deleted:
+        return jsonify({'error': '登录设备不存在'}), 404
+    return jsonify({'success': True})
+
+
+@bp.route('/api/auth/sessions/revoke-others', methods=['POST'])
+@require_login
+def auth_revoke_other_sessions(user=None):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'DELETE FROM tokens WHERE user_id=%s AND token<>%s',
+                (user['id'], current_bearer_token()))
+            deleted = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'revoked': deleted})
+
 
 @bp.route('/api/auth/logout', methods=['POST'])
 def auth_logout():
-    auth = request.headers.get('Authorization', '')
-    token = auth[7:] if auth.startswith('Bearer ') else auth
+    token = current_bearer_token()
     conn = get_conn()
     try:
         with conn.cursor() as cur:

@@ -22,6 +22,7 @@ null 不省略。写操作非作者一律 404（防泄露，与题库惯例一�
 """
 from flask import Blueprint, request, jsonify
 from datetime import datetime
+import re
 
 from db import get_conn
 from auth import get_current_user
@@ -171,7 +172,8 @@ def _type_counts_for_series(cur, series_ids, public_only=False):
     return out
 
 
-def _series_data(r, chapter_count=None, public_count=None):
+def _series_data(r, chapter_count=None, public_count=None,
+                 include_source=False):
     data = {
         'id': r['id'],
         'user_id': r['user_id'],
@@ -195,18 +197,25 @@ def _series_data(r, chapter_count=None, public_count=None):
     }
     if public_count is not None:
         data['public_count'] = public_count
+    # 来源文件夹只回作者本人（文件夹名是私人整理信息，不进公开列表/游客详情）
+    data['source_folder_id'] = r.get('source_folder_id') if include_source else None
+    data['source_folder_name'] = r.get('source_folder_name') if include_source else None
+    if include_source and r.get('pending_sync_count') is not None:
+        data['pending_sync_count'] = r['pending_sync_count']
     return data
 
 
 def _fetch_series(cur, series_id):
     cur.execute(
         "SELECT s.id, s.user_id, s.title, s.cover, s.description, "
+        "s.source_folder_id, f.name AS source_folder_name, "
         "CAST(s.created_at AS CHAR) AS created_at, "
         "CAST(s.updated_at AS CHAR) AS updated_at, "
         "CAST(" + _latest_updated_sql() + " AS CHAR) AS latest_updated_at, "
         + _chapter_types_sql() + " AS chapter_types, " +
         _AUTHOR_COLS +
         " FROM note_series s LEFT JOIN users u ON u.id = s.user_id "
+        "LEFT JOIN folders f ON f.id = s.source_folder_id "
         "WHERE s.id = %s", (series_id,))
     return cur.fetchone()
 
@@ -263,7 +272,12 @@ def _detail(cur, series_row, user):
     public_count = sum(1 for c in chapters if c['visibility'] == 'public') \
         if is_owner else len(chapters)
     data = _series_data(series_row, chapter_count=public_count,
-                        public_count=public_count if is_owner else None)
+                        public_count=public_count if is_owner else None,
+                        include_source=is_owner)
+    if is_owner and series_row.get('source_folder_id'):
+        data['pending_sync_count'] = len(_pending_folder_docs(
+            cur, series_row['user_id'], series_row['source_folder_id'],
+            series_row['id']))
     data['is_mine'] = is_owner
     data['chapters'] = chapters
     counts = {}
@@ -366,6 +380,7 @@ def my_series():
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT s.id, s.user_id, s.title, s.cover, s.description, "
+                    "s.source_folder_id, f.name AS source_folder_name, "
                     "CAST(s.created_at AS CHAR) AS created_at, "
                     "CAST(s.updated_at AS CHAR) AS updated_at, "
                     "CAST(" + _latest_updated_sql() +
@@ -376,6 +391,7 @@ def my_series():
                     " AS public_count "
                     "FROM note_series s "
                     "LEFT JOIN users u ON u.id = s.user_id "
+                    "LEFT JOIN folders f ON f.id = s.source_folder_id "
                     "WHERE s.user_id = %s "
                     "ORDER BY " + _latest_updated_sql() +
                     " DESC, s.id DESC", (user['id'],))
@@ -385,8 +401,12 @@ def my_series():
                 items = []
                 for r in rows:
                     r['chapter_type_counts'] = counts.get(r['id'], {})
+                    if r.get('source_folder_id'):
+                        r['pending_sync_count'] = len(_pending_folder_docs(
+                            cur, user['id'], r['source_folder_id'], r['id']))
                     items.append(_series_data(
-                        r, public_count=r.get('public_count')))
+                        r, public_count=r.get('public_count'),
+                        include_source=True))
         finally:
             conn.close()
         return _ok({'items': items, 'total': len(items), 'has_more': False})
@@ -1060,6 +1080,329 @@ def collect_series(series_id):
         finally:
             conn.close()
         return _ok({'added': added, 'total': len(doc_ids)})
+    except Exception as e:
+        print('[ERROR]', e)
+        return _err('server_error', '服务器开小差了，请稍后再试', 500)
+
+
+# ── 文件夹与合集打通（2026-12-11，yao：文件夹不就可以作为合集上传吗）──
+# 文件夹是私人整理、合集是公开成书，两边不合并；只加来源关联：
+# 文件夹一键发布为合集、存量合集认领同名文件夹、文件夹新篇一键同步。
+# 同步口径走查定：不自动同步（私下往文件夹塞草稿不该悄悄进公开合集），
+# 只在作者侧露出「有 N 篇新笔记」入口，点一下才同步，不打扰。
+
+_CN_DIGITS = {'零': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4,
+              '五': 5, '六': 6, '七': 7, '八': 8, '九': 9}
+
+
+def _cn_number(text):
+    """中文数字转 int（十/十一/二十九/一百零三），认不出返回 None。"""
+    if not text or any(c not in _CN_DIGITS and c not in '十百' for c in text):
+        return None
+    total, current = 0, 0
+    for c in text:
+        if c in _CN_DIGITS:
+            current = _CN_DIGITS[c]
+        elif c == '十':
+            total += (current or 1) * 10
+            current = 0
+        elif c == '百':
+            total += (current or 1) * 100
+            current = 0
+    return total + current
+
+
+def natural_title_key(title):
+    """标题自然序键：第2篇 < 第10篇、第二章 < 第十章、01-x < 02-x。
+    把标题切成文本/数字段，数字段按数值比；中文数字只认「第X」形态，
+    避免把标题里普通汉字误当序号。"""
+    text = (title or '').strip()
+    parts = []
+    pos = 0
+    for m in re.finditer(r'第(\d+|[零一二两三四五六七八九十百]+)|\d+', text):
+        if m.start() > pos:
+            parts.append((1, text[pos:m.start()]))
+        if m.group(1):
+            num = int(m.group(1)) if m.group(1).isdigit() \
+                else _cn_number(m.group(1))
+            parts.append((0, num if num is not None else 0))
+        else:
+            parts.append((0, int(m.group(0))))
+        pos = m.end()
+    if pos < len(text):
+        parts.append((1, text[pos:]))
+    return parts
+
+
+def _folder_of(cur, folder_id, user_id):
+    cur.execute("SELECT id, name FROM folders WHERE id = %s AND user_id = %s",
+                (folder_id, user_id))
+    return cur.fetchone()
+
+
+def _folder_docs(cur, user_id, folder_id):
+    """文件夹直属笔记（不含子文件夹），按标题自然序。"""
+    if use_resources():
+        cur.execute(
+            "SELECT r.id, r.title, r.visibility, d.cover FROM resources r "
+            "JOIN docs d ON d.id = r.id "
+            "WHERE r.user_id = %s AND r.folder_id = %s AND r.deleted_at IS NULL",
+            (user_id, folder_id))
+    else:
+        cur.execute(
+            "SELECT id, title, visibility, cover FROM docs "
+            "WHERE user_id = %s AND folder_id = %s", (user_id, folder_id))
+    rows = cur.fetchall()
+    rows.sort(key=lambda r: natural_title_key(r['title']))
+    return rows
+
+
+def _pending_folder_docs(cur, user_id, folder_id, series_id):
+    """文件夹里已公开、还没进合集的笔记（自然序），即待同步清单。"""
+    cur.execute("SELECT doc_id FROM note_series_items WHERE series_id = %s",
+                (series_id,))
+    in_series = {r['doc_id'] for r in cur.fetchall()}
+    return [d for d in _folder_docs(cur, user_id, folder_id)
+            if d['visibility'] == 'public' and d['id'] not in in_series]
+
+
+def _publish_docs(cur, doc_ids):
+    """把勾选的未公开笔记一并公开（作者在发布页明确勾选才走到这）。
+    docs 与 resources 两边都写，哪个是当前读源都不落空。"""
+    if not doc_ids:
+        return
+    ph = ','.join(['%s'] * len(doc_ids))
+    cur.execute("UPDATE docs SET visibility = 'public' WHERE id IN (" + ph + ")",
+                doc_ids)
+    try:
+        cur.execute("UPDATE resources SET visibility = 'public' "
+                    "WHERE id IN (" + ph + ") AND deleted_at IS NULL", doc_ids)
+    except Exception:
+        pass
+
+
+def _linked_series(cur, user_id, folder_id):
+    cur.execute("SELECT id, title FROM note_series "
+                "WHERE user_id = %s AND source_folder_id = %s "
+                "ORDER BY id ASC LIMIT 1", (user_id, folder_id))
+    return cur.fetchone()
+
+
+def _valid_doc_ids(raw):
+    if raw is None:
+        return None, None
+    if not isinstance(raw, list) or \
+            any(not isinstance(x, int) or isinstance(x, bool) for x in raw):
+        return None, _err('validation_error', 'doc_ids 必须是文章 id 数组', 400)
+    if len(raw) > MAX_ITEMS:
+        return None, _err('validation_error',
+                          '一个合集最多 %d 篇' % MAX_ITEMS, 400)
+    if len(set(raw)) != len(raw):
+        return None, _err('validation_error', '同一篇文章不能重复编入', 400)
+    return raw, None
+
+
+# ── 文件夹一键发布为合集 ───────────────────────────────────
+@bp.route('/api/series/from-folder', methods=['POST'])
+def series_from_folder():
+    """body: {folder_id, title?, cover?, description?, doc_ids?,
+    publish_private?}。doc_ids 省略 = 文件夹全部公开笔记按自然序；
+    给了 doc_ids 就按给的顺序，未公开的须 publish_private=true 才一并
+    公开编入，否则整单拒绝。文件夹已发布过合集时回 409 + 已有合集 id，
+    前端直接打开它，不重复建。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    folder_id = body.get('folder_id')
+    if not isinstance(folder_id, int) or isinstance(folder_id, bool):
+        return _err('validation_error', 'folder_id 必须是文件夹 id', 400)
+    doc_ids, err = _valid_doc_ids(body.get('doc_ids'))
+    if err:
+        return err
+    cover, err = _valid_cover(body.get('cover'))
+    if err:
+        return err
+    desc, err = _valid_desc(body.get('description'))
+    if err:
+        return err
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                folder = _folder_of(cur, folder_id, user['id'])
+                if not folder:
+                    return _err('not_found', '文件夹不存在', 404)
+                linked = _linked_series(cur, user['id'], folder_id)
+                if linked:
+                    return _err('already_linked',
+                                '这个文件夹已经发布为合集《%s》了' % linked['title'],
+                                409)
+                title = (body.get('title') or '').strip() \
+                    if isinstance(body.get('title'), str) else ''
+                if not title:
+                    title = folder['name']
+                title, err = _valid_title(title)
+                if err:
+                    return err
+                docs = _folder_docs(cur, user['id'], folder_id)
+                by_id = {d['id']: d for d in docs}
+                if doc_ids is None:
+                    chosen = [d for d in docs if d['visibility'] == 'public']
+                else:
+                    chosen = []
+                    for did in doc_ids:
+                        d = by_id.get(did)
+                        if d is None:
+                            return _err('validation_error',
+                                        '有文章不在这个文件夹里', 400)
+                        chosen.append(d)
+                if not chosen:
+                    return _err('validation_error',
+                                '文件夹里还没有可发布的笔记', 400)
+                private = [d for d in chosen if d['visibility'] != 'public']
+                if private and not body.get('publish_private'):
+                    return _err('validation_error',
+                                '勾选里有未公开的笔记，确认一并公开后再发布', 400)
+                if private:
+                    _publish_docs(cur, [d['id'] for d in private])
+                if cover is None:
+                    cover = next((d['cover'] for d in chosen if d.get('cover')),
+                                 None)
+                cur.execute(
+                    "INSERT INTO note_series "
+                    "(user_id, title, cover, description, source_folder_id) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (user['id'], title, cover, desc, folder_id))
+                sid = cur.lastrowid
+                for idx, d in enumerate(chosen):
+                    cur.execute(
+                        "INSERT INTO note_series_items "
+                        "(series_id, doc_id, sort_order) VALUES (%s, %s, %s)",
+                        (sid, d['id'], idx))
+            conn.commit()
+            with conn.cursor() as cur:
+                row = _fetch_series(cur, sid)
+                data = _detail(cur, row, user)
+        finally:
+            conn.close()
+        return _ok(data, status=201)
+    except Exception as e:
+        print('[ERROR]', e)
+        return _err('server_error', '服务器开小差了，请稍后再试', 500)
+
+
+# ── 存量合集认领文件夹（智能小车式并存的一键关联）────────────
+@bp.route('/api/series/<int:series_id>/link-folder', methods=['POST'])
+def link_series_folder(series_id):
+    """body: {folder_id, sync_items?}。把已有合集认领到同名文件夹：
+    记住来源；sync_items=true 时目录换成文件夹公开笔记自然序（封面
+    为空则取文件夹首篇封面，合集已有封面不动——封面以合集为准统一）。
+    文件夹已被别的合集认领时 409。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    folder_id = body.get('folder_id')
+    if not isinstance(folder_id, int) or isinstance(folder_id, bool):
+        return _err('validation_error', 'folder_id 必须是文件夹 id', 400)
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                row = _fetch_series(cur, series_id)
+                if not row or row['user_id'] != user['id']:
+                    return _err('not_found', '合集不存在', 404)
+                folder = _folder_of(cur, folder_id, user['id'])
+                if not folder:
+                    return _err('not_found', '文件夹不存在', 404)
+                linked = _linked_series(cur, user['id'], folder_id)
+                if linked and linked['id'] != series_id:
+                    return _err('already_linked',
+                                '这个文件夹已经关联合集《%s》了' % linked['title'],
+                                409)
+                cur.execute("UPDATE note_series SET source_folder_id = %s, "
+                            "updated_at = NOW() WHERE id = %s",
+                            (folder_id, series_id))
+                if body.get('sync_items'):
+                    docs = [d for d in _folder_docs(cur, user['id'], folder_id)
+                            if d['visibility'] == 'public']
+                    if len(docs) > MAX_ITEMS:
+                        return _err('validation_error',
+                                    '一个合集最多 %d 篇' % MAX_ITEMS, 400)
+                    cur.execute("DELETE FROM note_series_items "
+                                "WHERE series_id = %s", (series_id,))
+                    for idx, d in enumerate(docs):
+                        cur.execute(
+                            "INSERT INTO note_series_items "
+                            "(series_id, doc_id, sort_order) VALUES (%s, %s, %s)",
+                            (series_id, d['id'], idx))
+                    if not row.get('cover'):
+                        cover = next((d['cover'] for d in docs
+                                      if d.get('cover')), None)
+                        if cover:
+                            cur.execute("UPDATE note_series SET cover = %s "
+                                        "WHERE id = %s", (cover, series_id))
+            conn.commit()
+            with conn.cursor() as cur:
+                row = _fetch_series(cur, series_id)
+                data = _detail(cur, row, user)
+        finally:
+            conn.close()
+        return _ok(data)
+    except Exception as e:
+        print('[ERROR]', e)
+        return _err('server_error', '服务器开小差了，请稍后再试', 500)
+
+
+# ── 文件夹新篇同步进合集 ───────────────────────────────────
+@bp.route('/api/series/<int:series_id>/sync-from-folder', methods=['POST'])
+def sync_series_from_folder(series_id):
+    """把来源文件夹里已公开、还没进合集的笔记按自然序追加到目录尾。
+    只追加不删改：合集里手工编的顺序与篇目不动。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                row = _fetch_series(cur, series_id)
+                if not row or row['user_id'] != user['id']:
+                    return _err('not_found', '合集不存在', 404)
+                if not row.get('source_folder_id'):
+                    return _err('validation_error',
+                                '这个合集没有关联文件夹', 400)
+                pending = _pending_folder_docs(
+                    cur, user['id'], row['source_folder_id'], series_id)
+                cur.execute("SELECT COUNT(*) AS c FROM note_series_items "
+                            "WHERE series_id = %s", (series_id,))
+                current = cur.fetchone()['c']
+                if current + len(pending) > MAX_ITEMS:
+                    return _err('validation_error',
+                                '一个合集最多 %d 篇，同步后会超' % MAX_ITEMS,
+                                400)
+                cur.execute("SELECT COALESCE(MAX(sort_order), -1) AS m "
+                            "FROM note_series_items WHERE series_id = %s",
+                            (series_id,))
+                nxt = cur.fetchone()['m'] + 1
+                for d in pending:
+                    cur.execute(
+                        "INSERT INTO note_series_items "
+                        "(series_id, doc_id, sort_order) VALUES (%s, %s, %s)",
+                        (series_id, d['id'], nxt))
+                    nxt += 1
+                if pending:
+                    cur.execute("UPDATE note_series SET updated_at = NOW() "
+                                "WHERE id = %s", (series_id,))
+            conn.commit()
+            with conn.cursor() as cur:
+                row = _fetch_series(cur, series_id)
+                data = _detail(cur, row, user)
+                data['added'] = len(pending)
+        finally:
+            conn.close()
+        return _ok(data)
     except Exception as e:
         print('[ERROR]', e)
         return _err('server_error', '服务器开小差了，请稍后再试', 500)
