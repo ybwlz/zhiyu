@@ -193,7 +193,8 @@ def _shape(cur, user_id):
             'kind': c['kind'],
             'unlock_coins': int(c.get('final_price') or
                                 c.get('suggested_price') or 0),
-            'locked': c['id'] not in unlocked,
+            # 作者自动解锁自己的已上架宠物（规格 §5，免费）
+            'locked': c['id'] not in unlocked and not c['is_mine'],
             'current': c['id'] == species})
     cur.execute("SELECT points FROM users WHERE id=%s", (user_id,))
     row = cur.fetchone()
@@ -285,6 +286,8 @@ def pet_adopt(user=None):
                         if x}
             if cur_species:
                 unlocked.add(cur_species)
+            if info['is_mine']:
+                unlocked.add(species)  # 作者自动解锁（规格 §5）
             if info['is_custom'] and not cur_species:
                 # 规格 §5：自定义不进初始免费领养池
                 return jsonify({
@@ -337,6 +340,16 @@ def pet_unlock(user=None):
             unlocked = {x for x in (state.get('unlocked') or '').split(',')
                         if x}
             unlocked.add(cur_species)
+            if info['is_mine'] and species not in unlocked:
+                # 作者自解锁免费（规格 §5）：不扣币、不记扣费流水
+                unlocked.add(species)
+                cur.execute("UPDATE pet_state SET unlocked=%s "
+                            "WHERE user_id=%s",
+                            (','.join(sorted(unlocked)), user['id']))
+                data_out = _shape(cur, user['id'])
+                conn.commit()
+                return jsonify({'success': True, 'charged': 0,
+                                'pet': data_out})
             if species in unlocked:
                 data_out = _shape(cur, user['id'])
                 conn.commit()

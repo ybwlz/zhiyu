@@ -96,6 +96,12 @@ class CustomPetPublicTest(unittest.TestCase):
         self.assertEqual(r['status'], 'listed', r)
         return pid
 
+    def tearDown(self):
+        # 待审配额 ≤3：逐测撤回 pending，免得攒满挡住后续提交
+        for pid in getattr(self, '_pendings', []):
+            custom_pets.withdraw(self.users['author']['id'], pid)
+        self._pendings = []
+
     def pending_pet(self):
         type(self).seq += 1
         pid = f"custom_pub{self.suffix}_{self.seq}"
@@ -103,6 +109,7 @@ class CustomPetPublicTest(unittest.TestCase):
         r = custom_pets.submit_package(
             self.users['author']['id'], manifest, sprites)
         self.assertEqual(r['status'], 'pending_review', r)
+        self._pendings = getattr(self, '_pendings', []) + [pid]
         return pid
 
     # ── 1. 已上架公开列表：非作者也能看到，字段对齐客户端解析 ──
@@ -240,3 +247,42 @@ class CustomPetPublicTest(unittest.TestCase):
             r = self.client.post('/api/pet/adopt', headers=h,
                                  json={'species': bad})
             self.assertEqual(r.status_code, 400, (bad, r.data))
+
+    # ── 4. 作者自解锁自己的已上架宠物（规格 §5：自动解锁、免费） ──
+    def test_04_author_self_unlock_free(self):
+        pid = self.listed_pet(price=1300)
+        h = self.users['author']['headers']
+        self.set_points('author', 0)
+        # 目录里自己的已上架宠物不锁定
+        entry = {c['species']: c
+                 for c in self.pet('author')['catalog']}[pid]
+        self.assertFalse(entry['locked'])
+        self.assertEqual(entry['unlock_coins'], 1300)
+        # 免费池口径不变：第一只仍须官方伙伴
+        r = self.client.post('/api/pet/adopt', headers=h,
+                             json={'species': pid})
+        self.assertEqual(r.status_code, 403, r.data)
+        r = self.client.post('/api/pet/adopt', headers=h,
+                             json={'species': 'pixel_moss'})
+        self.assertEqual(r.status_code, 200, r.data)
+        # 自解锁免费：0 币也成功、不扣币、无扣费流水
+        r = self.client.post('/api/pet/unlock', headers=h,
+                             json={'species': pid})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.get_json()['charged'], 0)
+        self.assertEqual(self.pet('author')['coins'], 0)
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) AS c FROM point_logs WHERE user_id=%s "
+                    "AND reason=%s",
+                    (self.users['author']['id'], f'pet_unlock:{pid}'))
+                self.assertEqual(cur.fetchone()['c'], 0)
+        finally:
+            conn.close()
+        # 换养自己的宠物成功
+        r = self.client.post('/api/pet/adopt', headers=h,
+                             json={'species': pid})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.get_json()['pet']['species'], pid)
