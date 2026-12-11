@@ -178,6 +178,23 @@ def _shape(cur, user_id):
                         'unlock_coins': c['unlock_coins'],
                         'locked': locked,
                         'current': c['species'] == species})
+    # 已上架自定义宠物并入目录（规格 §5：不进初始免费池，未解锁
+    # 一律 locked，含未领养时；详情数组 custom_pets 对齐 Flutter
+    # CustomPetInfo.fromDetailJson）。表未建等异常不拖垮宠物主流程。
+    custom_pets_list = []
+    try:
+        import custom_pets as _cp
+        custom_pets_list = _cp.listed_public(cur, user_id)
+    except Exception:
+        custom_pets_list = []
+    for c in custom_pets_list:
+        catalog.append({
+            'species': c['id'], 'default_name': c['default_name'],
+            'kind': c['kind'],
+            'unlock_coins': int(c.get('final_price') or
+                                c.get('suggested_price') or 0),
+            'locked': c['id'] not in unlocked,
+            'current': c['id'] == species})
     cur.execute("SELECT points FROM users WHERE id=%s", (user_id,))
     row = cur.fetchone()
     coins = int(row['points'] or 0) if row else 0
@@ -193,7 +210,8 @@ def _shape(cur, user_id):
                      (info['default_name'] if info else '')),
             'intimacy': intimacy, 'intimacy_level': level,
             'next_intimacy_at': next_intimacy,
-            'catalog': catalog, 'coins': coins,
+            'catalog': catalog, 'custom_pets': custom_pets_list,
+            'coins': coins,
             'checked_in_today': checked_today, 'logs': logs}
 
 

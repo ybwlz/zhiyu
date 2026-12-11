@@ -133,3 +133,32 @@ class CustomPetPublicTest(unittest.TestCase):
         # 未登录 401（与 /api/pet 同口径）
         r = self.client.get('/api/custom-pets/listed')
         self.assertEqual(r.status_code, 401)
+
+    def pet(self, who='other'):
+        r = self.client.get('/api/pet', headers=self.users[who]['headers'])
+        self.assertEqual(r.status_code, 200, r.data)
+        return r.get_json()['pet']
+
+    # ── 2. pet catalog 并入 custom（已上架进目录+custom_pets 详情） ──
+    def test_02_catalog_includes_listed_custom(self):
+        pid = self.listed_pet(price=1100)
+        pending = self.pending_pet()
+        p = self.pet('other')
+        cat = {c['species']: c for c in p['catalog']}
+        self.assertIn('pixel_cat', cat)  # 官方六只照常
+        self.assertIn(pid, cat)
+        self.assertNotIn(pending, cat)
+        entry = cat[pid]
+        self.assertEqual(entry['unlock_coins'], 1100)
+        self.assertTrue(entry['locked'])   # 未解锁且不进免费池
+        self.assertFalse(entry['current'])
+        self.assertEqual(entry['default_name'], '小雨')
+        details = {c['id']: c for c in p['custom_pets']}
+        self.assertIn(pid, details)
+        self.assertNotIn(pending, details)
+        self.assertEqual(details[pid]['final_price'], 1100)
+        self.assertFalse(details[pid]['is_mine'])
+        self.assertIn('idle', details[pid]['manifest']['sprites'])
+        pa = self.pet('author')
+        da = {c['id']: c for c in pa['custom_pets']}
+        self.assertTrue(da[pid]['is_mine'])

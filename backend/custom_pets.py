@@ -469,16 +469,20 @@ def _public_shape(row, viewer_id):
     return out
 
 
+def listed_public(cur, viewer_id):
+    """同事务版已上架公开列表（/api/pet 的 custom_pets + catalog
+    并入共用）；表不存在等异常由调用方兜底，不拖垮宠物主流程。"""
+    cur.execute(_SELECT + "WHERE status='listed' ORDER BY updated_at DESC")
+    return [_public_shape(r, viewer_id) for r in cur.fetchall()]
+
+
 def list_listed(viewer_id):
     """已上架自定义宠物公开列表：非作者也能看到（领养页/商城宠物区
     展示用）；只有 listed 进来，待审/驳回/下架一律不露。"""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(_SELECT + "WHERE status='listed' "
-                        "ORDER BY updated_at DESC")
-            return {'pets': [_public_shape(r, viewer_id)
-                             for r in cur.fetchall()]}
+            return {'pets': listed_public(cur, viewer_id)}
     finally:
         conn.close()
 
