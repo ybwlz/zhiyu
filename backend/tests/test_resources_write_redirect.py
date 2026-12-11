@@ -382,12 +382,9 @@ class _AdminCases:
         r = self.client.delete(f"/api/admin/docs/{d['id']}",
                                headers=self._hdr(self.tadmin))
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
-        res = self._row('resources', d['id'])
-        self.assertIsNotNone(res['deleted_at'])
-        if self.WRITE:
-            self.assertIsNone(self._row('docs', d['id']))  # 本就无 docs 行
-        else:
-            self.assertIsNone(self._row('docs', d['id']))  # docs 模式硬删
+        # 管理员删除是审核移除：彻底真删，不进作者回收站（2026-12-11）
+        self.assertIsNone(self._row('resources', d['id']))
+        self.assertIsNone(self._row('docs', d['id']))
 
     def test_admin_delete_user_soft_deletes_notes(self):
         victim, vtok = None, None
@@ -428,6 +425,8 @@ class _AdminCases:
 # ────────────────── ⑤ 删除组 ──────────────────
 class _DeleteCases:
     def test_delete_doc_soft_in_write_mode(self):
+        # 2026-12-11 起删笔记 = 软删进回收站保留 30 天：关联数据不动，
+        # 本体行保留只打 trashed_at（resources 另打 deleted_at 供切读隐藏）
         d = self._create(self.t1, '待删' + self.tag, '正文')
         self._sql("INSERT INTO note_likes (doc_id, user_id) VALUES (%s, %s)",
                   (d['id'], self.u2))
@@ -435,13 +434,14 @@ class _DeleteCases:
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         res = self._row('resources', d['id'])
         self.assertIsNotNone(res['deleted_at'])
-        # 级联清理照常
+        self.assertIsNotNone(res['trashed_at'])
+        # 不级联清理（恢复要原样回来）
         self.assertEqual(len(self._sql("SELECT id FROM note_likes WHERE doc_id=%s",
-                                       (d['id'],))), 0)
+                                       (d['id'],))), 1)
         if self.WRITE:
-            self.assertIsNone(self._row('docs', d['id']))
+            self.assertIsNone(self._row('docs', d['id']))  # 本就无 docs 行
         else:
-            self.assertIsNone(self._row('docs', d['id']))
+            self.assertIsNotNone(self._row('docs', d['id'])['trashed_at'])
         # 读不到 + 再删 404（双模式一致）
         g = self.client.get(f"/api/docs/{d['id']}", headers=self._hdr(self.t1))
         self.assertEqual(g.status_code, 404)
@@ -460,12 +460,10 @@ class _DeleteCases:
         msg, ok = run_ai_tool('delete_note', {'note_id': did},
                               {'id': self.u1, 'role': 'user'}, allow_delete_note=True)
         self.assertTrue(ok, msg)
+        # AI 删笔记同口径：软删进回收站（2026-12-11），两表打 trashed_at
         self.assertIsNotNone(self._row('resources', did)['deleted_at'])
-        if self.WRITE:
-            # 写开：docs 行保留归档（软删只落 resources）
-            self.assertIsNotNone(self._row('docs', did))
-        else:
-            self.assertIsNone(self._row('docs', did))
+        self.assertIsNotNone(self._row('resources', did)['trashed_at'])
+        self.assertIsNotNone(self._row('docs', did)['trashed_at'])
 
 
 # ────────────────── ⑥ 计数/置顶组 ──────────────────

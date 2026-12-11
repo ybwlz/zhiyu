@@ -519,6 +519,10 @@ def init_db():
             ("version", "INT NOT NULL DEFAULT 1"),
             # 分歧 #9 防线 2（00 §9.3）：公开时隐藏批注，默认关 = 公开时批注可见。
             ("hide_annotations", "TINYINT(1) NOT NULL DEFAULT 0"),
+            # 回收站（2026-12-11）：删笔记软删标记，非空=在回收站
+            # （保留 30 天可恢复）；与 resources.trashed_at 同写同清，
+            # 逻辑见 recycle_bin.py，迁移 20261211_recycle_bin.sql。
+            ("trashed_at", "DATETIME DEFAULT NULL"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE docs ADD COLUMN {col} {ddl}")
@@ -526,6 +530,10 @@ def init_db():
                 pass
         try:
             cur.execute("CREATE INDEX idx_docs_folder ON docs(folder_id)")
+        except Exception:
+            pass
+        try:
+            cur.execute("CREATE INDEX idx_docs_trashed ON docs(user_id, trashed_at)")
         except Exception:
             pass
         # ── 文件注册表 + 用户配额（00 §3.5）：本批只建表，上传逻辑未接 ──
@@ -617,6 +625,17 @@ def init_db():
             INDEX idx_user_kind (user_id, kind, deleted_at),
             INDEX idx_sync (user_id, updated_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 回收站标记（2026-12-11）：与 docs.trashed_at 同写同清；
+        # deleted_at 是迁移期归档软删、trashed_at 才是回收站，
+        # 老归档行 trashed_at 为空不会在回收站复活。见 recycle_bin.py。
+        try:
+            cur.execute("ALTER TABLE resources ADD COLUMN trashed_at DATETIME DEFAULT NULL")
+        except Exception:
+            pass
+        try:
+            cur.execute("CREATE INDEX idx_resources_trashed ON resources(user_id, trashed_at)")
+        except Exception:
+            pass
         # 写重定向 A1（第 23 步片 4）：正文落点在 resources，配套全文索引与
         # docs 同机制——生产 MySQL 用 ngram 在此建；本地 MariaDB 无 ngram，
         # 由 ai_routes.ensure_fulltext_indexes 惰性建普通 FULLTEXT 兜底

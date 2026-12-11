@@ -29,6 +29,7 @@ from auth import get_current_user
 from resource_read import use_resources
 from routes.import_routes import import_bytes_to_doc
 from utils import DOC_SELECT, RES_DOC_SELECT
+from recycle_bin import fetch_note
 
 bp = Blueprint('series', __name__)
 
@@ -86,12 +87,19 @@ def _public_count_sql():
                 "AND r.deleted_at IS NULL)")
     return ("(SELECT COUNT(*) FROM note_series_items si "
             "JOIN docs d ON d.id = si.doc_id "
-            "WHERE si.series_id = s.id AND d.visibility='public')")
+            "WHERE si.series_id = s.id AND d.visibility='public' "
+            "AND d.trashed_at IS NULL)")
 
 
 def _total_count_sql():
+    # 回收站章节目录隐藏、计数也隐藏（恢复后原位回来再计入）
+    if use_resources():
+        return ("(SELECT COUNT(*) FROM note_series_items si "
+                "JOIN resources r ON r.id = si.doc_id "
+                "WHERE si.series_id = s.id AND r.deleted_at IS NULL)")
     return ("(SELECT COUNT(*) FROM note_series_items si "
-            "WHERE si.series_id = s.id)")
+            "JOIN docs d ON d.id = si.doc_id "
+            "WHERE si.series_id = s.id AND d.trashed_at IS NULL)")
 
 
 def _latest_updated_sql(public_only=False):
@@ -103,7 +111,7 @@ def _latest_updated_sql(public_only=False):
         chapter = ("(SELECT MAX(r.updated_at) FROM note_series_items si "
                    "JOIN resources r ON r.id = si.doc_id WHERE " + where + ")")
     else:
-        where = "si.series_id = s.id"
+        where = "si.series_id = s.id AND d.trashed_at IS NULL"
         if public_only:
             where += " AND d.visibility='public'"
         chapter = ("(SELECT MAX(d.updated_at) FROM note_series_items si "
@@ -121,7 +129,7 @@ def _chapter_types_sql(public_only=False):
                 "SEPARATOR '\n') FROM note_series_items si "
                 "JOIN resources r ON r.id = si.doc_id "
                 "JOIN docs d ON d.id = r.id WHERE " + where + ")")
-    where = "si.series_id = s.id"
+    where = "si.series_id = s.id AND d.trashed_at IS NULL"
     if public_only:
         where += " AND d.visibility='public'"
     return ("(SELECT GROUP_CONCAT(DISTINCT d.type ORDER BY d.type "
@@ -139,7 +147,8 @@ def _type_exists_sql():
                 "AND d.type = %s)")
     return ("EXISTS (SELECT 1 FROM note_series_items si "
             "JOIN docs d ON d.id = si.doc_id WHERE si.series_id = s.id "
-            "AND d.visibility='public' AND d.type = %s)")
+            "AND d.visibility='public' AND d.trashed_at IS NULL "
+            "AND d.type = %s)")
 
 
 def _type_counts_for_series(cur, series_ids, public_only=False):
@@ -157,7 +166,7 @@ def _type_counts_for_series(cur, series_ids, public_only=False):
                "JOIN docs d ON d.id = r.id WHERE " + where +
                " GROUP BY si.series_id, d.type")
     else:
-        where = "si.series_id IN (" + ph + ")"
+        where = "si.series_id IN (" + ph + ") AND d.trashed_at IS NULL"
         if public_only:
             where += " AND d.visibility='public'"
         sql = ("SELECT si.series_id, d.type AS t, COUNT(*) AS c "
@@ -229,7 +238,8 @@ def _fetch_chapters(cur, series_id, only_public, user_id=None):
                "JOIN resources r ON r.id = si.doc_id "
                "JOIN docs d ON d.id = r.id "
                "LEFT JOIN users u ON r.user_id = u.id "
-               "WHERE si.series_id = %s AND r.deleted_at IS NULL")
+               "WHERE si.series_id = %s AND r.deleted_at IS NULL "
+               "AND d.trashed_at IS NULL")
         if only_public:
             sql += " AND r.visibility = 'public'"
     else:
@@ -237,7 +247,7 @@ def _fetch_chapters(cur, series_id, only_public, user_id=None):
                "FROM note_series_items si "
                "JOIN docs d ON d.id = si.doc_id "
                "LEFT JOIN users u ON d.user_id = u.id "
-               "WHERE si.series_id = %s")
+               "WHERE si.series_id = %s AND d.trashed_at IS NULL")
         if only_public:
             sql += " AND d.visibility = 'public'"
     sql += " ORDER BY si.sort_order ASC, si.id ASC"
@@ -287,6 +297,32 @@ def _detail(cur, series_row, user):
     data['chapter_type_counts'] = counts
     data['chapter_types'] = sorted(counts)
     return data
+
+
+def _trashed_items(cur, series_id):
+    """目录里正躺在回收站的章节（doc_id/sort_order/upload_key）。
+    整单替换目录（编目/认领文件夹同步）时先记下、换完再原位放回，
+    免得作者改一次目录，回收站章节恢复后就回不了合集。"""
+    cur.execute(
+        "SELECT si.doc_id, si.sort_order, si.upload_key "
+        "FROM note_series_items si WHERE si.series_id = %s AND ("
+        "EXISTS (SELECT 1 FROM docs d WHERE d.id = si.doc_id "
+        "AND d.trashed_at IS NOT NULL) OR "
+        "EXISTS (SELECT 1 FROM resources r WHERE r.id = si.doc_id "
+        "AND r.trashed_at IS NOT NULL))", (series_id,))
+    return cur.fetchall()
+
+
+def _restore_trashed_items(cur, series_id, preserved, exclude_ids):
+    for it in preserved:
+        if it['doc_id'] in exclude_ids:
+            continue
+        cur.execute(
+            "INSERT INTO note_series_items "
+            "(series_id, doc_id, sort_order, upload_key) "
+            "VALUES (%s, %s, %s, %s)",
+            (series_id, it['doc_id'], it['sort_order'],
+             it.get('upload_key')))
 
 
 def _valid_title(raw):
@@ -586,7 +622,8 @@ def set_series_items(series_id):
                         ph = ','.join(['%s'] * len(doc_ids))
                         cur.execute(
                             "SELECT id, user_id, visibility FROM docs "
-                            "WHERE id IN (" + ph + ")", doc_ids)
+                            "WHERE id IN (" + ph + ") "
+                            "AND trashed_at IS NULL", doc_ids)
                     by_id = {r['id']: r for r in cur.fetchall()}
                     for did in doc_ids:
                         d = by_id.get(did)
@@ -604,6 +641,7 @@ def set_series_items(series_id):
                     "WHERE series_id = %s", (series_id,))
                 old_keys = {r['doc_id']: r.get('upload_key')
                             for r in cur.fetchall()}
+                preserved = _trashed_items(cur, series_id)
                 cur.execute("DELETE FROM note_series_items WHERE series_id = %s",
                             (series_id,))
                 for idx, did in enumerate(doc_ids):
@@ -612,6 +650,8 @@ def set_series_items(series_id):
                         "(series_id, doc_id, sort_order, upload_key) "
                         "VALUES (%s, %s, %s, %s)",
                         (series_id, did, idx, old_keys.get(did)))
+                _restore_trashed_items(cur, series_id, preserved,
+                                       set(doc_ids))
                 cur.execute("UPDATE note_series SET updated_at = NOW() "
                             "WHERE id = %s", (series_id,))
             conn.commit()
@@ -720,7 +760,8 @@ def search_series(cur, query, scope='mixed', user=None, type_filter='',
             "OR u.nickname LIKE %s OR u.username LIKE %s OR EXISTS ("
             "SELECT 1 FROM note_series_items si "
             "JOIN docs d ON d.id = si.doc_id "
-            "WHERE si.series_id = s.id AND d.title LIKE %s))")
+            "WHERE si.series_id = s.id AND d.trashed_at IS NULL "
+            "AND d.title LIKE %s))")
         params += [pat, pat, pat, pat, pat]
     latest = _latest_updated_sql(public_only=(scope == 'public'))
     score_parts = []
@@ -1018,6 +1059,9 @@ def rename_series_chapter(series_id, doc_id):
                     (series_id, doc_id))
                 if not cur.fetchone():
                     return _err('not_found', '章节不在这个系列里', 404)
+                note = fetch_note(cur, doc_id)
+                if not note or note['trashed_at']:
+                    return _err('not_found', '章节不在这个系列里', 404)
                 cur.execute(
                     "UPDATE docs SET title = %s, updated_at = NOW() "
                     "WHERE id = %s AND user_id = %s",
@@ -1151,7 +1195,8 @@ def _folder_docs(cur, user_id, folder_id):
     else:
         cur.execute(
             "SELECT id, title, visibility, cover FROM docs "
-            "WHERE user_id = %s AND folder_id = %s", (user_id, folder_id))
+            "WHERE user_id = %s AND folder_id = %s "
+            "AND trashed_at IS NULL", (user_id, folder_id))
     rows = cur.fetchall()
     rows.sort(key=lambda r: natural_title_key(r['title']))
     return rows
@@ -1330,6 +1375,7 @@ def link_series_folder(series_id):
                     if len(docs) > MAX_ITEMS:
                         return _err('validation_error',
                                     '一个合集最多 %d 篇' % MAX_ITEMS, 400)
+                    preserved = _trashed_items(cur, series_id)
                     cur.execute("DELETE FROM note_series_items "
                                 "WHERE series_id = %s", (series_id,))
                     for idx, d in enumerate(docs):
@@ -1337,6 +1383,9 @@ def link_series_folder(series_id):
                             "INSERT INTO note_series_items "
                             "(series_id, doc_id, sort_order) VALUES (%s, %s, %s)",
                             (series_id, d['id'], idx))
+                    _restore_trashed_items(
+                        cur, series_id, preserved,
+                        {d['id'] for d in docs})
                     if not row.get('cover'):
                         cover = next((d['cover'] for d in docs
                                       if d.get('cover')), None)

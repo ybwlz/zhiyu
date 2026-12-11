@@ -239,11 +239,11 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
     if use_res:
         select_head = RES_DOC_SELECT + ", d.content AS content, d.extracted_md AS extracted_md, "
         base_from = (" FROM resources r JOIN docs d ON d.id=r.id"
-                     " LEFT JOIN users u ON r.user_id=u.id WHERE r.deleted_at IS NULL")
+                     " LEFT JOIN users u ON r.user_id=u.id WHERE r.deleted_at IS NULL AND d.trashed_at IS NULL")
         order_tail = " ORDER BY _score DESC, r.updated_at DESC LIMIT %s"
     else:
         select_head = DOC_SELECT + ", d.content AS content, d.extracted_md AS extracted_md, "
-        base_from = " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE 1=1"
+        base_from = " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.trashed_at IS NULL"
         order_tail = " ORDER BY _score DESC, d.updated_at DESC LIMIT %s"
     ft_prefix = 'r' if use_res else 'd'
     where_sql, where_params = build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, ft_prefix=ft_prefix)
@@ -332,9 +332,9 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
             ft_prefix='r' if use_res else 'd')
         if use_res:
             cur.execute("SELECT COUNT(*) AS c FROM resources r JOIN docs d ON d.id=r.id "
-                        "WHERE r.deleted_at IS NULL" + where_sql, where_params)
+                        "WHERE r.deleted_at IS NULL AND d.trashed_at IS NULL" + where_sql, where_params)
         else:
-            cur.execute("SELECT COUNT(*) AS c FROM docs d WHERE 1=1" + where_sql, where_params)
+            cur.execute("SELECT COUNT(*) AS c FROM docs d WHERE d.trashed_at IS NULL" + where_sql, where_params)
         total = (cur.fetchone() or {}).get('c', 0)
         # 富化要在成型之前做：preview_imgs 需要全文 content
         enrich_rows(cur, rows, user)

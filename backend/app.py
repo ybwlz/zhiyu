@@ -52,6 +52,7 @@ from routes.summary_routes import bp as summary_bp
 from routes.question_routes import bp as question_bp
 from routes.series_routes import bp as series_bp
 from routes.flashcard_routes import bp as flashcard_bp
+from routes.recycle_routes import bp as recycle_bp
 
 app = Flask(__name__)
 # CORS 白名单（仅允许前端站点跨域）——只注册一次，避免第二次 CORS(app) 用默认全放行覆盖白名单
@@ -62,7 +63,7 @@ CORS(app, resources={r"/api/*": {"origins": [
 # 请求体上限（防磁盘/内存耗尽；正常笔记/上传远小于此）
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
-for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp):
+for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, recycle_bp):
     app.register_blueprint(_bp)
 
 # 启动即初始化/迁移数据库：gunicorn 部署时也会执行（此前只在 __main__ 里跑，
@@ -82,7 +83,7 @@ def add_header(response):
     if request.method == 'GET' and response.status_code == 200:
         # 动态数据接口（评论/互动/笔记/用户/好友/知屿币/AI）不缓存，避免新数据被旧缓存遮挡
         if request.path.startswith(('/api/notes/', '/api/docs', '/api/users', '/api/friends',
-                                    '/api/user/', '/api/changelog', '/api/ai/')):
+                                    '/api/user/', '/api/changelog', '/api/ai/', '/api/recycle-bin')):
             response.headers['Cache-Control'] = 'no-store'
         else:
             # 其余 GET 缓存 10 分钟 (600 秒)

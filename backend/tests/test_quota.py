@@ -249,7 +249,7 @@ class QuotaTest(unittest.TestCase):
 
     # ── 文档附件：登记 + 删文释放 ──
     def test_doc_attachment_register_and_release_on_delete(self):
-        """带附件建笔记：files 行 + used_bytes 增加；删笔记后引用归零、配额回落"""
+        """带附件建笔记：files 行 + used_bytes 增加；软删进回收站不释放，彻底删后引用归零、配额回落"""
         before, _ = _used_bytes(self.seed['uid_a'])
         pdf_payload = _pdf(50)
         r = self.client.post('/api/docs', headers=self.h_a,
@@ -273,12 +273,18 @@ class QuotaTest(unittest.TestCase):
         self.assertEqual(row['ref_count'], 1)
         mid, _ = _used_bytes(self.seed['uid_a'])
         self.assertEqual(mid - before, len(pdf_payload))
+        # 2026-12-11 起删笔记是软删进回收站：附件引用不释放
+        # （恢复要原样回来），彻底删才释放、配额回落。
         r = self.client.delete(f'/api/docs/{doc_id}', headers=self.h_a)
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         row = _files_row(url)
-        self.assertEqual(row['ref_count'], 0, '删文后附件引用应归零')
+        self.assertEqual(row['ref_count'], 1, '进回收站后附件引用应保留')
+        r = self.client.delete(f'/api/recycle-bin/{doc_id}', headers=self.h_a)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        row = _files_row(url)
+        self.assertEqual(row['ref_count'], 0, '彻底删后附件引用应归零')
         after, _ = _used_bytes(self.seed['uid_a'])
-        self.assertEqual(after, before, '删文后配额应回落')
+        self.assertEqual(after, before, '彻底删后配额应回落')
 
     # ── 聊天文件：上传登记 + 清空释放 ──
     def test_chat_upload_and_clear_release(self):

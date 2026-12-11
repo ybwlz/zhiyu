@@ -30,7 +30,7 @@ def reading_list(user=None):
                 FROM docs d LEFT JOIN users u ON d.user_id=u.id
                 JOIN reading_list rl ON rl.doc_id = d.id
                 LEFT JOIN reading_progress rp ON rp.user_id=%s AND rp.doc_id=d.id
-                WHERE rl.user_id=%s ORDER BY rl.created_at DESC""", (user['id'], user['id']))
+                WHERE rl.user_id=%s AND d.trashed_at IS NULL ORDER BY rl.created_at DESC""", (user['id'], user['id']))
             rows = cur.fetchall()
             for r in rows:
                 r['in_room'] = True

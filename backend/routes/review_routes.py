@@ -80,7 +80,7 @@ def review_due(user=None):
                     s.interval_days, s.reps, s.ease, s.last_reviewed_at, s.origin,
                     (SELECT COUNT(*) FROM note_annotations a WHERE a.doc_id=d.id AND a.user_id=%s) AS ann_count
                 FROM docs d JOIN review_schedule s ON s.doc_id = d.id
-                WHERE s.user_id=%s AND d.id IN ({fmt})
+                WHERE s.user_id=%s AND d.id IN ({fmt}) AND d.trashed_at IS NULL
                 ORDER BY s.next_review_at ASC""", (uid, uid, *due_ids))
             rows = cur.fetchall()
     finally:

@@ -137,13 +137,13 @@ def user_profile(uid):
             if use_resources():
                 cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND visibility='public'", (uid,))
             else:
-                cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND visibility='public'", (uid,))
+                cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND visibility='public' AND trashed_at IS NULL", (uid,))
             u['public_notes'] = cur.fetchone()['c']
             # 主页总数（resources 切读：计数类）
             if use_resources():
                 cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL", (uid,))
             else:
-                cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s", (uid,))
+                cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND trashed_at IS NULL", (uid,))
             u['total_notes'] = cur.fetchone()['c']
             # 隐私：他人访问时不暴露私有笔记数和邮箱
             viewer = get_current_user()
@@ -156,7 +156,7 @@ def user_profile(uid):
                 JOIN resources r ON l.doc_id=r.id WHERE r.user_id=%s AND r.deleted_at IS NULL""", (uid,))
             else:
                 cur.execute("""SELECT COUNT(*) AS c FROM note_likes l
-                JOIN docs d ON l.doc_id=d.id WHERE d.user_id=%s""", (uid,))
+                JOIN docs d ON l.doc_id=d.id WHERE d.user_id=%s AND d.trashed_at IS NULL""", (uid,))
             u['received_likes'] = cur.fetchone()['c']
             # 用户等级（QQ 式）：写笔记、被点赞、被收藏都涨经验
             u['level'] = author_levels(cur, [uid]).get(uid) or level_for_score(0)
@@ -200,9 +200,9 @@ def user_notes(uid):
                 else:
                     cur.execute(RES_DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id WHERE r.user_id=%s AND r.visibility='public' AND r.deleted_at IS NULL ORDER BY r.updated_at DESC", (uid,))
             elif scope == 'mine':
-                cur.execute(DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s ORDER BY d.updated_at DESC", (uid,))
+                cur.execute(DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s AND d.trashed_at IS NULL ORDER BY d.updated_at DESC", (uid,))
             else:
-                cur.execute(DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s AND d.visibility='public' ORDER BY d.updated_at DESC", (uid,))
+                cur.execute(DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.user_id=%s AND d.visibility='public' AND d.trashed_at IS NULL ORDER BY d.updated_at DESC", (uid,))
             rows = cur.fetchall()
     finally:
         conn.close()
@@ -230,7 +230,7 @@ def user_favorites(uid):
                 cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
                 LEFT JOIN users u ON d.user_id=u.id
                 JOIN note_favorites f ON f.doc_id=d.id
-                WHERE f.user_id=%s AND d.visibility='public'
+                WHERE f.user_id=%s AND d.visibility='public' AND d.trashed_at IS NULL
                 ORDER BY f.created_at DESC""", (uid,))
             rows = cur.fetchall()
     finally:
@@ -259,7 +259,7 @@ def user_likes(uid):
                 cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
                 LEFT JOIN users u ON d.user_id=u.id
                 JOIN note_likes l ON l.doc_id=d.id
-                WHERE l.user_id=%s AND d.visibility='public'
+                WHERE l.user_id=%s AND d.visibility='public' AND d.trashed_at IS NULL
                 ORDER BY l.created_at DESC""", (uid,))
             rows = cur.fetchall()
     finally:
