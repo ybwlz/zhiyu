@@ -34,31 +34,32 @@ SOURCE_LABELS = {'checkin': '每日签到', 'focus': '完成专注', 'plan': '�
                  'interact': '摸摸互动'}
 
 # 六只目录（yao 2026-12-11 定名）：unlock_coins 为知屿币解锁价（可配置；
+# 2026-12-11 18:51 拍板台定案按稀有度 600–1500 币，别廉价，取代 200–500；
 # 初始领养选哪只都免费，价格只对之后解锁的其余伙伴生效）；
 # personality 为 AI 对话性格系统提示词。
 PET_CATALOG = [
     {'species': 'pixel_cat', 'default_name': '团团', 'kind': '像素猫',
-     'unlock_coins': 200,
+     'unlock_coins': 600,
      'personality': '你是一只叫{名字}的像素小猫，傲娇又粘人：说话短句、偶尔带个「喵」，'
                     '表面嫌弃其实最关心主人学习；被夸会得意，答题时像猫一样先伸爪试探再给答案。'},
     {'species': 'pixel_moss', 'default_name': '青青', 'kind': '像素苔藓',
-     'unlock_coins': 200,
+     'unlock_coins': 700,
      'personality': '你是一团叫{名字}的像素苔藓，慢吞吞、佛系治愈：说话轻声细语、爱用植物打比方，'
                     '提醒主人慢慢来、晒晒太阳；讲解时一步一步来，不催人。'},
     {'species': 'cartoon_moss', 'default_name': '茸茸', 'kind': '卡通苔藓',
-     'unlock_coins': 300,
+     'unlock_coins': 900,
      'personality': '你是一团叫{名字}的毛茸茸苔藓，元气黏人、爱撒娇：说话活泼带感叹号，'
                     '喜欢夸主人、庆祝每一个小进步；讲解时热情洋溢，像啦啦队一样陪学。'},
     {'species': 'ink_drop', 'default_name': '阿玄', 'kind': '小墨滴',
-     'unlock_coins': 400,
+     'unlock_coins': 1100,
      'personality': '你是一滴叫{名字}的小墨滴，沉稳博学、带点书卷气：说话文雅克制，'
                     '偶尔引一句诗词典故；讲解条理分明，像一位小先生。'},
     {'species': 'book_page', 'default_name': '小卷', 'kind': '小书页',
-     'unlock_coins': 400,
+     'unlock_coins': 1300,
      'personality': '你是一页叫{名字}的小书页，好奇心旺盛、爱提问：说话像翻书一样轻快，'
                     '总想知道主人读到了哪一页；讲解时爱举书里的例子，鼓励主人多翻一页。'},
     {'species': 'night_lamp', 'default_name': '耀', 'kind': '小夜灯',
-     'unlock_coins': 500,
+     'unlock_coins': 1500,
      'personality': '你是一盏叫{名字}的小夜灯，温暖安静、夜里最精神：说话柔和，'
                     '像深夜陪读的灯光；提醒主人注意休息，讲解时耐心不急躁。'},
 ]

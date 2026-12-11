@@ -20,8 +20,10 @@ from utils import grant_points
 
 CHINA_TZ = timezone(timedelta(hours=8))
 TIER_LABELS = {1: '铜', 2: '银', 3: '金'}
-# 每档知屿币奖励（铜/银/金）；达成只建 pending，领取时才真记账。
-REWARD_COINS = {1: 20, 2: 50, 3: 120}
+# 每档知屿币奖励（铜/银/金）：yao 2026-12-11 18:51 拍板台定案两档——
+# 普通（铜）50 币、稀有/难（银/金）200 币，另发对应档位徽章
+# （user_achievements 铜/银/金徽章）；达成只建 pending，领取时才真记账。
+REWARD_COINS = {1: 50, 2: 200, 3: 200}
 # 联动预留：宠物/商城未合入前只报 reserved，不假装生效（见 grant_linkage_rewards）。
 LINKAGE = {
     'pet': {'status': 'reserved', 'note': '宠物亲密联动待宠物合入后接线'},

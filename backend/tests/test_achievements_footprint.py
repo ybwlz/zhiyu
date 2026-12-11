@@ -163,15 +163,15 @@ class AchievementsFootprintTest(unittest.TestCase):
                     'commenter', 'social'):
             t1 = items[key]['tiers'][0]
             self.assertTrue(t1['earned'], key)
-            self.assertEqual(t1['reward_coins'], 20, key)
+            self.assertEqual(t1['reward_coins'], 50, key)
             self.assertEqual(t1['reward_state'], 'claimable', key)
-            self.assertEqual(items[key]['tiers'][1]['reward_coins'], 50)
-            self.assertEqual(items[key]['tiers'][2]['reward_coins'], 120)
+            self.assertEqual(items[key]['tiers'][1]['reward_coins'], 200)
+            self.assertEqual(items[key]['tiers'][2]['reward_coins'], 200)
             self.assertEqual(items[key]['tiers'][1]['reward_state'], 'none')
         # 历史已达成补建 pending
         self.assertEqual(items['writer']['tiers'][0]['reward_state'], 'claimable')
         self.assertEqual(data['coin_balance'], 100)
-        self.assertEqual(data['claimable_total'], 140)  # 7 档铜 × 20
+        self.assertEqual(data['claimable_total'], 350)  # 7 档铜 × 50（普通档定案）
         self.assertEqual(data['linkage']['pet']['status'], 'reserved')
         self.assertEqual(data['linkage']['shop']['status'], 'reserved')
         self.assertIn('宠物', data['linkage']['pet']['note'])
@@ -181,7 +181,7 @@ class AchievementsFootprintTest(unittest.TestCase):
         data = self._ach('d')
         newly = [n for n in data['newly'] if n['key'] == 'focus' and n['tier'] == 1]
         self.assertEqual(len(newly), 1)
-        self.assertEqual(newly[0]['reward_coins'], 20)
+        self.assertEqual(newly[0]['reward_coins'], 50)
 
     def test_claim_idempotent_and_rewards_ledger(self):
         self._ach('f')  # 先结算建 pending
@@ -190,8 +190,8 @@ class AchievementsFootprintTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         body = r.get_json()
         self.assertTrue(body['ok'])
-        self.assertEqual(body['coins'], 20)
-        self.assertEqual(body['balance'], 120)
+        self.assertEqual(body['coins'], 50)
+        self.assertEqual(body['balance'], 150)
         self.assertFalse(body['already_claimed'])
         # 重复领取：不重复发币
         r2 = self.client.post('/api/achievements/claim',
@@ -199,7 +199,7 @@ class AchievementsFootprintTest(unittest.TestCase):
         self.assertEqual(r2.status_code, 200)
         body2 = r2.get_json()
         self.assertTrue(body2['already_claimed'])
-        self.assertEqual(body2['balance'], 120)
+        self.assertEqual(body2['balance'], 150)
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -207,7 +207,7 @@ class AchievementsFootprintTest(unittest.TestCase):
                             "AND reason='achievement'", (self.seed['f'],))
                 self.assertEqual(cur.fetchone()['c'], 1)
                 cur.execute("SELECT points FROM users WHERE id=%s", (self.seed['f'],))
-                self.assertEqual(cur.fetchone()['points'], 120)
+                self.assertEqual(cur.fetchone()['points'], 150)
         finally:
             conn.close()
         # 流水
@@ -217,7 +217,7 @@ class AchievementsFootprintTest(unittest.TestCase):
         claimed = [x for x in rewards if x['key'] == 'focus' and x['tier'] == 1]
         self.assertEqual(len(claimed), 1)
         self.assertEqual(claimed[0]['status'], 'claimed')
-        self.assertEqual(claimed[0]['coins'], 20)
+        self.assertEqual(claimed[0]['coins'], 50)
         self.assertTrue(claimed[0]['claimed_at'])
         # 领取后状态变 claimed
         items = {i['key']: i for i in self._ach('f')['achievements']}

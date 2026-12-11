@@ -167,6 +167,11 @@ class PetSixTest(unittest.TestCase):
             'ink_drop': '阿玄', 'book_page': '小卷', 'night_lamp': '耀'})
         # 未领养时六只都可选（初始只能选一只，但选哪只自由）
         self.assertTrue(all(not c['locked'] for c in p['catalog']))
+        # 解锁价定案（yao 2026-12-11 18:51）：按稀有度 600–1500 币、六只不重价
+        prices = {c['species']: c['unlock_coins'] for c in p['catalog']}
+        self.assertEqual(prices, {
+            'pixel_cat': 600, 'pixel_moss': 700, 'cartoon_moss': 900,
+            'ink_drop': 1100, 'book_page': 1300, 'night_lamp': 1500})
 
     def test_02_adopt_one_then_others_locked(self):
         r = self.client.post('/api/pet/adopt', headers=self.headers,
