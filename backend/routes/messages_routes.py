@@ -17,6 +17,7 @@ from quota import (check_quota, find_file_by_sha256, quota_exceeded_response,
                    register_file, release_file, sha256_bytes,
                    storage_path_to_url)
 from auth import require_login
+from signed_uploads import rewrite_content, sign_url, strip_signatures
 from utils import notify
 
 bp = Blueprint('messages', __name__)
@@ -169,7 +170,7 @@ def _save_chat_file(file, user_id=None):
                     register_file(cur, user_id, digest, fsize, mime,
                                   dup['storage_path'])
                     conn.commit()
-                    return {'url': storage_path_to_url(dup['storage_path']),
+                    return {'url': sign_url(storage_path_to_url(dup['storage_path'])),
                             'name': orig_name, 'size': fsize,
                             'mime': mime}, None
                 over = check_quota(cur, user_id, fsize)
@@ -193,15 +194,16 @@ def _save_chat_file(file, user_id=None):
             conn.commit()
         finally:
             conn.close()
-    return {'url': '/uploads/chat/' + fname, 'name': orig_name, 'size': fsize,
-            'mime': file.mimetype or ''}, None
+    return {'url': sign_url('/uploads/chat/' + fname), 'name': orig_name,
+            'size': fsize, 'mime': file.mimetype or ''}, None
 
 
 def _validate_attachment(att):
     """文件消息附件校验：只认本站 chat 目录下的随机名。返回 (ok, error)。"""
     if not isinstance(att, dict):
         return False, '附件格式错误'
-    url = str(att.get('url') or '')
+    url = strip_signatures(str(att.get('url') or ''))
+    att['url'] = url
     name = str(att.get('name') or '')
     size = att.get('size')
     if not CHAT_URL_RE.match(url):
@@ -223,7 +225,12 @@ def _shape_msg(row):
         except Exception:
             att = None
     row['kind'] = kind
+    if isinstance(att, dict) and att.get('url'):
+        att = dict(att)
+        att['url'] = sign_url(att['url'])
     row['attachment'] = att
+    if row.get('content'):
+        row['content'] = rewrite_content(row['content'])
     return row
 
 
@@ -247,7 +254,7 @@ def message_upload(user=None):
 def message_send(user=None):
     data = request.get_json(silent=True) or {}
     to_key = str(data.get('to_user_id') or '').strip()
-    content = (data.get('content') or '').strip()
+    content = strip_signatures((data.get('content') or '').strip())
     kind = str(data.get('kind') or 'text')
     att = data.get('attachment')
     if not to_key:
@@ -736,7 +743,7 @@ def group_messages_search(gid, user=None):
 @require_login
 def group_message_send(gid, user=None):
     data = request.get_json(silent=True) or {}
-    content = (data.get('content') or '').strip()
+    content = strip_signatures((data.get('content') or '').strip())
     kind = str(data.get('kind') or 'text')
     att = data.get('attachment')
     if kind not in ('text', 'file'):

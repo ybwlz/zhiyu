@@ -16,6 +16,7 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    register_file, release_file, sha256_bytes,
                    storage_path_to_url)
 from auth import EMAIL_CODES, get_current_user, require_login
+from signed_uploads import sign_doc_row
 from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT, mask_email,
                    author_levels, level_for_score)
 
@@ -218,6 +219,8 @@ def user_notes(uid):
             rows = cur.fetchall()
     finally:
         conn.close()
+    for r in rows:
+        sign_doc_row(r)
     return jsonify(rows)
 
 @bp.route('/api/users/<int:uid>/favorites', methods=['GET'])
@@ -247,6 +250,8 @@ def user_favorites(uid):
             rows = cur.fetchall()
     finally:
         conn.close()
+    for r in rows:
+        sign_doc_row(r)
     return jsonify(rows)
 
 @bp.route('/api/users/<int:uid>/likes', methods=['GET'])
@@ -276,6 +281,8 @@ def user_likes(uid):
             rows = cur.fetchall()
     finally:
         conn.close()
+    for r in rows:
+        sign_doc_row(r)
     return jsonify(rows)
 
 @bp.route('/api/user/profile', methods=['PUT'])

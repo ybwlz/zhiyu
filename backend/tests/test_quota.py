@@ -68,6 +68,7 @@ def _cleanup_all(seed, created_paths):
     try:
         with conn.cursor() as cur:
             for p in created_paths:
+                p = p.split('?')[0]
                 rel = p[9:] if p.startswith('/uploads/') else p
                 cur.execute("DELETE FROM files WHERE storage_path=%s", (rel,))
                 full = os.path.join(UPLOAD_FOLDER, rel)
@@ -89,6 +90,8 @@ def _cleanup_all(seed, created_paths):
 
 
 def _files_row(storage_path):
+    # 上传返回签名 URL（?exp&sig）：查 files 前剥掉签名
+    storage_path = storage_path.split('?')[0]
     rel = storage_path[9:] if storage_path.startswith('/uploads/') else storage_path
     conn = get_conn()
     try:
@@ -194,7 +197,9 @@ class QuotaTest(unittest.TestCase):
                               data={'file': (io.BytesIO(payload), 'b2.png')},
                               content_type='multipart/form-data')
         self.assertEqual(r2.status_code, 200)
-        self.assertEqual(r2.get_json()['url'], url1, '去重应返回同一 URL')
+        # 上传返回签名 URL：去重同一文件，剥签名后路径应一致
+        self.assertEqual(r2.get_json()['url'].split('?')[0],
+                         url1.split('?')[0], '去重应返回同一文件路径')
         row = _files_row(url1)
         self.assertEqual(row['ref_count'], 2)
         after, _ = _used_bytes(self.seed['uid_a'])

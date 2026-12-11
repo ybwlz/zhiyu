@@ -55,6 +55,7 @@ from routes.custom_pet_routes import bp as custom_pet_bp
 from routes.feedback_routes import bp as feedback_bp
 from routes.series_routes import bp as series_bp
 from routes.flashcard_routes import bp as flashcard_bp
+from routes.uploads_routes import bp as uploads_bp
 
 app = Flask(__name__)
 # CORS：按 Origin 动态校验（正式域名 + 本机/局域网任意端口），见 cors_policy.py
@@ -63,7 +64,7 @@ apply_cors(app)
 # 请求体上限（防磁盘/内存耗尽；正常笔记/上传远小于此）
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
-for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp):
+for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp, uploads_bp):
     app.register_blueprint(_bp)
 
 # 统一错误口径（2026-12-11 崩溃措施）：接口报错只回人话 JSON，
@@ -124,15 +125,15 @@ def add_header(response):
                                     '/api/user/', '/api/changelog', '/api/ai/',
                                     '/api/achievements', '/api/reading/')):
             response.headers['Cache-Control'] = 'no-store'
+        elif request.path.startswith('/uploads/'):
+            pass  # 上传文件：路由已按公开/私有定好 Cache-Control，不覆盖
         else:
             # 其余 GET 缓存 10 分钟 (600 秒)
             response.headers['Cache-Control'] = 'public, max-age=600'
     return response
 
-@app.route('/uploads/<path:filename>')
-def uploaded_file(filename):
-    """头像/上传文件静态访问（限制在 UPLOAD_FOLDER 内）"""
-    return send_from_directory(UPLOAD_FOLDER, filename)
+# /uploads/<path> 文件访问在 routes/uploads_routes.py（私有签名校验，
+# 2026-12-12 起不再裸奔）；此处不再挂静态路由。
 # ═══════════════ AI Agent：每日自动摘要（后台线程） ═══════════════
 def agent_daily_summary():
     """每天 00:05 自动聚合昨日社区动态写入 daily_digests（更新日志页展示）。

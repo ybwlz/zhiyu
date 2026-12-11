@@ -13,6 +13,7 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
 from auth import require_login, get_current_user
 from utils import check_sensitive
 from shared import fetch_doc_visible
+from signed_uploads import sign_url, strip_signatures
 
 bp = Blueprint('annotations', __name__)
 
@@ -116,6 +117,8 @@ def note_annotations_get(doc_id):
         # 网页时代的 :::annotation，不进批注层，保持原样。只改返回值，不写库。
         if not r.get('ann_type') and r.get('kind') == 'doodle':
             r['ann_type'] = 'ink'
+        if r.get('img_path'):
+            r['img_path'] = sign_url(r['img_path'])
         # ann_data 存的是 JSON（dict/list），读出来还原；非 JSON 字符串原样返回
         if r.get('ann_data') is not None:
             try:
@@ -163,7 +166,7 @@ def note_annotations_save(doc_id, user=None):
                     para_idx = None
                 sel_text = str(data.get('sel_text') or '')[:500]
                 note_text = str(data.get('note_text') or '')[:2000]
-                img_path = str(data.get('img_path') or '')[:255] or None
+                img_path = strip_signatures(str(data.get('img_path') or ''))[:255] or None
                 # 分歧 #9 防线 3：写时过审（敏感词命中记 blocked；保存不拦，
                 # 作者侧仍可见、可改，公开读才过滤）。
                 audit_status = _audit_status_for_text(note_text, sel_text)
