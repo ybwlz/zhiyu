@@ -334,7 +334,7 @@ def _run_summary(task):
         _fail_task(task['id'], 'empty_content')
         return
     user_msg = '笔记标题：%s\n\n正文：\n%s' % (doc.get('title') or '', content[:MAX_CONTENT_CHARS])
-    text, err = _call_deepseek_text(SUMMARY_SYSTEM, user_msg)
+    text, err = _call_deepseek_text(SUMMARY_SYSTEM, user_msg, user_id=task.get('user_id'))
     if err or not text:
         _fail_task(task['id'], err or 'empty_result')
         return
@@ -421,7 +421,7 @@ def _run_grade(task):
                 % ((row.get('stem') or '').strip(),
                    reference.strip()[:MAX_GRADE_CHARS],
                    given[:MAX_GRADE_CHARS]))
-    text, err = _call_deepseek_text(GRADE_SYSTEM, user_msg, temperature=0.3)
+    text, err = _call_deepseek_text(GRADE_SYSTEM, user_msg, temperature=0.3, user_id=task.get('user_id'))
     if err or not text:
         _fail_task(task['id'], err or 'empty_result')
         return

@@ -22,8 +22,26 @@ from resource_read import use_resources
 from resource_sync import sync_doc, sync_docs
 from resource_write import use_resources_write
 from auth import require_login
+from ai_user_settings import resolve_ai_credential
 
 bp = Blueprint('ai', __name__)
+
+
+def _ai_cred(user):
+    """本用户 AI 调用凭据：自带密钥开着走自己账（不限额度），否则平台密钥。
+    解析失败回落平台口径，绝不因设置读取问题挡住对话。"""
+    try:
+        return resolve_ai_credential(user['id'] if user else None)
+    except Exception:
+        return {'api_key': DEEPSEEK_API_KEY, 'model_id': DEEPSEEK_RESPONSES_MODEL,
+                'web_search': True, 'byok': False, 'unlimited': False}
+
+
+def _tools_for(cred):
+    """联网开关关掉（或模型不支持联网）时，工具表里摘掉 web_search。"""
+    if cred.get('web_search'):
+        return AI_TOOLS_RESPONSES
+    return [t for t in AI_TOOLS_RESPONSES if t.get('type') != 'web_search']
 
 # ── AI 升级：全文检索 / 视觉 / skills / 长期记忆 ──
 MAX_IMAGE_CHARS = 8 * 1024 * 1024  # 图片 dataURL 上限（与手写 OCR 一致，约 6MB 图）
@@ -291,26 +309,27 @@ def _resolve_note_row(user, args):
         conn.close()
     return r
 
-def _call_deepseek_text(system, user_msg, temperature=0.5, timeout=120, web_search=False):
+def _call_deepseek_text(system, user_msg, temperature=0.5, timeout=120, web_search=False, user_id=None):
     """skills 用的纯文本模型调用（Responses API 非流式，与 ai_edit_suggest 同一路）。
     返回 (text, err)；无 key 或调用失败时 text=''。timeout 可调：跟进消息这类短调用用 30 秒。"""
-    if not DEEPSEEK_API_KEY:
+    cred = _ai_cred({'id': user_id} if user_id else None)
+    if not cred['api_key']:
         return '', 'AI 服务未配置'
     payload = {
-        'model': DEEPSEEK_RESPONSES_MODEL,
+        'model': cred['model_id'],
         'instructions': system,
         'input': [{'role': 'user', 'content': user_msg}],
         'temperature': temperature,
         'reasoning': {'effort': 'none'},
         'stream': False,
     }
-    if web_search:
+    if web_search and cred['web_search']:
         # 服务端联网搜索（与 ai_chat 同一能力）：搜索结果自动注入模型上下文
         payload['tools'] = [{'type': 'web_search'}]
     req = urllib.request.Request(
         DEEPSEEK_RESPONSES_URL,
         data=json.dumps(payload).encode('utf-8'),
-        headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEEPSEEK_API_KEY},
+        headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cred['api_key']},
         method='POST',
     )
     try:
@@ -1974,7 +1993,8 @@ def log_ai_chat(user, page, note_id, question, system_prompt, answer, reasoning,
 @bp.route('/api/ai/chat', methods=['POST'])
 @require_login
 def ai_chat(user=None):
-    if not DEEPSEEK_API_KEY:
+    cred = _ai_cred(user)
+    if not cred['api_key']:
         return jsonify({'error': 'AI 服务未配置'}), 503
     data, images, chat_file = _parse_chat_request()
     question = (data.get('question') or '').strip()
@@ -2020,8 +2040,8 @@ def ai_chat(user=None):
         conn.close()
     used = u['ai_used'] if u else 0
     quota = FREE_AI_QUOTA + (u['ai_quota_bonus'] if u else 0)
-    if used >= quota:
-        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换', 'used': used, 'quota': quota}), 402
+    if used >= quota and not cred['unlimited']:
+        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换，或在 AI 设置里填自己的密钥', 'used': used, 'quota': quota}), 402
     # 长期记忆（第 5 项）：ai_memory.py 由另一工人提供 get_user_memory(conn, user_id) -> dict；
     # 导入失败 / 表不存在 / 读取异常都当记忆为空，不影响对话。
     memory_txt = ''
@@ -2183,6 +2203,8 @@ def ai_chat(user=None):
     q_note_id = data.get('note_id')
 
     def mark_used():
+        if cred['unlimited']:
+            return
         try:
             conn2 = get_conn()
             try:
@@ -2212,10 +2234,10 @@ def ai_chat(user=None):
                 # 工具调用循环（最多 3 轮：AI 可自主读笔记 → 写草稿/改笔记，或联网搜索后给出答案）
                 for _round in range(6):
                     resp_payload = {
-                        'model': DEEPSEEK_RESPONSES_MODEL,
+                        'model': cred['model_id'],
                         'instructions': system,
                         'input': input_items,
-                        'tools': AI_TOOLS_RESPONSES,
+                        'tools': _tools_for(cred),
                         'tool_choice': 'auto',
                         'temperature': 0.7,
                         'reasoning': {'effort': 'high'},  # 深度思考并流式展示（用户要好的结果，可接受等待）
@@ -2224,7 +2246,7 @@ def ai_chat(user=None):
                     req2 = urllib.request.Request(
                         DEEPSEEK_RESPONSES_URL,
                         data=json.dumps(resp_payload).encode('utf-8'),
-                        headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {DEEPSEEK_API_KEY}'},
+                        headers={'Content-Type': 'application/json', 'Authorization': f"Bearer {cred['api_key']}"},
                         method='POST',
                     )
                     tool_calls = []  # [{call_id, name, arguments}]
@@ -2346,10 +2368,10 @@ def ai_chat(user=None):
     truncated = False
     for _round in range(6):
         resp_payload = {
-            'model': DEEPSEEK_RESPONSES_MODEL,
+            'model': cred['model_id'],
             'instructions': system,
             'input': input_items,
-            'tools': AI_TOOLS_RESPONSES,
+            'tools': _tools_for(cred),
             'tool_choice': 'auto',
             'temperature': 0.7,
             'reasoning': {'effort': 'none'},  # 关闭思考：v4 思考极慢（默认 50s+），用户只要结果
@@ -2358,7 +2380,7 @@ def ai_chat(user=None):
         req2 = urllib.request.Request(
             DEEPSEEK_RESPONSES_URL,
             data=json.dumps(resp_payload).encode('utf-8'),
-            headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {DEEPSEEK_API_KEY}'},
+            headers={'Content-Type': 'application/json', 'Authorization': f"Bearer {cred['api_key']}"},
             method='POST',
         )
         try:
@@ -2401,16 +2423,7 @@ def ai_chat(user=None):
                 # 破坏性工具：不执行，先挂起；直接返回 confirm_required，让客户端弹确认框
                 payload = _suspend_tool_call(user, session_id, name, args,
                                              allow_new_note, allow_delete_note)
-                try:
-                    conn = get_conn()
-                    try:
-                        with conn.cursor() as cur:
-                            cur.execute("UPDATE users SET ai_used = ai_used + 1 WHERE id=%s", (user['id'],))
-                        conn.commit()
-                    finally:
-                        conn.close()
-                except Exception:
-                    pass
+                mark_used()
                 log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
                 return jsonify({'answer': answer, 'confirm_required': payload, 'changed': changed,
                                 'actions': actions,
@@ -2427,14 +2440,8 @@ def ai_chat(user=None):
             elif name == 'new_note' and allow_new_note:
                 actions.append({'type': 'new_note', 'title': _resolve_new_note_title(args, note_row['title'] if note_row else ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')})
         continue
-    # 计数
-    conn = get_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE users SET ai_used = ai_used + 1 WHERE id=%s", (user['id'],))
-        conn.commit()
-    finally:
-        conn.close()
+    # 计数（自带密钥不扣平台额度，mark_used 内已判）
+    mark_used()
     answer = re.sub(r'\\+([a-zA-Z])', r'\\\1', answer)  # \\sin -> \sin
     log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
     return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'question_drafts': question_drafts, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
@@ -2705,7 +2712,10 @@ def _clean_edit_suggest_edits(raw, note_ctx):
 
 
 def _bump_ai_used(user):
-    """AI 额度 +1（失败静默吞掉，与一次返回端点原有行为一致）。"""
+    """AI 额度 +1（失败静默吞掉，与一次返回端点原有行为一致）。
+    自带密钥走自己账，不扣平台额度。"""
+    if _ai_cred(user)['unlimited']:
+        return
     try:
         conn2 = get_conn()
         try:
@@ -2723,7 +2733,8 @@ def _bump_ai_used(user):
 def ai_edit_suggest(user=None):
     # AI 编辑建议：返回「锚点 + 修改后文本」列表（Cursor 式，可多处修改）。
     # 前端用 target（原文锚点）在全文里定位，展示红绿 diff，逐个接受/拒绝。
-    if not DEEPSEEK_API_KEY:
+    cred = _ai_cred(user)
+    if not cred['api_key']:
         return jsonify({'error': 'AI 服务未配置'}), 503
     data = request.get_json(silent=True) or {}
     instruction = (data.get('instruction') or '').strip()
@@ -2744,8 +2755,8 @@ def ai_edit_suggest(user=None):
         conn.close()
     used = u['ai_used'] if u else 0
     quota = FREE_AI_QUOTA + (u['ai_quota_bonus'] if u else 0)
-    if used >= quota:
-        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换', 'used': used, 'quota': quota}), 402
+    if used >= quota and not cred['unlimited']:
+        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换，或在 AI 设置里填自己的密钥', 'used': used, 'quota': quota}), 402
     system = _EDIT_SUGGEST_SYSTEM
     user_msg = _edit_suggest_user_msg(instruction, target, note_ctx)
 
@@ -2753,7 +2764,7 @@ def ai_edit_suggest(user=None):
     if not note_ctx.strip():
         sys_full = system + _EDIT_SUGGEST_EMPTY_CTX_SUFFIX
         payload_full = {
-            'model': DEEPSEEK_RESPONSES_MODEL,
+            'model': cred['model_id'],
             'instructions': sys_full,
             'input': [{'role': 'user', 'content': user_msg}],
             'temperature': 0.5,
@@ -2763,7 +2774,7 @@ def ai_edit_suggest(user=None):
         req_full = urllib.request.Request(
             DEEPSEEK_RESPONSES_URL,
             data=json.dumps(payload_full).encode('utf-8'),
-            headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEEPSEEK_API_KEY},
+            headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cred['api_key']},
             method='POST',
         )
         try:
@@ -2788,7 +2799,7 @@ def ai_edit_suggest(user=None):
         return jsonify({'content': raw_full, 'used': used + 1, 'quota': quota})
 
     payload = {
-        'model': DEEPSEEK_RESPONSES_MODEL,
+        'model': cred['model_id'],
         'instructions': system,
         'input': [{'role': 'user', 'content': user_msg}],
         'temperature': 0.4,
@@ -2799,7 +2810,7 @@ def ai_edit_suggest(user=None):
     req = urllib.request.Request(
         DEEPSEEK_RESPONSES_URL,
         data=json.dumps(payload).encode('utf-8'),
-        headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEEPSEEK_API_KEY},
+        headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cred['api_key']},
         method='POST',
     )
     try:
@@ -2840,7 +2851,8 @@ def ai_edit_suggest_stream(user=None):
     # （GeneratorExit）时已交付的部分增量视为已消费，仍扣一次；任何失败都不写库——
     # 本端点本来就不写笔记，只动 ai_used。
     # 开场校验（503/400/402）与一次返回端点一致，都是普通 JSON，不进流。
-    if not DEEPSEEK_API_KEY:
+    cred = _ai_cred(user)
+    if not cred['api_key']:
         return jsonify({'error': 'AI 服务未配置'}), 503
     data = request.get_json(silent=True) or {}
     instruction = (data.get('instruction') or '').strip()
@@ -2859,14 +2871,14 @@ def ai_edit_suggest_stream(user=None):
         conn.close()
     used = u['ai_used'] if u else 0
     quota = FREE_AI_QUOTA + (u['ai_quota_bonus'] if u else 0)
-    if used >= quota:
-        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换', 'used': used, 'quota': quota}), 402
+    if used >= quota and not cred['unlimited']:
+        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换，或在 AI 设置里填自己的密钥', 'used': used, 'quota': quota}), 402
     empty_ctx = not note_ctx.strip()
     system = _EDIT_SUGGEST_SYSTEM
     if empty_ctx:
         system = system + _EDIT_SUGGEST_EMPTY_CTX_SUFFIX
     payload = {
-        'model': DEEPSEEK_RESPONSES_MODEL,
+        'model': cred['model_id'],
         'instructions': system,
         'input': [{'role': 'user', 'content': _edit_suggest_user_msg(instruction, target, note_ctx)}],
         'temperature': 0.5 if empty_ctx else 0.4,
@@ -2878,7 +2890,7 @@ def ai_edit_suggest_stream(user=None):
     req = urllib.request.Request(
         DEEPSEEK_RESPONSES_URL,
         data=json.dumps(payload).encode('utf-8'),
-        headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEEPSEEK_API_KEY},
+        headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cred['api_key']},
         method='POST',
     )
 
