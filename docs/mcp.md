@@ -7,17 +7,36 @@
 
 ## 快速接入
 
-- URL：`https://zhiyur.cn/api/mcp`（本地 `http://127.0.0.1:5000/api/mcp`）
+- URL：`https://www.zhiyur.cn/api/mcp`（本地 `http://127.0.0.1:5000/api/mcp`）
 - 传输：JSON-RPC 2.0 over HTTP（无状态；`initialize` / `tools/list` / `tools/call`）
 - 鉴权：`Authorization: Bearer <MCP token>`（见下发 token；也可用登录 token 直连）
 - 未登录/无效 token 一律 401；MCP token 每分钟 60 次，超了 429
 
 ```bash
-curl -X POST https://zhiyur.cn/api/mcp \
+curl -X POST https://www.zhiyur.cn/api/mcp \
   -H 'Authorization: Bearer zhiyu_...' -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
        "params":{"name":"search_notes","arguments":{"query":"解析几何","scope":"mine"}}}'
 ```
+
+## 扫码配对（推荐，2026-12-12）
+
+不用手动抄 token：
+
+1. agent `POST /api/mcp/pairing/start`（免登录，IP 限流）报
+   `client_name` + 申请的 `permissions`（默认只读），拿到 8 位配对码、
+   二维码内容 `qr_payload` 和只给 agent 的 `device_secret`（库里只存哈希）。
+   此时没有任何访问权。
+2. 用户在知屿 设置 → 外部接入 → 扫一扫连接（或输入配对码），
+   确认页显示谁在连、申请什么权限，可当场改权限，点确认才算数；
+   拒绝/过期/不确认，agent 什么都拿不到。配对码 10 分钟过期、一次性。
+3. agent 每 3 秒 `POST /api/mcp/pairing/poll` 带 `device_secret`：
+   未确认 202、拒绝 403、过期/已领取 410；确认后第一次 poll 现场发
+   token（明文只出现这一次），之后按上面 Bearer 方式调用。
+   确认/拒绝/领取都进审计日志；撤销在管理页一键完成，立刻失效。
+
+给 agent 的接入说明文件：`GET /api/mcp/skill`（无密钥，可公开分享），
+应用里 设置 → 外部接入 → 给 AI 的接入说明 可预览/分享/复制。
 
 ## 架构
 
@@ -128,7 +147,7 @@ Flask 端点与独立 FastMCP 进程共用一份。
 以 Cherry Studio / Claude Desktop 为例，MCP 服务器填：
 
 - 类型：Streamable HTTP
-- URL：`https://zhiyur.cn/api/mcp`（本地 `http://127.0.0.1:5000/api/mcp`）
+- URL：`https://www.zhiyur.cn/api/mcp`（本地 `http://127.0.0.1:5000/api/mcp`）
 - 请求头：`Authorization: Bearer zhiyu_...`
 
 最小的测试客户端：`scripts/mcp-smoke.py`（见下）。

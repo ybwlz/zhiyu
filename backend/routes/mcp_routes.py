@@ -396,3 +396,151 @@ def mcp_endpoint_get():
     return jsonify({'error': '请用 POST 发送 JSON-RPC 请求',
                     'endpoint': '/api/mcp',
                     'tools': mcp_tools.TOOL_NAMES}), 405
+
+
+# ── 扫码配对（2026-12-12）：agent 发起 → 用户确认 → agent 领钥匙 ──────
+import mcp_pairing
+
+
+def _pairing_audit(user_id, client_name, action, ok=True):
+    conn = get_conn()
+    try:
+        record_audit(conn, user_id, None, client_name, action, ok, 0, {})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/mcp/pairing/start', methods=['POST'])
+def pairing_start():
+    """agent 发起配对（免登录）：只拿到配对码，没有任何访问权；
+    用户在知屿里确认之前，poll 永远等不到钥匙。IP 限流防刷。"""
+    data = request.get_json(silent=True) or {}
+    name = str(data.get('client_name') or data.get('name')
+               or '未命名助手').strip()[:64] or '未命名助手'
+    perms = normalize_permissions(data.get('permissions'))
+    ip = request.headers.get('X-Forwarded-For', '').split(',')[0].strip() \
+        or request.remote_addr or ''
+    conn = get_conn()
+    try:
+        result, err = mcp_pairing.create_pairing(conn, name, perms, ip)
+    finally:
+        conn.close()
+    if err == 429:
+        return jsonify({'error': '发起太频繁了，等几分钟再试'}), 429
+    if err:
+        return jsonify({'error': 'server_error'}), 500
+    result['permissions'] = perms
+    result['client_name'] = name
+    result['instructions'] = (
+        '请用户打开知屿 → 设置 → MCP管理 → 扫码连接，扫这个二维码'
+        '（或输入配对码），核对后点确认；然后带 device_secret '
+        '轮询 /api/mcp/pairing/poll 领取钥匙。')
+    return jsonify(result), 201
+
+
+@bp.route('/api/mcp/pairing/poll', methods=['POST'])
+def pairing_poll():
+    """agent 带 device_secret 轮询：未确认 202、拒绝 403、过期 410；
+    确认后第一次轮询现场发令牌，明文只出现这一次。"""
+    data = request.get_json(silent=True) or {}
+    conn = get_conn()
+    try:
+        row = mcp_pairing.get_by_device_secret(
+            conn, data.get('device_secret'))
+        if not row:
+            return jsonify({'error': '配对不存在，重新发起配对'}), 404
+        issued, err = mcp_pairing.claim(conn, row, issue_mcp_token)
+    finally:
+        conn.close()
+    if err:
+        code, msg = err
+        if code == 202:
+            return jsonify({'status': 'pending',
+                            'poll_interval':
+                                mcp_pairing.POLL_INTERVAL_SECONDS}), 202
+        return jsonify({'error': msg}), code
+    _pairing_audit(row['user_id'], row['client_name'], 'pairing_claimed')
+    return jsonify({
+        'status': 'approved',
+        'token': issued['token'],
+        'endpoint': mcp_pairing.ENDPOINT,
+        'client_name': issued['name'],
+        'permissions': issued['permissions'],
+        'expires_at': issued['expires_at'],
+    })
+
+
+@bp.route('/api/mcp/pairing/<code>', methods=['GET'])
+@require_login
+def pairing_lookup(code, user=None):
+    """确认页数据：谁在连、申请什么权限。登录才能看。"""
+    norm = mcp_pairing.normalize_user_code(code)
+    if not norm:
+        return jsonify({'error': '配对码格式不对，应是 8 位字母数字'}), 400
+    conn = get_conn()
+    try:
+        row = mcp_pairing.get_by_user_code(conn, norm)
+    finally:
+        conn.close()
+    if not row:
+        return jsonify({'error': '配对码不存在，核对一下再输'}), 404
+    return jsonify({'pairing': mcp_pairing.public_pairing(row)})
+
+
+@bp.route('/api/mcp/pairing/<code>/approve', methods=['POST'])
+@require_login
+def pairing_approve(code, user=None):
+    """用户点确认：可顺带改权限（降档/升档都以确认页为准）。"""
+    norm = mcp_pairing.normalize_user_code(code)
+    if not norm:
+        return jsonify({'error': '配对码格式不对，应是 8 位字母数字'}), 400
+    data = request.get_json(silent=True) or {}
+    perms = normalize_permissions(data['permissions']) \
+        if isinstance(data.get('permissions'), dict) else None
+    conn = get_conn()
+    try:
+        # 接入数上限与手动新建同口径
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS c FROM mcp_tokens WHERE user_id=%s "
+                "AND revoked_at IS NULL "
+                "AND (expires_at IS NULL OR expires_at > NOW())",
+                (user['id'],))
+            if (cur.fetchone() or {}).get('c', 0) >= MAX_TOKENS_PER_USER:
+                return jsonify(
+                    {'error': '最多 10 个有效接入，先撤销旧的再连'}), 400
+        row, err = mcp_pairing.decide(conn, norm, user['id'], True, perms)
+    finally:
+        conn.close()
+    if err:
+        return jsonify({'error': err[1]}), err[0]
+    _pairing_audit(user['id'], row['client_name'], 'pairing_approved')
+    return jsonify({'success': True,
+                    'pairing': mcp_pairing.public_pairing(row)})
+
+
+@bp.route('/api/mcp/pairing/<code>/deny', methods=['POST'])
+@require_login
+def pairing_deny(code, user=None):
+    norm = mcp_pairing.normalize_user_code(code)
+    if not norm:
+        return jsonify({'error': '配对码格式不对，应是 8 位字母数字'}), 400
+    conn = get_conn()
+    try:
+        row, err = mcp_pairing.decide(conn, norm, user['id'], False)
+    finally:
+        conn.close()
+    if err:
+        return jsonify({'error': err[1]}), err[0]
+    _pairing_audit(user['id'], row['client_name'], 'pairing_denied')
+    return jsonify({'success': True,
+                    'pairing': mcp_pairing.public_pairing(row)})
+
+
+@bp.route('/api/mcp/skill', methods=['GET'])
+def mcp_skill():
+    """给 agent 的接入说明文件（skill）：无密钥，可公开拿、随便分享。"""
+    from flask import Response
+    md = mcp_pairing.skill_markdown(mcp_tools.TOOL_DEFS)
+    return Response(md, mimetype='text/markdown; charset=utf-8', headers={
+        'Content-Disposition': 'attachment; filename="zhiyu-skill.md"'})
