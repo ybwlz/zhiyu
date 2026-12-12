@@ -7,6 +7,7 @@ import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
 import { full as emoji } from 'markdown-it-emoji'
 import { mathInlinePlugin } from '@/utils/mathjax-render.js'
+import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import alerts from 'markdown-it-github-alerts'
 import mdImgSize from '@/utils/mdImgSize.js'
 import anchor from 'markdown-it-anchor'
@@ -249,6 +250,7 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: true, highlight:
   permalink: anchor.permalink.linkInsideHeader({ symbol: '§', class: 'header-anchor', placement: 'before' }),
 }).use(emoji).use(mathInlinePlugin).use(mdImgSize)
 setupAnnotation(md)
+installNightMd(md) // 夜修同步：引用卡/待办/目录/片段引用
 // 自定义块容器：例题 / 公式 / 提示 / 信息 / 警告 / 注意（:::example / :::formula / :::tip …）
 const createBlock = (klass, defaultTitle) => [Container, klass, {
   render(tokens, idx) {
@@ -306,9 +308,11 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
   }
   // 4. 语言
   langName = rawInfo.trim().split(/\s+/)[0] || ''
-  // 5. 高亮代码
-  let code = options.highlight ? options.highlight(token.content, langName) : ''
-  if (!code) code = md.utils.escapeHtml(token.content)
+  // 5. 高亮代码（先剥 [!code …] 装饰，行类标在 span 上）
+  const decor = parseCodeDecorations(token.content)
+  let code = options.highlight ? options.highlight(decor.code, langName) : ''
+  if (!code) code = md.utils.escapeHtml(decor.code)
+  code = codeLinesHtml(code, decor, highlights)
   // 6. 行数
   const lines = token.content.split(/\r?\n/)
   if (lines[lines.length - 1] === '') lines.pop()
@@ -324,16 +328,7 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
       if (tokens[k].type === 'container_code-group_open') { wrapperClasses.push('active'); break }
     }
   }
-  // 9. 高亮 overlay
-  let highlightOverlay = ''
-  if (highlights.length > 0) {
-    highlightOverlay = '<div class="highlight-lines">'
-    for (let i = 0; i < lines.length; i++) {
-      const lineNum = i + 1
-      highlightOverlay += `<div class="highlight-line ${highlights.includes(lineNum) ? 'highlighted' : ''}">&nbsp;</div>`
-    }
-    highlightOverlay += '</div>'
-  }
+  const highlightOverlay = '' // 行高亮走 code-line 类
   // 10. 行号
   let lineNumbersHtml = ''
   if (lineNumbersMode) {
@@ -341,7 +336,7 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
     for (let i = 0; i < lines.length; i++) lineNumbersHtml += `<span class="line-number">${lineNumbersStart + i}</span><br>`
     lineNumbersHtml += '</div>'
   }
-  const label = langName ? `<span class="code-lang">${langName}</span>` : ''
+  const label = `<span class="code-lang">${langName || 'text'}</span>`
   const copyBtn = `<button class="copy-code-btn" data-code="${encodeURIComponent(token.content)}"></button>`
   return `<div class="${wrapperClasses.join(' ')}">` +
     `<div class="code-header">${label}${copyBtn}</div>` +
@@ -634,6 +629,7 @@ const onScroll = () => {
   })
 }
 const outlineWatch = watch(rendered, () => {
+  fillToc(document.querySelector('.reader-card .markdown-body'))
   collectOutline()
   bindAnnotations(document.querySelector('.reader-card .markdown-body'), annMap.value, { editable: false })
   window.dispatchEvent(new Event('zhiyu:doodle-reflow'))

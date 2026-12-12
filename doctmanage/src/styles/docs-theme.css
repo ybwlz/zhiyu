@@ -780,3 +780,38 @@ html[data-theme="minimal"] {
 .markdown-body pre { max-width: 100%; overflow-x: auto; }
 .markdown-body table { display: block; overflow-x: auto; max-width: 100%; }
 /* ═══ 移动端公式防溢出 END ═══ */
+/* ═══ 夜修同步（2026-12-12）：列表标记/待办/引用卡/目录/代码行装饰 ═══ */
+/* 一级实心小圆点、二级更小，编辑与阅读同一样（不再空心大圈） */
+.markdown-body ul { list-style: disc; }
+.markdown-body ul ul { list-style: disc; }
+.markdown-body ul > li::marker { font-size: 0.72em; }
+.markdown-body ul ul > li::marker { font-size: 0.55em; }
+.markdown-body li.todo-item { list-style: none; margin-left: -22px; }
+.markdown-body .todo-box { width: 15px; height: 15px; margin: 0 7px 0 0; vertical-align: -2px; accent-color: var(--c-brand); cursor: pointer; }
+.markdown-body .todo-box:disabled { cursor: default; }
+/* 引用卡：左竖线 + 标题 + 箭头，深底白字/浅底深字成对 */
+.markdown-body .cite-card, .markdown-body .ref-card {
+  display: flex; align-items: center; gap: 10px;
+  border-left: 3px solid var(--c-brand);
+  background: var(--c-bg-soft); color: var(--c-text-1);
+  padding: 10px 14px; margin: 0 0 1.2em; text-decoration: none;
+}
+.markdown-body a.cite-card:hover { text-decoration: none; filter: brightness(0.97); }
+.markdown-body .cite-tag { font-size: 12px; color: var(--c-text-2); white-space: nowrap; }
+.markdown-body .cite-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.markdown-body .cite-arrow { color: var(--c-text-2); font-size: 18px; line-height: 1; }
+/* [[toc]] 目录 */
+.markdown-body .md-toc { border: 1px solid var(--c-border); background: var(--c-bg-soft); padding: 12px 16px; margin-bottom: 1.2em; }
+.markdown-body .md-toc-title { font-weight: 700; margin: 0 0 8px; }
+.markdown-body .md-toc-item { display: block; color: var(--c-text-1); padding: 2px 0; }
+.markdown-body .md-toc-item.lv2 { padding-left: 16px; }
+.markdown-body .md-toc-item.lv3 { padding-left: 32px; font-size: 0.92em; }
+/* 代码行装饰：focus 其余行真模糊，diff/error/warning/highlight 整行底色 */
+.markdown-body .code-line { display: inline-block; width: 100%; }
+.markdown-body .code-line.blurred { filter: blur(2.5px); opacity: 0.55; transition: filter 0.2s, opacity 0.2s; }
+.markdown-body .code-block-wrapper:hover .code-line.blurred { filter: none; opacity: 1; }
+.markdown-body .code-line.highlight { background: rgba(255, 213, 79, 0.22); }
+.markdown-body .code-line.diff-add { background: rgba(46, 160, 67, 0.18); }
+.markdown-body .code-line.diff-del { background: rgba(248, 81, 73, 0.18); }
+.markdown-body .code-line.error { background: rgba(248, 81, 73, 0.28); }
+.markdown-body .code-line.warning { background: rgba(210, 153, 34, 0.25); }

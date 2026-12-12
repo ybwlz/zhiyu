@@ -16,6 +16,7 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import api from '@/utils/api.js'
 import { saveMode, saveButtonLabel } from '@/utils/webSync.js'
+import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import DoodleBall from '@/components/DoodleBall.vue'
 import BookCover from '@/components/BookCover.vue'
 import { setupAnnotation, bindAnnotations, ensureDoodleCanvas, drawStrokes, bindAnnGlobal, normalizeStrokes } from '@/utils/annotation.js'
@@ -86,6 +87,7 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: true, highlight:
   return hljs.highlightAuto(code).value
 }}).use(emoji).use(mathInlinePlugin).use(mdImgSize)
 setupAnnotation(md)
+installNightMd(md, { editable: true }) // 夜修同步：引用卡/待办/目录/片段引用
 // ── 代码块：容器包裹 + 行高亮 {n} + 行号 :line-numbers（与 Docs 阅读一致）；[title] 存 data-title 供保存还原 ──
 md.renderer.rules.fence = function (tokens, idx, options, env, self) {
   const token = tokens[idx]
@@ -125,9 +127,11 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
   }
   // 4. 语言
   langName = rawInfo.trim().split(/\s+/)[0] || ''
-  // 5. 高亮代码
-  let code = options.highlight ? options.highlight(token.content, langName) : ''
-  if (!code) code = md.utils.escapeHtml(token.content)
+  // 5. 高亮代码（先剥 [!code focus/highlight/++/--/error/warning] 装饰，行类标在 span 上）
+  const decor = parseCodeDecorations(token.content)
+  let code = options.highlight ? options.highlight(decor.code, langName) : ''
+  if (!code) code = md.utils.escapeHtml(decor.code)
+  code = codeLinesHtml(code, decor, highlights)
   // 6. 行数
   const lines = token.content.split(/\r?\n/)
   if (lines[lines.length - 1] === '') lines.pop()
@@ -143,16 +147,8 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
       if (tokens[k].type === 'container_code-group_open') { wrapperClasses.push('active'); break }
     }
   }
-  // 9. 高亮 overlay
-  let highlightOverlay = ''
-  if (highlights.length > 0) {
-    highlightOverlay = '<div class="highlight-lines">'
-    for (let i = 0; i < lines.length; i++) {
-      const lineNum = i + 1
-      highlightOverlay += `<div class="highlight-line ${highlights.includes(lineNum) ? 'highlighted' : ''}">&nbsp;</div>`
-    }
-    highlightOverlay += '</div>'
-  }
+  // 9. 行高亮走 code-line 类（见 codeLinesHtml），不再叠 overlay
+  const highlightOverlay = ''
   // 10. 行号
   let lineNumbersHtml = ''
   if (lineNumbersMode) {
@@ -160,11 +156,12 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
     for (let i = 0; i < lines.length; i++) lineNumbersHtml += `<span class="line-number">${lineNumbersStart + i}</span><br>`
     lineNumbersHtml += '</div>'
   }
-  const label = langName ? `<span class="code-lang">${langName}</span>` : ''
+  const label = `<span class="code-lang">${langName || 'text'}</span>` // 显示当前/默认语言，不写「选语言」
   const copyBtn = `<button class="copy-code-btn" contenteditable="false" data-code="${encodeURIComponent(token.content)}"></button>`
   const titleAttr = title ? ` data-title="${md.utils.escapeHtml(title)}"` : ''
   const hlAttr = highlights.length ? ` data-highlights="${highlights.join(',')}"` : ''
-  return `<div class="${wrapperClasses.join(' ')}"${titleAttr}${hlAttr}>` +
+  const rawAttr = decor.lines.some(l => l.length) ? ` data-raw-code="${encodeURIComponent(token.content)}"` : ''
+  return `<div class="${wrapperClasses.join(' ')}"${titleAttr}${hlAttr}${rawAttr}>` +
     `<div class="code-header">${label}${copyBtn}</div>` +
     lineNumbersHtml + highlightOverlay +
     `<pre class="language-${langName}"><code class="language-${langName}">${code}</code></pre>` +
@@ -264,6 +261,7 @@ const renderRight = () => {
     upgradeImgs() // 普通图片（粘贴/附件/markdown 引用）也包成可拉伸的 img-zone
     bindAnnotations(rightEl.value, annMap.value, { editable: true, onInput: saveAnnText, onImage: saveAnnImage, onMove: moveAnnotation })
     ensureAnnCanvases(rightEl.value)
+    fillToc(rightEl.value)
   }
   window.dispatchEvent(new Event('zhiyu:doodle-reflow'))
   // 修复：load() 末尾 / loadAnnData() 等处的 renderRight 会整体重建编辑区，把已内嵌的 AI diff 块抹掉，
@@ -348,7 +346,13 @@ td.addRule('codeWrapper', {
   replacement: (content, node) => {
     const pre = node.querySelector('pre code')
     const lang = pre ? (String(pre.className).match(/language-(\S+)/) || [])[1] || '' : ''
-    const code = pre ? pre.textContent : ''
+    let code = pre ? pre.textContent : ''
+    // 装饰标记 [!code …] 渲染时剥掉了：没改过代码就还原原文，改过以编辑后的为准
+    const rawCode = node.getAttribute('data-raw-code')
+    if (rawCode) {
+      const raw = decodeURIComponent(rawCode)
+      if (code.replace(/\s+$/, '') === parseCodeDecorations(raw).code.replace(/\s+$/, '')) code = raw.replace(/\n$/, '')
+    }
     const title = node.getAttribute('data-title') || ''
     const hl = node.getAttribute('data-highlights') || ''
     const titlePart = title ? ' [' + title + ']' : ''
@@ -364,6 +368,29 @@ td.addRule('codeGroupTabs', {
 td.addRule('codeGroup', {
   filter: (node) => node.classList && node.classList.contains('code-group'),
   replacement: (content, node) => `\n\n::: code-group\n${content.trim()}\n:::\n\n`,
+})
+// 引用卡 / 片段包含卡 / 目录占位：保存还原源码行
+td.addRule('citeCard', {
+  filter: (node) => node.classList && node.classList.contains('cite-card'),
+  replacement: (content, node) => `\n\n:::cite ${node.getAttribute('data-cite-id') || ''}${node.getAttribute('data-cite-title') ? ' ' + node.getAttribute('data-cite-title') : ''}\n\n`,
+})
+td.addRule('refCard', {
+  filter: (node) => node.classList && node.classList.contains('ref-card'),
+  replacement: (content, node) => `\n\n${node.getAttribute('data-raw-line') || ''}\n\n`,
+})
+td.addRule('mdToc', {
+  filter: (node) => node.classList && node.classList.contains('md-toc'),
+  replacement: () => '\n\n[[toc]]\n\n',
+})
+// 待办条：复选框状态还原 [x]/[ ]
+td.addRule('todoItem', {
+  filter: (node) => node.nodeName === 'LI' && node.classList && node.classList.contains('todo-item'),
+  replacement: (content, node) => {
+    const box = node.querySelector('.todo-box')
+    const checked = box && (box.checked || box.hasAttribute('checked'))
+    const body = content.replace(/^\s+/, '').replace(/\s+$/, '')
+    return `- [${checked ? 'x' : ' '}] ${body}\n`
+  },
 })
 // 图片尺寸：编辑器调整大小后保存为 markdown 的 =WxH 语法（addRule 会插到最前优先匹配）
 td.addRule('imgSize', {
@@ -836,6 +863,14 @@ const locateInsertInContent = (inst) => {
 // 编辑区右键（批注已由徽章直接绑定处理）
 const onEditorCtx = (e) => { /* 批注右键删除在徽章上直接绑定 */ }
 const onEditorClick = (e) => {
+  // 待办复选框：点一下打勾/取消并落盘（状态同步到 checked 属性供回转读取）
+  if (e.target.classList && e.target.classList.contains('todo-box')) {
+    e.stopPropagation()
+    if (e.target.checked) e.target.setAttribute('checked', '')
+    else e.target.removeAttribute('checked')
+    onEdit()
+    return
+  }
   // 代码块复制按钮（与 Docs/NoteReader 阅读页一致）：复制 + copied 反馈，不进入编辑
   if (e.target.classList.contains('copy-code-btn')) {
     e.preventDefault()
@@ -2456,7 +2491,7 @@ onBeforeUnmount(() => {
         <button data-tip="标题 1" @click="selFmtBlock('H1')">H1</button>
         <button data-tip="标题 2" @click="selFmtBlock('H2')">H2</button>
         <button data-tip="引用" @click="selFmtBlock('blockquote')">❝</button>
-        <button data-tip="AI 修改选中文字" @click="openAiEdit"><AppIcon name="sparkles" /> AI</button>
+        <button data-tip="AI 修改选中文字" @click="openAiEdit"><AppIcon name="sparkles" /></button>
       </div>
 
       <!-- AI 修改指令弹窗 -->
@@ -2735,7 +2770,7 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 .tb-label { font-size: var(--fs-sm); color: var(--text2); letter-spacing: .06em; white-space: nowrap; font-weight: 600; }
 .tb-btns { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
 .tb-btns button, .tb-more-menu button {
-  min-width: 30px; padding: var(--sp-1) 10px; border-radius: var(--r-sm);
+  min-width: 30px; padding: var(--sp-1) 10px; border-radius: 0; /* 工具栏直角（夜修） */
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 12.5px; cursor: pointer; line-height: 1.35;
   transition: all .15s;
@@ -2776,12 +2811,12 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   display: flex; gap: 3px;
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 0; /* 工具栏直角（夜修） */
   padding: var(--sp-1) 6px;
   box-shadow: var(--shadow-1);
 }
 .sel-bar button {
-  min-width: 26px; padding: 3px var(--sp-2); border: none; border-radius: 7px;
+  min-width: 26px; padding: 3px var(--sp-2); border: none; border-radius: 0;
   background: transparent; color: var(--text1); font-size: 12.5px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1);
 }
@@ -2792,7 +2827,7 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   display: flex; gap: 2px; align-items: center;
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 3px 6px;
   box-shadow: var(--shadow-1);
 }
