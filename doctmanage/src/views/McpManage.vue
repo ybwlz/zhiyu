@@ -2,6 +2,19 @@
 <template><div class="box-page">
 <div class="box-head"><button class="box-back" @click="$router.back()">←</button><h1 class="box-title">MCP管理</h1></div>
 <p class="hint">把知屿接给外部 AI 用。接入地址：https://www.zhiyur.cn/api/mcp · <a href="/api/mcp/skill" target="_blank">技能说明</a></p>
+<h2 class="sec">待确认的删除请求<template v-if="pendingCount">（{{pendingCount}} 条）</template></h2>
+<p class="hint">外部 AI 想删东西时不会直接删，先挂在这里等你点头。你批准才真删，拒绝或过期都不删。</p>
+<div v-if="confLoading" class="box-tip">加载中…</div>
+<div v-else-if="confError" class="hint">{{confError}} <button class="btn" @click="loadConfirmations">再试一次</button></div>
+<EmptyState v-else-if="!confirmations.length" icon="bot" title="没有待确认的删除请求" text="外部 AI 提出删除时，会先出现在这里等你批准" />
+<div v-for="c in confirmations" :key="c.id" class="row"><div class="row-main">
+<b>{{confirmWho(c)}} 想{{confirmActionLabel(c.action)}}</b>
+<span>{{confirmWhat(c)}}</span>
+<span class="meta"><template v-if="c.created_at">{{String(c.created_at).slice(0,16)}} 提出 · </template>{{confirmWhen(c)}}</span>
+</div>
+<button class="btn primary" :disabled="decidingId===c.id" @click="decide(c,true)">{{decidingId===c.id?'处理中…':'批准删除'}}</button>
+<button class="btn" :disabled="decidingId===c.id" @click="decide(c,false)">拒绝，不删</button>
+</div>
 <h2 class="sec">新建接入</h2>
 <div class="form"><input v-model="name" placeholder="给这个接入起个名，如 我的电脑" maxlength="64"/>
 <select v-model="days"><option :value="null">永不过期</option><option :value="30">30 天</option><option :value="90">90 天</option><option :value="365">365 天</option></select>
@@ -41,6 +54,7 @@ import {ref,onMounted} from 'vue';import {ElMessageBox} from 'element-plus'
 import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {mcpStatusLabel,permLabel,errMsg} from '@/utils/webSync3.js';import EmptyState from '@/components/EmptyState.vue'
 import {flattenFolders,scopeSummary,toggleFolderId,normalizeSelected,scopePayload} from '@/utils/webMcpScope.js'
+import {confirmActionLabel,confirmWho,confirmWhat,confirmWhen,normalizeConfirmations,pendingCountOf,removeDecided,decideErrorMsg,decideSuccessMsg} from '@/utils/webMcpConfirm.js'
 const clients=ref([]),audit=ref([]),loading=ref(true),name=ref(''),days=ref(null),newToken=ref('')
 async function load(){loading.value=true;try{clients.value=(await api.get('/mcp/clients')).data.clients||[]}catch(e){toast.error(errMsg(e,'加载失败'))}
 try{audit.value=(await api.get('/mcp/audit',{params:{page_size:20}})).data.items||[]}catch{}loading.value=false}
@@ -64,7 +78,19 @@ async function saveScope(c){scopeSaving.value=true
 try{await api.patch('/mcp/clients/'+c.id,scopePayload(scopeSel.value));toast.success('范围保存好了');scopeFor.value=null;load()}
 catch(e){toast.error('保存失败，范围没改动：'+errMsg(e,'请再试一次'))}
 scopeSaving.value=false}
-onMounted(load)
+
+const confirmations=ref([]),pendingCount=ref(0),confLoading=ref(true),confError=ref(''),decidingId=ref(null)
+async function loadConfirmations(){confLoading.value=true;confError.value=''
+try{const r=await api.get('/mcp/confirmations');confirmations.value=normalizeConfirmations(r.data);pendingCount.value=pendingCountOf(r.data)}
+catch(e){confError.value='待确认列表没加载出来：'+errMsg(e,'请检查网络')}
+confLoading.value=false}
+async function decide(c,approve){if(decidingId.value)return;decidingId.value=c.id
+try{const r=await api.post('/mcp/confirmations/'+c.id+(approve?'/approve':'/reject'))
+toast.success(decideSuccessMsg(approve,r.data));confirmations.value=removeDecided(confirmations.value,c.id);pendingCount.value=Math.max(0,pendingCount.value-1);loadConfirmations()}
+catch(e){toast.error(decideErrorMsg(e?.response?.status,e?.response?.data?.error,approve))
+if([404,409,410].includes(e?.response?.status))loadConfirmations()}
+decidingId.value=null}
+onMounted(()=>{load();loadConfirmations()})
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
 .box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer}
