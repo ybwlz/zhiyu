@@ -31,12 +31,13 @@ _VISIBILITIES = ('private', 'unlisted', 'public')
 _INSERT_SQL = """
 INSERT INTO resources
     (user_id, kind, title, visibility, folder_id, version,
-     audit_status, origin_resource_id, created_at, updated_at, deleted_at,
+     audit_status, origin_resource_id, allow_clone, origin_version,
+     origin_title, origin_author, created_at, updated_at, deleted_at,
      type, slug, public_id, content, extracted_md, cover, hide_annotations,
      likes_count, favorites_count, comments_count, downloads_count,
      pinned_until, downloadable, price, preview_only, format, attachment,
      audit_reason)
-VALUES (%s, %s, %s, %s, %s, 1, %s, %s, %s, %s, NULL,
+VALUES (%s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s, %s, %s, NULL,
         %s, %s, %s, %s, %s, %s, %s, 0, 0, 0, 0, NULL, %s, %s, %s, %s, %s, %s)
 """
 
@@ -54,6 +55,8 @@ def insert_resource(cur, *, user_id, title, visibility='private', format='md',
                     type='', slug='', public_id=None, content='',
                     extracted_md=None, cover=None, hide_annotations=0,
                     folder_id=None, origin_resource_id=None, audit_status='',
+                    allow_clone=1, origin_version=None, origin_title=None,
+                    origin_author=None,
                     downloadable=1, price=0, preview_only=0, attachment=None,
                     audit_reason=None, created_at=None, updated_at=None):
     """在 resources 新建一行（写重定向模式的新建入口，五处 INSERT 共用）。
@@ -74,7 +77,8 @@ def insert_resource(cur, *, user_id, title, visibility='private', format='md',
     updated = updated_at if updated_at is not None else created
     cur.execute(_INSERT_SQL, (
         user_id, _kind_of(fmt), (title or '')[:255], vis, folder_id,
-        audit_status or '', origin_resource_id, created, updated,
+        audit_status or '', origin_resource_id, _nn(allow_clone, 1),
+        origin_version, origin_title, origin_author, created, updated,
         type or '', slug or '', public_id, content or '', extracted_md,
         cover, _nn(hide_annotations, 0), _nn(downloadable, 1),
         _nn(price, 0), _nn(preview_only, 0), fmt, attachment, audit_reason,

@@ -39,6 +39,74 @@ def _as_flag(v):
     return 0
 
 
+# ── 克隆三规矩（00 §3.4/§9.2，2026-12-12）──────────────────
+# ①不带原批注 ②显示来源署名+原文链接 ③原文更新只提示不自动同步；
+# 作者可关闭「允许克隆」（allow_clone，默认开，作者自己不受限）。
+_ANNOTATION_BLOCK_RE = re.compile(r'(?ms)^:::annotation\b.*?^:::[ \t]*$\n?')
+_INK_ANCHOR_RE = re.compile(r'(?m)^:::ink\b.*$\n?')
+
+
+def _clone_content(content):
+    """克隆进副本的正文：批注容器与手写锚点整段去掉（规矩①——批注/
+    手写是作者的私人思考，不随克隆走；批注表/墨迹表本就不复制）。"""
+    text = _ANNOTATION_BLOCK_RE.sub('', content or '')
+    text = _INK_ANCHOR_RE.sub('', text)
+    return text
+
+
+def _clone_blocked(row, user):
+    """作者关了允许克隆且克隆者不是作者本人 → 403 明说。"""
+    if row.get('user_id') == user['id']:
+        return None
+    allow = row.get('allow_clone')
+    if allow is not None and not allow:
+        return jsonify({'error': '作者已关闭允许克隆，这篇不能复制到你的书房',
+                        'code': 'allow_clone_off'}), 403
+    return None
+
+
+def _origin_snapshot(row):
+    """克隆时快照：署名/标题/版本，原文删或转私密后仍能署名（规矩②）。"""
+    return {
+        'origin_version': row.get('version') or 1,
+        'origin_title': (row.get('title') or '')[:255],
+        'origin_author': (row.get('author_nickname')
+                          or row.get('author_username') or '')[:128],
+    }
+
+
+def _attach_clone_origin(row):
+    """副本详情补原文状态：origin_available（原文还公开/是自己的）、
+    origin_has_update（原文版本比克隆快照新，只提示不自动同步，规矩③）。
+    原文删/转私密时 available=False，署名快照保留、副本不受影响。"""
+    row.setdefault('origin_available', False)
+    row.setdefault('origin_has_update', False)
+    oid = row.get('origin_id')
+    if not oid:
+        return
+    user = get_current_user()
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if use_resources():
+                cur.execute("SELECT user_id, visibility, version FROM resources "
+                            "WHERE id=%s AND deleted_at IS NULL AND trashed_at IS NULL", (oid,))
+            else:
+                cur.execute("SELECT user_id, visibility, version FROM docs "
+                            "WHERE id=%s AND trashed_at IS NULL", (oid,))
+            origin = cur.fetchone()
+    finally:
+        conn.close()
+    if not origin:
+        return
+    if origin.get('visibility') == 'public' or (
+            user and origin.get('user_id') == user['id']):
+        row['origin_available'] = True
+    snap = row.get('origin_version')
+    if snap is not None and (origin.get('version') or 1) > snap:
+        row['origin_has_update'] = True
+
+
 def _attach_tags(cur, rows):
     """批量一次取回这些 doc 的标签名，挂在每条上（tags: [名字...]，没标签为空数组）。"""
     if not rows:
@@ -389,6 +457,7 @@ def get_doc_by_key(key: str):
             return err
         _attach_tags_single(row)
         _attach_subscribe_refs(row)
+        _attach_clone_origin(row)
         sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
@@ -403,6 +472,7 @@ def get_doc_by_slug(slug: str):
             return err
         _attach_tags_single(row)
         _attach_subscribe_refs(row)
+        _attach_clone_origin(row)
         sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
@@ -417,6 +487,7 @@ def get_doc(doc_id: int):
             return err
         _attach_tags_single(row)
         _attach_subscribe_refs(row)
+        _attach_clone_origin(row)
         sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
@@ -444,8 +515,11 @@ def create_doc(user=None):
         # 分歧 #9 防线 2：新建时可直接带 hide_annotations（JSON 与表单同理）。
         if request.is_json:
             hide_annotations = _as_flag(request.json.get('hide_annotations'))
+            _ac = request.json.get('allow_clone')
         else:
             hide_annotations = _as_flag(request.form.get('hide_annotations'))
+            _ac = request.form.get('allow_clone')
+        allow_clone = 1 if _ac is None else _as_flag(_ac)
         downloadable = 1
         price = 0
         preview_only = 0
@@ -582,11 +656,12 @@ def create_doc(user=None):
                         downloadable=downloadable, price=price,
                         preview_only=preview_only, folder_id=folder_id,
                         hide_annotations=hide_annotations,
+                        allow_clone=allow_clone,
                         created_at=_now, updated_at=_now)
                 else:
                     cur.execute(
-                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, hide_annotations, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                        (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, hide_annotations, datetime.now(), datetime.now())
+                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, hide_annotations, allow_clone, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, hide_annotations, allow_clone, datetime.now(), datetime.now())
                     )
                     new_id = cur.lastrowid
                 if attachment and digest:
@@ -628,6 +703,9 @@ def copy_doc_to_studio(doc_id: int, user=None):
             return err
         if row.get('preview'):
             return jsonify({'error': '该笔记需购买后才能复制到书房'}), 403
+        blocked = _clone_blocked(row, user)
+        if blocked:
+            return blocked
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -645,19 +723,21 @@ def copy_doc_to_studio(doc_id: int, user=None):
                 base_slug = make_slug(new_title)
                 slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
+                snap = _origin_snapshot(row)
                 if use_resources_write():
                     _now = datetime.now()
                     new_id = insert_resource(
                         cur, user_id=user['id'], type=row['type'], title=new_title,
-                        slug=slug_val, public_id=pid_val, content=row['content'],
+                        slug=slug_val, public_id=pid_val,
+                        content=_clone_content(row['content']),
                         visibility='private', format=row.get('format') or 'md',
                         attachment=row.get('attachment'), downloadable=0,
-                        price=0, preview_only=0,
-                        created_at=_now, updated_at=_now)
+                        price=0, preview_only=0, origin_resource_id=doc_id,
+                        **snap, created_at=_now, updated_at=_now)
                 else:
                     cur.execute(
-                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s)",
-                        (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), datetime.now(), datetime.now())
+                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, origin_id, origin_version, origin_title, origin_author, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s, %s, %s, %s, %s)",
+                        (row['type'], new_title, slug_val, pid_val, _clone_content(row['content']), user['id'], row.get('format') or 'md', row.get('attachment'), doc_id, snap['origin_version'], snap['origin_title'], snap['origin_author'], datetime.now(), datetime.now())
                     )
                     new_id = cur.lastrowid
                 if row.get('attachment'):
@@ -691,6 +771,9 @@ def collect_doc(doc_id: int, user=None):
             return err
         if row.get('preview'):
             return jsonify({'error': '该笔记需购买后才能收藏'}), 403
+        blocked = _clone_blocked(row, user)
+        if blocked:
+            return blocked
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -706,19 +789,21 @@ def collect_doc(doc_id: int, user=None):
                 base_slug = make_slug(new_title)
                 slug_val = ensure_unique_slug(conn, base_slug, table='resources') if use_resources_write() else ensure_unique_slug(conn, base_slug)
                 pid_val = gen_public_id()
+                snap = _origin_snapshot(row)
                 if use_resources_write():
                     _now = datetime.now()
                     new_id = insert_resource(
                         cur, user_id=user['id'], type=row['type'], title=new_title,
-                        slug=slug_val, public_id=pid_val, content=row['content'],
+                        slug=slug_val, public_id=pid_val,
+                        content=_clone_content(row['content']),
                         visibility='private', format=row.get('format') or 'md',
                         attachment=row.get('attachment'), downloadable=0,
                         price=0, preview_only=0, origin_resource_id=doc_id,
-                        created_at=_now, updated_at=_now)
+                        **snap, created_at=_now, updated_at=_now)
                 else:
                     cur.execute(
-                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, origin_id, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s, %s)",
-                        (row['type'], new_title, slug_val, pid_val, row['content'], user['id'], row.get('format') or 'md', row.get('attachment'), doc_id, datetime.now(), datetime.now())
+                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, format, attachment, downloadable, price, preview_only, origin_id, origin_version, origin_title, origin_author, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, 'private', %s, %s, 0, 0, 0, %s, %s, %s, %s, %s, %s)",
+                        (row['type'], new_title, slug_val, pid_val, _clone_content(row['content']), user['id'], row.get('format') or 'md', row.get('attachment'), doc_id, snap['origin_version'], snap['origin_title'], snap['origin_author'], datetime.now(), datetime.now())
                     )
                     new_id = cur.lastrowid
                 if row.get('attachment'):
@@ -875,6 +960,14 @@ def update_doc(doc_id: int, user=None):
                     else:
                         cur.execute("UPDATE docs SET hide_annotations=%s WHERE id=%s",
                                     (_as_flag(data.get('hide_annotations')), doc_id))
+                # 克隆开关：同口径，只有显式带了 allow_clone 才改。
+                if 'allow_clone' in data:
+                    if use_resources_write():
+                        cur.execute("UPDATE resources SET allow_clone=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL",
+                                    (_as_flag(data.get('allow_clone')), doc_id))
+                    else:
+                        cur.execute("UPDATE docs SET allow_clone=%s WHERE id=%s",
+                                    (_as_flag(data.get('allow_clone')), doc_id))
                 if not use_resources_write():
                     sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
                 _eff_vis = visibility if visibility in ('public','private') else doc.get('visibility')

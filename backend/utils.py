@@ -143,10 +143,10 @@ CANCELLED_USER_NAME = '已注销用户'
 
 
 DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility, d.cover,
-    d.hide_annotations,
+    d.hide_annotations, d.allow_clone,
     d.likes_count, d.favorites_count, d.comments_count, d.downloads_count, d.pinned_until,
     d.downloadable, d.price, d.preview_only, d.format, d.attachment,
-    d.origin_id, d.folder_id, d.version,
+    d.origin_id, d.origin_version, d.origin_title, d.origin_author, d.folder_id, d.version,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     CAST(d.updated_at AS CHAR) as updated_at, CAST(d.created_at AS CHAR) as created_at,
     d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
@@ -157,10 +157,10 @@ DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility,
 # hide_annotations）取 d.*；配合 `FROM resources r JOIN docs d ON d.id=r.id
 # LEFT JOIN users u ON r.user_id=u.id ... AND r.deleted_at IS NULL` 使用。
 RES_DOC_SELECT = """SELECT r.id, d.type, r.title, d.slug, d.public_id, r.visibility, d.cover,
-    d.hide_annotations,
+    d.hide_annotations, r.allow_clone,
     d.likes_count, d.favorites_count, d.comments_count, d.downloads_count, d.pinned_until,
     d.downloadable, d.price, d.preview_only, d.format, d.attachment,
-    r.origin_resource_id AS origin_id, r.folder_id, r.version,
+    r.origin_resource_id AS origin_id, r.origin_version, r.origin_title, r.origin_author, r.folder_id, r.version,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     CAST(r.updated_at AS CHAR) as updated_at, CAST(r.created_at AS CHAR) as created_at,
     r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""

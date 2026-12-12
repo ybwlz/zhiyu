@@ -754,6 +754,13 @@ def init_db():
             ("version", "INT NOT NULL DEFAULT 1"),
             # 分歧 #9 防线 2（00 §9.3）：公开时隐藏批注，默认关 = 公开时批注可见。
             ("hide_annotations", "TINYINT(1) NOT NULL DEFAULT 0"),
+            # 克隆三规矩（00 §3.4/§9.2，2026-12-12）：作者可关允许克隆
+            # （默认开）；origin_* 是克隆时快照——署名不随原文删/转私密
+            # 消失，origin_version 供「原文已更新只提示」比对。
+            ("allow_clone", "TINYINT(1) NOT NULL DEFAULT 1"),
+            ("origin_version", "INT DEFAULT NULL"),
+            ("origin_title", "VARCHAR(255) DEFAULT NULL"),
+            ("origin_author", "VARCHAR(128) DEFAULT NULL"),
             # 回收站（2026-12-11）：删笔记软删标记，非空=在回收站
             # （保留 30 天可恢复）；与 resources.trashed_at 同写同清，
             # 逻辑见 recycle_bin.py，迁移 20261211_recycle_bin.sql。
@@ -882,6 +889,14 @@ def init_db():
             cur.execute("ALTER TABLE resources ADD COLUMN trashed_at DATETIME DEFAULT NULL")
         except Exception:
             pass
+        # 克隆来源快照（docs 同名列双写同步；allow_clone 建表已有）
+        for _col, _ddl in [("origin_version", "INT DEFAULT NULL"),
+                           ("origin_title", "VARCHAR(255) DEFAULT NULL"),
+                           ("origin_author", "VARCHAR(128) DEFAULT NULL")]:
+            try:
+                cur.execute(f"ALTER TABLE resources ADD COLUMN {_col} {_ddl}")
+            except Exception:
+                pass
         try:
             cur.execute("CREATE INDEX idx_resources_trashed ON resources(user_id, trashed_at)")
         except Exception:
