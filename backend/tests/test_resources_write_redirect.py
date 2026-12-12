@@ -476,24 +476,17 @@ class _CountsPinCases:
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         res = self._row('resources', did)
         doc = self._row('docs', did)
-        if self.WRITE:
-            # 写开：计数只落 resources，docs 计数列不动
-            self.assertEqual(res['likes_count'], 1)
-            self.assertEqual(res['favorites_count'], 1)
-            self.assertEqual(doc['likes_count'], 0)
-            self.assertEqual(doc['favorites_count'], 0)
-        else:
-            # 写关（现状）：计数落 docs；resources 镜像不跟（bump 历史上无
-            # sync，靠全量对账兜底——本批不改这个既有行为）
-            self.assertEqual(doc['likes_count'], 1)
-            self.assertEqual(doc['favorites_count'], 1)
-            self.assertEqual(res['likes_count'], 0)
+        # 计数两表双写（2026-12-12 半成品收口定案）：写开写关都一样，
+        # docs 与 resources 的计数一起涨，防止切读后读到旧计数漂移。
+        self.assertEqual(res['likes_count'], 1)
+        self.assertEqual(res['favorites_count'], 1)
+        self.assertEqual(doc['likes_count'], 1)
+        self.assertEqual(doc['favorites_count'], 1)
         r = self.client.delete(f"/api/notes/{did}/like", headers=self._hdr(self.t2))
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
-        if self.WRITE:
-            self.assertEqual(self._row('resources', did)['likes_count'], 0)
-        else:
-            self.assertEqual(self._row('docs', did)['likes_count'], 0)
+        # 取消点赞同样两表一起落回 0
+        self.assertEqual(self._row('resources', did)['likes_count'], 0)
+        self.assertEqual(self._row('docs', did)['likes_count'], 0)
 
     def test_pin_and_guard(self):
         d = self._create(self.t1, '置顶' + self.tag, '正文', visibility='public')

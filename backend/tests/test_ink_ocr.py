@@ -74,6 +74,15 @@ class DecodeRenderTest(unittest.TestCase):
 class InkOcrFlowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # 确定性（2026-12-12 全量红过一次：GET 期望 404 实际 200）：
+        # 模块顶部关 ZHIYU_INK_OCR_AUTO 只在 import 时生效，全量跑时
+        # 环境可能被别的用例改动/还原，后台自动识别线程抢先建了索引，
+        # 「还没识别 404」就成了竞态。这里在类里再钉死关开关，并把
+        # schedule_ink_ocr 打桩成空操作——本类只验手动识别端点，
+        # 保存后自动识别不在本类断言范围，不许它抢跑。
+        os.environ['ZHIYU_INK_OCR_AUTO'] = '0'
+        cls._orig_schedule = ink_ocr.schedule_ink_ocr
+        ink_ocr.schedule_ink_ocr = lambda ink_id: None
         init_db()
         suffix = secrets.token_hex(4)
         cls.suffix = suffix
@@ -113,6 +122,7 @@ class InkOcrFlowTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         ink_ocr._vision_ocr = cls._orig_vision
+        ink_ocr.schedule_ink_ocr = cls._orig_schedule
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -133,7 +143,19 @@ class InkOcrFlowTest(unittest.TestCase):
             'strokes': (io.BytesIO(sample_blob()), 'strokes.bin'),
         }, content_type='multipart/form-data', headers=self.h_a)
         self.assertEqual(r.status_code, 200, r.data[:300])
-        return r.get_json()['data']['id']
+        ink_id = r.get_json()['data']['id']
+        # 清掉同 id 可能残留的旧索引行（旧墨迹删了但索引没清、id 又被
+        # 复用时，新墨迹会「一出生就有识别结果」）；本类要验的是手动
+        # 识别前确实没有索引，起点必须干净。
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                ink_ocr.ensure_ink_ocr_table(cur)
+                cur.execute("DELETE FROM ink_ocr WHERE ink_id=%s", (ink_id,))
+            conn.commit()
+        finally:
+            conn.close()
+        return ink_id
 
     def test_ocr_endpoint_cache_auth_and_search(self):
         ink_id = self._create_ink('blk-ocr-1')

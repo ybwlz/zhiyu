@@ -137,6 +137,8 @@ class NoteExportTest(unittest.TestCase):
     def tearDownClass(cls):
         _cleanup_all(cls.seed)
 
+    @unittest.skipUnless(os.environ.get('PANDOC_BIN') or shutil.which('pandoc'),
+                         'pandoc 不在 PATH 上，跳过真转换（环境缺件不是代码红）')
     def test_docx_success_real_conversion(self):
         """真笔记导出 docx 成功：真 pandoc 转换，zip 里 document.xml 含正文。"""
         before = _downloads_count(self.seed['doc_pub'])
@@ -155,6 +157,10 @@ class NoteExportTest(unittest.TestCase):
         self.assertIn('列表一项', xml)
         self.assertEqual(_downloads_count(self.seed['doc_pub']), before + 1)
 
+    @unittest.skipUnless(
+        (os.environ.get('PANDOC_BIN') or shutil.which('pandoc'))
+        and (os.environ.get('SOFFICE_BIN') or shutil.which('soffice')),
+        'pandoc/soffice 不在 PATH 上，跳过真转换（pdf 需 pandoc→docx→soffice，环境缺件不是代码红）')
     def test_pdf_success_real_conversion(self):
         """真笔记导出 pdf 成功：pandoc→docx→soffice 真链，%PDF 魔数开头。"""
         r = self.client.post(
@@ -205,6 +211,8 @@ class NoteExportTest(unittest.TestCase):
         xml = ''.join(z.read(n).decode('utf-8') for n in slides)
         self.assertIn('没有标题的正文一段', xml)
 
+    @unittest.skipUnless(os.environ.get('PANDOC_BIN') or shutil.which('pandoc'),
+                         'pandoc 不在 PATH 上，跳过真转换（环境缺件不是代码红）')
     def test_pptx_former_paywall_now_free(self):
         """付费文档已下线（2026-12-12）：原收费仅预览笔记他人也能导出。"""
         r = self.client.post(
@@ -237,6 +245,8 @@ class NoteExportTest(unittest.TestCase):
         self.assertEqual(r.status_code, 403)
         self.assertEqual(r.get_json()['error'], '作者未开放下载')
 
+    @unittest.skipUnless(os.environ.get('PANDOC_BIN') or shutil.which('pandoc'),
+                         'pandoc 不在 PATH 上，跳过真转换（环境缺件不是代码红）')
     def test_former_paywall_now_free(self):
         """付费文档已下线（2026-12-12）：原收费仅预览笔记他人也能导出。"""
         r = self.client.post(
@@ -244,6 +254,8 @@ class NoteExportTest(unittest.TestCase):
             headers=self.h_b)
         self.assertEqual(r.status_code, 200, r.data[:300])
 
+    @unittest.skipUnless(os.environ.get('PANDOC_BIN') or shutil.which('pandoc'),
+                         'pandoc 不在 PATH 上，跳过真转换（环境缺件不是代码红）')
     def test_author_can_export_own_paywalled(self):
         """作者本人可导出自己的收费仅预览笔记。"""
         r = self.client.post(
@@ -282,6 +294,8 @@ class NoteExportTest(unittest.TestCase):
         self.assertEqual(r.status_code, 502)
         self.assertIn('转换失败', r.get_json()['error'])
 
+    @unittest.skipUnless(os.environ.get('PANDOC_BIN') or shutil.which('pandoc'),
+                         'pandoc 不在 PATH 上，跳过真转换（环境缺件不是代码红）')
     def test_pdf_soffice_failure_passthrough(self):
         """soffice 失败原样透传：SOFFICE_BIN 指向 /bin/false，502。"""
         env = dict(os.environ)
