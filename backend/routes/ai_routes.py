@@ -21,6 +21,7 @@ from db import get_conn
 from resource_read import use_resources
 from resource_sync import sync_doc, sync_docs
 from resource_write import use_resources_write
+from recycle_bin import trash_doc
 from auth import require_login
 
 bp = Blueprint('ai', __name__)
@@ -276,7 +277,7 @@ def _resolve_note_row(user, args):
                     if use_resources():
                         cur.execute("SELECT d.id, r.title, d.content, d.public_id, d.type, d.folder_id, d.attachment, d.cover, d.user_id FROM resources r JOIN docs d ON d.id=r.id WHERE d.id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (int(nid), user['id']))
                     else:
-                        cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (int(nid), user['id']))
+                        cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (int(nid), user['id']))
                     r = cur.fetchone()
                 except (TypeError, ValueError):
                     pass
@@ -285,7 +286,7 @@ def _resolve_note_row(user, args):
                 if use_resources():
                     cur.execute("SELECT d.id, r.title, d.content, d.public_id, d.type, d.folder_id, d.attachment, d.cover, d.user_id FROM resources r JOIN docs d ON d.id=r.id WHERE d.public_id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (pid, user['id']))
                 else:
-                    cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE public_id=%s AND (visibility='public' OR user_id=%s)", (pid, user['id']))
+                    cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE public_id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (pid, user['id']))
                 r = cur.fetchone()
     finally:
         conn.close()
@@ -472,7 +473,7 @@ AI_TOOLS = [
     }},
     {'type': 'function', 'function': {
         'name': 'delete_note',
-        'description': '删除一篇笔记（同时清理草稿/版本/点赞/收藏/评论等关联数据，删除后无法恢复）。用户当前这条消息明确要求删除某篇笔记（「删掉这篇笔记」「删除《标题》」「把这篇删了」）或确认删除时才能调用；用户没明确说删哪篇时，先问清楚删哪篇并提醒无法恢复，再调用。只能删用户自己的笔记。定位用 note_ref（search_note / list_notes 返回的【N1】这类临时编号，优先用它）。',
+        'description': '删除一篇笔记（进回收站保留 30 天可恢复，关联数据不动）。用户当前这条消息明确要求删除某篇笔记（「删掉这篇笔记」「删除《标题》」「把这篇删了」）或确认删除时才能调用；用户没明确说删哪篇时，先问清楚删哪篇并提醒删除后进回收站，再调用。只能删用户自己的笔记。定位用 note_ref（search_note / list_notes 返回的【N1】这类临时编号，优先用它）。',
         'parameters': {'type': 'object', 'properties': {
             'note_ref': {'type': 'string', 'description': '笔记编号（search_note / list_notes 返回的【N1】这类临时编号，如 N1；优先用它）'},
             'note_id': {'type': 'integer', 'description': '笔记数字 ID（仅阅览室/编辑器里系统提示给出的当前笔记 ID 才用，不要自己编）'},
@@ -932,7 +933,7 @@ def _pending_tool_summary(tool, args, user):
                             cur.execute("SELECT title FROM resources WHERE id=%s AND (visibility='public' OR user_id=%s) AND deleted_at IS NULL",
                                             (nid, user['id']))
                         else:
-                            cur.execute("SELECT title FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)",
+                            cur.execute("SELECT title FROM docs WHERE id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)",
                                             (nid, user['id']))
                         r = cur.fetchone()
                         title = r['title'] if r else None
@@ -1393,7 +1394,7 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
             # 让模型先向用户确认删哪篇 / 是否确定，不要自己猜着删。
             if not allow_delete_note:
                 return ('用户没有明确要求删除笔记，不能直接删除。'
-                        '请先向用户确认要删除哪篇笔记（用标题指明），并提醒删除后无法恢复；'
+                        '请先向用户确认要删除哪篇笔记（用标题指明），并提醒删除后进回收站、30 天内可恢复；'
                         '只有用户明确说删除某篇笔记（或确认删除）时，才能调用 delete_note。', False)
             row = _resolve_note_row(user, args)
             if not row:
@@ -1409,20 +1410,13 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
             conn = get_conn()
             try:
                 with conn.cursor() as cur:
-                    # 与 DELETE /api/docs/:id 同款级联清理：草稿/版本/点赞/收藏/分享/评论/批注/阅读记录/手写页
-                    for tbl in ('doc_drafts', 'doc_versions', 'note_likes', 'note_favorites', 'note_shares',
-                                'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
-                        cur.execute(f"DELETE FROM {tbl} WHERE doc_id=%s", (nid,))
-                    if use_resources_write():
-                        # 写重定向：软删替代 DELETE，docs 行保留归档
-                        cur.execute("UPDATE resources SET deleted_at=NOW() WHERE id=%s AND deleted_at IS NULL", (nid,))
-                    else:
-                        cur.execute("DELETE FROM docs WHERE id=%s", (nid,))
-                        sync_doc(cur, nid)  # resources 双写：软删（失败不阻断主写）
+                    # 与 DELETE /api/docs/:id 同口径：软删进回收站保留
+                    # 30 天，关联数据不动，恢复即原样。
+                    trash_doc(cur, nid)
                 conn.commit()
             finally:
                 conn.close()
-            return f'已删除笔记《{title}》（删除后无法恢复）', True
+            return f'已删除笔记《{title}》（已进回收站，30 天内可恢复）', True
         if name == 'create_folder':
             # 低风险操作：直接执行，不走确认流程；同名复用，不报错
             fname = str(args.get('name') or '').strip()
@@ -2053,7 +2047,7 @@ def ai_chat(user=None):
                     if use_resources():
                         cur.execute("SELECT d.id, r.title, d.content, d.attachment, d.cover FROM resources r JOIN docs d ON d.id=r.id WHERE d.id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (nid, user['id']))
                     else:
-                        cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE id=%s AND (visibility='public' OR user_id=%s)", (nid, user['id']))
+                        cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (nid, user['id']))
                     nr = cur.fetchone()
             finally:
                 conn2.close()
@@ -2158,7 +2152,7 @@ def ai_chat(user=None):
                "用户让出题/考考我/测验时调 generate_questions：按某篇笔记出就传笔记编号（只给标题先 search_note）；按主题出传 topic（如「给我出 5 道 408 数据结构的题」）；用户明确说联网/搜资料/按最新资料出题时传 topic 并 use_web=true。草稿题会以卡片展示、用户点「收进题库」才入库，不要说已入库，也不要把题目在回答里逐题复述。"
                "用户让写草稿时调 draft_note：有 note_id/note_ref 就存草稿等用户确认；都没有就把生成的草稿展示给用户确认，不要直接建笔记。"
                "新建笔记铁律：没有用户明确要求时，绝对不要调用 new_note 创建新笔记。总结/提纲/出题/写草稿都只把结果展示在对话里；只有用户明确说「存成笔记/新建笔记/保存一下」（或点了「存为笔记」）时，才调用 new_note；不确定要不要保存时，先问用户，不要自己建。标题永远不要用「AI笔记」：优先用内容里的标题，其次用来源笔记的标题，实在没有就用内容首句。"
-               "删除笔记：你有 delete_note 工具，可以删除用户自己的笔记。用户明确要求删除某篇笔记（「删掉这篇/删除《标题》/把这篇删了」）时，先 search_note 按标题找到编号再调 delete_note（note_ref 传编号）；用户没明确说删哪篇时，先问清楚，不要猜；没有用户明确要求时，不要调用 delete_note。删除不可恢复，执行前提醒用户，删完告诉用户已删除哪篇。只能删用户自己的笔记。"
+               "删除笔记：你有 delete_note 工具，可以删除用户自己的笔记。用户明确要求删除某篇笔记（「删掉这篇/删除《标题》/把这篇删了」）时，先 search_note 按标题找到编号再调 delete_note（note_ref 传编号）；用户没明确说删哪篇时，先问清楚，不要猜；没有用户明确要求时，不要调用 delete_note。删除后进回收站保留 30 天可恢复，执行前提醒用户，删完告诉用户已删除哪篇。只能删用户自己的笔记。"
                "文件夹管理：你有 create_folder（新建文件夹）和 move_notes_to_folder（批量移动笔记进文件夹）工具。用户说「把 XX 都收进一个文件夹 / 把关于 XX 的笔记移到 XX 文件夹」时：必须调用 move_notes_to_folder 工具完成移动，不要只输出建议表格/计划/「建议新建文件夹」之类的文字而不调工具；先用 search_note / organize_by_topic / list_notes 找到相关笔记（或直接按分类），再调 move_notes_to_folder（传 note_refs 列表、keyword 或 category 任选一种；folder_name 从用户的话里取，没有明确名字时按主题起一个；目标文件夹不存在时会自动新建，不用先调 create_folder）。调用前先一句话说明（找到多少篇、移到哪个文件夹），例如「找到 29 篇关于智能小车的笔记，移到「智能小车」文件夹」。批量移动会先弹确认框让用户确认（显示篇数和文件夹名），用户确认后才真正执行；不要在回答里编造已移动。用户只说「建个 XX 文件夹」时调 create_folder（重名自动复用）。"
                "用户上传了图片时，【用户上传的图片】里已有视觉模型的识别结果，直接据此回答，不要说你看不到图。"
                "用户上传了文件时，【用户上传的文件】里是解析后的文件全文，直接据此回答，不要说你看不到文件。"

@@ -10,6 +10,8 @@ from resource_sync import sync_doc, sync_user_docs_deleted
 from resource_write import use_resources_write
 from auth import require_perm, require_role, require_backend, user_can, ALL_PERMS
 from utils import grant_points, log_admin, check_sensitive, ai_moderate, mask_email
+from utils import grant_points, log_admin, check_sensitive, ai_moderate
+from recycle_bin import purge_doc, release_files
 
 bp = Blueprint('admin', __name__)
 
@@ -68,7 +70,7 @@ def admin_stats(user):
             if use_resources():
                 cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND audit_status='pending'")
             else:
-                cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending'")
+                cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending' AND trashed_at IS NULL")
             audit_pending = cur.fetchone()['c']
             # 用户角色分布
             cur.execute("SELECT role, COUNT(*) c FROM users GROUP BY role")
@@ -267,12 +269,13 @@ def admin_docs(user):
                 ORDER BY r.id DESC LIMIT %s OFFSET %s""",
                             args + [size, (page - 1) * size])
             else:
-                cur.execute(f"SELECT COUNT(*) c FROM docs d LEFT JOIN users u ON u.id=d.user_id {wsql}", args)
+                wsql_t = (wsql + ' AND d.trashed_at IS NULL') if wsql else 'WHERE d.trashed_at IS NULL'
+                cur.execute(f"SELECT COUNT(*) c FROM docs d LEFT JOIN users u ON u.id=d.user_id {wsql_t}", args)
                 total = cur.fetchone()['c']
                 cur.execute(f"""SELECT d.id, d.title, d.visibility, d.audit_status, d.audit_reason, d.type,
                     CAST(d.updated_at AS CHAR) updated_at, d.price,
                     u.username, u.nickname, u.role
-                FROM docs d LEFT JOIN users u ON u.id=d.user_id {wsql}
+                FROM docs d LEFT JOIN users u ON u.id=d.user_id {wsql_t}
                 ORDER BY d.id DESC LIMIT %s OFFSET %s""",
                             args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
@@ -303,17 +306,16 @@ def admin_unpublish_doc(user, did):
 @bp.route('/api/admin/docs/<int:did>', methods=['DELETE'])
 @require_perm('notes')
 def admin_delete_doc(user, did):
+    # 管理员删除是审核移除：彻底真删，不进作者回收站
+    # （进了回收站作者就能恢复，审核等于白删）。
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if use_resources_write():
-                cur.execute("UPDATE resources SET deleted_at=NOW() WHERE id=%s AND deleted_at IS NULL", (did,))
-            else:
-                cur.execute("DELETE FROM docs WHERE id=%s", (did,))
-                sync_doc(cur, did)  # resources 双写：软删（失败不阻断主写）
+            doomed = purge_doc(cur, did)
         conn.commit()
         log_admin(conn, user['id'], 'delete_doc', 'doc', did)
         conn.commit()
+        release_files(doomed)
         return jsonify({'ok': True})
     finally:
         conn.close()
@@ -332,7 +334,7 @@ def admin_audits(user):
             if use_resources():
                 cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND audit_status='pending'")
             else:
-                cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending'")
+                cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending' AND trashed_at IS NULL")
             total = cur.fetchone()['c']
             # 审核队列列表（resources 切读：resources JOIN docs 过渡形态；content/type 仍取 docs）
             if use_resources():
@@ -347,7 +349,7 @@ def admin_audits(user):
                     CAST(d.updated_at AS CHAR) updated_at, d.user_id,
                     u.username, u.nickname, u.role
                 FROM docs d LEFT JOIN users u ON u.id=d.user_id
-                WHERE d.audit_status='pending'
+                WHERE d.audit_status='pending' AND d.trashed_at IS NULL
                 ORDER BY d.id DESC LIMIT %s OFFSET %s""", (size, (page - 1) * size))
             items = []
             for r in cur.fetchall():

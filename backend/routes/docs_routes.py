@@ -11,7 +11,7 @@ from config import UPLOAD_FOLDER
 from db import get_conn
 from quota import (add_reference, check_quota, find_file_by_sha256,
                    mime_for_ext, quota_exceeded_response, register_file,
-                   release_file, sha256_bytes, sha256_file,
+                   sha256_bytes, sha256_file,
                    storage_path_to_url)
 from resource_read import use_resources
 from resource_sync import sync_doc
@@ -19,6 +19,7 @@ from resource_write import use_resources_write, insert_resource
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
 from signed_uploads import rewrite_content, sign_doc_row, sign_url, strip_signatures
+from recycle_bin import fetch_note, trash_doc
 from utils import (IMG_RE, DOC_SELECT, RES_DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
                    gen_public_id, check_sensitive, ai_moderate, grant_points, daily_points, bump_doc_count,
                    author_levels)
@@ -121,10 +122,10 @@ def list_docs():
                     # 切读（过渡形态）：行集/可见性/排序以 resources 为准，docs 只补 content 与遗留列。
                     # 注意：无主笔记（docs.user_id IS NULL）双写时跳过（已记账漂移），resources
                     # 模式下不会出现在 mixed 列表里；生产现状 user_id 无空值。
-                    sql = RES_DOC_SELECT + ", d.content AS content FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id WHERE r.deleted_at IS NULL"
+                    sql = RES_DOC_SELECT + ", d.content AS content FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id WHERE r.deleted_at IS NULL AND d.trashed_at IS NULL"
                     a = 'r'
                 else:
-                    sql = DOC_SELECT + ", d.content AS content FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE 1=1"
+                    sql = DOC_SELECT + ", d.content AS content FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.trashed_at IS NULL"
                     a = 'd'
                 params = []
                 uid = user['id'] if user else None
@@ -555,7 +556,7 @@ def collect_doc(doc_id: int, user=None):
                 if use_resources():
                     cur.execute("SELECT id FROM resources WHERE user_id=%s AND origin_resource_id=%s AND deleted_at IS NULL LIMIT 1", (user['id'], doc_id))
                 else:
-                    cur.execute("SELECT id FROM docs WHERE user_id=%s AND origin_id=%s LIMIT 1", (user['id'], doc_id))
+                    cur.execute("SELECT id FROM docs WHERE user_id=%s AND origin_id=%s AND trashed_at IS NULL LIMIT 1", (user['id'], doc_id))
                 exist = cur.fetchone()
                 if exist:
                     return jsonify({'id': exist['id'], 'copied': False, 'title': row['title']})
@@ -626,7 +627,7 @@ def update_doc(doc_id: int, user=None):
                 if use_resources():
                     cur.execute("SELECT id, user_id, version FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
                 else:
-                    cur.execute("SELECT id, user_id, version FROM docs WHERE id=%s", (doc_id,))
+                    cur.execute("SELECT id, user_id, version FROM docs WHERE id=%s AND trashed_at IS NULL", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': 'not_found'}), 404
@@ -759,7 +760,7 @@ def _draft_owner_check(cur, doc_id, user):
     if use_resources():
         cur.execute("SELECT id, user_id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
     else:
-        cur.execute("SELECT id, user_id FROM docs WHERE id=%s", (doc_id,))
+        cur.execute("SELECT id, user_id FROM docs WHERE id=%s AND trashed_at IS NULL", (doc_id,))
     d = cur.fetchone()
     if not d or d['user_id'] != user['id']:
         return None, (jsonify({'error': 'forbidden'}), 403)
@@ -1012,17 +1013,18 @@ def restore_doc_version(doc_id: int, version_id: int, user=None):
 @bp.route('/api/docs/<int:doc_id>', methods=['DELETE'])
 @require_login
 def delete_doc(doc_id: int, user=None):
+    """删笔记 = 软删除进回收站（2026-12-11，保留 30 天可恢复）。
+
+    关联数据（点赞/评论/批注/合集目录/阅读记录…）与配额文件引用
+    一律不动，恢复即原样；彻底删走 DELETE /api/recycle-bin/<id>
+    （那时才级联清理 + 释放配额）。已在回收站的再删 → 404
+    （与删不存在的同语义，不续期）。"""
     try:
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                # 写重定向时归属/附件取数改 resources（软删行视为不存在，与 docs 硬删后查不到同语义）
-                if use_resources_write():
-                    cur.execute("SELECT id, user_id, attachment FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
-                else:
-                    cur.execute("SELECT id, user_id, attachment FROM docs WHERE id=%s", (doc_id,))
-                doc = cur.fetchone()
-                if not doc:
+                doc = fetch_note(cur, doc_id)
+                if not doc or doc['trashed_at']:
                     return jsonify({'error': 'not_found'}), 404
                 # 归属校验：无主系统笔记仅 admin 可改；有主笔记仅本人
                 if doc['user_id'] is None:
@@ -1030,43 +1032,10 @@ def delete_doc(doc_id: int, user=None):
                         return jsonify({'error': 'forbidden'}), 403
                 elif doc['user_id'] != user['id']:
                     return jsonify({'error': 'forbidden'}), 403
-                # 配额接线：级联删之前先记下要释放的文件引用（附件 + 批注贴图）
-                doomed_files = []
-                if doc.get('attachment'):
-                    doomed_files.append(doc['attachment'])
-                cur.execute("SELECT img_path FROM note_annotations WHERE doc_id=%s "
-                            "AND img_path IS NOT NULL AND img_path != ''", (doc_id,))
-                doomed_files += [r['img_path'] for r in cur.fetchall()]
-                # 级联清理关联数据（草稿/版本/点赞/收藏/分享/评论/批注/阅读记录/手写页）
-                for tbl in ('doc_drafts', 'doc_versions', 'note_likes', 'note_favorites', 'note_shares',
-                            'note_comments', 'note_annotations', 'reading_list', 'handwriting_pages'):
-                    cur.execute(f"DELETE FROM {tbl} WHERE doc_id=%s", (doc_id,))
-                if use_resources_write():
-                    # 写重定向：软删替代 DELETE（deleted_at=NOW()），docs 行保留归档
-                    cur.execute("UPDATE resources SET deleted_at=NOW() WHERE id=%s AND deleted_at IS NULL", (doc_id,))
-                else:
-                    cur.execute("DELETE FROM docs WHERE id=%s", (doc_id,))
-                    sync_doc(cur, doc_id)  # resources 双写：软删（失败不阻断主写）
+                trash_doc(cur, doc_id)
             conn.commit()
         finally:
             conn.close()
-        # 配额接线：主删成功后释放文件引用（失败只记日志，不翻删除结果；
-        # 物理文件走 30 天软删，由 quota_gc.py 回收）
-        if doomed_files:
-            try:
-                conn2 = get_conn()
-                try:
-                    with conn2.cursor() as cur:
-                        for p in doomed_files:
-                            try:
-                                release_file(cur, p)
-                            except Exception:
-                                pass
-                    conn2.commit()
-                finally:
-                    conn2.close()
-            except Exception as e:
-                print('[quota] release on doc delete failed:', e)
         return jsonify({'success': True})
     except Exception as e:
         print('[ERROR]', e)

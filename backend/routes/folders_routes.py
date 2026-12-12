@@ -102,7 +102,7 @@ def list_folders(user=None):
                                 "WHERE user_id=%s AND deleted_at IS NULL AND folder_id IS NOT NULL GROUP BY folder_id", (user['id'],))
                 else:
                     cur.execute("SELECT folder_id, COUNT(*) AS c FROM docs "
-                                "WHERE user_id=%s AND folder_id IS NOT NULL GROUP BY folder_id", (user['id'],))
+                                "WHERE user_id=%s AND folder_id IS NOT NULL AND trashed_at IS NULL GROUP BY folder_id", (user['id'],))
                 doc_counts = {r['folder_id']: r['c'] for r in cur.fetchall()}
                 # 已发布/认领为合集的文件夹：带合集 id/名/封面 + 待同步
                 # 篇数（文件夹公开笔记还没进合集的），前端据此显示
@@ -136,7 +136,7 @@ def list_folders(user=None):
                             cur.execute(
                                 "SELECT COUNT(*) AS c FROM docs d "
                                 "WHERE d.user_id=%s AND d.folder_id=%s "
-                                "AND d.visibility='public' AND d.id NOT IN "
+                                "AND d.visibility='public' AND d.trashed_at IS NULL AND d.id NOT IN "
                                 "(SELECT doc_id FROM note_series_items "
                                 "WHERE series_id=%s)",
                                 (user['id'], fid, info['series_id']))

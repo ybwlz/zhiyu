@@ -79,7 +79,7 @@ def rankings():
                               u.id AS author_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.avatar AS author_avatar,
                               u.avatar_index AS author_avatar_index
                        FROM docs d LEFT JOIN users u ON u.id = d.user_id
-                       WHERE """ + where + """
+                       WHERE """ + where + """ AND d.trashed_at IS NULL
                        ORDER BY """ + order + """
                        LIMIT %s""", (limit,))
             rows = cur.fetchall()
