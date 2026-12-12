@@ -1284,3 +1284,67 @@ def questions_tag_backfill():
                 'skipped': len(batch) - len(items),
                 'remaining_untagged': remaining,
                 'limit': TAG_BACKFILL_LIMIT, 'items': items})
+
+
+# ── 知识点标签整组改名/合并：只动本人同名标签的题 ─────────────────
+# AI 出题/补标可能把同一知识点标出两个近义名（如「细胞呼吸」与
+# 「细胞呼吸作用」），掌握度地图散成两组。此前只能逐题改标签，
+# 没有整组操作。本接口把本人旧标签的题整组改成新名；新名与已有
+# 标签同名即自然合并成一组（merged 明说）；别人同名标签不动；
+# 新名须 2-12 字（与出题/补标的标签口径一致），自己没有旧标签
+# 404（与题目只对作者可见的惯例一致，不漏别人有没有）。
+
+@bp.route('/api/questions/tag-rename', methods=['POST'])
+def questions_tag_rename():
+    """本人知识点标签整组改名（改成已有同名即合并）。
+
+    入参 {old_tag, new_tag}；返回 {old_tag, new_tag,
+    updated_count, merged}：updated_count=真改了几题，
+    merged=新名原本已有同组、这次并成了一组。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _err('validation_error', '请写明原来的知识点和新名字', 400)
+    old_raw = body.get('old_tag')
+    new_raw = body.get('new_tag')
+    if not isinstance(old_raw, str) or not old_raw.strip():
+        return _err('validation_error', '原来的知识点不能为空', 400)
+    # 旧名按地图上的原样匹配（只去首尾空白，组内原样）
+    old_tag = old_raw.strip()
+    if not isinstance(new_raw, str):
+        return _err('validation_error',
+                    '新名字要写 2-12 个字，像「细胞呼吸」这样短一点', 400)
+    new_tag = ' '.join(new_raw.split())
+    if not 2 <= len(new_tag) <= 12:
+        return _err('validation_error',
+                    '新名字要写 2-12 个字，像「细胞呼吸」这样短一点', 400)
+    if new_tag == old_tag:
+        return _err('validation_error',
+                    '新名字和原来一样，不用改', 400)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT COUNT(*) AS c FROM questions
+                   WHERE owner_id=%s AND knowledge_tag=%s""",
+                (user['id'], old_tag))
+            if not cur.fetchone()['c']:
+                return _err('not_found',
+                            '你没有叫「%s」的知识点，改不了' % old_tag, 404)
+            cur.execute(
+                """SELECT COUNT(*) AS c FROM questions
+                   WHERE owner_id=%s AND knowledge_tag=%s""",
+                (user['id'], new_tag))
+            merged = cur.fetchone()['c'] > 0
+            cur.execute(
+                """UPDATE questions SET knowledge_tag=%s
+                   WHERE owner_id=%s AND knowledge_tag=%s""",
+                (new_tag, user['id'], old_tag))
+            updated = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok({'old_tag': old_tag, 'new_tag': new_tag,
+                'updated_count': updated, 'merged': merged})
