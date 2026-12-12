@@ -97,8 +97,8 @@ def create_pairing(conn, client_name, perms, ip):
 
 
 _SELECT = ("SELECT id, user_code, client_name, perm_read, perm_draft, "
-           "perm_publish, perm_pets_submit, status, user_id, token_id, "
-           "expires_at, created_at FROM mcp_pairings ")
+           "perm_publish, perm_pets_submit, folder_ids, status, user_id, "
+           "token_id, expires_at, created_at FROM mcp_pairings ")
 
 
 def _perms(row):
@@ -106,6 +106,11 @@ def _perms(row):
             'draft': bool(row.get('perm_draft')),
             'publish': bool(row.get('perm_publish')),
             'pets_submit': bool(row.get('perm_pets_submit'))}
+
+
+def _folder_ids(row):
+    from mcp_auth import parse_folder_ids
+    return parse_folder_ids(row.get('folder_ids'))
 
 
 def _effective_status(row):
@@ -121,6 +126,7 @@ def public_pairing(row):
         'user_code': row['user_code'],
         'client_name': row['client_name'],
         'permissions': _perms(row),
+        'folder_ids': _folder_ids(row),
         'status': _effective_status(row),
         'expires_at': str(row['expires_at']) if row.get('expires_at') else None,
         'created_at': str(row['created_at']),
@@ -142,7 +148,7 @@ def get_by_device_secret(conn, device_secret):
         return cur.fetchone()
 
 
-def decide(conn, user_code, user_id, approve, perms=None):
+def decide(conn, user_code, user_id, approve, perms=None, folder_ids=None):
     """用户确认/拒绝。返回 (row, error)；只有 pending 且未过期能决定。"""
     row = get_by_user_code(conn, user_code)
     if not row:
@@ -155,13 +161,17 @@ def decide(conn, user_code, user_id, approve, perms=None):
     with conn.cursor() as cur:
         if approve:
             p = perms or _perms(row)
+            import json as _json
+            from mcp_auth import parse_folder_ids
+            fids = parse_folder_ids(folder_ids)
             cur.execute(
                 """UPDATE mcp_pairings SET status='approved', user_id=%s,
                    perm_read=%s, perm_draft=%s, perm_publish=%s,
-                   perm_pets_submit=%s, decided_at=NOW()
+                   perm_pets_submit=%s, folder_ids=%s, decided_at=NOW()
                    WHERE id=%s AND status='pending'""",
                 (user_id, int(p['read']), int(p['draft']),
-                 int(p['publish']), int(p['pets_submit']), row['id']))
+                 int(p['publish']), int(p['pets_submit']),
+                 _json.dumps(fids) if fids else None, row['id']))
         else:
             cur.execute(
                 """UPDATE mcp_pairings SET status='denied', user_id=%s,
@@ -195,7 +205,8 @@ def claim(conn, row, issue_token):
     if not won:
         return None, (410, '这个配对已经领取过了，重新发起配对')
     issued = issue_token(conn, row['user_id'], row['client_name'],
-                         permissions=_perms(row))
+                         permissions=_perms(row),
+                         folder_ids=_folder_ids(row))
     with conn.cursor() as cur:
         cur.execute("UPDATE mcp_pairings SET token_id=%s WHERE id=%s",
                     (issued['id'], row['id']))

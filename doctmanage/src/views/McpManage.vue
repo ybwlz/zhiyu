@@ -18,7 +18,16 @@
 <h2 class="sec">新建接入</h2>
 <div class="form"><input v-model="name" placeholder="给这个接入起个名，如 我的电脑" maxlength="64"/>
 <select v-model="days"><option :value="null">永不过期</option><option :value="30">30 天</option><option :value="90">90 天</option><option :value="365">365 天</option></select>
-<button class="btn primary" @click="create">新建</button></div>
+<button class="btn primary" :disabled="foldersLoading||!!foldersError" @click="create">新建</button></div>
+<div class="scope-box">
+<p class="hint">建之前先勾它能看哪些文件夹，新建时就能限定，不用建完再改。一个不勾，就是能看全部文件夹。子文件夹要单独勾，不会跟着父文件夹一起放行；限定之后，没放进文件夹的笔记它也看不到。</p>
+<div v-if="foldersLoading" class="hint">文件夹加载中…</div>
+<div v-else-if="foldersError" class="hint">{{foldersError}}，先别新建 <button class="btn" @click="loadFolders">再试一次</button></div>
+<div v-else-if="!flatFolders.length" class="hint">你还没有文件夹，那就先全部放行；以后建了文件夹，可在下面这个接入里再限定。</div>
+<label v-for="f in flatFolders" :key="'new-'+f.id" class="scope-row" :style="{paddingLeft:(8+f.depth*22)+'px'}">
+<input type="checkbox" :checked="createSel.includes(f.id)" @change="createSel=toggleFolderId(createSel,f.id)"/><span>{{f.name}}</span></label>
+<p class="hint">{{scopeSummary(createSel,flatFolders)}}</p>
+</div>
 <div v-if="newToken" class="row"><div class="row-main"><b>令牌只显示这一次，复制保存好</b><span class="meta" style="word-break:break-all">{{newToken}}</span></div>
 <button class="btn" @click="copy(newToken)">复制令牌</button></div>
 <h2 class="sec">我的接入</h2>
@@ -53,12 +62,13 @@
 import {ref,onMounted} from 'vue';import {ElMessageBox} from 'element-plus'
 import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {mcpStatusLabel,permLabel,errMsg} from '@/utils/webSync3.js';import EmptyState from '@/components/EmptyState.vue'
-import {flattenFolders,scopeSummary,toggleFolderId,normalizeSelected,scopePayload} from '@/utils/webMcpScope.js'
+import {flattenFolders,scopeSummary,toggleFolderId,normalizeSelected,scopePayload,createPayload} from '@/utils/webMcpScope.js'
 import {confirmActionLabel,confirmWho,confirmWhat,confirmWhen,normalizeConfirmations,pendingCountOf,removeDecided,decideErrorMsg,decideSuccessMsg} from '@/utils/webMcpConfirm.js'
 const clients=ref([]),audit=ref([]),loading=ref(true),name=ref(''),days=ref(null),newToken=ref('')
 async function load(){loading.value=true;try{clients.value=(await api.get('/mcp/clients')).data.clients||[]}catch(e){toast.error(errMsg(e,'加载失败'))}
 try{audit.value=(await api.get('/mcp/audit',{params:{page_size:20}})).data.items||[]}catch{}loading.value=false}
-async function create(){try{const r=await api.post('/mcp/clients',{name:name.value.trim()||'默认',expires_days:days.value});newToken.value=r.data.token||r.data.plain_token||'';name.value='';toast.success('接入建好了');load()}catch(e){toast.error(errMsg(e,'新建失败'))}}
+const createSel=ref([])
+async function create(){try{const r=await api.post('/mcp/clients',createPayload(name.value,days.value,createSel.value));newToken.value=r.data.token||r.data.plain_token||'';name.value='';createSel.value=[];toast.success('接入建好了');load()}catch(e){toast.error(errMsg(e,'新建失败'))}}
 async function toggle(c,k){try{await api.patch('/mcp/clients/'+c.id,{permissions:{[k]:!c.permissions?.[k]}});load()}catch(e){toast.error(errMsg(e,'改权限失败'))}}
 async function revoke(c){try{await ElMessageBox.confirm(`撤销「${c.name}」？它的令牌立刻失效。`,'撤销接入',{confirmButtonText:'撤销',cancelButtonText:'再想想'})}catch{return}
 try{await api.post('/mcp/clients/'+c.id+'/revoke');toast.success('已撤销');load()}catch(e){toast.error(errMsg(e,'撤销失败'))}}
@@ -90,7 +100,7 @@ toast.success(decideSuccessMsg(approve,r.data));confirmations.value=removeDecide
 catch(e){toast.error(decideErrorMsg(e?.response?.status,e?.response?.data?.error,approve))
 if([404,409,410].includes(e?.response?.status))loadConfirmations()}
 decidingId.value=null}
-onMounted(()=>{load();loadConfirmations()})
+onMounted(()=>{load();loadConfirmations();loadFolders()})
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
 .box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer}

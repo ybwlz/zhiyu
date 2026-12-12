@@ -246,6 +246,7 @@ def init_db():
                 perm_draft TINYINT NOT NULL DEFAULT 0,
                 perm_publish TINYINT NOT NULL DEFAULT 0,
                 perm_pets_submit TINYINT NOT NULL DEFAULT 0,
+                folder_ids TEXT NULL,
                 status VARCHAR(16) NOT NULL DEFAULT 'pending',
                 user_id BIGINT NULL,
                 token_id BIGINT NULL,
@@ -258,6 +259,11 @@ def init_db():
                 INDEX idx_mcp_pairing_status (status, expires_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 配对确认时选的文件夹范围（老表补列，空=全部）
+        try:
+            cur.execute("ALTER TABLE mcp_pairings ADD COLUMN folder_ids TEXT NULL")
+        except Exception:
+            pass
         # MCP 破坏性确认记录（P2-26 骨架，2026-12-12 接调用方）：
         # 删除类工具先建 pending 记录、等用户在 App 里批准才真执行；
         # 拒绝/过期（7 天）不执行。user_id 是批准权归属（非本人看不到
