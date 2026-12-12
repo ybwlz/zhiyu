@@ -1,0 +1,135 @@
+<!-- 合集（网站版第二片对齐 App）：广场公开合集 + 我的合集，点开看目录，
+     整本加入阅览室、追更/取消追更，章节点开进阅读页。 -->
+<template>
+  <div class="box-page">
+    <div class="box-head">
+      <button class="box-back" type="button" @click="$router.back()">←</button>
+      <h1 class="box-title">{{ detail ? detail.title : '合集' }}</h1>
+      <span v-if="!detail" class="box-count">同一主题的一批文章，像一本书</span>
+    </div>
+
+    <template v-if="!detail">
+      <div class="seg">
+        <button type="button" :class="{ on: tab === 'square' }" @click="switchTab('square')">广场合集</button>
+        <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的合集</button>
+      </div>
+      <div v-if="loading" class="box-tip">加载中…</div>
+      <EmptyState v-else-if="!items.length" icon="book" :title="tab === 'mine' ? '还没有自己的合集' : '广场上还没有合集'"
+        :text="tab === 'mine' ? '在手机 App 里把公开文章编进合集，这里就能看到' : '等有人把文章编成合集，这里就会出现'" />
+      <div class="grid">
+        <button v-for="s in items" :key="s.id" type="button" class="card" @click="$router.push('/zhiyu/series/' + s.id)">
+          <BookCover :doc="{ title: s.title, cover: s.cover, type: '合集' }" size="lg" />
+          <span class="card-meta">{{ seriesMeta(s) }}</span>
+          <span v-if="s.description" class="card-desc">{{ s.description }}</span>
+        </button>
+      </div>
+    </template>
+
+    <template v-else>
+      <div class="detail-head">
+        <BookCover :doc="{ title: detail.title, cover: detail.cover, type: '合集' }" size="lg" />
+        <div class="detail-info">
+          <p class="detail-meta">{{ seriesMeta(detail) }}<template v-if="detail.follower_count"> · {{ detail.follower_count }} 人追更</template></p>
+          <p v-if="detail.description" class="detail-desc">{{ detail.description }}</p>
+          <div v-if="!detail.is_mine" class="detail-acts">
+            <button type="button" class="primary" @click="collect">整本加入阅览室</button>
+            <button type="button" @click="toggleFollow">{{ detail.is_following ? '已追更' : '追更' }}</button>
+          </div>
+          <p v-else class="detail-meta">这是你自己的合集，在手机 App 里编排章节</p>
+        </div>
+      </div>
+      <h2 class="toc-title">目录</h2>
+      <EmptyState v-if="!detail.chapters?.length" icon="book-open" title="还没有公开章节" text="作者发布章节后会出现在这里" />
+      <button v-for="(c, i) in detail.chapters" :key="c.doc_id" type="button" class="toc-row"
+        @click="$router.push('/zhiyu/notes/' + c.doc_id)">
+        <span class="toc-no">{{ i + 1 }}</span>
+        <span class="toc-name">{{ c.title || '未命名' }}</span>
+        <span v-if="c.visibility !== 'public'" class="toc-tag">未公开</span>
+        <i>›</i>
+      </button>
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { ref, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import toast from '@/utils/toast.js'
+import api from '@/utils/api.js'
+import { seriesMeta } from '@/utils/webSync2.js'
+import EmptyState from '@/components/EmptyState.vue'
+import BookCover from '@/components/BookCover.vue'
+
+const route = useRoute()
+const router = useRouter()
+const tab = ref('square')
+const items = ref([])
+const detail = ref(null)
+const loading = ref(true)
+const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
+
+async function loadList() {
+  loading.value = true
+  try {
+    const r = await api.get(tab.value === 'mine' ? '/series/mine' : '/series', { params: { limit: 50 } })
+    items.value = r.data.data?.items || []
+  } catch (e) {
+    if (e?.response?.status === 401 && tab.value === 'mine') router.push({ path: '/login', query: { redirect: '/zhiyu/series' } })
+    else toast.error(errMsg(e, '合集加载失败'))
+  }
+  loading.value = false
+}
+function switchTab(t) { tab.value = t; loadList() }
+async function loadDetail(id) {
+  loading.value = true
+  try { const r = await api.get('/series/' + id); detail.value = r.data.data }
+  catch (e) { toast.error(errMsg(e, '合集不存在')); router.replace('/zhiyu/series') }
+  loading.value = false
+}
+async function collect() {
+  try { await api.post(`/series/${detail.value.id}/collect`); detail.value.is_following = true; toast.success('整本已加入阅览室，并自动追更') }
+  catch (e) { toast.error(errMsg(e, '加入失败')) }
+}
+async function toggleFollow() {
+  const id = detail.value.id
+  try {
+    if (detail.value.is_following) { await api.delete(`/series/${id}/follow`); detail.value.is_following = false; detail.value.follower_count = Math.max(0, (detail.value.follower_count || 1) - 1); toast.success('已取消追更') }
+    else { await api.post(`/series/${id}/follow`); detail.value.is_following = true; detail.value.follower_count = (detail.value.follower_count || 0) + 1; toast.success('已追更，有新章节会通知你') }
+  } catch (e) { toast.error(errMsg(e, '操作失败')) }
+}
+function load() { detail.value = null; route.params.id ? loadDetail(route.params.id) : loadList() }
+watch(() => route.params.id, load)
+onMounted(load)
+</script>
+
+<style scoped>
+.box-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
+.box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
+.box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
+.box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; font-family: var(--font-display); }
+.box-count { font-size: var(--fs-sm); color: var(--text2); }
+.box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; margin-bottom: var(--sp-4); }
+.seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.seg button.on { background: var(--brand-1); color: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; }
+.card { display: flex; flex-direction: column; gap: 6px; background: none; border: none; cursor: pointer; text-align: left; font-family: inherit; padding: 0; }
+.card :deep(.book-cover) { width: 100%; aspect-ratio: 3 / 4; height: auto; }
+.card-meta { font-size: var(--fs-xs); color: var(--text2); }
+.card-desc { font-size: var(--fs-sm); color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.detail-head { display: flex; gap: 22px; margin-bottom: var(--sp-4); }
+.detail-head :deep(.book-cover) { width: 130px; aspect-ratio: 3 / 4; height: auto; }
+.detail-info { flex: 1; min-width: 0; }
+.detail-meta { color: var(--text2); font-size: var(--fs-sm); margin: 4px 0; }
+.detail-desc { color: var(--text1); line-height: 1.7; margin: 8px 0; }
+.detail-acts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.detail-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.detail-acts button.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
+.toc-title { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: var(--sp-4) 0 var(--sp-2); }
+.toc-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--sp-1); background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; text-align: left; font-family: inherit; box-sizing: border-box; }
+.toc-no { color: var(--text2); font-size: var(--fs-sm); width: 28px; text-align: right; flex-shrink: 0; }
+.toc-name { flex: 1; color: var(--text1); font-size: var(--fs-base); }
+.toc-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
+.toc-row i { font-style: normal; color: var(--text2); }
+@media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .detail-head :deep(.book-cover) { width: 96px; } }
+</style>

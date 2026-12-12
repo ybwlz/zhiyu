@@ -30,6 +30,9 @@ import Contact from "@/views/Contact.vue";
 import Topics from "@/views/Topics.vue";
 import DraftBox from "@/views/DraftBox.vue";
 import RecycleBin from "@/views/RecycleBin.vue";
+import Series from "@/views/Series.vue";
+import Pet from "@/views/Pet.vue";
+import Questions from "@/views/Questions.vue";
 
 // 分层：官网层在根路径（/），应用层统一挂在 /zhiyu/ 下。
 // 本地与线上一致：localhost:5173/ = 官网，localhost:5173/zhiyu/learn = 应用。
@@ -74,6 +77,10 @@ const router = createRouter({
         { path: '/zhiyu/settings', component: Settings },
         { path: '/zhiyu/drafts', component: DraftBox },
         { path: '/zhiyu/recycle-bin', component: RecycleBin },
+        { path: '/zhiyu/series', component: Series },
+        { path: '/zhiyu/series/:id', component: Series },
+        { path: '/zhiyu/pet', component: Pet },
+        { path: '/zhiyu/questions', component: Questions },
         { path: '/zhiyu/edit/:id', component: EditNote },
         { path: '/zhiyu/technical-document', redirect: '/zhiyu/docs' },
         { path: '/zhiyu/technical-document/:slug', redirect: to => ({ path: `/zhiyu/docs/${to.params.slug}` }) },
@@ -129,7 +136,7 @@ router.beforeEach((to, from, next) => {
         '/zhiyu/follows', '/zhiyu/edit-profile',
         '/zhiyu/settings', '/zhiyu/mall', '/zhiyu/learn', '/zhiyu/review',
         '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',
-        '/zhiyu/drafts', '/zhiyu/recycle-bin',
+        '/zhiyu/drafts', '/zhiyu/recycle-bin', '/zhiyu/pet', '/zhiyu/questions',
     ].some(p => path === p || path.startsWith(p + '/'))
     if (need) {
         if (auth.isLogin) next()
