@@ -14,10 +14,23 @@
 <div v-for="c in clients" :key="c.id" class="row"><div class="row-main">
 <b>{{c.name}} <span class="tag">{{mcpStatusLabel(c.status)}}</span></b>
 <span class="meta">{{c.token_prefix}}… · 调用 {{c.call_count}} 次<template v-if="c.last_used_at"> · 最近 {{String(c.last_used_at).slice(0,16)}}</template><template v-if="c.expires_at"> · {{String(c.expires_at).slice(0,10)}} 过期</template></span>
-<span v-if="c.status==='active'" class="form"><button v-for="k in ['read','draft','publish']" :key="k" class="btn" :class="{on:c.permissions?.[k]}" @click="toggle(c,k)">{{permLabel(k)}}</button></span>
+<span v-if="c.status==='active'" class="form"><button v-for="k in ['read','draft','publish']" :key="k" class="btn" :class="{on:c.permissions?.[k]}" @click="toggle(c,k)">{{permLabel(k)}}</button>
+<button class="btn" :class="{on:(c.folder_ids||[]).length}" @click="openScope(c)">能看哪些文件夹</button></span>
+<span v-if="c.status==='active'" class="meta">{{scopeSummary(c.folder_ids,flatFolders)}}</span>
 </div>
 <button v-if="c.status==='active'" class="btn" @click="revoke(c)">撤销</button>
-<button v-else class="btn" @click="del(c)">删除记录</button></div>
+<button v-else class="btn" @click="del(c)">删除记录</button>
+<div v-if="scopeFor===c.id" class="scope-box">
+<p class="hint">勾上这个接入能看的文件夹。一个不勾，就是能看全部文件夹。子文件夹要单独勾，不会跟着父文件夹一起放行；限定之后，没放进文件夹的笔记它也看不到。</p>
+<div v-if="foldersLoading" class="hint">文件夹加载中…</div>
+<div v-else-if="foldersError" class="hint">{{foldersError}} <button class="btn" @click="loadFolders">再试一次</button></div>
+<div v-else-if="!flatFolders.length" class="hint">你还没有文件夹，先去书房建一个，再回来限定范围。</div>
+<label v-for="f in flatFolders" :key="f.id" class="scope-row" :style="{paddingLeft:(8+f.depth*22)+'px'}">
+<input type="checkbox" :checked="scopeSel.includes(f.id)" @change="scopeSel=toggleFolderId(scopeSel,f.id)"/><span>{{f.name}}</span></label>
+<p class="hint">{{scopeSummary(scopeSel,flatFolders)}}</p>
+<div class="form"><button class="btn primary" :disabled="scopeSaving||foldersLoading||!!foldersError" @click="saveScope(c)">{{scopeSaving?'保存中…':'保存范围'}}</button>
+<button class="btn" :disabled="scopeSaving" @click="scopeFor=null">取消</button></div>
+</div></div>
 <h2 class="sec">调用记录</h2>
 <div v-if="!audit.length" class="hint">暂无调用记录</div>
 <div v-for="(a,i) in audit" :key="i" class="row"><div class="row-main"><span>{{a.tool_name||a.tool||a.action||'调用'}}</span>
@@ -27,6 +40,7 @@
 import {ref,onMounted} from 'vue';import {ElMessageBox} from 'element-plus'
 import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {mcpStatusLabel,permLabel,errMsg} from '@/utils/webSync3.js';import EmptyState from '@/components/EmptyState.vue'
+import {flattenFolders,scopeSummary,toggleFolderId,normalizeSelected,scopePayload} from '@/utils/webMcpScope.js'
 const clients=ref([]),audit=ref([]),loading=ref(true),name=ref(''),days=ref(null),newToken=ref('')
 async function load(){loading.value=true;try{clients.value=(await api.get('/mcp/clients')).data.clients||[]}catch(e){toast.error(errMsg(e,'加载失败'))}
 try{audit.value=(await api.get('/mcp/audit',{params:{page_size:20}})).data.items||[]}catch{}loading.value=false}
@@ -36,6 +50,20 @@ async function revoke(c){try{await ElMessageBox.confirm(`撤销「${c.name}」�
 try{await api.post('/mcp/clients/'+c.id+'/revoke');toast.success('已撤销');load()}catch(e){toast.error(errMsg(e,'撤销失败'))}}
 async function del(c){try{await api.delete('/mcp/clients/'+c.id);load()}catch(e){toast.error(errMsg(e,'删除失败'))}}
 const copy=async t=>{try{await navigator.clipboard.writeText(t);toast.success('已复制')}catch{toast.error('复制失败，手动选一下')}}
+const flatFolders=ref([]),foldersLoading=ref(false),foldersError=ref(''),foldersLoaded=ref(false)
+const scopeFor=ref(null),scopeSel=ref([]),scopeSaving=ref(false)
+async function loadFolders(){foldersLoading.value=true;foldersError.value=''
+try{const r=await api.get('/folders');flatFolders.value=flattenFolders(Array.isArray(r.data)?r.data:r.data?.folders||[]);foldersLoaded.value=true}
+catch(e){foldersError.value='文件夹没加载出来：'+errMsg(e,'请检查网络')}
+foldersLoading.value=false}
+async function openScope(c){if(scopeFor.value===c.id){scopeFor.value=null;return}
+scopeFor.value=c.id;scopeSel.value=[...(c.folder_ids||[])]
+if(!foldersLoaded.value)await loadFolders()
+if(scopeFor.value===c.id&&foldersLoaded.value)scopeSel.value=normalizeSelected(c.folder_ids,flatFolders.value)}
+async function saveScope(c){scopeSaving.value=true
+try{await api.patch('/mcp/clients/'+c.id,scopePayload(scopeSel.value));toast.success('范围保存好了');scopeFor.value=null;load()}
+catch(e){toast.error('保存失败，范围没改动：'+errMsg(e,'请再试一次'))}
+scopeSaving.value=false}
 onMounted(load)
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
@@ -53,4 +81,7 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
 .stat{border:1px solid var(--border);border-radius:14px;padding:16px;color:var(--text1)}.stat b{display:block;font-size:22px;font-family:var(--font-display)}
 .tag{font-size:var(--fs-xs);border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--text2)}
+.scope-box{flex-basis:100%;border:1px solid var(--border);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.scope-row{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text1);font-size:var(--fs-sm);padding-top:4px;padding-bottom:4px}
+.scope-row input{width:16px;height:16px;accent-color:var(--brand-1)}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}</style>
