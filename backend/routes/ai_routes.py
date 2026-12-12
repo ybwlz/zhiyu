@@ -32,7 +32,10 @@ def _ai_cred(user):
     """本用户 AI 调用凭据：自带密钥开着走自己账（不限额度），否则平台密钥。
     解析失败回落平台口径，绝不因设置读取问题挡住对话。"""
     try:
-        return resolve_ai_credential(user['id'] if user else None)
+        cred = resolve_ai_credential(user['id'] if user else None)
+        if not cred.get('api_key') and DEEPSEEK_API_KEY:
+            cred = {**cred, 'api_key': DEEPSEEK_API_KEY}
+        return cred
     except Exception:
         return {'api_key': DEEPSEEK_API_KEY, 'model_id': DEEPSEEK_RESPONSES_MODEL,
                 'web_search': True, 'byok': False, 'unlimited': False}
