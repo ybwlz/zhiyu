@@ -1335,18 +1335,21 @@ def init_db():
         cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='review_schedule' AND COLUMN_NAME='origin'")
         if cur.fetchone()['c'] == 0:
             cur.execute("ALTER TABLE review_schedule ADD COLUMN origin VARCHAR(16) NOT NULL DEFAULT 'auto'")
-        # ── 闪卡库（2026-12-10 定案）：卡只来自三个用户指定的来源 ──
-        # manual 手选 / ai 抽取确认 / wrong 错题转卡；排程字段与
-        # review_schedule 同一套简化 SM-2 口径，卡自带排程不挂笔记。
-        # uq_user_question 保证同一道错题只转一次（NULL 不参与唯一）。
+        # ── 闪卡库（2026-12-10 定案）：卡只来自用户指定的来源 ──
+        # manual 手选 / ai 抽取确认 / wrong 错题转卡 / ink 手写转卡
+        # （2026-12-12）；排程字段与 review_schedule 同一套简化 SM-2
+        # 口径，卡自带排程不挂笔记。uq_user_question 保证同一道错题
+        # 只转一次、uq_user_note_ink 保证同一块手写只转一次
+        # （NULL 不参与唯一）。
         cur.execute("""CREATE TABLE IF NOT EXISTS flashcards (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,
             front TEXT NOT NULL,
             back TEXT NOT NULL,
-            source ENUM('manual','ai','wrong') NOT NULL DEFAULT 'manual',
+            source ENUM('manual','ai','wrong','ink') NOT NULL DEFAULT 'manual',
             source_note_id BIGINT NULL,
             source_question_id BIGINT NULL,
+            source_ink_block VARCHAR(128) NULL,
             source_quote TEXT NULL,
             deck VARCHAR(60) NOT NULL DEFAULT '',
             next_review_at DATETIME NULL,
@@ -1358,6 +1361,7 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY uq_user_question (user_id, source_question_id),
+            UNIQUE KEY uq_user_note_ink (user_id, source_note_id, source_ink_block),
             KEY idx_user_due (user_id, next_review_at),
             KEY idx_user_created (user_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
@@ -1366,6 +1370,19 @@ def init_db():
         cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='flashcards' AND COLUMN_NAME='deck'")
         if cur.fetchone()['c'] == 0:
             cur.execute("ALTER TABLE flashcards ADD COLUMN deck VARCHAR(60) NOT NULL DEFAULT ''")
+        # 手写变闪卡（2026-12-12）：source 枚举加 'ink'、补
+        # source_ink_block 列与 (user_id, source_note_id,
+        # source_ink_block) 唯一键；存量表逐项查了再补，幂等。
+        cur.execute("SELECT COLUMN_TYPE AS t FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='flashcards' AND COLUMN_NAME='source'")
+        _src_type = (cur.fetchone() or {}).get('t') or ''
+        if "'ink'" not in _src_type:
+            cur.execute("ALTER TABLE flashcards MODIFY COLUMN source ENUM('manual','ai','wrong','ink') NOT NULL DEFAULT 'manual'")
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='flashcards' AND COLUMN_NAME='source_ink_block'")
+        if cur.fetchone()['c'] == 0:
+            cur.execute("ALTER TABLE flashcards ADD COLUMN source_ink_block VARCHAR(128) NULL")
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='flashcards' AND INDEX_NAME='uq_user_note_ink'")
+        if cur.fetchone()['c'] == 0:
+            cur.execute("ALTER TABLE flashcards ADD UNIQUE KEY uq_user_note_ink (user_id, source_note_id, source_ink_block)")
     # 为已有文档回填 public_id（对外 URL 用不可猜测的随机短串，不暴露数字 id 或明文 slug）
     try:
         with conn.cursor() as cur:
