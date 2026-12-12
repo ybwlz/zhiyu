@@ -1332,9 +1332,16 @@ def init_db():
             role VARCHAR(16) NOT NULL,
             content LONGTEXT NOT NULL,
             reasoning LONGTEXT NULL,
+            citations TEXT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             KEY idx_ai_msg_sess (session_id, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        try:
+            # AI 回答「依据」引用随会话持久化（JSON 数组，旧消息为 NULL
+            # 如实不挂、不回填）；存量表补列。
+            cur.execute("ALTER TABLE ai_session_messages ADD COLUMN citations TEXT NULL")
+        except Exception:
+            pass
         cur.execute("""CREATE TABLE IF NOT EXISTS notifications (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

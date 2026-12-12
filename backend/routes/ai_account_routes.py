@@ -5,11 +5,13 @@
 鉴权照抄 ai_routes.py：@require_login，处理函数签名 (user=None)。
 """
 import json
+import re
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
 from resource_sync import sync_doc
 from resource_write import use_resources_write, insert_resource
+from resource_read import use_resources
 from auth import require_login
 from ai_memory import (get_user_memory, save_user_memory, list_items,
                        auto_extract_enabled, set_auto_extract, add_item,
@@ -188,8 +190,82 @@ def _clean_messages(messages):
             'role': role,
             'content': content[:200000],
             'reasoning': (reasoning or '')[:200000] or None,
+            # 依据引用只挂 assistant 回答；用户消息带了也不收
+            'citations': _clean_citations(m.get('citations'))
+            if role == 'assistant' else [],
         })
     return cleaned
+
+
+def _clean_citations(raw):
+    """引用形状清洗（只收 assistant 消息的，调用方保证）：非法条目丢弃，
+    最多 3 条。真伪/可见性不在这里判——保存与读取时 _validate_citations
+    对着库核，客户端说什么都不算。"""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for e in raw:
+        if not isinstance(e, dict):
+            continue
+        key = str(e.get('doc_key') or '').strip()[:64]
+        if not key:
+            continue
+        out.append({
+            'doc_key': key,
+            'title': str(e.get('title') or '')[:255],
+            'quote': str(e.get('quote') or '')[:300],
+            'heading': str(e.get('heading') or '')[:255],
+            'is_private': bool(e.get('is_private')),
+        })
+        if len(out) >= 3:
+            break
+    return out
+
+
+def _norm_text(t):
+    return re.sub(r'\s+', '', re.sub(r'[*_`>#|~-]+', '', str(t or '')))
+
+
+def _validate_citations(cur, user_id, citations):
+    """对着库核引用：原文须对本人可见（公开或自己的），别人私密/
+    已删/转私密一律丢；篇名与 is_private 以库为准（不采信客户端）；
+    摘句须真在原文里（去标记压空白后子串），伪造摘句整条丢；
+    小节名不在原文里就清空。保存、读取两处都走这里。"""
+    out = []
+    for c in citations or []:
+        key = c['doc_key']
+        if use_resources():
+            cur.execute(
+                "SELECT r.title, d.content, d.public_id, r.visibility "
+                "FROM resources r JOIN docs d ON d.id=r.id "
+                "WHERE (d.public_id=%s OR CAST(r.id AS CHAR)=%s) "
+                "AND (r.visibility='public' OR r.user_id=%s) "
+                "AND r.deleted_at IS NULL LIMIT 1", (key, key, user_id))
+        else:
+            cur.execute(
+                "SELECT title, content, public_id, visibility FROM docs "
+                "WHERE (public_id=%s OR CAST(id AS CHAR)=%s) "
+                "AND trashed_at IS NULL "
+                "AND (visibility='public' OR user_id=%s) LIMIT 1",
+                (key, key, user_id))
+        row = cur.fetchone()
+        if not row:
+            continue
+        quote = c['quote'].strip()
+        body = _norm_text(row.get('content'))
+        if not quote or _norm_text(quote.rstrip('…')) not in body:
+            continue
+        heading = c['heading'].strip()
+        if heading and _norm_text(heading) not in body:
+            heading = ''
+        out.append({
+            'doc_key': str(row.get('public_id') or key),
+            'title': row.get('title') or '未命名笔记',
+            'quote': quote,
+            'heading': heading,
+            'is_private': row.get('visibility') != 'public',
+        })
+    return out
 
 
 def _default_title(messages):
@@ -227,10 +303,21 @@ def get_session(session_id, user=None):
             sess = cur.fetchone()
             if not sess:
                 return jsonify({'error': 'not_found'}), 404
-            cur.execute("""SELECT role, content, reasoning,
+            cur.execute("""SELECT role, content, reasoning, citations,
                 CAST(created_at AS CHAR) AS created_at
                 FROM ai_session_messages WHERE session_id=%s ORDER BY id ASC""", (session_id,))
             messages = cur.fetchall()
+            for m in messages:
+                raw = m.pop('citations', None)
+                cites = []
+                if raw:
+                    try:
+                        cites = _clean_citations(json.loads(raw))
+                    except Exception:
+                        cites = []
+                # 读取时再核可见性：原文转私密/删除后旧引用不复现、不漏
+                m['citations'] = _validate_citations(cur, user['id'], cites) \
+                    if cites else []
     finally:
         conn.close()
     return jsonify({'id': sess['id'], 'title': sess['title'], 'messages': messages})
@@ -254,8 +341,10 @@ def create_session(user=None):
                         (user['id'], title))
             sid = cur.lastrowid
             for m in messages:
-                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning) VALUES (%s, %s, %s, %s)",
-                            (sid, m['role'], m['content'], m['reasoning']))
+                cites = _validate_citations(cur, user['id'], m['citations'])
+                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning, citations) VALUES (%s, %s, %s, %s, %s)",
+                            (sid, m['role'], m['content'], m['reasoning'],
+                             json.dumps(cites, ensure_ascii=False) if cites else None))
         conn.commit()
     finally:
         conn.close()
@@ -282,8 +371,10 @@ def update_session(session_id, user=None):
             # 全量替换消息
             cur.execute("DELETE FROM ai_session_messages WHERE session_id=%s", (session_id,))
             for m in messages:
-                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning) VALUES (%s, %s, %s, %s)",
-                            (session_id, m['role'], m['content'], m['reasoning']))
+                cites = _validate_citations(cur, user['id'], m['citations'])
+                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning, citations) VALUES (%s, %s, %s, %s, %s)",
+                            (session_id, m['role'], m['content'], m['reasoning'],
+                             json.dumps(cites, ensure_ascii=False) if cites else None))
             if title:
                 cur.execute("UPDATE ai_sessions SET title=%s, updated_at=NOW() WHERE id=%s",
                             (title, session_id))
