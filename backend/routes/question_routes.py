@@ -906,7 +906,7 @@ def questions_generate():
         f"笔记内容：\n{content[:GENERATE_CONTENT_LIMIT]}"
     )
     text, ai_err = _ai_routes._call_deepseek_text(
-        _GEN_SYSTEM, user_msg, temperature=0.5)
+        _GEN_SYSTEM, user_msg, temperature=0.5, user_id=user['id'])
     if ai_err or not text:
         return _err('ai_error', ai_err or 'AI 未返回内容', 502)
     now = int(time.time())

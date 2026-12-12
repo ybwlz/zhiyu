@@ -29,6 +29,7 @@ from routes.messages_routes import bp as messages_bp
 from routes.ai_routes import bp as ai_bp
 from routes.ai_task_routes import bp as ai_task_bp
 from routes.ai_account_routes import bp as ai_account_bp
+from routes.ai_settings_routes import bp as ai_settings_bp
 from routes.misc_routes import bp as misc_bp
 from routes.annotation_routes import bp as annotation_bp
 from routes.ink_api_routes import bp as ink_api_bp
@@ -65,7 +66,7 @@ apply_cors(app)
 # 请求体上限（防磁盘/内存耗尽；正常笔记/上传远小于此）
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
-for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp, uploads_bp, recycle_bp):
+for _bp in (auth_bp, docs_bp, draft_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, ai_settings_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, community_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp, uploads_bp, recycle_bp):
     app.register_blueprint(_bp)
 
 # 统一错误口径（2026-12-11 崩溃措施）：接口报错只回人话 JSON，

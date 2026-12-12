@@ -662,6 +662,16 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── AI 设置与自带密钥（模型选择/联网开关/BYOK 加密密钥，只存密文+尾号） ──
+        cur.execute("""CREATE TABLE IF NOT EXISTS user_ai_settings (
+            user_id BIGINT PRIMARY KEY,
+            model_id VARCHAR(64) NOT NULL DEFAULT 'deepseek-v4-flash',
+            web_search_enabled TINYINT NOT NULL DEFAULT 1,
+            byok_key_enc TEXT NULL,
+            byok_key_tail VARCHAR(8) NULL,
+            byok_enabled TINYINT NOT NULL DEFAULT 0,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── 主页背景历史（QQ 风格，可回看历史背景） ──
         cur.execute("""CREATE TABLE IF NOT EXISTS user_covers (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,

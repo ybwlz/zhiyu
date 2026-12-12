@@ -505,7 +505,7 @@ def flashcards_generate():
         f"笔记内容：\n{content[:GENERATE_CONTENT_LIMIT]}"
     )
     text, ai_err = _ai_routes._call_deepseek_text(
-        _GEN_CARDS_SYSTEM, user_msg, temperature=0.4)
+        _GEN_CARDS_SYSTEM, user_msg, temperature=0.4, user_id=user['id'])
     if ai_err or not text:
         return _err('ai_error', ai_err or 'AI 未返回内容', 502)
     items = []
@@ -547,7 +547,7 @@ def flashcards_draft_front():
     if text_in is None:
         return _err('validation_error', 'text 必填且不能为空', 400)
     text, ai_err = _ai_routes._call_deepseek_text(
-        _DRAFT_FRONT_SYSTEM, text_in, temperature=0.4)
+        _DRAFT_FRONT_SYSTEM, text_in, temperature=0.4, user_id=user['id'])
     if ai_err or not text:
         return _err('ai_error', ai_err or 'AI 未返回内容', 502)
     front = text.strip().strip('"').strip('「').strip('」').strip()
