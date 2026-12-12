@@ -475,15 +475,181 @@ def _convert_markdown(content, fmt):
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+
+def _pandoc_bin():
+    return os.environ.get('PANDOC_BIN') or shutil.which('pandoc')
+
+
+def _markdown_to_html(content, pandoc, tmpdir):
+    """文章 Markdown → HTML 片段（分栏左栏用）。返回 (html, 错误)。"""
+    md_path = os.path.join(tmpdir, 'article.md')
+    with open(md_path, 'w', encoding='utf-8') as f:
+        f.write(content)
+    try:
+        p = subprocess.run(
+            [pandoc, '-f', 'markdown', '-t', 'html5', md_path],
+            capture_output=True, text=True, timeout=_EXPORT_CONVERT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, '转换超时，请稍后重试'
+    if p.returncode != 0:
+        detail = (p.stderr or p.stdout or '').strip()
+        return None, '转换失败：' + (detail[-300:] if detail else 'pandoc 未生成文件')
+    return p.stdout, None
+
+
+def _landscape_reference_doc(pandoc, tmpdir):
+    """pandoc 默认 reference.docx 改成 A4 横向（分栏打印版式）。
+    改不动就返回 None，导出退回竖版不硬失败。"""
+    import zipfile
+    ref_path = os.path.join(tmpdir, 'reference.docx')
+    try:
+        p = subprocess.run(
+            [pandoc, '--print-default-data-file', 'reference.docx'],
+            capture_output=True, timeout=_EXPORT_CONVERT_TIMEOUT)
+        if p.returncode != 0 or not p.stdout:
+            return None
+        zin = zipfile.ZipFile(io.BytesIO(p.stdout))
+        with zipfile.ZipFile(ref_path, 'w', zipfile.ZIP_DEFLATED) as zout:
+            for item in zin.infolist():
+                data = zin.read(item.filename)
+                if item.filename == 'word/document.xml':
+                    xml = data.decode('utf-8')
+                    # A4 横向：宽 16838 高 11906（twips），窄边距给两栏留地方
+                    pg = ('<w:pgSz w:w="16838" w:h="11906"'
+                          ' w:orient="landscape"/>'
+                          '<w:pgMar w:top="720" w:right="720"'
+                          ' w:bottom="720" w:left="720" w:header="360"'
+                          ' w:footer="360" w:gutter="0"/>')
+                    xml, n = re.subn(r'<w:pgSz[^>]*/>(<w:pgMar[^>]*/>)?',
+                                     pg, xml, count=1)
+                    if not n:
+                        # 默认 reference 的 sectPr 里没有 pgSz，插进去
+                        # pandoc 3.x 是自闭合 <w:sectPr />，也要认
+                        xml, n2 = re.subn(r'<w:sectPr\s*/>',
+                                          '<w:sectPr>' + pg + '</w:sectPr>',
+                                          xml, count=1)
+                        if n2:
+                            pass
+                        elif '<w:sectPr>' in xml:
+                            xml = xml.replace('<w:sectPr>',
+                                              '<w:sectPr>' + pg, 1)
+                        else:
+                            xml = xml.replace(
+                                '</w:body>',
+                                '<w:sectPr>' + pg + '</w:sectPr></w:body>',
+                                1)
+                    data = xml.encode('utf-8')
+                zout.writestr(item, data)
+        return ref_path
+    except Exception:
+        return None
+
+
+def _convert_html(html_text, assets, fmt, landscape=False):
+    """组装好的 HTML（+手写 SVG 资产）→ docx/pdf 字节。
+    返回 (bytes, None) 或 (None, 错误信息)，口径同 _convert_markdown。"""
+    pandoc = _pandoc_bin()
+    if not pandoc:
+        return None, '服务器未安装 pandoc，暂不支持导出'
+    tmpdir = tempfile.mkdtemp(prefix='zhiyu-export-')
+    try:
+        for name, data in assets.items():
+            with open(os.path.join(tmpdir, name), 'wb') as f:
+                f.write(data)
+        html_path = os.path.join(tmpdir, 'note.html')
+        with open(html_path, 'w', encoding='utf-8') as f:
+            f.write(html_text)
+        docx_path = os.path.join(tmpdir, 'note.docx')
+        cmd = [pandoc, '-f', 'html', '-t', 'docx',
+               '--resource-path', tmpdir, '-o', docx_path]
+        if landscape:
+            ref = _landscape_reference_doc(pandoc, tmpdir)
+            if ref:
+                cmd += ['--reference-doc', ref]
+        cmd.append(html_path)
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True,
+                               timeout=_EXPORT_CONVERT_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return None, '转换超时，请稍后重试'
+        if p.returncode != 0 or not os.path.isfile(docx_path):
+            detail = (p.stderr or p.stdout or '').strip()
+            return None, '转换失败：' + (detail[-300:] if detail else 'pandoc 未生成文件')
+        if fmt == 'docx':
+            with open(docx_path, 'rb') as f:
+                return f.read(), None
+        soffice = os.environ.get('SOFFICE_BIN') or shutil.which('soffice')
+        if not soffice:
+            return None, '服务器未安装 LibreOffice，暂不支持导出 PDF'
+        with _export_lock:
+            try:
+                p = subprocess.run(
+                    [soffice, '--headless', '--norestore',
+                     '-env:UserInstallation=file://' + os.path.join(tmpdir, 'profile'),
+                     '--convert-to', 'pdf', '--outdir', tmpdir, docx_path],
+                    capture_output=True, text=True, timeout=_EXPORT_CONVERT_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                return None, '转换超时，请稍后重试'
+        pdf_path = os.path.join(tmpdir, 'note.pdf')
+        if p.returncode != 0 or not os.path.isfile(pdf_path):
+            detail = (p.stderr or p.stdout or '').strip()
+            return None, '转换失败：' + (detail[-300:] if detail else 'soffice 未生成文件')
+        with open(pdf_path, 'rb') as f:
+            return f.read(), None
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def _export_with_mode(row, user, fmt, mode):
+    """split/ink 两档：取手写侧组装 HTML 再转换。
+    返回 (bytes, None) / (None, (错误信息, 状态码))。"""
+    from export_ink import (fetch_export_ink, ink_only_html, ink_side_html,
+                            split_html, strip_ink_anchors)
+    ink_rows, bookmarks = fetch_export_ink(row['id'], row.get('user_id'), user)
+    display_width = 460 if mode == 'split' else 640
+    ink_html, assets = ink_side_html(ink_rows, bookmarks, display_width)
+    if not ink_html:
+        return None, ('这篇笔记还没有手写或书签，导不出这一档', 400)
+    if mode == 'ink':
+        html_text = ink_only_html(row.get('title') or '', ink_html)
+        data, conv_err = _convert_html(html_text, assets, fmt)
+    else:
+        pandoc = _pandoc_bin()
+        if not pandoc:
+            return None, ('服务器未安装 pandoc，暂不支持导出', 503)
+        tmpdir = tempfile.mkdtemp(prefix='zhiyu-export-')
+        try:
+            article_html, conv_err = _markdown_to_html(
+                strip_ink_anchors(row.get('content') or ''), pandoc, tmpdir)
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+        if conv_err:
+            status = 503 if '未安装' in conv_err else 502
+            return None, (conv_err, status)
+        html_text = split_html(row.get('title') or '', article_html, ink_html)
+        data, conv_err = _convert_html(html_text, assets, fmt, landscape=True)
+    if conv_err:
+        status = 503 if '未安装' in conv_err else 502
+        return None, (conv_err, status)
+    return data, None
+
+
 @bp.route('/api/notes/<int:doc_id>/export', methods=['POST'])
 @require_login
 def note_export(doc_id, user=None):
-    """导出 docx/pdf/pptx（对账第 25 步切片 3）：权限/购买校验复用
-    /download，三种格式同口径；仅文章一档；转换失败原样透传；
-    下载计数只在转换成功后 +1。"""
+    """导出 docx/pdf/pptx：权限校验复用 /download；转换失败原样透传；
+    下载计数只在转换成功后 +1。
+    mode 三档（00 §5.7 打印分栏）：不传/article=仅文章（旧行为不变），
+    split=文章+手写分栏（A4 横向，左文章右手写+书签），ink=仅手写
+    （错题本，正文不进文件）。split/ink 只支持 docx/pdf。"""
     fmt = (request.args.get('format') or '').strip().lower()
     if fmt not in _EXPORT_FORMATS:
         return jsonify({'error': 'format 参数须为 docx、pdf 或 pptx'}), 400
+    mode = (request.args.get('mode') or 'article').strip().lower()
+    if mode not in ('article', 'split', 'ink'):
+        return jsonify({'error': 'mode 参数须为 article、split 或 ink'}), 400
+    if mode != 'article' and fmt == 'pptx':
+        return jsonify({'error': 'PPT 只能导文章，文章+手写分栏和仅手写请选 Word 或 PDF'}), 400
     row, err = fetch_doc_visible(doc_id=doc_id)
     if err:
         return err
@@ -492,12 +658,17 @@ def note_export(doc_id, user=None):
     if denied:
         return denied
     content = row.get('content') or ''
-    if not content.strip():
+    if mode != 'ink' and not content.strip():
         return jsonify({'error': '笔记正文为空，无法导出'}), 400
-    data, conv_err = _convert_markdown(content, fmt)
-    if conv_err:
-        status = 503 if '未安装' in conv_err else 502
-        return jsonify({'error': conv_err}), status
+    if mode == 'article':
+        data, conv_err = _convert_markdown(content, fmt)
+        if conv_err:
+            status = 503 if '未安装' in conv_err else 502
+            return jsonify({'error': conv_err}), status
+    else:
+        data, mode_err = _export_with_mode(row, user, fmt, mode)
+        if mode_err:
+            return jsonify({'error': mode_err[0]}), mode_err[1]
     mime, ext = _EXPORT_FORMATS[fmt]
     conn = get_conn()
     try:
@@ -507,7 +678,10 @@ def note_export(doc_id, user=None):
         conn.close()
     return send_file(
         io.BytesIO(data), mimetype=mime, as_attachment=True,
-        download_name=_export_filename(row.get('title') or '', ext))
+        download_name=_export_filename(
+            (row.get('title') or '')
+            + {'split': '（文章+手写）', 'ink': '（仅手写）'}.get(mode, ''),
+            ext))
 
 @bp.route('/api/notes/<int:doc_id>/read', methods=['POST'])
 @require_login
