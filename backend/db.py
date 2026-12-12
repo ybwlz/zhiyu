@@ -345,6 +345,12 @@ def init_db():
             cur.execute("ALTER TABLE plans ADD COLUMN remind_time DATETIME NULL")
         except Exception:
             pass
+        # AI 计划复习安排（2026-12-12）：按掌握度排的重读/重做随计划
+        # 落库，计划页能看回来；空=没排。已存在的 plans 补列，幂等。
+        try:
+            cur.execute("ALTER TABLE plans ADD COLUMN review_note TEXT NULL")
+        except Exception:
+            pass
         cur.execute("""
             CREATE TABLE IF NOT EXISTS focus_sessions (
                 id BIGINT PRIMARY KEY AUTO_INCREMENT,
