@@ -387,7 +387,7 @@ def _format_user_memory(mem):
         if k in mem and _val(mem[k]):
             lines.append(f"{k}：{_val(mem[k])}")
     for k, v in mem.items():
-        if k not in order and _val(v):
+        if k not in order and not k.startswith('_') and _val(v):
             lines.append(f"{k}：{_val(v)}")
     return '\n'.join(lines).strip()[:2000]
 
@@ -2172,10 +2172,13 @@ def ai_chat(user=None):
     # 导入失败 / 表不存在 / 读取异常都当记忆为空，不影响对话。
     memory_txt = ''
     try:
-        from ai_memory import get_user_memory
+        from ai_memory import get_user_memory, confirmed_memory_text
         _mconn = get_conn()
         try:
-            memory_txt = _format_user_memory(get_user_memory(_mconn, user['id']))
+            # 手动 JSON + 自动抽取已确认条目；待确认/拒绝的一概不注入
+            parts = [_format_user_memory(get_user_memory(_mconn, user['id'])),
+                     confirmed_memory_text(_mconn, user['id'])]
+            memory_txt = '\n'.join(x for x in parts if x)[:2000]
         finally:
             _mconn.close()
     except Exception:
@@ -2494,6 +2497,11 @@ def ai_chat(user=None):
             finally:
                 if charge:
                     mark_used()
+                    try:
+                        from ai_memory import schedule_extraction
+                        schedule_extraction(user['id'], question, answer_buf)
+                    except Exception:
+                        pass
                 log_ai_chat(user, page, q_note_id, question, system, answer_buf, reasoning_buf, tool_names, changed, err_txt, delta_count, int((time.time() - t0) * 1000))
         return Response(sse_gen(), mimetype='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
@@ -2583,6 +2591,11 @@ def ai_chat(user=None):
     # 计数（自带密钥不扣平台额度，mark_used 内已判）
     mark_used()
     answer = re.sub(r'\\+([a-zA-Z])', r'\\\1', answer)  # \\sin -> \sin
+    try:
+        from ai_memory import schedule_extraction
+        schedule_extraction(user['id'], question, answer)
+    except Exception:
+        pass
     log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
     return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'question_drafts': question_drafts, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
 

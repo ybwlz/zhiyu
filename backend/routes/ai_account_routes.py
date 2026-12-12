@@ -11,7 +11,9 @@ from db import get_conn
 from resource_sync import sync_doc
 from resource_write import use_resources_write, insert_resource
 from auth import require_login
-from ai_memory import get_user_memory, save_user_memory
+from ai_memory import (get_user_memory, save_user_memory, list_items,
+                       auto_extract_enabled, set_auto_extract, add_item,
+                       confirm_item, reject_item, delete_item, is_sensitive)
 from utils import gen_public_id, make_slug, ensure_unique_slug
 
 bp = Blueprint('ai_account', __name__)
@@ -59,11 +61,106 @@ def post_memory(user=None):
         return jsonify({'error': '记忆需为 JSON 对象'}), 400
     conn = get_conn()
     try:
+        if '_auto_extract' not in memory:
+            memory['_auto_extract'] = auto_extract_enabled(conn, user['id'])
         save_user_memory(conn, user['id'], memory)
         conn.commit()
     finally:
         conn.close()
     return jsonify({'ok': True, 'memory': memory})
+
+
+# ═══════════════ 自动抽取条目（待确认/已确认） ═══════════════
+
+@bp.route('/api/ai/memory/items', methods=['GET'])
+@require_login
+def get_memory_items(user=None):
+    conn = get_conn()
+    try:
+        data = list_items(conn, user['id'])
+        data['auto_extract'] = auto_extract_enabled(conn, user['id'])
+    finally:
+        conn.close()
+    return jsonify(data)
+
+
+@bp.route('/api/ai/memory/settings', methods=['PUT'])
+@require_login
+def put_memory_settings(user=None):
+    data = request.get_json(silent=True) or {}
+    if 'auto_extract' not in data:
+        return jsonify({'error': '缺少 auto_extract'}), 400
+    conn = get_conn()
+    try:
+        set_auto_extract(conn, user['id'], bool(data['auto_extract']))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'ok': True, 'auto_extract': bool(data['auto_extract'])})
+
+
+@bp.route('/api/ai/memory/items', methods=['POST'])
+@require_login
+def post_memory_item(user=None):
+    """手动加一条：直接已确认。敏感类拦下。"""
+    data = request.get_json(silent=True) or {}
+    content = str(data.get('content') or '').strip()
+    if not content:
+        return jsonify({'error': '请写下要记住的内容'}), 400
+    if is_sensitive(content):
+        return jsonify({'error': '这类敏感信息不能存进 AI 记忆'}), 400
+    conn = get_conn()
+    try:
+        new_id = add_item(conn, user['id'], content, data.get('category') or 'fact',
+                          data.get('key') or '', source='手动添加', status='confirmed')
+        conn.commit()
+    finally:
+        conn.close()
+    if not new_id:
+        return jsonify({'error': '这条已经记过了'}), 400
+    return jsonify({'ok': True, 'id': new_id})
+
+
+@bp.route('/api/ai/memory/items/<int:item_id>/confirm', methods=['POST'])
+@require_login
+def confirm_memory_item(item_id, user=None):
+    conn = get_conn()
+    try:
+        ok = confirm_item(conn, user['id'], item_id)
+        conn.commit()
+    finally:
+        conn.close()
+    if not ok:
+        return jsonify({'error': '没找到这条记忆'}), 404
+    return jsonify({'ok': True})
+
+
+@bp.route('/api/ai/memory/items/<int:item_id>/reject', methods=['POST'])
+@require_login
+def reject_memory_item(item_id, user=None):
+    conn = get_conn()
+    try:
+        ok = reject_item(conn, user['id'], item_id)
+        conn.commit()
+    finally:
+        conn.close()
+    if not ok:
+        return jsonify({'error': '没找到这条记忆'}), 404
+    return jsonify({'ok': True})
+
+
+@bp.route('/api/ai/memory/items/<int:item_id>', methods=['DELETE'])
+@require_login
+def delete_memory_item(item_id, user=None):
+    conn = get_conn()
+    try:
+        ok = delete_item(conn, user['id'], item_id)
+        conn.commit()
+    finally:
+        conn.close()
+    if not ok:
+        return jsonify({'error': '没找到这条记忆'}), 404
+    return jsonify({'ok': True})
 
 
 # ═══════════════ 历史会话 ═══════════════
