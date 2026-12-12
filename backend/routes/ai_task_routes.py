@@ -5,6 +5,12 @@ POST /api/ai/tasks 建任务（pending），进程内守护线程轮询执行：
 - kind='summary'：读笔记正文 → 复用 ai_routes._call_deepseek_text 调模型
   （与全站 AI 同一调用路径与 key，不新引配置）→ 产物存 ai_artifacts
   （绑定 source_version），任务标 done 并回填 result_ref；
+- kind='paper_note'（AI 流水线第一片，2026-12-12）：input_ref 是
+  {resource_id, version}（纸 doc）→ 逐页取字（文字层/OCR 缓存/现
+  识别，见 paper_routes.collect_paper_text）→ 调模型整理成结构化
+  Markdown → 落 note_drafts 草稿箱（原纸不动），result_ref=
+  'draft:<id>'；只认纸的作者本人，没字/页太多/AI 失败标 failed
+  明说，不建空草稿；
 - kind='grade'（题库第九片 AI 判题，2026-12-10）：input_ref 是
   {attempt_id, question_id}（不是笔记 resource_id）→ 读题干+参考答案+
   学生作答调模型，给分 0-100 + 评语 → 结果写回 question_attempts
@@ -34,6 +40,8 @@ from utils import can_view_doc
 from config import DEEPSEEK_RESPONSES_MODEL
 from routes.ai_routes import _call_deepseek_text
 from routes.question_routes import MASTERY_STEP, _next_due
+from routes.paper_routes import (DIRECT_EXT, CONVERTIBLE_EXT,
+                                 collect_paper_text, paper_attachment_ext)
 
 bp = Blueprint('ai_tasks', __name__)
 
@@ -49,6 +57,18 @@ MAX_COMMENT_CHARS = 500  # 评语写库时截断
 SUMMARY_SYSTEM = ('你是知屿的学习助手。把用户给的笔记内容总结成简洁、结构化的中文摘要：'
                   '先用一句话概括主题，再列 3-6 条要点（每条一行，以「- 」开头）。'
                   '只输出摘要本身，不要寒暄、不要复述原文大段文字。')
+
+# 纸→AI 笔记：输入字符上限（50 页讲义量级）；超了明说拆分，
+# 不静默截断后假装整份整理完。分段流水线是下一片。
+MAX_PAPER_NOTE_CHARS = 60000
+
+PAPER_NOTE_SYSTEM = (
+    '你是知屿的学习助手。用户给你一份纸质资料/PDF 逐页识别出的文字'
+    '（每页以【第N页】开头，识别可能有错字）。把它整理成一篇结构化'
+    '中文笔记：用 Markdown 二级标题分节、要点用列表、公式/定义/例题'
+    '保留原样，明显识别错字按上下文订正；不要编造原文没有的内容，'
+    '读不通的地方如实保留并标注（原文不清）；不要寒暄、不要复述'
+    '任务说明，只输出笔记正文本身，不要用代码块包裹全文。')
 
 GRADE_SYSTEM = ('你是「知屿」题库的判题助手。根据题干、参考答案和学生的作答打分，'
                 '只输出一个 JSON 对象，不要输出任何其他文字，不要用 Markdown 代码块包裹。'
@@ -170,6 +190,48 @@ def _create_grade_task(user, data):
     return _ok({'task_id': 't_%d' % task_id, 'status': 'pending'})
 
 
+def _create_paper_note_task(user, data):
+    """建纸→AI 笔记任务：只认纸的作者本人（别人的纸按不存在，
+    防枚举）；普通笔记（无导入原文件）400 not_paper；未完的同纸
+    任务直接返回（幂等，不重复烧模型）。"""
+    try:
+        resource_id = int(data.get('resource_id'))
+    except (TypeError, ValueError):
+        return _err('validation_error', 'resource_id 必填且必须是整数', 400)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, user_id, version, attachment FROM docs "
+                        "WHERE id=%s", (resource_id,))
+            doc = cur.fetchone()
+            if not doc or doc['user_id'] != user['id']:
+                return _err('not_found', '纸不存在', 404)
+            ext = paper_attachment_ext(doc)
+            if ext not in DIRECT_EXT and ext not in CONVERTIBLE_EXT:
+                return _err('not_paper', '这不是一份纸，没法这样整理', 400)
+            cur.execute("""SELECT id, status FROM ai_tasks
+                           WHERE user_id=%s AND kind='paper_note'
+                           AND input_ref LIKE %s
+                           AND status IN ('pending', 'running')
+                           ORDER BY id DESC LIMIT 1""",
+                        (user['id'],
+                         '%%"resource_id": %d,%%' % resource_id))
+            existing = cur.fetchone()
+            if existing:
+                return _ok({'task_id': 't_%d' % existing['id'],
+                            'status': existing['status']})
+            input_ref = json.dumps({'resource_id': resource_id,
+                                    'version': doc.get('version')})
+            cur.execute("""INSERT INTO ai_tasks (user_id, kind, input_ref, status, created_at)
+                           VALUES (%s, 'paper_note', %s, 'pending', NOW())""",
+                        (user['id'], input_ref))
+            task_id = cur.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok({'task_id': 't_%d' % task_id, 'status': 'pending'})
+
+
 @bp.route('/api/ai/tasks', methods=['POST'])
 def ai_task_create():
     user, err = _auth_user()
@@ -181,6 +243,8 @@ def ai_task_create():
         return _err('validation_error', 'kind 必填且不超过 32 字符', 400)
     if kind == 'grade':
         return _create_grade_task(user, data)
+    if kind == 'paper_note':
+        return _create_paper_note_task(user, data)
     try:
         resource_id = int(data.get('resource_id'))
     except (TypeError, ValueError):
@@ -260,6 +324,22 @@ def ai_task_get(task_id):
                                 result = json.loads(art['payload'])
                             except Exception:
                                 result = art['payload']
+                    except (TypeError, ValueError):
+                        result = None
+                elif ref.startswith('draft:'):
+                    # 纸→AI 笔记结果：草稿 id/标题 + 原纸 id（回溯）
+                    try:
+                        did = int(ref.split(':', 1)[1])
+                        cur.execute("SELECT id, title FROM note_drafts "
+                                    "WHERE id=%s AND user_id=%s",
+                                    (did, task['user_id']))
+                        draft = cur.fetchone()
+                        if draft:
+                            result = {
+                                'draft_id': draft['id'],
+                                'draft_title': draft['title'] or '',
+                                'source_doc_id': resource_id,
+                            }
                     except (TypeError, ValueError):
                         result = None
                 elif ref.startswith('attempt:'):
@@ -352,6 +432,79 @@ def _run_summary(task):
             cur.execute("""UPDATE ai_tasks SET status='done', result_ref=%s, model=%s, finished_at=NOW()
                            WHERE id=%s""",
                         ('ai_artifacts:%d' % artifact_id, DEEPSEEK_RESPONSES_MODEL, task['id']))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _run_paper_note(task):
+    """执行 paper_note：逐页取字 → 模型整理 → 落草稿箱。
+
+    原纸全程不动；失败（没字/页太多/太长/识别或模型失败）一律
+    failed + 机器码/原文，不建空草稿。草稿正文尾注来源（原纸名+
+    页数+取字来源），用户能回溯核对。"""
+    resource_id, _version = _parse_input_ref(task.get('input_ref'))
+    if resource_id is None:
+        _fail_task(task['id'], 'bad_input_ref')
+        return
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, user_id, title, attachment FROM docs "
+                        "WHERE id=%s", (resource_id,))
+            doc = cur.fetchone()
+    finally:
+        conn.close()
+    if not doc or doc['user_id'] != task['user_id']:
+        _fail_task(task['id'], 'resource_not_found')
+        return
+    pages, err_code, total = collect_paper_text(doc)
+    if err_code:
+        _fail_task(task['id'], err_code)
+        return
+    if not pages:
+        _fail_task(task['id'], 'no_text_found')
+        return
+    body = '\n\n'.join('【第%d页】\n%s' % (pg['page'], pg['text'])
+                         for pg in pages)
+    if len(body) > MAX_PAPER_NOTE_CHARS:
+        _fail_task(task['id'], 'too_much_text')
+        return
+    title = (doc.get('title') or '纸').strip() or '纸'
+    user_msg = '资料名：《%s》（共 %d 页）\n\n%s' % (title, total, body)
+    text, err = _call_deepseek_text(PAPER_NOTE_SYSTEM, user_msg,
+                                    temperature=0.3, timeout=300,
+                                    user_id=task.get('user_id'))
+    text = (text or '').strip()
+    if err or not text:
+        _fail_task(task['id'], err or 'empty_result')
+        return
+    if text.startswith('```') and text.endswith('```'):
+        text = text.strip('`').strip()
+        if text.startswith('markdown'):
+            text = text[len('markdown'):].strip()
+    embedded = sum(1 for pg in pages if pg['source'] == 'embedded')
+    ocr = len(pages) - embedded
+    source_note = []
+    if embedded:
+        source_note.append('文字层 %d 页' % embedded)
+    if ocr:
+        source_note.append('识别 %d 页' % ocr)
+    content = (text + '\n\n---\n\n> 由《%s》AI 整理成草稿，原纸还在'
+               '书房里没动（共 %d 页，%s）。核对无误后点「完成」转正。'
+               % (title, total, '、'.join(source_note) or '无文字页'))
+    draft_title = ('%s · AI整理' % title)[:255]
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""INSERT INTO note_drafts (user_id, title, content, type)
+                           VALUES (%s, %s, %s, '笔记')""",
+                        (task['user_id'], draft_title, content))
+            draft_id = cur.lastrowid
+            cur.execute("""UPDATE ai_tasks SET status='done', result_ref=%s, model=%s,
+                           finished_at=NOW() WHERE id=%s""",
+                        ('draft:%d' % draft_id, DEEPSEEK_RESPONSES_MODEL,
+                         task['id']))
         conn.commit()
     finally:
         conn.close()
@@ -492,6 +645,8 @@ def _run_task(task_id):
             _run_summary(task)
         elif task['kind'] == 'grade':
             _run_grade(task)
+        elif task['kind'] == 'paper_note':
+            _run_paper_note(task)
         else:
             _fail_task(task_id, 'unsupported_kind')
     except Exception as e:

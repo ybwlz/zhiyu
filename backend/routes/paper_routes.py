@@ -830,3 +830,78 @@ def paper_page_text(doc_id, page, user=None):
     if err_code:
         return _err('read_failed', '原文件读不出来', 500)
     return _ok(data)
+
+
+# ── 整份纸取字（AI 流水线第一片：纸/PDF → AI 整理成笔记草稿）──
+# 执行器线程里没有请求上下文，不能走 _prepare_pdf（可见性靠请求
+# 登录态）；调用方（ai_task_routes）先核作者归属，这里只做文件侧：
+# attachment 形状/格式/原文件存在 + 逐页取字。取字顺序与单页端点
+# 同口径：内嵌文字层 → OCR 缓存（用户校对过的优先）→ 现跑 OCR
+# 并落缓存。空白页跳过（不算失败）；整份没字由调用方判失败。
+
+MAX_PAPER_AI_PAGES = 50  # 一次 AI 整理页数上限，超了明说不静默截断
+
+
+def paper_attachment_ext(doc):
+    """纸的原文件扩展名（小写）；不是导入原文件形状回 ''。"""
+    att = ((doc or {}).get('attachment') or '').strip()
+    if not att.startswith('imports/') or '.' not in att:
+        return ''
+    return att.rsplit('.', 1)[-1].lower()
+
+
+def collect_paper_text(doc, max_pages=MAX_PAPER_AI_PAGES):
+    """整份纸逐页取字。返回 (pages, 错误码, 总页数)：pages 是
+    [{page, text, source}]（只含取到字的页，source 为
+    embedded/ocr_cache/ocr）；错误码 not_paper/unsupported/
+    no_source_file/convert_failed/read_failed/too_many_pages/
+    ocr_unavailable/ocr_failed，失败时 pages=None。"""
+    att = ((doc or {}).get('attachment') or '').strip()
+    ext = paper_attachment_ext(doc)
+    if not ext:
+        return None, 'not_paper', 0
+    if ext in NO_PREVIEW_EXT:
+        return None, 'not_paper', 0
+    if ext not in DIRECT_EXT and ext not in CONVERTIBLE_EXT:
+        return None, 'unsupported', 0
+    src_path = os.path.join(UPLOAD_FOLDER, 'imports',
+                            os.path.basename(att))
+    if not os.path.isfile(src_path):
+        return None, 'no_source_file', 0
+    pdf_path, conv_err = _ensure_pdf(doc.get('id'), ext, src_path)
+    if conv_err:
+        return None, 'convert_failed', 0
+    sizes = _page_sizes(pdf_path)
+    if sizes is None:
+        return None, 'read_failed', 0
+    total = len(sizes)
+    if total > max_pages:
+        return None, 'too_many_pages', total
+    pages = []
+    for page in range(1, total + 1):
+        data, err_code = _extract_page_text(pdf_path, page)
+        if err_code:
+            return None, 'read_failed', total
+        text = (data.get('text') or '').strip()
+        if text:
+            pages.append({'page': page, 'text': text, 'source': 'embedded'})
+            continue
+        row = _load_ocr_row(doc['id'], page)
+        if row is not None:
+            cached = (_ocr_row_to_data(row).get('text') or '').strip()
+            if cached:
+                pages.append({'page': page, 'text': cached,
+                              'source': 'ocr_cache'})
+                continue
+        img_path, placement = _ensure_page_ocr_image(pdf_path, page)
+        if not img_path:
+            continue  # 这一页取不到图：跳过，整份没字时调用方明说
+        result, ocr_err = _run_tesseract(img_path)
+        if ocr_err:
+            return None, ocr_err, total
+        result = _remap_boxes_to_page(result, placement)
+        _save_ocr_row(doc['id'], page, result['text'], result['lines'])
+        text = (result.get('text') or '').strip()
+        if text:
+            pages.append({'page': page, 'text': text, 'source': 'ocr'})
+    return pages, None, total
