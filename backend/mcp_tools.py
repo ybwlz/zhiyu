@@ -389,7 +389,8 @@ def _publish_note(user, args):
             cur.execute("SELECT * FROM note_drafts WHERE id=%s AND user_id=%s",
                         (draft_id, user['id']))
             row = cur.fetchone()
-            if not row:
+            if not row or (_folder_scope(user)
+                           and row.get('folder_id') not in _folder_scope(user)):
                 return {'error': 'not_found'}
             title = (row['title'] or '').strip()
             content = row['content'] or ''
@@ -490,12 +491,21 @@ def _list_series(user, args):
             series = cur.fetchall()
             for s in series:
                 cur.execute(
-                    "SELECT i.doc_id, i.sort_order, d.title FROM note_series_items i "
+                    "SELECT i.doc_id, i.sort_order, d.title, d.folder_id, d.user_id "
+                    "FROM note_series_items i "
                     "LEFT JOIN docs d ON d.id = i.doc_id "
                     "WHERE i.series_id=%s ORDER BY i.sort_order ASC, i.id ASC LIMIT 200",
                     (s['id'],))
-                s['chapters'] = cur.fetchall()
-                s['chapter_count'] = len(s['chapters'])
+                chapters = cur.fetchall()
+                if _folder_scope(user):
+                    chapters = [c for c in chapters
+                                if c.get('user_id') == user['id']
+                                and c.get('folder_id') in _folder_scope(user)]
+                for c in chapters:
+                    c.pop('folder_id', None)
+                    c.pop('user_id', None)
+                s['chapters'] = chapters
+                s['chapter_count'] = len(chapters)
     finally:
         conn.close()
     return {'notice': NOTICE, 'series': series}
@@ -516,15 +526,20 @@ def _get_daily_digest(user, args):
             review_due = cur.fetchone()['c']
             if use_resources():
                 cur.execute(
-                    "SELECT r.id, r.title, CAST(r.updated_at AS CHAR) AS updated_at "
+                    "SELECT r.id, r.title, r.folder_id, CAST(r.updated_at AS CHAR) AS updated_at "
                     "FROM resources r WHERE r.user_id=%s AND r.deleted_at IS NULL "
                     "ORDER BY r.updated_at DESC LIMIT 5", (user['id'],))
             else:
                 cur.execute(
-                    "SELECT id, title, CAST(updated_at AS CHAR) AS updated_at "
+                    "SELECT id, title, folder_id, CAST(updated_at AS CHAR) AS updated_at "
                     "FROM docs WHERE user_id=%s ORDER BY updated_at DESC LIMIT 5",
                     (user['id'],))
             recent = cur.fetchall()
+            if _folder_scope(user):
+                recent = [r for r in recent
+                          if r.get('folder_id') in _folder_scope(user)]
+            for r in recent:
+                r.pop('folder_id', None)
             cur.execute(
                 "SELECT CAST(qdate AS CHAR) AS qdate, title FROM daily_questions "
                 "WHERE qdate <= CURDATE() ORDER BY qdate DESC LIMIT 1")
@@ -729,20 +744,25 @@ def _list_pending_edits(user, args):
         with conn.cursor() as cur:
             if use_resources():
                 cur.execute(
-                    "SELECT d.doc_id, r.title, CAST(d.updated_at AS CHAR) "
+                    "SELECT d.doc_id, r.title, r.folder_id, CAST(d.updated_at AS CHAR) "
                     "AS updated_at FROM doc_drafts d JOIN resources r "
                     "ON r.id=d.doc_id WHERE r.user_id=%s "
                     "AND r.deleted_at IS NULL ORDER BY d.updated_at DESC "
                     "LIMIT 50", (user['id'],))
             else:
                 cur.execute(
-                    "SELECT d.doc_id, doc.title, CAST(d.updated_at AS CHAR) "
+                    "SELECT d.doc_id, doc.title, doc.folder_id, CAST(d.updated_at AS CHAR) "
                     "AS updated_at FROM doc_drafts d JOIN docs doc "
                     "ON doc.id=d.doc_id WHERE doc.user_id=%s "
                     "ORDER BY d.updated_at DESC LIMIT 50", (user['id'],))
             rows = cur.fetchall()
     finally:
         conn.close()
+    if _folder_scope(user):
+        rows = [r for r in rows
+                if r.get('folder_id') in _folder_scope(user)]
+    for r in rows:
+        r.pop('folder_id', None)
     return {'pending_edits': rows, 'count': len(rows)}
 
 
@@ -827,11 +847,15 @@ def _create_questions(user, args):
                     return {'error': 'source_note_id 非法'}
                 table = 'resources' if use_resources() else 'docs'
                 extra = ' AND deleted_at IS NULL' if table == 'resources' else ''
-                cur.execute(f"SELECT id, user_id, visibility FROM {table} "
+                cur.execute(f"SELECT id, user_id, visibility, folder_id FROM {table} "
                             f"WHERE id=%s{extra}", (note_id,))
                 note = cur.fetchone()
                 if not note or (note['user_id'] != user['id']
                                 and note['visibility'] != 'public'):
+                    return {'error': 'not_found'}
+                if _folder_scope(user) and not (
+                        note['user_id'] == user['id']
+                        and note.get('folder_id') in _folder_scope(user)):
                     return {'error': 'not_found'}
             for i, q in enumerate(items):
                 if not isinstance(q, dict):
@@ -1026,7 +1050,10 @@ def _create_flashcards(user, args):
                     note_id = int(note_id)
                 except (TypeError, ValueError):
                     return {'error': 'source_note_id 非法'}
-                if not _own_doc(cur, note_id, user['id']):
+                doc = _own_doc(cur, note_id, user['id'])
+                if not doc or (_folder_scope(user)
+                               and doc.get('folder_id')
+                               not in _folder_scope(user)):
                     return {'error': 'not_found'}
             for c in items:
                 if not isinstance(c, dict):
@@ -1112,6 +1139,11 @@ def _list_plans(user, args):
                 "THEN 1 ELSE 2 END, created_at DESC LIMIT 50",
                 (user['id'],))
             rows = cur.fetchall()
+            if _folder_scope(user):
+                for r in rows:
+                    if r.get('doc_id') and not _doc_folder_ok(
+                            cur, user, r['doc_id']):
+                        r['doc_id'] = None
     finally:
         conn.close()
     return {'plans': rows, 'count': len(rows)}
@@ -1145,7 +1177,10 @@ def _create_plan(user, args):
                     doc_id = int(doc_id)
                 except (TypeError, ValueError):
                     return {'error': 'doc_id 非法'}
-                if not _own_doc(cur, doc_id, user['id']):
+                doc = _own_doc(cur, doc_id, user['id'])
+                if not doc or (_folder_scope(user)
+                               and doc.get('folder_id')
+                               not in _folder_scope(user)):
                     return {'error': 'not_found'}
             cur.execute(
                 "INSERT INTO plans (user_id, title, doc_id, target_type, "
@@ -1289,7 +1324,7 @@ def _add_to_series(user, args):
                         (series_id, user['id']))
             if not cur.fetchone():
                 return {'error': 'not_found'}
-            if not _own_doc(cur, doc_id, user['id']):
+            if not _doc_folder_ok(cur, user, doc_id):
                 return {'error': 'not_found'}
             cur.execute("SELECT COALESCE(MAX(sort_order),-1)+1 AS nxt "
                         "FROM note_series_items WHERE series_id=%s",
@@ -1329,6 +1364,9 @@ def _reorder_series(user, args):
             cur.execute("SELECT doc_id FROM note_series_items "
                         "WHERE series_id=%s", (series_id,))
             existing = {r['doc_id'] for r in cur.fetchall()}
+            if _folder_scope(user) and any(
+                    not _doc_folder_ok(cur, user, d) for d in existing):
+                return {'error': 'not_found'}
             if set(doc_ids) != existing:
                 return {'error': 'doc_ids 须与合集现有章节完全一致'
                                  '（只调顺序，不增删）'}
@@ -1349,14 +1387,14 @@ def _list_favorites(user, args):
         with conn.cursor() as cur:
             if use_resources():
                 cur.execute(
-                    "SELECT f.doc_id, r.title, r.visibility, "
+                    "SELECT f.doc_id, r.title, r.visibility, r.folder_id, r.user_id, "
                     "CAST(f.created_at AS CHAR) AS favorited_at "
                     "FROM note_favorites f JOIN resources r ON r.id=f.doc_id "
                     "WHERE f.user_id=%s AND r.deleted_at IS NULL "
                     "ORDER BY f.created_at DESC LIMIT 50", (user['id'],))
             else:
                 cur.execute(
-                    "SELECT f.doc_id, d.title, d.visibility, "
+                    "SELECT f.doc_id, d.title, d.visibility, d.folder_id, d.user_id, "
                     "CAST(f.created_at AS CHAR) AS favorited_at "
                     "FROM note_favorites f JOIN docs d ON d.id=f.doc_id "
                     "WHERE f.user_id=%s ORDER BY f.created_at DESC LIMIT 50",
@@ -1364,6 +1402,12 @@ def _list_favorites(user, args):
             rows = cur.fetchall()
     finally:
         conn.close()
+    if _folder_scope(user):
+        rows = [r for r in rows if r.get('user_id') == user['id']
+                and r.get('folder_id') in _folder_scope(user)]
+    for r in rows:
+        r.pop('folder_id', None)
+        r.pop('user_id', None)
     return {'notice': NOTICE, 'favorites': rows, 'count': len(rows)}
 
 
@@ -1378,11 +1422,15 @@ def _favorite_note(user, args):
         with conn.cursor() as cur:
             table = 'resources' if use_resources() else 'docs'
             extra = ' AND deleted_at IS NULL' if table == 'resources' else ''
-            cur.execute(f"SELECT id, user_id, visibility FROM {table} "
+            cur.execute(f"SELECT id, user_id, visibility, folder_id FROM {table} "
                         f"WHERE id=%s{extra}", (doc_id,))
             doc = cur.fetchone()
             if not doc or (doc['user_id'] != user['id']
                            and doc['visibility'] != 'public'):
+                return {'error': 'not_found'}
+            if _folder_scope(user) and not (
+                    doc['user_id'] == user['id']
+                    and doc.get('folder_id') in _folder_scope(user)):
                 return {'error': 'not_found'}
             if favorite:
                 cur.execute("INSERT IGNORE INTO note_favorites "
