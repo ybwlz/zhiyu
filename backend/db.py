@@ -977,6 +977,9 @@ def init_db():
         for col, ddl in [
             ("ai_score", "INT NULL"),
             ("ai_comment", "TEXT NULL"),
+            # 考试手写答题（2026-12-12）：笔画 JSON {width,height,strokes}，
+            # 只存不识别，纯手写不参与 AI 判分（明说，不假装判了）。
+            ("ink_answer", "LONGTEXT NULL"),
         ]:
             cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
                         "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='question_attempts' "
@@ -1297,6 +1300,21 @@ def init_db():
             user_id BIGINT PRIMARY KEY,
             memory LONGTEXT NOT NULL,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── AI 记忆自动抽取条目：pending 待确认不注入，confirmed 才注入聊天；
+        #   rejected/superseded 不注入。开关存 user_ai_memory JSON 的 _auto_extract。
+        cur.execute("""CREATE TABLE IF NOT EXISTS ai_memory_items (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            content VARCHAR(200) NOT NULL,
+            category VARCHAR(16) NOT NULL DEFAULT 'fact',
+            mem_key VARCHAR(64) NOT NULL DEFAULT '',
+            status VARCHAR(16) NOT NULL DEFAULT 'pending',
+            source VARCHAR(300) NOT NULL DEFAULT '',
+            conflict_with BIGINT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_ai_mem_user_status (user_id, status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── AI 历史会话（第 6 项，后端）：服务端存会话 + 消息，
         #   替代前端 localStorage（zhiyu_ai_sessions_v1），各端互通。
