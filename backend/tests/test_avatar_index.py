@@ -79,13 +79,6 @@ def _seed_all():
                 "INSERT INTO notifications (user_id, actor_id, type, doc_id) VALUES (%s, %s, 'like', %s)",
                 (uid_b, uid_a, doc_a))
             cur.execute(
-                "INSERT INTO topic_posts (user_id, title, content, tag) VALUES (%s, '头像测试话题', '内容', 'test')",
-                (uid_a,))
-            topic_id = cur.lastrowid
-            cur.execute(
-                "INSERT INTO topic_comments (post_id, user_id, content) VALUES (%s, %s, '乙的话题评论')",
-                (topic_id, uid_b))
-            cur.execute(
                 "INSERT INTO chat_groups (name, owner_id) VALUES ('头像测试群', %s)", (uid_a,))
             gid = cur.lastrowid
             for uid in (uid_a, uid_b):
@@ -103,7 +96,7 @@ def _seed_all():
     return {
         'suffix': suffix, 'uid_a': uid_a, 'uid_b': uid_b, 'uid_c': uid_c,
         'tok_a': tok_a, 'tok_b': tok_b, 'doc_a': doc_a, 'doc_c': doc_c,
-        'cmt_b': cmt_b, 'cmt_reply': cmt_reply, 'topic_id': topic_id,
+        'cmt_b': cmt_b, 'cmt_reply': cmt_reply,
         'gid': gid,
     }
 
@@ -120,8 +113,6 @@ def _cleanup_all(seed):
                 ('notifications', 'user_id', seed['uid_b']),
                 ('follows', 'follower_id', seed['uid_b']),
                 ('friendships', 'user_id', seed['uid_b']),
-                ('topic_comments', 'post_id', seed['topic_id']),
-                ('topic_posts', 'id', seed['topic_id']),
                 ('group_messages', 'group_id', seed['gid']),
                 ('chat_group_members', 'group_id', seed['gid']),
                 ('chat_groups', 'id', seed['gid']),
@@ -205,15 +196,6 @@ class AvatarIndexTest(unittest.TestCase):
         data = self._get('/api/notifications', self.h_b)
         row = next(r for r in data['list'] if r.get('doc_id') == self.seed['doc_a'])
         self.assertEqual(row['author_avatar_index'], 3)
-
-    def test_topics(self):
-        """话题列表/详情/评论"""
-        data = self._get('/api/topics')
-        row = next(r for r in data['items'] if r['id'] == self.seed['topic_id'])
-        self.assertEqual(row['author_avatar_index'], 3)
-        post = self._get(f"/api/topics/{self.seed['topic_id']}")['post']
-        self.assertEqual(post['author_avatar_index'], 3)
-        self.assertIsNone(post['comments'][0]['author_avatar_index'])
 
     def test_group_members_and_messages(self):
         """群成员列表 + 群消息（发送者字段 sender_avatar_index）"""

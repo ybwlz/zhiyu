@@ -411,17 +411,6 @@ def _check_download_allowed(row, user):
     is_author = user and row.get('user_id') and row['user_id'] == user['id']
     if row.get('downloadable') == 0 and not is_author:
         return jsonify({'error': '作者未开放下载'}), 403
-    if (row.get('preview_only') or (row.get('price') or 0) > 0) and not is_author:
-        conn = get_conn()
-        try:
-            with conn.cursor() as cur:
-                cur.execute("SELECT id FROM purchased_docs WHERE user_id=%s AND doc_id=%s", (user['id'] if user else 0, row['id']))
-                bought = cur.fetchone()
-        finally:
-            conn.close()
-        if not bought:
-            price = row.get('price') or 0
-            return jsonify({'error': f'仅预览，需 {price} 知屿币购买后下载'}), 402
     return None
 
 

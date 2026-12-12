@@ -32,17 +32,4 @@ def fetch_doc_visible(doc_id=None, slug=None, key=None):
         return None, (jsonify({'error': 'not_found'}), 404)
     if not can_view_doc(user, row):
         return None, (jsonify({'error': 'forbidden'}), 403)
-    # 收费仅预览：未购买者只能看前 500 字
-    if row.get('preview_only') and not (user and (user.get('id') == row.get('user_id') or user.get('role') == 'admin')):
-        conn2 = get_conn()
-        try:
-            with conn2.cursor() as cur:
-                cur.execute("SELECT id FROM purchased_docs WHERE user_id=%s AND doc_id=%s", (user['id'] if user else 0, row['id']))
-                bought = cur.fetchone()
-        finally:
-            conn2.close()
-        if not bought:
-            content = row.get('content') or ''
-            row['content'] = content[:500]
-            row['preview'] = True
     return row, None

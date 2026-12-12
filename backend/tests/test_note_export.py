@@ -205,13 +205,12 @@ class NoteExportTest(unittest.TestCase):
         xml = ''.join(z.read(n).decode('utf-8') for n in slides)
         self.assertIn('没有标题的正文一段', xml)
 
-    def test_pptx_preview_only_unpurchased_402(self):
-        """pptx 权限/购买口径与 docx 一致：仅预览未购买 402。"""
+    def test_pptx_former_paywall_now_free(self):
+        """付费文档已下线（2026-12-12）：原收费仅预览笔记他人也能导出。"""
         r = self.client.post(
             '/api/notes/%d/export?format=pptx' % self.seed['doc_pay'],
             headers=self.h_b)
-        self.assertEqual(r.status_code, 402)
-        self.assertIn('需 5 知屿币购买后下载', r.get_json()['error'])
+        self.assertEqual(r.status_code, 200, r.data[:300])
 
     def test_unauthorized_401(self):
         r = self.client.post(
@@ -238,13 +237,12 @@ class NoteExportTest(unittest.TestCase):
         self.assertEqual(r.status_code, 403)
         self.assertEqual(r.get_json()['error'], '作者未开放下载')
 
-    def test_preview_only_unpurchased_402(self):
-        """仅预览收费未购买：402，原话透传。"""
+    def test_former_paywall_now_free(self):
+        """付费文档已下线（2026-12-12）：原收费仅预览笔记他人也能导出。"""
         r = self.client.post(
             '/api/notes/%d/export?format=docx' % self.seed['doc_pay'],
             headers=self.h_b)
-        self.assertEqual(r.status_code, 402)
-        self.assertIn('需 5 知屿币购买后下载', r.get_json()['error'])
+        self.assertEqual(r.status_code, 200, r.data[:300])
 
     def test_author_can_export_own_paywalled(self):
         """作者本人可导出自己的收费仅预览笔记。"""

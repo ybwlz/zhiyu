@@ -6,7 +6,7 @@ doc/ppt/xls）用 LibreOffice headless 一次性转 PDF，缓存到 uploads/prev
 正文，不做原文件预览。
 
 安全：只认 docs.attachment 里 imports/ 下的随机名文件（正则校验，防路径遍历）；
-可见性复用 fetch_doc_visible（can_view_doc）；收费仅预览的笔记未购买者不给原文件。
+可见性复用 fetch_doc_visible（can_view_doc）。
 """
 from flask import Blueprint, request, jsonify, send_file
 import os
@@ -30,30 +30,6 @@ CONVERT_TIMEOUT = 120
 _ATT_RE = re.compile(r'^imports/[0-9a-f]{16}\.[A-Za-z0-9]+$')
 # 全局转码锁：一次只转一个文件（实测单次峰值约 220MB，1.9GB 机器并发转会 OOM）
 _convert_lock = threading.Lock()
-
-
-def _purchased(user_id, doc_id):
-    conn = get_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM purchased_docs WHERE user_id=%s AND doc_id=%s",
-                        (user_id, doc_id))
-            return bool(cur.fetchone())
-    except Exception:
-        return False
-    finally:
-        conn.close()
-
-
-def _check_origin(user, doc):
-    """原文件预览的额外门禁：收费仅预览的笔记，未购买者不给原文件全文。"""
-    if not doc.get('preview_only'):
-        return None
-    if user and (user.get('id') == doc.get('user_id') or user.get('role') == 'admin'):
-        return None
-    if user and _purchased(user['id'], doc['id']):
-        return None
-    return jsonify({'error': 'need_purchase', 'message': '该笔记为收费内容，请先购买再查看原文件'}), 403
 
 
 def _resolve_source(doc):
@@ -135,10 +111,6 @@ def _load_doc(doc_id):
     doc, err = fetch_doc_visible(doc_id=doc_id)
     if err:
         return None, err
-    from auth import get_current_user
-    denied = _check_origin(get_current_user(), doc)
-    if denied:
-        return None, denied
     return doc, None
 
 
