@@ -17,6 +17,7 @@ PATH 上）、未登录 401、不存在 404、私密他人 403、未开放下载
 """
 import os
 import secrets
+import shutil
 import sys
 import unittest
 import unittest.mock
@@ -79,6 +80,13 @@ def _seed_all():
                 "VALUES ('note', '导出空笔记', %s, %s, %s, %s, 'public', 1, 0, 0)",
                 ('exp-doc-empty-' + suffix, secrets.token_hex(8), '', uid_a))
             doc_empty = cur.lastrowid
+            cur.execute(
+                "INSERT INTO docs (type, title, slug, public_id, content, user_id, "
+                "visibility, downloadable, preview_only, price) "
+                "VALUES ('note', '导出无标题笔记', %s, %s, %s, %s, 'public', 1, 0, 0)",
+                ('exp-doc-plain-' + suffix, secrets.token_hex(8),
+                 '没有标题的正文一段。\n\n第二段文字。\n', uid_a))
+            doc_plain = cur.lastrowid
         conn.commit()
     finally:
         conn.close()
@@ -86,7 +94,7 @@ def _seed_all():
         'suffix': suffix, 'uid_a': uid_a, 'uid_b': uid_b,
         'tok_a': tok_a, 'tok_b': tok_b,
         'doc_pub': doc_pub, 'doc_priv': doc_priv, 'doc_nodl': doc_nodl,
-        'doc_pay': doc_pay, 'doc_empty': doc_empty,
+        'doc_pay': doc_pay, 'doc_empty': doc_empty, 'doc_plain': doc_plain,
     }
 
 
@@ -95,7 +103,7 @@ def _cleanup_all(seed):
     try:
         with conn.cursor() as cur:
             for doc_id in (seed['doc_pub'], seed['doc_priv'], seed['doc_nodl'],
-                           seed['doc_pay'], seed['doc_empty']):
+                           seed['doc_pay'], seed['doc_empty'], seed['doc_plain']):
                 cur.execute("DELETE FROM docs WHERE id=%s", (doc_id,))
             for uid in (seed['uid_a'], seed['uid_b']):
                 cur.execute("DELETE FROM tokens WHERE user_id=%s", (uid,))
@@ -157,6 +165,54 @@ class NoteExportTest(unittest.TestCase):
         self.assertIn('.pdf', r.headers.get('Content-Disposition', ''))
         self.assertTrue(r.data[:5] == b'%PDF-', 'pdf 应是 %PDF- 魔数开头')
 
+    @unittest.skipUnless(os.environ.get('PANDOC_BIN') or shutil.which('pandoc'),
+                         'pandoc 不在 PATH 上，跳过真转换')
+    def test_pptx_success_real_conversion(self):
+        """真笔记导出 pptx 成功：pandoc 按标题分 slide，slide 里含正文。"""
+        before = _downloads_count(self.seed['doc_pub'])
+        r = self.client.post(
+            '/api/notes/%d/export?format=pptx' % self.seed['doc_pub'],
+            headers=self.h_a)
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        self.assertIn('application/vnd.openxmlformats-officedocument.'
+                      'presentationml.presentation', r.content_type)
+        self.assertIn('.pptx', r.headers.get('Content-Disposition', ''))
+        self.assertTrue(r.data[:4] == b'PK\x03\x04', 'pptx 应是 zip 魔数开头')
+        import io
+        z = zipfile.ZipFile(io.BytesIO(r.data))
+        slides = [n for n in z.namelist()
+                  if n.startswith('ppt/slides/slide') and n.endswith('.xml')]
+        self.assertTrue(slides, 'pptx 应至少有一页 slide')
+        xml = ''.join(z.read(n).decode('utf-8') for n in slides)
+        self.assertIn('导出测试', xml)
+        self.assertIn('正文第一段', xml)
+        self.assertIn('列表一项', xml)
+        self.assertEqual(_downloads_count(self.seed['doc_pub']), before + 1)
+
+    @unittest.skipUnless(os.environ.get('PANDOC_BIN') or shutil.which('pandoc'),
+                         'pandoc 不在 PATH 上，跳过真转换')
+    def test_pptx_no_heading_still_exports(self):
+        """正文没有标题也能导出 pptx，不许因为没标题分不了片而失败。"""
+        r = self.client.post(
+            '/api/notes/%d/export?format=pptx' % self.seed['doc_plain'],
+            headers=self.h_a)
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        import io
+        z = zipfile.ZipFile(io.BytesIO(r.data))
+        slides = [n for n in z.namelist()
+                  if n.startswith('ppt/slides/slide') and n.endswith('.xml')]
+        self.assertTrue(slides)
+        xml = ''.join(z.read(n).decode('utf-8') for n in slides)
+        self.assertIn('没有标题的正文一段', xml)
+
+    def test_pptx_preview_only_unpurchased_402(self):
+        """pptx 权限/购买口径与 docx 一致：仅预览未购买 402。"""
+        r = self.client.post(
+            '/api/notes/%d/export?format=pptx' % self.seed['doc_pay'],
+            headers=self.h_b)
+        self.assertEqual(r.status_code, 402)
+        self.assertIn('需 5 知屿币购买后下载', r.get_json()['error'])
+
     def test_unauthorized_401(self):
         r = self.client.post(
             '/api/notes/%d/export?format=docx' % self.seed['doc_pub'])
@@ -202,6 +258,8 @@ class NoteExportTest(unittest.TestCase):
             '/api/notes/%d/export?format=txt' % self.seed['doc_pub'],
             headers=self.h_a)
         self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.get_json()['error'],
+                         'format 参数须为 docx、pdf 或 pptx')
 
     def test_missing_format_400(self):
         r = self.client.post(

@@ -18,11 +18,13 @@ from utils import bump_doc_count, grant_points, daily_points, notify
 
 bp = Blueprint('notes', __name__)
 
-# 导出 docx/pdf（对账第 25 步切片 3）：docx 走 pandoc，pdf 走
+# 导出 docx/pdf/pptx（对账第 25 步切片 3）：docx/pptx 走 pandoc 直转
+#（pptx 按 pandoc 默认标题分 slide，无标题也能出文件），pdf 走
 # pandoc→docx→soffice；只做「仅文章」一档，手写块/打印分栏不在本片。
 _EXPORT_FORMATS = {
     'docx': ('application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx'),
     'pdf': ('application/pdf', '.pdf'),
+    'pptx': ('application/vnd.openxmlformats-officedocument.presentationml.presentation', '.pptx'),
 }
 _EXPORT_CONVERT_TIMEOUT = 120
 # 全局转码锁：soffice 单次峰值约 220MB，串行防 1.9GB 生产机并发 OOM
@@ -436,9 +438,10 @@ def _export_filename(title, ext):
 
 
 def _convert_markdown(content, fmt):
-    """Markdown → docx/pdf 字节。返回 (bytes, None) 或 (None, 错误信息)。
-    docx：pandoc 直转；pdf：pandoc→docx→soffice→pdf（soffice 不能直接
-    吃 md，需中间格式）。临时文件用完即清，不落永久文件。"""
+    """Markdown → docx/pdf/pptx 字节。返回 (bytes, None) 或 (None, 错误信息)。
+    docx/pptx：pandoc 直转（pptx 标题分片走 pandoc 默认）；pdf：
+    pandoc→docx→soffice→pdf（soffice 不能直接吃 md，需中间格式）。
+    临时文件用完即清，不落永久文件。"""
     pandoc = os.environ.get('PANDOC_BIN') or shutil.which('pandoc')
     if not pandoc:
         return None, '服务器未安装 pandoc，暂不支持导出'
@@ -447,17 +450,18 @@ def _convert_markdown(content, fmt):
         md_path = os.path.join(tmpdir, 'note.md')
         with open(md_path, 'w', encoding='utf-8') as f:
             f.write(content)
-        docx_path = os.path.join(tmpdir, 'note.docx')
+        pandoc_fmt = 'pptx' if fmt == 'pptx' else 'docx'
+        docx_path = os.path.join(tmpdir, 'note.' + pandoc_fmt)
         try:
             p = subprocess.run(
-                [pandoc, '-f', 'markdown', '-t', 'docx', '-o', docx_path, md_path],
+                [pandoc, '-f', 'markdown', '-t', pandoc_fmt, '-o', docx_path, md_path],
                 capture_output=True, text=True, timeout=_EXPORT_CONVERT_TIMEOUT)
         except subprocess.TimeoutExpired:
             return None, '转换超时，请稍后重试'
         if p.returncode != 0 or not os.path.isfile(docx_path):
             detail = (p.stderr or p.stdout or '').strip()
             return None, '转换失败：' + (detail[-300:] if detail else 'pandoc 未生成文件')
-        if fmt == 'docx':
+        if fmt in ('docx', 'pptx'):
             with open(docx_path, 'rb') as f:
                 return f.read(), None
         soffice = os.environ.get('SOFFICE_BIN') or shutil.which('soffice')
@@ -485,11 +489,12 @@ def _convert_markdown(content, fmt):
 @bp.route('/api/notes/<int:doc_id>/export', methods=['POST'])
 @require_login
 def note_export(doc_id, user=None):
-    """导出 docx/pdf（对账第 25 步切片 3）：权限/购买校验复用 /download；
-    仅文章一档；转换失败原样透传；下载计数只在转换成功后 +1。"""
+    """导出 docx/pdf/pptx（对账第 25 步切片 3）：权限/购买校验复用
+    /download，三种格式同口径；仅文章一档；转换失败原样透传；
+    下载计数只在转换成功后 +1。"""
     fmt = (request.args.get('format') or '').strip().lower()
     if fmt not in _EXPORT_FORMATS:
-        return jsonify({'error': 'format 参数须为 docx 或 pdf'}), 400
+        return jsonify({'error': 'format 参数须为 docx、pdf 或 pptx'}), 400
     row, err = fetch_doc_visible(doc_id=doc_id)
     if err:
         return err
