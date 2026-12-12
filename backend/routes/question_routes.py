@@ -783,6 +783,60 @@ def questions_attempt(qid):
                 'explanation': row.get('explanation')})
 
 
+# ── 掌握度标红（2026-12-12）：阅读页把没掌握的原文句标出来 ──
+
+@bp.route('/api/docs/<int:doc_id>/mastery-marks', methods=['GET'])
+def docs_mastery_marks(doc_id):
+    """这篇笔记里「答过但还没掌握」的原文句清单，供阅读页标红。
+
+    只回本人题目（owner_id=本人）里 source_type='note'、
+    source_id=doc_id、带 source_quote、且本人已作答（有
+    question_mastery 行）但 mastery<1 的；没答过的题不标（还没
+    检验过不等于没掌握），mastery 满 1 的自动消失。同一句原文
+    被多道题引用时合并成一条，取最低 mastery（标得最重的那档，
+    question_id/stem 跟着最低的那道走）。笔记可见性照出题口径
+    （_fetch_note_for_generate：不存在 404、不可见 403）。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _note, nerr = _fetch_note_for_generate(cur, doc_id, user)
+            if nerr:
+                return nerr
+            cur.execute("""SELECT q.id AS question_id, q.stem AS stem,
+                                  q.source_quote AS quote,
+                                  m.mastery AS mastery
+                           FROM questions q
+                           JOIN question_mastery m
+                             ON m.question_id = q.id AND m.user_id = %s
+                           WHERE q.owner_id = %s
+                             AND q.source_type = 'note'
+                             AND q.source_id = %s
+                             AND q.source_quote IS NOT NULL
+                             AND TRIM(q.source_quote) <> ''
+                             AND m.mastery < 1
+                           ORDER BY m.mastery ASC, q.id ASC""",
+                        (user['id'], user['id'], doc_id))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    by_quote = {}
+    for r in rows:
+        quote = (r['quote'] or '').strip()
+        if not quote:
+            continue
+        item = {'question_id': r['question_id'], 'quote': quote,
+                'mastery': float(r['mastery']), 'stem': r['stem']}
+        prev = by_quote.get(quote)
+        if prev is None or item['mastery'] < prev['mastery']:
+            by_quote[quote] = item
+    items = sorted(by_quote.values(),
+                   key=lambda i: (i['mastery'], i['question_id']))
+    return _ok({'items': items})
+
+
 # ── AI 出题：从笔记生成题目草稿（不入库，确认后由客户端逐条 POST /api/questions）──
 
 GENERATE_QTYPES = ('single', 'multiple', 'blank')

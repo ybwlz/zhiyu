@@ -8,7 +8,9 @@
 - ai：用户指定一篇笔记，AI 只抽有明确问答形态的知识点（公式、定义、
   结论、复杂度这类）出草稿卡，**草稿不入库**，用户逐张过目确认后
   才逐条 POST 建卡（与 AI 出题 generate → 确认 → 入库同一条路）；
-- wrong：错题本里把错题转成卡（正面题干要点、背面答案+解析摘要）。
+- wrong：错题本里把错题转成卡（正面题干要点、背面答案+解析摘要）；
+- ink：笔记里的手写块转成卡（2026-12-12，正背面由用户填，可带
+  原文句 quote 回链；同一块手写只转一次）。
 
 卡自带简化 SM-2 排程（字段与 review_schedule 同口径：间隔
 1→3→7…、forgot 回 1 天），到期卡就是「今日闪卡」队列。
@@ -30,7 +32,7 @@ from routes.review_routes import _next_hard_interval
 
 bp = Blueprint('flashcards', __name__)
 
-SOURCES = ('manual', 'ai', 'wrong')
+SOURCES = ('manual', 'ai', 'wrong', 'ink')
 FRONT_MAX = 2000
 BACK_MAX = 10000
 DAILY_LIMIT = 20
@@ -59,6 +61,7 @@ def _card_data(r):
         'source': r['source'],
         'source_note_id': r.get('source_note_id'),
         'source_question_id': r.get('source_question_id'),
+        'source_ink_block': r.get('source_ink_block'),
         'source_quote': r.get('source_quote'),
         'deck': r.get('deck') or '',
         'interval_days': r['interval_days'],
@@ -82,6 +85,7 @@ def _draft_card(front, back, source_quote, note_id):
         'source': 'ai',
         'source_note_id': note_id,
         'source_question_id': None,
+        'source_ink_block': None,
         'source_quote': source_quote,
         'deck': '',
         'interval_days': 1,
@@ -135,7 +139,7 @@ def flashcards_create():
                     % (FRONT_MAX, BACK_MAX), 400)
     source = body.get('source') or 'manual'
     if source not in SOURCES:
-        return _err('validation_error', 'source 只能是 manual/ai/wrong', 400)
+        return _err('validation_error', 'source 只能是 manual/ai/wrong/ink', 400)
     note_id = body.get('source_note_id')
     question_id = body.get('source_question_id')
     deck = _clean_deck(body.get('deck'))
@@ -262,6 +266,99 @@ def flashcards_from_question():
     return _ok({'card': _card_data(row), 'existed': False})
 
 
+# ── 手写转卡 ──────────────────────────────────────────────
+
+@bp.route('/api/flashcards/from-ink', methods=['POST'])
+def flashcards_from_ink():
+    """手写块转闪卡：{note_id, block_id, front, back, quote?}。
+
+    笔记须可见（照出题口径：不存在 404、不可见 403）；墨迹须是
+    本人的——先查新表 ink_strokes（resource_id=note_id），查不到
+    再查旧表 note_inks（note_id），两边都没有一律 404（别人的
+    手写也按不存在处理，不泄露）。front/back 校验同建卡；同一块
+    手写只转一次，重复转返回已有的卡（existed=true）。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    note_id = body.get('note_id')
+    if not isinstance(note_id, int) or isinstance(note_id, bool):
+        return _err('validation_error', 'note_id 必填且必须是整数', 400)
+    block_id = body.get('block_id')
+    if not isinstance(block_id, str) or not block_id.strip() \
+            or len(block_id.strip()) > 128:
+        return _err('validation_error',
+                    'block_id 必填且 ≤ 128 字', 400)
+    block_id = block_id.strip()
+    front = _clean_text(body.get('front'), FRONT_MAX)
+    back = _clean_text(body.get('back'), BACK_MAX)
+    if front is None or back is None:
+        return _err('validation_error',
+                    'front/back 必填且不能为空（front ≤ %d 字、back ≤ %d 字）'
+                    % (FRONT_MAX, BACK_MAX), 400)
+    quote = body.get('quote', body.get('source_quote'))
+    if quote is not None and not isinstance(quote, str):
+        return _err('validation_error', 'quote 必须是字符串', 400)
+    deck = _clean_deck(body.get('deck'))
+    if deck is False:
+        return _err('validation_error', 'deck 分组名 ≤ 60 字', 400)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _note, nerr = _fetch_note_for_generate(cur, note_id, user)
+            if nerr:
+                return nerr
+            cur.execute("""SELECT id FROM ink_strokes
+                           WHERE resource_id=%s AND block_id=%s
+                             AND owner_user_id=%s LIMIT 1""",
+                        (note_id, block_id, user['id']))
+            ink = cur.fetchone()
+            if not ink:
+                cur.execute("""SELECT id FROM note_inks
+                               WHERE note_id=%s AND block_id=%s
+                                 AND user_id=%s LIMIT 1""",
+                            (note_id, block_id, user['id']))
+                ink = cur.fetchone()
+            if not ink:
+                return _err('not_found', '墨迹不存在', 404)
+            cur.execute("""SELECT * FROM flashcards
+                           WHERE user_id=%s AND source_note_id=%s
+                             AND source_ink_block=%s""",
+                        (user['id'], note_id, block_id))
+            existing = cur.fetchone()
+            if existing:
+                return _ok({'card': _card_data(existing), 'existed': True})
+            try:
+                cur.execute("""INSERT INTO flashcards
+                    (user_id, front, back, source, source_note_id,
+                     source_ink_block, source_quote, deck, next_review_at)
+                    VALUES (%s, %s, %s, 'ink', %s, %s, %s, %s, NOW())""",
+                            (user['id'], front, back, note_id, block_id,
+                             quote, deck))
+            except Exception as e:
+                # 并发重复转撞唯一键：回已有卡，与预查去重同口径
+                if 'uq_user_note_ink' not in str(e) \
+                        and 'Duplicate entry' not in str(e):
+                    raise
+                conn.rollback()
+                cur.execute("""SELECT * FROM flashcards
+                               WHERE user_id=%s AND source_note_id=%s
+                                 AND source_ink_block=%s""",
+                            (user['id'], note_id, block_id))
+                existing = cur.fetchone()
+                if existing:
+                    return _ok({'card': _card_data(existing),
+                                'existed': True})
+                raise
+            cid = cur.lastrowid
+        conn.commit()
+        with conn.cursor() as cur:
+            row = _fetch_my_card(cur, cid, user['id'])
+    finally:
+        conn.close()
+    return _ok({'card': _card_data(row), 'existed': False})
+
+
 # ── 卡库与到期队列 ────────────────────────────────────────
 
 @bp.route('/api/flashcards', methods=['GET'])
@@ -276,7 +373,7 @@ def flashcards_list():
         return _err('validation_error', 'page/limit 必须是整数', 400)
     source = request.args.get('source')
     if source is not None and source not in SOURCES:
-        return _err('validation_error', 'source 只能是 manual/ai/wrong', 400)
+        return _err('validation_error', 'source 只能是 manual/ai/wrong/ink', 400)
     deck = request.args.get('deck')
     if deck is not None and len(deck) > 60:
         return _err('validation_error', 'deck 分组名 ≤ 60 字', 400)
