@@ -977,6 +977,9 @@ def init_db():
         for col, ddl in [
             ("ai_score", "INT NULL"),
             ("ai_comment", "TEXT NULL"),
+            # 考试手写答题（2026-12-12）：笔画 JSON {width,height,strokes}，
+            # 只存不识别，纯手写不参与 AI 判分（明说，不假装判了）。
+            ("ink_answer", "LONGTEXT NULL"),
         ]:
             cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
                         "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='question_attempts' "

@@ -796,6 +796,42 @@ def _next_due(mastery, correct, now):
     return now + timedelta(days=days)
 
 
+def _validate_ink_answer(raw):
+    """手写答题笔画校验：{width,height,strokes:[{points:[[x,y,...]],...}]}。
+    返回 (规范化 dict 或 None, 错误文案或 None)。坐标须落在画布内（容 5% 边距），
+    笔画/点数设上限防塞爆；只验形状不识别内容。"""
+    if raw is None:
+        return None, None
+    if not isinstance(raw, dict):
+        return None, 'ink_answer 格式不对'
+    try:
+        w = float(raw.get('width')); h = float(raw.get('height'))
+    except (TypeError, ValueError):
+        return None, 'ink_answer 画布尺寸不对'
+    if not (0 < w <= 4000 and 0 < h <= 4000):
+        return None, 'ink_answer 画布尺寸不对'
+    strokes = raw.get('strokes')
+    if not isinstance(strokes, list) or not strokes or len(strokes) > 2000:
+        return None, 'ink_answer 笔画不对'
+    total = 0
+    for st in strokes:
+        if not isinstance(st, dict) or not isinstance(st.get('points'), list) or not st['points']:
+            return None, 'ink_answer 笔画不对'
+        total += len(st['points'])
+        if total > 30000:
+            return None, 'ink_answer 笔画太多了'
+        for pt in st['points']:
+            if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+                return None, 'ink_answer 笔画不对'
+            try:
+                x = float(pt[0]); y = float(pt[1])
+            except (TypeError, ValueError):
+                return None, 'ink_answer 笔画不对'
+            if not (-0.05 * w <= x <= 1.05 * w and -0.05 * h <= y <= 1.05 * h):
+                return None, 'ink_answer 笔画超出画布'
+    return {'width': w, 'height': h, 'strokes': strokes}, None
+
+
 @bp.route('/api/questions/<int:qid>/attempts', methods=['POST'])
 def questions_attempt(qid):
     """提交作答：客观题自动判分并更新掌握度；主观题只记录（correct=null）。
@@ -809,7 +845,10 @@ def questions_attempt(qid):
     self_rated = body.get('self_rated')
     if self_rated is not None and not isinstance(self_rated, bool):
         return _err('validation_error', 'self_rated 必须是布尔值', 400)
-    if 'given_answer' not in body and self_rated is None:
+    ink, ink_err = _validate_ink_answer(body.get('ink_answer'))
+    if ink_err:
+        return _err('validation_error', ink_err, 400)
+    if 'given_answer' not in body and self_rated is None and ink is None:
         return _err('validation_error', '缺少 given_answer', 400)
     given = body.get('given_answer')
     conn = get_conn()
@@ -818,16 +857,23 @@ def questions_attempt(qid):
             row = _fetch_own(cur, qid, user['id'])
             if not row:
                 return _err('not_found', '题目不存在', 404)
+            if ink is not None and row['qtype'] not in ('essay', 'blank'):
+                return _err('validation_error', '只有简答/填空题能交手写答案', 400)
             if self_rated is not None:
                 correct = self_rated
+            elif ink is not None and not (isinstance(given, str) and given.strip()):
+                # 纯手写：只存笔画，未识别、不判分（correct=null），
+                # 填空也不当答错扣掌握度。
+                correct = None
             else:
                 correct = _grade(row['qtype'], _loads(row.get('answer')), given)
             cur.execute("""INSERT INTO question_attempts
-                (user_id, question_id, given_answer, correct, created_at)
-                VALUES (%s, %s, %s, %s, NOW())""",
+                (user_id, question_id, given_answer, correct, ink_answer, created_at)
+                VALUES (%s, %s, %s, %s, %s, NOW())""",
                 (user['id'], qid,
                  json.dumps(given, ensure_ascii=False) if given is not None else None,
-                 None if correct is None else (1 if correct else 0)))
+                 None if correct is None else (1 if correct else 0),
+                 json.dumps(ink, ensure_ascii=False) if ink is not None else None))
             attempt_id = cur.lastrowid
             cur.execute("SELECT mastery, due_at FROM question_mastery WHERE user_id=%s AND question_id=%s",
                         (user['id'], qid))
@@ -851,11 +897,43 @@ def questions_attempt(qid):
     finally:
         conn.close()
     return _ok({'attempt_id': attempt_id,
+                'has_ink': ink is not None,
                 'correct': correct,
                 'mastery': mastery,
                 'due_at': _unix(due_at),
                 'answer': _loads(row.get('answer')),
                 'explanation': row.get('explanation')})
+
+
+@bp.route('/api/questions/attempts/<int:attempt_id>', methods=['GET'])
+def questions_attempt_get(attempt_id):
+    """回看一次作答（含手写笔画）：只回本人，非本人 404 防枚举。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id, user_id, question_id, given_answer, correct,
+                                  ai_score, ai_comment, ink_answer, created_at
+                           FROM question_attempts WHERE id=%s""", (attempt_id,))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row or row['user_id'] != user['id']:
+        return _err('not_found', '作答不存在', 404)
+    ink = None
+    if row.get('ink_answer'):
+        try:
+            ink = json.loads(row['ink_answer'])
+        except Exception:
+            ink = None
+    return _ok({'attempt_id': row['id'], 'question_id': row['question_id'],
+                'given_answer': _loads(row.get('given_answer')),
+                'correct': None if row['correct'] is None else bool(row['correct']),
+                'ai_score': row.get('ai_score'), 'ai_comment': row.get('ai_comment'),
+                'ink_answer': ink, 'has_ink': ink is not None,
+                'created_at': _unix(row.get('created_at'))})
 
 
 # ── 掌握度标红（2026-12-12）：阅读页把没掌握的原文句标出来 ──

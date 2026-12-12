@@ -128,7 +128,7 @@ def _create_grade_task(user, data):
         with conn.cursor() as cur:
             cur.execute("""SELECT a.id AS id, a.user_id AS user_id,
                                   a.question_id AS question_id,
-                                  a.given_answer AS given_answer,
+                                  a.given_answer AS given_answer, a.ink_answer AS ink_answer,
                                   a.correct AS correct,
                                   q.qtype AS qtype
                            FROM question_attempts a
@@ -141,6 +141,9 @@ def _create_grade_task(user, data):
             if row['qtype'] != 'essay':
                 return _err('not_essay', '只有简答题需要 AI 判题', 400)
             if _grade_attempt_text(row.get('given_answer')) is None:
+                if row.get('ink_answer'):
+                    # 纯手写只存笔画、未识别，AI 没法判——明说，不假装判了。
+                    return _err('ink_not_graded', '手写答案已保存但未识别，AI 暂不能判分', 400)
                 return _err('empty_answer', '这道简答题还没写答案', 400)
             if row['correct'] is not None:
                 return _err('already_graded', '这道题已经判过分了', 409)
@@ -388,7 +391,7 @@ def _run_grade(task):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT a.user_id AS user_id, a.given_answer AS given_answer,
+            cur.execute("""SELECT a.user_id AS user_id, a.given_answer AS given_answer, a.ink_answer AS ink_answer,
                                   a.correct AS correct,
                                   q.qtype AS qtype, q.stem AS stem, q.answer AS answer
                            FROM question_attempts a
