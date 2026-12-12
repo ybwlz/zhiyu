@@ -912,6 +912,28 @@ def focus_overview(user=None):
             streak += 1
             cursor_day -= timedelta(days=1)
 
+    # 最佳专注时段（30 步第 29 条）：今年已完成会话按开始时刻落进
+    # 12 个两小时段（0–2、2–4、…、22–24），分钟之和与全年总数同源
+    # 对得上；best_hour 是分钟最多的那段（并列取更早的），
+    # 今年还没完成过专注时为 None，前端摆人话空态、不编假时段。
+    by_hour = [{'start_hour': h, 'minutes': 0, 'sessions': 0}
+               for h in range(0, 24, 2)]
+    for r in year_rows:
+        try:
+            hour = int(str(r['started_at'])[11:13])
+        except (ValueError, IndexError):
+            continue
+        slot = by_hour[min(hour, 23) // 2]
+        slot['minutes'] += int(r['actual_min'] or 0)
+        slot['sessions'] += 1
+    best = max(by_hour, key=lambda s: s['minutes'])
+    best_hour = None
+    if best['minutes'] > 0:
+        best_hour = {'start_hour': best['start_hour'],
+                     'end_hour': best['start_hour'] + 2,
+                     'minutes': best['minutes'],
+                     'sessions': best['sessions']}
+
     return jsonify({
         'today': {'minutes': t_min, 'sessions': t_sess, 'by_category': t_cat},
         'week': {'minutes': w_min, 'sessions': w_sess,
@@ -921,6 +943,8 @@ def focus_overview(user=None):
                  'active_days': sum(1 for x in year_days if x['minutes'] > 0),
                  'by_category': y_cat, 'days': year_days},
         'streak': streak,
+        'by_hour': by_hour,
+        'best_hour': best_hour,
     })
 
 

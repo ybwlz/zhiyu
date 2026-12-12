@@ -235,13 +235,14 @@ def _make_store():
 
 def _session(store, started, minutes, category=None, status='done',
              reason=None, plan_id=None, doc_id=None, category_id=None,
-             duration=25):
+             duration=25, hour=8):
     sid = store['next_session_id']
     store['next_session_id'] += 1
     row = {
         'id': sid, 'user_id': 1, 'plan_id': plan_id, 'doc_id': doc_id,
         'duration_min': duration, 'actual_min': minutes, 'status': status,
-        'started_at': started + ' 08:00:00', 'ended_at': started + ' 08:25:00',
+        'started_at': '%s %02d:00:00' % (started, hour),
+        'ended_at': '%s %02d:25:00' % (started, hour),
         'interrupt_reason': reason, 'category_id': category_id,
         'category_name': category,
     }
@@ -474,6 +475,41 @@ class TestFocusOverview(_EndpointBase):
     def test_streak_three(self):
         body = self.client.get('/api/focus/overview').get_json()
         self.assertEqual(body['streak'], 3)
+
+    def test_best_hour_slots_sum_to_year(self):
+        # setUp 的会话全在 8 点开始（放弃的不算、去年的不算）：
+        # 12 个两小时段齐全、分钟之和 == 全年总数，最佳段是 8–10 点。
+        body = self.client.get('/api/focus/overview').get_json()
+        slots = body['by_hour']
+        self.assertEqual([s['start_hour'] for s in slots],
+                         list(range(0, 24, 2)))
+        self.assertEqual(sum(s['minutes'] for s in slots),
+                         body['year']['minutes'])
+        self.assertEqual(body['best_hour']['start_hour'], 8)
+        self.assertEqual(body['best_hour']['end_hour'], 10)
+        self.assertEqual(body['best_hour']['minutes'],
+                         body['year']['minutes'])
+
+
+class TestFocusBestHour(_EndpointBase):
+    def test_evening_wins_and_interrupted_ignored(self):
+        today = str(date.today())
+        _session(self.store, today, 25, hour=8)
+        _session(self.store, today, 25, hour=20)
+        _session(self.store, today, 30, hour=21)
+        # 放弃的晚间会话不许把最佳时段带偏
+        _session(self.store, today, 99, hour=14, status='interrupted',
+                 reason='分心')
+        body = self.client.get('/api/focus/overview').get_json()
+        self.assertEqual(body['best_hour'],
+                         {'start_hour': 20, 'end_hour': 22,
+                          'minutes': 55, 'sessions': 2})
+
+    def test_no_sessions_best_hour_null(self):
+        body = self.client.get('/api/focus/overview').get_json()
+        self.assertIsNone(body['best_hour'])
+        self.assertEqual(len(body['by_hour']), 12)
+        self.assertTrue(all(s['minutes'] == 0 for s in body['by_hour']))
 
 
 # ── (d) 记录列表 ─────────────────────────────────────────────────────
