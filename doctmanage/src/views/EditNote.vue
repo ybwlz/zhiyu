@@ -15,6 +15,7 @@ import { diffLines } from 'diff'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import api from '@/utils/api.js'
+import { saveMode, saveButtonLabel } from '@/utils/webSync.js'
 import DoodleBall from '@/components/DoodleBall.vue'
 import BookCover from '@/components/BookCover.vue'
 import { setupAnnotation, bindAnnotations, ensureDoodleCanvas, drawStrokes, bindAnnGlobal, normalizeStrokes } from '@/utils/annotation.js'
@@ -68,6 +69,15 @@ const content = ref('')
 const cover = ref('') // 封面图 URL（空=自动生成封面）
 watch(cover, () => { coverThumbErr.value = false }) // 换了新封面 URL，小预览失败标记要复位
 const busy = ref(false)
+// ── 保存口径对齐 App（2026-12-12）：新建进草稿箱、改已发布进修改稿、
+// 改未发布直存。live* 是线上版状态，决定走哪条路；draftBoxId 是草稿箱行。
+const liveVisibility = ref(null)
+const liveType = ref('')
+const liveVersion = ref(null)
+const draftBoxId = ref(Number(route.query.draft) || null)
+const hasEditDraft = ref(false)
+const mode = computed(() => saveMode({ isEdit: isEdit.value, liveVisibility: liveVisibility.value }))
+const saveBtnLabel = computed(() => saveButtonLabel(mode.value))
 const loading = ref(false)
 const notFound = ref(false)
 
@@ -1424,6 +1434,9 @@ const load = async () => {
     content.value = res.data.content
     cover.value = res.data.cover || ''
     visibility.value = res.data.visibility
+    liveVisibility.value = res.data.visibility
+    liveType.value = res.data.type || ''
+    liveVersion.value = res.data.version ?? null
     await nextTick()
     renderRight()
     // 检查本地暂存（未保存的修改）：AI 预填的草稿直接应用；普通草稿提示恢复
@@ -1460,7 +1473,15 @@ const load = async () => {
     // 后端 AI 草稿（AI 工具 save_draft 写入）：有则弹 diff 对比，接受才应用
     try {
       const dr = await api.get('/docs/' + docId.value + '/draft')
-      if (dr.data.draft && dr.data.draft !== res.data.content) {
+      if (dr.data.base_version != null && dr.data.draft != null) {
+        // 自己的修改稿（未更新发布）：直接接着写，线上版不动
+        hasEditDraft.value = true
+        if (dr.data.title) title.value = dr.data.title
+        content.value = dr.data.draft
+        if (dr.data.cover != null) cover.value = dr.data.cover
+        await nextTick()
+        renderRight()
+      } else if (dr.data.draft && dr.data.draft !== res.data.content) {
         aiBlocks.value = makeBlocksFromFull(res.data.content || '', dr.data.draft)
         if (aiBlocks.value.length) {
           ElMessage.info(`AI 修改已生成对比：共 ${aiBlocks.value.length} 处，可逐个接受/拒绝`)
@@ -1480,44 +1501,88 @@ const load = async () => {
 
 const save = async (opts = {}) => {
   const silent = !!opts.silent // 自动保存：不弹 toast、不报必填，失败只反映在状态栏
-  if (!title.value.trim()) { if (!silent) ElMessage.warning('请填写标题'); return false }
-  if (!content.value.trim()) { if (!silent) ElMessage.warning('内容不能为空'); return false }
-  if (!type.value.trim()) { if (!silent) ElMessage.warning('请填写分类（如：高等数学）'); return false }
-  // AI 接受/拒绝场景（opts.noFlush）：content.value 已是权威值，跳过 flushEdit，
-  // 避免 turndown 把预览区里残留的 diff 块按钮文字（✓ 接受 ✕ 拒绝）转进正文
+  const m = mode.value
+  if (!silent) {
+    if (!title.value.trim()) { ElMessage.warning('请填写标题'); return false }
+    if (!content.value.trim()) { ElMessage.warning('内容不能为空'); return false }
+    if (m !== 'draft-box' && !type.value.trim()) { ElMessage.warning('请填写分类（如：高等数学）'); return false }
+  }
   if (!opts.noFlush) {
-    // 手动保存时：若预览区还有未处理的 AI diff 块，先用 content.value 重建（恢复被 diff 块替换的原文），
-    // 避免 diff 块按钮文字被 turndown 转进正文；未接受的修改仍保留在 aiBlocks 中，之后可继续接受
     if (rightEl.value && rightEl.value.querySelector('.ai-inline-diff[data-block]')) {
       renderRight()
     }
     flushEdit()   // 确保编辑区最新内容已转成 markdown
   }
-  // 保存开始时刻的快照：保存期间用户又打了字，快照以此刻为准，
-  // 否则 markSaved 会把还没落库的新内容也算成已保存，之后就不再补存
   const snap = snapshot()
   busy.value = true
   try {
-    if (isEdit.value) {
-      // 统一保存：批注文字先落库（防抖没跑完的补上），再保存正文
+    if (m === 'draft-box') {
+      // 新建：自动保存只进草稿箱，点「完成」才转正进书房（空草稿不留痕）
+      if (!title.value.trim() && !content.value.trim()) { markSaved(snap); return true }
+      const payload = { title: title.value, content: content.value, type: type.value.trim() || '笔记', cover: cover.value }
+      if (draftBoxId.value) {
+        const r = await api.put(`/drafts/${draftBoxId.value}`, payload)
+        if (r.data.deleted) draftBoxId.value = null
+      } else {
+        const r = await api.post('/drafts', payload)
+        draftBoxId.value = r.data.id
+      }
+      clearDraft()
+      if (!silent) {
+        const r = await api.post(`/drafts/${draftBoxId.value}/publish`, {})
+        draftBoxId.value = null
+        if (visibility.value === 'public') {
+          try {
+            await api.put(`/docs/${r.data.id}`, { type: payload.type, title: title.value, content: content.value, visibility: 'public', cover: cover.value })
+          } catch (e2) { ElMessage.warning('已完成进书房，但公开失败，可在编辑页再切公开') }
+        }
+        ElMessage.success('已完成，进书房了')
+        router.replace('/zhiyu/edit/' + r.data.id)
+      }
+    } else if (m === 'edit-draft') {
+      // 改已发布：自动保存只写修改稿，点「更新发布」才替换线上版（旧版进快照）
       await flushAnnText()
-      await api.put(`/docs/${docId.value}`, { type: type.value, title: title.value, content: content.value, visibility: visibility.value, cover: cover.value })
-      // 保存是撤销栈边界：清理孤儿批注记录 + 清空撤销/重做栈
+      await api.put(`/docs/${docId.value}/draft`, {
+        content: content.value, title: title.value, cover: cover.value,
+        base_version: liveVersion.value,
+      })
+      hasEditDraft.value = true
+      if (!silent) {
+        let r
+        try {
+          r = await api.post(`/docs/${docId.value}/edit-proposal/confirm`, {})
+        } catch (e2) {
+          if (e2.response?.status === 409) {
+            ElMessage.error('线上版已被别处更新，修改稿还在草稿箱，先刷新看看新版再决定')
+            return false
+          }
+          throw e2
+        }
+        hasEditDraft.value = false
+        liveVersion.value = r.data.version ?? liveVersion.value
+        if (type.value !== liveType.value || visibility.value !== liveVisibility.value) {
+          const r2 = await api.put(`/docs/${docId.value}`, { type: type.value, title: title.value, content: content.value, visibility: visibility.value, cover: cover.value, version: liveVersion.value })
+          liveVersion.value = r2.data.version ?? liveVersion.value
+          liveType.value = type.value
+          liveVisibility.value = visibility.value
+        }
+        annUndoStack.length = 0
+        annRedoStack.length = 0
+        ElMessage.success('已更新发布')
+        clearDraft()
+      }
+    } else {
+      // 改未发布：直接自动保存（原口径）
+      await flushAnnText()
+      const r = await api.put(`/docs/${docId.value}`, { type: type.value, title: title.value, content: content.value, visibility: visibility.value, cover: cover.value, version: liveVersion.value ?? undefined })
+      liveVersion.value = r.data.version ?? liveVersion.value
+      liveType.value = type.value
+      liveVisibility.value = visibility.value
       await cleanupOrphanAnns()
       annUndoStack.length = 0
       annRedoStack.length = 0
       if (!silent) ElMessage.success('已保存')
       clearDraft()
-    } else {
-      const fd = new FormData()
-      fd.append('file', new Blob([content.value], { type: 'text/markdown' }), 'note.md')
-      fd.append('type', type.value)
-      fd.append('title', title.value)
-      fd.append('visibility', visibility.value)
-      const res = await api.post('/docs', fd)
-      if (!silent) ElMessage.success('发布成功')
-      clearDraft()
-      router.replace('/zhiyu/edit/' + res.data.id)
     }
     markSaved(snap)
     return true
@@ -1529,13 +1594,24 @@ const save = async (opts = {}) => {
   }
 }
 
+// 丢弃修改稿：只删草稿，回到线上版
+const discardEditDraft = async () => {
+  try {
+    await api.delete(`/docs/${docId.value}/draft`)
+    hasEditDraft.value = false
+    clearDraft()
+    ElMessage.success('修改稿已丢弃，回到线上版')
+    await load()
+  } catch (e) { ElMessage.error(e.response?.data?.error || '丢弃失败') }
+}
+
 // ── 自动保存：编辑后防抖 2 秒静默保存（复用 save），底部状态栏显示保存状态 ──
 // 快照对比：只在内容真正变化时才保存；刚加载完的原文不触发保存
 const saveStatus = ref('idle') // idle 未保存 | saving 保存中 | saved 已保存 | error 保存失败
 const saveTime = ref('')
 const saveStatusText = computed(() => {
   if (saveStatus.value === 'saving') return '保存中…'
-  if (saveStatus.value === 'saved') return saveTime.value ? `已保存 ${saveTime.value}` : '已保存'
+  if (saveStatus.value === 'saved') { const w = mode.value === 'direct' ? '已保存' : '草稿已保存'; return saveTime.value ? `${w} ${saveTime.value}` : w }
   if (saveStatus.value === 'error') return '保存失败，点我重试'
   return '未保存'
 })
@@ -1552,7 +1628,7 @@ const runAutosave = async () => {
   if (!loadedOnce.value || loading.value || notFound.value) return
   if (busy.value || saveStatus.value === 'saving') return
   if (snapshot() === savedSnapshot) { saveStatus.value = 'saved'; return }
-  if (!title.value.trim() || !type.value.trim() || !content.value.trim()) return // 必填不全时不自动保存，等手动保存提示
+  if (mode.value === 'direct' && (!title.value.trim() || !type.value.trim() || !content.value.trim())) return // 直存必填不全不自动保存；草稿口径允许写一半
   saveStatus.value = 'saving'
   const ok = await save({ silent: true })
   if (!ok && saveStatus.value === 'saving') saveStatus.value = 'error'
@@ -2183,6 +2259,20 @@ onMounted(() => {
     } catch (e) {}
     }
   }
+  if (!isEdit.value && draftBoxId.value) {
+    // 从草稿箱点开：载入草稿接着写，自动保存回同一行
+    api.get('/drafts/' + draftBoxId.value).then(async (r) => {
+      const d = r.data.draft || {}
+      title.value = d.title || ''
+      type.value = d.type || ''
+      content.value = d.content || ''
+      cover.value = d.cover || ''
+      await nextTick()
+      renderRight()
+      savedSnapshot = snapshot()
+      saveStatus.value = 'saved'
+    }).catch(() => { draftBoxId.value = null; ElMessage.error('草稿不存在或已被删除') })
+  }
   load()
   bindAnnGlobal({ onDel: delAnn })
   bindAnnotations(rightEl.value, annMap.value, { editable: true, onInput: saveAnnText, onImage: saveAnnImage })
@@ -2219,7 +2309,8 @@ onBeforeUnmount(() => {
       <button class="back-btn" aria-label="返回" @click="goBack">←</button>
       <input v-model="title" class="title-input" :placeholder="isEdit ? '笔记标题' : '新笔记标题'" />
       <span v-if="draftTs && !showDraftRestore" class="draft-badge" data-tip="内容已自动暂存到本机，防刷新丢失">● 已暂存 {{ draftTime }}</span>
-      <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存' }}</button>
+      <button v-if="mode === 'edit-draft' && hasEditDraft" class="discard-draft-btn" type="button" @click="discardEditDraft">丢弃草稿</button>
+      <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : saveBtnLabel }}</button>
       <div class="edit-meta-row">
         <input v-model="type" class="type-input" placeholder="分类（如：高等数学）" />
         <button class="cover-text-btn" type="button" @click="coverModalOpen = true">
@@ -2235,6 +2326,8 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <div v-if="mode === 'edit-draft'" class="draft-restore">正在改已发布的笔记：自动存为草稿，线上版不动，点「更新发布」才替换。</div>
+    <div v-else-if="mode === 'draft-box'" class="draft-restore">新建先存草稿箱，点「完成」才进书房；空草稿不会留下。</div>
     <div v-if="showDraftRestore" class="draft-restore">
       检测到未保存的暂存（{{ draftTime }}）
       <button @click="restoreDraft">恢复</button>
@@ -2505,6 +2598,7 @@ onBeforeUnmount(() => {
 /* 分类+可见性 组合行（桌面端内联，移动端整行换行）；宁可换行也不挤垮 */
 .edit-meta-row { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
 .save-btn:disabled { opacity: .5; cursor: not-allowed; }
+.discard-draft-btn { border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
 .modal-mask {
   position: fixed; inset: 0; z-index: 200;
   background: var(--overlay-bg);

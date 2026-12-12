@@ -17,6 +17,8 @@
     <nav class="drawer-nav">
       <button type="button" @click="goDrawer('/zhiyu/edit-profile')"><AppIcon name="pen" /><span>编辑资料</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/admin')"><AppIcon name="book" /><span>书房</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/drafts')"><AppIcon name="pen" /><span>草稿箱</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/recycle-bin')"><AppIcon name="trash" /><span>回收站</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/user/favorites')"><AppIcon name="star" /><span>收藏</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/messages')"><AppIcon name="chat" /><span>消息</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/activity')"><AppIcon name="refresh" /><span>动态</span><i>›</i></button>

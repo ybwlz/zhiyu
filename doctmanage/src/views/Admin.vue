@@ -216,10 +216,10 @@
     <div v-if="delOpen" class="modal-mask" @click.self="delOpen = false">
       <div class="modal-card">
         <div class="modal-title"><AppIcon name="trash" /> 删除笔记</div>
-        <p class="modal-desc">确定删除《{{ delTarget?.title }}》吗？将同时清除它的草稿、版本、评论与批注，且<b>不可恢复</b>。</p>
+        <p class="modal-desc">确定删除《{{ delTarget?.title }}》吗？会先移入回收站保留 30 天，期间能恢复；彻底删除在回收站里做。</p>
         <div class="modal-actions">
           <button class="modal-btn ghost" @click="delOpen = false">取消</button>
-          <button class="modal-btn danger" :disabled="deleting" @click="confirmDelete">{{ deleting ? '删除中…' : '确认删除' }}</button>
+          <button class="modal-btn danger" :disabled="deleting" @click="confirmDelete">{{ deleting ? '删除中…' : '移入回收站' }}</button>
         </div>
       </div>
     </div>
@@ -1047,7 +1047,7 @@ export default {
         this.myNotes = this.myNotes.filter(n => n.id !== this.delTarget.id)
         if (this.searchResults !== null) this.searchResults = this.searchResults.filter(n => n.id !== this.delTarget.id)
         if (this.searchResults !== null) this.doSearch()
-        toast.success('笔记已删除')
+        toast.success('已移入回收站，30 天内能恢复')
       } catch (err) {
         toast.error('删除失败：' + ((err.response?.data?.error) || '网络异常'))
       } finally {

@@ -14,6 +14,7 @@ import router from "@/router/index.js";
 import { initTheme } from '@/design/theme.js'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { createPinia } from 'pinia';
+import { installSignedImgResign } from '@/utils/signedImg.js'
 
 const app = createApp(App)
 
@@ -45,6 +46,7 @@ if (navigator.userAgent.includes('Electron')) {
   document.documentElement.classList.add('desktop-electron')
 }
 
+installSignedImgResign() // 私有图签名过期自动换新签
 app.mount('#app')
 
 // 开屏海报：路由就绪（首屏已渲染）后淡出移除；最迟 3.5s 兜底，保证不会一直挡着
