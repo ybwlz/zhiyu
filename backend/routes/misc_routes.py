@@ -193,46 +193,6 @@ def reading_list_remove(doc_id, user=None):
         conn.close()
     return jsonify({'success': True})
 
-# ═══════════════ 收费笔记购买（知屿币） ═══════════════
-@bp.route('/api/docs/<int:doc_id>/purchase', methods=['POST'])
-@require_login
-def doc_purchase(doc_id, user=None):
-    conn = get_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id, price, user_id FROM docs WHERE id=%s", (doc_id,))
-            d = cur.fetchone()
-            if not d:
-                return jsonify({'error': '笔记不存在'}), 404
-            if d['user_id'] and d['user_id'] == user['id']:
-                return jsonify({'error': '自己的笔记无需购买'}), 400
-            cur.execute("SELECT id FROM purchased_docs WHERE user_id=%s AND doc_id=%s", (user['id'], doc_id))
-            if cur.fetchone():
-                return jsonify({'success': True, 'already': True})
-            price = int(d['price'] or 0)
-            if price < 0 or price > 99999:
-                return jsonify({'error': '笔记价格异常'}), 400
-            cur.execute("SELECT points FROM users WHERE id=%s", (user['id'],))
-            pts = cur.fetchone()['points'] or 0
-            if pts < price:
-                return jsonify({'error': f'知屿币不足，需要 {price}'}), 402
-            cur.execute("UPDATE users SET points = points - %s WHERE id=%s", (price, user['id']))
-            cur.execute("INSERT INTO purchased_docs (user_id, doc_id, price) VALUES (%s, %s, %s)", (user['id'], doc_id, price))
-            if d['user_id']:
-                cur.execute("UPDATE users SET points = points + %s WHERE id=%s", (price, d['user_id']))
-                try:
-                    cur.execute("INSERT INTO point_logs (user_id, delta, reason) VALUES (%s, %s, %s)", (d['user_id'], price, 'note_sold'))
-                except Exception:
-                    pass
-            try:
-                cur.execute("INSERT INTO point_logs (user_id, delta, reason) VALUES (%s, %s, %s)", (user['id'], -price, 'note_buy'))
-            except Exception:
-                pass
-        conn.commit()
-    finally:
-        conn.close()
-    return jsonify({'success': True})
-
 @bp.route('/api/feed')
 def api_feed():
     """首页动态流：新笔记/点赞/评论/收藏/新用户（?user_id=X 过滤指定用户）"""

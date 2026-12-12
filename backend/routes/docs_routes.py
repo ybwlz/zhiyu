@@ -308,10 +308,8 @@ def create_doc(user=None):
         preview_only = 0
         if request.is_json:
             downloadable = 1 if request.json.get('downloadable', 1) else 0
-            price = int(request.json.get('price') or 0)
-            if price < 0 or price > 99999:
-                return jsonify({'error': '价格需在 0~99999 之间'}), 400
-            preview_only = 1 if request.json.get('preview_only') else 0
+            # 付费文档已下线（2026-12-12）：price/preview_only 恒 0，
+            # 客户端传了也忽略；列保留供 resources 同步，不再有收费门禁。
         fmt = 'md'
         attachment = None
         digest = None  # 配额接线：附件内容哈希（md/txt 读作正文时不登记）
@@ -655,11 +653,10 @@ def update_doc(doc_id: int, user=None):
                 else:
                     cur.execute("INSERT INTO doc_versions (doc_id, title, content) SELECT id, title, content FROM docs WHERE id=%s", (doc_id,))
                 dl = data.get('downloadable')
-                price = data.get('price')
-                pv = data.get('preview_only')
-                new_price = int(price or 0) if price is not None else 0
-                if new_price < 0 or new_price > 99999:
-                    return jsonify({'error': '价格需在 0~99999 之间'}), 400
+                # 付费文档已下线：改价/仅预览一律归零（存量收费笔记
+                # 一经编辑即转免费；未编辑的存量靠迁移脚本归零）。
+                pv = 0
+                new_price = 0
                 # 改文件夹（P1-39）：只有请求里显式带了 folder_id 才动
                 # （不带=不动）；null=移回根目录（未分类）；数字 id 必须
                 # 存在且属于本人，不存在 400、不是本人的 403。

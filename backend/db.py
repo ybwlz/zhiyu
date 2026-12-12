@@ -1093,14 +1093,6 @@ def init_db():
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (user_id, doc_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
-        cur.execute("""CREATE TABLE IF NOT EXISTS purchased_docs (
-            id BIGINT PRIMARY KEY AUTO_INCREMENT,
-            user_id BIGINT NOT NULL,
-            doc_id BIGINT NOT NULL,
-            price INT NOT NULL DEFAULT 0,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE KEY uq_pd (user_id, doc_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         cur.execute("""CREATE TABLE IF NOT EXISTS friendships (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,
@@ -1534,36 +1526,6 @@ def init_db():
             KEY idx_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
 
-    # ── 知屿话题（轻帖，不是笔记） ──
-    with conn.cursor() as cur:
-        cur.execute("""CREATE TABLE IF NOT EXISTS topic_posts (
-            id BIGINT PRIMARY KEY AUTO_INCREMENT,
-            user_id BIGINT NOT NULL,
-            title VARCHAR(255) NOT NULL,
-            content TEXT,
-            tag VARCHAR(64) DEFAULT '',
-            likes_count INT NOT NULL DEFAULT 0,
-            comments_count INT NOT NULL DEFAULT 0,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            KEY idx_user (user_id),
-            KEY idx_tag (tag),
-            KEY idx_created (created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
-        cur.execute("""CREATE TABLE IF NOT EXISTS topic_comments (
-            id BIGINT PRIMARY KEY AUTO_INCREMENT,
-            post_id BIGINT NOT NULL,
-            user_id BIGINT NOT NULL,
-            content TEXT NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            KEY idx_post (post_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
-        cur.execute("""CREATE TABLE IF NOT EXISTS topic_likes (
-            post_id BIGINT NOT NULL,
-            user_id BIGINT NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (post_id, user_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
 
     conn.commit()
     conn.close()

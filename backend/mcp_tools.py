@@ -259,20 +259,12 @@ def _get_note(user, args):
                     "WHERE d.public_id=%s OR d.slug=%s OR CAST(d.id AS CHAR)=%s",
                     (key, key, key))
             row = cur.fetchone()
-            bought = False
-            if row and row.get('preview_only') and row.get('user_id') != user['id'] and user.get('role') != 'admin':
-                cur.execute("SELECT id FROM purchased_docs WHERE user_id=%s AND doc_id=%s",
-                            (user['id'], row['id']))
-                bought = bool(cur.fetchone())
     finally:
         conn.close()
     if not row or not can_view_doc(user, row):
         return {'error': 'not_found'}
     content = row.get('content') or ''
     preview = False
-    if row.get('preview_only') and row.get('user_id') != user['id'] and user.get('role') != 'admin' and not bought:
-        content = content[:500]
-        preview = True
     truncated = len(content) > NOTE_MAX_CHARS
     if truncated:
         content = content[:NOTE_MAX_CHARS]
