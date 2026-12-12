@@ -11,6 +11,7 @@
       <button type="button" :class="{ on: tab === 'practice' }" @click="switchTab('practice')">抽题练习</button>
       <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的题目</button>
       <button type="button" :class="{ on: tab === 'wrong' }" @click="switchTab('wrong')">错题本</button>
+      <button type="button" :class="{ on: tab === 'history' }" @click="switchTab('history')">考试记录</button>
     </div>
 
     <div v-if="loading" class="box-tip">加载中…</div>
@@ -53,6 +54,37 @@
       </div>
     </template>
 
+    <template v-else-if="tab === 'history'">
+      <template v-if="histDetail">
+        <button type="button" class="pill" @click="histDetail = null">← 回到考试记录</button>
+        <p class="q-progress">{{ sessionWhen(histDetail) }} · {{ sessionSummary(histDetail) }}</p>
+        <EmptyState v-if="!histItems.length" icon="target" title="这场没有作答记录" text="交卷时没答的题不会留作答" />
+        <div v-for="(it, i) in histItems" :key="it.attempt_id" class="hist-item">
+          <p class="q-progress">第 {{ i + 1 }} 题 · {{ qtypeLabel(it.qtype) }} · {{ verdictLabel(it) }}</p>
+          <p class="q-stem">{{ it.stem || '这道题已经被删了，作答还留着' }}</p>
+          <p v-for="o in it.options || []" :key="o.key" class="hist-opt"><b>{{ o.key }}</b> {{ o.text }}</p>
+          <p>你的作答：{{ givenLabel(it) }}</p>
+          <p>正确答案：{{ formatAnswer(it.qtype, it.answer) }}</p>
+          <p v-if="it.ai_score != null">AI 判分：{{ it.ai_score }} 分</p>
+          <p v-if="it.ai_comment" class="result-exp">AI 评语：{{ it.ai_comment }}</p>
+          <p v-if="it.explanation" class="result-exp">解析：{{ it.explanation }}</p>
+          <p v-if="inkNote(it)" class="hint">{{ inkNote(it) }}</p>
+        </div>
+      </template>
+      <template v-else>
+        <div v-if="histError" class="done">
+          <p>{{ histError }}</p>
+          <button type="button" class="pill primary" @click="loadHistory">重试</button>
+        </div>
+        <EmptyState v-else-if="!sessions.length" icon="target" title="还没有考试记录"
+          text="在 App 里考完一场交卷后，这里就能回看每一场" />
+        <button v-for="s in sessions" :key="s.session_id" type="button" class="hist-row" @click="openSession(s)">
+          <span class="hist-when">{{ sessionWhen(s) }}</span>
+          <span>{{ sessionSummary(s) }}</span>
+        </button>
+      </template>
+    </template>
+
     <template v-else>
       <EmptyState v-if="!items.length" icon="target" :title="tab === 'wrong' ? '错题本是空的' : '还没有题目'"
         :text="tab === 'wrong' ? '答错的题会自动收进来，练到掌握就消失' : '在手机 App 里从笔记出题，这里就能看到'" />
@@ -71,6 +103,7 @@ import { ref, computed, onMounted } from 'vue'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { qtypeLabel, formatAnswer, buildGiven } from '@/utils/webSync2.js'
+import { normalizeSessions, sessionSummary, sessionWhen, normalizeDetailItems, verdictLabel, givenLabel, inkNote, examHistoryErrorMsg } from '@/utils/webExamHistory.js'
 import EmptyState from '@/components/EmptyState.vue'
 
 const tab = ref('practice')
@@ -85,6 +118,10 @@ const text = ref('')
 const result = ref(null)
 const showAnswer = ref(false)
 const rightCount = ref(0)
+const sessions = ref([])
+const histDetail = ref(null)
+const histItems = ref([])
+const histError = ref('')
 const cur = computed(() => queue.value[idx.value] || {})
 const answerKeys = computed(() => Array.isArray(result.value?.answer) ? result.value.answer : [result.value?.answer])
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
@@ -109,7 +146,24 @@ async function loadList(more = false) {
   } catch (e) { toast.error(errMsg(e, '题目加载失败')) }
   loading.value = false
 }
-function switchTab(t) { tab.value = t; page.value = 1; t === 'practice' ? loadPractice() : loadList() }
+function switchTab(t) { tab.value = t; page.value = 1; histDetail.value = null; t === 'practice' ? loadPractice() : t === 'history' ? loadHistory() : loadList() }
+async function loadHistory() {
+  loading.value = true; histError.value = ''
+  try {
+    const r = await api.get('/questions/exam-sessions')
+    sessions.value = normalizeSessions(r.data.data)
+  } catch (e) { histError.value = examHistoryErrorMsg(e?.response?.status, errMsg(e, '')) }
+  loading.value = false
+}
+async function openSession(s) {
+  loading.value = true
+  try {
+    const r = await api.get(`/questions/exam-sessions/${s.session_id}`)
+    histDetail.value = { ...s, ...r.data.data }
+    histItems.value = normalizeDetailItems(r.data.data)
+  } catch (e) { toast.error(examHistoryErrorMsg(e?.response?.status, errMsg(e, ''))) }
+  loading.value = false
+}
 function loadMore() { page.value += 1; loadList(true) }
 function resetAnswer() { picked.value = []; text.value = ''; result.value = null; showAnswer.value = false }
 function togglePick(k) {
@@ -170,6 +224,10 @@ onMounted(loadPractice)
 .result-exp { color: var(--text2); line-height: 1.7; white-space: pre-wrap; }
 .result .pill { align-self: flex-start; margin-top: 6px; }
 .done { text-align: center; padding: 36px 0; color: var(--text1); }
+.hist-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left; padding: 13px var(--sp-1); border: none; border-bottom: 1px solid var(--border); background: transparent; color: var(--text1); cursor: pointer; font-family: inherit; font-size: var(--fs-base); }
+.hist-when { font-weight: 700; }
+.hist-item { padding: 14px 0; border-bottom: 1px solid var(--border); color: var(--text1); line-height: 1.7; }
+.hist-opt { margin: 2px 0; color: var(--text2); }
 .q-row { display: flex; align-items: center; gap: 12px; padding: 11px var(--sp-1); border-bottom: 1px solid var(--border); }
 .q-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; flex-shrink: 0; }
 .q-row-stem { flex: 1; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
