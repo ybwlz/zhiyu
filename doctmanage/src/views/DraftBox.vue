@@ -19,6 +19,8 @@
         <span v-if="firstLine(d.excerpt)" class="box-excerpt">{{ firstLine(d.excerpt) }}</span>
         <span class="box-meta">{{ d.word_count || 0 }} 字<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
         <span class="box-acts" @click.stop>
+          <button type="button" :disabled="!!pipelineBusy" @click="startPipeline(d, 'questions')">出题</button>
+          <button type="button" :disabled="!!pipelineBusy" @click="startPipeline(d, 'flashcards')">生成闪卡</button>
           <button type="button" @click="publish(d)">完成</button>
           <button type="button" class="danger" @click="removeDraft(d)">删除</button>
         </span>
@@ -44,6 +46,7 @@ import { ElMessageBox } from 'element-plus'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
+import { aiTaskTitle, registerAiTask } from '@/utils/webPipeline.js'
 
 const router = useRouter()
 const drafts = ref([])
@@ -69,6 +72,30 @@ async function load() {
     docDrafts.value = r.data.doc_drafts || []
   } catch (e) { toast.error(e?.response?.data?.error || '草稿箱加载失败') }
   loading.value = false
+}
+// AI 流水线：从草稿出题/生成闪卡，明确点才建任务，产物待确认进任务中心
+const pipelineBusy = ref('')
+async function startPipeline(d, target) {
+  if (pipelineBusy.value) return
+  pipelineBusy.value = d.id + ':' + target
+  try {
+    const payload = { kind: 'pipeline', target, draft_id: d.id }
+    const r = await api.post('/ai/tasks', payload)
+    const taskId = r.data?.data?.task_id
+    if (!taskId) throw new Error('任务没建起来')
+    registerAiTask({
+      taskId, kind: 'pipeline', target,
+      title: aiTaskTitle('pipeline', target, d.title || '未命名草稿'),
+      status: r.data.data.status || 'pending',
+      params: payload, savedItems: [],
+      at: new Date().toLocaleString('zh-CN', { hour12: false }),
+    })
+    toast.success('已开始，去任务中心看进度')
+    router.push('/zhiyu/tasks')
+  } catch (e) {
+    toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || '没建起来，稍后再试')
+  }
+  pipelineBusy.value = ''
 }
 async function publish(d) {
   try {

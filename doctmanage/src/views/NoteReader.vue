@@ -21,6 +21,8 @@ import DoodleBall from '@/components/DoodleBall.vue'
 import BookmarksPanel from '@/components/BookmarksPanel.vue'
 import { setupAnnotation, bindAnnotations, bindAnnGlobal } from '@/utils/annotation.js'
 import AppIcon from '@/design/AppIcon.vue'
+import toast from '@/utils/toast.js'
+import { canPaperNote, canPipeline, aiTaskTitle, registerAiTask } from '@/utils/webPipeline.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -1103,6 +1105,36 @@ watch(annMap, () => {
     if (root) bindAnnotations(root, annMap.value, { editable: false })
   })
 }, { deep: true })
+// ── AI 流水线入口（网站版）：纸 AI 整理成笔记 / 出题到任务中心 / 生成闪卡。
+// 明确点才建 ai/tasks 任务（不点不建），产物待确认进任务中心，不自动入库。
+const pipelineBusy = ref('')
+const showPaperNote = computed(() => canPaperNote(doc.value, auth.user))
+const showPipeline = computed(() => canPipeline(doc.value, auth.user) || (!auth.isLogin && doc.value?.visibility === 'public'))
+async function startAiTask(kind, target) {
+  if (!requireLogin()) return
+  if (pipelineBusy.value) return
+  pipelineBusy.value = kind + ':' + (target || '')
+  try {
+    const payload = kind === 'paper_note'
+      ? { kind, resource_id: docId.value }
+      : { kind, target, resource_id: docId.value }
+    const r = await api.post('/ai/tasks', payload)
+    const taskId = r.data?.data?.task_id
+    if (!taskId) throw new Error('任务没建起来')
+    registerAiTask({
+      taskId, kind, target: target || null,
+      title: aiTaskTitle(kind, target, doc.value?.title),
+      status: r.data.data.status || 'pending',
+      params: payload, savedItems: [],
+      at: new Date().toLocaleString('zh-CN', { hour12: false }),
+    })
+    toast.success('已开始，去任务中心看进度')
+    router.push('/zhiyu/tasks')
+  } catch (e) {
+    toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || '没建起来，稍后再试')
+  }
+  pipelineBusy.value = ''
+}
 const aiSummary = async () => {
   if (!requireLogin()) return
   summaryOpen.value = true
@@ -1295,6 +1327,9 @@ const sendFriendReq = async () => {
           <a v-if="doc.attachment" class="act-btn att-link" :href="'/uploads/' + doc.attachment" target="_blank" rel="noopener"><AppIcon name="paperclip" /> 附件</a>
           <button v-if="previewableExt" class="act-btn" @click="previewOpen = true"><AppIcon name="doc" /> 查看原文件</button>
           <button class="act-btn" :class="{ on: summaryOpen }" @click="aiSummary"><AppIcon name="bot" /> AI 总结</button>
+          <button v-if="showPaperNote" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('paper_note')"><AppIcon name="bot" /> AI 整理成笔记</button>
+          <button v-if="showPipeline" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('pipeline', 'questions')"><AppIcon name="bot" /> 出题到任务中心</button>
+          <button v-if="showPipeline" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('pipeline', 'flashcards')"><AppIcon name="bot" /> 生成闪卡</button>
         </div>
 
         <!-- AI 总结面板 -->
