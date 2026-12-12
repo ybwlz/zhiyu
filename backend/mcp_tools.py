@@ -816,9 +816,10 @@ def _create_questions(user, args):
                 now = datetime.now()
                 cur.execute(
                     "INSERT INTO questions (owner_id, stem, qtype, options, "
-                    "answer, explanation, source_quote, difficulty, "
-                    "source_type, source_id, created_at, updated_at) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    "answer, explanation, source_quote, knowledge_tag, "
+                    "difficulty, source_type, source_id, created_at, "
+                    "updated_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     (user['id'], stem.strip(), qtype,
                      json.dumps(options, ensure_ascii=False)
                      if options is not None else None,
@@ -827,6 +828,8 @@ def _create_questions(user, args):
                      explanation if isinstance(explanation, str) else None,
                      q.get('source_quote')
                      if isinstance(q.get('source_quote'), str) else None,
+                     (' '.join(q['knowledge_tag'].split())[:50] or None)
+                     if isinstance(q.get('knowledge_tag'), str) else None,
                      difficulty,
                      'note' if note_id else None, note_id, now, now))
                 created.append(cur.lastrowid)

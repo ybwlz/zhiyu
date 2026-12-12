@@ -90,6 +90,7 @@ def _question_data(r, mastery_row=None):
         'answer': _loads(r.get('answer')),
         'explanation': r.get('explanation'),
         'source_quote': r.get('source_quote'),
+        'knowledge_tag': r.get('knowledge_tag'),
         'difficulty': r['difficulty'],
         'source_type': r.get('source_type'),
         'source_id': r.get('source_id'),
@@ -151,6 +152,18 @@ def _validate_payload(body, partial):
         if v is not None and not isinstance(v, str):
             return None, _err('validation_error', 'source_quote 必须是字符串', 400)
         out['source_quote'] = v
+    if 'knowledge_tag' in body:
+        # 知识点（掌握度地图维度）：短标签，如「细胞呼吸」；空/纯空白
+        # 归一为 None（未分类），不冒充已分类；太长不收。
+        v = body['knowledge_tag']
+        if v is not None and not isinstance(v, str):
+            return None, _err('validation_error', '知识点必须是文字', 400)
+        if isinstance(v, str):
+            v = ' '.join(v.split()) or None
+            if v is not None and len(v) > 50:
+                return None, _err('validation_error',
+                                  '知识点太长了，写短一点（50 字以内）', 400)
+        out['knowledge_tag'] = v
     if 'difficulty' in body:
         v = body['difficulty']
         if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= 5:
@@ -312,14 +325,14 @@ def questions_create():
         with conn.cursor() as cur:
             cur.execute("""INSERT INTO questions
                 (owner_id, stem, stem_image, qtype, options, answer, explanation,
-                 source_quote, difficulty, source_type, source_id, source_anchor,
-                 original_image, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())""",
+                 source_quote, knowledge_tag, difficulty, source_type,
+                 source_id, source_anchor, original_image, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())""",
                 (user['id'], fields['stem'], fields.get('stem_image'), fields['qtype'],
                  json.dumps(fields['options'], ensure_ascii=False) if fields.get('options') is not None else None,
                  json.dumps(fields['answer'], ensure_ascii=False) if fields.get('answer') is not None else None,
                  fields.get('explanation'), fields.get('source_quote'),
-                 fields.get('difficulty', 3),
+                 fields.get('knowledge_tag'), fields.get('difficulty', 3),
                  fields.get('source_type'), fields.get('source_id'),
                  fields.get('source_anchor'), fields.get('original_image')))
             qid = cur.lastrowid
@@ -372,6 +385,7 @@ def questions_update(qid):
                 return err
             sets, vals = [], []
             for col in ('stem', 'stem_image', 'qtype', 'explanation', 'source_quote',
+                        'knowledge_tag',
                         'difficulty', 'source_type', 'source_id', 'source_anchor',
                         'original_image'):
                 if col in fields:
@@ -435,6 +449,12 @@ def questions_list():
             return _err('validation_error', 'source_id 必须是整数', 400)
         where.append('source_id=%s')
         vals.append(source_id)
+    knowledge_tag = request.args.get('knowledge_tag')
+    if knowledge_tag:
+        where.append('knowledge_tag=%s')
+        vals.append(knowledge_tag)
+    elif request.args.get('untagged') == '1':
+        where.append('knowledge_tag IS NULL')
     try:
         page = max(1, int(request.args.get('page', 1)))
         limit = min(100, max(1, int(request.args.get('limit', 20))))
@@ -486,6 +506,12 @@ def questions_draw():
     if source_id is not None:
         where.append('q.source_id=%s')
         vals.append(source_id)
+    knowledge_tag = request.args.get('knowledge_tag')
+    if knowledge_tag:
+        where.append('q.knowledge_tag=%s')
+        vals.append(knowledge_tag)
+    elif request.args.get('untagged') == '1':
+        where.append('q.knowledge_tag IS NULL')
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -657,6 +683,37 @@ def questions_mastery_summary():
                            GROUP BY q.source_type, q.source_id, r.title""",
                         (user['id'], user['id']))
             rows = cur.fetchall()
+            # 知识点维度：同一批题再按 knowledge_tag 聚合（没标的
+            # knowledge_tag=null 一组，前端明说「未分类」）。另带这个
+            # 知识点下最常见的一篇来源笔记，供「出新题」回那篇笔记
+            # 生成；没有来源笔记时为 null，前端不给假入口。
+            cur.execute("""SELECT q.knowledge_tag AS knowledge_tag,
+                                  COUNT(*) AS total,
+                                  COUNT(m.question_id) AS practiced,
+                                  COALESCE(SUM(COALESCE(m.mastery, 0)), 0)
+                                      AS mastery_sum
+                           FROM questions q
+                           LEFT JOIN question_mastery m
+                             ON m.question_id=q.id AND m.user_id=%s
+                           WHERE q.owner_id=%s
+                           GROUP BY q.knowledge_tag""",
+                        (user['id'], user['id']))
+            tag_rows = cur.fetchall()
+            cur.execute("""SELECT q.knowledge_tag AS knowledge_tag,
+                                  q.source_id AS source_id,
+                                  r.title AS title,
+                                  COUNT(*) AS c
+                           FROM questions q
+                           LEFT JOIN resources r
+                             ON r.id=q.source_id AND r.kind='note'
+                                AND r.deleted_at IS NULL
+                           WHERE q.owner_id=%s AND q.source_type='note'
+                             AND q.source_id IS NOT NULL
+                           GROUP BY q.knowledge_tag, q.source_id, r.title
+                           ORDER BY c DESC""", (user['id'],))
+            tag_source = {}
+            for r in cur.fetchall():
+                tag_source.setdefault(r['knowledge_tag'], r)
     finally:
         conn.close()
     groups = []
@@ -679,7 +736,25 @@ def questions_mastery_summary():
         total_practiced += practiced
     groups.sort(key=lambda g: (0 if g['practiced'] > 0 else 1,
                                g['mastery'], -g['total']))
+    knowledge_groups = []
+    for r in tag_rows:
+        total = r['total']
+        practiced = r['practiced']
+        mastery = round(float(r['mastery_sum']) / total, 4) if total else 0.0
+        src = tag_source.get(r['knowledge_tag']) or {}
+        knowledge_groups.append({
+            'knowledge_tag': r['knowledge_tag'],
+            'total': total,
+            'practiced': practiced,
+            'mastery': mastery,
+            'weak': practiced > 0 and mastery < 0.5,
+            'source_note_id': src.get('source_id'),
+            'source_note_title': src.get('title'),
+        })
+    knowledge_groups.sort(key=lambda g: (0 if g['practiced'] > 0 else 1,
+                                         g['mastery'], -g['total']))
     return _ok({'groups': groups,
+                'knowledge_groups': knowledge_groups,
                 'total_questions': total_questions,
                 'practiced_questions': total_practiced})
 
@@ -851,7 +926,8 @@ _GEN_SYSTEM = (
     '"options": [{"key": "A", "text": "选项一"}, {"key": "B", "text": "选项二"}, '
     '{"key": "C", "text": "选项三"}, {"key": "D", "text": "选项四"}], '
     '"answer": "A", "explanation": "解析", "difficulty": 3, '
-    '"source_quote": "支撑这道题的笔记原文句子"}。'
+    '"source_quote": "支撑这道题的笔记原文句子", '
+    '"knowledge_tag": "这道题考的知识点"}。'
     '规则：qtype 只能用用户指定的题型；single 的 answer 是单个选项 key；'
     'multiple 的 answer 是至少两个 key 的数组；blank 的 options 为 null、'
     'answer 是填空答案字符串；'
@@ -864,6 +940,9 @@ _GEN_SYSTEM = (
     '不许提来源：禁止出现「笔记里列出」「原文中提到」「文中说」这类话；'
     '每道题必须带 source_quote：从笔记里原样抄一句能支撑这道题的原文，'
     '不要改写、不要编造；实在找不到对应原文句子时 source_quote 填 null；'
+    '每道题必须带 knowledge_tag：这道题考的知识点，写成 2-12 字的短标签'
+    '（如「细胞呼吸」「二次函数顶点」），不要写整句话；考同一知识点的题'
+    'knowledge_tag 必须一字不差用同一个标签，方便按知识点统计掌握度；'
     '题目必须能从笔记内容中找到依据，不要编造笔记里没有的事实；'
     'difficulty 是 1-5 的整数。'
 )
@@ -916,6 +995,9 @@ def _draft_question(fields, user_id, note_id, now):
         # 原文依据：模型给了就带上（00 §8.4 每道题必须附上）；没给
         # 也留 key、值为 null，题照常进预览，前端按无依据展示。
         'source_quote': fields.get('source_quote'),
+        # 知识点：模型给了就带上（入库随题落库）；没给为 null，
+        # 掌握度地图里归「未分类」，不编造标签。
+        'knowledge_tag': fields.get('knowledge_tag'),
         'difficulty': fields.get('difficulty', 3),
         'source_type': 'note',
         'source_id': note_id,
