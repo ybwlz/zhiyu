@@ -33,8 +33,9 @@
   origin_resource_id ← docs.origin_id（克隆来源，§3.4）；
   audit_status 原样拷贝（docs 的 ''/'approved'/'pending'/'blocked' 不做语义翻译，
   保持无损；resources 列默认 'pass' 仅对未来原生建行生效）。
-- allow_clone/cover_file_id/content_size 在 docs 无对应来源（cover 是路径不是
-  file id，files 表尚未接上传逻辑），双写不碰，保留列默认值。
+- allow_clone/origin_version/origin_title/origin_author 自克隆三规矩批
+  （2026-12-12）起 docs 有对应列，一并双写；cover_file_id/content_size
+  在 docs 无对应来源，双写不碰，保留列默认值。
 - docs 删除 → resources 软删（deleted_at=NOW()），行保留。
 
 纪律：双写失败不阻断主写。每次同步用 SAVEPOINT 包裹，失败回滚到 savepoint
@@ -51,20 +52,23 @@ _VISIBILITIES = ('private', 'unlisted', 'public')
 _UPSERT_SQL = """
 INSERT INTO resources
     (id, user_id, kind, title, visibility, folder_id, version,
-     audit_status, origin_resource_id, created_at, updated_at, deleted_at,
+     audit_status, origin_resource_id, allow_clone, origin_version,
+     origin_title, origin_author, created_at, updated_at, deleted_at,
      trashed_at,
      type, slug, public_id, content, extracted_md, cover, hide_annotations,
      likes_count, favorites_count, comments_count, downloads_count,
      pinned_until, downloadable, price, preview_only, format, attachment,
      audit_reason)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-        %s,
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+        %s, %s, %s,
         %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 ON DUPLICATE KEY UPDATE
     user_id=VALUES(user_id), kind=VALUES(kind), title=VALUES(title),
     visibility=VALUES(visibility), folder_id=VALUES(folder_id),
     version=VALUES(version), audit_status=VALUES(audit_status),
     origin_resource_id=VALUES(origin_resource_id),
+    allow_clone=VALUES(allow_clone), origin_version=VALUES(origin_version),
+    origin_title=VALUES(origin_title), origin_author=VALUES(origin_author),
     created_at=VALUES(created_at), updated_at=VALUES(updated_at),
     deleted_at=VALUES(deleted_at), trashed_at=VALUES(trashed_at),
     type=VALUES(type), slug=VALUES(slug), public_id=VALUES(public_id),
@@ -80,7 +84,8 @@ ON DUPLICATE KEY UPDATE
 
 _SELECT_SQL = """
 SELECT id, user_id, title, visibility, folder_id, version, audit_status,
-       origin_id, format, created_at, updated_at, trashed_at,
+       origin_id, allow_clone, origin_version, origin_title, origin_author,
+       format, created_at, updated_at, trashed_at,
        type, slug, public_id, content, extracted_md, cover, hide_annotations,
        likes_count, favorites_count, comments_count, downloads_count,
        pinned_until, downloadable, price, preview_only, attachment, audit_reason
@@ -120,7 +125,9 @@ def _sync_one(cur, doc_id):
         row['id'], row['user_id'], _kind_of(row.get('format')),
         (row.get('title') or '')[:255], visibility, row.get('folder_id'),
         row.get('version') or 1, row.get('audit_status') or '',
-        row.get('origin_id'), row.get('created_at'), row.get('updated_at'),
+        row.get('origin_id'), _nn(row.get('allow_clone'), 1),
+        row.get('origin_version'), row.get('origin_title'),
+        row.get('origin_author'), row.get('created_at'), row.get('updated_at'),
         # 回收站（2026-12-11）：trashed_at 透传，deleted_at 跟着它走
         # （在回收站=切读隐藏）；不透传的话同步一次就把回收站笔记复活。
         row.get('trashed_at'), row.get('trashed_at'),
