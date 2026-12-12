@@ -51,6 +51,24 @@ def _parse_int(value, default=0):
         return default
 
 
+def _parse_remind_time(value):
+    """自设提醒时间：'YYYY-MM-DDTHH:MM[:SS]' 或空格版 → datetime；
+    空/None → None（沿用截止日默认提醒）；格式不对返回 False（调用方 400）。
+    不校验是否已过去：编辑旧计划时原样回传过期时间不该把保存拦下，
+    排期侧对过期自设时间自动回落默认提醒。"""
+    if value is None or value == '':
+        return None
+    if not isinstance(value, str):
+        return False
+    text = value.strip().replace('T', ' ')
+    for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return False
+
+
 def _parse_date(value):
     """'YYYY-MM-DD' 或空 → date/None；格式不对返回 False（调用方判 400）。"""
     if value is None or value == '':
@@ -196,6 +214,12 @@ def _shape_plan(row):
         'current_value': current,
         'progress': round(progress, 2),
         'deadline': deadline.isoformat() if deadline else None,
+        # 自设提醒时间（null=没设，客户端按截止日默认提醒排期；
+        # 旧行/旧库没这列时 row.get 兜底 null，不崩）
+        'remind_time': (row.get('remind_time').isoformat()
+                        if isinstance(row.get('remind_time'), datetime)
+                        else (str(row['remind_time']).replace(' ', 'T')
+                              if row.get('remind_time') else None)),
         'days_left': days_left,
         'overdue': days_left is not None and days_left < 0,
         'daily_tomatoes': int(row['daily_tomatoes'] or 0),
@@ -303,6 +327,9 @@ def create_plan(user=None):
     deadline = _parse_date(data.get('deadline'))
     if deadline is False:
         return jsonify({'error': 'deadline 格式须为 YYYY-MM-DD'}), 400
+    remind_time = _parse_remind_time(data.get('remind_time'))
+    if remind_time is False:
+        return jsonify({'error': '提醒时间格式不对，请重新选择提醒时间'}), 400
     daily_tomatoes = max(0, _parse_int(data.get('daily_tomatoes'), 0))
     conn = get_conn()
     try:
@@ -312,10 +339,11 @@ def create_plan(user=None):
                 return jsonify({'error': '笔记不存在或无权关联'}), 404
             cur.execute(
                 """INSERT INTO plans (user_id, title, doc_id, folder, target_type,
-                    target_value, current_value, deadline, daily_tomatoes, status)
-                   VALUES (%s, %s, %s, %s, %s, %s, 0, %s, %s, 'active')""",
+                    target_value, current_value, deadline, remind_time,
+                    daily_tomatoes, status)
+                   VALUES (%s, %s, %s, %s, %s, %s, 0, %s, %s, %s, 'active')""",
                 (user['id'], title, doc_id, folder, target_type, target_value,
-                 deadline, daily_tomatoes))
+                 deadline, remind_time, daily_tomatoes))
             plan_id = cur.lastrowid
             _replace_plan_docs(cur, plan_id, doc_ids)
             cur.execute("SELECT * FROM plans WHERE id=%s", (plan_id,))
@@ -385,6 +413,14 @@ def update_plan(plan_id, user=None):
                     return jsonify({'error': 'deadline 格式须为 YYYY-MM-DD'}), 400
                 sets.append('deadline=%s')
                 args.append(deadline)
+            if 'remind_time' in data:
+                # 传 null/空 = 清除自设提醒，回到截止日默认提醒
+                remind_time = _parse_remind_time(data.get('remind_time'))
+                if remind_time is False:
+                    return jsonify(
+                        {'error': '提醒时间格式不对，请重新选择提醒时间'}), 400
+                sets.append('remind_time=%s')
+                args.append(remind_time)
             if 'daily_tomatoes' in data:
                 sets.append('daily_tomatoes=%s')
                 args.append(max(0, _parse_int(data.get('daily_tomatoes'), 0)))
@@ -912,6 +948,28 @@ def focus_overview(user=None):
             streak += 1
             cursor_day -= timedelta(days=1)
 
+    # 最佳专注时段（30 步第 29 条）：今年已完成会话按开始时刻落进
+    # 12 个两小时段（0–2、2–4、…、22–24），分钟之和与全年总数同源
+    # 对得上；best_hour 是分钟最多的那段（并列取更早的），
+    # 今年还没完成过专注时为 None，前端摆人话空态、不编假时段。
+    by_hour = [{'start_hour': h, 'minutes': 0, 'sessions': 0}
+               for h in range(0, 24, 2)]
+    for r in year_rows:
+        try:
+            hour = int(str(r['started_at'])[11:13])
+        except (ValueError, IndexError):
+            continue
+        slot = by_hour[min(hour, 23) // 2]
+        slot['minutes'] += int(r['actual_min'] or 0)
+        slot['sessions'] += 1
+    best = max(by_hour, key=lambda s: s['minutes'])
+    best_hour = None
+    if best['minutes'] > 0:
+        best_hour = {'start_hour': best['start_hour'],
+                     'end_hour': best['start_hour'] + 2,
+                     'minutes': best['minutes'],
+                     'sessions': best['sessions']}
+
     return jsonify({
         'today': {'minutes': t_min, 'sessions': t_sess, 'by_category': t_cat},
         'week': {'minutes': w_min, 'sessions': w_sess,
@@ -921,6 +979,8 @@ def focus_overview(user=None):
                  'active_days': sum(1 for x in year_days if x['minutes'] > 0),
                  'by_category': y_cat, 'days': year_days},
         'streak': streak,
+        'by_hour': by_hour,
+        'best_hour': best_hour,
     })
 
 
