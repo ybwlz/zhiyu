@@ -1150,3 +1150,137 @@ def questions_generate():
     if not items:
         return _err('ai_error', 'AI 未生成有效题目，请重试', 502)
     return _ok({'items': items})
+
+
+# ── 旧题 AI 补知识点：只补本人没标 knowledge_tag 的题 ──────────────
+# 掌握度地图知识点维度上线前入库的旧题 knowledge_tag 为空，只能归
+# 「未分类」。本接口由用户明确点才跑（不后台自动跑）：一次最多补
+# TAG_BACKFILL_LIMIT 道，只写空标签——已标的（含手动改的）永不覆盖，
+# UPDATE 带空标签条件防并发手动改被冲掉；AI 判不准 / 给不出 2-12 字
+# 有效标签的如实留空，不编造；剩多少没标如实回报，用户可再点下一批。
+
+TAG_BACKFILL_LIMIT = 20
+
+_TAG_BACKFILL_SYSTEM = (
+    '你是「知屿」题库的知识点标注助手。用户给你一批没有知识点的旧题，'
+    '请逐题判断它考的知识点。只输出一个 JSON 数组，不要输出任何其他'
+    '文字，不要用 Markdown 代码块包裹。数组每项：'
+    '{"id": 题目id, "knowledge_tag": "知识点"}。'
+    '规则：knowledge_tag 写成 2-12 字的短标签（如「细胞呼吸」'
+    '「二次函数顶点」），不要写整句话；考同一知识点的题必须一字不差'
+    '用同一个标签；用户已有的知识点标签如果对得上，优先原样复用；'
+    '实在判断不出考什么的题，knowledge_tag 填 null，不要硬编。'
+)
+
+
+def _clean_backfill_tag(v):
+    """AI 回的标签清洗：须是 2-12 字短标签，否则 None（不采信不编造）。"""
+    if not isinstance(v, str):
+        return None
+    v = ' '.join(v.split())
+    if not 2 <= len(v) <= 12:
+        return None
+    return v
+
+
+@bp.route('/api/questions/tag-backfill', methods=['POST'])
+def questions_tag_backfill():
+    """AI 给本人没标知识点的旧题批量补标签（单批上限 20）。
+
+    返回 {scanned, tagged, skipped, remaining_untagged, limit, items}：
+    scanned=本批送 AI 的道数，tagged=真落库道数，skipped=本批没判准
+    留空道数，remaining_untagged=补完后还剩多少道没标。
+    没旧题要补时不调用 AI。AI 失败 502 且一道不动。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, stem, options, explanation, source_quote
+                   FROM questions
+                   WHERE owner_id=%s
+                     AND (knowledge_tag IS NULL OR TRIM(knowledge_tag)='')
+                   ORDER BY id ASC LIMIT %s""",
+                (user['id'], TAG_BACKFILL_LIMIT))
+            batch = cur.fetchall()
+            if not batch:
+                return _ok({'scanned': 0, 'tagged': 0, 'skipped': 0,
+                            'remaining_untagged': 0,
+                            'limit': TAG_BACKFILL_LIMIT, 'items': []})
+            # 已有标签清单供模型复用同名标签，免得同一知识点标出两个名
+            cur.execute(
+                """SELECT DISTINCT knowledge_tag FROM questions
+                   WHERE owner_id=%s AND knowledge_tag IS NOT NULL
+                     AND TRIM(knowledge_tag)<>''
+                   ORDER BY knowledge_tag LIMIT 50""",
+                (user['id'],))
+            existing = [r['knowledge_tag'] for r in cur.fetchall()]
+    finally:
+        conn.close()
+    lines = []
+    if existing:
+        lines.append('我已有的知识点标签：' + '、'.join(existing))
+    lines.append('请给下面 %d 道题逐题标知识点：' % len(batch))
+    for q in batch:
+        opts = _loads(q.get('options'))
+        opt_text = ''
+        if isinstance(opts, list):
+            opt_text = '；'.join(
+                '%s. %s' % (o.get('key'), o.get('text'))
+                for o in opts if isinstance(o, dict))
+        lines.append(json.dumps({
+            'id': q['id'],
+            'stem': (q.get('stem') or '')[:500],
+            'options': opt_text[:300] or None,
+            'explanation': (q.get('explanation') or '')[:300] or None,
+            'source_quote': (q.get('source_quote') or '')[:300] or None,
+        }, ensure_ascii=False))
+    text, ai_err = _ai_routes._call_deepseek_text(
+        _TAG_BACKFILL_SYSTEM, '\n'.join(lines),
+        temperature=0.2, user_id=user['id'])
+    if ai_err or not text:
+        return _err('ai_error',
+                    ai_err or 'AI 没返回内容，这批旧题一个标签都没补上',
+                    502)
+    batch_ids = {q['id'] for q in batch}
+    wanted = {}
+    for raw in _parse_generated_items(text):
+        if not isinstance(raw, dict):
+            continue
+        qid = raw.get('id')
+        if not isinstance(qid, int) or isinstance(qid, bool):
+            continue
+        if qid not in batch_ids or qid in wanted:
+            continue  # 只认本批自己的题，批外/重复 id 不采信
+        tag = _clean_backfill_tag(raw.get('knowledge_tag'))
+        if tag is not None:
+            wanted[qid] = tag
+    items = []
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            for qid, tag in wanted.items():
+                # 只写空标签：并发里被手动标过的行 rowcount=0，不覆盖
+                cur.execute(
+                    """UPDATE questions SET knowledge_tag=%s
+                       WHERE id=%s AND owner_id=%s
+                         AND (knowledge_tag IS NULL
+                              OR TRIM(knowledge_tag)='')""",
+                    (tag, qid, user['id']))
+                if cur.rowcount:
+                    items.append({'id': qid, 'knowledge_tag': tag})
+            conn.commit()
+            cur.execute(
+                """SELECT COUNT(*) AS c FROM questions
+                   WHERE owner_id=%s
+                     AND (knowledge_tag IS NULL OR TRIM(knowledge_tag)='')""",
+                (user['id'],))
+            remaining = cur.fetchone()['c']
+    finally:
+        conn.close()
+    return _ok({'scanned': len(batch), 'tagged': len(items),
+                'skipped': len(batch) - len(items),
+                'remaining_untagged': remaining,
+                'limit': TAG_BACKFILL_LIMIT, 'items': items})
