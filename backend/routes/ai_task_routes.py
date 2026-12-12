@@ -9,8 +9,9 @@ POST /api/ai/tasks 建任务（pending），进程内守护线程轮询执行：
   {resource_id, version}（纸 doc）→ 逐页取字（文字层/OCR 缓存/现
   识别，见 paper_routes.collect_paper_text）→ 调模型整理成结构化
   Markdown → 落 note_drafts 草稿箱（原纸不动），result_ref=
-  'draft:<id>'；只认纸的作者本人，没字/页太多/AI 失败标 failed
-  明说，不建空草稿；
+  'draft:<id>'；只认纸的作者本人，没字/超硬上限 300 页/AI 失败
+  标 failed 明说，不建空草稿；超 50 页或超 6 万字分段整理合并
+  （第三片，段失败 error='segment_failed:<i>/<n>'）；
 - kind='grade'（题库第九片 AI 判题，2026-12-10）：input_ref 是
   {attempt_id, question_id}（不是笔记 resource_id）→ 读题干+参考答案+
   学生作答调模型，给分 0-100 + 评语 → 结果写回 question_attempts
@@ -71,9 +72,21 @@ SUMMARY_SYSTEM = ('你是知屿的学习助手。把用户给的笔记内容总�
                   '先用一句话概括主题，再列 3-6 条要点（每条一行，以「- 」开头）。'
                   '只输出摘要本身，不要寒暄、不要复述原文大段文字。')
 
-# 纸→AI 笔记：输入字符上限（50 页讲义量级）；超了明说拆分，
-# 不静默截断后假装整份整理完。分段流水线是下一片。
+# 纸→AI 笔记（AI 流水线第三片：超长分段整理合并，2026-12-12）：
+# ≤50 页且正文 ≤6 万字走单段原路径；更长按段切分（每段 ≤40 页
+# 且 ≤45000 字，单页超长自成一段）逐段整理、按序合并成一份草稿。
+# 硬上限 300 页防失控（collect_paper_text 传 max_pages=300），超
+# 硬上限仍 failed 明说，不静默截断后假装整份整理完。
+# 错误码（稳定、前端可映射，勿改格式）：
+# - 'too_many_pages'：总页数超硬上限 300 页；
+# - 'segment_failed:<i>/<n>'：第 i 段（共 n 段）模型失败或空
+#   结果，整任务 failed、不建草稿；前端按前缀映射文案、段号
+#   可解析展示；
+# - 'too_much_text' 已退役：超 6 万字改分段，不再产出此码。
 MAX_PAPER_NOTE_CHARS = 60000
+MAX_PAPER_NOTE_HARD_PAGES = 300
+PAPER_NOTE_SEGMENT_MAX_PAGES = 40
+PAPER_NOTE_SEGMENT_MAX_CHARS = 45000
 
 PAPER_NOTE_SYSTEM = (
     '你是知屿的学习助手。用户给你一份纸质资料/PDF 逐页识别出的文字'
@@ -526,12 +539,50 @@ def _run_summary(task):
         conn.close()
 
 
+def _paper_page_block(pg):
+    return '【第%d页】\n%s' % (pg['page'], pg['text'])
+
+
+def _split_paper_segments(pages):
+    """按页切段：每段 ≤40 页且正文 ≤45000 字；单页本身超长时
+    自成一段（不截断、不丢字）。返回 [[page, ...], ...]，段内
+    段间都保持原页序。"""
+    segments = []
+    cur = []
+    cur_chars = 0
+    for pg in pages:
+        block_chars = len(_paper_page_block(pg))
+        # 段内页间有 '\n\n' 分隔，计入字数与单段正文口径一致
+        added = block_chars if not cur else block_chars + 2
+        if cur and (len(cur) >= PAPER_NOTE_SEGMENT_MAX_PAGES
+                    or cur_chars + added > PAPER_NOTE_SEGMENT_MAX_CHARS):
+            segments.append(cur)
+            cur = []
+            cur_chars = 0
+            added = block_chars
+        cur.append(pg)
+        cur_chars += added
+    if cur:
+        segments.append(cur)
+    return segments
+
+
+def _strip_code_fence(text):
+    if text.startswith('```') and text.endswith('```'):
+        text = text.strip('`').strip()
+        if text.startswith('markdown'):
+            text = text[len('markdown'):].strip()
+    return text
+
+
 def _run_paper_note(task):
     """执行 paper_note：逐页取字 → 模型整理 → 落草稿箱。
 
-    原纸全程不动；失败（没字/页太多/太长/识别或模型失败）一律
-    failed + 机器码/原文，不建空草稿。草稿正文尾注来源（原纸名+
-    页数+取字来源），用户能回溯核对。"""
+    原纸全程不动；失败（没字/超硬上限/识别或模型失败）一律
+    failed + 机器码/原文，不建空草稿。超长（>50 页或正文
+    >6 万字）分段逐段整理、按序合并成一份草稿，任一段失败整
+    任务 failed（segment_failed:<i>/<n>）。草稿正文尾注来源
+    （原纸名+页数+取字来源+分段数），用户能回溯核对。"""
     resource_id, _version = _parse_input_ref(task.get('input_ref'))
     if resource_id is None:
         _fail_task(task['id'], 'bad_input_ref')
@@ -547,31 +598,58 @@ def _run_paper_note(task):
     if not doc or doc['user_id'] != task['user_id']:
         _fail_task(task['id'], 'resource_not_found')
         return
-    pages, err_code, total = collect_paper_text(doc)
+    pages, err_code, total = collect_paper_text(
+        doc, max_pages=MAX_PAPER_NOTE_HARD_PAGES)
     if err_code:
         _fail_task(task['id'], err_code)
         return
     if not pages:
         _fail_task(task['id'], 'no_text_found')
         return
-    body = '\n\n'.join('【第%d页】\n%s' % (pg['page'], pg['text'])
-                         for pg in pages)
-    if len(body) > MAX_PAPER_NOTE_CHARS:
-        _fail_task(task['id'], 'too_much_text')
-        return
     title = (doc.get('title') or '纸').strip() or '纸'
-    user_msg = '资料名：《%s》（共 %d 页）\n\n%s' % (title, total, body)
-    text, err = _call_deepseek_text(PAPER_NOTE_SYSTEM, user_msg,
-                                    temperature=0.3, timeout=300,
-                                    user_id=task.get('user_id'))
-    text = (text or '').strip()
-    if err or not text:
-        _fail_task(task['id'], err or 'empty_result')
-        return
-    if text.startswith('```') and text.endswith('```'):
-        text = text.strip('`').strip()
-        if text.startswith('markdown'):
-            text = text[len('markdown'):].strip()
+    body = '\n\n'.join(_paper_page_block(pg) for pg in pages)
+    # ≤50 页且 ≤6 万字走原单段路径，行为不变；超了才切段。切完
+    # 只剩一段（如单页超长、或总页数多但有字页少）也走单段，
+    # 不给一段的草稿硬挂「分 1 段」。
+    if total <= 50 and len(body) <= MAX_PAPER_NOTE_CHARS:
+        segments = [pages]
+    else:
+        segments = _split_paper_segments(pages)
+    if len(segments) == 1:
+        user_msg = '资料名：《%s》（共 %d 页）\n\n%s' % (title, total, body)
+        text, err = _call_deepseek_text(PAPER_NOTE_SYSTEM, user_msg,
+                                        temperature=0.3, timeout=300,
+                                        user_id=task.get('user_id'))
+        text = (text or '').strip()
+        if err or not text:
+            _fail_task(task['id'], err or 'empty_result')
+            return
+        text = _strip_code_fence(text)
+    else:
+        parts = []
+        for i, seg in enumerate(segments, 1):
+            seg_body = '\n\n'.join(_paper_page_block(pg) for pg in seg)
+            user_msg = (
+                '资料名：《%s》（共 %d 页）\n'
+                '这是全文的第%d/%d段（第 %d–%d 页），只整理本段'
+                '内容，不要补写其他段的内容，也不要写全文的开头'
+                '或结尾总结；标题层级与全文保持一致，用 Markdown '
+                '二级标题分节。\n\n%s'
+                % (title, total, i, len(segments),
+                   seg[0]['page'], seg[-1]['page'], seg_body))
+            seg_text, err = _call_deepseek_text(
+                PAPER_NOTE_SYSTEM, user_msg,
+                temperature=0.3, timeout=300,
+                user_id=task.get('user_id'))
+            seg_text = (seg_text or '').strip()
+            if err or not seg_text:
+                # 任一段失败整任务失败、不建半成品草稿；错误码
+                # 带段号（格式见文件头常量注释，前端可映射）
+                _fail_task(task['id'],
+                           'segment_failed:%d/%d' % (i, len(segments)))
+                return
+            parts.append(_strip_code_fence(seg_text))
+        text = '\n\n---\n\n'.join(parts)
     embedded = sum(1 for pg in pages if pg['source'] == 'embedded')
     ocr = len(pages) - embedded
     source_note = []
@@ -579,6 +657,8 @@ def _run_paper_note(task):
         source_note.append('文字层 %d 页' % embedded)
     if ocr:
         source_note.append('识别 %d 页' % ocr)
+    if len(segments) > 1:
+        source_note.append('分 %d 段整理' % len(segments))
     content = (text + '\n\n---\n\n> 由《%s》AI 整理成草稿，原纸还在'
                '书房里没动（共 %d 页，%s）。核对无误后点「完成」转正。'
                % (title, total, '、'.join(source_note) or '无文字页'))

@@ -236,5 +236,159 @@ class PaperAiNoteTest(unittest.TestCase):
         self.assertEqual(done['status'], 'failed', done)
         self.assertIn('AI 服务错误', done['error'])
 
+    # ── AI 流水线第三片：超长分段整理合并 ──────────────────────
+    # collect_paper_text 打桩（页数/字数构造），模型按调用计数打桩；
+    # 任务仍走真建任务 + 执行器线程 + 真落草稿。
+
+    def _draft_count(self):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) AS n FROM note_drafts "
+                            "WHERE user_id=%s", (self.seed['uid'],))
+                return cur.fetchone()['n']
+        finally:
+            conn.close()
+
+    def _draft_content(self, draft_id):
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT content FROM note_drafts WHERE id=%s",
+                            (draft_id,))
+                return cur.fetchone()['content']
+        finally:
+            conn.close()
+
+    def _run_segmented(self, pages, total, fake_ai):
+        """打桩 collect（照真函数口径：超 max_pages 回 too_many_pages）
+        与模型，建任务等跑完；回 (done, collect 收到的 max_pages)。"""
+        seen = {}
+
+        def fake_collect(doc, max_pages=50):
+            seen['max_pages'] = max_pages
+            if total > max_pages:
+                return None, 'too_many_pages', total
+            return pages, None, total
+
+        with mock.patch.object(ai_task_routes, 'collect_paper_text',
+                               fake_collect), \
+                mock.patch.object(ai_task_routes, '_call_deepseek_text',
+                                  fake_ai):
+            r = self._create()
+            self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+            done = self._wait_done(r.get_json()['data']['task_id'])
+        return done, seen.get('max_pages')
+
+    @staticmethod
+    def _pages(n, text_of):
+        return [{'page': i, 'text': text_of(i), 'source': 'embedded'}
+                for i in range(1, n + 1)]
+
+    def test_over_50_pages_segmented_merge_in_order(self):
+        pages = self._pages(90, lambda i: '第%d页要点内容' % i)
+        msgs = []
+
+        def fake_ai(system, user_msg, **kw):
+            msgs.append(user_msg)
+            return '## 第%d段整理结果' % len(msgs), ''
+
+        before = self._draft_count()
+        done, max_pages = self._run_segmented(pages, 90, fake_ai)
+        self.assertEqual(done['status'], 'done', done)
+        self.assertEqual(max_pages, 300)  # 硬上限 300 页，不再 50 页拦
+        # 每段 ≤40 页：90 页切 40+40+10 三段，段提示词带段号
+        self.assertEqual(len(msgs), 3)
+        for i, msg in enumerate(msgs, 1):
+            self.assertIn('第%d/3段' % i, msg)
+        self.assertIn('【第40页】', msgs[0])
+        self.assertNotIn('【第41页】', msgs[0])
+        self.assertIn('【第41页】', msgs[1])
+        self.assertIn('【第80页】', msgs[1])
+        self.assertNotIn('【第81页】', msgs[1])
+        self.assertIn('【第90页】', msgs[2])
+        # 合并成一份草稿，段序正确，尾注明说共多少页、分几段
+        self.assertEqual(self._draft_count(), before + 1)
+        content = self._draft_content(done['result']['draft_id'])
+        pos = [content.index('第%d段整理结果' % i) for i in (1, 2, 3)]
+        self.assertEqual(pos, sorted(pos))
+        self.assertIn('共 90 页', content)
+        self.assertIn('分 3 段', content)
+
+    def test_over_60k_chars_segmented_by_chars(self):
+        # 3 页每页 3 万字：页数没超、正文超 6 万字，按字数切三段
+        pages = [{'page': 1, 'text': '甲' * 30000, 'source': 'embedded'},
+                 {'page': 2, 'text': '乙' * 30000, 'source': 'ocr'},
+                 {'page': 3, 'text': '丙' * 30000, 'source': 'embedded'}]
+        msgs = []
+
+        def fake_ai(system, user_msg, **kw):
+            msgs.append(user_msg)
+            return '## 第%d段整理结果' % len(msgs), ''
+
+        done, _ = self._run_segmented(pages, 3, fake_ai)
+        self.assertEqual(done['status'], 'done', done)
+        self.assertEqual(len(msgs), 3)  # 每段 ≤45000 字，一页一段
+        self.assertIn('甲', msgs[0])
+        self.assertNotIn('乙', msgs[0])
+        self.assertIn('乙', msgs[1])
+        self.assertNotIn('丙', msgs[1])
+        self.assertIn('丙', msgs[2])
+        content = self._draft_content(done['result']['draft_id'])
+        pos = [content.index('第%d段整理结果' % i) for i in (1, 2, 3)]
+        self.assertEqual(pos, sorted(pos))
+        self.assertIn('共 3 页', content)
+        self.assertIn('分 3 段', content)
+
+    def test_single_huge_page_own_segment_not_failed(self):
+        # 单页超长（7 万字）自成一段照常整理，不再 too_much_text
+        pages = [{'page': 1, 'text': '甲' * 70000, 'source': 'embedded'}]
+        calls = []
+
+        def fake_ai(system, user_msg, **kw):
+            calls.append(user_msg)
+            return '## 单页整理结果', ''
+
+        done, _ = self._run_segmented(pages, 1, fake_ai)
+        self.assertEqual(done['status'], 'done', done)
+        self.assertEqual(len(calls), 1)
+        content = self._draft_content(done['result']['draft_id'])
+        self.assertIn('单页整理结果', content)
+
+    def test_middle_segment_failure_fails_with_segment_no(self):
+        pages = self._pages(90, lambda i: '第%d页要点内容' % i)
+        for fail_return in (('', 'AI 服务错误: 500'), ('', '')):
+            calls = []
+
+            def fake_ai(system, user_msg, **kw):
+                calls.append(user_msg)
+                if len(calls) == 2:
+                    return fail_return
+                return '## 第%d段整理结果' % len(calls), ''
+
+            before = self._draft_count()
+            done, _ = self._run_segmented(pages, 90, fake_ai)
+            self.assertEqual(done['status'], 'failed', done)
+            # 错误码带段号、稳定可映射；不建草稿、不再往后跑
+            self.assertEqual(done['error'], 'segment_failed:2/3')
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(self._draft_count(), before)
+
+    def test_over_hard_limit_still_too_many_pages(self):
+        pages = self._pages(301, lambda i: '第%d页要点内容' % i)
+        calls = []
+
+        def fake_ai(system, user_msg, **kw):
+            calls.append(user_msg)
+            return '## 不该被调用', ''
+
+        before = self._draft_count()
+        done, max_pages = self._run_segmented(pages, 301, fake_ai)
+        self.assertEqual(done['status'], 'failed', done)
+        self.assertEqual(done['error'], 'too_many_pages')
+        self.assertEqual(max_pages, 300)  # 硬上限 300 页防失控
+        self.assertEqual(calls, [])  # 超硬上限不烧模型
+        self.assertEqual(self._draft_count(), before)
+
 if __name__ == '__main__':
     unittest.main()

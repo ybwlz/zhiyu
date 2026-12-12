@@ -1,5 +1,6 @@
 # 更新日志
 
+- 纸 AI 整理超长分段后端（AI 流水线第三片）：以前超过 50 页或正文超过 6 万字的纸直接整理失败，现在自动分段整理（每段最多 40 页、4.5 万字，单页再长也自成一段），各段按顺序合并成一份草稿，尾注写明共多少页、分几段；50 页以内照旧一次整理完。超过 300 页仍明说太长不整理；中间某一段整理失败整份失败并标明是第几段（错误码 segment_failed:段号/总段数），不留半成品草稿，原纸不动。无新表无迁移，合入时后端先部署，前端错误文案映射随后跟上。
 - AI 流水线第二片后端：ai/tasks 新增 kind=pipeline（target=questions/flashcards，draft_id 与 resource_id 二选一），用户明确点才建；从自己的草稿（别人的 404）或可见笔记（别人私密 403）生成待确认题目/闪卡草稿，产物落 ai_artifacts（quiz/flashcards）带 source 回溯与每条原文依据，不自动进题库/牌组，确认走既有逐条 POST；校验与同步 generate 同口径，AI 失败/无有效产物 failed 明说，未完同参数幂等。无新表无迁移，合入时后端先部署。
 - 纸/PDF AI 整理成笔记草稿后端（AI 流水线第一片）：ai/tasks 新增 kind=paper_note，只认纸的作者本人；执行器逐页取字（内嵌文字层优先、OCR 校对缓存次之、没有就现识别并落缓存），调模型整理成结构化 Markdown 落草稿箱，原纸不动，草稿尾注来源页数可回溯。没字/超 50 页/超 6 万字/识别或模型失败一律任务 failed 明说，不建空草稿；未完同纸任务幂等不重复跑。无新表无迁移，合入时后端先部署。
 - MCP 令牌文件夹作用域后端：mcp_tokens 新增 folder_ids（init_db + 迁移 20261212_mcp_folder_scope.sql，空=不限、存量不变）；限定后 search/get/update/move/delete/create/list_folders/list_drafts 只认选定文件夹，夹外笔记一律 not_found 不漏存在，新建必须落选定夹；PATCH 只能选自己的文件夹。合入时后端先部署。

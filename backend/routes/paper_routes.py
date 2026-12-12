@@ -839,7 +839,7 @@ def paper_page_text(doc_id, page, user=None):
 # 同口径：内嵌文字层 → OCR 缓存（用户校对过的优先）→ 现跑 OCR
 # 并落缓存。空白页跳过（不算失败）；整份没字由调用方判失败。
 
-MAX_PAPER_AI_PAGES = 50  # 一次 AI 整理页数上限，超了明说不静默截断
+MAX_PAPER_AI_PAGES = 50  # collect_paper_text 默认页数上限，超了明说不静默截断；paper_note 分段整理传硬上限 300（见 ai_task_routes）
 
 
 def paper_attachment_ext(doc):
