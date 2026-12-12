@@ -22,6 +22,7 @@ null 不省略。写操作非作者一律 404（防泄露，与题库惯例一�
 """
 from flask import Blueprint, request, jsonify
 from datetime import datetime
+import json
 import re
 
 from db import get_conn
@@ -291,6 +292,7 @@ def _detail(cur, series_row, user):
             cur, series_row['user_id'], series_row['source_folder_id'],
             series_row['id']))
     data['is_mine'] = is_owner
+    data['is_following'], data['follower_count'] = _follow_state(cur, series_row['id'], user)
     data['chapters'] = chapters
     counts = {}
     for c in chapters:
@@ -299,6 +301,31 @@ def _detail(cur, series_row, user):
     data['chapter_type_counts'] = counts
     data['chapter_types'] = sorted(counts)
     return data
+
+def _follow_state(cur, series_id, user):
+    cur.execute("SELECT COUNT(*) AS c FROM series_follows WHERE series_id=%s",(series_id,))
+    count=cur.fetchone()['c']
+    following=False
+    if user:
+        cur.execute("SELECT 1 FROM series_follows WHERE series_id=%s AND user_id=%s",(series_id,user['id']))
+        following=cur.fetchone() is not None
+    return following,count
+
+def _notify_new_chapters(cur, series_row, new_doc_ids):
+    """新章节进合集：给追更者发站内通知（作者本人不发）。"""
+    if not new_doc_ids: return 0
+    cur.execute("SELECT user_id FROM series_follows WHERE series_id=%s AND user_id<>%s",(series_row['id'],series_row['user_id']))
+    followers=[r['user_id'] for r in cur.fetchall()]
+    if not followers: return 0
+    ph=','.join(['%s']*len(new_doc_ids))
+    cur.execute("SELECT id,title FROM docs WHERE id IN ("+ph+")",new_doc_ids)
+    titles={r['id']:r['title'] for r in cur.fetchall()}
+    n=0
+    for did in new_doc_ids:
+        extra=json.dumps({'series_id':series_row['id'],'series_title':series_row['title'],'chapter_title':titles.get(did,'')},ensure_ascii=False)
+        for uid in followers:
+            cur.execute("INSERT INTO notifications (user_id,actor_id,type,doc_id,extra) VALUES (%s,%s,'series_update',%s,%s)",(uid,series_row['user_id'],did,extra)); n+=1
+    return n
 
 
 def _trashed_items(cur, series_id):
@@ -641,8 +668,9 @@ def set_series_items(series_id):
                 cur.execute(
                     "SELECT doc_id, upload_key FROM note_series_items "
                     "WHERE series_id = %s", (series_id,))
-                old_keys = {r['doc_id']: r.get('upload_key')
-                            for r in cur.fetchall()}
+                _old_rows = cur.fetchall()
+                old_keys = {r['doc_id']: r.get('upload_key') for r in _old_rows}
+                _old_ids = set(old_keys)
                 preserved = _trashed_items(cur, series_id)
                 cur.execute("DELETE FROM note_series_items WHERE series_id = %s",
                             (series_id,))
@@ -656,6 +684,7 @@ def set_series_items(series_id):
                                        set(doc_ids))
                 cur.execute("UPDATE note_series SET updated_at = NOW() "
                             "WHERE id = %s", (series_id,))
+                _notify_new_chapters(cur, row, [d for d in doc_ids if d not in _old_ids])
             conn.commit()
             with conn.cursor() as cur:
                 row = _fetch_series(cur, series_id)
@@ -942,11 +971,15 @@ def _run_batch_upload(user, series_id, items, type_val,
                       title=imported.get('title') or result['title'])
         results.append(result)
 
+    _created=[r['doc_id'] for r in results if r['status']=='created' and r['doc_id']]
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             row = _fetch_series(cur, series_id)
+            if _created and row:
+                _notify_new_chapters(cur, row, _created)
             detail = _detail(cur, row, user)
+        conn.commit()
     finally:
         conn.close()
     return {'series': detail, 'results': results}
@@ -1124,10 +1157,13 @@ def collect_series(series_id):
                         (user['id'], did))
                     if did not in already:
                         added += 1
+                # 整本收藏自动追更（yao 定）
+                if row['user_id'] != user['id']:
+                    cur.execute("INSERT IGNORE INTO series_follows (user_id,series_id) VALUES (%s,%s)",(user['id'],series_id))
             conn.commit()
         finally:
             conn.close()
-        return _ok({'added': added, 'total': len(doc_ids)})
+        return _ok({'added': added, 'total': len(doc_ids), 'is_following': row['user_id'] != user['id']})
     except Exception as e:
         print('[ERROR]', e)
         return _err('server_error', '服务器开小差了，请稍后再试', 500)
@@ -1448,6 +1484,7 @@ def sync_series_from_folder(series_id):
                 if pending:
                     cur.execute("UPDATE note_series SET updated_at = NOW() "
                                 "WHERE id = %s", (series_id,))
+                    _notify_new_chapters(cur, row, [d['id'] for d in pending])
             conn.commit()
             with conn.cursor() as cur:
                 row = _fetch_series(cur, series_id)
@@ -1485,3 +1522,40 @@ def uncollect_series(series_id):
     except Exception as e:
         print('[ERROR]', e)
         return _err('server_error', '服务器开小差了，请稍后再试', 500)
+
+@bp.route('/api/series/<int:series_id>/follow', methods=['POST'])
+def follow_series(series_id):
+    user, err = _auth_user()
+    if err: return err
+    try:
+        conn=get_conn()
+        try:
+            with conn.cursor() as cur:
+                row=_fetch_series(cur,series_id)
+                if not row or not _fetch_chapters(cur,series_id,only_public=True):
+                    return _err('not_found','合集不存在',404)
+                if row['user_id']==user['id']:
+                    return _err('validation_error','自己的合集不用追更',400)
+                cur.execute("INSERT IGNORE INTO series_follows (user_id,series_id) VALUES (%s,%s)",(user['id'],series_id))
+                following,count=_follow_state(cur,series_id,user)
+            conn.commit()
+        finally: conn.close()
+        return _ok({'is_following':True,'follower_count':count})
+    except Exception as e:
+        print('[ERROR]',e); return _err('server_error','服务器开小差了，请稍后再试',500)
+
+@bp.route('/api/series/<int:series_id>/follow', methods=['DELETE'])
+def unfollow_series(series_id):
+    user, err = _auth_user()
+    if err: return err
+    try:
+        conn=get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM series_follows WHERE user_id=%s AND series_id=%s",(user['id'],series_id))
+                following,count=_follow_state(cur,series_id,user)
+            conn.commit()
+        finally: conn.close()
+        return _ok({'is_following':False,'follower_count':count})
+    except Exception as e:
+        print('[ERROR]',e); return _err('server_error','服务器开小差了，请稍后再试',500)
