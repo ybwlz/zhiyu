@@ -47,6 +47,8 @@ def _draft_row_json(row, full=False):
         'created_at': row['created_at'].strftime('%Y-%m-%d %H:%M:%S')
         if row.get('created_at') else '',
     }
+    if row.get('word_count') is not None:
+        out['word_count'] = int(row['word_count'])
     content = row['content'] or ''
     if full:
         out['content'] = rewrite_content(content)
@@ -109,13 +111,39 @@ def list_drafts(user=None):
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT id, user_id, title, LEFT(content, 300) AS content, type, "
-                "folder_id, cover, tags, created_at, updated_at FROM note_drafts "
+                "folder_id, cover, tags, created_at, updated_at, "
+                "CHAR_LENGTH(content) AS word_count FROM note_drafts "
                 "WHERE user_id=%s ORDER BY updated_at DESC, id DESC",
                 (user['id'],))
             rows = cur.fetchall()
+            # 改已发布笔记的草稿副本（doc_drafts，base_version 非空才是
+            # 用户编辑草稿，AI 草稿不进草稿箱）：一并列出，前端标来源。
+            cur.execute(
+                "SELECT dd.doc_id, "
+                "COALESCE(dd.title, d.title, r.title) AS title, "
+                "LEFT(dd.content, 300) AS excerpt, "
+                "CHAR_LENGTH(dd.content) AS word_count, dd.updated_at "
+                "FROM doc_drafts dd "
+                "LEFT JOIN docs d ON d.id = dd.doc_id "
+                "LEFT JOIN resources r ON r.id = dd.doc_id "
+                "AND r.deleted_at IS NULL "
+                "WHERE COALESCE(d.user_id, r.user_id)=%s "
+                "AND dd.base_version IS NOT NULL "
+                "ORDER BY dd.updated_at DESC",
+                (user['id'],))
+            doc_rows = cur.fetchall()
     finally:
         conn.close()
-    return jsonify({'drafts': [_draft_row_json(r) for r in rows]})
+    doc_drafts = [{
+        'doc_id': r['doc_id'],
+        'title': r['title'] or '',
+        'excerpt': r['excerpt'] or '',
+        'word_count': int(r['word_count'] or 0),
+        'updated_at': r['updated_at'].strftime('%Y-%m-%d %H:%M:%S')
+        if r.get('updated_at') else '',
+    } for r in doc_rows]
+    return jsonify({'drafts': [_draft_row_json(r) for r in rows],
+                    'doc_drafts': doc_drafts})
 
 
 @bp.route('/api/drafts/<int:draft_id>', methods=['GET'])
