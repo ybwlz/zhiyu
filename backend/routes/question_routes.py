@@ -590,14 +590,15 @@ def questions_wrong_book_action(qid):
 
     action=mastered 标记掌握（mastery=1、清到期，题还在题库）；
     action=remove 移出错题本（删掌握度记录，题还在题库，下次答错
-    会重新进来）。删题走既有 DELETE /api/questions/<id>。
+    会重新进来）；action=delete 手动删掉这道错题（题、作答、掌握度
+    一起删，找不回来，与 DELETE /api/questions/<id> 同口径）。
     """
     user, err = _auth_user()
     if err:
         return err
     action = (request.get_json(silent=True) or {}).get('action')
-    if action not in ('mastered', 'remove'):
-        return _err('validation_error', 'action 只能是 mastered/remove', 400)
+    if action not in ('mastered', 'remove', 'delete'):
+        return _err('validation_error', 'action 只能是 mastered/remove/delete', 400)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -609,10 +610,14 @@ def questions_wrong_book_action(qid):
                     VALUES (%s, %s, 1, NULL, NOW())
                     ON DUPLICATE KEY UPDATE mastery=1, due_at=NULL,
                         updated_at=NOW()""", (user['id'], qid))
-            else:
+            elif action == 'remove':
                 cur.execute("""DELETE FROM question_mastery
                     WHERE user_id=%s AND question_id=%s""",
                             (user['id'], qid))
+            else:  # delete：手动删错题，题与记录一起走
+                cur.execute("DELETE FROM question_attempts WHERE question_id=%s", (qid,))
+                cur.execute("DELETE FROM question_mastery WHERE question_id=%s", (qid,))
+                cur.execute("DELETE FROM questions WHERE id=%s", (qid,))
         conn.commit()
     finally:
         conn.close()
