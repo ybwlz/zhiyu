@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import BookCover from '@/components/BookCover.vue'
 import AppIcon from '@/design/AppIcon.vue'
+import { aiTaskTitle, registerAiTask, showListPipeline, listPipelinePayload } from '@/utils/webPipeline.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -267,6 +268,34 @@ const feedText = (f) => {
   return { doc: `发布了笔记 ${t}`, like: `点赞了笔记 ${t}`, favorite: `收藏了笔记 ${t}`, comment: `评论了笔记 ${t}`, user: '加入了知屿' }[f.type] || ''
 }
 const openNote = (id) => router.push('/zhiyu/notes/' + id)
+
+// 我的列表流水线入口：自己私密也给、别人私密不给（showListPipeline 判），
+// 游客点先登录；明确点才建 ai/tasks，产物待确认进任务中心不自动入库
+const pipelineBusy = ref('')
+async function startListPipeline(n, target) {
+  if (!auth.isLogin) { toast.warning('请先登录'); router.push('/login'); return }
+  if (pipelineBusy.value) return
+  const payload = listPipelinePayload(n, target)
+  if (!payload) return
+  pipelineBusy.value = n.id + ':' + target
+  try {
+    const r = await api.post('/ai/tasks', payload)
+    const taskId = r.data?.data?.task_id
+    if (!taskId) throw new Error('任务没建起来')
+    registerAiTask({
+      taskId, kind: 'pipeline', target,
+      title: aiTaskTitle('pipeline', target, n.title),
+      status: r.data.data.status || 'pending',
+      params: payload, savedItems: [],
+      at: new Date().toLocaleString('zh-CN', { hour12: false }),
+    })
+    toast.success('已开始，去任务中心看进度')
+    router.push('/zhiyu/tasks')
+  } catch (e) {
+    toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || '没建起来，稍后再试')
+  }
+  pipelineBusy.value = ''
+}
 
 // ── 单向关注 / 消息 ──
 const toggleFollow = async () => {
@@ -555,6 +584,10 @@ watch(() => route.params.key, () => {
               <span><AppIcon name="like" /> {{ n.likes_count }}</span>
               <span><AppIcon name="star" :filled="true" /> {{ n.favorites_count }}</span>
               <span><AppIcon name="chat" /> {{ n.comments_count }}</span>
+              <span v-if="showListPipeline(n, auth.user, isMe && (tab === 'mine' || tab === 'notes'))" class="note-pipeline-acts" @click.stop>
+                <button type="button" :disabled="!!pipelineBusy" @click="startListPipeline(n, 'questions')">出题到任务中心</button>
+                <button type="button" :disabled="!!pipelineBusy" @click="startListPipeline(n, 'flashcards')">生成闪卡</button>
+              </span>
             </div>
           </div>
         </div>
@@ -921,6 +954,10 @@ watch(() => route.params.key, () => {
 }
 .note-row:active { transform: scale(.99); }
 .note-row-body { flex: 1; min-width: 0; }
+.note-pipeline-acts { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.note-pipeline-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 11px; cursor: pointer; font-size: var(--fs-sm); }
+.note-pipeline-acts button:hover { color: var(--brand-1); border-color: var(--brand-1); }
+.note-pipeline-acts button:disabled { opacity: .55; cursor: default; }
 .note-row-top { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-1); }
 .note-row-date { margin-left: auto; font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; }
 .note-row-title { font-family: var(--font-display); font-size: 15.5px; font-weight: 700; margin: 0 0 3px; color: var(--text1); line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

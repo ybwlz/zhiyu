@@ -102,7 +102,7 @@
               <div v-for="n in shelf.docs" :key="n.id" class="book-cell" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
                 <div class="book-cover-wrap">
                   <BookCover :doc="n" size="lg" />
-                  <button class="book-more" type="button" title="更多操作：移入文件夹 / 删除" @click.stop="openCtxMenu($event, n)">···</button>
+                  <button class="book-more" type="button" title="更多操作：出题 / 生成闪卡 / 移入文件夹 / 删除" @click.stop="openCtxMenu($event, n)">···</button>
                 </div>
                 <p class="book-title">{{ n.title }}<span v-if="n.ink_pages" class="ink-badge"><AppIcon name="pen" /> 手写</span></p>
                 <p class="book-meta">{{ n.type || '笔记' }} · {{ fmtTime(n.updated_at) }}</p>
@@ -158,6 +158,8 @@
       <button class="ctx-item" @click="ctxEdit"><AppIcon name="pen" /> 编辑</button>
       <button class="ctx-item" @click="ctxFavSentence"><AppIcon name="star" /> 收藏句子</button>
       <button class="ctx-item" @click="openMoveModal(ctxMenu.doc)"><AppIcon name="folder" /> 移入文件夹</button>
+      <button v-if="showListPipeline(ctxMenu.doc, null, true)" class="ctx-item" :disabled="!!pipelineBusy" @click="ctxPipeline('questions')"><AppIcon name="bot" /> 出题到任务中心</button>
+      <button v-if="showListPipeline(ctxMenu.doc, null, true)" class="ctx-item" :disabled="!!pipelineBusy" @click="ctxPipeline('flashcards')"><AppIcon name="bot" /> 生成闪卡</button>
       <button class="ctx-item" @click="ctxToggleRoom"><AppIcon name="book-open" /> {{ ctxMenu.doc && roomIds.has(ctxMenu.doc.id) ? '移出阅览室' : '加入阅览室' }}</button>
       <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)"><AppIcon name="trash" /> 删除</button>
     </div>
@@ -361,6 +363,7 @@ import { escapeHtml } from '@/utils/mdText.js'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import BookCover from '@/components/BookCover.vue'
 import AppIcon from '@/design/AppIcon.vue'
+import { aiTaskTitle, registerAiTask, showListPipeline, listPipelinePayload } from '@/utils/webPipeline.js'
 
 export default {
   name: 'AdminStudy',
@@ -407,6 +410,7 @@ export default {
       roomIds: new Set(),
       // 右键菜单 + 删除确认（主题风格弹窗）
       ctxMenu: { show: false, x: 0, y: 0, doc: null },
+      pipelineBusy: '', // 列表出题/闪卡建任务中，防重复点
       delOpen: false, delTarget: null, deleting: false,
       // 移入文件夹
       moveOpen: false, moveTarget: null, moveFolderId: null, moving: false,
@@ -980,6 +984,34 @@ export default {
       if (e.target.closest('.ctx-menu') || e.target.closest('.note-row') || e.target.closest('.book-cell') || e.target.closest('.resume-row')) return
       this.ctxMenu.show = false
       this.folderMenu.show = false
+    },
+    showListPipeline,
+    // 书房列表流水线入口：明确点才建 ai/tasks，产物待确认进任务中心不自动入库
+    async ctxPipeline(target) {
+      const d = this.ctxMenu.doc
+      this.closeCtxMenu()
+      if (!d || this.pipelineBusy) return
+      if (!localStorage.getItem('kb_token')) { toast.warning('请先登录'); this.$router.push('/login'); return }
+      const payload = listPipelinePayload(d, target)
+      if (!payload) return
+      this.pipelineBusy = d.id + ':' + target
+      try {
+        const r = await api.post('/ai/tasks', payload)
+        const taskId = r.data?.data?.task_id
+        if (!taskId) throw new Error('任务没建起来')
+        registerAiTask({
+          taskId, kind: 'pipeline', target,
+          title: aiTaskTitle('pipeline', target, d.title),
+          status: r.data.data.status || 'pending',
+          params: payload, savedItems: [],
+          at: new Date().toLocaleString('zh-CN', { hour12: false }),
+        })
+        toast.success('已开始，去任务中心看进度')
+        this.$router.push('/zhiyu/tasks')
+      } catch (e) {
+        toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || '没建起来，稍后再试')
+      }
+      this.pipelineBusy = ''
     },
     ctxEdit() {
       const d = this.ctxMenu.doc

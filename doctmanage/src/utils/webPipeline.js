@@ -28,6 +28,19 @@ export const canPaperNote = (doc, user) => isOwn(doc, user) && isPaperDoc(doc)
 export const canPipeline = (doc, user) =>
   !!doc && !!user && (isOwn(doc, user) || doc.visibility === 'public')
 
+// 列表操作单入口（书房/我的列表，与 App note-list-pipeline 同口径）：
+// ownList 表示这份列表本身就是自己的（书房 scope=mine、我的私密 tab），
+// 接口不一定带 user_id，自己私密也给；其余按 canPipeline 判，
+// 游客在公开笔记上也看得到入口，点下去先登录、不直接建任务。
+export const showListPipeline = (doc, user, ownList = false) =>
+  !!doc && (ownList === true || canPipeline(doc, user) || (!user && doc.visibility === 'public'))
+
+// 列表点「出题到任务中心/生成闪卡」才建的载荷；目标或编号不对返回 null 不建
+export function listPipelinePayload(doc, target) {
+  if (!doc || doc.id == null || !['questions', 'flashcards'].includes(target)) return null
+  return { kind: 'pipeline', target, resource_id: doc.id }
+}
+
 export function aiTaskTitle(kind, target, title) {
   const name = String(title || '').trim()
   if (kind === 'paper_note') return name ? `AI 整理《${name}》成笔记` : 'AI 整理成笔记'
