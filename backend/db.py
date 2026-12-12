@@ -1301,6 +1301,21 @@ def init_db():
             memory LONGTEXT NOT NULL,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── AI 记忆自动抽取条目：pending 待确认不注入，confirmed 才注入聊天；
+        #   rejected/superseded 不注入。开关存 user_ai_memory JSON 的 _auto_extract。
+        cur.execute("""CREATE TABLE IF NOT EXISTS ai_memory_items (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            content VARCHAR(200) NOT NULL,
+            category VARCHAR(16) NOT NULL DEFAULT 'fact',
+            mem_key VARCHAR(64) NOT NULL DEFAULT '',
+            status VARCHAR(16) NOT NULL DEFAULT 'pending',
+            source VARCHAR(300) NOT NULL DEFAULT '',
+            conflict_with BIGINT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_ai_mem_user_status (user_id, status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── AI 历史会话（第 6 项，后端）：服务端存会话 + 消息，
         #   替代前端 localStorage（zhiyu_ai_sessions_v1），各端互通。
         cur.execute("""CREATE TABLE IF NOT EXISTS ai_sessions (
