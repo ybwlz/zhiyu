@@ -1,5 +1,6 @@
 # 更新日志
 
+- AI 流水线第二片后端：ai/tasks 新增 kind=pipeline（target=questions/flashcards，draft_id 与 resource_id 二选一），用户明确点才建；从自己的草稿（别人的 404）或可见笔记（别人私密 403）生成待确认题目/闪卡草稿，产物落 ai_artifacts（quiz/flashcards）带 source 回溯与每条原文依据，不自动进题库/牌组，确认走既有逐条 POST；校验与同步 generate 同口径，AI 失败/无有效产物 failed 明说，未完同参数幂等。无新表无迁移，合入时后端先部署。
 - 纸/PDF AI 整理成笔记草稿后端（AI 流水线第一片）：ai/tasks 新增 kind=paper_note，只认纸的作者本人；执行器逐页取字（内嵌文字层优先、OCR 校对缓存次之、没有就现识别并落缓存），调模型整理成结构化 Markdown 落草稿箱，原纸不动，草稿尾注来源页数可回溯。没字/超 50 页/超 6 万字/识别或模型失败一律任务 failed 明说，不建空草稿；未完同纸任务幂等不重复跑。无新表无迁移，合入时后端先部署。
 - MCP 令牌文件夹作用域后端：mcp_tokens 新增 folder_ids（init_db + 迁移 20261212_mcp_folder_scope.sql，空=不限、存量不变）；限定后 search/get/update/move/delete/create/list_folders/list_drafts 只认选定文件夹，夹外笔记一律 not_found 不漏存在，新建必须落选定夹；PATCH 只能选自己的文件夹。合入时后端先部署。
 - AI 回答「依据」引用随会话保存后端：引用跟消息一起落库，重开旧会话能复现依据行并点回原文；保存和读取时都核原文可见性，别人私密、已删除或转私密的原文引用不存不回，篇名以库里为准、摘句须真在原文里；以前的老消息没存引用就如实不挂、不回填。新增 ai_session_messages.citations 列（init_db + 迁移 20261212_ai_cite_persist.sql），合入时后端先部署。
