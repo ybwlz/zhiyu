@@ -57,6 +57,12 @@ def _seed():
             cur.execute("INSERT INTO users (username, password_hash, nickname) VALUES (%s, 'x', '精读测试主')",
                         ('paper-text-a-' + suffix,))
             uid = cur.lastrowid
+            cur.execute("INSERT INTO users (username, password_hash, nickname) VALUES (%s, 'x', '精读测试客')",
+                        ('paper-text-b-' + suffix,))
+            uid_b = cur.lastrowid
+            tok_b = secrets.token_hex(24)
+            cur.execute("INSERT INTO tokens (token, user_id, expires_at) VALUES (%s, %s, NOW() + INTERVAL 7 DAY)",
+                        (tok_b, uid_b))
             tok = secrets.token_hex(24)
             cur.execute("INSERT INTO tokens (token, user_id, expires_at) VALUES (%s, %s, NOW() + INTERVAL 7 DAY)",
                         (tok, uid))
@@ -69,7 +75,7 @@ def _seed():
         conn.commit()
     finally:
         conn.close()
-    return {'uid': uid, 'tok': tok, 'doc_id': doc_id,
+    return {'uid': uid, 'uid_b': uid_b, 'tok': tok, 'tok_b': tok_b, 'doc_id': doc_id,
             'hexname': hexname, 'pdf_path': pdf_path}
 
 
@@ -78,8 +84,10 @@ def _cleanup(seed):
     try:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM docs WHERE user_id=%s", (seed['uid'],))
-            cur.execute("DELETE FROM tokens WHERE user_id=%s", (seed['uid'],))
-            cur.execute("DELETE FROM users WHERE id=%s", (seed['uid'],))
+            cur.execute("DELETE FROM tokens WHERE user_id IN (%s, %s)",
+                        (seed['uid'], seed['uid_b']))
+            cur.execute("DELETE FROM users WHERE id IN (%s, %s)",
+                        (seed['uid'], seed['uid_b']))
         conn.commit()
     finally:
         conn.close()
@@ -116,6 +124,14 @@ class PaperTextTest(unittest.TestCase):
     def test_unauthorized_401(self):
         r = self.client.get(self._url(1))
         self.assertEqual(r.status_code, 401, r.get_data(as_text=True))
+
+    def test_other_user_private_doc_denied(self):
+        # 他人的私密纸：文字层不许读（404/403 均可，不许 200 漏行）
+        r = self.client.get(
+            self._url(1),
+            headers={'Authorization': 'Bearer ' + self.seed['tok_b']})
+        self.assertIn(r.status_code, (403, 404), r.get_data(as_text=True))
+        self.assertNotIn('知屿精读第一行', r.get_data(as_text=True))
 
     def test_embedded_text_lines_and_normalized_boxes(self):
         r = self.client.get(self._url(1), headers=self._h())
