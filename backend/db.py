@@ -954,6 +954,12 @@ def init_db():
         cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='questions' AND COLUMN_NAME='source_quote'")
         if cur.fetchone()['c'] == 0:
             cur.execute("ALTER TABLE questions ADD COLUMN source_quote TEXT DEFAULT NULL")
+        # 掌握度地图知识点维度：题目带 knowledge_tag 短标签（AI 出题
+        # 产出/手动填改）；旧题为 NULL，地图里明说「未分类」。
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='questions' AND COLUMN_NAME='knowledge_tag'")
+        if cur.fetchone()['c'] == 0:
+            cur.execute("ALTER TABLE questions ADD COLUMN knowledge_tag VARCHAR(100) DEFAULT NULL")
+            cur.execute("ALTER TABLE questions ADD INDEX idx_owner_knowledge (owner_id, knowledge_tag)")
         cur.execute("""CREATE TABLE IF NOT EXISTS question_attempts (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,
