@@ -56,8 +56,21 @@
       >{{ t.label }}</button>
     </nav>
 
+    <!-- ── 合集栏：同一主题的一批文章像一本书，只占一个入口（章节不散列进信息流）── -->
+    <section v-if="tab === 'series'" class="sq-series">
+      <div v-if="seriesLoading" class="empty">加载中…</div>
+      <div v-else-if="!seriesItems.length" class="empty">广场上还没有合集，等有人把文章编成合集，这里就会出现</div>
+      <div v-else class="series-grid">
+        <button v-for="s in seriesItems" :key="s.id" type="button" class="series-card" @click="$router.push('/zhiyu/series/' + s.id)">
+          <BookCover :doc="{ title: s.title, cover: s.cover, type: '合集' }" size="lg" />
+          <span class="series-meta">{{ seriesMeta(s) }}</span>
+          <span v-if="s.description" class="series-desc">{{ s.description }}</span>
+        </button>
+      </div>
+    </section>
+
     <!-- ── 话题过滤：取自真实笔记的 type ── -->
-    <div class="sq-topics">
+    <div v-if="tab !== 'series'" class="sq-topics">
       <button type="button" class="topic-chip" :class="{ on: !typeFilter }" @click="setTopic('')">全部</button>
       <button
         v-for="t in topicChips"
@@ -70,7 +83,7 @@
     </div>
 
     <!-- ── 发布框（仅登录用户；未登录只看不写，点发布不再拿 401 报错）── -->
-    <section v-if="me" class="composer">
+    <section v-if="me && tab !== 'series'" class="composer">
       <div class="composer-top" @click="expandComposer">
         <span v-if="avatarOk(meAvatar)" class="composer-avatar"><img :src="meAvatar" alt="" @error="markAvatarBroken(meAvatar)" /></span>
         <span v-else class="composer-avatar composer-avatar-ph">{{ (meName || '?').slice(0, 1) }}</span>
@@ -119,7 +132,7 @@
       </div>
     </section>
     <!-- 未登录：发布框换成登录提示，不让游客点发布去撞 401 -->
-    <section v-else class="composer composer-guest">
+    <section v-else-if="tab !== 'series'" class="composer composer-guest">
       <div class="composer-top" @click="$router.push('/login')">
         <span class="composer-avatar composer-avatar-ph">?</span>
         <span class="composer-fake">登录后发布你的笔记…</span>
@@ -128,7 +141,7 @@
     </section>
 
     <!-- ── 平板降级：1024–1279px 右栏改为 feed 顶部横条（P1-28 + P1'-7，热门榜 + 社区数据，点卡进阅读器；横条不吸顶，翻下去就走）── -->
-    <section v-if="hotNotes.length" class="sq-rail-strip">
+    <section v-if="hotNotes.length && tab !== 'series'" class="sq-rail-strip">
       <div class="strip-head">
         <span class="strip-title"><AppIcon name="flame" /> 热门榜</span>
         <span class="strip-stats">{{ comm.notes }} 篇笔记 · {{ comm.likes }} 次点赞 · {{ comm.comments }} 条评论 · {{ comm.downloads }} 次下载</span>
@@ -144,7 +157,7 @@
     </section>
 
     <!-- ── 信息流：加载中是骨架屏（像牛客/力扣那样先占位再出字），不是一句“加载中…” -->
-    <div v-if="loading" class="feed" aria-hidden="true">
+    <div v-if="loading && tab !== 'series'" class="feed" aria-hidden="true">
       <article v-for="i in 3" :key="'skel-' + i" class="feed-row skel-row">
         <span class="skel skel-avatar"></span>
         <div class="row-body">
@@ -156,7 +169,7 @@
         </div>
       </article>
     </div>
-    <div v-else-if="feedItems.length === 0" class="empty">
+    <div v-else-if="tab !== 'series' && feedItems.length === 0" class="empty">
       <template v-if="tab === 'following' && !me">登录后，才能看到你关注的人的动态</template>
       <template v-else-if="tab === 'following' && followingIds.size === 0">你还没有关注任何人，去推荐里逛逛吧</template>
       <template v-else-if="search">没有找到「{{ search }}」相关的公开笔记</template>
@@ -167,7 +180,7 @@
       </div>
     </div>
 
-    <div v-else class="feed">
+    <div v-else-if="tab !== 'series'" class="feed">
       <template v-for="item in feedItems" :key="item.key">
         <!-- 动态卡片 -->
         <article class="feed-row">
@@ -217,7 +230,7 @@
     </div>
 
     <div v-if="visibleCount < filteredNotes.length" ref="moreSentinel" class="more-sentinel" aria-hidden="true"></div>
-    <template v-else-if="feedItems.length">
+    <template v-else-if="tab !== 'series' && feedItems.length">
       <div v-if="tab === 'hot'" class="rankings-entry" @click="goRankings"><AppIcon name="flame" /> 查看完整榜单 ›</div>
       <div class="feed-end">已经到底啦</div>
     </template>
@@ -262,10 +275,12 @@ import api from '@/utils/api.js'
 import toast from '@/utils/toast.js'
 import { cleanText, escapeHtml } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
+import BookCover from '@/components/BookCover.vue'
+import { seriesMeta } from '@/utils/webSync2.js'
 
 export default {
   name: 'NotesSquareFeed',
-  components: { AppIcon },
+  components: { AppIcon, BookCover },
   data() {
     return {
       notes: [], loading: true,
@@ -274,12 +289,13 @@ export default {
       searchOpen: false,
       searchHistory: [],
       typeFilter: '',
-      tab: 'recommend', // recommend | following | latest | hot
+      tab: 'recommend', // recommend | following | latest | hot | series
       tabs: [
         { key: 'recommend', label: '推荐' },
         { key: 'following', label: '关注' },
         { key: 'latest', label: '最新' },
         { key: 'hot', label: '热门' },
+        { key: 'series', label: '合集' },
       ],
       visibleCount: 10, PAGE_STEP: 10,
       allTypes: [],
@@ -294,6 +310,7 @@ export default {
       draftImages: [], // 本次要随帖子发的图片 URL（复用编辑器封面的 /api/upload/image）
       uploadingImg: false,
       publishing: false,
+      seriesItems: [], seriesLoading: false, seriesLoaded: false,
     }
   },
   computed: {
@@ -435,10 +452,21 @@ export default {
         this.followingIds = s
       } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
     },
+    seriesMeta,
+    async loadSeries() {
+      this.seriesLoading = true
+      try {
+        const r = await api.get('/series', { params: { limit: 50 } })
+        this.seriesItems = r.data.data?.items || []
+        this.seriesLoaded = true
+      } catch (e) { toast.error(e.response?.data?.error || '合集加载失败') }
+      this.seriesLoading = false
+    },
     setTab(key) {
       this.tab = key
       this.visibleCount = this.PAGE_STEP
       if (key === 'following') this.loadFollowing()
+      if (key === 'series' && !this.seriesLoaded) this.loadSeries()
       this.setupObserver()
     },
     setTopic(t) {
@@ -1200,4 +1228,12 @@ export default {
   .row-imgs.single img { max-height: 300px; }
   .row-imgs:not(.single) img { height: 120px; }
 }
+
+/* 合集栏书架 */
+.sq-series { padding: 18px 0 8px; }
+.series-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 22px 18px; }
+.series-card { display: flex; flex-direction: column; gap: 6px; background: none; border: none; cursor: pointer; text-align: left; font-family: inherit; padding: 0; }
+.series-card :deep(.book-cover) { width: 100%; aspect-ratio: 3 / 4; height: auto; }
+.series-meta { font-size: var(--fs-xs); color: var(--text2); }
+.series-desc { font-size: var(--fs-sm); color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>

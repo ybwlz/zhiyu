@@ -2,14 +2,32 @@
   <div class="settings-page">
     <div class="set-head">
       <div>
-        <h2 class="set-title">设置</h2>
-        <p class="set-sub">管理你的账号、外观与偏好</p>
+        <h2 class="set-title">{{ sectionTitle }}</h2>
+        <p class="set-sub">{{ section ? '点右上角返回设置主页' : '管理你的账号、外观与偏好' }}</p>
       </div>
       <button class="page-back" aria-label="返回" @click="pageBack">←</button>
     </div>
 
+
+    <!-- 设置主页：分组入口，每行右侧 > 进整页子设置（与 App 定案一致，不摊开关、不弹窗） -->
+    <template v-if="!section">
+      <div class="set-search">
+        <input v-model="setQuery" class="set-search-input" placeholder="搜索设置" />
+      </div>
+      <div v-for="grp in filteredGroups" :key="grp.name" class="set-home-group">
+        <button v-for="e in grp.entries" :key="e.key" type="button" class="set-entry" @click="goEntry(e)">
+          <span class="set-row-txt">
+            <span class="set-row-title">{{ e.title }}</span>
+            <span class="set-row-sub">{{ e.sub }}</span>
+          </span>
+          <span class="set-chev">›</span>
+        </button>
+      </div>
+      <div v-if="!filteredGroups.length" class="set-empty">没有找到这个设置，换个词试试</div>
+    </template>
+
     <!-- 外观 -->
-    <section class="set-card">
+    <section v-if="section === 'appearance'" class="set-card">
       <h3 class="set-group"><AppIcon name="pen" />外观</h3>
       <div class="set-row">
         <div class="set-row-txt">
@@ -27,10 +45,26 @@
           </button>
         </div>
       </div>
+      <div class="set-row">
+        <div class="set-row-txt">
+          <div class="set-row-title">商城主题</div>
+          <div class="set-row-sub">墨绿、晚霞、深海在知屿币商城解锁，买了就能在这里换</div>
+        </div>
+        <div class="theme-pick">
+          <button
+            v-for="t in mallThemeOptions" :key="t.id"
+            class="theme-opt" :class="{ on: currentTheme === t.id, locked: !t.owned }"
+            @click="setMallTheme(t)"
+          >
+            <span class="theme-dot" :class="'dot-' + t.id"><span v-if="currentTheme === t.id" class="theme-check">✓</span><span v-else-if="!t.owned" class="theme-check">锁</span></span>
+            <span class="theme-label">{{ t.label }}</span>
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- 账号与安全 -->
-    <section class="set-card">
+    <section v-if="section === 'account'" class="set-card">
       <h3 class="set-group"><AppIcon name="user" />账号与安全</h3>
       <div class="acct-top">
         <div class="set-avatar big">
@@ -84,24 +118,28 @@
     </section>
 
     <!-- 隐私设置 -->
-    <section class="set-card">
-      <h3 class="set-group"><AppIcon name="settings" />隐私设置</h3>
-      <div class="set-row">
-        <label>点赞公开</label>
-        <button class="set-switch" :class="{ on: privacy.likes_public }" @click="togglePriv('likes_public')"><span class="knob"></span></button>
-        <span class="set-hint">关闭后别人看不到你点赞的笔记</span>
+    <section v-if="section === 'privacy'" class="set-card">
+      <h3 class="set-group"><AppIcon name="settings" />隐私</h3>
+      <div v-for="r in privacyRows" :key="r.key" class="set-row">
+        <label>{{ r.label }}</label>
+        <button class="set-switch" :class="{ on: privacy[r.key] }" @click="togglePriv(r.key)"><span class="knob"></span></button>
+        <span class="set-hint">{{ r.hint }}</span>
       </div>
       <div class="set-row">
-        <label>收藏公开</label>
-        <button class="set-switch" :class="{ on: privacy.favorites_public }" @click="togglePriv('favorites_public')"><span class="knob"></span></button>
-        <span class="set-hint">关闭后别人看不到你收藏的笔记</span>
+        <label>谁能给我发私信</label>
+        <select v-model="privacy.dm_permission" class="set-input dm-select" @change="saveDm">
+          <option value="all">所有人</option>
+          <option value="followers">我关注的人</option>
+          <option value="none">不接收私信</option>
+        </select>
       </div>
     </section>
 
     <!-- 通用（仅桌面版有设置项） -->
-    <section v-if="isDesktop" class="set-card">
+    <section v-if="section === 'general'" class="set-card">
       <h3 class="set-group"><AppIcon name="globe" />通用</h3>
-      <div class="set-row">
+      <div v-if="!isDesktop" class="set-row"><span class="set-row-txt"><span class="set-row-title">开机自启动</span><span class="set-row-sub">桌面版才有这个开关，网页版不用设置</span></span></div>
+      <div v-if="isDesktop" class="set-row">
         <div class="set-row-txt">
           <div class="set-row-title">开机自启动</div>
           <div class="set-row-sub">登录 Windows 后自动启动知屿桌面版</div>
@@ -111,7 +149,7 @@
     </section>
 
     <!-- 关于 -->
-    <section class="set-card">
+    <section v-if="section === 'about'" class="set-card">
       <h3 class="set-group"><AppIcon name="help" />关于</h3>
       <div class="set-row">
         <span class="set-row-txt"><span class="set-row-title">版本号</span></span>
@@ -142,22 +180,20 @@
     </section>
 
     <!-- 退出登录：吸底固定栏，滚到哪都能点，不再藏在某个分组中间 -->
-    <div class="set-logout-bar">
+    <div v-if="!section" class="set-logout-bar">
       <button class="set-btn logout-btn" @click="doLogout">退出登录</button>
     </div>
 
-    <!-- 修改 ID 弹窗 -->
-    <div v-if="idOpen" class="modal-mask" @click.self="idOpen = false">
-      <div class="modal">
-        <h3>修改 ID</h3>
-        <p class="modal-tip">ID 是你在知屿的唯一标识（@用户名），会显示在个人主页。每月仅可修改一次。</p>
-        <div class="modal-row"><label>新 ID</label><input v-model="idForm.username" class="set-input" placeholder="字母/数字/下划线，3-32 位" /></div>
-        <div class="modal-actions">
-          <button class="set-btn ghost" @click="idOpen = false">取消</button>
-          <button class="set-btn primary" @click="saveId">确认修改</button>
-        </div>
+    <!-- 修改 ID：整页内表单，不弹窗 -->
+    <section v-if="section === 'account' && idOpen" class="set-card">
+      <h3 class="set-group">修改 ID</h3>
+      <p class="modal-tip">ID 是你在知屿的唯一标识（@用户名），会显示在个人主页。每月仅可修改一次。</p>
+      <div class="set-row"><label>新 ID</label><input v-model="idForm.username" class="set-input" placeholder="字母/数字/下划线，3-32 位" /></div>
+      <div class="set-actions">
+        <button class="set-btn ghost" @click="idOpen = false">取消</button>
+        <button class="set-btn primary" @click="saveId">确认修改</button>
       </div>
-    </div>
+    </section>
   </div>
 
   <!-- 查看大头像 -->
@@ -176,7 +212,8 @@ import { toast } from '@/utils/toast.js'
 import { isAndroidApp, isDesktopApp } from '@/utils/env.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import AppIcon from '@/design/AppIcon.vue'
-import { applyTheme, themeState, THEMES } from '@/design/theme.js'
+import { applyTheme, themeState, THEMES, MALL_THEMES } from '@/design/theme.js'
+import { PRIVACY_ROWS, filterSettingsEntries } from '@/utils/webSync4.js'
 import { isNewer } from '@/buildInfo.js'
 import { openExternal } from '@/utils/openExternal.js'
 import pkg from '../../package.json'
@@ -199,7 +236,9 @@ export default {
       idOpen: false,
       idForm: { username: '' },
       pwd: { old: '', nw: '', confirm: '' },
-      privacy: { likes_public: u.likes_public !== 0, favorites_public: u.favorites_public !== 0 },
+      privacy: Object.fromEntries([...PRIVACY_ROWS.map(r => [r.key, u[r.key] !== 0]), ['dm_permission', u.dm_permission || 'all']]),
+      setQuery: '',
+      ownedThemeSkus: [],
       // 桌面版：开机自启动开关
       autoLaunch: false,
       isDesktop: false,
@@ -211,6 +250,36 @@ export default {
     }
   },
   computed: {
+    section() { return this.$route.params.section || '' },
+    sectionTitle() {
+      return { appearance: '外观', account: '账号与安全', privacy: '隐私', general: '通用', about: '关于' }[this.section] || '设置'
+    },
+    privacyRows() { return PRIVACY_ROWS },
+    mallThemeOptions() {
+      return MALL_THEMES.map(t => ({ ...t, owned: this.ownedThemeSkus.includes(t.sku) }))
+    },
+    settingGroups() {
+      return [
+        { name: '常用', entries: [
+          { key: 'appearance', title: '外观', sub: '主题、商城主题', section: 'appearance' },
+          { key: 'account', title: '账号与安全', sub: '资料、头像、邮箱、密码、ID', section: 'account' },
+          { key: 'privacy', title: '隐私', sub: '主页、点赞收藏、私信权限', section: 'privacy' },
+          { key: 'general', title: '通用', sub: '开机自启动', section: 'general' },
+        ] },
+        { name: '更多', entries: [
+          { key: 'mcp', title: 'MCP管理', sub: '接入、权限、调用记录', path: '/zhiyu/mcp' },
+          { key: 'tasks', title: '任务中心', sub: '导入、导出、AI 任务', path: '/zhiyu/tasks' },
+          { key: 'drafts', title: '草稿箱', sub: '没写完的和修改稿', path: '/zhiyu/drafts' },
+          { key: 'recycle', title: '回收站', sub: '删掉的笔记保留 30 天', path: '/zhiyu/recycle-bin' },
+          { key: 'about', title: '关于', sub: '版本、官网、协议', section: 'about' },
+        ] },
+      ]
+    },
+    filteredGroups() {
+      return this.settingGroups
+        .map(g => ({ ...g, entries: filterSettingsEntries(g.entries, this.setQuery) }))
+        .filter(g => g.entries.length)
+    },
     currentTheme() { return themeState.id },
     themeOptions() {
       // 四个主题全在设置页里切换（2026-11-30：顶栏主题下拉已删，守卫不再拉回暖纸）
@@ -236,8 +305,11 @@ export default {
     api.get('/auth/me').then((res) => {
       const u = res.data || {}
       this.currentEmail = u.email || ''
-      this.privacy.likes_public = u.likes_public !== 0
-      this.privacy.favorites_public = u.favorites_public !== 0
+      for (const r of PRIVACY_ROWS) this.privacy[r.key] = u[r.key] !== 0
+      this.privacy.dm_permission = u.dm_permission || 'all'
+    }).catch(() => { /* 忽略 */ })
+    api.get('/mall/my-items').then((res) => {
+      this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
     }).catch(() => { /* 忽略 */ })
     if (this.auth.user) {
       api.get('/users/' + this.auth.user.id).then((res) => {
@@ -251,8 +323,23 @@ export default {
   },
   methods: {
     pageBack() {
+      if (this.section) { this.$router.push('/zhiyu/settings'); return }
       if (window.history.length > 1) this.$router.back()
       else this.$router.push('/')
+    },
+    goEntry(e) {
+      if (e.path) this.$router.push(e.path)
+      else this.$router.push('/zhiyu/settings/' + e.section)
+    },
+    setMallTheme(t) {
+      if (!t.owned) { toast.warning('这个主题还没解锁，去商城看看'); this.$router.push('/zhiyu/mall'); return }
+      applyTheme(t.id)
+    },
+    async saveDm() {
+      try {
+        await this.auth.updateProfile({ dm_permission: this.privacy.dm_permission })
+        toast.success('私信权限已更新')
+      } catch (e) { toast.error('保存失败') }
     },
     setTheme(id) {
       if (id !== themeState.id) applyTheme(id)
@@ -366,7 +453,10 @@ export default {
       try {
         const r = await api.post('/auth/update-email', { email: this.email.value, code: this.email.code })
         this.currentEmail = r.data.email
-        if (this.auth.user) {
+        api.get('/mall/my-items').then((res) => {
+      this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
+    }).catch(() => { /* 忽略 */ })
+    if (this.auth.user) {
           this.auth.user.email = r.data.email
           localStorage.setItem('kb_user', JSON.stringify(this.auth.user))
         }
@@ -381,7 +471,10 @@ export default {
       try {
         const r = await api.post('/auth/update-username', { username: v })
         this.account.username = r.data.username
-        if (this.auth.user) {
+        api.get('/mall/my-items').then((res) => {
+      this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
+    }).catch(() => { /* 忽略 */ })
+    if (this.auth.user) {
           this.auth.user.username = r.data.username
           localStorage.setItem('kb_user', JSON.stringify(this.auth.user))
         }
@@ -393,7 +486,7 @@ export default {
       this.privacy[key] = !this.privacy[key]
       try {
         await this.auth.updateProfile({ [key]: this.privacy[key] ? 1 : 0 })
-        toast.success(key === 'likes_public' ? '点赞可见性已更新' : '收藏可见性已更新')
+        toast.success('隐私设置已更新')
       } catch (e) {
         this.privacy[key] = !this.privacy[key]
         toast.error('保存失败')
@@ -606,4 +699,20 @@ export default {
 @media (max-width: 900px) {
   .set-logout-bar { bottom: calc(54px + env(safe-area-inset-bottom, 0px) + 12px); }
 }
+
+/* 设置主页入口 */
+.set-search { margin-bottom: 14px; }
+.set-search-input { width: 100%; box-sizing: border-box; padding: 11px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 14px; outline: none; font-family: inherit; }
+.set-search-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
+.set-home-group { margin-bottom: 18px; }
+.set-entry { display: flex; align-items: center; gap: var(--sp-3); width: 100%; box-sizing: border-box; padding: 14px 6px; background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; text-align: left; font-family: inherit; }
+.set-entry:hover .set-row-title { color: var(--brand-1); }
+.set-entry .set-row-title, .set-entry .set-row-sub { display: block; }
+.set-empty { text-align: center; color: var(--text2); padding: 40px 0; }
+.dm-select { max-width: 220px; }
+.dot-forest { background: #1d2f23; }
+.dot-sunset { background: #f0c493; color: #7c4d1d; }
+.dot-deepsea { background: #142a45; }
+.theme-opt.locked .theme-dot { opacity: .55; }
+.theme-opt.locked .theme-check { font-size: 11px; }
 </style>

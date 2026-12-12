@@ -79,6 +79,7 @@ const router = createRouter({
         { path: '/zhiyu/mall', component: Mall },
         { path: '/zhiyu/edit', component: EditNote },
         { path: '/zhiyu/settings', component: Settings },
+        { path: '/zhiyu/settings/:section', component: Settings },
         { path: '/zhiyu/drafts', component: DraftBox },
         { path: '/zhiyu/recycle-bin', component: RecycleBin },
         { path: '/zhiyu/series', component: Series },

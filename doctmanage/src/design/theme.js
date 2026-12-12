@@ -15,6 +15,13 @@ export const THEMES = [
   { id: 'minimal', label: '纯色简约', short: '简约', icon: 'square', dark: false, desc: '素净专注 · 极简高效' },
   { id: 'paper', label: '暖纸', short: '暖纸', icon: 'doc', dark: false, desc: '纸墨暖阳 · 阅读专注' },
 ]
+// 商城主题（买了才解锁，设置页按拥有情况显示；口径与 App 商城 theme:* 一致）
+export const MALL_THEMES = [
+  { id: 'forest', label: '墨绿', short: '墨绿', icon: 'leaf', dark: true, desc: '深绿底、米白字', sku: 'theme:forest' },
+  { id: 'sunset', label: '晚霞', short: '晚霞', icon: 'sun', dark: false, desc: '暖橙底、深棕字', sku: 'theme:sunset' },
+  { id: 'deepsea', label: '深海', short: '深海', icon: 'wave', dark: true, desc: '深蓝底、浅蓝字', sku: 'theme:deepsea' },
+]
+export const ALL_THEMES = [...THEMES, ...MALL_THEMES]
 
 // ── 官网首页专用变量（theme.css 里没有的，组件里不再写死 hex）──
 // 印章红（屿印）、下载区深色版块、实心按钮三色；随主题一起切，
@@ -47,6 +54,18 @@ const HOME_VARS = {
     '--solid-btn-text': '#fafafa',
     '--solid-btn-hover': '#35383d',
   },
+  forest: {
+    '--seal': '#c65a40', '--on-seal': '#fffdf6', '--home-panel': '#12241a',
+    '--home-panel-text': '#eef3e6', '--solid-btn-bg': '#eef3e6', '--solid-btn-text': '#12241a', '--solid-btn-hover': '#cfdcc4',
+  },
+  sunset: {
+    '--seal': '#b4442c', '--on-seal': '#fffdf6', '--home-panel': '#3a2415',
+    '--home-panel-text': '#fbeedd', '--solid-btn-bg': '#3a2415', '--solid-btn-text': '#fbeedd', '--solid-btn-hover': '#55371f',
+  },
+  deepsea: {
+    '--seal': '#c65a40', '--on-seal': '#fffdf6', '--home-panel': '#0c1c30',
+    '--home-panel-text': '#e2eefb', '--solid-btn-bg': '#e2eefb', '--solid-btn-text': '#0c1c30', '--solid-btn-hover': '#bcd4ee',
+  },
   paper: {
     '--seal': '#b4442c',
     '--on-seal': '#fffdf6',
@@ -60,7 +79,7 @@ const HOME_VARS = {
 
 export function getTheme() {
   const saved = localStorage.getItem(THEME_KEY)
-  if (saved && THEMES.some((t) => t.id === saved)) return saved
+  if (saved && ALL_THEMES.some((t) => t.id === saved)) return saved
   // 兼容旧版 vp-theme 开关；无保存记录时默认暖纸
   const legacy = localStorage.getItem(LEGACY_KEY)
   return legacy === 'dark' ? 'starlight' : 'paper'
@@ -70,7 +89,7 @@ export function getTheme() {
 export const themeState = reactive({ id: getTheme() })
 
 export function applyTheme(id) {
-  const theme = THEMES.find((t) => t.id === id) || THEMES[0]
+  const theme = ALL_THEMES.find((t) => t.id === id) || THEMES[0]
   document.documentElement.setAttribute('data-theme', theme.id)
   document.documentElement.classList.toggle('dark', theme.dark)
   // 官网首页专用变量随主题一起更新（见上方 HOME_VARS）

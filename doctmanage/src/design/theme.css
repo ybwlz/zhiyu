@@ -754,3 +754,59 @@ html[data-theme="starlight"] {
   border-color: var(--brand-1);
   color: var(--brand-1);
 }
+
+/* ── 商城主题（买了才解锁，与 App theme:forest/sunset/deepsea 同名同口径）── */
+html[data-theme="forest"] {
+  --bg: #16241b; --bg-soft: #1d2f23;
+  --text1: rgba(238, 243, 230, .93); --text2: rgba(196, 212, 186, .72);
+  --border: rgba(196, 212, 186, .16); --card-bg: #1e3024;
+  --btn-bg: #243a2b; --btn-text: rgba(238, 243, 230, .92); --btn-bg-hover: #2b4633;
+  --btn-border: rgba(196, 212, 186, .2); --btn-border-hover: rgba(150, 190, 140, .55);
+  --btn-text-contrast: #16241b;
+  --brand-1: #9dbb7a; --brand-2: #b3cc92; --brand-3: #c6daaa;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.25), 0 10px 28px rgba(0,0,0,.35);
+  --switch-track: var(--bg-soft); --switch-track-border: var(--border);
+  --switch-thumb: var(--card-bg); --switch-thumb-border: var(--border);
+  --switch-thumb-shadow: var(--shadow-1); --switch-track-hover: var(--btn-bg-hover);
+  --overlay-bg: rgba(6, 14, 9, .55);
+  --text3: rgba(196, 212, 186, .48); --sheet: #1e3024;
+  --on-sheet: rgba(238, 243, 230, .92); --on-sheet-2: rgba(196, 212, 186, .66);
+  --hover: rgba(238, 243, 230, .05); --selected: rgba(157, 187, 122, .2);
+  --disabled: rgba(238, 243, 230, .28); --divider: rgba(196, 212, 186, .12);
+}
+html[data-theme="sunset"] {
+  --bg: #f7e8d5; --bg-soft: #fbf1e0;
+  --text1: rgba(74, 44, 24, .93); --text2: rgba(122, 82, 52, .74);
+  --border: rgba(150, 96, 52, .18); --card-bg: #fff7ea;
+  --btn-bg: #fff7ea; --btn-text: rgba(74, 44, 24, .92); --btn-bg-hover: #ffffff;
+  --btn-border: rgba(150, 96, 52, .22); --btn-border-hover: rgba(196, 110, 52, .55);
+  --btn-text-contrast: #fff7ea;
+  --brand-1: #c46e34; --brand-2: #d98a4a; --brand-3: #eba668;
+  --shadow-1: 0 1px 2px rgba(120, 66, 28, .06), 0 10px 28px rgba(120, 66, 28, .1);
+  --switch-track: var(--bg-soft); --switch-track-border: var(--border);
+  --switch-thumb: var(--card-bg); --switch-thumb-border: var(--border);
+  --switch-thumb-shadow: var(--shadow-1); --switch-track-hover: var(--btn-bg-hover);
+  --overlay-bg: rgba(74, 44, 24, .42);
+  --text3: rgba(122, 82, 52, .5); --sheet: #fff7ea;
+  --on-sheet: rgba(74, 44, 24, .92); --on-sheet-2: rgba(122, 82, 52, .68);
+  --hover: rgba(74, 44, 24, .045); --selected: rgba(196, 110, 52, .16);
+  --disabled: rgba(74, 44, 24, .28); --divider: rgba(150, 96, 52, .12);
+}
+html[data-theme="deepsea"] {
+  --bg: #0e1e33; --bg-soft: #142a45;
+  --text1: rgba(226, 238, 251, .93); --text2: rgba(170, 198, 228, .72);
+  --border: rgba(170, 198, 228, .16); --card-bg: #162d49;
+  --btn-bg: #1b3656; --btn-text: rgba(226, 238, 251, .92); --btn-bg-hover: #22426a;
+  --btn-border: rgba(170, 198, 228, .2); --btn-border-hover: rgba(120, 175, 235, .55);
+  --btn-text-contrast: #0e1e33;
+  --brand-1: #7ab0e8; --brand-2: #97c2ef; --brand-3: #b3d2f4;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.28), 0 10px 28px rgba(0,0,0,.38);
+  --switch-track: var(--bg-soft); --switch-track-border: var(--border);
+  --switch-thumb: var(--card-bg); --switch-thumb-border: var(--border);
+  --switch-thumb-shadow: var(--shadow-1); --switch-track-hover: var(--btn-bg-hover);
+  --overlay-bg: rgba(4, 12, 24, .58);
+  --text3: rgba(170, 198, 228, .48); --sheet: #162d49;
+  --on-sheet: rgba(226, 238, 251, .92); --on-sheet-2: rgba(170, 198, 228, .66);
+  --hover: rgba(226, 238, 251, .05); --selected: rgba(122, 176, 232, .2);
+  --disabled: rgba(226, 238, 251, .28); --divider: rgba(170, 198, 228, .12);
+}
