@@ -935,6 +935,169 @@ def questions_attempt_get(attempt_id):
                 'ink_answer': ink, 'has_ink': ink is not None,
                 'created_at': _unix(row.get('created_at'))})
 
+# ── 考试历史（2026-12-12）：交卷把逐题作答攒成一场，之后能翻历史 ──
+
+@bp.route('/api/questions/exam-sessions', methods=['POST'])
+def questions_exam_session_create():
+    """交卷建场次：attempt_ids 只认本人作答，混入他人/不存在的一律
+    400 且整场不建（不留半成品）。total_count 是卷面总题数（含没答
+    的），须 >0 且不少于作答数；duration_sec 整场用时，须 >=0。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    attempt_ids = body.get('attempt_ids')
+    total_count = body.get('total_count')
+    duration_sec = body.get('duration_sec')
+    if (not isinstance(attempt_ids, list)
+            or any(not isinstance(a, int) or isinstance(a, bool)
+                   for a in attempt_ids)):
+        return _err('validation_error', 'attempt_ids 必须是作答编号数组', 400)
+    if (not isinstance(total_count, int) or isinstance(total_count, bool)
+            or total_count <= 0 or total_count < len(attempt_ids)):
+        return _err('validation_error',
+                    'total_count 须大于 0 且不少于作答题数', 400)
+    if (not isinstance(duration_sec, int) or isinstance(duration_sec, bool)
+            or duration_sec < 0):
+        return _err('validation_error', 'duration_sec 不能小于 0', 400)
+    # 同一作答重复传只挂一次
+    unique_ids = list(dict.fromkeys(attempt_ids))
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if unique_ids:
+                marks = ','.join(['%s'] * len(unique_ids))
+                cur.execute(
+                    "SELECT id FROM question_attempts "
+                    "WHERE user_id=%s AND id IN (" + marks + ")",
+                    [user['id']] + unique_ids)
+                if len(cur.fetchall()) != len(unique_ids):
+                    return _err('validation_error',
+                                '作答里有不是你的或不存在的，这场考试没建', 400)
+            cur.execute(
+                "INSERT INTO exam_sessions "
+                "(user_id, total_count, duration_sec, created_at) "
+                "VALUES (%s, %s, %s, NOW())",
+                (user['id'], total_count, duration_sec))
+            session_id = cur.lastrowid
+            if unique_ids:
+                marks = ','.join(['%s'] * len(unique_ids))
+                cur.execute(
+                    "UPDATE question_attempts SET exam_session_id=%s "
+                    "WHERE user_id=%s AND id IN (" + marks + ")",
+                    [session_id, user['id']] + unique_ids)
+        conn.commit()
+    finally:
+        conn.close()
+    return _ok({'session_id': session_id}, status=201)
+
+
+@bp.route('/api/questions/exam-sessions', methods=['GET'])
+def questions_exam_session_list():
+    """我的考试历史，时间倒序。answered_count=挂在这场的作答数，
+    correct_count=答对数，graded_count=已判分数（主观/纯手写未判
+    不算）；没答的题只在 total_count 里体现。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT s.id AS session_id, s.created_at AS created_at,
+                          s.total_count AS total_count,
+                          s.duration_sec AS duration_sec,
+                          COUNT(a.id) AS answered_count,
+                          COALESCE(SUM(a.correct = 1), 0) AS correct_count,
+                          COALESCE(SUM(a.correct IS NOT NULL), 0) AS graded_count
+                   FROM exam_sessions s
+                   LEFT JOIN question_attempts a
+                     ON a.exam_session_id = s.id AND a.user_id = s.user_id
+                   WHERE s.user_id = %s
+                   GROUP BY s.id, s.created_at, s.total_count, s.duration_sec
+                   ORDER BY s.created_at DESC, s.id DESC""",
+                (user['id'],))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return _ok({'items': [{
+        'session_id': r['session_id'],
+        'created_at': _unix(r.get('created_at')),
+        'total_count': r['total_count'],
+        'answered_count': int(r['answered_count']),
+        'correct_count': int(r['correct_count']),
+        'graded_count': int(r['graded_count']),
+        'duration_sec': r['duration_sec'],
+    } for r in rows]})
+
+
+@bp.route('/api/questions/exam-sessions/<int:session_id>', methods=['GET'])
+def questions_exam_session_get(session_id):
+    """一场考试的逐题回看，按作答顺序。只看本人，他人/不存在 404。
+    题目已被删时题干等为 null，作答行照样保留（LEFT JOIN）。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, created_at, total_count, duration_sec "
+                "FROM exam_sessions WHERE id=%s AND user_id=%s",
+                (session_id, user['id']))
+            session = cur.fetchone()
+            if not session:
+                return _err('not_found', '这场考试不存在', 404)
+            cur.execute(
+                """SELECT a.id AS attempt_id, a.question_id AS question_id,
+                          q.stem AS stem, q.qtype AS qtype,
+                          q.options AS options, q.answer AS answer,
+                          q.explanation AS explanation,
+                          a.given_answer AS given_answer,
+                          a.correct AS correct,
+                          a.ai_score AS ai_score, a.ai_comment AS ai_comment,
+                          a.ink_answer AS ink_answer,
+                          a.created_at AS attempt_created_at
+                   FROM question_attempts a
+                   LEFT JOIN questions q ON q.id = a.question_id
+                   WHERE a.exam_session_id = %s AND a.user_id = %s
+                   ORDER BY a.id ASC""",
+                (session_id, user['id']))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    items = []
+    for r in rows:
+        ink = None
+        if r.get('ink_answer'):
+            try:
+                ink = json.loads(r['ink_answer'])
+            except Exception:
+                ink = None
+        items.append({
+            'attempt_id': r['attempt_id'],
+            'question_id': r['question_id'],
+            'stem': r.get('stem'),
+            'qtype': r.get('qtype'),
+            'options': _loads(r.get('options')),
+            'answer': _loads(r.get('answer')),
+            'explanation': r.get('explanation'),
+            'given_answer': _loads(r.get('given_answer')),
+            'correct': None if r['correct'] is None else bool(r['correct']),
+            'ai_score': r.get('ai_score'),
+            'ai_comment': r.get('ai_comment'),
+            'ink_answer': ink,
+            'has_ink': ink is not None,
+            'attempt_created_at': _unix(r.get('attempt_created_at')),
+        })
+    return _ok({
+        'session_id': session['id'],
+        'created_at': _unix(session.get('created_at')),
+        'total_count': session['total_count'],
+        'duration_sec': session['duration_sec'],
+        'items': items,
+    })
+
 
 # ── 掌握度标红（2026-12-12）：阅读页把没掌握的原文句标出来 ──
 
