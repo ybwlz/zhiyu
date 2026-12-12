@@ -37,6 +37,13 @@ OCR 转可编辑（00 §6.5，第三片）：本地 tesseract 识别（chi_sim+e
 - POST /api/paper/<doc_id>/page/<n>/ocr   识别（有缓存直接返回）
 - GET  /api/paper/<doc_id>/page/<n>/ocr   读缓存，无则 404 no_ocr
 - PUT  /api/paper/<doc_id>/page/<n>/ocr   保存校对后的 text
+
+PDF 精读（文字层逐行）：有内嵌文字层的 PDF 不必 OCR，直接提文字层
+逐行给客户端（行文本 + 0–1 归一化行框，坐标口径与 OCR 框一致），
+客户端在页图上按行高亮/选读；扫描件无文字层时 source='none'、
+空行返回（不报错），前端回退上面的 OCR 链路。文字层是原文件自带
+的、每次现提即可，不落库。
+- GET  /api/paper/<doc_id>/page/<n>/text  提取该页文字层逐行
 """
 from flask import Blueprint, jsonify, request, send_file
 import csv
@@ -726,4 +733,100 @@ def paper_ocr_put(doc_id, page, user=None):
     if text != data['text']:
         _save_ocr_row(doc_id, page, text, data['lines'])
         data = {'text': text, 'lines': data['lines']}
+    return _ok(data)
+
+
+# ── PDF 精读：文字层逐行提取 ────────────────────────────────
+
+# 单页行数上限：正常页几十行，500 已远超；防病态 PDF（整本塞一页）
+# 把响应撑爆。超限截断并在 data 里带 truncated=true。
+MAX_TEXT_LINES = 500
+
+
+def _extract_page_text(pdf_path, page):
+    """提第 page 页（1 起）的内嵌文字层，逐行返回。
+
+    返回 (data, 错误码)：成功时 data 为 {text, lines, source}（截断
+    时多带 truncated=true）；页越界错误码 'not_found'，读文件失败
+    'read_failed'。无文字层（扫描件）不是错误：source='none'、
+    text=''、lines=[]，前端据此回退 OCR。
+
+    行按 PyMuPDF 的 block→line→span 顺序（即版面阅读顺序）；行文本
+    由 span 按 _join_words 口径拼（ASCII 词间加空格、CJK 不加）；
+    行框 bbox 除以页宽高归一化 0–1 并 clamp，与 OCR 框同坐标系，
+    客户端可直接叠在页图上。空行/纯空白行丢弃。"""
+    try:
+        d = _open_pdf(pdf_path)
+    except Exception as e:
+        print('[paper-text] 打开 PDF 失败：', e)
+        return None, 'read_failed'
+    try:
+        if page < 1 or page > d.page_count:
+            return None, 'not_found'
+        pg = d.load_page(page - 1)
+        rect = pg.rect
+        pw, ph = rect.width, rect.height
+        if pw <= 0 or ph <= 0:
+            return None, 'read_failed'
+        try:
+            blocks = pg.get_text('dict').get('blocks') or []
+        except Exception as e:
+            print('[paper-text] 提取文字层失败：', e)
+            return None, 'read_failed'
+        lines = []
+        truncated = False
+        for block in blocks:
+            if block.get('type') != 0:  # 1 = 图片块，无文字
+                continue
+            for line in block.get('lines') or []:
+                spans = [s.get('text') or ''
+                         for s in (line.get('spans') or [])]
+                text = _join_words([s for s in spans if s]).strip()
+                if not text:
+                    continue
+                bbox = line.get('bbox') or (0, 0, 0, 0)
+                try:
+                    x0, y0, x1, y1 = (float(v) for v in bbox)
+                except (TypeError, ValueError):
+                    continue
+                if x1 <= x0 or y1 <= y0:
+                    continue
+                box = [max(0.0, min(1.0, (x0 - rect.x0) / pw)),
+                       max(0.0, min(1.0, (y0 - rect.y0) / ph)),
+                       max(0.0, min(1.0, (x1 - rect.x0) / pw)),
+                       max(0.0, min(1.0, (y1 - rect.y0) / ph))]
+                if len(lines) >= MAX_TEXT_LINES:
+                    truncated = True
+                    break
+                lines.append({'text': text, 'box': box})
+            if truncated:
+                break
+    finally:
+        d.close()
+    data = {
+        'text': '\n'.join(l['text'] for l in lines),
+        'lines': lines,
+        'source': 'embedded' if lines else 'none',
+    }
+    if truncated:
+        data['truncated'] = True
+    return data, None
+
+
+@bp.route('/api/paper/<int:doc_id>/page/<int:page>/text', methods=['GET'])
+@require_login
+def paper_page_text(doc_id, page, user=None):
+    """提取一页的内嵌文字层逐行（精读用）。
+
+    门禁与 OCR 端点同一套（_prepare_pdf：可见性 + 纸格式 + 原文件）；
+    页越界 404 not_found；无文字层 200 source='none'（前端回退 OCR）；
+    读文件失败 500。"""
+    doc, pdf_path, err = _prepare_pdf(doc_id)
+    if err:
+        return err
+    data, err_code = _extract_page_text(pdf_path, page)
+    if err_code == 'not_found':
+        return _err('not_found', '没有这一页', 404)
+    if err_code:
+        return _err('read_failed', '原文件读不出来', 500)
     return _ok(data)
