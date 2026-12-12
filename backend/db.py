@@ -791,6 +791,21 @@ def init_db():
             cur.execute("ALTER TABLE ink_strokes AUTO_INCREMENT = 1000000000")
         except Exception:
             pass
+        # 手写 OCR 索引（2026-12-12 第一片）：笔画渲染识别出的文本，一块一行，
+        # 只供搜索匹配自己的手写（search.py），不写正文。见 ink_ocr.py。
+        cur.execute("""CREATE TABLE IF NOT EXISTS ink_ocr (
+            ink_id BIGINT PRIMARY KEY,
+            resource_id BIGINT NOT NULL,
+            owner_user_id BIGINT NOT NULL,
+            text LONGTEXT NOT NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'done',
+            engine VARCHAR(32) NOT NULL DEFAULT 'tesseract',
+            strokes_hash CHAR(64) NOT NULL DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_ink_ocr_res (resource_id),
+            INDEX idx_ink_ocr_owner (owner_user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         cur.execute("""CREATE TABLE IF NOT EXISTS ai_tasks (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

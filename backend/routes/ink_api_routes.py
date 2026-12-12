@@ -23,6 +23,7 @@ from auth import get_current_user
 from utils import can_view_doc
 from privacy import annotations_public
 from routes import ink_routes as _legacy_inks
+import ink_ocr
 
 bp = Blueprint('ink_api', __name__)
 
@@ -214,6 +215,7 @@ def inks_create():
             row = _fetch_ink(cur, ink_id)
     finally:
         conn.close()
+    ink_ocr.schedule_ink_ocr(ink_id)  # 后台识别进搜索索引，不挡保存
     return _ok(_ink_data(row))
 
 
@@ -375,6 +377,8 @@ def inks_put_dispatch(ink_id):
             row = _fetch_ink(cur, ink_id)
     finally:
         conn.close()
+    if 'strokes' in fields:
+        ink_ocr.schedule_ink_ocr(ink_id)  # 笔画变了后台重识别（哈希缓存兜底）
     return _ok(_ink_data(row))
 
 
@@ -393,7 +397,71 @@ def inks_delete_dispatch(ink_id):
             if row['owner_user_id'] != user['id']:
                 return _err('forbidden', '只能删除自己的手写数据', 403)
             cur.execute("DELETE FROM ink_strokes WHERE id=%s", (ink_id,))
+            ink_ocr.ensure_ink_ocr_table(cur)
+            cur.execute("DELETE FROM ink_ocr WHERE ink_id=%s", (ink_id,))
         conn.commit()
     finally:
         conn.close()
     return _ok({'deleted': True})
+
+
+def _own_ink_or_err(user, ink_id):
+    """OCR 端点门禁：墨迹须存在且是自己的（识别文本只给作者，搜索也只
+    匹配自己的手写，公开笔记的批注不进别人搜索）。返回 (row, err)。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            row = _fetch_ink(cur, ink_id)
+    finally:
+        conn.close()
+    if not row:
+        return None, _err('not_found', '手写数据不存在', 404)
+    if row['owner_user_id'] != user['id']:
+        return None, _err('forbidden', '只能识别自己的手写数据', 403)
+    return row, None
+
+
+@bp.route('/api/inks/<int:ink_id>/ocr', methods=['POST'])
+def inks_ocr_run(ink_id):
+    """识别一块手写存进搜索索引（作者本人；笔画没变回缓存不重跑）。
+    认不出字 status='empty' 照样 200；引擎缺失 503 ocr_unavailable。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    _row, err = _own_ink_or_err(user, ink_id)
+    if err:
+        return err
+    result = ink_ocr.process_ink(ink_id, prefer_vision=True)
+    if result is None:
+        return _err('not_found', '手写数据不存在', 404)
+    if result.get('error') == 'ocr_unavailable':
+        return _err('ocr_unavailable', '服务器暂未安装文字识别服务', 503)
+    if result.get('error') == 'bad_strokes':
+        return _err('validation_error', '笔画数据读不出来', 400)
+    result.pop('error', None)
+    return _ok(result)
+
+
+@bp.route('/api/inks/<int:ink_id>/ocr', methods=['GET'])
+def inks_ocr_get(ink_id):
+    """读已识别文本（作者本人）；还没识别过 404 no_ocr。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    _row, err = _own_ink_or_err(user, ink_id)
+    if err:
+        return err
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            ink_ocr.ensure_ink_ocr_table(cur)
+            cur.execute("SELECT text, status, updated_at FROM ink_ocr "
+                        "WHERE ink_id=%s", (ink_id,))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return _err('no_ocr', '这块手写还没识别过', 404)
+    return _ok({'ink_id': ink_id, 'text': row['text'] or '',
+                'status': row['status'],
+                'updated_at': _unix(row.get('updated_at'))})
