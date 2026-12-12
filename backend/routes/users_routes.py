@@ -17,6 +17,7 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    storage_path_to_url)
 from auth import EMAIL_CODES, get_current_user, require_login
 from signed_uploads import sign_doc_row
+from privacy import can_view_profile
 from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT, mask_email,
                    author_levels, level_for_score)
 
@@ -154,6 +155,7 @@ def user_profile(uid):
                 u.pop('home_signature', None)
                 # 主页不公开（2026-12-11）：他人只看得到名字与头像，
                 # 简介/喜好/性别/地区/生日/封面/币/阅读时长一律不露
+                u['profile_private'] = not u.get('profile_visible', 1)
                 if not u.get('profile_visible', 1):
                     for _k in ('bio', 'interests', 'gender', 'region',
                                'birthday', 'cover', 'badge'):
@@ -208,6 +210,8 @@ def user_notes(uid):
             # 主页笔记（resources 切读：resources JOIN docs 过渡形态）
             if scope == 'mine' and not (viewer and viewer['id'] == uid):
                 return jsonify({'error': 'forbidden'}), 403
+            if scope != 'mine' and not can_view_profile(cur, viewer['id'] if viewer else None, uid):
+                return jsonify([])
             if use_resources():
                 if scope == 'mine':
                     cur.execute(RES_DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id WHERE r.user_id=%s AND r.deleted_at IS NULL ORDER BY r.updated_at DESC", (uid,))
@@ -234,6 +238,8 @@ def user_favorites(uid):
             cur.execute("SELECT favorites_public FROM users WHERE id=%s", (uid,))
             row = cur.fetchone()
             if row and not row['favorites_public'] and not (viewer and viewer['id'] == uid):
+                return jsonify([])
+            if not can_view_profile(cur, viewer['id'] if viewer else None, uid):
                 return jsonify([])
             # TA 收藏（resources 切读：resources JOIN docs 过渡形态）
             if use_resources():
@@ -265,6 +271,8 @@ def user_likes(uid):
             cur.execute("SELECT likes_public FROM users WHERE id=%s", (uid,))
             row = cur.fetchone()
             if row and not row['likes_public'] and not (viewer and viewer['id'] == uid):
+                return jsonify([])
+            if not can_view_profile(cur, viewer['id'] if viewer else None, uid):
                 return jsonify([])
             # TA 点赞（resources 切读：resources JOIN docs 过渡形态）
             if use_resources():

@@ -6,6 +6,7 @@ from db import get_conn
 from resource_read import use_resources
 from auth import get_current_user, require_login
 from utils import notify
+from privacy import can_view_follow_list
 
 bp = Blueprint('social', __name__)
 
@@ -212,6 +213,8 @@ def user_followers(uid):
     try:
         with conn.cursor() as cur:
             viewer = get_current_user()
+            if not can_view_follow_list(cur, viewer['id'] if viewer else None, uid):
+                return jsonify([])
             cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.follower_id
                 WHERE f.followee_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))

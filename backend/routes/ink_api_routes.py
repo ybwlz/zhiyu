@@ -21,6 +21,7 @@ from db import get_conn
 from resource_read import use_resources
 from auth import get_current_user
 from utils import can_view_doc
+from privacy import annotations_public
 from routes import ink_routes as _legacy_inks
 
 bp = Blueprint('ink_api', __name__)
@@ -64,13 +65,13 @@ def _fetch_doc(cur, doc_id):
     return cur.fetchone()
 
 
-def _hide_annotations_applies(user, doc):
+def _hide_annotations_applies(cur, user, doc):
     """分歧 #9 防线 2（00 §9.3）：公开笔记 + 非作者 + 非管理员 +
     hide_annotations 开 → 墨迹层隐藏。作者本人与管理员不受影响；
     私密笔记本就仅作者/管理员可见，can_view_doc 已挡，无需再判。"""
     if doc.get('visibility') != 'public':
         return False
-    if not doc.get('hide_annotations'):
+    if not doc.get('hide_annotations') and annotations_public(cur, doc['user_id']):
         return False
     if user['id'] == doc['user_id']:
         return False
@@ -238,7 +239,7 @@ def _inks_list_by_note(user, note_id_raw):
                 return _err('not_found', '笔记不存在', 404)
             if not can_view_doc(user, doc):
                 return _err('forbidden', '无权查看该笔记的手写数据', 403)
-            if _hide_annotations_applies(user, doc):
+            if _hide_annotations_applies(cur, user, doc):
                 # 防线 2：公开时隐藏批注（与批注 GET 返回空数组同口径）
                 return _ok({'items': []})
             cur.execute("""SELECT id, resource_id, kind, block_id, page_id, owner_user_id,
@@ -288,7 +289,7 @@ def inks_get_by_block():
                 return _err('not_found', '笔记不存在', 404)
             if not can_view_doc(user, doc):
                 return _err('forbidden', '无权查看该笔记的手写数据', 403)
-            if _hide_annotations_applies(user, doc):
+            if _hide_annotations_applies(cur, user, doc):
                 # 防线 2：公开时隐藏批注（单查按列表口径返回空 items；
                 # 片 A2，见 tests/test_privacy_ink_hide.py）
                 return _ok({'items': []})
@@ -315,7 +316,7 @@ def inks_strokes_binary(ink_id):
                 return _err('not_found', '笔记不存在', 404)
             if not can_view_doc(user, doc):
                 return _err('forbidden', '无权查看该笔记的手写数据', 403)
-            if _hide_annotations_applies(user, doc):
+            if _hide_annotations_applies(cur, user, doc):
                 # 防线 2：二进制无数组可返，与批注 GET「返回空数组」口径
                 # 对齐后用 403（列表端点仍返回空 items，见片 A 方案）。
                 return _err('forbidden', '无权查看该笔记的手写数据', 403)
