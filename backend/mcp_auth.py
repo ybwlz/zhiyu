@@ -110,8 +110,16 @@ def normalize_permissions(perms, fallback_scopes=None):
             'pets_submit': False}
 
 
+def _folder_ids_json(folder_ids):
+    fids = parse_folder_ids(folder_ids)
+    if not fids:
+        return None
+    import json
+    return json.dumps(fids)
+
+
 def issue_mcp_token(conn, user_id, name, scopes=None, expires_days=None,
-                    permissions=None):
+                    permissions=None, folder_ids=None):
     """发一个 token。返回 dict（含明文 token，调用方只在创建响应里展示一次）。"""
     from datetime import datetime, timedelta
     perms = normalize_permissions(permissions, scopes)
@@ -125,18 +133,19 @@ def issue_mcp_token(conn, user_id, name, scopes=None, expires_days=None,
             """INSERT INTO mcp_tokens
                (user_id, name, token_hash, token_prefix, scopes,
                 perm_read, perm_draft, perm_publish, perm_pets_submit,
-                audience, expires_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                folder_ids, audience, expires_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (user_id, (name or '默认')[:64], hash_token(plaintext), plaintext[:12],
              ','.join(scopes), int(perms['read']), int(perms['draft']),
              int(perms['publish']), int(perms['pets_submit']),
-             AUDIENCE, expires_at))
+             _folder_ids_json(folder_ids), AUDIENCE, expires_at))
         token_id = cur.lastrowid
     conn.commit()
     return {
         'id': token_id, 'token': plaintext, 'name': (name or '默认')[:64],
         'scopes': scopes, 'permissions': perms,
         'token_prefix': plaintext[:12],
+        'folder_ids': parse_folder_ids(folder_ids),
         'expires_at': expires_at.isoformat() if expires_at else None,
     }
 

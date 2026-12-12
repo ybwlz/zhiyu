@@ -84,6 +84,27 @@ def _parse_expires_days(data):
     return v, None
 
 
+def _validate_folder_ids(conn, user_id, data):
+    """校验请求里的 folder_ids（缺省=不限）。返回 (fids, error_msg)。
+    只能选自己的文件夹；非法编号/非列表一律报错，不静默放宽。"""
+    if 'folder_ids' not in data or data.get('folder_ids') is None:
+        return [], None
+    if not isinstance(data.get('folder_ids'), list):
+        return None, 'folder_ids 须为列表'
+    fids = parse_folder_ids(data.get('folder_ids'))
+    if len(fids) != len(data['folder_ids']):
+        return None, 'folder_ids 里有非法编号'
+    if fids:
+        ph = ','.join(['%s'] * len(fids))
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT COUNT(*) AS c FROM folders WHERE user_id=%s "
+                f"AND id IN ({ph})", (user_id, *fids))
+            if cur.fetchone()['c'] != len(fids):
+                return None, '只能选自己的文件夹'
+    return fids, None
+
+
 def _create_client(user, data):
     name = (data.get('name') or '默认').strip() or '默认'
     unknown = [s for s in (data.get('scopes') or []) if s not in SCOPES_ALL]
@@ -96,6 +117,9 @@ def _create_client(user, data):
         return jsonify({'error': err}), 400
     conn = get_conn()
     try:
+        fids, ferr = _validate_folder_ids(conn, user['id'], data)
+        if ferr:
+            return jsonify({'error': ferr}), 400
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT COUNT(*) AS c FROM mcp_tokens WHERE user_id=%s "
@@ -106,7 +130,7 @@ def _create_client(user, data):
                 return jsonify({'error': '最多 10 个有效接入，先撤销旧的再建'}), 400
         result = issue_mcp_token(conn, user['id'], name,
                                  expires_days=expires_days,
-                                 permissions=perms)
+                                 permissions=perms, folder_ids=fids)
     finally:
         conn.close()
     result['status'] = 'active'
@@ -185,19 +209,9 @@ def update_mcp_client(cid, user=None):
                          ','.join(scopes_from_permissions(cur_perms))]
             if 'folder_ids' in data:
                 import json as _json
-                fids = parse_folder_ids(data.get('folder_ids'))
-                if not isinstance(data.get('folder_ids'), list):
-                    return jsonify({'error': 'folder_ids 须为列表'}), 400
-                if len(fids) != len(data['folder_ids']):
-                    return jsonify({'error': 'folder_ids 里有非法编号'}), 400
-                if fids:
-                    ph = ','.join(['%s'] * len(fids))
-                    cur.execute(
-                        f"SELECT COUNT(*) AS c FROM folders WHERE user_id=%s "
-                        f"AND id IN ({ph})", (user['id'], *fids))
-                    if cur.fetchone()['c'] != len(fids):
-                        return jsonify(
-                            {'error': '只能选自己的文件夹'}), 400
+                fids, ferr = _validate_folder_ids(conn, user['id'], data)
+                if ferr:
+                    return jsonify({'error': ferr}), 400
                 sets.append('folder_ids=%s')
                 vals.append(_json.dumps(fids) if fids else None)
             if 'expires_days' in data:
@@ -594,6 +608,7 @@ def pairing_poll():
         'endpoint': mcp_pairing.ENDPOINT,
         'client_name': issued['name'],
         'permissions': issued['permissions'],
+        'folder_ids': issued.get('folder_ids') or [],
         'expires_at': issued['expires_at'],
     })
 
@@ -627,6 +642,9 @@ def pairing_approve(code, user=None):
         if isinstance(data.get('permissions'), dict) else None
     conn = get_conn()
     try:
+        fids, ferr = _validate_folder_ids(conn, user['id'], data)
+        if ferr:
+            return jsonify({'error': ferr}), 400
         # 接入数上限与手动新建同口径
         with conn.cursor() as cur:
             cur.execute(
@@ -637,7 +655,8 @@ def pairing_approve(code, user=None):
             if (cur.fetchone() or {}).get('c', 0) >= MAX_TOKENS_PER_USER:
                 return jsonify(
                     {'error': '最多 10 个有效接入，先撤销旧的再连'}), 400
-        row, err = mcp_pairing.decide(conn, norm, user['id'], True, perms)
+        row, err = mcp_pairing.decide(conn, norm, user['id'], True, perms,
+                                      folder_ids=fids)
     finally:
         conn.close()
     if err:

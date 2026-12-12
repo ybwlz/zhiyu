@@ -58,3 +58,15 @@ test('MCP 页有整区勾选入口：不弹窗、保存真调 PATCH、失败明�
   // 范围勾选不许塞进弹窗
   assert.doesNotMatch(vue, /el-dialog|ElMessageBox\.prompt/)
 })
+
+test('新建接入当场选范围：载荷带 folder_ids，一个不勾=全部', async () => {
+  const { createPayload } = await import('../src/utils/webMcpScope.js')
+  assert.deepEqual(createPayload(' 我的电脑 ', 90, [2, 5, 2]),
+    { name: '我的电脑', expires_days: 90, folder_ids: [2, 5] })
+  assert.deepEqual(createPayload('', null, []),
+    { name: '默认', expires_days: null, folder_ids: [] })
+  const vue = readFileSync(new URL('../src/views/McpManage.vue', import.meta.url), 'utf8')
+  assert.match(vue, /新建时就能限定|建之前先勾/)
+  assert.match(vue, /createPayload\(name\.value,days\.value,createSel\.value\)/)
+  assert.match(vue, /createSel=toggleFolderId\(createSel,f\.id\)/)
+})

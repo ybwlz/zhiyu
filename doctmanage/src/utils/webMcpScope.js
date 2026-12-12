@@ -48,3 +48,12 @@ export function isScopeDirty(a, b) {
   const sb = scopePayload(b).folder_ids.sort((x, y) => x - y)
   return sa.length !== sb.length || sa.some((v, i) => v !== sb[i])
 }
+
+// 新建接入载荷：建之前先勾范围，一个不勾 folder_ids=[] 就是全部。
+export function createPayload(name, days, selected) {
+  return {
+    name: String(name || '').trim() || '默认',
+    expires_days: days ?? null,
+    folder_ids: scopePayload(selected).folder_ids,
+  }
+}
