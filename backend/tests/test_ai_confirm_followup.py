@@ -336,8 +336,10 @@ class TestToolConfirmFollowUp(_Base):
                 headers=self._auth())
         body = r.get_json()
         self.assertTrue(body['executed'])
-        self.assertEqual(body.get('follow_up'), '已完成：删除笔记《线性代数》（删除后无法恢复）')
-        self.assertIsNone(_fetch_one("SELECT id FROM docs WHERE id=%s", (self.seed['notes']['n4'],)))
+        self.assertEqual(body.get('follow_up'), '已完成：删除笔记《线性代数》（已进回收站，30 天内可恢复）')
+        self.assertIsNotNone(_fetch_one(
+            "SELECT id FROM docs WHERE id=%s AND trashed_at IS NOT NULL",
+            (self.seed['notes']['n4'],)))
 
 
 if __name__ == '__main__':

@@ -86,6 +86,12 @@ def _doc_exists(nid):
     return _fetch_one("SELECT id FROM docs WHERE id=%s", (nid,)) is not None
 
 
+def _doc_trashed(nid):
+    # 回收站软删：行还在、trashed_at 非空（30 天可恢复）。
+    row = _fetch_one("SELECT trashed_at FROM docs WHERE id=%s", (nid,))
+    return row is not None and row['trashed_at'] is not None
+
+
 def _make_app():
     app = Flask(__name__)
     app.register_blueprint(ai_routes.bp)
@@ -250,7 +256,7 @@ class TestToolConfirmEndpoint(unittest.TestCase):
         self.assertTrue(body['ok'])
         self.assertTrue(body['executed'])
         self.assertIn('已删除笔记《人类》', body['message'])
-        self.assertFalse(_doc_exists(self.seed['nid_del']))
+        self.assertTrue(_doc_trashed(self.seed['nid_del']))
 
     def test_confirm_false_discards(self):
         payload = self._suspend('save_draft', {'note_id': self.seed['nid_draft'], 'content': '新内容'})
@@ -417,7 +423,7 @@ class TestSseSuspend(unittest.TestCase):
             headers={'Authorization': 'Bearer ' + self.seed['tok1']})
         self.assertEqual(r2.status_code, 200)
         self.assertTrue(r2.get_json()['executed'])
-        self.assertFalse(_doc_exists(nid))
+        self.assertTrue(_doc_trashed(nid))
 
 
 if __name__ == '__main__':
