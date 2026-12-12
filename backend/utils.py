@@ -102,12 +102,17 @@ def bump_doc_count(conn, doc_id, col, delta):
     if col not in _ALLOWED_COUNT_COLS:
         return
     with conn.cursor() as cur:
-        # 历史上此函数无 sync 双写（计数列靠全量对账兜底）；写重定向后
-        # 计数列以 resources 为准，直接改 resources（软删行不计）。
-        if use_resources_write():
-            cur.execute(f"UPDATE resources SET {col} = GREATEST({col} + %s, 0) WHERE id=%s AND deleted_at IS NULL", (delta, doc_id))
-        else:
-            cur.execute(f"UPDATE docs SET {col} = GREATEST({col} + %s, 0) WHERE id=%s", (delta, doc_id))
+        # 两表同写（2026-12-12 半成品收口）：此前只写当前模式那张表，
+        # 生产实测 53/75 行 downloads_count 与 updated_at 漂移，切读后
+        # 会读到旧计数/旧修改时间。updated_at=updated_at 钉住不刷新：
+        # 点赞/下载不是改笔记，不该把修改时间顶成现在（docs 的
+        # ON UPDATE CURRENT_TIMESTAMP 此前正是漂移来源）。行不存在的
+        # UPDATE 是空操作，写重定向新笔记无 docs 行也不受影响。
+        cur.execute(f"UPDATE docs SET {col} = GREATEST({col} + %s, 0), "
+                    f"updated_at = updated_at WHERE id=%s", (delta, doc_id))
+        cur.execute(f"UPDATE resources SET {col} = GREATEST({col} + %s, 0), "
+                    f"updated_at = updated_at WHERE id=%s "
+                    f"AND deleted_at IS NULL", (delta, doc_id))
 
 def add_friend_row(conn, user_id, friend_id, status):
     with conn.cursor() as cur:

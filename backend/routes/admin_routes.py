@@ -453,11 +453,9 @@ def admin_delete_comment(user, cid):
             if not row:
                 return jsonify({'error': '评论不存在'}), 404
             cur.execute("DELETE FROM note_comments WHERE id=%s", (cid,))
-            # 评论数 -1（历史上此路径无 sync 双写；写重定向后计数列以 resources 为准）
-            if use_resources_write():
-                cur.execute("UPDATE resources SET comments_count = GREATEST(comments_count-1, 0) WHERE id=%s AND deleted_at IS NULL", (row['doc_id'],))
-            else:
-                cur.execute("UPDATE docs SET comments_count = GREATEST(comments_count-1, 0) WHERE id=%s", (row['doc_id'],))
+            # 评论数 -1：两表同写且不刷新 updated_at（同 utils.bump_doc_count 口径）
+            cur.execute("UPDATE docs SET comments_count = GREATEST(comments_count-1, 0), updated_at = updated_at WHERE id=%s", (row['doc_id'],))
+            cur.execute("UPDATE resources SET comments_count = GREATEST(comments_count-1, 0), updated_at = updated_at WHERE id=%s AND deleted_at IS NULL", (row['doc_id'],))
         conn.commit()
         log_admin(conn, user['id'], 'delete_comment', 'comment', cid)
         conn.commit()
