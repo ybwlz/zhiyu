@@ -9,7 +9,7 @@ import secrets
 import time
 import urllib.request
 import urllib.error
-from datetime import date
+from datetime import date, datetime
 
 from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_URL, DEEPSEEK_RESPONSES_MODEL, FREE_AI_QUOTA
 try:
@@ -1090,6 +1090,120 @@ def _parse_goal_deadline(text, now=None):
     return None
 
 
+
+def _empty_mastery_info(message=''):
+    """方案里的掌握度块空形：没数据也给全字段，前端不用判缺。"""
+    return {'has_data': False, 'weak_count': 0, 'wrong_count': 0,
+            'due_count': 0, 'flashcard_due': 0, 'weak_notes': [],
+            'weak_questions': [], 'review_tasks': [], 'review_note': '',
+            'message': message}
+
+
+def _plan_mastery_info(cur, user_id, picked_ids, note_titles, match_terms):
+    """AI 学习计划吃掌握度（2026-12-12 闭环）：把与目标相关的薄弱题 /
+    错题 / 到期闪卡汇总进方案，计划据此先重读弱笔记、重做错题。
+
+    相关口径：题挂在方案笔记（强+可能相关）上，或题干/原文依据/来源
+    标题命中目标词。薄弱 = 练过且掌握度 < 0.68，或最近一次答错。
+    没做题记录时如实说按新学安排，不编造薄弱项。只读。"""
+    cur.execute(
+        "SELECT q.id, q.stem, q.source_type, q.source_id, q.source_quote, "
+        "m.mastery AS mastery, m.due_at AS due_at "
+        "FROM questions q "
+        "LEFT JOIN question_mastery m ON m.question_id=q.id AND m.user_id=%s "
+        "WHERE q.owner_id=%s", (user_id, user_id))
+    questions = cur.fetchall()
+    cur.execute(
+        "SELECT question_id, correct FROM question_attempts "
+        "WHERE user_id=%s ORDER BY id DESC", (user_id,))
+    latest = {}
+    for a in cur.fetchall():
+        latest.setdefault(a['question_id'], a['correct'])
+    has_data = bool(latest) or any(q.get('mastery') is not None for q in questions)
+    if not has_data:
+        msg = '还没有做题记录，这份计划先按新学安排；做几道题后，薄弱处会自动排进来。'
+        info = _empty_mastery_info(msg)
+        info['review_note'] = msg
+        return info, {}
+    picked = set(picked_ids)
+    now = datetime.now()
+    weak = []
+    for q in questions:
+        mastery = q.get('mastery')
+        wrong = latest.get(q['id']) == 0
+        if mastery is None and not wrong:
+            continue
+        mastery = float(mastery) if mastery is not None else 0.0
+        if mastery >= 0.68 and not wrong:
+            continue
+        source_id = q.get('source_id')
+        related = (q.get('source_type') == 'note' and source_id in picked)
+        if not related:
+            hay = ' '.join([q.get('stem') or '', q.get('source_quote') or '',
+                            note_titles.get(source_id) or ''])
+            related = any(t in hay for t in match_terms)
+        if not related:
+            continue
+        due_at = q.get('due_at')
+        weak.append({
+            'id': q['id'], 'stem': (q.get('stem') or '')[:80],
+            'mastery': round(mastery, 4), 'wrong': bool(wrong),
+            'due': bool(due_at is not None and due_at <= now and mastery < 1),
+            'source_id': source_id,
+            'source_title': note_titles.get(source_id) or '',
+        })
+    weak.sort(key=lambda w: (w['mastery'], w['id']))
+    # 到期/总忘的闪卡（挂在方案笔记上的）
+    flashcard_due = 0
+    if picked_ids:
+        ph = ','.join(['%s'] * len(picked_ids))
+        cur.execute(
+            f"SELECT COUNT(*) AS c FROM flashcards WHERE user_id=%s "
+            f"AND source_note_id IN ({ph}) "
+            f"AND (next_review_at <= NOW() OR lapses > 0)",
+            [user_id] + list(picked_ids))
+        flashcard_due = int((cur.fetchone() or {}).get('c') or 0)
+    # 弱笔记分组（只算方案强相关笔记，重读安排落到具体篇）
+    by_note = {}
+    for w in weak:
+        sid = w['source_id']
+        if sid in picked and sid in note_titles:
+            g = by_note.setdefault(sid, {'id': sid, 'title': note_titles[sid],
+                                          'weak_count': 0, 'wrong_count': 0,
+                                          '_sum': 0.0})
+            g['weak_count'] += 1
+            g['wrong_count'] += 1 if w['wrong'] else 0
+            g['_sum'] += w['mastery']
+    weak_notes = []
+    for g in by_note.values():
+        g['avg_mastery'] = round(g.pop('_sum') / g['weak_count'], 4)
+        g['action'] = '先重读这一篇，再重做没掌握的题'
+        weak_notes.append(g)
+    weak_notes.sort(key=lambda g: (g['avg_mastery'], -g['weak_count']))
+    wrong_count = sum(1 for w in weak if w['wrong'])
+    tasks = []
+    for g in weak_notes[:3]:
+        tasks.append(f"先重读《{g['title']}》：有 {g['weak_count']} 道题还没掌握")
+    if wrong_count:
+        tasks.append(f"重做 {wrong_count} 道错题（在错题本里）")
+    if flashcard_due:
+        tasks.append(f"复习 {flashcard_due} 张到期闪卡")
+    if weak or flashcard_due:
+        message = (f"按你的做题记录排的：与这个目标相关的有 {len(weak)} 道题"
+                   f"还没掌握，薄弱处先补。")
+    else:
+        message = '做题记录里与这个目标相关的都掌握了，这份计划按新学和巩固安排。'
+    info = {
+        'has_data': True, 'weak_count': len(weak),
+        'wrong_count': wrong_count,
+        'due_count': sum(1 for w in weak if w['due']),
+        'flashcard_due': flashcard_due, 'weak_notes': weak_notes,
+        'weak_questions': weak[:10], 'review_tasks': tasks,
+        'review_note': '；'.join(tasks), 'message': message,
+    }
+    return info, {g['id']: g['weak_count'] for g in weak_notes}
+
+
 def _propose_study_plan(user, goal, deadline_hint=None):
     """通用制定计划方案：按目标在用户自己的笔记库里找相关笔记，给出计划方案。
     只读：不写库、不建计划。返回 dict：
@@ -1101,7 +1215,8 @@ def _propose_study_plan(user, goal, deadline_hint=None):
         return {'goal': '', 'title': '', 'target_type': 'read', 'target_value': 0,
                 'deadline': None, 'days_left': None, 'daily_target': None,
                 'notes': [], 'uncertain': [], 'total_notes': 0, 'total_sections': 0,
-                'found': False, 'message': '请先输入学习目标'}
+                'found': False, 'message': '请先输入学习目标',
+                'mastery': _empty_mastery_info()}
     if len(goal) > 100:
         goal = goal[:100]
     keywords = _extract_goal_keywords(goal)
@@ -1191,6 +1306,10 @@ def _propose_study_plan(user, goal, deadline_hint=None):
                 else:
                     cur.execute(f"SELECT id, content FROM docs WHERE id IN ({ph})", picked_ids)
                 contents = {r['id']: r['content'] or '' for r in cur.fetchall()}
+            # 掌握度进方案：薄弱题/错题/到期闪卡（只读，见 _plan_mastery_info）
+            note_titles = {m['id']: (m.get('title') or '') for m in metas}
+            mastery_info, weak_by_note = _plan_mastery_info(
+                cur, user['id'], picked_ids, note_titles, match_terms)
     finally:
         conn.close()
 
@@ -1198,9 +1317,12 @@ def _propose_study_plan(user, goal, deadline_hint=None):
         _s, m = pair
         return {'id': m['id'], 'title': m.get('title') or '',
                 'folder': folders.get(m.get('folder_id')) or '未分类',
-                'sections': _count_doc_sections(contents.get(m['id'], ''))}
+                'sections': _count_doc_sections(contents.get(m['id'], '')),
+                'weak_count': weak_by_note.get(m['id'], 0)}
 
     notes = [_entry(s) for s in strong]
+    # 有薄弱题的笔记排前面先重读（稳定排序，同弱度保持原相关度序）
+    notes.sort(key=lambda n: -n['weak_count'])
     uncertain = [_entry(s) for s in weak]
     total_sections = sum(n['sections'] for n in notes)
     days_left = None
@@ -1226,6 +1348,7 @@ def _propose_study_plan(user, goal, deadline_hint=None):
         'total_notes': len(notes), 'total_sections': total_sections,
         'found': bool(notes),
         'message': '' if notes else f'没有找到与「{goal}」相关的笔记',
+        'mastery': mastery_info,
     }
 
 
@@ -1805,6 +1928,12 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
             shown = proposal['notes'][:10]
             lines.append("关联笔记：" + "、".join("《" + n['title'] + "》" for n in shown)
                          + (" 等共 " + str(proposal['total_notes']) + " 篇" if proposal['total_notes'] > 10 else ""))
+            mastery = proposal.get('mastery') or {}
+            if mastery.get('review_tasks'):
+                lines.append("按做题记录排的复习安排：" +
+                             "；".join(mastery['review_tasks']))
+            elif mastery.get('message'):
+                lines.append(mastery['message'])
             if proposal['uncertain']:
                 lines.append("可能相关的笔记（没自动加进方案，用户可以自己勾选）：" +
                              "、".join("《" + n['title'] + "》" for n in proposal['uncertain'][:5]))

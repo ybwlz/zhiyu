@@ -223,6 +223,9 @@ def _shape_plan(row):
         'days_left': days_left,
         'overdue': days_left is not None and days_left < 0,
         'daily_tomatoes': int(row['daily_tomatoes'] or 0),
+        # 复习安排（AI 计划按掌握度排的重读/重做，确认建计划时落库；
+        # 旧行没这列时兜底空串）
+        'review_note': row.get('review_note') or '',
         'status': row['status'],
         'created_at': str(row['created_at']) if row.get('created_at') else None,
         'updated_at': str(row['updated_at']) if row.get('updated_at') else None,
@@ -331,6 +334,7 @@ def create_plan(user=None):
     if remind_time is False:
         return jsonify({'error': '提醒时间格式不对，请重新选择提醒时间'}), 400
     daily_tomatoes = max(0, _parse_int(data.get('daily_tomatoes'), 0))
+    review_note = str(data.get('review_note') or '').strip()[:1000] or None
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -340,10 +344,10 @@ def create_plan(user=None):
             cur.execute(
                 """INSERT INTO plans (user_id, title, doc_id, folder, target_type,
                     target_value, current_value, deadline, remind_time,
-                    daily_tomatoes, status)
-                   VALUES (%s, %s, %s, %s, %s, %s, 0, %s, %s, %s, 'active')""",
+                    daily_tomatoes, review_note, status)
+                   VALUES (%s, %s, %s, %s, %s, %s, 0, %s, %s, %s, %s, 'active')""",
                 (user['id'], title, doc_id, folder, target_type, target_value,
-                 deadline, remind_time, daily_tomatoes))
+                 deadline, remind_time, daily_tomatoes, review_note))
             plan_id = cur.lastrowid
             _replace_plan_docs(cur, plan_id, doc_ids)
             cur.execute("SELECT * FROM plans WHERE id=%s", (plan_id,))
@@ -424,6 +428,9 @@ def update_plan(plan_id, user=None):
             if 'daily_tomatoes' in data:
                 sets.append('daily_tomatoes=%s')
                 args.append(max(0, _parse_int(data.get('daily_tomatoes'), 0)))
+            if 'review_note' in data:
+                sets.append('review_note=%s')
+                args.append(str(data.get('review_note') or '').strip()[:1000] or None)
             if not sets:
                 return jsonify({'error': '没有可更新的字段'}), 400
             cur.execute("UPDATE plans SET " + ', '.join(sets) + " WHERE id=%s",
