@@ -227,6 +227,24 @@ def _pick(row, fields):
     return out
 
 
+def _folder_scope(user):
+    """令牌文件夹作用域：[] = 不限；非空只许碰这些文件夹里的笔记。"""
+    return [int(x) for x in (user.get('_mcp_folder_ids') or [])]
+
+
+def _doc_folder_ok(cur, user, doc_id):
+    """自己的笔记且在作用域内。夹外/不存在一律 False（不漏存在）。"""
+    scope = _folder_scope(user)
+    table = 'resources' if use_resources() else 'docs'
+    extra = ' AND deleted_at IS NULL' if table == 'resources' else ''
+    cur.execute(f"SELECT folder_id FROM {table} WHERE id=%s AND user_id=%s{extra}",
+                (doc_id, user['id']))
+    row = cur.fetchone()
+    if not row:
+        return False
+    return not scope or row.get('folder_id') in scope
+
+
 def _search_notes(user, args):
     if not isinstance(args.get('query'), str):
         return {'error': '请输入关键词'}
@@ -241,6 +259,12 @@ def _search_notes(user, args):
     except (TypeError, ValueError):
         limit = 10
     folder_filter = str(args['folder_id']) if args.get('folder_id') else ''
+    scope_folders = _folder_scope(user)
+    if scope_folders:
+        scope = 'mine'
+        if folder_filter and int(folder_filter) not in scope_folders:
+            return {'notice': NOTICE, 'results': [], 'total': 0,
+                    'engine': 'folder_scope', 'terms': []}
     conn = get_conn()
     try:
         rows, engine, terms, total = run_search(
@@ -248,6 +272,9 @@ def _search_notes(user, args):
             type_filter='', folder_filter=folder_filter, limit=limit)
     finally:
         conn.close()
+    if scope_folders:
+        rows = [r for r in rows if r.get('folder_id') in scope_folders]
+        total = len(rows)
     results = []
     for r in rows:
         item = _pick(r, ['id', 'type', 'title', 'public_id', 'visibility',
@@ -280,6 +307,10 @@ def _get_note(user, args):
         conn.close()
     if not row or not can_view_doc(user, row):
         return {'error': 'not_found'}
+    scope_folders = _folder_scope(user)
+    if scope_folders and not (row.get('user_id') == user['id']
+                              and row.get('folder_id') in scope_folders):
+        return {'error': 'not_found'}
     content = row.get('content') or ''
     preview = False
     truncated = len(content) > NOTE_MAX_CHARS
@@ -311,6 +342,8 @@ def _create_note(user, args):
                 if isinstance(t, str) and t.strip()][:20] or None
     else:
         tags = None
+    if _folder_scope(user) and folder_id is None:
+        return {'error': '这个接入只能往选定的文件夹里建笔记，请带 folder_id'}
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -319,6 +352,8 @@ def _create_note(user, args):
                     folder_id = int(folder_id)
                 except (TypeError, ValueError):
                     return {'error': 'folder_id 非法'}
+                if _folder_scope(user) and folder_id not in _folder_scope(user):
+                    return {'error': '这个接入只能往选定的文件夹里建笔记'}
                 cur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
                             (folder_id, user['id']))
                 if not cur.fetchone():
@@ -431,6 +466,9 @@ def _list_folders(user, args):
             doc_counts = {r['folder_id']: r['c'] for r in cur.fetchall()}
     finally:
         conn.close()
+    scope_folders = _folder_scope(user)
+    if scope_folders:
+        rows = [r for r in rows if r['id'] in scope_folders]
     return {'folders': _build_tree(rows, doc_counts)}
 
 
@@ -597,11 +635,11 @@ def _get_custom_pet(user, args):
 
 def _own_doc(cur, doc_id, user_id):
     if use_resources():
-        cur.execute("SELECT id, user_id, title, content, visibility, version "
+        cur.execute("SELECT id, user_id, title, content, visibility, version, folder_id "
                     "FROM resources WHERE id=%s AND deleted_at IS NULL",
                     (doc_id,))
     else:
-        cur.execute("SELECT id, user_id, title, content, visibility, version "
+        cur.execute("SELECT id, user_id, title, content, visibility, version, folder_id "
                     "FROM docs WHERE id=%s", (doc_id,))
     row = cur.fetchone()
     if not row or row['user_id'] != user_id:
@@ -633,7 +671,8 @@ def _update_note(user, args):
     try:
         with conn.cursor() as cur:
             doc = _own_doc(cur, doc_id, user['id'])
-            if not doc:
+            if not doc or (_folder_scope(user)
+                           and doc.get('folder_id') not in _folder_scope(user)):
                 return {'error': 'not_found'}
             cur.execute("SELECT content FROM doc_drafts WHERE doc_id=%s",
                         (doc_id,))
@@ -720,6 +759,8 @@ def _list_drafts(user, args):
             rows = cur.fetchall()
     finally:
         conn.close()
+    if _folder_scope(user):
+        rows = [r for r in rows if r.get('folder_id') in _folder_scope(user)]
     return {'drafts': rows, 'count': len(rows)}
 
 
@@ -732,8 +773,16 @@ def _move_note(user, args):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if not _own_doc(cur, doc_id, user['id']):
+            if not _doc_folder_ok(cur, user, doc_id):
                 return {'error': 'not_found'}
+            if _folder_scope(user) and folder_id is not None:
+                try:
+                    if int(folder_id) not in _folder_scope(user):
+                        return {'error': '这个接入只能把笔记移到选定的文件夹'}
+                except (TypeError, ValueError):
+                    return {'error': 'folder_id 非法'}
+            if _folder_scope(user) and folder_id is None:
+                return {'error': '这个接入只能把笔记留在选定的文件夹里'}
             if folder_id is not None:
                 try:
                     folder_id = int(folder_id)
@@ -1365,6 +1414,8 @@ def _destructive_target(cur, user, name, args):
         import recycle_bin
         note = recycle_bin.fetch_note(cur, target_id)
         if not note or note['user_id'] != user['id'] or note['trashed_at']:
+            return {'error': 'not_found'}
+        if _folder_scope(user) and not _doc_folder_ok(cur, user, target_id):
             return {'error': 'not_found'}
         title = (note.get('title') or '无标题')[:80]
         return ({'doc_id': target_id, 'title': title},

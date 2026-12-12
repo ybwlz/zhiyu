@@ -30,6 +30,29 @@ DEFAULT_SCOPES = 'notes:read,folders:read,pets:read,notes:write,notes:publish'
 AUDIENCE = 'zhiyu-mcp'  # 预留：二期 OAuth 2.1 时绑定 audience，防 token 透传
 
 
+def parse_folder_ids(raw):
+    """folder_ids 存 JSON 列表；空/null/坏数据 = []（不限文件夹）。"""
+    if not raw:
+        return []
+    if isinstance(raw, (list, tuple)):
+        vals = raw
+    else:
+        import json
+        try:
+            vals = json.loads(raw)
+        except Exception:
+            return []
+    out = []
+    for v in vals if isinstance(vals, list) else []:
+        try:
+            iv = int(v)
+        except (TypeError, ValueError):
+            continue
+        if iv > 0 and iv not in out:
+            out.append(iv)
+    return out
+
+
 def hash_token(plaintext):
     return hashlib.sha256(plaintext.encode('utf-8')).hexdigest()
 
@@ -130,6 +153,7 @@ def verify_mcp_token(conn, plaintext):
         cur.execute(
             """SELECT t.id AS token_id, t.user_id, t.name, t.scopes, t.token_prefix,
                       t.perm_read, t.perm_draft, t.perm_publish, t.perm_pets_submit,
+                      t.folder_ids,
                       t.token_hash, t.expires_at, t.revoked_at,
                       u.username, u.role, u.nickname, u.banned, u.cancelled_at
                FROM mcp_tokens t JOIN users u ON u.id = t.user_id
@@ -168,7 +192,8 @@ def verify_mcp_token(conn, plaintext):
         'token': {'id': row['token_id'], 'name': row.get('name') or '',
                   'scopes': ','.join(scopes_from_permissions(perms)),
                   'permissions': perms,
-                  'token_prefix': row['token_prefix']},
+                  'token_prefix': row['token_prefix'],
+                  'folder_ids': parse_folder_ids(row.get('folder_ids'))},
     }
 
 

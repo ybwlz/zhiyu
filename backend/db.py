@@ -188,6 +188,7 @@ def init_db():
                 perm_draft TINYINT NOT NULL DEFAULT 0,
                 perm_publish TINYINT NOT NULL DEFAULT 0,
                 perm_pets_submit TINYINT NOT NULL DEFAULT 0,
+                folder_ids TEXT NULL,
                 audience VARCHAR(64) NOT NULL DEFAULT 'zhiyu-mcp',
                 expires_at DATETIME NULL,
                 revoked_at DATETIME NULL,
@@ -205,7 +206,8 @@ def init_db():
         for col, ddl in [("perm_read", "TINYINT NOT NULL DEFAULT 1"),
                          ("perm_draft", "TINYINT NOT NULL DEFAULT 0"),
                          ("perm_publish", "TINYINT NOT NULL DEFAULT 0"),
-                         ("perm_pets_submit", "TINYINT NOT NULL DEFAULT 0")]:
+                         ("perm_pets_submit", "TINYINT NOT NULL DEFAULT 0"),
+                         ("folder_ids", "TEXT NULL")]:
             try:
                 cur.execute(f"ALTER TABLE mcp_tokens ADD COLUMN {col} {ddl}")
                 if col == "perm_draft":

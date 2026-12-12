@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 
 from db import get_conn
 from auth import require_login, get_current_user
-from mcp_auth import (
+from mcp_auth import (parse_folder_ids, 
     issue_mcp_token, revoke_mcp_token, delete_mcp_token, normalize_scopes,
     normalize_permissions, scopes_from_permissions, record_audit,
     verify_mcp_token, touch_mcp_token, TokenRateLimiter, TOKEN_PREFIX,
@@ -53,6 +53,7 @@ def _public_token_row(row):
     return {
         'id': row['id'], 'name': row['name'], 'scopes': row['scopes'],
         'permissions': perms,
+        'folder_ids': parse_folder_ids(row.get('folder_ids')),
         'status': _status(row),
         'token_prefix': row['token_prefix'],
         'expires_at': str(row['expires_at']) if row.get('expires_at') else None,
@@ -64,7 +65,7 @@ def _public_token_row(row):
 
 
 _SELECT = ("SELECT id, name, scopes, perm_read, perm_draft, perm_publish, "
-           "perm_pets_submit, "
+           "perm_pets_submit, folder_ids, "
            "token_prefix, expires_at, revoked_at, call_count, "
            "last_used_at, created_at FROM mcp_tokens ")
 
@@ -182,6 +183,23 @@ def update_mcp_client(cid, user=None):
                          int(cur_perms['publish']),
                          int(cur_perms['pets_submit']),
                          ','.join(scopes_from_permissions(cur_perms))]
+            if 'folder_ids' in data:
+                import json as _json
+                fids = parse_folder_ids(data.get('folder_ids'))
+                if not isinstance(data.get('folder_ids'), list):
+                    return jsonify({'error': 'folder_ids 须为列表'}), 400
+                if len(fids) != len(data['folder_ids']):
+                    return jsonify({'error': 'folder_ids 里有非法编号'}), 400
+                if fids:
+                    ph = ','.join(['%s'] * len(fids))
+                    cur.execute(
+                        f"SELECT COUNT(*) AS c FROM folders WHERE user_id=%s "
+                        f"AND id IN ({ph})", (user['id'], *fids))
+                    if cur.fetchone()['c'] != len(fids):
+                        return jsonify(
+                            {'error': '只能选自己的文件夹'}), 400
+                sets.append('folder_ids=%s')
+                vals.append(_json.dumps(fids) if fids else None)
             if 'expires_days' in data:
                 days, err = _parse_expires_days(data)
                 if err:
@@ -352,7 +370,9 @@ def _authenticate():
         if not _limiter.allow(verified['token']['id']):
             return 'rate_limited', None, None, ''
         scopes = [s for s in (verified['token']['scopes'] or '').split(',') if s]
-        return (verified['user'], scopes, verified['token']['id'],
+        user = dict(verified['user'])
+        user['_mcp_folder_ids'] = verified['token'].get('folder_ids') or []
+        return (user, scopes, verified['token']['id'],
                 verified['token'].get('name') or '')
     user = get_current_user()
     if not user or user.get('banned'):

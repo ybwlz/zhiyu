@@ -136,7 +136,9 @@ def _call(ctx, name, args):
               if token else None)
     import time as _time
     started = _time.monotonic()
-    payload = mcp_tools.call_tool(auth['user'], scopes, name, args,
+    user = dict(auth['user'])
+    user['_mcp_folder_ids'] = token.get('folder_ids') or []
+    payload = mcp_tools.call_tool(user, scopes, name, args,
                                   token_id=token.get('id'),
                                   client_name=token.get('name') or '')
     conn = get_conn()
