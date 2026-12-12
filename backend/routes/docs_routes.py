@@ -67,6 +67,146 @@ def _attach_tags_single(row):
         conn.close()
 
 
+
+# ── 单篇订阅 + 引用（00 §3.4 关系模型）──
+# 订阅：关注别人的一篇笔记，作者更新公开版时站内通知（type=doc_update）。
+# 引用：正文里一行 :::cite <doc_id> <标题快照> 嵌一张引用卡，跟随原文；
+# 保存时解析落 doc_references，被引作者收到通知（type=doc_cited，
+# 只有引用方公开时才发，私密引用不打扰）。
+_CITE_RE = re.compile(r'^\s{0,3}:::cite\s+(\d+)(?:\s+.*)?$', re.M)
+
+def _parse_cites(content):
+    ids=[]
+    for m in _CITE_RE.finditer(content or ''):
+        i=int(m.group(1))
+        if i not in ids: ids.append(i)
+        if len(ids)>=50: break
+    return ids
+
+def _sync_references(cur, from_id, from_user_id, from_title, content, visibility):
+    """正文引用标记 → doc_references 同步。只认存在且（公开或自己的）
+    目标；新引用且引用方公开时通知被引作者（不通知自己）。"""
+    try:
+        desired=[]
+        for tid in _parse_cites(content):
+            if tid==from_id: continue
+            cur.execute("SELECT id,user_id,visibility FROM docs WHERE id=%s AND trashed_at IS NULL",(tid,))
+            row=cur.fetchone()
+            if row and (row['visibility']=='public' or row['user_id']==from_user_id):
+                desired.append(row)
+        cur.execute("SELECT to_doc_id FROM doc_references WHERE from_doc_id=%s",(from_id,))
+        existing={r['to_doc_id'] for r in cur.fetchall()}
+        keep={r['id'] for r in desired}
+        for tid in existing-keep:
+            cur.execute("DELETE FROM doc_references WHERE from_doc_id=%s AND to_doc_id=%s",(from_id,tid))
+        for row in desired:
+            if row['id'] in existing: continue
+            cur.execute("INSERT IGNORE INTO doc_references (from_doc_id,to_doc_id,from_user_id) VALUES (%s,%s,%s)",(from_id,row['id'],from_user_id))
+            if visibility=='public' and row['user_id'] and row['user_id']!=from_user_id:
+                extra=json.dumps({'from_doc_id':from_id,'from_title':from_title or ''},ensure_ascii=False)
+                cur.execute("INSERT INTO notifications (user_id,actor_id,type,doc_id,extra) VALUES (%s,%s,'doc_cited',%s,%s)",(row['user_id'],from_user_id,from_id,extra))
+    except Exception as e:
+        print('[cite-sync]',e)
+
+def _notify_subscribers(cur, doc_id, author_id, title):
+    try:
+        cur.execute("SELECT user_id FROM doc_subscriptions WHERE doc_id=%s AND user_id<>%s",(doc_id,author_id))
+        subs=[r['user_id'] for r in cur.fetchall()]
+        extra=json.dumps({'doc_title':title or ''},ensure_ascii=False)
+        for uid in subs:
+            cur.execute("INSERT INTO notifications (user_id,actor_id,type,doc_id,extra) VALUES (%s,%s,'doc_update',%s,%s)",(uid,author_id,doc_id,extra))
+        return len(subs)
+    except Exception as e:
+        print('[doc-subscribe-notify]',e); return 0
+
+def _attach_subscribe_refs(row):
+    """详情挂订阅状态 + 引用/被引清单（被引只露公开的引用方）。"""
+    if not row: return
+    row['is_subscribed']=False; row['subscriber_count']=0
+    row['references']=[]; row['cited_by']=[]; row['cited_by_count']=0
+    try:
+        user=get_current_user()
+        conn=get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) AS c FROM doc_subscriptions WHERE doc_id=%s",(row['id'],))
+                row['subscriber_count']=cur.fetchone()['c']
+                if user:
+                    cur.execute("SELECT 1 FROM doc_subscriptions WHERE doc_id=%s AND user_id=%s",(row['id'],user['id']))
+                    row['is_subscribed']=cur.fetchone() is not None
+                cur.execute("""SELECT d.id AS doc_id,d.title,d.public_id,d.visibility,
+                    COALESCE(NULLIF(u.nickname,''),u.username,'') AS author_name
+                    FROM doc_references r JOIN docs d ON d.id=r.to_doc_id
+                    LEFT JOIN users u ON u.id=d.user_id
+                    WHERE r.from_doc_id=%s AND d.trashed_at IS NULL
+                    AND (d.visibility='public' OR d.user_id=%s)
+                    ORDER BY r.id""",(row['id'],user['id'] if user else 0))
+                row['references']=cur.fetchall()
+                cur.execute("""SELECT d.id AS doc_id,d.title,d.public_id,
+                    COALESCE(NULLIF(u.nickname,''),u.username,'') AS author_name
+                    FROM doc_references r JOIN docs d ON d.id=r.from_doc_id
+                    LEFT JOIN users u ON u.id=d.user_id
+                    WHERE r.to_doc_id=%s AND d.trashed_at IS NULL AND d.visibility='public'
+                    ORDER BY r.id DESC LIMIT 20""",(row['id'],))
+                row['cited_by']=cur.fetchall()
+                cur.execute("""SELECT COUNT(*) AS c FROM doc_references r
+                    JOIN docs d ON d.id=r.from_doc_id
+                    WHERE r.to_doc_id=%s AND d.trashed_at IS NULL AND d.visibility='public'""",(row['id'],))
+                row['cited_by_count']=cur.fetchone()['c']
+        finally: conn.close()
+    except Exception as e:
+        print('[attach-subscribe-refs]',e)
+
+@bp.route('/api/docs/<int:doc_id>/subscribe', methods=['POST'])
+@require_login
+def subscribe_doc(doc_id, user=None):
+    row, err = fetch_doc_visible(doc_id=doc_id)
+    if err: return err
+    if row.get('user_id')==user['id']:
+        return jsonify({'error':'自己的笔记不用订阅'}),400
+    if row.get('visibility')!='public':
+        return jsonify({'error':'not_found'}),404
+    conn=get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("INSERT IGNORE INTO doc_subscriptions (user_id,doc_id) VALUES (%s,%s)",(user['id'],doc_id))
+            cur.execute("SELECT COUNT(*) AS c FROM doc_subscriptions WHERE doc_id=%s",(doc_id,))
+            count=cur.fetchone()['c']
+        conn.commit()
+    finally: conn.close()
+    return jsonify({'is_subscribed':True,'subscriber_count':count})
+
+@bp.route('/api/docs/<int:doc_id>/subscribe', methods=['DELETE'])
+@require_login
+def unsubscribe_doc(doc_id, user=None):
+    conn=get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM doc_subscriptions WHERE user_id=%s AND doc_id=%s",(user['id'],doc_id))
+            cur.execute("SELECT COUNT(*) AS c FROM doc_subscriptions WHERE doc_id=%s",(doc_id,))
+            count=cur.fetchone()['c']
+        conn.commit()
+    finally: conn.close()
+    return jsonify({'is_subscribed':False,'subscriber_count':count})
+
+@bp.route('/api/docs/subscriptions', methods=['GET'])
+@require_login
+def my_subscriptions(user=None):
+    conn=get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT d.id AS doc_id,d.title,d.public_id,d.updated_at,
+                COALESCE(NULLIF(u.nickname,''),u.username,'') AS author_name
+                FROM doc_subscriptions s JOIN docs d ON d.id=s.doc_id
+                LEFT JOIN users u ON u.id=d.user_id
+                WHERE s.user_id=%s AND d.trashed_at IS NULL AND d.visibility='public'
+                ORDER BY d.updated_at DESC""",(user['id'],))
+            items=cur.fetchall()
+    finally: conn.close()
+    for it in items:
+        if it.get('updated_at') is not None: it['updated_at']=str(it['updated_at'])
+    return jsonify({'items':items})
+
 @bp.route('/api/docs', methods=['GET'])
 def list_docs():
     try:
@@ -248,6 +388,7 @@ def get_doc_by_key(key: str):
         if err:
             return err
         _attach_tags_single(row)
+        _attach_subscribe_refs(row)
         sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
@@ -261,6 +402,7 @@ def get_doc_by_slug(slug: str):
         if err:
             return err
         _attach_tags_single(row)
+        _attach_subscribe_refs(row)
         sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
@@ -274,6 +416,7 @@ def get_doc(doc_id: int):
         if err:
             return err
         _attach_tags_single(row)
+        _attach_subscribe_refs(row)
         sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
@@ -457,6 +600,7 @@ def create_doc(user=None):
                         pass  # 登记失败不阻断建笔记（文件已落盘，孤儿扫描可找回）
                 if not use_resources_write():
                     sync_doc(cur, new_id)  # resources 双写（失败不阻断主写）
+                _sync_references(cur, new_id, user['id'], title_val, content_val, visibility)
             if visibility == 'public':
                 from routes.mall_routes import EARN_PUBLISH, EARN_PUBLISH_DAILY_CAP
                 if daily_points(conn, user['id'], 'note_published', EARN_PUBLISH_DAILY_CAP) + EARN_PUBLISH <= EARN_PUBLISH_DAILY_CAP:
@@ -625,9 +769,9 @@ def update_doc(doc_id: int, user=None):
             with conn.cursor() as cur:
                 # 归属+乐观锁版本（resources 切读：纯元数据）
                 if use_resources():
-                    cur.execute("SELECT id, user_id, version FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                    cur.execute("SELECT id, user_id, version, title, content, visibility FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
                 else:
-                    cur.execute("SELECT id, user_id, version FROM docs WHERE id=%s AND trashed_at IS NULL", (doc_id,))
+                    cur.execute("SELECT id, user_id, version, title, content, visibility FROM docs WHERE id=%s AND trashed_at IS NULL", (doc_id,))
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': 'not_found'}), 404
@@ -736,6 +880,10 @@ def update_doc(doc_id: int, user=None):
                                     (_as_flag(data.get('hide_annotations')), doc_id))
                 if not use_resources_write():
                     sync_doc(cur, doc_id)  # resources 双写（失败不阻断主写）
+                _eff_vis = visibility if visibility in ('public','private') else doc.get('visibility')
+                _sync_references(cur, doc_id, user['id'], title_val, content_val, _eff_vis)
+                if _eff_vis=='public' and (content_val!=(doc.get('content') or '') or title_val!=(doc.get('title') or '')):
+                    _notify_subscribers(cur, doc_id, user['id'], title_val)
             conn.commit()
         finally:
             conn.close()
@@ -941,6 +1089,9 @@ def confirm_edit_proposal(doc_id: int, user=None):
                     return jsonify({'error': f'内容含敏感词「{bad}」，'
                                              '无法替换公开笔记'}), 400
             _apply_doc_content(cur, doc, title, content)
+            _sync_references(cur, doc_id, user['id'], title, content, doc['visibility'])
+            if doc['visibility']=='public' and (content!=(doc.get('content') or '') or title!=(doc.get('title') or '')):
+                _notify_subscribers(cur, doc_id, user['id'], title)
             cur.execute("DELETE FROM doc_drafts WHERE doc_id=%s", (doc_id,))
         conn.commit()
     finally:

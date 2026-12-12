@@ -962,6 +962,18 @@ def init_db():
             UNIQUE KEY uq_series_upload_key (series_id, upload_key),
             KEY idx_series (series_id, sort_order)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS doc_subscriptions (
+            user_id BIGINT NOT NULL, doc_id BIGINT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, doc_id), KEY idx_doc (doc_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS doc_references (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            from_doc_id BIGINT NOT NULL, to_doc_id BIGINT NOT NULL,
+            from_user_id BIGINT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_ref (from_doc_id, to_doc_id), KEY idx_to (to_doc_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         cur.execute("""CREATE TABLE IF NOT EXISTS series_follows (
             user_id BIGINT NOT NULL, series_id BIGINT NOT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
