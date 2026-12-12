@@ -29,6 +29,16 @@ FT_RES_BODY_INDEX = 'ft_resources_body'
 _dialect_cache = None
 _ft_cache = None
 _ft_res_cache = None
+_ink_ocr_cache = None
+
+
+def _has_ink_ocr(cur):
+    """ink_ocr 表在不在（进程内缓存；不在就搜索不查手写，不报错）。"""
+    global _ink_ocr_cache
+    if _ink_ocr_cache is None:
+        cur.execute("SHOW TABLES LIKE 'ink_ocr'")
+        _ink_ocr_cache = cur.fetchone() is not None
+    return _ink_ocr_cache
 
 
 def tokenize(q):
@@ -120,12 +130,14 @@ def _clean_snippet(text):
     return text
 
 
-def make_excerpt(title, content, extracted_md, terms):
+def make_excerpt(title, content, extracted_md, terms, ink_text=''):
     """命中词前后截取的摘要。
-    优先 content，其次 extracted_md（导入文档的提取文本），最后 title；
-    只命中科目时取正文开头。返回 (excerpt_html, excerpt_text, matched_in)，
+    优先 content，其次 extracted_md（导入文档的提取文本），再 ink
+    （自己手写识别文本），最后 title；只命中科目时取正文开头。
+    返回 (excerpt_html, excerpt_text, matched_in)，
     html 版先转义再把命中词包进 <mark>（前端 v-html 直接用，安全）。"""
-    fields = [('content', content), ('extracted', extracted_md), ('title', title)]
+    fields = [('content', content), ('extracted', extracted_md),
+              ('ink', ink_text), ('title', title)]
     best_field, best_pos, best_term = None, -1, None
     for name, text in fields:
         if not text:
@@ -141,7 +153,8 @@ def make_excerpt(title, content, extracted_md, terms):
     if best_field is None:
         plain = _clean_snippet(content)[:EXCERPT_LEN]
         return html.escape(plain), plain, 'type'
-    src = {'content': content, 'extracted': extracted_md, 'title': title}[best_field]
+    src = {'content': content, 'extracted': extracted_md,
+           'ink': ink_text, 'title': title}[best_field]
     start = max(0, best_pos - 35)
     end = min(len(src), best_pos + len(best_term) + 105)
     window = src[start:end]
@@ -165,9 +178,10 @@ def _shape_rows(rows, terms):
     for r in rows:
         content = r.pop('content', None) or ''
         extracted = r.pop('extracted_md', None) or ''
+        ink_text = r.pop('ink_text', None) or ''
         score = r.pop('_score', None)
         excerpt_html, excerpt_text, matched_in = make_excerpt(
-            r.get('title') or '', content, extracted, terms)
+            r.get('title') or '', content, extracted, terms, ink_text)
         r['excerpt'] = excerpt_html
         r['excerpt_text'] = excerpt_text
         r['matched_in'] = matched_in
@@ -208,26 +222,49 @@ def enrich_rows(cur, rows, user):
     return rows
 
 
-def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, ft_prefix='d'):
+def _ink_exists_sql(terms, ink_uid):
+    """手写识别文本命中子句：只认搜索者自己的手写（ink_ocr.owner_user_id
+    = ink_uid），公开笔记的批注不进别人搜索。返回 (sql, params)。"""
+    pats = ['%' + _escape_like(t) + '%' for t in terms]
+    conds = " AND ".join("io.text LIKE %s" for _ in pats)
+    sql = ("EXISTS (SELECT 1 FROM ink_ocr io WHERE io.resource_id=d.id "
+           "AND io.owner_user_id=%s AND " + conds + ")")
+    return sql, [ink_uid] + pats
+
+
+def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, ft_prefix='d', ink_uid=None):
     """WHERE 子句（不含 ORDER/LIMIT）：SELECT 与 COUNT 共用，保证总数与结果一致。
     ft_prefix：全文 MATCH 的表别名（docs 模式 'd'，resources 模式 'r'——
     A1 正文落点在 resources，resources 模式 MATCH 走 r.* 列配 ft_resources_body）；
-    LIKE 兜底仍走 d.*（过渡形态下正文经 JOIN 可读，B4/B5 已立）。"""
+    LIKE 兜底仍走 d.*（过渡形态下正文经 JOIN 可读，B4/B5 已立）。
+    ink_uid 非空时，自己手写识别文本命中也算命中（多词须在同一块手写里
+    全中，与正文多词 AND 同口径；LIKE 路按词 OR 进每词条件）。"""
     if use_ft:
         sql = (vis_sql + extra_sql
-               + f" AND MATCH({ft_prefix}.title, {ft_prefix}.content, {ft_prefix}.extracted_md, {ft_prefix}.type)"
+               + f" AND (MATCH({ft_prefix}.title, {ft_prefix}.content, {ft_prefix}.extracted_md, {ft_prefix}.type)"
                " AGAINST (%s IN BOOLEAN MODE)")
-        return sql, vis_params + extra_params + [bool_q]
+        params = vis_params + extra_params + [bool_q]
+        if ink_uid:
+            ink_sql, ink_params = _ink_exists_sql(terms, ink_uid)
+            sql += " OR " + ink_sql
+            params += ink_params
+        return sql + ")", params
     pats = ['%' + _escape_like(t) + '%' for t in terms]
     where_parts, where_params = [], []
     for p in pats:
-        where_parts.append("(d.title LIKE %s OR d.content LIKE %s"
-                           " OR d.extracted_md LIKE %s OR d.type LIKE %s)")
+        part = ("(d.title LIKE %s OR d.content LIKE %s"
+                " OR d.extracted_md LIKE %s OR d.type LIKE %s")
         where_params += [p, p, p, p]
+        if ink_uid:
+            part += (" OR EXISTS (SELECT 1 FROM ink_ocr io "
+                     "WHERE io.resource_id=d.id AND io.owner_user_id=%s "
+                     "AND io.text LIKE %s)")
+            where_params += [ink_uid, p]
+        where_parts.append(part + ")")
     return vis_sql + extra_sql + " AND " + " AND ".join(where_parts), vis_params + extra_params + where_params
 
 
-def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit, use_res=False):
+def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit, use_res=False, ink_uid=None):
     """拼搜索 SQL（可单独测试）：返回 (sql, params, engine)。
     use_ft=True 时用布尔全文（bool_q 为 '+词1 +词2'）；否则 LIKE 兜底。
     use_res=True 时走 resources 切读过渡形态（resources r JOIN docs d ON d.id=r.id，
@@ -246,13 +283,25 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
         base_from = " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.trashed_at IS NULL"
         order_tail = " ORDER BY _score DESC, d.updated_at DESC LIMIT %s"
     ft_prefix = 'r' if use_res else 'd'
-    where_sql, where_params = build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, ft_prefix=ft_prefix)
+    where_sql, where_params = build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, ft_prefix=ft_prefix, ink_uid=ink_uid)
+    ink_select, ink_select_params = '', []
+    if ink_uid:
+        # 摘要用：自己在这篇上的全部手写识别文本拼起来（成型时 pop 掉）
+        ink_select = ("(SELECT GROUP_CONCAT(io.text SEPARATOR '\\n') FROM ink_ocr io "
+                      "WHERE io.resource_id=d.id AND io.owner_user_id=%s) AS ink_text, ")
+        ink_select_params = [ink_uid]
     if use_ft:
         score_sql = (f"(MATCH({ft_prefix}.title) AGAINST (%s IN BOOLEAN MODE) * 10"
                      f" + MATCH({ft_prefix}.title, {ft_prefix}.content, {ft_prefix}.extracted_md, {ft_prefix}.type)"
-                     " AGAINST (%s IN BOOLEAN MODE)) AS _score")
-        sql = (select_head + score_sql + base_from + where_sql + order_tail)
-        return sql, [bool_q, bool_q] + where_params + [limit], 'fulltext'
+                     " AGAINST (%s IN BOOLEAN MODE)")
+        score_params = [bool_q, bool_q]
+        if ink_uid:
+            ink_sql, ink_params = _ink_exists_sql(terms, ink_uid)
+            score_sql += f" + (CASE WHEN {ink_sql} THEN 2 ELSE 0 END)"
+            score_params += ink_params
+        score_sql += ") AS _score"
+        sql = (select_head + ink_select + score_sql + base_from + where_sql + order_tail)
+        return sql, ink_select_params + score_params + where_params + [limit], 'fulltext'
     pats = ['%' + _escape_like(t) + '%' for t in terms]
     score_parts, score_params = [], []
     for p in pats:
@@ -260,11 +309,17 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
         score_params.append(p)
         score_parts.append("(CASE WHEN d.content LIKE %s THEN 1 ELSE 0 END)")
         score_params.append(p)
-    sql = (select_head
+        if ink_uid:
+            score_parts.append(
+                "(CASE WHEN EXISTS (SELECT 1 FROM ink_ocr io "
+                "WHERE io.resource_id=d.id AND io.owner_user_id=%s "
+                "AND io.text LIKE %s) THEN 2 ELSE 0 END)")
+            score_params += [ink_uid, p]
+    sql = (select_head + ink_select
            + "(" + " + ".join(score_parts) + ") AS _score"
            + base_from + where_sql
            + order_tail)
-    return sql, score_params + where_params + [limit], 'like'
+    return sql, ink_select_params + score_params + where_params + [limit], 'like'
 
 
 def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter='', limit=DEFAULT_LIMIT):
@@ -321,15 +376,17 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
             else:
                 use_ft = False
 
+        # 手写可搜：登录且索引表在时，自己手写识别文本参与命中
+        ink_uid = user['id'] if user and _has_ink_ocr(cur) else None
         sql, params, engine = build_sql(
             terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit,
-            use_res=use_res)
+            use_res=use_res, ink_uid=ink_uid)
         cur.execute(sql, params)
         rows = cur.fetchall()
         # 总数：同一份 WHERE，不带 ORDER/LIMIT
         where_sql, where_params = build_where(
             terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params,
-            ft_prefix='r' if use_res else 'd')
+            ft_prefix='r' if use_res else 'd', ink_uid=ink_uid)
         if use_res:
             cur.execute("SELECT COUNT(*) AS c FROM resources r JOIN docs d ON d.id=r.id "
                         "WHERE r.deleted_at IS NULL AND d.trashed_at IS NULL" + where_sql, where_params)
