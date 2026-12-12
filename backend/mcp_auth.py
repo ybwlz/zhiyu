@@ -10,7 +10,8 @@
 - 库里只存 token 的 SHA256，`token_prefix`（明文前 12 位）仅供展示与日志定位；
   明文只在创建时返回一次。日志里只记前 8 位。
 - 改已发布直接生效（2026-12-12 yao 定），不用用户确认；改前旧版进
-  doc_versions 快照可回退，调用全记审计。删除类工具不开。
+  doc_versions 快照可回退，调用全记审计。删除类工具（删笔记/闪卡/题）
+  归可建草稿这一档，但每次都要用户在 App 里批准才真删（2026-12-12）。
 """
 import hashlib
 import hmac
@@ -221,15 +222,25 @@ def delete_mcp_token(conn, token_id, user_id):
     return 'deleted'
 
 
-# ── 写操作确认机制（接口已留好，改/删/发布类写工具上线时再接） ──────
-def create_confirmation(conn, token_id, action, payload):
-    """建一条待确认记录（写/删/分享操作上线后，工具先建记录、等用户在站内点确认才执行）。"""
+# ── 破坏性确认机制（2026-12-12 接调用方）──────────────────────────
+# 删除类工具先建 pending 记录、等用户在 App 里批准才真执行；拒绝/过期
+# 不执行。改已发布不在此列（yao 定：直接生效、旧版快照回退）。
+CONFIRM_TTL_DAYS = 7
+
+
+def create_confirmation(conn, token_id, action, payload, user_id=None,
+                        client_name='', summary='', expires_at=None):
+    """建一条待确认记录。user_id 是批准权归属；summary 给用户看。"""
     import json
     with conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO mcp_confirmations (token_id, action, payload, status)
-               VALUES (%s, %s, %s, 'pending')""",
-            (token_id, action, json.dumps(payload, ensure_ascii=False)))
+            """INSERT INTO mcp_confirmations
+               (token_id, user_id, client_name, action, payload, summary,
+                status, expires_at)
+               VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s)""",
+            (token_id, user_id, (client_name or '')[:64], action,
+             json.dumps(payload, ensure_ascii=False),
+             (summary or '')[:255], expires_at))
         cid = cur.lastrowid
     conn.commit()
     return cid
@@ -251,7 +262,8 @@ def summarize_args(args):
     for k in sorted(args)[:8]:
         v = args[k]
         if k in ('folder_id', 'draft_id', 'limit', 'doc_id', 'series_id',
-                 'plan_id', 'card_id', 'source_note_id') and isinstance(v, int):
+                 'plan_id', 'card_id', 'source_note_id', 'question_id',
+                 'confirmation_id') and isinstance(v, int):
             parts.append(f'{k}={v}')
         elif k == 'scope' and v in ('mixed', 'mine', 'public'):
             parts.append(f'scope={v}')
