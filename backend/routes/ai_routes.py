@@ -98,7 +98,7 @@ def _fulltext_search_rows(cur, uid, query_text, limit=8):
             # 索引（ensure_fulltext_indexes 先行补建）；行集/可见性/排序以
             # resources 为准，返回列仍取 d.*（去 JOIN 归停双写切片））
             cur.execute(
-                "SELECT d.id, d.title, d.type, d.content, d.public_id, d.folder_id, "
+                "SELECT d.id, d.title, d.type, d.content, d.public_id, d.folder_id, r.user_id, r.visibility, "
                 "MATCH(r.title, r.content, r.extracted_md, r.type) AGAINST (%s IN NATURAL LANGUAGE MODE) AS score FROM resources r JOIN docs d ON d.id=r.id "
                 "WHERE (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL "
                 "AND MATCH(r.title, r.content, r.extracted_md, r.type) AGAINST (%s IN NATURAL LANGUAGE MODE) "
@@ -106,7 +106,7 @@ def _fulltext_search_rows(cur, uid, query_text, limit=8):
                 (q, uid, q, limit))
         else:
             cur.execute(
-                "SELECT id, title, type, content, public_id, folder_id, "
+                "SELECT id, title, type, content, public_id, folder_id, user_id, visibility, "
                 f"MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) AS score FROM docs "
                 "WHERE (visibility='public' OR user_id=%s) "
                 f"AND MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) "
@@ -135,9 +135,9 @@ def _like_search_rows(cur, uid, words, limit=8):
     # LIKE 条件仍走 d.title/d.content，join 下须加 d. 限定防二义性）
     res = use_resources()
     if res:
-        base = "SELECT d.id, d.title, d.type, d.content, d.public_id, d.folder_id FROM resources r JOIN docs d ON d.id=r.id WHERE (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL"
+        base = "SELECT d.id, d.title, d.type, d.content, d.public_id, d.folder_id, r.user_id, r.visibility FROM resources r JOIN docs d ON d.id=r.id WHERE (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL"
     else:
-        base = "SELECT id, title, type, content, public_id, folder_id FROM docs WHERE (visibility='public' OR user_id=%s)"
+        base = "SELECT id, title, type, content, public_id, folder_id, user_id, visibility FROM docs WHERE (visibility='public' OR user_id=%s)"
     params = [uid]
     if terms:
         conds = []
@@ -296,18 +296,18 @@ def _resolve_note_row(user, args):
                     # 工具取笔记行（resources 切读：resources JOIN docs 过渡形态；
                     # 可见性以 resources 为准，content/attachment 等遗留列仍取 docs）
                     if use_resources():
-                        cur.execute("SELECT d.id, r.title, d.content, d.public_id, d.type, d.folder_id, d.attachment, d.cover, d.user_id FROM resources r JOIN docs d ON d.id=r.id WHERE d.id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (int(nid), user['id']))
+                        cur.execute("SELECT d.id, r.title, d.content, d.public_id, d.type, d.folder_id, d.attachment, d.cover, d.user_id, r.visibility FROM resources r JOIN docs d ON d.id=r.id WHERE d.id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (int(nid), user['id']))
                     else:
-                        cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (int(nid), user['id']))
+                        cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id, visibility FROM docs WHERE id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (int(nid), user['id']))
                     r = cur.fetchone()
                 except (TypeError, ValueError):
                     pass
             if not r and pid:
                 # 按 public_id 取（resources 切读：public_id 仍按 docs 匹配，可见性以 resources 为准）
                 if use_resources():
-                    cur.execute("SELECT d.id, r.title, d.content, d.public_id, d.type, d.folder_id, d.attachment, d.cover, d.user_id FROM resources r JOIN docs d ON d.id=r.id WHERE d.public_id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (pid, user['id']))
+                    cur.execute("SELECT d.id, r.title, d.content, d.public_id, d.type, d.folder_id, d.attachment, d.cover, d.user_id, r.visibility FROM resources r JOIN docs d ON d.id=r.id WHERE d.public_id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (pid, user['id']))
                 else:
-                    cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id FROM docs WHERE public_id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (pid, user['id']))
+                    cur.execute("SELECT id, title, content, public_id, type, folder_id, attachment, cover, user_id, visibility FROM docs WHERE public_id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (pid, user['id']))
                 r = cur.fetchone()
     finally:
         conn.close()
@@ -460,8 +460,10 @@ def ai_search_context(user, question, limit=8, max_chars=4000):
         conn.close()
     ctx = []
     for r in rows:
-        snippet = re.sub(r'\s+', ' ', r['content'])[:max_chars]
-        ctx.append({"id": r['id'], "title": r['title'], "type": r['type'], "snippet": snippet})
+        snippet = re.sub(r'\s+', ' ', r['content'] or '')[:max_chars]
+        ctx.append({"id": r['id'], "title": r['title'], "type": r['type'], "snippet": snippet,
+                    "content": r['content'] or '', "public_id": r.get('public_id') or '',
+                    "user_id": r.get('user_id'), "visibility": r.get('visibility') or 'private'})
     return ctx
 
 # ── AI 工具调用（MCP 式）：让 AI 能直接读写用户的笔记 ──
@@ -2197,9 +2199,9 @@ def ai_chat(user=None):
                     # 当前笔记全文按 id（resources 切读：resources JOIN docs 过渡形态；
                     # 可见性以 resources 为准，content/attachment 仍取 docs）
                     if use_resources():
-                        cur.execute("SELECT d.id, r.title, d.content, d.attachment, d.cover FROM resources r JOIN docs d ON d.id=r.id WHERE d.id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (nid, user['id']))
+                        cur.execute("SELECT d.id, r.title, d.content, d.attachment, d.cover, d.public_id, r.user_id, r.visibility FROM resources r JOIN docs d ON d.id=r.id WHERE d.id=%s AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (nid, user['id']))
                     else:
-                        cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (nid, user['id']))
+                        cur.execute("SELECT id, title, content, attachment, cover, public_id, user_id, visibility FROM docs WHERE id=%s AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (nid, user['id']))
                     nr = cur.fetchone()
             finally:
                 conn2.close()
@@ -2218,9 +2220,9 @@ def ai_chat(user=None):
                     # 当前笔记全文按 key（resources 切读：resources JOIN docs 过渡形态；
                     # public_id/slug 仍按 docs 匹配，可见性以 resources 为准）
                     if use_resources():
-                        cur.execute("SELECT d.id, r.title, d.content, d.attachment, d.cover FROM resources r JOIN docs d ON d.id=r.id WHERE (d.public_id=%s OR d.slug=%s OR CAST(r.id AS CHAR)=%s) AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (key, key, key, user['id']))
+                        cur.execute("SELECT d.id, r.title, d.content, d.attachment, d.cover, d.public_id, r.user_id, r.visibility FROM resources r JOIN docs d ON d.id=r.id WHERE (d.public_id=%s OR d.slug=%s OR CAST(r.id AS CHAR)=%s) AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (key, key, key, user['id']))
                     else:
-                        cur.execute("SELECT id, title, content, attachment, cover FROM docs WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s)", (key, key, key, user['id']))
+                        cur.execute("SELECT id, title, content, attachment, cover, public_id, user_id, visibility FROM docs WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s)", (key, key, key, user['id']))
                     nr = cur.fetchone()
             finally:
                 conn2.close()
@@ -2281,6 +2283,7 @@ def ai_chat(user=None):
               "所有修改笔记的操作（save_draft / write_note）都只存草稿、不直接改正式笔记，用户会在编辑器红绿 diff 确认后才保存；用户提出这类请求必须调用工具完成，不要只说「我无法操作」。"
               "用户只给标题要打开笔记时：先 search_note 搜到编号再 navigate（跳 /notes/编号），不要反问用户要 ID；搜不到才说明。"
               "优先用【知识库相关笔记】的片段回答；片段没有相关信息就用自己的知识回答并说明。回答简洁有条理。"
+              "回答依据了笔记内容时，在正文里自然提一句篇名即可，不要自己列「参考来源/引用」清单、不要写编号，系统会在文末附依据。"
               "回答时结合你当前所在页面：若附带了【用户正在阅读/编辑的笔记】，围绕这篇笔记展开；其他页面问题正常回答即可。"
               "表格必须用规范 Markdown 表格语法（第一行 | 列1 | 列2 |，第二行 | --- | --- |，之后 | 值 | 值 |），严禁写成逐行竖排文本；表格内公式用 $...$。"
               "数学公式必须用 LaTeX 源码（$...$ 行内、$$...$$ 独立），严禁转写成 Unicode 或纯文本近似式。"
@@ -2339,6 +2342,35 @@ def ai_chat(user=None):
     user_msg = history_txt + f"知识库相关笔记：\n\n" + ("\n\n---\n\n".join(f"【{c['title']}】（{c['type']}）\n{c['snippet']}" for c in ctx) if ctx else "（未检索到相关笔记）") + \
                (f"\n\n{note_ctx}" if note_ctx else "") + (f"\n\n{image_ctx}" if image_ctx else "") + (f"\n\n{file_ctx}" if file_ctx else "") + f"\n\n用户问题：{question}"
     # ai_chat 走 DeepSeek Responses API：deepseek-v4-flash + 服务端联网搜索 web_search + function 工具
+    # 引用呈现：工具真读过的笔记 id（read_note/摘要/提纲/出题），
+    # 与检索上下文、当前笔记一起喂 select_citations 判定真依据。
+    tool_read_ids = []
+
+    def _citations_for(answer_text):
+        try:
+            from ai_citations import select_citations
+            return select_citations(user['id'], question, answer_text, ctx,
+                                    current_note=note_row,
+                                    tool_read_ids=tool_read_ids)
+        except Exception:
+            return []
+
+    def _track_tool_read(name, args):
+        if name in ('read_note', 'summarize_note', 'outline_note', 'quiz_note'):
+            try:
+                row = _resolve_note_row(user, args)
+                if row:
+                    tool_read_ids.append(row['id'])
+                    if all(c['id'] != row['id'] for c in ctx):
+                        ctx.append({'id': row['id'], 'title': row['title'],
+                                    'type': row.get('type') or '',
+                                    'snippet': '', 'content': row.get('content') or '',
+                                    'public_id': row.get('public_id') or '',
+                                    'user_id': row.get('user_id'),
+                                    'visibility': row.get('visibility') or 'private'})
+            except Exception:
+                pass
+
     stream = bool(data.get('stream'))
     q_note_id = data.get('note_id')
 
@@ -2444,7 +2476,7 @@ def ai_chat(user=None):
                         # 无工具调用：最终回答（内容已逐 token 转发完）
                         if saw_reasoning:
                             yield f"data: {json.dumps({'reasoning_done': True}, ensure_ascii=False)}\n\n"
-                        yield f"data: {json.dumps({'done': True, 'changed': changed, 'incomplete': truncated, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]}, ensure_ascii=False)}\n\n"
+                        yield f"data: {json.dumps({'done': True, 'changed': changed, 'incomplete': truncated, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx], 'citations': _citations_for(answer_buf)}, ensure_ascii=False)}\n\n"
                         break
                     # 执行工具：function_call 与执行结果 function_call_output 按顺序追加进 input_items
                     for tc in tool_calls:
@@ -2461,6 +2493,7 @@ def ai_chat(user=None):
                             yield f"data: {json.dumps({'confirm_required': payload}, ensure_ascii=False)}\n\n"
                             pending_confirm = True
                             break
+                        _track_tool_read(name, args)
                         result, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
                         if chg:
                             changed = True
@@ -2481,7 +2514,7 @@ def ai_chat(user=None):
                         # 挂起后不再继续工具循环：本轮 SSE 到此结束（不发 done 事件）
                         break
                 else:
-                    yield f"data: {json.dumps({'done': True, 'changed': changed, 'incomplete': truncated, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]}, ensure_ascii=False)}\n\n"
+                    yield f"data: {json.dumps({'done': True, 'changed': changed, 'incomplete': truncated, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx], 'citations': _citations_for(answer_buf)}, ensure_ascii=False)}\n\n"
             except urllib.error.HTTPError as e:
                 detail = e.read().decode('utf-8', errors='ignore')[:300]
                 err_txt = f'AI 服务错误: {e.code} {detail}'
@@ -2567,7 +2600,8 @@ def ai_chat(user=None):
                 log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
                 return jsonify({'answer': answer, 'confirm_required': payload, 'changed': changed,
                                 'actions': actions,
-                                'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
+                                'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx], 'citations': []})
+            _track_tool_read(name, args)
             res_txt, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
             if chg:
                 changed = True
@@ -2584,7 +2618,7 @@ def ai_chat(user=None):
     mark_used()
     answer = re.sub(r'\\+([a-zA-Z])', r'\\\1', answer)  # \\sin -> \sin
     log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
-    return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'question_drafts': question_drafts, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx]})
+    return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'question_drafts': question_drafts, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx], 'citations': _citations_for(answer)})
 
 @bp.route('/api/ai/tool-confirm', methods=['POST'])
 @require_login
