@@ -316,6 +316,7 @@ def init_db():
                 target_value INT NOT NULL DEFAULT 0,
                 current_value INT NOT NULL DEFAULT 0,
                 deadline DATE NULL,
+                remind_time DATETIME NULL,
                 daily_tomatoes INT NOT NULL DEFAULT 0,
                 status VARCHAR(16) NOT NULL DEFAULT 'active',
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -323,6 +324,13 @@ def init_db():
                 INDEX idx_plan_user (user_id, status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 计划自设提醒时间（2026-12-12）：remind_time 空=沿用截止日默认
+        # 提醒（前一天 20 点/当天 9 点/逾期次日 9 点，客户端 reminders.dart
+        # 单套排期）；设了则到点单独提醒。已存在的 plans 补列，幂等。
+        try:
+            cur.execute("ALTER TABLE plans ADD COLUMN remind_time DATETIME NULL")
+        except Exception:
+            pass
         cur.execute("""
             CREATE TABLE IF NOT EXISTS focus_sessions (
                 id BIGINT PRIMARY KEY AUTO_INCREMENT,
