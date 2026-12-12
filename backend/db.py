@@ -954,6 +954,11 @@ def init_db():
             UNIQUE KEY uq_series_upload_key (series_id, upload_key),
             KEY idx_series (series_id, sort_order)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS series_follows (
+            user_id BIGINT NOT NULL, series_id BIGINT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, series_id), KEY idx_series (series_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # 整套上传幂等键：单篇失败重试时靠它认出已传好的章节，
         # 不重复建文章。旧库补列/补唯一索引（已存在就跳过）。
         try:
