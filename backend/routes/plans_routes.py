@@ -996,7 +996,7 @@ def focus_records(user=None):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT fs.id, fs.category_name, fs.plan_id, "
+                "SELECT fs.id, fs.category_id, fs.category_name, fs.plan_id, "
                 "p.title AS plan_title, fs.doc_id, fs.duration_min, "
                 "fs.actual_min, fs.status, fs.interrupt_reason, "
                 "CAST(fs.started_at AS CHAR) AS started_at, "
@@ -1024,6 +1024,7 @@ def focus_records(user=None):
     records = [{
         'id': r['id'],
         'category': r['category_name'],
+        'category_id': r.get('category_id'),
         'plan_id': r['plan_id'],
         'plan_title': r['plan_title'],
         'doc_id': r['doc_id'],
@@ -1036,3 +1037,74 @@ def focus_records(user=None):
         'ended_at': r['ended_at'],
     } for r in rows]
     return jsonify({'records': records})
+
+
+def _own_focus_record(cur, record_id, user_id):
+    """取属于该用户的专注记录；不存在或非本人返回 None（统一 404）。"""
+    cur.execute("SELECT * FROM focus_sessions WHERE id=%s AND user_id=%s",
+                (record_id, user_id))
+    return cur.fetchone()
+
+
+@bp.route('/api/focus/records/<int:record_id>', methods=['DELETE'])
+@require_login
+def focus_record_delete(record_id, user=None):
+    """手动删一条已结束的专注记录（2026-12-12 yao：列表要能管理）。
+
+    只删自己的；别人的 / 不存在一律 404。进行中的会话不能删
+    （删了计时就没了落点），409 让客户端如实提示。删后统计自然
+    不再算它（统计按 focus_sessions 聚合，无缓存表要同步）。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            row = _own_focus_record(cur, record_id, user['id'])
+            if not row:
+                return jsonify({'error': 'not_found'}), 404
+            if row.get('ended_at') is None:
+                return jsonify({'error': '进行中的专注不能删，先结束它'}), 409
+            cur.execute("DELETE FROM focus_sessions WHERE id=%s AND user_id=%s",
+                        (record_id, user['id']))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'deleted': True, 'id': record_id})
+
+
+@bp.route('/api/focus/records/<int:record_id>', methods=['PATCH'])
+@require_login
+def focus_record_patch(record_id, user=None):
+    """给一条专注记录改分类。body: {category_id}，null = 未分类。
+
+    分类必须是自己的（别人的分类 404，不泄露）；分类名快照同步刷，
+    统计按快照分桶、立刻跟着变。只认 category_id 这一个字段，
+    没传或类型不对 400，不静默当成未分类。
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or 'category_id' not in data:
+        return jsonify({'error': 'category_id 必填（null 表示未分类）'}), 400
+    raw = data.get('category_id')
+    if raw is not None and (isinstance(raw, bool) or not isinstance(raw, int)):
+        return jsonify({'error': 'category_id 须为整数或 null'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            row = _own_focus_record(cur, record_id, user['id'])
+            if not row:
+                return jsonify({'error': 'not_found'}), 404
+            if raw is None:
+                category_id, category_name = None, None
+            else:
+                category = _own_category(cur, raw, user['id'])
+                if not category:
+                    return jsonify({'error': 'not_found'}), 404
+                category_id, category_name = category['id'], category['name']
+            cur.execute(
+                "UPDATE focus_sessions SET category_id=%s, category_name=%s "
+                "WHERE id=%s AND user_id=%s",
+                (category_id, category_name, record_id, user['id']))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'id': record_id,
+                    'category_id': category_id, 'category': category_name})
