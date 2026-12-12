@@ -256,21 +256,44 @@ def init_db():
                 INDEX idx_mcp_pairing_status (status, expires_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
-        # MCP 写操作确认记录（P2-26：接口已留好，本期无任何写工具调用它；
-        # 写工具上线后先建 pending 记录、等用户在站内点确认才执行）。
+        # MCP 破坏性确认记录（P2-26 骨架，2026-12-12 接调用方）：
+        # 删除类工具先建 pending 记录、等用户在 App 里批准才真执行；
+        # 拒绝/过期（7 天）不执行。user_id 是批准权归属（非本人看不到
+        # 也批不了），summary 是给用户看的「谁要删什么」快照。
         cur.execute("""
             CREATE TABLE IF NOT EXISTS mcp_confirmations (
                 id BIGINT PRIMARY KEY AUTO_INCREMENT,
-                token_id BIGINT NOT NULL,
+                token_id BIGINT NULL,
+                user_id BIGINT NULL,
+                client_name VARCHAR(64) NOT NULL DEFAULT '',
                 action VARCHAR(32) NOT NULL,
                 payload LONGTEXT NOT NULL,
+                summary VARCHAR(255) NOT NULL DEFAULT '',
                 status VARCHAR(16) NOT NULL DEFAULT 'pending',
+                expires_at DATETIME NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 decided_at DATETIME NULL,
                 INDEX idx_mcp_conf_token (token_id),
-                INDEX idx_mcp_conf_status (status)
+                INDEX idx_mcp_conf_status (status),
+                INDEX idx_mcp_conf_user (user_id, status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        for col, ddl in [("user_id", "BIGINT NULL"),
+                         ("client_name", "VARCHAR(64) NOT NULL DEFAULT ''"),
+                         ("summary", "VARCHAR(255) NOT NULL DEFAULT ''"),
+                         ("expires_at", "DATETIME NULL")]:
+            try:
+                cur.execute(
+                    f"ALTER TABLE mcp_confirmations ADD COLUMN {col} {ddl}")
+            except Exception:
+                pass
+        try:
+            cur.execute("ALTER TABLE mcp_confirmations "
+                        "MODIFY token_id BIGINT NULL")
+            cur.execute("CREATE INDEX idx_mcp_conf_user "
+                        "ON mcp_confirmations (user_id, status)")
+        except Exception:
+            pass
         # AI 破坏性工具挂起确认（2026-12-02）：模型调 delete_note / write_note / save_draft 时
         # 不立即执行，先写一条 pending 记录、给前端发 confirm_required 事件；用户在客户端确认后
         # 调 POST /api/ai/tool-confirm 才真正执行。必须落库（gunicorn 多 worker 跑，内存 dict

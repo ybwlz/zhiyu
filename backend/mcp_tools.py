@@ -192,6 +192,23 @@ TOOL_DEFS = [
      {'type': 'object', 'properties': {
          'doc_id': {'type': 'integer'}, 'favorite': {'type': 'boolean'}},
       'required': ['doc_id']}),
+    ('delete_note', 'notes:write',
+     '删自己的一篇笔记。不会立刻删：先生成待确认请求，用户在知屿 App '
+     '「外部接入 → 待确认」批准后才进回收站（30 天内可恢复）；'
+     '拒绝或 7 天没批就不删。返回 pending_confirmation + confirmation_id。',
+     {'type': 'object', 'properties': {
+         'doc_id': {'type': 'integer'}}, 'required': ['doc_id']}),
+    ('delete_flashcard', 'notes:write',
+     '删自己的一张闪卡。不会立刻删：先生成待确认请求，用户在知屿 App '
+     '批准后才真删（删了不能恢复）；拒绝或 7 天没批就不删。',
+     {'type': 'object', 'properties': {
+         'card_id': {'type': 'integer'}}, 'required': ['card_id']}),
+    ('delete_question', 'notes:write',
+     '删自己题库里的一道题。不会立刻删：先生成待确认请求，用户在知屿 '
+     'App 批准后才真删（连作答记录一起，删了不能恢复）；'
+     '拒绝或 7 天没批就不删。',
+     {'type': 'object', 'properties': {
+         'question_id': {'type': 'integer'}}, 'required': ['question_id']}),
 ]
 TOOL_NAMES = [d[0] for d in TOOL_DEFS]
 
@@ -1328,6 +1345,242 @@ def _favorite_note(user, args):
         conn.close()
     return {'doc_id': doc_id, 'favorited': bool(favorite)}
 
+# ── 破坏性确认（2026-12-12）：删除类工具只建待确认，批准才执行 ──────
+DESTRUCTIVE_TOOLS = ('delete_note', 'delete_flashcard', 'delete_question')
+_TARGET_KEY = {'delete_note': 'doc_id', 'delete_flashcard': 'card_id',
+               'delete_question': 'question_id'}
+
+
+def _destructive_target(cur, user, name, args):
+    """核目标归属并生成给用户看的摘要。返回 (payload, summary) 或 error dict。"""
+    key = _TARGET_KEY[name]
+    try:
+        target_id = int(args.get(key))
+    except (TypeError, ValueError):
+        return {'error': f'{key} 必填且须为整数'}
+    if name == 'delete_note':
+        import recycle_bin
+        note = recycle_bin.fetch_note(cur, target_id)
+        if not note or note['user_id'] != user['id'] or note['trashed_at']:
+            return {'error': 'not_found'}
+        title = (note.get('title') or '无标题')[:80]
+        return ({'doc_id': target_id, 'title': title},
+                f'删除笔记《{title}》（进回收站，30 天内可恢复）')
+    if name == 'delete_flashcard':
+        cur.execute("SELECT front FROM flashcards WHERE id=%s AND user_id=%s",
+                    (target_id, user['id']))
+        row = cur.fetchone()
+        if not row:
+            return {'error': 'not_found'}
+        front = (row.get('front') or '')[:80]
+        return ({'card_id': target_id, 'front': front},
+                f'删除闪卡「{front}」（删了不能恢复）')
+    cur.execute("SELECT stem FROM questions WHERE id=%s AND owner_id=%s",
+                (target_id, user['id']))
+    row = cur.fetchone()
+    if not row:
+        return {'error': 'not_found'}
+    stem = (row.get('stem') or '')[:80]
+    return ({'question_id': target_id, 'stem': stem},
+            f'删除题目「{stem}」（连作答记录一起，删了不能恢复）')
+
+
+def _request_destructive(user, token_id, client_name, name, args):
+    """删除类工具入口：不执行，建（或复用同目标的）待确认记录。"""
+    from mcp_auth import CONFIRM_TTL_DAYS, create_confirmation
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            got = _destructive_target(cur, user, name, args)
+            if 'error' in got:
+                return got
+            payload, summary = got
+            # 同一目标已有待确认就复用，防 agent 反复调刷一屏
+            cur.execute(
+                "SELECT id, summary, CAST(expires_at AS CHAR) AS expires_at "
+                "FROM mcp_confirmations WHERE user_id=%s AND action=%s "
+                "AND status='pending' AND (expires_at IS NULL "
+                "OR expires_at > NOW()) ORDER BY id", (user['id'], name))
+            key = _TARGET_KEY[name]
+            for row in cur.fetchall():
+                cur.execute("SELECT payload FROM mcp_confirmations "
+                            "WHERE id=%s", (row['id'],))
+                try:
+                    old = json.loads(cur.fetchone()['payload'])
+                except Exception:
+                    old = {}
+                if old.get(key) == payload[key]:
+                    return {'status': 'pending_confirmation',
+                            'confirmation_id': row['id'], 'action': name,
+                            'summary': row['summary'],
+                            'expires_at': row['expires_at'],
+                            'note': '还没有删。这条已经在等用户确认了，'
+                                    '请让用户去知屿 App「外部接入 → '
+                                    '待确认」批准或拒绝。'}
+        expires_at = datetime.now() + timedelta(days=CONFIRM_TTL_DAYS)
+        cid = create_confirmation(conn, token_id, name, payload,
+                                  user_id=user['id'],
+                                  client_name=client_name,
+                                  summary=summary, expires_at=expires_at)
+    finally:
+        conn.close()
+    return {'status': 'pending_confirmation', 'confirmation_id': cid,
+            'action': name, 'summary': summary,
+            'expires_at': expires_at.isoformat(sep=' '),
+            'note': '还没有删。已生成待确认请求，请让用户去知屿 App'
+                    '「外部接入 → 待确认」批准，批准后才真删；'
+                    '拒绝或 7 天没批就不删。'}
+
+
+def _execute_destructive(cur, user_id, action, payload):
+    """批准后真执行。执行时再核归属；目标已不在算已删（幂等）。"""
+    if action == 'delete_note':
+        import recycle_bin
+        note = recycle_bin.fetch_note(cur, payload['doc_id'])
+        if not note or note['user_id'] != user_id:
+            return '目标已不在'
+        if note['trashed_at']:
+            return '已在回收站'
+        recycle_bin.trash_doc(cur, payload['doc_id'])
+        return '已进回收站'
+    if action == 'delete_flashcard':
+        cur.execute("DELETE FROM flashcards WHERE id=%s AND user_id=%s",
+                    (payload['card_id'], user_id))
+        return '已删除' if cur.rowcount else '目标已不在'
+    if action == 'delete_question':
+        cur.execute("SELECT id FROM questions WHERE id=%s AND owner_id=%s",
+                    (payload['question_id'], user_id))
+        if not cur.fetchone():
+            return '目标已不在'
+        cur.execute("DELETE FROM question_attempts WHERE question_id=%s",
+                    (payload['question_id'],))
+        cur.execute("DELETE FROM question_mastery WHERE question_id=%s",
+                    (payload['question_id'],))
+        cur.execute("DELETE FROM questions WHERE id=%s",
+                    (payload['question_id'],))
+        return '已删除'
+    return '未知动作'
+
+
+def _shape_confirmation(row):
+    return {'id': row['id'], 'action': row['action'],
+            'client_name': row.get('client_name') or '',
+            'summary': row.get('summary') or '',
+            'status': row['status'],
+            'created_at': str(row['created_at']) if row.get('created_at') else '',
+            'expires_at': str(row['expires_at']) if row.get('expires_at') else None,
+            'decided_at': str(row['decided_at']) if row.get('decided_at') else None}
+
+
+def _expire_stale(cur, user_id):
+    cur.execute("UPDATE mcp_confirmations SET status='expired', "
+                "decided_at=NOW() WHERE user_id=%s AND status='pending' "
+                "AND expires_at IS NOT NULL AND expires_at <= NOW()",
+                (user_id,))
+
+
+def list_confirmations(user_id, status='pending'):
+    """我的待确认列表（默认只看 pending；status=all 看全部最近 50 条）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            _expire_stale(cur, user_id)
+            where, vals = ['user_id=%s'], [user_id]
+            if status != 'all':
+                where.append('status=%s')
+                vals.append(status)
+            cur.execute(
+                "SELECT id, action, client_name, summary, status, "
+                "created_at, expires_at, decided_at FROM mcp_confirmations "
+                f"WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT 50",
+                vals)
+            rows = [_shape_confirmation(r) for r in cur.fetchall()]
+            cur.execute("SELECT COUNT(*) AS c FROM mcp_confirmations "
+                        "WHERE user_id=%s AND status='pending'", (user_id,))
+            pending = cur.fetchone()['c']
+        conn.commit()
+    finally:
+        conn.close()
+    return {'confirmations': rows, 'pending_count': pending}
+
+
+def decide_confirmation(user, cid, approve):
+    """批准/拒绝一条待确认。返回 (http_code, body)。非本人一律 404。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, token_id, client_name, action, payload, summary, "
+                "status, created_at, expires_at, decided_at "
+                "FROM mcp_confirmations WHERE id=%s AND user_id=%s",
+                (cid, user['id']))
+            row = cur.fetchone()
+            if not row:
+                return 404, {'error': '待确认请求不存在'}
+            if row['status'] == 'pending' and row.get('expires_at') \
+                    and row['expires_at'] <= datetime.now():
+                cur.execute("UPDATE mcp_confirmations SET status='expired', "
+                            "decided_at=NOW() WHERE id=%s AND status='pending'",
+                            (cid,))
+                conn.commit()
+                row['status'] = 'expired'
+                return 410, {'error': '这条请求已过期，没有执行',
+                             'confirmation': _shape_confirmation(row)}
+            if row['status'] == 'expired':
+                return 410, {'error': '这条请求已过期，没有执行',
+                             'confirmation': _shape_confirmation(row)}
+            if approve:
+                if row['status'] == 'approved':
+                    return 200, {'executed': False, 'already': True,
+                                 'confirmation': _shape_confirmation(row)}
+                if row['status'] != 'pending':
+                    return 409, {'error': '这条请求已经处理过了，没有执行',
+                                 'confirmation': _shape_confirmation(row)}
+                # 原子占位防并发双批：只有占到的这次真执行
+                cur.execute("UPDATE mcp_confirmations SET status='executing' "
+                            "WHERE id=%s AND status='pending'", (cid,))
+                if not cur.rowcount:
+                    conn.rollback()
+                    return 409, {'error': '这条请求正在处理中'}
+                conn.commit()
+                try:
+                    payload = json.loads(row['payload'])
+                    with conn.cursor() as cur2:
+                        result = _execute_destructive(
+                            cur2, user['id'], row['action'], payload)
+                        cur2.execute(
+                            "UPDATE mcp_confirmations SET status='approved', "
+                            "decided_at=NOW() WHERE id=%s", (cid,))
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    with conn.cursor() as cur2:
+                        cur2.execute(
+                            "UPDATE mcp_confirmations SET status='pending' "
+                            "WHERE id=%s AND status='executing'", (cid,))
+                    conn.commit()
+                    raise
+                row['status'] = 'approved'
+                return 200, {'executed': True, 'result': result,
+                             'confirmation': _shape_confirmation(row)}
+            # 拒绝
+            if row['status'] == 'rejected':
+                return 200, {'executed': False, 'already': True,
+                             'confirmation': _shape_confirmation(row)}
+            if row['status'] != 'pending':
+                return 409, {'error': '这条请求已经处理过了',
+                             'confirmation': _shape_confirmation(row)}
+            cur.execute("UPDATE mcp_confirmations SET status='rejected', "
+                        "decided_at=NOW() WHERE id=%s AND status='pending'",
+                        (cid,))
+            conn.commit()
+            row['status'] = 'rejected'
+            return 200, {'executed': False,
+                         'confirmation': _shape_confirmation(row)}
+    finally:
+        conn.close()
+
+
 _HANDLERS = {
     'search_notes': _search_notes,
     'get_note': _get_note,
@@ -1365,10 +1618,11 @@ _HANDLERS = {
 _REQUIRED_SCOPE = {name: scope for name, scope, _d, _s in TOOL_DEFS}
 
 
-def call_tool(user, scopes, name, args):
+def call_tool(user, scopes, name, args, token_id=None, client_name=''):
     """执行一个工具。scopes 为 None 表示登录 token 直连（全通）；
-    为 list 时按 MCP token 的 scope 把关。返回 dict，含 'error' 即失败。"""
-    if name not in _HANDLERS:
+    为 list 时按 MCP token 的 scope 把关。返回 dict，含 'error' 即失败。
+    删除类工具不直接执行，只建待确认记录（见 _request_destructive）。"""
+    if name not in _HANDLERS and name not in DESTRUCTIVE_TOOLS:
         return {'error': f'未知工具：{name}'}
     if scopes is not None:
         need = _REQUIRED_SCOPE[name]
@@ -1382,4 +1636,7 @@ def call_tool(user, scopes, name, args):
                     'pets:read': '这个接入还没开「只读」，请在知屿设置里打开（pets:read）'}
             return {'error': hint.get(need, f'该 token 没有 {need} 权限'),
                     'missing_scope': need}
+    if name in DESTRUCTIVE_TOOLS:
+        return _request_destructive(user, token_id, client_name,
+                                    name, args or {})
     return _HANDLERS[name](user, args or {})

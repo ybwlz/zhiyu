@@ -80,7 +80,7 @@ curl -X DELETE http://127.0.0.1:5000/api/mcp/tokens/1 -H "Authorization: Bearer 
   管理页可关）。`pets:submit` 独立默认关。
 - 状态：`GET /api/mcp/status`。
 
-## 工具（32 个）
+## 工具（35 个）
 
 | 工具 | 参数 | 说明 |
 |---|---|---|
@@ -100,13 +100,17 @@ curl -X DELETE http://127.0.0.1:5000/api/mcp/tokens/1 -H "Authorization: Bearer 
 | `list_plans` / `create_plan` / `update_plan` / `get_focus_stats` | 见工具说明 | 学习计划增改查 + 专注统计 |
 | `create_series` / `add_to_series` / `reorder_series` | 见工具说明 | 合集建/加章/调序（只动自己的） |
 | `list_favorites` / `favorite_note` | `doc_id`、`favorite?` | 收藏列表 / 收藏取消（自己的或公开的） |
+| `delete_note` / `delete_flashcard` / `delete_question` | `doc_id` / `card_id` / `question_id` | **破坏性确认**：不立刻删，生成待确认请求（`pending_confirmation` + `confirmation_id`），用户在 App「外部接入 → 待确认」批准才真删（笔记进回收站 30 天可恢复；闪卡/题真删），拒绝或 7 天过期不删。须「可建草稿」开关 |
 | `list_series` | — | 我编的合集（系列）：标题、篇数、章节目录；合集表未上线时返回空+说明 |
 | `get_daily_digest` | — | 今日简报：最新每日摘要、待复习数、最近更新的笔记、今日一问 |
 
 `publish_note` 只把**自己的草稿**转正为私有正式笔记（同站内点「完成」口径，
 不自动发广场）。改已发布走 `update_note` 直接生效；改错了用户靠历史快照回退
 （`GET /api/docs/<id>/versions` 历史、
-`POST .../versions/<vid>/restore` 回退）。没有删除工具。
+`POST .../versions/<vid>/restore` 回退）。删除类工具走破坏性确认
+（见上表），管理面接口：`GET /api/mcp/confirmations`、
+`POST /api/mcp/confirmations/<id>/approve|reject`（非本人 404、
+重复批准幂等、批准/拒绝都记审计）。
 工具逻辑在 `backend/mcp_tools.py`，
 Flask 端点与独立 FastMCP 进程共用一份。
 
