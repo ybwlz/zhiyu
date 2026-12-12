@@ -90,6 +90,20 @@ def init_db():
                 INDEX idx_user_updated (user_id, updated_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 随手记收件箱（2026-12-12 第一片）：碎片先扔收件箱，之后归档/
+        # 删除/整理成笔记。与 note_drafts 分开：草稿是没写完的笔记，
+        # 随手记不起标题、不进书房不进搜索。
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS memo_items (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                content TEXT NOT NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'inbox',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_user_status_created (user_id, status, created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        """)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS docs (
                 id BIGINT PRIMARY KEY AUTO_INCREMENT,
