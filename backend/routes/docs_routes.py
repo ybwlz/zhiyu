@@ -965,24 +965,80 @@ def reject_edit_proposal(doc_id: int, user=None):
     return jsonify({'success': True})
 
 
+def _version_preview(content):
+    """列表里的一行预览：脱掉 Markdown 标记，截 120 字。"""
+    t = content or ''
+    t = re.sub(r'```.*?```', ' ', t, flags=re.S)
+    t = re.sub(r'!\[[^\]]*\]\([^)]*\)', ' ', t)
+    t = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', t)
+    t = re.sub(r'[#>*_`~\-]+', ' ', t)
+    t = re.sub(r'\s+', ' ', t).strip()
+    return t[:120]
+
+
 @bp.route('/api/docs/<int:doc_id>/versions', methods=['GET'])
 @require_login
 def list_doc_versions(doc_id: int, user=None):
-    """历史快照列表（仅本人）：id/标题/时间/字数，不带全文。"""
+    """历史快照列表（仅本人）：id/标题/时间/字数/一行预览，不带全文。
+    自动保存连着备份出的相同旧版折叠成一条（留最新时间）。"""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             doc = _live_doc(cur, doc_id)
             if not doc or doc['user_id'] != user['id']:
                 return jsonify({'error': 'not_found'}), 404
-            cur.execute("SELECT id, title, CHAR_LENGTH(content) AS chars, "
+            cur.execute("SELECT id, title, content, "
                         "CAST(created_at AS CHAR) AS created_at "
                         "FROM doc_versions WHERE doc_id=%s "
-                        "ORDER BY id DESC LIMIT 50", (doc_id,))
+                        "ORDER BY id DESC LIMIT 200", (doc_id,))
             rows = cur.fetchall()
     finally:
         conn.close()
-    return jsonify({'versions': rows})
+    out, prev_key = [], None
+    for r in rows:
+        key = (r['title'], r['content'])
+        if key == prev_key:
+            continue
+        prev_key = key
+        out.append({
+            'id': r['id'], 'title': r['title'] or '',
+            'created_at': r['created_at'],
+            'preview': _version_preview(r['content']),
+            'char_count': len(r['content'] or ''),
+            'chars': len(r['content'] or ''),
+        })
+        if len(out) >= 50:
+            break
+    return jsonify({'versions': out})
+
+
+@bp.route('/api/docs/<int:doc_id>/versions/<int:version_id>',
+          methods=['GET'])
+@require_login
+def get_doc_version(doc_id: int, version_id: int, user=None):
+    """读一条历史版本全文（预览/红绿对比，仅本人）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            doc = _live_doc(cur, doc_id)
+            if not doc or doc['user_id'] != user['id']:
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("SELECT id, title, content, "
+                        "CAST(created_at AS CHAR) AS created_at "
+                        "FROM doc_versions WHERE id=%s AND doc_id=%s",
+                        (version_id, doc_id))
+            ver = cur.fetchone()
+            if not ver:
+                return jsonify({'error': 'not_found'}), 404
+    finally:
+        conn.close()
+    return jsonify({
+        'id': ver['id'], 'title': ver['title'] or '',
+        'content': ver['content'] or '',
+        'preview': _version_preview(ver['content']),
+        'char_count': len(ver['content'] or ''),
+        'created_at': ver['created_at'],
+    })
 
 
 @bp.route('/api/docs/<int:doc_id>/versions/<int:version_id>/restore',
@@ -1007,7 +1063,9 @@ def restore_doc_version(doc_id: int, version_id: int, user=None):
         conn.commit()
     finally:
         conn.close()
-    return jsonify({'success': True, 'version': doc['version'] + 1})
+    return jsonify({'success': True, 'version': doc['version'] + 1,
+                    'title': ver['title'] or doc['title'],
+                    'content': ver['content'] or ''})
 
 
 @bp.route('/api/docs/<int:doc_id>', methods=['DELETE'])
