@@ -209,8 +209,157 @@ TOOL_DEFS = [
      '拒绝或 7 天没批就不删。',
      {'type': 'object', 'properties': {
          'question_id': {'type': 'integer'}}, 'required': ['question_id']}),
+
+    # ── 2026-12-14 skill 标准化补齐：文件夹管理 / 封面 / 标签 ──
+    ('create_folder', 'notes:write',
+     '新建文件夹（整理笔记前先建夹，再用 move_note 把笔记移进去；'
+     'parent_id 不传=顶层，传了=建在那个文件夹下面）。同级同名会被拒绝。'
+     '这个接入若限定了文件夹范围则不能新建（新夹不在范围内），'
+     '请让用户在知屿里建好并勾进范围。',
+     {'type': 'object', 'properties': {
+         'name': {'type': 'string', 'description': '文件夹名，1-100 字'},
+         'parent_id': {'type': ['integer', 'null'],
+                       'description': '父文件夹 id，不传或 null=顶层'}},
+      'required': ['name']}),
+    ('rename_folder', 'notes:write',
+     '给自己的文件夹改名（只改名字，不动里面的笔记和子文件夹）。'
+     '同级已有同名会被拒绝。folder_id 先用 list_folders 核对。',
+     {'type': 'object', 'properties': {
+         'folder_id': {'type': 'integer', 'description': '文件夹 id'},
+         'name': {'type': 'string', 'description': '新名字，1-100 字'}},
+      'required': ['folder_id', 'name']}),
+    ('delete_folder', 'notes:write',
+     '删自己的空文件夹。和知屿里一样：夹里还有笔记或子文件夹时拒绝删除'
+     '（笔记不会被连带删、也不会自动搬走），先用 move_note 把笔记移走、'
+     '把子文件夹逐个删掉，再删这个。空夹删除立刻生效。',
+     {'type': 'object', 'properties': {
+         'folder_id': {'type': 'integer', 'description': '文件夹 id'}},
+      'required': ['folder_id']}),
+    ('request_cover_upload', 'notes:write',
+     '给笔记/合集换封面前先调这个拿上传地址：返回 upload_url 后，'
+     '用 HTTP PUT 把图片字节原样传过去（Content-Type 用返回的那个），'
+     '传完拿响应里的 cover_path 再调 set_note_cover / set_series_cover。'
+     '只收 png/jpg/jpeg/gif/webp，单张不超过 2MB；地址 30 分钟内有效、'
+     '只能传这一张图。已有站内图片可跳过上传，直接把路径传给 set_*。',
+     {'type': 'object', 'properties': {
+         'filename': {'type': 'string',
+                      'description': '原文件名，靠扩展名定格式，如 cover.png'},
+         'content_type': {'type': 'string',
+                          'description': '图片 MIME，如 image/png'}},
+      'required': ['filename']}),
+    ('set_note_cover', 'notes:write',
+     '给自己的笔记设封面（或传 cover=null 清掉封面）。cover 只能是站内'
+     '图片路径：request_cover_upload 传完返回的 cover_path，或自己已上传'
+     '过的 /uploads/... 路径；外链图片会被拒绝，先下载再走上传链路。',
+     {'type': 'object', 'properties': {
+         'doc_id': {'type': 'integer', 'description': '笔记 id'},
+         'cover': {'type': ['string', 'null'],
+                   'description': '站内图片路径如 /uploads/images/x.png，null=清掉'}},
+      'required': ['doc_id', 'cover']}),
+    ('set_series_cover', 'notes:write',
+     '给自己的合集（系列）设封面（或传 cover=null 清掉）。cover 只能是'
+     '站内图片路径，来源同 set_note_cover；外链会被拒绝。',
+     {'type': 'object', 'properties': {
+         'series_id': {'type': 'integer', 'description': '合集 id'},
+         'cover': {'type': ['string', 'null'],
+                   'description': '站内图片路径如 /uploads/images/x.png，null=清掉'}},
+      'required': ['series_id', 'cover']}),
+    ('list_tags', 'notes:read',
+     '列我全部标签及每个标签贴了几篇自己的笔记（count）。'
+     '给笔记贴标签前先看这里，尽量复用已有标签，别造近义新标签。',
+     {'type': 'object', 'properties': {}}),
+    ('set_note_tags', 'notes:write',
+     '整表替换一篇自己笔记的标签：传什么就是什么（没传的旧标签会被摘掉），'
+     '不存在的标签名自动建；传空数组=摘掉全部。单个标签最多 20 字、'
+     '一篇最多 10 个。只想加一个时先读现有标签再把全表传回来。',
+     {'type': 'object', 'properties': {
+         'doc_id': {'type': 'integer', 'description': '笔记 id'},
+         'tags': {'type': 'array', 'items': {'type': 'string'},
+                  'description': '标签名全表，如 ["数学","错题"]'}},
+      'required': ['doc_id', 'tags']}),
 ]
 TOOL_NAMES = [d[0] for d in TOOL_DEFS]
+
+# 每个工具一条可照抄的参数例子 + 参数人话说明（2026-12-14 skill
+# 标准化：说明写清何时用+例子，agent 不用猜参数长相）。新工具必须
+# 在这里补例子，test_mcp_skill_standard 会盯着。
+_TOOL_EXAMPLES = {
+    'search_notes': '{"query": "解析几何 椭圆", "scope": "mine", "limit": 5}',
+    'get_note': '{"key": "123"}（key 也可传 public_id 或 slug）',
+    'create_note': '{"title": "读书笔记", "content": "# 标题\\n正文…", "folder_id": 3}',
+    'publish_note': '{"draft_id": 42}（draft_id 来自 create_note 返回）',
+    'list_folders': '{}（无参数）',
+    'list_series': '{}（无参数）',
+    'get_daily_digest': '{}（无参数）',
+    'get_daily_question': '{}（无参数）',
+    'get_review_stats': '{}（无参数）',
+    'submit_custom_pet': '{"manifest": {"id": "mypet", "name": "小宠", …}, '
+                         '"sprites": {"idle/0.png": "<PNG base64>"}}',
+    'list_custom_pets': '{}（无参数）',
+    'get_custom_pet': '{"id": "mypet"}',
+    'update_note': '{"doc_id": 123, "content": "改后的完整正文…", "title": "新标题"}',
+    'list_pending_edits': '{}（无参数）',
+    'list_drafts': '{}（无参数）',
+    'move_note': '{"doc_id": 123, "folder_id": 3}（folder_id 传 null=移回未分类）',
+    'create_questions': '{"questions": [{"stem": "1+1=?", "qtype": "single", '
+                        '"options": [{"key": "A", "text": "2"}], "answer": "A"}], '
+                        '"source_note_id": 123}',
+    'list_questions': '{"limit": 20}',
+    'get_wrong_book': '{}（无参数）',
+    'get_attempts': '{"limit": 20}',
+    'list_flashcards': '{"due_only": true}',
+    'create_flashcards': '{"cards": [{"front": "椭圆定义", "back": "到两焦点距离和为定值"}]}',
+    'grade_flashcard': '{"card_id": 7, "grade": "good"}',
+    'list_plans': '{}（无参数）',
+    'create_plan': '{"title": "每天背单词", "target_type": "minutes", '
+                   '"target_value": 30, "deadline": "2026-12-31"}',
+    'update_plan': '{"plan_id": 5, "current_value": 120, "status": "active"}',
+    'get_focus_stats': '{}（无参数）',
+    'create_series': '{"title": "智能小车", "description": "29 篇连载"}',
+    'add_to_series': '{"series_id": 9, "doc_id": 123}',
+    'reorder_series': '{"series_id": 9, "doc_ids": [123, 124, 125]}',
+    'list_favorites': '{}（无参数）',
+    'favorite_note': '{"doc_id": 123, "favorite": true}',
+    'delete_note': '{"doc_id": 123}（只生成待确认，不会立刻删）',
+    'delete_flashcard': '{"card_id": 7}（只生成待确认）',
+    'delete_question': '{"question_id": 11}（只生成待确认）',
+    'create_folder': '{"name": "数学", "parent_id": null}',
+    'rename_folder': '{"folder_id": 3, "name": "高中数学"}',
+    'delete_folder': '{"folder_id": 3}（只删得掉空夹）',
+    'request_cover_upload': '{"filename": "cover.png", "content_type": "image/png"}',
+    'set_note_cover': '{"doc_id": 123, "cover": "/uploads/images/n1_abc.png"}',
+    'set_series_cover': '{"series_id": 9, "cover": "/uploads/images/n1_abc.png"}',
+    'list_tags': '{}（无参数）',
+    'set_note_tags': '{"doc_id": 123, "tags": ["数学", "错题"]}',
+}
+_PROP_HINTS = {
+    'query': '关键词，多词空格分隔（AND）', 'scope': 'mixed/mine/public',
+    'folder_id': '文件夹 id（list_folders 查），null=未分类/顶层',
+    'limit': '返回条数上限', 'key': '笔记 id / public_id / slug',
+    'title': '标题', 'content': 'Markdown 完整正文',
+    'tags': '标签名数组', 'draft_id': '草稿 id（create_note 返回）',
+    'doc_id': '笔记 id', 'card_id': '闪卡 id', 'question_id': '题目 id',
+    'series_id': '合集 id', 'plan_id': '计划 id',
+    'questions': '题目数组', 'cards': '闪卡数组 [{front, back}]',
+    'source_note_id': '来源笔记 id（可选）',
+    'due_only': 'true=只看到期的', 'grade': 'forgot/hard/good',
+    'target_type': 'minutes/read/review', 'target_value': '目标数值',
+    'deadline': '截止日期 YYYY-MM-DD', 'status': '状态',
+    'current_value': '当前进度数值', 'description': '简介',
+    'doc_ids': '章节 doc_id 数组（新顺序）', 'favorite': 'true=收藏 false=取消',
+    'name': '名称', 'parent_id': '父文件夹 id，null=顶层',
+    'filename': '原文件名（带扩展名）', 'content_type': '图片 MIME',
+    'cover': '站内图片路径，null=清掉封面', 'id': 'id',
+    'manifest': '宠物包清单对象', 'sprites': '{相对路径: PNG base64}',
+}
+for _i, (_n, _s, _d, _sch) in enumerate(TOOL_DEFS):
+    _ex = _TOOL_EXAMPLES.get(_n)
+    if _ex and '例：' not in _d:
+        _d = _d + ' 例：' + _ex + '。'
+    for _prop, _ps in (_sch.get('properties') or {}).items():
+        if isinstance(_ps, dict) and not _ps.get('description'):
+            _ps['description'] = _PROP_HINTS.get(_prop, _prop)
+    TOOL_DEFS[_i] = (_n, _s, _d, _sch)
 
 
 def tool_list():
@@ -1445,6 +1594,333 @@ def _favorite_note(user, args):
         conn.close()
     return {'doc_id': doc_id, 'favorited': bool(favorite)}
 
+# ── 文件夹管理 / 封面 / 标签（2026-12-14 skill 标准化） ──────────
+# 语义与站内一致：建夹同级同名拒绝；删夹只许空夹（笔记不连带删、
+# 不自动搬走）。写类归 notes:write；文件夹范围限定照旧——限定了
+# 范围的接入只能改名/删范围内的夹，不能新建（新夹不在范围内）。
+
+def _folder_row(cur, folder_id, user_id):
+    cur.execute("SELECT id, parent_id, name FROM folders "
+                "WHERE id=%s AND user_id=%s", (folder_id, user_id))
+    return cur.fetchone()
+
+
+def _create_folder(user, args):
+    from routes.folders_routes import _sibling_name_taken, MAX_NAME_LEN
+    name = str(args.get('name') or '').strip()
+    if not name:
+        return {'error': 'name 必填：文件夹名不能为空。'
+                         '例：{"name": "数学"}'}
+    if len(name) > MAX_NAME_LEN:
+        return {'error': f'文件夹名不能超过 {MAX_NAME_LEN} 字，'
+                         '请缩短后再试。'}
+    parent_id = args.get('parent_id')
+    if parent_id is not None:
+        try:
+            parent_id = int(parent_id)
+        except (TypeError, ValueError):
+            return {'error': 'parent_id 须为整数或 null（null=顶层）。'
+                             '先调 list_folders 核对父文件夹 id。'}
+    if _folder_scope(user):
+        return {'error': '这个接入限定了能看的文件夹范围，不能新建文件夹'
+                         '（新夹不在范围内，建了也用不了）。请让用户在'
+                         '知屿里建好文件夹，再到 MCP 管理里勾进范围。'}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if parent_id is not None and not _folder_row(
+                    cur, parent_id, user['id']):
+                return {'error': 'not_found'}
+            if _sibling_name_taken(cur, user['id'], parent_id, name):
+                return {'error': f'同级已有同名文件夹「{name}」，换个名字，'
+                                 '或直接用已有的那个（list_folders 查 id）。'}
+            if parent_id is None:
+                cur.execute("SELECT COALESCE(MAX(sort_order),-1) AS m "
+                            "FROM folders WHERE user_id=%s "
+                            "AND parent_id IS NULL", (user['id'],))
+            else:
+                cur.execute("SELECT COALESCE(MAX(sort_order),-1) AS m "
+                            "FROM folders WHERE user_id=%s AND parent_id=%s",
+                            (user['id'], parent_id))
+            sort_order = cur.fetchone()['m'] + 1
+            cur.execute("INSERT INTO folders (user_id, parent_id, name, "
+                        "sort_order) VALUES (%s,%s,%s,%s)",
+                        (user['id'], parent_id, name, sort_order))
+            fid = cur.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+    return {'folder_id': fid, 'name': name, 'parent_id': parent_id,
+            'note': '文件夹已建。用 move_note 把笔记移进来，'
+                    '或 create_note 时带 folder_id。'}
+
+
+def _rename_folder(user, args):
+    from routes.folders_routes import _sibling_name_taken, MAX_NAME_LEN
+    try:
+        folder_id = int(args.get('folder_id'))
+    except (TypeError, ValueError):
+        return {'error': 'folder_id 必填且须为整数，先调 list_folders 核对。'}
+    name = str(args.get('name') or '').strip()
+    if not name:
+        return {'error': 'name 必填：新名字不能为空。'}
+    if len(name) > MAX_NAME_LEN:
+        return {'error': f'文件夹名不能超过 {MAX_NAME_LEN} 字，请缩短后再试。'}
+    if _folder_scope(user) and folder_id not in _folder_scope(user):
+        return {'error': 'not_found'}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            row = _folder_row(cur, folder_id, user['id'])
+            if not row:
+                return {'error': 'not_found'}
+            if name != row['name'] and _sibling_name_taken(
+                    cur, user['id'], row['parent_id'], name,
+                    exclude_id=folder_id):
+                return {'error': f'同级已有同名文件夹「{name}」，换个名字再试。'}
+            cur.execute("UPDATE folders SET name=%s WHERE id=%s "
+                        "AND user_id=%s", (name, folder_id, user['id']))
+        conn.commit()
+    finally:
+        conn.close()
+    return {'folder_id': folder_id, 'name': name, 'note': '已改名，'
+            '里面的笔记和子文件夹没动。'}
+
+
+def _delete_folder(user, args):
+    try:
+        folder_id = int(args.get('folder_id'))
+    except (TypeError, ValueError):
+        return {'error': 'folder_id 必填且须为整数，先调 list_folders 核对。'}
+    if _folder_scope(user) and folder_id not in _folder_scope(user):
+        return {'error': 'not_found'}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            row = _folder_row(cur, folder_id, user['id'])
+            if not row:
+                return {'error': 'not_found'}
+            cur.execute("SELECT COUNT(*) AS c FROM folders "
+                        "WHERE user_id=%s AND parent_id=%s",
+                        (user['id'], folder_id))
+            n_child = cur.fetchone()['c']
+            if n_child:
+                return {'error': f'文件夹「{row["name"]}」下还有 {n_child} 个'
+                                 '子文件夹，不能删除（和知屿里一样，不连带'
+                                 '删）。先把子文件夹逐个清空删掉，再删这个。'}
+            table = 'resources' if use_resources() else 'docs'
+            extra = ' AND deleted_at IS NULL' if table == 'resources' else ''
+            cur.execute(f"SELECT COUNT(*) AS c FROM {table} WHERE user_id=%s "
+                        f"AND folder_id=%s{extra}", (user['id'], folder_id))
+            n_docs = cur.fetchone()['c']
+            if n_docs:
+                return {'error': f'文件夹「{row["name"]}」里还有 {n_docs} 篇'
+                                 '笔记，不能删除（笔记不会被连带删、也不会'
+                                 '自动搬走）。先用 move_note 把笔记逐篇移走'
+                                 '（folder_id 传 null=未分类），夹空了再删。'}
+            cur.execute("DELETE FROM folders WHERE id=%s AND user_id=%s",
+                        (folder_id, user['id']))
+        conn.commit()
+    finally:
+        conn.close()
+    return {'folder_id': folder_id, 'name': row['name'],
+            'note': '空文件夹已删除。'}
+
+
+COVER_MAX_BYTES = 2 * 1024 * 1024
+_COVER_EXTS = {'.png': 'image/png', '.jpg': 'image/jpeg',
+               '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+               '.webp': 'image/webp'}
+
+
+def _request_cover_upload(user, args):
+    """拿一张封面的签名直传地址。现有 signed_uploads 只签下载，
+    这里用同密钥的 PUT 专用签名（signed_uploads.sign_upload_put），
+    地址绑死随机路径+过期时间，只能传这一张；PUT 端点在
+    routes/mcp_routes.py，落盘走站内图片同一套校验/配额/登记。"""
+    import os
+    import secrets as _secrets
+    from signed_uploads import sign_upload_put, sign_ttl
+    filename = str(args.get('filename') or '').strip()
+    content_type = str(args.get('content_type') or '').strip().lower()
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in _COVER_EXTS:
+        # 没给文件名时退而看 content_type
+        ext = next((e for e, m in _COVER_EXTS.items()
+                    if m == content_type), '')
+    if not ext:
+        return {'error': '封面只收 png/jpg/jpeg/gif/webp 图片。'
+                         '例：{"filename": "cover.png", '
+                         '"content_type": "image/png"}；'
+                         '外链图片请先下载到本地再传。'}
+    if content_type and content_type != _COVER_EXTS[ext]:
+        return {'error': f'filename 扩展名 {ext} 与 content_type '
+                         f'{content_type} 对不上，请改成 '
+                         f'{_COVER_EXTS[ext]} 再试。'}
+    upload_id = f"n{user['id']}_{_secrets.token_hex(8)}"
+    rel = f'images/{upload_id}{ext}'
+    exp, sig = sign_upload_put(rel)
+    return {
+        'upload_id': upload_id,
+        'method': 'PUT',
+        'upload_url': ('https://www.zhiyur.cn/api/mcp/cover-upload/'
+                       f'{rel}?exp={exp}&sig={sig}'),
+        'headers': {'Content-Type': _COVER_EXTS[ext]},
+        'cover_path': '/uploads/' + rel,
+        'expires_in': sign_ttl(),
+        'max_bytes': COVER_MAX_BYTES,
+        'note': '把图片字节原样 PUT 到 upload_url（不要 multipart、'
+                '不要 base64）。传完用响应里的 cover_path 调 '
+                'set_note_cover 或 set_series_cover。地址过期就重新调'
+                '本工具拿新的。',
+    }
+
+
+def _valid_cover_path(cur, user, cover):
+    """校验封面路径：返回 (存库值或 None, error 或 None)。
+    只认站内图片（/uploads/...），且须是自己上传/引用过的或系统预设；
+    外链、别人的私有图、非图片扩展名一律拒绝并说清怎么办。"""
+    from signed_uploads import normalize_rel, is_always_public, \
+        user_may_access
+    if cover is None or cover == '':
+        return None, None
+    if not isinstance(cover, str) or len(cover) > 255:
+        return None, {'error': 'cover 须为站内图片路径字符串（或 null '
+                               '清掉封面）。先调 request_cover_upload '
+                               '上传，拿返回的 cover_path。'}
+    rel = normalize_rel(cover)
+    if not rel:
+        return None, {'error': 'cover 只认站内图片路径，不认外链。'
+                               '外链图先下载，再走 request_cover_upload '
+                               '上传，拿 cover_path 后重试。'}
+    import os
+    if os.path.splitext(rel)[1].lower() not in _COVER_EXTS:
+        return None, {'error': '封面只收 png/jpg/jpeg/gif/webp 图片，'
+                               '这个路径不是图片格式。'}
+    if is_always_public(rel) or user_may_access(cur, rel, user):
+        return '/uploads/' + rel, None
+    return None, {'error': '这张图不是你上传的（或还没传完），不能设为'
+                           '封面。先走 request_cover_upload 上传自己的图，'
+                           '传完再用返回的 cover_path。'}
+
+
+def _set_note_cover(user, args):
+    try:
+        doc_id = int(args.get('doc_id'))
+    except (TypeError, ValueError):
+        return {'error': 'doc_id 必填且须为整数，先用 search_notes 核对。'}
+    if 'cover' not in args:
+        return {'error': 'cover 必填：站内图片路径，或 null 清掉封面。'}
+    from resource_write import use_resources_write
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if not _doc_folder_ok(cur, user, doc_id):
+                return {'error': 'not_found'}
+            cover, err = _valid_cover_path(cur, user, args.get('cover'))
+            if err:
+                return err
+            if use_resources_write():
+                cur.execute("UPDATE resources SET cover=%s, updated_at=NOW() "
+                            "WHERE id=%s AND deleted_at IS NULL",
+                            (cover, doc_id))
+            else:
+                cur.execute("UPDATE docs SET cover=%s WHERE id=%s",
+                            (cover, doc_id))
+                from resource_sync import sync_doc
+                sync_doc(cur, doc_id)
+        conn.commit()
+    finally:
+        conn.close()
+    return {'doc_id': doc_id, 'cover': cover,
+            'note': '封面已清掉。' if cover is None else '封面已设好。'}
+
+
+def _set_series_cover(user, args):
+    try:
+        series_id = int(args.get('series_id'))
+    except (TypeError, ValueError):
+        return {'error': 'series_id 必填且须为整数，先调 list_series 核对。'}
+    if 'cover' not in args:
+        return {'error': 'cover 必填：站内图片路径，或 null 清掉封面。'}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM note_series WHERE id=%s "
+                        "AND user_id=%s", (series_id, user['id']))
+            if not cur.fetchone():
+                return {'error': 'not_found'}
+            cover, err = _valid_cover_path(cur, user, args.get('cover'))
+            if err:
+                return err
+            cur.execute("UPDATE note_series SET cover=%s WHERE id=%s "
+                        "AND user_id=%s", (cover, series_id, user['id']))
+        conn.commit()
+    finally:
+        conn.close()
+    return {'series_id': series_id, 'cover': cover,
+            'note': '封面已清掉。' if cover is None else '封面已设好。'}
+
+
+def _list_tags(user, args):
+    scope = _folder_scope(user)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            table = 'resources' if use_resources() else 'docs'
+            extra = ' AND r.deleted_at IS NULL' if table == 'resources' else ''
+            folder_cond = ''
+            vals = [user['id'], user['id']]
+            if scope:
+                ph = ','.join(['%s'] * len(scope))
+                folder_cond = f' AND r.folder_id IN ({ph})'
+                vals = [user['id'], *scope, user['id']]
+            cur.execute(
+                f"SELECT t.id, t.name, COUNT(r.id) AS `count` FROM tags t "
+                f"LEFT JOIN note_tags nt ON nt.tag_id=t.id "
+                f"LEFT JOIN {table} r ON r.id=nt.note_id "
+                f"AND r.user_id=%s{extra}{folder_cond} "
+                f"WHERE t.user_id=%s GROUP BY t.id, t.name "
+                f"ORDER BY `count` DESC, t.name ASC", vals)
+            rows = [{'id': r['id'], 'name': r['name'],
+                     'count': int(r['count'])} for r in cur.fetchall()]
+            if scope:
+                rows = [r for r in rows if r['count'] > 0]
+    finally:
+        conn.close()
+    return {'tags': rows, 'count': len(rows)}
+
+
+def _set_note_tags(user, args):
+    from routes.tags_routes import _normalize_names, _get_or_create_tag, \
+        _note_tags
+    try:
+        doc_id = int(args.get('doc_id'))
+    except (TypeError, ValueError):
+        return {'error': 'doc_id 必填且须为整数，先用 search_notes 核对。'}
+    names = _normalize_names(args.get('tags'))
+    if names is None:
+        return {'error': 'tags 须为标签名数组。例：{"doc_id": 123, '
+                         '"tags": ["数学", "错题"]}；空数组=摘掉全部。'}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if not _doc_folder_ok(cur, user, doc_id):
+                return {'error': 'not_found'}
+            cur.execute("DELETE FROM note_tags WHERE note_id=%s", (doc_id,))
+            for name in names:
+                tag_id = _get_or_create_tag(cur, user['id'], name)
+                cur.execute("INSERT IGNORE INTO note_tags (note_id, tag_id) "
+                            "VALUES (%s,%s)", (doc_id, tag_id))
+            tags = _note_tags(cur, doc_id)
+        conn.commit()
+    finally:
+        conn.close()
+    return {'doc_id': doc_id, 'tags': tags,
+            'note': '标签已整表替换（没传的旧标签已摘掉）。'
+                    if tags else '标签已全部摘掉。'}
+
+
 # ── 破坏性确认（2026-12-12）：删除类工具只建待确认，批准才执行 ──────
 DESTRUCTIVE_TOOLS = ('delete_note', 'delete_flashcard', 'delete_question')
 _TARGET_KEY = {'delete_note': 'doc_id', 'delete_flashcard': 'card_id',
@@ -1716,8 +2192,53 @@ _HANDLERS = {
     'reorder_series': _reorder_series,
     'list_favorites': _list_favorites,
     'favorite_note': _favorite_note,
+    'create_folder': _create_folder,
+    'rename_folder': _rename_folder,
+    'delete_folder': _delete_folder,
+    'request_cover_upload': _request_cover_upload,
+    'set_note_cover': _set_note_cover,
+    'set_series_cover': _set_series_cover,
+    'list_tags': _list_tags,
+    'set_note_tags': _set_note_tags,
 }
 _REQUIRED_SCOPE = {name: scope for name, scope, _d, _s in TOOL_DEFS}
+
+
+# not_found 人话下一步（2026-12-14）：error 码保持 not_found 兼容，
+# message 说清可能原因与下一步该调哪个工具核对，不让 agent 瞎猜重试。
+_NOT_FOUND_NEXT = {
+    'get_note': '先用 search_notes 按标题/关键词找到正确的 id 再读。',
+    'update_note': '先用 search_notes 核对 doc_id。',
+    'move_note': '先用 search_notes 核对 doc_id、list_folders 核对 folder_id。',
+    'set_note_cover': '先用 search_notes 核对 doc_id。',
+    'set_note_tags': '先用 search_notes 核对 doc_id。',
+    'set_series_cover': '先调 list_series 核对 series_id。',
+    'add_to_series': '先调 list_series 核对 series_id、search_notes 核对 doc_id。',
+    'reorder_series': '先调 list_series 核对 series_id 与章节。',
+    'create_folder': '先调 list_folders 核对 parent_id。',
+    'rename_folder': '先调 list_folders 核对 folder_id。',
+    'delete_folder': '先调 list_folders 核对 folder_id。',
+    'publish_note': '先调 list_drafts 核对 draft_id。',
+    'grade_flashcard': '先调 list_flashcards 核对 card_id。',
+    'update_plan': '先调 list_plans 核对 plan_id。',
+    'favorite_note': '先用 search_notes 核对 doc_id。',
+    'delete_note': '先用 search_notes 核对 doc_id。',
+    'delete_flashcard': '先调 list_flashcards 核对 card_id。',
+    'delete_question': '先调 list_questions 核对 question_id。',
+    'get_custom_pet': '先调 list_custom_pets 核对 id。',
+}
+
+
+def _humanize_error(name, payload):
+    if isinstance(payload, dict) and payload.get('error') == 'not_found' \
+            and 'message' not in payload:
+        payload = dict(payload)
+        payload['message'] = (
+            '没找到这个对象。可能原因：id 写错、已被删除、不属于你、'
+            '或是这个接入限定了文件夹范围而它在范围外（出于隐私，'
+            '这几种情况不区分）。下一步：'
+            + _NOT_FOUND_NEXT.get(name, '先用对应的 list/search 工具核对 id。'))
+    return payload
 
 
 def call_tool(user, scopes, name, args, token_id=None, client_name=''):
@@ -1725,7 +2246,8 @@ def call_tool(user, scopes, name, args, token_id=None, client_name=''):
     为 list 时按 MCP token 的 scope 把关。返回 dict，含 'error' 即失败。
     删除类工具不直接执行，只建待确认记录（见 _request_destructive）。"""
     if name not in _HANDLERS and name not in DESTRUCTIVE_TOOLS:
-        return {'error': f'未知工具：{name}'}
+        return {'error': f'未知工具：{name}。先调 tools/list 看可用工具名，'
+                         '不要自创工具名。'}
     if scopes is not None:
         need = _REQUIRED_SCOPE[name]
         # folders:read 可由 notes:read 覆盖（旧 token 两种都发，宽松兼容）
@@ -1739,6 +2261,6 @@ def call_tool(user, scopes, name, args, token_id=None, client_name=''):
             return {'error': hint.get(need, f'该 token 没有 {need} 权限'),
                     'missing_scope': need}
     if name in DESTRUCTIVE_TOOLS:
-        return _request_destructive(user, token_id, client_name,
-                                    name, args or {})
-    return _HANDLERS[name](user, args or {})
+        return _humanize_error(name, _request_destructive(
+            user, token_id, client_name, name, args or {}))
+    return _humanize_error(name, _HANDLERS[name](user, args or {}))

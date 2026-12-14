@@ -119,6 +119,35 @@ def verify(rel, exp, sig):
     return hmac.compare_digest(str(sig), _sig(rel, exp_i))
 
 
+# ── 签名直传（MCP 封面上传，2026-12-14）：PUT 专用签名 ──────────
+# 与下载签名分开绑方法：下载 sig 不能拿来覆盖文件，PUT sig 也不能
+# 当下载链接用。签名绑相对路径 + 过期时间，路径里带用户 id 与随机
+# 段（调用方生成），过期即废。
+
+def _put_sig(rel, exp):
+    msg = ('PUT\n%s\n%d' % (rel, exp)).encode('utf-8')
+    return hmac.new(_secret(), msg, hashlib.sha256).hexdigest()[:32]
+
+
+def sign_upload_put(rel, ttl=None):
+    """相对路径 → (exp, sig)，供拼 PUT 直传地址。"""
+    exp = int(time.time()) + (ttl or sign_ttl())
+    return exp, _put_sig(rel, exp)
+
+
+def verify_upload_put(rel, exp, sig):
+    """校验 PUT 直传签名：过期/不匹配/格式坏都回 False。"""
+    try:
+        exp_i = int(exp)
+    except (TypeError, ValueError):
+        return False
+    if exp_i < int(time.time()):
+        return False
+    if not sig:
+        return False
+    return hmac.compare_digest(str(sig), _put_sig(rel, exp_i))
+
+
 def is_always_public(rel):
     return bool(rel) and rel.startswith(ALWAYS_PUBLIC_PREFIXES)
 

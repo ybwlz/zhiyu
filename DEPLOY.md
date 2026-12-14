@@ -153,6 +153,13 @@ export default defineConfig({
             proxy_set_header X-Real-IP $remote_addr;
         }
 
+        # MCP skill 固定地址（否则 /skill/... 被 SPA 回退成 index.html）
+        location /skill/ {
+            proxy_pass http://localhost:5000;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+
         # 头像/上传文件静态资源（否则 /uploads/... 直接 404）
         location /uploads {
             proxy_pass http://localhost:5000;
