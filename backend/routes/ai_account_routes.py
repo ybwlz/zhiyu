@@ -15,7 +15,8 @@ from resource_read import use_resources
 from auth import require_login
 from ai_memory import (get_user_memory, save_user_memory, list_items,
                        auto_extract_enabled, set_auto_extract, add_item,
-                       confirm_item, reject_item, delete_item, is_sensitive)
+                       confirm_item, reject_item, delete_item, update_item,
+                       is_sensitive)
 from utils import gen_public_id, make_slug, ensure_unique_slug
 
 bp = Blueprint('ai_account', __name__)
@@ -72,7 +73,9 @@ def post_memory(user=None):
     return jsonify({'ok': True, 'memory': memory})
 
 
-# ═══════════════ 自动抽取条目（待确认/已确认） ═══════════════
+# ═══════════════ 自动记忆条目（自动生效，查看/改/删） ═══════════════
+# 2026-12-15 起自动抽取直接生效、不再待确认；pending 键保留兼容，
+# 旧 pending 首次读取时自动去重转正。confirm/reject 保留兼容旧前端。
 
 @bp.route('/api/ai/memory/items', methods=['GET'])
 @require_login
@@ -81,6 +84,7 @@ def get_memory_items(user=None):
     try:
         data = list_items(conn, user['id'])
         data['auto_extract'] = auto_extract_enabled(conn, user['id'])
+        conn.commit()  # list_items 会把旧 pending 去重转正，须落盘
     finally:
         conn.close()
     return jsonify(data)
@@ -143,6 +147,28 @@ def reject_memory_item(item_id, user=None):
     conn = get_conn()
     try:
         ok = reject_item(conn, user['id'], item_id)
+        conn.commit()
+    finally:
+        conn.close()
+    if not ok:
+        return jsonify({'error': '没找到这条记忆'}), 404
+    return jsonify({'ok': True})
+
+
+@bp.route('/api/ai/memory/items/<int:item_id>', methods=['PUT'])
+@require_login
+def put_memory_item(item_id, user=None):
+    """改一条已生效记忆（记忆页查看/修改）。敏感类拦下。"""
+    data = request.get_json(silent=True) or {}
+    content = str(data.get('content') or '').strip()
+    if not content:
+        return jsonify({'error': '请写下要记住的内容'}), 400
+    if is_sensitive(content):
+        return jsonify({'error': '这类敏感信息不能存进 AI 记忆'}), 400
+    conn = get_conn()
+    try:
+        ok = update_item(conn, user['id'], item_id, content,
+                         data.get('category'))
         conn.commit()
     finally:
         conn.close()

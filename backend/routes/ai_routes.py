@@ -2177,9 +2177,11 @@ def ai_chat(user=None):
         from ai_memory import get_user_memory, confirmed_memory_text
         _mconn = get_conn()
         try:
-            # 手动 JSON + 自动抽取已确认条目；待确认/拒绝的一概不注入
+            # 手动 JSON + 自动记忆已生效条目（自动抽取直接生效，
+            # 旧待确认首次读取自动去重转正）；拒绝/删除的一概不注入
             parts = [_format_user_memory(get_user_memory(_mconn, user['id'])),
                      confirmed_memory_text(_mconn, user['id'])]
+            _mconn.commit()
             memory_txt = '\n'.join(x for x in parts if x)[:2000]
         finally:
             _mconn.close()

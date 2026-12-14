@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""AI 记忆自动抽取闭环：聊天说偏好→待确认→确认后下次聊天用上/拒绝不用/
-关开关不抽/删了不用/敏感不抽/重复去重/矛盾标冲突。
+"""AI 记忆自动方案闭环（2026-12-15 定案）：聊天说偏好→自动入库生效→
+下次聊天用上（不用逐条确认）；重复/换说法去重合并、冲突新替旧、
+关开关不抽、删了不用、敏感不抽。confirm/reject 仅兼容旧数据。
 假 AI：抽取器注入 + 聊天模型 urlopen 假响应。本地 MariaDB，清理自建数据。"""
 import io
 import json
@@ -101,73 +102,59 @@ class TestAiMemoryExtract(unittest.TestCase):
         return r.get_json()
 
     def test_full_loop(self):
-        # 1 聊天说偏好 → 生成待确认（不直接生效：下次聊天 system 里没有）
+        # 1 聊天说偏好 → 自动入库生效（无待确认），下次聊天直接用上
         ext = lambda q, a: [{'content': '回答喜欢简洁、少客套', 'category': 'preference', 'key': 'tone'}]
         self._chat('以后回答我简洁一点，少客套', ext)
         data = self._items()
         self.assertTrue(data['auto_extract'])
-        self.assertEqual(len(data['pending']), 1)
-        item = data['pending'][0]
+        self.assertEqual(data['pending'], [])
+        self.assertEqual(len(data['confirmed']), 1)
+        item = data['confirmed'][0]
         self.assertIn('简洁', item['content'])
         self.assertIn('以后回答我简洁一点', item['source'])  # 来源可见
-        self.assertEqual(data['confirmed'], [])
-        self._chat('你好', lambda q, a: [])
-        self.assertNotIn('回答喜欢简洁', self.systems[-1])  # 待确认不注入
-
-        # 2 重复抽取去重：再说一遍不堆第二条
-        self._chat('以后回答我简洁一点，少客套', ext)
-        self.assertEqual(len(self._items()['pending']), 1)
-
-        # 3 确认后下次聊天真用上
-        r = self.client.post(f"/api/ai/memory/items/{item['id']}/confirm", headers=self.h)
-        self.assertEqual(r.status_code, 200)
         self._chat('讲讲三角函数', lambda q, a: [])
         self.assertIn('回答喜欢简洁', self.systems[-1])
 
-        # 4 矛盾记忆标冲突，不悄悄覆盖；确认新条后旧条被替代
+        # 2 重复抽取去重：再说一遍不堆第二条
+        self._chat('以后回答我简洁一点，少客套', ext)
+        self.assertEqual(len(self._items()['confirmed']), 1)
+
+        # 3 矛盾记忆（同 key）新替旧，自动生效不待裁决
         ext2 = lambda q, a: [{'content': '回答喜欢详细展开、多举例', 'category': 'preference', 'key': 'tone'}]
         self._chat('以后回答详细一点，多举例', ext2)
         data = self._items()
-        self.assertEqual(len(data['pending']), 1)
-        conflict = data['pending'][0]
-        self.assertEqual(conflict['conflict_with'], item['id'])
+        self.assertEqual(data['pending'], [])
+        self.assertEqual([i['content'] for i in data['confirmed']],
+                         ['回答喜欢详细展开、多举例'])
         self._chat('你好', lambda q, a: [])
-        self.assertIn('回答喜欢简洁', self.systems[-1])  # 冲突待确认期间旧的仍生效
-        self.assertNotIn('详细展开', self.systems[-1])
-        self.client.post(f"/api/ai/memory/items/{conflict['id']}/confirm", headers=self.h)
-        data = self._items()
-        self.assertEqual([i['content'] for i in data['confirmed']], ['回答喜欢详细展开、多举例'])
+        self.assertIn('详细展开', self.systems[-1])
+        self.assertNotIn('回答喜欢简洁', self.systems[-1])
 
-        # 5 拒绝后不用
-        ext3 = lambda q, a: [{'content': '正在准备高考数学', 'category': 'fact', 'key': 'exam'}]
-        self._chat('我在准备高考数学', ext3)
-        pend = self._items()['pending']
-        self.assertEqual(len(pend), 1)
-        self.client.post(f"/api/ai/memory/items/{pend[0]['id']}/reject", headers=self.h)
-        self._chat('你好', lambda q, a: [])
-        self.assertNotIn('高考数学', self.systems[-1])
-        self.assertEqual(self._items()['pending'], [])
-
-        # 6 敏感类不抽不存（密码/证件/长数字）
+        # 4 敏感类不抽不存（密码/证件/银行卡）；同轮正常条目自动生效
         ext_bad = lambda q, a: [
             {'content': '密码是 hunter2xyz', 'category': 'fact'},
             {'content': '身份证号 110101199001011234', 'category': 'fact'},
             {'content': '银行卡 6222021234567890123', 'category': 'fact'},
             {'content': '喜欢用例子学数学', 'category': 'preference', 'key': 'learn'}]
         self._chat('随便聊聊', ext_bad)
-        pend = self._items()['pending']
-        self.assertEqual([i['content'] for i in pend], ['喜欢用例子学数学'])
-        self.client.post(f"/api/ai/memory/items/{pend[0]['id']}/reject", headers=self.h)
+        contents = [i['content'] for i in self._items()['confirmed']]
+        self.assertIn('喜欢用例子学数学', contents)
+        self.assertFalse(any('hunter2' in c or '110101' in c or '622202' in c
+                             for c in contents))
+        learn = [i for i in self._items()['confirmed']
+                 if i['content'] == '喜欢用例子学数学'][0]
+        self.client.delete(f"/api/ai/memory/items/{learn['id']}", headers=self.h)
 
-        # 7 关总开关真不抽
+        # 5 关总开关真不抽
         r = self.client.put('/api/ai/memory/settings', json={'auto_extract': False}, headers=self.h)
         self.assertEqual(r.status_code, 200)
         self.assertFalse(self._items()['auto_extract'])
         self._chat('我喜欢喝茶', lambda q, a: [{'content': '喜欢喝茶', 'category': 'preference'}])
-        self.assertEqual(self._items()['pending'], [])
+        self.assertNotIn('喜欢喝茶',
+                         [i['content'] for i in self._items()['confirmed']])
         self.client.put('/api/ai/memory/settings', json={'auto_extract': True}, headers=self.h)
 
-        # 8 删了不用 + 他人删不了/看不到
+        # 6 删了不用 + 他人删不了/看不到
         confirmed = self._items()['confirmed']
         cid = confirmed[0]['id']
         r = self.client.delete(f'/api/ai/memory/items/{cid}', headers=self.h2)

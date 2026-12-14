@@ -1327,15 +1327,17 @@ def init_db():
             memory LONGTEXT NOT NULL,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
-        # ── AI 记忆自动抽取条目：pending 待确认不注入，confirmed 才注入聊天；
-        #   rejected/superseded 不注入。开关存 user_ai_memory JSON 的 _auto_extract。
+        # ── AI 记忆自动抽取条目：自动抽取直接 confirmed 生效注入聊天
+        #   （2026-12-15 定案，不再逐条待确认；旧 pending 首次读取自动
+        #   去重转正）；rejected/superseded 不注入。开关存 user_ai_memory
+        #   JSON 的 _auto_extract。
         cur.execute("""CREATE TABLE IF NOT EXISTS ai_memory_items (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,
             content VARCHAR(200) NOT NULL,
             category VARCHAR(16) NOT NULL DEFAULT 'fact',
             mem_key VARCHAR(64) NOT NULL DEFAULT '',
-            status VARCHAR(16) NOT NULL DEFAULT 'pending',
+            status VARCHAR(16) NOT NULL DEFAULT 'confirmed',
             source VARCHAR(300) NOT NULL DEFAULT '',
             conflict_with BIGINT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

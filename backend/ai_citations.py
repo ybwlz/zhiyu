@@ -13,6 +13,10 @@
   （中文二字组 / 英文词），或回答直接提到篇名且有共同词组，
   或工具真读过且回答与之有共同词组，才算用到了；
 - 回答明说笔记里没有 / 没找到相关内容时，一律不挂；
+- 闲聊/身份/模型类问题（你是什么模型、你是谁、打招呼等）不挂依据，
+  哪怕检索恰好捞到了讲模型/身份的笔记；
+- 普通检索候选还须与问题本身相关（共同词组 ≥2 或篇名被问到），
+  检索捞偏了、与问题无关的笔记不挂；当前笔记/工具真读过的除外；
 - 别人的私密笔记永不进引用（检索本就只捞可见的，这里再兜一层）；
 - 最多 3 条，按贴合度排；每条带原文最贴合段落的摘句与所属小节，
   前端点开据此定位到相关段落。
@@ -104,6 +108,29 @@ def _best_quote(content, answer_terms, question_terms):
     return para, heading
 
 
+# 闲聊/身份/模型类问题：不检索依据、不挂引用（2026-12-15 定案）。
+# 只拦「问题本身就是问这个」的短问句；带笔记指向（这篇/笔记里/根据）
+# 或明显在问知识内容的，不拦。
+_IDENTITY_RE = re.compile(
+    r'(你是什么模型|什么模型|哪个模型|你是谁|你叫什么|你的名字|'
+    r'谁开发|哪家公司|什么公司|底层模型|大模型吗|是gpt|是deepseek|'
+    r'你能做什么|你有什么功能|介绍一下你自己|自我介绍)', re.I)
+_GREETING_RE = re.compile(
+    r'^(你好|您好|哈喽|hello|hi|嗨|早上好|上午好|下午好|晚上好|'
+    r'谢谢|感谢|再见|拜拜|晚安|在吗|在么|辛苦了)[呀啊呢哦嘛哈\s!！。,.，~～]*$', re.I)
+_NOTE_REF_WORDS = ('笔记', '这篇', '那篇', '原文', '根据', '文中', '书里', '资料里')
+
+
+def _is_smalltalk_or_identity(question):
+    q = str(question or '').strip()
+    if not q or any(w in q for w in _NOTE_REF_WORDS):
+        return False
+    if _GREETING_RE.match(q):
+        return True
+    # 身份/模型问句通常很短；长问题里顺带提到模型多半在问知识内容
+    return len(q) <= 30 and bool(_IDENTITY_RE.search(q))
+
+
 def select_citations(user_id, question, answer, candidates,
                      current_note=None, tool_read_ids=()):
     """挑出回答真依据的笔记引用（最多 3 条）。
@@ -115,6 +142,8 @@ def select_citations(user_id, question, answer, candidates,
     """
     ans = str(answer or '').strip()
     if not ans:
+        return []
+    if _is_smalltalk_or_identity(question):
         return []
     if any(p in ans for p in _NO_GROUND_PATTERNS):
         return []
@@ -150,6 +179,13 @@ def select_citations(user_id, question, answer, candidates,
         title_hit = bool(title) and len(title) >= 3 and title in ans
         is_current = current_note is not None and cand.get('id') == current_note.get('id')
         tool_read = cand.get('id') in read_ids
+        # 与问题本身的相关度：普通检索候选须与问题有共同词组（≥2）
+        # 或篇名被问题提到，否则是检索捞偏了，不挂依据。当前笔记/
+        # 工具真读过的放行（追问常常不带关键词）。
+        q_shared = body_terms & question_terms
+        title_in_q = bool(title) and len(title) >= 3 and title in str(question or '')
+        if not (is_current or tool_read) and len(q_shared) < 2 and not title_in_q:
+            continue
         # 门槛：普通检索候选要 ≥4 个新词组落上；当前笔记/工具真读过
         # 的放宽到 ≥2（用户正看着这篇问、或模型真打开读过）；提到
         # 篇名且有 ≥2 个共同词组也算。
