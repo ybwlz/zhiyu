@@ -606,10 +606,35 @@ def pairing_start():
     result['permissions'] = perms
     result['client_name'] = name
     result['instructions'] = (
-        '请用户打开知屿 → 设置 → MCP管理 → 扫码连接，扫这个二维码'
-        '（或输入配对码），核对后点确认；然后带 device_secret '
-        '轮询 /api/mcp/pairing/poll 领取钥匙。')
+        '不用装任何二维码库：把 qr_image_url 的二维码图片展示给用户'
+        '用知屿扫一扫，或把 verify_url 链接发给用户点开，或报 '
+        'user_code 8 位配对码让用户在知屿里输入，三选一即可。'
+        '用户打开知屿 → 设置 → MCP管理 → 扫码连接，核对名字和权限'
+        '后点确认；然后带 device_secret 轮询 '
+        '/api/mcp/pairing/poll 领取钥匙。')
     return jsonify(result), 201
+
+
+@bp.route('/api/mcp/pairing/<code>/qr.png', methods=['GET'])
+def pairing_qr_image(code):
+    """配对二维码图（免登录）：服务器直接出黑点白底 PNG，对方 agent
+    不用装二维码库。只对有效未过期（pending/approved）配对码出图，
+    过期/已处理/不存在一律 404；图里只有确认页链接，不带任何密钥。"""
+    norm = mcp_pairing.normalize_user_code(code)
+    if not norm:
+        return jsonify({'error': '配对码不存在'}), 404
+    conn = get_conn()
+    try:
+        row = mcp_pairing.get_by_user_code(conn, norm)
+    finally:
+        conn.close()
+    if not row or mcp_pairing._effective_status(row) not in (
+            'pending', 'approved'):
+        return jsonify({'error': '配对码不存在或已过期'}), 404
+    from qr_png import qr_png_bytes
+    return Response(qr_png_bytes(mcp_pairing.qr_payload(norm)),
+                    mimetype='image/png', headers={
+                        'Cache-Control': 'no-store'})
 
 
 @bp.route('/api/mcp/pairing/poll', methods=['POST'])

@@ -51,6 +51,11 @@ def qr_payload(user_code):
     return f'https://www.zhiyur.cn/zhiyu/mcp-pair?code={user_code}'
 
 
+def qr_image_url(user_code):
+    # 服务器直接出二维码图，对方 agent 不用装任何二维码库
+    return f'https://www.zhiyur.cn/api/mcp/pairing/{user_code}/qr.png'
+
+
 def create_pairing(conn, client_name, perms, ip):
     """建一条 pending 配对。返回 (dict, error_status)；限流时 dict 为 None。"""
     ip_hash = _hash(ip or 'unknown')
@@ -92,6 +97,7 @@ def create_pairing(conn, client_name, perms, ip):
         'device_secret': device_secret,
         'qr_payload': qr_payload(user_code),
         'verify_url': qr_payload(user_code),
+        'qr_image_url': qr_image_url(user_code),
         'expires_in': PAIRING_TTL_SECONDS,
         'poll_interval': POLL_INTERVAL_SECONDS,
         'endpoint': ENDPOINT,
@@ -241,6 +247,16 @@ description: 连接用户的知屿个人知识库。当用户提到知屿、自�
   解开是 `zhiyu/SKILL.md`，和本文件同内容）
 - 协议：MCP（JSON-RPC 2.0 over HTTP POST，stateless）
 
+## 接入顺序
+
+1. 先装 skill：用户给你本文件或 zip 的链接，你下载装好（就是现在
+   这份），不需要用户转发一大串文字；
+2. 填 MCP 地址 `{ENDPOINT}`（支持连接器的工具直接填地址，
+   它会自动发现工具；不支持的按下面步骤走 HTTP）；
+3. 发起配对（下面第一步），把二维码图/链接/配对码给用户；
+4. 用户在知屿里确认；
+5. 轮询领取钥匙（下面第二步），之后调工具（第三步）。
+
 ## 第一步：发起配对（还没钥匙时）
 
 POST `{ENDPOINT}/pairing/start`，JSON 体：
@@ -256,8 +272,15 @@ POST `{ENDPOINT}/pairing/start`，JSON 体：
 返回里有：
 
 - `user_code`：8 位配对码（如 `ABCD-EFGH`），10 分钟有效；
-- `qr_payload`：二维码内容，把它画成二维码或把配对码念给用户；
+- `qr_image_url`：服务器已经画好的二维码图片地址（黑点白底 PNG）；
+- `verify_url`：确认页链接，内容和二维码一样；
 - `device_secret`：只给你自己的轮询凭证，不要展示给用户、不要外传。
+
+**不用装任何二维码库，也不用自己画二维码。** 下面三选一给用户即可：
+
+1. 把 `qr_image_url` 这张图片展示给用户，用知屿扫一扫；
+2. 把 `verify_url` 链接发给用户点开确认；
+3. 把 8 位 `user_code` 报给用户，在知屿里输入。
 
 请用户打开知屿 → 设置 → MCP管理 → 扫码连接（或输入配对码），
 核对名字和权限后点确认。
