@@ -25,6 +25,7 @@
           <p class="pv-state-t">原文件预览失败</p>
           <p class="pv-state-d">{{ errorMsg }}</p>
           <button type="button" class="pv-retry" @click="load">再试一次</button>
+          <a v-if="downloadUrl" class="pv-retry pv-dl" :href="downloadUrl" target="_blank" download>下载原文件</a>
         </div>
         <!-- 就绪：按页懒渲染 -->
         <div v-else class="pv-pages">
@@ -48,9 +49,15 @@ import AppIcon from '@/design/AppIcon.vue'
 pdfjsLib.GlobalWorkerOptions.workerSrc = PdfWorker
 
 const props = defineProps({
-  docId: { type: Number, required: true },
+  docId: { type: Number, default: 0 },
+  // 消息文件等非笔记来源：直接给预览接口基路径（如 /preview/chat/group/9），
+  // 元信息 GET 基路径、字节 GET 基路径 + /file，与笔记预览同口径。
+  previewPath: { type: String, default: '' },
+  // 转码失败时的下载回退（签名原文件链接原样用，不拼改）
+  downloadUrl: { type: String, default: '' },
   title: { type: String, default: '原文件' },
 })
+const basePath = () => props.previewPath || ('/preview/' + props.docId)
 const emit = defineEmits(['close'])
 
 const status = ref('loading')   // loading | ready | failed
@@ -157,7 +164,7 @@ async function load() {
   status.value = 'loading'
   errorMsg.value = ''
   try {
-    const meta = await api.get('/preview/' + props.docId, { timeout: 120000 })
+    const meta = await api.get(basePath(), { timeout: 120000 })
     if (meta.data.status === 'not_needed') {
       status.value = 'failed'
       errorMsg.value = meta.data.message || '已有正文，无需查看原文件'
@@ -173,7 +180,7 @@ async function load() {
       errorMsg.value = '暂不支持该格式的原文件预览'
       return
     }
-    const buf = await api.get('/preview/' + props.docId + '/file', {
+    const buf = await api.get(basePath() + '/file', {
       responseType: 'arraybuffer', timeout: 120000,
     })
     loadingTask = pdfjsLib.getDocument({ data: buf.data })
@@ -276,6 +283,7 @@ onBeforeUnmount(() => {
   background: transparent; color: var(--brand-1); font-size: 13.5px;
 }
 .pv-retry:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.pv-dl { display: inline-block; margin-left: 10px; text-decoration: none; }
 @media (max-width: 640px) {
   .pv-head { gap: var(--sp-2); padding: var(--sp-2) 10px; }
   .pv-meta { display: none; }

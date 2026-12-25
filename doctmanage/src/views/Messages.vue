@@ -133,9 +133,9 @@
             <div class="chat-row" :class="{ mine: m.sender_id === meId }">
               <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file' }">
                 <span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>
-                <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m.attachment)">
+                <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'group')">
                   <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
-                  <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m.attachment) }}</span></span>
+                  <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                   <AppIcon name="download" class="file-dl" />
                 </a>
                 <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
@@ -194,9 +194,9 @@
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div class="chat-row" :class="{ mine: m.mine }">
                 <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file' }">
-                  <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m.attachment)">
+                  <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'direct')">
                     <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
-                    <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m.attachment) }}</span></span>
+                    <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                     <AppIcon name="download" class="file-dl" />
                   </a>
                   <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
@@ -297,6 +297,10 @@
       </div>
     </div>
 
+    <!-- Office 消息文件：后端转码预览（复用 PdfPreview；失败明说+下载回退） -->
+    <PdfPreview v-if="officePreview" :preview-path="officePreview.path"
+      :title="officePreview.name" :download-url="officePreview.url"
+      @close="officePreview = null" />
     <!-- 文件预览（复用附件口径 attachmentInfo；签名链接原样用，不拼改） -->
     <div v-if="filePreview" class="fp-mask" @click.self="filePreview = null">
       <div class="fp-dialog" role="dialog" aria-label="文件预览">
@@ -341,18 +345,20 @@ import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import AiAvatar from '@/components/AiAvatar.vue'
+import PdfPreview from '@/components/PdfPreview.vue'
 import { openExternal } from '@/utils/openExternal.js'
 import { attachmentInfo } from '@/utils/attachmentPreview.js'
 
 export default {
   name: 'Messages',
-  components: { AppIcon, AiAvatar },
+  components: { AppIcon, AiAvatar, PdfPreview },
   data() {
     return {
       convs: [],
       groups: [],
       aiInfo: null,
       filePreview: null, // {kind,name,url,text?,loading?,error?,truncated?}
+      officePreview: null, // {path,name,url} Office 转码预览
       active: null,
       activeGroup: null,
       peer: null,
@@ -902,23 +908,39 @@ export default {
       if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
       return (n / 1024 / 1024).toFixed(1) + ' MB'
     },
-    // 文件卡预览口径与阅读页附件一致（attachmentInfo）：图片/PDF/文本/音视频点开预览；
-    // Office/压缩包等消息文件没有转码预览，明说不支持在线预览、点击直接下载。
+    // 文件卡预览口径与阅读页附件一致（attachmentInfo）：图片/PDF/文本/音视频
+    // 浏览器原生预览；Office（doc/docx/xls/xlsx/ppt/pptx）走后端
+    // /preview/chat/<scope>/<msg_id> 转码预览（只有会话成员能看）；
+    // 压缩包等明说不支持在线预览、点击直接下载。
     // 签名链接 att.url 原样使用，不拼 /uploads 前缀、不改 query。
     fileInfo(att) { return attachmentInfo(att && att.url, att && att.name) },
-    filePreviewable(att) {
+    isOfficeFile(att) {
+      const info = this.fileInfo(att)
+      return !!info && info.kind === 'document' && info.ext !== 'pdf'
+    },
+    filePreviewable(m) {
+      const att = m && m.attachment
       const info = this.fileInfo(att)
       if (!info) return false
-      if (info.kind === 'document') return info.ext === 'pdf'
+      // Office 要真实消息 id 调后端接口；临时消息（_tmp）还没落库，先给下载
+      if (this.isOfficeFile(att)) return !m._tmp && !!m.id
       return info.previewable
     },
-    fileCardHint(att) {
-      return this.filePreviewable(att) ? '点击预览' : '不支持在线预览 · 点击下载'
+    fileCardHint(m) {
+      return this.filePreviewable(m) ? '点击预览' : '不支持在线预览 · 点击下载'
     },
-    async onFileCardClick(e, att) {
-      if (!this.filePreviewable(att)) return // 不可预览：走原下载链接
+    async onFileCardClick(e, m, scope) {
+      const att = m && m.attachment
+      if (!this.filePreviewable(m)) return // 不可预览：走原下载链接
       e.preventDefault()
       const info = this.fileInfo(att)
+      if (this.isOfficeFile(att)) {
+        this.officePreview = {
+          path: '/preview/chat/' + scope + '/' + m.id,
+          name: att.name || '文件', url: info.url,
+        }
+        return
+      }
       const kind = info.kind === 'document' ? 'pdf' : info.kind
       this.filePreview = { kind, name: att.name || '文件', url: info.url }
       if (kind !== 'text') return

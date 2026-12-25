@@ -187,6 +187,16 @@
           </span>
         </button>
       </div>
+      <div v-if="searchSeriesMoreError" class="search-series-note">
+        <span>{{ searchSeriesMoreError }}</span>
+        <button type="button" class="search-clear" @click="loadMoreSearchSeries">重试</button>
+      </div>
+      <div v-else-if="searchSeriesHasMore" class="search-series-more">
+        <button type="button" class="search-clear" :disabled="searchSeriesMoreLoading"
+          @click="loadMoreSearchSeries">
+          {{ searchSeriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + searchSeriesTotal + ' 本）' }}
+        </button>
+      </div>
       <div v-if="feedItems.length" class="banner-head search-notes-head"><span class="banner-title">笔记</span></div>
     </section>
 
@@ -323,6 +333,9 @@ export default {
       seriesItems: [], seriesLoading: false, seriesLoaded: false,
       // 合集真搜索（后端 /series?q=，含章节标题/正文）；失败回退前端匹配并明说
       seriesSearchResults: [], searchSeriesLoading: false, searchSeriesError: '',
+      // 合集搜索分页：后端 /series?q= 有 total/has_more，一页 20 本
+      searchSeriesPage: 1, searchSeriesHasMore: false, searchSeriesTotal: 0,
+      searchSeriesMoreLoading: false, searchSeriesMoreError: '',
     }
   },
   computed: {
@@ -472,24 +485,60 @@ export default {
     // 已拉到的最近合集里匹配，并明说只搜了最近的、给重试。
     async loadSearchSeries() {
       const q = String(this.search || '').trim()
+      // 搜词/分类变化一律从第一页重来，旧分页状态清掉
+      this.searchSeriesPage = 1
+      this.searchSeriesHasMore = false
+      this.searchSeriesTotal = 0
+      this.searchSeriesMoreError = ''
       if (!q) { this.seriesSearchResults = []; this.searchSeriesError = ''; return }
       const seq = (this._seriesSearchSeq = (this._seriesSearchSeq || 0) + 1)
       this.searchSeriesLoading = true
       this.searchSeriesError = ''
       try {
-        const params = { q, limit: 20 }
+        const params = { q, limit: 20, page: 1 }
         if (this.typeFilter) params.type = this.typeFilter
         const r = await api.get('/series', { params })
         if (seq !== this._seriesSearchSeq) return
-        this.seriesSearchResults = r.data.data?.items || []
+        const d = r.data.data || {}
+        this.seriesSearchResults = d.items || []
+        this.searchSeriesHasMore = !!d.has_more
+        this.searchSeriesTotal = d.total || this.seriesSearchResults.length
       } catch (e) {
         if (seq !== this._seriesSearchSeq) return
         await this.loadSeries(true)
         if (seq !== this._seriesSearchSeq) return
         this.seriesSearchResults = matchSeries(this.seriesItems, q)
+        this.searchSeriesHasMore = false
         this.searchSeriesError = '合集搜索没连上，下面只是在最近的合集里找的，可能不全'
       }
       if (seq === this._seriesSearchSeq) this.searchSeriesLoading = false
+    },
+    // 查看更多：接后端分页追加下一页；失败明说、保留已加载的、可重试同一页
+    async loadMoreSearchSeries() {
+      if (this.searchSeriesMoreLoading || !this.searchSeriesHasMore) return
+      const q = String(this.search || '').trim()
+      if (!q) return
+      const seq = this._seriesSearchSeq
+      const nextPage = this.searchSeriesPage + 1
+      this.searchSeriesMoreLoading = true
+      this.searchSeriesMoreError = ''
+      try {
+        const params = { q, limit: 20, page: nextPage }
+        if (this.typeFilter) params.type = this.typeFilter
+        const r = await api.get('/series', { params })
+        if (seq !== this._seriesSearchSeq) return
+        const d = r.data.data || {}
+        const seen = new Set(this.seriesSearchResults.map(x => x.id))
+        this.seriesSearchResults = this.seriesSearchResults.concat(
+          (d.items || []).filter(x => !seen.has(x.id)))
+        this.searchSeriesPage = nextPage
+        this.searchSeriesHasMore = !!d.has_more
+        this.searchSeriesTotal = d.total || this.searchSeriesTotal
+      } catch (e) {
+        if (seq !== this._seriesSearchSeq) return
+        this.searchSeriesMoreError = '更多合集没加载出来，已显示的还在，可以重试'
+      }
+      if (seq === this._seriesSearchSeq) this.searchSeriesMoreLoading = false
     },
     submitSearch() {
       this.pushHistory(this.search)
@@ -502,6 +551,10 @@ export default {
       this.search = ''
       this.seriesSearchResults = []
       this.searchSeriesError = ''
+      this.searchSeriesPage = 1
+      this.searchSeriesHasMore = false
+      this.searchSeriesTotal = 0
+      this.searchSeriesMoreError = ''
       this.load()
     },
     openSearch() {
@@ -1195,6 +1248,7 @@ export default {
 }
 .search-clear:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .search-series { margin-bottom: 8px; }
+.search-series-more { display: flex; justify-content: center; padding: 10px 0 4px; }
 .search-series-note {
   display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
   padding: 8px 0; font-size: var(--fs-sm); color: var(--text2);

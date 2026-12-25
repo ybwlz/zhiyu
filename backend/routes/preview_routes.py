@@ -9,6 +9,7 @@ doc/ppt/xls）用 LibreOffice headless 一次性转 PDF，缓存到 uploads/prev
 可见性复用 fetch_doc_visible（can_view_doc）。
 """
 from flask import Blueprint, request, jsonify, send_file
+import json
 import os
 import re
 import subprocess
@@ -16,6 +17,7 @@ import tempfile
 import threading
 import shutil
 
+from auth import require_login
 from config import UPLOAD_FOLDER
 from db import get_conn
 from shared import fetch_doc_visible
@@ -156,6 +158,102 @@ def preview_file(doc_id):
     if conv_err:
         return jsonify({'error': 'convert_failed', 'message': conv_err}), 500
     title = (doc.get('title') or '原文件').strip() or '原文件'
+    resp = send_file(pdf_path, mimetype='application/pdf', as_attachment=False,
+                     download_name=title + '.pdf', max_age=0)
+    resp.headers['Cache-Control'] = 'private, max-age=0'
+    return resp
+
+
+# ── 消息文件预览（2026-12-26）：私聊/群聊附件 Office 在线预览 ──
+# 与笔记预览同一条转码链（soffice 串行+缓存 previews/chat-<随机名>.pdf）。
+# 隐私：成员条件写进 SQL，非成员/不存在/非文件/附件非法一律同一个 404，
+# 不泄露消息是否存在、文件名是什么。签名链接口径不变：这里不拼签名 URL，
+# 预览字节走带登录态的接口本身，前端用 Bearer 拉 blob 渲染。
+_CHAT_ATT_RE = re.compile(r'^/uploads/chat/[0-9a-f]{16}\.([a-z0-9]+)$')
+_NOT_FOUND = ({'error': 'not_found', 'message': '文件不存在或无权查看'}, 404)
+
+
+def _load_chat_file(scope, msg_id, user_id):
+    """取消息附件并验成员身份；成功返回 ((ext, src_path, name), None)。"""
+    if scope not in ('direct', 'group'):
+        return None, (jsonify(_NOT_FOUND[0]), _NOT_FOUND[1])
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if scope == 'direct':
+                cur.execute(
+                    "SELECT id, sender_id, receiver_id, kind, attachment "
+                    "FROM messages WHERE id=%s AND (sender_id=%s OR receiver_id=%s)",
+                    (msg_id, user_id, user_id))
+            else:
+                cur.execute(
+                    "SELECT gm.id, gm.group_id, gm.sender_id, gm.kind, gm.attachment "
+                    "FROM group_messages gm "
+                    "JOIN chat_group_members m ON m.group_id=gm.group_id AND m.user_id=%s "
+                    "WHERE gm.id=%s",
+                    (user_id, msg_id))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row or (row.get('kind') or 'text') != 'file':
+        return None, (jsonify(_NOT_FOUND[0]), _NOT_FOUND[1])
+    att = row.get('attachment')
+    if isinstance(att, str):
+        try:
+            att = json.loads(att)
+        except Exception:
+            att = None
+    url = str((att or {}).get('url') or '').split('?')[0]
+    m = _CHAT_ATT_RE.match(url)
+    if not m:
+        return None, (jsonify(_NOT_FOUND[0]), _NOT_FOUND[1])
+    ext = m.group(1).lower()
+    src = os.path.join(UPLOAD_FOLDER, 'chat', os.path.basename(url))
+    # 不支持的格式先由上层明说 400，不被「文件丢失」盖掉
+    if (ext in DIRECT_EXT or ext in CONVERTIBLE_EXT) and not os.path.isfile(src):
+        return None, (jsonify({'error': 'no_source_file',
+                                'message': '原文件已丢失，请让对方重新发送'}), 404)
+    name = str(att.get('name') or '文件').strip() or '文件'
+    return (ext, src, name), None
+
+
+@bp.route('/api/preview/chat/<scope>/<int:msg_id>', methods=['GET'])
+@require_login
+def chat_preview_info(scope, msg_id, user=None):
+    """消息文件预览元信息，口径同笔记预览：ready/failed/400 不支持。"""
+    res, err = _load_chat_file(scope, msg_id, user['id'])
+    if err:
+        return err
+    ext, src_path, _name = res
+    if ext not in DIRECT_EXT and ext not in CONVERTIBLE_EXT:
+        return jsonify({'error': 'unsupported',
+                        'message': '该格式暂不支持在线预览，请下载后查看'}), 400
+    pdf_path, conv_err = _ensure_pdf(msg_id, ext, src_path)
+    if conv_err:
+        return jsonify({'status': 'failed', 'source_ext': ext,
+                        'message': '在线预览转码失败，可以下载后查看'})
+    return jsonify({'status': 'ready', 'source_ext': ext,
+                    'pages': _pdf_pages(pdf_path),
+                    'size': os.path.getsize(pdf_path),
+                    'url': '/api/preview/chat/%s/%d/file' % (scope, msg_id)})
+
+
+@bp.route('/api/preview/chat/<scope>/<int:msg_id>/file', methods=['GET'])
+@require_login
+def chat_preview_file(scope, msg_id, user=None):
+    """消息文件预览 PDF 字节流（原 PDF 或转码缓存），成员才给。"""
+    res, err = _load_chat_file(scope, msg_id, user['id'])
+    if err:
+        return err
+    ext, src_path, name = res
+    if ext not in DIRECT_EXT and ext not in CONVERTIBLE_EXT:
+        return jsonify({'error': 'unsupported',
+                        'message': '该格式暂不支持在线预览，请下载后查看'}), 400
+    pdf_path, conv_err = _ensure_pdf(msg_id, ext, src_path)
+    if conv_err:
+        return jsonify({'error': 'convert_failed',
+                        'message': '在线预览转码失败，可以下载后查看'}), 500
+    title = os.path.splitext(name)[0] or '文件'
     resp = send_file(pdf_path, mimetype='application/pdf', as_attachment=False,
                      download_name=title + '.pdf', max_age=0)
     resp.headers['Cache-Control'] = 'private, max-age=0'
