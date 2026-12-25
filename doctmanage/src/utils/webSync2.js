@@ -22,9 +22,9 @@ export function seriesMeta(s) {
   const author = s?.author_nickname || s?.author_username
   return author ? `${base} · ${author}` : base
 }
-// 搜索合集优先（App 定案）：合集没有全文搜索接口，前端拿已拉到的合集列表
-// （/series 最近 50 本）按标题/简介/作者/章节科目匹配，整本排在单篇前面。
-// 边界：只匹配合集本体信息，不搜章节正文；50 本之外的老合集搜不到。
+// 合集搜索失败时的前端回退（正常走后端 /series?q= 真搜索，含章节
+// 标题/正文）：只拿已拉到的最近合集按标题/简介/作者/章节科目匹配。
+// 边界：不搜章节正文、更老的合集不在里面——所以回退时页面必须明说。
 export function matchSeries(seriesItems, query) {
   const q = String(query || '').trim().toLowerCase()
   if (!q) return []

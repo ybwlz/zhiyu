@@ -166,8 +166,13 @@
       <span>「{{ search }}」的搜索结果</span>
       <button type="button" class="search-clear" @click="clearSearch">清除搜索</button>
     </div>
-    <section v-if="search && tab !== 'series' && searchSeries.length" class="search-series">
+    <section v-if="search && tab !== 'series' && (searchSeries.length || searchSeriesLoading || searchSeriesError)" class="search-series">
       <div class="banner-head"><span class="banner-title">合集</span></div>
+      <div v-if="searchSeriesLoading" class="search-series-note">正在找合集…</div>
+      <div v-else-if="searchSeriesError" class="search-series-note">
+        <span>{{ searchSeriesError }}</span>
+        <button type="button" class="search-clear" @click="loadSearchSeries">重试</button>
+      </div>
       <div class="series-grid">
         <button
           v-for="(s, i) in searchSeries" :key="s.id" type="button"
@@ -198,8 +203,9 @@
         </div>
       </article>
     </div>
-    <div v-else-if="tab !== 'series' && feedItems.length === 0 && !searchSeries.length" class="empty">
-      <template v-if="search">没有找到「{{ search }}」相关的合集或公开笔记</template>
+    <div v-else-if="tab !== 'series' && feedItems.length === 0 && !searchSeries.length && !searchSeriesLoading" class="empty">
+      <template v-if="search && searchSeriesError">没有找到「{{ search }}」相关的公开笔记；合集那部分没搜成，点上面重试</template>
+      <template v-else-if="search">没有找到「{{ search }}」相关的合集或公开笔记</template>
       <template v-else-if="tab === 'following' && !me">登录后，才能看到你关注的人的动态</template>
       <template v-else-if="tab === 'following' && followingLoaded && followingIds.size === 0">你还没有关注任何人，去推荐里看看，或者搜个名字找人</template>
       <template v-else-if="tab === 'following' && followingIds.size > 0">你关注的人还没有公开笔记，去推荐看看，或者看看最新收录</template>
@@ -315,6 +321,8 @@ export default {
       uploadingImg: false,
       publishing: false,
       seriesItems: [], seriesLoading: false, seriesLoaded: false,
+      // 合集真搜索（后端 /series?q=，含章节标题/正文）；失败回退前端匹配并明说
+      seriesSearchResults: [], searchSeriesLoading: false, searchSeriesError: '',
     }
   },
   computed: {
@@ -368,8 +376,8 @@ export default {
       this.notes.forEach((n) => { if (n.type) set.add(n.type); if (n.title) set.add(String(n.title).slice(0, 12)) })
       return [...set].slice(0, 10)
     },
-    // 搜索合集优先：已拉到的合集里匹配的整本，排在单篇前面
-    searchSeries() { return this.search ? matchSeries(this.seriesItems, this.search) : [] },
+    // 搜索合集优先：后端真搜索命中的整本，排在单篇前面
+    searchSeries() { return this.search ? this.seriesSearchResults : [] },
     feedItems() {
       const items = []
       this.visibleNotes.forEach((n, i) => {
@@ -457,16 +465,43 @@ export default {
     setTopic(t) {
       this.typeFilter = t
       this.load()
+      if (this.search) this.loadSearchSeries()
+    },
+    // 合集真搜索：走后端 /series?q=（标题/简介/作者/章节标题/正文，
+    // 不再只拿最近 50 本前端匹配）。接口失败不静默装没事：回退到
+    // 已拉到的最近合集里匹配，并明说只搜了最近的、给重试。
+    async loadSearchSeries() {
+      const q = String(this.search || '').trim()
+      if (!q) { this.seriesSearchResults = []; this.searchSeriesError = ''; return }
+      const seq = (this._seriesSearchSeq = (this._seriesSearchSeq || 0) + 1)
+      this.searchSeriesLoading = true
+      this.searchSeriesError = ''
+      try {
+        const params = { q, limit: 20 }
+        if (this.typeFilter) params.type = this.typeFilter
+        const r = await api.get('/series', { params })
+        if (seq !== this._seriesSearchSeq) return
+        this.seriesSearchResults = r.data.data?.items || []
+      } catch (e) {
+        if (seq !== this._seriesSearchSeq) return
+        await this.loadSeries(true)
+        if (seq !== this._seriesSearchSeq) return
+        this.seriesSearchResults = matchSeries(this.seriesItems, q)
+        this.searchSeriesError = '合集搜索没连上，下面只是在最近的合集里找的，可能不全'
+      }
+      if (seq === this._seriesSearchSeq) this.searchSeriesLoading = false
     },
     submitSearch() {
       this.pushHistory(this.search)
       this.searchOpen = false
       if (this.tab === 'series') this.tab = 'recommend'
-      this.loadSeries(true)
+      this.loadSearchSeries()
       this.load()
     },
     clearSearch() {
       this.search = ''
+      this.seriesSearchResults = []
+      this.searchSeriesError = ''
       this.load()
     },
     openSearch() {
@@ -683,6 +718,7 @@ export default {
     this.load()
     this.loadFollowing()
     this.loadSeries(true)
+    if (this.search) this.loadSearchSeries()
   },
   beforeUnmount() {
     if (this._io) { this._io.disconnect(); this._io = null }
@@ -1159,6 +1195,10 @@ export default {
 }
 .search-clear:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .search-series { margin-bottom: 8px; }
+.search-series-note {
+  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
+  padding: 8px 0; font-size: var(--fs-sm); color: var(--text2);
+}
 .search-notes-head { margin-top: 18px; }
 .empty-btn.ghost { background: var(--btn-bg); color: var(--text1); border: 1px solid var(--border); margin-left: 10px; }
 

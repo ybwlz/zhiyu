@@ -384,11 +384,21 @@ def _valid_desc(raw):
 # ── 广场公开列表（书形）────────────────────────────────────
 @bp.route('/api/series', methods=['GET'])
 def list_series():
+    """广场公开合集列表；带 q= 时是真搜索（2026-12-26）：匹配合集
+    标题/简介/作者 + 公开章节的标题/正文，多词 AND，相关度排序，
+    分页 total/has_more 与列表同口径。只回有公开章节的合集——
+    私密合集、私密章节都不进结果，未登录与登录同口径（自己的私密
+    合集走 /series/mine 与 /api/search scope=mine）。"""
     try:
         page = max(1, request.args.get('page', 1, type=int))
         limit = request.args.get('limit', 50, type=int)
         limit = min(100, max(1, limit))
         type_filter = (request.args.get('type') or '').strip()
+        q = request.args.get('q', '') or ''
+        if len(q) > 100:
+            return _err('validation_error', '关键词太长，最多 100 字', 400)
+        from search import tokenize
+        terms = tokenize(q)
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -398,8 +408,19 @@ def list_series():
                 if type_filter:
                     where += " AND " + _type_exists_sql()
                     params.append(type_filter)
+                score_sql, score_params = '', []
+                order = None
+                if terms:
+                    parts, part_params = _series_term_where(
+                        cur, terms, viewer_id=None)
+                    where += " AND " + " AND ".join(parts)
+                    params += part_params
+                    score_parts, score_params = _series_score(terms)
+                    score_sql = ", (" + " + ".join(score_parts) + ") AS _score"
+                    order = "_score DESC, "
                 cur.execute(
-                    "SELECT COUNT(*) AS c FROM note_series s WHERE " + where,
+                    "SELECT COUNT(*) AS c FROM note_series s "
+                    "LEFT JOIN users u ON u.id = s.user_id WHERE " + where,
                     params)
                 total = cur.fetchone()['c']
                 latest = _latest_updated_sql(public_only=True)
@@ -410,20 +431,24 @@ def list_series():
                     "CAST(" + latest + " AS CHAR) AS latest_updated_at, " +
                     _chapter_types_sql(public_only=True) +
                     " AS chapter_types, " +
-                    _AUTHOR_COLS + ", " + pub + " AS chapter_count "
+                    _AUTHOR_COLS + ", " + pub + " AS chapter_count" +
+                    score_sql + " "
                     "FROM note_series s "
                     "LEFT JOIN users u ON u.id = s.user_id "
                     "WHERE " + where + " "
-                    "ORDER BY " + latest + " DESC, s.id DESC "
+                    "ORDER BY " + (order or '') + latest + " DESC, s.id DESC "
                     "LIMIT %s OFFSET %s",
-                    params + [limit, (page - 1) * limit])
+                    score_params + params + [limit, (page - 1) * limit])
                 rows = cur.fetchall()
                 counts = _type_counts_for_series(
                     cur, [r['id'] for r in rows], public_only=True)
                 items = []
                 for r in rows:
                     r['chapter_type_counts'] = counts.get(r['id'], {})
-                    items.append(_series_data(r))
+                    data = _series_data(r)
+                    if terms:
+                        data['score'] = float(r.get('_score') or 0)
+                    items.append(data)
         finally:
             conn.close()
         return _ok({'items': items, 'total': total,
@@ -756,6 +781,88 @@ def _escape_like(text):
             .replace('_', '\\_'))
 
 
+def _series_score(terms):
+    """合集相关度：标题全等/前缀/包含 > 简介 > 章节命中。"""
+    parts, params = [], []
+    for term in terms:
+        pat = '%' + _escape_like(term) + '%'
+        parts.append(
+            "(CASE WHEN s.title = %s THEN 100 "
+            "WHEN s.title LIKE %s THEN 60 "
+            "WHEN s.title LIKE %s THEN 40 "
+            "WHEN s.description LIKE %s THEN 15 ELSE 5 END)")
+        params += [term, _escape_like(term) + '%', pat, pat]
+    return parts, params
+
+
+def _chapter_exists_sql(cur, term, viewer_id):
+    """某词在系列某章（标题/正文/提取文本）命中的 EXISTS 子句。
+
+    章节可见性真拦截：只认公开章节，viewer 本人的私密章节除外
+    （viewer_id 非空时）；回收站章节不算。生产 MySQL 有 ngram 全文
+    索引时走 MATCH（复用笔记搜索的 ft_docs_body / ft_resources_body，
+    单字词 ngram 搜不到回落 LIKE，与 search.py 同口径），本地
+    MariaDB 走 LIKE。别名约定：外层 note_series s、users u。"""
+    pat = '%' + _escape_like(term) + '%'
+    use_res = use_resources()
+    # 全文可用性（与 search.run_search 同判据）
+    use_ft, bool_q = False, None
+    try:
+        from search import has_fulltext, has_fulltext_res, _bool_term
+        bt = _bool_term(term)
+        if bt and len(bt) >= 2:
+            use_ft = has_fulltext_res(cur) if use_res else has_fulltext(cur)
+            bool_q = '+' + bt
+    except Exception:
+        use_ft = False
+    if use_res:
+        base = ("EXISTS (SELECT 1 FROM note_series_items si "
+                "JOIN resources r ON r.id = si.doc_id "
+                "JOIN docs d ON d.id = r.id "
+                "WHERE si.series_id = s.id AND r.deleted_at IS NULL "
+                "AND d.trashed_at IS NULL AND (r.visibility='public'")
+        vis_params = []
+        if viewer_id:
+            base += " OR r.user_id = %s"
+            vis_params.append(viewer_id)
+        base += ") AND "
+        if use_ft:
+            return (base + "MATCH(r.title, r.content, r.extracted_md, r.type) "
+                    "AGAINST (%s IN BOOLEAN MODE))", vis_params + [bool_q])
+        return (base + "(r.title LIKE %s OR d.content LIKE %s "
+                "OR d.extracted_md LIKE %s))",
+                vis_params + [pat, pat, pat])
+    base = ("EXISTS (SELECT 1 FROM note_series_items si "
+            "JOIN docs d ON d.id = si.doc_id "
+            "WHERE si.series_id = s.id AND d.trashed_at IS NULL "
+            "AND (d.visibility='public'")
+    vis_params = []
+    if viewer_id:
+        base += " OR d.user_id = %s"
+        vis_params.append(viewer_id)
+    base += ") AND "
+    if use_ft:
+        return (base + "MATCH(d.title, d.content, d.extracted_md, d.type) "
+                "AGAINST (%s IN BOOLEAN MODE))", vis_params + [bool_q])
+    return (base + "(d.title LIKE %s OR d.content LIKE %s "
+            "OR d.extracted_md LIKE %s))", vis_params + [pat, pat, pat])
+
+
+def _series_term_where(cur, terms, viewer_id=None):
+    """多词 AND：每词须在合集标题/简介/作者或某章标题/正文命中一处。
+    已注销作者的昵称不参与匹配（展示已是「已注销用户」）。"""
+    parts, params = [], []
+    for term in terms:
+        pat = '%' + _escape_like(term) + '%'
+        chapter_sql, chapter_params = _chapter_exists_sql(cur, term, viewer_id)
+        parts.append(
+            "(s.title LIKE %s OR s.description LIKE %s "
+            "OR (u.cancelled_at IS NULL AND u.nickname LIKE %s) "
+            "OR u.username LIKE %s OR " + chapter_sql + ")")
+        params += [pat, pat, pat, pat] + chapter_params
+    return parts, params
+
+
 def search_series(cur, query, scope='mixed', user=None, type_filter='',
                   limit=10):
     """搜索命中的系列（合集优先展示）：标题/简介/作者/章节标题命中。
@@ -763,7 +870,8 @@ def search_series(cur, query, scope='mixed', user=None, type_filter='',
     可见性与笔记搜索同口径：public 只回有公开章节的；mine 只回自己的；
     mixed 回公开的 + 自己的。每个关键词都必须在某一处命中（AND）。
     """
-    terms = [t for t in (query or '').strip().split() if t][:10]
+    from search import tokenize
+    terms = tokenize(query or '')
     if not terms:
         return []
     pub = _public_count_sql()
@@ -784,27 +892,14 @@ def search_series(cur, query, scope='mixed', user=None, type_filter='',
     if type_filter:
         where.append(_type_exists_sql())
         params.append(type_filter)
-    for term in terms:
-        pat = '%' + _escape_like(term) + '%'
-        where.append(
-            "(s.title LIKE %s OR s.description LIKE %s "
-            "OR u.nickname LIKE %s OR u.username LIKE %s OR EXISTS ("
-            "SELECT 1 FROM note_series_items si "
-            "JOIN docs d ON d.id = si.doc_id "
-            "WHERE si.series_id = s.id AND d.trashed_at IS NULL "
-            "AND d.title LIKE %s))")
-        params += [pat, pat, pat, pat, pat]
+    # 章节匹配只认看得见的章节：public 口径只认公开章节；mixed/mine
+    # 额外认自己的私密章节（别人的私密章节标题/正文不许把合集带出来）。
+    viewer_id = user['id'] if (user and scope != 'public') else None
+    parts, part_params = _series_term_where(cur, terms, viewer_id=viewer_id)
+    where += parts
+    params += part_params
     latest = _latest_updated_sql(public_only=(scope == 'public'))
-    score_parts = []
-    score_params = []
-    for term in terms:
-        pat = '%' + _escape_like(term) + '%'
-        score_parts.append(
-            "(CASE WHEN s.title = %s THEN 100 "
-            "WHEN s.title LIKE %s THEN 60 "
-            "WHEN s.title LIKE %s THEN 40 "
-            "WHEN s.description LIKE %s THEN 15 ELSE 5 END)")
-        score_params += [term, _escape_like(term) + '%', pat, pat]
+    score_parts, score_params = _series_score(terms)
     cur.execute(
         "SELECT s.id, s.user_id, s.title, s.cover, s.description, "
         "CAST(s.created_at AS CHAR) AS created_at, "
