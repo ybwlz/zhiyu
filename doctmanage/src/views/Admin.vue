@@ -59,9 +59,10 @@
         <div class="head-meta">
           <span class="main-sub">共 {{ myNotes.length }} 篇 · {{ flatFolders.length }} 个文件夹</span>
           <div class="study-actions">
-            <button class="act-btn" type="button" @click="importOpen = true"><AppIcon name="doc" /> 导入成笔记</button>
-            <button class="act-btn" type="button" @click="uploadOpen = true"><AppIcon name="upload" /> 上传原文件</button>
-            <button class="act-btn" type="button" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')"><AppIcon name="doc" /> 导入成笔记</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=upload')"><AppIcon name="upload" /> 上传原文件</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=ai')"><AppIcon name="bot" /> AI 构建</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/batch')"><AppIcon name="folder" /> 批量整理</button>
             <button class="act-btn" type="button" @click="$router.push('/zhiyu/tasks')"><AppIcon name="download" /> 导出笔记</button>
           </div>
         </div>
@@ -90,7 +91,7 @@
         </div>
         <div v-if="loading" class="list-empty">加载中…</div>
         <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记<br /><button class="empty-act" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
-        <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，写下第一篇吧<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button> <button class="empty-act ghost" type="button" @click="importOpen = true">导入成笔记</button></div>
+        <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，写下第一篇吧<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button> <button class="empty-act ghost" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')">导入成笔记</button></div>
         <div v-else-if="!filteredNotes.length" class="list-empty">这个文件夹还是空的<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button></div>
         <div v-else class="shelf-list">
           <div v-for="shelf in noteShelves" :key="shelf.key" class="shelf">
@@ -243,117 +244,6 @@
       </div>
     </div>
 
-    <!-- 上传弹窗 -->
-    <div v-if="uploadOpen" class="modal-mask" @click.self="uploadOpen = false">
-      <div class="modal">
-        <h3><AppIcon name="upload" /> 上传原文件</h3>
-        <p class="modal-tip">支持 Markdown / PDF / PPT / Word / 图片 / 文本（md 自动解析为笔记，其他作为附件）</p>
-        <div class="sec-group">
-          <button type="button" class="sec-head" @click="upSec.file = !upSec.file"><span class="sec-chev" :class="{ open: upSec.file }"></span>文件</button>
-          <div v-if="upSec.file" class="sec-body">
-            <input type="file" multiple class="file-input" @change="onPickFiles" />
-            <div v-if="uploadFiles.length" class="file-list">
-              <span v-for="f in uploadFiles" :key="f.name" class="file-item">{{ f.name }}</span>
-            </div>
-          </div>
-        </div>
-        <div class="sec-group">
-          <button type="button" class="sec-head" @click="upSec.meta = !upSec.meta"><span class="sec-chev" :class="{ open: upSec.meta }"></span>分类与可见</button>
-          <div v-if="upSec.meta" class="sec-body">
-            <div class="modal-row"><label>科目</label><input v-model="uploadType" class="modal-input" placeholder="如：高等数学" /></div>
-            <div class="modal-row">
-              <label>公开</label>
-              <VisibilitySelect v-model="uploadVis" :options="uploadVisOptions" />
-            </div>
-          </div>
-        </div>
-        <div class="sec-group">
-          <button type="button" class="sec-head" @click="upSec.price = !upSec.price"><span class="sec-chev" :class="{ open: upSec.price }"></span>下载与定价</button>
-          <div v-if="upSec.price" class="sec-body">
-            <div class="modal-row">
-              <label>开放下载</label><input type="checkbox" v-model="uploadDL" />
-              <label class="ml">收费（知屿币）</label><input v-model.number="uploadPrice" type="number" min="0" max="99999" class="modal-input w60" :class="{ 'input-err': uploadPriceErr || uploadPriceMaxErr }" :disabled="uploadVis === 'private'" />
-              <span v-if="uploadPriceErr" class="price-err">价格不能为负数</span>
-              <span v-else-if="uploadPriceMaxErr" class="price-err">价格不能超过 99999</span>
-              <span v-else-if="uploadVis === 'private'" class="hint">私密笔记不可购买，无需定价</span>
-            </div>
-            <div class="modal-row">
-              <label>仅预览</label><input type="checkbox" v-model="uploadPreview" />
-              <span class="hint">开启后未购买者只能预览前 500 字</span>
-            </div>
-          </div>
-        </div>
-        <div class="modal-actions">
-          <button class="modal-btn ghost" @click="uploadOpen = false">取消</button>
-          <button class="modal-btn primary" :disabled="uploading" @click="doUpload">{{ uploading ? '上传中…' : '确认上传' }}</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 导入弹窗：多格式文件解析为 Markdown 草稿（P2-22） -->
-    <div v-if="importOpen" class="modal-mask" @click.self="importOpen = false">
-      <div class="modal">
-        <h3><AppIcon name="doc" /> 导入成笔记</h3>
-        <p class="modal-tip">支持 Word / PDF / PPT / Excel / Markdown / 文本 / 网页，解析为 Markdown 草稿存入书房，可继续编辑。单个文件不超过 20MB；扫描版 PDF（无文字层）暂不支持。</p>
-        <div class="modal-row"><label>文件</label><input type="file" class="file-input" accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" @change="onPickImportFile" /></div>
-        <div v-if="importFile" class="file-list"><span class="file-item">{{ importFile.name }}（{{ (importFile.size / 1024).toFixed(0) }} KB）</span></div>
-        <div class="modal-row"><label>标题</label><input v-model="importTitle" class="modal-input" placeholder="留空则用文件名" /></div>
-        <div class="modal-row"><label>科目</label><input v-model="importType" class="modal-input" placeholder="如：高等数学" /></div>
-        <p v-if="importErr" class="price-err">{{ importErr }}</p>
-        <div class="modal-actions">
-          <button class="modal-btn ghost" @click="importOpen = false">取消</button>
-          <button class="modal-btn primary" :disabled="!importFile || importing" @click="doImport">{{ importing ? '正在解析…' : '开始导入' }}</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- AI 构建弹窗 -->
-    <div v-if="aiOpen" class="modal-mask" @click.self="aiOpen = false">
-      <div class="modal wide">
-        <h3><AppIcon name="bot" /> AI 构建笔记</h3>
-        <div v-if="aiMode === 'draft'">
-          <p class="modal-tip">输入主题，AI 基于你的知识库生成一份 Markdown 笔记草稿，预览确认后加入书房。</p>
-          <div class="modal-row"><label>主题</label><input v-model="aiTopic" class="modal-input" placeholder="如：二重积分的换序方法" @keyup.enter="aiGenerate" /></div>
-          <div class="modal-row"><label>标题</label><input v-model="aiTitle" class="modal-input" placeholder="留空则用主题" /></div>
-          <div class="modal-actions">
-            <button class="modal-btn ghost" @click="aiOpen = false">取消</button>
-            <button class="modal-btn primary" :disabled="aiBusy || !aiTopic.trim()" @click="aiGenerate">{{ aiBusy ? '生成中…' : '生成草稿' }}</button>
-          </div>
-        </div>
-        <div v-else>
-          <div class="sec-group">
-            <button type="button" class="sec-head" @click="aiSec.meta = !aiSec.meta"><span class="sec-chev" :class="{ open: aiSec.meta }"></span>基本信息</button>
-            <div v-if="aiSec.meta" class="sec-body">
-              <div class="modal-row"><label>标题</label><input v-model="aiTitle" class="modal-input" /></div>
-              <div class="modal-row"><label>科目</label><input v-model="aiType" class="modal-input" /></div>
-            </div>
-          </div>
-          <div class="sec-group">
-            <button type="button" class="sec-head" @click="aiSec.pub = !aiSec.pub"><span class="sec-chev" :class="{ open: aiSec.pub }"></span>发布设置</button>
-            <div v-if="aiSec.pub" class="sec-body">
-              <div class="modal-row">
-                <label>公开</label>
-                <VisibilitySelect v-model="aiVis" :options="aiVisOptions" />
-              </div>
-              <div class="modal-row">
-                <label>开放下载</label><input type="checkbox" v-model="aiDL" />
-                <label class="ml">收费</label><input v-model.number="aiPrice" type="number" min="0" max="99999" class="modal-input w60" :class="{ 'input-err': aiPriceErr || aiPriceMaxErr }" :disabled="aiVis === 'private'" />
-                <span v-if="aiPriceErr" class="price-err">价格不能为负数</span>
-                <span v-else-if="aiPriceMaxErr" class="price-err">价格不能超过 99999</span>
-              </div>
-              <div class="modal-row">
-                <label>仅预览</label><input type="checkbox" v-model="aiPreview" />
-              </div>
-            </div>
-          </div>
-          <div class="ai-preview"><pre class="ai-gen">{{ aiGen }}</pre></div>
-          <div class="modal-actions">
-            <button class="modal-btn ghost" @click="aiMode = 'draft'; aiGen = ''">重新生成</button>
-            <button class="modal-btn primary" :disabled="aiBusy" @click="aiConfirm">确认加入书房</button>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -361,14 +251,13 @@
 import api from '@/utils/api.js'
 import { toast } from '@/utils/toast.js'
 import { escapeHtml } from '@/utils/mdText.js'
-import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import BookCover from '@/components/BookCover.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { aiTaskTitle, registerAiTask, showListPipeline, listPipelinePayload } from '@/utils/webPipeline.js'
 
 export default {
   name: 'AdminStudy',
-  components: { VisibilitySelect, AppIcon, BookCover },
+  components: { AppIcon, BookCover },
   data() {
     return {
       myNotes: [],
@@ -396,16 +285,6 @@ export default {
       searching: false,
       _searchTimer: null,
       _searchSeq: 0,
-      uploadOpen: false, uploadFiles: [], uploadType: '数学', uploadVis: 'private',
-      uploadDL: true, uploadPrice: 0, uploadPreview: false, uploading: false,
-      // 多格式导入（P2-22）：单文件解析为 Markdown 草稿
-      importOpen: false, importFile: null, importTitle: '', importType: '数学', importing: false, importErr: '',
-      upSec: { file: true, meta: true, price: false }, // 上传弹窗分组折叠
-      uploadVisOptions: [{ value: 'private', label: '私密（仅自己）' }, { value: 'public', label: '公开（上笔记广场）' }],
-      aiVisOptions: [{ value: 'private', label: '私密' }, { value: 'public', label: '公开' }],
-      aiOpen: false, aiTopic: '', aiTitle: '', aiType: '数学', aiVis: 'private',
-      aiDL: true, aiPrice: 0, aiPreview: false, aiGen: '', aiBusy: false, aiMode: 'draft',
-      aiSec: { meta: true, pub: false }, // AI 弹窗分组折叠
       sideCollapsed: false,
       sideOpen: false, // 移动端：侧边栏抽屉开合
       roomIds: new Set(),
@@ -427,12 +306,6 @@ export default {
     sideFull() {
       return !this.sideCollapsed
     },
-    // 价格负数提示（私密时价格已禁用，无需提示）
-    uploadPriceErr() { return this.uploadVis !== 'private' && this.uploadPrice < 0 },
-    aiPriceErr() { return this.aiVis !== 'private' && this.aiPrice < 0 },
-    // 价格超上限提示（封顶 99999）
-    uploadPriceMaxErr() { return this.uploadVis !== 'private' && this.uploadPrice > 99999 },
-    aiPriceMaxErr() { return this.aiVis !== 'private' && this.aiPrice > 99999 },
     // 文件夹树拍平（保留层级深度与树内顺序）
     flatFolders() {
       const out = []
@@ -811,161 +684,6 @@ export default {
     },
     editNote(id) { this.$router.push('/zhiyu/edit/' + id + '?from=study') },
     newNote() { this.$router.push('/zhiyu/edit') },
-    onPickFiles(e) {
-      // 累积选择：多次点选追加而不是覆盖（避免先选 md 再选图片时 md 丢失）
-      const picked = Array.from(e.target.files || [])
-      const names = new Set(this.uploadFiles.map(f => f.name))
-      for (const f of picked) if (!names.has(f.name)) { this.uploadFiles.push(f); names.add(f.name) }
-      e.target.value = ''
-    },
-    // 图片文件？
-    isImageFile(f) { return /^\.(png|jpe?g|gif|webp)$/i.test((f.name || '').replace(/.*\./, '.')) },
-    // md/txt 文件？
-    isMdFile(f) { return /\.(md|markdown|txt)$/i.test(f.name || '') },
-    // 读取文件文本
-    readText(f) { return new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.readAsText(f) }) },
-    async doUpload() {
-      if (!this.uploadFiles.length) return
-      this.uploading = true
-      let ok = 0
-      let mdContent = null      // 第一篇 md 正文
-      let mdTitle = ''
-      const imgPromises = []   // 图片上传任务（先传拿 URL）
-      const attachFiles = []   // 附件类文件（走老逻辑直接建篇）
-      for (const file of this.uploadFiles) {
-        if (this.isImageFile(file)) {
-          const fd = new FormData()
-          fd.append('file', file)
-          imgPromises.push(api.post('/upload/image', fd).then(r => r.data.url).catch(() => null))
-        } else if (this.isMdFile(file)) {
-          if (mdContent === null) {
-            mdContent = await this.readText(file)
-            mdTitle = file.name.replace(/\.[^.]+$/, '')
-          } else {
-            attachFiles.push(file) // 多余的 md 视作附件
-          }
-        } else {
-          attachFiles.push(file)
-        }
-      }
-      // 图片上传拿 URL
-      const imgUrls = (await Promise.all(imgPromises)).filter(Boolean)
-      // 附件：保持老逻辑直接入库（每个一篇）
-      for (const file of attachFiles) {
-        const fd = new FormData()
-        fd.append('file', file)
-        fd.append('type', this.uploadType)
-        fd.append('title', file.name.replace(/\.[^.]+$/, ''))
-        fd.append('visibility', this.uploadVis)
-        try { await api.post('/docs', fd); ok++ } catch (e) { /* 忽略 */ }
-      }
-      // md/图片：组装成一篇草稿，进编辑器确认后再入库
-      if (mdContent !== null || imgUrls.length) {
-        let body = mdContent !== null ? mdContent.trim() : ''
-        for (const u of imgUrls) body += (body ? '\n\n' : '') + `![${u.split('/').pop()}](${u})`
-        try {
-          sessionStorage.setItem('zhiyu_upload_new', JSON.stringify({
-            title: mdTitle || (imgUrls[0] || '').split('/').pop() || '未命名',
-            type: this.uploadType,
-            visibility: this.uploadVis,
-            content: body,
-          }))
-          this.$router.push('/zhiyu/edit?from=upload')
-          return
-        } catch (e) { /* sessionStorage 失败则降级：忽略 */ }
-      }
-      this.uploading = false
-      this.uploadOpen = false
-      this.uploadFiles = []
-      if (ok) { this.loadMyNotes(); this.loadRoom() }
-    },
-    // ── 多格式导入（P2-22）：单文件解析为 Markdown 草稿 ──
-    onPickImportFile(e) {
-      const f = (e.target.files || [])[0] || null
-      this.importFile = f
-      this.importErr = ''
-      if (f) this.importTitle = f.name.replace(/\.[^.]+$/, '').slice(0, 100)
-      e.target.value = ''
-    },
-    async doImport() {
-      if (!this.importFile || this.importing) return
-      this.importing = true
-      this.importErr = ''
-      try {
-        const fd = new FormData()
-        fd.append('file', this.importFile)
-        fd.append('title', this.importTitle.trim() || this.importFile.name.replace(/\.[^.]+$/, ''))
-        fd.append('type', this.importType.trim() || '笔记')
-        const res = await api.post('/import', fd, { timeout: 120000 })
-        const d = res.data
-        this.importOpen = false
-        this.importFile = null
-        toast.success('已导入「' + (d.title || '') + '」，提取 ' + (d.chars || 0) + ' 字' + (d.truncated ? '（内容过长已截断）' : ''))
-        this.loadMyNotes()
-        this.$router.push('/zhiyu/edit/' + d.id + '?from=import')
-      } catch (e) {
-        this.importErr = (e.response && e.response.data && e.response.data.error) || '导入失败，请重试'
-      } finally {
-        this.importing = false
-      }
-    },
-    async aiGenerate() {
-      const topic = this.aiTopic.trim()
-      if (!topic) return
-      this.aiBusy = true
-      this.aiGen = ''
-      this.aiMode = 'preview'
-      this.aiTitle = this.aiTitle || topic
-      try {
-        const token = localStorage.getItem('kb_token') || ''
-        const resp = await fetch('/api/ai/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-          body: JSON.stringify({ question: `请为「${topic}」写一篇结构清晰的 Markdown 学习笔记：包含标题、概述、重点内容（分点）、公式（LaTeX）与小结。直接输出 Markdown 正文。`, stream: true }),
-        })
-        if (!resp.ok) { this.aiGen = '生成失败' }
-        else {
-          const reader = resp.body.getReader()
-          const decoder = new TextDecoder('utf-8')
-          let buf = ''
-          while (true) {
-            const { done, value } = await reader.read()
-            if (done) break
-            buf += decoder.decode(value, { stream: true })
-            const parts = buf.split('\n\n')
-            buf = parts.pop()
-            for (const part of parts) {
-              const line = part.split('\n').find(l => l.startsWith('data:'))
-              if (!line) continue
-              try {
-                const obj = JSON.parse(line.slice(5).trim())
-                if (obj.delta) this.aiGen += obj.delta
-                else if (obj.error) this.aiGen += '\n' + obj.error
-              } catch (e) { /* 忽略 */ }
-            }
-          }
-        }
-      } catch (e) { this.aiGen = '网络异常：' + e.message }
-      this.aiBusy = false
-    },
-    async aiConfirm() {
-      if (!this.aiGen.trim()) return
-      this.aiBusy = true
-      try {
-        const res = await api.post('/docs', {
-          type: this.aiType, title: this.aiTitle.trim() || this.aiTopic.trim(),
-          content: this.aiGen, visibility: this.aiVis,
-          downloadable: this.aiDL ? 1 : 0, price: Number(this.aiPrice) || 0,
-          preview_only: this.aiPreview ? 1 : 0,
-        })
-        this.aiOpen = false
-        this.aiGen = ''
-        this.aiMode = 'draft'
-        this.loadMyNotes()
-        this.$router.push('/zhiyu/edit/' + res.data.id + '?from=study')
-      } catch (e) { /* 忽略 */ }
-      this.aiBusy = false
-    },
     // ── 右键菜单：打开 / 编辑 / 移入文件夹 / 删除 ──
     openCtxMenu(e, doc) {
       this.ctxMenu = { show: true, x: e.clientX, y: e.clientY, doc }

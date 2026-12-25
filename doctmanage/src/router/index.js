@@ -37,6 +37,8 @@ import McpManage from "@/views/McpManage.vue";
 import TaskCenter from "@/views/TaskCenter.vue";
 import Achievements from "@/views/Achievements.vue";
 import Focus from "@/views/Focus.vue";
+import StudyBatch from "@/views/StudyBatch.vue";
+import StudyImport from "@/views/StudyImport.vue";
 
 // 分层：官网层在根路径（/），应用层统一挂在 /zhiyu/ 下。
 // 本地与线上一致：localhost:5173/ = 官网，localhost:5173/zhiyu/learn = 应用。
@@ -94,6 +96,8 @@ const router = createRouter({
         { path: '/zhiyu/technical-document', redirect: '/zhiyu/docs' },
         { path: '/zhiyu/technical-document/:slug', redirect: to => ({ path: `/zhiyu/docs/${to.params.slug}` }) },
         { path: '/zhiyu/admin', component: Admin },
+        { path: '/zhiyu/admin/batch', component: StudyBatch },
+        { path: '/zhiyu/admin/import', component: StudyImport },
 
         // 旧路径兼容（改分层前的书签/外链）
         { path: '/learn', redirect: '/zhiyu/learn' },

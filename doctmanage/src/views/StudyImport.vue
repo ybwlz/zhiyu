@@ -1,0 +1,357 @@
+<!-- 书房导入/上传/AI构建整页（2026-12-26 由弹窗改整页，填东西用页面不用弹窗）。
+     三种模式共用一页：?mode=import 导入成笔记 / ?mode=upload 上传原文件 / ?mode=ai AI 构建。
+     科目默认不填、记住上次填的（不再写死「数学」）；失败留本页只重试没成的；成功去处明说。 -->
+<template>
+  <div class="si-page">
+    <div class="si-head">
+      <button class="si-back" type="button" :disabled="busy" aria-label="回书房" @click="$router.push('/zhiyu/admin')">←</button>
+      <h1 class="si-title">{{ title }}</h1>
+    </div>
+    <nav class="si-tabs">
+      <button v-for="t in tabs" :key="t.mode" type="button" class="si-tab" :class="{ on: mode === t.mode }" :disabled="busy" @click="switchMode(t.mode)">{{ t.label }}</button>
+    </nav>
+
+    <!-- 导入成笔记 -->
+    <template v-if="mode === 'import'">
+      <p class="si-tip">把 Word / PDF / PPT / Excel / Markdown / 文本 / 网页文件解析成 Markdown 笔记，存进书房后可继续编辑。单个文件不超过 20MB；扫描版 PDF（无文字层）暂不支持。可以一次选多个，逐个导入。</p>
+      <div class="si-row"><label>文件</label><input type="file" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" :disabled="busy" @change="pickImport" /></div>
+      <div v-if="importItems.length === 1" class="si-row"><label>标题</label><input v-model="importTitle" class="si-input" placeholder="留空则用文件名" :disabled="busy" /></div>
+      <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
+      <ul v-if="importItems.length" class="si-files">
+        <li v-for="it in importItems" :key="it.key">
+          <span class="si-file-name">{{ it.file.name }}（{{ fmtSize(it.file.size) }}）</span>
+          <span class="si-file-state" :class="it.state">{{ stateText(it) }}</span>
+          <router-link v-if="it.state === 'ok' && it.docId" class="si-file-go" :to="'/zhiyu/edit/' + it.docId + '?from=import'">继续编辑 →</router-link>
+        </li>
+      </ul>
+      <p v-if="busy" class="si-progress">正在导入第 {{ progressAt }} / {{ progressTotal }} 个，先别离开…</p>
+      <p v-if="importResult" class="si-result">{{ importResult }}</p>
+      <div class="si-actions">
+        <button class="si-btn primary" type="button" :disabled="busy || !importItems.length" @click="runImport(false)">
+          {{ busy ? '正在解析…' : (failedImport.length ? '只重试没成的' : '开始导入') }}
+        </button>
+        <button v-if="importDone" class="si-btn" type="button" @click="$router.push('/zhiyu/admin')">去书房看看</button>
+      </div>
+      <p v-if="!importItems.length" class="si-hint">先选文件，才能开始导入。</p>
+    </template>
+
+    <!-- 上传原文件 -->
+    <template v-else-if="mode === 'upload'">
+      <p class="si-tip">上传原文件：Markdown 会解析成笔记草稿、图片会嵌进草稿，其他文件作为附件各建一篇。单个文件不超过 50MB。可以一次选多个，逐个上传。</p>
+      <div class="si-row"><label>文件</label><input type="file" multiple :disabled="busy" @change="pickUpload" /></div>
+      <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
+      <div class="si-row"><label>公开</label><VisibilitySelect v-model="uploadVis" :options="visOptions" /></div>
+      <div class="si-row">
+        <label>下载</label>
+        <label class="si-check"><input type="checkbox" v-model="uploadDL" :disabled="busy" /> 开放下载</label>
+        <label class="si-check"><input type="checkbox" v-model="uploadPreview" :disabled="busy" /> 仅预览（未购买只能看前 500 字）</label>
+      </div>
+      <div class="si-row">
+        <label>收费</label>
+        <input v-model.number="uploadPrice" type="number" min="0" max="99999" class="si-input narrow" :disabled="busy || uploadVis === 'private'" />
+        <span class="si-hint-inline">{{ uploadVis === 'private' ? '私密笔记不可购买，无需定价（知屿币）' : '知屿币，0 = 免费' }}</span>
+        <span v-if="priceErr" class="si-err">价格要在 0–99999 之间</span>
+      </div>
+      <ul v-if="uploadItems.length" class="si-files">
+        <li v-for="it in uploadItems" :key="it.key">
+          <span class="si-file-name">{{ it.file.name }}（{{ fmtSize(it.file.size) }}）</span>
+          <span class="si-file-state" :class="it.state">{{ stateText(it) }}</span>
+        </li>
+      </ul>
+      <p v-if="busy" class="si-progress">正在上传第 {{ progressAt }} / {{ progressTotal }} 个，先别离开…</p>
+      <p v-if="uploadResult" class="si-result">{{ uploadResult }}</p>
+      <div class="si-actions">
+        <button class="si-btn primary" type="button" :disabled="busy || !uploadItems.length || priceErr" @click="runUpload">
+          {{ busy ? '上传中…' : (failedUpload.length ? '只重试没成的' : '确认上传') }}
+        </button>
+        <button v-if="draftReady" class="si-btn primary" type="button" @click="$router.push('/zhiyu/edit?from=upload')">继续编辑草稿 →</button>
+        <button v-if="uploadDone" class="si-btn" type="button" @click="$router.push('/zhiyu/admin')">去书房看看</button>
+      </div>
+      <p v-if="!uploadItems.length" class="si-hint">先选文件，才能上传。</p>
+    </template>
+
+    <!-- AI 构建 -->
+    <template v-else>
+      <p class="si-tip">输入主题，AI 基于你的知识库生成一份 Markdown 笔记草稿，预览确认后加入书房。</p>
+      <div class="si-row"><label>主题</label><input v-model="aiTopic" class="si-input" placeholder="如：二重积分的换序方法" :disabled="busy" @keyup.enter="aiGenerate" /></div>
+      <div class="si-row"><label>标题</label><input v-model="aiTitle" class="si-input" placeholder="留空则用主题" :disabled="busy" /></div>
+      <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
+      <div class="si-row"><label>公开</label><VisibilitySelect v-model="aiVis" :options="visOptions" /></div>
+      <div v-if="aiGen" class="si-preview"><pre>{{ aiGen }}</pre></div>
+      <p v-if="aiErr" class="si-err">{{ aiErr }}</p>
+      <p v-if="aiResult" class="si-result">{{ aiResult }}</p>
+      <div class="si-actions">
+        <button class="si-btn primary" type="button" :disabled="busy || !aiTopic.trim()" @click="aiGenerate">{{ busy && aiPhase === 'gen' ? '生成中…' : (aiGen ? '重新生成' : '生成草稿') }}</button>
+        <button v-if="aiGen && !aiDocId" class="si-btn primary" type="button" :disabled="busy" @click="aiConfirm">{{ busy && aiPhase === 'save' ? '加入中…' : '确认加入书房' }}</button>
+        <button v-if="aiDocId" class="si-btn primary" type="button" @click="$router.push('/zhiyu/edit/' + aiDocId + '?from=study')">继续编辑 →</button>
+        <button v-if="aiDocId" class="si-btn" type="button" @click="$router.push('/zhiyu/admin')">去书房看看</button>
+      </div>
+      <p v-if="!aiTopic.trim()" class="si-hint">先填主题，才能生成。</p>
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import api from '@/utils/api.js'
+import { toast } from '@/utils/toast.js'
+import VisibilitySelect from '@/components/VisibilitySelect.vue'
+
+const route = useRoute()
+const router = useRouter()
+const tabs = [
+  { mode: 'import', label: '导入成笔记' },
+  { mode: 'upload', label: '上传原文件' },
+  { mode: 'ai', label: 'AI 构建' },
+]
+const mode = ref(['import', 'upload', 'ai'].includes(route.query.mode) ? route.query.mode : 'import')
+const title = computed(() => tabs.find(t => t.mode === mode.value)?.label || '导入成笔记')
+function switchMode(m) { mode.value = m; router.replace({ path: '/zhiyu/admin/import', query: { mode: m } }) }
+watch(() => route.query.mode, m => { if (['import', 'upload', 'ai'].includes(m)) mode.value = m })
+
+// 科目：默认不填，记住上次填的，不替用户乱填
+const subject = ref(localStorage.getItem('zhiyu_last_subject') || '')
+watch(subject, v => { if (v.trim()) localStorage.setItem('zhiyu_last_subject', v.trim()) })
+const subjectOrDefault = () => subject.value.trim() || '笔记'
+
+const busy = ref(false)
+const progressAt = ref(0)
+const progressTotal = ref(0)
+const visOptions = [{ value: 'private', label: '私密（仅自己）' }, { value: 'public', label: '公开（上笔记广场）' }]
+const fmtSize = n => n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'
+function stateText(it) {
+  if (it.state === 'ok') return it.note || '已完成'
+  if (it.state === 'failed') return '没成：' + (it.error || '失败，请重试')
+  if (it.state === 'doing') return '处理中…'
+  return '待处理'
+}
+const errText = e => e?.response?.data?.error?.message || e?.response?.data?.error || '网络异常，请重试'
+
+// ── 导入 ──
+const importItems = ref([])
+const importTitle = ref('')
+const importResult = ref('')
+const failedImport = computed(() => importItems.value.filter(i => i.state === 'failed'))
+const importDone = computed(() => importItems.value.some(i => i.state === 'ok'))
+function pickImport(e) {
+  const files = Array.from(e.target.files || [])
+  importItems.value = files.map((file, i) => ({ key: file.name + '-' + i, file, state: 'pending', error: '', docId: null, note: '' }))
+  importTitle.value = files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '').slice(0, 100) : ''
+  importResult.value = ''
+  e.target.value = ''
+}
+async function runImport() {
+  const todo = importItems.value.filter(i => i.state !== 'ok')
+  if (!todo.length || busy.value) return
+  busy.value = true; importResult.value = ''
+  progressTotal.value = todo.length
+  for (let i = 0; i < todo.length; i++) {
+    const it = todo[i]
+    progressAt.value = i + 1
+    if (it.file.size > 20 * 1024 * 1024) { it.state = 'failed'; it.error = '文件超过 20MB'; continue }
+    it.state = 'doing'; it.error = ''
+    try {
+      const fd = new FormData()
+      fd.append('file', it.file)
+      const fallback = it.file.name.replace(/\.[^.]+$/, '')
+      fd.append('title', (importItems.value.length === 1 && importTitle.value.trim()) || fallback)
+      fd.append('type', subjectOrDefault())
+      const res = await api.post('/import', fd, { timeout: 120000 })
+      it.state = 'ok'; it.docId = res.data.id
+      it.note = '已导入，提取 ' + (res.data.chars || 0) + ' 字' + (res.data.truncated ? '（过长已截断）' : '')
+    } catch (e) { it.state = 'failed'; it.error = errText(e) }
+  }
+  busy.value = false
+  const ok = importItems.value.filter(i => i.state === 'ok').length
+  const bad = failedImport.value.length
+  importResult.value = bad
+    ? `成了 ${ok} 个，${bad} 个没成还留在这页，点「只重试没成的」只重传没成的。`
+    : `全部导入完成，已存进书房；点每行后面的「继续编辑」接着改，或去书房看看。`
+  if (!bad) toast.success('已导入 ' + ok + ' 篇到书房')
+}
+
+// ── 上传 ──
+const uploadItems = ref([])
+const uploadVis = ref('private')
+const uploadDL = ref(true)
+const uploadPreview = ref(false)
+const uploadPrice = ref(0)
+const uploadResult = ref('')
+const draftReady = ref(false)
+const priceErr = computed(() => uploadVis.value !== 'private' && (uploadPrice.value < 0 || uploadPrice.value > 99999))
+const failedUpload = computed(() => uploadItems.value.filter(i => i.state === 'failed'))
+const uploadDone = computed(() => uploadItems.value.some(i => i.state === 'ok'))
+const isImage = f => /\.(png|jpe?g|gif|webp)$/i.test(f.name || '')
+const isMd = f => /\.(md|markdown|txt)$/i.test(f.name || '')
+function pickUpload(e) {
+  const files = Array.from(e.target.files || [])
+  uploadItems.value = files.map((file, i) => ({
+    key: file.name + '-' + i, file, state: 'pending', error: '', note: '',
+    kind: isImage(file) ? 'image' : (isMd(file) ? 'md' : 'attach'), url: '', content: '',
+  }))
+  // 多篇 md：第一篇作正文，其余按附件各建一篇（与原弹窗口径一致）
+  let mdSeen = false
+  for (const it of uploadItems.value) {
+    if (it.kind === 'md') { if (mdSeen) it.kind = 'attach'; else mdSeen = true }
+  }
+  uploadResult.value = ''; draftReady.value = false
+  e.target.value = ''
+}
+const readText = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = rej; r.readAsText(f) })
+async function runUpload() {
+  const todo = uploadItems.value.filter(i => i.state !== 'ok')
+  if (!todo.length || busy.value) return
+  busy.value = true; uploadResult.value = ''
+  progressTotal.value = todo.length
+  for (let i = 0; i < todo.length; i++) {
+    const it = todo[i]
+    progressAt.value = i + 1
+    if (it.file.size > 50 * 1024 * 1024) { it.state = 'failed'; it.error = '文件超过 50MB'; continue }
+    it.state = 'doing'; it.error = ''
+    try {
+      if (it.kind === 'image') {
+        const fd = new FormData(); fd.append('file', it.file)
+        const r = await api.post('/upload/image', fd)
+        it.url = r.data.url; it.note = '图片已上传'
+      } else if (it.kind === 'md') {
+        it.content = await readText(it.file); it.note = '已读入草稿'
+      } else {
+        const fd = new FormData()
+        fd.append('file', it.file)
+        fd.append('type', subjectOrDefault())
+        fd.append('title', it.file.name.replace(/\.[^.]+$/, ''))
+        fd.append('visibility', uploadVis.value)
+        await api.post('/docs', fd)
+        it.note = '已存进书房'
+      }
+      it.state = 'ok'
+    } catch (e) { it.state = 'failed'; it.error = errText(e) }
+  }
+  // md + 图片组装成一篇草稿（只用已成的；没成的留页重试后会重新组装）
+  const md = uploadItems.value.find(i => i.kind === 'md' && i.state === 'ok')
+  const imgs = uploadItems.value.filter(i => i.kind === 'image' && i.state === 'ok')
+  if (md || imgs.length) {
+    let body = md ? md.content.trim() : ''
+    for (const im of imgs) body += (body ? '\n\n' : '') + `![${im.url.split('/').pop()}](${im.url})`
+    try {
+      sessionStorage.setItem('zhiyu_upload_new', JSON.stringify({
+        title: md ? md.file.name.replace(/\.[^.]+$/, '') : (imgs[0].url.split('/').pop() || '未命名'),
+        type: subjectOrDefault(), visibility: uploadVis.value, content: body,
+      }))
+      draftReady.value = true
+    } catch (e) { /* 忽略 */ }
+  }
+  busy.value = false
+  const ok = uploadItems.value.filter(i => i.state === 'ok').length
+  const bad = failedUpload.value.length
+  uploadResult.value = bad
+    ? `成了 ${ok} 个，${bad} 个没成还留在这页，点「只重试没成的」只重传没成的。`
+    : (draftReady.value ? '上传完成：正文和图片已组装成草稿，点「继续编辑草稿」确认后存进书房；附件已直接存进书房。' : '上传完成，已存进书房，去书房看看。')
+  if (!bad) toast.success('上传完成')
+}
+
+// ── AI 构建 ──
+const aiTopic = ref('')
+const aiTitle = ref('')
+const aiVis = ref('private')
+const aiGen = ref('')
+const aiErr = ref('')
+const aiResult = ref('')
+const aiDocId = ref(null)
+const aiPhase = ref('')
+async function aiGenerate() {
+  const topic = aiTopic.value.trim()
+  if (!topic || busy.value) return
+  busy.value = true; aiPhase.value = 'gen'; aiGen.value = ''; aiErr.value = ''; aiResult.value = ''; aiDocId.value = null
+  if (!aiTitle.value.trim()) aiTitle.value = topic
+  try {
+    const token = localStorage.getItem('kb_token') || ''
+    const resp = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ question: `请为「${topic}」写一篇结构清晰的 Markdown 学习笔记：包含标题、概述、重点内容（分点）、公式（LaTeX）与小结。直接输出 Markdown 正文。`, stream: true }),
+    })
+    if (!resp.ok) { aiErr.value = '生成失败，请重试' }
+    else {
+      const reader = resp.body.getReader()
+      const decoder = new TextDecoder('utf-8')
+      let buf = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        const parts = buf.split('\n\n'); buf = parts.pop()
+        for (const part of parts) {
+          const line = part.split('\n').find(l => l.startsWith('data:'))
+          if (!line) continue
+          try {
+            const obj = JSON.parse(line.slice(5).trim())
+            if (obj.delta) aiGen.value += obj.delta
+            else if (obj.error) aiErr.value = obj.error
+          } catch (e) { /* 忽略 */ }
+        }
+      }
+      if (!aiGen.value.trim() && !aiErr.value) aiErr.value = '没生成出内容，请重试'
+    }
+  } catch (e) { aiErr.value = '网络异常：' + e.message }
+  busy.value = false; aiPhase.value = ''
+}
+async function aiConfirm() {
+  if (!aiGen.value.trim() || busy.value) return
+  busy.value = true; aiPhase.value = 'save'; aiErr.value = ''
+  try {
+    const res = await api.post('/docs', {
+      type: subjectOrDefault(), title: aiTitle.value.trim() || aiTopic.value.trim(),
+      content: aiGen.value, visibility: aiVis.value,
+      downloadable: 1, price: 0, preview_only: 0,
+    })
+    aiDocId.value = res.data.id
+    aiResult.value = '已加入书房，点「继续编辑」接着改，或去书房看看。'
+    toast.success('已加入书房')
+  } catch (e) { aiErr.value = '加入书房失败：' + errText(e) + '（草稿还在这页，可重试）' }
+  busy.value = false; aiPhase.value = ''
+}
+</script>
+
+<style scoped>
+.si-page { padding: var(--page-pad-top) 32px 76px; max-width: 760px; margin: 0 auto; box-sizing: border-box; color: var(--text1); }
+.si-head { display: flex; align-items: center; gap: 10px; }
+.si-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
+.si-back:disabled { opacity: .4; cursor: not-allowed; }
+.si-title { margin: 0; font-size: var(--title-sm); font-weight: 800; font-family: var(--font-display); }
+.si-tabs { display: flex; gap: 8px; margin: 16px 0 4px; flex-wrap: wrap; }
+.si-tab { padding: 7px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
+.si-tab.on { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: 700; }
+.si-tip { color: var(--text2); font-size: 13.5px; line-height: 1.8; margin: 14px 0 18px; }
+.si-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.si-row > label:first-child { width: 52px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }
+.si-input { flex: 1; min-width: 180px; max-width: 420px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13.5px; box-sizing: border-box; }
+.si-input.narrow { flex: none; width: 110px; min-width: 0; }
+.si-row :deep(.vs-wrap) { flex: 1; min-width: 180px; max-width: 420px; }
+.si-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text2); }
+.si-check input { accent-color: var(--brand-1); width: 16px; height: 16px; }
+.si-files { list-style: none; margin: 6px 0 14px; padding: 0; border-top: 1px solid var(--border); }
+.si-files li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.si-file-name { flex: 1; min-width: 160px; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-file-state { font-size: 12.5px; color: var(--text2); }
+.si-file-state.ok { color: var(--brand-1); font-weight: 600; }
+.si-file-state.failed { color: var(--danger, #e45); font-weight: 600; }
+.si-file-go { font-size: 12.5px; color: var(--brand-1); text-decoration: none; font-weight: 600; white-space: nowrap; }
+.si-progress { font-size: 13.5px; color: var(--brand-1); font-weight: 600; }
+.si-result { font-size: 13.5px; line-height: 1.7; }
+.si-err { font-size: 13px; color: var(--danger, #e45); font-weight: 600; }
+.si-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.si-btn { padding: 9px 22px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; white-space: nowrap; }
+.si-btn:hover:not(:disabled) { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.si-btn:disabled { opacity: .45; cursor: not-allowed; }
+.si-btn.primary { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: 700; }
+.si-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--text2); }
+.si-hint-inline { font-size: 12px; color: var(--text2); }
+.si-preview { border: 1px solid var(--border); border-radius: var(--r-md); padding: 14px; max-height: 360px; overflow-y: auto; background: var(--btn-bg); margin: 6px 0 14px; }
+.si-preview pre { margin: 0; white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; color: var(--text1); font-family: inherit; }
+@media (max-width: 860px) {
+  .si-page { padding-left: var(--sp-4); padding-right: var(--sp-4); }
+  .si-input { max-width: none; }
+}
+</style>
