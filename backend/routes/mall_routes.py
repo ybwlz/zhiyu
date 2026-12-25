@@ -83,6 +83,11 @@ def _goods_from_db(cur):
             """SELECT id, name, `desc`, cost, type, value, icon, image, sku
                FROM mall_goods WHERE active=1 ORDER BY sort_order, id""")
         rows = cur.fetchall()
+        if not rows:
+            # 表里有商品但全被管理员下架：真空架，不回退内置目录
+            cur.execute("SELECT COUNT(*) AS c FROM mall_goods")
+            if (cur.fetchone() or {}).get('c'):
+                return []
     except Exception:
         return None
     if not rows:
@@ -99,7 +104,9 @@ def _goods_from_db(cur):
 
 
 def _catalog(cur):
-    return _goods_from_db(cur) or [dict(g, image=None) for g in CATALOG]
+    goods = _goods_from_db(cur)
+    # None=表不可用才回退内置目录；[]=管理员把商品全下架，真空架
+    return goods if goods is not None else [dict(g, image=None) for g in CATALOG]
 
 
 def _owned_skus(cur, user_id):

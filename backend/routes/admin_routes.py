@@ -422,15 +422,19 @@ def admin_comments(user):
             # 管理后台评论列表附带的笔记标题（resources 切读：标题在 resources）
             if use_resources():
                 cur.execute(f"""SELECT c.id, c.content, c.doc_id, CAST(c.created_at AS CHAR) created_at,
-                    u.username, u.nickname, r.title AS doc_title
+                    u.username, u.nickname, r.title AS doc_title,
+                    r.visibility AS doc_visibility,
+                    (r.id IS NULL OR r.deleted_at IS NOT NULL) AS doc_gone
                 FROM note_comments c
                 LEFT JOIN users u ON u.id=c.user_id
-                LEFT JOIN resources r ON r.id=c.doc_id AND r.deleted_at IS NULL
+                LEFT JOIN resources r ON r.id=c.doc_id
                 WHERE {where} ORDER BY c.id DESC LIMIT %s OFFSET %s""",
                             args + [size, (page - 1) * size])
             else:
                 cur.execute(f"""SELECT c.id, c.content, c.doc_id, CAST(c.created_at AS CHAR) created_at,
-                    u.username, u.nickname, d.title AS doc_title
+                    u.username, u.nickname, d.title AS doc_title,
+                    d.visibility AS doc_visibility,
+                    (d.id IS NULL OR d.trashed_at IS NOT NULL) AS doc_gone
                 FROM note_comments c
                 LEFT JOIN users u ON u.id=c.user_id
                 LEFT JOIN docs d ON d.id=c.doc_id
@@ -644,17 +648,20 @@ def admin_notice(user):
 @bp.route('/api/admin/digests', methods=['GET'])
 @require_perm('notes')
 def admin_digests(user):
-    """AI 每日摘要历史"""
+    """AI 每日摘要历史；q 按摘要内容/日期真过滤（服务端）"""
+    q = (request.args.get('q') or '').strip()
     page = max(1, int(request.args.get('page') or 1))
     size = min(50, max(10, int(request.args.get('size') or 20)))
+    where = "WHERE summary LIKE %s OR CAST(digest_date AS CHAR) LIKE %s" if q else ""
+    args = [f'%{q}%', f'%{q}%'] if q else []
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) c FROM daily_digests")
+            cur.execute(f"SELECT COUNT(*) c FROM daily_digests {where}", args)
             total = cur.fetchone()['c']
-            cur.execute("""SELECT id, CAST(digest_date AS CHAR) digest_date, summary, CAST(created_at AS CHAR) created_at
-                FROM daily_digests ORDER BY digest_date DESC LIMIT %s OFFSET %s""",
-                        (size, (page - 1) * size))
+            cur.execute(f"""SELECT id, CAST(digest_date AS CHAR) digest_date, summary, CAST(created_at AS CHAR) created_at
+                FROM daily_digests {where} ORDER BY digest_date DESC LIMIT %s OFFSET %s""",
+                        args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:
@@ -755,6 +762,23 @@ def admin_set_manager(user):
         conn.close()
 
 
+def _validate_beian(data):
+    """备案格式校验：留空=不展示可以填；填了就得像备案号/链接，
+    免得错字直接挂到官网页脚。返回错误文案或 None。"""
+    import re as _re
+    icp_no = str(data.get('icp_no') or '').strip()
+    gongan_no = str(data.get('gongan_no') or '').strip()
+    if icp_no and not _re.match(r'^[\u4e00-\u9fa5]ICP[备证]\d{6,}号(-\d+)?$', icp_no):
+        return 'ICP 备案号格式不对，应像「粤ICP备2025000000号」（省简称+ICP备+数字+号）'
+    if gongan_no and not _re.match(r'^[\u4e00-\u9fa5]公网安备\s?\d{10,}号$', gongan_no):
+        return '公安备案号格式不对，应像「粤公网安备 44030000000000号」'
+    for k, label in (('icp_link', 'ICP 链接'), ('gongan_link', '公安链接')):
+        v = str(data.get(k) or '').strip()
+        if v and not _re.match(r'^https?://[^\s]+$', v):
+            return label + '格式不对，要以 http:// 或 https:// 开头（留空用默认）'
+    return None
+
+
 @bp.route('/api/admin/site-config', methods=['GET', 'POST'])
 @require_role('admin')
 def admin_site_config(user):
@@ -767,6 +791,9 @@ def admin_site_config(user):
                 cfg = {r['k']: r['v'] for r in cur.fetchall()}
                 return jsonify(cfg)
             data = request.get_json(silent=True) or {}
+            err = _validate_beian(data)
+            if err:
+                return jsonify({'error': err}), 400
             keys = ['icp_no', 'icp_link', 'gongan_no', 'gongan_link']
             for k in keys:
                 v = str(data.get(k) or '').strip()[:255]
@@ -786,16 +813,152 @@ def admin_site_config(user):
 @bp.route('/api/admin/ai-logs', methods=['GET'])
 @require_perm('notes')
 def admin_ai_logs(user):
+    """AI 使用日志；q 按用户（用户名/昵称）/页面真过滤，页面可搜中文名（编辑器/阅读/广场）"""
+    q = (request.args.get('q') or '').strip()
     page = max(1, int(request.args.get('page') or 1))
     size = min(50, max(10, int(request.args.get('size') or 20)))
+    where, args = '', []
+    if q:
+        label_pages = [k for k, v in {'editor': '编辑器', 'note-reader': '笔记阅读',
+                       'docs-reader': '阅览室阅读', 'notes-square': '笔记广场',
+                       'other': '其他页面'}.items() if q in v]
+        conds = ["u.username LIKE %s", "u.nickname LIKE %s", "l.page LIKE %s"]
+        args = [f'%{q}%'] * 3
+        if label_pages:
+            conds.append("l.page IN (" + ','.join(['%s'] * len(label_pages)) + ")")
+            args += label_pages
+        where = "WHERE (" + " OR ".join(conds) + ")"
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) c FROM ai_chat_logs")
+            cur.execute(f"SELECT COUNT(*) c FROM ai_chat_logs l LEFT JOIN users u ON u.id=l.user_id {where}", args)
             total = cur.fetchone()['c']
-            cur.execute("""SELECT l.id, l.user_id, l.page, CAST(l.created_at AS CHAR) created_at, u.username, u.nickname
-                FROM ai_chat_logs l LEFT JOIN users u ON u.id=l.user_id
-                ORDER BY l.id DESC LIMIT %s OFFSET %s""", (size, (page - 1) * size))
+            cur.execute(f"""SELECT l.id, l.user_id, l.page, CAST(l.created_at AS CHAR) created_at, u.username, u.nickname
+                FROM ai_chat_logs l LEFT JOIN users u ON u.id=l.user_id {where}
+                ORDER BY l.id DESC LIMIT %s OFFSET %s""", args + [size, (page - 1) * size])
+            items = [dict(r) for r in cur.fetchall()]
+        return jsonify({'total': total, 'page': page, 'items': items})
+    finally:
+        conn.close()
+
+# ─────────────────── 合集管理（管理员隐藏违规合集） ───────────────────
+@bp.route('/api/admin/series', methods=['GET'])
+@require_perm('notes')
+def admin_series(user):
+    """全站合集列表（含一篇公开章节都没有的）；q 按标题/作者真过滤。"""
+    q = (request.args.get('q') or '').strip()
+    page = max(1, int(request.args.get('page') or 1))
+    size = min(50, max(10, int(request.args.get('size') or 20)))
+    where, args = '', []
+    if q:
+        where = "WHERE (s.title LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)"
+        args = [f'%{q}%'] * 3
+    if use_resources():
+        pub = ("(SELECT COUNT(*) FROM note_series_items si JOIN resources r ON r.id=si.doc_id "
+               "WHERE si.series_id=s.id AND r.visibility='public' AND r.deleted_at IS NULL)")
+        tot = ("(SELECT COUNT(*) FROM note_series_items si JOIN resources r ON r.id=si.doc_id "
+               "WHERE si.series_id=s.id AND r.deleted_at IS NULL)")
+    else:
+        pub = ("(SELECT COUNT(*) FROM note_series_items si JOIN docs d ON d.id=si.doc_id "
+               "WHERE si.series_id=s.id AND d.visibility='public' AND d.trashed_at IS NULL)")
+        tot = ("(SELECT COUNT(*) FROM note_series_items si JOIN docs d ON d.id=si.doc_id "
+               "WHERE si.series_id=s.id AND d.trashed_at IS NULL)")
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT COUNT(*) c FROM note_series s LEFT JOIN users u ON u.id=s.user_id {where}", args)
+            total = cur.fetchone()['c']
+            cur.execute(f"""SELECT s.id, s.title, s.user_id, COALESCE(s.hidden,0) AS hidden,
+                    CAST(s.created_at AS CHAR) created_at, u.username, u.nickname,
+                    {tot} AS chapter_count, {pub} AS public_count
+                FROM note_series s LEFT JOIN users u ON u.id=s.user_id {where}
+                ORDER BY s.id DESC LIMIT %s OFFSET %s""", args + [size, (page - 1) * size])
+            items = [dict(r) for r in cur.fetchall()]
+        return jsonify({'total': total, 'page': page, 'items': items})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/admin/series/<int:sid>/hide', methods=['POST'])
+@require_perm('notes')
+def admin_series_hide(user, sid):
+    """隐藏/恢复合集：隐藏后广场列表不出现、非作者详情 404，章节笔记本身不动。"""
+    hidden = 1 if (request.get_json(silent=True) or {}).get('hidden') else 0
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM note_series WHERE id=%s", (sid,))
+            if not cur.fetchone():
+                return jsonify({'error': '合集不存在'}), 404
+            cur.execute("UPDATE note_series SET hidden=%s WHERE id=%s", (hidden, sid))
+        conn.commit()
+        log_admin(conn, user['id'], 'hide_series' if hidden else 'unhide_series', 'series', sid)
+        conn.commit()
+        return jsonify({'ok': True, 'hidden': bool(hidden)})
+    finally:
+        conn.close()
+
+
+# ─────────────────── 商城管理（商品上下架 + 订单只读） ───────────────────
+@bp.route('/api/admin/mall/goods', methods=['GET'])
+@require_perm('coins')
+def admin_mall_goods(user):
+    """全部商品（含已下架）+ 累计订单数。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT g.id, g.name, g.`desc`, g.cost, g.type, g.sku, g.active, g.sort_order,
+                    (SELECT COUNT(*) FROM mall_orders o WHERE o.goods_id=g.id) AS order_count
+                FROM mall_goods g ORDER BY g.sort_order, g.id""")
+            items = [dict(r) for r in cur.fetchall()]
+        return jsonify({'total': len(items), 'items': items})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/admin/mall/goods/<int:gid>/active', methods=['POST'])
+@require_perm('coins')
+def admin_mall_goods_active(user, gid):
+    """商品上架/下架：下架后商城不再展示，已买用户的不受影响。"""
+    active = 1 if (request.get_json(silent=True) or {}).get('active') else 0
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM mall_goods WHERE id=%s", (gid,))
+            if not cur.fetchone():
+                return jsonify({'error': '商品不存在'}), 404
+            cur.execute("UPDATE mall_goods SET active=%s WHERE id=%s", (active, gid))
+        conn.commit()
+        log_admin(conn, user['id'], 'mall_goods_active' if active else 'mall_goods_off', 'mall_goods', gid)
+        conn.commit()
+        return jsonify({'ok': True, 'active': bool(active)})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/admin/mall/orders', methods=['GET'])
+@require_perm('coins')
+def admin_mall_orders(user):
+    """订单只读列表；q 按商品名/用户名/昵称真过滤。"""
+    q = (request.args.get('q') or '').strip()
+    page = max(1, int(request.args.get('page') or 1))
+    size = min(50, max(10, int(request.args.get('size') or 20)))
+    where, args = '', []
+    if q:
+        where = "WHERE (g.name LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)"
+        args = [f'%{q}%'] * 3
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(f"""SELECT COUNT(*) c FROM mall_orders o
+                LEFT JOIN users u ON u.id=o.user_id LEFT JOIN mall_goods g ON g.id=o.goods_id {where}""", args)
+            total = cur.fetchone()['c']
+            cur.execute(f"""SELECT o.id, o.user_id, o.goods_id, o.cost,
+                    CAST(o.created_at AS CHAR) created_at,
+                    u.username, u.nickname, g.name AS goods_name
+                FROM mall_orders o
+                LEFT JOIN users u ON u.id=o.user_id LEFT JOIN mall_goods g ON g.id=o.goods_id
+                {where} ORDER BY o.id DESC LIMIT %s OFFSET %s""", args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:

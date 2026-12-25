@@ -208,11 +208,15 @@
 
       <!-- ── AI 每日摘要 ── -->
       <section v-else-if="mod === 'digests'">
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="dgQuery" class="ap-input" placeholder="搜索摘要内容或日期" @keyup.enter="runLoad('AI 摘要', () => loadDigests(1))" /><button v-if="dgQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('digests')">✕</button></span>
+          <button class="ap-btn" @click="runLoad('AI 摘要', () => loadDigests(1))">搜索</button>
+        </div>
         <div v-for="dg in digestList" :key="dg.id" class="digest-card">
           <div class="digest-head"><b><AppIcon name="calendar" /> {{ dg.digest_date }}</b><span class="ap-meta">{{ dg.created_at }}</span></div>
           <p class="digest-body">{{ dg.summary }}</p>
         </div>
-        <div v-if="!loading && !loadError && !digestList.length" class="empty-tip">暂无每日摘要</div>
+        <div v-if="!loading && !loadError && !digestList.length" class="empty-tip">{{ dgQuery ? '没有符合条件的摘要，换个关键词试试。' : '暂无每日摘要' }}</div>
         <div class="page-bar" v-if="digestTotal > 20">
           <button class="ap-btn sm" :disabled="dgPage <= 1" @click="loadDigests(dgPage - 1)">上一页</button>
           <span>{{ dgPage }} / {{ Math.ceil(digestTotal / 20) }} · 共 {{ digestTotal }} 条</span>
@@ -240,7 +244,11 @@
               <td data-label="ID">{{ c.id }}</td>
               <td data-label="评论内容" class="ellipsis">{{ c.content }}</td>
               <td data-label="用户">{{ c.nickname || c.username || '—' }}</td>
-              <td data-label="所属笔记" class="ellipsis">{{ c.doc_title || '—' }}</td>
+              <td data-label="所属笔记" class="ellipsis">
+                <span v-if="c.doc_gone" class="ap-meta">{{ c.doc_title || '—' }}（笔记已删除）</span>
+                <router-link v-else-if="c.doc_visibility === 'public'" class="ap-link" :to="'/zhiyu/notes/' + c.doc_id">{{ c.doc_title || '—' }}</router-link>
+                <button v-else type="button" class="ap-link-btn" @click="previewDoc({ id: c.doc_id, title: c.doc_title })">{{ c.doc_title || '—' }}<span class="role-tag user">私密笔记</span></button>
+              </td>
               <td data-label="时间">{{ c.created_at }}</td>
               <td class="ops"><button class="ap-btn sm danger" :disabled="opsBusy.has('c' + c.id)" @click="delComment(c)">删除</button></td>
             </tr>
@@ -430,16 +438,21 @@
               <span v-if="!beian.icp_no && !beian.gongan_no" class="beian-preview-hint">填上面任意一项后，这里显示页脚实际效果</span>
             </div>
           </div>
+          <div v-if="beianError" class="beian-error" role="alert">{{ beianError }}</div>
           <button class="ap-btn" :disabled="savingBeian" @click="saveBeian">{{ savingBeian ? '保存中…' : '保存备案信息' }}</button>
         </div>
       </section>
 
       <!-- ── AI 日志 ── -->
       <section v-else-if="mod === 'ailogs'">
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="aiQuery" class="ap-input" placeholder="搜索用户或页面（如编辑器）" @keyup.enter="runLoad('AI 日志', () => loadAiLogs(1))" /><button v-if="aiQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('ailogs')">✕</button></span>
+          <button class="ap-btn" @click="runLoad('AI 日志', () => loadAiLogs(1))">搜索</button>
+        </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户</th><th>页面</th><th>时间</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadError && !aiLogs.length"><td colspan="4" class="empty-tip">暂无 AI 使用记录</td></tr>
+            <tr v-if="!loading && !loadError && !aiLogs.length"><td colspan="4" class="empty-tip">{{ aiQuery ? '没有符合条件的 AI 记录，换个关键词试试。' : '暂无 AI 使用记录' }}</td></tr>
             <tr v-for="l in aiLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
               <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
@@ -452,6 +465,76 @@
           <button class="ap-btn sm" :disabled="aiPage <= 1" @click="loadAiLogs(aiPage - 1)">上一页</button>
           <span>{{ aiPage }} / {{ Math.ceil(aiLogTotal / 20) }} · 共 {{ aiLogTotal }} 条</span>
           <button class="ap-btn sm" :disabled="aiPage >= Math.ceil(aiLogTotal / 20)" @click="loadAiLogs(aiPage + 1)">下一页</button>
+        </div>
+      </section>
+
+      <!-- ── 合集管理 ── -->
+      <section v-else-if="mod === 'series'">
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="srQuery" class="ap-input" placeholder="搜索合集标题或作者" @keyup.enter="runLoad('合集管理', () => loadSeries(1))" /><button v-if="srQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('series')">✕</button></span>
+          <button class="ap-btn" @click="runLoad('合集管理', () => loadSeries(1))">搜索</button>
+        </div>
+        <div class="ap-table-wrap"><table class="ap-table">
+          <thead><tr><th>ID</th><th>合集</th><th>作者</th><th>章节</th><th>状态</th><th>创建时间</th><th class="ops-col">操作</th></tr></thead>
+          <tbody>
+            <tr v-for="sr in seriesList" :key="sr.id">
+              <td data-label="ID">{{ sr.id }}</td>
+              <td data-label="合集" class="ellipsis">{{ sr.title }}</td>
+              <td data-label="作者">{{ sr.nickname || sr.username || '—' }}</td>
+              <td data-label="章节">{{ sr.public_count }} 公开 / {{ sr.chapter_count }} 共</td>
+              <td data-label="状态"><span class="role-tag" :class="sr.hidden ? 'admin' : 'moderator'">{{ sr.hidden ? '已隐藏' : '展示中' }}</span></td>
+              <td data-label="创建时间">{{ sr.created_at }}</td>
+              <td class="ops"><button class="ap-btn sm" :class="sr.hidden ? '' : 'danger'" :disabled="opsBusy.has('sr' + sr.id)" @click="hideSeries(sr)">{{ sr.hidden ? '恢复展示' : '隐藏' }}</button></td>
+            </tr>
+            <tr v-if="!loading && !loadError && !seriesList.length"><td colspan="7" class="empty-tip">{{ srQuery ? '没有符合条件的合集，换个关键词试试。' : '暂无合集。' }}</td></tr>
+          </tbody>
+        </table></div>
+        <div class="page-bar" v-if="seriesTotal > 20">
+          <button class="ap-btn sm" :disabled="srPage <= 1" @click="loadSeries(srPage - 1)">上一页</button>
+          <span>{{ srPage }} / {{ Math.ceil(seriesTotal / 20) }} · 共 {{ seriesTotal }} 条</span>
+          <button class="ap-btn sm" :disabled="srPage >= Math.ceil(seriesTotal / 20)" @click="loadSeries(srPage + 1)">下一页</button>
+        </div>
+      </section>
+
+      <!-- ── 商城管理 ── -->
+      <section v-else-if="mod === 'mall'">
+        <h3 class="ap-h3">商品（下架后商城不再展示，已买用户的不受影响）</h3>
+        <div class="ap-table-wrap"><table class="ap-table">
+          <thead><tr><th>ID</th><th>商品</th><th>价格</th><th>累计订单</th><th>状态</th><th class="ops-col">操作</th></tr></thead>
+          <tbody>
+            <tr v-for="g in goodsList" :key="g.id">
+              <td data-label="ID">{{ g.id }}</td>
+              <td data-label="商品" class="ellipsis">{{ g.name }}<span class="ap-meta" style="margin-left:8px">{{ g.desc }}</span></td>
+              <td data-label="价格">{{ g.cost }} 币</td>
+              <td data-label="累计订单">{{ g.order_count }}</td>
+              <td data-label="状态"><span class="role-tag" :class="g.active ? 'moderator' : 'user'">{{ g.active ? '上架中' : '已下架' }}</span></td>
+              <td class="ops"><button class="ap-btn sm" :class="g.active ? 'danger' : ''" :disabled="opsBusy.has('g' + g.id)" @click="toggleGoods(g)">{{ g.active ? '下架' : '上架' }}</button></td>
+            </tr>
+            <tr v-if="!loading && !loadError && !goodsList.length"><td colspan="6" class="empty-tip">暂无商品。</td></tr>
+          </tbody>
+        </table></div>
+        <h3 class="ap-h3">订单（只读）</h3>
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="ordQuery" class="ap-input" placeholder="搜索商品名或用户" @keyup.enter="runLoad('商城订单', () => loadOrders(1))" /><button v-if="ordQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('orders')">✕</button></span>
+          <button class="ap-btn" @click="runLoad('商城订单', () => loadOrders(1))">搜索</button>
+        </div>
+        <div class="ap-table-wrap"><table class="ap-table">
+          <thead><tr><th>订单</th><th>商品</th><th>用户</th><th>花费</th><th>时间</th></tr></thead>
+          <tbody>
+            <tr v-for="o in orderList" :key="o.id">
+              <td data-label="订单">#{{ o.id }}</td>
+              <td data-label="商品" class="ellipsis">{{ o.goods_name || '（商品已不存在）' }}</td>
+              <td data-label="用户">{{ o.nickname || o.username || o.user_id }}</td>
+              <td data-label="花费">{{ o.cost }} 币</td>
+              <td data-label="时间">{{ o.created_at }}</td>
+            </tr>
+            <tr v-if="!loading && !loadError && !orderList.length"><td colspan="5" class="empty-tip">{{ ordQuery ? '没有符合条件的订单，换个关键词试试。' : '暂无订单。' }}</td></tr>
+          </tbody>
+        </table></div>
+        <div class="page-bar" v-if="orderTotal > 20">
+          <button class="ap-btn sm" :disabled="ordPage <= 1" @click="loadOrders(ordPage - 1)">上一页</button>
+          <span>{{ ordPage }} / {{ Math.ceil(orderTotal / 20) }} · 共 {{ orderTotal }} 条</span>
+          <button class="ap-btn sm" :disabled="ordPage >= Math.ceil(orderTotal / 20)" @click="loadOrders(ordPage + 1)">下一页</button>
         </div>
       </section>
 
@@ -617,6 +700,8 @@ const menus = [
   { id: 'notices', icon: 'megaphone', label: '通知', perm: 'notices' },
   { id: 'digests', icon: 'calendar', label: 'AI 摘要', perm: 'notes' },
   { id: 'ailogs', icon: 'bot', label: 'AI 日志', perm: 'notes' },
+  { id: 'series', icon: 'book-open', label: '合集管理', perm: 'notes' },
+  { id: 'mall', icon: 'bag', label: '商城管理', perm: 'coins' },
   { id: 'beian', icon: 'doc', label: '备案管理', perm: '__admin__' },
   { id: 'admins', icon: 'shield', label: '管理员', perm: 'admins' },
 ]
@@ -632,6 +717,8 @@ const moduleDescs = {
   notices: '给全站或指定用户（可多选）发系统通知，下方是历史记录。',
   digests: '每日自动生成的站内摘要历史。',
   ailogs: 'AI 使用记录，按时间倒序。',
+  series: '全站合集，违规的可隐藏（广场不再展示，章节笔记不动）。',
+  mall: '商品上下架与订单记录，下架不影响已买用户。',
   beian: '填写备案信息，保存后官网页脚自动展示。',
   admins: '辅助管理员的权限调整与取消（在用户管理里新增）。',
 }
@@ -656,13 +743,18 @@ function clearSearch(which) {
   else if (which === 'docs') { dQuery.value = ''; loadDocs(1) }
   else if (which === 'comments') { cQuery.value = ''; loadComments(1) }
   else if (which === 'pick') { pickQ.value = ''; loadPickUsers(1) }
+  else if (which === 'digests') { dgQuery.value = ''; loadDigests(1) }
+  else if (which === 'ailogs') { aiQuery.value = ''; loadAiLogs(1) }
+  else if (which === 'series') { srQuery.value = ''; loadSeries(1) }
+  else if (which === 'orders') { ordQuery.value = ''; loadOrders(1) }
 }
 function loadModule(m) {
   if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); const jobs = []; if (canSee('users')) jobs.push(loadUsers(1)); if (canSee('docs')) jobs.push(loadDocs(1)); await Promise.all(jobs) }); return }
   const map = { users: () => loadUsers(uPage.value), docs: () => loadDocs(dPage.value), audits: () => loadAudits(aPage.value),
     comments: () => loadComments(cPage.value), coins: () => loadCoins(coinPage.value), codes: () => loadCodes(codePage.value),
     notices: () => loadNoticeHistory(noticePage.value), digests: () => loadDigests(dgPage.value), ailogs: () => loadAiLogs(aiPage.value),
-    beian: () => loadBeian(), admins: () => loadManagers() }
+    beian: () => loadBeian(), admins: () => loadManagers(),
+    series: () => loadSeries(srPage.value), mall: () => loadMall() }
   if (map[m]) runLoad(currentMenu.value?.label || '本页', map[m])
 }
 // 侧边栏按角色/权限过滤：admin 全显示；moderator 只显示勾选权限的模块（备案管理仅 admin）
@@ -1318,12 +1410,13 @@ async function removeManager(m) {
 }
 
 // ── AI 每日摘要 ──
+const dgQuery = ref('')
 const digestList = ref([])
 const digestTotal = ref(0)
 const dgPage = ref(1)
 async function loadDigests(page) {
   dgPage.value = page || 1
-    const r = (await api.get('/admin/digests', { params: { page: dgPage.value, size: 20 } })).data
+    const r = (await api.get('/admin/digests', { params: { q: dgQuery.value, page: dgPage.value, size: 20 } })).data
     if (await clampPage(dgPage.value, r.items || [], r.total || 0, loadDigests)) return
     digestList.value = r.items || []
     digestTotal.value = r.total || 0
@@ -1342,25 +1435,86 @@ async function loadBeian() {
   Object.assign(beian.value, (await api.get('/admin/site-config')).data)
 }
 const savingBeian = ref(false)
+const beianError = ref('')
+// 保存前先校验格式：填错直接明说并留在本页，输入原样保留，不让错字挂上官网页脚
+function validateBeian() {
+  const b = beian.value
+  if (b.icp_no.trim() && !/^[\u4e00-\u9fa5]ICP[备证]\d{6,}号(-\d+)?$/.test(b.icp_no.trim()))
+    return 'ICP 备案号格式不对，应像「粤ICP备2025000000号」（省简称+ICP备+数字+号），改好再保存。'
+  if (b.gongan_no.trim() && !/^[\u4e00-\u9fa5]公网安备\s?\d{10,}号$/.test(b.gongan_no.trim()))
+    return '公安备案号格式不对，应像「粤公网安备 44030000000000号」，改好再保存。'
+  for (const [v, label] of [[b.icp_link, 'ICP 链接'], [b.gongan_link, '公安链接']]) {
+    if (v.trim() && !/^https?:\/\/\S+$/.test(v.trim()))
+      return label + '格式不对，要以 http:// 或 https:// 开头（留空用默认），改好再保存。'
+  }
+  return ''
+}
 async function saveBeian() {
   if (savingBeian.value) return
+  beianError.value = validateBeian()
+  if (beianError.value) return
   savingBeian.value = true
   try {
     await api.post('/admin/site-config', beian.value)
     toast('备案信息已保存，主页页脚将展示')
-  } catch (e) { toast(e.response?.data?.error || '保存失败', 'err') } finally { savingBeian.value = false }
+  } catch (e) {
+    beianError.value = (e.response?.data?.error || '保存失败') + '，你填的内容还在，改好再保存。'
+  } finally { savingBeian.value = false }
 }
 
 // ── AI 日志 ──
+const aiQuery = ref('')
 const aiLogs = ref([])
 const aiLogTotal = ref(0)
 const aiPage = ref(1)
 async function loadAiLogs(page) {
   aiPage.value = page || 1
-    const r = (await api.get('/admin/ai-logs', { params: { page: aiPage.value, size: 20 } })).data
+    const r = (await api.get('/admin/ai-logs', { params: { q: aiQuery.value, page: aiPage.value, size: 20 } })).data
     if (await clampPage(aiPage.value, r.items || [], r.total || 0, loadAiLogs)) return
     aiLogs.value = r.items || []
     aiLogTotal.value = r.total || 0
+}
+
+// ── 合集管理 ──
+const srQuery = ref('')
+const seriesList = ref([])
+const seriesTotal = ref(0)
+const srPage = ref(1)
+async function loadSeries(page) {
+  srPage.value = page || 1
+    const r = (await api.get('/admin/series', { params: { q: srQuery.value, page: srPage.value, size: 20 } })).data
+    if (await clampPage(srPage.value, r.items || [], r.total || 0, loadSeries)) return
+    seriesList.value = r.items || []
+    seriesTotal.value = r.total || 0
+}
+async function hideSeries(sr) {
+  const toHidden = !sr.hidden
+  if (!(await askConfirm({ title: toHidden ? '隐藏合集' : '恢复展示', msg: toHidden ? `确认隐藏合集「${sr.title}」？广场将不再展示，章节笔记本身不动。` : `确认恢复展示合集「${sr.title}」？`, danger: toHidden }))) return
+  await withOpsBusy('sr' + sr.id, async () => { try { await api.post(`/admin/series/${sr.id}/hide`, { hidden: toHidden }); toast(toHidden ? '已隐藏合集' : '已恢复展示'); loadSeries(srPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
+}
+
+// ── 商城管理 ──
+const goodsList = ref([])
+const ordQuery = ref('')
+const orderList = ref([])
+const orderTotal = ref(0)
+const ordPage = ref(1)
+async function loadMall() {
+  const r = (await api.get('/admin/mall/goods')).data
+  goodsList.value = r.items || []
+  await loadOrders(ordPage.value)
+}
+async function loadOrders(page) {
+  ordPage.value = page || 1
+    const r = (await api.get('/admin/mall/orders', { params: { q: ordQuery.value, page: ordPage.value, size: 20 } })).data
+    if (await clampPage(ordPage.value, r.items || [], r.total || 0, loadOrders)) return
+    orderList.value = r.items || []
+    orderTotal.value = r.total || 0
+}
+async function toggleGoods(g) {
+  const toActive = !g.active
+  if (!(await askConfirm({ title: toActive ? '上架商品' : '下架商品', msg: toActive ? `确认上架「${g.name}」？商城将重新展示。` : `确认下架「${g.name}」？商城将不再展示，已买用户的不受影响。`, danger: !toActive }))) return
+  await withOpsBusy('g' + g.id, async () => { try { await api.post(`/admin/mall/goods/${g.id}/active`, { active: toActive }); toast(toActive ? '已上架' : '已下架'); loadMall() } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
 }
 
 onMounted(async () => {
@@ -1682,4 +1836,12 @@ button.code-chip { font: inherit; }
   /* 批量栏在手机端贴紧内容 */
   .batch-bar { padding: var(--sp-2) 10px; gap: 6px; }
 }
+
+.ap-link { color: var(--brand-1); text-decoration: underline; text-underline-offset: 3px; }
+.ap-link:hover { text-decoration: underline; }
+.ap-link-btn { background: none; border: none; padding: 0; font: inherit; color: var(--brand-1); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
+.ap-link-btn:hover { text-decoration: underline; }
+.beian-error { color: color-mix(in srgb, #e5484d 80%, var(--text1)); font-size: 13px; margin: 4px 0 10px; }
+.ap-h3 { font-size: 15px; margin: 18px 0 10px; color: var(--text1); }
+.ap-h3:first-child { margin-top: 0; }
 </style>

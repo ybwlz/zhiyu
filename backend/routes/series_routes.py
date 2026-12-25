@@ -206,6 +206,7 @@ def _series_data(r, chapter_count=None, public_count=None,
         'chapter_types': [x for x in (r.get('chapter_types') or '').split('\n')
                           if x],
         'chapter_type_counts': r.get('chapter_type_counts') or {},
+        'hidden': bool(r.get('hidden')),
     }
     if public_count is not None:
         data['public_count'] = public_count
@@ -219,7 +220,7 @@ def _series_data(r, chapter_count=None, public_count=None,
 
 def _fetch_series(cur, series_id):
     cur.execute(
-        "SELECT s.id, s.user_id, s.title, s.cover, s.description, "
+        "SELECT s.id, s.user_id, s.title, s.cover, s.description, COALESCE(s.hidden,0) AS hidden, "
         "s.source_folder_id, f.name AS source_folder_name, "
         "CAST(s.created_at AS CHAR) AS created_at, "
         "CAST(s.updated_at AS CHAR) AS updated_at, "
@@ -405,7 +406,7 @@ def list_series():
         try:
             with conn.cursor() as cur:
                 pub = _public_count_sql()
-                where = pub + " > 0"
+                where = pub + " > 0 AND COALESCE(s.hidden, 0) = 0"
                 params = []
                 if type_filter:
                     where += " AND " + _type_exists_sql()
@@ -427,7 +428,7 @@ def list_series():
                 total = cur.fetchone()['c']
                 latest = _latest_updated_sql(public_only=True)
                 cur.execute(
-                    "SELECT s.id, s.user_id, s.title, s.cover, s.description, "
+                    "SELECT s.id, s.user_id, s.title, s.cover, s.description, COALESCE(s.hidden,0) AS hidden, "
                     "CAST(s.created_at AS CHAR) AS created_at, "
                     "CAST(s.updated_at AS CHAR) AS updated_at, "
                     "CAST(" + latest + " AS CHAR) AS latest_updated_at, " +
@@ -471,7 +472,7 @@ def my_series():
         try:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT s.id, s.user_id, s.title, s.cover, s.description, "
+                    "SELECT s.id, s.user_id, s.title, s.cover, s.description, COALESCE(s.hidden,0) AS hidden, "
                     "s.source_folder_id, f.name AS source_folder_name, "
                     "CAST(s.created_at AS CHAR) AS created_at, "
                     "CAST(s.updated_at AS CHAR) AS updated_at, "
@@ -520,6 +521,9 @@ def get_series(series_id):
                     return _err('not_found', '系列不存在', 404)
                 data = _detail(cur, row, user)
                 is_owner = user and user['id'] == row['user_id']
+                if not is_owner and row.get('hidden'):
+                    # 管理员已隐藏：对非作者当不存在，不泄露
+                    return _err('not_found', '系列不存在', 404)
                 if not is_owner and data['chapter_count'] == 0:
                     # 一篇公开章节都没有：对游客当不存在，不泄露
                     return _err('not_found', '系列不存在', 404)
@@ -903,7 +907,7 @@ def search_series(cur, query, scope='mixed', user=None, type_filter='',
     latest = _latest_updated_sql(public_only=(scope == 'public'))
     score_parts, score_params = _series_score(terms)
     cur.execute(
-        "SELECT s.id, s.user_id, s.title, s.cover, s.description, "
+        "SELECT s.id, s.user_id, s.title, s.cover, s.description, COALESCE(s.hidden,0) AS hidden, "
         "CAST(s.created_at AS CHAR) AS created_at, "
         "CAST(s.updated_at AS CHAR) AS updated_at, "
         "CAST(" + latest + " AS CHAR) AS latest_updated_at, " +

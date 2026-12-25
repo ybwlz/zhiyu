@@ -1059,6 +1059,12 @@ def init_db():
             cur.execute("CREATE INDEX idx_series_source_folder ON note_series (source_folder_id)")
         except Exception:
             pass
+        # 管理员隐藏合集（2026-12-26 后台第六刀）：hidden=1 广场不展示、
+        # 非作者详情 404，章节笔记不动；加列幂等包 try，迁移同步一份。
+        try:
+            cur.execute("ALTER TABLE note_series ADD COLUMN hidden TINYINT NOT NULL DEFAULT 0")
+        except Exception:
+            pass
         cur.execute("""CREATE TABLE IF NOT EXISTS note_series_items (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             series_id BIGINT NOT NULL,
