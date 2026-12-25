@@ -119,8 +119,9 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import toast from '@/utils/toast.js'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -265,7 +266,7 @@ async function submitComment() {
     await loadDetail(detail.value.id)
     await load()
   } catch (e) {
-    ElMessage.error(e.response?.data?.error || '评论失败')
+    toast.error(e.response?.data?.error || '评论失败')
   }
 }
 
@@ -294,13 +295,13 @@ async function submitPost() {
   sending.value = true
   try {
     await api.post('/topics', form.value)
-    ElMessage.success('已发布')
+    toast.success('已发布')
     composeOpen.value = false
     form.value = { title: '', content: '', tag: '' }
     await load()
     await loadStats()
   } catch (e) {
-    ElMessage.error(e.response?.data?.error || '发布失败')
+    toast.error(e.response?.data?.error || '发布失败')
   } finally {
     sending.value = false
   }

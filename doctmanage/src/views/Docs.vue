@@ -8,10 +8,11 @@
      没读过的书显示「上次读到这里 · 最近更新时间」。 -->
 <script setup>
 import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
+import toast from '@/utils/toast.js'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
-import { ElMessage } from 'element-plus'
+
 import AppIcon from '@/design/AppIcon.vue'
 import BookCover from '@/components/BookCover.vue'
 
@@ -218,7 +219,7 @@ const openDoc = (doc) => {
 const removeFromRoom = async (doc) => {
   try { await api.delete('/reading-list/' + doc.id) } catch (e) { /* 忽略 */ }
   roomList.value = roomList.value.filter(d => d.id !== doc.id)
-  ElMessage.success('已移出阅览室')
+  toast.success('已移出阅览室')
 }
 // 手动标记读完 / 移出读完（P0-9 补齐）：走已有云端进度接口 POST /reading-progress，
 // 100% = 读完、0% = 移出读完；98% 阈值只作自动判定的默认。写完同步本地字段，立刻重算分区。
@@ -236,7 +237,7 @@ const toggleFinished = async (doc, mark) => {
     })
   } catch (e) {
     marking.value[doc.id] = false
-    ElMessage.error(e.response?.data?.error || '标记失败')
+    toast.error(e.response?.data?.error || '标记失败')
     return
   }
   doc.progress_pct = pct
@@ -248,14 +249,14 @@ const toggleFinished = async (doc, mark) => {
     }))
   } catch (e) { /* 忽略 */ }
   marking.value[doc.id] = false
-  ElMessage.success(mark ? '已标记读完' : '已移出读完')
+  toast.success(mark ? '已标记读完' : '已移出读完')
 }
 const addToRoom = async (doc) => {
   try {
     await api.post('/reading-list', { doc_id: doc.id, source: 'study' })
     await loadRoom()
-    ElMessage.success('已加入阅览室')
-  } catch (e) { ElMessage.error(e.response?.data?.error || '加入失败') }
+    toast.success('已加入阅览室')
+  } catch (e) { toast.error(e.response?.data?.error || '加入失败') }
 }
 const isInRoom = (doc) => roomList.value.some(d => d.id === doc.id)
 
@@ -325,9 +326,9 @@ const batchAdd = async () => {
   batchAdding.value = false
   selectedAdd.value = []
   await loadRoom()
-  if (ok === ids.length) ElMessage.success(`已加入 ${ok} 本`)
-  else if (ok > 0) ElMessage.warning(`已加入 ${ok} 本，${ids.length - ok} 本失败`)
-  else ElMessage.error('加入失败')
+  if (ok === ids.length) toast.success(`已加入 ${ok} 本`)
+  else if (ok > 0) toast.warning(`已加入 ${ok} 本，${ids.length - ok} 本失败`)
+  else toast.error('加入失败')
 }
 
 // 全局 AI 助手「打开笔记」→ 在阅览室就地打开（去全屏阅读器）；不在阅览室才跳广场
@@ -338,7 +339,7 @@ const onAiOpenNote = (e) => {
   const doc = roomList.value.find(d => d.id === id) || (pubId ? roomList.value.find(d => d.public_id === pubId) : null)
   if (doc) {
     openDoc(doc)
-    ElMessage.success('已打开《' + (doc.title || '') + '》')
+    toast.success('已打开《' + (doc.title || '') + '》')
   } else {
     router.push('/zhiyu/notes/' + (pubId || id))
   }

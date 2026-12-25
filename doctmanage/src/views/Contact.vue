@@ -40,7 +40,7 @@
         </div>
       </form>
 
-      <div v-if="toast" class="toast">{{ toast }}</div>
+      <div v-if="hintText" class="toast">{{ hintText }}</div>
 
       <div v-if="submitted" class="submit-done st-card reveal">
         <h3 class="done-title"><AppIcon name="check" />反馈已生成</h3>
@@ -79,7 +79,8 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import toast from '@/utils/toast.js'
+
 import { kbConfig } from '@/constants/homeConfig.js'
 import '@/design/site.css'
 import { useSiteReveal } from '@/design/siteReveal.js'
@@ -93,7 +94,7 @@ const email = kbConfig.contact?.email || '505340458@qq.com'
 const topics = ['Bug 反馈', '功能建议', '产品使用问题', '商务 / 合作', '其他']
 
 const form = ref({ topic: '', email: '', message: '' })
-const toast = ref('')
+const hintText = ref('')  // 页内提示条（与全局 toast 工具同名会撞，改名）
 const submitted = ref(null)
 const ready = computed(() => form.value.topic && form.value.email && form.value.message)
 
@@ -114,22 +115,22 @@ const submit = () => {
     time: new Date().toLocaleString('zh-CN', { hour12: false }),
   }
   window.location.href = href
-  toast.value = '已尝试打开邮件客户端；若未弹出，请直接发送至 ' + email
-  ElMessage.success('已生成邮件，请在邮件客户端中确认发送')
+  hintText.value = '已尝试打开邮件客户端；若未弹出，请直接发送至 ' + email
+  toast.success('已生成邮件，请在邮件客户端中确认发送')
 }
 
 const resetForm = () => {
   form.value = { topic: '', email: '', message: '' }
   submitted.value = null
-  toast.value = ''
+  hintText.value = ''
 }
 
 const copyEmail = async () => {
   try {
     await navigator.clipboard.writeText(email)
-    ElMessage.success('邮箱已复制')
+    toast.success('邮箱已复制')
   } catch {
-    toast.value = email
+    hintText.value = email
   }
 }
 </script>

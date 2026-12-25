@@ -84,7 +84,8 @@
 
 <script setup>
 import {ref, watch, computed} from 'vue';
-import {ElMessage} from "element-plus";
+import toast from '@/utils/toast.js'
+
 import {useFileListStore} from "@/stores/fileList.js";
 import {storeToRefs} from "pinia";
 import api from "@/utils/api.js";
@@ -258,7 +259,7 @@ const beforeUpload = (file) => {
 
   // 校验文件扩展名是否为 .md
   if (fileExtension !== 'md') {
-    ElMessage.error('只能上传 .md 文件');
+    toast.error('只能上传 .md 文件');
   } else {
     fileList.value = [file];
     form.value.file = file;
@@ -269,7 +270,7 @@ const beforeUpload = (file) => {
       markdownContent.value = e.target.result;
     };
     reader.onerror = () => {
-      ElMessage.error('文件读取失败');
+      toast.error('文件读取失败');
     };
     reader.readAsText(file.raw);
   }
@@ -277,7 +278,7 @@ const beforeUpload = (file) => {
 
 // 处理文件列表超过限制
 const handleExceed = () => {
-  ElMessage.error('只能上传一个文件');
+  toast.error('只能上传一个文件');
 };
 
 // const getData = () => {
@@ -328,7 +329,7 @@ const submitForm = () => {
           .then(res => {
             fileListStore.fetchDocs()
 
-            ElMessage.success('上传成功')
+            toast.success('上传成功')
             form.value.file = null
             form.value.title = ''
             markdownContent.value = '' // 清空预览内容
@@ -338,7 +339,7 @@ const submitForm = () => {
           })
           .catch(err => {
             // 显示更详细的错误信息
-            ElMessage.error('上传失败')
+            toast.error('上传失败')
           })
           .finally(() => {
             uploadLoading.value = false

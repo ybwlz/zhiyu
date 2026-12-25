@@ -26,7 +26,8 @@
 
 <script setup>
 import { ref, onMounted } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import toast from '@/utils/toast.js'
+import { ElMessageBox } from 'element-plus'
 import {Delete} from "@element-plus/icons-vue";
 import {useFileListStore} from "@/stores/fileList.js";
 import {storeToRefs} from "pinia";
@@ -46,7 +47,7 @@ const deleteFile = (fileId) => api.delete(`/docs/${fileId}`)
     .then((res) => {
     })
     .catch((err) => {
-      ElMessage.error('文件删除失败')
+      toast.error('文件删除失败')
     })
     .finally(() => {
       delFileLoading.value = false;
@@ -67,16 +68,16 @@ const handleDelete = async (file) => {
       .then(async () => {
         try {
           await deleteFile(file.id);
-          ElMessage.success('文件删除成功');
+          toast.success('文件删除成功');
           fileListStore.fetchDocs()
         } catch (err) {
           delFileLoading.value = false;
-          ElMessage.error('文件删除失败');
+          toast.error('文件删除失败');
         }
       })
       .catch(() => {
         delFileLoading.value = false;
-        ElMessage.info('已取消删除');
+        toast.info('已取消删除');
       });
 };
 

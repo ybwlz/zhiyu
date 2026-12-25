@@ -66,7 +66,8 @@
 </template>
 
 <script>
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
+import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { normalizeStrokes } from '@/utils/annotation.js'
@@ -214,7 +215,7 @@ export default {
     },
     // AI 助手“删除涂鸦”动作 → 删除已保存的涂鸦
     onDeleteReq() {
-      if (!this.savedAnnId) { ElMessage.info('这篇笔记没有已保存的手绘'); return }
+      if (!this.savedAnnId) { toast.info('这篇笔记没有已保存的手绘'); return }
       this.delSaved()
     },
     positionPanel(d) {
@@ -271,13 +272,13 @@ export default {
       } catch (e) { return }
       try {
         await api.delete('/annotations/' + this.savedAnnId)
-        ElMessage.success('已删除已保存的手绘')
+        toast.success('已删除已保存的手绘')
         this.savedStrokes = []
         this.savedAnnId = null
         this.savedWH = { w: 0, h: 0 }
         this.redraw()
         this.loadAnn()
-      } catch (e) { ElMessage.error(e.response?.data?.error || '删除失败') }
+      } catch (e) { toast.error(e.response?.data?.error || '删除失败') }
     },
     // ── 工具 ──
     pickTool(t) {
@@ -557,11 +558,11 @@ export default {
     // ── 保存：书房直接挂当前笔记 / 广场询问后复制副本 ──
     async save() {
       const auth = useAuthStore()
-      if (!auth.isLogin) { ElMessage.warning('请先登录再保存涂鸦'); return }
-      if (!this.strokes.length) { ElMessage.info('还没有画内容，先涂几笔再保存'); return }
+      if (!auth.isLogin) { toast.warning('请先登录再保存涂鸦'); return }
+      if (!this.strokes.length) { toast.info('还没有画内容，先涂几笔再保存'); return }
       // 新建笔记（尚未保存，docId 为 NaN/空）时无法把涂鸦挂到笔记上：先保存笔记再手绘
       if (!this._tgtCanvas && !(Number.isFinite(this.docId) && this.docId > 0)) {
-        ElMessage.warning('请先保存笔记，再保存手绘')
+        toast.warning('请先保存笔记，再保存手绘')
         return
       }
       // 批注框手绘：把笔迹交给编辑页，合并进批注内容
@@ -579,7 +580,7 @@ export default {
         try {
           await ElMessageBox.confirm('将复制一份（含涂鸦）到你的书房，作者原版不受影响。', '保存并加入书房？', { confirmButtonText: '保存到书房', cancelButtonText: '不保存', type: 'info' })
         } catch (e) {
-          ElMessage.info('已丢弃涂鸦，未保存')
+          toast.info('已丢弃涂鸦，未保存')
           return
         }
       }
@@ -587,9 +588,9 @@ export default {
         const res = await api.post(`/docs/${this.docId}/copy-to-studio`, payload)
         this.strokes = []
         this.redraw()
-        if (res.data.copied) ElMessage.success('已保存到书房：' + res.data.title)
-        else { ElMessage.success('涂鸦已保存到当前笔记'); this.loadAnn() }
-      } catch (e) { ElMessage.error(e.response?.data?.error || '保存失败') }
+        if (res.data.copied) toast.success('已保存到书房：' + res.data.title)
+        else { toast.success('涂鸦已保存到当前笔记'); this.loadAnn() }
+      } catch (e) { toast.error(e.response?.data?.error || '保存失败') }
     },
   },
 }

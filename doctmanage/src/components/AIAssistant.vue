@@ -178,11 +178,12 @@
 
 <script setup>
 import { ref, computed, nextTick, watch, reactive, onMounted } from 'vue'
+import toast from '@/utils/toast.js'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { kbConfig } from '@/constants/homeConfig.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -283,16 +284,16 @@ const onImagesPicked = async (e) => {
   const files = [...(e.target.files || [])]
   e.target.value = ''
   for (const file of files) {
-    if (pendingImages.value.length >= MAX_AI_IMAGES) { ElMessage.warning('一次最多发 3 张图片'); break }
-    if (!file.type.startsWith('image/')) { ElMessage.error('请选择图片文件'); continue }
+    if (pendingImages.value.length >= MAX_AI_IMAGES) { toast.warning('一次最多发 3 张图片'); break }
+    if (!file.type.startsWith('image/')) { toast.error('请选择图片文件'); continue }
     try {
       const dataUrl = await readAsDataURL(file)
       if (typeof dataUrl !== 'string' || dataUrl.length > MAX_AI_IMAGE_CHARS) {
-        ElMessage.error('图片「' + file.name + '」太大了（单张上限约 6MB），请压缩后重试')
+        toast.error('图片「' + file.name + '」太大了（单张上限约 6MB），请压缩后重试')
         continue
       }
       pendingImages.value.push({ dataUrl, name: file.name })
-    } catch (err) { ElMessage.error('读取图片失败：' + file.name) }
+    } catch (err) { toast.error('读取图片失败：' + file.name) }
   }
 }
 const msgBoxRef = ref(null)
@@ -678,7 +679,7 @@ const clearChat = () => {
     input.value = ''
     // 显式把清空后的状态同步到服务端（无用户消息的会话平时不同步，这里必须推一次，否则重进还会看到旧消息）
     if (currentSession.value) syncSessionToServer(currentSession.value)
-    ElMessage.success('对话已清空')
+    toast.success('对话已清空')
   }).catch(() => {})
 }
 
@@ -758,7 +759,7 @@ const deleteSession = (id) => {
       scrollToBottom()
     }
     schedulePersist()
-    ElMessage.success('会话已删除')
+    toast.success('会话已删除')
   }).catch(() => {})
 }
 
@@ -783,7 +784,7 @@ const send = async () => {
   const imgs = pendingImages.value.map((p) => p.dataUrl)
   if ((!text && !imgs.length) || thinking.value) return
   if (!auth.isLogin) {
-    ElMessage.warning('请先登录使用 AI 助手')
+    toast.warning('请先登录使用 AI 助手')
     router.push('/login')
     return
   }
@@ -912,7 +913,7 @@ const askQuestion = async (text, images = []) => {
               if (obj.changed) {
                 aiChanged = true
                 window.dispatchEvent(new CustomEvent('zhiyu:ai-changed'))
-                if (pageInfo.value.kind === 'docs-reader') ElMessage.success('AI 已修改笔记，正在刷新…')
+                if (pageInfo.value.kind === 'docs-reader') toast.success('AI 已修改笔记，正在刷新…')
               }
             }
           } catch (e) { /* 忽略坏帧 */ }
@@ -1062,7 +1063,7 @@ const copyMsg = async (m) => {
     ta.remove()
   }
   m.copied = true
-  ElMessage.success('已复制')
+  toast.success('已复制')
   setTimeout(() => { m.copied = false }, 1500)
 }
 const regenerate = (m) => {
@@ -1121,7 +1122,7 @@ const exportChat = () => {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-  ElMessage.success('对话已导出为 Markdown')
+  toast.success('对话已导出为 Markdown')
 }
 
 // 拉取 AI 次数（已用/总额）
@@ -1158,7 +1159,7 @@ const runAction = async (act) => {
   if (act.type === 'insert' || act.type === 'insert-doc') {
     const text = (msg?.content || '').replace(/^```(?:markdown)?\s*/m, '').replace(/\s*```$/, '').trim()
     window.dispatchEvent(new CustomEvent('zhiyu:ai-insert', { detail: { text } }))
-    ElMessage.success('已插入到当前笔记末尾，请检查修改')
+    toast.success('已插入到当前笔记末尾，请检查修改')
     return
   }
   if (act.type === 'save-note') {
@@ -1188,14 +1189,14 @@ const runAction = async (act) => {
       // 存为真笔记（AI 专用入口 /api/ai/save-note）：在 docs 表里建一条真正的私密笔记。
       // 确认机制保留：只有用户点了「存为笔记」才调接口，AI 不会自动存；点一次存一篇。
       const res = await api.post('/ai/save-note', { title: title.slice(0, 50), content: text || (msg?.content || '') })
-      ElMessage.success('已保存为笔记，可在书房查看')
+      toast.success('已保存为笔记，可在书房查看')
       router.push('/zhiyu/edit/' + res.data.id)
-    } catch (e) { ElMessage.error(e.response?.data?.error || '保存失败') }
+    } catch (e) { toast.error(e.response?.data?.error || '保存失败') }
     return
   }
   if (act.type === 'comment') {
     window.dispatchEvent(new CustomEvent('zhiyu:ai-comment', { detail: { text: msg?.content || '' } }))
-    ElMessage.success('评论草稿已填入评论框，可修改后发表')
+    toast.success('评论草稿已填入评论框，可修改后发表')
   }
 }
 

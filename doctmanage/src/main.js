@@ -26,7 +26,8 @@ const pinia = createPinia()
 
 app.use(router)
 // 提示全局兜底（与 utils/toast.js 的单例配合）：同一时间最多只显示 1 条提示，
-// 相同内容自动合并成一条（带计数），任何直接调 ElMessage 的地方也不会再叠十几个。
+// 相同内容自动合并成一条（带计数）。全站提示统一走 utils/toast.js，不许直接调 ElMessage
+//（守卫测试 tests/webElMessageAdmin2.test.mjs 防回潮），这里是最后一道兜底。
 // 2026-11-30 用户截图：设置-关于-检查更新点了之后满屏都是“已是最新版本”。
 app.use(ElementPlus, { message: { max: 1, grouping: true } })
 app.use(pinia)

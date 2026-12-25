@@ -86,8 +86,9 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import toast from '@/utils/toast.js'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
@@ -119,7 +120,7 @@ const load = async () => {
       region: d.region || '',
       interests: d.interests || '',
     }
-  } catch (e) { ElMessage.error('加载失败') }
+  } catch (e) { toast.error('加载失败') }
   loading.value = false
 }
 
@@ -135,8 +136,8 @@ const onCropDone = async (file) => {
   try {
     const res = await auth.uploadAvatar(file)
     avatarPreview.value = res.avatar
-    ElMessage.success('头像已更新')
-  } catch (err) { ElMessage.error(err.response?.data?.error || '上传失败') }
+    toast.success('头像已更新')
+  } catch (err) { toast.error(err.response?.data?.error || '上传失败') }
 }
 
 const addInterest = (t) => {
@@ -147,7 +148,7 @@ const addInterest = (t) => {
 
 const save = async () => {
   const nickname = (form.value.nickname || '').trim()
-  if (!nickname) { ElMessage.warning('昵称不能为空'); return }
+  if (!nickname) { toast.warning('昵称不能为空'); return }
   saving.value = true
   try {
     await auth.updateProfile({
@@ -158,9 +159,9 @@ const save = async () => {
       region: (form.value.region || '').trim(),
       interests: (form.value.interests || '').trim(),
     })
-    ElMessage.success('资料已保存')
+    toast.success('资料已保存')
     router.back()
-  } catch (e) { ElMessage.error('保存失败，请重试') }
+  } catch (e) { toast.error('保存失败，请重试') }
   saving.value = false
 }
 

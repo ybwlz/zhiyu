@@ -75,8 +75,9 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import toast from '@/utils/toast.js'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -109,12 +110,12 @@ const switchTab = (t) => { tab.value = t; if (t !== 'discover') load() }
 
 const search = async () => {
   const kw = q.value.trim()
-  if (!kw) { ElMessage.warning('请输入关键词'); return }
+  if (!kw) { toast.warning('请输入关键词'); return }
   try {
     const res = await api.get('/users/search?q=' + encodeURIComponent(kw))
     results.value = res.data
     searched.value = true
-  } catch (e) { ElMessage.error(e.response?.data?.error || '搜索失败') }
+  } catch (e) { toast.error(e.response?.data?.error || '搜索失败') }
 }
 
 const toggle = async (u) => {
@@ -124,7 +125,7 @@ const toggle = async (u) => {
     if (!u.is_following && tab.value === 'following') {
       following.value = following.value.filter(x => x.id !== u.id)
     }
-  } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
+  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
 }
 
 const goUser = (id) => { router.push('/zhiyu/user/' + id) }

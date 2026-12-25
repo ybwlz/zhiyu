@@ -11,7 +11,7 @@ import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/
 import alerts from 'markdown-it-github-alerts'
 import mdImgSize from '@/utils/mdImgSize.js'
 import anchor from 'markdown-it-anchor'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { ChatLineSquare } from '@element-plus/icons-vue'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -69,15 +69,15 @@ const toggleTag = (t) => {
 }
 const submitRating = async () => {
   const vals = [rateForm.value.professional, rateForm.value.practical, rateForm.value.readable, rateForm.value.insight]
-  if (vals.some(v => v < 1 || v > 5)) { ElMessage.warning('请为专业、实用、易读、感悟各打 1-5 星'); return }
+  if (vals.some(v => v < 1 || v > 5)) { toast.warning('请为专业、实用、易读、感悟各打 1-5 星'); return }
   busy.value = true
   try {
     const res = await api.post(`/notes/${docId.value}/rating`, { ...rateForm.value })
-    ElMessage.success(res.data.earned ? '评分成功，获得 2 知屿币' : '评分已更新')
+    toast.success(res.data.earned ? '评分成功，获得 2 知屿币' : '评分已更新')
     rateOpen.value = false
     await loadRating()
   } catch (e) {
-    ElMessage.error(e.response?.data?.error || '评分失败')
+    toast.error(e.response?.data?.error || '评分失败')
   }
   busy.value = false
 }
@@ -132,7 +132,7 @@ const pickAnchor = () => {
   const target = best || bestInView
   if (target) {
     commentAnchor.value = target.innerText.trim().slice(0, 60)
-    ElMessage.success('已定位段落：' + commentAnchor.value)
+    toast.success('已定位段落：' + commentAnchor.value)
     return
   }
   // 2) 兜底：取当前视口内的第一个段落文本前 40 字作为锚点
@@ -141,11 +141,11 @@ const pickAnchor = () => {
     const top = p.getBoundingClientRect().top + window.scrollY
     if (top >= viewTop && top <= viewBottom) {
       const txt = p.innerText.trim().slice(0, 40)
-      if (txt) { commentAnchor.value = txt; ElMessage.success('已定位到该段落'); return }
+      if (txt) { commentAnchor.value = txt; toast.success('已定位到该段落'); return }
     }
   }
   commentAnchor.value = ''
-  ElMessage.info('未找到可定位的段落，将作为整篇评论')
+  toast.info('未找到可定位的段落，将作为整篇评论')
 }
 const readStart = ref(Date.now())
 
@@ -183,7 +183,7 @@ const locateBySelection = () => {
   const txt = sel ? sel.toString().trim() : ''
   if (txt.length >= 2) {
     commentAnchor.value = txt.slice(0, 60)
-    ElMessage.success('已定位到选中段落')
+    toast.success('已定位到选中段落')
   } else {
     pickAnchor()
   }
@@ -212,7 +212,7 @@ const scrollToAnchorText = (text) => {
     if (!TAGS.includes(el.tagName)) continue
     if ((el.textContent || '').includes(key)) { best = el; break }
   }
-  if (!best) { ElMessage.info('正文中找不到该锚点文字（内容可能已修改）'); return }
+  if (!best) { toast.info('正文中找不到该锚点文字（内容可能已修改）'); return }
   best.scrollIntoView({ behavior: 'smooth', block: 'center' })
   // 等滚动到位后用 Range 选中锚点文字（浏览器原生选中样式）
   setTimeout(() => {
@@ -734,11 +734,11 @@ const toggleBookmark = () => {
   if (all[docId.value]) {
     delete all[docId.value]
     bookmarked.value = false
-    ElMessage.info('已取消书签')
+    toast.info('已取消书签')
   } else {
     all[docId.value] = { heading: currentChapter.value, pct: readProgress.value, ts: Date.now(), title: doc.value?.title || '', key: docKey.value || '' }
     bookmarked.value = true
-    ElMessage.success('已加入书签')
+    toast.success('已加入书签')
   }
   try { localStorage.setItem('zhiyu_bookmarks', JSON.stringify(all)) } catch (e) {}
 }
@@ -759,7 +759,7 @@ const onBookmarkJump = (item) => {
   if (item.key) {
     router.push('/zhiyu/notes/' + item.key + '?jump=' + Math.round(item.pct || 0))
   } else {
-    ElMessage.info('这条旧书签没有文章链接，无法跳转')
+    toast.info('这条旧书签没有文章链接，无法跳转')
   }
 }
 
@@ -795,7 +795,7 @@ const onAiComment = (e) => {
   if (!text) return
   commentText.value = text
   nextTick(() => inputRef.value?.focus())
-  ElMessage.success('AI 评论草稿已填入，可修改后发表')
+  toast.success('AI 评论草稿已填入，可修改后发表')
 }
 
 // 全局 AI 助手「插入笔记」动作 → 把 AI 内容追加到当前笔记（仅限自己的笔记）
@@ -803,7 +803,7 @@ const onAiInsert = async (e) => {
   const text = (e.detail?.text || '').trim()
   if (!text || !doc.value) return
   if (doc.value.user_id !== auth.user?.id) {
-    ElMessage.warning('这是别人的笔记，不能直接插入；可用「存为笔记」保存到你的书房')
+    toast.warning('这是别人的笔记，不能直接插入；可用「存为笔记」保存到你的书房')
     return
   }
   // 统一走 diff 预览：写入草稿并跳编辑页，编辑页自动弹红绿 diff，用户确认后才保存（不再直接写库）
@@ -901,7 +901,7 @@ onBeforeUnmount(() => {
 })
 
 const requireLogin = () => {
-  if (!auth.isLogin) { ElMessage.warning('请先登录'); router.push('/login'); return false }
+  if (!auth.isLogin) { toast.warning('请先登录'); router.push('/login'); return false }
   return true
 }
 const toggleLike = async () => {
@@ -911,7 +911,7 @@ const toggleLike = async () => {
     else await api.post(`/notes/${docId.value}/like`)
     interact.value.liked = !interact.value.liked
     doc.value.likes_count += interact.value.liked ? 1 : -1
-  } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
+  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
 }
 const toggleFav = async () => {
   if (!requireLogin()) return
@@ -920,7 +920,7 @@ const toggleFav = async () => {
     else await api.post(`/notes/${docId.value}/favorite`)
     interact.value.favorited = !interact.value.favorited
     doc.value.favorites_count += interact.value.favorited ? 1 : -1
-  } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
+  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
 }
 const share = async () => {
   if (!requireLogin()) return
@@ -928,9 +928,9 @@ const share = async () => {
     if (!interact.value.shared) {
       await api.post(`/notes/${docId.value}/share`)
       interact.value.shared = true
-      ElMessage.success('已转发到你的主页')
-    } else ElMessage.info('已转发过')
-  } catch (e) { ElMessage.error(e.response?.data?.error || '操作失败') }
+      toast.success('已转发到你的主页')
+    } else toast.info('已转发过')
+  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
 }
 const download = async () => {
   try {
@@ -942,8 +942,8 @@ const download = async () => {
     a.click()
     URL.revokeObjectURL(a.href)
     doc.value.downloads_count += 1
-    ElMessage.success('下载成功')
-  } catch (e) { ElMessage.error('下载失败') }
+    toast.success('下载成功')
+  } catch (e) { toast.error('下载失败') }
 }
 const replyTarget = ref(null)
 const inputRef = ref(null)
@@ -973,11 +973,11 @@ const confirmDelCmt = async () => {
     await api.delete(`/notes/${docId.value}/comments/${c.id}`)
     comments.value = comments.value.filter(x => x.id !== c.id)
     doc.value.comments_count = Math.max(0, (doc.value.comments_count || 0) - 1)
-    ElMessage.success('评论已删除')
+    toast.success('评论已删除')
     delCmtOpen.value = false
     delCmtTarget.value = null
   } catch (e) {
-    ElMessage.error(e.response?.data?.error || '删除失败')
+    toast.error(e.response?.data?.error || '删除失败')
   } finally {
     delCmtBusy.value = false
   }
@@ -998,8 +998,8 @@ const sendComment = async () => {
     const cm = await api.get(`/notes/${docId.value}/comments`)
     comments.value = cm.data
     window.__cmt = { api: cm.data.length, dom: comments.value.length }
-    ElMessage.success('评论成功')
-  } catch (e) { ElMessage.error(e.response?.data?.error || '评论失败') }
+    toast.success('评论成功')
+  } catch (e) { toast.error(e.response?.data?.error || '评论失败') }
   busy.value = false
 }
 const goUser = (uid) => { if (uid) router.push('/zhiyu/user/' + uid) }
@@ -1061,7 +1061,7 @@ const onContentImgError = (e) => {
 }
 // 删除批注（作者）：从 content 移除对应容器并保存
 const onDelAnn = async (block, index) => {
-  if (!auth.isLogin || doc.value?.user_id !== auth.user?.id) { ElMessage.warning('只能删除自己笔记的批注'); return }
+  if (!auth.isLogin || doc.value?.user_id !== auth.user?.id) { toast.warning('只能删除自己笔记的批注'); return }
   const id = block.getAttribute('data-ann-id') || ''
   try {
     let newContent = doc.value.content || ''
@@ -1080,8 +1080,8 @@ const onDelAnn = async (block, index) => {
     if (newContent === (doc.value.content || '')) { block.remove(); return }
     await api.put('/docs/' + docId.value, { content: newContent, type: doc.value.type, title: doc.value.title })
     doc.value.content = newContent
-    ElMessage.success('批注已删除')
-  } catch (e) { ElMessage.error(e.response?.data?.error || '删除失败') }
+    toast.success('批注已删除')
+  } catch (e) { toast.error(e.response?.data?.error || '删除失败') }
 }
 
 // 批注记录加载（新格式批注：文字/笔迹存 note_annotations，按 id 拉取渲染）
@@ -1207,8 +1207,8 @@ const sendFriendReq = async () => {
   try {
     await api.post('/friends/request', { user_id: doc.value.user_id })
     friendState.value = '申请中'
-    ElMessage.success('好友申请已发送')
-  } catch (e) { ElMessage.error(e.response?.data?.error || '发送失败') }
+    toast.success('好友申请已发送')
+  } catch (e) { toast.error(e.response?.data?.error || '发送失败') }
 }
 </script>
 

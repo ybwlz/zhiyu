@@ -65,8 +65,9 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import toast from '@/utils/toast.js'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+
 import api from '@/utils/api.js'
 import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -96,7 +97,7 @@ async function load() {
     queue.value = r.data.list || []
     total.value = r.data.total || 0
   } catch (e) {
-    ElMessage.error('复习列表加载失败')
+    toast.error('复习列表加载失败')
   }
   try {
     const s = await api.get('/review/stats')
@@ -115,7 +116,7 @@ async function grade(g) {
     window.dispatchEvent(new CustomEvent('zhiyu:review-changed'))
     loadStats()
   } catch (e) {
-    ElMessage.error(e?.response?.data?.error || '提交失败')
+    toast.error(e?.response?.data?.error || '提交失败')
   } finally {
     busy.value = false
   }
@@ -129,7 +130,7 @@ async function loadStats() {
 }
 
 function skip() {
-  if (queue.value.length <= 1) { ElMessage.info('这是最后一条了'); return }
+  if (queue.value.length <= 1) { toast.info('这是最后一条了'); return }
   queue.value.push(queue.value.shift())
 }
 

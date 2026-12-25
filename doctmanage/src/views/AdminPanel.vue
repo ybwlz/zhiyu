@@ -33,10 +33,20 @@
           <div class="stat-card"><div class="sc-icon"><AppIcon name="bot" /></div><b>{{ stats.ai_usage ?? '-' }}</b><span>AI 使用次数</span></div>
           <div class="stat-card warn" @click="mod = 'audits'"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></div>
         </div>
-        <div class="chart-pair" style="margin-bottom: 14px;">
+        <!-- 近 7 天只留一张图：增长（用户/笔记/AI）与互动（评论/点赞/收藏）切换看。
+             原来两张近 7 天图各占一排、再加一张数据分布饼图——饼图与上方统计卡
+             完全重复（公开/待审/AI 次数卡上都有），且把笔记数与 AI 次数混在一个
+             百分比里没有意义，故删饼图、两图合一，数据一条不丢。 -->
+        <div class="chart-pair">
           <div class="trend-card wide">
-            <h3><AppIcon name="chart" /> 近 7 天增长</h3>
-            <div ref="interactChartRef" class="echart-box tall"></div>
+            <div class="chart-head">
+              <h3><AppIcon name="chart" /> 近 7 天</h3>
+              <div class="filter-seg">
+                <button :class="{ on: chartTab === 'growth' }" @click="chartTab = 'growth'">增长</button>
+                <button :class="{ on: chartTab === 'interact' }" @click="chartTab = 'interact'">互动</button>
+              </div>
+            </div>
+            <div ref="chartRef" class="echart-box tall"></div>
           </div>
           <div class="trend-card">
             <h3><AppIcon name="zap" /> 快捷入口</h3>
@@ -47,16 +57,6 @@
               <button class="quick-item" @click="mod = 'codes'"><AppIcon name="ticket" /> 生成兑换码</button>
               <button class="quick-item" @click="mod = 'notices'"><AppIcon name="megaphone" /> 发通知</button>
             </div>
-          </div>
-        </div>
-        <div class="chart-pair">
-          <div class="trend-card wide">
-            <h3><AppIcon name="trending-up" /> 近 7 天趋势</h3>
-            <div ref="lineChartRef" class="echart-box tall"></div>
-          </div>
-          <div class="trend-card">
-            <h3><AppIcon name="pie" /> 数据分布</h3>
-            <div ref="pieRef" class="echart-box tall"></div>
           </div>
         </div>
         <div class="dash-bottom">
@@ -92,7 +92,7 @@
           <button class="ap-btn sm ghost" v-if="selUsers.count.value" @click="selUsers.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th class="sel-col"><input type="checkbox" :checked="userList.length > 0 && userList.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(userList)" aria-label="全选本页" /></th><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>积分</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="userList.length > 0 && userList.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(userList)" aria-label="全选本页" /></th><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>积分</th><th>状态</th><th>注册时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="u in userList" :key="u.id">
               <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin'" @change="selUsers.toggle(u.id, $event.target.checked)" /></td>
@@ -147,7 +147,7 @@
           <button class="ap-btn sm ghost" v-if="selDocs.count.value" @click="selDocs.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th class="sel-col"><input type="checkbox" :checked="docList.length > 0 && docList.every(d => selDocs.has(d.id))" @change="selDocs.toggleAll(docList)" aria-label="全选本页" /></th><th>ID</th><th>标题</th><th>作者</th><th>可见性</th><th>审核</th><th>更新时间</th><th>操作</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="docList.length > 0 && docList.every(d => selDocs.has(d.id))" @change="selDocs.toggleAll(docList)" aria-label="全选本页" /></th><th>ID</th><th>标题</th><th>作者</th><th>可见性</th><th>审核</th><th>更新时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="d in docList" :key="d.id">
               <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selDocs.has(d.id)" @change="selDocs.toggle(d.id, $event.target.checked)" /></td>
@@ -232,7 +232,7 @@
           <button class="ap-btn sm ghost" v-if="selComments.count.value" @click="selComments.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th class="sel-col"><input type="checkbox" :checked="commentList.length > 0 && commentList.every(c => selComments.has(c.id))" @change="selComments.toggleAll(commentList)" aria-label="全选本页" /></th><th>ID</th><th>评论内容</th><th>用户</th><th>所属笔记</th><th>时间</th><th>操作</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="commentList.length > 0 && commentList.every(c => selComments.has(c.id))" @change="selComments.toggleAll(commentList)" aria-label="全选本页" /></th><th>ID</th><th>评论内容</th><th>用户</th><th>所属笔记</th><th>时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="c in commentList" :key="c.id">
               <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selComments.has(c.id)" @change="selComments.toggle(c.id, $event.target.checked)" /></td>
@@ -276,7 +276,7 @@
             <tr v-for="l in coinLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
               <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
-              <td data-label="数量" style="color:#2f7d6d">+{{ l.delta }}</td>
+              <td data-label="数量" class="coin-plus">+{{ l.delta }}</td>
               <td data-label="时间">{{ l.created_at }}</td>
             </tr>
           </tbody>
@@ -365,7 +365,7 @@
       <section v-else-if="mod === 'admins'">
         <div class="audit-tip"><AppIcon name="shield" /> 在「用户管理」里设置辅助管理员，这里调整权限/取消</div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>权限点</th><th>操作</th></tr></thead>
+          <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>权限点</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="m in mgrList" :key="m.id">
               <td data-label="ID">{{ m.id }}</td>
@@ -564,7 +564,7 @@ import MarkdownIt from 'markdown-it'
 import { full as emoji } from 'markdown-it-emoji'
 import mdImgSize from '@/utils/mdImgSize.js'
 import * as echarts from 'echarts/core'
-import { PieChart, BarChart, LineChart } from 'echarts/charts'
+import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent, GraphicComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import api from '@/utils/api.js'
@@ -573,7 +573,7 @@ import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { themeState } from '@/design/theme.js'
 
-echarts.use([PieChart, BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, GraphicComponent, CanvasRenderer])
+echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, GraphicComponent, CanvasRenderer])
 
 const router = useRouter()
 const route = useRoute()
@@ -653,9 +653,7 @@ watch(mod, (v) => {
   if (v === 'dash') {
     // 切回仪表盘：图表容器可能被 v-if 重建，等 DOM 更新后重置实例并重新渲染
     nextTick(() => {
-      if (lineChart) { lineChart.dispose(); lineChart = null }
-      if (pieChart) { pieChart.dispose(); pieChart = null }
-      if (interactChart) { interactChart.dispose(); interactChart = null }
+      if (chart) { chart.dispose(); chart = null }
       initCharts()
       renderCharts()
     })
@@ -704,94 +702,67 @@ const trendDays = computed(() => {
   return days
 })
 const dayCount = (arr, d) => (arr || []).find(x => String(x.date).startsWith(d))?.count || 0
-// ECharts 图表
-const lineChartRef = ref(null)
-const pieRef = ref(null)
-const interactChartRef = ref(null)
-let lineChart = null
-let pieChart = null
-let interactChart = null
+// ECharts 图表：近 7 天一张图，增长/互动切换（原两图一饼去重，理由见模板注释）
+const chartTab = ref('growth')
+const chartRef = ref(null)
+let chart = null
 function initCharts() {
-  if (!lineChartRef.value || lineChart) return
-  lineChart = echarts.init(lineChartRef.value)
-  pieChart = echarts.init(pieRef.value)
-  interactChart = echarts.init(interactChartRef.value)
+  if (!chartRef.value || chart) return
+  chart = echarts.init(chartRef.value)
   window.addEventListener('resize', resizeCharts)
 }
-function resizeCharts() { lineChart?.resize(); pieChart?.resize(); interactChart?.resize() }
+function resizeCharts() { chart?.resize() }
+watch(chartTab, () => renderCharts())
 function renderCharts() {
-  if (!lineChart) return
+  if (!chart) return
   try {
     const days = trendDays.value.map(d => d.slice(5))
-  // 折线图：近 7 天 用户/笔记/AI 趋势
-  // ECharts 跑在 canvas 里不解析 CSS 变量，所以渲染时用 getComputedStyle 把
-  // 当前主题变量读成真实色值再喂给它；切主题由下方 watch(themeState) 重绘，
-  // 图表颜色随主题走（此前写死暖纸色，玄黑下图例/轴线看不清）。
-  const cs = getComputedStyle(document.documentElement)
-  const cv = (name, fallback) => cs.getPropertyValue(name).trim() || fallback
-  const axis = cv('--text2', '#5c5c60')
-  const line = cv('--border', 'rgba(26, 26, 28, .14)')
-  const brand = cv('--brand-1', '#26292e')
-  const brand2 = cv('--brand-2', '#555b63')
-  const cardBg = cv('--card-bg', '#ffffff')
-  const hasTrend = trendDays.value.some(d => dayCount(stats.value.users_7, d) || dayCount(stats.value.docs_7, d) || dayCount(stats.value.ai_7_daily, d))
-  lineChart.setOption({
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['新增用户', '新增笔记', 'AI 使用次数'], textStyle: { color: axis }, top: 0 },
-    graphic: hasTrend ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无新增数据', fill: axis, fontSize: 13 } }],
-    grid: { left: 34, right: 12, top: 28, bottom: 4 },
-    xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: axis }, axisLine: { lineStyle: { color: line } } },
-    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: axis }, splitLine: { lineStyle: { color: line } } },
-    series: [
-      { name: '新增用户', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.users_7, d)), itemStyle: { color: brand }, areaStyle: { opacity: .08, color: brand } },
-      { name: '新增笔记', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.docs_7, d)), itemStyle: { color: '#2f7d6d' }, areaStyle: { opacity: .08, color: '#2f7d6d' } },
-      { name: 'AI 使用次数', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.ai_7_daily, d)), itemStyle: { color: '#b4442c' }, areaStyle: { opacity: .08, color: '#b4442c' } },
-    ],
-  })
-  // 柱状图：近 7 天 评论/点赞/收藏 堆叠增长（每天一根粗柱）
-  // 全零时加空状态（照着趋势图的做法）：不然只剩三根 0 高柱子 + 空坐标轴，看着像图坏了。
-  const hasInteract = trendDays.value.some(d => dayCount(stats.value.comments_7, d) || dayCount(stats.value.likes_7, d) || dayCount(stats.value.favorites_7, d))
-  interactChart.setOption({
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['新增评论', '新增点赞', '新增收藏'], textStyle: { color: axis }, top: 0 },
-    graphic: hasInteract ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无互动数据', fill: axis, fontSize: 13 } }],
-    grid: { left: 34, right: 12, top: 28, bottom: 4 },
-    xAxis: { type: 'category', data: days, axisLabel: { color: axis }, axisLine: { lineStyle: { color: line } } },
-    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: axis }, splitLine: { lineStyle: { color: line } } },
-    series: [
-      { name: '新增评论', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.comments_7, d)), itemStyle: { color: brand2 }, barWidth: 22 },
-      { name: '新增点赞', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.likes_7, d)), itemStyle: { color: '#b4442c' }, barWidth: 22 },
-      { name: '新增收藏', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.favorites_7, d)), itemStyle: { color: '#7a7a3a' }, barWidth: 22 },
-    ],
-  })
-  // 环形饼图：数据分布（公开/私密/待审/AI 使用次数）
-  pieChart.setOption({
-    tooltip: { trigger: 'item', formatter: '{b}: {c}（{d}%）' },
-    legend: { bottom: 0, textStyle: { color: axis } },
-    series: [{
-      type: 'pie',
-      radius: ['42%', '68%'],
-      center: ['50%', '44%'],
-      itemStyle: { borderRadius: 6, borderColor: cardBg, borderWidth: 2 },
-      label: { show: false },
-      emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c}' } },
-      data: [
-        { value: stats.value.docs_public || 0, name: '公开笔记', itemStyle: { color: brand } },
-        { value: stats.value.docs_private || 0, name: '私密笔记', itemStyle: { color: '#2f7d6d' } },
-        { value: stats.value.audit_pending || 0, name: '待审笔记', itemStyle: { color: brand2 } },
-        { value: stats.value.ai_usage || 0, name: 'AI 使用次数', itemStyle: { color: '#7a7a3a' } },
-      ],
-    }],
-  })
+    // ECharts 跑在 canvas 里不解析 CSS 变量，所以渲染时用 getComputedStyle 把
+    // 当前主题变量读成真实色值再喂给它；切主题由下方 watch(themeState) 重绘，
+    // 图表颜色随主题走（此前写死暖纸色，玄黑下图例/轴线看不清）。
+    const cs = getComputedStyle(document.documentElement)
+    const cv = (name, fallback) => cs.getPropertyValue(name).trim() || fallback
+    const axis = cv('--text2', '#5c5c60')
+    const line = cv('--border', 'rgba(26, 26, 28, .14)')
+    const brand = cv('--brand-1', '#26292e')
+    const brand2 = cv('--brand-2', '#555b63')
+    // 系列色取中间明度：浅底深底都看得清（原 #2f7d6d/#b4442c/#7a7a3a 在玄黑上发暗）
+    const teal = '#3aa88f', rust = '#d96a4e', olive = '#a8a85a'
+    const base = {
+      tooltip: { trigger: 'axis' },
+      grid: { left: 34, right: 12, top: 28, bottom: 4 },
+      yAxis: { type: 'value', minInterval: 1, axisLabel: { color: axis }, splitLine: { lineStyle: { color: line } } },
+    }
+    if (chartTab.value === 'growth') {
+      const has = trendDays.value.some(d => dayCount(stats.value.users_7, d) || dayCount(stats.value.docs_7, d) || dayCount(stats.value.ai_7_daily, d))
+      chart.setOption({
+        ...base,
+        legend: { data: ['新增用户', '新增笔记', 'AI 使用次数'], textStyle: { color: axis }, top: 0 },
+        graphic: has ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无新增数据', fill: axis, fontSize: 13 } }],
+        xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: axis }, axisLine: { lineStyle: { color: line } } },
+        series: [
+          { name: '新增用户', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.users_7, d)), itemStyle: { color: brand }, areaStyle: { opacity: .08, color: brand } },
+          { name: '新增笔记', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.docs_7, d)), itemStyle: { color: teal }, areaStyle: { opacity: .08, color: teal } },
+          { name: 'AI 使用次数', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.ai_7_daily, d)), itemStyle: { color: rust }, areaStyle: { opacity: .08, color: rust } },
+        ],
+      }, true)
+    } else {
+      const has = trendDays.value.some(d => dayCount(stats.value.comments_7, d) || dayCount(stats.value.likes_7, d) || dayCount(stats.value.favorites_7, d))
+      chart.setOption({
+        ...base,
+        legend: { data: ['新增评论', '新增点赞', '新增收藏'], textStyle: { color: axis }, top: 0 },
+        graphic: has ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无互动数据', fill: axis, fontSize: 13 } }],
+        xAxis: { type: 'category', data: days, axisLabel: { color: axis }, axisLine: { lineStyle: { color: line } } },
+        series: [
+          { name: '新增评论', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.comments_7, d)), itemStyle: { color: brand2 }, barWidth: 22 },
+          { name: '新增点赞', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.likes_7, d)), itemStyle: { color: rust }, barWidth: 22 },
+          { name: '新增收藏', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.favorites_7, d)), itemStyle: { color: olive }, barWidth: 22 },
+        ],
+      }, true)
+    }
   } catch (e) { console.error('图表渲染失败', e) }
 }
 watch(() => themeState.id, () => renderCharts())
-// 柱状图高度（按最大值归一化）
-const usersMax = computed(() => Math.max(1, ...((stats.value.users_7) || []).map(x => x.count || 0)))
-const docsMax = computed(() => Math.max(1, ...((stats.value.docs_7) || []).map(x => x.count || 0)))
-const barH = (v, max) => Math.max(3, Math.round((v / max) * 120))
-const pct = (a, b) => (b ? Math.round(((a || 0) / b) * 100) : 0)
-
 // ── 用户 ──
 const uQuery = ref('')
 const userList = ref([])
@@ -1246,9 +1217,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', resizeCharts)
-  lineChart?.dispose()
-  pieChart?.dispose()
-  interactChart?.dispose()
+  chart?.dispose()
 })
 </script>
 
@@ -1258,7 +1227,8 @@ onUnmounted(() => {
 .admin-panel { display: flex; min-height: 100vh; max-width: 1680px; margin: 0 auto; padding: var(--sp-6) var(--sp-6) 40px; gap: 20px; }
 .ap-side {
   width: 232px; flex-shrink: 0;
-  position: fixed; left: 0; top: 0; bottom: 0;
+  /* 超宽屏跟随 .admin-panel 的 1680 居中：贴视口左边缘会与内容拉开一大段空档 */
+  position: fixed; left: max(0px, calc((100vw - 1680px) / 2 - 24px)); top: 0; bottom: 0;
   overflow-y: auto;
   background: transparent;
   padding: 18px 14px;
@@ -1293,14 +1263,14 @@ onUnmounted(() => {
 .stat-card { padding: 18px var(--sp-2) 14px; border: none; border-radius: 0; background: transparent; position: relative; overflow: hidden; }
 .sc-icon { font-size: 22px; margin-bottom: var(--sp-2); display: flex; color: var(--brand-1); }
 .sc-icon .app-ic { width: 22px; height: 22px; }
-.st-ok { color: #16a34a; display: inline-flex; align-items: center; gap: var(--sp-1); }
-.st-bad { color: #dc2626; display: inline-flex; align-items: center; gap: var(--sp-1); }
+.st-ok { color: color-mix(in srgb, #22c55e 72%, var(--text1)); display: inline-flex; align-items: center; gap: var(--sp-1); }
+.st-bad { color: color-mix(in srgb, #e5484d 78%, var(--text1)); display: inline-flex; align-items: center; gap: var(--sp-1); }
 .st-miss { color: var(--text2); display: inline-flex; align-items: center; gap: var(--sp-1); }
 .st-ok .app-ic, .st-bad .app-ic { width: 13px; height: 13px; }
 .stat-card b { display: block; font-size: 26px; color: var(--text1); margin-bottom: var(--sp-1); }
 .stat-card span { font-size: 12.5px; color: var(--text2); }
 .stat-card.warn { cursor: pointer; }
-.stat-card.warn b { color: #f59e0b; }
+.stat-card.warn b { color: color-mix(in srgb, #f59e0b 78%, var(--text1)); }
 /* 仪表盘看板 */
 .dash-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
 .chart-row { display: flex; gap: var(--sp-6); }
@@ -1333,7 +1303,7 @@ onUnmounted(() => {
 .dash-row:last-child { border-bottom: none; }
 .dr-name { flex: 1; min-width: 0; color: var(--text1); }
 .dr-role { font-size: var(--fs-xs); padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--text2) 16%, transparent); color: var(--text2); }
-.dr-role.admin { background: color-mix(in srgb, #f59e0b 20%, transparent); color: #f59e0b; }
+.dr-role.admin { background: color-mix(in srgb, #f59e0b 20%, transparent); color: color-mix(in srgb, #f59e0b 75%, var(--text1)); }
 .dr-role.moderator { background: color-mix(in srgb, var(--brand-1) 20%, transparent); color: var(--brand-1); }
 /* 模块提示小字（替代标题） */
 .audit-tip { font-size: 12.5px; color: var(--text2); margin: 2px 0 14px; display: flex; align-items: flex-start; gap: 6px; }
@@ -1344,6 +1314,8 @@ onUnmounted(() => {
 .digest-head b { color: var(--text1); font-size: 13.5px; }
 .digest-body { margin: 0; color: var(--text2); font-size: var(--fs-md); line-height: 1.7; white-space: pre-wrap; }
 .trend-card, .audit-card { border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg); padding: var(--sp-4); margin-bottom: var(--sp-3); }
+.chart-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.chart-head h3 { margin: 0; }
 .trend-card h3 { font-size: 14px; margin: 0 0 10px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
 .trend-card h3 .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
 .toolbar { display: flex; gap: var(--sp-2); margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
@@ -1362,6 +1334,8 @@ onUnmounted(() => {
 .ap-btn.danger { background: #e5484d; }
 .ap-btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text2); }
 .ap-btn:disabled { opacity: .5; cursor: not-allowed; }
+/* 玄黑 brand-1 是浅金，白字对比度不够，主按钮改深字 */
+html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
 /* 批量操作栏 */
 .batch-bar { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); padding: 10px var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--btn-bg); }
 .batch-count { font-size: 12.5px; color: var(--text2); margin-right: 2px; white-space: nowrap; }
@@ -1376,7 +1350,9 @@ onUnmounted(() => {
 .ap-table th { text-align: left; padding: 9px 10px; color: var(--text2); font-weight: 600; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .ap-table td { padding: 9px 10px; color: var(--text1); border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .ap-table .ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ops { display: flex; gap: 6px; flex-wrap: wrap; }
+.ops { display: flex; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+/* 操作列固定在表格右侧：列多横滚时操作不被滚走，按钮一行排开不撑高行 */
+.ap-table td.ops, .ap-table th.ops-col { position: sticky; right: 0; background: var(--bg); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .25); }
 /* 表格操作列按钮：淡雅描边风（不再用大红块/大蓝块） */
 .ops .ap-btn.sm {
   background: transparent;
@@ -1388,16 +1364,16 @@ onUnmounted(() => {
   transition: all .15s;
 }
 .ops .ap-btn.sm:hover { color: var(--text1); border-color: var(--text1); background: color-mix(in srgb, var(--text2) 8%, transparent); }
-.ops .ap-btn.sm.danger { color: #e5484d; border-color: color-mix(in srgb, #e5484d 45%, transparent); }
+.ops .ap-btn.sm.danger { color: color-mix(in srgb, #e5484d 80%, var(--text1)); border-color: color-mix(in srgb, #e5484d 45%, transparent); }
 .ops .ap-btn.sm.danger:hover { background: color-mix(in srgb, #e5484d 12%, transparent); border-color: #e5484d; }
 .role-tag { padding: 2px var(--sp-2); border-radius: 999px; font-size: 11.5px; }
-.role-tag.admin { background: color-mix(in srgb, #f59e0b 20%, transparent); color: #f59e0b; }
+.role-tag.admin { background: color-mix(in srgb, #f59e0b 20%, transparent); color: color-mix(in srgb, #f59e0b 75%, var(--text1)); }
 .role-tag.moderator { background: color-mix(in srgb, var(--brand-1) 20%, transparent); color: var(--brand-1); }
 .role-tag.user { background: color-mix(in srgb, var(--text2) 16%, transparent); color: var(--text2); }
 .audit-tag { padding: 2px var(--sp-2); border-radius: 999px; font-size: 11.5px; }
-.audit-tag.approved { background: color-mix(in srgb, #22c55e 18%, transparent); color: #22c55e; }
-.audit-tag.pending { background: color-mix(in srgb, #f59e0b 18%, transparent); color: #f59e0b; }
-.audit-tag.blocked { background: color-mix(in srgb, #e5484d 18%, transparent); color: #e5484d; }
+.audit-tag.approved { background: color-mix(in srgb, #22c55e 18%, transparent); color: color-mix(in srgb, #22c55e 70%, var(--text1)); }
+.audit-tag.pending { background: color-mix(in srgb, #f59e0b 18%, transparent); color: color-mix(in srgb, #f59e0b 75%, var(--text1)); }
+.audit-tag.blocked { background: color-mix(in srgb, #e5484d 18%, transparent); color: color-mix(in srgb, #e5484d 78%, var(--text1)); }
 .page-bar { display: flex; gap: var(--sp-3); align-items: center; justify-content: center; margin-top: var(--sp-4); color: var(--text2); font-size: var(--fs-md); }
 .form-card { border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg); padding: var(--sp-4); margin-bottom: 18px; }
 .form-card h3 { font-size: 14px; margin: 0 0 var(--sp-3); color: var(--text1); }
@@ -1419,6 +1395,7 @@ onUnmounted(() => {
 .modal-head b { display: inline-flex; align-items: center; gap: 6px; }
 .modal-head b .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
 .mono { font-family: Consolas, monospace; letter-spacing: .5px; }
+.coin-plus { color: color-mix(in srgb, #3aa88f 72%, var(--text1)); font-weight: 600; }
 .code-box { margin-top: var(--sp-3); padding: var(--sp-3); border-radius: 10px; background: color-mix(in srgb, var(--brand-1) 8%, transparent); border: 1px dashed color-mix(in srgb, var(--brand-1) 40%, transparent); }
 .code-box-head { font-size: 12.5px; color: var(--text2); margin-bottom: var(--sp-2); }
 .code-list { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: 10px; }
@@ -1471,7 +1448,7 @@ onUnmounted(() => {
   box-shadow: 0 8px 30px rgba(0, 0, 0, .3);
   max-width: 360px;
 }
-.ap-toast.err { border-color: #e5484d; color: #e5484d; }
+.ap-toast.err { border-color: #e5484d; color: color-mix(in srgb, #e5484d 80%, var(--text1)); }
 .toast-enter-active, .toast-leave-active { transition: opacity .25s, transform .25s; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(16px); }
 

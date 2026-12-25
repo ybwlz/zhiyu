@@ -311,7 +311,7 @@
 <script>
 import api from '@/utils/api.js'
 import toast from '@/utils/toast.js'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import AiAvatar from '@/components/AiAvatar.vue'
@@ -544,7 +544,7 @@ export default {
         await this.loadGMsgs()
         this.loadGroups()
       } catch (e) {
-        ElMessage.error(e.response?.data?.error || '发送失败')
+        toast.error(e.response?.data?.error || '发送失败')
         this.gMsgs = this.gMsgs.filter(m => !m._tmp)
       }
       this.sending = false
@@ -570,9 +570,9 @@ export default {
         const res = await api.post('/groups', { name: this.groupName.trim(), member_ids: this.groupPick })
         this.groupModal = false
         await this.loadGroups()
-        ElMessage.success('群聊已创建')
+        toast.success('群聊已创建')
         if (res.data.id) this.openGroup(res.data.id)
-      } catch (e) { ElMessage.error(e.response?.data?.error || '创建失败') }
+      } catch (e) { toast.error(e.response?.data?.error || '创建失败') }
     },
     // ── 私聊 ──
     async openConv(pid) {
@@ -627,8 +627,8 @@ export default {
         this.msgs = []
         this.aiLocalMsgs = [] // AI 会话图片回合只活在内存里，清空时一并清掉
         this.clearOpen = false
-        ElMessage.success('聊天记录已清空')
-      } catch (e) { ElMessage.error(e.response?.data?.error || '清空失败') }
+        toast.success('聊天记录已清空')
+      } catch (e) { toast.error(e.response?.data?.error || '清空失败') }
     },
     async loadMsgs() {
       try {
@@ -664,7 +664,7 @@ export default {
         await this.loadMsgs()
         this.loadConvs()
       } catch (e) {
-        ElMessage.error(e.response?.data?.error || '发送失败')
+        toast.error(e.response?.data?.error || '发送失败')
         this.msgs = this.msgs.filter(m => !m._tmp)
       }
       this.sending = false
@@ -691,16 +691,16 @@ export default {
     },
     async addAiPendingImages(files) {
       for (const file of files) {
-        if (this.aiPendingImages.length >= 3) { ElMessage.warning('一次最多发 3 张图片'); break }
-        if (!file.type.startsWith('image/')) { ElMessage.error('请选择图片文件'); continue }
+        if (this.aiPendingImages.length >= 3) { toast.warning('一次最多发 3 张图片'); break }
+        if (!file.type.startsWith('image/')) { toast.error('请选择图片文件'); continue }
         try {
           const dataUrl = await this.readAiImageAsDataURL(file)
           if (typeof dataUrl !== 'string' || dataUrl.length > 8 * 1024 * 1024) {
-            ElMessage.error('图片「' + file.name + '」太大了（单张上限约 6MB），请压缩后重试')
+            toast.error('图片「' + file.name + '」太大了（单张上限约 6MB），请压缩后重试')
             continue
           }
           this.aiPendingImages.push({ dataUrl, name: file.name })
-        } catch (e) { ElMessage.error('读取图片失败：' + file.name) }
+        } catch (e) { toast.error('读取图片失败：' + file.name) }
       }
     },
     mergeAiLocalMsgs() {
@@ -753,7 +753,7 @@ export default {
                 ? '请先登录后使用 AI 助手。'
                 : 'AI 服务暂时不可用：' + (data.error || '网络异常')
           this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-err', _local: true, mine: false, content: msg, created_at: this.nowStr() })
-          ElMessage.error(msg)
+          toast.error(msg)
         } else {
           const answer = String(data.answer || '').trim()
           this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-ans', _local: true, mine: false, content: answer || 'AI 没有返回内容，请重试。', created_at: this.nowStr() })
@@ -761,7 +761,7 @@ export default {
       } catch (e) {
         const msg = '网络异常，图片未能发送：' + (e.message || '请检查网络后重试')
         this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-net', _local: true, mine: false, content: msg, created_at: this.nowStr() })
-        ElMessage.error(msg)
+        toast.error(msg)
       }
       this.mergeAiLocalMsgs()
       this.scrollChatBottom()
@@ -791,8 +791,8 @@ export default {
       // AI 会话：图片先进入待发送预览（可多选、最多 3 张），随文字一起走 /api/ai/chat，不立即上传发送
       if (this.isAiPeer && !this.activeGroup) { await this.addAiPendingImages(files); return }
       const file = files[0]
-      if (!file.type.startsWith('image/')) { ElMessage.error('请选择图片文件'); return }
-      if (file.size > 2 * 1024 * 1024) { ElMessage.error('图片不能超过 2MB'); return }
+      if (!file.type.startsWith('image/')) { toast.error('请选择图片文件'); return }
+      if (file.size > 2 * 1024 * 1024) { toast.error('图片不能超过 2MB'); return }
       this.uploading = true
       try {
         const fd = new FormData()
@@ -802,7 +802,7 @@ export default {
         if (!url) throw new Error('上传失败')
         await this.sendImage(url)
       } catch (err) {
-        ElMessage.error(err.response?.data?.error || '图片上传失败')
+        toast.error(err.response?.data?.error || '图片上传失败')
       } finally {
         this.uploading = false
       }
@@ -827,7 +827,7 @@ export default {
           this.loadConvs()
         }
       } catch (err) {
-        ElMessage.error(err.response?.data?.error || '发送失败')
+        toast.error(err.response?.data?.error || '发送失败')
         if (this.activeGroup) this.gMsgs = this.gMsgs.filter(m => !m._tmp)
         else this.msgs = this.msgs.filter(m => !m._tmp)
       }
@@ -866,7 +866,7 @@ export default {
       const file = e.target.files && e.target.files[0]
       e.target.value = ''
       if (!file) return
-      if (file.size > 20 * 1024 * 1024) { ElMessage.error('文件不能超过 20MB'); return }
+      if (file.size > 20 * 1024 * 1024) { toast.error('文件不能超过 20MB'); return }
       this.uploading = true
       try {
         const fd = new FormData()
@@ -876,7 +876,7 @@ export default {
         if (!att || !att.url) throw new Error('上传失败')
         await this.sendFile(att)
       } catch (err) {
-        ElMessage.error(err.response?.data?.error || '文件上传失败')
+        toast.error(err.response?.data?.error || '文件上传失败')
       } finally {
         this.uploading = false
       }
@@ -901,7 +901,7 @@ export default {
           this.loadConvs()
         }
       } catch (err) {
-        ElMessage.error(err.response?.data?.error || '发送失败')
+        toast.error(err.response?.data?.error || '发送失败')
         if (this.activeGroup) this.gMsgs = this.gMsgs.filter(m => !m._tmp)
         else this.msgs = this.msgs.filter(m => !m._tmp)
       }
@@ -924,8 +924,8 @@ export default {
       try {
         await api.patch('/groups/' + this.activeGroup, { name })
         await this.loadGroups()
-        ElMessage.success('群名已修改')
-      } catch (e) { ElMessage.error(e.response?.data?.error || '修改失败') }
+        toast.success('群名已修改')
+      } catch (e) { toast.error(e.response?.data?.error || '修改失败') }
     },
     toggleAddPick(id) {
       const i = this.gAddPick.indexOf(id)
@@ -939,8 +939,8 @@ export default {
         this.gAddPick = []
         await this.loadGroupDetail(this.activeGroup)
         await this.loadGroups()
-        ElMessage.success('已添加成员')
-      } catch (e) { ElMessage.error(e.response?.data?.error || '添加失败') }
+        toast.success('已添加成员')
+      } catch (e) { toast.error(e.response?.data?.error || '添加失败') }
     },
     async removeGroupMember(uid) {
       try {
@@ -950,7 +950,7 @@ export default {
         await api.delete('/groups/' + this.activeGroup + '/members/' + uid)
         await this.loadGroupDetail(this.activeGroup)
         await this.loadGroups()
-      } catch (e) { ElMessage.error(e.response?.data?.error || '移出失败') }
+      } catch (e) { toast.error(e.response?.data?.error || '移出失败') }
     },
     async leaveGroup() {
       try {
@@ -961,8 +961,8 @@ export default {
         this.groupSetOpen = false
         this.activeGroup = null
         await this.loadGroups()
-        ElMessage.success('已退出群聊')
-      } catch (e) { ElMessage.error(e.response?.data?.error || '退群失败') }
+        toast.success('已退出群聊')
+      } catch (e) { toast.error(e.response?.data?.error || '退群失败') }
     },
     goUser(id) { this.$router.push('/zhiyu/user/' + id) },
     fmtTime(ts) {

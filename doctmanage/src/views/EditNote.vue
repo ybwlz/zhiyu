@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import toast from '@/utils/toast.js'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import Container from 'markdown-it-container'
@@ -9,7 +10,7 @@ import { full as emoji } from 'markdown-it-emoji'
 import { mathInlinePlugin } from '@/utils/mathjax-render.js'
 import alerts from 'markdown-it-github-alerts'
 import mdImgSize from '@/utils/mdImgSize.js'
-import { ElMessage } from 'element-plus'
+
 import TurndownService from 'turndown'
 import { diffLines } from 'diff'
 import katex from 'katex'
@@ -44,10 +45,10 @@ const onCoverPick = async (e) => {
     if (r.data && r.data.url) {
       cover.value = r.data.url
       coverModalOpen.value = false
-      ElMessage.success('封面已上传，保存后生效')
+      toast.success('封面已上传，保存后生效')
     }
   } catch (err) {
-    ElMessage.error((err.response && err.response.data && err.response.data.error) || '上传失败')
+    toast.error((err.response && err.response.data && err.response.data.error) || '上传失败')
   }
 }
 
@@ -512,14 +513,14 @@ const doAnnUndo = async () => {
   const snap = annUndoStack.pop()
   annRedoStack.push(snapshotAnn())
   await applyAnnSnapshot(snap)
-  ElMessage.info('已撤销批注操作')
+  toast.info('已撤销批注操作')
 }
 const doAnnRedo = async () => {
   if (!annRedoStack.length) return
   const snap = annRedoStack.pop()
   annUndoStack.push(snapshotAnn())
   await applyAnnSnapshot(snap)
-  ElMessage.info('已重做批注操作')
+  toast.info('已重做批注操作')
 }
 // 保存后清理孤儿批注记录（被删除且正文已无锚点；刚插入还在 annMap 里的不算）——保存是撤销栈边界
 const cleanupOrphanAnns = async () => {
@@ -566,8 +567,8 @@ const saveAnnImage = async (id, file, block) => {
     if (!img) { img = document.createElement('img'); img.className = 'ann-image'; block.querySelector('.ann-body')?.insertAdjacentElement('afterend', img) }
     img.src = '/uploads/' + path
     img.alt = '批注图片'
-    ElMessage.success('图片已加入批注')
-  } catch (e) { ElMessage.error('批注图片上传失败') }
+    toast.success('图片已加入批注')
+  } catch (e) { toast.error('批注图片上传失败') }
 }
 // 批注块移动：把 :::annotation <id> 锚点与其相邻正文块交换位置（↑ 上移 / ↓ 下移）
 const moveAnnotation = (id, dir) => {
@@ -580,20 +581,20 @@ const moveAnnotation = (id, dir) => {
     const m = lines[i].match(/^:::\s*annotation\s+(\S+)/)
     if (m && m[1] === targetId) { startIdx = i; break }
   }
-  if (startIdx === -1) { ElMessage.warning('找不到该批注位置，可能已变化'); return }
+  if (startIdx === -1) { toast.warning('找不到该批注位置，可能已变化'); return }
   // 找 `:::` 结束行
   let endIdx = startIdx
   for (let i = startIdx + 1; i < lines.length; i++) {
     if (lines[i].trim() === ':::') { endIdx = i; break }
   }
-  if (endIdx === startIdx) { ElMessage.warning('批注格式异常，无法移动'); return }
+  if (endIdx === startIdx) { toast.warning('批注格式异常，无法移动'); return }
   const ann = lines.slice(startIdx, endIdx + 1)
   let rebuilt = null
   if (dir === 'up') {
     // 上一个相邻内容块（跳过空行）
     let p = startIdx - 1
     while (p >= 0 && lines[p].trim() === '') p--
-    if (p < 0) { ElMessage.info('批注已经在最前面'); return }
+    if (p < 0) { toast.info('批注已经在最前面'); return }
     let blockStart = p
     while (blockStart > 0 && lines[blockStart - 1].trim() !== '') blockStart--
     const block = lines.slice(blockStart, p + 1)
@@ -601,7 +602,7 @@ const moveAnnotation = (id, dir) => {
   } else {
     let p = endIdx + 1
     while (p < lines.length && lines[p].trim() === '') p++
-    if (p >= lines.length) { ElMessage.info('批注已经在最后'); return }
+    if (p >= lines.length) { toast.info('批注已经在最后'); return }
     let blockEnd = p
     while (blockEnd < lines.length - 1 && lines[blockEnd + 1].trim() !== '') blockEnd++
     const block = lines.slice(p, blockEnd + 1)
@@ -611,7 +612,7 @@ const moveAnnotation = (id, dir) => {
     const nt = rebuilt.join('\n')
     if (nt === t) return
     content.value = nt   // watch(content) 会自动重渲染（含批注块复用）
-    ElMessage.success(dir === 'up' ? '批注已上移' : '批注已下移')
+    toast.success(dir === 'up' ? '批注已上移' : '批注已下移')
   }
 }
 // 删除批注：移除锚点 + 记录（后端记录保留，供 Ctrl+Z 撤销恢复；孤儿记录由保存时清理）
@@ -638,7 +639,7 @@ const insertAnnotation = async () => {
   let n0 = sel0 && sel0.anchorNode
   if (n0 && n0.nodeType !== 1) n0 = n0.parentElement
   if (n0 && n0.closest && n0.closest('.ann-block')) {
-    ElMessage.warning('批注框内不能再插入批注')
+    toast.warning('批注框内不能再插入批注')
     return
   }
   // 保存编辑区光标选区
@@ -647,14 +648,14 @@ const insertAnnotation = async () => {
   if (sel && sel.rangeCount && rightEl.value && rightEl.value.contains(sel.anchorNode)) {
     savedRange = sel.getRangeAt(0).cloneRange()
   }
-  if (!rightEl.value) { ElMessage.error('编辑区还没准备好'); return }
-  if (!docId.value) { ElMessage.error('请先保存笔记再插批注'); return }
+  if (!rightEl.value) { toast.error('编辑区还没准备好'); return }
+  if (!docId.value) { toast.error('请先保存笔记再插批注'); return }
   // 先创建批注记录（文字/笔迹存这里），正文只留锚点
   let aid = null
   try {
     const res = await api.post('/notes/' + docId.value + '/annotations', { kind: 'note' })
     aid = res.data && res.data.id
-  } catch (e) { ElMessage.error('批注创建失败'); return }
+  } catch (e) { toast.error('批注创建失败'); return }
   if (!aid) return
   // 直接插入一个可编辑批注块（类似 Jupyter 输出区，在块里直接输入内容）
   const el = document.createElement('div')
@@ -722,7 +723,7 @@ const insertAnnotation = async () => {
     const s4 = window.getSelection()
     s4.removeAllRanges(); s4.addRange(r)
   }
-  ElMessage.success('批注已插入：直接在里面写字，手绘可涂画，回车可加宽')
+  toast.success('批注已插入：直接在里面写字，手绘可涂画，回车可加宽')
 }
 const onEdit = (e) => {
   if (!rightEl.value) return
@@ -967,7 +968,7 @@ const onEditorClick = (e) => {
         content.value = content.value.replace(/\n{3,}/g, '\n\n')
         renderRight()
         save()
-        ElMessage.success('已应用 AI 修改')
+        toast.success('已应用 AI 修改')
         return
       }
       // 插入渲染后的 HTML（不是纯文本）：## 标题、$公式、空行段落才会被正确渲染与还原
@@ -987,7 +988,7 @@ const onEditorClick = (e) => {
           content.value = content.value.replace(/\n{3,}/g, '\n\n')
           renderRight()
           save()
-          ElMessage.success('已应用 AI 修改')
+          toast.success('已应用 AI 修改')
           return
         }
         const prevNums = content.value.slice(0, pos).match(/##\s*(\d+)、/g)
@@ -1009,7 +1010,7 @@ const onEditorClick = (e) => {
       content.value = content.value.replace(/\n{3,}/g, '\n\n')
       renderRight()
       save()
-      ElMessage.success('已应用 AI 修改')
+      toast.success('已应用 AI 修改')
     }
     return
   }
@@ -1029,7 +1030,7 @@ const onEditorClick = (e) => {
       while (tmpBox.firstChild) frag.appendChild(tmpBox.firstChild)
       box.replaceWith(frag)
       onEdit()
-      ElMessage.info('已拒绝修改')
+      toast.info('已拒绝修改')
     }
     return
   }
@@ -1185,7 +1186,7 @@ const openAiEdit = () => {
   const sel = window.getSelection()
   aiSelRange = (sel && sel.rangeCount) ? sel.getRangeAt(0).cloneRange() : null
   if (!aiSelRange) aiSelRange = document.createRange() // 兜底
-  if (!rightEl.value) { ElMessage.warning('编辑器未就绪'); return }
+  if (!rightEl.value) { toast.warning('编辑器未就绪'); return }
   aiInstText.value = ''
   aiInstOpen.value = true
 }
@@ -1200,15 +1201,15 @@ const sendAiEdit = async () => {
     // 空笔记场景：后端直接返回完整内容（content 字段）→ 写入编辑器，用户继续编辑后保存
     if (res.data.content) {
       content.value = res.data.content
-      ElMessage.success('AI 已生成内容，可继续编辑后保存')
+      toast.success('AI 已生成内容，可继续编辑后保存')
       return
     }
-    if (!edits.length) { ElMessage.warning('AI 没有返回有效内容，请换个说法重试'); return }
+    if (!edits.length) { toast.warning('AI 没有返回有效内容，请换个说法重试'); return }
     // 兜底：空笔记时 AI 可能返回 target 为空的 edit → 同样直接写入
     const emptyEdit = edits.find(e => !(e.target || '').trim())
     if (emptyEdit) {
       content.value = emptyEdit.replacement
-      ElMessage.success('AI 已生成内容，可继续编辑后保存')
+      toast.success('AI 已生成内容，可继续编辑后保存')
       return
     }
     if (targetTxt.trim()) {
@@ -1216,7 +1217,7 @@ const sendAiEdit = async () => {
       const e0 = edits.find(e => targetTxt.includes(e.target) || e.target.includes(targetTxt)) || edits[0]
       const fresh = mergeAiBlocks([makeBlock(e0.target, e0.replacement)])
       if (!fresh.length || !fresh[0].found) {
-        ElMessage.warning('AI 给出的修改位置在正文中找不到，可能上下文已变化，请重新生成或手动修改')
+        toast.warning('AI 给出的修改位置在正文中找不到，可能上下文已变化，请重新生成或手动修改')
       }
     } else {
       // 第一组功能：未选中 → AI 自定位全文多处修改（Cursor 式：内嵌 diff，累积分批接受）
@@ -1224,12 +1225,12 @@ const sendAiEdit = async () => {
       const fresh = mergeAiBlocks(newBlocks)
       const found = fresh.filter(b => b.found).length
       if (!found && newBlocks.length) {
-        ElMessage.warning('AI 给出的修改位置在正文中找不到，可能上下文已变化，请重新生成或手动修改')
+        toast.warning('AI 给出的修改位置在正文中找不到，可能上下文已变化，请重新生成或手动修改')
       } else {
-        ElMessage.info(`AI 找到 ${found} 处新修改建议，可逐个接受/拒绝`)
+        toast.info(`AI 找到 ${found} 处新修改建议，可逐个接受/拒绝`)
       }
     }
-  } catch (e) { ElMessage.error(e.response?.data?.error || 'AI 请求失败') }
+  } catch (e) { toast.error(e.response?.data?.error || 'AI 请求失败') }
   finally { aiSugLoading.value = false }
 }
 
@@ -1323,8 +1324,8 @@ const onAnnDoodleSave = async (ev) => {
     await api.put('/annotations/' + id, { strokes: normMerged, canvas_w: cv.width, canvas_h: cv.height })
     annMap.value[id] = { ...rec, strokes: normMerged, canvas_w: cv.width, canvas_h: cv.height }
     requestAnimationFrame(() => drawStrokes(cv, merged, cv.width, cv.height))
-    ElMessage.success('手绘已保存到批注')
-  } catch (err) { ElMessage.error('手绘保存失败') }
+    toast.success('手绘已保存到批注')
+  } catch (err) { toast.error('手绘保存失败') }
 }
 const onFilePick = async (e) => {
   const file = e.target.files?.[0]
@@ -1360,8 +1361,8 @@ const insertImage = async (file) => {
       }
     }
     onEdit()
-    ElMessage.success('图片已插入')
-  } catch (err) { ElMessage.error('图片上传失败') }
+    toast.success('图片已插入')
+  } catch (err) { toast.error('图片上传失败') }
 }
 const onPaste = async (e) => {
   const items = e.clipboardData?.items || []
@@ -1490,11 +1491,11 @@ const load = async () => {
           if (d.content && d.content !== res.data.content) {
             aiBlocks.value = makeBlocksFromFull(res.data.content || '', d.content)
             if (aiBlocks.value.length) {
-              ElMessage.info(`AI 修改已生成对比：共 ${aiBlocks.value.length} 处，可逐个接受/拒绝`)
+              toast.info(`AI 修改已生成对比：共 ${aiBlocks.value.length} 处，可逐个接受/拒绝`)
               nextTick(() => locateAiDiff())
             }
           } else {
-            ElMessage.success('AI 内容已载入，可微调后保存')
+            toast.success('AI 内容已载入，可微调后保存')
           }
         } else if (d && (d.content !== res.data.content || d.title !== res.data.title)) {
           draftTs.value = d.ts || 0
@@ -1519,13 +1520,13 @@ const load = async () => {
       } else if (dr.data.draft && dr.data.draft !== res.data.content) {
         aiBlocks.value = makeBlocksFromFull(res.data.content || '', dr.data.draft)
         if (aiBlocks.value.length) {
-          ElMessage.info(`AI 修改已生成对比：共 ${aiBlocks.value.length} 处，可逐个接受/拒绝`)
+          toast.info(`AI 修改已生成对比：共 ${aiBlocks.value.length} 处，可逐个接受/拒绝`)
           nextTick(() => locateAiDiff())
         }
       }
     } catch (e3) {}
   } catch (e) {
-    if (e.response?.status === 403 || e.response?.status === 404) { notFound.value = true; ElMessage.error('无权限编辑或笔记不存在') }
+    if (e.response?.status === 403 || e.response?.status === 404) { notFound.value = true; toast.error('无权限编辑或笔记不存在') }
   }
   loading.value = false
   await nextTick()
@@ -1538,9 +1539,9 @@ const save = async (opts = {}) => {
   const silent = !!opts.silent // 自动保存：不弹 toast、不报必填，失败只反映在状态栏
   const m = mode.value
   if (!silent) {
-    if (!title.value.trim()) { ElMessage.warning('请填写标题'); return false }
-    if (!content.value.trim()) { ElMessage.warning('内容不能为空'); return false }
-    if (m !== 'draft-box' && !type.value.trim()) { ElMessage.warning('请填写分类（如：高等数学）'); return false }
+    if (!title.value.trim()) { toast.warning('请填写标题'); return false }
+    if (!content.value.trim()) { toast.warning('内容不能为空'); return false }
+    if (m !== 'draft-box' && !type.value.trim()) { toast.warning('请填写分类（如：高等数学）'); return false }
   }
   if (!opts.noFlush) {
     if (rightEl.value && rightEl.value.querySelector('.ai-inline-diff[data-block]')) {
@@ -1569,9 +1570,9 @@ const save = async (opts = {}) => {
         if (visibility.value === 'public') {
           try {
             await api.put(`/docs/${r.data.id}`, { type: payload.type, title: title.value, content: content.value, visibility: 'public', cover: cover.value })
-          } catch (e2) { ElMessage.warning('已完成进书房，但公开失败，可在编辑页再切公开') }
+          } catch (e2) { toast.warning('已完成进书房，但公开失败，可在编辑页再切公开') }
         }
-        ElMessage.success('已完成，进书房了')
+        toast.success('已完成，进书房了')
         router.replace('/zhiyu/edit/' + r.data.id)
       }
     } else if (m === 'edit-draft') {
@@ -1588,7 +1589,7 @@ const save = async (opts = {}) => {
           r = await api.post(`/docs/${docId.value}/edit-proposal/confirm`, {})
         } catch (e2) {
           if (e2.response?.status === 409) {
-            ElMessage.error('线上版已被别处更新，修改稿还在草稿箱，先刷新看看新版再决定')
+            toast.error('线上版已被别处更新，修改稿还在草稿箱，先刷新看看新版再决定')
             return false
           }
           throw e2
@@ -1603,7 +1604,7 @@ const save = async (opts = {}) => {
         }
         annUndoStack.length = 0
         annRedoStack.length = 0
-        ElMessage.success('已更新发布')
+        toast.success('已更新发布')
         clearDraft()
       }
     } else {
@@ -1616,13 +1617,13 @@ const save = async (opts = {}) => {
       await cleanupOrphanAnns()
       annUndoStack.length = 0
       annRedoStack.length = 0
-      if (!silent) ElMessage.success('已保存')
+      if (!silent) toast.success('已保存')
       clearDraft()
     }
     markSaved(snap)
     return true
   } catch (e) {
-    if (!silent) ElMessage.error(e.response?.data?.error || '保存失败')
+    if (!silent) toast.error(e.response?.data?.error || '保存失败')
     return false
   } finally {
     busy.value = false
@@ -1635,9 +1636,9 @@ const discardEditDraft = async () => {
     await api.delete(`/docs/${docId.value}/draft`)
     hasEditDraft.value = false
     clearDraft()
-    ElMessage.success('修改稿已丢弃，回到线上版')
+    toast.success('修改稿已丢弃，回到线上版')
     await load()
-  } catch (e) { ElMessage.error(e.response?.data?.error || '丢弃失败') }
+  } catch (e) { toast.error(e.response?.data?.error || '丢弃失败') }
 }
 
 // ── 自动保存：编辑后防抖 2 秒静默保存（复用 save），底部状态栏显示保存状态 ──
@@ -1745,7 +1746,7 @@ const restoreDraft = () => {
     if (d.content !== undefined) { content.value = d.content; renderRight() }
     draftTs.value = 0
     showDraftRestore.value = false
-    ElMessage.success('已恢复暂存内容')
+    toast.success('已恢复暂存内容')
   } catch (e) {}
 }
 const discardDraft = () => { clearDraft(); showDraftRestore.value = false }
@@ -1806,11 +1807,11 @@ const onAiInsert = (e) => {
   const original = content.value || ''
   const pos = locateAiInsertPos(text)
   const anchor = pickInsertAnchor(original, pos)
-  if (!anchor) { ElMessage.warning('无法定位插入位置，请手动插入'); return }
+  if (!anchor) { toast.warning('无法定位插入位置，请手动插入'); return }
   const block = makeBlock(anchor, anchor + '\n' + text)
-  if (!block.found) { ElMessage.warning('插入位置在正文中找不到，请手动插入'); return }
+  if (!block.found) { toast.warning('插入位置在正文中找不到，请手动插入'); return }
   mergeAiBlocks([block])
-  ElMessage.info('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝')
+  toast.info('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝')
 }
 
 // ── AI 修改建议 → 多修改点红绿 diff 卡片（Cursor 式：AI 自定位，可多处，逐个接受/拒绝） ──
@@ -1987,7 +1988,7 @@ const acceptBlock = async (b) => {
   if (b.applied) return
   let t = content.value || ''
   let pos = locateAnchor(t, b.target)
-  if (!pos) { b.failed = true; ElMessage.error('找不到该修改点对应的原文位置，可能已被其他修改影响'); return }
+  if (!pos) { b.failed = true; toast.error('找不到该修改点对应的原文位置，可能已被其他修改影响'); return }
   // 只折叠替换区内的多余空行（AI 常把多条公式/条目挤在一起），不动全文，避免破坏代码块等
   const replaced = b.replacement.replace(/\n{3,}/g, '\n\n')
   t = t.slice(0, pos.start) + replaced + t.slice(pos.end)
@@ -1996,7 +1997,7 @@ const acceptBlock = async (b) => {
   b.failed = false
   // content.value 已是权威值：跳过 flushEdit 直接保存（避免 diff 块按钮文字被 turndown 转进正文）
   save({ noFlush: true })
-  ElMessage.success('已应用该处修改')
+  toast.success('已应用该处修改')
   // 其余块位置可能已变，重新定位
   relocateBlocks()
   if (!pendingAiBlocks().length) aiBlocks.value = []
@@ -2017,7 +2018,7 @@ const acceptAllBlocks = async () => {
     if (pos) located.push({ b, start: pos.start, end: pos.end })
     else failed.push(b)
   }
-  if (!located.length) { ElMessage.error('没有可应用的修改点'); return }
+  if (!located.length) { toast.error('没有可应用的修改点'); return }
   located.sort((a, c) => c.start - a.start)
   // 已应用区间（防止 AI 输出的多个 target 相互包含导致重复应用）
   const usedRanges = []
@@ -2035,9 +2036,9 @@ const acceptAllBlocks = async () => {
   content.value = t
   // content.value 已是权威值：跳过 flushEdit 直接保存（避免 diff 块按钮文字被 turndown 转进正文）
   await save({ noFlush: true })
-  if (failed.length) ElMessage.warning(`已应用 ${ok} 处；${failed.length} 处找不到原文位置已跳过，${skipped} 处相互重叠已跳过`)
-  else if (skipped) ElMessage.warning(`已应用 ${ok} 处修改（${skipped} 处相互重叠已跳过）`)
-  else ElMessage.success(`已应用 ${ok} 处修改`)
+  if (failed.length) toast.warning(`已应用 ${ok} 处；${failed.length} 处找不到原文位置已跳过，${skipped} 处相互重叠已跳过`)
+  else if (skipped) toast.warning(`已应用 ${ok} 处修改（${skipped} 处相互重叠已跳过）`)
+  else toast.success(`已应用 ${ok} 处修改`)
   aiBlocks.value = aiBlocks.value.filter(b => !b.applied)
 }
 
@@ -2140,7 +2141,7 @@ const onAiTitle = (e) => {
   const t = (((e.detail || {}).title) || '').trim()
   if (!t) return
   title.value = t
-  ElMessage.success('AI 已设置标题：' + t)
+  toast.success('AI 已设置标题：' + t)
 }
 
 // 聊天框/草稿 AI 修改 → 完整内容 diff → 内嵌多修改点
@@ -2159,28 +2160,28 @@ const onAiDiff = async (e) => {
   if (isInsert) {
     // 插入场景：AI 输出的是「要新增的内容片段」→ 生成一个新增块（定位锚点 + 新内容），走内嵌 diff
     const cleaned = cleanAiInsertText(sug)
-    if (!cleaned) { ElMessage.warning('AI 没有返回有效的新增内容，请换个说法重试'); return }
+    if (!cleaned) { toast.warning('AI 没有返回有效的新增内容，请换个说法重试'); return }
     // 定位插入点：AI 内容含章节号时插到对应 ## 章节末尾；否则全文末尾
     const pos = locateAiInsertPos(cleaned)
     const anchor = pickInsertAnchor(original, pos)
-    if (!anchor) { ElMessage.warning('无法定位插入位置，请手动插入'); return }
+    if (!anchor) { toast.warning('无法定位插入位置，请手动插入'); return }
     // 锚点行作为 target，replacement = 锚点行 + 新内容（diff 里锚点显示为不变，新内容显示为绿色新增）
     const block = makeBlock(anchor, anchor + '\n' + cleaned)
-    if (!block.found) { ElMessage.warning('插入位置在正文中找不到，请手动插入'); return }
+    if (!block.found) { toast.warning('插入位置在正文中找不到，请手动插入'); return }
     mergeAiBlocks([block])
-    ElMessage.info('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝')
+    toast.info('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝')
   } else {
     // 若 AI 输出明显是「要插入的片段」（含代码块或新小节标题）→ 视为插入，不触发整篇修改的过短拦截
     if (/```|^\s*#{2,4}\s/.test(sug)) {
       const cleaned = cleanAiInsertText(sug)
-      if (!cleaned) { ElMessage.warning('AI 没有返回有效的新增内容，请换个说法重试'); return }
+      if (!cleaned) { toast.warning('AI 没有返回有效的新增内容，请换个说法重试'); return }
       const pos = locateAiInsertPos(cleaned)
       const anchor = pickInsertAnchor(original, pos)
       if (anchor) {
         const block = makeBlock(anchor, anchor + '\n' + cleaned)
         if (block.found) {
           mergeAiBlocks([block])
-          ElMessage.info('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝')
+          toast.info('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝')
           nextTick(() => { if (aiBlocks.value.length) locateAiDiff() })
           return
         }
@@ -2188,13 +2189,13 @@ const onAiDiff = async (e) => {
     }
     // 安全：AI 输出过短（片段）不应用，避免毁掉整篇
     if (original.length > 0 && sug.length < original.length * 0.3) {
-      ElMessage.error('AI 输出的内容像是片段而不是完整笔记，已取消。请让 AI 重新生成完整内容')
+      toast.error('AI 输出的内容像是片段而不是完整笔记，已取消。请让 AI 重新生成完整内容')
       return
     }
     const newBlocks = makeBlocksFromFull(original, sug)
-    if (!newBlocks.length) { ElMessage.info('AI 没有产生实际修改（内容一致）'); return }
+    if (!newBlocks.length) { toast.info('AI 没有产生实际修改（内容一致）'); return }
     mergeAiBlocks(newBlocks)
-    ElMessage.info(`AI 修改已生成对比：新增 ${newBlocks.length} 处，可逐个接受/拒绝`)
+    toast.info(`AI 修改已生成对比：新增 ${newBlocks.length} 处，可逐个接受/拒绝`)
   }
   nextTick(() => {
     if (aiBlocks.value.length) locateAiDiff()
@@ -2260,7 +2261,7 @@ onMounted(() => {
             nextTick(() => renderRight())
           }
           appliedUpload = true
-          ElMessage.success('已载入上传内容（文字+图片），确认后点「保存」')
+          toast.success('已载入上传内容（文字+图片），确认后点「保存」')
         }
         sessionStorage.removeItem('zhiyu_upload_new')
       }
@@ -2278,7 +2279,7 @@ onMounted(() => {
             nextTick(() => renderRight())
           }
           localStorage.removeItem('zhiyu_draft_new')
-          ElMessage.success('已载入 AI 生成的内容，确认后点「保存」')
+          toast.success('已载入 AI 生成的内容，确认后点「保存」')
         } else if (d && (d.content || d.title)) {
           // 用户自己暂存的新建草稿：恢复标题/分类/内容
           if (d.title) title.value = d.title
@@ -2288,7 +2289,7 @@ onMounted(() => {
             content.value = d.content
             nextTick(() => renderRight())
           }
-          ElMessage.success('已恢复未保存的新建草稿')
+          toast.success('已恢复未保存的新建草稿')
         }
       }
     } catch (e) {}
@@ -2306,7 +2307,7 @@ onMounted(() => {
       renderRight()
       savedSnapshot = snapshot()
       saveStatus.value = 'saved'
-    }).catch(() => { draftBoxId.value = null; ElMessage.error('草稿不存在或已被删除') })
+    }).catch(() => { draftBoxId.value = null; toast.error('草稿不存在或已被删除') })
   }
   load()
   bindAnnGlobal({ onDel: delAnn })
