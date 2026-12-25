@@ -31,7 +31,8 @@
         options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
       }
     </script>
-    <script src="./mathjax/tex-svg.js" defer></script>
+    <!-- 根路径：相对路径在嵌套路由直达时会 404 成 HTML，公式露源码（见 mathjax-render.js） -->
+    <script src="/mathjax/tex-svg.js" defer></script>
   </head>
   <body style="margin: 0; padding: 0;">
     <div id="splash">

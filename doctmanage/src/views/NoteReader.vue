@@ -6,7 +6,8 @@ import Container from 'markdown-it-container'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
 import { full as emoji } from 'markdown-it-emoji'
-import { mathInlinePlugin } from '@/utils/mathjax-render.js'
+import { mathInlinePlugin, ensureMathJax } from '@/utils/mathjax-render.js'
+import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc } from '@/utils/webReader.js'
 import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import alerts from 'markdown-it-github-alerts'
 import mdImgSize from '@/utils/mdImgSize.js'
@@ -51,6 +52,7 @@ const rating = ref({ count: 0, total: 0, dims: {}, tags: {}, mine: null, my_tags
 const rateOpen = ref(false)
 const rateForm = ref({ professional: 0, practical: 0, readable: 0, insight: 0, tags: [] })
 const loadRating = async () => {
+  if (!isPublic.value) return
   try {
     const res = await api.get(`/notes/${docId.value}/rating`)
     rating.value = res.data
@@ -370,6 +372,12 @@ md.use(Container, 'code-group', {
 })
 // tabs 切换 + 复制按钮（document 委托）
 const onCodeGroupClick = (e) => {
+  // 点语言标签也复制（平时显语言、点变复制；触屏没有 hover）
+  if (e.target.classList.contains('code-lang')) {
+    const btn = e.target.closest('.code-block-wrapper')?.querySelector('.copy-code-btn')
+    if (btn) btn.click()
+    return
+  }
   if (e.target.classList.contains('copy-code-btn')) {
     const code = decodeURIComponent(e.target.getAttribute('data-code') || '')
     navigator.clipboard.writeText(code).then(() => {
@@ -387,11 +395,16 @@ const onCodeGroupClick = (e) => {
     blocks.querySelectorAll('.code-block-wrapper').forEach((b, i) => b.classList.toggle('active', i === idx))
   }
 }
-const rendered = computed(() => doc.value ? md.render(doc.value.content) : '')
+// MathJax 迟到/补载就绪后重渲染，公式不永久露源码
+const mathReady = ref(!!(window.MathJax && window.MathJax.tex2svg))
+const onMathReady = () => { mathReady.value = true }
+ensureMathJax()
+const rendered = computed(() => { void mathReady.value; return doc.value ? md.render(doc.value.content) : '' })
 
 // 路由参数是对外 key（public_id），兼容旧数字 id 链接；数字 id 等拿到文档后从 doc 取
 const docKey = computed(() => route.params.key || route.params.id)
 const docId = computed(() => doc.value?.id || null)
+const isPublic = computed(() => isPublicDoc(doc.value))
 // 原文件预览（P2-23）：导入笔记（attachment 在 imports/ 下）且原文件是 PDF/Office 时可看
 const previewOpen = ref(false)
 const previewableExt = computed(() => {
@@ -428,14 +441,20 @@ const trackRef = ref(null)
 let seeking = false
 const dragRatio = ref(null)
 const shownProgress = computed(() => dragRatio.value !== null ? Math.round(dragRatio.value * 100) : readProgress.value)
+// 正文范围（进度口径只算正文，评论/打分区不算）
+const bodyRange = () => {
+  const mdEl = document.querySelector('.reader-md')
+  if (!mdEl) return null
+  return { top: mdEl.getBoundingClientRect().top + window.scrollY, height: mdEl.offsetHeight }
+}
 const seekToEvent = (e) => {
   const track = trackRef.value
   if (!track) return
   const rect = track.getBoundingClientRect()
   const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
   dragRatio.value = ratio
-  const h = document.documentElement.scrollHeight - window.innerHeight
-  window.scrollTo({ top: Math.round(h * ratio), behavior: seeking ? 'instant' : 'smooth' })
+  const b = bodyRange()
+  if (b) window.scrollTo({ top: scrollYForBodyRatio(ratio, window.innerHeight, b.top, b.height), behavior: seeking ? 'instant' : 'smooth' })
 }
 const onTrackDown = (e) => {
   // 阻止浏览器把这次拖动当成“选中文字”：不阻止的话，拖动会选中正文、选区自动滚动跟程序滚动打架，页面就一跳一跳
@@ -508,8 +527,8 @@ const onSearchInput = () => {
 const closeSearch = () => { searchOpen.value = false; searchQuery.value = ''; clearSearchMarks() }
 const readProgress = ref(0)
 const onScrollProgress = () => {
-  const h = document.documentElement.scrollHeight - window.innerHeight
-  readProgress.value = h > 0 ? Math.min(100, Math.round((window.scrollY / h) * 100)) : 0
+  const b = bodyRange()
+  readProgress.value = b ? bodyProgressPct(window.scrollY, window.innerHeight, b.top, b.height) : 0
 }
 const onScrollOutline = () => {
   if (!outline.value.length) return
@@ -531,14 +550,14 @@ const remainMin = computed(() => {
   void readProgress.value
   const total = (doc.value?.content || '').replace(/\s/g, '').length
   if (!total) return 0
-  const h = document.documentElement.scrollHeight - window.innerHeight
-  if (h <= 0) return Math.max(1, Math.round(total / 400))
-  // 本章范围：当前标题 top → 下一标题 top（无下一标题则到文末）
+  const b = bodyRange()
+  if (!b || b.height <= window.innerHeight) return Math.max(1, Math.round(total / 400))
+  // 本章范围：当前标题 top → 下一标题 top（无下一标题则到正文末，不含评论区）
   const idx = outline.value.findIndex(o => o.id === activeId.value)
-  const end = idx >= 0 && outline.value[idx + 1] ? outline.value[idx + 1].top : document.documentElement.scrollHeight
+  const end = idx >= 0 && outline.value[idx + 1] ? outline.value[idx + 1].top : b.top + b.height
   const left = Math.max(0, end - (window.scrollY + window.innerHeight * 0.5))
-  // 本章剩余字数 ≈ 全文字数 × 本章剩余高度占全文高度的比例
-  const remainChars = Math.round(total * (left / document.documentElement.scrollHeight))
+  // 本章剩余字数 ≈ 全文字数 × 本章剩余高度占正文高度的比例
+  const remainChars = Math.round(total * (left / b.height))
   // 还有内容没读完时至少显示 1 分钟（短文章总字数 <400 时直接 round 会得 0，误显“即将读完”）
   return remainChars > 0 ? Math.max(1, Math.round(remainChars / 400)) : 0
 })
@@ -598,8 +617,8 @@ const restoreProgress = async () => {
     } catch (e) { /* 忽略 */ }
   }
   if (pct == null || pct < 2 || pct > 97) return
-  const h = document.documentElement.scrollHeight - window.innerHeight
-  if (h > 0) window.scrollTo({ top: Math.round(h * pct / 100), behavior: 'instant' })
+  const b = bodyRange()
+  if (b) window.scrollTo({ top: scrollYForBodyRatio(pct / 100, window.innerHeight, b.top, b.height), behavior: 'instant' })
 }
 
 // 滚动处理统一 rAF 节流：一次滚动帧内只执行一次，避免高频 getBoundingClientRect 卡顿
@@ -745,8 +764,8 @@ const toggleBookmark = () => {
 // 跳到指定阅读百分比（书签跳转 / ?jump= 用）
 const jumpToPct = (pct) => {
   const p = Math.min(100, Math.max(0, Number(pct) || 0))
-  const h = document.documentElement.scrollHeight - window.innerHeight
-  if (h > 0) window.scrollTo({ top: Math.round(h * p / 100), behavior: 'instant' })
+  const b = bodyRange()
+  if (b) window.scrollTo({ top: scrollYForBodyRatio(p / 100, window.innerHeight, b.top, b.height), behavior: 'instant' })
 }
 // 书签列表里点了一条：本篇直接跳位置；别篇先跳过去，加载完再按 ?jump= 定位
 const onBookmarkJump = (item) => {
@@ -826,8 +845,10 @@ const load = async () => {
     doc.value = res.data
     const st = await api.get(`/notes/${docId.value}/interact`)
     interact.value = st.data
-    const cm = await api.get(`/notes/${docId.value}/comments`)
-    comments.value = cm.data
+    if (isPublic.value) {
+      const cm = await api.get(`/notes/${docId.value}/comments`)
+      comments.value = cm.data
+    }
     window.__cmt = { api: cm.data.length, dom: comments.value.length }
     readStart.value = Date.now()
   } catch (e) {
@@ -872,6 +893,7 @@ onMounted(() => {
   window.addEventListener('zhiyu:ai-goto-current-edit', onAiGotoCurrentEdit)
   document.addEventListener('selectionchange', onSelChange)
   document.addEventListener('click', onCodeGroupClick)
+  window.addEventListener('zhiyu:mathjax-ready', onMathReady)
   // 首次打开阅读器：工具栏默认已展开（见上方偏好），只用一枚轻 toast 告诉用户
   // “点正文中央可收起工具栏”；toast 贴在顶部工具栏下方，绝不盖评论输入框（只提示一次）
   try {
@@ -891,6 +913,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('zhiyu:ai-goto-current-edit', onAiGotoCurrentEdit)
   document.removeEventListener('selectionchange', onSelChange)
   document.removeEventListener('click', onCodeGroupClick)
+  window.removeEventListener('zhiyu:mathjax-ready', onMathReady)
   if (hintTimer) clearTimeout(hintTimer)
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
   saveProgress()
@@ -1012,10 +1035,23 @@ const insertEmoji = (e) => { commentText.value += e }
 // ── 上一篇 / 下一篇：先同作者，再同科目（type），最后才兜底公开列表顺序 ──
 const prevNote = ref(null)
 const nextNote = ref(null)
-const neighborKind = ref('') // author | type | public
+const neighborKind = ref('') // series | author | type | public
+const seriesLabel = ref('')
 const loadNeighbors = async () => {
   if (!doc.value) return
   neighborKind.value = ''
+  // 合集章节优先：编进合集的文章上下篇就是上一章/下一章，不按同作者乱序
+  try {
+    const sr = await api.get(`/series/by-doc/${docId.value}`)
+    const sn = pickSeriesNeighbors(sr.data?.data?.items || sr.data?.items)
+    if (sn) {
+      prevNote.value = sn.prev
+      nextNote.value = sn.next
+      neighborKind.value = 'series'
+      seriesLabel.value = sn.label
+      return
+    }
+  } catch (e) { /* 忽略，往下走 */ }
   const pick = (list) => {
     const idx = (list || []).findIndex(n => n.id === docId.value)
     if (idx < 0) return false
@@ -1034,14 +1070,14 @@ const loadNeighbors = async () => {
     if (pick(res.data || [])) { neighborKind.value = 'public'; return }
   } catch (e) { /* 忽略 */ }
 }
-const neighborLabel = computed(() => neighborKind.value === 'author' ? '同作者' : neighborKind.value === 'type' ? '同科目' : neighborKind.value === 'public' ? '公开列表' : '')
+const neighborLabel = computed(() => neighborKind.value === 'series' ? seriesLabel.value : neighborKind.value === 'author' ? '同作者' : neighborKind.value === 'type' ? '同科目' : neighborKind.value === 'public' ? '公开列表' : '')
 
 // ── AI 总结 ──
 const summary = ref('')
 const summaryLoading = ref(false)
 const summaryOpen = ref(false)
-const summaryMd = (t) => md.render(t)
-const renderCmt = (t) => md.render(t || '')
+const summaryMd = (t) => { void mathReady.value; return md.render(t) }
+const renderCmt = (t) => { void mathReady.value; return md.render(t || '') }
 
 // ── 正文图片点击放大 / 批注交互 ──
 const viewerOpen = ref(false)
@@ -1263,7 +1299,7 @@ const sendFriendReq = async () => {
         </div>
         <div class="rd-ts-row">
           <span class="rd-ts-label">背景</span>
-          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'paper' }" type="button" @click="setReaderBg('paper')">暖纸</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'paper' }" type="button" @click="setReaderBg('paper')">跟随主题</button>
           <button class="rd-ts-btn" :class="{ on: typeset.bg === 'cream' }" type="button" @click="setReaderBg('cream')">米白</button>
           <button class="rd-ts-btn" :class="{ on: typeset.bg === 'dark' }" type="button" @click="setReaderBg('dark')">暗色</button>
         </div>
@@ -1377,7 +1413,7 @@ const sendFriendReq = async () => {
         </section>
 
         <!-- 主题评分（默认收起，点开再展开）；沉浸模式不渲染 -->
-        <section v-if="!immersive" class="rd-fold" :class="{ open: rateSectionOpen }">
+        <section v-if="!immersive && isPublic" class="rd-fold" :class="{ open: rateSectionOpen }">
           <button class="rd-fold-head" type="button" @click="rateSectionOpen = !rateSectionOpen">
             <span class="rd-fold-title">主题评分</span>
             <span class="rd-fold-sub">{{ rating.count }} 人已评分</span>
@@ -1427,7 +1463,7 @@ const sendFriendReq = async () => {
         </Teleport>
 
         <!-- 评论区；沉浸模式不渲染 -->
-        <div v-if="!immersive" class="comment-box">
+        <div v-if="!immersive && isPublic" class="comment-box">
           <h3 class="comment-title">评论（{{ doc.comments_count }}）</h3>
           <div v-if="commentAnchor" class="comment-anchor" @click="scrollToAnchorText(commentAnchor)"><AppIcon name="pin" /> 评论段落：{{ commentAnchor }} <span class="anchor-x" @click.stop="commentAnchor = ''">✕</span></div>
           <div v-if="replyTarget" class="reply-banner">
@@ -1468,15 +1504,15 @@ const sendFriendReq = async () => {
         <!-- 上一篇 / 下一篇 -->
         <div class="prev-next">
           <div v-if="prevNote" class="pn-item" @click="openNote(prevNote)">
-            <span class="pn-dir-row"><span class="pn-dir">← 上一篇</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
+            <span class="pn-dir-row"><span class="pn-dir">← {{ neighborKind === 'series' ? '上一章' : '上一篇' }}</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
             <span class="pn-title">{{ prevNote.title }}</span>
           </div>
-          <div v-else class="pn-item disabled">← 已是第一篇</div>
+          <div v-else class="pn-item disabled">← {{ neighborKind === 'series' ? '已是第一章' : '已是第一篇' }}</div>
           <div v-if="nextNote" class="pn-item right" @click="openNote(nextNote)">
-            <span class="pn-dir-row"><span class="pn-dir">下一篇 →</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
+            <span class="pn-dir-row"><span class="pn-dir">{{ neighborKind === 'series' ? '下一章' : '下一篇' }} →</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
             <span class="pn-title">{{ nextNote.title }}</span>
           </div>
-          <div v-else class="pn-item disabled right">已是最后一篇 →</div>
+          <div v-else class="pn-item disabled right">{{ neighborKind === 'series' ? '已是最后一章' : '已是最后一篇' }} →</div>
         </div>
       </article>
     </div>
@@ -1915,7 +1951,7 @@ const sendFriendReq = async () => {
 .markdown-body :deep(h3) { font-size: 1.2rem; margin: 2em 0 .8em; }
 .markdown-body :deep(pre) { background: color-mix(in srgb, var(--bg-soft) 80%, transparent); color: var(--text1); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-4); overflow-x: auto; }
 .markdown-body :deep(code) { background: color-mix(in srgb, var(--text1) 8%, transparent); border-radius: 5px; padding: 2px 6px; font-size: 13.5px; overflow-wrap: anywhere; word-break: break-word; }
-.markdown-body :deep(pre code) { background: transparent; padding: 0; }
+.markdown-body :deep(pre code) { background: transparent; padding: 0; white-space: pre; overflow-wrap: normal; word-break: normal; }
 .markdown-body :deep(table) { border-collapse: collapse; margin: 14px 0; width: 100%; display: block; overflow-x: auto; }
 /* 表格列宽底线（m47）：中文无空格，单元格 min-content 只有一字宽，自动布局在窄屏下会把窄列压成一字一竖排；
    每列至少 5em（约 5 个汉字），超宽的表在卡片内横滑，不溢出页面 */
