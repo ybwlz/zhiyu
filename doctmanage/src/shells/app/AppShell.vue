@@ -37,22 +37,45 @@
       </nav>
       <!-- 左下角：设置入口（进整页设置；2026-11-30 用户要求放在左下角） -->
       <div class="as-foot">
+        <!-- 通知：桌面侧栏以前只有「消息」，点赞/评论/合集更新这类通知在桌面上
+             根本没入口（只有手机顶栏有铃铛）。补在设置上方，未读数挂角标。 -->
+        <button v-if="auth.isLogin" type="button" class="as-item as-noti-btn" aria-label="消息通知" @click="toggleNoti" @mouseenter="(e) => showTip(e, '通知')" @mouseleave="hideTip">
+          <span class="as-ic as-noti-ic"><AppIcon name="bell" /><span v-if="notiUnread > 0" class="as-noti-dot">{{ notiUnread > 99 ? '99+' : notiUnread }}</span></span><span class="as-noti-label">通知</span>
+        </button>
         <router-link to="/zhiyu/settings" class="as-item" :class="{ on: route.path.startsWith('/zhiyu/settings') }" @mouseenter="(e) => showTip(e, '设置')" @mouseleave="hideTip"><span class="as-ic"><AppIcon name="settings" /></span>设置</router-link>
       </div>
     </aside>
     <!-- 图标轨悬浮提示：侧栏收成 64px 图标轨时，鼠标移到图标上立刻显示带样式的气泡
          （不用浏览器原生 title：原生白框要等约 1 秒才出、没有样式） -->
     <div class="as-tip" :class="{ show: railTip.show }" :style="{ top: railTip.top + 'px' }" aria-hidden="true">{{ railTip.text }}</div>
+    <!-- 通知面板：贴侧栏右侧浮出，点条目去对应页，系统类在面板内展开 -->
+    <div v-if="notiOpen" class="as-noti-panel" role="dialog" aria-label="消息通知">
+      <div class="as-noti-head">
+        <span>消息通知</span>
+        <button v-if="notiUnread > 0" type="button" class="as-noti-readall" @click="readAllNoti">全部已读</button>
+        <button type="button" class="as-noti-close" aria-label="关闭通知" @click="notiOpen = false">✕</button>
+      </div>
+      <div v-if="notiError" class="as-noti-empty">{{ notiError }} <button type="button" class="as-noti-retry" @click="loadNoti">重试</button></div>
+      <div v-else-if="!notifications.length" class="as-noti-empty">暂无消息</div>
+      <div v-for="n in notifications" :key="n.id" class="as-noti-item" :class="{ unread: !n.is_read }" @click="openNoti(n)">
+        <span class="as-noti-icon"><AppIcon :name="notiIcon(n.type)" /></span>
+        <span class="as-noti-text">{{ notiText(n) }}</span>
+        <span class="as-noti-time">{{ notiTime(n.created_at) }}</span>
+        <span v-if="expandedNoti === n.id && notiDetail(n)" class="as-noti-detail">{{ notiDetail(n) }}</span>
+      </div>
+    </div>
     <main class="as-main"><slot /></main>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
 import { isDesktopApp } from '@/utils/env.js'
 import AppIcon from '@/design/AppIcon.vue'
+import api from '@/utils/api.js'
+import { notiText, notiDetail, notiIcon, notiTime } from '@/utils/notiText.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -96,10 +119,51 @@ function isActive(it) {
   const to = it.to
   if (to === '/zhiyu/docs' || to === '/zhiyu/notes') return p === to || p.startsWith(to + '/')
   if (to === '/zhiyu/user/favorites') return p === to
-  if (to === mePath.value) return p.startsWith('/zhiyu/user/') && p !== '/zhiyu/user/favorites' && p !== '/zhiyu/user/stats'
+  if (to === mePath.value) return p === mePath.value
   return p === to
 }
 const go = (p) => router.push(p)
+
+// ── 通知（桌面侧栏入口，与手机顶栏铃铛同数据同文案）──
+const notiOpen = ref(false)
+const notifications = ref([])
+const notiUnread = ref(0)
+const notiError = ref('')
+const expandedNoti = ref(null)
+async function loadNoti() {
+  if (!auth.isLogin) return
+  try {
+    const res = await api.get('/notifications')
+    notifications.value = res.data.list || []
+    notiUnread.value = res.data.unread || 0
+    notiError.value = ''
+  } catch (e) { notiError.value = '通知没加载出来，点重试看看。' }
+}
+function toggleNoti() { notiOpen.value = !notiOpen.value; if (notiOpen.value) loadNoti() }
+async function readAllNoti() {
+  try { await api.post('/notifications/read') } catch (e) { notiError.value = '全部已读没成功，通知还在，可以重试。'; return }
+  notiUnread.value = 0
+  notifications.value.forEach(n => (n.is_read = 1))
+}
+async function openNoti(n) {
+  if (!n.is_read) {
+    try { await api.post('/notifications/read', { id: n.id }); n.is_read = 1; notiUnread.value = Math.max(0, notiUnread.value - 1) } catch (e) { /* 不挡跳转 */ }
+  }
+  if (n.type === 'admin_notice' || n.type === 'admin_coins' || n.type === 'redeem' || n.type === 'digest') {
+    expandedNoti.value = expandedNoti.value === n.id ? null : n.id
+    return
+  }
+  notiOpen.value = false
+  if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
+  if (n.doc_id) router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type)
+  else if (n.type === 'friend_request') router.push('/zhiyu/friends')
+  else if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
+}
+let notiTimer = null
+onMounted(() => { loadNoti(); notiTimer = setInterval(loadNoti, 60000) })
+onBeforeUnmount(() => clearInterval(notiTimer))
+watch(() => auth.isLogin, (v) => { if (v) loadNoti() })
+watch(() => route.fullPath, () => { notiOpen.value = false })
 </script>
 
 <style scoped>
@@ -203,6 +267,23 @@ const go = (p) => router.push(p)
 }
 .as-tip.show { opacity: 1; transform: translateY(-50%) translateX(0); }
 .as-main { flex: 1; min-width: 0; margin-left: 240px; }
+.as-noti-btn { width: 100%; border: none; background: transparent; cursor: pointer; font-family: inherit; text-align: left; }
+.as-noti-ic { position: relative; }
+.as-noti-dot { position: absolute; top: -7px; right: -10px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: #d9534f; color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
+.as-noti-panel { position: fixed; left: 252px; bottom: 20px; width: 360px; max-width: calc(100vw - 276px); max-height: min(560px, calc(100vh - 40px)); overflow-y: auto; z-index: 70; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-1); padding: 10px; box-sizing: border-box; }
+.as-noti-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 10px; font-weight: 700; color: var(--text1); }
+.as-noti-head span { flex: 1; }
+.as-noti-readall, .as-noti-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-family: inherit; font-size: var(--fs-sm); }
+.as-noti-close { border: none; background: transparent; color: var(--text2); cursor: pointer; font-size: 14px; }
+.as-noti-empty { padding: 26px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); }
+.as-noti-item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 10px 8px; border-radius: 10px; cursor: pointer; color: var(--text1); font-size: var(--fs-md); }
+.as-noti-item:hover { background: color-mix(in srgb, var(--text2) 8%, transparent); }
+.as-noti-item.unread { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.as-noti-icon { color: var(--brand-1); display: inline-flex; padding-top: 2px; }
+.as-noti-icon .app-ic { width: 16px; height: 16px; }
+.as-noti-text { flex: 1; min-width: 0; line-height: 1.5; }
+.as-noti-time { color: var(--text2); font-size: var(--fs-xs); white-space: nowrap; padding-top: 3px; }
+.as-noti-detail { flex-basis: 100%; color: var(--text2); font-size: var(--fs-sm); line-height: 1.6; white-space: pre-wrap; }
 /* ── P1-26 平板断点带：横竖屏都保留侧栏，导航形态不随旋转互换 ── */
 /* 平板横屏 901–1100px：侧栏收窄到 200px */
 @media (min-width: 901px) and (max-width: 1100px) {
@@ -221,5 +302,8 @@ const go = (p) => router.push(p)
   .as-item { justify-content: center; padding: 11px 0; font-size: 0; gap: 0; }
   .as-ic .app-ic { width: 20px; height: 20px; }
   .as-main { margin-left: 64px; }
+  .as-noti-panel { left: 76px; max-width: calc(100vw - 100px); }
+  .as-noti-label { display: none; }
+  .as-noti-btn { justify-content: center; }
 }
 </style>

@@ -8,7 +8,9 @@
       <span v-if="!detail" class="box-count">同一主题的一批文章，像一本书</span>
     </div>
 
-    <template v-if="!detail">
+    <div v-if="route.params.id && loading && !detail" class="box-tip">加载中…</div>
+    <EmptyState v-else-if="route.params.id && detailError && !detail" icon="refresh" title="合集没打开" :text="detailError" cta-text="重新加载" @cta="loadDetail(route.params.id)" />
+    <template v-else-if="!detail">
       <div class="seg">
         <button type="button" :class="{ on: tab === 'square' }" @click="switchTab('square')">广场合集</button>
         <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的合集</button>
@@ -41,6 +43,7 @@
       <h2 class="toc-title">目录</h2>
       <EmptyState v-if="!detail.chapters?.length" icon="book-open" title="还没有公开章节" text="作者发布章节后会出现在这里" />
       <button v-for="(c, i) in detail.chapters" :key="c.doc_id" type="button" class="toc-row"
+        :disabled="c.visibility !== 'public' && !detail.is_mine"
         @click="$router.push('/zhiyu/notes/' + c.doc_id)">
         <span class="toc-no">{{ i + 1 }}</span>
         <span class="toc-name">{{ c.title || '未命名' }}</span>
@@ -57,15 +60,18 @@ import { useRoute, useRouter } from 'vue-router'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { seriesMeta } from '@/utils/webSync2.js'
+import { useAuthStore } from '@/stores/auth.js'
 import EmptyState from '@/components/EmptyState.vue'
 import BookCover from '@/components/BookCover.vue'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 const tab = ref('square')
 const items = ref([])
 const detail = ref(null)
 const loading = ref(true)
+const detailError = ref('')
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 
 async function loadList() {
@@ -82,15 +88,28 @@ async function loadList() {
 function switchTab(t) { tab.value = t; loadList() }
 async function loadDetail(id) {
   loading.value = true
+  detailError.value = ''
   try { const r = await api.get('/series/' + id); detail.value = r.data.data }
-  catch (e) { toast.error(errMsg(e, '合集不存在')); router.replace('/zhiyu/series') }
+  catch (e) {
+    // 以前失败就 toast 一下跳回列表：网络抖一下人就被踢出去了，还不知道为啥。
+    // 留在本页明说原因，404 说不存在、其余说没加载出来，都能重试或返回。
+    detailError.value = e?.response?.status === 404
+      ? '这个合集不存在，可能已被作者删除。返回上一页看看别的合集吧。'
+      : '可能是网络不通，合集还在，重新加载看看。'
+  }
   loading.value = false
 }
+function needLogin() {
+  toast.warning('登录后就能整本加入阅览室、追更了')
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+}
 async function collect() {
+  if (!auth.isLogin) { needLogin(); return }
   try { await api.post(`/series/${detail.value.id}/collect`); detail.value.is_following = true; toast.success('整本已加入阅览室，并自动追更') }
   catch (e) { toast.error(errMsg(e, '加入失败')) }
 }
 async function toggleFollow() {
+  if (!auth.isLogin) { needLogin(); return }
   const id = detail.value.id
   try {
     if (detail.value.is_following) { await api.delete(`/series/${id}/follow`); detail.value.is_following = false; detail.value.follower_count = Math.max(0, (detail.value.follower_count || 1) - 1); toast.success('已取消追更') }
@@ -131,5 +150,6 @@ onMounted(load)
 .toc-name { flex: 1; color: var(--text1); font-size: var(--fs-base); }
 .toc-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
 .toc-row i { font-style: normal; color: var(--text2); }
+.toc-row:disabled { cursor: default; opacity: .55; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .detail-head :deep(.book-cover) { width: 96px; } }
 </style>

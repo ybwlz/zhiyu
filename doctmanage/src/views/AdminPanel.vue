@@ -31,7 +31,7 @@
           <div class="stat-card"><div class="sc-icon"><AppIcon name="doc" /></div><b>{{ stats.docs ?? '-' }}</b><span>笔记总数</span></div>
           <div class="stat-card"><div class="sc-icon"><AppIcon name="globe" /></div><b>{{ stats.docs_public ?? '-' }}</b><span>公开笔记</span></div>
           <div class="stat-card"><div class="sc-icon"><AppIcon name="bot" /></div><b>{{ stats.ai_usage ?? '-' }}</b><span>AI 使用次数</span></div>
-          <div class="stat-card warn" @click="mod = 'audits'"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></div>
+          <div class="stat-card warn" :class="{ 'no-link': !canSee('audits') }" @click="canSee('audits') && (mod = 'audits')"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></div>
         </div>
         <!-- 近 7 天只留一张图：增长（用户/笔记/AI）与互动（评论/点赞/收藏）切换看。
              原来两张近 7 天图各占一排、再加一张数据分布饼图——饼图与上方统计卡
@@ -51,18 +51,19 @@
           <div class="trend-card">
             <h3><AppIcon name="zap" /> 快捷入口</h3>
             <div class="quick-list">
-              <button class="quick-item" @click="mod = 'audits'"><AppIcon name="search" /> 待审队列（{{ stats.audit_pending ?? 0 }}）</button>
-              <button class="quick-item" @click="mod = 'users'"><AppIcon name="users" /> 用户管理</button>
-              <button class="quick-item" @click="mod = 'docs'"><AppIcon name="doc" /> 笔记管理</button>
-              <button class="quick-item" @click="mod = 'codes'"><AppIcon name="ticket" /> 生成兑换码</button>
-              <button class="quick-item" @click="mod = 'notices'"><AppIcon name="megaphone" /> 发通知</button>
+              <button v-if="canSee('audits')" class="quick-item" @click="mod = 'audits'"><AppIcon name="search" /> 待审队列（{{ stats.audit_pending ?? 0 }}）</button>
+              <button v-if="canSee('users')" class="quick-item" @click="mod = 'users'"><AppIcon name="users" /> 用户管理</button>
+              <button v-if="canSee('docs')" class="quick-item" @click="mod = 'docs'"><AppIcon name="doc" /> 笔记管理</button>
+              <button v-if="canSee('codes')" class="quick-item" @click="mod = 'codes'"><AppIcon name="ticket" /> 生成兑换码</button>
+              <button v-if="canSee('notices')" class="quick-item" @click="mod = 'notices'"><AppIcon name="megaphone" /> 发通知</button>
             </div>
           </div>
         </div>
         <div class="dash-bottom">
           <div class="trend-card">
             <h3><AppIcon name="user-plus" /> 最新注册</h3>
-            <div v-if="!loading && !loadError && !userList.length" class="empty-tip">暂无注册用户</div>
+            <div v-if="!canSee('users')" class="empty-tip">你没有用户管理权限，看不到最新注册。</div>
+            <div v-else-if="!loading && !loadError && !userList.length" class="empty-tip">暂无注册用户</div>
             <div v-for="u in userList.slice(0, 6)" :key="u.id" class="dash-row">
               <span class="dr-name">{{ u.nickname || u.username }}</span>
               <span class="dr-role" :class="u.role">{{ roleLabel(u.role) }}</span>
@@ -71,7 +72,8 @@
           </div>
           <div class="trend-card">
             <h3><AppIcon name="doc" /> 最新笔记</h3>
-            <div v-if="!loading && !loadError && !docList.length" class="empty-tip">暂无笔记</div>
+            <div v-if="!canSee('docs')" class="empty-tip">你没有笔记管理权限，看不到最新笔记。</div>
+            <div v-else-if="!loading && !loadError && !docList.length" class="empty-tip">暂无笔记</div>
             <div v-for="d in docList.slice(0, 6)" :key="d.id" class="dash-row">
               <span class="dr-name ellipsis">{{ d.title }}</span>
               <span class="ap-meta">{{ d.nickname || d.username || '系统' }} · {{ d.updated_at }}</span>
@@ -83,7 +85,7 @@
       <!-- ── 用户管理 ── -->
       <section v-else-if="mod === 'users'">
         <div class="toolbar">
-          <input v-model="uQuery" class="ap-input" placeholder="搜索用户名/昵称/邮箱" @keyup.enter="loadUsers(1)" />
+          <span class="ap-search"><input v-model="uQuery" class="ap-input" placeholder="搜索用户名/昵称/邮箱" @keyup.enter="loadUsers(1)" /><button v-if="uQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('users')">✕</button></span>
           <button class="ap-btn" @click="loadUsers(1)">搜索</button>
         </div>
         <div class="batch-bar" v-if="selUsers.count.value">
@@ -127,7 +129,7 @@
       <!-- ── 笔记管理 ── -->
       <section v-else-if="mod === 'docs'">
         <div class="toolbar">
-          <input v-model="dQuery" class="ap-input" placeholder="搜索标题/作者" @keyup.enter="loadDocs(1)" />
+          <span class="ap-search"><input v-model="dQuery" class="ap-input" placeholder="搜索标题/作者" @keyup.enter="loadDocs(1)" /><button v-if="dQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('docs')">✕</button></span>
           <div class="filter-seg">
             <button :class="{ on: dVis === '' }" @click="dVis = ''; loadDocs(1)">全部</button>
             <button :class="{ on: dVis === 'public' }" @click="dVis = 'public'; loadDocs(1)">公开</button>
@@ -222,7 +224,7 @@
       <!-- ── 评论管理 ── -->
       <section v-else-if="mod === 'comments'">
         <div class="toolbar">
-          <input v-model="cQuery" class="ap-input" placeholder="搜索评论内容" @keyup.enter="loadComments(1)" />
+          <span class="ap-search"><input v-model="cQuery" class="ap-input" placeholder="搜索评论内容" @keyup.enter="loadComments(1)" /><button v-if="cQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('comments')">✕</button></span>
           <button class="ap-btn" @click="loadComments(1)">搜索</button>
         </div>
         <div class="batch-bar" v-if="selComments.count.value">
@@ -336,7 +338,7 @@
           <div class="form-row">
             <VisibilitySelect v-model="noticeTarget" :options="noticeTargetOptions" class="ap-vis" />
             <div v-if="noticeTarget === 'one'" class="user-pick">
-              <button class="ap-btn" @click="openUserPick">选择用户（已选 {{ noticeSelList.length }}）</button>
+              <button class="ap-btn" @click="openUserPick">选择用户，可多选（已选 {{ noticeSelList.length }}）</button>
               <div v-if="noticeSelList.length" class="user-picked-list">
                 <span v-for="s in noticeSelList" :key="s.id" class="user-picked">已选：{{ s.name }}<button class="up-clear" @click="noticeSelList = noticeSelList.filter(x => x.id !== s.id)">✕</button></span>
               </div>
@@ -433,7 +435,7 @@
             <tr v-for="l in aiLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
               <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
-              <td data-label="页面">{{ l.page || '—' }}</td>
+              <td data-label="页面">{{ aiPageLabel(l.page) }}</td>
               <td data-label="时间">{{ l.created_at }}</td>
             </tr>
           </tbody>
@@ -496,15 +498,16 @@
       <!-- 选择通知用户弹窗（列表直接勾选） -->
       <div v-if="userPickModal" class="modal-mask" @click.self="userPickModal = false">
         <div class="modal mid">
-          <div class="modal-head"><b>选择通知用户</b><button class="modal-close" @click="userPickModal = false">✕</button></div>
+          <div class="modal-head"><b>选择通知用户（可多选）</b><button class="modal-close" @click="userPickModal = false">✕</button></div>
           <div class="modal-body">
-            <input v-model="pickQ" class="ap-input w100" placeholder="搜索用户名/昵称（可选，不搜就翻列表）" @input="loadPickUsers(1)" />
+            <span class="ap-search w100"><input v-model="pickQ" class="ap-input w100" placeholder="搜索用户名/昵称（可选，不搜就翻列表）" @input="loadPickUsers(1)" /><button v-if="pickQ" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('pick')">✕</button></span>
             <div class="pick-list">
               <label v-for="u in pickUsers" :key="u.id" class="pick-item">
                 <input type="checkbox" :value="u.id" v-model="pickedIds" @change="syncPick(u)" />
                 <span>{{ u.nickname || u.username }} · {{ u.username }}</span>
               </label>
-              <div v-if="!pickUsers.length" class="empty-tip">暂无用户</div>
+              <div v-if="pickError" class="empty-tip">{{ pickError }} <button class="ap-btn sm" @click="loadPickUsers(pickPage)">重试</button></div>
+              <div v-else-if="!pickUsers.length" class="empty-tip">{{ pickQ ? '没有找到符合的用户，换个关键词试试。' : '暂无用户' }}</div>
             </div>
             <div class="page-bar">
               <button class="ap-btn sm" :disabled="pickPage <= 1" @click="loadPickUsers(pickPage - 1)">上一页</button>
@@ -610,7 +613,7 @@ const moduleDescs = {
   comments: '全站评论，违规的可直接删除；勾选后可批量删除。',
   coins: '给指定用户发放知屿币，下方是发放记录。',
   codes: '批量生成兑换码，用户可在商城页兑换。',
-  notices: '给全站或指定用户发系统通知，下方是历史记录。',
+  notices: '给全站或指定用户（可多选）发系统通知，下方是历史记录。',
   digests: '每日自动生成的站内摘要历史。',
   ailogs: 'AI 使用记录，按时间倒序。',
   beian: '填写备案信息，保存后官网页脚自动展示。',
@@ -631,8 +634,15 @@ async function runLoad(label, fn) {
   } finally { if (seq === loadSeq) loading.value = false }
 }
 function reloadCurrent() { loadModule(mod.value) }
+// 搜索框清除：清掉关键词并立刻按无筛选重查第一页，不让人手动删字再点搜索
+function clearSearch(which) {
+  if (which === 'users') { uQuery.value = ''; loadUsers(1) }
+  else if (which === 'docs') { dQuery.value = ''; loadDocs(1) }
+  else if (which === 'comments') { cQuery.value = ''; loadComments(1) }
+  else if (which === 'pick') { pickQ.value = ''; loadPickUsers(1) }
+}
 function loadModule(m) {
-  if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); await Promise.all([loadUsers(1), loadDocs(1)]) }); return }
+  if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); const jobs = []; if (canSee('users')) jobs.push(loadUsers(1)); if (canSee('docs')) jobs.push(loadDocs(1)); await Promise.all(jobs) }); return }
   const map = { users: () => loadUsers(uPage.value), docs: () => loadDocs(dPage.value), audits: () => loadAudits(aPage.value),
     comments: () => loadComments(cPage.value), coins: () => loadCoins(coinPage.value), codes: () => loadCodes(codePage.value),
     notices: () => loadNoticeHistory(), digests: () => loadDigests(dgPage.value), ailogs: () => loadAiLogs(aiPage.value),
@@ -652,6 +662,14 @@ const visibleMenus = computed(() => {
   return [menus[0]]
 })
 const currentMenu = computed(() => menus.find(m => m.id === mod.value))
+// 当前账号能不能进某模块（与 visibleMenus 同口径）：仪表盘据此决定
+// 要不要拉最新注册/最新笔记——以前无条件拉，moderator 没 users/notes
+// 权限时接口 403，整个仪表盘误报「加载失败：无权限」，统计明明加载出来了。
+const canSee = (id) => visibleMenus.value.some(m => m.id === id)
+// AI 日志的「页面」存的是前端 kind 原始值（editor/note-reader…），说人话再显；
+// 不认识的值原样保留，方便排查新入口。
+const AI_PAGE_LABELS = { editor: '编辑器', 'note-reader': '笔记阅读', 'docs-reader': '阅览室阅读', 'notes-square': '笔记广场', other: '其他页面' }
+const aiPageLabel = (v) => AI_PAGE_LABELS[v] || v || '—'
 // 切到管理员模块时刷新列表（在用户管理里设置后能看到）
 watch(mod, (v) => {
   // 模块写进 URL：刷新、收藏、把链接发给自己都回到同一模块；后退键也不再直接退出后台
@@ -1069,7 +1087,7 @@ function copyAllCodes() {
 const noticeTarget = ref('all')
 const noticeTargetOptions = [
   { value: 'all', label: '全站用户' },
-  { value: 'one', label: '指定用户' },
+  { value: 'one', label: '指定用户（可多选）' },
 ]
 const noticeUid = ref('')
 // 通知：选择用户弹窗（列表直接勾选，搜索可选）
@@ -1080,11 +1098,19 @@ const pickTotal = ref(0)
 const pickPage = ref(1)
 const pickAll = ref([])
 const pickedIds = ref([])
+const pickError = ref('')
 async function loadPickUsers(page) {
   pickPage.value = page || 1
+  pickError.value = ''
+  try {
     const r = (await api.get('/admin/users', { params: { q: pickQ.value, page: pickPage.value, size: 20 } })).data
     pickUsers.value = r.items || []
     pickTotal.value = r.total || 0
+  } catch (e) {
+    pickUsers.value = []
+    pickTotal.value = 0
+    pickError.value = '用户列表没加载出来：' + (e.response?.data?.error || '网络不通') + '，可以重试。'
+  }
 }
 function openUserPick() {
   pickAll.value = [...noticeSelList.value]
@@ -1365,6 +1391,12 @@ onUnmounted(() => {
 .filter-seg button { border: none; background: transparent; color: var(--text2); font-size: 12.5px; padding: 5px var(--sp-3); border-radius: 999px; cursor: pointer; transition: background .2s, color .2s; }
 .filter-seg button:hover { color: var(--text1); background: color-mix(in srgb, var(--text2) 10%, transparent); }
 .filter-seg button.on { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); font-weight: 600; }
+.ap-search { position: relative; display: inline-flex; align-items: center; }
+.ap-search .ap-input { padding-right: 30px; }
+.ap-search.w100 { display: flex; width: 100%; }
+.ap-search-clear { position: absolute; right: 6px; width: 22px; height: 22px; border: none; border-radius: 50%; background: transparent; color: var(--text2); cursor: pointer; font-size: 12px; line-height: 1; }
+.ap-search-clear:hover { color: var(--text1); background: color-mix(in srgb, var(--text2) 14%, transparent); }
+.stat-card.no-link { cursor: default; }
 .ap-input { padding: var(--sp-2) var(--sp-3); border-radius: 9px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: var(--fs-md); outline: none; min-width: 180px; }
 .ap-input.sel { min-width: 120px; }
 .ap-btn { padding: var(--sp-2) var(--sp-4); border: none; border-radius: 9px; cursor: pointer; font-size: var(--fs-md); background: var(--brand-1); color: #fff; font-weight: 600; transition: background .15s, transform .1s; display: inline-flex; align-items: center; gap: 5px; }

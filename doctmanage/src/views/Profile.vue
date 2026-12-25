@@ -104,6 +104,7 @@ const fmtDate = (s) => {
 }
 const loading = ref(true)
 const notFound = ref(false)
+const loadFailed = ref(false)
 
 // ── 抽屉菜单已移到全局组件 MyMenu（App.vue 挂载，侧栏汉堡开）──
 
@@ -226,6 +227,7 @@ const loadHubCounts = async () => {
 const loadProfile = async () => {
   loading.value = true
   notFound.value = false
+  loadFailed.value = false
   try {
     if (uid.value == null) {
       const key = route.params.key
@@ -243,8 +245,10 @@ const loadProfile = async () => {
     if (isMe.value) loadAchievements()
     loadHeat()
   } catch (e) {
+    // 404 是真不存在；其余（断网/服务器抖）是没加载出来——以前混成一句
+    // 「用户不存在或加载失败」光秃秃挂着，没重试没返回，人只能干瞪眼。
     if (e.response?.status === 404) notFound.value = true
-    else notFound.value = true // 其它错误同样进入错误态，避免渲染空 profile
+    else loadFailed.value = true
   }
   loading.value = false
 }
@@ -300,15 +304,22 @@ async function startListPipeline(n, target) {
 }
 
 // ── 单向关注 / 消息 ──
+const followBusy = ref(false)
 const toggleFollow = async () => {
-  if (!auth.isLogin) { toast.warning('请先登录'); return }
+  if (!auth.isLogin) { toast.warning('登录后就能关注了'); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
+  if (followBusy.value) return // 开关式接口，连点两次等于没关注
+  followBusy.value = true
   try {
     const res = await api.post('/follows/toggle', { user_id: uid.value })
     profile.value.is_following = res.data.following
     profile.value.followers_count = res.data.followers_count
   } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+  followBusy.value = false
 }
-const openChat = () => { router.push('/zhiyu/messages?with=' + (profile.value.public_id || uid.value)) }
+const openChat = () => {
+  if (!auth.isLogin) { toast.warning('登录后就能发消息了'); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
+  router.push('/zhiyu/messages?with=' + (profile.value.public_id || uid.value))
+}
 
 const onAvatarChange = (e) => {
   const file = e.target.files && e.target.files[0]
@@ -419,7 +430,22 @@ watch(() => route.params.key, () => {
 <template>
   <div class="profile-page">
     <div v-if="loading" class="center">加载中…</div>
-    <div v-else-if="notFound || !profile" class="center">用户不存在或加载失败</div>
+    <div v-else-if="loadFailed" class="center profile-state">
+      <p class="ps-title">主页没加载出来</p>
+      <p class="ps-desc">可能是网络不通，这个人还在，重新加载看看。</p>
+      <div class="ps-acts">
+        <button type="button" class="ps-btn primary" @click="loadProfile">重新加载</button>
+        <button type="button" class="ps-btn" @click="$router.back()">返回</button>
+      </div>
+    </div>
+    <div v-else-if="notFound || !profile" class="center profile-state">
+      <p class="ps-title">用户不存在</p>
+      <p class="ps-desc">这个主页可能已被删除，或者链接写错了。</p>
+      <div class="ps-acts">
+        <button type="button" class="ps-btn primary" @click="$router.push('/zhiyu/notes')">去广场看看</button>
+        <button type="button" class="ps-btn" @click="$router.back()">返回</button>
+      </div>
+    </div>
 
     <div v-else>
     <!-- 全幅头：背景整张铺满到边缘（暖纸底上的暖色渐变/封面图），不再是浮着的白卡片；
@@ -470,7 +496,7 @@ watch(() => route.params.key, () => {
           <span v-if="profile.created_at">{{ joinYear(profile.created_at) }}加入</span>
         </p>
         <div v-if="!isMe" class="hero-actions">
-          <button class="follow-btn" :class="{ on: profile.is_following }" @click="toggleFollow">{{ profile.is_following ? '✓ 已关注' : '+ 关注' }}</button>
+          <button class="follow-btn" :class="{ on: profile.is_following }" :disabled="followBusy" @click="toggleFollow">{{ profile.is_following ? '✓ 已关注' : '+ 关注' }}</button>
           <button class="msg-btn" @click="openChat"><AppIcon name="mail" /> 消息</button>
         </div>
       </div>
@@ -690,6 +716,12 @@ watch(() => route.params.key, () => {
 @media (max-width: 767px) {
   .profile-page { padding: var(--sp-4) 14px 50px; }
 }
+.profile-state { padding: 80px 20px; text-align: center; }
+.ps-title { font-size: var(--fs-lg); font-weight: 700; color: var(--text1); margin: 0 0 8px; }
+.ps-desc { color: var(--text2); font-size: var(--fs-md); margin: 0 0 18px; }
+.ps-acts { display: flex; gap: 10px; justify-content: center; }
+.ps-btn { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 22px; cursor: pointer; font-family: inherit; font-size: var(--fs-md); }
+.ps-btn.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
 .center { text-align: center; color: var(--text2); padding: 80px 0; }
 .profile-wrap {
   max-width: 1060px; margin: 0 auto;

@@ -1,20 +1,21 @@
 <template>
   <div class="square-page">
     <!-- 搜索浮层：历史 + 热门 -->
-    <div v-if="searchOpen" class="search-sheet-mask" @click.self="searchOpen = false">
+    <div v-if="searchOpen" class="search-sheet-mask" @click.self="cancelSearch">
       <div class="search-sheet">
         <div class="ss-bar">
           <input
             ref="searchInputRef"
-            v-model="search"
+            v-model="searchDraft"
             class="ss-input"
             placeholder="搜索笔记标题、内容或科目…"
             @keyup.enter="submitSearch"
           />
+          <button v-if="searchDraft" class="ss-clear-input" type="button" aria-label="清空输入" @click="searchDraft = ''">✕</button>
           <button class="ss-go" type="button" @click="submitSearch">搜索</button>
-          <button class="ss-close" type="button" @click="searchOpen = false">取消</button>
+          <button class="ss-close" type="button" @click="cancelSearch">取消</button>
         </div>
-        <div v-if="!search && searchHistory.length" class="ss-block">
+        <div v-if="!searchDraft && searchHistory.length" class="ss-block">
           <div class="ss-head">
             <span>历史搜索</span>
             <button type="button" class="ss-clear" @click="clearHistory">清空</button>
@@ -23,7 +24,7 @@
             <button v-for="h in searchHistory" :key="h" type="button" class="ss-tag" @click="applySearch(h)">{{ h }}</button>
           </div>
         </div>
-        <div v-if="!search" class="ss-block">
+        <div v-if="!searchDraft" class="ss-block">
           <div class="ss-head"><span>热门搜索</span></div>
           <div class="ss-tags">
             <button v-for="h in hotSearches" :key="'hs-' + h" type="button" class="ss-tag hot" @click="applySearch(h)">{{ h }}</button>
@@ -197,6 +198,7 @@
           {{ searchSeriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + searchSeriesTotal + ' 本）' }}
         </button>
       </div>
+      <div v-if="feedError" class="search-series-note"><span>{{ feedError }}</span><button type="button" class="search-clear" @click="load">重试</button></div>
       <div v-if="feedItems.length" class="banner-head search-notes-head"><span class="banner-title">笔记</span></div>
     </section>
 
@@ -212,6 +214,10 @@
           <div class="skel skel-actions"></div>
         </div>
       </article>
+    </div>
+    <div v-else-if="tab !== 'series' && feedError && feedItems.length === 0 && !searchSeries.length" class="empty">
+      {{ feedError }}
+      <div class="empty-act"><button type="button" class="empty-btn" @click="load">重试</button></div>
     </div>
     <div v-else-if="tab !== 'series' && feedItems.length === 0 && !searchSeries.length && !searchSeriesLoading" class="empty">
       <template v-if="search && searchSeriesError">没有找到「{{ search }}」相关的公开笔记；合集那部分没搜成，点上面重试</template>
@@ -305,7 +311,9 @@ export default {
   data() {
     return {
       notes: [], loading: true,
-      search: '',
+      search: '', // 已生效的搜索词（点搜索/历史/热门才变）
+      searchDraft: '', // 搜索框草稿词：取消就丢弃，不改已生效结果
+      feedError: '',
       searchOpen: false,
       searchHistory: [],
       typeFilter: '',
@@ -417,12 +425,15 @@ export default {
     avatarOk(url) { return !!url && !this.brokenAvatars.has(url) },
     markAvatarBroken(url) { if (url) this.brokenAvatars.add(url) },
     async load() {
+      const seq = (this._feedSeq = (this._feedSeq || 0) + 1)
       this.loading = true
+      this.feedError = ''
       try {
         const params = new URLSearchParams({ scope: 'public', t: Date.now() })
         if (this.search) params.set('search', this.search)
         if (this.typeFilter) params.set('type', this.typeFilter)
         const res = await api.get('/docs?' + params.toString())
+        if (seq !== this._feedSeq) return // 旧请求后回来不许盖新结果
         this.notes = res.data || []
         if (!this.typeFilter && !this.search) {
           this.allTypes = [...new Set(this.notes.map((n) => n.type).filter(Boolean))]
@@ -432,7 +443,14 @@ export default {
           if (n.liked_by_me) this.liked[n.id] = true
           if (n.faved_by_me) this.faved[n.id] = true
         }
-      } catch (e) { /* 忽略 */ }
+      } catch (e) {
+        if (seq !== this._feedSeq) return
+        // 以前静默吞掉：搜挂了显示「没有找到相关合集或公开笔记」，像真没有
+        this.feedError = this.search
+          ? '笔记这部分没搜成，可能是网络不通，可以重试。'
+          : '笔记没加载出来，可能是网络不通，可以重试。'
+      }
+      if (seq !== this._feedSeq) return
       this.loading = false
       this.visibleCount = this.PAGE_STEP
       this.setupObserver()
@@ -541,14 +559,20 @@ export default {
       if (seq === this._seriesSearchSeq) this.searchSeriesMoreLoading = false
     },
     submitSearch() {
+      this.search = this.searchDraft.trim()
       this.pushHistory(this.search)
       this.searchOpen = false
       if (this.tab === 'series') this.tab = 'recommend'
       this.loadSearchSeries()
       this.load()
     },
+    cancelSearch() {
+      this.searchDraft = this.search // 取消：草稿丢弃，已生效结果原样保留
+      this.searchOpen = false
+    },
     clearSearch() {
       this.search = ''
+      this.searchDraft = ''
       this.seriesSearchResults = []
       this.searchSeriesError = ''
       this.searchSeriesPage = 1
@@ -558,6 +582,7 @@ export default {
       this.load()
     },
     openSearch() {
+      this.searchDraft = this.search
       this.searchOpen = true
       this.loadHistory()
       this.$nextTick(() => { this.$refs.searchInputRef?.focus() })
@@ -577,7 +602,7 @@ export default {
       try { localStorage.removeItem('kb-search-hist') } catch { /* 忽略 */ }
     },
     applySearch(q) {
-      this.search = q
+      this.searchDraft = q
       this.submitSearch()
     },
     expandComposer() { this.composerOpen = true },
@@ -859,6 +884,7 @@ export default {
   padding: 14px;
 }
 .ss-bar { display: flex; gap: var(--sp-2); align-items: center; }
+.ss-clear-input { border: none; background: transparent; color: var(--text2); cursor: pointer; font-size: 14px; padding: 6px; flex-shrink: 0; }
 .ss-input {
   flex: 1; min-width: 0;
   padding: 10px 14px; border-radius: var(--r-md);

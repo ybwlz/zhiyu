@@ -79,7 +79,8 @@
                   <span class="bell-title">消息通知</span>
                   <button class="bell-readall" @click="readAll">全部已读</button>
                 </div>
-                <div v-if="notifications.length === 0" class="bell-empty">暂无消息</div>
+                <div v-if="notiError" class="bell-empty">{{ notiError }} <button class="bell-retry" @click="loadNoti">重试</button></div>
+                <div v-else-if="notifications.length === 0" class="bell-empty">暂无消息</div>
                 <div
                   v-for="n in notifications" :key="n.id"
                   class="bell-item"
@@ -89,7 +90,7 @@
                 >
                   <span class="bell-icon"><AppIcon :name="notiIcon(n.type)" /></span>
                   <span class="bell-text">{{ notiText(n) }}</span>
-                  <span class="bell-time">{{ n.created_at?.slice(5, 16) }}</span>
+                  <span class="bell-time">{{ notiTime(n.created_at) }}</span>
                   <button class="bell-del" data-tip="删除" @click.stop="delNoti(n)">✕</button>
                   <div v-if="n.type === 'digest' && expandedDigest === n.id" class="bell-digest">{{ n.extra }}</div>
                   <div v-if="(n.type === 'admin_notice' || n.type === 'admin_coins' || n.type === 'redeem') && expandedDigest === n.id" class="bell-digest">{{ notiDetail(n) }}</div>
@@ -173,6 +174,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import { isSitePath, isAppShell } from '@/utils/env.js'
 
 import api from '@/utils/api.js'
+import { notiText, notiDetail, notiIcon, notiTime } from '@/utils/notiText.js'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -238,26 +240,28 @@ const onAnyWheel = (e) => {
 const unread = ref(0)
 const notifications = ref([])
 
+const notiError = ref('')
 const loadNoti = async () => {
   if (!auth.isLogin) return
   try {
     const res = await api.get('/notifications')
-    notifications.value = res.data.list
-    unread.value = res.data.unread
-  } catch (e) { /* 忽略 */ }
+    notifications.value = res.data.list || []
+    unread.value = res.data.unread || 0
+    notiError.value = ''
+  } catch (e) { notiError.value = '通知没加载出来，点重试看看。' }
 }
 const toggleBell = async () => {
   bellOpen.value = !bellOpen.value
   if (bellOpen.value) loadNoti()
 }
 const readAll = async () => {
-  try { await api.post('/notifications/read') } catch (e) { /* 忽略 */ }
+  try { await api.post('/notifications/read') } catch (e) { notiError.value = '全部已读没成功，通知还在，可以重试。'; return }
   unread.value = 0
   notifications.value.forEach(n => (n.is_read = 1))
 }
 const expandedDigest = ref(null)
 const delNoti = async (n) => {
-  try { await api.delete('/notifications/' + n.id) } catch (e) { /* 忽略 */ }
+  try { await api.delete('/notifications/' + n.id) } catch (e) { notiError.value = '这条通知没删掉，可以重试。'; return }
   notifications.value = notifications.value.filter(x => x.id !== n.id)
   if (!n.is_read) unread.value = Math.max(0, unread.value - 1)
 }
@@ -278,44 +282,6 @@ const openNoti = async (n) => {
   else if (n.type === 'friend_request') router.push('/zhiyu/friends')
   else if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
 }
-const notiIcon = (t) => ({ like: 'like', favorite: 'star', comment: 'chat', friend_request: 'smile', digest: 'bot', message: 'mail', admin_notice: 'megaphone', admin_coins: 'coin', redeem: 'ticket' }[t] || 'bell')
-const notiText = (n) => {
-  if (n.type === 'digest') return '每日摘要'
-  // 管理员通知 / 发币 / 兑换码：读取 extra（JSON）
-  if (n.type === 'admin_notice') {
-    try { const e = JSON.parse(n.extra || '{}'); return `${e.title || '系统通知'}` } catch (err) { return '系统通知' }
-  }
-  if (n.type === 'admin_coins') {
-    try { const e = JSON.parse(n.extra || '{}'); return `站长给你发放了 ${e.amount || 0} 知屿币` } catch (err) { return '收到站长发放的知屿币' }
-  }
-  if (n.type === 'redeem') {
-    try { const e = JSON.parse(n.extra || '{}'); return `兑换码兑换成功，获得 ${e.amount || 0} 知屿币` } catch (err) { return '兑换码兑换成功' }
-  }
-  const who = n.nickname || n.username || '有人'
-  const t = {
-    like: `点赞了你的笔记「${(n.doc_title || '').slice(0, 12)}」`,
-    favorite: `收藏了你的笔记「${(n.doc_title || '').slice(0, 12)}」`,
-    comment: `评论了你的笔记「${(n.doc_title || '').slice(0, 12)}」`,
-    friend_request: '请求添加你为好友',
-    message: '给你发来一条消息',
-  }[n.type]
-  return who + ' ' + (t || '有新动态')
-}
-// 站长发币/兑换码通知的展开详情（点开查看备注留言）
-const notiDetail = (n) => {
-  try {
-    const e = JSON.parse(n.extra || '{}')
-    if (n.type === 'admin_notice') {
-      return e.content || ''
-    }
-    if (n.type === 'admin_coins') {
-      return `站长给你发放了 ${e.amount || 0} 知屿币${e.note ? '，并给你留言：' + e.note : ''}`
-    }
-    if (n.type === 'redeem') return `兑换码兑换成功，获得 ${e.amount || 0} 知屿币`
-  } catch (err) { /* 忽略 */ }
-  return n.extra || ''
-}
-
 // 登录后定时刷新未读数（60s）
 let notiTimer = null
 onMounted(() => { loadNoti(); notiTimer = setInterval(loadNoti, 60000) })
@@ -622,6 +588,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   color: var(--brand-1); font-size: var(--fs-sm); cursor: pointer;
 }
 .bell-empty { padding: 30px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); }
+.bell-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-family: inherit; }
 .bell-item {
   display: flex; align-items: center; gap: 10px;
   padding: 11px var(--sp-4);

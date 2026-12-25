@@ -25,7 +25,7 @@
           </svg>
           <span v-if="msgUnread > 0" class="mh-dot">{{ msgUnread > 99 ? '99+' : msgUnread }}</span>
         </router-link>
-        <button class="mh-icon" :class="{ has: unread > 0 }" aria-label="消息通知" @click="bellOpen = !bellOpen">
+        <button class="mh-icon" :class="{ has: unread > 0 }" aria-label="消息通知" @click="bellOpen = !bellOpen; if (bellOpen) loadNoti()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                stroke-linecap="round" stroke-linejoin="round">
             <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -65,11 +65,13 @@
           <span>消息通知</span>
           <button v-if="unread > 0" @click="readAll">全部已读</button>
         </div>
-        <div v-if="!notifications.length" class="mh-panel-empty">暂无消息</div>
+        <div v-if="notiError" class="mh-panel-empty">{{ notiError }} <button class="mh-retry" @click="loadNoti">重试</button></div>
+        <div v-else-if="!notifications.length" class="mh-panel-empty">暂无消息</div>
         <div v-for="n in notifications" :key="n.id" class="mh-panel-item"
              :class="{ unread: !n.is_read }" @click="openNoti(n)">
           <span class="mh-panel-text">{{ notiText(n) }}</span>
-          <span class="mh-panel-time">{{ (n.created_at || '').slice(5, 16) }}</span>
+          <span class="mh-panel-time">{{ notiTime(n.created_at) }}</span>
+          <span v-if="expandedNoti === n.id && notiDetail(n)" class="mh-panel-detail">{{ notiDetail(n) }}</span>
         </div>
       </div>
     </Transition>
@@ -97,6 +99,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import { isDesktopApp } from '@/utils/env.js'
 import { applyTheme, themeState, THEMES } from '@/design/theme.js'
 import { computed } from 'vue'
+import { notiText, notiTime, notiDetail } from '@/utils/notiText.js'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -150,39 +153,32 @@ const unread = ref(0)
 const msgUnread = ref(0)
 const notifications = ref([])
 
-const notiText = (n) => {
-  if (!n) return ''
-  const who = n.actor_nickname || n.actor_name || '有人'
-  switch (n.type) {
-    case 'like': return `${who} 赞了你的笔记`
-    case 'favorite': return `${who} 收藏了你的笔记`
-    case 'comment': return `${who} 评论了你的笔记`
-    case 'follow': return `${who} 关注了你`
-    case 'friend_request': return `${who} 请求加你为好友`
-    case 'message': return `${who} 给你发来一条消息`
-    case 'digest': return '每日社区摘要已生成'
-    case 'admin_notice': return '收到一条站内公告'
-    case 'admin_coins': return '收到知屿币'
-    case 'redeem': return '兑换成功'
-    default: return n.extra || '你有一条新消息'
-  }
-}
-
+const notiError = ref('')
 async function loadNoti() {
+  if (!auth.isLogin) return
   try {
     const res = await api.get('/notifications')
     notifications.value = res.data.list || []
     unread.value = res.data.unread || 0
-  } catch (e) { /* 未登录或失败：忽略 */ }
+    notiError.value = ''
+  } catch (e) { notiError.value = '通知没加载出来，点重试看看。' }
 }
 
 async function readAll() {
-  try { await api.post('/notifications/read') } catch (e) { /* 忽略 */ }
+  try { await api.post('/notifications/read') } catch (e) { notiError.value = '全部已读没成功，通知还在，可以重试。'; return }
   unread.value = 0
   notifications.value.forEach(n => (n.is_read = 1))
 }
 
-function openNoti(n) {
+const expandedNoti = ref(null)
+async function openNoti(n) {
+  if (!n.is_read) {
+    try { await api.post('/notifications/read', { id: n.id }); n.is_read = 1; unread.value = Math.max(0, unread.value - 1) } catch (e) { /* 标已读失败不挡跳转，下次拉列表会纠正 */ }
+  }
+  if (n.type === 'admin_notice' || n.type === 'admin_coins' || n.type === 'redeem' || n.type === 'digest') {
+    expandedNoti.value = expandedNoti.value === n.id ? null : n.id
+    return
+  }
   bellOpen.value = false
   if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
   if (n.doc_id) { router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type); return }
@@ -446,6 +442,8 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   font-size: var(--fs-sm); cursor: pointer;
 }
 .mh-panel-empty { padding: 22px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); }
+.mh-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-family: inherit; }
+.mh-panel-detail { flex-basis: 100%; color: var(--text2); font-size: var(--fs-sm); line-height: 1.6; white-space: pre-wrap; }
 .mh-panel-item {
   display: flex;
   align-items: center;

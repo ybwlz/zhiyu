@@ -22,8 +22,11 @@
 
     <div v-if="loading" class="center">加载中…</div>
     <template v-else>
-      <EmptyState v-if="tab === 'following' && !filtered.length" icon="users" title="还没有关注任何人" text="去「推荐」里找找感兴趣的人吧" cta-text="看看推荐" @cta="switchTab('recommended')" />
+      <EmptyState v-if="loadError && tab !== 'recommended'" icon="refresh" title="列表没加载出来" :text="loadError" cta-text="重新加载" @cta="loadLists" />
+      <EmptyState v-else-if="tab !== 'recommended' && q.trim() && !filtered.length" icon="search" :title="'没有找到「' + q.trim() + '」'" :text="tab === 'following' ? '你关注的人里没有这个名字，换个关键词或清除搜索看看全部' : '你的粉丝里没有这个名字，换个关键词或清除搜索看看全部'" cta-text="清除搜索" @cta="q = ''" />
+      <EmptyState v-else-if="tab === 'following' && !filtered.length" icon="users" title="还没有关注任何人" text="去「推荐」里找找感兴趣的人吧" cta-text="看看推荐" @cta="switchTab('recommended')" />
       <EmptyState v-else-if="tab === 'followers' && !filtered.length" icon="users" title="还没有粉丝" text="多发笔记，慢慢会有人关注你" />
+      <EmptyState v-else-if="tab === 'recommended' && recError" icon="refresh" title="推荐没加载出来" :text="recError" cta-text="重新加载" @cta="loadRecommended" />
       <EmptyState v-else-if="tab === 'recommended' && !recommended.length" icon="users" title="暂无推荐" text="等你多读多写，推荐会慢慢出现" />
       <div v-else class="fw-list">
         <div v-for="u in filtered" :key="u.id" class="fw-row" @click="goUser(u)">
@@ -32,7 +35,7 @@
             <span class="fw-name">{{ u.nickname || u.username }}</span>
             <span class="fw-bio">{{ u.bio || ('@' + u.username + (u.points ? ' · 知屿币 ' + u.points : '')) }}</span>
           </span>
-          <button v-if="!u.is_me" type="button" class="fw-follow" :class="{ on: u.is_following }" @click.stop="toggleFollow(u)">
+          <button v-if="!u.is_me" type="button" class="fw-follow" :class="{ on: u.is_following }" :disabled="followBusy === u.id" @click.stop="toggleFollow(u)">
             {{ tab === 'followers' ? (u.is_following ? '已关注' : '回关') : (u.is_following ? '已关注' : '+ 关注') }}
           </button>
         </div>
@@ -63,6 +66,9 @@ const recommended = ref([])
 const recLoaded = ref(false)
 const q = ref('')
 const loading = ref(true)
+const loadError = ref('')
+const recError = ref('')
+const followBusy = ref(null)
 
 const current = computed(() => (tab.value === 'following' ? following.value : tab.value === 'followers' ? followers.value : recommended.value))
 const filtered = computed(() => {
@@ -93,6 +99,7 @@ const resolveOwner = async () => {
 
 const loadLists = async () => {
   loading.value = true
+  loadError.value = ''
   try {
     const [f1, f2] = await Promise.all([
       api.get('/users/' + ownerId.value + '/following'),
@@ -100,17 +107,21 @@ const loadLists = async () => {
     ])
     following.value = f1.data
     followers.value = f2.data
-  } catch (e) { following.value = []; followers.value = [] }
+  } catch (e) {
+    // 以前失败就清空列表：看着像「还没有关注任何人」，其实是没加载出来
+    loadError.value = '可能是网络不通，你的关注和粉丝都在，重新加载看看。'
+  }
   loading.value = false
 }
 
 const loadRecommended = async () => {
   if (recLoaded.value) return
+  recError.value = ''
   try {
     const r = await api.get('/users/recommended')
     recommended.value = r.data
     recLoaded.value = true
-  } catch (e) { recommended.value = [] }
+  } catch (e) { recError.value = '可能是网络不通，重新加载看看。' }
 }
 
 const switchTab = (t) => {
@@ -120,7 +131,9 @@ const switchTab = (t) => {
 }
 
 const toggleFollow = async (u) => {
-  if (!auth.isLogin) { toast.warning('请先登录'); return }
+  if (!auth.isLogin) { toast.warning('登录后就能关注了'); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
+  if (followBusy.value) return // 开关式接口：连点两次等于没关注，处理中锁住
+  followBusy.value = u.id
   try {
     const res = await api.post('/follows/toggle', { user_id: u.id })
     u.is_following = res.data.following
@@ -129,6 +142,7 @@ const toggleFollow = async (u) => {
       following.value = following.value.filter((x) => x.id !== u.id)
     }
   } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+  followBusy.value = null
 }
 
 const goUser = (u) => {

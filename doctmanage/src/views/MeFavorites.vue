@@ -8,6 +8,8 @@
     </div>
 
     <div v-if="loading" class="fav-tip">加载中…</div>
+    <EmptyState v-else-if="!auth.isLogin" icon="star" title="登录后查看收藏" text="收藏的笔记都在这里，登录后就能看到" cta-text="去登录" @cta="$router.push({ path: '/login', query: { redirect: '/zhiyu/user/favorites' } })" />
+    <EmptyState v-else-if="loadError" icon="refresh" title="收藏没加载出来" :text="loadError" cta-text="重新加载" @cta="load" />
     <EmptyState v-else-if="!list.length" icon="star" title="还没有收藏" text="在笔记页点「收藏」，这里就会出现" cta-text="去广场看看" @cta="$router.push('/zhiyu/notes')" />
 
     <div v-for="d in list" :key="d.id" class="fav-item" role="button" tabindex="0" @click="open(d)" @keyup.enter="open(d)">
@@ -34,6 +36,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const list = ref([])
 const loading = ref(true)
+const loadError = ref('')
 
 function open(d) {
   router.push('/zhiyu/notes/' + (d.public_id || d.id))
@@ -74,19 +77,26 @@ function fmtDate(s) {
   const now = new Date()
   const y = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
   if (d === y) return '今天'
-  return d.slice(5).replace('-', '月') + '日'
+  const md = d.slice(5).replace('-', '月') + '日'
+  return d.slice(0, 4) === y.slice(0, 4) ? md : d.slice(0, 4) + '年' + md
 }
 
-onMounted(async () => {
+async function load() {
+  loading.value = true
+  loadError.value = ''
   const uid = auth.user?.id
   if (uid) {
     try {
       const r = await api.get(`/users/${uid}/favorites`)
       list.value = Array.isArray(r.data) ? r.data : []
-    } catch (e) { /* 忽略 */ }
+    } catch (e) {
+      // 以前静默吞掉：接口挂了也显示「还没有收藏」，人会以为收藏全没了
+      loadError.value = '可能是网络不通，你的收藏还在，重新加载看看。'
+    }
   }
   loading.value = false
-})
+}
+onMounted(load)
 </script>
 
 <style scoped>
