@@ -9,9 +9,12 @@
             <span class="head-title"><AppIcon name="chat" /> 消息</span>
           </span>
           <span class="head-acts">
-            <button class="head-btn" @click="$router.push('/zhiyu/follows')">关注 · 粉丝</button>
-            <button class="head-btn" data-tip="创建群聊" @click="openGroupModal">＋ 建群</button>
+            <button class="head-btn msg-menu-btn" type="button" aria-label="消息菜单" @click="menuOpen = !menuOpen">菜单</button>
           </span>
+        </div>
+        <div v-if="menuOpen" class="msg-menu">
+          <button type="button" @click="menuOpen = false; openGroupModal()"><AppIcon name="users" /> 新建群聊</button>
+          <button type="button" @click="menuOpen = false; $router.push('/zhiyu/settings/privacy')"><AppIcon name="settings" /> 消息与隐私设置</button>
         </div>
         <div class="msg-search">
           <AppIcon name="search" />
@@ -280,7 +283,7 @@
         <input v-model="groupName" class="g-input" maxlength="30" placeholder="群名称（必填）" />
         <div class="g-label">选择好友（{{ groupPick.length }}）</div>
         <div class="g-pick">
-          <div v-if="!groupFriends.length" class="center empty">还没有好友，先添加好友再建群</div>
+          <div v-if="!groupFriends.length" class="center empty">还没有好友，先添加好友再建群<br /><button class="empty-go" type="button" @click="groupModal = false; $router.push('/zhiyu/friends')">去添加好友</button></div>
           <div v-for="f in groupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" @click="togglePick(f.other_id)">
             <span class="g-avatar"><img v-if="f.avatar" :src="f.avatar" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
             <span class="g-uname">{{ f.nickname || f.username }}</span>
@@ -339,6 +342,7 @@ export default {
       emojiList: ['😀', '😄', '😂', '🤣', '😊', '😍', '😘', '😜', '😎', '🤔', '😅', '😢', '😭', '😡', '😴', '🥰', '😇', '🤗', '👍', '👏', '🙏', '🎉', '❤️', '🔥'],
       timer: null,
       groupModal: false,
+      menuOpen: false,
       clearOpen: false,
       groupName: '',
       groupFriends: [],
@@ -429,14 +433,17 @@ export default {
     // P2-28：每次轮询顺带发一次在线心跳（30 秒无心跳即离线）
     this.timer = setInterval(() => {
       api.post('/messages/presence').catch(() => {})
-      if (this.sending || this.uploading) return
+      if (this.sending || this.uploading || document.hidden) return
+      this.refreshLists()
       if (this.activeGroup) this.loadGMsgs()
       else if (this.activeNotices) this.loadNotices()
       else if (this.active) this.loadMsgs()
     }, 6000)
+    document.addEventListener('visibilitychange', this.onVisible)
   },
   beforeUnmount() {
     if (this.timer) clearInterval(this.timer)
+    document.removeEventListener('visibilitychange', this.onVisible)
     document.body.classList.remove('chatting')
   },
   watch: {
@@ -453,6 +460,16 @@ export default {
     backToApp() {
       this.$router.push('/zhiyu/learn')
     },
+    // 列表自动刷新：新会话/未读不用手动刷（定案）；群最后消息并行取，不逐个等
+    refreshLists() { this.loadConvs(); this.loadGroups(); if (!this.activeNotices) this.loadNotices() },
+    onVisible() {
+      if (document.hidden) return
+      this.refreshLists()
+      if (this.activeGroup) this.loadGMsgs()
+      else if (this.active) this.loadMsgs()
+    },
+    // 只有贴着底部（或刚打开）才自动滚到底，翻看旧消息时不被轮询拽走
+    nearBottom(el) { return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 120 },
     async loadAll() {
       await Promise.all([this.loadConvs(), this.loadGroups(), this.loadNotices()])
     },
@@ -495,13 +512,14 @@ export default {
     async loadGroupLastTimes() {
       // 群列表接口不返回最后一条消息时间：逐群取最后一条的 created_at（真实数据）；
       // 无消息的群用建群时间兜底
-      for (const g of this.groups) {
+      await Promise.all(this.groups.map(async (g) => {
         try {
           const r = await api.get('/groups/' + g.id + '/messages')
           const list = r.data.messages || r.data || []
           g.last_at = list.length ? list[list.length - 1].created_at : g.created_at
+          if (list.length) g.last_content = list[list.length - 1].content
         } catch (e) { g.last_at = g.created_at }
-      }
+      }))
     },
     // ── 群聊 ──
     async openGroup(gid) {
@@ -515,12 +533,13 @@ export default {
     },
     async loadGMsgs() {
       if (!this.activeGroup) return
+      const stick = this.nearBottom(this.$refs.gBody)
       try {
         const res = await api.get('/groups/' + this.activeGroup + '/messages')
         this.gMsgs = res.data.messages || res.data || []
         this.gMemberCount = res.data.member_count || this.gMembers.length || 0
         this.gTyping = res.data.typing || []
-        this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
+        if (stick) this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
       } catch (e) { /* 忽略 */ }
     },
     async loadGroupDetail(gid) {
@@ -631,6 +650,7 @@ export default {
       } catch (e) { toast.error(e.response?.data?.error || '清空失败') }
     },
     async loadMsgs() {
+      const stick = this.nearBottom(this.$refs.chatBody)
       try {
         const res = await api.get('/messages?with=' + this.active)
         this.peer = res.data.peer
@@ -641,7 +661,7 @@ export default {
         this.peerOnline = !!res.data.peer_online
         const conv = this.convs.find(c => (c.peer.public_id || c.peer.id) === this.active)
         if (conv) conv.unread = 0
-        this.$nextTick(() => {
+        if (stick) this.$nextTick(() => {
           const el = this.$refs.chatBody
           if (el) el.scrollTop = el.scrollHeight
         })
@@ -1058,6 +1078,9 @@ export default {
   border: none; background: transparent; color: var(--brand-1); transition: background .18s;
 }
 .head-btn:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
+.msg-menu { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 2px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); }
+.msg-menu button { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: none; border-radius: 8px; background: transparent; color: var(--text1); font-size: var(--fs-md); cursor: pointer; text-align: left; }
+.msg-menu button:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .list-divider {
   padding: var(--sp-2) var(--sp-4) var(--sp-1); font-size: var(--fs-xs); color: var(--text2); font-weight: 600;
   background: color-mix(in srgb, var(--btn-bg) 50%, transparent);
@@ -1077,9 +1100,9 @@ export default {
   position: relative; width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
   background: color-mix(in srgb, var(--brand-1) 65%, transparent);
   color: var(--text1); font-size: var(--fs-lg); font-weight: 700;
-  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
 }
-.m-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.m-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .ai-avatar { background: var(--brand-1); color: #fff; font-size: var(--fs-xl); }
 /* 批次 12 任务 17：系统通知头像——铜棕底线条喇叭，不用 emoji */
 .sys-avatar { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); }

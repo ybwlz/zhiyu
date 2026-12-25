@@ -58,10 +58,11 @@
         </div>
         <div class="head-meta">
           <span class="main-sub">共 {{ myNotes.length }} 篇 · {{ flatFolders.length }} 个文件夹</span>
-          <div class="mini-actions">
-            <button class="mini-act" @click="importOpen = true"><AppIcon name="doc" /> 导入文件</button>
-            <button class="mini-act" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
-            <button class="mini-act" @click="uploadOpen = true"><AppIcon name="upload" /> 上传</button>
+          <div class="study-actions">
+            <button class="act-btn" type="button" @click="importOpen = true"><AppIcon name="doc" /> 导入成笔记</button>
+            <button class="act-btn" type="button" @click="uploadOpen = true"><AppIcon name="upload" /> 上传原文件</button>
+            <button class="act-btn" type="button" @click="aiOpen = true"><AppIcon name="bot" /> AI 构建</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/tasks')"><AppIcon name="download" /> 导出笔记</button>
           </div>
         </div>
       </div>
@@ -88,9 +89,9 @@
           <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" placeholder="搜标题或内容…" @input="onSearchInput" /></label>
         </div>
         <div v-if="loading" class="list-empty">加载中…</div>
-        <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记</div>
-        <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，点右上角「新建笔记」开始写第一篇</div>
-        <div v-else-if="!filteredNotes.length" class="list-empty">这个文件夹还是空的</div>
+        <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记<br /><button class="empty-act" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
+        <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，写下第一篇吧<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button> <button class="empty-act ghost" type="button" @click="importOpen = true">导入成笔记</button></div>
+        <div v-else-if="!filteredNotes.length" class="list-empty">这个文件夹还是空的<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button></div>
         <div v-else class="shelf-list">
           <div v-for="shelf in noteShelves" :key="shelf.key" class="shelf">
             <div class="shelf-head">
@@ -245,7 +246,7 @@
     <!-- 上传弹窗 -->
     <div v-if="uploadOpen" class="modal-mask" @click.self="uploadOpen = false">
       <div class="modal">
-        <h3><AppIcon name="upload" /> 上传笔记</h3>
+        <h3><AppIcon name="upload" /> 上传原文件</h3>
         <p class="modal-tip">支持 Markdown / PDF / PPT / Word / 图片 / 文本（md 自动解析为笔记，其他作为附件）</p>
         <div class="sec-group">
           <button type="button" class="sec-head" @click="upSec.file = !upSec.file"><span class="sec-chev" :class="{ open: upSec.file }"></span>文件</button>
@@ -292,7 +293,7 @@
     <!-- 导入弹窗：多格式文件解析为 Markdown 草稿（P2-22） -->
     <div v-if="importOpen" class="modal-mask" @click.self="importOpen = false">
       <div class="modal">
-        <h3><AppIcon name="doc" /> 导入文件</h3>
+        <h3><AppIcon name="doc" /> 导入成笔记</h3>
         <p class="modal-tip">支持 Word / PDF / PPT / Excel / Markdown / 文本 / 网页，解析为 Markdown 草稿存入书房，可继续编辑。单个文件不超过 20MB；扫描版 PDF（无文字层）暂不支持。</p>
         <div class="modal-row"><label>文件</label><input type="file" class="file-input" accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" @change="onPickImportFile" /></div>
         <div v-if="importFile" class="file-list"><span class="file-item">{{ importFile.name }}（{{ (importFile.size / 1024).toFixed(0) }} KB）</span></div>
@@ -526,6 +527,8 @@ export default {
     },
   },
   methods: {
+    // 回前台刷新列表（别处改了笔记回来不用手动刷，定案）
+    onVisible() { if (!document.hidden) { this.loadMyNotes(); this.loadFolders() } },
     // 笔记正文首行（去 markdown 符号，截 90 字）
     firstLine(n) {
       const raw = (n.content || '').replace(/\r/g, '')
@@ -1103,12 +1106,14 @@ export default {
       this.activeFolder = qf
       this.showAllRecent = false
     }
+    document.addEventListener('visibilitychange', this.onVisible)
     this.$nextTick(() => {
       document.addEventListener('click', this.closeCtxMenuGlobal)
       window.addEventListener('blur', this.closeCtxMenu)
     })
   },
-  beforeDestroy() {
+  beforeUnmount() {
+    document.removeEventListener('visibilitychange', this.onVisible)
     document.removeEventListener('click', this.closeCtxMenuGlobal)
     window.removeEventListener('blur', this.closeCtxMenu)
   },
@@ -1202,10 +1207,8 @@ export default {
 /* 标题行下方小字行：篇数统计（小灰字）+ 导入/AI构建/上传（一行小字按钮，不摞墙） */
 .head-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1) 14px; flex-wrap: wrap; margin-top: 6px; }
 .main-sub { font-size: var(--fs-sm); color: var(--text2); margin: 0; }
-.mini-actions { display: flex; align-items: center; gap: 14px; }
-.mini-act { border: none; background: transparent; color: var(--text2); font-size: 12.5px; padding: var(--sp-1) 2px; cursor: pointer; display: inline-flex; align-items: center; gap: var(--sp-1); }
-.mini-act .app-ic { width: 13px; height: 13px; }
-.mini-act:hover { color: var(--brand-1); }
+.study-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.study-actions .act-btn { padding: 7px 14px; font-size: 13px; }
 .act-btn { padding: 9px 18px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; transition: all .2s; display: inline-flex; align-items: center; gap: 5px; }
 .act-btn .app-ic { width: 15px; height: 15px; }
 .act-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
@@ -1225,6 +1228,8 @@ export default {
 .section-num { font-size: var(--fs-sm); color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
 .more-link { margin-left: auto; font-size: 12.5px; color: var(--brand-1); text-decoration: none; white-space: nowrap; }
 .list-empty { padding: 26px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); line-height: 1.9; }
+.empty-act { margin-top: 8px; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: var(--brand-1); color: #fff; font-size: 13px; cursor: pointer; }
+.empty-act.ghost { background: var(--btn-bg); color: var(--text2); }
 .empty-hint { font-size: 11.5px; opacity: .8; }
 
 /* 继续写 */
