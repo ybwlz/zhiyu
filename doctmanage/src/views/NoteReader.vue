@@ -9,6 +9,7 @@ import { full as emoji } from 'markdown-it-emoji'
 import { mathInlinePlugin, ensureMathJax } from '@/utils/mathjax-render.js'
 import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc, commentDraftKey, serializeCommentDraft, parseCommentDraft } from '@/utils/webReader.js'
 import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
+import { isNearBottom } from '@/utils/webEditorForm.js'
 import alerts from 'markdown-it-github-alerts'
 import mdImgSize from '@/utils/mdImgSize.js'
 import anchor from 'markdown-it-anchor'
@@ -1102,6 +1103,20 @@ const summary = ref('')
 const summaryLoading = ref(false)
 const summaryOpen = ref(false)
 const summaryMd = (t) => { void mathReady.value; return md.render(t) }
+// 生成中面板自动跟滚：贴着底部才跟，用户上滑看旧内容时不强拽；滑回底部自动恢复跟滚
+const summaryBodyRef = ref(null)
+const summaryFollow = ref(true)
+const onSummaryScroll = () => {
+  const el = summaryBodyRef.value
+  if (el) summaryFollow.value = isNearBottom(el)
+}
+watch(summary, () => {
+  if (!summaryFollow.value) return
+  nextTick(() => {
+    const el = summaryBodyRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+})
 const renderCmt = (t) => { void mathReady.value; return md.render(t || '') }
 
 // ── 正文图片点击放大 / 批注交互 ──
@@ -1200,6 +1215,7 @@ const aiSummary = async () => {
   if (!requireLogin()) return
   summaryOpen.value = true
   summaryLoading.value = true
+  summaryFollow.value = true
   summary.value = ''
   try {
     const token = localStorage.getItem('kb_token') || ''
@@ -1400,7 +1416,10 @@ const sendFriendReq = async () => {
             <span v-if="summaryLoading" class="summary-loading">生成中…</span>
             <span class="anchor-x" @click="summaryOpen = false">✕</span>
           </div>
-          <div class="summary-body" v-html="summaryMd(summary)"></div>
+          <div ref="summaryBodyRef" class="summary-body" @scroll="onSummaryScroll">
+            <div v-html="summaryMd(summary)"></div>
+            <span v-if="summaryLoading" class="summary-caret" aria-hidden="true"></span>
+          </div>
         </div>
 
         <!-- 作者卡片（默认收起，点开再展开）；沉浸模式不渲染 -->
@@ -1996,7 +2015,17 @@ const sendFriendReq = async () => {
   margin-bottom: var(--sp-3);
 }
 .summary-loading { font-size: var(--fs-sm); color: var(--brand-1); font-weight: 400; }
-.summary-body { font-size: 13.5px; line-height: 1.8; color: var(--text1); }
+.summary-body {
+  font-size: 13.5px; line-height: 1.8; color: var(--text1);
+  max-height: 440px; overflow-y: auto; overscroll-behavior: contain;
+  padding-right: 6px;
+}
+.summary-caret {
+  display: inline-block; width: 8px; height: 16px; margin-left: 2px;
+  background: var(--brand-1); vertical-align: text-bottom;
+  animation: summary-blink 1s steps(1) infinite;
+}
+@keyframes summary-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
 .summary-body :deep(p) { margin: 0 0 var(--sp-2); }
 .summary-body :deep(li) { margin-bottom: var(--sp-1); }
 .action-bar {

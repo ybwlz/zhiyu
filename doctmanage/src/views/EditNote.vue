@@ -22,6 +22,7 @@ import DoodleBall from '@/components/DoodleBall.vue'
 import BookCover from '@/components/BookCover.vue'
 import { setupAnnotation, bindAnnotations, ensureDoodleCanvas, drawStrokes, bindAnnGlobal, normalizeStrokes } from '@/utils/annotation.js'
 import AppIcon from '@/design/AppIcon.vue'
+import { shouldShowSource, buildTableHtml, alignSeparator } from '@/utils/webEditorForm.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -44,7 +45,6 @@ const onCoverPick = async (e) => {
     const r = await api.post('/upload/image', fd)
     if (r.data && r.data.url) {
       cover.value = r.data.url
-      coverModalOpen.value = false
       toast.success('封面已上传，保存后生效')
     }
   } catch (err) {
@@ -52,14 +52,11 @@ const onCoverPick = async (e) => {
   }
 }
 
-// 封面弹窗：点文字按钮打开，上传/移除都在弹窗里做，顶部只留一个文字按钮
-const coverModalOpen = ref(false)
+// 封面整页：点文字按钮进设置封面页，上传/移除都在页里做，顶部只留一个文字按钮
+const coverPageOpen = ref(false)
 const coverFileInput = ref(null)
 const coverThumbErr = ref(false)
-const clearCover = () => {
-  cover.value = ''
-  coverModalOpen.value = false
-}
+const clearCover = () => { cover.value = '' }
 
 const isEdit = computed(() => !!route.params.id)
 const docId = computed(() => Number(route.params.id))
@@ -434,7 +431,11 @@ td.addRule('table', {
       if (!cells.length) return
       rows.push('| ' + cells.join(' | ') + ' |')
       if (isHead) {
-        rows.push('| ' + cells.map(() => '---').join(' | ') + ' |')
+        const aligns = Array.from(tr.querySelectorAll('th')).map((c) => {
+          const m = (c.getAttribute('style') || '').match(/text-align:\s*(center|right)/)
+          return alignSeparator(m ? m[1] : 'left')
+        })
+        rows.push('| ' + aligns.join(' | ') + ' |')
       }
     })
     if (!rows.length) return ''
@@ -1035,7 +1036,7 @@ const onEditorClick = (e) => {
     return
   }
   const wrap = e.target.closest('eq-wrap')
-  if (wrap) { e.preventDefault(); eqEditingEl = wrap; eqForm.value = wrap.getAttribute('data-eq') || ''; eqOpen.value = true; return }
+  if (wrap) { e.preventDefault(); eqEditingEl = wrap; eqForm.value = wrap.getAttribute('data-eq') || ''; eqInsertDisplay.value = wrap.getAttribute('data-display') === '1'; eqOpen.value = true; return }
 }
 
 // ── 图片边缘拖拽缩放（无手柄：鼠标移到图片边缘光标变双箭头，按住拖） ──
@@ -1077,8 +1078,77 @@ const onResizeEnd = () => {
   if (imgDrag) { if (imgDrag.img) onEdit(); imgDrag = null }
 }
 const eqInsertDisplay = ref(false)
-const openEqInsert = () => { eqEditingEl = null; eqForm.value = ''; eqInsertDisplay.value = false; eqOpen.value = true }
-const openEqInsertBlock = () => { eqEditingEl = null; eqForm.value = '\\text{块公式}'; eqInsertDisplay.value = true; eqOpen.value = true }
+// 进整页（公式/表格）前记住光标，回来插到原处，不许插到文末或丢位置
+let savedCaret = null
+const saveCaret = () => {
+  const sel = window.getSelection()
+  savedCaret = (sel && sel.rangeCount && rightEl.value && rightEl.value.contains(sel.anchorNode))
+    ? sel.getRangeAt(0).cloneRange() : null
+}
+const restoreCaret = () => {
+  if (!rightEl.value) return
+  rightEl.value.focus()
+  if (savedCaret) {
+    const sel = window.getSelection()
+    sel.removeAllRanges(); sel.addRange(savedCaret)
+  }
+}
+const openEqInsert = () => { saveCaret(); eqEditingEl = null; eqForm.value = ''; eqInsertDisplay.value = false; eqOpen.value = true }
+const openEqInsertBlock = () => { saveCaret(); eqEditingEl = null; eqForm.value = '\\text{块公式}'; eqInsertDisplay.value = true; eqOpen.value = true }
+// 公式页实时预览：边写边看渲染结果，不用保存了才知道对不对
+const eqPreviewHtml = computed(() => {
+  const eq = eqForm.value.trim()
+  if (!eq) return '<span class="eq-preview-empty">在下方写公式，这里实时预览</span>'
+  try { return katex.renderToString(eq, { displayMode: eqInsertDisplay.value, throwOnError: false }) }
+  catch (e) { return '<span class="eq-err">' + escapeHtml(eq) + '</span>' }
+})
+const EQ_SNIPPETS = [
+  { label: '分数', code: '\\frac{a}{b}' },
+  { label: '根号', code: '\\sqrt{x}' },
+  { label: '求和', code: '\\sum_{i=1}^{n} i' },
+  { label: '积分', code: '\\int_{a}^{b} f(x)\\,dx' },
+  { label: '上标', code: 'x^{2}' },
+  { label: '下标', code: 'a_{n}' },
+  { label: '极限', code: '\\lim_{x \\to 0}' },
+  { label: '希腊字母', code: '\\alpha \\beta \\theta' },
+]
+const deleteEq = () => {
+  if (eqEditingEl) { eqEditingEl.remove(); if (rightEl.value) content.value = td.turndown(rightEl.value.innerHTML) }
+  eqOpen.value = false
+  eqEditingEl = null
+}
+// ── 插入表格（整页选行列/对齐/首列加粗，插入后单元格直接点进去打字） ──
+const tablePageOpen = ref(false)
+const tableRows = ref(3)
+const tableCols = ref(3)
+const tableAlign = ref('left')
+const tableBoldFirst = ref(false)
+const tablePreviewHtml = computed(() => buildTableHtml({
+  rows: tableRows.value, cols: tableCols.value, align: tableAlign.value, boldFirstCol: tableBoldFirst.value,
+}))
+const openTablePage = () => { saveCaret(); tablePageOpen.value = true }
+const insertTable = () => {
+  tablePageOpen.value = false
+  restoreCaret()
+  const before = rightEl.value ? rightEl.value.querySelectorAll('table').length : 0
+  const html = buildTableHtml({
+    rows: tableRows.value, cols: tableCols.value, align: tableAlign.value, boldFirstCol: tableBoldFirst.value,
+  })
+  if (!savedCaret && rightEl.value) rightEl.value.insertAdjacentHTML('beforeend', html)
+  else if (!document.execCommand('insertHTML', false, html) && rightEl.value) rightEl.value.insertAdjacentHTML('beforeend', html)
+  onEdit()
+  // 光标落进第一个表头格并选中占位字，直接打字替换
+  nextTick(() => {
+    const tables = rightEl.value ? rightEl.value.querySelectorAll('table') : []
+    const cell = tables[before] && tables[before].querySelector('th, td')
+    if (cell) {
+      const r = document.createRange()
+      r.selectNodeContents(cell)
+      const sel = window.getSelection()
+      sel.removeAllRanges(); sel.addRange(r)
+    }
+  })
+}
 const insertEqWrap = (eq, display) => {
   const el = document.createElement('eq-wrap')
   el.setAttribute('data-eq', eq)
@@ -1110,9 +1180,11 @@ const saveEq = () => {
       let k = ''
       try { k = katex.renderToString(eq, { displayMode: eqEditingEl.getAttribute('data-display') === '1', throwOnError: false }) } catch (err) { k = '<span class="eq-err">' + escapeHtml(eq) + '</span>' }
       eqEditingEl.setAttribute('data-eq', eq)
+      eqEditingEl.setAttribute('data-display', eqInsertDisplay.value ? '1' : '0')
       eqEditingEl.innerHTML = k
       if (rightEl.value) content.value = td.turndown(rightEl.value.innerHTML)
     } else {
+      restoreCaret()
       insertEqWrap(eq, eqInsertDisplay.value)
     }
   }
@@ -1164,7 +1236,7 @@ const showSelBar = () => {
 }
 const onSelDown = (e) => {
   // 点在工具条/弹窗上不算拖选，否则按钮一按就被隐藏、点击失效
-  if (e.target && e.target.closest && (e.target.closest('.sel-bar') || e.target.closest('.modal-mask'))) return
+  if (e.target && e.target.closest && (e.target.closest('.sel-bar') || e.target.closest('.subpage'))) return
   if (rightEl.value && rightEl.value.contains(e.target)) { selecting = true; selBar.value.show = false }
 }
 const onSelUp = () => {
@@ -1236,8 +1308,8 @@ const sendAiEdit = async () => {
 
 const hideSelBar = () => { selBar.value.show = false }
 const showSource = ref(false)
-const openSource = () => { flushEdit(); showSource.value = true; if (window.innerWidth >= 1100) saveSplitPref(true) }
-const closeSource = () => { showSource.value = false; if (window.innerWidth >= 1100) saveSplitPref(false) }
+const openSource = () => { flushEdit(); showSource.value = true; saveSplitPref(true) }
+const closeSource = () => { showSource.value = false; saveSplitPref(false) }
 const fileInput = ref(null)
 const fmt = (cmd) => { rightEl.value?.focus(); document.execCommand(cmd); onEdit() }
 const fmtBlock = (tag) => { rightEl.value?.focus(); document.execCommand('formatBlock', false, tag); onEdit() }
@@ -1712,20 +1784,16 @@ const wordCount = computed(() => {
 })
 const readMinutes = computed(() => Math.max(1, Math.ceil(wordCount.value / 400)))
 
-// ── 分栏：宽屏默认编辑 + 源码左右分栏，窄屏保留单栏 + 源码切换 ──
+// ── 分栏：默认单栏渲染（绝不默认露 Markdown 源码）；源码分栏只许用户主动打开并记住 ──
 const SPLIT_KEY = 'zhiyu_editor_split'
 const splitPref = () => { try { return localStorage.getItem(SPLIT_KEY) } catch (e) { return null } }
 const saveSplitPref = (on) => { try { localStorage.setItem(SPLIT_KEY, on ? '1' : '0') } catch (e) {} }
 const setSplit = (on) => {
   if (on) openSource()
-  else showSource.value = false
-  saveSplitPref(on)
+  else { showSource.value = false; saveSplitPref(false) }
 }
 const initSplit = () => {
-  const pref = splitPref()
-  const wide = window.innerWidth >= 1100
-  const on = pref === '1' ? true : pref === '0' ? false : wide
-  if (on) { showSource.value = true } // 初始打开不走 flushEdit：刚加载时编辑区还是空的
+  if (shouldShowSource(splitPref())) { showSource.value = true } // 初始打开不走 flushEdit：刚加载时编辑区还是空的
 }
 
 // ── 本地自动暂存：编辑内容防抖存 localStorage，防刷新丢失；保存成功后清除 ──
@@ -2369,7 +2437,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="edit-page">
+  <div class="edit-page" :class="{ single: !showSource }">
     <div class="edit-topbar">
       <button class="back-btn" aria-label="返回" @click="goBack">←</button>
       <input v-model="title" class="title-input" :placeholder="isEdit ? '笔记标题' : '新笔记标题'" />
@@ -2378,7 +2446,7 @@ onBeforeUnmount(() => {
       <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : saveBtnLabel }}</button>
       <div class="edit-meta-row">
         <input v-model="type" class="type-input" placeholder="分类（如：高等数学）" />
-        <button class="cover-text-btn" type="button" @click="coverModalOpen = true">
+        <button class="cover-text-btn" type="button" @click="coverPageOpen = true">
           <img v-if="cover && !coverThumbErr" :src="cover" class="cover-thumb" alt="" @error="coverThumbErr = true" />
           <AppIcon name="image" />
           <span>{{ cover ? '更换封面' : '设封面' }}</span>
@@ -2412,6 +2480,7 @@ onBeforeUnmount(() => {
               <button data-tip="标题 1" @click="fmtBlock('H1')">H1</button>
               <button data-tip="无序列表" @click="fmt('insertUnorderedList')">☰ 列表</button>
               <button data-tip="插入图片（也可直接 Ctrl+V 粘贴）" @click="pickImage"><AppIcon name="image" /> 图片</button>
+              <button data-tip="插入表格" @click="openTablePage">▦ 表格</button>
             </span>
             <span class="tb-more" ref="moreRef">
               <button class="tb-more-btn" type="button" @click="moreOpen = !moreOpen">更多 ▾</button>
@@ -2422,7 +2491,8 @@ onBeforeUnmount(() => {
                 <button data-tip="有序列表" @click="fmt('insertOrderedList'); moreOpen = false">1. 列表</button>
                 <button data-tip="引用" @click="fmtBlock('blockquote'); moreOpen = false">❝ 引用</button>
                 <button data-tip="代码块" @click="fmtBlock('pre'); moreOpen = false">&lt;/&gt; 代码</button>
-                <button data-tip="插入公式（点公式可改源码）" @click="openEqInsert(); moreOpen = false">∑ 公式</button>
+                <button data-tip="插入表格" @click="openTablePage(); moreOpen = false">▦ 表格</button>
+                <button data-tip="插入公式（点公式可改）" @click="openEqInsert(); moreOpen = false">∑ 公式</button>
                 <button data-tip="数学符号面板" @click="symbolPanel = !symbolPanel; moreOpen = false">∑ 符号</button>
                 <button data-tip="插入块级公式" @click="openEqInsertBlock(); moreOpen = false">块公式</button>
                 <button data-tip="手绘：在笔记上自由涂写画线" @click="openDoodle(); moreOpen = false"><AppIcon name="pen" /> 手绘</button>
@@ -2431,7 +2501,7 @@ onBeforeUnmount(() => {
               </span>
             </span>
             <span class="tb-right">
-              <button class="split-toggle" type="button" @click="setSplit(!showSource)">{{ showSource ? '单栏' : '分栏' }}</button>
+              <button class="split-toggle" type="button" @click="setSplit(!showSource)">{{ showSource ? '单栏' : '源码分栏' }}</button>
             </span>
             <div v-if="symbolPanel" class="symbol-panel">
               <div class="sym-tabs">
@@ -2524,50 +2594,94 @@ onBeforeUnmount(() => {
         <button data-tip="AI 修改选中文字" @click="openAiEdit"><AppIcon name="sparkles" /></button>
       </div>
 
-      <!-- AI 修改指令弹窗 -->
-      <div v-if="aiInstOpen" class="modal-mask" @click.self="aiInstOpen = false">
-        <div class="modal">
-          <h3><AppIcon name="sparkles" /> AI 修改选中内容</h3>
-          <p class="modal-tip">{{ aiSelRange && aiSelRange.toString().trim() ? '选中：' + aiSelRange.toString().slice(0, 120) : '未选中 → 将在光标处新增' }}</p>
-          <textarea v-model="aiInstText" class="eq-input" rows="3" spellcheck="false" placeholder="例如：在二倍角公式后面加半角公式 / 在下方添加一个xxx"></textarea>
-          <div class="modal-actions">
-            <button class="cancel" @click="aiInstOpen = false">取消</button>
-            <button class="save" :disabled="aiSugLoading || !aiInstText.trim()" @click="sendAiEdit">{{ aiSugLoading ? 'AI 生成中…' : '生成修改建议' }}</button>
-          </div>
+      <!-- AI 修改整页 -->
+      <div v-if="aiInstOpen" class="subpage" role="dialog" aria-label="AI 修改">
+        <div class="subpage-head">
+          <button class="back-btn" type="button" @click="aiInstOpen = false">←</button>
+          <h3><AppIcon name="sparkles" /> AI 修改</h3>
+          <button class="save-btn" type="button" :disabled="aiSugLoading || !aiInstText.trim()" @click="sendAiEdit">{{ aiSugLoading ? 'AI 生成中…' : '生成修改建议' }}</button>
+        </div>
+        <div class="subpage-body">
+          <p class="subpage-tip">{{ aiSelRange && aiSelRange.toString().trim() ? '将修改选中的文字：' : '未选中文字，将在光标处新增内容。' }}</p>
+          <blockquote v-if="aiSelRange && aiSelRange.toString().trim()" class="subpage-quote">{{ aiSelRange.toString().slice(0, 300) }}</blockquote>
+          <label class="subpage-label">告诉 AI 怎么改</label>
+          <textarea v-model="aiInstText" class="eq-input" rows="5" spellcheck="false" placeholder="例如：在二倍角公式后面加半角公式 / 把这段改得更简洁"></textarea>
         </div>
       </div>
 
-      <!-- 公式编辑弹窗 -->
-      <div v-if="eqOpen" class="modal-mask" @click.self="eqOpen = false">
-        <div class="modal">
-          <h3>编辑公式（LaTeX）</h3>
-          <textarea v-model="eqForm" class="eq-input" rows="3" spellcheck="false"></textarea>
-          <label class="eq-display-toggle">显示方式：
-            <select v-model="eqInsertDisplay">
-              <option :value="false">行内公式</option>
-              <option :value="true">块级公式（独立一行）</option>
-            </select>
-          </label>
-          <p class="modal-tip">示例：\frac{a}{b}、\int_{a}^{b} f(x)\,dx、\sum_{i=1}^{n} i^2</p>
-          <div class="modal-actions">
-            <button class="cancel" @click="eqOpen = false">取消</button>
-            <button class="save" @click="saveEq">保存</button>
+      <!-- 公式整页：实时预览 + 常用片段 -->
+      <div v-if="eqOpen" class="subpage" role="dialog" aria-label="编辑公式">
+        <div class="subpage-head">
+          <button class="back-btn" type="button" @click="eqOpen = false">←</button>
+          <h3>{{ eqEditingEl ? '编辑公式' : '插入公式' }}</h3>
+          <button class="save-btn" type="button" :disabled="!eqForm.trim()" @click="saveEq">{{ eqEditingEl ? '保存' : '插入' }}</button>
+        </div>
+        <div class="subpage-body">
+          <div class="eq-preview" v-html="eqPreviewHtml"></div>
+          <label class="subpage-label">公式内容（LaTeX）</label>
+          <textarea v-model="eqForm" class="eq-input" rows="4" spellcheck="false" placeholder="例如：\frac{a}{b}"></textarea>
+          <div class="eq-snippets">
+            <button v-for="sn in EQ_SNIPPETS" :key="sn.label" type="button" @click="eqForm = eqForm ? eqForm + ' ' + sn.code : sn.code">{{ sn.label }}</button>
           </div>
+          <label class="subpage-label">显示方式</label>
+          <div class="vis-seg">
+            <button class="vis-opt" :class="{ on: !eqInsertDisplay }" type="button" @click="eqInsertDisplay = false">行内公式</button>
+            <button class="vis-opt" :class="{ on: eqInsertDisplay }" type="button" @click="eqInsertDisplay = true">块级公式（独立一行）</button>
+          </div>
+          <button v-if="eqEditingEl" class="subpage-danger" type="button" @click="deleteEq">删除这个公式</button>
         </div>
       </div>
 
-      <!-- 封面弹窗：原生手机弹窗样式（左对齐标题与正文、大圆角、右对齐文字按钮） -->
-      <div v-if="coverModalOpen" class="modal-mask cover-modal-mask" @click.self="coverModalOpen = false">
-        <div class="modal cover-modal" role="dialog" aria-label="设置封面">
+      <!-- 插入表格整页：选行列/对齐/首列加粗，实时预览 -->
+      <div v-if="tablePageOpen" class="subpage" role="dialog" aria-label="插入表格">
+        <div class="subpage-head">
+          <button class="back-btn" type="button" @click="tablePageOpen = false">←</button>
+          <h3>插入表格</h3>
+          <button class="save-btn" type="button" @click="insertTable">插入</button>
+        </div>
+        <div class="subpage-body">
+          <div class="table-opts">
+            <div class="stepper">
+              <span>行数</span>
+              <button type="button" @click="tableRows = Math.max(2, tableRows - 1)">−</button>
+              <b>{{ tableRows }}</b>
+              <button type="button" @click="tableRows = Math.min(20, tableRows + 1)">＋</button>
+            </div>
+            <div class="stepper">
+              <span>列数</span>
+              <button type="button" @click="tableCols = Math.max(1, tableCols - 1)">−</button>
+              <b>{{ tableCols }}</b>
+              <button type="button" @click="tableCols = Math.min(10, tableCols + 1)">＋</button>
+            </div>
+          </div>
+          <label class="subpage-label">对齐方式</label>
+          <div class="vis-seg">
+            <button class="vis-opt" :class="{ on: tableAlign === 'left' }" type="button" @click="tableAlign = 'left'">左对齐</button>
+            <button class="vis-opt" :class="{ on: tableAlign === 'center' }" type="button" @click="tableAlign = 'center'">居中</button>
+            <button class="vis-opt" :class="{ on: tableAlign === 'right' }" type="button" @click="tableAlign = 'right'">右对齐</button>
+          </div>
+          <label class="subpage-check"><input v-model="tableBoldFirst" type="checkbox" /> 首列加粗（适合做项目名）</label>
+          <label class="subpage-label">预览（插入后点单元格就能打字）</label>
+          <div class="table-preview markdown-body" v-html="tablePreviewHtml"></div>
+        </div>
+      </div>
+
+      <!-- 封面整页 -->
+      <div v-if="coverPageOpen" class="subpage" role="dialog" aria-label="设置封面">
+        <div class="subpage-head">
+          <button class="back-btn" type="button" @click="coverPageOpen = false">←</button>
           <h3>设置封面</h3>
-          <p class="modal-tip">封面会在阅览室像书一样展示；不设封面时按标题自动生成。</p>
-          <div class="cover-modal-preview">
+          <button class="save-btn" type="button" @click="coverPageOpen = false">完成</button>
+        </div>
+        <div class="subpage-body cover-body">
+          <p class="subpage-tip">封面会在阅览室像书一样展示；不设封面时按标题自动生成。</p>
+          <div class="cover-page-preview">
             <BookCover :doc="{ title: title || '未命名', type: type || '笔记', cover: cover }" size="lg" />
           </div>
-          <div class="modal-actions">
-            <button v-if="cover" class="cover-modal-danger" type="button" @click="clearCover">移除封面</button>
-            <button class="cover-modal-text" type="button" @click="coverModalOpen = false">取消</button>
-            <button class="cover-modal-text primary" type="button" @click="coverFileInput && coverFileInput.click()">选择图片</button>
+          <p class="subpage-tip">{{ cover ? '当前使用自定义封面，换图或移除后保存生效。' : '当前是自动生成的封面。' }}</p>
+          <div class="cover-ops">
+            <button class="cover-op primary" type="button" @click="coverFileInput && coverFileInput.click()">{{ cover ? '更换图片' : '选择图片' }}</button>
+            <button v-if="cover" class="cover-op danger" type="button" @click="clearCover">移除封面</button>
           </div>
         </div>
       </div>
@@ -2619,7 +2733,7 @@ onBeforeUnmount(() => {
   color: var(--text1); font-size: var(--fs-lg); font-weight: 600; outline: none;
 }
 .title-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
-/* 封面：只留一个文字按钮（设封面/更换封面），点开弹窗上传；顶部不再摊封面卡 */
+/* 封面：只留一个文字按钮（设封面/更换封面），点开整页上传；顶部不再摊封面卡 */
 .cover-text-btn {
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
   padding: var(--sp-2) 14px; border: 1px solid var(--border); border-radius: 999px;
@@ -2629,12 +2743,6 @@ onBeforeUnmount(() => {
 .cover-text-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .cover-text-btn .app-ic { width: 14px; height: 14px; }
 .cover-thumb { width: 22px; height: 28px; object-fit: cover; border-radius: 3px; flex-shrink: 0; }
-/* 封面弹窗：原生手机弹窗样式——左对齐标题与正文、大圆角、右对齐文字按钮（无填充胶囊） */
-.cover-modal-preview { display: flex; justify-content: center; padding: 6px 0 10px; }
-.cover-modal .modal-actions button { border: none; background: transparent; padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--text2); }
-.cover-modal .modal-actions button:hover { background: var(--btn-bg); }
-.cover-modal-text.primary { color: var(--brand-1); }
-.cover-modal-danger { color: #b4442c !important; margin-right: auto; }
 .type-input {
   width: 150px; padding: 9px 14px; border-radius: var(--r-md); box-sizing: border-box;
   border: 1px solid var(--border); background: var(--btn-bg);
@@ -2664,30 +2772,71 @@ onBeforeUnmount(() => {
 .edit-meta-row { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
 .save-btn:disabled { opacity: .5; cursor: not-allowed; }
 .discard-draft-btn { border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
-.modal-mask {
-  position: fixed; inset: 0; z-index: 200;
-  background: var(--overlay-bg);
-  display: flex; align-items: center; justify-content: center;
+/* 整页子页（公式/封面/AI修改/插入表格）：填东西用页面，不用弹窗 */
+.subpage {
+  position: fixed; inset: 0; z-index: 210;
+  background: var(--bg-soft);
+  display: flex; flex-direction: column;
+  overflow-y: auto;
 }
-.modal {
-  width: 420px; max-width: 92vw;
-  background: var(--bg-soft); border: 1px solid var(--border);
-  border-radius: 18px; padding: 26px;
+.subpage-head {
+  display: flex; align-items: center; gap: 12px;
+  max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box;
+  padding: 18px 20px 10px;
 }
-.modal h3 { margin: 0 0 var(--sp-2); color: var(--text1); }
-.modal-tip { font-size: 12.5px; color: var(--text2); line-height: 1.6; margin: 0 0 14px; }
-.modal-input {
-  width: 100%; box-sizing: border-box;
-  padding: 10px 14px; border-radius: 10px;
-  border: 1px solid var(--border); background: var(--card-bg);
-  color: var(--text1); font-size: 14px; outline: none;
+.subpage-head .back-btn { order: 0; }
+.subpage-head .save-btn { order: 2; margin-left: 0; }
+.subpage-head h3 { order: 1; flex: 1; margin: 0; color: var(--text1); font-size: 18px; display: inline-flex; align-items: center; gap: 8px; }
+.subpage-head h3 .app-ic { width: 18px; height: 18px; }
+.subpage-body {
+  max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box;
+  padding: 10px 20px 60px;
+  display: flex; flex-direction: column; gap: 12px;
 }
-.modal-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
-.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: var(--sp-4); }
-.cancel { padding: var(--sp-2) 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
-.save { padding: var(--sp-2) 20px; border: none; border-radius: 999px; background: var(--brand-1); color: #fff; cursor: pointer; font-weight: 600; }
-.save:disabled { opacity: .5; cursor: not-allowed; }
-
+.subpage-tip { font-size: 13px; color: var(--text2); line-height: 1.7; margin: 0; }
+.subpage-label { font-size: 13px; font-weight: 600; color: var(--text1); margin-top: 8px; }
+.subpage-quote {
+  margin: 0; padding: 12px 16px; border-left: 3px solid var(--brand-1);
+  background: color-mix(in srgb, var(--brand-1) 6%, transparent);
+  color: var(--text2); font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word;
+}
+.subpage-danger {
+  align-self: flex-start; margin-top: 16px; padding: 9px 20px; border-radius: 999px;
+  border: 1px solid rgba(180, 68, 44, .45); background: transparent; color: #b4442c; cursor: pointer; font-size: 13.5px;
+}
+.subpage-body .vis-seg { align-self: flex-start; }
+.subpage-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text1); cursor: pointer; }
+.eq-preview {
+  min-height: 96px; display: flex; align-items: center; justify-content: center;
+  padding: 20px; border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--card-bg); color: var(--text1); font-size: 20px; overflow-x: auto;
+}
+.eq-preview-empty { color: var(--text2); font-size: 13.5px; }
+.eq-snippets { display: flex; flex-wrap: wrap; gap: 8px; }
+.eq-snippets button {
+  padding: 7px 16px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--btn-bg); color: var(--text1); font-size: 13px; cursor: pointer;
+}
+.eq-snippets button:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.table-opts { display: flex; gap: 28px; flex-wrap: wrap; }
+.stepper { display: inline-flex; align-items: center; gap: 12px; font-size: 14px; color: var(--text1); }
+.stepper button {
+  width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--btn-bg); color: var(--text1); font-size: 17px; cursor: pointer;
+}
+.stepper b { min-width: 24px; text-align: center; font-size: 16px; }
+.table-preview { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 8px 16px; background: var(--card-bg); overflow-x: auto; }
+.table-preview.markdown-body :deep(table) { width: 100%; }
+.table-preview :deep(td) { height: 36px; }
+.cover-body { align-items: center; text-align: center; }
+.cover-page-preview { display: flex; justify-content: center; padding: 10px 0; }
+.cover-ops { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.cover-op {
+  padding: 10px 28px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--btn-bg); color: var(--text1); font-size: 14px; cursor: pointer;
+}
+.cover-op.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: 600; }
+.cover-op.danger { color: #b4442c; border-color: rgba(180, 68, 44, .45); background: transparent; }
 
 .symbol-bar {
   max-width: 1280px; width: 100%; margin: 0 auto 10px;
@@ -2808,10 +2957,26 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 }
 .tb-btns button .app-ic, .tb-more-menu button .app-ic { width: 14px; height: 14px; }
 .tb-btns button:hover, .tb-more-menu button:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
-/* 更多菜单：桌面端直接横排在工具栏里（与 tb-btns 按钮同款），移动端收进下拉菜单 */
-.tb-more { display: contents; }
-.tb-more-btn { display: none; }
-.tb-more-menu { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
+/* 更多菜单：桌面与移动端都收进下拉，工具栏只留一行，不再全摊开占多行 */
+.tb-more { display: inline-flex; position: relative; flex-shrink: 0; }
+.tb-more-btn {
+  display: inline-flex; align-items: center; padding: var(--sp-1) 12px; border-radius: 0;
+  border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1);
+  font-size: 12.5px; cursor: pointer; white-space: nowrap; line-height: 1.35;
+}
+.tb-more-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.tb-more-menu {
+  display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 60;
+  min-width: 170px; flex-direction: column; align-items: stretch; gap: 2px;
+  background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: 6px; box-shadow: var(--shadow-1);
+}
+.tb-more-menu.open { display: flex; }
+.tb-more-menu button { justify-content: flex-start; width: 100%; padding: 8px var(--sp-3); border: none; background: transparent; }
+.tb-more-menu button:hover { background: var(--btn-bg); }
+/* 单栏（默认）：正文限宽居中，行长可读，工具栏按钮不悬在屏幕两端 */
+.editor-cols.single .preview-area { max-width: 880px; width: 100%; margin: 0 auto; }
+.edit-page.single .edit-footer { max-width: 880px; align-self: center; }
 .tb-right { margin-left: auto; display: inline-flex; gap: var(--sp-2); align-items: center; flex-shrink: 0; }
 .split-toggle {
   padding: 5px var(--sp-4); border-radius: 999px;
@@ -2938,7 +3103,7 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 .markdown-body :deep(code) { background: color-mix(in srgb, var(--text1) 8%, transparent); border-radius: 5px; padding: 2px 6px; font-size: var(--fs-md); }
 .markdown-body :deep(pre code) { background: transparent; padding: 0; }
 .markdown-body :deep(table) { border-collapse: collapse; margin: var(--sp-3) 0; display: block; overflow-x: auto; }
-.markdown-body :deep(th), .markdown-body :deep(td) { border: 1px solid var(--border); padding: 7px var(--sp-3); min-width: 5em; }
+.markdown-body :deep(th), .markdown-body :deep(td) { border: 1px solid var(--border); padding: 7px var(--sp-3); min-width: 5em; height: 36px; }
 .markdown-body :deep(blockquote) { border-left: 3px solid var(--brand-1); margin: var(--sp-3) 0; padding: var(--sp-1) 14px; color: var(--text2); background: color-mix(in srgb, var(--brand-1) 6%, transparent); }
 
 /* P1'-3：[data-tip] 的 ::after/::before 即使 opacity:0 也占 scrollWidth，
@@ -2993,6 +3158,8 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
 @media (max-width: 767px) {
   .edit-page { height: calc(100dvh - 56px - var(--sab, 0px)); }
   .edit-page { padding-top: calc(52px + 14px); }
+  /* 整页子页同样让出手机顶栏与底部 tab 栏，页头按钮不许被盖 */
+  .subpage { padding-top: 52px; padding-bottom: calc(56px + var(--sab, 0px)); box-sizing: border-box; }
 }
 
 /* AI 修改建议操作条（内嵌 diff 已插到正文对应位置，这里只放全局接受/拒绝） */
