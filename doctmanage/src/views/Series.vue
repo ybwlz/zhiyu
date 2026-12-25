@@ -3,9 +3,9 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()">←</button>
+      <button class="box-back" type="button" @click="goBack">←</button>
       <h1 class="box-title">{{ detail ? detail.title : '合集' }}</h1>
-      <span v-if="!detail" class="box-count">同一主题的一批文章，像一本书</span>
+      <span v-if="!detail && !route.params.id" class="box-count">同一主题的一批文章，像一本书</span>
     </div>
 
     <div v-if="route.params.id && loading && !detail" class="box-tip">加载中…</div>
@@ -15,7 +15,8 @@
         <button type="button" :class="{ on: tab === 'square' }" @click="switchTab('square')">广场合集</button>
         <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的合集</button>
       </div>
-      <div v-if="loading" class="box-tip">加载中…</div>
+      <div v-if="loading && !items.length" class="box-tip">加载中…</div>
+      <EmptyState v-else-if="listError && !items.length" icon="refresh" title="合集没加载出来" :text="listError" cta-text="重新加载" @cta="loadList()" />
       <EmptyState v-else-if="!items.length" icon="book" :title="tab === 'mine' ? '还没有自己的合集' : '广场上还没有合集'"
         :text="tab === 'mine' ? '在手机 App 里把公开文章编进合集，这里就能看到' : '等有人把文章编成合集，这里就会出现'" />
       <div class="grid">
@@ -25,6 +26,11 @@
           <span v-if="s.description" class="card-desc">{{ s.description }}</span>
         </button>
       </div>
+      <div v-if="moreError" class="more-row"><span class="more-err">{{ moreError }}</span>
+        <button type="button" class="more-btn" :disabled="loadingMore" @click="loadMore">重试</button></div>
+      <div v-else-if="hasMore" class="more-row">
+        <button type="button" class="more-btn" :disabled="loadingMore" @click="loadMore">
+          {{ loadingMore ? '正在加载…' : '查看更多合集（共 ' + total + ' 本，已显示 ' + items.length + ' 本）' }}</button></div>
     </template>
 
     <template v-else>
@@ -33,11 +39,15 @@
         <div class="detail-info">
           <p class="detail-meta">{{ seriesMeta(detail) }}<template v-if="detail.follower_count"> · {{ detail.follower_count }} 人追更</template></p>
           <p v-if="detail.description" class="detail-desc">{{ detail.description }}</p>
-          <div v-if="!detail.is_mine" class="detail-acts">
-            <button type="button" class="primary" @click="collect">整本加入阅览室</button>
-            <button type="button" @click="toggleFollow">{{ detail.is_following ? '已追更' : '追更' }}</button>
+          <div class="detail-acts">
+            <button v-if="firstChapter" type="button" class="primary" @click="$router.push('/zhiyu/notes/' + firstChapter.doc_id)">从第一章开始</button>
+            <template v-if="!detail.is_mine">
+              <button v-if="collected" type="button" @click="$router.push('/zhiyu/docs')">已在阅览室 · 去阅览室</button>
+              <button v-else type="button" :disabled="!!busyAct" @click="collect">{{ busyAct === 'collect' ? '加入中…' : '整本加入阅览室' }}</button>
+              <button type="button" :disabled="!!busyAct" @click="toggleFollow">{{ busyAct === 'follow' ? '处理中…' : detail.is_following ? '已追更' : '追更' }}</button>
+            </template>
           </div>
-          <p v-else class="detail-meta">这是你自己的合集，在手机 App 里编排章节</p>
+          <p v-if="detail.is_mine" class="detail-meta">这是你自己的合集，在手机 App 里编排章节</p>
         </div>
       </div>
       <h2 class="toc-title">目录</h2>
@@ -55,11 +65,12 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { seriesMeta } from '@/utils/webSync2.js'
+import { mergeSeriesPage, collectToast } from '@/utils/webExportSeries.js'
 import { useAuthStore } from '@/stores/auth.js'
 import EmptyState from '@/components/EmptyState.vue'
 import BookCover from '@/components/BookCover.vue'
@@ -72,24 +83,76 @@ const items = ref([])
 const detail = ref(null)
 const loading = ref(true)
 const detailError = ref('')
+const listError = ref('')
+const page = ref(1)
+const total = ref(0)
+const hasMore = ref(false)
+const loadingMore = ref(false)
+const moreError = ref('')
+const busyAct = ref('')
+const collected = ref(false)
+const firstChapter = computed(() =>
+  (detail.value?.chapters || []).find(c => c.visibility === 'public' || detail.value?.is_mine) || null)
+function goBack() {
+  if (window.history.length > 1) router.back()
+  else router.push(route.params.id ? '/zhiyu/series' : '/zhiyu/notes')
+}
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 
+let listSeq = 0
 async function loadList() {
+  const seq = ++listSeq
+  const curTab = tab.value
   loading.value = true
+  listError.value = ''
+  moreError.value = ''
+  page.value = 1
   try {
-    const r = await api.get(tab.value === 'mine' ? '/series/mine' : '/series', { params: { limit: 50 } })
-    items.value = r.data.data?.items || []
+    const r = await api.get(curTab === 'mine' ? '/series/mine' : '/series', { params: { limit: 50, page: 1 } })
+    if (seq !== listSeq) return
+    const d = r.data.data || {}
+    items.value = d.items || []
+    total.value = d.total ?? items.value.length
+    hasMore.value = !!d.has_more
   } catch (e) {
-    if (e?.response?.status === 401 && tab.value === 'mine') router.push({ path: '/login', query: { redirect: '/zhiyu/series' } })
-    else toast.error(errMsg(e, '合集加载失败'))
+    if (seq !== listSeq) return
+    if (e?.response?.status === 401 && curTab === 'mine') router.push({ path: '/login', query: { redirect: '/zhiyu/series' } })
+    else listError.value = errMsg(e, '可能是网络不通，合集还在，重新加载看看。')
   }
-  loading.value = false
+  if (seq === listSeq) loading.value = false
 }
-function switchTab(t) { tab.value = t; loadList() }
+async function loadMore() {
+  if (loadingMore.value || !hasMore.value) return
+  const seq = listSeq
+  const nextPage = page.value + 1
+  loadingMore.value = true
+  moreError.value = ''
+  try {
+    const r = await api.get('/series', { params: { limit: 50, page: nextPage } })
+    if (seq !== listSeq) return
+    const d = r.data.data || {}
+    items.value = mergeSeriesPage(items.value, d.items || [])
+    page.value = nextPage
+    total.value = d.total ?? total.value
+    hasMore.value = !!d.has_more
+  } catch (e) {
+    if (seq !== listSeq) return
+    moreError.value = '更多合集没加载出来，已显示的还在，可以重试'
+  }
+  loadingMore.value = false
+}
+function switchTab(t) {
+  if (tab.value === t) return
+  tab.value = t
+  items.value = []
+  hasMore.value = false
+  loadList()
+}
 async function loadDetail(id) {
   loading.value = true
   detailError.value = ''
-  try { const r = await api.get('/series/' + id); detail.value = r.data.data }
+  if (!detail.value || String(detail.value.id) !== String(id)) collected.value = false
+  try { const r = await api.get('/series/' + id); if (String(route.params.id) === String(id)) detail.value = r.data.data }
   catch (e) {
     // 以前失败就 toast 一下跳回列表：网络抖一下人就被踢出去了，还不知道为啥。
     // 留在本页明说原因，404 说不存在、其余说没加载出来，都能重试或返回。
@@ -104,28 +167,47 @@ function needLogin() {
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
 async function collect() {
+  if (busyAct.value) return
   if (!auth.isLogin) { needLogin(); return }
-  try { await api.post(`/series/${detail.value.id}/collect`); detail.value.is_following = true; toast.success('整本已加入阅览室，并自动追更') }
-  catch (e) { toast.error(errMsg(e, '加入失败')) }
+  busyAct.value = 'collect'
+  const wasFollowing = !!detail.value.is_following
+  try {
+    const r = await api.post(`/series/${detail.value.id}/collect`)
+    const d = r.data.data || {}
+    detail.value.is_following = true
+    if (!wasFollowing) detail.value.follower_count = (detail.value.follower_count || 0) + 1
+    collected.value = true
+    toast.success(collectToast(d.added ?? 0, d.total ?? detail.value.chapters?.length ?? 0))
+  } catch (e) { toast.error(errMsg(e, '加入失败，稍后再试')) }
+  busyAct.value = ''
 }
 async function toggleFollow() {
+  if (busyAct.value) return
   if (!auth.isLogin) { needLogin(); return }
   const id = detail.value.id
+  busyAct.value = 'follow'
   try {
     if (detail.value.is_following) { await api.delete(`/series/${id}/follow`); detail.value.is_following = false; detail.value.follower_count = Math.max(0, (detail.value.follower_count || 1) - 1); toast.success('已取消追更') }
     else { await api.post(`/series/${id}/follow`); detail.value.is_following = true; detail.value.follower_count = (detail.value.follower_count || 0) + 1; toast.success('已追更，有新章节会通知你') }
-  } catch (e) { toast.error(errMsg(e, '操作失败')) }
+  } catch (e) { toast.error(errMsg(e, '操作失败，稍后再试')) }
+  busyAct.value = ''
 }
 function load() { detail.value = null; route.params.id ? loadDetail(route.params.id) : loadList() }
 watch(() => route.params.id, load)
-onMounted(load)
+function onVisible() {
+  if (document.visibilityState !== 'visible') return
+  if (route.params.id) loadDetail(route.params.id)
+  else if (!loadingMore.value) loadList()
+}
+onMounted(() => { load(); document.addEventListener('visibilitychange', onVisible) })
+onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 </script>
 
 <style scoped>
 .box-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
 .box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; font-family: var(--font-display); }
+.box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-display); }
 .box-count { font-size: var(--fs-sm); color: var(--text2); }
 .box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; margin-bottom: var(--sp-4); }
@@ -144,6 +226,11 @@ onMounted(load)
 .detail-acts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .detail-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .detail-acts button.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
+.detail-acts button:disabled { opacity: .55; cursor: default; }
+.more-row { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
+.more-btn { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 22px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.more-btn:disabled { opacity: .55; cursor: default; }
+.more-err { color: var(--danger, #b3402e); font-size: var(--fs-sm); }
 .toc-title { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: var(--sp-4) 0 var(--sp-2); }
 .toc-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--sp-1); background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; text-align: left; font-family: inherit; box-sizing: border-box; }
 .toc-no { color: var(--text2); font-size: var(--fs-sm); width: 28px; text-align: right; flex-shrink: 0; }

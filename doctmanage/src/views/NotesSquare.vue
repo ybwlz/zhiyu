@@ -76,11 +76,19 @@
           </span>
         </button>
       </div>
+      <div v-if="seriesMoreError" class="search-series-note"><span>{{ seriesMoreError }}</span>
+        <button type="button" class="search-clear" :disabled="seriesMoreLoading" @click="loadMoreSeries">重试</button></div>
+      <div v-else-if="seriesHasMore" class="search-series-more">
+        <button type="button" class="search-clear" :disabled="seriesMoreLoading" @click="loadMoreSeries">
+          {{ seriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + seriesTotal + ' 本，已显示 ' + seriesItems.length + ' 本）' }}</button>
+      </div>
     </section>
 
     <!-- ── 合集栏：同一主题的一批文章像一本书，只占一个入口（章节不散列进信息流）── -->
     <section v-if="tab === 'series'" class="sq-series">
-      <div v-if="seriesLoading" class="empty">加载中…</div>
+      <div v-if="seriesLoading && !seriesItems.length" class="empty">加载中…</div>
+      <div v-else-if="seriesError && !seriesItems.length" class="empty">{{ seriesError }}
+        <button type="button" class="search-clear" @click="loadSeries()">重新加载</button></div>
       <div v-else-if="!seriesItems.length" class="empty">广场上还没有合集，等有人把文章编成合集，这里就会出现</div>
       <div v-else class="series-grid">
         <button
@@ -339,6 +347,8 @@ export default {
       uploadingImg: false,
       publishing: false,
       seriesItems: [], seriesLoading: false, seriesLoaded: false,
+      seriesError: '', seriesPage: 1, seriesHasMore: false, seriesTotal: 0,
+      seriesMoreLoading: false, seriesMoreError: '',
       // 合集真搜索（后端 /series?q=，含章节标题/正文）；失败回退前端匹配并明说
       seriesSearchResults: [], searchSeriesLoading: false, searchSeriesError: '',
       // 合集搜索分页：后端 /series?q= 有 total/has_more，一页 20 本
@@ -477,14 +487,41 @@ export default {
     },
     seriesMeta,
     async loadSeries(silent = false) {
-      if (this.seriesLoaded) return
+      if (this.seriesLoaded || this.seriesLoading) return
       this.seriesLoading = true
+      this.seriesError = ''
       try {
-        const r = await api.get('/series', { params: { limit: 50 } })
-        this.seriesItems = r.data.data?.items || []
+        const r = await api.get('/series', { params: { limit: 50, page: 1 } })
+        const d = r.data.data || {}
+        this.seriesItems = d.items || []
+        this.seriesPage = 1
+        this.seriesTotal = d.total ?? this.seriesItems.length
+        this.seriesHasMore = !!d.has_more
         this.seriesLoaded = true
-      } catch (e) { if (!silent) toast.error(e.response?.data?.error || '合集加载失败') }
+      } catch (e) {
+        // 失败不装「还没有合集」：明说并给重试（搜索回退的静默调用除外）
+        if (!silent) this.seriesError = '合集没加载出来，可能是网络不通，重新加载看看。'
+      }
       this.seriesLoading = false
+    },
+    // 合集 tab 查看更多：接后端分页追加，失败保留已显示、可重试同一页
+    async loadMoreSeries() {
+      if (this.seriesMoreLoading || !this.seriesHasMore) return
+      const nextPage = this.seriesPage + 1
+      this.seriesMoreLoading = true
+      this.seriesMoreError = ''
+      try {
+        const r = await api.get('/series', { params: { limit: 50, page: nextPage } })
+        const d = r.data.data || {}
+        const seen = new Set(this.seriesItems.map(x => x.id))
+        this.seriesItems = this.seriesItems.concat((d.items || []).filter(x => !seen.has(x.id)))
+        this.seriesPage = nextPage
+        this.seriesTotal = d.total ?? this.seriesTotal
+        this.seriesHasMore = !!d.has_more
+      } catch (e) {
+        this.seriesMoreError = '更多合集没加载出来，已显示的还在，可以重试'
+      }
+      this.seriesMoreLoading = false
     },
     setTab(key) {
       this.tab = key

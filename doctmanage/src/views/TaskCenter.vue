@@ -2,7 +2,7 @@
      导入文件、导出笔记、本地任务记录、AI 任务查询。后端没有任务列表
      接口，自己建的 AI 任务登记在本机浏览器，按编号轮询。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" @click="$router.back()">←</button><h1 class="box-title">任务中心</h1></div>
+<div class="box-head"><button class="box-back" type="button" @click="goBack">←</button><h1 class="box-title">任务中心</h1></div>
 
 <h2 class="sec">AI 流水线</h2>
 <p class="hint">纸 AI 整理成笔记、出题、生成闪卡都在这里看进度。生成的东西先待确认，点确认才进题库/牌组，不会自动入库。</p>
@@ -44,33 +44,69 @@
 </div>
 
 <h2 class="sec">导入文件</h2><p class="hint">Word、PDF、Markdown 等文件导入成私密笔记，之后在书房整理。</p>
-<div class="form"><input type="file" ref="fileEl"/><button class="btn primary" :disabled="busy" @click="doImport">导入</button></div>
+<div class="form"><input type="file" ref="fileEl" accept=".doc,.docx,.pdf,.md,.markdown,.txt,.ppt,.pptx,.xls,.xlsx,.csv,.html,.htm"/>
+<button class="btn primary" :disabled="busyImport" @click="doImport">{{busyImport?'导入中…':'导入'}}</button></div>
 <h2 class="sec">导出笔记</h2>
-<div class="form"><select v-model="docId" style="max-width:420px"><option :value="null">选一篇我的笔记</option>
-<option v-for="d in docs" :key="d.id" :value="d.id">{{d.title||'未命名'}}</option></select>
-<select v-model="fmt"><option value="docx">Word</option><option value="pdf">PDF</option><option value="pptx">PPT</option></select>
-<button class="btn primary" :disabled="busy||!docId" @click="doExport">导出下载</button></div>
+<p class="hint">选一篇、选格式，加入导出队列逐篇导，不用守着等；导好的文件在下面队列里能再次下载。PPT 与 Markdown 只能导文章本身。</p>
+<div v-if="docsError" class="fail-row"><span>{{docsError}}</span><button class="btn" :disabled="docsLoading" @click="loadDocs">重新加载</button></div>
+<div v-else-if="docsLoading" class="hint">正在加载我的笔记…</div>
+<div v-else-if="!docs.length" class="hint">你还没有笔记，没什么可导出的。先去写第一篇，回来再导出。</div>
+<template v-else>
+<div class="form"><input v-model="docSearch" placeholder="搜笔记标题" style="max-width:220px"/>
+<select v-model="docId" style="max-width:420px"><option :value="null">选一篇我的笔记（共 {{docs.length}} 篇）</option>
+<option v-for="d in filteredDocs" :key="d.id" :value="d.id">{{d.title||'未命名'}}</option></select>
+<select v-model="fmt"><option v-for="f in EXPORT_FORMATS" :key="f.value" :value="f.value">{{f.label}}</option></select>
+<select v-model="mode"><option v-for="m in EXPORT_MODES" :key="m.value" :value="m.value" :disabled="!exportModeAllowed(fmt,m.value)">{{m.label}}</option></select>
+<button class="btn primary" :disabled="!docId" @click="enqueueExport">加入导出队列</button></div>
+<p v-if="docSearch && !filteredDocs.length" class="hint">没有标题含「{{docSearch}}」的笔记，换个词试试。</p>
+</template>
 <h2 class="sec">AI 任务查询</h2>
-<div class="form"><input v-model="taskId" placeholder="任务编号，如 t_12"/><button class="btn" @click="queryTask">查询</button>
+<div class="form"><input v-model="taskId" placeholder="任务编号，如 t_12" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?'查询中…':'查询'}}</button>
 <span v-if="taskState" class="tag">{{taskStatusLabel(taskState)}}</span></div>
-<h2 class="sec">最近任务</h2>
-<div v-if="!tasks.length" class="hint">导入导出后会记在这里（只记这台浏览器）</div>
-<div v-for="(t,i) in tasks" :key="i" class="row"><div class="row-main"><span>{{t.title}}</span>
+<h2 class="sec">导入导出队列</h2>
+<div v-if="!tasks.length" class="hint">导入导出后会记在这里（只记这台浏览器），导好的文件也能在这里再次下载</div>
+<div v-for="t in tasks" :key="t.id||t.at+t.title" class="task-row">
+<div class="row" style="border-bottom:none;padding-bottom:2px"><div class="row-main"><span>{{t.title}}</span>
 <span class="meta">{{t.at}}<template v-if="t.note"> · {{t.note}}</template></span></div>
-<span class="tag">{{taskStatusLabel(t.status)}}</span>
-<button v-if="t.docId" class="btn" @click="$router.push('/zhiyu/notes/'+t.docId)">打开笔记</button></div>
+<span class="tag" :class="{bad:t.status==='failed'}">{{localStatusLabel(t)}}</span>
+<button v-if="t.kind==='export'&&t.status==='failed'&&t.docId" class="btn" @click="retryExport(t)">重试</button>
+<button v-if="t.kind==='export'&&t.status==='done'&&blobs[t.id]" class="btn" @click="redownload(t)">再次下载</button>
+<button v-else-if="t.kind==='export'&&t.status==='done'&&t.docId" class="btn" @click="retryExport(t)">重新导出</button>
+<button v-if="t.docId" class="btn" @click="$router.push('/zhiyu/notes/'+t.docId)">打开笔记</button>
+<button v-if="t.status!=='running'&&t.status!=='queued'" class="btn" @click="removeTask(t)">移除</button></div>
+<div v-if="t.status==='running'||t.status==='queued'" class="bar"><i :class="{indet:t.progress==null}" :style="t.progress!=null?{width:t.progress+'%'}:{}"></i></div>
+</div>
 <button v-if="tasks.length" class="btn" style="margin-top:12px" @click="clearTasks">清空记录</button>
 </div></template>
 <script setup>
-import {ref,onMounted,onUnmounted} from 'vue';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
+import {ref,computed,watch,onMounted,onUnmounted} from 'vue';import {useRouter} from 'vue-router';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {taskStatusLabel,errMsg} from '@/utils/webSync3.js'
 import {loadAiTaskRegistry,saveAiTaskRegistry,upsertAiTaskEntry,parseAiTask,
   parsePaperNoteResult,parsePipelineResult,pipelineFailureMessage,aiTaskTitle,
   questionConfirmPayload,flashcardConfirmPayload} from '@/utils/webPipeline.js'
-const docs=ref([]),docId=ref(null),fmt=ref('docx'),busy=ref(false),fileEl=ref(null),taskId=ref(''),taskState=ref('')
-const KEY='zy_web_tasks';const tasks=ref(JSON.parse(localStorage.getItem(KEY)||'[]'))
-const save=()=>localStorage.setItem(KEY,JSON.stringify(tasks.value.slice(0,30)))
-const log=(title,status,note='',id=null)=>{tasks.value.unshift({title,status,note,docId:id,at:new Date().toLocaleString('zh-CN',{hour12:false})});save()}
+import {EXPORT_FORMATS,EXPORT_MODES,exportModeAllowed,exportFilename,exportTaskTitle,parseLocalTasks,parseExportErrorText} from '@/utils/webExportSeries.js'
+const router=useRouter()
+const goBack=()=>{if(window.history.length>1)router.back();else router.push('/zhiyu/admin')}
+const docs=ref([]),docId=ref(null),fmt=ref('docx'),mode=ref('article'),docSearch=ref('')
+const docsLoading=ref(false),docsError=ref('')
+const busyImport=ref(false),fileEl=ref(null),taskId=ref(''),taskState=ref(''),querying=ref(false)
+watch(fmt,()=>{if(!exportModeAllowed(fmt.value,mode.value))mode.value='article'})
+const filteredDocs=computed(()=>{const q=docSearch.value.trim().toLowerCase()
+  return q?docs.value.filter(d=>(d.title||'').toLowerCase().includes(q)):docs.value})
+async function loadDocs(){
+  if(docsLoading.value)return
+  docsLoading.value=true
+  try{const r=await api.get('/docs',{params:{scope:'mine'}});docs.value=Array.isArray(r.data)?r.data:[];docsError.value=''}
+  catch(e){docsError.value=errMsg(e,'我的笔记没加载出来，导出先用不了，重新加载看看')}
+  docsLoading.value=false
+}
+const KEY='zy_web_tasks';const tasks=ref(parseLocalTasks(localStorage.getItem(KEY)))
+const blobs=ref({})
+const save=()=>localStorage.setItem(KEY,JSON.stringify(tasks.value.slice(0,30).map(({progress,...r})=>r)))
+const nowText=()=>new Date().toLocaleString('zh-CN',{hour12:false})
+const log=(title,status,note='',id=null,kind='')=>{const t={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),title,status,note,docId:id,kind,at:nowText()};tasks.value.unshift(t);save();return t}
+const localStatusLabel=(t)=>({queued:'排队中',running:t.kind==='import'?'导入中':'导出中',done:t.kind==='export'?'已下载':'已完成',failed:'失败了'}[t.status]||taskStatusLabel(t.status))
+function patchTask(t,patch){Object.assign(t,patch);tasks.value=[...tasks.value];save()}
 
 // ── AI 流水线任务：登记在本机，按编号轮询到终态 ──
 const aiTasks=ref(loadAiTaskRegistry())
@@ -128,7 +164,7 @@ async function pipelineFromDraft(t,target){
   busyTask.value=''
 }
 async function confirmItem(t,i){
-  const res=pipelineResult(t);if(!res)return
+  const res=pipelineResult(t);if(!res||busyItem.value)return
   busyItem.value=t.taskId+':'+i
   try{
     if(t.target==='flashcards')await api.post('/flashcards',flashcardConfirmPayload(res.items[i]))
@@ -151,22 +187,84 @@ async function confirmAll(t){
 }
 function removeAiTask(t){aiTasks.value=aiTasks.value.filter(x=>x.taskId!==t.taskId);persistAi()}
 
-async function doImport(){const f=fileEl.value?.files?.[0];if(!f){toast.error('先选个文件');return}busy.value=true
-const fd=new FormData();fd.append('file',f)
-try{const r=await api.post('/import',fd);log('导入 '+f.name,'done',r.data.title||'',r.data.id);toast.success('导入好了，已进书房')}
-catch(e){log('导入 '+f.name,'failed',errMsg(e,''));toast.error(errMsg(e,'导入失败'))}busy.value=false}
-async function doExport(){busy.value=true;const d=docs.value.find(x=>x.id===docId.value)
-try{const r=await api.post(`/notes/${docId.value}/export?format=${fmt.value}`,null,{responseType:'blob',timeout:120000})
-const url=URL.createObjectURL(r.data);const a=document.createElement('a');a.href=url;a.download=`${d?.title||'笔记'}.${fmt.value}`;a.click();URL.revokeObjectURL(url)
-log('导出 '+(d?.title||''),'done',fmt.value.toUpperCase());toast.success('导出好了')}
-catch(e){log('导出 '+(d?.title||''),'failed');toast.error('导出失败，稍后再试')}busy.value=false}
-async function queryTask(){if(!taskId.value.trim())return;try{const r=await api.get('/ai/tasks/'+taskId.value.trim());taskState.value=r.data.data?.status||r.data.status||''}
-catch(e){taskState.value='';toast.error(errMsg(e,'查不到这个任务'))}}
-const clearTasks=()=>{tasks.value=[];save()}
-onMounted(async()=>{
-  startPolling()
-  try{const r=await api.get('/docs',{params:{scope:'mine'}});docs.value=Array.isArray(r.data)?r.data:[]}catch{}
-})
+async function doImport(){
+  if(busyImport.value)return
+  const f=fileEl.value?.files?.[0];if(!f){toast.error('先选个文件');return}
+  busyImport.value=true
+  const t=log('导入 '+f.name,'running','',null,'import');patchTask(t,{progress:0})
+  const fd=new FormData();fd.append('file',f)
+  try{
+    const r=await api.post('/import',fd,{onUploadProgress:e=>{if(e.total)patchTask(t,{progress:Math.round(e.loaded/e.total*100)})}})
+    patchTask(t,{status:'done',note:r.data.title||'',docId:r.data.id,progress:null})
+    if(fileEl.value)fileEl.value.value=''
+    toast.success('导入好了，已进书房');loadDocs()
+  }catch(e){const m=errMsg(e,'导入失败，稍后再试');patchTask(t,{status:'failed',note:m,progress:null});toast.error(m)}
+  busyImport.value=false
+}
+// ── 导出队列：逐篇导，导好的 blob 留在本页可再次下载 ──
+let queueRunning=false
+function saveBlob(t,blob,filename){
+  blobs.value={...blobs.value,[t.id]:{blob,filename}}
+  const url=URL.createObjectURL(blob);const a=document.createElement('a')
+  a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),4000)
+}
+function redownload(t){const b=blobs.value[t.id];if(b)saveBlob(t,b.blob,b.filename)}
+async function runExport(t){
+  patchTask(t,{status:'running',note:'',progress:null})
+  try{
+    let blob,filename
+    if(t.fmt==='md'){
+      const r=await api.post(`/notes/${t.docId}/download`)
+      blob=new Blob([r.data.content||''],{type:'text/markdown;charset=utf-8'})
+      filename=exportFilename(r.data.title||t.docTitle,'md')
+    }else{
+      const r=await api.post(`/notes/${t.docId}/export?format=${t.fmt}&mode=${t.mode||'article'}`,null,{responseType:'blob',timeout:120000})
+      blob=r.data;filename=exportFilename(t.docTitle,t.fmt,t.mode||'article')
+    }
+    patchTask(t,{status:'done',note:filename})
+    saveBlob(t,blob,filename)
+    toast.success('导出好了：'+filename)
+  }catch(e){
+    let m=''
+    if(e?.response?.data instanceof Blob){try{m=parseExportErrorText(await e.response.data.text())}catch{}}
+    if(!m)m=errMsg(e,'导出失败，稍后再试')
+    patchTask(t,{status:'failed',note:m});toast.error(m)
+  }
+}
+async function processQueue(){
+  if(queueRunning)return
+  queueRunning=true
+  for(;;){
+    const t=[...tasks.value].reverse().find(x=>x.kind==='export'&&x.status==='queued')
+    if(!t)break
+    await runExport(t)
+  }
+  queueRunning=false
+}
+function enqueueExport(){
+  const d=docs.value.find(x=>x.id===docId.value);if(!d)return
+  const dup=tasks.value.some(x=>x.kind==='export'&&x.docId===d.id&&x.fmt===fmt.value&&(x.mode||'article')===mode.value&&(x.status==='queued'||x.status==='running'))
+  if(dup){toast.warning('这一篇这个格式已经在队列里了，不用重复加');return}
+  const t=log(exportTaskTitle(d.title,fmt.value,mode.value),'queued','',d.id,'export')
+  Object.assign(t,{fmt:fmt.value,mode:mode.value,docTitle:d.title||'未命名'});save()
+  toast.success('已加入导出队列，导好会自动下载')
+  processQueue()
+}
+function retryExport(t){patchTask(t,{status:'queued',note:''});processQueue()}
+function removeTask(t){tasks.value=tasks.value.filter(x=>x!==t);const b={...blobs.value};delete b[t.id];blobs.value=b;save()}
+async function queryTask(){
+  if(querying.value)return
+  if(!taskId.value.trim()){toast.warning('先填任务编号');return}
+  querying.value=true
+  try{const r=await api.get('/ai/tasks/'+taskId.value.trim());taskState.value=r.data.data?.status||r.data.status||''}
+  catch(e){taskState.value='';toast.error(errMsg(e,'查不到这个任务'))}
+  querying.value=false
+}
+const clearTasks=()=>{tasks.value=tasks.value.filter(t=>t.status==='queued'||t.status==='running');blobs.value={};save()}
+function onVisible(){if(document.visibilityState==='visible'){loadDocs();startPolling()}}
+onMounted(()=>{startPolling();loadDocs();document.addEventListener('visibilitychange',onVisible)})
+onUnmounted(()=>document.removeEventListener('visibilitychange',onVisible))
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
 .box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer}
@@ -185,5 +283,12 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .tag{font-size:var(--fs-xs);border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--text2)}
 .ai-task{border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:4px}
 .fail{color:var(--danger,#b3402e);font-size:var(--fs-sm);margin:4px 0}
+.fail-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--danger,#b3402e);font-size:var(--fs-sm)}
+.task-row{border-bottom:1px solid var(--border);padding-bottom:6px}
+.tag.bad{color:var(--danger,#b3402e);border-color:var(--danger,#b3402e)}
+.bar{height:6px;border-radius:999px;background:var(--border);overflow:hidden;margin:4px 4px 8px}
+.bar i{display:block;height:100%;background:var(--brand-1);border-radius:999px;transition:width .3s}
+.bar i.indet{width:40%;animation:bar-slide 1.2s ease-in-out infinite alternate}
+@keyframes bar-slide{from{margin-left:0}to{margin-left:60%}}
 .item-row{display:flex;align-items:flex-start;gap:10px;padding:10px 4px;border-top:1px dashed var(--border);color:var(--text1);flex-wrap:wrap}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}</style>
