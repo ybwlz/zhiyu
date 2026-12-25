@@ -56,7 +56,7 @@
 
     <!-- ── 合集横幅轮播（App 定案：大横屏横幅，手机中间一张两边露头，桌面同卡宽多张并排不拉宽；
          整本只占一个入口，章节不散列进信息流）── -->
-    <section v-if="tab === 'recommend' && seriesItems.length" class="series-banner">
+    <section v-if="tab === 'recommend' && !search && seriesItems.length" class="series-banner">
       <div class="banner-head">
         <span class="banner-title">合集</span>
         <button type="button" class="panel-more" @click="setTab('series')">查看全部 ›</button>
@@ -111,7 +111,7 @@
     </div>
 
     <!-- ── 发布框（仅登录用户；未登录只看不写，点发布不再拿 401 报错）── -->
-    <section v-if="me && tab !== 'series'" class="composer">
+    <section v-if="me && tab === 'recommend' && !search" class="composer">
       <div class="composer-top" @click="expandComposer">
         <span v-if="avatarOk(meAvatar)" class="composer-avatar"><img :src="meAvatar" alt="" @error="markAvatarBroken(meAvatar)" /></span>
         <span v-else class="composer-avatar composer-avatar-ph">{{ (meName || '?').slice(0, 1) }}</span>
@@ -159,29 +159,30 @@
         </div>
       </div>
     </section>
-    <!-- 未登录：发布框换成登录提示，不让游客点发布去撞 401 -->
-    <section v-else-if="tab !== 'series'" class="composer composer-guest">
-      <div class="composer-top" @click="$router.push('/login')">
-        <span class="composer-avatar composer-avatar-ph">?</span>
-        <span class="composer-fake">登录后发布你的笔记…</span>
-        <span class="composer-guest-btn">去登录</span>
-      </div>
-    </section>
+    <!-- 游客直达信息流：不摆登录框占首屏（登录入口在顶栏） -->
 
-    <!-- ── 平板降级：1024–1279px 右栏改为 feed 顶部横条（P1-28 + P1'-7，热门榜 + 社区数据，点卡进阅读器；横条不吸顶，翻下去就走）── -->
-    <section v-if="hotNotes.length && tab !== 'series'" class="sq-rail-strip">
-      <div class="strip-head">
-        <span class="strip-title"><AppIcon name="flame" /> 热门榜</span>
-        <span class="strip-stats">{{ comm.notes }} 篇笔记 · {{ comm.likes }} 次点赞 · {{ comm.comments }} 条评论 · {{ comm.downloads }} 次下载</span>
-        <button type="button" class="panel-more" @click="goRankings">查看全部 ›</button>
-      </div>
-      <div class="strip-scroll">
-        <button v-for="(n, i) in hotNotes" :key="n.id" type="button" class="strip-card" @click="openNote(n.public_id || n.id)">
-          <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
-          <span class="strip-card-title">{{ n.title }}</span>
-          <span class="strip-card-meta"><AppIcon name="heart" /> {{ n.likes_count || 0 }}</span>
+    <!-- ── 搜索结果：合集整本排在单篇前面（App 定案），点开进目录逐篇读 ── -->
+    <div v-if="search && tab !== 'series'" class="search-bar">
+      <span>「{{ search }}」的搜索结果</span>
+      <button type="button" class="search-clear" @click="clearSearch">清除搜索</button>
+    </div>
+    <section v-if="search && tab !== 'series' && searchSeries.length" class="search-series">
+      <div class="banner-head"><span class="banner-title">合集</span></div>
+      <div class="series-grid">
+        <button
+          v-for="(s, i) in searchSeries" :key="s.id" type="button"
+          class="banner-card series-wide" :class="'banner-tone-' + (i % 4)"
+          @click="$router.push('/zhiyu/series/' + s.id)"
+        >
+          <img v-if="s.cover" :src="s.cover" alt="" class="banner-img" />
+          <span class="banner-body">
+            <span class="banner-name">{{ s.title }}</span>
+            <span v-if="s.description" class="banner-desc">{{ s.description }}</span>
+            <span class="banner-meta">{{ seriesMeta(s) }}</span>
+          </span>
         </button>
       </div>
+      <div v-if="feedItems.length" class="banner-head search-notes-head"><span class="banner-title">笔记</span></div>
     </section>
 
     <!-- ── 信息流：加载中是骨架屏（像牛客/力扣那样先占位再出字），不是一句“加载中…” -->
@@ -197,14 +198,20 @@
         </div>
       </article>
     </div>
-    <div v-else-if="tab !== 'series' && feedItems.length === 0" class="empty">
-      <template v-if="tab === 'following' && !me">登录后，才能看到你关注的人的动态</template>
-      <template v-else-if="tab === 'following' && followingIds.size === 0">你还没有关注任何人，去推荐里逛逛吧</template>
-      <template v-else-if="search">没有找到「{{ search }}」相关的公开笔记</template>
+    <div v-else-if="tab !== 'series' && feedItems.length === 0 && !searchSeries.length" class="empty">
+      <template v-if="search">没有找到「{{ search }}」相关的合集或公开笔记</template>
+      <template v-else-if="tab === 'following' && !me">登录后，才能看到你关注的人的动态</template>
+      <template v-else-if="tab === 'following' && followingLoaded && followingIds.size === 0">你还没有关注任何人，去推荐里看看，或者搜个名字找人</template>
+      <template v-else-if="tab === 'following' && followingIds.size > 0">你关注的人还没有公开笔记，去推荐看看，或者看看最新收录</template>
       <template v-else-if="typeFilter">「{{ typeFilter }}」下还没有公开笔记</template>
       <template v-else>还没有公开笔记，去书房发布第一篇吧</template>
-      <div v-if="tab === 'following'" class="empty-act">
-        <button type="button" class="empty-btn" @click="setTab('recommend')">去推荐看看</button>
+      <div v-if="tab === 'following' && !search" class="empty-act">
+        <button v-if="!me" type="button" class="empty-btn" @click="$router.push('/login')">去登录</button>
+        <template v-else>
+          <button type="button" class="empty-btn" @click="setTab('recommend')">去推荐看看</button>
+          <button v-if="followingLoaded && followingIds.size === 0" type="button" class="empty-btn ghost" @click="openSearch">搜人</button>
+          <button v-else type="button" class="empty-btn ghost" @click="setTab('latest')">看看最新</button>
+        </template>
       </div>
     </div>
 
@@ -264,35 +271,6 @@
     </template>
       </main>
 
-      <!-- ── 右栏：热门榜 / 最新收录 / 社区数据 ── -->
-      <aside class="sq-right">
-        <div class="panel">
-          <div class="panel-title"><AppIcon name="flame" /> 热门榜<button type="button" class="panel-more" @click="goRankings">查看全部 ›</button></div>
-          <div v-for="(n, i) in hotNotes" :key="n.id" class="rank-item" @click="openNote(n.public_id || n.id)">
-            <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
-            <span v-if="n.pinned_until && new Date(n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /></span>
-            <span class="rank-title">{{ n.title }}</span>
-            <span class="rank-meta"><AppIcon name="heart" /> {{ n.likes_count || 0 }}</span>
-          </div>
-        </div>
-        <div class="panel">
-          <div class="panel-title"><AppIcon name="sparkles" /> 最新收录</div>
-          <div v-for="n in recentNotes" :key="n.id" class="rank-item" @click="openNote(n.public_id || n.id)">
-            <span class="rank-dot"></span>
-            <span class="rank-title">{{ n.title }}</span>
-            <span class="rank-meta">{{ timeAgo(n.updated_at) }}</span>
-          </div>
-        </div>
-        <div class="panel">
-          <div class="panel-title"><AppIcon name="chart" /> 社区数据</div>
-          <div class="stat-grid">
-            <div class="stat-cell"><b>{{ comm.notes }}</b><span>篇笔记</span></div>
-            <div class="stat-cell"><b>{{ comm.likes }}</b><span>次点赞</span></div>
-            <div class="stat-cell"><b>{{ comm.comments }}</b><span>条评论</span></div>
-            <div class="stat-cell"><b>{{ comm.downloads }}</b><span>次下载</span></div>
-          </div>
-        </div>
-      </aside>
     </div>
 
   </div>
@@ -303,7 +281,7 @@ import api from '@/utils/api.js'
 import toast from '@/utils/toast.js'
 import { cleanText, escapeHtml } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
-import { seriesMeta } from '@/utils/webSync2.js'
+import { seriesMeta, matchSeries } from '@/utils/webSync2.js'
 
 export default {
   name: 'NotesSquareFeed',
@@ -311,7 +289,6 @@ export default {
   data() {
     return {
       notes: [], loading: true,
-      railNotes: [], // 右栏用：不过滤的全站公开笔记（与信息流的搜索/话题过滤无关）
       search: '',
       searchOpen: false,
       searchHistory: [],
@@ -327,7 +304,7 @@ export default {
       visibleCount: 10, PAGE_STEP: 10,
       allTypes: [],
       liked: {}, faved: {}, shared: {},
-      followingIds: new Set(),
+      followingIds: new Set(), followingLoaded: false,
       expandedIds: new Set(), // 已展开全文的笔记 id
       brokenAvatars: new Set(), // 加载失败的头像 URL：失败即改显示首字，不留破图
       me: null,
@@ -391,19 +368,8 @@ export default {
       this.notes.forEach((n) => { if (n.type) set.add(n.type); if (n.title) set.add(String(n.title).slice(0, 12)) })
       return [...set].slice(0, 10)
     },
-    // 右栏：热门榜（点赞前 5）、最新收录（最近 5 篇）、社区数据（全站汇总，不跟随搜索/话题过滤）
-    railSource() { return this.railNotes.length ? this.railNotes : this.notes },
-    hotNotes() {
-      return this.pinnedFirst([...this.railSource].sort((a, b) => (b.likes_count || 0) - (a.likes_count || 0))).slice(0, 5)
-    },
-    recentNotes() {
-      return this.pinnedFirst([...this.railSource].sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))).slice(0, 5)
-    },
-    comm() {
-      const src = this.railSource
-      const sum = (k) => src.reduce((a, d) => a + (Number(d[k]) || 0), 0)
-      return { notes: src.length, likes: sum('likes_count'), comments: sum('comments_count'), downloads: sum('downloads_count') }
-    },
+    // 搜索合集优先：已拉到的合集里匹配的整本，排在单篇前面
+    searchSeries() { return this.search ? matchSeries(this.seriesItems, this.search) : [] },
     feedItems() {
       const items = []
       this.visibleNotes.forEach((n, i) => {
@@ -450,16 +416,6 @@ export default {
       this.visibleCount = this.PAGE_STEP
       this.setupObserver()
     },
-    // 右栏数据：单独拉一份不过滤的全站公开笔记（不受搜索/话题过滤影响）
-    async loadRail() {
-      try {
-        const res = await api.get('/docs?scope=public&t=' + Date.now())
-        this.railNotes = res.data || []
-        if (!this.allTypes.length) {
-          this.allTypes = [...new Set(this.railNotes.map((n) => n.type).filter(Boolean))]
-        }
-      } catch (e) { /* 忽略：右栏拉不到时用信息流数据兜底 */ }
-    },
     loadMe() {
       try { this.me = JSON.parse(localStorage.getItem('kb_user') || 'null') } catch { this.me = null }
     },
@@ -468,7 +424,8 @@ export default {
       try {
         const res = await api.get('/users/' + this.me.id + '/following')
         this.followingIds = new Set((res.data || []).map((u) => u.id))
-      } catch (e) { /* 忽略：关注列表拉不到时，关注 Tab 显示空态 */ }
+        this.followingLoaded = true
+      } catch (e) { /* 忽略：关注列表拉不到时不下「没关注任何人」的结论 */ }
     },
     async toggleFollow(uid) {
       try {
@@ -504,6 +461,12 @@ export default {
     submitSearch() {
       this.pushHistory(this.search)
       this.searchOpen = false
+      if (this.tab === 'series') this.tab = 'recommend'
+      this.loadSeries(true)
+      this.load()
+    },
+    clearSearch() {
+      this.search = ''
       this.load()
     },
     openSearch() {
@@ -585,8 +548,6 @@ export default {
             updated_at: now, created_at: now, preview_imgs: [...this.draftImages],
           })
           if (!this.allTypes.includes(type)) this.allTypes.push(type)
-          // 右栏是全站数据：新公开笔记发出去后也刷新一份
-          this.loadRail()
           toast.success('已发布到广场')
         } else {
           toast.success('已保存为私密笔记')
@@ -720,7 +681,6 @@ export default {
     const sq = this.$route.query.search
     if (sq) { this.search = String(sq) }
     this.load()
-    this.loadRail()
     this.loadFollowing()
     this.loadSeries(true)
   },
@@ -740,54 +700,12 @@ export default {
   position: relative;
 }
 
-/* ── 两栏：主信息流 + 右栏 ── */
-.square-layout { display: flex; gap: var(--sp-6); align-items: flex-start; justify-content: center; }
-.sq-main { flex: 0 1 680px; min-width: 0; }
-.sq-right {
-  width: 280px; flex-shrink: 0; position: sticky; top: 86px;
-  display: flex; flex-direction: column; gap: 14px;
-}
-/* ── 宽屏铺开（2026-11-30：1120px 上限 + 680px 信息流在宽屏上两边空荡）：桌面端按视口放宽，信息流可长到 860/980px ── */
-@media (min-width: 1440px) {
-  .square-page { max-width: 1440px; }
-  .sq-main { flex: 1 1 680px; max-width: 860px; }
-  .sq-right { width: 300px; }
-}
+/* ── 单栏信息流居中：原右栏与推荐/最新流重复、汇总数口径不真，整栏删除 ── */
+.square-layout { display: flex; justify-content: center; }
+.sq-main { flex: 0 1 760px; min-width: 0; width: 100%; }
 @media (min-width: 1760px) {
   .square-page { max-width: 1680px; }
-  .sq-main { max-width: 980px; }
-  .sq-right { width: 320px; }
-}
-@media (max-width: 1279px) {
-  .sq-right { display: none; }
-}
-
-/* ── 平板降级：1024–1279px 右栏改为 feed 顶部横条（P1-28，热门榜 + 社区数据，点卡进阅读器）。
-     横条不吸顶：它只是 feed 顶部的一段内容，往下翻就跟着翻走，不再追着人跑（2026-11-30 用户反馈）── */
-.sq-rail-strip { display: none; }
-@media (min-width: 1024px) and (max-width: 1279px) {
-  .sq-rail-strip {
-    display: block;
-    margin: 0 -20px 18px; padding: var(--sp-3) 20px;
-    background: var(--bg);
-    border-bottom: 1px solid var(--hairline, var(--border));
-  }
-  .strip-head { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: 10px; }
-  .strip-title { font-family: var(--font-display); font-size: 14px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
-  .strip-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
-  .strip-stats { font-size: var(--fs-sm); color: var(--text2); }
-  .strip-scroll { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding-bottom: var(--sp-1); }
-  .strip-scroll::-webkit-scrollbar { display: none; }
-  .strip-card {
-    flex: 0 0 220px; min-width: 0;
-    display: flex; align-items: center; gap: var(--sp-2);
-    padding: var(--sp-3) 14px; border-radius: var(--r-md); cursor: pointer; text-align: left;
-    border: 1px solid var(--border); background: var(--card-bg); color: var(--text1);
-  }
-  .strip-card:hover { border-color: var(--brand-1); }
-  .strip-card-title { flex: 1; min-width: 0; font-size: var(--fs-md); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .strip-card-meta { font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; }
-  .strip-card-meta .app-ic { width: 12px; height: 12px; }
+  .sq-main { flex-basis: 840px; }
 }
 
 /* ── 顶栏：搜索入口（微博式：顶栏常驻，替代悬浮按钮） ── */
@@ -975,18 +893,6 @@ export default {
   border-radius: var(--r-lg);
   background: var(--card-bg);
   margin-bottom: var(--sp-2);
-}
-/* 未登录的发布提示：同一条发布框位置，只留“登录后发布”+ 去登录按钮 */
-.composer-guest .composer-top { cursor: pointer; }
-.composer-guest-btn {
-  margin-left: auto;
-  font-size: var(--fs-md);
-  font-weight: 700;
-  color: #fff;
-  background: var(--brand-1);
-  padding: 6px 14px;
-  border-radius: 999px;
-  flex-shrink: 0;
 }
 .composer-top {
   display: flex;
@@ -1230,54 +1136,31 @@ export default {
 .more-sentinel { height: 1px; }
 .feed-end { text-align: center; color: var(--text2); font-size: var(--fs-sm); padding: var(--sp-6) 0 var(--sp-2); }
 
-/* ── 右栏：热门榜 / 最新收录 / 社区数据（暖纸：细线分隔、衬线标题、无卡片墙） ── */
-.panel { display: flex; flex-direction: column; }
-.panel + .panel { margin-top: 18px; padding-top: var(--sp-4); border-top: 1px solid var(--hairline, var(--border)); }
-.panel-title {
-  font-family: var(--font-display);
-  font-size: 14px; font-weight: 700; color: var(--text1);
-  margin-bottom: var(--sp-2); display: flex; align-items: center; gap: 6px;
-}
-.panel-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
-/* 榜单入口：面板标题行右侧 / 横条右侧，12px muted，hover 铜棕 */
+/* 合集横幅「查看全部」 */
 .panel-more {
   margin-left: auto; background: none; border: none; cursor: pointer;
   font-size: var(--fs-sm); color: var(--text2); padding: 0; flex-shrink: 0;
 }
 .panel-more:hover { color: var(--brand-1); }
-/* 手机端热门 feed 底部入口：只在无右栏的宽度出现 */
-.rankings-entry { display: none; }
-@media (max-width: 1023px) {
-  .rankings-entry {
-    display: flex; align-items: center; justify-content: center; gap: var(--sp-1);
-    height: 44px; color: var(--brand-1); font-size: var(--fs-md); cursor: pointer;
-  }
-  .rankings-entry .app-ic { width: 14px; height: 14px; }
+/* 热门 feed 底部完整榜单入口 */
+.rankings-entry {
+  display: flex; align-items: center; justify-content: center; gap: var(--sp-1);
+  height: 44px; color: var(--brand-1); font-size: var(--fs-md); cursor: pointer;
 }
-.rank-item {
-  display: flex; align-items: center; gap: var(--sp-2); padding: 7px var(--sp-1); border-radius: var(--r-sm);
-  cursor: pointer; transition: background .15s;
+.rankings-entry .app-ic { width: 14px; height: 14px; }
+/* 搜索结果条 + 合集优先区 */
+.search-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  padding: 10px 0; font-size: var(--fs-md); color: var(--text2);
 }
-.rank-item:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
-.rank-no {
-  width: 20px; height: 20px; border-radius: 6px; flex-shrink: 0;
-  background: var(--btn-bg); color: var(--text2);
-  font-size: var(--fs-xs); font-weight: 700;
-  display: flex; align-items: center; justify-content: center;
+.search-clear {
+  border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2);
+  border-radius: 999px; padding: 5px 14px; font-size: var(--fs-sm); cursor: pointer; flex-shrink: 0;
 }
-.rank-no.top { background: var(--brand-1); color: #fff; }
-.rank-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-1); opacity: .6; flex-shrink: 0; }
-.rank-title { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.rank-meta { font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; }
-.rank-meta .app-ic { width: 12px; height: 12px; }
-.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
-.stat-cell {
-  border: 1px solid var(--hairline, var(--border));
-  border-radius: 10px; padding: 10px var(--sp-1);
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-}
-.stat-cell b { font-size: 18px; font-weight: 800; color: var(--text1); line-height: 1.1; font-family: var(--font-display); }
-.stat-cell span { font-size: var(--fs-xs); color: var(--text2); }
+.search-clear:hover { color: var(--brand-1); border-color: var(--brand-1); }
+.search-series { margin-bottom: 8px; }
+.search-notes-head { margin-top: 18px; }
+.empty-btn.ghost { background: var(--btn-bg); color: var(--text1); border: 1px solid var(--border); margin-left: 10px; }
 
 /* ── 手机端（≤767px，与 isPhone 断点一致） ── */
 @media (max-width: 767px) {
