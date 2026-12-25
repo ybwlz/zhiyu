@@ -3,9 +3,9 @@
     <div class="set-head">
       <div>
         <h2 class="set-title">{{ sectionTitle }}</h2>
-        <p class="set-sub">{{ section ? '点右上角返回设置主页' : '管理你的账号、外观与偏好' }}</p>
+        <p class="set-sub">{{ section ? '' : '管理你的账号、外观与偏好' }}</p>
       </div>
-      <button class="page-back" aria-label="返回" @click="pageBack">←</button>
+      <button class="page-back" aria-label="返回" @click="pageBack">← 返回</button>
     </div>
 
 
@@ -15,6 +15,7 @@
         <input v-model="setQuery" class="set-search-input" placeholder="搜索设置" />
       </div>
       <div v-for="grp in filteredGroups" :key="grp.name" class="set-home-group">
+        <div class="set-group-name">{{ grp.name }}</div>
         <button v-for="e in grp.entries" :key="e.key" type="button" class="set-entry" @click="goEntry(e)">
           <span class="set-row-txt">
             <span class="set-row-title">{{ e.title }}</span>
@@ -120,10 +121,12 @@
     <!-- 隐私设置 -->
     <section v-if="section === 'privacy'" class="set-card">
       <h3 class="set-group"><AppIcon name="settings" />隐私</h3>
-      <div v-for="r in privacyRows" :key="r.key" class="set-row">
-        <label>{{ r.label }}</label>
-        <button class="set-switch" :class="{ on: privacy[r.key] }" @click="togglePriv(r.key)"><span class="knob"></span></button>
-        <span class="set-hint">{{ r.hint }}</span>
+      <div v-for="r in privacyRows" :key="r.key" class="set-row priv-row">
+        <span class="set-row-txt">
+          <span class="set-row-title">{{ r.label }}</span>
+          <span class="set-row-sub">{{ r.hint }}</span>
+        </span>
+        <button class="set-switch" :class="{ on: privacy[r.key] }" :aria-label="r.label" @click="togglePriv(r.key)"><span class="knob"></span></button>
       </div>
       <div class="set-row">
         <label>谁能给我发私信</label>
@@ -264,7 +267,7 @@ export default {
           { key: 'appearance', title: '外观', sub: '主题、商城主题', section: 'appearance' },
           { key: 'account', title: '账号与安全', sub: '资料、头像、邮箱、密码、ID', section: 'account' },
           { key: 'privacy', title: '隐私', sub: '主页、点赞收藏、私信权限', section: 'privacy' },
-          { key: 'general', title: '通用', sub: '开机自启动', section: 'general' },
+          ...(this.isDesktop ? [{ key: 'general', title: '通用', sub: '开机自启动', section: 'general' }] : []),
         ] },
         { name: '更多', entries: [
           { key: 'mcp', title: 'MCP管理', sub: '接入、权限、调用记录', path: '/zhiyu/mcp' },
@@ -528,10 +531,10 @@ export default {
 }
 .set-sub { font-size: var(--fs-md); color: var(--text2); margin: 0; }
 .page-back {
-  background: transparent; border: none;
-  color: var(--text2); font-size: 13.5px; font-weight: 600;
-  padding: 10px 6px; line-height: 1.6; flex-shrink: 0;
-  cursor: pointer; transition: color .15s;
+  background: var(--btn-bg); border: 1px solid var(--border); border-radius: 999px;
+  color: var(--text1); font-size: 13.5px; font-weight: 600; font-family: inherit;
+  padding: 8px 16px; line-height: 1.4; flex-shrink: 0; min-height: 40px;
+  cursor: pointer; transition: color .15s, border-color .15s;
 }
 .page-back:hover { color: var(--brand-1); }
 /* 设置分区不再用白卡片：直接铺在暖纸底上，分区间只留一条细分隔线
@@ -664,10 +667,10 @@ export default {
 .theme-opt.on .theme-label { color: var(--text1); font-weight: 700; }
 /* 退出登录吸底栏：sticky 贴视口底部，滚到哪都看得见、点得到；
    去卡片：直接铺暖纸底，只留按钮自己的一圈边框（双边框修复） */
+/* 退出登录在设置主页底部（App 定案）：静态排在入口列表之后，不吸底盖住回收站/关于 */
 .set-logout-bar {
-  position: sticky; bottom: 12px; z-index: 20;
   background: transparent; border: none;
-  border-radius: 0; padding: var(--sp-3) var(--sp-4); margin-top: var(--sp-1);
+  border-radius: 0; padding: var(--sp-3) 0 0; margin-top: var(--sp-2);
   box-shadow: none;
 }
 .logout-btn { width: 100%; padding: 11px 20px; font-size: 14.5px; background: transparent; color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent); }
@@ -697,7 +700,8 @@ export default {
 /* 移动端（≤900px）底部有 54px 高的 MobileTabBar（+ 刘海安全区）：
    吸底栏要停在 tab 栏上方，不能被它盖住或盖住它 */
 @media (max-width: 900px) {
-  .set-logout-bar { bottom: calc(54px + env(safe-area-inset-bottom, 0px) + 12px); }
+  /* 底部 tab 栏 54px + 安全区：页底留足，最后一行和保存按钮不被切 */
+  .settings-page { padding-bottom: calc(54px + env(safe-area-inset-bottom, 0px) + 40px); }
 }
 
 /* 设置主页入口 */
@@ -705,6 +709,8 @@ export default {
 .set-search-input { width: 100%; box-sizing: border-box; padding: 11px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 14px; outline: none; font-family: inherit; }
 .set-search-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .set-home-group { margin-bottom: 18px; }
+.set-group-name { font-size: 12.5px; font-weight: 700; color: var(--text2); letter-spacing: .06em; margin: 18px 0 4px; }
+.priv-row .set-row-title, .priv-row .set-row-sub { display: block; }
 .set-entry { display: flex; align-items: center; gap: var(--sp-3); width: 100%; box-sizing: border-box; padding: 14px 6px; background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; text-align: left; font-family: inherit; }
 .set-entry:hover .set-row-title { color: var(--brand-1); }
 .set-entry .set-row-title, .set-entry .set-row-sub { display: block; }

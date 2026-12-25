@@ -51,3 +51,20 @@ export function filterSettingsEntries(entries, q) {
   if (!k) return entries
   return entries.filter(e => (e.title + ' ' + (e.sub || '')).includes(k))
 }
+
+// 商城封面逐类场景（yao 12-14/15：不要金圆圈加符号、不要灰底单字，逐类做广告图式场景）
+// kind 决定 Mall.vue 里的场景样式：主题类预览该主题真实配色，装扮类画头像框，权益类各有场景。
+export function goodsCover(g) {
+  const sku = String(g?.sku || '')
+  if (g?.type === 'theme') {
+    const id = sku.split(':').pop()
+    if (['forest', 'sunset', 'deepsea'].includes(id)) return { kind: 'theme-' + id, icon: 'pen' }
+    return { kind: 'theme-generic', icon: 'pen' }
+  }
+  if (g?.type === 'avatar_frame' || g?.type === 'badge') return { kind: 'frame', icon: 'award' }
+  if (g?.type === 'ai_quota') return { kind: 'quota', icon: 'sparkles' }
+  if (g?.type === 'pin') return { kind: 'pin', icon: 'pin' }
+  if (g?.type === 'storage') return { kind: 'storage', icon: 'book' }
+  if (g?.type === 'pet') return { kind: 'pet', icon: 'smile' }
+  return { kind: 'generic', icon: 'coin' }
+}

@@ -8,7 +8,7 @@ import toast from '@/utils/toast.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { MALL_CATEGORIES, inMallCategory, goodsAction } from '@/utils/webSync4.js'
+import { MALL_CATEGORIES, inMallCategory, goodsAction, goodsCover } from '@/utils/webSync4.js'
 import { applyTheme, themeState } from '@/design/theme.js'
 
 const router = useRouter()
@@ -96,7 +96,7 @@ async function equip(g) {
 
 async function unequip(g) {
   try {
-    if (g.type === 'theme') { applyTheme('paper'); toast.success('换回暖纸了') }
+    if (g.type === 'theme') { applyTheme('inkwhite'); toast.success('换回墨白了') }
     else { await api.post('/mall/equip', { sku: '' }); toast.success('摘下了') }
     await load()
   } catch (e) { toast.error(errMsg(e, '操作失败')) }
@@ -145,9 +145,15 @@ onMounted(load)
     <EmptyState v-else-if="!goods.length" icon="coin" title="这一类暂时没有商品" />
     <div v-else class="goods-grid">
       <div v-for="g in goods" :key="g.id" class="goods-card">
-        <div class="goods-cover">
+        <div class="goods-cover" :class="'cover-' + goodsCover(g).kind">
           <img v-if="g.image" :src="g.image" :alt="g.name" />
-          <span v-else class="goods-cover-char">{{ g.name.charAt(0) }}</span>
+          <!-- 主题类：预览该主题的真实配色（迷你界面），不是一个大字 -->
+          <span v-else-if="goodsCover(g).kind.startsWith('theme-')" class="cover-window" aria-hidden="true">
+            <i class="cw-bar"></i><i class="cw-line w70"></i><i class="cw-line w45"></i><i class="cw-btn"></i>
+          </span>
+          <!-- 装扮类：头像 + 框的场景 -->
+          <span v-else-if="goodsCover(g).kind === 'frame'" class="cover-ring" aria-hidden="true"><i class="cf-head"></i></span>
+          <span v-else class="cover-scene" aria-hidden="true"><AppIcon :name="goodsCover(g).icon" /></span>
         </div>
         <div class="goods-body">
           <h4>{{ g.name }}</h4>
@@ -184,7 +190,7 @@ onMounted(load)
     <div v-else class="log-list">
       <div v-for="b in bills" :key="b.id" class="log-row">
         <span class="log-reason">{{ b.label }}</span>
-        <span class="log-time">{{ b.created_at }}</span>
+        <span class="log-time">{{ String(b.created_at || '').slice(0, 16) }}</span>
         <span class="log-delta" :class="{ plus: b.delta > 0 }">{{ b.delta > 0 ? '+' + b.delta : b.delta }}</span>
       </div>
     </div>
@@ -247,7 +253,29 @@ onMounted(load)
 .goods-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
 .goods-cover { height: 120px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--brand-1) 12%, var(--bg-soft)); border-bottom: 1px solid var(--border); overflow: hidden; }
 .goods-cover img { width: 100%; height: 100%; object-fit: cover; }
-.goods-cover-char { font-family: var(--font-display, serif); font-size: 44px; font-weight: 700; color: var(--brand-1); }
+/* 逐类广告图式封面：主题预览真实配色、装扮画框、权益各有场景色 */
+.cover-theme-forest { background: linear-gradient(135deg, #1d2f23, #2e4a36); }
+.cover-theme-sunset { background: linear-gradient(135deg, #f6d9ae, #e8a56b); }
+.cover-theme-deepsea { background: linear-gradient(135deg, #142a45, #1f4a73); }
+.cover-theme-generic { background: linear-gradient(135deg, var(--bg-soft), var(--btn-bg)); }
+.cover-window { width: 62%; height: 72%; border-radius: 10px; padding: 12px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.35); box-shadow: 0 10px 24px rgba(0,0,0,.22); }
+.cover-theme-sunset .cover-window { background: rgba(255,251,243,.75); border-color: rgba(124,77,29,.25); }
+.cw-bar { width: 34%; height: 9px; border-radius: 99px; background: currentColor; opacity: .9; }
+.cw-line { height: 7px; border-radius: 99px; background: currentColor; opacity: .45; }
+.cw-line.w70 { width: 70%; } .cw-line.w45 { width: 45%; }
+.cw-btn { width: 44%; height: 16px; border-radius: 99px; background: currentColor; opacity: .85; margin-top: auto; }
+.cover-theme-forest .cover-window { color: #e9f2e4; }
+.cover-theme-deepsea .cover-window { color: #cfe6ff; }
+.cover-theme-sunset .cover-window { color: #7c4d1d; }
+.cover-ring { box-sizing: border-box; width: 62px; height: 62px; flex-shrink: 0; border-radius: 50%; border: 5px solid var(--brand-1); outline: 2px dashed color-mix(in srgb, var(--brand-1) 55%, transparent); outline-offset: 5px; display: flex; align-items: center; justify-content: center; background: var(--card-bg); }
+.cf-head { width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--brand-1) 35%, var(--card-bg)); }
+.cover-scene { width: 72px; height: 72px; border-radius: 22px; display: flex; align-items: center; justify-content: center; background: var(--card-bg); border: 1px solid var(--border); box-shadow: var(--shadow-1); color: var(--brand-1); }
+.cover-scene .app-ic { width: 34px; height: 34px; }
+.goods-cover.cover-frame { background: color-mix(in srgb, var(--brand-1) 8%, var(--bg-soft)); }
+.cover-quota { background: color-mix(in srgb, #7c5cd6 14%, var(--bg-soft)); }
+.cover-pin { background: color-mix(in srgb, #c65b4e 14%, var(--bg-soft)); }
+.cover-storage { background: color-mix(in srgb, #3e7cb1 14%, var(--bg-soft)); }
+.cover-pet { background: color-mix(in srgb, #4e9a6b 14%, var(--bg-soft)); }
 .goods-body { padding: var(--sp-4) 20px 20px; }
 .goods-card h4 { margin: 0 0 6px; font-size: var(--fs-base); color: var(--text1); }
 .goods-card p { margin: 0 0 14px; font-size: 12.5px; color: var(--text2); line-height: 1.5; min-height: 36px; }

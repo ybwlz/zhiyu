@@ -34,37 +34,65 @@
 
     <div class="square-layout">
       <main class="sq-main">
-    <!-- ── 顶栏：搜索入口（微博式：顶栏常驻搜索框，替代右下角悬浮按钮） ── -->
-    <div class="sq-topbar">
-      <button type="button" class="sq-search" @click="openSearch">
+    <!-- ── 顶部 Tab + 右上搜索（App 定案：广场右上只留搜索；桌面是搜索框，手机收成图标） ── -->
+    <div class="sq-tabrow">
+      <nav class="sq-tabs">
+        <button
+          v-for="t in tabs"
+          :key="t.key"
+          type="button"
+          class="sq-tab"
+          :class="{ on: tab === t.key }"
+          @click="setTab(t.key)"
+        >{{ t.label }}</button>
+      </nav>
+      <button type="button" class="sq-search" aria-label="搜索" @click="openSearch">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
         </svg>
-        <span>搜索笔记标题、内容或科目…</span>
+        <span class="sq-search-txt">搜索笔记、合集或科目…</span>
       </button>
     </div>
 
-    <!-- ── 顶部 Tab：推荐 / 关注 / 最新 ── -->
-    <nav class="sq-tabs">
-      <button
-        v-for="t in tabs"
-        :key="t.key"
-        type="button"
-        class="sq-tab"
-        :class="{ on: tab === t.key }"
-        @click="setTab(t.key)"
-      >{{ t.label }}</button>
-    </nav>
+    <!-- ── 合集横幅轮播（App 定案：大横屏横幅，手机中间一张两边露头，桌面同卡宽多张并排不拉宽；
+         整本只占一个入口，章节不散列进信息流）── -->
+    <section v-if="tab === 'recommend' && seriesItems.length" class="series-banner">
+      <div class="banner-head">
+        <span class="banner-title">合集</span>
+        <button type="button" class="panel-more" @click="setTab('series')">查看全部 ›</button>
+      </div>
+      <div ref="bannerScroll" class="banner-scroll">
+        <button
+          v-for="(s, i) in seriesItems.slice(0, 8)" :key="s.id" type="button"
+          class="banner-card" :class="'banner-tone-' + (i % 4)"
+          @click="$router.push('/zhiyu/series/' + s.id)"
+        >
+          <img v-if="s.cover" :src="s.cover" alt="" class="banner-img" />
+          <span class="banner-body">
+            <span class="banner-name">{{ s.title }}</span>
+            <span v-if="s.description" class="banner-desc">{{ s.description }}</span>
+            <span class="banner-meta">{{ seriesMeta(s) }}</span>
+          </span>
+        </button>
+      </div>
+    </section>
 
     <!-- ── 合集栏：同一主题的一批文章像一本书，只占一个入口（章节不散列进信息流）── -->
     <section v-if="tab === 'series'" class="sq-series">
       <div v-if="seriesLoading" class="empty">加载中…</div>
       <div v-else-if="!seriesItems.length" class="empty">广场上还没有合集，等有人把文章编成合集，这里就会出现</div>
       <div v-else class="series-grid">
-        <button v-for="s in seriesItems" :key="s.id" type="button" class="series-card" @click="$router.push('/zhiyu/series/' + s.id)">
-          <BookCover :doc="{ title: s.title, cover: s.cover, type: '合集' }" size="lg" />
-          <span class="series-meta">{{ seriesMeta(s) }}</span>
-          <span v-if="s.description" class="series-desc">{{ s.description }}</span>
+        <button
+          v-for="(s, i) in seriesItems" :key="s.id" type="button"
+          class="banner-card series-wide" :class="'banner-tone-' + (i % 4)"
+          @click="$router.push('/zhiyu/series/' + s.id)"
+        >
+          <img v-if="s.cover" :src="s.cover" alt="" class="banner-img" />
+          <span class="banner-body">
+            <span class="banner-name">{{ s.title }}</span>
+            <span v-if="s.description" class="banner-desc">{{ s.description }}</span>
+            <span class="banner-meta">{{ seriesMeta(s) }}</span>
+          </span>
         </button>
       </div>
     </section>
@@ -275,12 +303,11 @@ import api from '@/utils/api.js'
 import toast from '@/utils/toast.js'
 import { cleanText, escapeHtml } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
-import BookCover from '@/components/BookCover.vue'
 import { seriesMeta } from '@/utils/webSync2.js'
 
 export default {
   name: 'NotesSquareFeed',
-  components: { AppIcon, BookCover },
+  components: { AppIcon },
   data() {
     return {
       notes: [], loading: true,
@@ -453,13 +480,14 @@ export default {
       } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
     },
     seriesMeta,
-    async loadSeries() {
+    async loadSeries(silent = false) {
+      if (this.seriesLoaded) return
       this.seriesLoading = true
       try {
         const r = await api.get('/series', { params: { limit: 50 } })
         this.seriesItems = r.data.data?.items || []
         this.seriesLoaded = true
-      } catch (e) { toast.error(e.response?.data?.error || '合集加载失败') }
+      } catch (e) { if (!silent) toast.error(e.response?.data?.error || '合集加载失败') }
       this.seriesLoading = false
     },
     setTab(key) {
@@ -694,6 +722,7 @@ export default {
     this.load()
     this.loadRail()
     this.loadFollowing()
+    this.loadSeries(true)
   },
   beforeUnmount() {
     if (this._io) { this._io.disconnect(); this._io = null }
@@ -762,15 +791,50 @@ export default {
 }
 
 /* ── 顶栏：搜索入口（微博式：顶栏常驻，替代悬浮按钮） ── */
-.sq-topbar { margin-bottom: var(--sp-3); }
+.sq-tabrow { display: flex; align-items: center; gap: var(--sp-3); border-bottom: 1px solid var(--hairline, var(--border)); margin-bottom: 14px; }
+.sq-tabrow .sq-tabs { flex: 1; min-width: 0; border-bottom: none; margin-bottom: 0; }
 .sq-search {
   display: flex; align-items: center; gap: var(--sp-2);
-  width: 100%; box-sizing: border-box;
-  padding: 9px 14px; border-radius: 999px;
+  flex: 0 1 300px; box-sizing: border-box;
+  padding: 8px 14px; border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--btn-bg);
-  color: var(--text2); font-size: 13.5px; cursor: pointer; text-align: left;
+  color: var(--text2); font-size: 13px; cursor: pointer; text-align: left;
+  white-space: nowrap; overflow: hidden;
 }
+@media (max-width: 640px) {
+  .sq-search { flex: 0 0 38px; width: 38px; height: 38px; padding: 0; justify-content: center; }
+  .sq-search-txt { display: none; }
+}
+/* 合集横幅轮播：卡宽固定不拉宽，横向滚动露头 */
+.series-banner { margin-bottom: 16px; }
+.banner-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.banner-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--text1); }
+.banner-scroll {
+  display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px;
+  scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+.banner-scroll::-webkit-scrollbar { display: none; }
+.banner-card {
+  position: relative; flex: 0 0 min(78vw, 400px); height: 168px;
+  border: none; border-radius: 18px; overflow: hidden; cursor: pointer;
+  text-align: left; font-family: inherit; padding: 0; scroll-snap-align: start;
+  color: #fff; display: block;
+}
+.banner-tone-0 { background: linear-gradient(120deg, #274156, #3e7cb1); }
+.banner-tone-1 { background: linear-gradient(120deg, #4a3721, #9a6a35); }
+.banner-tone-2 { background: linear-gradient(120deg, #1d2f23, #4e7a5a); }
+.banner-tone-3 { background: linear-gradient(120deg, #3d2c4e, #7c5cd6); }
+.banner-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.banner-body {
+  position: absolute; inset: auto 0 0 0; padding: 40px 18px 16px;
+  display: flex; flex-direction: column; gap: 4px;
+  background: linear-gradient(transparent, rgba(0,0,0,.55));
+}
+.banner-name { font-family: var(--font-display); font-size: 19px; font-weight: 700; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.banner-desc { font-size: 12.5px; opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.banner-meta { font-size: 12px; opacity: .8; }
 .sq-search:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .sq-search svg { flex-shrink: 0; }
 .search-sheet-mask {
@@ -1219,8 +1283,7 @@ export default {
 @media (max-width: 767px) {
   .square-page { padding: var(--sp-3) 14px 80px; /* 顶栏已撤：不再让 52px 固定栏 */ }
   /* 搜索 + Tab 双行吸顶：搜索贴视口顶边，Tab 贴在搜索下方（顶栏已撤） */
-  .sq-topbar { position: sticky; top: var(--sat); z-index: 21; background: var(--bg); margin-left: -14px; margin-right: -14px; padding: var(--sp-2) 14px; margin-bottom: 0; }
-  .sq-tabs { position: sticky; top: calc(var(--sat) + 52px); z-index: 20; background: var(--bg); margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
+  .sq-tabrow { position: sticky; top: var(--sat); z-index: 21; background: var(--bg); margin-left: -14px; margin-right: -14px; padding: var(--sp-2) 14px 0; }
   .sq-title { font-size: var(--title-md); }
   .feed-row { padding: 18px 2px; gap: 10px; }
   .row-avatar { width: 38px; height: 38px; }
@@ -1231,9 +1294,7 @@ export default {
 
 /* 合集栏书架 */
 .sq-series { padding: 18px 0 8px; }
-.series-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 22px 18px; }
-.series-card { display: flex; flex-direction: column; gap: 6px; background: none; border: none; cursor: pointer; text-align: left; font-family: inherit; padding: 0; }
-.series-card :deep(.book-cover) { width: 100%; aspect-ratio: 3 / 4; height: auto; }
-.series-meta { font-size: var(--fs-xs); color: var(--text2); }
-.series-desc { font-size: var(--fs-sm); color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.series-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.series-wide { flex: none; width: 100%; height: 168px; }
+@media (max-width: 640px) { .series-grid { grid-template-columns: 1fr; } }
 </style>
