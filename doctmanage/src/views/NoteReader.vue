@@ -7,7 +7,7 @@ import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
 import { full as emoji } from 'markdown-it-emoji'
 import { mathInlinePlugin, ensureMathJax } from '@/utils/mathjax-render.js'
-import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc } from '@/utils/webReader.js'
+import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc, commentDraftKey, serializeCommentDraft, parseCommentDraft } from '@/utils/webReader.js'
 import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import alerts from 'markdown-it-github-alerts'
 import mdImgSize from '@/utils/mdImgSize.js'
@@ -849,7 +849,6 @@ const load = async () => {
       const cm = await api.get(`/notes/${docId.value}/comments`)
       comments.value = cm.data
     }
-    window.__cmt = { api: cm.data.length, dom: comments.value.length }
     readStart.value = Date.now()
   } catch (e) {
     if (e.response?.status === 403 || e.response?.status === 404) notFound.value = true
@@ -861,6 +860,7 @@ const load = async () => {
   loadRating()
   loadNeighbors()
   loadBookmark()
+  restoreCommentDraft()
   // 回到上次读到的位置（本地进度，见 restoreProgress）
   setTimeout(restoreProgress, 350)
   // 通知跳转：?focus=comment 时定位到评论区
@@ -924,7 +924,12 @@ onBeforeUnmount(() => {
 })
 
 const requireLogin = () => {
-  if (!auth.isLogin) { toast.warning('请先登录'); router.push('/login'); return false }
+  if (!auth.isLogin) {
+    persistCommentDraft() // 先把没发表的评论落本机，登录回来恢复
+    toast.warning('请先登录，写的内容已存好，登录后回来接着发')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return false
+  }
   return true
 }
 const toggleLike = async () => {
@@ -1006,6 +1011,26 @@ const confirmDelCmt = async () => {
   }
 }
 const cancelReply = () => { replyTarget.value = null }
+// 评论草稿存本机：游客写了字点发表去登录，登录回来原文还在（以前直接跳登录页，字全丢）
+let cmtDraftTimer = null
+const persistCommentDraft = () => {
+  try {
+    const raw = serializeCommentDraft({ text: commentText.value, anchor: commentAnchor.value })
+    if (raw) localStorage.setItem(commentDraftKey(docKey.value), raw)
+    else localStorage.removeItem(commentDraftKey(docKey.value))
+  } catch (e) { /* 忽略 */ }
+}
+const clearCommentDraft = () => { try { localStorage.removeItem(commentDraftKey(docKey.value)) } catch (e) { /* 忽略 */ } }
+const restoreCommentDraft = () => {
+  try {
+    const d = parseCommentDraft(localStorage.getItem(commentDraftKey(docKey.value)))
+    if (d && !commentText.value) { commentText.value = d.text; if (d.anchor) commentAnchor.value = d.anchor; nextTick(autoGrowComment) }
+  } catch (e) { /* 忽略 */ }
+}
+watch([commentText, commentAnchor], () => {
+  if (cmtDraftTimer) clearTimeout(cmtDraftTimer)
+  cmtDraftTimer = setTimeout(persistCommentDraft, 400)
+})
 const sendComment = async () => {
   if (!requireLogin()) return
   const content = commentText.value.trim()
@@ -1016,11 +1041,11 @@ const sendComment = async () => {
     commentText.value = ''
     commentAnchor.value = ''
     replyTarget.value = null
+    clearCommentDraft()
     nextTick(autoGrowComment)
     doc.value.comments_count += 1
     const cm = await api.get(`/notes/${docId.value}/comments`)
     comments.value = cm.data
-    window.__cmt = { api: cm.data.length, dom: comments.value.length }
     toast.success('评论成功')
   } catch (e) { toast.error(e.response?.data?.error || '评论失败') }
   busy.value = false
@@ -1478,7 +1503,7 @@ const sendFriendReq = async () => {
                 </div>
               </Transition>
             </div>
-            <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="replyTarget ? '回复 @' + (replyTarget.nickname || replyTarget.username) + '…' : '写下你的评论…（Ctrl+Enter 发表）'" @input="autoGrowComment" @keydown.enter.ctrl.exact.prevent="sendComment" @keydown.enter.meta.exact.prevent="sendComment"></textarea>
+            <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="replyTarget ? '回复 @' + (replyTarget.nickname || replyTarget.username) + '…' : (auth.isLogin ? '写下你的评论…（Ctrl+Enter 发表）' : '写下你的评论…登录后发表，写的内容不会丢')" @input="autoGrowComment" @keydown.enter.ctrl.exact.prevent="sendComment" @keydown.enter.meta.exact.prevent="sendComment"></textarea>
             <button class="comment-send" :disabled="busy" @click="sendComment">发表</button>
           </div>
           <div v-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>

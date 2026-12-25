@@ -43,3 +43,21 @@ export function pickSeriesNeighbors(items) {
 export function isPublicDoc(doc) {
   return !!doc && doc.visibility === 'public'
 }
+
+/** 评论草稿：游客打了字点发表去登录，回来不能丢字。按笔记 key 存本机。 */
+export function commentDraftKey(docKey) {
+  return 'zhiyu_cmt_draft_' + String(docKey || '')
+}
+export function serializeCommentDraft({ text, anchor } = {}) {
+  const t = String(text || '')
+  if (!t.trim()) return null
+  return JSON.stringify({ text: t, anchor: String(anchor || ''), ts: Date.now() })
+}
+export function parseCommentDraft(raw) {
+  if (!raw) return null
+  try {
+    const d = JSON.parse(raw)
+    if (!d || !String(d.text || '').trim()) return null
+    return { text: String(d.text), anchor: String(d.anchor || '') }
+  } catch (e) { return null }
+}

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import toast from '@/utils/toast.js'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import Container from 'markdown-it-container'
 import hljs from 'highlight.js'
@@ -16,7 +16,7 @@ import { diffLines } from 'diff'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import api from '@/utils/api.js'
-import { saveMode, saveButtonLabel } from '@/utils/webSync.js'
+import { saveMode, saveButtonLabel, saveRaceDecision } from '@/utils/webSync.js'
 import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import DoodleBall from '@/components/DoodleBall.vue'
 import BookCover from '@/components/BookCover.vue'
@@ -1550,6 +1550,8 @@ const save = async (opts = {}) => {
     flushEdit()   // 确保编辑区最新内容已转成 markdown
   }
   const snap = snapshot()
+  // 竞态：保存期间又打字，暂存里是更新的内容，清掉就丢字；只在没新改动时清
+  const maybeClearDraft = () => { if (saveRaceDecision(snap, snapshot()).clearLocalDraft) clearDraft() }
   busy.value = true
   try {
     if (m === 'draft-box') {
@@ -1563,7 +1565,7 @@ const save = async (opts = {}) => {
         const r = await api.post('/drafts', payload)
         draftBoxId.value = r.data.id
       }
-      clearDraft()
+      maybeClearDraft()
       if (!silent) {
         const r = await api.post(`/drafts/${draftBoxId.value}/publish`, {})
         draftBoxId.value = null
@@ -1605,7 +1607,7 @@ const save = async (opts = {}) => {
         annUndoStack.length = 0
         annRedoStack.length = 0
         toast.success('已更新发布')
-        clearDraft()
+        maybeClearDraft()
       }
     } else {
       // 改未发布：直接自动保存（原口径）
@@ -1618,9 +1620,14 @@ const save = async (opts = {}) => {
       annUndoStack.length = 0
       annRedoStack.length = 0
       if (!silent) toast.success('已保存')
-      clearDraft()
+      maybeClearDraft()
     }
     markSaved(snap)
+    if (saveRaceDecision(snap, snapshot()).reschedule) {
+      saveStatus.value = 'idle'
+      if (autoTimer) clearTimeout(autoTimer)
+      autoTimer = setTimeout(runAutosave, 600)
+    }
     return true
   } catch (e) {
     if (!silent) toast.error(e.response?.data?.error || '保存失败')
@@ -1662,7 +1669,11 @@ const markSaved = (snap) => {
 let autoTimer = null
 const runAutosave = async () => {
   if (!loadedOnce.value || loading.value || notFound.value) return
-  if (busy.value || saveStatus.value === 'saving') return
+  if (busy.value || saveStatus.value === 'saving') {
+    if (autoTimer) clearTimeout(autoTimer)
+    autoTimer = setTimeout(runAutosave, 800)
+    return
+  }
   if (snapshot() === savedSnapshot) { saveStatus.value = 'saved'; return }
   if (mode.value === 'direct' && (!title.value.trim() || !type.value.trim() || !content.value.trim())) return // 直存必填不全不自动保存；草稿口径允许写一半
   saveStatus.value = 'saving'
@@ -1724,6 +1735,7 @@ const draftTime = ref('')
 const showDraftRestore = ref(false)
 let draftTimer = null
 const persistDraft = () => {
+  if (loadedOnce.value && snapshot() === savedSnapshot) return
   try {
     localStorage.setItem(draftKey(), JSON.stringify({ title: title.value, type: type.value, visibility: visibility.value, content: content.value, ts: Date.now() }))
     draftTs.value = Date.now()
@@ -1753,6 +1765,23 @@ const discardDraft = () => { clearDraft(); showDraftRestore.value = false }
 watch([content, title, type, visibility], () => {
   if (draftTimer) clearTimeout(draftTimer)
   draftTimer = setTimeout(persistDraft, 800)
+})
+
+// 离开保护：自动保存防抖 2 秒内关页/跳走，以前没提示、暂存也没落盘，字直接丢
+const isDirty = () => loadedOnce.value && snapshot() !== savedSnapshot
+const onBeforeUnload = (e) => {
+  if (!isDirty() && saveStatus.value !== 'saving') return
+  persistDraft()
+  e.preventDefault()
+  e.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+onBeforeRouteLeave(() => {
+  if (!isDirty()) return true
+  persistDraft() // 先同步落本机暂存，回来有恢复提示
+  runAutosave() // 再触发一轮保存（不阻塞离开，保存闭包在组件卸载后仍能跑完）
+  return true
 })
 
 // 剥离 AI 插入内容里的思考前缀与标记（AI 常输出「用户要求给 XX 加…」「【要插入的新内容片段】」等，不能当正文）
@@ -2962,6 +2991,7 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
    编辑页顶部必须让出整个固定栏（壳已垫 --sat，这里再垫 52px + 14px 间距），
    否则标题行会被顶栏盖住——之前标题行只露半截就是这个原因 */
 @media (max-width: 767px) {
+  .edit-page { height: calc(100dvh - 56px - var(--sab, 0px)); }
   .edit-page { padding-top: calc(52px + 14px); }
 }
 

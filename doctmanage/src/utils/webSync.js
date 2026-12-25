@@ -20,3 +20,13 @@ export function isUploadUrl(src) {
 export function needsResign(src, alreadyRetried) {
   return !alreadyRetried && isUploadUrl(src)
 }
+
+/**
+ * 自动保存竞态决策：保存开始时快照 snapAtSave，完成时当前快照 currentSnap。
+ * 保存期间又打了字（两者不同）→ 本机暂存里是更新的内容，不能清；
+ * 状态不能报「已保存」，必须再排一轮自动保存把新内容存掉。
+ */
+export function saveRaceDecision(snapAtSave, currentSnap) {
+  const dirty = snapAtSave !== currentSnap
+  return { clearLocalDraft: !dirty, dirty, reschedule: dirty }
+}
