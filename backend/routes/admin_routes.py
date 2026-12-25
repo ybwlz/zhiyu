@@ -586,6 +586,28 @@ def admin_codes(user):
         conn.close()
 
 
+@bp.route('/api/admin/codes/<int:cid>', methods=['DELETE'])
+@require_perm('codes')
+def admin_revoke_code(user, cid):
+    """作废未使用的兑换码（泄露/发错时止损）；已使用的保留兑换记录，不删。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, code, used_by FROM redeem_codes WHERE id=%s", (cid,))
+            row = cur.fetchone()
+            if not row:
+                return jsonify({'error': '兑换码不存在'}), 404
+            if row['used_by']:
+                return jsonify({'error': '这张兑换码已经被人用了，不能作废'}), 400
+            cur.execute("DELETE FROM redeem_codes WHERE id=%s AND used_by IS NULL", (cid,))
+        conn.commit()
+        log_admin(conn, user['id'], 'revoke_code', 'code', cid, row['code'])
+        conn.commit()
+        return jsonify({'ok': True})
+    finally:
+        conn.close()
+
+
 # ─────────────────── 通知（指定/多选/全站） ───────────────────
 @bp.route('/api/admin/notices', methods=['POST'])
 @require_perm('notices')

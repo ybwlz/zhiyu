@@ -30,10 +30,8 @@
           <span class="box-meta">{{ d.word_count || 0 }} 字<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
         </span>
         <span v-if="!batch" class="box-acts" @click.stop>
-          <button type="button" :disabled="!!pipelineBusy || !!busyId" @click="startPipeline(d, 'questions')">出题</button>
-          <button type="button" :disabled="!!pipelineBusy || !!busyId" @click="startPipeline(d, 'flashcards')">生成闪卡</button>
-          <button type="button" :disabled="!!busyId" @click="publish(d)">{{ busyId === 'n' + d.id ? '处理中…' : '完成' }}</button>
-          <button type="button" class="danger" :disabled="!!busyId" @click="removeDraft(d)">删除</button>
+          <button type="button" class="primary" :disabled="!!busyId" @click="publish(d)">{{ busyId === 'n' + d.id ? '处理中…' : '完成' }}</button>
+          <button type="button" :disabled="!!busyId" @click.stop="toggleMore(d, $event)">更多</button>
         </span>
       </div>
       <div v-for="d in shownDocDrafts" :key="'d' + d.doc_id" class="box-item" :class="{ picked: picked.has('d' + d.doc_id) }"
@@ -51,6 +49,12 @@
         </span>
       </div>
     </template>
+    <!-- 草稿行「更多」菜单：出题/闪卡/删除收纳，主动作只留完成 -->
+    <div v-if="moreKey" class="box-more-menu" :style="{ left: morePos.x + 'px', top: morePos.y + 'px' }" @click.stop>
+      <button type="button" :disabled="!!pipelineBusy" @click="closeMore(); startPipeline(moreDraft, 'questions')">出题</button>
+      <button type="button" :disabled="!!pipelineBusy" @click="closeMore(); startPipeline(moreDraft, 'flashcards')">生成闪卡</button>
+      <button type="button" class="danger" @click="closeMore(); removeDraft(moreDraft)">删除草稿</button>
+    </div>
     <div v-if="batch" class="box-bar">
       <span class="box-bar-count">已勾 {{ picked.size }} 篇</span>
       <button type="button" @click="pickAllSeen">全选看到的</button>
@@ -234,9 +238,36 @@ async function batchRemove() {
     toggleBatch()
   }
 }
+// 行内更多菜单（固定定位不被裁）：点别处/Esc/滚动关
+const moreKey = ref(null)
+const moreDraft = ref(null)
+const morePos = ref({ x: 0, y: 0 })
+function toggleMore(d, ev) {
+  if (moreKey.value === d.id) { closeMore(); return }
+  const r = ev.currentTarget.getBoundingClientRect()
+  morePos.value = {
+    x: Math.max(8, Math.min(r.left, window.innerWidth - 190)),
+    y: r.bottom + 6 + 150 > window.innerHeight ? Math.max(8, r.top - 150) : r.bottom + 6,
+  }
+  moreDraft.value = d
+  moreKey.value = d.id
+}
+function closeMore() { moreKey.value = null; moreDraft.value = null }
+const onEsc = (e) => { if (e.key === 'Escape') closeMore() }
 const onVis = () => { if (!document.hidden && !batch.value && !busy.value) load() }
-onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis) })
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
+onMounted(() => {
+  load(true)
+  document.addEventListener('visibilitychange', onVis)
+  document.addEventListener('click', closeMore)
+  document.addEventListener('keydown', onEsc)
+  window.addEventListener('scroll', closeMore, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVis)
+  document.removeEventListener('click', closeMore)
+  document.removeEventListener('keydown', onEsc)
+  window.removeEventListener('scroll', closeMore, true)
+})
 </script>
 
 <style scoped>
@@ -264,6 +295,12 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
 .box-acts { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
 .box-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: var(--fs-sm); }
 .box-acts button.danger { color: #cf3a3a; }
+.box-acts button.primary { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); color: var(--brand-1); font-weight: 700; }
+.box-more-menu { position: fixed; z-index: 60; min-width: 168px; display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 12px 36px rgba(0,0,0,.28); }
+.box-more-menu button { border: none; background: transparent; color: var(--text1); text-align: left; padding: 9px 12px; border-radius: 8px; font-size: var(--fs-sm); cursor: pointer; }
+.box-more-menu button:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.box-more-menu button.danger { color: #cf3a3a; }
+.box-more-menu button:disabled { opacity: .5; cursor: default; }
 .box-acts button:disabled { opacity: .5; cursor: default; }
 .box-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--bg-soft, var(--bg)); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); box-sizing: border-box; }
 .box-bar-count { font-size: var(--fs-sm); color: var(--text1); font-weight: 700; }
@@ -273,6 +310,6 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
 @media (max-width: 900px) {
   .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); }
   .box-item { flex-wrap: wrap; }
-  .box-acts { width: 100%; justify-content: flex-start; margin-top: 2px; }
+  .box-acts { justify-content: flex-end; }
 }
 </style>

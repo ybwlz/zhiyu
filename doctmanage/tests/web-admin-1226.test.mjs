@@ -27,7 +27,7 @@ t('后台加载失败明说并可重试（不静默吞）', () => { assert(ap.in
 t('后台返回按钮有文字且回应用层', () => { assert(ap.includes('返回应用')); assert(ap.includes("'/zhiyu/learn'")) })
 t('笔记管理默认看全部（不只公开）', () => assert(ap.includes("const dVis = ref('')")))
 t('后台有模块标题头', () => assert(ap.includes('ap-head')))
-t('发通知后刷新历史并清标题', () => { assert(ap.includes('loadNoticeHistory()')); assert(ap.includes("noticeTitle.value = ''")) })
+t('发通知后刷新历史并清标题', () => { assert(/loadNoticeHistory\(1\)/.test(ap)); assert(ap.includes("noticeTitle.value = ''")) })
 t('后台不再进门全量预加载所有模块', () => assert(!/loadStats\(\)\s*\n\s*loadUsers\(1\)\s*\n\s*loadDocs\(1\)/.test(ap)))
 
 console.log(`\n${pass} passed`)
