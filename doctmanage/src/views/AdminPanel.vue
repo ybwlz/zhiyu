@@ -62,6 +62,7 @@
         <div class="dash-bottom">
           <div class="trend-card">
             <h3><AppIcon name="user-plus" /> 最新注册</h3>
+            <div v-if="!loading && !loadError && !userList.length" class="empty-tip">暂无注册用户</div>
             <div v-for="u in userList.slice(0, 6)" :key="u.id" class="dash-row">
               <span class="dr-name">{{ u.nickname || u.username }}</span>
               <span class="dr-role" :class="u.role">{{ roleLabel(u.role) }}</span>
@@ -70,6 +71,7 @@
           </div>
           <div class="trend-card">
             <h3><AppIcon name="doc" /> 最新笔记</h3>
+            <div v-if="!loading && !loadError && !docList.length" class="empty-tip">暂无笔记</div>
             <div v-for="d in docList.slice(0, 6)" :key="d.id" class="dash-row">
               <span class="dr-name ellipsis">{{ d.title }}</span>
               <span class="ap-meta">{{ d.nickname || d.username || '系统' }} · {{ d.updated_at }}</span>
@@ -85,14 +87,14 @@
           <button class="ap-btn" @click="loadUsers(1)">搜索</button>
         </div>
         <div class="batch-bar" v-if="selUsers.count.value">
-          <button class="ap-btn sm ghost" @click="selUsers.toggleAll(userList)">{{ userList.length > 0 && userList.every(u => selUsers.has(u.id)) ? '取消全选' : '全选本页' }}</button>
+          <button class="ap-btn sm ghost" @click="selUsers.toggleAll(userList.filter(u => u.role !== 'admin'))">{{ userList.some(u => u.role !== 'admin') && userList.filter(u => u.role !== 'admin').every(u => selUsers.has(u.id)) ? '取消全选' : '全选本页' }}</button>
           <span class="batch-count">已选 {{ selUsers.count.value }} 项</span>
           <button class="ap-btn sm" :disabled="!selUsers.count.value" @click="batchBanUsers">批量封禁</button>
           <button class="ap-btn sm danger" :disabled="!selUsers.count.value" @click="batchDelUsers">批量删除</button>
           <button class="ap-btn sm ghost" v-if="selUsers.count.value" @click="selUsers.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th class="sel-col"><input type="checkbox" :checked="userList.length > 0 && userList.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(userList)" aria-label="全选本页" /></th><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>积分</th><th>状态</th><th>注册时间</th><th class="ops-col">操作</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="userList.some(u => u.role !== 'admin') && userList.filter(u => u.role !== 'admin').every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(userList.filter(u => u.role !== 'admin'))" aria-label="全选本页" /></th><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>知屿币</th><th>状态</th><th>注册时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="u in userList" :key="u.id">
               <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin'" @change="selUsers.toggle(u.id, $event.target.checked)" /></td>
@@ -101,7 +103,7 @@
               <td data-label="昵称">{{ u.nickname || '-' }}</td>
               <td data-label="邮箱" class="ellipsis">{{ u.email || '—' }}</td>
               <td data-label="角色"><span class="role-tag" :class="u.role">{{ roleLabel(u.role) }}</span></td>
-              <td data-label="积分">{{ u.points }}</td>
+              <td data-label="知屿币">{{ u.points }}</td>
               <td data-label="状态"><span :class="u.banned ? 'st-bad' : 'st-ok'"><AppIcon :name="u.banned ? 'x' : 'check'" /> {{ u.banned ? '已封禁' : '正常' }}</span></td>
               <td data-label="注册时间">{{ u.created_at }}</td>
               <td class="ops">
@@ -112,7 +114,7 @@
                 <button v-if="u.role !== 'admin'" class="ap-btn sm" @click="openManager(u)">设管理员</button>
               </td>
             </tr>
-            <tr v-if="!loading && !userList.length"><td colspan="10" class="empty-tip">没有符合条件的用户，换个关键词试试。</td></tr>
+            <tr v-if="!loading && !loadError && !userList.length"><td colspan="10" class="empty-tip">没有符合条件的用户，换个关键词试试。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="userTotal > 20">
@@ -163,7 +165,7 @@
                 <button class="ap-btn sm danger" @click="delDoc(d)">删除</button>
               </td>
             </tr>
-            <tr v-if="!loading && !docList.length"><td colspan="8" class="empty-tip">没有符合条件的笔记，换个筛选试试。</td></tr>
+            <tr v-if="!loading && !loadError && !docList.length"><td colspan="8" class="empty-tip">没有符合条件的笔记，换个筛选试试。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="docTotal > 20">
@@ -175,7 +177,6 @@
 
       <!-- ── 审核队列 ── -->
       <section v-else-if="mod === 'audits'">
-        <div class="audit-tip"><AppIcon name="hourglass" /> AI 不可用时先上架的笔记，人工复核</div>
         <div class="batch-bar" v-if="selAudits.count.value">
           <button class="ap-btn sm ghost" @click="selAudits.toggleAll(auditList)">{{ auditList.length > 0 && auditList.every(a => selAudits.has(a.id)) ? '取消全选' : '全选本页' }}</button>
           <span class="batch-count">已选 {{ selAudits.count.value }} 项</span>
@@ -183,7 +184,7 @@
           <button class="ap-btn sm danger" :disabled="!selAudits.count.value" @click="batchRejectAudits">批量拒绝</button>
           <button class="ap-btn sm ghost" v-if="selAudits.count.value" @click="selAudits.clear()">清除选择</button>
         </div>
-        <div v-if="!auditList.length" class="empty-tip"><AppIcon name="check" /> 暂无待审笔记</div>
+        <div v-if="!loading && !loadError && !auditList.length" class="empty-tip"><AppIcon name="check" /> 暂无待审笔记</div>
         <div v-for="a in auditList" :key="a.id" class="audit-card">
           <div class="audit-head">
             <input type="checkbox" class="card-check" :checked="selAudits.has(a.id)" @change="selAudits.toggle(a.id, $event.target.checked)" aria-label="选择该笔记" />
@@ -206,12 +207,11 @@
 
       <!-- ── AI 每日摘要 ── -->
       <section v-else-if="mod === 'digests'">
-        <div class="audit-tip"><AppIcon name="calendar" /> 每日自动生成的站内摘要历史</div>
         <div v-for="dg in digestList" :key="dg.id" class="digest-card">
           <div class="digest-head"><b><AppIcon name="calendar" /> {{ dg.digest_date }}</b><span class="ap-meta">{{ dg.created_at }}</span></div>
           <p class="digest-body">{{ dg.summary }}</p>
         </div>
-        <div v-if="!digestList.length" class="empty-tip">暂无每日摘要</div>
+        <div v-if="!loading && !loadError && !digestList.length" class="empty-tip">暂无每日摘要</div>
         <div class="page-bar" v-if="digestTotal > 20">
           <button class="ap-btn sm" :disabled="dgPage <= 1" @click="loadDigests(dgPage - 1)">上一页</button>
           <span>{{ dgPage }} / {{ Math.ceil(digestTotal / 20) }}</span>
@@ -243,7 +243,7 @@
               <td data-label="时间">{{ c.created_at }}</td>
               <td class="ops"><button class="ap-btn sm danger" @click="delComment(c)">删除</button></td>
             </tr>
-            <tr v-if="!loading && !commentList.length"><td colspan="7" class="empty-tip">没有符合条件的评论。</td></tr>
+            <tr v-if="!loading && !loadError && !commentList.length"><td colspan="7" class="empty-tip">没有符合条件的评论。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="commentTotal > 20">
@@ -259,20 +259,22 @@
           <h3>给用户发放知屿币</h3>
           <div class="form-row">
             <div class="user-pick">
-              <input v-model="coinUserQ" class="ap-input" placeholder="搜索用户（用户名/昵称）" @input="searchUsers('coin')" @focus="userSelOpen.coin = true" @blur="setTimeout(() => userSelOpen.coin = false, 200)" />
+              <input v-model="coinUserQ" class="ap-input" placeholder="搜索用户（用户名/昵称）" @input="onCoinQueryInput" @focus="userSelOpen.coin = true" @blur="setTimeout(() => userSelOpen.coin = false, 200)" />
               <div v-if="userSelOpen.coin && coinUserResults.length" class="user-sel">
                 <div v-for="u in coinUserResults" :key="u.id" class="user-sel-item" @mousedown.prevent="pickUser('coin', u)">{{ u.nickname || u.username }} · {{ u.username }}</div>
               </div>
             </div>
-            <input v-model.number="coinAmount" class="ap-input" type="number" placeholder="数量（≥1）" />
-            <input v-model="coinNote" class="ap-input" placeholder="备注（可选）" />
-            <button class="ap-btn" @click="grantCoins">发放</button>
+            <label class="ap-field"><span>数量</span><input v-model.number="coinAmount" class="ap-input" type="number" min="1" max="100000" placeholder="数量（≥1）" /></label>
+            <label class="ap-field"><span>备注</span><input v-model="coinNote" class="ap-input" placeholder="备注（可选，会通知用户）" /></label>
+            <button class="ap-btn" :disabled="granting" @click="grantCoins">{{ granting ? '发放中…' : '发放' }}</button>
           </div>
+          <p v-if="coinSel" class="ap-picked">已选：{{ coinSel.name }}（改搜索框会取消选择，避免发错人）</p>
         </div>
         <h3 class="ap-sec">发放记录</h3>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户</th><th>数量</th><th>时间</th></tr></thead>
           <tbody>
+            <tr v-if="!loading && !loadError && !coinLogs.length"><td colspan="4" class="empty-tip">还没有发放记录，在上方给用户发第一笔吧。</td></tr>
             <tr v-for="l in coinLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
               <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
@@ -293,10 +295,10 @@
         <div class="form-card">
           <h3>批量生成兑换码</h3>
           <div class="form-row">
-            <input v-model.number="codeAmount" class="ap-input" type="number" placeholder="面值（知屿币）" />
-            <input v-model.number="codeCount" class="ap-input" type="number" placeholder="数量（1-200）" />
-            <input v-model.number="codeDays" class="ap-input" type="number" placeholder="有效期天数（0=永久）" />
-            <button class="ap-btn" @click="genCodes">生成</button>
+            <label class="ap-field"><span>面值（知屿币）</span><input v-model.number="codeAmount" class="ap-input" type="number" min="1" max="100000" /></label>
+            <label class="ap-field"><span>数量（1-200）</span><input v-model.number="codeCount" class="ap-input" type="number" min="1" max="200" /></label>
+            <label class="ap-field"><span>有效期天数（0=永久）</span><input v-model.number="codeDays" class="ap-input" type="number" min="0" /></label>
+            <button class="ap-btn" :disabled="genning" @click="genCodes">{{ genning ? '生成中…' : '生成' }}</button>
           </div>
           <div v-if="newCodes.length" class="code-box">
             <div class="code-box-head">新生成的兑换码（用户可在商城页兑换）</div>
@@ -307,14 +309,16 @@
           </div>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>ID</th><th>兑换码</th><th>面值</th><th>状态</th><th>使用者</th><th>生成时间</th></tr></thead>
+          <thead><tr><th>ID</th><th>兑换码</th><th>面值</th><th>状态</th><th>使用者</th><th>有效期</th><th>生成时间</th></tr></thead>
           <tbody>
+            <tr v-if="!loading && !loadError && !codeList.length"><td colspan="7" class="empty-tip">还没有兑换码，在上方批量生成。</td></tr>
             <tr v-for="cd in codeList" :key="cd.id">
               <td data-label="ID">{{ cd.id }}</td>
               <td data-label="兑换码" class="mono">{{ cd.code }}</td>
               <td data-label="面值">{{ cd.amount }}</td>
-              <td data-label="状态"><span :class="cd.used_by ? 'st-ok' : ''"><AppIcon v-if="cd.used_by" name="check" /> {{ cd.used_by ? '已使用' : '待使用' }}</span></td>
+              <td data-label="状态"><span :class="codeStatus(cd).cls"><AppIcon v-if="cd.used_by" name="check" /> {{ codeStatus(cd).label }}</span></td>
               <td data-label="使用者">{{ cd.used_username || '—' }}</td>
+              <td data-label="有效期">{{ cd.expires_at ? String(cd.expires_at).slice(0, 10) + ' 前' : '永久有效' }}</td>
               <td data-label="生成时间">{{ cd.created_at }}</td>
             </tr>
           </tbody>
@@ -344,7 +348,7 @@
           <div class="form-row">
             <textarea v-model="noticeContent" class="ap-input ta" placeholder="通知内容"></textarea>
           </div>
-          <button class="ap-btn" @click="sendNotice">发送通知</button>
+          <button class="ap-btn" :disabled="sendingNotice" @click="sendNotice">{{ sendingNotice ? '发送中…' : '发送通知' }}</button>
         </div>
         <h3 class="ap-sec"><AppIcon name="list" /> 历史通知</h3>
         <div class="ap-table-wrap"><table class="ap-table">
@@ -354,7 +358,7 @@
               <td data-label="时间" class="nowrap">{{ h.created_at }}</td>
               <td data-label="标题" class="ellipsis" style="max-width:180px">{{ h.title }}</td>
               <td data-label="内容摘要" class="ellipsis" style="max-width:320px">{{ h.content }}</td>
-              <td data-label="发给">{{ h.target_id }}</td>
+              <td data-label="发给">{{ h.sent_count }} 位用户</td>
             </tr>
             <tr v-if="!noticeHistory.length"><td colspan="4" class="empty-tip">暂无历史通知</td></tr>
           </tbody>
@@ -367,6 +371,7 @@
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>权限点</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
+            <tr v-if="!loading && !loadError && !mgrList.length"><td colspan="5" class="empty-tip">暂无管理员，去「用户管理」里设置辅助管理员。</td></tr>
             <tr v-for="m in mgrList" :key="m.id">
               <td data-label="ID">{{ m.id }}</td>
               <td data-label="用户名">{{ m.nickname || m.username }}</td>
@@ -415,7 +420,7 @@
               <span v-if="!beian.icp_no && !beian.gongan_no" class="beian-preview-hint">填上面任意一项后，这里显示页脚实际效果</span>
             </div>
           </div>
-          <button class="ap-btn" @click="saveBeian">保存备案信息</button>
+          <button class="ap-btn" :disabled="savingBeian" @click="saveBeian">{{ savingBeian ? '保存中…' : '保存备案信息' }}</button>
         </div>
       </section>
 
@@ -424,6 +429,7 @@
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户</th><th>页面</th><th>时间</th></tr></thead>
           <tbody>
+            <tr v-if="!loading && !loadError && !aiLogs.length"><td colspan="4" class="empty-tip">暂无 AI 使用记录</td></tr>
             <tr v-for="l in aiLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
               <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
@@ -525,7 +531,7 @@
           </div>
           <div class="modal-foot">
             <button class="ap-btn ghost" @click="coinForModal = null">取消</button>
-            <button class="ap-btn" @click="submitCoinFor">发放</button>
+            <button class="ap-btn" :disabled="granting" @click="submitCoinFor">{{ granting ? '发放中…' : '发放' }}</button>
           </div>
         </div>
       </div>
@@ -877,18 +883,21 @@ watch(stats, (s) => {
   }
 })
 async function loadUsers(page) {
+  selUsers.clear()
   uPage.value = page || 1
     const r = (await api.get('/admin/users', { params: { q: uQuery.value, page: uPage.value, size: 20 } })).data
     userList.value = r.items || []
     userTotal.value = r.total || 0
 }
 async function loadDocs(page) {
+  selDocs.clear()
   dPage.value = page || 1
     const r = (await api.get('/admin/docs', { params: { q: dQuery.value, vis: dVis.value, audit: dAudit.value, page: dPage.value, size: 20 } })).data
     docList.value = r.items || []
     docTotal.value = r.total || 0
 }
 async function loadAudits(page) {
+  selAudits.clear()
   aPage.value = page || 1
     const r = (await api.get('/admin/audits', { params: { page: aPage.value, size: 20 } })).data
     auditList.value = r.items || []
@@ -902,7 +911,7 @@ async function previewDoc(d) {
     previewHtml.value = md.render(r.content || '')
   } catch (e) {
     previewDocData.value = d
-    previewHtml.value = '<p style="color:#999">（无法加载正文）</p>'
+    previewHtml.value = '<p>正文没加载出来，可能是网络问题，关掉重试一次。</p>'
   }
 }
 
@@ -935,6 +944,7 @@ const commentList = ref([])
 const commentTotal = ref(0)
 const cPage = ref(1)
 async function loadComments(page) {
+  selComments.clear()
   cPage.value = page || 1
     const r = (await api.get('/admin/comments', { params: { q: cQuery.value, page: cPage.value, size: 20 } })).data
     commentList.value = r.items || []
@@ -970,6 +980,11 @@ async function searchUsers(which) {
     else noticeUserResults.value = []
   }
 }
+function onCoinQueryInput() {
+  // 改了搜索字就取消旧选择：不然框里显示新名字、币却发给上一个人
+  if (coinSel.value && coinUserQ.value !== coinSel.value.name) coinSel.value = null
+  searchUsers('coin')
+}
 function pickUser(which, u) {
   if (which === 'coin') {
     coinSel.value = { id: u.id, name: u.nickname || u.username }
@@ -983,13 +998,18 @@ function pickUser(which, u) {
   }
   userSelOpen.value[which] = false
 }
+const granting = ref(false)
 const coinAmount = ref(100)
 const coinNote = ref('')
 const coinLogs = ref([])
 const coinTotal = ref(0)
 const coinPage = ref(1)
 async function grantCoins() {
-  if (!coinSel.value || !coinAmount.value || coinAmount.value <= 0) { toast('请先选择用户并填写数量', 'err'); return }
+  if (granting.value) return
+  if (!coinSel.value) { toast('请先从下拉里选择用户', 'err'); return }
+  if (!Number.isInteger(coinAmount.value) || coinAmount.value < 1 || coinAmount.value > 100000) { toast('数量请填 1 到 100000 的整数', 'err'); return }
+  if (!(await askConfirm({ title: '发放知屿币', msg: `确认给 ${coinSel.value.name} 发放 ${coinAmount.value} 知屿币？发放后用户会收到通知。` }))) return
+  granting.value = true
   try {
     await api.post('/admin/coins/grant', { user_id: coinSel.value.id, amount: coinAmount.value, note: coinNote.value })
     toast(`已给 ${coinSel.value.name} 发放 ${coinAmount.value} 知屿币`)
@@ -997,7 +1017,7 @@ async function grantCoins() {
     coinSel.value = null
     coinUserQ.value = ''
     loadCoins(1)
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { granting.value = false }
 }
 async function loadCoins(page) {
   coinPage.value = page || 1
@@ -1007,6 +1027,7 @@ async function loadCoins(page) {
 }
 
 // ── 兑换码 ──
+const genning = ref(false)
 const codeAmount = ref(100)
 const codeCount = ref(10)
 const codeDays = ref(0)
@@ -1014,14 +1035,23 @@ const newCodes = ref([])
 const codeList = ref([])
 const codeTotal = ref(0)
 const codePage = ref(1)
+function codeStatus(cd) {
+  if (cd.used_by) return { label: '已使用', cls: 'st-ok' }
+  if (cd.expires_at && new Date(String(cd.expires_at).replace(' ', 'T')) < new Date()) return { label: '已过期', cls: 'st-bad' }
+  return { label: '待使用', cls: '' }
+}
 async function genCodes() {
-  if (!codeAmount.value || codeAmount.value <= 0) { toast('请填写面值', 'err'); return }
+  if (genning.value) return
+  if (!Number.isInteger(codeAmount.value) || codeAmount.value < 1 || codeAmount.value > 100000) { toast('面值请填 1 到 100000 的整数', 'err'); return }
+  if (!Number.isInteger(codeCount.value) || codeCount.value < 1 || codeCount.value > 200) { toast('数量请填 1 到 200', 'err'); return }
+  if (!Number.isInteger(codeDays.value) || codeDays.value < 0) { toast('有效期天数不能为负（0 表示永久有效）', 'err'); return }
+  genning.value = true
   try {
     const r = (await api.post('/admin/codes/generate', { amount: codeAmount.value, count: codeCount.value, days: codeDays.value })).data
     newCodes.value = r.codes || []
     toast(`已生成 ${newCodes.value.length} 个兑换码`)
     loadCodes(1)
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { genning.value = false }
 }
 async function loadCodes(page) {
   codePage.value = page || 1
@@ -1081,11 +1111,16 @@ async function loadNoticeHistory() {
   noticeHistory.value = ((await api.get('/admin/notices/history', { params: { size: 20 } })).data?.items) || []
 }
 
+const sendingNotice = ref(false)
 const noticeTitle = ref('')
 const noticeContent = ref('')
 async function sendNotice() {
+  if (sendingNotice.value) return
   if (!noticeContent.value.trim()) { toast('通知内容不能为空', 'err'); return }
   if (noticeTarget.value === 'one' && !noticeSelList.value.length) { toast('请至少选择一个用户', 'err'); return }
+  const who = noticeTarget.value === 'all' ? '全站用户' : `选中的 ${noticeSelList.value.length} 位用户`
+  if (!(await askConfirm({ title: '发送系统通知', msg: `确认把这条通知发给${who}？发出去撤不回来。`, danger: noticeTarget.value === 'all' }))) return
+  sendingNotice.value = true
   try {
     const target = noticeTarget.value === 'all' ? 'all' : noticeSelList.value.map(x => x.id)
     const r = (await api.post('/admin/notices', { target, title: noticeTitle.value, content: noticeContent.value })).data
@@ -1095,7 +1130,7 @@ async function sendNotice() {
     loadNoticeHistory()
     noticeSelList.value = []
     noticeUserQ.value = ''
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { sendingNotice.value = false }
 }
 
 // ── 管理员管理 ──
@@ -1128,13 +1163,16 @@ function openCoinFor(u) {
 }
 async function submitCoinFor() {
   const m = coinForModal.value
-  if (!m || !m.amount || m.amount <= 0) { toast('请填写数量', 'err'); return }
+  if (!m || granting.value) return
+  if (!Number.isInteger(m.amount) || m.amount < 1 || m.amount > 100000) { toast('数量请填 1 到 100000 的整数', 'err'); return }
+  if (!(await askConfirm({ title: '发放知屿币', msg: `确认给 ${m.name} 发放 ${m.amount} 知屿币？发放后用户会收到通知。` }))) return
+  granting.value = true
   try {
     await api.post('/admin/coins/grant', { user_id: m.id, amount: m.amount, note: m.note })
     toast(`已给 ${m.name} 发放 ${m.amount} 知屿币`)
     coinForModal.value = null
     loadCoins(1)
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { granting.value = false }
 }
 
 // 权限设置弹窗
@@ -1183,11 +1221,14 @@ const adminGonganHref = computed(() => {
 async function loadBeian() {
   Object.assign(beian.value, (await api.get('/admin/site-config')).data)
 }
+const savingBeian = ref(false)
 async function saveBeian() {
+  if (savingBeian.value) return
+  savingBeian.value = true
   try {
     await api.post('/admin/site-config', beian.value)
     toast('备案信息已保存，主页页脚将展示')
-  } catch (e) { toast(e.response?.data?.error || '保存失败', 'err') }
+  } catch (e) { toast(e.response?.data?.error || '保存失败', 'err') } finally { savingBeian.value = false }
 }
 
 // ── AI 日志 ──
@@ -1387,6 +1428,10 @@ html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
 .beian-preview-link:hover { color: var(--text1); }
 .beian-preview-hint { color: var(--text2); font-size: var(--fs-sm); opacity: .7; }
 .beian-icon { height: 16px; width: auto; display: block; flex-shrink: 0; }
+.ap-field { flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--text2); }
+.ap-field .ap-input { width: 100%; box-sizing: border-box; }
+.form-row .ap-btn { align-self: flex-end; }
+.ap-picked { margin: 2px 0 0; font-size: 12.5px; color: var(--brand-1); }
 .ap-sec { font-size: 14px; margin: var(--sp-4) 0 10px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
 .ap-sec .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
 .empty-tip .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
@@ -1426,7 +1471,8 @@ html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
 .pick-item input { width: 15px; height: 15px; accent-color: var(--brand-1); }
 .up-clear { border: none; background: transparent; color: inherit; cursor: pointer; font-size: var(--fs-sm); }
 .empty-tip { color: var(--text2); font-size: 13.5px; padding: 30px; text-align: center; }
-.audit-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.audit-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.audit-head b { flex: 1; min-width: 0; }
 .audit-head b { color: var(--text1); }
 .ap-meta { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
 .audit-content { color: var(--text2); font-size: var(--fs-md); margin: 0 0 10px; max-height: 90px; overflow: hidden; white-space: pre-line; }

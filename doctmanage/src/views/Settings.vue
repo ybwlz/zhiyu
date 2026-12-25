@@ -252,6 +252,23 @@
       </div>
     </section>
 
+    <!-- 通知：分类开关接真接口，关掉的类别不再进通知列表（旧通知不删，重新打开还在） -->
+    <section v-if="section === 'notifications'" class="set-card">
+      <h3 class="set-group"><AppIcon name="bell" />通知</h3>
+      <p class="set-note">关掉哪类，哪类就不再出现在通知列表里，也不再算未读；已经收到的不会被删，重新打开还能看到。系统通知（站长通知、知屿币发放与兑换）涉及账号和知屿币，不能关。</p>
+      <p v-if="notifLoading" class="set-note">正在读取你的通知设置…</p>
+      <p v-else-if="notifError" class="set-msg err">{{ notifError }} <button type="button" class="set-retry" @click="loadNotifPrefs">重新加载</button></p>
+      <template v-else>
+        <div v-for="r in notifRows" :key="r.key" class="set-row priv-row">
+          <span class="set-row-txt">
+            <span class="set-row-title">{{ r.label }}</span>
+            <span class="set-row-sub">{{ r.hint }}</span>
+          </span>
+          <button class="set-switch" :class="{ on: notifPrefs[r.key] }" :disabled="notifSaving === r.key" :aria-label="r.label" @click="toggleNotif(r.key)"><span class="knob"></span></button>
+        </div>
+      </template>
+    </section>
+
     <!-- 通用：语言常驻；开机自启动只有桌面版 -->
     <section v-if="section === 'general'" class="set-card">
       <h3 class="set-group"><AppIcon name="globe" />通用</h3>
@@ -378,6 +395,8 @@ export default {
       checkingUpdate: false,
       // 最新版简介：读 /changelog.xml 第一项的标题 + 描述（一句话），读不到就只显示当前版本
       latestSummary: '',
+      notifPrefs: { like: true, favorite: true, comment: true, message: true, friend_request: true, updates: true, digest: true },
+      notifLoading: false, notifError: '', notifSaving: '',
     }
   },
   computed: {
@@ -387,7 +406,7 @@ export default {
         appearance: '外观', account: '账号与安全', 'account-profile': '个人资料',
         'account-email': '邮箱', 'account-password': '密码', 'account-id': '修改 ID',
         'account-cancel': '注销账号', privacy: '隐私', general: '通用',
-        language: '语言', about: '关于',
+        language: '语言', about: '关于', notifications: '通知',
       }[this.section] || '设置'
     },
     backLabel() {
@@ -414,6 +433,17 @@ export default {
       }
     },
     privacyRows() { return PRIVACY_ROWS },
+    notifRows() {
+      return [
+        { key: 'like', label: '点赞', hint: '有人点赞你的笔记时提醒' },
+        { key: 'favorite', label: '收藏', hint: '有人收藏你的笔记时提醒' },
+        { key: 'comment', label: '评论与回复', hint: '有人评论你的笔记、回复你的评论时提醒' },
+        { key: 'message', label: '私信', hint: '有人发私信时进通知列表；关掉后私信本身照常到，只是不再进通知' },
+        { key: 'friend_request', label: '好友请求', hint: '有人请求添加你为好友时提醒' },
+        { key: 'updates', label: '更新动态', hint: '追更的合集出新章、订阅的笔记更新、你的笔记被引用时提醒' },
+        { key: 'digest', label: '每日摘要', hint: '每天一条站内动态摘要' },
+      ]
+    },
     mallThemeOptions() {
       return MALL_THEMES.map(t => ({ ...t, owned: this.ownedThemeSkus.includes(t.sku) }))
     },
@@ -423,6 +453,7 @@ export default {
           { key: 'appearance', title: '外观', sub: '主题、字体、阅读排版', section: 'appearance' },
           { key: 'account', title: '账号与安全', sub: '资料、头像、邮箱、密码、ID', section: 'account' },
           { key: 'privacy', title: '隐私', sub: '主页、点赞收藏、私信权限', section: 'privacy' },
+          { key: 'notifications', title: '通知', sub: '点赞、评论、私信等提醒开关', section: 'notifications' },
           { key: 'general', title: '通用', sub: '语言、开机自启动', section: 'general' },
         ] },
         { name: '更多', entries: [
@@ -468,6 +499,7 @@ export default {
       this.privacy.dm_permission = u.dm_permission || 'all'
       if (typeof u.has_password === 'boolean') this.hasPassword = u.has_password
     }).catch(() => { /* 忽略 */ })
+    this.loadNotifPrefs()
     api.get('/mall/my-items').then((res) => {
       this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
     }).catch(() => { /* 忽略 */ })
@@ -505,6 +537,29 @@ export default {
     setMallTheme(t) {
       if (!t.owned) { toast.warning('这个主题还没解锁，去商城看看'); this.$router.push('/zhiyu/mall'); return }
       applyTheme(t.id)
+    },
+    async loadNotifPrefs() {
+      this.notifLoading = true; this.notifError = ''
+      try {
+        const r = await api.get('/notifications/prefs')
+        if (r.data && r.data.prefs) this.notifPrefs = { ...this.notifPrefs, ...r.data.prefs }
+      } catch (e) {
+        this.notifError = '通知设置没读出来，下面的开关先别动。'
+      } finally { this.notifLoading = false }
+    },
+    async toggleNotif(key) {
+      if (this.notifSaving || this.notifError) return
+      const next = !this.notifPrefs[key]
+      this.notifPrefs[key] = next
+      this.notifSaving = key
+      try {
+        const r = await api.put('/notifications/prefs', { [key]: next })
+        if (r.data && r.data.prefs) this.notifPrefs = { ...this.notifPrefs, ...r.data.prefs }
+        toast.success(next ? '已打开这类通知' : '已关掉这类通知')
+      } catch (e) {
+        this.notifPrefs[key] = !next
+        toast.error('没保存上，开关已恢复原样')
+      } finally { this.notifSaving = '' }
     },
     async saveDm() {
       try {
@@ -962,6 +1017,7 @@ export default {
 /* 设置做厚：说明、页内消息、分段选择、排版预览 */
 .set-row .set-row-title, .set-row .set-row-sub { display: block; }
 .set-note { font-size: 12.5px; color: var(--text2); line-height: 1.7; margin: 6px 0 10px; }
+.set-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 8px; padding: 3px 10px; cursor: pointer; font-size: 12.5px; }
 .set-msg { font-size: 13px; color: var(--brand-1); margin: 12px 0 0; line-height: 1.6; }
 .set-msg.err { color: #c0392b; }
 .seg-pick { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }

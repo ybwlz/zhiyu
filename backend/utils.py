@@ -210,10 +210,14 @@ def author_levels(cur, uids):
     return out
 
 def notify(conn, user_id, actor_id, ntype, doc_id=None):
-    """给 user_id 插入一条通知（actor 触发，排除自己通知自己）"""
+    """给 user_id 插入一条通知（actor 触发，排除自己通知自己）。
+    用户在设置里关掉的类别不生成（系统通知类不可关，见 notification_prefs）。"""
     if not user_id or user_id == actor_id:
         return
+    from notification_prefs import wants
     with conn.cursor() as cur:
+        if not wants(cur, user_id, ntype):
+            return
         cur.execute("INSERT INTO notifications (user_id, actor_id, type, doc_id) VALUES (%s, %s, %s, %s)",
                     (user_id, actor_id, ntype, doc_id))
 

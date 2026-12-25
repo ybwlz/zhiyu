@@ -470,10 +470,13 @@ def admin_delete_comment(user, cid):
 def admin_grant_coins(user):
     data = request.get_json(silent=True) or {}
     uid = data.get('user_id')
-    amount = int(data.get('amount') or 0)
+    try:
+        amount = int(data.get('amount') or 0)
+    except (TypeError, ValueError):
+        return jsonify({'error': '数量请填 1 到 100000 的整数'}), 400
     note = (data.get('note') or '').strip()
     if not uid or amount <= 0 or amount > 100000:
-        return jsonify({'error': '参数错误'}), 400
+        return jsonify({'error': '数量请填 1 到 100000 的整数'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -534,11 +537,18 @@ def _gen_code():
 @require_perm('codes')
 def admin_gen_codes(user):
     data = request.get_json(silent=True) or {}
-    amount = int(data.get('amount') or 0)
-    count = min(200, max(1, int(data.get('count') or 1)))
-    days = int(data.get('days') or 0)
+    try:
+        amount = int(data.get('amount') or 0)
+        count = int(data.get('count') or 1)
+        days = int(data.get('days') or 0)
+    except (TypeError, ValueError):
+        return jsonify({'error': '面值、数量、有效期请填整数'}), 400
     if amount <= 0 or amount > 100000:
-        return jsonify({'error': '面值错误'}), 400
+        return jsonify({'error': '面值请填 1 到 100000 的整数'}), 400
+    if count < 1 or count > 200:
+        return jsonify({'error': '数量请填 1 到 200'}), 400
+    if days < 0:
+        return jsonify({'error': '有效期天数不能为负（0 表示永久有效）'}), 400
     conn = get_conn()
     codes = []
     try:
@@ -594,6 +604,8 @@ def admin_notice(user):
                 uids = [r['id'] for r in cur.fetchall()]
             else:
                 uids = [int(x) for x in (target or []) if str(x).isdigit()]
+            if not uids:
+                return jsonify({'error': '请至少选择一位收件人'}), 400
             extra = json_dumps({'title': title, 'content': content})
             for uid in uids:
                 # 管理后台通知：不跳过自己（站长也可给自己发通知/测试）
@@ -654,7 +666,7 @@ def admin_notice_history(user):
                     content = (r['extra'] or '')[:120]
                 items.append({
                     'id': r['id'], 'title': title, 'content': content[:120],
-                    'target_id': f'x{r["c"]}', 'created_at': str(r['mt']),
+                    'sent_count': int(r['c']), 'created_at': str(r['mt']),
                 })
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:

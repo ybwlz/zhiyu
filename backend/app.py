@@ -19,6 +19,7 @@ from config import DB_USER, DB_HOST, DB_NAME, UPLOAD_FOLDER
 from db import init_db, get_conn
 from resource_read import use_resources
 from utils import scrub_sensitive
+from notification_prefs import wants as _notif_wants
 from routes.auth_routes import bp as auth_bp
 from routes.docs_routes import bp as docs_bp
 from routes.draft_routes import bp as draft_bp
@@ -180,10 +181,13 @@ def agent_daily_summary():
                         if cur.fetchone()['c'] == 0:
                             cur.execute("SELECT id FROM users")
                             uids = [r['id'] for r in cur.fetchall()]
+                            sent = 0
                             for uid in uids:
+                                if not _notif_wants(cur, uid, 'digest'):
+                                    continue
                                 cur.execute("INSERT INTO notifications (user_id, actor_id, type, doc_id, extra) VALUES (%s, 0, 'digest', NULL, %s)",
-                                            (uid, summary))
-                            print(f'[Agent] 每日摘要已群发 {len(uids)} 个用户')
+                                            (uid, summary)); sent += 1
+                            print(f'[Agent] 每日摘要已群发 {sent} 个用户（关掉每日摘要的不发）')
                     conn.commit()
                     print(f'[Agent] 每日摘要已生成: {summary}')
                 finally:

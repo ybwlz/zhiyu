@@ -20,6 +20,7 @@ from auth import get_current_user, require_login
 from shared import fetch_doc_visible
 from signed_uploads import rewrite_content, sign_doc_row, sign_url, strip_signatures
 from recycle_bin import fetch_note, trash_doc
+from notification_prefs import wants as _notif_wants
 from utils import (IMG_RE, DOC_SELECT, RES_DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
                    gen_public_id, check_sensitive, ai_moderate, grant_points, daily_points, bump_doc_count,
                    author_levels)
@@ -170,7 +171,7 @@ def _sync_references(cur, from_id, from_user_id, from_title, content, visibility
         for row in desired:
             if row['id'] in existing: continue
             cur.execute("INSERT IGNORE INTO doc_references (from_doc_id,to_doc_id,from_user_id) VALUES (%s,%s,%s)",(from_id,row['id'],from_user_id))
-            if visibility=='public' and row['user_id'] and row['user_id']!=from_user_id:
+            if visibility=='public' and row['user_id'] and row['user_id']!=from_user_id and _notif_wants(cur,row['user_id'],'doc_cited'):
                 extra=json.dumps({'from_doc_id':from_id,'from_title':from_title or ''},ensure_ascii=False)
                 cur.execute("INSERT INTO notifications (user_id,actor_id,type,doc_id,extra) VALUES (%s,%s,'doc_cited',%s,%s)",(row['user_id'],from_user_id,from_id,extra))
     except Exception as e:
@@ -181,9 +182,11 @@ def _notify_subscribers(cur, doc_id, author_id, title):
         cur.execute("SELECT user_id FROM doc_subscriptions WHERE doc_id=%s AND user_id<>%s",(doc_id,author_id))
         subs=[r['user_id'] for r in cur.fetchall()]
         extra=json.dumps({'doc_title':title or ''},ensure_ascii=False)
+        sent=0
         for uid in subs:
-            cur.execute("INSERT INTO notifications (user_id,actor_id,type,doc_id,extra) VALUES (%s,%s,'doc_update',%s,%s)",(uid,author_id,doc_id,extra))
-        return len(subs)
+            if not _notif_wants(cur,uid,'doc_update'): continue
+            cur.execute("INSERT INTO notifications (user_id,actor_id,type,doc_id,extra) VALUES (%s,%s,'doc_update',%s,%s)",(uid,author_id,doc_id,extra)); sent+=1
+        return sent
     except Exception as e:
         print('[doc-subscribe-notify]',e); return 0
 

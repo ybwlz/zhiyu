@@ -1381,6 +1381,11 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             KEY idx_user (user_id, is_read)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS user_notification_prefs (
+            user_id BIGINT PRIMARY KEY,
+            prefs TEXT NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         try:
             cur.execute("ALTER TABLE notifications ADD COLUMN extra TEXT NULL")
         except Exception:

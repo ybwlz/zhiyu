@@ -7,6 +7,7 @@ from resource_read import use_resources
 from auth import get_current_user, require_login
 from utils import notify
 from privacy import can_view_follow_list
+from notification_prefs import CATEGORIES, get_prefs, save_prefs, disabled_types
 
 bp = Blueprint('social', __name__)
 
@@ -16,6 +17,13 @@ def notifications_list(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 关掉的类别不显（旧通知不删，重新打开还在；生成侧也已拦截）
+            hidden = disabled_types(get_prefs(cur, user['id']))
+            hide_sql = ''
+            hide_args = []
+            if hidden:
+                hide_sql = ' AND n.type NOT IN (' + ','.join(['%s'] * len(hidden)) + ')'
+                hide_args = list(hidden)
             # 通知附带的笔记 public_id/标题（resources 切读：JOIN 过渡形态）
             if use_resources():
                 cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
@@ -24,20 +32,46 @@ def notifications_list(user=None):
                 LEFT JOIN users u ON n.actor_id=u.id
                 LEFT JOIN resources r ON n.doc_id=r.id AND r.deleted_at IS NULL
                 LEFT JOIN docs d ON d.id=r.id
-                WHERE n.user_id=%s ORDER BY n.created_at DESC LIMIT 30""", (user['id'],))
+                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC LIMIT 30", [user['id']] + hide_args)
             else:
                 cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
                 CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, d.title AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id
                 LEFT JOIN docs d ON n.doc_id=d.id
-                WHERE n.user_id=%s ORDER BY n.created_at DESC LIMIT 30""", (user['id'],))
+                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC LIMIT 30", [user['id']] + hide_args)
             rows = cur.fetchall()
-            cur.execute("SELECT COUNT(*) AS c FROM notifications WHERE user_id=%s AND is_read=0", (user['id'],))
+            unread_sql = "SELECT COUNT(*) AS c FROM notifications n WHERE n.user_id=%s AND n.is_read=0" + hide_sql
+            cur.execute(unread_sql, [user['id']] + hide_args)
             unread = cur.fetchone()['c']
     finally:
         conn.close()
     return jsonify({'list': rows, 'unread': unread})
+
+@bp.route('/api/notifications/prefs', methods=['GET', 'PUT'])
+@require_login
+def notification_prefs(user=None):
+    """本人通知偏好：GET 默认全开；PUT 部分更新（只认已知类别+布尔值）。
+    系统通知（站长通知/发币/兑换）不可关，传进来直接 400 明说。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            prefs = get_prefs(cur, user['id'])
+            if request.method == 'PUT':
+                data = request.get_json(silent=True)
+                if not isinstance(data, dict) or not data:
+                    return jsonify({'error': '请传要改的通知开关'}), 400
+                for k, v in data.items():
+                    if k not in CATEGORIES:
+                        return jsonify({'error': f'「{k}」不是可设置的通知类别（系统通知不可关闭）'}), 400
+                    if not isinstance(v, bool):
+                        return jsonify({'error': '通知开关只能是开或关'}), 400
+                prefs.update(data)
+                save_prefs(cur, user['id'], prefs)
+                conn.commit()
+        return jsonify({'prefs': prefs})
+    finally:
+        conn.close()
 
 @bp.route('/api/notifications/read', methods=['POST'])
 @require_login

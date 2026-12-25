@@ -26,6 +26,7 @@ import json
 import re
 
 from db import get_conn
+from notification_prefs import wants as _notif_wants
 from auth import get_current_user
 from resource_read import use_resources
 from routes.import_routes import import_bytes_to_doc
@@ -324,6 +325,7 @@ def _notify_new_chapters(cur, series_row, new_doc_ids):
     for did in new_doc_ids:
         extra=json.dumps({'series_id':series_row['id'],'series_title':series_row['title'],'chapter_title':titles.get(did,'')},ensure_ascii=False)
         for uid in followers:
+            if not _notif_wants(cur,uid,'series_update'): continue
             cur.execute("INSERT INTO notifications (user_id,actor_id,type,doc_id,extra) VALUES (%s,%s,'series_update',%s,%s)",(uid,series_row['user_id'],did,extra)); n+=1
     return n
 
