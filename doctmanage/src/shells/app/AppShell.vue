@@ -62,7 +62,9 @@
         <span class="as-noti-text">{{ notiText(n) }}</span>
         <span class="as-noti-time">{{ notiTime(n.created_at) }}</span>
         <span v-if="expandedNoti === n.id && notiDetail(n)" class="as-noti-detail">{{ notiDetail(n) }}</span>
+        <button type="button" class="as-noti-del" aria-label="删除这条通知" @click.stop="delNoti(n)">✕</button>
       </div>
+      <button type="button" class="as-noti-all" @click="notiOpen = false; router.push('/zhiyu/notifications')">查看全部 · 分类整理</button>
     </div>
     <main class="as-main"><slot /></main>
   </div>
@@ -144,6 +146,11 @@ async function readAllNoti() {
   try { await api.post('/notifications/read') } catch (e) { notiError.value = '全部已读没成功，通知还在，可以重试。'; return }
   notiUnread.value = 0
   notifications.value.forEach(n => (n.is_read = 1))
+}
+async function delNoti(n) {
+  try { await api.delete('/notifications/' + n.id) } catch (e) { notiError.value = '这条通知没删掉，可以重试。'; return }
+  notifications.value = notifications.value.filter(x => x.id !== n.id)
+  if (!n.is_read) notiUnread.value = Math.max(0, notiUnread.value - 1)
 }
 async function openNoti(n) {
   if (!n.is_read) {
@@ -306,4 +313,7 @@ watch(() => route.fullPath, () => { notiOpen.value = false })
   .as-noti-label { display: none; }
   .as-noti-btn { justify-content: center; }
 }
+.as-noti-del { border: none; background: transparent; color: var(--text2); cursor: pointer; padding: 2px 6px; }
+.as-noti-del:hover { color: #cf3a3a; }
+.as-noti-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: 700; font-size: var(--fs-sm); padding: 10px 0; cursor: pointer; }
 </style>

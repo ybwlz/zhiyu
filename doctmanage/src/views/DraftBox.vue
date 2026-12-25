@@ -1,57 +1,88 @@
-<!-- 草稿箱（网站版对齐 App，2026-12-12）：新建未完成的草稿 + 已发布笔记的修改稿。
-     点开继续写；新建草稿可直接「完成」转正进书房；删除只删草稿不动正式笔记。 -->
+<!-- 草稿箱（网站版对齐 App，2026-12-12；走查第四组 2026-12-26 补：
+     加载失败不装空、防连点（完成连点不重复转正）、批量删除/丢弃、搜索、
+     报错说人话、回前台刷新。新建草稿可「完成」转正；删除只删草稿不动正式笔记。 -->
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()">←</button>
+      <button class="box-back" type="button" aria-label="返回" @click="$router.back()">←</button>
       <h1 class="box-title">草稿箱</h1>
       <span class="box-count">{{ drafts.length + docDrafts.length }} 篇</span>
-      <button v-if="drafts.length" class="box-clear" type="button" @click="clearAll">清空新建草稿</button>
+      <button v-if="drafts.length + docDrafts.length" class="box-act" type="button" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
+      <button v-if="drafts.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">清空新建草稿</button>
     </div>
+    <input v-if="drafts.length + docDrafts.length > 5" v-model.trim="q" class="box-search" type="search"
+      placeholder="按标题找" aria-label="按标题找草稿" />
     <div v-if="loading" class="box-tip">加载中…</div>
+    <EmptyState v-else-if="loadError" icon="pen" title="草稿箱没加载出来"
+      text="不是空的，是这次没拉到，草稿都还在" cta-text="重新加载" @cta="load(true)" />
     <EmptyState v-else-if="!drafts.length && !docDrafts.length" icon="pen" title="草稿箱是空的"
       text="新建笔记会先存在这里，点「完成」才进书房" cta-text="写一篇" @cta="$router.push('/zhiyu/edit')" />
+    <p v-else-if="!shownDrafts.length && !shownDocDrafts.length" class="box-tip">没找到「{{ q }}」，换个词试试</p>
     <template v-else>
-      <div v-for="d in drafts" :key="'n' + d.id" class="box-item" role="button" tabindex="0"
-           @click="openDraft(d)" @keyup.enter="openDraft(d)">
-        <span class="box-tag">新建草稿</span>
-        <b class="box-name">{{ d.title || '未命名草稿' }}</b>
-        <span v-if="firstLine(d.excerpt)" class="box-excerpt">{{ firstLine(d.excerpt) }}</span>
-        <span class="box-meta">{{ d.word_count || 0 }} 字<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
-        <span class="box-acts" @click.stop>
-          <button type="button" :disabled="!!pipelineBusy" @click="startPipeline(d, 'questions')">出题</button>
-          <button type="button" :disabled="!!pipelineBusy" @click="startPipeline(d, 'flashcards')">生成闪卡</button>
-          <button type="button" @click="publish(d)">完成</button>
-          <button type="button" class="danger" @click="removeDraft(d)">删除</button>
+      <div v-for="d in shownDrafts" :key="'n' + d.id" class="box-item" :class="{ picked: picked.has('n' + d.id) }"
+           role="button" tabindex="0" @click="onItem('n' + d.id, () => openDraft(d))" @keyup.enter="onItem('n' + d.id, () => openDraft(d))">
+        <input v-if="batch" type="checkbox" class="box-check" :checked="picked.has('n' + d.id)"
+          :aria-label="'勾选：' + (d.title || '未命名草稿')" @click.stop="togglePick('n' + d.id)" />
+        <span class="box-main">
+          <span class="box-tag">新建草稿</span>
+          <b class="box-name">{{ d.title || '未命名草稿' }}</b>
+          <span v-if="firstLine(d.excerpt || d.content)" class="box-excerpt">{{ firstLine(d.excerpt || d.content) }}</span>
+          <span class="box-meta">{{ d.word_count || 0 }} 字<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
+        </span>
+        <span v-if="!batch" class="box-acts" @click.stop>
+          <button type="button" :disabled="!!pipelineBusy || !!busyId" @click="startPipeline(d, 'questions')">出题</button>
+          <button type="button" :disabled="!!pipelineBusy || !!busyId" @click="startPipeline(d, 'flashcards')">生成闪卡</button>
+          <button type="button" :disabled="!!busyId" @click="publish(d)">{{ busyId === 'n' + d.id ? '处理中…' : '完成' }}</button>
+          <button type="button" class="danger" :disabled="!!busyId" @click="removeDraft(d)">删除</button>
         </span>
       </div>
-      <div v-for="d in docDrafts" :key="'d' + d.doc_id" class="box-item" role="button" tabindex="0"
-           @click="openDocDraft(d)" @keyup.enter="openDocDraft(d)">
-        <span class="box-tag alt">修改稿 · 未发布</span>
-        <b class="box-name">{{ d.title || '未命名' }}</b>
-        <span v-if="firstLine(d.excerpt)" class="box-excerpt">{{ firstLine(d.excerpt) }}</span>
-        <span class="box-meta">{{ d.word_count || 0 }} 字 · 线上版还没变<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
-        <span class="box-acts" @click.stop>
-          <button type="button" class="danger" @click="discardDocDraft(d)">丢弃修改稿</button>
+      <div v-for="d in shownDocDrafts" :key="'d' + d.doc_id" class="box-item" :class="{ picked: picked.has('d' + d.doc_id) }"
+           role="button" tabindex="0" @click="onItem('d' + d.doc_id, () => openDocDraft(d))" @keyup.enter="onItem('d' + d.doc_id, () => openDocDraft(d))">
+        <input v-if="batch" type="checkbox" class="box-check" :checked="picked.has('d' + d.doc_id)"
+          :aria-label="'勾选：' + (d.title || '未命名')" @click.stop="togglePick('d' + d.doc_id)" />
+        <span class="box-main">
+          <span class="box-tag alt">修改稿 · 未发布</span>
+          <b class="box-name">{{ d.title || '未命名' }}</b>
+          <span v-if="firstLine(d.excerpt)" class="box-excerpt">{{ firstLine(d.excerpt) }}</span>
+          <span class="box-meta">{{ d.word_count || 0 }} 字 · 线上版还没变<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
+        </span>
+        <span v-if="!batch" class="box-acts" @click.stop>
+          <button type="button" class="danger" :disabled="!!busyId" @click="discardDocDraft(d)">丢弃修改稿</button>
         </span>
       </div>
     </template>
+    <div v-if="batch" class="box-bar">
+      <span class="box-bar-count">已勾 {{ picked.size }} 篇</span>
+      <button type="button" @click="pickAllSeen">全选看到的</button>
+      <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchRemove">批量删除/丢弃</button>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
 import { aiTaskTitle, registerAiTask } from '@/utils/webPipeline.js'
+import { humanError } from '@/utils/humanError.js'
 
 const router = useRouter()
 const drafts = ref([])
 const docDrafts = ref([])
 const loading = ref(true)
+const loadError = ref(false)
+const busy = ref(false)
+const busyId = ref(null)
+const batch = ref(false)
+const picked = ref(new Set())
+const q = ref('')
+const shownDrafts = computed(() => q.value
+  ? drafts.value.filter(d => (d.title || '未命名草稿').includes(q.value)) : drafts.value)
+const shownDocDrafts = computed(() => q.value
+  ? docDrafts.value.filter(d => (d.title || '未命名').includes(q.value)) : docDrafts.value)
 
 const firstLine = (s) => {
   for (const line of String(s || '').split('\n')) {
@@ -60,23 +91,30 @@ const firstLine = (s) => {
   }
   return ''
 }
-const fmt = (s) => String(s || '').slice(0, 16)
+const fmt = (s) => {
+  const str = String(s || '')
+  return str.length >= 16
+    ? (str.slice(0, 4) === String(new Date().getFullYear()) ? str.slice(5, 16) : str.slice(0, 16))
+    : str
+}
 const openDraft = (d) => router.push('/zhiyu/edit?draft=' + d.id)
 const openDocDraft = (d) => router.push('/zhiyu/edit/' + d.doc_id)
+function onItem(key, open) { if (batch.value) togglePick(key); else open() }
 
-async function load() {
-  loading.value = true
+async function load(reset = false) {
+  if (reset) { loading.value = true; loadError.value = false }
   try {
     const r = await api.get('/drafts')
     drafts.value = r.data.drafts || []
     docDrafts.value = r.data.doc_drafts || []
-  } catch (e) { toast.error(e?.response?.data?.error || '草稿箱加载失败') }
+    loadError.value = false
+  } catch (e) { loadError.value = true }
   loading.value = false
 }
 // AI 流水线：从草稿出题/生成闪卡，明确点才建任务，产物待确认进任务中心
 const pipelineBusy = ref('')
 async function startPipeline(d, target) {
-  if (pipelineBusy.value) return
+  if (pipelineBusy.value || busyId.value) return
   pipelineBusy.value = d.id + ':' + target
   try {
     const payload = { kind: 'pipeline', target, draft_id: d.id }
@@ -93,16 +131,21 @@ async function startPipeline(d, target) {
     toast.success('已开始，去任务中心看进度')
     router.push('/zhiyu/tasks')
   } catch (e) {
-    toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || '没建起来，稍后再试')
+    toast.error(humanError(e, '没建起来，稍后再试'))
   }
   pipelineBusy.value = ''
 }
 async function publish(d) {
+  if (busyId.value) return
+  busyId.value = 'n' + d.id
   try {
     const r = await api.post(`/drafts/${d.id}/publish`, {})
     toast.success('已完成，进书房了')
     router.push('/zhiyu/edit/' + r.data.id)
-  } catch (e) { toast.error(e?.response?.data?.error || '完成失败') }
+  } catch (e) {
+    toast.error(humanError(e, '完成没成功，可以重试'))
+    busyId.value = null
+  }
 }
 async function confirmBox(msg, title, ok) {
   try {
@@ -111,41 +154,125 @@ async function confirmBox(msg, title, ok) {
   } catch { return false }
 }
 async function removeDraft(d) {
+  if (busyId.value) return
   if (!await confirmBox(`删除草稿「${d.title || '未命名草稿'}」？删了找不回来。`, '删除草稿', '删除')) return
-  try { await api.delete(`/drafts/${d.id}`); drafts.value = drafts.value.filter(x => x.id !== d.id); toast.success('草稿已删除') }
-  catch (e) { toast.error(e?.response?.data?.error || '删除失败') }
+  busyId.value = 'n' + d.id
+  try {
+    await api.delete(`/drafts/${d.id}`)
+    drafts.value = drafts.value.filter(x => x.id !== d.id)
+    toast.success('草稿已删除')
+  } catch (e) { toast.error(humanError(e, '删除没成功，可以重试')); load() }
+  busyId.value = null
 }
 async function discardDocDraft(d) {
+  if (busyId.value) return
   if (!await confirmBox(`丢弃「${d.title || '未命名'}」的修改稿？线上版保持原样。`, '丢弃修改稿', '丢弃')) return
-  try { await api.delete(`/docs/${d.doc_id}/draft`); docDrafts.value = docDrafts.value.filter(x => x.doc_id !== d.doc_id); toast.success('修改稿已丢弃') }
-  catch (e) { toast.error(e?.response?.data?.error || '丢弃失败') }
+  busyId.value = 'd' + d.doc_id
+  try {
+    await api.delete(`/docs/${d.doc_id}/draft`)
+    docDrafts.value = docDrafts.value.filter(x => x.doc_id !== d.doc_id)
+    toast.success('修改稿已丢弃')
+  } catch (e) { toast.error(humanError(e, '丢弃没成功，可以重试')); load() }
+  busyId.value = null
 }
 async function clearAll() {
-  if (!await confirmBox(`清空全部 ${drafts.value.length} 篇新建草稿？删了找不回来。`, '清空草稿箱', '清空')) return
-  try { await api.delete('/drafts'); drafts.value = []; toast.success('已清空') }
-  catch (e) { toast.error(e?.response?.data?.error || '清空失败') }
+  if (busy.value) return
+  const keep = docDrafts.value.length
+  if (!await confirmBox(
+    `清空全部 ${drafts.value.length} 篇新建草稿？删了找不回来。` +
+    (keep ? ` ${keep} 篇修改稿不受影响。` : ''), '清空草稿箱', '清空')) return
+  busy.value = true
+  try {
+    await api.delete('/drafts')
+    drafts.value = []
+    toast.success('新建草稿已清空')
+  } catch (e) { toast.error(humanError(e, '清空没成功，可以重试')); load() }
+  busy.value = false
 }
-onMounted(load)
+function toggleBatch() { batch.value = !batch.value; picked.value = new Set() }
+function togglePick(key) {
+  const s = new Set(picked.value)
+  s.has(key) ? s.delete(key) : s.add(key)
+  picked.value = s
+}
+function pickAllSeen() {
+  picked.value = new Set([
+    ...shownDrafts.value.map(d => 'n' + d.id),
+    ...shownDocDrafts.value.map(d => 'd' + d.doc_id),
+  ])
+}
+// 批量：新建草稿删除 + 修改稿丢弃混勾，逐篇走单篇接口；
+// 部分失败只留没成的勾着，可只重试没成的。正式笔记/线上版不动。
+async function batchRemove() {
+  const keys = [...picked.value]
+  if (!keys.length || busy.value) return
+  const nNew = keys.filter(k => k[0] === 'n').length
+  const nDoc = keys.length - nNew
+  const parts = []
+  if (nNew) parts.push(`${nNew} 篇新建草稿删掉`)
+  if (nDoc) parts.push(`${nDoc} 篇修改稿丢弃（线上版保持原样）`)
+  if (!await confirmBox(`${parts.join('，')}？没勾的不会动。`, '批量整理草稿', '就这样')) return
+  busy.value = true
+  const failed = []
+  for (const key of keys) {
+    try {
+      if (key[0] === 'n') {
+        await api.delete('/drafts/' + key.slice(1))
+        drafts.value = drafts.value.filter(x => 'n' + x.id !== key)
+      } else {
+        await api.delete(`/docs/${key.slice(1)}/draft`)
+        docDrafts.value = docDrafts.value.filter(x => 'd' + x.doc_id !== key)
+      }
+    } catch (e) { failed.push(key) }
+  }
+  busy.value = false
+  if (failed.length) {
+    picked.value = new Set(failed)
+    toast.error(`${keys.length - failed.length} 篇成了，${failed.length} 篇没成，已勾好可以只重试没成的`)
+  } else {
+    toast.success(`已处理 ${keys.length} 篇草稿`)
+    toggleBatch()
+  }
+}
+const onVis = () => { if (!document.hidden && !batch.value && !busy.value) load() }
+onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis) })
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
 </script>
 
 <style scoped>
-.box-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
-.box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
+.box-page { padding: var(--page-pad-top) 32px 96px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.box-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: var(--sp-3); }
 .box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; }
-.box-count { font-size: var(--fs-sm); color: var(--text2); }
-.box-clear { border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
+.box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
+.box-count { font-size: var(--fs-sm); color: var(--text2); margin-right: auto; }
+.box-act, .box-clear { border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
+.box-act { color: var(--text1); }
+.box-act:disabled, .box-clear:disabled { opacity: .5; cursor: default; }
+.box-search { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text1); padding: 8px 16px; font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
 .box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
-.box-item { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 11px var(--sp-1); border-bottom: 1px solid var(--border); cursor: pointer; box-sizing: border-box; }
-.box-item:hover { background: rgba(154, 106, 53, .04); }
+.box-item { display: flex; align-items: flex-start; gap: 10px; padding: 11px var(--sp-1); border-bottom: 1px solid var(--border); cursor: pointer; box-sizing: border-box; }
+.box-item:hover { background: color-mix(in srgb, var(--brand-1) 4%, transparent); }
+.box-item.picked { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.box-check { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--brand-1); flex: none; }
+.box-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .box-tag { align-self: flex-start; font-size: 10.5px; font-weight: 700; color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 11%, transparent); border-radius: 999px; padding: 3px 9px; }
 .box-tag.alt { color: #b26a1b; background: rgba(178, 106, 27, .12); }
-.box-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; color: var(--text1); padding-right: 150px; }
-.box-excerpt { font-size: var(--fs-md); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 150px; }
+.box-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; color: var(--text1); overflow-wrap: anywhere; }
+.box-excerpt { font-size: var(--fs-md); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .box-meta { font-size: var(--fs-xs); color: var(--text2); display: flex; }
 .box-date { margin-left: auto; }
-.box-acts { position: absolute; top: 10px; right: 4px; display: flex; gap: 6px; }
+.box-acts { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
 .box-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: var(--fs-sm); }
 .box-acts button.danger { color: #cf3a3a; }
-@media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-name, .box-excerpt { padding-right: 0; } .box-acts { position: static; margin-top: 4px; } }
+.box-acts button:disabled { opacity: .5; cursor: default; }
+.box-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--bg-soft, var(--bg)); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); box-sizing: border-box; }
+.box-bar-count { font-size: var(--fs-sm); color: var(--text1); font-weight: 700; }
+.box-bar button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
+.box-bar button.danger { color: #cf3a3a; }
+.box-bar button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 900px) {
+  .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+  .box-item { flex-wrap: wrap; }
+  .box-acts { width: 100%; justify-content: flex-start; margin-top: 2px; }
+}
 </style>

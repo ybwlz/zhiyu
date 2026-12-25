@@ -77,7 +77,7 @@
               <div v-if="bellOpen" class="bell-panel">
                 <div class="bell-head">
                   <span class="bell-title">消息通知</span>
-                  <button class="bell-readall" @click="readAll">全部已读</button>
+                  <button v-if="unread > 0" class="bell-readall" @click="readAll">全部已读</button>
                 </div>
                 <div v-if="notiError" class="bell-empty">{{ notiError }} <button class="bell-retry" @click="loadNoti">重试</button></div>
                 <div v-else-if="notifications.length === 0" class="bell-empty">暂无消息</div>
@@ -95,6 +95,7 @@
                   <div v-if="n.type === 'digest' && expandedDigest === n.id" class="bell-digest">{{ n.extra }}</div>
                   <div v-if="(n.type === 'admin_notice' || n.type === 'admin_coins' || n.type === 'redeem') && expandedDigest === n.id" class="bell-digest">{{ notiDetail(n) }}</div>
                 </div>
+                <button type="button" class="bell-all" @click="bellOpen = false; router.push('/zhiyu/notifications')">查看全部 · 分类整理</button>
               </div>
             </Transition>
           </div>
@@ -587,6 +588,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   border: none; background: none;
   color: var(--brand-1); font-size: var(--fs-sm); cursor: pointer;
 }
+.bell-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: 700; font-size: var(--fs-sm); padding: 10px 0; cursor: pointer; }
 .bell-empty { padding: 30px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); }
 .bell-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-family: inherit; }
 .bell-item {

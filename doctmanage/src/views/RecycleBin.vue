@@ -1,47 +1,96 @@
-<!-- 回收站（网站版对齐 App，2026-12-12）：删笔记先软删保留 30 天，
-     这里能恢复、彻底删、清空。彻底删才真没了。 -->
+<!-- 回收站（网站版对齐 App，2026-12-12；走查第四组 2026-12-26 补：
+     加载失败不装空、防连点、批量恢复/彻底删、搜索、报错说人话、回前台刷新） -->
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()">←</button>
+      <button class="box-back" type="button" aria-label="返回" @click="$router.back()">←</button>
       <h1 class="box-title">回收站</h1>
       <span class="box-count">{{ items.length }} 篇 · 保留 30 天</span>
-      <button v-if="items.length" class="box-clear" type="button" @click="clearAll">清空</button>
+      <button v-if="items.length" class="box-act" type="button" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
+      <button v-if="items.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">清空</button>
     </div>
+    <input v-if="items.length > 5" v-model.trim="q" class="box-search" type="search"
+      placeholder="按标题找" aria-label="按标题找回收站里的笔记" />
     <div v-if="loading" class="box-tip">加载中…</div>
+    <EmptyState v-else-if="loadError" icon="trash" title="回收站没加载出来"
+      text="不是空的，是这次没拉到，里面的笔记还在" cta-text="重新加载" @cta="load(true)" />
     <EmptyState v-else-if="!items.length" icon="trash" title="回收站是空的"
-      text="删掉的笔记会先放这里 30 天，期间能恢复" />
-    <div v-for="d in items" :key="d.id" class="box-item">
-      <b class="box-name">{{ d.title || '未命名' }}</b>
-      <span class="box-meta">删除于 {{ fmt(d.deleted_at) }} · 还剩 {{ d.days_left }} 天自动彻底删除</span>
-      <span class="box-acts">
-        <button type="button" @click="restore(d)">恢复</button>
-        <button type="button" class="danger" @click="purge(d)">彻底删除</button>
-      </span>
+      text="删掉的笔记会先放这里 30 天，期间能恢复" cta-text="回书房" @cta="$router.push('/zhiyu/docs')" />
+    <p v-else-if="!shown.length" class="box-tip">没找到「{{ q }}」，换个词试试</p>
+    <template v-else>
+      <div v-for="d in shown" :key="d.id" class="box-item" :class="{ picked: picked.has(d.id) }"
+        @click="batch && togglePick(d)">
+        <input v-if="batch" type="checkbox" class="box-check" :checked="picked.has(d.id)"
+          :aria-label="'勾选：' + (d.title || '未命名')" @click.stop="togglePick(d)" />
+        <span class="box-main">
+          <b class="box-name">{{ d.title || '未命名' }}</b>
+          <span class="box-meta">删除于 {{ fmt(d.deleted_at) }} · {{ leftText(d.days_left) }}</span>
+        </span>
+        <span v-if="!batch" class="box-acts">
+          <button type="button" :disabled="!!busyId || busy" @click="restore(d)">{{ busyId === d.id ? '处理中…' : '恢复' }}</button>
+          <button type="button" class="danger" :disabled="!!busyId || busy" @click="purge(d)">彻底删除</button>
+        </span>
+      </div>
+    </template>
+    <div v-if="batch" class="box-bar">
+      <span class="box-bar-count">已勾 {{ picked.size }} 篇</span>
+      <button type="button" @click="pickAllSeen">全选看到的</button>
+      <button type="button" :disabled="!picked.size || busy" @click="batchRestore">批量恢复</button>
+      <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchPurge">批量彻底删</button>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
+import { humanError } from '@/utils/humanError.js'
 
 const items = ref([])
 const loading = ref(true)
-const fmt = (s) => String(s || '').slice(0, 16)
+const loadError = ref(false)
+const busy = ref(false)
+const busyId = ref(null)
+const batch = ref(false)
+const picked = ref(new Set())
+const q = ref('')
+const shown = computed(() => q.value
+  ? items.value.filter(d => (d.title || '未命名').includes(q.value)) : items.value)
+const fmt = (s) => {
+  const str = String(s || '')
+  return str.length >= 16
+    ? (str.slice(0, 4) === String(new Date().getFullYear()) ? str.slice(5, 16) : str.slice(0, 16))
+    : str
+}
+const leftText = (d) => {
+  const n = Number(d)
+  if (!Number.isFinite(n)) return '30 天后自动彻底删除'
+  if (n <= 0) return '今天就会自动彻底删除，想留赶紧恢复'
+  if (n === 1) return '还剩 1 天自动彻底删除'
+  return `还剩 ${n} 天自动彻底删除`
+}
 
-async function load() {
-  loading.value = true
-  try { const r = await api.get('/recycle-bin'); items.value = r.data.items || [] }
-  catch (e) { toast.error(e?.response?.data?.error || '回收站加载失败') }
+async function load(reset = false) {
+  if (reset) { loading.value = true; loadError.value = false }
+  try {
+    const r = await api.get('/recycle-bin')
+    items.value = r.data.items || []
+    loadError.value = false
+  } catch (e) { loadError.value = true }
   loading.value = false
 }
 async function restore(d) {
-  try { await api.post(`/recycle-bin/${d.id}/restore`); items.value = items.value.filter(x => x.id !== d.id); toast.success('已恢复到书房') }
-  catch (e) { toast.error(e?.response?.data?.error || '恢复失败') }
+  if (busyId.value || busy.value) return
+  busyId.value = d.id
+  try {
+    await api.post(`/recycle-bin/${d.id}/restore`)
+    items.value = items.value.filter(x => x.id !== d.id)
+    toast.success('已恢复到书房')
+  } catch (e) { toast.error(humanError(e, '恢复没成功，可以重试')); load() }
+  busyId.value = null
 }
 async function confirmBox(msg, title, ok) {
   try {
@@ -50,31 +99,90 @@ async function confirmBox(msg, title, ok) {
   } catch { return false }
 }
 async function purge(d) {
+  if (busyId.value || busy.value) return
   if (!await confirmBox(`彻底删除「${d.title || '未命名'}」？这回真找不回来了。`, '彻底删除', '彻底删除')) return
-  try { await api.delete(`/recycle-bin/${d.id}`); items.value = items.value.filter(x => x.id !== d.id); toast.success('已彻底删除') }
-  catch (e) { toast.error(e?.response?.data?.error || '删除失败') }
+  busyId.value = d.id
+  try {
+    await api.delete(`/recycle-bin/${d.id}`)
+    items.value = items.value.filter(x => x.id !== d.id)
+    toast.success('已彻底删除')
+  } catch (e) { toast.error(humanError(e, '删除没成功，可以重试')); load() }
+  busyId.value = null
 }
 async function clearAll() {
+  if (busy.value) return
   if (!await confirmBox(`清空回收站里全部 ${items.value.length} 篇？全部彻底删除，找不回来。`, '清空回收站', '清空')) return
-  try { await api.delete('/recycle-bin'); items.value = []; toast.success('回收站已清空') }
-  catch (e) { toast.error(e?.response?.data?.error || '清空失败') }
+  busy.value = true
+  try {
+    await api.delete('/recycle-bin')
+    items.value = []
+    toast.success('回收站已清空')
+  } catch (e) { toast.error(humanError(e, '清空没成功，可以重试')); load() }
+  busy.value = false
 }
-onMounted(load)
+function toggleBatch() { batch.value = !batch.value; picked.value = new Set() }
+function togglePick(d) {
+  const s = new Set(picked.value)
+  s.has(d.id) ? s.delete(d.id) : s.add(d.id)
+  picked.value = s
+}
+function pickAllSeen() { picked.value = new Set(shown.value.map(x => x.id)) }
+// 批量逐篇走单篇接口；部分失败只留没成的勾着，可只重试没成的
+async function runBatch(kind) {
+  const ids = [...picked.value]
+  if (!ids.length || busy.value) return
+  if (kind === 'purge' &&
+      !await confirmBox(`彻底删除勾选的 ${ids.length} 篇？没勾的不会动，删了找不回来。`, '批量彻底删', '彻底删除')) return
+  busy.value = true
+  const failed = []
+  for (const id of ids) {
+    try {
+      if (kind === 'restore') await api.post(`/recycle-bin/${id}/restore`)
+      else await api.delete(`/recycle-bin/${id}`)
+      items.value = items.value.filter(x => x.id !== id)
+    } catch (e) { failed.push(id) }
+  }
+  busy.value = false
+  if (failed.length) {
+    picked.value = new Set(failed)
+    toast.error(`${ids.length - failed.length} 篇成了，${failed.length} 篇没成，已勾好可以只重试没成的`)
+  } else {
+    toast.success(kind === 'restore' ? `已恢复 ${ids.length} 篇到书房` : `已彻底删除 ${ids.length} 篇`)
+    toggleBatch()
+  }
+}
+const batchRestore = () => runBatch('restore')
+const batchPurge = () => runBatch('purge')
+const onVis = () => { if (!document.hidden && !batch.value && !busy.value) load() }
+onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis) })
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
 </script>
 
 <style scoped>
-.box-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
-.box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
+.box-page { padding: var(--page-pad-top) 32px 96px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.box-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: var(--sp-3); }
 .box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; }
-.box-count { font-size: var(--fs-sm); color: var(--text2); }
-.box-clear { border: 1px solid var(--border); background: transparent; color: #cf3a3a; border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
+.box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
+.box-count { font-size: var(--fs-sm); color: var(--text2); margin-right: auto; }
+.box-act, .box-clear { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
+.box-clear { color: #cf3a3a; }
+.box-act:disabled, .box-clear:disabled { opacity: .5; cursor: default; }
+.box-search { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text1); padding: 8px 16px; font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
 .box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
-.box-item { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 11px var(--sp-1); border-bottom: 1px solid var(--border); box-sizing: border-box; }
-.box-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; color: var(--text1); padding-right: 190px; }
+.box-item { display: flex; align-items: center; gap: 10px; padding: 11px var(--sp-1); border-bottom: 1px solid var(--border); box-sizing: border-box; }
+.box-item.picked { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.box-check { width: 18px; height: 18px; accent-color: var(--brand-1); flex: none; }
+.box-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.box-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; color: var(--text1); overflow-wrap: anywhere; }
 .box-meta { font-size: var(--fs-xs); color: var(--text2); }
-.box-acts { position: absolute; top: 10px; right: 4px; display: flex; gap: 6px; }
+.box-acts { display: flex; gap: 6px; flex: none; }
 .box-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: var(--fs-sm); }
 .box-acts button.danger { color: #cf3a3a; }
-@media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-name { padding-right: 0; } .box-acts { position: static; margin-top: 4px; } }
+.box-acts button:disabled { opacity: .5; cursor: default; }
+.box-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--bg-soft, var(--bg)); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); box-sizing: border-box; }
+.box-bar-count { font-size: var(--fs-sm); color: var(--text1); font-weight: 700; }
+.box-bar button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
+.box-bar button.danger { color: #cf3a3a; }
+.box-bar button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-item { flex-wrap: wrap; } .box-acts { margin-left: auto; } }
 </style>

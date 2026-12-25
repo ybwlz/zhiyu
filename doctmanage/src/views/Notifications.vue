@@ -1,0 +1,243 @@
+<!-- 通知中心（网页走查第四组 2026-12-26）：以前只有小面板、只看最近 30 条、
+     没分类没批量，点赞收藏把要回的评论埋了只能全部已读。整页按类筛、
+     勾选批量已读/删除、查看更多翻到底；面板只留速览+「查看全部」。 -->
+<template>
+  <div class="nt-page">
+    <div class="nt-head">
+      <button class="nt-back" type="button" aria-label="返回" @click="$router.back()">←</button>
+      <h1 class="nt-title">通知中心</h1>
+      <span v-if="unread > 0" class="nt-unread">{{ unread }} 条未读</span>
+      <button v-if="unread > 0" class="nt-act" type="button" :disabled="busy" @click="readAll">全部已读</button>
+      <button v-if="items.length" class="nt-act" type="button" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
+    </div>
+    <div class="nt-cats" role="tablist" aria-label="通知分类">
+      <button v-for="c in CATS" :key="c.key" type="button" role="tab"
+        :aria-selected="cat === c.key" :class="{ on: cat === c.key }" @click="pickCat(c.key)">{{ c.label }}</button>
+    </div>
+    <div v-if="loading" class="nt-tip">加载中…</div>
+    <EmptyState v-else-if="loadError" icon="bell" title="通知没加载出来"
+      text="不是没有通知，是这次没拉到" cta-text="重新加载" @cta="load(true)" />
+    <EmptyState v-else-if="!items.length" icon="bell"
+      :title="cat === 'all' ? '暂无通知' : '这一类暂无通知'"
+      text="点赞、评论、合集更新这些会出现在这里" />
+    <template v-else>
+      <div v-for="n in items" :key="n.id" class="nt-item" :class="{ unread: !n.is_read, picked: picked.has(n.id) }"
+        role="button" tabindex="0" @click="onItem(n)" @keyup.enter="onItem(n)">
+        <input v-if="batch" type="checkbox" class="nt-check" :checked="picked.has(n.id)"
+          :aria-label="'勾选：' + notiText(n)" @click.stop="togglePick(n)" />
+        <span class="nt-icon"><AppIcon :name="notiIcon(n.type)" /></span>
+        <span class="nt-main">
+          <span class="nt-text">{{ notiText(n) }}</span>
+          <span v-if="expanded === n.id && notiDetail(n)" class="nt-detail">{{ notiDetail(n) }}</span>
+        </span>
+        <span v-if="!n.is_read" class="nt-dot" aria-label="未读"></span>
+        <span class="nt-time">{{ notiTime(n.created_at) }}</span>
+        <button v-if="!batch" type="button" class="nt-del" aria-label="删除这条通知"
+          :disabled="busyId === n.id" @click.stop="delOne(n)">✕</button>
+      </div>
+      <div v-if="moreError" class="nt-more-err">{{ moreError }}
+        <button type="button" @click="loadMore">重试</button></div>
+      <button v-else-if="hasMore" type="button" class="nt-more" :disabled="loadingMore" @click="loadMore">
+        {{ loadingMore ? '加载中…' : '查看更多' }}</button>
+      <p v-else class="nt-end">就这些了</p>
+    </template>
+    <div v-if="batch" class="nt-bar">
+      <span class="nt-bar-count">已勾 {{ picked.size }} 条</span>
+      <button type="button" @click="pickAllSeen">全选看到的</button>
+      <button type="button" :disabled="!picked.size || busy" @click="markSelectedRead">标为已读</button>
+      <button type="button" class="danger" :disabled="!picked.size || busy" @click="deleteSelected">删除</button>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
+import toast from '@/utils/toast.js'
+import api from '@/utils/api.js'
+import EmptyState from '@/components/EmptyState.vue'
+import AppIcon from '@/design/AppIcon.vue'
+import { notiText, notiDetail, notiIcon, notiTime } from '@/utils/notiText.js'
+import { humanError } from '@/utils/humanError.js'
+
+const router = useRouter()
+const CATS = [
+  { key: 'all', label: '全部', types: '' },
+  { key: 'like', label: '点赞收藏', types: 'like,favorite' },
+  { key: 'comment', label: '评论回复', types: 'comment,reply' },
+  { key: 'friend', label: '关注好友', types: 'friend_request,follow' },
+  { key: 'message', label: '私信', types: 'message' },
+  { key: 'updates', label: '更新动态', types: 'series_update,doc_update,doc_cited,digest' },
+  { key: 'system', label: '系统', types: 'admin_notice,admin_coins,redeem' },
+]
+const PAGE = 30
+const cat = ref('all')
+const items = ref([])
+const unread = ref(0)
+const hasMore = ref(false)
+const loading = ref(true)
+const loadingMore = ref(false)
+const loadError = ref(false)
+const moreError = ref('')
+const busy = ref(false)
+const busyId = ref(null)
+const expanded = ref(null)
+const batch = ref(false)
+const picked = ref(new Set())
+
+async function fetchPage(offset) {
+  const types = CATS.find(c => c.key === cat.value)?.types || ''
+  const q = `?limit=${PAGE}&offset=${offset}` + (types ? `&types=${types}` : '')
+  const r = await api.get('/notifications' + q)
+  return r.data
+}
+async function load(reset = false) {
+  if (reset) { loading.value = true; loadError.value = false }
+  try {
+    const d = await fetchPage(0)
+    items.value = d.list || []
+    unread.value = d.unread || 0
+    hasMore.value = !!d.has_more
+    loadError.value = false
+    moreError.value = ''
+  } catch (e) { loadError.value = true }
+  loading.value = false
+}
+async function loadMore() {
+  if (loadingMore.value) return
+  loadingMore.value = true
+  moreError.value = ''
+  try {
+    const d = await fetchPage(items.value.length)
+    const seen = new Set(items.value.map(x => x.id))
+    items.value = items.value.concat((d.list || []).filter(x => !seen.has(x.id)))
+    unread.value = d.unread || 0
+    hasMore.value = !!d.has_more
+  } catch (e) { moreError.value = '更多通知没加载出来，可以重试。' }
+  loadingMore.value = false
+}
+function pickCat(key) {
+  if (cat.value === key) return
+  cat.value = key
+  picked.value = new Set()
+  load(true)
+}
+async function readAll() {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await api.post('/notifications/read')
+    items.value.forEach(n => (n.is_read = 1))
+    unread.value = 0
+    toast.success('全部标为已读了')
+  } catch (e) { toast.error(humanError(e, '全部已读没成功，通知还在，可以重试')) }
+  busy.value = false
+}
+async function delOne(n) {
+  if (busyId.value) return
+  busyId.value = n.id
+  try {
+    await api.delete('/notifications/' + n.id)
+    items.value = items.value.filter(x => x.id !== n.id)
+    if (!n.is_read) unread.value = Math.max(0, unread.value - 1)
+  } catch (e) { toast.error(humanError(e, '这条通知没删掉，可以重试')) }
+  busyId.value = null
+}
+function toggleBatch() { batch.value = !batch.value; picked.value = new Set() }
+function togglePick(n) {
+  const s = new Set(picked.value)
+  s.has(n.id) ? s.delete(n.id) : s.add(n.id)
+  picked.value = s
+}
+function pickAllSeen() { picked.value = new Set(items.value.map(x => x.id)) }
+async function markSelectedRead() {
+  const ids = [...picked.value]
+  if (!ids.length || busy.value) return
+  busy.value = true
+  try {
+    await api.post('/notifications/read', { ids })
+    let dec = 0
+    items.value.forEach(n => { if (picked.value.has(n.id) && !n.is_read) { n.is_read = 1; dec++ } })
+    unread.value = Math.max(0, unread.value - dec)
+    toast.success(`已把 ${ids.length} 条标为已读，没勾的没动`)
+    toggleBatch()
+  } catch (e) { toast.error(humanError(e, '标已读没成功，可以重试')) }
+  busy.value = false
+}
+async function deleteSelected() {
+  const ids = [...picked.value]
+  if (!ids.length || busy.value) return
+  try {
+    await ElMessageBox.confirm(`删除勾选的 ${ids.length} 条通知？没勾的不会动。`, '删除通知',
+      { confirmButtonText: '删除', cancelButtonText: '再想想', type: 'warning' })
+  } catch { return }
+  busy.value = true
+  try {
+    const r = await api.post('/notifications/delete', { ids })
+    const gone = new Set(ids)
+    unread.value = Math.max(0, unread.value - items.value.filter(n => gone.has(n.id) && !n.is_read).length)
+    items.value = items.value.filter(n => !gone.has(n.id))
+    toast.success(`已删除 ${r.data.deleted ?? ids.length} 条通知`)
+    toggleBatch()
+    if (!items.value.length && hasMore.value) load(true)
+  } catch (e) { toast.error(humanError(e, '删除没成功，通知还在，可以重试')) }
+  busy.value = false
+}
+async function onItem(n) {
+  if (batch.value) { togglePick(n); return }
+  if (!n.is_read) {
+    try { await api.post('/notifications/read', { id: n.id }); n.is_read = 1; unread.value = Math.max(0, unread.value - 1) } catch (e) { /* 不挡跳转 */ }
+  }
+  if (['digest', 'admin_notice', 'admin_coins', 'redeem'].includes(n.type)) {
+    expanded.value = expanded.value === n.id ? null : n.id
+    return
+  }
+  if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
+  if (n.doc_id) router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type)
+  else if (n.type === 'friend_request') router.push('/zhiyu/friends')
+  else if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
+}
+const onVis = () => { if (!document.hidden && !batch.value) load() }
+onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis) })
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
+</script>
+
+<style scoped>
+.nt-page { padding: var(--page-pad-top) 32px 96px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.nt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nt-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
+.nt-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
+.nt-unread { font-size: var(--fs-sm); color: var(--brand-1); font-weight: 700; }
+.nt-act { margin-left: auto; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
+.nt-act + .nt-act { margin-left: 0; }
+.nt-act:disabled { opacity: .5; cursor: default; }
+.nt-cats { display: flex; gap: 8px; overflow-x: auto; padding: 14px 0 6px; scrollbar-width: none; }
+.nt-cats::-webkit-scrollbar { display: none; }
+.nt-cats button { flex: none; border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
+.nt-cats button.on { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: 700; }
+.nt-tip { text-align: center; padding: 44px 0; color: var(--text2); }
+.nt-item { display: flex; align-items: flex-start; gap: 10px; padding: 13px var(--sp-1); border-bottom: 1px solid var(--border); cursor: pointer; box-sizing: border-box; }
+.nt-item:hover { background: color-mix(in srgb, var(--brand-1) 4%, transparent); }
+.nt-item.picked { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
+.nt-check { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--brand-1); flex: none; }
+.nt-icon { color: var(--brand-1); flex: none; margin-top: 1px; }
+.nt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.nt-text { font-size: var(--fs-md); color: var(--text1); line-height: 1.55; overflow-wrap: anywhere; }
+.nt-item.unread .nt-text { font-weight: 700; }
+.nt-detail { font-size: var(--fs-sm); color: var(--text2); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-1); flex: none; margin-top: 8px; }
+.nt-time { font-size: var(--fs-xs); color: var(--text2); flex: none; margin-top: 3px; }
+.nt-del { border: none; background: transparent; color: var(--text2); cursor: pointer; padding: 2px 6px; flex: none; }
+.nt-del:hover { color: #cf3a3a; }
+.nt-more { display: block; margin: 18px auto 0; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 28px; cursor: pointer; font-size: var(--fs-sm); }
+.nt-more-err { text-align: center; padding: 18px 0; color: var(--text2); font-size: var(--fs-sm); }
+.nt-more-err button { border: none; background: transparent; color: var(--brand-1); cursor: pointer; font-weight: 700; }
+.nt-end { text-align: center; color: var(--text2); font-size: var(--fs-sm); padding: 18px 0 0; }
+.nt-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--bg-soft, var(--bg)); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); box-sizing: border-box; }
+.nt-bar-count { font-size: var(--fs-sm); color: var(--text1); font-weight: 700; }
+.nt-bar button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
+.nt-bar button.danger { color: #cf3a3a; }
+.nt-bar button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 900px) { .nt-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .nt-time { display: none; } }
+</style>

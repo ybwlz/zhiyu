@@ -72,7 +72,9 @@
           <span class="mh-panel-text">{{ notiText(n) }}</span>
           <span class="mh-panel-time">{{ notiTime(n.created_at) }}</span>
           <span v-if="expandedNoti === n.id && notiDetail(n)" class="mh-panel-detail">{{ notiDetail(n) }}</span>
+          <button type="button" class="mh-noti-del" aria-label="删除这条通知" @click.stop="delNoti(n)">✕</button>
         </div>
+        <button type="button" class="mh-noti-all" @click="bellOpen = false; router.push('/zhiyu/notifications')">查看全部 · 分类整理</button>
       </div>
     </Transition>
 
@@ -171,6 +173,11 @@ async function readAll() {
 }
 
 const expandedNoti = ref(null)
+async function delNoti(n) {
+  try { await api.delete('/notifications/' + n.id) } catch (e) { notiError.value = '这条通知没删掉，可以重试。'; return }
+  notifications.value = notifications.value.filter(x => x.id !== n.id)
+  if (!n.is_read) unread.value = Math.max(0, unread.value - 1)
+}
 async function openNoti(n) {
   if (!n.is_read) {
     try { await api.post('/notifications/read', { id: n.id }); n.is_read = 1; unread.value = Math.max(0, unread.value - 1) } catch (e) { /* 标已读失败不挡跳转，下次拉列表会纠正 */ }
@@ -460,4 +467,6 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 
 .mh-fade-enter-active, .mh-fade-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .mh-fade-enter-from, .mh-fade-leave-to { opacity: 0; transform: translateY(-6px); }
+.mh-noti-del { border: none; background: transparent; color: var(--text2); cursor: pointer; padding: 2px 6px; }
+.mh-noti-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: 700; font-size: var(--fs-sm); padding: 12px 0; cursor: pointer; }
 </style>

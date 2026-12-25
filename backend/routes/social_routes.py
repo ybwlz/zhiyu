@@ -14,6 +14,13 @@ bp = Blueprint('social', __name__)
 @bp.route('/api/notifications', methods=['GET'])
 @require_login
 def notifications_list(user=None):
+    # 分页：通知中心查看更多用；面板不传参仍是最近 30 条。
+    # 以前写死 LIMIT 30，第 31 条起永远看不到，全部已读还会把没见过的也清掉。
+    try:
+        limit = min(max(int(request.args.get('limit', 30)), 1), 100)
+        offset = max(int(request.args.get('offset', 0)), 0)
+    except (TypeError, ValueError):
+        return jsonify({'error': '分页参数不对'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -24,6 +31,15 @@ def notifications_list(user=None):
             if hidden:
                 hide_sql = ' AND n.type NOT IN (' + ','.join(['%s'] * len(hidden)) + ')'
                 hide_args = list(hidden)
+            unread_hide_sql, unread_hide_args = hide_sql, list(hide_args)
+            # 分类筛选（通知中心）：types=like,favorite，只认已知类型
+            known = {'like', 'favorite', 'comment', 'reply', 'message',
+                     'friend_request', 'follow', 'series_update', 'doc_update',
+                     'doc_cited', 'digest', 'admin_notice', 'admin_coins', 'redeem'}
+            want = [t for t in (request.args.get('types') or '').split(',') if t in known]
+            if want:
+                hide_sql += ' AND n.type IN (' + ','.join(['%s'] * len(want)) + ')'
+                hide_args += want
             # 通知附带的笔记 public_id/标题（resources 切读：JOIN 过渡形态）
             if use_resources():
                 cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
@@ -32,21 +48,23 @@ def notifications_list(user=None):
                 LEFT JOIN users u ON n.actor_id=u.id
                 LEFT JOIN resources r ON n.doc_id=r.id AND r.deleted_at IS NULL
                 LEFT JOIN docs d ON d.id=r.id
-                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC LIMIT 30", [user['id']] + hide_args)
+                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC, n.id DESC LIMIT %s OFFSET %s", [user['id']] + hide_args + [limit + 1, offset])
             else:
                 cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
                 CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, d.title AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id
                 LEFT JOIN docs d ON n.doc_id=d.id
-                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC LIMIT 30", [user['id']] + hide_args)
+                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC, n.id DESC LIMIT %s OFFSET %s", [user['id']] + hide_args + [limit + 1, offset])
             rows = cur.fetchall()
-            unread_sql = "SELECT COUNT(*) AS c FROM notifications n WHERE n.user_id=%s AND n.is_read=0" + hide_sql
-            cur.execute(unread_sql, [user['id']] + hide_args)
+            has_more = len(rows) > limit
+            rows = rows[:limit]
+            unread_sql = "SELECT COUNT(*) AS c FROM notifications n WHERE n.user_id=%s AND n.is_read=0" + unread_hide_sql
+            cur.execute(unread_sql, [user['id']] + unread_hide_args)
             unread = cur.fetchone()['c']
     finally:
         conn.close()
-    return jsonify({'list': rows, 'unread': unread})
+    return jsonify({'list': rows, 'unread': unread, 'has_more': has_more})
 
 @bp.route('/api/notifications/prefs', methods=['GET', 'PUT'])
 @require_login
@@ -76,12 +94,16 @@ def notification_prefs(user=None):
 @bp.route('/api/notifications/read', methods=['POST'])
 @require_login
 def notifications_read(user=None):
-    """标记全部已读（或指定 id）"""
+    """标记全部已读（或指定 id / ids 一批，只动本人）"""
     data = request.get_json(silent=True) or {}
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if data.get('id'):
+            ids = _clean_ids(data)
+            if ids:
+                ph = ','.join(['%s'] * len(ids))
+                cur.execute(f"UPDATE notifications SET is_read=1 WHERE user_id=%s AND id IN ({ph})", [user['id']] + ids)
+            elif data.get('id'):
                 cur.execute("UPDATE notifications SET is_read=1 WHERE id=%s AND user_id=%s", (data['id'], user['id']))
             else:
                 cur.execute("UPDATE notifications SET is_read=1 WHERE user_id=%s", (user['id'],))
@@ -89,6 +111,41 @@ def notifications_read(user=None):
     finally:
         conn.close()
     return jsonify({'success': True})
+
+def _clean_ids(data):
+    raw = data.get('ids') if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for v in raw[:200]:
+        try:
+            n = int(v)
+        except (TypeError, ValueError):
+            continue
+        if n > 0 and n not in out:
+            out.append(n)
+    return out
+
+
+@bp.route('/api/notifications/delete', methods=['POST'])
+@require_login
+def notifications_delete_batch(user=None):
+    """批量删除通知（ids，只删本人；不存在的跳过，回实际删掉条数）"""
+    data = request.get_json(silent=True) or {}
+    ids = _clean_ids(data)
+    if not ids:
+        return jsonify({'error': '没有要删除的通知'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            ph = ','.join(['%s'] * len(ids))
+            cur.execute(f"DELETE FROM notifications WHERE user_id=%s AND id IN ({ph})", [user['id']] + ids)
+            deleted = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'deleted': deleted})
+
 
 @bp.route('/api/notifications/<int:nid>', methods=['DELETE'])
 @require_login

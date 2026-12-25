@@ -30,6 +30,7 @@ import Contact from "@/views/Contact.vue";
 import Topics from "@/views/Topics.vue";
 import DraftBox from "@/views/DraftBox.vue";
 import RecycleBin from "@/views/RecycleBin.vue";
+import Notifications from "@/views/Notifications.vue";
 import Series from "@/views/Series.vue";
 import Pet from "@/views/Pet.vue";
 import Questions from "@/views/Questions.vue";
@@ -84,6 +85,7 @@ const router = createRouter({
         { path: '/zhiyu/settings/:section', component: Settings },
         { path: '/zhiyu/drafts', component: DraftBox },
         { path: '/zhiyu/recycle-bin', component: RecycleBin },
+        { path: '/zhiyu/notifications', component: Notifications },
         { path: '/zhiyu/series', component: Series },
         { path: '/zhiyu/series/:id', component: Series },
         { path: '/zhiyu/pet', component: Pet },
