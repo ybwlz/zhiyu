@@ -5,7 +5,7 @@
         <h2 class="set-title">{{ sectionTitle }}</h2>
         <p class="set-sub">{{ section ? '' : '管理你的账号、外观与偏好' }}</p>
       </div>
-      <button class="page-back" aria-label="返回" @click="pageBack">← 返回</button>
+      <button class="page-back" aria-label="返回" @click="pageBack">← {{ backLabel }}</button>
     </div>
 
 
@@ -14,7 +14,17 @@
       <div class="set-search">
         <input v-model="setQuery" class="set-search-input" placeholder="搜索设置" />
       </div>
-      <div v-for="grp in filteredGroups" :key="grp.name" class="set-home-group">
+      <template v-if="setQuery.trim()">
+        <button v-for="e in searchResults" :key="e.title" type="button" class="set-entry" @click="goEntry(e)">
+          <span class="set-row-txt">
+            <span class="set-row-title">{{ e.title }}</span>
+            <span class="set-row-sub">{{ e.sub }}</span>
+          </span>
+          <span class="set-chev">›</span>
+        </button>
+        <div v-if="!searchResults.length" class="set-empty">没有找到这个设置，换个词试试（比如字体、密码、通知）</div>
+      </template>
+      <div v-for="grp in (setQuery.trim() ? [] : filteredGroups)" :key="grp.name" class="set-home-group">
         <div class="set-group-name">{{ grp.name }}</div>
         <button v-for="e in grp.entries" :key="e.key" type="button" class="set-entry" @click="goEntry(e)">
           <span class="set-row-txt">
@@ -24,7 +34,6 @@
           <span class="set-chev">›</span>
         </button>
       </div>
-      <div v-if="!filteredGroups.length" class="set-empty">没有找到这个设置，换个词试试</div>
     </template>
 
     <!-- 外观 -->
@@ -62,9 +71,54 @@
           </button>
         </div>
       </div>
+      <div class="set-divider"></div>
+      <h3 class="set-group">阅读排版</h3>
+      <p class="set-note">和阅读页里的排版面板是同一份设置，这里改完，打开任意笔记就按新排版显示。保存在这台设备上。</p>
+      <div class="set-row">
+        <span class="set-row-txt"><span class="set-row-title">字号</span><span class="set-row-sub">正文字大小</span></span>
+        <span class="seg-pick">
+          <button type="button" class="seg-btn" @click="bumpFontSize(-1)">A−</button>
+          <span class="seg-val">{{ typeset.fs }}px</span>
+          <button type="button" class="seg-btn" @click="bumpFontSize(1)">A＋</button>
+        </span>
+      </div>
+      <div class="set-row">
+        <span class="set-row-txt"><span class="set-row-title">行距</span><span class="set-row-sub">每行之间的空隙</span></span>
+        <span class="seg-pick">
+          <button v-for="o in lineHeightOptions" :key="o.v" type="button" class="seg-btn" :class="{ on: typeset.lh === o.v }" @click="setTypeset({ lh: o.v })">{{ o.label }}</button>
+        </span>
+      </div>
+      <div class="set-row">
+        <span class="set-row-txt"><span class="set-row-title">字体</span><span class="set-row-sub">正文用衬线还是无衬线</span></span>
+        <span class="seg-pick">
+          <button type="button" class="seg-btn" :class="{ on: typeset.font === 'serif' }" @click="setTypeset({ font: 'serif' })">衬线</button>
+          <button type="button" class="seg-btn" :class="{ on: typeset.font === 'sans' }" @click="setTypeset({ font: 'sans' })">无衬线</button>
+        </span>
+      </div>
+      <div class="set-row">
+        <span class="set-row-txt"><span class="set-row-title">阅读背景</span><span class="set-row-sub">只影响阅读页正文底色</span></span>
+        <span class="seg-pick">
+          <button v-for="o in readerBgOptions" :key="o.v" type="button" class="seg-btn" :class="{ on: typeset.bg === o.v }" @click="setTypeset({ bg: o.v })">{{ o.label }}</button>
+        </span>
+      </div>
+      <div class="set-row">
+        <span class="set-row-txt"><span class="set-row-title">阅读亮度</span><span class="set-row-sub">阅读页压暗程度</span></span>
+        <span class="seg-pick">
+          <input class="bright-range" type="range" min="60" max="100" step="5" :value="typeset.brightness" aria-label="阅读亮度" @input="setTypeset({ brightness: Number($event.target.value) })" />
+          <span class="seg-val">{{ typeset.brightness }}%</span>
+        </span>
+      </div>
+      <div class="typeset-preview" :class="'pv-' + typeset.bg">
+        <div class="pv-dim" :style="{ background: 'rgba(0,0,0,' + ((100 - typeset.brightness) / 100).toFixed(2) + ')' }"></div>
+        <p :style="previewStyle">知屿把笔记收成一座岛。这一段就是按上面选的字号、行距和字体排的，打开任意一篇笔记，正文也是这个样子。</p>
+      </div>
+      <button type="button" class="set-entry" @click="$router.push('/zhiyu/mall')">
+        <span class="set-row-txt"><span class="set-row-title">去商城看看</span><span class="set-row-sub">更多主题和装扮，用知屿币解锁</span></span>
+        <span class="set-chev">›</span>
+      </button>
     </section>
 
-    <!-- 账号与安全 -->
+    <!-- 账号与安全：主页只放入口，资料/邮箱/密码/ID/注销各自整页 -->
     <section v-if="section === 'account'" class="set-card">
       <h3 class="set-group"><AppIcon name="user" />账号与安全</h3>
       <div class="acct-top">
@@ -74,7 +128,7 @@
         </div>
         <div class="acct-info">
           <div class="acct-name">{{ account.nickname || account.username }}<span class="role-badge" :class="{ admin: account.role === 'admin' }">{{ account.role === 'admin' ? '管理员' : '用户' }}</span></div>
-          <div class="acct-username">ID：<b>@{{ account.username }}</b><button class="id-edit" data-tip="修改 ID（每月一次）" @click="openIdModal">修改</button></div>
+          <div class="acct-username">ID：<b>@{{ account.username }}</b></div>
           <div class="acct-email" v-if="currentEmail">邮箱：{{ currentEmail }}</div>
         </div>
       </div>
@@ -84,6 +138,26 @@
         <div class="stat"><b :title="(account.created_at || '').slice(0, 10)">{{ fmtJoinDate(account.created_at) }}</b><span>加入时间</span></div>
       </div>
       <div class="set-divider"></div>
+      <button type="button" class="set-entry" @click="goSection('account-profile')">
+        <span class="set-row-txt"><span class="set-row-title">个人资料</span><span class="set-row-sub">头像、昵称、简介、兴趣</span></span><span class="set-chev">›</span>
+      </button>
+      <button type="button" class="set-entry" @click="goSection('account-email')">
+        <span class="set-row-txt"><span class="set-row-title">邮箱</span><span class="set-row-sub">{{ currentEmail ? '已绑定 ' + currentEmail : '未绑定邮箱' }}</span></span><span class="set-chev">›</span>
+      </button>
+      <button type="button" class="set-entry" @click="goSection('account-password')">
+        <span class="set-row-txt"><span class="set-row-title">密码</span><span class="set-row-sub">{{ hasPassword ? '修改登录密码' : '还没设置密码，点这里设置' }}</span></span><span class="set-chev">›</span>
+      </button>
+      <button type="button" class="set-entry" @click="goSection('account-id')">
+        <span class="set-row-txt"><span class="set-row-title">修改 ID</span><span class="set-row-sub">@{{ account.username }}，每月可改一次</span></span><span class="set-chev">›</span>
+      </button>
+      <button type="button" class="set-entry danger-entry" @click="goSection('account-cancel')">
+        <span class="set-row-txt"><span class="set-row-title">注销账号</span><span class="set-row-sub">注销后不能再登录，想清楚再点</span></span><span class="set-chev">›</span>
+      </button>
+    </section>
+
+    <!-- 个人资料子页 -->
+    <section v-if="section === 'account-profile'" class="set-card">
+      <h3 class="set-group">个人资料</h3>
       <div class="avatar-row">
         <div class="set-avatar" :class="{ clickable: form.avatar }" @click="form.avatar && (viewAvatar = true)" data-tip="点击查看大图">
           <img v-if="form.avatar" :src="form.avatar" alt="avatar" />
@@ -94,13 +168,19 @@
       <div class="set-row"><label>昵称</label><input v-model="form.nickname" class="set-input" placeholder="昵称" /></div>
       <div class="set-row"><label>简介</label><textarea v-model="form.bio" class="set-input" rows="2" placeholder="一句话介绍自己"></textarea></div>
       <div class="set-row"><label>兴趣</label><input v-model="form.interests" class="set-input" placeholder="如：408 考研、高等数学" /></div>
+      <p v-if="profileMsg" class="set-msg" :class="{ err: profileErr }">{{ profileMsg }}</p>
       <div class="set-actions"><button class="set-btn primary" @click="saveProfile">保存资料</button></div>
-      <div class="set-divider"></div>
+    </section>
+
+    <!-- 邮箱子页 -->
+    <section v-if="section === 'account-email'" class="set-card">
+      <h3 class="set-group">邮箱</h3>
       <div class="set-row">
-        <label>邮箱</label>
+        <label>当前邮箱</label>
         <span v-if="currentEmail" class="set-static">已绑定 {{ currentEmail }}</span>
         <span v-else class="set-static dim">未绑定邮箱</span>
       </div>
+      <p class="set-note">换邮箱要往新邮箱发验证码，填对了才换得上；换之前旧邮箱照常能登录。</p>
       <div class="set-row">
         <label>新邮箱</label>
         <input v-model="email.value" class="set-input" placeholder="输入邮箱" />
@@ -109,13 +189,47 @@
       <div class="set-row">
         <label>验证码</label>
         <input v-model="email.code" class="set-input" placeholder="邮箱收到的验证码" />
-        <button class="set-btn primary" @click="saveEmail">绑定邮箱</button>
       </div>
-      <div class="set-divider"></div>
-      <div class="set-row"><label>当前密码</label><input v-model="pwd.old" type="password" class="set-input" placeholder="未设置过密码可留空" /></div>
+      <p v-if="emailMsg" class="set-msg" :class="{ err: emailErr }">{{ emailMsg }}</p>
+      <div class="set-actions"><button class="set-btn primary" @click="saveEmail">{{ currentEmail ? '更换邮箱' : '绑定邮箱' }}</button></div>
+    </section>
+
+    <!-- 密码子页 -->
+    <section v-if="section === 'account-password'" class="set-card">
+      <h3 class="set-group">密码</h3>
+      <p class="set-note">{{ hasPassword ? '改完密码，其他设备上的登录不会被踢下线。' : '你还没设置过密码（之前用验证码登录），在这里设置一个，之后也能用密码登录。' }}</p>
+      <div v-if="hasPassword" class="set-row"><label>当前密码</label><input v-model="pwd.old" type="password" class="set-input" placeholder="输入当前密码" /></div>
       <div class="set-row"><label>新密码</label><input v-model="pwd.nw" type="password" class="set-input" placeholder="至少 6 位" /></div>
-      <div class="set-row"><label>确认新密码</label><input v-model="pwd.confirm" type="password" class="set-input" /></div>
-      <div class="set-actions"><button class="set-btn primary" @click="savePwd">修改密码</button></div>
+      <div class="set-row"><label>确认新密码</label><input v-model="pwd.confirm" type="password" class="set-input" placeholder="再输一次新密码" /></div>
+      <p v-if="pwdMsg" class="set-msg" :class="{ err: pwdErr }">{{ pwdMsg }}</p>
+      <div class="set-actions"><button class="set-btn primary" @click="savePwd">{{ hasPassword ? '修改密码' : '设置密码' }}</button></div>
+    </section>
+
+    <!-- 修改 ID 子页 -->
+    <section v-if="section === 'account-id'" class="set-card">
+      <h3 class="set-group">修改 ID</h3>
+      <p class="modal-tip">ID 是你在知屿的唯一标识（@用户名），会显示在个人主页。每月仅可修改一次，改完旧 ID 立刻失效。</p>
+      <div class="set-row"><label>当前 ID</label><span class="set-static">@{{ account.username }}</span></div>
+      <div class="set-row"><label>新 ID</label><input v-model="idForm.username" class="set-input" placeholder="字母/数字/下划线，3-32 位" /></div>
+      <p v-if="idMsg" class="set-msg" :class="{ err: idErr }">{{ idMsg }}</p>
+      <div class="set-actions"><button class="set-btn primary" @click="saveId">确认修改</button></div>
+    </section>
+
+    <!-- 注销子页：真接口 /user/cancel-account，后果先说清 -->
+    <section v-if="section === 'account-cancel'" class="set-card">
+      <h3 class="set-group">注销账号</h3>
+      <p class="set-note">注销后：这个账号立刻不能再登录，所有设备都会被退出；你公开的笔记会保留，作者显示为「已注销用户」；私密内容保留在库里但谁也打不开。注销不能自己撤销，想清楚再继续。</p>
+      <div v-if="hasPassword" class="set-row"><label>登录密码</label><input v-model="cancelForm.password" type="password" class="set-input" placeholder="输入密码确认是你本人" /></div>
+      <template v-else>
+        <div class="set-row">
+          <label>邮箱验证码</label>
+          <input v-model="cancelForm.code" class="set-input" placeholder="发到你邮箱的验证码" />
+          <button class="set-btn ghost" :disabled="sending" @click="sendCancelCode">{{ sending ? '发送中…' : '发验证码' }}</button>
+        </div>
+      </template>
+      <div class="set-row"><label>确认</label><input v-model="cancelForm.confirm" class="set-input" placeholder="输入「注销」两个字" /></div>
+      <p v-if="cancelMsg" class="set-msg" :class="{ err: cancelErr }">{{ cancelMsg }}</p>
+      <div class="set-actions"><button class="set-btn danger" :disabled="cancelling" @click="doCancelAccount">{{ cancelling ? '注销中…' : '确认注销' }}</button></div>
     </section>
 
     <!-- 隐私设置 -->
@@ -138,9 +252,12 @@
       </div>
     </section>
 
-    <!-- 通用（仅桌面版有设置项） -->
+    <!-- 通用：语言常驻；开机自启动只有桌面版 -->
     <section v-if="section === 'general'" class="set-card">
       <h3 class="set-group"><AppIcon name="globe" />通用</h3>
+      <button type="button" class="set-entry" @click="goSection('language')">
+        <span class="set-row-txt"><span class="set-row-title">语言</span><span class="set-row-sub">{{ languageLabel }}</span></span><span class="set-chev">›</span>
+      </button>
       <div v-if="!isDesktop" class="set-row"><span class="set-row-txt"><span class="set-row-title">开机自启动</span><span class="set-row-sub">桌面版才有这个开关，网页版不用设置</span></span></div>
       <div v-if="isDesktop" class="set-row">
         <div class="set-row-txt">
@@ -149,6 +266,17 @@
         </div>
         <button class="switch" :class="{ on: autoLaunch }" @click="toggleAutoLaunch"><i></i></button>
       </div>
+    </section>
+
+    <!-- 语言子页：明说范围，不假装已翻译 -->
+    <section v-if="section === 'language'" class="set-card">
+      <h3 class="set-group">语言</h3>
+      <p class="set-note">网页版界面目前只有中文。选 English 会把偏好保存下来，英文界面上线后按这个选择显示；现在切换，页面文字不会变。</p>
+      <button v-for="o in languageOptions" :key="o.id" type="button" class="set-entry" @click="setLanguage(o.id)">
+        <span class="set-row-txt"><span class="set-row-title">{{ o.label }}</span><span class="set-row-sub">{{ o.sub }}</span></span>
+        <span v-if="language === o.id" class="lang-on">使用中</span><span v-else class="set-chev">›</span>
+      </button>
+      <p v-if="languageMsg" class="set-msg">{{ languageMsg }}</p>
     </section>
 
     <!-- 关于 -->
@@ -183,20 +311,10 @@
     </section>
 
     <!-- 退出登录：吸底固定栏，滚到哪都能点，不再藏在某个分组中间 -->
-    <div v-if="!section" class="set-logout-bar">
+    <div v-if="!section && !setQuery.trim()" class="set-logout-bar">
       <button class="set-btn logout-btn" @click="doLogout">退出登录</button>
     </div>
 
-    <!-- 修改 ID：整页内表单，不弹窗 -->
-    <section v-if="section === 'account' && idOpen" class="set-card">
-      <h3 class="set-group">修改 ID</h3>
-      <p class="modal-tip">ID 是你在知屿的唯一标识（@用户名），会显示在个人主页。每月仅可修改一次。</p>
-      <div class="set-row"><label>新 ID</label><input v-model="idForm.username" class="set-input" placeholder="字母/数字/下划线，3-32 位" /></div>
-      <div class="set-actions">
-        <button class="set-btn ghost" @click="idOpen = false">取消</button>
-        <button class="set-btn primary" @click="saveId">确认修改</button>
-      </div>
-    </section>
   </div>
 
   <!-- 查看大头像 -->
@@ -217,6 +335,7 @@ import AvatarCrop from '@/components/AvatarCrop.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { applyTheme, themeState, THEMES, MALL_THEMES } from '@/design/theme.js'
 import { PRIVACY_ROWS, filterSettingsEntries } from '@/utils/webSync4.js'
+import { searchSettings, loadTypeset, saveTypeset, clampFontSize, LANGUAGE_OPTIONS, loadLanguage, applyLanguage } from '@/utils/webSettings.js'
 import { isNewer } from '@/buildInfo.js'
 import { openExternal } from '@/utils/openExternal.js'
 import pkg from '../../package.json'
@@ -236,7 +355,16 @@ export default {
       cropVisible: false,
       cropFile: null,
       viewAvatar: false,
-      idOpen: false,
+      typeset: loadTypeset(),
+      language: loadLanguage(),
+      languageMsg: '',
+      hasPassword: true,
+      profileMsg: '', profileErr: false,
+      emailMsg: '', emailErr: false,
+      pwdMsg: '', pwdErr: false,
+      idMsg: '', idErr: false,
+      cancelForm: { password: '', code: '', confirm: '' },
+      cancelMsg: '', cancelErr: false, cancelling: false,
       idForm: { username: '' },
       pwd: { old: '', nw: '', confirm: '' },
       privacy: Object.fromEntries([...PRIVACY_ROWS.map(r => [r.key, u[r.key] !== 0]), ['dm_permission', u.dm_permission || 'all']]),
@@ -255,7 +383,35 @@ export default {
   computed: {
     section() { return this.$route.params.section || '' },
     sectionTitle() {
-      return { appearance: '外观', account: '账号与安全', privacy: '隐私', general: '通用', about: '关于' }[this.section] || '设置'
+      return {
+        appearance: '外观', account: '账号与安全', 'account-profile': '个人资料',
+        'account-email': '邮箱', 'account-password': '密码', 'account-id': '修改 ID',
+        'account-cancel': '注销账号', privacy: '隐私', general: '通用',
+        language: '语言', about: '关于',
+      }[this.section] || '设置'
+    },
+    backLabel() {
+      if (this.section.startsWith('account-')) return '返回账号与安全'
+      if (this.section === 'language') return '返回通用'
+      return '返回'
+    },
+    searchResults() { return searchSettings(this.setQuery) },
+    lineHeightOptions() {
+      return [{ v: 1.8, label: '紧凑' }, { v: 2, label: '标准' }, { v: 2.3, label: '疏朗' }]
+    },
+    readerBgOptions() {
+      return [{ v: 'paper', label: '暖纸' }, { v: 'cream', label: '米白' }, { v: 'dark', label: '暗色' }]
+    },
+    languageOptions() { return LANGUAGE_OPTIONS },
+    languageLabel() {
+      return (LANGUAGE_OPTIONS.find(o => o.id === this.language) || {}).label || '跟随系统'
+    },
+    previewStyle() {
+      return {
+        fontSize: this.typeset.fs + 'px',
+        lineHeight: this.typeset.lh,
+        fontFamily: this.typeset.font === 'serif' ? 'var(--font-display)' : undefined,
+      }
     },
     privacyRows() { return PRIVACY_ROWS },
     mallThemeOptions() {
@@ -264,10 +420,10 @@ export default {
     settingGroups() {
       return [
         { name: '常用', entries: [
-          { key: 'appearance', title: '外观', sub: '主题、商城主题', section: 'appearance' },
+          { key: 'appearance', title: '外观', sub: '主题、字体、阅读排版', section: 'appearance' },
           { key: 'account', title: '账号与安全', sub: '资料、头像、邮箱、密码、ID', section: 'account' },
           { key: 'privacy', title: '隐私', sub: '主页、点赞收藏、私信权限', section: 'privacy' },
-          ...(this.isDesktop ? [{ key: 'general', title: '通用', sub: '开机自启动', section: 'general' }] : []),
+          { key: 'general', title: '通用', sub: '语言、开机自启动', section: 'general' },
         ] },
         { name: '更多', entries: [
           { key: 'mcp', title: 'MCP管理', sub: '接入、权限、调用记录', path: '/zhiyu/mcp' },
@@ -310,6 +466,7 @@ export default {
       this.currentEmail = u.email || ''
       for (const r of PRIVACY_ROWS) this.privacy[r.key] = u[r.key] !== 0
       this.privacy.dm_permission = u.dm_permission || 'all'
+      if (typeof u.has_password === 'boolean') this.hasPassword = u.has_password
     }).catch(() => { /* 忽略 */ })
     api.get('/mall/my-items').then((res) => {
       this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
@@ -326,9 +483,20 @@ export default {
   },
   methods: {
     pageBack() {
+      if (this.section.startsWith('account-')) { this.$router.push('/zhiyu/settings/account'); return }
+      if (this.section === 'language') { this.$router.push('/zhiyu/settings/general'); return }
       if (this.section) { this.$router.push('/zhiyu/settings'); return }
       if (window.history.length > 1) this.$router.back()
       else this.$router.push('/')
+    },
+    goSection(sec) { this.$router.push('/zhiyu/settings/' + sec) },
+    setTypeset(patch) { this.typeset = saveTypeset({ ...this.typeset, ...patch }) },
+    bumpFontSize(d) { this.setTypeset({ fs: clampFontSize(this.typeset.fs + d) }) },
+    setLanguage(id) {
+      this.language = applyLanguage(id)
+      this.languageMsg = id === 'en'
+        ? '已保存：英文界面上线后按 English 显示，现在页面仍是中文'
+        : '已保存语言偏好'
     },
     goEntry(e) {
       if (e.path) this.$router.push(e.path)
@@ -437,8 +605,13 @@ export default {
       try {
         await this.auth.updateProfile({ nickname: this.form.nickname, bio: this.form.bio, interests: this.form.interests, avatar: this.form.avatar })
         this.account.nickname = this.form.nickname
+        this.profileMsg = '资料已保存'; this.profileErr = false
         toast.success('资料已保存')
-      } catch (e) { toast.error('保存失败') }
+      } catch (e) {
+        this.profileMsg = '保存失败：' + (e.response?.data?.error || '网络或服务器问题，改动还在这一页，稍后重试')
+        this.profileErr = true
+        toast.error('保存失败')
+      }
     },
     async sendEmailCode() {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(this.email.value)) { toast.warning('邮箱格式不正确'); return }
@@ -448,11 +621,19 @@ export default {
         // dev_code 只在开发构建里生效：生产构建会被 tree-shake 掉（与 Login.vue 同款防护，P0-5 补漏）
         if (import.meta.env.DEV && r.data.dev_code) { this.email.code = r.data.dev_code; toast.success('开发模式：验证码已自动填入') }
         else toast.success('验证码已发送到邮箱')
-      } catch (e) { toast.error(e.response?.data?.error || '发送失败') }
+        this.emailMsg = '验证码已发送到 ' + this.email.value + '，查收后填进来'; this.emailErr = false
+      } catch (e) {
+        this.emailMsg = '验证码没发出去：' + (e.response?.data?.error || '稍后重试')
+        this.emailErr = true
+        toast.error(e.response?.data?.error || '发送失败')
+      }
       this.sending = false
     },
     async saveEmail() {
-      if (!this.email.value || !this.email.code) { toast.warning('请填写邮箱和验证码'); return }
+      if (!this.email.value || !this.email.code) {
+        this.emailMsg = '先填新邮箱、发验证码，再填验证码'; this.emailErr = true
+        toast.warning('请填写邮箱和验证码'); return
+      }
       try {
         const r = await api.post('/auth/update-email', { email: this.email.value, code: this.email.code })
         this.currentEmail = r.data.email
@@ -464,13 +645,17 @@ export default {
           localStorage.setItem('kb_user', JSON.stringify(this.auth.user))
         }
         this.email = { value: '', code: '' }
+        this.emailMsg = '邮箱已换成 ' + this.currentEmail; this.emailErr = false
         toast.success('邮箱已绑定')
-      } catch (e) { toast.error(e.response?.data?.error || '绑定失败') }
+      } catch (e) {
+        this.emailMsg = '没换上：' + (e.response?.data?.error || '验证码可能不对或过期，重新发一次再试')
+        this.emailErr = true
+        toast.error(e.response?.data?.error || '绑定失败')
+      }
     },
-    openIdModal() { this.idForm.username = this.account.username || ''; this.idOpen = true },
     async saveId() {
       const v = this.idForm.username.trim()
-      if (!v) { toast.warning('请输入新 ID'); return }
+      if (!v) { this.idMsg = '先输入新 ID'; this.idErr = true; toast.warning('请输入新 ID'); return }
       try {
         const r = await api.post('/auth/update-username', { username: v })
         this.account.username = r.data.username
@@ -481,9 +666,13 @@ export default {
           this.auth.user.username = r.data.username
           localStorage.setItem('kb_user', JSON.stringify(this.auth.user))
         }
-        this.idOpen = false
+        this.idMsg = 'ID 已改成 @' + r.data.username + '，下次修改需等 30 天'; this.idErr = false
         toast.success('ID 已修改，下次修改需等 30 天')
-      } catch (e) { toast.error(e.response?.data?.error || '修改失败') }
+      } catch (e) {
+        this.idMsg = '没改上：' + (e.response?.data?.error || '稍后重试')
+        this.idErr = true
+        toast.error(e.response?.data?.error || '修改失败')
+      }
     },
     async togglePriv(key) {
       this.privacy[key] = !this.privacy[key]
@@ -496,14 +685,63 @@ export default {
       }
     },
     async savePwd() {
-      if (this.pwd.nw.length < 6) { toast.warning('新密码至少 6 位'); return }
-      if (this.pwd.nw !== this.pwd.confirm) { toast.warning('两次输入的新密码不一致'); return }
+      if (this.pwd.nw.length < 6) {
+        this.pwdMsg = '新密码至少 6 位'; this.pwdErr = true
+        toast.warning('新密码至少 6 位'); return
+      }
+      if (this.pwd.nw !== this.pwd.confirm) {
+        this.pwdMsg = '两次输入的新密码不一致，再核对一次'; this.pwdErr = true
+        toast.warning('两次输入的新密码不一致'); return
+      }
       // 未设置过密码（邮箱验证码注册）可留空旧密码直接设置；已设置密码则后端校验旧密码
       try {
         await api.post('/auth/change-password', { old_password: this.pwd.old, new_password: this.pwd.nw })
+        this.hasPassword = true
+        this.pwdMsg = '密码已修改，下次登录用新密码'; this.pwdErr = false
         toast.success('密码已修改')
         this.pwd = { old: '', nw: '', confirm: '' }
-      } catch (e) { toast.error(e.response?.data?.error || '修改失败') }
+      } catch (e) {
+        this.pwdMsg = '没改上：' + (e.response?.data?.error || '当前密码可能不对，核对后再试')
+        this.pwdErr = true
+        toast.error(e.response?.data?.error || '修改失败')
+      }
+    },
+    async sendCancelCode() {
+      // 无密码账号注销验本人邮箱验证码（与改邮箱共用 send-code）
+      const mail = (this.auth.user && this.auth.user.email) || ''
+      if (!mail) { this.cancelMsg = '账号没绑邮箱又没密码，注销要联系管理员'; this.cancelErr = true; return }
+      this.sending = true
+      try {
+        await api.post('/auth/send-code', { email: mail })
+        this.cancelMsg = '验证码已发送到你的邮箱'; this.cancelErr = false
+      } catch (e) {
+        this.cancelMsg = '验证码没发出去：' + (e.response?.data?.error || '稍后重试'); this.cancelErr = true
+      }
+      this.sending = false
+    },
+    async doCancelAccount() {
+      if (this.cancelForm.confirm.trim() !== '注销') {
+        this.cancelMsg = '在确认框输入「注销」两个字，才会执行'; this.cancelErr = true; return
+      }
+      if (this.hasPassword && !this.cancelForm.password) {
+        this.cancelMsg = '先输入登录密码确认是你本人'; this.cancelErr = true; return
+      }
+      if (!this.hasPassword && !this.cancelForm.code) {
+        this.cancelMsg = '先发验证码并填进来'; this.cancelErr = true; return
+      }
+      this.cancelling = true
+      try {
+        await api.post('/user/cancel-account', {
+          password: this.cancelForm.password, code: this.cancelForm.code,
+        })
+        toast.success('账号已注销')
+        await this.auth.logout()
+        this.$router.push('/login')
+      } catch (e) {
+        this.cancelMsg = '没注销成：' + (e.response?.data?.error || '稍后重试')
+        this.cancelErr = true
+      }
+      this.cancelling = false
     },
     async doLogout() {
       await this.auth.logout()
@@ -721,4 +959,28 @@ export default {
 .dot-deepsea { background: #142a45; }
 .theme-opt.locked .theme-dot { opacity: .55; }
 .theme-opt.locked .theme-check { font-size: 11px; }
+/* 设置做厚：说明、页内消息、分段选择、排版预览 */
+.set-row .set-row-title, .set-row .set-row-sub { display: block; }
+.set-note { font-size: 12.5px; color: var(--text2); line-height: 1.7; margin: 6px 0 10px; }
+.set-msg { font-size: 13px; color: var(--brand-1); margin: 12px 0 0; line-height: 1.6; }
+.set-msg.err { color: #c0392b; }
+.seg-pick { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.seg-btn {
+  padding: 7px 14px; border-radius: 999px; cursor: pointer; font-family: inherit;
+  border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13px;
+}
+.seg-btn.on { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: 700; }
+.seg-val { font-size: 13px; color: var(--text1); min-width: 44px; text-align: center; }
+.bright-range { width: 130px; accent-color: var(--brand-1); }
+.typeset-preview {
+  position: relative; overflow: hidden; border: 1px solid var(--border);
+  border-radius: var(--r-md); padding: 18px 20px; margin: 16px 0 6px; color: var(--text1);
+}
+.typeset-preview p { margin: 0; position: relative; }
+.pv-cream { background: #fbf7ee; color: #33302a; }
+.pv-dark { background: #17181c; color: #ececf1; }
+.pv-dim { position: absolute; inset: 0; pointer-events: none; }
+.danger-entry .set-row-title { color: #c0392b; }
+.set-btn.danger { background: #c0392b; border-color: transparent; color: #fff; }
+.lang-on { font-size: 12.5px; font-weight: 700; color: var(--brand-1); flex-shrink: 0; }
 </style>

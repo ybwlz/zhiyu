@@ -27,11 +27,13 @@ test('广场推荐顶部有合集横幅轮播，搜索收进 tab 行右上', () 
   assert.ok(/mounted\(\)[\s\S]{0,400}loadSeries/.test(sq) || /created\(\)[\s\S]{0,400}loadSeries/.test(sq), '挂载时应拉合集')
 })
 
-test('设置：分组标题可见、退出登录不吸底盖入口、通用仅桌面、返回按钮说人话', () => {
+test('设置：分组标题可见、退出登录不吸底盖入口、通用常驻语言、返回按钮说人话', () => {
   const st = read('src/views/Settings.vue')
   assert.ok(st.includes('set-group-name'), '分组名应渲染')
   assert.ok(!/\.set-logout-bar\s*\{[^}]*position:\s*sticky/.test(st), '退出登录不许 sticky 盖住入口')
-  assert.ok(st.includes('isDesktop'), '通用入口按桌面显隐')
+  assert.ok(st.includes("'general'"), '通用常驻（语言在通用里）')
+  assert.ok(st.includes('isDesktop'), '开机自启动仍按桌面显隐')
   assert.ok(!st.includes('点右上角返回设置主页'), '返回提示不说人话')
-  assert.ok(st.includes('← 返回'))
+  assert.ok(st.includes('← {{ backLabel }}'), '子页返回说清回哪')
+  assert.ok(st.includes('返回账号与安全'))
 })
