@@ -571,6 +571,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import AppIcon from '@/design/AppIcon.vue'
+import { themeState } from '@/design/theme.js'
 
 echarts.use([PieChart, BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, GraphicComponent, CanvasRenderer])
 
@@ -723,18 +724,26 @@ function renderCharts() {
   try {
     const days = trendDays.value.map(d => d.slice(5))
   // 折线图：近 7 天 用户/笔记/AI 趋势
-  // 注意：ECharts 跑在 canvas 里，不解析 CSS 变量——'var(--text2)' 会被当成非法色值丢掉，
-  // 图例/坐标轴文字就按默认色画。暖纸主题下直接写真实色值（#8a7d6b 深棕灰、rgba 细线）。
+  // ECharts 跑在 canvas 里不解析 CSS 变量，所以渲染时用 getComputedStyle 把
+  // 当前主题变量读成真实色值再喂给它；切主题由下方 watch(themeState) 重绘，
+  // 图表颜色随主题走（此前写死暖纸色，玄黑下图例/轴线看不清）。
+  const cs = getComputedStyle(document.documentElement)
+  const cv = (name, fallback) => cs.getPropertyValue(name).trim() || fallback
+  const axis = cv('--text2', '#5c5c60')
+  const line = cv('--border', 'rgba(26, 26, 28, .14)')
+  const brand = cv('--brand-1', '#26292e')
+  const brand2 = cv('--brand-2', '#555b63')
+  const cardBg = cv('--card-bg', '#ffffff')
   const hasTrend = trendDays.value.some(d => dayCount(stats.value.users_7, d) || dayCount(stats.value.docs_7, d) || dayCount(stats.value.ai_7_daily, d))
   lineChart.setOption({
     tooltip: { trigger: 'axis' },
-    legend: { data: ['新增用户', '新增笔记', 'AI 使用次数'], textStyle: { color: '#8a7d6b' }, top: 0 },
-    graphic: hasTrend ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无新增数据', fill: '#8a7d6b', fontSize: 13 } }],
+    legend: { data: ['新增用户', '新增笔记', 'AI 使用次数'], textStyle: { color: axis }, top: 0 },
+    graphic: hasTrend ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无新增数据', fill: axis, fontSize: 13 } }],
     grid: { left: 34, right: 12, top: 28, bottom: 4 },
-    xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: '#8a7d6b' }, axisLine: { lineStyle: { color: 'rgba(96, 74, 44, 0.14)' } } },
-    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#8a7d6b' }, splitLine: { lineStyle: { color: 'rgba(96, 74, 44, 0.14)' } } },
+    xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: axis }, axisLine: { lineStyle: { color: line } } },
+    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: axis }, splitLine: { lineStyle: { color: line } } },
     series: [
-      { name: '新增用户', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.users_7, d)), itemStyle: { color: '#9a6a35' }, areaStyle: { opacity: .08, color: '#9a6a35' } },
+      { name: '新增用户', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.users_7, d)), itemStyle: { color: brand }, areaStyle: { opacity: .08, color: brand } },
       { name: '新增笔记', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.docs_7, d)), itemStyle: { color: '#2f7d6d' }, areaStyle: { opacity: .08, color: '#2f7d6d' } },
       { name: 'AI 使用次数', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.ai_7_daily, d)), itemStyle: { color: '#b4442c' }, areaStyle: { opacity: .08, color: '#b4442c' } },
     ],
@@ -744,13 +753,13 @@ function renderCharts() {
   const hasInteract = trendDays.value.some(d => dayCount(stats.value.comments_7, d) || dayCount(stats.value.likes_7, d) || dayCount(stats.value.favorites_7, d))
   interactChart.setOption({
     tooltip: { trigger: 'axis' },
-    legend: { data: ['新增评论', '新增点赞', '新增收藏'], textStyle: { color: '#8a7d6b' }, top: 0 },
-    graphic: hasInteract ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无互动数据', fill: '#8a7d6b', fontSize: 13 } }],
+    legend: { data: ['新增评论', '新增点赞', '新增收藏'], textStyle: { color: axis }, top: 0 },
+    graphic: hasInteract ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无互动数据', fill: axis, fontSize: 13 } }],
     grid: { left: 34, right: 12, top: 28, bottom: 4 },
-    xAxis: { type: 'category', data: days, axisLabel: { color: '#8a7d6b' }, axisLine: { lineStyle: { color: 'rgba(96, 74, 44, 0.14)' } } },
-    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#8a7d6b' }, splitLine: { lineStyle: { color: 'rgba(96, 74, 44, 0.14)' } } },
+    xAxis: { type: 'category', data: days, axisLabel: { color: axis }, axisLine: { lineStyle: { color: line } } },
+    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: axis }, splitLine: { lineStyle: { color: line } } },
     series: [
-      { name: '新增评论', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.comments_7, d)), itemStyle: { color: '#c08a4e' }, barWidth: 22 },
+      { name: '新增评论', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.comments_7, d)), itemStyle: { color: brand2 }, barWidth: 22 },
       { name: '新增点赞', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.likes_7, d)), itemStyle: { color: '#b4442c' }, barWidth: 22 },
       { name: '新增收藏', type: 'bar', stack: 'total', data: trendDays.value.map(d => dayCount(stats.value.favorites_7, d)), itemStyle: { color: '#7a7a3a' }, barWidth: 22 },
     ],
@@ -758,24 +767,25 @@ function renderCharts() {
   // 环形饼图：数据分布（公开/私密/待审/AI 使用次数）
   pieChart.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c}（{d}%）' },
-    legend: { bottom: 0, textStyle: { color: '#8a7d6b' } },
+    legend: { bottom: 0, textStyle: { color: axis } },
     series: [{
       type: 'pie',
       radius: ['42%', '68%'],
       center: ['50%', '44%'],
-      itemStyle: { borderRadius: 6, borderColor: '#f5efe2', borderWidth: 2 },
+      itemStyle: { borderRadius: 6, borderColor: cardBg, borderWidth: 2 },
       label: { show: false },
       emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c}' } },
       data: [
-        { value: stats.value.docs_public || 0, name: '公开笔记', itemStyle: { color: '#9a6a35' } },
+        { value: stats.value.docs_public || 0, name: '公开笔记', itemStyle: { color: brand } },
         { value: stats.value.docs_private || 0, name: '私密笔记', itemStyle: { color: '#2f7d6d' } },
-        { value: stats.value.audit_pending || 0, name: '待审笔记', itemStyle: { color: '#c08a4e' } },
+        { value: stats.value.audit_pending || 0, name: '待审笔记', itemStyle: { color: brand2 } },
         { value: stats.value.ai_usage || 0, name: 'AI 使用次数', itemStyle: { color: '#7a7a3a' } },
       ],
     }],
   })
   } catch (e) { console.error('图表渲染失败', e) }
 }
+watch(() => themeState.id, () => renderCharts())
 // 柱状图高度（按最大值归一化）
 const usersMax = computed(() => Math.max(1, ...((stats.value.users_7) || []).map(x => x.count || 0)))
 const docsMax = computed(() => Math.max(1, ...((stats.value.docs_7) || []).map(x => x.count || 0)))

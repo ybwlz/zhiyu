@@ -1,1 +1,13 @@
-{"apk_url":"https://www.zhiyur.cn/downloads/zhiyu-android.apk","build":{"android":26,"windows":11},"notes":["电脑版更新按钮点不动已修","提示不再叠加（检查更新连点也只有一条），安卓检查更新走真流程","有新版直接弹更新弹窗，点立即更新下安装包","PC 侧栏迁移补完（灰度开关仍默认关）","同版本构建号更新也会提示：安卓 build26 / PC build11，旧构建（如 build25 的 1.15.0）也会收到更新"],"version":"1.15.0","win_url":"https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip"}
+{
+  "version": "1.16.0",
+  "build": {
+    "android": 84,
+    "windows": 12
+  },
+  "apk_url": "https://www.zhiyur.cn/downloads/zhiyu-flutter-v84.apk",
+  "win_url": "https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip",
+  "notes": [
+    "宠物全站统一、切页不闪、广场合集大横幅轮播、AI 记忆自动记、外部接入发链接配对。"
+  ],
+  "_note": "仓库同步版：服务器 downloads/version.json 的 notes 为完整长说明，以服务器为准；发版时同步 version/build/apk_url。checksums.json 与服务器实际包对齐（安卓只留最新 3 个 v82/v83/v84）。"
+}

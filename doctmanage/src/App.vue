@@ -10,7 +10,6 @@ import { themeState } from '@/design/theme.js'
 import MobileHeader from '@/shells/mobile/MobileHeader.vue'
 import MobileTabBar from '@/shells/mobile/MobileTabBar.vue'
 import CaptureSheet from '@/components/CaptureSheet.vue'
-import StarfieldBackground from '@/components/StarfieldBackground.vue'
 import SkyBackground from '@/components/SkyBackground.vue'
 import MinimalBackground from '@/components/MinimalBackground.vue'
 import PaperBackground from '@/design/PaperBackground.vue'
@@ -140,7 +139,7 @@ const showMobileHeader = computed(() => !isAiPage.value && !isReader.value && !i
 // ── 应用层主题：不强制切暖纸。主题是用户在设置页里显式选的（全站生效），
 // 进出应用层不再自动改主题——2026-11-30 用户要求主题只在设置页里改，
 // 顶栏的主题下拉已删；之前守卫把应用内一切主题都拉回暖纸，设置页的选项是假的。
-// 默认仍是暖纸（theme.js getTheme 无保存记录时返回 paper）。
+// 默认墨白（theme.js getTheme 无保存记录时返回 inkwhite，与 App 定案一致）。
 const showUninstall = ref(false)
 const uninstPct = ref(0)
 const uninstMsg = ref('准备卸载…')
@@ -167,8 +166,9 @@ onMounted(async () => {
 <template>
   <!-- 全局主题背景：所有页面统一（首页/文档/日志/记录/引导/登录/书房） -->
   <Transition name="bg-fade" mode="out-in">
-    <StarfieldBackground v-if="themeState.id === 'starlight'" />
-    <SkyBackground v-else-if="themeState.id === 'sky'" />
+    <!-- 玄黑/墨白/商城主题走素底背景（变量驱动）；蓝天/暖纸保留各自氛围背景。
+         原深空星际的星空背景随并档退役（App 里星空挪进主题包，网页不单独挂）。 -->
+    <SkyBackground v-if="themeState.id === 'sky'" />
     <PaperBackground v-else-if="themeState.id === 'paper'" />
     <MinimalBackground v-else />
   </Transition>
@@ -256,9 +256,9 @@ onMounted(async () => {
   box-shadow: 0 24px 64px rgba(0, 0, 0, .4);
   overflow: hidden;
 }
-html[data-theme="starlight"] .uninstall-modal { background: #0d1220; }
+html[data-theme="black"] .uninstall-modal { background: #141416; }
 html[data-theme="sky"] .uninstall-modal,
-html[data-theme="minimal"] .uninstall-modal { background: #ffffff; }
+html[data-theme="inkwhite"] .uninstall-modal { background: #ffffff; }
 .um-head {
   display: flex;
   align-items: center;

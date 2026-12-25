@@ -402,7 +402,6 @@ onUnmounted(() => {
    （星空的星空画布+星云+流星、蓝天的太阳+白云+光晕）。
    之前 .kb-home 铺了一层不透明的 --lh-bg，星空被盖成纯黑、蓝天只剩一片平色；
    卡片（截图框、功能卡）自带 --lh-card 底色，文字可读性不受影响。 */
-html[data-theme="starlight"] .kb-home,
 html[data-theme="sky"] .kb-home { background: transparent; }
 .lh-grain {
   position: fixed;

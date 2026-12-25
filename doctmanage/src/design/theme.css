@@ -1,25 +1,35 @@
-/* :root 默认 = 暖纸（应用层配色）。之前是 Vite 默认蓝紫 #646cff，漏加 data-theme 的页面会掉回蓝紫；
-   现在默认就是暖纸，任何页面没指定主题也不会出现蓝紫。网站层各主题仍通过 data-theme 覆盖。 */
+/* :root 默认 = 墨白（App 定案默认档，白底墨字）。漏加 data-theme 的页面也落墨白，
+   不掉回蓝紫/暖纸。各主题仍通过 data-theme 覆盖。 */
 :root {
-  --bg: #f5efe2;
-  --bg-soft: #faf6ec;
-  --text1: rgba(46, 38, 28, .93);
-  --text2: rgba(96, 80, 60, .72);
-  --border: rgba(96, 74, 44, .14);
-  --card-bg: #fffdf6;
+  --bg: #ffffff;
+  --bg-soft: #f4f4f5;
+  --text1: rgba(26, 26, 28, .94);
+  --text2: rgba(92, 92, 96, .8);
+  --border: rgba(26, 26, 28, .1);
+  --card-bg: #ffffff;
 
-  --btn-bg: #fffdf6;
-  --btn-text: rgba(46, 38, 28, .92);
-  --btn-bg-hover: #ffffff;
-  --btn-border: rgba(96, 74, 44, .18);
-  --btn-border-hover: rgba(154, 106, 53, .55);
+  --btn-bg: #f4f4f5;
+  --btn-text: rgba(26, 26, 28, .92);
+  --btn-bg-hover: #e8e8ea;
+  --btn-border: rgba(26, 26, 28, .12);
+  --btn-border-hover: rgba(38, 41, 46, .5);
   --btn-text-contrast: #ffffff;
 
-  --brand-1: #9a6a35;
-  --brand-2: #c08a4e;
-  --brand-3: #d9a05b;
+  --brand-1: #26292e;
+  --brand-2: #555b63;
+  --brand-3: #8e8e93;
 
-  --shadow-1: 0 1px 2px rgba(72, 52, 28, .05), 0 10px 28px rgba(72, 52, 28, .08);
+  --side-bg: #f4f4f5;
+  --side-border: rgba(26, 26, 28, .08);
+  --pill-bg: rgba(38, 41, 46, .09);
+  --pill-text: #26292e;
+  --tan-btn: #26292e;
+  --tan-btn-hover: #3d4249;
+  --amber-q: #e8b04b;
+  --hairline: rgba(26, 26, 28, .08);
+  --card-radius: 20px;
+
+  --shadow-1: 0 1px 2px rgba(26, 26, 28, .04), 0 10px 28px rgba(26, 26, 28, .07);
   --radius: 12px;
   --layout-max-width: 1152px;
   --layout-padding: 32px;
@@ -53,7 +63,7 @@
   --switch-thumb-shadow: var(--shadow-1);
   --switch-track-hover: var(--btn-bg-hover);
 
-  --overlay-bg: rgba(46, 38, 28, .42);
+  --overlay-bg: rgba(26, 26, 28, .42);
 
   /* 衬线标题字体：放 :root（而非 paper 主题块），四个主题下都生效 */
   --font-display: "Zhiyu Serif", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
@@ -101,14 +111,14 @@
      命名铁律：`--on-xxx` 永远是「xxx 那一层上面该用的前景色」。
      只要坚持「底用 xxx，字用 on-xxx」，就不可能配错。
      ⚠️ 新增槽必须在 html.dark 与四套主题块里同时给值，否则切主题就是新的一处配对错误。 */
-  --text3: rgba(96, 80, 60, .48);      /* onPageTertiary：提示、占位 */
-  --sheet: #fffdf6;                     /* 浮层底 */
-  --on-sheet: rgba(46, 38, 28, .92);    /* 浮层一级字 */
-  --on-sheet-2: rgba(96, 80, 60, .68);  /* 浮层次要字 */
-  --hover: rgba(46, 38, 28, .045);      /* 悬停态底 */
-  --selected: rgba(154, 106, 53, .16);  /* 选中态底 */
-  --disabled: rgba(46, 38, 28, .28);    /* 禁用态字 */
-  --divider: rgba(96, 74, 44, .10);     /* 分隔线（比 --border 更轻） */
+  --text3: rgba(92, 92, 96, .55);       /* onPageTertiary：提示、占位 */
+  --sheet: #ffffff;                     /* 浮层底 */
+  --on-sheet: rgba(26, 26, 28, .92);    /* 浮层一级字 */
+  --on-sheet-2: rgba(92, 92, 96, .72);  /* 浮层次要字 */
+  --hover: rgba(26, 26, 28, .045);      /* 悬停态底 */
+  --selected: rgba(38, 41, 46, .1);     /* 选中态底 */
+  --disabled: rgba(26, 26, 28, .28);    /* 禁用态字 */
+  --divider: rgba(26, 26, 28, .08);     /* 分隔线（比 --border 更轻） */
 }
 
 html.dark {
@@ -188,32 +198,44 @@ html {
 
 /* ============================================================
    个人知识库 · 多主题体系（全局生效）
-   主题通过 <html data-theme="starlight|sky|minimal"> 切换，
+   主题通过 <html data-theme="inkwhite|black|sky|paper"> 切换（顺序与 App 一致），
    JS 侧同时维护 html.dark（深色主题下 Docs 等页面自动深色）。
    选择器置于 html.dark 之后，同特异性下后者覆盖，保证优先级。
    ============================================================ */
 
-/* ── 主题一：深空星际 Starlight（默认，深色） ────────────────── */
-html[data-theme="starlight"] {
-  --bg: #070b16;
-  --bg-soft: #0d1424;
-  --text1: rgba(233, 237, 247, .92);
-  --text2: rgba(158, 169, 199, .78);
-  --border: rgba(233, 237, 247, .12);
-  --card-bg: rgba(255, 255, 255, .045);
+/* ── 主题二：玄黑 Black（深色，App 定案第二档） ──────────────
+   纯黑底、近白字、铜金强调（App zyPlainBlackPalette 同色值）；
+   原深空星际并入此档，星空背景不再是独立主题。 */
+html[data-theme="black"] {
+  --bg: #0a0a0b;
+  --bg-soft: #141416;
+  --text1: rgba(245, 245, 247, .94);
+  --text2: rgba(184, 184, 190, .8);
+  --border: rgba(245, 245, 247, .13);
+  --card-bg: #141416;
 
-  --btn-bg: rgba(255, 255, 255, .06);
-  --btn-text: rgba(233, 237, 247, .9);
-  --btn-bg-hover: rgba(255, 255, 255, .11);
-  --btn-border: rgba(233, 237, 247, .16);
-  --btn-border-hover: rgba(0, 198, 255, .55);
+  --btn-bg: #1a1a1d;
+  --btn-text: rgba(245, 245, 247, .92);
+  --btn-bg-hover: #26262a;
+  --btn-border: rgba(245, 245, 247, .16);
+  --btn-border-hover: rgba(217, 169, 92, .55);
   --btn-text-contrast: #ffffff;
 
-  --brand-1: #00c6ff;
-  --brand-2: #e305f7;
-  --brand-3: #41d1ff;
+  --brand-1: #d9a95c;
+  --brand-2: #c08a4e;
+  --brand-3: #e8c07a;
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 32px rgba(0, 0, 0, .5);
+  --side-bg: #101012;
+  --side-border: rgba(245, 245, 247, .09);
+  --pill-bg: rgba(217, 169, 92, .18);
+  --pill-text: #e8c07a;
+  --tan-btn: #9a6a35;
+  --tan-btn-hover: #b07f42;
+  --amber-q: #e8b04b;
+  --hairline: rgba(245, 245, 247, .09);
+  --card-radius: 20px;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .55);
 
   --switch-track: var(--bg-soft);
   --switch-track-border: var(--border);
@@ -224,17 +246,17 @@ html[data-theme="starlight"] {
 
   --overlay-bg: rgba(0, 0, 0, .68);
 
-  /* 语义槽（星空：亮字压在深底上） */
-  --text3: rgba(158, 169, 199, .52);
-  --sheet: #101728;
-  --on-sheet: rgba(233, 237, 247, .92);
-  --on-sheet-2: rgba(158, 169, 199, .72);
-  --hover: rgba(255, 255, 255, .07);
-  --selected: rgba(0, 198, 255, .20);
-  --disabled: rgba(233, 237, 247, .30);
-  --divider: rgba(233, 237, 247, .08);
+  /* 语义槽（玄黑：近白字压纯黑底，卡面深灰不发浅） */
+  --text3: rgba(184, 184, 190, .55);
+  --sheet: #1a1a1d;
+  --on-sheet: rgba(245, 245, 247, .92);
+  --on-sheet-2: rgba(184, 184, 190, .72);
+  --hover: rgba(255, 255, 255, .06);
+  --selected: rgba(217, 169, 92, .2);
+  --disabled: rgba(245, 245, 247, .3);
+  --divider: rgba(245, 245, 247, .09);
 
-  /* 代码高亮配色（星空：亮色系） */
+  /* 代码高亮配色（玄黑：亮色系） */
   --code-kw: #ff7b72;
   --code-str: #7ee787;
   --code-num: #79c0ff;
@@ -245,7 +267,7 @@ html[data-theme="starlight"] {
   --code-meta: #8b949e;
 }
 
-/* ── 主题二：蓝天大气 Sky（浅色） ────────────────────────────── */
+/* ── 主题三：蓝天 Sky（浅色） ────────────────────────────── */
 html[data-theme="sky"] {
   --bg: #e8f2fc;
   --bg-soft: #f4f9fe;
@@ -264,6 +286,16 @@ html[data-theme="sky"] {
   --brand-1: #0ea5e9;
   --brand-2: #4f46e5;
   --brand-3: #38bdf8;
+
+  --side-bg: #dcecf9;
+  --side-border: rgba(28, 43, 58, .1);
+  --pill-bg: rgba(14, 165, 233, .16);
+  --pill-text: #0369a1;
+  --tan-btn: #0284c7;
+  --tan-btn-hover: #0369a1;
+  --amber-q: #e8b04b;
+  --hairline: rgba(28, 43, 58, .09);
+  --card-radius: 20px;
 
   --shadow-1: 0 1px 2px rgba(31, 45, 61, .05), 0 8px 24px rgba(31, 45, 61, .08);
 
@@ -287,27 +319,39 @@ html[data-theme="sky"] {
   --divider: rgba(28, 43, 58, .08);
 }
 
-/* ── 主题三：纯色简约 Minimal（浅色） ────────────────────────── */
-html[data-theme="minimal"] {
-  --bg: #fafafa;
-  --bg-soft: #f1f1f2;
-  --text1: rgba(23, 24, 26, .92);
-  --text2: rgba(90, 94, 102, .78);
-  --border: rgba(0, 0, 0, .09);
+/* ── 主题一：墨白 InkWhite（浅色，默认第一档） ───────────────
+   纯白底、近黑墨字、墨色强调（App zyInkWhitePalette 同色值）；
+   原纯色简约/素白并入此档，强调色不再是简约蓝。 */
+html[data-theme="inkwhite"] {
+  --bg: #ffffff;
+  --bg-soft: #f4f4f5;
+  --text1: rgba(26, 26, 28, .94);
+  --text2: rgba(92, 92, 96, .8);
+  --border: rgba(26, 26, 28, .1);
   --card-bg: #ffffff;
 
-  --btn-bg: #f1f1f2;
-  --btn-text: rgba(23, 24, 26, .9);
+  --btn-bg: #f4f4f5;
+  --btn-text: rgba(26, 26, 28, .92);
   --btn-bg-hover: #e8e8ea;
-  --btn-border: rgba(0, 0, 0, .11);
-  --btn-border-hover: rgba(59, 130, 246, .45);
+  --btn-border: rgba(26, 26, 28, .12);
+  --btn-border-hover: rgba(38, 41, 46, .5);
   --btn-text-contrast: #ffffff;
 
-  --brand-1: #3b82f6;
-  --brand-2: #2563eb;
-  --brand-3: #60a5fa;
+  --brand-1: #26292e;
+  --brand-2: #555b63;
+  --brand-3: #8e8e93;
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 24px rgba(0, 0, 0, .06);
+  --side-bg: #f4f4f5;
+  --side-border: rgba(26, 26, 28, .08);
+  --pill-bg: rgba(38, 41, 46, .09);
+  --pill-text: #26292e;
+  --tan-btn: #26292e;
+  --tan-btn-hover: #3d4249;
+  --amber-q: #e8b04b;
+  --hairline: rgba(26, 26, 28, .08);
+  --card-radius: 20px;
+
+  --shadow-1: 0 1px 2px rgba(26, 26, 28, .04), 0 10px 28px rgba(26, 26, 28, .07);
 
   --switch-track: var(--bg-soft);
   --switch-track-border: var(--border);
@@ -316,23 +360,22 @@ html[data-theme="minimal"] {
   --switch-thumb-shadow: var(--shadow-1);
   --switch-track-hover: var(--btn-bg-hover);
 
-  --overlay-bg: rgba(0, 0, 0, .4);
+  --overlay-bg: rgba(26, 26, 28, .42);
 
-  /* 语义槽（简约：纯白卡 + 中性灰字） */
-  --text3: rgba(90, 94, 102, .52);
+  /* 语义槽（墨白：纯白卡 + 中性墨灰字） */
+  --text3: rgba(92, 92, 96, .55);
   --sheet: #ffffff;
-  --on-sheet: rgba(23, 24, 26, .92);
-  --on-sheet-2: rgba(90, 94, 102, .62);
-  --hover: rgba(0, 0, 0, .04);
-  --selected: rgba(59, 130, 246, .14);
-  --disabled: rgba(23, 24, 26, .26);
-  --divider: rgba(0, 0, 0, .07);
+  --on-sheet: rgba(26, 26, 28, .92);
+  --on-sheet-2: rgba(92, 92, 96, .72);
+  --hover: rgba(26, 26, 28, .045);
+  --selected: rgba(38, 41, 46, .1);
+  --disabled: rgba(26, 26, 28, .28);
+  --divider: rgba(26, 26, 28, .08);
 }
 
-/* ── 主题四：暖纸 Paper（浅色，应用层默认） ────────────────────
-   对照每日简报参考图：暖纸底、棕墨字、铜棕强调色、衬线标题。
-   网站层（官网）仍用用户自选主题；进入 /zhiyu/* 应用层自动切暖纸，
-   回官网恢复原主题（见 App.vue 的主题守卫）。 */
+/* ── 主题四：暖纸 Paper（浅色，可选非默认） ────────────────────
+   暖纸底、棕墨字、铜棕强调色、衬线标题；主题只在设置里改、全站生效，
+   进出应用层不自动改主题。 */
 html[data-theme="paper"] {
   --bg: #f5efe2;
   --bg-soft: #faf6ec;
@@ -466,7 +509,9 @@ html {
 }
 /* 深色主题下，品牌色的浅色变体改与深底混合，避免出现发白的浅底 */
 html.dark,
-html[data-theme="starlight"] {
+html[data-theme="black"],
+html[data-theme="forest"],
+html[data-theme="deepsea"] {
   --el-color-primary-light-3: color-mix(in srgb, var(--brand-1) 70%, var(--bg-soft));
   --el-color-primary-light-5: color-mix(in srgb, var(--brand-1) 55%, var(--bg-soft));
   --el-color-primary-light-7: color-mix(in srgb, var(--brand-1) 36%, var(--bg-soft));
@@ -764,6 +809,7 @@ html[data-theme="forest"] {
   --btn-border: rgba(196, 212, 186, .2); --btn-border-hover: rgba(150, 190, 140, .55);
   --btn-text-contrast: #16241b;
   --brand-1: #9dbb7a; --brand-2: #b3cc92; --brand-3: #c6daaa;
+  --side-bg: #122019; --side-border: rgba(196, 212, 186, .12); --pill-bg: rgba(157, 187, 122, .2); --pill-text: #c6daaa; --tan-btn: #2e5c43; --tan-btn-hover: #386c4f; --amber-q: #e8b04b; --hairline: rgba(196, 212, 186, .1); --card-radius: 20px;
   --shadow-1: 0 1px 2px rgba(0,0,0,.25), 0 10px 28px rgba(0,0,0,.35);
   --switch-track: var(--bg-soft); --switch-track-border: var(--border);
   --switch-thumb: var(--card-bg); --switch-thumb-border: var(--border);
@@ -782,6 +828,7 @@ html[data-theme="sunset"] {
   --btn-border: rgba(150, 96, 52, .22); --btn-border-hover: rgba(196, 110, 52, .55);
   --btn-text-contrast: #fff7ea;
   --brand-1: #c46e34; --brand-2: #d98a4a; --brand-3: #eba668;
+  --side-bg: #f3dcc4; --side-border: rgba(150, 96, 52, .14); --pill-bg: rgba(196, 110, 52, .16); --pill-text: #9a5526; --tan-btn: #b25a28; --tan-btn-hover: #9a4d21; --amber-q: #e8b04b; --hairline: rgba(150, 96, 52, .12); --card-radius: 20px;
   --shadow-1: 0 1px 2px rgba(120, 66, 28, .06), 0 10px 28px rgba(120, 66, 28, .1);
   --switch-track: var(--bg-soft); --switch-track-border: var(--border);
   --switch-thumb: var(--card-bg); --switch-thumb-border: var(--border);
@@ -800,6 +847,7 @@ html[data-theme="deepsea"] {
   --btn-border: rgba(170, 198, 228, .2); --btn-border-hover: rgba(120, 175, 235, .55);
   --btn-text-contrast: #0e1e33;
   --brand-1: #7ab0e8; --brand-2: #97c2ef; --brand-3: #b3d2f4;
+  --side-bg: #0c1a2c; --side-border: rgba(170, 198, 228, .12); --pill-bg: rgba(122, 176, 232, .2); --pill-text: #b3d2f4; --tan-btn: #1d5c7a; --tan-btn-hover: #256e91; --amber-q: #e8b04b; --hairline: rgba(170, 198, 228, .1); --card-radius: 20px;
   --shadow-1: 0 1px 2px rgba(0,0,0,.28), 0 10px 28px rgba(0,0,0,.38);
   --switch-track: var(--bg-soft); --switch-track-border: var(--border);
   --switch-thumb: var(--card-bg); --switch-thumb-border: var(--border);
@@ -809,4 +857,13 @@ html[data-theme="deepsea"] {
   --on-sheet: rgba(226, 238, 251, .92); --on-sheet-2: rgba(170, 198, 228, .66);
   --hover: rgba(226, 238, 251, .05); --selected: rgba(122, 176, 232, .2);
   --disabled: rgba(226, 238, 251, .28); --divider: rgba(170, 198, 228, .12);
+}
+
+/* ── 二维码守卫：永远黑码白底，不随主题变色/透底（深色主题下扫不出是真 bug）──
+   网页端二维码图（服务器生成的配对码等）统一挂 .zy-qr；裸 img 兜底只认 src 含 qr 的。 */
+.zy-qr, img[src*="qr"] {
+  background: #fff;
+  padding: 8px;
+  border-radius: 8px;
+  box-sizing: border-box;
 }

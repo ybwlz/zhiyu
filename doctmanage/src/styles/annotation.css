@@ -32,7 +32,7 @@
   overflow: hidden;            /* 框内手绘笔迹被框裁剪，不穿出 */
   z-index: 6;                  /* 高于全页手绘画布(z5)：全页笔迹被批注框盖住 */
 }
-html[data-theme="starlight"] .ann-block.open { background: color-mix(in srgb, #5d5329 38%, #2a3142); border-color: rgba(255, 224, 117, .18); box-shadow: 0 5px 18px rgba(0, 0, 0, .22); }
+html[data-theme="black"] .ann-block.open { background: color-mix(in srgb, #5d5329 38%, #2a3142); border-color: rgba(255, 224, 117, .18); box-shadow: 0 5px 18px rgba(0, 0, 0, .22); }
 .ann-block.open .ann-badge {
   position: absolute; top: 6px; left: 6px; right: auto;
   z-index: 4;
@@ -40,7 +40,7 @@ html[data-theme="starlight"] .ann-block.open { background: color-mix(in srgb, #5
   border: 1px solid rgba(0, 0, 0, .08);
   box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
 }
-html[data-theme="starlight"] .ann-block.open .ann-badge {
+html[data-theme="black"] .ann-block.open .ann-badge {
   background: #2a3142;
   border-color: rgba(255, 255, 255, .08);
   box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
@@ -82,7 +82,7 @@ html[data-theme="starlight"] .ann-block.open .ann-badge {
   outline: none;
   margin-top: 6px;
 }
-html[data-theme="starlight"] .ann-canvas { background: rgba(0, 0, 0, .2); }
+html[data-theme="black"] .ann-canvas { background: rgba(0, 0, 0, .2); }
 /* 批注框内手绘层：canvas 垫底（z-index 1），文字 contenteditable 在上层（z-index 2），字和画共存一张纸 */
 .ann-doodle {
   position: absolute;

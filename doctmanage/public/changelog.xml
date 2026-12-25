@@ -6,7 +6,21 @@
     <link>https://www.zhiyur.cn/changelog</link>
     <description>知屿知识库的每一次迭代，都记录在这里。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Mon, 30 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 15 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>知屿 v1.16.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.16.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.16.0</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <description>宠物全站统一（大小位置不跳、单击拖动/双击摸摸/长按五项菜单）；切页不闪不透；广场合集大横幅轮播；AI 记忆自动记；外部接入发链接即可配对。</description>
+    </item>
+    <item>
+      <title>知屿 v1.15.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.15.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.15.0</guid>
+      <pubDate>Wed, 02 Dec 2026 00:00:00 GMT</pubDate>
+      <description>主题定案墨白（默认）/玄黑/蓝天/暖纸；商城与宠物上线，买的东西真生效；导出收成一个入口进任务中心。</description>
+    </item>
     <item>
       <title>知屿 v1.14.11</title>
       <link>https://www.zhiyur.cn/changelog#v1.14.11</link>

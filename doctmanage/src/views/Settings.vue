@@ -657,8 +657,8 @@ export default {
 }
 .dot-paper { background: #f5efe2; color: var(--brand-1); box-shadow: inset 0 0 0 2px rgba(154,106,53,.25); }
 .dot-sky { background: #e8f1f8; }
-.dot-starlight { background: #171c2b; }
-.dot-minimal { background: #f8f8f6; }
+.dot-black { background: #0a0a0b; }
+.dot-inkwhite { background: #ffffff; color: #26292e; box-shadow: inset 0 0 0 2px rgba(38,41,46,.25); }
 .theme-opt.on .theme-dot { box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--brand-1); }
 .theme-label { font-size: var(--fs-sm); color: var(--text2); }
 .theme-opt.on .theme-label { color: var(--text1); font-weight: 700; }

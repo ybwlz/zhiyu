@@ -27,11 +27,11 @@
 
     <div class="cl-timeline">
       <div
-        v-for="(v, idx) in versions"
+        v-for="(v, idx) in displayVersions"
         :key="v.version"
         :id="'v' + v.version"
         class="tl-item"
-        :class="{ on: activeVersion === v.version, last: idx === versions.length - 1 }"
+        :class="{ on: activeVersion === v.version, last: idx === displayVersions.length - 1 }"
       >
         <div class="tl-meta">
           <button type="button" class="tl-ver" @click="goVersion(v.version)">
@@ -73,7 +73,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import '@/design/site.css'
 import { useSiteReveal } from '@/design/siteReveal.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -82,9 +82,24 @@ import pkg from '../../package.json'
 
 useSiteReveal()
 
-// 版本同源：最新版以 package.json 为准，与下载页（Download.vue 同样读 pkg.version）同一来源，
-// 日志里不再手写 latest，避免两边改漏。应用内更新用的 downloads/version.json 由部署流程随包同步。
-const canonicalVersion = pkg.version
+// 当前版本以服务器 downloads/version.json 为准（与下载页/应用内更新同一来源），
+// package.json 只作离线兜底。服务器版比下方静态日志新时，顶部自动补一条精简条目，
+// 不再出现「当前版本尚未写入日志」；静态条目保持短句（yao 定案：日志精简、别几千字）。
+const canonicalVersion = ref(pkg.version)
+const serverBuild = ref(null)
+const serverNote = ref('')
+onMounted(async () => {
+  try {
+    const r = await fetch('https://www.zhiyur.cn/downloads/version.json', { cache: 'no-store' })
+    if (!r.ok) return
+    const j = await r.json()
+    if (j.version) canonicalVersion.value = j.version
+    if (j.build?.android) serverBuild.value = j.build.android
+    // notes[0] 是整批长说明，日志页只取第一句精简展示
+    const first = String(j.notes?.[0] || '').split('。')[0]
+    serverNote.value = first.length > 140 ? first.slice(0, 140) + '…' : first
+  } catch { /* 离线/跨域失败就用静态日志，不打扰 */ }
+})
 
 const rssUrl = ref('')
 const rssCopied = ref(false)
@@ -138,7 +153,31 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.14.11', date: '2026-11-30', latest: true,
+    version: '1.16.0', date: '2026-12-15', latest: true,
+    summary: '宠物全站统一（大小位置不跳、单击拖动/双击摸摸/长按五项菜单）；切页不闪不透；广场合集大横幅轮播；AI 记忆自动记；外部接入发链接即可配对。',
+    sections: {
+      feat: [
+        { title: '宠物与主页', desc: '宠物大小位置全站统一、切页不跳；主页快捷与合集对齐，签名毛玻璃框回来。' },
+        { title: '广场与消息', desc: '合集改大横幅轮播两边露头；消息菜单收建群与消息设置，广场右上只留搜索。' },
+        { title: 'AI 与外部接入', desc: 'AI 自己记长期偏好不用逐条确认；外部接入发 skill 链接就能配对。' },
+      ],
+      fixed: [
+        { title: '切页与主题', desc: '切页面不再闪、不透上一页；深色主题下二维码白底黑点能扫；改了东西相关页面自动刷新。' },
+      ],
+    },
+  },
+  {
+    version: '1.15.0', date: '2026-12-02',
+    summary: '主题定案墨白（默认）/玄黑/蓝天/暖纸；商城与宠物上线，买的东西真生效；导出收成一个入口进任务中心。',
+    sections: {
+      feat: [
+        { title: '主题与商城', desc: '四主题顺序定案，墨白为默认；知屿币商城与宠物上线，解锁按稀有度定价。' },
+        { title: '导出与任务中心', desc: '一个导出入口选格式进队列，AI 出题、导入、OCR 等长任务统一在任务中心看。' },
+      ],
+    },
+  },
+  {
+    version: '1.14.11', date: '2026-11-30',
     summary: '提示不再叠加（检查更新连点也只有一条）；安卓检查更新走真流程（有新版直接弹更新弹窗）；PC 侧栏迁移补完。',
     sections: {
       feat: [
@@ -769,7 +808,18 @@ const versions = [
 
 // 「最新」标记按 package.json 的当前版本动态算，不再手写 latest，避免日志与下载页改漏
 versions.forEach((v) => { v.latest = v.version === canonicalVersion })
-const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
+const canonicalInLog = computed(() => versions.some((v) => v.version === canonicalVersion.value))
+// 服务器版不在静态日志里时，顶部补一条精简条目（版本号+构建号+首句说明）
+const displayVersions = computed(() => {
+  if (canonicalInLog.value) return versions
+  return [{
+    version: canonicalVersion.value,
+    date: serverBuild.value ? `build ${serverBuild.value}` : '',
+    latest: true,
+    summary: serverNote.value || '新版本已发布，下载页可获取最新安装包。',
+    sections: {},
+  }, ...versions]
+})
 </script>
 
 <style scoped>
@@ -933,8 +983,8 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
 }
 .badge-feat, .badge-new {
   color: var(--st-copper);
-  background: rgba(154, 106, 53, .1);
-  border: 1px solid rgba(154, 106, 53, .3);
+  background: color-mix(in srgb, var(--st-copper) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--st-copper) 30%, transparent);
 }
 .badge-fixed {
   color: #fffdf6;
@@ -942,7 +992,7 @@ const canonicalInLog = versions.some((v) => v.version === canonicalVersion)
   border: 1px solid var(--st-seal);
 }
 .badge-improved {
-  color: #f6f0e1;
+  color: var(--st-bg);
   background: var(--st-ink);
   border: 1px solid var(--st-ink);
 }

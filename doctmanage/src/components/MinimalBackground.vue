@@ -1,4 +1,4 @@
-<!-- 纯色简约主题背景：素净底色 + 极淡网格 + 一点柔和光晕 -->
+<!-- 素底主题背景（墨白/玄黑/商城）：主题底色 + 极淡网格，颜色全走变量 -->
 <template>
   <div class="minimal-backdrop" aria-hidden="true">
     <div class="m-glow m-glow-1"></div>
@@ -17,7 +17,7 @@
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: linear-gradient(180deg, #fdfdfd 0%, #f7f7f8 100%);
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg-soft) 100%);
 }
 
 .m-glow {
@@ -30,20 +30,20 @@
   height: 420px;
   right: -140px;
   top: -120px;
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.07), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-1) 7%, transparent), transparent 70%);
 }
 .m-glow-2 {
   width: 380px;
   height: 380px;
   left: -120px;
   bottom: -100px;
-  background: radial-gradient(circle, rgba(100, 116, 139, 0.06), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--text2) 6%, transparent), transparent 70%);
 }
 
 .m-dots {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(circle, rgba(30, 30, 30, 0.055) 1px, transparent 1px);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text1) 6%, transparent) 1px, transparent 1px);
   background-size: 26px 26px;
 }
 </style>

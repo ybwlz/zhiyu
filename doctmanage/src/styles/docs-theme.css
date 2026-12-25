@@ -347,40 +347,40 @@ html.is-scrolling *::-webkit-scrollbar-thumb {
 /* ── 深空星际主题：代码高亮改用 GitHub Dark 配色 ──
    组件里引入的是 highlight.js 浅色主题（github.css），深色背景下黑色/深蓝 token 看不清；
    此处按主题覆盖为深色色板（docs/notes/编辑区统一生效） */
-html[data-theme="starlight"] .markdown-body .hljs { color: #c9d1d9; }
-html[data-theme="starlight"] .markdown-body .hljs-comment,
-html[data-theme="starlight"] .markdown-body .hljs-quote,
-html[data-theme="starlight"] .markdown-body .hljs-meta { color: #8b949e; }
-html[data-theme="starlight"] .markdown-body .hljs-keyword,
-html[data-theme="starlight"] .markdown-body .hljs-selector-tag,
-html[data-theme="starlight"] .markdown-body .hljs-subst { color: #ff7b72; }
-html[data-theme="starlight"] .markdown-body .hljs-string,
-html[data-theme="starlight"] .markdown-body .hljs-doctag { color: #a5d6ff; }
-html[data-theme="starlight"] .markdown-body .hljs-number,
-html[data-theme="starlight"] .markdown-body .hljs-literal,
-html[data-theme="starlight"] .markdown-body .hljs-variable,
-html[data-theme="starlight"] .markdown-body .hljs-template-variable,
-html[data-theme="starlight"] .markdown-body .hljs-tag .hljs-attr { color: #79c0ff; }
-html[data-theme="starlight"] .markdown-body .hljs-title,
-html[data-theme="starlight"] .markdown-body .hljs-section,
-html[data-theme="starlight"] .markdown-body .hljs-selector-id { color: #d2a8ff; }
-html[data-theme="starlight"] .markdown-body .hljs-type,
-html[data-theme="starlight"] .markdown-body .hljs-built_in,
-html[data-theme="starlight"] .markdown-body .hljs-builtin-name,
-html[data-theme="starlight"] .markdown-body .hljs-class .hljs-title { color: #ffa657; }
-html[data-theme="starlight"] .markdown-body .hljs-name,
-html[data-theme="starlight"] .markdown-body .hljs-selector-class,
-html[data-theme="starlight"] .markdown-body .hljs-selector-pseudo { color: #7ee787; }
-html[data-theme="starlight"] .markdown-body .hljs-attr,
-html[data-theme="starlight"] .markdown-body .hljs-attribute,
-html[data-theme="starlight"] .markdown-body .hljs-symbol,
-html[data-theme="starlight"] .markdown-body .hljs-bullet,
-html[data-theme="starlight"] .markdown-body .hljs-regexp,
-html[data-theme="starlight"] .markdown-body .hljs-link { color: #79c0ff; }
-html[data-theme="starlight"] .markdown-body .hljs-addition { color: #7ee787; }
-html[data-theme="starlight"] .markdown-body .hljs-deletion { color: #ffa198; }
-html[data-theme="starlight"] .markdown-body .hljs-emphasis { font-style: italic; }
-html[data-theme="starlight"] .markdown-body .hljs-strong { font-weight: 700; }
+html.dark .markdown-body .hljs { color: #c9d1d9; }
+html.dark .markdown-body .hljs-comment,
+html.dark .markdown-body .hljs-quote,
+html.dark .markdown-body .hljs-meta { color: #8b949e; }
+html.dark .markdown-body .hljs-keyword,
+html.dark .markdown-body .hljs-selector-tag,
+html.dark .markdown-body .hljs-subst { color: #ff7b72; }
+html.dark .markdown-body .hljs-string,
+html.dark .markdown-body .hljs-doctag { color: #a5d6ff; }
+html.dark .markdown-body .hljs-number,
+html.dark .markdown-body .hljs-literal,
+html.dark .markdown-body .hljs-variable,
+html.dark .markdown-body .hljs-template-variable,
+html.dark .markdown-body .hljs-tag .hljs-attr { color: #79c0ff; }
+html.dark .markdown-body .hljs-title,
+html.dark .markdown-body .hljs-section,
+html.dark .markdown-body .hljs-selector-id { color: #d2a8ff; }
+html.dark .markdown-body .hljs-type,
+html.dark .markdown-body .hljs-built_in,
+html.dark .markdown-body .hljs-builtin-name,
+html.dark .markdown-body .hljs-class .hljs-title { color: #ffa657; }
+html.dark .markdown-body .hljs-name,
+html.dark .markdown-body .hljs-selector-class,
+html.dark .markdown-body .hljs-selector-pseudo { color: #7ee787; }
+html.dark .markdown-body .hljs-attr,
+html.dark .markdown-body .hljs-attribute,
+html.dark .markdown-body .hljs-symbol,
+html.dark .markdown-body .hljs-bullet,
+html.dark .markdown-body .hljs-regexp,
+html.dark .markdown-body .hljs-link { color: #79c0ff; }
+html.dark .markdown-body .hljs-addition { color: #7ee787; }
+html.dark .markdown-body .hljs-deletion { color: #ffa198; }
+html.dark .markdown-body .hljs-emphasis { font-style: italic; }
+html.dark .markdown-body .hljs-strong { font-weight: 700; }
 
 /* Typography */
 .markdown-body {
@@ -704,49 +704,21 @@ html[data-theme="starlight"] .markdown-body .hljs-strong { font-weight: 700; }
    置于 html.dark 之后，确保 data-theme 优先，全站配色统一
    ═══════════════════════════════════════════════════════════ */
 
-html[data-theme="starlight"] {
-  --c-bg: #0b101d;
-  --c-bg-soft: #101729;
-  --c-brand: #38bdf8;
-  --c-brand-light: #7dd3fc;
-  --c-text-1: #e8ecf8;
-  --c-text-2: #9aa5c3;
-  --c-border: #232b3d;
-  --c-divider: #1c2434;
-  --c-sidebar-bg: #0e1524;
-  --c-code-bg: #131a2b;
-  --c-code-text: #a9b7d6;
-  --c-brand-dim: rgba(56, 189, 248, 0.1);
-}
-
-html[data-theme="sky"] {
-  --c-bg: #eef6fd;
-  --c-bg-soft: #f7fbfe;
-  --c-brand: #0ea5e9;
-  --c-brand-light: #38bdf8;
-  --c-text-1: #1f3a57;
-  --c-text-2: #5b7694;
-  --c-border: #d7e6f2;
-  --c-divider: #e3eef7;
-  --c-sidebar-bg: #f4f9fe;
-  --c-code-bg: #eef4fb;
-  --c-code-text: #2c5d8a;
-  --c-brand-dim: rgba(14, 165, 233, 0.1);
-}
-
-html[data-theme="minimal"] {
-  --c-bg: #fafafa;
-  --c-bg-soft: #f3f3f4;
-  --c-brand: #3b82f6;
-  --c-brand-light: #60a5fa;
-  --c-text-1: #1f242b;
-  --c-text-2: #5f6670;
-  --c-border: #e4e4e6;
-  --c-divider: #ececee;
-  --c-sidebar-bg: #f3f3f4;
-  --c-code-bg: #f0f1f2;
-  --c-code-text: #34495e;
-  --c-brand-dim: rgba(59, 130, 246, 0.1);
+/* 全主题统一映射到全局变量：墨白/玄黑/蓝天/暖纸/商城三款都跟随，
+   不再逐主题写死（旧星空/简约块随并档退役）。 */
+html[data-theme] {
+  --c-bg: var(--bg);
+  --c-bg-soft: var(--bg-soft);
+  --c-brand: var(--brand-1);
+  --c-brand-light: var(--brand-2);
+  --c-text-1: var(--text1);
+  --c-text-2: var(--text2);
+  --c-border: var(--border);
+  --c-divider: var(--divider);
+  --c-sidebar-bg: var(--side-bg);
+  --c-code-bg: var(--bg-soft);
+  --c-code-text: var(--text1);
+  --c-brand-dim: var(--selected);
 }
 /* ═══════════ 打印友好（公式可打印、隐藏交互） ═══════════ */
 @media print {

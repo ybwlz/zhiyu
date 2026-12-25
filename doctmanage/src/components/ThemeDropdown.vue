@@ -152,25 +152,30 @@ onUnmounted(() => {
   flex-shrink: 0;
   border: 1px solid rgba(128, 128, 128, 0.25);
 }
-/* 三套主题缩略预览 */
-.swatch-starlight {
-  background: linear-gradient(180deg, #0b1224 0%, #151b31 60%, #0a0f1e 100%);
+/* 四套主题缩略预览（墨白/玄黑/蓝天/暖纸） */
+.swatch-inkwhite {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f4f5 100%);
 }
-.swatch-starlight::before {
+.swatch-inkwhite::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(circle at 72% 28%, rgba(0, 198, 255, 0.5), transparent 42%),
-    radial-gradient(circle at 26% 70%, rgba(227, 5, 247, 0.35), transparent 45%);
+  left: 7px; top: 8px;
+  width: 22px; height: 4px;
+  border-radius: 2px;
+  background: #26292e;
+  box-shadow: 0 8px 0 -1px rgba(38, 41, 46, 0.35);
 }
-.swatch-starlight::after {
+.swatch-black {
+  background: linear-gradient(180deg, #141416 0%, #0a0a0b 100%);
+}
+.swatch-black::before {
   content: '';
   position: absolute;
-  left: 8px; right: 8px; top: 4px; bottom: 4px;
-  background-image: radial-gradient(circle, #fff 0.8px, transparent 0.8px);
-  background-size: 7px 7px;
-  opacity: 0.5;
+  left: 7px; top: 8px;
+  width: 22px; height: 4px;
+  border-radius: 2px;
+  background: #d9a95c;
+  box-shadow: 0 8px 0 -1px rgba(245, 245, 247, 0.4);
 }
 .swatch-sky {
   background: linear-gradient(180deg, #9fd4ff 0%, #cdeaff 55%, #f0f8ff 100%);
@@ -193,16 +198,17 @@ onUnmounted(() => {
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 8px 0 -2px rgba(255, 255, 255, 0.5);
 }
-.swatch-minimal {
-  background: linear-gradient(180deg, #ffffff 0%, #f2f2f3 100%);
+.swatch-paper {
+  background: linear-gradient(180deg, #faf6ec 0%, #f5efe2 100%);
 }
-.swatch-minimal::before {
+.swatch-paper::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(0, 0, 0, 0.08) 1px, transparent 1px);
-  background-size: 9px 9px;
-  opacity: 0.6;
+  left: 7px; top: 8px;
+  width: 22px; height: 4px;
+  border-radius: 2px;
+  background: #9a6a35;
+  box-shadow: 0 8px 0 -1px rgba(154, 106, 53, 0.35);
 }
 .swatch-icon {
   position: absolute;

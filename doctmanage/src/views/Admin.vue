@@ -1348,7 +1348,7 @@ export default {
 .input-err { border-color: var(--danger, #e5484d) !important; }
 .price-err { font-size: var(--fs-sm); color: var(--danger, #e5484d); font-weight: 600; flex-shrink: 0; }
 .vis-select { flex: 1; min-width: 0; }
-html[data-theme="starlight"] .vis-select {
+html[data-theme="black"] .vis-select {
   background: #232b3d;
   border-color: rgba(255, 255, 255, .14);
   color: #e8ecf8;

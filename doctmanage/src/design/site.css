@@ -31,10 +31,7 @@
    --st-seal（朱红印章）与 --st-dark（代码块深底）例外：印章红是品牌色，四主题通用；
    代码块在任何主题下都保持深底浅字，所以 --st-dark 按主题各给一个深色，不直接套 --text1
    （星空主题的 --text1 是浅色，套上去代码块会变浅、浅字就看不见了）。 */
-html[data-theme="paper"] .kb-site,
-html[data-theme="sky"] .kb-site,
-html[data-theme="starlight"] .kb-site,
-html[data-theme="minimal"] .kb-site {
+html[data-theme] .kb-site {
   --st-bg: var(--bg);
   --st-bg-soft: var(--bg-soft);
   --st-card: var(--card-bg);
@@ -48,8 +45,11 @@ html[data-theme="minimal"] .kb-site {
 }
 html[data-theme="paper"] .kb-site { --st-dark: #2b2318; }
 html[data-theme="sky"] .kb-site { --st-dark: #1c2b3a; }
-html[data-theme="starlight"] .kb-site { --st-dark: #1a2030; }
-html[data-theme="minimal"] .kb-site { --st-dark: #17181a; }
+html[data-theme="black"] .kb-site { --st-dark: #141416; }
+html[data-theme="inkwhite"] .kb-site { --st-dark: #17181a; }
+html[data-theme="forest"] .kb-site { --st-dark: #122019; }
+html[data-theme="sunset"] .kb-site { --st-dark: #3a2415; }
+html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
 .kb-site :deep(.app-ic) { width: 20px; height: 20px; }
 .kb-site :deep(svg) { flex: none; }
 
@@ -101,7 +101,7 @@ html[data-theme="minimal"] .kb-site { --st-dark: #17181a; }
   font-weight: 700;
   text-decoration: none;
   color: var(--st-ink);
-  border: 1px solid rgba(96, 74, 44, .35);
+  border: 1px solid var(--st-line);
   background: transparent;
   cursor: pointer;
   font-family: inherit;
@@ -112,10 +112,10 @@ html[data-theme="minimal"] .kb-site { --st-dark: #17181a; }
 .st-btn.solid {
   background: var(--st-ink);
   border-color: transparent;
-  color: #f6f0e1;
+  color: var(--st-bg);
   box-shadow: 0 10px 26px rgba(44, 36, 26, .22);
 }
-.st-btn.solid:hover { background: #4a3a28; transform: translateY(-2px); }
+.st-btn.solid:hover { background: color-mix(in srgb, var(--st-ink) 82%, var(--st-bg)); transform: translateY(-2px); }
 .st-btn.copper {
   background: var(--st-copper2);
   border-color: transparent;
@@ -123,7 +123,7 @@ html[data-theme="minimal"] .kb-site { --st-dark: #17181a; }
   box-shadow: 0 10px 26px rgba(154, 106, 53, .3);
 }
 .st-btn.copper:hover { background: var(--st-gold); transform: translateY(-2px); }
-.st-btn:not(.solid):not(.copper):hover { border-color: var(--st-copper); background: rgba(255, 253, 246, .65); transform: translateY(-2px); }
+.st-btn:not(.solid):not(.copper):hover { border-color: var(--st-copper); background: color-mix(in srgb, var(--st-card) 65%, transparent); transform: translateY(-2px); }
 .st-btn:disabled { opacity: .5; cursor: not-allowed; transform: none !important; }
 
 /* 区块头 */
@@ -164,7 +164,7 @@ html[data-theme="minimal"] .kb-site { --st-dark: #17181a; }
   border-color: var(--st-seal);
 }
 .st-tag.ink {
-  color: #f6f0e1;
+  color: var(--st-bg);
   background: var(--st-ink);
   border-color: var(--st-ink);
 }

@@ -1,1 +1,22 @@
-{"files":{"zhiyu-android.apk":{"sha256":"d0c6c69b4e646304ee80fabff5763365ac9cf2e8a9c6f23975e68b18499fb3b1","size":32460551,"size_human":"约 32MB"},"zhiyu-win32-x64.zip":{"sha256":"9474451056cd07a2edbf76ad7e647c4229e8a280f7c63b9e88cfd0696fe7b034","size":23727862,"size_human":"约 24MB"},"知屿安装器.exe":{"sha256":"fc3649999192bfe1a4f5628e8d1a0a2fe45e79e09c9ade1a99701517118bb1d6","size":21026330,"size_human":"约 21MB"}},"note":"部署时把本文件与 version.json 一起放到服务器 /www/wwwroot/zhiyu/downloads/；每次发版更新对应文件的 sha256 与 size（sha256sum <文件>）。Windows 安装器与绿色 zip 为 build10（2026-11-30，HEAD ef79b84）实测值；APK 为 build25（1.15.0）实测值。","updated":"2026-11-30","version":"1.15.0"}
+{
+  "zhiyu-flutter-v82.apk": {
+    "sha256": "842ba17086bd4ba11a752734719c226cc3d35635c807024b948e6295cfbd0511",
+    "size": 104963861
+  },
+  "zhiyu-flutter-v83.apk": {
+    "sha256": "4aa54feb14e4fea55322ecdf2849a5c08f11c1a526ca07c08eb43578e267f61c",
+    "size": 109109863
+  },
+  "zhiyu-flutter-v84.apk": {
+    "sha256": "963a1818e5966b40ea107e93f18e2148b28464465188754659209c81159e116c",
+    "size": 109077107
+  },
+  "zhiyu-win32-x64.zip": {
+    "sha256": "58cdc2ec8c397e7908af8316a0cbe129b6c7930eada5f8a0cf77d841bfa8be22",
+    "size": 39949882
+  },
+  "知屿安装器.exe": {
+    "sha256": "3c9ea1edf10c05e11f6b54887aa72ec91c5f7e974dd957ab5d391dfa8b53df21",
+    "size": 21092373
+  }
+}
