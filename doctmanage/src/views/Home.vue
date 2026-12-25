@@ -9,7 +9,7 @@
         <div class="lh-hero-inner">
           <div class="lh-hero-copy">
             <p class="lh-kicker"><span class="lh-kicker-rule"></span>知屿 · {{ site.kicker }}</p>
-            <h1 class="lh-title">把散落的笔记，<br />变成<em>记得住</em>的知识<span class="lh-seal" aria-hidden="true">屿</span></h1>
+            <h1 class="lh-title">把散落的笔记，<br /><span class="lh-title-line">变成<em>记得住</em>的知识<span class="lh-seal" aria-hidden="true">屿</span></span></h1>
             <p class="lh-tagline">为考研与自学者做的个人知识库——按科目成岛，公式代码随手记，AI 只基于你的笔记作答，复习到了自动提醒。</p>
             <p class="lh-desc">{{ site.desc }}</p>
 
@@ -19,7 +19,7 @@
                 <router-link to="/download" class="lh-btn">下载客户端</router-link>
               </template>
               <template v-else>
-                <router-link to="/login" class="lh-btn solid">打开网页版 <HomeIcon name="arrow" /></router-link>
+                <router-link to="/zhiyu/notes" class="lh-btn solid">打开网页版 <HomeIcon name="arrow" /></router-link>
                 <router-link to="/download" class="lh-btn">下载客户端</router-link>
               </template>
             </div>
@@ -186,7 +186,7 @@
               <span class="lh-dl-ic"><AppIcon name="globe" /></span>
               <h3>网页版</h3>
               <p>无需安装，打开即用</p>
-              <router-link to="/login" class="lh-dl-btn">打开网页版</router-link>
+              <router-link :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'" class="lh-dl-btn">打开网页版</router-link>
             </div>
             <div class="lh-dl-card" :class="{ 'is-recommended': recommendedPlat === 'windows' }">
               <span v-if="recommendedPlat === 'windows'" class="lh-dl-reco">推荐</span>
@@ -506,12 +506,13 @@ html[data-theme="sky"] .kb-home { background: transparent; }
 .lh-kicker-rule { width: 44px; height: 1px; background: var(--lh-copper); }
 .lh-title {
   font-family: var(--lh-serif);
-  font-size: clamp(42px, 5vw, 66px);
+  font-size: clamp(34px, 4.6vw, 60px);
   font-weight: 700;
   line-height: 1.28;
   letter-spacing: .01em;
   margin: 0 0 22px;
 }
+.lh-title-line { white-space: nowrap; }
 .lh-title em { font-style: normal; color: var(--lh-copper); }
 .lh-seal {
   display: inline-grid;

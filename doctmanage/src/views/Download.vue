@@ -24,7 +24,7 @@
           <span class="st-ic plat-ic"><AppIcon name="globe" /></span>
           <h2>网页版</h2>
           <p class="plat-desc">浏览器直接使用，适合快速检索与轻量编辑，无需安装。</p>
-          <a class="st-btn solid plat-btn" href="/zhiyu/learn">打开网页版</a>
+          <router-link class="st-btn solid plat-btn" :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'">打开网页版</router-link>
           <p class="plat-meta">v{{ version }} · 打开即用</p>
         </article>
 
@@ -146,6 +146,9 @@ import '@/design/site.css'
 import { useSiteReveal } from '@/design/siteReveal.js'
 import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
+import { useAuthStore } from '@/stores/auth.js'
+
+const auth = useAuthStore()
 
 useSiteReveal()
 

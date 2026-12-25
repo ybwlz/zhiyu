@@ -448,6 +448,17 @@ def list_docs():
         return jsonify({'error': 'server_error'}), 500
 
 
+def _attach_attachment_size(row):
+    """附件大小（字节）：详情页附件卡显示用。按落盘相对路径 stat，
+    只认本站 uploads 下的干净相对路径；查不到给 0，前端不显示大小。"""
+    row['attachment_size'] = 0
+    att = (row.get('attachment') or '').strip()
+    if att and not att.startswith('/') and '://' not in att:
+        path = os.path.normpath(os.path.join(UPLOAD_FOLDER, att))
+        if path.startswith(os.path.normpath(UPLOAD_FOLDER)) and os.path.isfile(path):
+            row['attachment_size'] = os.path.getsize(path)
+
+
 @bp.route('/api/docs/by-key/<key>', methods=['GET'])
 def get_doc_by_key(key: str):
     """按对外 key（public_id）取文档；兼容旧链接（明文 slug / 数字 id）。"""
@@ -458,6 +469,7 @@ def get_doc_by_key(key: str):
         _attach_tags_single(row)
         _attach_subscribe_refs(row)
         _attach_clone_origin(row)
+        _attach_attachment_size(row)
         sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
@@ -473,6 +485,7 @@ def get_doc_by_slug(slug: str):
         _attach_tags_single(row)
         _attach_subscribe_refs(row)
         _attach_clone_origin(row)
+        _attach_attachment_size(row)
         sign_doc_row(row)
         return jsonify(row)
     except Exception as e:
@@ -488,6 +501,7 @@ def get_doc(doc_id: int):
         _attach_tags_single(row)
         _attach_subscribe_refs(row)
         _attach_clone_origin(row)
+        _attach_attachment_size(row)
         sign_doc_row(row)
         return jsonify(row)
     except Exception as e:

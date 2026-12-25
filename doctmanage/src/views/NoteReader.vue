@@ -25,6 +25,7 @@ import { setupAnnotation, bindAnnotations, bindAnnGlobal } from '@/utils/annotat
 import AppIcon from '@/design/AppIcon.vue'
 import toast from '@/utils/toast.js'
 import { canPaperNote, canPipeline, aiTaskTitle, registerAiTask } from '@/utils/webPipeline.js'
+import { attachmentInfo, fmtFileSize } from '@/utils/attachmentPreview.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -406,14 +407,34 @@ const rendered = computed(() => { void mathReady.value; return doc.value ? md.re
 const docKey = computed(() => route.params.key || route.params.id)
 const docId = computed(() => doc.value?.id || null)
 const isPublic = computed(() => isPublicDoc(doc.value))
-// 原文件预览（P2-23）：导入笔记（attachment 在 imports/ 下）且原文件是 PDF/Office 时可看
+// 附件卡（2026-12-26 覆盖全类型）：统一解析公开相对路径与私密签名 URL，
+// 图片/PDF/Office/文本/音视频给预览，压缩包等明说不支持在线预览只给下载。
 const previewOpen = ref(false)
-const previewableExt = computed(() => {
-  const att = doc.value?.attachment || ''
-  if (!att.startsWith('imports/')) return ''
-  const ext = att.split('.').pop().toLowerCase()
-  return ['pdf', 'docx', 'pptx', 'xlsx', 'doc', 'ppt', 'xls'].includes(ext) ? ext : ''
-})
+const attInfo = computed(() => attachmentInfo(doc.value?.attachment))
+const attSizeText = computed(() => fmtFileSize(doc.value?.attachment_size))
+const attPreview = ref(null) // {kind:'text'|'video'|'audio', text?, error?}
+async function openAttachmentPreview() {
+  const info = attInfo.value
+  if (!info || !info.previewable) return
+  if (info.kind === 'document') { previewOpen.value = true; return }
+  if (info.kind === 'image') { viewerUrl.value = info.url; viewerOpen.value = true; return }
+  if (info.kind === 'video' || info.kind === 'audio') { attPreview.value = { kind: info.kind }; return }
+  // 文本/CSV：走附件自身 URL（私密带签名）拉取，上限 256KB 防大文件卡死
+  attPreview.value = { kind: 'text', text: '', loading: true }
+  try {
+    const r = await fetch(info.url)
+    if (!r.ok) throw new Error('http ' + r.status)
+    const buf = await r.arrayBuffer()
+    const slice = buf.slice(0, 256 * 1024)
+    attPreview.value = {
+      kind: 'text',
+      text: new TextDecoder('utf-8', { fatal: false }).decode(slice),
+      truncated: buf.byteLength > slice.byteLength,
+    }
+  } catch (e) {
+    attPreview.value = { kind: 'text', error: '文本预览加载失败，可以下载后查看' }
+  }
+}
 
 // ── 阅读大纲 ──
 const outline = ref([])
@@ -1391,6 +1412,35 @@ const sendFriendReq = async () => {
         <PdfPreview v-if="previewOpen && doc" :doc-id="docId" :title="doc.title" @close="previewOpen = false" />
         <DoodleBall v-if="doc" target=".reader-card" :doc-id="docId" :is-mine="doc.user_id === auth.user?.id" />
 
+        <!-- 附件卡：类型/大小说清，能预览给预览，不能预览明说 -->
+        <div v-if="attInfo" class="att-card">
+          <span class="att-ic"><AppIcon name="paperclip" /></span>
+          <div class="att-meta">
+            <p class="att-name">{{ doc.title }}<span v-if="attInfo.ext">.{{ attInfo.ext }}</span></p>
+            <p class="att-sub">{{ attInfo.label }}<template v-if="attSizeText"> · {{ attSizeText }}</template><template v-if="!attInfo.previewable"> · 该类型不支持在线预览，下载后查看</template></p>
+          </div>
+          <button v-if="attInfo.previewable" type="button" class="att-btn solid" @click="openAttachmentPreview">预览</button>
+          <a class="att-btn" :href="attInfo.url" :download="(doc.title || '附件') + (attInfo.ext ? '.' + attInfo.ext : '')" rel="noopener">下载附件</a>
+        </div>
+        <Teleport to="body">
+          <div v-if="attPreview" class="att-preview-mask" @click.self="attPreview = null">
+            <div class="att-preview" role="dialog" aria-label="附件预览">
+              <header class="att-preview-head">
+                <span>{{ doc.title }}<span v-if="attInfo?.ext">.{{ attInfo.ext }}</span></span>
+                <button type="button" class="att-preview-x" @click="attPreview = null" title="关闭">✕</button>
+              </header>
+              <video v-if="attPreview.kind === 'video'" :src="attInfo.url" controls playsinline class="att-media"></video>
+              <audio v-else-if="attPreview.kind === 'audio'" :src="attInfo.url" controls class="att-media"></audio>
+              <p v-else-if="attPreview.loading" class="att-preview-state">正在加载文本预览…</p>
+              <p v-else-if="attPreview.error" class="att-preview-state">{{ attPreview.error }}</p>
+              <template v-else>
+                <pre class="att-text">{{ attPreview.text }}</pre>
+                <p v-if="attPreview.truncated" class="att-preview-state">内容较长，只预览了前一部分，完整内容请下载附件</p>
+              </template>
+            </div>
+          </div>
+        </Teleport>
+
         <!-- 互动条 -->
         <div class="action-bar">
           <button class="act-btn" :class="{ on: interact.liked }" @click="toggleLike">
@@ -1401,8 +1451,6 @@ const sendFriendReq = async () => {
           </button>
           <button class="act-btn" :class="{ on: interact.shared }" @click="share">↗ 转发</button>
           <button class="act-btn" @click="download"><AppIcon name="download" /> 下载 {{ doc.downloads_count }}</button>
-          <a v-if="doc.attachment" class="act-btn att-link" :href="'/uploads/' + doc.attachment" target="_blank" rel="noopener"><AppIcon name="paperclip" /> 附件</a>
-          <button v-if="previewableExt" class="act-btn" @click="previewOpen = true"><AppIcon name="doc" /> 查看原文件</button>
           <button class="act-btn" :class="{ on: summaryOpen }" @click="aiSummary"><AppIcon name="bot" /> AI 总结</button>
           <button v-if="showPaperNote" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('paper_note')"><AppIcon name="bot" /> AI 整理成笔记</button>
           <button v-if="showPipeline" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('pipeline', 'questions')"><AppIcon name="bot" /> 出题到任务中心</button>
@@ -2040,13 +2088,46 @@ const sendFriendReq = async () => {
 }
 .act-btn .app-ic { width: 15px; height: 15px; }
 .act-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
-/* 附件下载按钮（<a> 伪装成按钮） */
-.act-btn.att-link {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
+/* 附件卡（2026-12-26）：类型/大小/预览/下载一处说清，不再裸链接 */
+.att-card {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: var(--sp-8); padding: 14px 16px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg);
 }
-.act-btn.att-link:hover { text-decoration: none; }
+.att-ic { display: inline-flex; color: var(--brand-1); }
+.att-ic .app-ic { width: 20px; height: 20px; }
+.att-meta { flex: 1; min-width: 180px; }
+.att-name { margin: 0; font-size: 14px; font-weight: 600; color: var(--text1); word-break: break-all; }
+.att-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--text3, var(--text2)); }
+.att-btn {
+  padding: 8px 16px; border-radius: 999px; font-size: 13px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--text2);
+  text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap;
+}
+.att-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.att-btn.solid { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
+.att-preview-mask {
+  position: fixed; inset: 0; z-index: 1200; display: flex;
+  align-items: center; justify-content: center; padding: 20px;
+  background: rgba(0, 0, 0, .55);
+}
+.att-preview {
+  width: min(860px, 100%); max-height: 88vh; display: flex; flex-direction: column;
+  border-radius: 16px; background: var(--bg, #fff); color: var(--text1);
+  border: 1px solid var(--border); overflow: hidden;
+}
+.att-preview-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600;
+}
+.att-preview-x { border: 0; background: transparent; color: var(--text2); cursor: pointer; font-size: 15px; }
+.att-media { width: 100%; max-height: 76vh; background: #000; }
+audio.att-media { background: transparent; padding: 24px 16px; box-sizing: border-box; }
+.att-text {
+  margin: 0; padding: 16px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  font-size: 13.5px; line-height: 1.7; color: var(--text1);
+}
+.att-preview-state { margin: 0; padding: 20px 16px; font-size: 13.5px; color: var(--text2); }
 .act-btn.on {
   color: var(--brand-1);
   background: color-mix(in srgb, var(--brand-1) 12%, transparent);

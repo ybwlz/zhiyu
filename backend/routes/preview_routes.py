@@ -5,7 +5,7 @@ doc/ppt/xls）用 LibreOffice headless 一次性转 PDF，缓存到 uploads/prev
 并发 OOM），单次超时 120 秒，冷启动失败重试一次。MD/TXT/HTML 已有 Markdown
 正文，不做原文件预览。
 
-安全：只认 docs.attachment 里 imports/ 下的随机名文件（正则校验，防路径遍历）；
+安全：只认 docs.attachment 里 imports/ 或 attachments/ 下的随机名文件（正则校验，防路径遍历）；
 可见性复用 fetch_doc_visible（can_view_doc）。
 """
 from flask import Blueprint, request, jsonify, send_file
@@ -26,8 +26,8 @@ DIRECT_EXT = {'pdf'}
 CONVERTIBLE_EXT = {'docx', 'pptx', 'xlsx', 'doc', 'ppt', 'xls'}
 NO_PREVIEW_EXT = {'md', 'markdown', 'txt', 'html', 'htm'}
 CONVERT_TIMEOUT = 120
-# imports/<16 位随机 hex>.<ext> —— P2-22 落盘时的命名规则
-_ATT_RE = re.compile(r'^imports/[0-9a-f]{16}\.[A-Za-z0-9]+$')
+# imports|attachments/<16 位随机 hex>.<ext> —— 导入/附件落盘的命名规则
+_ATT_RE = re.compile(r'^(imports|attachments)/[0-9a-f]{16}\.[A-Za-z0-9]+$')
 # 全局转码锁：一次只转一个文件（实测单次峰值约 220MB，1.9GB 机器并发转会 OOM）
 _convert_lock = threading.Lock()
 
@@ -40,7 +40,7 @@ def _resolve_source(doc):
     if not _ATT_RE.match(att):
         return None, (jsonify({'error': 'no_source_file', 'message': '这篇笔记没有可预览的原文件'}), 404)
     ext = att.rsplit('.', 1)[-1].lower()
-    src = os.path.join(UPLOAD_FOLDER, 'imports', os.path.basename(att))
+    src = os.path.join(UPLOAD_FOLDER, att.split('/')[0], os.path.basename(att))
     if not os.path.isfile(src):
         return None, (jsonify({'error': 'no_source_file', 'message': '原文件已丢失'}), 404)
     return (ext, src), None
@@ -94,7 +94,8 @@ def _ensure_pdf(doc_id, ext, src_path):
     if ext == 'pdf':
         return src_path, None
     base = os.path.splitext(os.path.basename(src_path))[0]
-    cache_path = os.path.join(UPLOAD_FOLDER, 'previews', base + '.pdf')
+    cache_path = os.path.join(UPLOAD_FOLDER, 'previews',
+                              os.path.basename(os.path.dirname(src_path)) + '-' + base + '.pdf')
     if os.path.isfile(cache_path) and os.path.getmtime(cache_path) >= os.path.getmtime(src_path):
         return cache_path, None
     with _convert_lock:
