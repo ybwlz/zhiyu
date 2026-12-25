@@ -17,13 +17,18 @@ const LABEL = {
   audio: '音频', archive: '压缩包', other: '文件',
 }
 
-export function attachmentInfo(att) {
+export function attachmentInfo(att, name) {
   const raw = String(att || '').trim()
   if (!raw) return null
   // 已是站内绝对路径（含签名）原样用；相对路径补 /uploads/；外链原样
   const url = raw.startsWith('/') || /^https?:\/\//i.test(raw) ? raw : '/uploads/' + raw
   const path = url.split(/[?#]/)[0]
-  const ext = (path.split('.').pop() || '').toLowerCase()
+  let ext = (path.split('.').pop() || '').toLowerCase()
+  // 消息文件存储名可能不带扩展名（签名 URL 路径无后缀），按原文件名判类型，
+  // URL 本身原样保留不拼改，签名不坏。
+  const nameExt = (String(name || '').split('.').pop() || '').toLowerCase()
+  const known = Object.values(KIND).flat()
+  if (!known.includes(ext) && known.includes(nameExt)) ext = nameExt
   let kind = 'other'
   for (const [k, exts] of Object.entries(KIND)) if (exts.includes(ext)) { kind = k; break }
   return {

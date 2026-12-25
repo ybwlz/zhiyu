@@ -189,6 +189,8 @@ const achievements = ref([])
 const earnedTiers = ref(0)
 const totalTiers = ref(0)
 const expandedBadge = ref(null)
+// 成就一个没获得时收起成一行（不摆整墙灰卡），点「看看有哪些」才展开
+const achExpanded = ref(false)
 const loadAchievements = async () => {
   try {
     const r = await api.get('/achievements')
@@ -448,7 +450,12 @@ watch(() => route.params.key, () => {
         </h2>
         <p v-if="profile.level && isMe" class="level-line">{{ profile.level.title }} · {{ profile.level.score }} 经验<span v-if="profile.level.next_at">，再攒 {{ profile.level.next_at - profile.level.score }} 到下一级</span></p>
         <div v-if="isMe" class="my-id" data-tip="点击复制我的 ID" @click="copyId">ID: {{ profile.username }} <AppIcon name="copy" /></div>
-        <p v-if="profile.bio" class="bio">{{ profile.bio }}</p>
+        <!-- 签名胶囊（与 App 口径对齐）：左对齐、毛玻璃、前置图标；
+             自己主页显示 App 里设的 home_signature，他人主页后端不下发签名、退回简介 -->
+        <p v-if="profile.home_signature || profile.bio" class="sig-row">
+          <span class="sig-capsule"><AppIcon name="pen" /><span>{{ profile.home_signature || profile.bio }}</span></span>
+        </p>
+        <p v-if="profile.home_signature && profile.bio && profile.bio !== profile.home_signature" class="bio">{{ profile.bio }}</p>
         <p v-if="profile.interests" class="interests"><AppIcon name="target" /> {{ profile.interests }}</p>
         <!-- 统计：笔记 / 关注 / 粉丝 / 获赞；关注与粉丝点开独立列表页 -->
         <div class="hero-stats">
@@ -477,7 +484,11 @@ watch(() => route.params.key, () => {
           <span class="ach-title"><AppIcon name="award" /> 成就</span>
           <span class="ach-count">已获得 {{ earnedTiers }} / {{ totalTiers }}</span>
         </div>
-        <div class="ach-grid">
+        <p v-if="earnedTiers === 0 && !achExpanded" class="ach-empty">
+          还没有获得成就，写笔记、坚持阅读就能点亮第一枚。
+          <button type="button" class="ach-expand" @click="achExpanded = true">看看有哪些 ›</button>
+        </p>
+        <div v-if="earnedTiers > 0 || achExpanded" class="ach-grid">
           <button v-for="a in achievements" :key="a.key" type="button" class="ach-item"
                   :class="{ locked: a.tier === 0, 'tier-1': a.tier === 1, 'tier-2': a.tier === 2, 'tier-3': a.tier === 3 }"
                   @click="expandedBadge = expandedBadge === a.key ? null : a.key">
@@ -515,9 +526,12 @@ watch(() => route.params.key, () => {
             <button v-if="isMe" class="heat-more" type="button" @click="$router.push('/zhiyu/user/stats')">完整统计 ›</button>
           </span>
         </div>
-        <p class="heat-meta">近 90 天 · 有阅读 {{ heatActiveDays }} 天 · 共 {{ heatTotalMinutes }} 分钟</p>
-        <div v-if="heatActiveDays === 0" class="heat-empty">还没有阅读记录，读一篇笔记就开始留下足迹</div>
-        <div class="heat-grid-wrap" @mouseleave="heatTip = null">
+        <p v-if="heatActiveDays > 0" class="heat-meta">近 90 天 · 有阅读 {{ heatActiveDays }} 天 · 共 {{ heatTotalMinutes }} 分钟</p>
+        <div v-if="heatActiveDays === 0" class="heat-empty">
+          还没有阅读记录，读一篇笔记就开始留下足迹
+          <button v-if="isMe" type="button" class="heat-go" @click="$router.push('/zhiyu/notes')">去广场看看 ›</button>
+        </div>
+        <div v-if="heatActiveDays > 0" class="heat-grid-wrap" @mouseleave="heatTip = null">
           <div class="heat-labels">
             <span v-for="(w, i) in heatWeeks.weeks" :key="i" class="heat-label">{{ heatWeeks.labels[i] }}</span>
           </div>
@@ -528,7 +542,7 @@ watch(() => route.params.key, () => {
           </div>
         </div>
         <div v-if="heatTip" class="heat-tip" :style="{ left: heatTip.x + 'px', top: heatTip.y + 'px' }">{{ heatTip.text }}</div>
-        <div class="heat-legend"><span>少</span><i class="heat-dot lv0" /><i class="heat-dot lv1" /><i class="heat-dot lv2" /><i class="heat-dot lv3" /><i class="heat-dot lv4" /><span>多</span></div>
+        <div v-if="heatActiveDays > 0" class="heat-legend"><span>少</span><i class="heat-dot lv0" /><i class="heat-dot lv1" /><i class="heat-dot lv2" /><i class="heat-dot lv3" /><i class="heat-dot lv4" /><span>多</span></div>
       </section>
 
       <!-- 标签页 -->
@@ -824,6 +838,21 @@ watch(() => route.params.key, () => {
   /* 阅读足迹与头区汉堡的覆写在 .heat-card 基样式之后（文件后半段），见该处 */
 }
 .bio { color: var(--text2); font-size: 14px; margin: var(--sp-1) 0; }
+/* 签名胶囊：左对齐毛玻璃 + 前置图标（App 口径） */
+.sig-row { margin: var(--sp-2) 0 var(--sp-1); text-align: left; }
+.sig-capsule {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  padding: 6px 14px 6px 11px; border-radius: 999px;
+  background: color-mix(in srgb, var(--card-bg) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  backdrop-filter: blur(10px) saturate(1.4);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  color: var(--text1); font-size: 13.5px; line-height: 1.45;
+}
+.sig-capsule .app-ic { width: 13px; height: 13px; flex-shrink: 0; color: var(--brand-1); }
+.sig-capsule > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach-empty { margin: 2px 0 0; font-size: 12.5px; color: var(--text2); }
+.ach-expand, .heat-go { border: none; background: none; padding: 0; cursor: pointer; color: var(--brand-1); font-size: 12.5px; font-weight: 600; }
 .interests { color: var(--text2); font-size: var(--fs-md); margin: var(--sp-1) 0; display: flex; align-items: center; gap: 5px; }
 .interests .app-ic { width: 14px; height: 14px; }
 .my-id {
@@ -1024,6 +1053,10 @@ watch(() => route.params.key, () => {
   content: '';
   position: absolute; inset: 0; z-index: 0; pointer-events: none;
   background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 18%, transparent) 0%, color-mix(in srgb, var(--bg) 62%, transparent) 45%, var(--bg) 100%);
+}
+/* 玄黑下浅色封面整块发亮与黑底打架：罩暗加重，封面只透出氛围、文字区落回黑底 */
+:root[data-theme='black'] .profile-hero.has-cover::after {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 58%, transparent) 0%, color-mix(in srgb, var(--bg) 84%, transparent) 42%, var(--bg) 88%);
 }
 .profile-hero > * { position: relative; z-index: 1; }
 .profile-hero .hero-main { max-width: 1004px; margin: 0 auto; }

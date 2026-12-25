@@ -133,9 +133,9 @@
             <div class="chat-row" :class="{ mine: m.sender_id === meId }">
               <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file' }">
                 <span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>
-                <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download>
+                <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m.attachment)">
                   <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
-                  <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · 点击下载</span></span>
+                  <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m.attachment) }}</span></span>
                   <AppIcon name="download" class="file-dl" />
                 </a>
                 <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
@@ -194,9 +194,9 @@
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div class="chat-row" :class="{ mine: m.mine }">
                 <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file' }">
-                  <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download>
+                  <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m.attachment)">
                     <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
-                    <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · 点击下载</span></span>
+                    <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m.attachment) }}</span></span>
                     <AppIcon name="download" class="file-dl" />
                   </a>
                   <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
@@ -297,6 +297,29 @@
       </div>
     </div>
 
+    <!-- 文件预览（复用附件口径 attachmentInfo；签名链接原样用，不拼改） -->
+    <div v-if="filePreview" class="fp-mask" @click.self="filePreview = null">
+      <div class="fp-dialog" role="dialog" aria-label="文件预览">
+        <header class="fp-head">
+          <span class="fp-name">{{ filePreview.name }}</span>
+          <a class="fp-dl" :href="filePreview.url" target="_blank" download><AppIcon name="download" />下载</a>
+          <button type="button" class="fp-x" title="关闭" @click="filePreview = null"><AppIcon name="x" /></button>
+        </header>
+        <div class="fp-body">
+          <img v-if="filePreview.kind === 'image'" class="fp-img" :src="filePreview.url" alt="图片预览" />
+          <iframe v-else-if="filePreview.kind === 'pdf'" class="fp-frame" :src="filePreview.url" title="PDF 预览"></iframe>
+          <video v-else-if="filePreview.kind === 'video'" class="fp-media" :src="filePreview.url" controls></video>
+          <audio v-else-if="filePreview.kind === 'audio'" class="fp-audio" :src="filePreview.url" controls></audio>
+          <p v-else-if="filePreview.loading" class="fp-state">正在加载文本预览…</p>
+          <p v-else-if="filePreview.error" class="fp-state">{{ filePreview.error }}</p>
+          <template v-else-if="filePreview.kind === 'text'">
+            <pre class="fp-text">{{ filePreview.text }}</pre>
+            <p v-if="filePreview.truncated" class="fp-state">内容较长，只预览了前一部分，完整内容请下载文件</p>
+          </template>
+        </div>
+      </div>
+    </div>
+
     <!-- 清空聊天记录弹窗 -->
     <div v-if="clearOpen" class="g-modal" @click.self="clearOpen = false">
       <div class="g-dialog g-clear-dialog">
@@ -319,6 +342,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import AiAvatar from '@/components/AiAvatar.vue'
 import { openExternal } from '@/utils/openExternal.js'
+import { attachmentInfo } from '@/utils/attachmentPreview.js'
 
 export default {
   name: 'Messages',
@@ -328,6 +352,7 @@ export default {
       convs: [],
       groups: [],
       aiInfo: null,
+      filePreview: null, // {kind,name,url,text?,loading?,error?,truncated?}
       active: null,
       activeGroup: null,
       peer: null,
@@ -877,6 +902,41 @@ export default {
       if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
       return (n / 1024 / 1024).toFixed(1) + ' MB'
     },
+    // 文件卡预览口径与阅读页附件一致（attachmentInfo）：图片/PDF/文本/音视频点开预览；
+    // Office/压缩包等消息文件没有转码预览，明说不支持在线预览、点击直接下载。
+    // 签名链接 att.url 原样使用，不拼 /uploads 前缀、不改 query。
+    fileInfo(att) { return attachmentInfo(att && att.url, att && att.name) },
+    filePreviewable(att) {
+      const info = this.fileInfo(att)
+      if (!info) return false
+      if (info.kind === 'document') return info.ext === 'pdf'
+      return info.previewable
+    },
+    fileCardHint(att) {
+      return this.filePreviewable(att) ? '点击预览' : '不支持在线预览 · 点击下载'
+    },
+    async onFileCardClick(e, att) {
+      if (!this.filePreviewable(att)) return // 不可预览：走原下载链接
+      e.preventDefault()
+      const info = this.fileInfo(att)
+      const kind = info.kind === 'document' ? 'pdf' : info.kind
+      this.filePreview = { kind, name: att.name || '文件', url: info.url }
+      if (kind !== 'text') return
+      this.filePreview = { ...this.filePreview, loading: true, text: '' }
+      try {
+        const r = await fetch(info.url)
+        if (!r.ok) throw new Error('http ' + r.status)
+        const buf = await r.arrayBuffer()
+        const slice = buf.slice(0, 256 * 1024)
+        this.filePreview = {
+          kind, name: att.name || '文件', url: info.url,
+          text: new TextDecoder('utf-8', { fatal: false }).decode(slice),
+          truncated: buf.byteLength > slice.byteLength,
+        }
+      } catch (err) {
+        this.filePreview = { kind, name: att.name || '文件', url: info.url, error: '文本预览加载失败，可以下载后查看' }
+      }
+    },
     pickFile() {
       if (this.uploading) return
       const el = this.$refs.fileInput
@@ -1252,6 +1312,22 @@ export default {
 .file-name { font-size: var(--fs-md); font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .file-size { font-size: var(--fs-xs); color: var(--text2); }
 .file-dl { width: 16px; height: 16px; color: var(--text2); flex-shrink: 0; }
+/* 文件预览层 */
+.fp-mask { position: fixed; inset: 0; z-index: 320; background: var(--overlay-bg); display: flex; align-items: center; justify-content: center; padding: 18px; box-sizing: border-box; }
+.fp-dialog { width: min(880px, 100%); max-height: 92vh; display: flex; flex-direction: column; background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-1); }
+.fp-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.fp-name { flex: 1; min-width: 0; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fp-dl { display: inline-flex; align-items: center; gap: 4px; color: var(--brand-1); font-size: 13px; font-weight: 600; text-decoration: none; flex-shrink: 0; }
+.fp-dl .app-ic { width: 14px; height: 14px; }
+.fp-x { border: none; background: none; cursor: pointer; color: var(--text2); display: inline-flex; padding: 4px; flex-shrink: 0; }
+.fp-x .app-ic { width: 16px; height: 16px; }
+.fp-body { overflow: auto; min-height: 0; }
+.fp-img { display: block; max-width: 100%; max-height: 78vh; margin: 0 auto; object-fit: contain; }
+.fp-frame { display: block; width: 100%; height: 78vh; border: none; background: #fff; }
+.fp-media { display: block; width: 100%; max-height: 78vh; }
+.fp-audio { display: block; width: calc(100% - 32px); margin: 28px 16px; }
+.fp-text { margin: 0; padding: 16px 18px; white-space: pre-wrap; word-break: break-word; font-size: 13.5px; line-height: 1.7; color: var(--text1); }
+.fp-state { margin: 0; padding: 20px 18px; font-size: 13.5px; color: var(--text2); }
 .ch-manage {
   padding: 6px 10px; border-radius: 999px; cursor: pointer;
   border: none; background: transparent; color: var(--text2);

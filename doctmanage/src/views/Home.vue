@@ -31,12 +31,12 @@
             </p>
           </div>
 
-          <!-- 右：真实产品截图（本地实拍，非效果图） -->
+          <!-- 右：当前版本界面截图（墨白主题，示例数据） -->
           <div class="lh-hero-art">
             <figure class="lh-shot-frame">
-              <div class="lh-shot-bar"><i></i><i></i><i></i><span>zhiyur.cn · 每日简报</span></div>
-              <img class="lh-shot-img" :src="shotDigest" alt="知屿每日简报：今日一问、继续阅读与最近更新" />
-              <figcaption class="lh-shot-cap">实拍 · 每日简报——今天该看什么，一打开就知道</figcaption>
+              <div class="lh-shot-bar"><i></i><i></i><i></i><span>zhiyur.cn · 首页</span></div>
+              <img class="lh-shot-img" :src="shotDigest" alt="知屿首页（墨白主题）：继续阅读、最近更新与今日待复习" />
+              <figcaption class="lh-shot-cap">界面示意 · 首页（墨白主题，示例数据）——今天该看什么，一打开就知道</figcaption>
             </figure>
             <div class="lh-chip c1">
               <AppIcon name="pen" />
@@ -96,7 +96,7 @@
         <header class="lh-sec-head">
           <p class="lh-sec-kicker">02 — CAPABILITIES · 功能一览</p>
           <h2 class="lh-sec-title">为“记得住”而做的八件事</h2>
-          <p class="lh-sec-desc">精选核心能力；完整介绍与产品实拍见「功能」页。</p>
+          <p class="lh-sec-desc">精选核心能力；完整介绍与界面示意见「功能」页。</p>
         </header>
         <ol class="lh-feat-list">
           <li class="lh-feat" v-for="(feat, i) in features" :key="feat.title">
@@ -278,8 +278,8 @@ const recommendedPlat = computed(() => {
   return 'web'
 })
 
-// Hero 实拍：本地开发服务器上对真实产品截的图（public/shots/shot-digest.jpg），非效果图
-const shotDigest = '/shots/shot-digest.jpg'
+// Hero 界面图：当前版本墨白主题实截（示例数据），随界面大改同步重截，不用旧主题图冒充现状
+const shotDigest = '/shots/shot-learn.jpg'
 
 // ── 数据 ───────────────────────────────────────────────────
 const store = useFileListStore()
