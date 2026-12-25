@@ -68,3 +68,46 @@ export function goodsCover(g) {
   if (g?.type === 'pet') return { kind: 'pet', icon: 'smile' }
   return { kind: 'generic', icon: 'coin' }
 }
+
+// 宠物伙伴在商城货架上的按钮（接 /pet 真目录，不再恒空态跳宠物页）
+export function petCompanionAction(c, adopted, balance) {
+  if (c?.current) return { key: 'current', label: '正在陪你', disabled: true }
+  if (c?.locked) {
+    const cost = c.unlock_coins || 0
+    if ((balance || 0) < cost) return { key: 'poor', label: `还差 ${cost - (balance || 0)} 知屿币`, disabled: true }
+    return { key: 'unlock', label: `${cost} 知屿币解锁`, disabled: false }
+  }
+  return { key: 'adopt', label: adopted ? '换它陪你' : '免费领养', disabled: false }
+}
+
+// 我的物品直接装备/卸下（头像框与主题可装备；徽章主页展示、扩容生效中，明说不给假按钮）
+export function myItemAction(it, currentThemeId) {
+  const sku = String(it?.sku || '')
+  if (sku.startsWith('avatar_frame:')) {
+    return it.equipped
+      ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
+      : { key: 'equip', label: '装备', disabled: false }
+  }
+  if (sku.startsWith('theme:')) {
+    return currentThemeId === sku.split(':').pop()
+      ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
+      : { key: 'equip', label: '装备', disabled: false }
+  }
+  if (sku.startsWith('badge:')) return { key: 'shown', label: '主页展示中', disabled: true }
+  if (sku.startsWith('storage')) return { key: 'active', label: '生效中', disabled: true }
+  return { key: 'owned', label: '已拥有', disabled: true }
+}
+
+// 置顶整页选笔记：按标题搜
+export function filterPinNotes(notes, q) {
+  const k = String(q || '').trim()
+  if (!k) return notes || []
+  return (notes || []).filter(n => String(n.title || '').includes(k))
+}
+
+// 置顶提交按钮：没选禁用明说、币不足明说差多少、选好明说花费与时长
+export function pinSubmitState(selected, cost, balance) {
+  if (!selected) return { disabled: true, label: '先选一篇公开笔记' }
+  if ((balance || 0) < (cost || 0)) return { disabled: true, label: `知屿币不足，还差 ${(cost || 0) - (balance || 0)}` }
+  return { disabled: false, label: `花 ${cost} 知屿币置顶 24 小时` }
+}
