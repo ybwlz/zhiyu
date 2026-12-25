@@ -141,7 +141,7 @@ router.beforeEach((to, from, next) => {
     const path = to.path
     // 需要登录的页面（应用层）
     const need = [
-        '/zhiyu/admin', '/zhiyu/edit', '/zhiyu/messages', '/zhiyu/friends',
+        '/zhiyu/admin', '/zhiyu/admin-panel', '/zhiyu/edit', '/zhiyu/messages', '/zhiyu/friends',
         '/zhiyu/follows', '/zhiyu/edit-profile',
         '/zhiyu/settings', '/zhiyu/mall', '/zhiyu/learn', '/zhiyu/review',
         '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',

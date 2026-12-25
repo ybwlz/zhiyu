@@ -8,11 +8,22 @@
         </button>
       </nav>
       <div class="ap-foot">
-        <button class="ap-back" aria-label="返回网站" @click="goBack">←</button>
+        <button class="ap-back" @click="goBack">← 返回应用</button>
       </div>
     </aside>
 
     <main class="ap-main">
+      <header class="ap-head">
+        <div>
+          <h1 class="ap-head-title"><AppIcon v-if="currentMenu" :name="currentMenu.icon" /> {{ currentMenu?.label }}</h1>
+          <p class="ap-head-sub">{{ moduleDesc }}</p>
+        </div>
+        <button class="ap-btn sm ghost" :disabled="loading" @click="reloadCurrent">{{ loading ? '加载中…' : '刷新' }}</button>
+      </header>
+      <div v-if="loadError" class="ap-error" role="alert">
+        <span>{{ loadError }}</span>
+        <button class="ap-btn sm" @click="reloadCurrent">重新加载</button>
+      </div>
       <!-- ── 仪表盘 ── -->
       <section v-if="mod === 'dash'">
         <div class="stat-grid">
@@ -73,12 +84,12 @@
           <input v-model="uQuery" class="ap-input" placeholder="搜索用户名/昵称/邮箱" @keyup.enter="loadUsers(1)" />
           <button class="ap-btn" @click="loadUsers(1)">搜索</button>
         </div>
-        <div class="batch-bar" v-if="userList.length">
+        <div class="batch-bar" v-if="selUsers.count.value">
           <button class="ap-btn sm ghost" @click="selUsers.toggleAll(userList)">{{ userList.length > 0 && userList.every(u => selUsers.has(u.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selUsers.count }} 项</span>
-          <button class="ap-btn sm" :disabled="!selUsers.count" @click="batchBanUsers">批量封禁</button>
-          <button class="ap-btn sm danger" :disabled="!selUsers.count" @click="batchDelUsers">批量删除</button>
-          <button class="ap-btn sm ghost" v-if="selUsers.count" @click="selUsers.clear()">清除选择</button>
+          <span class="batch-count">已选 {{ selUsers.count.value }} 项</span>
+          <button class="ap-btn sm" :disabled="!selUsers.count.value" @click="batchBanUsers">批量封禁</button>
+          <button class="ap-btn sm danger" :disabled="!selUsers.count.value" @click="batchDelUsers">批量删除</button>
+          <button class="ap-btn sm ghost" v-if="selUsers.count.value" @click="selUsers.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="userList.length > 0 && userList.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(userList)" aria-label="全选本页" /></th><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>积分</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
@@ -101,6 +112,7 @@
                 <button v-if="u.role !== 'admin'" class="ap-btn sm" @click="openManager(u)">设管理员</button>
               </td>
             </tr>
+            <tr v-if="!loading && !userList.length"><td colspan="10" class="empty-tip">没有符合条件的用户，换个关键词试试。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="userTotal > 20">
@@ -127,12 +139,12 @@
           </div>
           <button class="ap-btn" @click="loadDocs(1)">搜索</button>
         </div>
-        <div class="batch-bar" v-if="docList.length">
+        <div class="batch-bar" v-if="selDocs.count.value">
           <button class="ap-btn sm ghost" @click="selDocs.toggleAll(docList)">{{ docList.length > 0 && docList.every(d => selDocs.has(d.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selDocs.count }} 项</span>
-          <button class="ap-btn sm" :disabled="!selDocs.count" @click="batchUnpublishDocs">批量下架</button>
-          <button class="ap-btn sm danger" :disabled="!selDocs.count" @click="batchDelDocs">批量删除</button>
-          <button class="ap-btn sm ghost" v-if="selDocs.count" @click="selDocs.clear()">清除选择</button>
+          <span class="batch-count">已选 {{ selDocs.count.value }} 项</span>
+          <button class="ap-btn sm" :disabled="!selDocs.count.value" @click="batchUnpublishDocs">批量下架</button>
+          <button class="ap-btn sm danger" :disabled="!selDocs.count.value" @click="batchDelDocs">批量删除</button>
+          <button class="ap-btn sm ghost" v-if="selDocs.count.value" @click="selDocs.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="docList.length > 0 && docList.every(d => selDocs.has(d.id))" @change="selDocs.toggleAll(docList)" aria-label="全选本页" /></th><th>ID</th><th>标题</th><th>作者</th><th>可见性</th><th>审核</th><th>更新时间</th><th>操作</th></tr></thead>
@@ -151,6 +163,7 @@
                 <button class="ap-btn sm danger" @click="delDoc(d)">删除</button>
               </td>
             </tr>
+            <tr v-if="!loading && !docList.length"><td colspan="8" class="empty-tip">没有符合条件的笔记，换个筛选试试。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="docTotal > 20">
@@ -163,12 +176,12 @@
       <!-- ── 审核队列 ── -->
       <section v-else-if="mod === 'audits'">
         <div class="audit-tip"><AppIcon name="hourglass" /> AI 不可用时先上架的笔记，人工复核</div>
-        <div class="batch-bar" v-if="auditList.length">
+        <div class="batch-bar" v-if="selAudits.count.value">
           <button class="ap-btn sm ghost" @click="selAudits.toggleAll(auditList)">{{ auditList.length > 0 && auditList.every(a => selAudits.has(a.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selAudits.count }} 项</span>
-          <button class="ap-btn sm" :disabled="!selAudits.count" @click="batchApproveAudits">批量通过</button>
-          <button class="ap-btn sm danger" :disabled="!selAudits.count" @click="batchRejectAudits">批量拒绝</button>
-          <button class="ap-btn sm ghost" v-if="selAudits.count" @click="selAudits.clear()">清除选择</button>
+          <span class="batch-count">已选 {{ selAudits.count.value }} 项</span>
+          <button class="ap-btn sm" :disabled="!selAudits.count.value" @click="batchApproveAudits">批量通过</button>
+          <button class="ap-btn sm danger" :disabled="!selAudits.count.value" @click="batchRejectAudits">批量拒绝</button>
+          <button class="ap-btn sm ghost" v-if="selAudits.count.value" @click="selAudits.clear()">清除选择</button>
         </div>
         <div v-if="!auditList.length" class="empty-tip"><AppIcon name="check" /> 暂无待审笔记</div>
         <div v-for="a in auditList" :key="a.id" class="audit-card">
@@ -212,11 +225,11 @@
           <input v-model="cQuery" class="ap-input" placeholder="搜索评论内容" @keyup.enter="loadComments(1)" />
           <button class="ap-btn" @click="loadComments(1)">搜索</button>
         </div>
-        <div class="batch-bar" v-if="commentList.length">
+        <div class="batch-bar" v-if="selComments.count.value">
           <button class="ap-btn sm ghost" @click="selComments.toggleAll(commentList)">{{ commentList.length > 0 && commentList.every(c => selComments.has(c.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selComments.count }} 项</span>
-          <button class="ap-btn sm danger" :disabled="!selComments.count" @click="batchDelComments">批量删除</button>
-          <button class="ap-btn sm ghost" v-if="selComments.count" @click="selComments.clear()">清除选择</button>
+          <span class="batch-count">已选 {{ selComments.count.value }} 项</span>
+          <button class="ap-btn sm danger" :disabled="!selComments.count.value" @click="batchDelComments">批量删除</button>
+          <button class="ap-btn sm ghost" v-if="selComments.count.value" @click="selComments.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="commentList.length > 0 && commentList.every(c => selComments.has(c.id))" @change="selComments.toggleAll(commentList)" aria-label="全选本页" /></th><th>ID</th><th>评论内容</th><th>用户</th><th>所属笔记</th><th>时间</th><th>操作</th></tr></thead>
@@ -230,6 +243,7 @@
               <td data-label="时间">{{ c.created_at }}</td>
               <td class="ops"><button class="ap-btn sm danger" @click="delComment(c)">删除</button></td>
             </tr>
+            <tr v-if="!loading && !commentList.length"><td colspan="7" class="empty-tip">没有符合条件的评论。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="commentTotal > 20">
@@ -581,6 +595,43 @@ const menus = [
   { id: 'admins', icon: 'shield', label: '管理员', perm: 'admins' },
 ]
 const mod = ref('dash')
+const moduleDescs = {
+  dash: '站内概况与近 7 天动静，待审笔记点卡片直达审核队列。',
+  users: '搜索、封禁、发币、设辅助管理员；勾选后可批量操作。',
+  docs: '全站笔记（含私密），可预览、下架、删除；勾选后可批量操作。',
+  audits: 'AI 不可用时先上架的笔记，在这里人工复核。',
+  comments: '全站评论，违规的可直接删除；勾选后可批量删除。',
+  coins: '给指定用户发放知屿币，下方是发放记录。',
+  codes: '批量生成兑换码，用户可在商城页兑换。',
+  notices: '给全站或指定用户发系统通知，下方是历史记录。',
+  digests: '每日自动生成的站内摘要历史。',
+  ailogs: 'AI 使用记录，按时间倒序。',
+  beian: '填写备案信息，保存后官网页脚自动展示。',
+  admins: '辅助管理员的权限调整与取消（在用户管理里新增）。',
+}
+const moduleDesc = computed(() => moduleDescs[mod.value] || '')
+// 加载/失败状态：以前每个 load 都静默 catch，接口挂了页面只剩空白和「-」，
+// 看着像没数据。改成明说失败原因并给重新加载。
+const loading = ref(false)
+const loadError = ref('')
+let loadSeq = 0
+async function runLoad(label, fn) {
+  const seq = ++loadSeq
+  loading.value = true
+  loadError.value = ''
+  try { await fn() } catch (e) {
+    if (seq === loadSeq) loadError.value = label + '加载失败：' + (e.response?.data?.error || (e.response?.status ? '服务器返回 ' + e.response.status : '网络不通')) + '。数据可能不是最新的。'
+  } finally { if (seq === loadSeq) loading.value = false }
+}
+function reloadCurrent() { loadModule(mod.value) }
+function loadModule(m) {
+  if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); await Promise.all([loadUsers(1), loadDocs(1)]) }); return }
+  const map = { users: () => loadUsers(uPage.value), docs: () => loadDocs(dPage.value), audits: () => loadAudits(aPage.value),
+    comments: () => loadComments(cPage.value), coins: () => loadCoins(coinPage.value), codes: () => loadCodes(codePage.value),
+    notices: () => loadNoticeHistory(), digests: () => loadDigests(dgPage.value), ailogs: () => loadAiLogs(aiPage.value),
+    beian: () => loadBeian(), admins: () => loadManagers() }
+  if (map[m]) runLoad(currentMenu.value?.label || '本页', map[m])
+}
 // 侧边栏按角色/权限过滤：admin 全显示；moderator 只显示勾选权限的模块（备案管理仅 admin）
 const visibleMenus = computed(() => {
   const u = auth.user
@@ -596,6 +647,8 @@ const visibleMenus = computed(() => {
 const currentMenu = computed(() => menus.find(m => m.id === mod.value))
 // 切到管理员模块时刷新列表（在用户管理里设置后能看到）
 watch(mod, (v) => {
+  // 模块写进 URL：刷新、收藏、把链接发给自己都回到同一模块；后退键也不再直接退出后台
+  if (route.query.mod !== v) router.replace({ query: { ...route.query, mod: v } })
   if (v === 'dash') {
     // 切回仪表盘：图表容器可能被 v-if 重建，等 DOM 更新后重置实例并重新渲染
     nextTick(() => {
@@ -606,14 +659,10 @@ watch(mod, (v) => {
       renderCharts()
     })
   }
-  if (v === 'admins') loadManagers()
-  if (v === 'comments') loadComments(1)
-  if (v === 'coins') loadCoins(1)
-  if (v === 'codes') loadCodes(1)
-  if (v === 'ailogs') loadAiLogs(1)
-  if (v === 'notices') loadNoticeHistory()
-  if (v === 'digests') loadDigests(1)
-  if (v === 'beian') loadBeian()
+  loadModule(v)
+})
+watch(() => route.query.mod, (qm) => {
+  if (qm && menus.some(m => m.id === qm) && qm !== mod.value) mod.value = qm
 })
 
 // ── 自研弹窗/提示（替换默认 alert/confirm/prompt） ──
@@ -641,7 +690,7 @@ const askPrompt = ({ title, placeholder = '' }) => new Promise(res => {
 const promptOk = () => { const r = promptResolve.value; const v = promptState.value?.value ?? ''; promptState.value = null; promptResolve.value = null; r?.(v) }
 const promptCancel = () => { const r = promptResolve.value; promptState.value = null; promptResolve.value = null; r?.(null) }
 
-const goBack = () => router.push('/')
+const goBack = () => router.push('/zhiyu/learn')
 
 // ── 仪表盘 ──
 const stats = ref({})
@@ -741,7 +790,7 @@ const uPage = ref(1)
 
 // ── 笔记 ──
 const dQuery = ref('')
-const dVis = ref('public')
+const dVis = ref('')
 const dAudit = ref('')
 const docList = ref([])
 const docTotal = ref(0)
@@ -837,7 +886,7 @@ async function batchDelComments() {
 }
 
 async function loadStats() {
-  try { stats.value = (await api.get('/admin/stats')).data } catch (e) { /* 权限不足 */ }
+  stats.value = (await api.get('/admin/stats')).data
 }
 // 数据就绪后初始化/渲染图表
 watch(stats, (s) => {
@@ -848,27 +897,21 @@ watch(stats, (s) => {
 })
 async function loadUsers(page) {
   uPage.value = page || 1
-  try {
     const r = (await api.get('/admin/users', { params: { q: uQuery.value, page: uPage.value, size: 20 } })).data
     userList.value = r.items || []
     userTotal.value = r.total || 0
-  } catch (e) { /* 权限不足 */ }
 }
 async function loadDocs(page) {
   dPage.value = page || 1
-  try {
     const r = (await api.get('/admin/docs', { params: { q: dQuery.value, vis: dVis.value, audit: dAudit.value, page: dPage.value, size: 20 } })).data
     docList.value = r.items || []
     docTotal.value = r.total || 0
-  } catch (e) { /* 权限不足 */ }
 }
 async function loadAudits(page) {
   aPage.value = page || 1
-  try {
     const r = (await api.get('/admin/audits', { params: { page: aPage.value, size: 20 } })).data
     auditList.value = r.items || []
     auditTotal.value = r.total || 0
-  } catch (e) { /* 权限不足 */ }
 }
 
 async function previewDoc(d) {
@@ -912,11 +955,9 @@ const commentTotal = ref(0)
 const cPage = ref(1)
 async function loadComments(page) {
   cPage.value = page || 1
-  try {
     const r = (await api.get('/admin/comments', { params: { q: cQuery.value, page: cPage.value, size: 20 } })).data
     commentList.value = r.items || []
     commentTotal.value = r.total || 0
-  } catch (e) { /* 权限不足 */ }
 }
 async function delComment(c) {
   if (!(await askConfirm({ title: '删除评论', msg: '确认删除该评论？', danger: true }))) return
@@ -979,11 +1020,9 @@ async function grantCoins() {
 }
 async function loadCoins(page) {
   coinPage.value = page || 1
-  try {
     const r = (await api.get('/admin/coins/logs', { params: { page: coinPage.value, size: 20 } })).data
     coinLogs.value = r.items || []
     coinTotal.value = r.total || 0
-  } catch (e) { /* 权限不足 */ }
 }
 
 // ── 兑换码 ──
@@ -1005,11 +1044,9 @@ async function genCodes() {
 }
 async function loadCodes(page) {
   codePage.value = page || 1
-  try {
     const r = (await api.get('/admin/codes', { params: { page: codePage.value, size: 20 } })).data
     codeList.value = r.items || []
     codeTotal.value = r.total || 0
-  } catch (e) { /* 权限不足 */ }
 }
 function copyCode(c) { navigator.clipboard?.writeText(c).then(() => toast('已复制：' + c)) }
 function copyAllCodes() {
@@ -1034,11 +1071,9 @@ const pickAll = ref([])
 const pickedIds = ref([])
 async function loadPickUsers(page) {
   pickPage.value = page || 1
-  try {
     const r = (await api.get('/admin/users', { params: { q: pickQ.value, page: pickPage.value, size: 20 } })).data
     pickUsers.value = r.items || []
     pickTotal.value = r.total || 0
-  } catch (e) { pickUsers.value = [] }
 }
 function openUserPick() {
   pickAll.value = [...noticeSelList.value]
@@ -1062,7 +1097,7 @@ function confirmPick() {
 
 const noticeHistory = ref([])
 async function loadNoticeHistory() {
-  try { noticeHistory.value = ((await api.get('/admin/notices/history', { params: { size: 20 } })).data?.items) || [] } catch (e) { /* 权限不足 */ }
+  noticeHistory.value = ((await api.get('/admin/notices/history', { params: { size: 20 } })).data?.items) || []
 }
 
 const noticeTitle = ref('')
@@ -1074,7 +1109,9 @@ async function sendNotice() {
     const target = noticeTarget.value === 'all' ? 'all' : noticeSelList.value.map(x => x.id)
     const r = (await api.post('/admin/notices', { target, title: noticeTitle.value, content: noticeContent.value })).data
     toast(`已发送给 ${r.sent} 位用户`)
+    noticeTitle.value = ''
     noticeContent.value = ''
+    loadNoticeHistory()
     noticeSelList.value = []
     noticeUserQ.value = ''
   } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
@@ -1086,7 +1123,7 @@ const permLabels = { audit: '审核', notes: '笔记', comments: '评论', coins
 const mgrUid = ref('')
 const mgrList = ref([])
 async function loadManagers() {
-  try { mgrList.value = ((await api.get('/admin/managers')).data?.items) || [] } catch (e) { /* 权限不足 */ }
+  mgrList.value = ((await api.get('/admin/managers')).data?.items) || []
 }
 async function setManager(role, uid) {
   const target = uid || Number(mgrUid.value)
@@ -1148,11 +1185,9 @@ const digestTotal = ref(0)
 const dgPage = ref(1)
 async function loadDigests(page) {
   dgPage.value = page || 1
-  try {
     const r = (await api.get('/admin/digests', { params: { page: dgPage.value, size: 20 } })).data
     digestList.value = r.items || []
     digestTotal.value = r.total || 0
-  } catch (e) { digestList.value = [] }
 }
 
 // ── 备案管理 ──
@@ -1165,7 +1200,7 @@ const adminGonganHref = computed(() => {
   return code ? `https://beian.mps.gov.cn/#/query/webSearch?code=${code}` : 'https://beian.mps.gov.cn/'
 })
 async function loadBeian() {
-  try { Object.assign(beian.value, (await api.get('/admin/site-config')).data) } catch (e) { /* 权限不足 */ }
+  Object.assign(beian.value, (await api.get('/admin/site-config')).data)
 }
 async function saveBeian() {
   try {
@@ -1180,11 +1215,9 @@ const aiLogTotal = ref(0)
 const aiPage = ref(1)
 async function loadAiLogs(page) {
   aiPage.value = page || 1
-  try {
     const r = (await api.get('/admin/ai-logs', { params: { page: aiPage.value, size: 20 } })).data
     aiLogs.value = r.items || []
     aiLogTotal.value = r.total || 0
-  } catch (e) { /* 权限不足 */ }
 }
 
 onMounted(async () => {
@@ -1197,15 +1230,8 @@ onMounted(async () => {
   // 支持 /admin-panel?mod=xxx 直达模块
   const qm = route.query.mod
   if (qm && menus.some(m => m.id === qm)) mod.value = qm
-  loadStats()
-  loadUsers(1)
-  loadDocs(1)
-  loadAudits(1)
-  loadComments(1)
-  loadCoins(1)
-  loadCodes(1)
-  loadManagers()
-  loadAiLogs(1)
+  // 只加载当前模块（以前进门就把 8 个模块全拉一遍，慢且无谓）
+  loadModule(mod.value)
 })
 
 onUnmounted(() => {
@@ -1242,7 +1268,13 @@ onUnmounted(() => {
 .ap-back:hover { color: var(--text1); }
 .ap-main { flex: 1; min-width: 0; margin-top: 0; margin-left: 240px; }
 /* 去掉模块大标题后，内容顶部保留间距（与侧边栏同高，不贴导航栏） */
-.ap-main > section { padding-top: 14px; }
+.ap-main > section { padding-top: 6px; }
+.ap-head .ap-btn { white-space: nowrap; flex: none; }
+.ap-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-top: 10px; margin-bottom: 14px; }
+.ap-head-title { font-size: 20px; font-weight: 700; color: var(--text1); margin: 0; display: flex; align-items: center; gap: 8px; }
+.ap-head-title .app-ic { width: 19px; height: 19px; color: var(--brand-1); }
+.ap-head-sub { margin: 4px 0 0; font-size: 12.5px; color: var(--text2); line-height: 1.6; }
+.ap-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 14px; border: 1px solid color-mix(in srgb, #e5484d 45%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, #e5484d 8%, transparent); color: var(--text1); font-size: 13px; }
 .ap-title { font-size: 18px; font-weight: 700; color: var(--text1); margin: var(--sp-1) 0 var(--sp-4); display: flex; align-items: center; gap: var(--sp-2); }
 .ap-title .app-ic { width: 18px; height: 18px; color: var(--brand-1); }
 .ap-sub { font-size: 12.5px; color: var(--text2); font-weight: 400; }
@@ -1438,6 +1470,9 @@ onUnmounted(() => {
   .ap-side { width: 100%; position: static; margin-top: 0; max-height: none; overflow-y: visible; padding: 0 0 var(--sp-2); }
   .ap-brand { display: none; }
   /* 顶部导航：单行横向滚动，不换行成格子（格子会把按钮压成竖排字） */
+  .ap-foot { margin-top: 6px; padding-top: 6px; border-top: none; }
+  .ap-back { width: auto; padding: 6px 12px; }
+  .ap-head-title { font-size: 17px; }
   .ap-nav { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: var(--sp-1); }
   .ap-nav::-webkit-scrollbar { display: none; }
   .ap-nav-item { flex-shrink: 0; white-space: nowrap; padding: 9px var(--sp-3); }

@@ -7,7 +7,7 @@
         <p class="st-kicker">DOWNLOAD · 多端同行</p>
         <h1 class="st-title">下载知屿</h1>
         <p class="st-desc">同一套账号与云端知识库 · 网页打开即用，客户端更适合长期学习</p>
-        <p class="dl-version">当前版本 v{{ version }}</p>
+        <p class="dl-version">当前版本 v{{ version }}<span v-if="androidBuild"> · 安卓 build {{ androidBuild }}</span></p>
       </header>
 
       <!-- 桌面客户端内：已安装提示 -->
@@ -44,7 +44,7 @@
           <p class="plat-desc">本地渲染更顺手，应用内自动更新，适合长期备考与写作。</p>
           <a class="st-btn copper plat-btn" :href="setupUrl" download>下载安装版</a>
           <a class="plat-link" :href="zipUrl" download>绿色免安装 zip</a>
-          <p class="plat-meta">v{{ version }} · 安装版约 32MB</p>
+          <p class="plat-meta">v{{ version }}<span v-if="winBuild"> · build {{ winBuild }}</span></p>
           <p v-if="checksums['知屿安装器.exe']" class="plat-sha" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
             <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : '复制' }}</span>
@@ -57,10 +57,10 @@
           <h2>Android</h2>
           <p class="plat-desc">手机采集与碎片阅读，和网页版共用同一知识库。</p>
           <a class="st-btn copper plat-btn" :href="androidUrl" download>下载 APK</a>
-          <p class="plat-meta">v{{ version }} · 测试版 · 约 43MB · 需允许未知来源</p>
-          <p v-if="checksums['zhiyu-android.apk']" class="plat-sha" @click="copySha('zhiyu-android.apk')" title="点击复制完整 SHA256">
-            SHA256: {{ shortSha(checksums['zhiyu-android.apk'].sha256) }}
-            <span class="plat-sha-copy">{{ copiedKey === 'zhiyu-android.apk' ? '已复制' : '复制' }}</span>
+          <p class="plat-meta">v{{ version }}<span v-if="androidBuild"> · build {{ androidBuild }}</span><span v-if="androidSize"> · 约 {{ androidSize }}</span> · 需允许未知来源</p>
+          <p v-if="androidSha" class="plat-sha" @click="copySha(androidFile)" title="点击复制完整 SHA256">
+            SHA256: {{ shortSha(androidSha) }}
+            <span class="plat-sha-copy">{{ copiedKey === androidFile ? '已复制' : '复制' }}</span>
           </p>
         </article>
       </div>
@@ -149,10 +149,21 @@ import HomeIcon from '@/views/HomeIcon.vue'
 
 useSiteReveal()
 
-const version = pkg.version
+// 版本与下载地址以服务器 version.json 为准（打包上传时更新），不再写死在前端——
+// 写死的结果是安卓链接指向早已下线的旧文件名（404）、版本号停在旧版。
+// version.json 读不到时才退回包内版本号与约定文件名，页面照常能用。
+const version = ref(pkg.version)
+const androidBuild = ref(0)
+const winBuild = ref(0)
 const setupUrl = 'https://www.zhiyur.cn/downloads/知屿安装器.exe'
-const zipUrl = 'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip'
-const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android.apk'
+const zipUrl = ref('https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip')
+const androidUrl = ref('https://www.zhiyur.cn/downloads/zhiyu-flutter-v84.apk')
+const androidFile = computed(() => decodeURIComponent(androidUrl.value.split('/').pop() || ''))
+const androidSha = computed(() => checksums.value[androidFile.value]?.sha256 || '')
+const androidSize = computed(() => {
+  const n = checksums.value[androidFile.value]?.size
+  return n ? Math.round(n / 1048576) + 'MB' : ''
+})
 
 // 按当前设备推荐下载项：安卓手机 → 安卓 APK，Windows 电脑 → 安装版，
 // 其余（iPhone / iPad / Mac / 其他）→ 网页版（免安装，打开即用）
@@ -184,10 +195,22 @@ const copySha = async (key) => {
 }
 onMounted(async () => {
   try {
+    const r = await fetch('https://www.zhiyur.cn/downloads/version.json', { cache: 'no-store' })
+    if (r.ok) {
+      const j = await r.json()
+      if (j?.version) version.value = j.version
+      if (j?.apk_url) androidUrl.value = j.apk_url
+      if (j?.win_url) zipUrl.value = j.win_url
+      androidBuild.value = j?.build?.android || 0
+      winBuild.value = j?.build?.windows || 0
+    }
+  } catch { /* 读不到就用包内版本兜底 */ }
+  try {
     const r = await fetch('https://www.zhiyur.cn/downloads/checksums.json', { cache: 'no-store' })
     if (r.ok) {
       const j = await r.json()
-      if (j && j.files) checksums.value = j.files
+      // 服务器实际格式：顶层就是 { 文件名: { sha256, size } }（旧代码按 j.files 读，永远读不到）
+      if (j && typeof j === 'object') checksums.value = j.files || j
     }
   } catch { /* 未部署时不显示校验和 */ }
 })

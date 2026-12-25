@@ -198,11 +198,11 @@ onMounted(async () => {
   <MobileTabBar v-if="isPhone && auth.isLogin && !isAiPage && !isReader && !isAdminFull && isAppLayer" />
   <CaptureSheet v-if="isAppLayer" v-model:open="captureOpen" />
 
-  <AIAssistant v-if="!isAiPage && !isReader" />
+  <AIAssistant v-if="isAppLayer && !isAdminFull && !isAiPage && !isReader" />
   <!-- AI 悬浮球：桌面端保留（宽屏不挡内容）；移动端不显示——左上角已有 AI 头像入口，
        且悬浮球会压住页面右下角的按钮（到顶/到底、操作按钮等）。
        /ai 独立页也不显示。 -->
-  <ToolBall v-if="!isAiPage && !isReader && !isPhone" />
+  <ToolBall v-if="isAppLayer && !isAdminFull && !isAiPage && !isReader && !isPhone" />
   <!-- 我的菜单抽屉（全局）：侧栏知屿旁的汉堡 / 手机顶栏汉堡发事件打开；登录后挂载 -->
   <MyMenu v-if="auth.isLogin && !isAiPage && !isReader" />
   <WindowControls />
