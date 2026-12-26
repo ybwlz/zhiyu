@@ -59,6 +59,40 @@ def _typing_key_direct(a, b):
     return ('d', lo, hi)
 
 
+def _history_page_params(default_limit):
+    """聊天历史分页参数：?limit=N&before=<消息id>。
+
+    无 before = 拉最新一页（打开会话，标已读）；带 before = 加载比它
+    更早的一页（翻历史，不标已读）。旧调用不传参时 default_limit 与
+    旧上限一致（单聊 500/群聊 200），只是改取最新那批而非最旧那批，
+    响应形状不变、messages 仍升序。参数写坏一律回退默认，不报错。
+    返回 (limit, before_id_or_None)；取 limit+1 条判 has_more。
+    """
+    try:
+        limit = int(request.args.get('limit') or default_limit)
+    except (TypeError, ValueError):
+        limit = default_limit
+    limit = max(1, min(500, limit))
+    before = None
+    raw_before = request.args.get('before')
+    if raw_before is not None and str(raw_before).strip() != '':
+        try:
+            before = int(raw_before)
+            if before <= 0:
+                before = None
+        except (TypeError, ValueError):
+            before = None
+    return limit, before
+
+
+def _page_meta(rows_desc, limit):
+    """rows_desc 为倒序取的 limit+1 条；裁成 limit 条升序并算游标。"""
+    has_more = len(rows_desc) > limit
+    rows = list(reversed(rows_desc[:limit]))
+    next_before = rows[0]['id'] if (has_more and rows) else None
+    return rows, has_more, next_before
+
+
 def _set_typing(key, uid):
     _typing.setdefault(key, {})[uid] = _now() + TYPING_TTL
 
@@ -658,29 +692,36 @@ def group_leave(gid, user=None):
 @bp.route('/api/groups/<int:gid>/messages', methods=['GET'])
 @require_login
 def group_messages_list(gid, user=None):
-    """群消息：返回即标记已读（message_reads），带每条已读数与 typing"""
+    """群消息：拉最新一页即标记已读（message_reads），带每条已读数与
+    typing；?limit=N&before=<id> 加载更早一页（不标已读）。响应带
+    has_more/next_before，messages 恒升序。"""
     _mark_presence(user['id'])
+    limit, before = _history_page_params(200)
     conn = get_conn()
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cur:
             cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
-            # 标记已读（不含自己发的）
-            cur.execute("""INSERT IGNORE INTO message_reads (message_id, user_id)
-                SELECT id, %s FROM group_messages WHERE group_id=%s AND sender_id<>%s""",
-                (user['id'], gid, user['id']))
-            conn.commit()
+            if before is None:
+                # 标记已读（不含自己发的）；翻更早历史不走这里
+                cur.execute("""INSERT IGNORE INTO message_reads (message_id, user_id)
+                    SELECT id, %s FROM group_messages WHERE group_id=%s AND sender_id<>%s""",
+                    (user['id'], gid, user['id']))
+                conn.commit()
             cur.execute("SELECT COUNT(*) AS c FROM chat_group_members WHERE group_id=%s", (gid,))
             member_count = cur.fetchone()['c']
+            before_sql = " AND gm.id<%s" if before is not None else ""
+            params = (gid, before, limit + 1) if before is not None else (gid, limit + 1)
             cur.execute("""
                 SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
                     u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
-                WHERE gm.group_id=%s ORDER BY gm.id ASC LIMIT 200""", (gid,))
-            rows = [_shape_msg(r) for r in cur.fetchall()]
+                WHERE gm.group_id=%s""" + before_sql + " ORDER BY gm.id DESC LIMIT %s", params)
+            raw_rows, has_more, next_before = _page_meta(cur.fetchall(), limit)
+            rows = [_shape_msg(r) for r in raw_rows]
             # typing 中的其他成员
             typing_ids = _get_typing(('g', gid), exclude_uid=user['id'])
             typing = []
@@ -689,7 +730,8 @@ def group_messages_list(gid, user=None):
                 typing = cur.fetchall()
     finally:
         conn.close()
-    return jsonify({'messages': rows, 'member_count': member_count, 'typing': typing})
+    return jsonify({'messages': rows, 'member_count': member_count, 'typing': typing,
+                    'has_more': has_more, 'next_before': next_before})
 
 
 def _like_pattern(q):
@@ -911,8 +953,11 @@ def message_conversations(user=None):
 @bp.route('/api/messages', methods=['GET'])
 @require_login
 def message_history(user=None):
-    """与某人对话（with=<peer_id>），返回后标记已读；带对方 typing 与在线"""
+    """与某人对话（with=<peer_id>）：拉最新一页并标记已读，带对方
+    typing 与在线；?limit=N&before=<id> 加载更早一页（不标已读）。
+    响应带 has_more/next_before，messages 恒升序。"""
     data = request.args
+    limit, before = _history_page_params(500)
     with_key = str(data.get('with') or '').strip()
     if not with_key:
         return jsonify({'error': '缺少对方'}), 400
@@ -935,12 +980,18 @@ def message_history(user=None):
             peer = cur.fetchone()
             if not peer:
                 return jsonify({'error': '用户不存在'}), 404
+            before_sql = " AND m.id<%s" if before is not None else ""
+            params = [user['id'], peer_id, peer_id, user['id']]
+            if before is not None:
+                params.append(before)
+            params.append(limit + 1)
             cur.execute("""SELECT m.id, m.sender_id, m.receiver_id, m.content, m.kind, m.attachment, m.read_at,
                     CAST(m.created_at AS CHAR) AS created_at, u.avatar_index AS sender_avatar_index
                 FROM messages m LEFT JOIN users u ON u.id = m.sender_id
-                WHERE (m.sender_id=%s AND m.receiver_id=%s) OR (m.sender_id=%s AND m.receiver_id=%s)
-                ORDER BY m.id ASC LIMIT 500""", (user['id'], peer_id, peer_id, user['id']))
-            rows = [_shape_msg(r) for r in cur.fetchall()]
+                WHERE ((m.sender_id=%s AND m.receiver_id=%s) OR (m.sender_id=%s AND m.receiver_id=%s))"""
+                + before_sql + " ORDER BY m.id DESC LIMIT %s", params)
+            raw_rows, has_more, next_before = _page_meta(cur.fetchall(), limit)
+            rows = [_shape_msg(r) for r in raw_rows]
             # 已读回执（2026-12-11）：我关了回执，对方看不到我读没读
             # （内部仍标记已读，未读计数不受影响）；对方关了回执，
             # 我也看不到他读没读。
@@ -961,13 +1012,16 @@ def message_history(user=None):
                 # 我发的、对方读的：对方回执关了就遮蔽
                 if r['sender_id'] == user['id'] and not _peer_receipts:
                     r['read_at'] = None
-            cur.execute("UPDATE messages SET read_at=NOW() WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (peer_id, user['id']))
+            if before is None:
+                # 只有拉最新（打开会话）才标已读；翻更早不误标
+                cur.execute("UPDATE messages SET read_at=NOW() WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (peer_id, user['id']))
         conn.commit()
     finally:
         conn.close()
     peer_typing = bool(_get_typing(_typing_key_direct(user['id'], peer_id), exclude_uid=user['id']))
     return jsonify({'peer': peer, 'messages': rows, 'typing': peer_typing,
-                    'peer_online': _is_online(peer_id) and bool(_peer_online_visible)})
+                    'peer_online': _is_online(peer_id) and bool(_peer_online_visible),
+                    'has_more': has_more, 'next_before': next_before})
 
 
 # ── 系统通知（用户侧入口，批次 12 任务 17） ──

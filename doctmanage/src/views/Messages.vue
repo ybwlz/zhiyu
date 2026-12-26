@@ -138,7 +138,12 @@
           </div>
           <button class="ch-manage" data-tip="群管理" @click="openGroupSettings"><AppIcon name="settings" /></button>
         </div>
-        <div class="chat-body" ref="gBody">
+        <div class="chat-body" ref="gBody" @scroll="onChatScroll('group', $event)">
+          <div v-if="gMsgs.length" class="earlier-bar">
+            <button v-if="gEarlierError" type="button" class="earlier-btn err" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? '正在加载…' : '更早的消息没加载出来，点此重试' }}</button>
+            <button v-else-if="gHasMore" type="button" class="earlier-btn" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? '正在加载更早的消息…' : '加载更早的消息' }}</button>
+            <span v-else class="earlier-end">没有更早的消息了</span>
+          </div>
           <div v-if="chatError && !gMsgs.length" class="center empty">群消息没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
             <button class="empty-go" type="button" @click="loadGMsgs">重新加载</button></div>
           <div v-else-if="chatLoading && !gMsgs.length" class="center empty">正在加载群消息…</div>
@@ -207,7 +212,12 @@
             <button v-if="peer.username === 'ai' && msgs.length" class="ch-export" data-tip="导出对话为 Markdown" @click="exportAiChat"><AppIcon name="download" />导出</button>
             <button class="ch-clear" data-tip="清空聊天记录" @click="clearOpen = true"><AppIcon name="trash" /></button>
           </div>
-          <div class="chat-body" ref="chatBody">
+          <div class="chat-body" ref="chatBody" @scroll="onChatScroll('direct', $event)">
+            <div v-if="msgs.length" class="earlier-bar">
+              <button v-if="earlierError" type="button" class="earlier-btn err" :disabled="earlierLoading" @click="loadEarlier('direct')">{{ earlierLoading ? '正在加载…' : '更早的消息没加载出来，点此重试' }}</button>
+              <button v-else-if="hasMore" type="button" class="earlier-btn" :disabled="earlierLoading" @click="loadEarlier('direct')">{{ earlierLoading ? '正在加载更早的消息…' : '加载更早的消息' }}</button>
+              <span v-else class="earlier-end">没有更早的消息了</span>
+            </div>
             <div v-if="chatError && !msgs.length" class="center empty">消息没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
               <button class="empty-go" type="button" @click="loadMsgs">重新加载</button></div>
             <div v-else-if="chatLoading && !msgs.length" class="center empty">正在加载消息…</div>
@@ -427,6 +437,9 @@ export default {
       drafts: {},
       loadSeq: 0,
       gLoadSeq: 0,
+      // 历史分页：初次拉最新 50 条，before 游标往前翻；轮询只合并最新页
+      hasMore: false, nextBefore: null, earlierLoading: false, earlierError: false,
+      gHasMore: false, gNextBefore: null, gEarlierLoading: false, gEarlierError: false,
       gBusy: false,
     }
   },
@@ -626,6 +639,7 @@ export default {
       this.active = null
       this.peer = null
       this.chatError = false
+      this.gHasMore = false; this.gNextBefore = null; this.gEarlierError = false; this.gEarlierLoading = false
       this.gMsgs = []
       this.chatLoading = true
       this.restoreDraft()
@@ -633,16 +647,74 @@ export default {
       if (g) g.unread_count = 0
       await Promise.all([this.loadGMsgs(), this.loadGroupDetail(gid)])
     },
+    // 最新页合并进已加载列表：同 id 以最新页为准（已读数等），更早的保留在前
+    mergeLatest(oldList, latest) {
+      const byId = new Map()
+      for (const m of oldList) if (!m._tmp && !m._failed) byId.set(m.id, m)
+      for (const m of latest) byId.set(m.id, m)
+      return [...byId.values()].sort((a, b) => a.id - b.id)
+    },
+    // 上滑到顶自动加载更早（按钮是兜底入口）
+    onChatScroll(scope, e) {
+      if (e.target.scrollTop > 60) return
+      this.loadEarlier(scope)
+    },
+    async loadEarlier(scope) {
+      const isGroup = scope === 'group'
+      const hasMore = isGroup ? this.gHasMore : this.hasMore
+      const before = isGroup ? this.gNextBefore : this.nextBefore
+      const loading = isGroup ? this.gEarlierLoading : this.earlierLoading
+      if (!hasMore || !before || loading) return
+      const el = isGroup ? this.$refs.gBody : this.$refs.chatBody
+      const prevHeight = el ? el.scrollHeight : 0
+      const prevTop = el ? el.scrollTop : 0
+      if (isGroup) { this.gEarlierLoading = true; this.gEarlierError = false }
+      else { this.earlierLoading = true; this.earlierError = false }
+      const gid = this.activeGroup
+      const pid = this.active
+      try {
+        const url = isGroup
+          ? '/groups/' + gid + '/messages?limit=50&before=' + before
+          : '/messages?with=' + pid + '&limit=50&before=' + before
+        const res = await api.get(url)
+        if (isGroup ? gid !== this.activeGroup : pid !== this.active) return
+        const older = res.data.messages || []
+        if (isGroup) {
+          const failed = this.gMsgs.filter(m => m._failed)
+          this.gMsgs = this.mergeLatest(this.gMsgs.filter(m => !m._failed), older).concat(failed)
+          this.gHasMore = !!res.data.has_more; this.gNextBefore = res.data.next_before || null
+        } else {
+          const failed = this.msgs.filter(m => m._failed)
+          const local = this.msgs.filter(m => m._local)
+          this.msgs = this.mergeLatest(this.msgs.filter(m => !m._failed && !m._local), older).concat(failed, local)
+          this.hasMore = !!res.data.has_more; this.nextBefore = res.data.next_before || null
+        }
+        // 前插后按高度差补偿，眼睛盯着的那条不跳走
+        this.$nextTick(() => { if (el) el.scrollTop = prevTop + (el.scrollHeight - prevHeight) })
+      } catch (e) {
+        if (isGroup ? gid === this.activeGroup : pid === this.active) {
+          if (isGroup) this.gEarlierError = true; else this.earlierError = true
+        }
+      } finally {
+        if (isGroup) this.gEarlierLoading = false; else this.earlierLoading = false
+      }
+    },
     async loadGMsgs() {
       if (!this.activeGroup) return
       const gid = this.activeGroup
       const seq = ++this.gLoadSeq
       const stick = this.nearBottom(this.$refs.gBody)
       try {
-        const res = await api.get('/groups/' + gid + '/messages')
+        const res = await api.get('/groups/' + gid + '/messages?limit=50')
         if (gid !== this.activeGroup || seq !== this.gLoadSeq) return // 切走了，旧响应不覆盖
         const failed = this.gMsgs.filter(m => m._failed && m._retry && m._retry.to === gid)
-        this.gMsgs = (res.data.messages || res.data || []).concat(failed)
+        const latest = res.data.messages || res.data || []
+        // 已翻出的更早消息保留：最新页与旧列表按 id 合并去重，轮询不冲掉历史
+        const merged = this.mergeLatest(this.gMsgs, latest)
+        if (!this.gMsgs.some(m => !m._tmp && !m._failed)) {
+          this.gHasMore = !!res.data.has_more; this.gNextBefore = res.data.next_before || null
+        }
+        this.gMsgs = merged.concat(failed)
         this.gMemberCount = res.data.member_count || this.gMembers.length || 0
         this.gTyping = res.data.typing || []
         this.chatError = false
@@ -744,6 +816,7 @@ export default {
       this.active = pid
       this.activeGroup = null
       this.chatError = false
+      this.hasMore = false; this.nextBefore = null; this.earlierError = false; this.earlierLoading = false
       this.msgs = []
       this.peer = null
       this.chatLoading = true
@@ -808,11 +881,16 @@ export default {
       const seq = ++this.loadSeq
       const stick = this.nearBottom(this.$refs.chatBody)
       try {
-        const res = await api.get('/messages?with=' + pid)
+        const res = await api.get('/messages?with=' + pid + '&limit=50')
         if (pid !== this.active || seq !== this.loadSeq) return // 切走了，旧响应不覆盖
         this.peer = res.data.peer
         const failed = this.msgs.filter(m => m._failed && m._retry && m._retry.to === pid)
-        this.msgs = (res.data.messages || []).concat(failed)
+        const latest = res.data.messages || []
+        const hadReal = this.msgs.some(m => !m._tmp && !m._failed && !m._local)
+        this.msgs = this.mergeLatest(this.msgs.filter(m => !m._local), latest).concat(failed)
+        if (!hadReal) {
+          this.hasMore = !!res.data.has_more; this.nextBefore = res.data.next_before || null
+        }
         // AI 会话的图片回合只活在内存里：每次重载后把本地回合拼回末尾（刷新页面后消失，见 sendAiImageTurn）
         if (this.isAiPeer && this.aiLocalMsgs.length) this.msgs = this.msgs.concat(this.aiLocalMsgs)
         this.peerTyping = !!res.data.typing
@@ -1425,6 +1503,11 @@ export default {
 .g-clear-tip { color: var(--text2); font-size: 13.5px; line-height: 1.7; margin: 6px 0 0; }
 .g-create.danger { background: linear-gradient(120deg, #ef4444, #dc2626); box-shadow: 0 8px 20px rgba(239, 68, 68, .25); }
 
+.earlier-bar { display: flex; justify-content: center; padding: 6px 0 2px; }
+.earlier-btn { min-height: 40px; padding: 6px 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface, transparent); color: var(--text-2, inherit); font-size: 13px; cursor: pointer; }
+.earlier-btn:disabled { opacity: .6; cursor: default; }
+.earlier-btn.err { color: var(--danger, #c0392b); border-color: currentColor; }
+.earlier-end { font-size: 12px; color: var(--text-3, #999); padding: 8px 0 2px; }
 .chat-body {
   flex: 1; overflow-y: auto; padding: 18px 20px;
   display: flex; flex-direction: column; gap: var(--sp-1);
