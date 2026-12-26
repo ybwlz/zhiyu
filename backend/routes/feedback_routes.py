@@ -97,18 +97,32 @@ def submit_feedback():
 @require_backend
 def admin_feedback_list(user=None):
     status = (request.args.get('status') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    # 分页参数容错：手改 URL 传 page=abc 以前直接 500
+    try:
+        page = max(1, int(request.args.get('page') or 1))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        size = min(50, max(10, int(request.args.get('size') or 20)))
+    except (TypeError, ValueError):
+        size = 20
     where, args = [], []
     if status in STATUSES:
         where.append('f.status=%s')
         args.append(status)
+    q = (request.args.get('q') or '').strip()[:64]
+    if q:
+        like = '%' + q.replace('%', '\\%').replace('_', '\\_') + '%'
+        where.append('(f.content LIKE %s OR f.contact LIKE %s '
+                     'OR u.username LIKE %s OR u.nickname LIKE %s)')
+        args += [like, like, like, like]
     where_sql = ('WHERE ' + ' AND '.join(where)) if where else ''
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute(
-                f"SELECT COUNT(*) AS c FROM user_feedback f {where_sql}",
+                f"SELECT COUNT(*) AS c FROM user_feedback f "
+                f"LEFT JOIN users u ON u.id = f.user_id {where_sql}",
                 args)
             total = cur.fetchone()['c']
             cur.execute(
@@ -138,6 +152,37 @@ def admin_feedback_list(user=None):
         conn.close()
 
 
+@bp.route('/api/admin/feedback/<int:fid>', methods=['GET'])
+@require_backend
+def admin_feedback_detail(fid, user=None):
+    """反馈详情：列表只标「有崩溃日志」，管理员点开才取全文（日志可达 2 万字）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT f.id, f.category, f.content, f.contact, "
+                "f.device_info, f.app_version, f.crash_log, f.status, "
+                "f.created_at, u.username, u.nickname "
+                "FROM user_feedback f "
+                "LEFT JOIN users u ON u.id = f.user_id WHERE f.id=%s",
+                (fid,))
+            r = cur.fetchone()
+        if not r:
+            return jsonify({'error': '这条反馈不存在'}), 404
+        return jsonify({
+            'id': r['id'], 'category': r['category'],
+            'content': r['content'], 'contact': r['contact'],
+            'device_info': r['device_info'],
+            'app_version': r['app_version'],
+            'crash_log': r['crash_log'] or '',
+            'status': r['status'], 'username': r['username'],
+            'nickname': r['nickname'],
+            'created_at': str(r['created_at']) if r['created_at'] else None,
+        })
+    finally:
+        conn.close()
+
+
 @bp.route('/api/admin/feedback/<int:fid>', methods=['PATCH'])
 @require_backend
 def admin_feedback_update(fid, user=None):
@@ -148,12 +193,14 @@ def admin_feedback_update(fid, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 先查存在：改成与现状态相同的值时 rowcount=0，以前误报「不存在」
+            cur.execute("SELECT id FROM user_feedback WHERE id=%s", (fid,))
+            if not cur.fetchone():
+                return jsonify({'error': '这条反馈不存在'}), 404
             cur.execute(
                 "UPDATE user_feedback SET status=%s, handled_by=%s, "
                 "handled_at=NOW() WHERE id=%s",
                 (status, user['id'], fid))
-            if cur.rowcount == 0:
-                return jsonify({'error': '这条反馈不存在'}), 404
         conn.commit()
         return jsonify({'ok': True})
     finally:

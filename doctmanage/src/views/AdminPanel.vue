@@ -32,6 +32,7 @@
           <div class="stat-card"><div class="sc-icon"><AppIcon name="globe" /></div><b>{{ stats.docs_public ?? '-' }}</b><span>公开笔记</span></div>
           <div class="stat-card"><div class="sc-icon"><AppIcon name="bot" /></div><b>{{ stats.ai_usage ?? '-' }}</b><span>AI 使用次数</span></div>
           <div class="stat-card warn" :class="{ 'no-link': !canSee('audits') }" @click="canSee('audits') && (mod = 'audits')"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></div>
+          <div class="stat-card warn" @click="mod = 'feedback'"><div class="sc-icon"><AppIcon name="chat" /></div><b>{{ stats.feedback_pending ?? '-' }}</b><span>待处理反馈</span></div>
         </div>
         <!-- 近 7 天只留一张图：增长（用户/笔记/AI）与互动（评论/点赞/收藏）切换看。
              原来两张近 7 天图各占一排、再加一张数据分布饼图——饼图与上方统计卡
@@ -332,7 +333,7 @@
               <td data-label="使用者">{{ cd.used_username || '—' }}</td>
               <td data-label="有效期">{{ cd.expires_at ? String(cd.expires_at).slice(0, 10) + ' 前' : '永久有效' }}</td>
               <td data-label="生成时间">{{ cd.created_at }}</td>
-              <td class="ops"><button v-if="!cd.used_by" class="ap-btn sm danger" :disabled="opsBusy.has('code' + cd.id)" @click="revokeCode(cd)">作废</button><span v-else class="ap-meta">已兑换</span></td>
+              <td class="ops"><button v-if="!cd.used_by && codeStatus(cd).label !== '已过期'" class="ap-btn sm danger" :disabled="opsBusy.has('code' + cd.id)" @click="revokeCode(cd)">作废</button><span v-else class="ap-meta">{{ cd.used_by ? '已兑换' : '已过期' }}</span></td>
             </tr>
           </tbody>
         </table></div>
@@ -370,7 +371,7 @@
             <tr v-for="h in noticeHistory" :key="h.id">
               <td data-label="时间" class="nowrap">{{ h.created_at }}</td>
               <td data-label="标题" class="ellipsis" style="max-width:180px">{{ h.title }}</td>
-              <td data-label="内容摘要" class="ellipsis" style="max-width:320px">{{ h.content }}</td>
+              <td data-label="内容摘要" :class="noticeExpand === h.id ? 'notice-full' : 'ellipsis'" style="max-width:320px" :title="noticeExpand === h.id ? '' : '点一下看全文'" @click="noticeExpand = noticeExpand === h.id ? null : h.id">{{ h.content }}</td>
               <td data-label="发给">{{ h.sent_count }} 位用户</td>
             </tr>
             <tr v-if="!loading && !loadError && !noticeHistory.length"><td colspan="4" class="empty-tip">暂无历史通知</td></tr>
@@ -380,6 +381,46 @@
           <button class="ap-btn sm" :disabled="noticePage <= 1" @click="loadNoticeHistory(noticePage - 1)">上一页</button>
           <span>{{ noticePage }} / {{ Math.ceil(noticeTotal / 20) }} · 共 {{ noticeTotal }} 条</span>
           <button class="ap-btn sm" :disabled="noticePage >= Math.ceil(noticeTotal / 20)" @click="loadNoticeHistory(noticePage + 1)">下一页</button>
+        </div>
+      </section>
+
+      <!-- ── 意见反馈 ── -->
+      <section v-else-if="mod === 'feedback'">
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="fbQuery" class="ap-input" placeholder="搜索反馈内容/联系方式/用户" @keyup.enter="runLoad('意见反馈', () => loadFeedback(1))" /><button v-if="fbQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('feedback')">✕</button></span>
+          <div class="filter-seg">
+            <button :class="{ on: fbStatus === '' }" @click="fbStatus = ''; runLoad('意见反馈', () => loadFeedback(1))">全部</button>
+            <button :class="{ on: fbStatus === 'new' }" @click="fbStatus = 'new'; runLoad('意见反馈', () => loadFeedback(1))">待处理</button>
+            <button :class="{ on: fbStatus === 'read' }" @click="fbStatus = 'read'; runLoad('意见反馈', () => loadFeedback(1))">已读</button>
+            <button :class="{ on: fbStatus === 'done' }" @click="fbStatus = 'done'; runLoad('意见反馈', () => loadFeedback(1))">已处理</button>
+          </div>
+          <button class="ap-btn" @click="runLoad('意见反馈', () => loadFeedback(1))">搜索</button>
+        </div>
+        <div v-if="!loading && !loadError && !fbList.length" class="empty-tip">{{ fbQuery || fbStatus ? '没有符合条件的反馈，换个筛选试试。' : '暂无意见反馈，用户在帮助页提交的会到这里。' }}</div>
+        <div v-for="f in fbList" :key="f.id" class="audit-card">
+          <div class="audit-head">
+            <span class="role-tag" :class="f.status === 'new' ? 'admin' : 'moderator'">{{ fbStatusLabel(f.status) }}</span>
+            <b>{{ fbCatLabel(f.category) }}</b>
+            <span class="ap-meta">{{ f.nickname || f.username || '游客' }} · {{ f.created_at }}</span>
+          </div>
+          <p class="audit-content">{{ f.content }}</p>
+          <p v-if="f.contact || f.device_info || f.app_version" class="ap-meta fb-meta">
+            <span v-if="f.contact">联系方式：{{ f.contact }}</span>
+            <span v-if="f.device_info">设备：{{ f.device_info }}</span>
+            <span v-if="f.app_version">版本：{{ f.app_version }}</span>
+          </p>
+          <pre v-if="crashOpen[f.id]" class="fb-crash">{{ crashOpen[f.id] }}</pre>
+          <div class="audit-ops">
+            <button v-if="f.status === 'new'" class="ap-btn sm" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'read')">标已读</button>
+            <button v-if="f.status !== 'done'" class="ap-btn sm" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'done')">标已处理</button>
+            <button v-if="f.status !== 'new'" class="ap-btn sm ghost" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'new')">恢复待处理</button>
+            <button v-if="f.has_crash_log" class="ap-btn sm ghost" :disabled="opsBusy.has('fbc' + f.id)" @click="loadCrashLog(f)">{{ crashOpen[f.id] ? '收起崩溃日志' : '看崩溃日志' }}</button>
+          </div>
+        </div>
+        <div class="page-bar" v-if="fbTotal > 20">
+          <button class="ap-btn sm" :disabled="fbPage <= 1" @click="loadFeedback(fbPage - 1)">上一页</button>
+          <span>{{ fbPage }} / {{ Math.ceil(fbTotal / 20) }} · 共 {{ fbTotal }} 条</span>
+          <button class="ap-btn sm" :disabled="fbPage >= Math.ceil(fbTotal / 20)" @click="loadFeedback(fbPage + 1)">下一页</button>
         </div>
       </section>
 
@@ -401,7 +442,7 @@
                 </template>
               </td>
               <td class="ops">
-                <button v-if="m.role === 'moderator'" class="ap-btn sm danger" @click="removeManager(m)">取消</button>
+                <button v-if="m.role === 'moderator'" class="ap-btn sm danger" :disabled="opsBusy.has('mgr' + m.id)" @click="removeManager(m)">取消</button>
               </td>
             </tr>
           </tbody>
@@ -439,7 +480,7 @@
             </div>
           </div>
           <div v-if="beianError" class="beian-error" role="alert">{{ beianError }}</div>
-          <button class="ap-btn" :disabled="savingBeian" @click="saveBeian">{{ savingBeian ? '保存中…' : '保存备案信息' }}</button>
+          <button class="ap-btn" :disabled="savingBeian || !beianLoaded" @click="saveBeian">{{ savingBeian ? '保存中…' : (beianLoaded ? '保存备案信息' : '备案信息没加载出来，先重新加载') }}</button>
         </div>
       </section>
 
@@ -561,7 +602,7 @@
       </div>
 
       <!-- 自研确认弹窗 -->
-      <div v-if="confirmState" class="modal-mask" @click.self="confirmCancel">
+      <div v-if="confirmState" class="modal-mask top" @click.self="confirmCancel">
         <div class="modal small">
           <div class="modal-head"><b>{{ confirmState.title }}</b><button class="modal-close" @click="confirmCancel">✕</button></div>
           <div class="modal-body">{{ confirmState.msg }}</div>
@@ -573,7 +614,7 @@
       </div>
 
       <!-- 自研输入弹窗 -->
-      <div v-if="promptState" class="modal-mask" @click.self="promptCancel">
+      <div v-if="promptState" class="modal-mask top" @click.self="promptCancel">
         <div class="modal small">
           <div class="modal-head"><b>{{ promptState.title }}</b><button class="modal-close" @click="promptCancel">✕</button></div>
           <div class="modal-body">
@@ -643,7 +684,7 @@
           </div>
           <div class="modal-foot">
             <button class="ap-btn ghost" @click="permModal = null">取消</button>
-            <button class="ap-btn" @click="savePerm">保存</button>
+            <button class="ap-btn" :disabled="permSaving" @click="savePerm">{{ permSaving ? '保存中…' : '保存' }}</button>
           </div>
         </div>
       </div>
@@ -702,6 +743,7 @@ const menus = [
   { id: 'ailogs', icon: 'bot', label: 'AI 日志', perm: 'notes' },
   { id: 'series', icon: 'book-open', label: '合集管理', perm: 'notes' },
   { id: 'mall', icon: 'bag', label: '商城管理', perm: 'coins' },
+  { id: 'feedback', icon: 'chat', label: '意见反馈' },
   { id: 'beian', icon: 'doc', label: '备案管理', perm: '__admin__' },
   { id: 'admins', icon: 'shield', label: '管理员', perm: 'admins' },
 ]
@@ -720,6 +762,7 @@ const moduleDescs = {
   series: '全站合集，违规的可隐藏（广场不再展示，章节笔记不动）。',
   mall: '商品上下架与订单记录，下架不影响已买用户。',
   beian: '填写备案信息，保存后官网页脚自动展示。',
+  feedback: '用户在帮助页提交的意见反馈（含游客），处理完标已处理。',
   admins: '辅助管理员的权限调整与取消（在用户管理里新增）。',
 }
 const moduleDesc = computed(() => moduleDescs[mod.value] || '')
@@ -747,6 +790,7 @@ function clearSearch(which) {
   else if (which === 'ailogs') { aiQuery.value = ''; loadAiLogs(1) }
   else if (which === 'series') { srQuery.value = ''; loadSeries(1) }
   else if (which === 'orders') { ordQuery.value = ''; loadOrders(1) }
+  else if (which === 'feedback') { fbQuery.value = ''; loadFeedback(1) }
 }
 function loadModule(m) {
   if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); const jobs = []; if (canSee('users')) jobs.push(loadUsers(1)); if (canSee('docs')) jobs.push(loadDocs(1)); await Promise.all(jobs) }); return }
@@ -754,7 +798,7 @@ function loadModule(m) {
     comments: () => loadComments(cPage.value), coins: () => loadCoins(coinPage.value), codes: () => loadCodes(codePage.value),
     notices: () => loadNoticeHistory(noticePage.value), digests: () => loadDigests(dgPage.value), ailogs: () => loadAiLogs(aiPage.value),
     beian: () => loadBeian(), admins: () => loadManagers(),
-    series: () => loadSeries(srPage.value), mall: () => loadMall() }
+    series: () => loadSeries(srPage.value), mall: () => loadMall(), feedback: () => loadFeedback(fbPage.value) }
   if (map[m]) runLoad(currentMenu.value?.label || '本页', map[m])
 }
 // 侧边栏按角色/权限过滤：admin 全显示；moderator 只显示勾选权限的模块（备案管理仅 admin）
@@ -1097,11 +1141,13 @@ async function delUser(u) { if (!(await askConfirm({ title: '删除用户', msg:
 async function openManager(u) {
   // 用户列表一键设为辅助管理员（默认：审核/笔记/评论），精细权限在「管理员」模块调整
   if (!(await askConfirm({ title: '设为辅助管理员', msg: `确认将 ${u.username} 设为辅助管理员？（默认权限：审核/笔记/评论）` }))) return
-  try {
-    await api.post('/admin/managers', { user_id: u.id, role: 'moderator', perms: ['audit', 'notes', 'comments'] })
-    toast('已设为辅助管理员，可在「管理员」模块调整权限')
-    loadUsers(uPage.value)
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+  await withOpsBusy('mgr' + u.id, async () => {
+    try {
+      await api.post('/admin/managers', { user_id: u.id, role: 'moderator', perms: ['audit', 'notes', 'comments'] })
+      toast('已设为辅助管理员，可在「管理员」模块调整权限')
+      loadUsers(uPage.value)
+    } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+  })
 }
 
 async function unpublishDoc(d) { if (!(await askConfirm({ title: '下架笔记', msg: `确认下架「${d.title}」？（转为私密）`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.post(`/admin/docs/${d.id}/unpublish`); toast('已下架'); loadDocs(dPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
@@ -1268,7 +1314,6 @@ const noticeTargetOptions = [
   { value: 'all', label: '全站用户' },
   { value: 'one', label: '指定用户（可多选）' },
 ]
-const noticeUid = ref('')
 // 通知：选择用户弹窗（列表直接勾选，搜索可选）
 const userPickModal = ref(false)
 const pickQ = ref('')
@@ -1278,14 +1323,19 @@ const pickPage = ref(1)
 const pickAll = ref([])
 const pickedIds = ref([])
 const pickError = ref('')
+let pickSeq = 0
 async function loadPickUsers(page) {
+  // 输入即搜：序号防竞态，慢的旧响应不盖新关键词的结果
+  const seq = ++pickSeq
   pickPage.value = page || 1
   pickError.value = ''
   try {
     const r = (await api.get('/admin/users', { params: { q: pickQ.value, page: pickPage.value, size: 20 } })).data
+    if (seq !== pickSeq) return
     pickUsers.value = r.items || []
     pickTotal.value = r.total || 0
   } catch (e) {
+    if (seq !== pickSeq) return
     pickUsers.value = []
     pickTotal.value = 0
     pickError.value = '用户列表没加载出来：' + (e.response?.data?.error || '网络不通') + '，可以重试。'
@@ -1312,6 +1362,7 @@ function confirmPick() {
 }
 
 const noticeHistory = ref([])
+const noticeExpand = ref(null)
 const noticeTotal = ref(0)
 const noticePage = ref(1)
 async function loadNoticeHistory(page) {
@@ -1344,28 +1395,50 @@ async function sendNotice() {
   } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { sendingNotice.value = false }
 }
 
+// ── 意见反馈 ──
+// 后端 /admin/feedback 是 require_backend（站长/辅助管理员都能看），菜单不设权限点与后端同口径。
+const fbQuery = ref('')
+const fbStatus = ref('')
+const fbList = ref([])
+const fbTotal = ref(0)
+const fbPage = ref(1)
+const crashOpen = ref({})
+const fbCatLabel = c => ({ bug: '问题反馈', suggestion: '功能建议', account: '账号问题', other: '其他' }[c] || '其他')
+const fbStatusLabel = st => ({ new: '待处理', read: '已读', done: '已处理' }[st] || st)
+async function loadFeedback(page) {
+  fbPage.value = page || 1
+  const r = (await api.get('/admin/feedback', { params: { q: fbQuery.value, status: fbStatus.value, page: fbPage.value, size: 20 } })).data
+  if (await clampPage(fbPage.value, r.items || [], r.total || 0, loadFeedback)) return
+  fbList.value = r.items || []
+  fbTotal.value = r.total || 0
+}
+async function setFeedbackStatus(f, status) {
+  await withOpsBusy('fb' + f.id, async () => {
+    try {
+      await api.patch(`/admin/feedback/${f.id}`, { status })
+      toast('已标为' + fbStatusLabel(status))
+      // 筛选着某个状态时改完这条就不再属于本页，重查当前页（删空末页自动回上一页）
+      if (fbStatus.value && fbStatus.value !== status) loadFeedback(fbPage.value)
+      else f.status = status
+    } catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+  })
+}
+async function loadCrashLog(f) {
+  if (crashOpen.value[f.id]) { const m = { ...crashOpen.value }; delete m[f.id]; crashOpen.value = m; return }
+  await withOpsBusy('fbc' + f.id, async () => {
+    try {
+      const r = (await api.get(`/admin/feedback/${f.id}`)).data
+      crashOpen.value = { ...crashOpen.value, [f.id]: r.crash_log || '（崩溃日志为空）' }
+    } catch (e) { toast(e.response?.data?.error || '崩溃日志没加载出来，可以重试', 'err') }
+  })
+}
+
 // ── 管理员管理 ──
 const permKeys = ['audit', 'notes', 'comments', 'coins', 'codes', 'users', 'notices', 'admins']
 const permLabels = { audit: '审核', notes: '笔记', comments: '评论', coins: '知屿币', codes: '兑换码', users: '用户', notices: '通知', admins: '管理员' }
-const mgrUid = ref('')
 const mgrList = ref([])
 async function loadManagers() {
   mgrList.value = ((await api.get('/admin/managers')).data?.items) || []
-}
-async function setManager(role, uid) {
-  const target = uid || Number(mgrUid.value)
-  if (!target) { toast('请填写用户 ID 或用户名', 'err'); return }
-  const perms = role === 'moderator' ? ['audit', 'notes', 'comments'] : []
-  try {
-    await api.post('/admin/managers', { user_id: target, role, perms })
-    toast(role === 'moderator' ? '已设为辅助管理员（默认：审核/笔记/评论）' : '已取消管理员')
-    loadManagers()
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
-}
-async function togglePerm(m, p) {
-  const perms = new Set(m.perms || [])
-  perms.has(p) ? perms.delete(p) : perms.add(p)
-  try { await api.post('/admin/managers', { user_id: m.id, role: 'moderator', perms: [...perms] }); toast('权限已更新'); loadManagers() } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
 }
 // 发币弹窗（用户管理行内直接发，不用搜人）
 const coinForModal = ref(null)
@@ -1388,25 +1461,30 @@ async function submitCoinFor() {
 
 // 权限设置弹窗
 const permModal = ref(null)
+const permSaving = ref(false)
 function openPerm(m) {
   permModal.value = { id: m.id, username: m.username, nickname: m.nickname, perms: [...(m.perms || [])] }
 }
 async function savePerm() {
+  if (permSaving.value || !permModal.value) return
+  permSaving.value = true
   try {
     await api.post('/admin/managers', { user_id: permModal.value.id, role: 'moderator', perms: permModal.value.perms })
     toast('权限已保存')
     permModal.value = null
     loadManagers()
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { permSaving.value = false }
 }
 // 取消管理员（带确认弹窗）
 async function removeManager(m) {
   if (!(await askConfirm({ title: '取消管理员', msg: `确认取消 ${m.nickname || m.username} 的辅助管理员身份？`, danger: true }))) return
-  try {
-    await api.post('/admin/managers', { user_id: m.id, role: 'user', perms: [] })
-    toast('已取消管理员')
-    loadManagers()
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+  await withOpsBusy('mgr' + m.id, async () => {
+    try {
+      await api.post('/admin/managers', { user_id: m.id, role: 'user', perms: [] })
+      toast('已取消管理员')
+      loadManagers()
+    } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+  })
 }
 
 // ── AI 每日摘要 ──
@@ -1431,8 +1509,12 @@ const adminGonganHref = computed(() => {
   const code = String(beian.value.gongan_no || '').replace(/\D/g, '')
   return code ? `https://beian.mps.gov.cn/#/query/webSearch?code=${code}` : 'https://beian.mps.gov.cn/'
 })
+const beianLoaded = ref(false)
 async function loadBeian() {
+  // 加载失败时表单是空的：不标已加载、保存按钮禁用，防止空表单把官网页脚备案覆盖没
+  beianLoaded.value = false
   Object.assign(beian.value, (await api.get('/admin/site-config')).data)
+  beianLoaded.value = true
 }
 const savingBeian = ref(false)
 const beianError = ref('')
@@ -1581,7 +1663,7 @@ onUnmounted(() => {
 .ap-title .app-ic { width: 18px; height: 18px; color: var(--brand-1); }
 .ap-sub { font-size: 12.5px; color: var(--text2); font-weight: 400; }
 /* 统计卡片铺平：内容直接铺暖纸底，不再是白卡片墙；整排下面只留一条细分隔线 */
-.stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
 .stat-card { padding: 18px var(--sp-2) 14px; border: none; border-radius: 0; background: transparent; position: relative; overflow: hidden; }
 .sc-icon { font-size: 22px; margin-bottom: var(--sp-2); display: flex; color: var(--brand-1); }
 .sc-icon .app-ic { width: 22px; height: 22px; }
@@ -1767,6 +1849,12 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .audit-content { color: var(--text2); font-size: var(--fs-md); margin: 0 0 10px; max-height: 90px; overflow: hidden; white-space: pre-line; }
 .audit-ops { display: flex; gap: var(--sp-2); }
 .modal-mask { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
+/* 确认/输入弹窗要压在发币/权限等业务弹窗之上：同为 300 时后写的业务弹窗盖住确认框，点了像没反应 */
+.modal-mask.top { z-index: 400; }
+.fb-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 0; }
+.fb-crash { margin: 10px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.6; color: var(--text2); background: color-mix(in srgb, var(--text2) 8%, transparent); border: 1px solid var(--border); border-radius: 10px; }
+.notice-full { white-space: normal; word-break: break-word; cursor: pointer; }
+.ap-table td.ellipsis[title] { cursor: pointer; }
 .modal { width: min(680px, 94vw); max-height: 86vh; display: flex; flex-direction: column; border-radius: 14px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); color: var(--text1); }
 .modal-close { border: none; background: transparent; color: var(--text2); font-size: var(--fs-lg); cursor: pointer; }
