@@ -7,6 +7,10 @@
     </div>
 
     <div v-if="loading" class="center">加载中…</div>
+    <div v-else-if="loadError" class="center">
+      <p>你的资料没加载出来，先别改，免得把原来的覆盖掉。</p>
+      <button type="button" class="ep-btn" @click="load">重新加载</button>
+    </div>
     <form v-else @submit.prevent="save">
       <!-- 头像 -->
       <section class="ep-sec">
@@ -14,16 +18,40 @@
         <div class="ep-avatar-row">
           <span class="ep-avatar"><img v-if="avatarPreview" :src="avatarPreview" alt="" /><span v-else>{{ (form.nickname || '?').slice(0, 1) }}</span></span>
           <div class="ep-avatar-side">
-            <label class="ep-btn">
-              更换头像
-              <input type="file" accept="image/*" hidden @change="onAvatarChange" />
+            <label class="ep-btn" :class="{ disabled: uploadingAvatar }">
+              {{ uploadingAvatar ? '上传中…' : '更换头像' }}
+              <input type="file" accept="image/*" hidden :disabled="uploadingAvatar" @change="onAvatarChange" />
             </label>
-            <p class="ep-hint">头像会显示在主页、评论与消息里；支持 JPG / PNG / WebP，不超过 2MB</p>
+            <p class="ep-hint">头像会显示在主页、评论与消息里；支持 JPG / PNG / WebP，不超过 2MB。选好图裁剪完点「确定」才换上，取消不会动现在的头像。</p>
+          </div>
+        </div>
+        <div v-if="avatarHistory.length" class="ep-history">
+          <p class="ep-hint">以前用过的头像，点一张先预览，点「完成换上」才真正换；删掉只是删历史，不动现在正在用的头像。</p>
+          <div class="ep-history-grid">
+            <div v-for="h in avatarHistory" :key="h.kind + ':' + h.value" class="ep-history-item">
+              <button type="button" class="ep-history-thumb" :class="{ on: selectedAvatar && selectedAvatar.kind === h.kind && selectedAvatar.value === h.value }"
+                :aria-label="h.current ? '当前头像' : '预览这个历史头像'" @click="selectHistory(h)">
+                <img v-if="h.kind === 'url'" :src="h.value" alt="" />
+                <span v-else class="ep-preset">预置</span>
+              </button>
+              <span v-if="h.current" class="ep-history-tag">使用中</span>
+              <button v-if="confirmDelete !== h.kind + ':' + h.value" type="button" class="ep-history-del"
+                :disabled="deletingHistory" @click="confirmDelete = h.kind + ':' + h.value">删除</button>
+              <span v-else class="ep-history-confirm">
+                <button type="button" class="ep-history-del danger" :disabled="deletingHistory" @click="deleteHistory(h)">{{ deletingHistory ? '删除中…' : '只删历史' }}</button>
+                <button type="button" class="ep-history-del" :disabled="deletingHistory" @click="confirmDelete = ''">取消</button>
+              </span>
+            </div>
+          </div>
+          <div v-if="selectedAvatar && !selectedAvatar.current" class="ep-history-actions">
+            <span class="ep-hint">上面大头像是预览，还没换上。</span>
+            <button type="button" class="ep-btn" :disabled="applyingAvatar" @click="cancelSelect">取消选择</button>
+            <button type="button" class="ep-btn primary" :disabled="applyingAvatar" @click="applyHistory">{{ applyingAvatar ? '换上中…' : '完成换上' }}</button>
           </div>
         </div>
       </section>
 
-      <!-- 昵称 / 简介 -->
+      <!-- 昵称 / 签名 / 简介 -->
       <section class="ep-sec">
         <h2 class="ep-h2">名字与简介</h2>
         <label class="ep-field">
@@ -32,11 +60,16 @@
           <span class="ep-hint">展示在主页、评论与消息里，2–32 个字符</span>
         </label>
         <label class="ep-field">
+          <span class="ep-label">主页签名</span>
+          <input v-model="form.home_signature" maxlength="40" placeholder="显示在主页名字下面的一句话" />
+          <span class="ep-hint-row"><span class="ep-hint">主页签名胶囊里显示这句；留空就显示简介</span><span class="ep-count">{{ (form.home_signature || '').length }}/40</span></span>
+        </label>
+        <label class="ep-field">
           <span class="ep-label">简介</span>
           <textarea v-model="form.bio" maxlength="200" rows="3" placeholder="一句话介绍自己，比如：在读什么、喜欢什么"></textarea>
           <span class="ep-hint-row"><span class="ep-hint">会显示在你的主页头区</span><span class="ep-count">{{ (form.bio || '').length }}/200</span></span>
         </label>
-        <div class="ep-id-row"><span class="ep-label">我的 ID</span><span class="ep-id">{{ username }}（不可修改）</span></div>
+        <div class="ep-id-row"><span class="ep-label">我的 ID</span><span class="ep-id">@{{ username }}</span><router-link class="ep-id-link" to="/zhiyu/settings/account-id">修改 ID</router-link><span class="ep-hint">每月可改一次</span></div>
       </section>
 
       <!-- 个人信息 -->
@@ -75,7 +108,7 @@
       </section>
 
       <div class="ep-actions">
-        <button type="button" class="ep-cancel" @click="$router.back()">取消</button>
+        <button type="button" class="ep-cancel" :disabled="saving" @click="$router.back()">取消</button>
         <button type="submit" class="ep-save" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
       </div>
     </form>
@@ -92,67 +125,150 @@ import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
+import { validateNickname, validateBirthday, humanError } from '@/utils/profileEdit.js'
 
 const router = useRouter()
 const auth = useAuthStore()
 
 const loading = ref(true)
+const loadError = ref(false)
 const saving = ref(false)
 const username = ref('')
 const avatarPreview = ref('')
+const currentAvatar = ref('')
+const avatarHistory = ref([])
+const selectedAvatar = ref(null)
+const confirmDelete = ref('')
+const deletingHistory = ref(false)
+const applyingAvatar = ref(false)
+const uploadingAvatar = ref(false)
 const cropVisible = ref(false)
 const cropFile = ref(null)
-const form = ref({ nickname: '', bio: '', gender: '保密', birthday: '', region: '', interests: '' })
+const form = ref({ nickname: '', home_signature: '', bio: '', gender: '保密', birthday: '', region: '', interests: '' })
 const SUGGESTIONS = ['数学', '阅读', '写作', '摄影', '音乐', '运动', '编程', '旅行']
 
 const load = async () => {
   if (!auth.isLogin || !auth.user?.id) { router.push('/login'); return }
+  loading.value = true
+  loadError.value = false
   try {
     const r = await api.get('/users/' + auth.user.id)
     const d = r.data
     username.value = d.username || ''
     avatarPreview.value = d.avatar || ''
+    currentAvatar.value = d.avatar || ''
+    avatarHistory.value = Array.isArray(d.avatar_history) ? d.avatar_history : []
+    selectedAvatar.value = null
     form.value = {
       nickname: d.nickname || '',
+      home_signature: d.home_signature || '',
       bio: d.bio || '',
       gender: ['男', '女', '保密'].includes(d.gender) ? d.gender : '保密',
       birthday: d.birthday || '',
       region: d.region || '',
       interests: d.interests || '',
     }
-  } catch (e) { toast.error('加载失败') }
+  } catch (e) {
+    // 加载失败不摆空表单：填了保存会把原来的资料覆盖成空的
+    loadError.value = true
+    toast.error('资料加载失败')
+  }
   loading.value = false
+}
+
+const refreshHistory = async () => {
+  try {
+    const r = await api.get('/user/avatars')
+    avatarHistory.value = Array.isArray(r.data.avatars) ? r.data.avatars : avatarHistory.value
+  } catch (e) { /* 历史刷新失败留旧列表，不装空 */ }
 }
 
 const onAvatarChange = (e) => {
   const file = e.target.files && e.target.files[0]
-  if (!file) return
+  e.target.value = ''
+  if (!file || uploadingAvatar.value) return
+  if (!file.type.startsWith('image/')) { toast.warning('选的不是图片，换一张试试'); return }
   cropFile.value = file
   cropVisible.value = true
-  e.target.value = ''
 }
 const onCropDone = async (file) => {
   cropVisible.value = false
+  if (uploadingAvatar.value) return
+  uploadingAvatar.value = true
   try {
     const res = await auth.uploadAvatar(file)
     avatarPreview.value = res.avatar
+    currentAvatar.value = res.avatar
+    selectedAvatar.value = null
     toast.success('头像已更新')
-  } catch (err) { toast.error(err.response?.data?.error || '上传失败') }
+    refreshHistory()
+  } catch (err) {
+    toast.error(humanError(err, '头像没上传上，现在的头像没变，稍后重试'))
+  } finally { uploadingAvatar.value = false }
+}
+
+// 点历史头像只预览（大头像跟着变），点「完成换上」才真正换
+const selectHistory = (h) => {
+  selectedAvatar.value = h
+  avatarPreview.value = h.kind === 'url' ? h.value : ''
+}
+const cancelSelect = () => {
+  selectedAvatar.value = null
+  avatarPreview.value = currentAvatar.value
+}
+const applyHistory = async () => {
+  const h = selectedAvatar.value
+  if (!h || applyingAvatar.value) return
+  applyingAvatar.value = true
+  try {
+    const r = await api.post('/user/avatar/apply', { kind: h.kind, value: h.value })
+    currentAvatar.value = r.data.avatar || ''
+    avatarPreview.value = currentAvatar.value
+    if (auth.user) { auth.user.avatar = currentAvatar.value || null; localStorage.setItem('kb_user', JSON.stringify(auth.user)) }
+    selectedAvatar.value = null
+    toast.success('头像已换上')
+    refreshHistory()
+  } catch (err) {
+    toast.error(humanError(err, '头像没换上，现在的头像没变，稍后重试'))
+    avatarPreview.value = currentAvatar.value
+    selectedAvatar.value = null
+  } finally { applyingAvatar.value = false }
+}
+// 删历史只删历史记录：删的正好是当前头像，当前头像照常生效
+const deleteHistory = async (h) => {
+  if (deletingHistory.value) return
+  deletingHistory.value = true
+  try {
+    await api.delete('/user/avatar/history', { data: { kind: h.kind, value: h.value } })
+    avatarHistory.value = avatarHistory.value.filter((x) => !(x.kind === h.kind && x.value === h.value))
+    if (selectedAvatar.value && selectedAvatar.value.kind === h.kind && selectedAvatar.value.value === h.value) cancelSelect()
+    confirmDelete.value = ''
+    toast.success(h.current ? '历史记录已删，现在的头像不受影响' : '历史头像已删除')
+  } catch (err) {
+    toast.error(humanError(err, '没删掉，历史头像还在，稍后重试'))
+  } finally { deletingHistory.value = false }
 }
 
 const addInterest = (t) => {
   const parts = (form.value.interests || '').split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
-  if (!parts.includes(t)) parts.push(t)
-  form.value.interests = parts.join('，')
+  if (parts.includes(t)) return
+  const next = [...parts, t].join('，')
+  if (next.length > 200) { toast.warning('兴趣最多 200 个字，先删掉几个再加'); return }
+  form.value.interests = next
 }
 
 const save = async () => {
+  if (saving.value) return
   const nickname = (form.value.nickname || '').trim()
-  if (!nickname) { toast.warning('昵称不能为空'); return }
+  const nickErr = validateNickname(nickname)
+  if (nickErr) { toast.warning(nickErr); return }
+  const birthErr = validateBirthday(form.value.birthday)
+  if (birthErr) { toast.warning(birthErr); return }
   saving.value = true
   try {
     await auth.updateProfile({
       nickname,
+      home_signature: (form.value.home_signature || '').trim(),
       bio: (form.value.bio || '').trim(),
       gender: form.value.gender,
       birthday: form.value.birthday || '',
@@ -161,8 +277,10 @@ const save = async () => {
     })
     toast.success('资料已保存')
     router.back()
-  } catch (e) { toast.error('保存失败，请重试') }
-  saving.value = false
+  } catch (e) {
+    // 保存失败留在这页、输入都在，只说清原因
+    toast.error(humanError(e, '资料没保存上，你填的还在这一页，稍后重试'))
+  } finally { saving.value = false }
 }
 
 onMounted(load)
@@ -242,4 +360,27 @@ onMounted(load)
   .ep-back, .ep-btn, .ep-seg button, .ep-chip, .ep-cancel, .ep-save { min-height: 44px; }
   .ep-back { min-width: 44px; }
 }
+
+.ep-btn.disabled { opacity: .55; pointer-events: none; }
+.ep-btn.primary { background: var(--brand-1); color: #fff; border-color: transparent; }
+.ep-btn:disabled { opacity: .55; cursor: default; }
+.ep-id-link { font-size: 13.5px; color: var(--brand-1); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ep-history { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
+.ep-history-grid { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+.ep-history-item { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; }
+.ep-history-thumb {
+  width: 56px; height: 56px; border-radius: 50%; overflow: hidden; cursor: pointer; padding: 0;
+  border: 2px solid var(--border); background: var(--bg-soft); color: var(--text2);
+  display: flex; align-items: center; justify-content: center;
+}
+.ep-history-thumb.on { border-color: var(--brand-1); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-1) 35%, transparent); }
+.ep-history-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ep-preset { font-size: 12px; }
+.ep-history-tag { font-size: 11.5px; color: var(--brand-1); font-weight: 700; }
+.ep-history-del { border: none; background: transparent; color: var(--text2); font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.ep-history-del.danger { color: #b4442c; font-weight: 700; }
+.ep-history-confirm { display: flex; gap: 2px; }
+.ep-history-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.ep-history-actions .ep-hint { flex: 1 1 100%; }
+.center p { margin: 0 0 14px; }
 </style>

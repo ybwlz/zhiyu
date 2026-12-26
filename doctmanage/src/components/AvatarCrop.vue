@@ -9,12 +9,12 @@
       </div>
       <div class="crop-ctrl">
         <span class="crop-lbl">缩放</span>
-        <input type="range" v-model.number="scale" min="0.1" max="0.8" step="0.01" class="crop-range" />
+        <input type="range" v-model.number="scale" :min="minScale" max="0.8" step="0.005" class="crop-range" />
         <span class="crop-val">{{ Math.round(scale * 100) }}%</span>
       </div>
       <div class="crop-actions">
-        <button class="crop-btn" @click="close">取消</button>
-        <button class="crop-btn primary" @click="confirm">确定</button>
+        <button type="button" class="crop-btn" @click="close">取消</button>
+        <button type="button" class="crop-btn primary" :disabled="confirming || !pw" @click="confirm">{{ confirming ? '处理中…' : '确定' }}</button>
       </div>
     </div>
   </div>
@@ -34,11 +34,14 @@ export default {
       scale: 1,
       cssX: 0, cssY: 0,
       dragging: null,
+      confirming: false,
+      minScale: 0.1,
       _url: '',
     }
   },
   computed: {
     boxPx() { return 200 },   // 固定裁剪框：200px（之前 280 太大）
+    boxLeft() { return (300 - this.boxPx) / 2 },   // 舞台 300、框居中 → 框左/上缘 50，裁剪原点按它算（旧写死 10 导致预览与结果错位 40px）
     imgStyle() {
       return {
         left: this.cssX + 'px',
@@ -54,6 +57,8 @@ export default {
         if (this._url) URL.revokeObjectURL(this._url)
         this._url = URL.createObjectURL(this.file)
         this.src = this._url
+        this.confirming = false
+        this.pw = 0; this.ph = 0
         this.scale = 1
         this.cssX = 0
         this.cssY = 0
@@ -81,6 +86,7 @@ export default {
       this.ph = el.naturalHeight || 300
       // 初始：整张图片完整放进圆形裁剪框内并居中（打开就能看到整图）
       const b = this.boxPx
+      this.minScale = Math.min(0.1, Math.min(b / this.pw, b / this.ph))
       this.scale = Math.min(b / this.pw, b / this.ph)
       this.centerImg()
     },
@@ -115,16 +121,17 @@ export default {
     },
     onWheel(e) {
       const d = e.deltaY > 0 ? 0.9 : 1.1
-      this.scale = Math.min(0.8, Math.max(0.1, this.scale * d))
+      this.scale = Math.min(0.8, Math.max(this.minScale, this.scale * d))
     },
     confirm() {
       const img = this.$refs.imgEl
-      if (!img || !this.pw) return
+      if (!img || !this.pw || this.confirming) return
+      this.confirming = true
       const s = this.scale
       const b = this.boxPx
       // 源坐标限制在图片范围内，避免框外空白
-      const sx = Math.max(0, Math.min(this.pw - 1, (10 - this.cssX) / s))
-      const sy = Math.max(0, Math.min(this.ph - 1, (10 - this.cssY) / s))
+      const sx = Math.max(0, Math.min(this.pw - 1, (this.boxLeft - this.cssX) / s))
+      const sy = Math.max(0, Math.min(this.ph - 1, (this.boxLeft - this.cssY) / s))
       let sw = b / s
       sw = Math.max(1, Math.min(sw, this.pw - sx, this.ph - sy))
       const canvas = document.createElement('canvas')
@@ -133,6 +140,7 @@ export default {
       const ctx = canvas.getContext('2d')
       ctx.drawImage(img, sx, sy, sw, sw, 0, 0, 280, 280)
       canvas.toBlob((blob) => {
+        this.confirming = false
         if (blob) this.$emit('done', new File([blob], 'avatar.png', { type: 'image/png' }))
       }, 'image/png')
     },

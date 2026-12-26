@@ -450,8 +450,10 @@ def auth_update_username(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT username_changed_at FROM users WHERE id=%s", (user['id'],))
+            cur.execute("SELECT username, username_changed_at FROM users WHERE id=%s", (user['id'],))
             row = cur.fetchone()
+            if row and row['username'] == username:
+                return jsonify({'error': '新 ID 和现在的一样，不用改，也不会占用本月次数'}), 400
             last = row['username_changed_at']
             if last:
                 days = (datetime.now() - last).days

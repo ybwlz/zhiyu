@@ -304,7 +304,9 @@ def update_profile(user=None):
             # 未传的字段保持原值（避免只改隐私时清空资料）
             cur.execute("SELECT nickname, bio, home_signature, interests, avatar, avatar_index, likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, birthday, region FROM users WHERE id=%s", (user['id'],))
             row = cur.fetchone()
-            nickname = row['nickname'] if data.get('nickname') is None else ((data.get('nickname') or '').strip()[:32] or None)
+            if data.get('nickname') is not None and not (data.get('nickname') or '').strip():
+                return jsonify({'error': '昵称不能为空'}), 400
+            nickname = row['nickname'] if data.get('nickname') is None else (data.get('nickname') or '').strip()[:32]
             bio = row['bio'] if data.get('bio') is None else ((data.get('bio') or '').strip()[:200] or None)
             # 主页签名：未传保持原值，传空串清空（回默认鼓励句轮换），上限 40 字
             home_signature = row['home_signature'] if data.get('home_signature') is None else ((data.get('home_signature') or '').strip()[:40] or None)
@@ -339,13 +341,15 @@ def update_profile(user=None):
                 gender = row['gender']
             birthday = row['birthday'] if data.get('birthday') is None else ((data.get('birthday') or '').strip() or None)
             if birthday is not None:
+                # 非法/未来生日明说 400，不假装保存成功却悄悄保留旧值
                 try:
                     birthday = str(birthday)[:10]
                     y, m, d = (int(x) for x in birthday.split('-'))
-                    if not (1900 <= y <= 2100 and 1 <= m <= 12 and 1 <= d <= 31):
+                    born = datetime(y, m, d)
+                    if y < 1900 or born.date() > datetime.now().date():
                         raise ValueError
                 except Exception:
-                    birthday = row['birthday']
+                    return jsonify({'error': '生日不对：不能晚于今天，核对一下再保存'}), 400
             region = row['region'] if data.get('region') is None else ((data.get('region') or '').strip()[:64] or None)
             cur.execute("UPDATE users SET nickname=%s, bio=%s, home_signature=%s, interests=%s, avatar=%s, avatar_index=%s, likes_public=%s, favorites_public=%s, search_visible=%s, online_visible=%s, read_receipts=%s, annotations_public=%s, profile_visible=%s, following_public=%s, dm_permission=%s, gender=%s, birthday=%s, region=%s WHERE id=%s",
                         (nickname, bio, home_signature, interests, avatar, avatar_index, likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, birthday, region, user['id']))

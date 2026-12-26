@@ -121,6 +121,7 @@
     <!-- 账号与安全：主页只放入口，资料/邮箱/密码/ID/注销各自整页 -->
     <section v-if="section === 'account'" class="set-card">
       <h3 class="set-group"><AppIcon name="user" />账号与安全</h3>
+      <p v-if="accountLoadError" class="set-msg err">账号信息没加载出来，下面显示的可能不是最新的。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
       <div class="acct-top">
         <div class="set-avatar big">
           <img v-if="account.avatar" :src="account.avatar" alt="avatar" />
@@ -139,7 +140,7 @@
       </div>
       <div class="set-divider"></div>
       <button type="button" class="set-entry" @click="goSection('account-profile')">
-        <span class="set-row-txt"><span class="set-row-title">个人资料</span><span class="set-row-sub">头像、昵称、简介、兴趣</span></span><span class="set-chev">›</span>
+        <span class="set-row-txt"><span class="set-row-title">个人资料</span><span class="set-row-sub">头像、昵称、签名、简介、兴趣</span></span><span class="set-chev">›</span>
       </button>
       <button type="button" class="set-entry" @click="goSection('account-email')">
         <span class="set-row-txt"><span class="set-row-title">邮箱</span><span class="set-row-sub">{{ currentEmail ? '已绑定 ' + currentEmail : '未绑定邮箱' }}</span></span><span class="set-chev">›</span>
@@ -158,18 +159,21 @@
     <!-- 个人资料子页 -->
     <section v-if="section === 'account-profile'" class="set-card">
       <h3 class="set-group">个人资料</h3>
+      <p v-if="accountLoadError" class="set-msg err">资料没加载出来，先别保存，免得把原来的覆盖掉。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
       <div class="avatar-row">
         <div class="set-avatar" :class="{ clickable: form.avatar }" @click="form.avatar && (viewAvatar = true)" data-tip="点击查看大图">
           <img v-if="form.avatar" :src="form.avatar" alt="avatar" />
           <span v-else>{{ (form.nickname || '?').slice(0, 1) }}</span>
         </div>
-        <label class="set-btn ghost">更换头像<input type="file" accept="image/*" hidden @change="onAvatar" /></label>
+        <label class="set-btn ghost">{{ uploadingAvatar ? '上传中…' : '更换头像' }}<input type="file" accept="image/*" hidden :disabled="uploadingAvatar" @change="onAvatar" /></label>
+        <router-link class="set-btn ghost" to="/zhiyu/edit-profile">历史头像与更多资料</router-link>
       </div>
-      <div class="set-row"><label>昵称</label><input v-model="form.nickname" class="set-input" placeholder="昵称" /></div>
-      <div class="set-row"><label>简介</label><textarea v-model="form.bio" class="set-input" rows="2" placeholder="一句话介绍自己"></textarea></div>
-      <div class="set-row"><label>兴趣</label><input v-model="form.interests" class="set-input" placeholder="如：408 考研、高等数学" /></div>
+      <div class="set-row"><label>昵称</label><input v-model="form.nickname" class="set-input" maxlength="32" placeholder="2–32 个字符" @input="formTouched = true" /></div>
+      <div class="set-row"><label>主页签名</label><input v-model="form.home_signature" class="set-input" maxlength="40" placeholder="显示在主页名字下面，留空显示简介" @input="formTouched = true" /></div>
+      <div class="set-row"><label>简介</label><textarea v-model="form.bio" class="set-input" rows="2" maxlength="200" placeholder="一句话介绍自己" @input="formTouched = true"></textarea></div>
+      <div class="set-row"><label>兴趣</label><input v-model="form.interests" class="set-input" maxlength="200" placeholder="如：数学、摄影、羽毛球" @input="formTouched = true" /></div>
       <p v-if="profileMsg" class="set-msg" :class="{ err: profileErr }">{{ profileMsg }}</p>
-      <div class="set-actions"><button class="set-btn primary" @click="saveProfile">保存资料</button></div>
+      <div class="set-actions"><button class="set-btn primary" :disabled="savingProfile || accountLoadError" @click="saveProfile">{{ savingProfile ? '保存中…' : '保存资料' }}</button></div>
     </section>
 
     <!-- 邮箱子页 -->
@@ -183,26 +187,26 @@
       <p class="set-note">换邮箱要往新邮箱发验证码，填对了才换得上；换之前旧邮箱照常能登录。</p>
       <div class="set-row">
         <label>新邮箱</label>
-        <input v-model="email.value" class="set-input" placeholder="输入邮箱" />
-        <button class="set-btn ghost" :disabled="sending" @click="sendEmailCode">{{ sending ? '发送中…' : '发验证码' }}</button>
+        <input v-model="email.value" type="email" autocomplete="email" class="set-input" placeholder="输入新邮箱" />
+        <button class="set-btn ghost" :disabled="sending || codeCountdown > 0" @click="sendEmailCode">{{ sending ? '发送中…' : (codeCountdown > 0 ? codeCountdown + ' 秒后重发' : '发验证码') }}</button>
       </div>
       <div class="set-row">
         <label>验证码</label>
-        <input v-model="email.code" class="set-input" placeholder="邮箱收到的验证码" />
+        <input v-model="email.code" class="set-input" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="邮箱收到的 6 位验证码" />
       </div>
       <p v-if="emailMsg" class="set-msg" :class="{ err: emailErr }">{{ emailMsg }}</p>
-      <div class="set-actions"><button class="set-btn primary" @click="saveEmail">{{ currentEmail ? '更换邮箱' : '绑定邮箱' }}</button></div>
+      <div class="set-actions"><button class="set-btn primary" :disabled="savingEmail" @click="saveEmail">{{ savingEmail ? '保存中…' : (currentEmail ? '更换邮箱' : '绑定邮箱') }}</button></div>
     </section>
 
     <!-- 密码子页 -->
     <section v-if="section === 'account-password'" class="set-card">
       <h3 class="set-group">密码</h3>
-      <p class="set-note">{{ hasPassword ? '改完密码，其他设备上的登录不会被踢下线。' : '你还没设置过密码（之前用验证码登录），在这里设置一个，之后也能用密码登录。' }}</p>
-      <div v-if="hasPassword" class="set-row"><label>当前密码</label><input v-model="pwd.old" type="password" class="set-input" placeholder="输入当前密码" /></div>
-      <div class="set-row"><label>新密码</label><input v-model="pwd.nw" type="password" class="set-input" placeholder="至少 6 位" /></div>
-      <div class="set-row"><label>确认新密码</label><input v-model="pwd.confirm" type="password" class="set-input" placeholder="再输一次新密码" /></div>
+      <p class="set-note">{{ hasPassword ? '改完密码，其他设备会被退出登录，这台设备保持登录。' : '你还没设置过密码（之前用验证码登录），在这里设置一个，之后也能用密码登录。' }}</p>
+      <div v-if="hasPassword" class="set-row"><label>当前密码</label><input v-model="pwd.old" type="password" autocomplete="current-password" class="set-input" placeholder="输入当前密码" /></div>
+      <div class="set-row"><label>新密码</label><input v-model="pwd.nw" type="password" autocomplete="new-password" class="set-input" placeholder="至少 6 位" /></div>
+      <div class="set-row"><label>确认新密码</label><input v-model="pwd.confirm" type="password" autocomplete="new-password" class="set-input" placeholder="再输一次新密码" /></div>
       <p v-if="pwdMsg" class="set-msg" :class="{ err: pwdErr }">{{ pwdMsg }}</p>
-      <div class="set-actions"><button class="set-btn primary" @click="savePwd">{{ hasPassword ? '修改密码' : '设置密码' }}</button></div>
+      <div class="set-actions"><button class="set-btn primary" :disabled="savingPwd" @click="savePwd">{{ savingPwd ? '保存中…' : (hasPassword ? '修改密码' : '设置密码') }}</button></div>
     </section>
 
     <!-- 修改 ID 子页 -->
@@ -210,9 +214,9 @@
       <h3 class="set-group">修改 ID</h3>
       <p class="modal-tip">ID 是你在知屿的唯一标识（@用户名），会显示在个人主页。每月仅可修改一次，改完旧 ID 立刻失效。</p>
       <div class="set-row"><label>当前 ID</label><span class="set-static">@{{ account.username }}</span></div>
-      <div class="set-row"><label>新 ID</label><input v-model="idForm.username" class="set-input" placeholder="字母/数字/下划线，3-32 位" /></div>
+      <div class="set-row"><label>新 ID</label><input v-model="idForm.username" class="set-input" maxlength="32" autocomplete="username" placeholder="字母/数字/下划线，3–32 位" /></div>
       <p v-if="idMsg" class="set-msg" :class="{ err: idErr }">{{ idMsg }}</p>
-      <div class="set-actions"><button class="set-btn primary" @click="saveId">确认修改</button></div>
+      <div class="set-actions"><button class="set-btn primary" :disabled="savingId" @click="saveId">{{ savingId ? '修改中…' : '确认修改' }}</button></div>
     </section>
 
     <!-- 注销子页：真接口 /user/cancel-account，后果先说清 -->
@@ -224,7 +228,7 @@
         <div class="set-row">
           <label>邮箱验证码</label>
           <input v-model="cancelForm.code" class="set-input" placeholder="发到你邮箱的验证码" />
-          <button class="set-btn ghost" :disabled="sending" @click="sendCancelCode">{{ sending ? '发送中…' : '发验证码' }}</button>
+          <button class="set-btn ghost" :disabled="sending || codeCountdown > 0" @click="sendCancelCode">{{ sending ? '发送中…' : (codeCountdown > 0 ? codeCountdown + ' 秒后重发' : '发验证码') }}</button>
         </div>
       </template>
       <div class="set-row"><label>确认</label><input v-model="cancelForm.confirm" class="set-input" placeholder="输入「注销」两个字" /></div>
@@ -354,6 +358,7 @@ import { applyTheme, themeState, THEMES, MALL_THEMES } from '@/design/theme.js'
 import { PRIVACY_ROWS, filterSettingsEntries } from '@/utils/webSync4.js'
 import { searchSettings, loadTypeset, saveTypeset, clampFontSize, LANGUAGE_OPTIONS, loadLanguage, applyLanguage } from '@/utils/webSettings.js'
 import { isNewer } from '@/buildInfo.js'
+import { validateNickname, validateUsername, validateEmail, humanError } from '@/utils/profileEdit.js'
 import { openExternal } from '@/utils/openExternal.js'
 import pkg from '../../package.json'
 
@@ -366,7 +371,9 @@ export default {
       auth: null,
       account: {},
       currentEmail: u.email || '',
-      form: { nickname: u.nickname || '', bio: u.bio || '', interests: u.interests || '', avatar: u.avatar || '' },
+      form: { nickname: u.nickname || '', home_signature: u.home_signature || '', bio: u.bio || '', interests: u.interests || '', avatar: u.avatar || '' },
+      formTouched: false, accountLoadError: false, uploadingAvatar: false,
+      savingProfile: false, savingEmail: false, savingPwd: false, savingId: false, codeCountdown: 0,
       email: { value: '', code: '' },
       sending: false,
       cropVisible: false,
@@ -491,29 +498,48 @@ export default {
   },
   created() {
     this.auth = useAuthStore()
-    // 拉最新账号信息 + 隐私值
-    api.get('/auth/me').then((res) => {
-      const u = res.data || {}
-      this.currentEmail = u.email || ''
-      for (const r of PRIVACY_ROWS) this.privacy[r.key] = u[r.key] !== 0
-      this.privacy.dm_permission = u.dm_permission || 'all'
-      if (typeof u.has_password === 'boolean') this.hasPassword = u.has_password
-    }).catch(() => { /* 忽略 */ })
+    this.loadAccount()
     this.loadNotifPrefs()
     api.get('/mall/my-items').then((res) => {
       this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
     }).catch(() => { /* 忽略 */ })
-    if (this.auth.user) {
-      api.get('/users/' + this.auth.user.id).then((res) => {
-        this.account = res.data || {}
-        this.form.nickname = this.account.nickname || ''
-        this.form.bio = this.account.bio || ''
-        this.form.interests = this.account.interests || ''
-        this.form.avatar = this.account.avatar || ''
-      }).catch(() => { /* 忽略 */ })
-    }
   },
   methods: {
+    // 拉最新账号信息：失败明说（accountLoadError），不静默拿本地旧值冒充；
+    // 用户已经在资料表单里打字时不覆盖他的输入
+    loadAccount() {
+      this.accountLoadError = false
+      let failed = false
+      const markFail = () => { failed = true; this.accountLoadError = true }
+      api.get('/auth/me').then((res) => {
+        const u = res.data || {}
+        this.currentEmail = u.email || ''
+        for (const r of PRIVACY_ROWS) this.privacy[r.key] = u[r.key] !== 0
+        this.privacy.dm_permission = u.dm_permission || 'all'
+        if (typeof u.has_password === 'boolean') this.hasPassword = u.has_password
+      }).catch(markFail)
+      if (this.auth.user) {
+        api.get('/users/' + this.auth.user.id).then((res) => {
+          this.account = res.data || {}
+          if (!this.formTouched) {
+            this.form.nickname = this.account.nickname || ''
+            this.form.home_signature = this.account.home_signature || ''
+            this.form.bio = this.account.bio || ''
+            this.form.interests = this.account.interests || ''
+            this.form.avatar = this.account.avatar || ''
+          }
+        }).catch(markFail)
+      }
+      return failed
+    },
+    startCodeCountdown() {
+      this.codeCountdown = 60
+      clearInterval(this._codeTimer)
+      this._codeTimer = setInterval(() => {
+        this.codeCountdown -= 1
+        if (this.codeCountdown <= 0) { this.codeCountdown = 0; clearInterval(this._codeTimer) }
+      }, 1000)
+    },
     pageBack() {
       if (this.section.startsWith('account-')) { this.$router.push('/zhiyu/settings/account'); return }
       if (this.section === 'language') { this.$router.push('/zhiyu/settings/general'); return }
@@ -642,40 +668,53 @@ export default {
     },
     async onAvatar(e) {
       const file = e.target.files && e.target.files[0]
-      if (!file) return
+      e.target.value = ''
+      if (!file || this.uploadingAvatar) return
+      if (!file.type.startsWith('image/')) { toast.warning('选的不是图片，换一张试试'); return }
       this.cropFile = file
       this.cropVisible = true
-      e.target.value = ''
     },
     async onCropDone(file) {
       this.cropVisible = false
+      if (this.uploadingAvatar) return
+      this.uploadingAvatar = true
       try {
         const res = await this.auth.uploadAvatar(file)
         this.form.avatar = res.avatar
         this.account.avatar = res.avatar
         toast.success('头像已更换')
-      } catch (err) { toast.error('头像上传失败') }
+      } catch (err) { toast.error(humanError(err, '头像没上传上，现在的头像没变，稍后重试')) }
+      finally { this.uploadingAvatar = false }
     },
     async saveProfile() {
+      if (this.savingProfile || this.accountLoadError) return
+      const nickErr = validateNickname(this.form.nickname)
+      if (nickErr) { this.profileMsg = nickErr; this.profileErr = true; toast.warning(nickErr); return }
+      this.savingProfile = true
       try {
-        await this.auth.updateProfile({ nickname: this.form.nickname, bio: this.form.bio, interests: this.form.interests, avatar: this.form.avatar })
-        this.account.nickname = this.form.nickname
+        await this.auth.updateProfile({ nickname: this.form.nickname.trim(), home_signature: (this.form.home_signature || '').trim(), bio: this.form.bio, interests: this.form.interests, avatar: this.form.avatar })
+        this.account.nickname = this.form.nickname.trim()
+        this.account.home_signature = (this.form.home_signature || '').trim()
+        this.formTouched = false
         this.profileMsg = '资料已保存'; this.profileErr = false
         toast.success('资料已保存')
       } catch (e) {
-        this.profileMsg = '保存失败：' + (e.response?.data?.error || '网络或服务器问题，改动还在这一页，稍后重试')
+        this.profileMsg = '保存失败：' + humanError(e, '网络或服务器问题，改动还在这一页，稍后重试')
         this.profileErr = true
         toast.error('保存失败')
-      }
+      } finally { this.savingProfile = false }
     },
     async sendEmailCode() {
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(this.email.value)) { toast.warning('邮箱格式不正确'); return }
+      if (this.sending || this.codeCountdown > 0) return
+      const mailErr = validateEmail(this.email.value)
+      if (mailErr) { this.emailMsg = mailErr; this.emailErr = true; toast.warning(mailErr); return }
       this.sending = true
       try {
         const r = await api.post('/auth/send-code', { email: this.email.value })
         // dev_code 只在开发构建里生效：生产构建会被 tree-shake 掉（与 Login.vue 同款防护，P0-5 补漏）
         if (import.meta.env.DEV && r.data.dev_code) { this.email.code = r.data.dev_code; toast.success('开发模式：验证码已自动填入') }
         else toast.success('验证码已发送到邮箱')
+        this.startCodeCountdown()
         this.emailMsg = '验证码已发送到 ' + this.email.value + '，查收后填进来'; this.emailErr = false
       } catch (e) {
         this.emailMsg = '验证码没发出去：' + (e.response?.data?.error || '稍后重试')
@@ -685,49 +724,52 @@ export default {
       this.sending = false
     },
     async saveEmail() {
-      if (!this.email.value || !this.email.code) {
-        this.emailMsg = '先填新邮箱、发验证码，再填验证码'; this.emailErr = true
-        toast.warning('请填写邮箱和验证码'); return
+      if (this.savingEmail) return
+      const mailErr = validateEmail(this.email.value)
+      if (mailErr) { this.emailMsg = mailErr; this.emailErr = true; toast.warning(mailErr); return }
+      if (!/^\d{6}$/.test(this.email.code.trim())) {
+        this.emailMsg = '验证码是 6 位数字，核对邮箱里的那串再填'; this.emailErr = true
+        toast.warning('请填写 6 位验证码'); return
       }
+      this.savingEmail = true
       try {
-        const r = await api.post('/auth/update-email', { email: this.email.value, code: this.email.code })
+        const r = await api.post('/auth/update-email', { email: this.email.value.trim(), code: this.email.code.trim() })
+        // 后端回的是脱敏邮箱，只用来显示；不能覆盖 auth.user.email，
+        // 不然注销等流程会把验证码发到脱敏的假地址上
         this.currentEmail = r.data.email
-        api.get('/mall/my-items').then((res) => {
-      this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
-    }).catch(() => { /* 忽略 */ })
-    if (this.auth.user) {
-          this.auth.user.email = r.data.email
-          localStorage.setItem('kb_user', JSON.stringify(this.auth.user))
-        }
         this.email = { value: '', code: '' }
         this.emailMsg = '邮箱已换成 ' + this.currentEmail; this.emailErr = false
         toast.success('邮箱已绑定')
       } catch (e) {
-        this.emailMsg = '没换上：' + (e.response?.data?.error || '验证码可能不对或过期，重新发一次再试')
+        this.emailMsg = '没换上：' + humanError(e, '验证码可能不对或过期，重新发一次再试')
         this.emailErr = true
-        toast.error(e.response?.data?.error || '绑定失败')
-      }
+        toast.error(humanError(e, '绑定失败'))
+      } finally { this.savingEmail = false }
     },
     async saveId() {
+      if (this.savingId) return
       const v = this.idForm.username.trim()
-      if (!v) { this.idMsg = '先输入新 ID'; this.idErr = true; toast.warning('请输入新 ID'); return }
+      const idErr = validateUsername(v)
+      if (idErr) { this.idMsg = idErr; this.idErr = true; toast.warning(idErr); return }
+      if (v === this.account.username) {
+        this.idMsg = '新 ID 和现在的一样，不用改，也不会占用本月次数'; this.idErr = true; return
+      }
+      this.savingId = true
       try {
         const r = await api.post('/auth/update-username', { username: v })
         this.account.username = r.data.username
-        api.get('/mall/my-items').then((res) => {
-      this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
-    }).catch(() => { /* 忽略 */ })
-    if (this.auth.user) {
+        if (this.auth.user) {
           this.auth.user.username = r.data.username
           localStorage.setItem('kb_user', JSON.stringify(this.auth.user))
         }
+        this.idForm.username = ''
         this.idMsg = 'ID 已改成 @' + r.data.username + '，下次修改需等 30 天'; this.idErr = false
         toast.success('ID 已修改，下次修改需等 30 天')
       } catch (e) {
-        this.idMsg = '没改上：' + (e.response?.data?.error || '稍后重试')
+        this.idMsg = '没改上：' + humanError(e, '稍后重试')
         this.idErr = true
-        toast.error(e.response?.data?.error || '修改失败')
-      }
+        toast.error(humanError(e, '修改失败'))
+      } finally { this.savingId = false }
     },
     async togglePriv(key) {
       this.privacy[key] = !this.privacy[key]
@@ -740,6 +782,15 @@ export default {
       }
     },
     async savePwd() {
+      if (this.savingPwd) return
+      if (this.hasPassword && !this.pwd.old) {
+        this.pwdMsg = '先输入当前密码'; this.pwdErr = true
+        toast.warning('先输入当前密码'); return
+      }
+      if (this.hasPassword && this.pwd.nw && this.pwd.nw === this.pwd.old) {
+        this.pwdMsg = '新密码和当前密码一样，换一个不同的'; this.pwdErr = true
+        toast.warning('新密码不能和当前密码一样'); return
+      }
       if (this.pwd.nw.length < 6) {
         this.pwdMsg = '新密码至少 6 位'; this.pwdErr = true
         toast.warning('新密码至少 6 位'); return
@@ -749,6 +800,7 @@ export default {
         toast.warning('两次输入的新密码不一致'); return
       }
       // 未设置过密码（邮箱验证码注册）可留空旧密码直接设置；已设置密码则后端校验旧密码
+      this.savingPwd = true
       try {
         await api.post('/auth/change-password', { old_password: this.pwd.old, new_password: this.pwd.nw })
         this.hasPassword = true
@@ -756,18 +808,20 @@ export default {
         toast.success('密码已修改')
         this.pwd = { old: '', nw: '', confirm: '' }
       } catch (e) {
-        this.pwdMsg = '没改上：' + (e.response?.data?.error || '当前密码可能不对，核对后再试')
+        this.pwdMsg = '没改上：' + humanError(e, '当前密码可能不对，核对后再试')
         this.pwdErr = true
-        toast.error(e.response?.data?.error || '修改失败')
-      }
+        toast.error(humanError(e, '修改失败'))
+      } finally { this.savingPwd = false }
     },
     async sendCancelCode() {
       // 无密码账号注销验本人邮箱验证码（与改邮箱共用 send-code）
       const mail = (this.auth.user && this.auth.user.email) || ''
-      if (!mail) { this.cancelMsg = '账号没绑邮箱又没密码，注销要联系管理员'; this.cancelErr = true; return }
+      if (!mail || mail.includes('*')) { this.cancelMsg = '账号没绑邮箱又没密码，注销要联系管理员'; this.cancelErr = true; return }
+      if (this.sending || this.codeCountdown > 0) return
       this.sending = true
       try {
         await api.post('/auth/send-code', { email: mail })
+        this.startCodeCountdown()
         this.cancelMsg = '验证码已发送到你的邮箱'; this.cancelErr = false
       } catch (e) {
         this.cancelMsg = '验证码没发出去：' + (e.response?.data?.error || '稍后重试'); this.cancelErr = true
