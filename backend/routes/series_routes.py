@@ -391,7 +391,16 @@ def list_series():
     标题/简介/作者 + 公开章节的标题/正文，多词 AND，相关度排序，
     分页 total/has_more 与列表同口径。只回有公开章节的合集——
     私密合集、私密章节都不进结果，未登录与登录同口径（自己的私密
-    合集走 /series/mine 与 /api/search scope=mine）。"""
+    合集走 /series/mine 与 /api/search scope=mine）。
+
+    带 author_id= 时按作者过滤（2026-12-26，他人主页合集 tab）：
+    游客/他人/管理员看别人只回有公开章节且未被管理员隐藏的合集，
+    chapter_count 只数公开章节，私密/空/隐藏合集的标题与篇数不
+    泄露（管理员看全量走 /api/admin/series，公开列表不开后门，
+    与详情非作者 hidden 404 同口径）；作者本人查自己回自己的全部
+    （含空合集/全私密/被隐藏，hidden 如实带回，chapter_count 是
+    总篇数、另带 public_count，与 /series/mine 同口径）。分页与
+    广场列表一致；author_id 非法 400，作者不存在回空列表。"""
     try:
         page = max(1, request.args.get('page', 1, type=int))
         limit = request.args.get('limit', 50, type=int)
@@ -400,14 +409,32 @@ def list_series():
         q = request.args.get('q', '') or ''
         if len(q) > 100:
             return _err('validation_error', '关键词太长，最多 100 字', 400)
+        author_id = None
+        author_raw = request.args.get('author_id')
+        if author_raw is not None:
+            author_raw = author_raw.strip()
+            if not author_raw.isdigit() or int(author_raw) <= 0:
+                return _err('validation_error', 'author_id 不合法', 400)
+            author_id = int(author_raw)
+        viewer = get_current_user() if author_id is not None else None
+        is_owner = bool(viewer) and viewer['id'] == author_id
         from search import tokenize
         terms = tokenize(q)
         conn = get_conn()
         try:
             with conn.cursor() as cur:
                 pub = _public_count_sql()
-                where = pub + " > 0 AND COALESCE(s.hidden, 0) = 0"
                 params = []
+                if is_owner:
+                    # 本人查自己：自己的全部（含空/全私密/被隐藏）
+                    where = "s.user_id = %s"
+                    params.append(author_id)
+                elif author_id is not None:
+                    where = (pub + " > 0 AND COALESCE(s.hidden, 0) = 0 "
+                             "AND s.user_id = %s")
+                    params.append(author_id)
+                else:
+                    where = pub + " > 0 AND COALESCE(s.hidden, 0) = 0"
                 if type_filter:
                     where += " AND " + _type_exists_sql()
                     params.append(type_filter)
@@ -415,7 +442,8 @@ def list_series():
                 order = None
                 if terms:
                     parts, part_params = _series_term_where(
-                        cur, terms, viewer_id=None)
+                        cur, terms,
+                        viewer_id=author_id if is_owner else None)
                     where += " AND " + " AND ".join(parts)
                     params += part_params
                     score_parts, score_params = _series_score(terms)
@@ -426,15 +454,20 @@ def list_series():
                     "LEFT JOIN users u ON u.id = s.user_id WHERE " + where,
                     params)
                 total = cur.fetchone()['c']
-                latest = _latest_updated_sql(public_only=True)
+                latest = _latest_updated_sql(public_only=not is_owner)
+                # 本人：篇数是总篇数 + public_count（与 /series/mine 同
+                # 口径）；别人：只数公开章节，私密章不进篇数不进分类
+                count_sql = (_total_count_sql() + " AS chapter_count, " +
+                             pub + " AS public_count") if is_owner \
+                    else (pub + " AS chapter_count")
                 cur.execute(
                     "SELECT s.id, s.user_id, s.title, s.cover, s.description, COALESCE(s.hidden,0) AS hidden, "
                     "CAST(s.created_at AS CHAR) AS created_at, "
                     "CAST(s.updated_at AS CHAR) AS updated_at, "
                     "CAST(" + latest + " AS CHAR) AS latest_updated_at, " +
-                    _chapter_types_sql(public_only=True) +
+                    _chapter_types_sql(public_only=not is_owner) +
                     " AS chapter_types, " +
-                    _AUTHOR_COLS + ", " + pub + " AS chapter_count" +
+                    _AUTHOR_COLS + ", " + count_sql +
                     score_sql + " "
                     "FROM note_series s "
                     "LEFT JOIN users u ON u.id = s.user_id "
@@ -444,11 +477,14 @@ def list_series():
                     score_params + params + [limit, (page - 1) * limit])
                 rows = cur.fetchall()
                 counts = _type_counts_for_series(
-                    cur, [r['id'] for r in rows], public_only=True)
+                    cur, [r['id'] for r in rows],
+                    public_only=not is_owner)
                 items = []
                 for r in rows:
                     r['chapter_type_counts'] = counts.get(r['id'], {})
-                    data = _series_data(r)
+                    data = _series_data(
+                        r, public_count=r.get('public_count')
+                        if is_owner else None)
                     if terms:
                         data['score'] = float(r.get('_score') or 0)
                     items.append(data)

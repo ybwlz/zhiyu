@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { toast } from '@/utils/toast.js'
@@ -8,6 +8,8 @@ import AvatarCrop from '@/components/AvatarCrop.vue'
 import BookCover from '@/components/BookCover.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { aiTaskTitle, registerAiTask, showListPipeline, listPipelinePayload } from '@/utils/webPipeline.js'
+import { seriesMeta } from '@/utils/webSync2.js'
+import { mergeSeriesPage } from '@/utils/webExportSeries.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,7 +22,7 @@ const isMe = computed(() => auth.isLogin && auth.user?.id === uid.value)
 // 顶栏撤掉后：自己主页的汉堡放进封面右上角（仅手机端显示），点开全局「我的菜单」抽屉（MyMenu 监听此事件）
 const openProfileDrawer = () => window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer'))
 const profile = ref(null)
-const tab = ref('notes') // notes | favorites | likes | mine
+const tab = ref('notes') // notes | series | favorites | likes | mine | feed
 const noteQuery = ref('')   // 本页笔记搜索
 // 笔记 tab 视图切换：grid（封面文件夹格子，默认）/ list（逐条行）；记住选择
 const notesView = ref(localStorage.getItem('zhiyu_profile_notes_view') || 'grid')
@@ -240,7 +242,7 @@ const loadProfile = async () => {
     // 预加载所有标签页列表，标签计数初始即为真实值（否则点赞/收藏等初始显示 0）
     const tabs = ['notes', 'favorites', 'likes', 'feed']
     if (isMe.value) tabs.push('mine')
-    await Promise.all(tabs.map(loadTab))
+    await Promise.all([...tabs.map(loadTab), loadSeries(true)])
     if (isMe.value) loadHubCounts()
     if (isMe.value) loadAchievements()
     loadHeat()
@@ -267,7 +269,65 @@ const loadTab = async (t) => {
   } catch (e) { lists.value[t] = [] }
 }
 
-const switchTab = (t) => { tab.value = t; loadTab(t) }
+// ── 合集 tab（2026-12-26）：接后端按作者过滤 /series?author_id=，
+     //    隐私后端真拦截（看别人只回公开未隐藏、本人回自己的全部）。
+     //    计数用接口 total 不用已加载条数；失败明说可重试、不装空，
+     //    刷新失败时已显示的合集留着。 ──
+const seriesItems = ref([])
+const seriesTotal = ref(null) // null = 还没拿到，不摆假 0
+const seriesPage = ref(1)
+const seriesHasMore = ref(false)
+const seriesLoading = ref(false)
+const seriesError = ref('')
+const seriesMoreError = ref('')
+const seriesRetryReset = ref(true) // moreError 的重试是刷新第一页还是续加载下一页
+let seriesSeq = 0
+const loadSeries = async (reset = false) => {
+  if (uid.value == null) return
+  const seq = ++seriesSeq
+  const forUid = uid.value
+  const page = reset ? 1 : seriesPage.value + 1
+  seriesLoading.value = true
+  if (reset) seriesError.value = ''
+  seriesMoreError.value = ''
+  try {
+    const res = await api.get('/series', { params: { author_id: forUid, limit: 20, page } })
+    if (seq !== seriesSeq || uid.value !== forUid) return
+    const d = res.data?.data || {}
+    seriesItems.value = reset ? (d.items || []) : mergeSeriesPage(seriesItems.value, d.items || [])
+    seriesTotal.value = d.total ?? seriesItems.value.length
+    seriesHasMore.value = !!d.has_more
+    seriesPage.value = page
+  } catch (e) {
+    if (seq !== seriesSeq || uid.value !== forUid) return
+    if (reset && !seriesItems.value.length) {
+      seriesError.value = '可能是网络不通，合集还在，重新加载看看。'
+    } else if (reset) {
+      seriesMoreError.value = '合集没刷新出来，已显示的还在，可以重试'
+      seriesRetryReset.value = true
+    } else {
+      seriesMoreError.value = '更多合集没加载出来，已显示的还在，可以重试'
+      seriesRetryReset.value = false
+    }
+  }
+  if (seq === seriesSeq) seriesLoading.value = false
+}
+const resetSeries = () => {
+  seriesSeq++
+  seriesItems.value = []
+  seriesTotal.value = null
+  seriesPage.value = 1
+  seriesHasMore.value = false
+  seriesLoading.value = false
+  seriesError.value = ''
+  seriesMoreError.value = ''
+}
+
+const switchTab = (t) => {
+  tab.value = t
+  if (t === 'series') loadSeries(true)
+  else loadTab(t)
+}
 const feedIcon = (f) => ({ doc: 'doc', like: 'like', favorite: 'star', comment: 'chat', user: 'user' }[f.type] || 'sparkles')
 const feedText = (f) => {
   const t = f.doc_title ? `《${String(f.doc_title).slice(0, 16)}》` : ''
@@ -415,13 +475,22 @@ const copyId = async () => {
   toast.success('我的 ID 已复制: ' + id)
 }
 
-onMounted(loadProfile)
+const onVisibleSeries = () => {
+  if (document.visibilityState === 'visible' && tab.value === 'series') loadSeries(true)
+}
+onMounted(() => {
+  loadProfile()
+  document.addEventListener('visibilitychange', onVisibleSeries)
+})
+onUnmounted(() => document.removeEventListener('visibilitychange', onVisibleSeries))
 
 // 同一组件内路由参数变化（user/xxx -> user/yyy）时重新加载，否则页面停留旧用户数据
 watch(() => route.params.key, () => {
   resolvedId.value = null
   folderCount.value = null
   streak.value = null
+  tab.value = 'notes'
+  resetSeries()
   loading.value = true
   loadProfile()
 })
@@ -575,6 +644,7 @@ watch(() => route.params.key, () => {
       <div class="tabs-row">
         <div class="tabs-btns">
           <button class="tab" :class="{ on: tab === 'notes' }" @click="switchTab('notes')">笔记 {{ lists.notes.length }}</button>
+          <button class="tab" :class="{ on: tab === 'series' }" @click="switchTab('series')">合集<template v-if="seriesTotal !== null"> {{ seriesTotal }}</template></button>
           <button class="tab" :class="{ on: tab === 'favorites' }" @click="switchTab('favorites')">收藏 {{ lists.favorites.length }}</button>
           <button class="tab" :class="{ on: tab === 'likes' }" @click="switchTab('likes')">点赞 {{ lists.likes.length }}</button>
           <button v-if="isMe" class="tab" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">私密 {{ lists.mine.length }}</button>
@@ -585,13 +655,44 @@ watch(() => route.params.key, () => {
             <button type="button" :class="{ on: notesView === 'grid' }" @click="setNotesView('grid')">格子</button>
             <button type="button" :class="{ on: notesView === 'list' }" @click="setNotesView('list')">列表</button>
           </div>
-          <input v-if="tab !== 'feed'" v-model="noteQuery" class="tabs-search" placeholder="搜索本页笔记…" />
+          <input v-if="tab !== 'feed' && tab !== 'series'" v-model="noteQuery" class="tabs-search" placeholder="搜索本页笔记…" />
           <button v-if="isMe" class="p-btn new-note" @click="$router.push('/zhiyu/edit')"><AppIcon name="pen" /> 发布笔记</button>
         </div>
       </div>
 
-      <div v-if="tab !== 'feed' && lists[tab].length === 0" class="center empty">这里还空空的</div>
-      <div v-else-if="tab !== 'feed' && filteredNotes.length === 0" class="center empty">没有匹配「{{ noteQuery }}」的笔记</div>
+      <div v-if="tab !== 'feed' && tab !== 'series' && lists[tab].length === 0" class="center empty">这里还空空的</div>
+      <div v-else-if="tab !== 'feed' && tab !== 'series' && filteredNotes.length === 0" class="center empty">没有匹配「{{ noteQuery }}」的笔记</div>
+      <!-- 合集 tab：卡片点开进合集详情；空态给去处、失败明说可重试不装空 -->
+      <div v-if="tab === 'series'" class="series-pane">
+        <div v-if="seriesLoading && !seriesItems.length" class="center empty">加载中…</div>
+        <div v-else-if="seriesError && !seriesItems.length" class="series-state">
+          <p class="series-state-title">合集没加载出来</p>
+          <p class="series-state-desc">{{ seriesError }}</p>
+          <button type="button" class="series-btn primary" @click="loadSeries(true)">重新加载</button>
+        </div>
+        <div v-else-if="!seriesItems.length" class="series-state">
+          <p class="series-state-title">{{ isMe ? '还没有合集' : 'TA 还没有公开合集' }}</p>
+          <p class="series-state-desc">{{ isMe ? '在手机 App 里把公开文章编进合集，这里就能看到' : '等 TA 把文章编成合集，这里就会出现' }}</p>
+          <button type="button" class="series-btn" @click="$router.push('/zhiyu/series')">去广场看看合集</button>
+        </div>
+        <template v-else>
+          <div class="series-grid">
+            <button v-for="s in seriesItems" :key="s.id" type="button" class="series-card" @click="$router.push('/zhiyu/series/' + s.id)">
+              <BookCover :doc="{ title: s.title, cover: s.cover, type: '合集' }" size="lg" />
+              <span class="series-meta">{{ seriesMeta(s) }}</span>
+              <span v-if="s.description" class="series-desc">{{ s.description }}</span>
+            </button>
+          </div>
+          <div v-if="seriesMoreError" class="series-more-row">
+            <span class="series-more-err">{{ seriesMoreError }}</span>
+            <button type="button" class="series-btn" :disabled="seriesLoading" @click="loadSeries(seriesRetryReset)">重试</button>
+          </div>
+          <div v-else-if="seriesHasMore" class="series-more-row">
+            <button type="button" class="series-btn" :disabled="seriesLoading" @click="loadSeries(false)">
+              {{ seriesLoading ? '正在加载…' : '查看更多合集（共 ' + seriesTotal + ' 本，已显示 ' + seriesItems.length + ' 本）' }}</button>
+          </div>
+        </template>
+      </div>
       <div v-if="tab === 'feed'" class="feed-list">
         <div v-if="lists.feed.length === 0" class="center empty">TA 还没有动态</div>
         <div v-for="(f, i) in lists.feed" :key="i" class="feed-item" @click="f.doc_id && openNote(f.doc_public_id || f.doc_id)">
@@ -609,7 +710,7 @@ watch(() => route.params.key, () => {
         </div>
       </div>
       <!-- 其它 tab / 别人主页：信息密度更高的行（封面 + 标题 + 摘要 + 日期 + 计数） -->
-      <div v-else-if="tab !== 'feed'" class="note-list">
+      <div v-else-if="tab !== 'feed' && tab !== 'series'" class="note-list">
         <div v-for="n in filteredNotes" :key="n.id" class="note-row" @click="openNote(n.public_id || n.id)">
           <BookCover :doc="n" size="sm" />
           <div class="note-row-body">
@@ -940,6 +1041,26 @@ watch(() => route.params.key, () => {
 .upload-bg { display: inline-flex; align-items: center; }
 
 .center.small { font-size: 12.5px; padding: var(--sp-3) 0; }
+
+/* 合集 tab：与合集页（Series.vue）同形态的书卡格子，颜色全走主题变量 */
+.series-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; padding-top: var(--sp-2); }
+.series-card { display: flex; flex-direction: column; gap: 6px; background: none; border: none; cursor: pointer; text-align: left; font-family: inherit; padding: 0; min-width: 0; }
+.series-card :deep(.book-cover) { width: 100%; aspect-ratio: 3 / 4; height: auto; }
+.series-meta { font-size: var(--fs-xs); color: var(--text2); }
+.series-desc { font-size: var(--fs-sm); color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.series-state { text-align: center; padding: 56px 20px; }
+.series-state-title { font-size: var(--fs-lg); font-weight: 700; color: var(--text1); margin: 0 0 8px; }
+.series-state-desc { color: var(--text2); font-size: var(--fs-md); margin: 0 0 18px; }
+.series-btn { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 22px; cursor: pointer; font-family: inherit; font-size: var(--fs-md); }
+.series-btn.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
+.series-btn:disabled { opacity: .55; cursor: default; }
+.series-more-row { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
+.series-more-err { color: var(--danger, #b3402e); font-size: var(--fs-sm); }
+@media (max-width: 640px) {
+  .series-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 18px 14px; }
+  /* 六个 tab 在手机上收紧内边距，尽量一屏看全、少横滑 */
+  .tab { padding: var(--sp-2) 12px; }
+}
 
 .tabs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 /* pill 跳动修复：按钮行单行不换行（横向可滑），选中只变底色/文字色，尺寸与未选中完全一致
