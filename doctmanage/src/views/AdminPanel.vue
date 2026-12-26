@@ -33,6 +33,7 @@
           <div class="stat-card"><div class="sc-icon"><AppIcon name="bot" /></div><b>{{ stats.ai_usage ?? '-' }}</b><span>AI 使用次数</span></div>
           <div class="stat-card warn" :class="{ 'no-link': !canSee('audits') }" @click="canSee('audits') && (mod = 'audits')"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></div>
           <div class="stat-card warn" @click="mod = 'feedback'"><div class="sc-icon"><AppIcon name="chat" /></div><b>{{ stats.feedback_pending ?? '-' }}</b><span>待处理反馈</span></div>
+          <div class="stat-card warn" :class="{ 'no-link': !canSee('custompets') }" @click="canSee('custompets') && (mod = 'custompets')"><div class="sc-icon"><AppIcon name="heart" /></div><b>{{ stats.custom_pet_pending ?? '-' }}</b><span>待审自定义宠物</span></div>
         </div>
         <!-- 近 7 天只留一张图：增长（用户/笔记/AI）与互动（评论/点赞/收藏）切换看。
              原来两张近 7 天图各占一排、再加一张数据分布饼图——饼图与上方统计卡
@@ -52,7 +53,7 @@
           <div class="trend-card">
             <h3><AppIcon name="zap" /> 快捷入口</h3>
             <div class="quick-list">
-              <button v-if="canSee('audits')" class="quick-item" @click="mod = 'audits'"><AppIcon name="search" /> 待审队列（{{ stats.audit_pending ?? 0 }}）</button>
+              <button v-if="canSee('audits')" class="quick-item" @click="mod = 'audits'"><AppIcon name="search" /> 待审队列（{{ stats.audit_pending ?? '-' }}）</button>
               <button v-if="canSee('users')" class="quick-item" @click="mod = 'users'"><AppIcon name="users" /> 用户管理</button>
               <button v-if="canSee('docs')" class="quick-item" @click="mod = 'docs'"><AppIcon name="doc" /> 笔记管理</button>
               <button v-if="canSee('codes')" class="quick-item" @click="mod = 'codes'"><AppIcon name="ticket" /> 生成兑换码</button>
@@ -537,9 +538,58 @@
         </div>
       </section>
 
+      <!-- ── 自定义宠物审核 ── -->
+      <section v-else-if="mod === 'custompets'">
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="cpQuery" class="ap-input" placeholder="搜索宠物名/作者/id" @keyup.enter="runLoad('自定义宠物审核', () => loadCustomPets(1))" /><button v-if="cpQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('custompets')">✕</button></span>
+          <div class="filter-seg cp-seg">
+            <button v-for="f in cpFilters" :key="f.value" :class="{ on: cpStatus === f.value }" @click="cpStatus = f.value; runLoad('自定义宠物审核', () => loadCustomPets(1))">{{ f.label }}</button>
+          </div>
+          <button class="ap-btn" @click="runLoad('自定义宠物审核', () => loadCustomPets(1))">搜索</button>
+        </div>
+        <div v-if="!loading && !loadError && !cpList.length" class="empty-tip">{{ cpQuery ? '没有符合条件的自定义宠物，换个关键词试试。' : '这里没有这个状态的自定义宠物。' }}</div>
+        <div v-for="pet in cpList" :key="pet.id" class="audit-card">
+          <div class="audit-head">
+            <span class="role-tag" :class="cpPending(pet) ? 'admin' : 'moderator'">{{ cpStatusLabel(pet) }}</span>
+            <b>{{ pet.default_name }}</b>
+            <span class="ap-meta">{{ pet.kind }} · 作者 {{ pet.author }}<template v-if="pet.author_username">（@{{ pet.author_username }}）</template> · v{{ pet.pending_version || pet.version }} · {{ pet.final_price || pet.suggested_price }} 币 · {{ pet.updated_at }}</span>
+          </div>
+          <p v-if="pet.description" class="audit-content">{{ pet.description }}</p>
+          <p v-if="pet.reject_reason" class="ap-meta cp-reason">上次理由：{{ pet.reject_reason }}</p>
+          <div v-if="cpDetail[pet.id]" class="cp-detail">
+            <img v-if="cpSprite(pet)" class="cp-sprite" :src="cpSprite(pet)" alt="宠物精灵图预览" @error="$event.target.style.display = 'none'" />
+            <div class="cp-detail-text">
+              <p v-if="cpManifest(pet).personality_display"><b>性格一句话：</b>{{ cpManifest(pet).personality_display }}</p>
+              <p v-if="cpManifest(pet).personality_prompt"><b>性格提示词：</b>{{ cpManifest(pet).personality_prompt }}</p>
+              <p v-for="(lines, cat) in (cpManifest(pet).lines || {})" :key="cat"><b>{{ cpLineLabel(cat) }}：</b>{{ (lines || []).join(' / ') }}</p>
+            </div>
+          </div>
+          <div class="audit-ops">
+            <button class="ap-btn sm ghost" :disabled="opsBusy.has('cpd' + pet.id)" @click="loadCustomPetDetail(pet)">{{ cpDetail[pet.id] ? '收起详情' : '看详情（性格/台词/图）' }}</button>
+            <template v-if="cpPending(pet)">
+              <label class="cp-price">定档
+                <select v-model.number="cpPrice[pet.id]" class="ap-input cp-price-sel">
+                  <option v-for="t in cpPriceTiers" :key="t" :value="t">{{ t }} 币</option>
+                </select>
+              </label>
+              <button class="ap-btn sm" :disabled="opsBusy.has('cp' + pet.id)" @click="approveCustomPet(pet)">通过并上架</button>
+              <button class="ap-btn sm danger" :disabled="opsBusy.has('cp' + pet.id)" @click="rejectCustomPet(pet)">驳回</button>
+            </template>
+            <button v-if="pet.status === 'approved' && !pet.pending_version" class="ap-btn sm" :disabled="opsBusy.has('cp' + pet.id)" @click="listCustomPet(pet)">上架</button>
+            <button v-if="['approved', 'listed'].includes(pet.status) && !pet.pending_version" class="ap-btn sm danger" :disabled="opsBusy.has('cp' + pet.id)" @click="takedownCustomPet(pet)">下架</button>
+          </div>
+        </div>
+        <div class="page-bar" v-if="cpTotal > 20">
+          <button class="ap-btn sm" :disabled="cpPage <= 1" @click="loadCustomPets(cpPage - 1)">上一页</button>
+          <span>{{ cpPage }} / {{ Math.ceil(cpTotal / 20) }} · 共 {{ cpTotal }} 条</span>
+          <button class="ap-btn sm" :disabled="cpPage >= Math.ceil(cpTotal / 20)" @click="loadCustomPets(cpPage + 1)">下一页</button>
+        </div>
+      </section>
+
       <!-- ── 商城管理 ── -->
       <section v-else-if="mod === 'mall'">
         <h3 class="ap-h3">商品（下架后商城不再展示，已买用户的不受影响）</h3>
+        <div v-if="goodsError" class="ap-error" role="alert"><span>商品加载失败：{{ goodsError }}。{{ goodsList.length ? '下面是上次加载的商品。' : '' }}</span><button class="ap-btn sm" @click="loadGoods()">重新加载商品</button></div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>商品</th><th>价格</th><th>累计订单</th><th>状态</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
@@ -551,10 +601,11 @@
               <td data-label="状态"><span class="role-tag" :class="g.active ? 'moderator' : 'user'">{{ g.active ? '上架中' : '已下架' }}</span></td>
               <td class="ops"><button class="ap-btn sm" :class="g.active ? 'danger' : ''" :disabled="opsBusy.has('g' + g.id)" @click="toggleGoods(g)">{{ g.active ? '下架' : '上架' }}</button></td>
             </tr>
-            <tr v-if="!loading && !loadError && !goodsList.length"><td colspan="6" class="empty-tip">暂无商品。</td></tr>
+            <tr v-if="!loading && !goodsError && !goodsList.length"><td colspan="6" class="empty-tip">暂无商品。</td></tr>
           </tbody>
         </table></div>
         <h3 class="ap-h3">订单（只读）</h3>
+        <div v-if="ordersError" class="ap-error" role="alert"><span>订单加载失败：{{ ordersError }}。{{ orderList.length ? '下面是上次加载的订单。' : '' }}</span><button class="ap-btn sm" @click="loadOrders(ordPage)">重新加载订单</button></div>
         <div class="toolbar">
           <span class="ap-search"><input v-model="ordQuery" class="ap-input" placeholder="搜索商品名或用户" @keyup.enter="runLoad('商城订单', () => loadOrders(1))" /><button v-if="ordQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('orders')">✕</button></span>
           <button class="ap-btn" @click="runLoad('商城订单', () => loadOrders(1))">搜索</button>
@@ -562,14 +613,17 @@
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>订单</th><th>商品</th><th>用户</th><th>花费</th><th>时间</th></tr></thead>
           <tbody>
-            <tr v-for="o in orderList" :key="o.id">
-              <td data-label="订单">#{{ o.id }}</td>
+            <template v-for="o in orderList" :key="o.id">
+            <tr>
+              <td data-label="订单"><button class="ap-link-btn" @click="ordExpand = ordExpand === o.id ? null : o.id">#{{ o.id }} {{ ordExpand === o.id ? '▾' : '▸' }}</button></td>
               <td data-label="商品" class="ellipsis">{{ o.goods_name || '（商品已不存在）' }}</td>
               <td data-label="用户">{{ o.nickname || o.username || o.user_id }}</td>
               <td data-label="花费">{{ o.cost }} 币</td>
               <td data-label="时间">{{ o.created_at }}</td>
             </tr>
-            <tr v-if="!loading && !loadError && !orderList.length"><td colspan="5" class="empty-tip">{{ ordQuery ? '没有符合条件的订单，换个关键词试试。' : '暂无订单。' }}</td></tr>
+            <tr v-if="ordExpand === o.id"><td colspan="5" class="ap-meta">订单 #{{ o.id }} · 商品 {{ o.goods_name || '（商品已不存在）' }}（商品 id {{ o.goods_id }}）· 用户 {{ o.nickname || o.username || '—' }}（用户 id {{ o.user_id }}）· 花费 {{ o.cost }} 知屿币 · {{ o.created_at }}。订单只读，不能改也不能删。</td></tr>
+            </template>
+            <tr v-if="!loading && !ordersError && !orderList.length"><td colspan="5" class="empty-tip">{{ ordQuery ? '没有符合条件的订单，换个关键词试试。' : '暂无订单。' }}</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="orderTotal > 20">
@@ -735,6 +789,7 @@ const menus = [
   { id: 'users', icon: 'users', label: '用户管理', perm: 'users' },
   { id: 'docs', icon: 'doc', label: '笔记管理', perm: 'notes' },
   { id: 'audits', icon: 'search', label: '审核队列', perm: 'audit' },
+  { id: 'custompets', icon: 'heart', label: '自定义宠物审核', perm: 'audit' },
   { id: 'comments', icon: 'chat', label: '评论管理', perm: 'comments' },
   { id: 'coins', icon: 'coin', label: '知屿币', perm: 'coins' },
   { id: 'codes', icon: 'ticket', label: '兑换码', perm: 'codes' },
@@ -753,6 +808,7 @@ const moduleDescs = {
   users: '搜索、封禁、发币、设辅助管理员；勾选后可批量操作。',
   docs: '全站笔记（含私密），可预览、下架、删除；勾选后可批量操作。',
   audits: 'AI 不可用时先上架的笔记，在这里人工复核。',
+  custompets: '用户提交的自定义宠物包，通过定档上架、驳回须写理由，作者能看到状态与理由。',
   comments: '全站评论，违规的可直接删除；勾选后可批量删除。',
   coins: '给指定用户发放知屿币，下方是发放记录。',
   codes: '批量生成兑换码，用户可在商城页兑换。',
@@ -791,6 +847,7 @@ function clearSearch(which) {
   else if (which === 'series') { srQuery.value = ''; loadSeries(1) }
   else if (which === 'orders') { ordQuery.value = ''; loadOrders(1) }
   else if (which === 'feedback') { fbQuery.value = ''; loadFeedback(1) }
+  else if (which === 'custompets') { cpQuery.value = ''; loadCustomPets(1) }
 }
 function loadModule(m) {
   if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); const jobs = []; if (canSee('users')) jobs.push(loadUsers(1)); if (canSee('docs')) jobs.push(loadDocs(1)); await Promise.all(jobs) }); return }
@@ -798,7 +855,7 @@ function loadModule(m) {
     comments: () => loadComments(cPage.value), coins: () => loadCoins(coinPage.value), codes: () => loadCodes(codePage.value),
     notices: () => loadNoticeHistory(noticePage.value), digests: () => loadDigests(dgPage.value), ailogs: () => loadAiLogs(aiPage.value),
     beian: () => loadBeian(), admins: () => loadManagers(),
-    series: () => loadSeries(srPage.value), mall: () => loadMall(), feedback: () => loadFeedback(fbPage.value) }
+    series: () => loadSeries(srPage.value), mall: () => loadMall(), feedback: () => loadFeedback(fbPage.value), custompets: () => loadCustomPets(cpPage.value) }
   if (map[m]) runLoad(currentMenu.value?.label || '本页', map[m])
 }
 // 侧边栏按角色/权限过滤：admin 全显示；moderator 只显示勾选权限的模块（备案管理仅 admin）
@@ -1575,28 +1632,136 @@ async function hideSeries(sr) {
   await withOpsBusy('sr' + sr.id, async () => { try { await api.post(`/admin/series/${sr.id}/hide`, { hidden: toHidden }); toast(toHidden ? '已隐藏合集' : '已恢复展示'); loadSeries(srPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
 }
 
+// ── 自定义宠物审核 ──
+// 后端 /admin/custom-pets 是 require_perm('audit')，菜单权限点同口径；
+// 无权限直达 URL 由 canEnter 守卫回仪表盘（第五刀口径）。
+const cpQuery = ref('')
+const cpStatus = ref('pending_review')
+const cpList = ref([])
+const cpTotal = ref(0)
+const cpPage = ref(1)
+const cpDetail = ref({})
+const cpPrice = ref({})
+const cpPriceTiers = [600, 700, 900, 1100, 1300, 1500]
+const cpFilters = [
+  { value: 'pending_review', label: '待审' },
+  { value: 'listed', label: '已上架' },
+  { value: 'approved', label: '已通过' },
+  { value: 'rejected', label: '已驳回' },
+  { value: 'taken_down', label: '已下架' },
+  { value: 'withdrawn', label: '已撤回' },
+]
+const cpPending = pet => pet.status === 'pending_review' || !!pet.pending_version
+const cpStatusLabel = pet => pet.pending_version
+  ? `新版本 v${pet.pending_version} 待审`
+  : ({ pending_review: '待审', approved: '已通过未上架', listed: '已上架', rejected: '已驳回', taken_down: '已下架', withdrawn: '作者已撤回' }[pet.status] || pet.status)
+const cpLineLabel = c => ({ idle: '日常', tap: '摸摸', feed: '喂食', focus: '专注', sleep: '睡觉', adopt: '领养', levelup: '升级' }[c] || c)
+const cpManifest = pet => {
+  const d = cpDetail.value[pet.id] || {}
+  return d.pending_manifest || d.manifest || {}
+}
+const cpSprite = pet => {
+  const d = cpDetail.value[pet.id] || {}
+  const dir = d.pending_sprites_dir || d.sprites_dir
+  const first = cpManifest(pet).sprites?.idle?.[0]
+  return dir && first ? '/uploads/' + String(dir).replace(/^\/+/, '') + '/' + first : ''
+}
+async function loadCustomPets(page) {
+  cpPage.value = page || 1
+  const r = (await api.get('/admin/custom-pets', { params: { q: cpQuery.value, status: cpStatus.value, page: cpPage.value, size: 20 } })).data
+  if (await clampPage(cpPage.value, r.items || [], r.total || 0, loadCustomPets)) return
+  cpList.value = r.items || []
+  cpTotal.value = r.total || 0
+  for (const pet of cpList.value) {
+    if (cpPrice.value[pet.id] == null) {
+      const want = pet.final_price || pet.suggested_price || 900
+      cpPrice.value[pet.id] = cpPriceTiers.reduce((a, b) => Math.abs(b - want) < Math.abs(a - want) ? b : a)
+    }
+  }
+}
+async function loadCustomPetDetail(pet) {
+  if (cpDetail.value[pet.id]) { const m = { ...cpDetail.value }; delete m[pet.id]; cpDetail.value = m; return }
+  await withOpsBusy('cpd' + pet.id, async () => {
+    try {
+      const r = (await api.get(`/admin/custom-pets/${pet.id}`)).data
+      cpDetail.value = { ...cpDetail.value, [pet.id]: r }
+    } catch (e) { toast(e.response?.data?.error || '详情没加载出来，可以重试', 'err') }
+  })
+}
+async function approveCustomPet(pet) {
+  const price = cpPrice.value[pet.id]
+  if (!(await askConfirm({ title: '通过自定义宠物', msg: `确认通过「${pet.default_name}」并以 ${price} 知屿币上架？作者会看到已上架。` }))) return
+  await withOpsBusy('cp' + pet.id, async () => {
+    try {
+      await api.post(`/admin/custom-pets/${pet.id}/approve`, { final_price: price, list_immediately: true })
+      toast('已通过并上架')
+      loadCustomPets(cpPage.value)
+    } catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+  })
+}
+async function rejectCustomPet(pet) {
+  const reason = await askPrompt({ title: `驳回「${pet.default_name}」`, placeholder: '写清哪一项不行、怎么改（作者能看到）', required: true, requiredMsg: '驳回必须写理由，作者要照着改' })
+  if (reason == null) return
+  await withOpsBusy('cp' + pet.id, async () => {
+    try {
+      await api.post(`/admin/custom-pets/${pet.id}/reject`, { reason: reason.trim() })
+      toast('已驳回，作者能看到理由')
+      loadCustomPets(cpPage.value)
+    } catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+  })
+}
+async function takedownCustomPet(pet) {
+  if (!(await askConfirm({ title: '下架自定义宠物', msg: `确认下架「${pet.default_name}」？商城不再展示，已解锁用户的不受影响。`, danger: true }))) return
+  await withOpsBusy('cp' + pet.id, async () => {
+    try { await api.post(`/admin/custom-pets/${pet.id}/takedown`, {}); toast('已下架'); loadCustomPets(cpPage.value) }
+    catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+  })
+}
+async function listCustomPet(pet) {
+  if (!(await askConfirm({ title: '上架自定义宠物', msg: `确认上架「${pet.default_name}」？商城将展示。` }))) return
+  await withOpsBusy('cp' + pet.id, async () => {
+    try { await api.post(`/admin/custom-pets/${pet.id}/list`, {}); toast('已上架'); loadCustomPets(cpPage.value) }
+    catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+  })
+}
+
 // ── 商城管理 ──
+// 商品与订单隔离：以前 loadMall 先拉商品再拉订单，商品接口一挂订单
+// 也不加载、整页只剩顶部一条错。现在各自加载、各自失败明说可重试、
+// 失败留旧数据，互不连带装空。
 const goodsList = ref([])
+const goodsError = ref('')
 const ordQuery = ref('')
 const orderList = ref([])
 const orderTotal = ref(0)
 const ordPage = ref(1)
-async function loadMall() {
-  const r = (await api.get('/admin/mall/goods')).data
-  goodsList.value = r.items || []
-  await loadOrders(ordPage.value)
+const ordersError = ref('')
+const ordExpand = ref(null)
+const mallErrMsg = e => e.response?.data?.error || (e.response?.status ? '服务器返回 ' + e.response.status : '网络不通')
+async function loadGoods() {
+  try {
+    const r = (await api.get('/admin/mall/goods')).data
+    goodsList.value = r.items || []
+    goodsError.value = ''
+  } catch (e) { goodsError.value = mallErrMsg(e) }
 }
 async function loadOrders(page) {
   ordPage.value = page || 1
+  try {
     const r = (await api.get('/admin/mall/orders', { params: { q: ordQuery.value, page: ordPage.value, size: 20 } })).data
     if (await clampPage(ordPage.value, r.items || [], r.total || 0, loadOrders)) return
     orderList.value = r.items || []
     orderTotal.value = r.total || 0
+    ordersError.value = ''
+  } catch (e) { ordersError.value = mallErrMsg(e) }
+}
+async function loadMall() {
+  await Promise.all([loadGoods(), loadOrders(ordPage.value)])
 }
 async function toggleGoods(g) {
   const toActive = !g.active
   if (!(await askConfirm({ title: toActive ? '上架商品' : '下架商品', msg: toActive ? `确认上架「${g.name}」？商城将重新展示。` : `确认下架「${g.name}」？商城将不再展示，已买用户的不受影响。`, danger: !toActive }))) return
-  await withOpsBusy('g' + g.id, async () => { try { await api.post(`/admin/mall/goods/${g.id}/active`, { active: toActive }); toast(toActive ? '已上架' : '已下架'); loadMall() } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
+  await withOpsBusy('g' + g.id, async () => { try { await api.post(`/admin/mall/goods/${g.id}/active`, { active: toActive }); toast(toActive ? '已上架' : '已下架'); loadGoods() } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
 }
 
 onMounted(async () => {
@@ -1842,16 +2007,26 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .pick-item input { width: 15px; height: 15px; accent-color: var(--brand-1); }
 .up-clear { border: none; background: transparent; color: inherit; cursor: pointer; font-size: var(--fs-sm); }
 .empty-tip { color: var(--text2); font-size: 13.5px; padding: 30px; text-align: center; }
-.audit-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.audit-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+.audit-head .role-tag { flex-shrink: 0; white-space: nowrap; }
+.audit-head .ap-meta { white-space: normal; overflow-wrap: anywhere; }
 .audit-head b { flex: 1; min-width: 0; }
 .audit-head b { color: var(--text1); }
 .ap-meta { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
 .audit-content { color: var(--text2); font-size: var(--fs-md); margin: 0 0 10px; max-height: 90px; overflow: hidden; white-space: pre-line; }
-.audit-ops { display: flex; gap: var(--sp-2); }
+.audit-ops { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
 .modal-mask { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
 /* 确认/输入弹窗要压在发币/权限等业务弹窗之上：同为 300 时后写的业务弹窗盖住确认框，点了像没反应 */
 .modal-mask.top { z-index: 400; }
 .fb-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 0; }
+.cp-seg { flex-wrap: wrap; }
+.cp-reason { color: color-mix(in srgb, #e5484d 80%, var(--text1)); }
+.cp-detail { display: flex; gap: 14px; align-items: flex-start; margin: 10px 0; flex-wrap: wrap; }
+.cp-sprite { width: 96px; height: 96px; object-fit: contain; border: 1px solid var(--border); border-radius: 12px; background: var(--btn-bg); }
+.cp-detail-text { flex: 1; min-width: 220px; font-size: 13px; line-height: 1.7; color: var(--text1); }
+.cp-detail-text p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.cp-price { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2); }
+.cp-price-sel { min-width: 0; padding: 5px 8px; }
 .fb-crash { margin: 10px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.6; color: var(--text2); background: color-mix(in srgb, var(--text2) 8%, transparent); border: 1px solid var(--border); border-radius: 10px; }
 .notice-full { white-space: normal; word-break: break-word; cursor: pointer; }
 .ap-table td.ellipsis[title] { cursor: pointer; }

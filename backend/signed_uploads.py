@@ -285,6 +285,15 @@ def user_may_access(cur, rel, user):
          (rel, url, uid, uid)),
     ]
     pet_id = _custom_pet_id(rel)
+    if pet_id and user.get('role') == 'moderator':
+        # 有审核权限的辅助管理员要能看待审精灵图（网页/App 审核页预览），
+        # 与 /api/admin/custom-pets 的 require_perm('audit') 同口径
+        try:
+            import json as _json
+            if 'audit' in _json.loads(user.get('admin_perms') or '[]'):
+                return True
+        except Exception:
+            pass
     if pet_id:
         # 自定义宠物作者（含待审版预览）；已解锁/正在用的用户
         # （下架后已买的还能陪，pet_state.unlocked 逗号分隔）。

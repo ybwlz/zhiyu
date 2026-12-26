@@ -73,7 +73,8 @@ def admin_custom_pets(user):
     except ValueError:
         return jsonify({'error': 'page/size 须为整数'}), 400
     return jsonify(custom_pets.admin_list(
-        request.args.get('status') or 'pending_review', page, size))
+        request.args.get('status') or 'pending_review', page, size,
+        q=request.args.get('q') or ''))
 
 
 @bp.route('/api/admin/custom-pets/<pet_id>', methods=['GET'])

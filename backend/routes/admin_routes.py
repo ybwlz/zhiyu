@@ -59,13 +59,23 @@ def admin_stats(user):
             ai_total = cur.fetchone()['c']
             cur.execute("SELECT COUNT(*) c FROM users WHERE banned=1")
             banned_total = cur.fetchone()['c']
-            # 反馈待处理（user_feedback 表随帮助与反馈分支上线；表不在时回 0，不拖垮概览）
-            feedback_pending = 0
+            # 反馈待处理（表不在/查失败回 None，前端显「-」不摆假 0）
+            feedback_pending = None
             try:
                 cur.execute("SELECT COUNT(*) c FROM user_feedback WHERE status='new'")
                 feedback_pending = cur.fetchone()['c']
             except Exception:
-                feedback_pending = 0
+                feedback_pending = None
+            # 待审自定义宠物：与审核队列 pending_review 同口径
+            # （首审 + 已上架新版本待审），仪表盘卡与模块总数一致
+            custom_pet_pending = None
+            try:
+                cur.execute("SELECT COUNT(*) c FROM custom_pets WHERE "
+                            "status='pending_review' "
+                            "OR pending_version IS NOT NULL")
+                custom_pet_pending = cur.fetchone()['c']
+            except Exception:
+                custom_pet_pending = None
             # 仪表盘待审（resources 切读：audit_status 在 resources）
             if use_resources():
                 cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND audit_status='pending'")
@@ -114,6 +124,7 @@ def admin_stats(user):
             'comments_7': comments_7, 'likes_7': likes_7, 'favorites_7': favorites_7,
             'users_roles': roles, 'banned_users': banned_total,
             'feedback_pending': feedback_pending,
+            'custom_pet_pending': custom_pet_pending,
             'users_7': users_7, 'docs_7': docs_7,
         })
     finally:

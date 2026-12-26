@@ -544,8 +544,9 @@ def withdraw(author_id, pet_id):
     return {'id': pet_id, 'status': status}
 
 
-def admin_list(status='pending_review', page=1, size=20):
+def admin_list(status='pending_review', page=1, size=20, q=''):
     page, size = max(1, page), min(50, max(1, size))
+    q = (q or '').strip()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -557,8 +558,17 @@ def admin_list(status='pending_review', page=1, size=20):
                 where, vals = "cp.status=%s", (status,)
             else:
                 where, vals = "1=1", ()
-            cur.execute(f"SELECT COUNT(*) AS c FROM custom_pets cp WHERE {where}",
-                        vals)
+            if q:
+                # 网页后台搜索：宠物名/id/种类/作者署名/账号/昵称真过滤，
+                # 与状态筛选叠加（COUNT 与列表同一 where，口径一致）
+                like = f'%{q}%'
+                where += (" AND (cp.default_name LIKE %s OR cp.pet_id LIKE %s"
+                          " OR cp.kind LIKE %s OR cp.author_display LIKE %s"
+                          " OR u.username LIKE %s OR u.nickname LIKE %s)")
+                vals = (*vals, like, like, like, like, like, like)
+            cur.execute("SELECT COUNT(*) AS c FROM custom_pets cp "
+                        "LEFT JOIN users u ON u.id=cp.author_id "
+                        f"WHERE {where}", vals)
             total = cur.fetchone()['c']
             cur.execute(
                 "SELECT cp.pet_id, cp.author_id, cp.author_display, "
