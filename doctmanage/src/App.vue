@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { useRoute, useRouter } from 'vue-router'
 import toast from '@/utils/toast.js'
@@ -14,7 +14,9 @@ import CaptureSheet from '@/components/CaptureSheet.vue'
 import SkyBackground from '@/components/SkyBackground.vue'
 import MinimalBackground from '@/components/MinimalBackground.vue'
 import PaperBackground from '@/design/PaperBackground.vue'
-import AIAssistant from '@/components/AIAssistant.vue'
+// AI 助手异步加载（2026-12-27 性能批）：它带 markdown-it+katex，
+// 静态进 App 会让官网首屏也拉这几百 KB；应用层打开后再加载
+const AIAssistant = defineAsyncComponent(() => import('@/components/AIAssistant.vue'))
 import ToolBall from '@/components/ToolBall.vue'
 import MyMenu from '@/components/MyMenu.vue'
 import WindowControls from '@/components/WindowControls.vue'

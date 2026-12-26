@@ -85,7 +85,7 @@
         <div class="day-items">
           <article class="act-item" v-for="r in day.items" :key="r.id" @click="goDoc(r)" tabindex="0" @keydown.enter="goDoc(r)">
             <div class="act-top">
-              <span class="act-avatar"><img v-if="r.authorAvatar" :src="r.authorAvatar" alt="" @error="onAvatarError(r)" /><span v-else>{{ r.authorInitial }}</span></span>
+              <span class="act-avatar"><img loading="lazy" decoding="async" v-if="r.authorAvatar" :src="r.authorAvatar" alt="" @error="onAvatarError(r)" /><span v-else>{{ r.authorInitial }}</span></span>
               <span class="act-author">{{ r.authorName }}</span>
               <span class="act-action" :class="{ 'is-new': r.action === '发布' }">{{ r.action }}</span>
               <span class="act-time">{{ fmtTime(r.updated_at || r.created_at) }}</span>

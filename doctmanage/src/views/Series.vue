@@ -63,13 +63,17 @@
       </div>
       <h2 class="toc-title">目录</h2>
       <EmptyState v-if="!detail.chapters?.length" icon="book-open" title="还没有公开章节" text="作者发布章节后会出现在这里" />
-      <button v-for="(c, i) in detail.chapters" :key="c.doc_id" type="button" class="toc-row"
+      <button v-for="(c, i) in visibleChapters" :key="c.doc_id" type="button" class="toc-row"
         :disabled="c.visibility !== 'public' && !detail.is_mine"
         @click="$router.push('/zhiyu/notes/' + c.doc_id)">
         <span class="toc-no">{{ i + 1 }}</span>
         <span class="toc-name">{{ c.title || '未命名' }}</span>
         <span v-if="c.visibility !== 'public'" class="toc-tag">未公开</span>
         <i>›</i>
+      </button>
+      <button v-if="(detail.chapters?.length || 0) > chapterShow" type="button" class="toc-more"
+        @click="chapterShow += 100">
+        显示更多章节（已显示 {{ chapterShow }} / 共 {{ detail.chapters.length }} 章）
       </button>
     </template>
   </div>
@@ -104,6 +108,9 @@ const loadingMore = ref(false)
 const moreError = ref('')
 const busyAct = ref('')
 const collected = ref(false)
+// 目录先显 60 章（2026-12-27 性能批：整套课几百章此前全量建 DOM）
+const chapterShow = ref(60)
+const visibleChapters = computed(() => (detail.value?.chapters || []).slice(0, chapterShow.value))
 const firstChapter = computed(() =>
   (detail.value?.chapters || []).find(c => c.visibility === 'public' || detail.value?.is_mine) || null)
 function goBack() {
@@ -266,6 +273,8 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 .more-err { color: var(--danger, #b3402e); font-size: var(--fs-sm); }
 .toc-title { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: var(--sp-4) 0 var(--sp-2); }
 .toc-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--sp-1); background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; text-align: left; font-family: inherit; box-sizing: border-box; }
+.toc-more { display: block; margin: 16px auto 4px; padding: 9px 24px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
+.toc-more:hover { color: var(--text1); }
 .toc-no { color: var(--text2); font-size: var(--fs-sm); width: 28px; text-align: right; flex-shrink: 0; }
 .toc-name { flex: 1; color: var(--text1); font-size: var(--fs-base); }
 .toc-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }

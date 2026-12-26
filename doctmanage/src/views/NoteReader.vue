@@ -46,6 +46,9 @@ const loading = ref(true)
 const notFound = ref(false)
 const interact = ref({ liked: false, favorited: false, shared: false })
 const comments = ref([])
+// 评论先显 30 条（2026-12-27 性能批：热门笔记几百条评论此前全量建 DOM）
+const commentShow = ref(30)
+const visibleComments = computed(() => comments.value.slice(0, commentShow.value))
 const commentText = ref('')
 // 手机没有 Ctrl 键，占位别提桌面快捷键
 const commentPlaceholder = computed(() => replyTarget.value
@@ -1078,6 +1081,7 @@ const sendComment = async () => {
     doc.value.comments_count += 1
     const cm = await api.get(`/notes/${docId.value}/comments`)
     comments.value = cm.data
+    commentShow.value = Math.max(commentShow.value, comments.value.length)
     toast.success('评论成功')
   } catch (e) { toast.error(e.response?.data?.error || '评论失败') }
   busy.value = false
@@ -1595,9 +1599,9 @@ const sendFriendReq = async () => {
             <button class="comment-send" :disabled="busy" @click="sendComment">发表</button>
           </div>
           <div v-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
-          <div v-for="c in comments" :key="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id }">
+          <div v-for="c in visibleComments" :key="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id }">
             <span class="c-avatar">
-              <img v-if="c.avatar" :src="c.avatar" alt="avatar" />
+              <img v-if="c.avatar" loading="lazy" decoding="async" :src="c.avatar" alt="avatar" />
               <span v-else>{{ (c.nickname || c.username || '?').slice(0, 1) }}</span>
             </span>
             <div class="c-body">
@@ -1612,6 +1616,9 @@ const sendFriendReq = async () => {
               <button v-if="auth.user && c.user_id === auth.user.id" class="c-reply-btn c-del" @click="askDelCmt(c)">删除</button>
             </div>
           </div>
+          <button v-if="comments.length > commentShow" type="button" class="c-more" @click="commentShow += 50">
+            显示更多评论（已显示 {{ commentShow }} / 共 {{ comments.length }} 条）
+          </button>
         </div>
 
         <!-- 合集章节：回目录 -->
@@ -2343,6 +2350,8 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
   color: #fff; font-size: 13.5px; font-weight: 600; cursor: pointer; flex-shrink: 0;
 }
 .no-comment { color: var(--text2); font-size: var(--fs-md); padding: 14px 0; }
+.c-more { display: block; margin: 14px auto 4px; padding: 8px 22px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
+.c-more:hover { color: var(--text1); }
 .comment-anchor {
   display: inline-flex; align-items: center; gap: var(--sp-2);
   font-size: 12.5px; color: var(--brand-1);

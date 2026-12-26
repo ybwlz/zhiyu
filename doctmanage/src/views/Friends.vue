@@ -23,7 +23,7 @@
         <h3 class="f-sec">好友请求<template v-if="incoming.length">（{{ incoming.length }}）</template></h3>
         <p v-if="!incoming.length" class="f-none">没有新的好友请求</p>
         <div v-for="u in incoming" :key="'in-' + u.id" class="f-row">
-          <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id)"><img v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
+          <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
           <div class="f-info" @click="goUser(u.other_public_id || u.other_id)">
             <div class="f-name">{{ u.nickname || u.username }}</div>
             <div class="f-id">@{{ u.username }} 想加你为好友</div>
@@ -36,7 +36,7 @@
         <h3 class="f-sec">我的好友<template v-if="friendsLoaded">（{{ acceptedFriends.length }}）</template></h3>
         <EmptyState v-if="friendsLoaded && !acceptedFriends.length" icon="users" title="还没有好友" text="去「发现用户」找找吧" cta-text="去发现用户" @cta="switchTab('discover')" />
         <div v-for="u in acceptedFriends" :key="'fr-' + u.id" class="f-row">
-          <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id)"><img v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
+          <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
           <div class="f-info" @click="goUser(u.other_public_id || u.other_id)">
             <div class="f-name">{{ u.nickname || u.username }}</div>
             <div class="f-id">@{{ u.username }}</div>
@@ -49,7 +49,7 @@
         <template v-if="outgoing.length">
           <h3 class="f-sec">我发出的申请（{{ outgoing.length }}）</h3>
           <div v-for="u in outgoing" :key="'out-' + u.id" class="f-row">
-            <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id)"><img v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
+            <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
             <div class="f-info" @click="goUser(u.other_public_id || u.other_id)">
               <div class="f-name">{{ u.nickname || u.username }}</div>
               <div class="f-id">@{{ u.username }} · 申请中，等对方同意</div>
@@ -68,7 +68,7 @@
       <EmptyState v-if="!following.length" icon="users" title="还没有关注任何人" text="去「发现用户」找找吧" cta-text="去发现用户" @cta="switchTab('discover')" />
       <div v-for="u in following" :key="u.id" class="f-row">
         <div class="f-avatar" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
-          <img v-if="u.avatar" :src="u.avatar" alt="" />
+          <img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" />
           <span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
         </div>
         <div class="f-info" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
@@ -87,7 +87,7 @@
       <EmptyState v-if="!followers.length" icon="users" title="还没有粉丝" />
       <div v-for="u in followers" :key="u.id" class="f-row">
         <div class="f-avatar" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
-          <img v-if="u.avatar" :src="u.avatar" alt="" />
+          <img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" />
           <span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
         </div>
         <div class="f-info" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
@@ -116,7 +116,7 @@
         <EmptyState v-if="!results.length" icon="search" title="没有找到相关用户" text="换个 ID 或昵称再试试" />
         <div v-for="u in results" :key="u.id" class="f-row">
           <div class="f-avatar" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
-            <img v-if="u.avatar" :src="u.avatar" alt="" />
+            <img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" />
             <span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
           </div>
           <div class="f-info" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">

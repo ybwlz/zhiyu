@@ -1,6 +1,22 @@
 import { createApp } from 'vue'
-import ElementPlus from 'element-plus'
-import 'element-plus/dist/index.css'
+// ElementPlus 按需引入（2026-12-27 性能批）：全站只用到下面 12 个组件 +
+// ElMessage/ElMessageBox，此前全量 import 把 687KB JS + 335KB CSS + 全部图标
+// 173KB 全压进首屏。只注册用到的，样式也只引对应组件的。
+import {
+  ElAutocomplete, ElButton, ElEmpty, ElForm, ElFormItem, ElIcon,
+  ElInput, ElTabPane, ElTable, ElTableColumn, ElTabs, ElUpload,
+} from 'element-plus'
+import 'element-plus/es/components/button/style/css'
+import 'element-plus/es/components/input/style/css'
+import 'element-plus/es/components/table/style/css'
+import 'element-plus/es/components/form/style/css'
+import 'element-plus/es/components/tabs/style/css'
+import 'element-plus/es/components/upload/style/css'
+import 'element-plus/es/components/icon/style/css'
+import 'element-plus/es/components/empty/style/css'
+import 'element-plus/es/components/autocomplete/style/css'
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import './design/fonts.css'
 import './design/theme.css'
@@ -8,28 +24,30 @@ import './styles/docs-theme.css'
 import './styles/custom-blocks.css'
 import './styles/code-group.css'
 import './styles/annotation.css'
-import 'highlight.js/styles/github-dark.css' // Switched to github-dark for cleaner look
+// highlight 样式不在入口引（2026-12-27）：阅读/编辑页各自引 github.css，
+// 入口引会把 969KB highlight JS 拖进首屏 modulepreload
 import App from './App.vue'
 import router from "@/router/index.js";
 import { initTheme } from '@/design/theme.js'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { createPinia } from 'pinia';
 import { installSignedImgResign } from '@/utils/signedImg.js'
 
 const app = createApp(App)
 
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-    app.component(key, component)
+// 全局图标注册已删（2026-12-27）：模板里没有任何地方靠全局名用 EP 图标，
+// 用到的两处都是具名 import；此前全量注册白拉 173KB。
+for (const c of [ElAutocomplete, ElButton, ElEmpty, ElForm, ElFormItem, ElIcon,
+                 ElInput, ElTabPane, ElTable, ElTableColumn, ElTabs, ElUpload]) {
+    app.use(c)
 }
 
 const pinia = createPinia()
 
 app.use(router)
-// 提示全局兜底（与 utils/toast.js 的单例配合）：同一时间最多只显示 1 条提示，
-// 相同内容自动合并成一条（带计数）。全站提示统一走 utils/toast.js，不许直接调 ElMessage
-//（守卫测试 tests/webElMessageAdmin2.test.mjs 防回潮），这里是最后一道兜底。
-// 2026-11-30 用户截图：设置-关于-检查更新点了之后满屏都是“已是最新版本”。
-app.use(ElementPlus, { message: { max: 1, grouping: true } })
+// 提示单例在 utils/toast.js（弹新前 closeAll + 同内容 3 秒去重），
+// 全站提示统一走那里，不许直接调 ElMessage（守卫测试防回潮）。
+// 原 app.use(ElementPlus,{message:{max:1,grouping:true}}) 随按需引入退役，
+// toast 的 closeAll 已保证同一时间最多 1 条。
 app.use(pinia)
 initTheme()
 

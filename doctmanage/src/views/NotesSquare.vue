@@ -68,7 +68,7 @@
           class="banner-card" :class="'banner-tone-' + (i % 4)"
           @click="$router.push('/zhiyu/series/' + s.id)"
         >
-          <img v-if="s.cover" :src="s.cover" alt="" class="banner-img" />
+          <img loading="lazy" decoding="async" v-if="s.cover" :src="thumbUrl(s.cover, 640)" alt="" class="banner-img" />
           <span class="banner-body">
             <span class="banner-name">{{ s.title }}</span>
             <span v-if="s.description" class="banner-desc">{{ s.description }}</span>
@@ -90,7 +90,7 @@
           class="banner-card series-wide" :class="'banner-tone-' + (i % 4)"
           @click="$router.push('/zhiyu/series/' + s.id)"
         >
-          <img v-if="s.cover" :src="s.cover" alt="" class="banner-img" />
+          <img loading="lazy" decoding="async" v-if="s.cover" :src="thumbUrl(s.cover, 640)" alt="" class="banner-img" />
           <span class="banner-body">
             <span class="banner-name">{{ s.title }}</span>
             <span v-if="s.description" class="banner-desc">{{ s.description }}</span>
@@ -123,7 +123,7 @@
     <!-- ── 发布框（仅登录用户；未登录只看不写，点发布不再拿 401 报错）── -->
     <section v-if="me && tab === 'recommend' && !search" class="composer">
       <div class="composer-top" @click="expandComposer">
-        <span v-if="avatarOk(meAvatar)" class="composer-avatar"><img :src="meAvatar" alt="" @error="markAvatarBroken(meAvatar)" /></span>
+        <span v-if="avatarOk(meAvatar)" class="composer-avatar"><img loading="lazy" decoding="async" :src="thumbUrl(meAvatar, 96)" alt="" @error="markAvatarBroken(meAvatar)" /></span>
         <span v-else class="composer-avatar composer-avatar-ph">{{ (meName || '?').slice(0, 1) }}</span>
         <span class="composer-fake">写点什么…</span>
         <AppIcon name="pen" />
@@ -138,7 +138,7 @@
         ></textarea>
         <div v-if="draftImages.length || uploadingImg" class="composer-imgs">
           <span v-for="(u, i) in draftImages" :key="u" class="composer-img">
-            <img :src="u" alt="" />
+            <img loading="lazy" decoding="async" :src="u" alt="" />
             <button type="button" class="composer-img-x" @click="removeDraftImage(i)" aria-label="删除图片">×</button>
           </span>
           <span v-if="uploadingImg" class="composer-img uploading">上传中…</span>
@@ -189,7 +189,7 @@
           class="banner-card series-wide" :class="'banner-tone-' + (i % 4)"
           @click="$router.push('/zhiyu/series/' + s.id)"
         >
-          <img v-if="s.cover" :src="s.cover" alt="" class="banner-img" />
+          <img loading="lazy" decoding="async" v-if="s.cover" :src="thumbUrl(s.cover, 640)" alt="" class="banner-img" />
           <span class="banner-body">
             <span class="banner-name">{{ s.title }}</span>
             <span v-if="s.description" class="banner-desc">{{ s.description }}</span>
@@ -264,7 +264,7 @@
         <!-- 动态卡片 -->
         <article class="feed-row">
           <div class="row-avatar-wrap" @click="goUser(item.n.author_public_id || item.n.user_id)">
-            <img v-if="avatarOk(item.n.author_avatar)" class="row-avatar" :src="item.n.author_avatar" alt="" @error="markAvatarBroken(item.n.author_avatar)" />
+            <img loading="lazy" decoding="async" v-if="avatarOk(item.n.author_avatar)" class="row-avatar" :src="thumbUrl(item.n.author_avatar, 96)" alt="" @error="markAvatarBroken(item.n.author_avatar)" />
             <span v-else class="row-avatar row-avatar-ph">{{ (item.n.author_nickname || item.n.author_username || '?').slice(0, 1) }}</span>
           </div>
           <div class="row-body">
@@ -289,7 +289,7 @@
             <p class="row-preview" :class="{ expanded: isExpanded(item.n.id) }" @click="openNote(item.n.public_id || item.n.id)" v-html="previewHtml(item.n)"></p>
             <button v-if="hasLongPreview(item.n)" type="button" class="preview-more" @click.stop="toggleExpand(item.n.id)">{{ isExpanded(item.n.id) ? '收起' : '展开' }}</button>
             <div v-if="imagesOf(item.n).length" class="row-imgs" :class="{ single: imagesOf(item.n).length === 1 }" @click="openNote(item.n.public_id || item.n.id)">
-              <img v-for="(img, i) in imagesOf(item.n)" :key="i" :src="img" alt="" @error="onImgError" />
+              <img loading="lazy" decoding="async" v-for="(img, i) in imagesOf(item.n)" :key="i" :src="thumbUrl(img, 320)" alt="" @error="onImgError" />
               <span v-if="imageTotal(item.n) > 1" class="imgs-count">共 {{ imageTotal(item.n) }} 张</span>
             </div>
             <div class="row-actions">
@@ -342,6 +342,7 @@
 
 <script>
 import api from '@/utils/api.js'
+import { thumbUrl } from '@/utils/thumb.js'
 import toast from '@/utils/toast.js'
 import { cleanText, escapeHtml } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -969,6 +970,7 @@ export default {
       this.expandedIds = s
     },
     // 正文里的图片（优先用后端提取的 preview_imgs），最多 3 张
+    thumbUrl,
     imagesOf(n) {
       if (n.preview_imgs && n.preview_imgs.length) return n.preview_imgs.slice(0, 3)
       const urls = []

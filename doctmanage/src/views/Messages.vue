@@ -70,7 +70,7 @@
         <div class="list-divider">私聊 · {{ filteredConvs.length }}</div>
         <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id) }" @click="openConv(c.peer.public_id || c.peer.id)">
           <div class="m-avatar">
-            <img v-if="c.peer.avatar" :src="c.peer.avatar" alt="" />
+            <img loading="lazy" decoding="async" v-if="c.peer.avatar" :src="thumbUrl(c.peer.avatar, 96)" alt="" />
             <span v-else>{{ (c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
             <span v-if="c.unread" class="m-badge">{{ c.unread > 99 ? '99+' : c.unread }}</span>
             <span v-if="c.online" class="online-dot" title="在线"></span>
@@ -159,7 +159,7 @@
                   <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                   <AppIcon name="download" class="file-dl" />
                 </a>
-                <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
+                <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" @click="openImage(m.content)" />
                 <template v-else>{{ m.content }}</template>
               </div>
               <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
@@ -199,7 +199,7 @@
             <button class="chat-back" data-tip="返回列表" @click="backToList">←</button>
             <div class="ch-user" @click="goUser(peer.public_id || peer.id)">
               <span class="ch-avatar" :class="{ 'ai-avatar': peer.username === 'ai' }">
-                <img v-if="peer.avatar" :src="peer.avatar" alt="" />
+                <img loading="lazy" decoding="async" v-if="peer.avatar" :src="thumbUrl(peer.avatar, 96)" alt="" />
                 <AiAvatar v-else-if="peer.username === 'ai'" />
                 <span v-else>{{ (peer.nickname || peer.username || '?').slice(0, 1) }}</span>
                 <span v-if="peerOnline" class="online-dot" title="在线"></span>
@@ -232,9 +232,9 @@
                     <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                     <AppIcon name="download" class="file-dl" />
                   </a>
-                  <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
+                  <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" @click="openImage(m.content)" />
                   <!-- AI 会话图片回合（批次12-任务5）：本轮只活在内存里，图片以 dataURL 直接放气泡，不走 /messages -->
-                  <img v-else-if="isLocalImage(m.content)" class="bubble-img" :src="m.content" alt="图片" />
+                  <img loading="lazy" decoding="async" v-else-if="isLocalImage(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" />
                   <template v-else>{{ m.content }}</template>
                 </div>
                 <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
@@ -253,7 +253,7 @@
             <!-- AI 会话待发送图片预览（批次12-任务5）：仅 AI 助手会话显示，缩略图可逐张移除 -->
             <div v-if="isAiPeer && aiPendingImages.length" class="ai-pending-imgs">
               <span v-for="(p, i) in aiPendingImages" :key="i" class="ai-pending-thumb">
-                <img :src="p.dataUrl" alt="图片" />
+                <img loading="lazy" decoding="async" :src="p.dataUrl" alt="图片" />
                 <button type="button" class="ai-pending-x" aria-label="移除图片" @click="removeAiPendingImage(i)">✕</button>
               </span>
               <span class="ai-pending-hint">{{ aiPendingImages.length }}/3 张 · 随文字一起发给 AI 识别</span>
@@ -294,7 +294,7 @@
             <div v-else-if="!groupFriends.length" class="center empty">还没有好友，先添加好友再建群<br /><button class="empty-go" type="button" @click="$router.push('/zhiyu/friends?tab=friends')">去添加好友</button></div>
             <div v-else-if="!visibleGroupFriends.length" class="center empty">没有符合的好友，换个关键词试试</div>
             <div v-for="f in visibleGroupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" @click="togglePick(f.other_id)">
-              <span class="g-avatar"><img v-if="f.avatar" :src="f.avatar" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
+              <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
               <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
               <span class="g-check">✓</span>
             </div>
@@ -321,7 +321,7 @@
           <div v-if="gDetailError" class="center empty">成员没加载出来<br /><button class="empty-go" type="button" @click="loadGroupDetail(activeGroup)">重新加载</button></div>
           <div class="g-pick g-pick-page">
             <div v-for="m in gMembers" :key="m.id" class="g-user">
-              <span class="g-avatar"><img v-if="m.avatar" :src="m.avatar" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
+              <span class="g-avatar"><img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 96)" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
               <span class="g-uname">{{ m.nickname || m.username }}<span v-if="m.id === groupOwnerId" class="g-owner-tag">群主</span><span class="g-uid">@{{ m.username }}</span></span>
               <span class="g-online" :class="{ on: m.online }">{{ m.online ? '在线' : '离线' }}</span>
               <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" data-tip="移出" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
@@ -336,7 +336,7 @@
               <div v-else-if="!addableFriends.length" class="center empty">没有可添加的好友</div>
               <div v-else-if="!visibleAddableFriends.length" class="center empty">没有符合的好友，换个关键词试试</div>
               <div v-for="f in visibleAddableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" @click="toggleAddPick(f.other_id)">
-                <span class="g-avatar"><img v-if="f.avatar" :src="f.avatar" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
+                <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
                 <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
                 <span class="g-check">✓</span>
               </div>
@@ -367,7 +367,7 @@
           <button type="button" class="fp-x" title="关闭" @click="filePreview = null"><AppIcon name="x" /></button>
         </header>
         <div class="fp-body">
-          <img v-if="filePreview.kind === 'image'" class="fp-img" :src="filePreview.url" alt="图片预览" />
+          <img loading="lazy" decoding="async" v-if="filePreview.kind === 'image'" class="fp-img" :src="filePreview.url" alt="图片预览" />
           <iframe v-else-if="filePreview.kind === 'pdf'" class="fp-frame" :src="filePreview.url" title="PDF 预览"></iframe>
           <video v-else-if="filePreview.kind === 'video'" class="fp-media" :src="filePreview.url" controls></video>
           <audio v-else-if="filePreview.kind === 'audio'" class="fp-audio" :src="filePreview.url" controls></audio>
@@ -397,6 +397,7 @@
 
 <script>
 import api from '@/utils/api.js'
+import { thumbUrl } from '@/utils/thumb.js'
 import toast from '@/utils/toast.js'
 import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth.js'
@@ -561,6 +562,7 @@ export default {
     activeNotices() { this.syncChatting() },
   },
   methods: {
+    thumbUrl,
     // 进入具体聊天（移动端）：隐藏顶部导航栏，聊天页全屏
     syncChatting() {
       document.body.classList.toggle('chatting', !!this.active || !!this.activeGroup || !!this.activeNotices)

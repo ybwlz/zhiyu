@@ -15,6 +15,9 @@
 POST /api/uploads/sign：客户端签名过期时换新签（登录态，
 逐个按同一套归属规则校验，无权的不给签）。
 """
+import hashlib
+import os
+
 from flask import Blueprint, jsonify, request, send_from_directory
 
 from auth import get_current_user, require_login
@@ -25,6 +28,76 @@ from signed_uploads import (has_public_reference, is_always_public,
 
 bp = Blueprint('uploads', __name__)
 
+# 公开图文件名唯一（随机段/内容去重、从不原地覆盖），可长缓存；
+# 私有图签名窗口 5–30 分钟，private 短缓存不进共享缓存。
+_PUBLIC_CC = 'public, max-age=604800, immutable'
+_PRIVATE_CC = 'private, max-age=600'
+
+# 缩略图（2026-12-27 性能批）：列表页按显示尺寸封顶 ?w=，不再拉原图
+# 当缩略图。只认白名单宽度防滥用生成；生成结果落 uploads 同级
+# uploads_thumbs/（不挂静态路由，仍走本路由权限判定后才发）。
+_THUMB_WIDTHS = (96, 192, 320, 640, 960)
+_THUMB_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp')
+
+
+def _thumb_path(rel, width):
+    src = os.path.join(UPLOAD_FOLDER, rel)
+    try:
+        st = os.stat(src)
+    except OSError:
+        return None
+    key = hashlib.sha256(
+        ('%s|%d|%d|%d' % (rel, st.st_mtime_ns, st.st_size, width))
+        .encode('utf-8')).hexdigest()
+    thumb_dir = os.path.join(os.path.dirname(UPLOAD_FOLDER), 'uploads_thumbs')
+    return thumb_dir, key + '.jpg'
+
+
+def _serve(rel, cache_control):
+    width = request.args.get('w', type=int)
+    if width in _THUMB_WIDTHS and rel.lower().endswith(_THUMB_EXTS):
+        made = _make_thumb(rel, width)
+        if made:
+            thumb_dir, name = made
+            resp = send_from_directory(thumb_dir, name)
+            resp.headers['Cache-Control'] = cache_control
+            return resp
+    resp = send_from_directory(UPLOAD_FOLDER, rel)
+    resp.headers['Cache-Control'] = cache_control
+    return resp
+
+
+def _make_thumb(rel, width):
+    got = _thumb_path(rel, width)
+    if not got:
+        return None
+    thumb_dir, name = got
+    dst = os.path.join(thumb_dir, name)
+    if os.path.isfile(dst):
+        return thumb_dir, name
+    try:
+        from PIL import Image, ImageOps
+        src = os.path.join(UPLOAD_FOLDER, rel)
+        with Image.open(src) as img:
+            if img.width <= width:
+                return None  # 原图已不宽于显示尺寸，直接发原图
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((width, width * 4))
+            if img.mode in ('RGBA', 'LA', 'P'):
+                bg = Image.new('RGB', img.size, (255, 255, 255))
+                rgba = img.convert('RGBA')
+                bg.paste(rgba, mask=rgba.split()[-1])
+                img = bg
+            else:
+                img = img.convert('RGB')
+            os.makedirs(thumb_dir, exist_ok=True)
+            tmp = dst + '.tmp%d' % os.getpid()
+            img.save(tmp, 'JPEG', quality=82)
+            os.replace(tmp, dst)
+        return thumb_dir, name
+    except Exception:
+        return None  # 缩略图生成失败回原图，不挡看图
+
 
 @bp.route('/uploads/<path:filename>')
 def uploaded_file(filename):
@@ -32,27 +105,18 @@ def uploaded_file(filename):
     if not rel:
         return jsonify({'error': 'not_found'}), 404
     if is_always_public(rel):
-        resp = send_from_directory(UPLOAD_FOLDER, rel)
-        resp.headers['Cache-Control'] = 'public, max-age=600'
-        return resp
+        return _serve(rel, _PUBLIC_CC)
     if verify(rel, request.args.get('exp'), request.args.get('sig')):
-        resp = send_from_directory(UPLOAD_FOLDER, rel)
-        # 私有文件不进共享缓存；浏览器私有缓存 10 分钟内复用
-        resp.headers['Cache-Control'] = 'private, max-age=600'
-        return resp
+        return _serve(rel, _PRIVATE_CC)
     # 无有效签名：公开引用放行（公开地址照常），否则查登录归属
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             if has_public_reference(cur, rel):
-                resp = send_from_directory(UPLOAD_FOLDER, rel)
-                resp.headers['Cache-Control'] = 'public, max-age=600'
-                return resp
+                return _serve(rel, _PUBLIC_CC)
             user = get_current_user()
             if user and user_may_access(cur, rel, user):
-                resp = send_from_directory(UPLOAD_FOLDER, rel)
-                resp.headers['Cache-Control'] = 'private, max-age=600'
-                return resp
+                return _serve(rel, _PRIVATE_CC)
     finally:
         conn.close()
     return jsonify({'error': 'forbidden',

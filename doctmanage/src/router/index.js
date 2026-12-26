@@ -1,52 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Admin from "@/views/Admin.vue";
-import Docs from "@/views/Docs.vue";
-import Login from "@/views/Login.vue";
-import Home from "@/views/Home.vue";
-import Changelog from "@/views/Changelog.vue";
-import Activity from "@/views/Activity.vue";
-import Guide from "@/views/Guide.vue";
-import NotesSquare from "@/views/NotesSquare.vue";
-import Rankings from "@/views/Rankings.vue";
-import NoteReader from "@/views/NoteReader.vue";
-import Profile from "@/views/Profile.vue";
-import Follows from "@/views/Follows.vue";
-import EditProfile from "@/views/EditProfile.vue";
-import Friends from "@/views/Friends.vue";
-import Messages from "@/views/Messages.vue";
-import Mall from "@/views/Mall.vue";
-import EditNote from "@/views/EditNote.vue";
-import Settings from "@/views/Settings.vue";
-import LegalPage from "@/views/LegalPage.vue";
-import Download from "@/views/Download.vue";
-import AdminPanel from "@/views/AdminPanel.vue";
-import Learn from "@/views/Learn.vue";
-import Review from "@/views/Review.vue";
-import MeFavorites from "@/views/MeFavorites.vue";
-import MeStats from "@/views/MeStats.vue";
-import AiPage from "@/views/AiPage.vue";
-import AiMemory from "@/views/AiMemory.vue";
-import Features from "@/views/Features.vue";
-import Contact from "@/views/Contact.vue";
-import Topics from "@/views/Topics.vue";
-import DraftBox from "@/views/DraftBox.vue";
-import RecycleBin from "@/views/RecycleBin.vue";
-import Notifications from "@/views/Notifications.vue";
-import Series from "@/views/Series.vue";
-import SeriesEdit from "@/views/SeriesEdit.vue";
-import Pet from "@/views/Pet.vue";
-import Questions from "@/views/Questions.vue";
-import McpManage from "@/views/McpManage.vue";
-import TaskCenter from "@/views/TaskCenter.vue";
-import Achievements from "@/views/Achievements.vue";
-import HelpFeedback from "@/views/HelpFeedback.vue";
-import TagManage from "@/views/TagManage.vue";
-import Focus from "@/views/Focus.vue";
-import Flashcards from "@/views/Flashcards.vue";
-import Plans from "@/views/Plans.vue";
-import Mastery from "@/views/Mastery.vue";
-import StudyBatch from "@/views/StudyBatch.vue";
-import StudyImport from "@/views/StudyImport.vue";
+// 路由级懒加载（2026-12-27 性能批）：此前 49 个 view 全静态导入，首屏要拉全站
+// 1.1MB 入口 + echarts/pdfjs/highlight/katex 等用不到的大包；改动态 import 后
+// 只拉当前页，编辑器/图表/管理员等大包进各自 chunk。
 
 // 分层：官网层在根路径（/），应用层统一挂在 /zhiyu/ 下。
 // 本地与线上一致：localhost:5173/ = 官网，localhost:5173/zhiyu/learn = 应用。
@@ -54,68 +9,68 @@ const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     routes: [
         // ── 官网层（公开，只存在于网页版；客户端由守卫直接送进应用）──
-        { path: '/', component: Home },
-        { path: '/features', component: Features },
-        { path: '/download', component: Download },
-        { path: '/changelog', component: Changelog },
-        { path: '/guide', component: Guide },
-        { path: '/contact', component: Contact },
-        { path: '/terms', component: LegalPage },
-        { path: '/privacy', component: LegalPage },
-        { path: '/login', component: Login },
+        { path: '/', component: () => import('@/views/Home.vue') },
+        { path: '/features', component: () => import('@/views/Features.vue') },
+        { path: '/download', component: () => import('@/views/Download.vue') },
+        { path: '/changelog', component: () => import('@/views/Changelog.vue') },
+        { path: '/guide', component: () => import('@/views/Guide.vue') },
+        { path: '/contact', component: () => import('@/views/Contact.vue') },
+        { path: '/terms', component: () => import('@/views/LegalPage.vue') },
+        { path: '/privacy', component: () => import('@/views/LegalPage.vue') },
+        { path: '/login', component: () => import('@/views/Login.vue') },
 
         // ── 应用层（/zhiyu/*，桌面/手机/网页登录后同一套）──
         //    「我的」= 自己的 /user/:key（Profile.vue 本来就按 isMe 分了自己/他人两种形态）。
         //    见 docs/移动端与官网分层设计.md §2
         { path: '/zhiyu', redirect: '/zhiyu/learn' },
-        { path: '/zhiyu/learn', component: Learn },
-        { path: '/zhiyu/topics', component: Topics },
-        { path: '/zhiyu/review', component: Review },
-        { path: '/zhiyu/ai', component: AiPage },
-        { path: '/zhiyu/user/favorites', component: MeFavorites },
-        { path: '/zhiyu/user/stats', component: MeStats },
-        { path: '/zhiyu/docs', component: Docs },
-        { path: '/zhiyu/docs/:key', component: Docs },
-        { path: '/zhiyu/activity', component: Activity },
-        { path: '/zhiyu/admin-panel', component: AdminPanel },
-        { path: '/zhiyu/notes', component: NotesSquare },
-        { path: '/zhiyu/rankings', component: Rankings },
-        { path: '/zhiyu/notes/:key', component: NoteReader },
-        { path: '/zhiyu/user/:key', component: Profile },
-        { path: '/zhiyu/follows', component: Follows },
-        { path: '/zhiyu/edit-profile', component: EditProfile },
-        { path: '/zhiyu/friends', component: Friends },
-        { path: '/zhiyu/messages', component: Messages },
-        { path: '/zhiyu/mall', component: Mall },
-        { path: '/zhiyu/edit', component: EditNote },
-        { path: '/zhiyu/settings', component: Settings },
-        { path: '/zhiyu/settings/:section', component: Settings },
-        { path: '/zhiyu/drafts', component: DraftBox },
-        { path: '/zhiyu/recycle-bin', component: RecycleBin },
-        { path: '/zhiyu/notifications', component: Notifications },
-        { path: '/zhiyu/series', component: Series },
-        { path: '/zhiyu/series/new', component: SeriesEdit },
-        { path: '/zhiyu/series/:id', component: Series },
-        { path: '/zhiyu/series/:id/edit', component: SeriesEdit },
-        { path: '/zhiyu/pet', component: Pet },
-        { path: '/zhiyu/questions', component: Questions },
-        { path: '/zhiyu/mcp', component: McpManage },
-        { path: '/zhiyu/mcp-pair', component: McpManage },
-        { path: '/zhiyu/ai-memory', component: AiMemory },
-        { path: '/zhiyu/tasks', component: TaskCenter },
-        { path: '/zhiyu/achievements', component: Achievements },
-        { path: '/zhiyu/help-feedback', component: HelpFeedback },
-        { path: '/zhiyu/tags', component: TagManage },
-        { path: '/zhiyu/focus', component: Focus },
-        { path: '/zhiyu/flashcards', component: Flashcards },
-        { path: '/zhiyu/plans', component: Plans },
-        { path: '/zhiyu/mastery', component: Mastery },
-        { path: '/zhiyu/edit/:id', component: EditNote },
+        { path: '/zhiyu/learn', component: () => import('@/views/Learn.vue') },
+        { path: '/zhiyu/topics', component: () => import('@/views/Topics.vue') },
+        { path: '/zhiyu/review', component: () => import('@/views/Review.vue') },
+        { path: '/zhiyu/ai', component: () => import('@/views/AiPage.vue') },
+        { path: '/zhiyu/user/favorites', component: () => import('@/views/MeFavorites.vue') },
+        { path: '/zhiyu/user/stats', component: () => import('@/views/MeStats.vue') },
+        { path: '/zhiyu/docs', component: () => import('@/views/Docs.vue') },
+        { path: '/zhiyu/docs/:key', component: () => import('@/views/Docs.vue') },
+        { path: '/zhiyu/activity', component: () => import('@/views/Activity.vue') },
+        { path: '/zhiyu/admin-panel', component: () => import('@/views/AdminPanel.vue') },
+        { path: '/zhiyu/notes', component: () => import('@/views/NotesSquare.vue') },
+        { path: '/zhiyu/rankings', component: () => import('@/views/Rankings.vue') },
+        { path: '/zhiyu/notes/:key', component: () => import('@/views/NoteReader.vue') },
+        { path: '/zhiyu/user/:key', component: () => import('@/views/Profile.vue') },
+        { path: '/zhiyu/follows', component: () => import('@/views/Follows.vue') },
+        { path: '/zhiyu/edit-profile', component: () => import('@/views/EditProfile.vue') },
+        { path: '/zhiyu/friends', component: () => import('@/views/Friends.vue') },
+        { path: '/zhiyu/messages', component: () => import('@/views/Messages.vue') },
+        { path: '/zhiyu/mall', component: () => import('@/views/Mall.vue') },
+        { path: '/zhiyu/edit', component: () => import('@/views/EditNote.vue') },
+        { path: '/zhiyu/settings', component: () => import('@/views/Settings.vue') },
+        { path: '/zhiyu/settings/:section', component: () => import('@/views/Settings.vue') },
+        { path: '/zhiyu/drafts', component: () => import('@/views/DraftBox.vue') },
+        { path: '/zhiyu/recycle-bin', component: () => import('@/views/RecycleBin.vue') },
+        { path: '/zhiyu/notifications', component: () => import('@/views/Notifications.vue') },
+        { path: '/zhiyu/series', component: () => import('@/views/Series.vue') },
+        { path: '/zhiyu/series/new', component: () => import('@/views/SeriesEdit.vue') },
+        { path: '/zhiyu/series/:id', component: () => import('@/views/Series.vue') },
+        { path: '/zhiyu/series/:id/edit', component: () => import('@/views/SeriesEdit.vue') },
+        { path: '/zhiyu/pet', component: () => import('@/views/Pet.vue') },
+        { path: '/zhiyu/questions', component: () => import('@/views/Questions.vue') },
+        { path: '/zhiyu/mcp', component: () => import('@/views/McpManage.vue') },
+        { path: '/zhiyu/mcp-pair', component: () => import('@/views/McpManage.vue') },
+        { path: '/zhiyu/ai-memory', component: () => import('@/views/AiMemory.vue') },
+        { path: '/zhiyu/tasks', component: () => import('@/views/TaskCenter.vue') },
+        { path: '/zhiyu/achievements', component: () => import('@/views/Achievements.vue') },
+        { path: '/zhiyu/help-feedback', component: () => import('@/views/HelpFeedback.vue') },
+        { path: '/zhiyu/tags', component: () => import('@/views/TagManage.vue') },
+        { path: '/zhiyu/focus', component: () => import('@/views/Focus.vue') },
+        { path: '/zhiyu/flashcards', component: () => import('@/views/Flashcards.vue') },
+        { path: '/zhiyu/plans', component: () => import('@/views/Plans.vue') },
+        { path: '/zhiyu/mastery', component: () => import('@/views/Mastery.vue') },
+        { path: '/zhiyu/edit/:id', component: () => import('@/views/EditNote.vue') },
         { path: '/zhiyu/technical-document', redirect: '/zhiyu/docs' },
         { path: '/zhiyu/technical-document/:slug', redirect: to => ({ path: `/zhiyu/docs/${to.params.slug}` }) },
-        { path: '/zhiyu/admin', component: Admin },
-        { path: '/zhiyu/admin/batch', component: StudyBatch },
-        { path: '/zhiyu/admin/import', component: StudyImport },
+        { path: '/zhiyu/admin', component: () => import('@/views/Admin.vue') },
+        { path: '/zhiyu/admin/batch', component: () => import('@/views/StudyBatch.vue') },
+        { path: '/zhiyu/admin/import', component: () => import('@/views/StudyImport.vue') },
 
         // 旧路径兼容（改分层前的书签/外链）
         { path: '/learn', redirect: '/zhiyu/learn' },

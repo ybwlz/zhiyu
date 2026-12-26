@@ -122,18 +122,20 @@ def add_header(response):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
     response.headers.setdefault('Content-Security-Policy', "frame-ancestors 'self'")
-    # 仅缓存状态码为 200 的 GET 请求
+    # 缓存口径（2026-12-27 性能批核真修正）：此前只有名单内接口 no-store，
+    # 名单外的 /api/messages、/api/notifications、/api/series 等私有动态数据
+    # 全落进 public, max-age=600——既可能被共享缓存存下私有数据，浏览器
+    # 10 分钟内也不再问服务器（消息/通知看着不更新）。改：/api/ 一律
+    # no-store（个别公开接口如 MCP skill 已在路由里自定 Cache-Control，
+    # 这里只在没定过时兜底，不覆盖）；上传文件路由自定；其余非 API GET
+    # （下载页版本等）短缓存 60 秒。
     if request.method == 'GET' and response.status_code == 200:
-        # 动态数据接口（评论/互动/笔记/用户/好友/知屿币/AI）不缓存，避免新数据被旧缓存遮挡
-        if request.path.startswith(('/api/notes/', '/api/docs', '/api/users', '/api/friends',
-                                    '/api/user/', '/api/changelog', '/api/ai/',
-                                    '/api/achievements', '/api/reading/', '/api/recycle-bin')):
-            response.headers['Cache-Control'] = 'no-store'
+        if request.path.startswith('/api/'):
+            response.headers.setdefault('Cache-Control', 'no-store')
         elif request.path.startswith('/uploads/'):
             pass  # 上传文件：路由已按公开/私有定好 Cache-Control，不覆盖
         else:
-            # 其余 GET 缓存 10 分钟 (600 秒)
-            response.headers['Cache-Control'] = 'public, max-age=600'
+            response.headers.setdefault('Cache-Control', 'public, max-age=60')
     return response
 
 # /uploads/<path> 文件访问在 routes/uploads_routes.py（私有签名校验，

@@ -34,7 +34,7 @@ const loadRoom = async () => {
   if (!auth.isLogin) { roomList.value = []; return }
   roomLoading.value = true
   try {
-    const res = await api.get('/reading-list', { params: { t: Date.now() } })
+    const res = await api.get('/reading-list')
     roomList.value = Array.isArray(res.data) ? res.data : []
   } catch (e) { roomList.value = [] }
   roomLoading.value = false
@@ -68,7 +68,7 @@ const loadFolders = async () => {
 // watcher 必须放在 loadRoom/loadFolders 两个 const 定义之后：
 // immediate 回调在 watch() 调用时立刻执行，const 有 TDZ
 watch(() => auth.isLogin, (v) => { if (v) { loadRoom(); loadFolders() } }, { immediate: true })
-onMounted(() => { loadRoom(); loadFolders() })
+// 原 onMounted 里又 loadRoom+loadFolders 一遍：已登录时首屏 4 请求打同一份数据，删（2026-12-27）
 
 // ── 阅读进度：云端优先（reading-list 接口带 progress_pct/heading/finished），本地兜底 ──
 //    云端是阅读器滚动时同步的（NoteReader.saveProgress），换设备也带走；本地 zhiyu_progress_<docId> 只作离线兜底。

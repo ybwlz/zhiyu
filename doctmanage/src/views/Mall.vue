@@ -332,7 +332,7 @@ onMounted(load)
     <div v-else class="goods-grid">
       <div v-for="g in goods" :key="g.id" class="goods-card">
         <div class="goods-cover" :class="'cover-' + goodsCover(g).kind">
-          <img v-if="g.image" :src="g.image" :alt="g.name" />
+          <img loading="lazy" decoding="async" v-if="g.image" :src="g.image" :alt="g.name" />
           <!-- 主题类：预览该主题的真实配色（迷你界面），不是一个大字 -->
           <span v-else-if="goodsCover(g).kind.startsWith('theme-')" class="cover-window" aria-hidden="true">
             <i class="cw-bar"></i><i class="cw-line w70"></i><i class="cw-line w45"></i><i class="cw-btn"></i>

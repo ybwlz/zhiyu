@@ -1,7 +1,7 @@
 <!-- 书封面（力扣 LeetBook 式）：有上传封面就显示图片，没有就按分类配色生成一个衬线标题封面 -->
 <template>
   <div class="book-cover" :class="'size-' + size" :style="coverStyle">
-    <img v-if="doc.cover && !imgBroken" :src="coverUrl(doc.cover)" alt="" @error="imgBroken = true" />
+    <img loading="lazy" decoding="async" v-if="doc.cover && !imgBroken" :src="coverUrl(doc.cover)" alt="" @error="imgBroken = true" />
     <template v-else>
       <span class="bc-title">{{ doc.title || '未命名' }}</span>
       <span class="bc-type">{{ doc.type || '笔记' }}</span>
@@ -11,6 +11,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { thumbUrl } from '@/utils/thumb.js'
 
 const props = defineProps({
   doc: { type: Object, required: true },
@@ -30,8 +31,8 @@ const coverStyle = computed(() => ({ '--bc-bg': color.value }))
 const imgBroken = ref(false)
 function coverUrl(u) {
   if (!u) return ''
-  if (u.startsWith('http') || u.startsWith('/')) return u
-  return '/uploads/' + u
+  const url = (u.startsWith('http') || u.startsWith('/')) ? u : '/uploads/' + u
+  return thumbUrl(url, props.size === 'lg' ? 640 : 320)
 }
 </script>
 

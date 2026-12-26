@@ -30,7 +30,7 @@
       <EmptyState v-else-if="tab === 'recommended' && !recommended.length" icon="users" title="暂无推荐" text="等你多读多写，推荐会慢慢出现" />
       <div v-else class="fw-list">
         <div v-for="u in filtered" :key="u.id" class="fw-row" @click="goUser(u)">
-          <span class="fw-avatar"><img v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></span>
+          <span class="fw-avatar"><img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></span>
           <span class="fw-info">
             <span class="fw-name">{{ u.nickname || u.username }}</span>
             <span class="fw-bio">{{ u.bio || ('@' + u.username + (u.points ? ' · 知屿币 ' + u.points : '')) }}</span>
