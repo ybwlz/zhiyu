@@ -25,7 +25,7 @@
       <button type="button" @click="goDrawer('/zhiyu/focus')"><AppIcon name="clock" /><span>专注</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/achievements')"><AppIcon name="award" /><span>成就</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/tasks')"><AppIcon name="list" /><span>任务中心</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/mcp')"><AppIcon name="bot" /><span>MCP管理</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/mcp')"><AppIcon name="bot" /><span>外部接入</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/user/favorites')"><AppIcon name="star" /><span>收藏</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/messages')"><AppIcon name="chat" /><span>消息</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/activity')"><AppIcon name="refresh" /><span>动态</span><i>›</i></button>

@@ -25,6 +25,7 @@ import Review from "@/views/Review.vue";
 import MeFavorites from "@/views/MeFavorites.vue";
 import MeStats from "@/views/MeStats.vue";
 import AiPage from "@/views/AiPage.vue";
+import AiMemory from "@/views/AiMemory.vue";
 import Features from "@/views/Features.vue";
 import Contact from "@/views/Contact.vue";
 import Topics from "@/views/Topics.vue";
@@ -99,6 +100,8 @@ const router = createRouter({
         { path: '/zhiyu/pet', component: Pet },
         { path: '/zhiyu/questions', component: Questions },
         { path: '/zhiyu/mcp', component: McpManage },
+        { path: '/zhiyu/mcp-pair', component: McpManage },
+        { path: '/zhiyu/ai-memory', component: AiMemory },
         { path: '/zhiyu/tasks', component: TaskCenter },
         { path: '/zhiyu/achievements', component: Achievements },
         { path: '/zhiyu/help-feedback', component: HelpFeedback },
@@ -166,7 +169,7 @@ router.beforeEach((to, from, next) => {
         '/zhiyu/settings', '/zhiyu/learn', '/zhiyu/review', // 商城游客可逛，购买等动作在页内唤起登录带回跳
         '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',
         '/zhiyu/drafts', '/zhiyu/recycle-bin', '/zhiyu/pet', '/zhiyu/questions',
-        '/zhiyu/mcp', '/zhiyu/tasks', '/zhiyu/achievements', '/zhiyu/focus',
+        '/zhiyu/mcp', '/zhiyu/mcp-pair', '/zhiyu/ai-memory', '/zhiyu/tasks', '/zhiyu/achievements', '/zhiyu/focus',
         '/zhiyu/flashcards', '/zhiyu/plans', '/zhiyu/mastery',
     ].some(p => path === p || path.startsWith(p + '/'))
     if (need) {

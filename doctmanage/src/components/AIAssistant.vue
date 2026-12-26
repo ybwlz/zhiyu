@@ -13,7 +13,8 @@
             </div>
             <button class="ai-sessions-new" type="button" :disabled="thinking" @click="createSession">＋ 新建会话</button>
             <div class="ai-sessions-list">
-              <div v-if="!sessions.length" class="ai-sessions-empty">还没有会话</div>
+              <div v-if="sessionsError" class="ai-sessions-empty">{{ sessionsError }}<br /><button class="ai-op" type="button" @click="syncFromServer">重新加载</button></div>
+              <div v-else-if="!sessions.length" class="ai-sessions-empty">还没有会话</div>
               <div
                 v-for="s in sortedSessions"
                 :key="s.id"
@@ -22,9 +23,13 @@
                 @click="switchSession(s.id)"
               >
                 <span class="ai-session-main">
-                  <span class="ai-session-title">{{ s.title }}</span>
+                  <input v-if="renamingId === s.id" v-model="renameText" class="ai-rename-input" maxlength="40"
+                    @click.stop @keyup.enter="renameSession(s)" @keyup.esc="renamingId = null" />
+                  <span v-else class="ai-session-title">{{ s.title }}</span>
                   <span class="ai-session-time">{{ fmtTime(s.updatedAt) }}</span>
                 </span>
+                <button v-if="renamingId === s.id" class="ai-session-del" type="button" aria-label="保存名字" @click.stop="renameSession(s)">✓</button>
+                <button v-else class="ai-session-del" type="button" aria-label="重命名会话" @click.stop="startRename(s)"><AppIcon name="pen" /></button>
                 <button class="ai-session-del" type="button" aria-label="删除会话" @click.stop="deleteSession(s.id)"><AppIcon name="x" /></button>
               </div>
             </div>
@@ -41,7 +46,7 @@
               <div class="ai-title">{{ ai.title }}</div>
               <div class="ai-status">
                 <span class="status-dot" :class="{ on: online }"></span>
-                {{ online ? '已接入 · DeepSeek' : '登录后使用' }}
+                {{ online ? '已接入' : '登录后使用' }}
                 <span v-if="quota" class="quota-tag">{{ quota.used }}/{{ quota.quota }}</span>
               </div>
             </div>
@@ -81,15 +86,9 @@
               </button>
               <div v-if="m.reasoningOpen" class="ai-reasoning-body">{{ m.reasoning }}</div>
             </div>
-            <div v-if="m.tools && m.tools.length" class="ai-tools">
-              <div v-for="(t, ti) in m.tools" :key="ti" class="ai-tool">
-                <button type="button" class="ai-tool-toggle" @click="t.open = !t.open">
-                  <span class="ai-tool-name">{{ toolName(t.name) }}</span>
-                  <span class="ai-tool-label">{{ t.label }}</span>
-                  <span class="ai-tool-arrow">{{ t.open ? '▾' : '▸' }}</span>
-                </button>
-                <div v-if="t.open" class="ai-tool-detail">{{ t.detail }}</div>
-              </div>
+            <!-- 工具调用细节不展示（既定形态）；真用到的笔记只挂紧凑依据一行 -->
+            <div v-if="m.cites && m.cites.length" class="ai-cite-line">依据：
+              <button v-for="c in m.cites" :key="c.id" type="button" class="ai-cite" @click="runAction({ type: 'open', id: c.id, public_id: c.public_id })">《{{ c.title }}》</button>
             </div>
             <!-- 用户消息带的图片（批次12-任务5）：气泡里直接显示缩略图；只在内存里，落盘/同步时剥离（见 sanitizeMessages） -->
             <div v-if="m.role === 'user' && m.images && m.images.length" class="ai-user-imgs">
@@ -99,6 +98,9 @@
             <div class="ai-user-q" v-else-if="m.role === 'user'">{{ m.content }}</div>
             <div class="ai-answer" v-else-if="m.content && !m.stream" v-html="renderMd(m.content)"></div>
             <div class="ai-answer ai-streaming" v-else-if="m.content && m.stream">{{ m.content }}</div>
+            <div v-if="m.failed" class="ai-actions">
+              <button class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重试</button>
+            </div>
             <div v-if="m.actions && m.actions.length" class="ai-actions">
               <button v-for="(a, ai) in m.actions" :key="ai" class="ai-act" @click="runAction(a)"><AppIcon v-if="a.icon" :name="a.icon" /> {{ a.label }}</button>
             </div>
@@ -167,7 +169,8 @@
             :placeholder="ai.placeholder"
             @keyup.enter="send"
           />
-          <button class="ai-send" type="button" :disabled="(!input.trim() && !pendingImages.length) || thinking" @click="send">发送</button>
+          <button v-if="thinking" class="ai-send ai-stop" type="button" @click="stopAsking">停止</button>
+          <button v-else class="ai-send" type="button" :disabled="!input.trim() && !pendingImages.length" @click="send">发送</button>
         </footer>
         <input ref="imgInputRef" type="file" accept="image/*" multiple hidden @change="onImagesPicked" />
         </div><!-- /.ai-chat -->
@@ -191,8 +194,7 @@ import AppIcon from '@/design/AppIcon.vue'
 import AiAvatar from './AiAvatar.vue'
 import AiCharacterPicker from './AiCharacterPicker.vue'
 
-const toolNameMap = { read_note: 'read', search_note: 'search', save_draft: 'write', write_note: 'write', navigate: '跳转', new_note: 'new', send_message: '消息', web_search: 'web' }
-const toolName = (n) => toolNameMap[n] || n
+import { shouldOfferSaveNote, citationLine } from '@/utils/webAiMcp.js'
 
 const open = defineModel('open', { default: false })
 
@@ -260,6 +262,8 @@ const pageInfo = computed(() => {
 const ai = kbConfig.ai
 const input = ref('')
 const thinking = ref(false)
+let abortCtl = null
+const stopAsking = () => { if (abortCtl) abortCtl.abort() }
 // 换形象浮层开关（AI 面板头里的笑脸按钮）
 const characterPickerOpen = ref(false)
 
@@ -351,6 +355,9 @@ const genSessionId = () => 's_' + Date.now().toString(36) + Math.random().toStri
 // 服务端 id 是数字，本地临时的才是 's_...' 字符串
 const isServerId = (id) => typeof id === 'number'
 const sessions = ref([])
+const sessionsError = ref('')
+const renamingId = ref(null)
+const renameText = ref('')
 const currentSessionId = ref(null)
 // 整页宽屏默认展开左栏（AiPage 传 sessionsDefaultOpen）；浮窗/窄屏默认收起抽屉
 const sessionsOpen = ref(props.sessionsDefaultOpen && typeof window !== 'undefined' && window.innerWidth >= 900)
@@ -363,6 +370,7 @@ const sanitizeMessages = (list) => (list || []).map((m) => {
   delete c.stream
   delete c.copied
   delete c.images
+  delete c.tools
   c.reasoningOpen = false
   if (c.tools) c.tools = c.tools.map((t) => ({ ...t, open: false }))
   return c
@@ -398,6 +406,7 @@ const persistSessions = () => {
   }
 }
 const updateSessionTitle = (s) => {
+  if (s._renamed) return
   const firstUser = (s.messages || []).find((m) => m.role === 'user')
   s.title = firstUser ? String(firstUser.content || '').replace(/\s+/g, ' ').slice(0, 18) || '新会话' : '新会话'
 }
@@ -482,7 +491,9 @@ const loadSessionDetail = async (s) => {
     s.messages = msgs.length ? msgs : [{ role: 'assistant', content: welcomeMsg() }]
     s._loaded = true
     if (s.id === currentSessionId.value) messages.value = s.messages
-  } catch (e) { /* 拉不到详情就用本地缓存顶着 */ }
+  } catch (e) {
+    if (!(s.messages || []).length) toast.error('这个会话没加载出来，请检查网络后重试')
+  }
 }
 // ── 服务端拉取 + 迁移：跨实例共享，只跑一份（不碰任何实例状态） ──
 // 同一页面可能短暂挂两个 AIAssistant 实例（路由 /ai → /zhiyu/ai 跳转瞬间，App.vue 的浮窗实例
@@ -555,8 +566,14 @@ const applyServerState = async () => {
       await loadSessionDetail(currentSession.value)
       scrollToBottom()
     }
+    sessionsError.value = ''
     persistSessions()
-  } catch (e) { /* 服务端拉不到：本地缓存兜底，不动现有会话 */ }
+  } catch (e) {
+    // 服务端拉不到：本地缓存顶着；本地也没有就明说，别装成「还没有会话」
+    if (!sessions.value.some((x) => (x.messages || []).some((m) => m.role === 'user'))) {
+      sessionsError.value = '会话历史没加载出来，请检查网络。'
+    }
+  }
 }
 const loadSessions = () => {
   // 没登录不读任何缓存：退出后面板不能再显示任何人的旧记录，只留一条新的欢迎语
@@ -733,6 +750,20 @@ const switchSession = async (id) => {
   if (!(props.fullPage && window.innerWidth >= 900)) sessionsOpen.value = false
   schedulePersist()
 }
+const startRename = (s) => { renamingId.value = s.id; renameText.value = s.title }
+const renameSession = async (s) => {
+  const title = renameText.value.trim()
+  if (!title) { renamingId.value = null; return }
+  const old = s.title
+  s.title = title
+  s._renamed = true
+  renamingId.value = null
+  schedulePersist()
+  if (isServerId(s.id)) {
+    try { await api.put('/ai/sessions/' + s.id, { title, messages: serverMessages(s.messages) }) }
+    catch (e) { s.title = old; s._renamed = false; schedulePersist(); toast.error('名字没改成功，请再试一次') }
+  }
+}
 const deleteSession = (id) => {
   if (thinking.value) return
   ElMessageBox.confirm('确定删除这个会话吗？删除后无法恢复。', '删除会话', {
@@ -741,9 +772,12 @@ const deleteSession = (id) => {
     const idx = sessions.value.findIndex((s) => s.id === id)
     if (idx < 0) return
     const wasCurrent = id === currentSessionId.value
-    // 服务端也删掉（失败也不拦本地删除，服务端 404 视为已删）
+    // 服务端删失败就别假装删了：本地保留、明说可重试（404 视为已删）
     if (isServerId(id)) {
-      try { await api.delete('/ai/sessions/' + id) } catch (e) {}
+      try { await api.delete('/ai/sessions/' + id) }
+      catch (e) {
+        if (e?.response?.status !== 404) { toast.error('会话没删掉，请检查网络后重试'); return }
+      }
     }
     sessions.value.splice(idx, 1)
     if (!sessions.value.length) {
@@ -785,7 +819,7 @@ const send = async () => {
   if ((!text && !imgs.length) || thinking.value) return
   if (!auth.isLogin) {
     toast.warning('请先登录使用 AI 助手')
-    router.push('/login')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
   // 只发图不写字：问题用后端同样的默认文案，气泡里同时显示图片
@@ -843,8 +877,10 @@ const askQuestion = async (text, images = []) => {
         if (d && d.content) draftContent = d.content
       } catch (e) {}
     }
+    abortCtl = new AbortController()
     const resp = await fetch('/api/ai/chat', {
       method: 'POST',
+      signal: abortCtl.signal,
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
       body: JSON.stringify({
         question: text,
@@ -861,10 +897,10 @@ const askQuestion = async (text, images = []) => {
     })
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
-      if (resp.status === 402) assistantMsg.content = '免费额度已用完，可去知屿币商城兑换 AI 次数'
-      else if (resp.status === 401) assistantMsg.content = '请先登录后使用 AI 助手。'
-      else if (resp.status === 503) assistantMsg.content = 'AI 服务未配置：本地没有配置 DeepSeek key，图片识别和问答暂不可用，请稍后再试。'
-      else assistantMsg.content = 'AI 服务暂时不可用：' + (err.error || '网络异常')
+      if (resp.status === 402) assistantMsg.content = '免费额度已用完，可去知屿币商城兑换 AI 次数。'
+      else if (resp.status === 401) assistantMsg.content = '登录已过期，请重新登录后再问。'
+      else assistantMsg.content = 'AI 这会儿没答上来，请稍后再试。'
+      assistantMsg.failed = resp.status !== 402
       assistantMsg.stream = false
       scrollToBottom()
     } else {
@@ -891,11 +927,10 @@ const askQuestion = async (text, images = []) => {
               typeBuf += obj.delta
               startType()
             } else if (obj.tool_call) {
-              // 工具调用 chip：read/write/跳转 等，默认收起，可展开看结果
-              assistantMsg.tools.push({ name: obj.tool_call.name, label: obj.tool_call.label, detail: obj.tool_call.detail, open: false })
-              scrollToBottom()
+              // 工具调用细节不展示（既定形态），只等正文与依据
             } else if (obj.error) {
-              assistantMsg.content += '\n\n' + obj.error
+              assistantMsg.failed = true
+              if (!assistantMsg.content && !typeBuf) typeBuf += 'AI 这会儿没答上来，请稍后再试。'
             } else if (obj.action) {
               // AI 工具触发的前端动作：跳转页面 / 新建笔记
               const a = obj.action
@@ -948,7 +983,7 @@ const askQuestion = async (text, images = []) => {
       }
       // 动作按钮：检索到的笔记可打开 + 页面能力 + 生成内容可存为笔记
       const acts = []
-      for (const n of ctxNotes) acts.push({ type: 'open', id: n.id, icon: 'doc', label: '打开《' + n.title + '》' })
+      assistantMsg.cites = citationLine(ctxNotes)
       const lastUser = [...messages.value].reverse().find(m => m.role === 'user')
       const intent = lastUser ? (lastUser.content || '') : ''
       // 意图判定：区分「诊断/检查」与「生成/写入」——"看看这篇有什么问题"是检查，不是让 AI 生成内容
@@ -1010,7 +1045,7 @@ const askQuestion = async (text, images = []) => {
       // 若 AI 回复是「询问/对话」（在征询用户意见、让用户回复确认），不弹存为笔记，避免把对话存成笔记
       const aiContent = (assistantMsg.content || '').trim()
       const aiIsQuestion = /(?:你看|你(?:觉得|想|说)|请问|要不要|是否要|回复「|请(?:告诉|回复|选择)|你可以选择|需要我).{0,30}(?:吗|吧|呢|？|\?|即可|告诉|回复)/.test(aiContent)
-      if (writeIntent && !diagIntent && !aiIsQuestion && aiContent.length > 100 && !aiChanged) {
+      if (shouldOfferSaveNote(intent, aiContent) && !aiChanged) {
         // aiChanged（AI 已通过 save_draft/write_note 存草稿/改笔记）时不再弹「存为笔记/插入」：
         // 内容已进草稿，再存会把 AI 的对话总结误存成新笔记（脏数据）
         acts.push({ type: 'save-note', icon: 'download', label: '存为笔记' })
@@ -1029,10 +1064,20 @@ const askQuestion = async (text, images = []) => {
   } catch (e) {
     flushType()
     if (reasoningBuf) { assistantMsg.reasoning = reasoningBuf; reasoningBuf = '' }
-    assistantMsg.content = '网络异常，AI 回答中断：' + e.message
+    if (e && e.name === 'AbortError') {
+      // 用户主动停止：已出的正文保留，明说已停止，不算失败
+      assistantMsg.content = (assistantMsg.content || '').trim()
+        ? assistantMsg.content + '\n\n（已停止）' : '已停止。'
+    } else {
+      assistantMsg.failed = true
+      assistantMsg.content = (assistantMsg.content || '').trim()
+        ? assistantMsg.content + '\n\n（回答中断，可点重试）'
+        : '网络不通，AI 没答上来，可点重试。'
+    }
     assistantMsg.stream = false
     scrollToBottom()
   }
+  abortCtl = null
   thinking.value = false
   // 刷新额度
   loadQuota()
@@ -1467,23 +1512,10 @@ watch(open, (v) => {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.ai-tools { display: flex; flex-direction: column; gap: var(--sp-1); margin: var(--sp-1) 0 var(--sp-2); }
-.ai-tool { font-size: 12.5px; }
-.ai-tool-toggle {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 2px 0; border: none;
-  background: transparent; color: var(--text2); cursor: pointer; font-size: var(--fs-sm);
-  transition: color .2s;
-}
-.ai-tool-toggle:hover { color: var(--brand-1); }
-.ai-tool-name { font-weight: 700; color: var(--brand-1); text-transform: lowercase; }
-.ai-tool-arrow { font-size: 10px; }
-.ai-tool-detail {
-  margin-top: var(--sp-1); padding: 6px 0 6px var(--sp-3); border-left: 2px solid var(--border);
-  color: var(--text2);
-  font-size: var(--fs-sm); line-height: 1.65; white-space: pre-wrap; word-break: break-word;
-  max-height: 160px; overflow-y: auto;
-}
+.ai-cite-line { font-size: 12.5px; color: var(--text2); margin: var(--sp-1) 0 var(--sp-2); }
+.ai-cite { border: none; background: transparent; color: var(--brand-1); cursor: pointer; font-size: 12.5px; padding: 0 2px; font-family: inherit; }
+.ai-cite:hover { text-decoration: underline; }
+.ai-rename-input { width: 100%; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 6px; padding: 3px 8px; font-size: var(--fs-sm); font-family: inherit; box-sizing: border-box; }
 /* 快捷操作：纸面描边小钮（无渐变） */
 .ai-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .ai-act {

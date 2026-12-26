@@ -464,7 +464,8 @@ export default {
           { key: 'general', title: '通用', sub: '语言、开机自启动', section: 'general' },
         ] },
         { name: '更多', entries: [
-          { key: 'mcp', title: 'MCP管理', sub: '接入、权限、调用记录', path: '/zhiyu/mcp' },
+          { key: 'mcp', title: '外部接入', sub: '发链接配对、权限、调用记录', path: '/zhiyu/mcp' },
+          { key: 'ai-memory', title: 'AI 记忆', sub: 'AI 自动记的偏好，查看修改删除', path: '/zhiyu/ai-memory' },
           { key: 'tasks', title: '任务中心', sub: '导入、导出、AI 任务', path: '/zhiyu/tasks' },
           { key: 'drafts', title: '草稿箱', sub: '没写完的和修改稿', path: '/zhiyu/drafts' },
           { key: 'recycle', title: '回收站', sub: '删掉的笔记保留 30 天', path: '/zhiyu/recycle-bin' },
