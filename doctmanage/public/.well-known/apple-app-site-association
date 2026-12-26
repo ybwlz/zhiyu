@@ -1,0 +1,23 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [],
+        "components": [
+          {
+            "/": "/zhiyu/notes/*"
+          },
+          {
+            "/": "/zhiyu/user/*"
+          },
+          {
+            "/": "/zhiyu/series/*"
+          },
+          {
+            "/": "/zhiyu/mcp-pair"
+          }
+        ]
+      }
+    ]
+  }
+}

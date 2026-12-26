@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+知屿 SEO / 分享卡片静态页生成器（2026-12-26 入仓，此前只有服务器一份）。
+
+背景：知屿前端是 Vue SPA，HTML 是个空壳（<div id="app"></div>），
+百度爬虫与微信/QQ/Twitter 的分享抓取都不执行 JS，分享链接贴出去
+没有标题/简介/封面卡片，整站内容对搜索引擎也等于不存在。
+
+做法：
+1. 拉 /api/docs?scope=public&include_series=1 全部公开笔记
+   （含合集章节，否则章节分享链接没卡片）与 /api/series 公开合集。
+2. 笔记生成 dist/notes/<public_id>.html（分享链接形态，与 App 分享
+   出去的 https://www.zhiyur.cn/zhiyu/notes/<public_id> 一致）与
+   dist/notes/<slug>.html（旧收录形态保留）；合集生成
+   dist/series/<id>.html。页面 = index.html 模板注入
+   title/description/OG/Twitter 卡片 + 静态 <article>，
+   Vue 挂载后仍是正常 SPA，人访问不受影响。
+3. 私密/已删不泄露：只生成公开内容；重生成前清掉 notes/、series/
+   下不再公开的旧静态页（转私密/删除后下一次部署即消失）。
+4. sitemap.xml / robots.txt / 搜索引擎验证文件一并重建
+   （deploy.sh 的 rsync --delete 会清 dist 根目录杂项）。
+
+配合 nginx `try_files $uri $uri.html $uri/ /zhiyu/index.html`。
+部署 hook 每次发布后跑服务器上 /www/wwwroot/zhiyu/scripts/gen_seo.py，
+改本文件后须同步到服务器那份（见 DEPLOY.md）。
+"""
+import html
+import json
+import os
+import re
+import urllib.parse
+import urllib.request
+
+SITE = 'https://www.zhiyur.cn'
+BASE = '/zhiyu'
+DIST = os.environ.get('ZHIYU_DIST', '/www/wwwroot/zhiyu/dist')
+API_BASE = os.environ.get('ZHIYU_API_BASE', 'http://127.0.0.1:5000')
+MAX_CHARS = 3000  # 单篇正文最多放这么多字，够搜索引擎判断主题
+DEFAULT_IMAGE = SITE + '/shots/shot-learn.jpg'
+
+
+def fetch_json(url):
+    req = urllib.request.Request(url, headers={'User-Agent': 'zhiyu-seo/1.0'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode('utf-8'))
+
+
+def md_to_html(md):
+    """极简 Markdown → HTML：标题、引用、段落。够爬虫读，不求排版好看。"""
+    md = md or ''
+    in_code = False
+    out = []
+    for raw in md.split('\n'):
+        line = raw.strip()
+        if line.startswith('```'):
+            in_code = not in_code
+            continue
+        if in_code or not line:
+            continue
+        if line.startswith('#'):
+            level = min(3, len(line) - len(line.lstrip('#')))
+            text = line.lstrip('#').strip()
+            out.append('<h%d>%s</h%d>' % (level, html.escape(text), level))
+        elif line.startswith('>'):
+            out.append('<blockquote>%s</blockquote>' % html.escape(line.lstrip('> ').strip()))
+        elif re.match(r'^[-*+]\s+', line):
+            out.append('<p>· %s</p>' % html.escape(re.sub(r'^[-*+]\s+', '', line)))
+        else:
+            out.append('<p>%s</p>' % html.escape(line))
+    return '\n'.join(out)
+
+
+def _abs_url(url):
+    """封面补成绝对地址；签名参数剥掉（公开封面不该带 exp/sig）。"""
+    url = (url or '').strip()
+    if not url:
+        return DEFAULT_IMAGE
+    url = url.split('?')[0]
+    if url.startswith('http://') or url.startswith('https://'):
+        return url
+    return SITE + ('/' if not url.startswith('/') else '') + url
+
+
+def _head_extra(title, desc, canonical, image, og_type):
+    esc = html.escape
+    return (
+        '<meta name="description" content="%s">'
+        '<meta property="og:site_name" content="知屿">'
+        '<meta property="og:type" content="%s">'
+        '<meta property="og:title" content="%s">'
+        '<meta property="og:description" content="%s">'
+        '<meta property="og:image" content="%s">'
+        '<meta property="og:url" content="%s">'
+        '<meta name="twitter:card" content="summary_large_image">'
+        '<meta name="twitter:title" content="%s">'
+        '<meta name="twitter:description" content="%s">'
+        '<meta name="twitter:image" content="%s">'
+        '<link rel="canonical" href="%s">'
+    ) % (esc(desc), og_type, esc(title), esc(desc), esc(image),
+         esc(canonical), esc(title), esc(desc), esc(image), esc(canonical))
+
+
+def _inject(template, title, head_extra, static_html):
+    page = template.replace('<title>知屿</title>',
+                            '<title>%s - 知屿</title>' % html.escape(title))
+    page = page.replace('</head>', head_extra + '\n  </head>', 1)
+    page = page.replace('<div id="app"></div>',
+                        '<div id="app">%s</div>' % static_html, 1)
+    return page
+
+
+def build_note_page(template, doc):
+    title = (doc.get('title') or '无标题').strip()
+    author = (doc.get('author_nickname') or '').strip()
+    created = (doc.get('created_at') or '')[:10]
+    key = doc.get('public_id') or doc.get('slug')
+    canonical = '%s%s/notes/%s' % (SITE, BASE, urllib.parse.quote(str(key)))
+
+    plain = re.sub(r'\s+', ' ', re.sub(r'[#>*`\-]', ' ', doc.get('content') or '')).strip()
+    desc = plain[:110] or ('在知屿阅读《%s》' % title)
+
+    body = md_to_html((doc.get('content') or '')[:MAX_CHARS])
+    static = (
+        '<article style="max-width:820px;margin:40px auto;padding:0 24px;'
+        "font:16px/1.85 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;"
+        'color:#1f2328">'
+        '<h1 style="font-size:26px;line-height:1.4;margin:0 0 10px">%s</h1>'
+        '<p style="color:#8a8f98;font-size:13px;margin:0 0 28px">作者：%s · %s</p>'
+        '%s'
+        '</article>'
+    ) % (html.escape(title), html.escape(author), html.escape(created), body)
+
+    head = _head_extra(title, desc, canonical, _abs_url(doc.get('cover')),
+                       'article')
+    return _inject(template, title, head, static), canonical
+
+
+def build_series_page(template, series):
+    title = (series.get('title') or '未命名合集').strip()
+    canonical = '%s%s/series/%s' % (SITE, BASE, series.get('id'))
+    desc = (series.get('description') or '').strip()
+    if not desc:
+        count = series.get('chapter_count') or 0
+        desc = '《%s》共 %s 篇，在知屿整本阅读' % (title, count) if count \
+            else '在知屿阅读合集《%s》' % title
+    desc = desc[:110]
+    static = (
+        '<article style="max-width:820px;margin:40px auto;padding:0 24px;'
+        "font:16px/1.85 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;"
+        'color:#1f2328">'
+        '<h1 style="font-size:26px;line-height:1.4;margin:0 0 10px">%s</h1>'
+        '<p>%s</p>'
+        '</article>'
+    ) % (html.escape(title), html.escape(desc))
+    head = _head_extra(title, desc, canonical, _abs_url(series.get('cover')),
+                       'website')
+    return _inject(template, title, head, static), canonical
+
+
+def _write_pages(dist, subdir, pages):
+    """pages: {文件名: 内容}。先清旧 .html 再写——转私密/已删的
+    旧静态页不许留着继续泄露标题正文。"""
+    target = os.path.join(dist, subdir)
+    os.makedirs(target, exist_ok=True)
+    for name in os.listdir(target):
+        if name.endswith('.html') and name not in pages:
+            os.remove(os.path.join(target, name))
+    for name, content in pages.items():
+        with open(os.path.join(target, name), 'w', encoding='utf-8') as f:
+            f.write(content)
+
+
+def generate(dist, docs, series_list):
+    with open(os.path.join(dist, 'index.html'), encoding='utf-8') as f:
+        template = f.read()
+
+    urls = []
+    note_pages = {}
+    for doc in docs:
+        # 防御：调用方万一混进非公开行，绝不生成
+        if doc.get('visibility') not in (None, 'public'):
+            continue
+        if not doc.get('title'):
+            continue
+        keys = [k for k in (doc.get('public_id'), doc.get('slug')) if k]
+        if not keys:
+            continue
+        page, canonical = build_note_page(template, doc)
+        for key in keys:
+            note_pages['%s.html' % key] = page
+        urls.append(canonical)
+    _write_pages(dist, 'notes', note_pages)
+
+    series_pages = {}
+    for series in series_list:
+        if not series.get('id') or not series.get('title'):
+            continue
+        page, canonical = build_series_page(template, series)
+        series_pages['%s.html' % series['id']] = page
+        urls.append(canonical)
+    _write_pages(dist, 'series', series_pages)
+
+    static_urls = ['%s%s/' % (SITE, BASE), '%s%s/docs' % (SITE, BASE),
+                   '%s%s/notes' % (SITE, BASE), '%s%s/series' % (SITE, BASE)]
+    entries = ''.join('  <url><loc>%s</loc></url>\n' % html.escape(u)
+                      for u in static_urls + urls)
+    sitemap = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+               '%s</urlset>\n' % entries)
+    with open(os.path.join(dist, 'sitemap.xml'), 'w', encoding='utf-8') as f:
+        f.write(sitemap)
+
+    # 搜索引擎站长验证文件（百度/必应会要求长期保留）
+    verify_files = {
+        'baidu_verify_codeva-d46Tixpn1a.html': '6ab673e2628063d5fd764ffb867c37df',
+    }
+    for fname, content in verify_files.items():
+        with open(os.path.join(dist, fname), 'w', encoding='utf-8') as f:
+            f.write(content)
+
+    robots = 'User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n' % SITE
+    with open(os.path.join(dist, 'robots.txt'), 'w', encoding='utf-8') as f:
+        f.write(robots)
+
+    return len(note_pages), len(series_pages), len(static_urls + urls)
+
+
+def fetch_all_series():
+    items = []
+    page = 1
+    while True:
+        data = fetch_json('%s/api/series?limit=100&page=%d' % (API_BASE, page))
+        batch = data.get('items') or []
+        items.extend(batch)
+        if not data.get('has_more') or not batch:
+            return items
+        page += 1
+
+
+def main():
+    docs = fetch_json(API_BASE + '/api/docs?scope=public&include_series=1')
+    if not isinstance(docs, list):
+        raise SystemExit('接口返回不是列表：%r' % (docs,))
+    try:
+        series_list = fetch_all_series()
+    except Exception as e:
+        print('[gen_seo] 合集拉取失败，本次只生成笔记页：', e)
+        series_list = []
+    notes, series_count, url_count = generate(DIST, docs, series_list)
+    print('生成完成：%d 个笔记静态页、%d 个合集静态页，sitemap 共 %d 条 URL'
+          % (notes, series_count, url_count))
+
+
+if __name__ == '__main__':
+    main()

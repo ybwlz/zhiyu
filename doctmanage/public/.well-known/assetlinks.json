@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "cn.zhiyur.zhiyu",
+      "sha256_cert_fingerprints": [
+        "CF:BD:B1:7F:36:4C:0A:EE:EF:4D:92:91:2C:FB:09:AF:C3:07:AF:D8:A5:4B:F4:FA:37:17:F7:4C:73:56:99:78"
+      ]
+    }
+  }
+]

@@ -344,7 +344,10 @@ def list_docs():
                     sql += f" AND {a}.user_id=%s"; params.append(uid)
                 elif scope == 'public':
                     sql += f" AND {a}.visibility='public'"
-                    if not search:
+                    # include_series=1（gen_seo 生成分享静态页用）：合集
+                    # 章节的公开笔记也回，否则章节分享链接没有 OG 卡片。
+                    # 只放宽已公开内容的列举，私密口径不变。
+                    if not search and request.args.get('include_series') != '1':
                         # 广场信息流只占一个入口（2026-12-10 yao 定案）：
                         # 已编进合集的章节不在推荐/热门/分类里散列，
                         # 系列卡是唯一入口。直达链接、作者主页、搜索

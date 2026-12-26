@@ -153,6 +153,20 @@ export default defineConfig({
             proxy_set_header X-Real-IP $remote_addr;
         }
 
+        # 分享深链验证文件（2026-12-26）：静态文件在 dist/.well-known/
+        # （源码 doctmanage/public/.well-known/），assetlinks.json 的
+        # json 类型 nginx 自带；AASA 无扩展名，必须显式给 json 类型，
+        # 否则 Apple 校验不过。线上放在宝塔 extension 目录
+        # /www/server/panel/vhost/nginx/extension/zhiyu/deeplink-wellknown.conf
+        location = /.well-known/apple-app-site-association {
+            default_type application/json;
+            try_files $uri =404;
+        }
+        location = /.well-known/assetlinks.json {
+            default_type application/json;
+            try_files $uri =404;
+        }
+
         # MCP skill 固定地址（否则 /skill/... 被 SPA 回退成 index.html）
         location /skill/ {
             proxy_pass http://localhost:5000;
@@ -189,3 +203,4 @@ location /zhiyu/ {
 
 - **防火墙**: 确保防火墙允许相应的端口访问（后端 5000，前端 80/443）。
 - **API 地址**: 如果前后端分离部署在不同域名/端口，可能需要在前端代码中配置 `VITE_API_BASE_URL` 或修改 `proxy` 配置。当前项目默认使用相对路径 `/api` 配合 Nginx 反向代理。
+- **SEO/分享卡片静态页**: `scripts/gen_seo.py`（2026-12-26 入仓）生成公开笔记（public_id + slug）与合集的静态页（OG/Twitter 卡片）、sitemap、robots。部署 hook 跑的是服务器 `/www/wwwroot/zhiyu/scripts/gen_seo.py`，git 推送不会更新那份——改了仓内版本必须手动同步到服务器同路径再部署。

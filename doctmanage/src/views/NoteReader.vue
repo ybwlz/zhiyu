@@ -21,6 +21,7 @@ import ImageViewer from '@/components/ImageViewer.vue'
 import PdfPreview from '@/components/PdfPreview.vue'
 import DoodleBall from '@/components/DoodleBall.vue'
 import BookmarksPanel from '@/components/BookmarksPanel.vue'
+import OpenInAppBar from '@/components/OpenInAppBar.vue'
 import { setupAnnotation, bindAnnotations, bindAnnGlobal } from '@/utils/annotation.js'
 import AppIcon from '@/design/AppIcon.vue'
 import toast from '@/utils/toast.js'
@@ -1409,6 +1410,8 @@ const sendFriendReq = async () => {
             <span class="type-badge">{{ doc.type }}</span>
             <span class="time">{{ doc.updated_at }}</span>
           </div>
+          <OpenInAppBar v-if="doc.public_id" kind="note" :target-key="doc.public_id"
+            :title="doc.title" :is-public="isPublic" />
         </div>
 
         <div class="markdown-body reader-md" :style="mdStyle" v-html="rendered" @click="onContentClick" @error.capture="onContentImgError"></div>

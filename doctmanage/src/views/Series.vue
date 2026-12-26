@@ -56,6 +56,8 @@
               <button type="button" :disabled="!!busyAct" @click="toggleFollow">{{ busyAct === 'follow' ? '处理中…' : detail.is_following ? '已追更' : '追更' }}</button>
             </template>
           </div>
+          <OpenInAppBar kind="series" :target-key="detail.id" :title="detail.title"
+            :is-public="(detail.public_count ?? detail.chapter_count ?? 0) > 0" />
         </div>
       </div>
       <h2 class="toc-title">目录</h2>
@@ -83,6 +85,7 @@ import { mineSeriesMeta } from '@/utils/webSeriesAuthor.js'
 import { useAuthStore } from '@/stores/auth.js'
 import EmptyState from '@/components/EmptyState.vue'
 import BookCover from '@/components/BookCover.vue'
+import OpenInAppBar from '@/components/OpenInAppBar.vue'
 
 const route = useRoute()
 const router = useRouter()
