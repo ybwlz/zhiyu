@@ -71,3 +71,52 @@ export function collectToast(added, total) {
   if (added < total) return `整本已加入阅览室（新增 ${added} 篇，共 ${total} 篇），并自动追更`
   return `整本 ${total} 篇已加入阅览室，并自动追更`
 }
+
+// ── 导入/上传选文件当场校验（与后端真实口径一致，不等传完才报错）──
+export const IMPORT_EXTS = ['docx', 'pptx', 'xlsx', 'pdf', 'md', 'markdown', 'txt', 'html', 'htm']
+export const ATTACH_EXTS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip', 'rar', '7z',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp3', 'mp4', 'csv', 'txt']
+const extOf = name => (String(name || '').includes('.') ? String(name).split('.').pop() : '').toLowerCase()
+export function importFileCheck(file) {
+  if (!file || !file.size) return '文件为空，换一个试试'
+  if (!IMPORT_EXTS.includes(extOf(file.name))) return '不支持这个格式：仅支持 Word / PPT / Excel / PDF / Markdown / 文本 / 网页'
+  if (file.size > 20 * 1024 * 1024) return '文件超过 20MB'
+  return ''
+}
+export function uploadFileCheck(file) {
+  if (!file || !file.size) return '文件为空，换一个试试'
+  const ext = extOf(file.name)
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) {
+    return file.size > 2 * 1024 * 1024 ? '图片超过 2MB' : ''
+  }
+  if (['md', 'markdown', 'txt'].includes(ext)) return ''
+  if (!ATTACH_EXTS.includes(ext)) return '不支持这个格式：附件仅支持 pdf / Word / Excel / PPT / zip / 图片 / 音视频 / csv / txt'
+  if (file.size > 5 * 1024 * 1024) return '附件超过 5MB'
+  return ''
+}
+// 新选的文件并入已有列表：同名同大小同修改时间算同一份，不重复加；
+// 已成/失败的旧项保留（失败的还能只重试没成的，不被冲掉）。
+export function mergePickedFiles(existing, files) {
+  const key = f => [f.name, f.size, f.lastModified || 0].join('|')
+  const seen = new Set((existing || []).map(i => key(i.file)))
+  const added = []
+  let dup = 0
+  for (const file of files || []) {
+    if (seen.has(key(file))) { dup++; continue }
+    seen.add(key(file))
+    added.push({ key: key(file), file, state: 'pending', error: '', note: '', docId: null })
+  }
+  return { items: [...(existing || []), ...added], added, dup }
+}
+// 同名导出加序号（讲义.docx → 讲义（2）.docx），不互相覆盖
+export function uniqueExportFilename(filename, taken) {
+  const set = new Set(taken || [])
+  if (!set.has(filename)) return filename
+  const dot = filename.lastIndexOf('.')
+  const base = dot > 0 ? filename.slice(0, dot) : filename
+  const ext = dot > 0 ? filename.slice(dot) : ''
+  for (let n = 2; ; n++) {
+    const cand = `${base}（${n}）${ext}`
+    if (!set.has(cand)) return cand
+  }
+}

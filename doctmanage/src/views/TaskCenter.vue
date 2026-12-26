@@ -43,22 +43,27 @@
   </template>
 </div>
 
-<h2 class="sec">导入文件</h2><p class="hint">Word、PDF、Markdown 等文件导入成私密笔记，之后在书房整理。</p>
-<div class="form"><input type="file" ref="fileEl" accept=".doc,.docx,.pdf,.md,.markdown,.txt,.ppt,.pptx,.xls,.xlsx,.csv,.html,.htm"/>
+<h2 class="sec">导入文件</h2><p class="hint">Word / PPT / Excel / PDF / Markdown / 文本 / 网页文件导入成私密笔记（只有自己能看），单个不超过 20MB，可一次多选逐个导入，之后在书房整理。文档里的图片暂不跟随导入，原文件存为附件。</p>
+<div class="form"><input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm"/>
 <button class="btn primary" :disabled="busyImport" @click="doImport">{{busyImport?'导入中…':'导入'}}</button></div>
 <h2 class="sec">导出笔记</h2>
-<p class="hint">选一篇、选格式，加入导出队列逐篇导，不用守着等；导好的文件在下面队列里能再次下载。PPT 与 Markdown 只能导文章本身。</p>
+<p class="hint">勾选要导的笔记（可按文件夹筛，整夹一次入队）、选格式，加入导出队列逐篇导，不用守着等；导好的文件在下面队列里能再次下载。PPT 与 Markdown 只能导文章本身。私密笔记只有自己能导，公开笔记按作者开放下载口径。</p>
 <div v-if="docsError" class="fail-row"><span>{{docsError}}</span><button class="btn" :disabled="docsLoading" @click="loadDocs">重新加载</button></div>
 <div v-else-if="docsLoading" class="hint">正在加载我的笔记…</div>
 <div v-else-if="!docs.length" class="hint">你还没有笔记，没什么可导出的。先去写第一篇，回来再导出。</div>
 <template v-else>
 <div class="form"><input v-model="docSearch" placeholder="搜笔记标题" style="max-width:220px"/>
-<select v-model="docId" style="max-width:420px"><option :value="null">选一篇我的笔记（共 {{docs.length}} 篇）</option>
-<option v-for="d in filteredDocs" :key="d.id" :value="d.id">{{d.title||'未命名'}}</option></select>
+<select v-model="folderFilter" style="max-width:220px"><option value="all">全部文件夹（共 {{docs.length}} 篇）</option><option value="root">未分类</option><option v-for="f in flatFolders" :key="f.id" :value="String(f.id)">{{'　'.repeat(f.depth)+f.name}}</option></select>
 <select v-model="fmt"><option v-for="f in EXPORT_FORMATS" :key="f.value" :value="f.value">{{f.label}}</option></select>
 <select v-model="mode"><option v-for="m in EXPORT_MODES" :key="m.value" :value="m.value" :disabled="!exportModeAllowed(fmt,m.value)">{{m.label}}</option></select>
-<button class="btn primary" :disabled="!docId" @click="enqueueExport">加入导出队列</button></div>
-<p v-if="docSearch && !filteredDocs.length" class="hint">没有标题含「{{docSearch}}」的笔记，换个词试试。</p>
+<button class="btn" @click="selectVisible">全选看到的</button>
+<button class="btn" :disabled="!picked.size" @click="picked=new Set()">清空</button>
+<button class="btn primary" :disabled="!picked.size" @click="enqueueExport">加入导出队列{{picked.size?'（'+picked.size+' 篇）':''}}</button></div>
+<div class="pick-list">
+<label v-for="d in filteredDocs" :key="d.id" class="pick-row"><input type="checkbox" :checked="picked.has(d.id)" @change="togglePick(d.id)"/>
+<span>{{d.title||'未命名'}}</span><span class="meta">{{d.visibility==='public'?'公开':'私密'}}</span></label>
+</div>
+<p v-if="!filteredDocs.length" class="hint">没有符合的笔记，换个词或换个文件夹试试。</p>
 </template>
 <h2 class="sec">AI 任务查询</h2>
 <div class="form"><input v-model="taskId" placeholder="任务编号，如 t_12" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?'查询中…':'查询'}}</button>
@@ -70,6 +75,7 @@
 <span class="meta">{{t.at}}<template v-if="t.note"> · {{t.note}}</template></span></div>
 <span class="tag" :class="{bad:t.status==='failed'}">{{localStatusLabel(t)}}</span>
 <button v-if="t.kind==='export'&&t.status==='failed'&&t.docId" class="btn" @click="retryExport(t)">重试</button>
+<button v-if="t.kind==='import'&&t.status==='failed'&&importFiles[t.id]" class="btn" :disabled="busyImport" @click="retryImport(t)">只重试这个</button>
 <button v-if="t.kind==='export'&&t.status==='done'&&blobs[t.id]" class="btn" @click="redownload(t)">再次下载</button>
 <button v-else-if="t.kind==='export'&&t.status==='done'&&t.docId" class="btn" @click="retryExport(t)">重新导出</button>
 <button v-if="t.docId" class="btn" @click="$router.push('/zhiyu/notes/'+t.docId)">打开笔记</button>
@@ -84,15 +90,21 @@ import {taskStatusLabel,errMsg} from '@/utils/webSync3.js'
 import {loadAiTaskRegistry,saveAiTaskRegistry,upsertAiTaskEntry,parseAiTask,
   parsePaperNoteResult,parsePipelineResult,pipelineFailureMessage,aiTaskTitle,
   questionConfirmPayload,flashcardConfirmPayload} from '@/utils/webPipeline.js'
-import {EXPORT_FORMATS,EXPORT_MODES,exportModeAllowed,exportFilename,exportTaskTitle,parseLocalTasks,parseExportErrorText} from '@/utils/webExportSeries.js'
+import {EXPORT_FORMATS,EXPORT_MODES,exportModeAllowed,exportFilename,exportTaskTitle,parseLocalTasks,parseExportErrorText,importFileCheck,uniqueExportFilename} from '@/utils/webExportSeries.js'
+import {flattenFolders} from '@/utils/webMcpScope.js'
 const router=useRouter()
 const goBack=()=>{if(window.history.length>1)router.back();else router.push('/zhiyu/admin')}
-const docs=ref([]),docId=ref(null),fmt=ref('docx'),mode=ref('article'),docSearch=ref('')
+const docs=ref([]),fmt=ref('docx'),mode=ref('article'),docSearch=ref(''),folderFilter=ref('all'),flatFolders=ref([]),picked=ref(new Set())
 const docsLoading=ref(false),docsError=ref('')
 const busyImport=ref(false),fileEl=ref(null),taskId=ref(''),taskState=ref(''),querying=ref(false)
 watch(fmt,()=>{if(!exportModeAllowed(fmt.value,mode.value))mode.value='article'})
 const filteredDocs=computed(()=>{const q=docSearch.value.trim().toLowerCase()
-  return q?docs.value.filter(d=>(d.title||'').toLowerCase().includes(q)):docs.value})
+  return docs.value.filter(d=>{
+    if(folderFilter.value==='root'&&d.folder_id)return false
+    if(folderFilter.value!=='all'&&folderFilter.value!=='root'&&String(d.folder_id||'')!==folderFilter.value)return false
+    return !q||(d.title||'').toLowerCase().includes(q)})})
+function togglePick(id){const n=new Set(picked.value);n.has(id)?n.delete(id):n.add(id);picked.value=n}
+function selectVisible(){picked.value=new Set(filteredDocs.value.map(d=>d.id))}
 async function loadDocs(){
   if(docsLoading.value)return
   docsLoading.value=true
@@ -187,18 +199,38 @@ async function confirmAll(t){
 }
 function removeAiTask(t){aiTasks.value=aiTasks.value.filter(x=>x.taskId!==t.taskId);persistAi()}
 
-async function doImport(){
-  if(busyImport.value)return
-  const f=fileEl.value?.files?.[0];if(!f){toast.error('先选个文件');return}
-  busyImport.value=true
-  const t=log('导入 '+f.name,'running','',null,'import');patchTask(t,{progress:0})
+const importFiles=ref({})
+async function runOneImport(t,f){
+  patchTask(t,{status:'running',note:'',progress:0})
   const fd=new FormData();fd.append('file',f)
   try{
-    const r=await api.post('/import',fd,{onUploadProgress:e=>{if(e.total)patchTask(t,{progress:Math.round(e.loaded/e.total*100)})}})
-    patchTask(t,{status:'done',note:r.data.title||'',docId:r.data.id,progress:null})
-    if(fileEl.value)fileEl.value.value=''
-    toast.success('导入好了，已进书房');loadDocs()
-  }catch(e){const m=errMsg(e,'导入失败，稍后再试');patchTask(t,{status:'failed',note:m,progress:null});toast.error(m)}
+    const r=await api.post('/import',fd,{timeout:120000,onUploadProgress:e=>{if(e.total)patchTask(t,{progress:Math.round(e.loaded/e.total*100)})}})
+    patchTask(t,{status:'done',note:(r.data.title||'')+'（私密，已进书房）',docId:r.data.id,progress:null})
+    return true
+  }catch(e){const m=errMsg(e,'导入失败，稍后再试');patchTask(t,{status:'failed',note:m,progress:null});return false}
+}
+async function doImport(){
+  if(busyImport.value)return
+  const files=Array.from(fileEl.value?.files||[]);if(!files.length){toast.error('先选个文件');return}
+  busyImport.value=true
+  let ok=0,bad=0
+  for(const f of files){
+    const t=log('导入 '+f.name,'running','',null,'import')
+    importFiles.value={...importFiles.value,[t.id]:f}
+    const check=importFileCheck(f)
+    if(check){patchTask(t,{status:'failed',note:check,progress:null});bad++;continue}
+    if(await runOneImport(t,f))ok++;else bad++
+  }
+  if(fileEl.value)fileEl.value.value=''
+  busyImport.value=false
+  if(ok)loadDocs()
+  if(bad)toast.error(`成了 ${ok} 个，${bad} 个没成，在下面队列里点「只重试这个」`)
+  else toast.success('导入好了，已进书房（私密）')
+}
+async function retryImport(t){
+  const f=importFiles.value[t.id];if(!f||busyImport.value)return
+  busyImport.value=true
+  if(await runOneImport(t,f)){toast.success('导入好了，已进书房（私密）');loadDocs()}
   busyImport.value=false
 }
 // ── 导出队列：逐篇导，导好的 blob 留在本页可再次下载 ──
@@ -216,19 +248,21 @@ async function runExport(t){
     let blob,filename
     if(t.fmt==='md'){
       const r=await api.post(`/notes/${t.docId}/download`)
+      if(!(r.data.content||'').trim())throw new Error('笔记正文为空，无法导出')
       blob=new Blob([r.data.content||''],{type:'text/markdown;charset=utf-8'})
       filename=exportFilename(r.data.title||t.docTitle,'md')
     }else{
       const r=await api.post(`/notes/${t.docId}/export?format=${t.fmt}&mode=${t.mode||'article'}`,null,{responseType:'blob',timeout:120000})
       blob=r.data;filename=exportFilename(t.docTitle,t.fmt,t.mode||'article')
     }
+    filename=uniqueExportFilename(filename,tasks.value.filter(x=>x!==t&&x.status==='done').map(x=>x.note))
     patchTask(t,{status:'done',note:filename})
     saveBlob(t,blob,filename)
     toast.success('导出好了：'+filename)
   }catch(e){
     let m=''
     if(e?.response?.data instanceof Blob){try{m=parseExportErrorText(await e.response.data.text())}catch{}}
-    if(!m)m=errMsg(e,'导出失败，稍后再试')
+    if(!m)m=e?.message&&!e?.response?e.message:errMsg(e,'导出失败，稍后再试')
     patchTask(t,{status:'failed',note:m});toast.error(m)
   }
 }
@@ -243,12 +277,16 @@ async function processQueue(){
   queueRunning=false
 }
 function enqueueExport(){
-  const d=docs.value.find(x=>x.id===docId.value);if(!d)return
-  const dup=tasks.value.some(x=>x.kind==='export'&&x.docId===d.id&&x.fmt===fmt.value&&(x.mode||'article')===mode.value&&(x.status==='queued'||x.status==='running'))
-  if(dup){toast.warning('这一篇这个格式已经在队列里了，不用重复加');return}
-  const t=log(exportTaskTitle(d.title,fmt.value,mode.value),'queued','',d.id,'export')
-  Object.assign(t,{fmt:fmt.value,mode:mode.value,docTitle:d.title||'未命名'});save()
-  toast.success('已加入导出队列，导好会自动下载')
+  const chosen=docs.value.filter(d=>picked.value.has(d.id));if(!chosen.length)return
+  let added=0,dup=0
+  for(const d of chosen){
+    const isDup=tasks.value.some(x=>x.kind==='export'&&x.docId===d.id&&x.fmt===fmt.value&&(x.mode||'article')===mode.value&&(x.status==='queued'||x.status==='running'))
+    if(isDup){dup++;continue}
+    const t=log(exportTaskTitle(d.title,fmt.value,mode.value),'queued','',d.id,'export')
+    Object.assign(t,{fmt:fmt.value,mode:mode.value,docTitle:d.title||'未命名'});added++
+  }
+  save();picked.value=new Set()
+  toast.success(`已加入导出队列 ${added} 篇${dup?`，${dup} 篇已在队列里跳过`:''}，导好会自动下载`)
   processQueue()
 }
 function retryExport(t){patchTask(t,{status:'queued',note:''});processQueue()}
@@ -263,8 +301,9 @@ async function queryTask(){
 }
 const clearTasks=()=>{tasks.value=tasks.value.filter(t=>t.status==='queued'||t.status==='running');blobs.value={};save()}
 function onVisible(){if(document.visibilityState==='visible'){loadDocs();startPolling()}}
-onMounted(()=>{startPolling();loadDocs();document.addEventListener('visibilitychange',onVisible)})
-onUnmounted(()=>document.removeEventListener('visibilitychange',onVisible))
+function onBeforeUnload(e){if(busyImport.value||tasks.value.some(t=>t.status==='queued'||t.status==='running')){e.preventDefault();e.returnValue=''}}
+onMounted(()=>{startPolling();loadDocs();document.addEventListener('visibilitychange',onVisible);window.addEventListener('beforeunload',onBeforeUnload)})
+onUnmounted(()=>{document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('beforeunload',onBeforeUnload)})
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
 .box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer}
@@ -291,4 +330,5 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .bar i.indet{width:40%;animation:bar-slide 1.2s ease-in-out infinite alternate}
 @keyframes bar-slide{from{margin-left:0}to{margin-left:60%}}
 .item-row{display:flex;align-items:flex-start;gap:10px;padding:10px 4px;border-top:1px dashed var(--border);color:var(--text1);flex-wrap:wrap}
+.pick-list{max-height:260px;overflow-y:auto;border-top:1px solid var(--border);margin-top:10px}.pick-row{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--border);color:var(--text1);font-size:var(--fs-sm);cursor:pointer}.pick-row input{accent-color:var(--brand-1);width:16px;height:16px;flex-shrink:0}.pick-row span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}</style>

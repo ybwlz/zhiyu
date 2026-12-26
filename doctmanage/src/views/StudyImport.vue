@@ -13,10 +13,11 @@
 
     <!-- 导入成笔记 -->
     <template v-if="mode === 'import'">
-      <p class="si-tip">把 Word / PDF / PPT / Excel / Markdown / 文本 / 网页文件解析成 Markdown 笔记，存进书房后可继续编辑。单个文件不超过 20MB；扫描版 PDF（无文字层）暂不支持。可以一次选多个，逐个导入。</p>
+      <p class="si-tip">把 Word / PPT / Excel / PDF / Markdown / 文本 / 网页文件解析成 Markdown 笔记，导入后是私密笔记（只有自己能看），存进书房后可继续编辑。单个文件不超过 20MB；扫描版 PDF（无文字层）暂不支持；文档里的图片暂不跟随导入，原文件会存为附件。可以一次选多个，逐个导入。</p>
       <div class="si-row"><label>文件</label><input type="file" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" :disabled="busy" @change="pickImport" /></div>
       <div v-if="importItems.length === 1" class="si-row"><label>标题</label><input v-model="importTitle" class="si-input" placeholder="留空则用文件名" :disabled="busy" /></div>
       <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
+      <div class="si-row"><label>文件夹</label><select v-model="folderId" class="si-input" :disabled="busy"><option :value="null">未分类（书房根目录）</option><option v-for="f in flatFolders" :key="f.id" :value="f.id">{{ '　'.repeat(f.depth) + f.name }}</option></select></div>
       <ul v-if="importItems.length" class="si-files">
         <li v-for="it in importItems" :key="it.key">
           <span class="si-file-name">{{ it.file.name }}（{{ fmtSize(it.file.size) }}）</span>
@@ -28,7 +29,7 @@
       <p v-if="importResult" class="si-result">{{ importResult }}</p>
       <div class="si-actions">
         <button class="si-btn primary" type="button" :disabled="busy || !importItems.length" @click="runImport(false)">
-          {{ busy ? '正在解析…' : (failedImport.length ? '只重试没成的' : '开始导入') }}
+          {{ busy ? '正在解析…' : (failedImport.some(i => !importFileCheck(i.file)) ? '只重试没成的' : '开始导入') }}
         </button>
         <button v-if="importDone" class="si-btn" type="button" @click="$router.push('/zhiyu/admin')">去书房看看</button>
       </div>
@@ -37,21 +38,15 @@
 
     <!-- 上传原文件 -->
     <template v-else-if="mode === 'upload'">
-      <p class="si-tip">上传原文件：Markdown 会解析成笔记草稿、图片会嵌进草稿，其他文件作为附件各建一篇。单个文件不超过 50MB。可以一次选多个，逐个上传。</p>
+      <p class="si-tip">上传原文件：Markdown 会解析成笔记草稿、图片会嵌进草稿，其他文件作为附件各建一篇。图片不超过 2MB、附件不超过 5MB。可以一次选多个，逐个上传。</p>
       <div class="si-row"><label>文件</label><input type="file" multiple :disabled="busy" @change="pickUpload" /></div>
       <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
       <div class="si-row"><label>公开</label><VisibilitySelect v-model="uploadVis" :options="visOptions" /></div>
       <div class="si-row">
         <label>下载</label>
-        <label class="si-check"><input type="checkbox" v-model="uploadDL" :disabled="busy" /> 开放下载</label>
-        <label class="si-check"><input type="checkbox" v-model="uploadPreview" :disabled="busy" /> 仅预览（未购买只能看前 500 字）</label>
+        <label class="si-check"><input type="checkbox" v-model="uploadDL" :disabled="busy" /> 开放下载（别人能下载这篇；私密笔记只有自己能下）</label>
       </div>
-      <div class="si-row">
-        <label>收费</label>
-        <input v-model.number="uploadPrice" type="number" min="0" max="99999" class="si-input narrow" :disabled="busy || uploadVis === 'private'" />
-        <span class="si-hint-inline">{{ uploadVis === 'private' ? '私密笔记不可购买，无需定价（知屿币）' : '知屿币，0 = 免费' }}</span>
-        <span v-if="priceErr" class="si-err">价格要在 0–99999 之间</span>
-      </div>
+      <div class="si-row"><label>文件夹</label><select v-model="folderId" class="si-input" :disabled="busy"><option :value="null">未分类（书房根目录）</option><option v-for="f in flatFolders" :key="f.id" :value="f.id">{{ '　'.repeat(f.depth) + f.name }}</option></select></div>
       <ul v-if="uploadItems.length" class="si-files">
         <li v-for="it in uploadItems" :key="it.key">
           <span class="si-file-name">{{ it.file.name }}（{{ fmtSize(it.file.size) }}）</span>
@@ -61,7 +56,7 @@
       <p v-if="busy" class="si-progress">正在上传第 {{ progressAt }} / {{ progressTotal }} 个，先别离开…</p>
       <p v-if="uploadResult" class="si-result">{{ uploadResult }}</p>
       <div class="si-actions">
-        <button class="si-btn primary" type="button" :disabled="busy || !uploadItems.length || priceErr" @click="runUpload">
+        <button class="si-btn primary" type="button" :disabled="busy || !uploadItems.length" @click="runUpload">
           {{ busy ? '上传中…' : (failedUpload.length ? '只重试没成的' : '确认上传') }}
         </button>
         <button v-if="draftReady" class="si-btn primary" type="button" @click="$router.push('/zhiyu/edit?from=upload')">继续编辑草稿 →</button>
@@ -92,7 +87,10 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { importFileCheck, uploadFileCheck, mergePickedFiles } from '@/utils/webExportSeries.js'
+import { flattenFolders } from '@/utils/webMcpScope.js'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { toast } from '@/utils/toast.js'
@@ -116,6 +114,17 @@ watch(subject, v => { if (v.trim()) localStorage.setItem('zhiyu_last_subject', v
 const subjectOrDefault = () => subject.value.trim() || '笔记'
 
 const busy = ref(false)
+const folderId = ref(null)
+const flatFolders = ref([])
+onMounted(async () => {
+  try { const r = await api.get('/folders'); flatFolders.value = flattenFolders(Array.isArray(r.data) ? r.data : r.data?.folders || []) } catch (e) { flatFolders.value = [] }
+  window.addEventListener('beforeunload', onBeforeUnload)
+})
+onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
+function onBeforeUnload(e) { if (busy.value) { e.preventDefault(); e.returnValue = '' } }
+onBeforeRouteLeave(() => {
+  if (busy.value && !window.confirm('还在导入/上传中，离开会中断没传完的，确定离开吗？')) return false
+})
 const progressAt = ref(0)
 const progressTotal = ref(0)
 const visOptions = [{ value: 'private', label: '私密（仅自己）' }, { value: 'public', label: '公开（上笔记广场）' }]
@@ -136,20 +145,25 @@ const failedImport = computed(() => importItems.value.filter(i => i.state === 'f
 const importDone = computed(() => importItems.value.some(i => i.state === 'ok'))
 function pickImport(e) {
   const files = Array.from(e.target.files || [])
-  importItems.value = files.map((file, i) => ({ key: file.name + '-' + i, file, state: 'pending', error: '', docId: null, note: '' }))
-  importTitle.value = files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '').slice(0, 100) : ''
+  const merged = mergePickedFiles(importItems.value, files)
+  for (const it of merged.added) {
+    const bad = importFileCheck(it.file)
+    if (bad) { it.state = 'failed'; it.error = bad }
+  }
+  importItems.value = merged.items
+  if (merged.dup) toast.warning('有 ' + merged.dup + ' 个文件已经选过了，不重复导入')
+  importTitle.value = importItems.value.length === 1 ? importItems.value[0].file.name.replace(/\.[^.]+$/, '').slice(0, 100) : ''
   importResult.value = ''
   e.target.value = ''
 }
 async function runImport() {
-  const todo = importItems.value.filter(i => i.state !== 'ok')
+  const todo = importItems.value.filter(i => i.state !== 'ok' && !importFileCheck(i.file))
   if (!todo.length || busy.value) return
   busy.value = true; importResult.value = ''
   progressTotal.value = todo.length
   for (let i = 0; i < todo.length; i++) {
     const it = todo[i]
     progressAt.value = i + 1
-    if (it.file.size > 20 * 1024 * 1024) { it.state = 'failed'; it.error = '文件超过 20MB'; continue }
     it.state = 'doing'; it.error = ''
     try {
       const fd = new FormData()
@@ -157,6 +171,7 @@ async function runImport() {
       const fallback = it.file.name.replace(/\.[^.]+$/, '')
       fd.append('title', (importItems.value.length === 1 && importTitle.value.trim()) || fallback)
       fd.append('type', subjectOrDefault())
+      if (folderId.value) fd.append('folder_id', folderId.value)
       const res = await api.post('/import', fd, { timeout: 120000 })
       it.state = 'ok'; it.docId = res.data.id
       it.note = '已导入，提取 ' + (res.data.chars || 0) + ' 字' + (res.data.truncated ? '（过长已截断）' : '')
@@ -167,7 +182,7 @@ async function runImport() {
   const bad = failedImport.value.length
   importResult.value = bad
     ? `成了 ${ok} 个，${bad} 个没成还留在这页，点「只重试没成的」只重传没成的。`
-    : `全部导入完成，已存进书房；点每行后面的「继续编辑」接着改，或去书房看看。`
+    : `全部导入完成，已作为私密笔记存进书房；点每行后面的「继续编辑」接着改，或去书房看看。`
   if (!bad) toast.success('已导入 ' + ok + ' 篇到书房')
 }
 
@@ -175,39 +190,40 @@ async function runImport() {
 const uploadItems = ref([])
 const uploadVis = ref('private')
 const uploadDL = ref(true)
-const uploadPreview = ref(false)
-const uploadPrice = ref(0)
 const uploadResult = ref('')
 const draftReady = ref(false)
-const priceErr = computed(() => uploadVis.value !== 'private' && (uploadPrice.value < 0 || uploadPrice.value > 99999))
 const failedUpload = computed(() => uploadItems.value.filter(i => i.state === 'failed'))
 const uploadDone = computed(() => uploadItems.value.some(i => i.state === 'ok'))
 const isImage = f => /\.(png|jpe?g|gif|webp)$/i.test(f.name || '')
 const isMd = f => /\.(md|markdown|txt)$/i.test(f.name || '')
 function pickUpload(e) {
   const files = Array.from(e.target.files || [])
-  uploadItems.value = files.map((file, i) => ({
-    key: file.name + '-' + i, file, state: 'pending', error: '', note: '',
-    kind: isImage(file) ? 'image' : (isMd(file) ? 'md' : 'attach'), url: '', content: '',
-  }))
+  const merged = mergePickedFiles(uploadItems.value, files)
+  for (const it of merged.added) {
+    it.kind = isImage(it.file) ? 'image' : (isMd(it.file) ? 'md' : 'attach')
+    it.url = ''; it.content = ''
+    const bad = uploadFileCheck(it.file)
+    if (bad) { it.state = 'failed'; it.error = bad }
+  }
+  uploadItems.value = merged.items
+  if (merged.dup) toast.warning('有 ' + merged.dup + ' 个文件已经选过了，不重复上传')
   // 多篇 md：第一篇作正文，其余按附件各建一篇（与原弹窗口径一致）
   let mdSeen = false
   for (const it of uploadItems.value) {
     if (it.kind === 'md') { if (mdSeen) it.kind = 'attach'; else mdSeen = true }
   }
-  uploadResult.value = ''; draftReady.value = false
+  uploadResult.value = ''
   e.target.value = ''
 }
 const readText = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = rej; r.readAsText(f) })
 async function runUpload() {
-  const todo = uploadItems.value.filter(i => i.state !== 'ok')
+  const todo = uploadItems.value.filter(i => i.state !== 'ok' && !uploadFileCheck(i.file))
   if (!todo.length || busy.value) return
   busy.value = true; uploadResult.value = ''
   progressTotal.value = todo.length
   for (let i = 0; i < todo.length; i++) {
     const it = todo[i]
     progressAt.value = i + 1
-    if (it.file.size > 50 * 1024 * 1024) { it.state = 'failed'; it.error = '文件超过 50MB'; continue }
     it.state = 'doing'; it.error = ''
     try {
       if (it.kind === 'image') {
@@ -222,6 +238,8 @@ async function runUpload() {
         fd.append('type', subjectOrDefault())
         fd.append('title', it.file.name.replace(/\.[^.]+$/, ''))
         fd.append('visibility', uploadVis.value)
+        fd.append('downloadable', uploadDL.value ? '1' : '0')
+        if (folderId.value) fd.append('folder_id', folderId.value)
         await api.post('/docs', fd)
         it.note = '已存进书房'
       }
@@ -240,7 +258,10 @@ async function runUpload() {
         type: subjectOrDefault(), visibility: uploadVis.value, content: body,
       }))
       draftReady.value = true
-    } catch (e) { /* 忽略 */ }
+    } catch (e) {
+      draftReady.value = false
+      if (md) { md.state = 'failed'; md.error = '正文太长，草稿没存下，改走「导入成笔记」试试' }
+    }
   }
   busy.value = false
   const ok = uploadItems.value.filter(i => i.state === 'ok').length

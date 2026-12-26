@@ -426,6 +426,38 @@ def _export_filename(title, ext):
     return clean + ext
 
 
+
+# 正文里的站内图片存的是 /uploads/<rel>（可能带签名参数），pandoc 在
+# 临时目录里按这个绝对路径找不到文件，整篇导出直接失败。转换前把
+# 站内图片换成本地真实路径嵌进文件；文件已不在的留占位说明，
+# 不让一张失效图拖死整篇。外链/data: 图不动。
+_SITE_IMG_MD_RE = re.compile(r'!\[([^\]]*)\]\((?:/uploads/|uploads/)([^)\s]+)\)')
+_SITE_IMG_HTML_RE = re.compile(
+    r'<img\b[^>]*?\bsrc=["\'](?:/uploads/|uploads/)([^"\']+)["\'][^>]*?>', re.I)
+
+def _site_img_local(rel):
+    from config import UPLOAD_FOLDER
+    rel = rel.split('?')[0].split('#')[0]
+    path = os.path.normpath(os.path.join(UPLOAD_FOLDER, rel))
+    root = os.path.normpath(UPLOAD_FOLDER)
+    if path.startswith(root + os.sep) and os.path.isfile(path):
+        return path
+    return None
+
+def _prepare_export_markdown(content):
+    def _md(m):
+        local = _site_img_local(m.group(2))
+        if local:
+            return '![%s](%s)' % (m.group(1), local)
+        return '> ［图片「%s」已失效，未能带进导出文件］' % (m.group(1) or '未命名')
+    def _html(m):
+        local = _site_img_local(m.group(1))
+        if local:
+            return '<img src="%s">' % local
+        return '<p>［图片已失效，未能带进导出文件］</p>'
+    text = _SITE_IMG_MD_RE.sub(_md, content or '')
+    return _SITE_IMG_HTML_RE.sub(_html, text)
+
 def _convert_markdown(content, fmt):
     """Markdown → docx/pdf/pptx 字节。返回 (bytes, None) 或 (None, 错误信息)。
     docx/pptx：pandoc 直转（pptx 标题分片走 pandoc 默认）；pdf：
@@ -438,7 +470,7 @@ def _convert_markdown(content, fmt):
     try:
         md_path = os.path.join(tmpdir, 'note.md')
         with open(md_path, 'w', encoding='utf-8') as f:
-            f.write(content)
+            f.write(_prepare_export_markdown(content))
         pandoc_fmt = 'pptx' if fmt == 'pptx' else 'docx'
         docx_path = os.path.join(tmpdir, 'note.' + pandoc_fmt)
         try:
@@ -449,7 +481,7 @@ def _convert_markdown(content, fmt):
             return None, '转换超时，请稍后重试'
         if p.returncode != 0 or not os.path.isfile(docx_path):
             detail = (p.stderr or p.stdout or '').strip()
-            return None, '转换失败：' + (detail[-300:] if detail else 'pandoc 未生成文件')
+            print('[export] pandoc 失败：', detail[-300:]); return None, '转换失败，请稍后重试'
         if fmt in ('docx', 'pptx'):
             with open(docx_path, 'rb') as f:
                 return f.read(), None
@@ -468,7 +500,7 @@ def _convert_markdown(content, fmt):
         pdf_path = os.path.join(tmpdir, 'note.pdf')
         if p.returncode != 0 or not os.path.isfile(pdf_path):
             detail = (p.stderr or p.stdout or '').strip()
-            return None, '转换失败：' + (detail[-300:] if detail else 'soffice 未生成文件')
+            print('[export] soffice 失败：', detail[-300:]); return None, '转换失败，请稍后重试'
         with open(pdf_path, 'rb') as f:
             return f.read(), None
     finally:
@@ -484,7 +516,7 @@ def _markdown_to_html(content, pandoc, tmpdir):
     """文章 Markdown → HTML 片段（分栏左栏用）。返回 (html, 错误)。"""
     md_path = os.path.join(tmpdir, 'article.md')
     with open(md_path, 'w', encoding='utf-8') as f:
-        f.write(content)
+        f.write(_prepare_export_markdown(content))
     try:
         p = subprocess.run(
             [pandoc, '-f', 'markdown', '-t', 'html5', md_path],
@@ -493,7 +525,7 @@ def _markdown_to_html(content, pandoc, tmpdir):
         return None, '转换超时，请稍后重试'
     if p.returncode != 0:
         detail = (p.stderr or p.stdout or '').strip()
-        return None, '转换失败：' + (detail[-300:] if detail else 'pandoc 未生成文件')
+        print('[export] pandoc 失败：', detail[-300:]); return None, '转换失败，请稍后重试'
     return p.stdout, None
 
 
@@ -574,7 +606,7 @@ def _convert_html(html_text, assets, fmt, landscape=False):
             return None, '转换超时，请稍后重试'
         if p.returncode != 0 or not os.path.isfile(docx_path):
             detail = (p.stderr or p.stdout or '').strip()
-            return None, '转换失败：' + (detail[-300:] if detail else 'pandoc 未生成文件')
+            print('[export] pandoc 失败：', detail[-300:]); return None, '转换失败，请稍后重试'
         if fmt == 'docx':
             with open(docx_path, 'rb') as f:
                 return f.read(), None
@@ -593,7 +625,7 @@ def _convert_html(html_text, assets, fmt, landscape=False):
         pdf_path = os.path.join(tmpdir, 'note.pdf')
         if p.returncode != 0 or not os.path.isfile(pdf_path):
             detail = (p.stderr or p.stdout or '').strip()
-            return None, '转换失败：' + (detail[-300:] if detail else 'soffice 未生成文件')
+            print('[export] soffice 失败：', detail[-300:]); return None, '转换失败，请稍后重试'
         with open(pdf_path, 'rb') as f:
             return f.read(), None
     finally:

@@ -568,6 +568,8 @@ def create_doc(user=None):
         preview_only = 0
         if request.is_json:
             downloadable = 1 if request.json.get('downloadable', 1) else 0
+        elif request.form.get('downloadable') is not None:
+            downloadable = 0 if str(request.form.get('downloadable')).strip() in ('0', 'false', '') else 1
             # 付费文档已下线（2026-12-12）：price/preview_only 恒 0，
             # 客户端传了也忽略；列保留供 resources 同步，不再有收费门禁。
         fmt = 'md'
@@ -583,6 +585,8 @@ def create_doc(user=None):
                 file.stream.seek(0)
             except Exception:
                 fsize = 0
+            if fsize == 0:
+                return jsonify({'error': '文件为空，换一个试试'}), 400
             if fsize > 5 * 1024 * 1024:
                 return jsonify({'error': '文件不能超过 5MB'}), 400
             os.makedirs(UPLOAD_FOLDER, exist_ok=True)
@@ -605,7 +609,7 @@ def create_doc(user=None):
                         os.remove(tmp_path)
                     except Exception:
                         pass
-                    return jsonify({'error': '不支持的文件类型'}), 400
+                    return jsonify({'error': '不支持的文件类型：附件仅支持 pdf / Word / Excel / PPT / zip / 图片 / 音视频 / csv / txt'}), 400
                 # 配额接线：先按内容哈希查去重；全新内容才做上传前配额检查
                 # （去重命中时不产生新字节，不计费、也不拦截）。
                 digest = sha256_file(tmp_path)
@@ -672,9 +676,10 @@ def create_doc(user=None):
             audit_status = 'approved' if ai is not None else 'pending'
         # 新建时可直接放进文件夹（可选；不传则在根目录）
         folder_id = None
-        if request.is_json and request.json.get('folder_id') is not None:
+        _fid = request.json.get('folder_id') if request.is_json else request.form.get('folder_id')
+        if _fid is not None and str(_fid).strip() != '':
             try:
-                folder_id = int(request.json.get('folder_id'))
+                folder_id = int(_fid)
             except (TypeError, ValueError):
                 return jsonify({'error': 'folder_id 非法'}), 400
         conn = get_conn()

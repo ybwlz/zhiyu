@@ -27,6 +27,7 @@ import AppIcon from '@/design/AppIcon.vue'
 import toast from '@/utils/toast.js'
 import { canPaperNote, canPipeline, aiTaskTitle, registerAiTask } from '@/utils/webPipeline.js'
 import { attachmentInfo, fmtFileSize } from '@/utils/attachmentPreview.js'
+import { exportFilename } from '@/utils/webExportSeries.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -990,17 +991,19 @@ const share = async () => {
   } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
 }
 const download = async () => {
+  if (!requireLogin()) return
   try {
     const res = await api.post(`/notes/${docId.value}/download`)
+    if (!(res.data.content || '').trim()) { toast.error('笔记正文为空，没什么可下载的'); return }
     const blob = new Blob([res.data.content], { type: 'text/markdown;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = (res.data.title || 'note') + '.md'
-    a.click()
-    URL.revokeObjectURL(a.href)
+    a.download = exportFilename(res.data.title || doc.value?.title, 'md')
+    document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000)
     doc.value.downloads_count += 1
     toast.success('下载成功')
-  } catch (e) { toast.error('下载失败') }
+  } catch (e) { toast.error(e.response?.data?.error || '下载失败，稍后再试') }
 }
 const replyTarget = ref(null)
 const inputRef = ref(null)

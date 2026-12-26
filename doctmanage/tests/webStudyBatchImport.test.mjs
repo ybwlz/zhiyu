@@ -56,6 +56,6 @@ test('批量页：搜索/全选看到的/清空/没勾禁用明说/进度第几�
 
 test('导入页：格式与大小上限明说、失败留页只重试没成的、成功去处明说', () => {
   const p = read('src/views/StudyImport.vue')
-  for (const s of ['20MB', '50MB', '只重试没成的', '去书房', '继续编辑'])
+  for (const s of ['20MB', '2MB', '5MB', '只重试没成的', '去书房', '继续编辑'])
     assert.ok(p.includes(s), '导入页缺：' + s)
 })

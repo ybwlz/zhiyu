@@ -65,13 +65,42 @@ def _extract_markitdown(path):
 
 
 def _extract_docx_fallback(path):
-    """python-docx 兜底：段落 + 表格（表格按行拼成 | 分隔的文本行）。"""
+    """python-docx 兜底：按文档顺序保留标题层级/列表/表格结构。
+    （markitdown 未装 docx 附件依赖时实际走这里，结构不能全丢。）"""
     import docx
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
     d = docx.Document(path)
-    parts = [p.text for p in d.paragraphs if p.text.strip()]
-    for t in d.tables:
-        for row in t.rows:
-            parts.append(' | '.join(c.text.strip() for c in row.cells if c.text.strip()))
+    parts = []
+    for child in d.element.body.iterchildren():
+        if child.tag.endswith('}p'):
+            para = Paragraph(child, d)
+            text = para.text.strip()
+            if not text:
+                continue
+            style = (para.style.name or '') if para.style else ''
+            m = re.match(r'(?:Heading|标题)\s*([1-6])', style)
+            if m:
+                parts.append('#' * int(m.group(1)) + ' ' + text)
+            elif 'List' in style or '列表' in style:
+                parts.append('- ' + text)
+            else:
+                parts.append(text)
+        elif child.tag.endswith('}tbl'):
+            table = Table(child, d)
+            rows = []
+            for row in table.rows:
+                cells = [c.text.strip().replace('|', '\\|').replace('\n', ' ')
+                         for c in row.cells]
+                if any(cells):
+                    rows.append(cells)
+            if rows:
+                width = max(len(r) for r in rows)
+                rows = [r + [''] * (width - len(r)) for r in rows]
+                parts.append('\n'.join(
+                    ['| ' + ' | '.join(rows[0]) + ' |',
+                     '| ' + ' | '.join(['---'] * width) + ' |'] +
+                    ['| ' + ' | '.join(r) + ' |' for r in rows[1:]]))
     return '\n\n'.join(parts)
 
 
@@ -136,6 +165,16 @@ _ERR_EMPTY = '这个文件里没读到文字内容，换一个试试'
 _ERR_SCANNED_PDF = '这份 PDF 没有文字层，像是扫描件，可以用拍照扫描'
 
 
+
+# 导入文本里的相对路径图片（a.png、images/x.jpg）在笔记里是死链：
+# 换成占位说明，明说图片没跟进来，不留点不开的假图。
+_REL_IMG_RE = re.compile(r'!\[([^\]]*)\]\((?!https?://|data:|/uploads/)([^)\s]+)\)')
+
+def _strip_relative_images(md):
+    return _REL_IMG_RE.sub(
+        lambda m: '> ［图片「%s」未跟随导入，原文件已存为附件］' % (m.group(1) or m.group(2)),
+        md or '')
+
 def _extract(path, ext):
     """按扩展名分流提取；返回 (markdown, error_msg)，error_msg 非空表示明确失败。"""
     try:
@@ -144,7 +183,7 @@ def _extract(path, ext):
                 md = _clean_md(f.read())
             if not md:
                 return '', _ERR_EMPTY
-            return md, None
+            return _strip_relative_images(md), None
         if ext == 'pdf':
             md = _clean_md(_extract_pdf(path))
             if md:
@@ -177,7 +216,7 @@ def _extract(path, ext):
                     fallback_failed = True
         if not md:
             return '', _ERR_DAMAGED if fallback_failed else _ERR_EMPTY
-        return md, None
+        return _strip_relative_images(md), None
     except Exception as e:
         print('[import] 提取异常：', e)
         return '', _ERR_DAMAGED
