@@ -208,6 +208,71 @@ class AiPipelineTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_topic_to_questions_pending_confirm(self):
+        # 按主题出题（无 resource_id/draft_id，payload 带 topic）：
+        # 结果形状与笔记出题一致，source 标 topic、每题来源全 null，
+        # 模型硬凑的 source_quote 剥掉。
+        captured = {}
+
+        def fake_ai(system, user_msg, **kw):
+            captured['system'] = system
+            captured['user'] = user_msg
+            return QUESTIONS_JSON, ''
+
+        body = {'target': 'questions', 'topic': '二次函数顶点式',
+                'count': 3, 'qtypes': ['single'], 'difficulty': 2}
+        with mock.patch.object(ai_task_routes, '_call_deepseek_text',
+                               fake_ai):
+            r = self._create(body)
+            self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+            task_id = r.get_json()['data']['task_id']
+            r2 = self._create(body)
+            self.assertEqual(r2.get_json()['data']['task_id'], task_id)
+            done = self._wait_done(task_id)
+        self.assertEqual(done['status'], 'done', done)
+        result = done['result']
+        self.assertEqual(result['target'], 'questions')
+        self.assertEqual(result['source']['type'], 'topic')
+        self.assertEqual(result['source']['topic'], '二次函数顶点式')
+        self.assertEqual(len(result['items']), 1)
+        it = result['items'][0]
+        self.assertIsNone(it['source_type'])
+        self.assertIsNone(it['source_id'])
+        self.assertIsNone(it['source_quote'])
+        self.assertEqual(it['knowledge_tag'], '极限定义')
+        self.assertIn('二次函数顶点式', captured['user'])
+        # 待确认不自动入库
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) AS n FROM questions "
+                            "WHERE owner_id=%s", (self.seed['uid'],))
+                self.assertEqual(cur.fetchone()['n'], 0)
+                cur.execute("DELETE FROM ai_artifacts WHERE resource_id=0 "
+                            "AND payload LIKE %s", ('%二次函数顶点式%',))
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_topic_bad_params(self):
+        for body in (
+                {'target': 'questions', 'topic': '极限',
+                 'resource_id': self.seed['note']},
+                {'target': 'questions', 'topic': '极限',
+                 'draft_id': self.seed['draft']},
+                {'target': 'questions', 'topic': '  '},
+                {'target': 'questions', 'topic': '题' * 201},
+                {'target': 'questions', 'topic': 123},
+                {'target': 'questions', 'topic': '极限', 'difficulty': 9},
+                {'target': 'questions', 'topic': '极限',
+                 'qtypes': ['essay']},
+                {'target': 'flashcards', 'topic': '极限'},
+        ):
+            r = self._create(body)
+            self.assertEqual(r.status_code, 400,
+                             (body, r.get_data(as_text=True)))
+            self.assertTrue(r.get_json()['error']['message'], body)
+
     def test_ai_failure_failed_explicitly(self):
         with mock.patch.object(ai_task_routes, '_call_deepseek_text',
                                return_value=('', 'AI 服务错误: 500')):

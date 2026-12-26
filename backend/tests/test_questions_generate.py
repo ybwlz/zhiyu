@@ -243,6 +243,90 @@ class QuestionsGenerateTest(unittest.TestCase):
         self.assertEqual(r.status_code, 502)
         self.assertEqual(r.get_json()['error']['code'], 'ai_error')
 
+    # ── 按主题出题（不依赖笔记，2026-12-27 yao 真机反馈）──
+    def test_generate_by_topic_ok(self):
+        # 模型硬凑的 source_quote 必须被剥成 null：没有原文就不许编
+        quoted = dict(GOOD_SINGLE, source_quote='某篇不存在的原文句子',
+                      knowledge_tag='光合作用场所')
+        captured = {}
+
+        def fake_ai(system, user_msg, **kw):
+            captured['system'] = system
+            captured['user'] = user_msg
+            captured['kw'] = kw
+            return json.dumps([quoted], ensure_ascii=False), ''
+
+        with mock.patch.object(ai_routes, '_call_deepseek_text', fake_ai):
+            r = self._gen(self.tok_a, {'topic': '光合作用', 'count': 1,
+                                       'qtypes': ['single'],
+                                       'difficulty': 4})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        items = r.get_json()['data']['items']
+        self.assertEqual(len(items), 1)
+        it = items[0]
+        self.assertIsNone(it['source_type'])
+        self.assertIsNone(it['source_id'])
+        self.assertIsNone(it['source_quote'])
+        self.assertEqual(it['knowledge_tag'], '光合作用场所')
+        # 用户选了难度 4，草稿难度就按 4（模型回的 2 不算）
+        self.assertEqual(it['difficulty'], 4)
+        self.assertIn('光合作用', captured['user'])
+        self.assertIn('4', captured['user'])
+        self.assertIn('source_quote', captured['system'])
+        self.assertIn('null', captured['system'])
+        self.assertEqual(captured['kw'].get('user_id'), self.uid_a)
+        # 草稿不入库
+        r = self.client.get('/api/questions', headers=self._h(self.tok_a))
+        self.assertEqual(r.get_json()['data']['total'], 0)
+
+    def test_generate_by_topic_tag_fallback(self):
+        # 模型没给知识点、主题本身是短标签时，用主题兜底不留空
+        payload = json.dumps([GOOD_SINGLE], ensure_ascii=False)
+        with self._mock_ai(payload):
+            r = self._gen(self.tok_a, {'topic': '二次函数', 'count': 1,
+                                       'qtypes': ['single']})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        it = r.get_json()['data']['items'][0]
+        self.assertEqual(it['knowledge_tag'], '二次函数')
+        self.assertIsNone(it['source_type'])
+        self.assertIsNone(it['source_quote'])
+
+    def test_generate_topic_validation(self):
+        note_id = self._mk_note(self.tok_a)
+        bad_bodies = [
+            {'count': 1, 'qtypes': ['single']},                     # 都不给
+            {'note_id': note_id, 'topic': '光合作用', 'count': 1,
+             'qtypes': ['single']},                                 # 同时给
+            {'topic': '', 'count': 1, 'qtypes': ['single']},
+            {'topic': '   ', 'count': 1, 'qtypes': ['single']},
+            {'topic': 123, 'count': 1, 'qtypes': ['single']},
+            {'topic': '题' * 201, 'count': 1, 'qtypes': ['single']},
+            {'topic': '光合作用', 'count': 'x', 'qtypes': ['single']},
+            {'topic': '光合作用', 'count': 1, 'qtypes': ['essay']},
+            {'topic': '光合作用', 'count': 1, 'qtypes': ['single'],
+             'difficulty': 0},
+            {'topic': '光合作用', 'count': 1, 'qtypes': ['single'],
+             'difficulty': 6},
+            {'topic': '光合作用', 'count': 1, 'qtypes': ['single'],
+             'difficulty': '3'},
+            {'topic': '光合作用', 'count': 1, 'qtypes': ['single'],
+             'difficulty': True},
+        ]
+        for body in bad_bodies:
+            with self._mock_ai('[]'):
+                r = self._gen(self.tok_a, body)
+            self.assertEqual(r.status_code, 400, (body, r.get_data(as_text=True)))
+            self.assertEqual(r.get_json()['error']['code'],
+                             'validation_error', body)
+            self.assertTrue(r.get_json()['error']['message'], body)
+
+    def test_generate_by_topic_ai_failure(self):
+        with self._mock_ai('', 'AI 服务未配置'):
+            r = self._gen(self.tok_a, {'topic': '光合作用', 'count': 1,
+                                       'qtypes': ['single']})
+        self.assertEqual(r.status_code, 502)
+        self.assertEqual(r.get_json()['error']['code'], 'ai_error')
+
     # ── 入参校验 ──────────────────────────────────────────
     def test_bad_params(self):
         note_id = self._mk_note(self.tok_a)

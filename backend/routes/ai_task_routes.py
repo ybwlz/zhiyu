@@ -18,10 +18,12 @@ POST /api/ai/tasks 建任务（pending），进程内守护线程轮询执行：
   （ai_score/ai_comment/correct），掌握度按题库既有口径回写（步长 0.34，
   ≥60 分算答对），任务标 done 并回填 result_ref='attempt:<id>'；
   判题结果不进 ai_artifacts（其 kind 是 ENUM，无 'grade'）；
-- kind='pipeline'（AI 流水线第二片，2026-12-12）：input_ref 是
-  {target:'questions'|'flashcards', draft_id XOR resource_id, count}，
-  用户在整理完成/笔记页明确点才建；从自己的草稿（别人的 404）或
-  可见笔记（别人私密 403）生成待确认题目/闪卡草稿，产物落
+- kind='pipeline'（AI 流水线第二片，2026-12-12；2026-12-27 补
+  按主题出题）：input_ref 是 {target:'questions'|'flashcards',
+  draft_id XOR resource_id XOR topic, count, qtypes?, difficulty?}
+  （topic 只限 questions），用户明确点才建；从自己的草稿（别人的
+  404）、可见笔记（别人私密 403）或主题文字生成待确认题目/闪卡
+  草稿，产物落
   ai_artifacts（kind quiz/flashcards，payload 带 source 回溯+items），
   不自动进题库/牌组，确认入库走既有逐条 POST；失败 failed 明说；
 - 其余 kind：照样建任务，执行器标 failed + error='unsupported_kind'；
@@ -47,9 +49,9 @@ from utils import can_view_doc
 from config import DEEPSEEK_RESPONSES_MODEL
 from routes.ai_routes import _call_deepseek_text
 from routes.question_routes import (
-    MASTERY_STEP, _GEN_SYSTEM, _check_objective, _clean_explanation,
-    _draft_question, _fetch_note_for_generate, _next_due,
-    _parse_generated_items, _question_quality_ok, _validate_payload,
+    MASTERY_STEP, _clean_topic, _fetch_note_for_generate,
+    _generate_drafts_from_source, _next_due, _parse_generated_items,
+    _parse_generate_options,
 )
 from routes.flashcard_routes import (
     BACK_MAX, FRONT_MAX, _GEN_CARDS_SYSTEM, _clean_text, _draft_card,
@@ -273,11 +275,14 @@ def _pipeline_int(data, key):
 
 
 def _create_pipeline_task(user, data):
-    """建流水线第二片任务：target + 草稿/笔记二选一来源。
+    """建流水线第二片任务：target + 来源三选一。
 
-    草稿只认本人（别人的按不存在 404，防枚举）；笔记走出题同款
-    可见性（不存在 404、别人私密 403，不漏内容）。未完的同参数
-    任务直接返回（幂等，不重复烧模型）。"""
+    来源：自己的草稿 draft_id（别人的按不存在 404，防枚举）、
+    可见笔记 resource_id（不存在 404、别人私密 403，不漏内容）、
+    或按主题出题 topic（只限 target='questions'，无 resource_id，
+    2026-12-27 与同步 /api/questions/generate 同契约）。
+    count/qtypes/difficulty 校验与同步接口共用一份。
+    未完的同参数任务直接返回（幂等，不重复烧模型）。"""
     target = str(data.get('target') or '').strip()
     if target not in PIPELINE_TARGETS:
         return _err('validation_error',
@@ -286,13 +291,23 @@ def _create_pipeline_task(user, data):
     resource_id, ok_r = _pipeline_int(data, 'resource_id')
     if not ok_d or not ok_r:
         return _err('validation_error', 'draft_id/resource_id 必须是整数', 400)
-    if (draft_id is None) == (resource_id is None):
+    topic = None
+    if data.get('topic') is not None:
+        topic, topic_err = _clean_topic(data.get('topic'))
+        if topic_err:
+            return _err('validation_error', topic_err, 400)
+    sources = [x is not None for x in (draft_id, resource_id, topic)]
+    if sum(sources) != 1:
         return _err('validation_error',
-                    'draft_id 与 resource_id 只能给一个', 400)
-    count = data.get('count', 5 if target == 'questions' else 10)
-    if not isinstance(count, int) or isinstance(count, bool):
-        return _err('validation_error', 'count 必须是整数', 400)
-    count = min(PIPELINE_MAX_COUNT, max(1, count))
+                    '草稿、笔记、主题只能选一个：选一篇笔记，'
+                    '或者写一个主题', 400)
+    if topic is not None and target != 'questions':
+        return _err('validation_error',
+                    '按主题只能出题，闪卡请选一篇笔记或草稿', 400)
+    count, qtypes, difficulty, err = _parse_generate_options(
+        data, default_count=5 if target == 'questions' else 10)
+    if err:
+        return err
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -302,16 +317,22 @@ def _create_pipeline_task(user, data):
                             (draft_id, user['id']))
                 if not cur.fetchone():
                     return _err('not_found', '草稿不存在', 404)
-            else:
+            elif resource_id is not None:
                 _note, nerr = _fetch_note_for_generate(cur, resource_id, user)
                 if nerr:
                     return nerr
             ref = {'target': target, 'count': count}
             if draft_id is not None:
                 ref['draft_id'] = draft_id
-            else:
+            elif resource_id is not None:
                 ref['resource_id'] = resource_id
-            input_ref = json.dumps(ref, sort_keys=True)
+            else:
+                ref['topic'] = topic
+            if target == 'questions':
+                ref['qtypes'] = qtypes
+                if difficulty is not None:
+                    ref['difficulty'] = difficulty
+            input_ref = json.dumps(ref, sort_keys=True, ensure_ascii=False)
             cur.execute("""SELECT id, status FROM ai_tasks
                            WHERE user_id=%s AND kind='pipeline'
                            AND input_ref=%s
@@ -680,11 +701,13 @@ def _run_paper_note(task):
 
 
 def _run_pipeline(task):
-    """执行 pipeline：读来源正文 → 模型生成 → 待确认草稿落产物。
+    """执行 pipeline：读来源正文（或按主题）→ 模型生成 → 待确认草稿落产物。
 
     来源在执行时再核一遍归属/可见性（建任务后转私密/删草稿不漏）；
-    题目/闪卡校验与同步 generate 接口同口径，坏的丢弃、一个有效
-    都没有就 failed 明说，不建空产物、不自动入库。"""
+    题目生成与同步 generate 接口共用 _generate_drafts_from_source，
+    坏的丢弃、一个有效都没有就 failed 明说，不建空产物、不自动入库。
+    按主题出题没有来源行：source 标 topic、每题来源全 null，
+    产物 resource_id 落 0（该列 NOT NULL，0 不是任何真资源）。"""
     try:
         ref = json.loads(task.get('input_ref') or '')
     except Exception:
@@ -692,83 +715,83 @@ def _run_pipeline(task):
     target = ref.get('target')
     draft_id = ref.get('draft_id')
     resource_id = ref.get('resource_id')
+    topic = ref.get('topic')
     count = ref.get('count') or (5 if target == 'questions' else 10)
-    if target not in PIPELINE_TARGETS or (draft_id is None) == (resource_id is None):
+    sources = [x is not None for x in (draft_id, resource_id, topic)]
+    if target not in PIPELINE_TARGETS or sum(sources) != 1:
         _fail_task(task['id'], 'bad_input_ref')
         return
+    if topic is not None:
+        topic, topic_err = _clean_topic(topic)
+        if topic_err or target != 'questions':
+            _fail_task(task['id'], 'bad_input_ref')
+            return
     user = {'id': task['user_id']}
-    conn = get_conn()
-    try:
-        with conn.cursor() as cur:
-            if draft_id is not None:
-                cur.execute("SELECT id, title, content FROM note_drafts "
-                            "WHERE id=%s AND user_id=%s",
-                            (draft_id, task['user_id']))
-                src = cur.fetchone()
-                source = {'type': 'draft', 'id': draft_id,
-                          'title': (src or {}).get('title') or ''}
-            else:
-                src, nerr = _fetch_note_for_generate(cur, resource_id, user)
-                if nerr:
-                    src = None
-                source = {'type': 'note', 'id': resource_id,
-                          'title': (src or {}).get('title') or ''}
-    finally:
-        conn.close()
-    if not src:
-        _fail_task(task['id'], 'resource_not_found')
-        return
-    content = (src.get('content') or '').strip()
-    if not content:
-        _fail_task(task['id'], 'empty_pipeline_content')
-        return
-    title = source['title']
-    if target == 'questions':
-        qtypes = ['single', 'blank']
-        user_msg = ("笔记标题：%s\n请出 %d 道题，题型只能从 %s 里选。\n"
-                    "笔记内容：\n%s"
-                    % (title, count, json.dumps(qtypes),
-                       content[:PIPELINE_CONTENT_LIMIT]))
-        text, err = _call_deepseek_text(_GEN_SYSTEM, user_msg,
-                                        temperature=0.5,
-                                        user_id=task.get('user_id'))
+    src = None
+    if topic is not None:
+        source = {'type': 'topic', 'id': None, 'title': topic,
+                  'topic': topic}
     else:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                if draft_id is not None:
+                    cur.execute("SELECT id, title, content FROM note_drafts "
+                                "WHERE id=%s AND user_id=%s",
+                                (draft_id, task['user_id']))
+                    src = cur.fetchone()
+                    source = {'type': 'draft', 'id': draft_id,
+                              'title': (src or {}).get('title') or ''}
+                else:
+                    src, nerr = _fetch_note_for_generate(cur, resource_id, user)
+                    if nerr:
+                        src = None
+                    source = {'type': 'note', 'id': resource_id,
+                              'title': (src or {}).get('title') or ''}
+        finally:
+            conn.close()
+        if not src:
+            _fail_task(task['id'], 'resource_not_found')
+            return
+        if not (src.get('content') or '').strip():
+            _fail_task(task['id'], 'empty_pipeline_content')
+            return
+    if target == 'questions':
+        _count, qtypes, difficulty, err = _parse_generate_options(
+            {'count': count, 'qtypes': ref.get('qtypes'),
+             'difficulty': ref.get('difficulty')}, default_count=5)
+        if err:
+            _fail_task(task['id'], 'bad_input_ref')
+            return
+        note = None
+        note_id = None
+        if topic is None:
+            # 草稿来源没有正式笔记 id：source_id 留空，来源靠 payload
+            # 的 source + 每题 source_quote 回溯，不冒充某篇笔记。
+            note = src
+            note_id = resource_id if source['type'] == 'note' else None
+        items, ai_err = _generate_drafts_from_source(
+            _call_deepseek_text, task['user_id'], count, qtypes,
+            difficulty=difficulty, note=note, note_id=note_id,
+            topic=topic)
+        if ai_err:
+            _fail_task(task['id'], ai_err)
+            return
+        if topic is None and source['type'] != 'note':
+            for item in items:
+                item['source_type'] = None
+    else:
+        title = source['title']
+        content = (src.get('content') or '').strip()
         user_msg = ("笔记标题：%s\n请抽 %d 张闪卡。\n笔记内容：\n%s"
                     % (title, count, content[:PIPELINE_CONTENT_LIMIT]))
         text, err = _call_deepseek_text(_GEN_CARDS_SYSTEM, user_msg,
                                         temperature=0.4,
                                         user_id=task.get('user_id'))
-    if err or not text:
-        _fail_task(task['id'], err or 'empty_result')
-        return
-    now = int(time.time())
-    items = []
-    if target == 'questions':
-        for raw in _parse_generated_items(text):
-            if not isinstance(raw, dict) or raw.get('qtype') not in qtypes:
-                continue
-            fields, verr = _validate_payload(raw, partial=False)
-            if verr or _check_objective(fields):
-                continue
-            if not _question_quality_ok(fields['qtype'], fields['stem'],
-                                         fields.get('options'),
-                                         fields.get('answer')):
-                continue
-            explanation = _clean_explanation(fields.get('explanation'))
-            if explanation is None:
-                continue
-            fields['explanation'] = explanation
-            # 草稿来源没有正式笔记 id：source_id 留空，来源靠 payload
-            # 的 source + 每题 source_quote 回溯，不冒充某篇笔记。
-            item = _draft_question(
-                fields, task['user_id'],
-                resource_id if source['type'] == 'note' else None, now)
-            if source['type'] != 'note':
-                item['source_type'] = None
-            items.append(item)
-            if len(items) >= count:
-                break
-    else:
+        if err or not text:
+            _fail_task(task['id'], err or 'empty_result')
+            return
+        items = []
         for raw in _parse_generated_items(text):
             if not isinstance(raw, dict):
                 continue
@@ -793,12 +816,12 @@ def _run_pipeline(task):
         with conn.cursor() as cur:
             cur.execute("""INSERT INTO ai_artifacts (resource_id, kind, payload, source_version, stale, created_at)
                            VALUES (%s, %s, %s, 0, 0, NOW())""",
-                        (source['id'],
+                        (source['id'] if source['id'] is not None else 0,
                          'quiz' if target == 'questions' else 'flashcards',
                          json.dumps(payload, ensure_ascii=False)))
             artifact_id = cur.lastrowid
-            cur.execute("""UPDATE ai_tasks SET status='done', result_ref=%s, model=%s, finished_at=NOW()
-                           WHERE id=%s""",
+            cur.execute("""UPDATE ai_tasks SET status='done', result_ref=%s, model=%s,
+                           finished_at=NOW() WHERE id=%s""",
                         ('ai_artifacts:%d' % artifact_id,
                          DEEPSEEK_RESPONSES_MODEL, task['id']))
         conn.commit()

@@ -1153,7 +1153,7 @@ def docs_mastery_marks(doc_id):
     return _ok({'items': items})
 
 
-# ── AI 出题：从笔记生成题目草稿（不入库，确认后由客户端逐条 POST /api/questions）──
+# ── AI 出题：从笔记或按主题生成题目草稿（不入库，确认后由客户端逐条 POST /api/questions）──
 
 GENERATE_QTYPES = ('single', 'multiple', 'blank')
 GENERATE_MAX_COUNT = 20
@@ -1189,6 +1189,75 @@ _GEN_SYSTEM = (
 )
 
 
+GENERATE_TOPIC_MAX = 200
+
+# 按主题/自由输入出题（2026-12-27 yao 真机反馈：AI 出题不能只能
+# 根据笔记）。没有原文，source_quote 必须 null，不许编造引用；
+# 解析直接讲知识点，knowledge_tag 照常带短标签。
+_GEN_TOPIC_SYSTEM = (
+    '你是「知屿」题库的出题助手。根据用户给出的主题或知识点出题，'
+    '只输出一个 JSON 数组，不要输出任何其他文字，不要用 Markdown 代码块包裹。'
+    '数组每项是一道题，字段：'
+    '{"stem": "题干", "qtype": "single", '
+    '"options": [{"key": "A", "text": "选项一"}, {"key": "B", "text": "选项二"}, '
+    '{"key": "C", "text": "选项三"}, {"key": "D", "text": "选项四"}], '
+    '"answer": "A", "explanation": "解析", "difficulty": 3, '
+    '"source_quote": null, '
+    '"knowledge_tag": "这道题考的知识点"}。'
+    '规则：qtype 只能用用户指定的题型；single 的 answer 是单个选项 key；'
+    'multiple 的 answer 是至少两个 key 的数组；blank 的 options 为 null、'
+    'answer 是填空答案字符串；'
+    'blank 必须真挖空：stem 里必须有明确空位（用 ____ 表示），把答案词从'
+    '题干里挖掉，答案原文不得出现在 stem 中任何位置；不许把完整陈述句'
+    '标成填空题（陈述句加对/错是判断题，本系统没有判断题，不要出）；'
+    'single/multiple 的选项文字不得重复；'
+    '每道题必须带 explanation：直接讲这个知识点为什么是这个答案、'
+    '其他选项为什么错，不许提来源，不许出现「笔记里」「原文中」这类话；'
+    'source_quote 必须填 null：这次没有原文材料，不要编造任何引用；'
+    '每道题必须带 knowledge_tag：这道题考的知识点，写成 2-12 字的短标签'
+    '（如「细胞呼吸」「二次函数顶点」），不要写整句话；考同一知识点的题'
+    'knowledge_tag 必须一字不差用同一个标签，方便按知识点统计掌握度；'
+    '题目要紧扣用户给的主题，事实要准确，不要编造不存在的概念或数据；'
+    'difficulty 是 1-5 的整数。'
+)
+
+
+def _clean_topic(v):
+    """校验按主题出题的 topic，返回 (topic, 人话错误)；合法时错误为 None。"""
+    if not isinstance(v, str) or not v.strip():
+        return None, '写一个主题或知识点，比如「二次函数」'
+    topic = v.strip()
+    if len(topic) > GENERATE_TOPIC_MAX:
+        return None, ('主题太长了，写短一点（%d 字以内），'
+                      '比如一个知识点或一句话要求' % GENERATE_TOPIC_MAX)
+    return topic, None
+
+
+def _parse_generate_options(body, default_count=5):
+    """出题公共入参 count/qtypes/difficulty 校验（同步接口与任务
+    中心 pipeline 共用一份，别复制两套）。返回
+    (count, qtypes, difficulty, error_resp)，合法时 error_resp 为 None。"""
+    count = body.get('count', default_count)
+    if not isinstance(count, int) or isinstance(count, bool):
+        return None, None, None, _err('validation_error', 'count 必须是整数', 400)
+    count = min(GENERATE_MAX_COUNT, max(1, count))
+    qtypes = body.get('qtypes') or ['single', 'blank']
+    if (not isinstance(qtypes, list) or not qtypes
+            or any(t not in GENERATE_QTYPES for t in qtypes)):
+        return None, None, None, _err(
+            'validation_error',
+            'qtypes 只能是 single/multiple/blank 的非空数组', 400)
+    qtypes = list(dict.fromkeys(qtypes))
+    difficulty = body.get('difficulty')
+    if difficulty is not None and (
+            not isinstance(difficulty, int)
+            or isinstance(difficulty, bool)
+            or not 1 <= difficulty <= 5):
+        return None, None, None, _err(
+            'validation_error', '难度选 1 到 5 的整数，1 最简单、5 最难', 400)
+    return count, qtypes, difficulty, None
+
+
 def _fetch_note_for_generate(cur, note_id, user):
     """取一篇可用于出题的笔记行，返回 (row, error_resp)。
     不存在 404、存在但不可见 403（与 ai_task_routes 同口径）。"""
@@ -1222,8 +1291,9 @@ def _parse_generated_items(text):
     return data if isinstance(data, list) else []
 
 
-def _draft_question(fields, user_id, note_id, now):
-    """生成草稿的 Question 形状（id=0，不入库），字段与 _question_data 对齐。"""
+def _draft_question(fields, user_id, note_id, now, source_type='note'):
+    """生成草稿的 Question 形状（id=0，不入库），字段与 _question_data 对齐。
+    按主题出题没有来源：note_id=None、source_type=None。"""
     return {
         'id': 0,
         'owner_id': user_id,
@@ -1240,7 +1310,7 @@ def _draft_question(fields, user_id, note_id, now):
         # 掌握度地图里归「未分类」，不编造标签。
         'knowledge_tag': fields.get('knowledge_tag'),
         'difficulty': fields.get('difficulty', 3),
-        'source_type': 'note',
+        'source_type': source_type,
         'source_id': note_id,
         'source_anchor': None,
         'original_image': None,
@@ -1249,48 +1319,40 @@ def _draft_question(fields, user_id, note_id, now):
     }
 
 
-@bp.route('/api/questions/generate', methods=['POST'])
-def questions_generate():
-    """AI 从一篇笔记出题，返回题目草稿（不入库）。
-    每道草稿过 _validate_payload + _check_objective + 必须带解析，
-    不合格的直接丢弃；题数不足时如实返回已生成的，不编造补数。"""
-    user, err = _auth_user()
-    if err:
-        return err
-    body = request.get_json(silent=True) or {}
-    note_id = body.get('note_id')
-    if not isinstance(note_id, int) or isinstance(note_id, bool):
-        return _err('validation_error', 'note_id 必填且必须是整数', 400)
-    count = body.get('count', 5)
-    if not isinstance(count, int) or isinstance(count, bool):
-        return _err('validation_error', 'count 必须是整数', 400)
-    count = min(GENERATE_MAX_COUNT, max(1, count))
-    qtypes = body.get('qtypes') or ['single', 'blank']
-    if (not isinstance(qtypes, list) or not qtypes
-            or any(t not in GENERATE_QTYPES for t in qtypes)):
-        return _err('validation_error',
-                    'qtypes 只能是 single/multiple/blank 的非空数组', 400)
-    qtypes = list(dict.fromkeys(qtypes))
-    conn = get_conn()
-    try:
-        with conn.cursor() as cur:
-            note, err = _fetch_note_for_generate(cur, note_id, user)
-            if err:
-                return err
-    finally:
-        conn.close()
-    content = (note.get('content') or '').strip()
-    if not content:
-        return _err('validation_error', '笔记内容为空，无法出题', 400)
-    user_msg = (
-        f"笔记标题：{note.get('title') or ''}\n"
-        f"请出 {count} 道题，题型只能从 {json.dumps(qtypes)} 里选。\n"
-        f"笔记内容：\n{content[:GENERATE_CONTENT_LIMIT]}"
-    )
-    text, ai_err = _ai_routes._call_deepseek_text(
-        _GEN_SYSTEM, user_msg, temperature=0.5, user_id=user['id'])
+def _generate_drafts_from_source(call_fn, user_id, count, qtypes,
+                              difficulty=None, note=None, note_id=None,
+                              topic=None):
+    """调模型出题并过滤成草稿（同步接口与任务中心 pipeline 共用）。
+
+    note 模式传 note 行 + note_id；topic 模式传 topic 文字。
+    call_fn 由调用方传入（同步传 ai_routes 的、pipeline 传它自己
+    模块里的 _call_deepseek_text），两边都走同一凭据/额度口径。
+    返回 (items, ai_err)：AI 调用失败 items=[]、ai_err 是人话；
+    调用成功但有效题为 0 时 ai_err 为空，由调用方按各自口径报错。
+    每道草稿过 _validate_payload + _check_objective + 质量校验 +
+    必须带解析，不合格丢弃；题数不足如实返回，不编造补数。"""
+    difficulty_line = ''
+    if difficulty is not None:
+        difficulty_line = ('目标难度 %d（1 最简单、5 最难），'
+                           '每道题的 difficulty 填 %d。\n'
+                           % (difficulty, difficulty))
+    if topic is not None:
+        system = _GEN_TOPIC_SYSTEM
+        user_msg = ('主题/知识点：%s\n'
+                    '请出 %d 道题，题型只能从 %s 里选。\n%s'
+                    % (topic, count, json.dumps(qtypes), difficulty_line))
+    else:
+        system = _GEN_SYSTEM
+        content = (note.get('content') or '').strip()
+        user_msg = ('笔记标题：%s\n'
+                    '请出 %d 道题，题型只能从 %s 里选。\n%s'
+                    '笔记内容：\n%s'
+                    % (note.get('title') or '', count, json.dumps(qtypes),
+                       difficulty_line, content[:GENERATE_CONTENT_LIMIT]))
+    text, ai_err = call_fn(system, user_msg, temperature=0.5,
+                           user_id=user_id)
     if ai_err or not text:
-        return _err('ai_error', ai_err or 'AI 未返回内容', 502)
+        return [], ai_err or 'AI 未返回内容'
     now = int(time.time())
     items = []
     for raw in _parse_generated_items(text):
@@ -1307,9 +1369,76 @@ def questions_generate():
         if explanation is None:
             continue  # 草稿必须带解析；缺解析或剥完来源话术没内容的丢弃
         fields['explanation'] = explanation
-        items.append(_draft_question(fields, user['id'], note_id, now))
+        if difficulty is not None:
+            fields['difficulty'] = difficulty
+        if topic is not None:
+            # 没有原文：模型硬凑的引用一律剥掉，不冒充有依据
+            fields['source_quote'] = None
+            if not fields.get('knowledge_tag'):
+                tag = ' '.join(topic.split())
+                if len(tag) <= 12:
+                    fields['knowledge_tag'] = tag
+            items.append(_draft_question(fields, user_id, None, now,
+                                         source_type=None))
+        else:
+            items.append(_draft_question(fields, user_id, note_id, now))
         if len(items) >= count:
             break
+    return items, ''
+
+
+@bp.route('/api/questions/generate', methods=['POST'])
+def questions_generate():
+    """AI 出题，返回题目草稿（不入库），二选一：
+    {note_id, count, qtypes} 从一篇笔记出题（原有）；
+    {topic, count, qtypes, difficulty?} 按主题/自由输入出题，
+    草稿 source_type/source_id/source_quote 全为 null。
+    difficulty 1-5 可选，两种模式都认。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _err('validation_error',
+                    '选一篇笔记，或者写一个主题，再出题', 400)
+    note_id = body.get('note_id')
+    has_note = note_id is not None
+    has_topic = body.get('topic') is not None
+    if has_note and has_topic:
+        return _err('validation_error',
+                    '笔记和主题只能选一个：要么按这篇笔记出题，'
+                    '要么按主题出题', 400)
+    if not has_note and not has_topic:
+        return _err('validation_error',
+                    '选一篇笔记，或者写一个主题，比如「二次函数」', 400)
+    topic = None
+    if has_topic:
+        topic, topic_err = _clean_topic(body.get('topic'))
+        if topic_err:
+            return _err('validation_error', topic_err, 400)
+    elif not isinstance(note_id, int) or isinstance(note_id, bool):
+        return _err('validation_error', 'note_id 必填且必须是整数', 400)
+    count, qtypes, difficulty, err = _parse_generate_options(body)
+    if err:
+        return err
+    note = None
+    if has_note:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                note, err = _fetch_note_for_generate(cur, note_id, user)
+                if err:
+                    return err
+        finally:
+            conn.close()
+        if not (note.get('content') or '').strip():
+            return _err('validation_error', '笔记内容为空，无法出题', 400)
+    items, ai_err = _generate_drafts_from_source(
+        _ai_routes._call_deepseek_text, user['id'], count, qtypes,
+        difficulty=difficulty, note=note,
+        note_id=note_id if has_note else None, topic=topic)
+    if ai_err:
+        return _err('ai_error', ai_err, 502)
     if not items:
         return _err('ai_error', 'AI 未生成有效题目，请重试', 502)
     return _ok({'items': items})
