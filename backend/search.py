@@ -264,7 +264,7 @@ def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_par
     return vis_sql + extra_sql + " AND " + " AND ".join(where_parts), vis_params + extra_params + where_params
 
 
-def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit, use_res=False, ink_uid=None):
+def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit, use_res=False, ink_uid=None, offset=0):
     """拼搜索 SQL（可单独测试）：返回 (sql, params, engine)。
     use_ft=True 时用布尔全文（bool_q 为 '+词1 +词2'）；否则 LIKE 兜底。
     use_res=True 时走 resources 切读过渡形态（resources r JOIN docs d ON d.id=r.id，
@@ -277,11 +277,11 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
         select_head = RES_DOC_SELECT + ", d.content AS content, d.extracted_md AS extracted_md, "
         base_from = (" FROM resources r JOIN docs d ON d.id=r.id"
                      " LEFT JOIN users u ON r.user_id=u.id WHERE r.deleted_at IS NULL AND d.trashed_at IS NULL")
-        order_tail = " ORDER BY _score DESC, r.updated_at DESC LIMIT %s"
+        order_tail = " ORDER BY _score DESC, r.updated_at DESC, r.id DESC LIMIT %s OFFSET %s"
     else:
         select_head = DOC_SELECT + ", d.content AS content, d.extracted_md AS extracted_md, "
         base_from = " FROM docs d LEFT JOIN users u ON d.user_id=u.id WHERE d.trashed_at IS NULL"
-        order_tail = " ORDER BY _score DESC, d.updated_at DESC LIMIT %s"
+        order_tail = " ORDER BY _score DESC, d.updated_at DESC, d.id DESC LIMIT %s OFFSET %s"
     ft_prefix = 'r' if use_res else 'd'
     where_sql, where_params = build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, ft_prefix=ft_prefix, ink_uid=ink_uid)
     ink_select, ink_select_params = '', []
@@ -301,7 +301,7 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
             score_params += ink_params
         score_sql += ") AS _score"
         sql = (select_head + ink_select + score_sql + base_from + where_sql + order_tail)
-        return sql, ink_select_params + score_params + where_params + [limit], 'fulltext'
+        return sql, ink_select_params + score_params + where_params + [limit, offset], 'fulltext'
     pats = ['%' + _escape_like(t) + '%' for t in terms]
     score_parts, score_params = [], []
     for p in pats:
@@ -319,10 +319,10 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
            + "(" + " + ".join(score_parts) + ") AS _score"
            + base_from + where_sql
            + order_tail)
-    return sql, ink_select_params + score_params + where_params + [limit], 'like'
+    return sql, ink_select_params + score_params + where_params + [limit, offset], 'like'
 
 
-def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter='', limit=DEFAULT_LIMIT):
+def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter='', limit=DEFAULT_LIMIT, offset=0):
     """统一搜索入口。返回 (rows, engine, terms, total)，engine 为 'fulltext' 或 'like'，
     total 为全部命中数（不受 limit 截断）。
     folder_filter：数字 id=该文件夹内，'root'=未分类，空=不过滤；
@@ -331,6 +331,7 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
     if not terms:
         return [], 'like', [], 0
     limit = max(1, min(MAX_LIMIT, int(limit or DEFAULT_LIMIT)))
+    offset = max(0, int(offset or 0))
     # 文件夹归属校验（与 list_docs 同款）
     folder_id, folder_root = None, False
     if folder_filter == 'root':
@@ -380,7 +381,7 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
         ink_uid = user['id'] if user and _has_ink_ocr(cur) else None
         sql, params, engine = build_sql(
             terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, limit,
-            use_res=use_res, ink_uid=ink_uid)
+            use_res=use_res, ink_uid=ink_uid, offset=offset)
         cur.execute(sql, params)
         rows = cur.fetchall()
         # 总数：同一份 WHERE，不带 ORDER/LIMIT

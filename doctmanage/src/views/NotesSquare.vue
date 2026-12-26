@@ -172,7 +172,7 @@
 
     <!-- ── 搜索结果：合集整本排在单篇前面（App 定案），点开进目录逐篇读 ── -->
     <div v-if="search && tab !== 'series'" class="search-bar">
-      <span>「{{ search }}」的搜索结果</span>
+      <span>「{{ search }}」的搜索结果<template v-if="searchTotal"> · 共 {{ searchTotal }} 篇笔记</template></span>
       <button type="button" class="search-clear" @click="clearSearch">清除搜索</button>
     </div>
     <section v-if="search && tab !== 'series' && (searchSeries.length || searchSeriesLoading || searchSeriesError)" class="search-series">
@@ -294,10 +294,20 @@
       </template>
     </div>
 
-    <div v-if="visibleCount < filteredNotes.length" ref="moreSentinel" class="more-sentinel" aria-hidden="true"></div>
+    <div v-if="!search && visibleCount < filteredNotes.length" ref="moreSentinel" class="more-sentinel" aria-hidden="true"></div>
     <template v-else-if="tab !== 'series' && feedItems.length">
-      <div v-if="tab === 'hot'" class="rankings-entry" @click="goRankings"><AppIcon name="flame" /> 查看完整榜单 ›</div>
-      <div class="feed-end">已经到底啦</div>
+      <div v-if="tab === 'hot' && !search" class="rankings-entry" @click="goRankings"><AppIcon name="flame" /> 查看完整榜单 ›</div>
+      <div v-if="search && searchMoreError" class="search-series-note search-more-note">
+        <span>{{ searchMoreError }}</span>
+        <button type="button" class="search-clear" @click="loadMoreSearchNotes">重试</button>
+      </div>
+      <div v-else-if="search && searchHasMore" class="search-series-more">
+        <button type="button" class="search-clear" :disabled="searchMoreLoading"
+          @click="loadMoreSearchNotes">
+          {{ searchMoreLoading ? '正在加载…' : searchMoreLabel(searchTotal, filteredNotes.length) }}
+        </button>
+      </div>
+      <div v-else class="feed-end">已经到底啦</div>
     </template>
       </main>
 
@@ -312,6 +322,7 @@ import toast from '@/utils/toast.js'
 import { cleanText, escapeHtml } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
 import { seriesMeta, matchSeries } from '@/utils/webSync2.js'
+import { mergeNotePage, searchMoreLabel } from '@/utils/searchPaging.js'
 
 export default {
   name: 'NotesSquareFeed',
@@ -354,6 +365,10 @@ export default {
       // 合集搜索分页：后端 /series?q= 有 total/has_more，一页 20 本
       searchSeriesPage: 1, searchSeriesHasMore: false, searchSeriesTotal: 0,
       searchSeriesMoreLoading: false, searchSeriesMoreError: '',
+      // 笔记搜索分页（后端 /api/search offset，一页 20 篇；超 50 篇也能翻到）
+      SEARCH_PAGE: 20,
+      searchTotal: 0, searchHasMore: false, searchNextOffset: 0,
+      searchMoreLoading: false, searchMoreError: '',
     }
   },
   computed: {
@@ -400,7 +415,8 @@ export default {
       }
       return list
     },
-    visibleNotes() { return this.filteredNotes.slice(0, this.visibleCount) },
+    // 搜索时已加载的整页都显示（分页在后端），信息流维持本地滑到底
+    visibleNotes() { return this.search ? this.filteredNotes : this.filteredNotes.slice(0, this.visibleCount) },
     // 热门搜索：科目 + 标题前 12 字
     hotSearches() {
       const set = new Set()
@@ -438,13 +454,35 @@ export default {
       const seq = (this._feedSeq = (this._feedSeq || 0) + 1)
       this.loading = true
       this.feedError = ''
+      if (this.search) {
+        // 换关键词/分类一律从第一页重来，旧分页状态清掉
+        this.searchTotal = 0
+        this.searchHasMore = false
+        this.searchNextOffset = 0
+        this.searchMoreLoading = false
+        this.searchMoreError = ''
+      }
       try {
-        const params = new URLSearchParams({ scope: 'public', t: Date.now() })
-        if (this.search) params.set('search', this.search)
-        if (this.typeFilter) params.set('type', this.typeFilter)
-        const res = await api.get('/docs?' + params.toString())
-        if (seq !== this._feedSeq) return // 旧请求后回来不许盖新结果
-        this.notes = res.data || []
+        let rows
+        if (this.search) {
+          // 笔记搜索走后端 /api/search（offset 分页 + total/has_more），
+          // 超过一页能加载更多，不再静默截在前 50 篇
+          const params = { q: this.search, scope: 'public', limit: this.SEARCH_PAGE, offset: 0 }
+          if (this.typeFilter) params.type = this.typeFilter
+          const res = await api.get('/search', { params })
+          if (seq !== this._feedSeq) return
+          rows = res.data?.results || []
+          this.searchTotal = res.data?.total ?? rows.length
+          this.searchHasMore = !!res.data?.has_more
+          this.searchNextOffset = this.SEARCH_PAGE
+        } else {
+          const params = new URLSearchParams({ scope: 'public', t: Date.now() })
+          if (this.typeFilter) params.set('type', this.typeFilter)
+          const res = await api.get('/docs?' + params.toString())
+          if (seq !== this._feedSeq) return // 旧请求后回来不许盖新结果
+          rows = res.data || []
+        }
+        this.notes = rows
         if (!this.typeFilter && !this.search) {
           this.allTypes = [...new Set(this.notes.map((n) => n.type).filter(Boolean))]
         }
@@ -464,6 +502,35 @@ export default {
       this.loading = false
       this.visibleCount = this.PAGE_STEP
       this.setupObserver()
+    },
+    searchMoreLabel,
+    // 加载更多笔记：接后端 offset 追加下一页；失败明说、保留已显示的、
+    // 可重试同一页；连点只发一次；换词后旧请求回来不许盖新结果
+    async loadMoreSearchNotes() {
+      if (this.searchMoreLoading || !this.searchHasMore || !this.search) return
+      const seq = this._feedSeq
+      const offset = this.searchNextOffset
+      this.searchMoreLoading = true
+      this.searchMoreError = ''
+      try {
+        const params = { q: this.search, scope: 'public', limit: this.SEARCH_PAGE, offset }
+        if (this.typeFilter) params.type = this.typeFilter
+        const res = await api.get('/search', { params })
+        if (seq !== this._feedSeq) return
+        const rows = res.data?.results || []
+        this.notes = mergeNotePage(this.notes, rows)
+        for (const n of rows) {
+          if (n.liked_by_me) this.liked[n.id] = true
+          if (n.faved_by_me) this.faved[n.id] = true
+        }
+        this.searchTotal = res.data?.total ?? this.searchTotal
+        this.searchHasMore = !!res.data?.has_more
+        this.searchNextOffset = offset + this.SEARCH_PAGE
+      } catch (e) {
+        if (seq !== this._feedSeq) return
+        this.searchMoreError = '更多笔记没加载出来，已显示的还在，可以重试'
+      }
+      if (seq === this._feedSeq) this.searchMoreLoading = false
     },
     loadMe() {
       try { this.me = JSON.parse(localStorage.getItem('kb_user') || 'null') } catch { this.me = null }
@@ -616,6 +683,11 @@ export default {
       this.searchSeriesHasMore = false
       this.searchSeriesTotal = 0
       this.searchSeriesMoreError = ''
+      this.searchTotal = 0
+      this.searchHasMore = false
+      this.searchNextOffset = 0
+      this.searchMoreLoading = false
+      this.searchMoreError = ''
       this.load()
     },
     openSearch() {
@@ -1248,7 +1320,7 @@ export default {
 }
 .row-preview.expanded { display: block; -webkit-line-clamp: unset; overflow: visible; }
 /* 搜索命中高亮：铜棕淡底，不用浏览器默认黄底 */
-.row-preview mark { background: color-mix(in srgb, var(--brand-1) 24%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+.row-preview :deep(mark) { background: color-mix(in srgb, var(--brand-1) 24%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .preview-more {
   border: none; background: none; color: var(--brand-1);
   font-size: 12.5px; cursor: pointer; padding: 0 0 10px; text-align: left;
@@ -1317,6 +1389,7 @@ export default {
   padding: 8px 0; font-size: var(--fs-sm); color: var(--text2);
 }
 .search-notes-head { margin-top: 18px; }
+.search-more-note { justify-content: center; }
 .empty-btn.ghost { background: var(--btn-bg); color: var(--text1); border: 1px solid var(--border); margin-left: 10px; }
 
 /* ── 手机端（≤767px，与 isPhone 断点一致） ── */

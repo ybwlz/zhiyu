@@ -86,10 +86,11 @@
       <section class="wb-section">
         <div class="section-head">
           <h3 class="section-title">{{ listTitle }}</h3>
-          <span class="section-num">{{ filteredNotes.length }} 篇</span>
+          <span class="section-num">{{ searchResults !== null ? '共 ' + searchTotal + ' 篇' : filteredNotes.length + ' 篇' }}</span>
           <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" placeholder="搜标题或内容…" @input="onSearchInput" /></label>
         </div>
         <div v-if="loading" class="list-empty">加载中…</div>
+        <div v-else-if="searchError && searchText.trim()" class="list-empty">{{ searchError }}<br /><button class="empty-act" type="button" @click="doSearch">重试</button> <button class="empty-act ghost" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
         <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记<br /><button class="empty-act" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
         <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，写下第一篇吧<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button> <button class="empty-act ghost" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')">导入成笔记</button></div>
         <div v-else-if="!filteredNotes.length" class="list-empty">这个文件夹还是空的<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button></div>
@@ -112,7 +113,9 @@
             </div>
           </div>
         </div>
-        <button v-if="filteredNotes.length > recentLimit" class="more-btn" type="button" @click="showAllRecent = !showAllRecent">{{ showAllRecent ? '收起' : '查看全部 ' + filteredNotes.length + ' 篇' }}</button>
+        <button v-if="searchResults === null && filteredNotes.length > recentLimit" class="more-btn" type="button" @click="showAllRecent = !showAllRecent">{{ showAllRecent ? '收起' : '查看全部 ' + filteredNotes.length + ' 篇' }}</button>
+        <div v-if="searchResults !== null && searchMoreError" class="list-empty">{{ searchMoreError }} <button class="empty-act" type="button" @click="loadMoreSearch">重试</button></div>
+        <button v-else-if="searchResults !== null && searchHasMore" class="more-btn" type="button" :disabled="searchMoreLoading" @click="loadMoreSearch">{{ searchMoreLoading ? '正在加载…' : '加载更多（共 ' + searchTotal + ' 篇，已显示 ' + searchResults.length + ' 篇）' }}</button>
       </section>
 
       <!-- 底部：收藏的句子 / 待复习 -->
@@ -249,6 +252,7 @@
 
 <script>
 import api from '@/utils/api.js'
+import { mergeNotePage } from '@/utils/searchPaging.js'
 import { toast } from '@/utils/toast.js'
 import { escapeHtml } from '@/utils/mdText.js'
 import BookCover from '@/components/BookCover.vue'
@@ -283,6 +287,9 @@ export default {
       searchText: '',  // 书房内搜索：标题/内容，跨文件夹
       searchResults: null, // 后端搜索结果（null=未搜索，用本地列表；数组=按相关度排好的结果）
       searching: false,
+      // 搜索分页（后端 /api/search offset，一页 20 篇；旧版静默截 50 篇）
+      searchTotal: 0, searchHasMore: false, searchNextOffset: 0,
+      searchMoreLoading: false, searchMoreError: '', searchError: '',
       _searchTimer: null,
       _searchSeq: 0,
       sideCollapsed: false,
@@ -380,6 +387,7 @@ export default {
       return list.slice(0, 2)
     },
     recentNotes() {
+      if (this.searchResults !== null) return this.filteredNotes
       return this.showAllRecent ? this.filteredNotes : this.filteredNotes.slice(0, this.recentLimit)
     },
     // 书架分组：把当前页的笔记按文件夹分架（树内顺序，未分类垫底）；
@@ -421,27 +429,63 @@ export default {
     onSearchInput() {
       if (this._searchTimer) { clearTimeout(this._searchTimer); this._searchTimer = null }
       const q = this.searchText.trim()
-      if (!q) { this.searchResults = null; this.searching = false; return }
+      if (!q) {
+        this.searchResults = null; this.searching = false
+        this.searchTotal = 0; this.searchHasMore = false; this.searchNextOffset = 0
+        this.searchMoreError = ''; this.searchError = ''
+        return
+      }
       this.searching = true
       this._searchTimer = setTimeout(() => this.doSearch(), 300)
+    },
+    searchParams(offset) {
+      const params = { q: this.searchText.trim(), scope: 'mine', limit: 20, offset }
+      if (this.activeFolder === 'root') params.folder_id = 'root'
+      else if (this.activeFolder !== 'all') params.folder_id = Number(String(this.activeFolder).slice(1))
+      return params
     },
     async doSearch() {
       const q = this.searchText.trim()
       if (!q) { this.searchResults = null; this.searching = false; return }
       const seq = ++this._searchSeq
-      const params = { q, scope: 'mine', limit: 50 }
-      if (this.activeFolder === 'root') params.folder_id = 'root'
-      else if (this.activeFolder !== 'all') params.folder_id = Number(String(this.activeFolder).slice(1))
+      // 换关键词/文件夹一律从第一页重来
+      this.searchTotal = 0; this.searchHasMore = false; this.searchNextOffset = 0
+      this.searchMoreLoading = false; this.searchMoreError = ''; this.searchError = ''
       try {
-        const res = await api.get('/search', { params })
+        const res = await api.get('/search', { params: this.searchParams(0) })
         if (seq !== this._searchSeq) return // 后来的请求已发出，丢弃过期结果
         this.searchResults = res.data?.results || []
+        this.searchTotal = res.data?.total ?? this.searchResults.length
+        this.searchHasMore = !!res.data?.has_more
+        this.searchNextOffset = 20
       } catch (e) {
         if (seq !== this._searchSeq) return
+        // 搜索没连上不装「没有找到」：明说并给重试
         this.searchResults = []
+        this.searchError = '搜索没连上，可能是网络不通，可以重试'
       } finally {
         if (seq === this._searchSeq) this.searching = false
       }
+    },
+    // 加载更多：接后端 offset 追加下一页，去重；失败留旧结果可重试同一页；防连点
+    async loadMoreSearch() {
+      if (this.searchMoreLoading || !this.searchHasMore || this.searchResults === null) return
+      const seq = this._searchSeq
+      const offset = this.searchNextOffset
+      this.searchMoreLoading = true
+      this.searchMoreError = ''
+      try {
+        const res = await api.get('/search', { params: this.searchParams(offset) })
+        if (seq !== this._searchSeq) return
+        this.searchResults = mergeNotePage(this.searchResults, res.data?.results || [])
+        this.searchTotal = res.data?.total ?? this.searchTotal
+        this.searchHasMore = !!res.data?.has_more
+        this.searchNextOffset = offset + 20
+      } catch (e) {
+        if (seq !== this._searchSeq) return
+        this.searchMoreError = '更多笔记没加载出来，已显示的还在，可以重试'
+      }
+      if (seq === this._searchSeq) this.searchMoreLoading = false
     },
     // 今天显示 HH:MM，否则 YYYY-MM-DD（数字时间戳也支持）
     fmtTime(ts) {

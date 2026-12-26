@@ -370,7 +370,29 @@ def list_docs():
                     # 未切：全文搜索 MATCH 在 docs.content 上，仍走 run_search（docs 读）。
                     # 全文检索（P2-24）：生产 MySQL 走 FULLTEXT+ngram，本地 MariaDB 走 LIKE 兜底；
                     # 相关度排序（标题加权）+ 命中摘要 + 上限 50 条，由 search.py 统一实现
-                    from search import run_search
+                    from search import run_search, MAX_LIMIT as SEARCH_MAX
+                    if paging and not tag_filter:
+                        # 真分页（2026-12-26）：旧写法先截 50 条再切页，
+                        # 超 50 的结果永远翻不到、总数也是假的。现在把
+                        # page/limit 换算成 offset 交给搜索层，总数只数
+                        # 当前用户可见的；一页最多 SEARCH_MAX 条，
+                        # 实际页长如实写进 X-Limit。
+                        eff_limit = min(limit, SEARCH_MAX)
+                        rows, _engine, _terms, _total = run_search(
+                            conn, search, scope=scope, user=user,
+                            type_filter=type_filter,
+                            folder_filter=folder_filter,
+                            limit=eff_limit, offset=(page - 1) * eff_limit)
+                        _attach_tags(cur, rows)
+                        for r in rows:
+                            sign_doc_row(r)
+                        resp = jsonify(rows)
+                        resp.headers['X-Total-Count'] = str(_total)
+                        resp.headers['X-Page'] = str(page)
+                        resp.headers['X-Limit'] = str(eff_limit)
+                        resp.headers['X-Has-More'] = \
+                            '1' if page * eff_limit < _total else '0'
+                        return resp
                     rows, _engine, _terms, _total = run_search(
                         conn, search, scope=scope, user=user,
                         type_filter=type_filter, folder_filter=folder_filter, limit=50)
@@ -383,6 +405,7 @@ def list_docs():
                     for r in rows:
                         sign_doc_row(r)
                     if paging:
+                        # 带标签时总数只能按筛完的算（维持旧口径）
                         total = len(rows)
                         rows = rows[(page - 1) * limit: page * limit]
                         resp = jsonify(rows)
