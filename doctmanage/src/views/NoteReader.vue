@@ -7,7 +7,7 @@ import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
 import { full as emoji } from 'markdown-it-emoji'
 import { mathInlinePlugin, ensureMathJax } from '@/utils/mathjax-render.js'
-import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc, commentDraftKey, serializeCommentDraft, parseCommentDraft } from '@/utils/webReader.js'
+import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc, commentDraftKey, serializeCommentDraft, parseCommentDraft, marginNotesFromRows } from '@/utils/webReader.js'
 import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import { isNearBottom } from '@/utils/webEditorForm.js'
 import alerts from 'markdown-it-github-alerts'
@@ -871,23 +871,39 @@ const onAiInsert = async (e) => {
 const onAiGotoCurrentEdit = () => {
   if (docId.value) router.push('/zhiyu/edit/' + docId.value + '?from=note')
 }
+const loadError = ref(false)
+const commentsError = ref(false)
+const loadComments = async () => {
+  try {
+    const cm = await api.get(`/notes/${docId.value}/comments`)
+    comments.value = cm.data
+    commentsError.value = false
+  } catch (e) { commentsError.value = true /* 留旧评论，界面明说可重试，不装没评论 */ }
+}
 const load = async () => {
   loading.value = true
+  loadError.value = false
   try {
     const res = await api.get('/docs/by-key/' + docKey.value)
     doc.value = res.data
-    const st = await api.get(`/notes/${docId.value}/interact`)
-    interact.value = st.data
-    if (isPublic.value) {
-      const cm = await api.get(`/notes/${docId.value}/comments`)
-      comments.value = cm.data
-    }
-    readStart.value = Date.now()
   } catch (e) {
     if (e.response?.status === 403 || e.response?.status === 404) notFound.value = true
+    else loadError.value = true
+  }
+  if (doc.value) {
+    try {
+      const st = await api.get(`/notes/${docId.value}/interact`)
+      interact.value = st.data
+    } catch (e) { /* 互动状态拿不到不拖垮正文，按钮点了会再报 */ }
+    if (isPublic.value) await loadComments()
+    readStart.value = Date.now()
   }
   loading.value = false
   await nextTick()
+  // 正文 DOM 这时才真正上屏（loading 期间 rendered 已算好、watch 已空跑），
+  // 批注必须在这里再绑一次并拉数据，否则批注框不展开、不填字
+  bindAnnotations(document.querySelector('.reader-card .markdown-body'), annMap.value, { editable: false })
+  loadAnnData()
   collectOutline()
   loadAuthor()
   loadRating()
@@ -965,33 +981,42 @@ const requireLogin = () => {
   }
   return true
 }
+const interactBusy = ref('')
 const toggleLike = async () => {
-  if (!requireLogin()) return
+  if (!requireLogin() || interactBusy.value) return
+  interactBusy.value = 'like'
   try {
     if (interact.value.liked) await api.delete(`/notes/${docId.value}/like`)
     else await api.post(`/notes/${docId.value}/like`)
     interact.value.liked = !interact.value.liked
-    doc.value.likes_count += interact.value.liked ? 1 : -1
+    doc.value.likes_count = Math.max(0, (doc.value.likes_count || 0) + (interact.value.liked ? 1 : -1))
   } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+  interactBusy.value = ''
 }
 const toggleFav = async () => {
-  if (!requireLogin()) return
+  if (!requireLogin() || interactBusy.value) return
+  interactBusy.value = 'fav'
   try {
     if (interact.value.favorited) await api.delete(`/notes/${docId.value}/favorite`)
     else await api.post(`/notes/${docId.value}/favorite`)
     interact.value.favorited = !interact.value.favorited
-    doc.value.favorites_count += interact.value.favorited ? 1 : -1
+    doc.value.favorites_count = Math.max(0, (doc.value.favorites_count || 0) + (interact.value.favorited ? 1 : -1))
   } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+  interactBusy.value = ''
 }
 const share = async () => {
-  if (!requireLogin()) return
+  if (!requireLogin() || interactBusy.value) return
+  if (interact.value.shared) { toast.info('已转发过'); return }
+  interactBusy.value = 'share'
   try {
-    if (!interact.value.shared) {
-      await api.post(`/notes/${docId.value}/share`)
-      interact.value.shared = true
-      toast.success('已转发到你的主页')
-    } else toast.info('已转发过')
-  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+    await api.post(`/notes/${docId.value}/share`)
+    interact.value.shared = true
+    toast.success('已转发到你的主页')
+  } catch (e) {
+    if (e.response?.data?.error === 'already_shared') { interact.value.shared = true; toast.info('已转发过') }
+    else toast.error(e.response?.data?.error || '操作失败')
+  }
+  interactBusy.value = ''
 }
 const download = async () => {
   if (!requireLogin()) return
@@ -1020,7 +1045,6 @@ const autoGrowComment = () => {
 const startReply = (c) => {
   if (!requireLogin()) return
   replyTarget.value = c
-  commentText.value = ''
   inputRef.value?.focus()
 }
 // 删除评论：自定义主题确认框（不用浏览器原生 confirm）
@@ -1067,6 +1091,7 @@ watch([commentText, commentAnchor], () => {
   cmtDraftTimer = setTimeout(persistCommentDraft, 400)
 })
 const sendComment = async () => {
+  if (busy.value) return
   if (!requireLogin()) return
   const content = commentText.value.trim()
   if (!content) return
@@ -1078,13 +1103,30 @@ const sendComment = async () => {
     replyTarget.value = null
     clearCommentDraft()
     nextTick(autoGrowComment)
-    doc.value.comments_count += 1
-    const cm = await api.get(`/notes/${docId.value}/comments`)
-    comments.value = cm.data
+    doc.value.comments_count = (doc.value.comments_count || 0) + 1
+    await loadComments()
     commentShow.value = Math.max(commentShow.value, comments.value.length)
     toast.success('评论成功')
   } catch (e) { toast.error(e.response?.data?.error || '评论失败') }
   busy.value = false
+}
+const commentLikeBusy = ref(0)
+const toggleCommentLike = async (c) => {
+  if (!requireLogin() || commentLikeBusy.value) return
+  commentLikeBusy.value = c.id
+  const was = !!c.liked_by_me
+  c.liked_by_me = !was
+  c.likes_count = Math.max(0, (c.likes_count || 0) + (was ? -1 : 1))
+  try {
+    const r = was
+      ? await api.delete(`/notes/${docId.value}/comments/${c.id}/like`)
+      : await api.post(`/notes/${docId.value}/comments/${c.id}/like`)
+    if (typeof r.data?.likes_count === 'number') c.likes_count = r.data.likes_count
+  } catch (e) {
+    if (e.response?.data?.error === 'already_liked') { c.liked_by_me = true }
+    else { c.liked_by_me = was; c.likes_count = Math.max(0, (c.likes_count || 0) + (was ? 1 : -1)); toast.error(e.response?.data?.error || '点赞失败') }
+  }
+  commentLikeBusy.value = 0
 }
 const goUser = (uid) => { if (uid) router.push('/zhiyu/user/' + uid) }
 const openNote = (n) => { const k = n?.public_id || n?.id; const f = route.query.from; if (k) router.push('/zhiyu/notes/' + k + (f ? '?from=' + f : '')) }
@@ -1173,18 +1215,42 @@ const onContentClick = (e) => {
 // 正文 / 评论里的图片加载失败时直接隐藏（上传文件缺失时也不留破图）
 const onContentImgError = (e) => {
   const t = e.target
-  if (t && t.tagName === 'IMG') t.style.display = 'none'
+  if (!t || t.tagName !== 'IMG' || t.dataset.imgRetryShown) return
+  t.dataset.imgRetryShown = '1'
+  const holder = document.createElement('button')
+  holder.type = 'button'
+  holder.className = 'img-retry'
+  holder.textContent = '图片加载失败，点击重试'
+  holder.onclick = () => {
+    const u = t.dataset.origSrc || t.src
+    t.dataset.imgRetryShown = ''
+    t.style.display = ''
+    holder.remove()
+    t.src = u + (u.includes('?') ? '&' : '?') + '_r=' + Date.now()
+  }
+  t.dataset.origSrc = t.src
+  t.style.display = 'none'
+  t.insertAdjacentElement('afterend', holder)
 }
-// 删除批注（作者）：从 content 移除对应容器并保存
-const onDelAnn = async (block, index) => {
+// 删除批注（作者）：先确认；先把正文存好再删批注记录，任一步失败都不丢数据
+const annDelOpen = ref(false)
+const annDelTarget = ref(null)
+const annDelBusy = ref(false)
+const onDelAnn = (block, index) => {
   if (!auth.isLogin || doc.value?.user_id !== auth.user?.id) { toast.warning('只能删除自己笔记的批注'); return }
+  annDelTarget.value = { block, index }
+  annDelOpen.value = true
+}
+const confirmDelAnn = async () => {
+  const target = annDelTarget.value
+  if (!target || annDelBusy.value) return
+  const { block, index } = target
   const id = block.getAttribute('data-ann-id') || ''
+  annDelBusy.value = true
   try {
     let newContent = doc.value.content || ''
     if (id) {
       newContent = newContent.replace(new RegExp(':::annotation\\s+' + id + '\\s*:::'), '').replace(/\n{3,}/g, '\n\n')
-      delete annMap.value[id]
-      try { await api.delete('/annotations/' + id) } catch (e) { /* 忽略 */ }
     } else {
       const re = /:::annotation\n[\s\S]*?\n:::/g
       let i = 0
@@ -1193,26 +1259,46 @@ const onDelAnn = async (block, index) => {
         return i === index + 1 ? '' : m
       })
     }
-    if (newContent === (doc.value.content || '')) { block.remove(); return }
+    if (newContent === (doc.value.content || '')) {
+      toast.warning('正文里没找到这条批注，未删除')
+      annDelOpen.value = false
+      return
+    }
     await api.put('/docs/' + docId.value, { content: newContent, type: doc.value.type, title: doc.value.title })
     doc.value.content = newContent
+    if (id) {
+      delete annMap.value[id]
+      marginNotes.value = marginNotes.value.filter(x => String(x.id) !== String(id))
+      try { await api.delete('/annotations/' + id) } catch (e) { toast.warning('批注已从正文移除，记录清理失败，刷新后可能还在') }
+    }
     toast.success('批注已删除')
-  } catch (e) { toast.error(e.response?.data?.error || '删除失败') }
+    annDelOpen.value = false
+    annDelTarget.value = null
+  } catch (e) { toast.error(e.response?.data?.error || '删除失败，批注还在') }
+  annDelBusy.value = false
 }
 
 // 批注记录加载（新格式批注：文字/笔迹存 note_annotations，按 id 拉取渲染）
 const annMap = ref({})
+const annError = ref(false)
+const marginNotes = ref([])
 const loadAnnData = async () => {
   if (!docId.value) return
   try {
     const res = await api.get('/notes/' + docId.value + '/annotations')
     const m = {}
     for (const r of res.data || []) {
-      if (r.kind === 'note') m[r.id] = { note_text: r.note_text || '', strokes: Array.isArray(r.strokes) ? r.strokes : [], canvas_w: r.canvas_w || 0, canvas_h: r.canvas_h || 0, img_path: r.img_path || '' }
+      if (r.kind === 'note' && !r.ann_type) m[r.id] = { note_text: r.note_text || '', strokes: Array.isArray(r.strokes) ? r.strokes : [], canvas_w: r.canvas_w || 0, canvas_h: r.canvas_h || 0, img_path: r.img_path || '' }
     }
     annMap.value = m
+    marginNotes.value = marginNotesFromRows(res.data || [])
+    annError.value = false
     bindAnnotations(document.querySelector('.reader-card .markdown-body'), annMap.value, { editable: false })
-  } catch (e) { /* 忽略 */ }
+  } catch (e) { annError.value = true /* 留旧批注，界面明说可重试，不装没有批注 */ }
+}
+const jumpMarginNote = (n) => {
+  if (n.anchor) { scrollToAnchorText(n.anchor); return }
+  if (typeof n.progress === 'number') jumpToPct(n.progress * 100)
 }
 // 保险：批注数据一更新就重新绑定（防正文重渲染/数据加载的竞态导致批注没填上）
 watch(annMap, () => {
@@ -1319,6 +1405,18 @@ const loadAuthor = async () => {
     }
   } catch (e) { /* 忽略 */ }
 }
+const followBusy = ref(false)
+const toggleFollowAuthor = async () => {
+  if (!requireLogin() || followBusy.value || !author.value) return
+  followBusy.value = true
+  try {
+    const res = await api.post('/follows/toggle', { user_id: author.value.id })
+    author.value.is_following = res.data.following
+    if (typeof res.data.followers_count === 'number') author.value.followers_count = res.data.followers_count
+    toast.success(res.data.following ? '已关注' : '已取消关注')
+  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+  followBusy.value = false
+}
 const friendReqBusy = ref(false)
 const sendFriendReq = async () => {
   if (!requireLogin() || friendReqBusy.value) return
@@ -1409,6 +1507,10 @@ const sendFriendReq = async () => {
     </Transition>
 
     <div v-if="loading" class="center-hint">加载中…</div>
+    <div v-else-if="loadError" class="center-hint">
+      笔记加载失败，检查网络后重试
+      <div><button class="back-btn" @click="load">重试</button></div>
+    </div>
     <div v-else-if="notFound" class="center-hint">
       笔记不存在或没有权限查看
       <div><button class="back-btn" aria-label="返回广场" @click="router.push('/zhiyu/notes')">←</button></div>
@@ -1435,6 +1537,21 @@ const sendFriendReq = async () => {
         <ImageViewer :visible="viewerOpen" :url="viewerUrl" @close="viewerOpen = false" />
         <PdfPreview v-if="previewOpen && doc" :doc-id="docId" :title="doc.title" @close="previewOpen = false" />
         <DoodleBall v-if="doc" target=".reader-card" :doc-id="docId" :is-mine="doc.user_id === auth.user?.id" />
+
+        <!-- 页边注：App 里的书签/高亮/下划线/页边注/贴图，网页只读列出，点条目跳回锚点 -->
+        <div v-if="annError" class="ann-load-err">批注没加载出来，显示的可能不全 <button type="button" @click="loadAnnData">重试</button></div>
+        <section v-if="marginNotes.length" class="margin-notes">
+          <h3 class="mn-title">页边注（{{ marginNotes.length }}）</h3>
+          <button v-for="n in marginNotes" :key="n.id" type="button" class="mn-item" @click="jumpMarginNote(n)">
+            <span class="mn-label">{{ n.label }}</span>
+            <span class="mn-body">
+              <span v-if="n.anchor" class="mn-anchor">{{ n.anchor }}</span>
+              <span v-if="n.text" class="mn-text">{{ n.text }}</span>
+              <img v-if="n.img" :src="n.img" alt="页边注图片" class="mn-img" loading="lazy" />
+              <span v-if="n.audit === 'blocked'" class="mn-audit">仅你可见</span>
+            </span>
+          </button>
+        </section>
 
         <!-- 附件卡：类型/大小说清，能预览给预览，不能预览明说 -->
         <div v-if="attInfo" class="att-card">
@@ -1467,13 +1584,13 @@ const sendFriendReq = async () => {
 
         <!-- 互动条 -->
         <div class="action-bar">
-          <button class="act-btn" :class="{ on: interact.liked }" @click="toggleLike">
+          <button class="act-btn" :class="{ on: interact.liked }" :disabled="!!interactBusy" @click="toggleLike">
             <AppIcon name="like" /> {{ doc.likes_count }}
           </button>
-          <button class="act-btn" :class="{ on: interact.favorited }" @click="toggleFav">
+          <button class="act-btn" :class="{ on: interact.favorited }" :disabled="!!interactBusy" @click="toggleFav">
             <AppIcon name="star" :filled="interact.favorited" /> {{ doc.favorites_count }}
           </button>
-          <button class="act-btn" :class="{ on: interact.shared }" @click="share">↗ 转发</button>
+          <button class="act-btn" :class="{ on: interact.shared }" :disabled="!!interactBusy" @click="share">↗ 转发</button>
           <button class="act-btn" @click="download"><AppIcon name="download" /> 下载 {{ doc.downloads_count }}</button>
           <button class="act-btn" :class="{ on: summaryOpen }" @click="aiSummary"><AppIcon name="bot" /> AI 总结</button>
           <button v-if="showPaperNote" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('paper_note')"><AppIcon name="bot" /> AI 整理成笔记</button>
@@ -1517,6 +1634,7 @@ const sendFriendReq = async () => {
             </div>
           </div>
           <div class="author-right">
+            <button v-if="auth.user?.id !== author.id" class="fr-btn" :disabled="followBusy" @click="toggleFollowAuthor">{{ author.is_following ? '已关注' : '＋ 关注' }}</button>
             <button v-if="auth.isLogin && auth.user?.id !== author.id && !friendState" class="fr-btn" :disabled="friendReqBusy" @click="sendFriendReq">{{ friendReqBusy ? '发送中…' : '＋ 加好友' }}</button>
             <button v-else-if="friendState === '待处理'" class="fr-btn" @click="router.push('/zhiyu/friends?tab=friends')">对方申请了你，去处理</button>
             <span v-else-if="friendState === '好友'" class="fr-state">✓ 已是好友</span>
@@ -1598,7 +1716,8 @@ const sendFriendReq = async () => {
             <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="commentPlaceholder" @input="autoGrowComment" @keydown.enter.ctrl.exact.prevent="sendComment" @keydown.enter.meta.exact.prevent="sendComment"></textarea>
             <button class="comment-send" :disabled="busy" @click="sendComment">发表</button>
           </div>
-          <div v-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
+          <div v-if="commentsError" class="ann-load-err">评论没加载出来 <button type="button" @click="loadComments">重试</button></div>
+          <div v-else-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
           <div v-for="c in visibleComments" :key="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id }">
             <span class="c-avatar">
               <img v-if="c.avatar" loading="lazy" decoding="async" :src="c.avatar" alt="avatar" />
@@ -1612,6 +1731,7 @@ const sendFriendReq = async () => {
                 <span class="c-time">{{ c.created_at }}</span>
               </div>
               <div class="c-content" v-html="renderCmt(c.content)" @error.capture="onContentImgError"></div>
+              <button class="c-reply-btn c-like" :class="{ on: c.liked_by_me }" :disabled="commentLikeBusy === c.id" @click="toggleCommentLike(c)"><AppIcon name="like" /> {{ c.likes_count || 0 }}</button>
               <button class="c-reply-btn" @click="startReply(c)">回复</button>
               <button v-if="auth.user && c.user_id === auth.user.id" class="c-reply-btn c-del" @click="askDelCmt(c)">删除</button>
             </div>
@@ -1730,6 +1850,21 @@ const sendFriendReq = async () => {
         <div class="rate-dialog-foot">
           <button class="rdf-cancel" @click="rateOpen = false">取消</button>
           <button class="rdf-save" :disabled="busy" @click="submitRating">提交评分</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 删除批注确认 -->
+    <div v-if="annDelOpen" class="rate-modal" @click.self="annDelOpen = false">
+      <div class="rate-dialog">
+        <div class="rate-dialog-head">
+          <span>删除批注</span>
+          <span class="anchor-x" @click="annDelOpen = false">✕</span>
+        </div>
+        <p class="del-cmt-tip">确定删除这条批注吗？删除后不可恢复。</p>
+        <div class="rate-dialog-foot">
+          <button class="rdf-cancel" @click="annDelOpen = false">取消</button>
+          <button class="rdf-save del-cmt-save" :disabled="annDelBusy" @click="confirmDelAnn">{{ annDelBusy ? '删除中…' : '确认删除' }}</button>
         </div>
       </div>
     </div>
@@ -2478,4 +2613,19 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
   .reader-layout { padding-bottom: 110px; }
 }
 
+
+/* 页边注（App 书签/高亮/下划线/页边注/贴图只读列表）与加载失败重试 */
+.ann-load-err { margin: 18px 0 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text2); font-size: 13.5px; }
+.ann-load-err button { margin-left: 8px; border: none; background: none; color: var(--accent, var(--text1)); cursor: pointer; font: inherit; text-decoration: underline; }
+.margin-notes { margin-top: 28px; }
+.mn-title { font-size: 16px; color: var(--text1); margin: 0 0 10px; }
+.mn-item { display: flex; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card-bg); cursor: pointer; font: inherit; box-sizing: border-box; }
+.mn-label { flex-shrink: 0; font-size: 12px; color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; height: fit-content; }
+.mn-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mn-anchor { color: var(--text2); font-size: 13px; border-left: 3px solid var(--border); padding-left: 8px; overflow-wrap: anywhere; }
+.mn-text { color: var(--text1); font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.mn-img { max-width: 100%; border-radius: var(--r-sm); }
+.mn-audit { color: var(--text2); font-size: 12px; }
+.c-like.on { color: var(--accent, var(--text1)); font-weight: 600; }
+.reader-md .img-retry { display: block; margin: 10px 0; padding: 12px 16px; border: 1px dashed var(--border); border-radius: var(--r-md); background: var(--card-bg); color: var(--text2); cursor: pointer; font: inherit; }
 </style>

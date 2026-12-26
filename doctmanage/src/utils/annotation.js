@@ -6,6 +6,7 @@
 // 两者共存一框；回车换行由浏览器原生处理，框随内容长高，不拦截。
 import container from 'markdown-it-container'
 import { normalizeBlock } from './documentBlocks.js'
+import { annImgSrc } from './webReader.js'
 
 const CN = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
 
@@ -257,7 +258,8 @@ export function bindAnnotations(root, annMap, opts = {}) {
           img.alt = '批注图片'
           body.insertAdjacentElement('afterend', img)
         }
-        img.src = '/uploads/' + String(rec.img_path).replace(/^\/+/, '')
+        img.src = annImgSrc(rec.img_path)
+        img.onerror = () => { img.alt = '批注图片加载失败，点图重试'; img.title = '图片加载失败，点击重试'; img.onclick = () => { const u = img.src; img.src = ''; img.src = u } }
       }
     }
     if (badge) {

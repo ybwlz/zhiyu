@@ -97,6 +97,10 @@ def note_annotations_get(doc_id):
             else:
                 if not user:
                     return jsonify({'error': 'unauthorized'}), 401
+                if not is_author:
+                    # 私密笔记非作者：不确认这篇存在（此前回空数组，
+                    # 能探出 id 是活的私密笔记）
+                    return jsonify({'error': 'not_found'}), 404
                 cur.execute("""SELECT id, strokes, canvas_w, canvas_h, kind, para_idx, sel_text, note_text, img_path,
                                       anchor_block_id, anchor_start, anchor_end, ann_type, ann_data, audit_status,
                                       CAST(created_at AS CHAR) AS created_at

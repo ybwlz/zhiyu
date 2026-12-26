@@ -9,6 +9,7 @@
           <span class="dball-tip">{{ tipText }}</span>
           <button class="dball-close" @click="closePanel" data-tip="收起">✕</button>
         </div>
+        <div v-if="loadError" class="dball-loaderr">已保存的手绘没加载出来 <button type="button" @click="loadAnn">重试</button></div>
         <!-- 当前笔状态条 -->
         <div class="dball-current">
           <span class="dball-cur-ico"><AppIcon :name="toolIcon" /></span>
@@ -94,6 +95,7 @@ export default {
       savedStrokes: [],                 // 本笔记已保存的涂鸦（显示用）
       savedAnnId: null,                 // 已保存涂鸦记录的 id（用于删除）
       savedWH: { w: 0, h: 0 },
+      loadError: false,
       annBaseStrokes: [],               // 批注块已有的笔迹（独立会话，不混用全页手绘状态）
       annBaseWH: { w: 0, h: 0 },
       panelPos: null,                   // 面板位置（跟随工具球）
@@ -537,6 +539,7 @@ export default {
       if (!this.docId) return
       try {
         const res = await api.get(`/notes/${this.docId}/annotations`)
+        this.loadError = false
         const doodles = (res.data || []).filter(a => a.kind === 'doodle')
         if (doodles.length) {
           const last = doodles[doodles.length - 1]
@@ -549,9 +552,8 @@ export default {
           this.savedWH = { w: 0, h: 0 }
         }
       } catch (e) {
-        this.savedStrokes = []
-        this.savedAnnId = null
-        this.savedWH = { w: 0, h: 0 }
+        // 拉取失败明说并留旧墨迹，不装没有手绘
+        this.loadError = true
       }
       this.$nextTick(() => { if (this.savedStrokes.length || this.open) this.attachCanvas() })
     },
@@ -610,6 +612,8 @@ export default {
   display: flex; flex-direction: column; gap: var(--sp-2);
 }
 .dball-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); cursor: move; user-select: none; touch-action: none; }
+.dball-loaderr { font-size: 12.5px; color: var(--text2); }
+.dball-loaderr button { border: none; background: none; color: var(--text1); cursor: pointer; text-decoration: underline; font: inherit; }
 .dball-tip { font-size: var(--fs-sm); color: var(--text2); line-height: 1.5; flex: 1; }
 .dball-close {
   border: none; background: none; cursor: pointer;

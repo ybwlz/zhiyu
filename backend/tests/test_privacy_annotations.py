@@ -313,6 +313,37 @@ class PrivacyAnnotationsTest(unittest.TestCase):
         finally:
             self._delete_ink_row(ink_id)
 
+    def test_private_get_other_user_404(self):
+        """私密笔记非作者读批注 404，不确认这篇存在（2026-12-27）。"""
+        r = self.client.get(f"/api/notes/{self.seed['doc_priv']}/annotations",
+                            headers=self.h_b)
+        self.assertEqual(r.status_code, 404)
+
+    def test_comment_parent_must_belong_to_same_doc(self):
+        """回复的父评论必须属于同一篇，跨篇挂回复 400（2026-12-27）。"""
+        r = self.client.post(f"/api/notes/{self.seed['doc_pub']}/comments",
+                             json={'content': '父评论'}, headers=self.h_a)
+        self.assertEqual(r.status_code, 200, r.data[:300])
+        cid = r.get_json()['id']
+        try:
+            r2 = self.client.post(
+                f"/api/notes/{self.seed['doc_priv']}/comments",
+                json={'content': '跨篇回复', 'parent_id': cid},
+                headers=self.h_a)
+            self.assertEqual(r2.status_code, 400, r2.data[:300])
+            r3 = self.client.post(
+                f"/api/notes/{self.seed['doc_pub']}/comments",
+                json={'content': '同篇回复', 'parent_id': cid},
+                headers=self.h_b)
+            self.assertEqual(r3.status_code, 200, r3.data[:300])
+            self.client.delete(
+                f"/api/notes/{self.seed['doc_pub']}/comments/{r3.get_json()['id']}",
+                headers=self.h_b)
+        finally:
+            self.client.delete(
+                f"/api/notes/{self.seed['doc_pub']}/comments/{cid}",
+                headers=self.h_a)
+
 
 if __name__ == '__main__':
     unittest.main()

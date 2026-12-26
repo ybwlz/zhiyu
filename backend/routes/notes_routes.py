@@ -345,8 +345,13 @@ def note_comment(doc_id, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            parent_id = data.get('parent_id')
+            if parent_id:
+                cur.execute("SELECT id FROM note_comments WHERE id=%s AND doc_id=%s", (parent_id, doc_id))
+                if not cur.fetchone():
+                    return jsonify({'error': '回复的评论不存在'}), 400
             cur.execute("INSERT INTO note_comments (doc_id, user_id, content, parent_id, anchor) VALUES (%s, %s, %s, %s, %s)",
-                        (doc_id, user['id'], content, data.get('parent_id'), anchor or None))
+                        (doc_id, user['id'], content, parent_id, anchor or None))
             cid = cur.lastrowid
             parent_uid = None
             if data.get('parent_id'):

@@ -61,3 +61,40 @@ export function parseCommentDraft(raw) {
     return { text: String(d.text), anchor: String(d.anchor || '') }
   } catch (e) { return null }
 }
+
+/** 批注贴图地址：后端已返回签名 /uploads/…?exp&sig，原样用；老相对路径补 /uploads/ */
+export function annImgSrc(p) {
+  const s = String(p || '').trim()
+  if (!s) return ''
+  if (/^(https?:|data:|blob:)/i.test(s)) return s
+  if (s.startsWith('/uploads/')) return s
+  return '/uploads/' + s.replace(/^\/+/, '')
+}
+
+const MARGIN_LABELS = { bookmark: '书签', highlight: '高亮', underline: '下划线', 'margin-note': '页边注', ink: '墨迹', image: '贴图' }
+
+/**
+ * App 页边注行 → 网页只读列表。段落批注（kind=note 无 ann_type）已在正文
+ * :::annotation 框里显示、涂鸦（kind=doodle）由墨迹层显示，都不重复列；
+ * 其余书签/高亮/下划线/页边注/贴图此前网页整批不显示，这里列出来。
+ */
+export function marginNotesFromRows(rows) {
+  if (!Array.isArray(rows)) return []
+  const out = []
+  for (const r of rows) {
+    if (!r) continue
+    const type = r.ann_type || (r.kind === 'bookmark' ? 'bookmark' : r.kind === 'image' ? 'image' : '')
+    if (!MARGIN_LABELS[type]) continue
+    let data = r.ann_data
+    if (typeof data === 'string') { try { data = JSON.parse(data) } catch (e) { data = null } }
+    const progress = data && typeof data.progress === 'number'
+      ? Math.min(1, Math.max(0, data.progress)) : null
+    out.push({
+      id: r.id, type, label: MARGIN_LABELS[type],
+      text: String(r.note_text || ''), anchor: String(r.sel_text || (data && data.anchor_text) || ''),
+      img: annImgSrc(r.img_path), progress,
+      audit: String(r.audit_status || ''),
+    })
+  }
+  return out
+}
