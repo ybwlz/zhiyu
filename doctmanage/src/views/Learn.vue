@@ -37,7 +37,7 @@
       </div>
     </div>
     <div v-else-if="loadError" class="dg-load-error">
-      <p>简报加载失败，可能是网络问题</p>
+      <p>简报没加载出来，可能是网络问题</p>
       <button type="button" class="dg-retry" @click="loadAll">重新加载</button>
     </div>
     <template v-else>
@@ -51,7 +51,8 @@
         </div>
         <span class="dg-link">继续阅读 →</span>
       </div>
-      <p v-else class="dg-empty">暂无阅读记录，去阅览室逛逛</p>
+      <p v-else-if="notesKnown" class="dg-empty">暂无阅读记录，<button class="dg-link dg-all" type="button" @click="go('/zhiyu/docs')">去阅览室逛逛 →</button></p>
+      <p v-else class="dg-empty">阅读记录没加载出来，<button class="dg-link dg-all" type="button" @click="loadAll">重新加载</button></p>
     </section>
 
     <section class="dg-sec">
@@ -68,14 +69,29 @@
           <span class="dg-meta">{{ fmtDateTime(n.updated_at) }}</span>
         </div>
       </div>
-      <p v-else class="dg-empty">还没有笔记，<button class="dg-link dg-all" type="button" @click="go('/zhiyu/edit')">写下第一篇 →</button></p>
+      <p v-else-if="notesKnown" class="dg-empty">还没有笔记，<button class="dg-link dg-all" type="button" @click="go('/zhiyu/edit')">写下第一篇 →</button></p>
+      <p v-else class="dg-empty">笔记没加载出来，<button class="dg-link dg-all" type="button" @click="loadAll">重新加载</button></p>
     </section>
 
-    <button class="dg-review-strip" type="button" @click="goReview">
+    <section class="dg-sec dg-tools-sec">
+      <h2 class="dg-h">学习工具</h2>
+      <div class="dg-tools">
+        <button type="button" class="dg-tool" @click="go('/zhiyu/review')"><AppIcon name="hourglass" /><span>复习计划</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/questions')"><AppIcon name="target" /><span>题库</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/questions?tab=wrong')"><AppIcon name="doc" /><span>错题本</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/focus')"><AppIcon name="clock" /><span>专注</span></button>
+      </div>
+    </section>
+
+    <button v-if="statsKnown" class="dg-review-strip" type="button" @click="goReview">
       <span class="dg-review-left"><AppIcon name="hourglass" />今日待复习 {{ stats.due }} 篇</span>
       <span v-if="stats.streak > 0 || stats.done_today > 0" class="dg-review-mid">今日已读 {{ stats.done_today }} 篇 · 连续 {{ stats.streak }} 天</span>
       <span class="dg-review-right">{{ stats.due > 0 ? '查看复习计划 →' : '去广场逛逛 →' }}</span>
     </button>
+    <div v-else class="dg-review-strip dg-review-unknown">
+      <span class="dg-review-left">今日待复习没加载出来</span>
+      <button type="button" class="dg-link dg-all" @click="loadAll">重新加载</button>
+    </div>
     </template>
   </div>
 </template>
@@ -95,6 +111,8 @@ const loading = ref(true)
 const loadError = ref(false)
 const readingList = ref([])
 const myNotes = ref([])
+const statsKnown = ref(false)
+const notesKnown = ref(false)
 const searchText = ref('')
 
 const mePath = computed(() => {
@@ -113,7 +131,7 @@ const dateText = computed(() => {
 })
 // 副标题按数据生成（P0-10）：有学习数据时讲数据，没数据时讲星期，始终只是一句平静的话
 const subText = computed(() => {
-  const s = stats.value
+  const s = statsKnown.value ? stats.value : { streak: 0, done_today: 0, due: 0 }
   if (s.streak >= 3) return `连续学习 ${s.streak} 天，今天继续`
   if (s.done_today > 0) return `今天已读 ${s.done_today} 篇，继续保持`
   if (s.due > 0) return `今天还有 ${s.due} 篇待复习`
@@ -126,11 +144,14 @@ const lastRead = computed(() => {
   const road = myNotes.value.find((n) => (n.title || '').includes('路线图'))
   return road || myNotes.value[0] || null
 })
+// 只有真有阅读记录才叫「上次读到这里」；回退到自己的笔记就明说
+const isRealRead = computed(() => !!readingList.value[0])
 const lastReadSub = computed(() => {
   const r = lastRead.value
   if (!r) return ''
-  const t = fmtDateTime(r.updated_at || r.read_at)
-  return t ? `上次读到这里 · ${t}` : '上次读到这里'
+  const t = fmtDateTime(r.read_at || r.updated_at)
+  if (isRealRead.value) return t ? `上次读到这里 · ${t}` : '上次读到这里'
+  return t ? `最近的笔记 · ${t}` : '最近的笔记'
 })
 const recentUpdates = computed(() => {
   // P1'-12：最近更新排除已在“继续阅读”里的那一篇，别让同一标题上下重复出现
@@ -175,17 +196,24 @@ function fmtDateTime(s) {
 }
 
 async function loadAll() {
-  if (!auth.isLogin) return
+  if (!auth.isLogin) { loading.value = false; return }
   loading.value = true
   loadError.value = false
-  let failed = false
-  try { stats.value = (await api.get('/review/stats')).data || stats.value } catch (e) { failed = true }
-  try { readingList.value = (await api.get('/reading-list')).data || [] } catch (e) { failed = true }
+  let okCount = 0
+  try {
+    stats.value = (await api.get('/review/stats')).data || stats.value
+    statsKnown.value = true; okCount++
+  } catch (e) { statsKnown.value = false }
+  let readOk = false
+  try { readingList.value = (await api.get('/reading-list')).data || []; readOk = true; okCount++ } catch (e) { /* 下方按未知处理 */ }
   try {
     const r = await api.get('/docs', { params: { scope: 'mine' } })
     myNotes.value = r.data || []
-  } catch (e) { failed = true }
-  loadError.value = failed
+    okCount++
+    notesKnown.value = readOk
+  } catch (e) { notesKnown.value = false }
+  // 只有三份全挂才整页报错；部分失败就把拿到的先给看，没拿到的明说
+  loadError.value = okCount === 0
   loading.value = false
 }
 
@@ -306,6 +334,20 @@ onMounted(loadAll)
 .dg-retry { padding: 9px 22px; border-radius: 999px; border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1); font-size: 14px; cursor: pointer; }
 .dg-retry:hover { background: var(--brand-1); color: #fff; }
 .dg-review-mid { font-size: 12.5px; color: var(--text2); }
+.dg-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-3); }
+.dg-tool {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  min-height: 44px; padding: 16px 6px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--card-bg); color: var(--text1); font-size: 13.5px; font-weight: 600;
+}
+.dg-tool:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.dg-tool .app-ic { width: 20px; height: 20px; color: var(--brand-1); }
+.dg-review-unknown { cursor: default; }
+@media (max-width: 560px) {
+  .dg-tools { grid-template-columns: repeat(2, 1fr); }
+  .dg-review-strip { flex-wrap: wrap; }
+}
 
 /* 最近更新：行与行之间只用细线，不用卡片包起来 */
 .dg-list {

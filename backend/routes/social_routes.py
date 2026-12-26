@@ -373,25 +373,60 @@ def users_recommended(user=None):
 @bp.route('/api/users/search', methods=['GET'])
 @require_login
 def user_search(user=None):
-    """按 ID（@用户名）/昵称搜索用户"""
+    """按 ID（@用户名）/昵称搜索用户。
+
+    分页：带 offset/limit 时回 {items,total,offset,limit,has_more}，
+    total 只数可见的人（注销/关了被搜到的不计）；不带分页参数保持
+    旧口径直接回列表（App 在用），最多 20 个。
+    """
     q = (request.args.get('q') or '').strip()
     if not q or len(q) > 32:
         return jsonify({'error': '请输入搜索关键词'}), 400
+    paged = 'offset' in request.args or 'limit' in request.args
+    try:
+        limit = min(max(int(request.args.get('limit', 20)), 1), 50)
+        offset = max(int(request.args.get('offset', 0)), 0)
+    except (TypeError, ValueError):
+        return jsonify({'error': '分页参数不对'}), 400
+    # LIKE 通配符转义：搜 %/_ 只按字面找，不许放大成全站匹配
+    esc = q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+    like = '%' + esc + '%'
+    where = """(username LIKE %s ESCAPE '\\\\' OR nickname LIKE %s ESCAPE '\\\\')
+                AND cancelled_at IS NULL AND (search_visible=1 OR id=%s)"""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # search_visible 关的人搜不到（本人搜自己除外）
-            cur.execute("""SELECT id, username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar, avatar_index AS author_avatar_index, points, public_id FROM users
-                WHERE (username LIKE %s OR nickname LIKE %s)
-                AND cancelled_at IS NULL AND (search_visible=1 OR id=%s) ORDER BY id ASC LIMIT 20""",
-                ('%' + q + '%', '%' + q + '%', user['id']))
+            total = None
+            if paged:
+                cur.execute(f"SELECT COUNT(*) AS n FROM users WHERE {where}",
+                            (like, like, user['id']))
+                total = cur.fetchone()['n']
+            # search_visible 关的人搜不到（本人搜自己除外）；
+            # 主页关了的人币数遮蔽（与关注/粉丝列表同口径）；
+            # 排序：用户名完全一致在前、用户名开头命中次之、其余按 id 稳定排
+            cur.execute(f"""SELECT id, username, nickname, avatar,
+                avatar_index AS author_avatar_index,
+                CASE WHEN profile_visible=0 AND id<>%s THEN 0 ELSE points END AS points,
+                public_id, public_id AS other_public_id FROM users
+                WHERE {where}
+                ORDER BY (username=%s) DESC, (username LIKE %s ESCAPE '\\\\') DESC, id ASC
+                LIMIT %s OFFSET %s""",
+                (user['id'], like, like, user['id'], q, esc + '%', limit, offset))
             rows = cur.fetchall()
-            for r in rows:
-                r['is_me'] = (r['id'] == user['id'])
-                r['is_following'] = False
-                if r['id'] != user['id']:
-                    cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (user['id'], r['id']))
-                    r['is_following'] = bool(cur.fetchone())
+            if rows:
+                ids = [r['id'] for r in rows if r['id'] != user['id']]
+                following = set()
+                if ids:
+                    ph = ','.join(['%s'] * len(ids))
+                    cur.execute(f"SELECT followee_id FROM follows WHERE follower_id=%s AND followee_id IN ({ph})",
+                                [user['id']] + ids)
+                    following = {r['followee_id'] for r in cur.fetchall()}
+                for r in rows:
+                    r['is_me'] = (r['id'] == user['id'])
+                    r['is_following'] = r['id'] in following
     finally:
         conn.close()
-    return jsonify(rows)
+    if not paged:
+        return jsonify(rows)
+    return jsonify({'items': rows, 'total': total, 'offset': offset,
+                    'limit': limit, 'has_more': offset + len(rows) < total})

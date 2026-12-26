@@ -100,13 +100,15 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { qtypeLabel, formatAnswer, buildGiven } from '@/utils/webSync2.js'
 import { normalizeSessions, sessionSummary, sessionWhen, normalizeDetailItems, verdictLabel, givenLabel, inkNote, examHistoryErrorMsg } from '@/utils/webExamHistory.js'
 import EmptyState from '@/components/EmptyState.vue'
 
-const tab = ref('practice')
+const route = useRoute()
+const tab = ref(['practice', 'mine', 'wrong', 'history'].includes(route.query.tab) ? route.query.tab : 'practice')
 const loading = ref(true)
 const items = ref([])
 const page = ref(1)
@@ -188,7 +190,7 @@ async function deleteWrong(q) {
   try { await api.post(`/questions/${q.id}/wrong-book/action`, { action: 'delete' }); items.value = items.value.filter(x => x.id !== q.id); toast.success('这道题删掉了') }
   catch (e) { toast.error(errMsg(e, '删除失败')) }
 }
-onMounted(loadPractice)
+onMounted(() => switchTab(tab.value))
 </script>
 
 <style scoped>
