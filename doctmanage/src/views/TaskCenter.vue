@@ -43,8 +43,8 @@
   </template>
 </div>
 
-<h2 class="sec">导入文件</h2><p class="hint">Word / PPT / Excel / PDF / Markdown / 文本 / 网页文件导入成私密笔记（只有自己能看），单个不超过 20MB，可一次多选逐个导入，之后在书房整理。文档里的图片暂不跟随导入，原文件存为附件。</p>
-<div class="form"><input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm"/>
+<h2 class="sec">导入文件</h2><p class="hint">Word / PPT / Excel / PDF / Markdown / 文本 / 网页文件导入成私密笔记（只有自己能看），单个不超过 20MB，可一次多选逐个导入，之后在书房整理。也可以选 .zip 压缩包整包导入（不超过 50MB、一包最多 200 个文件，包里相对引用的图片会跟随）；想选整个文件夹或导入成合集，去书房的「导入」页。</p>
+<div class="form"><input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm,.zip"/>
 <button class="btn primary" :disabled="busyImport" @click="doImport">{{busyImport?'导入中…':'导入'}}</button></div>
 <h2 class="sec">导出笔记</h2>
 <p class="hint">勾选要导的笔记（可按文件夹筛，整夹一次入队）、选格式，加入导出队列逐篇导，不用守着等；导好的文件在下面队列里能再次下载。PPT 与 Markdown 只能导文章本身。私密笔记只有自己能导，公开笔记按作者开放下载口径。</p>
@@ -65,6 +65,18 @@
 </div>
 <p v-if="!filteredDocs.length" class="hint">没有符合的笔记，换个词或换个文件夹试试。</p>
 </template>
+<h2 class="sec">合集整本导出</h2>
+<p class="hint">整本打包成 zip：目录、分章 Markdown、合并版，图片跟随。自己的合集含未公开章节；他人的合集在合集页点「整本导出」，只导公开且作者开放下载的章节。</p>
+<div v-if="seriesError" class="fail-row"><span>{{seriesError}}</span><button class="btn" :disabled="seriesLoading" @click="loadMySeries">重新加载</button></div>
+<div v-else-if="seriesLoading" class="hint">正在加载我的合集…</div>
+<div v-else-if="!mySeries.length" class="hint">你还没有合集。先去合集页新建或整套上传一本，回来就能整本导出。</div>
+<div v-for="s in mySeries" :key="s.id" class="row">
+<div class="row-main"><span>{{s.title}}</span><span class="meta">{{s.chapter_count ?? 0}} 章</span></div>
+<button class="btn" @click="enqueueSeries(s)">整本导出</button>
+<button class="btn" @click="$router.push('/zhiyu/series/'+s.id)">打开合集</button></div>
+<h2 class="sec">整库备份</h2>
+<p class="hint">把自己的全部笔记（私密也含，回收站不在内）打包成 zip 下载，图片跟随。恢复整库目前还做不到一键恢复，需要时可用上面的导入把备份 zip 导回书房——不给你假按钮。</p>
+<div class="form"><button class="btn primary" @click="enqueueBackup">导出整库备份</button></div>
 <h2 class="sec">AI 任务查询</h2>
 <div class="form"><input v-model="taskId" placeholder="任务编号，如 t_12" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?'查询中…':'查询'}}</button>
 <span v-if="taskState" class="tag">{{taskStatusLabel(taskState)}}</span></div>
@@ -74,10 +86,11 @@
 <div class="row" style="border-bottom:none;padding-bottom:2px"><div class="row-main"><span>{{t.title}}</span>
 <span class="meta">{{t.at}}<template v-if="t.note"> · {{t.note}}</template></span></div>
 <span class="tag" :class="{bad:t.status==='failed'}">{{localStatusLabel(t)}}</span>
-<button v-if="t.kind==='export'&&t.status==='failed'&&t.docId" class="btn" @click="retryExport(t)">重试</button>
+<button v-if="t.kind==='export'&&t.status==='failed'&&(t.docId||t.seriesId||t.backup)" class="btn" @click="retryExport(t)">重试</button>
 <button v-if="t.kind==='import'&&t.status==='failed'&&importFiles[t.id]" class="btn" :disabled="busyImport" @click="retryImport(t)">只重试这个</button>
 <button v-if="t.kind==='export'&&t.status==='done'&&blobs[t.id]" class="btn" @click="redownload(t)">再次下载</button>
-<button v-else-if="t.kind==='export'&&t.status==='done'&&t.docId" class="btn" @click="retryExport(t)">重新导出</button>
+<button v-else-if="t.kind==='export'&&t.status==='done'&&(t.docId||t.seriesId||t.backup)" class="btn" @click="retryExport(t)">重新导出</button>
+<button v-if="t.seriesId" class="btn" @click="$router.push('/zhiyu/series/'+t.seriesId)">打开合集</button>
 <button v-if="t.docId" class="btn" @click="$router.push('/zhiyu/notes/'+t.docId)">打开笔记</button>
 <button v-if="t.status!=='running'&&t.status!=='queued'" class="btn" @click="removeTask(t)">移除</button></div>
 <div v-if="t.status==='running'||t.status==='queued'" class="bar"><i :class="{indet:t.progress==null}" :style="t.progress!=null?{width:t.progress+'%'}:{}"></i></div>
@@ -90,8 +103,10 @@ import {taskStatusLabel,errMsg} from '@/utils/webSync3.js'
 import {loadAiTaskRegistry,saveAiTaskRegistry,upsertAiTaskEntry,parseAiTask,
   parsePaperNoteResult,parsePipelineResult,pipelineFailureMessage,aiTaskTitle,
   questionConfirmPayload,flashcardConfirmPayload} from '@/utils/webPipeline.js'
-import {EXPORT_FORMATS,EXPORT_MODES,exportModeAllowed,exportFilename,exportTaskTitle,parseLocalTasks,parseExportErrorText,importFileCheck,uniqueExportFilename} from '@/utils/webExportSeries.js'
+import {EXPORT_FORMATS,EXPORT_MODES,exportModeAllowed,exportFilename,exportTaskTitle,parseLocalTasks,parseExportErrorText,importFileCheck,uniqueExportFilename,archiveFileCheck,enqueueSeriesExport,enqueueBackupExport} from '@/utils/webExportSeries.js'
 import {flattenFolders} from '@/utils/webMcpScope.js'
+import {useAuthStore} from '@/stores/auth.js'
+const auth=useAuthStore()
 const router=useRouter()
 const goBack=()=>{if(window.history.length>1)router.back();else router.push('/zhiyu/admin')}
 const docs=ref([]),fmt=ref('docx'),mode=ref('article'),docSearch=ref(''),folderFilter=ref('all'),flatFolders=ref([]),picked=ref(new Set())
@@ -203,11 +218,22 @@ const importFiles=ref({})
 async function runOneImport(t,f){
   patchTask(t,{status:'running',note:'',progress:0})
   const fd=new FormData();fd.append('file',f)
+  const isZip=/\.zip$/i.test(f.name||'')
+  if(isZip)fd.append('destination','study')
   try{
-    const r=await api.post('/import',fd,{timeout:120000,onUploadProgress:e=>{if(e.total)patchTask(t,{progress:Math.round(e.loaded/e.total*100)})}})
-    patchTask(t,{status:'done',note:(r.data.title||'')+'（私密，已进书房）',docId:r.data.id,progress:null})
+    const r=await api.post(isZip?'/import/archive':'/import',fd,{timeout:300000,onUploadProgress:e=>{if(e.total)patchTask(t,{progress:Math.round(e.loaded/e.total*100)})}})
+    if(isZip){
+      const bad=(r.data.results||[]).filter(x=>x.status==='failed')
+      patchTask(t,{status:'done',progress:null,
+        note:`整包导入 ${r.data.ok_count} 篇进书房（私密）`+(r.data.skip_count?`，跳过 ${r.data.skip_count} 个`:'')+(bad.length?`，${bad.length} 篇没成：`+bad.map(x=>x.name).join('、'):'')})
+    }else{
+      patchTask(t,{status:'done',note:(r.data.title||'')+'（私密，已进书房）',docId:r.data.id,progress:null})
+    }
     return true
-  }catch(e){const m=errMsg(e,'导入失败，稍后再试');patchTask(t,{status:'failed',note:m,progress:null});return false}
+  }catch(e){
+    const results=e?.response?.data?.results
+    const m=results?errMsg(e,'导入失败')+'：'+results.filter(x=>x.status!=='ok').map(x=>x.name+'（'+(x.error||'失败')+'）').join('；'):errMsg(e,'导入失败，稍后再试')
+    patchTask(t,{status:'failed',note:m,progress:null});return false}
 }
 async function doImport(){
   if(busyImport.value)return
@@ -217,7 +243,7 @@ async function doImport(){
   for(const f of files){
     const t=log('导入 '+f.name,'running','',null,'import')
     importFiles.value={...importFiles.value,[t.id]:f}
-    const check=importFileCheck(f)
+    const check=/\.zip$/i.test(f.name)?archiveFileCheck(f):importFileCheck(f)
     if(check){patchTask(t,{status:'failed',note:check,progress:null});bad++;continue}
     if(await runOneImport(t,f))ok++;else bad++
   }
@@ -246,7 +272,13 @@ async function runExport(t){
   patchTask(t,{status:'running',note:'',progress:null})
   try{
     let blob,filename
-    if(t.fmt==='md'){
+    if(t.seriesId){
+      const r=await api.post(`/series/${t.seriesId}/export`,null,{responseType:'blob',timeout:300000})
+      blob=r.data;filename=exportFilename(t.seriesTitle||'未命名合集','zip')
+    }else if(t.backup){
+      const r=await api.post('/export/backup',null,{responseType:'blob',timeout:300000})
+      blob=r.data;filename='知屿备份-'+new Date().toISOString().slice(0,10)+'.zip'
+    }else if(t.fmt==='md'){
       const r=await api.post(`/notes/${t.docId}/download`)
       if(!(r.data.content||'').trim())throw new Error('笔记正文为空，无法导出')
       blob=new Blob([r.data.content||''],{type:'text/markdown;charset=utf-8'})
@@ -290,6 +322,28 @@ function enqueueExport(){
   processQueue()
 }
 function retryExport(t){patchTask(t,{status:'queued',note:''});processQueue()}
+const mySeries=ref([]),seriesLoading=ref(false),seriesError=ref('')
+async function loadMySeries(){
+  if(seriesLoading.value)return
+  seriesLoading.value=true
+  try{const r=await api.get('/series/mine',{params:{limit:50,page:1}});mySeries.value=r.data.data?.items||[];seriesError.value=''}
+  catch(e){seriesError.value=errMsg(e,'我的合集没加载出来，整本导出先用不了，重新加载看看')}
+  seriesLoading.value=false
+}
+function enqueueSeries(s){
+  const {added,task}=enqueueSeriesExport(tasks.value,s)
+  if(!added){toast.warning('这本已经在导出队列里了');return}
+  tasks.value.unshift(task);save()
+  toast.success('已加入导出队列，导好会自动下载')
+  processQueue()
+}
+function enqueueBackup(){
+  const {added,task}=enqueueBackupExport(tasks.value)
+  if(!added){toast.warning('整库备份已经在导出队列里了');return}
+  tasks.value.unshift(task);save()
+  toast.success('已加入导出队列，导好会自动下载')
+  processQueue()
+}
 function removeTask(t){tasks.value=tasks.value.filter(x=>x!==t);const b={...blobs.value};delete b[t.id];blobs.value=b;save()}
 async function queryTask(){
   if(querying.value)return
@@ -300,9 +354,11 @@ async function queryTask(){
   querying.value=false
 }
 const clearTasks=()=>{tasks.value=tasks.value.filter(t=>t.status==='queued'||t.status==='running');blobs.value={};save()}
-function onVisible(){if(document.visibilityState==='visible'){loadDocs();startPolling()}}
+function onVisible(){if(document.visibilityState==='visible'){loadDocs();loadMySeries();startPolling()}}
 function onBeforeUnload(e){if(busyImport.value||tasks.value.some(t=>t.status==='queued'||t.status==='running')){e.preventDefault();e.returnValue=''}}
-onMounted(()=>{startPolling();loadDocs();document.addEventListener('visibilitychange',onVisible);window.addEventListener('beforeunload',onBeforeUnload)})
+onMounted(()=>{
+  if(!auth.isLogin){toast.warning('登录后就能导入、导出文件了');router.push({path:'/login',query:{redirect:'/zhiyu/tasks'}});return}
+  startPolling();loadDocs();loadMySeries();processQueue();document.addEventListener('visibilitychange',onVisible);window.addEventListener('beforeunload',onBeforeUnload)})
 onUnmounted(()=>{document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('beforeunload',onBeforeUnload)})
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}

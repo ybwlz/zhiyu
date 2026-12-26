@@ -79,7 +79,8 @@ export const ATTACH_EXTS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 
 const extOf = name => (String(name || '').includes('.') ? String(name).split('.').pop() : '').toLowerCase()
 export function importFileCheck(file) {
   if (!file || !file.size) return '文件为空，换一个试试'
-  if (!IMPORT_EXTS.includes(extOf(file.name))) return '不支持这个格式：仅支持 Word / PPT / Excel / PDF / Markdown / 文本 / 网页'
+  if (extOf(file.name) === 'zip') return '这是 zip 压缩包，走整包导入（一次导入包里全部篇目）'
+  if (!IMPORT_EXTS.includes(extOf(file.name))) return '不支持这个格式：仅支持 Word / PPT / Excel / PDF / Markdown / 文本 / 网页 / zip 压缩包'
   if (file.size > 20 * 1024 * 1024) return '文件超过 20MB'
   return ''
 }
@@ -119,4 +120,46 @@ export function uniqueExportFilename(filename, taken) {
     const cand = `${base}（${n}）${ext}`
     if (!set.has(cand)) return cand
   }
+}
+
+// ── 合集整本导出 / 整库备份入队（与单篇导出同一条队列）──
+export function seriesExportTaskTitle(title) {
+  return `整本导出《${title || '未命名合集'}》`
+}
+function makeExportTask(patch) {
+  return {
+    id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    status: 'queued', note: '', kind: 'export',
+    at: new Date().toLocaleString('zh-CN', { hour12: false }),
+    ...patch,
+  }
+}
+// 防连点：同一本合集已在排队/导出中就不重复入队
+export function enqueueSeriesExport(tasks, series) {
+  const dup = (tasks || []).some(t => t.kind === 'export' && t.seriesId === series.id
+    && (t.status === 'queued' || t.status === 'running'))
+  if (dup) return { added: false, task: null }
+  return {
+    added: true,
+    task: makeExportTask({
+      title: seriesExportTaskTitle(series.title),
+      seriesId: series.id, seriesTitle: series.title || '未命名合集', fmt: 'zip',
+    }),
+  }
+}
+export function enqueueBackupExport(tasks) {
+  const dup = (tasks || []).some(t => t.kind === 'export' && t.backup
+    && (t.status === 'queued' || t.status === 'running'))
+  if (dup) return { added: false, task: null }
+  return { added: true, task: makeExportTask({ title: '整库备份（我的全部笔记）', backup: true, fmt: 'zip' }) }
+}
+export function parseLocalTasksSafe(raw) { return parseLocalTasks(raw) }
+
+// ── zip 整包导入当场校验（与后端真实限额一致）──
+export const ARCHIVE_LIMITS = { zipMB: 50, entries: 200, totalMB: 100, imageMB: 2, fileMB: 20 }
+export function archiveFileCheck(file) {
+  if (!file || !file.size) return '压缩包是空的，换一个试试'
+  if (!/\.zip$/i.test(file.name || '')) return '整包导入只支持 .zip 压缩包'
+  if (file.size > ARCHIVE_LIMITS.zipMB * 1024 * 1024) return '压缩包超过 50MB'
+  return ''
 }

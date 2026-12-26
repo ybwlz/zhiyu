@@ -20,14 +20,16 @@
 响应一律走 07 §1.6 新信封 {ok, data/error} + 机器错误码 + Unix 秒 +
 null 不省略。写操作非作者一律 404（防泄露，与题库惯例一致）。
 """
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, send_file
 from datetime import datetime
+import io
 import json
+import zipfile
 import re
 
 from db import get_conn
 from notification_prefs import wants as _notif_wants
-from auth import get_current_user
+from auth import get_current_user, require_login
 from resource_read import use_resources
 from routes.import_routes import import_bytes_to_doc
 from utils import DOC_SELECT, RES_DOC_SELECT
@@ -1699,3 +1701,103 @@ def unfollow_series(series_id):
         return _ok({'is_following':False,'follower_count':count})
     except Exception as e:
         print('[ERROR]',e); return _err('server_error','服务器开小差了，请稍后再试',500)
+
+
+# ── 整本导出（2026-12-27）：打包 zip，目录+分章 md+合并版，图片跟随 ──
+# 权限口径：作者本人导全部章节（含未公开）；他人只导公开且作者开放下载
+# 的章节，未公开章节标题/正文都不进包；一篇公开章节都没有（或被隐藏）
+# 的合集对他人当不存在（404，不泄露）。游客 401，前端唤起登录带回跳。
+@bp.route('/api/series/<int:series_id>/export', methods=['POST'])
+@require_login
+def export_series(series_id, user=None):
+    from export_bundle import ImageCollector, safe_name
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                row = _fetch_series(cur, series_id)
+                if not row:
+                    return _err('not_found', '系列不存在', 404)
+                is_owner = user['id'] == row['user_id']
+                if use_resources():
+                    sql = (RES_DOC_SELECT + ", d.content, si.sort_order AS sort_order "
+                           "FROM note_series_items si "
+                           "JOIN resources r ON r.id = si.doc_id "
+                           "JOIN docs d ON d.id = r.id "
+                           "LEFT JOIN users u ON r.user_id = u.id "
+                           "WHERE si.series_id = %s AND r.deleted_at IS NULL "
+                           "AND d.trashed_at IS NULL "
+                           "ORDER BY si.sort_order ASC, si.id ASC")
+                else:
+                    sql = (DOC_SELECT + ", d.content, si.sort_order AS sort_order "
+                           "FROM note_series_items si "
+                           "JOIN docs d ON d.id = si.doc_id "
+                           "LEFT JOIN users u ON d.user_id = u.id "
+                           "WHERE si.series_id = %s AND d.trashed_at IS NULL "
+                           "ORDER BY si.sort_order ASC, si.id ASC")
+                cur.execute(sql, (series_id,))
+                chapters = cur.fetchall()
+        finally:
+            conn.close()
+        public = [c for c in chapters if c.get('visibility') == 'public']
+        if not is_owner and (row.get('hidden') or not public):
+            return _err('not_found', '系列不存在', 404)
+        if is_owner:
+            picked, skipped = chapters, []
+        else:
+            picked = [c for c in public if c.get('downloadable') != 0]
+            skipped = [c for c in public if c.get('downloadable') == 0]
+        if not picked:
+            return _err('validation_error',
+                        '这本合集还没有可导出的章节'
+                        + ('（公开章节都未开放下载）' if skipped else ''), 400)
+        collector = ImageCollector()
+        cover_arc = collector.add_cover(row.get('cover'))
+        width = max(2, len(str(len(picked))))
+        chapter_texts = []
+        toc_lines = ['# %s' % (row['title'] or '未命名合集'), '']
+        if cover_arc:
+            toc_lines += ['![封面](%s)' % cover_arc, '']
+        elif row.get('cover'):
+            toc_lines += ['封面：%s' % row['cover'], '']
+        if row.get('description'):
+            toc_lines += [row['description'], '']
+        toc_lines += ['## 目录', '']
+        used_names = set()
+        for i, c in enumerate(picked, 1):
+            title = c.get('title') or '未命名'
+            fname = '%0*d-%s.md' % (width, i, safe_name(title))
+            n = 2
+            while fname in used_names:
+                fname = '%0*d-%s（%d）.md' % (width, i, safe_name(title), n)
+                n += 1
+            used_names.add(fname)
+            toc_lines.append('%d. [%s](%s)%s' % (
+                i, title, fname,
+                '（未公开）' if c.get('visibility') != 'public' else ''))
+            body = collector.rewrite(c.get('content') or '').strip()
+            if not body:
+                body = '（这一章正文为空）'
+            chapter_texts.append((fname, '# %s\n\n%s\n' % (title, body)))
+        toc_lines += ['', '共 %d 章。' % len(picked)]
+        if skipped:
+            toc_lines.append('另有 %d 章作者未开放下载，未带进导出包：%s' % (
+                len(skipped), '、'.join(c.get('title') or '未命名' for c in skipped)))
+        merged = ['# %s' % (row['title'] or '未命名合集'), '']
+        if row.get('description'):
+            merged += [row['description'], '']
+        for _fname, text in chapter_texts:
+            merged += ['---', '', text]
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr('00-目录.md', '\n'.join(toc_lines) + '\n')
+            for fname, text in chapter_texts:
+                zf.writestr(fname, text)
+            zf.writestr('合并版.md', '\n'.join(merged))
+            collector.write_into(zf)
+        buf.seek(0)
+        return send_file(buf, mimetype='application/zip', as_attachment=True,
+                         download_name=safe_name(row['title'], '未命名合集') + '.zip')
+    except Exception as e:
+        print('[ERROR]', e)
+        return _err('server_error', '导出失败，请稍后再试', 500)

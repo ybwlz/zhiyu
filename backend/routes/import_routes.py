@@ -175,7 +175,37 @@ def _strip_relative_images(md):
         lambda m: '> ［图片「%s」未跟随导入，原文件已存为附件］' % (m.group(1) or m.group(2)),
         md or '')
 
-def _extract(path, ext):
+def _apply_image_rewrites(md, base_dir, image_urls):
+    """zip/文件夹导入：正文相对图片引用按所在目录解析，命中已跟随
+    上传的图片就换成站内地址；没命中的留给 _strip_relative_images 明说。"""
+    if not image_urls:
+        return md
+    import posixpath
+    from urllib.parse import unquote
+
+    def resolve(ref):
+        ref = unquote((ref or '').split('#')[0].split('?')[0]).replace('\\', '/')
+        cands = [posixpath.normpath(posixpath.join(base_dir or '', ref)),
+                 posixpath.normpath(ref.lstrip('./'))]
+        for c in cands:
+            if c in image_urls:
+                return image_urls[c]
+        # 同名图片全包唯一时按文件名兜底（引用写错一层目录也尽量跟随）
+        base = posixpath.basename(ref)
+        hits = [u for k, u in image_urls.items() if posixpath.basename(k) == base]
+        return hits[0] if len(hits) == 1 else None
+
+    def _md(m):
+        url = resolve(m.group(2))
+        return '![%s](%s)' % (m.group(1), url) if url else m.group(0)
+
+    md = _REL_IMG_RE.sub(_md, md or '')
+    return re.sub(r'(<img\b[^>]*?\bsrc=["\'])([^"\']+)(["\'])',
+                  lambda m: m.group(1) + (resolve(m.group(2)) or m.group(2)) + m.group(3),
+                  md, flags=re.I)
+
+
+def _extract(path, ext, image_urls=None, image_base_dir=''):
     """按扩展名分流提取；返回 (markdown, error_msg)，error_msg 非空表示明确失败。"""
     try:
         if ext in ('md', 'markdown', 'txt'):
@@ -183,7 +213,7 @@ def _extract(path, ext):
                 md = _clean_md(f.read())
             if not md:
                 return '', _ERR_EMPTY
-            return _strip_relative_images(md), None
+            return _strip_relative_images(_apply_image_rewrites(md, image_base_dir, image_urls)), None
         if ext == 'pdf':
             md = _clean_md(_extract_pdf(path))
             if md:
@@ -216,7 +246,7 @@ def _extract(path, ext):
                     fallback_failed = True
         if not md:
             return '', _ERR_DAMAGED if fallback_failed else _ERR_EMPTY
-        return _strip_relative_images(md), None
+        return _strip_relative_images(_apply_image_rewrites(md, image_base_dir, image_urls)), None
     except Exception as e:
         print('[import] 提取异常：', e)
         return '', _ERR_DAMAGED
@@ -256,7 +286,8 @@ def extract_file_bytes(raw, filename):
 
 
 def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
-                        folder_id=None, visibility='private'):
+                        folder_id=None, visibility='private',
+                        image_urls=None, image_base_dir=''):
     """把一个文件字节导入成笔记，返回 (result, error_dict, status)。
 
     /api/import（私密草稿）与系列整套上传（直接公开并编入目录）共用
@@ -314,7 +345,8 @@ def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
             attachment_rel = 'imports/' + att_name
             wrote_new = True
         # 解析
-        md, err = _extract(att_path, ext)
+        md, err = _extract(att_path, ext, image_urls=image_urls,
+                           image_base_dir=image_base_dir)
         if err:
             if wrote_new:
                 try:
@@ -405,3 +437,279 @@ def import_file(user=None):
     if error:
         return jsonify(error), status
     return jsonify(result), status
+
+
+# ── zip / 文件夹整包导入（2026-12-27）──────────────────────────────
+# 入口两种形态同一接口：①file=一个 .zip；②files[]=多个文件 + paths
+# JSON 相对路径数组（网页选整个文件夹时）。逐篇结果回 results，单篇
+# 失败不拖死整包，前端可只重试失败篇（only=JSON 名字数组）。
+# 去处 destination=study（私密进书房）/ series（私密成合集，章节公开
+# 后才上广场）。相对图片跟随上传并改写引用；同内容去重；限额当场明说。
+MAX_ARCHIVE_SIZE = 50 * 1024 * 1024       # zip 本体 50MB
+MAX_ARCHIVE_ENTRIES = 200                 # 一包最多 200 个文件
+MAX_ARCHIVE_TOTAL = 100 * 1024 * 1024     # 解开总大小 100MB
+MAX_ARCHIVE_IMAGE = 2 * 1024 * 1024       # 跟随图片每张 2MB
+IMAGE_EXT = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
+
+
+def _archive_name(raw):
+    """zip 条目名：老式中文 zip 没打 UTF-8 标记时 zipfile 按 cp437 解，
+    试着按 GBK 还原；统一成 posix 相对路径。"""
+    name = (raw or '').replace('\\', '/')
+    try:
+        fixed = name.encode('cp437').decode('gbk')
+        if fixed and '�' not in fixed:
+            name = fixed
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        pass
+    return name
+
+
+def _unsafe_entry(name):
+    import posixpath
+    if not name or name.startswith('/') or re.match(r'^[a-zA-Z]:', name):
+        return True
+    parts = posixpath.normpath(name).split('/')
+    return '..' in parts
+
+
+def _natural_key(name):
+    return [int(t) if t.isdigit() else t.lower()
+            for t in re.split(r'(\d+)', name or '')]
+
+
+@bp.route('/api/import/archive', methods=['POST'])
+@require_login
+def import_archive(user=None):
+    import hashlib
+    import io as _io
+    import json as _json
+    import posixpath
+    import zipfile
+    try:
+        destination = (request.form.get('destination') or 'study').strip()
+        if destination not in ('study', 'series'):
+            return jsonify({'error': '去处只能选书房或合集'}), 400
+        type_val = request.form.get('type') or '笔记'
+        folder_id = None
+        if request.form.get('folder_id'):
+            try:
+                folder_id = int(request.form.get('folder_id'))
+            except (TypeError, ValueError):
+                return jsonify({'error': 'folder_id 非法'}), 400
+        only = None
+        if request.form.get('only'):
+            try:
+                only = set(_json.loads(request.form['only']))
+            except (ValueError, TypeError):
+                return jsonify({'error': 'only 非法'}), 400
+
+        entries = []          # (相对路径, bytes)
+        pack_name = ''
+        zip_file = request.files.get('file')
+        multi = request.files.getlist('files')
+        if zip_file and (zip_file.filename or '').strip():
+            pack_name = zip_file.filename.strip()
+            if not pack_name.lower().endswith('.zip'):
+                return jsonify({'error': '整包导入只支持 .zip 压缩包'}), 400
+            zip_file.stream.seek(0)
+            raw = zip_file.stream.read()
+            if len(raw) > MAX_ARCHIVE_SIZE:
+                return jsonify({'error': '压缩包不能超过 50MB'}), 400
+            if not raw:
+                return jsonify({'error': '压缩包是空的'}), 400
+            try:
+                zf = zipfile.ZipFile(_io.BytesIO(raw))
+            except zipfile.BadZipFile:
+                return jsonify({'error': '这个 zip 打不开，可能已损坏，换一个试试'}), 400
+            infos = [i for i in zf.infolist() if not i.is_dir()]
+            if len(infos) > MAX_ARCHIVE_ENTRIES:
+                return jsonify({'error': '一包最多导入 200 个文件，这个包有 %d 个' % len(infos)}), 400
+            if sum(i.file_size for i in infos) > MAX_ARCHIVE_TOTAL:
+                return jsonify({'error': '压缩包解开后不能超过 100MB'}), 400
+            for info in infos:
+                name = _archive_name(info.filename)
+                if info.flag_bits & 0x1:
+                    entries.append((name, None, '这个文件在 zip 里加密了，解不开'))
+                    continue
+                # 符号链接条目不跟随，防指向包外
+                if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                    entries.append((name, None, '链接文件不导入'))
+                    continue
+                try:
+                    entries.append((name, zf.read(info), ''))
+                except Exception:
+                    entries.append((name, None, '这个文件读不出来，可能已损坏'))
+        elif multi:
+            try:
+                paths = _json.loads(request.form.get('paths') or '[]')
+            except (ValueError, TypeError):
+                paths = []
+            if len(multi) > MAX_ARCHIVE_ENTRIES:
+                return jsonify({'error': '一次最多导入 200 个文件，这次选了 %d 个' % len(multi)}), 400
+            total = 0
+            for i, f in enumerate(multi):
+                name = (paths[i] if i < len(paths) and paths[i] else f.filename) or ''
+                name = name.replace('\\', '/')
+                f.stream.seek(0)
+                raw = f.stream.read()
+                total += len(raw)
+                entries.append((name, raw, ''))
+            if total > MAX_ARCHIVE_TOTAL:
+                return jsonify({'error': '选的文件加起来不能超过 100MB'}), 400
+            pack_name = entries[0][0].split('/')[0] if entries else ''
+        else:
+            return jsonify({'error': '请先选择 zip 压缩包或文件夹'}), 400
+
+        if only is not None:
+            entries = [e for e in entries if e[0] in only
+                       or (e[0].rsplit('.', 1)[-1].lower() in IMAGE_EXT)]
+        if not entries:
+            return jsonify({'error': '包里没有可导入的文件'}), 400
+
+        entries.sort(key=lambda e: _natural_key(e[0]))
+        results = []
+        # 第一趟：图片跟随上传（相对引用改写要用），失败明说不拖死整包
+        image_urls = {}
+        batch_token = secrets.token_hex(6)
+        for name, raw, err in entries:
+            ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+            if ext not in IMAGE_EXT or _unsafe_entry(name) or '__MACOSX/' in name:
+                continue
+            if err or raw is None:
+                results.append({'name': name, 'status': 'failed', 'error': err or '读不出来'})
+                continue
+            if len(raw) > MAX_ARCHIVE_IMAGE:
+                results.append({'name': name, 'status': 'skipped',
+                                'error': '图片超过 2MB，没跟随导入'})
+                continue
+            if not raw:
+                results.append({'name': name, 'status': 'skipped', 'error': '图片是空的'})
+                continue
+            digest = sha256_bytes(raw)
+            conn_q = get_conn()
+            try:
+                with conn_q.cursor() as cur:
+                    dup = find_file_by_sha256(cur, digest)
+                    if not dup:
+                        over = check_quota(cur, user['id'], len(raw))
+                        if over:
+                            resp, _status = quota_exceeded_response(*over)
+                            results.append({'name': name, 'status': 'failed',
+                                            'error': resp.get_json().get('error', '空间不够了')})
+                            continue
+            finally:
+                conn_q.commit()
+                conn_q.close()
+            if dup:
+                rel = dup['storage_path']
+            else:
+                img_dir = os.path.join(UPLOAD_FOLDER, 'imports', batch_token)
+                os.makedirs(img_dir, exist_ok=True)
+                safe_base = re.sub(r'[^\w.\-]', '_', posixpath.basename(name)) or ('图.' + ext)
+                att_name = '%s-%s' % (secrets.token_hex(4), safe_base)
+                with open(os.path.join(img_dir, att_name), 'wb') as fh:
+                    fh.write(raw)
+                rel = 'imports/%s/%s' % (batch_token, att_name)
+                conn_r = get_conn()
+                try:
+                    with conn_r.cursor() as cur:
+                        register_file(cur, user['id'], digest, len(raw),
+                                      mime_for_ext(ext), rel)
+                    conn_r.commit()
+                except Exception:
+                    pass
+                finally:
+                    conn_r.close()
+            image_urls[posixpath.normpath(name)] = '/uploads/' + rel
+            results.append({'name': name, 'status': 'ok', 'note': '图片已跟随导入'})
+
+        # 第二趟：文档逐篇导入，同内容去重，单篇失败只记该篇
+        seen_hashes = set()
+        doc_ids = []
+        for name, raw, err in entries:
+            base = posixpath.basename(name)
+            ext = base.rsplit('.', 1)[-1].lower() if '.' in base else ''
+            if ext in IMAGE_EXT:
+                continue
+            if '__MACOSX/' in name or base.startswith('.'):
+                results.append({'name': name, 'status': 'skipped', 'error': '系统隐藏文件，不导入'})
+                continue
+            if _unsafe_entry(name):
+                results.append({'name': name, 'status': 'skipped',
+                                'error': '路径不安全，不导入'})
+                continue
+            if err or raw is None:
+                results.append({'name': name, 'status': 'failed', 'error': err or '读不出来'})
+                continue
+            if ext not in ALLOWED_EXT:
+                results.append({'name': name, 'status': 'skipped',
+                                'error': '不支持这个格式：仅支持 Word / PPT / Excel / PDF / Markdown / 文本 / 网页，图片会跟随'})
+                continue
+            if not raw:
+                results.append({'name': name, 'status': 'failed', 'error': '文件为空'})
+                continue
+            if len(raw) > MAX_IMPORT_SIZE:
+                results.append({'name': name, 'status': 'failed',
+                                'error': '单个文件不能超过 20MB'})
+                continue
+            digest = hashlib.sha256(raw).hexdigest()
+            if digest in seen_hashes:
+                results.append({'name': name, 'status': 'skipped',
+                                'error': '和包里另一篇内容一样，不重复导入'})
+                continue
+            seen_hashes.add(digest)
+            result, error, _status = import_bytes_to_doc(
+                user, raw, base, title=base.rsplit('.', 1)[0][:100],
+                type_val=type_val, folder_id=folder_id, visibility='private',
+                image_urls=image_urls,
+                image_base_dir=posixpath.dirname(posixpath.normpath(name)))
+            if error:
+                results.append({'name': name, 'status': 'failed',
+                                'error': error.get('error', '导入失败，稍后再试')})
+            else:
+                doc_ids.append(result['id'])
+                results.append({'name': name, 'status': 'ok',
+                                'doc_id': result['id'], 'title': result['title'],
+                                'chars': result.get('chars', 0),
+                                'truncated': result.get('truncated', False)})
+
+        results.sort(key=lambda r: _natural_key(r['name']))
+        ok_docs = [r for r in results if r['status'] == 'ok' and r.get('doc_id')]
+        series_id = None
+        if destination == 'series' and doc_ids:
+            title = (request.form.get('series_title') or '').strip()[:120] \
+                or re.sub(r'\.zip$', '', pack_name, flags=re.I)[:120] or '导入的合集'
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO note_series (user_id, title, description) "
+                        "VALUES (%s, %s, %s)",
+                        (user['id'], title, '整包导入的合集（私密，章节公开后才上广场）'))
+                    series_id = cur.lastrowid
+                    for i, did in enumerate(doc_ids):
+                        cur.execute(
+                            "INSERT INTO note_series_items (series_id, doc_id, sort_order) "
+                            "VALUES (%s, %s, %s)", (series_id, did, i))
+                conn.commit()
+            finally:
+                conn.close()
+        if not ok_docs:
+            return jsonify({
+                'error': '这一包没有一篇导入成功，看下面每篇的原因',
+                'results': results, 'ok_count': 0,
+                'fail_count': len([r for r in results if r['status'] == 'failed']),
+                'skip_count': len([r for r in results if r['status'] == 'skipped']),
+            }), 400
+        return jsonify({
+            'results': results,
+            'ok_count': len(ok_docs),
+            'fail_count': len([r for r in results if r['status'] == 'failed']),
+            'skip_count': len([r for r in results if r['status'] == 'skipped']),
+            'series_id': series_id,
+            'destination': destination,
+        })
+    except Exception as e:
+        print('[ERROR]', e)
+        return jsonify({'error': '导入失败，请稍后再试'}), 500

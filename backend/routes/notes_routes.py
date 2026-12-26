@@ -751,3 +751,69 @@ def note_read(doc_id, user=None):
         return jsonify({'success': True, 'points_granted': to_grant})
     finally:
         conn.close()
+
+
+# ── 整库只读备份（2026-12-27）：自己的笔记打包 zip 下载 ──
+# 只导本人未删除笔记（含私密），图片跟随；恢复导入暂不支持（前端明说，
+# 不编假按钮）。游客 401。
+@bp.route('/api/export/backup', methods=['POST'])
+@require_login
+def export_backup(user=None):
+    import json as _json
+    import zipfile
+    from datetime import datetime as _dt
+    from export_bundle import ImageCollector, safe_name
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, type, title, content, visibility, folder_id, "
+                    "CAST(created_at AS CHAR) AS created_at, "
+                    "CAST(updated_at AS CHAR) AS updated_at "
+                    "FROM docs WHERE user_id=%s AND trashed_at IS NULL "
+                    "ORDER BY updated_at DESC, id DESC", (user['id'],))
+                rows = cur.fetchall()
+        finally:
+            conn.close()
+        collector = ImageCollector()
+        width = max(3, len(str(len(rows))))
+        manifest = []
+        files = []
+        used = set()
+        for i, r in enumerate(rows, 1):
+            title = r.get('title') or '未命名'
+            fname = '笔记/%0*d-%s.md' % (width, i, safe_name(title))
+            n = 2
+            while fname in used:
+                fname = '笔记/%0*d-%s（%d）.md' % (width, i, safe_name(title), n)
+                n += 1
+            used.add(fname)
+            body = collector.rewrite(r.get('content') or '').strip() or '（正文为空）'
+            files.append((fname, '# %s\n\n%s\n' % (title, body)))
+            manifest.append({
+                'file': fname, 'title': title, 'type': r.get('type'),
+                'visibility': r.get('visibility'), 'folder_id': r.get('folder_id'),
+                'created_at': r.get('created_at'), 'updated_at': r.get('updated_at'),
+            })
+        stamp = _dt.now().strftime('%Y-%m-%d')
+        readme = ('# 知屿整库备份\n\n导出于 %s，共 %d 篇（只含你自己的笔记，'
+                  '含私密；回收站里的不在内）。\n\n'
+                  '每篇一个 Markdown 文件在「笔记/」里，图片在「images/」里，'
+                  '清单见 manifest.json。\n'
+                  '恢复：目前还不能一键恢复整库；需要时可用「导入」把 zip '
+                  '或里面的 Markdown 逐篇导回书房。\n' % (stamp, len(rows)))
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr('说明.md', readme)
+            zf.writestr('manifest.json',
+                        _json.dumps(manifest, ensure_ascii=False, indent=2))
+            for fname, text in files:
+                zf.writestr(fname, text)
+            collector.write_into(zf)
+        buf.seek(0)
+        return send_file(buf, mimetype='application/zip', as_attachment=True,
+                         download_name='知屿备份-%s.zip' % stamp)
+    except Exception as e:
+        print('[ERROR]', e)
+        return jsonify({'error': '备份导出失败，请稍后再试'}), 500

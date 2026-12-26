@@ -7,7 +7,7 @@ const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8')
 test('导入选文件当场校验：空文件/不支持格式/超限不发请求就明说', async () => {
   const u = await import('../src/utils/webExportSeries.js')
   assert.match(u.importFileCheck({ name: 'a.md', size: 0 }), /空/)
-  assert.match(u.importFileCheck({ name: 'a.zip', size: 10 }), /不支持/)
+  assert.match(u.importFileCheck({ name: 'a.zip', size: 10 }), /整包导入/) // 2026-12-27 起 zip 走整包导入
   assert.match(u.importFileCheck({ name: '旧.doc', size: 10 }), /不支持/)
   assert.match(u.importFileCheck({ name: 'a.pdf', size: 21 * 1024 * 1024 }), /20MB/)
   assert.equal(u.importFileCheck({ name: 'a.docx', size: 100 }), '')
@@ -44,7 +44,7 @@ test('同名导出文件名自动加序号，不互相覆盖', async () => {
 test('导入页：不收已下线的收费/仅预览，开放下载与目标文件夹真发送，草稿存不下不假成功', () => {
   const s = read('src/views/StudyImport.vue')
   assert.ok(!s.includes('uploadPrice') && !s.includes('仅预览'), '付费文档已下线，不能再收收费/仅预览假设置')
-  assert.ok(!s.includes('50MB'), '上传限额不能写后端不存在的 50MB')
+  assert.ok(s.includes('50MB'), 'zip 整包限额 50MB 与后端一致要明说') // 2026-12-27 后端已有整包接口
   assert.ok(s.includes("fd.append('downloadable'"), '开放下载开关要真发给后端')
   assert.ok(s.includes('folder_id'), '导入/上传要能选目标文件夹并发送')
   assert.ok(s.includes('私密'), '导入落点私密口径要明说')

@@ -50,6 +50,7 @@
           <div class="detail-acts">
             <button v-if="firstChapter" type="button" class="primary" @click="$router.push('/zhiyu/notes/' + firstChapter.doc_id)">从第一章开始</button>
             <button v-if="detail.is_mine" type="button" @click="$router.push('/zhiyu/series/' + detail.id + '/edit')">编辑合集</button>
+            <button type="button" @click="exportWhole">整本导出</button>
             <template v-if="!detail.is_mine">
               <button v-if="collected" type="button" @click="$router.push('/zhiyu/docs')">已在阅览室 · 去阅览室</button>
               <button v-else type="button" :disabled="!!busyAct" @click="collect">{{ busyAct === 'collect' ? '加入中…' : '整本加入阅览室' }}</button>
@@ -80,7 +81,7 @@ import { useRoute, useRouter } from 'vue-router'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { seriesMeta } from '@/utils/webSync2.js'
-import { mergeSeriesPage, collectToast } from '@/utils/webExportSeries.js'
+import { mergeSeriesPage, collectToast, enqueueSeriesExport, parseLocalTasks } from '@/utils/webExportSeries.js'
 import { mineSeriesMeta } from '@/utils/webSeriesAuthor.js'
 import { useAuthStore } from '@/stores/auth.js'
 import EmptyState from '@/components/EmptyState.vue'
@@ -173,6 +174,23 @@ async function loadDetail(id) {
       : '可能是网络不通，合集还在，重新加载看看。'
   }
   loading.value = false
+}
+function exportWhole() {
+  if (!auth.isLogin) {
+    toast.warning('登录后就能整本导出这本合集了')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  const key = 'zy_web_tasks'
+  const tasks = parseLocalTasks(localStorage.getItem(key))
+  const { added, task } = enqueueSeriesExport(tasks, detail.value)
+  if (added) {
+    localStorage.setItem(key, JSON.stringify([task, ...tasks].slice(0, 30)))
+    toast.success('已加入导出队列，去任务中心看进度，导好会自动下载')
+  } else {
+    toast.warning('这本已经在导出队列里了，去任务中心看进度')
+  }
+  router.push('/zhiyu/tasks')
 }
 function needLogin() {
   toast.warning('登录后就能整本加入阅览室、追更了')

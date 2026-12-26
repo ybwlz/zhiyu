@@ -14,7 +14,37 @@
     <!-- 导入成笔记 -->
     <template v-if="mode === 'import'">
       <p class="si-tip">把 Word / PPT / Excel / PDF / Markdown / 文本 / 网页文件解析成 Markdown 笔记，导入后是私密笔记（只有自己能看），存进书房后可继续编辑。单个文件不超过 20MB；扫描版 PDF（无文字层）暂不支持；文档里的图片暂不跟随导入，原文件会存为附件。可以一次选多个，逐个导入。</p>
+      <p class="si-tip">整包导入：选一个 .zip（不超过 50MB、一包最多 200 个文件）或选整个文件夹，包里相对引用的图片会跟随导入（每张不超过 2MB）；逐篇出结果，单篇失败只重试那篇，同内容不重复导入。去处二选一：进书房（私密笔记），或导入成合集（私密合集，章节公开后才上广场）。</p>
       <div class="si-row"><label>文件</label><input type="file" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" :disabled="busy" @change="pickImport" /></div>
+      <div class="si-row"><label>整包</label>
+        <input type="file" accept=".zip" :disabled="busy" aria-label="选 zip 压缩包" @change="pickZip" />
+        <label class="si-folder-btn">选文件夹<input type="file" webkitdirectory multiple :disabled="busy" hidden @change="pickFolder" /></label>
+      </div>
+      <div v-if="pack" class="si-row"><label>去处</label>
+        <select v-model="packDest" class="si-input" :disabled="busy">
+          <option value="study">进书房（私密笔记）</option>
+          <option value="series">导入成合集（私密，章节公开后才上广场）</option>
+        </select>
+      </div>
+      <div v-if="pack && packDest === 'series'" class="si-row"><label>合集名</label>
+        <input v-model="packSeriesTitle" class="si-input" placeholder="留空则用压缩包/文件夹名" :disabled="busy" /></div>
+      <p v-if="pack" class="si-result">已选{{ pack.kind === 'zip' ? '压缩包' : '文件夹' }}：{{ pack.label }}（{{ pack.count }} 个文件）</p>
+      <ul v-if="packResults.length" class="si-files">
+        <li v-for="r in packResults" :key="r.name">
+          <span class="si-file-name">{{ r.name }}</span>
+          <span class="si-file-state" :class="r.status === 'ok' ? 'ok' : r.status === 'failed' ? 'failed' : ''">{{ packStateText(r) }}</span>
+          <router-link v-if="r.status === 'ok' && r.doc_id" class="si-file-go" :to="'/zhiyu/edit/' + r.doc_id + '?from=import'">继续编辑 →</router-link>
+          <button v-if="r.status === 'failed'" type="button" class="si-btn" :disabled="busy" @click="retryPackEntry(r)">只重试这篇</button>
+        </li>
+      </ul>
+      <p v-if="packProgress != null" class="si-progress">正在上传整包 {{ packProgress }}%，先别离开…</p>
+      <p v-if="packResult" class="si-result">{{ packResult }}</p>
+      <div v-if="pack" class="si-actions">
+        <button class="si-btn primary" type="button" :disabled="busy" @click="runPack">
+          {{ busy ? '正在导入整包…' : '开始整包导入' }}</button>
+        <button v-if="packSeriesId" class="si-btn" type="button" @click="$router.push('/zhiyu/series/' + packSeriesId)">去看这本合集</button>
+        <button v-else-if="packDone" class="si-btn" type="button" @click="$router.push('/zhiyu/admin')">去书房看看</button>
+      </div>
       <div v-if="importItems.length === 1" class="si-row"><label>标题</label><input v-model="importTitle" class="si-input" placeholder="留空则用文件名" :disabled="busy" /></div>
       <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
       <div class="si-row"><label>文件夹</label><select v-model="folderId" class="si-input" :disabled="busy"><option :value="null">未分类（书房根目录）</option><option v-for="f in flatFolders" :key="f.id" :value="f.id">{{ '　'.repeat(f.depth) + f.name }}</option></select></div>
@@ -89,7 +119,8 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { importFileCheck, uploadFileCheck, mergePickedFiles } from '@/utils/webExportSeries.js'
+import { importFileCheck, uploadFileCheck, mergePickedFiles, archiveFileCheck } from '@/utils/webExportSeries.js'
+import { useAuthStore } from '@/stores/auth.js'
 import { flattenFolders } from '@/utils/webMcpScope.js'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
@@ -98,6 +129,7 @@ import VisibilitySelect from '@/components/VisibilitySelect.vue'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 const tabs = [
   { mode: 'import', label: '导入成笔记' },
   { mode: 'upload', label: '上传原文件' },
@@ -117,6 +149,11 @@ const busy = ref(false)
 const folderId = ref(null)
 const flatFolders = ref([])
 onMounted(async () => {
+  if (!auth.isLogin) {
+    toast.warning('登录后就能导入文件了')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
   try { const r = await api.get('/folders'); flatFolders.value = flattenFolders(Array.isArray(r.data) ? r.data : r.data?.folders || []) } catch (e) { flatFolders.value = [] }
   window.addEventListener('beforeunload', onBeforeUnload)
 })
@@ -184,6 +221,103 @@ async function runImport() {
     ? `成了 ${ok} 个，${bad} 个没成还留在这页，点「只重试没成的」只重传没成的。`
     : `全部导入完成，已作为私密笔记存进书房；点每行后面的「继续编辑」接着改，或去书房看看。`
   if (!bad) toast.success('已导入 ' + ok + ' 篇到书房')
+}
+
+// ── 整包导入（zip / 文件夹）──
+const pack = ref(null)
+const packDest = ref('study')
+const packSeriesTitle = ref('')
+const packResults = ref([])
+const packResult = ref('')
+const packProgress = ref(null)
+const packSeriesId = ref(null)
+const packDone = computed(() => packResults.value.some(r => r.status === 'ok' && r.doc_id))
+function packStateText(r) {
+  if (r.status === 'ok') return r.note || ('已导入' + (r.chars ? '，提取 ' + r.chars + ' 字' : ''))
+  if (r.status === 'skipped') return '跳过：' + (r.error || '')
+  return '没成：' + (r.error || '失败，可只重试这篇')
+}
+function pickZip(e) {
+  const f = (e.target.files || [])[0]
+  e.target.value = ''
+  if (!f) return
+  const bad = archiveFileCheck(f)
+  if (bad) { toast.error(bad); return }
+  pack.value = { kind: 'zip', file: f, label: f.name, count: '包内' }
+  packResults.value = []; packResult.value = ''; packSeriesId.value = null
+  packSeriesTitle.value = f.name.replace(/\.zip$/i, '')
+}
+function pickFolder(e) {
+  const files = Array.from(e.target.files || [])
+  e.target.value = ''
+  if (!files.length) return
+  if (files.length > 200) { toast.error('一次最多导入 200 个文件，这个文件夹有 ' + files.length + ' 个'); return }
+  const total = files.reduce((a, f) => a + f.size, 0)
+  if (total > 100 * 1024 * 1024) { toast.error('选的文件加起来超过 100MB'); return }
+  const items = files.map(f => ({ file: f, path: f.webkitRelativePath || f.name }))
+  pack.value = { kind: 'folder', items, label: items[0].path.split('/')[0], count: items.length }
+  packResults.value = []; packResult.value = ''; packSeriesId.value = null
+  packSeriesTitle.value = items[0].path.split('/')[0]
+}
+async function sendPack(onlyName) {
+  const fd = new FormData()
+  fd.append('destination', packDest.value)
+  fd.append('type', subjectOrDefault())
+  if (packDest.value === 'series' && packSeriesTitle.value.trim()) fd.append('series_title', packSeriesTitle.value.trim())
+  if (packDest.value === 'study' && folderId.value) fd.append('folder_id', folderId.value)
+  if (pack.value.kind === 'zip') {
+    fd.append('file', pack.value.file)
+    if (onlyName) fd.append('only', JSON.stringify([onlyName]))
+  } else {
+    const items = onlyName
+      ? pack.value.items.filter(i => i.path === onlyName || /\.(png|jpe?g|gif|webp)$/i.test(i.path))
+      : pack.value.items
+    for (const i of items) fd.append('files', i.file)
+    fd.append('paths', JSON.stringify(items.map(i => i.path)))
+  }
+  return api.post('/import/archive', fd, {
+    timeout: 300000,
+    onUploadProgress: e => { if (e.total) packProgress.value = Math.round(e.loaded / e.total * 100) },
+  })
+}
+async function runPack() {
+  if (!pack.value || busy.value) return
+  busy.value = true; packResult.value = ''; packProgress.value = 0
+  try {
+    const res = await sendPack(null)
+    packResults.value = res.data.results || []
+    packSeriesId.value = res.data.series_id || null
+    packResult.value = packSeriesId.value
+      ? `整包导入完成：${res.data.ok_count} 篇已成合集（私密），点「去看这本合集」。`
+      : `整包导入完成：${res.data.ok_count} 篇已进书房（私密）` +
+        (res.data.fail_count ? `，${res.data.fail_count} 篇没成，逐篇点「只重试这篇」。` : '。')
+    if (res.data.ok_count) toast.success('已导入 ' + res.data.ok_count + ' 篇')
+  } catch (e) {
+    if (e?.response?.status === 401) {
+      toast.warning('登录状态过期了，重新登录后回来接着导入')
+      router.push({ path: '/login', query: { redirect: route.fullPath } })
+    } else {
+      packResults.value = e?.response?.data?.results || packResults.value
+      packResult.value = errText(e)
+    }
+  }
+  busy.value = false; packProgress.value = null
+}
+async function retryPackEntry(r) {
+  if (!pack.value || busy.value) return
+  busy.value = true; packProgress.value = 0
+  try {
+    const res = await sendPack(r.name)
+    const fresh = (res.data.results || []).find(x => x.name === r.name)
+    if (fresh) Object.assign(r, fresh)
+    if (res.data.series_id) packSeriesId.value = res.data.series_id
+    packResult.value = fresh && fresh.status === 'ok' ? '这篇导入好了。' : packResult.value
+  } catch (e) {
+    const fresh = (e?.response?.data?.results || []).find(x => x.name === r.name)
+    if (fresh) Object.assign(r, fresh)
+    else r.error = errText(e)
+  }
+  busy.value = false; packProgress.value = null
 }
 
 // ── 上传 ──
@@ -369,6 +503,8 @@ async function aiConfirm() {
 .si-btn.primary { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: 700; }
 .si-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--text2); }
 .si-hint-inline { font-size: 12px; color: var(--text2); }
+.si-folder-btn { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.si-row input[type="file"] { max-width: 100%; min-width: 0; }
 .si-preview { border: 1px solid var(--border); border-radius: var(--r-md); padding: 14px; max-height: 360px; overflow-y: auto; background: var(--btn-bg); margin: 6px 0 14px; }
 .si-preview pre { margin: 0; white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; color: var(--text1); font-family: inherit; }
 @media (max-width: 860px) {
