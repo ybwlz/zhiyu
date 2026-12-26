@@ -316,9 +316,9 @@ def message_send(user=None):
                     to_id = r['id']
             if not to_id or to_id == user['id']:
                 return jsonify({'error': '参数错误'}), 400
-            cur.execute("SELECT id, username, dm_permission FROM users WHERE id=%s", (to_id,))
+            cur.execute("SELECT id, username, dm_permission, cancelled_at, banned FROM users WHERE id=%s", (to_id,))
             _to_row = cur.fetchone()
-            if not _to_row:
+            if not _to_row or ((_to_row.get('cancelled_at') or _to_row.get('banned')) and _to_row.get('username') != 'ai'):
                 return jsonify({'error': '用户不存在'}), 404
             # 私信权限（2026-12-11）：none 不接受；followers 只收
             # 「我关注的人」发的（接收方关注发送方才通）。AI 账号豁免。
@@ -483,6 +483,22 @@ def _ai_reply(user_id, content):
         return None
 
 
+
+def _validate_group_members(cur, owner_id, member_ids):
+    """拉进群的人必须存在、未注销/封禁、且是拉人者的好友。
+    返回错误文案或 None。旧版任意 id 直接入群，非好友/不存在也照拉。"""
+    for m in member_ids:
+        cur.execute("SELECT id, cancelled_at, banned FROM users WHERE id=%s", (m,))
+        r = cur.fetchone()
+        if not r or r.get('cancelled_at') or r.get('banned'):
+            return '有位成员不存在或已注销'
+        cur.execute("""SELECT id FROM friendships WHERE status='accepted'
+            AND ((user_id=%s AND friend_id=%s) OR (user_id=%s AND friend_id=%s))""",
+                    (owner_id, m, m, owner_id))
+        if not cur.fetchone():
+            return '只能拉好友进群，先加好友再建群'
+    return None
+
 @bp.route('/api/groups', methods=['POST'])
 @require_login
 def group_create(user=None):
@@ -495,12 +511,17 @@ def group_create(user=None):
         member_ids = []
     if not name or len(name) > 30:
         return jsonify({'error': '群名需在 1-30 字内'}), 400
-    member_ids = [m for m in member_ids if m != user['id']]
+    member_ids = list(dict.fromkeys(m for m in member_ids if m != user['id']))
     if not member_ids:
         return jsonify({'error': '请至少选择一位群成员'}), 400
+    if len(member_ids) > 100:
+        return jsonify({'error': '一次最多拉 100 位成员'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            err = _validate_group_members(cur, user['id'], member_ids)
+            if err:
+                return jsonify({'error': err}), 403
             cur.execute("INSERT INTO chat_groups (name, owner_id) VALUES (%s, %s)", (name, user['id']))
             gid = cur.lastrowid
             cur.execute("INSERT INTO chat_group_members (group_id, user_id) VALUES (%s, %s)", (gid, user['id']))
@@ -521,7 +542,7 @@ def group_list(user=None):
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cur:
             cur.execute("""
-                SELECT g.id, g.name, g.owner_id, g.avatar,
+                SELECT g.id, g.name, g.owner_id, g.avatar, g.announcement,
                     CAST(g.created_at AS CHAR) AS created_at,
                     (SELECT COUNT(*) FROM chat_group_members m2 WHERE m2.group_id=g.id) AS member_count,
                     (SELECT gm.content FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_content,
@@ -547,9 +568,9 @@ def group_detail(gid, user=None):
             cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
-            cur.execute("SELECT id, name, owner_id, avatar, CAST(created_at AS CHAR) AS created_at FROM chat_groups WHERE id=%s", (gid,))
+            cur.execute("SELECT id, name, owner_id, avatar, announcement, CAST(created_at AS CHAR) AS created_at FROM chat_groups WHERE id=%s", (gid,))
             g = cur.fetchone()
-            cur.execute("SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.online_visible FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
+            cur.execute("SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar, u.avatar_index AS author_avatar_index, u.online_visible FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
             members = cur.fetchall()
             for m in members:
                 m['online'] = _is_online(m['id']) and (
@@ -562,10 +583,11 @@ def group_detail(gid, user=None):
 @bp.route('/api/groups/<int:gid>', methods=['PATCH'])
 @require_login
 def group_update(gid, user=None):
-    """改群名 / 换群头像（仅群主）：{name?, avatar?}，至少传一个"""
+    """改群名 / 群公告 / 换群头像（仅群主）：{name?, announcement?, avatar?}，至少传一个"""
     data = request.get_json(silent=True) or {}
     name = None
     avatar = None
+    announcement = None
     if 'name' in data:
         raw_name = data.get('name')
         if not isinstance(raw_name, str):
@@ -580,7 +602,12 @@ def group_update(gid, user=None):
         avatar = raw_avatar.strip()
         if not avatar or len(avatar) > 255:
             return jsonify({'error': '群头像地址无效'}), 400
-    if name is None and avatar is None:
+    if 'announcement' in data:
+        raw_ann = data.get('announcement')
+        if not isinstance(raw_ann, str) or len(raw_ann.strip()) > 500:
+            return jsonify({'error': '群公告需在 500 字内'}), 400
+        announcement = raw_ann.strip()
+    if name is None and avatar is None and announcement is None:
         return jsonify({'error': '没有要改的内容'}), 400
     conn = get_conn()
     try:
@@ -591,12 +618,14 @@ def group_update(gid, user=None):
                 return jsonify({'error': '群不存在'}), 404
             if g['owner_id'] != user['id']:
                 return jsonify({'error': '只有群主能改群信息'}), 403
-            if name is not None and avatar is not None:
-                cur.execute("UPDATE chat_groups SET name=%s, avatar=%s WHERE id=%s", (name, avatar, gid))
-            elif name is not None:
-                cur.execute("UPDATE chat_groups SET name=%s WHERE id=%s", (name, gid))
-            else:
-                cur.execute("UPDATE chat_groups SET avatar=%s WHERE id=%s", (avatar, gid))
+            sets, vals = [], []
+            if name is not None:
+                sets.append("name=%s"); vals.append(name)
+            if avatar is not None:
+                sets.append("avatar=%s"); vals.append(avatar)
+            if announcement is not None:
+                sets.append("announcement=%s"); vals.append(announcement or None)
+            cur.execute("UPDATE chat_groups SET " + ", ".join(sets) + " WHERE id=%s", vals + [gid])
         conn.commit()
     finally:
         conn.close()
@@ -612,7 +641,7 @@ def group_add_members(gid, user=None):
         user_ids = [int(x) for x in (data.get('user_ids') or [])]
     except (TypeError, ValueError):
         return jsonify({'error': '参数错误'}), 400
-    user_ids = [u for u in user_ids if u != user['id']]
+    user_ids = list(dict.fromkeys(u for u in user_ids if u != user['id']))
     if not user_ids:
         return jsonify({'error': '请选择要添加的成员'}), 400
     conn = get_conn()
@@ -624,11 +653,15 @@ def group_add_members(gid, user=None):
                 return jsonify({'error': '群不存在'}), 404
             if g['owner_id'] != user['id']:
                 return jsonify({'error': '只有群主能加人'}), 403
+            err = _validate_group_members(cur, user['id'], user_ids)
+            if err:
+                return jsonify({'error': err}), 403
+            added = 0
             for uid in user_ids:
-                cur.execute("SELECT id FROM users WHERE id=%s", (uid,))
-                if not cur.fetchone():
-                    return jsonify({'error': '用户不存在：%s' % uid}), 404
                 cur.execute("INSERT IGNORE INTO chat_group_members (group_id, user_id) VALUES (%s, %s)", (gid, uid))
+                added += cur.rowcount
+            if not added:
+                return jsonify({'error': '他们已经在群里了'}), 400
         conn.commit()
     finally:
         conn.close()
@@ -650,6 +683,9 @@ def group_remove_member(gid, uid, user=None):
                 return jsonify({'error': '只有群主能移出成员'}), 403
             if uid == g['owner_id']:
                 return jsonify({'error': '不能移出群主'}), 400
+            cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, uid))
+            if not cur.fetchone():
+                return jsonify({'error': '这位成员不在群里'}), 404
             cur.execute("DELETE FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, uid))
             cur.execute("DELETE FROM message_reads WHERE user_id=%s AND message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (uid, gid))
         conn.commit()
@@ -683,6 +719,29 @@ def group_leave(gid, user=None):
                 cur.execute("DELETE FROM message_reads WHERE message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (gid,))
                 cur.execute("DELETE FROM group_messages WHERE group_id=%s", (gid,))
                 cur.execute("DELETE FROM chat_groups WHERE id=%s", (gid,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
+@bp.route('/api/groups/<int:gid>/dissolve', methods=['POST'])
+@require_login
+def group_dissolve(gid, user=None):
+    """解散群聊（仅群主）：消息/已读/成员一并删，成员列表里随之消失"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT owner_id FROM chat_groups WHERE id=%s", (gid,))
+            g = cur.fetchone()
+            if not g:
+                return jsonify({'error': '群不存在'}), 404
+            if g['owner_id'] != user['id']:
+                return jsonify({'error': '只有群主能解散群聊'}), 403
+            cur.execute("DELETE FROM message_reads WHERE message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (gid,))
+            cur.execute("DELETE FROM group_messages WHERE group_id=%s", (gid,))
+            cur.execute("DELETE FROM chat_group_members WHERE group_id=%s", (gid,))
+            cur.execute("DELETE FROM chat_groups WHERE id=%s", (gid,))
         conn.commit()
     finally:
         conn.close()

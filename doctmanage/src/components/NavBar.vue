@@ -280,7 +280,7 @@ const openNoti = async (n) => {
   bellOpen.value = false
   if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
   if (n.doc_id) router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type)
-  else if (n.type === 'friend_request') router.push('/zhiyu/friends')
+  else if (n.type === 'friend_request') router.push('/zhiyu/friends?tab=friends')
   else if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
 }
 // 登录后定时刷新未读数（60s）

@@ -1310,18 +1310,21 @@ const loadAuthor = async () => {
       const fr = await api.get('/friends')
       if (fr.data?.list) {
         const f = fr.data.list.find(x => x.other_id === doc.value.user_id)
-        friendState.value = f ? (f.status === 'accepted' ? '好友' : '申请中') : ''
+        friendState.value = f ? (f.status === 'accepted' ? '好友' : (f.direction === 'incoming' ? '待处理' : '申请中')) : ''
       }
     }
   } catch (e) { /* 忽略 */ }
 }
+const friendReqBusy = ref(false)
 const sendFriendReq = async () => {
-  if (!requireLogin()) return
+  if (!requireLogin() || friendReqBusy.value) return
+  friendReqBusy.value = true
   try {
     await api.post('/friends/request', { user_id: doc.value.user_id })
     friendState.value = '申请中'
     toast.success('好友申请已发送')
   } catch (e) { toast.error(e.response?.data?.error || '发送失败') }
+  friendReqBusy.value = false
 }
 </script>
 
@@ -1510,7 +1513,8 @@ const sendFriendReq = async () => {
             </div>
           </div>
           <div class="author-right">
-            <button v-if="auth.isLogin && auth.user?.id !== author.id && !friendState" class="fr-btn" @click="sendFriendReq">＋ 加好友</button>
+            <button v-if="auth.isLogin && auth.user?.id !== author.id && !friendState" class="fr-btn" :disabled="friendReqBusy" @click="sendFriendReq">{{ friendReqBusy ? '发送中…' : '＋ 加好友' }}</button>
+            <button v-else-if="friendState === '待处理'" class="fr-btn" @click="router.push('/zhiyu/friends?tab=friends')">对方申请了你，去处理</button>
             <span v-else-if="friendState === '好友'" class="fr-state">✓ 已是好友</span>
             <span v-else-if="friendState === '申请中'" class="fr-state"><AppIcon name="hourglass" /> 申请中</span>
           </div>

@@ -171,18 +171,22 @@ def friend_request(user=None):
     raw = str(data.get('user_id') or '').strip()
     if not raw:
         return jsonify({'error': '请输入用户 ID'}), 400
-    if raw == str(user['id']) or raw == user['username']:
-        return jsonify({'error': '不能添加自己'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 只按 ID（@用户名）查；系统编号不对外
-            cur.execute("SELECT id FROM users WHERE username=%s", (raw,))
+            # user_id 三种口径都认：数字编号（阅读页传的）、@用户名、public_id。
+            # 旧版只按用户名查，阅读页点「加好友」必报用户不存在。
+            if raw.isdigit():
+                cur.execute("SELECT id, username, cancelled_at, banned, search_visible FROM users WHERE id=%s", (int(raw),))
+            else:
+                cur.execute("SELECT id, username, cancelled_at, banned, search_visible FROM users WHERE username=%s OR public_id=%s", (raw, raw))
             r = cur.fetchone()
-            friend_id = r['id'] if r else None
-            if friend_id is None:
+            # 注销/封禁装不存在，不泄露账号状态
+            if not r or r.get('cancelled_at') or r.get('banned'):
                 return jsonify({'error': '用户不存在'}), 404
-            # 反向是否已存在（对方加过我）
+            friend_id = r['id']
+            if friend_id == user['id']:
+                return jsonify({'error': '不能添加自己'}), 400
             cur.execute("SELECT id, user_id, friend_id, status FROM friendships WHERE (user_id=%s AND friend_id=%s) OR (user_id=%s AND friend_id=%s)",
                         (user['id'], friend_id, friend_id, user['id']))
             exist = cur.fetchone()
@@ -194,6 +198,9 @@ def friend_request(user=None):
                     conn.commit()
                     return jsonify({'success': True, 'auto_accepted': True})
                 return jsonify({'error': '已发送过申请'}), 409
+            # 关了「允许被搜到」的人，按 ID 直加也不通（与搜人同口径）
+            if not r.get('search_visible', 1):
+                return jsonify({'error': '用户不存在'}), 404
             cur.execute("INSERT INTO friendships (user_id, friend_id, status) VALUES (%s, %s, 'pending')",
                         (user['id'], friend_id))
         notify(conn, friend_id, user['id'], 'friend_request')
@@ -208,14 +215,24 @@ def friend_list(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # direction 让前端分清：accepted 好友 / incoming 待我处理 / outgoing 我发出的。
+            # 关主页者币数简介遮蔽、注销者头像简介币数遮蔽（与关注列表同口径）。
             cur.execute("""SELECT f.id, f.status, f.created_at,
-                u.id AS other_id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.bio, u.points, u.public_id AS other_public_id
+                CASE WHEN f.status='accepted' THEN 'accepted'
+                     WHEN f.friend_id=%s THEN 'incoming' ELSE 'outgoing' END AS direction,
+                u.id AS other_id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname,
+                CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar,
+                u.avatar_index AS author_avatar_index,
+                CASE WHEN u.cancelled_at IS NOT NULL OR u.profile_visible=0 THEN NULL ELSE u.bio END AS bio,
+                CASE WHEN u.cancelled_at IS NOT NULL OR u.profile_visible=0 THEN 0 ELSE u.points END AS points,
+                u.public_id AS other_public_id
                 FROM friendships f JOIN users u ON u.id = IF(f.user_id=%s, f.friend_id, f.user_id)
                 WHERE (f.user_id=%s OR f.friend_id=%s)
-                ORDER BY f.created_at DESC""", (user['id'], user['id'], user['id']))
+                ORDER BY f.created_at DESC""", (user['id'], user['id'], user['id'], user['id']))
             rows = cur.fetchall()
-            # 区分：发给我的（user_id=对方）
-            cur.execute("""SELECT f.id, f.status, u.id AS other_id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS other_public_id
+            cur.execute("""SELECT f.id, f.status, u.id AS other_id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname,
+                CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar,
+                u.avatar_index AS author_avatar_index, u.public_id AS other_public_id
                 FROM friendships f JOIN users u ON u.id=f.user_id
                 WHERE f.friend_id=%s AND f.status='pending'""", (user['id'],))
             incoming = cur.fetchall()
@@ -226,22 +243,29 @@ def friend_list(user=None):
 @bp.route('/api/friends/<int:rid>', methods=['POST'])
 @require_login
 def friend_respond(rid, user=None):
-    """同意/拒绝好友申请：{action: accept|reject}"""
+    """同意/拒绝好友申请：{action: accept|reject}，只处理待处理申请"""
     data = request.get_json(silent=True) or {}
     action = data.get('action')
+    if action not in ('accept', 'reject'):
+        return jsonify({'error': '操作不对，请刷新后重试'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, user_id, friend_id FROM friendships WHERE id=%s AND friend_id=%s", (rid, user['id']))
+            cur.execute("SELECT f.id, f.status, u.cancelled_at, u.banned FROM friendships f JOIN users u ON u.id=f.user_id WHERE f.id=%s AND f.friend_id=%s", (rid, user['id']))
             row = cur.fetchone()
             if not row:
-                return jsonify({'error': 'not_found'}), 404
+                return jsonify({'error': '这条好友申请不存在了'}), 404
+            if row['status'] != 'pending':
+                # 已是好友时 reject 旧版会把好友删掉，必须拦
+                return jsonify({'error': '这条申请已经处理过了'}), 409
+            if action == 'accept' and (row.get('cancelled_at') or row.get('banned')):
+                cur.execute("DELETE FROM friendships WHERE id=%s", (rid,))
+                conn.commit()
+                return jsonify({'error': '对方账号已注销，这条申请作废了'}), 404
             if action == 'accept':
                 cur.execute("UPDATE friendships SET status='accepted' WHERE id=%s", (rid,))
-            elif action == 'reject':
-                cur.execute("DELETE FROM friendships WHERE id=%s", (rid,))
             else:
-                return jsonify({'error': 'bad_action'}), 400
+                cur.execute("DELETE FROM friendships WHERE id=%s", (rid,))
         conn.commit()
         return jsonify({'success': True})
     finally:
@@ -254,10 +278,9 @@ def friend_remove(rid, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, user_id, friend_id FROM friendships WHERE id=%s AND (user_id=%s OR friend_id=%s)", (rid, user['id'], user['id']))
-            row = cur.fetchone()
-            if not row:
-                return jsonify({'error': 'not_found'}), 404
+            cur.execute("SELECT id FROM friendships WHERE id=%s AND (user_id=%s OR friend_id=%s)", (rid, user['id'], user['id']))
+            if not cur.fetchone():
+                return jsonify({'error': '好友关系不存在了'}), 404
             cur.execute("DELETE FROM friendships WHERE id=%s", (rid,))
         conn.commit()
         return jsonify({'success': True})
@@ -279,8 +302,9 @@ def follow_toggle(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id FROM users WHERE id=%s", (target,))
-            if not cur.fetchone():
+            cur.execute("SELECT id, cancelled_at, banned FROM users WHERE id=%s", (target,))
+            _t = cur.fetchone()
+            if not _t or _t.get('cancelled_at') or _t.get('banned'):
                 return jsonify({'error': '用户不存在'}), 404
             cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (user['id'], target))
             row = cur.fetchone()

@@ -13,7 +13,7 @@
           </span>
         </div>
         <div v-if="menuOpen" class="msg-menu">
-          <button type="button" @click="menuOpen = false; openGroupModal()"><AppIcon name="users" /> 新建群聊</button>
+          <button type="button" @click="menuOpen = false; openGroupCreate()"><AppIcon name="users" /> 新建群聊</button>
           <button type="button" @click="menuOpen = false; $router.push('/zhiyu/settings/privacy')"><AppIcon name="settings" /> 消息与隐私设置</button>
         </div>
         <div class="msg-search">
@@ -138,6 +138,7 @@
           </div>
           <button class="ch-manage" data-tip="群管理" @click="openGroupSettings"><AppIcon name="settings" /></button>
         </div>
+        <div v-if="gAnnouncement" class="g-ann-bar"><AppIcon name="megaphone" /><span>群公告：{{ gAnnouncement }}</span></div>
         <div class="chat-body" ref="gBody" @scroll="onChatScroll('group', $event)">
           <div v-if="gMsgs.length" class="earlier-bar">
             <button v-if="gEarlierError" type="button" class="earlier-btn err" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? '正在加载…' : '更早的消息没加载出来，点此重试' }}</button>
@@ -274,59 +275,82 @@
     <!-- 文件选择（隐藏 input，工具栏回形针触发） -->
     <input ref="fileInput" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.zip,.png,.jpg,.jpeg,.gif,.webp" hidden @change="onFilePick" />
 
-    <!-- 群管理弹窗 -->
-    <div v-if="groupSetOpen" class="g-modal" @click.self="groupSetOpen = false">
-      <div class="g-dialog">
-        <h3>群管理</h3>
-        <div class="g-label">群名称</div>
-        <div class="g-rename-row">
-          <input v-model="gNewName" class="g-input" maxlength="30" placeholder="群名称" :disabled="!isGroupOwner" />
-          <button class="g-create" :disabled="!isGroupOwner || !gNewName.trim() || gNewName.trim() === gName" @click="saveGroupName">保存</button>
+    <!-- 建群 / 群管理：整页（填东西用页面不用弹窗，对照 App 建群页/群设置页） -->
+    <div v-if="groupPage" class="g-page">
+      <div class="g-page-inner">
+        <div class="g-page-head">
+          <button class="chat-back" type="button" aria-label="返回" @click="closeGroupPage">←</button>
+          <h3>{{ groupPage === 'create' ? '新建群聊' : '群管理' }}</h3>
         </div>
-        <div class="g-label">成员（{{ gMembers.length }}）</div>
-        <div class="g-pick">
-          <div v-for="m in gMembers" :key="m.id" class="g-user">
-            <span class="g-avatar"><img v-if="m.avatar" :src="m.avatar" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
-            <span class="g-uname">{{ m.nickname || m.username }}<span v-if="m.id === groupOwnerId" class="g-owner-tag">群主</span></span>
-            <span class="g-online" :class="{ on: m.online }">{{ m.online ? '在线' : '离线' }}</span>
-            <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" data-tip="移出" @click="removeGroupMember(m.id)"><AppIcon name="x" /></button>
-          </div>
-        </div>
-        <div v-if="isGroupOwner" class="g-label">添加成员</div>
-        <div v-if="isGroupOwner" class="g-pick">
-          <div v-if="!addableFriends.length" class="center empty">没有可添加的好友</div>
-          <div v-for="f in addableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" @click="toggleAddPick(f.other_id)">
-            <span class="g-avatar"><img v-if="f.avatar" :src="f.avatar" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
-            <span class="g-uname">{{ f.nickname || f.username }}</span>
-            <span class="g-check">✓</span>
-          </div>
-        </div>
-        <div class="g-foot">
-          <button v-if="isGroupOwner && gAddPick.length" class="g-create" @click="addGroupMembers">添加 {{ gAddPick.length }} 人</button>
-          <button class="g-cancel" @click="groupSetOpen = false">关闭</button>
-          <button class="g-create danger" @click="leaveGroup">退群</button>
-        </div>
-      </div>
-    </div>
 
-    <!-- 建群弹窗 -->
-    <div v-if="groupModal" class="g-modal" @click.self="groupModal = false">
-      <div class="g-dialog">
-        <h3>＋ 创建群聊</h3>
-        <input v-model="groupName" class="g-input" maxlength="30" placeholder="群名称（必填）" />
-        <div class="g-label">选择好友（{{ groupPick.length }}）</div>
-        <div class="g-pick">
-          <div v-if="!groupFriends.length" class="center empty">还没有好友，先添加好友再建群<br /><button class="empty-go" type="button" @click="groupModal = false; $router.push('/zhiyu/friends')">去添加好友</button></div>
-          <div v-for="f in groupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" @click="togglePick(f.other_id)">
-            <span class="g-avatar"><img v-if="f.avatar" :src="f.avatar" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
-            <span class="g-uname">{{ f.nickname || f.username }}</span>
-            <span class="g-check">✓</span>
+        <template v-if="groupPage === 'create'">
+          <div class="g-label">群名称</div>
+          <input v-model="groupName" class="g-input" maxlength="30" placeholder="群名称（必填，最多 30 字）" />
+          <div class="g-label">选择好友（已选 {{ groupPick.length }} 人）</div>
+          <input v-model="groupPickQuery" class="g-input g-search" type="search" placeholder="搜索好友" />
+          <div class="g-pick g-pick-page">
+            <div v-if="groupFriendsLoading" class="center empty">正在加载好友…</div>
+            <div v-else-if="groupFriendsError" class="center empty">好友没加载出来，不是没有好友<br /><button class="empty-go" type="button" @click="loadGroupFriends">重新加载</button></div>
+            <div v-else-if="!groupFriends.length" class="center empty">还没有好友，先添加好友再建群<br /><button class="empty-go" type="button" @click="$router.push('/zhiyu/friends?tab=friends')">去添加好友</button></div>
+            <div v-else-if="!visibleGroupFriends.length" class="center empty">没有符合的好友，换个关键词试试</div>
+            <div v-for="f in visibleGroupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" @click="togglePick(f.other_id)">
+              <span class="g-avatar"><img v-if="f.avatar" :src="f.avatar" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
+              <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
+              <span class="g-check">✓</span>
+            </div>
           </div>
-        </div>
-        <div class="g-foot">
-          <button class="g-cancel" @click="groupModal = false">取消</button>
-          <button class="g-create" :disabled="gBusy || !groupName.trim() || !groupPick.length" @click="createGroup">{{ gBusy ? '创建中…' : '创建群聊' }}</button>
-        </div>
+          <div class="g-foot">
+            <button class="g-cancel" @click="closeGroupPage">取消</button>
+            <button class="g-create" :disabled="gBusy || !groupName.trim() || !groupPick.length" @click="createGroup">{{ gBusy ? '创建中…' : '创建群聊' }}</button>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="g-label">群名称</div>
+          <div class="g-rename-row">
+            <input v-model="gNewName" class="g-input" maxlength="30" placeholder="群名称" :disabled="!isGroupOwner" />
+            <button class="g-create" :disabled="!isGroupOwner || !!gActBusy || !gNewName.trim() || gNewName.trim() === gName" @click="saveGroupName">{{ gActBusy === 'name' ? '保存中…' : '保存' }}</button>
+          </div>
+          <div class="g-label">群公告</div>
+          <textarea v-model="gAnnDraft" class="g-input g-ann-input" maxlength="500" rows="3" placeholder="还没有群公告" :disabled="!isGroupOwner"></textarea>
+          <div v-if="isGroupOwner" class="g-foot g-foot-left">
+            <button class="g-create" :disabled="!!gActBusy || gAnnDraft.trim() === gAnnouncement" @click="saveAnnouncement">{{ gActBusy === 'ann' ? '保存中…' : '保存公告' }}</button>
+          </div>
+          <p v-else class="g-note">只有群主能改群名和群公告，你可以查看成员、退群。</p>
+          <div class="g-label">成员（{{ gMembers.length }}）</div>
+          <div v-if="gDetailError" class="center empty">成员没加载出来<br /><button class="empty-go" type="button" @click="loadGroupDetail(activeGroup)">重新加载</button></div>
+          <div class="g-pick g-pick-page">
+            <div v-for="m in gMembers" :key="m.id" class="g-user">
+              <span class="g-avatar"><img v-if="m.avatar" :src="m.avatar" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
+              <span class="g-uname">{{ m.nickname || m.username }}<span v-if="m.id === groupOwnerId" class="g-owner-tag">群主</span><span class="g-uid">@{{ m.username }}</span></span>
+              <span class="g-online" :class="{ on: m.online }">{{ m.online ? '在线' : '离线' }}</span>
+              <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" data-tip="移出" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
+            </div>
+          </div>
+          <template v-if="isGroupOwner">
+            <div class="g-label">添加成员（只能拉好友）</div>
+            <input v-model="groupPickQuery" class="g-input g-search" type="search" placeholder="搜索好友" />
+            <div class="g-pick g-pick-page">
+              <div v-if="groupFriendsLoading" class="center empty">正在加载好友…</div>
+              <div v-else-if="groupFriendsError" class="center empty">好友没加载出来，不是没有好友<br /><button class="empty-go" type="button" @click="loadGroupFriends">重新加载</button></div>
+              <div v-else-if="!addableFriends.length" class="center empty">没有可添加的好友</div>
+              <div v-else-if="!visibleAddableFriends.length" class="center empty">没有符合的好友，换个关键词试试</div>
+              <div v-for="f in visibleAddableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" @click="toggleAddPick(f.other_id)">
+                <span class="g-avatar"><img v-if="f.avatar" :src="f.avatar" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
+                <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
+                <span class="g-check">✓</span>
+              </div>
+            </div>
+            <div v-if="gAddPick.length" class="g-foot g-foot-left">
+              <button class="g-create" :disabled="!!gActBusy" @click="addGroupMembers">{{ gActBusy === 'add' ? '添加中…' : '添加 ' + gAddPick.length + ' 人' }}</button>
+            </div>
+          </template>
+          <div class="g-danger-zone">
+            <button class="g-create danger" :disabled="!!gActBusy" @click="leaveGroup">{{ gActBusy === 'leave' ? '退出中…' : '退群' }}</button>
+            <button v-if="isGroupOwner" class="g-create danger" :disabled="!!gActBusy" @click="dissolveGroup">{{ gActBusy === 'dissolve' ? '解散中…' : '解散群聊' }}</button>
+          </div>
+          <p v-if="isGroupOwner" class="g-note">退群后群主会自动转给最早入群的成员；解散会删掉全部群消息，所有人都看不到这个群了。</p>
+        </template>
       </div>
     </div>
 
@@ -405,7 +429,7 @@ export default {
       q: '',
       emojiList: ['😀', '😄', '😂', '🤣', '😊', '😍', '😘', '😜', '😎', '🤔', '😅', '😢', '😭', '😡', '😴', '🥰', '😇', '🤗', '👍', '👏', '🙏', '🎉', '❤️', '🔥'],
       timer: null,
-      groupModal: false,
+      groupPage: null, // 'create' | 'settings' 整页，不用弹窗
       menuOpen: false,
       clearOpen: false,
       groupName: '',
@@ -421,7 +445,13 @@ export default {
       gTyping: [],
       gMemberCount: 0,
       lastTypingAt: 0,
-      groupSetOpen: false,
+      gAnnouncement: '',
+      gAnnDraft: '',
+      gDetailError: false,
+      gActBusy: '',
+      groupFriendsLoading: false,
+      groupFriendsError: false,
+      groupPickQuery: '',
       gNewName: '',
       gAddPick: [],
       groupOwnerId: 0,
@@ -459,6 +489,8 @@ export default {
       const inGroup = new Set(this.gMembers.map(m => m.id))
       return this.groupFriends.filter(f => !inGroup.has(f.other_id))
     },
+    visibleGroupFriends() { return this.filterFriends(this.groupFriends) },
+    visibleAddableFriends() { return this.filterFriends(this.addableFriends) },
     gTypingText() {
       if (!this.gTyping.length) return ''
       const names = this.gTyping.map(t => t.nickname || t.username).filter(Boolean)
@@ -643,9 +675,17 @@ export default {
       this.gMsgs = []
       this.chatLoading = true
       this.restoreDraft()
+      await Promise.all([this.loadGMsgs(), this.loadGroupDetail(gid)])
+    },
+    // 未读徽标在消息真拉到（后端已标已读）后才清，拉失败不清
+    clearGroupUnread(gid) {
       const g = this.groups.find(x => x.id === gid)
       if (g) g.unread_count = 0
-      await Promise.all([this.loadGMsgs(), this.loadGroupDetail(gid)])
+    },
+    filterFriends(list) {
+      const q = this.groupPickQuery.trim().toLowerCase()
+      if (!q) return list
+      return list.filter(f => ((f.nickname || '') + ' ' + (f.username || '')).toLowerCase().includes(q))
     },
     // 最新页合并进已加载列表：同 id 以最新页为准（已读数等），更早的保留在前
     mergeLatest(oldList, latest) {
@@ -717,6 +757,7 @@ export default {
         this.gMsgs = merged.concat(failed)
         this.gMemberCount = res.data.member_count || this.gMembers.length || 0
         this.gTyping = res.data.typing || []
+        this.clearGroupUnread(gid)
         this.chatError = false
         this.chatLoading = false
         if (stick) this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
@@ -727,9 +768,12 @@ export default {
     async loadGroupDetail(gid) {
       try {
         const res = await api.get('/groups/' + gid)
+        if (gid !== this.activeGroup) return
         this.gMembers = res.data.members || []
         this.groupOwnerId = (res.data.group && res.data.group.owner_id) || 0
-      } catch (e) { /* 成员拉不到不挡看消息，群管理里会再拉 */ }
+        this.gAnnouncement = (res.data.group && res.data.group.announcement) || ''
+        this.gDetailError = false
+      } catch (e) { this.gDetailError = true /* 成员拉不到不挡看消息，群管理页明说可重试 */ }
     },
     async sendGroup() {
       const text = this.draft.trim()
@@ -781,16 +825,24 @@ export default {
       }
       m._retrying = false
     },
-    // ── 建群 ──
-    async openGroupModal() {
-      this.groupName = ''
-      this.groupPick = []
+    // ── 建群（整页） ──
+    async loadGroupFriends() {
+      this.groupFriendsLoading = true
+      this.groupFriendsError = false
       try {
         const res = await api.get('/friends')
         this.groupFriends = (res.data.list || []).filter(f => f.status === 'accepted')
-      } catch (e) { this.groupFriends = [] }
-      this.groupModal = true
+      } catch (e) { this.groupFriendsError = true /* 拉不到明说，不装还没有好友 */ }
+      this.groupFriendsLoading = false
     },
+    openGroupCreate() {
+      this.groupName = ''
+      this.groupPick = []
+      this.groupPickQuery = ''
+      this.groupPage = 'create'
+      this.loadGroupFriends()
+    },
+    closeGroupPage() { this.groupPage = null },
     togglePick(id) {
       const i = this.groupPick.indexOf(id)
       if (i >= 0) this.groupPick.splice(i, 1)
@@ -801,11 +853,11 @@ export default {
       this.gBusy = true
       try {
         const res = await api.post('/groups', { name: this.groupName.trim(), member_ids: this.groupPick })
-        this.groupModal = false
+        this.groupPage = null
         await this.loadGroups()
         toast.success('群聊已创建')
         if (res.data.id) this.openGroup(res.data.id)
-      } catch (e) { toast.error(e.response?.data?.error || '创建失败') }
+      } catch (e) { toast.error((e.response?.data?.error || '创建失败') + '，选的人还在，可以改完再试') }
       this.gBusy = false
     },
     // ── 私聊 ──
@@ -1224,25 +1276,36 @@ export default {
       else { this.msgs = this.msgs.filter(m => m !== tmp); await this.loadMsgs(); this.loadConvs() }
       this.sending = false
     },
-    // ── 群管理 ──
+    // ── 群管理（整页） ──
     async openGroupSettings() {
       this.gNewName = this.gName
       this.gAddPick = []
-      try {
-        const res = await api.get('/friends')
-        this.groupFriends = (res.data.list || []).filter(f => f.status === 'accepted')
-      } catch (e) { this.groupFriends = [] }
+      this.groupPickQuery = ''
+      this.groupPage = 'settings'
       await this.loadGroupDetail(this.activeGroup)
-      this.groupSetOpen = true
+      this.gAnnDraft = this.gAnnouncement
+      this.loadGroupFriends()
     },
     async saveGroupName() {
       const name = this.gNewName.trim()
-      if (!name || name === this.gName) return
+      if (!name || name === this.gName || this.gActBusy) return
+      this.gActBusy = 'name'
       try {
         await api.patch('/groups/' + this.activeGroup, { name })
         await this.loadGroups()
         toast.success('群名已修改')
-      } catch (e) { toast.error(e.response?.data?.error || '修改失败') }
+      } catch (e) { toast.error((e.response?.data?.error || '修改失败') + '，群名没改动') }
+      this.gActBusy = ''
+    },
+    async saveAnnouncement() {
+      if (this.gActBusy) return
+      this.gActBusy = 'ann'
+      try {
+        await api.patch('/groups/' + this.activeGroup, { announcement: this.gAnnDraft.trim() })
+        this.gAnnouncement = this.gAnnDraft.trim()
+        toast.success(this.gAnnouncement ? '群公告已保存' : '群公告已清空')
+      } catch (e) { toast.error((e.response?.data?.error || '保存失败') + '，公告没改动') }
+      this.gActBusy = ''
     },
     toggleAddPick(id) {
       const i = this.gAddPick.indexOf(id)
@@ -1250,36 +1313,60 @@ export default {
       else this.gAddPick.push(id)
     },
     async addGroupMembers() {
-      if (!this.gAddPick.length) return
+      if (!this.gAddPick.length || this.gActBusy) return
+      this.gActBusy = 'add'
       try {
         await api.post('/groups/' + this.activeGroup + '/members', { user_ids: this.gAddPick })
         this.gAddPick = []
         await this.loadGroupDetail(this.activeGroup)
         await this.loadGroups()
         toast.success('已添加成员')
-      } catch (e) { toast.error(e.response?.data?.error || '添加失败') }
+      } catch (e) { toast.error((e.response?.data?.error || '添加失败') + '，选的人还在') }
+      this.gActBusy = ''
     },
-    async removeGroupMember(uid) {
+    async removeGroupMember(m) {
+      if (this.gActBusy) return
       try {
-        await ElMessageBox.confirm('确定把这位成员移出群聊吗？', '移出成员', { confirmButtonText: '移出', cancelButtonText: '取消', type: 'warning' })
+        await ElMessageBox.confirm('确定把「' + (m.nickname || m.username) + '」移出群聊吗？', '移出成员', { confirmButtonText: '移出', cancelButtonText: '取消', type: 'warning' })
       } catch (e) { return }
+      this.gActBusy = 'remove'
       try {
-        await api.delete('/groups/' + this.activeGroup + '/members/' + uid)
+        await api.delete('/groups/' + this.activeGroup + '/members/' + m.id)
         await this.loadGroupDetail(this.activeGroup)
         await this.loadGroups()
+        toast.success('已移出成员')
       } catch (e) { toast.error(e.response?.data?.error || '移出失败') }
+      this.gActBusy = ''
     },
     async leaveGroup() {
+      if (this.gActBusy) return
       try {
         await ElMessageBox.confirm('确定退出这个群聊吗？退出后将不再收到群消息。', '退群', { confirmButtonText: '退出', cancelButtonText: '取消', type: 'warning' })
       } catch (e) { return }
+      this.gActBusy = 'leave'
       try {
         await api.post('/groups/' + this.activeGroup + '/leave')
-        this.groupSetOpen = false
+        this.groupPage = null
         this.activeGroup = null
         await this.loadGroups()
         toast.success('已退出群聊')
-      } catch (e) { toast.error(e.response?.data?.error || '退群失败') }
+      } catch (e) { toast.error((e.response?.data?.error || '退群失败') + '，你还在群里') }
+      this.gActBusy = ''
+    },
+    async dissolveGroup() {
+      if (this.gActBusy) return
+      try {
+        await ElMessageBox.confirm('确定解散这个群聊吗？全部群消息会被删掉，所有人都看不到这个群了，不能恢复。', '解散群聊', { confirmButtonText: '解散', cancelButtonText: '取消', type: 'warning' })
+      } catch (e) { return }
+      this.gActBusy = 'dissolve'
+      try {
+        await api.post('/groups/' + this.activeGroup + '/dissolve')
+        this.groupPage = null
+        this.activeGroup = null
+        await this.loadGroups()
+        toast.success('群聊已解散')
+      } catch (e) { toast.error((e.response?.data?.error || '解散失败') + '，群还在') }
+      this.gActBusy = ''
     },
     goUser(id) { this.$router.push('/zhiyu/user/' + id) },
     fmtTime(ts) {
@@ -1460,8 +1547,8 @@ export default {
 .ch-avatar img { width: 100%; height: 100%; object-fit: cover; }
 /* AI 会话头：同款小屿 svg（与列表行、悬浮球、AI 面板一致，不用机器人图标） */
 .ch-avatar.ai-avatar { background: var(--brand-1); color: #fff; }
-.ch-txt { line-height: 1.3; }
-.ch-name { font-size: 14.5px; font-weight: 800; color: var(--text1); }
+.ch-txt { line-height: 1.3; min-width: 0; flex: 1; }
+.ch-name { font-size: 14.5px; font-weight: 800; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ch-id { font-size: 11.5px; color: var(--text2); }
 .ch-go {
   padding: 6px var(--sp-4); border-radius: 999px; cursor: pointer;
@@ -1680,7 +1767,22 @@ export default {
   background: var(--brand-1); color: #fff;
 }
 
-/* 建群弹窗 */
+/* 建群/群管理整页 */
+.g-page { position: fixed; inset: 0; z-index: 1100; overflow-y: auto; background: var(--bg); padding: var(--page-pad-top, 20px) 16px calc(110px + var(--sab, 0px)); box-sizing: border-box; }
+.g-page-inner { max-width: 680px; margin: 0 auto; }
+.g-page-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.g-page .chat-back { display: inline-flex !important; }
+.g-page-head h3 { margin: 0; font-size: var(--fs-lg); color: var(--text1); }
+.g-pick-page { max-height: none; }
+.g-search { margin-bottom: 10px; }
+.g-ann-input { resize: vertical; font-family: inherit; }
+.g-ann-bar { display: flex; align-items: center; gap: 7px; padding: 7px 18px; font-size: 12.5px; color: var(--text2); background: color-mix(in srgb, var(--brand-1) 8%, transparent); border-bottom: 1px solid var(--border); }
+.g-ann-bar span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.g-ann-bar .app-ic { width: 14px; height: 14px; flex-shrink: 0; color: var(--brand-1); }
+.g-note { font-size: 12.5px; color: var(--text2); line-height: 1.6; margin: 8px 0 0; }
+.g-uid { margin-left: 7px; font-size: 12px; color: var(--text2); font-weight: 400; }
+.g-foot-left { justify-content: flex-start; }
+.g-danger-zone { display: flex; gap: 10px; margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--border); }
 .g-modal { position: fixed; inset: 0; background: var(--overlay-bg); z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .g-dialog { width: 420px; max-width: 100%; background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px 22px; box-shadow: var(--shadow-1); box-sizing: border-box; }
 .g-dialog h3 { margin: 0 0 14px; font-size: var(--fs-lg); }

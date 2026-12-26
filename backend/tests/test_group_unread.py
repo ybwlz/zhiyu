@@ -60,6 +60,7 @@ def _cleanup(uids, gid):
                     "DELETE FROM chat_group_members WHERE group_id=%s", (gid,))
                 cur.execute("DELETE FROM chat_groups WHERE id=%s", (gid,))
             for uid in uids:
+                cur.execute("DELETE FROM friendships WHERE user_id=%s OR friend_id=%s", (uid, uid))
                 cur.execute("DELETE FROM tokens WHERE user_id=%s", (uid,))
                 cur.execute("DELETE FROM users WHERE id=%s", (uid,))
         conn.commit()
@@ -75,6 +76,15 @@ class GroupUnreadTest(unittest.TestCase):
         cls.users = _seed_users()
         cls.uid_a, cls.tok_a = cls.users['a']
         cls.uid_b, cls.tok_b = cls.users['b']
+        # 建群只能拉好友（2026-12-27 后端真拦截）：先让 a/b 成为好友
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO friendships (user_id, friend_id, status) VALUES (%s, %s, 'accepted')",
+                            (cls.uid_a, cls.uid_b))
+            conn.commit()
+        finally:
+            conn.close()
         resp = cls.client.post(
             '/api/groups',
             json={'name': '未读走查群', 'member_ids': [cls.uid_b]},

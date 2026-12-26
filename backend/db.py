@@ -1253,6 +1253,7 @@ def init_db():
             name VARCHAR(64) NOT NULL,
             owner_id BIGINT NOT NULL,
             avatar VARCHAR(255) NULL,
+            announcement TEXT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         cur.execute("""CREATE TABLE IF NOT EXISTS chat_group_members (
@@ -1290,6 +1291,11 @@ def init_db():
         # 群头像（build 50）：老表补 avatar 列。
         try:
             cur.execute("ALTER TABLE chat_groups ADD COLUMN avatar VARCHAR(255) NULL")
+        except Exception:
+            pass
+        # 群公告（2026-12-27 网页群聊走查）：老表补 announcement 列。
+        try:
+            cur.execute("ALTER TABLE chat_groups ADD COLUMN announcement TEXT NULL")
         except Exception:
             pass
         cur.execute("""CREATE TABLE IF NOT EXISTS message_reads (

@@ -1,14 +1,65 @@
 <template>
   <div class="friends-page">
-    <h2 class="page-title">关注 · 粉丝</h2>
+    <h2 class="page-title">好友 · 关注</h2>
 
     <div class="f-tabs">
+      <button class="f-tab" :class="{ on: tab === 'friends' }" @click="switchTab('friends')">好友<template v-if="friendsLoaded"> ({{ acceptedFriends.length }})</template><span v-if="incoming.length" class="f-badge">{{ incoming.length }}</span></button>
       <button class="f-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">我的关注<template v-if="listsLoaded"> ({{ following.length }})</template></button>
       <button class="f-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">我的粉丝<template v-if="listsLoaded"> ({{ followers.length }})</template></button>
       <button class="f-tab" :class="{ on: tab === 'discover' }" @click="switchTab('discover')">发现用户</button>
     </div>
 
-    <div v-if="listError && tab !== 'discover'" class="f-error">
+
+    <div v-if="listWarn" class="f-warn">刷新没成功，下面还是上次的列表
+      <button type="button" @click="refreshCurrent">重试</button></div>
+
+    <!-- 好友与好友请求 -->
+    <div v-if="tab === 'friends'" class="f-list">
+      <div v-if="friendError && !friendsLoaded" class="f-error">
+        <p>好友没加载出来，可能是网络问题</p>
+        <button type="button" class="more-btn" @click="loadFriends">重新加载</button>
+      </div>
+      <template v-else>
+        <h3 class="f-sec">好友请求<template v-if="incoming.length">（{{ incoming.length }}）</template></h3>
+        <p v-if="!incoming.length" class="f-none">没有新的好友请求</p>
+        <div v-for="u in incoming" :key="'in-' + u.id" class="f-row">
+          <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id)"><img v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
+          <div class="f-info" @click="goUser(u.other_public_id || u.other_id)">
+            <div class="f-name">{{ u.nickname || u.username }}</div>
+            <div class="f-id">@{{ u.username }} 想加你为好友</div>
+          </div>
+          <div class="f-acts">
+            <button class="follow-btn sm" :disabled="responding.has(u.id)" @click="respond(u, 'reject')">拒绝</button>
+            <button class="follow-btn sm on" :disabled="responding.has(u.id)" @click="respond(u, 'accept')">{{ responding.has(u.id) ? '处理中…' : '同意' }}</button>
+          </div>
+        </div>
+        <h3 class="f-sec">我的好友<template v-if="friendsLoaded">（{{ acceptedFriends.length }}）</template></h3>
+        <EmptyState v-if="friendsLoaded && !acceptedFriends.length" icon="users" title="还没有好友" text="去「发现用户」找找吧" cta-text="去发现用户" @cta="switchTab('discover')" />
+        <div v-for="u in acceptedFriends" :key="'fr-' + u.id" class="f-row">
+          <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id)"><img v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
+          <div class="f-info" @click="goUser(u.other_public_id || u.other_id)">
+            <div class="f-name">{{ u.nickname || u.username }}</div>
+            <div class="f-id">@{{ u.username }}</div>
+          </div>
+          <div class="f-acts">
+            <button class="msg-btn sm" data-tip="消息" @click="openChat(u.other_public_id || u.other_id)"><AppIcon name="mail" /></button>
+            <button class="follow-btn sm danger" :disabled="removing.has(u.id)" @click="removeFriend(u)">删好友</button>
+          </div>
+        </div>
+        <template v-if="outgoing.length">
+          <h3 class="f-sec">我发出的申请（{{ outgoing.length }}）</h3>
+          <div v-for="u in outgoing" :key="'out-' + u.id" class="f-row">
+            <div class="f-avatar" @click="goUser(u.other_public_id || u.other_id)"><img v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
+            <div class="f-info" @click="goUser(u.other_public_id || u.other_id)">
+              <div class="f-name">{{ u.nickname || u.username }}</div>
+              <div class="f-id">@{{ u.username }} · 申请中，等对方同意</div>
+            </div>
+          </div>
+        </template>
+      </template>
+    </div>
+
+    <div v-else-if="listError && tab !== 'discover' && tab !== 'friends'" class="f-error">
       <p>关注和粉丝没加载出来，可能是网络问题</p>
       <button type="button" class="more-btn" @click="load">重新加载</button>
     </div>
@@ -74,6 +125,10 @@
           </div>
           <div class="f-acts">
             <button class="msg-btn sm" data-tip="消息" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
+            <button v-if="!u.is_me && friendStateOf(u) === 'accepted'" class="follow-btn sm on" disabled>已是好友</button>
+            <button v-else-if="!u.is_me && friendStateOf(u) === 'outgoing'" class="follow-btn sm" disabled>申请中</button>
+            <button v-else-if="!u.is_me && friendStateOf(u) === 'incoming'" class="follow-btn sm on" @click="switchTab('friends')">待你处理</button>
+            <button v-else-if="!u.is_me" class="follow-btn sm" :disabled="requesting.has(u.id)" @click="requestFriend(u)">{{ requesting.has(u.id) ? '发送中…' : '+ 加好友' }}</button>
             <button v-if="!u.is_me" class="follow-btn sm" :class="{ on: u.is_following }" :disabled="toggling.has(u.id)" @click="toggle(u)">{{ u.is_following ? '已关注' : '+ 关注' }}</button>
           </div>
         </div>
@@ -89,7 +144,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
 import toast from '@/utils/toast.js'
 import { useRouter } from 'vue-router'
 
@@ -99,8 +156,9 @@ import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
-const tab = ref('following')
+const tab = ref(route.query.tab === 'friends' ? 'friends' : 'following')
 const following = ref([])
 const followers = ref([])
 const q = ref('')
@@ -115,6 +173,21 @@ const hasMore = ref(false)
 const loadingMore = ref(false)
 const moreError = ref(false)
 const toggling = ref(new Set())
+const friendList = ref([])
+const incoming = ref([])
+const friendsLoaded = ref(false)
+const friendError = ref(false)
+const listWarn = ref(false)
+const responding = ref(new Set())
+const removing = ref(new Set())
+const requesting = ref(new Set())
+const acceptedFriends = computed(() => friendList.value.filter(f => f.status === 'accepted'))
+const outgoing = computed(() => friendList.value.filter(f => f.direction === 'outgoing'))
+const friendStateOf = (u) => {
+  const f = friendList.value.find(x => x.other_id === u.id)
+  if (!f) return ''
+  return f.status === 'accepted' ? 'accepted' : (f.direction || '')
+}
 const PAGE = 20
 let searchKw = ''
 let searchSeq = 0
@@ -132,10 +205,79 @@ const load = async () => {
     followers.value = f2.data
     listsLoaded.value = true
     listError.value = false
-  } catch (e) { listError.value = true }
+    listWarn.value = false
+  } catch (e) {
+    // 刷新失败留旧列表明说，不整页变报错把人赶走
+    if (listsLoaded.value) listWarn.value = true
+    else listError.value = true
+  }
 }
 
-const switchTab = (t) => { tab.value = t; if (t !== 'discover') load() }
+const switchTab = (t) => { tab.value = t; if (t === 'friends') loadFriends(); else if (t !== 'discover') load() }
+const refreshCurrent = () => { listWarn.value = false; if (tab.value === 'friends') loadFriends(); else load() }
+
+const loadFriends = async () => {
+  if (!auth.isLogin) { router.push('/login'); return }
+  try {
+    const res = await api.get('/friends')
+    friendList.value = res.data.list || []
+    incoming.value = res.data.incoming || []
+    friendsLoaded.value = true
+    friendError.value = false
+    listWarn.value = false
+  } catch (e) {
+    if (friendsLoaded.value) listWarn.value = true
+    else friendError.value = true
+  }
+}
+
+const respond = async (u, action) => {
+  if (responding.value.has(u.id)) return
+  responding.value = new Set(responding.value).add(u.id)
+  try {
+    await api.post('/friends/' + u.id, { action })
+    incoming.value = incoming.value.filter(x => x.id !== u.id)
+    toast.success(action === 'accept' ? '已成为好友' : '已拒绝这条申请')
+    loadFriends()
+  } catch (e) {
+    // 失败留行可重试，不假装处理了；已处理过的刷新对齐
+    toast.error(e.response?.data?.error || '没处理成功，请重试')
+    if (e.response?.status === 409 || e.response?.status === 404) loadFriends()
+  } finally {
+    const next = new Set(responding.value); next.delete(u.id); responding.value = next
+  }
+}
+
+const removeFriend = async (u) => {
+  if (removing.value.has(u.id)) return
+  try {
+    await ElMessageBox.confirm('确定删除好友「' + (u.nickname || u.username) + '」吗？', '删好友', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
+  } catch (e) { return }
+  removing.value = new Set(removing.value).add(u.id)
+  try {
+    await api.delete('/friends/' + u.id)
+    friendList.value = friendList.value.filter(x => x.id !== u.id)
+    toast.success('已删除好友')
+  } catch (e) { toast.error(e.response?.data?.error || '没删掉，请重试') }
+  finally {
+    const next = new Set(removing.value); next.delete(u.id); removing.value = next
+  }
+}
+
+const requestFriend = async (u) => {
+  if (requesting.value.has(u.id)) return
+  requesting.value = new Set(requesting.value).add(u.id)
+  try {
+    const res = await api.post('/friends/request', { user_id: u.username })
+    toast.success(res.data?.auto_accepted ? '对方也申请了你，已成为好友' : '好友申请已发送')
+    loadFriends()
+  } catch (e) {
+    toast.error(e.response?.data?.error || '申请没发出去，请重试')
+    if (e.response?.status === 409) loadFriends()
+  } finally {
+    const next = new Set(requesting.value); next.delete(u.id); requesting.value = next
+  }
+}
 
 const search = async () => {
   const kw = q.value.trim()
@@ -196,7 +338,7 @@ const toggle = async (u) => {
 const goUser = (id) => { router.push('/zhiyu/user/' + id) }
 const openChat = (id) => { router.push('/zhiyu/messages?with=' + id) }
 
-onMounted(load)
+onMounted(() => { load(); loadFriends() })
 </script>
 
 <style scoped>
@@ -213,6 +355,14 @@ onMounted(load)
   color: #fff; border-color: transparent; font-weight: 600;
 }
 .f-list { display: flex; flex-direction: column; gap: 10px; }
+.f-sec { margin: 14px 0 2px; font-size: 14px; font-weight: 700; color: var(--text1); }
+.f-sec:first-child { margin-top: 0; }
+.f-none { margin: 0; font-size: 13px; color: var(--text2); }
+.f-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px; background: var(--danger, #e5484d); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.f-warn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: var(--sp-3); padding: 8px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--brand-1) 10%, transparent); color: var(--text2); font-size: 13px; }
+.f-warn button { border: none; background: none; color: var(--brand-1); font-weight: 600; cursor: pointer; padding: 4px 2px; }
+.follow-btn.danger { border-color: color-mix(in srgb, var(--danger, #e5484d) 55%, transparent); color: var(--danger, #e5484d); }
+.f-tabs { flex-wrap: wrap; }
 .f-total { margin: 0; font-size: var(--fs-sm); color: var(--text2); text-align: center; }
 .f-error { text-align: center; padding: 28px 0; color: var(--text2); font-size: 14px; }
 .f-error p { margin: 0 0 12px; }
@@ -247,7 +397,7 @@ onMounted(load)
 .f-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .f-info { flex: 1; min-width: 0; cursor: pointer; }
 .f-name { font-size: 14px; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.f-id { font-size: var(--fs-sm); color: var(--text2); margin-top: 3px; }
+.f-id { font-size: var(--fs-sm); color: var(--text2); margin-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .follow-btn {
   padding: 6px 18px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
@@ -261,7 +411,7 @@ onMounted(load)
 }
 .f-search .search-row { display: flex; gap: 10px; margin-bottom: var(--sp-4); }
 .search-input {
-  flex: 1; padding: 10px var(--sp-4); border-radius: var(--r-md);
+  flex: 1; min-width: 0; padding: 10px var(--sp-4); border-radius: var(--r-md);
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px; outline: none; transition: border-color .18s;
 }
