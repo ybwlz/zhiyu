@@ -32,6 +32,7 @@ import DraftBox from "@/views/DraftBox.vue";
 import RecycleBin from "@/views/RecycleBin.vue";
 import Notifications from "@/views/Notifications.vue";
 import Series from "@/views/Series.vue";
+import SeriesEdit from "@/views/SeriesEdit.vue";
 import Pet from "@/views/Pet.vue";
 import Questions from "@/views/Questions.vue";
 import McpManage from "@/views/McpManage.vue";
@@ -89,7 +90,9 @@ const router = createRouter({
         { path: '/zhiyu/recycle-bin', component: RecycleBin },
         { path: '/zhiyu/notifications', component: Notifications },
         { path: '/zhiyu/series', component: Series },
+        { path: '/zhiyu/series/new', component: SeriesEdit },
         { path: '/zhiyu/series/:id', component: Series },
+        { path: '/zhiyu/series/:id/edit', component: SeriesEdit },
         { path: '/zhiyu/pet', component: Pet },
         { path: '/zhiyu/questions', component: Questions },
         { path: '/zhiyu/mcp', component: McpManage },

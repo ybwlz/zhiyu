@@ -11,18 +11,26 @@
     <div v-if="route.params.id && loading && !detail" class="box-tip">加载中…</div>
     <EmptyState v-else-if="route.params.id && detailError && !detail" icon="refresh" title="合集没打开" :text="detailError" cta-text="重新加载" @cta="loadDetail(route.params.id)" />
     <template v-else-if="!detail">
-      <div class="seg">
-        <button type="button" :class="{ on: tab === 'square' }" @click="switchTab('square')">广场合集</button>
-        <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的合集</button>
+      <div class="list-bar">
+        <div class="seg">
+          <button type="button" :class="{ on: tab === 'square' }" @click="switchTab('square')">广场合集</button>
+          <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的合集</button>
+        </div>
+        <button v-if="tab === 'mine'" type="button" class="new-btn" @click="$router.push('/zhiyu/series/new')">＋ 新建合集</button>
+      </div>
+      <div v-if="listError && items.length" class="stale-row">
+        <span>刚才没刷新成功，已显示的还在。</span>
+        <button type="button" class="more-btn" @click="loadList()">重新加载</button>
       </div>
       <div v-if="loading && !items.length" class="box-tip">加载中…</div>
       <EmptyState v-else-if="listError && !items.length" icon="refresh" title="合集没加载出来" :text="listError" cta-text="重新加载" @cta="loadList()" />
       <EmptyState v-else-if="!items.length" icon="book" :title="tab === 'mine' ? '还没有自己的合集' : '广场上还没有合集'"
-        :text="tab === 'mine' ? '在手机 App 里把公开文章编进合集，这里就能看到' : '等有人把文章编成合集，这里就会出现'" />
+        :text="tab === 'mine' ? '整套文件一次传成一本，或把公开文章编成一本' : '等有人把文章编成合集，这里就会出现'"
+        :cta-text="tab === 'mine' ? '新建合集' : ''" @cta="$router.push('/zhiyu/series/new')" />
       <div class="grid">
         <button v-for="s in items" :key="s.id" type="button" class="card" @click="$router.push('/zhiyu/series/' + s.id)">
           <BookCover :doc="{ title: s.title, cover: s.cover, type: '合集' }" size="lg" />
-          <span class="card-meta">{{ seriesMeta(s) }}</span>
+          <span class="card-meta">{{ tab === 'mine' ? mineSeriesMeta(s) : seriesMeta(s) }}</span>
           <span v-if="s.description" class="card-desc">{{ s.description }}</span>
         </button>
       </div>
@@ -41,13 +49,13 @@
           <p v-if="detail.description" class="detail-desc">{{ detail.description }}</p>
           <div class="detail-acts">
             <button v-if="firstChapter" type="button" class="primary" @click="$router.push('/zhiyu/notes/' + firstChapter.doc_id)">从第一章开始</button>
+            <button v-if="detail.is_mine" type="button" @click="$router.push('/zhiyu/series/' + detail.id + '/edit')">编辑合集</button>
             <template v-if="!detail.is_mine">
               <button v-if="collected" type="button" @click="$router.push('/zhiyu/docs')">已在阅览室 · 去阅览室</button>
               <button v-else type="button" :disabled="!!busyAct" @click="collect">{{ busyAct === 'collect' ? '加入中…' : '整本加入阅览室' }}</button>
               <button type="button" :disabled="!!busyAct" @click="toggleFollow">{{ busyAct === 'follow' ? '处理中…' : detail.is_following ? '已追更' : '追更' }}</button>
             </template>
           </div>
-          <p v-if="detail.is_mine" class="detail-meta">这是你自己的合集，在手机 App 里编排章节</p>
         </div>
       </div>
       <h2 class="toc-title">目录</h2>
@@ -71,6 +79,7 @@ import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { seriesMeta } from '@/utils/webSync2.js'
 import { mergeSeriesPage, collectToast } from '@/utils/webExportSeries.js'
+import { mineSeriesMeta } from '@/utils/webSeriesAuthor.js'
 import { useAuthStore } from '@/stores/auth.js'
 import EmptyState from '@/components/EmptyState.vue'
 import BookCover from '@/components/BookCover.vue'
@@ -128,7 +137,7 @@ async function loadMore() {
   loadingMore.value = true
   moreError.value = ''
   try {
-    const r = await api.get('/series', { params: { limit: 50, page: nextPage } })
+    const r = await api.get(tab.value === 'mine' ? '/series/mine' : '/series', { params: { limit: 50, page: nextPage } })
     if (seq !== listSeq) return
     const d = r.data.data || {}
     items.value = mergeSeriesPage(items.value, d.items || [])
@@ -210,16 +219,19 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 .box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-display); }
 .box-count { font-size: var(--fs-sm); color: var(--text2); }
 .box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
+.list-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.new-btn { border: 1px solid var(--brand-1); background: var(--brand-1); color: #fff; border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; margin-bottom: var(--sp-4); }
+.stale-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--danger, #b3402e); font-size: var(--fs-sm); margin-bottom: var(--sp-3); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; margin-bottom: var(--sp-4); }
 .seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .seg button.on { background: var(--brand-1); color: #fff; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; }
 .card { display: flex; flex-direction: column; gap: 6px; background: none; border: none; cursor: pointer; text-align: left; font-family: inherit; padding: 0; }
-.card :deep(.book-cover) { width: 100%; aspect-ratio: 3 / 4; height: auto; }
+.card :deep(.book-cover) { box-sizing: border-box; width: 100%; aspect-ratio: 3 / 4; height: auto; }
 .card-meta { font-size: var(--fs-xs); color: var(--text2); }
 .card-desc { font-size: var(--fs-sm); color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .detail-head { display: flex; gap: 22px; margin-bottom: var(--sp-4); }
-.detail-head :deep(.book-cover) { width: 130px; aspect-ratio: 3 / 4; height: auto; }
+.detail-head :deep(.book-cover) { box-sizing: border-box; width: 130px; aspect-ratio: 3 / 4; height: auto; }
 .detail-info { flex: 1; min-width: 0; }
 .detail-meta { color: var(--text2); font-size: var(--fs-sm); margin: 4px 0; }
 .detail-desc { color: var(--text1); line-height: 1.7; margin: 8px 0; }
@@ -238,5 +250,5 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 .toc-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
 .toc-row i { font-style: normal; color: var(--text2); }
 .toc-row:disabled { cursor: default; opacity: .55; }
-@media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .detail-head :deep(.book-cover) { width: 96px; } }
+@media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .detail-head :deep(.book-cover) { box-sizing: border-box; width: 96px; } }
 </style>

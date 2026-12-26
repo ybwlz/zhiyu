@@ -33,10 +33,10 @@ export function scrollYForBodyRatio(ratio, viewportH, bodyTop, bodyHeight) {
 export function pickSeriesNeighbors(items) {
   if (!Array.isArray(items) || !items.length) return null
   const it = items[0]
-  if (!it || (!it.previous && !it.next)) return null
+  if (!it || (!it.previous && !it.next && !it.series?.id)) return null
   const title = it.series?.title || '合集'
   const label = it.total ? `${title} · 第 ${it.position}/${it.total} 章` : title
-  return { prev: it.previous || null, next: it.next || null, label }
+  return { prev: it.previous || null, next: it.next || null, label, seriesId: it.series?.id ?? null, seriesTitle: title }
 }
 
 /** 私密笔记不显打分与评论（yao 定案） */

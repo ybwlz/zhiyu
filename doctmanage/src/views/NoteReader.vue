@@ -1084,6 +1084,7 @@ const prevNote = ref(null)
 const nextNote = ref(null)
 const neighborKind = ref('') // series | author | type | public
 const seriesLabel = ref('')
+const seriesId = ref(null) // 本章所属合集，标签点开回目录
 const loadNeighbors = async () => {
   if (!doc.value) return
   neighborKind.value = ''
@@ -1092,11 +1093,15 @@ const loadNeighbors = async () => {
     const sr = await api.get(`/series/by-doc/${docId.value}`)
     const sn = pickSeriesNeighbors(sr.data?.data?.items || sr.data?.items)
     if (sn) {
-      prevNote.value = sn.prev
-      nextNote.value = sn.next
-      neighborKind.value = 'series'
+      seriesId.value = sn.seriesId
       seriesLabel.value = sn.label
-      return
+      // 只有一章时上下章都空：仍留回合集目录入口，上下篇走同作者兜底
+      if (sn.prev || sn.next) {
+        prevNote.value = sn.prev
+        nextNote.value = sn.next
+        neighborKind.value = 'series'
+        return
+      }
     }
   } catch (e) { /* 忽略，往下走 */ }
   const pick = (list) => {
@@ -1593,6 +1598,8 @@ const sendFriendReq = async () => {
           </div>
         </div>
 
+        <!-- 合集章节：回目录 -->
+        <button v-if="seriesId" type="button" class="pn-toc" @click="router.push('/zhiyu/series/' + seriesId)">《{{ seriesLabel.split(' · ')[0] }}》目录 ›</button>
         <!-- 上一篇 / 下一篇 -->
         <div class="prev-next">
           <div v-if="prevNote" class="pn-item" @click="openNote(prevNote)">
@@ -2220,6 +2227,7 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
   max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .an-item:hover { background: color-mix(in srgb, var(--brand-1) 18%, transparent); }
+.pn-toc { display: block; margin: 0 0 10px; border: none; background: none; color: var(--brand-1); font-size: var(--fs-sm); cursor: pointer; padding: 4px 0; font-family: inherit; }
 .prev-next {
   display: flex; gap: 14px; margin-top: 30px;
 }
