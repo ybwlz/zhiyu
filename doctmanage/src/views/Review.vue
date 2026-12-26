@@ -7,6 +7,7 @@
         <h1 class="rv-title">今日复习</h1>
         <p class="rv-sub">
           <template v-if="total">还剩 {{ queue.length }} / {{ total }} 条</template>
+          <template v-else-if="!statsKnown">复习情况没加载出来</template>
           <template v-else-if="stats.reviewed_total">今天没有到期的了</template>
           <template v-else>队列还是空的</template>
         </p>
@@ -52,9 +53,13 @@
       <button class="rv-skip" type="button" :disabled="busy" @click="skip">跳过这条</button>
     </div>
 
+    <div v-else-if="loadError" class="rv-loading">
+      <p>{{ loadError }}，没加载出来，不代表今天复习完了。</p>
+      <button class="rv-open" type="button" style="max-width:220px" @click="load">重试</button>
+    </div>
     <!-- 完成态 -->
     <EmptyState v-else-if="loaded" icon="sparkles" title="今日复习完成"
-      :text="stats.done_today ? `今天共复习 ${stats.done_today} 条` : '还没有需要复习的笔记'"
+      :text="!statsKnown ? '今天没有到期的了' : stats.done_today ? `今天共复习 ${stats.done_today} 条` : '还没有需要复习的笔记'"
       hint="去「发现」里看看别人的笔记，或从「我的」里把笔记加入复习"
       cta-text="去发现" secondary-cta-text="我的笔记"
       @cta="$router.push('/zhiyu/notes')" @cta-secondary="$router.push('/zhiyu/admin')" />
@@ -78,6 +83,8 @@ const total = ref(0)
 const stats = ref({ due: 0, done_today: 0, streak: 0, reviewed_total: 0 })
 const busy = ref(false)
 const loaded = ref(false)
+const loadError = ref('')
+const statsKnown = ref(false)
 
 const current = computed(() => queue.value[0] || null)
 // “模糊”按钮的下次间隔：读后端 /api/review/due 返回的 next_hard_days
@@ -92,17 +99,15 @@ const progress = computed(() => {
 })
 
 async function load() {
+  loadError.value = ''
   try {
     const r = await api.get('/review/due')
     queue.value = r.data.list || []
     total.value = r.data.total || 0
   } catch (e) {
-    toast.error('复习列表加载失败')
+    loadError.value = e?.response?.data?.error || '复习列表加载失败'
   }
-  try {
-    const s = await api.get('/review/stats')
-    stats.value = s.data || stats.value
-  } catch (e) { /* 忽略 */ }
+  loadStats()
   loaded.value = true
 }
 
@@ -126,7 +131,8 @@ async function loadStats() {
   try {
     const s = await api.get('/review/stats')
     stats.value = s.data || stats.value
-  } catch (e) { /* 忽略 */ }
+    statsKnown.value = true
+  } catch (e) { statsKnown.value = false }
 }
 
 function skip() {

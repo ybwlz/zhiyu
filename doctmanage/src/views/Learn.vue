@@ -80,6 +80,9 @@
         <button type="button" class="dg-tool" @click="go('/zhiyu/questions')"><AppIcon name="target" /><span>题库</span></button>
         <button type="button" class="dg-tool" @click="go('/zhiyu/questions?tab=wrong')"><AppIcon name="doc" /><span>错题本</span></button>
         <button type="button" class="dg-tool" @click="go('/zhiyu/focus')"><AppIcon name="clock" /><span>专注</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/flashcards')"><AppIcon name="square" /><span>闪卡</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/plans')"><AppIcon name="calendar" /><span>学习计划</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/mastery')"><AppIcon name="chart" /><span>掌握度</span></button>
       </div>
     </section>
 

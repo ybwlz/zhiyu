@@ -12,13 +12,20 @@
       <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的题目</button>
       <button type="button" :class="{ on: tab === 'wrong' }" @click="switchTab('wrong')">错题本</button>
       <button type="button" :class="{ on: tab === 'history' }" @click="switchTab('history')">考试记录</button>
+      <button type="button" :class="{ on: tab === 'generate' }" @click="switchTab('generate')">AI 出题</button>
     </div>
 
     <div v-if="loading" class="box-tip">加载中…</div>
+    <div v-else-if="loadError && tab !== 'generate'" class="done">
+      <p>{{ loadError }}，没加载出来，不代表没有题。</p>
+      <button type="button" class="pill primary" @click="switchTab(tab)">重试</button>
+    </div>
 
     <template v-else-if="tab === 'practice'">
       <EmptyState v-if="!queue.length" icon="target" title="没有可练的题"
-        text="在手机 App 里从笔记出题，或让 AI 出题确认入库，这里就能练" />
+        text="按主题让 AI 出几道，或从笔记出题到任务中心，确认入库后这里就能练"
+        cta-text="去 AI 出题" secondary-cta-text="去任务中心"
+        @cta="switchTab('generate')" @cta-secondary="$router.push('/zhiyu/tasks')" />
       <template v-else-if="idx < queue.length">
         <p class="q-progress">第 {{ idx + 1 }} / {{ queue.length }} 题 · {{ qtypeLabel(cur.qtype) }}</p>
         <p class="q-stem">{{ cur.stem }}</p>
@@ -36,8 +43,8 @@
           <p v-if="showAnswer" class="q-answer">参考答案：{{ formatAnswer(cur.qtype, cur.answer) }}</p>
           <button v-if="!showAnswer" type="button" class="pill" @click="showAnswer = true">看参考答案</button>
           <div v-else-if="!result" class="row-acts">
-            <button type="button" class="pill primary" @click="submitEssay(true)">我答对了</button>
-            <button type="button" class="pill" @click="submitEssay(false)">没答对</button>
+            <button type="button" class="pill primary" :disabled="submitting" @click="submitEssay(true)">我答对了</button>
+            <button type="button" class="pill" :disabled="submitting" @click="submitEssay(false)">没答对</button>
           </div>
         </template>
         <div v-if="result" class="result" :class="{ ok: result.correct, bad: result.correct === false }">
@@ -46,7 +53,7 @@
           <span v-if="result.explanation" class="result-exp">{{ result.explanation }}</span>
           <button type="button" class="pill primary" @click="next">{{ idx + 1 < queue.length ? '下一题' : '练完了' }}</button>
         </div>
-        <button v-else-if="cur.qtype !== 'essay'" type="button" class="pill primary submit" @click="submit">提交</button>
+        <button v-else-if="cur.qtype !== 'essay'" type="button" class="pill primary submit" :disabled="submitting" @click="submit">{{ submitting ? '提交中…' : '提交' }}</button>
       </template>
       <div v-else class="done">
         <p>这一轮练完了，答对 {{ rightCount }} / {{ queue.length }} 题。</p>
@@ -85,21 +92,64 @@
       </template>
     </template>
 
+    <template v-else-if="tab === 'generate'">
+      <div class="form-col">
+        <label>主题 / 知识点<input v-model="genTopic" maxlength="60" placeholder="如 二次函数顶点式" /></label>
+        <label>出几道
+          <select v-model.number="genCount"><option v-for="n in [3, 5, 10]" :key="n" :value="n">{{ n }} 道</option></select>
+        </label>
+        <p v-if="!genTopic.trim()" class="hint">写个主题才能出题；草稿先给你看，确认才入库</p>
+        <button type="button" class="pill primary submit" :disabled="generating || !genTopic.trim()" @click="generate">
+          {{ generating ? 'AI 出题中…' : '让 AI 出题' }}</button>
+      </div>
+      <p v-if="genError && !drafts.length" class="err">{{ genError }}</p>
+      <template v-if="drafts.length">
+        <p class="q-progress">草稿 {{ drafts.length }} 道，还没入库。勾选要留下的：</p>
+        <label v-for="(d, i) in drafts" :key="i" class="draft">
+          <input type="checkbox" v-model="draftPicked" :value="i" />
+          <span><b>{{ qtypeLabel(d.qtype) }}</b> {{ d.stem }}
+            <span class="draft-ans">答案：{{ formatAnswer(d.qtype, d.answer) }}</span></span>
+        </label>
+        <p v-if="genError" class="err">{{ genError }}</p>
+        <button type="button" class="pill primary submit" :disabled="savingDrafts || !draftPicked.length" @click="saveDrafts">
+          {{ savingDrafts ? '入库中…' : `确认入库（${draftPicked.length} 道）` }}</button>
+      </template>
+    </template>
+
     <template v-else>
+      <div v-if="tab === 'wrong'" class="chips">
+        <select v-model="wrongStatus" aria-label="错题状态" @change="refilterWrong">
+          <option value="all">全部错题</option><option value="due">到期该重做</option><option value="upcoming">还没到期</option>
+        </select>
+        <select v-model="wrongQtype" aria-label="题型" @change="refilterWrong">
+          <option value="">全部题型</option><option value="single">单选</option><option value="multiple">多选</option>
+          <option value="blank">填空</option><option value="essay">简答</option>
+        </select>
+      </div>
       <EmptyState v-if="!items.length" icon="target" :title="tab === 'wrong' ? '错题本是空的' : '还没有题目'"
-        :text="tab === 'wrong' ? '答错的题会自动收进来，练到掌握就消失' : '在手机 App 里从笔记出题，这里就能看到'" />
+        :text="tab === 'wrong' ? (wrongStatus !== 'all' || wrongQtype ? '这个筛选下没有错题，换个筛选看看' : '答错的题会自动收进来，练到掌握就消失') : '按主题让 AI 出几道，确认入库后这里就能看到'"
+        :cta-text="tab === 'wrong' ? '去抽题练习' : '去 AI 出题'"
+        @cta="switchTab(tab === 'wrong' ? 'practice' : 'generate')" />
       <div v-for="q in items" :key="q.id" class="q-row">
         <span class="q-tag">{{ qtypeLabel(q.qtype) }}</span>
         <span class="q-row-stem">{{ q.stem }}</span>
-        <button v-if="tab === 'wrong'" type="button" class="pill small" @click="deleteWrong(q)">删除这道题</button>
+        <template v-if="tab === 'wrong'">
+          <button type="button" class="pill small primary" @click="redoWrong(q)">重做</button>
+          <button type="button" class="pill small" :disabled="busyId === q.id" @click="wrongAction(q, 'mastered')">标掌握</button>
+          <button type="button" class="pill small" :disabled="busyId === q.id" @click="wrongAction(q, 'remove')">移出</button>
+          <button type="button" class="pill small" :disabled="busyId === q.id" @click="deleteWrong(q)">删除</button>
+        </template>
       </div>
-      <button v-if="hasMore" type="button" class="pill more" @click="loadMore">加载更多</button>
+      <p v-if="moreError" class="err">{{ moreError }} <button type="button" class="pill small" @click="loadMore">重试</button></p>
+      <button v-else-if="hasMore" type="button" class="pill more" :disabled="loadingMore" @click="loadMore">
+        {{ loadingMore ? '加载中…' : '加载更多' }}</button>
     </template>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import { useRoute } from 'vue-router'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
@@ -108,7 +158,7 @@ import { normalizeSessions, sessionSummary, sessionWhen, normalizeDetailItems, v
 import EmptyState from '@/components/EmptyState.vue'
 
 const route = useRoute()
-const tab = ref(['practice', 'mine', 'wrong', 'history'].includes(route.query.tab) ? route.query.tab : 'practice')
+const tab = ref(['practice', 'mine', 'wrong', 'history', 'generate'].includes(route.query.tab) ? route.query.tab : 'practice')
 const loading = ref(true)
 const items = ref([])
 const page = ref(1)
@@ -124,31 +174,62 @@ const sessions = ref([])
 const histDetail = ref(null)
 const histItems = ref([])
 const histError = ref('')
+const loadError = ref('')
+const submitting = ref(false)
+const loadingMore = ref(false)
+const moreError = ref('')
+const busyId = ref(null)
+const wrongStatus = ref('all')
+const wrongQtype = ref('')
+const genTopic = ref('')
+const genCount = ref(5)
+const generating = ref(false)
+const drafts = ref([])
+const draftPicked = ref([])
+const savingDrafts = ref(false)
+const genError = ref('')
 const cur = computed(() => queue.value[idx.value] || {})
 const answerKeys = computed(() => Array.isArray(result.value?.answer) ? result.value.answer : [result.value?.answer])
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 
 async function loadPractice() {
-  loading.value = true
+  loading.value = true; loadError.value = ''
   try {
     const r = await api.get('/questions/draw', { params: { count: 10 } })
     queue.value = r.data.data?.items || []
     idx.value = 0; rightCount.value = 0; resetAnswer()
-  } catch (e) { toast.error(errMsg(e, '抽题失败')) }
+  } catch (e) { loadError.value = errMsg(e, '抽题失败') }
   loading.value = false
 }
 async function loadList(more = false) {
-  loading.value = !more
+  if (!more) { loading.value = true; loadError.value = '' }
   try {
     const path = tab.value === 'wrong' ? '/questions/wrong-book' : '/questions'
-    const r = await api.get(path, { params: { page: page.value, limit: 20 } })
+    const params = { page: more ? page.value + 1 : 1, limit: 20 }
+    if (tab.value === 'wrong') {
+      params.status = wrongStatus.value
+      if (wrongQtype.value) params.qtype = wrongQtype.value
+    }
+    const r = await api.get(path, { params })
     const got = r.data.data?.items || []
     items.value = more ? [...items.value, ...got] : got
+    if (more) page.value += 1; else page.value = 1
     hasMore.value = !!r.data.data?.has_more
-  } catch (e) { toast.error(errMsg(e, '题目加载失败')) }
-  loading.value = false
+    moreError.value = ''
+  } catch (e) {
+    if (more) moreError.value = errMsg(e, '更多题目没加载出来，已看到的还在')
+    else loadError.value = errMsg(e, '题目加载失败')
+  }
+  loading.value = false; loadingMore.value = false
 }
-function switchTab(t) { tab.value = t; page.value = 1; histDetail.value = null; t === 'practice' ? loadPractice() : t === 'history' ? loadHistory() : loadList() }
+function refilterWrong() { loadList() }
+function switchTab(t) {
+  tab.value = t; page.value = 1; histDetail.value = null; loadError.value = ''
+  if (t === 'practice') loadPractice()
+  else if (t === 'history') loadHistory()
+  else if (t === 'generate') loading.value = false
+  else loadList()
+}
 async function loadHistory() {
   loading.value = true; histError.value = ''
   try {
@@ -166,18 +247,21 @@ async function openSession(s) {
   } catch (e) { toast.error(examHistoryErrorMsg(e?.response?.status, errMsg(e, ''))) }
   loading.value = false
 }
-function loadMore() { page.value += 1; loadList(true) }
+function loadMore() { if (loadingMore.value) return; loadingMore.value = true; loadList(true) }
 function resetAnswer() { picked.value = []; text.value = ''; result.value = null; showAnswer.value = false }
 function togglePick(k) {
   if (cur.value.qtype === 'single') picked.value = [k]
   else picked.value = picked.value.includes(k) ? picked.value.filter(x => x !== k) : [...picked.value, k]
 }
 async function postAttempt(body) {
+  if (submitting.value || result.value) return
+  submitting.value = true
   try {
     const r = await api.post(`/questions/${cur.value.id}/attempts`, body)
     result.value = r.data.data
     if (result.value.correct) rightCount.value += 1
-  } catch (e) { toast.error(errMsg(e, '提交失败')) }
+  } catch (e) { toast.error(errMsg(e, '提交失败，答案还在，点一次重试')) }
+  submitting.value = false
 }
 function submit() {
   if ((cur.value.qtype === 'single' || cur.value.qtype === 'multiple') && !picked.value.length) { toast.error('先选一个答案'); return }
@@ -186,9 +270,66 @@ function submit() {
 }
 const submitEssay = (ok) => postAttempt(buildGiven('essay', { selfRated: ok }))
 function next() { idx.value += 1; resetAnswer() }
+function redoWrong(q) {
+  queue.value = [q]; idx.value = 0; rightCount.value = 0; resetAnswer()
+  tab.value = 'practice'; loadError.value = ''; loading.value = false
+}
+async function wrongAction(q, action) {
+  busyId.value = q.id
+  try {
+    await api.post(`/questions/${q.id}/wrong-book/action`, { action })
+    items.value = items.value.filter(x => x.id !== q.id)
+    toast.success(action === 'mastered' ? '标为掌握，题还在题库里' : '已移出错题本，题还在题库里')
+  } catch (e) { toast.error(errMsg(e, '没成功，这道题还在错题本里')) }
+  busyId.value = null
+}
 async function deleteWrong(q) {
+  try {
+    await ElMessageBox.confirm('删除这道题？题和作答记录一起删，找不回来。只想移出错题本请点「移出」。', '确认删除',
+      { confirmButtonText: '删除', cancelButtonText: '再想想', type: 'warning' })
+  } catch { return }
+  busyId.value = q.id
   try { await api.post(`/questions/${q.id}/wrong-book/action`, { action: 'delete' }); items.value = items.value.filter(x => x.id !== q.id); toast.success('这道题删掉了') }
-  catch (e) { toast.error(errMsg(e, '删除失败')) }
+  catch (e) { toast.error(errMsg(e, '删除失败，这道题还在')) }
+  busyId.value = null
+}
+async function generate() {
+  if (generating.value || !genTopic.value.trim()) return
+  generating.value = true; genError.value = ''
+  try {
+    const r = await api.post('/questions/generate', { topic: genTopic.value.trim(), count: genCount.value })
+    drafts.value = r.data.data?.items || []
+    draftPicked.value = drafts.value.map((_, i) => i)
+    if (!drafts.value.length) genError.value = 'AI 这次没出出能用的题，换个主题或再试一次'
+  } catch (e) { genError.value = errMsg(e, 'AI 出题失败，主题还在，点一次重试') }
+  generating.value = false
+}
+async function saveDrafts() {
+  if (savingDrafts.value || !draftPicked.value.length) return
+  savingDrafts.value = true; genError.value = ''
+  const picked = [...draftPicked.value].sort((a, b) => a - b)
+  const failed = []
+  let saved = 0
+  for (const i of picked) {
+    const d = drafts.value[i]
+    try {
+      await api.post('/questions', {
+        stem: d.stem, qtype: d.qtype, options: d.options, answer: d.answer,
+        explanation: d.explanation, knowledge_tag: d.knowledge_tag,
+        difficulty: d.difficulty, source_type: d.source_type, source_id: d.source_id,
+      })
+      saved += 1
+    } catch { failed.push(i) }
+  }
+  if (saved) toast.success(`入库 ${saved} 道题`)
+  if (failed.length) {
+    genError.value = `${failed.length} 道没入库，草稿还留着，只重试没成的`
+    draftPicked.value = failed
+  } else {
+    drafts.value = []; draftPicked.value = []
+    switchTab('mine')
+  }
+  savingDrafts.value = false
 }
 onMounted(() => switchTab(tab.value))
 </script>
@@ -233,5 +374,22 @@ onMounted(() => switchTab(tab.value))
 .q-row { display: flex; align-items: center; gap: 12px; padding: 11px var(--sp-1); border-bottom: 1px solid var(--border); }
 .q-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; flex-shrink: 0; }
 .q-row-stem { flex: 1; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pill:disabled { opacity: .55; cursor: default; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.chips select { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 14px; min-height: 40px; font-size: var(--fs-sm); font-family: inherit; }
+.err { color: var(--text2); font-size: var(--fs-sm); }
+.form-col { display: flex; flex-direction: column; gap: 14px; max-width: 560px; color: var(--text1); }
+.form-col label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+.form-col input, .form-col select { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 12px; padding: 10px 14px; font-size: var(--fs-base); font-family: inherit; }
+.draft { display: flex; gap: 10px; align-items: flex-start; padding: 12px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text1); line-height: 1.7; cursor: pointer; }
+.draft input { margin-top: 5px; width: 18px; height: 18px; flex-shrink: 0; }
+.draft-ans { display: block; color: var(--text2); font-size: var(--fs-sm); }
+.q-row { flex-wrap: wrap; }
+.form-col .pill { align-self: flex-start; }
+@media (max-width: 600px) {
+  .seg { display: flex; width: 100%; box-sizing: border-box; }
+  .seg button { flex: 1; padding: 6px 2px; white-space: nowrap; }
+  .q-row-stem { flex-basis: calc(100% - 70px); white-space: normal; }
+}
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } }
 </style>

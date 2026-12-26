@@ -10,5 +10,5 @@ export function fmtMinutes(m) {
   const h = Math.floor(m / 60), r = m % 60
   return r ? `${h} 小时 ${r} 分` : `${h} 小时`
 }
-export const bestHourLabel = (b) => !b ? '还没有专注记录' : `${b.start_hour}:00–${b.end_hour}:00`
+export const bestHourLabel = (b) => (!b || b.start_hour == null || b.end_hour == null) ? '还没有专注记录' : `${b.start_hour}:00–${b.end_hour}:00`
 export const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d

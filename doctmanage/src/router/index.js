@@ -41,6 +41,9 @@ import Achievements from "@/views/Achievements.vue";
 import HelpFeedback from "@/views/HelpFeedback.vue";
 import TagManage from "@/views/TagManage.vue";
 import Focus from "@/views/Focus.vue";
+import Flashcards from "@/views/Flashcards.vue";
+import Plans from "@/views/Plans.vue";
+import Mastery from "@/views/Mastery.vue";
 import StudyBatch from "@/views/StudyBatch.vue";
 import StudyImport from "@/views/StudyImport.vue";
 
@@ -101,6 +104,9 @@ const router = createRouter({
         { path: '/zhiyu/help-feedback', component: HelpFeedback },
         { path: '/zhiyu/tags', component: TagManage },
         { path: '/zhiyu/focus', component: Focus },
+        { path: '/zhiyu/flashcards', component: Flashcards },
+        { path: '/zhiyu/plans', component: Plans },
+        { path: '/zhiyu/mastery', component: Mastery },
         { path: '/zhiyu/edit/:id', component: EditNote },
         { path: '/zhiyu/technical-document', redirect: '/zhiyu/docs' },
         { path: '/zhiyu/technical-document/:slug', redirect: to => ({ path: `/zhiyu/docs/${to.params.slug}` }) },
@@ -161,6 +167,7 @@ router.beforeEach((to, from, next) => {
         '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',
         '/zhiyu/drafts', '/zhiyu/recycle-bin', '/zhiyu/pet', '/zhiyu/questions',
         '/zhiyu/mcp', '/zhiyu/tasks', '/zhiyu/achievements', '/zhiyu/focus',
+        '/zhiyu/flashcards', '/zhiyu/plans', '/zhiyu/mastery',
     ].some(p => path === p || path.startsWith(p + '/'))
     if (need) {
         if (auth.isLogin) next()
