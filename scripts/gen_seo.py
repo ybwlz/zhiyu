@@ -226,14 +226,22 @@ def generate(dist, docs, series_list):
     return len(note_pages), len(series_pages), len(static_urls + urls)
 
 
+def parse_series_response(data):
+    """线上 /api/series 回 {data:{items,has_more}}，兼容裸 {items}。"""
+    payload = data.get('data') if isinstance(data, dict) else None
+    if not isinstance(payload, dict):
+        payload = data if isinstance(data, dict) else {}
+    return payload.get('items') or [], bool(payload.get('has_more'))
+
+
 def fetch_all_series():
     items = []
     page = 1
     while True:
         data = fetch_json('%s/api/series?limit=100&page=%d' % (API_BASE, page))
-        batch = data.get('items') or []
+        batch, has_more = parse_series_response(data)
         items.extend(batch)
-        if not data.get('has_more') or not batch:
+        if not has_more or not batch:
             return items
         page += 1
 

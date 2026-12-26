@@ -162,6 +162,18 @@ class GenSeoTest(unittest.TestCase):
             self.assertIn(needle, page)
 
 
+    def test_series_response_unwrap(self):
+        # 线上 /api/series 回 {data:{items,has_more}}，别拆错层生成 0 页
+        mod = _load_gen_seo()
+        items, has_more = mod.parse_series_response(
+            {"data": {"items": [{"id": 2, "title": "合集"}], "has_more": True}})
+        self.assertEqual([i["id"] for i in items], [2])
+        self.assertTrue(has_more)
+        items, has_more = mod.parse_series_response({"items": [], "has_more": False})
+        self.assertEqual(items, [])
+        self.assertFalse(has_more)
+
+
 class IncludeSeriesDocsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
