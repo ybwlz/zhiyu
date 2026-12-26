@@ -17,6 +17,7 @@ export function notiText(n) {
     case 'comment': return `${who} 评论了你的笔记${title ? `「${title}」` : ''}`
     case 'reply': return `${who} 回复了你的评论${title ? `（在「${title}」下）` : ''}`
     case 'friend_request': return `${who} 请求添加你为好友`
+    case 'follow': return `${who} 关注了你`
     case 'message': return `${who} 给你发来一条消息`
     case 'series_update': return `你追更的合集「${(e.series_title || '').slice(0, 16)}」更新了${e.chapter_title ? `：${String(e.chapter_title).slice(0, 20)}` : ''}`
     case 'doc_update': return `${who} 更新了你订阅的笔记${(e.doc_title || title) ? `「${String(e.doc_title || title).slice(0, 16)}」` : ''}`
@@ -41,7 +42,7 @@ export function notiDetail(n) {
 
 export const notiIcon = (t) => ({
   like: 'like', favorite: 'star', comment: 'chat', reply: 'chat',
-  friend_request: 'smile', message: 'mail', series_update: 'book',
+  friend_request: 'smile', follow: 'users', message: 'mail', series_update: 'book',
   doc_update: 'refresh', doc_cited: 'link', digest: 'bot',
   admin_notice: 'megaphone', admin_coins: 'coin', redeem: 'ticket',
 }[t] || 'bell')

@@ -18,10 +18,18 @@
         </div>
         <div class="msg-search">
           <AppIcon name="search" />
-          <input v-model="q" type="search" placeholder="搜索会话、群聊或消息内容" />
+          <input v-model="q" type="search" placeholder="搜索会话、群聊或最近消息" />
           <button v-if="q" class="msg-search-clear" type="button" data-tip="清空搜索" @click="q = ''"><AppIcon name="x" /></button>
         </div>
       </div>
+
+      <div v-if="listLoading && !convs.length && !groups.length && !aiInfo" class="center empty">正在加载会话…</div>
+      <div v-else-if="listError && !convs.length && !groups.length && !aiInfo" class="center empty">
+        会话没加载出来<br /><span class="sub">不是没有会话，是这次没拉到</span>
+        <button class="empty-go" type="button" @click="loadAll">重新加载</button>
+      </div>
+      <div v-else-if="listError" class="list-warn">刷新没成功，下面还是上次的会话
+        <button type="button" @click="loadAll">重试</button></div>
 
       <!-- AI 助手（官方账号，默认置顶会话） -->
       <div v-if="aiInfo && showAi" class="msg-item ai" :class="{ on: !activeGroup && active === (aiInfo.public_id || aiInfo.id) }" @click="openConv(aiInfo.public_id || aiInfo.id)">
@@ -47,10 +55,12 @@
       <template v-if="filteredGroups.length">
         <div class="list-divider">群聊 · {{ filteredGroups.length }}</div>
         <div v-for="g in filteredGroups" :key="g.id" class="msg-item" :class="{ on: activeGroup === g.id }" @click="openGroup(g.id)">
-          <div class="m-avatar group-avatar"><AppIcon name="users" /></div>
+          <div class="m-avatar group-avatar"><AppIcon name="users" />
+            <span v-if="g.unread_count" class="m-badge">{{ g.unread_count > 99 ? '99+' : g.unread_count }}</span>
+          </div>
           <div class="m-info">
             <div class="m-top"><span class="m-name">{{ g.name }}</span><span class="m-type">群聊 · {{ g.member_count }} 人</span><span class="m-time">{{ fmtTime(g.last_at) }}</span></div>
-            <div class="m-last">{{ previewOf(g.last_content || '群聊已创建') }}</div>
+            <div class="m-last" :class="{ unread: g.unread_count }">{{ previewOf(g.last_content || '群聊已创建') }}</div>
           </div>
         </div>
       </template>
@@ -80,9 +90,9 @@
         没有找到相关会话<br /><span class="sub">换个关键词试试</span>
       </div>
 
-      <div v-if="!q && !convs.length && !groups.length && !notices.length" class="center empty">
+      <div v-if="!q && !listLoading && !listError && !convs.length && !groups.length" class="center empty">
         <div class="empty-emoji"><AppIcon name="mail" /></div>
-        还没有会话<br /><span class="sub">在别人主页点「消息」即可开聊</span>
+        还没有私聊或群聊<br /><span class="sub">在别人主页点「消息」即可开聊，AI 助手和系统通知在上面</span>
         <button class="empty-go" type="button" @click="$router.push('/zhiyu/notes')">去广场看看</button>
       </div>
     </div>
@@ -104,7 +114,9 @@
           </div>
         </div>
         <div class="chat-body notice-body">
-          <div v-if="!notices.length" class="center empty"><div class="empty-emoji"><AppIcon name="megaphone" /></div>暂无系统通知</div>
+          <div v-if="listError && !notices.length" class="center empty">系统通知没加载出来<br /><span class="sub">不是没有通知，是这次没拉到</span>
+            <button class="empty-go" type="button" @click="loadNotices">重新加载</button></div>
+          <div v-else-if="!notices.length" class="center empty"><div class="empty-emoji"><AppIcon name="megaphone" /></div>暂无系统通知</div>
           <div v-for="n in notices" :key="n.id" class="notice-row" :class="{ unread: !n.is_read }">
             <div class="notice-title">{{ n.title }}</div>
             <div class="notice-content">{{ n.content }}</div>
@@ -127,7 +139,10 @@
           <button class="ch-manage" data-tip="群管理" @click="openGroupSettings"><AppIcon name="settings" /></button>
         </div>
         <div class="chat-body" ref="gBody">
-          <div v-if="!gMsgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>群聊刚建立，说句话吧</div>
+          <div v-if="chatError && !gMsgs.length" class="center empty">群消息没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
+            <button class="empty-go" type="button" @click="loadGMsgs">重新加载</button></div>
+          <div v-else-if="chatLoading && !gMsgs.length" class="center empty">正在加载群消息…</div>
+          <div v-else-if="!gMsgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>群聊刚建立，说句话吧</div>
           <template v-for="(m, i) in gMsgs" :key="m.id">
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
             <div class="chat-row" :class="{ mine: m.sender_id === meId }">
@@ -141,7 +156,8 @@
                 <img v-else-if="isImageMsg(m.content)" class="bubble-img" :src="m.content" alt="图片" @click="openImage(m.content)" />
                 <template v-else>{{ m.content }}</template>
               </div>
-              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && m.read_count > 0" class="read-mark"> · 已读 {{ m.read_count }}/{{ Math.max(gMemberCount - 1, 1) }}</span></div>
+              <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
+              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && !m._tmp && m.read_count > 0" class="read-mark"> · 已读 {{ m.read_count }}/{{ Math.max(gMemberCount - 1, 1) }}</span></div>
             </div>
           </template>
         </div>
@@ -157,7 +173,7 @@
             <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
           </div>
           <div class="chat-input-row">
-            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="发送到群聊…（Enter 发送）" @keydown.enter.exact.prevent="send" @input="onTypeInput"></textarea>
+            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="发送到群聊…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
             <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
           </div>
         </div>
@@ -165,7 +181,10 @@
 
       <!-- 私聊会话 -->
       <template v-else>
-        <div v-if="!peer" class="center empty big">
+        <div v-if="chatLoading && !peer" class="center empty big">正在加载会话…</div>
+        <div v-else-if="chatError && !peer" class="center empty big">会话没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
+          <button class="empty-go" type="button" @click="loadMsgs">重新加载</button></div>
+        <div v-else-if="!peer" class="center empty big">
           <div class="empty-emoji"><AppIcon name="chat" /></div>
           选择左侧会话开始聊天
         </div>
@@ -189,7 +208,10 @@
             <button class="ch-clear" data-tip="清空聊天记录" @click="clearOpen = true"><AppIcon name="trash" /></button>
           </div>
           <div class="chat-body" ref="chatBody">
-            <div v-if="!msgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>还没有消息，打个招呼吧</div>
+            <div v-if="chatError && !msgs.length" class="center empty">消息没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
+              <button class="empty-go" type="button" @click="loadMsgs">重新加载</button></div>
+            <div v-else-if="chatLoading && !msgs.length" class="center empty">正在加载消息…</div>
+            <div v-else-if="!msgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>还没有消息，打个招呼吧</div>
             <template v-for="(m, i) in msgs" :key="m.id">
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div class="chat-row" :class="{ mine: m.mine }">
@@ -204,7 +226,8 @@
                   <img v-else-if="isLocalImage(m.content)" class="bubble-img" :src="m.content" alt="图片" />
                   <template v-else>{{ m.content }}</template>
                 </div>
-                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx" class="read-mark"> · {{ m.read_at ? '已读' : '未读' }}</span></div>
+                <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
+                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx && !m._tmp" class="read-mark"> · {{ m.read_at ? '已读' : '未读' }}</span></div>
               </div>
             </template>
           </div>
@@ -228,7 +251,7 @@
               <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
             </div>
             <div class="chat-input-row">
-              <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="输入消息…（Enter 发送，Shift+Enter 换行）" @keydown.enter.exact.prevent="send" @input="onTypeInput"></textarea>
+              <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="输入消息…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
               <button class="send-btn" :disabled="sendBtnDisabled" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
             </div>
           </div>
@@ -292,7 +315,7 @@
         </div>
         <div class="g-foot">
           <button class="g-cancel" @click="groupModal = false">取消</button>
-          <button class="g-create" :disabled="!groupName.trim() || !groupPick.length" @click="createGroup">创建群聊</button>
+          <button class="g-create" :disabled="gBusy || !groupName.trim() || !groupPick.length" @click="createGroup">{{ gBusy ? '创建中…' : '创建群聊' }}</button>
         </div>
       </div>
     </div>
@@ -331,7 +354,7 @@
         <p class="g-clear-tip">确定清空与「{{ (peer && (peer.nickname || peer.username)) || '对方' }}」的聊天记录吗？此操作不可恢复。</p>
         <div class="g-foot">
           <button class="g-cancel" @click="clearOpen = false">取消</button>
-          <button class="g-create danger" @click="doClear">清空</button>
+          <button class="g-create danger" :disabled="gBusy" @click="doClear">{{ gBusy ? '清空中…' : '清空' }}</button>
         </div>
       </div>
     </div>
@@ -395,6 +418,16 @@ export default {
       // 批次 12 任务 5：AI 会话图片回合（只活在内存里，不走 /messages，见 sendAiImageTurn）
       aiPendingImages: [], // [{ dataUrl, name }] 待发送图片
       aiLocalMsgs: [], // 本轮图片问答的本地消息（用户图 + AI 回答），每次 loadMsgs 后拼回 msgs 末尾
+      // 二轮深走：加载/失败态不装空、草稿按会话隔离、切会话竞态守卫
+      listLoading: true,
+      listError: false,
+      _listErr: {},
+      chatError: false,
+      chatLoading: false,
+      drafts: {},
+      loadSeq: 0,
+      gLoadSeq: 0,
+      gBusy: false,
     }
   },
   computed: {
@@ -497,12 +530,49 @@ export default {
       if (document.hidden) return
       this.refreshLists()
       if (this.activeGroup) this.loadGMsgs()
+      else if (this.activeNotices) this.loadNotices()
       else if (this.active) this.loadMsgs()
+    },
+    // 草稿按会话隔离：切走先存、切回恢复，话不带到别人那儿误发
+    draftKey() {
+      if (this.activeGroup) return 'g:' + this.activeGroup
+      if (this.active) return 'd:' + this.active
+      return ''
+    },
+    stashDraft() {
+      const k = this.draftKey()
+      if (k) this.drafts[k] = this.draft
+    },
+    restoreDraft() {
+      const k = this.draftKey()
+      this.draft = k ? (this.drafts[k] || '') : ''
+      this.$nextTick(() => this.autoGrow())
+    },
+    // 中文输入法选词的回车不发送（isComposing / 229）；Shift+Enter 换行照旧
+    onEnterKey(e) {
+      if (e.key !== 'Enter' || e.shiftKey) return
+      if (e.isComposing || e.keyCode === 229) return
+      e.preventDefault()
+      this.send()
+    },
+    onDraftInput() { this.onTypeInput(); this.autoGrow() },
+    autoGrow() {
+      const ta = this.$refs.chatInput
+      if (!ta) return
+      ta.style.height = 'auto'
+      ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'
+    },
+    markListPart(name, ok) {
+      if (ok) delete this._listErr[name]
+      else this._listErr[name] = 1
+      this.listError = Object.keys(this._listErr).length > 0
     },
     // 只有贴着底部（或刚打开）才自动滚到底，翻看旧消息时不被轮询拽走
     nearBottom(el) { return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 120 },
     async loadAll() {
+      if (!this.convs.length && !this.groups.length && !this.aiInfo) this.listLoading = true
       await Promise.all([this.loadConvs(), this.loadGroups(), this.loadNotices()])
+      this.listLoading = false
     },
     // ── 系统通知（批次 12 任务 17） ──
     async loadNotices() {
@@ -510,17 +580,20 @@ export default {
         const res = await api.get('/notices')
         this.notices = res.data.items || []
         this.noticesUnread = res.data.unread || 0
-      } catch (e) { /* 忽略：无通知或接口未就绪时只显示空态 */ }
+        this.markListPart('notices', true)
+        return true
+      } catch (e) { this.markListPart('notices', false); return false }
     },
     async openNotices() {
+      this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = true
       this.activeGroup = null
       this.active = null
       this.peer = null
-      await this.loadNotices()
-      // 点开即视为已读：清掉未读数与列表行上的未读标记
-      if (this.noticesUnread) {
+      const ok = await this.loadNotices()
+      // 点开即视为已读；但这次没拉到就别清未读、别替用户标已读
+      if (ok && this.noticesUnread) {
         this.noticesUnread = 0
         this.notices.forEach(n => { n.is_read = true })
         api.post('/notices/read').catch(() => {})
@@ -531,73 +604,110 @@ export default {
         const res = await api.get('/messages/conversations')
         this.convs = res.data.list || []
         this.aiInfo = res.data.ai || null
-      } catch (e) { /* 忽略 */ }
+        this.markListPart('convs', true)
+      } catch (e) { this.markListPart('convs', false) }
     },
     async loadGroups() {
       try {
         const res = await api.get('/groups')
-        this.groups = res.data
-        this.loadGroupLastTimes()
-      } catch (e) { /* 忽略 */ }
-    },
-    async loadGroupLastTimes() {
-      // 群列表接口不返回最后一条消息时间：逐群取最后一条的 created_at（真实数据）；
-      // 无消息的群用建群时间兜底
-      await Promise.all(this.groups.map(async (g) => {
-        try {
-          const r = await api.get('/groups/' + g.id + '/messages')
-          const list = r.data.messages || r.data || []
-          g.last_at = list.length ? list[list.length - 1].created_at : g.created_at
-          if (list.length) g.last_content = list[list.length - 1].content
-        } catch (e) { g.last_at = g.created_at }
-      }))
+        // 群列表接口已带 last_at/last_content/unread_count：按最近消息排，
+        // 不再每轮逐群拉全量历史只为拿最后一条（群多时又慢又费流量）
+        this.groups = (res.data || []).slice().sort((a, b) =>
+          String(b.last_at || b.created_at || '').localeCompare(String(a.last_at || a.created_at || '')))
+        this.markListPart('groups', true)
+      } catch (e) { this.markListPart('groups', false) }
     },
     // ── 群聊 ──
     async openGroup(gid) {
-      this.aiOpen = false
+      this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
       this.activeGroup = gid
       this.active = null
       this.peer = null
+      this.chatError = false
+      this.gMsgs = []
+      this.chatLoading = true
+      this.restoreDraft()
+      const g = this.groups.find(x => x.id === gid)
+      if (g) g.unread_count = 0
       await Promise.all([this.loadGMsgs(), this.loadGroupDetail(gid)])
     },
     async loadGMsgs() {
       if (!this.activeGroup) return
+      const gid = this.activeGroup
+      const seq = ++this.gLoadSeq
       const stick = this.nearBottom(this.$refs.gBody)
       try {
-        const res = await api.get('/groups/' + this.activeGroup + '/messages')
-        this.gMsgs = res.data.messages || res.data || []
+        const res = await api.get('/groups/' + gid + '/messages')
+        if (gid !== this.activeGroup || seq !== this.gLoadSeq) return // 切走了，旧响应不覆盖
+        const failed = this.gMsgs.filter(m => m._failed && m._retry && m._retry.to === gid)
+        this.gMsgs = (res.data.messages || res.data || []).concat(failed)
         this.gMemberCount = res.data.member_count || this.gMembers.length || 0
         this.gTyping = res.data.typing || []
+        this.chatError = false
+        this.chatLoading = false
         if (stick) this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
-      } catch (e) { /* 忽略 */ }
+      } catch (e) {
+        if (gid === this.activeGroup && seq === this.gLoadSeq) { this.chatError = true; this.chatLoading = false }
+      }
     },
     async loadGroupDetail(gid) {
       try {
         const res = await api.get('/groups/' + gid)
         this.gMembers = res.data.members || []
         this.groupOwnerId = (res.data.group && res.data.group.owner_id) || 0
-      } catch (e) { /* 忽略 */ }
+      } catch (e) { /* 成员拉不到不挡看消息，群管理里会再拉 */ }
     },
     async sendGroup() {
       const text = this.draft.trim()
       if (!text || this.sending) return
       this.sending = true
       this.draft = ''
-      // 乐观更新：自己的消息立即显示
+      this.drafts[this.draftKey()] = ''
+      this.$nextTick(() => this.autoGrow())
+      const gid = this.activeGroup
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
-      this.gMsgs.push({ id: Date.now(), _tmp: true, sender_id: this.meId, content: text, created_at: now })
+      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, sender_id: this.meId, content: text, created_at: now,
+        _retry: { scope: 'group', to: gid, content: text } }
+      this.gMsgs.push(tmp)
       this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
       try {
-        await api.post('/groups/' + this.activeGroup + '/messages', { content: text })
-        await this.loadGMsgs()
-        this.loadGroups()
+        await api.post('/groups/' + gid + '/messages', { content: text })
       } catch (e) {
-        toast.error(e.response?.data?.error || '发送失败')
-        this.gMsgs = this.gMsgs.filter(m => !m._tmp)
+        tmp._failed = true
+        toast.error((e.response?.data?.error || '发送失败') + '，消息还在下面，可以点重发')
+        this.sending = false
+        return
       }
+      this.gMsgs = this.gMsgs.filter(m => m !== tmp)
+      await this.loadGMsgs()
+      this.loadGroups()
       this.sending = false
+    },
+    // 发送失败重发：原气泡原地重试，防连点；成功才换成真消息
+    async retrySend(m) {
+      if (!m._retry || m._retrying) return
+      m._retrying = true
+      const r = m._retry
+      try {
+        if (r.scope === 'group') {
+          await api.post('/groups/' + r.to + '/messages', r.kind === 'file' ? { kind: 'file', attachment: r.attachment } : { content: r.content })
+          this.gMsgs = this.gMsgs.filter(x => x !== m)
+          if (this.activeGroup === r.to) await this.loadGMsgs()
+          this.loadGroups()
+        } else {
+          await api.post('/messages', r.kind === 'file'
+            ? { to_user_id: r.to, kind: 'file', attachment: r.attachment }
+            : { to_user_id: r.to, content: r.content })
+          this.msgs = this.msgs.filter(x => x !== m)
+          if (this.active === r.to) await this.loadMsgs()
+          this.loadConvs()
+        }
+      } catch (e) {
+        toast.error((e.response?.data?.error || '还是没发出去') + '，可以再点重发')
+      }
+      m._retrying = false
     },
     // ── 建群 ──
     async openGroupModal() {
@@ -615,7 +725,8 @@ export default {
       else this.groupPick.push(id)
     },
     async createGroup() {
-      if (!this.groupName.trim() || !this.groupPick.length) return
+      if (this.gBusy || !this.groupName.trim() || !this.groupPick.length) return
+      this.gBusy = true
       try {
         const res = await api.post('/groups', { name: this.groupName.trim(), member_ids: this.groupPick })
         this.groupModal = false
@@ -623,17 +734,25 @@ export default {
         toast.success('群聊已创建')
         if (res.data.id) this.openGroup(res.data.id)
       } catch (e) { toast.error(e.response?.data?.error || '创建失败') }
+      this.gBusy = false
     },
     // ── 私聊 ──
     async openConv(pid) {
+      this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
       this.active = pid
       this.activeGroup = null
+      this.chatError = false
+      this.msgs = []
+      this.peer = null
+      this.chatLoading = true
+      this.restoreDraft()
       await this.loadMsgs()
     },
     // 移动端 QQ 式：从聊天返回会话列表
     backToList() {
+      this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
       this.active = null
@@ -672,6 +791,8 @@ export default {
       this.clearOpen = true
     },
     async doClear() {
+      if (this.gBusy) return
+      this.gBusy = true
       try {
         await api.post('/messages/clear', { to_user_id: this.active })
         this.msgs = []
@@ -679,24 +800,34 @@ export default {
         this.clearOpen = false
         toast.success('聊天记录已清空')
       } catch (e) { toast.error(e.response?.data?.error || '清空失败') }
+      this.gBusy = false
     },
     async loadMsgs() {
+      if (!this.active) return
+      const pid = this.active
+      const seq = ++this.loadSeq
       const stick = this.nearBottom(this.$refs.chatBody)
       try {
-        const res = await api.get('/messages?with=' + this.active)
+        const res = await api.get('/messages?with=' + pid)
+        if (pid !== this.active || seq !== this.loadSeq) return // 切走了，旧响应不覆盖
         this.peer = res.data.peer
-        this.msgs = res.data.messages
+        const failed = this.msgs.filter(m => m._failed && m._retry && m._retry.to === pid)
+        this.msgs = (res.data.messages || []).concat(failed)
         // AI 会话的图片回合只活在内存里：每次重载后把本地回合拼回末尾（刷新页面后消失，见 sendAiImageTurn）
         if (this.isAiPeer && this.aiLocalMsgs.length) this.msgs = this.msgs.concat(this.aiLocalMsgs)
         this.peerTyping = !!res.data.typing
         this.peerOnline = !!res.data.peer_online
-        const conv = this.convs.find(c => (c.peer.public_id || c.peer.id) === this.active)
+        this.chatError = false
+        this.chatLoading = false
+        const conv = this.convs.find(c => (c.peer.public_id || c.peer.id) === pid)
         if (conv) conv.unread = 0
         if (stick) this.$nextTick(() => {
           const el = this.$refs.chatBody
           if (el) el.scrollTop = el.scrollHeight
         })
-      } catch (e) { /* 忽略 */ }
+      } catch (e) {
+        if (pid === this.active && seq === this.loadSeq) { this.chatError = true; this.chatLoading = false }
+      }
     },
     async send() {
       if (this.activeGroup) return this.sendGroup()
@@ -706,18 +837,25 @@ export default {
       if (!text || this.sending) return
       this.sending = true
       this.draft = ''
-      // 乐观更新：自己的消息立即显示，不等后端（发 AI 时回复要几秒）
+      this.drafts[this.draftKey()] = ''
+      this.$nextTick(() => this.autoGrow())
+      const pid = this.active
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
-      this.msgs.push({ id: Date.now(), _tmp: true, mine: true, content: text, created_at: now })
+      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, mine: true, content: text, created_at: now,
+        _retry: { scope: 'direct', to: pid, content: text } }
+      this.msgs.push(tmp)
       this.$nextTick(() => { const el = this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
       try {
-        await api.post('/messages', { to_user_id: this.active, content: text })
-        await this.loadMsgs()
-        this.loadConvs()
+        await api.post('/messages', { to_user_id: pid, content: text })
       } catch (e) {
-        toast.error(e.response?.data?.error || '发送失败')
-        this.msgs = this.msgs.filter(m => !m._tmp)
+        tmp._failed = true
+        toast.error((e.response?.data?.error || '发送失败') + '，消息还在下面，可以点重发')
+        this.sending = false
+        return
       }
+      this.msgs = this.msgs.filter(m => m !== tmp)
+      await this.loadMsgs()
+      this.loadConvs()
       this.sending = false
     },
     // ── AI 会话图片回合（批次12-任务5） ──
@@ -862,32 +1000,31 @@ export default {
       if (this.sending) return
       this.sending = true
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+      const isGroup = !!this.activeGroup
+      const to = isGroup ? this.activeGroup : this.active
+      if (!to) { this.sending = false; return }
+      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, mine: true, sender_id: this.meId,
+        content: url, created_at: now, _retry: { scope: isGroup ? 'group' : 'direct', to, content: url } }
+      const list = isGroup ? this.gMsgs : this.msgs
+      list.push(tmp)
+      this.$nextTick(() => { const el = isGroup ? this.$refs.gBody : this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
       try {
-        if (this.activeGroup) {
-          this.gMsgs.push({ id: Date.now(), _tmp: true, sender_id: this.meId, content: url, created_at: now })
-          this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
-          await api.post('/groups/' + this.activeGroup + '/messages', { content: url })
-          await this.loadGMsgs()
-          this.loadGroups()
-        } else {
-          if (!this.active) return
-          this.msgs.push({ id: Date.now(), _tmp: true, mine: true, content: url, created_at: now })
-          this.$nextTick(() => { const el = this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
-          await api.post('/messages', { to_user_id: this.active, content: url })
-          await this.loadMsgs()
-          this.loadConvs()
-        }
+        if (isGroup) await api.post('/groups/' + to + '/messages', { content: url })
+        else await api.post('/messages', { to_user_id: to, content: url })
       } catch (err) {
-        toast.error(err.response?.data?.error || '发送失败')
-        if (this.activeGroup) this.gMsgs = this.gMsgs.filter(m => !m._tmp)
-        else this.msgs = this.msgs.filter(m => !m._tmp)
+        tmp._failed = true
+        toast.error((err.response?.data?.error || '图片没发出去') + '，可以点气泡下面的重发')
+        this.sending = false
+        return
       }
+      if (isGroup) { this.gMsgs = this.gMsgs.filter(m => m !== tmp); await this.loadGMsgs(); this.loadGroups() }
+      else { this.msgs = this.msgs.filter(m => m !== tmp); await this.loadMsgs(); this.loadConvs() }
       this.sending = false
     },
     insertEmoji(e) {
       this.draft += e
       this.emojiOpen = false
-      this.$nextTick(() => { const ta = this.$refs.chatInput; if (ta) ta.focus() })
+      this.$nextTick(() => { const ta = this.$refs.chatInput; if (ta) ta.focus(); this.autoGrow() })
     },
     // ── typing / 文件 / 群管理（P2-28）──
     onTypeInput() {
@@ -987,26 +1124,26 @@ export default {
       if (this.sending) return
       this.sending = true
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+      const isGroup = !!this.activeGroup
+      const to = isGroup ? this.activeGroup : this.active
+      if (!to) { this.sending = false; return }
+      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, mine: true, sender_id: this.meId,
+        content: att.name, kind: 'file', attachment: att, created_at: now,
+        _retry: { scope: isGroup ? 'group' : 'direct', to, kind: 'file', attachment: att } }
+      const list = isGroup ? this.gMsgs : this.msgs
+      list.push(tmp)
+      this.$nextTick(() => { const el = isGroup ? this.$refs.gBody : this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
       try {
-        if (this.activeGroup) {
-          this.gMsgs.push({ id: Date.now(), _tmp: true, sender_id: this.meId, content: att.name, kind: 'file', attachment: att, created_at: now })
-          this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
-          await api.post('/groups/' + this.activeGroup + '/messages', { kind: 'file', attachment: att })
-          await this.loadGMsgs()
-          this.loadGroups()
-        } else {
-          if (!this.active) return
-          this.msgs.push({ id: Date.now(), _tmp: true, mine: true, content: att.name, kind: 'file', attachment: att, created_at: now })
-          this.$nextTick(() => { const el = this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
-          await api.post('/messages', { to_user_id: this.active, kind: 'file', attachment: att })
-          await this.loadMsgs()
-          this.loadConvs()
-        }
+        if (isGroup) await api.post('/groups/' + to + '/messages', { kind: 'file', attachment: att })
+        else await api.post('/messages', { to_user_id: to, kind: 'file', attachment: att })
       } catch (err) {
-        toast.error(err.response?.data?.error || '发送失败')
-        if (this.activeGroup) this.gMsgs = this.gMsgs.filter(m => !m._tmp)
-        else this.msgs = this.msgs.filter(m => !m._tmp)
+        tmp._failed = true
+        toast.error((err.response?.data?.error || '文件没发出去') + '，可以点气泡下面的重发')
+        this.sending = false
+        return
       }
+      if (isGroup) { this.gMsgs = this.gMsgs.filter(m => m !== tmp); await this.loadGMsgs(); this.loadGroups() }
+      else { this.msgs = this.msgs.filter(m => m !== tmp); await this.loadMsgs(); this.loadConvs() }
       this.sending = false
     },
     // ── 群管理 ──
@@ -1083,11 +1220,13 @@ export default {
     },
     dateKey(ts) { return ts ? String(ts).slice(0, 10) : '' },
     fmtDay(ts) {
+      // 按本地日判今天/昨天：UTC 日期凌晨会把今天说成昨天
+      const key = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
       const today = new Date()
       const k = this.dateKey(ts)
-      if (k === today.toISOString().slice(0, 10)) return '今天'
+      if (k === key(today)) return '今天'
       const yest = new Date(today); yest.setDate(today.getDate() - 1)
-      if (k === yest.toISOString().slice(0, 10)) return '昨天'
+      if (k === key(yest)) return '昨天'
       return k.replace('-', '年').replace('-', '月') + '日'
     },
   },
@@ -1150,6 +1289,12 @@ export default {
   display: inline-flex; align-items: center; justify-content: center; padding: 0; flex-shrink: 0;
 }
 .msg-search-clear .app-ic { width: 13px; height: 13px; }
+.list-warn { margin: 10px 14px 0; padding: 9px 12px; border-radius: 10px; font-size: var(--fs-sm); color: var(--text1);
+  background: color-mix(in srgb, #cf3a3a 10%, transparent); border: 1px solid color-mix(in srgb, #cf3a3a 30%, transparent); }
+.list-warn button { border: none; background: transparent; color: var(--brand-1); font-weight: 700; cursor: pointer; padding: 0 2px; }
+.send-fail { align-self: flex-end; border: none; background: transparent; color: #cf3a3a; font-size: 12px; font-weight: 700;
+  cursor: pointer; padding: 3px 4px 0; }
+.send-fail:disabled { opacity: .55; cursor: default; }
 .search-empty { text-align: center; color: var(--text2); font-size: var(--fs-md); padding: var(--sp-8) var(--sp-4); line-height: 1.8; }
 .search-empty .sub { font-size: var(--fs-sm); opacity: .75; }
 .head-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
@@ -1423,10 +1568,11 @@ export default {
 }
 .emoji-cell:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .chat-input-row {
-  display: flex; gap: 10px; padding: 10px 14px var(--sp-3); align-items: flex-end;
+  /* 右下 AI 球常驻盖角：输入行右侧留位，发送按钮不被球压住点不到 */
+  display: flex; gap: 10px; padding: 10px 88px var(--sp-3) 14px; align-items: flex-end;
 }
 .chat-input {
-  flex: 1; padding: 10px 14px; border-radius: 13px; resize: none;
+  flex: 1; padding: 10px 14px; border-radius: 13px; resize: none; max-height: 120px; overflow-y: auto; line-height: 1.5;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1);
   font-size: 13.5px; font-family: inherit; outline: none; transition: border-color .18s;
 }
@@ -1518,7 +1664,10 @@ export default {
   .msg-chat { display: none; border-radius: 0; border: none; }
   .msg-page.chatting .msg-list { display: none; }
   .msg-page.chatting .msg-chat { display: flex; }
-  .msg-page.chatting { padding-top: 0; height: 100vh; } /* 进入会话：导航栏已隐藏，聊天全屏 */
+  /* 进入会话：顶栏已隐藏，但壳层底栏还在（56px+安全区），高度扣掉它，
+     否则输入框被挤到屏外/底栏下面点不到 */
+  .msg-page.chatting { padding-top: 0; height: calc(100vh - 56px - var(--sab)); height: calc(100dvh - 56px - var(--sab)); }
+  .chat-input-row { padding-right: 14px; } /* 手机端 AI 球不在右下，不留位 */
   .chat-back { display: inline-flex; }
   /* 手机端列表头不放回应用按钮：手机端仍用聊天页内的 ← 回列表、系统返回回应用 */
   .head-back { display: none; }

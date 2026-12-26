@@ -21,6 +21,8 @@
       :title="cat === 'all' ? '暂无通知' : '这一类暂无通知'"
       text="点赞、评论、合集更新这些会出现在这里" />
     <template v-else>
+      <div v-if="refreshError" class="nt-refresh-err">{{ refreshError }}
+        <button type="button" @click="load()">重试</button></div>
       <div v-for="n in items" :key="n.id" class="nt-item" :class="{ unread: !n.is_read, picked: picked.has(n.id) }"
         role="button" tabindex="0" @click="onItem(n)" @keyup.enter="onItem(n)">
         <input v-if="batch" type="checkbox" class="nt-check" :checked="picked.has(n.id)"
@@ -85,6 +87,9 @@ const busyId = ref(null)
 const expanded = ref(null)
 const batch = ref(false)
 const picked = ref(new Set())
+const refreshError = ref('')
+const serverOffset = ref(0) // 已从服务器取走的条数；删已看的不该让下一页跳过没看的
+let loadSeq = 0
 
 async function fetchPage(offset) {
   const types = CATS.find(c => c.key === cat.value)?.types || ''
@@ -94,22 +99,33 @@ async function fetchPage(offset) {
 }
 async function load(reset = false) {
   if (reset) { loading.value = true; loadError.value = false }
+  const seq = ++loadSeq
+  const catAt = cat.value
   try {
     const d = await fetchPage(0)
+    if (seq !== loadSeq || catAt !== cat.value) return // 切分类了，旧响应不串
     items.value = d.list || []
+    serverOffset.value = items.value.length
     unread.value = d.unread || 0
     hasMore.value = !!d.has_more
     loadError.value = false
     moreError.value = ''
-  } catch (e) { loadError.value = true }
-  loading.value = false
+    refreshError.value = ''
+  } catch (e) {
+    if (seq !== loadSeq || catAt !== cat.value) return
+    // 回前台刷新失败留旧列表明说，不整页翻成没加载出来
+    if (items.value.length) refreshError.value = '刷新没成功，下面还是上次的通知。'
+    else loadError.value = true
+  }
+  if (seq === loadSeq) loading.value = false
 }
 async function loadMore() {
   if (loadingMore.value) return
   loadingMore.value = true
   moreError.value = ''
   try {
-    const d = await fetchPage(items.value.length)
+    const d = await fetchPage(serverOffset.value)
+    serverOffset.value += (d.list || []).length
     const seen = new Set(items.value.map(x => x.id))
     items.value = items.value.concat((d.list || []).filter(x => !seen.has(x.id)))
     unread.value = d.unread || 0
@@ -121,6 +137,11 @@ function pickCat(key) {
   if (cat.value === key) return
   cat.value = key
   picked.value = new Set()
+  items.value = []
+  hasMore.value = false
+  serverOffset.value = 0
+  expanded.value = null
+  refreshError.value = ''
   load(true)
 }
 async function readAll() {
@@ -140,7 +161,9 @@ async function delOne(n) {
   try {
     await api.delete('/notifications/' + n.id)
     items.value = items.value.filter(x => x.id !== n.id)
+    serverOffset.value = Math.max(0, serverOffset.value - 1)
     if (!n.is_read) unread.value = Math.max(0, unread.value - 1)
+    if (!items.value.length && hasMore.value) load(true)
   } catch (e) { toast.error(humanError(e, '这条通知没删掉，可以重试')) }
   busyId.value = null
 }
@@ -177,7 +200,9 @@ async function deleteSelected() {
     const r = await api.post('/notifications/delete', { ids })
     const gone = new Set(ids)
     unread.value = Math.max(0, unread.value - items.value.filter(n => gone.has(n.id) && !n.is_read).length)
+    const removedSeen = items.value.filter(n => gone.has(n.id)).length
     items.value = items.value.filter(n => !gone.has(n.id))
+    serverOffset.value = Math.max(0, serverOffset.value - removedSeen)
     toast.success(`已删除 ${r.data.deleted ?? ids.length} 条通知`)
     toggleBatch()
     if (!items.value.length && hasMore.value) load(true)
@@ -193,7 +218,11 @@ async function onItem(n) {
     expanded.value = expanded.value === n.id ? null : n.id
     return
   }
-  if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
+  if (n.type === 'message') {
+    const who = n.actor_public_id || n.actor_id
+    router.push(who ? '/zhiyu/messages?with=' + who : '/zhiyu/messages')
+    return
+  }
   if (n.doc_id) router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type)
   else if (n.type === 'friend_request') router.push('/zhiyu/friends')
   else if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
@@ -230,6 +259,9 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
 .nt-time { font-size: var(--fs-xs); color: var(--text2); flex: none; margin-top: 3px; }
 .nt-del { border: none; background: transparent; color: var(--text2); cursor: pointer; padding: 2px 6px; flex: none; }
 .nt-del:hover { color: #cf3a3a; }
+.nt-refresh-err { margin: 8px 0 2px; padding: 9px 12px; border-radius: 10px; font-size: var(--fs-sm); color: var(--text1);
+  background: color-mix(in srgb, #cf3a3a 10%, transparent); border: 1px solid color-mix(in srgb, #cf3a3a 30%, transparent); }
+.nt-refresh-err button { border: none; background: transparent; color: var(--brand-1); font-weight: 700; cursor: pointer; padding: 0 2px; }
 .nt-more { display: block; margin: 18px auto 0; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 28px; cursor: pointer; font-size: var(--fs-sm); }
 .nt-more-err { text-align: center; padding: 18px 0; color: var(--text2); font-size: var(--fs-sm); }
 .nt-more-err button { border: none; background: transparent; color: var(--brand-1); cursor: pointer; font-weight: 700; }
@@ -239,5 +271,5 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
 .nt-bar button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
 .nt-bar button.danger { color: #cf3a3a; }
 .nt-bar button:disabled { opacity: .45; cursor: default; }
-@media (max-width: 900px) { .nt-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .nt-time { display: none; } }
+@media (max-width: 900px) { .nt-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .nt-time { font-size: 11px; } }
 </style>
