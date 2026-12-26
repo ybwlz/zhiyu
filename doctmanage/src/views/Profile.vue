@@ -974,7 +974,7 @@ watch(() => route.params.key, () => {
 /* 签名胶囊：左对齐毛玻璃 + 前置图标（App 口径） */
 .sig-row { margin: var(--sp-2) 0 var(--sp-1); text-align: left; }
 .sig-capsule {
-  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; box-sizing: border-box;
   padding: 6px 14px 6px 11px; border-radius: 999px;
   background: color-mix(in srgb, var(--card-bg) 55%, transparent);
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
@@ -983,7 +983,7 @@ watch(() => route.params.key, () => {
   color: var(--text1); font-size: 13.5px; line-height: 1.45;
 }
 .sig-capsule .app-ic { width: 13px; height: 13px; flex-shrink: 0; color: var(--brand-1); }
-.sig-capsule > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sig-capsule > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ach-empty { margin: 2px 0 0; font-size: 12.5px; color: var(--text2); }
 .ach-expand, .heat-go { border: none; background: none; padding: 0; cursor: pointer; color: var(--brand-1); font-size: 12.5px; font-weight: 600; }
 .interests { color: var(--text2); font-size: var(--fs-md); margin: var(--sp-1) 0; display: flex; align-items: center; gap: 5px; }
@@ -1299,4 +1299,13 @@ span.hstat { cursor: default; }
   .profile-hero .hero-main, .profile-hero .hero-top { max-width: 1584px; }
   .ach-grid { grid-template-columns: repeat(6, 1fr); }
 }
+
+/* mobile390-touch：数据/标签页/搜索/AI 小钮手机上够高 */
+@media (max-width: 768px) {
+  .hstat { min-height: 40px; padding: 6px 4px; }
+  .tab { min-height: 44px; }
+  .tabs-search { min-height: 44px; }
+  .note-pipeline-acts button { min-height: 36px; padding: 6px 12px; }
+}
+
 </style>

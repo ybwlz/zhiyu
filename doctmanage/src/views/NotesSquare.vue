@@ -1485,4 +1485,18 @@ export default {
 .series-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .series-wide { flex: none; width: 100%; height: 168px; }
 @media (max-width: 640px) { .series-grid { grid-template-columns: 1fr; } }
+
+/* mobile390-touch：手机上点赞/关注/话题/搜索等触控目标不小于 40px，查看全部不贴边切字 */
+@media (max-width: 768px) {
+  .fa-btn { min-height: 40px; padding: 8px 10px; }
+  .follow-btn { min-height: 40px; padding: 8px 14px; }
+  .topic-chip { min-height: 40px; }
+  .preview-more { min-height: 40px; min-width: 48px; }
+  .panel-more { min-height: 40px; padding: 8px 4px 8px 12px; flex-shrink: 0; }
+  .sq-search { flex: 0 0 44px; width: 44px; height: 44px; }
+  .ss-input { min-height: 44px; }
+  .ss-go, .ss-close { min-height: 44px; padding: 8px 16px; }
+  .ss-clear-input { min-width: 40px; min-height: 40px; }
+}
+
 </style>

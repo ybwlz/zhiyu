@@ -548,4 +548,10 @@ onMounted(load)
   .log-row { flex-wrap: wrap; }
 }
 @media (hover: none) and (pointer: coarse) { .exchange-btn, .cancel, .checkin-btn, .cat-chip { min-height: 44px; } }
+
+/* mobile390-touch：商城搜索/排序手机上够高 */
+@media (max-width: 768px) {
+  .shelf-search, .shelf-sort { min-height: 44px; }
+}
+
 </style>

@@ -254,4 +254,12 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 .toc-row i { font-style: normal; color: var(--text2); }
 .toc-row:disabled { cursor: default; opacity: .55; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .detail-head :deep(.book-cover) { box-sizing: border-box; width: 96px; } }
+
+/* mobile390-touch：返回/分段/详情操作钮手机上够大 */
+@media (max-width: 768px) {
+  .box-back { min-width: 44px; min-height: 44px; }
+  .seg button { min-height: 40px; padding: 8px 20px; }
+  .detail-acts button { min-height: 44px; padding: 10px 18px; }
+}
+
 </style>

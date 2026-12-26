@@ -794,3 +794,8 @@ html[data-theme] {
   .markdown-body .copy-code-btn { opacity: .55; }
   .markdown-body .code-lang { right: 48px; }
 }
+
+/* mobile390：标题 § 锚点在手机上会探出屏外，触屏也点不准，直接藏 */
+@media (max-width: 768px) {
+  .markdown-body .header-anchor { display: none; }
+}

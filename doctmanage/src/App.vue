@@ -394,7 +394,7 @@ body.immersive {
 .el-message-box.zhy-doodle-confirm {
   border-radius: var(--r-lg);
   padding: var(--sp-6);
-  width: 390px;
+  width: min(390px, calc(100vw - 32px));
   border: 1px solid var(--border);
   background: var(--bg-soft);
   box-shadow: 0 18px 50px rgba(0, 0, 0, .18);
@@ -572,4 +572,12 @@ body.immersive {
 .bg-fade-leave-to {
   opacity: 0;
 }
+
+/* mobile390-dialog：确认/提示弹窗手机上不超宽、超高可滚可关 */
+@media (max-width: 768px) {
+  .el-message-box { max-width: calc(100vw - 32px); max-height: 86dvh; overflow-y: auto; }
+  .el-message-box__btns .el-button { min-height: 44px; }
+  .el-message { max-width: calc(100vw - 32px); }
+}
+
 </style>

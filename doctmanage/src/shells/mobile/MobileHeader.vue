@@ -469,4 +469,10 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 .mh-fade-enter-from, .mh-fade-leave-to { opacity: 0; transform: translateY(-6px); }
 .mh-noti-del { border: none; background: transparent; color: var(--text2); cursor: pointer; padding: 2px 6px; }
 .mh-noti-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: 700; font-size: var(--fs-sm); padding: 12px 0; cursor: pointer; }
+
+/* mobile390-touch：顶栏 AI/头像/品牌触控目标够大 */
+.mh-ai { min-height: 40px; min-width: 44px; }
+.mh-me-btn { min-width: 44px; min-height: 44px; justify-content: center; }
+.mh-brand { min-height: 44px; display: inline-flex; align-items: center; }
+
 </style>

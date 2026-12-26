@@ -68,4 +68,10 @@ async function copyLink() {
   font-family: inherit; }
 .oia-hint { font-size: var(--fs-sm); color: var(--text2); }
 .oia-hint a { color: var(--brand-1); }
+
+/* mobile390-touch：复制链接钮手机上够高 */
+@media (max-width: 768px) {
+  .oia-copy { min-height: 40px; padding: 8px 16px; }
+}
+
 </style>

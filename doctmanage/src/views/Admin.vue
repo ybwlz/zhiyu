@@ -1310,4 +1310,15 @@ html[data-theme="black"] .vis-select {
   .book-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; }
   .folder-items { padding-left: var(--sp-3); }
 }
+
+/* mobile390-touch：书房操作钮/更多/排序/搜索手机上够大 */
+@media (max-width: 768px) {
+  .act-btn { min-height: 44px; }
+  .book-more { width: 40px; height: 40px; }
+  .sort-select { min-height: 40px; padding: 8px 10px; }
+  .sb-open { min-width: 44px; min-height: 44px; }
+  .side-close { min-width: 40px; min-height: 40px; }
+  .rail-new-btn { min-height: 44px; }
+}
+
 </style>

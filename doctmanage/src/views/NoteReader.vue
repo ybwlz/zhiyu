@@ -46,6 +46,12 @@ const notFound = ref(false)
 const interact = ref({ liked: false, favorited: false, shared: false })
 const comments = ref([])
 const commentText = ref('')
+// 手机没有 Ctrl 键，占位别提桌面快捷键
+const commentPlaceholder = computed(() => replyTarget.value
+  ? '回复 @' + (replyTarget.value.nickname || replyTarget.value.username) + '…'
+  : auth.isLogin
+    ? (typeof window !== 'undefined' && window.innerWidth <= 768 ? '写下你的评论…' : '写下你的评论…（Ctrl+Enter 发表）')
+    : '写下你的评论…登录后发表，写的内容不会丢')
 const commentAnchor = ref('')
 const busy = ref(false)
 // ── 主题评分 ──
@@ -1578,7 +1584,7 @@ const sendFriendReq = async () => {
                 </div>
               </Transition>
             </div>
-            <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="replyTarget ? '回复 @' + (replyTarget.nickname || replyTarget.username) + '…' : (auth.isLogin ? '写下你的评论…（Ctrl+Enter 发表）' : '写下你的评论…登录后发表，写的内容不会丢')" @input="autoGrowComment" @keydown.enter.ctrl.exact.prevent="sendComment" @keydown.enter.meta.exact.prevent="sendComment"></textarea>
+            <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="commentPlaceholder" @input="autoGrowComment" @keydown.enter.ctrl.exact.prevent="sendComment" @keydown.enter.meta.exact.prevent="sendComment"></textarea>
             <button class="comment-send" :disabled="busy" @click="sendComment">发表</button>
           </div>
           <div v-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
@@ -2447,4 +2453,13 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 /* 表格隔行底色：跟随阅读器主题变量（docs-theme.css 里的 --c-bg-soft 是写死的 #f9f9f9，暗色下会整块发白） */
 .reader-md th { background: color-mix(in srgb, var(--text1) 7%, transparent) !important; }
 .reader-md tr:nth-child(2n) { background: color-mix(in srgb, var(--text1) 4%, transparent) !important; }
+
+/* mobile390-touch：作者行长昵称省略不挤竖「作者」、回复钮够高、文末不被底栏盖 */
+@media (max-width: 768px) {
+  .rd-fold-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rd-fold-sub, .rd-fold-chev { flex-shrink: 0; white-space: nowrap; }
+  .c-reply-btn { min-height: 36px; padding: 6px 10px; }
+  .reader-layout { padding-bottom: 110px; }
+}
+
 </style>

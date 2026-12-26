@@ -1672,4 +1672,17 @@ export default {
   /* 手机端列表头不放回应用按钮：手机端仍用聊天页内的 ← 回列表、系统返回回应用 */
   .head-back { display: none; }
 }
+
+/* mobile390-touch：菜单/返回/清空/工具钮手机上够大；chat-title-ellipsis 长昵称单行省略 */
+@media (max-width: 768px) {
+  .head-btn { min-height: 44px; padding: 8px 10px; }
+  .chat-back { min-width: 44px; min-height: 44px; }
+  .ch-clear { min-width: 40px; min-height: 40px; }
+  .tool-btn { width: 44px; height: 44px; }
+  .ch-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+  .chat-head .ch-user { min-width: 0; }
+  .ch-txt { min-width: 0; }
+  .chat-back, .ch-clear { flex-shrink: 0; }
+}
+
 </style>

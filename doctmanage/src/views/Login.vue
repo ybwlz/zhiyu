@@ -598,4 +598,13 @@ const doPwdLogin = () => {
 @media (hover: none) and (pointer: coarse) {
   .tab-btn, .submit-btn { min-height: 44px; }
 }
+
+/* mobile390-touch：输入框/获取验证码手机上够高，协议行整行可点 */
+@media (max-width: 768px) {
+  .el-input__wrapper { min-height: 44px; }
+  .el-button { min-height: 44px; }
+  .agree-row { min-height: 44px; }
+  .agree-link { padding: 12px 0; }
+}
+
 </style>
