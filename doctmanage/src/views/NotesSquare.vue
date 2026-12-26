@@ -76,12 +76,6 @@
           </span>
         </button>
       </div>
-      <div v-if="seriesMoreError" class="search-series-note"><span>{{ seriesMoreError }}</span>
-        <button type="button" class="search-clear" :disabled="seriesMoreLoading" @click="loadMoreSeries">重试</button></div>
-      <div v-else-if="seriesHasMore" class="search-series-more">
-        <button type="button" class="search-clear" :disabled="seriesMoreLoading" @click="loadMoreSeries">
-          {{ seriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + seriesTotal + ' 本，已显示 ' + seriesItems.length + ' 本）' }}</button>
-      </div>
     </section>
 
     <!-- ── 合集栏：同一主题的一批文章像一本书，只占一个入口（章节不散列进信息流）── -->
@@ -104,6 +98,13 @@
           </span>
         </button>
       </div>
+      <div v-if="seriesItems.length && seriesMoreError" class="search-series-note"><span>{{ seriesMoreError }}</span>
+        <button type="button" class="search-clear" :disabled="seriesMoreLoading" @click="loadMoreSeries">重试</button></div>
+      <div v-else-if="seriesItems.length && seriesHasMore" class="search-series-more">
+        <button type="button" class="search-clear" :disabled="seriesMoreLoading" @click="loadMoreSeries">
+          {{ seriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + seriesTotal + ' 本，已显示 ' + seriesItems.length + ' 本）' }}</button>
+      </div>
+      <div v-else-if="seriesItems.length" class="feed-end">共 {{ seriesTotal || seriesItems.length }} 本，已经到底啦</div>
     </section>
 
     <!-- ── 话题过滤：取自真实笔记的 type ── -->
@@ -211,7 +212,11 @@
     </section>
 
     <!-- ── 信息流：加载中是骨架屏（像牛客/力扣那样先占位再出字），不是一句“加载中…” -->
-    <div v-if="loading && tab !== 'series'" class="feed" aria-hidden="true">
+    <div v-if="feedError && feedItems.length && tab !== 'series'" class="search-series-note">
+      <span>{{ feedError }}</span>
+      <button type="button" class="search-clear" @click="load()">重试</button>
+    </div>
+    <div v-if="loading && !notes.length && tab !== 'series'" class="feed" aria-hidden="true">
       <article v-for="i in 3" :key="'skel-' + i" class="feed-row skel-row">
         <span class="skel skel-avatar"></span>
         <div class="row-body">
@@ -231,12 +236,21 @@
       <template v-if="search && searchSeriesError">没有找到「{{ search }}」相关的公开笔记；合集那部分没搜成，点上面重试</template>
       <template v-else-if="search">没有找到「{{ search }}」相关的合集或公开笔记</template>
       <template v-else-if="tab === 'following' && !me">登录后，才能看到你关注的人的动态</template>
+      <template v-else-if="tab === 'following' && followingError">{{ followingError }}</template>
       <template v-else-if="tab === 'following' && followingLoaded && followingIds.size === 0">你还没有关注任何人，去推荐里看看，或者搜个名字找人</template>
       <template v-else-if="tab === 'following' && followingIds.size > 0">你关注的人还没有公开笔记，去推荐看看，或者看看最新收录</template>
       <template v-else-if="typeFilter">「{{ typeFilter }}」下还没有公开笔记</template>
       <template v-else>还没有公开笔记，去书房发布第一篇吧</template>
-      <div v-if="tab === 'following' && !search" class="empty-act">
-        <button v-if="!me" type="button" class="empty-btn" @click="$router.push('/login')">去登录</button>
+      <div v-if="search" class="empty-act">
+        <button type="button" class="empty-btn" @click="clearSearch">清除搜索</button>
+        <button type="button" class="empty-btn ghost" @click="clearSearch(); setTab('recommend')">去推荐看看</button>
+      </div>
+      <div v-else-if="tab === 'following' && followingError" class="empty-act">
+        <button type="button" class="empty-btn" @click="loadFollowing(); load()">重试</button>
+        <button type="button" class="empty-btn ghost" @click="setTab('recommend')">去推荐看看</button>
+      </div>
+      <div v-else-if="tab === 'following' && !search" class="empty-act">
+        <button v-if="!me" type="button" class="empty-btn" @click="requireLogin('看关注动态')">去登录</button>
         <template v-else>
           <button type="button" class="empty-btn" @click="setTab('recommend')">去推荐看看</button>
           <button v-if="followingLoaded && followingIds.size === 0" type="button" class="empty-btn ghost" @click="openSearch">搜人</button>
@@ -267,6 +281,7 @@
                 type="button"
                 class="follow-btn"
                 :class="{ on: followingIds.has(item.n.user_id) }"
+                :disabled="followBusy[item.n.user_id]"
                 @click="toggleFollow(item.n.user_id)"
               >{{ followingIds.has(item.n.user_id) ? '已关注' : '+ 关注' }}</button>
             </div>
@@ -278,14 +293,14 @@
               <span v-if="imageTotal(item.n) > 1" class="imgs-count">共 {{ imageTotal(item.n) }} 张</span>
             </div>
             <div class="row-actions">
-              <button class="fa-btn" :class="{ on: liked[item.n.id] }" @click="toggleLike(item.n)">
+              <button class="fa-btn" :class="{ on: liked[item.n.id] }" :disabled="busyActions['like' + item.n.id]" @click="toggleLike(item.n)">
                 <AppIcon name="heart" :filled="liked[item.n.id]" /> {{ item.n.likes_count || 0 }}
               </button>
-              <button class="fa-btn" :class="{ on: faved[item.n.id] }" @click="toggleFav(item.n)">
+              <button class="fa-btn" :class="{ on: faved[item.n.id] }" :disabled="busyActions['fav' + item.n.id]" @click="toggleFav(item.n)">
                 <AppIcon name="star" :filled="faved[item.n.id]" /> {{ item.n.favorites_count || 0 }}
               </button>
               <button class="fa-btn" @click="openNoteComment(item.n.public_id || item.n.id)"><AppIcon name="chat" /> {{ item.n.comments_count || 0 }}</button>
-              <button class="fa-btn" :class="{ on: shared[item.n.id] }" @click="shareNote(item.n)">
+              <button class="fa-btn" :class="{ on: shared[item.n.id] }" :disabled="busyActions['share' + item.n.id]" @click="shareNote(item.n)">
                 <AppIcon name="megaphone" /> {{ item.n.shares_count || 0 }}
               </button>
             </div>
@@ -347,7 +362,8 @@ export default {
       visibleCount: 10, PAGE_STEP: 10,
       allTypes: [],
       liked: {}, faved: {}, shared: {},
-      followingIds: new Set(), followingLoaded: false,
+      followingIds: new Set(), followingLoaded: false, followingError: '',
+      busyActions: {}, followBusy: {}, // 点赞/收藏/分享/关注防连点
       expandedIds: new Set(), // 已展开全文的笔记 id
       brokenAvatars: new Set(), // 加载失败的头像 URL：失败即改显示首字，不留破图
       me: null,
@@ -450,9 +466,9 @@ export default {
     },
     avatarOk(url) { return !!url && !this.brokenAvatars.has(url) },
     markAvatarBroken(url) { if (url) this.brokenAvatars.add(url) },
-    async load() {
+    async load(silent = false) {
       const seq = (this._feedSeq = (this._feedSeq || 0) + 1)
-      this.loading = true
+      if (!silent) this.loading = true
       this.feedError = ''
       if (this.search) {
         // 换关键词/分类一律从第一页重来，旧分页状态清掉
@@ -493,14 +509,17 @@ export default {
         }
       } catch (e) {
         if (seq !== this._feedSeq) return
-        // 以前静默吞掉：搜挂了显示「没有找到相关合集或公开笔记」，像真没有
-        this.feedError = this.search
-          ? '笔记这部分没搜成，可能是网络不通，可以重试。'
-          : '笔记没加载出来，可能是网络不通，可以重试。'
+        // 以前静默吞掉：搜挂了显示「没有找到相关合集或公开笔记」，像真没有；
+        // 有旧内容时留旧并明说下面还是之前的，不装成新结果
+        this.feedError = this.notes.length
+          ? '没刷新成，下面还是之前的内容，可以重试。'
+          : (this.search
+            ? '笔记这部分没搜成，可能是网络不通，可以重试。'
+            : '笔记没加载出来，可能是网络不通，可以重试。')
       }
       if (seq !== this._feedSeq) return
       this.loading = false
-      this.visibleCount = this.PAGE_STEP
+      if (!silent) this.visibleCount = this.PAGE_STEP
       this.setupObserver()
     },
     searchMoreLabel,
@@ -541,16 +560,38 @@ export default {
         const res = await api.get('/users/' + this.me.id + '/following')
         this.followingIds = new Set((res.data || []).map((u) => u.id))
         this.followingLoaded = true
-      } catch (e) { /* 忽略：关注列表拉不到时不下「没关注任何人」的结论 */ }
+        this.followingError = ''
+      } catch (e) {
+        // 拉不到不下「没关注任何人」的结论，明说可重试
+        if (!this.followingLoaded) this.followingError = '关注列表没加载出来，可能是网络不通，可以重试。'
+      }
     },
     async toggleFollow(uid) {
+      if (this.followBusy[uid]) return
+      this.followBusy = { ...this.followBusy, [uid]: true }
       try {
         const res = await api.post('/follows/toggle', { user_id: uid })
         const s = new Set(this.followingIds)
         if (res.data?.following) s.add(uid)
         else s.delete(uid)
         this.followingIds = s
-      } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+      } catch (e) {
+        if (e.response?.status === 401) { this.requireLogin('关注作者'); return }
+        toast.error(e.response?.data?.error || '没操作成，可能是网络不通，可以重试')
+      } finally {
+        const b = { ...this.followBusy }; delete b[uid]; this.followBusy = b
+      }
+    },
+    // 游客点需要账号的动作：明说并去登录，登录后回广场（不点了没反应）
+    requireLogin(what) {
+      toast.warning('登录后才能' + (what || '这样做'))
+      this.$router.push({ path: '/login', query: { redirect: '/zhiyu/notes' } })
+    },
+    // 回前台静默刷新信息流（定案）：不闪骨架、不丢已滑到的位置；搜索中不打断
+    onVisible() {
+      if (document.hidden || this.search || this.tab === 'series') return
+      this.load(true)
+      this.loadFollowing()
     },
     seriesMeta,
     async loadSeries(silent = false) {
@@ -778,48 +819,80 @@ export default {
         this.composerOpen = false
       } catch (e) {
         // 401（登录过期）不说 "unauthorized"，只说请先登录
-        if (e.response?.status === 401) { toast.warning('请先登录'); return }
+        if (e.response?.status === 401) { this.requireLogin('发布笔记'); return }
         toast.error(e.response?.data?.error || '发布失败')
+      } finally {
+        // 401 早退也不能把按钮永久卡在「发布中…」
+        this.publishing = false
       }
-      this.publishing = false
     },
     async toggleLike(n) {
-      if (this.liked[n.id]) {
-        try { await api.delete('/notes/' + n.id + '/like') } catch (e) { /* 忽略 */ }
-        this.liked[n.id] = false
-        if (typeof n.likes_count === 'number') n.likes_count = Math.max(0, n.likes_count - 1)
-      } else {
-        try {
+      if (!this.me) { this.requireLogin('点赞'); return }
+      const key = 'like' + n.id
+      if (this.busyActions[key]) return
+      this.busyActions = { ...this.busyActions, [key]: true }
+      try {
+        if (this.liked[n.id]) {
+          await api.delete('/notes/' + n.id + '/like')
+          this.liked[n.id] = false
+          if (typeof n.likes_count === 'number') n.likes_count = Math.max(0, n.likes_count - 1)
+        } else {
           const res = await api.post('/notes/' + n.id + '/like')
           this.liked[n.id] = true
           if (res.data && typeof res.data.likes_count === 'number') n.likes_count = res.data.likes_count
           else if (typeof n.likes_count === 'number') n.likes_count += 1
-        } catch (e) { /* 未登录或失败 */ }
+        }
+      } catch (e) {
+        // 失败不假成功：状态和数字都不动，明说可重试
+        if (e.response?.status === 401) { this.requireLogin('点赞'); return }
+        toast.error(e.response?.data?.error || '点赞没成，可能是网络不通，可以重试')
+      } finally {
+        const b = { ...this.busyActions }; delete b[key]; this.busyActions = b
       }
     },
     async toggleFav(n) {
-      if (this.faved[n.id]) {
-        try { await api.delete('/notes/' + n.id + '/favorite') } catch (e) { /* 忽略 */ }
-        this.faved[n.id] = false
-        if (typeof n.favorites_count === 'number') n.favorites_count = Math.max(0, n.favorites_count - 1)
-      } else {
-        try {
+      if (!this.me) { this.requireLogin('收藏'); return }
+      const key = 'fav' + n.id
+      if (this.busyActions[key]) return
+      this.busyActions = { ...this.busyActions, [key]: true }
+      try {
+        if (this.faved[n.id]) {
+          await api.delete('/notes/' + n.id + '/favorite')
+          this.faved[n.id] = false
+          if (typeof n.favorites_count === 'number') n.favorites_count = Math.max(0, n.favorites_count - 1)
+        } else {
           await api.post('/notes/' + n.id + '/favorite')
           this.faved[n.id] = true
           if (typeof n.favorites_count === 'number') n.favorites_count += 1
-        } catch (e) { /* 未登录或失败 */ }
+        }
+      } catch (e) {
+        if (e.response?.status === 401) { this.requireLogin('收藏'); return }
+        toast.error(e.response?.data?.error || '收藏没成，可能是网络不通，可以重试')
+      } finally {
+        const b = { ...this.busyActions }; delete b[key]; this.busyActions = b
       }
     },
     async shareNote(n) {
+      if (!this.me) { this.requireLogin('分享'); return }
+      const key = 'share' + n.id
+      if (this.busyActions[key]) return
+      this.busyActions = { ...this.busyActions, [key]: true }
       try {
         await api.post('/notes/' + n.id + '/share')
         this.shared[n.id] = true
+        if (typeof n.shares_count === 'number') n.shares_count += 1
         toast.success('已分享')
       } catch (e) {
         if (e.response && e.response.status === 409) {
           this.shared[n.id] = true
           toast.info('你已经分享过这篇笔记')
+        } else if (e.response?.status === 401) {
+          this.requireLogin('分享')
+        } else {
+          toast.error(e.response?.data?.error || '分享没成，可能是网络不通，可以重试')
         }
+      } finally {
+        const b = { ...this.busyActions }; delete b[key]; this.busyActions = b
       }
     },
     openNote(id) { this.$router.push('/zhiyu/notes/' + id + '?from=notes') },
@@ -906,9 +979,11 @@ export default {
     this.loadFollowing()
     this.loadSeries(true)
     if (this.search) this.loadSearchSeries()
+    document.addEventListener('visibilitychange', this.onVisible)
   },
   beforeUnmount() {
     if (this._io) { this._io.disconnect(); this._io = null }
+    document.removeEventListener('visibilitychange', this.onVisible)
   },
 }
 </script>

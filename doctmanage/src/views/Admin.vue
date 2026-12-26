@@ -20,8 +20,9 @@
           <button class="side-close" type="button" aria-label="关闭书房" @click="sideOpen = false">✕</button>
         </div>
         <div class="side-nav">
-          <div v-if="loading" class="side-empty">加载中…</div>
-          <div v-else-if="!folderNav.length" class="side-empty">还没有文件夹</div>
+          <div v-if="loading && !notesLoaded" class="side-empty">加载中…</div>
+          <div v-else-if="foldersError && !flatFolders.length" class="side-empty">文件夹没加载出来<br /><button class="empty-act ghost" type="button" @click="loadFolders">重试</button></div>
+          <div v-else-if="!flatFolders.length" class="side-empty">还没有文件夹</div>
           <div v-for="f in folderNav" :key="f.key" class="side-group">
             <div class="side-type" :class="{ on: activeFolder === f.key }" :style="{ paddingLeft: (10 + f.depth * 14) + 'px' }" @click="selectFolder(f.key)" @contextmenu.prevent="onFolderCtx($event, f)">
               <AppIcon name="folder" />
@@ -57,7 +58,7 @@
           <button class="act-btn primary" @click="newNote"><span class="plus">+</span> 新建笔记</button>
         </div>
         <div class="head-meta">
-          <span class="main-sub">共 {{ myNotes.length }} 篇 · {{ flatFolders.length }} 个文件夹</span>
+          <span class="main-sub">{{ notesError && !myNotes.length ? '笔记没加载出来' : '共 ' + myNotes.length + ' 篇 · ' + flatFolders.length + ' 个文件夹' }}</span>
           <div class="study-actions">
             <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')"><AppIcon name="doc" /> 导入成笔记</button>
             <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=upload')"><AppIcon name="upload" /> 上传原文件</button>
@@ -65,6 +66,8 @@
             <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/batch')"><AppIcon name="folder" /> 批量整理</button>
             <button class="act-btn" type="button" @click="$router.push('/zhiyu/tasks')"><AppIcon name="download" /> 导出笔记</button>
             <button class="act-btn" type="button" @click="$router.push('/zhiyu/tags')">标签管理</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/drafts')"><AppIcon name="pen" /> 草稿箱</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/recycle-bin')"><AppIcon name="trash" /> 回收站</button>
           </div>
         </div>
       </div>
@@ -87,10 +90,17 @@
       <section class="wb-section">
         <div class="section-head">
           <h3 class="section-title">{{ listTitle }}</h3>
-          <span class="section-num">{{ searchResults !== null ? '共 ' + searchTotal + ' 篇' : filteredNotes.length + ' 篇' }}</span>
+          <span class="section-num">{{ notesError && !myNotes.length && searchResults === null ? '没加载出来' : (searchResults !== null ? '共 ' + searchTotal + ' 篇' : filteredNotes.length + ' 篇') }}</span>
+          <select v-if="searchResults === null" v-model="sortMode" class="sort-select" aria-label="笔记排序">
+            <option value="recent">最近更新</option>
+            <option value="oldest">最早更新</option>
+            <option value="title">按标题</option>
+          </select>
           <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" placeholder="搜标题或内容…" @input="onSearchInput" /></label>
         </div>
-        <div v-if="loading" class="list-empty">加载中…</div>
+        <div v-if="notesError && myNotes.length && searchResults === null" class="list-empty" style="padding:10px 0">{{ notesError }}<br /><button class="empty-act ghost" type="button" @click="loadMyNotes">重试</button></div>
+        <div v-if="loading && !notesLoaded" class="list-empty">加载中…</div>
+        <div v-else-if="notesError && !myNotes.length && searchResults === null" class="list-empty">{{ notesError }}<br /><button class="empty-act" type="button" @click="loadMyNotes">重试</button></div>
         <div v-else-if="searchError && searchText.trim()" class="list-empty">{{ searchError }}<br /><button class="empty-act" type="button" @click="doSearch">重试</button> <button class="empty-act ghost" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
         <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记<br /><button class="empty-act" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
         <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，写下第一篇吧<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button> <button class="empty-act ghost" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')">导入成笔记</button></div>
@@ -126,7 +136,8 @@
             <h3 class="section-title">收藏的句子</h3>
             <router-link class="more-link" to="/zhiyu/user/favorites">全部收藏 →</router-link>
           </div>
-          <div v-if="favLoading" class="list-empty">加载中…</div>
+          <div v-if="favLoading && !favSentences.length" class="list-empty">加载中…</div>
+          <div v-else-if="favError && !favSentences.length" class="list-empty">{{ favError }}<br /><button class="empty-act ghost" type="button" @click="loadFavorites">重试</button></div>
           <div v-else-if="!favSentences.length" class="list-empty">还没有收藏的句子<br /><span class="empty-hint">在笔记行点「收藏句子」，挑一句收进来</span></div>
           <div v-else class="sentence-list">
             <div v-for="s in favSentences" :key="s.id" class="sentence-row" @click="openNote(s.public_id || s.doc_id)">
@@ -143,7 +154,8 @@
             <h3 class="section-title">待复习</h3>
             <router-link class="more-link" to="/zhiyu/review">去复习 →</router-link>
           </div>
-          <div v-if="reviewLoading" class="list-empty">加载中…</div>
+          <div v-if="reviewLoading && !reviewDue.length" class="list-empty">加载中…</div>
+          <div v-else-if="reviewError && !reviewDue.length" class="list-empty">{{ reviewError }}<br /><button class="empty-act ghost" type="button" @click="loadReviewDue">重试</button></div>
           <div v-else-if="!reviewDue.length" class="list-empty">今日没有到期的复习</div>
           <div v-else class="review-list">
             <div v-for="r in reviewDue" :key="r.doc_id" class="review-row" @click="openNote(r.public_id || r.doc_id)">
@@ -238,6 +250,7 @@
         <div class="modal-title"><AppIcon name="star" /> 收藏句子</div>
         <p class="modal-desc">《{{ sentenceTarget?.title }}》</p>
         <div v-if="sentenceLoading" class="list-empty">加载中…</div>
+        <div v-else-if="sentenceError" class="list-empty">{{ sentenceError }}<br /><button class="empty-act ghost" type="button" @click="openSentencePicker(sentenceTarget)">重试</button></div>
         <div v-else-if="!sentenceOptions.length" class="list-empty">这篇笔记没有可收藏的句子</div>
         <div v-else class="sentence-pick-list">
           <button v-for="(s, i) in sentenceOptions" :key="i" type="button" class="sentence-pick" @click="favSentence(s)">“{{ s }}”</button>
@@ -267,6 +280,9 @@ export default {
     return {
       myNotes: [],
       loading: true,
+      notesLoaded: false, notesError: '', foldersError: '',
+      favError: '', reviewError: '', sentenceError: '',
+      roomBusy: {}, sortMode: 'recent',
       folders: [],          // /api/folders 返回的嵌套树
       activeFolder: 'all',  // all | root | f<id>：左栏筛选，默认全部
       newFolderOpen: false,
@@ -326,13 +342,25 @@ export default {
       walk(this.folders, 0)
       return out
     },
+    // 文件夹 id → 自己+全部子文件夹 id（篇数与点开列表同一口径，含子夹）
+    descendantMap() {
+      const map = {}
+      const walk = (list) => {
+        for (const n of list || []) map[n.id] = [n.id, ...walk(n.children)]
+        return (list || []).flatMap(n => map[n.id])
+      }
+      walk(this.folders)
+      return map
+    },
     // 侧栏导航：全部笔记 + 各文件夹计数 + 未分类（点一下只看该文件夹）
     folderNav() {
       const nav = [{ key: 'all', name: '全部笔记', depth: 0, count: this.myNotes.length }]
+      const desc = this.descendantMap
       for (const f of this.flatFolders) {
+        const ids = new Set(desc[f.id] || [f.id])
         nav.push({
           key: 'f' + f.id, name: f.name, depth: f.depth,
-          count: this.myNotes.filter(n => n.folder_id === f.id).length,
+          count: this.myNotes.filter(n => ids.has(n.folder_id)).length,
         })
       }
       const rootCount = this.myNotes.filter(n => !n.folder_id).length
@@ -343,13 +371,18 @@ export default {
     filteredNotes() {
       // 搜索中：直接用后端按相关度排好的结果（已按文件夹过滤），不再本地重排/重滤
       if (this.searchResults !== null) return this.searchResults
-      const sorted = [...this.myNotes].sort((a, b) =>
-        String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
+      const byTime = (a, b) =>
+        String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''))
+      const sorted = [...this.myNotes].sort(
+        this.sortMode === 'oldest' ? (a, b) => byTime(b, a)
+        : this.sortMode === 'title' ? (a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh')
+        : byTime)
       let list = sorted
       if (this.activeFolder === 'root') list = sorted.filter(n => !n.folder_id)
       else if (this.activeFolder !== 'all') {
         const fid = Number(String(this.activeFolder).slice(1))
-        list = sorted.filter(n => n.folder_id === fid)
+        const ids = new Set(this.descendantMap[fid] || [fid])
+        list = sorted.filter(n => ids.has(n.folder_id))
       }
       const q = this.searchText.trim().toLowerCase()
       if (q) list = list.filter(n => (n.title || '').toLowerCase().includes(q) || (n.content || '').toLowerCase().includes(q))
@@ -582,24 +615,38 @@ export default {
         await this.loadFolders()
         await this.loadMyNotes()
       } catch (e) {
-        toast.error(e.response?.data?.error || '删除失败')
-      } finally { this.deletingFolder = false; this.folderDelTarget = null }
+        // 失败留弹窗和目标，点确认删除还能重试
+        toast.error(e.response?.data?.error || '删除失败，可能是网络不通，可以重试')
+      } finally { this.deletingFolder = false }
     },
     async loadMyNotes() {
-      this.loading = true
+      // 回前台静默刷新不闪「加载中」整页换空；只有第一次才显加载中
+      if (!this.notesLoaded) this.loading = true
       try {
         const token = localStorage.getItem('kb_token') || ''
         const resp = await fetch('/api/docs?scope=mine&t=' + Date.now(), { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' })
+        if (!resp.ok) throw new Error('http ' + resp.status)
         const data = await resp.json()
-        this.myNotes = data || []
-      } catch (e) { /* 忽略 */ }
+        if (!Array.isArray(data)) throw new Error('bad data')
+        this.myNotes = data
+        this.notesLoaded = true
+        this.notesError = ''
+      } catch (e) {
+        // 失败留旧列表并明说，不装「还没有笔记」、不摆假 0 篇
+        this.notesError = this.myNotes.length
+          ? '没刷新成，下面还是之前的内容，可以重试。'
+          : '笔记没加载出来，可能是网络不通，可以重试。'
+      }
       this.loading = false
     },
     async loadFolders() {
       try {
         const res = await api.get('/folders')
         this.folders = Array.isArray(res.data) ? res.data : []
-      } catch (e) { /* 忽略 */ }
+        this.foldersError = ''
+      } catch (e) {
+        if (!this.folders.length) this.foldersError = '文件夹没加载出来'
+      }
     },
     async createFolder() {
       const name = this.newFolderName.trim()
@@ -618,12 +665,15 @@ export default {
       }
     },
     async loadFavorites() {
-      this.favLoading = true
+      if (!this.favSentences.length) this.favLoading = true
       try {
         const r = await api.get('/sentence-favorites')
         const list = Array.isArray(r.data) ? r.data : []
         this.favSentences = list.slice(0, 5)
-      } catch (e) { /* 忽略 */ }
+        this.favError = ''
+      } catch (e) {
+        if (!this.favSentences.length) this.favError = '收藏的句子没加载出来，可能是网络不通。'
+      }
       this.favLoading = false
     },
     // ── 句子收藏 ──
@@ -644,15 +694,19 @@ export default {
       return out
     },
     async openSentencePicker(n) {
+      if (!n) return
       this.sentenceTarget = n
       this.sentenceOpen = true
       this.sentenceLoading = true
       this.sentenceOptions = []
+      this.sentenceError = ''
       try {
         // 取全文（列表只给前 2000 字），句子从完整正文里挑
         const r = await api.get('/docs/' + n.id)
         this.sentenceOptions = this.splitSentences(r.data && r.data.content)
-      } catch (e) { /* 忽略 */ }
+      } catch (e) {
+        this.sentenceError = '这篇笔记没加载出来，可能是网络不通，可以重试。'
+      }
       this.sentenceLoading = false
     },
     async favSentence(s) {
@@ -703,11 +757,14 @@ export default {
       } catch (e) { /* 忽略 */ }
     },
     async loadReviewDue() {
-      this.reviewLoading = true
+      if (!this.reviewDue.length) this.reviewLoading = true
       try {
         const r = await api.get('/review/due')
         this.reviewDue = (r.data.list || []).slice(0, 5)
-      } catch (e) { /* 忽略 */ }
+        this.reviewError = ''
+      } catch (e) {
+        if (!this.reviewDue.length) this.reviewError = '待复习没加载出来，可能是网络不通。'
+      }
       this.reviewLoading = false
     },
     openNote(id) { this.$router.push('/zhiyu/notes/' + id + '?from=study') },
@@ -719,12 +776,21 @@ export default {
       } catch (e) { /* 忽略 */ }
     },
     async toggleRoom(n) {
-      if (this.roomIds.has(n.id)) {
-        try { await api.delete('/reading-list/' + n.id) } catch (e) { /* 忽略 */ }
-        const s = new Set(this.roomIds); s.delete(n.id); this.roomIds = s
-      } else {
-        try { await api.post('/reading-list', { doc_id: n.id, source: 'study' }) } catch (e) { /* 忽略 */ }
-        const s = new Set(this.roomIds); s.add(n.id); this.roomIds = s
+      if (this.roomBusy[n.id]) return
+      this.roomBusy = { ...this.roomBusy, [n.id]: true }
+      const wasIn = this.roomIds.has(n.id)
+      try {
+        if (wasIn) await api.delete('/reading-list/' + n.id)
+        else await api.post('/reading-list', { doc_id: n.id, source: 'study' })
+        const s = new Set(this.roomIds)
+        if (wasIn) s.delete(n.id); else s.add(n.id)
+        this.roomIds = s
+        toast.success(wasIn ? '已移出阅览室' : '已加入阅览室')
+      } catch (e) {
+        // 失败不假成功：状态不动，明说可重试
+        toast.error(e.response?.data?.error || (wasIn ? '移出没成，可能是网络不通，可以重试' : '加入没成，可能是网络不通，可以重试'))
+      } finally {
+        const b = { ...this.roomBusy }; delete b[n.id]; this.roomBusy = b
       }
     },
     editNote(id) { this.$router.push('/zhiyu/edit/' + id + '?from=study') },
@@ -826,10 +892,10 @@ export default {
         // 搜索进行中时结果是移动前的快照，重新搜一次才跟得上这次移动
         if (this.searchResults !== null) this.doSearch()
       } catch (e) {
-        toast.error(e.response?.data?.error || '移动失败')
+        // 失败留弹窗和目标，点确认移动还能重试
+        toast.error(e.response?.data?.error || '移动失败，可能是网络不通，可以重试')
       } finally {
         this.moving = false
-        this.moveTarget = null
       }
     },
     askDelete(doc) {
@@ -846,12 +912,13 @@ export default {
         if (this.searchResults !== null) this.searchResults = this.searchResults.filter(n => n.id !== this.delTarget.id)
         if (this.searchResults !== null) this.doSearch()
         toast.success('已移入回收站，30 天内能恢复')
-      } catch (err) {
-        toast.error('删除失败：' + ((err.response?.data?.error) || '网络异常'))
-      } finally {
-        this.deleting = false
         this.delOpen = false
         this.delTarget = null
+      } catch (err) {
+        // 失败留弹窗，点移入回收站还能重试，不关掉装没事
+        toast.error('删除失败：' + ((err.response?.data?.error) || '网络异常，可以重试'))
+      } finally {
+        this.deleting = false
       }
     },
   },
@@ -989,6 +1056,7 @@ export default {
 .study-search input::placeholder { color: var(--text2); }
 .section-title { font-size: var(--fs-lg); font-weight: 800; color: var(--text1); margin: 0; font-family: var(--font-display); }
 .section-num { font-size: var(--fs-sm); color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
+.sort-select { font-size: var(--fs-sm); color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 4px 8px; border-radius: 999px; cursor: pointer; }
 .more-link { margin-left: auto; font-size: 12.5px; color: var(--brand-1); text-decoration: none; white-space: nowrap; }
 .list-empty { padding: 26px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); line-height: 1.9; }
 .empty-act { margin-top: 8px; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: var(--brand-1); color: #fff; font-size: 13px; cursor: pointer; }
@@ -1230,6 +1298,11 @@ html[data-theme="black"] .vis-select {
     color: var(--text2); font-size: var(--fs-base); cursor: pointer; padding: 0;
   }
   .side-close:hover { color: var(--brand-1); }
+  /* 列表标题行手机端不挤：标题/篇数不换行，搜索框收窄 */
+  .section-head { flex-wrap: wrap; }
+  .section-title, .section-num { white-space: nowrap; }
+  .study-search { flex: 1 1 150px; margin-left: 0; }
+  .study-search input { width: 100%; min-width: 0; }
   .study-main { padding: 20px var(--sp-4) 60px; }
   .wb-bottom { grid-template-columns: 1fr; gap: 0; }
   .wb-bottom .wb-section { margin-bottom: 30px; }
