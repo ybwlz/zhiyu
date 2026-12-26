@@ -25,7 +25,7 @@ export function goodsAction(g, balance, currentThemeId) {
     if (g.type === 'theme' || g.type === 'avatar_frame') return { key: 'equip', label: '装备', disabled: false }
     return { key: 'owned', label: '已拥有', disabled: true }
   }
-  if ((balance || 0) < (g.cost || 0)) return { key: 'poor', label: '知屿币不足', disabled: true }
+  if ((balance || 0) < (g.cost || 0)) return { key: 'poor', label: `还差 ${(g.cost || 0) - (balance || 0)} 知屿币`, disabled: true }
   return { key: 'buy', label: `${g.cost} 知屿币`, disabled: false }
 }
 
@@ -110,4 +110,14 @@ export function pinSubmitState(selected, cost, balance) {
   if (!selected) return { disabled: true, label: '先选一篇公开笔记' }
   if ((balance || 0) < (cost || 0)) return { disabled: true, label: `知屿币不足，还差 ${(cost || 0) - (balance || 0)}` }
   return { disabled: false, label: `花 ${cost} 知屿币置顶 24 小时` }
+}
+
+// 商城货架：分类 + 按名字/说明搜 + 价格排序（default 保持后端上架顺序）
+export function filterGoods(goods, cat, query, sort) {
+  const k = String(query || '').trim()
+  let out = (goods || []).filter(g => inMallCategory(g, cat))
+  if (k) out = out.filter(g => (g.name + ' ' + (g.desc || '')).includes(k))
+  if (sort === 'price-asc') out = [...out].sort((a, b) => (a.cost || 0) - (b.cost || 0))
+  if (sort === 'price-desc') out = [...out].sort((a, b) => (b.cost || 0) - (a.cost || 0))
+  return out
 }

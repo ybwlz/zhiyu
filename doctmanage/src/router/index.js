@@ -153,7 +153,7 @@ router.beforeEach((to, from, next) => {
     const need = [
         '/zhiyu/admin', '/zhiyu/admin-panel', '/zhiyu/edit', '/zhiyu/messages', '/zhiyu/friends',
         '/zhiyu/follows', '/zhiyu/edit-profile',
-        '/zhiyu/settings', '/zhiyu/mall', '/zhiyu/learn', '/zhiyu/review',
+        '/zhiyu/settings', '/zhiyu/learn', // 商城游客可逛，购买等动作在页内唤起登录带回跳 '/zhiyu/review',
         '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',
         '/zhiyu/drafts', '/zhiyu/recycle-bin', '/zhiyu/pet', '/zhiyu/questions',
         '/zhiyu/mcp', '/zhiyu/tasks', '/zhiyu/achievements', '/zhiyu/focus',

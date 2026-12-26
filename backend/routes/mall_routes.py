@@ -72,7 +72,7 @@ REASON_LABELS = {
     'note_rating': '笔记评分', 'note_shared': '笔记被分享', 'read': '阅读奖励',
     'first_comment': '首次评论', 'redeem_code': '兑换码', 'admin_grant': '管理员发放',
     'note_buy': '购买笔记', 'note_sold': '笔记售出',
-    'exchange_ai_quota': '买 AI 额度', 'exchange_pin': '买置顶',
+    'achievement': '成就奖励', 'exchange_ai_quota': '买 AI 额度', 'exchange_pin': '买置顶',
     'exchange_badge': '买徽章', 'mall_buy': '商城购买',
 }
 
@@ -182,10 +182,10 @@ def mall_home(user=None):
             'checkin_reward': EARN_CHECKIN, 'goods': goods,
             'avatar_frame': me.get('avatar_frame'),
             'earn_rules': [
-                {'name': '每日签到', 'amount': EARN_CHECKIN},
-                {'name': '专注满 25 分钟', 'amount': EARN_FOCUS_25MIN},
-                {'name': '发布公开笔记', 'amount': EARN_PUBLISH},
-                {'name': '笔记被收藏', 'amount': EARN_FAVORITED},
+                {'name': '每日签到', 'amount': EARN_CHECKIN, 'cap': EARN_CHECKIN},
+                {'name': '专注满 25 分钟', 'amount': EARN_FOCUS_25MIN, 'cap': EARN_FOCUS_DAILY_CAP},
+                {'name': '发布公开笔记', 'amount': EARN_PUBLISH, 'cap': EARN_PUBLISH_DAILY_CAP},
+                {'name': '笔记被收藏', 'amount': EARN_FAVORITED, 'cap': EARN_FAVORITED_DAILY_CAP},
             ]})
     finally:
         conn.close()
@@ -236,13 +236,13 @@ def mall_buy(user=None):
                                     'balance': _balance(cur, user['id'])})
             _reclaim_expired_storage(cur, user['id'])
             if goods['type'] not in REPEATABLE_TYPES and goods['sku'] in _owned_skus(cur, user['id']):
-                return jsonify({'error': '已经拥有了'}), 400
+                return jsonify({'error': '已经拥有了，不用重复买'}), 400
             cur.execute("SELECT points, badge FROM users WHERE id=%s FOR UPDATE", (user['id'],))
             me = cur.fetchone()
             if goods['type'] == 'badge' and me.get('badge'):
-                return jsonify({'error': '已经拥有了'}), 400
+                return jsonify({'error': '已经拥有了，不用重复买'}), 400
             if int(me['points'] or 0) < goods['cost']:
-                return jsonify({'error': '知屿币不够'}), 400
+                return jsonify({'error': f"知屿币不够，还差 {goods['cost'] - int(me['points'] or 0)}，签到/专注/发布笔记都能赚"}), 400
             expires = None
             if goods['type'] == 'pin':
                 try:
@@ -344,7 +344,7 @@ def mall_my_items(user=None):
             items = cur.fetchall()
             cur.execute("SELECT avatar_frame, badge FROM users WHERE id=%s", (user['id'],))
             me = cur.fetchone() or {}
-        names = {g['sku']: g['name'] for g in CATALOG}
+            names = {g['sku']: g['name'] for g in _catalog(cur)}
         for it in items:
             it['name'] = names.get(it['sku'], it['sku'])
             it['equipped'] = it['sku'] == f"avatar_frame:{me.get('avatar_frame')}"
@@ -357,21 +357,32 @@ def mall_my_items(user=None):
 @bp.route('/api/mall/bills', methods=['GET'])
 @require_login
 def mall_bills(user=None):
+    # 分页：limit/offset（默认一页 100 兼容旧端，上限 100），has_more 明说还有没有
+    try:
+        limit = min(max(int(request.args.get('limit') or 100), 1), 100)
+    except (TypeError, ValueError):
+        limit = 100
+    try:
+        offset = max(int(request.args.get('offset') or 0), 0)
+    except (TypeError, ValueError):
+        offset = 0
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute(
                 """SELECT id, delta, reason, CAST(created_at AS CHAR) AS created_at
                    FROM point_logs WHERE user_id=%s
-                   ORDER BY created_at DESC, id DESC LIMIT 100""", (user['id'],))
+                   ORDER BY created_at DESC, id DESC LIMIT %s OFFSET %s""",
+                (user['id'], limit + 1, offset))
             rows = cur.fetchall()
             balance = _balance(cur, user['id'])
+        has_more = len(rows) > limit
+        rows = rows[:limit]
         for r in rows:
-            r['label'] = REASON_LABELS.get(r['reason'], r['reason'])
-        return jsonify({'balance': balance, 'bills': rows})
+            r['label'] = REASON_LABELS.get(r['reason'], '知屿币变动')
+        return jsonify({'balance': balance, 'bills': rows, 'has_more': has_more})
     finally:
         conn.close()
-
 
 EXCHANGE_REASONS = {
     'exchange_ai_quota': ('ai_quota', 'AI 助手额度 ×5', 'bot', 1, '已到账'),

@@ -90,5 +90,32 @@ class MallTest(unittest.TestCase):
         bills = self.client.get('/api/mall/bills', headers=h).get_json()
         self.assertEqual(bills['balance'], 60)
         self.assertEqual(bills['bills'][0]['label'], '每日签到')
+
+    def test_bills_pagination_earn_caps_and_poor_message(self):
+        uid, h = self._user(50)
+        r = self.client.post('/api/mall/buy', json={'goods_id': 8}, headers=h)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('还差 950', r.get_json()['error'])
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                for i in range(5):
+                    cur.execute("INSERT INTO point_logs (user_id, delta, reason) VALUES (%s,1,'checkin')", (uid,))
+                cur.execute("INSERT INTO point_logs (user_id, delta, reason) VALUES (%s,1,'some_new_reason')", (uid,))
+            conn.commit()
+        finally: conn.close()
+        page1 = self.client.get('/api/mall/bills?limit=2&offset=0', headers=h).get_json()
+        self.assertEqual(len(page1['bills']), 2)
+        self.assertTrue(page1['has_more'])
+        self.assertEqual(page1['bills'][0]['label'], '知屿币变动')  # 未知原因不漏英文
+        page2 = self.client.get('/api/mall/bills?limit=2&offset=4', headers=h).get_json()
+        self.assertEqual(len(page2['bills']), 2)
+        self.assertFalse(page2['has_more'])
+        home = self.client.get('/api/mall/home', headers=h).get_json()
+        caps = {r['name']: r.get('cap') for r in home['earn_rules']}
+        self.assertEqual(caps['专注满 25 分钟'], 60)
+        self.assertEqual(caps['发布公开笔记'], 90)
+        self.assertEqual(caps['笔记被收藏'], 50)
+
 if __name__ == '__main__':
     unittest.main()

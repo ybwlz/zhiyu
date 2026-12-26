@@ -8,7 +8,7 @@ import toast from '@/utils/toast.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { MALL_CATEGORIES, inMallCategory, goodsAction, goodsCover, petCompanionAction, myItemAction, filterPinNotes, pinSubmitState } from '@/utils/webSync4.js'
+import { MALL_CATEGORIES, goodsAction, goodsCover, petCompanionAction, myItemAction, filterPinNotes, pinSubmitState, filterGoods } from '@/utils/webSync4.js'
 import { applyTheme, themeState } from '@/design/theme.js'
 
 const router = useRouter()
@@ -31,9 +31,20 @@ const pet = ref(null)
 const petError = ref('')
 const unlockPet = ref(null)
 const itemBusy = ref('')
+const homeError = ref('')
+const itemsError = ref('')
+const billsError = ref('')
+const billsHasMore = ref(false)
+const billsLoadingMore = ref(false)
+const query = ref('')
+const sort = ref('default')
+const buyError = ref('')
+const buyKeys = ref({})
+const redeemBusy = ref(false)
+const pinNotesError = ref('')
 
 const balance = computed(() => home.value?.balance ?? 0)
-const goods = computed(() => (home.value?.goods || []).filter(g => inMallCategory(g, cat.value)))
+const goods = computed(() => filterGoods(home.value?.goods || [], cat.value, query.value, sort.value))
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 const actionOf = (g) => goodsAction(g, balance.value, themeState.id)
 const companions = computed(() => pet.value?.catalog || [])
@@ -42,14 +53,47 @@ const speciesIcon = (sp) => ({ pixel_cat: 'smile', pixel_moss: 'leaf', cartoon_m
 const pinNotes = computed(() => filterPinNotes(myNotes.value, pinQuery.value))
 const pinSubmit = computed(() => pinSubmitState(pinSelected.value, pickGoods.value?.cost || 0, balance.value))
 
+function goLogin() {
+  toast.warning('登录后购买，登录完会回到商城')
+  router.push({ path: '/login', query: { redirect: '/zhiyu/mall' } })
+}
+
+async function loadItems() {
+  try { myItems.value = (await api.get('/mall/my-items')).data.items || []; itemsError.value = '' }
+  catch (e) { itemsError.value = errMsg(e, '我的物品没加载出来') }
+}
+
+async function loadBills(reset = true) {
+  if (billsLoadingMore.value) return
+  billsLoadingMore.value = true
+  try {
+    const offset = reset ? 0 : bills.value.length
+    const r = await api.get('/mall/bills', { params: { limit: 20, offset } })
+    bills.value = reset ? (r.data.bills || []) : [...bills.value, ...(r.data.bills || [])]
+    billsHasMore.value = !!r.data.has_more
+    billsError.value = ''
+  } catch (e) { billsError.value = errMsg(e, '知屿币明细没加载出来') }
+  billsLoadingMore.value = false
+}
+
 async function load() {
   loading.value = true
+  if (!auth.isLogin) {
+    // 游客直达货架（公开商品接口），余额/购买等需要账号的动作才唤起登录
+    try {
+      const r = await api.get('/mall/goods')
+      home.value = { goods: Array.isArray(r.data) ? r.data : [], guest: true }
+      homeError.value = ''
+    } catch (e) { homeError.value = errMsg(e, '商城没加载出来') }
+    loading.value = false
+    return
+  }
   try {
     const r = await api.get('/mall/home')
     home.value = r.data
-  } catch (e) { toast.error(errMsg(e, '商城加载失败')) }
-  try { myItems.value = (await api.get('/mall/my-items')).data.items || [] } catch { myItems.value = [] }
-  try { bills.value = (await api.get('/mall/bills')).data.bills || [] } catch { bills.value = [] }
+    homeError.value = ''
+  } catch (e) { homeError.value = errMsg(e, '商城没加载出来') }
+  await Promise.all([loadItems(), loadBills(true)])
   loading.value = false
   loadPet()
 }
@@ -60,6 +104,8 @@ async function loadPet() {
 }
 
 async function onCompanion(c) {
+  if (!auth.isLogin) return goLogin()
+  if (busy.value) return
   const a = petActionOf(c)
   if (a.disabled) return
   if (a.key === 'unlock') { unlockPet.value = c; return }
@@ -74,6 +120,7 @@ async function onCompanion(c) {
 }
 
 async function doUnlockPet() {
+  if (busy.value) return
   const c = unlockPet.value
   busy.value = true
   try {
@@ -89,14 +136,13 @@ async function doUnlockPet() {
 async function onMyItem(it) {
   const a = myItemAction(it, themeState.id)
   if (a.disabled || itemBusy.value) return
-  itemBusy.value = it.sku
-  try {
-    if (a.key === 'equip') await equip({ sku: it.sku, type: it.sku.startsWith('theme:') ? 'theme' : 'avatar_frame' })
-    else await unequip({ sku: it.sku, type: it.sku.startsWith('theme:') ? 'theme' : 'avatar_frame' })
-  } finally { itemBusy.value = '' }
+  if (a.key === 'equip') await equip({ sku: it.sku, type: it.sku.startsWith('theme:') ? 'theme' : 'avatar_frame' })
+  else await unequip({ sku: it.sku, type: it.sku.startsWith('theme:') ? 'theme' : 'avatar_frame' })
 }
 
 async function checkin() {
+  if (!auth.isLogin) return goLogin()
+  if (busy.value) return
   busy.value = true
   try {
     const r = await api.post('/mall/checkin')
@@ -107,6 +153,7 @@ async function checkin() {
 }
 
 async function onGoods(g) {
+  if (!auth.isLogin) return goLogin()
   const a = actionOf(g)
   if (a.key === 'poor' || a.key === 'owned') return
   if (a.key === 'equip') return equip(g)
@@ -117,24 +164,33 @@ async function onGoods(g) {
     pinSelected.value = null
     pinError.value = ''
     loadingNotes.value = true
+    pinNotesError.value = ''
     try {
       const res = await api.get('/docs?scope=mine')
       myNotes.value = (res.data || []).filter(n => n.visibility === 'public')
-    } catch { myNotes.value = [] }
+    } catch (e) { pinNotesError.value = errMsg(e, '你的笔记没加载出来') }
     loadingNotes.value = false
     return
   }
+  buyError.value = ''
   confirmGoods.value = g
 }
 
 async function buy(g, docId) {
+  if (busy.value) return
   busy.value = true
+  buyError.value = ''
+  // 同一次购买重试复用同一幂等键：网络超时后重试不会重复扣币
+  const keyId = `${g.id}-${docId || 0}`
+  if (!buyKeys.value[keyId]) buyKeys.value[keyId] = `${g.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   try {
-    await api.post('/mall/buy', {
+    const r = await api.post('/mall/buy', {
       goods_id: g.id,
       ...(docId ? { doc_id: docId } : {}),
-      idempotency_key: `${g.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      idempotency_key: buyKeys.value[keyId],
     })
+    delete buyKeys.value[keyId]
+    if (home.value && typeof r.data.balance === 'number') home.value.balance = r.data.balance
     toast.success(g.type === 'pin' ? '已置顶 24 小时，快去广场看看' : `买好了，「${g.name}」已到账`)
     confirmGoods.value = null
     pickGoods.value = null
@@ -142,36 +198,46 @@ async function buy(g, docId) {
     await load()
   } catch (e) {
     if (g.type === 'pin') pinError.value = errMsg(e, '置顶失败，再试一次')
-    toast.error(errMsg(e, '购买失败'))
+    buyError.value = errMsg(e, '购买失败，没有扣币，再试一次')
+    toast.error(buyError.value)
   }
   busy.value = false
 }
 
 async function equip(g) {
+  if (itemBusy.value) return
+  itemBusy.value = g.sku
   try {
     await api.post('/mall/equip', { sku: g.sku })
     if (g.type === 'theme') { applyTheme(g.sku.split(':').pop()); toast.success('主题换好了') }
     else toast.success('戴上了')
     await load()
-  } catch (e) { toast.error(errMsg(e, '装备失败')) }
+  } catch (e) { toast.error(errMsg(e, '没装备上，还是原来的样子，再试一次')) }
+  itemBusy.value = ''
 }
 
 async function unequip(g) {
+  if (itemBusy.value) return
+  itemBusy.value = g.sku
   try {
     if (g.type === 'theme') { applyTheme('inkwhite'); toast.success('换回墨白了') }
     else { await api.post('/mall/equip', { sku: '' }); toast.success('摘下了') }
     await load()
-  } catch (e) { toast.error(errMsg(e, '操作失败')) }
+  } catch (e) { toast.error(errMsg(e, '没卸下来，还是原来的样子，再试一次')) }
+  itemBusy.value = ''
 }
 
 async function redeem() {
+  if (redeemBusy.value) return
   if (!redeemCode.value.trim()) { toast.warning('请输入兑换码'); return }
+  redeemBusy.value = true
   try {
     const res = await api.post('/mall/redeem', { code: redeemCode.value })
     toast.success(`兑换成功！获得 ${res.data.amount} 知屿币`)
     redeemCode.value = ''
     await load()
-  } catch (e) { toast.error(errMsg(e, '兑换失败')) }
+  } catch (e) { toast.error(errMsg(e, '兑换失败，兑换码没有被用掉')) }
+  redeemBusy.value = false
 }
 
 onMounted(load)
@@ -185,6 +251,7 @@ onMounted(load)
     <input v-model="pinQuery" class="pin-search" type="search" placeholder="搜我的公开笔记" />
     <div v-if="pinError" class="pin-error">{{ pinError }}</div>
     <div v-if="loadingNotes" class="center">加载中…</div>
+    <EmptyState v-else-if="pinNotesError" icon="doc" title="笔记没加载出来" :text="pinNotesError" cta-text="重试" @cta="onGoods(pickGoods)" />
     <EmptyState v-else-if="!myNotes.length" icon="doc" title="你还没有公开笔记" text="先发布一篇，再回来置顶" cta-text="去写一篇" @cta="router.push('/zhiyu/edit')" />
     <EmptyState v-else-if="!pinNotes.length" icon="doc" title="没搜到这篇" text="换个词试试" />
     <div v-else class="pin-list" role="radiogroup" aria-label="选择要置顶的笔记">
@@ -203,27 +270,47 @@ onMounted(load)
   <div v-else class="mall-page">
     <h1 class="page-title">知屿币商城</h1>
     <div class="balance-card">
-      <div class="balance-main">
+      <div v-if="!auth.isLogin" class="balance-main">
         <div>
-          <div class="balance-label">我的知屿币</div>
-          <div class="balance-num">{{ balance }}</div>
+          <div class="balance-label">知屿币商城</div>
+          <div class="balance-guest">先逛逛，登录后购买、签到赚币</div>
         </div>
-        <button class="checkin-btn" :disabled="busy || home?.checked_in_today" @click="checkin">
-          {{ home?.checked_in_today ? '今天签过了' : `签到 +${home?.checkin_reward ?? 10}` }}
-        </button>
+        <button class="checkin-btn" @click="goLogin">去登录</button>
       </div>
-      <div v-if="home?.earn_rules?.length" class="earn-row">
-        <span class="earn-title">今日怎么赚</span>
-        <span v-for="r in home.earn_rules" :key="r.name" class="earn-chip">{{ r.name }} +{{ r.amount }}</span>
-      </div>
+      <template v-else>
+        <div class="balance-main">
+          <div>
+            <div class="balance-label">我的知屿币</div>
+            <div class="balance-num">{{ home ? balance : '—' }}</div>
+          </div>
+          <button class="checkin-btn" :disabled="busy || !home || home?.checked_in_today" @click="checkin">
+            {{ home?.checked_in_today ? '今天签过了' : `签到 +${home?.checkin_reward ?? 10}` }}
+          </button>
+        </div>
+        <div v-if="home?.earn_rules?.length" class="earn-row">
+          <span class="earn-title">今日怎么赚</span>
+          <span v-for="r in home.earn_rules" :key="r.name" class="earn-chip">{{ r.name }} +{{ r.amount }}<template v-if="r.cap && r.cap > r.amount">（每日最多 {{ r.cap }}）</template></span>
+        </div>
+      </template>
     </div>
 
     <nav class="cat-bar">
-      <button v-for="c in MALL_CATEGORIES" :key="c" type="button" class="cat-chip" :class="{ on: cat === c }" @click="cat = c">{{ c }}</button>
+      <button v-for="c in MALL_CATEGORIES" :key="c" type="button" class="cat-chip" :class="{ on: cat === c }" :aria-pressed="cat === c" @click="cat = c">{{ c }}</button>
     </nav>
+    <div class="shelf-tools">
+      <input v-model="query" class="shelf-search" type="search" placeholder="搜商品" aria-label="搜商品" />
+      <select v-model="sort" class="shelf-sort" aria-label="排序">
+        <option value="default">默认排序</option>
+        <option value="price-asc">价格从低到高</option>
+        <option value="price-desc">价格从高到低</option>
+      </select>
+    </div>
 
     <div v-if="loading" class="center">加载中…</div>
+    <EmptyState v-else-if="homeError && !home" icon="coin" title="商城没加载出来" :text="homeError" cta-text="重试" @cta="load" />
     <template v-else-if="cat === '宠物'">
+      <EmptyState v-if="!auth.isLogin" icon="smile" title="登录后领养伙伴" text="伙伴在这里领养和解锁，第一只免费" cta-text="去登录" @cta="goLogin" />
+      <template v-else>
       <p class="pet-shelf-tip">伙伴在这里领养和解锁，第一只免费；喂养、改名、性格在宠物页。</p>
       <EmptyState v-if="petError" icon="smile" title="伙伴没加载出来" :text="petError" cta-text="重试" @cta="loadPet" />
       <EmptyState v-else-if="!companions.length" icon="smile" title="伙伴正在赶来" text="稍等一下再刷新" cta-text="去宠物页看看" @cta="router.push('/zhiyu/pet')" />
@@ -233,11 +320,14 @@ onMounted(load)
           <div class="goods-body">
             <h4>{{ c.default_name }}</h4>
             <p>{{ c.kind }}<template v-if="c.locked"> · 解锁后可在宠物页换它陪你</template></p>
+            <div class="goods-price">{{ c.locked ? c.unlock_coins + ' 知屿币' : '免费' }}</div>
             <button class="exchange-btn" :disabled="busy || petActionOf(c).disabled" @click="onCompanion(c)">{{ petActionOf(c).label }}</button>
           </div>
         </div>
       </div>
+      </template>
     </template>
+    <EmptyState v-else-if="!goods.length && query" icon="coin" title="没搜到这个商品" text="换个词，或者看看全部商品" cta-text="清空搜索" @cta="query = ''" />
     <EmptyState v-else-if="!goods.length" icon="coin" title="这一类暂时没有商品" />
     <div v-else class="goods-grid">
       <div v-for="g in goods" :key="g.id" class="goods-card">
@@ -254,8 +344,9 @@ onMounted(load)
         <div class="goods-body">
           <h4>{{ g.name }}</h4>
           <p>{{ g.desc }}</p>
-          <button class="exchange-btn" :disabled="busy || actionOf(g).disabled" @click="onGoods(g)">
-            {{ actionOf(g).key === 'equipped' ? '使用中 · 点按卸下' : actionOf(g).label }}
+          <div class="goods-price">{{ g.cost }} 知屿币</div>
+          <button class="exchange-btn" :disabled="auth.isLogin && (busy || itemBusy === g.sku || actionOf(g).disabled)" @click="onGoods(g)">
+            {{ !auth.isLogin ? '登录后购买' : itemBusy === g.sku ? '处理中…' : actionOf(g).key === 'equipped' ? '使用中 · 点按卸下' : actionOf(g).label }}
           </button>
         </div>
       </div>
@@ -269,14 +360,21 @@ onMounted(load)
           <div class="goods-body">
             <h4>{{ c.default_name }}</h4>
             <p>{{ c.kind }}<template v-if="c.locked"> · 解锁后可在宠物页换它陪你</template></p>
+            <div class="goods-price">{{ c.locked ? c.unlock_coins + ' 知屿币' : '免费' }}</div>
             <button class="exchange-btn" :disabled="busy || petActionOf(c).disabled" @click="onCompanion(c)">{{ petActionOf(c).label }}</button>
           </div>
         </div>
       </div>
     </template>
 
+    <template v-if="!auth.isLogin">
+      <h3 class="section-title">我的物品与明细</h3>
+      <EmptyState icon="award" title="登录后查看" text="买下的头像框、主题、扩容和知屿币明细，登录后在这里看" cta-text="去登录" @cta="goLogin" />
+    </template>
+    <template v-else>
     <h3 class="section-title">我的物品</h3>
-    <EmptyState v-if="!loading && !myItems.length" icon="award" title="还没有买过东西" text="买下的头像框、主题、扩容会显示在这里" />
+    <EmptyState v-if="itemsError && !myItems.length" icon="award" title="我的物品没加载出来" :text="itemsError" cta-text="重试" @cta="loadItems" />
+    <EmptyState v-else-if="!loading && !myItems.length" icon="award" title="还没有买过东西" text="买下的头像框、主题、扩容会显示在这里" />
     <div v-else class="log-list">
       <div v-for="it in myItems" :key="it.id" class="log-row">
         <span class="log-reason">{{ it.name }}</span>
@@ -295,41 +393,48 @@ onMounted(load)
       <p class="redeem-tip">输入兑换码领取知屿币（兑换码由管理员发放）</p>
       <div class="redeem-row">
         <input v-model="redeemCode" class="redeem-input" placeholder="请输入兑换码" @keyup.enter="redeem" />
-        <button class="exchange-btn redeem-btn" @click="redeem">兑换</button>
+        <button class="exchange-btn redeem-btn" :disabled="redeemBusy" @click="redeem">{{ redeemBusy ? '兑换中…' : '兑换' }}</button>
       </div>
     </div>
 
     <h3 class="section-title">知屿币明细</h3>
     <div v-if="loading" class="center">加载中…</div>
-    <EmptyState v-else-if="!bills.length" icon="coin" title="暂无知屿币记录" />
+    <EmptyState v-else-if="billsError && !bills.length" icon="coin" title="明细没加载出来" :text="billsError" cta-text="重试" @cta="loadBills(true)" />
+    <EmptyState v-else-if="!bills.length" icon="coin" title="暂无知屿币记录" text="签到、专注、发布笔记赚到的知屿币会记在这里" />
     <div v-else class="log-list">
       <div v-for="b in bills" :key="b.id" class="log-row">
         <span class="log-reason">{{ b.label }}</span>
         <span class="log-time">{{ String(b.created_at || '').slice(0, 16) }}</span>
         <span class="log-delta" :class="{ plus: b.delta > 0 }">{{ b.delta > 0 ? '+' + b.delta : b.delta }}</span>
       </div>
+      <p v-if="billsError" class="bills-error">{{ billsError }}，下面是已加载的记录</p>
+      <button v-if="billsHasMore" type="button" class="more-btn" :disabled="billsLoadingMore" @click="loadBills(false)">
+        {{ billsLoadingMore ? '加载中…' : billsError ? '重试加载更多' : '查看更多' }}
+      </button>
     </div>
+    </template>
 
     <!-- 购买确认：一句话确认 -->
-    <div v-if="confirmGoods" class="modal-mask" @click.self="confirmGoods = null">
+    <div v-if="confirmGoods" class="modal-mask" @click.self="!busy && (confirmGoods = null)">
       <div class="modal">
         <h3>确认购买</h3>
-        <p class="modal-tip">用 {{ confirmGoods.cost }} 知屿币买「{{ confirmGoods.name }}」？当前 {{ balance }}。</p>
+        <p class="modal-tip">用 {{ confirmGoods.cost }} 知屿币买「{{ confirmGoods.name }}」？{{ confirmGoods.desc }}。你现在有 {{ balance }}，买完剩 {{ balance - confirmGoods.cost }}。</p>
+        <p v-if="buyError" class="pin-error">{{ buyError }}</p>
         <div class="modal-actions">
-          <button class="cancel" @click="confirmGoods = null">取消</button>
-          <button class="exchange-btn modal-buy" :disabled="busy" @click="buy(confirmGoods)">买</button>
+          <button class="cancel" :disabled="busy" @click="confirmGoods = null">取消</button>
+          <button class="exchange-btn modal-buy" :disabled="busy" @click="buy(confirmGoods)">{{ busy ? '购买中…' : buyError ? '再试一次' : '买' }}</button>
         </div>
       </div>
     </div>
 
     <!-- 解锁伙伴：一句话确认 -->
-    <div v-if="unlockPet" class="modal-mask" @click.self="unlockPet = null">
+    <div v-if="unlockPet" class="modal-mask" @click.self="!busy && (unlockPet = null)">
       <div class="modal">
         <h3>解锁{{ unlockPet.default_name }}？</h3>
         <p class="modal-tip">花 {{ unlockPet.unlock_coins }} 知屿币解锁，你现在有 {{ balance }}。解锁后去宠物页换它陪你。</p>
         <div class="modal-actions">
-          <button class="cancel" @click="unlockPet = null">再想想</button>
-          <button class="exchange-btn modal-buy" :disabled="busy" @click="doUnlockPet">解锁</button>
+          <button class="cancel" :disabled="busy" @click="unlockPet = null">再想想</button>
+          <button class="exchange-btn modal-buy" :disabled="busy" @click="doUnlockPet">{{ busy ? '解锁中…' : '解锁' }}</button>
         </div>
       </div>
     </div>
@@ -343,7 +448,7 @@ onMounted(load)
 .balance-main { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .balance-num { font-size: 44px; font-weight: 800; color: var(--brand-1); line-height: 1.1; }
 .balance-label { font-size: 13.5px; color: var(--text2); }
-.checkin-btn { padding: 10px 22px; border: none; border-radius: 999px; background: var(--brand-1); color: #fff; font-weight: 600; cursor: pointer; font-family: inherit; }
+.checkin-btn { flex-shrink: 0; white-space: nowrap; padding: 10px 22px; border: none; border-radius: 999px; background: var(--brand-1); color: #fff; font-weight: 600; cursor: pointer; font-family: inherit; }
 .checkin-btn:disabled { background: color-mix(in srgb, var(--text2) 25%, transparent); color: var(--text2); cursor: not-allowed; }
 .earn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .earn-title { font-size: 13px; font-weight: 700; color: var(--text1); }
@@ -423,6 +528,15 @@ onMounted(load)
 .pin-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; max-width: 640px; margin-top: 22px; padding: 14px 0; }
 .pin-foot-tip { flex: 1; min-width: 180px; color: var(--text2); font-size: 13px; }
 .pin-submit { width: auto; padding: 11px 28px; }
+.balance-guest { font-size: 17px; font-weight: 700; color: var(--text1); margin-top: 4px; }
+.shelf-tools { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.shelf-search { flex: 1; min-width: 180px; max-width: 360px; box-sizing: border-box; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text1); font-size: 14px; outline: none; font-family: inherit; }
+.shelf-search:focus { border-color: var(--brand-1); }
+.shelf-sort { padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text1); font-size: 13.5px; font-family: inherit; cursor: pointer; }
+.goods-price { font-size: 15px; font-weight: 800; color: var(--brand-1); margin: -6px 0 10px; }
+.more-btn { align-self: center; margin-top: 6px; padding: 10px 28px; border-radius: 999px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text1); font-size: 13.5px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.more-btn:disabled { opacity: .55; cursor: wait; }
+.bills-error { color: #c65b4e; font-size: 13px; margin: 4px 0 0; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
 .modal-buy { width: auto; padding: 9px 26px; }
 .cancel { padding: var(--sp-2) 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; font-family: inherit; }
