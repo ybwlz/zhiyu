@@ -216,7 +216,7 @@ def api_feed():
         _ts_col = "d.created_at"
         _join = "docs d ON d.id = {alias}.doc_id"
         _title = "d.title"
-        _alive = ""
+        _alive = " AND d.trashed_at IS NULL"
     uid_where = f" AND {_uid_col} = %s" if uid_f else ""
     uid_args = (uid_f,) if uid_f else ()
     conn = get_conn()
@@ -289,7 +289,7 @@ def changelog_digest():
                 cur.execute("""SELECT d.title, d.type, d.id, d.public_id, CAST(d.updated_at AS CHAR) AS ts,
                 d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index
                 FROM docs d LEFT JOIN users u ON d.user_id=u.id
-                WHERE d.updated_at >= NOW() - INTERVAL %s DAY AND d.visibility='public'
+                WHERE d.updated_at >= NOW() - INTERVAL %s DAY AND d.visibility='public' AND d.trashed_at IS NULL
                 ORDER BY d.updated_at DESC LIMIT 20""", (days,))
             doc_updates = cur.fetchall()
             # 评论附带的笔记标题（resources 切读：标题在 resources）
@@ -298,7 +298,8 @@ def changelog_digest():
                 c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, r.title AS doc_title, c.doc_id
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id
-                LEFT JOIN resources r ON c.doc_id=r.id AND r.deleted_at IS NULL
+                JOIN resources r ON c.doc_id=r.id AND r.deleted_at IS NULL
+                    AND r.trashed_at IS NULL AND r.visibility='public'
                 WHERE c.created_at >= NOW() - INTERVAL %s DAY
                 ORDER BY c.created_at DESC LIMIT 20""", (days,))
             else:
@@ -306,7 +307,8 @@ def changelog_digest():
                 c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, d.title AS doc_title, c.doc_id
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id
-                LEFT JOIN docs d ON c.doc_id=d.id
+                JOIN docs d ON c.doc_id=d.id AND d.trashed_at IS NULL
+                    AND d.visibility='public'
                 WHERE c.created_at >= NOW() - INTERVAL %s DAY
                 ORDER BY c.created_at DESC LIMIT 20""", (days,))
             comments = cur.fetchall()
@@ -337,7 +339,10 @@ def site_config():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT k, v FROM site_config")
+            # 公开接口只回备案白名单，site_config 里其它键（联系邮箱等
+            # 内部配置）不跟着全表泄露
+            cur.execute("SELECT k, v FROM site_config WHERE k IN "
+                        "('icp_no','icp_link','gongan_no','gongan_link')")
             return jsonify({r['k']: r['v'] for r in cur.fetchall()})
     finally:
         conn.close()

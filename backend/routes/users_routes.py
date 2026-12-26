@@ -23,6 +23,14 @@ from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT, mask_email,
 
 bp = Blueprint('users', __name__)
 
+
+def _is_real_image(data):
+    magic = data[:12]
+    return (magic.startswith(b'\x89PNG\r\n\x1a\n')
+            or magic.startswith(b'\xff\xd8\xff')
+            or magic.startswith(b'GIF87a') or magic.startswith(b'GIF89a')
+            or (magic[:4] == b'RIFF' and magic[8:12] == b'WEBP'))
+
 # ── 头像历史 ─────────────────────────────────────────────
 # user_avatars 表：kind='url'（自定义上传图，value=/uploads/... 路径）/
 # kind='preset'（预置插画，value=下标字符串）。与 user_covers 同款思路：
@@ -443,8 +451,8 @@ def upload_avatar(user=None):
     data = file.read()
     if len(data) > 2 * 1024 * 1024:
         return jsonify({'error': '头像图片不能超过 2MB'}), 400
-    if not data:
-        return jsonify({'error': 'bad_request'}), 400
+    if not data or not _is_real_image(data):
+        return jsonify({'error': '仅支持图片格式'}), 400
     # 配额接线：内容哈希去重；新内容先查配额再落盘；替换后释放旧头像引用
     digest = sha256_bytes(data)
     mime = mime_for_ext(ext)
@@ -597,8 +605,8 @@ def upload_cover(user=None):
     data = file.read()
     if len(data) > 5 * 1024 * 1024:
         return jsonify({'error': '封面图片不能超过 5MB'}), 400
-    if not data:
-        return jsonify({'error': 'bad_request'}), 400
+    if not data or not _is_real_image(data):
+        return jsonify({'error': '仅支持图片格式'}), 400
     # 配额接线：内容哈希去重；新内容先查配额再落盘。
     # 注意：旧封面不释放——user_covers 历史仍引用它（换回历史背景要能读到）。
     digest = sha256_bytes(data)

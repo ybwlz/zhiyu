@@ -326,7 +326,11 @@ def get_current_session():
 
 
 def get_current_user():
+    # 可选登录态口径：封禁账号按游客对待（私密内容/签名文件/搜索
+    # 都不给），封禁提示由 require_login 走 get_current_session 给。
     user, _session = get_current_session()
+    if user and user.get('banned'):
+        return None
     return user
 
 

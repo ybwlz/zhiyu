@@ -397,8 +397,15 @@ def auth_reset_password():
                 return jsonify({'error': '该邮箱未注册账号'}), 400
             cur.execute('UPDATE users SET password_hash=%s WHERE id=%s',
                         (generate_password_hash(new_pw), row['id']))
-            # 找回密码后旧登录全部失效，必须用新密码重新登录。
+            # 找回密码后旧登录全部失效，必须用新密码重新登录；
+            # 外部接入（MCP）令牌同属登录凭证，一并撤销。
             cur.execute('DELETE FROM tokens WHERE user_id=%s', (row['id'],))
+            try:
+                cur.execute("UPDATE mcp_tokens SET revoked_at=NOW() "
+                            "WHERE user_id=%s AND revoked_at IS NULL",
+                            (row['id'],))
+            except Exception:
+                pass
         conn.commit()
         EMAIL_CODES.pop(email, None)
         # 重置成功后解除该账号的登录锁定（免得刚改完密码还被锁着）

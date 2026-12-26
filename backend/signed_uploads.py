@@ -237,10 +237,12 @@ def has_public_reference(cur, rel):
         except Exception:
             pass
     queries = [
-        ("SELECT 1 FROM docs WHERE visibility='public' AND "
+        ("SELECT 1 FROM docs WHERE visibility='public' "
+         "AND trashed_at IS NULL AND "
          "(cover=%s OR attachment=%s OR attachment=%s OR content LIKE %s) "
          "LIMIT 1", (url, rel, url, like)),
-        ("SELECT 1 FROM note_series WHERE cover=%s LIMIT 1", (url,)),
+        ("SELECT 1 FROM note_series WHERE cover=%s "
+         "AND COALESCE(hidden,0)=0 LIMIT 1", (url,)),
         ("SELECT 1 FROM users WHERE avatar=%s OR cover=%s LIMIT 1",
          (url, url)),
     ]

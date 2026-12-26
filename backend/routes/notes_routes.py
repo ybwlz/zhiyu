@@ -89,6 +89,9 @@ RATING_TAGS = ['简洁明了', '内容充实', '值得一读', '干货满满', '
 @bp.route('/api/notes/<int:doc_id>/rating', methods=['GET'])
 def note_rating_stat(doc_id):
     """评分统计：综合得分(10分制) / 四维均分 / 标签占比 / 我的评分 / 今日剩余次数"""
+    row, err = fetch_doc_visible(doc_id=doc_id)
+    if err:
+        return err
     user = get_current_user()
     conn = get_conn()
     mine = None
@@ -132,6 +135,9 @@ def note_rating_stat(doc_id):
 @bp.route('/api/notes/<int:doc_id>/rating', methods=['POST'])
 @require_login
 def note_rate(doc_id, user=None):
+    row, err = fetch_doc_visible(doc_id=doc_id)
+    if err:
+        return err
     data = request.get_json(silent=True) or {}
     dims = {}
     for k in ('professional', 'practical', 'readable', 'insight'):

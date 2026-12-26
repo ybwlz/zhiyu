@@ -116,9 +116,10 @@ def _visibility_sql(scope, user):
         return " AND d.user_id=%s", [uid]
     if scope == 'public':
         return " AND d.visibility='public'", []
+    # 无主私密不放行（与详情 can_view_doc 同口径：私密无主仅 admin）
     if uid:
-        return " AND (d.visibility='public' OR d.user_id=%s OR d.user_id IS NULL)", [uid]
-    return " AND (d.visibility='public' OR d.user_id IS NULL)", []
+        return " AND (d.visibility='public' OR d.user_id=%s)", [uid]
+    return " AND d.visibility='public'", []
 
 
 def _clean_snippet(text):

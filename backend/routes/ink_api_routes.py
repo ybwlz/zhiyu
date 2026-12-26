@@ -62,7 +62,7 @@ def _fetch_doc(cur, doc_id):
     if use_resources():
         cur.execute("SELECT id, user_id, visibility, hide_annotations FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
     else:
-        cur.execute("SELECT id, user_id, visibility, hide_annotations FROM docs WHERE id=%s", (doc_id,))
+        cur.execute("SELECT id, user_id, visibility, hide_annotations FROM docs WHERE id=%s AND trashed_at IS NULL", (doc_id,))
     return cur.fetchone()
 
 

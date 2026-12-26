@@ -306,9 +306,9 @@ def user_followers(uid):
             viewer = get_current_user()
             if not can_view_follow_list(cur, viewer['id'] if viewer else None, uid):
                 return jsonify([])
-            cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
+            cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN 0 ELSE u.points END AS points, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN NULL ELSE u.bio END AS bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.follower_id
-                WHERE f.followee_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))
+                WHERE f.followee_id=%s ORDER BY f.created_at DESC LIMIT 200""", (viewer['id'] if viewer else 0, viewer['id'] if viewer else 0, uid))
             rows = cur.fetchall()
             for r in rows:
                 r['is_following'] = False
@@ -331,9 +331,9 @@ def user_following(uid):
             _row = cur.fetchone()
             if _row and not _row['following_public'] and not (viewer and viewer['id'] == uid):
                 return jsonify([])
-            cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id, u.public_id AS other_public_id
+            cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN 0 ELSE u.points END AS points, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN NULL ELSE u.bio END AS bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.followee_id
-                WHERE f.follower_id=%s ORDER BY f.created_at DESC LIMIT 200""", (uid,))
+                WHERE f.follower_id=%s ORDER BY f.created_at DESC LIMIT 200""", (viewer['id'] if viewer else 0, viewer['id'] if viewer else 0, uid))
             rows = cur.fetchall()
             for r in rows:
                 r['is_following'] = False
@@ -381,9 +381,9 @@ def user_search(user=None):
     try:
         with conn.cursor() as cur:
             # search_visible 关的人搜不到（本人搜自己除外）
-            cur.execute("""SELECT id, username, nickname, avatar, avatar_index AS author_avatar_index, points, public_id FROM users
+            cur.execute("""SELECT id, username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar, avatar_index AS author_avatar_index, points, public_id FROM users
                 WHERE (username LIKE %s OR nickname LIKE %s)
-                AND (search_visible=1 OR id=%s) ORDER BY id ASC LIMIT 20""",
+                AND cancelled_at IS NULL AND (search_visible=1 OR id=%s) ORDER BY id ASC LIMIT 20""",
                 ('%' + q + '%', '%' + q + '%', user['id']))
             rows = cur.fetchall()
             for r in rows:

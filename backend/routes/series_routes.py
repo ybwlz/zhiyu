@@ -789,6 +789,8 @@ def series_by_doc(doc_id):
                     if not row:
                         continue
                     is_owner = bool(user) and user['id'] == row['user_id']
+                    if not is_owner and row.get('hidden'):
+                        continue
                     chapters = _fetch_chapters(
                         cur, sid, only_public=not is_owner,
                         user_id=user['id'] if user else None)
@@ -1271,7 +1273,8 @@ def collect_series(series_id):
         try:
             with conn.cursor() as cur:
                 row = _fetch_series(cur, series_id)
-                if not row:
+                if not row or (row.get('hidden')
+                               and row['user_id'] != user['id']):
                     return _err('not_found', '系列不存在', 404)
                 chapters = _fetch_chapters(cur, series_id, only_public=True)
                 if not chapters:
@@ -1669,7 +1672,7 @@ def follow_series(series_id):
         try:
             with conn.cursor() as cur:
                 row=_fetch_series(cur,series_id)
-                if not row or not _fetch_chapters(cur,series_id,only_public=True):
+                if not row or row.get('hidden') or not _fetch_chapters(cur,series_id,only_public=True):
                     return _err('not_found','合集不存在',404)
                 if row['user_id']==user['id']:
                     return _err('validation_error','自己的合集不用追更',400)

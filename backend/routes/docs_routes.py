@@ -356,10 +356,12 @@ def list_docs():
                         sql += (" AND NOT EXISTS (SELECT 1 FROM "
                                 "note_series_items si WHERE si.doc_id = d.id)")
                 else:  # mixed：公开 + 自己的
+                    # 无主笔记不按「无主」放行：私密无主仅 admin（与详情
+                    # can_view_doc 同口径），公开无主靠 visibility='public' 进。
                     if uid:
-                        sql += f" AND ({a}.visibility='public' OR {a}.user_id=%s OR {a}.user_id IS NULL)"; params.append(uid)
+                        sql += f" AND ({a}.visibility='public' OR {a}.user_id=%s)"; params.append(uid)
                     else:
-                        sql += f" AND ({a}.visibility='public' OR {a}.user_id IS NULL)"
+                        sql += f" AND {a}.visibility='public'"
                 if type_filter:
                     sql += " AND d.type=%s"; params.append(type_filter)
                 if tag_filter:

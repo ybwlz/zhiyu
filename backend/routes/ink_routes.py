@@ -65,7 +65,7 @@ def note_inks_get(doc_id):
             if use_resources():
                 cur.execute("SELECT user_id, visibility, hide_annotations FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
             else:
-                cur.execute("SELECT user_id, visibility, hide_annotations FROM docs WHERE id=%s", (doc_id,))
+                cur.execute("SELECT user_id, visibility, hide_annotations FROM docs WHERE id=%s AND trashed_at IS NULL", (doc_id,))
             d = cur.fetchone()
             if not d:
                 return jsonify({'error': 'not_found'}), 404
