@@ -32,6 +32,25 @@ STAGE_THRESHOLDS = (100, 300)  # 幼年→成长→成熟
 FEED_AMOUNTS = {'checkin': 5, 'focus': 10, 'focus_long': 15, 'plan': 15}
 SOURCE_LABELS = {'checkin': '每日签到', 'focus': '完成专注', 'plan': '完成计划',
                  'interact': '摸摸互动'}
+# 互动 kind 白名单（App 实际发的 tap/focus/sleep + 专注陪伴/聊天）：
+# 不挡的话每编一个新 kind 就能多刷一份亲密度（流水按 kind 分键）。
+INTERACT_KINDS = ('tap', 'focus', 'focus_companion', 'sleep', 'chat')
+INTERACT_LABELS = {'tap': '摸摸互动', 'focus': '专注陪伴',
+                   'focus_companion': '专注陪伴', 'sleep': '哄它睡觉',
+                   'chat': '陪它聊天'}
+
+
+def interact_kind_ok(kind):
+    return kind in INTERACT_KINDS
+
+
+def feed_log_label(source, ref_key):
+    """喂养记录人话标签：interact 按 ref_key 尾巴的 kind 分
+    （专注/睡眠不再都叫摸摸互动），其余按来源。"""
+    if source == 'interact':
+        kind = str(ref_key or '').rsplit(':', 1)[-1]
+        return INTERACT_LABELS.get(kind, SOURCE_LABELS['interact'])
+    return SOURCE_LABELS.get(source, source)
 
 # 六只目录（yao 2026-12-11 定名）：unlock_coins 为知屿币解锁价（可配置；
 # 2026-12-11 18:51 拍板台定案按稀有度 600–1500 币，别廉价，取代 200–500；
@@ -268,11 +287,12 @@ def _shape(cur, user_id):
     elif stage == 2:
         next_at = STAGE_THRESHOLDS[1]
     cur.execute(
-        "SELECT source, amount, CAST(created_at AS CHAR) AS created_at "
+        "SELECT source, amount, ref_key, "
+        "CAST(created_at AS CHAR) AS created_at "
         "FROM pet_feed_log WHERE user_id=%s ORDER BY id DESC LIMIT 30",
         (user_id,))
     logs = [{'source': r['source'],
-             'label': SOURCE_LABELS.get(r['source'], r['source']),
+             'label': feed_log_label(r['source'], r.get('ref_key')),
              'amount': int(r['amount']),
              'created_at': r['created_at']} for r in cur.fetchall()]
     cur.execute(
@@ -550,6 +570,8 @@ def pet_interact(user=None):
     from datetime import datetime
     data = request.get_json(silent=True) or {}
     kind = str(data.get('kind') or 'tap')[:16]
+    if not interact_kind_ok(kind):
+        return jsonify({'error': '没有这种互动方式'}), 400
     ref = datetime.now().strftime('%Y-%m-%dT%H') + ':' + kind
     conn = get_conn()
     try:

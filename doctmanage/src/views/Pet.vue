@@ -1,5 +1,6 @@
-<!-- 宠物（网站版第二片对齐 App）：看心情/亲密度、每日签到喂养、摸摸互动、
-     领养/解锁/换养、改名、性格预设。动画陪伴在手机 App 里，网站先能养。 -->
+<!-- 宠物（网页版对照 App）：喂食/专注/睡眠/聊天五项（主页即本页）、
+     心情/亲密度/成长真实值、领养/解锁/换养、改名、性格预设+自定义、
+     喂养记录。气泡贴着宠物同容器，不脱离；失败不装空、不假成功。 -->
 <template>
   <div class="box-page">
     <div class="box-head">
@@ -8,97 +9,149 @@
       <span v-if="pet" class="box-count">{{ pet.coins }} 知屿币</span>
     </div>
     <div v-if="loading" class="box-tip">加载中…</div>
+    <EmptyState v-else-if="loadError" icon="smile" title="宠物没加载出来" :text="loadError" cta-text="重试" @cta="load" />
     <template v-else-if="pet">
       <div v-if="pet.adopted" class="pet-main">
-        <span class="pet-face"><AppIcon :name="speciesIcon(pet.species)" /></span>
+        <div class="pet-stage">
+          <button type="button" class="pet-face" :disabled="busy" :aria-label="`摸摸${pet.name}`" @click="interact('tap')">
+            <AppIcon :name="speciesIcon(pet.species)" />
+          </button>
+          <p v-if="bubble" class="pet-bubble" role="status">{{ bubble }}</p>
+        </div>
         <div class="pet-info">
           <b class="pet-name">{{ pet.name }}</b>
-          <span class="pet-meta">{{ petStageLabel(pet.stage) }} · 亲密度 {{ pet.intimacy }} 级 {{ pet.intimacy_level }}<template v-if="pet.next_intimacy_at">（{{ pet.next_intimacy_at }} 升下一级）</template></span>
-          <span class="pet-meta">心情：{{ pet.mood?.label }}<template v-if="pet.mood?.desc">，{{ pet.mood.desc }}</template></span>
+          <span class="pet-meta">{{ petStageLabel(pet.stage) }}期 · 成长值 {{ pet.growth }}，{{ growthLine(pet) }}</span>
+          <span class="pet-meta">亲密度 {{ pet.intimacy }} · Lv.{{ pet.intimacy_level }}，{{ intimacyLine(pet) }}</span>
+          <span class="pet-meta">心情：{{ pet.mood?.label }}（{{ pet.mood?.value }}）<template v-if="pet.mood?.desc">，{{ pet.mood.desc }}</template></span>
           <div class="pet-acts">
-            <button type="button" class="primary" :disabled="pet.checked_in_today" @click="checkin">{{ pet.checked_in_today ? '今天已签到喂养' : '签到喂养' }}</button>
-            <button type="button" @click="interact">摸摸它</button>
+            <button type="button" class="primary" :disabled="busy || pet.checked_in_today" @click="checkin">{{ pet.checked_in_today ? '已喂食' : '喂食' }}</button>
+            <button type="button" :disabled="busy" @click="interact('focus')">专注</button>
+            <button type="button" :disabled="busy" @click="interact('sleep')">睡眠</button>
+            <button type="button" :disabled="busy" @click="$router.push('/zhiyu/ai')">聊天</button>
           </div>
+          <p class="hint">点它的头像是摸摸它；专注陪伴后去<a href="/zhiyu/focus" @click.prevent="$router.push('/zhiyu/focus')">专注页</a>开始计时，喂养会自动记上。</p>
         </div>
       </div>
       <EmptyState v-else icon="smile" title="还没有伙伴" text="第一只免费领养，选哪只都行" />
 
       <h2 class="sec-title">{{ pet.adopted ? '伙伴们' : '选一只伙伴' }}</h2>
+      <p v-if="pet.adopted" class="hint">新伙伴也可以去<a href="/zhiyu/mall" @click.prevent="$router.push('/zhiyu/mall')">商城</a>领养和解锁，知屿币不够时商城签到能赚。</p>
       <div class="grid">
         <div v-for="c in pet.catalog" :key="c.species" class="card" :class="{ current: c.current }">
           <span class="card-face"><AppIcon :name="speciesIcon(c.species)" /></span>
           <b>{{ c.default_name }}</b>
           <span class="card-kind">{{ c.kind }}</span>
           <button v-if="c.current" type="button" disabled>正在陪你</button>
-          <button v-else-if="c.locked" type="button" @click="unlock(c)">{{ c.unlock_coins }} 币解锁</button>
-          <button v-else type="button" @click="adopt(c)">{{ pet.adopted ? '换它陪你' : '领养它' }}</button>
+          <template v-else-if="c.locked">
+            <button v-if="unlockShortfall(c, pet.coins) > 0" type="button" disabled>还差 {{ unlockShortfall(c, pet.coins) }} 币</button>
+            <button v-else type="button" :disabled="busy" @click="unlock(c)">{{ c.unlock_coins }} 币解锁</button>
+            <span class="card-kind">解锁价 {{ c.unlock_coins }} 知屿币，你现在有 {{ pet.coins }} 枚</span>
+          </template>
+          <button v-else type="button" :disabled="busy" @click="adopt(c)">{{ pet.adopted ? '换它陪你' : '领养它' }}</button>
         </div>
       </div>
 
       <template v-if="pet.adopted">
         <h2 class="sec-title">改名字</h2>
         <div class="row-form">
-          <input v-model="newName" maxlength="12" :placeholder="pet.name" />
-          <button type="button" @click="rename">保存</button>
+          <input v-model="newName" maxlength="12" :placeholder="pet.name" @keyup.enter="rename" />
+          <button type="button" :disabled="busy || !newName.trim()" @click="rename">保存</button>
         </div>
         <h2 class="sec-title">性格</h2>
         <div class="seg wrap">
-          <button type="button" :class="{ on: !pet.personality?.preset }" @click="setPreset('')">跟随本性</button>
-          <button v-for="p in pet.personality?.presets || []" :key="p.id" type="button"
-            :class="{ on: pet.personality?.preset === p.id }" :title="p.desc" @click="setPreset(p.id)">{{ p.label }}</button>
+          <button type="button" :disabled="busy" :class="{ on: !pet.personality?.preset }" @click="setPreset('')">跟随本性</button>
+          <button v-for="p in pet.personality?.presets || []" :key="p.id" type="button" :disabled="busy"
+            :class="{ on: pet.personality?.preset === p.id }" @click="setPreset(p.id)">{{ p.label }}</button>
+          <button type="button" :disabled="busy" :class="{ on: pet.personality?.preset === 'custom' }" @click="showCustom = true">自己写</button>
         </div>
-        <p class="hint">性格会影响它在 AI 对话里的说话方式，细改提示词在手机 App 里。</p>
+        <p v-if="presetDesc" class="hint">{{ presetDesc }}</p>
+        <div v-if="showCustom || pet.personality?.preset === 'custom'" class="custom-box">
+          <textarea v-model="customText" rows="4" maxlength="500" placeholder="写一句它说话的样子，比如：温柔耐心，爱用读书打比方"></textarea>
+          <div class="custom-acts">
+            <span class="hint">{{ customText.trim().length }} / 500 字，保存后它在 AI 对话里就按这个性格说话</span>
+            <button type="button" :disabled="busy" @click="saveCustom">保存性格</button>
+          </div>
+        </div>
+        <h2 class="sec-title">喂养记录</h2>
         <template v-if="pet.logs?.length">
-          <h2 class="sec-title">喂养记录</h2>
           <div v-for="(l, i) in pet.logs" :key="i" class="log-row">
             <span>{{ l.label }}</span><span class="log-meta">+{{ l.amount }} · {{ String(l.created_at || '').slice(0, 16) }}</span>
           </div>
+          <p v-if="pet.logs.length >= 30" class="hint">只显示最近 30 条。</p>
         </template>
+        <p v-else class="hint">还没有喂养记录，喂食、完成专注或计划都会记在这里。</p>
       </template>
     </template>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { petStageLabel } from '@/utils/webSync2.js'
+import { unlockShortfall, checkinMsg, interactMsg, personalityError, intimacyLine, growthLine } from '@/utils/webPet.js'
 import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/design/AppIcon.vue'
 
 const pet = ref(null)
 const loading = ref(true)
+const loadError = ref('')
+const busy = ref(false)
+const bubble = ref('')
 const newName = ref('')
+const showCustom = ref(false)
+const customText = ref('')
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 const speciesIcon = (s) => ({ pixel_cat: 'smile', pixel_moss: 'leaf', cartoon_moss: 'leaf', ink_drop: 'fountain-pen', book_page: 'book-open', night_lamp: 'sun' }[s] || 'smile')
+const presetDesc = computed(() => (pet.value?.personality?.presets || []).find(p => p.id === pet.value?.personality?.preset)?.desc || '')
 
+function applyPet(p) {
+  pet.value = p
+  if (p?.personality?.preset === 'custom') customText.value = p.personality.custom || ''
+  if (!bubble.value && p?.adopted) bubble.value = p.mood?.desc || ''
+}
 async function load() {
   loading.value = true
-  try { const r = await api.get('/pet'); pet.value = r.data.pet }
-  catch (e) { toast.error(errMsg(e, '宠物加载失败')) }
+  try { const r = await api.get('/pet'); applyPet(r.data.pet); loadError.value = '' }
+  catch (e) { loadError.value = errMsg(e, '宠物加载失败，检查一下网络再重试') }
   loading.value = false
 }
-async function act(fn, ok) {
-  try { const r = await fn(); if (r.data.pet) pet.value = r.data.pet; if (ok) toast.success(ok) }
-  catch (e) { toast.error(errMsg(e, '操作失败')) }
+// 统一动作：防连点、失败不假成功；成功回 true 并把响应交给回调说话。
+async function act(fn, onOk) {
+  if (busy.value) return false
+  busy.value = true
+  try {
+    const r = await fn()
+    if (r.data.pet) applyPet(r.data.pet)
+    if (onOk) onOk(r.data)
+    return true
+  } catch (e) { toast.error(errMsg(e, '操作失败')); return false }
+  finally { busy.value = false }
 }
-const checkin = () => act(() => api.post('/pet/checkin'), '喂好了，它很开心')
-const interact = () => act(() => api.post('/pet/interact'), '摸摸成功，亲密度涨了')
-const adopt = (c) => act(() => api.post('/pet/adopt', { species: c.species }), `${c.default_name} 来陪你了`)
+const checkin = () => act(() => api.post('/pet/checkin'), (d) => { bubble.value = checkinMsg(d.fed); toast.success(checkinMsg(d.fed)) })
+const interact = (kind) => act(() => api.post('/pet/interact', { kind }), (d) => { bubble.value = interactMsg(kind, d.fed) })
+const adopt = (c) => act(() => api.post('/pet/adopt', { species: c.species }), () => toast.success(`${c.default_name} 来陪你了`))
 async function unlock(c) {
-  try { await ElMessageBox.confirm(`花 ${c.unlock_coins} 枚知屿币解锁${c.default_name}？你现在有 ${pet.value.coins} 枚。`, '解锁伙伴', { confirmButtonText: '解锁', cancelButtonText: '再想想' }) }
+  if (busy.value) return
+  const short = unlockShortfall(c, pet.value.coins)
+  if (short > 0) { toast.error(`知屿币不够，还差 ${short} 枚`); return }
+  try { await ElMessageBox.confirm(`花 ${c.unlock_coins} 枚知屿币解锁${c.default_name}？你现在有 ${pet.value.coins} 枚，解锁后剩 ${pet.value.coins - c.unlock_coins} 枚。`, '解锁伙伴', { confirmButtonText: '解锁', cancelButtonText: '再想想' }) }
   catch { return }
-  await act(() => api.post('/pet/unlock', { species: c.species }), `${c.default_name} 解锁了`)
+  await act(() => api.post('/pet/unlock', { species: c.species }), () => toast.success(`${c.default_name} 解锁了，点「换它陪你」就能换`))
 }
 async function rename() {
   const name = newName.value.trim()
   if (!name) { toast.error('先写个新名字'); return }
-  await act(() => api.post('/pet/rename', { name }), '名字改好了')
-  newName.value = ''
+  if (await act(() => api.post('/pet/rename', { name }), () => toast.success('名字改好了'))) newName.value = ''
 }
-const setPreset = (id) => act(() => api.post('/pet/personality', { preset: id }), '性格已更新')
+const setPreset = (id) => { showCustom.value = false; return act(() => api.post('/pet/personality', { preset: id }), () => toast.success('性格已更新')) }
+async function saveCustom() {
+  const err = personalityError(customText.value)
+  if (err) { toast.error(err); return }
+  await act(() => api.post('/pet/personality', { preset: 'custom', custom: customText.value.trim() }), () => toast.success('性格改好啦，它说话会按这个来'))
+}
 onMounted(load)
 </script>
 
@@ -109,30 +162,44 @@ onMounted(load)
 .box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; font-family: var(--font-display); }
 .box-count { font-size: var(--fs-sm); color: var(--text2); }
 .box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
-.pet-main { display: flex; gap: 20px; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--border); }
-.pet-face { width: 84px; height: 84px; border-radius: 50%; background: var(--bg-soft); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--brand-1); flex-shrink: 0; }
+.pet-main { display: flex; gap: 20px; align-items: flex-start; padding: 18px 0; border-bottom: 1px solid var(--border); }
+.pet-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; flex-shrink: 0; width: 168px; }
+.pet-face { width: 84px; height: 84px; border-radius: 50%; background: var(--bg-soft); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--brand-1); cursor: pointer; font-family: inherit; }
 .pet-face .app-ic { width: 40px; height: 40px; }
+.pet-bubble { margin: 0; position: relative; background: var(--bg-soft); border: 1px solid var(--border); color: var(--text1); border-radius: 12px; padding: 8px 12px; font-size: var(--fs-sm); line-height: 1.55; text-align: center; }
 .pet-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pet-name { font-family: var(--font-display); font-size: 22px; color: var(--text1); }
-.pet-meta { font-size: var(--fs-sm); color: var(--text2); }
+.pet-meta { font-size: var(--fs-sm); color: var(--text2); line-height: 1.6; }
 .pet-acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.pet-acts button, .card button, .row-form button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
-.pet-acts button.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
-.pet-acts button:disabled, .card button:disabled { opacity: .55; cursor: default; }
+.pet-acts button, .card button, .row-form button, .custom-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.pet-acts button.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: 700; }
+/* 玄黑 brand 是浅金，白字看不清，成对换深字 */
+:global(html[data-theme="black"]) .pet-acts button.primary, :global(html[data-theme="black"]) .seg button.on { color: #1a1405; }
+/* 已喂食禁用态：底/字成对换成软底+次级字，四套主题都可读，不黑底黑字 */
+.pet-acts button.primary:disabled { background: var(--bg-soft); border-color: var(--border); color: var(--text2); opacity: 1; }
+.pet-acts button:disabled, .card button:disabled, .row-form button:disabled, .seg button:disabled { opacity: .55; cursor: default; }
 .sec-title { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: var(--sp-4) 0 var(--sp-2); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
-.card { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 18px 10px; border: 1px solid var(--border); border-radius: 14px; color: var(--text1); }
+.card { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 18px 10px; border: 1px solid var(--border); border-radius: 14px; color: var(--text1); text-align: center; }
 .card.current { border-color: var(--brand-1); }
 .card-face { color: var(--brand-1); } .card-face .app-ic { width: 34px; height: 34px; }
-.card-kind { font-size: var(--fs-xs); color: var(--text2); margin-bottom: 6px; }
-.row-form { display: flex; gap: 8px; }
+.card-kind { font-size: var(--fs-xs); color: var(--text2); margin-bottom: 6px; line-height: 1.5; }
+.row-form { display: flex; gap: 8px; flex-wrap: wrap; }
 .row-form input { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 16px; font-size: var(--fs-sm); font-family: inherit; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; }
 .seg.wrap { flex-wrap: wrap; border-radius: 18px; }
 .seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
-.seg button.on { background: var(--brand-1); color: #fff; }
-.hint { font-size: var(--fs-xs); color: var(--text2); }
-.log-row { display: flex; justify-content: space-between; padding: 8px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text1); font-size: var(--fs-sm); }
-.log-meta { color: var(--text2); }
+.seg button.on { background: var(--brand-1); color: #fff; font-weight: 700; }
+.hint { font-size: var(--fs-xs); color: var(--text2); line-height: 1.6; }
+.hint a { color: var(--brand-1); }
+.custom-box { margin-top: 10px; max-width: 560px; }
+.custom-box textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 12px; padding: 10px 14px; font-size: var(--fs-sm); font-family: inherit; line-height: 1.6; resize: vertical; }
+.custom-acts { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.log-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text1); font-size: var(--fs-sm); }
+.log-meta { color: var(--text2); white-space: nowrap; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } }
+@media (max-width: 560px) {
+  .pet-main { flex-direction: column; align-items: stretch; }
+  .pet-stage { width: auto; }
+}
 </style>
