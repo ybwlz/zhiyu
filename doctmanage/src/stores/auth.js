@@ -23,8 +23,10 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('kb_user')
   }
 
-  const login = async (account, password) => {
-    const res = await api.post('/auth/login', { email: account, password })
+  const login = async (account, password, captcha = null) => {
+    const body = { email: account, password }
+    if (captcha?.captcha_id) { body.captcha_id = captcha.captcha_id; body.captcha = captcha.captcha }
+    const res = await api.post('/auth/login', body)
     setAuth(res.data.token, res.data.user)
     return res.data.user
   }
@@ -82,10 +84,20 @@ export const useAuthStore = defineStore('auth', () => {
       localStorage.setItem('kb_user', JSON.stringify(res.data))
       return res.data
     } catch (e) {
-      clearAuth()
+      // 只有 401 是真过期；断网/服务器抖动不清登录态，别把人误登出
+      if (e?.response?.status === 401) clearAuth()
       return null
     }
   }
 
-  return { token, user, isLogin, login, codeLogin, register, sendCode, logout, fetchMe, updateProfile, uploadAvatar, setAuth, clearAuth }
+  // 多标签页同步：别的标签登出/登录，本页跟上，不留假登录态
+  const syncFromStorage = () => {
+    const t = localStorage.getItem('kb_token') || ''
+    if (t === token.value) return
+    token.value = t
+    user.value = JSON.parse(localStorage.getItem('kb_user') || 'null')
+    isLogin.value = !!t
+  }
+
+  return { token, user, isLogin, syncFromStorage, login, codeLogin, register, sendCode, logout, fetchMe, updateProfile, uploadAvatar, setAuth, clearAuth }
 })

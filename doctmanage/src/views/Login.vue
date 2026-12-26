@@ -5,6 +5,8 @@ import toast from '@/utils/toast.js'
 import { useAuthStore } from '@/stores/auth.js'
 import api from '@/utils/api.js'
 import { TERMS_SECTIONS, PRIVACY_SECTIONS } from '@/constants/legal.js'
+import { safeRedirect, isEmail } from '@/utils/webAuth.js'
+import { humanError } from '@/utils/humanError.js'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -12,9 +14,7 @@ const route = useRoute()
 
 // 登录成功后去哪：带 ?redirect=/zhiyu/xxx 时回原想访问的页（只认 /zhiyu/ 开头的站内地址，防开放重定向），否则回官网首页（2026-12-01：根路径永远是官网，进应用要点头像下拉里的“进入应用”）
 const goAfterLogin = () => {
-  const back = route.query.redirect
-  const target = typeof back === 'string' && back.startsWith('/zhiyu/') ? back : '/'
-  router.replace(target)
+  router.replace(safeRedirect(route.query.redirect))
 }
 
 // 登录方式：email = 邮箱登录（验证码，首次自动建号）/ pwd = 密码登录
@@ -35,6 +35,7 @@ const resetCountdown = ref(0)
 let resetTimer = null
 onBeforeUnmount(() => { if (resetTimer) clearInterval(resetTimer) })
 const sendResetCode = async () => {
+  if (resetSending.value || resetCountdown.value > 0) return
   const email = resetForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
     toast.warning('请先输入正确的邮箱')
@@ -46,6 +47,8 @@ const sendResetCode = async () => {
     if (import.meta.env.DEV && res.dev_code) {
       resetForm.value.code = res.dev_code
       toast.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
+    } else if (res.sent === false) {
+      toast.error('验证码没发出去，稍后再试')
     } else {
       toast.success('验证码已发送到 ' + email + '，10 分钟内有效')
     }
@@ -56,18 +59,19 @@ const sendResetCode = async () => {
       if (resetCountdown.value <= 0) { clearInterval(resetTimer); resetTimer = null }
     }, 1000)
   } catch (e) {
-    toast.error(e?.response?.data?.error || '发送失败')
+    toast.error(humanError(e, '发送失败，稍后再试'))
   } finally {
     resetSending.value = false
   }
 }
 const doReset = async () => {
+  if (resetting.value) return
   const email = resetForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
     toast.warning('请输入正确的邮箱')
     return
   }
-  if (!resetForm.value.code) {
+  if (!resetForm.value.code.trim()) {
     toast.warning('请输入验证码')
     return
   }
@@ -77,17 +81,24 @@ const doReset = async () => {
   }
   resetting.value = true
   try {
-    await api.post('/auth/reset-password', { email, code: resetForm.value.code, new_password: resetForm.value.newPassword })
-    toast.success('密码已重置，请用新密码登录')
+    await api.post('/auth/reset-password', { email, code: resetForm.value.code.trim(), new_password: resetForm.value.newPassword })
+    toast.success('密码已重置，其他设备已下线，请用新密码重新登录')
     resetOpen.value = false
     resetForm.value = { email: '', code: '', newPassword: '' }
     tab.value = 'pwd'
     pwdForm.value.account = email
   } catch (e) {
-    toast.error(e?.response?.data?.error || '重置失败')
+    const msg = humanError(e, '重置失败，稍后再试')
+    toast.error(msg)
+    if (msg.includes('验证码已过期') || msg.includes('错误次数过多')) resetCountdown.value = 0
   } finally {
     resetting.value = false
   }
+}
+
+const openReset = () => {
+  resetForm.value.email = isEmail(pwdForm.value.account) ? pwdForm.value.account.trim() : ''
+  resetOpen.value = true
 }
 
 // 验证码倒计时定时器（组件卸载时清理）
@@ -110,6 +121,7 @@ const emailRule = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
 
 // 发送验证码：60s 倒计时；开发模式（后端未配 SMTP）自动填充 dev_code 方便本地调试
 const sendCode = async () => {
+  if (sending.value || countdown.value > 0) return
   const email = emailForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
     toast.warning('请先输入正确的邮箱')
@@ -122,6 +134,8 @@ const sendCode = async () => {
     if (import.meta.env.DEV && res.dev_code) {
       emailForm.value.code = res.dev_code
       toast.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
+    } else if (res.sent === false) {
+      toast.error('验证码没发出去，稍后再试')
     } else {
       toast.success('验证码已发送到 ' + email + '，10 分钟内有效')
     }
@@ -132,7 +146,7 @@ const sendCode = async () => {
       if (countdown.value <= 0) { clearInterval(codeTimer); codeTimer = null }
     }, 1000)
   } catch (e) {
-    toast.error(e?.response?.data?.error || '发送失败')
+    toast.error(humanError(e, '发送失败，稍后再试'))
   } finally {
     sending.value = false
   }
@@ -140,6 +154,7 @@ const sendCode = async () => {
 
 // 邮箱登录（首次自动建号）
 const doEmailLogin = () => {
+  if (loading.value) return
   if (!agree.value) {
     toast.warning('请先阅读并同意《服务条款》和《隐私协议》')
     return
@@ -149,26 +164,41 @@ const doEmailLogin = () => {
     toast.warning('请输入正确的邮箱')
     return
   }
-  if (!emailForm.value.code) {
+  if (!emailForm.value.code.trim()) {
     toast.warning('请输入验证码')
     return
   }
   loading.value = true
   try {
-    auth.codeLogin({ email, code: emailForm.value.code, agree: agree.value }).then((u) => {
+    auth.codeLogin({ email, code: emailForm.value.code.trim(), agree: agree.value }).then((u) => {
       toast.success(`欢迎来到知屿，${u.nickname || u.username}`)
       goAfterLogin()
     }).catch((e) => {
-      toast.error(e?.response?.data?.error || '登录失败')
+      const msg = humanError(e, '登录失败，稍后再试')
+      toast.error(msg)
+      if (msg.includes('验证码已过期') || msg.includes('错误次数过多')) countdown.value = 0
     }).finally(() => { loading.value = false })
   } catch (e) {
-    toast.error(e?.response?.data?.error || '登录失败')
+    toast.error(humanError(e, '登录失败，稍后再试'))
     loading.value = false
   }
 }
 
+// 图形验证码：连错 3 次后后端要求（login_guard），网页端必须能填，
+// 否则错几次就永远登不进去。点图换一张，答错自动换新图。
+const captcha = ref({ id: '', image: '', text: '', required: false })
+const loadCaptcha = async () => {
+  try {
+    const res = await api.get('/auth/captcha')
+    captcha.value.id = res.data.captcha_id
+    captcha.value.image = 'data:image/png;base64,' + res.data.image
+    captcha.value.text = ''
+  } catch (e) { /* 拉不到图时提交会再报，点图可重试 */ }
+}
+
 // 密码登录（邮箱或用户名）
 const doPwdLogin = () => {
+  if (loading.value) return
   const account = pwdForm.value.account.trim()
   if (!account) {
     toast.warning('请输入邮箱或用户名')
@@ -178,16 +208,26 @@ const doPwdLogin = () => {
     toast.warning('请输入密码')
     return
   }
+  if (captcha.value.required && !captcha.value.text.trim()) {
+    toast.warning('请输入图片里的验证码')
+    return
+  }
   loading.value = true
   try {
-    auth.login(account, pwdForm.value.password).then((u) => {
+    const cap = captcha.value.required
+      ? { captcha_id: captcha.value.id, captcha: captcha.value.text.trim() } : null
+    auth.login(account, pwdForm.value.password, cap).then((u) => {
       toast.success(`欢迎回来，${u.nickname || u.username}`)
       goAfterLogin()
     }).catch((e) => {
-      toast.error(e?.response?.data?.error || '登录失败')
+      toast.error(humanError(e, '登录失败，稍后再试'))
+      if (e?.response?.data?.captcha_required) {
+        captcha.value.required = true
+        loadCaptcha()
+      }
     }).finally(() => { loading.value = false })
   } catch (e) {
-    toast.error(e?.response?.data?.error || '登录失败')
+    toast.error(humanError(e, '登录失败，稍后再试'))
     loading.value = false
   }
 }
@@ -202,21 +242,45 @@ const doPwdLogin = () => {
         <p class="brand-tagline">把散落的笔记，汇成一座知识岛</p>
       </div>
 
-      <div class="login-tabs">
+      <div v-if="!resetOpen" class="login-tabs">
         <button class="tab-btn" :class="{ on: tab === 'email' }" @click="tab = 'email'">邮箱登录</button>
         <button class="tab-btn" :class="{ on: tab === 'pwd' }" @click="tab = 'pwd'">密码登录</button>
       </div>
 
-      <!-- 邮箱登录（首次自动建号） -->
-      <div v-if="tab === 'email'" class="login-fields">
+      <!-- 找回密码：页面内表单（填东西不用弹窗） -->
+      <div v-if="resetOpen" class="login-fields">
+        <p class="reset-title">找回密码</p>
         <div class="field">
           <label class="field-label">邮箱</label>
-          <el-input v-model="emailForm.email" placeholder="用于接收验证码" clearable @keyup.enter="doEmailLogin" />
+          <el-input v-model="resetForm.email" placeholder="注册时用的邮箱" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doReset" />
         </div>
         <div class="field">
           <label class="field-label">验证码</label>
           <div class="code-row">
-            <el-input v-model="emailForm.code" placeholder="6 位验证码" clearable @keyup.enter="doEmailLogin" />
+            <el-input v-model="resetForm.code" placeholder="6 位验证码" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doReset" />
+            <el-button class="code-btn" :disabled="resetCountdown > 0 || resetSending" @click="sendResetCode">
+              {{ resetCountdown > 0 ? resetCountdown + 's 后重发' : (resetSending ? '发送中…' : '获取验证码') }}
+            </el-button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label">新密码</label>
+          <el-input v-model="resetForm.newPassword" type="password" placeholder="至少 6 位" show-password autocomplete="new-password" @keyup.enter="doReset" />
+        </div>
+        <el-button class="submit-btn" type="primary" :loading="resetting" @click="doReset">重置密码</el-button>
+        <p class="login-hint">重置后其他设备会下线，要用新密码重新登录 · <a class="hint-link" @click="resetOpen = false">返回登录</a></p>
+      </div>
+
+      <!-- 邮箱登录（首次自动建号） -->
+      <div v-else-if="tab === 'email'" class="login-fields">
+        <div class="field">
+          <label class="field-label">邮箱</label>
+          <el-input v-model="emailForm.email" placeholder="用于接收验证码" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doEmailLogin" />
+        </div>
+        <div class="field">
+          <label class="field-label">验证码</label>
+          <div class="code-row">
+            <el-input v-model="emailForm.code" placeholder="6 位验证码" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doEmailLogin" />
             <el-button class="code-btn" :disabled="countdown > 0 || sending" @click="sendCode">
               {{ countdown > 0 ? countdown + 's 后重发' : (sending ? '发送中…' : '获取验证码') }}
             </el-button>
@@ -230,54 +294,34 @@ const doPwdLogin = () => {
           </span>
         </label>
         <el-button class="submit-btn" type="primary" :loading="loading" @click="doEmailLogin">登录 / 注册</el-button>
+        <p class="login-hint">第一次用这个邮箱登录会自动创建账号，不用单独注册</p>
       </div>
 
       <!-- 密码登录 -->
       <div v-else class="login-fields">
         <div class="field">
           <label class="field-label">邮箱或用户名</label>
-          <el-input v-model="pwdForm.account" placeholder="邮箱（老用户也可用原用户名）" clearable @keyup.enter="doPwdLogin" />
+          <el-input v-model="pwdForm.account" placeholder="邮箱（老用户也可用原用户名）" clearable autocomplete="username" autocapitalize="off" @keyup.enter="doPwdLogin" />
         </div>
         <div class="field">
           <label class="field-label">密码</label>
-          <el-input v-model="pwdForm.password" type="password" placeholder="密码" show-password @keyup.enter="doPwdLogin" />
+          <el-input v-model="pwdForm.password" type="password" placeholder="密码" show-password autocomplete="current-password" @keyup.enter="doPwdLogin" />
+        </div>
+        <div v-if="captcha.required" class="field">
+          <label class="field-label">图片验证码（连错几次后需要）</label>
+          <div class="code-row">
+            <el-input v-model="captcha.text" placeholder="图片里的字符" clearable autocapitalize="characters" autocomplete="off" @keyup.enter="doPwdLogin" />
+            <button type="button" class="captcha-img" title="换一张" aria-label="验证码图片，点一下换一张" @click="loadCaptcha">
+              <img v-if="captcha.image" :src="captcha.image" alt="验证码" />
+              <span v-else>换一张</span>
+            </button>
+          </div>
         </div>
         <el-button class="submit-btn" type="primary" :loading="loading" @click="doPwdLogin">登 录</el-button>
-        <p class="login-hint">没有密码？<a class="hint-link" @click="tab = 'email'">用邮箱验证码登录</a> · <a class="hint-link" @click="resetOpen = true; resetForm.email = pwdForm.account">忘记密码？</a></p>
+        <p class="login-hint">没有密码？<a class="hint-link" @click="tab = 'email'">用邮箱验证码登录</a> · <a class="hint-link" @click="openReset">忘记密码？</a></p>
       </div>
     </div>
 
-    <!-- 忘记密码弹窗：邮箱验证码 + 新密码 -->
-    <Teleport to="body">
-      <div v-if="resetOpen" class="legal-mask" @click.self="resetOpen = false">
-        <div class="legal-modal">
-          <div class="legal-modal-head">
-            <h3>忘记密码</h3>
-            <button class="legal-close" type="button" aria-label="关闭" @click="resetOpen = false">✕</button>
-          </div>
-          <div class="login-fields">
-            <div class="field">
-              <label class="field-label">邮箱</label>
-              <el-input v-model="resetForm.email" placeholder="注册时用的邮箱" clearable />
-            </div>
-            <div class="field">
-              <label class="field-label">验证码</label>
-              <div class="code-row">
-                <el-input v-model="resetForm.code" placeholder="6 位验证码" clearable @keyup.enter="doReset" />
-                <el-button class="code-btn" :disabled="resetCountdown > 0 || resetSending" @click="sendResetCode">
-                  {{ resetCountdown > 0 ? resetCountdown + 's 后重发' : (resetSending ? '发送中…' : '获取验证码') }}
-                </el-button>
-              </div>
-            </div>
-            <div class="field">
-              <label class="field-label">新密码</label>
-              <el-input v-model="resetForm.newPassword" type="password" placeholder="至少 6 位" show-password @keyup.enter="doReset" />
-            </div>
-            <el-button class="submit-btn" type="primary" :loading="resetting" @click="doReset">重置密码</el-button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
 
     <!-- 条款 / 协议弹窗（移动端） -->
     <Teleport to="body">
@@ -400,6 +444,13 @@ const doPwdLogin = () => {
 }
 .submit-btn:hover { opacity: .92; }
 
+.reset-title { font-size: var(--fs-lg); font-weight: 700; color: var(--text1); margin: 0; }
+.captcha-img {
+  flex-shrink: 0; height: 40px; min-width: 104px; padding: 0 6px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--btn-bg);
+  color: var(--text2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.captcha-img img { height: 34px; display: block; }
 .login-hint { text-align: center; font-size: 12.5px; color: var(--text2); margin: 14px 0 0; }
 .hint-link {
   color: var(--brand-1);

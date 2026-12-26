@@ -145,6 +145,7 @@ const router = createRouter({
 
 import { useAuthStore } from "@/stores/auth.js";
 import { isAppShell } from "@/utils/env.js";
+import { safeRedirect } from "@/utils/webAuth.js";
 
 router.beforeEach((to, from, next) => {
     const auth = useAuthStore()
@@ -153,7 +154,7 @@ router.beforeEach((to, from, next) => {
     const need = [
         '/zhiyu/admin', '/zhiyu/admin-panel', '/zhiyu/edit', '/zhiyu/messages', '/zhiyu/friends',
         '/zhiyu/follows', '/zhiyu/edit-profile',
-        '/zhiyu/settings', '/zhiyu/learn', // 商城游客可逛，购买等动作在页内唤起登录带回跳 '/zhiyu/review',
+        '/zhiyu/settings', '/zhiyu/learn', '/zhiyu/review', // 商城游客可逛，购买等动作在页内唤起登录带回跳
         '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',
         '/zhiyu/drafts', '/zhiyu/recycle-bin', '/zhiyu/pet', '/zhiyu/questions',
         '/zhiyu/mcp', '/zhiyu/tasks', '/zhiyu/achievements', '/zhiyu/focus',
@@ -167,8 +168,7 @@ router.beforeEach((to, from, next) => {
         // 登录成功后进应用；官网层保留（不再从官网首页强跳）
         // 带 redirect 参数时去原想访问的页（见 Login.vue 的 goAfterLogin）
         if (auth.isLogin) {
-            const back = to.query.redirect
-            next(typeof back === 'string' && back.startsWith('/zhiyu/') ? back : '/')
+            next(safeRedirect(to.query.redirect))
         }
         else next()
         return

@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '@/stores/auth.js'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import toast from '@/utils/toast.js'
 import NavBar from '@/components/NavBar.vue'
 import AppShell from '@/shells/app/AppShell.vue'
 import { isAppShell, isAndroidApp } from '@/utils/env.js'
@@ -23,6 +24,32 @@ import pkg from '../package.json'
 
 const auth = useAuthStore()
 const route = useRoute()
+const router = useRouter()
+// 会话过期（api 401 事件）：明说并跳登录带回跳，重新登录后回这一页；
+// 编辑中的内容有本地暂存（EditNote localStorage 草稿），回来不丢。
+// 游客页（官网/广场）过期只清态明说，不强拉去登录墙。
+const onSessionExpired = (e) => {
+  const wasLogin = auth.isLogin
+  auth.clearAuth()
+  if (!wasLogin || route.path === '/login') return
+  const reason = e?.detail?.reason
+  toast.warning(reason ? `登录已失效：${reason}，重新登录后会回到这一页` : '登录过期了，重新登录后会回到这一页')
+  if (route.path.startsWith('/zhiyu/')) {
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+  }
+}
+// 多标签页：别的标签登出/登录，本页同步，不留假登录态
+const onStorageSync = (e) => {
+  if (e.key === 'kb_token' || e.key === 'kb_user' || e.key === null) auth.syncFromStorage()
+}
+onMounted(() => {
+  window.addEventListener('zhiyu:session-expired', onSessionExpired)
+  window.addEventListener('storage', onStorageSync)
+})
+onUnmounted(() => {
+  window.removeEventListener('zhiyu:session-expired', onSessionExpired)
+  window.removeEventListener('storage', onStorageSync)
+})
 // 启动时用最新 /auth/me 刷新登录用户信息（后端字段有更新时，localStorage 旧缓存也能补上 public_id 等新字段）
 onMounted(() => { auth.fetchMe() })
 
