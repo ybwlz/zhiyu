@@ -9,5 +9,5 @@ CREATE TABLE IF NOT EXISTS exam_sessions (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_exam_user_created (user_id, created_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-ALTER TABLE question_attempts ADD COLUMN exam_session_id BIGINT NULL;
-CREATE INDEX idx_attempt_exam_session ON question_attempts (exam_session_id);
+ALTER TABLE question_attempts ADD COLUMN IF NOT EXISTS exam_session_id BIGINT NULL;
+CREATE INDEX IF NOT EXISTS idx_attempt_exam_session ON question_attempts (exam_session_id);

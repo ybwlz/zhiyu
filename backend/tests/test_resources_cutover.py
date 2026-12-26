@@ -1118,6 +1118,10 @@ class TestResourcesCutover(unittest.TestCase):
         try:
             _exec("INSERT INTO note_comments (doc_id, user_id, content) VALUES (%s, %s, '切读评论')",
                   (pub, self.seed['uid_b']))
+            # changelog 只取最近更新 20 篇：本地库被历次测试公开笔记污染时
+            # 种子会被挤出，先把 pub 触成最新，保证断言测的是切读一致性
+            _exec("UPDATE docs SET updated_at=NOW() WHERE id=%s", (pub,))
+            _exec("UPDATE resources SET updated_at=NOW() WHERE id=%s", (pub,))
             a, b = self._both_modes(lambda: self.client.get('/api/changelog'))
             self.assertEqual(a.status_code, 200, a.data)
             ja, jb = a.get_json(), b.get_json()
@@ -1174,7 +1178,9 @@ class TestResourcesCutover(unittest.TestCase):
             resource_read.USE_RESOURCES = True
             b = mcp_server.get_note(None, str(pub))
             self.assertEqual(a['title'], '切读公开笔记')
-            self.assertEqual(b, {'error': 'not_found'})
+            # MCP 错误带人话 message（2026-12-14 起），只断言 error 码+有说明
+            self.assertEqual(b.get('error'), 'not_found')
+            self.assertTrue(b.get('message'))
         finally:
             mcp_server._current_auth.reset(token)
 
