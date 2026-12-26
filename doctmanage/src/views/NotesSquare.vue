@@ -198,12 +198,12 @@
       </div>
       <div v-if="searchSeriesMoreError" class="search-series-note">
         <span>{{ searchSeriesMoreError }}</span>
-        <button type="button" class="search-clear" @click="loadMoreSearchSeries">重试</button>
+        <button type="button" class="search-clear" :disabled="searchSeriesMoreLoading" @click="loadMoreSearchSeries">重试</button>
       </div>
       <div v-else-if="searchSeriesHasMore" class="search-series-more">
         <button type="button" class="search-clear" :disabled="searchSeriesMoreLoading"
           @click="loadMoreSearchSeries">
-          {{ searchSeriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + searchSeriesTotal + ' 本）' }}
+          {{ searchSeriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + searchSeriesTotal + ' 本，已显示 ' + searchSeries.length + ' 本）' }}
         </button>
       </div>
       <div v-if="feedError" class="search-series-note"><span>{{ feedError }}</span><button type="button" class="search-clear" @click="load">重试</button></div>

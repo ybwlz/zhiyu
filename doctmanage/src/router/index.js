@@ -38,6 +38,7 @@ import McpManage from "@/views/McpManage.vue";
 import TaskCenter from "@/views/TaskCenter.vue";
 import Achievements from "@/views/Achievements.vue";
 import HelpFeedback from "@/views/HelpFeedback.vue";
+import TagManage from "@/views/TagManage.vue";
 import Focus from "@/views/Focus.vue";
 import StudyBatch from "@/views/StudyBatch.vue";
 import StudyImport from "@/views/StudyImport.vue";
@@ -95,6 +96,7 @@ const router = createRouter({
         { path: '/zhiyu/tasks', component: TaskCenter },
         { path: '/zhiyu/achievements', component: Achievements },
         { path: '/zhiyu/help-feedback', component: HelpFeedback },
+        { path: '/zhiyu/tags', component: TagManage },
         { path: '/zhiyu/focus', component: Focus },
         { path: '/zhiyu/edit/:id', component: EditNote },
         { path: '/zhiyu/technical-document', redirect: '/zhiyu/docs' },

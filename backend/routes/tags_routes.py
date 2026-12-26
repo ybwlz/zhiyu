@@ -137,6 +137,75 @@ def delete_tag(tag_id: int, user=None):
         return jsonify({'error': 'server_error'}), 500
 
 
+@bp.route('/api/tags/<int:tag_id>/rename', methods=['POST'])
+@require_login
+def rename_tag(tag_id: int, user=None):
+    """标签原子改名/合并（2026-12-26）。body: {name}。
+
+    旧路是客户端逐篇搬（建新名→逐篇换→删旧名）：回收站里的笔记
+    不进笔记列表、删旧标签时连带被摘，恢复后标签没了；中途失败
+    还会一半新一半旧。这里事务内一次完成：新名不存在就直接改
+    tags.name（贴着的笔记含回收站的一篇不动）；新名是自己已有的
+    另一个标签就是合并——贴旧标签的本人笔记整组转到目标标签、
+    两边都贴着的只留一个、旧标签删掉。别人的同名标签不受影响；
+    不是自己的标签 404，未登录 401，非法名 400 说人话。
+    回执 {tag, merged, moved_count, old_name}，moved_count 是贴着
+    旧标签的本人笔记数。"""
+    data = request.get_json(silent=True) or {}
+    raw = data.get('name')
+    name = raw.strip() if isinstance(raw, str) else ''
+    if not name:
+        return jsonify({'error': '标签名不能为空：不要这个标签了，可以直接删掉'}), 400
+    if len(name) > MAX_TAG_LEN:
+        return jsonify({'error': '标签名不能超过 20 字，短一点再试'}), 400
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, name FROM tags WHERE id=%s AND user_id=%s",
+                            (tag_id, user['id']))
+                old = cur.fetchone()
+                if not old:
+                    return jsonify({'error': 'not_found'}), 404
+                if name == old['name']:
+                    return jsonify({'error': '和现在的名字一样，没改：换个新名字，或者改成已有标签的名字就是合并'}), 400
+                cur.execute("SELECT id FROM tags WHERE user_id=%s AND name=%s",
+                            (user['id'], name))
+                target = cur.fetchone()
+                # 只数/只动本人笔记（含回收站）；孤儿关联不算
+                cur.execute(
+                    "SELECT COUNT(DISTINCT nt.note_id) AS c FROM note_tags nt "
+                    "JOIN docs d ON d.id=nt.note_id AND d.user_id=%s "
+                    "WHERE nt.tag_id=%s", (user['id'], tag_id))
+                moved = int(cur.fetchone()['c'])
+                if target:
+                    cur.execute(
+                        "INSERT IGNORE INTO note_tags (note_id, tag_id) "
+                        "SELECT nt.note_id, %s FROM note_tags nt "
+                        "JOIN docs d ON d.id=nt.note_id AND d.user_id=%s "
+                        "WHERE nt.tag_id=%s",
+                        (target['id'], user['id'], tag_id))
+                    cur.execute("DELETE FROM note_tags WHERE tag_id=%s", (tag_id,))
+                    cur.execute("DELETE FROM tags WHERE id=%s AND user_id=%s",
+                                (tag_id, user['id']))
+                    result = {'tag': {'id': target['id'], 'name': name},
+                              'merged': True, 'moved_count': moved,
+                              'old_name': old['name']}
+                else:
+                    cur.execute("UPDATE tags SET name=%s WHERE id=%s AND user_id=%s",
+                                (name, tag_id, user['id']))
+                    result = {'tag': {'id': tag_id, 'name': name},
+                              'merged': False, 'moved_count': moved,
+                              'old_name': old['name']}
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify(result)
+    except Exception as e:
+        print('[ERROR]', e)
+        return jsonify({'error': 'server_error'}), 500
+
+
 @bp.route('/api/notes/<int:doc_id>/tags', methods=['GET'])
 @require_login
 def get_note_tags(doc_id: int, user=None):

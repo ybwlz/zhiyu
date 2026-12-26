@@ -1,0 +1,193 @@
+<!-- 标签管理（2026-12-26 遗留组二）：网页此前没有标签管理入口，
+     改名只能去 App 逐篇搬。改名走后端原子接口一次完成（含回收站
+     里的笔记），改成已有名字就是合并；失败明说、旧名原样保留。 -->
+<template>
+  <div class="tg-page">
+    <div class="tg-head">
+      <button class="tg-back" type="button" @click="$router.back()">←</button>
+      <h1 class="tg-title">标签管理</h1>
+    </div>
+    <p class="tg-sub">标签贴在笔记上帮你归类。改名会把贴着它的笔记一次换成新名字（回收站里的也算），其他标签原样保留；改成已有标签的名字就是合并，两个都贴着的只留一个。</p>
+
+    <div v-if="!auth.isLogin" class="tg-tip">
+      登录后能管理你的标签。
+      <button class="tg-btn" type="button" @click="$router.push({ path: '/login', query: { redirect: '/zhiyu/tags' } })">去登录</button>
+    </div>
+    <template v-else>
+      <div class="tg-create">
+        <input v-model="newName" class="tg-input" maxlength="20" placeholder="新建标签，比如：错题"
+               @keyup.enter="create" />
+        <button class="tg-btn primary" type="button" :disabled="!newName.trim() || busy" @click="create">
+          {{ busy === 'create' ? '正在建…' : '新建标签' }}
+        </button>
+      </div>
+      <p v-if="createError" class="tg-error">{{ createError }}</p>
+
+      <div v-if="loading" class="tg-tip">加载中…</div>
+      <div v-else-if="loadError" class="tg-tip">
+        标签没加载出来，你的标签还在。
+        <button class="tg-btn" type="button" @click="load">重新加载</button>
+      </div>
+      <div v-else-if="!tags.length" class="tg-tip">还没有标签，在上面建一个，或在编辑笔记时贴标签。</div>
+      <div v-for="t in tags" :key="t.id" class="tg-item">
+        <div class="tg-row">
+          <span class="tg-name">{{ t.name }}</span>
+          <span class="tg-count">贴在 {{ t.count }} 篇笔记上</span>
+          <span class="tg-acts">
+            <button class="tg-btn small" type="button" :disabled="!!busy" @click="startRename(t)">改名</button>
+            <button v-if="confirmDeleteId !== t.id" class="tg-btn small danger" type="button"
+                    :disabled="!!busy" @click="confirmDeleteId = t.id">删除</button>
+            <template v-else>
+              <button class="tg-btn small danger" type="button" :disabled="!!busy" @click="remove(t)">
+                {{ busy === 'del' + t.id ? '正在删…' : '确认删除（只摘标签，笔记不删）' }}</button>
+              <button class="tg-btn small" type="button" :disabled="!!busy" @click="confirmDeleteId = null">取消</button>
+            </template>
+          </span>
+        </div>
+        <div v-if="renameId === t.id" class="tg-rename">
+          <input v-model="renameName" class="tg-input" maxlength="20" placeholder="新名字"
+                 @keyup.enter="saveRename(t)" />
+          <button class="tg-btn primary" type="button" :disabled="renameInvalid(t) || !!busy" @click="saveRename(t)">
+            {{ busy === 'rename' + t.id ? '正在改…' : (merging(t) ? '合并到这个标签' : '改成这个名字') }}
+          </button>
+          <button class="tg-btn" type="button" :disabled="!!busy" @click="cancelRename">取消</button>
+          <p class="tg-hint">{{ renameHint(t) }}</p>
+          <p v-if="renameError" class="tg-error">{{ renameError }}</p>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import toast from '@/utils/toast.js'
+import api from '@/utils/api.js'
+import { useAuthStore } from '@/stores/auth.js'
+
+const auth = useAuthStore()
+const tags = ref([])
+const loading = ref(false)
+const loadError = ref(false)
+const busy = ref('')  // 正在做的动作，防连点；空 = 没在忙
+const newName = ref('')
+const createError = ref('')
+const renameId = ref(null)
+const renameName = ref('')
+const renameError = ref('')
+const confirmDeleteId = ref(null)
+
+async function load() {
+  loading.value = true
+  loadError.value = false
+  try {
+    const r = await api.get('/tags')
+    tags.value = r.data.tags || []
+  } catch (e) {
+    loadError.value = true  // 失败不装空，已显示的留着
+  }
+  loading.value = false
+}
+
+async function create() {
+  const name = newName.value.trim()
+  if (!name || busy.value) return
+  busy.value = 'create'
+  createError.value = ''
+  try {
+    await api.post('/tags', { name })
+    newName.value = ''
+    await load()
+    toast.success(`标签「${name}」建好了`)
+  } catch (e) {
+    createError.value = `没建上：${e.response?.data?.error || '可能是网络不通'}。输入还在，可以再试一次。`
+  }
+  busy.value = ''
+}
+
+function startRename(t) {
+  renameId.value = t.id
+  renameName.value = t.name
+  renameError.value = ''
+  confirmDeleteId.value = null
+}
+function cancelRename() { renameId.value = null; renameError.value = '' }
+function merging(t) {
+  const name = renameName.value.trim()
+  return !!name && name !== t.name && tags.value.some(x => x.id !== t.id && x.name === name)
+}
+function renameInvalid(t) {
+  const name = renameName.value.trim()
+  return !name || name === t.name
+}
+function renameHint(t) {
+  const name = renameName.value.trim()
+  if (!name) return '不能改成空的：不要这个标签了，点上面的删除。'
+  if (name === t.name) return '还没改：换个新名字，或者改成已有标签的名字就是合并。'
+  if (merging(t)) return `已经有「${name}」了：这样就是合并——「${t.name}」的 ${t.count} 篇笔记会搬到「${name}」下，旧标签随后删掉。`
+  return `${t.count} 篇笔记会换成「${name}」，其他标签原样保留。`
+}
+
+async function saveRename(t) {
+  const name = renameName.value.trim()
+  if (renameInvalid(t) || busy.value) return
+  busy.value = 'rename' + t.id
+  renameError.value = ''
+  try {
+    // 原子改名接口：一次完成，不逐篇搬，失败旧名原样
+    const r = await api.post(`/tags/${t.id}/rename`, { name })
+    const d = r.data || {}
+    renameId.value = null
+    await load()
+    toast.success(d.merged
+      ? `已合并到「${name}」，${d.moved_count ?? t.count} 篇笔记搬过去了`
+      : `已改成「${name}」，${d.moved_count ?? t.count} 篇笔记跟着换了`)
+  } catch (e) {
+    renameError.value = `没改成：${e.response?.data?.error || '可能是网络不通'}。旧名字「${t.name}」还在，笔记没动，可以再试一次。`
+  }
+  busy.value = ''
+}
+
+async function remove(t) {
+  if (busy.value) return
+  busy.value = 'del' + t.id
+  try {
+    await api.delete(`/tags/${t.id}`)
+    confirmDeleteId.value = null
+    await load()
+    toast.success(`标签「${t.name}」删了，笔记还在`)
+  } catch (e) {
+    toast.error(`没删掉：${e.response?.data?.error || '可能是网络不通'}，标签还在`)
+  }
+  busy.value = ''
+}
+
+onMounted(() => { if (auth.isLogin) load() })
+</script>
+
+<style scoped>
+.tg-page { padding: var(--page-pad-top) 32px 76px; max-width: 760px; margin: 0 auto; box-sizing: border-box; }
+.tg-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-2); }
+.tg-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
+.tg-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); font-family: var(--font-display); }
+.tg-sub { color: var(--text2); font-size: var(--fs-sm); line-height: 1.7; margin: 0 0 var(--sp-4); }
+.tg-create { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: var(--sp-4); }
+.tg-input { flex: 1; min-width: 200px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 999px;
+  background: transparent; color: var(--text1); padding: 9px 16px; font-size: var(--fs-base); font-family: inherit; }
+.tg-btn { border: 1px solid var(--border); background: transparent; color: var(--text1);
+  border-radius: 999px; padding: 9px 24px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.tg-btn.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
+.tg-btn.small { padding: 6px 16px; }
+.tg-btn.danger { color: var(--danger, #c0392b); }
+.tg-btn:disabled { opacity: .55; cursor: default; }
+.tg-tip { color: var(--text2); font-size: var(--fs-md); padding: 18px 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tg-item { padding: 13px 4px; border-bottom: 1px solid var(--border); }
+.tg-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tg-name { font-weight: 700; color: var(--text1); font-size: var(--fs-base); }
+.tg-count { color: var(--text2); font-size: var(--fs-xs); }
+.tg-acts { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.tg-rename { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: var(--sp-3); }
+.tg-hint { flex-basis: 100%; margin: 0; color: var(--text2); font-size: var(--fs-xs); line-height: 1.6; }
+.tg-error { flex-basis: 100%; margin: 0 0 var(--sp-3); color: var(--danger, #c0392b); font-size: var(--fs-sm); line-height: 1.6; }
+@media (max-width: 900px) { .tg-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .tg-acts { margin-left: 0; } }
+</style>

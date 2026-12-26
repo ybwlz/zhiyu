@@ -64,6 +64,7 @@
             <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=ai')"><AppIcon name="bot" /> AI 构建</button>
             <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/batch')"><AppIcon name="folder" /> 批量整理</button>
             <button class="act-btn" type="button" @click="$router.push('/zhiyu/tasks')"><AppIcon name="download" /> 导出笔记</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/tags')">标签管理</button>
           </div>
         </div>
       </div>
