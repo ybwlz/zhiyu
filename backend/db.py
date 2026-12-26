@@ -1648,6 +1648,12 @@ def init_db():
             KEY idx_user_created (user_id, created_at),
             KEY idx_ip_created (ip, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+    # 管理员回复（2026-12-26 遗留组）：我的反馈里可见；加列幂等包 try。
+    with conn.cursor() as cur:
+        try:
+            cur.execute("ALTER TABLE user_feedback ADD COLUMN reply VARCHAR(2000) DEFAULT NULL")
+        except Exception:
+            pass
     # ── 站点配置（ICP/公安备案号等，主页页脚展示） ──
     with conn.cursor() as cur:
         cur.execute("""CREATE TABLE IF NOT EXISTS site_config (

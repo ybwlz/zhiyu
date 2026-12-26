@@ -33,6 +33,7 @@
       <button type="button" @click="closeDrawer(); emitCapture()"><AppIcon name="pen" /><span>采集</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/user/stats')"><AppIcon name="chart" /><span>学习统计</span><i>›</i></button>
       <button type="button" @click="goDrawer('/zhiyu/docs')"><AppIcon name="book-open" /><span>阅览室</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/help-feedback')"><AppIcon name="chat" /><span>帮助与反馈</span><i>›</i></button>
       <button v-if="isAdminUser" type="button" @click="goDrawer('/zhiyu/admin-panel')"><AppIcon name="shield" /><span>管理后台</span><i>›</i></button>
     </nav>
     <div class="drawer-foot">

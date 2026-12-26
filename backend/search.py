@@ -57,7 +57,7 @@ def tokenize(q):
 
 
 def _escape_like(t):
-    """LIKE 通配转义：% _ \ 一律按字面匹配（MySQL/MariaDB 默认 LIKE 转义符就是 \\）。"""
+    r"""LIKE 通配转义：% _ \ 一律按字面匹配（MySQL/MariaDB 默认 LIKE 转义符就是 \\）。"""
     return t.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 
 

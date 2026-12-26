@@ -4,7 +4,7 @@
     <div class="fav-head">
       <button class="fav-back" type="button" @click="$router.back()">←</button>
       <h1 class="fav-title">我的收藏</h1>
-      <span class="fav-count">{{ list.length }} 篇</span>
+      <span class="fav-count">{{ total }} 篇</span>
     </div>
 
     <div v-if="loading" class="fav-tip">加载中…</div>
@@ -12,13 +12,25 @@
     <EmptyState v-else-if="loadError" icon="refresh" title="收藏没加载出来" :text="loadError" cta-text="重新加载" @cta="load" />
     <EmptyState v-else-if="!list.length" icon="star" title="还没有收藏" text="在笔记页点「收藏」，这里就会出现" cta-text="去广场看看" @cta="$router.push('/zhiyu/notes')" />
 
-    <div v-for="d in list" :key="d.id" class="fav-item" role="button" tabindex="0" @click="open(d)" @keyup.enter="open(d)">
+    <div v-for="d in list" :key="d.id" class="fav-item" :class="{ 'fav-gone': d.unavailable }"
+         :role="d.unavailable ? undefined : 'button'" :tabindex="d.unavailable ? undefined : 0"
+         @click="open(d)" @keyup.enter="open(d)">
       <button class="fav-unfav" type="button" aria-label="取消收藏" @click.stop="confirmUnfav(d)">✕</button>
+      <template v-if="d.unavailable">
+        <span class="fav-type fav-type-gone">已失效</span>
+        <b class="fav-name">{{ d.unavailable_reason === 'private' ? '这篇笔记已转为私密，看不到了' : '这篇笔记已被删除' }}</b>
+        <span class="fav-excerpt">点右上角 ✕ 可以把这条收藏清掉</span>
+      </template>
+      <template v-else>
       <span class="fav-type">{{ d.type || '未分类' }}</span>
       <b class="fav-name">{{ d.title }}</b>
       <span v-if="firstLine(d)" class="fav-excerpt">{{ firstLine(d) }}</span>
       <span class="fav-meta"><AppIcon name="heart" :filled="true" /> {{ d.likes_count || 0 }} · <AppIcon name="star" :filled="true" /> {{ d.favorites_count || 0 }}<span class="fav-date">{{ fmtDate(d.updated_at || d.created_at) }}</span></span>
+      </template>
     </div>
+    <button v-if="hasMore" class="fav-more" type="button" :disabled="loadingMore" @click="loadMore">
+      {{ loadingMore ? '加载中…' : '查看更多收藏' }}
+    </button>
   </div>
 </template>
 
@@ -35,17 +47,22 @@ import EmptyState from '@/components/EmptyState.vue'
 const router = useRouter()
 const auth = useAuthStore()
 const list = ref([])
+const total = ref(0)
+const page = ref(1)
+const hasMore = ref(false)
+const loadingMore = ref(false)
 const loading = ref(true)
 const loadError = ref('')
 
 function open(d) {
+  if (d.unavailable) return
   router.push('/zhiyu/notes/' + (d.public_id || d.id))
 }
 
 // 取消收藏：先弹确认（误删一次就没了），确认后调 DELETE /notes/:id/favorite 并从列表里去掉
 async function confirmUnfav(d) {
   try {
-    await ElMessageBox.confirm(`确定取消收藏「${d.title}」吗？`, '取消收藏', {
+    await ElMessageBox.confirm(d.unavailable ? '确定清掉这条已失效的收藏吗？' : `确定取消收藏「${d.title}」吗？`, '取消收藏', {
       confirmButtonText: '确定取消',
       cancelButtonText: '再想想',
       type: 'warning',
@@ -54,6 +71,7 @@ async function confirmUnfav(d) {
   try {
     await api.delete(`/notes/${d.id}/favorite`)
     list.value = list.value.filter((x) => x.id !== d.id)
+    total.value = Math.max(0, total.value - 1)
     toast.success('已取消收藏')
   } catch (e) {
     toast.error(e?.response?.data?.error || '取消失败')
@@ -81,20 +99,43 @@ function fmtDate(s) {
   return d.slice(0, 4) === y.slice(0, 4) ? md : d.slice(0, 4) + '年' + md
 }
 
+// 分页拉取（后端带 page/limit 回 {items,total,has_more}，失效条目也明说）
+async function fetchPage(p) {
+  const uid = auth.user?.id
+  const r = await api.get(`/users/${uid}/favorites`, { params: { page: p, limit: 20 } })
+  return r.data || {}
+}
 async function load() {
   loading.value = true
   loadError.value = ''
-  const uid = auth.user?.id
-  if (uid) {
+  if (auth.user?.id) {
     try {
-      const r = await api.get(`/users/${uid}/favorites`)
-      list.value = Array.isArray(r.data) ? r.data : []
+      const d = await fetchPage(1)
+      list.value = Array.isArray(d.items) ? d.items : []
+      total.value = d.total ?? list.value.length
+      hasMore.value = !!d.has_more
+      page.value = 1
     } catch (e) {
       // 以前静默吞掉：接口挂了也显示「还没有收藏」，人会以为收藏全没了
       loadError.value = '可能是网络不通，你的收藏还在，重新加载看看。'
     }
   }
   loading.value = false
+}
+async function loadMore() {
+  if (loadingMore.value || !hasMore.value) return
+  loadingMore.value = true
+  try {
+    const d = await fetchPage(page.value + 1)
+    const seen = new Set(list.value.map((x) => x.id))
+    list.value = list.value.concat((d.items || []).filter((x) => !seen.has(x.id)))
+    total.value = d.total ?? total.value
+    hasMore.value = !!d.has_more
+    page.value += 1
+  } catch (e) {
+    toast.error('更多收藏没加载出来，再点一次试试')
+  }
+  loadingMore.value = false
 }
 onMounted(load)
 </script>
@@ -139,6 +180,11 @@ onMounted(load)
   text-align: left;
 }
 .fav-item:hover { background: rgba(154, 106, 53, .04); }
+.fav-gone { cursor: default; opacity: .75; }
+.fav-type-gone { color: var(--text2); background: color-mix(in srgb, var(--text2) 12%, transparent); }
+.fav-more { display: block; margin: 18px auto 0; border: 1px solid var(--border); background: transparent;
+  color: var(--text1); border-radius: 999px; padding: 9px 26px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.fav-more:disabled { opacity: .55; cursor: default; }
 .fav-item:active { transform: scale(.99); }
 .fav-unfav {
   position: absolute;

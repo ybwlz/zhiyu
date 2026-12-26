@@ -446,6 +446,11 @@
             <span v-if="f.app_version">版本：{{ f.app_version }}</span>
           </p>
           <pre v-if="crashOpen[f.id]" class="fb-crash">{{ crashOpen[f.id] }}</pre>
+          <div class="fb-reply">
+            <textarea v-model="fbReply[f.id]" class="ap-input fb-reply-input" rows="2" maxlength="2000"
+                      placeholder="回复用户（用户在「我的反馈」里能看到，游客提交的看不到）"></textarea>
+            <button class="ap-btn sm" :disabled="opsBusy.has('fbr' + f.id)" @click="replyFeedback(f)">保存回复并标已处理</button>
+          </div>
           <div class="audit-ops">
             <button v-if="f.status === 'new'" class="ap-btn sm" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'read')">标已读</button>
             <button v-if="f.status !== 'done'" class="ap-btn sm" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'done')">标已处理</button>
@@ -1567,6 +1572,7 @@ const fbList = ref([])
 const fbTotal = ref(0)
 const fbPage = ref(1)
 const crashOpen = ref({})
+const fbReply = ref({})
 const fbCatLabel = c => ({ bug: '问题反馈', suggestion: '功能建议', account: '账号问题', other: '其他' }[c] || '其他')
 const fbStatusLabel = st => ({ new: '待处理', read: '已读', done: '已处理' }[st] || st)
 async function loadFeedback(page) {
@@ -1574,6 +1580,7 @@ async function loadFeedback(page) {
   const r = (await api.get('/admin/feedback', { params: { q: fbQuery.value, status: fbStatus.value, page: fbPage.value, size: 20 } })).data
   if (await clampPage(fbPage.value, r.items || [], r.total || 0, loadFeedback)) return
   fbList.value = r.items || []
+  fbReply.value = Object.fromEntries(fbList.value.map(f => [f.id, f.reply || '']))
   fbTotal.value = r.total || 0
 }
 async function setFeedbackStatus(f, status) {
@@ -1585,6 +1592,15 @@ async function setFeedbackStatus(f, status) {
       if (fbStatus.value && fbStatus.value !== status) loadFeedback(fbPage.value)
       else f.status = status
     } catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+  })
+}
+async function replyFeedback(f) {
+  await withOpsBusy('fbr' + f.id, async () => {
+    try {
+      await api.patch(`/admin/feedback/${f.id}`, { status: 'done', reply: fbReply.value[f.id] || '' })
+      f.status = 'done'; f.reply = fbReply.value[f.id] || ''
+      toast('回复已保存，用户能在「我的反馈」里看到')
+    } catch (e) { toast(e.response?.data?.error || '回复没保存上，可以重试', 'err') }
   })
 }
 async function loadCrashLog(f) {
@@ -2238,6 +2254,8 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .cp-detail-text p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .cp-price { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2); }
 .cp-price-sel { min-width: 0; padding: 5px 8px; }
+.fb-reply { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; flex-wrap: wrap; }
+.fb-reply-input { flex: 1; min-width: 240px; resize: vertical; }
 .fb-crash { margin: 10px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.6; color: var(--text2); background: color-mix(in srgb, var(--text2) 8%, transparent); border: 1px solid var(--border); border-radius: 10px; }
 .notice-full { white-space: normal; word-break: break-word; cursor: pointer; }
 .ap-table td.ellipsis[title] { cursor: pointer; }

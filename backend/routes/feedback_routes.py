@@ -6,13 +6,14 @@
   同一来源（账号或 IP）一小时最多 10 条，防刷。
 - GET /api/feedback/contact-info：官方联系邮箱（site_config 里配了
   contact_email 就用配置的，没配回落官网现用邮箱）。
+- GET /api/feedback/mine：登录用户看自己交的反馈（状态/管理员回复可见）。
 - GET /api/admin/feedback：管理员看反馈列表（可按状态筛）。
 - PATCH /api/admin/feedback/<id>：改处理状态（new/read/done）。
 """
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
-from auth import get_current_user, require_backend
+from auth import get_current_user, require_backend, require_login
 
 bp = Blueprint('feedback', __name__)
 
@@ -93,6 +94,44 @@ def submit_feedback():
         conn.close()
 
 
+@bp.route('/api/feedback/mine', methods=['GET'])
+@require_login
+def my_feedback(user=None):
+    """我的反馈（2026-12-26 遗留组）：只回本人提交的，状态与管理员
+    回复可见；游客提交的没有账号归属，不在这里出现。"""
+    try:
+        page = max(1, int(request.args.get('page') or 1))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        limit = min(50, max(1, int(request.args.get('limit') or 20)))
+    except (TypeError, ValueError):
+        limit = 20
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS c FROM user_feedback "
+                        "WHERE user_id=%s", (user['id'],))
+            total = cur.fetchone()['c']
+            cur.execute(
+                """SELECT id, category, content, status, reply,
+                          handled_at, created_at
+                   FROM user_feedback WHERE user_id=%s
+                   ORDER BY id DESC LIMIT %s OFFSET %s""",
+                (user['id'], limit, (page - 1) * limit))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    items = [{
+        'id': r['id'], 'category': r['category'], 'content': r['content'],
+        'status': r['status'], 'reply': r.get('reply') or '',
+        'handled_at': str(r['handled_at']) if r['handled_at'] else None,
+        'created_at': str(r['created_at']) if r['created_at'] else None,
+    } for r in rows]
+    return jsonify({'items': items, 'total': total, 'page': page,
+                    'limit': limit, 'has_more': page * limit < total})
+
+
 @bp.route('/api/admin/feedback', methods=['GET'])
 @require_backend
 def admin_feedback_list(user=None):
@@ -129,7 +168,7 @@ def admin_feedback_list(user=None):
                 f"""SELECT f.id, f.user_id, u.username, u.nickname,
                            f.category, f.content, f.contact, f.device_info,
                            f.app_version, f.crash_log IS NOT NULL AS has_crash_log,
-                           f.status, f.created_at
+                           f.status, f.reply, f.created_at
                     FROM user_feedback f
                     LEFT JOIN users u ON u.id = f.user_id
                     {where_sql}
@@ -143,7 +182,7 @@ def admin_feedback_list(user=None):
             'contact': r['contact'], 'device_info': r['device_info'],
             'app_version': r['app_version'],
             'has_crash_log': bool(r['has_crash_log']),
-            'status': r['status'],
+            'status': r['status'], 'reply': r.get('reply') or '',
             'created_at': str(r['created_at']) if r['created_at'] else None,
         } for r in rows]
         return jsonify({'items': items, 'total': total,
@@ -175,7 +214,8 @@ def admin_feedback_detail(fid, user=None):
             'device_info': r['device_info'],
             'app_version': r['app_version'],
             'crash_log': r['crash_log'] or '',
-            'status': r['status'], 'username': r['username'],
+            'status': r['status'], 'reply': r.get('reply') or '',
+            'username': r['username'],
             'nickname': r['nickname'],
             'created_at': str(r['created_at']) if r['created_at'] else None,
         })
@@ -197,10 +237,17 @@ def admin_feedback_update(fid, user=None):
             cur.execute("SELECT id FROM user_feedback WHERE id=%s", (fid,))
             if not cur.fetchone():
                 return jsonify({'error': '这条反馈不存在'}), 404
-            cur.execute(
-                "UPDATE user_feedback SET status=%s, handled_by=%s, "
-                "handled_at=NOW() WHERE id=%s",
-                (status, user['id'], fid))
+            if data.get('reply') is not None:
+                cur.execute(
+                    "UPDATE user_feedback SET status=%s, reply=%s, "
+                    "handled_by=%s, handled_at=NOW() WHERE id=%s",
+                    (status, _clip(data.get('reply'), 2000) or None,
+                     user['id'], fid))
+            else:
+                cur.execute(
+                    "UPDATE user_feedback SET status=%s, handled_by=%s, "
+                    "handled_at=NOW() WHERE id=%s",
+                    (status, user['id'], fid))
         conn.commit()
         return jsonify({'ok': True})
     finally:

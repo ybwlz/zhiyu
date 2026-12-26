@@ -228,71 +228,119 @@ def user_notes(uid):
         sign_doc_row(r)
     return jsonify(rows)
 
-@bp.route('/api/users/<int:uid>/favorites', methods=['GET'])
-def user_favorites(uid):
-    """TA 收藏的公开笔记（用户关闭收藏公开则他人不可见）"""
+def _fav_like_list(uid, table, public_col):
+    """收藏/点赞列表（2026-12-26 遗留组：分页 + 失效明说）。
+
+    - 不带 page/limit/size：旧形态原样返回数组（只含公开有效条目），
+      App 现调用（listFavorites/listLiked 期望 List）不破。
+    - 带分页参数：回 {items,total,page,limit,has_more}。本人看自己时
+      失效条目（笔记已删/进回收站/转私密且非本人所作）也列出来并带
+      unavailable=True + unavailable_reason=deleted|private，不给标题/
+      摘要冒充正常条目，id 保留可取消收藏/点赞；别人看只含公开有效，
+      total 也不含失效条目，不泄露。
+    """
     viewer = get_current_user()
+    is_self = bool(viewer and viewer['id'] == uid)
+    paged = any(k in request.args for k in ('page', 'limit', 'size'))
+    try:
+        page = max(1, int(request.args.get('page') or 1))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        limit = min(50, max(1, int(request.args.get('limit')
+                                   or request.args.get('size') or 20)))
+    except (TypeError, ValueError):
+        limit = 20
+    include_unavailable = paged and is_self
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT favorites_public FROM users WHERE id=%s", (uid,))
+            cur.execute(f"SELECT {public_col} AS pub FROM users WHERE id=%s",
+                        (uid,))
             row = cur.fetchone()
-            if row and not row['favorites_public'] and not (viewer and viewer['id'] == uid):
-                return jsonify([])
+            if row and not row['pub'] and not is_self:
+                return jsonify({'items': [], 'total': 0, 'page': page,
+                                'limit': limit, 'has_more': False}
+                               if paged else [])
             if not can_view_profile(cur, viewer['id'] if viewer else None, uid):
-                return jsonify([])
-            # TA 收藏（resources 切读：resources JOIN docs 过渡形态）
+                return jsonify({'items': [], 'total': 0, 'page': page,
+                                'limit': limit, 'has_more': False}
+                               if paged else [])
             if use_resources():
-                cur.execute(RES_DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id
-                LEFT JOIN users u ON r.user_id=u.id
-                JOIN note_favorites f ON f.doc_id=r.id
-                WHERE f.user_id=%s AND r.visibility='public' AND r.deleted_at IS NULL
-                ORDER BY f.created_at DESC""", (uid,))
+                select = RES_DOC_SELECT
+                from_sql = (f"FROM {table} a "
+                            "LEFT JOIN resources r ON r.id=a.doc_id "
+                            "LEFT JOIN docs d ON d.id=a.doc_id "
+                            "LEFT JOIN users u ON u.id=r.user_id")
+                alive = "r.id IS NOT NULL AND r.deleted_at IS NULL"
+                vis, author_col = "r.visibility", "r.user_id"
+                extra = (", a.doc_id AS _doc_id, r.deleted_at AS _deleted_at,"
+                         " r.visibility AS _vis, r.user_id AS _author_id")
             else:
-                cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
-                LEFT JOIN users u ON d.user_id=u.id
-                JOIN note_favorites f ON f.doc_id=d.id
-                WHERE f.user_id=%s AND d.visibility='public' AND d.trashed_at IS NULL
-                ORDER BY f.created_at DESC""", (uid,))
+                select = DOC_SELECT
+                from_sql = (f"FROM {table} a "
+                            "LEFT JOIN docs d ON d.id=a.doc_id "
+                            "LEFT JOIN users u ON u.id=d.user_id")
+                alive = "d.id IS NOT NULL AND d.trashed_at IS NULL"
+                vis, author_col = "d.visibility", "d.user_id"
+                extra = (", a.doc_id AS _doc_id, d.trashed_at AS _deleted_at,"
+                         " d.visibility AS _vis, d.user_id AS _author_id")
+            if include_unavailable:
+                where = "a.user_id=%s"
+            elif is_self and paged:
+                where = f"a.user_id=%s AND {alive} AND ({vis}='public' OR {author_col}=%s)"
+            else:
+                where = f"a.user_id=%s AND {alive} AND {vis}='public'"
+            args = [uid] + ([uid] if (is_self and paged
+                                      and not include_unavailable) else [])
+            cur.execute(f"SELECT COUNT(*) AS c {from_sql} WHERE {where}", args)
+            total = cur.fetchone()['c']
+            sql = (select + ", LEFT(d.content, 200) AS excerpt" + extra +
+                   f" {from_sql} WHERE {where} "
+                   "ORDER BY a.created_at DESC, a.id DESC")
+            if paged:
+                sql += " LIMIT %s OFFSET %s"
+                args = args + [limit, (page - 1) * limit]
+            cur.execute(sql, args)
             rows = cur.fetchall()
     finally:
         conn.close()
+    items = []
     for r in rows:
+        doc_id = r.pop('_doc_id')
+        deleted_at = r.pop('_deleted_at')
+        vis = r.pop('_vis')
+        author_id = r.pop('_author_id')
+        gone = r.get('id') is None or deleted_at is not None
+        private = (not gone and vis != 'public' and author_id != uid)
+        if gone or private:
+            items.append({
+                'id': doc_id, 'title': '', 'excerpt': '',
+                'unavailable': True,
+                'unavailable_reason': 'deleted' if gone else 'private',
+            })
+            continue
+        r['unavailable'] = False
         sign_doc_row(r)
-    return jsonify(rows)
+        items.append(r)
+    if not paged:
+        return jsonify(items)
+    return jsonify({'items': items, 'total': total, 'page': page,
+                    'limit': limit,
+                    'has_more': page * limit < total})
+
+
+@bp.route('/api/users/<int:uid>/favorites', methods=['GET'])
+def user_favorites(uid):
+    """TA 收藏的笔记（用户关闭收藏公开则他人不可见；分页见 _fav_like_list）"""
+    return _fav_like_list(uid, 'note_favorites', 'favorites_public')
+
 
 @bp.route('/api/users/<int:uid>/likes', methods=['GET'])
 def user_likes(uid):
-    """TA 点赞的公开笔记（用户关闭点赞公开则他人不可见）"""
-    viewer = get_current_user()
-    conn = get_conn()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT likes_public FROM users WHERE id=%s", (uid,))
-            row = cur.fetchone()
-            if row and not row['likes_public'] and not (viewer and viewer['id'] == uid):
-                return jsonify([])
-            if not can_view_profile(cur, viewer['id'] if viewer else None, uid):
-                return jsonify([])
-            # TA 点赞（resources 切读：resources JOIN docs 过渡形态）
-            if use_resources():
-                cur.execute(RES_DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id
-                LEFT JOIN users u ON r.user_id=u.id
-                JOIN note_likes l ON l.doc_id=r.id
-                WHERE l.user_id=%s AND r.visibility='public' AND r.deleted_at IS NULL
-                ORDER BY l.created_at DESC""", (uid,))
-            else:
-                cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt FROM docs d
-                LEFT JOIN users u ON d.user_id=u.id
-                JOIN note_likes l ON l.doc_id=d.id
-                WHERE l.user_id=%s AND d.visibility='public' AND d.trashed_at IS NULL
-                ORDER BY l.created_at DESC""", (uid,))
-            rows = cur.fetchall()
-    finally:
-        conn.close()
-    for r in rows:
-        sign_doc_row(r)
-    return jsonify(rows)
+    """TA 点赞的笔记（用户关闭点赞公开则他人不可见；分页见 _fav_like_list）"""
+    return _fav_like_list(uid, 'note_likes', 'likes_public')
+
 
 @bp.route('/api/user/profile', methods=['PUT'])
 @require_login

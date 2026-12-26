@@ -108,3 +108,48 @@ def stats_compare(user):
     except Exception as e:
         print('[ERROR]', e)
         return jsonify({'error': 'server_error'}), 500
+
+
+@bp.route('/api/reading/history/<int:doc_id>', methods=['DELETE'])
+@require_login
+def delete_reading_history_one(doc_id, user=None):
+    """删一条浏览历史（2026-12-26 遗留组）：删本人 read_logs 里这篇的
+    记录，带 ?date=YYYY-MM-DD 只删那一天（足迹时间线按天+篇展示）。
+    只删自己的，阅读进度（继续阅读）不动。"""
+    date = (request.args.get('date') or '').strip()
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if date:
+                import re as _re
+                if not _re.fullmatch(r'\d{4}-\d{2}-\d{2}', date):
+                    return jsonify({'error': '日期不对'}), 400
+                cur.execute(
+                    "DELETE FROM read_logs WHERE user_id=%s AND doc_id=%s "
+                    "AND DATE(CONVERT_TZ(created_at,'+00:00','+08:00'))=%s",
+                    (user['id'], doc_id, date))
+            else:
+                cur.execute(
+                    "DELETE FROM read_logs WHERE user_id=%s AND doc_id=%s",
+                    (user['id'], doc_id))
+            deleted = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'ok': True, 'deleted': deleted})
+
+
+@bp.route('/api/reading/history', methods=['DELETE'])
+@require_login
+def clear_reading_history(user=None):
+    """清空本人全部浏览历史（read_logs），别人的不动，阅读进度不动。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM read_logs WHERE user_id=%s",
+                        (user['id'],))
+            deleted = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'ok': True, 'deleted': deleted})
