@@ -113,11 +113,13 @@ const loadFailed = ref(false)
 // ── 阅读热力图（/api/user/heatmap，90 天逐日秒数；他人主页传 ?uid= 看 TA 的）──
 //    MeStats 的口径原样复用（分钟分档 lv0–4），这里按周排成 GitHub 式月历。
 const heatRaw = ref([])
+const heatError = ref(false)
 const loadHeat = async () => {
   try {
     const h = await api.get('/user/heatmap', { params: { uid: uid.value } })
     heatRaw.value = h.data?.data || []
-  } catch (e) { heatRaw.value = [] }
+    heatError.value = false
+  } catch (e) { heatError.value = true }
 }
 const heatDays = computed(() => {
   const map = {}
@@ -189,6 +191,7 @@ const scrollToTabs = () => {
 
 // ── 成就徽章（P2-27）：打开“我的”时惰性结算；newly 只含本次新达成的档位，弹一次轻提示
 const achievements = ref([])
+const achError = ref(false)
 const earnedTiers = ref(0)
 const totalTiers = ref(0)
 const expandedBadge = ref(null)
@@ -204,7 +207,8 @@ const loadAchievements = async () => {
     if (newly.length) {
       toast.success('获得新徽章：' + newly.map(n => n.name + '·' + n.label).join('、'))
     }
-  } catch (e) { /* 忽略：徽章墙不渲染，不编数据 */ }
+    achError.value = false
+  } catch (e) { achError.value = true }
 }
 
 // 我的枢纽计数：笔记（profile 已有 total_notes/public_notes）、文件夹数、连续复习天数
@@ -574,6 +578,11 @@ watch(() => route.params.key, () => {
       <div class="profile-wrap" :class="{ 'is-me': isMe }">
       <div class="profile-main-col">
       <!-- 成就徽章墙（P2-27）：仅自己主页；已获得亮色、未获得灰色；点开看档位与进度 -->
+      <div v-if="isMe && achError && !achievements.length" class="ach-card">
+        <div class="ach-head"><span class="ach-title"><AppIcon name="award" /> 成就</span></div>
+        <p class="ach-empty">成就没加载出来，你的徽章都在。
+          <button type="button" class="ach-expand" @click="loadAchievements">重新加载 ›</button></p>
+      </div>
       <div v-if="isMe && achievements.length" class="ach-card">
         <div class="ach-head">
           <span class="ach-title"><AppIcon name="award" /> 成就</span>
@@ -622,7 +631,11 @@ watch(() => route.params.key, () => {
           </span>
         </div>
         <p v-if="heatActiveDays > 0" class="heat-meta">近 90 天 · 有阅读 {{ heatActiveDays }} 天 · 共 {{ heatTotalMinutes }} 分钟</p>
-        <div v-if="heatActiveDays === 0" class="heat-empty">
+        <div v-if="heatError && heatActiveDays === 0" class="heat-empty">
+          阅读足迹没加载出来，你的记录还在
+          <button type="button" class="heat-go" @click="loadHeat">重新加载 ›</button>
+        </div>
+        <div v-else-if="heatActiveDays === 0" class="heat-empty">
           还没有阅读记录，读一篇笔记就开始留下足迹
           <button v-if="isMe" type="button" class="heat-go" @click="$router.push('/zhiyu/notes')">去广场看看 ›</button>
         </div>

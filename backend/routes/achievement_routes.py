@@ -12,6 +12,7 @@ from flask import Blueprint, jsonify, request
 
 from db import get_conn
 from auth import require_login
+from utils import author_levels, level_for_score
 from achievements import (LINKAGE, claim_reward, coin_state, list_rewards,
                           reading_footprint, settle_achievements, week_compare)
 
@@ -26,6 +27,9 @@ def list_achievements(user):
         try:
             items, newly = settle_achievements(conn, user['id'])
             balance, claimable = coin_state(conn, user['id'])
+            with conn.cursor() as cur:
+                level = author_levels(cur, [user['id']]).get(user['id']) \
+                    or level_for_score(0)
         finally:
             conn.close()
         total_tiers = sum(len(a['tiers']) for a in items)
@@ -33,10 +37,10 @@ def list_achievements(user):
         return jsonify({'achievements': items, 'newly': newly,
                         'earned_tiers': earned_tiers, 'total_tiers': total_tiers,
                         'coin_balance': balance, 'claimable_total': claimable,
-                        'linkage': LINKAGE})
+                        'level': level, 'linkage': LINKAGE})
     except Exception as e:
         print('[ERROR]', e)
-        return jsonify({'error': 'server_error'}), 500
+        return jsonify({'error': '服务器开小差了，稍后再试'}), 500
 
 
 @bp.route('/api/achievements/claim', methods=['POST'])
@@ -47,18 +51,18 @@ def claim_achievement(user):
     try:
         tier = int(data.get('tier'))
     except (TypeError, ValueError):
-        return jsonify({'ok': False, 'error': 'invalid_tier'}), 400
+        return jsonify({'ok': False, 'error': '这一档不对，刷新页面再试'}), 400
     conn = get_conn()
     try:
         result = claim_reward(conn, user['id'], key, tier)
     except ValueError:
-        return jsonify({'ok': False, 'error': 'invalid_achievement'}), 400
+        return jsonify({'ok': False, 'error': '这个成就不存在，刷新页面再试'}), 400
     except LookupError:
-        return jsonify({'ok': False, 'error': 'not_earned',
+        return jsonify({'ok': False, 'error': '这一档还没达成，先去攒进度吧',
                         'already_claimed': False}), 400
     except Exception as e:
         print('[ERROR]', e)
-        return jsonify({'error': 'server_error'}), 500
+        return jsonify({'error': '服务器开小差了，稍后再试'}), 500
     finally:
         conn.close()
     return jsonify(result)
@@ -76,7 +80,7 @@ def achievement_rewards(user):
         return jsonify(data)
     except Exception as e:
         print('[ERROR]', e)
-        return jsonify({'error': 'server_error'}), 500
+        return jsonify({'error': '服务器开小差了，稍后再试'}), 500
 
 
 @bp.route('/api/reading/footprint', methods=['GET'])
@@ -92,7 +96,7 @@ def footprint(user):
         return jsonify(data)
     except Exception as e:
         print('[ERROR]', e)
-        return jsonify({'error': 'server_error'}), 500
+        return jsonify({'error': '服务器开小差了，稍后再试'}), 500
 
 
 @bp.route('/api/stats/compare', methods=['GET'])
@@ -107,7 +111,7 @@ def stats_compare(user):
         return jsonify(data)
     except Exception as e:
         print('[ERROR]', e)
-        return jsonify({'error': 'server_error'}), 500
+        return jsonify({'error': '服务器开小差了，稍后再试'}), 500
 
 
 @bp.route('/api/reading/history/<int:doc_id>', methods=['DELETE'])

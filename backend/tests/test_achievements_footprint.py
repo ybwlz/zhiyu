@@ -175,6 +175,10 @@ class AchievementsFootprintTest(unittest.TestCase):
         self.assertEqual(data['linkage']['pet']['status'], 'reserved')
         self.assertEqual(data['linkage']['shop']['status'], 'reserved')
         self.assertIn('宠物', data['linkage']['pet']['note'])
+        # 等级称号随成就回包（网页成就页头部展示，与主页口径一致）
+        self.assertIn('level', data)
+        self.assertTrue(data['level']['title'])
+        self.assertGreaterEqual(data['level']['level'], 1)
         self.assertIn('商城', data['linkage']['shop']['note'])
 
     def test_newly_carries_reward_coins(self):
@@ -265,6 +269,37 @@ class AchievementsFootprintTest(unittest.TestCase):
         self.assertEqual(summary['finished_docs'], 1)
         self.assertEqual(summary['total_minutes'], 310)
         self.assertEqual(summary['active_days'], 2)
+
+    def test_claim_errors_are_human_readable(self):
+        # 2026-12-27 网页走查：领取失败不许把英文错误码直出给用户
+        r = self.client.post('/api/achievements/claim',
+                             json={'key': 'focus', 'tier': 3}, headers=self.h['e'])
+        self.assertEqual(r.status_code, 400)
+        err = r.get_json().get('error') or ''
+        self.assertNotIn(err, ('not_earned', 'invalid_achievement', 'invalid_tier'))
+        self.assertTrue(any('\u4e00' <= c <= '\u9fff' for c in err), err)
+        r = self.client.post('/api/achievements/claim',
+                             json={'key': 'nope', 'tier': 1}, headers=self.h['e'])
+        err = r.get_json().get('error') or ''
+        self.assertTrue(any('\u4e00' <= c <= '\u9fff' for c in err), err)
+
+    def test_footprint_timeline_carries_public_id_and_rewards_total(self):
+        # 足迹条目点进阅读要 public_id；流水要 total 才能明说截断
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE docs SET public_id='afpub0000001' WHERE id=%s",
+                            (self.seed['docs'][0],))
+            conn.commit()
+        finally:
+            conn.close()
+        r = self.client.get('/api/reading/footprint?days=182', headers=self.h['a'])
+        item = r.get_json()['timeline'][0]['items'][0]
+        self.assertEqual(item.get('public_id'), 'afpub0000001')
+        r3 = self.client.get('/api/achievements/rewards', headers=self.h['a'])
+        body = r3.get_json()
+        self.assertIn('total', body)
+        self.assertGreaterEqual(body['total'], len(body['rewards']))
 
     def test_footprint_days_clamp_and_empty(self):
         r = self.client.get('/api/reading/footprint?days=9999', headers=self.h['e'])

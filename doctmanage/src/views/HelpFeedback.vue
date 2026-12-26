@@ -15,6 +15,9 @@
       </div>
       <textarea v-model="content" class="hf-input" rows="5" maxlength="2000"
                 placeholder="把问题写清楚一点：你在哪个页面、点了什么、看到了什么"></textarea>
+      <div class="hf-count">{{ content.trim().length }} / 2000 字<template v-if="content.trim().length < 2"> · 至少写 2 个字才能提交</template></div>
+      <input v-model="contact" class="hf-contact" maxlength="128"
+             placeholder="联系方式（选填，方便我们回你；登录提交也能在下面看回复）" />
       <div class="hf-actions">
         <span class="hf-hint">{{ auth.isLogin ? '提交后能在下面「我的反馈」里看处理状态和回复' : '没登录也能提交；登录后提交才能在「我的反馈」里看回复' }}</span>
         <button class="hf-btn primary" type="button" :disabled="!canSubmit || submitting" @click="submit">
@@ -30,11 +33,15 @@
         <button class="hf-btn" type="button" @click="$router.push({ path: '/login', query: { redirect: '/zhiyu/help-feedback' } })">去登录</button>
       </div>
       <div v-else-if="mineLoading" class="hf-tip">加载中…</div>
-      <div v-else-if="mineError" class="hf-tip">
+      <div v-else-if="mineError && !mine.length" class="hf-tip">
         我的反馈没加载出来，你交过的反馈还在。
         <button class="hf-btn" type="button" @click="loadMine">重新加载</button>
       </div>
       <div v-else-if="!mine.length" class="hf-tip">还没有提交过反馈，上面写一条试试。</div>
+      <div v-if="mineRefreshError" class="hf-tip">
+        刷新失败，还是刚才的反馈。
+        <button class="hf-btn" type="button" @click="loadMine">再试一次</button>
+      </div>
       <div v-for="f in mine" :key="f.id" class="hf-item">
         <div class="hf-item-head">
           <span class="hf-cat">{{ catLabel(f.category) }}</span>
@@ -49,11 +56,24 @@
         {{ loadingMore ? '加载中…' : '查看更多' }}
       </button>
     </section>
+
+    <section class="hf-sec">
+      <h2>常见问题</h2>
+      <div v-for="(f, i) in faqs" :key="i" class="hf-faq">
+        <button type="button" class="hf-faq-q" @click="openFaq = openFaq === i ? -1 : i">
+          <span>{{ f[0] }}</span><span class="hf-faq-arrow">{{ openFaq === i ? '收起' : '展开' }}</span>
+        </button>
+        <p v-if="openFaq === i" class="hf-faq-a">{{ f[1] }}</p>
+      </div>
+      <p class="hf-mail">也可以直接写邮件到
+        <button type="button" class="hf-mail-btn" @click="copyEmail">{{ contactEmail }}</button>
+        <span class="hf-hint">（点一下复制）</span></p>
+    </section>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -65,14 +85,31 @@ const cats = [
   { key: 'account', label: '账号问题' },
   { key: 'other', label: '其他' },
 ]
+const DRAFT_KEY = 'zy_feedback_draft'
 const category = ref('bug')
-const content = ref('')
+const content = ref(localStorage.getItem(DRAFT_KEY) || '')
+const contact = ref('')
+const contactEmail = ref('505340458@qq.com')
+const openFaq = ref(-1)
+const faqs = [
+  ['笔记写了一半退出，会丢吗？', '不会。新建笔记先进草稿箱，边写边自动保存；改已经发布的笔记改的是副本，点「更新发布」才替换线上那版，不想改了可以丢弃草稿，线上不受影响。'],
+  ['合集是什么，怎么把一整套文章发出去？', '同一主题的一批文章攒成一本合集，在广场只占一个入口，点开是目录逐篇读。发整套可以一次多选文件整套上传，或者在「我的合集」里手动挑篇编排。'],
+  ['导出笔记失败怎么办？', '先到任务中心看失败原因，点重试就行，不用重新选格式。还不行就从本页提交反馈告诉我们。'],
+  ['知屿币怎么赚、能买什么？', '签到、专注、发布笔记、笔记被收藏、达成成就都能赚。在商城里能换 AI 额度、笔记置顶、头像框、主题皮肤和存储扩容。'],
+  ['登录老是掉线，或者换了设备？', '登录会自己续期，正常用不会掉。笔记存在账号里，换设备登录同一个账号就能看到，草稿箱里的草稿也会跟着账号走。'],
+  ['闪卡是怎么来的，要背什么？', '闪卡只收你自己指定要记的：可以手动建、让 AI 先挑候选你确认了再入库，做错的题也能转成闪卡。没确认的不会进复习队列。'],
+]
+watch(content, (v) => {
+  if (v) localStorage.setItem(DRAFT_KEY, v)
+  else localStorage.removeItem(DRAFT_KEY)
+})
 const submitting = ref(false)
 const canSubmit = computed(() => content.value.trim().length >= 2)
 
 const mine = ref([])
 const mineLoading = ref(false)
 const mineError = ref(false)
+const mineRefreshError = ref(false)
 const page = ref(1)
 const hasMore = ref(false)
 const loadingMore = ref(false)
@@ -87,8 +124,9 @@ async function submit() {
   if (!canSubmit.value || submitting.value) return
   submitting.value = true
   try {
-    await api.post('/feedback', { category: category.value, content: content.value.trim() })
+    await api.post('/feedback', { category: category.value, content: content.value.trim(), contact: contact.value.trim() })
     content.value = ''
+    localStorage.removeItem(DRAFT_KEY)
     toast.success('反馈已提交，谢谢你')
     if (auth.isLogin) loadMine()
   } catch (e) {
@@ -98,17 +136,28 @@ async function submit() {
 }
 
 async function loadMine() {
-  mineLoading.value = true
+  const keepOld = mine.value.length > 0
+  if (!keepOld) mineLoading.value = true
   mineError.value = false
+  mineRefreshError.value = false
   try {
     const r = await api.get('/feedback/mine', { params: { page: 1, limit: 20 } })
     mine.value = r.data?.items || []
     hasMore.value = !!r.data?.has_more
     page.value = 1
   } catch (e) {
-    mineError.value = true
+    if (keepOld) mineRefreshError.value = true
+    else mineError.value = true
   }
   mineLoading.value = false
+}
+async function copyEmail() {
+  try {
+    await navigator.clipboard.writeText(contactEmail.value)
+    toast.success('邮箱已复制')
+  } catch (e) {
+    toast.error('没复制上，邮箱是 ' + contactEmail.value)
+  }
 }
 async function loadMore() {
   if (loadingMore.value || !hasMore.value) return
@@ -124,7 +173,13 @@ async function loadMore() {
   }
   loadingMore.value = false
 }
-onMounted(() => { if (auth.isLogin) loadMine() })
+onMounted(async () => {
+  if (auth.isLogin) loadMine()
+  try {
+    const r = await api.get('/feedback/contact-info')
+    if (r.data?.contact_email) contactEmail.value = r.data.contact_email
+  } catch (e) { /* 拿不到就用默认邮箱，不编 */ }
+})
 </script>
 
 <style scoped>
@@ -161,5 +216,17 @@ onMounted(() => { if (auth.isLogin) loadMine() })
 .hf-reply { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; color: var(--text1);
   background: color-mix(in srgb, var(--brand-1) 8%, transparent); font-size: var(--fs-md); line-height: 1.65; white-space: pre-wrap; }
 .hf-noreply { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--text2); }
+.hf-count { font-size: var(--fs-xs); color: var(--text2); margin-top: 6px; text-align: right; }
+.hf-contact { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 999px;
+  background: transparent; color: var(--text1); padding: 10px 16px; font-size: var(--fs-sm);
+  font-family: inherit; margin-top: var(--sp-3); min-height: 44px; }
+.hf-faq { border-bottom: 1px solid var(--border); }
+.hf-faq-q { width: 100%; display: flex; align-items: center; gap: 10px; border: none; background: transparent;
+  color: var(--text1); font: inherit; font-size: var(--fs-base); text-align: left; padding: 13px 4px; cursor: pointer; min-height: 44px; }
+.hf-faq-q span:first-child { flex: 1; }
+.hf-faq-arrow { font-size: var(--fs-xs); color: var(--text2); }
+.hf-faq-a { margin: 0 4px 14px; color: var(--text2); font-size: var(--fs-md); line-height: 1.7; }
+.hf-mail { margin-top: var(--sp-4); color: var(--text2); font-size: var(--fs-md); }
+.hf-mail-btn { border: none; background: transparent; color: var(--brand-1); font: inherit; cursor: pointer; padding: 4px 2px; }
 @media (max-width: 900px) { .hf-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } }
 </style>

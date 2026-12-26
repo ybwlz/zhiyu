@@ -334,7 +334,11 @@ def claim_reward(conn, uid, key, tier):
 def list_rewards(conn, uid, limit=100):
     """本人奖励流水（先结算补 pending，pending/claimed 都列，最新在前）。"""
     settle_achievements(conn, uid)
+    names = {a['key']: a['name'] for a in ACHIEVEMENTS}
     with conn.cursor() as cur:
+        cur.execute("SELECT COUNT(*) AS c FROM achievement_rewards "
+                    "WHERE user_id=%s", (uid,))
+        total = int(cur.fetchone()['c'] or 0)
         cur.execute("""SELECT id, achievement_key, tier, coins, status,
                               CAST(created_at AS CHAR) AS created_at,
                               CAST(claimed_at AS CHAR) AS claimed_at
@@ -343,11 +347,13 @@ def list_rewards(conn, uid, limit=100):
         rows = cur.fetchall()
     rewards = [{'id': r['id'], 'key': r['achievement_key'],
                 'achievement_key': r['achievement_key'], 'tier': r['tier'],
+                'name': names.get(r['achievement_key'], '成就'),
+                'label': TIER_LABELS.get(r['tier'], ''),
                 'coins': int(r['coins']), 'status': r['status'],
                 'created_at': r['created_at'], 'claimed_at': r['claimed_at']}
                for r in rows]
     balance, claimable = coin_state(conn, uid)
-    return {'rewards': rewards, 'coin_balance': balance,
+    return {'rewards': rewards, 'total': total, 'coin_balance': balance,
             'claimable_total': claimable}
 
 
@@ -405,14 +411,16 @@ def reading_footprint(conn, uid, days=182):
                                COALESCE(SUM(rl.seconds), 0) AS secs,
                                CAST(MAX(CONVERT_TZ(rl.created_at,'+00:00','+08:00')) AS CHAR) AS last_read_at,
                                COALESCE(rp.pct, 0) AS pct,
-                               COALESCE(rp.finished, 0) AS finished
+                               COALESCE(rp.finished, 0) AS finished,
+                               pd.public_id AS public_id
                         FROM read_logs rl
                         {title_join}
+                        LEFT JOIN docs pd ON pd.id = rl.doc_id
                         LEFT JOIN reading_progress rp
                           ON rp.user_id = rl.user_id AND rp.doc_id = rl.doc_id
                         WHERE rl.user_id=%s AND rl.seconds > 0
                           AND DATE(CONVERT_TZ(rl.created_at,'+00:00','+08:00')) BETWEEN %s AND %s
-                        GROUP BY d, rl.doc_id, t.title, rp.pct, rp.finished
+                        GROUP BY d, rl.doc_id, t.title, rp.pct, rp.finished, pd.public_id
                         ORDER BY d DESC, last_read_at DESC""",
                     (uid, str(tl_start), str(today)))
         timeline = []
@@ -426,6 +434,7 @@ def reading_footprint(conn, uid, days=182):
                 'doc_id': r['doc_id'], 'title': r['title'],
                 'pct': int(r['pct'] or 0), 'finished': bool(r['finished']),
                 'seconds': int(r['secs'] or 0),
+                'public_id': r.get('public_id'),
                 'last_read_at': r['last_read_at']})
         # series：读过（有进度或阅读记录）的合集
         cur.execute("""SELECT s.id AS series_id, s.title AS title,
