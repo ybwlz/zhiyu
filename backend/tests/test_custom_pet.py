@@ -266,7 +266,9 @@ class CustomPetTest(unittest.TestCase):
         other = {'id': self.users['other']['id'], 'role': 'user'}
         r = mcp_tools.call_tool(other, ['pets:read'], 'get_custom_pet',
                                 {'id': manifest['id']})
-        self.assertEqual(r, {'error': 'not_found'})
+        # MCP 报错已统一带人话 message（第九刀核真：过期断言，非真 bug）
+        self.assertEqual(r.get('error'), 'not_found', r)
+        self.assertIn('list_custom_pets', r.get('message') or '')
         # token 默认不开 pets:submit、pets:read 随只读开
         conn = get_conn()
         try:

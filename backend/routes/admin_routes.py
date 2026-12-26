@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """管理后台接口（/api/admin/*）：仪表盘、用户、笔记、审核、评论、知屿币、兑换码、通知、管理员、AI 日志。
 权限：require_perm(权限点)，admin 全权限，moderator 按勾选的 admin_perms。"""
+import json
+
 from flask import Blueprint, request, jsonify
 from datetime import datetime, timedelta
 
@@ -137,6 +139,7 @@ def admin_stats(user):
 def admin_users(user):
     q = (request.args.get('q') or '').strip()
     role = (request.args.get('role') or '').strip()
+    banned = (request.args.get('banned') or '').strip()
     page = max(1, int(request.args.get('page') or 1))
     size = min(50, max(10, int(request.args.get('size') or 20)))
     conn = get_conn()
@@ -151,6 +154,9 @@ def admin_users(user):
             if role:
                 where.append("u.role=%s")
                 args.append(role)
+            if banned in ('0', '1'):
+                where.append("u.banned=%s")
+                args.append(int(banned))
             wsql = ('WHERE ' + ' AND '.join(where)) if where else ''
             cur.execute(f"SELECT COUNT(*) c FROM users u {wsql}", args)
             total = cur.fetchone()['c']
@@ -336,32 +342,37 @@ def admin_delete_doc(user, did):
 @bp.route('/api/admin/audits', methods=['GET'])
 @require_perm('audit')
 def admin_audits(user):
+    q = (request.args.get('q') or '').strip()
     page = max(1, int(request.args.get('page') or 1))
     size = min(50, max(10, int(request.args.get('size') or 20)))
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # q 按标题/作者真过滤（待审一多，找某一篇不能靠翻页）
+            qsql_r = " AND (r.title LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)" if q else ""
+            qsql_d = " AND (d.title LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)" if q else ""
+            qargs = [f'%{q}%'] * 3 if q else []
             # 审核队列总数（resources 切读：audit_status 在 resources）
             if use_resources():
-                cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND audit_status='pending'")
+                cur.execute(f"SELECT COUNT(*) c FROM resources r LEFT JOIN users u ON u.id=r.user_id WHERE r.deleted_at IS NULL AND r.audit_status='pending'{qsql_r}", qargs)
             else:
-                cur.execute("SELECT COUNT(*) c FROM docs WHERE audit_status='pending' AND trashed_at IS NULL")
+                cur.execute(f"SELECT COUNT(*) c FROM docs d LEFT JOIN users u ON u.id=d.user_id WHERE d.audit_status='pending' AND d.trashed_at IS NULL{qsql_d}", qargs)
             total = cur.fetchone()['c']
             # 审核队列列表（resources 切读：resources JOIN docs 过渡形态；content/type 仍取 docs）
             if use_resources():
-                cur.execute("""SELECT r.id, r.title, r.visibility, d.type, d.content,
+                cur.execute(f"""SELECT r.id, r.title, r.visibility, d.type, d.content,
                     CAST(r.updated_at AS CHAR) updated_at, r.user_id,
                     u.username, u.nickname, u.role
                 FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON u.id=r.user_id
-                WHERE r.audit_status='pending' AND r.deleted_at IS NULL
-                ORDER BY r.id DESC LIMIT %s OFFSET %s""", (size, (page - 1) * size))
+                WHERE r.audit_status='pending' AND r.deleted_at IS NULL{qsql_r}
+                ORDER BY r.id DESC LIMIT %s OFFSET %s""", qargs + [size, (page - 1) * size])
             else:
-                cur.execute("""SELECT d.id, d.title, d.visibility, d.type, d.content,
+                cur.execute(f"""SELECT d.id, d.title, d.visibility, d.type, d.content,
                     CAST(d.updated_at AS CHAR) updated_at, d.user_id,
                     u.username, u.nickname, u.role
                 FROM docs d LEFT JOIN users u ON u.id=d.user_id
-                WHERE d.audit_status='pending' AND d.trashed_at IS NULL
-                ORDER BY d.id DESC LIMIT %s OFFSET %s""", (size, (page - 1) * size))
+                WHERE d.audit_status='pending' AND d.trashed_at IS NULL{qsql_d}
+                ORDER BY d.id DESC LIMIT %s OFFSET %s""", qargs + [size, (page - 1) * size])
             items = []
             for r in cur.fetchall():
                 item = dict(r)
@@ -426,9 +437,10 @@ def admin_comments(user):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            where = "c.content LIKE %s" if q else "1=1"
-            args = [f'%{q}%'] if q else []
-            cur.execute(f"SELECT COUNT(*) c FROM note_comments c {('WHERE ' + where) if q else ''}", args)
+            # q 搜评论内容，也搜评论者（找某个人发的评论不用先猜内容）
+            where = "(c.content LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)" if q else "1=1"
+            args = [f'%{q}%'] * 3 if q else []
+            cur.execute(f"SELECT COUNT(*) c FROM note_comments c LEFT JOIN users u ON u.id=c.user_id {('WHERE ' + where) if q else ''}", args)
             total = cur.fetchone()['c']
             # 管理后台评论列表附带的笔记标题（resources 切读：标题在 resources）
             if use_resources():
@@ -523,17 +535,21 @@ def admin_grant_coins(user):
 @bp.route('/api/admin/coins/logs', methods=['GET'])
 @require_perm('coins')
 def admin_coins_logs(user):
+    q = (request.args.get('q') or '').strip()
     page = max(1, int(request.args.get('page') or 1))
     size = min(50, max(10, int(request.args.get('size') or 20)))
+    where = " AND (u.username LIKE %s OR u.nickname LIKE %s)" if q else ""
+    args = [f'%{q}%'] * 2 if q else []
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT COUNT(*) c FROM point_logs WHERE reason='admin_grant'""")
+            cur.execute(f"""SELECT COUNT(*) c FROM point_logs p LEFT JOIN users u ON u.id=p.user_id
+                WHERE p.reason='admin_grant'{where}""", args)
             total = cur.fetchone()['c']
-            cur.execute("""SELECT p.id, p.user_id, p.delta, p.reason, CAST(p.created_at AS CHAR) created_at, u.username, u.nickname
+            cur.execute(f"""SELECT p.id, p.user_id, p.delta, p.reason, CAST(p.created_at AS CHAR) created_at, u.username, u.nickname
                 FROM point_logs p LEFT JOIN users u ON u.id=p.user_id
-                WHERE p.reason='admin_grant' ORDER BY p.id DESC LIMIT %s OFFSET %s""",
-                        (size, (page - 1) * size))
+                WHERE p.reason='admin_grant'{where} ORDER BY p.id DESC LIMIT %s OFFSET %s""",
+                        args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:
@@ -584,17 +600,30 @@ def admin_gen_codes(user):
 @bp.route('/api/admin/codes', methods=['GET'])
 @require_perm('codes')
 def admin_codes(user):
+    q = (request.args.get('q') or '').strip()
+    status = (request.args.get('status') or '').strip()
     page = max(1, int(request.args.get('page') or 1))
     size = min(50, max(10, int(request.args.get('size') or 20)))
+    where, args = [], []
+    if q:
+        where.append("(rc.code LIKE %s OR u.username LIKE %s)")
+        args += [f'%{q}%'] * 2
+    if status == 'used':
+        where.append("rc.used_by IS NOT NULL")
+    elif status == 'unused':
+        where.append("rc.used_by IS NULL AND (rc.expires_at IS NULL OR rc.expires_at > NOW())")
+    elif status == 'expired':
+        where.append("rc.used_by IS NULL AND rc.expires_at IS NOT NULL AND rc.expires_at <= NOW()")
+    wsql = ('WHERE ' + ' AND '.join(where)) if where else ''
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) c FROM redeem_codes")
+            cur.execute(f"SELECT COUNT(*) c FROM redeem_codes rc LEFT JOIN users u ON u.id=rc.used_by {wsql}", args)
             total = cur.fetchone()['c']
-            cur.execute("""SELECT rc.id, rc.code, rc.amount, rc.used_by, rc.used_at, rc.expires_at,
+            cur.execute(f"""SELECT rc.id, rc.code, rc.amount, rc.used_by, rc.used_at, rc.expires_at,
                     CAST(rc.created_at AS CHAR) created_at, u.username AS used_username
-                FROM redeem_codes rc LEFT JOIN users u ON u.id=rc.used_by
-                ORDER BY rc.id DESC LIMIT %s OFFSET %s""", (size, (page - 1) * size))
+                FROM redeem_codes rc LEFT JOIN users u ON u.id=rc.used_by {wsql}
+                ORDER BY rc.id DESC LIMIT %s OFFSET %s""", args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:
@@ -683,18 +712,22 @@ def admin_digests(user):
 @require_perm('notices')
 def admin_notice_history(user):
     """已发送通知的历史记录（从 notifications 聚合，含完整标题/内容/人数）"""
+    q = (request.args.get('q') or '').strip()
     page = max(1, int(request.args.get('page') or 1))
     size = min(50, max(10, int(request.args.get('size') or 20)))
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             # 手动通知（admin_notice）：同一批（相同 extra + 同一天）聚合为一条
-            cur.execute("SELECT COUNT(DISTINCT CONCAT(extra, '-', DATE(created_at))) c FROM notifications WHERE type='admin_notice'")
+            # q 按标题/内容过滤：extra 是 JSON 文本，直接 LIKE 够用且真过滤
+            qsql = " AND extra LIKE %s" if q else ""
+            qargs = [f'%{q}%'] if q else []
+            cur.execute(f"SELECT COUNT(DISTINCT CONCAT(extra, '-', DATE(created_at))) c FROM notifications WHERE type='admin_notice'{qsql}", qargs)
             total = cur.fetchone()['c']
-            cur.execute("""SELECT MAX(id) id, extra, COUNT(*) c, MAX(created_at) mt
-                FROM notifications WHERE type='admin_notice'
+            cur.execute(f"""SELECT MAX(id) id, extra, COUNT(*) c, MAX(created_at) mt
+                FROM notifications WHERE type='admin_notice'{qsql}
                 GROUP BY extra, DATE(created_at) ORDER BY mt DESC LIMIT %s OFFSET %s""",
-                        (size, (page - 1) * size))
+                        qargs + [size, (page - 1) * size])
             items = []
             for r in cur.fetchall():
                 try:
@@ -704,8 +737,9 @@ def admin_notice_history(user):
                 except Exception:
                     title = '系统通知'
                     content = (r['extra'] or '')[:120]
+                # 内容给全文：前端点开叫「看全文」，截 120 字是假全文
                 items.append({
-                    'id': r['id'], 'title': title, 'content': content[:120],
+                    'id': r['id'], 'title': title, 'content': content,
                     'sent_count': int(r['c']), 'created_at': str(r['mt']),
                 })
         return jsonify({'total': total, 'page': page, 'items': items})
@@ -824,7 +858,7 @@ def admin_site_config(user):
 @bp.route('/api/admin/ai-logs', methods=['GET'])
 @require_perm('notes')
 def admin_ai_logs(user):
-    """AI 使用日志；q 按用户（用户名/昵称）/页面真过滤，页面可搜中文名（编辑器/阅读/广场）"""
+    """AI 使用日志；q 按用户/页面/问题真过滤，带问答与耗时供复盘（原只回 id/用户/页面/时间，看不出问了什么）"""
     q = (request.args.get('q') or '').strip()
     page = max(1, int(request.args.get('page') or 1))
     size = min(50, max(10, int(request.args.get('size') or 20)))
@@ -833,8 +867,8 @@ def admin_ai_logs(user):
         label_pages = [k for k, v in {'editor': '编辑器', 'note-reader': '笔记阅读',
                        'docs-reader': '阅览室阅读', 'notes-square': '笔记广场',
                        'other': '其他页面'}.items() if q in v]
-        conds = ["u.username LIKE %s", "u.nickname LIKE %s", "l.page LIKE %s"]
-        args = [f'%{q}%'] * 3
+        conds = ["u.username LIKE %s", "u.nickname LIKE %s", "l.page LIKE %s", "l.question LIKE %s"]
+        args = [f'%{q}%'] * 4
         if label_pages:
             conds.append("l.page IN (" + ','.join(['%s'] * len(label_pages)) + ")")
             args += label_pages
@@ -844,7 +878,8 @@ def admin_ai_logs(user):
         with conn.cursor() as cur:
             cur.execute(f"SELECT COUNT(*) c FROM ai_chat_logs l LEFT JOIN users u ON u.id=l.user_id {where}", args)
             total = cur.fetchone()['c']
-            cur.execute(f"""SELECT l.id, l.user_id, l.page, CAST(l.created_at AS CHAR) created_at, u.username, u.nickname
+            cur.execute(f"""SELECT l.id, l.user_id, l.page, CAST(l.created_at AS CHAR) created_at, u.username, u.nickname,
+                    l.question, l.answer, l.err, l.elapsed_ms, l.tool_names, l.changed
                 FROM ai_chat_logs l LEFT JOIN users u ON u.id=l.user_id {where}
                 ORDER BY l.id DESC LIMIT %s OFFSET %s""", args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
@@ -858,12 +893,17 @@ def admin_ai_logs(user):
 def admin_series(user):
     """全站合集列表（含一篇公开章节都没有的）；q 按标题/作者真过滤。"""
     q = (request.args.get('q') or '').strip()
+    hidden = (request.args.get('hidden') or '').strip()
     page = max(1, int(request.args.get('page') or 1))
     size = min(50, max(10, int(request.args.get('size') or 20)))
-    where, args = '', []
+    conds, args = [], []
     if q:
-        where = "WHERE (s.title LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)"
+        conds.append("(s.title LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)")
         args = [f'%{q}%'] * 3
+    if hidden in ('0', '1'):
+        conds.append("COALESCE(s.hidden,0)=%s")
+        args.append(int(hidden))
+    where = ('WHERE ' + ' AND '.join(conds)) if conds else ''
     if use_resources():
         pub = ("(SELECT COUNT(*) FROM note_series_items si JOIN resources r ON r.id=si.doc_id "
                "WHERE si.series_id=s.id AND r.visibility='public' AND r.deleted_at IS NULL)")
@@ -970,6 +1010,40 @@ def admin_mall_orders(user):
                 FROM mall_orders o
                 LEFT JOIN users u ON u.id=o.user_id LEFT JOIN mall_goods g ON g.id=o.goods_id
                 {where} ORDER BY o.id DESC LIMIT %s OFFSET %s""", args + [size, (page - 1) * size])
+            items = [dict(r) for r in cur.fetchall()]
+        return jsonify({'total': total, 'page': page, 'items': items})
+    finally:
+        conn.close()
+
+
+# ─────────────────── 操作日志（审计留痕查看） ───────────────────
+@bp.route('/api/admin/logs', methods=['GET'])
+@require_perm('admins')
+def admin_logs(user):
+    """管理员操作记录：封禁/删笔记/发币/改权限等都记在 admin_logs，
+    以前只写不读、出事无处查。q 按操作人/详情/对象过滤，action 按动作过滤。"""
+    q = (request.args.get('q') or '').strip()
+    action = (request.args.get('action') or '').strip()
+    page = max(1, int(request.args.get('page') or 1))
+    size = min(50, max(10, int(request.args.get('size') or 20)))
+    conds, args = [], []
+    if q:
+        conds.append("(u.username LIKE %s OR u.nickname LIKE %s OR l.detail LIKE %s OR l.target_id LIKE %s)")
+        args += [f'%{q}%'] * 4
+    if action:
+        conds.append("l.action=%s")
+        args.append(action)
+    wsql = ('WHERE ' + ' AND '.join(conds)) if conds else ''
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT COUNT(*) c FROM admin_logs l LEFT JOIN users u ON u.id=l.admin_id {wsql}", args)
+            total = cur.fetchone()['c']
+            cur.execute(f"""SELECT l.id, l.admin_id, l.action, l.target_type, l.target_id, l.detail,
+                    CAST(l.created_at AS CHAR) created_at,
+                    u.username AS admin_username, u.nickname AS admin_nickname
+                FROM admin_logs l LEFT JOIN users u ON u.id=l.admin_id {wsql}
+                ORDER BY l.id DESC LIMIT %s OFFSET %s""", args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:

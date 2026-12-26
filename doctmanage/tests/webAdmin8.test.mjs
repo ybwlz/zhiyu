@@ -31,7 +31,7 @@ t('商城订单隔离：商品/订单各自失败明说可重试，互不连带�
   assert(ap.includes('goodsError') && ap.includes('ordersError'), '商品/订单无独立失败态')
   assert(!/async function loadMall\(\) \{\s*const r =/.test(ap), 'loadMall 仍串行连带')
   assert(ap.includes('商品加载失败') && ap.includes('订单加载失败'), '失败未分开明说')
-  assert(/!goodsError && !goodsList\.length/.test(ap), '商品失败仍装空')
+  assert(/!goodsError && !filteredGoods\.length/.test(ap), '商品失败仍装空') // 第九刀商品加搜索后空态看 filteredGoods，失败守卫不变
   assert(/!ordersError && !orderList\.length/.test(ap), '订单失败仍装空')
 })
 t('商城上下架确认防连点且只刷商品不冲订单，订单详情可展开看', () => {

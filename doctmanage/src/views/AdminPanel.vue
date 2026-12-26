@@ -34,6 +34,8 @@
           <div class="stat-card warn" :class="{ 'no-link': !canSee('audits') }" @click="canSee('audits') && (mod = 'audits')"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></div>
           <div class="stat-card warn" @click="mod = 'feedback'"><div class="sc-icon"><AppIcon name="chat" /></div><b>{{ stats.feedback_pending ?? '-' }}</b><span>待处理反馈</span></div>
           <div class="stat-card warn" :class="{ 'no-link': !canSee('custompets') }" @click="canSee('custompets') && (mod = 'custompets')"><div class="sc-icon"><AppIcon name="heart" /></div><b>{{ stats.custom_pet_pending ?? '-' }}</b><span>待审自定义宠物</span></div>
+          <div class="stat-card"><div class="sc-icon"><AppIcon name="lock" /></div><b>{{ stats.docs_private ?? '-' }}</b><span>私密笔记</span></div>
+          <div class="stat-card warn" :class="{ 'no-link': !canSee('users') }" @click="canSee('users') && jumpToBanned()"><div class="sc-icon"><AppIcon name="ban" /></div><b>{{ stats.banned_users ?? '-' }}</b><span>已封禁用户</span></div>
         </div>
         <!-- 近 7 天只留一张图：增长（用户/笔记/AI）与互动（评论/点赞/收藏）切换看。
              原来两张近 7 天图各占一排、再加一张数据分布饼图——饼图与上方统计卡
@@ -88,6 +90,17 @@
       <section v-else-if="mod === 'users'">
         <div class="toolbar">
           <span class="ap-search"><input v-model="uQuery" class="ap-input" placeholder="搜索用户名/昵称/邮箱" @keyup.enter="loadUsers(1)" /><button v-if="uQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('users')">✕</button></span>
+          <div class="filter-seg">
+            <button :class="{ on: uRole === '' }" @click="uRole = ''; loadUsers(1)">全部角色</button>
+            <button :class="{ on: uRole === 'admin' }" @click="uRole = 'admin'; loadUsers(1)">站长</button>
+            <button :class="{ on: uRole === 'moderator' }" @click="uRole = 'moderator'; loadUsers(1)">管理员</button>
+            <button :class="{ on: uRole === 'user' }" @click="uRole = 'user'; loadUsers(1)">用户</button>
+          </div>
+          <div class="filter-seg">
+            <button :class="{ on: uBanned === '' }" @click="uBanned = ''; loadUsers(1)">全部状态</button>
+            <button :class="{ on: uBanned === '0' }" @click="uBanned = '0'; loadUsers(1)">正常</button>
+            <button :class="{ on: uBanned === '1' }" @click="uBanned = '1'; loadUsers(1)">已封禁</button>
+          </div>
           <button class="ap-btn" @click="loadUsers(1)">搜索</button>
         </div>
         <div class="batch-bar" v-if="selUsers.count.value">
@@ -180,6 +193,10 @@
 
       <!-- ── 审核队列 ── -->
       <section v-else-if="mod === 'audits'">
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="aQuery" class="ap-input" placeholder="搜索标题/作者" @keyup.enter="loadAudits(1)" /><button v-if="aQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('audits')">✕</button></span>
+          <button class="ap-btn" @click="loadAudits(1)">搜索</button>
+        </div>
         <div class="batch-bar" v-if="selAudits.count.value">
           <button class="ap-btn sm ghost" @click="selAudits.toggleAll(auditList)">{{ auditList.length > 0 && auditList.every(a => selAudits.has(a.id)) ? '取消全选' : '全选本页' }}</button>
           <span class="batch-count">已选 {{ selAudits.count.value }} 项</span>
@@ -187,7 +204,7 @@
           <button class="ap-btn sm danger" :disabled="batchBusy || !selAudits.count.value" @click="batchRejectAudits">批量拒绝</button>
           <button class="ap-btn sm ghost" v-if="selAudits.count.value" @click="selAudits.clear()">清除选择</button>
         </div>
-        <div v-if="!loading && !loadError && !auditList.length" class="empty-tip"><AppIcon name="check" /> 暂无待审笔记</div>
+        <div v-if="!loading && !loadError && !auditList.length" class="empty-tip"><AppIcon name="check" /> {{ aQuery ? '没有符合条件的待审笔记，换个关键词试试。' : '暂无待审笔记' }}</div>
         <div v-for="a in auditList" :key="a.id" class="audit-card">
           <div class="audit-head">
             <input type="checkbox" class="card-check" :checked="selAudits.has(a.id)" @change="selAudits.toggle(a.id, $event.target.checked)" aria-label="选择该笔记" />
@@ -229,7 +246,7 @@
       <!-- ── 评论管理 ── -->
       <section v-else-if="mod === 'comments'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="cQuery" class="ap-input" placeholder="搜索评论内容" @keyup.enter="loadComments(1)" /><button v-if="cQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('comments')">✕</button></span>
+          <span class="ap-search"><input v-model="cQuery" class="ap-input" placeholder="搜索评论内容/评论者" @keyup.enter="loadComments(1)" /><button v-if="cQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('comments')">✕</button></span>
           <button class="ap-btn" @click="loadComments(1)">搜索</button>
         </div>
         <div class="batch-bar" v-if="selComments.count.value">
@@ -285,10 +302,14 @@
           <p v-if="coinSel" class="ap-picked">已选：{{ coinSel.name }}（改搜索框会取消选择，避免发错人）</p>
         </div>
         <h3 class="ap-sec">发放记录</h3>
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="coinQuery" class="ap-input" placeholder="按用户搜发放记录" @keyup.enter="loadCoins(1)" /><button v-if="coinQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('coins')">✕</button></span>
+          <button class="ap-btn" @click="loadCoins(1)">搜索</button>
+        </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户</th><th>数量</th><th>时间</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadError && !coinLogs.length"><td colspan="4" class="empty-tip">还没有发放记录，在上方给用户发第一笔吧。</td></tr>
+            <tr v-if="!loading && !loadError && !coinLogs.length"><td colspan="4" class="empty-tip">{{ coinQuery ? '没有这个用户的发放记录，换个名字试试。' : '还没有发放记录，在上方给用户发第一笔吧。' }}</td></tr>
             <tr v-for="l in coinLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
               <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
@@ -322,10 +343,20 @@
             <button class="ap-btn sm ghost" @click="copyAllCodes">复制全部</button>
           </div>
         </div>
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="codeQuery" class="ap-input" placeholder="搜索兑换码/使用者" @keyup.enter="loadCodes(1)" /><button v-if="codeQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('codes')">✕</button></span>
+          <div class="filter-seg">
+            <button :class="{ on: codeStatusFilter === '' }" @click="codeStatusFilter = ''; loadCodes(1)">全部</button>
+            <button :class="{ on: codeStatusFilter === 'unused' }" @click="codeStatusFilter = 'unused'; loadCodes(1)">待使用</button>
+            <button :class="{ on: codeStatusFilter === 'used' }" @click="codeStatusFilter = 'used'; loadCodes(1)">已使用</button>
+            <button :class="{ on: codeStatusFilter === 'expired' }" @click="codeStatusFilter = 'expired'; loadCodes(1)">已过期</button>
+          </div>
+          <button class="ap-btn" @click="loadCodes(1)">搜索</button>
+        </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>兑换码</th><th>面值</th><th>状态</th><th>使用者</th><th>有效期</th><th>生成时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadError && !codeList.length"><td colspan="8" class="empty-tip">还没有兑换码，在上方批量生成。</td></tr>
+            <tr v-if="!loading && !loadError && !codeList.length"><td colspan="8" class="empty-tip">{{ codeQuery || codeStatusFilter ? '没有符合条件的兑换码，换个筛选试试。' : '还没有兑换码，在上方批量生成。' }}</td></tr>
             <tr v-for="cd in codeList" :key="cd.id">
               <td data-label="ID">{{ cd.id }}</td>
               <td data-label="兑换码" class="mono">{{ cd.code }}</td>
@@ -366,6 +397,10 @@
           <button class="ap-btn" :disabled="sendingNotice" @click="sendNotice">{{ sendingNotice ? '发送中…' : '发送通知' }}</button>
         </div>
         <h3 class="ap-sec"><AppIcon name="list" /> 历史通知</h3>
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="noticeQuery" class="ap-input" placeholder="搜索历史通知标题/内容" @keyup.enter="loadNoticeHistory(1)" /><button v-if="noticeQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('notices')">✕</button></span>
+          <button class="ap-btn" @click="loadNoticeHistory(1)">搜索</button>
+        </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>时间</th><th>标题</th><th>内容摘要</th><th>发给</th></tr></thead>
           <tbody>
@@ -375,7 +410,7 @@
               <td data-label="内容摘要" :class="noticeExpand === h.id ? 'notice-full' : 'ellipsis'" style="max-width:320px" :title="noticeExpand === h.id ? '' : '点一下看全文'" @click="noticeExpand = noticeExpand === h.id ? null : h.id">{{ h.content }}</td>
               <td data-label="发给">{{ h.sent_count }} 位用户</td>
             </tr>
-            <tr v-if="!loading && !loadError && !noticeHistory.length"><td colspan="4" class="empty-tip">暂无历史通知</td></tr>
+            <tr v-if="!loading && !loadError && !noticeHistory.length"><td colspan="4" class="empty-tip">{{ noticeQuery ? '没有符合条件的历史通知，换个关键词试试。' : '暂无历史通知' }}</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="noticeTotal > 20">
@@ -434,7 +469,7 @@
             <tr v-if="!loading && !loadError && !mgrList.length"><td colspan="5" class="empty-tip">暂无管理员，去「用户管理」里设置辅助管理员。</td></tr>
             <tr v-for="m in mgrList" :key="m.id">
               <td data-label="ID">{{ m.id }}</td>
-              <td data-label="用户名">{{ m.nickname || m.username }}</td>
+              <td data-label="用户名">{{ m.nickname || m.username }}<span v-if="m.nickname" class="ap-meta"> @{{ m.username }}</span><span v-if="m.banned" class="role-tag admin">已封禁</span></td>
               <td data-label="角色"><span class="role-tag" :class="m.role">{{ roleLabel(m.role) }}</span></td>
               <td data-label="权限点">
                 <template v-if="m.role === 'admin'"><span class="ap-meta">全部权限</span></template>
@@ -488,19 +523,28 @@
       <!-- ── AI 日志 ── -->
       <section v-else-if="mod === 'ailogs'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="aiQuery" class="ap-input" placeholder="搜索用户或页面（如编辑器）" @keyup.enter="runLoad('AI 日志', () => loadAiLogs(1))" /><button v-if="aiQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('ailogs')">✕</button></span>
+          <span class="ap-search"><input v-model="aiQuery" class="ap-input" placeholder="搜索用户/页面/问题（如编辑器）" @keyup.enter="runLoad('AI 日志', () => loadAiLogs(1))" /><button v-if="aiQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('ailogs')">✕</button></span>
           <button class="ap-btn" @click="runLoad('AI 日志', () => loadAiLogs(1))">搜索</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>ID</th><th>用户</th><th>页面</th><th>时间</th></tr></thead>
+          <thead><tr><th>ID</th><th>用户</th><th>页面</th><th>问题</th><th>时间</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadError && !aiLogs.length"><td colspan="4" class="empty-tip">{{ aiQuery ? '没有符合条件的 AI 记录，换个关键词试试。' : '暂无 AI 使用记录' }}</td></tr>
-            <tr v-for="l in aiLogs" :key="l.id">
-              <td data-label="ID">{{ l.id }}</td>
+            <tr v-if="!loading && !loadError && !aiLogs.length"><td colspan="5" class="empty-tip">{{ aiQuery ? '没有符合条件的 AI 记录，换个关键词试试。' : '暂无 AI 使用记录' }}</td></tr>
+            <template v-for="l in aiLogs" :key="l.id">
+            <tr>
+              <td data-label="ID"><button class="ap-link-btn" @click="aiExpand = aiExpand === l.id ? null : l.id">#{{ l.id }} {{ aiExpand === l.id ? '▾' : '▸' }}</button></td>
               <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
               <td data-label="页面">{{ aiPageLabel(l.page) }}</td>
+              <td data-label="问题" class="ellipsis">{{ l.question || '—' }}<span v-if="l.err" class="role-tag admin">出错</span></td>
               <td data-label="时间">{{ l.created_at }}</td>
             </tr>
+            <tr v-if="aiExpand === l.id"><td colspan="5" class="ai-detail">
+              <p><b>问题：</b>{{ l.question || '（无）' }}</p>
+              <p><b>回答：</b>{{ l.answer || '（无）' }}</p>
+              <p v-if="l.err" class="st-bad"><b>出错：</b>{{ l.err }}</p>
+              <p class="ap-meta">耗时 {{ l.elapsed_ms != null ? (l.elapsed_ms / 1000).toFixed(1) + ' 秒' : '不明' }}<template v-if="l.tool_names"> · 用了工具：{{ l.tool_names }}</template><template v-if="l.changed"> · 改动了笔记</template></p>
+            </td></tr>
+            </template>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="aiLogTotal > 20">
@@ -514,6 +558,11 @@
       <section v-else-if="mod === 'series'">
         <div class="toolbar">
           <span class="ap-search"><input v-model="srQuery" class="ap-input" placeholder="搜索合集标题或作者" @keyup.enter="runLoad('合集管理', () => loadSeries(1))" /><button v-if="srQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('series')">✕</button></span>
+          <div class="filter-seg">
+            <button :class="{ on: srHidden === '' }" @click="srHidden = ''; loadSeries(1)">全部</button>
+            <button :class="{ on: srHidden === '0' }" @click="srHidden = '0'; loadSeries(1)">展示中</button>
+            <button :class="{ on: srHidden === '1' }" @click="srHidden = '1'; loadSeries(1)">已隐藏</button>
+          </div>
           <button class="ap-btn" @click="runLoad('合集管理', () => loadSeries(1))">搜索</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
@@ -557,7 +606,17 @@
           <p v-if="pet.description" class="audit-content">{{ pet.description }}</p>
           <p v-if="pet.reject_reason" class="ap-meta cp-reason">上次理由：{{ pet.reject_reason }}</p>
           <div v-if="cpDetail[pet.id]" class="cp-detail">
-            <img v-if="cpSprite(pet)" class="cp-sprite" :src="cpSprite(pet)" alt="宠物精灵图预览" @error="$event.target.style.display = 'none'" />
+            <div v-if="cpActions(pet).length" class="cp-sprite-box">
+              <img v-if="cpSprite(pet)" class="cp-sprite" :src="cpSprite(pet)" alt="宠物精灵图预览" />
+              <div v-else class="cp-sprite cp-sprite-empty">图没加载出来</div>
+              <div class="filter-seg cp-action-seg">
+                <button v-for="a in cpActions(pet)" :key="a" :class="{ on: cpActionOf(pet) === a }" @click="cpAction[pet.id] = a">{{ cpActionLabel(a) }}</button>
+              </div>
+              <div v-if="cpStages(pet).length > 1" class="filter-seg cp-action-seg">
+                <button v-for="st in cpStages(pet)" :key="st.key" :class="{ on: cpStageOf(pet) === st.key }" @click="cpStage[pet.id] = st.key">{{ st.label }}</button>
+              </div>
+              <span class="ap-meta">{{ cpFrameInfo(pet) }}</span>
+            </div>
             <div class="cp-detail-text">
               <p v-if="cpManifest(pet).personality_display"><b>性格一句话：</b>{{ cpManifest(pet).personality_display }}</p>
               <p v-if="cpManifest(pet).personality_prompt"><b>性格提示词：</b>{{ cpManifest(pet).personality_prompt }}</p>
@@ -589,19 +648,22 @@
       <!-- ── 商城管理 ── -->
       <section v-else-if="mod === 'mall'">
         <h3 class="ap-h3">商品（下架后商城不再展示，已买用户的不受影响）</h3>
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="goodsQuery" class="ap-input" placeholder="搜索商品名" /><button v-if="goodsQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="goodsQuery = ''">✕</button></span>
+        </div>
         <div v-if="goodsError" class="ap-error" role="alert"><span>商品加载失败：{{ goodsError }}。{{ goodsList.length ? '下面是上次加载的商品。' : '' }}</span><button class="ap-btn sm" @click="loadGoods()">重新加载商品</button></div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>商品</th><th>价格</th><th>累计订单</th><th>状态</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
-            <tr v-for="g in goodsList" :key="g.id">
+            <tr v-for="g in filteredGoods" :key="g.id">
               <td data-label="ID">{{ g.id }}</td>
-              <td data-label="商品" class="ellipsis">{{ g.name }}<span class="ap-meta" style="margin-left:8px">{{ g.desc }}</span></td>
+              <td data-label="商品" class="ellipsis">{{ g.name }}<span class="role-tag user">{{ goodsTypeLabel(g.type) }}</span><span class="ap-meta" style="margin-left:8px">{{ g.desc }}</span></td>
               <td data-label="价格">{{ g.cost }} 币</td>
               <td data-label="累计订单">{{ g.order_count }}</td>
               <td data-label="状态"><span class="role-tag" :class="g.active ? 'moderator' : 'user'">{{ g.active ? '上架中' : '已下架' }}</span></td>
               <td class="ops"><button class="ap-btn sm" :class="g.active ? 'danger' : ''" :disabled="opsBusy.has('g' + g.id)" @click="toggleGoods(g)">{{ g.active ? '下架' : '上架' }}</button></td>
             </tr>
-            <tr v-if="!loading && !goodsError && !goodsList.length"><td colspan="6" class="empty-tip">暂无商品。</td></tr>
+            <tr v-if="!loading && !goodsError && !filteredGoods.length"><td colspan="6" class="empty-tip">{{ goodsQuery ? '没有符合条件的商品，换个关键词试试。' : '暂无商品。' }}</td></tr>
           </tbody>
         </table></div>
         <h3 class="ap-h3">订单（只读）</h3>
@@ -630,6 +692,35 @@
           <button class="ap-btn sm" :disabled="ordPage <= 1" @click="loadOrders(ordPage - 1)">上一页</button>
           <span>{{ ordPage }} / {{ Math.ceil(orderTotal / 20) }} · 共 {{ orderTotal }} 条</span>
           <button class="ap-btn sm" :disabled="ordPage >= Math.ceil(orderTotal / 20)" @click="loadOrders(ordPage + 1)">下一页</button>
+        </div>
+      </section>
+
+      <!-- ── 操作日志 ── -->
+      <section v-else-if="mod === 'adminlogs'">
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="logQuery" class="ap-input" placeholder="搜索操作人/详情/对象编号" @keyup.enter="runLoad('操作日志', () => loadAdminLogs(1))" /><button v-if="logQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('adminlogs')">✕</button></span>
+          <div class="filter-seg log-seg">
+            <button v-for="f in logActionFilters" :key="f.value" :class="{ on: logAction === f.value }" @click="logAction = f.value; loadAdminLogs(1)">{{ f.label }}</button>
+          </div>
+          <button class="ap-btn" @click="runLoad('操作日志', () => loadAdminLogs(1))">搜索</button>
+        </div>
+        <div class="ap-table-wrap"><table class="ap-table">
+          <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>详情</th></tr></thead>
+          <tbody>
+            <tr v-for="l in logList" :key="l.id">
+              <td data-label="时间" class="nowrap">{{ l.created_at }}</td>
+              <td data-label="操作人">{{ l.admin_nickname || l.admin_username || ('#' + l.admin_id) }}</td>
+              <td data-label="动作"><span class="role-tag moderator">{{ logActionLabel(l.action) }}</span></td>
+              <td data-label="对象">{{ logTargetLabel(l) }}</td>
+              <td data-label="详情" class="ellipsis">{{ logDetailLabel(l) }}</td>
+            </tr>
+            <tr v-if="!loading && !loadError && !logList.length"><td colspan="5" class="empty-tip">{{ logQuery || logAction ? '没有符合条件的操作记录，换个筛选试试。' : '还没有操作记录，封禁/发币/改权限等操作会记在这里。' }}</td></tr>
+          </tbody>
+        </table></div>
+        <div class="page-bar" v-if="logTotal > 20">
+          <button class="ap-btn sm" :disabled="logPage <= 1" @click="loadAdminLogs(logPage - 1)">上一页</button>
+          <span>{{ logPage }} / {{ Math.ceil(logTotal / 20) }} · 共 {{ logTotal }} 条</span>
+          <button class="ap-btn sm" :disabled="logPage >= Math.ceil(logTotal / 20)" @click="loadAdminLogs(logPage + 1)">下一页</button>
         </div>
       </section>
 
@@ -801,6 +892,7 @@ const menus = [
   { id: 'feedback', icon: 'chat', label: '意见反馈' },
   { id: 'beian', icon: 'doc', label: '备案管理', perm: '__admin__' },
   { id: 'admins', icon: 'shield', label: '管理员', perm: 'admins' },
+  { id: 'adminlogs', icon: 'list', label: '操作日志', perm: 'admins' },
 ]
 const mod = ref('dash')
 const moduleDescs = {
@@ -820,6 +912,7 @@ const moduleDescs = {
   beian: '填写备案信息，保存后官网页脚自动展示。',
   feedback: '用户在帮助页提交的意见反馈（含游客），处理完标已处理。',
   admins: '辅助管理员的权限调整与取消（在用户管理里新增）。',
+  adminlogs: '谁在什么时候封了人、删了笔记、发了币、改了权限，都记在这里可查。',
 }
 const moduleDesc = computed(() => moduleDescs[mod.value] || '')
 // 加载/失败状态：以前每个 load 都静默 catch，接口挂了页面只剩空白和「-」，
@@ -848,6 +941,11 @@ function clearSearch(which) {
   else if (which === 'orders') { ordQuery.value = ''; loadOrders(1) }
   else if (which === 'feedback') { fbQuery.value = ''; loadFeedback(1) }
   else if (which === 'custompets') { cpQuery.value = ''; loadCustomPets(1) }
+  else if (which === 'audits') { aQuery.value = ''; loadAudits(1) }
+  else if (which === 'coins') { coinQuery.value = ''; loadCoins(1) }
+  else if (which === 'codes') { codeQuery.value = ''; loadCodes(1) }
+  else if (which === 'notices') { noticeQuery.value = ''; loadNoticeHistory(1) }
+  else if (which === 'adminlogs') { logQuery.value = ''; loadAdminLogs(1) }
 }
 function loadModule(m) {
   if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); const jobs = []; if (canSee('users')) jobs.push(loadUsers(1)); if (canSee('docs')) jobs.push(loadDocs(1)); await Promise.all(jobs) }); return }
@@ -855,7 +953,8 @@ function loadModule(m) {
     comments: () => loadComments(cPage.value), coins: () => loadCoins(coinPage.value), codes: () => loadCodes(codePage.value),
     notices: () => loadNoticeHistory(noticePage.value), digests: () => loadDigests(dgPage.value), ailogs: () => loadAiLogs(aiPage.value),
     beian: () => loadBeian(), admins: () => loadManagers(),
-    series: () => loadSeries(srPage.value), mall: () => loadMall(), feedback: () => loadFeedback(fbPage.value), custompets: () => loadCustomPets(cpPage.value) }
+    series: () => loadSeries(srPage.value), mall: () => loadMall(), feedback: () => loadFeedback(fbPage.value), custompets: () => loadCustomPets(cpPage.value),
+    adminlogs: () => loadAdminLogs(logPage.value) }
   if (map[m]) runLoad(currentMenu.value?.label || '本页', map[m])
 }
 // 侧边栏按角色/权限过滤：admin 全显示；moderator 只显示勾选权限的模块（备案管理仅 admin）
@@ -947,7 +1046,8 @@ function toggleMore(user, ev) {
 }
 const closeMore = () => { moreMenu.value = null }
 // 仪表盘最新行直达：带上搜索词去对应模块，不用再手动搜一遍
-function jumpToUser(u) { uQuery.value = u.username; mod.value = 'users' }
+function jumpToUser(u) { uQuery.value = u.username; uRole.value = ''; uBanned.value = ''; mod.value = 'users' }
+function jumpToBanned() { uQuery.value = ''; uRole.value = ''; uBanned.value = '1'; mod.value = 'users' }
 function jumpToDoc(d) { dQuery.value = d.title; dVis.value = ''; dAudit.value = ''; mod.value = 'docs' }
 // 单条/批量操作防连点：处理中同行按钮锁定，批量整栏锁定
 const opsBusy = ref(new Set())
@@ -1041,6 +1141,8 @@ function renderCharts() {
 watch(() => themeState.id, () => renderCharts())
 // ── 用户 ──
 const uQuery = ref('')
+const uRole = ref('')
+const uBanned = ref('')
 const userList = ref([])
 const userTotal = ref(0)
 const uPage = ref(1)
@@ -1056,6 +1158,7 @@ const previewDocData = ref(null)
 const previewHtml = ref('')
 
 // ── 审核 ──
+const aQuery = ref('')
 const auditList = ref([])
 const auditTotal = ref(0)
 const aPage = ref(1)
@@ -1159,7 +1262,7 @@ watch(stats, (s) => {
 async function loadUsers(page) {
   selUsers.clear()
   uPage.value = page || 1
-    const r = (await api.get('/admin/users', { params: { q: uQuery.value, page: uPage.value, size: 20 } })).data
+    const r = (await api.get('/admin/users', { params: { q: uQuery.value, role: uRole.value, banned: uBanned.value, page: uPage.value, size: 20 } })).data
     if (await clampPage(uPage.value, r.items || [], r.total || 0, loadUsers)) return
     userList.value = r.items || []
     userTotal.value = r.total || 0
@@ -1175,7 +1278,7 @@ async function loadDocs(page) {
 async function loadAudits(page) {
   selAudits.clear()
   aPage.value = page || 1
-    const r = (await api.get('/admin/audits', { params: { page: aPage.value, size: 20 } })).data
+    const r = (await api.get('/admin/audits', { params: { q: aQuery.value, page: aPage.value, size: 20 } })).data
     if (await clampPage(aPage.value, r.items || [], r.total || 0, loadAudits)) return
     auditList.value = r.items || []
     auditTotal.value = r.total || 0
@@ -1288,6 +1391,7 @@ function pickUser(which, u) {
 const granting = ref(false)
 const coinAmount = ref(100)
 const coinNote = ref('')
+const coinQuery = ref('')
 const coinLogs = ref([])
 const coinTotal = ref(0)
 const coinPage = ref(1)
@@ -1308,7 +1412,7 @@ async function grantCoins() {
 }
 async function loadCoins(page) {
   coinPage.value = page || 1
-    const r = (await api.get('/admin/coins/logs', { params: { page: coinPage.value, size: 20 } })).data
+    const r = (await api.get('/admin/coins/logs', { params: { q: coinQuery.value, page: coinPage.value, size: 20 } })).data
     if (await clampPage(coinPage.value, r.items || [], r.total || 0, loadCoins)) return
     coinLogs.value = r.items || []
     coinTotal.value = r.total || 0
@@ -1320,6 +1424,8 @@ const codeAmount = ref(100)
 const codeCount = ref(10)
 const codeDays = ref(0)
 const newCodes = ref([])
+const codeQuery = ref('')
+const codeStatusFilter = ref('')
 const codeList = ref([])
 const codeTotal = ref(0)
 const codePage = ref(1)
@@ -1343,7 +1449,7 @@ async function genCodes() {
 }
 async function loadCodes(page) {
   codePage.value = page || 1
-    const r = (await api.get('/admin/codes', { params: { page: codePage.value, size: 20 } })).data
+    const r = (await api.get('/admin/codes', { params: { q: codeQuery.value, status: codeStatusFilter.value, page: codePage.value, size: 20 } })).data
     if (await clampPage(codePage.value, r.items || [], r.total || 0, loadCodes)) return
     codeList.value = r.items || []
     codeTotal.value = r.total || 0
@@ -1418,13 +1524,14 @@ function confirmPick() {
   userPickModal.value = false
 }
 
+const noticeQuery = ref('')
 const noticeHistory = ref([])
 const noticeExpand = ref(null)
 const noticeTotal = ref(0)
 const noticePage = ref(1)
 async function loadNoticeHistory(page) {
   noticePage.value = page || 1
-  const r = (await api.get('/admin/notices/history', { params: { page: noticePage.value, size: 20 } })).data || {}
+  const r = (await api.get('/admin/notices/history', { params: { q: noticeQuery.value, page: noticePage.value, size: 20 } })).data || {}
   if (await clampPage(noticePage.value, r.items || [], r.total || 0, loadNoticeHistory)) return
   noticeHistory.value = r.items || []
   noticeTotal.value = r.total || 0
@@ -1492,10 +1599,13 @@ async function loadCrashLog(f) {
 
 // ── 管理员管理 ──
 const permKeys = ['audit', 'notes', 'comments', 'coins', 'codes', 'users', 'notices', 'admins']
-const permLabels = { audit: '审核', notes: '笔记', comments: '评论', coins: '知屿币', codes: '兑换码', users: '用户', notices: '通知', admins: '管理员' }
+// 权限名以接口回的 perm_labels 为准（与后端 PERM_LABELS 同一份），本地只作兜底
+const permLabels = ref({ audit: '内容审核', notes: '笔记管理', comments: '评论管理', coins: '知屿币', codes: '兑换码', users: '用户管理', notices: '通知', admins: '管理员管理' })
 const mgrList = ref([])
 async function loadManagers() {
-  mgrList.value = ((await api.get('/admin/managers')).data?.items) || []
+  const d = (await api.get('/admin/managers')).data || {}
+  mgrList.value = d.items || []
+  if (d.perm_labels) permLabels.value = { ...permLabels.value, ...d.perm_labels }
 }
 // 发币弹窗（用户管理行内直接发，不用搜人）
 const coinForModal = ref(null)
@@ -1604,6 +1714,7 @@ async function saveBeian() {
 // ── AI 日志 ──
 const aiQuery = ref('')
 const aiLogs = ref([])
+const aiExpand = ref(null)
 const aiLogTotal = ref(0)
 const aiPage = ref(1)
 async function loadAiLogs(page) {
@@ -1616,12 +1727,13 @@ async function loadAiLogs(page) {
 
 // ── 合集管理 ──
 const srQuery = ref('')
+const srHidden = ref('')
 const seriesList = ref([])
 const seriesTotal = ref(0)
 const srPage = ref(1)
 async function loadSeries(page) {
   srPage.value = page || 1
-    const r = (await api.get('/admin/series', { params: { q: srQuery.value, page: srPage.value, size: 20 } })).data
+    const r = (await api.get('/admin/series', { params: { q: srQuery.value, hidden: srHidden.value, page: srPage.value, size: 20 } })).data
     if (await clampPage(srPage.value, r.items || [], r.total || 0, loadSeries)) return
     seriesList.value = r.items || []
     seriesTotal.value = r.total || 0
@@ -1660,11 +1772,45 @@ const cpManifest = pet => {
   const d = cpDetail.value[pet.id] || {}
   return d.pending_manifest || d.manifest || {}
 }
+// 精灵图多动作多帧播放：以前只显 idle 首帧，审的时候看不出动作顺不顺、
+// 其余动作（摸摸/喂食/专注/睡觉）画没画对也看不到。帧序轮播+动作/阶段切换。
+const cpAction = ref({})
+const cpStage = ref({})
+const cpTick = ref(0)
+let cpTimer = null
+const CP_ACTION_LABELS = { idle: '日常', tap: '摸摸', feed: '喂食', focus: '专注', sleep: '睡觉', drag: '拖动' }
+const cpActionLabel = a => CP_ACTION_LABELS[a] || a
+const cpStages = pet => {
+  const m = cpManifest(pet)
+  const out = []
+  if (m.sprites) out.push({ key: 'sprites', label: '一阶' })
+  if (m.stage2_sprites) out.push({ key: 'stage2_sprites', label: '二阶' })
+  if (m.stage3_sprites) out.push({ key: 'stage3_sprites', label: '三阶' })
+  return out
+}
+const cpStageOf = pet => {
+  const stages = cpStages(pet)
+  return stages.some(st => st.key === cpStage.value[pet.id]) ? cpStage.value[pet.id] : (stages[0]?.key || 'sprites')
+}
+const cpActions = pet => Object.keys(cpManifest(pet)[cpStageOf(pet)] || {})
+const cpActionOf = pet => {
+  const acts = cpActions(pet)
+  return acts.includes(cpAction.value[pet.id]) ? cpAction.value[pet.id] : (acts.includes('idle') ? 'idle' : acts[0])
+}
+const cpFrames = pet => cpManifest(pet)[cpStageOf(pet)]?.[cpActionOf(pet)] || []
+const cpFrame = pet => {
+  const frames = cpFrames(pet)
+  return frames.length ? frames[cpTick.value % frames.length] : ''
+}
+const cpFrameInfo = pet => {
+  const frames = cpFrames(pet)
+  return frames.length ? `${cpActionLabel(cpActionOf(pet))} · 共 ${frames.length} 帧轮播中` : ''
+}
 const cpSprite = pet => {
   const d = cpDetail.value[pet.id] || {}
   const dir = d.pending_sprites_dir || d.sprites_dir
-  const first = cpManifest(pet).sprites?.idle?.[0]
-  return dir && first ? '/uploads/' + String(dir).replace(/^\/+/, '') + '/' + first : ''
+  const frame = cpFrame(pet)
+  return dir && frame ? '/uploads/' + String(dir).replace(/^\/+/, '') + '/' + frame : ''
 }
 async function loadCustomPets(page) {
   cpPage.value = page || 1
@@ -1730,6 +1876,13 @@ async function listCustomPet(pet) {
 // 也不加载、整页只剩顶部一条错。现在各自加载、各自失败明说可重试、
 // 失败留旧数据，互不连带装空。
 const goodsList = ref([])
+const goodsQuery = ref('')
+// 商品已全量加载（接口不分页），搜索在本地过滤是真过滤；类型说人话不漏英文
+const filteredGoods = computed(() => {
+  const q = goodsQuery.value.trim()
+  return q ? goodsList.value.filter(g => (g.name || '').includes(q) || (g.desc || '').includes(q)) : goodsList.value
+})
+const goodsTypeLabel = t => ({ theme: '主题', avatar_frame: '头像框', pin: '置顶', badge: '徽章', pet: '宠物', title: '称号' }[t] || '商品')
 const goodsError = ref('')
 const ordQuery = ref('')
 const orderList = ref([])
@@ -1764,6 +1917,57 @@ async function toggleGoods(g) {
   await withOpsBusy('g' + g.id, async () => { try { await api.post(`/admin/mall/goods/${g.id}/active`, { active: toActive }); toast(toActive ? '已上架' : '已下架'); loadGoods() } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
 }
 
+// ── 操作日志 ──
+const logQuery = ref('')
+const logAction = ref('')
+const logList = ref([])
+const logTotal = ref(0)
+const logPage = ref(1)
+const LOG_ACTION_LABELS = {
+  ban_user: '封禁用户', unban_user: '解封用户', delete_user: '删除用户',
+  unpublish_doc: '下架笔记', delete_doc: '删除笔记',
+  audit_approve: '审核通过', audit_reject: '审核拒绝',
+  delete_comment: '删除评论', grant_coins: '发放知屿币',
+  gen_codes: '生成兑换码', revoke_code: '作废兑换码',
+  notice: '发送通知', set_manager: '调整管理员', site_config: '修改备案',
+  hide_series: '隐藏合集', unhide_series: '恢复合集',
+  mall_goods_active: '商品上架', mall_goods_off: '商品下架',
+  custom_pet_approve: '宠物审核通过', custom_pet_reject: '宠物审核驳回',
+  custom_pet_takedown: '宠物下架', custom_pet_list: '宠物上架',
+}
+const logActionLabel = a => LOG_ACTION_LABELS[a] || a
+const logActionFilters = [
+  { value: '', label: '全部动作' },
+  { value: 'ban_user', label: '封禁用户' },
+  { value: 'delete_doc', label: '删除笔记' },
+  { value: 'delete_comment', label: '删除评论' },
+  { value: 'grant_coins', label: '发放知屿币' },
+  { value: 'set_manager', label: '调整管理员' },
+  { value: 'notice', label: '发送通知' },
+]
+// 详情里历史存的是 moderator ['audit', ...] 这种英文原样，翻成人话再显
+const logDetailLabel = l => {
+  const d = (l.detail || '').trim()
+  if (!d) return '—'
+  if (l.action === 'set_manager') {
+    if (d.startsWith('user')) return '取消辅助管理员'
+    const perms = [...d.matchAll(/'([a-z]+)'/g)].map(m => permLabels.value[m[1]] || m[1])
+    return '设为辅助管理员' + (perms.length ? '（' + perms.join('、') + '）' : '')
+  }
+  return d
+}
+const logTargetLabel = l => {
+  const t = { user: '用户', doc: '笔记', comment: '评论', code: '兑换码', series: '合集', mall_goods: '商品', custom_pet: '自定义宠物', site: '站点' }[l.target_type] || l.target_type
+  return l.target_id ? `${t} ${l.target_id}` : t
+}
+async function loadAdminLogs(page) {
+  logPage.value = page || 1
+  const r = (await api.get('/admin/logs', { params: { q: logQuery.value, action: logAction.value, page: logPage.value, size: 20 } })).data
+  if (await clampPage(logPage.value, r.items || [], r.total || 0, loadAdminLogs)) return
+  logList.value = r.items || []
+  logTotal.value = r.total || 0
+}
+
 onMounted(async () => {
   // 非管理员/辅助管理员禁止进入
   if (!auth.isLogin || !['admin', 'moderator'].includes(auth.user?.role)) {
@@ -1775,6 +1979,7 @@ onMounted(async () => {
   const qm = route.query.mod
   if (qm && canEnter(qm)) mod.value = qm
   else if (qm) toast('你没有这个模块的权限，已回到仪表盘', 'err')
+  cpTimer = setInterval(() => { cpTick.value++ }, 300)
   document.addEventListener('click', closeMore)
   document.addEventListener('keydown', onEscCloseMore)
   // 只加载当前模块（以前进门就把 8 个模块全拉一遍，慢且无谓）
@@ -1783,6 +1988,7 @@ onMounted(async () => {
 
 const onEscCloseMore = (e) => { if (e.key === 'Escape') closeMore() }
 onUnmounted(() => {
+  if (cpTimer) clearInterval(cpTimer)
   window.removeEventListener('resize', resizeCharts)
   document.removeEventListener('click', closeMore)
   document.removeEventListener('keydown', onEscCloseMore)
@@ -2021,6 +2227,11 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .fb-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 0; }
 .cp-seg { flex-wrap: wrap; }
 .cp-reason { color: color-mix(in srgb, #e5484d 80%, var(--text1)); }
+.cp-sprite-box { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.cp-action-seg { flex-wrap: wrap; }
+.cp-sprite-empty { display: flex; align-items: center; justify-content: center; color: var(--text2); font-size: 12.5px; }
+.ai-detail p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.log-seg { flex-wrap: wrap; }
 .cp-detail { display: flex; gap: 14px; align-items: flex-start; margin: 10px 0; flex-wrap: wrap; }
 .cp-sprite { width: 96px; height: 96px; object-fit: contain; border: 1px solid var(--border); border-radius: 12px; background: var(--btn-bg); }
 .cp-detail-text { flex: 1; min-width: 220px; font-size: 13px; line-height: 1.7; color: var(--text1); }
