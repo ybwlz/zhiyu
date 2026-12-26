@@ -24,13 +24,22 @@
           <div v-else-if="foldersError && !flatFolders.length" class="side-empty">文件夹没加载出来<br /><button class="empty-act ghost" type="button" @click="loadFolders">重试</button></div>
           <div v-else-if="!flatFolders.length" class="side-empty">还没有文件夹</div>
           <div v-for="f in folderNav" :key="f.key" class="side-group">
-            <div class="side-type" :class="{ on: activeFolder === f.key }" :style="{ paddingLeft: (10 + f.depth * 14) + 'px' }" @click="selectFolder(f.key)" @contextmenu.prevent="onFolderCtx($event, f)">
+            <div class="side-type"
+              :class="{ on: activeFolder === f.key, dragging: dragFolderId === f.id, 'drop-before': dragOverKey === f.key && !dragAfter, 'drop-after': dragOverKey === f.key && dragAfter }"
+              :style="{ paddingLeft: (10 + f.depth * 14) + 'px' }"
+              :draggable="!!f.id && !folderOrderSaving"
+              :title="f.id ? '拖动可调整同层顺序' : ''"
+              @click="selectFolder(f.key)" @contextmenu.prevent="onFolderCtx($event, f)"
+              @dragstart="onFolderDragStart($event, f)" @dragover="onFolderDragOver($event, f)"
+              @dragleave="onFolderDragLeave(f)" @drop.prevent="onFolderDrop($event, f)"
+              @dragend="onFolderDragEnd">
               <AppIcon name="folder" />
               <span class="type-name">{{ f.name }}</span>
               <span class="type-num">{{ f.count }}</span>
               <button v-if="f.key !== 'all' && f.key !== 'root'" class="type-menu" type="button" title="管理文件夹" @click.stop="onFolderCtx($event, f)">···</button>
             </div>
           </div>
+          <div v-if="flatFolders.length > 1" class="side-hint">拖动文件夹可调整同层顺序；手机上点 ··· 里上移/下移</div>
           <div class="rail-new">
             <button v-if="!newFolderOpen" class="rail-new-btn" type="button" @click="newFolderOpen = true">+ 新建文件夹</button>
             <div v-else class="rail-new-row">
@@ -182,8 +191,10 @@
       <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)"><AppIcon name="trash" /> 删除</button>
     </div>
 
-    <!-- 文件夹右键菜单：重命名 / 删除 -->
+    <!-- 文件夹右键菜单：上移/下移（触屏拖不了的兜底）/ 重命名 / 删除 -->
     <div v-if="folderMenu.show" ref="folderMenuEl" class="ctx-menu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }">
+      <button class="ctx-item" :disabled="folderOrderSaving" @click="moveFolderBy(1)"><AppIcon name="folder" /> 上移一位</button>
+      <button class="ctx-item" :disabled="folderOrderSaving" @click="moveFolderBy(-1)"><AppIcon name="folder" /> 下移一位</button>
       <button class="ctx-item" @click="askRenameFolder"><AppIcon name="pen" /> 重命名</button>
       <button class="ctx-item danger" @click="askDeleteFolder"><AppIcon name="trash" /> 删除</button>
     </div>
@@ -320,6 +331,8 @@ export default {
       moveOpen: false, moveTarget: null, moveFolderId: null, moving: false,
       // 文件夹右键菜单 + 重命名/删除
       folderMenu: { show: false, x: 0, y: 0, folder: null },
+      // 文件夹拖拽排序：只同层互换，落点上/下半区分插前插后
+      dragFolderId: null, dragOverKey: '', dragAfter: false, folderOrderSaving: false,
       renameOpen: false, renameTarget: null, renameName: '', renaming: false,
       folderDelOpen: false, folderDelTarget: null, deletingFolder: false,
     }
@@ -333,13 +346,13 @@ export default {
     // 文件夹树拍平（保留层级深度与树内顺序）
     flatFolders() {
       const out = []
-      const walk = (nodes, depth) => {
+      const walk = (nodes, depth, parentId) => {
         for (const n of nodes || []) {
-          out.push({ id: n.id, name: n.name, depth, doc_count: n.doc_count || 0 })
-          walk(n.children, depth + 1)
+          out.push({ id: n.id, name: n.name, depth, parent_id: parentId ?? null, doc_count: n.doc_count || 0 })
+          walk(n.children, depth + 1, n.id)
         }
       }
-      walk(this.folders, 0)
+      walk(this.folders, 0, null)
       return out
     },
     // 文件夹 id → 自己+全部子文件夹 id（篇数与点开列表同一口径，含子夹）
@@ -359,7 +372,7 @@ export default {
       for (const f of this.flatFolders) {
         const ids = new Set(desc[f.id] || [f.id])
         nav.push({
-          key: 'f' + f.id, name: f.name, depth: f.depth,
+          key: 'f' + f.id, id: f.id, parent_id: f.parent_id, name: f.name, depth: f.depth,
           count: this.myNotes.filter(n => ids.has(n.folder_id)).length,
         })
       }
@@ -576,6 +589,107 @@ export default {
       this.clampMenu('folder')
     },
     closeFolderMenu() { this.folderMenu.show = false },
+    // ── 文件夹拖拽排序（同层；后端 PATCH sort_order，App 同一接口）──
+    folderSiblingList(parentId) {
+      if (!parentId) return this.folders
+      const find = (nodes) => {
+        for (const n of nodes || []) {
+          if (n.id === parentId) return n.children || (n.children = [])
+          const hit = find(n.children)
+          if (hit) return hit
+        }
+        return null
+      }
+      return find(this.folders) || []
+    },
+    onFolderDragStart(e, f) {
+      if (!f.id || this.folderOrderSaving) return
+      this.dragFolderId = f.id
+      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(f.id)) } catch { /* 忽略 */ }
+    },
+    draggedFolder() { return this.flatFolders.find(x => x.id === this.dragFolderId) || null },
+    onFolderDragOver(e, f) {
+      const drag = this.draggedFolder()
+      // 只许同层落点：跨层拖放不接（改层级走移入文件夹，不混在排序里）
+      if (!drag || !f.id || f.id === drag.id || (f.parent_id ?? null) !== (drag.parent_id ?? null)) {
+        this.dragOverKey = ''
+        return
+      }
+      e.preventDefault()
+      try { e.dataTransfer.dropEffect = 'move' } catch { /* 忽略 */ }
+      const rect = e.currentTarget.getBoundingClientRect()
+      this.dragAfter = (e.clientY - rect.top) > rect.height / 2
+      this.dragOverKey = f.key
+    },
+    onFolderDragLeave(f) { if (this.dragOverKey === f.key) this.dragOverKey = '' },
+    onFolderDragEnd() { this.dragFolderId = null; this.dragOverKey = '' },
+    async onFolderDrop(e, f) {
+      const drag = this.draggedFolder()
+      const after = this.dragAfter
+      this.onFolderDragEnd()
+      if (!drag || !f.id || f.id === drag.id) return
+      if ((f.parent_id ?? null) !== (drag.parent_id ?? null)) {
+        toast.warning('只能在同一层里调整顺序')
+        return
+      }
+      await this.reorderFolder(drag.id, f.id, after)
+    },
+    // 菜单上移/下移（触屏兜底）：dir=1 上移一位，-1 下移一位
+    async moveFolderBy(dir) {
+      const target = this.folderMenu.folder
+      this.closeFolderMenu()
+      if (!target || this.folderOrderSaving) return
+      const me = this.flatFolders.find(x => x.id === target.id)
+      if (!me) return
+      const siblings = this.folderSiblingList(me.parent_id)
+      const idx = siblings.findIndex(n => n.id === me.id)
+      const swapIdx = dir === 1 ? idx - 1 : idx + 1
+      if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.length) {
+        toast.info(dir === 1 ? '已经是同层第一个了' : '已经是同层最后一个了')
+        return
+      }
+      await this.reorderFolder(me.id, siblings[swapIdx].id, dir !== 1)
+    },
+    async reorderFolder(dragId, targetId, after) {
+      const me = this.flatFolders.find(x => x.id === dragId)
+      if (!me) return
+      const snapshot = JSON.parse(JSON.stringify(this.folders))
+      const siblings = this.folderSiblingList(me.parent_id)
+      const from = siblings.findIndex(n => n.id === dragId)
+      if (from < 0) return
+      const [node] = siblings.splice(from, 1)
+      let to = siblings.findIndex(n => n.id === targetId)
+      if (to < 0) { this.folders = snapshot; return }
+      if (after) to += 1
+      siblings.splice(to, 0, node)
+      await this.saveFolderOrder(siblings, snapshot)
+    },
+    // 整组保存 sort_order：任一失败整组滚回（本地快照 + 已写的尽力写回旧序
+    // + 重拉对齐服务端），明说没保存成，不假成功
+    async saveFolderOrder(siblings, snapshot) {
+      this.folderOrderSaving = true
+      const before = {}
+      const collect = (nodes) => { for (const n of nodes || []) { before[n.id] = n.sort_order ?? 0; collect(n.children) } }
+      collect(snapshot)
+      const patched = []
+      try {
+        for (let i = 0; i < siblings.length; i++) {
+          await api.patch('/folders/' + siblings[i].id, { sort_order: i })
+          siblings[i].sort_order = i
+          patched.push(siblings[i].id)
+        }
+        toast.success('文件夹顺序已保存')
+      } catch (e) {
+        this.folders = snapshot
+        for (const id of patched) {
+          try { await api.patch('/folders/' + id, { sort_order: before[id] ?? 0 }) } catch { /* 尽力恢复，下面重拉对齐 */ }
+        }
+        toast.error('顺序没保存成，已恢复原来的顺序，可以重试')
+        await this.loadFolders()
+      } finally {
+        this.folderOrderSaving = false
+      }
+    },
     askRenameFolder() {
       const f = this.folderMenu.folder
       this.closeFolderMenu()
@@ -1003,6 +1117,11 @@ export default {
 .side-type { display: flex; align-items: center; gap: 7px; padding: var(--sp-2) 10px; border-radius: 10px; cursor: pointer; color: var(--text2); transition: all .15s; }
 .side-type:hover { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
 .side-type.on { color: var(--brand-1); font-weight: 600; background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
+.side-type[draggable="true"] { cursor: grab; }
+.side-type.dragging { opacity: .45; }
+.side-type.drop-before { box-shadow: inset 0 2px 0 var(--brand-1); }
+.side-type.drop-after { box-shadow: inset 0 -2px 0 var(--brand-1); }
+.side-hint { padding: var(--sp-2) 10px; font-size: 12px; color: var(--text3, var(--text2)); line-height: 1.5; }
 .side-type .app-ic { width: 15px; height: 15px; flex-shrink: 0; }
 .type-name { flex: 1; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .type-num { font-size: var(--fs-xs); color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); border-radius: 999px; padding: 0 var(--sp-2); }

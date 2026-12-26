@@ -12,7 +12,7 @@ import html
 import re
 
 from resource_read import use_resources
-from utils import DOC_SELECT, RES_DOC_SELECT, IMG_RE, author_levels
+from utils import DOC_SELECT, RES_DOC_SELECT, IMG_RE, author_levels, descendant_folder_ids
 
 MAX_TERMS = 10          # 最多关键词数（空格分词）
 MAX_TERM_LEN = 50       # 单个关键词最长
@@ -326,15 +326,15 @@ def build_sql(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_param
 def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter='', limit=DEFAULT_LIMIT, offset=0):
     """统一搜索入口。返回 (rows, engine, terms, total)，engine 为 'fulltext' 或 'like'，
     total 为全部命中数（不受 limit 截断）。
-    folder_filter：数字 id=该文件夹内，'root'=未分类，空=不过滤；
-    文件夹不存在或不是本人的 → 返回空列表（不泄露）。"""
+    folder_filter：数字 id=该文件夹及全部子夹内（与书房点父夹同口径），
+    'root'=未分类，空=不过滤；文件夹不存在或不是本人的 → 返回空列表（不泄露）。"""
     terms = tokenize(q)
     if not terms:
         return [], 'like', [], 0
     limit = max(1, min(MAX_LIMIT, int(limit or DEFAULT_LIMIT)))
     offset = max(0, int(offset or 0))
-    # 文件夹归属校验（与 list_docs 同款）
-    folder_id, folder_root = None, False
+    # 文件夹归属校验 + 展开子孙夹（与 list_docs 同款：搜父夹含子夹笔记）
+    folder_ids, folder_root = None, False
     if folder_filter == 'root':
         folder_root = True
     elif folder_filter:
@@ -345,9 +345,8 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
         if not user:
             return [], 'like', terms, 0
         with conn.cursor() as fcur:
-            fcur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
-                         (folder_id, user['id']))
-            if not fcur.fetchone():
+            folder_ids = descendant_folder_ids(fcur, user['id'], folder_id)
+            if not folder_ids:
                 return [], 'like', terms, 0
 
     with conn.cursor() as cur:
@@ -356,9 +355,9 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
         if type_filter:
             extra_sql += " AND d.type=%s"
             extra_params.append(type_filter)
-        if folder_id is not None:
-            extra_sql += " AND d.folder_id=%s"
-            extra_params.append(folder_id)
+        if folder_ids:
+            extra_sql += " AND d.folder_id IN (%s)" % ','.join(['%s'] * len(folder_ids))
+            extra_params.extend(folder_ids)
         elif folder_root:
             extra_sql += " AND d.folder_id IS NULL"
         use_res = use_resources()

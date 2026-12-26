@@ -281,6 +281,29 @@ def ai_moderate(text, max_len=3000):
     except Exception:
         return None
 
+def descendant_folder_ids(cur, user_id, folder_id):
+    """文件夹自己 + 全部子孙夹 id（书房口径：点父夹/搜父夹含子夹笔记，
+    与网页侧栏篇数、App 同口径）。文件夹不存在或不是本人的 → None，
+    调用方按空结果处理，不泄露别人文件夹是否存在。防环：访问过的不再进。"""
+    cur.execute("SELECT id, parent_id FROM folders WHERE user_id=%s", (user_id,))
+    children = {}
+    known = set()
+    for r in cur.fetchall():
+        known.add(r['id'])
+        if r.get('parent_id') is not None:
+            children.setdefault(r['parent_id'], []).append(r['id'])
+    if folder_id not in known:
+        return None
+    out, seen, stack = [], set(), [folder_id]
+    while stack:
+        fid = stack.pop()
+        if fid in seen:
+            continue
+        seen.add(fid)
+        out.append(fid)
+        stack.extend(children.get(fid, []))
+    return out
+
 def log_admin(conn, admin_id, action, target_type='', target_id='', detail=''):
     """记录管理操作（审计留痕）"""
     try:

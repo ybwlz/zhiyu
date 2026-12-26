@@ -309,8 +309,8 @@
       </template>
     </div>
 
-    <div v-if="!search && visibleCount < filteredNotes.length" ref="moreSentinel" class="more-sentinel" aria-hidden="true"></div>
-    <template v-else-if="tab !== 'series' && feedItems.length">
+    <div v-if="!search && tab !== 'series' && feedHasMore" ref="moreSentinel" class="more-sentinel" aria-hidden="true"></div>
+    <template v-if="tab !== 'series' && feedItems.length">
       <div v-if="tab === 'hot' && !search" class="rankings-entry" @click="goRankings"><AppIcon name="flame" /> 查看完整榜单 ›</div>
       <div v-if="search && searchMoreError" class="search-series-note search-more-note">
         <span>{{ searchMoreError }}</span>
@@ -322,7 +322,16 @@
           {{ searchMoreLoading ? '正在加载…' : searchMoreLabel(searchTotal, filteredNotes.length) }}
         </button>
       </div>
-      <div v-else class="feed-end">已经到底啦</div>
+      <div v-else-if="!search && feedMoreError" class="search-series-note search-more-note">
+        <span>{{ feedMoreError }}</span>
+        <button type="button" class="search-clear" @click="loadMoreFeed">重试</button>
+      </div>
+      <div v-else-if="!search && feedHasMore" class="search-series-more">
+        <button type="button" class="search-clear" :disabled="feedMoreLoading" @click="loadMoreFeed">
+          {{ feedMoreLoading ? '正在加载…' : '加载更多（共 ' + feedTotal + ' 篇，已显示 ' + filteredNotes.length + ' 篇）' }}
+        </button>
+      </div>
+      <div v-else class="feed-end">已经到底啦{{ !search && feedTotal ? ' · 共 ' + feedTotal + ' 篇' : '' }}</div>
     </template>
       </main>
 
@@ -359,7 +368,10 @@ export default {
         { key: 'hot', label: '热门' },
         { key: 'series', label: '合集' },
       ],
-      visibleCount: 10, PAGE_STEP: 10,
+      // 信息流服务端排序分页（2026-12-27）：一页 20，滑到底/点加载更多续拉，
+      // 不再全量拉回本地排（大流量下慢且顺序靠前端算）
+      FEED_PAGE: 20, feedPage: 1, feedTotal: 0, feedHasMore: false,
+      feedMoreLoading: false, feedMoreError: '',
       allTypes: [],
       liked: {}, faved: {}, shared: {},
       followingIds: new Set(), followingLoaded: false, followingError: '',
@@ -390,49 +402,24 @@ export default {
   computed: {
     meName() { return this.me?.nickname || this.me?.username || '' },
     meAvatar() { return this.me?.avatar || '' },
-    // 话题 chips：取自真实笔记 type，按出现次数排，最多 10 个
+    // 话题 chips：服务端 /docs/types 已按篇数排好（信息流只拉一页，
+    // 本地数不全）；接口没回来时先用当前页的分类兜底
     topicChips() {
-      const counts = {}
-      this.notes.forEach((n) => { if (n.type) counts[n.type] = (counts[n.type] || 0) + 1 })
-      const fromAll = this.allTypes.length ? this.allTypes : Object.keys(counts)
-      return fromAll
-        .map((t) => ({ t, c: counts[t] || 0 }))
-        .sort((a, b) => b.c - a.c)
-        .map((x) => x.t)
-        .slice(0, 10)
+      if (this.allTypes.length) return this.allTypes.slice(0, 10)
+      return [...new Set(this.notes.map((n) => n.type).filter(Boolean))].slice(0, 10)
     },
     draftTypes() {
       const list = this.allTypes.length ? this.allTypes : [...new Set(this.notes.map((n) => n.type).filter(Boolean))]
       return list.length ? list : ['随笔']
     },
-    // Tab + 关注过滤后的列表（话题/搜索已由服务端过滤）
+    // 排序/关注/话题/搜索全由服务端过滤排序，本地只按返回顺序显示
+    // （本地重排已加载页会把分页顺序打乱）；搜索只把置顶提到前面
     filteredNotes() {
-      let list = [...this.notes]
-      if (this.tab === 'following') {
-        list = list.filter((n) => this.followingIds.has(n.user_id))
-      }
-      // 搜索时保持服务端相关度排序（P2-24：标题加权），只把置顶提到前面，不再按点赞重排
+      const list = [...this.notes]
       if (this.search) return this.pinnedFirst(list)
-      if (this.tab === 'recommend') {
-        // 推荐：置顶优先，再按点赞数，最后按更新时间
-        list.sort((a, b) => {
-          const pin = (n) => (n.pinned_until && new Date(n.pinned_until) > new Date() ? 1 : 0)
-          return (pin(b) - pin(a))
-            || ((b.likes_count || 0) - (a.likes_count || 0))
-            || String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''))
-        })
-      } else if (this.tab === 'hot') {
-        // 热门：点赞 + 收藏 + 评论综合热度
-        const heat = (n) => (n.likes_count || 0) * 2 + (n.favorites_count || 0) * 3 + (n.comments_count || 0)
-        list.sort((a, b) => heat(b) - heat(a) || String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
-      } else {
-        // 关注 / 最新：按更新时间倒序
-        list.sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
-      }
       return list
     },
-    // 搜索时已加载的整页都显示（分页在后端），信息流维持本地滑到底
-    visibleNotes() { return this.search ? this.filteredNotes : this.filteredNotes.slice(0, this.visibleCount) },
+    visibleNotes() { return this.filteredNotes },
     // 热门搜索：科目 + 标题前 12 字
     hotSearches() {
       const set = new Set()
@@ -492,16 +479,18 @@ export default {
           this.searchHasMore = !!res.data?.has_more
           this.searchNextOffset = this.SEARCH_PAGE
         } else {
-          const params = new URLSearchParams({ scope: 'public', t: Date.now() })
-          if (this.typeFilter) params.set('type', this.typeFilter)
-          const res = await api.get('/docs?' + params.toString())
+          // 信息流：服务端排序+分页，只拉第一页；总数/还有没有走响应头。
+          // 回前台静默刷新按已翻页数整段重拉（上限 100），不把人弹回第一页
+          const keep = silent && this.notes.length ? Math.min(100, this.feedPage * this.FEED_PAGE) : this.FEED_PAGE
+          const res = await api.get('/docs', { params: this.feedParams(1, keep) })
           if (seq !== this._feedSeq) return // 旧请求后回来不许盖新结果
           rows = res.data || []
+          this.feedPage = Math.max(1, Math.ceil(rows.length / this.FEED_PAGE))
+          this.feedTotal = Number(res.headers?.['x-total-count'] ?? rows.length)
+          this.feedHasMore = res.headers?.['x-has-more'] === '1'
+          this.feedMoreError = ''
         }
         this.notes = rows
-        if (!this.typeFilter && !this.search) {
-          this.allTypes = [...new Set(this.notes.map((n) => n.type).filter(Boolean))]
-        }
         this.liked = {}; this.faved = {}
         for (const n of this.notes) {
           if (n.liked_by_me) this.liked[n.id] = true
@@ -519,7 +508,49 @@ export default {
       }
       if (seq !== this._feedSeq) return
       this.loading = false
-      if (!silent) this.visibleCount = this.PAGE_STEP
+      this.setupObserver()
+    },
+    // tab → 服务端排序参数；关注流服务端过滤（following: 1）
+    feedParams(page, limit) {
+      const sort = { recommend: 'recommend', hot: 'hot' }[this.tab] || 'latest'
+      const params = { scope: 'public', sort: sort, page: page, limit: limit || this.FEED_PAGE }
+      if (this.typeFilter) params.type = this.typeFilter
+      if (this.tab === 'following') params.following = 1
+      return params
+    },
+    // 话题分类与篇数（服务端数全量，信息流一页数不全）；失败保留旧 chips
+    async loadTypes() {
+      try {
+        const res = await api.get('/docs/types')
+        const types = (res.data || []).map((x) => x.type).filter(Boolean)
+        if (types.length) this.allTypes = types
+      } catch { /* chips 是辅助入口，拉不到用当前页分类兜底，不挡信息流 */ }
+    },
+    // 信息流加载更多：接服务端下一页去重追加；失败明说、保留已显示、
+    // 可重试同一页；连点只发一次；切 tab/换话题后旧请求不许盖新结果
+    async loadMoreFeed() {
+      if (this.feedMoreLoading || !this.feedHasMore || this.search || this.tab === 'series') return
+      const seq = this._feedSeq
+      const nextPage = this.feedPage + 1
+      this.feedMoreLoading = true
+      this.feedMoreError = ''
+      try {
+        const res = await api.get('/docs', { params: this.feedParams(nextPage) })
+        if (seq !== this._feedSeq) return
+        const rows = res.data || []
+        this.notes = mergeNotePage(this.notes, rows)
+        for (const n of rows) {
+          if (n.liked_by_me) this.liked[n.id] = true
+          if (n.faved_by_me) this.faved[n.id] = true
+        }
+        this.feedPage = nextPage
+        this.feedTotal = Number(res.headers?.['x-total-count'] ?? this.feedTotal)
+        this.feedHasMore = res.headers?.['x-has-more'] === '1'
+      } catch (e) {
+        if (seq !== this._feedSeq) return
+        this.feedMoreError = '更多笔记没加载出来，已显示的还在，可以重试'
+      }
+      if (seq === this._feedSeq) this.feedMoreLoading = false
       this.setupObserver()
     },
     searchMoreLabel,
@@ -633,9 +664,13 @@ export default {
     },
     setTab(key) {
       this.tab = key
-      this.visibleCount = this.PAGE_STEP
       if (key === 'following') this.loadFollowing()
-      if (key === 'series' && !this.seriesLoaded) this.loadSeries()
+      if (key === 'series') {
+        if (!this.seriesLoaded) this.loadSeries()
+      } else if (!this.search) {
+        // 每个 tab 排序不同：向服务端要该排序的第一页，不本地重排
+        this.load()
+      }
       this.setupObserver()
     },
     setTopic(t) {
@@ -811,6 +846,7 @@ export default {
             updated_at: now, created_at: now, preview_imgs: [...this.draftImages],
           })
           if (!this.allTypes.includes(type)) this.allTypes.push(type)
+          if (!this.search) this.feedTotal += 1
           toast.success('已发布到广场')
         } else {
           toast.success('已保存为私密笔记')
@@ -899,8 +935,8 @@ export default {
     openNoteComment(id) { this.$router.push('/zhiyu/notes/' + id + '?from=notes&focus=comment') },
     goUser(uid) { if (uid) this.$router.push('/zhiyu/user/' + uid) },
     goRankings() { this.$router.push('/zhiyu/rankings') },
-    showMore() { this.visibleCount += this.PAGE_STEP; this.setupObserver() },
-    // 无限滚动：滑到底自动加载更多（替代手动翻页按钮）
+    showMore() { this.loadMoreFeed() },
+    // 无限滚动：滑到底自动向服务端续拉下一页（也有手动加载更多按钮兜底）
     setupObserver() {
       if (this._io) { this._io.disconnect(); this._io = null }
       this.$nextTick(() => {
@@ -976,6 +1012,7 @@ export default {
     const sq = this.$route.query.search
     if (sq) { this.search = String(sq) }
     this.load()
+    this.loadTypes()
     this.loadFollowing()
     this.loadSeries(true)
     if (this.search) this.loadSearchSeries()

@@ -23,7 +23,7 @@ from recycle_bin import fetch_note, trash_doc
 from notification_prefs import wants as _notif_wants
 from utils import (IMG_RE, DOC_SELECT, RES_DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
                    gen_public_id, check_sensitive, ai_moderate, grant_points, daily_points, bump_doc_count,
-                   author_levels)
+                   author_levels, descendant_folder_ids)
 
 bp = Blueprint('docs', __name__)
 
@@ -278,6 +278,25 @@ def my_subscriptions(user=None):
         if it.get('updated_at') is not None: it['updated_at']=str(it['updated_at'])
     return jsonify({'items':items})
 
+@bp.route('/api/docs/types', methods=['GET'])
+def public_doc_types():
+    """广场话题 chips 用：公开笔记的分类与篇数（合集章节不计，与信息流
+    同口径）。信息流改服务端分页后前端只拿到一页，分类不能再靠本地数。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT d.type AS type, COUNT(*) AS count FROM docs d "
+                "WHERE d.trashed_at IS NULL AND d.visibility='public' "
+                "AND d.type IS NOT NULL AND d.type<>'' "
+                "AND NOT EXISTS (SELECT 1 FROM note_series_items si WHERE si.doc_id=d.id) "
+                "GROUP BY d.type ORDER BY count DESC, d.type ASC LIMIT 50")
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return jsonify(rows)
+
+
 @bp.route('/api/docs', methods=['GET'])
 def list_docs():
     try:
@@ -305,7 +324,17 @@ def list_docs():
             if page < 1 or limit < 1:
                 return jsonify({'error': 'page/limit 非法'}), 400
             limit = min(limit, 100)
-        folder_id = None
+        # 广场信息流服务端排序（2026-12-27）：sort=latest（默认，旧口径）|
+        # recommend（置顶>点赞>更新）| hot（置顶>热度>更新）；following=1
+        # 只看我关注的人（游客回空列表）。旧调用不带参数行为不变；
+        # 排序在服务端做，分页才不重不漏（以前全量拉回前端排）。
+        sort_mode = (request.args.get('sort') or 'latest').strip()
+        if sort_mode not in ('latest', 'recommend', 'hot'):
+            return jsonify({'error': 'sort 非法，可选 latest/recommend/hot'}), 400
+        following_only = request.args.get('following') in ('1', 'true')
+        if search and (sort_mode != 'latest' or following_only):
+            return jsonify({'error': '搜索结果按相关度排，不支持 sort/following'}), 400
+        folder_ids = None
         folder_root = False
         if folder_filter == 'root':
             folder_root = True
@@ -314,15 +343,15 @@ def list_docs():
                 folder_id = int(folder_filter)
             except ValueError:
                 return jsonify({'error': 'folder_id 非法'}), 400
-            # 只能按自己的文件夹过滤（不存在或别人的 → 直接返回空列表，不泄露）
+            # 只能按自己的文件夹过滤（不存在或别人的 → 直接返回空列表，不泄露）；
+            # 父夹含全部子夹笔记（与书房点父夹、搜索同口径）
             if not user:
                 return jsonify([])
             fconn = get_conn()
             try:
                 with fconn.cursor() as fcur:
-                    fcur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
-                                 (folder_id, user['id']))
-                    if not fcur.fetchone():
+                    folder_ids = descendant_folder_ids(fcur, user['id'], folder_id)
+                    if not folder_ids:
                         return jsonify([])
             finally:
                 fconn.close()
@@ -367,10 +396,18 @@ def list_docs():
                 if tag_filter:
                     sql += (" AND EXISTS (SELECT 1 FROM note_tags nt JOIN tags t ON t.id=nt.tag_id "
                             "WHERE nt.note_id=d.id AND t.name=%s)"); params.append(tag_filter)
-                if folder_id is not None:
-                    sql += f" AND {a}.folder_id=%s"; params.append(folder_id)
+                if folder_ids:
+                    sql += f" AND {a}.folder_id IN (%s)" % ','.join(['%s'] * len(folder_ids))
+                    params.extend(folder_ids)
                 elif folder_root:
                     sql += f" AND {a}.folder_id IS NULL"
+                if following_only:
+                    if uid:
+                        sql += (f" AND {a}.user_id IN (SELECT followee_id FROM follows "
+                                "WHERE follower_id=%s)")
+                        params.append(uid)
+                    else:
+                        sql += " AND 1=0"  # 游客没有关注流：空列表，不装有
                 if search:
                     # 未切：全文搜索 MATCH 在 docs.content 上，仍走 run_search（docs 读）。
                     # 全文检索（P2-24）：生产 MySQL 走 FULLTEXT+ngram，本地 MariaDB 走 LIKE 兜底；
@@ -426,7 +463,15 @@ def list_docs():
                     cur.execute(
                         f"SELECT COUNT(*) AS c FROM ({sql}) _cnt", params)
                     total = cur.fetchone()['c']
-                sql += f" ORDER BY (d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC, {a}.updated_at DESC, d.id DESC"
+                # 排序键带 id 兜底，翻页顺序稳定；计数列在 docs 上（resources 模式 d 亦在）
+                _pin = "(d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC"
+                if sort_mode == 'recommend':
+                    sql += f" ORDER BY {_pin}, d.likes_count DESC, {a}.updated_at DESC, d.id DESC"
+                elif sort_mode == 'hot':
+                    sql += (f" ORDER BY {_pin}, (d.likes_count * 2 + d.favorites_count * 3 "
+                            f"+ d.comments_count) DESC, {a}.updated_at DESC, d.id DESC")
+                else:
+                    sql += f" ORDER BY {_pin}, {a}.updated_at DESC, d.id DESC"
                 if paging:
                     sql += " LIMIT %s OFFSET %s"
                     params = params + [limit, (page - 1) * limit]
