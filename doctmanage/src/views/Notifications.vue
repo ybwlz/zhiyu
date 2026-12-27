@@ -68,7 +68,7 @@ const CATS = [
   { key: 'all', label: '全部', types: '' },
   { key: 'like', label: '点赞收藏', types: 'like,favorite' },
   { key: 'comment', label: '评论回复', types: 'comment,reply' },
-  { key: 'friend', label: '关注好友', types: 'friend_request,follow' },
+  { key: 'friend', label: '关注好友', types: 'friend_request,friend_accepted,follow' },
   { key: 'message', label: '私信', types: 'message' },
   { key: 'updates', label: '更新动态', types: 'series_update,doc_update,doc_cited,digest' },
   { key: 'system', label: '系统', types: 'admin_notice,admin_coins,redeem' },

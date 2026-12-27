@@ -450,7 +450,7 @@ export default {
         { key: 'favorite', label: '收藏', hint: '有人收藏你的笔记时提醒' },
         { key: 'comment', label: '评论与回复', hint: '有人评论你的笔记、回复你的评论时提醒' },
         { key: 'message', label: '私信', hint: '有人发私信时进通知列表；关掉后私信本身照常到，只是不再进通知' },
-        { key: 'friend_request', label: '好友请求', hint: '有人请求添加你为好友时提醒' },
+        { key: 'friend_request', label: '好友动态', hint: '有人请求添加你为好友、或通过你的好友申请时提醒' },
         { key: 'follow', label: '新关注', hint: '有人关注你时提醒' },
         { key: 'updates', label: '更新动态', hint: '追更的合集出新章、订阅的笔记更新、你的笔记被引用时提醒' },
         { key: 'digest', label: '每日摘要', hint: '每天一条站内动态摘要' },

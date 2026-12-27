@@ -34,7 +34,7 @@ def notifications_list(user=None):
             unread_hide_sql, unread_hide_args = hide_sql, list(hide_args)
             # 分类筛选（通知中心）：types=like,favorite，只认已知类型
             known = {'like', 'favorite', 'comment', 'reply', 'message',
-                     'friend_request', 'follow', 'series_update', 'doc_update',
+                     'friend_request', 'friend_accepted', 'follow', 'series_update', 'doc_update',
                      'doc_cited', 'digest', 'admin_notice', 'admin_coins', 'redeem'}
             want = [t for t in (request.args.get('types') or '').split(',') if t in known]
             if want:
@@ -42,7 +42,7 @@ def notifications_list(user=None):
                 hide_args += want
             # 通知附带的笔记 public_id/标题（resources 切读：JOIN 过渡形态）
             if use_resources():
-                cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
+                cur.execute("""SELECT n.id, n.type, n.doc_id, n.actor_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
                 CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, r.title AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id
@@ -50,7 +50,7 @@ def notifications_list(user=None):
                 LEFT JOIN docs d ON d.id=r.id
                 WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC, n.id DESC LIMIT %s OFFSET %s", [user['id']] + hide_args + [limit + 1, offset])
             else:
-                cur.execute("""SELECT n.id, n.type, n.doc_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
+                cur.execute("""SELECT n.id, n.type, n.doc_id, n.actor_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
                 CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, d.title AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id
@@ -195,6 +195,8 @@ def friend_request(user=None):
                     return jsonify({'error': '已是好友'}), 409
                 if exist['user_id'] == friend_id:  # 对方已申请我 → 直接成为好友
                     cur.execute("UPDATE friendships SET status='accepted' WHERE id=%s", (exist['id'],))
+                    # 通知原申请人已通过（偏好关好友类则不生成，见 notification_prefs）
+                    notify(conn, friend_id, user['id'], 'friend_accepted')
                     conn.commit()
                     return jsonify({'success': True, 'auto_accepted': True})
                 return jsonify({'error': '已发送过申请'}), 409
@@ -251,7 +253,7 @@ def friend_respond(rid, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT f.id, f.status, u.cancelled_at, u.banned FROM friendships f JOIN users u ON u.id=f.user_id WHERE f.id=%s AND f.friend_id=%s", (rid, user['id']))
+            cur.execute("SELECT f.id, f.user_id, f.status, u.cancelled_at, u.banned FROM friendships f JOIN users u ON u.id=f.user_id WHERE f.id=%s AND f.friend_id=%s", (rid, user['id']))
             row = cur.fetchone()
             if not row:
                 return jsonify({'error': '这条好友申请不存在了'}), 404
@@ -264,6 +266,8 @@ def friend_respond(rid, user=None):
                 return jsonify({'error': '对方账号已注销，这条申请作废了'}), 404
             if action == 'accept':
                 cur.execute("UPDATE friendships SET status='accepted' WHERE id=%s", (rid,))
+                # 通知申请人已通过；只在 pending→accepted 这一刻发，重复处理走上面 409 不重复发
+                notify(conn, row['user_id'], user['id'], 'friend_accepted')
             else:
                 cur.execute("DELETE FROM friendships WHERE id=%s", (rid,))
         conn.commit()

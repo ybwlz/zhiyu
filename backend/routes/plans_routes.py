@@ -142,30 +142,41 @@ def _replace_plan_docs(cur, plan_id, doc_ids):
             [(plan_id, d) for d in doc_ids])
 
 
-def _load_plan_docs(cur, plan_ids):
-    """一次取回多个计划的关联笔记：{plan_id: [{id, title}, ...]}。
+def _load_plan_docs(cur, plan_ids, user_id=None):
+    """一次取回多个计划的关联笔记：{plan_id: [{id, title, available}, ...]}。
+    关联后笔记被删/进回收站/他人转私密 → available=False、title=None，
+    明说不可见但不泄露标题（自己的私密笔记照常显示）。
     plan_docs.created_at 只有秒级精度，同秒插入的顺序以 doc_id 兜底，
     故返回顺序只保证确定性，不保证与入参顺序完全一致；
     主笔记排第一由 _main_first 另行保证。"""
     if not plan_ids:
         return {}
     fmt = ','.join(['%s'] * len(plan_ids))
-    # 计划关联笔记标题（resources 切读：标题在 resources）
     if use_resources():
         cur.execute(
-            "SELECT pd.plan_id, r.id, r.title FROM plan_docs pd "
-            "JOIN resources r ON r.id=pd.doc_id AND r.deleted_at IS NULL WHERE pd.plan_id IN (" + fmt + ") "
+            "SELECT pd.plan_id, pd.doc_id AS id, r.title, r.user_id AS owner_id, "
+            "r.visibility, (r.id IS NULL) AS gone FROM plan_docs pd "
+            "LEFT JOIN resources r ON r.id=pd.doc_id AND r.deleted_at IS NULL "
+            "WHERE pd.plan_id IN (" + fmt + ") "
             "ORDER BY pd.plan_id, pd.created_at, pd.doc_id",
             tuple(plan_ids))
     else:
         cur.execute(
-            "SELECT pd.plan_id, d.id, d.title FROM plan_docs pd "
-            "JOIN docs d ON d.id=pd.doc_id WHERE pd.plan_id IN (" + fmt + ") "
+            "SELECT pd.plan_id, pd.doc_id AS id, d.title, d.user_id AS owner_id, "
+            "d.visibility, (d.id IS NULL OR d.trashed_at IS NOT NULL) AS gone "
+            "FROM plan_docs pd LEFT JOIN docs d ON d.id=pd.doc_id "
+            "WHERE pd.plan_id IN (" + fmt + ") "
             "ORDER BY pd.plan_id, pd.created_at, pd.doc_id",
             tuple(plan_ids))
     grouped = {}
     for r in cur.fetchall():
-        grouped.setdefault(r['plan_id'], []).append({'id': r['id'], 'title': r['title']})
+        available = (not r['gone'] and
+                     (r['owner_id'] == user_id or r['visibility'] == 'public'))
+        grouped.setdefault(r['plan_id'], []).append({
+            'id': r['id'],
+            'title': r['title'] if available else None,
+            'available': bool(available),
+        })
     return grouped
 
 
@@ -181,7 +192,8 @@ def _main_first(docs, main_doc_id):
 
 def _attach_plan_docs(cur, rows):
     """给计划行列表挂上 docs（就地写 row['docs']，主笔记在首位），返回 rows 本身。"""
-    grouped = _load_plan_docs(cur, [r['id'] for r in rows])
+    grouped = _load_plan_docs(cur, [r['id'] for r in rows],
+                              rows[0].get('user_id') if rows else None)
     for r in rows:
         r['docs'] = _main_first(grouped.get(r['id'], []), r.get('doc_id'))
     return rows
@@ -199,15 +211,18 @@ def _shape_plan(row):
         deadline = deadline.date()
     days_left = (deadline - date.today()).days if deadline else None
     docs = row.get('docs') or []
-    doc_title = row.get('doc_title')
-    if doc_title is None and docs:
-        doc_title = docs[0]['title']
+    if docs:
+        # 主笔记不可见（删了/他人转私密）时 doc_title 也不许漏标题
+        doc_title = docs[0]['title'] if docs[0].get('available', True) else None
+    else:
+        doc_title = row.get('doc_title')
     return {
         'id': row['id'],
         'title': row['title'],
         'doc_id': row['doc_id'],
         'doc_title': doc_title,
-        'docs': [{'id': d['id'], 'title': d['title']} for d in docs],
+        'docs': [{'id': d['id'], 'title': d['title'],
+                  'available': bool(d.get('available', True))} for d in docs],
         'folder': row['folder'],
         'target_type': row['target_type'],
         'target_value': target,
@@ -281,10 +296,12 @@ def list_plans(user=None):
             if use_resources():
                 sql = """SELECT p.*, r.title AS doc_title FROM plans p
                 LEFT JOIN resources r ON r.id=p.doc_id AND r.deleted_at IS NULL
+                AND (r.user_id=p.user_id OR r.visibility='public')
                 WHERE p.user_id=%s"""
             else:
                 sql = """SELECT p.*, d.title AS doc_title FROM plans p
-                LEFT JOIN docs d ON d.id=p.doc_id
+                LEFT JOIN docs d ON d.id=p.doc_id AND d.trashed_at IS NULL
+                AND (d.user_id=p.user_id OR d.visibility='public')
                 WHERE p.user_id=%s"""
             args = [user['id']]
             if status:
@@ -440,10 +457,12 @@ def update_plan(plan_id, user=None):
             # 更新后回读计划主笔记标题（resources 切读：标题在 resources）
             if use_resources():
                 cur.execute("SELECT p.*, r.title AS doc_title FROM plans p "
-                            "LEFT JOIN resources r ON r.id=p.doc_id AND r.deleted_at IS NULL WHERE p.id=%s", (plan_id,))
+                            "LEFT JOIN resources r ON r.id=p.doc_id AND r.deleted_at IS NULL "
+                            "AND (r.user_id=p.user_id OR r.visibility='public') WHERE p.id=%s", (plan_id,))
             else:
                 cur.execute("SELECT p.*, d.title AS doc_title FROM plans p "
-                            "LEFT JOIN docs d ON d.id=p.doc_id WHERE p.id=%s", (plan_id,))
+                            "LEFT JOIN docs d ON d.id=p.doc_id AND d.trashed_at IS NULL "
+                            "AND (d.user_id=p.user_id OR d.visibility='public') WHERE p.id=%s", (plan_id,))
             row = cur.fetchone()
             _attach_plan_docs(cur, [row])
             plan = _shape_plan(row)
@@ -463,7 +482,7 @@ def get_plan_docs(plan_id, user=None):
             plan = _own_plan(cur, plan_id, user['id'])
             if not plan:
                 return jsonify({'error': 'not_found'}), 404
-            docs = _load_plan_docs(cur, [plan_id]).get(plan_id, [])
+            docs = _load_plan_docs(cur, [plan_id], user['id']).get(plan_id, [])
             docs = _main_first(docs, plan.get('doc_id'))
     finally:
         conn.close()
@@ -494,7 +513,7 @@ def set_plan_docs(plan_id, user=None):
             _replace_plan_docs(cur, plan_id, doc_ids)
             cur.execute("UPDATE plans SET doc_id=%s WHERE id=%s",
                         (doc_ids[0] if doc_ids else None, plan_id))
-            docs = _main_first(_load_plan_docs(cur, [plan_id]).get(plan_id, []),
+            docs = _main_first(_load_plan_docs(cur, [plan_id], user['id']).get(plan_id, []),
                                doc_ids[0] if doc_ids else None)
         conn.commit()
     finally:
@@ -737,6 +756,36 @@ def focus_start(user=None):
     return jsonify({'session': session})
 
 
+@bp.route('/api/focus/current', methods=['GET'])
+@require_login
+def focus_current(user=None):
+    """进行中的专注（刷新/重进页面恢复计时用，与 App 同口径）。
+
+    回 {session: {..., remaining_sec, expired} | null}：剩余秒由服务端
+    按 started_at+duration_min 算，客户端时钟不准也不漂；已结束的
+    不复活（null）；过期未结回 remaining_sec=0、expired=True，
+    由客户端走 finish(done) 收尾（actual_min 服务端封顶计划时长）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, plan_id, doc_id, category_id, category_name, "
+                "duration_min, CAST(started_at AS CHAR) AS started_at, "
+                "TIMESTAMPDIFF(SECOND, NOW(), "
+                "started_at + INTERVAL duration_min MINUTE) AS remaining_sec "
+                "FROM focus_sessions WHERE user_id=%s AND ended_at IS NULL "
+                "ORDER BY started_at DESC LIMIT 1", (user['id'],))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return jsonify({'session': None})
+    remaining = int(row.pop('remaining_sec') or 0)
+    row['remaining_sec'] = max(0, remaining)
+    row['expired'] = remaining <= 0
+    return jsonify({'session': row})
+
+
 @bp.route('/api/focus/finish', methods=['POST'])
 @require_login
 def focus_finish(user=None):
@@ -765,6 +814,8 @@ def focus_finish(user=None):
             cur.execute("SELECT TIMESTAMPDIFF(MINUTE, started_at, NOW()) AS mins "
                         "FROM focus_sessions WHERE id=%s", (session_id,))
             actual_min = int(cur.fetchone()['mins'] or 0)
+            # 刷新/隔夜才回来结束：实际分钟封顶计划时长，不把挂机时间记成专注
+            actual_min = min(actual_min, int(session['duration_min'] or actual_min))
             cur.execute("""UPDATE focus_sessions
                 SET status=%s, ended_at=NOW(), actual_min=%s, interrupt_reason=%s
                 WHERE id=%s""",
@@ -1021,10 +1072,12 @@ def focus_records(user=None):
                 fmt = ','.join(['%s'] * len(doc_ids))
                 if use_resources():
                     cur.execute("SELECT id, title FROM resources WHERE id IN (" + fmt + ") "
-                                "AND deleted_at IS NULL", tuple(doc_ids))
+                                "AND deleted_at IS NULL AND (user_id=%s OR visibility='public')",
+                                tuple(doc_ids) + (user['id'],))
                 else:
-                    cur.execute("SELECT id, title FROM docs WHERE id IN (" + fmt + ")",
-                                tuple(doc_ids))
+                    cur.execute("SELECT id, title FROM docs WHERE id IN (" + fmt + ") "
+                                "AND trashed_at IS NULL AND (user_id=%s OR visibility='public')",
+                                tuple(doc_ids) + (user['id'],))
                 titles = {r['id']: r['title'] for r in cur.fetchall()}
     finally:
         conn.close()

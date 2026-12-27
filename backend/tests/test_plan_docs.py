@@ -68,8 +68,11 @@ class _FakeCursor:
             for pid in sorted(args):
                 for did in sorted(self.store['plan_docs'].get(pid, [])):
                     d = self.store['docs'].get(did)
-                    if d:
-                        rows.append({'plan_id': pid, 'id': did, 'title': d['title']})
+                    rows.append({'plan_id': pid, 'id': did,
+                                 'title': d['title'] if d else None,
+                                 'owner_id': d['user_id'] if d else None,
+                                 'visibility': d['visibility'] if d else None,
+                                 'gone': 0 if d else 1})
             self.result = rows
         elif sql.startswith('DELETE FROM plan_docs'):
             self.store['plan_docs'][args[0]] = []
@@ -237,8 +240,8 @@ class TestShapePlan(unittest.TestCase):
         row = _plan_row(docs=[{'id': 5, 'title': '笔记五'},
                               {'id': 6, 'title': '笔记六'}])
         plan = pr._shape_plan(row)
-        self.assertEqual(plan['docs'], [{'id': 5, 'title': '笔记五'},
-                                        {'id': 6, 'title': '笔记六'}])
+        self.assertEqual(plan['docs'], [{'id': 5, 'title': '笔记五', 'available': True},
+                                        {'id': 6, 'title': '笔记六', 'available': True}])
         self.assertEqual(plan['doc_id'], 5)        # 主笔记不变
         self.assertEqual(plan['doc_title'], '笔记五')  # create 路径没 JOIN 时由 docs 补
         self.assertEqual(plan['progress'], 0.25)
@@ -291,7 +294,7 @@ class TestPlanDocsEndpoints(unittest.TestCase):
         r = self.client.get('/api/plans/10/docs')
         self.assertEqual(r.status_code, 200, r.data[:300])
         self.assertEqual(r.get_json()['docs'],
-                         [{'id': 5, 'title': '笔记五'}, {'id': 6, 'title': '笔记六'}])
+                         [{'id': 5, 'title': '笔记五', 'available': True}, {'id': 6, 'title': '笔记六', 'available': True}])
 
     def test_get_other_user_plan_404(self):
         self.assertEqual(self.client.get('/api/plans/11/docs').status_code, 404)
@@ -302,7 +305,7 @@ class TestPlanDocsEndpoints(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.data[:300])
         # 去重后 [6, 5]；第一篇 6 是主笔记，排首位、同步进 plans.doc_id
         self.assertEqual(r.get_json()['docs'],
-                         [{'id': 6, 'title': '笔记六'}, {'id': 5, 'title': '笔记五'}])
+                         [{'id': 6, 'title': '笔记六', 'available': True}, {'id': 5, 'title': '笔记五', 'available': True}])
         self.assertEqual(self.store['plan_docs'][10], [6, 5])
         self.assertEqual(self.store['plans'][10]['doc_id'], 6)
 

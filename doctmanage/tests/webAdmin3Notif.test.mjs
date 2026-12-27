@@ -46,7 +46,7 @@ t('设置页有通知偏好整页（入口+分类开关+真接口+失败回滚�
   assert(st.includes("section === 'notifications'"), '无通知设置页')
   assert(st.includes("title: '通知'"), '设置主页无通知入口')
   assert(st.includes('/notifications/prefs'), '未接偏好接口')
-  for (const s of ['点赞', '收藏', '评论与回复', '私信', '好友请求', '更新动态', '每日摘要'])
+  for (const s of ['点赞', '收藏', '评论与回复', '私信', '好友动态', '更新动态', '每日摘要'])
     assert(st.includes(s), '缺分类 ' + s)
   assert(st.includes('系统通知'), '未说明系统通知口径')
 })

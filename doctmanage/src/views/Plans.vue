@@ -47,13 +47,36 @@
           <span v-else-if="p.days_left != null && p.status === 'active'" class="tag">还剩 {{ p.days_left }} 天</span>
         </div>
         <p class="meta">{{ typeLabel(p.target_type) }} {{ p.current_value }} / {{ p.target_value }}<span v-if="p.deadline"> · 截止 {{ p.deadline }}</span></p>
-        <p v-if="p.docs?.length" class="meta">关联笔记：{{ p.docs.map(d => d.title).join('、') }}</p>
+        <p v-if="p.docs?.length" class="meta">关联笔记：{{ p.docs.map(d => d.available === false ? '笔记已不可见' : d.title).join('、') }}</p>
         <p v-if="p.review_note" class="meta">{{ p.review_note }}</p>
         <div class="bar"><div class="bar-fill" :style="{ width: Math.round((p.progress || 0) * 100) + '%' }"></div></div>
+        <div v-if="p.status !== 'active'" class="row-acts">
+          <button type="button" class="pill small" @click="toggleDocs(p)">{{ docsOpenId === p.id ? '收起关联' : '关联笔记' }}</button>
+        </div>
         <div v-if="p.status === 'active'" class="row-acts">
           <button type="button" class="pill small primary" :disabled="busyId === p.id" @click="act(p, 'done')">标为完成</button>
           <button type="button" class="pill small" :disabled="busyId === p.id" @click="act(p, 'archive')">归档</button>
           <button type="button" class="pill small" @click="$router.push('/zhiyu/focus')">去专注</button>
+          <button type="button" class="pill small" @click="toggleDocs(p)">{{ docsOpenId === p.id ? '收起关联' : '关联笔记' }}</button>
+        </div>
+        <div v-if="docsOpenId === p.id" class="docs-box">
+          <p v-if="docsLoading" class="meta">正在加载你的笔记…</p>
+          <template v-else>
+            <p v-if="docsError" class="meta">{{ docsError }} <button type="button" class="pill small" @click="loadMyNotes">重试</button></p>
+            <input v-model="docsQuery" class="docs-search" placeholder="搜你的笔记标题" aria-label="搜你的笔记标题" />
+            <p v-for="d in (p.docs || []).filter(x => x.available === false)" :key="'gone' + d.id" class="meta">
+              有一篇关联的笔记已不可见（被删或转成私密），保存后会清掉这条关联。</p>
+            <label v-for="n in filteredNotes" :key="n.id" class="docs-row">
+              <input type="checkbox" :checked="pickedIds.includes(n.id)" @change="togglePick(n.id)" />
+              <span>{{ n.title || '无标题' }}</span>
+            </label>
+            <p v-if="!filteredNotes.length" class="meta">{{ myNotes.length ? '没有标题对得上的笔记' : '你还没有笔记，先去写一篇再来关联' }}</p>
+            <div class="row-acts">
+              <button type="button" class="pill small primary" :disabled="docsSaving" @click="saveDocs(p)">
+                {{ docsSaving ? '保存中…' : `保存关联（已选 ${pickedIds.length} 篇）` }}</button>
+              <button type="button" class="pill small" :disabled="docsSaving" @click="docsOpenId = null">取消</button>
+            </div>
+          </template>
         </div>
       </div>
     </template>
@@ -61,7 +84,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
@@ -79,6 +102,17 @@ const showForm = ref(false)
 const busy = ref(false)
 const busyId = ref(null)
 const form = ref({ title: '', target_type: 'minutes', target_value: 300, deadline: '' })
+const docsOpenId = ref(null)
+const myNotes = ref([])
+const docsLoading = ref(false)
+const docsError = ref('')
+const docsQuery = ref('')
+const pickedIds = ref([])
+const docsSaving = ref(false)
+const filteredNotes = computed(() => {
+  const q = docsQuery.value.trim()
+  return myNotes.value.filter(n => !q || (n.title || '').includes(q)).slice(0, 50)
+})
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 const statusLabel = s => ({ active: '进行中', done: '已完成', archived: '已归档' }[s] || s)
 const typeLabel = t => ({ minutes: '专注分钟', review: '复习篇数', read: '阅读进度%' }[t] || t)
@@ -124,6 +158,36 @@ async function act(p, kind) {
   } catch (e) { toast.error(errMsg(e, '没成功，计划状态没变，点一次重试')) }
   busyId.value = null
 }
+async function loadMyNotes() {
+  docsLoading.value = true; docsError.value = ''
+  try {
+    const r = await api.get('/docs', { params: { scope: 'mine' } })
+    myNotes.value = Array.isArray(r.data) ? r.data : []
+  } catch (e) { docsError.value = errMsg(e, '你的笔记没加载出来，不代表没有笔记') }
+  docsLoading.value = false
+}
+function toggleDocs(p) {
+  if (docsOpenId.value === p.id) { docsOpenId.value = null; return }
+  docsOpenId.value = p.id
+  docsQuery.value = ''
+  pickedIds.value = (p.docs || []).filter(d => d.available !== false).map(d => d.id)
+  if (!myNotes.value.length) loadMyNotes()
+}
+function togglePick(id) {
+  pickedIds.value = pickedIds.value.includes(id)
+    ? pickedIds.value.filter(x => x !== id) : [...pickedIds.value, id]
+}
+async function saveDocs(p) {
+  if (docsSaving.value) return
+  docsSaving.value = true
+  try {
+    const r = await api.put(`/plans/${p.id}/docs`, { doc_ids: pickedIds.value })
+    p.docs = r.data.docs || []
+    toast.success(pickedIds.value.length ? '关联好了' : '关联已清空')
+    docsOpenId.value = null
+  } catch (e) { toast.error(errMsg(e, '没保存上，勾选还在，点一次重试')) }
+  docsSaving.value = false
+}
 onMounted(load)
 </script>
 
@@ -154,6 +218,9 @@ onMounted(load)
 .form-col label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
 .form-col input, .form-col select { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 12px; padding: 10px 14px; font-size: var(--fs-base); font-family: inherit; }
 .hint { color: var(--text2); font-size: var(--fs-sm); margin: 0; }
+.docs-box { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.docs-search { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 14px; font-size: var(--fs-sm); font-family: inherit; }
+.docs-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text1); cursor: pointer; overflow-wrap: anywhere; }
 .submit { align-self: flex-start; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } }
 </style>

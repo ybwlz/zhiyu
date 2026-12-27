@@ -53,11 +53,27 @@
           <span>{{ c.front }}</span>
           <span class="meta">{{ c.deck || '未分组' }} · 已复习 {{ c.reps || 0 }} 次</span>
         </div>
+        <button type="button" class="pill small" @click="openEdit(c)">编辑</button>
         <button type="button" class="pill small" :disabled="busyId === c.id" @click="del(c)">删除</button>
       </div>
       <p v-if="moreError" class="err">{{ moreError }} <button type="button" class="pill small" @click="loadMore">重试</button></p>
       <button v-else-if="hasMore" type="button" class="pill more" :disabled="loadingMore" @click="loadMore">
         {{ loadingMore ? '加载中…' : '加载更多' }}</button>
+    </template>
+
+    <template v-else-if="tab === 'edit' && editing">
+      <div class="form-col">
+        <p class="meta">改这张卡的内容，复习进度不会丢（已复习 {{ editing.reps || 0 }} 次照旧）。</p>
+        <label>问题面<textarea v-model="editForm.front" rows="3" aria-label="问题面" /></label>
+        <label>答案面<textarea v-model="editForm.back" rows="4" aria-label="答案面" /></label>
+        <label>分组（可空）<input v-model="editForm.deck" maxlength="60" aria-label="分组" /></label>
+        <p v-if="!editForm.front.trim() || !editForm.back.trim()" class="hint">问题和答案都填了才能保存</p>
+        <div class="row-acts">
+          <button type="button" class="pill primary" :disabled="busy || !editForm.front.trim() || !editForm.back.trim()" @click="saveEdit">
+            {{ busy ? '保存中…' : '保存修改' }}</button>
+          <button type="button" class="pill" :disabled="busy" @click="switchTab('all')">不改了，回去</button>
+        </div>
+      </div>
     </template>
 
     <template v-else>
@@ -96,6 +112,8 @@ const loadingMore = ref(false)
 const moreError = ref('')
 const busyId = ref(null)
 const form = ref({ front: '', back: '', deck: '' })
+const editing = ref(null)
+const editForm = ref({ front: '', back: '', deck: '' })
 const cur = computed(() => due.value[0] || {})
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 
@@ -139,6 +157,25 @@ function switchTab(t) {
   else { loading.value = false; loadError.value = '' }
 }
 function reload() { tab.value === 'all' ? loadAll() : loadDue() }
+function openEdit(c) {
+  editing.value = c
+  editForm.value = { front: c.front || '', back: c.back || '', deck: c.deck || '' }
+  tab.value = 'edit'; loading.value = false; loadError.value = ''
+}
+async function saveEdit() {
+  if (busy.value || !editing.value) return
+  busy.value = true
+  try {
+    await api.patch(`/flashcards/${editing.value.id}`, {
+      front: editForm.value.front.trim(), back: editForm.value.back.trim(),
+      deck: editForm.value.deck.trim(),
+    })
+    toast.success('改好了，复习进度照旧')
+    editing.value = null
+    switchTab('all')
+  } catch (e) { toast.error(errMsg(e, '没保存上，改动还在这一页，改好再点一次')) }
+  busy.value = false
+}
 async function grade(g) {
   if (busy.value || !cur.value.id) return
   busy.value = true

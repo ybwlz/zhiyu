@@ -33,15 +33,24 @@
 import {ref,onMounted,onUnmounted} from 'vue';import {ElMessageBox} from 'element-plus';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {fmtMinutes,bestHourLabel,errMsg} from '@/utils/webSync3.js'
 const ov=ref(null),cats=ref([]),records=ref([]),loading=ref(true),mins=ref(25),catId=ref(null),newCat=ref('')
-const session=ref(null),sessionCat=ref(''),remain=ref(''),loadError=ref(''),busy=ref(false);let timer=null,endAt=0
+const session=ref(null),sessionCat=ref(''),remain=ref(''),loadError=ref(''),busy=ref(false);let timer=null,endAt=0,autoFinishTried=false
 async function load(){loading.value=true;loadError.value='';try{[ov.value,cats.value,records.value]=await Promise.all([
 api.get('/focus/overview').then(r=>r.data),api.get('/focus/categories').then(r=>r.data.categories||[]),
-api.get('/focus/records').then(r=>r.data.records||[])])}catch(e){loadError.value=errMsg(e,'专注加载失败')}loading.value=false}
-function tick(){const s=Math.max(0,Math.round((endAt-Date.now())/1000));remain.value=`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;if(s<=0)finish('done')}
+api.get('/focus/records').then(r=>r.data.records||[])]);
+await restore()}catch(e){loadError.value=errMsg(e,'专注加载失败')}loading.value=false}
+// 刷新/重进恢复：服务端有进行中的就接上计时（剩余以服务端 remaining_sec 为准）；
+// 过期未结自动收尾一次，失败留手动按钮、不每秒重试。
+async function restore(){try{const r=await api.get('/focus/current');const s=r.data.session;
+if(!s){if(session.value&&!busy.value){clearInterval(timer);session.value=null}return}
+if(session.value&&session.value.id===s.id&&timer)return;
+session.value=s;sessionCat.value=s.category_name||'';endAt=Date.now()+(s.remaining_sec||0)*1000;
+clearInterval(timer);tick();timer=setInterval(tick,1000);
+if(s.expired&&!autoFinishTried){autoFinishTried=true;finish('done')}}catch(e){/* 恢复失败不挡页面，开始按钮照常 */}}
+function tick(){const s=Math.max(0,Math.round((endAt-Date.now())/1000));remain.value=`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;if(s<=0&&!autoFinishTried){autoFinishTried=true;finish('done')}}
 async function start(){if(busy.value)return;busy.value=true;try{const r=await api.post('/focus/start',{duration_min:mins.value,category_id:catId.value});session.value=r.data.session;
-sessionCat.value=cats.value.find(c=>c.id===catId.value)?.name||'';endAt=Date.now()+mins.value*60000;tick();timer=setInterval(tick,1000)}catch(e){toast.error(errMsg(e,'开始失败，没开始计时，点一次重试'))}busy.value=false}
+sessionCat.value=cats.value.find(c=>c.id===catId.value)?.name||'';endAt=Date.now()+mins.value*60000;autoFinishTried=false;clearInterval(timer);tick();timer=setInterval(tick,1000)}catch(e){toast.error(errMsg(e,'开始失败，没开始计时，点一次重试'))}busy.value=false}
 async function finish(st){if(!session.value||busy.value)return;busy.value=true;const id=session.value.id;
-try{await api.post('/focus/finish',{session_id:id,status:st});clearInterval(timer);session.value=null;toast.success(st==='done'?'专注完成':'已放弃这次');load()}catch(e){toast.error(errMsg(e,'结束没保存，这次专注还在，点一次重试'))}busy.value=false}
+try{await api.post('/focus/finish',{session_id:id,status:st});clearInterval(timer);timer=null;session.value=null;autoFinishTried=false;toast.success(st==='done'?'专注完成':'已放弃这次');load()}catch(e){toast.error(errMsg(e,'结束没保存，这次专注还在，点一次重试'))}busy.value=false}
 async function addCat(){if(!newCat.value.trim()||busy.value)return;busy.value=true;try{await api.post('/focus/categories',{name:newCat.value.trim()});newCat.value='';load()}catch(e){toast.error(errMsg(e,'添加失败，分类名还在'))}busy.value=false}
 async function delCat(c){try{await ElMessageBox.confirm('删除分类「'+c.name+'」？已有记录会变成未分类。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
 busy.value=true;try{await api.delete('/focus/categories/'+c.id);load()}catch(e){toast.error(errMsg(e,'删除失败，分类还在'))}busy.value=false}

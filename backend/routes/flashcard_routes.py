@@ -144,7 +144,7 @@ def flashcards_create():
     question_id = body.get('source_question_id')
     deck = _clean_deck(body.get('deck'))
     if deck is False:
-        return _err('validation_error', 'deck 分组名 ≤ 60 字', 400)
+        return _err('validation_error', '分组名最多 60 字', 400)
     quote = body.get('source_quote')
     if quote is not None and not isinstance(quote, str):
         return _err('validation_error', 'source_quote 必须是字符串', 400)
@@ -301,7 +301,7 @@ def flashcards_from_ink():
         return _err('validation_error', 'quote 必须是字符串', 400)
     deck = _clean_deck(body.get('deck'))
     if deck is False:
-        return _err('validation_error', 'deck 分组名 ≤ 60 字', 400)
+        return _err('validation_error', '分组名最多 60 字', 400)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -376,7 +376,7 @@ def flashcards_list():
         return _err('validation_error', 'source 只能是 manual/ai/wrong/ink', 400)
     deck = request.args.get('deck')
     if deck is not None and len(deck) > 60:
-        return _err('validation_error', 'deck 分组名 ≤ 60 字', 400)
+        return _err('validation_error', '分组名最多 60 字', 400)
     where = ['user_id=%s']
     vals = [user['id']]
     if source:
@@ -458,19 +458,19 @@ def flashcards_update(cid):
     if 'front' in body:
         front = _clean_text(body.get('front'), FRONT_MAX)
         if front is None:
-            return _err('validation_error', 'front 不能为空', 400)
+            return _err('validation_error', '问题面不能为空（最多 2000 字）', 400)
         sets.append('front=%s')
         vals.append(front)
     if 'back' in body:
         back = _clean_text(body.get('back'), BACK_MAX)
         if back is None:
-            return _err('validation_error', 'back 不能为空', 400)
+            return _err('validation_error', '答案面不能为空（最多 10000 字）', 400)
         sets.append('back=%s')
         vals.append(back)
     if 'deck' in body:
         deck = _clean_deck(body.get('deck'))
         if deck is False:
-            return _err('validation_error', 'deck 分组名 ≤ 60 字', 400)
+            return _err('validation_error', '分组名最多 60 字', 400)
         sets.append('deck=%s')
         vals.append(deck)
     if not sets:
