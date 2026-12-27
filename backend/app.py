@@ -61,6 +61,7 @@ from routes.uploads_routes import bp as uploads_bp
 from routes.recycle_routes import bp as recycle_bp
 from routes.deeplink_routes import bp as deeplink_bp
 from routes.backup_routes import bp as backup_bp
+from routes.crash_routes import bp as crash_bp
 
 app = Flask(__name__)
 # CORS：按 Origin 动态校验（正式域名 + 本机/局域网任意端口），见 cors_policy.py
@@ -69,7 +70,7 @@ apply_cors(app)
 # 请求体上限（防磁盘/内存耗尽；正常笔记/上传远小于此）
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
-for _bp in (auth_bp, docs_bp, draft_bp, memo_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, ai_settings_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp, uploads_bp, recycle_bp, deeplink_bp, backup_bp):
+for _bp in (auth_bp, docs_bp, draft_bp, memo_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, ai_settings_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp, uploads_bp, recycle_bp, deeplink_bp, backup_bp, crash_bp):
     app.register_blueprint(_bp)
 
 # 统一错误口径（2026-12-11 崩溃措施）：接口报错只回人话 JSON，
@@ -205,21 +206,8 @@ def agent_daily_summary():
 # 模块级启动每日摘要线程（必须在 __main__ 外：gunicorn 导入 app.py 时 __main__ 不执行，之前放里面导致生产从不启动）
 threading.Thread(target=agent_daily_summary, daemon=True).start()
 
-# crash-report route (zhiyu-android)
-@app.route('/api/crash-report', methods=['POST'])
-def crash_report():
-    tok = request.headers.get('X-Crash-Token', '')
-    if tok != 'zhiyu-crash-2026':
-        return {'ok': False, 'err': 'bad token'}, 403
-    data = request.get_data(as_text=True) or ''
-    ts = datetime.now().strftime('%Y%m%d-%H%M%S')
-    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'crash')
-    os.makedirs(d, exist_ok=True)
-    fn = os.path.join(d, '%s-%s.txt' % (ts, os.urandom(3).hex()))
-    with open(fn, 'w', encoding='utf-8') as f:
-        f.write(data)
-    print('[crash-report] saved', fn)
-    return {'ok': True}
+# /api/crash-report 与管理员崩溃报告查看在 routes/crash_routes.py
+# （2026-12-28 核真：旧内联实现落盘看不到、无上限无限流，已收口）
 
 if __name__ == '__main__':
     print("DB_USER =", DB_USER, "DB_HOST =", DB_HOST, "DB_NAME =", DB_NAME)

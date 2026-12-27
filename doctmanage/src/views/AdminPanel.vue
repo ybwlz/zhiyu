@@ -474,6 +474,32 @@
         </div>
       </section>
 
+      <!-- ── 崩溃报告（仅站长） ── -->
+      <section v-else-if="mod === 'crash'">
+        <div class="toolbar">
+          <span class="ap-search"><input v-model="crQuery" class="ap-input" aria-label="搜索崩溃报告标题" placeholder="搜索崩溃标题" @keyup.enter="runLoad('崩溃报告', () => loadCrashReports(1))" /><button v-if="crQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('crash')">✕</button></span>
+          <button class="ap-btn" @click="runLoad('崩溃报告', () => loadCrashReports(1))">搜索</button>
+        </div>
+        <div v-if="!loading && !loadErrorHere && !crList.length" class="empty-tip">{{ crQuery ? '没有符合条件的崩溃报告，换个关键词试试。' : '暂无崩溃报告，客户端崩溃自动上报后会到这里。' }}</div>
+        <div v-for="c in crList" :key="c.id" class="audit-card">
+          <div class="audit-head">
+            <b class="cr-title">{{ c.title || '（无标题）' }}</b>
+            <span class="ap-meta">{{ c.nickname || c.username || '未登录上报' }} · {{ fmtTime(c.created_at) }} · {{ Math.max(1, Math.round((c.byte_size || 0) / 1024)) }} KB</span>
+          </div>
+          <p v-if="c.user_agent" class="ap-meta fb-meta"><span>设备：{{ c.user_agent }}</span></p>
+          <pre v-if="crOpen[c.id]" class="fb-crash">{{ crOpen[c.id] }}</pre>
+          <div class="audit-ops">
+            <button class="ap-btn sm ghost" :disabled="opsBusy.has('cr' + c.id)" @click="loadCrashDetail(c)">{{ crOpen[c.id] ? '收起全文' : '看全文' }}</button>
+            <button class="ap-btn sm danger" :disabled="opsBusy.has('cr' + c.id)" :aria-label="'删除崩溃报告 ' + (c.title || c.id)" @click="deleteCrashReport(c)">删除</button>
+          </div>
+        </div>
+        <div class="page-bar" v-if="crTotal > 20">
+          <button class="ap-btn sm" :disabled="loading || crPage <= 1" @click="loadCrashReports(crPage - 1)">上一页</button>
+          <span>{{ crPage }} / {{ Math.ceil(crTotal / 20) }} · 共 {{ crTotal }} 条</span>
+          <button class="ap-btn sm" :disabled="loading || crPage >= Math.ceil(crTotal / 20)" @click="loadCrashReports(crPage + 1)">下一页</button>
+        </div>
+      </section>
+
       <!-- ── 管理员管理 ── -->
       <section v-else-if="mod === 'admins'">
         <div class="audit-tip"><AppIcon name="shield" /> 在「用户管理」里设置辅助管理员，这里调整权限/取消</div>
@@ -904,6 +930,7 @@ const menus = [
   { id: 'series', icon: 'book-open', label: '合集管理', perm: 'notes' },
   { id: 'mall', icon: 'bag', label: '商城管理', perm: 'coins' },
   { id: 'feedback', icon: 'chat', label: '意见反馈' },
+  { id: 'crash', icon: 'alert-triangle', label: '崩溃报告', perm: '__admin__' },
   { id: 'beian', icon: 'doc', label: '备案管理', perm: '__admin__' },
   { id: 'admins', icon: 'shield', label: '管理员', perm: 'admins' },
   { id: 'adminlogs', icon: 'list', label: '操作日志', perm: 'admins' },
@@ -925,6 +952,7 @@ const moduleDescs = {
   mall: '商品上下架与订单记录，下架不影响已买用户。',
   beian: '填写备案信息，保存后官网页脚自动展示。',
   feedback: '用户在帮助页提交的意见反馈（含游客），处理完标已处理。',
+  crash: '客户端自动上报的崩溃日志（已脱敏，只留最新 500 条），仅站长可见，看完可删。',
   admins: '辅助管理员的权限调整与取消（在用户管理里新增）。',
   adminlogs: '谁在什么时候封了人、删了笔记、发了币、改了权限，都记在这里可查。',
 }
@@ -939,7 +967,7 @@ const loadError = ref('')
 // 失败横幅归属模块：以前全页共用一条，别的模块成功会清掉它、慢请求失败会挂到当前页上。
 const loadErrorMod = ref('')
 const loadErrorHere = computed(() => !!loadError.value && loadErrorMod.value === mod.value)
-const LABEL_MOD = { '仪表盘': 'dash', '用户管理': 'users', '笔记管理': 'docs', '审核队列': 'audits', '评论管理': 'comments', '知屿币': 'coins', '兑换码': 'codes', '通知': 'notices', '意见反馈': 'feedback', '管理员': 'admins', 'AI 摘要': 'digests', 'AI 日志': 'ailogs', '合集管理': 'series', '自定义宠物审核': 'custompets', '操作日志': 'adminlogs', '商城': 'mall', '备案管理': 'beian' }
+const LABEL_MOD = { '仪表盘': 'dash', '用户管理': 'users', '笔记管理': 'docs', '审核队列': 'audits', '评论管理': 'comments', '知屿币': 'coins', '兑换码': 'codes', '通知': 'notices', '意见反馈': 'feedback', '崩溃报告': 'crash', '管理员': 'admins', 'AI 摘要': 'digests', 'AI 日志': 'ailogs', '合集管理': 'series', '自定义宠物审核': 'custompets', '操作日志': 'adminlogs', '商城': 'mall', '备案管理': 'beian' }
 function clearLoadError(key) { if (loadErrorMod.value === key) { loadError.value = ''; loadErrorMod.value = '' } }
 // 后端英文错误码说人话（forbidden 以前原样弹给辅助管理员）
 const ERR_TEXT = { forbidden: '你没有这个操作的权限', unauthorized: '登录已过期，请重新登录', session_revoked: '登录已被下线，请重新登录', not_found: '要找的内容不存在，可能已被删除' }
@@ -985,6 +1013,7 @@ function clearSearch(which) {
   else if (which === 'series') { srQuery.value = ''; loadSeries(1) }
   else if (which === 'orders') { ordQuery.value = ''; loadOrders(1) }
   else if (which === 'feedback') { fbQuery.value = ''; loadFeedback(1) }
+  else if (which === 'crash') { crQuery.value = ''; loadCrashReports(1) }
   else if (which === 'custompets') { cpQuery.value = ''; loadCustomPets(1) }
   else if (which === 'audits') { aQuery.value = ''; loadAudits(1) }
   else if (which === 'coins') { coinQuery.value = ''; loadCoins(1) }
@@ -998,7 +1027,7 @@ function loadModule(m) {
     comments: () => loadComments(cPage.value), coins: () => loadCoins(coinPage.value), codes: () => loadCodes(codePage.value),
     notices: () => loadNoticeHistory(noticePage.value), digests: () => loadDigests(dgPage.value), ailogs: () => loadAiLogs(aiPage.value),
     beian: () => loadBeian(), admins: () => loadManagers(),
-    series: () => loadSeries(srPage.value), mall: () => loadMall(), feedback: () => loadFeedback(fbPage.value), custompets: () => loadCustomPets(cpPage.value),
+    series: () => loadSeries(srPage.value), mall: () => loadMall(), feedback: () => loadFeedback(fbPage.value), crash: () => loadCrashReports(crPage.value), custompets: () => loadCustomPets(cpPage.value),
     adminlogs: () => loadAdminLogs(logPage.value) }
   if (map[m]) runLoad(currentMenu.value?.label || '本页', map[m])
 }
@@ -1754,6 +1783,45 @@ async function loadCrashLog(f) {
   })
 }
 
+// ── 崩溃报告（仅站长，后端 require_role('admin')，菜单 perm __admin__ 同口径） ──
+const crQuery = ref('')
+const crList = ref([])
+const crTotal = ref(0)
+const crPage = ref(1)
+const crOpen = ref({})
+async function loadCrashReports(page) {
+  const seq = bumpLoadSeq('crash')
+  const prevPage = crPage.value
+  try {
+    crPage.value = page || 1
+    const r = (await api.get('/admin/crash-reports', { params: { q: crQuery.value, page: crPage.value, size: 20 } })).data
+    if (isStaleLoad('crash', seq)) return
+    if (await clampPage(crPage.value, r.items || [], r.total || 0, loadCrashReports)) return
+    clearLoadError('crash')
+    crList.value = r.items || []
+    crTotal.value = r.total || 0
+  } catch (e) { if (!isStaleLoad('crash', seq)) crPage.value = prevPage; failLoad('崩溃报告', e) } finally { endLoad() }
+}
+async function loadCrashDetail(c) {
+  if (crOpen.value[c.id]) { const m = { ...crOpen.value }; delete m[c.id]; crOpen.value = m; return }
+  await withOpsBusy('cr' + c.id, async () => {
+    try {
+      const r = (await api.get(`/admin/crash-reports/${c.id}`)).data
+      crOpen.value = { ...crOpen.value, [c.id]: r.body || '（崩溃日志为空）' }
+    } catch (e) { toast(errText(e, '崩溃日志没加载出来，可以重试'), 'err') }
+  })
+}
+async function deleteCrashReport(c) {
+  if (!(await askConfirm({ title: '删除崩溃报告', msg: `确认删除这条崩溃报告？删除后全文一并清除，不可恢复。`, danger: true }))) return
+  await withOpsBusy('cr' + c.id, async () => {
+    try {
+      await api.delete(`/admin/crash-reports/${c.id}`)
+      toast('已删除这条崩溃报告')
+      loadCrashReports(crPage.value)
+    } catch (e) { toast(errText(e, '崩溃报告没删掉，可以重试'), 'err') }
+  })
+}
+
 // ── 管理员管理 ──
 const permKeys = ['audit', 'notes', 'comments', 'coins', 'codes', 'users', 'notices', 'admins']
 // 权限名以接口回的 perm_labels 为准（与后端 PERM_LABELS 同一份），本地只作兜底
@@ -2463,6 +2531,7 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .cp-price-sel { min-width: 0; padding: 5px 8px; }
 .fb-reply { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; flex-wrap: wrap; }
 .fb-reply-input { flex: 1; min-width: 240px; resize: vertical; }
+.cr-title { min-width: 0; overflow-wrap: anywhere; }
 .fb-crash { margin: 10px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.6; color: var(--text2); background: color-mix(in srgb, var(--text2) 8%, transparent); border: 1px solid var(--border); border-radius: 10px; }
 .notice-full { white-space: normal; word-break: break-word; cursor: pointer; }
 .ap-table td.ellipsis[title] { cursor: pointer; }

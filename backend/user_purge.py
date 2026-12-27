@@ -40,7 +40,7 @@ _USER_TABLES = (
     'ai_sessions', 'ai_memory_items', 'user_ai_memory', 'user_ai_settings', 'ai_tasks',
     'ai_tool_confirmations', 'mcp_tokens', 'mcp_audit_logs',
     'mcp_confirmations', 'mcp_pairings', 'user_avatars', 'user_covers',
-    'memo_items', 'user_feedback', 'user_notification_prefs',
+    'memo_items', 'user_feedback', 'user_notification_prefs', 'crash_reports',
     'message_reads',
 )
 

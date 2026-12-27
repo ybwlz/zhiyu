@@ -1702,6 +1702,21 @@ def init_db():
             cur.execute("ALTER TABLE user_feedback ADD COLUMN reply VARCHAR(2000) DEFAULT NULL")
         except Exception:
             pass
+    # ── 崩溃报告（2026-12-28 可见性核真：旧实现落盘 backend/crash/*.txt
+    # 管理员看不到，改入库仅站长可见，见 routes/crash_routes.py） ──
+    with conn.cursor() as cur:
+        cur.execute("""CREATE TABLE IF NOT EXISTS crash_reports (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT DEFAULT NULL,
+            title VARCHAR(255) NOT NULL DEFAULT '',
+            body MEDIUMTEXT NOT NULL,
+            ip VARCHAR(64) NOT NULL DEFAULT '',
+            user_agent VARCHAR(255) NOT NULL DEFAULT '',
+            byte_size INT NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_ip_created (ip, created_at),
+            KEY idx_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
     # ── 站点配置（ICP/公安备案号等，主页页脚展示） ──
     with conn.cursor() as cur:
         cur.execute("""CREATE TABLE IF NOT EXISTS site_config (
