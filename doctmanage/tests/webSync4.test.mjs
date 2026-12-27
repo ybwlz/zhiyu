@@ -18,7 +18,7 @@ test('商品按钮状态：买/不足/已拥有装备/使用中/可重复买', (
   assert.equal(goodsAction({ type: 'theme', sku: 'theme:forest', cost: 500, owned: true }, 0, 'paper').key, 'equip')
   assert.equal(goodsAction({ type: 'theme', sku: 'theme:forest', cost: 500, owned: true }, 0, 'forest').key, 'equipped')
   assert.equal(goodsAction({ type: 'avatar_frame', sku: 'avatar_frame:gold', cost: 800, owned: true, equipped: true }, 0, 'paper').key, 'equipped')
-  assert.equal(goodsAction({ type: 'badge', sku: 'badge:scholar', cost: 500, owned: true }, 0, 'paper').key, 'owned')
+  assert.equal(goodsAction({ type: 'badge', sku: 'badge:scholar', cost: 500, owned: true }, 0, 'paper').key, 'equip')
   assert.equal(goodsAction({ type: 'ai_quota', sku: 'ai_quota_5', cost: 100, owned: true }, 900, 'paper').key, 'buy')
 })
 test('隐私行与私信档位中文', () => {

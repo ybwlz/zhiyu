@@ -9,7 +9,7 @@ const ap = read('src/views/AdminPanel.vue')
 const st = read('src/views/Settings.vue')
 
 t('各模块空态齐全（知屿币/兑换码/AI日志/管理员/仪表盘最新列表不再空白）', () => {
-  for (const s of ['还没有发放记录', '还没有兑换码', '暂无 AI 使用记录', '暂无管理员', '暂无注册用户', '暂无笔记'])
+  for (const s of ['还没有知屿币流水', '还没有兑换码', '暂无 AI 使用记录', '暂无管理员', '暂无注册用户', '暂无笔记'])
     assert(ap.includes(s), '缺空态: ' + s)
 })
 t('审核/摘要空态不在加载中误报（loading 时不显暂无）', () => {

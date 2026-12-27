@@ -543,24 +543,91 @@ def admin_grant_coins(user):
         conn.close()
 
 
-@bp.route('/api/admin/coins/logs', methods=['GET'])
+@bp.route('/api/admin/coins/deduct', methods=['POST'])
 @require_perm('coins')
-def admin_coins_logs(user):
-    q = (request.args.get('q') or '').strip()
-    page, size = _page_size()
-    where = " AND (u.username LIKE %s OR u.nickname LIKE %s)" if q else ""
-    args = [_like(q)] * 2 if q else []
+def admin_deduct_coins(user):
+    """管理员扣币：coins 权限、正整数、备注必填、余额不足明说不扣成负数、
+    站长（admin）不可扣、流水+操作日志+通知三处留痕。"""
+    data = request.get_json(silent=True) or {}
+    uid = data.get('user_id')
+    amount = data.get('amount')
+    if isinstance(amount, bool) or not isinstance(amount, int) \
+            or amount <= 0 or amount > 100000:
+        return jsonify({'error': '数量请填 1 到 100000 的整数'}), 400
+    note = (data.get('note') or '').strip()
+    if not note:
+        return jsonify({'error': '扣币备注必填，写清为什么扣，用户会收到通知'}), 400
+    if len(note) > 200:
+        return jsonify({'error': '备注太长了，最多 200 字'}), 400
+    if not uid:
+        return jsonify({'error': '请先选择用户'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(f"""SELECT COUNT(*) c FROM point_logs p LEFT JOIN users u ON u.id=p.user_id
-                WHERE p.reason='admin_grant'{where}""", args)
+            if str(uid).isdigit():
+                cur.execute("SELECT id, username, nickname, role, points FROM users WHERE id=%s FOR UPDATE",
+                            (int(uid),))
+            else:
+                cur.execute("SELECT id, username, nickname, role, points FROM users WHERE username=%s FOR UPDATE",
+                            (str(uid),))
+            row = cur.fetchone()
+            if not row:
+                return jsonify({'error': '用户不存在'}), 404
+            if row.get('role') == 'admin':
+                return jsonify({'error': '站长的知屿币不能扣'}), 403
+            balance = int(row['points'] or 0)
+            if balance < amount:
+                return jsonify({'error': f'余额不足：他现在有 {balance} 知屿币，'
+                                          f'扣不了 {amount}，没有扣、余额没变'}), 400
+            target_id = row['id']
+            grant_points(conn, target_id, -amount, 'admin_deduct')
+            try:
+                cur.execute("INSERT INTO notifications (user_id, actor_id, type, extra) VALUES (%s,%s,'admin_coins',%s)",
+                            (target_id, user['id'],
+                             json_dumps({'amount': -amount, 'note': note, 'kind': 'deduct'})))
+            except Exception:
+                pass
+        conn.commit()
+        log_admin(conn, user['id'], 'deduct_coins', 'user', target_id, f'-{amount} {note}')
+        conn.commit()
+        return jsonify({'ok': True, 'balance': balance - amount})
+    finally:
+        conn.close()
+
+
+@bp.route('/api/admin/coins/logs', methods=['GET'])
+@require_perm('coins')
+def admin_coins_logs(user):
+    """全站知屿币流水：分页，可按用户（q 搜用户名/昵称或 user_id 精确）与
+    类型（reason）筛。label 与用户账单同一口径（mall REASON_LABELS）。"""
+    from routes.mall_routes import REASON_LABELS
+    q = (request.args.get('q') or '').strip()
+    reason = (request.args.get('reason') or '').strip()
+    page, size = _page_size()
+    where, args = [], []
+    if q:
+        where.append("(u.username LIKE %s OR u.nickname LIKE %s)")
+        args += [_like(q)] * 2
+    uid = (request.args.get('user_id') or '').strip()
+    if uid.isdigit():
+        where.append("p.user_id=%s")
+        args.append(int(uid))
+    if reason:
+        where.append("p.reason=%s")
+        args.append(reason[:64])
+    cond = (" WHERE " + " AND ".join(where)) if where else ""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(f"""SELECT COUNT(*) c FROM point_logs p LEFT JOIN users u ON u.id=p.user_id{cond}""", args)
             total = cur.fetchone()['c']
             cur.execute(f"""SELECT p.id, p.user_id, p.delta, p.reason, CAST(p.created_at AS CHAR) created_at, u.username, u.nickname
-                FROM point_logs p LEFT JOIN users u ON u.id=p.user_id
-                WHERE p.reason='admin_grant'{where} ORDER BY p.id DESC LIMIT %s OFFSET %s""",
+                FROM point_logs p LEFT JOIN users u ON u.id=p.user_id{cond}
+                ORDER BY p.id DESC LIMIT %s OFFSET %s""",
                         args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
+        for it in items:
+            it['label'] = REASON_LABELS.get(it['reason'], '知屿币变动')
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:
         conn.close()

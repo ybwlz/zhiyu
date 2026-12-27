@@ -39,7 +39,7 @@ test('置顶改整页选笔记：可搜、单选、没选禁用明说、失败�
   assert.match(mall, /pinError/)
 })
 
-test('我的物品可直接装备/卸下，徽章扩容明说状态', () => {
+test('我的物品可直接装备/卸下（含徽章），扩容明说状态', () => {
   assert.deepEqual(myItemAction({ sku: 'avatar_frame:gold', equipped: false }, 'inkwhite'),
     { key: 'equip', label: '装备', disabled: false })
   assert.deepEqual(myItemAction({ sku: 'avatar_frame:gold', equipped: true }, 'inkwhite'),
@@ -49,7 +49,9 @@ test('我的物品可直接装备/卸下，徽章扩容明说状态', () => {
   assert.deepEqual(myItemAction({ sku: 'theme:forest', equipped: false }, 'inkwhite'),
     { key: 'equip', label: '装备', disabled: false })
   assert.deepEqual(myItemAction({ sku: 'badge:scholar', equipped: false }, 'inkwhite'),
-    { key: 'shown', label: '主页展示中', disabled: true })
+    { key: 'equip', label: '装备', disabled: false })
+  assert.deepEqual(myItemAction({ sku: 'badge:scholar', equipped: true }, 'inkwhite'),
+    { key: 'unequip', label: '使用中 · 卸下', disabled: false })
   assert.deepEqual(myItemAction({ sku: 'storage_1gb', equipped: false }, 'inkwhite'),
     { key: 'active', label: '生效中', disabled: true })
   assert.match(mall, /myItemAction\(it/)

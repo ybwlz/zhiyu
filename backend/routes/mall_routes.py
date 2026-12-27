@@ -71,6 +71,7 @@ REASON_LABELS = {
     'note_commented': '发表评论', 'note_received_comment': '收到评论',
     'note_rating': '笔记评分', 'note_shared': '笔记被分享', 'read': '阅读奖励',
     'first_comment': '首次评论', 'redeem_code': '兑换码', 'admin_grant': '管理员发放',
+    'admin_deduct': '管理员扣除',
     'note_buy': '购买笔记', 'note_sold': '笔记售出',
     'achievement': '成就奖励', 'exchange_ai_quota': '买 AI 额度', 'exchange_pin': '买置顶',
     'exchange_badge': '买徽章', 'mall_buy': '商城购买',
@@ -176,11 +177,13 @@ def mall_home(user=None):
             g['owned'] = g['sku'] in owned or (
                 g['type'] == 'badge' and bool(me.get('badge')))
             g['equipped'] = (
-                (g['type'] == 'avatar_frame' and me.get('avatar_frame') == g['sku'].split(':', 1)[-1]))
+                (g['type'] == 'avatar_frame' and me.get('avatar_frame') == g['sku'].split(':', 1)[-1])
+                or (g['type'] == 'badge' and bool(me.get('badge'))
+                    and g['sku'].split(':', 1)[-1] == me.get('badge')))
         return jsonify({
             'balance': balance, 'checked_in_today': checked,
             'checkin_reward': EARN_CHECKIN, 'goods': goods,
-            'avatar_frame': me.get('avatar_frame'),
+            'avatar_frame': me.get('avatar_frame'), 'badge': me.get('badge'),
             'earn_rules': [
                 {'name': '每日签到', 'amount': EARN_CHECKIN, 'cap': EARN_CHECKIN},
                 {'name': '专注满 25 分钟', 'amount': EARN_FOCUS_25MIN, 'cap': EARN_FOCUS_DAILY_CAP},
@@ -322,7 +325,39 @@ def mall_equip(user=None):
                 return jsonify({'success': True, 'avatar_frame': frame})
             if sku.startswith('theme:'):
                 return jsonify({'success': True, 'theme': sku.split(':', 1)[-1]})
+            if sku.startswith('badge:'):
+                # 卸下后重戴：拥有记录还在，不重复花钱
+                badge = sku.split(':', 1)[-1]
+                cur.execute("UPDATE users SET badge=%s WHERE id=%s", (badge, user['id']))
+                conn.commit()
+                return jsonify({'success': True, 'badge': badge})
             return jsonify({'error': '这个物品不用佩戴'}), 400
+    finally:
+        conn.close()
+
+
+@bp.route('/api/mall/badge/unequip', methods=['POST'])
+@require_login
+def mall_badge_unequip(user=None):
+    """卸下徽章：只卸自己的、幂等（没戴也成功），拥有记录保留可重戴不花钱。
+    主页/商城展示都读 users.badge，置空即同步消失。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT badge FROM users WHERE id=%s FOR UPDATE", (user['id'],))
+            row = cur.fetchone() or {}
+            was = row.get('badge')
+            if was:
+                # 老数据可能只有 users.badge 没有拥有记录：卸下前补记，
+                # 不然卸完 owned 变假、重戴要再花 500
+                sku = f'badge:{was}'
+                if sku not in _owned_skus(cur, user['id']):
+                    cur.execute(
+                        "INSERT INTO user_items (user_id, goods_id, sku) VALUES (%s, 3, %s)",
+                        (user['id'], sku))
+                cur.execute("UPDATE users SET badge=NULL WHERE id=%s", (user['id'],))
+            conn.commit()
+        return jsonify({'success': True, 'badge': None, 'was_equipped': bool(was)})
     finally:
         conn.close()
 
@@ -347,7 +382,8 @@ def mall_my_items(user=None):
             names = {g['sku']: g['name'] for g in _catalog(cur)}
         for it in items:
             it['name'] = names.get(it['sku'], it['sku'])
-            it['equipped'] = it['sku'] == f"avatar_frame:{me.get('avatar_frame')}"
+            it['equipped'] = (it['sku'] == f"avatar_frame:{me.get('avatar_frame')}"
+                              or it['sku'] == f"badge:{me.get('badge')}")
         return jsonify({'items': items, 'avatar_frame': me.get('avatar_frame'),
                         'badge': me.get('badge')})
     finally:

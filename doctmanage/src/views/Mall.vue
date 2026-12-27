@@ -147,8 +147,9 @@ async function doUnlockPet() {
 async function onMyItem(it) {
   const a = myItemAction(it, themeState.id)
   if (a.disabled || itemBusy.value) return
-  if (a.key === 'equip') await equip({ sku: it.sku, type: it.sku.startsWith('theme:') ? 'theme' : 'avatar_frame' })
-  else await unequip({ sku: it.sku, type: it.sku.startsWith('theme:') ? 'theme' : 'avatar_frame' })
+  const type = it.sku.startsWith('theme:') ? 'theme' : it.sku.startsWith('badge:') ? 'badge' : 'avatar_frame'
+  if (a.key === 'equip') await equip({ sku: it.sku, type })
+  else await unequip({ sku: it.sku, type })
 }
 
 async function checkin() {
@@ -244,6 +245,7 @@ async function unequip(g) {
   itemBusy.value = g.sku
   try {
     if (g.type === 'theme') { applyTheme('inkwhite'); toast.success('换回墨白了') }
+    else if (g.type === 'badge') { await api.post('/mall/badge/unequip', {}); toast.success('徽章卸下了，主页不再展示，想戴随时回来装备') }
     else { await api.post('/mall/equip', { sku: '' }); toast.success('摘下了') }
     await load()
   } catch (e) { toast.error(errMsg(e, '没卸下来，还是原来的样子，再试一次')) }

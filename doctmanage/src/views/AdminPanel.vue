@@ -284,7 +284,11 @@
       <!-- ── 知屿币 ── -->
       <section v-else-if="mod === 'coins'">
         <div class="form-card">
-          <h3>给用户发放知屿币</h3>
+          <h3>{{ coinMode === 'deduct' ? '扣除用户知屿币' : '给用户发放知屿币' }}</h3>
+          <div class="coin-mode" role="tablist" aria-label="发放或扣除">
+            <button type="button" class="ap-btn sm" :class="{ ghost: coinMode !== 'grant' }" :disabled="granting" @click="coinMode = 'grant'">发放</button>
+            <button type="button" class="ap-btn sm" :class="{ ghost: coinMode !== 'deduct' }" :disabled="granting" @click="coinMode = 'deduct'">扣除</button>
+          </div>
           <div class="form-row">
             <div class="user-pick">
               <input v-model="coinUserQ" class="ap-input" aria-label="搜索用户（用户名/昵称）" placeholder="搜索用户（用户名/昵称）" @input="onCoinQueryInput" @focus="userSelOpen.coin = true" @blur="setTimeout(() => userSelOpen.coin = false, 200)" />
@@ -296,24 +300,29 @@
               </div>
             </div>
             <label class="ap-field"><span>数量</span><input v-model.number="coinAmount" class="ap-input" type="number" min="1" max="100000" aria-label="数量（≥1）" placeholder="数量（≥1）" /></label>
-            <label class="ap-field"><span>备注</span><input v-model="coinNote" class="ap-input" aria-label="备注（可选，会通知用户）" maxlength="200" placeholder="备注（可选，会通知用户，最多200字）" /></label>
-            <button class="ap-btn" :disabled="granting" @click="grantCoins">{{ granting ? '发放中…' : '发放' }}</button>
+            <label class="ap-field"><span>备注</span><input v-model="coinNote" class="ap-input" :aria-label="coinMode === 'deduct' ? '备注（必填，会通知用户）' : '备注（可选，会通知用户）'" maxlength="200" :placeholder="coinMode === 'deduct' ? '备注必填：写清为什么扣，会通知用户' : '备注（可选，会通知用户，最多200字）'" /></label>
+            <button class="ap-btn" :disabled="granting" @click="grantCoins">{{ granting ? (coinMode === 'deduct' ? '扣除中…' : '发放中…') : (coinMode === 'deduct' ? '扣除' : '发放') }}</button>
           </div>
-          <p v-if="coinSel" class="ap-picked">已选：{{ coinSel.name }}（改搜索框会取消选择，避免发错人）</p>
+          <p v-if="coinSel" class="ap-picked">已选：{{ coinSel.name }}（改搜索框会取消选择，避免{{ coinMode === 'deduct' ? '扣' : '发' }}错人）</p>
         </div>
-        <h3 class="ap-sec">发放记录</h3>
+        <h3 class="ap-sec">全站知屿币流水</h3>
         <div class="toolbar">
-          <span class="ap-search"><input v-model="coinQuery" class="ap-input" aria-label="按用户搜发放记录" placeholder="按用户搜发放记录" @keyup.enter="loadCoins(1)" /><button v-if="coinQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('coins')">✕</button></span>
+          <span class="ap-search"><input v-model="coinQuery" class="ap-input" aria-label="按用户搜知屿币流水" placeholder="按用户搜流水（用户名/昵称）" @keyup.enter="loadCoins(1)" /><button v-if="coinQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('coins')">✕</button></span>
+          <select v-model="coinReason" class="ap-input" aria-label="按类型筛流水" @change="loadCoins(1)">
+            <option value="">全部类型</option>
+            <option v-for="o in coinReasonOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+          </select>
           <button class="ap-btn" @click="loadCoins(1)">搜索</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>ID</th><th>用户</th><th>数量</th><th>时间</th></tr></thead>
+          <thead><tr><th>ID</th><th>用户</th><th>类型</th><th>数量</th><th>时间</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadError && !coinLogs.length"><td colspan="4" class="empty-tip">{{ coinQuery ? '没有这个用户的发放记录，换个名字试试。' : '还没有发放记录，在上方给用户发第一笔吧。' }}</td></tr>
+            <tr v-if="!loading && !loadError && !coinLogs.length"><td colspan="5" class="empty-tip">{{ coinQuery || coinReason ? '没有符合条件的流水，换个用户或类型试试。' : '还没有知屿币流水。' }}</td></tr>
             <tr v-for="l in coinLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
               <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
-              <td data-label="数量" class="coin-plus">+{{ l.delta }}</td>
+              <td data-label="类型">{{ l.label || '知屿币变动' }}</td>
+              <td data-label="数量" :class="l.delta >= 0 ? 'coin-plus' : 'coin-minus'">{{ l.delta >= 0 ? '+' : '' }}{{ l.delta }}</td>
               <td data-label="时间">{{ fmtTime(l.created_at) }}</td>
             </tr>
           </tbody>
@@ -907,7 +916,7 @@ const moduleDescs = {
   audits: 'AI 不可用时先上架的笔记，在这里人工复核。',
   custompets: '用户提交的自定义宠物包，通过定档上架、驳回须写理由，作者能看到状态与理由。',
   comments: '全站评论，违规的可直接删除；勾选后可批量删除。',
-  coins: '给指定用户发放知屿币，下方是发放记录。',
+  coins: '给指定用户发放或扣除知屿币（扣除备注必填），下方是全站流水，可按用户和类型查。',
   codes: '批量生成兑换码，用户可在商城页兑换。',
   notices: '给全站或指定用户（可多选）发系统通知，下方是历史记录。',
   digests: '每日自动生成的站内摘要历史。',
@@ -1449,6 +1458,21 @@ function pickUser(which, u) {
   userSelOpen.value[which] = false
 }
 const granting = ref(false)
+const coinMode = ref('grant')
+const coinReason = ref('')
+const coinReasonOptions = [
+  { value: 'admin_grant', label: '管理员发放' },
+  { value: 'admin_deduct', label: '管理员扣除' },
+  { value: 'checkin', label: '每日签到' },
+  { value: 'focus_done', label: '专注奖励' },
+  { value: 'note_published', label: '发布笔记' },
+  { value: 'achievement', label: '成就奖励' },
+  { value: 'redeem_code', label: '兑换码' },
+  { value: 'mall_buy', label: '商城购买' },
+  { value: 'exchange_badge', label: '买徽章' },
+  { value: 'exchange_ai_quota', label: '买 AI 额度' },
+  { value: 'exchange_pin', label: '买置顶' },
+]
 const coinAmount = ref(100)
 const coinNote = ref('')
 const coinQuery = ref('')
@@ -1459,11 +1483,16 @@ async function grantCoins() {
   if (granting.value) return
   if (!coinSel.value) { toast('请先从下拉里选择用户', 'err'); return }
   if (!Number.isInteger(coinAmount.value) || coinAmount.value < 1 || coinAmount.value > 100000) { toast('数量请填 1 到 100000 的整数', 'err'); return }
-  if (!(await askConfirm({ title: '发放知屿币', msg: `确认给 ${coinSel.value.name} 发放 ${coinAmount.value} 知屿币？发放后用户会收到通知。` }))) return
+  const deduct = coinMode.value === 'deduct'
+  if (deduct && !coinNote.value.trim()) { toast('扣币备注必填，写清为什么扣，用户会收到通知', 'err'); return }
+  if (!(await askConfirm(deduct
+    ? { title: '扣除知屿币', msg: `确认扣除 ${coinSel.value.name} 的 ${coinAmount.value} 知屿币？原因「${coinNote.value.trim()}」会通知他，余额不足会直接拒绝、不会扣成负数。` }
+    : { title: '发放知屿币', msg: `确认给 ${coinSel.value.name} 发放 ${coinAmount.value} 知屿币？发放后用户会收到通知。` }))) return
+  if (granting.value) return
   granting.value = true
   try {
-    await api.post('/admin/coins/grant', { user_id: coinSel.value.id, amount: coinAmount.value, note: coinNote.value })
-    toast(`已给 ${coinSel.value.name} 发放 ${coinAmount.value} 知屿币`)
+    await api.post(deduct ? '/admin/coins/deduct' : '/admin/coins/grant', { user_id: coinSel.value.id, amount: coinAmount.value, note: coinNote.value })
+    toast(deduct ? `已扣除 ${coinSel.value.name} 的 ${coinAmount.value} 知屿币` : `已给 ${coinSel.value.name} 发放 ${coinAmount.value} 知屿币`)
     coinNote.value = ''
     coinSel.value = null
     coinUserQ.value = ''
@@ -1474,13 +1503,13 @@ async function loadCoins(page) {
   const seq = bumpLoadSeq('coins')
   try {
   coinPage.value = page || 1
-    const r = (await api.get('/admin/coins/logs', { params: { q: coinQuery.value, page: coinPage.value, size: 20 } })).data
+    const r = (await api.get('/admin/coins/logs', { params: { q: coinQuery.value, reason: coinReason.value, page: coinPage.value, size: 20 } })).data
     if (isStaleLoad('coins', seq)) return
     if (await clampPage(coinPage.value, r.items || [], r.total || 0, loadCoins)) return
     loadError.value = ''
     coinLogs.value = r.items || []
     coinTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('coins', seq)) failLoad('知屿币发放记录', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('coins', seq)) failLoad('知屿币流水', e) } finally { endLoad() }
 }
 
 // ── 兑换码 ──
@@ -2055,7 +2084,7 @@ const LOG_ACTION_LABELS = {
   ban_user: '封禁用户', unban_user: '解封用户', delete_user: '删除用户',
   unpublish_doc: '下架笔记', delete_doc: '删除笔记',
   audit_approve: '审核通过', audit_reject: '审核拒绝',
-  delete_comment: '删除评论', grant_coins: '发放知屿币',
+  delete_comment: '删除评论', grant_coins: '发放知屿币', deduct_coins: '扣除知屿币',
   gen_codes: '生成兑换码', revoke_code: '作废兑换码',
   notice: '发送通知', set_manager: '调整管理员', site_config: '修改备案',
   hide_series: '隐藏合集', unhide_series: '恢复合集',
@@ -2070,6 +2099,7 @@ const logActionFilters = [
   { value: 'delete_doc', label: '删除笔记' },
   { value: 'delete_comment', label: '删除评论' },
   { value: 'grant_coins', label: '发放知屿币' },
+  { value: 'deduct_coins', label: '扣除知屿币' },
   { value: 'set_manager', label: '调整管理员' },
   { value: 'notice', label: '发送通知' },
 ]
@@ -2322,6 +2352,8 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .modal-head b .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
 .mono { font-family: Consolas, monospace; letter-spacing: .5px; }
 .coin-plus { color: color-mix(in srgb, #3aa88f 72%, var(--text1)); font-weight: 600; }
+.coin-minus { color: color-mix(in srgb, #d9534f 78%, var(--text1)); font-weight: 600; }
+.coin-mode { display: flex; gap: 8px; margin-bottom: var(--sp-3); }
 .code-box { margin-top: var(--sp-3); padding: var(--sp-3); border-radius: 10px; background: color-mix(in srgb, var(--brand-1) 8%, transparent); border: 1px dashed color-mix(in srgb, var(--brand-1) 40%, transparent); }
 .code-box-head { font-size: 12.5px; color: var(--text2); margin-bottom: var(--sp-2); }
 .code-list { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: 10px; }

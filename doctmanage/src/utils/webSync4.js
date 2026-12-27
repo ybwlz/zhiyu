@@ -22,7 +22,7 @@ export function goodsAction(g, balance, currentThemeId) {
     : !!g.equipped
   if (equipped) return { key: 'equipped', label: '使用中', disabled: false }
   if (g.owned && !REPEATABLE.includes(g.type)) {
-    if (g.type === 'theme' || g.type === 'avatar_frame') return { key: 'equip', label: '装备', disabled: false }
+    if (g.type === 'theme' || g.type === 'avatar_frame' || g.type === 'badge') return { key: 'equip', label: '装备', disabled: false }
     return { key: 'owned', label: '已拥有', disabled: true }
   }
   if ((balance || 0) < (g.cost || 0)) return { key: 'poor', label: `还差 ${(g.cost || 0) - (balance || 0)} 知屿币`, disabled: true }
@@ -80,7 +80,7 @@ export function petCompanionAction(c, adopted, balance) {
   return { key: 'adopt', label: adopted ? '换它陪你' : '免费领养', disabled: false }
 }
 
-// 我的物品直接装备/卸下（头像框与主题可装备；徽章主页展示、扩容生效中，明说不给假按钮）
+// 我的物品直接装备/卸下（头像框/主题/徽章可装备卸下；扩容生效中，明说不给假按钮）
 export function myItemAction(it, currentThemeId) {
   const sku = String(it?.sku || '')
   if (sku.startsWith('avatar_frame:')) {
@@ -93,7 +93,11 @@ export function myItemAction(it, currentThemeId) {
       ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
       : { key: 'equip', label: '装备', disabled: false }
   }
-  if (sku.startsWith('badge:')) return { key: 'shown', label: '主页展示中', disabled: true }
+  if (sku.startsWith('badge:')) {
+    return it.equipped
+      ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
+      : { key: 'equip', label: '装备', disabled: false }
+  }
   if (sku.startsWith('storage')) return { key: 'active', label: '生效中', disabled: true }
   return { key: 'owned', label: '已拥有', disabled: true }
 }

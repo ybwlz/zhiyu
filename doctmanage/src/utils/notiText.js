@@ -24,7 +24,9 @@ export function notiText(n) {
     case 'doc_cited': return `${who} 在「${String(e.from_title || '一篇笔记').slice(0, 16)}」里引用了你的笔记`
     case 'digest': return '每日摘要已生成'
     case 'admin_notice': return e.title || '系统通知'
-    case 'admin_coins': return `站长给你发放了 ${e.amount || 0} 知屿币`
+    case 'admin_coins': return e.kind === 'deduct' || (e.amount || 0) < 0
+      ? `管理员扣除了你 ${Math.abs(e.amount || 0)} 知屿币`
+      : `站长给你发放了 ${e.amount || 0} 知屿币`
     case 'redeem': return `兑换码兑换成功，获得 ${e.amount || 0} 知屿币`
     default: return `${who} 有新动态`
   }
@@ -34,7 +36,9 @@ export function notiText(n) {
 export function notiDetail(n) {
   const e = parseExtra(n)
   if (n?.type === 'admin_notice') return e.content || ''
-  if (n?.type === 'admin_coins') return `站长给你发放了 ${e.amount || 0} 知屿币${e.note ? '，并给你留言：' + e.note : ''}`
+  if (n?.type === 'admin_coins') return e.kind === 'deduct' || (e.amount || 0) < 0
+    ? `管理员扣除了你 ${Math.abs(e.amount || 0)} 知屿币${e.note ? '，原因：' + e.note : ''}`
+    : `站长给你发放了 ${e.amount || 0} 知屿币${e.note ? '，并给你留言：' + e.note : ''}`
   if (n?.type === 'redeem') return `兑换码兑换成功，获得 ${e.amount || 0} 知屿币`
   if (n?.type === 'digest') return typeof n.extra === 'string' && !n.extra.startsWith('{') ? n.extra : ''
   return ''
