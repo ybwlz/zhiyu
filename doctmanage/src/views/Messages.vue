@@ -55,7 +55,15 @@
       <template v-if="filteredGroups.length">
         <div class="list-divider">群聊 · {{ filteredGroups.length }}</div>
         <div v-for="g in filteredGroups" :key="g.id" class="msg-item" tabindex="0" role="button" :class="{ on: activeGroup === g.id }" @click="openGroup(g.id)" @keydown.enter.prevent="openGroup(g.id)" @keydown.space.prevent="openGroup(g.id)">
-          <div class="m-avatar group-avatar"><AppIcon name="users" />
+          <div class="m-avatar group-avatar">
+            <img loading="lazy" decoding="async" v-if="g.avatar" :src="thumbUrl(g.avatar, 96)" alt="" />
+            <span v-else-if="groupPreview(g).length" class="group-collage" :class="'n' + groupPreview(g).length">
+              <span v-for="m in groupPreview(g)" :key="m.id" class="group-tile">
+                <img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 96)" alt="" />
+                <span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span>
+              </span>
+            </span>
+            <AppIcon v-else name="users" />
             <span v-if="g.unread_count" class="m-badge">{{ g.unread_count > 99 ? '99+' : g.unread_count }}</span>
           </div>
           <div class="m-info">
@@ -130,7 +138,16 @@
         <div class="chat-head">
           <button class="chat-back" data-tip="返回列表" aria-label="返回列表" @click="backToList">←</button>
           <div class="ch-user">
-            <span class="ch-avatar group-avatar"><AppIcon name="users" /></span>
+            <span class="ch-avatar group-avatar">
+              <img loading="lazy" decoding="async" v-if="activeGroupRow && activeGroupRow.avatar" :src="thumbUrl(activeGroupRow.avatar, 96)" alt="" />
+              <span v-else-if="activeGroupRow && groupPreview(activeGroupRow).length" class="group-collage" :class="'n' + groupPreview(activeGroupRow).length">
+                <span v-for="m in groupPreview(activeGroupRow)" :key="m.id" class="group-tile">
+                  <img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 96)" alt="" />
+                  <span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span>
+                </span>
+              </span>
+              <AppIcon v-else name="users" />
+            </span>
             <div class="ch-txt">
               <div class="ch-name">{{ gName }}</div>
               <div class="ch-id">{{ gMembers.length }} 位成员</div>
@@ -485,6 +502,7 @@ export default {
       return !this.draft.trim()
     },
     gName() { const g = this.groups.find(x => x.id === this.activeGroup); return g ? g.name : '群聊' },
+    activeGroupRow() { return this.groups.find(x => x.id === this.activeGroup) || null },
     isGroupOwner() { return !!this.groupOwnerId && this.groupOwnerId === this.meId },
     addableFriends() {
       const inGroup = new Set(this.gMembers.map(m => m.id))
@@ -656,11 +674,16 @@ export default {
         this.markListPart('convs', true)
       } catch (e) { this.markListPart('convs', false) }
     },
+    // 群头像拼贴取前 4 位成员（后端群列表随行 member_preview 最多 9 位，
+    // 零额外请求；旧后端没这字段时退回群图标，不逐群补拉详情）
+    groupPreview(g) {
+      return Array.isArray(g && g.member_preview) ? g.member_preview.slice(0, 4) : []
+    },
     async loadGroups() {
       try {
         const res = await api.get('/groups')
-        // 群列表接口已带 last_at/last_content/unread_count：按最近消息排，
-        // 不再每轮逐群拉全量历史只为拿最后一条（群多时又慢又费流量）
+        // 群列表接口已带 last_at/last_content/unread_count/member_preview：
+        // 按最近消息排，不再每轮逐群拉全量历史只为拿最后一条（群多时又慢又费流量）
         this.groups = (res.data || []).slice().sort((a, b) =>
           String(b.last_at || b.created_at || '').localeCompare(String(a.last_at || a.created_at || '')))
         this.markListPart('groups', true)
@@ -1505,6 +1528,16 @@ export default {
 .sys-avatar .app-ic { width: 20px; height: 20px; }
 .group-avatar .app-ic { width: 20px; height: 20px; }
 .group-avatar { background: var(--brand-1); color: #fff; font-size: 18px; }
+/* 群成员头像拼贴（随行 member_preview 前 4 位）：1 整圆、2 左右、3 上一下二、4 田字；
+   圆裁切只加在拼贴自身，群头像容器不能 overflow:hidden（会裁掉未读徽标） */
+.group-collage { width: 100%; height: 100%; flex: 1 1 100%; align-self: stretch; border-radius: 50%; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; }
+.group-collage.n1 { grid-template-columns: 1fr; }
+.group-collage.n3 .group-tile:first-child { grid-column: 1 / -1; }
+.group-tile { display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 11px; font-weight: 700; color: #fff; background: color-mix(in srgb, var(--brand-1) 55%, transparent); }
+.group-tile:nth-child(2) { background: color-mix(in srgb, var(--brand-2, var(--brand-1)) 55%, transparent); }
+.group-tile:nth-child(3) { background: color-mix(in srgb, var(--brand-1) 75%, transparent); }
+.group-tile:nth-child(4) { background: color-mix(in srgb, var(--brand-2, var(--brand-1)) 75%, transparent); }
+.group-tile img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
 .m-badge {
   position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: 999px; background: linear-gradient(120deg, var(--brand-1), var(--brand-2));

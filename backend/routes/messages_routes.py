@@ -536,7 +536,14 @@ def group_create(user=None):
 @bp.route('/api/groups', methods=['GET'])
 @require_login
 def group_list(user=None):
-    """我的群列表（含成员数与最后一条消息）"""
+    """我的群列表（含成员数与最后一条消息）。
+
+    随行带 member_preview（2026-12-27 批量接口组）：每群最多 9 位
+    成员（按入群顺序），字段与群详情 members 同形（id/username/
+    nickname/avatar/author_avatar_index，已注销打码同详情），供消息
+    列表拼群头像——此前 App 逐群调群详情只为取头像，群越多请求越
+    多；群列表本来就要拉，随行是零额外请求，比再发一次批量请求更
+    省。只回自己所在群，非成员群不出现、成员不泄露。"""
     _mark_presence(user['id'])
     conn = get_conn()
     try:
@@ -552,6 +559,30 @@ def group_list(user=None):
                 FROM chat_groups g JOIN chat_group_members m ON m.group_id=g.id
                 WHERE m.user_id=%s ORDER BY g.id DESC""", (user['id'], user['id'], user['id']))
             rows = cur.fetchall()
+            previews = {}
+            if rows:
+                ph = ','.join(['%s'] * len(rows))
+                cur.execute("""
+                    SELECT group_id, id, username, nickname, avatar,
+                        author_avatar_index FROM (
+                        SELECT m.group_id AS group_id, u.id AS id,
+                            u.username AS username,
+                            CASE WHEN u.cancelled_at IS NOT NULL
+                                THEN '已注销用户' ELSE u.nickname END AS nickname,
+                            CASE WHEN u.cancelled_at IS NOT NULL
+                                THEN NULL ELSE u.avatar END AS avatar,
+                            u.avatar_index AS author_avatar_index,
+                            ROW_NUMBER() OVER (PARTITION BY m.group_id
+                                ORDER BY m.id) AS rn
+                        FROM chat_group_members m
+                        JOIN users u ON u.id = m.user_id
+                        WHERE m.group_id IN (""" + ph + """)
+                    ) t WHERE rn <= 9 ORDER BY group_id, rn""",
+                            [r['id'] for r in rows])
+                for m in cur.fetchall():
+                    previews.setdefault(m.pop('group_id'), []).append(m)
+            for r in rows:
+                r['member_preview'] = previews.get(r['id'], [])
     finally:
         conn.close()
     return jsonify(rows)

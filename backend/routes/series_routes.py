@@ -573,6 +573,129 @@ def get_series(series_id):
         return _err('server_error', '服务器开小差了，请稍后再试', 500)
 
 
+# ── 合集批量详情（广场栏预览，2026-12-27 批量接口组）────────
+@bp.route('/api/series/batch', methods=['POST'])
+def series_batch():
+    """一次传多个合集 id，回广场栏预览所需的最小字段。
+
+    此前 App 合集栏为前 3 章标题逐本调详情（封顶 6 本）；本接口
+    {ids:[...]} 一次最多 100 本，回 {items: {"<id>": {...}}}，
+    每本带标题/封面/简介/作者/chapter_count（公开篇数，与单查
+    详情同口径）/first_chapters（前 3 章 doc_id/title/public_id/
+    visibility/sort_order）。不带全量 chapters/is_following/
+    follower_count/pending_sync_count，要全量走单查详情。
+
+    可见性与单查 GET /api/series/<id> 完全一致：非作者看管理员
+    隐藏的、无公开章节的合集直接不在 items 里（不泄露存在，同
+    单查 404，管理员也不开后门）；游客只见公开；作者本人见自己
+    的全部（含隐藏/空/全私密，hidden 如实、另带 public_count，
+    first_chapters 含私密章并带 visibility）。不存在的 id 同样
+    不在 items 里。非法参数 400 说人话，空列表回空 items。"""
+    data = request.get_json(silent=True) or {}
+    raw_ids = data.get('ids')
+    if not isinstance(raw_ids, list):
+        return _err('validation_error',
+                    '请把要查的合集编号放成一个列表传过来', 400)
+    if len(raw_ids) > 100:
+        return _err('validation_error',
+                    '一次最多查 100 本合集，分几次查吧', 400)
+    ids = []
+    seen = set()
+    for v in raw_ids:
+        # bool 是 int 子类，True 不算合集编号
+        if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+            return _err('validation_error',
+                        '合集编号不对，应该是正整数', 400)
+        if v not in seen:
+            seen.add(v)
+            ids.append(v)
+    if not ids:
+        return _ok({'items': {}})
+    try:
+        user = get_current_user()
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                ph = ','.join(['%s'] * len(ids))
+                cur.execute(
+                    "SELECT s.id, s.user_id, s.title, s.cover, "
+                    "s.description, COALESCE(s.hidden,0) AS hidden, "
+                    "s.source_folder_id, f.name AS source_folder_name, "
+                    "CAST(s.created_at AS CHAR) AS created_at, "
+                    "CAST(s.updated_at AS CHAR) AS updated_at, "
+                    "CAST(" + _latest_updated_sql() +
+                    " AS CHAR) AS latest_updated_at, " + _AUTHOR_COLS +
+                    " FROM note_series s "
+                    "LEFT JOIN users u ON u.id = s.user_id "
+                    "LEFT JOIN folders f ON f.id = s.source_folder_id "
+                    "WHERE s.id IN (" + ph + ")", ids)
+                rows = {r['id']: r for r in cur.fetchall()}
+                # 章节只取预览与计数所需列；回收站章节不进（与单查
+                # _fetch_chapters 同口径），私密章在组装时按作者过滤
+                if use_resources():
+                    cur.execute(
+                        "SELECT si.series_id, si.doc_id, r.title, "
+                        "d.public_id, r.visibility, d.type, si.sort_order "
+                        "FROM note_series_items si "
+                        "JOIN resources r ON r.id = si.doc_id "
+                        "JOIN docs d ON d.id = r.id "
+                        "WHERE si.series_id IN (" + ph + ") "
+                        "AND r.deleted_at IS NULL "
+                        "AND d.trashed_at IS NULL "
+                        "ORDER BY si.series_id, si.sort_order, si.id", ids)
+                else:
+                    cur.execute(
+                        "SELECT si.series_id, si.doc_id, d.title, "
+                        "d.public_id, d.visibility, d.type, si.sort_order "
+                        "FROM note_series_items si "
+                        "JOIN docs d ON d.id = si.doc_id "
+                        "WHERE si.series_id IN (" + ph + ") "
+                        "AND d.trashed_at IS NULL "
+                        "ORDER BY si.series_id, si.sort_order, si.id", ids)
+                chapters = {}
+                for c in cur.fetchall():
+                    chapters.setdefault(c['series_id'], []).append(c)
+        finally:
+            conn.close()
+        items = {}
+        for sid in ids:
+            row = rows.get(sid)
+            if not row:
+                continue
+            is_owner = bool(user) and user['id'] == row['user_id']
+            all_chapters = chapters.get(sid, [])
+            public_chapters = [c for c in all_chapters
+                               if c['visibility'] == 'public']
+            if not is_owner and (row.get('hidden')
+                                 or not public_chapters):
+                # 与单查同口径：当不存在，不泄露
+                continue
+            visible = all_chapters if is_owner else public_chapters
+            data = _series_data(
+                row, chapter_count=len(public_chapters),
+                public_count=len(public_chapters) if is_owner else None,
+                include_source=is_owner)
+            data['is_mine'] = is_owner
+            data['first_chapters'] = [{
+                'doc_id': c['doc_id'],
+                'title': c['title'],
+                'public_id': c['public_id'],
+                'visibility': c['visibility'],
+                'sort_order': c['sort_order'],
+            } for c in visible[:3]]
+            counts = {}
+            for c in visible:
+                if c.get('type'):
+                    counts[c['type']] = counts.get(c['type'], 0) + 1
+            data['chapter_type_counts'] = counts
+            data['chapter_types'] = sorted(counts)
+            items[str(sid)] = data
+        return _ok({'items': items})
+    except Exception as e:
+        print('[ERROR]', e)
+        return _err('server_error', '服务器开小差了，请稍后再试', 500)
+
+
 # ── 新建系列 ───────────────────────────────────────────────
 @bp.route('/api/series', methods=['POST'])
 def create_series():
