@@ -21,7 +21,9 @@
           <button type="button" class="st-btn" @click="copyRss"><AppIcon name="copy" />复制 RSS 链接</button>
         </div>
         <p v-if="rssCopied" class="sub-copied">RSS 链接已复制：{{ rssUrl }}</p>
-        <p v-if="!canonicalInLog" class="sub-warn">当前版本 v{{ canonicalVersion }} 尚未写入下方日志。</p>
+        <p v-if="loadError" class="sub-warn" role="alert">最新版本信息没拉到，下方是已记录的日志，可能还不是最新。
+          <button type="button" class="sub-retry" :disabled="loading" @click="loadVersion">{{ loading ? '正在重新加载…' : '重新加载' }}</button>
+        </p>
       </div>
     </div>
 
@@ -79,6 +81,7 @@ import { useSiteReveal } from '@/design/siteReveal.js'
 import AppIcon from '@/design/AppIcon.vue'
 import { openExternal } from '@/utils/openExternal.js'
 import pkg from '../../package.json'
+import { fetchVersionInfo } from '@/utils/downloads.js'
 
 useSiteReveal()
 
@@ -87,19 +90,25 @@ useSiteReveal()
 // 不再出现「当前版本尚未写入日志」；静态条目保持短句（yao 定案：日志精简、别几千字）。
 const canonicalVersion = ref(pkg.version)
 const serverBuild = ref(null)
-const serverNote = ref('')
-onMounted(async () => {
+const serverNotes = ref([])
+const loading = ref(false)
+const loadError = ref(false)
+async function loadVersion() {
+  loading.value = true
   try {
-    const r = await fetch('https://www.zhiyur.cn/downloads/version.json', { cache: 'no-store' })
-    if (!r.ok) return
-    const j = await r.json()
+    const j = await fetchVersionInfo()
     if (j.version) canonicalVersion.value = j.version
-    if (j.build?.android) serverBuild.value = j.build.android
-    // notes[0] 是整批长说明，日志页只取第一句精简展示
-    const first = String(j.notes?.[0] || '').split('。')[0]
-    serverNote.value = first.length > 140 ? first.slice(0, 140) + '…' : first
-  } catch { /* 离线/跨域失败就用静态日志，不打扰 */ }
-})
+    if (j.androidBuild) serverBuild.value = j.androidBuild
+    // notes 每条是整批长说明，日志页只取前三条的首句精简展示（几条短句）
+    serverNotes.value = j.notes.slice(0, 3).map((n) => {
+      const first = String(n || '').split('。')[0]
+      return first.length > 140 ? first.slice(0, 140) + '…' : first
+    }).filter(Boolean)
+    loadError.value = false
+  } catch { loadError.value = true }
+  loading.value = false
+}
+onMounted(loadVersion)
 
 const rssUrl = ref('')
 const rssCopied = ref(false)
@@ -816,8 +825,10 @@ const displayVersions = computed(() => {
     version: canonicalVersion.value,
     date: serverBuild.value ? `build ${serverBuild.value}` : '',
     latest: true,
-    summary: serverNote.value || '新版本已发布，下载页可获取最新安装包。',
-    sections: {},
+    summary: serverNotes.value[0] || '新版本已发布，下载页可获取最新安装包。',
+    sections: serverNotes.value.length > 1
+      ? { feat: serverNotes.value.slice(1).map((t) => ({ title: t, desc: '' })) }
+      : {},
   }, ...versions]
 })
 </script>
@@ -843,6 +854,12 @@ const displayVersions = computed(() => {
 .sub-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .sub-actions .st-btn { display: inline-flex; align-items: center; gap: 6px; }
 .sub-actions .st-btn :deep(svg) { width: 15px; height: 15px; }
+.sub-retry {
+  margin-left: 8px; padding: 3px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--st-copper); background: transparent;
+  color: var(--st-copper); font: inherit; font-weight: 700;
+}
+.sub-retry:disabled { opacity: .5; cursor: wait; }
 .sub-copied { margin: 0; font-size: 12.5px; color: var(--st-copper); overflow-wrap: break-word; }
 .sub-warn { margin: 0; font-size: 12.5px; color: var(--st-seal); }
 

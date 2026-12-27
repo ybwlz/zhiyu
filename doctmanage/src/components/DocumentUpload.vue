@@ -345,7 +345,7 @@ const submitForm = () => {
             uploadLoading.value = false
           })
     } else {
-      console.log('表单验证失败');
+      toast.error('请把标题和文件填完整');
       return false;
     }
   });

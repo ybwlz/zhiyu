@@ -249,3 +249,12 @@ html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
 @media (prefers-reduced-motion: reduce) {
   .kb-site .reveal { opacity: 1; transform: none; transition: none; }
 }
+
+/* 键盘焦点可见：官网链接/按钮/校验和复制区 Tab 到时有明确焦点框 */
+.kb-site a:focus-visible,
+.kb-site button:focus-visible,
+.kb-site [tabindex]:focus-visible {
+  outline: 2px solid var(--st-copper);
+  outline-offset: 3px;
+  border-radius: 6px;
+}

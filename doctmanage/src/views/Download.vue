@@ -10,6 +10,11 @@
         <p class="dl-version">当前版本 v{{ version }}<span v-if="androidBuild"> · 安卓 build {{ androidBuild }}</span></p>
       </header>
 
+      <p v-if="loadError" class="dl-loaderr" role="alert">
+        最新版本信息没拉到，下面显示的是上次确认的版本，可能不是最新。
+        <button type="button" class="dl-retry" :disabled="loading" @click="loadInfo">{{ loading ? '正在重新加载…' : '重新加载' }}</button>
+      </p>
+
       <!-- 桌面客户端内：已安装提示 -->
       <div v-if="isDesktop" class="dl-installed st-card reveal">
         <span class="dl-ok"><AppIcon name="check" /></span>
@@ -33,7 +38,7 @@
           <span class="st-ic plat-ic"><HomeIcon name="phone" /></span>
           <h2>iOS</h2>
           <p class="plat-desc">iPhone / iPad 客户端尚未上架 App Store，敬请期待。</p>
-          <router-link class="st-btn plat-btn" to="/login">先用网页版</router-link>
+          <router-link class="st-btn plat-btn" :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'">先用网页版</router-link>
           <p class="plat-meta">iOS 暂未上架 · 网页版已可用</p>
         </article>
 
@@ -44,7 +49,7 @@
           <p class="plat-desc">本地渲染更顺手，应用内自动更新，适合长期备考与写作。</p>
           <a class="st-btn copper plat-btn" :href="setupUrl" download>下载安装版</a>
           <a class="plat-link" :href="zipUrl" download>绿色免安装 zip</a>
-          <p class="plat-meta">v{{ version }}<span v-if="winBuild"> · build {{ winBuild }}</span></p>
+          <p class="plat-meta">v{{ version }}<span v-if="winBuild"> · build {{ winBuild }}</span><span v-if="setupSize"> · 安装版{{ setupSize }}</span></p>
           <p v-if="checksums['知屿安装器.exe']" class="plat-sha" tabindex="0" role="button" aria-label="复制 Windows 安装器完整 SHA256" @keydown.enter.prevent.self="copySha('知屿安装器.exe')" @keydown.space.prevent.self="copySha('知屿安装器.exe')" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
             <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : '复制' }}</span>
@@ -88,7 +93,7 @@
           <h2 class="st-sec-title">Windows 安装步骤</h2>
         </header>
         <ol class="steps-list">
-          <li><span class="st-num">01</span><p>下载 <b>知屿安装器.exe</b>（约 32MB）；</p></li>
+          <li><span class="st-num">01</span><p>下载 <b>知屿安装器.exe</b><span v-if="setupSize">（{{ setupSize }}）</span>；</p></li>
           <li><span class="st-num">02</span><p>双击运行，按向导安装（默认到用户目录 AppData\Local\知屿）；</p></li>
           <li><span class="st-num">03</span><p>完成后桌面会出现「知屿」快捷方式；</p></li>
           <li><span class="st-num">04</span><p>若提示「无法验证发布者」：点「更多信息」→「仍要运行」；</p></li>
@@ -147,6 +152,7 @@ import { useSiteReveal } from '@/design/siteReveal.js'
 import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
 import { useAuthStore } from '@/stores/auth.js'
+import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, fileNameOf } from '@/utils/downloads.js'
 
 const auth = useAuthStore()
 
@@ -158,15 +164,13 @@ useSiteReveal()
 const version = ref(pkg.version)
 const androidBuild = ref(0)
 const winBuild = ref(0)
-const setupUrl = 'https://www.zhiyur.cn/downloads/知屿安装器.exe'
-const zipUrl = ref('https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip')
-const androidUrl = ref('https://www.zhiyur.cn/downloads/zhiyu-flutter-v84.apk')
-const androidFile = computed(() => decodeURIComponent(androidUrl.value.split('/').pop() || ''))
+const setupUrl = downloadFileUrl('知屿安装器.exe')
+const zipUrl = ref(downloadFileUrl('zhiyu-win32-x64.zip'))
+const androidUrl = ref(downloadFileUrl('zhiyu-flutter-v84.apk'))
+const androidFile = computed(() => fileNameOf(androidUrl.value))
 const androidSha = computed(() => checksums.value[androidFile.value]?.sha256 || '')
-const androidSize = computed(() => {
-  const n = checksums.value[androidFile.value]?.size
-  return n ? Math.round(n / 1048576) + 'MB' : ''
-})
+const androidSize = computed(() => sizeText(checksums.value, androidFile.value).replace('约 ', ''))
+const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'))
 
 // 按当前设备推荐下载项：安卓手机 → 安卓 APK，Windows 电脑 → 安装版，
 // 其余（iPhone / iPad / Mac / 其他）→ 网页版（免安装，打开即用）
@@ -196,33 +200,29 @@ const copySha = async (key) => {
   copiedKey.value = key
   setTimeout(() => { if (copiedKey.value === key) copiedKey.value = '' }, 2000)
 }
-onMounted(async () => {
+const loading = ref(false)
+const loadError = ref(false)
+async function loadInfo() {
+  loading.value = true
   try {
-    const r = await fetch('https://www.zhiyur.cn/downloads/version.json', { cache: 'no-store' })
-    if (r.ok) {
-      const j = await r.json()
-      if (j?.version) version.value = j.version
-      if (j?.apk_url) androidUrl.value = j.apk_url
-      if (j?.win_url) zipUrl.value = j.win_url
-      androidBuild.value = j?.build?.android || 0
-      winBuild.value = j?.build?.windows || 0
-    }
-  } catch { /* 读不到就用包内版本兜底 */ }
-  try {
-    const r = await fetch('https://www.zhiyur.cn/downloads/checksums.json', { cache: 'no-store' })
-    if (r.ok) {
-      const j = await r.json()
-      // 服务器实际格式：顶层就是 { 文件名: { sha256, size } }（旧代码按 j.files 读，永远读不到）
-      if (j && typeof j === 'object') checksums.value = j.files || j
-    }
-  } catch { /* 未部署时不显示校验和 */ }
-})
+    const j = await fetchVersionInfo()
+    if (j.version) version.value = j.version
+    if (j.apkUrl) androidUrl.value = j.apkUrl
+    if (j.winUrl) zipUrl.value = j.winUrl
+    androidBuild.value = j.androidBuild
+    winBuild.value = j.winBuild
+    loadError.value = false
+  } catch { loadError.value = true }
+  try { checksums.value = await fetchChecksums() } catch { /* 校验和读不到就不显示 */ }
+  loading.value = false
+}
+onMounted(loadInfo)
 const isDesktop = typeof document !== 'undefined' && document.documentElement.classList.contains('desktop-electron')
 const saclSteps = [
-  { text: '打开 Windows 安全中心', img: './sacl-guide/sacl-1.webp' },
-  { text: '进入「应用和浏览器控制」页面', img: './sacl-guide/sacl-2.webp' },
-  { text: '打开「智能应用控制」设置', img: './sacl-guide/sacl-3.webp' },
-  { text: '点击「关闭」按钮', img: './sacl-guide/sacl-4.webp' },
+  { text: '打开 Windows 安全中心', img: '/sacl-guide/sacl-1.webp' },
+  { text: '进入「应用和浏览器控制」页面', img: '/sacl-guide/sacl-2.webp' },
+  { text: '打开「智能应用控制」设置', img: '/sacl-guide/sacl-3.webp' },
+  { text: '点击「关闭」按钮', img: '/sacl-guide/sacl-4.webp' },
 ]
 </script>
 
@@ -238,6 +238,17 @@ const saclSteps = [
   color: var(--st-copper);
   font-variant-numeric: tabular-nums;
 }
+.dl-loaderr {
+  margin: 0 0 24px; padding: 12px 16px; border-radius: 12px; text-align: center;
+  font-size: 13.5px; color: var(--st-ink2);
+  background: rgba(154, 106, 53, .09); border: 1px solid rgba(154, 106, 53, .3);
+}
+.dl-retry {
+  margin-left: 8px; padding: 4px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--st-copper); background: transparent;
+  color: var(--st-copper); font: inherit; font-weight: 700;
+}
+.dl-retry:disabled { opacity: .5; cursor: wait; }
 .dl-installed {
   text-align: center;
   padding: 44px var(--sp-6);

@@ -102,8 +102,12 @@ def _head_extra(title, desc, canonical, image, og_type):
 
 
 def _inject(template, title, head_extra, static_html):
-    page = template.replace('<title>知屿</title>',
-                            '<title>%s - 知屿</title>' % html.escape(title))
+    # index.html 带官网通用 description/OG，笔记/合集页先剥掉再注入
+    # 自己的卡片，防两份 og:title 并存时抓取方取到通用那份。
+    page = re.sub(r'\s*<meta (?:name="description"|property="og:[^"]*"'
+                  r'|name="twitter:[^"]*")[^>]*>', '', template)
+    page = re.sub(r'<title>[^<]*</title>',
+                  '<title>%s - 知屿</title>' % html.escape(title), page, count=1)
     page = page.replace('</head>', head_extra + '\n  </head>', 1)
     page = page.replace('<div id="app"></div>',
                         '<div id="app">%s</div>' % static_html, 1)
@@ -201,7 +205,11 @@ def generate(dist, docs, series_list):
         urls.append(canonical)
     _write_pages(dist, 'series', series_pages)
 
-    static_urls = ['%s%s/' % (SITE, BASE), '%s%s/docs' % (SITE, BASE),
+    # 官网页（根路径层）与应用公开页都进 sitemap；此前只有 /zhiyu/*
+    static_urls = [SITE + '/', SITE + '/features', SITE + '/download',
+                   SITE + '/guide', SITE + '/changelog', SITE + '/contact',
+                   SITE + '/terms', SITE + '/privacy',
+                   '%s%s/' % (SITE, BASE), '%s%s/docs' % (SITE, BASE),
                    '%s%s/notes' % (SITE, BASE), '%s%s/series' % (SITE, BASE)]
     entries = ''.join('  <url><loc>%s</loc></url>\n' % html.escape(u)
                       for u in static_urls + urls)
@@ -219,7 +227,8 @@ def generate(dist, docs, series_list):
         with open(os.path.join(dist, fname), 'w', encoding='utf-8') as f:
             f.write(content)
 
-    robots = 'User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n' % SITE
+    robots = ('User-agent: *\nAllow: /\nDisallow: /api/\n'
+              'Disallow: /zhiyu/admin-panel\n\nSitemap: %s/sitemap.xml\n' % SITE)
     with open(os.path.join(dist, 'robots.txt'), 'w', encoding='utf-8') as f:
         f.write(robots)
 

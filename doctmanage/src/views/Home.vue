@@ -192,7 +192,7 @@
               <span v-if="recommendedPlat === 'windows'" class="lh-dl-reco">推荐</span>
               <span class="lh-dl-ic"><HomeIcon name="monitor" /></span>
               <h3>Windows</h3>
-              <p>安装版约 56MB，也有绿色免安装版</p>
+              <p>安装版<span v-if="setupSize">{{ setupSize }}</span>，也有绿色免安装版<span v-if="dlVersion"> · v{{ dlVersion }}</span></p>
               <a class="lh-dl-btn" :href="setupUrl" download>下载安装版</a>
               <a class="lh-dl-link" :href="zipUrl" download>绿色免安装 zip</a>
             </div>
@@ -200,7 +200,7 @@
               <span v-if="recommendedPlat === 'android'" class="lh-dl-reco">推荐</span>
               <span class="lh-dl-ic"><HomeIcon name="phone" /></span>
               <h3>Android</h3>
-              <p>测试包，数据与网页版互通</p>
+              <p>测试包，数据与网页版互通<span v-if="androidBuild"> · build {{ androidBuild }}</span></p>
               <a class="lh-dl-btn" :href="androidUrl" download>下载 APK</a>
             </div>
           </div>
@@ -245,6 +245,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
+import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText } from '@/utils/downloads.js'
 
 const router = useRouter()
 const { site, subjects, features } = kbConfig
@@ -263,10 +264,26 @@ const featIconMap = {
 }
 const featIcon = (title) => featIconMap[title] || 'doc'
 
-// 下载地址：与 /download 页同一份真实地址
-const setupUrl = 'https://www.zhiyur.cn/downloads/知屿安装器.exe'
-const zipUrl = 'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip'
-const androidUrl = 'https://www.zhiyur.cn/downloads/zhiyu-android-debug.apk'
+// 下载地址：与 /download 页同一来源（version.json），不写死文件名——
+// 曾写死 zhiyu-android-debug.apk，包下线后首页安卓按钮一直 404。
+// 版本信息没拉到时安卓按钮先去下载页（那里明说可重试），不摆死链。
+const setupUrl = downloadFileUrl('知屿安装器.exe')
+const zipUrl = ref(downloadFileUrl('zhiyu-win32-x64.zip'))
+const androidUrl = ref('/download')
+const dlVersion = ref('')
+const androidBuild = ref(0)
+const checksums = ref({})
+const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'))
+async function loadDownloadInfo() {
+  try {
+    const j = await fetchVersionInfo()
+    dlVersion.value = j.version
+    androidBuild.value = j.androidBuild
+    if (j.apkUrl) androidUrl.value = j.apkUrl
+    if (j.winUrl) zipUrl.value = j.winUrl
+  } catch { /* 留在 /download 入口，不假装直达安装包 */ }
+  try { checksums.value = await fetchChecksums() } catch { /* 大小读不到就不显示 */ }
+}
 const contactEmail = kbConfig.contact?.email || '505340458@qq.com'
 
 // 按当前设备推荐下载项：安卓手机 → 安卓 APK，Windows 电脑 → 安装版，
@@ -355,6 +372,7 @@ let io = null
 onMounted(() => {
   store.fetchDocs()
   loadSiteConfig()
+  loadDownloadInfo()
   io = new IntersectionObserver((entries) => {
     entries.forEach((e) => {
       if (e.isIntersecting) {
