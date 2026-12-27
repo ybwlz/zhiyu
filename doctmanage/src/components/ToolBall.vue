@@ -1,30 +1,33 @@
-<!-- AI 球：唯一悬浮球（小屿吉祥物 + 白色外圈，可拖拽）。
-     桌宠（批次12-任务10）：待机浮动/眨眼/绿芽摇（动效在 AiAvatar 里），
-     60 秒无操作打瞌睡（闭眼 + 飘 Zzz，鼠标靠近就醒）；
-     点一下摸头：蹦一下 + 小爱心 + 气泡（真实提醒或打招呼，内含打开 AI 助手）；
-     双击直接打开 AI 面板；拖到角落自动吸附收起成小圆点，点圆点弹回。
-     位置与收起状态记进 localStorage。 -->
+<!-- 全局浮层：领养了宠物就是它自己（六只形态+呼吸眨眼小动作），
+     没领养是 AI 助手入口（小屿吉祥物，不冒充宠物）。
+     宠物手势与 App 一致：单击只拖动（不打扰它）、长按开五项菜单
+     （喂食/专注/睡眠/聊天/主页）、双击摸它（蹦+爱心+台词）。
+     未领养时单击打招呼、双击开 AI 面板。60 秒无操作打瞌睡。
+     拖到角落吸附收起成小圆点；位置持久化并钳回视口，拖到哪各页都在哪。
+     气泡/菜单贴宠物同容器，宠物藏起（面板打开/收起）时它们同藏。 -->
 <template>
   <div
     ref="ballEl"
     class="tball"
     :class="{ placed: !!ballPos, 'is-hidden': panelOpen, minimized, sleeping, dragging: !!drag }"
     :style="ballStyle"
-    tabindex="0" role="button" aria-label="打开 AI 助手"
-    @keydown.enter.prevent="openAI"
+    tabindex="0" role="button" :aria-label="petSpecies ? `${petName || '宠物'}，长按打开菜单，双击摸它，拖动换位置` : '打开 AI 助手'"
+    @keydown.enter.prevent="onEnter"
+    @keydown.esc="closeMenu"
     @pointerdown="onDown"
     @pointermove="onMove"
     @pointerup="onUp"
-    @dblclick="openAI"
+    @pointercancel="onCancel"
+    @dblclick="onDblClick"
   >
-    <div class="tball-inner" :class="{ petting }">
+    <div class="tball-inner" :class="{ petting, 'has-pet': !!petSpecies }">
       <!-- 领养了宠物：浮层就是自己的那只（六只形态，气泡贴着它同容器）；
            没领养/未登录：这是 AI 助手入口，不冒充宠物 -->
-      <span v-if="petSpecies" class="tball-pet"><PetFigure :species="petSpecies" :state="sleeping && !minimized ? 'sleep' : 'idle'" :label="petName || '宠物'" /></span>
+      <span v-if="petSpecies" class="tball-pet"><PetFigure :species="petSpecies" :state="(sleeping || forcedSleep) && !minimized ? 'sleep' : 'idle'" :label="petName || '宠物'" :tempo="petTempo(petSpecies, petPreset)" /></span>
       <AiAvatar v-else :sleeping="sleeping && !minimized" />
     </div>
     <!-- 打瞌睡：飘 Zzz -->
-    <div v-if="sleeping && !minimized" class="tball-zzz" aria-hidden="true"><span>Z</span><span>z</span><span>z</span></div>
+    <div v-if="(sleeping || forcedSleep) && !minimized" class="tball-zzz" aria-hidden="true"><span>Z</span><span>z</span><span>z</span></div>
     <!-- 摸头冒出的小爱心（SVG 画，不是 emoji） -->
     <div class="tball-hearts" aria-hidden="true">
       <span
@@ -39,8 +42,17 @@
     <!-- 摸头气泡：打招呼 / 今日提醒 + 打开 AI 助手；几秒后自动消失，不挡操作 -->
     <div v-if="bubble && !minimized" class="tball-bubble" :class="bubbleClass" @pointerdown.stop>
       <span class="tball-bubble-text">{{ bubble.text }}</span>
-      <button class="tball-bubble-go" type="button" @click.stop="openAI">打开 AI 助手</button>
+      <button v-if="bubble.showGo" class="tball-bubble-go" type="button" @click.stop="openAI">打开 AI 助手</button>
       <button class="tball-bubble-x" type="button" aria-label="关闭" @click.stop="bubble = null">✕</button>
+    </div>
+    <!-- 长按菜单五项（与 App 一致）：喂食/专注/睡眠/聊天/主页，小一号贴宠物 -->
+    <div v-if="menuOpen && !minimized" class="tball-menu" :class="bubbleClass" role="menu" :aria-label="`${petName || '宠物'}菜单`" @pointerdown.stop>
+      <button type="button" role="menuitem" :disabled="menuBusy || petCheckedIn" @click.stop="menuFeed">{{ petCheckedIn ? '已喂食' : '喂食' }}</button>
+      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuFocus">专注</button>
+      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuSleep">睡眠</button>
+      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuChat">聊天</button>
+      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuHome">主页</button>
+      <p v-if="menuError" class="tball-menu-err" role="alert">{{ menuError }}</p>
     </div>
   </div>
 </template>
@@ -49,12 +61,15 @@
 import AiAvatar from './AiAvatar.vue'
 import PetFigure from './PetFigure.vue'
 import api from '@/utils/api.js'
+import { checkinMsg, interactMsg, petTempo, patLine } from '@/utils/webPet.js'
+import { netErrorText, isUncertainResult } from '@/utils/netState.js'
 
 const STORE_KEY = 'zhiyu_toolball_v1'
 const IDLE_MS = 60000        // 闲 60 秒无操作 → 打瞌睡
 const DOT = 16               // 收起后的小圆点直径
 const SNAP_BOX = 72          // 拖到离角落这么近就吸附收起
 const WAKE_DIST = 150        // 鼠标离球这么近就醒
+const LONG_PRESS_MS = 450    // 长按开菜单（与 App 一致）
 
 export default {
   name: 'ToolBall',
@@ -76,6 +91,15 @@ export default {
       reviewCache: null,    // { data, ts }：简报提醒缓存 5 分钟
       petSpecies: '',       // 已领养宠物的种类（空=未领养，浮层是 AI 入口）
       petName: '',
+      petPreset: '',        // 性格预设（决定动画节奏）
+      petCheckedIn: false,  // 今天已喂食（菜单明说，不黑底黑字）
+      menuOpen: false,      // 长按五项菜单
+      menuBusy: false,      // 菜单动作防连点
+      menuError: '',        // 菜单动作失败明说（不假成功）
+      forcedSleep: false,   // 菜单哄睡后睡着，直到下次操作
+      patCount: 0,          // 连摸计数（台词升级制止）
+      patBusy: false,       // 摸它接口防连点
+      longTimer: null,
     }
   },
   mounted() {
@@ -85,6 +109,8 @@ export default {
     window.addEventListener('wheel', this.onActivity, { passive: true })
     window.addEventListener('mousemove', this.onMouseMove)
     window.addEventListener('resize', this.onResize)
+    window.addEventListener('zhiyu:pet-changed', this.loadPet)
+    document.addEventListener('pointerdown', this.onDocDown)
     this.restorePos()
     this.resetIdle()
     this.loadPet()
@@ -96,6 +122,9 @@ export default {
     window.removeEventListener('wheel', this.onActivity)
     window.removeEventListener('mousemove', this.onMouseMove)
     window.removeEventListener('resize', this.onResize)
+    window.removeEventListener('zhiyu:pet-changed', this.loadPet)
+    document.removeEventListener('pointerdown', this.onDocDown)
+    if (this.longTimer) clearTimeout(this.longTimer)
     if (this.idleTimer) clearTimeout(this.idleTimer)
     if (this.bubbleTimer) clearTimeout(this.bubbleTimer)
   },
@@ -115,14 +144,18 @@ export default {
   methods: {
     onPanelState(e) {
       this.panelOpen = !!(e.detail && e.detail.open)
-      if (this.panelOpen) { this.bubble = null; this.hearts = [] }
+      if (this.panelOpen) { this.bubble = null; this.menuOpen = false; this.hearts = [] }
     },
     // 读真实宠物：领养了浮层换成它自己的形态；失败/未登录保持 AI 入口，不装宠物
     async loadPet() {
       try {
         const r = await api.get('/pet')
         const pet = r.data && r.data.pet
-        if (pet && pet.adopted && pet.species) { this.petSpecies = pet.species; this.petName = pet.name || '' }
+        if (pet && pet.adopted && pet.species) {
+          this.petSpecies = pet.species; this.petName = pet.name || ''
+          this.petPreset = (pet.personality && pet.personality.preset) || ''
+          this.petCheckedIn = !!pet.checked_in_today
+        } else { this.petSpecies = ''; this.menuOpen = false }
       } catch (e) { /* 未登录或加载失败：保持 AI 入口 */ }
     },
     // 完整球直径（≤900px 窄屏 46px，桌面 52px）；收起是 16px 小圆点
@@ -145,6 +178,14 @@ export default {
         localStorage.setItem(STORE_KEY, JSON.stringify({ x: this.ballPos.x, y: this.ballPos.y, minimized: this.minimized, corner: this.corner }))
       } catch (e) { /* 忽略 */ }
     },
+    // 钳回视口：存的位置在小窗口/换屏后不能把宠物丢到屏幕外
+    clampPos(pos) {
+      const size = this.ballSize()
+      return {
+        x: Math.max(8, Math.min(pos.x, window.innerWidth - size - 8)),
+        y: Math.max(8, Math.min(pos.y, window.innerHeight - size - 8)),
+      }
+    },
     restorePos() {
       let stored = null
       try { stored = JSON.parse(localStorage.getItem(STORE_KEY) || 'null') } catch (e) {}
@@ -152,11 +193,12 @@ export default {
       this.corner = ['tl', 'tr', 'bl', 'br'].includes(stored.corner) ? stored.corner : 'br'
       this.minimized = !!stored.minimized
       // 收起态按角落重算（视口可能变了），完整球直接用存的位置
-      this.ballPos = this.minimized ? this.cornerPos(this.corner, true) : { x: stored.x, y: stored.y }
+      this.ballPos = this.minimized ? this.cornerPos(this.corner, true) : this.clampPos({ x: stored.x, y: stored.y })
     },
     onResize() {
-      // 视口变了：收起的小圆点跟回自己的角落
+      // 视口变了：收起的小圆点跟回自己的角落，完整球钳回视口内
       if (this.minimized && this.corner) this.ballPos = this.cornerPos(this.corner, true)
+      else if (this.ballPos) this.ballPos = this.clampPos(this.ballPos)
     },
     // ── 闲置 / 打瞌睡 ──
     resetIdle() {
@@ -164,7 +206,7 @@ export default {
       if (this.idleTimer) clearTimeout(this.idleTimer)
       this.idleTimer = setTimeout(() => { if (!this.minimized) this.sleeping = true }, IDLE_MS)
     },
-    onActivity() { this.resetIdle() },
+    onActivity() { this.forcedSleep = false; this.resetIdle() },
     onMouseMove(e) {
       // 睡着时鼠标靠近就醒
       if (!this.sleeping || this.minimized || !this.$refs.ballEl) return
@@ -189,28 +231,50 @@ export default {
       } else if (!this.ballPos) {
         this.ballPos = { x: rect.left, y: rect.top }
       }
-      this.drag = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, moved: false, sx: e.clientX, sy: e.clientY, wasMin }
+      this.drag = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, moved: false, sx: e.clientX, sy: e.clientY, wasMin, longFired: false }
+      if (this.petSpecies && !wasMin) {
+        if (this.longTimer) clearTimeout(this.longTimer)
+        this.longTimer = setTimeout(() => {
+          if (this.drag && !this.drag.moved) {
+            this.drag.longFired = true
+            this.bubble = null; this.menuError = ''; this.menuOpen = true
+            this.loadPet() // 开菜单先对账已喂食状态
+          }
+        }, LONG_PRESS_MS)
+      }
     },
     onMove(e) {
       if (!this.drag) return
-      if (Math.abs(e.clientX - this.drag.sx) > 4 || Math.abs(e.clientY - this.drag.sy) > 4) this.drag.moved = true
+      if (Math.abs(e.clientX - this.drag.sx) > 4 || Math.abs(e.clientY - this.drag.sy) > 4) {
+        if (!this.drag.moved) { this.drag.moved = true; this.menuOpen = false; this.bubble = null }
+        if (this.longTimer) { clearTimeout(this.longTimer); this.longTimer = null }
+      }
       const size = this.ballSize()
       const x = Math.max(8, Math.min(e.clientX - this.drag.dx, window.innerWidth - size - 8))
       const y = Math.max(8, Math.min(e.clientY - this.drag.dy, window.innerHeight - size - 8))
       this.ballPos = { x, y }
     },
+    onCancel() {
+      if (this.longTimer) { clearTimeout(this.longTimer); this.longTimer = null }
+      this.drag = null
+    },
     onUp(e) {
       if (!this.drag) return
       const wasClick = !this.drag.moved
       const wasMin = this.drag.wasMin
+      const longFired = this.drag.longFired
+      if (this.longTimer) { clearTimeout(this.longTimer); this.longTimer = null }
       this.drag = null
       if (e.currentTarget.releasePointerCapture) {
         try { e.currentTarget.releasePointerCapture(e.pointerId) } catch (err) { /* 忽略 */ }
       }
-      // 点小圆点只是弹回（onDown 里已弹回），不摸头、不开面板
+      // 长按已开菜单：松手不关菜单、不拖动吸附
+      if (longFired) return
       if (wasClick) {
         if (wasMin) return
-        this.pet()
+        // 宠物模式单击只拖动、不打扰它（摸它走双击，菜单走长按）；
+        // 未领养的 AI 入口单击打招呼
+        if (!this.petSpecies) this.pet()
         return
       }
       // 拖动结束：贴近角落 → 吸附收起成小圆点，否则只记位置
@@ -219,6 +283,7 @@ export default {
         this.corner = c
         this.minimized = true
         this.sleeping = false
+        this.bubble = null; this.menuOpen = false
         this.ballPos = this.cornerPos(c, true)
       }
       this.savePos()
@@ -250,9 +315,7 @@ export default {
       setTimeout(() => { this.hearts = this.hearts.filter((h) => h.id !== h1.id && h.id !== h2.id) }, 1500)
       // 气泡：真实提醒优先，没有就打招呼
       const text = await this.reminderText()
-      this.bubble = { text }
-      if (this.bubbleTimer) clearTimeout(this.bubbleTimer)
-      this.bubbleTimer = setTimeout(() => { this.bubble = null }, 5000)
+      this.showBubble(text, true)
     },
     // 今日提醒：简报数据（今日待复习 / 今日已读 / 连续天数），5 分钟缓存一次
     async reminderText() {
@@ -272,8 +335,76 @@ export default {
       const greetings = ['你好呀，今天也要加油哦', '摸摸头，今天过得怎么样？', '小屿在呢，有什么想聊的吗？', '累了就歇一会儿，喝口水吧']
       return greetings[Math.floor(Math.random() * greetings.length)]
     },
+    onDblClick() {
+      if (this.minimized) return
+      if (this.petSpecies) this.patPet()
+      else this.openAI()
+    },
+    onEnter() {
+      if (this.petSpecies && !this.minimized) { this.menuError = ''; this.menuOpen = !this.menuOpen; if (this.menuOpen) this.loadPet() }
+      else this.openAI()
+    },
+    closeMenu() { this.menuOpen = false },
+    onDocDown(e) {
+      if (this.menuOpen && this.$refs.ballEl && !this.$refs.ballEl.contains(e.target)) this.menuOpen = false
+    },
+    petTempo,
+    showBubble(text, showGo) {
+      this.bubble = { text, showGo: !!showGo }
+      if (this.bubbleTimer) clearTimeout(this.bubbleTimer)
+      this.bubbleTimer = setTimeout(() => { this.bubble = null }, 5000)
+    },
+    // 双击摸它：蹦+爱心+台词（连摸升级制止），亲密度走真接口、失败明说
+    async patPet() {
+      this.forcedSleep = false
+      this.resetIdle()
+      this.menuOpen = false
+      this.petting = true
+      setTimeout(() => { this.petting = false }, 600)
+      const mk = (dx) => ({ id: ++this.heartSeq, x: 26 + dx * 13 + (Math.random() * 8 - 4), y: 2, s: 13 + Math.random() * 5 })
+      const h1 = mk(-1); const h2 = mk(1)
+      this.hearts.push(h1, h2)
+      setTimeout(() => { this.hearts = this.hearts.filter((h) => h.id !== h1.id && h.id !== h2.id) }, 1500)
+      this.patCount += 1
+      this.showBubble(patLine(this.patCount), false)
+      if (this.patBusy) return
+      this.patBusy = true
+      try {
+        const r = await api.post('/pet/interact', { kind: 'tap' })
+        if (r.data && r.data.pet) this.petCheckedIn = !!r.data.pet.checked_in_today
+        if (r.data && !(r.data.fed > 0)) this.showBubble(patLine(this.patCount) + '（这一小时亲密度涨过啦）', false)
+      } catch (e) {
+        this.showBubble(isUncertainResult(e) ? '刚才那下没确认成，可能已经摸到了' : '刚才没摸成，' + netErrorText(e, '网络好像断了'), false)
+      } finally { this.patBusy = false }
+    },
+    // 菜单动作统一：防连点、失败留在菜单里明说、不假成功
+    async menuAct(fn, onOk) {
+      if (this.menuBusy) return
+      this.menuBusy = true; this.menuError = ''
+      try {
+        const r = await fn()
+        if (r.data && r.data.pet) this.petCheckedIn = !!r.data.pet.checked_in_today
+        this.menuOpen = false
+        if (onOk) onOk(r.data || {})
+      } catch (e) {
+        this.menuError = isUncertainResult(e) ? '结果没确认成，可能已经生效了，关掉菜单再长按看看' : netErrorText(e, '操作失败，再试一次')
+        this.loadPet()
+      } finally { this.menuBusy = false }
+    },
+    menuFeed() {
+      if (this.petCheckedIn) return
+      this.menuAct(() => api.post('/pet/checkin'), (d) => { this.petCheckedIn = true; this.showBubble(checkinMsg(d.fed), false) })
+    },
+    menuFocus() {
+      this.menuAct(() => api.post('/pet/interact', { kind: 'focus' }), () => { if (this.$router) this.$router.push('/zhiyu/focus') })
+    },
+    menuSleep() {
+      this.menuAct(() => api.post('/pet/interact', { kind: 'sleep' }), (d) => { this.forcedSleep = true; this.showBubble(interactMsg('sleep', d.fed), false) })
+    },
+    menuChat() { this.menuOpen = false; this.openAI() },
+    menuHome() { this.menuOpen = false; if (this.$router) this.$router.push('/zhiyu/pet') },
     openAI() {
-      this.bubble = null
+      this.bubble = null; this.menuOpen = false
       const r = this.$refs.ballEl ? this.$refs.ballEl.getBoundingClientRect() : null
       const pos = r ? { x: r.left, y: r.top } : { x: window.innerWidth - 76, y: window.innerHeight - 76 }
       window.dispatchEvent(new CustomEvent('zhiyu:toggle-ai', { detail: pos }))
@@ -419,4 +550,30 @@ export default {
   .tball { right: 14px; bottom: 70px; width: 46px; height: 46px; }
 }
 .tball-pet{width:88%;height:88%;display:block}
+/* 宠物模式球底用软底：阿玄深墨身在深色品牌渐变上沉底，软底双主题都读得清 */
+.tball-inner.has-pet { background: var(--bg-soft); }
+
+/* 长按五项菜单：小一号、贴宠物同容器，主题色驱动玄黑可读 */
+.tball-menu {
+  position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 2px; min-width: 104px; box-sizing: border-box;
+  padding: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .18); z-index: 3;
+}
+.tball-menu.at-left { left: -4px; transform: none; }
+.tball-menu.at-right { left: auto; right: -4px; transform: none; }
+.tball-menu.below { bottom: auto; top: calc(100% + 10px); }
+.tball-menu button {
+  border: none; background: transparent; color: var(--text1); text-align: left;
+  font-size: var(--fs-sm); font-family: inherit; padding: 7px 12px; border-radius: 8px; cursor: pointer;
+}
+.tball-menu button:hover:not(:disabled) { background: var(--bg-soft); }
+/* 已喂食/忙碌禁用态：软底+次级字成对，四套主题可读，不黑底黑字 */
+.tball-menu button:disabled { background: var(--bg-soft); color: var(--text2); cursor: default; }
+.tball-menu-err { margin: 4px 6px 2px; font-size: var(--fs-xs); line-height: 1.5; color: #b3402e; }
+:global(html[data-theme="black"]) .tball-menu-err { color: #ff9d8a; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tball, .tball-inner.petting, .tball-zzz span, .tball-heart { animation: none !important; }
+}
 </style>

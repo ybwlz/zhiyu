@@ -13,8 +13,8 @@
     <template v-else-if="pet">
       <div v-if="pet.adopted" class="pet-main">
         <div class="pet-stage">
-          <button type="button" class="pet-face" :disabled="busy" :aria-label="`摸摸${pet.name}`" @click="interact('tap')">
-            <span class="pet-fig"><PetFigure :species="pet.species" :state="petState" :label="pet.name" /></span>
+          <button type="button" class="pet-face" :disabled="busy" :aria-label="`双击摸摸${pet.name}`" @dblclick="interact('tap')">
+            <span class="pet-fig"><PetFigure :species="pet.species" :state="petState" :label="pet.name" :tempo="petTempo(pet.species, pet.personality?.preset)" /></span>
           </button>
           <p v-if="bubble" class="pet-bubble" role="status">{{ bubble }}</p>
         </div>
@@ -29,7 +29,7 @@
             <button type="button" :disabled="busy" @click="interact('sleep')">睡眠</button>
             <button type="button" :disabled="busy" @click="$router.push('/zhiyu/ai')">聊天</button>
           </div>
-          <p class="hint">点它的头像是摸摸它；专注陪伴后去<a href="/zhiyu/focus" @click.prevent="$router.push('/zhiyu/focus')">专注页</a>开始计时，喂养会自动记上。</p>
+          <p class="hint">双击它的头像是摸摸它（单击不打扰它）；专注陪伴后去<a href="/zhiyu/focus" @click.prevent="$router.push('/zhiyu/focus')">专注页</a>开始计时，喂养会自动记上。</p>
         </div>
       </div>
       <EmptyState v-else icon="smile" title="还没有伙伴" text="第一只免费领养，选哪只都行" />
@@ -91,7 +91,7 @@ import { ElMessageBox } from 'element-plus'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { petStageLabel } from '@/utils/webSync2.js'
-import { unlockShortfall, checkinMsg, interactMsg, personalityError, intimacyLine, growthLine } from '@/utils/webPet.js'
+import { unlockShortfall, checkinMsg, interactMsg, personalityError, intimacyLine, growthLine, petTempo } from '@/utils/webPet.js'
 import EmptyState from '@/components/EmptyState.vue'
 import PetFigure from '@/components/PetFigure.vue'
 import { netErrorText, isUncertainResult, onNetRecovered } from '@/utils/netState.js'
@@ -110,6 +110,7 @@ const presetDesc = computed(() => (pet.value?.personality?.presets || []).find(p
 
 function applyPet(p) {
   pet.value = p
+  window.dispatchEvent(new CustomEvent('zhiyu:pet-changed'))
   if (p?.personality?.preset === 'custom') customText.value = p.personality.custom || ''
   if (!bubble.value && p?.adopted) bubble.value = p.mood?.desc || ''
 }
