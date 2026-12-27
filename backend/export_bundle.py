@@ -84,6 +84,22 @@ class ImageCollector:
         self.files[arc] = local
         return arc
 
+    def add_named(self, cover, arc_base):
+        """封面带进包内指定位置（整库备份每篇/每合集一张，不撞名）。
+        返回包内文件名或 None（外链/失效）。"""
+        if not cover:
+            return None
+        m = re.match(r'^(?:/uploads/|uploads/)([^?\s]+)', cover)
+        if not m:
+            return None
+        local = _local_upload(m.group(1))
+        if not local:
+            return None
+        ext = os.path.splitext(m.group(1))[1].lower() or '.png'
+        arc = arc_base + ext
+        self.files[arc] = local
+        return arc
+
     def write_into(self, zf):
         for arc, local in self.files.items():
             zf.write(local, arc)

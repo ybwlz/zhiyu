@@ -58,6 +58,7 @@ const router = createRouter({
         { path: '/zhiyu/mcp-pair', component: () => import('@/views/McpManage.vue') },
         { path: '/zhiyu/ai-memory', component: () => import('@/views/AiMemory.vue') },
         { path: '/zhiyu/tasks', component: () => import('@/views/TaskCenter.vue') },
+        { path: '/zhiyu/backup-restore', component: () => import('@/views/BackupRestore.vue') },
         { path: '/zhiyu/achievements', component: () => import('@/views/Achievements.vue') },
         { path: '/zhiyu/help-feedback', component: () => import('@/views/HelpFeedback.vue') },
         { path: '/zhiyu/tags', component: () => import('@/views/TagManage.vue') },
@@ -124,7 +125,7 @@ router.beforeEach((to, from, next) => {
         '/zhiyu/settings', '/zhiyu/learn', '/zhiyu/review', // 商城游客可逛，购买等动作在页内唤起登录带回跳
         '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',
         '/zhiyu/drafts', '/zhiyu/recycle-bin', '/zhiyu/pet', '/zhiyu/questions',
-        '/zhiyu/mcp', '/zhiyu/mcp-pair', '/zhiyu/ai-memory', '/zhiyu/tasks', '/zhiyu/achievements', '/zhiyu/focus',
+        '/zhiyu/mcp', '/zhiyu/mcp-pair', '/zhiyu/ai-memory', '/zhiyu/tasks', '/zhiyu/backup-restore', '/zhiyu/achievements', '/zhiyu/focus',
         '/zhiyu/flashcards', '/zhiyu/plans', '/zhiyu/mastery',
     ].some(p => path === p || path.startsWith(p + '/'))
     if (need) {

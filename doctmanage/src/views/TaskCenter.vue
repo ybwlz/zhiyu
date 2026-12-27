@@ -74,9 +74,10 @@
 <div class="row-main"><span>{{s.title}}</span><span class="meta">{{s.chapter_count ?? 0}} 章</span></div>
 <button class="btn" @click="enqueueSeries(s)">整本导出</button>
 <button class="btn" @click="$router.push('/zhiyu/series/'+s.id)">打开合集</button></div>
-<h2 class="sec">整库备份</h2>
-<p class="hint">把自己的全部笔记（私密也含，回收站不在内）打包成 zip 下载，图片跟随。恢复整库目前还做不到一键恢复，需要时可用上面的导入把备份 zip 导回书房——不给你假按钮。</p>
-<div class="form"><button class="btn primary" @click="enqueueBackup">导出整库备份</button></div>
+<h2 class="sec">整库备份与恢复</h2>
+<p class="hint">把自己的全部笔记（私密也含，回收站不在内）打包成 zip 下载，图片、文件夹、标签、合集都跟随。恢复整库：选备份 zip 先预览、确认后一键恢复，恢复前自动留快照。</p>
+<div class="form"><button class="btn primary" @click="enqueueBackup">导出整库备份</button>
+<button class="btn" @click="$router.push('/zhiyu/backup-restore')">从备份恢复</button></div>
 <h2 class="sec">AI 任务查询</h2>
 <div class="form"><input v-model="taskId" aria-label="任务编号，如 t_12" placeholder="任务编号，如 t_12" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?'查询中…':'查询'}}</button>
 <span v-if="taskState" class="tag">{{taskStatusLabel(taskState)}}</span></div>
