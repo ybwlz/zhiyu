@@ -321,6 +321,10 @@ def purge_user(cur, uid):
     # ── 文件/配额：共享文件转平台持有，配额行删净 ──
     cur.execute("UPDATE files SET owner_user_id=0 WHERE owner_user_id=%s",
                 (uid,))
+    try:
+        cur.execute("DELETE FROM file_uploaders WHERE user_id=%s", (uid,))
+    except Exception:
+        pass
     cur.execute("DELETE FROM user_quota WHERE user_id=%s", (uid,))
 
     cur.execute("DELETE FROM users WHERE id=%s", (uid,))

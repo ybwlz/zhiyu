@@ -67,7 +67,10 @@ class TestMcpPairingQrImage(unittest.TestCase):
         self.assertEqual(img.width, img.height)
         # 黑点白底：四角静区为白，图中有足够黑模块
         self.assertGreater(img.getpixel((2, 2)), 200)
-        dark = sum(1 for px in img.getdata() if px < 80)
+        # Pillow 13 起 getdata 已弃用（14 移除），用新名、旧版回退
+        pixels = (img.get_flattened_data()
+                  if hasattr(img, 'get_flattened_data') else img.getdata())
+        dark = sum(1 for px in pixels if px < 80)
         self.assertGreater(dark / (img.width * img.height), 0.15)
         # 图里不许带 device_secret（响应体是图片，天然不带；再核头）
         self.assertNotIn(p['device_secret'].encode(), body)

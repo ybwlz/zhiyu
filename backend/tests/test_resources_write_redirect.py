@@ -364,6 +364,9 @@ class _AdminCases:
             self.assertEqual(self._row('docs', d['id'])['visibility'], 'private')
 
     def test_admin_approve_reject(self):
+        # 2026-12-27 admin11 口径：审核只对 pending 生效，非 pending
+        # 回 409（防 audit 权限下架任意已过审笔记）。approve 与 reject
+        # 各用一篇待审，另断言已处理再 reject 是 409 不是假成功。
         d = self._create(self.t1, '待审' + self.tag, '正文', visibility='public')
         self._seed_pending(d['id'])
         r = self.client.post(f"/api/admin/audits/{d['id']}/approve",
@@ -372,8 +375,14 @@ class _AdminCases:
         self.assertEqual(self._row('resources', d['id'])['audit_status'], 'approved')
         r = self.client.post(f"/api/admin/audits/{d['id']}/reject",
                              json={'reason': '测试驳回'}, headers=self._hdr(self.tadmin))
+        self.assertEqual(r.status_code, 409, r.get_data(as_text=True))
+        self.assertEqual(self._row('resources', d['id'])['audit_status'], 'approved')
+        d2 = self._create(self.t1, '待驳' + self.tag, '正文', visibility='public')
+        self._seed_pending(d2['id'])
+        r = self.client.post(f"/api/admin/audits/{d2['id']}/reject",
+                             json={'reason': '测试驳回'}, headers=self._hdr(self.tadmin))
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
-        res = self._row('resources', d['id'])
+        res = self._row('resources', d2['id'])
         self.assertEqual(res['audit_status'], 'blocked')
         self.assertEqual(res['visibility'], 'private')
 

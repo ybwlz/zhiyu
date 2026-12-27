@@ -145,20 +145,37 @@ def register_file(cur, user_id, sha256, size_bytes, mime, storage_path):
     刚落盘的重复文件、改用返回的路径）；若旧 ref_count 为 0（曾软删），
     把字节重新计回 owner 的 used_bytes。
     新文件：插一行 ref_count=1，owner 的 used_bytes += size。
-    返回实际应使用的 storage_path（相对路径）。"""
+    返回实际应使用的 storage_path（相对路径）。
+
+    两种情况都记 file_uploaders：去重后传者也是真上传者，归属校验
+    （signed_uploads.user_may_access）认它，否则复用路径设封面/读
+    自己传的文件会被当成别人的拒掉。表未迁移时不阻断上传主写。"""
     row = find_file_by_sha256(cur, sha256)
     if row:
         cur.execute("UPDATE files SET ref_count = ref_count + 1 WHERE id=%s",
                     (row['id'],))
         if int(row['ref_count'] or 0) == 0:
             adjust_used_bytes(cur, row['owner_user_id'], int(row['size_bytes'] or 0))
+        _record_uploader(cur, row['id'], user_id)
         return row['storage_path']
     cur.execute("INSERT INTO files (sha256, size_bytes, mime, owner_user_id, "
                 "ref_count, storage_path, created_at) "
                 "VALUES (%s, %s, %s, %s, 1, %s, NOW())",
                 (sha256, size_bytes, mime, user_id, storage_path))
+    _record_uploader(cur, cur.lastrowid, user_id)
     adjust_used_bytes(cur, user_id, size_bytes)
     return storage_path
+
+
+def _record_uploader(cur, file_id, user_id):
+    if not file_id or not user_id:
+        return
+    try:
+        cur.execute("INSERT IGNORE INTO file_uploaders "
+                    "(file_id, user_id, created_at) VALUES (%s, %s, NOW())",
+                    (file_id, user_id))
+    except Exception:
+        pass
 
 
 def add_reference(cur, storage_path):

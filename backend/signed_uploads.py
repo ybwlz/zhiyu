@@ -307,6 +307,9 @@ def user_may_access(cur, rel, user):
     checks = [
         ("SELECT 1 FROM files WHERE storage_path=%s AND owner_user_id=%s "
          "LIMIT 1", (rel, uid)),
+        # 去重后传者：owner 是首传者，但这份字节他也真传过
+        ("SELECT 1 FROM file_uploaders fu JOIN files f ON f.id=fu.file_id "
+         "WHERE f.storage_path=%s AND fu.user_id=%s LIMIT 1", (rel, uid)),
         ("SELECT 1 FROM docs WHERE user_id=%s AND "
          "(cover=%s OR attachment=%s OR attachment=%s OR content LIKE %s) "
          "LIMIT 1", (uid, url, rel, url, like)),

@@ -818,6 +818,21 @@ def init_db():
             limit_bytes BIGINT DEFAULT 5368709120,
             plan VARCHAR(16) DEFAULT 'free'
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── 文件真上传者（2026-12-28 全量核真）：files 按 sha256 全局
+        # 去重、owner 只记首传者，后传同一份字节的人复用路径却过不了
+        # 归属校验（封面链死循环）。逐个记录真上传者，校验认它；
+        # 字节本就在上传者手里，不泄密。存量按 owner 回填。 ──
+        cur.execute("""CREATE TABLE IF NOT EXISTS file_uploaders (
+            file_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            created_at DATETIME,
+            PRIMARY KEY (file_id, user_id),
+            INDEX idx_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""INSERT IGNORE INTO file_uploaders
+            (file_id, user_id, created_at)
+            SELECT id, owner_user_id, created_at FROM files
+            WHERE owner_user_id > 0""")
         # ── 统一手写 + AI 异步任务（00 §3.5 / 07 §3.2 §3.3，第二批）：只建表 ──
         # ink_strokes：块/图层/批注手写统一存储，笔画二进制存 LONGBLOB 本体。
         # AUTO_INCREMENT 抬到 1e9：与旧 note_inks 的小 id 空间错开，
