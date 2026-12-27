@@ -8,7 +8,7 @@ import 'highlight.js/styles/github.css'
 import { full as emoji } from 'markdown-it-emoji'
 import { mathInlinePlugin, ensureMathJax } from '@/utils/mathjax-render.js'
 import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc, commentDraftKey, serializeCommentDraft, parseCommentDraft, marginNotesFromRows } from '@/utils/webReader.js'
-import { buildSelectionAnnotation, decodeZyik, inkDraftMetas, planInkRender } from '@/utils/webAnnotate.js'
+import { buildSelectionAnnotation, decodeZyik, inkDraftMetas, planInkRender, findAnchorSegments } from '@/utils/webAnnotate.js'
 import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import { isNearBottom } from '@/utils/webEditorForm.js'
 import alerts from 'markdown-it-github-alerts'
@@ -1359,33 +1359,58 @@ const loadAnnData = async () => {
   } catch (e) { annError.value = true /* 留旧批注，界面明说可重试，不装没有批注 */ }
 }
 const jumpMarginNote = (n) => {
+  // 正文里标上了就直接滚到标记（跨行内格式也是完整一段）；没标上
+  // 再按锚点文字找段落，找不到 scrollToAnchorText 会明说
+  const mark = document.querySelector('.ann-mark[data-ann-id="' + n.id + '"]')
+  if (mark) { mark.scrollIntoView({ behavior: 'smooth', block: 'center' }); return }
   if (n.anchor) { scrollToAnchorText(n.anchor); return }
   if (typeof n.progress === 'number') jumpToPct(n.progress * 100)
 }
 // ── 高亮/下划线/页边注标回正文锚点（只读标记，不改正文数据）──
-// 锚点文字在单个文本节点里才包标记（跨行内格式的仍在页边注列表里，点条目跳段落）。
+// 锚点跨行内格式（加粗/链接/代码把一句话拆成多个文本节点）时
+// 按节点分段逐段包标记，整段都标上、点任意一段都能定位；
+// 锚不到的在页边注条目里明说，不装标上了。
 const applyAnnMarks = () => {
   const root = document.querySelector('.reader-card .markdown-body')
   if (!root) return
   root.querySelectorAll('.ann-mark').forEach(el => el.replaceWith(document.createTextNode(el.textContent || '')))
-  for (const n of marginNotes.value) {
-    if (!['highlight', 'underline', 'margin-note'].includes(n.type) || !n.anchor) continue
+  root.normalize()
+  const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote, pre, div'
+  // 收集可标文本节点（批注框/代码块/已有标记内不标），段落间插分隔
+  const collect = () => {
+    const texts = []
+    const nodes = []
+    let lastBlock = null
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     let node
     while ((node = walker.nextNode())) {
       const parent = node.parentElement
-      if (!parent || parent.closest('.ann-block, .ann-mark, pre, code')) continue
-      const idx = node.textContent.indexOf(n.anchor)
-      if (idx < 0) continue
+      if (!parent || parent.closest('.ann-block, pre')) continue // 行内代码/已有标记内也能标，代码块不标
+      const block = parent.closest(BLOCKS)
+      if (lastBlock && block !== lastBlock) { texts.push(null); nodes.push(null) }
+      lastBlock = block
+      texts.push(node.textContent || '')
+      nodes.push(node)
+    }
+    return { texts, nodes }
+  }
+  for (const n of marginNotes.value) {
+    if (!['highlight', 'underline', 'margin-note'].includes(n.type) || !n.anchor) continue
+    const { texts, nodes } = collect()
+    const segs = findAnchorSegments(texts, n.anchor)
+    n.anchored = !!segs
+    if (!segs) continue
+    for (const seg of segs) {
+      const node = nodes[seg.node]
+      if (!node) continue
       const range = document.createRange()
-      range.setStart(node, idx)
-      range.setEnd(node, idx + n.anchor.length)
+      range.setStart(node, seg.start)
+      range.setEnd(node, seg.end)
       const mark = document.createElement('mark')
       mark.className = 'ann-mark ann-mark-' + n.type
       mark.dataset.annId = String(n.id)
       mark.title = n.type === 'margin-note' && n.text ? n.text : n.label
-      try { range.surroundContents(mark) } catch (e) { /* 跨节点包不上就只留列表 */ }
-      break
+      try { range.surroundContents(mark) } catch (e) { n.anchored = false }
     }
   }
 }
@@ -1794,6 +1819,7 @@ const sendFriendReq = async () => {
                 <span v-if="n.anchor" class="mn-anchor">{{ n.anchor }}</span>
                 <span v-if="n.text && mnEditId !== n.id" class="mn-text">{{ n.text }}</span>
                 <img v-if="n.img" :src="n.img" alt="页边注图片" class="mn-img" loading="lazy" />
+                <span v-if="n.anchor && n.anchored === false" class="mn-audit">正文里没找到这段文字（内容可能已修改），标记没标上</span>
                 <span v-if="n.audit === 'blocked'" class="mn-audit">仅你可见</span>
               </span>
             </button>

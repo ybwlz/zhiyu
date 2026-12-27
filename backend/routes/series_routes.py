@@ -1036,21 +1036,31 @@ def _series_term_where(cur, terms, viewer_id=None):
 
 def search_series(cur, query, scope='mixed', user=None, type_filter='',
                   limit=10):
-    """搜索命中的系列（合集优先展示）：标题/简介/作者/章节标题命中。
+    rows, _total = search_series_page(
+        cur, query, scope=scope, user=user, type_filter=type_filter,
+        limit=limit, offset=0)
+    return rows
+
+
+def search_series_page(cur, query, scope='mixed', user=None,
+                       type_filter='', limit=10, offset=0):
+    """搜索命中的系列一页 + 总数（合集优先展示）。
 
     可见性与笔记搜索同口径：public 只回有公开章节的；mine 只回自己的；
     mixed 回公开的 + 自己的。每个关键词都必须在某一处命中（AND）。
+    总数与结果同一 where（只数看得见的），私密合集不靠总数泄露；
+    旧版封顶 10 本无总数无分页，超出的合集静默消失（2026-12-28 修）。
     """
     from search import tokenize
     terms = tokenize(query or '')
     if not terms:
-        return []
+        return [], 0
     pub = _public_count_sql()
     where = []
     params = []
     if scope == 'mine':
         if not user:
-            return []
+            return [], 0
         where.append('s.user_id = %s')
         params.append(user['id'])
     elif scope == 'public':
@@ -1072,6 +1082,11 @@ def search_series(cur, query, scope='mixed', user=None, type_filter='',
     latest = _latest_updated_sql(public_only=(scope == 'public'))
     score_parts, score_params = _series_score(terms)
     cur.execute(
+        "SELECT COUNT(*) AS c FROM note_series s "
+        "LEFT JOIN users u ON u.id = s.user_id "
+        "WHERE " + " AND ".join(where), params)
+    total = int(cur.fetchone()['c'])
+    cur.execute(
         "SELECT s.id, s.user_id, s.title, s.cover, s.description, COALESCE(s.hidden,0) AS hidden, "
         "CAST(s.created_at AS CHAR) AS created_at, "
         "CAST(s.updated_at AS CHAR) AS updated_at, "
@@ -1082,8 +1097,10 @@ def search_series(cur, query, scope='mixed', user=None, type_filter='',
         " AS chapter_count, (" + " + ".join(score_parts) + ") AS _score "
         "FROM note_series s LEFT JOIN users u ON u.id = s.user_id "
         "WHERE " + " AND ".join(where) +
-        " ORDER BY _score DESC, " + latest + " DESC, s.id DESC LIMIT %s",
-        score_params + params + [max(1, min(20, limit))])
+        " ORDER BY _score DESC, " + latest + " DESC, s.id DESC "
+        "LIMIT %s OFFSET %s",
+        score_params + params + [max(1, min(50, limit)),
+                                 max(0, int(offset))])
     rows = cur.fetchall()
     counts = _type_counts_for_series(
         cur, [r['id'] for r in rows],
@@ -1094,7 +1111,7 @@ def search_series(cur, query, scope='mixed', user=None, type_filter='',
         data = _series_data(r)
         data['score'] = float(r.get('_score') or 0)
         out.append(data)
-    return out
+    return out, total
 
 
 # ── 整套上传：一次多选，逐篇公开并编入目录 ───────────────────

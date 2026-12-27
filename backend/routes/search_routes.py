@@ -5,13 +5,16 @@
 （默认 20、最多 50）；响应带 total（只数当前用户可见的）/has_more，
 翻过头回空页不报错。不带 offset 时与旧版一致；合集卡只在第一页给，
 翻页追加时不会重复。非法 offset/limit 回 400 说人话。
+合集区独立分页（2026-12-28）：series_offset/series_limit（默认 0/10，
+与旧封顶一致），响应带 series_total/series_has_more 明说共几本；
+显式带 series_offset 时与笔记 offset 独立，合集翻页不靠笔记翻页。
 """
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
 from auth import get_current_user
 from search import run_search, MAX_Q_LEN, DEFAULT_LIMIT, MAX_LIMIT
-from routes.series_routes import search_series
+from routes.series_routes import search_series_page
 from signed_uploads import sign_doc_row
 
 bp = Blueprint('search', __name__)
@@ -89,6 +92,19 @@ def search_notes():
             return jsonify({'error': '分页位置不对，应该是 0 或更大的整数'}), 400
         if offset < 0:
             return jsonify({'error': '分页位置不对，应该是 0 或更大的整数'}), 400
+        try:
+            series_offset = int(request.args.get('series_offset', 0))
+            series_limit = int(request.args.get('series_limit', 10))
+        except (TypeError, ValueError):
+            return jsonify({'error': '合集分页不对，应该是整数'}), 400
+        if series_offset < 0:
+            return jsonify(
+                {'error': '合集分页位置不对，应该是 0 或更大的整数'}), 400
+        if series_limit < 1:
+            return jsonify(
+                {'error': '合集一页条数不对，应该是 1 到 50 的整数'}), 400
+        series_limit = min(50, series_limit)
+        series_explicit = 'series_offset' in request.args
         conn = get_conn()
         try:
             rows, engine, terms, total = run_search(
@@ -99,12 +115,23 @@ def search_notes():
             # 搜「智能小车」先看到整本，不是一堆散章。系列搜索失败
             # 不拖垮笔记搜索。只在第一页给，翻页追加不重复。
             series_results = []
-            if not folder_filter and offset == 0:
+            series_total = 0
+            if not folder_filter and (offset == 0 or series_explicit):
                 try:
                     with conn.cursor() as cur:
-                        series_results = search_series(
+                        series_results, series_total = search_series_page(
                             cur, q, scope=scope, user=user,
-                            type_filter=type_filter)
+                            type_filter=type_filter,
+                            limit=series_limit, offset=series_offset)
+                except Exception as e:
+                    print('[search series]', e)
+            elif not folder_filter:
+                # 笔记翻页不重复给合集卡，但总数照给，界面能明说共几本
+                try:
+                    with conn.cursor() as cur:
+                        _rows, series_total = search_series_page(
+                            cur, q, scope=scope, user=user,
+                            type_filter=type_filter, limit=1, offset=0)
                 except Exception as e:
                     print('[search series]', e)
         finally:
@@ -112,6 +139,12 @@ def search_notes():
         for r in rows:
             sign_doc_row(r)
         return jsonify({'results': rows, 'series_results': series_results,
+                        'series_total': series_total,
+                        'series_offset': series_offset,
+                        'series_limit': series_limit,
+                        'series_has_more': bool(
+                            series_results) and
+                        series_offset + len(series_results) < series_total,
                         'total': total, 'engine': engine, 'terms': terms,
                         'offset': offset, 'limit': limit,
                         'has_more': offset + len(rows) < total})

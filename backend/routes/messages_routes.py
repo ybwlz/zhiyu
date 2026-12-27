@@ -287,6 +287,54 @@ def _shape_msg(row, viewer_id=None):
     return row
 
 
+def _recalled_since_param():
+    """撤回增量水位 ?recalled_since=YYYY-MM-DD HH:MM:SS（服务端时间）。
+
+    轮询只拉最新一页，已翻到的更早消息不在最新页里，对方撤回后
+    旧气泡一直留原文（需重进才变占位）。客户端把上次响应带的
+    server_time 作为水位传回，服务端回这之后撤回的占位增量，
+    客户端原地替换不跳位。没带参数回 (None, None) 行为不变；
+    写坏回 (None, 400 响应) 说人话，不静默当没撤回。
+    """
+    raw = request.args.get('recalled_since')
+    if raw is None or raw == '':
+        return None, None
+    import datetime as _dt
+    try:
+        _dt.datetime.strptime(raw, '%Y-%m-%d %H:%M:%S')
+    except (TypeError, ValueError):
+        return None, (jsonify(
+            {'error': '撤回水位不对，应该是年-月-日 时:分:秒'}), 400)
+    return raw, None
+
+
+def _server_now(cur):
+    cur.execute("SELECT CAST(NOW() AS CHAR) AS t")
+    return cur.fetchone()['t']
+
+
+def _recalled_increment(cur, table, where_sql, params, since, viewer_id):
+    """水位之后撤回的占位增量（只回 id/占位/时间，原文附件不回）。
+
+    水位回退 2 秒重叠：秒级时间戳边界上刚撤回的不漏，客户端
+    原地替换幂等，重复收到无妨。
+    """
+    if not since:
+        return []
+    cur.execute(
+        "SELECT m.id, m.sender_id, CAST(m.recalled_at AS CHAR) "
+        "AS recalled_at, CASE WHEN u.cancelled_at IS NOT NULL "
+        "THEN '已注销用户' ELSE u.nickname END AS nickname "
+        "FROM " + table + " m LEFT JOIN users u ON u.id = m.sender_id "
+        "WHERE " + where_sql + " AND m.recalled_at IS NOT NULL "
+        "AND m.recalled_at >= %s - INTERVAL 2 SECOND "
+        "ORDER BY m.recalled_at, m.id LIMIT 200",
+        list(params) + [since])
+    return [{'id': r['id'], 'kind': 'recalled',
+             'content': _recalled_placeholder(r, viewer_id),
+             'recalled_at': r['recalled_at']} for r in cur.fetchall()]
+
+
 @bp.route('/api/messages/upload', methods=['POST'])
 @require_login
 def message_upload(user=None):
@@ -833,9 +881,13 @@ def group_messages_list(gid, user=None):
     has_more/next_before，messages 恒升序。"""
     _mark_presence(user['id'])
     limit, before = _history_page_params(200)
+    recalled_since, err = _recalled_since_param()
+    if err:
+        return err
     conn = get_conn()
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cur:
+            server_time = _server_now(cur)
             cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
@@ -861,6 +913,9 @@ def group_messages_list(gid, user=None):
             rows = [_shape_msg(r, user['id']) for r in raw_rows]
             # typing 中的其他成员
             typing_ids = _get_typing(('g', gid), exclude_uid=user['id'])
+            recalled = _recalled_increment(
+                cur, 'group_messages', 'm.group_id=%s', [gid],
+                recalled_since, user['id'])
             typing = []
             if typing_ids:
                 cur.execute("SELECT id, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, username, avatar_index FROM users WHERE id IN (%s)" % ','.join(['%s'] * len(typing_ids)), typing_ids)
@@ -868,7 +923,8 @@ def group_messages_list(gid, user=None):
     finally:
         conn.close()
     return jsonify({'messages': rows, 'member_count': member_count, 'typing': typing,
-                    'has_more': has_more, 'next_before': next_before})
+                    'has_more': has_more, 'next_before': next_before,
+                    'recalled': recalled, 'server_time': server_time})
 
 
 def _like_pattern(q):
@@ -1108,6 +1164,9 @@ def message_history(user=None):
     响应带 has_more/next_before，messages 恒升序。"""
     data = request.args
     limit, before = _history_page_params(500)
+    recalled_since, err = _recalled_since_param()
+    if err:
+        return err
     with_key = str(data.get('with') or '').strip()
     if not with_key:
         return jsonify({'error': '缺少对方'}), 400
@@ -1115,6 +1174,7 @@ def message_history(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            server_time = _server_now(cur)
             # with 支持 public_id（URL 不暴露数字 id）；数字 id 兼容旧链接/内部引用
             peer_id = 0
             if with_key.isdigit():
@@ -1166,13 +1226,20 @@ def message_history(user=None):
             if before is None:
                 # 只有拉最新（打开会话）才标已读；翻更早不误标
                 cur.execute("UPDATE messages SET read_at=NOW() WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (peer_id, user['id']))
+            recalled = _recalled_increment(
+                cur, 'messages',
+                '((m.sender_id=%s AND m.receiver_id=%s) OR '
+                '(m.sender_id=%s AND m.receiver_id=%s))',
+                [user['id'], peer_id, peer_id, user['id']],
+                recalled_since, user['id'])
         conn.commit()
     finally:
         conn.close()
     peer_typing = bool(_get_typing(_typing_key_direct(user['id'], peer_id), exclude_uid=user['id']))
     return jsonify({'peer': peer, 'messages': rows, 'typing': peer_typing,
                     'peer_online': _is_online(peer_id) and bool(_peer_online_visible),
-                    'has_more': has_more, 'next_before': next_before})
+                    'has_more': has_more, 'next_before': next_before,
+                    'recalled': recalled, 'server_time': server_time})
 
 
 @bp.route('/api/messages/conversation-pref', methods=['PUT'])

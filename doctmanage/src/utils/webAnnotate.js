@@ -134,3 +134,55 @@ export function planInkRender(strokes, canvasW, canvasH, maxPoints = 60000) {
   })
   return { pages, totalStrokes: list.length, totalPoints, thinned: step > 1 }
 }
+
+/**
+ * 锚点文字在渲染后文本节点序列里定位（跨行内格式：加粗/链接/代码
+ * 会把一句话拆成多个文本节点，旧实现只在单个节点里找，跨格式的
+ * 高亮/下划线/批注永远标不上）。
+ * nodeTexts: (string|null)[]，null = 段落分隔（选区跨段带换行）。
+ * 空白口径：连续空白（空格/换行）折成一个空格再比，选区 toString
+ * 与渲染文本的空白差异不影响定位；段落分隔处没有空白就不许硬连
+ * （锚点里没有空白、原文隔着段落，不算命中）。
+ * 返回 [{node, start, end}]（原节点内偏移，调用方逐段包标记），
+ * 锚不到返回 null，调用方明说，不装成功。
+ */
+export function findAnchorSegments(nodeTexts, anchor) {
+  const needleRaw = String(anchor || '')
+  if (!needleRaw.trim() || !Array.isArray(nodeTexts) || !nodeTexts.length) return null
+  // 拼 haystack 并记每个字符的来源 (node, offset)；null 分隔贡献 '\n'
+  let hay = ''
+  const origin = [] // [nodeIndex, offsetInNode]，分隔符为 [-1, 0]
+  nodeTexts.forEach((t, ni) => {
+    if (t === null || t === undefined) { hay += '\n'; origin.push([-1, 0]); return }
+    const s = String(t)
+    for (let i = 0; i < s.length; i++) { hay += s[i]; origin.push([ni, i]) }
+  })
+  // 空白折叠：hay/needle 同口径，映射回原下标
+  const fold = (s) => {
+    let out = ''
+    const map = []
+    let inWs = false
+    for (let i = 0; i < s.length; i++) {
+      if (/\s/.test(s[i])) {
+        if (!inWs) { out += ' '; map.push(i); inWs = true }
+      } else { out += s[i]; map.push(i); inWs = false }
+    }
+    return { out, map }
+  }
+  const h = fold(hay)
+  const n = fold(needleRaw.trim())
+  if (!n.out) return null
+  const at = h.out.indexOf(n.out)
+  if (at < 0) return null
+  const from = h.map[at]
+  const to = h.map[at + n.out.length - 1] // 含
+  const segs = []
+  for (let i = from; i <= to; i++) {
+    const [ni, off] = origin[i]
+    if (ni < 0) continue // 段落分隔本身不包标记
+    const last = segs[segs.length - 1]
+    if (last && last.node === ni && last.end === off) last.end = off + 1
+    else segs.push({ node: ni, start: off, end: off + 1 })
+  }
+  return segs.length ? segs : null
+}

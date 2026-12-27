@@ -455,6 +455,7 @@ import AiAvatar from '@/components/AiAvatar.vue'
 import PdfPreview from '@/components/PdfPreview.vue'
 import { openExternal } from '@/utils/openExternal.js'
 import { attachmentInfo } from '@/utils/attachmentPreview.js'
+import { applyRecalled } from '@/utils/webRecall.js'
 
 export default {
   name: 'Messages',
@@ -523,6 +524,7 @@ export default {
       gBusy: false,
       convMenu: null, // {scope, targetId, name, pinned, muted, x, y, busy, row}
       recallBusy: null,
+      recalledSince: {}, // 会话key -> 上次 server_time 水位（撤回增量）
       gAvatarBusy: false,
       _lpTimer: null,
       _lpFiredAt: 0,
@@ -810,12 +812,17 @@ export default {
       const seq = ++this.gLoadSeq
       const stick = this.nearBottom(this.$refs.gBody)
       try {
-        const res = await api.get('/groups/' + gid + '/messages?limit=50')
+        const gSince = this.recalledSince['g:' + gid]
+        const res = await api.get('/groups/' + gid + '/messages?limit=50'
+          + (gSince ? '&recalled_since=' + encodeURIComponent(gSince) : ''))
         if (gid !== this.activeGroup || seq !== this.gLoadSeq) return // 切走了，旧响应不覆盖
         const failed = this.gMsgs.filter(m => m._failed && m._retry && m._retry.to === gid)
         const latest = res.data.messages || res.data || []
         // 已翻出的更早消息保留：最新页与旧列表按 id 合并去重，轮询不冲掉历史
         const merged = this.mergeLatest(this.gMsgs, latest)
+        // 已翻旧消息被撤回：增量原地变占位，不重排不跳位
+        applyRecalled(merged, res.data.recalled)
+        if (res.data.server_time) this.recalledSince['g:' + gid] = res.data.server_time
         if (!this.gMsgs.some(m => !m._tmp && !m._failed)) {
           this.gHasMore = !!res.data.has_more; this.gNextBefore = res.data.next_before || null
         }
@@ -998,13 +1005,18 @@ export default {
       const seq = ++this.loadSeq
       const stick = this.nearBottom(this.$refs.chatBody)
       try {
-        const res = await api.get('/messages?with=' + pid + '&limit=50')
+        const since = this.recalledSince['d:' + pid]
+        const res = await api.get('/messages?with=' + pid + '&limit=50'
+          + (since ? '&recalled_since=' + encodeURIComponent(since) : ''))
         if (pid !== this.active || seq !== this.loadSeq) return // 切走了，旧响应不覆盖
         this.peer = res.data.peer
         const failed = this.msgs.filter(m => m._failed && m._retry && m._retry.to === pid)
         const latest = res.data.messages || []
         const hadReal = this.msgs.some(m => !m._tmp && !m._failed && !m._local)
-        this.msgs = this.mergeLatest(this.msgs.filter(m => !m._local), latest).concat(failed)
+        const mergedMsgs = this.mergeLatest(this.msgs.filter(m => !m._local), latest)
+        applyRecalled(mergedMsgs, res.data.recalled)
+        if (res.data.server_time) this.recalledSince['d:' + pid] = res.data.server_time
+        this.msgs = mergedMsgs.concat(failed)
         if (!hadReal) {
           this.hasMore = !!res.data.has_more; this.nextBefore = res.data.next_before || null
         }
