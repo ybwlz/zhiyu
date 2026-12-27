@@ -79,18 +79,18 @@
     <div v-else class="feed">
       <article v-for="p in items" :key="p.id" class="post">
         <div class="post-head">
-          <div class="ava" @click="goUser(p)">
+          <div class="ava" aria-hidden="true" @click="goUser(p)">
             <img v-if="p.avatar" :src="p.avatar" alt="" />
             <span v-else>{{ (p.nickname || p.username || '?').slice(0, 1) }}</span>
           </div>
           <div class="head-meta">
-            <div class="name" @click="goUser(p)">{{ p.nickname || p.username }}</div>
+            <div class="name" tabindex="0" role="button" :aria-label="'查看' + (p.nickname || p.username) + '的主页'" @keydown.enter.prevent.self="goUser(p)" @keydown.space.prevent.self="goUser(p)" @click="goUser(p)">{{ p.nickname || p.username }}</div>
             <div class="time">{{ timeAgo(p.created_at) }}</div>
           </div>
           <span v-if="p.tag" class="tag">#{{ p.tag }}</span>
         </div>
 
-        <h3 class="post-title" @click="toggleDetail(p)">{{ p.title }}</h3>
+        <h3 class="post-title" tabindex="0" role="button" :aria-expanded="detailId === p.id" @keydown.enter.prevent.self="toggleDetail(p)" @keydown.space.prevent.self="toggleDetail(p)" @click="toggleDetail(p)">{{ p.title }}</h3>
         <p v-if="p.content" class="post-content" :class="{ open: detailId === p.id }" @click="toggleDetail(p)">{{ p.content }}</p>
 
         <div class="post-acts">

@@ -163,7 +163,7 @@
       <h3 class="set-group">个人资料</h3>
       <p v-if="accountLoadError" class="set-msg err" role="alert">资料没加载出来，先别保存，免得把原来的覆盖掉。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
       <div class="avatar-row">
-        <div class="set-avatar" :class="{ clickable: form.avatar }" @click="form.avatar && (viewAvatar = true)" data-tip="点击查看大图">
+        <div class="set-avatar" :class="{ clickable: form.avatar }" :tabindex="form.avatar ? 0 : -1" :role="form.avatar ? 'button' : undefined" :aria-label="form.avatar ? '查看头像大图' : undefined" @click="form.avatar && (viewAvatar = true)" @keydown.enter.prevent.self="form.avatar && (viewAvatar = true)" @keydown.space.prevent.self="form.avatar && (viewAvatar = true)" data-tip="点击查看大图">
           <img v-if="form.avatar" :src="form.avatar" alt="avatar" />
           <span v-else>{{ (form.nickname || '?').slice(0, 1) }}</span>
         </div>
@@ -288,7 +288,7 @@
           <div class="set-row-title">开机自启动</div>
           <div class="set-row-sub">登录 Windows 后自动启动知屿桌面版</div>
         </div>
-        <button class="switch" :class="{ on: autoLaunch }" @click="toggleAutoLaunch"><i></i></button>
+        <button class="switch" type="button" role="switch" aria-label="开机自启动" :aria-checked="autoLaunch" :class="{ on: autoLaunch }" @click="toggleAutoLaunch"><i></i></button>
       </div>
     </section>
 
@@ -342,7 +342,7 @@
   </div>
 
   <!-- 查看大头像 -->
-  <div v-if="viewAvatar && form.avatar" class="avatar-view" @click="viewAvatar = false">
+  <div v-if="viewAvatar && form.avatar" class="avatar-view" role="dialog" aria-modal="true" aria-label="头像大图，点任意处关闭" v-trap="() => viewAvatar = false" @click="viewAvatar = false">
     <img :src="form.avatar" alt="avatar" />
   </div>
 

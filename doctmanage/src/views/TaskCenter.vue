@@ -2,7 +2,7 @@
      导入文件、导出笔记、本地任务记录、AI 任务查询。后端没有任务列表
      接口，自己建的 AI 任务登记在本机浏览器，按编号轮询。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" type="button" @click="goBack">←</button><h1 class="box-title">任务中心</h1></div>
+<div class="box-head"><button class="box-back" type="button" @click="goBack" aria-label="返回">←</button><h1 class="box-title">任务中心</h1></div>
 
 <h2 class="sec">AI 流水线</h2>
 <p class="hint">纸 AI 整理成笔记、出题、生成闪卡都在这里看进度。生成的东西先待确认，点确认才进题库/牌组，不会自动入库。</p>

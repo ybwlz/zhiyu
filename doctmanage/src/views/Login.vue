@@ -327,7 +327,7 @@ const doPwdLogin = () => {
     <Teleport to="body">
       <Transition name="legal-fade">
         <div v-if="legalOpen" class="legal-mask" @click.self="legalOpen = false">
-          <div class="legal-modal">
+          <div class="legal-modal" role="dialog" aria-modal="true" :aria-label="legalType === 'terms' ? '知屿服务条款' : '知屿隐私协议'" v-trap="() => legalOpen = false">
             <div class="legal-modal-head">
               <h3>{{ legalType === 'terms' ? '知屿 · 服务条款' : '知屿 · 隐私协议' }}</h3>
               <button class="legal-close" type="button" aria-label="关闭" @click="legalOpen = false">✕</button>

@@ -1,7 +1,7 @@
 <!-- AI 记忆（网页版补齐，对照 App）：自动记、去重合并，不逐条确认；
      这里只查看/修改/删除，也可手动加一条、关掉自动记。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" @click="$router.back()">←</button><h1 class="box-title">AI 记忆</h1></div>
+<div class="box-head"><button class="box-back" @click="$router.back()" aria-label="返回">←</button><h1 class="box-title">AI 记忆</h1></div>
 <p class="hint">AI 会自动记住你的偏好和进度，重复的会合并，不用你逐条确认。记错了在这里改掉或删掉，删掉就不会再用。</p>
 <div class="row"><div class="row-main"><b>自动记住</b>
 <span class="meta">聊天时自动提取值得长期记住的事。关掉后不再新记，已记的保留。</span></div>

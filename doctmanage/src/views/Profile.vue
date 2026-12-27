@@ -532,7 +532,7 @@ watch(() => route.params.key, () => {
       </div>
       <div class="hero-main">
         <div class="avatar-wrap">
-          <div class="avatar-big" :class="{ clickable: profile.avatar }" @click="profile.avatar && (viewAvatar = true)" data-tip="点击查看大图">
+          <div class="avatar-big" :class="{ clickable: profile.avatar }" :tabindex="profile.avatar ? 0 : -1" :role="profile.avatar ? 'button' : undefined" :aria-label="profile.avatar ? '查看头像大图' : undefined" @click="profile.avatar && (viewAvatar = true)" @keydown.enter.prevent.self="profile.avatar && (viewAvatar = true)" @keydown.space.prevent.self="profile.avatar && (viewAvatar = true)" data-tip="点击查看大图">
             <img v-if="profile.avatar" :src="profile.avatar" alt="avatar" />
             <span v-else>{{ (profile.nickname || profile.username || '?').slice(0, 1) }}</span>
           </div>
@@ -548,7 +548,7 @@ watch(() => route.params.key, () => {
           <span v-if="profile.badge === 'scholar'" class="badge-scholar" data-tip="学霸徽章"><AppIcon name="award" /> 学霸</span>
         </h2>
         <p v-if="profile.level && isMe" class="level-line">{{ profile.level.title }} · {{ profile.level.score }} 经验<span v-if="profile.level.next_at">，再攒 {{ profile.level.next_at - profile.level.score }} 到下一级</span></p>
-        <div v-if="isMe" class="my-id" data-tip="点击复制我的 ID" @click="copyId">ID: {{ profile.username }} <AppIcon name="copy" /></div>
+        <div v-if="isMe" class="my-id" data-tip="点击复制我的 ID" tabindex="0" role="button" aria-label="复制我的 ID" @keydown.enter.prevent.self="copyId" @keydown.space.prevent.self="copyId" @click="copyId">ID: {{ profile.username }} <AppIcon name="copy" /></div>
         <!-- 签名胶囊（与 App 口径对齐）：左对齐、毛玻璃、前置图标；
              自己主页显示 App 里设的 home_signature，他人主页后端不下发签名、退回简介 -->
         <p v-if="profile.home_signature || profile.bio" class="sig-row">
@@ -639,13 +639,13 @@ watch(() => route.params.key, () => {
           还没有阅读记录，读一篇笔记就开始留下足迹
           <button v-if="isMe" type="button" class="heat-go" @click="$router.push('/zhiyu/notes')">去广场看看 ›</button>
         </div>
-        <div v-if="heatActiveDays > 0" class="heat-grid-wrap" @mouseleave="heatTip = null">
+        <div v-if="heatActiveDays > 0" class="heat-grid-wrap" tabindex="0" role="img" :aria-label="'近 90 天阅读热力图：有阅读 ' + heatActiveDays + ' 天，共 ' + heatTotalMinutes + ' 分钟'" @mouseleave="heatTip = null">
           <div class="heat-labels">
             <span v-for="(w, i) in heatWeeks.weeks" :key="i" class="heat-label">{{ heatWeeks.labels[i] }}</span>
           </div>
           <div class="heat-grid">
             <div v-for="(w, i) in heatWeeks.weeks" :key="i" class="heat-col">
-              <span v-for="(d, j) in w" :key="j" class="heat-dot" :class="d ? 'lv' + d.level : 'blank'" @mouseenter="(e) => d && showHeatTip(e, d)" @click="(e) => d && showHeatTip(e, d)"></span>
+              <span v-for="(d, j) in w" :key="j" class="heat-dot" aria-hidden="true" :class="d ? 'lv' + d.level : 'blank'" @mouseenter="(e) => d && showHeatTip(e, d)" @click="(e) => d && showHeatTip(e, d)"></span>
             </div>
           </div>
         </div>
@@ -708,7 +708,7 @@ watch(() => route.params.key, () => {
       </div>
       <div v-if="tab === 'feed'" class="feed-list">
         <div v-if="lists.feed.length === 0" class="center empty">TA 还没有动态</div>
-        <div v-for="(f, i) in lists.feed" :key="i" class="feed-item" @click="f.doc_id && openNote(f.doc_public_id || f.doc_id)">
+        <div v-for="(f, i) in lists.feed" :key="i" class="feed-item" :tabindex="f.doc_id ? 0 : -1" :role="f.doc_id ? 'button' : undefined" :aria-label="f.doc_id ? feedText(f) : undefined" @click="f.doc_id && openNote(f.doc_public_id || f.doc_id)" @keydown.enter.prevent.self="f.doc_id && openNote(f.doc_public_id || f.doc_id)" @keydown.space.prevent.self="f.doc_id && openNote(f.doc_public_id || f.doc_id)">
           <span class="feed-ic"><AppIcon :name="feedIcon(f)" /></span>
           <span class="feed-txt">{{ feedText(f) }}</span>
           <span class="feed-time">{{ String(f.ts || '').slice(0, 16) }}</span>
@@ -716,7 +716,7 @@ watch(() => route.params.key, () => {
       </div>
       <!-- 自己主页的「笔记」tab：默认封面文件夹格子（不逐条列全部笔记，那是书房的事）；可切列表逐条看 -->
       <div v-if="tab === 'notes' && isMe && folderTiles && notesView === 'grid'" class="folder-grid">
-        <div v-for="t in folderTiles" :key="t.key" class="folder-tile" @click="$router.push(t.go)">
+        <div v-for="t in folderTiles" :key="t.key" class="folder-tile" tabindex="0" role="button" :aria-label="'打开文件夹「' + t.name + '」，' + t.count + ' 篇'" @keydown.enter.prevent.self="$router.push(t.go)" @keydown.space.prevent.self="$router.push(t.go)" @click="$router.push(t.go)">
           <BookCover :doc="t.doc" size="lg" />
           <p class="folder-name">{{ t.name }}</p>
           <p class="folder-count">{{ t.count }} 篇</p>
@@ -724,7 +724,7 @@ watch(() => route.params.key, () => {
       </div>
       <!-- 其它 tab / 别人主页：信息密度更高的行（封面 + 标题 + 摘要 + 日期 + 计数） -->
       <div v-else-if="tab !== 'feed' && tab !== 'series'" class="note-list">
-        <div v-for="n in filteredNotes" :key="n.id" class="note-row" @click="openNote(n.public_id || n.id)">
+        <div v-for="n in filteredNotes" :key="n.id" class="note-row" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openNote(n.public_id || n.id)" @keydown.space.prevent.self="openNote(n.public_id || n.id)" @click="openNote(n.public_id || n.id)">
           <BookCover :doc="n" size="sm" />
           <div class="note-row-body">
             <div class="note-row-top">
@@ -739,8 +739,8 @@ watch(() => route.params.key, () => {
               <span><AppIcon name="star" :filled="true" /> {{ n.favorites_count }}</span>
               <span><AppIcon name="chat" /> {{ n.comments_count }}</span>
               <span v-if="showListPipeline(n, auth.user, isMe && (tab === 'mine' || tab === 'notes'))" class="note-pipeline-acts" @click.stop>
-                <button type="button" :disabled="!!pipelineBusy" @click="startListPipeline(n, 'questions')">出题到任务中心</button>
-                <button type="button" :disabled="!!pipelineBusy" @click="startListPipeline(n, 'flashcards')">生成闪卡</button>
+                <button type="button" :disabled="!!pipelineBusy" :aria-label="'用《' + n.title + '》出题到任务中心'" @click="startListPipeline(n, 'questions')">出题到任务中心</button>
+                <button type="button" :disabled="!!pipelineBusy" :aria-label="'用《' + n.title + '》生成闪卡'" @click="startListPipeline(n, 'flashcards')">生成闪卡</button>
               </span>
             </div>
           </div>
@@ -754,7 +754,7 @@ watch(() => route.params.key, () => {
           <div class="as-card">
             <div class="as-head"><span class="as-title"><AppIcon name="book" /> TA 的最新公开笔记</span></div>
             <div v-if="!lists.notes.length" class="as-empty">TA 还没有公开笔记</div>
-            <div v-for="n in lists.notes.slice(0, 6)" :key="n.id" class="as-note" @click="openNote(n.public_id || n.id)">
+            <div v-for="n in lists.notes.slice(0, 6)" :key="n.id" class="as-note" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openNote(n.public_id || n.id)" @keydown.space.prevent.self="openNote(n.public_id || n.id)" @click="openNote(n.public_id || n.id)">
               <span class="as-note-type">{{ n.type }}</span>
               <span class="as-note-title">{{ n.title }}</span>
               <span class="as-note-meta"><AppIcon name="like" /> {{ n.likes_count || 0 }} · <AppIcon name="chat" /> {{ n.comments_count || 0 }}</span>
@@ -778,7 +778,7 @@ watch(() => route.params.key, () => {
     <!-- 侧边抽屉（仅自己主页）：左上角汉堡打开；头像+名字+简介在顶，设置放最底部；点遮罩/左滑/Esc/× 关闭 -->
     <!-- 更换背景面板 -->
     <div v-if="bgOpen" class="modal-mask" @click.self="bgOpen = false">
-      <div class="modal bg-modal">
+      <div class="modal bg-modal" role="dialog" aria-modal="true" aria-label="更换背景" v-trap="() => bgOpen = false">
         <h3>更换背景</h3>
         <div class="bg-section">
           <div class="bg-sec-title">默认方案</div>
@@ -788,7 +788,8 @@ watch(() => route.params.key, () => {
               class="cover-thumb"
               :class="{ on: p.cover === null ? !profile.cover : profile.cover === p.cover }"
               :style="p.cover ? { backgroundImage: 'url(' + p.cover + ')' } : {}"
-              @click="p.cover ? applyCover(p.cover) : resetCover()"
+              tabindex="0" role="button" :aria-label="'背景方案：' + p.name" :aria-pressed="p.cover === null ? !profile.cover : profile.cover === p.cover"
+              @click="p.cover ? applyCover(p.cover) : resetCover()" @keydown.enter.prevent.self="p.cover ? applyCover(p.cover) : resetCover()" @keydown.space.prevent.self="p.cover ? applyCover(p.cover) : resetCover()"
             >
               <span v-if="!p.cover" class="cover-thumb-default">▦</span>
               <span class="cover-thumb-name">{{ p.name }}</span>
@@ -803,7 +804,8 @@ watch(() => route.params.key, () => {
               class="cover-thumb"
               :class="{ on: h.current }"
               :style="{ backgroundImage: 'url(' + h.cover + ')' }"
-              @click="applyCover(h.cover)"
+              tabindex="0" role="button" :aria-label="'历史背景 ' + (i + 1)" :aria-pressed="!!h.current"
+              @click="applyCover(h.cover)" @keydown.enter.prevent.self="applyCover(h.cover)" @keydown.space.prevent.self="applyCover(h.cover)"
             ></div>
           </div>
         </div>
@@ -815,7 +817,7 @@ watch(() => route.params.key, () => {
     </div>
 
     <!-- 查看大头像 -->
-    <div v-if="viewAvatar && profile.avatar" class="avatar-view" @click="viewAvatar = false">
+    <div v-if="viewAvatar && profile.avatar" class="avatar-view" role="dialog" aria-modal="true" aria-label="头像大图，点任意处关闭" v-trap="() => viewAvatar = false" @click="viewAvatar = false">
       <img :src="profile.avatar" alt="avatar" />
     </div>
 

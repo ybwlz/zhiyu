@@ -159,7 +159,7 @@
                   <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                   <AppIcon name="download" class="file-dl" />
                 </a>
-                <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" @click="openImage(m.content)" />
+                <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" tabindex="0" role="button" aria-label="查看大图" @keydown.enter.prevent.self="openImage(m.content)" @keydown.space.prevent.self="openImage(m.content)" @click="openImage(m.content)" />
                 <template v-else>{{ m.content }}</template>
               </div>
               <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
@@ -197,7 +197,7 @@
         <template v-else>
           <div class="chat-head">
             <button class="chat-back" data-tip="返回列表" aria-label="返回列表" @click="backToList">←</button>
-            <div class="ch-user" @click="goUser(peer.public_id || peer.id)">
+            <div class="ch-user" tabindex="0" role="button" :aria-label="'查看' + (peer.nickname || peer.username) + '的主页'" @keydown.enter.prevent.self="goUser(peer.public_id || peer.id)" @keydown.space.prevent.self="goUser(peer.public_id || peer.id)" @click="goUser(peer.public_id || peer.id)">
               <span class="ch-avatar" :class="{ 'ai-avatar': peer.username === 'ai' }">
                 <img loading="lazy" decoding="async" v-if="peer.avatar" :src="thumbUrl(peer.avatar, 96)" alt="" />
                 <AiAvatar v-else-if="peer.username === 'ai'" />
@@ -232,7 +232,7 @@
                     <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                     <AppIcon name="download" class="file-dl" />
                   </a>
-                  <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" @click="openImage(m.content)" />
+                  <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" tabindex="0" role="button" aria-label="查看大图" @keydown.enter.prevent.self="openImage(m.content)" @keydown.space.prevent.self="openImage(m.content)" @click="openImage(m.content)" />
                   <!-- AI 会话图片回合（批次12-任务5）：本轮只活在内存里，图片以 dataURL 直接放气泡，不走 /messages -->
                   <img loading="lazy" decoding="async" v-else-if="isLocalImage(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" />
                   <template v-else>{{ m.content }}</template>
@@ -293,7 +293,7 @@
             <div v-else-if="groupFriendsError" class="center empty">好友没加载出来，不是没有好友<br /><button class="empty-go" type="button" @click="loadGroupFriends">重新加载</button></div>
             <div v-else-if="!groupFriends.length" class="center empty">还没有好友，先添加好友再建群<br /><button class="empty-go" type="button" @click="$router.push('/zhiyu/friends?tab=friends')">去添加好友</button></div>
             <div v-else-if="!visibleGroupFriends.length" class="center empty">没有符合的好友，换个关键词试试</div>
-            <div v-for="f in visibleGroupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" @click="togglePick(f.other_id)">
+            <div v-for="f in visibleGroupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="'选择' + (f.nickname || f.username)" :aria-checked="groupPick.includes(f.other_id)" @keydown.enter.prevent.self="togglePick(f.other_id)" @keydown.space.prevent.self="togglePick(f.other_id)" @click="togglePick(f.other_id)">
               <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
               <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
               <span class="g-check">✓</span>
@@ -324,7 +324,7 @@
               <span class="g-avatar"><img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 96)" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
               <span class="g-uname">{{ m.nickname || m.username }}<span v-if="m.id === groupOwnerId" class="g-owner-tag">群主</span><span class="g-uid">@{{ m.username }}</span></span>
               <span class="g-online" :class="{ on: m.online }">{{ m.online ? '在线' : '离线' }}</span>
-              <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" data-tip="移出" aria-label="移出" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
+              <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" data-tip="移出" :aria-label="'把' + (m.nickname || m.username) + '移出群聊'" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
             </div>
           </div>
           <template v-if="isGroupOwner">
@@ -335,7 +335,7 @@
               <div v-else-if="groupFriendsError" class="center empty">好友没加载出来，不是没有好友<br /><button class="empty-go" type="button" @click="loadGroupFriends">重新加载</button></div>
               <div v-else-if="!addableFriends.length" class="center empty">没有可添加的好友</div>
               <div v-else-if="!visibleAddableFriends.length" class="center empty">没有符合的好友，换个关键词试试</div>
-              <div v-for="f in visibleAddableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" @click="toggleAddPick(f.other_id)">
+              <div v-for="f in visibleAddableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="'选择' + (f.nickname || f.username)" :aria-checked="gAddPick.includes(f.other_id)" @keydown.enter.prevent.self="toggleAddPick(f.other_id)" @keydown.space.prevent.self="toggleAddPick(f.other_id)" @click="toggleAddPick(f.other_id)">
                 <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
                 <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
                 <span class="g-check">✓</span>

@@ -5,7 +5,7 @@
 <template>
   <div class="se-page">
     <div class="se-head">
-      <button class="se-back" type="button" @click="goBack">←</button>
+      <button class="se-back" type="button" @click="goBack" aria-label="返回">←</button>
       <h1 class="se-title">{{ isNew ? '新建合集' : '编辑合集' }}</h1>
     </div>
 

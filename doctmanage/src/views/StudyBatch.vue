@@ -74,7 +74,7 @@
 
     <!-- 小居中一句话确认 -->
     <div v-if="confirm.show" class="sb-mask" @click.self="confirm.show = false">
-      <div class="sb-confirm" role="alertdialog">
+      <div class="sb-confirm" role="alertdialog" aria-modal="true" aria-label="请确认" v-trap="() => confirm.show = false">
         <p>{{ confirm.msg }}</p>
         <div class="sb-confirm-acts">
           <button class="sb-btn" type="button" @click="confirm.show = false">再想想</button>

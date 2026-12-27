@@ -3,7 +3,7 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()">←</button>
+      <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
       <h1 class="box-title">掌握度</h1>
       <span v-if="data" class="box-count">共 {{ data.total_questions }} 题 · 练过 {{ data.practiced_questions }} 题</span>
     </div>

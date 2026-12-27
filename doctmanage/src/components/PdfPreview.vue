@@ -11,7 +11,7 @@
           <span class="pv-zoom">{{ Math.round(scale * 100) }}%</span>
           <button type="button" class="pv-btn" :disabled="scale >= 2" @click="changeScale(0.25)" title="放大">＋</button>
         </span>
-        <button type="button" class="pv-close" @click="$emit('close')" title="关闭 (Esc)">✕</button>
+        <button type="button" class="pv-close" aria-label="关闭 PDF 预览" @click="$emit('close')" title="关闭 (Esc)">✕</button>
       </header>
 
       <div ref="scrollEl" class="pv-body" @scroll="onScroll">

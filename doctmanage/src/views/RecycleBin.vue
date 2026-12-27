@@ -19,7 +19,9 @@
     <p v-else-if="!shown.length" class="box-tip">没找到「{{ q }}」，换个词试试</p>
     <template v-else>
       <div v-for="d in shown" :key="d.id" class="box-item" :class="{ picked: picked.has(d.id) }"
-        @click="batch && togglePick(d)">
+        :tabindex="batch ? 0 : -1" :role="batch ? 'checkbox' : undefined" :aria-checked="batch ? picked.has(d.id) : undefined"
+        :aria-label="batch ? '勾选《' + (d.title || '未命名') + '》' : undefined"
+        @click="batch && togglePick(d)" @keydown.enter.prevent.self="batch && togglePick(d)" @keydown.space.prevent.self="batch && togglePick(d)">
         <input v-if="batch" type="checkbox" class="box-check" :checked="picked.has(d.id)"
           :aria-label="'勾选：' + (d.title || '未命名')" @click.stop="togglePick(d)" />
         <span class="box-main">
@@ -27,8 +29,8 @@
           <span class="box-meta">删除于 {{ fmt(d.deleted_at) }} · {{ leftText(d.days_left) }}</span>
         </span>
         <span v-if="!batch" class="box-acts">
-          <button type="button" :disabled="!!busyId || busy" @click="restore(d)">{{ busyId === d.id ? '处理中…' : '恢复' }}</button>
-          <button type="button" class="danger" :disabled="!!busyId || busy" @click="purge(d)">彻底删除</button>
+          <button type="button" :disabled="!!busyId || busy" :aria-label="'恢复《' + (d.title || '未命名') + '》'" @click="restore(d)">{{ busyId === d.id ? '处理中…' : '恢复' }}</button>
+          <button type="button" class="danger" :disabled="!!busyId || busy" :aria-label="'彻底删除《' + (d.title || '未命名') + '》'" @click="purge(d)">彻底删除</button>
         </span>
       </div>
     </template>

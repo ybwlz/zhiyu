@@ -29,13 +29,13 @@
       <EmptyState v-else-if="tab === 'recommended' && recError" icon="refresh" title="推荐没加载出来" :text="recError" cta-text="重新加载" @cta="loadRecommended" />
       <EmptyState v-else-if="tab === 'recommended' && !recommended.length" icon="users" title="暂无推荐" text="等你多读多写，推荐会慢慢出现" />
       <div v-else class="fw-list">
-        <div v-for="u in filtered" :key="u.id" class="fw-row" @click="goUser(u)">
+        <div v-for="u in filtered" :key="u.id" class="fw-row" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u)" @keydown.space.prevent.self="goUser(u)" @click="goUser(u)">
           <span class="fw-avatar"><img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></span>
           <span class="fw-info">
             <span class="fw-name">{{ u.nickname || u.username }}</span>
             <span class="fw-bio">{{ u.bio || ('@' + u.username + (u.points ? ' · 知屿币 ' + u.points : '')) }}</span>
           </span>
-          <button v-if="!u.is_me" type="button" class="fw-follow" :class="{ on: u.is_following }" :disabled="followBusy === u.id" @click.stop="toggleFollow(u)">
+          <button v-if="!u.is_me" type="button" class="fw-follow" :class="{ on: u.is_following }" :disabled="followBusy === u.id" :aria-label="(u.is_following ? '取消关注' : '关注') + (u.nickname || u.username)" @click.stop="toggleFollow(u)">
             {{ tab === 'followers' ? (u.is_following ? '已关注' : '回关') : (u.is_following ? '已关注' : '+ 关注') }}
           </button>
         </div>

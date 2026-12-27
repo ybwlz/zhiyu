@@ -29,14 +29,15 @@
               :style="{ paddingLeft: (10 + f.depth * 14) + 'px' }"
               :draggable="!!f.id && !folderOrderSaving"
               :title="f.id ? '拖动可调整同层顺序' : ''"
-              @click="selectFolder(f.key)" @contextmenu.prevent="onFolderCtx($event, f)"
+              tabindex="0" role="button" :aria-label="'只看「' + f.name + '」，' + f.count + ' 篇'" :aria-current="activeFolder === f.key ? 'true' : undefined"
+              @click="selectFolder(f.key)" @keydown.enter.prevent.self="selectFolder(f.key)" @keydown.space.prevent.self="selectFolder(f.key)" @contextmenu.prevent="onFolderCtx($event, f)"
               @dragstart="onFolderDragStart($event, f)" @dragover="onFolderDragOver($event, f)"
               @dragleave="onFolderDragLeave(f)" @drop.prevent="onFolderDrop($event, f)"
               @dragend="onFolderDragEnd">
               <AppIcon name="folder" />
               <span class="type-name">{{ f.name }}</span>
               <span class="type-num">{{ f.count }}</span>
-              <button v-if="f.key !== 'all' && f.key !== 'root'" class="type-menu" type="button" title="管理文件夹" @click.stop="onFolderCtx($event, f)">···</button>
+              <button v-if="f.key !== 'all' && f.key !== 'root'" class="type-menu" type="button" title="管理文件夹" :aria-label="'管理文件夹「' + f.name + '」'" @click.stop="onFolderCtx($event, f)">···</button>
             </div>
           </div>
           <div v-if="flatFolders.length > 1" class="side-hint">拖动文件夹可调整同层顺序；手机上点 ··· 里上移/下移</div>
@@ -180,7 +181,7 @@
     </div>
 
     <!-- 右键菜单：打开 / 编辑 / 收藏句子 / 移入文件夹 / 加入阅览室 / 删除 -->
-    <div v-if="ctxMenu.show" ref="ctxMenuEl" class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
+    <div v-if="ctxMenu.show" ref="ctxMenuEl" class="ctx-menu" role="menu" :aria-label="'笔记操作：' + (ctxMenu.doc?.title || '')" v-trap.menu="closeCtxMenu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
       <button class="ctx-item" @click="ctxOpen"><AppIcon name="doc" /> 打开</button>
       <button class="ctx-item" @click="ctxEdit"><AppIcon name="pen" /> 编辑</button>
       <button class="ctx-item" @click="ctxFavSentence"><AppIcon name="star" /> 收藏句子</button>
@@ -192,7 +193,7 @@
     </div>
 
     <!-- 文件夹右键菜单：上移/下移（触屏拖不了的兜底）/ 重命名 / 删除 -->
-    <div v-if="folderMenu.show" ref="folderMenuEl" class="ctx-menu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }">
+    <div v-if="folderMenu.show" ref="folderMenuEl" class="ctx-menu" role="menu" aria-label="文件夹操作" v-trap.menu="closeCtxMenu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }">
       <button class="ctx-item" :disabled="folderOrderSaving" @click="moveFolderBy(1)"><AppIcon name="folder" /> 上移一位</button>
       <button class="ctx-item" :disabled="folderOrderSaving" @click="moveFolderBy(-1)"><AppIcon name="folder" /> 下移一位</button>
       <button class="ctx-item" @click="askRenameFolder"><AppIcon name="pen" /> 重命名</button>
@@ -201,7 +202,7 @@
 
     <!-- 重命名文件夹 -->
     <div v-if="renameOpen" class="modal-mask" @click.self="renameOpen = false">
-      <div class="modal-card">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="重命名文件夹" v-trap="() => renameOpen = false">
         <div class="modal-title"><AppIcon name="folder" /> 重命名文件夹</div>
         <div class="modal-row" style="margin-top: var(--sp-3);"><input v-model="renameName" class="modal-input" aria-label="文件夹名称" placeholder="文件夹名称" @keyup.enter="confirmRenameFolder" /></div>
         <div class="modal-actions">
@@ -213,7 +214,7 @@
 
     <!-- 删除文件夹确认（仅空文件夹可删） -->
     <div v-if="folderDelOpen" class="modal-mask" @click.self="folderDelOpen = false">
-      <div class="modal-card">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="删除文件夹" v-trap="() => folderDelOpen = false">
         <div class="modal-title"><AppIcon name="trash" /> 删除文件夹</div>
         <p class="modal-desc">确定删除「{{ folderDelTarget?.name }}」吗？仅空文件夹可以删除，里面还有笔记或子文件夹时请先移出。</p>
         <div class="modal-actions">
@@ -225,7 +226,7 @@
 
     <!-- 移入文件夹 -->
     <div v-if="moveOpen" class="modal-mask" @click.self="moveOpen = false">
-      <div class="modal-card">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="移入文件夹" v-trap="() => moveOpen = false">
         <div class="modal-title"><AppIcon name="folder" /> 移入文件夹</div>
         <p class="modal-desc">《{{ moveTarget?.title }}》</p>
         <div class="move-list">
@@ -245,7 +246,7 @@
 
     <!-- 删除确认（主题风格弹窗） -->
     <div v-if="delOpen" class="modal-mask" @click.self="delOpen = false">
-      <div class="modal-card">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="删除笔记" v-trap="() => delOpen = false">
         <div class="modal-title"><AppIcon name="trash" /> 删除笔记</div>
         <p class="modal-desc">确定删除《{{ delTarget?.title }}》吗？会先移入回收站保留 30 天，期间能恢复；彻底删除在回收站里做。</p>
         <div class="modal-actions">
@@ -257,7 +258,7 @@
 
     <!-- 收藏句子：从这篇笔记里挑一句收进书房 -->
     <div v-if="sentenceOpen" class="modal-mask" @click.self="sentenceOpen = false">
-      <div class="modal-card wide">
+      <div class="modal-card wide" role="dialog" aria-modal="true" aria-label="收藏句子" v-trap="() => sentenceOpen = false">
         <div class="modal-title"><AppIcon name="star" /> 收藏句子</div>
         <p class="modal-desc">《{{ sentenceTarget?.title }}》</p>
         <div v-if="sentenceLoading" class="list-empty">加载中…</div>

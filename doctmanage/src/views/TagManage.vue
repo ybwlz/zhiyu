@@ -4,7 +4,7 @@
 <template>
   <div class="tg-page">
     <div class="tg-head">
-      <button class="tg-back" type="button" @click="$router.back()">←</button>
+      <button class="tg-back" type="button" @click="$router.back()" aria-label="返回">←</button>
       <h1 class="tg-title">标签管理</h1>
     </div>
     <p class="tg-sub">标签贴在笔记上帮你归类。改名会把贴着它的笔记一次换成新名字（回收站里的也算），其他标签原样保留；改成已有标签的名字就是合并，两个都贴着的只留一个。</p>

@@ -3,7 +3,7 @@
 <template>
   <div class="hf-page">
     <div class="hf-head">
-      <button class="hf-back" type="button" @click="$router.back()">←</button>
+      <button class="hf-back" type="button" @click="$router.back()" aria-label="返回">←</button>
       <h1 class="hf-title">帮助与反馈</h1>
     </div>
 

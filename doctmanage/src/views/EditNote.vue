@@ -2569,7 +2569,7 @@ onBeforeUnmount(() => {
       <!-- 底部状态栏：字数 / 阅读时长 / 自动保存状态 -->
       <div class="edit-footer">
         <span class="edit-stats">共 {{ wordCount }} 字 · 约 {{ readMinutes }} 分钟</span>
-        <span class="save-status" :class="saveStatus" :data-tip="saveStatus === 'error' ? '点击重试保存' : '编辑后 2 秒自动保存'" @click="saveStatus === 'error' && runAutosave()"><i class="save-dot"></i>{{ saveStatusText }}</span>
+        <span class="save-status" :class="saveStatus" aria-live="polite" :tabindex="saveStatus === 'error' ? 0 : -1" :role="saveStatus === 'error' ? 'button' : undefined" :aria-label="saveStatus === 'error' ? '保存失败，点击重试保存' : undefined" :data-tip="saveStatus === 'error' ? '点击重试保存' : '编辑后 2 秒自动保存'" @click="saveStatus === 'error' && runAutosave()" @keydown.enter.prevent.self="saveStatus === 'error' && runAutosave()" @keydown.space.prevent.self="saveStatus === 'error' && runAutosave()"><i class="save-dot"></i>{{ saveStatusText }}</span>
       </div>
 
       <!-- 光标后悬浮工具条：AI 新增 + 插入批注 -->
@@ -2597,7 +2597,7 @@ onBeforeUnmount(() => {
       <!-- AI 修改整页 -->
       <div v-if="aiInstOpen" class="subpage" role="dialog" aria-label="AI 修改">
         <div class="subpage-head">
-          <button class="back-btn" type="button" @click="aiInstOpen = false">←</button>
+          <button class="back-btn" type="button" aria-label="返回" @click="aiInstOpen = false">←</button>
           <h3><AppIcon name="sparkles" /> AI 修改</h3>
           <button class="save-btn" type="button" :disabled="aiSugLoading || !aiInstText.trim()" @click="sendAiEdit">{{ aiSugLoading ? 'AI 生成中…' : '生成修改建议' }}</button>
         </div>
@@ -2612,7 +2612,7 @@ onBeforeUnmount(() => {
       <!-- 公式整页：实时预览 + 常用片段 -->
       <div v-if="eqOpen" class="subpage" role="dialog" aria-label="编辑公式">
         <div class="subpage-head">
-          <button class="back-btn" type="button" @click="eqOpen = false">←</button>
+          <button class="back-btn" type="button" aria-label="返回" @click="eqOpen = false">←</button>
           <h3>{{ eqEditingEl ? '编辑公式' : '插入公式' }}</h3>
           <button class="save-btn" type="button" :disabled="!eqForm.trim()" @click="saveEq">{{ eqEditingEl ? '保存' : '插入' }}</button>
         </div>
@@ -2635,7 +2635,7 @@ onBeforeUnmount(() => {
       <!-- 插入表格整页：选行列/对齐/首列加粗，实时预览 -->
       <div v-if="tablePageOpen" class="subpage" role="dialog" aria-label="插入表格">
         <div class="subpage-head">
-          <button class="back-btn" type="button" @click="tablePageOpen = false">←</button>
+          <button class="back-btn" type="button" aria-label="返回" @click="tablePageOpen = false">←</button>
           <h3>插入表格</h3>
           <button class="save-btn" type="button" @click="insertTable">插入</button>
         </div>
@@ -2669,7 +2669,7 @@ onBeforeUnmount(() => {
       <!-- 封面整页 -->
       <div v-if="coverPageOpen" class="subpage" role="dialog" aria-label="设置封面">
         <div class="subpage-head">
-          <button class="back-btn" type="button" @click="coverPageOpen = false">←</button>
+          <button class="back-btn" type="button" aria-label="返回" @click="coverPageOpen = false">←</button>
           <h3>设置封面</h3>
           <button class="save-btn" type="button" @click="coverPageOpen = false">完成</button>
         </div>

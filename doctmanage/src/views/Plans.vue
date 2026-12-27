@@ -3,7 +3,7 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()">←</button>
+      <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
       <h1 class="box-title">学习计划</h1>
       <span class="box-count">专注完成会自动推进计划进度</span>
     </div>

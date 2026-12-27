@@ -124,10 +124,10 @@
               <td data-label="状态"><span :class="u.banned ? 'st-bad' : 'st-ok'"><AppIcon :name="u.banned ? 'x' : 'check'" /> {{ u.banned ? '已封禁' : '正常' }}</span></td>
               <td data-label="注册时间">{{ fmtTime(u.created_at) }}</td>
               <td class="ops">
-                <button v-if="!u.banned && u.role !== 'admin' && u.id !== auth.user?.id" class="ap-btn sm danger" :disabled="opsBusy.has('u' + u.id)" @click="banUser(u)">封禁</button>
-                <button v-if="u.banned" class="ap-btn sm" :disabled="opsBusy.has('u' + u.id)" @click="unbanUser(u)">解封</button>
-                <button v-if="u.role !== 'admin' && canSee('coins')" class="ap-btn sm" @click="openCoinFor(u)">发币</button>
-                <button v-if="u.role !== 'admin'" class="ap-btn sm" @click.stop="toggleMore(u, $event)">更多</button>
+                <button v-if="!u.banned && u.role !== 'admin' && u.id !== auth.user?.id" class="ap-btn sm danger" :disabled="opsBusy.has('u' + u.id)" :aria-label="'封禁' + (u.nickname || u.username)" @click="banUser(u)">封禁</button>
+                <button v-if="u.banned" class="ap-btn sm" :disabled="opsBusy.has('u' + u.id)" :aria-label="'解封' + (u.nickname || u.username)" @click="unbanUser(u)">解封</button>
+                <button v-if="u.role !== 'admin' && canSee('coins')" class="ap-btn sm" :aria-label="'给' + (u.nickname || u.username) + '发币'" @click="openCoinFor(u)">发币</button>
+                <button v-if="u.role !== 'admin'" class="ap-btn sm" :aria-label="'更多操作：' + (u.nickname || u.username)" @click.stop="toggleMore(u, $event)">更多</button>
               </td>
             </tr>
             <tr v-if="!loading && !loadError && !userList.length"><td colspan="10" class="empty-tip">没有符合条件的用户，换个关键词试试。</td></tr>
@@ -176,9 +176,9 @@
               <td data-label="审核"><span class="audit-tag" :class="d.audit_status">{{ auditLabel(d.audit_status) }}</span></td>
               <td data-label="更新时间">{{ fmtTime(d.updated_at) }}</td>
               <td class="ops">
-                <button class="ap-btn sm" @click="previewDoc(d)">预览</button>
-                <button v-if="d.visibility === 'public'" class="ap-btn sm" :disabled="opsBusy.has('d' + d.id)" @click="unpublishDoc(d)">下架</button>
-                <button class="ap-btn sm danger" :disabled="opsBusy.has('d' + d.id)" @click="delDoc(d)">删除</button>
+                <button class="ap-btn sm" :aria-label="'预览《' + d.title + '》'" @click="previewDoc(d)">预览</button>
+                <button v-if="d.visibility === 'public'" class="ap-btn sm" :disabled="opsBusy.has('d' + d.id)" :aria-label="'下架《' + d.title + '》'" @click="unpublishDoc(d)">下架</button>
+                <button class="ap-btn sm danger" :disabled="opsBusy.has('d' + d.id)" :aria-label="'删除《' + d.title + '》'" @click="delDoc(d)">删除</button>
               </td>
             </tr>
             <tr v-if="!loading && !loadError && !docList.length"><td colspan="8" class="empty-tip">没有符合条件的笔记，换个筛选试试。</td></tr>
@@ -213,9 +213,9 @@
           </div>
           <p class="audit-content">{{ a.content }}</p>
           <div class="audit-ops">
-            <button class="ap-btn sm" :disabled="opsBusy.has('a' + a.id)" @click="approveAudit(a)"><AppIcon name="check" /> 通过</button>
-            <button class="ap-btn sm danger" :disabled="opsBusy.has('a' + a.id)" @click="rejectAudit(a)"><AppIcon name="ban" /> 拒绝</button>
-            <button class="ap-btn sm ghost" @click="previewDoc(a)">预览全文</button>
+            <button class="ap-btn sm" :disabled="opsBusy.has('a' + a.id)" :aria-label="'通过审核《' + a.title + '》'" @click="approveAudit(a)"><AppIcon name="check" /> 通过</button>
+            <button class="ap-btn sm danger" :disabled="opsBusy.has('a' + a.id)" :aria-label="'拒绝审核《' + a.title + '》'" @click="rejectAudit(a)"><AppIcon name="ban" /> 拒绝</button>
+            <button class="ap-btn sm ghost" :aria-label="'预览全文《' + a.title + '》'" @click="previewDoc(a)">预览全文</button>
           </div>
         </div>
         <div class="page-bar" v-if="auditTotal > 20">
@@ -269,7 +269,7 @@
                 <button v-else type="button" class="ap-link-btn" @click="previewDoc({ id: c.doc_id, title: c.doc_title })">{{ c.doc_title || '—' }}<span class="role-tag user">私密笔记</span></button>
               </td>
               <td data-label="时间">{{ fmtTime(c.created_at) }}</td>
-              <td class="ops"><button class="ap-btn sm danger" :disabled="opsBusy.has('c' + c.id)" @click="delComment(c)">删除</button></td>
+              <td class="ops"><button class="ap-btn sm danger" :disabled="opsBusy.has('c' + c.id)" :aria-label="'删除' + (c.nickname || c.username || '用户') + '的评论'" @click="delComment(c)">删除</button></td>
             </tr>
             <tr v-if="!loading && !loadError && !commentList.length"><td colspan="7" class="empty-tip">没有符合条件的评论。</td></tr>
           </tbody>
@@ -365,7 +365,7 @@
               <td data-label="使用者">{{ cd.used_username || '—' }}</td>
               <td data-label="有效期">{{ cd.expires_at ? String(cd.expires_at).slice(0, 10) + ' 前' : '永久有效' }}</td>
               <td data-label="生成时间">{{ fmtTime(cd.created_at) }}</td>
-              <td class="ops"><button v-if="!cd.used_by && codeStatus(cd).label !== '已过期'" class="ap-btn sm danger" :disabled="opsBusy.has('code' + cd.id)" @click="revokeCode(cd)">作废</button><span v-else class="ap-meta">{{ cd.used_by ? '已兑换' : '已过期' }}</span></td>
+              <td class="ops"><button v-if="!cd.used_by && codeStatus(cd).label !== '已过期'" class="ap-btn sm danger" :disabled="opsBusy.has('code' + cd.id)" :aria-label="'作废兑换码 ' + cd.code" @click="revokeCode(cd)">作废</button><span v-else class="ap-meta">{{ cd.used_by ? '已兑换' : '已过期' }}</span></td>
             </tr>
           </tbody>
         </table></div>
@@ -384,7 +384,7 @@
             <div v-if="noticeTarget === 'one'" class="user-pick">
               <button class="ap-btn" @click="openUserPick">选择用户，可多选（已选 {{ noticeSelList.length }}）</button>
               <div v-if="noticeSelList.length" class="user-picked-list">
-                <span v-for="s in noticeSelList" :key="s.id" class="user-picked">已选：{{ s.name }}<button class="up-clear" @click="noticeSelList = noticeSelList.filter(x => x.id !== s.id)">✕</button></span>
+                <span v-for="s in noticeSelList" :key="s.id" class="user-picked">已选：{{ s.name }}<button class="up-clear" type="button" :aria-label="'取消选择' + s.name" @click="noticeSelList = noticeSelList.filter(x => x.id !== s.id)">✕</button></span>
               </div>
             </div>
           </div>
@@ -407,7 +407,7 @@
             <tr v-for="h in noticeHistory" :key="h.id">
               <td data-label="时间" class="nowrap">{{ fmtTime(h.created_at) }}</td>
               <td data-label="标题" class="ellipsis" style="max-width:180px">{{ h.title }}</td>
-              <td data-label="内容摘要" :class="noticeExpand === h.id ? 'notice-full' : 'ellipsis'" style="max-width:320px" :title="noticeExpand === h.id ? '' : '点一下看全文'" @click="noticeExpand = noticeExpand === h.id ? null : h.id">{{ h.content }}</td>
+              <td data-label="内容摘要" :class="noticeExpand === h.id ? 'notice-full' : 'ellipsis'" style="max-width:320px" tabindex="0" role="button" :aria-expanded="noticeExpand === h.id" :aria-label="(noticeExpand === h.id ? '收起通知全文：' : '展开通知全文：') + h.title" :title="noticeExpand === h.id ? '' : '点一下看全文'" @click="noticeExpand = noticeExpand === h.id ? null : h.id" @keydown.enter.prevent.self="noticeExpand = noticeExpand === h.id ? null : h.id" @keydown.space.prevent.self="noticeExpand = noticeExpand === h.id ? null : h.id">{{ h.content }}</td>
               <td data-label="发给">{{ h.sent_count }} 位用户</td>
             </tr>
             <tr v-if="!loading && !loadError && !noticeHistory.length"><td colspan="4" class="empty-tip">{{ noticeQuery ? '没有符合条件的历史通知，换个关键词试试。' : '暂无历史通知' }}</td></tr>
@@ -479,11 +479,11 @@
               <td data-label="权限点">
                 <template v-if="m.role === 'admin'"><span class="ap-meta">全部权限</span></template>
                 <template v-else>
-                  <button v-if="m.id !== auth.user?.id" class="ap-btn sm" @click="openPerm(m)">调整权限</button><span v-else class="ap-meta">自己的权限请站长调整</span>
+                  <button v-if="m.id !== auth.user?.id" class="ap-btn sm" :aria-label="'调整' + (m.nickname || m.username) + '的权限'" @click="openPerm(m)">调整权限</button><span v-else class="ap-meta">自己的权限请站长调整</span>
                 </template>
               </td>
               <td class="ops">
-                <button v-if="m.role === 'moderator' && m.id !== auth.user?.id" class="ap-btn sm danger" :disabled="opsBusy.has('mgr' + m.id)" @click="removeManager(m)">取消</button>
+                <button v-if="m.role === 'moderator' && m.id !== auth.user?.id" class="ap-btn sm danger" :disabled="opsBusy.has('mgr' + m.id)" :aria-label="'取消' + (m.nickname || m.username) + '的管理员'" @click="removeManager(m)">取消</button>
               </td>
             </tr>
           </tbody>
@@ -580,7 +580,7 @@
               <td data-label="章节">{{ sr.public_count }} 公开 / {{ sr.chapter_count }} 共</td>
               <td data-label="状态"><span class="role-tag" :class="sr.hidden ? 'admin' : 'moderator'">{{ sr.hidden ? '已隐藏' : '展示中' }}</span></td>
               <td data-label="创建时间">{{ fmtTime(sr.created_at) }}</td>
-              <td class="ops"><button class="ap-btn sm" :class="sr.hidden ? '' : 'danger'" :disabled="opsBusy.has('sr' + sr.id)" @click="hideSeries(sr)">{{ sr.hidden ? '恢复展示' : '隐藏' }}</button></td>
+              <td class="ops"><button class="ap-btn sm" :class="sr.hidden ? '' : 'danger'" :disabled="opsBusy.has('sr' + sr.id)" :aria-label="(sr.hidden ? '恢复展示合集《' : '隐藏合集《') + sr.title + '》'" @click="hideSeries(sr)">{{ sr.hidden ? '恢复展示' : '隐藏' }}</button></td>
             </tr>
             <tr v-if="!loading && !loadError && !seriesList.length"><td colspan="7" class="empty-tip">{{ srQuery ? '没有符合条件的合集，换个关键词试试。' : '暂无合集。' }}</td></tr>
           </tbody>
@@ -636,11 +636,11 @@
                   <option v-for="t in cpPriceTiers" :key="t" :value="t">{{ t }} 币</option>
                 </select>
               </label>
-              <button class="ap-btn sm" :disabled="opsBusy.has('cp' + pet.id)" @click="approveCustomPet(pet)">通过并上架</button>
-              <button class="ap-btn sm danger" :disabled="opsBusy.has('cp' + pet.id)" @click="rejectCustomPet(pet)">驳回</button>
+              <button class="ap-btn sm" :disabled="opsBusy.has('cp' + pet.id)" :aria-label="'通过并上架宠物「' + pet.default_name + '」'" @click="approveCustomPet(pet)">通过并上架</button>
+              <button class="ap-btn sm danger" :disabled="opsBusy.has('cp' + pet.id)" :aria-label="'驳回宠物「' + pet.default_name + '」'" @click="rejectCustomPet(pet)">驳回</button>
             </template>
-            <button v-if="pet.status === 'approved' && !pet.pending_version" class="ap-btn sm" :disabled="opsBusy.has('cp' + pet.id)" @click="listCustomPet(pet)">上架</button>
-            <button v-if="['approved', 'listed'].includes(pet.status) && !pet.pending_version" class="ap-btn sm danger" :disabled="opsBusy.has('cp' + pet.id)" @click="takedownCustomPet(pet)">下架</button>
+            <button v-if="pet.status === 'approved' && !pet.pending_version" class="ap-btn sm" :disabled="opsBusy.has('cp' + pet.id)" :aria-label="'上架宠物「' + pet.default_name + '」'" @click="listCustomPet(pet)">上架</button>
+            <button v-if="['approved', 'listed'].includes(pet.status) && !pet.pending_version" class="ap-btn sm danger" :disabled="opsBusy.has('cp' + pet.id)" :aria-label="'下架宠物「' + pet.default_name + '」'" @click="takedownCustomPet(pet)">下架</button>
           </div>
         </div>
         <div class="page-bar" v-if="cpTotal > 20">
@@ -666,7 +666,7 @@
               <td data-label="价格">{{ g.cost }} 币</td>
               <td data-label="累计订单">{{ g.order_count }}</td>
               <td data-label="状态"><span class="role-tag" :class="g.active ? 'moderator' : 'user'">{{ g.active ? '上架中' : '已下架' }}</span></td>
-              <td class="ops"><button class="ap-btn sm" :class="g.active ? 'danger' : ''" :disabled="opsBusy.has('g' + g.id)" @click="toggleGoods(g)">{{ g.active ? '下架' : '上架' }}</button></td>
+              <td class="ops"><button class="ap-btn sm" :class="g.active ? 'danger' : ''" :disabled="opsBusy.has('g' + g.id)" :aria-label="(g.active ? '下架商品「' : '上架商品「') + g.name + '」'" @click="toggleGoods(g)">{{ g.active ? '下架' : '上架' }}</button></td>
             </tr>
             <tr v-if="!loading && !goodsError && !filteredGoods.length"><td colspan="6" class="empty-tip">{{ goodsQuery ? '没有符合条件的商品，换个关键词试试。' : '暂无商品。' }}</td></tr>
           </tbody>
@@ -737,10 +737,10 @@
 
       <!-- 预览弹窗 -->
       <div v-if="previewDocData" class="modal-mask" @click.self="previewDocData = null">
-        <div class="modal">
+        <div class="modal" role="dialog" aria-modal="true" :aria-label="'预览《' + previewDocData.title + '》'" v-trap="() => previewDocData = null">
           <div class="modal-head">
             <b>{{ previewDocData.title }}</b>
-            <button class="modal-close" @click="previewDocData = null">✕</button>
+            <button class="modal-close" type="button" aria-label="关闭" @click="previewDocData = null">✕</button>
           </div>
           <div class="modal-body markdown-body">
             <div v-html="previewHtml"></div>
@@ -753,8 +753,8 @@
 
       <!-- 自研确认弹窗 -->
       <div v-if="confirmState" class="modal-mask top" @click.self="confirmCancel">
-        <div class="modal small">
-          <div class="modal-head"><b>{{ confirmState.title }}</b><button class="modal-close" @click="confirmCancel">✕</button></div>
+        <div class="modal small" role="alertdialog" aria-modal="true" :aria-label="confirmState.title" v-trap="confirmCancel">
+          <div class="modal-head"><b>{{ confirmState.title }}</b><button class="modal-close" type="button" aria-label="关闭" @click="confirmCancel">✕</button></div>
           <div class="modal-body">{{ confirmState.msg }}</div>
           <div class="modal-foot">
             <button class="ap-btn ghost" @click="confirmCancel">取消</button>
@@ -765,10 +765,10 @@
 
       <!-- 自研输入弹窗 -->
       <div v-if="promptState" class="modal-mask top" @click.self="promptCancel">
-        <div class="modal small">
-          <div class="modal-head"><b>{{ promptState.title }}</b><button class="modal-close" @click="promptCancel">✕</button></div>
+        <div class="modal small" role="dialog" aria-modal="true" :aria-label="promptState.title" v-trap="promptCancel">
+          <div class="modal-head"><b>{{ promptState.title }}</b><button class="modal-close" type="button" aria-label="关闭" @click="promptCancel">✕</button></div>
           <div class="modal-body">
-            <input v-model="promptState.value" class="ap-input w100" :placeholder="promptState.placeholder" @keyup.enter="promptOk" />
+            <input v-model="promptState.value" class="ap-input w100" :aria-label="promptState.title" :placeholder="promptState.placeholder" @keyup.enter="promptOk" />
             <p v-if="promptState.error" class="prompt-error">{{ promptState.error }}</p>
           </div>
           <div class="modal-foot">
@@ -780,8 +780,8 @@
 
       <!-- 选择通知用户弹窗（列表直接勾选） -->
       <div v-if="userPickModal" class="modal-mask" @click.self="userPickModal = false">
-        <div class="modal mid">
-          <div class="modal-head"><b>选择通知用户（可多选）</b><button class="modal-close" @click="userPickModal = false">✕</button></div>
+        <div class="modal mid" role="dialog" aria-modal="true" aria-label="选择通知用户" v-trap="() => userPickModal = false">
+          <div class="modal-head"><b>选择通知用户（可多选）</b><button class="modal-close" type="button" aria-label="关闭" @click="userPickModal = false">✕</button></div>
           <div class="modal-body">
             <span class="ap-search w100"><input v-model="pickQ" class="ap-input w100" aria-label="搜索用户名/昵称（可选，不搜就翻列表）" placeholder="搜索用户名/昵称（可选，不搜就翻列表）" @input="loadPickUsers(1)" /><button v-if="pickQ" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('pick')">✕</button></span>
             <div class="pick-list">
@@ -807,8 +807,8 @@
 
       <!-- 发币弹窗（用户管理里直接给某人发） -->
       <div v-if="coinForModal" class="modal-mask" @click.self="coinForModal = null">
-        <div class="modal small">
-          <div class="modal-head"><b><AppIcon name="coin" /> 给 {{ coinForModal.name }} 发知屿币</b><button class="modal-close" @click="coinForModal = null">✕</button></div>
+        <div class="modal small" role="dialog" aria-modal="true" :aria-label="'给 ' + coinForModal.name + ' 发知屿币'" v-trap="() => coinForModal = null">
+          <div class="modal-head"><b><AppIcon name="coin" /> 给 {{ coinForModal.name }} 发知屿币</b><button class="modal-close" type="button" aria-label="关闭" @click="coinForModal = null">✕</button></div>
           <div class="modal-body">
             <div class="form-row">
               <input v-model.number="coinForModal.amount" class="ap-input" type="number" aria-label="数量（≥1）" placeholder="数量（≥1）" />
@@ -824,8 +824,8 @@
 
       <!-- 权限设置弹窗 -->
       <div v-if="permModal" class="modal-mask" @click.self="permModal = null">
-        <div class="modal small">
-          <div class="modal-head"><b><AppIcon name="shield" /> {{ permModal.nickname || permModal.username }} · 权限设置</b><button class="modal-close" @click="permModal = null">✕</button></div>
+        <div class="modal small" role="dialog" aria-modal="true" :aria-label="(permModal.nickname || permModal.username) + ' · 权限设置'" v-trap="() => permModal = null">
+          <div class="modal-head"><b><AppIcon name="shield" /> {{ permModal.nickname || permModal.username }} · 权限设置</b><button class="modal-close" type="button" aria-label="关闭" @click="permModal = null">✕</button></div>
           <div class="modal-body">
             <label v-for="p in permKeys" :key="p" v-show="p !== 'admins' || auth.user?.role === 'admin'" class="perm-item big">
               <input type="checkbox" :value="p" v-model="permModal.perms" />
@@ -840,7 +840,7 @@
       </div>
 
       <!-- 用户行「更多」菜单：设管理员/调整权限/删除收纳，危险项不挨着发币 -->
-      <div v-if="moreMenu" class="more-menu" :style="{ left: moreMenu.x + 'px', top: moreMenu.y + 'px' }" @click.stop>
+      <div v-if="moreMenu" class="more-menu" role="menu" :aria-label="'更多操作：' + (moreMenu.user.nickname || moreMenu.user.username)" v-trap.menu="closeMore" :style="{ left: moreMenu.x + 'px', top: moreMenu.y + 'px' }" @click.stop>
         <button v-if="moreMenu.user.role === 'user' && !moreMenu.user.banned && canSee('admins')" @click="closeMore(); openManager(moreMenu.user)">设管理员</button>
         <button v-if="moreMenu.user.role === 'moderator' && canSee('admins')" @click="closeMore(); mod = 'admins'">调整权限</button>
         <button v-if="moreMenu.user.id !== auth.user?.id" class="danger" @click="closeMore(); delUser(moreMenu.user)">删除用户</button>

@@ -267,7 +267,7 @@
       <template v-for="item in feedItems" :key="item.key">
         <!-- 动态卡片 -->
         <article class="feed-row">
-          <div class="row-avatar-wrap" @click="goUser(item.n.author_public_id || item.n.user_id)">
+          <div class="row-avatar-wrap" aria-hidden="true" @click="goUser(item.n.author_public_id || item.n.user_id)">
             <img loading="lazy" decoding="async" v-if="avatarOk(item.n.author_avatar)" class="row-avatar" :src="thumbUrl(item.n.author_avatar, 96)" alt="" @error="markAvatarBroken(item.n.author_avatar)" />
             <span v-else class="row-avatar row-avatar-ph">{{ (item.n.author_nickname || item.n.author_username || '?').slice(0, 1) }}</span>
           </div>

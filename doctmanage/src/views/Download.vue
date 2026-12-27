@@ -45,7 +45,7 @@
           <a class="st-btn copper plat-btn" :href="setupUrl" download>下载安装版</a>
           <a class="plat-link" :href="zipUrl" download>绿色免安装 zip</a>
           <p class="plat-meta">v{{ version }}<span v-if="winBuild"> · build {{ winBuild }}</span></p>
-          <p v-if="checksums['知屿安装器.exe']" class="plat-sha" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
+          <p v-if="checksums['知屿安装器.exe']" class="plat-sha" tabindex="0" role="button" aria-label="复制 Windows 安装器完整 SHA256" @keydown.enter.prevent.self="copySha('知屿安装器.exe')" @keydown.space.prevent.self="copySha('知屿安装器.exe')" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
             <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : '复制' }}</span>
           </p>
@@ -58,7 +58,7 @@
           <p class="plat-desc">手机采集与碎片阅读，和网页版共用同一知识库。</p>
           <a class="st-btn copper plat-btn" :href="androidUrl" download>下载 APK</a>
           <p class="plat-meta">v{{ version }}<span v-if="androidBuild"> · build {{ androidBuild }}</span><span v-if="androidSize"> · 约 {{ androidSize }}</span> · 需允许未知来源</p>
-          <p v-if="androidSha" class="plat-sha" @click="copySha(androidFile)" title="点击复制完整 SHA256">
+          <p v-if="androidSha" class="plat-sha" tabindex="0" role="button" aria-label="复制 Android 安装包完整 SHA256" @keydown.enter.prevent.self="copySha(androidFile)" @keydown.space.prevent.self="copySha(androidFile)" @click="copySha(androidFile)" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(androidSha) }}
             <span class="plat-sha-copy">{{ copiedKey === androidFile ? '已复制' : '复制' }}</span>
           </p>

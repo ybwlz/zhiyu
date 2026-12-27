@@ -2,7 +2,7 @@
 <template>
   <div class="fav-page">
     <div class="fav-head">
-      <button class="fav-back" type="button" @click="$router.back()">←</button>
+      <button class="fav-back" type="button" @click="$router.back()" aria-label="返回">←</button>
       <h1 class="fav-title">我的收藏</h1>
       <span class="fav-count">{{ total }} 篇</span>
     </div>
@@ -14,8 +14,8 @@
 
     <div v-for="d in list" :key="d.id" class="fav-item" :class="{ 'fav-gone': d.unavailable }"
          :role="d.unavailable ? undefined : 'button'" :tabindex="d.unavailable ? undefined : 0"
-         @click="open(d)" @keyup.enter="open(d)">
-      <button class="fav-unfav" type="button" aria-label="取消收藏" @click.stop="confirmUnfav(d)">✕</button>
+         @click="open(d)" @keyup.enter="open(d)" @keydown.space.prevent.self="open(d)">
+      <button class="fav-unfav" type="button" :aria-label="d.unavailable ? '清掉这条失效收藏' : '取消收藏《' + d.title + '》'" @click.stop="confirmUnfav(d)">✕</button>
       <template v-if="d.unavailable">
         <span class="fav-type fav-type-gone">已失效</span>
         <b class="fav-name">{{ d.unavailable_reason === 'private' ? '这篇笔记已转为私密，看不到了' : '这篇笔记已被删除' }}</b>

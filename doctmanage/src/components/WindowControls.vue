@@ -14,10 +14,10 @@
 
   <!-- 关闭确认弹窗（站内风格）：默认缩小到托盘，可勾选不再询问 -->
   <div v-if="isElectron && closeModal" class="modal-mask" @click.self="closeModal = false">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="退出知屿" v-trap="() => closeModal = false">
       <div class="modal-head">
         <b>退出知屿？</b>
-        <button class="modal-close" @click="closeModal = false">✕</button>
+        <button class="modal-close" type="button" aria-label="关闭" @click="closeModal = false">✕</button>
       </div>
       <div class="modal-body">
         <p class="modal-desc">关闭后知屿将缩小到系统托盘，仍在后台运行，随时可恢复。</p>

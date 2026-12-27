@@ -3,7 +3,7 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()">←</button>
+      <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
       <h1 class="box-title">题库</h1>
       <span class="box-count">练过的题掌握度会涨，答错进错题本</span>
     </div>

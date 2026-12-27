@@ -1,6 +1,6 @@
 <!-- 外部接入：两步配对（复制 skill 链接→输 8 位码确认）/手动令牌/权限开关/撤销删除/调用记录。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" @click="$router.back()">←</button><h1 class="box-title">外部接入</h1></div>
+<div class="box-head"><button class="box-back" @click="$router.back()" aria-label="返回">←</button><h1 class="box-title">外部接入</h1></div>
 <p class="hint">把知屿接给外部 AI 用，两步就好，不用自己填令牌。</p>
 <h2 class="sec">第一步：把链接发给对方 AI</h2>
 <p class="hint">复制下面这条链接，发给要接入的 AI，它会自己装好并申请连接。</p>

@@ -2,7 +2,7 @@
      奖励流水/阅读足迹（汇总+合集进度+近30天时间线）。
      加载失败明说可重试不装空；领取防连点、成功本地更新不整页闪。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" @click="$router.back()">←</button><h1 class="box-title">成就</h1>
+<div class="box-head"><button class="box-back" @click="$router.back()" aria-label="返回">←</button><h1 class="box-title">成就</h1>
 <span v-if="data" class="box-count">{{data.coin_balance}} 知屿币</span></div>
 <div v-if="loading" class="box-tip">加载中…</div>
 <div v-else-if="loadError" class="box-tip">成就没加载出来，你的徽章和知屿币都在。

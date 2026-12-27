@@ -12,7 +12,7 @@
         <b>{{ me.nickname || me.username }}</b>
         <span>{{ me.bio || '这个人很懒，什么也没写' }}</span>
       </div>
-      <button class="drawer-close" type="button" aria-label="关闭菜单" @click="closeDrawer"><AppIcon name="x" /></button>
+      <button ref="drawerCloseRef" class="drawer-close" type="button" aria-label="关闭菜单" @click="closeDrawer"><AppIcon name="x" /></button>
     </div>
     <nav class="drawer-nav">
       <button type="button" @click="goDrawer('/zhiyu/edit-profile')"><AppIcon name="pen" /><span>编辑资料</span><i>›</i></button>
@@ -43,7 +43,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -56,13 +56,21 @@ const isAdminUser = computed(() => auth.user?.role === 'admin' || auth.user?.rol
 // ── 抽屉菜单：点遮罩/左滑/×/Esc 关闭；打开时锁住页面滚动
 const drawerOpen = ref(false)
 const drawerTouchX = ref(null)
+const drawerCloseRef = ref(null)
+let drawerPrevFocus = null
 const openDrawer = () => {
+  drawerPrevFocus = document.activeElement
   drawerOpen.value = true
   try { document.body.style.overflow = 'hidden' } catch (e) { /* 忽略 */ }
+  // 键盘打开抽屉：焦点进抽屉（关闭钮），不留在被遮罩盖住的背景里
+  nextTick(() => drawerCloseRef.value?.focus({ preventScroll: true }))
 }
 const closeDrawer = () => {
+  const wasOpen = drawerOpen.value
   drawerOpen.value = false
   try { document.body.style.overflow = '' } catch (e) { /* 忽略 */ }
+  if (wasOpen && drawerPrevFocus && drawerPrevFocus.isConnected) drawerPrevFocus.focus({ preventScroll: true })
+  drawerPrevFocus = null
 }
 const goDrawer = (to) => { closeDrawer(); if (to) router.push(to) }
 const emitCapture = () => { window.dispatchEvent(new CustomEvent('zhiyu:capture')) }

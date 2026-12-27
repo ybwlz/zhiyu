@@ -43,7 +43,7 @@
     <template v-else>
     <section class="dg-sec">
       <h2 class="dg-h">继续阅读</h2>
-      <div v-if="lastRead" class="dg-card dg-read" @click="openDoc(lastRead)">
+      <div v-if="lastRead" class="dg-card dg-read" tabindex="0" role="button" :aria-label="'继续阅读《' + lastRead.title + '》'" @keydown.enter.prevent.self="openDoc(lastRead)" @keydown.space.prevent.self="openDoc(lastRead)" @click="openDoc(lastRead)">
         <span class="dg-read-ic"><AppIcon name="doc" /></span>
         <div class="dg-read-body">
           <p class="dg-row-title">{{ lastRead.title }}</p>
@@ -61,7 +61,7 @@
         <div
           v-for="n in recentUpdates"
           :key="n.id"
-          class="dg-row"
+          class="dg-row" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openDoc(n)" @keydown.space.prevent.self="openDoc(n)"
           @click="openDoc(n)"
         >
           <span class="dr-ic"><AppIcon name="doc" /></span>

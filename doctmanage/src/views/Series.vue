@@ -3,7 +3,7 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="goBack">←</button>
+      <button class="box-back" type="button" @click="goBack" aria-label="返回">←</button>
       <h1 class="box-title">{{ detail ? detail.title : '合集' }}</h1>
       <span v-if="!detail && !route.params.id" class="box-count">同一主题的一批文章，像一本书</span>
     </div>

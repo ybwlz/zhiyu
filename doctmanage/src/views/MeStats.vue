@@ -2,7 +2,7 @@
 <template>
   <div class="st-page">
     <div class="st-head">
-      <button class="st-back" type="button" @click="$router.back()">←</button>
+      <button class="st-back" type="button" @click="$router.back()" aria-label="返回">←</button>
       <h1 class="st-title">学习统计</h1>
     </div>
 
@@ -64,8 +64,8 @@
         </div>
       </div>
 
-      <div class="st-heat" ref="heatWrap" @mouseleave="heatTip = null">
-        <div v-for="(d, i) in heat" :key="i" class="st-dot" :class="'lv' + d.level"
+      <div class="st-heat" ref="heatWrap" tabindex="0" role="img" :aria-label="'最近 90 天阅读强度：有阅读 ' + activeDays + ' 天，共 ' + readMinutes + ' 分钟'" @mouseleave="heatTip = null">
+        <div v-for="(d, i) in heat" :key="i" class="st-dot" aria-hidden="true" :class="'lv' + d.level"
              @mouseenter="(e) => showHeatTip(e, d)" @click="(e) => showHeatTip(e, d)" />
         <div v-if="heatTip" class="st-tip" :style="{ left: heatTip.x + 'px', top: heatTip.y + 'px' }">{{ heatTip.text }}</div>
       </div>

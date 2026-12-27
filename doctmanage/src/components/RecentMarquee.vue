@@ -3,7 +3,7 @@
   <div v-if="docs.length >= 8" class="recent-marquee">
     <div class="marquee-row">
       <div class="marquee-track track-right" :style="{ animationDuration: marqueeDur(row1) }">
-        <div class="marquee-item" v-for="(doc, i) in doubled(row1)" :key="doc.id + '-r1-' + i" :style="marqueeCardStyle(i)" :tabindex="i < row1.length ? 0 : -1" :aria-hidden="i >= row1.length || undefined" role="button" :aria-label="'打开《' + doc.title + '》'" @click="goDoc(doc)" @keydown.enter.prevent="goDoc(doc)">
+        <div class="marquee-item" v-for="(doc, i) in doubled(row1)" :key="doc.id + '-r1-' + i" :style="marqueeCardStyle(i)" :tabindex="i < row1.length ? 0 : -1" :aria-hidden="i >= row1.length || undefined" role="button" :aria-label="'打开《' + doc.title + '》'" @click="goDoc(doc)" @keydown.enter.prevent="goDoc(doc)" @keydown.space.prevent="goDoc(doc)">
           <span class="marquee-type">{{ doc.type }}</span>
           <span class="marquee-emoji"><AppIcon v-if="!typeGlyph(doc.type)" :name="typeIcon(doc.type)" /><template v-else>{{ typeGlyph(doc.type) }}</template></span>
           <h3 class="marquee-title">{{ doc.title }}</h3>
@@ -14,7 +14,7 @@
     </div>
     <div class="marquee-row">
       <div class="marquee-track track-left" :style="{ animationDuration: marqueeDur(row2) }">
-        <div class="marquee-item" v-for="(doc, i) in doubled(row2)" :key="doc.id + '-r2-' + i" :style="marqueeCardStyle(i)" :tabindex="i < row2.length ? 0 : -1" :aria-hidden="i >= row2.length || undefined" role="button" :aria-label="'打开《' + doc.title + '》'" @click="goDoc(doc)" @keydown.enter.prevent="goDoc(doc)">
+        <div class="marquee-item" v-for="(doc, i) in doubled(row2)" :key="doc.id + '-r2-' + i" :style="marqueeCardStyle(i)" :tabindex="i < row2.length ? 0 : -1" :aria-hidden="i >= row2.length || undefined" role="button" :aria-label="'打开《' + doc.title + '》'" @click="goDoc(doc)" @keydown.enter.prevent="goDoc(doc)" @keydown.space.prevent="goDoc(doc)">
           <span class="marquee-type">{{ doc.type }}</span>
           <span class="marquee-emoji"><AppIcon v-if="!typeGlyph(doc.type)" :name="typeIcon(doc.type)" /><template v-else>{{ typeGlyph(doc.type) }}</template></span>
           <h3 class="marquee-title">{{ doc.title }}</h3>

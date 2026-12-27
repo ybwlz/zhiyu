@@ -57,13 +57,13 @@
 
     <!-- 榜单列表 -->
     <div v-else class="rk-list">
-      <div v-for="n in rows" :key="n.doc_id" class="rk-row" @click="openNote(n.public_id || n.doc_id)">
+      <div v-for="n in rows" :key="n.doc_id" class="rk-row" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openNote(n.public_id || n.doc_id)" @keydown.space.prevent.self="openNote(n.public_id || n.doc_id)" @click="openNote(n.public_id || n.doc_id)">
         <span class="rk-no" :class="{ top: n.rank <= 3 }">{{ n.rank }}</span>
         <div class="rk-main">
           <div class="rk-row-title">{{ n.title }}</div>
           <div class="rk-row-meta">
             <template v-if="n.author_nickname">
-              <span class="rk-author" @click.stop="goUser(n.author_id)">{{ n.author_nickname }}</span>
+              <span class="rk-author" tabindex="0" role="button" :aria-label="'查看' + n.author_nickname + '的主页'" @keydown.enter.prevent.self="goUser(n.author_id)" @keydown.space.prevent.self="goUser(n.author_id)" @click.stop="goUser(n.author_id)">{{ n.author_nickname }}</span>
               <span> · {{ timeAgo(n.updated_at) }}</span>
             </template>
             <template v-else>{{ timeAgo(n.updated_at) }}</template>

@@ -4,7 +4,7 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()">←</button>
+      <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
       <h1 class="box-title">宠物</h1>
       <span v-if="pet" class="box-count">{{ pet.coins }} 知屿币</span>
     </div>

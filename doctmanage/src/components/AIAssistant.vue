@@ -3,7 +3,7 @@
   <div class="ai-assistant" :class="{ 'is-page': fullPage }">
     <!-- 聊天面板（由全局工具球 ToolBall 调起） -->
     <Transition name="panel">
-      <div v-if="open || fullPage" class="ai-panel">
+      <div v-if="open || fullPage" class="ai-panel" role="complementary" aria-label="AI 助手" @keydown.esc="onPanelEsc">
         <!-- 会话历史（P1-16）：抽屉；整页宽屏时为常驻左栏 -->
         <Transition name="drawer">
           <aside v-if="sessionsOpen" class="ai-sessions">
@@ -18,7 +18,7 @@
               <div
                 v-for="s in sortedSessions"
                 :key="s.id"
-                class="ai-session-item" tabindex="0" role="button"
+                class="ai-session-item" tabindex="0" role="button" :aria-label="'会话《' + s.title + '》'" :aria-current="s.id === currentSessionId ? 'true' : undefined"
                 :class="{ active: s.id === currentSessionId }"
                 @click="switchSession(s.id)" @keydown.enter.prevent.self="switchSession(s.id)" @keydown.space.prevent.self="switchSession(s.id)"
               >
@@ -28,9 +28,9 @@
                   <span v-else class="ai-session-title">{{ s.title }}</span>
                   <span class="ai-session-time">{{ fmtTime(s.updatedAt) }}</span>
                 </span>
-                <button v-if="renamingId === s.id" class="ai-session-del" type="button" aria-label="保存名字" @click.stop="renameSession(s)">✓</button>
-                <button v-else class="ai-session-del" type="button" aria-label="重命名会话" @click.stop="startRename(s)"><AppIcon name="pen" /></button>
-                <button class="ai-session-del" type="button" aria-label="删除会话" @click.stop="deleteSession(s.id)"><AppIcon name="x" /></button>
+                <button v-if="renamingId === s.id" class="ai-session-del" type="button" :aria-label="'保存会话《' + s.title + '》的名字'" @click.stop="renameSession(s)">✓</button>
+                <button v-else class="ai-session-del" type="button" :aria-label="'重命名会话《' + s.title + '》'" @click.stop="startRename(s)"><AppIcon name="pen" /></button>
+                <button class="ai-session-del" type="button" :aria-label="'删除会话《' + s.title + '》'" @click.stop="deleteSession(s.id)"><AppIcon name="x" /></button>
               </div>
             </div>
           </aside>
@@ -52,14 +52,14 @@
             </div>
           </div>
           <div class="ai-header-right">
-            <button class="ai-close" type="button" data-tip="换形象" aria-label="换形象" @click="characterPickerOpen = !characterPickerOpen"><AppIcon name="smile" /></button>
-            <button class="ai-close" type="button" data-tip="会话历史" aria-label="会话历史" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
+            <button class="ai-close" type="button" data-tip="换形象" aria-label="换形象" :aria-expanded="characterPickerOpen" @click="characterPickerOpen = !characterPickerOpen"><AppIcon name="smile" /></button>
+            <button class="ai-close" type="button" data-tip="会话历史" aria-label="会话历史" :aria-expanded="sessionsOpen" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
             <button class="ai-close" type="button" data-tip="清空对话" aria-label="清空对话" @click="clearChat"><AppIcon name="trash" /></button>
             <!-- 导出对话（批次12-任务13）：当前会话导出成 .md 文件下载 -->
             <button class="ai-close" type="button" data-tip="导出对话" aria-label="导出对话" :disabled="!hasUserMessage" @click="exportChat"><AppIcon name="download" /></button>
             <!-- 整页模式：返回上一页（浮窗模式仍是关闭） -->
             <button v-if="fullPage" class="ai-close" type="button" aria-label="返回" @click="leavePage">✕</button>
-            <button v-else class="ai-close" type="button" @click="open = false">✕</button>
+            <button v-else class="ai-close" type="button" aria-label="关闭 AI 助手" @click="closePanel">✕</button>
           </div>
           <!-- 换形象：小屿/小舟/小灯塔/小书，点一下即换，全站头像同步 -->
           <div v-if="characterPickerOpen" class="ai-char-pop">
@@ -79,7 +79,7 @@
                  回答完才收到折叠区里默认合上（无论后端给不给 reasoning 帧，等待首字时也是这个状态） -->
             <div v-if="m.stream && !m.content" class="ai-thinking"><span class="ai-thinking-ico"><AppIcon name="sparkles" /></span>正在思考…</div>
             <div v-if="m.reasoning" class="ai-reasoning">
-              <button type="button" class="ai-reasoning-toggle" @click="m.reasoningOpen = !m.reasoningOpen">
+              <button type="button" class="ai-reasoning-toggle" :aria-expanded="!!m.reasoningOpen" @click="m.reasoningOpen = !m.reasoningOpen">
                 <span class="ai-reasoning-dot"><AppIcon name="sparkles" /></span>
                 <span>{{ m.reasoningOpen ? '收起思考过程' : '查看思考过程' }}</span>
                 <span class="ai-reasoning-arrow">{{ m.reasoningOpen ? '▾' : '▸' }}</span>
@@ -108,7 +108,7 @@
             <div v-if="m.role === 'assistant' && m.content && !m.stream && hasPrevUser(i)" class="ai-msg-ops">
               <button class="ai-op" type="button" @click="copyMsg(m)"><AppIcon name="copy" /> {{ m.copied ? '已复制' : '复制' }}</button>
               <button class="ai-op" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重新生成</button>
-              <button class="ai-op" type="button" :class="{ liked: m.liked }" @click="m.liked = !m.liked"><AppIcon name="like" /> {{ m.liked ? '已赞' : '点赞' }}</button>
+              <button class="ai-op" type="button" :class="{ liked: m.liked }" :aria-pressed="!!m.liked" @click="m.liked = !m.liked"><AppIcon name="like" /> {{ m.liked ? '已赞' : '点赞' }}</button>
             </div>
           </div>
         </div>
@@ -155,17 +155,20 @@
         <div v-if="pendingImages.length" class="ai-pending-imgs">
           <span v-for="(p, i) in pendingImages" :key="i" class="ai-pending-thumb">
             <img :src="p.dataUrl" alt="图片" />
-            <button type="button" class="ai-pending-x" aria-label="移除图片" @click="removePendingImage(i)">✕</button>
+            <button type="button" class="ai-pending-x" :aria-label="'移除第 ' + (i + 1) + ' 张待发送图片'" @click="removePendingImage(i)">✕</button>
           </span>
           <span class="ai-pending-hint">{{ pendingImages.length }}/3 张</span>
         </div>
 
+        <div class="ai-sr-live" aria-live="polite" role="status">{{ liveMsg }}</div>
         <footer class="ai-footer">
           <button class="ai-img-btn" type="button" data-tip="上传图片" aria-label="上传图片" :disabled="thinking" @click="pickImages"><AppIcon name="image" /></button>
           <input
+            ref="inputRef"
             v-model="input"
             class="ai-input"
             type="text"
+            aria-label="向 AI 提问"
             :placeholder="ai.placeholder"
             @keyup.enter="send"
           />
@@ -261,6 +264,9 @@ const pageInfo = computed(() => {
 
 const ai = kbConfig.ai
 const input = ref('')
+const inputRef = ref(null)
+// 读屏礼貌播报：只报「正在思考 / 回答完成」两句，流式逐字不进 live 区防刷屏
+const liveMsg = ref('')
 const thinking = ref(false)
 let abortCtl = null
 const stopAsking = () => { if (abortCtl) abortCtl.abort() }
@@ -1245,8 +1251,26 @@ const runAction = async (act) => {
   }
 }
 
+// 非模态侧栏键盘口径：不做强焦点陷阱（Tab 可自然进出），但打开焦点进输入框、
+// Esc 先关内层浮层（换形象/会话列表）再关面板，关闭后焦点回 AI 球不丢回 body。
+const closePanel = () => { open.value = false }
+const onPanelEsc = (e) => {
+  if (characterPickerOpen.value) { characterPickerOpen.value = false; e.stopPropagation(); return }
+  if (sessionsOpen.value && !props.fullPage) { sessionsOpen.value = false; e.stopPropagation(); return }
+  if (!props.fullPage) { e.stopPropagation(); closePanel() }
+}
+watch(thinking, (v, prev) => {
+  if (v && !prev) liveMsg.value = 'AI 正在思考…'
+  else if (!v && prev) liveMsg.value = 'AI 回答完成'
+})
 watch(open, (v) => {
-  if (v) scrollToBottom()
+  if (v) {
+    scrollToBottom()
+    if (!props.fullPage) nextTick(() => inputRef.value?.focus({ preventScroll: true }))
+  } else if (!props.fullPage) {
+    // 球在面板打开时被藏起，关闭后等它重新显示再回焦点
+    nextTick(() => document.querySelector('.tball')?.focus({ preventScroll: true }))
+  }
   // 通知悬浮球：面板打开时把球藏起来，避免球盖住面板底部的输入框/发送按钮
   window.dispatchEvent(new CustomEvent('zhiyu:ai-panel-state', { detail: { open: v } }))
 })
@@ -1670,6 +1694,7 @@ watch(open, (v) => {
 }
 .ai-input:focus { border-color: var(--brand-1); }
 .ai-input::placeholder { color: var(--text2); }
+.ai-sr-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ai-send {
   border: none;
   border-radius: 10px;

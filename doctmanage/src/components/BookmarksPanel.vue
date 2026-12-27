@@ -28,7 +28,7 @@
               <span>{{ fmtDate(it.ts) }}</span>
             </div>
           </div>
-          <button class="bm-del" type="button" title="删除书签" @click.stop="removeItem(it.id)"><AppIcon name="trash" /></button>
+          <button class="bm-del" type="button" title="删除书签" :aria-label="'删除书签《' + (it.title || it.heading || '未命名笔记') + '》'" @click.stop="removeItem(it.id)"><AppIcon name="trash" /></button>
         </div>
         <div v-if="items.length === 0" class="bm-empty">还没有书签<br />在阅读器点「书签」加入当前文章</div>
       </div>

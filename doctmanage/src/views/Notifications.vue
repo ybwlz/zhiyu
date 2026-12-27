@@ -24,7 +24,7 @@
       <div v-if="refreshError" class="nt-refresh-err">{{ refreshError }}
         <button type="button" @click="load()">重试</button></div>
       <div v-for="n in items" :key="n.id" class="nt-item" :class="{ unread: !n.is_read, picked: picked.has(n.id) }"
-        role="button" tabindex="0" @click="onItem(n)" @keyup.enter="onItem(n)">
+        role="button" tabindex="0" @click="onItem(n)" @keyup.enter="onItem(n)" @keydown.space.prevent.self="onItem(n)">
         <input v-if="batch" type="checkbox" class="nt-check" :checked="picked.has(n.id)"
           :aria-label="'勾选：' + notiText(n)" @click.stop="togglePick(n)" />
         <span class="nt-icon"><AppIcon :name="notiIcon(n.type)" /></span>

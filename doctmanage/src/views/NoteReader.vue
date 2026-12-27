@@ -1454,7 +1454,7 @@ const sendFriendReq = async () => {
 
     <!-- 更多菜单（窄屏）：书签 / 搜索收在这里；点遮罩或选一项后关闭 -->
     <div v-if="toolbarVisible && moreOpen" class="rd-more-mask" @click="moreOpen = false"></div>
-    <div v-if="toolbarVisible && moreOpen" class="rd-more-menu" role="menu">
+    <div v-if="toolbarVisible && moreOpen" class="rd-more-menu" role="menu" aria-label="阅读更多" v-trap.menu="() => moreOpen = false">
       <button class="rd-more-item" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
       <button class="rd-more-item" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> 搜索</button>
     </div>
@@ -1502,7 +1502,7 @@ const sendFriendReq = async () => {
         <span class="rd-search-count">{{ searchMarks.length ? `${searchIdx + 1} / ${searchMarks.length}` : (searchQuery ? '无匹配' : '') }}</span>
         <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx - 1)">↑</button>
         <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx + 1)">↓</button>
-        <button class="rd-search-x" type="button" @click="closeSearch">✕</button>
+        <button class="rd-search-x" type="button" aria-label="关闭搜索" @click="closeSearch">✕</button>
       </div>
     </Transition>
 
@@ -1521,7 +1521,7 @@ const sendFriendReq = async () => {
         <div class="reader-head">
           <h1 class="reader-title">{{ doc.title }}</h1>
           <div class="reader-meta">
-            <span class="author" @click="goUser(doc.author_public_id || doc.user_id)">
+            <span class="author" tabindex="0" role="button" :aria-label="'查看作者' + (doc.author_nickname || doc.author_username || '系统') + '的主页'" @keydown.enter.prevent.self="goUser(doc.author_public_id || doc.user_id)" @keydown.space.prevent.self="goUser(doc.author_public_id || doc.user_id)" @click="goUser(doc.author_public_id || doc.user_id)">
               <span class="avatar-mini">{{ (doc.author_nickname || doc.author_username || '?').slice(0, 1) }}</span>
               {{ doc.author_nickname || doc.author_username || '系统' }}
             </span>
@@ -1565,10 +1565,10 @@ const sendFriendReq = async () => {
         </div>
         <Teleport to="body">
           <div v-if="attPreview" class="att-preview-mask" @click.self="attPreview = null">
-            <div class="att-preview" role="dialog" aria-label="附件预览">
+            <div class="att-preview" role="dialog" aria-modal="true" aria-label="附件预览" v-trap="() => attPreview = null">
               <header class="att-preview-head">
                 <span>{{ doc.title }}<span v-if="attInfo?.ext">.{{ attInfo.ext }}</span></span>
-                <button type="button" class="att-preview-x" @click="attPreview = null" title="关闭">✕</button>
+                <button type="button" class="att-preview-x" aria-label="关闭附件预览" @click="attPreview = null" title="关闭">✕</button>
               </header>
               <video v-if="attPreview.kind === 'video'" :src="attInfo.url" controls playsinline class="att-media"></video>
               <audio v-else-if="attPreview.kind === 'audio'" :src="attInfo.url" controls class="att-media"></audio>
@@ -1603,7 +1603,7 @@ const sendFriendReq = async () => {
           <div class="summary-head">
             <span><AppIcon name="bot" /> AI 总结</span>
             <span v-if="summaryLoading" class="summary-loading">生成中…</span>
-            <span class="anchor-x" @click="summaryOpen = false">✕</span>
+            <button type="button" class="anchor-x" aria-label="关闭 AI 总结" @click="summaryOpen = false">✕</button>
           </div>
           <div ref="summaryBodyRef" class="summary-body" @scroll="onSummaryScroll">
             <div v-html="summaryMd(summary)"></div>
@@ -1621,11 +1621,11 @@ const sendFriendReq = async () => {
           </button>
           <div v-show="authorOpen" class="author-card">
           <div class="author-left">
-            <span class="author-avatar" @click="goUser(author.public_id || author.id)">
+            <span class="author-avatar" aria-hidden="true" @click="goUser(author.public_id || author.id)">
               {{ (author.nickname || author.username || '?').slice(0, 1) }}
             </span>
             <div class="author-info">
-              <div class="author-name" @click="goUser(author.public_id || author.id)">
+              <div class="author-name" tabindex="0" role="button" :aria-label="'查看' + (author.nickname || author.username) + '的主页'" @keydown.enter.prevent.self="goUser(author.public_id || author.id)" @keydown.space.prevent.self="goUser(author.public_id || author.id)" @click="goUser(author.public_id || author.id)">
                 {{ author.nickname || author.username }}
                 <span v-if="author.badge === 'scholar'" class="badge-gold"><AppIcon name="award" /> 学霸</span>
                 <span class="author-uid">@{{ author.username }}</span>
@@ -1642,7 +1642,7 @@ const sendFriendReq = async () => {
           </div>
           <div v-if="authorNotes.length" class="author-notes">
             <span class="an-label">TA 的其他笔记：</span>
-            <span v-for="n in authorNotes" :key="n.id" class="an-item" @click="openNote(n)">{{ n.title }}</span>
+            <span v-for="n in authorNotes" :key="n.id" class="an-item" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openNote(n)" @keydown.space.prevent.self="openNote(n)" @click="openNote(n)">{{ n.title }}</span>
           </div>
           </div>
         </section>
@@ -1700,15 +1700,15 @@ const sendFriendReq = async () => {
         <!-- 评论区；沉浸模式不渲染 -->
         <div v-if="!immersive && isPublic" class="comment-box">
           <h3 class="comment-title">评论（{{ doc.comments_count }}）</h3>
-          <div v-if="commentAnchor" class="comment-anchor" @click="scrollToAnchorText(commentAnchor)"><AppIcon name="pin" /> 评论段落：{{ commentAnchor }} <span class="anchor-x" @click.stop="commentAnchor = ''">✕</span></div>
+          <div v-if="commentAnchor" class="comment-anchor" tabindex="0" role="button" aria-label="跳到评论的原文段落" @keydown.enter.prevent.self="scrollToAnchorText(commentAnchor)" @keydown.space.prevent.self="scrollToAnchorText(commentAnchor)" @click="scrollToAnchorText(commentAnchor)"><AppIcon name="pin" /> 评论段落：{{ commentAnchor }} <button type="button" class="anchor-x" aria-label="取消引用段落" @click.stop="commentAnchor = ''">✕</button></div>
           <div v-if="replyTarget" class="reply-banner">
-            ↪ 回复 <b>@{{ replyTarget.nickname || replyTarget.username }}</b> <span class="anchor-x" @click="cancelReply">✕</span>
+            ↪ 回复 <b>@{{ replyTarget.nickname || replyTarget.username }}</b> <button type="button" class="anchor-x" aria-label="取消回复" @click="cancelReply">✕</button>
           </div>
           <div class="comment-input-row">
             <div class="emoji-wrap">
               <button class="anchor-btn" data-tip="插入表情" aria-label="插入表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
               <Transition name="bell-panel">
-                <div v-if="emojiOpen" class="emoji-panel">
+                <div v-if="emojiOpen" class="emoji-panel" role="dialog" aria-label="选择表情" v-trap.menu="() => emojiOpen = false">
                   <button v-for="e in emojis" :key="e" class="emoji-item" @click="insertEmoji(e)">{{ e }}</button>
                 </div>
               </Transition>
@@ -1724,16 +1724,16 @@ const sendFriendReq = async () => {
               <span v-else>{{ (c.nickname || c.username || '?').slice(0, 1) }}</span>
             </span>
             <div class="c-body">
-              <div v-if="c.anchor" class="c-anchor" @click="scrollToAnchorText(c.anchor)"><AppIcon name="pin" /> {{ c.anchor }}</div>
+              <div v-if="c.anchor" class="c-anchor" tabindex="0" role="button" aria-label="跳到这条评论的原文段落" @keydown.enter.prevent.self="scrollToAnchorText(c.anchor)" @keydown.space.prevent.self="scrollToAnchorText(c.anchor)" @click="scrollToAnchorText(c.anchor)"><AppIcon name="pin" /> {{ c.anchor }}</div>
               <div class="c-meta">
-                <span class="c-name" @click="goUser(c.user_public_id || c.user_id)">{{ c.nickname || c.username }}</span>
+                <span class="c-name" tabindex="0" role="button" :aria-label="'查看' + (c.nickname || c.username) + '的主页'" @keydown.enter.prevent.self="goUser(c.user_public_id || c.user_id)" @keydown.space.prevent.self="goUser(c.user_public_id || c.user_id)" @click="goUser(c.user_public_id || c.user_id)">{{ c.nickname || c.username }}</span>
                 <span v-if="c.parent_id" class="c-reply-to">回复 @{{ c.parent_nickname || c.parent_username }}</span>
                 <span class="c-time">{{ c.created_at }}</span>
               </div>
               <div class="c-content" v-html="renderCmt(c.content)" @error.capture="onContentImgError"></div>
-              <button class="c-reply-btn c-like" :class="{ on: c.liked_by_me }" :disabled="commentLikeBusy === c.id" @click="toggleCommentLike(c)"><AppIcon name="like" /> {{ c.likes_count || 0 }}</button>
-              <button class="c-reply-btn" @click="startReply(c)">回复</button>
-              <button v-if="auth.user && c.user_id === auth.user.id" class="c-reply-btn c-del" @click="askDelCmt(c)">删除</button>
+              <button class="c-reply-btn c-like" :class="{ on: c.liked_by_me }" :disabled="commentLikeBusy === c.id" :aria-label="(c.liked_by_me ? '取消点赞' : '点赞') + (c.nickname || c.username) + '的评论'" :aria-pressed="!!c.liked_by_me" @click="toggleCommentLike(c)"><AppIcon name="like" /> {{ c.likes_count || 0 }}</button>
+              <button class="c-reply-btn" :aria-label="'回复' + (c.nickname || c.username) + '的评论'" @click="startReply(c)">回复</button>
+              <button v-if="auth.user && c.user_id === auth.user.id" class="c-reply-btn c-del" aria-label="删除我的这条评论" @click="askDelCmt(c)">删除</button>
             </div>
           </div>
           <button v-if="comments.length > commentShow" type="button" class="c-more" @click="commentShow += 50">
@@ -1745,12 +1745,12 @@ const sendFriendReq = async () => {
         <button v-if="seriesId" type="button" class="pn-toc" @click="router.push('/zhiyu/series/' + seriesId)">《{{ seriesLabel.split(' · ')[0] }}》目录 ›</button>
         <!-- 上一篇 / 下一篇 -->
         <div class="prev-next">
-          <div v-if="prevNote" class="pn-item" @click="openNote(prevNote)">
+          <div v-if="prevNote" class="pn-item" tabindex="0" role="button" :aria-label="'上一篇《' + prevNote.title + '》'" @keydown.enter.prevent.self="openNote(prevNote)" @keydown.space.prevent.self="openNote(prevNote)" @click="openNote(prevNote)">
             <span class="pn-dir-row"><span class="pn-dir">← {{ neighborKind === 'series' ? '上一章' : '上一篇' }}</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
             <span class="pn-title">{{ prevNote.title }}</span>
           </div>
           <div v-else class="pn-item disabled">← {{ neighborKind === 'series' ? '已是第一章' : '已是第一篇' }}</div>
-          <div v-if="nextNote" class="pn-item right" @click="openNote(nextNote)">
+          <div v-if="nextNote" class="pn-item right" tabindex="0" role="button" :aria-label="'下一篇《' + nextNote.title + '》'" @keydown.enter.prevent.self="openNote(nextNote)" @keydown.space.prevent.self="openNote(nextNote)" @click="openNote(nextNote)">
             <span class="pn-dir-row"><span class="pn-dir">{{ neighborKind === 'series' ? '下一章' : '下一篇' }} →</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
             <span class="pn-title">{{ nextNote.title }}</span>
           </div>
@@ -1764,10 +1764,10 @@ const sendFriendReq = async () => {
       <div v-if="outlineOpen && doc" class="rd-mask" @click="outlineOpen = false"></div>
     </Transition>
     <Transition name="rd-drawer">
-      <aside v-if="outlineOpen && doc" class="rd-outline">
+      <aside v-if="outlineOpen && doc" class="rd-outline" role="dialog" aria-label="目录" v-trap="() => outlineOpen = false">
         <div class="rd-ol-head">
           <span class="rd-ol-title">目录</span>
-          <button class="rd-ol-x" type="button" @click="outlineOpen = false">✕</button>
+          <button class="rd-ol-x" type="button" aria-label="关闭目录" @click="outlineOpen = false">✕</button>
         </div>
         <div class="rd-ol-book">{{ doc.title }}</div>
         <div class="rd-ol-list">
@@ -1775,7 +1775,8 @@ const sendFriendReq = async () => {
             v-for="h in outline" :key="h.id"
             class="rd-ol-item"
             :class="{ 'indent-2': h.level === 2, 'indent-3': h.level === 3, active: activeId === h.id }"
-            @click="scrollToHeading(h.id)"
+            tabindex="0" role="button" :aria-label="'跳到「' + h.title + '」'" :aria-current="activeId === h.id ? 'true' : undefined"
+            @click="scrollToHeading(h.id)" @keydown.enter.prevent.self="scrollToHeading(h.id)" @keydown.space.prevent.self="scrollToHeading(h.id)"
           >{{ h.title }}</div>
           <div v-if="outline.length === 0" class="rd-ol-empty">本篇暂无小节标题</div>
         </div>
@@ -1825,10 +1826,10 @@ const sendFriendReq = async () => {
 
     <!-- 主题评分弹窗 -->
     <div v-if="rateOpen" class="rate-modal" @click.self="rateOpen = false">
-      <div class="rate-dialog">
+      <div class="rate-dialog" role="dialog" aria-modal="true" aria-label="主题评分" v-trap="() => rateOpen = false">
         <div class="rate-dialog-head">
           <span>主题评分</span>
-          <span class="anchor-x" @click="rateOpen = false">✕</span>
+          <button type="button" class="anchor-x" aria-label="关闭主题评分" @click="rateOpen = false">✕</button>
         </div>
         <div class="rate-dialog-sub">
           <span class="rds-mine">我的评分</span>
@@ -1839,13 +1840,13 @@ const sendFriendReq = async () => {
           <div v-for="(label, key) in dimLabels" :key="key" class="rdd-row">
             <span class="rdd-name">{{ label }}</span>
             <span class="rdd-stars">
-              <span v-for="i in 5" :key="i" class="rdd-star" :class="{ on: rateForm[key] >= i }" @click="rateForm[key] = i">{{ i <= rateForm[key] ? '★' : '☆' }}</span>
+              <span v-for="i in 5" :key="i" class="rdd-star" :class="{ on: rateForm[key] >= i }" tabindex="0" role="radio" :aria-checked="rateForm[key] === i" :aria-label="label + ' ' + i + ' 星'" @click="rateForm[key] = i" @keydown.enter.prevent.self="rateForm[key] = i" @keydown.space.prevent.self="rateForm[key] = i">{{ i <= rateForm[key] ? '★' : '☆' }}</span>
             </span>
           </div>
         </div>
         <div class="rate-dialog-tags">
           <span class="rdt-label">主题评价：</span>
-          <span v-for="t in allTags" :key="t" class="rdt-pill" :class="{ on: rateForm.tags.includes(t) }" @click="toggleTag(t)">{{ t }}</span>
+          <span v-for="t in allTags" :key="t" class="rdt-pill" :class="{ on: rateForm.tags.includes(t) }" tabindex="0" role="button" :aria-pressed="rateForm.tags.includes(t)" @click="toggleTag(t)" @keydown.enter.prevent.self="toggleTag(t)" @keydown.space.prevent.self="toggleTag(t)">{{ t }}</span>
         </div>
         <div class="rate-dialog-foot">
           <button class="rdf-cancel" @click="rateOpen = false">取消</button>
@@ -1856,10 +1857,10 @@ const sendFriendReq = async () => {
 
     <!-- 删除批注确认 -->
     <div v-if="annDelOpen" class="rate-modal" @click.self="annDelOpen = false">
-      <div class="rate-dialog">
+      <div class="rate-dialog" role="alertdialog" aria-modal="true" aria-label="删除批注" v-trap="() => annDelOpen = false">
         <div class="rate-dialog-head">
           <span>删除批注</span>
-          <span class="anchor-x" @click="annDelOpen = false">✕</span>
+          <button type="button" class="anchor-x" aria-label="取消删除批注" @click="annDelOpen = false">✕</button>
         </div>
         <p class="del-cmt-tip">确定删除这条批注吗？删除后不可恢复。</p>
         <div class="rate-dialog-foot">
@@ -1871,10 +1872,10 @@ const sendFriendReq = async () => {
 
     <!-- 删除评论确认（自定义主题风格，非浏览器原生框） -->
     <div v-if="delCmtOpen" class="rate-modal" @click.self="delCmtOpen = false">
-      <div class="rate-dialog">
+      <div class="rate-dialog" role="alertdialog" aria-modal="true" aria-label="删除评论" v-trap="() => delCmtOpen = false">
         <div class="rate-dialog-head">
           <span>删除评论</span>
-          <span class="anchor-x" @click="delCmtOpen = false">✕</span>
+          <button type="button" class="anchor-x" aria-label="取消删除评论" @click="delCmtOpen = false">✕</button>
         </div>
         <p class="del-cmt-tip">确定删除这条评论吗？删除后不可恢复。</p>
         <div class="rate-dialog-foot">
@@ -2508,7 +2509,7 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 }
 .sel-tip .tip-icon { font-size: 14px; }
 .sel-tip button:hover { opacity: .8; }
-.anchor-x { cursor: pointer; color: var(--text2); }
+.anchor-x { cursor: pointer; color: var(--text2); background: none; border: 0; font: inherit; padding: 0 2px; }
 .anchor-x:hover { color: #ef4444; }
 .anchor-btn {
   width: 40px; height: 40px; border-radius: 999px; flex-shrink: 0;

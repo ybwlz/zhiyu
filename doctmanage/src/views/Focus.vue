@@ -1,6 +1,6 @@
 <!-- 专注（网站版第三片）：开始/结束专注、今日本周全年、最佳时段、分类与记录管理。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" @click="$router.back()">←</button><h1 class="box-title">专注</h1>
+<div class="box-head"><button class="box-back" @click="$router.back()" aria-label="返回">←</button><h1 class="box-title">专注</h1>
 <span v-if="ov" class="box-count">连续 {{ov.streak}} 天</span></div>
 <div v-if="loading" class="box-tip">加载中…</div>
 <div v-else-if="loadError" class="done"><p>{{loadError}}，没加载出来，不代表没有记录。</p>

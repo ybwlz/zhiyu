@@ -83,7 +83,7 @@
       <div class="act-day" v-for="day in grouped" :key="day.label">
         <p class="day-label">{{ day.label }} <span class="day-count">{{ day.items.length }} 条</span></p>
         <div class="day-items">
-          <article class="act-item" v-for="r in day.items" :key="r.id" @click="goDoc(r)" tabindex="0" @keydown.enter="goDoc(r)">
+          <article class="act-item" v-for="r in day.items" :key="r.id" @click="goDoc(r)" tabindex="0" role="button" @keydown.enter.prevent.self="goDoc(r)" @keydown.space.prevent.self="goDoc(r)">
             <div class="act-top">
               <span class="act-avatar"><img loading="lazy" decoding="async" v-if="r.authorAvatar" :src="r.authorAvatar" alt="" @error="onAvatarError(r)" /><span v-else>{{ r.authorInitial }}</span></span>
               <span class="act-author">{{ r.authorName }}</span>

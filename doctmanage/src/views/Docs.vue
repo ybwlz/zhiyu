@@ -388,7 +388,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
       <!-- 正在读：桌上最大的一本 -->
       <section v-if="currentVisible" class="room-sec">
         <h2 class="room-h">正在读</h2>
-        <div class="now-card" @click="openDoc(currentVisible)">
+        <div class="now-card" tabindex="0" role="button" :aria-label="'继续阅读《' + currentVisible.title + '》'" @keydown.enter.prevent.self="openDoc(currentVisible)" @keydown.space.prevent.self="openDoc(currentVisible)" @click="openDoc(currentVisible)">
           <BookCover :doc="currentVisible" size="lg" />
           <div class="now-body">
             <p class="now-title">{{ currentVisible.title }}</p>
@@ -397,8 +397,8 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
             <p class="now-prog">{{ progressText(currentVisible) }}<span v-if="progressPct(currentVisible) > 0"> · 已读 {{ progressPct(currentVisible) }}%</span></p>
           </div>
           <span class="now-go">继续阅读 →</span>
-          <button class="now-out now-done" type="button" :disabled="marking[currentVisible.id]" title="手动标记为读完" @click.stop="toggleFinished(currentVisible, true)">标记读完</button>
-          <button class="now-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(currentVisible)">移出</button>
+          <button class="now-out now-done" type="button" :disabled="marking[currentVisible.id]" title="手动标记为读完" :aria-label="'把《' + currentVisible.title + '》标记为读完'" @click.stop="toggleFinished(currentVisible, true)">标记读完</button>
+          <button class="now-out" type="button" title="移出阅览室" :aria-label="'把《' + currentVisible.title + '》移出阅览室'" @click.stop="removeFromRoom(currentVisible)">移出</button>
         </div>
       </section>
       <p v-else-if="currentRead && !currentVisible" class="room-empty-sub">没有匹配「{{ searchText || filterType }}」的书</p>
@@ -414,7 +414,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
             <span class="folder-chev" :class="{ open: isGroupOpen('wait', g.key) }">›</span>
           </button>
           <div v-if="isGroupOpen('wait', g.key)" class="desk-list folder-body">
-            <div v-for="d in g.docs" :key="d.id" class="desk-row" @click="openDoc(d)">
+            <div v-for="d in g.docs" :key="d.id" class="desk-row" tabindex="0" role="button" :aria-label="'打开《' + d.title + '》'" @keydown.enter.prevent.self="openDoc(d)" @keydown.space.prevent.self="openDoc(d)" @click="openDoc(d)">
               <BookCover :doc="d" size="sm" />
               <div class="desk-body">
                 <p class="desk-title">{{ d.title }}</p>
@@ -422,8 +422,8 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
                 <div v-if="progressPct(d) > 0" class="desk-bar"><div class="desk-fill" :style="{ width: progressPct(d) + '%' }"></div></div>
               </div>
               <span v-if="d.origin_id" class="desk-tag">来自广场</span>
-              <button class="desk-done" type="button" :disabled="marking[d.id]" title="手动标记为读完" @click.stop="toggleFinished(d, true)">✓ 读完</button>
-              <button class="desk-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
+              <button class="desk-done" type="button" :disabled="marking[d.id]" title="手动标记为读完" :aria-label="'把《' + d.title + '》标记为读完'" @click.stop="toggleFinished(d, true)">✓ 读完</button>
+              <button class="desk-out" type="button" title="移出阅览室" :aria-label="'把《' + d.title + '》移出阅览室'" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
             </div>
           </div>
         </div>
@@ -441,14 +441,14 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
               <span class="folder-chev" :class="{ open: isGroupOpen('done', g.key) }">›</span>
             </button>
             <div v-if="isGroupOpen('done', g.key)" class="desk-list folder-body">
-              <div v-for="d in g.docs" :key="d.id" class="desk-row done" @click="openDoc(d)">
+              <div v-for="d in g.docs" :key="d.id" class="desk-row done" tabindex="0" role="button" :aria-label="'打开《' + d.title + '》'" @keydown.enter.prevent.self="openDoc(d)" @keydown.space.prevent.self="openDoc(d)" @click="openDoc(d)">
                 <BookCover :doc="d" size="sm" />
                 <div class="desk-body">
                   <p class="desk-title">{{ d.title }}</p>
                   <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }} · 已读完</p>
                 </div>
-                <button class="desk-done" type="button" :disabled="marking[d.id]" title="移出读完，放回桌上" @click.stop="toggleFinished(d, false)">移出读完</button>
-                <button class="desk-out" type="button" title="移出阅览室" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
+                <button class="desk-done" type="button" :disabled="marking[d.id]" title="移出读完，放回桌上" :aria-label="'把《' + d.title + '》移出读完'" @click.stop="toggleFinished(d, false)">移出读完</button>
+                <button class="desk-out" type="button" title="移出阅览室" :aria-label="'把《' + d.title + '》移出阅览室'" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
               </div>
             </div>
           </div>
@@ -465,7 +465,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 
     <!-- 添加笔记弹窗 -->
     <div v-if="addOpen" class="add-mask" @click.self="addOpen = false">
-      <div class="add-panel">
+      <div class="add-panel" role="dialog" aria-modal="true" aria-label="添加到阅览室" v-trap="() => addOpen = false">
         <h3>＋ 添加到阅览室</h3>
         <p class="add-tip">从我的书房中挑选笔记，加入本次学习的工作台。想用广场笔记？先在广场点「加入书房」。</p>
         <input v-model="addQuery" class="add-search" aria-label="搜索标题" placeholder="搜索标题…" />
@@ -473,7 +473,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
         <div v-else-if="!addList.length" class="add-empty">没有匹配的笔记</div>
         <div v-else class="add-list">
           <div v-for="d in addPageList" :key="d.id" class="add-item">
-            <button class="add-check" type="button" :class="{ sel: isSelected(d.id) }" :disabled="isInRoom(d)" :aria-label="isInRoom(d) ? '已在阅览室' : '勾选'" @click="toggleSelect(d.id)">{{ isSelected(d.id) ? '✓' : '' }}</button>
+            <button class="add-check" type="button" :class="{ sel: isSelected(d.id) }" :disabled="isInRoom(d)" :aria-label="isInRoom(d) ? '《' + d.title + '》已在阅览室' : '勾选《' + d.title + '》'" :aria-pressed="isSelected(d.id)" @click="toggleSelect(d.id)">{{ isSelected(d.id) ? '✓' : '' }}</button>
             <span class="add-title">{{ d.title }}</span>
             <span class="add-meta">{{ d.type }}</span>
             <button

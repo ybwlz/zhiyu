@@ -20,7 +20,7 @@
     <p v-else-if="!shownDrafts.length && !shownDocDrafts.length" class="box-tip">没找到「{{ q }}」，换个词试试</p>
     <template v-else>
       <div v-for="d in shownDrafts" :key="'n' + d.id" class="box-item" :class="{ picked: picked.has('n' + d.id) }"
-           role="button" tabindex="0" @click="onItem('n' + d.id, () => openDraft(d))" @keyup.enter="onItem('n' + d.id, () => openDraft(d))">
+           role="button" tabindex="0" @click="onItem('n' + d.id, () => openDraft(d))" @keyup.enter="onItem('n' + d.id, () => openDraft(d))" @keydown.space.prevent.self="onItem('n' + d.id, () => openDraft(d))">
         <input v-if="batch" type="checkbox" class="box-check" :checked="picked.has('n' + d.id)"
           :aria-label="'勾选：' + (d.title || '未命名草稿')" @click.stop="togglePick('n' + d.id)" />
         <span class="box-main">
@@ -35,7 +35,7 @@
         </span>
       </div>
       <div v-for="d in shownDocDrafts" :key="'d' + d.doc_id" class="box-item" :class="{ picked: picked.has('d' + d.doc_id) }"
-           role="button" tabindex="0" @click="onItem('d' + d.doc_id, () => openDocDraft(d))" @keyup.enter="onItem('d' + d.doc_id, () => openDocDraft(d))">
+           role="button" tabindex="0" @click="onItem('d' + d.doc_id, () => openDocDraft(d))" @keyup.enter="onItem('d' + d.doc_id, () => openDocDraft(d))" @keydown.space.prevent.self="onItem('d' + d.doc_id, () => openDocDraft(d))">
         <input v-if="batch" type="checkbox" class="box-check" :checked="picked.has('d' + d.doc_id)"
           :aria-label="'勾选：' + (d.title || '未命名')" @click.stop="togglePick('d' + d.doc_id)" />
         <span class="box-main">
@@ -50,7 +50,7 @@
       </div>
     </template>
     <!-- 草稿行「更多」菜单：出题/闪卡/删除收纳，主动作只留完成 -->
-    <div v-if="moreKey" class="box-more-menu" :style="{ left: morePos.x + 'px', top: morePos.y + 'px' }" @click.stop>
+    <div v-if="moreKey" class="box-more-menu" role="menu" aria-label="草稿更多操作" v-trap.menu="closeMore" :style="{ left: morePos.x + 'px', top: morePos.y + 'px' }" @click.stop>
       <button type="button" :disabled="!!pipelineBusy" @click="closeMore(); startPipeline(moreDraft, 'questions')">出题</button>
       <button type="button" :disabled="!!pipelineBusy" @click="closeMore(); startPipeline(moreDraft, 'flashcards')">生成闪卡</button>
       <button type="button" class="danger" @click="closeMore(); removeDraft(moreDraft)">删除草稿</button>
