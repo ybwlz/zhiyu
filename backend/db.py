@@ -1306,6 +1306,26 @@ def init_db():
             UNIQUE KEY uq_msg_user (message_id, user_id),
             KEY idx_msg (message_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 会话置顶/免打扰（2026-12-27）：按用户维度存，单聊 target=对方
+        # user id、群聊 target=群 id；无行=不置顶不静音。静音只不生成
+        # 私信通知，未读数照常计数（不假装没消息）。
+        cur.execute("""CREATE TABLE IF NOT EXISTS conversation_prefs (
+            user_id BIGINT NOT NULL,
+            scope VARCHAR(16) NOT NULL,
+            target_id BIGINT NOT NULL,
+            pinned TINYINT NOT NULL DEFAULT 0,
+            muted TINYINT NOT NULL DEFAULT 0,
+            pinned_at DATETIME NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, scope, target_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 消息撤回（2026-12-27）：只标 recalled_at 不删行，分页游标与
+        # 已读状态不回退；展示层按占位文案遮蔽原文/附件。
+        for _tbl in ('messages', 'group_messages'):
+            try:
+                cur.execute("ALTER TABLE %s ADD COLUMN recalled_at DATETIME NULL" % _tbl)
+            except Exception:
+                pass
         cur.execute("""CREATE TABLE IF NOT EXISTS point_logs (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

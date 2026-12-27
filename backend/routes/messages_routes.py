@@ -249,8 +249,27 @@ def _validate_attachment(att):
     return True, None
 
 
-def _shape_msg(row):
-    """给消息行补 kind/attachment（旧行无这两列时默认 text）。"""
+RECALL_WINDOW_SECONDS = 120  # 撤回时限 2 分钟（App 无撤回口径，取通用值）
+
+
+def _recalled_placeholder(row, viewer_id=None):
+    if viewer_id is not None and row.get('sender_id') == viewer_id:
+        return '你撤回了一条消息'
+    nick = row.get('nickname')
+    return ('%s 撤回了一条消息' % nick) if nick else '对方撤回了一条消息'
+
+
+def _shape_msg(row, viewer_id=None):
+    """给消息行补 kind/attachment（旧行无这两列时默认 text）。
+    已撤回行只回占位文案：原文与附件一律遮蔽，id/时间/已读原样保留
+    （分页游标不乱、已读不回退）。"""
+    if row.get('recalled_at'):
+        row['recalled_at'] = str(row['recalled_at'])
+        row['kind'] = 'recalled'
+        row['attachment'] = None
+        row['content'] = _recalled_placeholder(row, viewer_id)
+        return row
+    row['recalled_at'] = None
     kind = row.get('kind') or 'text'
     att = row.get('attachment')
     if isinstance(att, str):
@@ -341,7 +360,14 @@ def message_send(user=None):
             ai_row = cur.fetchone()
             ai_id = ai_row['id'] if ai_row else None
             if to_id != user['id'] and to_id != ai_id:
-                notify(conn, to_id, user['id'], 'message')
+                # 免打扰（2026-12-27）：接收方静音了这个会话就不生成
+                # 私信通知；消息本身与未读计数照常，不假装没消息。
+                cur.execute("SELECT muted FROM conversation_prefs WHERE "
+                            "user_id=%s AND scope='direct' AND target_id=%s",
+                            (to_id, user['id']))
+                _pref = cur.fetchone()
+                if not (_pref and _pref.get('muted')):
+                    notify(conn, to_id, user['id'], 'message')
             # 发给 AI 官方账号 → DeepSeek 生成回复（异步同请求内完成）
             if ai_id and to_id == ai_id:
                 reply = _ai_reply(user['id'], content)
@@ -434,7 +460,7 @@ def _ai_reply(user_id, content):
             ai_id = arow['id']
             cur.execute(
                 "SELECT sender_id, receiver_id, content FROM messages "
-                "WHERE (sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s) "
+                "WHERE recalled_at IS NULL AND ((sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)) "
                 "ORDER BY id DESC LIMIT 10",
                 (user_id, ai_id, ai_id, user_id)
             )
@@ -554,10 +580,17 @@ def group_list(user=None):
                     (SELECT COUNT(*) FROM chat_group_members m2 WHERE m2.group_id=g.id) AS member_count,
                     (SELECT gm.content FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_content,
                     (SELECT CAST(gm.created_at AS CHAR) FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_at,
+                    (SELECT gm.sender_id FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_sender_id,
+                    (SELECT gm.recalled_at FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_recalled_at,
+                    COALESCE(cp.pinned, 0) AS pinned, COALESCE(cp.muted, 0) AS muted,
                     (SELECT COUNT(*) FROM group_messages gm WHERE gm.group_id=g.id AND gm.sender_id<>%s
                         AND NOT EXISTS (SELECT 1 FROM message_reads r WHERE r.message_id=gm.id AND r.user_id=%s)) AS unread_count
                 FROM chat_groups g JOIN chat_group_members m ON m.group_id=g.id
-                WHERE m.user_id=%s ORDER BY g.id DESC""", (user['id'], user['id'], user['id']))
+                LEFT JOIN conversation_prefs cp ON cp.user_id=%s
+                    AND cp.scope='group' AND cp.target_id=g.id
+                WHERE m.user_id=%s
+                ORDER BY pinned DESC, last_at DESC, g.id DESC""",
+                (user['id'], user['id'], user['id'], user['id']))
             rows = cur.fetchall()
             previews = {}
             if rows:
@@ -583,6 +616,12 @@ def group_list(user=None):
                     previews.setdefault(m.pop('group_id'), []).append(m)
             for r in rows:
                 r['member_preview'] = previews.get(r['id'], [])
+                r['pinned'] = bool(r.get('pinned'))
+                r['muted'] = bool(r.get('muted'))
+                if r.pop('last_recalled_at', None):
+                    r['last_content'] = _recalled_placeholder(
+                        {'sender_id': r.get('last_sender_id')}, user['id'])
+                r.pop('last_sender_id', None)
     finally:
         conn.close()
     return jsonify(rows)
@@ -614,7 +653,8 @@ def group_detail(gid, user=None):
 @bp.route('/api/groups/<int:gid>', methods=['PATCH'])
 @require_login
 def group_update(gid, user=None):
-    """改群名 / 群公告 / 换群头像（仅群主）：{name?, announcement?, avatar?}，至少传一个"""
+    """改群名 / 群公告 / 换群头像（仅群主，无群管理员角色）：
+    {name?, announcement?, avatar?}，至少传一个；avatar 空串=清空。"""
     data = request.get_json(silent=True) or {}
     name = None
     avatar = None
@@ -630,8 +670,14 @@ def group_update(gid, user=None):
         raw_avatar = data.get('avatar')
         if not isinstance(raw_avatar, str):
             return jsonify({'error': '群头像地址无效'}), 400
-        avatar = raw_avatar.strip()
-        if not avatar or len(avatar) > 255:
+        # 只收本站上传的图片（上传走 /api/upload/image，魔数校验在那边）；
+        # 外站地址/任意字符串拒绝，空串=清空恢复成员拼贴。
+        avatar = strip_signatures(raw_avatar.strip())
+        if avatar and not re.match(
+                r'^/uploads/images/[A-Za-z0-9_.-]+\.(png|jpe?g|gif|webp)$',
+                avatar, re.I):
+            return jsonify({'error': '群头像只能用本站上传的图片'}), 400
+        if len(avatar) > 255:
             return jsonify({'error': '群头像地址无效'}), 400
     if 'announcement' in data:
         raw_ann = data.get('announcement')
@@ -653,7 +699,7 @@ def group_update(gid, user=None):
             if name is not None:
                 sets.append("name=%s"); vals.append(name)
             if avatar is not None:
-                sets.append("avatar=%s"); vals.append(avatar)
+                sets.append("avatar=%s"); vals.append(avatar or None)
             if announcement is not None:
                 sets.append("announcement=%s"); vals.append(announcement or None)
             cur.execute("UPDATE chat_groups SET " + ", ".join(sets) + " WHERE id=%s", vals + [gid])
@@ -806,12 +852,13 @@ def group_messages_list(gid, user=None):
             cur.execute("""
                 SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
+                    CAST(gm.recalled_at AS CHAR) AS recalled_at,
                     u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
                 WHERE gm.group_id=%s""" + before_sql + " ORDER BY gm.id DESC LIMIT %s", params)
             raw_rows, has_more, next_before = _page_meta(cur.fetchall(), limit)
-            rows = [_shape_msg(r) for r in raw_rows]
+            rows = [_shape_msg(r, user['id']) for r in raw_rows]
             # typing 中的其他成员
             typing_ids = _get_typing(('g', gid), exclude_uid=user['id'])
             typing = []
@@ -858,13 +905,14 @@ def group_messages_search(gid, user=None):
             like = _like_pattern(q)
             cur.execute("""SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
+                    CAST(gm.recalled_at AS CHAR) AS recalled_at,
                     u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
-                WHERE gm.group_id=%s AND (gm.content LIKE %s ESCAPE '!' OR gm.attachment LIKE %s ESCAPE '!')
+                WHERE gm.group_id=%s AND gm.recalled_at IS NULL AND (gm.content LIKE %s ESCAPE '!' OR gm.attachment LIKE %s ESCAPE '!')
                 ORDER BY gm.id DESC LIMIT %s""", (gid, like, like, limit))
-            rows = [_shape_msg(r) for r in cur.fetchall()]
-            cur.execute("SELECT COUNT(*) AS c FROM group_messages WHERE group_id=%s AND (content LIKE %s ESCAPE '!' OR attachment LIKE %s ESCAPE '!')", (gid, like, like))
+            rows = [_shape_msg(r, user['id']) for r in cur.fetchall()]
+            cur.execute("SELECT COUNT(*) AS c FROM group_messages WHERE group_id=%s AND recalled_at IS NULL AND (content LIKE %s ESCAPE '!' OR attachment LIKE %s ESCAPE '!')", (gid, like, like))
             total = cur.fetchone()['c']
     finally:
         conn.close()
@@ -993,6 +1041,7 @@ def message_conversations(user=None):
     try:
         with conn.cursor() as cur:
             cur.execute("""SELECT m.id, m.sender_id, m.receiver_id, m.content, m.created_at,
+                    CAST(m.recalled_at AS CHAR) AS recalled_at,
                     CASE WHEN m.sender_id=%s THEN m.receiver_id ELSE m.sender_id END AS peer_id,
                     (m.sender_id=%s) AS mine
                 FROM messages m
@@ -1022,10 +1071,21 @@ def message_conversations(user=None):
                 _peer_online_visible = pu.pop('online_visible', 1)
                 cur.execute("SELECT COUNT(*) AS c FROM messages WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (pid, user['id']))
                 unread = cur.fetchone()['c']
+                cur.execute("SELECT pinned, muted FROM conversation_prefs "
+                            "WHERE user_id=%s AND scope='direct' AND target_id=%s",
+                            (user['id'], pid))
+                _pref = cur.fetchone() or {}
+                last_content = (_recalled_placeholder(last, user['id'])
+                                if last.get('recalled_at') else last['content'])
                 result.append({
-                    'peer': pu, 'last': last['content'], 'last_at': last['created_at'],
+                    'peer': pu, 'last': last_content, 'last_at': last['created_at'],
+                    'last_id': last['id'],
                     'mine': bool(last['mine']), 'unread': unread, 'online': _is_online(pid) and bool(_peer_online_visible),
+                    'pinned': bool(_pref.get('pinned')),
+                    'muted': bool(_pref.get('muted')),
                 })
+            # 置顶在前，置顶内/其余都按最后一条消息稳定倒序
+            result.sort(key=lambda c: (c['pinned'], c['last_id']), reverse=True)
     finally:
         conn.close()
     # AI 官方账号信息（前端固定置顶的 AI 会话）
@@ -1076,12 +1136,13 @@ def message_history(user=None):
                 params.append(before)
             params.append(limit + 1)
             cur.execute("""SELECT m.id, m.sender_id, m.receiver_id, m.content, m.kind, m.attachment, m.read_at,
-                    CAST(m.created_at AS CHAR) AS created_at, u.avatar_index AS sender_avatar_index
+                    CAST(m.created_at AS CHAR) AS created_at,
+                    CAST(m.recalled_at AS CHAR) AS recalled_at, u.avatar_index AS sender_avatar_index
                 FROM messages m LEFT JOIN users u ON u.id = m.sender_id
                 WHERE ((m.sender_id=%s AND m.receiver_id=%s) OR (m.sender_id=%s AND m.receiver_id=%s))"""
                 + before_sql + " ORDER BY m.id DESC LIMIT %s", params)
             raw_rows, has_more, next_before = _page_meta(cur.fetchall(), limit)
-            rows = [_shape_msg(r) for r in raw_rows]
+            rows = [_shape_msg(r, user['id']) for r in raw_rows]
             # 已读回执（2026-12-11）：我关了回执，对方看不到我读没读
             # （内部仍标记已读，未读计数不受影响）；对方关了回执，
             # 我也看不到他读没读。
@@ -1112,6 +1173,134 @@ def message_history(user=None):
     return jsonify({'peer': peer, 'messages': rows, 'typing': peer_typing,
                     'peer_online': _is_online(peer_id) and bool(_peer_online_visible),
                     'has_more': has_more, 'next_before': next_before})
+
+
+@bp.route('/api/messages/conversation-pref', methods=['PUT'])
+@require_login
+def conversation_pref(user=None):
+    """会话置顶/免打扰（按用户维度）：{scope: direct|group, target_id,
+    pinned?, muted?}，pinned/muted 至少传一个，只改传了的。
+    单聊 target 支持 public_id 或数字 id；群聊必须是群成员。
+    静音口径：未读照常计数，只不生成私信通知（群聊本就不发通知，
+    静音只降徽标噪）；取消即恢复。"""
+    data = request.get_json(silent=True) or {}
+    scope = str(data.get('scope') or '')
+    if scope not in ('direct', 'group'):
+        return jsonify({'error': '参数错误'}), 400
+    if 'pinned' not in data and 'muted' not in data:
+        return jsonify({'error': '没有要改的内容'}), 400
+    pinned = bool(data['pinned']) if 'pinned' in data else None
+    muted = bool(data['muted']) if 'muted' in data else None
+    target_key = str(data.get('target_id') or '').strip()
+    if not target_key:
+        return jsonify({'error': '参数错误'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            target_id = int(target_key) if target_key.isdigit() else 0
+            if scope == 'direct':
+                if not target_id:
+                    cur.execute("SELECT id FROM users WHERE public_id=%s LIMIT 1",
+                                (target_key,))
+                    r = cur.fetchone()
+                    target_id = r['id'] if r else 0
+                if not target_id or target_id == user['id']:
+                    return jsonify({'error': '参数错误'}), 400
+                cur.execute("SELECT id FROM users WHERE id=%s", (target_id,))
+                if not cur.fetchone():
+                    return jsonify({'error': '用户不存在'}), 404
+            else:
+                if not target_id:
+                    return jsonify({'error': '参数错误'}), 400
+                cur.execute("SELECT id FROM chat_groups WHERE id=%s", (target_id,))
+                if not cur.fetchone():
+                    return jsonify({'error': '群不存在'}), 404
+                cur.execute("SELECT id FROM chat_group_members "
+                            "WHERE group_id=%s AND user_id=%s",
+                            (target_id, user['id']))
+                if not cur.fetchone():
+                    return jsonify({'error': '你不是群成员'}), 403
+            cur.execute(
+                "INSERT INTO conversation_prefs (user_id, scope, target_id, "
+                "pinned, muted, pinned_at) VALUES (%s, %s, %s, %s, %s, "
+                "IF(%s, NOW(), NULL)) ON DUPLICATE KEY UPDATE "
+                "pinned=IF(%s IS NULL, pinned, %s), "
+                "muted=IF(%s IS NULL, muted, %s), "
+                "pinned_at=IF(%s IS NULL, pinned_at, IF(%s, NOW(), NULL))",
+                (user['id'], scope, target_id,
+                 1 if pinned else 0, 1 if muted else 0, 1 if pinned else 0,
+                 pinned, 1 if pinned else 0,
+                 muted, 1 if muted else 0,
+                 pinned, 1 if pinned else 0))
+            cur.execute("SELECT pinned, muted FROM conversation_prefs "
+                        "WHERE user_id=%s AND scope=%s AND target_id=%s",
+                        (user['id'], scope, target_id))
+            row = cur.fetchone() or {}
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'scope': scope, 'target_id': target_id,
+                    'pinned': bool(row.get('pinned')),
+                    'muted': bool(row.get('muted'))})
+
+
+def _recall_row(cur, table, where_sql, params, user_id):
+    """撤回共用判定：仅作者、2 分钟内、未撤回。返回 (status, error)。"""
+    cur.execute("SELECT sender_id, recalled_at, "
+                "TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age "
+                "FROM " + table + " WHERE " + where_sql, params)
+    row = cur.fetchone()
+    if not row:
+        return 404, '消息不存在'
+    if row['sender_id'] != user_id:
+        return 403, '只能撤回自己发的消息'
+    if row.get('recalled_at'):
+        return 400, '这条已经撤回了'
+    if row.get('age') is not None and row['age'] > RECALL_WINDOW_SECONDS:
+        return 400, '超过 2 分钟，不能撤回了'
+    cur.execute("UPDATE " + table + " SET recalled_at=NOW() WHERE " + where_sql,
+                params)
+    return 200, None
+
+
+@bp.route('/api/messages/<int:mid>/recall', methods=['POST'])
+@require_login
+def message_recall(mid, user=None):
+    """撤回自己发的单聊消息（2 分钟内）；占位展示，已读不回退。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            status, err = _recall_row(cur, 'messages', 'id=%s', (mid,), user['id'])
+            if err:
+                return jsonify({'error': err}), status
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'id': mid,
+                    'placeholder': '你撤回了一条消息'})
+
+
+@bp.route('/api/groups/<int:gid>/messages/<int:mid>/recall', methods=['POST'])
+@require_login
+def group_message_recall(gid, mid, user=None):
+    """撤回自己发的群消息（2 分钟内，须仍是群成员）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM chat_group_members "
+                        "WHERE group_id=%s AND user_id=%s", (gid, user['id']))
+            if not cur.fetchone():
+                return jsonify({'error': '你不是群成员'}), 403
+            status, err = _recall_row(cur, 'group_messages',
+                                      'id=%s AND group_id=%s', (mid, gid),
+                                      user['id'])
+            if err:
+                return jsonify({'error': err}), status
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'id': mid,
+                    'placeholder': '你撤回了一条消息'})
 
 
 # ── 系统通知（用户侧入口，批次 12 任务 17） ──

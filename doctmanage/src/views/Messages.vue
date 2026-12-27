@@ -54,7 +54,7 @@
       <!-- 群聊 -->
       <template v-if="filteredGroups.length">
         <div class="list-divider">群聊 · {{ filteredGroups.length }}</div>
-        <div v-for="g in filteredGroups" :key="g.id" class="msg-item" tabindex="0" role="button" :class="{ on: activeGroup === g.id }" @click="openGroup(g.id)" @keydown.enter.prevent="openGroup(g.id)" @keydown.space.prevent="openGroup(g.id)">
+        <div v-for="g in filteredGroups" :key="g.id" class="msg-item" tabindex="0" role="button" :class="{ on: activeGroup === g.id, pinned: g.pinned }" @click="onConvRowClick(() => openGroup(g.id))" @contextmenu.prevent="openConvMenu($event, 'group', g)" @pointerdown="startLongPress($event, 'group', g)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openGroup(g.id)" @keydown.space.prevent="openGroup(g.id)">
           <div class="m-avatar group-avatar">
             <img loading="lazy" decoding="async" v-if="g.avatar" :src="thumbUrl(g.avatar, 96)" alt="" />
             <span v-else-if="groupPreview(g).length" class="group-collage" :class="'n' + groupPreview(g).length">
@@ -64,10 +64,10 @@
               </span>
             </span>
             <AppIcon v-else name="users" />
-            <span v-if="g.unread_count" class="m-badge">{{ g.unread_count > 99 ? '99+' : g.unread_count }}</span>
+            <span v-if="g.unread_count" class="m-badge" :class="{ muted: g.muted }">{{ g.unread_count > 99 ? '99+' : g.unread_count }}</span>
           </div>
           <div class="m-info">
-            <div class="m-top"><span class="m-name">{{ g.name }}</span><span class="m-type">群聊 · {{ g.member_count }} 人</span><span class="m-time">{{ fmtTime(g.last_at) }}</span></div>
+            <div class="m-top"><span class="m-name">{{ g.name }}</span><span v-if="g.pinned" class="m-type pin-tag">置顶</span><span v-if="g.muted" class="m-type mute-tag">免打扰</span><span class="m-type">群聊 · {{ g.member_count }} 人</span><span class="m-time">{{ fmtTime(g.last_at) }}</span></div>
             <div class="m-last" :class="{ unread: g.unread_count }">{{ previewOf(g.last_content || '群聊已创建') }}</div>
           </div>
         </div>
@@ -76,16 +76,17 @@
       <!-- 私聊 -->
       <template v-if="filteredConvs.length">
         <div class="list-divider">私聊 · {{ filteredConvs.length }}</div>
-        <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" tabindex="0" role="button" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id) }" @click="openConv(c.peer.public_id || c.peer.id)" @keydown.enter.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown.space.prevent="openConv(c.peer.public_id || c.peer.id)">
+        <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" tabindex="0" role="button" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id), pinned: c.pinned }" @click="onConvRowClick(() => openConv(c.peer.public_id || c.peer.id))" @contextmenu.prevent="openConvMenu($event, 'direct', c)" @pointerdown="startLongPress($event, 'direct', c)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown.space.prevent="openConv(c.peer.public_id || c.peer.id)">
           <div class="m-avatar">
             <img loading="lazy" decoding="async" v-if="c.peer.avatar" :src="thumbUrl(c.peer.avatar, 96)" alt="" />
             <span v-else>{{ (c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
-            <span v-if="c.unread" class="m-badge">{{ c.unread > 99 ? '99+' : c.unread }}</span>
+            <span v-if="c.unread" class="m-badge" :class="{ muted: c.muted }">{{ c.unread > 99 ? '99+' : c.unread }}</span>
             <span v-if="c.online" class="online-dot" title="在线"></span>
           </div>
           <div class="m-info">
             <div class="m-top">
               <span class="m-name">{{ c.peer.nickname || c.peer.username || '未知用户' }}</span>
+              <span v-if="c.pinned" class="m-type pin-tag">置顶</span><span v-if="c.muted" class="m-type mute-tag">免打扰</span>
               <span class="m-type">单聊</span>
               <span class="m-time">{{ fmtTime(c.last_at) }}</span>
             </div>
@@ -102,6 +103,16 @@
         <div class="empty-emoji"><AppIcon name="mail" /></div>
         还没有私聊或群聊<br /><span class="sub">在别人主页点「消息」即可开聊，AI 助手和系统通知在上面</span>
         <button class="empty-go" type="button" @click="$router.push('/zhiyu/notes')">去广场看看</button>
+      </div>
+    </div>
+
+    <!-- 会话菜单：右键/长按开（置顶/免打扰，失败回滚明说） -->
+    <div v-if="convMenu" class="conv-menu-mask" @click="convMenu = null" @contextmenu.prevent="convMenu = null">
+      <div class="conv-menu" role="menu" :style="{ left: convMenu.x + 'px', top: convMenu.y + 'px' }" @click.stop>
+        <div class="conv-menu-name">{{ convMenu.name }}</div>
+        <button type="button" role="menuitem" :disabled="convMenu.busy" @click="toggleConvPref('pinned')">{{ convMenu.pinned ? '取消置顶' : '置顶会话' }}</button>
+        <button type="button" role="menuitem" :disabled="convMenu.busy" @click="toggleConvPref('muted')">{{ convMenu.muted ? '取消免打扰' : '消息免打扰' }}</button>
+        <p class="conv-menu-note">免打扰后未读照常显示，只是不再弹通知。</p>
       </div>
     </div>
 
@@ -168,7 +179,8 @@
           <div v-else-if="!gMsgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>群聊刚建立，说句话吧</div>
           <template v-for="(m, i) in gMsgs" :key="m.id">
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
-            <div class="chat-row" :class="{ mine: m.sender_id === meId }">
+            <div v-if="m.kind === 'recalled'" class="recall-row">{{ m.content }}</div>
+            <div v-else class="chat-row" :class="{ mine: m.sender_id === meId }">
               <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file' }">
                 <span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>
                 <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'group')">
@@ -180,7 +192,7 @@
                 <template v-else>{{ m.content }}</template>
               </div>
               <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
-              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && !m._tmp && m.read_count > 0" class="read-mark"> · 已读 {{ m.read_count }}/{{ Math.max(gMemberCount - 1, 1) }}</span></div>
+              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && !m._tmp && m.read_count > 0" class="read-mark"> · 已读 {{ m.read_count }}/{{ Math.max(gMemberCount - 1, 1) }}</span><button v-if="canRecall(m, 'group')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'group')">{{ recallBusy === m.id ? '撤回中…' : '撤回' }}</button></div>
             </div>
           </template>
         </div>
@@ -242,7 +254,8 @@
             <div v-else-if="!msgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>还没有消息，打个招呼吧</div>
             <template v-for="(m, i) in msgs" :key="m.id">
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
-              <div class="chat-row" :class="{ mine: m.mine }">
+              <div v-if="m.kind === 'recalled'" class="recall-row">{{ m.content }}</div>
+              <div v-else class="chat-row" :class="{ mine: m.mine }">
                 <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file' }">
                   <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'direct')">
                     <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
@@ -255,7 +268,7 @@
                   <template v-else>{{ m.content }}</template>
                 </div>
                 <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
-                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx && !m._tmp" class="read-mark"> · {{ m.read_at ? '已读' : '未读' }}</span></div>
+                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx && !m._tmp" class="read-mark"> · {{ m.read_at ? '已读' : '未读' }}</span><button v-if="canRecall(m, 'direct')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'direct')">{{ recallBusy === m.id ? '撤回中…' : '撤回' }}</button></div>
               </div>
             </template>
           </div>
@@ -323,6 +336,25 @@
         </template>
 
         <template v-else>
+          <div class="g-label">群头像</div>
+          <div class="g-avatar-row">
+            <span class="ch-avatar group-avatar g-big-avatar">
+              <img loading="lazy" decoding="async" v-if="activeGroupRow && activeGroupRow.avatar" :src="thumbUrl(activeGroupRow.avatar, 96)" alt="" />
+              <span v-else-if="activeGroupRow && groupPreview(activeGroupRow).length" class="group-collage" :class="'n' + groupPreview(activeGroupRow).length">
+                <span v-for="m in groupPreview(activeGroupRow)" :key="m.id" class="group-tile">
+                  <img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 96)" alt="" />
+                  <span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span>
+                </span>
+              </span>
+              <AppIcon v-else name="users" />
+            </span>
+            <span class="g-avatar-acts" v-if="isGroupOwner">
+              <button class="g-create" type="button" :disabled="gAvatarBusy" @click="pickGroupAvatar">{{ gAvatarBusy ? '上传中…' : '更换群头像' }}</button>
+              <button v-if="activeGroupRow && activeGroupRow.avatar" class="g-cancel" type="button" :disabled="gAvatarBusy" @click="clearGroupAvatar">恢复成员拼贴</button>
+            </span>
+            <span v-else class="g-note">只有群主能改群头像，普通成员只能查看。</span>
+          </div>
+          <input ref="gAvatarInput" type="file" accept="image/*" hidden @change="onGroupAvatarPick" />
           <div class="g-label">群名称</div>
           <div class="g-rename-row">
             <input v-model="gNewName" class="g-input" maxlength="30" aria-label="群名称" placeholder="群名称" :disabled="!isGroupOwner" />
@@ -489,6 +521,11 @@ export default {
       hasMore: false, nextBefore: null, earlierLoading: false, earlierError: false,
       gHasMore: false, gNextBefore: null, gEarlierLoading: false, gEarlierError: false,
       gBusy: false,
+      convMenu: null, // {scope, targetId, name, pinned, muted, x, y, busy, row}
+      recallBusy: null,
+      gAvatarBusy: false,
+      _lpTimer: null,
+      _lpFiredAt: 0,
     }
   },
   computed: {
@@ -685,6 +722,7 @@ export default {
         // 群列表接口已带 last_at/last_content/unread_count/member_preview：
         // 按最近消息排，不再每轮逐群拉全量历史只为拿最后一条（群多时又慢又费流量）
         this.groups = (res.data || []).slice().sort((a, b) =>
+          (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
           String(b.last_at || b.created_at || '').localeCompare(String(a.last_at || a.created_at || '')))
         this.markListPart('groups', true)
       } catch (e) { this.markListPart('groups', false) }
@@ -1395,6 +1433,134 @@ export default {
       } catch (e) { toast.error((e.response?.data?.error || '解散失败') + '，群还在') }
       this.gActBusy = ''
     },
+    // ── 会话置顶/免打扰（右键/长按菜单） ──
+    openConvMenu(e, scope, row) {
+      const name = scope === 'group' ? row.name : (row.peer.nickname || row.peer.username || '会话')
+      const targetId = scope === 'group' ? row.id : row.peer.id
+      const x = Math.min(e.clientX || 16, window.innerWidth - 220)
+      const y = Math.min(e.clientY || 16, window.innerHeight - 190)
+      this.convMenu = { scope, targetId, name, pinned: !!row.pinned, muted: !!row.muted, x, y, busy: false, row }
+    },
+    startLongPress(e, scope, row) {
+      if (e.pointerType === 'mouse') return // 桌面走右键，长按只给触屏
+      this.cancelLongPress()
+      this._lpTimer = setTimeout(() => {
+        this._lpFiredAt = Date.now()
+        this.openConvMenu(e, scope, row)
+      }, 550)
+    },
+    cancelLongPress() {
+      if (this._lpTimer) { clearTimeout(this._lpTimer); this._lpTimer = null }
+    },
+    onConvRowClick(open) {
+      if (Date.now() - this._lpFiredAt < 600) return // 长按刚开菜单，别顺手进会话
+      open()
+    },
+    sortConvs() {
+      this.convs = this.convs.slice().sort((a, b) =>
+        (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.last_id || 0) - (a.last_id || 0))
+    },
+    sortGroups() {
+      this.groups = this.groups.slice().sort((a, b) =>
+        (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
+        String(b.last_at || b.created_at || '').localeCompare(String(a.last_at || a.created_at || '')))
+    },
+    async toggleConvPref(field) {
+      const menu = this.convMenu
+      if (!menu || menu.busy) return
+      const row = menu.row
+      const before = !!row[field]
+      const next = !before
+      menu.busy = true
+      row[field] = next // 先乐观更新，失败回滚
+      if (menu.scope === 'group') this.sortGroups(); else this.sortConvs()
+      try {
+        const res = await api.put('/messages/conversation-pref',
+          { scope: menu.scope, target_id: menu.targetId, [field]: next })
+        row.pinned = !!res.data.pinned
+        row.muted = !!res.data.muted
+        if (menu.scope === 'group') this.sortGroups(); else this.sortConvs()
+        this.convMenu = null
+        toast.success(field === 'pinned' ? (next ? '已置顶' : '已取消置顶')
+          : (next ? '已开启免打扰，未读照常显示' : '已取消免打扰'))
+      } catch (e) {
+        row[field] = before // 回滚到原样，不假装改成了
+        if (menu.scope === 'group') this.sortGroups(); else this.sortConvs()
+        toast.error((e.response?.data?.error || '没改成') + '，已恢复原样')
+        menu.busy = false
+      }
+    },
+    // ── 撤回（仅自己、2 分钟内；后端是准绳，超时明说） ──
+    canRecall(m, scope) {
+      if (!m || m._tmp || m._failed || m._local || m.kind === 'recalled') return false
+      const mine = scope === 'group' ? m.sender_id === this.meId : m.mine
+      if (!mine || !m.id) return false
+      const t = new Date(String(m.created_at || '').replace(' ', 'T')).getTime()
+      if (isNaN(t)) return false
+      return Date.now() - t < 120 * 1000 // 2 分钟内才给入口
+    },
+    async recallMsg(m, scope) {
+      if (this.recallBusy) return
+      try {
+        await ElMessageBox.confirm('撤回这条消息？对方会看到「你撤回了一条消息」。', '撤回消息',
+          { confirmButtonText: '撤回', cancelButtonText: '取消', type: 'warning' })
+      } catch (e) { return }
+      this.recallBusy = m.id
+      try {
+        const url = scope === 'group'
+          ? '/groups/' + this.activeGroup + '/messages/' + m.id + '/recall'
+          : '/messages/' + m.id + '/recall'
+        await api.post(url)
+        m.kind = 'recalled'
+        m.content = '你撤回了一条消息'
+        m.attachment = null
+        if (scope === 'group') this.loadGroups(); else this.loadConvs()
+        toast.success('已撤回')
+      } catch (e) {
+        // 超时/已被撤回等后端原话明说，消息原样不动
+        toast.error(e.response?.data?.error || '撤回失败，消息还在')
+      }
+      this.recallBusy = null
+    },
+    // ── 群头像（仅群主入口；上传走 /upload/image 魔数校验） ──
+    pickGroupAvatar() {
+      if (this.gAvatarBusy) return
+      const el = this.$refs.gAvatarInput
+      if (el) el.click()
+    },
+    async onGroupAvatarPick(e) {
+      const file = e.target.files && e.target.files[0]
+      e.target.value = ''
+      if (!file) return
+      if (!file.type.startsWith('image/')) { toast.error('请选择图片文件'); return }
+      if (file.size > 2 * 1024 * 1024) { toast.error('群头像不能超过 2MB'); return }
+      this.gAvatarBusy = true
+      try {
+        const fd = new FormData()
+        fd.append('file', file)
+        const r = await api.post('/upload/image', fd)
+        const url = r.data && r.data.url
+        if (!url) throw new Error('上传失败')
+        await api.patch('/groups/' + this.activeGroup, { avatar: url })
+        await this.loadGroups()
+        toast.success('群头像已更换')
+      } catch (err) {
+        toast.error((err.response?.data?.error || '群头像没换成') + '，头像没改动')
+      }
+      this.gAvatarBusy = false
+    },
+    async clearGroupAvatar() {
+      if (this.gAvatarBusy) return
+      this.gAvatarBusy = true
+      try {
+        await api.patch('/groups/' + this.activeGroup, { avatar: '' })
+        await this.loadGroups()
+        toast.success('已恢复成员拼贴头像')
+      } catch (err) {
+        toast.error((err.response?.data?.error || '没恢复成') + '，头像没改动')
+      }
+      this.gAvatarBusy = false
+    },
     goUser(id) { this.$router.push('/zhiyu/user/' + id) },
     fmtTime(ts) {
       if (!ts) return ''
@@ -1545,7 +1711,8 @@ export default {
   display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.25);
 }
 .m-info { flex: 1; min-width: 0; }
-.m-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.m-top { display: flex; align-items: center; gap: 6px; }
+.m-top .m-time { margin-left: auto; }
 .m-name { font-size: 13.5px; font-weight: 700; color: var(--text1); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* 会话类型标签：单聊 / 群聊·N 人 / 官方账号 */
 .m-type {
@@ -1557,6 +1724,40 @@ export default {
 .m-time { font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; }
 .m-last { font-size: var(--fs-sm); color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-last.unread { color: var(--text1); font-weight: 600; }
+/* 置顶/免打扰：置顶行底色微提，静音徽标降噪成灰（未读数照显） */
+.msg-item.pinned { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
+.m-badge.muted { background: var(--text2); box-shadow: none; }
+.pin-tag { color: var(--brand-1); }
+.mute-tag { color: var(--text2); background: color-mix(in srgb, var(--text2) 12%, transparent); border-color: color-mix(in srgb, var(--text2) 30%, transparent); }
+.conv-menu-mask { position: fixed; inset: 0; z-index: 1300; }
+.conv-menu {
+  position: fixed; width: 200px; padding: 6px; border-radius: 12px;
+  background: var(--card-bg); border: 1px solid var(--border); box-shadow: var(--shadow-1);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.conv-menu-name { font-size: var(--fs-sm); font-weight: 700; color: var(--text1); padding: 6px 10px 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.conv-menu button {
+  text-align: left; border: none; background: transparent; color: var(--text1);
+  font-size: var(--fs-md); padding: 9px 10px; border-radius: 8px; cursor: pointer; min-height: 40px;
+}
+.conv-menu button:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.conv-menu button:disabled { opacity: .5; cursor: default; }
+.conv-menu-note { margin: 2px 10px 6px; font-size: 11.5px; color: var(--text2); line-height: 1.5; }
+/* 撤回占位：居中灰字，不占气泡 */
+.recall-row {
+  align-self: center; font-size: var(--fs-sm); color: var(--text2);
+  background: color-mix(in srgb, var(--btn-bg) 85%, transparent);
+  padding: 3px var(--sp-3); border-radius: 999px; margin: 8px 0 4px;
+}
+.recall-btn {
+  border: none; background: transparent; color: var(--brand-1); font-size: 11px;
+  font-weight: 600; cursor: pointer; padding: 2px 4px; margin-left: 6px;
+}
+.recall-btn:disabled { opacity: .5; cursor: default; }
+/* 群头像设置行 */
+.g-avatar-row { display: flex; align-items: center; gap: 14px; }
+.g-big-avatar { width: 56px; height: 56px; font-size: 22px; flex-shrink: 0; }
+.g-avatar-acts { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .msg-chat {
   background: color-mix(in srgb, var(--card-bg) 80%, transparent);
