@@ -23,8 +23,9 @@ from flask import Blueprint, jsonify, request, send_from_directory
 from auth import get_current_user, require_login
 from config import UPLOAD_FOLDER
 from db import get_conn
-from signed_uploads import (has_public_reference, is_always_public,
-                            normalize_rel, sign_rel, user_may_access, verify)
+from signed_uploads import (chat_file_revoked, has_public_reference,
+                            is_always_public, normalize_rel, sign_rel,
+                            user_may_access, verify)
 
 bp = Blueprint('uploads', __name__)
 
@@ -106,6 +107,29 @@ def uploaded_file(filename):
         return jsonify({'error': 'not_found'}), 404
     if is_always_public(rel):
         return _serve(rel, _PUBLIC_CC)
+    if rel.startswith('chat/'):
+        # 聊天文件（语音/文件消息）：先查撤回/清空，旧签名链接
+        # 在撤回后立刻失效，不能等 30 分钟签名过期。被公开内容
+        # 引用过的按公开对待（作者自己放进公开笔记的）。
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                if has_public_reference(cur, rel):
+                    return _serve(rel, _PUBLIC_CC)
+                if chat_file_revoked(cur, rel):
+                    return jsonify(
+                        {'error': 'forbidden',
+                         'message': '这条消息已撤回或删除，文件不能再打开'}), 403
+                if verify(rel, request.args.get('exp'),
+                          request.args.get('sig')):
+                    return _serve(rel, _PRIVATE_CC)
+                user = get_current_user()
+                if user and user_may_access(cur, rel, user):
+                    return _serve(rel, _PRIVATE_CC)
+        finally:
+            conn.close()
+        return jsonify({'error': 'forbidden',
+                        'message': '这个文件是私有的，链接已过期或无权访问'}), 403
     if verify(rel, request.args.get('exp'), request.args.get('sig')):
         return _serve(rel, _PRIVATE_CC)
     # 无有效签名：公开引用放行（公开地址照常），否则查登录归属

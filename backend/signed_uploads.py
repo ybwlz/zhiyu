@@ -261,6 +261,36 @@ def has_public_reference(cur, rel):
     return found
 
 
+def chat_file_revoked(cur, rel):
+    """聊天文件是否已被撤回/清空：引用它的消息全撤回了，或消息
+    已删且引用释放到 0。撤回/删后旧签名链接也必须播不了——
+    签名只绑路径+过期，不查这一步的话 30 分钟窗口内转发照播。
+    还有任一未撤回消息引用（同一文件发了多处）则不算撤销；
+    刚上传未发送（无引用、ref_count>0）不算，发送方预览照常。"""
+    if not rel or not rel.startswith('chat/'):
+        return False
+    like = '%' + _like_escape(rel) + '%'
+    try:
+        for table in ('messages', 'group_messages'):
+            cur.execute(
+                "SELECT 1 FROM " + table + " WHERE attachment LIKE %s "
+                "AND recalled_at IS NULL LIMIT 1", (like,))
+            if cur.fetchone():
+                return False
+        for table in ('messages', 'group_messages'):
+            cur.execute(
+                "SELECT 1 FROM " + table + " WHERE attachment LIKE %s "
+                "LIMIT 1", (like,))
+            if cur.fetchone():
+                return True  # 只剩撤回引用
+        cur.execute("SELECT ref_count FROM files WHERE storage_path=%s "
+                    "LIMIT 1", (rel,))
+        row = cur.fetchone()
+        return bool(row and int(row.get('ref_count') or 0) <= 0)
+    except Exception:
+        return False
+
+
 def user_may_access(cur, rel, user):
     """登录用户是否有权读这个文件（无签名时的归属校验）：
     管理员 / 文件首传者 / 引用它的笔记作者（私有也算）/
@@ -269,6 +299,8 @@ def user_may_access(cur, rel, user):
         return False
     if user.get('role') == 'admin':
         return True
+    if chat_file_revoked(cur, rel):
+        return False
     uid = user['id']
     url = '/uploads/' + rel
     like = '%' + _like_escape(url) + '%'
@@ -309,12 +341,13 @@ def user_may_access(cur, rel, user):
     if rel.startswith('chat/'):
         checks.append((
             "SELECT 1 FROM messages WHERE (sender_id=%s OR receiver_id=%s) "
-            "AND attachment LIKE %s LIMIT 1",
+            "AND recalled_at IS NULL AND attachment LIKE %s LIMIT 1",
             (uid, uid, '%' + _like_escape(rel) + '%')))
         checks.append((
             "SELECT 1 FROM group_messages gm "
             "JOIN chat_group_members m ON m.group_id=gm.group_id "
-            "WHERE m.user_id=%s AND gm.attachment LIKE %s LIMIT 1",
+            "WHERE m.user_id=%s AND gm.recalled_at IS NULL "
+            "AND gm.attachment LIKE %s LIMIT 1",
             (uid, '%' + _like_escape(rel) + '%')))
     for sql, params in checks:
         try:

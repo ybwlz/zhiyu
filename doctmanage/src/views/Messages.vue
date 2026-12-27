@@ -181,9 +181,19 @@
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
             <div v-if="m.kind === 'recalled'" class="recall-row">{{ m.content }}</div>
             <div v-else class="chat-row" :class="{ mine: m.sender_id === meId }">
-              <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file' }">
+              <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file', 'voice-only': m.kind === 'voice' }">
                 <span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>
-                <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'group')">
+                <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
+                  :style="{ width: voiceBubbleWidth(m.attachment.duration) + 'px' }"
+                  :aria-label="(voicePlayingId === m.id ? '暂停' : '播放') + '语音，' + (m.attachment.duration || '') + '秒'"
+                  @click="toggleVoicePlay(m)">
+                  <AppIcon :name="voicePlayingId === m.id ? 'pause' : 'play'" class="voice-ic" />
+                  <span class="voice-bars" aria-hidden="true"><i v-for="(h, bi) in voiceBars" :key="bi" :style="{ height: h + 'px' }" :class="{ on: (voiceProgress[m.id] || 0) >= (bi + 1) / voiceBars.length }"></i></span>
+                  <span class="voice-dur">{{ fmtVoiceDuration(m.attachment.duration) }}</span>
+                  <span class="voice-progress" aria-hidden="true"><i :style="{ width: ((voiceProgress[m.id] || 0) * 100) + '%' }"></i></span>
+                </button>
+                <span v-if="m.kind === 'voice' && voiceErrorId === m.id" class="voice-err">播放失败，点气泡重试</span>
+                <a v-else-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'group')">
                   <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
                   <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                   <AppIcon name="download" class="file-dl" />
@@ -202,10 +212,22 @@
             <button class="tool-btn" type="button" data-tip="发送图片" aria-label="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
             <button class="tool-btn" type="button" data-tip="发送文件" aria-label="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
             <button class="tool-btn" type="button" data-tip="表情" aria-label="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+            <button class="tool-btn" type="button" data-tip="发送语音（最长 60 秒）" aria-label="发送语音" :disabled="uploading || voiceRecording" @click="startVoiceRecord"><AppIcon name="mic" /></button>
             <span v-if="uploading" class="tool-tip">上传中…</span>
           </div>
           <div v-if="emojiOpen" class="emoji-panel" role="dialog" aria-label="选择表情" v-trap.menu="() => emojiOpen = false">
             <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
+          </div>
+          <div v-if="voiceRecording" class="voice-rec-bar" role="status">
+            <span class="voice-rec-dot" aria-hidden="true"></span>
+            <span class="voice-rec-txt">正在录音 {{ voiceSeconds }}″ / {{ VOICE_MAX_SECONDS }}″</span>
+            <button type="button" class="voice-rec-cancel" @click="cancelVoiceRecord">取消</button>
+            <button type="button" class="voice-rec-send" @click="finishVoiceRecord">完成发送</button>
+          </div>
+          <div v-else-if="voiceErr" class="voice-rec-bar err" role="alert">
+            <span class="voice-rec-txt">{{ voiceErr }}</span>
+            <button type="button" class="voice-rec-send" @click="startVoiceRecord">重试</button>
+            <button type="button" class="voice-rec-cancel" aria-label="关闭录音提示" @click="voiceErr = ''">✕</button>
           </div>
           <div class="chat-input-row">
             <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="发送到群聊" placeholder="发送到群聊…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
@@ -256,8 +278,18 @@
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div v-if="m.kind === 'recalled'" class="recall-row">{{ m.content }}</div>
               <div v-else class="chat-row" :class="{ mine: m.mine }">
-                <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file' }">
-                  <a v-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'direct')">
+                <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file', 'voice-only': m.kind === 'voice' }">
+                  <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
+                    :style="{ width: voiceBubbleWidth(m.attachment.duration) + 'px' }"
+                    :aria-label="(voicePlayingId === m.id ? '暂停' : '播放') + '语音，' + (m.attachment.duration || '') + '秒'"
+                    @click="toggleVoicePlay(m)">
+                      <AppIcon :name="voicePlayingId === m.id ? 'pause' : 'play'" class="voice-ic" />
+                      <span class="voice-bars" aria-hidden="true"><i v-for="(h, bi) in voiceBars" :key="bi" :style="{ height: h + 'px' }" :class="{ on: (voiceProgress[m.id] || 0) >= (bi + 1) / voiceBars.length }"></i></span>
+                      <span class="voice-dur">{{ fmtVoiceDuration(m.attachment.duration) }}</span>
+                      <span class="voice-progress" aria-hidden="true"><i :style="{ width: ((voiceProgress[m.id] || 0) * 100) + '%' }"></i></span>
+                    </button>
+                    <span v-if="m.kind === 'voice' && voiceErrorId === m.id" class="voice-err">播放失败，点气泡重试</span>
+                  <a v-else-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'direct')">
                     <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
                     <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                     <AppIcon name="download" class="file-dl" />
@@ -278,6 +310,7 @@
               <button class="tool-btn" type="button" data-tip="发送图片" aria-label="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
               <button class="tool-btn" type="button" data-tip="发送文件" aria-label="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
               <button class="tool-btn" type="button" data-tip="表情" aria-label="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+              <button v-if="!isAiPeer" class="tool-btn" type="button" data-tip="发送语音（最长 60 秒，只能发给好友）" aria-label="发送语音" :disabled="uploading || voiceRecording" @click="startVoiceRecord"><AppIcon name="mic" /></button>
               <span v-if="uploading" class="tool-tip">上传中…</span>
             </div>
             <!-- AI 会话待发送图片预览（批次12-任务5）：仅 AI 助手会话显示，缩略图可逐张移除 -->
@@ -290,6 +323,17 @@
             </div>
             <div v-if="emojiOpen" class="emoji-panel" role="dialog" aria-label="选择表情" v-trap.menu="() => emojiOpen = false">
               <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
+            </div>
+          <div v-if="voiceRecording" class="voice-rec-bar" role="status">
+              <span class="voice-rec-dot" aria-hidden="true"></span>
+              <span class="voice-rec-txt">正在录音 {{ voiceSeconds }}″ / {{ VOICE_MAX_SECONDS }}″</span>
+              <button type="button" class="voice-rec-cancel" @click="cancelVoiceRecord">取消</button>
+              <button type="button" class="voice-rec-send" @click="finishVoiceRecord">完成发送</button>
+            </div>
+            <div v-else-if="voiceErr" class="voice-rec-bar err" role="alert">
+              <span class="voice-rec-txt">{{ voiceErr }}</span>
+              <button type="button" class="voice-rec-send" @click="startVoiceRecord">重试</button>
+              <button type="button" class="voice-rec-cancel" aria-label="关闭录音提示" @click="voiceErr = ''">✕</button>
             </div>
             <div class="chat-input-row">
               <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="输入消息" placeholder="输入消息…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
@@ -456,6 +500,10 @@ import PdfPreview from '@/components/PdfPreview.vue'
 import { openExternal } from '@/utils/openExternal.js'
 import { attachmentInfo } from '@/utils/attachmentPreview.js'
 import { applyRecalled } from '@/utils/webRecall.js'
+import {
+  VOICE_MAX_SECONDS, VOICE_MAX_BYTES, fmtVoiceDuration, voiceBubbleWidth,
+  pickRecorderMime, voiceFileName, recorderErrorText,
+} from '@/utils/webVoice.js'
 
 export default {
   name: 'Messages',
@@ -526,6 +574,15 @@ export default {
       recallBusy: null,
       recalledSince: {}, // 会话key -> 上次 server_time 水位（撤回增量）
       gAvatarBusy: false,
+      // 语音消息：录音态/播放态（音频对象本体不进 data，挂 this._voice*）
+      VOICE_MAX_SECONDS,
+      voiceRecording: false,
+      voiceSeconds: 0,
+      voiceErr: '',
+      voicePlayingId: null,
+      voiceProgress: {},
+      voiceErrorId: null,
+      voiceBars: [7, 12, 17, 11, 19, 14, 8, 16, 20, 12, 9, 15],
       _lpTimer: null,
       _lpFiredAt: 0,
     }
@@ -614,6 +671,8 @@ export default {
     document.removeEventListener('visibilitychange', this.onVisible)
     window.removeEventListener('zhiyu:net-recovered', this.onVisible)
     document.body.classList.remove('chatting')
+    this.cancelVoiceRecord()
+    this.stopVoiceIf(this.voicePlayingId)
   },
   watch: {
     active() { this.syncChatting() },
@@ -731,6 +790,7 @@ export default {
     },
     // ── 群聊 ──
     async openGroup(gid) {
+      this.cancelVoiceRecord()
       this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
@@ -822,6 +882,10 @@ export default {
         const merged = this.mergeLatest(this.gMsgs, latest)
         // 已翻旧消息被撤回：增量原地变占位，不重排不跳位
         applyRecalled(merged, res.data.recalled)
+        if (this.voicePlayingId) {
+          const cur = merged.find(x => x.id === this.voicePlayingId)
+          if (cur && cur.kind === 'recalled') this.stopVoiceIf(cur.id)
+        }
         if (res.data.server_time) this.recalledSince['g:' + gid] = res.data.server_time
         if (!this.gMsgs.some(m => !m._tmp && !m._failed)) {
           this.gHasMore = !!res.data.has_more; this.gNextBefore = res.data.next_before || null
@@ -879,14 +943,18 @@ export default {
       m._retrying = true
       const r = m._retry
       try {
+        if (r.kind === 'voice' && !r.attachment) {
+          // 上传那步就失败了：拿原录音重新上传再发，不用重录
+          r.attachment = await this.uploadVoice(r.blob, r.duration)
+        }
         if (r.scope === 'group') {
-          await api.post('/groups/' + r.to + '/messages', r.kind === 'file' ? { kind: 'file', attachment: r.attachment } : { content: r.content })
+          await api.post('/groups/' + r.to + '/messages', (r.kind === 'file' || r.kind === 'voice') ? { kind: r.kind, attachment: r.attachment } : { content: r.content })
           this.gMsgs = this.gMsgs.filter(x => x !== m)
           if (this.activeGroup === r.to) await this.loadGMsgs()
           this.loadGroups()
         } else {
-          await api.post('/messages', r.kind === 'file'
-            ? { to_user_id: r.to, kind: 'file', attachment: r.attachment }
+          await api.post('/messages', (r.kind === 'file' || r.kind === 'voice')
+            ? { to_user_id: r.to, kind: r.kind, attachment: r.attachment }
             : { to_user_id: r.to, content: r.content })
           this.msgs = this.msgs.filter(x => x !== m)
           if (this.active === r.to) await this.loadMsgs()
@@ -934,6 +1002,7 @@ export default {
     },
     // ── 私聊 ──
     async openConv(pid) {
+      this.cancelVoiceRecord()
       this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
@@ -949,6 +1018,7 @@ export default {
     },
     // 移动端 QQ 式：从聊天返回会话列表
     backToList() {
+      this.cancelVoiceRecord()
       this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
@@ -971,6 +1041,7 @@ export default {
         if (typeof c === 'string' && c.startsWith('data:image/')) c = '[图片]'
         else if (this.isImageMsg(c)) c = '[图片](' + c.trim() + ')'
         else if (m.kind === 'file') c = '[文件：' + ((m.attachment && m.attachment.name) || c) + ']'
+        else if (m.kind === 'voice') c = '[语音] ' + ((m.attachment && m.attachment.duration) || '') + '秒'
         lines.push('## ' + who + (t ? ' ' + t : ''), '', c, '')
       }
       const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
@@ -1015,6 +1086,10 @@ export default {
         const hadReal = this.msgs.some(m => !m._tmp && !m._failed && !m._local)
         const mergedMsgs = this.mergeLatest(this.msgs.filter(m => !m._local), latest)
         applyRecalled(mergedMsgs, res.data.recalled)
+        if (this.voicePlayingId) {
+          const cur = mergedMsgs.find(x => x.id === this.voicePlayingId)
+          if (cur && cur.kind === 'recalled') this.stopVoiceIf(cur.id)
+        }
         if (res.data.server_time) this.recalledSince['d:' + pid] = res.data.server_time
         this.msgs = mergedMsgs.concat(failed)
         if (!hadReal) {
@@ -1303,6 +1378,206 @@ export default {
         this.filePreview = { kind, name: att.name || '文件', url: info.url, error: '文本预览加载失败，可以下载后查看' }
       }
     },
+    // ── 语音消息（2026-12-28）：录音/发送/播放 ──
+    fmtVoiceDuration,
+    voiceBubbleWidth,
+    async startVoiceRecord() {
+      if (this.voiceRecording || this.uploading || this.sending) return
+      this.voiceErr = ''
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
+          || typeof MediaRecorder === 'undefined') {
+        this.voiceErr = '这个浏览器不支持录音，请换 Chrome/Edge/Safari 再试'
+        return
+      }
+      let stream
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      } catch (e) {
+        this.voiceErr = recorderErrorText(e)
+        return
+      }
+      const mime = pickRecorderMime(
+        m => window.MediaRecorder && MediaRecorder.isTypeSupported(m))
+      let rec
+      try {
+        rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
+      } catch (e) {
+        stream.getTracks().forEach(tr => tr.stop())
+        this.voiceErr = '这个浏览器不支持录音，请换 Chrome/Edge/Safari 再试'
+        return
+      }
+      this._voiceStream = stream
+      this._voiceRec = rec
+      this._voiceChunks = []
+      this._voiceScope = this.activeGroup ? 'group' : 'direct'
+      this._voiceTo = this.activeGroup || this.active
+      this._voiceStartedAt = Date.now()
+      rec.ondataavailable = e => {
+        if (e.data && e.data.size) this._voiceChunks.push(e.data)
+      }
+      rec.onstop = () => this.onVoiceStopped()
+      rec.start()
+      this.voiceRecording = true
+      this.voiceSeconds = 0
+      this._voiceTimer = setInterval(() => {
+        this.voiceSeconds = Math.min(VOICE_MAX_SECONDS,
+          Math.floor((Date.now() - this._voiceStartedAt) / 1000))
+        if (this.voiceSeconds >= VOICE_MAX_SECONDS) this.finishVoiceRecord()
+      }, 250)
+    },
+    stopVoiceTracks() {
+      if (this._voiceTimer) { clearInterval(this._voiceTimer); this._voiceTimer = null }
+      if (this._voiceStream) {
+        this._voiceStream.getTracks().forEach(tr => tr.stop())
+        this._voiceStream = null
+      }
+      this.voiceRecording = false
+    },
+    finishVoiceRecord() {
+      if (!this.voiceRecording || !this._voiceRec) return
+      this._voiceAction = 'send'
+      this._voiceDuration = Math.min(VOICE_MAX_SECONDS, Math.max(1,
+        Math.round((Date.now() - this._voiceStartedAt) / 1000)))
+      try { this._voiceRec.stop() } catch (e) { this.stopVoiceTracks() }
+    },
+    cancelVoiceRecord() {
+      if (!this.voiceRecording) return
+      this._voiceAction = 'cancel'
+      try { this._voiceRec && this._voiceRec.stop() } catch (e) { /* 已停 */ }
+      this.stopVoiceTracks()
+    },
+    onVoiceStopped() {
+      const action = this._voiceAction
+      const chunks = this._voiceChunks || []
+      const mime = (this._voiceRec && this._voiceRec.mimeType) || 'audio/webm'
+      const scope = this._voiceScope
+      const to = this._voiceTo
+      const duration = this._voiceDuration || Math.max(1, this.voiceSeconds)
+      this.stopVoiceTracks()
+      this._voiceRec = null
+      if (action !== 'send') return
+      const blob = new Blob(chunks, { type: mime })
+      if (!blob.size) { toast.error('没录到声音，请重试'); return }
+      if (blob.size > VOICE_MAX_BYTES) {
+        toast.error('语音不能超过 5MB，请录短一点')
+        return
+      }
+      this.sendVoice(blob, duration, scope, to)
+    },
+    async uploadVoice(blob, duration) {
+      const fd = new FormData()
+      fd.append('file', blob, voiceFileName(blob.type))
+      fd.append('kind', 'voice')
+      fd.append('duration', String(duration))
+      const r = await api.post('/messages/upload', fd)
+      const att = r.data
+      if (!att || !att.url) throw new Error('上传失败')
+      return att
+    },
+    async sendVoice(blob, duration, scope, to) {
+      if (!to || this.sending) return
+      this.sending = true
+      this.uploading = true
+      const isGroup = scope === 'group'
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+      const localUrl = URL.createObjectURL(blob)
+      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, mine: true,
+        sender_id: this.meId, content: '[语音] ' + duration + '秒',
+        kind: 'voice',
+        attachment: { url: localUrl, name: voiceFileName(blob.type),
+          size: blob.size, mime: blob.type, duration },
+        created_at: now,
+        _retry: { scope, to, kind: 'voice', blob, duration } }
+      const list = isGroup ? this.gMsgs : this.msgs
+      list.push(tmp)
+      this.$nextTick(() => {
+        const el = isGroup ? this.$refs.gBody : this.$refs.chatBody
+        if (el) el.scrollTop = el.scrollHeight
+      })
+      try {
+        const att = await this.uploadVoice(blob, duration)
+        tmp._retry.attachment = att // 发送步失败重发不用再上传
+        if (isGroup) {
+          await api.post('/groups/' + to + '/messages',
+            { kind: 'voice', attachment: att })
+        } else {
+          await api.post('/messages',
+            { to_user_id: to, kind: 'voice', attachment: att })
+        }
+      } catch (err) {
+        tmp._failed = true
+        toast.error((err.response?.data?.error || '语音没发出去')
+          + '，可以点气泡下面的重发')
+        this.sending = false
+        this.uploading = false
+        return
+      }
+      URL.revokeObjectURL(localUrl)
+      if (isGroup) {
+        this.gMsgs = this.gMsgs.filter(m => m !== tmp)
+        await this.loadGMsgs(); this.loadGroups()
+      } else {
+        this.msgs = this.msgs.filter(m => m !== tmp)
+        await this.loadMsgs(); this.loadConvs()
+      }
+      this.sending = false
+      this.uploading = false
+    },
+    stopVoiceIf(id) {
+      if (id == null || this.voicePlayingId !== id) return
+      if (this._voiceAudio) { this._voiceAudio.pause(); this._voiceAudio = null }
+      this.voicePlayingId = null
+    },
+    async toggleVoicePlay(m) {
+      if (!m.attachment || !m.attachment.url) return
+      if (this.voicePlayingId === m.id) { this.stopVoiceIf(m.id); return }
+      this.stopVoiceIf(this.voicePlayingId)
+      this.voiceErrorId = null
+      await this.playVoice(m, true)
+    },
+    async playVoice(m, allowResign) {
+      const audio = new Audio(m.attachment.url)
+      this._voiceAudio = audio
+      this.voicePlayingId = m.id
+      const total = Number(m.attachment.duration) || 0
+      audio.ontimeupdate = () => {
+        const dur = (isFinite(audio.duration) && audio.duration > 0)
+          ? audio.duration : total
+        if (dur > 0) {
+          this.voiceProgress = { ...this.voiceProgress,
+            [m.id]: Math.min(1, audio.currentTime / dur) }
+        }
+      }
+      audio.onended = () => {
+        this.voiceProgress = { ...this.voiceProgress, [m.id]: 0 }
+        if (this.voicePlayingId === m.id) this.voicePlayingId = null
+        if (this._voiceAudio === audio) this._voiceAudio = null
+      }
+      audio.onerror = () => this.onVoicePlayError(m, allowResign)
+      try {
+        await audio.play()
+      } catch (e) {
+        this.onVoicePlayError(m, allowResign)
+      }
+    },
+    async onVoicePlayError(m, allowResign) {
+      if (this.voicePlayingId === m.id) this.voicePlayingId = null
+      // 签名过期是最常见原因：换一次新签自动重试，还不行才明说
+      if (allowResign && m.attachment && m.attachment.url
+          && !m.attachment.url.startsWith('blob:')) {
+        try {
+          const bare = m.attachment.url.split('?')[0]
+          const r = await api.post('/uploads/sign', { urls: [bare] })
+          const signed = r.data && r.data.signed && r.data.signed[bare]
+          if (signed) {
+            m.attachment = { ...m.attachment, url: signed }
+            await this.playVoice(m, false)
+            return
+          }
+        } catch (e) { /* 落到失败态 */ }
+      }
+      this.voiceErrorId = m.id
+    },
     pickFile() {
       if (this.uploading) return
       const el = this.$refs.fileInput
@@ -1523,6 +1798,7 @@ export default {
           ? '/groups/' + this.activeGroup + '/messages/' + m.id + '/recall'
           : '/messages/' + m.id + '/recall'
         await api.post(url)
+        this.stopVoiceIf(m.id)
         m.kind = 'recalled'
         m.content = '你撤回了一条消息'
         m.attachment = null
@@ -1885,6 +2161,59 @@ export default {
 }
 .read-mark { color: var(--brand-1); font-weight: 600; }
 .bubble.file-only { padding: var(--sp-2); max-width: 100%; }
+/* 语音气泡：播放钮+声波条+时长+进度，颜色走主题变量（玄黑可读） */
+.bubble.voice-only { padding: var(--sp-2) var(--sp-3); max-width: 100%; }
+.voice-bubble {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  max-width: 100%; min-height: 34px; padding: 2px 2px 7px;
+  border: none; background: transparent; color: var(--text1);
+  cursor: pointer; font: inherit; text-align: left;
+}
+.voice-ic { width: 17px; height: 17px; flex-shrink: 0; color: var(--brand-1); }
+.voice-bars { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2.5px; }
+.voice-bars i {
+  flex: 1; min-width: 2px; border-radius: 2px;
+  background: color-mix(in srgb, var(--text2) 45%, transparent);
+}
+.voice-bars i.on { background: var(--brand-1); }
+.voice-dur { flex-shrink: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text1); }
+.voice-progress {
+  position: absolute; left: 2px; right: 2px; bottom: 0; height: 3px;
+  border-radius: 3px; overflow: hidden;
+  background: color-mix(in srgb, var(--text2) 25%, transparent);
+}
+.voice-progress i { display: block; height: 100%; background: var(--brand-1); }
+.voice-err { display: block; font-size: var(--fs-xs); color: #cf3a3a; margin-top: 2px; }
+/* 录音条：红点脉冲+计时+取消/完成发送；权限被拒同条明说给去处 */
+.voice-rec-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 10px 14px 0; padding: 9px 12px; border-radius: 12px;
+  background: color-mix(in srgb, #cf3a3a 8%, var(--card-bg));
+  border: 1px solid color-mix(in srgb, #cf3a3a 32%, transparent);
+  color: var(--text1); font-size: var(--fs-sm);
+}
+.voice-rec-bar.err {
+  background: color-mix(in srgb, var(--brand-1) 8%, var(--card-bg));
+  border-color: color-mix(in srgb, var(--brand-1) 35%, transparent);
+}
+.voice-rec-dot {
+  width: 10px; height: 10px; border-radius: 50%; background: #cf3a3a;
+  flex-shrink: 0; animation: voice-rec-pulse 1.1s ease-in-out infinite;
+}
+@keyframes voice-rec-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .voice-rec-dot { animation: none; } }
+.voice-rec-txt { flex: 1; min-width: 120px; font-weight: 600; }
+.voice-rec-cancel, .voice-rec-send {
+  border-radius: 999px; padding: 6px 14px; cursor: pointer;
+  font-size: var(--fs-sm); font-weight: 700; font-family: inherit;
+}
+.voice-rec-cancel {
+  border: 1px solid var(--border); background: transparent; color: var(--text1);
+}
+.voice-rec-send {
+  border: none; background: var(--brand-1);
+  color: var(--btn-text-contrast, #fff);
+}
 .file-card {
   display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 260px;
   color: var(--text1); text-decoration: none; cursor: pointer;

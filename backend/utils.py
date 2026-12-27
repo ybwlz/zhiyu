@@ -209,17 +209,21 @@ def author_levels(cur, uids):
         out[r['uid']] = level_for_score((r['notes'] or 0) * 10 + (r['likes'] or 0) * 2 + (r['favs'] or 0) * 3)
     return out
 
-def notify(conn, user_id, actor_id, ntype, doc_id=None):
+def notify(conn, user_id, actor_id, ntype, doc_id=None, extra=None):
     """给 user_id 插入一条通知（actor 触发，排除自己通知自己）。
-    用户在设置里关掉的类别不生成（系统通知类不可关，见 notification_prefs）。"""
+    用户在设置里关掉的类别不生成（系统通知类不可关，见 notification_prefs）。
+    extra 为 dict 时存 JSON（如语音消息 {kind,duration}，只带类型
+    与时长，绝不带内容/地址）。"""
     if not user_id or user_id == actor_id:
         return
     from notification_prefs import wants
     with conn.cursor() as cur:
         if not wants(cur, user_id, ntype):
             return
-        cur.execute("INSERT INTO notifications (user_id, actor_id, type, doc_id) VALUES (%s, %s, %s, %s)",
-                    (user_id, actor_id, ntype, doc_id))
+        cur.execute("INSERT INTO notifications (user_id, actor_id, type, doc_id, extra) VALUES (%s, %s, %s, %s, %s)",
+                    (user_id, actor_id, ntype, doc_id,
+                     json.dumps(extra, ensure_ascii=False)
+                     if extra else None))
 
 
 # ═══════════════ 管理后台：内容审核与审计 ═══════════════

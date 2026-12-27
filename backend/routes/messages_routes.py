@@ -115,6 +115,56 @@ CHAT_FILE_EXT = {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md'
 CHAT_FILE_MAX = 20 * 1024 * 1024
 CHAT_URL_RE = re.compile(r'^/uploads/chat/[0-9a-f]{16}\.[a-z0-9]+$')
 
+# 语音消息（2026-12-28 核真补齐，此前只有 text/file）：录音走同一
+# 上传口 kind=voice，时长 1-60 秒、文件 ≤5MB，格式按魔数认
+# webm/ogg/mp3/wav/m4a/mp4/aac（浏览器 MediaRecorder 常见产出：
+# Chrome/Edge webm、Safari mp4/m4a、Firefox ogg）。
+VOICE_EXT = {'webm', 'ogg', 'mp3', 'wav', 'm4a', 'mp4', 'aac'}
+VOICE_MAX = 5 * 1024 * 1024
+VOICE_MIN_SECONDS = 1
+VOICE_MAX_SECONDS = 60
+VOICE_MIME = {'webm': 'audio/webm', 'ogg': 'audio/ogg',
+              'mp3': 'audio/mpeg', 'wav': 'audio/wav',
+              'm4a': 'audio/mp4', 'mp4': 'audio/mp4',
+              'aac': 'audio/aac'}
+
+
+def _detect_audio_format(head):
+    """按魔数识别音频真实格式，认不出回 None（同图片口径，
+    保存后缀以内容为准，文件名后缀不可信）。"""
+    if head.startswith(b'\x1a\x45\xdf\xa3'):
+        return 'webm'
+    if head.startswith(b'OggS'):
+        return 'ogg'
+    if head.startswith(b'RIFF') and len(head) >= 12 and head[8:12] == b'WAVE':
+        return 'wav'
+    if head.startswith(b'ID3') or (
+            len(head) >= 2 and head[0] == 0xFF
+            and head[1] in (0xFB, 0xF3, 0xF2)):
+        return 'mp3'
+    if len(head) >= 2 and head[0] == 0xFF and head[1] in (0xF1, 0xF9):
+        return 'aac'
+    if len(head) >= 12 and head[4:8] == b'ftyp':
+        brand = head[8:12]
+        if brand.startswith(b'M4A') or brand.startswith(b'M4B'):
+            return 'm4a'
+        if brand[:3] in (b'iso', b'mp4', b'avc', b'das'):
+            return 'mp4'
+    return None
+
+
+def _voice_duration(value):
+    """时长归一：1-60 的整数秒，坏值回 None。"""
+    if isinstance(value, bool):
+        return None
+    try:
+        dur = int(round(float(value)))
+    except (TypeError, ValueError):
+        return None
+    if dur < VOICE_MIN_SECONDS or dur > VOICE_MAX_SECONDS:
+        return None
+    return dur
+
 
 def _check_chat_magic(ext, head):
     if ext in ('docx', 'pptx', 'xlsx', 'zip') and not head.startswith(b'PK\x03\x04'):
@@ -150,7 +200,7 @@ def _detect_image_format(head):
     return None
 
 
-def _save_chat_file(file, user_id=None):
+def _save_chat_file(file, user_id=None, voice_duration=None):
     """校验并落盘聊天文件，返回 (url, name, size, mime) 或 (None, error)。
     配额接线：内容哈希去重（命中则复用已有文件、不计费）；新内容先查
     配额再落盘；超额时 err 为 {'quota': (used, limit)}，调用方按 07 纪律
@@ -159,7 +209,13 @@ def _save_chat_file(file, user_id=None):
     if not orig_name:
         return None, '请先选择文件'
     ext = orig_name.rsplit('.', 1)[-1].lower() if '.' in orig_name else ''
-    if ext not in CHAT_FILE_EXT:
+    is_voice = voice_duration is not None
+    if is_voice:
+        if _voice_duration(voice_duration) is None:
+            return None, '语音时长需在 1-60 秒内'
+        if ext not in VOICE_EXT:
+            return None, '语音只支持 webm/ogg/mp3/wav/m4a/mp4/aac 格式'
+    elif ext not in CHAT_FILE_EXT:
         return None, '不支持的文件类型'
     try:
         file.stream.seek(0, os.SEEK_END)
@@ -167,6 +223,8 @@ def _save_chat_file(file, user_id=None):
         file.stream.seek(0)
     except Exception:
         fsize = 0
+    if is_voice and fsize > VOICE_MAX:
+        return None, '语音不能超过 5MB，请录短一点'
     if fsize > CHAT_FILE_MAX:
         return None, '文件不能超过 20MB'
     if fsize == 0:
@@ -176,7 +234,12 @@ def _save_chat_file(file, user_id=None):
         file.stream.seek(0)
     except Exception:
         head = b''
-    if ext in ('png', 'jpg', 'jpeg', 'gif', 'webp'):
+    if is_voice:
+        real_ext = _detect_audio_format(head)
+        if real_ext is None:
+            return None, '这段语音文件损坏或不是真正的音频，请重新录'
+        ext = real_ext
+    elif ext in ('png', 'jpg', 'jpeg', 'gif', 'webp'):
         # 图片：按魔数识别真实格式，保存后缀以内容为准（见 _detect_image_format）。
         # 只有内容完全不认、不是任何已知图片时，才报“文件损坏”。
         real_ext = _detect_image_format(head)
@@ -194,7 +257,7 @@ def _save_chat_file(file, user_id=None):
     if len(data) != fsize:
         fsize = len(data)
     digest = sha256_bytes(data)
-    mime = file.mimetype or ''
+    mime = VOICE_MIME[ext] if is_voice else (file.mimetype or '')
     if user_id is not None:
         conn = get_conn()
         try:
@@ -204,9 +267,12 @@ def _save_chat_file(file, user_id=None):
                     register_file(cur, user_id, digest, fsize, mime,
                                   dup['storage_path'])
                     conn.commit()
-                    return {'url': sign_url(storage_path_to_url(dup['storage_path'])),
+                    meta = {'url': sign_url(storage_path_to_url(dup['storage_path'])),
                             'name': orig_name, 'size': fsize,
-                            'mime': mime}, None
+                            'mime': mime}
+                    if is_voice:
+                        meta['duration'] = _voice_duration(voice_duration)
+                    return meta, None
                 over = check_quota(cur, user_id, fsize)
                 if over:
                     return None, {'quota': over}
@@ -228,8 +294,11 @@ def _save_chat_file(file, user_id=None):
             conn.commit()
         finally:
             conn.close()
-    return {'url': sign_url('/uploads/chat/' + fname), 'name': orig_name,
-            'size': fsize, 'mime': file.mimetype or ''}, None
+    meta = {'url': sign_url('/uploads/chat/' + fname), 'name': orig_name,
+            'size': fsize, 'mime': mime}
+    if is_voice:
+        meta['duration'] = _voice_duration(voice_duration)
+    return meta, None
 
 
 def _validate_attachment(att):
@@ -247,6 +316,41 @@ def _validate_attachment(att):
     if not isinstance(size, int) or size <= 0 or size > CHAT_FILE_MAX:
         return False, '附件大小非法'
     return True, None
+
+
+def _validate_voice_attachment(att):
+    """语音附件校验：本站 chat 音频 + 时长 1-60 秒 + ≤5MB。
+    归一 duration/mime 后返回 (ok, error)。"""
+    if not isinstance(att, dict):
+        return False, '语音格式错误，请重新录'
+    url = strip_signatures(str(att.get('url') or ''))
+    att['url'] = url
+    if not CHAT_URL_RE.match(url):
+        return False, '语音链接非法，请重新录'
+    ext = url.rsplit('.', 1)[-1].lower()
+    if ext not in VOICE_EXT:
+        return False, '语音只支持 webm/ogg/mp3/wav/m4a/mp4/aac 格式'
+    size = att.get('size')
+    if not isinstance(size, int) or isinstance(size, bool) \
+            or size <= 0 or size > VOICE_MAX:
+        return False, '语音不能超过 5MB，请录短一点'
+    dur = _voice_duration(att.get('duration'))
+    if dur is None:
+        return False, '语音时长需在 1-60 秒内'
+    att['duration'] = dur
+    att['mime'] = VOICE_MIME[ext]
+    if not str(att.get('name') or ''):
+        att['name'] = '语音.' + ext
+    return True, None
+
+
+def _voice_owner_ok(cur, att, uid):
+    """语音只能发自己上传的：files 首传者是本人。防把别人发来的
+    语音附件原样转发给第三人（链接在手也不行）。"""
+    rel = att['url'][len('/uploads/'):]
+    cur.execute("SELECT 1 FROM files WHERE storage_path=%s "
+                "AND owner_user_id=%s LIMIT 1", (rel, uid))
+    return bool(cur.fetchone())
 
 
 RECALL_WINDOW_SECONDS = 120  # 撤回时限 2 分钟（App 无撤回口径，取通用值）
@@ -342,7 +446,13 @@ def message_upload(user=None):
     file = request.files.get('file')
     if not file:
         return jsonify({'error': '请先选择文件'}), 400
-    meta, err = _save_chat_file(file, user['id'])
+    voice_duration = None
+    if str(request.form.get('kind') or '') == 'voice':
+        voice_duration = request.form.get('duration')
+        if _voice_duration(voice_duration) is None:
+            return jsonify({'error': '语音时长需在 1-60 秒内'}), 400
+    meta, err = _save_chat_file(file, user['id'],
+                                voice_duration=voice_duration)
     if isinstance(err, dict) and 'quota' in err:
         return quota_exceeded_response(*err['quota'])
     if err:
@@ -360,13 +470,20 @@ def message_send(user=None):
     att = data.get('attachment')
     if not to_key:
         return jsonify({'error': '参数错误'}), 400
-    if kind not in ('text', 'file'):
+    if kind not in ('text', 'file', 'voice'):
         return jsonify({'error': '参数错误'}), 400
     if kind == 'file':
         ok, err = _validate_attachment(att)
         if not ok:
             return jsonify({'error': err}), 400
         content = str(att.get('name') or '')
+    elif kind == 'voice':
+        ok, err = _validate_voice_attachment(att)
+        if not ok:
+            return jsonify({'error': err}), 400
+        # 预览文案就是 content：会话列表/通知只显 [语音] X秒，
+        # 不漏文件名与地址（同文件消息 content=文件名口径）
+        content = '[语音] %d秒' % att['duration']
     elif not content or len(content) > 2000:
         return jsonify({'error': '内容需在 1-2000 字内'}), 400
     conn = get_conn()
@@ -399,6 +516,21 @@ def message_send(user=None):
                         (to_id, user['id']))
                     if not cur.fetchone():
                         return jsonify({'error': '对方只接受关注的人私信'}), 403
+            if kind == 'voice':
+                if _to_row.get('username') == 'ai':
+                    return jsonify(
+                        {'error': 'AI 助手还听不了语音，请打字发给它'}), 400
+                cur.execute(
+                    "SELECT id FROM friendships WHERE status='accepted' "
+                    "AND ((user_id=%s AND friend_id=%s) "
+                    "OR (user_id=%s AND friend_id=%s))",
+                    (user['id'], to_id, to_id, user['id']))
+                if not cur.fetchone():
+                    return jsonify(
+                        {'error': '语音只能发给好友，先加好友再发语音'}), 403
+                if not _voice_owner_ok(cur, att, user['id']):
+                    return jsonify(
+                        {'error': '这条语音不是你录的，不能转发'}), 403
             cur.execute("INSERT INTO messages (sender_id, receiver_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
                         (user['id'], to_id, content, kind, json.dumps(att, ensure_ascii=False) if att else None))
             msg_id = cur.lastrowid
@@ -415,7 +547,10 @@ def message_send(user=None):
                             (to_id, user['id']))
                 _pref = cur.fetchone()
                 if not (_pref and _pref.get('muted')):
-                    notify(conn, to_id, user['id'], 'message')
+                    notify(conn, to_id, user['id'], 'message',
+                           extra=({'kind': 'voice',
+                                   'duration': att['duration']}
+                                  if kind == 'voice' else None))
             # 发给 AI 官方账号 → DeepSeek 生成回复（异步同请求内完成）
             if ai_id and to_id == ai_id:
                 reply = _ai_reply(user['id'], content)
@@ -471,7 +606,7 @@ def message_clear(user):
         with conn.cursor() as cur:
             # 配额接线：删前记下文件附件，删后释放引用
             cur.execute(
-                "SELECT attachment FROM messages WHERE ((sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)) AND kind='file'",
+                "SELECT attachment FROM messages WHERE ((sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)) AND kind IN ('file','voice')",
                 (user['id'], to_user_id, to_user_id, user['id']))
             doomed = [r['attachment'] for r in cur.fetchall()]
             cur.execute(
@@ -841,12 +976,16 @@ def group_leave(gid, user=None):
                 if g['owner_id'] == user['id']:
                     cur.execute("UPDATE chat_groups SET owner_id=%s WHERE id=%s", (nxt['user_id'], gid))
             else:
+                cur.execute("SELECT attachment FROM group_messages WHERE group_id=%s AND kind IN ('file','voice')", (gid,))
+                doomed = [r['attachment'] for r in cur.fetchall()]
                 cur.execute("DELETE FROM message_reads WHERE message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (gid,))
                 cur.execute("DELETE FROM group_messages WHERE group_id=%s", (gid,))
                 cur.execute("DELETE FROM chat_groups WHERE id=%s", (gid,))
         conn.commit()
     finally:
         conn.close()
+    if doomed:
+        _release_attachments(doomed)
     return jsonify({'success': True})
 
 
@@ -855,6 +994,7 @@ def group_leave(gid, user=None):
 def group_dissolve(gid, user=None):
     """解散群聊（仅群主）：消息/已读/成员一并删，成员列表里随之消失"""
     conn = get_conn()
+    doomed = []
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT owner_id FROM chat_groups WHERE id=%s", (gid,))
@@ -863,6 +1003,8 @@ def group_dissolve(gid, user=None):
                 return jsonify({'error': '群不存在'}), 404
             if g['owner_id'] != user['id']:
                 return jsonify({'error': '只有群主能解散群聊'}), 403
+            cur.execute("SELECT attachment FROM group_messages WHERE group_id=%s AND kind IN ('file','voice')", (gid,))
+            doomed = [r['attachment'] for r in cur.fetchall()]
             cur.execute("DELETE FROM message_reads WHERE message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (gid,))
             cur.execute("DELETE FROM group_messages WHERE group_id=%s", (gid,))
             cur.execute("DELETE FROM chat_group_members WHERE group_id=%s", (gid,))
@@ -870,6 +1012,7 @@ def group_dissolve(gid, user=None):
         conn.commit()
     finally:
         conn.close()
+    _release_attachments(doomed)
     return jsonify({'success': True})
 
 
@@ -982,13 +1125,18 @@ def group_message_send(gid, user=None):
     content = strip_signatures((data.get('content') or '').strip())
     kind = str(data.get('kind') or 'text')
     att = data.get('attachment')
-    if kind not in ('text', 'file'):
+    if kind not in ('text', 'file', 'voice'):
         return jsonify({'error': '参数错误'}), 400
     if kind == 'file':
         ok, err = _validate_attachment(att)
         if not ok:
             return jsonify({'error': err}), 400
         content = str(att.get('name') or '')
+    elif kind == 'voice':
+        ok, err = _validate_voice_attachment(att)
+        if not ok:
+            return jsonify({'error': err}), 400
+        content = '[语音] %d秒' % att['duration']
     elif not content or len(content) > 2000:
         return jsonify({'error': '内容需在 1-2000 字内'}), 400
     conn = get_conn()
@@ -997,6 +1145,9 @@ def group_message_send(gid, user=None):
             cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
+            if kind == 'voice' and not _voice_owner_ok(cur, att, user['id']):
+                return jsonify(
+                    {'error': '这条语音不是你录的，不能转发'}), 403
             cur.execute("INSERT INTO group_messages (group_id, sender_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
                         (gid, user['id'], content, kind, json.dumps(att, ensure_ascii=False) if att else None))
         conn.commit()
@@ -1021,7 +1172,7 @@ def group_messages_clear(gid, user=None):
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
             # 配额接线：删前记下文件附件，删后释放引用
-            cur.execute("SELECT attachment FROM group_messages WHERE group_id=%s AND kind='file'", (gid,))
+            cur.execute("SELECT attachment FROM group_messages WHERE group_id=%s AND kind IN ('file','voice')", (gid,))
             doomed = [r['attachment'] for r in cur.fetchall()]
             cur.execute("DELETE FROM message_reads WHERE message_id IN (SELECT id FROM group_messages WHERE group_id=%s)", (gid,))
             cur.execute("DELETE FROM group_messages WHERE group_id=%s", (gid,))

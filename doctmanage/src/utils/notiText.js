@@ -19,7 +19,9 @@ export function notiText(n) {
     case 'friend_request': return `${who} 请求添加你为好友`
     case 'friend_accepted': return `${who} 通过了你的好友申请`
     case 'follow': return `${who} 关注了你`
-    case 'message': return `${who} 给你发来一条消息`
+    case 'message': return e.kind === 'voice'
+      ? `${who} 给你发来一条语音 [语音]${e.duration ? ' ' + e.duration + '秒' : ''}`
+      : `${who} 给你发来一条消息`
     case 'series_update': return `你追更的合集「${(e.series_title || '').slice(0, 16)}」更新了${e.chapter_title ? `：${String(e.chapter_title).slice(0, 20)}` : ''}`
     case 'doc_update': return `${who} 更新了你订阅的笔记${(e.doc_title || title) ? `「${String(e.doc_title || title).slice(0, 16)}」` : ''}`
     case 'doc_cited': return `${who} 在「${String(e.from_title || '一篇笔记').slice(0, 16)}」里引用了你的笔记`
