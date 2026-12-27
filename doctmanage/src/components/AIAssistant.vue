@@ -94,18 +94,36 @@
             <div v-if="m.role === 'user' && m.images && m.images.length" class="ai-user-imgs">
               <img v-for="(src, si) in m.images" :key="si" :src="src" alt="图片" />
             </div>
-            <div class="ai-answer" v-if="m.html" v-html="m.content"></div>
+            <!-- 长文文件卡：全文不刷进气泡，卡上看标题/字数/摘录/状态，点开整页读 -->
+            <div v-if="isFileCard(m, i)" class="ai-file-card">
+              <button type="button" class="ai-file-main" :aria-label="'打开全文《' + longDocMeta(m.content).title + '》'" @click="openDoc(m)">
+                <span class="ai-file-ico"><AppIcon name="doc" /></span>
+                <span class="ai-file-text">
+                  <b class="ai-file-title">{{ longDocMeta(m.content).title }}</b>
+                  <span class="ai-file-excerpt">{{ longDocMeta(m.content).excerpt }}</span>
+                  <span class="ai-file-status">{{ longDocStatus(m) }}</span>
+                </span>
+              </button>
+              <div class="ai-file-ops">
+                <button class="ai-act" type="button" @click="openDoc(m)">打开全文</button>
+                <button v-if="saveNoteAction(m)" class="ai-act" type="button" @click="runAction(saveNoteAction(m))"><AppIcon name="download" /> 存为笔记</button>
+                <button class="ai-act" type="button" @click="copyMsg(m)"><AppIcon name="copy" /> {{ m.copied ? '已复制' : '复制' }}</button>
+                <button v-if="m.failed" class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重试</button>
+                <button v-else-if="!m.stream && hasPrevUser(i)" class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重新生成</button>
+              </div>
+            </div>
+            <div class="ai-answer" v-else-if="m.html" v-html="m.content"></div>
             <div class="ai-user-q" v-else-if="m.role === 'user'">{{ m.content }}</div>
             <div class="ai-answer" v-else-if="m.content && !m.stream" v-html="renderMd(m.content)"></div>
             <div class="ai-answer ai-streaming" v-else-if="m.content && m.stream">{{ m.content }}</div>
-            <div v-if="m.failed" class="ai-actions">
+            <div v-if="m.failed && !isFileCard(m, i)" class="ai-actions">
               <button class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重试</button>
             </div>
-            <div v-if="m.actions && m.actions.length" class="ai-actions">
-              <button v-for="(a, ai) in m.actions" :key="ai" class="ai-act" @click="runAction(a)"><AppIcon v-if="a.icon" :name="a.icon" /> {{ a.label }}</button>
+            <div v-if="visibleActions(m, i).length" class="ai-actions">
+              <button v-for="(a, ai) in visibleActions(m, i)" :key="ai" class="ai-act" @click="runAction(a)"><AppIcon v-if="a.icon" :name="a.icon" /> {{ a.label }}</button>
             </div>
             <!-- 每条 AI 回答的操作（P1-16）：复制 / 重新生成 / 点赞 -->
-            <div v-if="m.role === 'assistant' && m.content && !m.stream && hasPrevUser(i)" class="ai-msg-ops">
+            <div v-if="m.role === 'assistant' && m.content && !m.stream && hasPrevUser(i) && !isFileCard(m, i)" class="ai-msg-ops">
               <button class="ai-op" type="button" @click="copyMsg(m)"><AppIcon name="copy" /> {{ m.copied ? '已复制' : '复制' }}</button>
               <button class="ai-op" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重新生成</button>
               <button class="ai-op" type="button" :class="{ liked: m.liked }" :aria-pressed="!!m.liked" @click="m.liked = !m.liked"><AppIcon name="like" /> {{ m.liked ? '已赞' : '点赞' }}</button>
@@ -177,6 +195,22 @@
         </footer>
         <input ref="imgInputRef" type="file" accept="image/*" multiple hidden @change="onImagesPicked" />
         </div><!-- /.ai-chat -->
+        <!-- 长文整页预览：整屏一页读全文，可滚动，返回回对话 -->
+        <div v-if="docMsg" class="ai-doc-page" role="dialog" aria-modal="true" :aria-label="'全文《' + longDocMeta(docMsg.content).title + '》'">
+          <header class="ai-doc-head">
+            <button class="ai-close" type="button" aria-label="返回对话" @click="docMsg = null">←</button>
+            <div class="ai-doc-head-main">
+              <b class="ai-doc-title">{{ longDocMeta(docMsg.content).title }}</b>
+              <span class="ai-file-status">{{ longDocStatus(docMsg) }}</span>
+            </div>
+            <button v-if="saveNoteAction(docMsg)" class="ai-act" type="button" @click="runAction(saveNoteAction(docMsg))"><AppIcon name="download" /> 存为笔记</button>
+            <button class="ai-act" type="button" @click="copyMsg(docMsg)"><AppIcon name="copy" /> {{ docMsg.copied ? '已复制' : '复制' }}</button>
+          </header>
+          <div class="ai-doc-body">
+            <div v-if="docMsg.stream" class="ai-answer ai-streaming">{{ docMsg.content }}</div>
+            <div v-else class="ai-answer" v-html="renderMd(docMsg.content)"></div>
+          </div>
+        </div>
       </div>
     </Transition>
   </div>
@@ -198,6 +232,7 @@ import AiAvatar from './AiAvatar.vue'
 import AiCharacterPicker from './AiCharacterPicker.vue'
 
 import { shouldOfferSaveNote, citationLine } from '@/utils/webAiMcp.js'
+import { shouldFileCard, longDocMeta, longDocStatus } from '@/utils/webAiLongDoc.js'
 
 const open = defineModel('open', { default: false })
 
@@ -267,6 +302,18 @@ const input = ref('')
 const inputRef = ref(null)
 // 读屏礼貌播报：只报「正在思考 / 回答完成」两句，流式逐字不进 live 区防刷屏
 const liveMsg = ref('')
+// 长文整页预览当前打开的那条消息（null=没打开）
+const docMsg = ref(null)
+const openDoc = (m) => { docMsg.value = m }
+const prevUserText = (i) => {
+  for (let j = i - 1; j >= 0; j--) if (messages.value[j].role === 'user') return messages.value[j].content || ''
+  return ''
+}
+// 文件卡判定：流式中锁定的 fileCard，或历史长回答按同一门槛现判
+const isFileCard = (m, i) => m.role === 'assistant' && !m.html && !!m.content
+  && (m.fileCard || shouldFileCard(prevUserText(i), m.content))
+const saveNoteAction = (m) => (m.actions || []).find(a => a.type === 'save-note') || null
+const visibleActions = (m, i) => (m.actions || []).filter(a => !(isFileCard(m, i) && a.type === 'save-note'))
 const thinking = ref(false)
 let abortCtl = null
 const stopAsking = () => { if (abortCtl) abortCtl.abort() }
@@ -858,10 +905,13 @@ const askQuestion = async (text, images = []) => {
     if (typeTimer) return
     typeTimer = setInterval(() => {
       if (typeBuf) {
-        // 逐字打字机：无论网络一次到达多少字符，都按固定速率逐字显示（16ms/字 ≈ 60字/秒），
-        // 避免整批 delta 在一次 read 到达时被整体渲染成“一次性出现”
-        assistantMsg.content += typeBuf.slice(0, 1)
-        typeBuf = typeBuf.slice(1)
+        // 打字机：短回答逐字蹦；积压多了按比例加速排空（长文不再 60字/秒
+        // 拖几十秒），仍是一段段往外蹦而不是整批一次性出现
+        const step = Math.max(1, Math.ceil(typeBuf.length / 24))
+        assistantMsg.content += typeBuf.slice(0, step)
+        typeBuf = typeBuf.slice(step)
+        // 长文过门槛锁定文件卡形态：之后只涨卡上字数，不再刷气泡
+        if (!assistantMsg.fileCard && shouldFileCard(text, assistantMsg.content)) assistantMsg.fileCard = true
         scrollToBottom()
       } else {
         clearInterval(typeTimer)
@@ -871,7 +921,7 @@ const askQuestion = async (text, images = []) => {
   }
   // 思考过程只在后台累积（不打字机、不渲染），流结束才一次性交给 reasoning 折叠区
   let reasoningBuf = ''
-  let ctxNotes = []
+  let citeNotes = []
   let aiChanged = false
   try {
     const token = localStorage.getItem('kb_token') || ''
@@ -949,7 +999,9 @@ const askQuestion = async (text, images = []) => {
                 router.push('/zhiyu/edit')
               }
             } else if (obj.done) {
-              ctxNotes = obj.context_notes || []
+              // 依据只认后端真引用 citations（服务端判定真用到的笔记）；
+              // context_notes 是检索捞到的候选，不摊出来、不当依据挂
+              citeNotes = obj.citations || []
               // AI 通过工具改了笔记/存了草稿 → 通知当前页面刷新
               if (obj.changed) {
                 aiChanged = true
@@ -989,7 +1041,7 @@ const askQuestion = async (text, images = []) => {
       }
       // 动作按钮：检索到的笔记可打开 + 页面能力 + 生成内容可存为笔记
       const acts = []
-      assistantMsg.cites = citationLine(ctxNotes)
+      assistantMsg.cites = citationLine(citeNotes)
       const lastUser = [...messages.value].reverse().find(m => m.role === 'user')
       const intent = lastUser ? (lastUser.content || '') : ''
       // 意图判定：区分「诊断/检查」与「生成/写入」——"看看这篇有什么问题"是检查，不是让 AI 生成内容
@@ -1068,17 +1120,26 @@ const askQuestion = async (text, images = []) => {
       scrollToBottom()
     }
   } catch (e) {
-    flushType()
     if (reasoningBuf) { assistantMsg.reasoning = reasoningBuf; reasoningBuf = '' }
     if (e && e.name === 'AbortError') {
-      // 用户主动停止：已出的正文保留，明说已停止，不算失败
-      assistantMsg.content = (assistantMsg.content || '').trim()
-        ? assistantMsg.content + '\n\n（已停止）' : '已停止。'
+      // 用户主动停止：请求已真断；未显示的缓冲直接丢弃（不整段倒出来），
+      // 已出的正文保留，明说已停止，不算失败。文件卡靠状态行明说，
+      // 不把「（已停止）」写进长文正文（免得存笔记/复制带上）。
+      if (typeTimer) { clearInterval(typeTimer); typeTimer = null }
+      typeBuf = ''
+      assistantMsg.stopped = true
+      if (!assistantMsg.fileCard) {
+        assistantMsg.content = (assistantMsg.content || '').trim()
+          ? assistantMsg.content + '\n\n（已停止）' : '已停止。'
+      }
     } else {
+      flushType()
       assistantMsg.failed = true
-      assistantMsg.content = (assistantMsg.content || '').trim()
-        ? assistantMsg.content + '\n\n（回答中断，可点重试）'
-        : '网络不通，AI 没答上来，可点重试。'
+      if (!assistantMsg.fileCard) {
+        assistantMsg.content = (assistantMsg.content || '').trim()
+          ? assistantMsg.content + '\n\n（回答中断，可点重试）'
+          : '网络不通，AI 没答上来，可点重试。'
+      }
     }
     assistantMsg.stream = false
     scrollToBottom()
@@ -1255,6 +1316,7 @@ const runAction = async (act) => {
 // Esc 先关内层浮层（换形象/会话列表）再关面板，关闭后焦点回 AI 球不丢回 body。
 const closePanel = () => { open.value = false }
 const onPanelEsc = (e) => {
+  if (docMsg.value) { docMsg.value = null; e.stopPropagation(); return }
   if (characterPickerOpen.value) { characterPickerOpen.value = false; e.stopPropagation(); return }
   if (sessionsOpen.value && !props.fullPage) { sessionsOpen.value = false; e.stopPropagation(); return }
   if (!props.fullPage) { e.stopPropagation(); closePanel() }
@@ -1782,4 +1844,20 @@ watch(open, (v) => {
 /* 会话抽屉：左侧滑入滑出 */
 .drawer-enter-active, .drawer-leave-active { transition: transform 0.25s ease; }
 .drawer-enter-from, .drawer-leave-to { transform: translateX(-105%); }
+/* ── 长文文件卡 + 整页预览 ── */
+.ai-file-card { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-soft); padding: var(--sp-3); margin: var(--sp-1) 0; max-width: 100%; box-sizing: border-box; }
+.ai-file-main { display: flex; gap: var(--sp-3); width: 100%; text-align: left; background: none; border: none; cursor: pointer; padding: 0; font-family: inherit; color: var(--text1); }
+.ai-file-ico { flex: none; width: 38px; height: 46px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg); color: var(--brand-1); }
+.ai-file-ico .app-ic { width: 20px; height: 20px; }
+.ai-file-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ai-file-title { font-size: var(--fs-base); color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-file-excerpt { font-size: var(--fs-sm); color: var(--text2); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ai-file-status { font-size: var(--fs-xs); color: var(--text2); }
+.ai-file-ops { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-3); }
+.ai-doc-page { position: fixed; inset: 0; z-index: 2100; background: var(--bg); color: var(--text1); display: flex; flex-direction: column; }
+.ai-doc-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.ai-doc-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ai-doc-title { font-size: 16px; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-doc-body { flex: 1; overflow-y: auto; overflow-x: clip; padding: var(--sp-4) 18px calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
+.ai-doc-body .ai-answer { max-width: 760px; margin: 0 auto; overflow-wrap: anywhere; }
 </style>

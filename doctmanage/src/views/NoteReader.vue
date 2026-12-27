@@ -1231,6 +1231,9 @@ const summaryMd = (t) => { void mathReady.value; return md.render(t) }
 // 生成中面板自动跟滚：贴着底部才跟，用户上滑看旧内容时不强拽；滑回底部自动恢复跟滚
 const summaryBodyRef = ref(null)
 const summaryFollow = ref(true)
+let summaryAbort = null
+// 关总结面板 = 真断流（不让它在后台继续生成烧额度），已出的保留
+const closeSummary = () => { if (summaryAbort) summaryAbort.abort(); summaryOpen.value = false }
 const onSummaryScroll = () => {
   const el = summaryBodyRef.value
   if (el) summaryFollow.value = isNearBottom(el)
@@ -1388,14 +1391,18 @@ const aiSummary = async () => {
   summary.value = ''
   try {
     const token = localStorage.getItem('kb_token') || ''
+    summaryAbort = new AbortController()
     const resp = await fetch('/api/ai/chat', {
       method: 'POST',
+      signal: summaryAbort.signal,
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
       body: JSON.stringify({ question: '请总结这篇笔记的核心要点（分点列出），并说明哪些地方需要特别注意', note_id: docId.value, stream: true }),
     })
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
-      summary.value = err.error === 'AI 额度已用完，可去知屿币商城兑换' ? 'AI 额度已用完，可去知屿币商城兑换' : '总结失败：' + (err.error || '网络异常')
+      summary.value = resp.status === 402 ? '免费额度已用完，可去知屿币商城兑换 AI 次数。'
+        : resp.status === 401 ? '登录已过期，请重新登录后再总结。'
+        : '总结没生成出来，请稍后再试。'
     } else {
       const reader = resp.body.getReader()
       const decoder = new TextDecoder('utf-8')
@@ -1412,14 +1419,21 @@ const aiSummary = async () => {
           try {
             const obj = JSON.parse(line.slice(5).trim())
             if (obj.delta) summary.value += obj.delta
-            else if (obj.error) summary.value += '\n' + obj.error
+            else if (obj.error) summary.value += (summary.value ? '\n\n' : '') + '（总结中断，可重新点 AI 总结再试）'
           } catch (e) { /* 忽略 */ }
         }
       }
     }
   } catch (e) {
-    summary.value = '网络异常：' + e.message
+    if (e && e.name === 'AbortError') {
+      if (summary.value) summary.value += '\n\n（已停止）'
+    } else {
+      summary.value = summary.value
+        ? summary.value + '\n\n（总结中断，可重新点 AI 总结再试）'
+        : '网络不通，总结没生成出来，可重新点 AI 总结再试。'
+    }
   }
+  summaryAbort = null
   summaryLoading.value = false
 }
 
@@ -1646,7 +1660,8 @@ const sendFriendReq = async () => {
           <div class="summary-head">
             <span><AppIcon name="bot" /> AI 总结</span>
             <span v-if="summaryLoading" class="summary-loading">生成中…</span>
-            <button type="button" class="anchor-x" aria-label="关闭 AI 总结" @click="summaryOpen = false">✕</button>
+            <button v-if="summaryLoading" type="button" class="anchor-x" @click="closeSummary">停止</button>
+            <button type="button" class="anchor-x" aria-label="关闭 AI 总结" @click="closeSummary">✕</button>
           </div>
           <div ref="summaryBodyRef" class="summary-body" @scroll="onSummaryScroll">
             <div v-html="summaryMd(summary)"></div>

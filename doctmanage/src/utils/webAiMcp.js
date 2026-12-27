@@ -21,8 +21,11 @@ export function shouldOfferSaveNote(intent, aiContent) {
   if (/看看|检查|审查|审阅|体检|有什么问题|有没有问题|有问题吗|毛病|评价一下|咋样|怎么样|挑错|找茬|质量/.test(q)) return false
   // AI 在反问征询，不把对话存成笔记
   if (/(?:你看|你(?:觉得|想|说)|请问|要不要|是否要|回复「|请(?:告诉|回复|选择)|你可以选择|需要我).{0,30}(?:吗|吧|呢|？|\?|即可|告诉|回复)/.test(body)) return false
-  return /存为笔记|保存为笔记|整理成笔记|写成笔记|写一[篇个]|写篇|生成一[篇份个]|起草|续写|帮我写|写一份|写个提纲|做一份|整理成|总结成|编成/.test(q)
-    || (/总结|整理|提纲|大纲/.test(q) && !/你会|你能|功能/.test(q))
+  if (/存为笔记|保存为笔记|整理成笔记|写成笔记|写一[篇个]|写篇|生成一[篇份个]|起草|续写|帮我写|写一份|写个提纲|做一份|整理成|总结成|编成/.test(q)) return true
+  if (/总结|整理|提纲|大纲/.test(q) && !/你会|你能|功能/.test(q)) return true
+  // 明确问了知识性内容且回答有实质长度 → 也给存为笔记（闲聊/问候不给）
+  if (/^(你好|您好|哈喽|hello|hi|嗨|谢谢|感谢|再见|拜拜|晚安|在吗)[呀啊呢哦嘛哈\s!！。,.，~～]*$/i.test(q.trim())) return false
+  return body.length >= 200 && /什么是|为什么|怎么|如何|区别|原理|定义|解释|讲讲|介绍一下|有哪些|是什么|含义|作用|方法|步骤|公式|定理|概念/.test(q)
 }
 
 // 调用记录工具名说人话，未知工具不露内部码
@@ -44,7 +47,7 @@ export function auditToolLabel(name) {
   return TOOL_LABELS[name] || '调用工具'
 }
 
-// 依据行：只挂真用到的笔记，紧凑一行（标题去重、最多 4 篇）
+// 依据行：只挂真用到的笔记，紧凑一行（标题去重、最多 3 篇）
 export function citationLine(notes) {
   const seen = new Set()
   const out = []
@@ -52,8 +55,10 @@ export function citationLine(notes) {
     const title = String(n?.title || '').trim()
     if (!title || seen.has(title)) continue
     seen.add(title)
-    out.push({ id: n.id, public_id: n.public_id, title })
-    if (out.length >= 4) break
+    // 后端真引用 citations 用 doc_key；旧形态 id/public_id 兼容
+    const key = n.doc_key || n.public_id || n.id
+    out.push({ id: key, public_id: key, title })
+    if (out.length >= 3) break
   }
   return out
 }
