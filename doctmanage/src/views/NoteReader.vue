@@ -47,9 +47,16 @@ const loading = ref(true)
 const notFound = ref(false)
 const interact = ref({ liked: false, favorited: false, shared: false })
 const comments = ref([])
-// 评论先显 30 条（2026-12-27 性能批：热门笔记几百条评论此前全量建 DOM）
-const commentShow = ref(30)
-const visibleComments = computed(() => comments.value.slice(0, commentShow.value))
+// 评论服务端分页（2026-12-27 遗留组四）：一页 30 条，点加载更多续拉，
+// 不再全量拉回本地切片（热门笔记几百条评论此前整包下载）。
+// commentStart 是当前列表第一条在全部评论里的位置：发表后跳到最新一页时 >0。
+const COMMENT_PAGE = 30
+const commentTotal = ref(0)
+const commentStart = ref(0)
+const commentHasMore = ref(false)
+const commentMoreLoading = ref(false)
+const commentMoreError = ref(false)
+const visibleComments = computed(() => comments.value)
 const commentText = ref('')
 // 手机没有 Ctrl 键，占位别提桌面快捷键
 const commentPlaceholder = computed(() => replyTarget.value
@@ -695,6 +702,10 @@ const outlineWatch = watch(rendered, () => {
 watch(() => route.params.key, () => {
   doc.value = null
   comments.value = []
+  commentTotal.value = 0
+  commentStart.value = 0
+  commentHasMore.value = false
+  commentMoreError.value = false
   outline.value = []
   interact.value = {}
   prevNote.value = null
@@ -874,12 +885,43 @@ const onAiGotoCurrentEdit = () => {
 }
 const loadError = ref(false)
 const commentsError = ref(false)
+const applyCommentPage = (data, start, append) => {
+  const items = Array.isArray(data?.items) ? data.items : []
+  comments.value = append ? [...comments.value, ...items] : items
+  commentTotal.value = typeof data?.total === 'number' ? data.total : comments.value.length
+  commentStart.value = start
+  commentHasMore.value = !!data?.has_more
+}
 const loadComments = async () => {
   try {
-    const cm = await api.get(`/notes/${docId.value}/comments`)
-    comments.value = cm.data
+    const cm = await api.get(`/notes/${docId.value}/comments`, { params: { limit: COMMENT_PAGE, offset: 0 } })
+    applyCommentPage(cm.data, 0, false)
     commentsError.value = false
+    commentMoreError.value = false
   } catch (e) { commentsError.value = true /* 留旧评论，界面明说可重试，不装没评论 */ }
+}
+const loadMoreComments = async () => {
+  if (commentMoreLoading.value || !commentHasMore.value) return
+  commentMoreLoading.value = true
+  commentMoreError.value = false
+  try {
+    const offset = commentStart.value + comments.value.length
+    const cm = await api.get(`/notes/${docId.value}/comments`, { params: { limit: COMMENT_PAGE, offset } })
+    applyCommentPage(cm.data, commentStart.value, true)
+  } catch (e) { commentMoreError.value = true /* 已显示的留着，按钮变重试，不塌列表 */ }
+  commentMoreLoading.value = false
+}
+// 发表后跳到最新一页：新评论在最后，逐页点加载更多找它太烦；
+// 界面明说已跳到最新，可一键回第一页从头看
+const loadLatestComments = async () => {
+  const total = commentTotal.value + 1
+  const start = Math.max(0, total - COMMENT_PAGE)
+  try {
+    const cm = await api.get(`/notes/${docId.value}/comments`, { params: { limit: COMMENT_PAGE, offset: start } })
+    applyCommentPage(cm.data, start, false)
+    commentsError.value = false
+    commentMoreError.value = false
+  } catch (e) { commentsError.value = true }
 }
 const load = async () => {
   loading.value = true
@@ -1060,6 +1102,7 @@ const confirmDelCmt = async () => {
   try {
     await api.delete(`/notes/${docId.value}/comments/${c.id}`)
     comments.value = comments.value.filter(x => x.id !== c.id)
+    commentTotal.value = Math.max(0, commentTotal.value - 1)
     doc.value.comments_count = Math.max(0, (doc.value.comments_count || 0) - 1)
     toast.success('评论已删除')
     delCmtOpen.value = false
@@ -1105,8 +1148,7 @@ const sendComment = async () => {
     clearCommentDraft()
     nextTick(autoGrowComment)
     doc.value.comments_count = (doc.value.comments_count || 0) + 1
-    await loadComments()
-    commentShow.value = Math.max(commentShow.value, comments.value.length)
+    await loadLatestComments()
     toast.success('评论成功')
   } catch (e) { toast.error(humanError(e, '评论失败')) }
   busy.value = false
@@ -1737,8 +1779,12 @@ const sendFriendReq = async () => {
               <button v-if="auth.user && c.user_id === auth.user.id" class="c-reply-btn c-del" aria-label="删除我的这条评论" @click="askDelCmt(c)">删除</button>
             </div>
           </div>
-          <button v-if="comments.length > commentShow" type="button" class="c-more" @click="commentShow += 50">
-            显示更多评论（已显示 {{ commentShow }} / 共 {{ comments.length }} 条）
+          <div v-if="commentStart > 0" class="c-jumped">
+            已跳到最新评论（共 {{ commentTotal }} 条）
+            <button type="button" class="c-jumped-btn" @click="loadComments">从头看评论</button>
+          </div>
+          <button v-if="commentHasMore" type="button" class="c-more" :disabled="commentMoreLoading" @click="loadMoreComments">
+            {{ commentMoreLoading ? '正在加载…' : commentMoreError ? '没加载出来，点这里重试' : '显示更多评论（已显示 ' + (commentStart + comments.length) + ' / 共 ' + commentTotal + ' 条）' }}
           </button>
         </div>
 
@@ -2489,6 +2535,10 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 .no-comment { color: var(--text2); font-size: var(--fs-md); padding: 14px 0; }
 .c-more { display: block; margin: 14px auto 4px; padding: 8px 22px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
 .c-more:hover { color: var(--text1); }
+.c-more:disabled { opacity: .6; cursor: default; }
+.c-jumped { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px auto 4px; color: var(--text2); font-size: 13px; }
+.c-jumped-btn { padding: 4px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text2); font-size: 13px; cursor: pointer; }
+.c-jumped-btn:hover { color: var(--text1); }
 .comment-anchor {
   display: inline-flex; align-items: center; gap: var(--sp-2);
   font-size: 12.5px; color: var(--brand-1);

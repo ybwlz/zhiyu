@@ -17,6 +17,51 @@ from signed_uploads import sign_doc_row
 bp = Blueprint('search', __name__)
 
 
+@bp.route('/api/search/hot', methods=['GET'])
+def search_hot():
+    """热门搜索词（2026-12-27 遗留组四）：服务端全量统计，不再由
+    网页拿当前页笔记拼（信息流服务端分页后当前页口径是假的）。
+    口径与广场信息流一致：公开、未进回收站、未编进合集（章节不
+    散列）的笔记；科目（type）与标签按覆盖篇数合并排名，同名取
+    篇数多的一边。没数据回空列表，不编假词。limit 默认 10、最多 50。"""
+    try:
+        limit = int(request.args.get('limit', 10))
+    except (TypeError, ValueError):
+        return jsonify({'error': '条数不对，应该是 1 到 50 的整数'}), 400
+    if limit < 1:
+        return jsonify({'error': '条数不对，应该是 1 到 50 的整数'}), 400
+    limit = min(50, limit)
+    feed_where = ("d.visibility='public' AND d.trashed_at IS NULL "
+                  "AND NOT EXISTS (SELECT 1 FROM note_series_items si "
+                  "WHERE si.doc_id = d.id)")
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT d.type AS term, COUNT(*) AS n FROM docs d "
+                "WHERE " + feed_where + " AND d.type IS NOT NULL "
+                "AND TRIM(d.type) <> '' GROUP BY d.type")
+            counts = {}
+            for r in cur.fetchall():
+                term = (r['term'] or '').strip()
+                if term:
+                    counts[term] = max(counts.get(term, 0), int(r['n']))
+            cur.execute(
+                "SELECT t.name AS term, COUNT(DISTINCT d.id) AS n "
+                "FROM note_tags nt JOIN tags t ON t.id = nt.tag_id "
+                "JOIN docs d ON d.id = nt.note_id "
+                "WHERE " + feed_where + " GROUP BY t.name")
+            for r in cur.fetchall():
+                term = (r['term'] or '').strip()
+                if term:
+                    counts[term] = max(counts.get(term, 0), int(r['n']))
+    finally:
+        conn.close()
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return jsonify({'items': [{'term': t, 'count': n}
+                               for t, n in ranked[:limit]]})
+
+
 @bp.route('/api/search', methods=['GET'])
 def search_notes():
     try:

@@ -150,6 +150,53 @@ def reading_progress_save(user=None):
         conn.close()
     return jsonify({'success': True, 'pct': pct, 'finished': finished})
 
+@bp.route('/api/reading-progress/batch', methods=['POST'])
+@require_login
+def reading_progress_batch(user=None):
+    """合集目录批量进度（2026-12-27 遗留组四）：一次传多个章节 id，
+    回 {items: {doc_id: {pct, heading, finished, updated_at}}}。
+    上限 500 章（300 章合集一次拿完，不再逐章发请求）；只查当前
+    用户自己的行，他人进度不泄露；没读过的章节不在 items 里，
+    客户端按未读处理，不编造。"""
+    data = request.get_json(silent=True) or {}
+    doc_ids = data.get('doc_ids')
+    if not isinstance(doc_ids, list):
+        return jsonify({'error': '请把要查的章节编号放成一个列表传过来'}), 400
+    if len(doc_ids) > 500:
+        return jsonify({'error': '一次最多查 500 章的进度，分几次查吧'}), 400
+    ids = []
+    seen = set()
+    for v in doc_ids:
+        # bool 是 int 子类，True 不算章节编号
+        if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+            return jsonify({'error': '章节编号不对，应该是正整数'}), 400
+        if v not in seen:
+            seen.add(v)
+            ids.append(v)
+    if not ids:
+        return jsonify({'items': {}})
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            ph = ','.join(['%s'] * len(ids))
+            cur.execute(
+                "SELECT doc_id, pct, heading, finished, "
+                "CAST(updated_at AS CHAR) AS updated_at FROM reading_progress "
+                "WHERE user_id=%s AND doc_id IN (" + ph + ")",
+                [user['id']] + ids)
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    items = {}
+    for r in rows:
+        items[str(r['doc_id'])] = {
+            'pct': int(r.get('pct') or 0),
+            'heading': r.get('heading'),
+            'finished': bool(r.get('finished')),
+            'updated_at': r.get('updated_at'),
+        }
+    return jsonify({'items': items})
+
 @bp.route('/api/reading-list', methods=['POST'])
 @require_login
 def reading_list_add(user=None):

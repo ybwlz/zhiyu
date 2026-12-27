@@ -69,6 +69,8 @@
         <span class="toc-no">{{ i + 1 }}</span>
         <span class="toc-name">{{ c.title || '未命名' }}</span>
         <span v-if="c.visibility !== 'public'" class="toc-tag">未公开</span>
+        <span v-else-if="chapterProgress[c.doc_id]?.finished" class="toc-tag toc-done">已读完</span>
+        <span v-else-if="chapterProgress[c.doc_id]?.pct > 0" class="toc-tag">读到 {{ chapterProgress[c.doc_id].pct }}%</span>
         <i>›</i>
       </button>
       <button v-if="(detail.chapters?.length || 0) > chapterShow" type="button" class="toc-more"
@@ -111,6 +113,21 @@ const collected = ref(false)
 // 目录先显 60 章（2026-12-27 性能批：整套课几百章此前全量建 DOM）
 const chapterShow = ref(60)
 const visibleChapters = computed(() => (detail.value?.chapters || []).slice(0, chapterShow.value))
+// 章节进度：批量接口一次拿全（上限 500 章分批），不再逐章发请求
+const chapterProgress = ref({})
+async function loadChapterProgress(chapters) {
+  chapterProgress.value = {}
+  if (!auth.isLogin || !chapters?.length) return
+  const ids = chapters.map(c => c.doc_id).filter(Boolean)
+  const merged = {}
+  try {
+    for (let i = 0; i < ids.length; i += 500) {
+      const r = await api.post('/reading-progress/batch', { doc_ids: ids.slice(i, i + 500) })
+      Object.assign(merged, r.data?.items || {})
+    }
+    chapterProgress.value = merged
+  } catch { /* 进度拉不到目录照常看，不显示进度标，不装读过 */ }
+}
 const firstChapter = computed(() =>
   (detail.value?.chapters || []).find(c => c.visibility === 'public' || detail.value?.is_mine) || null)
 function goBack() {
@@ -172,7 +189,13 @@ async function loadDetail(id) {
   loading.value = true
   detailError.value = ''
   if (!detail.value || String(detail.value.id) !== String(id)) collected.value = false
-  try { const r = await api.get('/series/' + id); if (String(route.params.id) === String(id)) detail.value = r.data.data }
+  try {
+    const r = await api.get('/series/' + id)
+    if (String(route.params.id) === String(id)) {
+      detail.value = r.data.data
+      loadChapterProgress(detail.value?.chapters)
+    }
+  }
   catch (e) {
     // 以前失败就 toast 一下跳回列表：网络抖一下人就被踢出去了，还不知道为啥。
     // 留在本页明说原因，404 说不存在、其余说没加载出来，都能重试或返回。
@@ -277,7 +300,8 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 .toc-more:hover { color: var(--text1); }
 .toc-no { color: var(--text2); font-size: var(--fs-sm); width: 28px; text-align: right; flex-shrink: 0; }
 .toc-name { flex: 1; color: var(--text1); font-size: var(--fs-base); }
-.toc-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
+.toc-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.toc-done { color: var(--brand-1); border-color: var(--brand-1); }
 .toc-row i { font-style: normal; color: var(--text2); }
 .toc-row:disabled { cursor: default; opacity: .55; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .detail-head :deep(.book-cover) { box-sizing: border-box; width: 96px; } }

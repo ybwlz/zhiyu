@@ -255,6 +255,26 @@ def note_share(doc_id, user=None):
 
 @bp.route('/api/notes/<int:doc_id>/comments', methods=['GET'])
 def note_comments(doc_id):
+    """评论列表。分页（2026-12-27 遗留组四）：带 limit/offset 时回
+    {items,total,offset,limit,has_more}（与搜人接口同口径），limit
+    默认 30、最多 100，翻过头回空页；不带分页参数保持旧口径直接回
+    全量列表（App 在用，App 接入分页留后续）。排序 created_at+id，
+    同一秒的评论翻页也不重不漏。可见性走 fetch_doc_visible，
+    私密/回收站口径不变。"""
+    paged = 'offset' in request.args or 'limit' in request.args
+    try:
+        limit = int(request.args.get('limit', 30))
+    except (TypeError, ValueError):
+        return jsonify({'error': '一页条数不对，应该是 1 到 100 的整数'}), 400
+    if limit < 1:
+        return jsonify({'error': '一页条数不对，应该是 1 到 100 的整数'}), 400
+    limit = min(100, limit)
+    try:
+        offset = int(request.args.get('offset', 0))
+    except (TypeError, ValueError):
+        return jsonify({'error': '分页位置不对，应该是 0 或更大的整数'}), 400
+    if offset < 0:
+        return jsonify({'error': '分页位置不对，应该是 0 或更大的整数'}), 400
     row, err = fetch_doc_visible(doc_id=doc_id)
     if err:
         return err
@@ -264,11 +284,16 @@ def note_comments(doc_id):
         with conn.cursor() as cur:
             if user:
                 liked_sql = ", EXISTS(SELECT 1 FROM comment_likes cl WHERE cl.comment_id=c.id AND cl.user_id=%s) AS liked_by_me"
-                params = (user['id'], doc_id)
+                params = [user['id'], doc_id]
             else:
                 liked_sql = ", 0 AS liked_by_me"
-                params = (doc_id,)
-            cur.execute("""SELECT c.id, c.content, c.parent_id, c.anchor, CAST(c.created_at AS CHAR) AS created_at,
+                params = [doc_id]
+            total = None
+            if paged:
+                cur.execute("SELECT COUNT(*) AS n FROM note_comments WHERE doc_id=%s",
+                            (doc_id,))
+                total = cur.fetchone()['n']
+            sql = """SELECT c.id, c.content, c.parent_id, c.anchor, CAST(c.created_at AS CHAR) AS created_at,
                 c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS user_public_id,
                 CASE WHEN pu.cancelled_at IS NOT NULL THEN '已注销用户' ELSE pu.nickname END AS parent_nickname, pu.username AS parent_username, pu.avatar_index AS parent_avatar_index,
                 (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id=c.id) AS likes_count""" + liked_sql + """
@@ -276,14 +301,21 @@ def note_comments(doc_id):
                 LEFT JOIN users u ON c.user_id=u.id
                 LEFT JOIN note_comments pc ON pc.id = c.parent_id
                 LEFT JOIN users pu ON pu.id = pc.user_id
-                WHERE c.doc_id=%s ORDER BY c.created_at ASC""", params)
+                WHERE c.doc_id=%s ORDER BY c.created_at ASC, c.id ASC"""
+            if paged:
+                sql += " LIMIT %s OFFSET %s"
+                params = params + [limit, offset]
+            cur.execute(sql, params)
             rows = cur.fetchall()
     finally:
         conn.close()
     for r in rows:
         r['likes_count'] = int(r.get('likes_count') or 0)
         r['liked_by_me'] = bool(r.get('liked_by_me'))
-    return jsonify(rows)
+    if not paged:
+        return jsonify(rows)
+    return jsonify({'items': rows, 'total': total, 'offset': offset,
+                    'limit': limit, 'has_more': offset + len(rows) < total})
 
 @bp.route('/api/notes/<int:doc_id>/comments/<int:comment_id>/like', methods=['POST'])
 @require_login

@@ -25,7 +25,7 @@
             <button v-for="h in searchHistory" :key="h" type="button" class="ss-tag" @click="applySearch(h)">{{ h }}</button>
           </div>
         </div>
-        <div v-if="!searchDraft" class="ss-block">
+        <div v-if="!searchDraft && hotSearches.length" class="ss-block">
           <div class="ss-head"><span>热门搜索</span></div>
           <div class="ss-tags">
             <button v-for="h in hotSearches" :key="'hs-' + h" type="button" class="ss-tag hot" @click="applySearch(h)">{{ h }}</button>
@@ -364,6 +364,7 @@ export default {
       feedError: '',
       searchOpen: false,
       searchHistory: [],
+      hotTerms: [], // 热门搜索词：服务端全量统计（/search/hot），没数据就不显示这一块
       typeFilter: '',
       tab: 'recommend', // recommend | following | latest | hot | series
       tabs: [
@@ -425,12 +426,9 @@ export default {
       return list
     },
     visibleNotes() { return this.filteredNotes },
-    // 热门搜索：科目 + 标题前 12 字
-    hotSearches() {
-      const set = new Set()
-      this.notes.forEach((n) => { if (n.type) set.add(n.type); if (n.title) set.add(String(n.title).slice(0, 12)) })
-      return [...set].slice(0, 10)
-    },
+    // 热门搜索：服务端按公开笔记全量统计科目+标签（与信息流同口径），
+    // 不再拿当前页拼——信息流服务端分页后当前页只是第一页，口径是假的
+    hotSearches() { return this.hotTerms },
     // 搜索合集优先：后端真搜索命中的整本，排在单篇前面
     searchSeries() { return this.search ? this.seriesSearchResults : [] },
     feedItems() {
@@ -775,7 +773,15 @@ export default {
       this.searchDraft = this.search
       this.searchOpen = true
       this.loadHistory()
+      this.loadHotSearches()
       this.$nextTick(() => { this.$refs.searchInputRef?.focus() })
+    },
+    async loadHotSearches() {
+      try {
+        const r = await api.get('/search/hot', { params: { limit: 10 } })
+        const items = Array.isArray(r.data?.items) ? r.data.items : []
+        this.hotTerms = items.map((x) => x.term).filter(Boolean)
+      } catch { /* 拉不到就留旧的；一次都没拉到则整块不显示，不编假词 */ }
     },
     loadHistory() {
       try { this.searchHistory = JSON.parse(localStorage.getItem('kb-search-hist') || '[]') } catch { this.searchHistory = [] }
