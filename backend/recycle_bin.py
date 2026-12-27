@@ -85,6 +85,16 @@ def purge_doc(cur, doc_id):
     doomed_files = []
     if note and note.get('attachment'):
         doomed_files.append(note['attachment'])
+    # 封面同口径释放（2026-12-27 GC 核真：原只释放附件/贴图，
+    # 封面 ref 永远泄漏）；fetch_note 不带 cover，两表各查一次去重。
+    for tbl in ('docs', 'resources'):
+        try:
+            cur.execute(f"SELECT cover FROM {tbl} WHERE id=%s", (doc_id,))
+            row = cur.fetchone()
+        except Exception:
+            row = None
+        if row and row.get('cover') and row['cover'] not in doomed_files:
+            doomed_files.append(row['cover'])
     cur.execute("SELECT img_path FROM note_annotations WHERE doc_id=%s "
                 "AND img_path IS NOT NULL AND img_path != ''", (doc_id,))
     doomed_files += [r['img_path'] for r in cur.fetchall()]

@@ -7,9 +7,17 @@ let pass = 0
 const t = (name, fn) => { try { fn(); pass++; console.log('ok -', name) } catch (e) { console.log('FAIL -', name, ':', e.message); process.exitCode = 1 } }
 
 const dl = read('src/views/Download.vue')
+// a471d44 起版本/校验和逻辑抽到 utils/downloads.js（三页共用唯一来源），
+// 断言跟着真实实现走：工具读 version.json/apk_url/顶层文件名键，下载页真接上。
+const dlUtil = read('src/utils/downloads.js')
 t('下载页安卓链接不写死已 404 的 zhiyu-android.apk', () => assert(!dl.includes('zhiyu-android.apk')))
-t('下载页读 version.json 拿真实版本与 apk_url', () => { assert(dl.includes('version.json')); assert(dl.includes('apk_url')) })
-t('下载页校验和兼容服务器实际格式（顶层文件名键）', () => assert(dl.includes('j.files || j')))
+t('下载页读 version.json 拿真实版本与 apk_url', () => {
+  assert(dlUtil.includes("fetchJson('version.json')")); assert(dlUtil.includes('j?.apk_url'))
+  assert(dl.includes('fetchVersionInfo')); assert(dl.includes('j.apkUrl'))
+})
+t('下载页校验和兼容服务器实际格式（顶层文件名键）', () => {
+  assert(dlUtil.includes('j.files || j')); assert(dl.includes('fetchChecksums'))
+})
 
 const router = read('src/router/index.js')
 t('管理后台路由有登录守卫', () => assert(router.includes("'/zhiyu/admin-panel'") && router.split('need = [')[1].split(']')[0].includes('admin-panel')))

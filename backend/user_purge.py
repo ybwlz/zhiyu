@@ -21,6 +21,8 @@
 
 自助注销是软注销（cancelled_at 打标、内容保留），不走这里。
 """
+import json
+
 from quota import release_file
 from recycle_bin import purge_doc
 
@@ -86,15 +88,54 @@ def purge_user(cur, uid):
 
     返回释放过的文件引用数（仅供日志/汇报）。"""
     released = []
+    _released_paths = set()
 
     def release(path):
-        if path and release_file(cur, path):
+        # 同一路径只释放一次：头像当前值与历史行指向同一文件时上传只
+        # 登记了一次引用，重复释放会把 ref 扣穿（宁可少释放，泄漏行
+        # 由 quota_gc 标记宽限后回收；多释放误删活文件更糟）。
+        if not path or path in _released_paths:
+            return
+        _released_paths.add(path)
+        if release_file(cur, path):
             released.append(path)
+
+    def release_attachment(att):
+        # 聊天附件存 JSON {url,...}，原样传给 release_file 永远对不上
+        # files 行（2026-12-27 GC 核真）；纯路径旧格式兼容。
+        if not att:
+            return
+        try:
+            obj = json.loads(att) if isinstance(att, str) else att
+        except Exception:
+            obj = None
+        if isinstance(obj, dict) and obj.get('url'):
+            release(obj['url'])
+        elif isinstance(att, str):
+            release(att)
 
     doc_ids = set(_ids(cur, "SELECT id FROM docs WHERE user_id=%s", (uid,)))
     doc_ids |= set(_ids(cur, "SELECT id FROM resources WHERE user_id=%s",
                         (uid,)))
     doc_ids = sorted(doc_ids)
+
+    # ── 头像/封面/历史背景（2026-12-27 GC 核真：原删用户不释放，
+    # ref 永远 >0、物理文件留盘、配额不退）──
+    cur.execute("SELECT avatar, cover FROM users WHERE id=%s", (uid,))
+    me = cur.fetchone() or {}
+    release(me.get('avatar'))
+    release(me.get('cover'))
+    cur.execute("SELECT value FROM user_avatars WHERE user_id=%s AND kind='url'",
+                (uid,))
+    for r in cur.fetchall():
+        release(r['value'])
+    cur.execute("SELECT cover FROM user_covers WHERE user_id=%s", (uid,))
+    for r in cur.fetchall():
+        release(r['cover'])
+    cur.execute("SELECT cover FROM note_drafts WHERE user_id=%s "
+                "AND cover IS NOT NULL AND cover<>''", (uid,))
+    for r in cur.fetchall():
+        release(r['cover'])
 
     # ── 他人笔记计数扣减（本人互动在他人笔记上）──
     for tbl, col in (('note_likes', 'likes_count'),
@@ -159,6 +200,10 @@ def purge_user(cur, uid):
     # ── 合集 ──
     series_ids = _ids(cur, "SELECT id FROM note_series WHERE user_id=%s",
                       (uid,))
+    cur.execute("SELECT cover FROM note_series WHERE user_id=%s "
+                "AND cover IS NOT NULL AND cover<>''", (uid,))
+    for r in cur.fetchall():
+        release(r['cover'])
     if series_ids:
         cur.execute("DELETE FROM note_series_items WHERE series_id IN (%s)"
                     % _in(series_ids), series_ids)
@@ -209,6 +254,9 @@ def purge_user(cur, uid):
             cur.execute("UPDATE chat_groups SET owner_id=%s WHERE id=%s",
                         (heir['user_id'], gid))
         else:
+            cur.execute("SELECT avatar FROM chat_groups WHERE id=%s", (gid,))
+            grow = cur.fetchone() or {}
+            release(grow.get('avatar'))
             cur.execute("DELETE FROM group_messages WHERE group_id=%s",
                         (gid,))
             cur.execute("DELETE FROM chat_group_members WHERE group_id=%s",
@@ -217,7 +265,7 @@ def purge_user(cur, uid):
     cur.execute("SELECT attachment FROM group_messages WHERE sender_id=%s "
                 "AND attachment IS NOT NULL AND attachment<>''", (uid,))
     for r in cur.fetchall():
-        release(r['attachment'])
+        release_attachment(r['attachment'])
     cur.execute("DELETE FROM group_messages WHERE sender_id=%s", (uid,))
     cur.execute("DELETE FROM chat_group_members WHERE user_id=%s", (uid,))
 
@@ -225,7 +273,7 @@ def purge_user(cur, uid):
     cur.execute("SELECT attachment FROM messages WHERE sender_id=%s "
                 "AND attachment IS NOT NULL AND attachment<>''", (uid,))
     for r in cur.fetchall():
-        release(r['attachment'])
+        release_attachment(r['attachment'])
     msg_ids = _ids(cur, "SELECT id FROM messages "
                         "WHERE sender_id=%s OR receiver_id=%s", (uid, uid))
     if msg_ids:
