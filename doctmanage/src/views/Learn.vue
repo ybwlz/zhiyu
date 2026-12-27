@@ -260,7 +260,7 @@ onUnmounted(() => { if (offNet) offNet() })
   font-family: var(--font-display);
 }
 .dg-sub { margin: 0; font-size: 14px; color: var(--text2); }
-.dg-head-right { display: flex; align-items: center; gap: var(--sp-3); padding-top: var(--sp-3); flex-shrink: 0; }
+.dg-head-right { display: flex; align-items: center; gap: var(--sp-3); padding-top: var(--sp-3); flex-shrink: 0; min-width: 0; }
 .dg-search {
   display: flex; align-items: center; gap: var(--sp-2);
   width: 250px; padding: 9px var(--sp-4);
@@ -365,7 +365,10 @@ onUnmounted(() => { if (offNet) offNet() })
 .dg-tool .app-ic { width: 20px; height: 20px; color: var(--brand-1); }
 .dg-review-unknown { cursor: default; }
 @media (max-width: 560px) {
-  .dg-tools { grid-template-columns: repeat(2, 1fr); }
+  /* 200% 缩放等效极窄：搜索框收缩到图标宽，AI/铃铛/头像不被裁出屏 */
+  .dg-head-right { gap: var(--sp-2); }
+  .dg-search { flex: 1 1 44px; min-width: 44px; padding: 9px 12px; }
+  .dg-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dg-review-strip { flex-wrap: wrap; }
 }
 
@@ -403,6 +406,11 @@ onUnmounted(() => { if (offNet) offNet() })
 .dg-review-left .app-ic { width: 17px; height: 17px; color: var(--brand-1); }
 .dg-review-right { font-size: 14px; color: var(--brand-1); white-space: nowrap; }
 
+@media (max-width: 300px) {
+  .dg-head-right { gap: 5px; }
+  .dg-search { flex-basis: 32px; min-width: 32px; padding: 8px 10px; }
+  .dg-ai, .dg-bell, .dg-avatar { width: 36px; height: 36px; }
+}
 @media (max-width: 860px) {
   .digest { padding: var(--sp-4) var(--sp-4) 80px; /* 顶栏已撤：不再让 52px 固定栏 */ }
   .dg-head { flex-direction: column; gap: var(--sp-4); }

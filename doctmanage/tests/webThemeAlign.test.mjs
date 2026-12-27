@@ -107,17 +107,21 @@ t('管理后台图表颜色读主题变量、不写死暖纸色', () => {
 })
 
 const cl = read('src/views/Changelog.vue')
-t('更新日志接服务器 version.json 且含当前 1.16.0 精简条目', () => {
+// 当前版本以 downloads 副本真值为准派生断言，不写死版本号（发版同步副本后自动跟上）
+const verCopy = JSON.parse(read('../downloads/version.json'))
+t('更新日志接服务器 version.json 且含当前版本精简条目', () => {
   assert(cl.includes('version.json'), '日志页未接 version.json')
-  assert(cl.includes("'1.16.0'"), '日志缺 1.16.0')
+  assert(cl.includes(`'${verCopy.version}'`), `日志缺 ${verCopy.version}`)
 })
 
 const chk = JSON.parse(read('../downloads/checksums.json'))
 const files = chk.files || chk
-t('仓库 checksums 与服务器实际包对齐（v82/v83/v84+Win，无 v56 旧条目）', () => {
-  for (const f of ['zhiyu-flutter-v82.apk', 'zhiyu-flutter-v83.apk', 'zhiyu-flutter-v84.apk', 'zhiyu-win32-x64.zip', '知屿安装器.exe'])
+t('仓库 checksums 与服务器实际包对齐（安卓恰最新 3 个+Win，无旧包条目）', () => {
+  const android = verCopy.build.android
+  for (const f of [`zhiyu-flutter-v${android - 2}.apk`, `zhiyu-flutter-v${android - 1}.apk`, `zhiyu-flutter-v${android}.apk`, 'zhiyu-win32-x64.zip', '知屿安装器.exe'])
     assert(files[f]?.sha256, `checksums 缺 ${f}`)
-  assert(!Object.keys(files).some(k => /v(5[6-9]|6\d|7\d|8[01])\.apk/.test(k)), 'checksums 仍留旧包条目')
+  const apkBuilds = Object.keys(files).map(k => k.match(/^zhiyu-flutter-v(\d+)\.apk$/)?.[1]).filter(Boolean).map(Number)
+  assert.deepEqual(apkBuilds.sort((x, y) => x - y), [android - 2, android - 1, android], 'checksums 安卓包应恰为最新 3 个')
 })
 
 console.log(`\n${pass} passed`)

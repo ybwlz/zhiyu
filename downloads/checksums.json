@@ -1,8 +1,4 @@
 {
-  "zhiyu-flutter-v82.apk": {
-    "sha256": "842ba17086bd4ba11a752734719c226cc3d35635c807024b948e6295cfbd0511",
-    "size": 104963861
-  },
   "zhiyu-flutter-v83.apk": {
     "sha256": "4aa54feb14e4fea55322ecdf2849a5c08f11c1a526ca07c08eb43578e267f61c",
     "size": 109109863
@@ -18,5 +14,9 @@
   "知屿安装器.exe": {
     "sha256": "3c9ea1edf10c05e11f6b54887aa72ec91c5f7e974dd957ab5d391dfa8b53df21",
     "size": 21092373
+  },
+  "zhiyu-flutter-v85.apk": {
+    "sha256": "d3224224c3d00566b0b5e51eab4e7d250b890702560f44b9135b1e0bcf0ae9a1",
+    "size": 40625249
   }
 }

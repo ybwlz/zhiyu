@@ -2277,7 +2277,7 @@ const sendFriendReq = async () => {
   font-family: var(--font-display);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.rd-tb-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.rd-tb-acts { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .rd-tb-acts::-webkit-scrollbar { display: none; }
 /* 更多按钮只在窄屏出现（桌面端四个按钮全露）；更多菜单是工具栏下的右对齐下拉 */
 .rd-tb-more { display: none; }
@@ -2719,7 +2719,7 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
   display: flex; gap: 14px; margin-top: 30px;
 }
 .pn-item {
-  flex: 1; display: flex; flex-direction: column; gap: var(--sp-1);
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1);
   padding: 2px 0 0; border-radius: 0;
   background: none; border: none;
   cursor: pointer; transition: all .2s;
@@ -2730,7 +2730,7 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 .pn-dir { font-size: var(--fs-sm); letter-spacing: 0.12em; color: var(--text2); }
 .pn-dir-row { display: flex; align-items: center; gap: var(--sp-2); }
 .pn-src { font-size: var(--fs-xs); letter-spacing: 0; color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px var(--sp-2); border-radius: 999px; }
-.pn-title { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-title { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 600; color: var(--text1); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ── 主题评分 ── */
 .rate-section { margin-top: 40px; }
 .rate-bar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: var(--sp-4); }

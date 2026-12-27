@@ -575,6 +575,10 @@ onUnmounted(() => { if (offNet) offNet() })
 .cancel { padding: var(--sp-2) 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; font-family: inherit; }
 @media (max-width: 640px) {
   .mall-page { padding: var(--page-pad-top) 16px 60px; }
+  /* 极窄/大字号：签到钮换到下一行，不被裁出余额卡 */
+  .balance-card { padding: 18px; }
+  .balance-main { flex-wrap: wrap; }
+  .checkin-btn { padding: 10px 16px; }
   .balance-num { font-size: 36px; }
   .goods-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .goods-cover { height: 96px; }

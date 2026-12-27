@@ -2347,11 +2347,12 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 .quick-item .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
 .quick-item:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
 /* 仪表盘底部：最新注册 / 最新笔记 */
-.dash-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+/* minmax(0,...)：列不许被 dash-row 的 nowrap 日期撑出整页横滚（320 窄窗/200% 字号实测 353px） */
+.dash-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
 /* 圆环图 */
 .echart-box { width: 100%; height: 240px; }
 .echart-box.tall { height: 280px; }
-.chart-pair { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; margin-top: 14px; }
+.chart-pair { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
 .rings-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
 .ring-card { border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg); padding: var(--sp-4); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
 .ring-wrap { position: relative; width: 84px; height: 84px; }
@@ -2360,10 +2361,11 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 .ring-val { fill: none; stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray .4s; }
 .ring-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--fs-lg); font-weight: 700; color: var(--text1); }
 .ring-label { font-size: 12.5px; color: var(--text2); }
-.dash-row { display: flex; align-items: center; gap: 10px; padding: var(--sp-2) 2px; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); font-size: var(--fs-md); }
+.dash-row { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; min-width: 0; max-width: 100%; box-sizing: border-box; padding: var(--sp-2) 2px; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); font-size: var(--fs-md); }
 .dash-row:last-child { border-bottom: none; }
-.dr-name { flex: 1; min-width: 0; color: var(--text1); }
-.dr-role { font-size: var(--fs-xs); padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--text2) 16%, transparent); color: var(--text2); }
+.dr-name { flex: 1; min-width: 0; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-row .ap-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dr-role { flex-shrink: 0; font-size: var(--fs-xs); padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--text2) 16%, transparent); color: var(--text2); }
 .dr-role.admin { background: color-mix(in srgb, #f59e0b 20%, transparent); color: color-mix(in srgb, #f59e0b 75%, var(--text1)); }
 .dr-role.moderator { background: color-mix(in srgb, var(--brand-1) 20%, transparent); color: var(--brand-1); }
 /* 模块提示小字（替代标题） */
@@ -2374,7 +2376,7 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 .digest-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .digest-head b { color: var(--text1); font-size: 13.5px; }
 .digest-body { margin: 0; color: var(--text2); font-size: var(--fs-md); line-height: 1.7; white-space: pre-wrap; }
-.trend-card, .audit-card { border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg); padding: var(--sp-4); margin-bottom: var(--sp-3); }
+.trend-card, .audit-card { min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg); padding: var(--sp-4); margin-bottom: var(--sp-3); }
 .chart-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .chart-head h3 { margin: 0; }
 .trend-card h3 { font-size: 14px; margin: 0 0 10px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
@@ -2578,14 +2580,14 @@ button.code-chip { font: inherit; }
   .ap-nav-item { flex-shrink: 0; white-space: nowrap; padding: 9px var(--sp-3); }
   .ap-main { margin-top: 10px; margin-left: 0; }
   /* 数据卡：5 列 → 2 列，最后一张跨两列；标签永不竖排 */
-  .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .stat-card:last-child { grid-column: span 2; }
   .stat-card { padding: 14px; }
   .stat-card b { font-size: 22px; }
   .stat-card span { white-space: nowrap; }
   /* 图表 + 快捷入口 + 底部两栏：上下堆叠，按钮全宽不竖排 */
-  .chart-pair { grid-template-columns: 1fr; }
-  .dash-bottom { grid-template-columns: 1fr; }
+  .chart-pair { grid-template-columns: minmax(0, 1fr); }
+  .dash-bottom { grid-template-columns: minmax(0, 1fr); }
   .quick-item { white-space: nowrap; }
   /* 表格 → 卡片：每行一张卡，字段按“标签：值”排布，操作按钮成行；不再横向滚动 */
   .ap-table-wrap { overflow-x: visible; margin: 0; }
