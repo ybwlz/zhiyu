@@ -1,7 +1,7 @@
 <script setup>
 // 知屿币商城（网站版第四片对齐 App）：分类货架（全部/主题/装扮/宠物/权益）、
 // 签到与赚币规则、购买走 /mall/buy（幂等）、已拥有可装备/卸下、我的物品、账单中文。
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import toast from '@/utils/toast.js'
@@ -10,6 +10,7 @@ import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { MALL_CATEGORIES, goodsAction, goodsCover, petCompanionAction, myItemAction, filterPinNotes, pinSubmitState, filterGoods } from '@/utils/webSync4.js'
 import { applyTheme, themeState } from '@/design/theme.js'
+import { netErrorText, isUncertainResult, onNetRecovered } from '@/utils/netState.js'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -45,7 +46,7 @@ const pinNotesError = ref('')
 
 const balance = computed(() => home.value?.balance ?? 0)
 const goods = computed(() => filterGoods(home.value?.goods || [], cat.value, query.value, sort.value))
-const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
+const errMsg = (e, d) => netErrorText(e, d)
 const actionOf = (g) => goodsAction(g, balance.value, themeState.id)
 const companions = computed(() => pet.value?.catalog || [])
 const petActionOf = (c) => petCompanionAction(c, !!pet.value?.adopted, balance.value)
@@ -76,25 +77,29 @@ async function loadBills(reset = true) {
   billsLoadingMore.value = false
 }
 
+let loadSeq = 0
 async function load() {
-  loading.value = true
+  const seq = ++loadSeq
+  // 已有货架时静默刷新：整页不塌成「加载中」，旧商品/余额留着看
+  if (!home.value) loading.value = true
   if (!auth.isLogin) {
     // 游客直达货架（公开商品接口），余额/购买等需要账号的动作才唤起登录
     try {
       const r = await api.get('/mall/goods')
       home.value = { goods: Array.isArray(r.data) ? r.data : [], guest: true }
       homeError.value = ''
-    } catch (e) { homeError.value = errMsg(e, '商城没加载出来') }
-    loading.value = false
+    } catch (e) { if (seq === loadSeq) homeError.value = errMsg(e, '商城没加载出来') }
+    if (seq === loadSeq) loading.value = false
     return
   }
   try {
     const r = await api.get('/mall/home')
+    if (seq !== loadSeq) return // 旧请求后回来不盖新结果
     home.value = r.data
     homeError.value = ''
-  } catch (e) { homeError.value = errMsg(e, '商城没加载出来') }
+  } catch (e) { if (seq === loadSeq) homeError.value = errMsg(e, '商城没加载出来') }
   await Promise.all([loadItems(), loadBills(true)])
-  loading.value = false
+  if (seq === loadSeq) loading.value = false
   loadPet()
 }
 
@@ -115,7 +120,10 @@ async function onCompanion(c) {
     if (r.data.pet) pet.value = r.data.pet
     toast.success(`${c.default_name} 来陪你了`)
     await load()
-  } catch (e) { toast.error(errMsg(e, '领养失败')) }
+  } catch (e) {
+    if (isUncertainResult(e)) { toast.error('领养结果没确认成，正在刷新核对'); load() }
+    else toast.error(errMsg(e, '领养失败'))
+  }
   busy.value = false
 }
 
@@ -129,7 +137,10 @@ async function doUnlockPet() {
     unlockPet.value = null
     toast.success(`${c.default_name} 解锁了，去宠物页换它陪你`)
     await load()
-  } catch (e) { toast.error(errMsg(e, '解锁失败')) }
+  } catch (e) {
+    if (isUncertainResult(e)) { toast.error('解锁结果没确认成，可能已经扣币解锁了，看下面知屿币明细核对'); unlockPet.value = null; load() }
+    else toast.error(errMsg(e, '解锁失败'))
+  }
   busy.value = false
 }
 
@@ -148,7 +159,10 @@ async function checkin() {
     const r = await api.post('/mall/checkin')
     toast.success(`签到成功，+${r.data.amount} 知屿币`)
     await load()
-  } catch (e) { toast.error(errMsg(e, '签到失败')) }
+  } catch (e) {
+    if (isUncertainResult(e)) { toast.error('签到结果没确认成，可能已经签上了，正在刷新核对'); load() }
+    else toast.error(errMsg(e, '签到失败'))
+  }
   busy.value = false
 }
 
@@ -197,9 +211,18 @@ async function buy(g, docId) {
     pinSelected.value = null
     await load()
   } catch (e) {
-    if (g.type === 'pin') pinError.value = errMsg(e, '置顶失败，再试一次')
-    buyError.value = errMsg(e, '购买失败，没有扣币，再试一次')
-    toast.error(buyError.value)
+    if (isUncertainResult(e)) {
+      // 超时/断线时可能已经扣币，不能断言没扣：明说去明细核对，
+      // 重试复用同一幂等键不会重复扣，并立刻重拉余额/明细对账
+      buyError.value = '购买结果没确认成，可能已经扣币了。先看下面知屿币明细核对；再点一次购买也不会重复扣币'
+      if (g.type === 'pin') pinError.value = buyError.value
+      toast.error(buyError.value)
+      load()
+    } else {
+      if (g.type === 'pin') pinError.value = errMsg(e, '置顶失败，再试一次')
+      buyError.value = errMsg(e, '购买失败，没有扣币，再试一次')
+      toast.error(buyError.value)
+    }
   }
   busy.value = false
 }
@@ -236,11 +259,18 @@ async function redeem() {
     toast.success(`兑换成功！获得 ${res.data.amount} 知屿币`)
     redeemCode.value = ''
     await load()
-  } catch (e) { toast.error(errMsg(e, '兑换失败，兑换码没有被用掉')) }
+  } catch (e) {
+    if (isUncertainResult(e)) { toast.error('兑换结果没确认成，可能已经到账了，看下面知屿币明细核对；兑换码别重复输'); load() }
+    else toast.error(errMsg(e, '兑换失败，兑换码没有被用掉'))
+  }
   redeemBusy.value = false
 }
 
 onMounted(load)
+// 恢复网络/回前台自动刷新（留旧不塌），与 App 口径一致
+let offNet = null
+onMounted(() => { offNet = onNetRecovered(() => load()) })
+onUnmounted(() => { if (offNet) offNet() })
 </script>
 
 <template>
@@ -306,7 +336,8 @@ onMounted(load)
       </select>
     </div>
 
-    <div v-if="loading" class="center">加载中…</div>
+    <p v-if="homeError && home" class="bills-error" role="status">{{ homeError }}，下面还是之前的内容。<button type="button" class="more-btn" @click="load">重试</button></p>
+    <div v-if="loading && !home" class="center">加载中…</div>
     <EmptyState v-else-if="homeError && !home" icon="coin" title="商城没加载出来" :text="homeError" cta-text="重试" @cta="load" />
     <template v-else-if="cat === '宠物'">
       <EmptyState v-if="!auth.isLogin" icon="smile" title="登录后领养伙伴" text="伙伴在这里领养和解锁，第一只免费" cta-text="去登录" @cta="goLogin" />
@@ -352,7 +383,7 @@ onMounted(load)
       </div>
     </div>
 
-    <template v-if="!loading && cat === '全部' && companions.length">
+    <template v-if="cat === '全部' && companions.length">
       <h3 class="section-title">宠物伙伴</h3>
       <div class="goods-grid">
         <div v-for="c in companions" :key="c.species" class="goods-card">
@@ -398,7 +429,7 @@ onMounted(load)
     </div>
 
     <h3 class="section-title">知屿币明细</h3>
-    <div v-if="loading" class="center">加载中…</div>
+    <div v-if="loading && !bills.length" class="center">加载中…</div>
     <EmptyState v-else-if="billsError && !bills.length" icon="coin" title="明细没加载出来" :text="billsError" cta-text="重试" @cta="loadBills(true)" />
     <EmptyState v-else-if="!bills.length" icon="coin" title="暂无知屿币记录" text="签到、专注、发布笔记赚到的知屿币会记在这里" />
     <div v-else class="log-list">

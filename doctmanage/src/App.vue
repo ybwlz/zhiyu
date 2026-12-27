@@ -52,6 +52,26 @@ onUnmounted(() => {
   window.removeEventListener('zhiyu:session-expired', onSessionExpired)
   window.removeEventListener('storage', onStorageSync)
 })
+// 断网感知（与 App 口径一致）：断网时顶部细条明说「下面是之前的内容」，
+// 不让各页把失败装成空；恢复时广播 zhiyu:net-recovered，当前页自动刷新。
+const netOffline = ref(typeof navigator !== 'undefined' && navigator.onLine === false)
+const onNetOffline = () => { netOffline.value = true }
+const onNetOnline = () => {
+  const wasOffline = netOffline.value
+  netOffline.value = false
+  if (wasOffline) {
+    toast.success('网络恢复了，正在刷新')
+    window.dispatchEvent(new CustomEvent('zhiyu:net-recovered'))
+  }
+}
+onMounted(() => {
+  window.addEventListener('offline', onNetOffline)
+  window.addEventListener('online', onNetOnline)
+})
+onUnmounted(() => {
+  window.removeEventListener('offline', onNetOffline)
+  window.removeEventListener('online', onNetOnline)
+})
 // 启动时用最新 /auth/me 刷新登录用户信息（后端字段有更新时，localStorage 旧缓存也能补上 public_id 等新字段）
 onMounted(() => { auth.fetchMe() })
 
@@ -195,6 +215,7 @@ onMounted(async () => {
 <template>
   <!-- 键盘第一下 Tab 出现：跳过顶栏/侧栏直达正文 -->
   <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <div v-if="netOffline" class="net-offline-bar" role="status">网络断了，下面是之前的内容，恢复后会自动刷新</div>
   <!-- 全局主题背景：所有页面统一（首页/文档/日志/记录/引导/登录/书房） -->
   <Transition name="bg-fade" mode="out-in">
     <!-- 玄黑/墨白/商城主题走素底背景（变量驱动）；蓝天/暖纸保留各自氛围背景。
@@ -253,6 +274,16 @@ onMounted(async () => {
 </template>
 
 <style>
+/* 断网细条：贴顶居中，不挡内容操作；主题色驱动，玄黑下也可读 */
+.net-offline-bar {
+  position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+  z-index: 100000; max-width: calc(100vw - 32px); box-sizing: border-box;
+  padding: 8px 16px; border-radius: 999px; text-align: center;
+  font-size: 13px; line-height: 1.4; color: var(--text1);
+  background: color-mix(in srgb, #c65b4e 14%, var(--card-bg));
+  border: 1px solid color-mix(in srgb, #c65b4e 45%, transparent);
+  box-shadow: var(--shadow-1);
+}
 /* ── P1-24 桌面顶栏收缩：940–1100px ──
    NavBar.vue 不在本轮文件范围，收缩策略放在应用根组件的全局样式里。
    桌面窗口最小宽已是 1080px（lib.rs），顶栏链接共约 650px + 品牌 90px + 右侧 200px +

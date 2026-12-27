@@ -1023,10 +1023,12 @@ export default {
     this.loadSeries(true)
     if (this.search) this.loadSearchSeries()
     document.addEventListener('visibilitychange', this.onVisible)
+    window.addEventListener('zhiyu:net-recovered', this.onVisible)
   },
   beforeUnmount() {
     if (this._io) { this._io.disconnect(); this._io = null }
     document.removeEventListener('visibilitychange', this.onVisible)
+    window.removeEventListener('zhiyu:net-recovered', this.onVisible)
   },
 }
 </script>

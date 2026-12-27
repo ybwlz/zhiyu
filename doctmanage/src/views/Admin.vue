@@ -1052,6 +1052,7 @@ export default {
       this.showAllRecent = false
     }
     document.addEventListener('visibilitychange', this.onVisible)
+    window.addEventListener('zhiyu:net-recovered', this.onVisible)
     this.$nextTick(() => {
       document.addEventListener('click', this.closeCtxMenuGlobal)
       window.addEventListener('blur', this.closeCtxMenu)
@@ -1059,6 +1060,7 @@ export default {
   },
   beforeUnmount() {
     document.removeEventListener('visibilitychange', this.onVisible)
+    window.removeEventListener('zhiyu:net-recovered', this.onVisible)
     document.removeEventListener('click', this.closeCtxMenuGlobal)
     window.removeEventListener('blur', this.closeCtxMenu)
   },

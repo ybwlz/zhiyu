@@ -37,8 +37,10 @@ test('主页三份数据并行拉，不串行瀑布', () => {
 
 test('书房首屏不重复拉：watch immediate 与 onMounted 只留一处触发', () => {
   const s = read('src/views/Docs.vue')
-  const mounts = s.match(/loadRoom\(\)\s*;\s*loadFolders\(\)/g) || []
-  assert.ok(mounts.length <= 1, `loadRoom+loadFolders 触发点应 ≤1，实际 ${mounts.length}`)
+  // 恢复网络/回前台的自动刷新是另一触发点（弱网批），不算首屏重复拉
+  const initial = s.replace(/onNetRecovered\([\s\S]*?\)\)/, '')
+  const mounts = initial.match(/loadRoom\(\)\s*;\s*loadFolders\(\)/g) || []
+  assert.ok(mounts.length <= 1, `首屏 loadRoom+loadFolders 触发点应 ≤1，实际 ${mounts.length}`)
 })
 
 test('列表图片懒加载：广场封面/头像/配图、消息头像/气泡图、书封面', () => {

@@ -16,6 +16,8 @@ import { diffLines } from 'diff'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import api from '@/utils/api.js'
+import { netErrorText, onNetRecovered } from '@/utils/netState.js'
+import { humanError } from '@/utils/humanError.js'
 import { saveMode, saveButtonLabel, saveRaceDecision } from '@/utils/webSync.js'
 import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import DoodleBall from '@/components/DoodleBall.vue'
@@ -79,6 +81,7 @@ const mode = computed(() => saveMode({ isEdit: isEdit.value, liveVisibility: liv
 const saveBtnLabel = computed(() => saveButtonLabel(mode.value))
 const loading = ref(false)
 const notFound = ref(false)
+const loadError = ref('')
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true, highlight: (code, lang) => {
   if (lang && hljs.getLanguage(lang)) return hljs.highlight(code, { language: lang }).value
@@ -1534,6 +1537,7 @@ const insertBlockFormula = () => insertAtCursor('\n$$\n' + '公式' + '\n$$\n')
 const load = async () => {
   if (!isEdit.value) return
   loading.value = true
+  loadError.value = ''
   try {
     const res = await api.get('/docs/' + docId.value)
     title.value = res.data.title
@@ -1599,12 +1603,14 @@ const load = async () => {
     } catch (e3) {}
   } catch (e) {
     if (e.response?.status === 403 || e.response?.status === 404) { notFound.value = true; toast.error('无权限编辑或笔记不存在') }
+    else loadError.value = netErrorText(e, '笔记没加载出来')
   }
   loading.value = false
   await nextTick()
   renderRight()
-  // 初始快照：刚加载的原文不算修改，不触发自动保存
-  if (!notFound.value) { savedSnapshot = snapshot(); loadedOnce.value = true; saveStatus.value = 'saved' }
+  // 初始快照：刚加载的原文不算修改，不触发自动保存。
+  // 加载失败绝不进空编辑器（打字自动保存会拿空内容盖线上版），明说重试。
+  if (!notFound.value && !loadError.value) { savedSnapshot = snapshot(); loadedOnce.value = true; saveStatus.value = 'saved' }
 }
 
 const save = async (opts = {}) => {
@@ -1702,7 +1708,7 @@ const save = async (opts = {}) => {
     }
     return true
   } catch (e) {
-    if (!silent) toast.error(e.response?.data?.error || '保存失败')
+    if (!silent) toast.error(humanError(e, '保存失败，改动还在这一页，稍后重试'))
     return false
   } finally {
     busy.value = false
@@ -1717,7 +1723,7 @@ const discardEditDraft = async () => {
     clearDraft()
     toast.success('修改稿已丢弃，回到线上版')
     await load()
-  } catch (e) { toast.error(e.response?.data?.error || '丢弃失败') }
+  } catch (e) { toast.error(humanError(e, '丢弃失败，修改稿还在，可以重试')) }
 }
 
 // ── 自动保存：编辑后防抖 2 秒静默保存（复用 save），底部状态栏显示保存状态 ──
@@ -1844,6 +1850,14 @@ const onBeforeUnload = (e) => {
   e.returnValue = ''
 }
 onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+let offNet = null
+onMounted(() => {
+  offNet = onNetRecovered(() => {
+    if (loadError.value) { load(); return }
+    if (loadedOnce.value && snapshot() !== savedSnapshot) runAutosave()
+  }, { foreground: false })
+})
+onBeforeUnmount(() => { if (offNet) offNet() })
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 onBeforeRouteLeave(() => {
   if (!isDirty()) return true
@@ -2469,6 +2483,7 @@ onBeforeUnmount(() => {
 
     <div v-if="loading" class="center">加载中…</div>
     <div v-else-if="notFound" class="center">笔记不存在或没有权限</div>
+    <div v-else-if="loadError" class="center">{{ loadError }}<br /><button type="button" class="load-retry" @click="load">重试</button></div>
 
     <div v-else class="editor-wrap">
       <div class="editor-cols" :class="{ single: !showSource }">

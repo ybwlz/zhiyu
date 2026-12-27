@@ -8,8 +8,8 @@
       <h1 class="box-title">宠物</h1>
       <span v-if="pet" class="box-count">{{ pet.coins }} 知屿币</span>
     </div>
-    <div v-if="loading" class="box-tip">加载中…</div>
-    <EmptyState v-else-if="loadError" icon="smile" title="宠物没加载出来" :text="loadError" cta-text="重试" @cta="load" />
+    <div v-if="loading && !pet" class="box-tip">加载中…</div>
+    <EmptyState v-else-if="loadError && !pet" icon="smile" title="宠物没加载出来" :text="loadError" cta-text="重试" @cta="load" />
     <template v-else-if="pet">
       <div v-if="pet.adopted" class="pet-main">
         <div class="pet-stage">
@@ -86,7 +86,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
@@ -94,6 +94,7 @@ import { petStageLabel } from '@/utils/webSync2.js'
 import { unlockShortfall, checkinMsg, interactMsg, personalityError, intimacyLine, growthLine } from '@/utils/webPet.js'
 import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/design/AppIcon.vue'
+import { netErrorText, isUncertainResult, onNetRecovered } from '@/utils/netState.js'
 
 const pet = ref(null)
 const loading = ref(true)
@@ -103,7 +104,7 @@ const bubble = ref('')
 const newName = ref('')
 const showCustom = ref(false)
 const customText = ref('')
-const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
+const errMsg = (e, d) => netErrorText(e, d)
 const speciesIcon = (s) => ({ pixel_cat: 'smile', pixel_moss: 'leaf', cartoon_moss: 'leaf', ink_drop: 'fountain-pen', book_page: 'book-open', night_lamp: 'sun' }[s] || 'smile')
 const presetDesc = computed(() => (pet.value?.personality?.presets || []).find(p => p.id === pet.value?.personality?.preset)?.desc || '')
 
@@ -112,11 +113,16 @@ function applyPet(p) {
   if (p?.personality?.preset === 'custom') customText.value = p.personality.custom || ''
   if (!bubble.value && p?.adopted) bubble.value = p.mood?.desc || ''
 }
+let loadSeq = 0
 async function load() {
-  loading.value = true
-  try { const r = await api.get('/pet'); applyPet(r.data.pet); loadError.value = '' }
-  catch (e) { loadError.value = errMsg(e, '宠物加载失败，检查一下网络再重试') }
-  loading.value = false
+  const seq = ++loadSeq
+  if (!pet.value) loading.value = true // 已有宠物时静默刷新，不塌成加载中
+  try {
+    const r = await api.get('/pet')
+    if (seq !== loadSeq) return
+    applyPet(r.data.pet); loadError.value = ''
+  } catch (e) { if (seq === loadSeq) loadError.value = errMsg(e, '宠物加载失败，检查一下网络再重试') }
+  if (seq === loadSeq) loading.value = false
 }
 // 统一动作：防连点、失败不假成功；成功回 true 并把响应交给回调说话。
 async function act(fn, onOk) {
@@ -127,7 +133,14 @@ async function act(fn, onOk) {
     if (r.data.pet) applyPet(r.data.pet)
     if (onOk) onOk(r.data)
     return true
-  } catch (e) { toast.error(errMsg(e, '操作失败')); return false }
+  } catch (e) {
+    if (isUncertainResult(e)) {
+      // 超时/断线：喂食/解锁可能已经生效，先重拉对账再说话，不假报失败
+      toast.error('结果没确认成，可能已经生效了，正在刷新核对')
+      load()
+    } else toast.error(errMsg(e, '操作失败'))
+    return false
+  }
   finally { busy.value = false }
 }
 const checkin = () => act(() => api.post('/pet/checkin'), (d) => { bubble.value = checkinMsg(d.fed); toast.success(checkinMsg(d.fed)) })
@@ -153,6 +166,9 @@ async function saveCustom() {
   await act(() => api.post('/pet/personality', { preset: 'custom', custom: customText.value.trim() }), () => toast.success('性格改好啦，它说话会按这个来'))
 }
 onMounted(load)
+let offNet = null
+onMounted(() => { offNet = onNetRecovered(() => load()) })
+onUnmounted(() => { if (offNet) offNet() })
 </script>
 
 <style scoped>

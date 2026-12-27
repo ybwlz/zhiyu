@@ -550,10 +550,12 @@ export default {
       else if (this.active) this.loadMsgs()
     }, 6000)
     document.addEventListener('visibilitychange', this.onVisible)
+    window.addEventListener('zhiyu:net-recovered', this.onVisible)
   },
   beforeUnmount() {
     if (this.timer) clearInterval(this.timer)
     document.removeEventListener('visibilitychange', this.onVisible)
+    window.removeEventListener('zhiyu:net-recovered', this.onVisible)
     document.body.classList.remove('chatting')
   },
   watch: {

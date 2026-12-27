@@ -16,6 +16,7 @@ import anchor from 'markdown-it-anchor'
 import { ElMessageBox } from 'element-plus'
 import { ChatLineSquare } from '@element-plus/icons-vue'
 import api from '@/utils/api.js'
+import { humanError } from '@/utils/humanError.js'
 import { useAuthStore } from '@/stores/auth.js'
 import ImageViewer from '@/components/ImageViewer.vue'
 import PdfPreview from '@/components/PdfPreview.vue'
@@ -92,7 +93,7 @@ const submitRating = async () => {
     rateOpen.value = false
     await loadRating()
   } catch (e) {
-    toast.error(e.response?.data?.error || '评分失败')
+    toast.error(humanError(e, '评分失败'))
   }
   busy.value = false
 }
@@ -990,7 +991,7 @@ const toggleLike = async () => {
     else await api.post(`/notes/${docId.value}/like`)
     interact.value.liked = !interact.value.liked
     doc.value.likes_count = Math.max(0, (doc.value.likes_count || 0) + (interact.value.liked ? 1 : -1))
-  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+  } catch (e) { toast.error(humanError(e, '操作失败')) }
   interactBusy.value = ''
 }
 const toggleFav = async () => {
@@ -1001,7 +1002,7 @@ const toggleFav = async () => {
     else await api.post(`/notes/${docId.value}/favorite`)
     interact.value.favorited = !interact.value.favorited
     doc.value.favorites_count = Math.max(0, (doc.value.favorites_count || 0) + (interact.value.favorited ? 1 : -1))
-  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+  } catch (e) { toast.error(humanError(e, '操作失败')) }
   interactBusy.value = ''
 }
 const share = async () => {
@@ -1014,7 +1015,7 @@ const share = async () => {
     toast.success('已转发到你的主页')
   } catch (e) {
     if (e.response?.data?.error === 'already_shared') { interact.value.shared = true; toast.info('已转发过') }
-    else toast.error(e.response?.data?.error || '操作失败')
+    else toast.error(humanError(e, '操作失败'))
   }
   interactBusy.value = ''
 }
@@ -1031,7 +1032,7 @@ const download = async () => {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
     doc.value.downloads_count += 1
     toast.success('下载成功')
-  } catch (e) { toast.error(e.response?.data?.error || '下载失败，稍后再试') }
+  } catch (e) { toast.error(humanError(e, '下载失败，稍后再试')) }
 }
 const replyTarget = ref(null)
 const inputRef = ref(null)
@@ -1064,7 +1065,7 @@ const confirmDelCmt = async () => {
     delCmtOpen.value = false
     delCmtTarget.value = null
   } catch (e) {
-    toast.error(e.response?.data?.error || '删除失败')
+    toast.error(humanError(e, '删除失败'))
   } finally {
     delCmtBusy.value = false
   }
@@ -1107,7 +1108,7 @@ const sendComment = async () => {
     await loadComments()
     commentShow.value = Math.max(commentShow.value, comments.value.length)
     toast.success('评论成功')
-  } catch (e) { toast.error(e.response?.data?.error || '评论失败') }
+  } catch (e) { toast.error(humanError(e, '评论失败')) }
   busy.value = false
 }
 const commentLikeBusy = ref(0)
@@ -1124,7 +1125,7 @@ const toggleCommentLike = async (c) => {
     if (typeof r.data?.likes_count === 'number') c.likes_count = r.data.likes_count
   } catch (e) {
     if (e.response?.data?.error === 'already_liked') { c.liked_by_me = true }
-    else { c.liked_by_me = was; c.likes_count = Math.max(0, (c.likes_count || 0) + (was ? 1 : -1)); toast.error(e.response?.data?.error || '点赞失败') }
+    else { c.liked_by_me = was; c.likes_count = Math.max(0, (c.likes_count || 0) + (was ? 1 : -1)); toast.error(humanError(e, '点赞失败')) }
   }
   commentLikeBusy.value = 0
 }
@@ -1274,7 +1275,7 @@ const confirmDelAnn = async () => {
     toast.success('批注已删除')
     annDelOpen.value = false
     annDelTarget.value = null
-  } catch (e) { toast.error(e.response?.data?.error || '删除失败，批注还在') }
+  } catch (e) { toast.error(humanError(e, '删除失败，批注还在')) }
   annDelBusy.value = false
 }
 
@@ -1414,7 +1415,7 @@ const toggleFollowAuthor = async () => {
     author.value.is_following = res.data.following
     if (typeof res.data.followers_count === 'number') author.value.followers_count = res.data.followers_count
     toast.success(res.data.following ? '已关注' : '已取消关注')
-  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+  } catch (e) { toast.error(humanError(e, '操作失败')) }
   followBusy.value = false
 }
 const friendReqBusy = ref(false)
@@ -1425,7 +1426,7 @@ const sendFriendReq = async () => {
     await api.post('/friends/request', { user_id: doc.value.user_id })
     friendState.value = '申请中'
     toast.success('好友申请已发送')
-  } catch (e) { toast.error(e.response?.data?.error || '发送失败') }
+  } catch (e) { toast.error(humanError(e, '发送失败')) }
   friendReqBusy.value = false
 }
 </script>

@@ -363,6 +363,7 @@ import { searchSettings, loadTypeset, saveTypeset, clampFontSize, LANGUAGE_OPTIO
 import { isNewer } from '@/buildInfo.js'
 import { validateNickname, validateUsername, validateEmail, humanError } from '@/utils/profileEdit.js'
 import { openExternal } from '@/utils/openExternal.js'
+import { onNetRecovered } from '@/utils/netState.js'
 import pkg from '../../package.json'
 
 export default {
@@ -500,7 +501,13 @@ export default {
       try { this.autoLaunch = await window.desktop.getAutoLaunch() } catch (e) { /* 忽略 */ }
     }
     this.loadLatestSummary()
+    // 恢复网络/回前台：账号或通知偏好没加载出来就自动重试，不用手动点
+    this._offNet = onNetRecovered(() => {
+      if (this.accountLoadError) this.loadAccount()
+      if (this.notifError) this.loadNotifPrefs()
+    })
   },
+  beforeUnmount() { if (this._offNet) this._offNet() },
   created() {
     this.auth = useAuthStore()
     this.loadAccount()

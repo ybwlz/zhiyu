@@ -100,11 +100,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
+import { onNetRecovered } from '@/utils/netState.js'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -198,10 +199,14 @@ function fmtDateTime(s) {
   return `${d.getMonth() + 1}月${d.getDate()}日`
 }
 
+let loadSeq = 0
+const loadedOnce = ref(false)
 async function loadAll() {
   if (!auth.isLogin) { loading.value = false; return }
-  loading.value = true
-  loadError.value = false
+  const seq = ++loadSeq
+  // 已有简报时静默刷新：不闪骨架塌掉整页，旧数据留着看
+  if (!loadedOnce.value) loading.value = true
+  if (!loadedOnce.value) loadError.value = false
   // 三份互不依赖，并行拉（2026-12-27 性能批：此前串行瀑布，首屏等三趟）；
   // allSettled 各自失败不连坐，口径与串行版一致
   const [st, rd, dc] = await Promise.allSettled([
@@ -209,24 +214,30 @@ async function loadAll() {
     api.get('/reading-list'),
     api.get('/docs', { params: { scope: 'mine' } }),
   ])
+  if (seq !== loadSeq) return // 旧请求后回来不盖新结果
   let okCount = 0
   if (st.status === 'fulfilled') {
     stats.value = st.value.data || stats.value
     statsKnown.value = true; okCount++
-  } else statsKnown.value = false
+  } else if (!loadedOnce.value) statsKnown.value = false
+  // 刷新失败留旧：已知数据不因一次断网变回「没加载出来」/假 0
   let readOk = false
   if (rd.status === 'fulfilled') { readingList.value = rd.value.data || []; readOk = true; okCount++ }
   if (dc.status === 'fulfilled') {
     myNotes.value = dc.value.data || []
     okCount++
-    notesKnown.value = readOk
-  } else notesKnown.value = false
-  // 只有三份全挂才整页报错；部分失败就把拿到的先给看，没拿到的明说
-  loadError.value = okCount === 0
+    notesKnown.value = readOk || notesKnown.value
+  } else if (!loadedOnce.value) notesKnown.value = false
+  // 只有首屏三份全挂才整页报错；刷新全挂留旧简报，断网条已明说
+  loadError.value = okCount === 0 && !loadedOnce.value
+  if (okCount > 0) loadedOnce.value = true
   loading.value = false
 }
 
 onMounted(loadAll)
+let offNet = null
+onMounted(() => { offNet = onNetRecovered(() => loadAll()) })
+onUnmounted(() => { if (offNet) offNet() })
 </script>
 
 <style scoped>

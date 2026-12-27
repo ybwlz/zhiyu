@@ -11,6 +11,7 @@ import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import toast from '@/utils/toast.js'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
+import { netErrorText, onNetRecovered } from '@/utils/netState.js'
 import { useAuthStore } from '@/stores/auth.js'
 
 import AppIcon from '@/design/AppIcon.vue'
@@ -30,14 +31,26 @@ watch(() => route.params.key, (key) => { if (key) redirectToReader(key) })
 // ── 阅览室数据：GET /api/reading-list（按加入时间倒序，第一项 = 最近在读） ──
 const roomList = ref([])
 const roomLoading = ref(false)
+const roomError = ref('')
+const roomLoaded = ref(false)
+let roomSeq = 0
 const loadRoom = async () => {
   if (!auth.isLogin) { roomList.value = []; return }
-  roomLoading.value = true
+  const seq = ++roomSeq
+  // 已有旧书时静默刷新，不闪「正在摆书」塌掉整页
+  if (!roomLoaded.value) roomLoading.value = true
   try {
     const res = await api.get('/reading-list')
+    if (seq !== roomSeq) return // 旧请求后回来不盖新结果
     roomList.value = Array.isArray(res.data) ? res.data : []
-  } catch (e) { roomList.value = [] }
-  roomLoading.value = false
+    roomError.value = ''
+    roomLoaded.value = true
+  } catch (e) {
+    if (seq !== roomSeq) return
+    // 失败不装空：没旧数据明说重试，有旧数据留旧并提示可能不是最新
+    roomError.value = netErrorText(e, '阅览室没加载出来')
+  }
+  if (seq === roomSeq) roomLoading.value = false
 }
 
 // ── 文件夹名：GET /api/folders 拍平为 id→显示名（嵌套用「父 / 子」全路径） ──
@@ -62,7 +75,7 @@ const loadFolders = async () => {
     walk(tree, '')
     folderNameMap.value = map
     flatFolderOrder.value = order
-  } catch (e) { folderNameMap.value = {}; flatFolderOrder.value = [] }
+  } catch (e) { /* 文件夹名拉不到留旧分组，不把书全打进未分类 */ }
 }
 
 // watcher 必须放在 loadRoom/loadFolders 两个 const 定义之后：
@@ -216,10 +229,19 @@ const openDoc = (doc) => {
   // 从阅览室进阅读器 = 沉浸模式（只剩文章 + 上下篇，见 NoteReader 的 immersive）
   if (key) router.push('/zhiyu/notes/' + key + '?from=docs')
 }
+const removing = ref({})
 const removeFromRoom = async (doc) => {
-  try { await api.delete('/reading-list/' + doc.id) } catch (e) { /* 忽略 */ }
-  roomList.value = roomList.value.filter(d => d.id !== doc.id)
-  toast.success('已移出阅览室')
+  if (removing.value[doc.id]) return
+  removing.value[doc.id] = true
+  try {
+    await api.delete('/reading-list/' + doc.id)
+    roomList.value = roomList.value.filter(d => d.id !== doc.id)
+    toast.success('已移出阅览室')
+  } catch (e) {
+    // 失败不假成功：书还留在桌上，明说可重试
+    toast.error(netErrorText(e, '没移出成功，书还在桌上，可以重试'))
+  }
+  removing.value[doc.id] = false
 }
 // 手动标记读完 / 移出读完（P0-9 补齐）：走已有云端进度接口 POST /reading-progress，
 // 100% = 读完、0% = 移出读完；98% 阈值只作自动判定的默认。写完同步本地字段，立刻重算分区。
@@ -265,19 +287,25 @@ const addOpen = ref(false)
 const addQuery = ref('')
 const myNotes = ref([])
 const addLoading = ref(false)
+const addError = ref('')
+const loadMyNotes = async () => {
+  addLoading.value = true
+  try {
+    const res = await api.get('/docs', { params: { scope: 'mine' } })
+    myNotes.value = Array.isArray(res.data) ? res.data : []
+    addError.value = ''
+  } catch (e) {
+    // 失败不装「没有笔记」：明说重试，已拉到的旧列表留着
+    addError.value = netErrorText(e, '你的笔记没加载出来')
+  }
+  addLoading.value = false
+}
 const openAdd = async () => {
   addOpen.value = true
   addQuery.value = ''
   addPage.value = 1
   selectedAdd.value = []
-  if (!myNotes.value.length) {
-    addLoading.value = true
-    try {
-      const res = await api.get('/docs', { params: { scope: 'mine' } })
-      myNotes.value = Array.isArray(res.data) ? res.data : []
-    } catch (e) { myNotes.value = [] }
-    addLoading.value = false
-  }
+  if (!myNotes.value.length || addError.value) loadMyNotes()
 }
 const addList = computed(() => {
   const q = addQuery.value.trim()
@@ -346,6 +374,10 @@ const onAiOpenNote = (e) => {
 }
 onMounted(() => { window.addEventListener('zhiyu:ai-open-note', onAiOpenNote) })
 onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNote) })
+// 恢复网络/回前台自动刷新当前页（与 App 口径一致），留旧不闪
+let offNet = null
+onMounted(() => { offNet = onNetRecovered(() => { if (auth.isLogin) { loadRoom(); loadFolders() } }) })
+onUnmounted(() => { if (offNet) offNet() })
 </script>
 
 <template>
@@ -368,6 +400,14 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
     <div v-else-if="roomLoading" class="room-empty">
       <p>正在把桌上的书摆好…</p>
     </div>
+    <div v-else-if="roomError && !roomList.length" class="room-empty">
+      <AppIcon name="book-open" />
+      <p>阅览室没加载出来</p>
+      <p class="room-empty-sub">{{ roomError }}</p>
+      <div class="room-empty-acts">
+        <button class="room-cta" type="button" @click="loadRoom">重试</button>
+      </div>
+    </div>
     <div v-else-if="!roomList.length" class="room-empty">
       <AppIcon name="book-open" />
       <p>阅览室的桌上还是空的</p>
@@ -379,6 +419,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
     </div>
 
     <template v-else>
+      <p v-if="roomError" class="room-stale" role="status">没刷新成，下面还是之前的内容，可能不是最新的。<button type="button" class="room-stale-btn" @click="loadRoom">重试</button></p>
       <!-- 类型 chips：按桌上书的真实类型分组 -->
       <div v-if="typeOptions.length > 1" class="type-chips">
         <button type="button" class="chip" :class="{ on: !filterType }" @click="setType('')">全部 <span>{{ roomList.length }}</span></button>
@@ -469,7 +510,8 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
         <h3>＋ 添加到阅览室</h3>
         <p class="add-tip">从我的书房中挑选笔记，加入本次学习的工作台。想用广场笔记？先在广场点「加入书房」。</p>
         <input v-model="addQuery" class="add-search" aria-label="搜索标题" placeholder="搜索标题…" />
-        <div v-if="addLoading" class="add-empty">加载中…</div>
+        <div v-if="addLoading && !myNotes.length" class="add-empty">加载中…</div>
+        <div v-else-if="addError && !myNotes.length" class="add-empty">{{ addError }}<br /><button type="button" class="room-cta" @click="loadMyNotes">重试</button></div>
         <div v-else-if="!addList.length" class="add-empty">没有匹配的笔记</div>
         <div v-else class="add-list">
           <div v-for="d in addPageList" :key="d.id" class="add-item">
@@ -681,6 +723,8 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
 .room-empty { text-align: center; padding: 72px var(--sp-4); color: var(--text2); }
 .room-empty .app-ic { width: 40px; height: 40px; color: var(--brand-1); margin-bottom: var(--sp-3); }
 .room-empty p { margin: 0 0 var(--sp-2); font-size: var(--fs-base); color: var(--text1); font-family: var(--font-display); }
+.room-stale { margin: 0 0 14px; font-size: 13px; color: var(--text2); }
+.room-stale-btn { border: none; background: none; color: var(--brand-1, var(--text1)); font: inherit; cursor: pointer; padding: 2px 4px; text-decoration: underline; }
 .room-empty-sub { margin: 0; font-size: 13.5px; color: var(--text2); }
 .room-empty-acts { display: flex; gap: var(--sp-3); justify-content: center; margin-top: 20px; }
 .room-cta {
