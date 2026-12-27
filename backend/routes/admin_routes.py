@@ -33,6 +33,24 @@ PERM_LABELS = {
 }
 
 
+def _page_size():
+    """分页参数容错：手改 URL 传 page=abc 以前直接 ValueError 500。"""
+    try:
+        page = max(1, int(request.args.get('page') or 1))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        size = min(50, max(10, int(request.args.get('size') or 20)))
+    except (TypeError, ValueError):
+        size = 20
+    return page, size
+
+
+def _like(q):
+    """搜索词里的 %/_ 是字面：不转义时搜 % 回全部、搜 _ 乱匹配。"""
+    return '%' + q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+
+
 # ─────────────────── 仪表盘 ───────────────────
 @bp.route('/api/admin/stats', methods=['GET'])
 @require_backend
@@ -140,8 +158,7 @@ def admin_users(user):
     q = (request.args.get('q') or '').strip()
     role = (request.args.get('role') or '').strip()
     banned = (request.args.get('banned') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -149,7 +166,7 @@ def admin_users(user):
             args = []
             if q:
                 where.append("(u.username LIKE %s OR u.nickname LIKE %s OR u.email LIKE %s)")
-                like = f'%{q}%'
+                like = _like(q)
                 args += [like, like, like]
             if role:
                 where.append("u.role=%s")
@@ -190,6 +207,8 @@ def admin_ban_user(user, uid):
                 return jsonify({'error': '用户不存在'}), 404
             if row['id'] == user['id']:
                 return jsonify({'error': '不能封禁自己'}), 400
+            if row['role'] == 'admin':
+                return jsonify({'error': '站长不能被封禁'}), 403
             cur.execute("UPDATE users SET banned=1 WHERE id=%s", (uid,))
         conn.commit()
         log_admin(conn, user['id'], 'ban_user', 'user', uid)
@@ -226,6 +245,8 @@ def admin_delete_user(user, uid):
                 return jsonify({'error': '用户不存在'}), 404
             if row['id'] == user['id']:
                 return jsonify({'error': '不能删除自己'}), 400
+            if row['role'] == 'admin':
+                return jsonify({'error': '站长不能被删除'}), 403
             # 级联清理
             for t in ('tokens', 'notifications', 'point_logs', 'reading_list', 'follows', 'friendships', 'messages'):
                 try:
@@ -254,8 +275,7 @@ def admin_docs(user):
     q = (request.args.get('q') or '').strip()
     vis = (request.args.get('vis') or '').strip()
     audit = (request.args.get('audit') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -263,7 +283,7 @@ def admin_docs(user):
             args = []
             if q:
                 where.append("(d.title LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)")
-                like = f'%{q}%'
+                like = _like(q)
                 args += [like, like, like]
             if vis:
                 where.append("d.visibility=%s")
@@ -343,15 +363,14 @@ def admin_delete_doc(user, did):
 @require_perm('audit')
 def admin_audits(user):
     q = (request.args.get('q') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             # q 按标题/作者真过滤（待审一多，找某一篇不能靠翻页）
             qsql_r = " AND (r.title LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)" if q else ""
             qsql_d = " AND (d.title LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)" if q else ""
-            qargs = [f'%{q}%'] * 3 if q else []
+            qargs = [_like(q)] * 3 if q else []
             # 审核队列总数（resources 切读：audit_status 在 resources）
             if use_resources():
                 cur.execute(f"SELECT COUNT(*) c FROM resources r LEFT JOIN users u ON u.id=r.user_id WHERE r.deleted_at IS NULL AND r.audit_status='pending'{qsql_r}", qargs)
@@ -432,14 +451,13 @@ def admin_reject(user, did):
 @require_perm('comments')
 def admin_comments(user):
     q = (request.args.get('q') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             # q 搜评论内容，也搜评论者（找某个人发的评论不用先猜内容）
             where = "(c.content LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)" if q else "1=1"
-            args = [f'%{q}%'] * 3 if q else []
+            args = [_like(q)] * 3 if q else []
             cur.execute(f"SELECT COUNT(*) c FROM note_comments c LEFT JOIN users u ON u.id=c.user_id {('WHERE ' + where) if q else ''}", args)
             total = cur.fetchone()['c']
             # 管理后台评论列表附带的笔记标题（resources 切读：标题在 resources）
@@ -497,11 +515,12 @@ def admin_delete_comment(user, cid):
 def admin_grant_coins(user):
     data = request.get_json(silent=True) or {}
     uid = data.get('user_id')
-    try:
-        amount = int(data.get('amount') or 0)
-    except (TypeError, ValueError):
+    amount = data.get('amount')
+    if isinstance(amount, bool) or not isinstance(amount, int):
         return jsonify({'error': '数量请填 1 到 100000 的整数'}), 400
     note = (data.get('note') or '').strip()
+    if len(note) > 200:
+        return jsonify({'error': '备注太长了，最多 200 字'}), 400
     if not uid or amount <= 0 or amount > 100000:
         return jsonify({'error': '数量请填 1 到 100000 的整数'}), 400
     conn = get_conn()
@@ -536,10 +555,9 @@ def admin_grant_coins(user):
 @require_perm('coins')
 def admin_coins_logs(user):
     q = (request.args.get('q') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     where = " AND (u.username LIKE %s OR u.nickname LIKE %s)" if q else ""
-    args = [f'%{q}%'] * 2 if q else []
+    args = [_like(q)] * 2 if q else []
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -568,11 +586,9 @@ def _gen_code():
 @require_perm('codes')
 def admin_gen_codes(user):
     data = request.get_json(silent=True) or {}
-    try:
-        amount = int(data.get('amount') or 0)
-        count = int(data.get('count') or 1)
-        days = int(data.get('days') or 0)
-    except (TypeError, ValueError):
+    amount, count, days = data.get('amount'), data.get('count'), data.get('days')
+    if any(isinstance(v, bool) or not isinstance(v, int)
+           for v in (amount, count, days)):
         return jsonify({'error': '面值、数量、有效期请填整数'}), 400
     if amount <= 0 or amount > 100000:
         return jsonify({'error': '面值请填 1 到 100000 的整数'}), 400
@@ -602,12 +618,11 @@ def admin_gen_codes(user):
 def admin_codes(user):
     q = (request.args.get('q') or '').strip()
     status = (request.args.get('status') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     where, args = [], []
     if q:
         where.append("(rc.code LIKE %s OR u.username LIKE %s)")
-        args += [f'%{q}%'] * 2
+        args += [_like(q)] * 2
     if status == 'used':
         where.append("rc.used_by IS NOT NULL")
     elif status == 'unused':
@@ -662,6 +677,10 @@ def admin_notice(user):
     title = (data.get('title') or '').strip() or '系统通知'
     if not content:
         return jsonify({'error': '通知内容不能为空'}), 400
+    if len(title) > 100:
+        return jsonify({'error': '通知标题太长了，最多 100 字'}), 400
+    if len(content) > 2000:
+        return jsonify({'error': '通知内容太长了，最多 2000 字'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -669,7 +688,18 @@ def admin_notice(user):
                 cur.execute("SELECT id FROM users WHERE banned=0")
                 uids = [r['id'] for r in cur.fetchall()]
             else:
-                uids = [int(x) for x in (target or []) if str(x).isdigit()]
+                # 去重+只发真实存在的用户：以前重复 id 发两遍、
+                # 不存在的 id 也算进 sent 人数，数字是假的
+                want = list(dict.fromkeys(
+                    int(x) for x in (target or []) if str(x).isdigit()))
+                if want:
+                    cur.execute(
+                        "SELECT id FROM users WHERE id IN (%s)"
+                        % ','.join(['%s'] * len(want)), want)
+                    exist = {r['id'] for r in cur.fetchall()}
+                    uids = [i for i in want if i in exist]
+                else:
+                    uids = []
             if not uids:
                 return jsonify({'error': '请至少选择一位收件人'}), 400
             extra = json_dumps({'title': title, 'content': content})
@@ -690,10 +720,9 @@ def admin_notice(user):
 def admin_digests(user):
     """AI 每日摘要历史；q 按摘要内容/日期真过滤（服务端）"""
     q = (request.args.get('q') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     where = "WHERE summary LIKE %s OR CAST(digest_date AS CHAR) LIKE %s" if q else ""
-    args = [f'%{q}%', f'%{q}%'] if q else []
+    args = [_like(q), _like(q)] if q else []
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -713,15 +742,14 @@ def admin_digests(user):
 def admin_notice_history(user):
     """已发送通知的历史记录（从 notifications 聚合，含完整标题/内容/人数）"""
     q = (request.args.get('q') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             # 手动通知（admin_notice）：同一批（相同 extra + 同一天）聚合为一条
             # q 按标题/内容过滤：extra 是 JSON 文本，直接 LIKE 够用且真过滤
             qsql = " AND extra LIKE %s" if q else ""
-            qargs = [f'%{q}%'] if q else []
+            qargs = [_like(q)] if q else []
             cur.execute(f"SELECT COUNT(DISTINCT CONCAT(extra, '-', DATE(created_at))) c FROM notifications WHERE type='admin_notice'{qsql}", qargs)
             total = cur.fetchone()['c']
             cur.execute(f"""SELECT MAX(id) id, extra, COUNT(*) c, MAX(created_at) mt
@@ -793,6 +821,12 @@ def admin_set_manager(user):
                 return jsonify({'error': '用户不存在'}), 404
             if row['id'] == user['id']:
                 return jsonify({'error': '不能修改自己的角色'}), 400
+            # 辅助管理员不能动站长、也不能把 admins 权限授给别人
+            # （否则有 admins 权限的辅助管理员能降级站长/复制自己的权限）
+            if row['role'] == 'admin' and user['role'] != 'admin':
+                return jsonify({'error': '只有站长能调整站长的角色'}), 403
+            if 'admins' in valid and user['role'] != 'admin':
+                return jsonify({'error': '只有站长能授予「管理员管理」权限'}), 403
             # 站长可降级/取消其他管理员（包括其他 admin），但不能动自己
             if role == 'moderator':
                 cur.execute("UPDATE users SET role='moderator', admin_perms=%s WHERE id=%s",
@@ -860,15 +894,14 @@ def admin_site_config(user):
 def admin_ai_logs(user):
     """AI 使用日志；q 按用户/页面/问题真过滤，带问答与耗时供复盘（原只回 id/用户/页面/时间，看不出问了什么）"""
     q = (request.args.get('q') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     where, args = '', []
     if q:
         label_pages = [k for k, v in {'editor': '编辑器', 'note-reader': '笔记阅读',
                        'docs-reader': '阅览室阅读', 'notes-square': '笔记广场',
                        'other': '其他页面'}.items() if q in v]
         conds = ["u.username LIKE %s", "u.nickname LIKE %s", "l.page LIKE %s", "l.question LIKE %s"]
-        args = [f'%{q}%'] * 4
+        args = [_like(q)] * 4
         if label_pages:
             conds.append("l.page IN (" + ','.join(['%s'] * len(label_pages)) + ")")
             args += label_pages
@@ -894,12 +927,11 @@ def admin_series(user):
     """全站合集列表（含一篇公开章节都没有的）；q 按标题/作者真过滤。"""
     q = (request.args.get('q') or '').strip()
     hidden = (request.args.get('hidden') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     conds, args = [], []
     if q:
         conds.append("(s.title LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)")
-        args = [f'%{q}%'] * 3
+        args = [_like(q)] * 3
     if hidden in ('0', '1'):
         conds.append("COALESCE(s.hidden,0)=%s")
         args.append(int(hidden))
@@ -992,12 +1024,11 @@ def admin_mall_goods_active(user, gid):
 def admin_mall_orders(user):
     """订单只读列表；q 按商品名/用户名/昵称真过滤。"""
     q = (request.args.get('q') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     where, args = '', []
     if q:
         where = "WHERE (g.name LIKE %s OR u.username LIKE %s OR u.nickname LIKE %s)"
-        args = [f'%{q}%'] * 3
+        args = [_like(q)] * 3
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1024,12 +1055,11 @@ def admin_logs(user):
     以前只写不读、出事无处查。q 按操作人/详情/对象过滤，action 按动作过滤。"""
     q = (request.args.get('q') or '').strip()
     action = (request.args.get('action') or '').strip()
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    page, size = _page_size()
     conds, args = [], []
     if q:
         conds.append("(u.username LIKE %s OR u.nickname LIKE %s OR l.detail LIKE %s OR l.target_id LIKE %s)")
-        args += [f'%{q}%'] * 4
+        args += [_like(q)] * 4
     if action:
         conds.append("l.action=%s")
         args.append(action)
