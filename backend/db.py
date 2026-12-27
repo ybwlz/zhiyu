@@ -498,6 +498,10 @@ def init_db():
         for col, ddl in [
             ("category_id", "BIGINT NULL"),
             ("category_name", "VARCHAR(32) NULL"),
+            # 专注暂停/恢复（2026-12-27）：paused_at 非空=暂停中（剩余冻结），
+            # paused_total_sec=历次暂停累计秒，剩余/实际分钟都扣掉它。
+            ("paused_at", "DATETIME NULL"),
+            ("paused_total_sec", "INT NOT NULL DEFAULT 0"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE focus_sessions ADD COLUMN {col} {ddl}")

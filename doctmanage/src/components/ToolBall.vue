@@ -18,8 +18,10 @@
     @dblclick="openAI"
   >
     <div class="tball-inner" :class="{ petting }">
-      <!-- AI 头像：小屿 svg（可爱小岛吉祥物，不用字印） -->
-      <AiAvatar :sleeping="sleeping && !minimized" />
+      <!-- 领养了宠物：浮层就是自己的那只（六只形态，气泡贴着它同容器）；
+           没领养/未登录：这是 AI 助手入口，不冒充宠物 -->
+      <span v-if="petSpecies" class="tball-pet"><PetFigure :species="petSpecies" :state="sleeping && !minimized ? 'sleep' : 'idle'" :label="petName || '宠物'" /></span>
+      <AiAvatar v-else :sleeping="sleeping && !minimized" />
     </div>
     <!-- 打瞌睡：飘 Zzz -->
     <div v-if="sleeping && !minimized" class="tball-zzz" aria-hidden="true"><span>Z</span><span>z</span><span>z</span></div>
@@ -45,6 +47,7 @@
 
 <script>
 import AiAvatar from './AiAvatar.vue'
+import PetFigure from './PetFigure.vue'
 import api from '@/utils/api.js'
 
 const STORE_KEY = 'zhiyu_toolball_v1'
@@ -55,7 +58,7 @@ const WAKE_DIST = 150        // 鼠标离球这么近就醒
 
 export default {
   name: 'ToolBall',
-  components: { AiAvatar },
+  components: { AiAvatar, PetFigure },
   data() {
     return {
       ballPos: null,        // 拖拽后的位置（null = CSS 默认右下角）
@@ -71,6 +74,8 @@ export default {
       idleTimer: null,
       bubbleTimer: null,
       reviewCache: null,    // { data, ts }：简报提醒缓存 5 分钟
+      petSpecies: '',       // 已领养宠物的种类（空=未领养，浮层是 AI 入口）
+      petName: '',
     }
   },
   mounted() {
@@ -82,6 +87,7 @@ export default {
     window.addEventListener('resize', this.onResize)
     this.restorePos()
     this.resetIdle()
+    this.loadPet()
   },
   beforeUnmount() {
     window.removeEventListener('zhiyu:ai-panel-state', this.onPanelState)
@@ -110,6 +116,14 @@ export default {
     onPanelState(e) {
       this.panelOpen = !!(e.detail && e.detail.open)
       if (this.panelOpen) { this.bubble = null; this.hearts = [] }
+    },
+    // 读真实宠物：领养了浮层换成它自己的形态；失败/未登录保持 AI 入口，不装宠物
+    async loadPet() {
+      try {
+        const r = await api.get('/pet')
+        const pet = r.data && r.data.pet
+        if (pet && pet.adopted && pet.species) { this.petSpecies = pet.species; this.petName = pet.name || '' }
+      } catch (e) { /* 未登录或加载失败：保持 AI 入口 */ }
     },
     // 完整球直径（≤900px 窄屏 46px，桌面 52px）；收起是 16px 小圆点
     ballSize() {
@@ -404,4 +418,5 @@ export default {
 @media (max-width: 900px) {
   .tball { right: 14px; bottom: 70px; width: 46px; height: 46px; }
 }
+.tball-pet{width:88%;height:88%;display:block}
 </style>

@@ -14,7 +14,7 @@
       <div v-if="pet.adopted" class="pet-main">
         <div class="pet-stage">
           <button type="button" class="pet-face" :disabled="busy" :aria-label="`摸摸${pet.name}`" @click="interact('tap')">
-            <AppIcon :name="speciesIcon(pet.species)" />
+            <span class="pet-fig"><PetFigure :species="pet.species" :state="petState" :label="pet.name" /></span>
           </button>
           <p v-if="bubble" class="pet-bubble" role="status">{{ bubble }}</p>
         </div>
@@ -38,7 +38,7 @@
       <p v-if="pet.adopted" class="hint">新伙伴也可以去<a href="/zhiyu/mall" @click.prevent="$router.push('/zhiyu/mall')">商城</a>领养和解锁，知屿币不够时商城签到能赚。</p>
       <div class="grid">
         <div v-for="c in pet.catalog" :key="c.species" class="card" :class="{ current: c.current }">
-          <span class="card-face"><AppIcon :name="speciesIcon(c.species)" /></span>
+          <span class="card-face"><PetFigure :species="c.species" :label="c.default_name" /></span>
           <b>{{ c.default_name }}</b>
           <span class="card-kind">{{ c.kind }}</span>
           <button v-if="c.current" type="button" disabled>正在陪你</button>
@@ -93,7 +93,7 @@ import api from '@/utils/api.js'
 import { petStageLabel } from '@/utils/webSync2.js'
 import { unlockShortfall, checkinMsg, interactMsg, personalityError, intimacyLine, growthLine } from '@/utils/webPet.js'
 import EmptyState from '@/components/EmptyState.vue'
-import AppIcon from '@/design/AppIcon.vue'
+import PetFigure from '@/components/PetFigure.vue'
 import { netErrorText, isUncertainResult, onNetRecovered } from '@/utils/netState.js'
 
 const pet = ref(null)
@@ -105,7 +105,7 @@ const newName = ref('')
 const showCustom = ref(false)
 const customText = ref('')
 const errMsg = (e, d) => netErrorText(e, d)
-const speciesIcon = (s) => ({ pixel_cat: 'smile', pixel_moss: 'leaf', cartoon_moss: 'leaf', ink_drop: 'fountain-pen', book_page: 'book-open', night_lamp: 'sun' }[s] || 'smile')
+const petState = ref('idle') // idle|feed|focus|sleep：形态随刚做的事变，气泡贴在同一容器
 const presetDesc = computed(() => (pet.value?.personality?.presets || []).find(p => p.id === pet.value?.personality?.preset)?.desc || '')
 
 function applyPet(p) {
@@ -143,8 +143,8 @@ async function act(fn, onOk) {
   }
   finally { busy.value = false }
 }
-const checkin = () => act(() => api.post('/pet/checkin'), (d) => { bubble.value = checkinMsg(d.fed); toast.success(checkinMsg(d.fed)) })
-const interact = (kind) => act(() => api.post('/pet/interact', { kind }), (d) => { bubble.value = interactMsg(kind, d.fed) })
+const checkin = () => act(() => api.post('/pet/checkin'), (d) => { petState.value = 'feed'; bubble.value = checkinMsg(d.fed); toast.success(checkinMsg(d.fed)) })
+const interact = (kind) => act(() => api.post('/pet/interact', { kind }), (d) => { petState.value = kind === 'sleep' ? 'sleep' : kind === 'focus' ? 'focus' : 'idle'; bubble.value = interactMsg(kind, d.fed) })
 const adopt = (c) => act(() => api.post('/pet/adopt', { species: c.species }), () => toast.success(`${c.default_name} 来陪你了`))
 async function unlock(c) {
   if (busy.value) return
@@ -181,7 +181,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .pet-main { display: flex; gap: 20px; align-items: flex-start; padding: 18px 0; border-bottom: 1px solid var(--border); }
 .pet-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; flex-shrink: 0; width: 168px; }
 .pet-face { width: 84px; height: 84px; border-radius: 50%; background: var(--bg-soft); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--brand-1); cursor: pointer; font-family: inherit; }
-.pet-face .app-ic { width: 40px; height: 40px; }
+.pet-fig { width: 68px; height: 68px; display: block; }
 .pet-bubble { margin: 0; position: relative; background: var(--bg-soft); border: 1px solid var(--border); color: var(--text1); border-radius: 12px; padding: 8px 12px; font-size: var(--fs-sm); line-height: 1.55; text-align: center; }
 .pet-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pet-name { font-family: var(--font-display); font-size: 22px; color: var(--text1); }
@@ -198,7 +198,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 .card { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 18px 10px; border: 1px solid var(--border); border-radius: 14px; color: var(--text1); text-align: center; }
 .card.current { border-color: var(--brand-1); }
-.card-face { color: var(--brand-1); } .card-face .app-ic { width: 34px; height: 34px; }
+.card-face { width: 56px; height: 56px; display: block; }
 .card-kind { font-size: var(--fs-xs); color: var(--text2); margin-bottom: 6px; line-height: 1.5; }
 .row-form { display: flex; gap: 8px; flex-wrap: wrap; }
 .row-form input { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 16px; font-size: var(--fs-sm); font-family: inherit; }

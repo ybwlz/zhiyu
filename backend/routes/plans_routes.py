@@ -700,6 +700,92 @@ def focus_category_delete(category_id, user=None):
     return jsonify({'success': True})
 
 
+def _focus_session_payload(cur, session_id):
+    """进行中专注的统一回包（current/pause/resume 同口径，供 App 下一批接）：
+    {id, plan_id, doc_id, category_id, category_name, duration_min, started_at,
+     paused, paused_at, paused_total_sec, remaining_sec, expired}。
+    剩余 = 计划秒 - (暂停时刻或现在 - 开始 - 历次暂停累计)；暂停中剩余
+    冻结、expired 恒 False（暂停再久不误收尾）；未暂停过期 expired=True。"""
+    cur.execute(
+        "SELECT id, plan_id, doc_id, category_id, category_name, duration_min, "
+        "CAST(started_at AS CHAR) AS started_at, "
+        "CAST(paused_at AS CHAR) AS paused_at, "
+        "COALESCE(paused_total_sec, 0) AS paused_total_sec, "
+        "duration_min * 60 - (TIMESTAMPDIFF(SECOND, started_at, "
+        "COALESCE(paused_at, NOW())) - COALESCE(paused_total_sec, 0)) "
+        "AS remaining_sec FROM focus_sessions WHERE id=%s", (session_id,))
+    row = cur.fetchone()
+    if not row:
+        return None
+    remaining = int(row.pop('remaining_sec') or 0)
+    row['paused'] = row['paused_at'] is not None
+    row['paused_total_sec'] = int(row['paused_total_sec'] or 0)
+    row['remaining_sec'] = max(0, remaining)
+    row['expired'] = (not row['paused']) and remaining <= 0
+    return row
+
+
+def _focus_pause_resume(user, pause):
+    """暂停/恢复共用：body {session_id*}。重复暂停/恢复幂等明说
+    （already_paused / already_running），不重复累计；已结束 400；
+    他人/不存在 404；已过期未暂停时暂停 400 明说到时间了。"""
+    data = request.get_json(silent=True) or {}
+    session_id = _parse_int(data.get('session_id'), 0)
+    if not session_id:
+        return jsonify({'error': '缺少 session_id'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM focus_sessions WHERE id=%s AND user_id=%s",
+                        (session_id, user['id']))
+            session = cur.fetchone()
+            if not session:
+                return jsonify({'error': 'not_found'}), 404
+            if session['ended_at'] is not None:
+                return jsonify({'error': '该专注已结束'}), 400
+            already = False
+            if pause:
+                if session.get('paused_at') is not None:
+                    already = True
+                else:
+                    payload = _focus_session_payload(cur, session_id)
+                    if payload['expired']:
+                        return jsonify({'error': '这次专注已经到时间了，先完成或放弃它'}), 400
+                    cur.execute("UPDATE focus_sessions SET paused_at=NOW() "
+                                "WHERE id=%s AND paused_at IS NULL", (session_id,))
+            else:
+                if session.get('paused_at') is None:
+                    already = True
+                else:
+                    cur.execute(
+                        "UPDATE focus_sessions SET paused_total_sec="
+                        "COALESCE(paused_total_sec, 0) + "
+                        "TIMESTAMPDIFF(SECOND, paused_at, NOW()), paused_at=NULL "
+                        "WHERE id=%s AND paused_at IS NOT NULL", (session_id,))
+            payload = _focus_session_payload(cur, session_id)
+        conn.commit()
+    finally:
+        conn.close()
+    body = {'success': True, 'session': payload}
+    if already:
+        body['already_paused' if pause else 'already_running'] = True
+    return jsonify(body)
+
+
+@bp.route('/api/focus/pause', methods=['POST'])
+@require_login
+def focus_pause(user=None):
+    """暂停进行中的专注：剩余冻结，杀进程/换设备重进仍是暂停态。"""
+    return _focus_pause_resume(user, True)
+
+
+@bp.route('/api/focus/resume', methods=['POST'])
+@require_login
+def focus_resume(user=None):
+    """恢复暂停的专注：暂停时长累计进 paused_total_sec 后继续走。"""
+    return _focus_pause_resume(user, False)
+
+
 @bp.route('/api/focus/start', methods=['POST'])
 @require_login
 def focus_start(user=None):
@@ -736,7 +822,10 @@ def focus_start(user=None):
             # 悬着的旧会话记为打断（actual_min 按已过分钟算）
             cur.execute("""UPDATE focus_sessions
                 SET status='interrupted', ended_at=NOW(),
-                    actual_min=TIMESTAMPDIFF(MINUTE, started_at, NOW())
+                    actual_min=GREATEST(0, LEAST(duration_min,
+                        FLOOR((TIMESTAMPDIFF(SECOND, started_at,
+                               COALESCE(paused_at, NOW()))
+                               - COALESCE(paused_total_sec, 0)) / 60)))
                 WHERE user_id=%s AND ended_at IS NULL""", (user['id'],))
             cur.execute(
                 """INSERT INTO focus_sessions (user_id, plan_id, doc_id, duration_min,
@@ -759,31 +848,25 @@ def focus_start(user=None):
 @bp.route('/api/focus/current', methods=['GET'])
 @require_login
 def focus_current(user=None):
-    """进行中的专注（刷新/重进页面恢复计时用，与 App 同口径）。
+    """进行中的专注（刷新/重进/杀进程恢复计时用，与 App 同口径）。
 
-    回 {session: {..., remaining_sec, expired} | null}：剩余秒由服务端
-    按 started_at+duration_min 算，客户端时钟不准也不漂；已结束的
-    不复活（null）；过期未结回 remaining_sec=0、expired=True，
-    由客户端走 finish(done) 收尾（actual_min 服务端封顶计划时长）。"""
+    回 {session: {..., paused, paused_total_sec, remaining_sec, expired}
+    | null}：剩余由服务端算（扣历次暂停），客户端时钟不准也不漂；
+    暂停中剩余冻结、expired=False，重进仍是暂停态不自动收尾；
+    未暂停过期回 remaining_sec=0、expired=True，由客户端 finish(done)
+    收尾（actual_min 服务端封顶计划时长）；已结束不复活（null）。"""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, plan_id, doc_id, category_id, category_name, "
-                "duration_min, CAST(started_at AS CHAR) AS started_at, "
-                "TIMESTAMPDIFF(SECOND, NOW(), "
-                "started_at + INTERVAL duration_min MINUTE) AS remaining_sec "
-                "FROM focus_sessions WHERE user_id=%s AND ended_at IS NULL "
-                "ORDER BY started_at DESC LIMIT 1", (user['id'],))
+                "SELECT id FROM focus_sessions WHERE user_id=%s "
+                "AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1",
+                (user['id'],))
             row = cur.fetchone()
+            payload = _focus_session_payload(cur, row['id']) if row else None
     finally:
         conn.close()
-    if not row:
-        return jsonify({'session': None})
-    remaining = int(row.pop('remaining_sec') or 0)
-    row['remaining_sec'] = max(0, remaining)
-    row['expired'] = remaining <= 0
-    return jsonify({'session': row})
+    return jsonify({'session': payload})
 
 
 @bp.route('/api/focus/finish', methods=['POST'])
@@ -811,9 +894,11 @@ def focus_finish(user=None):
             if session['ended_at'] is not None:
                 return jsonify({'error': '该专注已结束'}), 400
             # 实际分钟以后端时间为准（开始时间戳 - 现在）
-            cur.execute("SELECT TIMESTAMPDIFF(MINUTE, started_at, NOW()) AS mins "
+            cur.execute("SELECT FLOOR((TIMESTAMPDIFF(SECOND, started_at, "
+                        "COALESCE(paused_at, NOW())) "
+                        "- COALESCE(paused_total_sec, 0)) / 60) AS mins "
                         "FROM focus_sessions WHERE id=%s", (session_id,))
-            actual_min = int(cur.fetchone()['mins'] or 0)
+            actual_min = max(0, int(cur.fetchone()['mins'] or 0))
             # 刷新/隔夜才回来结束：实际分钟封顶计划时长，不把挂机时间记成专注
             actual_min = min(actual_min, int(session['duration_min'] or actual_min))
             cur.execute("""UPDATE focus_sessions

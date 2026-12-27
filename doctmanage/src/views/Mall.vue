@@ -8,6 +8,7 @@ import toast from '@/utils/toast.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import PetFigure from '@/components/PetFigure.vue'
 import { MALL_CATEGORIES, goodsAction, goodsCover, petCompanionAction, myItemAction, filterPinNotes, pinSubmitState, filterGoods } from '@/utils/webSync4.js'
 import { applyTheme, themeState } from '@/design/theme.js'
 import { netErrorText, isUncertainResult, onNetRecovered } from '@/utils/netState.js'
@@ -50,7 +51,6 @@ const errMsg = (e, d) => netErrorText(e, d)
 const actionOf = (g) => goodsAction(g, balance.value, themeState.id)
 const companions = computed(() => pet.value?.catalog || [])
 const petActionOf = (c) => petCompanionAction(c, !!pet.value?.adopted, balance.value)
-const speciesIcon = (sp) => ({ pixel_cat: 'smile', pixel_moss: 'leaf', cartoon_moss: 'leaf', ink_drop: 'fountain-pen', book_page: 'book-open', night_lamp: 'sun' }[sp] || 'smile')
 const pinNotes = computed(() => filterPinNotes(myNotes.value, pinQuery.value))
 const pinSubmit = computed(() => pinSubmitState(pinSelected.value, pickGoods.value?.cost || 0, balance.value))
 
@@ -349,7 +349,7 @@ onUnmounted(() => { if (offNet) offNet() })
       <EmptyState v-else-if="!companions.length" icon="smile" title="伙伴正在赶来" text="稍等一下再刷新" cta-text="去宠物页看看" @cta="router.push('/zhiyu/pet')" />
       <div v-else class="goods-grid">
         <div v-for="c in companions" :key="c.species" class="goods-card">
-          <div class="goods-cover cover-pet"><span class="cover-scene" aria-hidden="true"><AppIcon :name="speciesIcon(c.species)" /></span></div>
+          <div class="goods-cover cover-pet"><span class="cover-pet-fig" aria-hidden="true"><PetFigure :species="c.species" :label="c.default_name" /></span></div>
           <div class="goods-body">
             <h4>{{ c.default_name }}</h4>
             <p>{{ c.kind }}<template v-if="c.locked"> · 解锁后可在宠物页换它陪你</template></p>
@@ -389,7 +389,7 @@ onUnmounted(() => { if (offNet) offNet() })
       <h3 class="section-title">宠物伙伴</h3>
       <div class="goods-grid">
         <div v-for="c in companions" :key="c.species" class="goods-card">
-          <div class="goods-cover cover-pet"><span class="cover-scene" aria-hidden="true"><AppIcon :name="speciesIcon(c.species)" /></span></div>
+          <div class="goods-cover cover-pet"><span class="cover-pet-fig" aria-hidden="true"><PetFigure :species="c.species" :label="c.default_name" /></span></div>
           <div class="goods-body">
             <h4>{{ c.default_name }}</h4>
             <p>{{ c.kind }}<template v-if="c.locked"> · 解锁后可在宠物页换它陪你</template></p>
@@ -587,4 +587,5 @@ onUnmounted(() => { if (offNet) offNet() })
   .shelf-search, .shelf-sort { min-height: 44px; }
 }
 
+.cover-pet-fig{width:72px;height:72px;display:block;margin:0 auto}
 </style>
