@@ -42,7 +42,7 @@
             <div class="f-id">@{{ u.username }}</div>
           </div>
           <div class="f-acts">
-            <button class="msg-btn sm" data-tip="消息" @click="openChat(u.other_public_id || u.other_id)"><AppIcon name="mail" /></button>
+            <button class="msg-btn sm" data-tip="消息" aria-label="消息" @click="openChat(u.other_public_id || u.other_id)"><AppIcon name="mail" /></button>
             <button class="follow-btn sm danger" :disabled="removing.has(u.id)" @click="removeFriend(u)">删好友</button>
           </div>
         </div>
@@ -76,7 +76,7 @@
           <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points }}</div>
         </div>
         <div class="f-acts">
-          <button class="msg-btn sm" data-tip="消息" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
+          <button class="msg-btn sm" data-tip="消息" aria-label="消息" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
           <button class="follow-btn sm on" :disabled="toggling.has(u.id)" @click="toggle(u)">已关注</button>
         </div>
       </div>
@@ -95,7 +95,7 @@
           <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points }}</div>
         </div>
         <div class="f-acts">
-          <button class="msg-btn sm" data-tip="消息" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
+          <button class="msg-btn sm" data-tip="消息" aria-label="消息" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
           <button v-if="!u.is_me" class="follow-btn sm" :class="{ on: u.is_following }" :disabled="toggling.has(u.id)" @click="toggle(u)">{{ u.is_following ? '已关注' : '回关' }}</button>
         </div>
       </div>
@@ -104,7 +104,7 @@
     <!-- 发现用户 -->
     <div v-else class="f-search">
       <div class="search-row">
-        <input v-model="q" class="search-input" placeholder="输入 ID（@用户名）或昵称搜索用户" @keyup.enter="search" />
+        <input v-model="q" class="search-input" aria-label="输入 ID（@用户名）或昵称搜索用户" placeholder="输入 ID（@用户名）或昵称搜索用户" @keyup.enter="search" />
         <button class="search-btn" :disabled="searching" @click="search">{{ searching ? '正在找…' : '搜索' }}</button>
       </div>
       <div v-if="searchError" class="f-error">
@@ -124,7 +124,7 @@
             <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points }}</div>
           </div>
           <div class="f-acts">
-            <button class="msg-btn sm" data-tip="消息" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
+            <button class="msg-btn sm" data-tip="消息" aria-label="消息" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
             <button v-if="!u.is_me && friendStateOf(u) === 'accepted'" class="follow-btn sm on" disabled>已是好友</button>
             <button v-else-if="!u.is_me && friendStateOf(u) === 'outgoing'" class="follow-btn sm" disabled>申请中</button>
             <button v-else-if="!u.is_me && friendStateOf(u) === 'incoming'" class="follow-btn sm on" @click="switchTab('friends')">待你处理</button>

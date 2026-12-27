@@ -7,7 +7,7 @@
 <span class="meta">聊天时自动提取值得长期记住的事。关掉后不再新记，已记的保留。</span></div>
 <button class="btn" :class="{on:autoExtract}" :disabled="loading||!!loadError||savingAuto" @click="toggleAuto">{{savingAuto?'保存中…':(autoExtract?'已开启':'已关闭')}}</button></div>
 <h2 class="sec">手动加一条</h2>
-<div class="form"><input v-model="newText" class="grow" placeholder="如：复习时先给提纲再展开" maxlength="300" @keyup.enter="add"/>
+<div class="form"><input v-model="newText" class="grow" aria-label="如：复习时先给提纲再展开" placeholder="如：复习时先给提纲再展开" maxlength="300" @keyup.enter="add"/>
 <button class="btn primary" :disabled="adding||!newText.trim()" @click="add">{{adding?'添加中…':'记住'}}</button></div>
 <h2 class="sec">已记住的<template v-if="!loading&&!loadError">（{{items.length}} 条）</template></h2>
 <div v-if="loading" class="box-tip">加载中…</div>

@@ -2,7 +2,7 @@
   <div class="settings-page">
     <div class="set-head">
       <div>
-        <h2 class="set-title">{{ sectionTitle }}</h2>
+        <h1 class="set-title">{{ sectionTitle }}</h1>
         <p class="set-sub">{{ section ? '' : '管理你的账号、外观与偏好' }}</p>
       </div>
       <button class="page-back" aria-label="返回" @click="pageBack">← {{ backLabel }}</button>
@@ -12,7 +12,7 @@
     <!-- 设置主页：分组入口，每行右侧 > 进整页子设置（与 App 定案一致，不摊开关、不弹窗） -->
     <template v-if="!section">
       <div class="set-search">
-        <input v-model="setQuery" class="set-search-input" placeholder="搜索设置" />
+        <input v-model="setQuery" class="set-search-input" aria-label="搜索设置" placeholder="搜索设置" />
       </div>
       <template v-if="setQuery.trim()">
         <button v-for="e in searchResults" :key="e.title" type="button" class="set-entry" @click="goEntry(e)">
@@ -46,8 +46,9 @@
         </div>
         <div class="theme-pick">
           <button
-            v-for="t in themeOptions" :key="t.id"
+            v-for="t in themeOptions" :key="t.id" type="button"
             class="theme-opt" :class="{ on: currentTheme === t.id }"
+            :aria-pressed="currentTheme === t.id"
             @click="setTheme(t.id)"
           >
             <span class="theme-dot" :class="'dot-' + t.id"><span v-if="currentTheme === t.id" class="theme-check">✓</span></span>
@@ -62,8 +63,9 @@
         </div>
         <div class="theme-pick">
           <button
-            v-for="t in mallThemeOptions" :key="t.id"
+            v-for="t in mallThemeOptions" :key="t.id" type="button"
             class="theme-opt" :class="{ on: currentTheme === t.id, locked: !t.owned }"
+            :aria-pressed="currentTheme === t.id"
             @click="setMallTheme(t)"
           >
             <span class="theme-dot" :class="'dot-' + t.id"><span v-if="currentTheme === t.id" class="theme-check">✓</span><span v-else-if="!t.owned" class="theme-check">锁</span></span>
@@ -77,28 +79,28 @@
       <div class="set-row">
         <span class="set-row-txt"><span class="set-row-title">字号</span><span class="set-row-sub">正文字大小</span></span>
         <span class="seg-pick">
-          <button type="button" class="seg-btn" @click="bumpFontSize(-1)">A−</button>
+          <button type="button" class="seg-btn" aria-label="减小字号" @click="bumpFontSize(-1)">A−</button>
           <span class="seg-val">{{ typeset.fs }}px</span>
-          <button type="button" class="seg-btn" @click="bumpFontSize(1)">A＋</button>
+          <button type="button" class="seg-btn" aria-label="增大字号" @click="bumpFontSize(1)">A＋</button>
         </span>
       </div>
       <div class="set-row">
         <span class="set-row-txt"><span class="set-row-title">行距</span><span class="set-row-sub">每行之间的空隙</span></span>
         <span class="seg-pick">
-          <button v-for="o in lineHeightOptions" :key="o.v" type="button" class="seg-btn" :class="{ on: typeset.lh === o.v }" @click="setTypeset({ lh: o.v })">{{ o.label }}</button>
+          <button v-for="o in lineHeightOptions" :key="o.v" type="button" class="seg-btn" :class="{ on: typeset.lh === o.v }" :aria-pressed="typeset.lh === o.v" @click="setTypeset({ lh: o.v })">{{ o.label }}</button>
         </span>
       </div>
       <div class="set-row">
         <span class="set-row-txt"><span class="set-row-title">字体</span><span class="set-row-sub">正文用衬线还是无衬线</span></span>
         <span class="seg-pick">
-          <button type="button" class="seg-btn" :class="{ on: typeset.font === 'serif' }" @click="setTypeset({ font: 'serif' })">衬线</button>
-          <button type="button" class="seg-btn" :class="{ on: typeset.font === 'sans' }" @click="setTypeset({ font: 'sans' })">无衬线</button>
+          <button type="button" class="seg-btn" :class="{ on: typeset.font === 'serif' }" :aria-pressed="typeset.font === 'serif'" @click="setTypeset({ font: 'serif' })">衬线</button>
+          <button type="button" class="seg-btn" :class="{ on: typeset.font === 'sans' }" :aria-pressed="typeset.font === 'sans'" @click="setTypeset({ font: 'sans' })">无衬线</button>
         </span>
       </div>
       <div class="set-row">
         <span class="set-row-txt"><span class="set-row-title">阅读背景</span><span class="set-row-sub">只影响阅读页正文底色</span></span>
         <span class="seg-pick">
-          <button v-for="o in readerBgOptions" :key="o.v" type="button" class="seg-btn" :class="{ on: typeset.bg === o.v }" @click="setTypeset({ bg: o.v })">{{ o.label }}</button>
+          <button v-for="o in readerBgOptions" :key="o.v" type="button" class="seg-btn" :class="{ on: typeset.bg === o.v }" :aria-pressed="typeset.bg === o.v" @click="setTypeset({ bg: o.v })">{{ o.label }}</button>
         </span>
       </div>
       <div class="set-row">
@@ -121,7 +123,7 @@
     <!-- 账号与安全：主页只放入口，资料/邮箱/密码/ID/注销各自整页 -->
     <section v-if="section === 'account'" class="set-card">
       <h3 class="set-group"><AppIcon name="user" />账号与安全</h3>
-      <p v-if="accountLoadError" class="set-msg err">账号信息没加载出来，下面显示的可能不是最新的。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
+      <p v-if="accountLoadError" class="set-msg err" role="alert">账号信息没加载出来，下面显示的可能不是最新的。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
       <div class="acct-top">
         <div class="set-avatar big">
           <img v-if="account.avatar" :src="account.avatar" alt="avatar" />
@@ -159,7 +161,7 @@
     <!-- 个人资料子页 -->
     <section v-if="section === 'account-profile'" class="set-card">
       <h3 class="set-group">个人资料</h3>
-      <p v-if="accountLoadError" class="set-msg err">资料没加载出来，先别保存，免得把原来的覆盖掉。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
+      <p v-if="accountLoadError" class="set-msg err" role="alert">资料没加载出来，先别保存，免得把原来的覆盖掉。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
       <div class="avatar-row">
         <div class="set-avatar" :class="{ clickable: form.avatar }" @click="form.avatar && (viewAvatar = true)" data-tip="点击查看大图">
           <img v-if="form.avatar" :src="form.avatar" alt="avatar" />
@@ -168,10 +170,10 @@
         <label class="set-btn ghost">{{ uploadingAvatar ? '上传中…' : '更换头像' }}<input type="file" accept="image/*" hidden :disabled="uploadingAvatar" @change="onAvatar" /></label>
         <router-link class="set-btn ghost" to="/zhiyu/edit-profile">历史头像与更多资料</router-link>
       </div>
-      <div class="set-row"><label>昵称</label><input v-model="form.nickname" class="set-input" maxlength="32" placeholder="2–32 个字符" @input="formTouched = true" /></div>
-      <div class="set-row"><label>主页签名</label><input v-model="form.home_signature" class="set-input" maxlength="40" placeholder="显示在主页名字下面，留空显示简介" @input="formTouched = true" /></div>
-      <div class="set-row"><label>简介</label><textarea v-model="form.bio" class="set-input" rows="2" maxlength="200" placeholder="一句话介绍自己" @input="formTouched = true"></textarea></div>
-      <div class="set-row"><label>兴趣</label><input v-model="form.interests" class="set-input" maxlength="200" placeholder="如：数学、摄影、羽毛球" @input="formTouched = true" /></div>
+      <div class="set-row"><label>昵称</label><input v-model="form.nickname" class="set-input" maxlength="32" aria-label="2–32 个字符" placeholder="2–32 个字符" @input="formTouched = true" /></div>
+      <div class="set-row"><label>主页签名</label><input v-model="form.home_signature" class="set-input" maxlength="40" aria-label="显示在主页名字下面，留空显示简介" placeholder="显示在主页名字下面，留空显示简介" @input="formTouched = true" /></div>
+      <div class="set-row"><label>简介</label><textarea v-model="form.bio" class="set-input" rows="2" maxlength="200" aria-label="一句话介绍自己" placeholder="一句话介绍自己" @input="formTouched = true"></textarea></div>
+      <div class="set-row"><label>兴趣</label><input v-model="form.interests" class="set-input" maxlength="200" aria-label="如：数学、摄影、羽毛球" placeholder="如：数学、摄影、羽毛球" @input="formTouched = true" /></div>
       <p v-if="profileMsg" class="set-msg" :class="{ err: profileErr }">{{ profileMsg }}</p>
       <div class="set-actions"><button class="set-btn primary" :disabled="savingProfile || accountLoadError" @click="saveProfile">{{ savingProfile ? '保存中…' : '保存资料' }}</button></div>
     </section>
@@ -187,12 +189,12 @@
       <p class="set-note">换邮箱要往新邮箱发验证码，填对了才换得上；换之前旧邮箱照常能登录。</p>
       <div class="set-row">
         <label>新邮箱</label>
-        <input v-model="email.value" type="email" autocomplete="email" class="set-input" placeholder="输入新邮箱" />
+        <input v-model="email.value" type="email" autocomplete="email" class="set-input" aria-label="输入新邮箱" placeholder="输入新邮箱" />
         <button class="set-btn ghost" :disabled="sending || codeCountdown > 0" @click="sendEmailCode">{{ sending ? '发送中…' : (codeCountdown > 0 ? codeCountdown + ' 秒后重发' : '发验证码') }}</button>
       </div>
       <div class="set-row">
         <label>验证码</label>
-        <input v-model="email.code" class="set-input" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="邮箱收到的 6 位验证码" />
+        <input v-model="email.code" class="set-input" maxlength="6" inputmode="numeric" autocomplete="one-time-code" aria-label="邮箱收到的 6 位验证码" placeholder="邮箱收到的 6 位验证码" />
       </div>
       <p v-if="emailMsg" class="set-msg" :class="{ err: emailErr }">{{ emailMsg }}</p>
       <div class="set-actions"><button class="set-btn primary" :disabled="savingEmail" @click="saveEmail">{{ savingEmail ? '保存中…' : (currentEmail ? '更换邮箱' : '绑定邮箱') }}</button></div>
@@ -202,9 +204,9 @@
     <section v-if="section === 'account-password'" class="set-card">
       <h3 class="set-group">密码</h3>
       <p class="set-note">{{ hasPassword ? '改完密码，其他设备会被退出登录，这台设备保持登录。' : '你还没设置过密码（之前用验证码登录），在这里设置一个，之后也能用密码登录。' }}</p>
-      <div v-if="hasPassword" class="set-row"><label>当前密码</label><input v-model="pwd.old" type="password" autocomplete="current-password" class="set-input" placeholder="输入当前密码" /></div>
-      <div class="set-row"><label>新密码</label><input v-model="pwd.nw" type="password" autocomplete="new-password" class="set-input" placeholder="至少 6 位" /></div>
-      <div class="set-row"><label>确认新密码</label><input v-model="pwd.confirm" type="password" autocomplete="new-password" class="set-input" placeholder="再输一次新密码" /></div>
+      <div v-if="hasPassword" class="set-row"><label>当前密码</label><input v-model="pwd.old" type="password" autocomplete="current-password" class="set-input" aria-label="输入当前密码" placeholder="输入当前密码" /></div>
+      <div class="set-row"><label>新密码</label><input v-model="pwd.nw" type="password" autocomplete="new-password" class="set-input" aria-label="至少 6 位" placeholder="至少 6 位" /></div>
+      <div class="set-row"><label>确认新密码</label><input v-model="pwd.confirm" type="password" autocomplete="new-password" class="set-input" aria-label="再输一次新密码" placeholder="再输一次新密码" /></div>
       <p v-if="pwdMsg" class="set-msg" :class="{ err: pwdErr }">{{ pwdMsg }}</p>
       <div class="set-actions"><button class="set-btn primary" :disabled="savingPwd" @click="savePwd">{{ savingPwd ? '保存中…' : (hasPassword ? '修改密码' : '设置密码') }}</button></div>
     </section>
@@ -214,7 +216,7 @@
       <h3 class="set-group">修改 ID</h3>
       <p class="modal-tip">ID 是你在知屿的唯一标识（@用户名），会显示在个人主页。每月仅可修改一次，改完旧 ID 立刻失效。</p>
       <div class="set-row"><label>当前 ID</label><span class="set-static">@{{ account.username }}</span></div>
-      <div class="set-row"><label>新 ID</label><input v-model="idForm.username" class="set-input" maxlength="32" autocomplete="username" placeholder="字母/数字/下划线，3–32 位" /></div>
+      <div class="set-row"><label>新 ID</label><input v-model="idForm.username" class="set-input" maxlength="32" autocomplete="username" aria-label="字母/数字/下划线，3–32 位" placeholder="字母/数字/下划线，3–32 位" /></div>
       <p v-if="idMsg" class="set-msg" :class="{ err: idErr }">{{ idMsg }}</p>
       <div class="set-actions"><button class="set-btn primary" :disabled="savingId" @click="saveId">{{ savingId ? '修改中…' : '确认修改' }}</button></div>
     </section>
@@ -223,15 +225,15 @@
     <section v-if="section === 'account-cancel'" class="set-card">
       <h3 class="set-group">注销账号</h3>
       <p class="set-note">注销后：这个账号立刻不能再登录，所有设备都会被退出；你公开的笔记会保留，作者显示为「已注销用户」；私密内容保留在库里但谁也打不开。注销不能自己撤销，想清楚再继续。</p>
-      <div v-if="hasPassword" class="set-row"><label>登录密码</label><input v-model="cancelForm.password" type="password" class="set-input" placeholder="输入密码确认是你本人" /></div>
+      <div v-if="hasPassword" class="set-row"><label>登录密码</label><input v-model="cancelForm.password" type="password" class="set-input" aria-label="输入密码确认是你本人" placeholder="输入密码确认是你本人" /></div>
       <template v-else>
         <div class="set-row">
           <label>邮箱验证码</label>
-          <input v-model="cancelForm.code" class="set-input" placeholder="发到你邮箱的验证码" />
+          <input v-model="cancelForm.code" class="set-input" aria-label="发到你邮箱的验证码" placeholder="发到你邮箱的验证码" />
           <button class="set-btn ghost" :disabled="sending || codeCountdown > 0" @click="sendCancelCode">{{ sending ? '发送中…' : (codeCountdown > 0 ? codeCountdown + ' 秒后重发' : '发验证码') }}</button>
         </div>
       </template>
-      <div class="set-row"><label>确认</label><input v-model="cancelForm.confirm" class="set-input" placeholder="输入「注销」两个字" /></div>
+      <div class="set-row"><label>确认</label><input v-model="cancelForm.confirm" class="set-input" aria-label="输入「注销」两个字" placeholder="输入「注销」两个字" /></div>
       <p v-if="cancelMsg" class="set-msg" :class="{ err: cancelErr }">{{ cancelMsg }}</p>
       <div class="set-actions"><button class="set-btn danger" :disabled="cancelling" @click="doCancelAccount">{{ cancelling ? '注销中…' : '确认注销' }}</button></div>
     </section>
@@ -239,13 +241,13 @@
     <!-- 隐私设置 -->
     <section v-if="section === 'privacy'" class="set-card">
       <h3 class="set-group"><AppIcon name="settings" />隐私</h3>
-      <p v-if="accountLoadError" class="set-msg err">隐私设置没加载出来，下面显示的可能不是最新的，先别动开关。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
+      <p v-if="accountLoadError" class="set-msg err" role="alert">隐私设置没加载出来，下面显示的可能不是最新的，先别动开关。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
       <div v-for="r in privacyRows" :key="r.key" class="set-row priv-row">
         <span class="set-row-txt">
           <span class="set-row-title">{{ r.label }}</span>
           <span class="set-row-sub">{{ r.hint }}</span>
         </span>
-        <button class="set-switch" :class="{ on: privacy[r.key] }" :disabled="privSaving === r.key || accountLoadError" :aria-label="r.label" @click="togglePriv(r.key)"><span class="knob"></span></button>
+        <button class="set-switch" role="switch" :aria-checked="!!privacy[r.key]" :class="{ on: privacy[r.key] }" :disabled="privSaving === r.key || accountLoadError" :aria-label="r.label" @click="togglePriv(r.key)"><span class="knob"></span></button>
       </div>
       <div class="set-row">
         <label>谁能给我发私信</label>
@@ -262,14 +264,14 @@
       <h3 class="set-group"><AppIcon name="bell" />通知</h3>
       <p class="set-note">关掉哪类，哪类就不再出现在通知列表里，也不再算未读；已经收到的不会被删，重新打开还能看到。系统通知（站长通知、知屿币发放与兑换）涉及账号和知屿币，不能关。</p>
       <p v-if="notifLoading" class="set-note">正在读取你的通知设置…</p>
-      <p v-else-if="notifError" class="set-msg err">{{ notifError }} <button type="button" class="set-retry" @click="loadNotifPrefs">重新加载</button></p>
+      <p v-else-if="notifError" class="set-msg err" role="alert">{{ notifError }} <button type="button" class="set-retry" @click="loadNotifPrefs">重新加载</button></p>
       <template v-else>
         <div v-for="r in notifRows" :key="r.key" class="set-row priv-row">
           <span class="set-row-txt">
             <span class="set-row-title">{{ r.label }}</span>
             <span class="set-row-sub">{{ r.hint }}</span>
           </span>
-          <button class="set-switch" :class="{ on: notifPrefs[r.key] }" :disabled="notifSaving === r.key" :aria-label="r.label" @click="toggleNotif(r.key)"><span class="knob"></span></button>
+          <button class="set-switch" role="switch" :aria-checked="!!notifPrefs[r.key]" :class="{ on: notifPrefs[r.key] }" :disabled="notifSaving === r.key" :aria-label="r.label" @click="toggleNotif(r.key)"><span class="knob"></span></button>
         </div>
       </template>
     </section>

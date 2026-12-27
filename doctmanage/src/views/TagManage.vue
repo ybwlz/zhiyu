@@ -15,7 +15,7 @@
     </div>
     <template v-else>
       <div class="tg-create">
-        <input v-model="newName" class="tg-input" maxlength="20" placeholder="新建标签，比如：错题"
+        <input v-model="newName" class="tg-input" maxlength="20" aria-label="新建标签，比如：错题" placeholder="新建标签，比如：错题"
                @keyup.enter="create" />
         <button class="tg-btn primary" type="button" :disabled="!newName.trim() || busy" @click="create">
           {{ busy === 'create' ? '正在建…' : '新建标签' }}
@@ -45,7 +45,7 @@
           </span>
         </div>
         <div v-if="renameId === t.id" class="tg-rename">
-          <input v-model="renameName" class="tg-input" maxlength="20" placeholder="新名字"
+          <input v-model="renameName" class="tg-input" maxlength="20" aria-label="新名字" placeholder="新名字"
                  @keyup.enter="saveRename(t)" />
           <button class="tg-btn primary" type="button" :disabled="renameInvalid(t) || !!busy" @click="saveRename(t)">
             {{ busy === 'rename' + t.id ? '正在改…' : (merging(t) ? '合并到这个标签' : '改成这个名字') }}

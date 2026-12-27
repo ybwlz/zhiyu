@@ -203,7 +203,7 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
   return  `<div class="code-block-wrapper">` +
             `<div class="code-header">` +
               `<span class="code-lang">${label}</span>` +
-              `<button class="copy-code-btn" data-code="${encodeURIComponent(token.content)}"></button>` +
+              `<button class="copy-code-btn" aria-label="复制代码" data-code="${encodeURIComponent(token.content)}"></button>` +
             `</div>` +
             `<pre class="${languageClass}"><code class="${languageClass}">${highlighted}</code></pre>` +
           `</div>`;

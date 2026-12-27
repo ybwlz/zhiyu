@@ -56,17 +56,17 @@
         <h2 class="ep-h2">名字与简介</h2>
         <label class="ep-field">
           <span class="ep-label">昵称 <i class="ep-req">*</i></span>
-          <input v-model="form.nickname" maxlength="32" placeholder="给自己起个名字" />
+          <input v-model="form.nickname" maxlength="32" aria-label="给自己起个名字" placeholder="给自己起个名字" />
           <span class="ep-hint">展示在主页、评论与消息里，2–32 个字符</span>
         </label>
         <label class="ep-field">
           <span class="ep-label">主页签名</span>
-          <input v-model="form.home_signature" maxlength="40" placeholder="显示在主页名字下面的一句话" />
+          <input v-model="form.home_signature" maxlength="40" aria-label="显示在主页名字下面的一句话" placeholder="显示在主页名字下面的一句话" />
           <span class="ep-hint-row"><span class="ep-hint">主页签名胶囊里显示这句；留空就显示简介</span><span class="ep-count">{{ (form.home_signature || '').length }}/40</span></span>
         </label>
         <label class="ep-field">
           <span class="ep-label">简介</span>
-          <textarea v-model="form.bio" maxlength="200" rows="3" placeholder="一句话介绍自己，比如：在读什么、喜欢什么"></textarea>
+          <textarea v-model="form.bio" maxlength="200" rows="3" aria-label="一句话介绍自己，比如：在读什么、喜欢什么" placeholder="一句话介绍自己，比如：在读什么、喜欢什么"></textarea>
           <span class="ep-hint-row"><span class="ep-hint">会显示在你的主页头区</span><span class="ep-count">{{ (form.bio || '').length }}/200</span></span>
         </label>
         <div class="ep-id-row"><span class="ep-label">我的 ID</span><span class="ep-id">@{{ username }}</span><router-link class="ep-id-link" to="/zhiyu/settings/account-id">修改 ID</router-link><span class="ep-hint">每月可改一次</span></div>
@@ -89,7 +89,7 @@
         </label>
         <label class="ep-field">
           <span class="ep-label">地区</span>
-          <input v-model="form.region" maxlength="64" placeholder="如：贵州 · 贵阳" />
+          <input v-model="form.region" maxlength="64" aria-label="如：贵州 · 贵阳" placeholder="如：贵州 · 贵阳" />
           <span class="ep-hint">仅自己可见</span>
         </label>
       </section>
@@ -99,7 +99,7 @@
         <h2 class="ep-h2">兴趣标签</h2>
         <label class="ep-field">
           <span class="ep-label">兴趣</span>
-          <input v-model="form.interests" maxlength="200" placeholder="用逗号分隔，如：数学，摄影，羽毛球" />
+          <input v-model="form.interests" maxlength="200" aria-label="用逗号分隔，如：数学，摄影，羽毛球" placeholder="用逗号分隔，如：数学，摄影，羽毛球" />
           <span class="ep-hint">展示在主页简介下方，方便找到同好</span>
         </label>
         <div class="ep-chips">

@@ -17,7 +17,7 @@
 <div class="stat"><b>{{fmtMinutes(ov.year.minutes)}}</b><span class="meta">今年 · {{ov.year.active_days}} 天</span></div>
 <div class="stat"><b>{{bestHourLabel(ov.best_hour)}}</b><span class="meta">最佳专注时段</span></div></div>
 <h2 class="sec">分类</h2>
-<div class="form"><input v-model="newCat" placeholder="新分类，如 背单词" maxlength="16"/><button class="btn" :disabled="busy||!newCat.trim()" @click="addCat">添加</button></div>
+<div class="form"><input v-model="newCat" aria-label="新分类，如 背单词" placeholder="新分类，如 背单词" maxlength="16"/><button class="btn" :disabled="busy||!newCat.trim()" @click="addCat">添加</button></div>
 <div v-for="c in cats" :key="c.id" class="row"><div class="row-main"><span>{{c.name}}</span></div>
 <button class="btn" :disabled="busy" @click="delCat(c)">删除</button></div>
 <h2 class="sec">最近记录</h2>

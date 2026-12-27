@@ -1498,7 +1498,7 @@ const sendFriendReq = async () => {
     <Transition name="rd-bar">
       <div v-if="toolbarVisible && searchOpen" class="rd-panel rd-search">
         <AppIcon name="search" />
-        <input v-model="searchQuery" class="rd-search-input" type="search" placeholder="在正文中搜索…" @input="onSearchInput" @keyup.enter="jumpToMatch(searchIdx + 1)" />
+        <input v-model="searchQuery" class="rd-search-input" type="search" aria-label="在正文中搜索" placeholder="在正文中搜索…" @input="onSearchInput" @keyup.enter="jumpToMatch(searchIdx + 1)" />
         <span class="rd-search-count">{{ searchMarks.length ? `${searchIdx + 1} / ${searchMarks.length}` : (searchQuery ? '无匹配' : '') }}</span>
         <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx - 1)">↑</button>
         <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx + 1)">↓</button>
@@ -1706,7 +1706,7 @@ const sendFriendReq = async () => {
           </div>
           <div class="comment-input-row">
             <div class="emoji-wrap">
-              <button class="anchor-btn" data-tip="插入表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+              <button class="anchor-btn" data-tip="插入表情" aria-label="插入表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
               <Transition name="bell-panel">
                 <div v-if="emojiOpen" class="emoji-panel">
                   <button v-for="e in emojis" :key="e" class="emoji-item" @click="insertEmoji(e)">{{ e }}</button>

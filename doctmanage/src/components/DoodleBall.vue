@@ -7,7 +7,7 @@
       <div v-if="open" ref="panel" class="dball-panel" :style="panelPos" @pointerdown.stop>
         <div class="dball-panel-head" @pointerdown="dragStart" title="按住拖动">
           <span class="dball-tip">{{ tipText }}</span>
-          <button class="dball-close" @click="closePanel" data-tip="收起">✕</button>
+          <button class="dball-close" @click="closePanel" data-tip="收起" aria-label="收起">✕</button>
         </div>
         <div v-if="loadError" class="dball-loaderr">已保存的手绘没加载出来 <button type="button" @click="loadAnn">重试</button></div>
         <!-- 当前笔状态条 -->
@@ -19,35 +19,36 @@
         </div>
         <!-- 笔类型 -->
         <div class="dball-sec">
-          <button class="dball-tool" :class="{ sel: tool === 'pen' }" data-tip="钢笔：细而流畅（默认黑色）" @click="pickTool('pen')"><AppIcon name="fountain-pen" /> 钢笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'pencil' }" data-tip="铅笔：硬笔细线" @click="pickTool('pencil')"><AppIcon name="pencil" /> 铅笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'ball' }" data-tip="圆珠笔：中等圆润" @click="pickTool('ball')"><AppIcon name="pen" /> 圆珠笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'hl' }" data-tip="荧光笔：粗而醒目" @click="pickTool('hl')"><AppIcon name="highlighter" /> 荧光笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'eraser' }" data-tip="橡皮擦" @click="pickTool('eraser')"><AppIcon name="eraser" /> 橡皮</button>
+          <button class="dball-tool" :class="{ sel: tool === 'pen' }" data-tip="钢笔：细而流畅（默认黑色）" aria-label="钢笔：细而流畅（默认黑色）" @click="pickTool('pen')"><AppIcon name="fountain-pen" /> 钢笔</button>
+          <button class="dball-tool" :class="{ sel: tool === 'pencil' }" data-tip="铅笔：硬笔细线" aria-label="铅笔：硬笔细线" @click="pickTool('pencil')"><AppIcon name="pencil" /> 铅笔</button>
+          <button class="dball-tool" :class="{ sel: tool === 'ball' }" data-tip="圆珠笔：中等圆润" aria-label="圆珠笔：中等圆润" @click="pickTool('ball')"><AppIcon name="pen" /> 圆珠笔</button>
+          <button class="dball-tool" :class="{ sel: tool === 'hl' }" data-tip="荧光笔：粗而醒目" aria-label="荧光笔：粗而醒目" @click="pickTool('hl')"><AppIcon name="highlighter" /> 荧光笔</button>
+          <button class="dball-tool" :class="{ sel: tool === 'eraser' }" data-tip="橡皮擦" aria-label="橡皮擦" @click="pickTool('eraser')"><AppIcon name="eraser" /> 橡皮</button>
         </div>
         <!-- 颜色 -->
         <div class="dball-sec dball-colors">
           <button
             v-for="c in colors" :key="c"
             class="dball-color" :style="{ background: c }"
+            :aria-label="'画笔颜色 ' + c" :aria-pressed="color === c && tool !== 'eraser'"
             :class="{ sel: color === c && tool !== 'eraser' }"
             @click="color = c; if (tool === 'eraser') tool = 'pen'"
           ></button>
           <label class="dball-color-custom" data-tip="自定义颜色">
-            <input type="color" :value="color" @input="color = $event.target.value; if (tool === 'eraser') tool = 'pen'" />
+            <input type="color" aria-label="自定义画笔颜色" :value="color" @input="color = $event.target.value; if (tool === 'eraser') tool = 'pen'" />
           </label>
         </div>
         <!-- 粗细：自定义横条滑块 -->
         <div class="dball-sec dball-widths">
           <span class="dball-w-label">粗细</span>
-          <input type="range" min="1" max="30" step="1" v-model.number="width" class="dball-w-range" />
+          <input type="range" aria-label="画笔粗细" min="1" max="30" step="1" v-model.number="width" class="dball-w-range" />
           <span class="dball-w-val">{{ width }}px</span>
         </div>
         <!-- 操作：先撤销/清空本批，清空后才显示「删已存」 -->
         <div class="dball-sec dball-ops">
           <button class="dball-tool" @click="undo">↩ 撤销</button>
           <button class="dball-tool" @click="clearAll"><AppIcon name="eraser" /> 清空</button>
-          <button v-if="savedStrokes.length && !strokes.length" class="dball-tool del" data-tip="删除已保存的手绘（需先清空本批）" @click="delSaved"><AppIcon name="trash" /> 删已存</button>
+          <button v-if="savedStrokes.length && !strokes.length" class="dball-tool del" data-tip="删除已保存的手绘（需先清空本批）" aria-label="删除已保存的手绘（需先清空本批）" @click="delSaved"><AppIcon name="trash" /> 删已存</button>
         </div>
         <!-- 手指是否也绘制：默认关，触控笔/鼠标书写、手指滚动页面；开启后手指也能画 -->
         <label class="dball-finger">

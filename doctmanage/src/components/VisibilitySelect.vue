@@ -2,20 +2,21 @@
      替代原生 select——原生展开列表的高亮色由浏览器/系统决定，无法用 CSS 改成主题色。 -->
 <template>
   <div ref="wrapRef" class="vs-wrap" :class="{ open }">
-    <button type="button" class="vs-trigger" @click="toggle">
+    <button type="button" class="vs-trigger" aria-haspopup="listbox" :aria-expanded="open" @click="toggle">
       <span class="vs-label">{{ currentLabel }}</span>
       <span class="vs-caret" :class="{ open }">▾</span>
     </button>
     <Transition name="vs-drop">
-      <div v-if="open" ref="menuRef" class="vs-menu" :style="{ left: menuLeft + 'px', top: menuTop + 'px', width: menuWidth + 'px' }">
-        <div
-          v-for="opt in options" :key="opt.value"
+      <div v-if="open" ref="menuRef" class="vs-menu" role="listbox" v-trap.menu="() => open = false" :style="{ left: menuLeft + 'px', top: menuTop + 'px', width: menuWidth + 'px' }">
+        <button
+          v-for="opt in options" :key="opt.value" type="button"
+          role="option" :aria-selected="modelValue === opt.value"
           class="vs-item" :class="{ on: modelValue === opt.value }"
           @click="pick(opt.value)"
         >
           <span>{{ opt.label }}</span>
           <span v-if="modelValue === opt.value" class="vs-check">✓</span>
-        </div>
+        </button>
       </div>
     </Transition>
   </div>
@@ -130,6 +131,7 @@ onUnmounted(() => {
   gap: 2px;
 }
 .vs-item {
+  width: 100%; border: none; background: none; font: inherit; text-align: left; box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;

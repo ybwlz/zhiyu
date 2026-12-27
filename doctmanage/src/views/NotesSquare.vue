@@ -2,14 +2,15 @@
   <div class="square-page">
     <!-- 搜索浮层：历史 + 热门 -->
     <div v-if="searchOpen" class="search-sheet-mask" @click.self="cancelSearch">
-      <div class="search-sheet">
+      <div class="search-sheet" role="dialog" aria-modal="true" aria-label="搜索" v-trap="cancelSearch">
         <div class="ss-bar">
           <input
             ref="searchInputRef"
             v-model="searchDraft"
             class="ss-input"
+            aria-label="搜索笔记"
             placeholder="搜索笔记标题、内容或科目…"
-            @keyup.enter="submitSearch"
+            @keydown.enter.prevent="submitSearch"
           />
           <button v-if="searchDraft" class="ss-clear-input" type="button" aria-label="清空输入" @click="searchDraft = ''">✕</button>
           <button class="ss-go" type="button" @click="submitSearch">搜索</button>
@@ -33,8 +34,9 @@
       </div>
     </div>
 
+    <h1 class="sr-only">笔记广场</h1>
     <div class="square-layout">
-      <main class="sq-main">
+      <div class="sq-main">
     <!-- ── 顶部 Tab + 右上搜索（App 定案：广场右上只留搜索；桌面是搜索框，手机收成图标） ── -->
     <div class="sq-tabrow">
       <nav class="sq-tabs">
@@ -44,6 +46,7 @@
           type="button"
           class="sq-tab"
           :class="{ on: tab === t.key }"
+          :aria-pressed="tab === t.key"
           @click="setTab(t.key)"
         >{{ t.label }}</button>
       </nav>
@@ -59,7 +62,7 @@
          整本只占一个入口，章节不散列进信息流）── -->
     <section v-if="tab === 'recommend' && !search && seriesItems.length" class="series-banner">
       <div class="banner-head">
-        <span class="banner-title">合集</span>
+        <h2 class="banner-title">合集</h2>
         <button type="button" class="panel-more" @click="setTab('series')">查看全部 ›</button>
       </div>
       <div ref="bannerScroll" class="banner-scroll">
@@ -109,31 +112,32 @@
 
     <!-- ── 话题过滤：取自真实笔记的 type ── -->
     <div v-if="tab !== 'series'" class="sq-topics">
-      <button type="button" class="topic-chip" :class="{ on: !typeFilter }" @click="setTopic('')">全部</button>
+      <button type="button" class="topic-chip" :class="{ on: !typeFilter }" :aria-pressed="!typeFilter" @click="setTopic('')">全部</button>
       <button
         v-for="t in topicChips"
         :key="t"
         type="button"
         class="topic-chip"
         :class="{ on: typeFilter === t }"
+        :aria-pressed="typeFilter === t"
         @click="setTopic(t)"
       >#{{ t }}</button>
     </div>
 
     <!-- ── 发布框（仅登录用户；未登录只看不写，点发布不再拿 401 报错）── -->
     <section v-if="me && tab === 'recommend' && !search" class="composer">
-      <div class="composer-top" @click="expandComposer">
+      <button type="button" class="composer-top" aria-label="写点什么" @click="expandComposer">
         <span v-if="avatarOk(meAvatar)" class="composer-avatar"><img loading="lazy" decoding="async" :src="thumbUrl(meAvatar, 96)" alt="" @error="markAvatarBroken(meAvatar)" /></span>
         <span v-else class="composer-avatar composer-avatar-ph">{{ (meName || '?').slice(0, 1) }}</span>
         <span class="composer-fake">写点什么…</span>
         <AppIcon name="pen" />
-      </div>
+      </button>
       <div v-if="composerOpen" class="composer-body">
-        <input v-model="draftTitle" class="composer-title" placeholder="标题（必填）" maxlength="80" />
+        <input v-model="draftTitle" class="composer-title" aria-label="标题（必填）" placeholder="标题（必填）" maxlength="80" />
         <textarea
           v-model="draftContent"
           class="composer-content"
-          placeholder="把想法写下来…支持 Markdown"
+          aria-label="把想法写下来…支持 Markdown" placeholder="把想法写下来…支持 Markdown"
           rows="4"
         ></textarea>
         <div v-if="draftImages.length || uploadingImg" class="composer-imgs">
@@ -270,7 +274,7 @@
           <div class="row-body">
             <div class="row-author">
               <span class="row-author-left">
-                <span class="row-author-name" @click="goUser(item.n.author_public_id || item.n.user_id)">{{ item.n.author_nickname || item.n.author_username || '系统' }}</span>
+                <button type="button" class="row-author-name" @click="goUser(item.n.author_public_id || item.n.user_id)">{{ item.n.author_nickname || item.n.author_username || '系统' }}</button>
                 <span v-if="item.n.author_level" class="lv-badge sm" :data-tip="item.n.author_level_title || ''">LV.{{ item.n.author_level }}</span>
                 <span v-if="item.n.type" class="type-badge">#{{ item.n.type }}</span>
                 <span v-if="item.n.pinned_until && new Date(item.n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /> 置顶</span>
@@ -285,7 +289,7 @@
                 @click="toggleFollow(item.n.user_id)"
               >{{ followingIds.has(item.n.user_id) ? '已关注' : '+ 关注' }}</button>
             </div>
-            <h3 class="row-title" @click="openNote(item.n.public_id || item.n.id)">{{ item.n.title }}</h3>
+            <h3 class="row-title"><button type="button" class="row-title-btn" @click="openNote(item.n.public_id || item.n.id)">{{ item.n.title }}</button></h3>
             <p class="row-preview" :class="{ expanded: isExpanded(item.n.id) }" @click="openNote(item.n.public_id || item.n.id)" v-html="previewHtml(item.n)"></p>
             <button v-if="hasLongPreview(item.n)" type="button" class="preview-more" @click.stop="toggleExpand(item.n.id)">{{ isExpanded(item.n.id) ? '收起' : '展开' }}</button>
             <div v-if="imagesOf(item.n).length" class="row-imgs" :class="{ single: imagesOf(item.n).length === 1 }" @click="openNote(item.n.public_id || item.n.id)">
@@ -311,7 +315,7 @@
 
     <div v-if="!search && tab !== 'series' && feedHasMore" ref="moreSentinel" class="more-sentinel" aria-hidden="true"></div>
     <template v-if="tab !== 'series' && feedItems.length">
-      <div v-if="tab === 'hot' && !search" class="rankings-entry" @click="goRankings"><AppIcon name="flame" /> 查看完整榜单 ›</div>
+      <button v-if="tab === 'hot' && !search" type="button" class="rankings-entry" @click="goRankings"><AppIcon name="flame" /> 查看完整榜单 ›</button>
       <div v-if="search && searchMoreError" class="search-series-note search-more-note">
         <span>{{ searchMoreError }}</span>
         <button type="button" class="search-clear" @click="loadMoreSearchNotes">重试</button>
@@ -333,7 +337,7 @@
       </div>
       <div v-else class="feed-end">已经到底啦{{ !search && feedTotal ? ' · 共 ' + feedTotal + ' 篇' : '' }}</div>
     </template>
-      </main>
+      </div>
 
     </div>
 
@@ -1064,7 +1068,7 @@ export default {
 /* 合集横幅轮播：卡宽固定不拉宽，横向滚动露头 */
 .series-banner { margin-bottom: 16px; }
 .banner-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.banner-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--text1); }
+.banner-title { margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--text1); }
 .banner-scroll {
   display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px;
   scroll-snap-type: x mandatory; scrollbar-width: none;
@@ -1233,6 +1237,7 @@ export default {
   margin-bottom: var(--sp-2);
 }
 .composer-top {
+  width: 100%; border: none; background: none; font: inherit; text-align: left; box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1382,7 +1387,7 @@ export default {
 /* 作者行：左半边可换行，关注按钮固定在行尾不掉行 */
 .row-author { display: flex; align-items: flex-start; gap: 6px; flex-wrap: nowrap; margin-bottom: 6px; }
 .row-author-left { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.row-author-name { font-size: 14.5px; font-weight: 700; color: var(--text1); cursor: pointer; }
+.row-author-name { border: none; background: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: 700; color: var(--text1); cursor: pointer; }
 .row-author-name:hover { color: var(--brand-1); }
 .type-badge { color: var(--brand-1); font-size: var(--fs-sm); }
 .pin-badge {
@@ -1411,6 +1416,7 @@ export default {
 }
 .follow-btn:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .follow-btn.on { color: var(--text2); }
+.row-title-btn { border: none; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .row-title {
   font-family: var(--font-display);
   font-size: var(--title-sm);
@@ -1482,6 +1488,7 @@ export default {
 .panel-more:hover { color: var(--brand-1); }
 /* 热门 feed 底部完整榜单入口 */
 .rankings-entry {
+  width: 100%; border: none; background: none; font: inherit;
   display: flex; align-items: center; justify-content: center; gap: var(--sp-1);
   height: 44px; color: var(--brand-1); font-size: var(--fs-md); cursor: pointer;
 }

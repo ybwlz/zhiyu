@@ -15,7 +15,7 @@
 
     <div v-if="tab !== 'recommended'" class="fw-search">
       <AppIcon name="search" />
-      <input v-model="q" type="search" placeholder="搜索昵称或用户名…" />
+      <input v-model="q" type="search" aria-label="搜索昵称或用户名" placeholder="搜索昵称或用户名…" />
       <button v-if="q" class="fw-clear" type="button" @click="q = ''" aria-label="清空搜索">×</button>
     </div>
     <p v-else class="fw-rec-hint">根据公开笔记与粉丝数，为你推荐值得关注的人</p>

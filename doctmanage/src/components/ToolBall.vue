@@ -10,6 +10,8 @@
     class="tball"
     :class="{ placed: !!ballPos, 'is-hidden': panelOpen, minimized, sleeping, dragging: !!drag }"
     :style="ballStyle"
+    tabindex="0" role="button" aria-label="打开 AI 助手"
+    @keydown.enter.prevent="openAI"
     @pointerdown="onDown"
     @pointermove="onMove"
     @pointerup="onUp"
@@ -286,7 +288,7 @@ export default {
 .tball.dragging, .tball.minimized { animation: none; }
 .tball.placed { right: auto; }
 /* 面板打开时球淡出（不拦截面板底部的输入框/发送按钮），关闭后淡回 */
-.tball.is-hidden { opacity: 0; pointer-events: none; }
+.tball.is-hidden { opacity: 0; pointer-events: none; visibility: hidden; }
 .tball-inner {
   position: absolute;
   inset: 0;

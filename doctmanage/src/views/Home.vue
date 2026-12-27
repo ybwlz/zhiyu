@@ -3,7 +3,7 @@
     <!-- 固定纸纹层 -->
     <div class="lh-grain" aria-hidden="true"></div>
 
-    <main class="lh-main">
+    <div class="lh-main">
       <!-- ═══════ Hero：刊头式 ═══════ -->
       <section class="lh-hero">
         <div class="lh-hero-inner">
@@ -232,7 +232,7 @@
           </a>
         </div>
       </footer>
-    </main>
+    </div>
   </div>
 </template>
 <script setup>

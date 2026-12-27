@@ -12,7 +12,7 @@
     <p class="sb-tip">勾选多篇，一次移到同一个文件夹，或一起移入回收站（保留 30 天，期间能恢复）。</p>
 
     <div class="sb-tools">
-      <label class="sb-search"><AppIcon name="search" /><input v-model="query" type="search" placeholder="搜标题…" :disabled="busy" /></label>
+      <label class="sb-search"><AppIcon name="search" /><input v-model="query" type="search" aria-label="搜标题" placeholder="搜标题…" :disabled="busy" /></label>
       <button class="sb-btn" type="button" :disabled="busy || !visible.length" @click="selectAllVisible">全选看到的</button>
       <button class="sb-btn" type="button" :disabled="busy || !selected.size" @click="clearAll">清空</button>
     </div>

@@ -13,7 +13,7 @@
       <template v-if="sideFull">
         <div class="side-head">
           <span class="side-count">{{ myNotes.length }} 篇</span>
-          <button class="side-toggle" data-tip="收起左侧栏" @click="onSideToggle">
+          <button class="side-toggle" data-tip="收起左侧栏" aria-label="收起左侧栏" @click="onSideToggle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
           </button>
           <!-- 移动端抽屉内关闭按钮（仅 ≤860px 显示）：标题行里的 ☰ 打开抽屉后会被遮罩盖住，抽屉里要留一个 ✕ -->
@@ -43,7 +43,7 @@
           <div class="rail-new">
             <button v-if="!newFolderOpen" class="rail-new-btn" type="button" @click="newFolderOpen = true">+ 新建文件夹</button>
             <div v-else class="rail-new-row">
-              <input v-model="newFolderName" class="modal-input" placeholder="文件夹名称" @keyup.enter="createFolder" />
+              <input v-model="newFolderName" class="modal-input" aria-label="文件夹名称" placeholder="文件夹名称" @keyup.enter="createFolder" />
               <div class="rail-new-acts">
                 <button class="modal-btn ghost" type="button" @click="newFolderOpen = false; newFolderName = ''">取消</button>
                 <button class="modal-btn primary" type="button" :disabled="!newFolderName.trim() || creatingFolder" @click="createFolder">创建</button>
@@ -52,18 +52,18 @@
           </div>
         </div>
       </template>
-      <button v-else class="sb-rail" data-tip="展开书房" data-tip-align="left" @click="onRailClick">
+      <button v-else class="sb-rail" data-tip="展开书房" aria-label="展开书房" data-tip-align="left" @click="onRailClick">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
       </button>
     </aside>
 
     <!-- 右侧主区：工作台 -->
-    <main class="study-main">
+    <div class="study-main">
       <div class="main-head">
         <div class="head-row">
           <!-- 移动端：打开文件夹抽屉（仅 ≤860px 显示，收在标题行里，不悬浮） -->
-          <button class="sb-open" :data-tip="sideOpen ? '关闭书房' : '打开书房'" @click="sideOpen = !sideOpen">{{ sideOpen ? '✕' : '☰' }}</button>
-          <h2 class="main-title">我的书房</h2>
+          <button class="sb-open" :data-tip="sideOpen ? '关闭书房' : '打开书房'" :aria-label="sideOpen ? '关闭书房' : '打开书房'" @click="sideOpen = !sideOpen">{{ sideOpen ? '✕' : '☰' }}</button>
+          <h1 class="main-title">我的书房</h1>
           <button class="act-btn primary" @click="newNote"><span class="plus">+</span> 新建笔记</button>
         </div>
         <div class="head-meta">
@@ -83,9 +83,9 @@
 
       <!-- 继续写：未保存的本地草稿 + 最近编辑的 2 篇 -->
       <section v-if="resumeList.length" class="wb-section">
-        <div class="section-head"><h3 class="section-title">继续写</h3></div>
+        <div class="section-head"><h2 class="section-title">继续写</h2></div>
         <div class="resume-list">
-          <div v-for="r in resumeList" :key="r.key" class="resume-row" @click="resumeGo(r)">
+          <div v-for="r in resumeList" :key="r.key" class="resume-row" tabindex="0" role="button" @click="resumeGo(r)" @keydown.enter.prevent="resumeGo(r)" @keydown.space.prevent="resumeGo(r)">
             <div class="resume-info">
               <div class="resume-title">{{ r.title || '未命名笔记' }}<span v-if="r.unsaved" class="unsaved-tag">未保存</span></div>
               <div class="resume-meta">{{ r.meta }}</div>
@@ -98,14 +98,14 @@
       <!-- 笔记列表：按左栏文件夹筛选（全部 / 未分类 / 某文件夹），最新在前 -->
       <section class="wb-section">
         <div class="section-head">
-          <h3 class="section-title">{{ listTitle }}</h3>
+          <h2 class="section-title">{{ listTitle }}</h2>
           <span class="section-num">{{ notesError && !myNotes.length && searchResults === null ? '没加载出来' : (searchResults !== null ? '共 ' + searchTotal + ' 篇' : filteredNotes.length + ' 篇') }}</span>
           <select v-if="searchResults === null" v-model="sortMode" class="sort-select" aria-label="笔记排序">
             <option value="recent">最近更新</option>
             <option value="oldest">最早更新</option>
             <option value="title">按标题</option>
           </select>
-          <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" placeholder="搜标题或内容…" @input="onSearchInput" /></label>
+          <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" aria-label="搜索笔记" placeholder="搜标题或内容…" @input="onSearchInput" /></label>
         </div>
         <div v-if="notesError && myNotes.length && searchResults === null" class="list-empty" style="padding:10px 0">{{ notesError }}<br /><button class="empty-act ghost" type="button" @click="loadMyNotes">重试</button></div>
         <div v-if="loading && !notesLoaded" class="list-empty">加载中…</div>
@@ -122,10 +122,10 @@
               <span class="shelf-count">{{ shelf.docs.length }} 本</span>
             </div>
             <div class="book-grid">
-              <div v-for="n in shelf.docs" :key="n.id" class="book-cell" @click="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
+              <div v-for="n in shelf.docs" :key="n.id" class="book-cell" tabindex="0" role="button" :aria-label="'打开《' + (n.title || '无标题') + '》'" @click="openNote(n.public_id || n.id)" @keydown.enter.prevent.self="openNote(n.public_id || n.id)" @keydown.space.prevent.self="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
                 <div class="book-cover-wrap">
                   <BookCover :doc="n" size="lg" />
-                  <button class="book-more" type="button" title="更多操作：出题 / 生成闪卡 / 移入文件夹 / 删除" @click.stop="openCtxMenu($event, n)">···</button>
+                  <button class="book-more" type="button" aria-label="更多操作" title="更多操作：出题 / 生成闪卡 / 移入文件夹 / 删除" @click.stop="openCtxMenu($event, n)">···</button>
                 </div>
                 <p class="book-title">{{ n.title }}<span v-if="n.ink_pages" class="ink-badge"><AppIcon name="pen" /> 手写</span></p>
                 <p class="book-meta">{{ n.type || '笔记' }} · {{ fmtTime(n.updated_at) }}</p>
@@ -142,14 +142,14 @@
       <div class="wb-bottom">
         <section class="wb-section half">
           <div class="section-head">
-            <h3 class="section-title">收藏的句子</h3>
+            <h2 class="section-title">收藏的句子</h2>
             <router-link class="more-link" to="/zhiyu/user/favorites">全部收藏 →</router-link>
           </div>
           <div v-if="favLoading && !favSentences.length" class="list-empty">加载中…</div>
           <div v-else-if="favError && !favSentences.length" class="list-empty">{{ favError }}<br /><button class="empty-act ghost" type="button" @click="loadFavorites">重试</button></div>
           <div v-else-if="!favSentences.length" class="list-empty">还没有收藏的句子<br /><span class="empty-hint">在笔记行点「收藏句子」，挑一句收进来</span></div>
           <div v-else class="sentence-list">
-            <div v-for="s in favSentences" :key="s.id" class="sentence-row" @click="openNote(s.public_id || s.doc_id)">
+            <div v-for="s in favSentences" :key="s.id" class="sentence-row" tabindex="0" role="button" @click="openNote(s.public_id || s.doc_id)" @keydown.enter.prevent.self="openNote(s.public_id || s.doc_id)" @keydown.space.prevent.self="openNote(s.public_id || s.doc_id)">
               <p class="sentence-text">“{{ s.sentence }}”</p>
               <div class="sentence-foot">
                 <span class="sentence-src">—— 《{{ s.title }}》</span>
@@ -160,14 +160,14 @@
         </section>
         <section class="wb-section half">
           <div class="section-head">
-            <h3 class="section-title">待复习</h3>
+            <h2 class="section-title">待复习</h2>
             <router-link class="more-link" to="/zhiyu/review">去复习 →</router-link>
           </div>
           <div v-if="reviewLoading && !reviewDue.length" class="list-empty">加载中…</div>
           <div v-else-if="reviewError && !reviewDue.length" class="list-empty">{{ reviewError }}<br /><button class="empty-act ghost" type="button" @click="loadReviewDue">重试</button></div>
           <div v-else-if="!reviewDue.length" class="list-empty">今日没有到期的复习</div>
           <div v-else class="review-list">
-            <div v-for="r in reviewDue" :key="r.doc_id" class="review-row" @click="openNote(r.public_id || r.doc_id)">
+            <div v-for="r in reviewDue" :key="r.doc_id" class="review-row" tabindex="0" role="button" @click="openNote(r.public_id || r.doc_id)" @keydown.enter.prevent="openNote(r.public_id || r.doc_id)" @keydown.space.prevent="openNote(r.public_id || r.doc_id)">
               <div class="review-info">
                 <div class="review-title">{{ r.title }}</div>
                 <div class="review-meta">间隔 {{ r.interval_days }} 天 · 第 {{ (r.reps || 0) + 1 }} 次</div>
@@ -177,7 +177,7 @@
           </div>
         </section>
       </div>
-    </main>
+    </div>
 
     <!-- 右键菜单：打开 / 编辑 / 收藏句子 / 移入文件夹 / 加入阅览室 / 删除 -->
     <div v-if="ctxMenu.show" ref="ctxMenuEl" class="ctx-menu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
@@ -203,7 +203,7 @@
     <div v-if="renameOpen" class="modal-mask" @click.self="renameOpen = false">
       <div class="modal-card">
         <div class="modal-title"><AppIcon name="folder" /> 重命名文件夹</div>
-        <div class="modal-row" style="margin-top: var(--sp-3);"><input v-model="renameName" class="modal-input" placeholder="文件夹名称" @keyup.enter="confirmRenameFolder" /></div>
+        <div class="modal-row" style="margin-top: var(--sp-3);"><input v-model="renameName" class="modal-input" aria-label="文件夹名称" placeholder="文件夹名称" @keyup.enter="confirmRenameFolder" /></div>
         <div class="modal-actions">
           <button class="modal-btn ghost" @click="renameOpen = false">取消</button>
           <button class="modal-btn primary" :disabled="!renameName.trim() || renaming" @click="confirmRenameFolder">{{ renaming ? '保存中…' : '确认' }}</button>
@@ -1234,7 +1234,7 @@ export default {
   display: inline-flex; align-items: center; justify-content: center;
   opacity: 0; transition: opacity .15s;
 }
-.book-cell:hover .book-more { opacity: 1; }
+.book-cell:hover .book-more, .book-cell:focus-within .book-more { opacity: 1; }
 .book-more:hover { color: var(--brand-1); }
 /* 手写标识（P2-25）：铜棕描边小徽章 */
 .ink-badge {

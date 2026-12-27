@@ -31,6 +31,7 @@ import router from "@/router/index.js";
 import { initTheme } from '@/design/theme.js'
 import { createPinia } from 'pinia';
 import { installSignedImgResign } from '@/utils/signedImg.js'
+import { focusTrap } from '@/utils/focusTrap.js'
 
 const app = createApp(App)
 
@@ -42,6 +43,8 @@ for (const c of [ElAutocomplete, ElButton, ElEmpty, ElForm, ElFormItem, ElIcon,
 }
 
 const pinia = createPinia()
+// 自绘浮层键盘基线：Esc 关、Tab 陷阱、关闭回焦点（见 utils/focusTrap.js）
+app.directive('trap', focusTrap)
 
 app.use(router)
 // 提示单例在 utils/toast.js（弹新前 closeAll + 同内容 3 秒去重），

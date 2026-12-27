@@ -4,7 +4,7 @@
   --bg: #ffffff;
   --bg-soft: #f4f4f5;
   --text1: rgba(26, 26, 28, .94);
-  --text2: rgba(92, 92, 96, .8);
+  --text2: rgba(92, 92, 96, .92);
   --border: rgba(26, 26, 28, .1);
   --card-bg: #ffffff;
 
@@ -111,13 +111,13 @@
      命名铁律：`--on-xxx` 永远是「xxx 那一层上面该用的前景色」。
      只要坚持「底用 xxx，字用 on-xxx」，就不可能配错。
      ⚠️ 新增槽必须在 html.dark 与四套主题块里同时给值，否则切主题就是新的一处配对错误。 */
-  --text3: rgba(92, 92, 96, .55);       /* onPageTertiary：提示、占位 */
+  --text3: rgba(92, 92, 96, .86);       /* onPageTertiary：提示、占位 */
   --sheet: #ffffff;                     /* 浮层底 */
   --on-sheet: rgba(26, 26, 28, .92);    /* 浮层一级字 */
-  --on-sheet-2: rgba(92, 92, 96, .72);  /* 浮层次要字 */
+  --on-sheet-2: rgba(92, 92, 96, .88);  /* 浮层次要字 */
   --hover: rgba(26, 26, 28, .045);      /* 悬停态底 */
   --selected: rgba(38, 41, 46, .1);     /* 选中态底 */
-  --disabled: rgba(26, 26, 28, .28);    /* 禁用态字 */
+  --disabled: rgba(26, 26, 28, .5);    /* 禁用态字 */
   --divider: rgba(26, 26, 28, .08);     /* 分隔线（比 --border 更轻） */
 }
 
@@ -152,13 +152,13 @@ html.dark {
   --overlay-bg: rgba(0, 0, 0, .65);
 
   /* 语义槽（与 :root 同键，深色派生） */
-  --text3: rgba(235, 235, 245, .48);
+  --text3: rgba(235, 235, 245, .56);
   --sheet: #1b1e24;
   --on-sheet: rgba(235, 235, 245, .88);
   --on-sheet-2: rgba(235, 235, 245, .64);
   --hover: rgba(255, 255, 255, .06);
   --selected: rgba(168, 177, 255, .20);
-  --disabled: rgba(235, 235, 245, .28);
+  --disabled: rgba(235, 235, 245, .45);
   --divider: rgba(235, 235, 245, .08);
 
   /* 代码高亮配色（深色：亮色系） */
@@ -219,7 +219,7 @@ html[data-theme="black"] {
   --btn-bg-hover: #26262a;
   --btn-border: rgba(245, 245, 247, .16);
   --btn-border-hover: rgba(217, 169, 92, .55);
-  --btn-text-contrast: #ffffff;
+  --btn-text-contrast: #1a1408;
 
   --brand-1: #d9a95c;
   --brand-2: #c08a4e;
@@ -247,13 +247,13 @@ html[data-theme="black"] {
   --overlay-bg: rgba(0, 0, 0, .68);
 
   /* 语义槽（玄黑：近白字压纯黑底，卡面深灰不发浅） */
-  --text3: rgba(184, 184, 190, .55);
+  --text3: rgba(184, 184, 190, .68);
   --sheet: #1a1a1d;
   --on-sheet: rgba(245, 245, 247, .92);
   --on-sheet-2: rgba(184, 184, 190, .72);
   --hover: rgba(255, 255, 255, .06);
   --selected: rgba(217, 169, 92, .2);
-  --disabled: rgba(245, 245, 247, .3);
+  --disabled: rgba(245, 245, 247, .45);
   --divider: rgba(245, 245, 247, .09);
 
   /* 代码高亮配色（玄黑：亮色系） */
@@ -272,7 +272,7 @@ html[data-theme="sky"] {
   --bg: #e8f2fc;
   --bg-soft: #f4f9fe;
   --text1: rgba(28, 43, 58, .94);
-  --text2: rgba(63, 84, 108, .78);
+  --text2: rgba(63, 84, 108, .9);
   --border: rgba(28, 43, 58, .12);
   --card-bg: rgba(255, 255, 255, .78);
 
@@ -281,7 +281,7 @@ html[data-theme="sky"] {
   --btn-bg-hover: #ffffff;
   --btn-border: rgba(28, 43, 58, .16);
   --btn-border-hover: rgba(14, 165, 233, .6);
-  --btn-text-contrast: #ffffff;
+  --btn-text-contrast: #06283d;
 
   --brand-1: #0ea5e9;
   --brand-2: #4f46e5;
@@ -309,13 +309,13 @@ html[data-theme="sky"] {
   --overlay-bg: rgba(28, 43, 58, .42);
 
   /* 语义槽（蓝天：白卡蓝底） */
-  --text3: rgba(90, 94, 102, .52);
+  --text3: rgba(63, 84, 108, .86);
   --sheet: #ffffff;
   --on-sheet: rgba(28, 43, 58, .92);
-  --on-sheet-2: rgba(28, 43, 58, .62);
+  --on-sheet-2: rgba(28, 43, 58, .7);
   --hover: rgba(28, 43, 58, .045);
   --selected: rgba(14, 165, 233, .16);
-  --disabled: rgba(28, 43, 58, .28);
+  --disabled: rgba(28, 43, 58, .52);
   --divider: rgba(28, 43, 58, .08);
 }
 
@@ -326,7 +326,7 @@ html[data-theme="inkwhite"] {
   --bg: #ffffff;
   --bg-soft: #f4f4f5;
   --text1: rgba(26, 26, 28, .94);
-  --text2: rgba(92, 92, 96, .8);
+  --text2: rgba(92, 92, 96, .92);
   --border: rgba(26, 26, 28, .1);
   --card-bg: #ffffff;
 
@@ -363,13 +363,13 @@ html[data-theme="inkwhite"] {
   --overlay-bg: rgba(26, 26, 28, .42);
 
   /* 语义槽（墨白：纯白卡 + 中性墨灰字） */
-  --text3: rgba(92, 92, 96, .55);
+  --text3: rgba(92, 92, 96, .86);
   --sheet: #ffffff;
   --on-sheet: rgba(26, 26, 28, .92);
-  --on-sheet-2: rgba(92, 92, 96, .72);
+  --on-sheet-2: rgba(92, 92, 96, .88);
   --hover: rgba(26, 26, 28, .045);
   --selected: rgba(38, 41, 46, .1);
-  --disabled: rgba(26, 26, 28, .28);
+  --disabled: rgba(26, 26, 28, .5);
   --divider: rgba(26, 26, 28, .08);
 }
 
@@ -380,7 +380,7 @@ html[data-theme="paper"] {
   --bg: #f5efe2;
   --bg-soft: #faf6ec;
   --text1: rgba(46, 38, 28, .93);
-  --text2: rgba(96, 80, 60, .72);
+  --text2: rgba(96, 80, 60, .92);
   --border: rgba(96, 74, 44, .14);
   --card-bg: #fffdf6;
 
@@ -418,13 +418,13 @@ html[data-theme="paper"] {
   --overlay-bg: rgba(46, 38, 28, .42);
 
   /* 语义槽（暖纸：与 :root 同值，显式写出以便主题块自洽） */
-  --text3: rgba(96, 80, 60, .48);
+  --text3: rgba(96, 80, 60, .86);
   --sheet: #fffdf6;
   --on-sheet: rgba(46, 38, 28, .92);
-  --on-sheet-2: rgba(96, 80, 60, .68);
+  --on-sheet-2: rgba(96, 80, 60, .84);
   --hover: rgba(46, 38, 28, .045);
   --selected: rgba(154, 106, 53, .16);
-  --disabled: rgba(46, 38, 28, .28);
+  --disabled: rgba(46, 38, 28, .52);
   --divider: rgba(96, 74, 44, .10);
 }
 /* 平板/触屏：点击按钮/链接时不闪浏览器默认高亮（保留各组件自定义 hover/active 反馈） */
@@ -815,18 +815,18 @@ html[data-theme="forest"] {
   --switch-thumb: var(--card-bg); --switch-thumb-border: var(--border);
   --switch-thumb-shadow: var(--shadow-1); --switch-track-hover: var(--btn-bg-hover);
   --overlay-bg: rgba(6, 14, 9, .55);
-  --text3: rgba(196, 212, 186, .48); --sheet: #1e3024;
+  --text3: rgba(196, 212, 186, .67); --sheet: #1e3024;
   --on-sheet: rgba(238, 243, 230, .92); --on-sheet-2: rgba(196, 212, 186, .66);
   --hover: rgba(238, 243, 230, .05); --selected: rgba(157, 187, 122, .2);
-  --disabled: rgba(238, 243, 230, .28); --divider: rgba(196, 212, 186, .12);
+  --disabled: rgba(238, 243, 230, .45); --divider: rgba(196, 212, 186, .12);
 }
 html[data-theme="sunset"] {
   --bg: #f7e8d5; --bg-soft: #fbf1e0;
-  --text1: rgba(74, 44, 24, .93); --text2: rgba(122, 82, 52, .74);
+  --text1: rgba(74, 44, 24, .93); --text2: rgba(122, 82, 52, .95);
   --border: rgba(150, 96, 52, .18); --card-bg: #fff7ea;
   --btn-bg: #fff7ea; --btn-text: rgba(74, 44, 24, .92); --btn-bg-hover: #ffffff;
   --btn-border: rgba(150, 96, 52, .22); --btn-border-hover: rgba(196, 110, 52, .55);
-  --btn-text-contrast: #fff7ea;
+  --btn-text-contrast: #2a1608;
   --brand-1: #c46e34; --brand-2: #d98a4a; --brand-3: #eba668;
   --side-bg: #f3dcc4; --side-border: rgba(150, 96, 52, .14); --pill-bg: rgba(196, 110, 52, .16); --pill-text: #9a5526; --tan-btn: #b25a28; --tan-btn-hover: #9a4d21; --amber-q: #e8b04b; --hairline: rgba(150, 96, 52, .12); --card-radius: 20px;
   --shadow-1: 0 1px 2px rgba(120, 66, 28, .06), 0 10px 28px rgba(120, 66, 28, .1);
@@ -834,10 +834,10 @@ html[data-theme="sunset"] {
   --switch-thumb: var(--card-bg); --switch-thumb-border: var(--border);
   --switch-thumb-shadow: var(--shadow-1); --switch-track-hover: var(--btn-bg-hover);
   --overlay-bg: rgba(74, 44, 24, .42);
-  --text3: rgba(122, 82, 52, .5); --sheet: #fff7ea;
-  --on-sheet: rgba(74, 44, 24, .92); --on-sheet-2: rgba(122, 82, 52, .68);
+  --text3: rgba(122, 82, 52, .92); --sheet: #fff7ea;
+  --on-sheet: rgba(74, 44, 24, .92); --on-sheet-2: rgba(122, 82, 52, .89);
   --hover: rgba(74, 44, 24, .045); --selected: rgba(196, 110, 52, .16);
-  --disabled: rgba(74, 44, 24, .28); --divider: rgba(150, 96, 52, .12);
+  --disabled: rgba(74, 44, 24, .55); --divider: rgba(150, 96, 52, .12);
 }
 html[data-theme="deepsea"] {
   --bg: #0e1e33; --bg-soft: #142a45;
@@ -853,10 +853,10 @@ html[data-theme="deepsea"] {
   --switch-thumb: var(--card-bg); --switch-thumb-border: var(--border);
   --switch-thumb-shadow: var(--shadow-1); --switch-track-hover: var(--btn-bg-hover);
   --overlay-bg: rgba(4, 12, 24, .58);
-  --text3: rgba(170, 198, 228, .48); --sheet: #162d49;
-  --on-sheet: rgba(226, 238, 251, .92); --on-sheet-2: rgba(170, 198, 228, .66);
+  --text3: rgba(170, 198, 228, .72); --sheet: #162d49;
+  --on-sheet: rgba(226, 238, 251, .92); --on-sheet-2: rgba(170, 198, 228, .72);
   --hover: rgba(226, 238, 251, .05); --selected: rgba(122, 176, 232, .2);
-  --disabled: rgba(226, 238, 251, .28); --divider: rgba(170, 198, 228, .12);
+  --disabled: rgba(226, 238, 251, .45); --divider: rgba(170, 198, 228, .12);
 }
 
 /* ── 二维码守卫：永远黑码白底，不随主题变色/透底（深色主题下扫不出是真 bug）──
@@ -866,4 +866,45 @@ html[data-theme="deepsea"] {
   padding: 8px;
   border-radius: 8px;
   box-sizing: border-box;
+}
+
+/* ── 无障碍基线（2026-12-27 网页键盘/焦点深走）──
+   此前全站没有统一焦点框：很多输入框 outline:none、按钮靠浏览器默认，
+   键盘 Tab 到哪了看不见（玄黑下更甚）。统一 :focus-visible 双圈：
+   内圈底色描边 + 外圈品牌色，墨白/玄黑都看得清；鼠标点击不触发。
+   特异性压过组件里的 .xxx:focus{outline:none}（[class] 抬一档）。
+   contenteditable 编辑区除外——它有自己的边框高亮，整页大框反而干扰。 */
+html { scroll-padding-top: 84px; scroll-padding-bottom: 104px; }
+body [class]:focus-visible:not([contenteditable]) {
+  outline: 2px solid var(--brand-1);
+  outline-offset: 2px;
+}
+/* 输入类焦点框贴边，不跟边框打架 */
+body input[class]:focus-visible, body textarea[class]:focus-visible, body select[class]:focus-visible {
+  outline-offset: 0;
+}
+/* 原生输入框占位符：默认灰在墨白下只有约 2.5:1，统一走达标的 --text3 */
+::placeholder { color: var(--text3); opacity: 1; }
+/* 只给读屏的文字（页标题/地标名等视觉上已有等价呈现时用） */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+/* 跳过导航：平时藏起，键盘 Tab 第一下出现 */
+.skip-link {
+  position: fixed; top: -60px; left: 16px; z-index: 100000;
+  padding: 10px 18px; border-radius: 999px;
+  background: var(--brand-1); color: var(--btn-text-contrast);
+  font-size: 14px; font-weight: 600; text-decoration: none;
+  transition: top .15s ease;
+}
+.skip-link:focus-visible { top: 12px; }
+/* 尊重系统「减少动态」：关掉非必要动画/过渡（轮播等 JS 动画不在此列） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

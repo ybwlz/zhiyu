@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div
-      v-if="visible" class="img-viewer" @click.self="close" @wheel.prevent="onWheel"
+      v-if="visible" class="img-viewer" role="dialog" aria-modal="true" aria-label="大图预览" v-trap="close" @click.self="close" @wheel.prevent="onWheel"
       @touchstart="onTouchStart" @touchmove.prevent="onTouchMove" @touchend="onTouchEnd"
       @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp"
     >
@@ -10,7 +10,7 @@
         :style="{ transform: `translate(${tx}px, ${ty}px) scale(${scale})` }"
         @click.stop @dblclick.stop="toggleZoom"
       />
-      <button class="iv-close" @click="close" title="关闭 (Esc)">✕</button>
+      <button class="iv-close" @click="close" title="关闭 (Esc)" aria-label="关闭大图">✕</button>
       <span class="iv-hint">双指缩放 · 拖动查看 · 双击放大/还原 · 点击空白处关闭</span>
     </div>
   </Teleport>

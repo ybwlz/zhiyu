@@ -11,10 +11,10 @@
     </header>
 
     <div v-if="composeOpen" class="compose">
-      <input v-model="form.title" maxlength="80" placeholder="一句话标题" class="c-title" />
-      <textarea v-model="form.content" rows="3" maxlength="1000" placeholder="补充说明（可选）"></textarea>
+      <input v-model="form.title" maxlength="80" aria-label="一句话标题" placeholder="一句话标题" class="c-title" />
+      <textarea v-model="form.content" rows="3" maxlength="1000" aria-label="补充说明（可选）" placeholder="补充说明（可选）"></textarea>
       <div class="compose-foot">
-        <input v-model="form.tag" maxlength="16" class="tag-input" placeholder="# 标签，如 408" />
+        <input v-model="form.tag" maxlength="16" class="tag-input" aria-label="# 标签，如 408" placeholder="# 标签，如 408" />
         <div class="compose-acts">
           <button type="button" class="ghost" @click="composeOpen = false">收起</button>
           <button type="button" class="primary" :disabled="!form.title.trim() || sending" @click="submitPost">
@@ -108,7 +108,7 @@
             </div>
           </template>
           <div class="c-bar">
-            <input v-model="commentDraft" placeholder="写评论…" @keyup.enter="submitComment" />
+            <input v-model="commentDraft" aria-label="写评论" placeholder="写评论…" @keyup.enter="submitComment" />
             <button type="button" :disabled="!commentDraft.trim()" @click="submitComment">发送</button>
           </div>
         </div>

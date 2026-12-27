@@ -44,7 +44,7 @@
 
     <!-- 官网层头像下拉：名字/邮箱/进入应用/退出登录 -->
     <Transition name="mh-fade">
-      <div v-if="meMenuOpen" class="mh-panel mh-me-menu">
+      <div v-if="meMenuOpen" class="mh-panel mh-me-menu" role="menu" aria-label="我的账号" v-trap.menu="() => meMenuOpen = false">
         <div class="mh-me-head">
           <img v-if="auth.user.avatar" class="mh-me-avatar-lg" :src="auth.user.avatar" alt="" />
           <span v-else class="mh-me-avatar-lg">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
@@ -60,15 +60,15 @@
 
     <!-- 通知面板 -->
     <Transition name="mh-fade">
-      <div v-if="bellOpen" class="mh-panel">
+      <div v-if="bellOpen" class="mh-panel" role="dialog" aria-label="消息通知" v-trap.menu="() => bellOpen = false">
         <div class="mh-panel-head">
           <span>消息通知</span>
           <button v-if="unread > 0" @click="readAll">全部已读</button>
         </div>
         <div v-if="notiError" class="mh-panel-empty">{{ notiError }} <button class="mh-retry" @click="loadNoti">重试</button></div>
         <div v-else-if="!notifications.length" class="mh-panel-empty">暂无消息</div>
-        <div v-for="n in notifications" :key="n.id" class="mh-panel-item"
-             :class="{ unread: !n.is_read }" @click="openNoti(n)">
+        <div v-for="n in notifications" :key="n.id" class="mh-panel-item" tabindex="0" role="button"
+             :class="{ unread: !n.is_read }" @click="openNoti(n)" @keydown.enter.prevent.self="openNoti(n)" @keydown.space.prevent.self="openNoti(n)">
           <span class="mh-panel-text">{{ notiText(n) }}</span>
           <span class="mh-panel-time">{{ notiTime(n.created_at) }}</span>
           <span v-if="expandedNoti === n.id && notiDetail(n)" class="mh-panel-detail">{{ notiDetail(n) }}</span>
@@ -80,7 +80,7 @@
 
     <!-- 官网导航菜单（移动端官网：首页/功能/下载/使用引导/联系我们 + 主题） -->
     <Transition name="mh-fade">
-      <div v-if="siteMenuOpen" class="mh-panel mh-site-menu">
+      <div v-if="siteMenuOpen" class="mh-panel mh-site-menu" v-trap.menu="() => siteMenuOpen = false">
         <router-link v-for="l in siteLinks" :key="l.to" class="mh-site-link" :class="{ on: route.path === l.to }" :to="l.to" @click="siteMenuOpen = false">{{ l.label }}</router-link>
         <div class="mh-site-sep"></div>
         <div class="mh-site-theme-label">主题</div>

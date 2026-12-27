@@ -37,7 +37,7 @@
             <b>{{ o.key }}</b><span>{{ o.text }}</span>
           </button>
         </div>
-        <input v-else-if="cur.qtype === 'blank'" v-model="text" class="q-input" placeholder="填你的答案" :disabled="!!result" @keyup.enter="submit" />
+        <input v-else-if="cur.qtype === 'blank'" v-model="text" class="q-input" aria-label="填你的答案" placeholder="填你的答案" :disabled="!!result" @keyup.enter="submit" />
         <template v-else>
           <p class="hint">先在心里答一遍，再看参考答案自评。</p>
           <p v-if="showAnswer" class="q-answer">参考答案：{{ formatAnswer(cur.qtype, cur.answer) }}</p>
@@ -94,7 +94,7 @@
 
     <template v-else-if="tab === 'generate'">
       <div class="form-col">
-        <label>主题 / 知识点<input v-model="genTopic" maxlength="60" placeholder="如 二次函数顶点式" /></label>
+        <label>主题 / 知识点<input v-model="genTopic" maxlength="60" aria-label="如 二次函数顶点式" placeholder="如 二次函数顶点式" /></label>
         <label>出几道
           <select v-model.number="genCount"><option v-for="n in [3, 5, 10]" :key="n" :value="n">{{ n }} 道</option></select>
         </label>

@@ -668,7 +668,7 @@ watch(() => route.params.key, () => {
             <button type="button" :class="{ on: notesView === 'grid' }" @click="setNotesView('grid')">格子</button>
             <button type="button" :class="{ on: notesView === 'list' }" @click="setNotesView('list')">列表</button>
           </div>
-          <input v-if="tab !== 'feed' && tab !== 'series'" v-model="noteQuery" class="tabs-search" placeholder="搜索本页笔记…" />
+          <input v-if="tab !== 'feed' && tab !== 'series'" v-model="noteQuery" class="tabs-search" aria-label="搜索本页笔记" placeholder="搜索本页笔记…" />
           <button v-if="isMe" class="p-btn new-note" @click="$router.push('/zhiyu/edit')"><AppIcon name="pen" /> 发布笔记</button>
         </div>
       </div>

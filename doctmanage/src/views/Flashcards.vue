@@ -62,9 +62,9 @@
 
     <template v-else>
       <div class="form-col">
-        <label>问题面<textarea v-model="form.front" rows="3" placeholder="只问一个点，如：光合作用的场所是？" /></label>
-        <label>答案面<textarea v-model="form.back" rows="4" placeholder="完整但精炼的答案" /></label>
-        <label>分组（可空）<input v-model="form.deck" maxlength="60" placeholder="如 生物" /></label>
+        <label>问题面<textarea v-model="form.front" rows="3" aria-label="只问一个点，如：光合作用的场所是？" placeholder="只问一个点，如：光合作用的场所是？" /></label>
+        <label>答案面<textarea v-model="form.back" rows="4" aria-label="完整但精炼的答案" placeholder="完整但精炼的答案" /></label>
+        <label>分组（可空）<input v-model="form.deck" maxlength="60" aria-label="如 生物" placeholder="如 生物" /></label>
         <p v-if="!form.front.trim() || !form.back.trim()" class="hint">问题和答案都填了才能建卡</p>
         <button type="button" class="pill primary submit" :disabled="busy || !form.front.trim() || !form.back.trim()" @click="create">
           {{ busy ? '建卡中…' : '建好这张卡' }}</button>

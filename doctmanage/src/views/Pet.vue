@@ -66,7 +66,7 @@
         </div>
         <p v-if="presetDesc" class="hint">{{ presetDesc }}</p>
         <div v-if="showCustom || pet.personality?.preset === 'custom'" class="custom-box">
-          <textarea v-model="customText" rows="4" maxlength="500" placeholder="写一句它说话的样子，比如：温柔耐心，爱用读书打比方"></textarea>
+          <textarea v-model="customText" rows="4" maxlength="500" aria-label="写一句它说话的样子，比如：温柔耐心，爱用读书打比方" placeholder="写一句它说话的样子，比如：温柔耐心，爱用读书打比方"></textarea>
           <div class="custom-acts">
             <span class="hint">{{ customText.trim().length }} / 500 字，保存后它在 AI 对话里就按这个性格说话</span>
             <button type="button" :disabled="busy" @click="saveCustom">保存性格</button>

@@ -252,12 +252,12 @@ const doPwdLogin = () => {
         <p class="reset-title">找回密码</p>
         <div class="field">
           <label class="field-label">邮箱</label>
-          <el-input v-model="resetForm.email" placeholder="注册时用的邮箱" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doReset" />
+          <el-input v-model="resetForm.email" aria-label="邮箱" placeholder="注册时用的邮箱" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doReset" />
         </div>
         <div class="field">
           <label class="field-label">验证码</label>
           <div class="code-row">
-            <el-input v-model="resetForm.code" placeholder="6 位验证码" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doReset" />
+            <el-input v-model="resetForm.code" aria-label="验证码" placeholder="6 位验证码" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doReset" />
             <el-button class="code-btn" :disabled="resetCountdown > 0 || resetSending" @click="sendResetCode">
               {{ resetCountdown > 0 ? resetCountdown + 's 后重发' : (resetSending ? '发送中…' : '获取验证码') }}
             </el-button>
@@ -265,22 +265,22 @@ const doPwdLogin = () => {
         </div>
         <div class="field">
           <label class="field-label">新密码</label>
-          <el-input v-model="resetForm.newPassword" type="password" placeholder="至少 6 位" show-password autocomplete="new-password" @keyup.enter="doReset" />
+          <el-input v-model="resetForm.newPassword" aria-label="新密码" type="password" placeholder="至少 6 位" show-password autocomplete="new-password" @keyup.enter="doReset" />
         </div>
         <el-button class="submit-btn" type="primary" :loading="resetting" @click="doReset">重置密码</el-button>
-        <p class="login-hint">重置后其他设备会下线，要用新密码重新登录 · <a class="hint-link" @click="resetOpen = false">返回登录</a></p>
+        <p class="login-hint">重置后其他设备会下线，要用新密码重新登录 · <button type="button" class="hint-link" @click="resetOpen = false">返回登录</button></p>
       </div>
 
       <!-- 邮箱登录（首次自动建号） -->
       <div v-else-if="tab === 'email'" class="login-fields">
         <div class="field">
           <label class="field-label">邮箱</label>
-          <el-input v-model="emailForm.email" placeholder="用于接收验证码" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doEmailLogin" />
+          <el-input v-model="emailForm.email" aria-label="邮箱" placeholder="用于接收验证码" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doEmailLogin" />
         </div>
         <div class="field">
           <label class="field-label">验证码</label>
           <div class="code-row">
-            <el-input v-model="emailForm.code" placeholder="6 位验证码" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doEmailLogin" />
+            <el-input v-model="emailForm.code" aria-label="验证码" placeholder="6 位验证码" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doEmailLogin" />
             <el-button class="code-btn" :disabled="countdown > 0 || sending" @click="sendCode">
               {{ countdown > 0 ? countdown + 's 后重发' : (sending ? '发送中…' : '获取验证码') }}
             </el-button>
@@ -289,8 +289,8 @@ const doPwdLogin = () => {
         <label class="agree-row">
           <input v-model="agree" type="checkbox" class="agree-check" />
           <span class="agree-text">我已阅读并同意
-            <a class="agree-link" @click.prevent="openLegal('terms')">《服务条款》</a> 和
-            <a class="agree-link" @click.prevent="openLegal('privacy')">《隐私协议》</a>
+            <button type="button" class="agree-link" @click.prevent="openLegal('terms')">《服务条款》</button> 和
+            <button type="button" class="agree-link" @click.prevent="openLegal('privacy')">《隐私协议》</button>
           </span>
         </label>
         <el-button class="submit-btn" type="primary" :loading="loading" @click="doEmailLogin">登录 / 注册</el-button>
@@ -301,16 +301,16 @@ const doPwdLogin = () => {
       <div v-else class="login-fields">
         <div class="field">
           <label class="field-label">邮箱或用户名</label>
-          <el-input v-model="pwdForm.account" placeholder="邮箱（老用户也可用原用户名）" clearable autocomplete="username" autocapitalize="off" @keyup.enter="doPwdLogin" />
+          <el-input v-model="pwdForm.account" aria-label="邮箱或用户名" placeholder="邮箱（老用户也可用原用户名）" clearable autocomplete="username" autocapitalize="off" @keyup.enter="doPwdLogin" />
         </div>
         <div class="field">
           <label class="field-label">密码</label>
-          <el-input v-model="pwdForm.password" type="password" placeholder="密码" show-password autocomplete="current-password" @keyup.enter="doPwdLogin" />
+          <el-input v-model="pwdForm.password" aria-label="密码" type="password" placeholder="密码" show-password autocomplete="current-password" @keyup.enter="doPwdLogin" />
         </div>
         <div v-if="captcha.required" class="field">
           <label class="field-label">图片验证码（连错几次后需要）</label>
           <div class="code-row">
-            <el-input v-model="captcha.text" placeholder="图片里的字符" clearable autocapitalize="characters" autocomplete="off" @keyup.enter="doPwdLogin" />
+            <el-input v-model="captcha.text" aria-label="图片验证码" placeholder="图片里的字符" clearable autocapitalize="characters" autocomplete="off" @keyup.enter="doPwdLogin" />
             <button type="button" class="captcha-img" title="换一张" aria-label="验证码图片，点一下换一张" @click="loadCaptcha">
               <img v-if="captcha.image" :src="captcha.image" alt="验证码" />
               <span v-else>换一张</span>
@@ -318,7 +318,7 @@ const doPwdLogin = () => {
           </div>
         </div>
         <el-button class="submit-btn" type="primary" :loading="loading" @click="doPwdLogin">登 录</el-button>
-        <p class="login-hint">没有密码？<a class="hint-link" @click="tab = 'email'">用邮箱验证码登录</a> · <a class="hint-link" @click="openReset">忘记密码？</a></p>
+        <p class="login-hint">没有密码？<button type="button" class="hint-link" @click="tab = 'email'">用邮箱验证码登录</button> · <button type="button" class="hint-link" @click="openReset">忘记密码？</button></p>
       </div>
     </div>
 
@@ -452,7 +452,7 @@ const doPwdLogin = () => {
 }
 .captcha-img img { height: 34px; display: block; }
 .login-hint { text-align: center; font-size: 12.5px; color: var(--text2); margin: 14px 0 0; }
-.hint-link {
+.hint-link { border: none; background: none; padding: 0; font: inherit;
   color: var(--brand-1);
   font-weight: 600;
   cursor: pointer;
@@ -481,7 +481,7 @@ const doPwdLogin = () => {
   color: var(--text2);
   line-height: 1.7;
 }
-.agree-link {
+.agree-link { border: none; background: none; padding: 0; font: inherit;
   font-weight: 700;
   color: var(--brand-1);
   cursor: pointer;

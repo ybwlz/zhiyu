@@ -14,10 +14,10 @@
                 :class="{ on: category === c.key }" @click="category = c.key">{{ c.label }}</button>
       </div>
       <textarea v-model="content" class="hf-input" rows="5" maxlength="2000"
-                placeholder="把问题写清楚一点：你在哪个页面、点了什么、看到了什么"></textarea>
+                aria-label="把问题写清楚一点：你在哪个页面、点了什么、看到了什么" placeholder="把问题写清楚一点：你在哪个页面、点了什么、看到了什么"></textarea>
       <div class="hf-count">{{ content.trim().length }} / 2000 字<template v-if="content.trim().length < 2"> · 至少写 2 个字才能提交</template></div>
       <input v-model="contact" class="hf-contact" maxlength="128"
-             placeholder="联系方式（选填，方便我们回你；登录提交也能在下面看回复）" />
+             aria-label="联系方式（选填，方便我们回你；登录提交也能在下面看回复）" placeholder="联系方式（选填，方便我们回你；登录提交也能在下面看回复）" />
       <div class="hf-actions">
         <span class="hf-hint">{{ auth.isLogin ? '提交后能在下面「我的反馈」里看处理状态和回复' : '没登录也能提交；登录后提交才能在「我的反馈」里看回复' }}</span>
         <button class="hf-btn primary" type="button" :disabled="!canSubmit || submitting" @click="submit">

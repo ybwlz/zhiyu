@@ -24,7 +24,7 @@
         </button>
         <button class="as-menu-btn" type="button" aria-label="我的菜单" title="我的菜单" @click="openMyMenu"><AppIcon name="menu" /></button>
       </div>
-      <nav class="as-nav">
+      <nav class="as-nav" aria-label="应用导航">
         <router-link
           v-for="it in items"
           :key="it.to"
@@ -49,7 +49,7 @@
          （不用浏览器原生 title：原生白框要等约 1 秒才出、没有样式） -->
     <div class="as-tip" :class="{ show: railTip.show }" :style="{ top: railTip.top + 'px' }" aria-hidden="true">{{ railTip.text }}</div>
     <!-- 通知面板：贴侧栏右侧浮出，点条目去对应页，系统类在面板内展开 -->
-    <div v-if="notiOpen" class="as-noti-panel" role="dialog" aria-label="消息通知">
+    <div v-if="notiOpen" class="as-noti-panel" role="dialog" aria-label="消息通知" v-trap.menu="() => notiOpen = false">
       <div class="as-noti-head">
         <span>消息通知</span>
         <button v-if="notiUnread > 0" type="button" class="as-noti-readall" @click="readAllNoti">全部已读</button>
@@ -57,7 +57,7 @@
       </div>
       <div v-if="notiError" class="as-noti-empty">{{ notiError }} <button type="button" class="as-noti-retry" @click="loadNoti">重试</button></div>
       <div v-else-if="!notifications.length" class="as-noti-empty">暂无消息</div>
-      <div v-for="n in notifications" :key="n.id" class="as-noti-item" :class="{ unread: !n.is_read }" @click="openNoti(n)">
+      <div v-for="n in notifications" :key="n.id" class="as-noti-item" tabindex="0" role="button" :class="{ unread: !n.is_read }" @click="openNoti(n)" @keydown.enter.prevent.self="openNoti(n)" @keydown.space.prevent.self="openNoti(n)">
         <span class="as-noti-icon"><AppIcon :name="notiIcon(n.type)" /></span>
         <span class="as-noti-text">{{ notiText(n) }}</span>
         <span class="as-noti-time">{{ notiTime(n.created_at) }}</span>
@@ -66,7 +66,7 @@
       </div>
       <button type="button" class="as-noti-all" @click="notiOpen = false; router.push('/zhiyu/notifications')">查看全部 · 分类整理</button>
     </div>
-    <main class="as-main"><slot /></main>
+    <main id="main-content" tabindex="-1" class="as-main"><slot /></main>
   </div>
 </template>
 

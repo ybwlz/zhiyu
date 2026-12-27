@@ -354,7 +354,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
       <div class="room-head-right">
         <label class="room-search">
           <AppIcon name="search" />
-          <input v-model="searchText" type="search" placeholder="在桌上找书…" />
+          <input v-model="searchText" type="search" aria-label="在桌上找书" placeholder="在桌上找书…" />
         </label>
         <button v-if="auth.isLogin" class="room-add" type="button" @click="openAdd">＋ 添加</button>
       </div>
@@ -468,7 +468,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
       <div class="add-panel">
         <h3>＋ 添加到阅览室</h3>
         <p class="add-tip">从我的书房中挑选笔记，加入本次学习的工作台。想用广场笔记？先在广场点「加入书房」。</p>
-        <input v-model="addQuery" class="add-search" placeholder="搜索标题…" />
+        <input v-model="addQuery" class="add-search" aria-label="搜索标题" placeholder="搜索标题…" />
         <div v-if="addLoading" class="add-empty">加载中…</div>
         <div v-else-if="!addList.length" class="add-empty">没有匹配的笔记</div>
         <div v-else class="add-list">
@@ -626,7 +626,7 @@ onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNot
   opacity: 0; transition: opacity .15s;
 }
 .desk-out .app-ic { width: 14px; height: 14px; }
-.desk-row:hover .desk-out { opacity: 1; }
+.desk-row:hover .desk-out, .desk-row:focus-within .desk-out { opacity: 1; }
 .desk-out:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 
 /* 文件夹分组：文件夹头一行（线图标 + 名称 + 本数 + 折叠箭头），点开看里面的书；

@@ -12,7 +12,7 @@
       </div>
     </aside>
 
-    <main class="ap-main">
+    <div class="ap-main">
       <header class="ap-head">
         <div>
           <h1 class="ap-head-title"><AppIcon v-if="currentMenu" :name="currentMenu.icon" /> {{ currentMenu?.label }}</h1>
@@ -89,7 +89,7 @@
       <!-- ── 用户管理 ── -->
       <section v-else-if="mod === 'users'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="uQuery" class="ap-input" placeholder="搜索用户名/昵称/邮箱" @keyup.enter="loadUsers(1)" /><button v-if="uQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('users')">✕</button></span>
+          <span class="ap-search"><input v-model="uQuery" class="ap-input" aria-label="搜索用户名/昵称/邮箱" placeholder="搜索用户名/昵称/邮箱" @keyup.enter="loadUsers(1)" /><button v-if="uQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('users')">✕</button></span>
           <div class="filter-seg">
             <button :class="{ on: uRole === '' }" @click="uRole = ''; loadUsers(1)">全部角色</button>
             <button :class="{ on: uRole === 'admin' }" @click="uRole = 'admin'; loadUsers(1)">站长</button>
@@ -114,7 +114,7 @@
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="userList.some(u => u.role !== 'admin') && userList.filter(u => u.role !== 'admin').every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(userList.filter(u => u.role !== 'admin'))" aria-label="全选本页" /></th><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>知屿币</th><th>状态</th><th>注册时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="u in userList" :key="u.id">
-              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin'" @change="selUsers.toggle(u.id, $event.target.checked)" /></td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin'" @change="selUsers.toggle(u.id, $event.target.checked)" :aria-label="'选择用户 ' + (u.username || u.id)" /></td>
               <td data-label="ID">{{ u.id }}</td>
               <td data-label="用户名">{{ u.username }}</td>
               <td data-label="昵称">{{ u.nickname || '-' }}</td>
@@ -143,7 +143,7 @@
       <!-- ── 笔记管理 ── -->
       <section v-else-if="mod === 'docs'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="dQuery" class="ap-input" placeholder="搜索标题/作者" @keyup.enter="loadDocs(1)" /><button v-if="dQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('docs')">✕</button></span>
+          <span class="ap-search"><input v-model="dQuery" class="ap-input" aria-label="搜索标题/作者" placeholder="搜索标题/作者" @keyup.enter="loadDocs(1)" /><button v-if="dQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('docs')">✕</button></span>
           <div class="filter-seg">
             <button :class="{ on: dVis === '' }" @click="dVis = ''; loadDocs(1)">全部</button>
             <button :class="{ on: dVis === 'public' }" @click="dVis = 'public'; loadDocs(1)">公开</button>
@@ -168,7 +168,7 @@
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="docList.length > 0 && docList.every(d => selDocs.has(d.id))" @change="selDocs.toggleAll(docList)" aria-label="全选本页" /></th><th>ID</th><th>标题</th><th>作者</th><th>可见性</th><th>审核</th><th>更新时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="d in docList" :key="d.id">
-              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selDocs.has(d.id)" @change="selDocs.toggle(d.id, $event.target.checked)" /></td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selDocs.has(d.id)" @change="selDocs.toggle(d.id, $event.target.checked)" :aria-label="'选择笔记 ' + (d.title || d.id)" /></td>
               <td data-label="ID">{{ d.id }}</td>
               <td data-label="标题" class="ellipsis">{{ d.title }}</td>
               <td data-label="作者">{{ d.nickname || d.username || '系统' }}</td>
@@ -194,7 +194,7 @@
       <!-- ── 审核队列 ── -->
       <section v-else-if="mod === 'audits'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="aQuery" class="ap-input" placeholder="搜索标题/作者" @keyup.enter="loadAudits(1)" /><button v-if="aQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('audits')">✕</button></span>
+          <span class="ap-search"><input v-model="aQuery" class="ap-input" aria-label="搜索标题/作者" placeholder="搜索标题/作者" @keyup.enter="loadAudits(1)" /><button v-if="aQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('audits')">✕</button></span>
           <button class="ap-btn" @click="loadAudits(1)">搜索</button>
         </div>
         <div class="batch-bar" v-if="selAudits.count.value">
@@ -228,7 +228,7 @@
       <!-- ── AI 每日摘要 ── -->
       <section v-else-if="mod === 'digests'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="dgQuery" class="ap-input" placeholder="搜索摘要内容或日期" @keyup.enter="runLoad('AI 摘要', () => loadDigests(1))" /><button v-if="dgQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('digests')">✕</button></span>
+          <span class="ap-search"><input v-model="dgQuery" class="ap-input" aria-label="搜索摘要内容或日期" placeholder="搜索摘要内容或日期" @keyup.enter="runLoad('AI 摘要', () => loadDigests(1))" /><button v-if="dgQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('digests')">✕</button></span>
           <button class="ap-btn" @click="runLoad('AI 摘要', () => loadDigests(1))">搜索</button>
         </div>
         <div v-for="dg in digestList" :key="dg.id" class="digest-card">
@@ -246,7 +246,7 @@
       <!-- ── 评论管理 ── -->
       <section v-else-if="mod === 'comments'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="cQuery" class="ap-input" placeholder="搜索评论内容/评论者" @keyup.enter="loadComments(1)" /><button v-if="cQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('comments')">✕</button></span>
+          <span class="ap-search"><input v-model="cQuery" class="ap-input" aria-label="搜索评论内容/评论者" placeholder="搜索评论内容/评论者" @keyup.enter="loadComments(1)" /><button v-if="cQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('comments')">✕</button></span>
           <button class="ap-btn" @click="loadComments(1)">搜索</button>
         </div>
         <div class="batch-bar" v-if="selComments.count.value">
@@ -259,7 +259,7 @@
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="commentList.length > 0 && commentList.every(c => selComments.has(c.id))" @change="selComments.toggleAll(commentList)" aria-label="全选本页" /></th><th>ID</th><th>评论内容</th><th>用户</th><th>所属笔记</th><th>时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="c in commentList" :key="c.id">
-              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selComments.has(c.id)" @change="selComments.toggle(c.id, $event.target.checked)" /></td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selComments.has(c.id)" @change="selComments.toggle(c.id, $event.target.checked)" aria-label="选择该评论" /></td>
               <td data-label="ID">{{ c.id }}</td>
               <td data-label="评论内容" class="ellipsis">{{ c.content }}</td>
               <td data-label="用户">{{ c.nickname || c.username || '—' }}</td>
@@ -287,7 +287,7 @@
           <h3>给用户发放知屿币</h3>
           <div class="form-row">
             <div class="user-pick">
-              <input v-model="coinUserQ" class="ap-input" placeholder="搜索用户（用户名/昵称）" @input="onCoinQueryInput" @focus="userSelOpen.coin = true" @blur="setTimeout(() => userSelOpen.coin = false, 200)" />
+              <input v-model="coinUserQ" class="ap-input" aria-label="搜索用户（用户名/昵称）" placeholder="搜索用户（用户名/昵称）" @input="onCoinQueryInput" @focus="userSelOpen.coin = true" @blur="setTimeout(() => userSelOpen.coin = false, 200)" />
               <div v-if="userSelOpen.coin && coinUserQ.trim() && !coinSel" class="user-sel">
                 <div v-for="u in coinUserResults" :key="u.id" class="user-sel-item" @mousedown.prevent="pickUser('coin', u)">{{ u.nickname || u.username }} · {{ u.username }}</div>
                 <div v-if="coinSearchState === 'searching'" class="user-sel-item muted">正在找…</div>
@@ -295,15 +295,15 @@
                 <div v-else-if="coinSearchState === 'error'" class="user-sel-item muted">搜索没成功，检查网络后再打一次</div>
               </div>
             </div>
-            <label class="ap-field"><span>数量</span><input v-model.number="coinAmount" class="ap-input" type="number" min="1" max="100000" placeholder="数量（≥1）" /></label>
-            <label class="ap-field"><span>备注</span><input v-model="coinNote" class="ap-input" placeholder="备注（可选，会通知用户）" /></label>
+            <label class="ap-field"><span>数量</span><input v-model.number="coinAmount" class="ap-input" type="number" min="1" max="100000" aria-label="数量（≥1）" placeholder="数量（≥1）" /></label>
+            <label class="ap-field"><span>备注</span><input v-model="coinNote" class="ap-input" aria-label="备注（可选，会通知用户）" placeholder="备注（可选，会通知用户）" /></label>
             <button class="ap-btn" :disabled="granting" @click="grantCoins">{{ granting ? '发放中…' : '发放' }}</button>
           </div>
           <p v-if="coinSel" class="ap-picked">已选：{{ coinSel.name }}（改搜索框会取消选择，避免发错人）</p>
         </div>
         <h3 class="ap-sec">发放记录</h3>
         <div class="toolbar">
-          <span class="ap-search"><input v-model="coinQuery" class="ap-input" placeholder="按用户搜发放记录" @keyup.enter="loadCoins(1)" /><button v-if="coinQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('coins')">✕</button></span>
+          <span class="ap-search"><input v-model="coinQuery" class="ap-input" aria-label="按用户搜发放记录" placeholder="按用户搜发放记录" @keyup.enter="loadCoins(1)" /><button v-if="coinQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('coins')">✕</button></span>
           <button class="ap-btn" @click="loadCoins(1)">搜索</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
@@ -344,7 +344,7 @@
           </div>
         </div>
         <div class="toolbar">
-          <span class="ap-search"><input v-model="codeQuery" class="ap-input" placeholder="搜索兑换码/使用者" @keyup.enter="loadCodes(1)" /><button v-if="codeQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('codes')">✕</button></span>
+          <span class="ap-search"><input v-model="codeQuery" class="ap-input" aria-label="搜索兑换码/使用者" placeholder="搜索兑换码/使用者" @keyup.enter="loadCodes(1)" /><button v-if="codeQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('codes')">✕</button></span>
           <div class="filter-seg">
             <button :class="{ on: codeStatusFilter === '' }" @click="codeStatusFilter = ''; loadCodes(1)">全部</button>
             <button :class="{ on: codeStatusFilter === 'unused' }" @click="codeStatusFilter = 'unused'; loadCodes(1)">待使用</button>
@@ -389,16 +389,16 @@
             </div>
           </div>
           <div class="form-row">
-            <input v-model="noticeTitle" class="ap-input" placeholder="标题（默认：系统通知）" />
+            <input v-model="noticeTitle" class="ap-input" aria-label="标题（默认：系统通知）" placeholder="标题（默认：系统通知）" />
           </div>
           <div class="form-row">
-            <textarea v-model="noticeContent" class="ap-input ta" placeholder="通知内容"></textarea>
+            <textarea v-model="noticeContent" class="ap-input ta" aria-label="通知内容" placeholder="通知内容"></textarea>
           </div>
           <button class="ap-btn" :disabled="sendingNotice" @click="sendNotice">{{ sendingNotice ? '发送中…' : '发送通知' }}</button>
         </div>
         <h3 class="ap-sec"><AppIcon name="list" /> 历史通知</h3>
         <div class="toolbar">
-          <span class="ap-search"><input v-model="noticeQuery" class="ap-input" placeholder="搜索历史通知标题/内容" @keyup.enter="loadNoticeHistory(1)" /><button v-if="noticeQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('notices')">✕</button></span>
+          <span class="ap-search"><input v-model="noticeQuery" class="ap-input" aria-label="搜索历史通知标题/内容" placeholder="搜索历史通知标题/内容" @keyup.enter="loadNoticeHistory(1)" /><button v-if="noticeQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('notices')">✕</button></span>
           <button class="ap-btn" @click="loadNoticeHistory(1)">搜索</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
@@ -423,7 +423,7 @@
       <!-- ── 意见反馈 ── -->
       <section v-else-if="mod === 'feedback'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="fbQuery" class="ap-input" placeholder="搜索反馈内容/联系方式/用户" @keyup.enter="runLoad('意见反馈', () => loadFeedback(1))" /><button v-if="fbQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('feedback')">✕</button></span>
+          <span class="ap-search"><input v-model="fbQuery" class="ap-input" aria-label="搜索反馈内容/联系方式/用户" placeholder="搜索反馈内容/联系方式/用户" @keyup.enter="runLoad('意见反馈', () => loadFeedback(1))" /><button v-if="fbQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('feedback')">✕</button></span>
           <div class="filter-seg">
             <button :class="{ on: fbStatus === '' }" @click="fbStatus = ''; runLoad('意见反馈', () => loadFeedback(1))">全部</button>
             <button :class="{ on: fbStatus === 'new' }" @click="fbStatus = 'new'; runLoad('意见反馈', () => loadFeedback(1))">待处理</button>
@@ -448,7 +448,7 @@
           <pre v-if="crashOpen[f.id]" class="fb-crash">{{ crashOpen[f.id] }}</pre>
           <div class="fb-reply">
             <textarea v-model="fbReply[f.id]" class="ap-input fb-reply-input" rows="2" maxlength="2000"
-                      placeholder="回复用户（用户在「我的反馈」里能看到，游客提交的看不到）"></textarea>
+                      aria-label="回复用户（用户在「我的反馈」里能看到，游客提交的看不到）" placeholder="回复用户（用户在「我的反馈」里能看到，游客提交的看不到）"></textarea>
             <button class="ap-btn sm" :disabled="opsBusy.has('fbr' + f.id)" @click="replyFeedback(f)">保存回复并标已处理</button>
           </div>
           <div class="audit-ops">
@@ -496,19 +496,19 @@
         <div class="form-card">
           <div class="form-row">
             <label class="beian-label">ICP 备案号</label>
-            <input v-model="beian.icp_no" class="ap-input" placeholder="如：粤ICP备2025000000号" />
+            <input v-model="beian.icp_no" class="ap-input" aria-label="如：粤ICP备2025000000号" placeholder="如：粤ICP备2025000000号" />
           </div>
           <div class="form-row">
             <label class="beian-label">ICP 链接</label>
-            <input v-model="beian.icp_link" class="ap-input" placeholder="如：https://beian.miit.gov.cn/（留空用默认）" />
+            <input v-model="beian.icp_link" class="ap-input" aria-label="如：https://beian.miit.gov.cn/（留空用默认）" placeholder="如：https://beian.miit.gov.cn/（留空用默认）" />
           </div>
           <div class="form-row">
             <label class="beian-label">公安备案号</label>
-            <input v-model="beian.gongan_no" class="ap-input" placeholder="如：粤公网安备 44030000000000号" />
+            <input v-model="beian.gongan_no" class="ap-input" aria-label="如：粤公网安备 44030000000000号" placeholder="如：粤公网安备 44030000000000号" />
           </div>
           <div class="form-row">
             <label class="beian-label">公安链接</label>
-            <input v-model="beian.gongan_link" class="ap-input" placeholder="一般留空即可：自动用备案号跳官方查询页" />
+            <input v-model="beian.gongan_link" class="ap-input" aria-label="一般留空即可：自动用备案号跳官方查询页" placeholder="一般留空即可：自动用备案号跳官方查询页" />
           </div>
           <div class="form-row">
             <label class="beian-label">页脚预览</label>
@@ -528,7 +528,7 @@
       <!-- ── AI 日志 ── -->
       <section v-else-if="mod === 'ailogs'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="aiQuery" class="ap-input" placeholder="搜索用户/页面/问题（如编辑器）" @keyup.enter="runLoad('AI 日志', () => loadAiLogs(1))" /><button v-if="aiQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('ailogs')">✕</button></span>
+          <span class="ap-search"><input v-model="aiQuery" class="ap-input" aria-label="搜索用户/页面/问题（如编辑器）" placeholder="搜索用户/页面/问题（如编辑器）" @keyup.enter="runLoad('AI 日志', () => loadAiLogs(1))" /><button v-if="aiQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('ailogs')">✕</button></span>
           <button class="ap-btn" @click="runLoad('AI 日志', () => loadAiLogs(1))">搜索</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
@@ -562,7 +562,7 @@
       <!-- ── 合集管理 ── -->
       <section v-else-if="mod === 'series'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="srQuery" class="ap-input" placeholder="搜索合集标题或作者" @keyup.enter="runLoad('合集管理', () => loadSeries(1))" /><button v-if="srQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('series')">✕</button></span>
+          <span class="ap-search"><input v-model="srQuery" class="ap-input" aria-label="搜索合集标题或作者" placeholder="搜索合集标题或作者" @keyup.enter="runLoad('合集管理', () => loadSeries(1))" /><button v-if="srQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('series')">✕</button></span>
           <div class="filter-seg">
             <button :class="{ on: srHidden === '' }" @click="srHidden = ''; loadSeries(1)">全部</button>
             <button :class="{ on: srHidden === '0' }" @click="srHidden = '0'; loadSeries(1)">展示中</button>
@@ -595,7 +595,7 @@
       <!-- ── 自定义宠物审核 ── -->
       <section v-else-if="mod === 'custompets'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="cpQuery" class="ap-input" placeholder="搜索宠物名/作者/id" @keyup.enter="runLoad('自定义宠物审核', () => loadCustomPets(1))" /><button v-if="cpQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('custompets')">✕</button></span>
+          <span class="ap-search"><input v-model="cpQuery" class="ap-input" aria-label="搜索宠物名/作者/id" placeholder="搜索宠物名/作者/id" @keyup.enter="runLoad('自定义宠物审核', () => loadCustomPets(1))" /><button v-if="cpQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('custompets')">✕</button></span>
           <div class="filter-seg cp-seg">
             <button v-for="f in cpFilters" :key="f.value" :class="{ on: cpStatus === f.value }" @click="cpStatus = f.value; runLoad('自定义宠物审核', () => loadCustomPets(1))">{{ f.label }}</button>
           </div>
@@ -654,7 +654,7 @@
       <section v-else-if="mod === 'mall'">
         <h3 class="ap-h3">商品（下架后商城不再展示，已买用户的不受影响）</h3>
         <div class="toolbar">
-          <span class="ap-search"><input v-model="goodsQuery" class="ap-input" placeholder="搜索商品名" /><button v-if="goodsQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="goodsQuery = ''">✕</button></span>
+          <span class="ap-search"><input v-model="goodsQuery" class="ap-input" aria-label="搜索商品名" placeholder="搜索商品名" /><button v-if="goodsQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="goodsQuery = ''">✕</button></span>
         </div>
         <div v-if="goodsError" class="ap-error" role="alert"><span>商品加载失败：{{ goodsError }}。{{ goodsList.length ? '下面是上次加载的商品。' : '' }}</span><button class="ap-btn sm" @click="loadGoods()">重新加载商品</button></div>
         <div class="ap-table-wrap"><table class="ap-table">
@@ -674,7 +674,7 @@
         <h3 class="ap-h3">订单（只读）</h3>
         <div v-if="ordersError" class="ap-error" role="alert"><span>订单加载失败：{{ ordersError }}。{{ orderList.length ? '下面是上次加载的订单。' : '' }}</span><button class="ap-btn sm" @click="loadOrders(ordPage)">重新加载订单</button></div>
         <div class="toolbar">
-          <span class="ap-search"><input v-model="ordQuery" class="ap-input" placeholder="搜索商品名或用户" @keyup.enter="runLoad('商城订单', () => loadOrders(1))" /><button v-if="ordQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('orders')">✕</button></span>
+          <span class="ap-search"><input v-model="ordQuery" class="ap-input" aria-label="搜索商品名或用户" placeholder="搜索商品名或用户" @keyup.enter="runLoad('商城订单', () => loadOrders(1))" /><button v-if="ordQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('orders')">✕</button></span>
           <button class="ap-btn" @click="runLoad('商城订单', () => loadOrders(1))">搜索</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
@@ -703,7 +703,7 @@
       <!-- ── 操作日志 ── -->
       <section v-else-if="mod === 'adminlogs'">
         <div class="toolbar">
-          <span class="ap-search"><input v-model="logQuery" class="ap-input" placeholder="搜索操作人/详情/对象编号" @keyup.enter="runLoad('操作日志', () => loadAdminLogs(1))" /><button v-if="logQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('adminlogs')">✕</button></span>
+          <span class="ap-search"><input v-model="logQuery" class="ap-input" aria-label="搜索操作人/详情/对象编号" placeholder="搜索操作人/详情/对象编号" @keyup.enter="runLoad('操作日志', () => loadAdminLogs(1))" /><button v-if="logQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('adminlogs')">✕</button></span>
           <div class="filter-seg log-seg">
             <button v-for="f in logActionFilters" :key="f.value" :class="{ on: logAction === f.value }" @click="logAction = f.value; loadAdminLogs(1)">{{ f.label }}</button>
           </div>
@@ -783,7 +783,7 @@
         <div class="modal mid">
           <div class="modal-head"><b>选择通知用户（可多选）</b><button class="modal-close" @click="userPickModal = false">✕</button></div>
           <div class="modal-body">
-            <span class="ap-search w100"><input v-model="pickQ" class="ap-input w100" placeholder="搜索用户名/昵称（可选，不搜就翻列表）" @input="loadPickUsers(1)" /><button v-if="pickQ" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('pick')">✕</button></span>
+            <span class="ap-search w100"><input v-model="pickQ" class="ap-input w100" aria-label="搜索用户名/昵称（可选，不搜就翻列表）" placeholder="搜索用户名/昵称（可选，不搜就翻列表）" @input="loadPickUsers(1)" /><button v-if="pickQ" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('pick')">✕</button></span>
             <div class="pick-list">
               <label v-for="u in pickUsers" :key="u.id" class="pick-item">
                 <input type="checkbox" :value="u.id" v-model="pickedIds" @change="syncPick(u)" />
@@ -811,8 +811,8 @@
           <div class="modal-head"><b><AppIcon name="coin" /> 给 {{ coinForModal.name }} 发知屿币</b><button class="modal-close" @click="coinForModal = null">✕</button></div>
           <div class="modal-body">
             <div class="form-row">
-              <input v-model.number="coinForModal.amount" class="ap-input" type="number" placeholder="数量（≥1）" />
-              <input v-model="coinForModal.note" class="ap-input" placeholder="留言备注（可选，会通知用户）" />
+              <input v-model.number="coinForModal.amount" class="ap-input" type="number" aria-label="数量（≥1）" placeholder="数量（≥1）" />
+              <input v-model="coinForModal.note" class="ap-input" aria-label="留言备注（可选，会通知用户）" placeholder="留言备注（可选，会通知用户）" />
             </div>
           </div>
           <div class="modal-foot">
@@ -852,7 +852,7 @@
           <div v-for="t in toasts" :key="t.id" class="ap-toast" :class="t.type">{{ t.msg }}</div>
         </TransitionGroup>
       </div>
-    </main>
+    </div>
   </div>
 </template>
 

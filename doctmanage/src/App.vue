@@ -193,6 +193,8 @@ onMounted(async () => {
 </script>
 
 <template>
+  <!-- 键盘第一下 Tab 出现：跳过顶栏/侧栏直达正文 -->
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
   <!-- 全局主题背景：所有页面统一（首页/文档/日志/记录/引导/登录/书房） -->
   <Transition name="bg-fade" mode="out-in">
     <!-- 玄黑/墨白/商城主题走素底背景（变量驱动）；蓝天/暖纸保留各自氛围背景。
@@ -215,9 +217,9 @@ onMounted(async () => {
 
   <!-- AI 独立页：必须渲染路由（AiPage 里是 full-page 的 AIAssistant）；
        之前 v-if 掉了 router-view 导致整页只剩背景 = 白屏 -->
-  <div v-else-if="!isAiPage" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer && !isReader && !isAdminFull }">
+  <main v-else-if="!isAiPage" id="main-content" tabindex="-1" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer && !isReader && !isAdminFull }">
     <router-view />
-  </div>
+  </main>
   <router-view v-else />
 
   <!-- 移动端底部五栏 + 采集面板：只在应用层（/zhiyu/*）且登录后显示；

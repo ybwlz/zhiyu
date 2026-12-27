@@ -2,17 +2,20 @@
      原生实现：点击按钮开合、选中即收、点击外部关闭 -->
 <template>
   <div ref="wrapRef" class="kb-theme-wrap">
-    <button class="kb-theme-trigger" type="button" :data-tip="'主题：' + current.label" data-tip-align="right" @click.stop="toggle">
+    <button class="kb-theme-trigger" type="button" aria-haspopup="menu" :aria-expanded="visible" :aria-label="'主题：' + current.label" :data-tip="'主题：' + current.label" data-tip-align="right" @click.stop="toggle">
       <span class="kb-trigger-icon"><AppIcon :name="current.icon" /></span>
       <span class="kb-trigger-label">{{ current.short }}</span>
       <span class="kb-trigger-caret" :class="{ open: visible }">▾</span>
     </button>
 
     <Transition name="kb-drop">
-      <div v-if="visible" ref="menuRef" class="kb-theme-menu" :style="{ left: menuLeft + 'px', top: menuTop + 'px' }">
-        <div
+      <div v-if="visible" ref="menuRef" class="kb-theme-menu" role="menu" aria-label="选择主题" v-trap.menu="() => visible = false" :style="{ left: menuLeft + 'px', top: menuTop + 'px' }">
+        <button
           v-for="t in THEMES"
           :key="t.id"
+          type="button"
+          role="menuitemradio"
+          :aria-checked="themeState.id === t.id"
           class="kb-theme-item"
           :class="{ active: themeState.id === t.id }"
           @click="pick(t.id)"
@@ -25,7 +28,7 @@
             <span class="kb-theme-desc">{{ t.desc }}</span>
           </span>
           <span class="kb-theme-check" v-if="themeState.id === t.id">✓</span>
-        </div>
+        </button>
       </div>
     </Transition>
   </div>
@@ -132,6 +135,7 @@ onUnmounted(() => {
   gap: var(--sp-1);
 }
 .kb-theme-item {
+  width: 100%; border: none; background: none; font: inherit; text-align: left; box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--sp-3);

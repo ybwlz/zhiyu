@@ -155,7 +155,7 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
     lineNumbersHtml += '</div>'
   }
   const label = `<span class="code-lang">${langName || 'text'}</span>` // 显示当前/默认语言，不写「选语言」
-  const copyBtn = `<button class="copy-code-btn" contenteditable="false" data-code="${encodeURIComponent(token.content)}"></button>`
+  const copyBtn = `<button class="copy-code-btn" aria-label="复制代码" contenteditable="false" data-code="${encodeURIComponent(token.content)}"></button>`
   const titleAttr = title ? ` data-title="${md.utils.escapeHtml(title)}"` : ''
   const hlAttr = highlights.length ? ` data-highlights="${highlights.join(',')}"` : ''
   const rawAttr = decor.lines.some(l => l.length) ? ` data-raw-code="${encodeURIComponent(token.content)}"` : ''
@@ -1413,7 +1413,7 @@ const insertImage = async (file) => {
     const url = '/uploads/' + res.data.path
     rightEl.value?.focus()
     // 走 execCommand 插入，可被 Ctrl+Z 撤销；失败时退回手动插入
-    const html = '<span class="img-zone" contenteditable="false"><img src="' + url + '" style="max-width:100%" /><span class="rz rz-nw"></span><span class="rz rz-n"></span><span class="rz rz-ne"></span><span class="rz rz-e"></span><span class="rz rz-se"></span><span class="rz rz-s"></span><span class="rz rz-sw"></span><span class="rz rz-w"></span></span>'
+    const html = '<span class="img-zone" contenteditable="false"><img src="' + url + '" alt="笔记图片" style="max-width:100%" /><span class="rz rz-nw"></span><span class="rz rz-n"></span><span class="rz rz-ne"></span><span class="rz rz-e"></span><span class="rz rz-se"></span><span class="rz rz-s"></span><span class="rz rz-sw"></span><span class="rz rz-w"></span></span>'
     const ok = document.execCommand('insertHTML', false, html)
     if (!ok) {
       const img = document.createElement('img')
@@ -2445,7 +2445,7 @@ onBeforeUnmount(() => {
       <button v-if="mode === 'edit-draft' && hasEditDraft" class="discard-draft-btn" type="button" @click="discardEditDraft">丢弃草稿</button>
       <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : saveBtnLabel }}</button>
       <div class="edit-meta-row">
-        <input v-model="type" class="type-input" placeholder="分类（如：高等数学）" />
+        <input v-model="type" class="type-input" aria-label="分类（如：高等数学）" placeholder="分类（如：高等数学）" />
         <button class="cover-text-btn" type="button" @click="coverPageOpen = true">
           <img v-if="cover && !coverThumbErr" :src="cover" class="cover-thumb" alt="" @error="coverThumbErr = true" />
           <AppIcon name="image" />
@@ -2475,29 +2475,29 @@ onBeforeUnmount(() => {
         <div class="preview-area">
           <div class="tb-row" ref="symbolBarRef">
             <span class="tb-btns">
-              <button data-tip="加粗" @click="fmt('bold')"><b>B</b></button>
-              <button data-tip="斜体" @click="fmt('italic')"><i>I</i></button>
-              <button data-tip="标题 1" @click="fmtBlock('H1')">H1</button>
-              <button data-tip="无序列表" @click="fmt('insertUnorderedList')">☰ 列表</button>
-              <button data-tip="插入图片（也可直接 Ctrl+V 粘贴）" @click="pickImage"><AppIcon name="image" /> 图片</button>
-              <button data-tip="插入表格" @click="openTablePage">▦ 表格</button>
+              <button data-tip="加粗" aria-label="加粗" @click="fmt('bold')"><b>B</b></button>
+              <button data-tip="斜体" aria-label="斜体" @click="fmt('italic')"><i>I</i></button>
+              <button data-tip="标题 1" aria-label="标题 1" @click="fmtBlock('H1')">H1</button>
+              <button data-tip="无序列表" aria-label="无序列表" @click="fmt('insertUnorderedList')">☰ 列表</button>
+              <button data-tip="插入图片（也可直接 Ctrl+V 粘贴）" aria-label="插入图片（也可直接 Ctrl+V 粘贴）" @click="pickImage"><AppIcon name="image" /> 图片</button>
+              <button data-tip="插入表格" aria-label="插入表格" @click="openTablePage">▦ 表格</button>
             </span>
             <span class="tb-more" ref="moreRef">
               <button class="tb-more-btn" type="button" @click="moreOpen = !moreOpen">更多 ▾</button>
               <span class="tb-more-menu" :class="{ open: moreOpen }">
-                <button data-tip="删除线" @click="fmt('strikeThrough'); moreOpen = false"><s>S</s></button>
-                <button data-tip="标题 2" @click="fmtBlock('H2'); moreOpen = false">H2</button>
-                <button data-tip="标题 3" @click="fmtBlock('H3'); moreOpen = false">H3</button>
-                <button data-tip="有序列表" @click="fmt('insertOrderedList'); moreOpen = false">1. 列表</button>
-                <button data-tip="引用" @click="fmtBlock('blockquote'); moreOpen = false">❝ 引用</button>
-                <button data-tip="代码块" @click="fmtBlock('pre'); moreOpen = false">&lt;/&gt; 代码</button>
-                <button data-tip="插入表格" @click="openTablePage(); moreOpen = false">▦ 表格</button>
-                <button data-tip="插入公式（点公式可改）" @click="openEqInsert(); moreOpen = false">∑ 公式</button>
-                <button data-tip="数学符号面板" @click="symbolPanel = !symbolPanel; moreOpen = false">∑ 符号</button>
-                <button data-tip="插入块级公式" @click="openEqInsertBlock(); moreOpen = false">块公式</button>
-                <button data-tip="手绘：在笔记上自由涂写画线" @click="openDoodle(); moreOpen = false"><AppIcon name="pen" /> 手绘</button>
-                <button data-tip="AI：修改选中文字，或在光标处新增内容" @click="openAiEdit(); moreOpen = false"><AppIcon name="sparkles" /> AI</button>
-                <button data-tip="插入批注：以 ① 形式挂在对应文字右侧，点开查看" @click="insertAnnotation(); moreOpen = false"><AppIcon name="doc" /> 批注</button>
+                <button data-tip="删除线" aria-label="删除线" @click="fmt('strikeThrough'); moreOpen = false"><s>S</s></button>
+                <button data-tip="标题 2" aria-label="标题 2" @click="fmtBlock('H2'); moreOpen = false">H2</button>
+                <button data-tip="标题 3" aria-label="标题 3" @click="fmtBlock('H3'); moreOpen = false">H3</button>
+                <button data-tip="有序列表" aria-label="有序列表" @click="fmt('insertOrderedList'); moreOpen = false">1. 列表</button>
+                <button data-tip="引用" aria-label="引用" @click="fmtBlock('blockquote'); moreOpen = false">❝ 引用</button>
+                <button data-tip="代码块" aria-label="代码块" @click="fmtBlock('pre'); moreOpen = false">&lt;/&gt; 代码</button>
+                <button data-tip="插入表格" aria-label="插入表格" @click="openTablePage(); moreOpen = false">▦ 表格</button>
+                <button data-tip="插入公式（点公式可改）" aria-label="插入公式（点公式可改）" @click="openEqInsert(); moreOpen = false">∑ 公式</button>
+                <button data-tip="数学符号面板" aria-label="数学符号面板" @click="symbolPanel = !symbolPanel; moreOpen = false">∑ 符号</button>
+                <button data-tip="插入块级公式" aria-label="插入块级公式" @click="openEqInsertBlock(); moreOpen = false">块公式</button>
+                <button data-tip="手绘：在笔记上自由涂写画线" aria-label="手绘：在笔记上自由涂写画线" @click="openDoodle(); moreOpen = false"><AppIcon name="pen" /> 手绘</button>
+                <button data-tip="AI：修改选中文字，或在光标处新增内容" aria-label="AI：修改选中文字，或在光标处新增内容" @click="openAiEdit(); moreOpen = false"><AppIcon name="sparkles" /> AI</button>
+                <button data-tip="插入批注：以 ① 形式挂在对应文字右侧，点开查看" aria-label="插入批注：以 ① 形式挂在对应文字右侧，点开查看" @click="insertAnnotation(); moreOpen = false"><AppIcon name="doc" /> 批注</button>
               </span>
             </span>
             <span class="tb-right">
@@ -2553,7 +2553,7 @@ onBeforeUnmount(() => {
           ref="editorRef"
           v-model="content"
           class="editor-area"
-          placeholder="用 Markdown 写笔记：&#10;# 标题&#10;## 小节&#10;$\\frac{a}{b}$ 行内公式&#10;$$ ... $$ 块级公式&#10;```代码```"
+          aria-label="用 Markdown 写笔记：&#10;# 标题&#10;## 小节&#10;$\\frac{a}{b}$ 行内公式&#10;$$ ... $$ 块级公式&#10;```代码```" placeholder="用 Markdown 写笔记：&#10;# 标题&#10;## 小节&#10;$\\frac{a}{b}$ 行内公式&#10;$$ ... $$ 块级公式&#10;```代码```"
           spellcheck="false"
         ></textarea>
         <div v-if="!content.trim()" class="src-empty-hint">
@@ -2579,19 +2579,19 @@ onBeforeUnmount(() => {
         :style="{ left: caretAi.x + 'px', top: caretAi.y + 'px' }"
         @mousedown.prevent
       >
-        <button class="caret-ai" data-tip="告诉 AI 在光标处新增内容" @click="openAiEdit"><AppIcon name="sparkles" /></button>
-        <button class="caret-ai" data-tip="在光标处插入批注" @click="insertAnnotation"><AppIcon name="doc" /></button>
+        <button class="caret-ai" data-tip="告诉 AI 在光标处新增内容" aria-label="告诉 AI 在光标处新增内容" @click="openAiEdit"><AppIcon name="sparkles" /></button>
+        <button class="caret-ai" data-tip="在光标处插入批注" aria-label="在光标处插入批注" @click="insertAnnotation"><AppIcon name="doc" /></button>
       </div>
 
       <!-- 选中文字快捷工具条 -->
       <div v-if="selBar.show" class="sel-bar" :style="{ left: selBar.x + 'px', top: selBar.y + 'px' }" @mousedown.prevent>
-        <button data-tip="加粗" @click="selFmt('bold')"><b>B</b></button>
-        <button data-tip="斜体" @click="selFmt('italic')"><i>I</i></button>
-        <button data-tip="删除线" @click="selFmt('strikeThrough')"><s>S</s></button>
-        <button data-tip="标题 1" @click="selFmtBlock('H1')">H1</button>
-        <button data-tip="标题 2" @click="selFmtBlock('H2')">H2</button>
-        <button data-tip="引用" @click="selFmtBlock('blockquote')">❝</button>
-        <button data-tip="AI 修改选中文字" @click="openAiEdit"><AppIcon name="sparkles" /></button>
+        <button data-tip="加粗" aria-label="加粗" @click="selFmt('bold')"><b>B</b></button>
+        <button data-tip="斜体" aria-label="斜体" @click="selFmt('italic')"><i>I</i></button>
+        <button data-tip="删除线" aria-label="删除线" @click="selFmt('strikeThrough')"><s>S</s></button>
+        <button data-tip="标题 1" aria-label="标题 1" @click="selFmtBlock('H1')">H1</button>
+        <button data-tip="标题 2" aria-label="标题 2" @click="selFmtBlock('H2')">H2</button>
+        <button data-tip="引用" aria-label="引用" @click="selFmtBlock('blockquote')">❝</button>
+        <button data-tip="AI 修改选中文字" aria-label="AI 修改选中文字" @click="openAiEdit"><AppIcon name="sparkles" /></button>
       </div>
 
       <!-- AI 修改整页 -->
@@ -2605,7 +2605,7 @@ onBeforeUnmount(() => {
           <p class="subpage-tip">{{ aiSelRange && aiSelRange.toString().trim() ? '将修改选中的文字：' : '未选中文字，将在光标处新增内容。' }}</p>
           <blockquote v-if="aiSelRange && aiSelRange.toString().trim()" class="subpage-quote">{{ aiSelRange.toString().slice(0, 300) }}</blockquote>
           <label class="subpage-label">告诉 AI 怎么改</label>
-          <textarea v-model="aiInstText" class="eq-input" rows="5" spellcheck="false" placeholder="例如：在二倍角公式后面加半角公式 / 把这段改得更简洁"></textarea>
+          <textarea v-model="aiInstText" class="eq-input" rows="5" spellcheck="false" aria-label="例如：在二倍角公式后面加半角公式 / 把这段改得更简洁" placeholder="例如：在二倍角公式后面加半角公式 / 把这段改得更简洁"></textarea>
         </div>
       </div>
 
@@ -2619,7 +2619,7 @@ onBeforeUnmount(() => {
         <div class="subpage-body">
           <div class="eq-preview" v-html="eqPreviewHtml"></div>
           <label class="subpage-label">公式内容（LaTeX）</label>
-          <textarea v-model="eqForm" class="eq-input" rows="4" spellcheck="false" placeholder="例如：\frac{a}{b}"></textarea>
+          <textarea v-model="eqForm" class="eq-input" rows="4" spellcheck="false" aria-label="例如：\frac{a}{b}" placeholder="例如：\frac{a}{b}"></textarea>
           <div class="eq-snippets">
             <button v-for="sn in EQ_SNIPPETS" :key="sn.label" type="button" @click="eqForm = eqForm ? eqForm + ' ' + sn.code : sn.code">{{ sn.label }}</button>
           </div>

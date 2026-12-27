@@ -4,7 +4,7 @@
      · 居中的 ＋ 采集按钮已拿掉：采集收进「我的」枢纽页（发 zhiyu:capture 事件）
      仅登录后渲染（未登录是官网态，不显示应用导航）。 -->
 <template>
-  <nav class="m-tabbar">
+  <nav class="m-tabbar" aria-label="底部导航">
     <router-link to="/zhiyu/learn" class="mt-item" :class="{ on: isOn('/zhiyu/learn') }">
       <AppIcon name="doc" />
       <span>首页</span>

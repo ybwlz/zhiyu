@@ -23,12 +23,12 @@
 
         <label class="st-field">
           <span>您的邮箱 <em>*</em></span>
-          <input v-model.trim="form.email" class="st-input" type="email" required placeholder="方便我们回复您" />
+          <input v-model.trim="form.email" class="st-input" type="email" required aria-label="方便我们回复您" placeholder="方便我们回复您" />
         </label>
 
         <label class="st-field">
           <span>问题或建议描述 <em>*</em></span>
-          <textarea v-model.trim="form.message" class="st-input" rows="6" required placeholder="请尽量描述清楚使用场景、版本与复现步骤"></textarea>
+          <textarea v-model.trim="form.message" class="st-input" rows="6" required aria-label="请尽量描述清楚使用场景、版本与复现步骤" placeholder="请尽量描述清楚使用场景、版本与复现步骤"></textarea>
         </label>
 
         <div class="form-foot">

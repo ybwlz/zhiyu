@@ -1,6 +1,6 @@
 <!-- 全局导航栏：品牌在左、导航链接居中、右侧管理后台(同款样式) + 主题下拉；无边框无阴影 -->
 <template>
-  <nav ref="navBarRoot" class="kb-navbar" :class="{ 'nav-hidden': navHidden }">
+  <nav ref="navBarRoot" class="kb-navbar" aria-label="主导航" :class="{ 'nav-hidden': navHidden }">
     <div class="nav-inner">
       <button v-if="isAppShell()" type="button" class="nav-brand" @click="siteDialog = true">
         <span class="brand-mark">
@@ -59,7 +59,7 @@
 
       <div class="nav-right" :class="{ 'logged-out': !auth.isLogin }">
         <!-- 移动端汉堡菜单 -->
-        <button class="nav-burger" data-tip="菜单" data-tip-align="right" @click="menuOpen = !menuOpen">☰</button>
+        <button class="nav-burger" data-tip="菜单" aria-label="菜单" data-tip-align="right" @click="menuOpen = !menuOpen">☰</button>
         <!-- 主题下拉：只在官网层保留（官网没有设置页，顶栏是唯一的主题入口）；
              应用层删掉——主题改在设置页里统一切换（2026-11-30 用户要求） -->
         <ThemeDropdown v-if="isSiteLayer || !auth.isLogin" />
@@ -69,12 +69,12 @@
             <svg class="msg-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.6 1.3 4.9 3.4 6.5-.1 1.2-.5 2.3-1.2 3.2-.2.3 0 .6.3.6 1.9 0 3.6-.7 4.8-1.5 1 .2 1.8.3 2.7.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg>
           </router-link>
           <div ref="bellWrap" class="bell-wrap">
-            <button class="bell-btn" :class="{ has: unread > 0 }" data-tip="消息通知" data-tip-align="right" @click="toggleBell">
+            <button class="bell-btn" :class="{ has: unread > 0 }" aria-label="消息通知" :aria-expanded="bellOpen" data-tip="消息通知" data-tip-align="right" @click="toggleBell">
               <svg class="bell-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
               <span v-if="unread > 0" class="bell-dot">{{ unread > 99 ? '99+' : unread }}</span>
             </button>
             <Transition name="bell-panel">
-              <div v-if="bellOpen" class="bell-panel">
+              <div v-if="bellOpen" class="bell-panel" role="dialog" aria-label="消息通知" v-trap.menu="() => bellOpen = false">
                 <div class="bell-head">
                   <span class="bell-title">消息通知</span>
                   <button v-if="unread > 0" class="bell-readall" @click="readAll">全部已读</button>
@@ -83,15 +83,15 @@
                 <div v-else-if="notifications.length === 0" class="bell-empty">暂无消息</div>
                 <div
                   v-for="n in notifications" :key="n.id"
-                  class="bell-item"
+                  class="bell-item" tabindex="0" role="button"
                   :class="{ unread: !n.is_read }"
-                  @click="openNoti(n)"
+                  @click="openNoti(n)" @keydown.enter.prevent.self="openNoti(n)" @keydown.space.prevent.self="openNoti(n)"
                   @contextmenu.prevent="delNoti(n)"
                 >
                   <span class="bell-icon"><AppIcon :name="notiIcon(n.type)" /></span>
                   <span class="bell-text">{{ notiText(n) }}</span>
                   <span class="bell-time">{{ notiTime(n.created_at) }}</span>
-                  <button class="bell-del" data-tip="删除" @click.stop="delNoti(n)">✕</button>
+                  <button class="bell-del" data-tip="删除" aria-label="删除" @click.stop="delNoti(n)">✕</button>
                   <div v-if="n.type === 'digest' && expandedDigest === n.id" class="bell-digest">{{ n.extra }}</div>
                   <div v-if="(n.type === 'admin_notice' || n.type === 'admin_coins' || n.type === 'redeem') && expandedDigest === n.id" class="bell-digest">{{ notiDetail(n) }}</div>
                 </div>
@@ -108,12 +108,12 @@
              官网的轻量账号菜单，不是应用内的设置页（2026-12-01 用户定） -->
         <template v-else-if="isSiteLayer && auth.isLogin">
           <div ref="siteMeWrap" class="site-me-wrap">
-            <button type="button" class="me-link site-me-btn" @click="toggleSiteMe" :aria-expanded="siteMeOpen" data-tip="我的账号">
+            <button type="button" class="me-link site-me-btn" @click="toggleSiteMe" :aria-expanded="siteMeOpen" data-tip="我的账号" aria-label="我的账号">
               <img v-if="auth.user.avatar" class="me-avatar" :src="auth.user.avatar" alt="avatar" />
               <span v-else class="me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
             </button>
             <Transition name="bell-panel">
-              <div v-if="siteMeOpen" class="site-me-panel">
+              <div v-if="siteMeOpen" class="site-me-panel" role="menu" aria-label="我的账号" v-trap.menu="() => siteMeOpen = false">
                 <div class="site-me-head">
                   <img v-if="auth.user.avatar" class="site-me-avatar" :src="auth.user.avatar" alt="" />
                   <span v-else class="site-me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
@@ -133,7 +133,7 @@
     </div>
     <!-- 移动端菜单面板：官网层永远是官网项；应用层才是功能项 -->
     <Transition name="bell-panel">
-      <div v-if="menuOpen" class="nav-mobile-menu">
+      <div v-if="menuOpen" class="nav-mobile-menu" v-trap.menu="() => menuOpen = false">
         <template v-if="isSiteLayer || !auth.isLogin">
           <router-link v-for="link in links" :key="link.label" class="mm-link" :to="link.to" :class="{ active: isNavActive(link) }" @click="menuOpen = false">{{ link.label }}</router-link>
           <router-link v-if="!auth.isLogin && route.path !== '/login'" class="mm-link" to="/login" @click="menuOpen = false">登录</router-link>
@@ -153,7 +153,7 @@
 
     <!-- 客户端点 Logo：弹窗进入官网（不在壳内打开营销页） -->
     <div v-if="siteDialog" class="site-dialog-mask" @click.self="siteDialog = false">
-      <div class="site-dialog">
+      <div class="site-dialog" role="dialog" aria-modal="true" aria-label="打开知屿官网" v-trap="() => siteDialog = false">
         <h3>打开知屿官网？</h3>
         <p>将在系统浏览器中打开 www.zhiyur.cn</p>
         <div class="site-dialog-actions">
@@ -623,7 +623,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   opacity: 0;
   transition: opacity .15s, background .15s, color .15s;
 }
-.bell-item:hover .bell-del { opacity: 1; }
+.bell-item:hover .bell-del, .bell-item:focus-within .bell-del { opacity: 1; }
 .bell-del:hover { background: color-mix(in srgb, var(--danger, #e5484d) 12%, transparent); color: var(--danger, #e5484d); }
 .bell-panel-enter-active, .bell-panel-leave-active { transition: opacity .18s ease, transform .18s ease; }
 .bell-panel-enter-from, .bell-panel-leave-to { opacity: 0; transform: translateY(-6px); }

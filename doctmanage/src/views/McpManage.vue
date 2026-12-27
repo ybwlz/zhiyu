@@ -8,7 +8,7 @@
 <button class="btn primary" @click="copy(SKILL_URL)">复制链接</button></div>
 <h2 class="sec">第二步：输入配对码确认</h2>
 <p class="hint">对方 AI 会给你一个 8 位配对码（也可能让你扫二维码，扫完会直接跳到这里）。输进来核对是谁在连，再确认。</p>
-<div class="form"><input v-model="pairCode" placeholder="8 位配对码，如 ABCD-2345" maxlength="9" @keyup.enter="lookupPair"/>
+<div class="form"><input v-model="pairCode" aria-label="8 位配对码，如 ABCD-2345" placeholder="8 位配对码，如 ABCD-2345" maxlength="9" @keyup.enter="lookupPair"/>
 <button class="btn primary" :disabled="pairLooking||!normalizePairCode(pairCode)" @click="lookupPair">{{pairLooking?'核对中…':'核对配对码'}}</button></div>
 <div v-if="pairError" class="hint">{{pairError}}</div>
 <div v-if="pairing" class="row"><div class="row-main">
@@ -34,7 +34,7 @@
 <button class="btn" :disabled="decidingId===c.id" @click="decide(c,false)">拒绝，不删</button>
 </div>
 <h2 class="sec">手动新建接入（不用配对时）</h2>
-<div class="form"><input v-model="name" placeholder="给这个接入起个名，如 我的电脑" maxlength="64"/>
+<div class="form"><input v-model="name" aria-label="给这个接入起个名，如 我的电脑" placeholder="给这个接入起个名，如 我的电脑" maxlength="64"/>
 <select v-model="days"><option :value="null">永不过期</option><option :value="30">30 天</option><option :value="90">90 天</option><option :value="365">365 天</option></select>
 <button class="btn primary" :disabled="creating||foldersLoading||!!foldersError" @click="create">{{creating?'新建中…':'新建'}}</button></div>
 <div class="scope-box">

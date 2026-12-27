@@ -248,7 +248,7 @@ onMounted(load)
     <button class="pin-back" type="button" @click="pickGoods = null">← 回商城</button>
     <h1 class="page-title"><AppIcon name="pin" /> 选一篇笔记置顶</h1>
     <p class="pin-tip">置顶 24 小时，在广场顶部展示一天 · 消耗 {{ pickGoods.cost }} 知屿币 · 你现在有 {{ balance }} · 仅公开笔记可置顶</p>
-    <input v-model="pinQuery" class="pin-search" type="search" placeholder="搜我的公开笔记" />
+    <input v-model="pinQuery" class="pin-search" type="search" aria-label="搜我的公开笔记" placeholder="搜我的公开笔记" />
     <div v-if="pinError" class="pin-error">{{ pinError }}</div>
     <div v-if="loadingNotes" class="center">加载中…</div>
     <EmptyState v-else-if="pinNotesError" icon="doc" title="笔记没加载出来" :text="pinNotesError" cta-text="重试" @cta="onGoods(pickGoods)" />
@@ -392,7 +392,7 @@ onMounted(load)
       <h3 class="section-title"><AppIcon name="ticket" /> 兑换码</h3>
       <p class="redeem-tip">输入兑换码领取知屿币（兑换码由管理员发放）</p>
       <div class="redeem-row">
-        <input v-model="redeemCode" class="redeem-input" placeholder="请输入兑换码" @keyup.enter="redeem" />
+        <input v-model="redeemCode" class="redeem-input" aria-label="请输入兑换码" placeholder="请输入兑换码" @keyup.enter="redeem" />
         <button class="exchange-btn redeem-btn" :disabled="redeemBusy" @click="redeem">{{ redeemBusy ? '兑换中…' : '兑换' }}</button>
       </div>
     </div>
@@ -416,7 +416,7 @@ onMounted(load)
 
     <!-- 购买确认：一句话确认 -->
     <div v-if="confirmGoods" class="modal-mask" @click.self="!busy && (confirmGoods = null)">
-      <div class="modal">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="确认购买" v-trap="() => { if (!busy) confirmGoods = null }">
         <h3>确认购买</h3>
         <p class="modal-tip">用 {{ confirmGoods.cost }} 知屿币买「{{ confirmGoods.name }}」？{{ confirmGoods.desc }}。你现在有 {{ balance }}，买完剩 {{ balance - confirmGoods.cost }}。</p>
         <p v-if="buyError" class="pin-error">{{ buyError }}</p>
@@ -429,7 +429,7 @@ onMounted(load)
 
     <!-- 解锁伙伴：一句话确认 -->
     <div v-if="unlockPet" class="modal-mask" @click.self="!busy && (unlockPet = null)">
-      <div class="modal">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="解锁伙伴" v-trap="() => { if (!busy) unlockPet = null }">
         <h3>解锁{{ unlockPet.default_name }}？</h3>
         <p class="modal-tip">花 {{ unlockPet.unlock_coins }} 知屿币解锁，你现在有 {{ balance }}。解锁后去宠物页换它陪你。</p>
         <div class="modal-actions">

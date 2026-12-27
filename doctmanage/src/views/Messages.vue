@@ -6,20 +6,20 @@
           <span class="head-left">
             <!-- 批次 12 任务 7：桌面端回应用的返回按钮（消息页全屏后应用壳没了） -->
             <button class="head-back" type="button" data-tip="返回每日简报" aria-label="返回" @click="backToApp">←</button>
-            <span class="head-title"><AppIcon name="chat" /> 消息</span>
+            <h1 class="head-title"><AppIcon name="chat" /> 消息</h1>
           </span>
           <span class="head-acts">
-            <button class="head-btn msg-menu-btn" type="button" aria-label="消息菜单" @click="menuOpen = !menuOpen">菜单</button>
+            <button class="head-btn msg-menu-btn" type="button" aria-label="消息菜单" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">菜单</button>
           </span>
         </div>
-        <div v-if="menuOpen" class="msg-menu">
+        <div v-if="menuOpen" class="msg-menu" role="menu" v-trap.menu="() => menuOpen = false">
           <button type="button" @click="menuOpen = false; openGroupCreate()"><AppIcon name="users" /> 新建群聊</button>
           <button type="button" @click="menuOpen = false; $router.push('/zhiyu/settings/privacy')"><AppIcon name="settings" /> 消息与隐私设置</button>
         </div>
         <div class="msg-search">
           <AppIcon name="search" />
-          <input v-model="q" type="search" placeholder="搜索会话、群聊或最近消息" />
-          <button v-if="q" class="msg-search-clear" type="button" data-tip="清空搜索" @click="q = ''"><AppIcon name="x" /></button>
+          <input v-model="q" type="search" aria-label="搜索会话" placeholder="搜索会话、群聊或最近消息" />
+          <button v-if="q" class="msg-search-clear" type="button" data-tip="清空搜索" aria-label="清空搜索" @click="q = ''"><AppIcon name="x" /></button>
         </div>
       </div>
 
@@ -32,7 +32,7 @@
         <button type="button" @click="loadAll">重试</button></div>
 
       <!-- AI 助手（官方账号，默认置顶会话） -->
-      <div v-if="aiInfo && showAi" class="msg-item ai" :class="{ on: !activeGroup && active === (aiInfo.public_id || aiInfo.id) }" @click="openConv(aiInfo.public_id || aiInfo.id)">
+      <div v-if="aiInfo && showAi" class="msg-item ai" tabindex="0" role="button" :aria-current="!activeGroup && active === (aiInfo.public_id || aiInfo.id) ? 'true' : undefined" :class="{ on: !activeGroup && active === (aiInfo.public_id || aiInfo.id) }" @click="openConv(aiInfo.public_id || aiInfo.id)" @keydown.enter.prevent="openConv(aiInfo.public_id || aiInfo.id)" @keydown.space.prevent="openConv(aiInfo.public_id || aiInfo.id)">
         <div class="m-avatar ai-avatar"><AiAvatar /></div>
         <div class="m-info">
           <div class="m-top"><span class="m-name">{{ aiInfo.nickname || 'AI 助手' }}</span><span class="m-type">官方账号</span></div>
@@ -41,7 +41,7 @@
       </div>
 
       <!-- 系统通知（置顶会话，批次 12 任务 17：管理后台发的通知，用户侧入口） -->
-      <div v-if="showNotices" class="msg-item sys" :class="{ on: activeNotices }" @click="openNotices">
+      <div v-if="showNotices" class="msg-item sys" tabindex="0" role="button" :class="{ on: activeNotices }" @click="openNotices" @keydown.enter.prevent="openNotices" @keydown.space.prevent="openNotices">
         <div class="m-avatar sys-avatar"><AppIcon name="megaphone" />
           <span v-if="noticesUnread" class="m-badge">{{ noticesUnread > 99 ? '99+' : noticesUnread }}</span>
         </div>
@@ -54,7 +54,7 @@
       <!-- 群聊 -->
       <template v-if="filteredGroups.length">
         <div class="list-divider">群聊 · {{ filteredGroups.length }}</div>
-        <div v-for="g in filteredGroups" :key="g.id" class="msg-item" :class="{ on: activeGroup === g.id }" @click="openGroup(g.id)">
+        <div v-for="g in filteredGroups" :key="g.id" class="msg-item" tabindex="0" role="button" :class="{ on: activeGroup === g.id }" @click="openGroup(g.id)" @keydown.enter.prevent="openGroup(g.id)" @keydown.space.prevent="openGroup(g.id)">
           <div class="m-avatar group-avatar"><AppIcon name="users" />
             <span v-if="g.unread_count" class="m-badge">{{ g.unread_count > 99 ? '99+' : g.unread_count }}</span>
           </div>
@@ -68,7 +68,7 @@
       <!-- 私聊 -->
       <template v-if="filteredConvs.length">
         <div class="list-divider">私聊 · {{ filteredConvs.length }}</div>
-        <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id) }" @click="openConv(c.peer.public_id || c.peer.id)">
+        <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" tabindex="0" role="button" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id) }" @click="openConv(c.peer.public_id || c.peer.id)" @keydown.enter.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown.space.prevent="openConv(c.peer.public_id || c.peer.id)">
           <div class="m-avatar">
             <img loading="lazy" decoding="async" v-if="c.peer.avatar" :src="thumbUrl(c.peer.avatar, 96)" alt="" />
             <span v-else>{{ (c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
@@ -104,7 +104,7 @@
       <!-- 系统通知 -->
       <template v-if="activeNotices">
         <div class="chat-head notice-head">
-          <button class="chat-back" data-tip="返回列表" @click="backToList">←</button>
+          <button class="chat-back" data-tip="返回列表" aria-label="返回列表" @click="backToList">←</button>
           <div class="ch-user">
             <span class="ch-avatar sys-avatar"><AppIcon name="megaphone" /></span>
             <div class="ch-txt">
@@ -128,7 +128,7 @@
       <!-- 群聊会话 -->
       <template v-else-if="activeGroup">
         <div class="chat-head">
-          <button class="chat-back" data-tip="返回列表" @click="backToList">←</button>
+          <button class="chat-back" data-tip="返回列表" aria-label="返回列表" @click="backToList">←</button>
           <div class="ch-user">
             <span class="ch-avatar group-avatar"><AppIcon name="users" /></span>
             <div class="ch-txt">
@@ -136,7 +136,7 @@
               <div class="ch-id">{{ gMembers.length }} 位成员</div>
             </div>
           </div>
-          <button class="ch-manage" data-tip="群管理" @click="openGroupSettings"><AppIcon name="settings" /></button>
+          <button class="ch-manage" data-tip="群管理" aria-label="群管理" @click="openGroupSettings"><AppIcon name="settings" /></button>
         </div>
         <div v-if="gAnnouncement" class="g-ann-bar"><AppIcon name="megaphone" /><span>群公告：{{ gAnnouncement }}</span></div>
         <div class="chat-body" ref="gBody" @scroll="onChatScroll('group', $event)">
@@ -170,16 +170,16 @@
         <div v-if="gTypingText" class="typing-ind">{{ gTypingText }}</div>
         <div class="chat-input-area">
           <div class="chat-tools">
-            <button class="tool-btn" type="button" data-tip="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
-            <button class="tool-btn" type="button" data-tip="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
-            <button class="tool-btn" type="button" data-tip="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+            <button class="tool-btn" type="button" data-tip="发送图片" aria-label="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
+            <button class="tool-btn" type="button" data-tip="发送文件" aria-label="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
+            <button class="tool-btn" type="button" data-tip="表情" aria-label="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
             <span v-if="uploading" class="tool-tip">上传中…</span>
           </div>
-          <div v-if="emojiOpen" class="emoji-panel">
+          <div v-if="emojiOpen" class="emoji-panel" role="dialog" aria-label="选择表情" v-trap.menu="() => emojiOpen = false">
             <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
           </div>
           <div class="chat-input-row">
-            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="发送到群聊…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
+            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="发送到群聊" placeholder="发送到群聊…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
             <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
           </div>
         </div>
@@ -196,7 +196,7 @@
         </div>
         <template v-else>
           <div class="chat-head">
-            <button class="chat-back" data-tip="返回列表" @click="backToList">←</button>
+            <button class="chat-back" data-tip="返回列表" aria-label="返回列表" @click="backToList">←</button>
             <div class="ch-user" @click="goUser(peer.public_id || peer.id)">
               <span class="ch-avatar" :class="{ 'ai-avatar': peer.username === 'ai' }">
                 <img loading="lazy" decoding="async" v-if="peer.avatar" :src="thumbUrl(peer.avatar, 96)" alt="" />
@@ -210,8 +210,8 @@
               </div>
             </div>
             <!-- 批次 12 任务 13：AI 会话导出为 Markdown（仅 AI 助手会话显示） -->
-            <button v-if="peer.username === 'ai' && msgs.length" class="ch-export" data-tip="导出对话为 Markdown" @click="exportAiChat"><AppIcon name="download" />导出</button>
-            <button class="ch-clear" data-tip="清空聊天记录" @click="clearOpen = true"><AppIcon name="trash" /></button>
+            <button v-if="peer.username === 'ai' && msgs.length" class="ch-export" data-tip="导出对话为 Markdown" aria-label="导出对话为 Markdown" @click="exportAiChat"><AppIcon name="download" />导出</button>
+            <button class="ch-clear" data-tip="清空聊天记录" aria-label="清空聊天记录" @click="clearOpen = true"><AppIcon name="trash" /></button>
           </div>
           <div class="chat-body" ref="chatBody" @scroll="onChatScroll('direct', $event)">
             <div v-if="msgs.length" class="earlier-bar">
@@ -245,9 +245,9 @@
           <div v-if="peerTyping" class="typing-ind">对方正在输入…</div>
           <div class="chat-input-area">
             <div class="chat-tools">
-              <button class="tool-btn" type="button" data-tip="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
-              <button class="tool-btn" type="button" data-tip="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
-              <button class="tool-btn" type="button" data-tip="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+              <button class="tool-btn" type="button" data-tip="发送图片" aria-label="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
+              <button class="tool-btn" type="button" data-tip="发送文件" aria-label="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
+              <button class="tool-btn" type="button" data-tip="表情" aria-label="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
               <span v-if="uploading" class="tool-tip">上传中…</span>
             </div>
             <!-- AI 会话待发送图片预览（批次12-任务5）：仅 AI 助手会话显示，缩略图可逐张移除 -->
@@ -258,11 +258,11 @@
               </span>
               <span class="ai-pending-hint">{{ aiPendingImages.length }}/3 张 · 随文字一起发给 AI 识别</span>
             </div>
-            <div v-if="emojiOpen" class="emoji-panel">
+            <div v-if="emojiOpen" class="emoji-panel" role="dialog" aria-label="选择表情" v-trap.menu="() => emojiOpen = false">
               <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
             </div>
             <div class="chat-input-row">
-              <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" placeholder="输入消息…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
+              <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="输入消息" placeholder="输入消息…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
               <button class="send-btn" :disabled="sendBtnDisabled" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
             </div>
           </div>
@@ -285,9 +285,9 @@
 
         <template v-if="groupPage === 'create'">
           <div class="g-label">群名称</div>
-          <input v-model="groupName" class="g-input" maxlength="30" placeholder="群名称（必填，最多 30 字）" />
+          <input v-model="groupName" class="g-input" maxlength="30" aria-label="群名称（必填，最多 30 字）" placeholder="群名称（必填，最多 30 字）" />
           <div class="g-label">选择好友（已选 {{ groupPick.length }} 人）</div>
-          <input v-model="groupPickQuery" class="g-input g-search" type="search" placeholder="搜索好友" />
+          <input v-model="groupPickQuery" class="g-input g-search" type="search" aria-label="搜索好友" placeholder="搜索好友" />
           <div class="g-pick g-pick-page">
             <div v-if="groupFriendsLoading" class="center empty">正在加载好友…</div>
             <div v-else-if="groupFriendsError" class="center empty">好友没加载出来，不是没有好友<br /><button class="empty-go" type="button" @click="loadGroupFriends">重新加载</button></div>
@@ -308,11 +308,11 @@
         <template v-else>
           <div class="g-label">群名称</div>
           <div class="g-rename-row">
-            <input v-model="gNewName" class="g-input" maxlength="30" placeholder="群名称" :disabled="!isGroupOwner" />
+            <input v-model="gNewName" class="g-input" maxlength="30" aria-label="群名称" placeholder="群名称" :disabled="!isGroupOwner" />
             <button class="g-create" :disabled="!isGroupOwner || !!gActBusy || !gNewName.trim() || gNewName.trim() === gName" @click="saveGroupName">{{ gActBusy === 'name' ? '保存中…' : '保存' }}</button>
           </div>
           <div class="g-label">群公告</div>
-          <textarea v-model="gAnnDraft" class="g-input g-ann-input" maxlength="500" rows="3" placeholder="还没有群公告" :disabled="!isGroupOwner"></textarea>
+          <textarea v-model="gAnnDraft" class="g-input g-ann-input" maxlength="500" rows="3" aria-label="还没有群公告" placeholder="还没有群公告" :disabled="!isGroupOwner"></textarea>
           <div v-if="isGroupOwner" class="g-foot g-foot-left">
             <button class="g-create" :disabled="!!gActBusy || gAnnDraft.trim() === gAnnouncement" @click="saveAnnouncement">{{ gActBusy === 'ann' ? '保存中…' : '保存公告' }}</button>
           </div>
@@ -324,12 +324,12 @@
               <span class="g-avatar"><img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 96)" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
               <span class="g-uname">{{ m.nickname || m.username }}<span v-if="m.id === groupOwnerId" class="g-owner-tag">群主</span><span class="g-uid">@{{ m.username }}</span></span>
               <span class="g-online" :class="{ on: m.online }">{{ m.online ? '在线' : '离线' }}</span>
-              <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" data-tip="移出" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
+              <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" data-tip="移出" aria-label="移出" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
             </div>
           </div>
           <template v-if="isGroupOwner">
             <div class="g-label">添加成员（只能拉好友）</div>
-            <input v-model="groupPickQuery" class="g-input g-search" type="search" placeholder="搜索好友" />
+            <input v-model="groupPickQuery" class="g-input g-search" type="search" aria-label="搜索好友" placeholder="搜索好友" />
             <div class="g-pick g-pick-page">
               <div v-if="groupFriendsLoading" class="center empty">正在加载好友…</div>
               <div v-else-if="groupFriendsError" class="center empty">好友没加载出来，不是没有好友<br /><button class="empty-go" type="button" @click="loadGroupFriends">重新加载</button></div>
@@ -360,11 +360,11 @@
       @close="officePreview = null" />
     <!-- 文件预览（复用附件口径 attachmentInfo；签名链接原样用，不拼改） -->
     <div v-if="filePreview" class="fp-mask" @click.self="filePreview = null">
-      <div class="fp-dialog" role="dialog" aria-label="文件预览">
+      <div class="fp-dialog" role="dialog" aria-modal="true" aria-label="文件预览" v-trap="() => filePreview = null">
         <header class="fp-head">
           <span class="fp-name">{{ filePreview.name }}</span>
           <a class="fp-dl" :href="filePreview.url" target="_blank" download><AppIcon name="download" />下载</a>
-          <button type="button" class="fp-x" title="关闭" @click="filePreview = null"><AppIcon name="x" /></button>
+          <button type="button" class="fp-x" title="关闭" aria-label="关闭预览" @click="filePreview = null"><AppIcon name="x" /></button>
         </header>
         <div class="fp-body">
           <img loading="lazy" decoding="async" v-if="filePreview.kind === 'image'" class="fp-img" :src="filePreview.url" alt="图片预览" />
@@ -383,7 +383,7 @@
 
     <!-- 清空聊天记录弹窗 -->
     <div v-if="clearOpen" class="g-modal" @click.self="clearOpen = false">
-      <div class="g-dialog g-clear-dialog">
+      <div class="g-dialog g-clear-dialog" role="alertdialog" aria-modal="true" aria-label="清空聊天记录" v-trap="() => clearOpen = false">
         <h3><AppIcon name="trash" /> 清空聊天记录</h3>
         <p class="g-clear-tip">确定清空与「{{ (peer && (peer.nickname || peer.username)) || '对方' }}」的聊天记录吗？此操作不可恢复。</p>
         <div class="g-foot">
@@ -1436,7 +1436,7 @@ export default {
   display: inline-flex; align-items: center; flex-shrink: 0; transition: background .18s, color .18s;
 }
 .head-back:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 35%, transparent); }
-.head-title { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
+.head-title { margin: 0; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
 /* 列表顶部搜索（微信式：会话搜索归列表，不归对话区） */
 .msg-search {
   display: flex; align-items: center; gap: var(--sp-2);

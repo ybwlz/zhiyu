@@ -14,7 +14,7 @@
     </div>
 
     <form v-if="showForm" class="form-col" @submit.prevent="create">
-      <label>计划名<input v-model="form.title" maxlength="100" placeholder="如 两周刷完高数上" /></label>
+      <label>计划名<input v-model="form.title" maxlength="100" aria-label="如 两周刷完高数上" placeholder="如 两周刷完高数上" /></label>
       <label>目标类型
         <select v-model="form.target_type">
           <option value="minutes">专注分钟数</option>

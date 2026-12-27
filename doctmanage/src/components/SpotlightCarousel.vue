@@ -16,7 +16,10 @@
             class="spot-card"
             :class="{ active: i === activeIndex, hidden: hiddenCards.has(i) }"
             :style="cardStyle(i)"
-            @click="onCard(i)"
+            :tabindex="hiddenCards.has(i) ? -1 : 0" role="button"
+            :aria-hidden="hiddenCards.has(i) || undefined"
+            :aria-label="'打开《' + doc.title + '》'"
+            @click="onCard(i)" @keydown.enter.prevent="onCard(i)" @keydown.space.prevent="onCard(i)"
           >
             <div class="spot-card-inner">
               <span class="spot-type">{{ doc.type }}</span>
@@ -32,13 +35,14 @@
       </div>
 
       <div class="spot-dots">
-        <span
+        <button
           v-for="(d, i) in items"
-          :key="i"
+          :key="i" type="button"
           class="spot-dot"
           :class="{ on: i === activeIndex }"
+          :aria-label="'第 ' + (i + 1) + ' 张'" :aria-current="i === activeIndex || undefined"
           @click="activeIndex = i; resetAuto()"
-        ></span>
+        ></button>
       </div>
     </div>
   </section>
@@ -283,7 +287,7 @@ const onCard = (i) => {
   gap: var(--sp-2);
   margin-top: 18px;
 }
-.spot-dot {
+.spot-dot { border: none; padding: 0; cursor: pointer;
   width: 8px;
   height: 8px;
   border-radius: 999px;

@@ -27,7 +27,7 @@
         </select>
       </div>
       <div v-if="pack && packDest === 'series'" class="si-row"><label>合集名</label>
-        <input v-model="packSeriesTitle" class="si-input" placeholder="留空则用压缩包/文件夹名" :disabled="busy" /></div>
+        <input v-model="packSeriesTitle" class="si-input" aria-label="留空则用压缩包/文件夹名" placeholder="留空则用压缩包/文件夹名" :disabled="busy" /></div>
       <p v-if="pack" class="si-result">已选{{ pack.kind === 'zip' ? '压缩包' : '文件夹' }}：{{ pack.label }}（{{ pack.count }} 个文件）</p>
       <ul v-if="packResults.length" class="si-files">
         <li v-for="r in packResults" :key="r.name">
@@ -45,8 +45,8 @@
         <button v-if="packSeriesId" class="si-btn" type="button" @click="$router.push('/zhiyu/series/' + packSeriesId)">去看这本合集</button>
         <button v-else-if="packDone" class="si-btn" type="button" @click="$router.push('/zhiyu/admin')">去书房看看</button>
       </div>
-      <div v-if="importItems.length === 1" class="si-row"><label>标题</label><input v-model="importTitle" class="si-input" placeholder="留空则用文件名" :disabled="busy" /></div>
-      <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
+      <div v-if="importItems.length === 1" class="si-row"><label>标题</label><input v-model="importTitle" class="si-input" aria-label="留空则用文件名" placeholder="留空则用文件名" :disabled="busy" /></div>
+      <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" aria-label="如：高等数学（可留空）" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
       <div class="si-row"><label>文件夹</label><select v-model="folderId" class="si-input" :disabled="busy"><option :value="null">未分类（书房根目录）</option><option v-for="f in flatFolders" :key="f.id" :value="f.id">{{ '　'.repeat(f.depth) + f.name }}</option></select></div>
       <ul v-if="importItems.length" class="si-files">
         <li v-for="it in importItems" :key="it.key">
@@ -70,7 +70,7 @@
     <template v-else-if="mode === 'upload'">
       <p class="si-tip">上传原文件：Markdown 会解析成笔记草稿、图片会嵌进草稿，其他文件作为附件各建一篇。图片不超过 2MB、附件不超过 5MB。可以一次选多个，逐个上传。</p>
       <div class="si-row"><label>文件</label><input type="file" multiple :disabled="busy" @change="pickUpload" /></div>
-      <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
+      <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" aria-label="如：高等数学（可留空）" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
       <div class="si-row"><label>公开</label><VisibilitySelect v-model="uploadVis" :options="visOptions" /></div>
       <div class="si-row">
         <label>下载</label>
@@ -98,9 +98,9 @@
     <!-- AI 构建 -->
     <template v-else>
       <p class="si-tip">输入主题，AI 基于你的知识库生成一份 Markdown 笔记草稿，预览确认后加入书房。</p>
-      <div class="si-row"><label>主题</label><input v-model="aiTopic" class="si-input" placeholder="如：二重积分的换序方法" :disabled="busy" @keyup.enter="aiGenerate" /></div>
-      <div class="si-row"><label>标题</label><input v-model="aiTitle" class="si-input" placeholder="留空则用主题" :disabled="busy" /></div>
-      <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
+      <div class="si-row"><label>主题</label><input v-model="aiTopic" class="si-input" aria-label="如：二重积分的换序方法" placeholder="如：二重积分的换序方法" :disabled="busy" @keyup.enter="aiGenerate" /></div>
+      <div class="si-row"><label>标题</label><input v-model="aiTitle" class="si-input" aria-label="留空则用主题" placeholder="留空则用主题" :disabled="busy" /></div>
+      <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" aria-label="如：高等数学（可留空）" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
       <div class="si-row"><label>公开</label><VisibilitySelect v-model="aiVis" :options="visOptions" /></div>
       <div v-if="aiGen" class="si-preview"><pre>{{ aiGen }}</pre></div>
       <p v-if="aiErr" class="si-err">{{ aiErr }}</p>

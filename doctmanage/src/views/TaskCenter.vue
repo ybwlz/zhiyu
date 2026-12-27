@@ -52,7 +52,7 @@
 <div v-else-if="docsLoading" class="hint">正在加载我的笔记…</div>
 <div v-else-if="!docs.length" class="hint">你还没有笔记，没什么可导出的。先去写第一篇，回来再导出。</div>
 <template v-else>
-<div class="form"><input v-model="docSearch" placeholder="搜笔记标题" style="max-width:220px"/>
+<div class="form"><input v-model="docSearch" aria-label="搜笔记标题" placeholder="搜笔记标题" style="max-width:220px"/>
 <select v-model="folderFilter" style="max-width:220px"><option value="all">全部文件夹（共 {{docs.length}} 篇）</option><option value="root">未分类</option><option v-for="f in flatFolders" :key="f.id" :value="String(f.id)">{{'　'.repeat(f.depth)+f.name}}</option></select>
 <select v-model="fmt"><option v-for="f in EXPORT_FORMATS" :key="f.value" :value="f.value">{{f.label}}</option></select>
 <select v-model="mode"><option v-for="m in EXPORT_MODES" :key="m.value" :value="m.value" :disabled="!exportModeAllowed(fmt,m.value)">{{m.label}}</option></select>
@@ -78,7 +78,7 @@
 <p class="hint">把自己的全部笔记（私密也含，回收站不在内）打包成 zip 下载，图片跟随。恢复整库目前还做不到一键恢复，需要时可用上面的导入把备份 zip 导回书房——不给你假按钮。</p>
 <div class="form"><button class="btn primary" @click="enqueueBackup">导出整库备份</button></div>
 <h2 class="sec">AI 任务查询</h2>
-<div class="form"><input v-model="taskId" placeholder="任务编号，如 t_12" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?'查询中…':'查询'}}</button>
+<div class="form"><input v-model="taskId" aria-label="任务编号，如 t_12" placeholder="任务编号，如 t_12" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?'查询中…':'查询'}}</button>
 <span v-if="taskState" class="tag">{{taskStatusLabel(taskState)}}</span></div>
 <h2 class="sec">导入导出队列</h2>
 <div v-if="!tasks.length" class="hint">导入导出后会记在这里（只记这台浏览器），导好的文件也能在这里再次下载</div>

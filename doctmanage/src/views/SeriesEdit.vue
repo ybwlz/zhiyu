@@ -31,10 +31,10 @@
           </div>
           <div class="se-fields">
             <label class="se-label">合集名字</label>
-            <input v-model="title" class="se-input" maxlength="120" placeholder="合集名字" />
+            <input v-model="title" class="se-input" maxlength="120" aria-label="合集名字" placeholder="合集名字" />
             <label class="se-label">简介</label>
             <textarea v-model="description" class="se-input area" maxlength="2000" rows="3"
-              placeholder="这个合集讲什么，按什么顺序读"></textarea>
+              aria-label="这个合集讲什么，按什么顺序读" placeholder="这个合集讲什么，按什么顺序读"></textarea>
           </div>
         </div>
       </section>
@@ -56,7 +56,7 @@
             <span class="se-no">{{ (isNew ? 0 : chapterCount) + i + 1 }}</span>
             <div class="se-row-main">
               <input v-model="e.title" class="se-row-title" :disabled="uploading || e.status === 'created' || e.status === 'existing'"
-                placeholder="章节名" />
+                aria-label="章节名" placeholder="章节名" />
               <span class="se-row-sub">{{ e.filename }}
                 <template v-if="e.status === 'created' || e.status === 'existing'"> · 已传好</template>
                 <template v-else-if="e.status === 'failed'" class="err"> · 没传好：{{ e.error }}</template>
@@ -89,7 +89,7 @@
       <section v-if="isNew ? mode === 'pick' : true" class="se-card">
         <h2 class="se-h2">{{ isNew ? '选文章' : '添加文章' }}</h2>
         <p class="se-hint">只能编自己已公开的文章<template v-if="privateCount">；你还有 {{ privateCount }} 篇未公开，先公开才能编进来</template>。</p>
-        <input v-model="pickQuery" class="se-input" placeholder="搜自己的文章" />
+        <input v-model="pickQuery" class="se-input" aria-label="搜自己的文章" placeholder="搜自己的文章" />
         <div v-if="pickLoading" class="se-tip">加载中…</div>
         <EmptyState v-else-if="pickError" icon="refresh" title="文章没加载出来" :text="pickError" cta-text="重新加载" @cta="loadMyDocs" />
         <EmptyState v-else-if="!pickable.length" icon="book" title="没有可编的公开文章"

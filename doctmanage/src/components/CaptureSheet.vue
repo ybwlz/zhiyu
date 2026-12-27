@@ -8,7 +8,7 @@
 <template>
   <Transition name="cs-fade">
     <div v-if="open" class="cs-mask" @click.self="close">
-      <div class="cs-sheet">
+      <div class="cs-sheet" role="dialog" aria-modal="true" aria-label="采集" v-trap="close">
         <div class="cs-head">
           <span>采集</span>
           <button class="cs-close" type="button" aria-label="关闭" @click="close">✕</button>
@@ -43,7 +43,7 @@
 
         <!-- 桌面网页版：链接 / 文字采集（手机 sheet 里不显示） -->
         <div class="cs-link-row">
-          <input v-model="linkText" class="cs-link-input" type="text" placeholder="粘贴链接或文字，存成笔记…" @keyup.enter="submitLink" />
+          <input v-model="linkText" class="cs-link-input" type="text" aria-label="粘贴链接或文字，存成笔记" placeholder="粘贴链接或文字，存成笔记…" @keyup.enter="submitLink" />
           <button class="cs-link-paste" type="button" @click="pasteFromClipboard">粘贴</button>
           <button class="cs-link-go" type="button" :disabled="!linkText.trim() || busy" @click="submitLink">存成笔记</button>
         </div>

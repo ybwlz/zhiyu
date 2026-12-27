@@ -18,12 +18,12 @@
               <div
                 v-for="s in sortedSessions"
                 :key="s.id"
-                class="ai-session-item"
+                class="ai-session-item" tabindex="0" role="button"
                 :class="{ active: s.id === currentSessionId }"
-                @click="switchSession(s.id)"
+                @click="switchSession(s.id)" @keydown.enter.prevent.self="switchSession(s.id)" @keydown.space.prevent.self="switchSession(s.id)"
               >
                 <span class="ai-session-main">
-                  <input v-if="renamingId === s.id" v-model="renameText" class="ai-rename-input" maxlength="40"
+                  <input v-if="renamingId === s.id" v-model="renameText" class="ai-rename-input" aria-label="会话名称" maxlength="40"
                     @click.stop @keyup.enter="renameSession(s)" @keyup.esc="renamingId = null" />
                   <span v-else class="ai-session-title">{{ s.title }}</span>
                   <span class="ai-session-time">{{ fmtTime(s.updatedAt) }}</span>
@@ -52,11 +52,11 @@
             </div>
           </div>
           <div class="ai-header-right">
-            <button class="ai-close" type="button" data-tip="换形象" @click="characterPickerOpen = !characterPickerOpen"><AppIcon name="smile" /></button>
-            <button class="ai-close" type="button" data-tip="会话历史" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
-            <button class="ai-close" type="button" data-tip="清空对话" @click="clearChat"><AppIcon name="trash" /></button>
+            <button class="ai-close" type="button" data-tip="换形象" aria-label="换形象" @click="characterPickerOpen = !characterPickerOpen"><AppIcon name="smile" /></button>
+            <button class="ai-close" type="button" data-tip="会话历史" aria-label="会话历史" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
+            <button class="ai-close" type="button" data-tip="清空对话" aria-label="清空对话" @click="clearChat"><AppIcon name="trash" /></button>
             <!-- 导出对话（批次12-任务13）：当前会话导出成 .md 文件下载 -->
-            <button class="ai-close" type="button" data-tip="导出对话" :disabled="!hasUserMessage" @click="exportChat"><AppIcon name="download" /></button>
+            <button class="ai-close" type="button" data-tip="导出对话" aria-label="导出对话" :disabled="!hasUserMessage" @click="exportChat"><AppIcon name="download" /></button>
             <!-- 整页模式：返回上一页（浮窗模式仍是关闭） -->
             <button v-if="fullPage" class="ai-close" type="button" aria-label="返回" @click="leavePage">✕</button>
             <button v-else class="ai-close" type="button" @click="open = false">✕</button>
@@ -161,7 +161,7 @@
         </div>
 
         <footer class="ai-footer">
-          <button class="ai-img-btn" type="button" data-tip="上传图片" :disabled="thinking" @click="pickImages"><AppIcon name="image" /></button>
+          <button class="ai-img-btn" type="button" data-tip="上传图片" aria-label="上传图片" :disabled="thinking" @click="pickImages"><AppIcon name="image" /></button>
           <input
             v-model="input"
             class="ai-input"

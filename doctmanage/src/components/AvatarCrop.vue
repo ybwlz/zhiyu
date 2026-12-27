@@ -1,15 +1,15 @@
 <template>
   <div v-if="visible" class="crop-mask" @click.self="close">
-    <div class="crop-panel">
+    <div class="crop-panel" role="dialog" aria-modal="true" aria-label="裁剪头像" v-trap="close">
       <h3>裁剪头像</h3>
       <p class="crop-tip">拖动图片调整位置 · 下方滑块缩放</p>
       <div ref="stage" class="crop-stage" @pointerdown="startDrag" @pointermove="onDrag" @pointerup="endDrag" @pointercancel="endDrag" @wheel.prevent="onWheel">
-        <img ref="imgEl" class="crop-img" :src="src" :style="imgStyle" draggable="false" @load="onImgLoad" />
+        <img ref="imgEl" class="crop-img" alt="头像预览" :src="src" :style="imgStyle" draggable="false" @load="onImgLoad" />
         <div class="crop-box"></div>
       </div>
       <div class="crop-ctrl">
         <span class="crop-lbl">缩放</span>
-        <input type="range" v-model.number="scale" :min="minScale" max="0.8" step="0.005" class="crop-range" />
+        <input type="range" aria-label="缩放头像" v-model.number="scale" :min="minScale" max="0.8" step="0.005" class="crop-range" />
         <span class="crop-val">{{ Math.round(scale * 100) }}%</span>
       </div>
       <div class="crop-actions">

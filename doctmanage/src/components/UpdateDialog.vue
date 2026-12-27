@@ -4,7 +4,7 @@
      操作是右对齐的文字按钮，不再是网页卡片式弹窗。 -->
 <template>
   <div class="upd-mask" @click.self="$emit('close')">
-    <div class="upd-card" role="dialog" aria-modal="true">
+    <div class="upd-card" role="dialog" aria-modal="true" aria-label="发现新版本" v-trap="() => $emit('close')">
       <button class="upd-x" @click="$emit('close')" aria-label="关闭">×</button>
       <h3 class="upd-title">发现新版本</h3>
       <div class="upd-body">

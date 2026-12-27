@@ -7,11 +7,11 @@
     <div v-if="open" class="bm-mask" @click="$emit('close')"></div>
   </Transition>
   <Transition name="bm-drawer">
-    <aside v-if="open" class="bm-panel">
+    <aside v-if="open" class="bm-panel" role="dialog" aria-label="书签" v-trap="() => $emit('close')">
       <div class="bm-head">
         <span class="bm-title">书签</span>
         <span class="bm-count">{{ items.length }} 条</span>
-        <button class="bm-x" type="button" @click="$emit('close')">✕</button>
+        <button class="bm-x" type="button" aria-label="关闭书签" @click="$emit('close')">✕</button>
       </div>
       <div class="bm-current">
         <AppIcon name="pin" class="bm-pin" />
@@ -19,7 +19,7 @@
         <button class="bm-toggle" type="button" @click="onToggle">{{ bookmarked ? '已书签' : '加入书签' }}</button>
       </div>
       <div class="bm-list">
-        <div v-for="it in items" :key="it.id" class="bm-item" @click="$emit('jump', it)">
+        <div v-for="it in items" :key="it.id" class="bm-item" tabindex="0" role="button" @click="$emit('jump', it)" @keydown.enter.prevent="$emit('jump', it)" @keydown.space.prevent="$emit('jump', it)">
           <div class="bm-item-main">
             <div class="bm-item-title">{{ it.title || it.heading || '未命名笔记' }}</div>
             <div class="bm-item-meta">
