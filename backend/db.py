@@ -758,6 +758,9 @@ def init_db():
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── docs 多用户化：user_id / 可见性 / 互动计数 ──
         for col, ddl in [
+            # type 在 CREATE TABLE 里有，但老表（先于 type 列建的）靠这里
+            # 补；漏了它 test_series 在老本地库上红（2026-12-28 核真）。
+            ("type", "VARCHAR(100) NOT NULL DEFAULT ''"),
             ("user_id", "BIGINT DEFAULT NULL"),
             ("visibility", "VARCHAR(16) NOT NULL DEFAULT 'private'"),
             ("likes_count", "INT NOT NULL DEFAULT 0"),
