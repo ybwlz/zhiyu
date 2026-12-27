@@ -29,11 +29,11 @@
 
     <div class="cl-timeline">
       <div
-        v-for="(v, idx) in displayVersions"
+        v-for="(v, idx) in visibleVersions"
         :key="v.version"
         :id="'v' + v.version"
         class="tl-item"
-        :class="{ on: activeVersion === v.version, last: idx === displayVersions.length - 1 }"
+        :class="{ on: activeVersion === v.version, last: idx === visibleVersions.length - 1 }"
       >
         <div class="tl-meta">
           <button type="button" class="tl-ver" @click="goVersion(v.version)">
@@ -69,6 +69,9 @@
           </article>
         </div>
       </div>
+    </div>
+    <div v-if="!showAllVersions && displayVersions.length > 6" class="cl-more">
+      <button type="button" class="st-btn" @click="showAllVersions = true">展开更早的 {{ displayVersions.length - 6 }} 个版本</button>
     </div>
     </div>
   </div>
@@ -816,7 +819,8 @@ const versions = [
 ]
 
 // 「最新」标记按 package.json 的当前版本动态算，不再手写 latest，避免日志与下载页改漏
-versions.forEach((v) => { v.latest = v.version === canonicalVersion })
+// canonicalVersion 是 ref：以前没取 .value，「最新」徽标永远不显示
+versions.forEach((v) => { v.latest = v.version === canonicalVersion.value })
 const canonicalInLog = computed(() => versions.some((v) => v.version === canonicalVersion.value))
 // 服务器版不在静态日志里时，顶部补一条精简条目（版本号+构建号+首句说明）
 const displayVersions = computed(() => {
@@ -831,10 +835,14 @@ const displayVersions = computed(() => {
       : {},
   }, ...versions]
 })
+// 40 个版本整页全展开是几十屏的墙：默认只看最近 6 版，旧版点开再看
+const showAllVersions = ref(false)
+const visibleVersions = computed(() => showAllVersions.value ? displayVersions.value : displayVersions.value.slice(0, 6))
 </script>
 
 <style scoped>
 .changelog-page { background: var(--st-bg); }
+.cl-more { text-align: center; padding: 18px 0 8px; }
 .changelog-page .st-wrap { max-width: 1020px; }
 
 /* ── 订阅 ── */

@@ -70,11 +70,11 @@ def admin_stats(user):
                 cur.execute("SELECT COUNT(*) c FROM resources WHERE deleted_at IS NULL AND visibility='private'")
                 doc_private = cur.fetchone()['c']
             else:
-                cur.execute("SELECT COUNT(*) c FROM docs")
+                cur.execute("SELECT COUNT(*) c FROM docs WHERE trashed_at IS NULL")
                 doc_total = cur.fetchone()['c']
-                cur.execute("SELECT COUNT(*) c FROM docs WHERE visibility='public'")
+                cur.execute("SELECT COUNT(*) c FROM docs WHERE trashed_at IS NULL AND visibility='public'")
                 doc_public = cur.fetchone()['c']
-                cur.execute("SELECT COUNT(*) c FROM docs WHERE visibility='private'")
+                cur.execute("SELECT COUNT(*) c FROM docs WHERE trashed_at IS NULL AND visibility='private'")
                 doc_private = cur.fetchone()['c']
             cur.execute("SELECT COUNT(*) c FROM ai_chat_logs")
             ai_total = cur.fetchone()['c']
@@ -106,38 +106,38 @@ def admin_stats(user):
             # 用户角色分布
             cur.execute("SELECT role, COUNT(*) c FROM users GROUP BY role")
             roles = {r['role']: r['c'] for r in cur.fetchall()}
-            cur.execute("SELECT COUNT(*) c FROM ai_chat_logs WHERE created_at >= %s", (datetime.now() - timedelta(days=6),))
+            cur.execute("SELECT COUNT(*) c FROM ai_chat_logs WHERE created_at >= %s", (datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6),))
             ai_7 = cur.fetchone()['c']
             cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM ai_chat_logs
                 WHERE created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
-                        (datetime.now() - timedelta(days=6),))
+                        (datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6),))
             ai_7_daily = [{'date': str(r['d']), 'count': r['c']} for r in cur.fetchall()]
             cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM note_comments
                 WHERE created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
-                        (datetime.now() - timedelta(days=6),))
+                        (datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6),))
             comments_7 = [{'date': str(r['d']), 'count': r['c']} for r in cur.fetchall()]
             cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM note_likes
                 WHERE created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
-                        (datetime.now() - timedelta(days=6),))
+                        (datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6),))
             likes_7 = [{'date': str(r['d']), 'count': r['c']} for r in cur.fetchall()]
             cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM note_favorites
                 WHERE created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
-                        (datetime.now() - timedelta(days=6),))
+                        (datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6),))
             favorites_7 = [{'date': str(r['d']), 'count': r['c']} for r in cur.fetchall()]
             # 近 7 天：每日新增用户 / 笔记 / AI 使用
             cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM users
                 WHERE created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
-                        (datetime.now() - timedelta(days=6),))
+                        (datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6),))
             users_7 = [{'date': str(r['d']), 'count': r['c']} for r in cur.fetchall()]
             # 近 7 天每日新增笔记（resources 切读：created_at 在 resources）
             if use_resources():
                 cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM resources
                     WHERE deleted_at IS NULL AND created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
-                            (datetime.now() - timedelta(days=6),))
+                            (datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6),))
             else:
                 cur.execute("""SELECT DATE(created_at) d, COUNT(*) c FROM docs
-                    WHERE created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
-                            (datetime.now() - timedelta(days=6),))
+                    WHERE trashed_at IS NULL AND created_at >= %s GROUP BY DATE(created_at) ORDER BY d""",
+                            (datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6),))
             docs_7 = [{'date': str(r['d']), 'count': r['c']} for r in cur.fetchall()]
         return jsonify({
             'users': user_total, 'docs': doc_total, 'docs_public': doc_public, 'docs_private': doc_private,
@@ -313,12 +313,48 @@ def admin_docs(user):
         conn.close()
 
 
+def _doc_audit_state(cur, did):
+    """审核/下架前核真：返回 (存在, audit_status)。resources 写模式以 resources 为准。"""
+    if use_resources_write():
+        cur.execute("SELECT audit_status FROM resources WHERE id=%s AND deleted_at IS NULL", (did,))
+    else:
+        cur.execute("SELECT audit_status FROM docs WHERE id=%s AND trashed_at IS NULL", (did,))
+    row = cur.fetchone()
+    return (bool(row), row['audit_status'] if row else None)
+
+
+@bp.route('/api/admin/docs/<int:did>/preview', methods=['GET'])
+@require_backend
+def admin_preview_doc(user, did):
+    """后台预览：有 notes/audit/comments 任一权限可看私密正文（审核不能盲审）；
+    普通 /docs/:id 只放行作者与站长，辅助管理员以前必 403 还被误报网络问题。"""
+    if not any(user_can(user, perm) for perm in ('notes', 'audit', 'comments')):
+        return jsonify({'error': '你没有预览笔记的权限'}), 403
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT d.id, d.title, d.content, d.visibility,
+                    d.audit_status, CAST(d.updated_at AS CHAR) updated_at,
+                    u.username, u.nickname
+                FROM docs d LEFT JOIN users u ON u.id=d.user_id
+                WHERE d.id=%s AND d.trashed_at IS NULL""", (did,))
+            row = cur.fetchone()
+        if not row:
+            return jsonify({'error': '这篇笔记不存在，可能已被删除'}), 404
+        return jsonify(dict(row))
+    finally:
+        conn.close()
+
+
 @bp.route('/api/admin/docs/<int:did>/unpublish', methods=['POST'])
 @require_perm('notes')
 def admin_unpublish_doc(user, did):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            exists, _ = _doc_audit_state(cur, did)
+            if not exists:
+                return jsonify({'error': '这篇笔记不存在，可能已被删除'}), 404
             if use_resources_write():
                 cur.execute("UPDATE resources SET visibility='private', updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (did,))
             else:
@@ -400,6 +436,11 @@ def admin_approve(user, did):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            exists, state = _doc_audit_state(cur, did)
+            if not exists:
+                return jsonify({'error': '这篇笔记不存在，可能已被删除'}), 404
+            if state != 'pending':
+                return jsonify({'error': '这篇笔记已经处理过了，刷新列表再看'}), 409
             if use_resources_write():
                 cur.execute("UPDATE resources SET audit_status='approved', audit_reason=NULL, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (did,))
             else:
@@ -421,6 +462,11 @@ def admin_reject(user, did):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            exists, state = _doc_audit_state(cur, did)
+            if not exists:
+                return jsonify({'error': '这篇笔记不存在，可能已被删除'}), 404
+            if state != 'pending':
+                return jsonify({'error': '这篇笔记已经处理过了，刷新列表再看'}), 409
             if use_resources_write():
                 cur.execute("UPDATE resources SET audit_status='blocked', audit_reason=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (reason, did))
                 # 下架（转私密）
@@ -694,7 +740,7 @@ def admin_codes(user):
         with conn.cursor() as cur:
             cur.execute(f"SELECT COUNT(*) c FROM redeem_codes rc LEFT JOIN users u ON u.id=rc.used_by {wsql}", args)
             total = cur.fetchone()['c']
-            cur.execute(f"""SELECT rc.id, rc.code, rc.amount, rc.used_by, rc.used_at, rc.expires_at,
+            cur.execute(f"""SELECT rc.id, rc.code, rc.amount, rc.used_by, CAST(rc.used_at AS CHAR) used_at, CAST(rc.expires_at AS CHAR) expires_at,
                     CAST(rc.created_at AS CHAR) created_at, u.username AS used_username
                 FROM redeem_codes rc LEFT JOIN users u ON u.id=rc.used_by {wsql}
                 ORDER BY rc.id DESC LIMIT %s OFFSET %s""", args + [size, (page - 1) * size])

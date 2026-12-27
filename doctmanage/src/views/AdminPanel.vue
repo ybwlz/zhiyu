@@ -20,7 +20,7 @@
         </div>
         <button class="ap-btn sm ghost" :disabled="loading" @click="reloadCurrent">{{ loading ? '加载中…' : '刷新' }}</button>
       </header>
-      <div v-if="loadError" class="ap-error" role="alert">
+      <div v-if="loadError && loadErrorMod === mod" class="ap-error" role="alert">
         <span>{{ loadError }}</span>
         <button class="ap-btn sm" @click="reloadCurrent">重新加载</button>
       </div>
@@ -67,7 +67,7 @@
           <div class="trend-card">
             <h3><AppIcon name="user-plus" /> 最新注册</h3>
             <div v-if="!canSee('users')" class="empty-tip">你没有用户管理权限，看不到最新注册。</div>
-            <div v-else-if="!loading && !loadError && !userList.length" class="empty-tip">暂无注册用户</div>
+            <div v-else-if="!loading && !loadErrorHere && !userList.length" class="empty-tip">暂无注册用户</div>
             <button type="button" v-for="u in userList.slice(0, 6)" :key="u.id" class="dash-row clickable" title="去用户管理里看他" @click="jumpToUser(u)">
               <span class="dr-name">{{ u.nickname || u.username }}</span>
               <span class="dr-role" :class="u.role">{{ roleLabel(u.role) }}</span>
@@ -77,7 +77,7 @@
           <div class="trend-card">
             <h3><AppIcon name="doc" /> 最新笔记</h3>
             <div v-if="!canSee('docs')" class="empty-tip">你没有笔记管理权限，看不到最新笔记。</div>
-            <div v-else-if="!loading && !loadError && !docList.length" class="empty-tip">暂无笔记</div>
+            <div v-else-if="!loading && !loadErrorHere && !docList.length" class="empty-tip">暂无笔记</div>
             <button type="button" v-for="d in docList.slice(0, 6)" :key="d.id" class="dash-row clickable" title="去笔记管理里看这篇" @click="jumpToDoc(d)">
               <span class="dr-name ellipsis" :title="d.title">{{ d.title }}</span>
               <span class="ap-meta">{{ d.nickname || d.username || '系统' }} · {{ fmtTime(d.updated_at) }}</span>
@@ -130,7 +130,7 @@
                 <button v-if="u.role !== 'admin'" class="ap-btn sm" :aria-label="'更多操作：' + (u.nickname || u.username)" @click.stop="toggleMore(u, $event)">更多</button>
               </td>
             </tr>
-            <tr v-if="!loading && !loadError && !userList.length"><td colspan="10" class="empty-tip">没有符合条件的用户，换个关键词试试。</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !userList.length"><td colspan="10" class="empty-tip">没有符合条件的用户，换个关键词试试。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="userTotal > 20">
@@ -181,7 +181,7 @@
                 <button class="ap-btn sm danger" :disabled="opsBusy.has('d' + d.id)" :aria-label="'删除《' + d.title + '》'" @click="delDoc(d)">删除</button>
               </td>
             </tr>
-            <tr v-if="!loading && !loadError && !docList.length"><td colspan="8" class="empty-tip">没有符合条件的笔记，换个筛选试试。</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !docList.length"><td colspan="8" class="empty-tip">没有符合条件的笔记，换个筛选试试。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="docTotal > 20">
@@ -204,7 +204,7 @@
           <button class="ap-btn sm danger" :disabled="batchBusy || !selAudits.count.value" @click="batchRejectAudits">批量拒绝</button>
           <button class="ap-btn sm ghost" v-if="selAudits.count.value" @click="selAudits.clear()">清除选择</button>
         </div>
-        <div v-if="!loading && !loadError && !auditList.length" class="empty-tip"><AppIcon name="check" /> {{ aQuery ? '没有符合条件的待审笔记，换个关键词试试。' : '暂无待审笔记' }}</div>
+        <div v-if="!loading && !loadErrorHere && !auditList.length" class="empty-tip"><AppIcon name="check" /> {{ aQuery ? '没有符合条件的待审笔记，换个关键词试试。' : '暂无待审笔记' }}</div>
         <div v-for="a in auditList" :key="a.id" class="audit-card">
           <div class="audit-head">
             <input type="checkbox" class="card-check" :checked="selAudits.has(a.id)" @change="selAudits.toggle(a.id, $event.target.checked)" :aria-label="'选择待审笔记 ' + (a.title || a.id)" />
@@ -235,7 +235,7 @@
           <div class="digest-head"><b><AppIcon name="calendar" /> {{ dg.digest_date }}</b><span class="ap-meta">{{ fmtTime(dg.created_at) }}</span></div>
           <p class="digest-body">{{ dg.summary }}</p>
         </div>
-        <div v-if="!loading && !loadError && !digestList.length" class="empty-tip">{{ dgQuery ? '没有符合条件的摘要，换个关键词试试。' : '暂无每日摘要' }}</div>
+        <div v-if="!loading && !loadErrorHere && !digestList.length" class="empty-tip">{{ dgQuery ? '没有符合条件的摘要，换个关键词试试。' : '暂无每日摘要' }}</div>
         <div class="page-bar" v-if="digestTotal > 20">
           <button class="ap-btn sm" :disabled="loading || dgPage <= 1" @click="loadDigests(dgPage - 1)">上一页</button>
           <span>{{ dgPage }} / {{ Math.ceil(digestTotal / 20) }} · 共 {{ digestTotal }} 条</span>
@@ -271,7 +271,7 @@
               <td data-label="时间">{{ fmtTime(c.created_at) }}</td>
               <td class="ops"><button class="ap-btn sm danger" :disabled="opsBusy.has('c' + c.id)" :aria-label="'删除' + (c.nickname || c.username || '用户') + '的评论'" @click="delComment(c)">删除</button></td>
             </tr>
-            <tr v-if="!loading && !loadError && !commentList.length"><td colspan="7" class="empty-tip">没有符合条件的评论。</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !commentList.length"><td colspan="7" class="empty-tip">没有符合条件的评论。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="commentTotal > 20">
@@ -317,7 +317,7 @@
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户</th><th>类型</th><th>数量</th><th>时间</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadError && !coinLogs.length"><td colspan="5" class="empty-tip">{{ coinQuery || coinReason ? '没有符合条件的流水，换个用户或类型试试。' : '还没有知屿币流水。' }}</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !coinLogs.length"><td colspan="5" class="empty-tip">{{ coinQuery || coinReason ? '没有符合条件的流水，换个用户或类型试试。' : '还没有知屿币流水。' }}</td></tr>
             <tr v-for="l in coinLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
               <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
@@ -365,7 +365,7 @@
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>兑换码</th><th>面值</th><th>状态</th><th>使用者</th><th>有效期</th><th>生成时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadError && !codeList.length"><td colspan="8" class="empty-tip">{{ codeQuery || codeStatusFilter ? '没有符合条件的兑换码，换个筛选试试。' : '还没有兑换码，在上方批量生成。' }}</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !codeList.length"><td colspan="8" class="empty-tip">{{ codeQuery || codeStatusFilter ? '没有符合条件的兑换码，换个筛选试试。' : '还没有兑换码，在上方批量生成。' }}</td></tr>
             <tr v-for="cd in codeList" :key="cd.id">
               <td data-label="ID">{{ cd.id }}</td>
               <td data-label="兑换码" class="mono">{{ cd.code }}</td>
@@ -419,7 +419,7 @@
               <td data-label="内容摘要" :class="noticeExpand === h.id ? 'notice-full' : 'ellipsis'" style="max-width:320px" tabindex="0" role="button" :aria-expanded="noticeExpand === h.id" :aria-label="(noticeExpand === h.id ? '收起通知全文：' : '展开通知全文：') + h.title" :title="noticeExpand === h.id ? '' : '点一下看全文'" @click="noticeExpand = noticeExpand === h.id ? null : h.id" @keydown.enter.prevent.self="noticeExpand = noticeExpand === h.id ? null : h.id" @keydown.space.prevent.self="noticeExpand = noticeExpand === h.id ? null : h.id">{{ h.content }}</td>
               <td data-label="发给">{{ h.sent_count }} 位用户</td>
             </tr>
-            <tr v-if="!loading && !loadError && !noticeHistory.length"><td colspan="4" class="empty-tip">{{ noticeQuery ? '没有符合条件的历史通知，换个关键词试试。' : '暂无历史通知' }}</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !noticeHistory.length"><td colspan="4" class="empty-tip">{{ noticeQuery ? '没有符合条件的历史通知，换个关键词试试。' : '暂无历史通知' }}</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="noticeTotal > 20">
@@ -441,7 +441,7 @@
           </div>
           <button class="ap-btn" @click="runLoad('意见反馈', () => loadFeedback(1))">搜索</button>
         </div>
-        <div v-if="!loading && !loadError && !fbList.length" class="empty-tip">{{ fbQuery || fbStatus ? '没有符合条件的反馈，换个筛选试试。' : '暂无意见反馈，用户在帮助页提交的会到这里。' }}</div>
+        <div v-if="!loading && !loadErrorHere && !fbList.length" class="empty-tip">{{ fbQuery || fbStatus ? '没有符合条件的反馈，换个筛选试试。' : '暂无意见反馈，用户在帮助页提交的会到这里。' }}</div>
         <div v-for="f in fbList" :key="f.id" class="audit-card">
           <div class="audit-head">
             <span class="role-tag" :class="f.status === 'new' ? 'admin' : 'moderator'">{{ fbStatusLabel(f.status) }}</span>
@@ -480,7 +480,7 @@
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>权限点</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadError && !mgrList.length"><td colspan="5" class="empty-tip">暂无管理员，去「用户管理」里设置辅助管理员。</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !mgrList.length"><td colspan="5" class="empty-tip">暂无管理员，去「用户管理」里设置辅助管理员。</td></tr>
             <tr v-for="m in mgrList" :key="m.id">
               <td data-label="ID">{{ m.id }}</td>
               <td data-label="用户名">{{ m.nickname || m.username }}<span v-if="m.nickname" class="ap-meta"> @{{ m.username }}</span><span v-if="m.banned" class="role-tag admin">已封禁</span></td>
@@ -543,7 +543,7 @@
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>用户</th><th>页面</th><th>问题</th><th>时间</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadError && !aiLogs.length"><td colspan="5" class="empty-tip">{{ aiQuery ? '没有符合条件的 AI 记录，换个关键词试试。' : '暂无 AI 使用记录' }}</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !aiLogs.length"><td colspan="5" class="empty-tip">{{ aiQuery ? '没有符合条件的 AI 记录，换个关键词试试。' : '暂无 AI 使用记录' }}</td></tr>
             <template v-for="l in aiLogs" :key="l.id">
             <tr>
               <td data-label="ID"><button class="ap-link-btn" @click="aiExpand = aiExpand === l.id ? null : l.id">#{{ l.id }} {{ aiExpand === l.id ? '▾' : '▸' }}</button></td>
@@ -591,7 +591,7 @@
               <td data-label="创建时间">{{ fmtTime(sr.created_at) }}</td>
               <td class="ops"><button class="ap-btn sm" :class="sr.hidden ? '' : 'danger'" :disabled="opsBusy.has('sr' + sr.id)" :aria-label="(sr.hidden ? '恢复展示合集《' : '隐藏合集《') + sr.title + '》'" @click="hideSeries(sr)">{{ sr.hidden ? '恢复展示' : '隐藏' }}</button></td>
             </tr>
-            <tr v-if="!loading && !loadError && !seriesList.length"><td colspan="7" class="empty-tip">{{ srQuery ? '没有符合条件的合集，换个关键词试试。' : '暂无合集。' }}</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !seriesList.length"><td colspan="7" class="empty-tip">{{ srQuery ? '没有符合条件的合集，换个关键词试试。' : '暂无合集。' }}</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="seriesTotal > 20">
@@ -610,7 +610,7 @@
           </div>
           <button class="ap-btn" @click="runLoad('自定义宠物审核', () => loadCustomPets(1))">搜索</button>
         </div>
-        <div v-if="!loading && !loadError && !cpList.length" class="empty-tip">{{ cpQuery ? '没有符合条件的自定义宠物，换个关键词试试。' : '这里没有这个状态的自定义宠物。' }}</div>
+        <div v-if="!loading && !loadErrorHere && !cpList.length" class="empty-tip">{{ cpQuery ? '没有符合条件的自定义宠物，换个关键词试试。' : '这里没有这个状态的自定义宠物。' }}</div>
         <div v-for="pet in cpList" :key="pet.id" class="audit-card">
           <div class="audit-head">
             <span class="role-tag" :class="cpPending(pet) ? 'admin' : 'moderator'">{{ cpStatusLabel(pet) }}</span>
@@ -728,7 +728,7 @@
               <td data-label="对象">{{ logTargetLabel(l) }}</td>
               <td data-label="详情" class="ellipsis" :title="logDetailLabel(l)">{{ logDetailLabel(l) }}</td>
             </tr>
-            <tr v-if="!loading && !loadError && !logList.length"><td colspan="5" class="empty-tip">{{ logQuery || logAction ? '没有符合条件的操作记录，换个筛选试试。' : '还没有操作记录，封禁/发币/改权限等操作会记在这里。' }}</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !logList.length"><td colspan="5" class="empty-tip">{{ logQuery || logAction ? '没有符合条件的操作记录，换个筛选试试。' : '还没有操作记录，封禁/发币/改权限等操作会记在这里。' }}</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="logTotal > 20">
@@ -936,6 +936,21 @@ const moduleDesc = computed(() => moduleDescs[mod.value] || '')
 const pendingLoads = ref(0)
 const loading = computed(() => pendingLoads.value > 0)
 const loadError = ref('')
+// 失败横幅归属模块：以前全页共用一条，别的模块成功会清掉它、慢请求失败会挂到当前页上。
+const loadErrorMod = ref('')
+const loadErrorHere = computed(() => !!loadError.value && loadErrorMod.value === mod.value)
+const LABEL_MOD = { '仪表盘': 'dash', '用户管理': 'users', '笔记管理': 'docs', '审核队列': 'audits', '评论管理': 'comments', '知屿币': 'coins', '兑换码': 'codes', '通知': 'notices', '意见反馈': 'feedback', '管理员': 'admins', 'AI 摘要': 'digests', 'AI 日志': 'ailogs', '合集管理': 'series', '自定义宠物审核': 'custompets', '操作日志': 'adminlogs', '商城': 'mall', '备案管理': 'beian' }
+function clearLoadError(key) { if (loadErrorMod.value === key) { loadError.value = ''; loadErrorMod.value = '' } }
+// 后端英文错误码说人话（forbidden 以前原样弹给辅助管理员）
+const ERR_TEXT = { forbidden: '你没有这个操作的权限', unauthorized: '登录已过期，请重新登录', session_revoked: '登录已被下线，请重新登录', not_found: '要找的内容不存在，可能已被删除' }
+function errText(e, fallback = '操作失败') {
+  const d = e?.response?.data || {}
+  if (d.message) return d.message
+  if (d.error && ERR_TEXT[d.error]) return ERR_TEXT[d.error]
+  if (d.error && /[\u4e00-\u9fa5]/.test(d.error)) return d.error
+  if (d.error) return fallback
+  return e?.response?.status ? fallback + '（服务器返回 ' + e.response.status + '）' : fallback
+}
 let loadSeq = 0
 // 每模块一条序号：搜索/筛选/翻页直调 loadX 以前不走 runLoad，失败静默
 // （只剩旧列表像没点中），慢的旧响应还会盖掉新结果。现在每个 loadX
@@ -945,17 +960,20 @@ function bumpLoadSeq(key) { pendingLoads.value++; return loadSeqs[key] = (loadSe
 function isStaleLoad(key, seq) { return loadSeqs[key] !== seq }
 function endLoad() { pendingLoads.value = Math.max(0, pendingLoads.value - 1) }
 function failLoad(label, e) {
-  loadError.value = label + '加载失败：' + (e.response?.data?.error || (e.response?.status ? '服务器返回 ' + e.response.status : '网络不通')) + '。下面是上次加载的数据，可能不是最新的。'
+  loadErrorMod.value = LABEL_MOD[label] || mod.value
+  loadError.value = label + '加载失败：' + errText(e, '网络不通') + '。下面是上次加载的数据，可能不是最新的。'
 }
 async function runLoad(label, fn) {
   const seq = ++loadSeq
   pendingLoads.value++
-  loadError.value = ''
+  clearLoadError(mod.value)
   try { await fn() } catch (e) {
     if (seq === loadSeq) failLoad(label, e)
   } finally { endLoad() }
 }
 function reloadCurrent() { loadModule(mod.value) }
+// 侧栏 17 项装不下：切模块时把选中项滚进视野（?mod= 直达尾部项也不藏在折叠下）
+watch(mod, () => { nextTick(() => document.querySelector('.ap-nav-item.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })) }, { immediate: true })
 // 搜索框清除：清掉关键词并立刻按无筛选重查第一页，不让人手动删字再点搜索
 function clearSearch(which) {
   if (which === 'users') { uQuery.value = ''; loadUsers(1) }
@@ -975,7 +993,7 @@ function clearSearch(which) {
   else if (which === 'adminlogs') { logQuery.value = ''; loadAdminLogs(1) }
 }
 function loadModule(m) {
-  if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); const jobs = []; if (canSee('users')) jobs.push(loadUsers(1)); if (canSee('docs')) jobs.push(loadDocs(1)); await Promise.all(jobs) }); return }
+  if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); const jobs = []; if (canSee('users')) jobs.push(loadUsers(1, { clean: true })); if (canSee('docs')) jobs.push(loadDocs(1, { clean: true })); await Promise.all(jobs) }); return }
   const map = { users: () => loadUsers(uPage.value), docs: () => loadDocs(dPage.value), audits: () => loadAudits(aPage.value),
     comments: () => loadComments(cPage.value), coins: () => loadCoins(coinPage.value), codes: () => loadCodes(codePage.value),
     notices: () => loadNoticeHistory(noticePage.value), digests: () => loadDigests(dgPage.value), ailogs: () => loadAiLogs(aiPage.value),
@@ -1080,9 +1098,9 @@ function toggleMore(user, ev) {
 }
 const closeMore = () => { moreMenu.value = null }
 // 仪表盘最新行直达：带上搜索词去对应模块，不用再手动搜一遍
-function jumpToUser(u) { uQuery.value = u.username; uRole.value = ''; uBanned.value = ''; mod.value = 'users' }
-function jumpToBanned() { uQuery.value = ''; uRole.value = ''; uBanned.value = '1'; mod.value = 'users' }
-function jumpToDoc(d) { dQuery.value = d.title; dVis.value = ''; dAudit.value = ''; mod.value = 'docs' }
+function jumpToUser(u) { uQuery.value = u.username; uRole.value = ''; uBanned.value = ''; uPage.value = 1; mod.value = 'users' }
+function jumpToBanned() { uQuery.value = ''; uRole.value = ''; uBanned.value = '1'; uPage.value = 1; mod.value = 'users' }
+function jumpToDoc(d) { dQuery.value = d.title; dVis.value = ''; dAudit.value = ''; dPage.value = 1; mod.value = 'docs' }
 // 单条/批量操作防连点：处理中同行按钮锁定，批量整栏锁定
 const opsBusy = ref(new Set())
 const batchBusy = ref(false)
@@ -1294,7 +1312,7 @@ async function loadStats() {
     const d = (await api.get('/admin/stats')).data
     if (isStaleLoad('stats', seq)) return
     stats.value = d
-    loadError.value = ''
+    clearLoadError('stats')
   } catch (e) { if (!isStaleLoad('stats', seq)) failLoad('仪表盘', e) } finally { endLoad() }
 }
 // 数据就绪后初始化/渲染图表
@@ -1304,64 +1322,68 @@ watch(stats, (s) => {
     renderCharts()
   }
 })
-async function loadUsers(page) {
+async function loadUsers(page, opts = {}) {
   const seq = bumpLoadSeq('users')
+  const prevPage = uPage.value
   try {
-  uPage.value = page || 1
-    const r = (await api.get('/admin/users', { params: { q: uQuery.value, role: uRole.value, banned: uBanned.value, page: uPage.value, size: 20 } })).data
+  // clean=仪表盘「最新注册」：不带模块旧筛选、不动模块页码/勾选
+  if (!opts.clean) uPage.value = page || 1
+    const r = (await api.get('/admin/users', { params: opts.clean ? { page: 1, size: 20 } : { q: uQuery.value, role: uRole.value, banned: uBanned.value, page: uPage.value, size: 20 } })).data
     if (isStaleLoad('users', seq)) return
-    if (await clampPage(uPage.value, r.items || [], r.total || 0, loadUsers)) return
-    loadError.value = ''
-    selUsers.clear()
+    if (!opts.clean && await clampPage(uPage.value, r.items || [], r.total || 0, loadUsers)) return
+    clearLoadError('users')
+    if (!opts.clean) selUsers.clear()
     userList.value = r.items || []
     userTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('users', seq)) failLoad('用户管理', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('users', seq)) uPage.value = prevPage; failLoad('用户管理', e) } finally { endLoad() }
 }
-async function loadDocs(page) {
+async function loadDocs(page, opts = {}) {
   const seq = bumpLoadSeq('docs')
+  const prevPage = dPage.value
   try {
-  dPage.value = page || 1
-    const r = (await api.get('/admin/docs', { params: { q: dQuery.value, vis: dVis.value, audit: dAudit.value, page: dPage.value, size: 20 } })).data
+  if (!opts.clean) dPage.value = page || 1
+    const r = (await api.get('/admin/docs', { params: opts.clean ? { page: 1, size: 20 } : { q: dQuery.value, vis: dVis.value, audit: dAudit.value, page: dPage.value, size: 20 } })).data
     if (isStaleLoad('docs', seq)) return
-    if (await clampPage(dPage.value, r.items || [], r.total || 0, loadDocs)) return
-    loadError.value = ''
-    selDocs.clear()
+    if (!opts.clean && await clampPage(dPage.value, r.items || [], r.total || 0, loadDocs)) return
+    clearLoadError('docs')
+    if (!opts.clean) selDocs.clear()
     docList.value = r.items || []
     docTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('docs', seq)) failLoad('笔记管理', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('docs', seq)) dPage.value = prevPage; failLoad('笔记管理', e) } finally { endLoad() }
 }
 async function loadAudits(page) {
   const seq = bumpLoadSeq('audits')
+  const prevPage = aPage.value
   try {
   aPage.value = page || 1
     const r = (await api.get('/admin/audits', { params: { q: aQuery.value, page: aPage.value, size: 20 } })).data
     if (isStaleLoad('audits', seq)) return
     if (await clampPage(aPage.value, r.items || [], r.total || 0, loadAudits)) return
-    loadError.value = ''
+    clearLoadError('audits')
     selAudits.clear()
     auditList.value = r.items || []
     auditTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('audits', seq)) failLoad('审核队列', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('audits', seq)) aPage.value = prevPage; failLoad('审核队列', e) } finally { endLoad() }
 }
 
 let previewSeq = 0
 async function previewDoc(d) {
   const seq = ++previewSeq
   try {
-    const r = (await api.get('/docs/' + d.id)).data
+    const r = (await api.get('/admin/docs/' + d.id + '/preview')).data
     if (seq !== previewSeq) return
     previewDocData.value = { ...d, ...r }
     previewHtml.value = md.render(r.content || '')
   } catch (e) {
     if (seq !== previewSeq) return
     previewDocData.value = d
-    previewHtml.value = '<p>正文没加载出来，可能是网络问题，关掉重试一次。</p>'
+    previewHtml.value = '<p>正文没加载出来：' + errText(e, '网络不通') + '。关掉重试一次。</p>'
   }
 }
 
-async function banUser(u) { if (!(await askConfirm({ title: '封禁用户', msg: `确认封禁 ${u.username}？封禁后其公开笔记会隐藏。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/ban`); toast('已封禁 ' + u.username); loadUsers(uPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
-async function unbanUser(u) { await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/unban`); toast('已解封 ' + u.username); loadUsers(uPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
-async function delUser(u) { if (!(await askConfirm({ title: '删除用户', msg: `确认删除用户 ${u.username}？其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.delete(`/admin/users/${u.id}`); toast('已删除用户'); loadUsers(uPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
+async function banUser(u) { if (!(await askConfirm({ title: '封禁用户', msg: `确认封禁 ${u.username}？封禁后其公开笔记会隐藏。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/ban`); toast('已封禁 ' + u.username); loadUsers(uPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function unbanUser(u) { await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/unban`); toast('已解封 ' + u.username); loadUsers(uPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function delUser(u) { if (!(await askConfirm({ title: '删除用户', msg: `确认删除用户 ${u.username}？其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.delete(`/admin/users/${u.id}`); toast('已删除用户'); loadUsers(uPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 async function openManager(u) {
   // 用户列表一键设为辅助管理员（默认：审核/笔记/评论），精细权限在「管理员」模块调整
   if (!(await askConfirm({ title: '设为辅助管理员', msg: `确认将 ${u.username} 设为辅助管理员？（默认权限：审核/笔记/评论）` }))) return
@@ -1370,18 +1392,18 @@ async function openManager(u) {
       await api.post('/admin/managers', { user_id: u.id, role: 'moderator', perms: ['audit', 'notes', 'comments'] })
       toast('已设为辅助管理员，可在「管理员」模块调整权限')
       loadUsers(uPage.value)
-    } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+    } catch (e) { toast(errText(e, '操作失败'), 'err') }
   })
 }
 
-async function unpublishDoc(d) { if (!(await askConfirm({ title: '下架笔记', msg: `确认下架「${d.title}」？（转为私密）`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.post(`/admin/docs/${d.id}/unpublish`); toast('已下架'); loadDocs(dPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
-async function delDoc(d) { if (!(await askConfirm({ title: '删除笔记', msg: `确认删除笔记「${d.title}」？不可恢复！`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.delete(`/admin/docs/${d.id}`); toast('已删除笔记'); loadDocs(dPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
+async function unpublishDoc(d) { if (!(await askConfirm({ title: '下架笔记', msg: `确认下架「${d.title}」？（转为私密）`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.post(`/admin/docs/${d.id}/unpublish`); toast('已下架'); loadDocs(dPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function delDoc(d) { if (!(await askConfirm({ title: '删除笔记', msg: `确认删除笔记「${d.title}」？不可恢复！`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.delete(`/admin/docs/${d.id}`); toast('已删除笔记'); loadDocs(dPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 
-async function approveAudit(a) { if (!(await askConfirm({ title: '通过审核', msg: `确认通过「${a.title}」？通过后这篇笔记公开可见。` }))) return; await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/approve`); toast('已通过审核'); loadAudits(aPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
+async function approveAudit(a) { if (!(await askConfirm({ title: '通过审核', msg: `确认通过「${a.title}」？通过后这篇笔记公开可见。` }))) return; await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/approve`); toast('已通过审核'); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 async function rejectAudit(a) {
   const reason = await askPrompt({ title: '拒绝原因', placeholder: '违规内容（将记录并通知）', required: true, requiredMsg: '请填写拒绝原因，用户会看到这句' })
   if (reason === null || !reason.trim()) return
-  await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/reject`, { reason }); toast('已拒绝并下架'); loadAudits(aPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
+  await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/reject`, { reason }); toast('已拒绝并下架'); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
 }
 
 // ── 评论管理 ──
@@ -1391,20 +1413,21 @@ const commentTotal = ref(0)
 const cPage = ref(1)
 async function loadComments(page) {
   const seq = bumpLoadSeq('comments')
+  const prevPage = cPage.value
   try {
   cPage.value = page || 1
     const r = (await api.get('/admin/comments', { params: { q: cQuery.value, page: cPage.value, size: 20 } })).data
     if (isStaleLoad('comments', seq)) return
     if (await clampPage(cPage.value, r.items || [], r.total || 0, loadComments)) return
-    loadError.value = ''
+    clearLoadError('comments')
     selComments.clear()
     commentList.value = r.items || []
     commentTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('comments', seq)) failLoad('评论管理', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('comments', seq)) cPage.value = prevPage; failLoad('评论管理', e) } finally { endLoad() }
 }
 async function delComment(c) {
   if (!(await askConfirm({ title: '删除评论', msg: '确认删除该评论？', danger: true }))) return
-  await withOpsBusy('c' + c.id, async () => { try { await api.delete(`/admin/comments/${c.id}`); toast('已删除评论'); loadComments(cPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
+  await withOpsBusy('c' + c.id, async () => { try { await api.delete(`/admin/comments/${c.id}`); toast('已删除评论'); loadComments(cPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
 }
 
 // ── 知屿币 ──
@@ -1497,19 +1520,20 @@ async function grantCoins() {
     coinSel.value = null
     coinUserQ.value = ''
     loadCoins(1)
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { granting.value = false }
+  } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { granting.value = false }
 }
 async function loadCoins(page) {
   const seq = bumpLoadSeq('coins')
+  const prevPage = coinPage.value
   try {
   coinPage.value = page || 1
     const r = (await api.get('/admin/coins/logs', { params: { q: coinQuery.value, reason: coinReason.value, page: coinPage.value, size: 20 } })).data
     if (isStaleLoad('coins', seq)) return
     if (await clampPage(coinPage.value, r.items || [], r.total || 0, loadCoins)) return
-    loadError.value = ''
+    clearLoadError('coins')
     coinLogs.value = r.items || []
     coinTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('coins', seq)) failLoad('知屿币流水', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('coins', seq)) coinPage.value = prevPage; failLoad('知屿币流水', e) } finally { endLoad() }
 }
 
 // ── 兑换码 ──
@@ -1540,19 +1564,20 @@ async function genCodes() {
     newCodes.value = r.codes || []
     toast(`已生成 ${newCodes.value.length} 个兑换码`)
     loadCodes(1)
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { genning.value = false }
+  } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { genning.value = false }
 }
 async function loadCodes(page) {
   const seq = bumpLoadSeq('codes')
+  const prevPage = codePage.value
   try {
   codePage.value = page || 1
     const r = (await api.get('/admin/codes', { params: { q: codeQuery.value, status: codeStatusFilter.value, page: codePage.value, size: 20 } })).data
     if (isStaleLoad('codes', seq)) return
     if (await clampPage(codePage.value, r.items || [], r.total || 0, loadCodes)) return
-    loadError.value = ''
+    clearLoadError('codes')
     codeList.value = r.items || []
     codeTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('codes', seq)) failLoad('兑换码', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('codes', seq)) codePage.value = prevPage; failLoad('兑换码', e) } finally { endLoad() }
 }
 async function copyText(text, okMsg) {
   try {
@@ -1567,7 +1592,7 @@ async function revokeCode(cd) {
   if (!(await askConfirm({ title: '作废兑换码', msg: `确认作废兑换码 ${cd.code}（面值 ${cd.amount} 知屿币）？作废后谁都兑不了，不可恢复。`, danger: true }))) return
   await withOpsBusy('code' + cd.id, async () => {
     try { await api.delete(`/admin/codes/${cd.id}`); toast('兑换码已作废'); loadCodes(codePage.value) }
-    catch (e) { toast(e.response?.data?.error || '作废没成功，可以重试', 'err') }
+    catch (e) { toast(errText(e, '作废没成功，可以重试'), 'err') }
   })
 }
 
@@ -1601,7 +1626,7 @@ async function loadPickUsers(page) {
     if (seq !== pickSeq) return
     pickUsers.value = []
     pickTotal.value = 0
-    pickError.value = '用户列表没加载出来：' + (e.response?.data?.error || '网络不通') + '，可以重试。'
+    pickError.value = '用户列表没加载出来：' + (errText(e, '网络不通')) + '，可以重试。'
   }
 }
 function openUserPick() {
@@ -1631,15 +1656,16 @@ const noticeTotal = ref(0)
 const noticePage = ref(1)
 async function loadNoticeHistory(page) {
   const seq = bumpLoadSeq('notices')
+  const prevPage = noticePage.value
   try {
   noticePage.value = page || 1
   const r = (await api.get('/admin/notices/history', { params: { q: noticeQuery.value, page: noticePage.value, size: 20 } })).data || {}
   if (isStaleLoad('notices', seq)) return
     if (await clampPage(noticePage.value, r.items || [], r.total || 0, loadNoticeHistory)) return
-    loadError.value = ''
+    clearLoadError('notices')
   noticeHistory.value = r.items || []
   noticeTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('notices', seq)) failLoad('历史通知', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('notices', seq)) noticePage.value = prevPage; failLoad('历史通知', e) } finally { endLoad() }
 }
 
 const sendingNotice = ref(false)
@@ -1661,7 +1687,7 @@ async function sendNotice() {
     loadNoticeHistory(1)
     noticeSelList.value = []
     noticeUserQ.value = ''
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { sendingNotice.value = false }
+  } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { sendingNotice.value = false }
 }
 
 // ── 意见反馈 ──
@@ -1677,16 +1703,17 @@ const fbCatLabel = c => ({ bug: '问题反馈', suggestion: '功能建议', acco
 const fbStatusLabel = st => ({ new: '待处理', read: '已读', done: '已处理' }[st] || st)
 async function loadFeedback(page) {
   const seq = bumpLoadSeq('feedback')
+  const prevPage = fbPage.value
   try {
   fbPage.value = page || 1
   const r = (await api.get('/admin/feedback', { params: { q: fbQuery.value, status: fbStatus.value, page: fbPage.value, size: 20 } })).data
   if (isStaleLoad('feedback', seq)) return
     if (await clampPage(fbPage.value, r.items || [], r.total || 0, loadFeedback)) return
-    loadError.value = ''
+    clearLoadError('feedback')
   fbList.value = r.items || []
   fbReply.value = Object.fromEntries(fbList.value.map(f => [f.id, f.reply || '']))
   fbTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('feedback', seq)) failLoad('意见反馈', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('feedback', seq)) fbPage.value = prevPage; failLoad('意见反馈', e) } finally { endLoad() }
 }
 async function setFeedbackStatus(f, status) {
   await withOpsBusy('fb' + f.id, async () => {
@@ -1696,16 +1723,18 @@ async function setFeedbackStatus(f, status) {
       // 筛选着某个状态时改完这条就不再属于本页，重查当前页（删空末页自动回上一页）
       if (fbStatus.value && fbStatus.value !== status) loadFeedback(fbPage.value)
       else f.status = status
-    } catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+    } catch (e) { toast(errText(e, '操作失败，可以重试'), 'err') }
   })
 }
 async function replyFeedback(f) {
+  if (!(fbReply.value[f.id] || '').trim() &&
+      !(await askConfirm({ title: '不回复就标已处理', msg: '回复框是空的。标为已处理后，用户只会看到「已处理」却没有答复，确认这样做？' }))) return
   await withOpsBusy('fbr' + f.id, async () => {
     try {
       await api.patch(`/admin/feedback/${f.id}`, { status: 'done', reply: fbReply.value[f.id] || '' })
       f.status = 'done'; f.reply = fbReply.value[f.id] || ''
       toast('回复已保存，用户能在「我的反馈」里看到')
-    } catch (e) { toast(e.response?.data?.error || '回复没保存上，可以重试', 'err') }
+    } catch (e) { toast(errText(e, '回复没保存上，可以重试'), 'err') }
   })
 }
 async function loadCrashLog(f) {
@@ -1714,7 +1743,7 @@ async function loadCrashLog(f) {
     try {
       const r = (await api.get(`/admin/feedback/${f.id}`)).data
       crashOpen.value = { ...crashOpen.value, [f.id]: r.crash_log || '（崩溃日志为空）' }
-    } catch (e) { toast(e.response?.data?.error || '崩溃日志没加载出来，可以重试', 'err') }
+    } catch (e) { toast(errText(e, '崩溃日志没加载出来，可以重试'), 'err') }
   })
 }
 
@@ -1730,7 +1759,7 @@ async function loadManagers() {
     if (isStaleLoad('admins', seq)) return
     mgrList.value = d.items || []
     if (d.perm_labels) permLabels.value = { ...permLabels.value, ...d.perm_labels }
-    loadError.value = ''
+    clearLoadError('admins')
   } catch (e) { if (!isStaleLoad('admins', seq)) failLoad('管理员', e) } finally { endLoad() }
 }
 // 发币弹窗（用户管理行内直接发，不用搜人）
@@ -1749,7 +1778,7 @@ async function submitCoinFor() {
     toast(`已给 ${m.name} 发放 ${m.amount} 知屿币`)
     coinForModal.value = null
     loadCoins(1)
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { granting.value = false }
+  } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { granting.value = false }
 }
 
 // 权限设置弹窗
@@ -1760,13 +1789,15 @@ function openPerm(m) {
 }
 async function savePerm() {
   if (permSaving.value || !permModal.value) return
+  const permNames = permModal.value.perms.map(k => permLabels.value[k] || k).join('、') || '无（等于取消全部权限）'
+  if (!(await askConfirm({ title: '保存权限', msg: `确认把 ${permModal.value.nickname || permModal.value.username} 的权限设为：${permNames}？保存后立即生效。` }))) return
   permSaving.value = true
   try {
     await api.post('/admin/managers', { user_id: permModal.value.id, role: 'moderator', perms: permModal.value.perms })
     toast('权限已保存')
     permModal.value = null
     loadManagers()
-  } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } finally { permSaving.value = false }
+  } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { permSaving.value = false }
 }
 // 取消管理员（带确认弹窗）
 async function removeManager(m) {
@@ -1776,7 +1807,7 @@ async function removeManager(m) {
       await api.post('/admin/managers', { user_id: m.id, role: 'user', perms: [] })
       toast('已取消管理员')
       loadManagers()
-    } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') }
+    } catch (e) { toast(errText(e, '操作失败'), 'err') }
   })
 }
 
@@ -1787,15 +1818,16 @@ const digestTotal = ref(0)
 const dgPage = ref(1)
 async function loadDigests(page) {
   const seq = bumpLoadSeq('digests')
+  const prevPage = dgPage.value
   try {
   dgPage.value = page || 1
     const r = (await api.get('/admin/digests', { params: { q: dgQuery.value, page: dgPage.value, size: 20 } })).data
     if (isStaleLoad('digests', seq)) return
     if (await clampPage(dgPage.value, r.items || [], r.total || 0, loadDigests)) return
-    loadError.value = ''
+    clearLoadError('digests')
     digestList.value = r.items || []
     digestTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('digests', seq)) failLoad('AI 摘要', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('digests', seq)) dgPage.value = prevPage; failLoad('AI 摘要', e) } finally { endLoad() }
 }
 
 // ── 备案管理 ──
@@ -1817,7 +1849,7 @@ async function loadBeian() {
     if (isStaleLoad('beian', seq)) return
     Object.assign(beian.value, d)
     beianLoaded.value = true
-    loadError.value = ''
+    clearLoadError('beian')
   } catch (e) { if (!isStaleLoad('beian', seq)) failLoad('备案管理', e) } finally { endLoad() }
 }
 const savingBeian = ref(false)
@@ -1845,7 +1877,7 @@ async function saveBeian() {
     await api.post('/admin/site-config', beian.value)
     toast('备案信息已保存，主页页脚将展示')
   } catch (e) {
-    beianError.value = (e.response?.data?.error || '保存失败') + '，你填的内容还在，改好再保存。'
+    beianError.value = (errText(e, '保存失败')) + '，你填的内容还在，改好再保存。'
   } finally { savingBeian.value = false }
 }
 
@@ -1857,15 +1889,16 @@ const aiLogTotal = ref(0)
 const aiPage = ref(1)
 async function loadAiLogs(page) {
   const seq = bumpLoadSeq('ailogs')
+  const prevPage = aiPage.value
   try {
   aiPage.value = page || 1
     const r = (await api.get('/admin/ai-logs', { params: { q: aiQuery.value, page: aiPage.value, size: 20 } })).data
     if (isStaleLoad('ailogs', seq)) return
     if (await clampPage(aiPage.value, r.items || [], r.total || 0, loadAiLogs)) return
-    loadError.value = ''
+    clearLoadError('ailogs')
     aiLogs.value = r.items || []
     aiLogTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('ailogs', seq)) failLoad('AI 日志', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('ailogs', seq)) aiPage.value = prevPage; failLoad('AI 日志', e) } finally { endLoad() }
 }
 
 // ── 合集管理 ──
@@ -1876,20 +1909,21 @@ const seriesTotal = ref(0)
 const srPage = ref(1)
 async function loadSeries(page) {
   const seq = bumpLoadSeq('series')
+  const prevPage = srPage.value
   try {
   srPage.value = page || 1
     const r = (await api.get('/admin/series', { params: { q: srQuery.value, hidden: srHidden.value, page: srPage.value, size: 20 } })).data
     if (isStaleLoad('series', seq)) return
     if (await clampPage(srPage.value, r.items || [], r.total || 0, loadSeries)) return
-    loadError.value = ''
+    clearLoadError('series')
     seriesList.value = r.items || []
     seriesTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('series', seq)) failLoad('合集管理', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('series', seq)) srPage.value = prevPage; failLoad('合集管理', e) } finally { endLoad() }
 }
 async function hideSeries(sr) {
   const toHidden = !sr.hidden
   if (!(await askConfirm({ title: toHidden ? '隐藏合集' : '恢复展示', msg: toHidden ? `确认隐藏合集「${sr.title}」？广场将不再展示，章节笔记本身不动。` : `确认恢复展示合集「${sr.title}」？`, danger: toHidden }))) return
-  await withOpsBusy('sr' + sr.id, async () => { try { await api.post(`/admin/series/${sr.id}/hide`, { hidden: toHidden }); toast(toHidden ? '已隐藏合集' : '已恢复展示'); loadSeries(srPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
+  await withOpsBusy('sr' + sr.id, async () => { try { await api.post(`/admin/series/${sr.id}/hide`, { hidden: toHidden }); toast(toHidden ? '已隐藏合集' : '已恢复展示'); loadSeries(srPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
 }
 
 // ── 自定义宠物审核 ──
@@ -1962,12 +1996,13 @@ const cpSprite = pet => {
 }
 async function loadCustomPets(page) {
   const seq = bumpLoadSeq('custompets')
+  const prevPage = cpPage.value
   try {
   cpPage.value = page || 1
   const r = (await api.get('/admin/custom-pets', { params: { q: cpQuery.value, status: cpStatus.value, page: cpPage.value, size: 20 } })).data
   if (isStaleLoad('custompets', seq)) return
     if (await clampPage(cpPage.value, r.items || [], r.total || 0, loadCustomPets)) return
-    loadError.value = ''
+    clearLoadError('custompets')
   cpList.value = r.items || []
   cpTotal.value = r.total || 0
   for (const pet of cpList.value) {
@@ -1976,7 +2011,7 @@ async function loadCustomPets(page) {
       cpPrice.value[pet.id] = cpPriceTiers.reduce((a, b) => Math.abs(b - want) < Math.abs(a - want) ? b : a)
     }
   }
-  } catch (e) { if (!isStaleLoad('custompets', seq)) failLoad('自定义宠物审核', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('custompets', seq)) cpPage.value = prevPage; failLoad('自定义宠物审核', e) } finally { endLoad() }
 }
 async function loadCustomPetDetail(pet) {
   if (cpDetail.value[pet.id]) { const m = { ...cpDetail.value }; delete m[pet.id]; cpDetail.value = m; return }
@@ -1984,7 +2019,7 @@ async function loadCustomPetDetail(pet) {
     try {
       const r = (await api.get(`/admin/custom-pets/${pet.id}`)).data
       cpDetail.value = { ...cpDetail.value, [pet.id]: r }
-    } catch (e) { toast(e.response?.data?.error || '详情没加载出来，可以重试', 'err') }
+    } catch (e) { toast(errText(e, '详情没加载出来，可以重试'), 'err') }
   })
 }
 async function approveCustomPet(pet) {
@@ -1995,7 +2030,7 @@ async function approveCustomPet(pet) {
       await api.post(`/admin/custom-pets/${pet.id}/approve`, { final_price: price, list_immediately: true })
       toast('已通过并上架')
       loadCustomPets(cpPage.value)
-    } catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+    } catch (e) { toast(errText(e, '操作失败，可以重试'), 'err') }
   })
 }
 async function rejectCustomPet(pet) {
@@ -2006,21 +2041,21 @@ async function rejectCustomPet(pet) {
       await api.post(`/admin/custom-pets/${pet.id}/reject`, { reason: reason.trim() })
       toast('已驳回，作者能看到理由')
       loadCustomPets(cpPage.value)
-    } catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+    } catch (e) { toast(errText(e, '操作失败，可以重试'), 'err') }
   })
 }
 async function takedownCustomPet(pet) {
   if (!(await askConfirm({ title: '下架自定义宠物', msg: `确认下架「${pet.default_name}」？商城不再展示，已解锁用户的不受影响。`, danger: true }))) return
   await withOpsBusy('cp' + pet.id, async () => {
     try { await api.post(`/admin/custom-pets/${pet.id}/takedown`, {}); toast('已下架'); loadCustomPets(cpPage.value) }
-    catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+    catch (e) { toast(errText(e, '操作失败，可以重试'), 'err') }
   })
 }
 async function listCustomPet(pet) {
   if (!(await askConfirm({ title: '上架自定义宠物', msg: `确认上架「${pet.default_name}」？商城将展示。` }))) return
   await withOpsBusy('cp' + pet.id, async () => {
     try { await api.post(`/admin/custom-pets/${pet.id}/list`, {}); toast('已上架'); loadCustomPets(cpPage.value) }
-    catch (e) { toast(e.response?.data?.error || '操作失败，可以重试', 'err') }
+    catch (e) { toast(errText(e, '操作失败，可以重试'), 'err') }
   })
 }
 
@@ -2071,7 +2106,7 @@ async function loadMall() {
 async function toggleGoods(g) {
   const toActive = !g.active
   if (!(await askConfirm({ title: toActive ? '上架商品' : '下架商品', msg: toActive ? `确认上架「${g.name}」？商城将重新展示。` : `确认下架「${g.name}」？商城将不再展示，已买用户的不受影响。`, danger: !toActive }))) return
-  await withOpsBusy('g' + g.id, async () => { try { await api.post(`/admin/mall/goods/${g.id}/active`, { active: toActive }); toast(toActive ? '已上架' : '已下架'); loadGoods() } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } })
+  await withOpsBusy('g' + g.id, async () => { try { await api.post(`/admin/mall/goods/${g.id}/active`, { active: toActive }); toast(toActive ? '已上架' : '已下架'); loadGoods() } catch (e) { toast(errText(e, '操作失败'), 'err') } })
 }
 
 // ── 操作日志 ──
@@ -2120,15 +2155,16 @@ const logTargetLabel = l => {
 }
 async function loadAdminLogs(page) {
   const seq = bumpLoadSeq('adminlogs')
+  const prevPage = logPage.value
   try {
   logPage.value = page || 1
   const r = (await api.get('/admin/logs', { params: { q: logQuery.value, action: logAction.value, page: logPage.value, size: 20 } })).data
   if (isStaleLoad('adminlogs', seq)) return
     if (await clampPage(logPage.value, r.items || [], r.total || 0, loadAdminLogs)) return
-    loadError.value = ''
+    clearLoadError('adminlogs')
   logList.value = r.items || []
   logTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('adminlogs', seq)) failLoad('操作日志', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('adminlogs', seq)) logPage.value = prevPage; failLoad('操作日志', e) } finally { endLoad() }
 }
 
 onMounted(async () => {
@@ -2181,7 +2217,7 @@ onUnmounted(() => {
 .ap-nav-item { display: flex; align-items: center; gap: 10px; padding: var(--sp-3) 14px; border: none; background: transparent; color: var(--text2); font-size: 14px; cursor: pointer; border-radius: 10px; text-align: left; line-height: 1.4; }
 .ap-nav-item:hover { background: color-mix(in srgb, var(--text2) 10%, transparent); color: var(--text1); }
 .ap-nav-item.on { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); font-weight: 600; }
-.ap-foot { margin-top: var(--sp-3); padding-top: 10px; border-top: 1px solid var(--border); }
+.ap-foot { position: sticky; bottom: 0; margin-top: var(--sp-3); padding: 10px 0 4px; border-top: 1px solid var(--border); background: var(--bg, transparent); }
 .ap-back { width: 100%; padding: var(--sp-2); border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 9px; cursor: pointer; font-size: 12.5px; }
 .ap-back:hover { color: var(--text1); }
 .ap-main { flex: 1; min-width: 0; margin-top: 0; margin-left: 240px; }
@@ -2273,7 +2309,7 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 .stat-card.no-link { cursor: default; }
 .ap-input { padding: var(--sp-2) var(--sp-3); border-radius: 9px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: var(--fs-md); outline: none; min-width: 180px; }
 .ap-input.sel { min-width: 120px; }
-.ap-btn { padding: var(--sp-2) var(--sp-4); border: none; border-radius: 9px; cursor: pointer; font-size: var(--fs-md); background: var(--brand-1); color: #fff; font-weight: 600; transition: background .15s, transform .1s; display: inline-flex; align-items: center; gap: 5px; }
+.ap-btn { padding: var(--sp-2) var(--sp-4); border: none; border-radius: 9px; cursor: pointer; font-size: var(--fs-md); background: var(--brand-1); color: var(--btn-text-contrast, #fff); font-weight: 600; transition: background .15s, transform .1s; display: inline-flex; align-items: center; gap: 5px; }
 .ap-btn .app-ic { width: 13px; height: 13px; }
 .ap-btn:hover { background: color-mix(in srgb, var(--brand-1) 82%, #000); }
 .ap-btn:active { transform: scale(.97); }

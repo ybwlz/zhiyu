@@ -13,8 +13,8 @@ t('各模块空态齐全（知屿币/兑换码/AI日志/管理员/仪表盘最�
     assert(ap.includes(s), '缺空态: ' + s)
 })
 t('审核/摘要空态不在加载中误报（loading 时不显暂无）', () => {
-  assert(ap.includes("v-if=\"!loading && !loadError && !auditList.length\""), '审核空态无 loading/失败守卫')
-  assert(ap.includes("v-if=\"!loading && !loadError && !digestList.length\""), '摘要空态无 loading/失败守卫')
+  assert(ap.includes("v-if=\"!loading && !loadErrorHere && !auditList.length\""), '审核空态无 loading/失败守卫')
+  assert(ap.includes("v-if=\"!loading && !loadErrorHere && !digestList.length\""), '摘要空态无 loading/失败守卫')
 })
 t('危险/花钱操作有确认且防双击（发币/全站通知确认，按钮 busy 禁用）', () => {
   assert(ap.includes("title: '发放知屿币'"), '发币无确认')

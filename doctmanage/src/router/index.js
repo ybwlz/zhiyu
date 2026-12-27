@@ -155,4 +155,18 @@ router.beforeEach((to, from, next) => {
     next()
 })
 
+// 各页标题：以前全站共用首页 title，分享 /download、/changelog 出去标题全是首页那套
+const PAGE_TITLES = {
+    '/': '知屿 · 个人知识库', '/features': '功能 · 知屿', '/download': '下载 · 知屿',
+    '/changelog': '更新日志 · 知屿', '/guide': '使用指南 · 知屿', '/contact': '联系我们 · 知屿',
+    '/terms': '服务条款 · 知屿', '/privacy': '隐私政策 · 知屿', '/login': '登录 · 知屿',
+    '/zhiyu/learn': '学习 · 知屿', '/zhiyu/notes': '笔记广场 · 知屿', '/zhiyu/docs': '书房 · 知屿',
+    '/zhiyu/messages': '消息 · 知屿', '/zhiyu/mall': '商城 · 知屿', '/zhiyu/settings': '设置 · 知屿',
+    '/zhiyu/admin-panel': '管理后台 · 知屿', '/zhiyu/ai': 'AI 助手 · 知屿', '/zhiyu/pet': '宠物 · 知屿',
+    '/zhiyu/tasks': '任务中心 · 知屿', '/zhiyu/rankings': '排行榜 · 知屿',
+}
+router.afterEach((to) => {
+    document.title = PAGE_TITLES[to.path] || '知屿 · 个人知识库'
+})
+
 export default router

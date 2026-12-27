@@ -25,9 +25,9 @@
             </div>
 
             <p class="lh-stats">
-              <span><b>{{ stats.docs }}</b> 篇笔记</span><i></i>
+              <span><b>{{ statsFailed ? '—' : stats.docs }}</b> 篇公开笔记</span><i></i>
               <span><b>{{ stats.subjects }}</b> 个科目</span><i></i>
-              <span><b>{{ stats.days }}</b> 天积累</span>
+              <span><b>{{ statsFailed ? '—' : stats.days }}</b> 天积累</span>
             </p>
           </div>
 
@@ -122,7 +122,8 @@
           <p class="lh-sec-desc">知识库最新收录与修订的笔记。</p>
         </header>
         <div v-if="loading" class="lh-empty">加载中…</div>
-        <div v-else-if="recentDocs.length === 0" class="lh-empty">还没有笔记公开内容</div>
+        <div v-else-if="statsFailed" class="lh-empty">数据没加载出来，可能是网络问题。<button type="button" class="lh-retry" @click="loadStats">重新加载</button></div>
+        <div v-else-if="recentDocs.length === 0" class="lh-empty">还没有公开笔记</div>
         <ul v-else class="lh-recent-list">
           <li v-for="doc in recentDocs.slice(0, 6)" :key="doc.public_id || doc.id">
             <a class="lh-recent-row" href="#" @click.prevent="goDoc(doc)">
@@ -142,7 +143,7 @@
           <h2 class="lh-sec-title">没有编造的评价，只有真实的笔记</h2>
           <p class="lh-sec-desc">下面是知识库里真实的公开笔记，来自真实作者——点任意一篇，去看看他们是怎么记的。</p>
         </header>
-        <div v-if="wallDocs.length === 0" class="lh-empty">还没有公开笔记</div>
+        <div v-if="wallDocs.length === 0" class="lh-empty">{{ statsFailed ? '数据没加载出来，稍后再来看看' : '还没有公开笔记' }}</div>
         <div v-else class="lh-voice-grid">
           <article v-for="doc in wallDocs" :key="doc.public_id || doc.id" class="lh-voice-card">
             <a class="lh-voice-link" href="#" @click.prevent="goDoc(doc)">
@@ -163,11 +164,11 @@
         <p class="lh-sec-kicker">05 — COMMUNITY · 社区数据</p>
         <p class="lh-comm-text">知屿正在生长的足迹——只统计总量，不公开任何个人行为。</p>
         <div class="lh-comm-stats">
-          <div class="lh-comm-stat"><b>{{ communityStats.notes }}</b><span>篇笔记</span></div>
-          <div class="lh-comm-stat"><b>{{ communityStats.likes }}</b><span>次点赞</span></div>
-          <div class="lh-comm-stat"><b>{{ communityStats.favorites }}</b><span>次收藏</span></div>
-          <div class="lh-comm-stat"><b>{{ communityStats.comments }}</b><span>条评论</span></div>
-          <div class="lh-comm-stat"><b>{{ communityStats.downloads }}</b><span>次下载</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.notes }}</b><span>篇公开笔记</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.likes }}</b><span>次点赞</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.favorites }}</b><span>次收藏</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.comments }}</b><span>条评论</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.downloads }}</b><span>次笔记下载</span></div>
         </div>
       </section>
 
@@ -201,7 +202,7 @@
               <span class="lh-dl-ic"><HomeIcon name="phone" /></span>
               <h3>Android</h3>
               <p>测试包，数据与网页版互通<span v-if="androidBuild"> · build {{ androidBuild }}</span></p>
-              <a class="lh-dl-btn" :href="androidUrl" download>下载 APK</a>
+              <a class="lh-dl-btn" :href="androidUrl" :download="androidIsApk">{{ androidIsApk ? '下载 APK' : '去下载页' }}</a>
             </div>
           </div>
         </div>
@@ -270,6 +271,7 @@ const featIcon = (title) => featIconMap[title] || 'doc'
 const setupUrl = downloadFileUrl('知屿安装器.exe')
 const zipUrl = ref(downloadFileUrl('zhiyu-win32-x64.zip'))
 const androidUrl = ref('/download')
+const androidIsApk = computed(() => androidUrl.value !== '/download')
 const dlVersion = ref('')
 const androidBuild = ref(0)
 const checksums = ref({})
@@ -307,8 +309,13 @@ const subjectCount = (name) => {
   return fileListData.value.filter((d) => d.type === name).length
 }
 
+// 社区数据只算公开笔记：/api/docs 是 mixed 口径（公开+自己的含私密），
+// 登录后把自己私密笔记算进「社区数据」还列出私密标题，是口径造假。
+const publicDocs = computed(() => (Array.isArray(fileListData.value) ? fileListData.value : []).filter((d) => d.visibility === 'public'))
+const statsFailed = ref(false)
+async function loadStats() { statsFailed.value = (await store.fetchDocs()) === '获取失败' }
 const communityStats = computed(() => {
-  const all = Array.isArray(fileListData.value) ? fileListData.value : []
+  const all = publicDocs.value
   const sum = (k) => all.reduce((a, d) => a + (Number(d[k]) || 0), 0)
   return {
     notes: all.length,
@@ -335,7 +342,7 @@ const gonganHref = computed(() => {
 })
 
 const stats = computed(() => {
-  const docs = Array.isArray(fileListData.value) ? fileListData.value : []
+  const docs = publicDocs.value
   const subjCount = subjects.reduce((n, g) => n + g.cards.length, 0)
   let days = 1
   if (docs.length > 0) {
@@ -348,7 +355,7 @@ const stats = computed(() => {
 })
 
 const recentDocs = computed(() => {
-  const docs = Array.isArray(fileListData.value) ? [...fileListData.value] : []
+  const docs = [...publicDocs.value]
   return docs
     .sort((a, b) => (b.updated_at || b.created_at || '').localeCompare(a.updated_at || a.created_at || ''))
     .slice(0, 12)
@@ -370,7 +377,7 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id || doc.id}`)
 // ── 滚动渐现 ───────────────────────────────────────────────
 let io = null
 onMounted(() => {
-  store.fetchDocs()
+  loadStats()
   loadSiteConfig()
   loadDownloadInfo()
   io = new IntersectionObserver((entries) => {

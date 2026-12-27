@@ -11,7 +11,11 @@
       </header>
 
       <p v-if="loadError" class="dl-loaderr" role="alert">
-        最新版本信息没拉到，下面显示的是上次确认的版本，可能不是最新。
+        最新版本信息没拉到，下面显示的是页面内置的版本号和安装包，可能不是最新版。
+        <button type="button" class="dl-retry" :disabled="loading" @click="loadInfo">{{ loading ? '正在重新加载…' : '重新加载' }}</button>
+      </p>
+      <p v-if="checksumsFailed" class="dl-loaderr" role="alert">
+        文件大小和校验和（SHA-256）没拉到，下载后没法核对文件是否完整。
         <button type="button" class="dl-retry" :disabled="loading" @click="loadInfo">{{ loading ? '正在重新加载…' : '重新加载' }}</button>
       </p>
 
@@ -202,6 +206,7 @@ const copySha = async (key) => {
 }
 const loading = ref(false)
 const loadError = ref(false)
+const checksumsFailed = ref(false)
 async function loadInfo() {
   loading.value = true
   try {
@@ -213,7 +218,7 @@ async function loadInfo() {
     winBuild.value = j.winBuild
     loadError.value = false
   } catch { loadError.value = true }
-  try { checksums.value = await fetchChecksums() } catch { /* 校验和读不到就不显示 */ }
+  try { checksums.value = await fetchChecksums(); checksumsFailed.value = false } catch { checksumsFailed.value = true }
   loading.value = false
 }
 onMounted(loadInfo)
