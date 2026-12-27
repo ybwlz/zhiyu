@@ -8,6 +8,7 @@ import 'highlight.js/styles/github.css'
 import { full as emoji } from 'markdown-it-emoji'
 import { mathInlinePlugin, ensureMathJax } from '@/utils/mathjax-render.js'
 import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc, commentDraftKey, serializeCommentDraft, parseCommentDraft, marginNotesFromRows } from '@/utils/webReader.js'
+import { buildSelectionAnnotation, decodeZyik, inkDraftMetas, planInkRender } from '@/utils/webAnnotate.js'
 import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import { isNearBottom } from '@/utils/webEditorForm.js'
 import alerts from 'markdown-it-github-alerts'
@@ -196,7 +197,10 @@ const onSelChange = () => {
       endRange.collapse(false)
       const rect = endRange.getBoundingClientRect()
       if (!rect) return
-      selTip.value = { show: true, lastTxt: txt, x: rect.left + 6, y: Math.max(8, rect.top - 44) }
+      // 工具栏居中于 x：按半宽钳进视口，390 窄屏选到行首/行尾也不溢出
+      const half = isMine.value ? 150 : 56
+      const x = Math.min(Math.max(rect.left + 6, half + 8), Math.max(half + 8, window.innerWidth - half - 8))
+      selTip.value = { show: true, lastTxt: txt, x, y: Math.max(8, rect.top - 44) }
     } catch (e) { /* 忽略 */ }
   }, 120)
 }
@@ -426,6 +430,9 @@ const rendered = computed(() => { void mathReady.value; return doc.value ? md.re
 const docKey = computed(() => route.params.key || route.params.id)
 const docId = computed(() => doc.value?.id || null)
 const isPublic = computed(() => isPublicDoc(doc.value))
+// 批注/页边注只有作者能建改删（后端同一道门，App 的笔也只对自己文章出现）；
+// 别人的笔记网页只读展示，不摆点了才报错的按钮。
+const isMine = computed(() => !!doc.value && auth.isLogin && doc.value.user_id === auth.user?.id)
 // 附件卡（2026-12-26 覆盖全类型）：统一解析公开相对路径与私密签名 URL，
 // 图片/PDF/Office/文本/音视频给预览，压缩包等明说不支持在线预览只给下载。
 const previewOpen = ref(false)
@@ -711,6 +718,11 @@ watch(() => route.params.key, () => {
   prevNote.value = null
   nextNote.value = null
   summaryOpen.value = false
+  inkDrafts.value = []
+  inkDraftError.value = false
+  annDraft.value = null
+  mnEditId.value = null
+  mnDelId.value = null
   closeSearch()
   toolbarVisible.value = loadToolbarPref() !== 'closed'
   barsAutoHidden.value = false
@@ -947,6 +959,7 @@ const load = async () => {
   // 批注必须在这里再绑一次并拉数据，否则批注框不展开、不填字
   bindAnnotations(document.querySelector('.reader-card .markdown-body'), annMap.value, { editable: false })
   loadAnnData()
+  loadInkDrafts()
   collectOutline()
   loadAuthor()
   loadRating()
@@ -1252,6 +1265,8 @@ const viewerOpen = ref(false)
 const viewerUrl = ref('')
 const onContentClick = (e) => {
   const t = e.target
+  const mark = t?.closest?.('.ann-mark')
+  if (mark) { flashMarginNote(mark.dataset.annId); return }
   // 批注由全局委托处理（capture 阶段已拦截），这里只处理图片放大
   if (t && t.tagName === 'IMG') {
     viewerUrl.value = t.currentSrc || t.src
@@ -1340,11 +1355,176 @@ const loadAnnData = async () => {
     marginNotes.value = marginNotesFromRows(res.data || [])
     annError.value = false
     bindAnnotations(document.querySelector('.reader-card .markdown-body'), annMap.value, { editable: false })
+    applyAnnMarks()
   } catch (e) { annError.value = true /* 留旧批注，界面明说可重试，不装没有批注 */ }
 }
 const jumpMarginNote = (n) => {
   if (n.anchor) { scrollToAnchorText(n.anchor); return }
   if (typeof n.progress === 'number') jumpToPct(n.progress * 100)
+}
+// ── 高亮/下划线/页边注标回正文锚点（只读标记，不改正文数据）──
+// 锚点文字在单个文本节点里才包标记（跨行内格式的仍在页边注列表里，点条目跳段落）。
+const applyAnnMarks = () => {
+  const root = document.querySelector('.reader-card .markdown-body')
+  if (!root) return
+  root.querySelectorAll('.ann-mark').forEach(el => el.replaceWith(document.createTextNode(el.textContent || '')))
+  for (const n of marginNotes.value) {
+    if (!['highlight', 'underline', 'margin-note'].includes(n.type) || !n.anchor) continue
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    let node
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement
+      if (!parent || parent.closest('.ann-block, .ann-mark, pre, code')) continue
+      const idx = node.textContent.indexOf(n.anchor)
+      if (idx < 0) continue
+      const range = document.createRange()
+      range.setStart(node, idx)
+      range.setEnd(node, idx + n.anchor.length)
+      const mark = document.createElement('mark')
+      mark.className = 'ann-mark ann-mark-' + n.type
+      mark.dataset.annId = String(n.id)
+      mark.title = n.type === 'margin-note' && n.text ? n.text : n.label
+      try { range.surroundContents(mark) } catch (e) { /* 跨节点包不上就只留列表 */ }
+      break
+    }
+  }
+}
+// 点正文标记/书签印章 → 滚到页边注条目看内容并闪一下
+const flashMarginNote = (id) => {
+  const el = document.querySelector('[data-mn-id="' + id + '"]')
+  if (!el) return
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.classList.add('mn-flash')
+  setTimeout(() => el.classList.remove('mn-flash'), 1600)
+}
+// ── 选区新建高亮/下划线/文字批注（仅自己笔记，走既有批注接口）──
+const annBusy = ref(false)
+const annDraft = ref(null) // { sel, text } 文字批注小编辑卡（选区工具栏展开）
+const postSelectionAnn = async (type, sel, text) => {
+  const payload = buildSelectionAnnotation(type, sel, text, (readProgress.value || 0) / 100)
+  if (!payload) { toast.warning('先选中一段文字再批注'); return false }
+  annBusy.value = true
+  try {
+    await api.post('/notes/' + docId.value + '/annotations', payload)
+  } catch (e) {
+    toast.error(humanError(e, '批注没存上，稍后再试'))
+    annBusy.value = false
+    return false
+  }
+  annBusy.value = false
+  selTip.value.show = false
+  annDraft.value = null
+  window.getSelection()?.removeAllRanges()
+  toast.success(type === 'highlight' ? '已高亮' : type === 'underline' ? '已加下划线' : '批注已保存')
+  await loadAnnData() // 刷新后仍在：以服务端列表为准重标锚点
+  return true
+}
+const createSelectionAnn = (type) => {
+  if (annBusy.value || !isMine.value) return
+  const sel = selTip.value.lastTxt || ''
+  if (type === 'margin-note') {
+    annDraft.value = { sel, text: '' }
+    nextTick(() => document.querySelector('.sel-ann-input')?.focus())
+    return
+  }
+  postSelectionAnn(type, sel, '')
+}
+const saveAnnDraft = () => {
+  if (!annDraft.value || annBusy.value) return
+  if (!annDraft.value.text.trim()) { toast.warning('写一句批注再保存'); return }
+  postSelectionAnn('margin-note', annDraft.value.sel, annDraft.value.text.trim())
+}
+// ── 自己的页边注改/删（他人的只读，不给按钮）──
+const mnEditId = ref(null)
+const mnEditText = ref('')
+const mnDelId = ref(null)
+const mnBusy = ref(false)
+const editMarginNote = (n) => { mnEditId.value = n.id; mnEditText.value = n.text || ''; mnDelId.value = null }
+const saveMarginNote = async (n) => {
+  if (mnBusy.value) return
+  mnBusy.value = true
+  try {
+    await api.put('/annotations/' + n.id, { note_text: mnEditText.value.trim() })
+    n.text = mnEditText.value.trim()
+    mnEditId.value = null
+    toast.success('已保存')
+    applyAnnMarks()
+  } catch (e) { toast.error(humanError(e, '没存上，改动还在编辑框里')) }
+  mnBusy.value = false
+}
+const delMarginNote = async (n) => {
+  if (mnBusy.value) return
+  mnBusy.value = true
+  try {
+    await api.delete('/annotations/' + n.id)
+    marginNotes.value = marginNotes.value.filter(x => x.id !== n.id)
+    mnDelId.value = null
+    toast.success('已删除')
+    applyAnnMarks()
+  } catch (e) { toast.error(humanError(e, '没删掉，这条还在')) }
+  mnBusy.value = false
+}
+// ── 手写草稿墨迹只读（App 草稿在 ink_strokes，网页只能看、改去 App）──
+const inkDrafts = ref([])
+const inkDraftError = ref(false)
+const inkDraftMore = ref(0)
+const loadInkDrafts = async () => {
+  inkDrafts.value = []
+  inkDraftError.value = false
+  inkDraftMore.value = 0
+  if (!auth.isLogin || !docId.value) return // 统一墨迹接口需登录；游客不摆假空区
+  let metas
+  try {
+    const res = await api.get('/inks?note_id=' + docId.value)
+    metas = inkDraftMetas(res.data)
+  } catch (e) { inkDraftError.value = true; return }
+  inkDraftMore.value = Math.max(0, metas.length - 20)
+  const out = []
+  for (const m of metas.slice(0, 20)) {
+    const item = { id: m.id, plan: null, error: '' }
+    try {
+      const bin = await api.get('/inks/' + m.id + '/strokes', { responseType: 'arraybuffer' })
+      const strokes = decodeZyik(bin.data)
+      item.plan = planInkRender(strokes, m.canvas_w || 0, m.canvas_h || 0)
+      if (!item.plan.totalStrokes) item.error = '这条草稿没有笔画'
+    } catch (e) { item.error = '这条草稿的墨迹读不出来，去 App 里看' }
+    out.push(item)
+  }
+  inkDrafts.value = out
+  await nextTick()
+  drawInkDrafts()
+}
+const drawInkDrafts = () => {
+  document.querySelectorAll('canvas.ink-draft-canvas').forEach(cv => {
+    const d = inkDrafts.value.find(x => String(x.id) === cv.dataset.draftId)
+    const page = d?.plan?.pages[Number(cv.dataset.pageIdx || 0)]
+    if (!page) return
+    const cssW = cv.clientWidth || 640
+    const scale = Math.min(2, 1200 / Math.max(1, cssW))
+    cv.width = Math.round(cssW * scale)
+    cv.height = Math.round(cssW * (page.viewH / page.viewW) * scale)
+    const ctx = cv.getContext('2d')
+    if (!ctx) return
+    // 暖纸垫底：玄黑主题下墨迹也不沉底（纸面恒为暖纸色）
+    ctx.fillStyle = '#f5efe2'
+    ctx.fillRect(0, 0, cv.width, cv.height)
+    const sx = cv.width / page.viewW, sy = cv.height / page.viewH
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+    for (const s of page.strokes) {
+      ctx.save()
+      ctx.globalAlpha = s.alpha
+      ctx.strokeStyle = s.color
+      ctx.lineWidth = Math.max(1, s.width * sx)
+      ctx.beginPath()
+      s.points.forEach((p, i) => {
+        const x = (p[0] - page.minX) * sx, y = (p[1] - page.minY) * sy
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+      })
+      if (s.points.length === 1) ctx.lineTo((s.points[0][0] - page.minX) * sx + 0.1, (s.points[0][1] - page.minY) * sy)
+      ctx.stroke()
+      ctx.restore()
+    }
+  })
 }
 // 保险：批注数据一更新就重新绑定（防正文重渲染/数据加载的竞态导致批注没填上）
 watch(annMap, () => {
@@ -1589,25 +1769,71 @@ const sendFriendReq = async () => {
             :title="doc.title" :is-public="isPublic" />
         </div>
 
-        <div class="markdown-body reader-md" :style="mdStyle" v-html="rendered" @click="onContentClick" @error.capture="onContentImgError"></div>
+        <div class="reader-md-wrap">
+          <div class="markdown-body reader-md" :style="mdStyle" v-html="rendered" @click="onContentClick" @error.capture="onContentImgError"></div>
+          <!-- 书签印章：浮在正文上层盖着字、不移动排版（App 同形态）；点开滚到条目看心得 -->
+          <button v-for="n in marginNotes.filter(x => x.type === 'bookmark' && x.progress !== null)" :key="'stamp-' + n.id"
+            type="button" class="mn-stamp" :aria-label="'书签：' + (n.text || n.anchor || '心得')"
+            :title="n.text || '书签'"
+            :style="{ top: (n.progress * 100) + '%', left: n.stampX !== null ? (n.stampX * 100) + '%' : 'calc(100% - 18px)' }"
+            @click="flashMarginNote(n.id)">签</button>
+        </div>
 
         <ImageViewer :visible="viewerOpen" :url="viewerUrl" @close="viewerOpen = false" />
         <PdfPreview v-if="previewOpen && doc" :doc-id="docId" :title="doc.title" @close="previewOpen = false" />
         <DoodleBall v-if="doc" target=".reader-card" :doc-id="docId" :is-mine="doc.user_id === auth.user?.id" />
 
-        <!-- 页边注：App 里的书签/高亮/下划线/页边注/贴图，网页只读列出，点条目跳回锚点 -->
+        <!-- 页边注：书签/高亮/下划线/页边注/贴图列出，点条目跳回锚点；自己的可改删，他人的只读 -->
         <div v-if="annError" class="ann-load-err">批注没加载出来，显示的可能不全 <button type="button" @click="loadAnnData">重试</button></div>
         <section v-if="marginNotes.length" class="margin-notes">
           <h3 class="mn-title">页边注（{{ marginNotes.length }}）</h3>
-          <button v-for="n in marginNotes" :key="n.id" type="button" class="mn-item" @click="jumpMarginNote(n)">
-            <span class="mn-label">{{ n.label }}</span>
-            <span class="mn-body">
-              <span v-if="n.anchor" class="mn-anchor">{{ n.anchor }}</span>
-              <span v-if="n.text" class="mn-text">{{ n.text }}</span>
-              <img v-if="n.img" :src="n.img" alt="页边注图片" class="mn-img" loading="lazy" />
-              <span v-if="n.audit === 'blocked'" class="mn-audit">仅你可见</span>
-            </span>
-          </button>
+          <div v-for="n in marginNotes" :key="n.id" class="mn-item" :data-mn-id="n.id">
+            <button type="button" class="mn-main" @click="jumpMarginNote(n)">
+              <span class="mn-label">{{ n.label }}</span>
+              <span class="mn-body">
+                <span v-if="n.anchor" class="mn-anchor">{{ n.anchor }}</span>
+                <span v-if="n.text && mnEditId !== n.id" class="mn-text">{{ n.text }}</span>
+                <img v-if="n.img" :src="n.img" alt="页边注图片" class="mn-img" loading="lazy" />
+                <span v-if="n.audit === 'blocked'" class="mn-audit">仅你可见</span>
+              </span>
+            </button>
+            <div v-if="isMine && mnEditId === n.id" class="mn-edit">
+              <textarea v-model="mnEditText" class="mn-edit-input" rows="2" aria-label="批注内容" placeholder="写一句…"></textarea>
+              <div class="mn-edit-acts">
+                <button type="button" :disabled="mnBusy" @click="saveMarginNote(n)">保存</button>
+                <button type="button" :disabled="mnBusy" @click="mnEditId = null">取消</button>
+              </div>
+            </div>
+            <div v-else-if="isMine" class="mn-acts">
+              <template v-if="mnDelId === n.id">
+                <span class="mn-del-q">删掉这条？</span>
+                <button type="button" class="mn-danger" :disabled="mnBusy" @click="delMarginNote(n)">确认删除</button>
+                <button type="button" :disabled="mnBusy" @click="mnDelId = null">取消</button>
+              </template>
+              <template v-else>
+                <button type="button" @click="editMarginNote(n)">改</button>
+                <button type="button" @click="mnDelId = n.id">删</button>
+              </template>
+            </div>
+          </div>
+        </section>
+
+        <!-- 手写草稿墨迹只读：App 里写的草稿，网页暖纸垫底看，改去 App -->
+        <div v-if="inkDraftError" class="ann-load-err">手写草稿没加载出来 <button type="button" @click="loadInkDrafts">重试</button></div>
+        <section v-if="inkDrafts.length" class="ink-drafts">
+          <h3 class="mn-title">手写草稿（{{ inkDrafts.length }}）</h3>
+          <p class="ink-draft-hint">网页只能看，改笔画去 App 里。</p>
+          <div v-for="d in inkDrafts" :key="d.id" class="ink-draft">
+            <p v-if="d.error" class="ink-draft-err">{{ d.error }}</p>
+            <template v-else-if="d.plan">
+              <canvas v-for="(page, pi) in d.plan.pages" :key="pi" class="ink-draft-canvas"
+                :data-draft-id="d.id" :data-page-idx="pi"
+                :style="{ aspectRatio: page.viewW + ' / ' + page.viewH }"
+                role="img" :aria-label="'手写草稿第 ' + (pi + 1) + ' 页，共 ' + d.plan.totalStrokes + ' 笔'"></canvas>
+              <p v-if="d.plan.thinned" class="ink-draft-hint">笔画很多（{{ d.plan.totalStrokes }} 笔），网页已抽稀显示，完整样子去 App 看。</p>
+            </template>
+          </div>
+          <p v-if="inkDraftMore" class="ink-draft-hint">还有 {{ inkDraftMore }} 条草稿没列出来，去 App 里看全部。</p>
         </section>
 
         <!-- 附件卡：类型/大小说清，能预览给预览，不能预览明说 -->
@@ -1750,8 +1976,22 @@ const sendFriendReq = async () => {
 
         <!-- 选中文字定位：Teleport 到 body，避开 .reader-card 的 backdrop-filter 破坏 fixed 视口定位 -->
         <Teleport to="body">
-          <div v-if="selTip.show" class="sel-tip" :style="{ left: selTip.x + 'px', top: selTip.y + 'px' }">
-            <button type="button" @mousedown.prevent @click="locateBySelection"><el-icon class="tip-icon"><ChatLineSquare /></el-icon> 引用</button>
+          <div v-if="selTip.show" class="sel-tip" :style="{ left: selTip.x + 'px', top: selTip.y + 'px' }" @keydown.esc="annDraft = null; hideSelTip()">
+            <template v-if="annDraft">
+              <textarea v-model="annDraft.text" class="sel-ann-input" rows="2" aria-label="批注内容" placeholder="写一句批注…"></textarea>
+              <div class="sel-ann-acts">
+                <button type="button" :disabled="annBusy" @click="saveAnnDraft">保存批注</button>
+                <button type="button" :disabled="annBusy" @click="annDraft = null">取消</button>
+              </div>
+            </template>
+            <template v-else>
+              <button type="button" @mousedown.prevent @click="locateBySelection"><el-icon class="tip-icon"><ChatLineSquare /></el-icon> 引用</button>
+              <template v-if="isMine">
+                <button type="button" :disabled="annBusy" @mousedown.prevent @click="createSelectionAnn('highlight')">高亮</button>
+                <button type="button" :disabled="annBusy" @mousedown.prevent @click="createSelectionAnn('underline')">下划线</button>
+                <button type="button" :disabled="annBusy" @mousedown.prevent @click="createSelectionAnn('margin-note')">批注</button>
+              </template>
+            </template>
           </div>
         </Teleport>
 
@@ -2567,7 +2807,29 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
   position: fixed; z-index: 400; transform: translateX(-50%);
   background: var(--bg-soft); border: 1px solid var(--border);
   border-radius: 10px; padding: 5px var(--sp-2); box-shadow: var(--shadow-1);
+  display: flex; align-items: center; gap: 2px;
+  max-width: calc(100vw - 16px); box-sizing: border-box;
 }
+.sel-ann-input {
+  width: min(260px, calc(100vw - 120px)); box-sizing: border-box; resize: vertical;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--card-bg); color: var(--text1); font: inherit; font-size: 14px; padding: 6px 8px;
+}
+.sel-ann-acts { display: flex; flex-direction: column; }
+.reader-md-wrap { position: relative; }
+/* 标记是 JS 动态包进正文的，没有 scoped 属性，必须 :deep */
+.markdown-body :deep(mark.ann-mark) { color: inherit; cursor: pointer; border-radius: 2px; background: transparent; }
+.markdown-body :deep(mark.ann-mark-highlight) { background: color-mix(in srgb, #ffd93d 45%, transparent); }
+.markdown-body :deep(mark.ann-mark-underline) { border-bottom: 2px solid var(--brand-1); }
+.markdown-body :deep(mark.ann-mark-margin-note) { border-bottom: 2px dotted var(--brand-1); }
+.mn-stamp {
+  position: absolute; z-index: 3; transform: translate(-50%, -50%);
+  width: 26px; height: 26px; border-radius: 6px; padding: 0;
+  border: 1.5px solid #b4442c; color: #b4442c;
+  background: color-mix(in srgb, #b4442c 10%, var(--card-bg));
+  font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.mn-stamp:hover, .mn-stamp:focus-visible { background: color-mix(in srgb, #b4442c 24%, var(--card-bg)); }
 .sel-tip button {
   border: none; background: transparent; color: var(--brand-1);
   font-size: var(--fs-md); cursor: pointer; padding: var(--sp-1) var(--sp-2); white-space: nowrap;
@@ -2686,7 +2948,21 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 .ann-load-err button { margin-left: 8px; border: none; background: none; color: var(--accent, var(--text1)); cursor: pointer; font: inherit; text-decoration: underline; }
 .margin-notes { margin-top: 28px; }
 .mn-title { font-size: 16px; color: var(--text1); margin: 0 0 10px; }
-.mn-item { display: flex; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card-bg); cursor: pointer; font: inherit; box-sizing: border-box; }
+.mn-item { width: 100%; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card-bg); box-sizing: border-box; }
+.mn-item.mn-flash { border-color: var(--brand-1); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-1) 35%, transparent); }
+.mn-main { display: flex; gap: 10px; width: 100%; text-align: left; padding: 0; border: none; background: none; cursor: pointer; font: inherit; }
+.mn-acts, .mn-edit-acts { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.mn-acts button, .mn-edit-acts button { border: 1px solid var(--border); background: none; color: var(--text2); border-radius: 999px; padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.mn-acts button:hover, .mn-edit-acts button:hover { color: var(--text1); border-color: var(--brand-1); }
+.mn-acts .mn-danger { color: #b4442c; border-color: #b4442c; }
+.mn-del-q { color: var(--text2); font-size: 13px; }
+.mn-edit { margin-top: 8px; }
+.mn-edit-input { width: 100%; box-sizing: border-box; resize: vertical; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-soft); color: var(--text1); font: inherit; font-size: 14px; padding: 6px 8px; }
+.ink-drafts { margin-top: 28px; }
+.ink-draft { margin-bottom: 14px; }
+.ink-draft-canvas { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--r-md); background: #f5efe2; margin-bottom: 8px; }
+.ink-draft-hint { color: var(--text2); font-size: 13px; margin: 4px 0 10px; }
+.ink-draft-err { color: var(--text2); font-size: 13.5px; border: 1px dashed var(--border); border-radius: var(--r-md); padding: 10px 12px; }
 .mn-label { flex-shrink: 0; font-size: 12px; color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; height: fit-content; }
 .mn-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .mn-anchor { color: var(--text2); font-size: 13px; border-left: 3px solid var(--border); padding-left: 8px; overflow-wrap: anywhere; }

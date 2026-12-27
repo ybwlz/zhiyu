@@ -89,10 +89,13 @@ export function marginNotesFromRows(rows) {
     if (typeof data === 'string') { try { data = JSON.parse(data) } catch (e) { data = null } }
     const progress = data && typeof data.progress === 'number'
       ? Math.min(1, Math.max(0, data.progress)) : null
+    // 印章横向位置（App 书签 ann_data.stamp_x）：网页印章锚定正文相对位置用
+    const stampX = data && typeof data.stamp_x === 'number'
+      ? Math.min(1, Math.max(0, data.stamp_x)) : null
     out.push({
       id: r.id, type, label: MARGIN_LABELS[type],
       text: String(r.note_text || ''), anchor: String(r.sel_text || (data && data.anchor_text) || ''),
-      img: annImgSrc(r.img_path), progress,
+      img: annImgSrc(r.img_path), progress, stampX,
       audit: String(r.audit_status || ''),
     })
   }
