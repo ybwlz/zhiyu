@@ -1528,9 +1528,16 @@ def group_message_recall(gid, mid, user=None):
 @bp.route('/api/notices', methods=['GET'])
 @require_login
 def user_notices(user=None):
-    """当前用户可见的系统通知（管理后台发给全体/该用户的），按时间倒序"""
-    page = max(1, int(request.args.get('page') or 1))
-    size = min(50, max(10, int(request.args.get('size') or 20)))
+    """当前用户可见的系统通知（管理后台发给全体/该用户的），按时间倒序。
+
+    与通知中心 /api/notifications 同源同一行（is_read 同步），这里是
+    消息页/App 系统 tab 的专用口径：只 admin_notice、带 total/unread。
+    """
+    try:
+        page = max(1, int(request.args.get('page') or 1))
+        size = min(50, max(1, int(request.args.get('size') or 20)))
+    except (TypeError, ValueError):
+        return jsonify({'error': '分页参数不对'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1543,16 +1550,24 @@ def user_notices(user=None):
                 ORDER BY id DESC LIMIT %s OFFSET %s""", (user['id'], size, (page - 1) * size))
             items = []
             for r in cur.fetchall():
+                title, content = '系统通知', ''
                 try:
                     e = json.loads(r['extra'] or '{}')
-                    title = e.get('title') or '系统通知'
-                    content = e.get('content') or ''
+                    if isinstance(e, dict):
+                        if isinstance(e.get('title'), str) and e['title']:
+                            title = e['title']
+                        if isinstance(e.get('content'), str):
+                            content = e['content']
+                    else:
+                        content = (r['extra'] or '')[:500]
                 except Exception:
-                    title = '系统通知'
                     content = (r['extra'] or '')[:500]
                 items.append({'id': r['id'], 'title': title, 'content': content,
                               'is_read': bool(r['is_read']), 'created_at': r['created_at']})
         return jsonify({'total': total, 'unread': unread, 'page': page, 'items': items})
+    except Exception as e:
+        print('[ERROR]', e)
+        return jsonify({'error': '系统通知没加载出来，稍后再试'}), 500
     finally:
         conn.close()
 
@@ -1560,9 +1575,29 @@ def user_notices(user=None):
 @bp.route('/api/notices/read', methods=['POST'])
 @require_login
 def user_notices_read(user=None):
-    """把系统通知标为已读：不传 ids 则全部标已读，传 ids 只标指定几条"""
-    data = request.get_json(silent=True) or {}
-    ids = [int(x) for x in (data.get('ids') or []) if str(x).isdigit()]
+    """把系统通知标为已读：不传 ids 或 ids=[] 则全部标已读（App 既有
+    契约），传非空 ids 只标指定几条。ids 全非法时 400 明说，绝不
+    顺手把全部标已读；回 updated 实际更新条数。"""
+    data = request.get_json(silent=True)
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '参数不对'}), 400
+    raw = data.get('ids')
+    if raw is not None and not isinstance(raw, list):
+        return jsonify({'error': '参数不对'}), 400
+    ids = []
+    for x in (raw or [])[:200]:
+        if isinstance(x, bool):
+            continue
+        try:
+            n = int(x)
+        except (TypeError, ValueError):
+            continue
+        if n > 0 and n not in ids:
+            ids.append(n)
+    if raw and not ids:
+        return jsonify({'error': '没有要标已读的通知'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1572,7 +1607,11 @@ def user_notices_read(user=None):
                             (user['id'], *ids))
             else:
                 cur.execute("UPDATE notifications SET is_read=1 WHERE user_id=%s AND type='admin_notice' AND is_read=0", (user['id'],))
+            updated = cur.rowcount
         conn.commit()
-        return jsonify({'ok': True})
+        return jsonify({'ok': True, 'updated': updated})
+    except Exception as e:
+        print('[ERROR]', e)
+        return jsonify({'error': '标已读没成功，稍后再试'}), 500
     finally:
         conn.close()

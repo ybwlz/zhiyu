@@ -474,7 +474,8 @@ def week_compare(conn, uid):
     """本周 vs 上周（自然周，周一开头，东八区）。
     指标：阅读篇数（read_logs 去重 doc）、阅读分钟、新增笔记、复习完成数。
     has_compare 为 False 时前端显示“暂无对比”，不编差值。"""
-    today = datetime.now(CHINA_TZ).date()
+    now_cn = datetime.now(CHINA_TZ).replace(tzinfo=None)
+    today = now_cn.date()
     monday = today - timedelta(days=today.weekday())
     this_start = datetime(monday.year, monday.month, monday.day)
     last_start = this_start - timedelta(days=7)
@@ -482,20 +483,24 @@ def week_compare(conn, uid):
     def _window(cur, start, end):
         s = start.strftime('%Y-%m-%d %H:%M:%S')
         e = end.strftime('%Y-%m-%d %H:%M:%S')
-        cur.execute("""SELECT COUNT(DISTINCT doc_id) AS docs, COALESCE(SUM(seconds), 0) AS secs
+        cur.execute("""SELECT COUNT(DISTINCT doc_id) AS docs,
+                       COALESCE(SUM(CASE WHEN seconds > 0 THEN seconds ELSE 0 END), 0) AS secs
                        FROM read_logs WHERE user_id=%s
                        AND CONVERT_TZ(created_at,'+00:00','+08:00') >= %s
                        AND CONVERT_TZ(created_at,'+00:00','+08:00') < %s""",
                     (uid, s, e))
         r = cur.fetchone()
-        # 周对比新增笔记（resources 切读：created_at 在 resources）
+        # 周对比新增笔记：与成就 writer 同口径（书房里的篇数，含论文/
+        # 文件），但回收站里的不算——删了还涨数是假的
         if use_resources():
-            cur.execute("""SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL
+            cur.execute("""SELECT COUNT(*) AS c FROM resources WHERE user_id=%s
+                       AND deleted_at IS NULL AND trashed_at IS NULL
                        AND CONVERT_TZ(created_at,'+00:00','+08:00') >= %s
                        AND CONVERT_TZ(created_at,'+00:00','+08:00') < %s""",
                         (uid, s, e))
         else:
             cur.execute("""SELECT COUNT(*) AS c FROM docs WHERE user_id=%s
+                       AND trashed_at IS NULL
                        AND CONVERT_TZ(created_at,'+00:00','+08:00') >= %s
                        AND CONVERT_TZ(created_at,'+00:00','+08:00') < %s""",
                         (uid, s, e))
@@ -512,7 +517,10 @@ def week_compare(conn, uid):
                 'reviews_done': int(reviews or 0)}
 
     with conn.cursor() as cur:
-        this_week = _window(cur, this_start, this_start + timedelta(days=7))
+        # 本周窗只到现在：未来时间行（时钟偏差/导入）不提前算进本周
+        this_week = _window(cur, this_start,
+                            min(this_start + timedelta(days=7),
+                                now_cn + timedelta(seconds=1)))
         last_week = _window(cur, last_start, this_start)
     return {'this_week': this_week, 'last_week': last_week,
             'has_compare': any(v > 0 for v in last_week.values()),
