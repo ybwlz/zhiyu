@@ -11,6 +11,33 @@ from notification_prefs import CATEGORIES, get_prefs, save_prefs, disabled_types
 
 bp = Blueprint('social', __name__)
 
+# 通知类型白名单（列表 types 筛选与已读 types 范围共用同一口径）。
+# mention：后端目前从不生成（无 @ 提醒生成侧），进白名单只为让
+# types=mention 回空而不是回全部；真做 @ 提醒时生成侧补上即可。
+KNOWN_NOTI_TYPES = {'like', 'favorite', 'comment', 'reply', 'mention', 'message',
+                    'friend_request', 'friend_accepted', 'follow', 'series_update',
+                    'doc_update', 'doc_cited', 'digest', 'admin_notice',
+                    'admin_coins', 'redeem'}
+
+
+def _clean_types(raw):
+    """types 入参归一：数组或逗号串 → 已知类型列表（去重保序）。
+    没传返回 None；传了但全不认识返回 []（调用方明说/回空，不回全部）。"""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        parts = raw.split(',')
+    elif isinstance(raw, list):
+        parts = [str(v) for v in raw]
+    else:
+        return []
+    out = []
+    for t in parts:
+        t = t.strip()
+        if t in KNOWN_NOTI_TYPES and t not in out:
+            out.append(t)
+    return out
+
 @bp.route('/api/notifications', methods=['GET'])
 @require_login
 def notifications_list(user=None):
@@ -31,15 +58,20 @@ def notifications_list(user=None):
             if hidden:
                 hide_sql = ' AND n.type NOT IN (' + ','.join(['%s'] * len(hidden)) + ')'
                 hide_args = list(hidden)
+            # 分类筛选（通知中心）：types=like,favorite，只认已知类型。
+            # mention 进白名单但后端目前从不生成（没有 @ 提醒生成侧），
+            # App「提到我」类传它回空列表+unread 0，不回全部。
+            # 带 types 时 unread 只数该 types（App 互动 tab 不再客户端扣账）；
+            # 不带 types 旧口径不变。types 传了但全不认识：回空，不回全部。
+            raw_types = request.args.get('types')
+            want = [t for t in (raw_types or '').split(',') if t in KNOWN_NOTI_TYPES]
+            if raw_types:
+                if want:
+                    hide_sql += ' AND n.type IN (' + ','.join(['%s'] * len(want)) + ')'
+                    hide_args += want
+                else:
+                    hide_sql += ' AND 1=0'
             unread_hide_sql, unread_hide_args = hide_sql, list(hide_args)
-            # 分类筛选（通知中心）：types=like,favorite，只认已知类型
-            known = {'like', 'favorite', 'comment', 'reply', 'message',
-                     'friend_request', 'friend_accepted', 'follow', 'series_update', 'doc_update',
-                     'doc_cited', 'digest', 'admin_notice', 'admin_coins', 'redeem'}
-            want = [t for t in (request.args.get('types') or '').split(',') if t in known]
-            if want:
-                hide_sql += ' AND n.type IN (' + ','.join(['%s'] * len(want)) + ')'
-                hide_args += want
             # 通知附带的笔记 public_id/标题（resources 切读：JOIN 过渡形态）
             if use_resources():
                 cur.execute("""SELECT n.id, n.type, n.doc_id, n.actor_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
@@ -94,19 +126,33 @@ def notification_prefs(user=None):
 @bp.route('/api/notifications/read', methods=['POST'])
 @require_login
 def notifications_read(user=None):
-    """标记全部已读（或指定 id / ids 一批，只动本人）"""
+    """标记全部已读（或指定 id / ids 一批，只动本人）。
+    带 types（数组或逗号串）只标该 types——互动 tab 全部已读不误清
+    系统通知、超一页也一次清完；不带 types 旧口径（全部）不变。
+    types 全不认识 / ids 全非法：400 明说，绝不顺手全清。"""
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '参数不对'}), 400
+    want = _clean_types(data.get('types'))
+    if want is not None and not want:
+        return jsonify({'error': '没有认得出的通知类别，什么都没标'}), 400
+    if 'ids' in data and not _clean_ids(data):
+        return jsonify({'error': '没有认得出的通知，什么都没标'}), 400
+    type_sql, type_args = '', []
+    if want:
+        type_sql = ' AND type IN (' + ','.join(['%s'] * len(want)) + ')'
+        type_args = want
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             ids = _clean_ids(data)
             if ids:
                 ph = ','.join(['%s'] * len(ids))
-                cur.execute(f"UPDATE notifications SET is_read=1 WHERE user_id=%s AND id IN ({ph})", [user['id']] + ids)
+                cur.execute(f"UPDATE notifications SET is_read=1 WHERE user_id=%s AND id IN ({ph})" + type_sql, [user['id']] + ids + type_args)
             elif data.get('id'):
-                cur.execute("UPDATE notifications SET is_read=1 WHERE id=%s AND user_id=%s", (data['id'], user['id']))
+                cur.execute("UPDATE notifications SET is_read=1 WHERE id=%s AND user_id=%s" + type_sql, [data['id'], user['id']] + type_args)
             else:
-                cur.execute("UPDATE notifications SET is_read=1 WHERE user_id=%s", (user['id'],))
+                cur.execute("UPDATE notifications SET is_read=1 WHERE user_id=%s" + type_sql, [user['id']] + type_args)
         conn.commit()
     finally:
         conn.close()

@@ -6,8 +6,8 @@
     <div class="nt-head">
       <button class="nt-back" type="button" aria-label="返回" @click="$router.back()">←</button>
       <h1 class="nt-title">通知中心</h1>
-      <span v-if="unread > 0" class="nt-unread">{{ unread }} 条未读</span>
-      <button v-if="unread > 0" class="nt-act" type="button" :disabled="busy" @click="readAll">全部已读</button>
+      <span v-if="unread > 0" class="nt-unread">{{ cat === 'all' ? unread + ' 条未读' : '本类 ' + unread + ' 条未读' }}</span>
+      <button v-if="unread > 0" class="nt-act" type="button" :disabled="busy" @click="readAll">{{ cat === 'all' ? '全部已读' : '本类全部已读' }}</button>
       <button v-if="items.length" class="nt-act" type="button" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
     </div>
     <div class="nt-cats" role="tablist" aria-label="通知分类">
@@ -148,10 +148,12 @@ async function readAll() {
   if (busy.value) return
   busy.value = true
   try {
-    await api.post('/notifications/read')
+    // 分类页只标本类（types 范围），不连其他类/系统通知一起清；全部页旧口径
+    const types = CATS.find(c => c.key === cat.value)?.types || ''
+    await api.post('/notifications/read', types ? { types: types.split(',') } : undefined)
     items.value.forEach(n => (n.is_read = 1))
     unread.value = 0
-    toast.success('全部标为已读了')
+    toast.success(types ? '本类全部标为已读了，其他类没动' : '全部标为已读了')
   } catch (e) { toast.error(humanError(e, '全部已读没成功，通知还在，可以重试')) }
   busy.value = false
 }

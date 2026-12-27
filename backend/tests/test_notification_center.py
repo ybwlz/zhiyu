@@ -79,8 +79,9 @@ class NotificationCenterTest(unittest.TestCase):
         d = r.get_json()
         self.assertEqual(len(d['list']), 1)
         self.assertEqual(d['list'][0]['type'], 'comment')
-        # 分类筛选不影响全局未读数
-        self.assertEqual(d['unread'], 4)
+        # 2026-12-28 起带 types 时 unread 只数该 types（App 互动 tab
+        # 不再客户端扣账）；不带 types 仍是全局未读，见上面 unread=4。
+        self.assertEqual(d['unread'], 1)
 
     def test_batch_read_delete_only_own(self):
         uid, h = self._user()
