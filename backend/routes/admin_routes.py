@@ -14,6 +14,7 @@ from auth import require_perm, require_role, require_backend, user_can, ALL_PERM
 from utils import grant_points, log_admin, check_sensitive, ai_moderate, mask_email
 from utils import grant_points, log_admin, check_sensitive, ai_moderate
 from recycle_bin import purge_doc, release_files
+from user_purge import purge_user
 
 bp = Blueprint('admin', __name__)
 
@@ -247,19 +248,10 @@ def admin_delete_user(user, uid):
                 return jsonify({'error': '不能删除自己'}), 400
             if row['role'] == 'admin':
                 return jsonify({'error': '站长不能被删除'}), 403
-            # 级联清理
-            for t in ('tokens', 'notifications', 'point_logs', 'reading_list', 'follows', 'friendships', 'messages'):
-                try:
-                    cur.execute(f"DELETE FROM {t} WHERE user_id=%s OR actor_id=%s", (uid, uid))
-                except Exception:
-                    pass
-            if use_resources_write():
-                # 写重定向：该用户的笔记在 resources 侧批量软删（docs 行保留归档，与删除组同口径）
-                cur.execute("UPDATE resources SET deleted_at=NOW() WHERE user_id=%s AND deleted_at IS NULL", (uid,))
-            else:
-                cur.execute("DELETE FROM docs WHERE user_id=%s", (uid,))
-                sync_user_docs_deleted(cur, uid)  # resources 双写：批量软删（失败不阻断主写）
-            cur.execute("DELETE FROM users WHERE id=%s", (uid,))
+            # 硬删级联逐表清净（user_purge）：与确认文案「全部笔记/评论/
+            # 数据将被清除」对齐；他人计数扣减、群聊转交、已上架宠物/
+            # 每日一题匿名保留、兑换码已用不复活、审计日志保留。
+            purge_user(cur, uid)
         conn.commit()
         log_admin(conn, user['id'], 'delete_user', 'user', uid)
         conn.commit()

@@ -1243,7 +1243,7 @@ async function batchDelUsers() {
   const list = userList.value.filter(u => selUsers.has(u.id) && u.role !== 'admin')
   const skip = selUsers.count.value - list.length
   if (!list.length) { toast(skip ? '所选用户均为站长，不可删除' : '请先勾选用户', 'err'); return }
-  if (!(await askConfirm({ title: '批量删除用户', msg: `确认删除所选 ${list.length} 位用户？${skip ? `（${skip} 位站长，已跳过）` : ''}其全部笔记/评论/数据将被清除，不可恢复！`, danger: true }))) return
+  if (!(await askConfirm({ title: '批量删除用户', msg: `确认删除所选 ${list.length} 位用户？${skip ? `（${skip} 位站长，已跳过）` : ''}其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。`, danger: true }))) return
   await runBatch(list, '批量删除用户', u => api.delete(`/admin/users/${u.id}`), async (failed) => { await loadUsers(uPage.value); selUsers.keepOnly(failed.map(x => x.id)) })
 }
 async function batchUnpublishDocs() {
@@ -1352,7 +1352,7 @@ async function previewDoc(d) {
 
 async function banUser(u) { if (!(await askConfirm({ title: '封禁用户', msg: `确认封禁 ${u.username}？封禁后其公开笔记会隐藏。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/ban`); toast('已封禁 ' + u.username); loadUsers(uPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
 async function unbanUser(u) { await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/unban`); toast('已解封 ' + u.username); loadUsers(uPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
-async function delUser(u) { if (!(await askConfirm({ title: '删除用户', msg: `确认删除用户 ${u.username}？其全部笔记/评论/数据将被清除，不可恢复！`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.delete(`/admin/users/${u.id}`); toast('已删除用户'); loadUsers(uPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
+async function delUser(u) { if (!(await askConfirm({ title: '删除用户', msg: `确认删除用户 ${u.username}？其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.delete(`/admin/users/${u.id}`); toast('已删除用户'); loadUsers(uPage.value) } catch (e) { toast(e.response?.data?.error || '操作失败', 'err') } }) }
 async function openManager(u) {
   // 用户列表一键设为辅助管理员（默认：审核/笔记/评论），精细权限在「管理员」模块调整
   if (!(await askConfirm({ title: '设为辅助管理员', msg: `确认将 ${u.username} 设为辅助管理员？（默认权限：审核/笔记/评论）` }))) return

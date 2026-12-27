@@ -386,7 +386,10 @@ class _AdminCases:
         self.assertIsNone(self._row('resources', d['id']))
         self.assertIsNone(self._row('docs', d['id']))
 
-    def test_admin_delete_user_soft_deletes_notes(self):
+    def test_admin_delete_user_hard_deletes_notes(self):
+        # 2026-12-27 口径更正：确认文案「全部笔记/评论/数据将被清除」
+        # 是硬删，笔记两表本体一并真删（旧软删留孤儿行，见
+        # test_admin_delete_cascade.py 逐表核真）。
         victim, vtok = None, None
         conn = get_conn()
         try:
@@ -400,9 +403,8 @@ class _AdminCases:
                                headers=self._hdr(self.tadmin))
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         self.assertIsNone(self._row('users', victim))
-        res = self._row('resources', d['id'])
-        self.assertIsNotNone(res)
-        self.assertIsNotNone(res['deleted_at'])
+        self.assertIsNone(self._row('resources', d['id']))
+        self.assertIsNone(self._row('docs', d['id']))
         self._sql("DELETE FROM tokens WHERE user_id=%s", (victim,))
 
     def test_admin_delete_comment_count(self):
