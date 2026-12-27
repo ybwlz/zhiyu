@@ -4,7 +4,7 @@ from flask import Blueprint, request, jsonify
 import hmac
 import os
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from werkzeug.security import check_password_hash
 
@@ -15,7 +15,8 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    normalize_storage_path, quota_exceeded_response,
                    register_file, release_file, sha256_bytes,
                    storage_path_to_url)
-from auth import EMAIL_CODES, get_current_user, require_login
+from auth import (CODE_RESEND, CODE_TTL, EMAIL_CODES, get_current_user,
+                  require_login, send_email_code)
 from signed_uploads import sign_doc_row
 from privacy import can_view_profile
 from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT, mask_email,
@@ -197,6 +198,20 @@ def user_profile(uid):
                 u['is_following'] = bool(cur.fetchone())
                 cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (uid, viewer['id']))
                 u['is_followed_by'] = bool(cur.fetchone())
+            if not (viewer and viewer['id'] == uid):
+                # 主页公开关：计数与头像框也不露（列表/简介遮蔽了，数字不许漏底）；
+                # 关注列表公开关：关注/粉丝计数同样遮蔽（列表本就隐藏）
+                if not u.get('profile_visible', 1):
+                    u['public_notes'] = 0
+                    u['received_likes'] = 0
+                    u['friends_count'] = 0
+                    u['following_count'] = 0
+                    u['followers_count'] = 0
+                    u['avatar_frame'] = None
+                    u['level'] = level_for_score(0)
+                elif not u.get('following_public', 1):
+                    u['following_count'] = 0
+                    u['followers_count'] = 0
             # 头像历史只给本人（编辑资料页换头像用，他人看不到）
             if viewer and viewer['id'] == uid:
                 u['avatar_history'] = _avatar_history_rows(
@@ -698,6 +713,42 @@ def reset_cover(user=None):
     finally:
         conn.close()
     return jsonify({'success': True})
+
+@bp.route('/api/user/cancel-account/send-code', methods=['POST'])
+@require_login
+def cancel_account_send_code(user=None):
+    """无密码账号注销发码：验证码发到本人绑定邮箱（服务端取真实邮箱）。
+
+    网页/App 拿到的本人邮箱一律脱敏，前端没法自己调 send-code
+    （旧流程永远报「联系管理员」）；这里登录后由服务端发。
+    有密码的账号明说用密码确认，不发码。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT password_hash, email FROM users WHERE id=%s", (user['id'],))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return jsonify({'error': '账号不存在'}), 400
+    if row['password_hash']:
+        return jsonify({'error': '你的账号设过密码，注销时输入登录密码确认就行'}), 400
+    mail = (row['email'] or '').strip().lower()
+    if not mail:
+        return jsonify({'error': '账号没绑邮箱又没密码，注销要联系管理员'}), 400
+    now = datetime.now()
+    prev = EMAIL_CODES.get(mail)
+    if prev and prev['last_sent'] and now - prev['last_sent'] < CODE_RESEND:
+        return jsonify({'error': '发送太频繁，请 60 秒后再试'}), 429
+    code = f'{secrets.randbelow(1000000):06d}'
+    EMAIL_CODES[mail] = {'code': code, 'expires': now + CODE_TTL, 'last_sent': now}
+    sent = send_email_code(mail, code)
+    if not sent:
+        EMAIL_CODES.pop(mail, None)
+        return jsonify({'error': '验证码没发出去，稍后再试'}), 502
+    return jsonify({'success': True, 'email': mask_email(mail)})
+
 
 @bp.route('/api/user/cancel-account', methods=['POST'])
 @require_login

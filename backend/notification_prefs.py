@@ -20,6 +20,7 @@ CATEGORIES = {
     'comment': ('comment', 'reply'),
     'message': ('message',),
     'friend_request': ('friend_request',),
+    'follow': ('follow',),
     'updates': ('series_update', 'doc_update', 'doc_cited'),
     'digest': ('digest',),
 }

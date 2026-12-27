@@ -239,12 +239,13 @@
     <!-- 隐私设置 -->
     <section v-if="section === 'privacy'" class="set-card">
       <h3 class="set-group"><AppIcon name="settings" />隐私</h3>
+      <p v-if="accountLoadError" class="set-msg err">隐私设置没加载出来，下面显示的可能不是最新的，先别动开关。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
       <div v-for="r in privacyRows" :key="r.key" class="set-row priv-row">
         <span class="set-row-txt">
           <span class="set-row-title">{{ r.label }}</span>
           <span class="set-row-sub">{{ r.hint }}</span>
         </span>
-        <button class="set-switch" :class="{ on: privacy[r.key] }" :aria-label="r.label" @click="togglePriv(r.key)"><span class="knob"></span></button>
+        <button class="set-switch" :class="{ on: privacy[r.key] }" :disabled="privSaving === r.key || accountLoadError" :aria-label="r.label" @click="togglePriv(r.key)"><span class="knob"></span></button>
       </div>
       <div class="set-row">
         <label>谁能给我发私信</label>
@@ -402,8 +403,8 @@ export default {
       checkingUpdate: false,
       // 最新版简介：读 /changelog.xml 第一项的标题 + 描述（一句话），读不到就只显示当前版本
       latestSummary: '',
-      notifPrefs: { like: true, favorite: true, comment: true, message: true, friend_request: true, updates: true, digest: true },
-      notifLoading: false, notifError: '', notifSaving: '',
+      notifPrefs: { like: true, favorite: true, comment: true, message: true, friend_request: true, follow: true, updates: true, digest: true },
+      notifLoading: false, notifError: '', notifSaving: '', privSaving: '',
     }
   },
   computed: {
@@ -447,6 +448,7 @@ export default {
         { key: 'comment', label: '评论与回复', hint: '有人评论你的笔记、回复你的评论时提醒' },
         { key: 'message', label: '私信', hint: '有人发私信时进通知列表；关掉后私信本身照常到，只是不再进通知' },
         { key: 'friend_request', label: '好友请求', hint: '有人请求添加你为好友时提醒' },
+        { key: 'follow', label: '新关注', hint: '有人关注你时提醒' },
         { key: 'updates', label: '更新动态', hint: '追更的合集出新章、订阅的笔记更新、你的笔记被引用时提醒' },
         { key: 'digest', label: '每日摘要', hint: '每天一条站内动态摘要' },
       ]
@@ -589,10 +591,14 @@ export default {
       } finally { this.notifSaving = '' }
     },
     async saveDm() {
+      const dmPrev = (this.auth.user && this.auth.user.dm_permission) || 'all'
       try {
         await this.auth.updateProfile({ dm_permission: this.privacy.dm_permission })
         toast.success('私信权限已更新')
-      } catch (e) { toast.error('保存失败') }
+      } catch (e) {
+        this.privacy.dm_permission = dmPrev
+        toast.error('没保存上，已恢复原来的私信权限')
+      }
     },
     setTheme(id) {
       if (id !== themeState.id) applyTheme(id)
@@ -773,14 +779,16 @@ export default {
       } finally { this.savingId = false }
     },
     async togglePriv(key) {
+      if (this.privSaving || this.accountLoadError) return
       this.privacy[key] = !this.privacy[key]
+      this.privSaving = key
       try {
         await this.auth.updateProfile({ [key]: this.privacy[key] ? 1 : 0 })
         toast.success('隐私设置已更新')
       } catch (e) {
         this.privacy[key] = !this.privacy[key]
-        toast.error('保存失败')
-      }
+        toast.error('没保存上，开关已恢复原样')
+      } finally { this.privSaving = '' }
     },
     async savePwd() {
       if (this.savingPwd) return
@@ -815,21 +823,21 @@ export default {
       } finally { this.savingPwd = false }
     },
     async sendCancelCode() {
-      // 无密码账号注销验本人邮箱验证码（与改邮箱共用 send-code）
-      const mail = (this.auth.user && this.auth.user.email) || ''
-      if (!mail || mail.includes('*')) { this.cancelMsg = '账号没绑邮箱又没密码，注销要联系管理员'; this.cancelErr = true; return }
+      // 无密码账号注销验本人邮箱验证码：本人邮箱前端只有脱敏值，
+      // 由服务端发到绑定邮箱（/user/cancel-account/send-code）
       if (this.sending || this.codeCountdown > 0) return
       this.sending = true
       try {
-        await api.post('/auth/send-code', { email: mail })
+        const r = await api.post('/user/cancel-account/send-code')
         this.startCodeCountdown()
-        this.cancelMsg = '验证码已发送到你的邮箱'; this.cancelErr = false
+        this.cancelMsg = '验证码已发送到你的邮箱' + (r.data.email ? '（' + r.data.email + '）' : ''); this.cancelErr = false
       } catch (e) {
         this.cancelMsg = '验证码没发出去：' + (e.response?.data?.error || '稍后重试'); this.cancelErr = true
       }
       this.sending = false
     },
     async doCancelAccount() {
+      if (this.cancelling) return
       if (this.cancelForm.confirm.trim() !== '注销') {
         this.cancelMsg = '在确认框输入「注销」两个字，才会执行'; this.cancelErr = true; return
       }

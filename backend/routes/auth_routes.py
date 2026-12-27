@@ -358,6 +358,8 @@ def auth_change_password(user=None):
             # 未设置过密码（验证码注册用户）：免旧密码直接设置
             if row['password_hash'] and not check_password_hash(row['password_hash'], old_pw):
                 return jsonify({'error': '旧密码不正确'}), 400
+            if row['password_hash'] and new_pw == old_pw:
+                return jsonify({'error': '新密码和当前密码一样，换一个不同的'}), 400
             cur.execute('UPDATE users SET password_hash=%s WHERE id=%s',
                         (generate_password_hash(new_pw), user['id']))
             # 改密后其他设备立即下线，本机保留，避免盗号者继续在线。

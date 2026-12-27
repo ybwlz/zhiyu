@@ -316,6 +316,10 @@ def follow_toggle(user=None):
                 following = True
             cur.execute("SELECT COUNT(*) AS c FROM follows WHERE followee_id=%s", (target,))
             followers_count = cur.fetchone()['c']
+            if following:
+                # 新关注通知（通知中心/App 早有 follow 分类，后端此前从未生成；
+                # 偏好里关掉 follow 的人不生成，见 notification_prefs）
+                notify(conn, target, user['id'], 'follow')
         conn.commit()
     finally:
         conn.close()
@@ -380,7 +384,7 @@ def users_recommended(user=None):
             exists_sql = ("EXISTS (SELECT 1 FROM resources r WHERE r.user_id=u.id "
                           "AND r.visibility='public' AND r.deleted_at IS NULL)") if use_resources() else \
                          ("EXISTS (SELECT 1 FROM docs d WHERE d.user_id=u.id AND d.visibility='public')")
-            cur.execute(f"""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, u.points, u.bio, u.public_id,
+            cur.execute(f"""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, CASE WHEN u.profile_visible=0 THEN 0 ELSE u.points END AS points, CASE WHEN u.profile_visible=0 THEN NULL ELSE u.bio END AS bio, u.public_id,
                 (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id=u.id) AS fans
                 FROM users u
                 WHERE u.id<>%s AND u.search_visible=1 AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)

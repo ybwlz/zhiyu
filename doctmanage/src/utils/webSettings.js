@@ -74,6 +74,7 @@ export const SETTINGS_SEARCH_INDEX = [
   { title: '私信权限', sub: '谁能给我发私信、已读回执', section: 'privacy', keywords: '私信 已读回执 隐私' },
   { title: '语言', sub: '中文、English、跟随系统', section: 'language', keywords: '语言 中文 英文 English 系统' },
   { title: '开机自启动', sub: '桌面版才有', section: 'general', keywords: '开机 自启动 桌面 通用' },
+  { title: 'AI 记忆', sub: 'AI 自动记的偏好，查看修改删除', path: '/zhiyu/ai-memory', keywords: 'AI 记忆 偏好 记住' },
   { title: 'MCP管理', sub: '接入、权限、调用记录', path: '/zhiyu/mcp', keywords: 'MCP 接入 权限 外部' },
   { title: '任务中心', sub: '导入、导出、AI 任务', path: '/zhiyu/tasks', keywords: '任务 导入 导出 下载' },
   { title: '草稿箱', sub: '没写完的和修改稿', path: '/zhiyu/drafts', keywords: '草稿' },
