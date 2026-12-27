@@ -7,7 +7,8 @@
         <p class="st-kicker">DOWNLOAD · 多端同行</p>
         <h1 class="st-title">下载知屿</h1>
         <p class="st-desc">同一套账号与云端知识库 · 网页打开即用，客户端更适合长期学习</p>
-        <p class="dl-version">当前版本 v{{ version }}<span v-if="androidBuild"> · 安卓 build {{ androidBuild }}</span></p>
+        <p class="dl-version" v-if="infoState === 'loading'">正在确认最新版本…</p>
+        <p class="dl-version" v-else>当前版本 v{{ version }}<span v-if="androidBuild"> · 安卓 build {{ androidBuild }}</span></p>
       </header>
 
       <p v-if="loadError" class="dl-loaderr" role="alert">
@@ -34,7 +35,7 @@
           <h2>网页版</h2>
           <p class="plat-desc">浏览器直接使用，适合快速检索与轻量编辑，无需安装。</p>
           <router-link class="st-btn solid plat-btn" :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'">打开网页版</router-link>
-          <p class="plat-meta">v{{ version }} · 打开即用</p>
+          <p class="plat-meta">{{ infoState === 'loading' ? '正在确认最新版本…' : 'v' + version + ' · 打开即用' }}</p>
         </article>
 
         <article class="plat-card st-card">
@@ -51,9 +52,9 @@
           <span class="st-ic plat-ic"><HomeIcon name="monitor" /></span>
           <h2>Windows</h2>
           <p class="plat-desc">本地渲染更顺手，应用内自动更新，适合长期备考与写作。</p>
-          <a class="st-btn copper plat-btn" :href="setupUrl" download>下载安装版</a>
-          <a class="plat-link" :href="zipUrl" download>绿色免安装 zip</a>
-          <p class="plat-meta">v{{ version }}<span v-if="winBuild"> · build {{ winBuild }}</span><span v-if="setupSize"> · 安装版{{ setupSize }}</span></p>
+          <a class="st-btn copper plat-btn" :href="infoReady ? setupUrl : undefined" :aria-disabled="!infoReady" :class="{ 'dl-disabled': !infoReady }" download @click="guardDownload">{{ infoState === 'loading' ? '正在确认最新版本…' : '下载安装版' }}</a>
+          <a class="plat-link" :href="infoReady ? zipUrl : undefined" :aria-disabled="!infoReady" download @click="guardDownload">绿色免安装 zip</a>
+          <p class="plat-meta"><template v-if="infoState === 'loading'">正在确认最新版本…</template><template v-else>v{{ version }}<span v-if="winBuild"> · build {{ winBuild }}</span><span v-if="setupSize"> · 安装版{{ setupSize }}</span></template></p>
           <p v-if="checksums['知屿安装器.exe']" class="plat-sha" tabindex="0" role="button" aria-label="复制 Windows 安装器完整 SHA256" @keydown.enter.prevent.self="copySha('知屿安装器.exe')" @keydown.space.prevent.self="copySha('知屿安装器.exe')" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
             <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : '复制' }}</span>
@@ -65,8 +66,8 @@
           <span class="st-ic plat-ic"><HomeIcon name="phone" /></span>
           <h2>Android</h2>
           <p class="plat-desc">手机采集与碎片阅读，和网页版共用同一知识库。</p>
-          <a class="st-btn copper plat-btn" :href="androidUrl" download>下载 APK</a>
-          <p class="plat-meta">v{{ version }}<span v-if="androidBuild"> · build {{ androidBuild }}</span><span v-if="androidSize"> · 约 {{ androidSize }}</span> · 需允许未知来源</p>
+          <a class="st-btn copper plat-btn" :href="androidUrl || undefined" :aria-disabled="!androidUrl" :class="{ 'dl-disabled': !androidUrl }" download @click="guardDownload">{{ infoState === 'loading' ? '正在确认最新版本…' : (androidUrl ? '下载 APK' : '版本没确认，重新加载后再下') }}</a>
+          <p class="plat-meta"><template v-if="infoState === 'loading'">正在确认最新版本…</template><template v-else>v{{ version }}<span v-if="androidBuild"> · build {{ androidBuild }}</span><span v-if="androidSize"> · 约 {{ androidSize }}</span> · 需允许未知来源</template></p>
           <p v-if="androidSha" class="plat-sha" tabindex="0" role="button" aria-label="复制 Android 安装包完整 SHA256" @keydown.enter.prevent.self="copySha(androidFile)" @keydown.space.prevent.self="copySha(androidFile)" @click="copySha(androidFile)" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(androidSha) }}
             <span class="plat-sha-copy">{{ copiedKey === androidFile ? '已复制' : '复制' }}</span>
@@ -164,13 +165,18 @@ useSiteReveal()
 
 // 版本与下载地址以服务器 version.json 为准（打包上传时更新），不再写死在前端——
 // 写死的结果是安卓链接指向早已下线的旧文件名（404）、版本号停在旧版。
-// version.json 读不到时才退回包内版本号与约定文件名，页面照常能用。
-const version = ref(pkg.version)
+// 首屏竞态守卫：version.json 没回来之前不显包内旧版本号、下载按钮
+// 不可点（以前先闪旧版号+写死旧 APK，手快就下到旧包）；确认失败
+// 才退回包内版本号与约定文件名，并明说可能不是最新版。
+const version = ref('')
 const androidBuild = ref(0)
 const winBuild = ref(0)
 const setupUrl = downloadFileUrl('知屿安装器.exe')
 const zipUrl = ref(downloadFileUrl('zhiyu-win32-x64.zip'))
-const androidUrl = ref(downloadFileUrl('zhiyu-flutter-v84.apk'))
+const androidUrl = ref('')
+const infoState = ref('loading')  // loading | ready | failed
+const infoReady = computed(() => infoState.value !== 'loading')
+const guardDownload = (e) => { if (!infoReady.value) e.preventDefault() }
 const androidFile = computed(() => fileNameOf(androidUrl.value))
 const androidSha = computed(() => checksums.value[androidFile.value]?.sha256 || '')
 const androidSize = computed(() => sizeText(checksums.value, androidFile.value).replace('约 ', ''))
@@ -207,19 +213,36 @@ const copySha = async (key) => {
 const loading = ref(false)
 const loadError = ref(false)
 const checksumsFailed = ref(false)
+let loadSeq = 0
 async function loadInfo() {
+  // 序号守卫：连点重试时慢的旧响应不许盖掉新响应（竞态闪旧版）
+  const seq = ++loadSeq
   loading.value = true
+  if (infoState.value !== 'ready') infoState.value = 'loading'
   try {
     const j = await fetchVersionInfo()
+    if (seq !== loadSeq) return
     if (j.version) version.value = j.version
     if (j.apkUrl) androidUrl.value = j.apkUrl
     if (j.winUrl) zipUrl.value = j.winUrl
     androidBuild.value = j.androidBuild
     winBuild.value = j.winBuild
     loadError.value = false
-  } catch { loadError.value = true }
-  try { checksums.value = await fetchChecksums(); checksumsFailed.value = false } catch { checksumsFailed.value = true }
-  loading.value = false
+    infoState.value = 'ready'
+  } catch {
+    if (seq !== loadSeq) return
+    loadError.value = true
+    infoState.value = 'failed'
+    // 确认失败才退内置版本号并明说可能不是最新版；安卓文件名带
+    // build 号、写死必 404，确认不到就不给死链，重新加载后再下。
+    if (!version.value) version.value = pkg.version
+  }
+  try {
+    const cs = await fetchChecksums()
+    if (seq !== loadSeq) return
+    checksums.value = cs; checksumsFailed.value = false
+  } catch { if (seq === loadSeq) checksumsFailed.value = true }
+  if (seq === loadSeq) loading.value = false
 }
 onMounted(loadInfo)
 const isDesktop = typeof document !== 'undefined' && document.documentElement.classList.contains('desktop-electron')
@@ -236,6 +259,7 @@ const saclSteps = [
 .download-page .st-wrap { max-width: 1020px; }
 
 /* 已安装提示 */
+.dl-disabled { opacity: .55; cursor: not-allowed; pointer-events: none; }
 .dl-version {
   margin: 14px 0 0;
   font-size: var(--fs-md);

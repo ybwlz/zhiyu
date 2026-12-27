@@ -2,6 +2,7 @@
 """管理后台接口（/api/admin/*）：仪表盘、用户、笔记、审核、评论、知屿币、兑换码、通知、管理员、AI 日志。
 权限：require_perm(权限点)，admin 全权限，moderator 按勾选的 admin_perms。"""
 import json
+import uuid
 
 from flask import Blueprint, request, jsonify
 from datetime import datetime, timedelta
@@ -14,6 +15,8 @@ from auth import require_perm, require_role, require_backend, user_can, ALL_PERM
 from utils import grant_points, log_admin, check_sensitive, ai_moderate, mask_email
 from utils import grant_points, log_admin, check_sensitive, ai_moderate
 from recycle_bin import purge_doc, release_files
+from seo_static import (doc_static_keys, purge_note_static,
+                        purge_series_static)
 from user_purge import purge_user
 
 bp = Blueprint('admin', __name__)
@@ -355,12 +358,14 @@ def admin_unpublish_doc(user, did):
             exists, _ = _doc_audit_state(cur, did)
             if not exists:
                 return jsonify({'error': '这篇笔记不存在，可能已被删除'}), 404
+            _seo_keys = doc_static_keys(cur, did)
             if use_resources_write():
                 cur.execute("UPDATE resources SET visibility='private', updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (did,))
             else:
                 cur.execute("UPDATE docs SET visibility='private' WHERE id=%s", (did,))
                 sync_doc(cur, did)  # resources 双写（失败不阻断主写）
         conn.commit()
+        purge_note_static(*_seo_keys)  # 转私密立刻清 SEO 静态页，不等部署
         log_admin(conn, user['id'], 'unpublish_doc', 'doc', did)
         conn.commit()
         return jsonify({'ok': True})
@@ -376,11 +381,13 @@ def admin_delete_doc(user, did):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            _seo_keys = doc_static_keys(cur, did)
             doomed = purge_doc(cur, did)
         conn.commit()
         log_admin(conn, user['id'], 'delete_doc', 'doc', did)
         conn.commit()
         release_files(doomed)
+        purge_note_static(*_seo_keys)
         return jsonify({'ok': True})
     finally:
         conn.close()
@@ -467,6 +474,7 @@ def admin_reject(user, did):
                 return jsonify({'error': '这篇笔记不存在，可能已被删除'}), 404
             if state != 'pending':
                 return jsonify({'error': '这篇笔记已经处理过了，刷新列表再看'}), 409
+            _seo_keys = doc_static_keys(cur, did)
             if use_resources_write():
                 cur.execute("UPDATE resources SET audit_status='blocked', audit_reason=%s, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (reason, did))
                 # 下架（转私密）
@@ -477,6 +485,7 @@ def admin_reject(user, did):
                 cur.execute("UPDATE docs SET visibility='private' WHERE id=%s", (did,))
                 sync_doc(cur, did)  # resources 双写（失败不阻断主写）
         conn.commit()
+        purge_note_static(*_seo_keys)  # 拒绝下架立刻清 SEO 静态页
         log_admin(conn, user['id'], 'audit_reject', 'doc', did, reason)
         conn.commit()
         return jsonify({'ok': True})
@@ -807,7 +816,11 @@ def admin_notice(user):
                     uids = []
             if not uids:
                 return jsonify({'error': '请至少选择一位收件人'}), 400
-            extra = json_dumps({'title': title, 'content': content})
+            # batch 批次号：历史按 extra 聚合，同日同文案两次发送
+            # 若 extra 完全相同会被并成一条（人数相加、分不清几次），
+            # 每批带唯一 batch 后天然分开；用户侧只读 title/content。
+            extra = json_dumps({'title': title, 'content': content,
+                                'batch': uuid.uuid4().hex})
             for uid in uids:
                 # 管理后台通知：不跳过自己（站长也可给自己发通知/测试）
                 cur.execute("INSERT INTO notifications (user_id, actor_id, type, extra) VALUES (%s,%s,'admin_notice',%s)",
@@ -851,7 +864,8 @@ def admin_notice_history(user):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 手动通知（admin_notice）：同一批（相同 extra + 同一天）聚合为一条
+            # 手动通知（admin_notice）：同一批（extra 含 batch 批次号）聚合为一条；
+            # 无 batch 的历史行仍按相同 extra + 同一天聚合（旧数据无从分辨）
             # q 按标题/内容过滤：extra 是 JSON 文本，直接 LIKE 够用且真过滤
             qsql = " AND extra LIKE %s" if q else ""
             qargs = [_like(q)] if q else []
@@ -1080,6 +1094,8 @@ def admin_series_hide(user, sid):
                 return jsonify({'error': '合集不存在'}), 404
             cur.execute("UPDATE note_series SET hidden=%s WHERE id=%s", (hidden, sid))
         conn.commit()
+        if hidden:
+            purge_series_static(sid)  # 隐藏立刻清 SEO 静态页
         log_admin(conn, user['id'], 'hide_series' if hidden else 'unhide_series', 'series', sid)
         conn.commit()
         return jsonify({'ok': True, 'hidden': bool(hidden)})

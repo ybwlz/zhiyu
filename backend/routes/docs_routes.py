@@ -20,6 +20,7 @@ from auth import get_current_user, require_login
 from shared import fetch_doc_visible
 from signed_uploads import rewrite_content, sign_doc_row, sign_url, strip_signatures
 from recycle_bin import fetch_note, trash_doc
+from seo_static import doc_static_keys, purge_note_static
 from notification_prefs import wants as _notif_wants
 from utils import (IMG_RE, DOC_SELECT, RES_DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
                    gen_public_id, check_sensitive, ai_moderate, grant_points, daily_points, bump_doc_count,
@@ -953,6 +954,7 @@ def update_doc(doc_id: int, user=None):
                 doc = cur.fetchone()
                 if not doc:
                     return jsonify({'error': 'not_found'}), 404
+                _seo_old_keys = doc_static_keys(cur, doc_id)
                 # 归属校验：无主系统笔记仅 admin 可改；有主笔记仅本人
                 if doc['user_id'] is None:
                     if user['role'] != 'admin':
@@ -1083,6 +1085,12 @@ def update_doc(doc_id: int, user=None):
                 conn2.close()
         except Exception:
             pass
+        # SEO 静态页即时清理：转私密后旧页含正文，不等下次部署；
+        # 仍公开但 slug 变了，旧 slug 页是过期副本一并清。
+        if _eff_vis != 'public':
+            purge_note_static(*_seo_old_keys)
+        elif _seo_old_keys[1] and _seo_old_keys[1] != slug_val:
+            purge_note_static(None, _seo_old_keys[1])
         return jsonify({'success': True, 'slug': slug_val, 'version': doc['version'] + 1})
     except Exception as e:
         print('[ERROR]', e)
@@ -1426,10 +1434,12 @@ def delete_doc(doc_id: int, user=None):
                         return jsonify({'error': 'forbidden'}), 403
                 elif doc['user_id'] != user['id']:
                     return jsonify({'error': 'forbidden'}), 403
+                _seo_keys = doc_static_keys(cur, doc_id)
                 trash_doc(cur, doc_id)
             conn.commit()
         finally:
             conn.close()
+        purge_note_static(*_seo_keys)  # 进回收站立刻清 SEO 静态页
         return jsonify({'success': True})
     except Exception as e:
         print('[ERROR]', e)

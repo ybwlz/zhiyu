@@ -25,9 +25,9 @@
             </div>
 
             <p class="lh-stats">
-              <span><b>{{ statsFailed ? '—' : stats.docs }}</b> 篇公开笔记</span><i></i>
-              <span><b>{{ stats.subjects }}</b> 个科目</span><i></i>
-              <span><b>{{ statsFailed ? '—' : stats.days }}</b> 天积累</span>
+              <span><b>{{ statsFailed || !statsLoaded ? '—' : stats.docs }}</b> 篇公开笔记</span><i></i>
+              <span><b>{{ statsFailed || !statsLoaded ? '—' : stats.subjects }}</b> 个科目</span><i></i>
+              <span><b>{{ statsFailed || !statsLoaded ? '—' : stats.days }}</b> 天积累</span>
             </p>
           </div>
 
@@ -164,11 +164,11 @@
         <p class="lh-sec-kicker">05 — COMMUNITY · 社区数据</p>
         <p class="lh-comm-text">知屿正在生长的足迹——只统计总量，不公开任何个人行为。</p>
         <div class="lh-comm-stats">
-          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.notes }}</b><span>篇公开笔记</span></div>
-          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.likes }}</b><span>次点赞</span></div>
-          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.favorites }}</b><span>次收藏</span></div>
-          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.comments }}</b><span>条评论</span></div>
-          <div class="lh-comm-stat"><b>{{ statsFailed ? '—' : communityStats.downloads }}</b><span>次笔记下载</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.notes }}</b><span>篇公开笔记</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.likes }}</b><span>次点赞</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.favorites }}</b><span>次收藏</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.comments }}</b><span>条评论</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.downloads }}</b><span>次笔记下载</span></div>
         </div>
       </section>
 
@@ -313,7 +313,11 @@ const subjectCount = (name) => {
 // 登录后把自己私密笔记算进「社区数据」还列出私密标题，是口径造假。
 const publicDocs = computed(() => (Array.isArray(fileListData.value) ? fileListData.value : []).filter((d) => d.visibility === 'public'))
 const statsFailed = ref(false)
-async function loadStats() { statsFailed.value = (await store.fetchDocs()) === '获取失败' }
+const statsLoaded = ref(false)
+async function loadStats() {
+  statsFailed.value = (await store.fetchDocs()) === '获取失败'
+  statsLoaded.value = true
+}
 const communityStats = computed(() => {
   const all = publicDocs.value
   const sum = (k) => all.reduce((a, d) => a + (Number(d[k]) || 0), 0)
@@ -343,7 +347,9 @@ const gonganHref = computed(() => {
 
 const stats = computed(() => {
   const docs = publicDocs.value
-  const subjCount = subjects.reduce((n, g) => n + g.cards.length, 0)
+  // 科目数是公开笔记里真实出现的科目数，不是配置卡片数——
+  // 以前拿 homeConfig 的卡片总数冒充社区数据，永远不变。
+  const subjCount = new Set(docs.map((d) => (d.type || '').trim()).filter(Boolean)).size
   let days = 1
   if (docs.length > 0) {
     const dates = docs.map((d) => d.created_at || d.updated_at).filter(Boolean).map((s) => new Date(s.replace(' ', 'T')).getTime()).filter(Number.isFinite)

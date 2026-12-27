@@ -28,6 +28,7 @@ import zipfile
 import re
 
 from db import get_conn
+from seo_static import purge_series_static
 from notification_prefs import wants as _notif_wants
 from auth import get_current_user, require_login
 from resource_read import use_resources
@@ -801,6 +802,7 @@ def delete_series(series_id):
             conn.commit()
         finally:
             conn.close()
+        purge_series_static(series_id)  # 删合集立刻清 SEO 静态页
         return _ok({'deleted': True})
     except Exception as e:
         print('[ERROR]', e)

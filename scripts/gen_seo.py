@@ -21,6 +21,13 @@
 4. sitemap.xml / robots.txt / 搜索引擎验证文件一并重建
    （deploy.sh 的 rsync --delete 会清 dist 根目录杂项）。
 
+官网页（功能/下载/指南/更新日志/联系/条款/隐私）、首页与
+广场/合集列表页同样预渲染静态摘要（2026-12-27 遗留组六）：
+此前只有笔记/合集详情有卡片，官网各页共用空壳标题，sitemap
+里的 /zhiyu/notes、/zhiyu/series 还因同名目录直达 301→403。
+这是部署时静态预渲染、不是完整 SSR：内容在每次部署时刷新，
+笔记转私密/删除由后端 seo_static 即时删静态页，正文编辑的
+静态副本等下次部署更新。
 配合 nginx `try_files $uri $uri.html $uri/ /zhiyu/index.html`。
 部署 hook 每次发布后跑服务器上 /www/wwwroot/zhiyu/scripts/gen_seo.py，
 改本文件后须同步到服务器那份（见 DEPLOY.md）。
@@ -106,11 +113,17 @@ def _inject(template, title, head_extra, static_html):
     # 自己的卡片，防两份 og:title 并存时抓取方取到通用那份。
     page = re.sub(r'\s*<meta (?:name="description"|property="og:[^"]*"'
                   r'|name="twitter:[^"]*")[^>]*>', '', template)
+    page = re.sub(r'\s*<link rel="canonical"[^>]*>', '', page)
+    full_title = title if '知屿' in title else '%s - 知屿' % title
     page = re.sub(r'<title>[^<]*</title>',
-                  '<title>%s - 知屿</title>' % html.escape(title), page, count=1)
+                  '<title>%s</title>' % html.escape(full_title), page, count=1)
     page = page.replace('</head>', head_extra + '\n  </head>', 1)
-    page = page.replace('<div id="app"></div>',
-                        '<div id="app">%s</div>' % static_html, 1)
+    # seo-static 标记：首页 index.html 本身被注入后，下次生成先剥掉
+    # 旧静态块再当模板，不叠加、不把旧摘要带进别的页面。
+    page = page.replace(
+        '<div id="app"></div>',
+        '<div id="app"><!--seo-static-->%s<!--/seo-static--></div>'
+        % static_html, 1)
     return page
 
 
@@ -162,6 +175,101 @@ def build_series_page(template, series):
     return _inject(template, title, head, static), canonical
 
 
+def _article(title, inner_html):
+    return (
+        '<article style="max-width:820px;margin:40px auto;padding:0 24px;'
+        "font:16px/1.85 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;"
+        'color:#1f2328">'
+        '<h1 style="font-size:26px;line-height:1.4;margin:0 0 16px">%s</h1>'
+        '%s</article>'
+    ) % (html.escape(title), inner_html)
+
+
+def build_static_page(template, title, desc, canonical, paragraphs):
+    inner = ''.join('<p>%s</p>' % html.escape(t) for t in paragraphs)
+    head = _head_extra(title, desc, canonical, DEFAULT_IMAGE, 'website')
+    return _inject(template, title, head, _article(title, inner))
+
+
+# 官网页预渲染文案：标题与 router PAGE_TITLES、各页真实定位一致；
+# 联系页不写明文邮箱（反馈 contact 明文口径不动）。
+OFFICIAL_PAGES = [
+    ('features', '功能', '知屿的功能：笔记与合集、闪卡复习、AI 基于你的笔记作答、多端同步。',
+     ['为“记得住”而做的事：把笔记、合集、闪卡与复习装在一起，'
+      '公式代码随手记，AI 只基于你的笔记作答，复习到了自动提醒。',
+      '网页打开即用，Windows 与 Android 客户端多端同步同一套账号与云端知识库。']),
+    ('download', '下载', '下载知屿：网页版打开即用，Windows 与 Android 客户端更适合长期学习。',
+     ['下载知屿：同一套账号与云端知识库，网页打开即用，客户端更适合长期学习。',
+      'Windows 安装版与绿色免安装 zip、Android APK 都在本页下载，'
+      '版本号与校验和以服务器最新发布为准。']),
+    ('guide', '使用指南', '知屿使用引导：快速开始三步与进阶玩法。',
+     ['使用引导：快速开始只要三步——建笔记、按科目整理、开始复习。',
+      '进阶玩法包括合集整本阅读、闪卡间隔复习、AI 基于笔记出题与总结。']),
+    ('changelog', '更新日志', '知屿更新日志：每个版本的改动记录。',
+     ['更新日志：知屿每个版本的改动都记在这里，最新版本在最上面。']),
+    ('contact', '联系我们', '联系知屿：意见反馈与常见问题。',
+     ['联系我们：使用中遇到问题或有建议，可以通过应用内的意见反馈告诉我们，'
+      '也可以先看看本页的常见问题。']),
+    ('terms', '服务条款', '知屿服务条款。',
+     ['知屿服务条款：使用知屿即表示你同意本页所列的服务条款。']),
+    ('privacy', '隐私政策', '知屿隐私政策：我们如何处理你的数据。',
+     ['知屿隐私政策：本页说明我们收集哪些数据、如何使用与保护，'
+      '以及你对自己数据的权利。']),
+]
+
+HOME_DESC = '知屿是把笔记、合集、闪卡与复习装在一起的个人知识库：网页打开即用，Windows 与 Android 客户端多端同步。'
+HOME_PARAGRAPHS = [
+    '为考研与自学者做的个人知识库——按科目成岛，公式代码随手记，'
+    'AI 只基于你的笔记作答，复习到了自动提醒。',
+    '把散落的笔记、截图与灵感，汇成一座属于自己的知识岛。'
+    '网页、Windows、Android 多端同步。',
+]
+
+
+def _excerpt(text, limit=80):
+    plain = re.sub(r'\s+', ' ', re.sub(r'[#>*`\-]', ' ', text or '')).strip()
+    return plain[:limit]
+
+
+def build_notes_index(template, docs):
+    items = []
+    for doc in docs[:100]:
+        key = doc.get('public_id') or doc.get('slug')
+        title = (doc.get('title') or '无标题').strip()
+        author = (doc.get('author_nickname') or '').strip()
+        items.append(
+            '<li><a href="%s%s/notes/%s">%s</a>%s<p>%s</p></li>' % (
+                SITE, BASE, urllib.parse.quote(str(key)),
+                html.escape(title),
+                (' · ' + html.escape(author)) if author else '',
+                html.escape(_excerpt(doc.get('content')))))
+    inner = ('<p>大家公开分享的笔记都在这里，点标题整篇阅读。</p>'
+             '<ul>%s</ul>' % ''.join(items))
+    canonical = '%s%s/notes' % (SITE, BASE)
+    head = _head_extra('笔记广场', '知屿笔记广场：大家公开分享的笔记。',
+                       canonical, DEFAULT_IMAGE, 'website')
+    return _inject(template, '笔记广场', head, _article('笔记广场', inner))
+
+
+def build_series_index(template, series_list):
+    items = []
+    for series in series_list[:100]:
+        title = (series.get('title') or '未命名合集').strip()
+        desc = (series.get('description') or '').strip()
+        count = series.get('chapter_count') or 0
+        items.append(
+            '<li><a href="%s%s/series/%s">%s</a>%s<p>%s</p></li>' % (
+                SITE, BASE, series.get('id'), html.escape(title),
+                (' · 共 %s 篇' % count) if count else '',
+                html.escape(desc[:80])))
+    inner = ('<p>同一主题的一批文章攒成一本书，点开按目录逐篇读。</p>'
+             '<ul>%s</ul>' % ''.join(items))
+    canonical = '%s%s/series' % (SITE, BASE)
+    head = _head_extra('合集', '知屿合集：成套的公开笔记整本阅读。',
+                       canonical, DEFAULT_IMAGE, 'website')
+    return _inject(template, '合集', head, _article('合集', inner))
+
+
 def _write_pages(dist, subdir, pages):
     """pages: {文件名: 内容}。先清旧 .html 再写——转私密/已删的
     旧静态页不许留着继续泄露标题正文。"""
@@ -178,9 +286,13 @@ def _write_pages(dist, subdir, pages):
 def generate(dist, docs, series_list):
     with open(os.path.join(dist, 'index.html'), encoding='utf-8') as f:
         template = f.read()
+    # 上一轮注入过首页静态块时先剥掉，模板回到空壳再生成
+    template = re.sub(r'<!--seo-static-->.*?<!--/seo-static-->', '',
+                      template, flags=re.S)
 
     urls = []
     note_pages = {}
+    public_docs = []
     for doc in docs:
         # 防御：调用方万一混进非公开行，绝不生成
         if doc.get('visibility') not in (None, 'public'):
@@ -194,16 +306,37 @@ def generate(dist, docs, series_list):
         for key in keys:
             note_pages['%s.html' % key] = page
         urls.append(canonical)
+        public_docs.append(doc)
+    # 广场列表页 index：没有它 /zhiyu/notes 直达会 301 到目录再 403
+    note_pages['index.html'] = build_notes_index(template, public_docs)
     _write_pages(dist, 'notes', note_pages)
 
     series_pages = {}
+    public_series = []
     for series in series_list:
         if not series.get('id') or not series.get('title'):
+            continue
+        # 隐藏合集不生成（接口本就不回，防御混入）
+        if series.get('hidden'):
             continue
         page, canonical = build_series_page(template, series)
         series_pages['%s.html' % series['id']] = page
         urls.append(canonical)
+        public_series.append(series)
+    series_pages['index.html'] = build_series_index(template, public_series)
     _write_pages(dist, 'series', series_pages)
+
+    # 官网页 + 首页静态摘要（爬虫/分享抓取不执行 JS 也能读）
+    for name, title, desc, paragraphs in OFFICIAL_PAGES:
+        page = build_static_page(template, title, desc,
+                                 '%s/%s' % (SITE, name), paragraphs)
+        with open(os.path.join(dist, name + '.html'), 'w',
+                  encoding='utf-8') as f:
+            f.write(page)
+    home = build_static_page(template, '知屿 · 个人知识库', HOME_DESC,
+                             SITE + '/', HOME_PARAGRAPHS)
+    with open(os.path.join(dist, 'index.html'), 'w', encoding='utf-8') as f:
+        f.write(home)
 
     # 官网页（根路径层）与应用公开页都进 sitemap；此前只有 /zhiyu/*
     static_urls = [SITE + '/', SITE + '/features', SITE + '/download',

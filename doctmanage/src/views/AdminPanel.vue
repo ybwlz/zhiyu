@@ -105,7 +105,7 @@
         </div>
         <div class="batch-bar" v-if="selUsers.count.value">
           <button class="ap-btn sm ghost" @click="selUsers.toggleAll(userList.filter(u => u.role !== 'admin'))">{{ userList.some(u => u.role !== 'admin') && userList.filter(u => u.role !== 'admin').every(u => selUsers.has(u.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selUsers.count.value }} 项</span>
+          <span class="batch-count">已选 {{ selUsers.count.value }} 项（翻页保留）</span>
           <button class="ap-btn sm" :disabled="batchBusy || !selUsers.count.value" @click="batchBanUsers">批量封禁</button>
           <button class="ap-btn sm danger" :disabled="batchBusy || !selUsers.count.value" @click="batchDelUsers">批量删除</button>
           <button class="ap-btn sm ghost" v-if="selUsers.count.value" @click="selUsers.clear()">清除选择</button>
@@ -114,7 +114,7 @@
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="userList.some(u => u.role !== 'admin') && userList.filter(u => u.role !== 'admin').every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(userList.filter(u => u.role !== 'admin'))" aria-label="全选本页" /></th><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>知屿币</th><th>状态</th><th>注册时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="u in userList" :key="u.id">
-              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin'" @change="selUsers.toggle(u.id, $event.target.checked)" :aria-label="'选择用户 ' + (u.username || u.id)" /></td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin'" @change="selUsers.toggle(u.id, $event.target.checked, u)" :aria-label="'选择用户 ' + (u.username || u.id)" /></td>
               <td data-label="ID">{{ u.id }}</td>
               <td data-label="用户名">{{ u.username }}</td>
               <td data-label="昵称">{{ u.nickname || '-' }}</td>
@@ -159,7 +159,7 @@
         </div>
         <div class="batch-bar" v-if="selDocs.count.value">
           <button class="ap-btn sm ghost" @click="selDocs.toggleAll(docList)">{{ docList.length > 0 && docList.every(d => selDocs.has(d.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selDocs.count.value }} 项</span>
+          <span class="batch-count">已选 {{ selDocs.count.value }} 项（翻页保留）</span>
           <button class="ap-btn sm" :disabled="batchBusy || !selDocs.count.value" @click="batchUnpublishDocs">批量下架</button>
           <button class="ap-btn sm danger" :disabled="batchBusy || !selDocs.count.value" @click="batchDelDocs">批量删除</button>
           <button class="ap-btn sm ghost" v-if="selDocs.count.value" @click="selDocs.clear()">清除选择</button>
@@ -168,7 +168,7 @@
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="docList.length > 0 && docList.every(d => selDocs.has(d.id))" @change="selDocs.toggleAll(docList)" aria-label="全选本页" /></th><th>ID</th><th>标题</th><th>作者</th><th>可见性</th><th>审核</th><th>更新时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="d in docList" :key="d.id">
-              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selDocs.has(d.id)" @change="selDocs.toggle(d.id, $event.target.checked)" :aria-label="'选择笔记 ' + (d.title || d.id)" /></td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selDocs.has(d.id)" @change="selDocs.toggle(d.id, $event.target.checked, d)" :aria-label="'选择笔记 ' + (d.title || d.id)" /></td>
               <td data-label="ID">{{ d.id }}</td>
               <td data-label="标题" class="ellipsis" :title="d.title">{{ d.title }}</td>
               <td data-label="作者">{{ d.nickname || d.username || '系统' }}</td>
@@ -199,7 +199,7 @@
         </div>
         <div class="batch-bar" v-if="selAudits.count.value">
           <button class="ap-btn sm ghost" @click="selAudits.toggleAll(auditList)">{{ auditList.length > 0 && auditList.every(a => selAudits.has(a.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selAudits.count.value }} 项</span>
+          <span class="batch-count">已选 {{ selAudits.count.value }} 项（翻页保留）</span>
           <button class="ap-btn sm" :disabled="batchBusy || !selAudits.count.value" @click="batchApproveAudits">批量通过</button>
           <button class="ap-btn sm danger" :disabled="batchBusy || !selAudits.count.value" @click="batchRejectAudits">批量拒绝</button>
           <button class="ap-btn sm ghost" v-if="selAudits.count.value" @click="selAudits.clear()">清除选择</button>
@@ -207,7 +207,7 @@
         <div v-if="!loading && !loadErrorHere && !auditList.length" class="empty-tip"><AppIcon name="check" /> {{ aQuery ? '没有符合条件的待审笔记，换个关键词试试。' : '暂无待审笔记' }}</div>
         <div v-for="a in auditList" :key="a.id" class="audit-card">
           <div class="audit-head">
-            <input type="checkbox" class="card-check" :checked="selAudits.has(a.id)" @change="selAudits.toggle(a.id, $event.target.checked)" :aria-label="'选择待审笔记 ' + (a.title || a.id)" />
+            <input type="checkbox" class="card-check" :checked="selAudits.has(a.id)" @change="selAudits.toggle(a.id, $event.target.checked, a)" :aria-label="'选择待审笔记 ' + (a.title || a.id)" />
             <b>{{ a.title }}</b>
             <span class="ap-meta">{{ a.nickname || a.username || '系统' }} · {{ fmtTime(a.updated_at) }}</span>
           </div>
@@ -251,7 +251,7 @@
         </div>
         <div class="batch-bar" v-if="selComments.count.value">
           <button class="ap-btn sm ghost" @click="selComments.toggleAll(commentList)">{{ commentList.length > 0 && commentList.every(c => selComments.has(c.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selComments.count.value }} 项</span>
+          <span class="batch-count">已选 {{ selComments.count.value }} 项（翻页保留）</span>
           <button class="ap-btn sm danger" :disabled="batchBusy || !selComments.count.value" @click="batchDelComments">批量删除</button>
           <button class="ap-btn sm ghost" v-if="selComments.count.value" @click="selComments.clear()">清除选择</button>
         </div>
@@ -259,7 +259,7 @@
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="commentList.length > 0 && commentList.every(c => selComments.has(c.id))" @change="selComments.toggleAll(commentList)" aria-label="全选本页" /></th><th>ID</th><th>评论内容</th><th>用户</th><th>所属笔记</th><th>时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="c in commentList" :key="c.id">
-              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selComments.has(c.id)" @change="selComments.toggle(c.id, $event.target.checked)" :aria-label="'选择评论 ' + String(c.content || '').slice(0, 20)" /></td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selComments.has(c.id)" @change="selComments.toggle(c.id, $event.target.checked, c)" :aria-label="'选择评论 ' + String(c.content || '').slice(0, 20)" /></td>
               <td data-label="ID">{{ c.id }}</td>
               <td data-label="评论内容" class="ellipsis" :title="c.content">{{ c.content }}</td>
               <td data-label="用户">{{ c.nickname || c.username || '—' }}</td>
@@ -641,7 +641,7 @@
             <button class="ap-btn sm ghost" :disabled="opsBusy.has('cpd' + pet.id)" @click="loadCustomPetDetail(pet)">{{ cpDetail[pet.id] ? '收起详情' : '看详情（性格/台词/图）' }}</button>
             <template v-if="cpPending(pet)">
               <label class="cp-price">定档
-                <select v-model.number="cpPrice[pet.id]" class="ap-input cp-price-sel">
+                <select v-model.number="cpPrice[pet.id]" class="ap-input cp-price-sel" @change="markCpPriceDirty(pet)">
                   <option v-for="t in cpPriceTiers" :key="t" :value="t">{{ t }} 币</option>
                 </select>
               </label>
@@ -1223,24 +1223,35 @@ const auditLabel = s => ({ approved: '通过', pending: '待审', blocked: '拒�
 // ── 批量操作 ──
 // 后端没有批量接口：批量 = 前端多选 + 逐条调现有单条接口，最后汇总结果；不合规的行（站长/已封禁/
 // 已是私密）在执行前过滤并计入“跳过”，不画点了没反应的假按钮。
+// 批量选择跨页保留：存条目快照（不只 id），翻页/搜索/筛选都不清，
+// 批量时取全部已选（含别页的）；以前 load 一律静默 clear，勾了半天
+// 翻个页全没了还没提示。要清只能点「清除选择」。
 function useSelection() {
-  const sel = ref(new Set())
-  const has = (id) => sel.value.has(id)
-  const toggle = (id, checked) => {
-    const s = new Set(sel.value)
-    if (checked) s.add(id); else s.delete(id)
-    sel.value = s
+  const picked = ref(new Map())
+  const has = (id) => picked.value.has(id)
+  const toggle = (id, checked, item) => {
+    const m = new Map(picked.value)
+    if (checked) m.set(id, item || { id }); else m.delete(id)
+    picked.value = m
   }
+  // 全选本页只动本页：已全选则取消本页，别页已选不动
   const toggleAll = (items) => {
-    const ids = (items || []).map(i => i.id)
-    const all = ids.length > 0 && ids.every(id => sel.value.has(id))
-    sel.value = all ? new Set() : new Set(ids)
+    const list = items || []
+    const all = list.length > 0 && list.every(i => picked.value.has(i.id))
+    const m = new Map(picked.value)
+    for (const i of list) { if (all) m.delete(i.id); else m.set(i.id, i) }
+    picked.value = m
   }
-  const clear = () => { sel.value = new Set() }
+  const clear = () => { picked.value = new Map() }
+  const remove = (id) => { const m = new Map(picked.value); m.delete(id); picked.value = m }
   // 批量部分失败后只留失败项勾选，直接再点批量就是只重试失败的
-  const keepOnly = (ids) => { sel.value = new Set(ids) }
-  const count = computed(() => sel.value.size)
-  return { sel, has, toggle, toggleAll, clear, keepOnly, count }
+  const keepOnly = (ids) => {
+    const keep = new Set(ids)
+    picked.value = new Map([...picked.value].filter(([id]) => keep.has(id)))
+  }
+  const items = () => [...picked.value.values()]
+  const count = computed(() => picked.value.size)
+  return { has, toggle, toggleAll, clear, remove, keepOnly, items, count }
 }
 const selUsers = useSelection()
 const selDocs = useSelection()
@@ -1260,47 +1271,47 @@ async function runBatch(items, label, fn, after) {
   await after(failed)
 }
 async function batchBanUsers() {
-  const list = userList.value.filter(u => selUsers.has(u.id) && u.role !== 'admin' && !u.banned)
+  const list = selUsers.items().filter(u => u.role !== 'admin' && !u.banned)
   const skip = selUsers.count.value - list.length
   if (!list.length) { toast(skip ? '所选用户均不可封禁（站长或已封禁）' : '请先勾选用户', 'err'); return }
   if (!(await askConfirm({ title: '批量封禁', msg: `确认封禁所选 ${list.length} 位用户？${skip ? `（${skip} 位不可封禁，已跳过）` : ''}封禁后其公开笔记会隐藏。`, danger: true }))) return
   await runBatch(list, '批量封禁', u => api.post(`/admin/users/${u.id}/ban`), async (failed) => { await loadUsers(uPage.value); selUsers.keepOnly(failed.map(x => x.id)) })
 }
 async function batchDelUsers() {
-  const list = userList.value.filter(u => selUsers.has(u.id) && u.role !== 'admin')
+  const list = selUsers.items().filter(u => u.role !== 'admin')
   const skip = selUsers.count.value - list.length
   if (!list.length) { toast(skip ? '所选用户均为站长，不可删除' : '请先勾选用户', 'err'); return }
   if (!(await askConfirm({ title: '批量删除用户', msg: `确认删除所选 ${list.length} 位用户？${skip ? `（${skip} 位站长，已跳过）` : ''}其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。`, danger: true }))) return
   await runBatch(list, '批量删除用户', u => api.delete(`/admin/users/${u.id}`), async (failed) => { await loadUsers(uPage.value); selUsers.keepOnly(failed.map(x => x.id)) })
 }
 async function batchUnpublishDocs() {
-  const list = docList.value.filter(d => selDocs.has(d.id) && d.visibility === 'public')
+  const list = selDocs.items().filter(d => d.visibility === 'public')
   const skip = selDocs.count.value - list.length
   if (!list.length) { toast(skip ? '所选笔记均已是私密，无需下架' : '请先勾选笔记', 'err'); return }
   if (!(await askConfirm({ title: '批量下架', msg: `确认下架所选 ${list.length} 篇公开笔记？${skip ? `（${skip} 篇已是私密，已跳过）` : ''}转为私密。`, danger: true }))) return
   await runBatch(list, '批量下架', d => api.post(`/admin/docs/${d.id}/unpublish`), async (failed) => { await loadDocs(dPage.value); selDocs.keepOnly(failed.map(x => x.id)) })
 }
 async function batchDelDocs() {
-  const list = docList.value.filter(d => selDocs.has(d.id))
+  const list = selDocs.items()
   if (!list.length) { toast('请先勾选笔记', 'err'); return }
   if (!(await askConfirm({ title: '批量删除笔记', msg: `确认删除所选 ${list.length} 篇笔记？不可恢复！`, danger: true }))) return
   await runBatch(list, '批量删除笔记', d => api.delete(`/admin/docs/${d.id}`), async (failed) => { await loadDocs(dPage.value); selDocs.keepOnly(failed.map(x => x.id)) })
 }
 async function batchApproveAudits() {
-  const list = auditList.value.filter(a => selAudits.has(a.id))
+  const list = selAudits.items()
   if (!list.length) { toast('请先勾选待审笔记', 'err'); return }
   if (!(await askConfirm({ title: '批量通过', msg: `确认通过所选 ${list.length} 篇待审笔记？` }))) return
   await runBatch(list, '批量通过', a => api.post(`/admin/audits/${a.id}/approve`), async (failed) => { await loadAudits(aPage.value); selAudits.keepOnly(failed.map(x => x.id)) })
 }
 async function batchRejectAudits() {
-  const list = auditList.value.filter(a => selAudits.has(a.id))
+  const list = selAudits.items()
   if (!list.length) { toast('请先勾选待审笔记', 'err'); return }
   const reason = await askPrompt({ title: '批量拒绝', placeholder: '拒绝原因（将记录并通知，应用于全部所选）', required: true, requiredMsg: '请填写拒绝原因，用户会看到这句' })
   if (reason === null || !reason.trim()) return
   await runBatch(list, '批量拒绝', a => api.post(`/admin/audits/${a.id}/reject`, { reason }), async (failed) => { await loadAudits(aPage.value); selAudits.keepOnly(failed.map(x => x.id)) })
 }
 async function batchDelComments() {
-  const list = commentList.value.filter(c => selComments.has(c.id))
+  const list = selComments.items()
   if (!list.length) { toast('请先勾选评论', 'err'); return }
   if (!(await askConfirm({ title: '批量删除评论', msg: `确认删除所选 ${list.length} 条评论？`, danger: true }))) return
   await runBatch(list, '批量删除评论', c => api.delete(`/admin/comments/${c.id}`), async (failed) => { await loadComments(cPage.value); selComments.keepOnly(failed.map(x => x.id)) })
@@ -1332,7 +1343,6 @@ async function loadUsers(page, opts = {}) {
     if (isStaleLoad('users', seq)) return
     if (!opts.clean && await clampPage(uPage.value, r.items || [], r.total || 0, loadUsers)) return
     clearLoadError('users')
-    if (!opts.clean) selUsers.clear()
     userList.value = r.items || []
     userTotal.value = r.total || 0
   } catch (e) { if (!isStaleLoad('users', seq)) uPage.value = prevPage; failLoad('用户管理', e) } finally { endLoad() }
@@ -1346,7 +1356,6 @@ async function loadDocs(page, opts = {}) {
     if (isStaleLoad('docs', seq)) return
     if (!opts.clean && await clampPage(dPage.value, r.items || [], r.total || 0, loadDocs)) return
     clearLoadError('docs')
-    if (!opts.clean) selDocs.clear()
     docList.value = r.items || []
     docTotal.value = r.total || 0
   } catch (e) { if (!isStaleLoad('docs', seq)) dPage.value = prevPage; failLoad('笔记管理', e) } finally { endLoad() }
@@ -1360,7 +1369,6 @@ async function loadAudits(page) {
     if (isStaleLoad('audits', seq)) return
     if (await clampPage(aPage.value, r.items || [], r.total || 0, loadAudits)) return
     clearLoadError('audits')
-    selAudits.clear()
     auditList.value = r.items || []
     auditTotal.value = r.total || 0
   } catch (e) { if (!isStaleLoad('audits', seq)) aPage.value = prevPage; failLoad('审核队列', e) } finally { endLoad() }
@@ -1381,9 +1389,9 @@ async function previewDoc(d) {
   }
 }
 
-async function banUser(u) { if (!(await askConfirm({ title: '封禁用户', msg: `确认封禁 ${u.username}？封禁后其公开笔记会隐藏。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/ban`); toast('已封禁 ' + u.username); loadUsers(uPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
-async function unbanUser(u) { await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/unban`); toast('已解封 ' + u.username); loadUsers(uPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
-async function delUser(u) { if (!(await askConfirm({ title: '删除用户', msg: `确认删除用户 ${u.username}？其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.delete(`/admin/users/${u.id}`); toast('已删除用户'); loadUsers(uPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function banUser(u) { if (!(await askConfirm({ title: '封禁用户', msg: `确认封禁 ${u.username}？封禁后其公开笔记会隐藏。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/ban`); toast('已封禁 ' + u.username); selUsers.remove(u.id); loadUsers(uPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function unbanUser(u) { await withOpsBusy('u' + u.id, async () => { try { await api.post(`/admin/users/${u.id}/unban`); toast('已解封 ' + u.username); selUsers.remove(u.id); loadUsers(uPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function delUser(u) { if (!(await askConfirm({ title: '删除用户', msg: `确认删除用户 ${u.username}？其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。`, danger: true }))) return; await withOpsBusy('u' + u.id, async () => { try { await api.delete(`/admin/users/${u.id}`); toast('已删除用户'); selUsers.remove(u.id); loadUsers(uPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 async function openManager(u) {
   // 用户列表一键设为辅助管理员（默认：审核/笔记/评论），精细权限在「管理员」模块调整
   if (!(await askConfirm({ title: '设为辅助管理员', msg: `确认将 ${u.username} 设为辅助管理员？（默认权限：审核/笔记/评论）` }))) return
@@ -1396,14 +1404,14 @@ async function openManager(u) {
   })
 }
 
-async function unpublishDoc(d) { if (!(await askConfirm({ title: '下架笔记', msg: `确认下架「${d.title}」？（转为私密）`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.post(`/admin/docs/${d.id}/unpublish`); toast('已下架'); loadDocs(dPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
-async function delDoc(d) { if (!(await askConfirm({ title: '删除笔记', msg: `确认删除笔记「${d.title}」？不可恢复！`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.delete(`/admin/docs/${d.id}`); toast('已删除笔记'); loadDocs(dPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function unpublishDoc(d) { if (!(await askConfirm({ title: '下架笔记', msg: `确认下架「${d.title}」？（转为私密）`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.post(`/admin/docs/${d.id}/unpublish`); toast('已下架'); selDocs.remove(d.id); loadDocs(dPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function delDoc(d) { if (!(await askConfirm({ title: '删除笔记', msg: `确认删除笔记「${d.title}」？不可恢复！`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.delete(`/admin/docs/${d.id}`); toast('已删除笔记'); selDocs.remove(d.id); loadDocs(dPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 
-async function approveAudit(a) { if (!(await askConfirm({ title: '通过审核', msg: `确认通过「${a.title}」？通过后这篇笔记公开可见。` }))) return; await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/approve`); toast('已通过审核'); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function approveAudit(a) { if (!(await askConfirm({ title: '通过审核', msg: `确认通过「${a.title}」？通过后这篇笔记公开可见。` }))) return; await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/approve`); toast('已通过审核'); selAudits.remove(a.id); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 async function rejectAudit(a) {
   const reason = await askPrompt({ title: '拒绝原因', placeholder: '违规内容（将记录并通知）', required: true, requiredMsg: '请填写拒绝原因，用户会看到这句' })
   if (reason === null || !reason.trim()) return
-  await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/reject`, { reason }); toast('已拒绝并下架'); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
+  await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/reject`, { reason }); toast('已拒绝并下架'); selAudits.remove(a.id); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
 }
 
 // ── 评论管理 ──
@@ -1420,14 +1428,13 @@ async function loadComments(page) {
     if (isStaleLoad('comments', seq)) return
     if (await clampPage(cPage.value, r.items || [], r.total || 0, loadComments)) return
     clearLoadError('comments')
-    selComments.clear()
     commentList.value = r.items || []
     commentTotal.value = r.total || 0
   } catch (e) { if (!isStaleLoad('comments', seq)) cPage.value = prevPage; failLoad('评论管理', e) } finally { endLoad() }
 }
 async function delComment(c) {
   if (!(await askConfirm({ title: '删除评论', msg: '确认删除该评论？', danger: true }))) return
-  await withOpsBusy('c' + c.id, async () => { try { await api.delete(`/admin/comments/${c.id}`); toast('已删除评论'); loadComments(cPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
+  await withOpsBusy('c' + c.id, async () => { try { await api.delete(`/admin/comments/${c.id}`); toast('已删除评论'); selComments.remove(c.id); loadComments(cPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
 }
 
 // ── 知屿币 ──
@@ -1936,6 +1943,12 @@ const cpTotal = ref(0)
 const cpPage = ref(1)
 const cpDetail = ref({})
 const cpPrice = ref({})
+// 管理员手动改过的档位（记下改时版本）：没改过的每次加载都跟服务器
+// 最新建议价/定档价走——以前只在为空时赋值，作者改建议价或别人
+// 改了定档，刷新还是旧档，点通过就按旧价上架。版本变了（作者
+// 重新提交）手动标记失效，重新跟服务器。
+const cpPriceDirty = ref({})
+const markCpPriceDirty = (pet) => { cpPriceDirty.value = { ...cpPriceDirty.value, [pet.id]: pet.pending_version || pet.version } }
 const cpPriceTiers = [600, 700, 900, 1100, 1300, 1500]
 const cpFilters = [
   { value: 'pending_review', label: '待审' },
@@ -2006,7 +2019,9 @@ async function loadCustomPets(page) {
   cpList.value = r.items || []
   cpTotal.value = r.total || 0
   for (const pet of cpList.value) {
-    if (cpPrice.value[pet.id] == null) {
+    const dirtyHere = cpPriceDirty.value[pet.id] != null &&
+      cpPriceDirty.value[pet.id] === (pet.pending_version || pet.version)
+    if (!dirtyHere) {
       const want = pet.final_price || pet.suggested_price || 900
       cpPrice.value[pet.id] = cpPriceTiers.reduce((a, b) => Math.abs(b - want) < Math.abs(a - want) ? b : a)
     }
@@ -2028,6 +2043,7 @@ async function approveCustomPet(pet) {
   await withOpsBusy('cp' + pet.id, async () => {
     try {
       await api.post(`/admin/custom-pets/${pet.id}/approve`, { final_price: price, list_immediately: true })
+      const d = { ...cpPriceDirty.value }; delete d[pet.id]; cpPriceDirty.value = d
       toast('已通过并上架')
       loadCustomPets(cpPage.value)
     } catch (e) { toast(errText(e, '操作失败，可以重试'), 'err') }
