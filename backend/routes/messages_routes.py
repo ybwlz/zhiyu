@@ -980,6 +980,7 @@ def group_remove_member(gid, uid, user=None):
 def group_leave(gid, user=None):
     """退群：群主退群时群主转给最早入群的成员；最后一人退群则群解散"""
     conn = get_conn()
+    doomed = []
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT owner_id FROM chat_groups WHERE id=%s", (gid,))

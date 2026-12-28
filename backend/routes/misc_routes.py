@@ -400,9 +400,10 @@ def site_config():
 def mall_redeem(user=None):
     """用户兑换兑换码（管理员在后台生成，面值知屿币）"""
     data = request.get_json(silent=True) or {}
-    code = (data.get('code') or '').strip().upper()
-    if not code:
+    raw_code = data.get('code')
+    if not isinstance(raw_code, str) or not raw_code.strip():
         return jsonify({'error': '请输入兑换码'}), 400
+    code = raw_code.strip().upper()
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -414,9 +415,13 @@ def mall_redeem(user=None):
                 return jsonify({'error': '兑换码已被使用'}), 400
             if rc['expires_at'] and rc['expires_at'] < datetime.now():
                 return jsonify({'error': '兑换码已过期'}), 400
-            # 发币 + 标记已用
+            # 先条件抢占再发币：并发同码只有一个能抢到，防双发
+            cur.execute("UPDATE redeem_codes SET used_by=%s, used_at=NOW() "
+                        "WHERE id=%s AND used_by IS NULL", (user['id'], rc['id']))
+            if cur.rowcount != 1:
+                conn.rollback()
+                return jsonify({'error': '兑换码已被使用'}), 400
             grant_points(conn, user['id'], rc['amount'], 'redeem_code')
-            cur.execute("UPDATE redeem_codes SET used_by=%s, used_at=NOW() WHERE id=%s", (user['id'], rc['id']))
             cur.execute("INSERT INTO notifications (user_id, actor_id, type, extra) VALUES (%s,%s,'redeem',%s)",
                         (user['id'], user['id'], json.dumps({'amount': rc['amount']}, ensure_ascii=False)))
         conn.commit()
