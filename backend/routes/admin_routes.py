@@ -708,8 +708,8 @@ def admin_gen_codes(user):
         return jsonify({'error': '面值请填 1 到 100000 的整数'}), 400
     if count < 1 or count > 200:
         return jsonify({'error': '数量请填 1 到 200'}), 400
-    if days < 0:
-        return jsonify({'error': '有效期天数不能为负（0 表示永久有效）'}), 400
+    if days < 0 or days > 3650:
+        return jsonify({'error': '有效期天数请填 0 到 3650（0 表示永久有效）'}), 400
     conn = get_conn()
     codes = []
     try:

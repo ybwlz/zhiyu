@@ -47,14 +47,15 @@
           <p class="plat-meta">iOS 暂未上架 · 网页版已可用</p>
         </article>
 
-        <article class="plat-card st-card" :class="{ featured: recommendedPlat === 'windows' }">
-          <span v-if="recommendedPlat === 'windows'" class="plat-badge">推荐</span>
+        <article class="plat-card st-card">
+          <span v-if="isWinStale" class="plat-badge soon">旧版</span>
           <span class="st-ic plat-ic"><HomeIcon name="monitor" /></span>
           <h2>Windows</h2>
-          <p class="plat-desc">本地渲染更顺手，应用内自动更新，适合长期备考与写作。</p>
+          <p v-if="isWinStale" class="plat-desc">这是旧版安装包，功能停留在更新那会儿，手机版后来的新功能（宠物、商城、合集整本、AI 出题等）它都没有。新版电脑客户端还在做，先用网页版就是最新功能，账号数据互通。</p>
+          <p v-else class="plat-desc">本地渲染更顺手，适合长期备考与写作。</p>
           <a class="st-btn copper plat-btn" :href="infoReady ? setupUrl : undefined" :aria-disabled="!infoReady" :class="{ 'dl-disabled': !infoReady }" download @click="guardDownload">{{ infoState === 'loading' ? '正在确认最新版本…' : '下载安装版' }}</a>
           <a class="plat-link" :href="infoReady ? zipUrl : undefined" :aria-disabled="!infoReady" download @click="guardDownload">绿色免安装 zip</a>
-          <p class="plat-meta"><template v-if="infoState === 'loading'">正在确认最新版本…</template><template v-else>v{{ version }}<span v-if="winBuild"> · build {{ winBuild }}</span><span v-if="setupSize"> · 安装版{{ setupSize }}</span></template></p>
+          <p class="plat-meta"><template v-if="infoState === 'loading'">正在确认最新版本…</template><template v-else><span v-if="winBuild">build {{ winBuild }}</span><span v-if="winUpdated"> · 更新于 {{ winUpdated }}</span><span v-if="isWinStale"> · 手机版已到 build {{ androidBuild }}</span><span v-if="setupSize"> · 安装版{{ setupSize }}</span></template></p>
           <p v-if="checksums['知屿安装器.exe']" class="plat-sha" tabindex="0" role="button" aria-label="复制 Windows 安装器完整 SHA256" @keydown.enter.prevent.self="copySha('知屿安装器.exe')" @keydown.space.prevent.self="copySha('知屿安装器.exe')" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
             <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : '复制' }}</span>
@@ -87,7 +88,7 @@
         </li>
         <li>
           <span class="st-ic"><AppIcon name="download" /></span>
-          <div><b>自动更新</b><span>桌面版启动检测新版本，可一键下载安装。</span></div>
+          <div><b>版本说明</b><span>{{ isWinStale ? 'Windows 包还是旧版、不会自己变成新版；想用最新功能先开网页版，新版电脑客户端出来后这里会换上。' : '桌面版与网页版、手机版共用同一账号。' }}</span></div>
         </li>
       </ul>
 
@@ -102,7 +103,7 @@
           <li><span class="st-num">02</span><p>双击运行，按向导安装（默认到用户目录 AppData\Local\知屿）；</p></li>
           <li><span class="st-num">03</span><p>完成后桌面会出现「知屿」快捷方式；</p></li>
           <li><span class="st-num">04</span><p>若提示「无法验证发布者」：点「更多信息」→「仍要运行」；</p></li>
-          <li><span class="st-num">05</span><p>用网页版同一账号登录即可同步；新版会自动提示更新。</p></li>
+          <li><span class="st-num">05</span><p>用网页版同一账号登录即可同步笔记；这是旧版包，界面功能以更新日期那会儿为准。</p></li>
         </ol>
         <p class="dl-note">绿色版：解压 zip 后直接运行「知屿.exe」，适合 U 盘携带或不想写注册表的场景。</p>
       </section>
@@ -157,7 +158,7 @@ import { useSiteReveal } from '@/design/siteReveal.js'
 import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
 import { useAuthStore } from '@/stores/auth.js'
-import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, fileNameOf } from '@/utils/downloads.js'
+import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, fileNameOf, winStale, fetchFileUpdated } from '@/utils/downloads.js'
 
 const auth = useAuthStore()
 
@@ -171,6 +172,8 @@ useSiteReveal()
 const version = ref('')
 const androidBuild = ref(0)
 const winBuild = ref(0)
+const winUpdated = ref('')
+const isWinStale = computed(() => winStale(winBuild.value, androidBuild.value))
 const setupUrl = downloadFileUrl('知屿安装器.exe')
 const zipUrl = ref(downloadFileUrl('zhiyu-win32-x64.zip'))
 const androidUrl = ref('')
@@ -187,7 +190,7 @@ const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'
 const recommendedPlat = computed(() => {
   const ua = (typeof navigator !== 'undefined' ? navigator.userAgent : '') || ''
   if (/Android/i.test(ua)) return 'android'
-  if (/Windows/i.test(ua)) return 'windows'
+  // Windows 包是旧版，不标推荐；电脑上推荐先用网页版（最新功能）
   return 'web'
 })
 
@@ -227,6 +230,7 @@ async function loadInfo() {
     if (j.winUrl) zipUrl.value = j.winUrl
     androidBuild.value = j.androidBuild
     winBuild.value = j.winBuild
+    if (winStale(j.winBuild, j.androidBuild)) fetchFileUpdated(downloadFileUrl(fileNameOf(zipUrl.value))).then(d => { if (seq === loadSeq) winUpdated.value = d })
     loadError.value = false
     infoState.value = 'ready'
   } catch {

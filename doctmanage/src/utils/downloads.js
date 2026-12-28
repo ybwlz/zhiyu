@@ -51,6 +51,26 @@ export function sizeText(checksums, file) {
   return n ? '约 ' + Math.round(n / 1048576) + 'MB' : ''
 }
 
+// Windows 包是不是明显落后手机版：build 差 20 以上算旧版，页面必须
+// 明说旧、别顶手机版 v 号装新（2026-12-28 核：win build 12 对手机
+// build 86）。新包追上来差值缩小，明说自动消失，不用改文案。
+export function winStale(winBuild, androidBuild) {
+  return winBuild > 0 && androidBuild > 0 && androidBuild - winBuild >= 20
+}
+
+// 安装包文件在服务器上的更新日期（HEAD 的 last-modified），读不到
+// 返回 ''，页面就不显日期、不编。日期不写死，换新包自动跟上。
+export async function fetchFileUpdated(url) {
+  try {
+    const r = await fetch(url, { method: 'HEAD', cache: 'no-store' })
+    const lm = r.headers.get('last-modified')
+    if (!r.ok || !lm) return ''
+    const d = new Date(lm)
+    if (isNaN(d)) return ''
+    return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`
+  } catch { return '' }
+}
+
 export function fileNameOf(url) {
   try { return decodeURIComponent(String(url || '').split('/').pop() || '') } catch { return '' }
 }

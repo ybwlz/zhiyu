@@ -189,11 +189,12 @@
               <p>无需安装，打开即用</p>
               <router-link :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'" class="lh-dl-btn">打开网页版</router-link>
             </div>
-            <div class="lh-dl-card" :class="{ 'is-recommended': recommendedPlat === 'windows' }">
-              <span v-if="recommendedPlat === 'windows'" class="lh-dl-reco">推荐</span>
+            <div class="lh-dl-card">
+              <span v-if="isWinStale" class="lh-dl-reco">旧版</span>
               <span class="lh-dl-ic"><HomeIcon name="monitor" /></span>
               <h3>Windows</h3>
-              <p>安装版<span v-if="setupSize">{{ setupSize }}</span>，也有绿色免安装版<span v-if="dlVersion"> · v{{ dlVersion }}</span></p>
+              <p v-if="isWinStale">旧版安装包<span v-if="winBuild"> · build {{ winBuild }}</span><span v-if="winUpdated"> · 更新于 {{ winUpdated }}</span>，功能比手机版旧；电脑上先用网页版是最新功能</p>
+              <p v-else>安装版<span v-if="setupSize">{{ setupSize }}</span>，也有绿色免安装版</p>
               <a class="lh-dl-btn" :href="setupUrl" download>下载安装版</a>
               <a class="lh-dl-link" :href="zipUrl" download>绿色免安装 zip</a>
             </div>
@@ -246,7 +247,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
-import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText } from '@/utils/downloads.js'
+import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, winStale, fetchFileUpdated } from '@/utils/downloads.js'
 
 const router = useRouter()
 const { site, subjects, features } = kbConfig
@@ -272,15 +273,18 @@ const setupUrl = downloadFileUrl('知屿安装器.exe')
 const zipUrl = ref(downloadFileUrl('zhiyu-win32-x64.zip'))
 const androidUrl = ref('/download')
 const androidIsApk = computed(() => androidUrl.value !== '/download')
-const dlVersion = ref('')
 const androidBuild = ref(0)
+const winBuild = ref(0)
+const winUpdated = ref('')
+const isWinStale = computed(() => winStale(winBuild.value, androidBuild.value))
 const checksums = ref({})
 const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'))
 async function loadDownloadInfo() {
   try {
     const j = await fetchVersionInfo()
-    dlVersion.value = j.version
     androidBuild.value = j.androidBuild
+    winBuild.value = j.winBuild
+    if (winStale(j.winBuild, j.androidBuild)) fetchFileUpdated(downloadFileUrl('zhiyu-win32-x64.zip')).then(d => { winUpdated.value = d })
     if (j.apkUrl) androidUrl.value = j.apkUrl
     if (j.winUrl) zipUrl.value = j.winUrl
   } catch { /* 留在 /download 入口，不假装直达安装包 */ }
@@ -293,7 +297,7 @@ const contactEmail = kbConfig.contact?.email || '505340458@qq.com'
 const recommendedPlat = computed(() => {
   const ua = (typeof navigator !== 'undefined' ? navigator.userAgent : '') || ''
   if (/Android/i.test(ua)) return 'android'
-  if (/Windows/i.test(ua)) return 'windows'
+  // Windows 包是旧版，不标推荐；电脑上推荐先用网页版（最新功能）
   return 'web'
 })
 

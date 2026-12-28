@@ -341,7 +341,7 @@
           <div class="form-row">
             <label class="ap-field"><span>面值（知屿币）</span><input v-model.number="codeAmount" class="ap-input" type="number" min="1" max="100000" /></label>
             <label class="ap-field"><span>数量（1-200）</span><input v-model.number="codeCount" class="ap-input" type="number" min="1" max="200" /></label>
-            <label class="ap-field"><span>有效期天数（0=永久）</span><input v-model.number="codeDays" class="ap-input" type="number" min="0" /></label>
+            <label class="ap-field"><span>有效期天数（0=永久）</span><input v-model.number="codeDays" class="ap-input" type="number" min="0" max="3650" /></label>
             <button class="ap-btn" :disabled="genning" @click="genCodes">{{ genning ? '生成中…' : '生成' }}</button>
           </div>
           <div v-if="newCodes.length" class="code-box">
@@ -1592,7 +1592,7 @@ async function genCodes() {
   if (genning.value) return
   if (!Number.isInteger(codeAmount.value) || codeAmount.value < 1 || codeAmount.value > 100000) { toast('面值请填 1 到 100000 的整数', 'err'); return }
   if (!Number.isInteger(codeCount.value) || codeCount.value < 1 || codeCount.value > 200) { toast('数量请填 1 到 200', 'err'); return }
-  if (!Number.isInteger(codeDays.value) || codeDays.value < 0) { toast('有效期天数不能为负（0 表示永久有效）', 'err'); return }
+  if (!Number.isInteger(codeDays.value) || codeDays.value < 0 || codeDays.value > 3650) { toast('有效期天数请填 0 到 3650（0 表示永久有效）', 'err'); return }
   if (!(await askConfirm({ title: '生成兑换码', msg: `确认生成 ${codeCount.value} 个面值 ${codeAmount.value} 知屿币的兑换码（${codeDays.value ? codeDays.value + ' 天内有效' : '永久有效'}）？谁拿到码谁就能兑，未使用的可在下方作废。` }))) return
   genning.value = true
   try {
@@ -2162,7 +2162,6 @@ const orderTotal = ref(0)
 const ordPage = ref(1)
 const ordersError = ref('')
 const ordExpand = ref(null)
-const mallErrMsg = e => e.response?.data?.error || (e.response?.status ? '服务器返回 ' + e.response.status : '网络不通')
 async function loadGoods() {
   const seq = bumpLoadSeq('goods')
   try {
@@ -2170,10 +2169,11 @@ async function loadGoods() {
     if (isStaleLoad('goods', seq)) return
     goodsList.value = r.items || []
     goodsError.value = ''
-  } catch (e) { if (!isStaleLoad('goods', seq)) goodsError.value = mallErrMsg(e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('goods', seq)) goodsError.value = errText(e, '商品没加载出来') } finally { endLoad() }
 }
 async function loadOrders(page) {
   const seq = bumpLoadSeq('orders')
+  const prevPage = ordPage.value
   ordPage.value = page || 1
   try {
     const r = (await api.get('/admin/mall/orders', { params: { q: ordQuery.value, page: ordPage.value, size: 20 } })).data
@@ -2182,7 +2182,7 @@ async function loadOrders(page) {
     orderList.value = r.items || []
     orderTotal.value = r.total || 0
     ordersError.value = ''
-  } catch (e) { if (!isStaleLoad('orders', seq)) ordersError.value = mallErrMsg(e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('orders', seq)) { ordPage.value = prevPage; ordersError.value = errText(e, '订单没加载出来') } } finally { endLoad() }
 }
 async function loadMall() {
   await Promise.all([loadGoods(), loadOrders(ordPage.value)])
