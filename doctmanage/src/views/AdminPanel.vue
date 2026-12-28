@@ -967,7 +967,7 @@ const loadError = ref('')
 // 失败横幅归属模块：以前全页共用一条，别的模块成功会清掉它、慢请求失败会挂到当前页上。
 const loadErrorMod = ref('')
 const loadErrorHere = computed(() => !!loadError.value && loadErrorMod.value === mod.value)
-const LABEL_MOD = { '仪表盘': 'dash', '用户管理': 'users', '笔记管理': 'docs', '审核队列': 'audits', '评论管理': 'comments', '知屿币': 'coins', '兑换码': 'codes', '通知': 'notices', '意见反馈': 'feedback', '崩溃报告': 'crash', '管理员': 'admins', 'AI 摘要': 'digests', 'AI 日志': 'ailogs', '合集管理': 'series', '自定义宠物审核': 'custompets', '操作日志': 'adminlogs', '商城': 'mall', '备案管理': 'beian' }
+const LABEL_MOD = { '仪表盘': 'dash', '用户管理': 'users', '笔记管理': 'docs', '审核队列': 'audits', '评论管理': 'comments', '知屿币': 'coins', '知屿币流水': 'coins', '兑换码': 'codes', '通知': 'notices', '历史通知': 'notices', '意见反馈': 'feedback', '崩溃报告': 'crash', '管理员': 'admins', 'AI 摘要': 'digests', 'AI 日志': 'ailogs', '合集管理': 'series', '自定义宠物审核': 'custompets', '操作日志': 'adminlogs', '商城': 'mall', '备案管理': 'beian' }
 function clearLoadError(key) { if (loadErrorMod.value === key) { loadError.value = ''; loadErrorMod.value = '' } }
 // 后端英文错误码说人话（forbidden 以前原样弹给辅助管理员）
 const ERR_TEXT = { forbidden: '你没有这个操作的权限', unauthorized: '登录已过期，请重新登录', session_revoked: '登录已被下线，请重新登录', not_found: '要找的内容不存在，可能已被删除' }
@@ -976,7 +976,7 @@ function errText(e, fallback = '操作失败') {
   if (d.message) return d.message
   if (d.error && ERR_TEXT[d.error]) return ERR_TEXT[d.error]
   if (d.error && /[\u4e00-\u9fa5]/.test(d.error)) return d.error
-  if (d.error) return fallback
+  if (d.error) return e?.response?.status ? fallback + '（服务器返回 ' + e.response.status + '）' : fallback
   return e?.response?.status ? fallback + '（服务器返回 ' + e.response.status + '）' : fallback
 }
 let loadSeq = 0
@@ -989,7 +989,7 @@ function isStaleLoad(key, seq) { return loadSeqs[key] !== seq }
 function endLoad() { pendingLoads.value = Math.max(0, pendingLoads.value - 1) }
 function failLoad(label, e) {
   loadErrorMod.value = LABEL_MOD[label] || mod.value
-  loadError.value = label + '加载失败：' + errText(e, '网络不通') + '。下面是上次加载的数据，可能不是最新的。'
+  loadError.value = label + '加载失败：' + errText(e, '没加载出来') + '。下面是上次加载的数据，可能不是最新的。'
 }
 async function runLoad(label, fn) {
   const seq = ++loadSeq
@@ -1374,7 +1374,7 @@ async function loadUsers(page, opts = {}) {
     clearLoadError('users')
     userList.value = r.items || []
     userTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('users', seq)) uPage.value = prevPage; failLoad('用户管理', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('users', seq)) { uPage.value = prevPage; failLoad('用户管理', e) } } finally { endLoad() }
 }
 async function loadDocs(page, opts = {}) {
   const seq = bumpLoadSeq('docs')
@@ -1387,7 +1387,7 @@ async function loadDocs(page, opts = {}) {
     clearLoadError('docs')
     docList.value = r.items || []
     docTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('docs', seq)) dPage.value = prevPage; failLoad('笔记管理', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('docs', seq)) { dPage.value = prevPage; failLoad('笔记管理', e) } } finally { endLoad() }
 }
 async function loadAudits(page) {
   const seq = bumpLoadSeq('audits')
@@ -1400,7 +1400,7 @@ async function loadAudits(page) {
     clearLoadError('audits')
     auditList.value = r.items || []
     auditTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('audits', seq)) aPage.value = prevPage; failLoad('审核队列', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('audits', seq)) { aPage.value = prevPage; failLoad('审核队列', e) } } finally { endLoad() }
 }
 
 let previewSeq = 0
@@ -1414,7 +1414,7 @@ async function previewDoc(d) {
   } catch (e) {
     if (seq !== previewSeq) return
     previewDocData.value = d
-    previewHtml.value = '<p>正文没加载出来：' + errText(e, '网络不通') + '。关掉重试一次。</p>'
+    previewHtml.value = '<p>正文没加载出来：' + errText(e, '没加载出来') + '。关掉重试一次。</p>'
   }
 }
 
@@ -1459,7 +1459,7 @@ async function loadComments(page) {
     clearLoadError('comments')
     commentList.value = r.items || []
     commentTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('comments', seq)) cPage.value = prevPage; failLoad('评论管理', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('comments', seq)) { cPage.value = prevPage; failLoad('评论管理', e) } } finally { endLoad() }
 }
 async function delComment(c) {
   if (!(await askConfirm({ title: '删除评论', msg: '确认删除该评论？', danger: true }))) return
@@ -1569,7 +1569,7 @@ async function loadCoins(page) {
     clearLoadError('coins')
     coinLogs.value = r.items || []
     coinTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('coins', seq)) coinPage.value = prevPage; failLoad('知屿币流水', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('coins', seq)) { coinPage.value = prevPage; failLoad('知屿币流水', e) } } finally { endLoad() }
 }
 
 // ── 兑换码 ──
@@ -1613,7 +1613,7 @@ async function loadCodes(page) {
     clearLoadError('codes')
     codeList.value = r.items || []
     codeTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('codes', seq)) codePage.value = prevPage; failLoad('兑换码', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('codes', seq)) { codePage.value = prevPage; failLoad('兑换码', e) } } finally { endLoad() }
 }
 async function copyText(text, okMsg) {
   try {
@@ -1662,7 +1662,7 @@ async function loadPickUsers(page) {
     if (seq !== pickSeq) return
     pickUsers.value = []
     pickTotal.value = 0
-    pickError.value = '用户列表没加载出来：' + (errText(e, '网络不通')) + '，可以重试。'
+    pickError.value = '用户列表没加载出来：' + (errText(e, '没加载出来')) + '，可以重试。'
   }
 }
 function openUserPick() {
@@ -1701,7 +1701,7 @@ async function loadNoticeHistory(page) {
     clearLoadError('notices')
   noticeHistory.value = r.items || []
   noticeTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('notices', seq)) noticePage.value = prevPage; failLoad('历史通知', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('notices', seq)) { noticePage.value = prevPage; failLoad('历史通知', e) } } finally { endLoad() }
 }
 
 const sendingNotice = ref(false)
@@ -1749,7 +1749,7 @@ async function loadFeedback(page) {
   fbList.value = r.items || []
   fbReply.value = Object.fromEntries(fbList.value.map(f => [f.id, f.reply || '']))
   fbTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('feedback', seq)) fbPage.value = prevPage; failLoad('意见反馈', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('feedback', seq)) { fbPage.value = prevPage; failLoad('意见反馈', e) } } finally { endLoad() }
 }
 async function setFeedbackStatus(f, status) {
   await withOpsBusy('fb' + f.id, async () => {
@@ -1800,7 +1800,7 @@ async function loadCrashReports(page) {
     clearLoadError('crash')
     crList.value = r.items || []
     crTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('crash', seq)) crPage.value = prevPage; failLoad('崩溃报告', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('crash', seq)) { crPage.value = prevPage; failLoad('崩溃报告', e) } } finally { endLoad() }
 }
 async function loadCrashDetail(c) {
   if (crOpen.value[c.id]) { const m = { ...crOpen.value }; delete m[c.id]; crOpen.value = m; return }
@@ -1902,7 +1902,7 @@ async function loadDigests(page) {
     clearLoadError('digests')
     digestList.value = r.items || []
     digestTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('digests', seq)) dgPage.value = prevPage; failLoad('AI 摘要', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('digests', seq)) { dgPage.value = prevPage; failLoad('AI 摘要', e) } } finally { endLoad() }
 }
 
 // ── 备案管理 ──
@@ -1973,7 +1973,7 @@ async function loadAiLogs(page) {
     clearLoadError('ailogs')
     aiLogs.value = r.items || []
     aiLogTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('ailogs', seq)) aiPage.value = prevPage; failLoad('AI 日志', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('ailogs', seq)) { aiPage.value = prevPage; failLoad('AI 日志', e) } } finally { endLoad() }
 }
 
 // ── 合集管理 ──
@@ -1993,7 +1993,7 @@ async function loadSeries(page) {
     clearLoadError('series')
     seriesList.value = r.items || []
     seriesTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('series', seq)) srPage.value = prevPage; failLoad('合集管理', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('series', seq)) { srPage.value = prevPage; failLoad('合集管理', e) } } finally { endLoad() }
 }
 async function hideSeries(sr) {
   const toHidden = !sr.hidden
@@ -2094,7 +2094,7 @@ async function loadCustomPets(page) {
       cpPrice.value[pet.id] = cpPriceTiers.reduce((a, b) => Math.abs(b - want) < Math.abs(a - want) ? b : a)
     }
   }
-  } catch (e) { if (!isStaleLoad('custompets', seq)) cpPage.value = prevPage; failLoad('自定义宠物审核', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('custompets', seq)) { cpPage.value = prevPage; failLoad('自定义宠物审核', e) } } finally { endLoad() }
 }
 async function loadCustomPetDetail(pet) {
   if (cpDetail.value[pet.id]) { const m = { ...cpDetail.value }; delete m[pet.id]; cpDetail.value = m; return }
@@ -2248,7 +2248,7 @@ async function loadAdminLogs(page) {
     clearLoadError('adminlogs')
   logList.value = r.items || []
   logTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('adminlogs', seq)) logPage.value = prevPage; failLoad('操作日志', e) } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('adminlogs', seq)) { logPage.value = prevPage; failLoad('操作日志', e) } } finally { endLoad() }
 }
 
 onMounted(async () => {
@@ -2287,7 +2287,7 @@ onUnmounted(() => {
   width: 232px; flex-shrink: 0;
   /* 超宽屏跟随 .admin-panel 的 1680 居中：贴视口左边缘会与内容拉开一大段空档 */
   position: fixed; left: max(0px, calc((100vw - 1680px) / 2 - 24px)); top: 0; bottom: 0;
-  overflow-y: auto;
+  display: flex; flex-direction: column;
   background: transparent;
   padding: 18px 14px;
   z-index: 50;
@@ -2297,11 +2297,11 @@ onUnmounted(() => {
 .ap-brand { font-weight: 700; font-size: 14px; padding: 6px 10px 14px; color: var(--text1); border-bottom: 1px solid var(--border); margin-bottom: var(--sp-2); display: flex; align-items: center; gap: var(--sp-2); }
 .ap-brand .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
 .ap-nav-item .app-ic { width: 15px; height: 15px; }
-.ap-nav { display: flex; flex-direction: column; gap: 6px; }
+.ap-nav { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow-y: auto; }
 .ap-nav-item { display: flex; align-items: center; gap: 10px; padding: var(--sp-3) 14px; border: none; background: transparent; color: var(--text2); font-size: 14px; cursor: pointer; border-radius: 10px; text-align: left; line-height: 1.4; }
 .ap-nav-item:hover { background: color-mix(in srgb, var(--text2) 10%, transparent); color: var(--text1); }
 .ap-nav-item.on { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); font-weight: 600; }
-.ap-foot { position: sticky; bottom: 0; margin-top: var(--sp-3); padding: 10px 0 4px; border-top: 1px solid var(--border); background: var(--bg, transparent); }
+.ap-foot { flex: none; margin-top: var(--sp-3); padding: 10px 0 4px; border-top: 1px solid var(--border); }
 .ap-back { width: 100%; padding: var(--sp-2); border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 9px; cursor: pointer; font-size: 12.5px; }
 .ap-back:hover { color: var(--text1); }
 .ap-main { flex: 1; min-width: 0; margin-top: 0; margin-left: 240px; }
@@ -2601,6 +2601,10 @@ button.code-chip { font: inherit; }
   .ap-table td .ellipsis, .ap-table .ellipsis { max-width: none; white-space: normal; }
   .ap-table td.ops { display: flex; flex-wrap: wrap; gap: 6px; padding-top: var(--sp-2); position: static; background: transparent; box-shadow: none; }
   .ap-table td.ops::before { display: none; }
+  /* 空表/整行提示没有 data-label，::before 空占位会把文字顶到右边 */
+  .ap-table td.empty-tip, .ap-table td.ai-detail, .ap-table td.ap-meta { justify-content: center; text-align: center; }
+  .ap-table td.empty-tip::before, .ap-table td.ai-detail::before, .ap-table td.ap-meta::before { display: none; }
+  .ap-table td.ai-detail { justify-content: flex-start; text-align: left; }
   .ops { flex-direction: row; }
   .sel-col input, .sel-cell input, .card-check { width: 18px; height: 18px; }
   /* 批量栏在手机端贴紧内容 */

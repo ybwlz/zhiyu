@@ -54,11 +54,11 @@
           <p v-if="isWinStale" class="plat-desc">这是旧版安装包，功能停留在更新那会儿，手机版后来的新功能（宠物、商城、合集整本、AI 出题等）它都没有。新版电脑客户端还在做，先用网页版就是最新功能，账号数据互通。</p>
           <p v-else class="plat-desc">本地渲染更顺手，适合长期备考与写作。</p>
           <a class="st-btn copper plat-btn" :href="infoReady ? setupUrl : undefined" :aria-disabled="!infoReady" :class="{ 'dl-disabled': !infoReady }" download @click="guardDownload">{{ infoState === 'loading' ? '正在确认最新版本…' : '下载安装版' }}</a>
-          <a class="plat-link" :href="infoReady ? zipUrl : undefined" :aria-disabled="!infoReady" download @click="guardDownload">绿色免安装 zip</a>
+          <a class="plat-link" :class="{ 'dl-disabled': !infoReady }" :href="infoReady ? zipUrl : undefined" :aria-disabled="!infoReady" download @click="guardDownload">绿色免安装 zip</a>
           <p class="plat-meta"><template v-if="infoState === 'loading'">正在确认最新版本…</template><template v-else><span v-if="winBuild">build {{ winBuild }}</span><span v-if="winUpdated"> · 更新于 {{ winUpdated }}</span><span v-if="isWinStale"> · 手机版已到 build {{ androidBuild }}</span><span v-if="setupSize"> · 安装版{{ setupSize }}</span></template></p>
           <p v-if="checksums['知屿安装器.exe']" class="plat-sha" tabindex="0" role="button" aria-label="复制 Windows 安装器完整 SHA256" @keydown.enter.prevent.self="copySha('知屿安装器.exe')" @keydown.space.prevent.self="copySha('知屿安装器.exe')" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
-            <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : '复制' }}</span>
+            <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : (copyFailedKey === '知屿安装器.exe' ? '复制没成功，长按选中复制' : '复制') }}</span>
           </p>
         </article>
 
@@ -71,7 +71,7 @@
           <p class="plat-meta"><template v-if="infoState === 'loading'">正在确认最新版本…</template><template v-else>v{{ version }}<span v-if="androidBuild"> · build {{ androidBuild }}</span><span v-if="androidSize"> · 约 {{ androidSize }}</span> · 需允许未知来源</template></p>
           <p v-if="androidSha" class="plat-sha" tabindex="0" role="button" aria-label="复制 Android 安装包完整 SHA256" @keydown.enter.prevent.self="copySha(androidFile)" @keydown.space.prevent.self="copySha(androidFile)" @click="copySha(androidFile)" title="点击复制完整 SHA256">
             SHA256: {{ shortSha(androidSha) }}
-            <span class="plat-sha-copy">{{ copiedKey === androidFile ? '已复制' : '复制' }}</span>
+            <span class="plat-sha-copy">{{ copiedKey === androidFile ? '已复制' : (copyFailedKey === androidFile ? '复制没成功，长按选中复制' : '复制') }}</span>
           </p>
         </article>
       </div>
@@ -198,20 +198,24 @@ const recommendedPlat = computed(() => {
 // 未部署 / 读取失败时不显示，不影响下载 ──
 const checksums = ref({})
 const copiedKey = ref('')
+const copyFailedKey = ref('')
 const shortSha = (s) => (s ? s.slice(0, 8) + '…' + s.slice(-4) : '')
 const copySha = async (key) => {
   const h = checksums.value[key]?.sha256
   if (!h) return
-  try { await navigator.clipboard.writeText(h) } catch {
+  // 两条复制路都失败时不许报「已复制」：校验和抄错比没抄更误事
+  let ok = false
+  try { await navigator.clipboard.writeText(h); ok = true } catch {
     const ta = document.createElement('textarea')
     ta.value = h
     document.body.appendChild(ta)
     ta.select()
-    document.execCommand('copy')
+    try { ok = document.execCommand('copy') } catch { ok = false }
     ta.remove()
   }
-  copiedKey.value = key
-  setTimeout(() => { if (copiedKey.value === key) copiedKey.value = '' }, 2000)
+  copiedKey.value = ok ? key : ''
+  copyFailedKey.value = ok ? '' : key
+  if (ok) setTimeout(() => { if (copiedKey.value === key) copiedKey.value = '' }, 2000)
 }
 const loading = ref(false)
 const loadError = ref(false)
