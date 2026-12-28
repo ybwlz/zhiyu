@@ -191,9 +191,11 @@
             </div>
             <div class="lh-dl-card">
               <span v-if="isWinStale" class="lh-dl-reco">旧版</span>
+              <span v-else-if="dlInfoFailed" class="lh-dl-reco">未确认</span>
               <span class="lh-dl-ic"><HomeIcon name="monitor" /></span>
               <h3>Windows</h3>
               <p v-if="isWinStale">旧版安装包<span v-if="winBuild"> · build {{ winBuild }}</span><span v-if="winUpdated"> · 更新于 {{ winUpdated }}</span>，功能比手机版旧；电脑上先用网页版是最新功能</p>
+              <p v-else-if="dlInfoFailed">没确认到最新版本，这个安装包可能是旧版；去下载页能重新确认，电脑上先用网页版是最新功能</p>
               <p v-else>安装版<span v-if="setupSize">{{ setupSize }}</span>，也有绿色免安装版</p>
               <a class="lh-dl-btn" :href="setupUrl" download>下载安装版</a>
               <a class="lh-dl-link" :href="zipUrl" download>绿色免安装 zip</a>
@@ -278,6 +280,7 @@ const winBuild = ref(0)
 const winUpdated = ref('')
 const isWinStale = computed(() => winStale(winBuild.value, androidBuild.value))
 const checksums = ref({})
+const dlInfoFailed = ref(false)
 const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'))
 async function loadDownloadInfo() {
   try {
@@ -287,7 +290,8 @@ async function loadDownloadInfo() {
     if (winStale(j.winBuild, j.androidBuild)) fetchFileUpdated(downloadFileUrl('zhiyu-win32-x64.zip')).then(d => { winUpdated.value = d })
     if (j.apkUrl) androidUrl.value = j.apkUrl
     if (j.winUrl) zipUrl.value = j.winUrl
-  } catch { /* 留在 /download 入口，不假装直达安装包 */ }
+    dlInfoFailed.value = false
+  } catch { dlInfoFailed.value = true /* 安卓留在 /download 入口，Windows 卡明说未确认 */ }
   try { checksums.value = await fetchChecksums() } catch { /* 大小读不到就不显示 */ }
 }
 const contactEmail = kbConfig.contact?.email || '505340458@qq.com'

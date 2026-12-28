@@ -30,20 +30,29 @@ export function downloadFileUrl(name) {
 
 export async function fetchVersionInfo() {
   const j = await fetchJson('version.json')
+  // 200 但缺字段（部署半截/文件写坏）不许当成功：页面会显空版本号、
+  // Windows 卡装作现行版。抛错走各页的失败明说+重试。
+  if (!j || !j.version || !(j.build?.android > 0) || !(j.build?.windows > 0) || !j.apk_url) {
+    throw new Error('版本信息不完整')
+  }
   return {
-    version: j?.version || '',
-    androidBuild: j?.build?.android || 0,
-    winBuild: j?.build?.windows || 0,
-    apkUrl: j?.apk_url || '',
-    winUrl: j?.win_url || '',
-    notes: Array.isArray(j?.notes) ? j.notes : [],
+    version: j.version,
+    androidBuild: j.build.android,
+    winBuild: j.build.windows,
+    apkUrl: j.apk_url,
+    winUrl: j.win_url || '',
+    notes: Array.isArray(j.notes) ? j.notes : [],
   }
 }
 
 export async function fetchChecksums() {
   const j = await fetchJson('checksums.json')
   // 服务器格式：顶层就是 { 文件名: { sha256, size } }，兼容旧 { files: … }
-  return (j && typeof j === 'object') ? (j.files || j) : {}
+  const cs = (j && typeof j === 'object') ? (j.files || j) : {}
+  // 空/畸形不许当成功：页面会静默没有大小和校验和，用户以为不用核对
+  const ok = Object.values(cs).some((e) => e && /^[0-9a-f]{64}$/.test(e.sha256 || '') && e.size > 0)
+  if (!ok) throw new Error('校验和信息不完整')
+  return cs
 }
 
 export function sizeText(checksums, file) {

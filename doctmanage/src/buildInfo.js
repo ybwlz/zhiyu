@@ -7,8 +7,10 @@
 //
 // 下次打新构建时，由构建方同步更新这里的数字，并同步更新 downloads/version.json
 // 里的 build 字段；两边数字一致时不弹提示。
-//   - android：打 APK 的构建，当前 build26
-//   - windows：打 Windows 安装包 / 绿色包的构建，当前 build11
+//   - android：旧安卓壳的本机构建 build26（现行手机版是 Flutter build 88，
+//     壳里查到新版会引导下 Flutter 包；不要把这里改成 88，改了旧壳就不再提示迁移）
+//   - windows：Windows 安装包 / 绿色包的构建，当前 build12（2026-12-01 的旧包，
+//     与 version.json 的 build.windows 必须一致，守卫测试锁着）
 // 网页版（浏览器打开）没有 build 概念，不走应用内更新，localBuild() 返回 0。
 import pkg from '../package.json'
 import { isAndroidApp, isDesktopApp } from './utils/env.js'
@@ -16,7 +18,7 @@ import { isAndroidApp, isDesktopApp } from './utils/env.js'
 export const BUILD_INFO = {
   version: pkg.version,
   android: 26,
-  windows: 11,
+  windows: 12,
 }
 
 export function cmpVer(a, b) {
@@ -45,19 +47,28 @@ export function remoteBuild(d) {
   return 0
 }
 
-// 有新版：远程 version 更新，或 version 相同但对应平台 build 更大
+// 有新版：
+// - 桌面端只看 build.windows。version.json 的 version 是手机版号
+//   （手机 build 88 / v1.17.3），Windows 包还停在 build12；按 version
+//   判新，手机每发一版桌面就弹「新版本」让用户下旧 zip，装完还弹。
+// - 安卓壳：远程 version 更新，或 version 相同但安卓 build 更大。
 export function isNewer(d) {
-  if (!d || !d.version) return false
+  if (!d) return false
+  if (isDesktopApp()) return remoteBuild(d) > localBuild()
+  if (!d.version) return false
   const v = cmpVer(d.version, BUILD_INFO.version)
   if (v > 0) return true
   if (v === 0 && remoteBuild(d) > localBuild()) return true
   return false
 }
 
-// “不再提醒”的存储键：version+build（如 1.15.0-26）。只存 version 的话，
-// 同版本的新 build 也会被旧的忽略记录静默掉。没有 build 字段时退回只存 version。
+// “不再提醒”的存储键：安卓 version+build（如 1.15.0-26），只存 version
+// 会把同版本的新 build 也静默掉；桌面只按 windows build 存，手机版号
+// 变了不许把用户已忽略的同一桌面 build 重新弹出来。
 export function dismissKey(d) {
-  if (!d || !d.version) return ''
+  if (!d) return ''
   const b = remoteBuild(d)
+  if (isDesktopApp()) return b > 0 ? `win-${b}` : ''
+  if (!d.version) return ''
   return b > 0 ? `${d.version}-${b}` : String(d.version)
 }

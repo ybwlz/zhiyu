@@ -3,8 +3,8 @@
     <div v-if="show && data" class="update-notice">
       <div class="upd-icon"><AppIcon name="sparkles" /></div>
       <div class="upd-body">
-        <div class="upd-title">发现新版本 v{{ data.version }}</div>
-        <div class="upd-notes" v-if="!downloading">{{ data.notes }}</div>
+        <div class="upd-title">发现新版本<span v-if="data.build?.windows"> build {{ data.build.windows }}</span><span v-else> v{{ data.version }}</span></div>
+        <div class="upd-notes" v-if="!downloading">{{ notesText }}</div>
         <div v-else class="upd-progress">
           <div class="upd-bar"><div class="upd-fill" :style="{ width: pct + '%' }"></div></div>
           <div class="upd-pct">{{ pct }}% · {{ pct >= 100 ? '正在重启应用…' : '正在下载更新…' }}</div>
@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { dismissKey, isNewer } from '@/buildInfo.js'
 
@@ -32,6 +32,13 @@ const data = ref(null)
 const downloading = ref(false)
 const paused = ref(false)
 const pct = ref(0)
+// version.json 的 notes 是全量历史数组（几十条），直接渲染是整墙 JSON；
+// 只显最新一条（失败时塞进来的错误文案是字符串，照常显）
+const notesText = computed(() => {
+  const n = data.value?.notes
+  if (Array.isArray(n)) return n[0] || ''
+  return n || ''
+})
 
 function dismiss() {
   show.value = false

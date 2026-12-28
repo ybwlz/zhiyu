@@ -680,12 +680,14 @@ export default {
         }
         if (!window.desktop?.checkUpdate) return
         const d = await window.desktop.checkUpdate()
-        // 桌面分支同一套逻辑：check_update 只取数不比对（Rust 侧不知道本机 build 号），
-        // 这里用 isNewer 判——version 相同但 build.windows 更大也要提示有新版
-        if (d && isNewer(d)) {
+        // 桌面只看 build.windows（version 是手机版号，isNewer 桌面分支已处理）；
+        // 检查失败回 { error }，明说失败，不假报「已是最新版本」
+        if (d && d.error) {
+          toast.error('检查更新失败：' + d.error)
+        } else if (d && isNewer(d)) {
           // 清掉该版本的“已忽略”标记，让现有的 UpdateNotice 更新卡片能在下次检测时正常弹出
           try { localStorage.removeItem('kb-update-dismissed') } catch (e) {}
-          toast.success('发现新版本 v' + d.version)
+          toast.success('发现新版本 build ' + (d.build?.windows || ''))
         } else {
           toast.success('已是最新版本')
         }

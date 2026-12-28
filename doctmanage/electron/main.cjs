@@ -16,25 +16,23 @@ const isUninstallMode = process.argv.includes('--uninstall') || path.basename(pr
 // ── 更新检查：对比服务器 version.json（放 /downloads/version.json） ──
 // 注：域名 www.zhiyur.cn 备案通过前会被腾讯云拦截，故更新检查用 IP 直连
 const UPDATE_URL = process.env.ZHIYU_UPDATE_URL || 'http://182.254.209.123/downloads/version.json'
-function compareVersion(a, b) {
-  const pa = String(a).split('.').map(Number)
-  const pb = String(b).split('.').map(Number)
-  for (let i = 0; i < 3; i++) {
-    const x = pa[i] || 0
-    const y = pb[i] || 0
-    if (x !== y) return x - y
-  }
-  return 0
-}
+// 本机 Windows build 号，与 src/buildInfo.js 的 windows、version.json 的
+// build.windows 三处必须一致（守卫测试锁着）。只比 build.windows：
+// version.json 的 version 是手机版号，拿它比会让手机每发一版桌面就
+// 弹「新版本」推旧 zip，装完还弹。
+const LOCAL_WIN_BUILD = 12
 async function checkForUpdate() {
   try {
     const res = await net.fetch(UPDATE_URL, { cache: 'no-store' })
-    if (!res.ok) return null
+    if (!res.ok) return { error: '更新服务器返回 ' + res.status }
     const data = await res.json()
-    if (data && data.version && compareVersion(data.version, app.getVersion()) > 0) return data
+    const remoteWinBuild = Number(data?.build?.windows) || 0
+    if (!remoteWinBuild) return { error: '版本信息不完整' }
+    if (remoteWinBuild > LOCAL_WIN_BUILD) return data
     return null
   } catch (e) {
-    return null
+    // 失败与「已是最新」分开回：设置页手动检查时要明说失败，不假报最新
+    return { error: (e && e.message) || '网络异常' }
   }
 }
 
@@ -373,7 +371,7 @@ app.whenReady().then(() => {
     // 启动数秒后静默检查更新，有新版本通知前端提示
     setTimeout(async () => {
       const upd = await checkForUpdate()
-      if (upd && !win.isDestroyed()) win.webContents.send('update-available', upd)
+      if (upd && !upd.error && !win.isDestroyed()) win.webContents.send('update-available', upd)
     }, 8000)
     win.loadURL('http://127.0.0.1:' + port + '/')
     // 首帧渲染完成后再显示（避免白屏/黑屏空窗）

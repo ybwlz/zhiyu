@@ -49,16 +49,22 @@
 
         <article class="plat-card st-card">
           <span v-if="isWinStale" class="plat-badge soon">旧版</span>
+          <span v-else-if="winUnknown" class="plat-badge soon">未确认</span>
           <span class="st-ic plat-ic"><HomeIcon name="monitor" /></span>
           <h2>Windows</h2>
           <p v-if="isWinStale" class="plat-desc">这是旧版安装包，功能停留在更新那会儿，手机版后来的新功能（宠物、商城、合集整本、AI 出题等）它都没有。新版电脑客户端还在做，先用网页版就是最新功能，账号数据互通。</p>
+          <p v-else-if="winUnknown" class="plat-desc">没确认到 Windows 包的版本，下面这个安装包可能是旧版、功能可能比手机版旧。想用最新功能先开网页版，账号数据互通。</p>
           <p v-else class="plat-desc">本地渲染更顺手，适合长期备考与写作。</p>
           <a class="st-btn copper plat-btn" :href="infoReady ? setupUrl : undefined" :aria-disabled="!infoReady" :class="{ 'dl-disabled': !infoReady }" download @click="guardDownload">{{ infoState === 'loading' ? '正在确认最新版本…' : '下载安装版' }}</a>
           <a class="plat-link" :class="{ 'dl-disabled': !infoReady }" :href="infoReady ? zipUrl : undefined" :aria-disabled="!infoReady" download @click="guardDownload">绿色免安装 zip</a>
           <p class="plat-meta"><template v-if="infoState === 'loading'">正在确认最新版本…</template><template v-else><span v-if="winBuild">build {{ winBuild }}</span><span v-if="winUpdated"> · 更新于 {{ winUpdated }}</span><span v-if="isWinStale"> · 手机版已到 build {{ androidBuild }}</span><span v-if="setupSize"> · 安装版{{ setupSize }}</span></template></p>
           <p v-if="checksums['知屿安装器.exe']" class="plat-sha" tabindex="0" role="button" aria-label="复制 Windows 安装器完整 SHA256" @keydown.enter.prevent.self="copySha('知屿安装器.exe')" @keydown.space.prevent.self="copySha('知屿安装器.exe')" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
-            SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
+            安装版 SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
             <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : (copyFailedKey === '知屿安装器.exe' ? '复制没成功，长按选中复制' : '复制') }}</span>
+          </p>
+          <p v-if="checksums['zhiyu-win32-x64.zip']" class="plat-sha" tabindex="0" role="button" aria-label="复制 Windows 绿色版完整 SHA256" @keydown.enter.prevent.self="copySha('zhiyu-win32-x64.zip')" @keydown.space.prevent.self="copySha('zhiyu-win32-x64.zip')" @click="copySha('zhiyu-win32-x64.zip')" title="点击复制完整 SHA256">
+            绿色版<span v-if="zipSize"> {{ zipSize }}</span> SHA256: {{ shortSha(checksums['zhiyu-win32-x64.zip'].sha256) }}
+            <span class="plat-sha-copy">{{ copiedKey === 'zhiyu-win32-x64.zip' ? '已复制' : (copyFailedKey === 'zhiyu-win32-x64.zip' ? '复制没成功，长按选中复制' : '复制') }}</span>
           </p>
         </article>
 
@@ -103,7 +109,7 @@
           <li><span class="st-num">02</span><p>双击运行，按向导安装（默认到用户目录 AppData\Local\知屿）；</p></li>
           <li><span class="st-num">03</span><p>完成后桌面会出现「知屿」快捷方式；</p></li>
           <li><span class="st-num">04</span><p>若提示「无法验证发布者」：点「更多信息」→「仍要运行」；</p></li>
-          <li><span class="st-num">05</span><p>用网页版同一账号登录即可同步笔记；这是旧版包，界面功能以更新日期那会儿为准。</p></li>
+          <li><span class="st-num">05</span><p>用网页版同一账号登录即可同步笔记<span v-if="isWinStale">；这是旧版包，界面功能以更新日期那会儿为准</span><span v-else-if="winUnknown">；没确认到这个包的版本，界面功能可能比手机版旧</span>。</p></li>
         </ol>
         <p class="dl-note">绿色版：解压 zip 后直接运行「知屿.exe」，适合 U 盘携带或不想写注册表的场景。</p>
       </section>
@@ -174,6 +180,8 @@ const androidBuild = ref(0)
 const winBuild = ref(0)
 const winUpdated = ref('')
 const isWinStale = computed(() => winStale(winBuild.value, androidBuild.value))
+// 版本没确认到（拉取失败）时不许把 Windows 卡装作现行版：明说未确认、可能旧
+const winUnknown = computed(() => infoState.value === 'failed')
 const setupUrl = downloadFileUrl('知屿安装器.exe')
 const zipUrl = ref(downloadFileUrl('zhiyu-win32-x64.zip'))
 const androidUrl = ref('')
@@ -184,6 +192,7 @@ const androidFile = computed(() => fileNameOf(androidUrl.value))
 const androidSha = computed(() => checksums.value[androidFile.value]?.sha256 || '')
 const androidSize = computed(() => sizeText(checksums.value, androidFile.value).replace('约 ', ''))
 const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'))
+const zipSize = computed(() => sizeText(checksums.value, 'zhiyu-win32-x64.zip'))
 
 // 按当前设备推荐下载项：安卓手机 → 安卓 APK，Windows 电脑 → 安装版，
 // 其余（iPhone / iPad / Mac / 其他）→ 网页版（免安装，打开即用）
