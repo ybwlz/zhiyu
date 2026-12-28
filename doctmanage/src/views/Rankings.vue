@@ -122,10 +122,10 @@ export default {
       if (this.cache[key] == null) this.load()
     },
     async load() {
-      this.loading = true
+      if (!this.cache[this.tab]) this.loading = true // 已有榜单时静默刷新，不塌成骨架
       this.loadError = false
       try {
-        const { data } = await api.get('/api/rankings', {
+        const { data } = await api.get('/rankings', {
           params: { type: this.tab, period: 'total', limit: 20 },
         })
         if (data && data.success && Array.isArray(data.rankings)) {
@@ -134,7 +134,7 @@ export default {
           throw new Error('bad response')
         }
       } catch (e) {
-        this.loadError = true
+        if (!this.cache[this.tab]) this.loadError = true // 刷新失败留旧榜单
       } finally {
         this.loading = false
       }
@@ -173,6 +173,13 @@ export default {
     const t = this.$route.query.type
     if (t === 'likes' || t === 'favorites') this.tab = t
     this.load()
+    this._onNetBack = () => { if (!document.hidden) this.load() }
+    window.addEventListener('zhiyu:net-recovered', this._onNetBack)
+    document.addEventListener('visibilitychange', this._onNetBack)
+  },
+  beforeUnmount() {
+    window.removeEventListener('zhiyu:net-recovered', this._onNetBack)
+    document.removeEventListener('visibilitychange', this._onNetBack)
   },
 }
 </script>

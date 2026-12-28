@@ -12,6 +12,11 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
   'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+// 浮层栈：只让最上面一层处理键盘。监听挂 document 而不是浮层本身——
+// 购买这类按钮 busy 时被 disabled，焦点会掉回 body，挂在浮层上的监听
+// 就再也收不到 Esc/Tab（2026-12-29 弱网复走实测：断线后 Esc 关不掉确认框）。
+const trapStack = []
+
 function focusables(el) {
   return [...el.querySelectorAll(FOCUSABLE)].filter(
     (n) => n.offsetParent !== null || n === document.activeElement,
@@ -26,6 +31,8 @@ export const focusTrap = {
     el._trapMenu = !!binding.modifiers.menu
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1')
     el._trapKey = (e) => {
+      if (trapStack[trapStack.length - 1] !== el) return
+      const inside = el.contains(document.activeElement)
       if (e.key === 'Escape') {
         if (el._trapClose) { e.stopPropagation(); el._trapRestore = true; el._trapClose() }
         return
@@ -34,6 +41,7 @@ export const focusTrap = {
       if (!items.length) return
       const idx = items.indexOf(document.activeElement)
       if (e.key === 'Tab' && el._trapMenu) {
+        if (!inside) return
         // 菜单不是弹窗：Tab 就关菜单并让焦点自然往下走，不圈住
         if (el._trapClose) el._trapClose()
         return
@@ -41,7 +49,7 @@ export const focusTrap = {
       if (e.key === 'Tab') {
         if (e.shiftKey && (idx <= 0)) { e.preventDefault(); items[items.length - 1].focus() }
         else if (!e.shiftKey && (idx === items.length - 1 || idx === -1)) { e.preventDefault(); items[0].focus() }
-      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && inside) {
         const tag = document.activeElement?.tagName
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
         e.preventDefault()
@@ -51,7 +59,8 @@ export const focusTrap = {
         next.focus()
       }
     }
-    el.addEventListener('keydown', el._trapKey)
+    trapStack.push(el)
+    document.addEventListener('keydown', el._trapKey)
     // 等浮层动画/定位落定再移焦点，避免抢走正在输入的焦点：
     // 若焦点已在浮层内（组件自己 autofocus 了输入框）就不动。
     requestAnimationFrame(() => {
@@ -64,7 +73,9 @@ export const focusTrap = {
     el._trapClose = typeof binding.value === 'function' ? binding.value : null
   },
   unmounted(el) {
-    el.removeEventListener('keydown', el._trapKey)
+    document.removeEventListener('keydown', el._trapKey)
+    const si = trapStack.indexOf(el)
+    if (si >= 0) trapStack.splice(si, 1)
     const prev = el._trapPrev
     // 弹窗关闭一律回触发元素；菜单只有 Esc 关闭才回（点选/Tab 关闭不抢焦点）
     if (el._trapMenu && !el._trapRestore) return

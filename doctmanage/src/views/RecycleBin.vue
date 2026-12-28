@@ -156,8 +156,8 @@ async function runBatch(kind) {
 const batchRestore = () => runBatch('restore')
 const batchPurge = () => runBatch('purge')
 const onVis = () => { if (!document.hidden && !batch.value && !busy.value) load() }
-onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis) })
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
+onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis); window.addEventListener('zhiyu:net-recovered', onVis) })
+onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('zhiyu:net-recovered', onVis) })
 </script>
 
 <style scoped>

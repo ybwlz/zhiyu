@@ -276,14 +276,15 @@ onMounted(async () => {
 <style>
 /* 断网细条：贴顶居中，不挡内容操作；主题色驱动，玄黑下也可读 */
 .net-offline-bar {
-  position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 62px); left: 50%; transform: translateX(-50%);
   z-index: 100000; max-width: calc(100vw - 32px); box-sizing: border-box;
-  padding: 8px 16px; border-radius: 999px; text-align: center;
-  font-size: 13px; line-height: 1.4; color: var(--text1);
+  padding: 7px 14px; border-radius: 999px; text-align: center; white-space: nowrap;
+  font-size: 12.5px; line-height: 1.4; color: var(--text1);
   background: color-mix(in srgb, #c65b4e 14%, var(--card-bg));
   border: 1px solid color-mix(in srgb, #c65b4e 45%, transparent);
   box-shadow: var(--shadow-1);
 }
+@media (max-width: 340px) { .net-offline-bar { white-space: normal; } }
 /* ── P1-24 桌面顶栏收缩：940–1100px ──
    NavBar.vue 不在本轮文件范围，收缩策略放在应用根组件的全局样式里。
    桌面窗口最小宽已是 1080px（lib.rs），顶栏链接共约 650px + 品牌 90px + 右侧 200px +

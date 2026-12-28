@@ -259,8 +259,8 @@ function onVisible() {
   if (route.params.id) loadDetail(route.params.id)
   else if (!loadingMore.value) loadList()
 }
-onMounted(() => { load(); document.addEventListener('visibilitychange', onVisible) })
-onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
+onMounted(() => { load(); document.addEventListener('visibilitychange', onVisible); window.addEventListener('zhiyu:net-recovered', onVisible) })
+onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('zhiyu:net-recovered', onVisible) })
 </script>
 
 <style scoped>

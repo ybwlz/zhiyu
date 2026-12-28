@@ -142,12 +142,12 @@ const scopeSub = computed(() => scope.value === 'mine'
   : '你关注的人的公开笔记更新。')
 
 const loadMine = async () => {
-  loading.value = true
-  loadError.value = ''
+  if (!mineDocs.value.length) loading.value = true // 已有动态时静默刷新，不塌成加载中
   try {
     const res = await api.get('/docs?scope=mine&t=' + Date.now())
     mineDocs.value = res.data || []
-  } catch (e) { loadError.value = '我的动态加载失败'; mineDocs.value = [] }
+    loadError.value = ''
+  } catch (e) { if (!mineDocs.value.length) loadError.value = '我的动态加载失败' }
   loading.value = false
 }
 
@@ -195,7 +195,9 @@ const retry = async () => {
   }
 }
 
-onMounted(() => { if (auth.isLogin) loadMine(); else loading.value = false })
+const onNetBack = () => { if (auth.isLogin && !document.hidden) loadMine() }
+onMounted(() => { if (auth.isLogin) loadMine(); else loading.value = false; window.addEventListener('zhiyu:net-recovered', onNetBack); document.addEventListener('visibilitychange', onNetBack) })
+onUnmounted(() => { window.removeEventListener('zhiyu:net-recovered', onNetBack); document.removeEventListener('visibilitychange', onNetBack) })
 
 // 暖纸配色：铜棕/赭石/青绿/印红/橄榄，不用蓝紫
 const TYPE_COLORS = {

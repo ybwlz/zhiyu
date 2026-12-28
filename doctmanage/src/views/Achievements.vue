@@ -68,7 +68,7 @@
 </template>
 </template></div></template>
 <script setup>
-import {ref,computed,onMounted} from 'vue';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
+import {ref,computed,onMounted,onUnmounted} from 'vue';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {achCategoryLabel,rewardStateLabel,errMsg} from '@/utils/webSync3.js'
 const data=ref(null),foot=ref(null),loading=ref(true),loadError=ref(false),footError=ref(false)
 const confirmClear=ref(false),clearing=ref(false),confirmDel=ref(''),deleting=ref(false)
@@ -85,11 +85,11 @@ async function loadFoot(){footError.value=false;try{foot.value=(await api.get('/
 async function loadRewards(){rewardsLoading.value=true;rewardsError.value=false
 try{const r=(await api.get('/achievements/rewards')).data;rewards.value=r.rewards||[];rewardsTotal.value=r.total??rewards.value.length}
 catch(e){rewardsError.value=true}rewardsLoading.value=false}
-async function load(){loading.value=true;loadError.value=false
+async function load(){if(!data.value)loading.value=true;loadError.value=false
 try{data.value=(await api.get('/achievements')).data
 const newly=data.value?.newly||[]
 if(newly.length)toast.success('获得新徽章：'+newly.map(n=>n.name+'·'+n.label).join('、'))}
-catch(e){loadError.value=true}
+catch(e){if(!data.value)loadError.value=true}
 loading.value=false;if(!loadError.value){loadFoot();loadRewards()}}
 function applyClaim(a,t,res){
 t.reward_state='claimed'
@@ -120,7 +120,9 @@ if(foot.value){foot.value.timeline=[];foot.value.series=[]}
 toast.success('浏览历史已清空');reloadFootQuiet()}
 catch(e){toast.error(errMsg(e,'清空失败，记录还在'))}clearing.value=false}
 async function reloadFootQuiet(){try{foot.value=(await api.get('/reading/footprint')).data;footError.value=false}catch(e){/* 本地已是删后样子，留着 */}}
-onMounted(load)
+onMounted(()=>{load();window.addEventListener('zhiyu:net-recovered',load);document.addEventListener('visibilitychange',onVis)})
+const onVis=()=>{if(!document.hidden)load()}
+onUnmounted(()=>{window.removeEventListener('zhiyu:net-recovered',load);document.removeEventListener('visibilitychange',onVis)})
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
 .box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer;padding:6px 10px;min-height:40px}

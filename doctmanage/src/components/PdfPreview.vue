@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="pdf-preview" role="dialog" aria-label="原文件预览">
+    <div class="pdf-preview" role="dialog" aria-modal="true" aria-label="原文件预览" v-trap="() => $emit('close')">
       <header class="pv-head">
         <span class="pv-title"><AppIcon name="doc" /> 原文件预览 · {{ title }}</span>
         <span v-if="status === 'ready'" class="pv-meta">

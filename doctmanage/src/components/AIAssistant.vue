@@ -196,7 +196,7 @@
         <input ref="imgInputRef" type="file" accept="image/*" multiple hidden @change="onImagesPicked" />
         </div><!-- /.ai-chat -->
         <!-- 长文整页预览：整屏一页读全文，可滚动，返回回对话 -->
-        <div v-if="docMsg" class="ai-doc-page" role="dialog" aria-modal="true" :aria-label="'全文《' + longDocMeta(docMsg.content).title + '》'">
+        <div v-if="docMsg" class="ai-doc-page" role="dialog" aria-modal="true" v-trap="() => docMsg = null" :aria-label="'全文《' + longDocMeta(docMsg.content).title + '》'">
           <header class="ai-doc-head">
             <button class="ai-close" type="button" aria-label="返回对话" @click="docMsg = null">←</button>
             <div class="ai-doc-head-main">

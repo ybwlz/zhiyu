@@ -258,12 +258,14 @@ const onVis = () => { if (!document.hidden && !batch.value && !busy.value) load(
 onMounted(() => {
   load(true)
   document.addEventListener('visibilitychange', onVis)
+  window.addEventListener('zhiyu:net-recovered', onVis)
   document.addEventListener('click', closeMore)
   document.addEventListener('keydown', onEsc)
   window.addEventListener('scroll', closeMore, true)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVis)
+  window.removeEventListener('zhiyu:net-recovered', onVis)
   document.removeEventListener('click', closeMore)
   document.removeEventListener('keydown', onEsc)
   window.removeEventListener('scroll', closeMore, true)

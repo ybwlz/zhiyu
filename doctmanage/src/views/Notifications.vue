@@ -226,8 +226,8 @@ async function onItem(n) {
   else toast.warning('这条通知对应的内容已经不在了，没法打开了')
 }
 const onVis = () => { if (!document.hidden && !batch.value) load() }
-onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis) })
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVis))
+onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis); window.addEventListener('zhiyu:net-recovered', onVis) })
+onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('zhiyu:net-recovered', onVis) })
 </script>
 
 <style scoped>
