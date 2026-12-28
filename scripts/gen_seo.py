@@ -344,8 +344,15 @@ def generate(dist, docs, series_list):
                    SITE + '/terms', SITE + '/privacy',
                    '%s%s/' % (SITE, BASE), '%s%s/docs' % (SITE, BASE),
                    '%s%s/notes' % (SITE, BASE), '%s%s/series' % (SITE, BASE)]
+    # 同一 canonical 只进一次（接口万一回重复行，sitemap 不重复报）
+    seen = set()
+    uniq_urls = []
+    for u in static_urls + urls:
+        if u not in seen:
+            seen.add(u)
+            uniq_urls.append(u)
     entries = ''.join('  <url><loc>%s</loc></url>\n' % html.escape(u)
-                      for u in static_urls + urls)
+                      for u in uniq_urls)
     sitemap = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                '%s</urlset>\n' % entries)
@@ -360,12 +367,17 @@ def generate(dist, docs, series_list):
         with open(os.path.join(dist, fname), 'w', encoding='utf-8') as f:
             f.write(content)
 
+    # 私有页不给爬：管理后台两种入口、登录、设置与应用内需登录页
+    # （此前只挡 admin-panel，/zhiyu/admin 与 /login 照样被收录）
     robots = ('User-agent: *\nAllow: /\nDisallow: /api/\n'
-              'Disallow: /zhiyu/admin-panel\n\nSitemap: %s/sitemap.xml\n' % SITE)
+              'Disallow: /zhiyu/admin-panel\nDisallow: /zhiyu/admin\n'
+              'Disallow: /login\nDisallow: /zhiyu/settings\n'
+              'Disallow: /zhiyu/messages\nDisallow: /zhiyu/edit\n'
+              '\nSitemap: %s/sitemap.xml\n' % SITE)
     with open(os.path.join(dist, 'robots.txt'), 'w', encoding='utf-8') as f:
         f.write(robots)
 
-    return len(note_pages), len(series_pages), len(static_urls + urls)
+    return len(note_pages), len(series_pages), len(uniq_urls)
 
 
 def parse_series_response(data):

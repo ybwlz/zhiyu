@@ -133,6 +133,9 @@ const catLabel = (k) => CAT[k] || k
 
 const goVersion = (ver) => {
   activeVersion.value = ver
+  if (window.location.hash !== '#v' + ver) {
+    history.replaceState(null, '', '#v' + ver)
+  }
   const el = document.getElementById('v' + ver)
   if (!el) return
   const y = el.getBoundingClientRect().top + window.scrollY - 72
@@ -165,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.1', date: '2026-12-28', latest: true,
+    version: '1.17.2', date: '2026-12-29', latest: true,
+    summary: '手写大笔记打开和书写更流畅，几万笔不卡；评论打 @ 能选到作者，点通知能定位到那条评论；群里 @ 提醒不再漏。',
+    sections: {
+      feat: [
+        { title: '手写性能', desc: '大笔记打开和书写更流畅，几万笔不卡。' },
+      ],
+      fixed: [
+        { title: '@提醒补齐', desc: '评论打 @ 能选到作者，点通知定位到那条评论；群里 @ 提醒不再漏；平板消息页和宠物位置顺了。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.1', date: '2026-12-28',
     summary: '有人 @ 你，通知点开直接定位到那条群消息或评论；评论和群聊打 @ 能选人；通知未读不再重复算；崩溃自动上报。',
     sections: {
       feat: [
@@ -843,26 +858,35 @@ const versions = [
   },
 ]
 
-// 「最新」标记按 package.json 的当前版本动态算，不再手写 latest，避免日志与下载页改漏
-// canonicalVersion 是 ref：以前没取 .value，「最新」徽标永远不显示
-versions.forEach((v) => { v.latest = v.version === canonicalVersion.value })
 const canonicalInLog = computed(() => versions.some((v) => v.version === canonicalVersion.value))
+// 「最新」徽标按服务器当前版本现算：以前只在 setup 按 package.json 算一次，
+// 服务器版更新后静态条目和顶部补条目各挂一个「最新」（截图实证两个）。
 // 服务器版不在静态日志里时，顶部补一条精简条目（版本号+构建号+首句说明）
 const displayVersions = computed(() => {
-  if (canonicalInLog.value) return versions
-  return [{
+  const list = canonicalInLog.value ? versions : [{
     version: canonicalVersion.value,
     date: serverBuild.value ? `build ${serverBuild.value}` : '',
-    latest: true,
     summary: serverNotes.value[0] || '新版本已发布，下载页可获取最新安装包。',
     sections: serverNotes.value.length > 1
       ? { feat: serverNotes.value.slice(1).map((t) => ({ title: t, desc: '' })) }
       : {},
   }, ...versions]
+  return list.map((v) => ({ ...v, latest: v.version === canonicalVersion.value }))
 })
 // 40 个版本整页全展开是几十屏的墙：默认只看最近 6 版，旧版点开再看
 const showAllVersions = ref(false)
 const visibleVersions = computed(() => showAllVersions.value ? displayVersions.value : displayVersions.value.slice(0, 6))
+// 带 #v版本号 进页（RSS/分享链接）：旧版不在默认 6 版里，先展开再定位，
+// 不然点开链接只看到日志顶部、找不到那一版。
+onMounted(() => {
+  const m = /^#v(.+)$/.exec(window.location.hash || '')
+  if (!m) return
+  const idx = displayVersions.value.findIndex((v) => v.version === m[1])
+  if (idx < 0) return
+  if (idx >= 6) showAllVersions.value = true
+  activeVersion.value = m[1]
+  requestAnimationFrame(() => goVersion(m[1]))
+})
 </script>
 
 <style scoped>

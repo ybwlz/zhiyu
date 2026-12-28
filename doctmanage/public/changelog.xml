@@ -6,7 +6,28 @@
     <link>https://www.zhiyur.cn/changelog</link>
     <description>知屿知识库的每一次迭代，都记录在这里。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Tue, 15 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 29 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>知屿 v1.17.2</title>
+      <link>https://www.zhiyur.cn/changelog#v1.17.2</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.17.2</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <description>手写大笔记打开和书写更流畅，几万笔不卡；评论打 @ 能选到作者，点通知能定位到那条评论；群里 @ 提醒不再漏。</description>
+    </item>
+    <item>
+      <title>知屿 v1.17.1</title>
+      <link>https://www.zhiyur.cn/changelog#v1.17.1</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.17.1</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <description>有人 @ 你，通知点开直接定位到那条群消息或评论；评论和群聊打 @ 能选人；通知未读不再重复算；崩溃自动上报。</description>
+    </item>
+    <item>
+      <title>知屿 v1.17.0</title>
+      <link>https://www.zhiyur.cn/changelog#v1.17.0</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.17.0</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <description>文件上传修好；手写页能收工具栏、缩放、局部擦；AI 出题一题一页、能按主题出题；聊天能发语音；合集整本导出/整包导入；徽章可卸下重戴。</description>
+    </item>
     <item>
       <title>知屿 v1.16.0</title>
       <link>https://www.zhiyur.cn/changelog#v1.16.0</link>

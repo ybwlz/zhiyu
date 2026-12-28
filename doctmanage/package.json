@@ -1,13 +1,13 @@
 {
   "name": "manage-system",
-  "version": "1.16.0",
+  "version": "1.17.2",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
     "predev": "node scripts/copy-mathjax.mjs",
     "dev": "vite --host",
-    "prebuild": "node scripts/copy-mathjax.mjs",
+    "prebuild": "node scripts/copy-mathjax.mjs && node scripts/gen-changelog-rss.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "electron": "electron .",

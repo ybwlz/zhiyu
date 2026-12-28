@@ -47,7 +47,8 @@ t('主按钮文字走对比变量，浅色品牌主题不白字发飘', () => {
 })
 
 t('侧栏返回应用吸底、选中项滚入视野', () => {
-  assert(/\.ap-foot \{[^}]*position: sticky/.test(ap), 'ap-foot 未吸底')
+  // 吸底改 flex 列：导航自己滚、返回应用固定在侧栏底，不再 sticky 盖住导航项
+  assert(/\.ap-side \{[^}]*flex-direction: column/.test(ap) && /\.ap-nav \{[^}]*overflow-y: auto/.test(ap) && /\.ap-foot \{[^}]*flex: none/.test(ap), 'ap-foot 未吸底')
   assert(ap.includes('scrollIntoView'), '选中项未滚入视野')
 })
 

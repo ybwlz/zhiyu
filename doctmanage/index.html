@@ -16,7 +16,19 @@
     <meta name="twitter:title" content="知屿 · 个人知识库">
     <meta name="twitter:description" content="把散落的笔记、截图与灵感，汇成一座属于自己的知识岛。">
     <meta name="twitter:image" content="https://www.zhiyur.cn/shots/shot-learn.jpg">
-    <!-- 开屏海报（静态，先于 JS 渲染；App 就绪后由 main.js 淡出移除） -->
+    <meta name="theme-color" content="#ffffff">
+    <!-- 开屏海报（静态，先于 JS 渲染；App 就绪后由 main.js 淡出移除）。
+         先读已存主题：玄黑/墨绿/深海用户不该每次刷新先闪一屏米白。 -->
+    <script>
+      try {
+        var kbTheme = localStorage.getItem('kb-theme') || ''
+        if (kbTheme === 'starlight') kbTheme = 'black'
+        if (['black', 'forest', 'deepsea'].indexOf(kbTheme) >= 0) {
+          document.documentElement.setAttribute('data-theme', kbTheme)
+          document.documentElement.classList.add('splash-dark')
+        }
+      } catch (e) { /* 隐私模式读不到就用默认浅色开屏 */ }
+    </script>
     <style>
       #splash { position: fixed; inset: 0; z-index: 9999; background: #f5efe2;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -33,6 +45,11 @@
         animation: sp-load 1.2s ease-in-out infinite; }
       @keyframes sp-load { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }
       .sp-foot { position: absolute; bottom: 28px; font-size: 11px; color: #a89a86; letter-spacing: .18em; }
+      html.splash-dark #splash { background: #0a0a0b; }
+      html.splash-dark .sp-name { color: #f5f5f7; }
+      html.splash-dark .sp-slogan { color: #9a9aa0; }
+      html.splash-dark .sp-bar { background: rgba(245, 245, 247, .16); }
+      html.splash-dark .sp-foot { color: #6e6e76; }
     </style>
     <!-- MathJax 运行时加载（不参与打包：组件化加载与 vite 构建不兼容） -->
     <script>
