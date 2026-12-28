@@ -83,7 +83,7 @@
       </div>
 
       <!-- 继续写：未保存的本地草稿 + 最近编辑的 2 篇 -->
-      <section v-if="resumeList.length" class="wb-section">
+      <section v-if="resumeList.length && !searchText.trim()" class="wb-section">
         <div class="section-head"><h2 class="section-title">继续写</h2></div>
         <div class="resume-list">
           <div v-for="r in resumeList" :key="r.key" class="resume-row" tabindex="0" role="button" @click="resumeGo(r)" @keydown.enter.prevent="resumeGo(r)" @keydown.space.prevent="resumeGo(r)">
@@ -140,7 +140,7 @@
       </section>
 
       <!-- 底部：收藏的句子 / 待复习 -->
-      <div class="wb-bottom">
+      <div v-if="!searchText.trim()" class="wb-bottom">
         <section class="wb-section half">
           <div class="section-head">
             <h2 class="section-title">收藏的句子</h2>
@@ -404,6 +404,7 @@ export default {
     },
     // 筛选后列表的标题
     listTitle() {
+      if (this.searchText.trim()) return '搜索结果'
       if (this.activeFolder === 'all') return '最近更新'
       if (this.activeFolder === 'root') return '未分类'
       return this.folderName(Number(String(this.activeFolder).slice(1)))

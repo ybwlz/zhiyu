@@ -15,7 +15,7 @@ export function inMallCategory(g, cat) {
 
 const REPEATABLE = ['ai_quota', 'pin', 'storage']
 
-// 商品卡按钮：使用中 / 装备 / 已拥有 / 知屿币不足 / 价格购买
+// 商品卡按钮：使用中 / 装备 / 已拥有 / 知屿币不足 / 购买（价格在卡片价格行标一次，按钮不重复）
 export function goodsAction(g, balance, currentThemeId) {
   const equipped = g.type === 'theme'
     ? currentThemeId === String(g.sku || '').split(':').pop()
@@ -26,7 +26,7 @@ export function goodsAction(g, balance, currentThemeId) {
     return { key: 'owned', label: '已拥有', disabled: true }
   }
   if ((balance || 0) < (g.cost || 0)) return { key: 'poor', label: `还差 ${(g.cost || 0) - (balance || 0)} 知屿币`, disabled: true }
-  return { key: 'buy', label: `${g.cost} 知屿币`, disabled: false }
+  return { key: 'buy', label: '购买', disabled: false }
 }
 
 // 隐私开关行（后端 update-profile 真拦截的列，网站版补齐到与 App 一致）

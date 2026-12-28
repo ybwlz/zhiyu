@@ -166,24 +166,28 @@ const groupDocs = (docs) => {
 }
 const waitingGroups = computed(() => groupDocs(waitingList.value))
 const finishedGroups = computed(() => groupDocs(finishedFiltered.value))
-// 展开状态：默认全部收起（只剩文件夹头 + 本数，一眼看清结构）；
-// 只有一组时直接展开；搜索/类型筛选时有结果的组自动展开。
+// 展开状态：默认全部展开——等读/读完的书与进度直接摆出来（与 App 两排书
+// 直接可见同口径），不用先点开文件夹头才看得到书；想收起的组记进
+// closedFolders。搜索/类型筛选时有结果的组一律展开。
 // 注意：等读区与读完区各有一套同名文件夹，展开状态必须按区段分开存
 // （否则读完区展开「未分类」，等读区的「未分类」会被迫一起展开）。
-const openFolders = ref(new Set())
-const totalGroups = computed(() => waitingGroups.value.length + finishedGroups.value.length)
+const closedFolders = ref(new Set())
 const isGroupOpen = (sec, key) => {
   if (searchText.value || filterType.value) return true
-  if (totalGroups.value <= 1) return true
-  return openFolders.value.has(sec + ':' + key)
+  return !closedFolders.value.has(sec + ':' + key)
 }
 const toggleGroup = (sec, key) => {
-  const s = new Set(openFolders.value)
+  const s = new Set(closedFolders.value)
   const k = sec + ':' + key
   if (s.has(k)) s.delete(k)
   else s.add(k)
-  openFolders.value = s
+  closedFolders.value = s
 }
+// 搜索/筛选全无匹配才说没有：当前书不匹配但等读/读完有匹配时，
+// 不能一边列着结果一边喊没有匹配
+const noMatchAtAll = computed(() =>
+  !!(searchText.value || filterType.value) && !currentVisible.value &&
+  !waitingList.value.length && !finishedFiltered.value.length)
 
 // ── 时间文案 ──
 const fmtDateTime = (s) => {
@@ -383,6 +387,7 @@ onUnmounted(() => { if (offNet) offNet() })
 <template>
   <div class="room">
     <header class="room-head">
+      <h1 class="room-title">阅览室</h1>
       <div class="room-head-right">
         <label class="room-search">
           <AppIcon name="search" />
@@ -442,7 +447,7 @@ onUnmounted(() => { if (offNet) offNet() })
           <button class="now-out" type="button" title="移出阅览室" :aria-label="'把《' + currentVisible.title + '》移出阅览室'" @click.stop="removeFromRoom(currentVisible)">移出</button>
         </div>
       </section>
-      <p v-else-if="currentRead && !currentVisible" class="room-empty-sub">没有匹配「{{ searchText || filterType }}」的书</p>
+      <p v-if="noMatchAtAll" class="room-empty-sub">没有匹配「{{ searchText || filterType }}」的书</p>
 
       <!-- 桌上的书：等读——按文件夹分组（文件夹头 + 本数，点开看书；未分类垫底） -->
       <section v-if="waitingList.length" class="room-sec">
@@ -470,8 +475,9 @@ onUnmounted(() => { if (offNet) offNet() })
         </div>
       </section>
 
-      <!-- 读完：云端进度 ≥98% 或手动标记的书；行内可“移出读完”放回桌上；同样按文件夹分组 -->
-      <section class="room-sec">
+      <!-- 读完：云端进度 ≥98% 或手动标记的书；行内可“移出读完”放回桌上；同样按文件夹分组。
+           搜索/筛选时读完区无匹配就整区退场，不留一句没有匹配跟上面的结果打架 -->
+      <section v-if="!(searchText || filterType) || finishedFiltered.length" class="room-sec">
         <h2 class="room-h">读完</h2>
         <div v-if="finishedFiltered.length">
           <div v-for="g in finishedGroups" :key="g.key" class="folder-group">
@@ -550,12 +556,14 @@ onUnmounted(() => { if (offNet) offNet() })
      手机 ≤860px 仍走 68px 规则（下方 @media 覆盖，不受影响）。 */
   padding: var(--page-pad-top) 40px 64px;
 }
-/* 页头只剩一行搜索 + 添加（不要大标题 + 简介，像个真应用） */
+/* 页头：标题在左（App 口径顶部要有标题），搜索 + 添加在右 */
 .room-head {
-  display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-6);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4);
+  flex-wrap: wrap;
   margin-bottom: 22px;
 }
-.room-head-right { display: flex; align-items: center; gap: var(--sp-3); flex: 1; }
+.room-title { margin: 0; font-family: var(--font-display); font-size: var(--title-lg, 26px); font-weight: 700; color: var(--text1); }
+.room-head-right { display: flex; align-items: center; gap: var(--sp-3); flex: 0 1 460px; margin-left: auto; }
 .room-search {
   display: flex; align-items: center; gap: var(--sp-2);
   width: 220px; padding: 9px var(--sp-4);
