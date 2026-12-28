@@ -244,7 +244,13 @@ def note_share(doc_id, user=None):
         with conn.cursor() as cur:
             cur.execute("INSERT INTO note_shares (user_id, doc_id) VALUES (%s, %s)", (user['id'], doc_id))
         if row.get('user_id') and row['user_id'] != user['id']:
-            if daily_points(conn, row['user_id'], 'note_shared', 20) < 20:
+            # 锁作者行串行化发币：并发分享不双读旧日额超发；
+            # +2 不超上限（原 <20 时 19+2=21 超发）
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM users WHERE id=%s FOR UPDATE",
+                            (row['user_id'],))
+                cur.fetchone()
+            if daily_points(conn, row['user_id'], 'note_shared', 20) + 2 <= 20:
                 grant_points(conn, row['user_id'], 2, 'note_shared')
         conn.commit()
         return jsonify({'success': True})

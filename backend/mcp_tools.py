@@ -2137,7 +2137,8 @@ def decide_confirmation(user, cid, approve):
                             "UPDATE mcp_confirmations SET status='pending' "
                             "WHERE id=%s AND status='executing'", (cid,))
                     conn.commit()
-                    raise
+                    return 500, {'error': '执行失败，没有执行，请稍后再试',
+                                 'confirmation': _shape_confirmation(row)}
                 row['status'] = 'approved'
                 return 200, {'executed': True, 'result': result,
                              'confirmation': _shape_confirmation(row)}
@@ -2151,6 +2152,10 @@ def decide_confirmation(user, cid, approve):
             cur.execute("UPDATE mcp_confirmations SET status='rejected', "
                         "decided_at=NOW() WHERE id=%s AND status='pending'",
                         (cid,))
+            if not cur.rowcount:
+                # 与批准并发时已被占位/执行：不能假报拒绝成功
+                conn.rollback()
+                return 409, {'error': '这条请求正在处理中'}
             conn.commit()
             row['status'] = 'rejected'
             return 200, {'executed': False,

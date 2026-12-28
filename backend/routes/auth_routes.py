@@ -422,8 +422,14 @@ def auth_reset_password():
 def auth_update_email(user=None):
     """绑定/更换邮箱：校验邮箱验证码后更新（邮箱唯一）"""
     data = request.get_json(silent=True) or {}
-    email = (data.get('email') or '').strip().lower()
-    code = (data.get('code') or '').strip()
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求格式不对'}), 400
+    email = data.get('email') or ''
+    code = data.get('code') or ''
+    if not isinstance(email, str) or not isinstance(code, str):
+        return jsonify({'error': '邮箱和验证码要是文字'}), 400
+    email = email.strip().lower()
+    code = code.strip()
     if not re.match(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$', email):
         return jsonify({'error': '邮箱格式不正确'}), 400
     rec = EMAIL_CODES.get(email)
@@ -444,6 +450,10 @@ def auth_update_email(user=None):
             cur.execute("UPDATE users SET email=%s, email_verified=1 WHERE id=%s", (email, user['id']))
         conn.commit()
         EMAIL_CODES.pop(email, None)
+    except pymysql.err.IntegrityError:
+        # 并发下两人同绑一邮箱：唯一键兜底，明说被占用不 500
+        conn.rollback()
+        return jsonify({'error': '该邮箱已被其他账号使用'}), 409
     finally:
         conn.close()
     return jsonify({'success': True, 'email': mask_email(email), 'email_masked': mask_email(email)})
