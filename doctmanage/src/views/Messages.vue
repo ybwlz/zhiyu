@@ -173,7 +173,9 @@
             <button v-else-if="gHasMore" type="button" class="earlier-btn" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? '正在加载更早的消息…' : '加载更早的消息' }}</button>
             <span v-else class="earlier-end">没有更早的消息了</span>
           </div>
-          <div v-if="chatError && !gMsgs.length" class="center empty">群消息没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
+          <div v-if="gGone && !gMsgs.length" class="center empty">{{ gGone }}<br /><span class="sub">这条提醒对应的群聊已经进不去了</span>
+            <button class="empty-go" type="button" @click="activeGroup = null; gGone = ''">回会话列表</button></div>
+          <div v-else-if="chatError && !gMsgs.length" class="center empty">群消息没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
             <button class="empty-go" type="button" @click="loadGMsgs">重新加载</button></div>
           <div v-else-if="chatLoading && !gMsgs.length" class="center empty">正在加载群消息…</div>
           <div v-else-if="!gMsgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>群聊刚建立，说句话吧</div>
@@ -207,7 +209,8 @@
           </template>
         </div>
         <div v-if="gTypingText" class="typing-ind">{{ gTypingText }}</div>
-        <div class="chat-input-area">
+        <!-- 群已解散/不在群里：不给输入框，免得打了半天发不出去 -->
+        <div v-if="!gGone" class="chat-input-area">
           <div class="chat-tools">
             <button class="tool-btn" type="button" data-tip="发送图片" aria-label="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
             <button class="tool-btn" type="button" data-tip="发送文件" aria-label="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
@@ -230,7 +233,7 @@
             <button type="button" class="voice-rec-cancel" aria-label="关闭录音提示" @click="voiceErr = ''">✕</button>
           </div>
           <div class="chat-input-row">
-            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="发送到群聊" placeholder="发送到群聊…（@昵称 可以提醒群员）" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
+            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="发送到群聊" placeholder="发送到群聊…（@昵称或@用户名 可以提醒群员）" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
             <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
           </div>
         </div>
@@ -562,6 +565,7 @@ export default {
       listError: false,
       _listErr: {},
       chatError: false,
+      gGone: '', // 群已解散/已不在群里的明说文案，非空时停轮询
       chatLoading: false,
       drafts: {},
       loadSeq: 0,
@@ -661,7 +665,7 @@ export default {
       api.post('/messages/presence').catch(() => {})
       if (this.sending || this.uploading || document.hidden) return
       this.refreshLists()
-      if (this.activeGroup) this.loadGMsgs()
+      if (this.activeGroup && !this.gGone) this.loadGMsgs()
       else if (this.activeNotices) this.loadNotices()
       else if (this.active) this.loadMsgs()
     }, 6000)
@@ -800,6 +804,7 @@ export default {
       this.active = null
       this.peer = null
       this.chatError = false
+      this.gGone = ''
       this.gHasMore = false; this.gNextBefore = null; this.gEarlierError = false; this.gEarlierLoading = false
       this.gMsgs = []
       this.chatLoading = true
@@ -900,7 +905,14 @@ export default {
         this.chatLoading = false
         if (stick) this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
       } catch (e) {
-        if (gid === this.activeGroup && seq === this.gLoadSeq) { this.chatError = true; this.chatLoading = false }
+        if (gid === this.activeGroup && seq === this.gLoadSeq) {
+          this.chatLoading = false
+          // 点 @ 通知进来群已解散/被移出：明说，不误报没加载出来，
+          // 也不再每 6 秒轮询一个进不去的群
+          if (e.response?.status === 404) this.gGone = '这个群已经解散了'
+          else if (e.response?.status === 403) this.gGone = '你已不在这个群里了'
+          else this.chatError = true
+        }
       }
     },
     async loadGroupDetail(gid) {

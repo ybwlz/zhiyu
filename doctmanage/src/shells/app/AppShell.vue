@@ -77,7 +77,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import { isDesktopApp } from '@/utils/env.js'
 import AppIcon from '@/design/AppIcon.vue'
 import api from '@/utils/api.js'
-import { notiText, notiDetail, notiIcon, notiTime } from '@/utils/notiText.js'
+import { notiText, notiDetail, notiIcon, notiTime, notiTarget } from '@/utils/notiText.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -160,11 +160,10 @@ async function openNoti(n) {
     expandedNoti.value = expandedNoti.value === n.id ? null : n.id
     return
   }
+    const target = notiTarget(n)
+  if (!target) { notiError.value = '这条通知对应的内容已经不在了，没法打开了。'; return }
   notiOpen.value = false
-  if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
-  if (n.doc_id) router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type)
-  else if (n.type === 'friend_request') router.push('/zhiyu/friends?tab=friends')
-  else if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
+  router.push(target)
 }
 let notiTimer = null
 onMounted(() => { loadNoti(); notiTimer = setInterval(loadNoti, 60000) })

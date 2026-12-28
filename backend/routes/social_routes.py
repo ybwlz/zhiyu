@@ -73,20 +73,28 @@ def notifications_list(user=None):
             unread_hide_sql, unread_hide_args = hide_sql, list(hide_args)
             # 通知附带的笔记 public_id/标题（resources 切读：JOIN 过渡形态）
             if use_resources():
-                cur.execute("""SELECT n.id, n.type, n.doc_id, n.actor_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
-                CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, r.title AS doc_title
+                # 笔记转私密/进回收站后，非作者的被 @ 者不再看到标题与
+                # public_id（标题泄露+点开吃 403）；作者自己的通知照常带。
+                vis = "(d.user_id=%s OR (d.visibility<>'private' AND d.trashed_at IS NULL))"
+                cur.execute("""SELECT n.id, n.type, n.doc_id, n.actor_id,
+                CASE WHEN """ + vis + """ THEN d.public_id END AS public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
+                CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id,
+                CASE WHEN """ + vis + """ THEN r.title END AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id
                 LEFT JOIN resources r ON n.doc_id=r.id AND r.deleted_at IS NULL
                 LEFT JOIN docs d ON d.id=r.id
-                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC, n.id DESC LIMIT %s OFFSET %s", [user['id']] + hide_args + [limit + 1, offset])
+                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC, n.id DESC LIMIT %s OFFSET %s", [user['id'], user['id'], user['id']] + hide_args + [limit + 1, offset])
             else:
-                cur.execute("""SELECT n.id, n.type, n.doc_id, n.actor_id, d.public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
-                CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id, d.title AS doc_title
+                vis = "(d.user_id=%s OR (d.visibility<>'private' AND d.trashed_at IS NULL))"
+                cur.execute("""SELECT n.id, n.type, n.doc_id, n.actor_id,
+                CASE WHEN """ + vis + """ THEN d.public_id END AS public_id, n.is_read, n.extra, CAST(n.created_at AS CHAR) AS created_at,
+                CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, u.public_id AS actor_public_id,
+                CASE WHEN """ + vis + """ THEN d.title END AS doc_title
                 FROM notifications n
                 LEFT JOIN users u ON n.actor_id=u.id
                 LEFT JOIN docs d ON n.doc_id=d.id
-                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC, n.id DESC LIMIT %s OFFSET %s", [user['id']] + hide_args + [limit + 1, offset])
+                WHERE n.user_id=%s""" + hide_sql + " ORDER BY n.created_at DESC, n.id DESC LIMIT %s OFFSET %s", [user['id'], user['id'], user['id']] + hide_args + [limit + 1, offset])
             rows = cur.fetchall()
             has_more = len(rows) > limit
             rows = rows[:limit]
@@ -151,7 +159,16 @@ def notifications_read(user=None):
             elif data.get('id'):
                 cur.execute("UPDATE notifications SET is_read=1 WHERE id=%s AND user_id=%s" + type_sql, [data['id'], user['id']] + type_args)
             else:
-                cur.execute("UPDATE notifications SET is_read=1 WHERE user_id=%s" + type_sql, [user['id']] + type_args)
+                # 不带 types 的全部已读只标看得见的：偏好关掉的类别列表里
+                # 不显、未读不算，不能被全部已读偷偷标掉（重开偏好就没了，
+                # 人根本没看过）。带 types 是明确点名，照标。
+                hide_sql, hide_args = '', []
+                if not want:
+                    hidden = disabled_types(get_prefs(cur, user['id']))
+                    if hidden:
+                        hide_sql = ' AND type NOT IN (' + ','.join(['%s'] * len(hidden)) + ')'
+                        hide_args = list(hidden)
+                cur.execute("UPDATE notifications SET is_read=1 WHERE user_id=%s" + type_sql + hide_sql, [user['id']] + type_args + hide_args)
         conn.commit()
     finally:
         conn.close()

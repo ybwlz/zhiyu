@@ -101,7 +101,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import { isDesktopApp } from '@/utils/env.js'
 import { applyTheme, themeState, THEMES } from '@/design/theme.js'
 import { computed } from 'vue'
-import { notiText, notiTime, notiDetail } from '@/utils/notiText.js'
+import { notiText, notiTime, notiDetail, notiTarget } from '@/utils/notiText.js'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -186,11 +186,10 @@ async function openNoti(n) {
     expandedNoti.value = expandedNoti.value === n.id ? null : n.id
     return
   }
+    const target = notiTarget(n)
+  if (!target) { notiError.value = '这条通知对应的内容已经不在了，没法打开了。'; return }
   bellOpen.value = false
-  if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
-  if (n.doc_id) { router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type); return }
-  if (n.type === 'friend_request') { router.push('/zhiyu/friends?tab=friends'); return }
-  if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
+  router.push(target)
 }
 
 let timer = null

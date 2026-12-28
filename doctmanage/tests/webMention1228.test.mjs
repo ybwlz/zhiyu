@@ -20,9 +20,8 @@ assert.ok(notiIcon('mention'))
 
 const notif = read('src/views/Notifications.vue')
 assert.ok(notif.includes("types: 'comment,reply,mention'"), '评论回复分类应含 mention')
-assert.ok(notif.includes("?group=' + e.group_id") || notif.includes('?group=${e.group_id}'),
-  '群聊 mention 应跳到对应群')
-assert.ok(notif.includes('&comment='), '评论 mention 应带 comment_id 跳转')
+// 跳转已统一到 notiText.notiTarget（遗留组八），行为断言见 webLegacy8Mention
+assert.ok(notif.includes('notiTarget'), '通知中心应共用 notiTarget 跳转')
 
 const reader = read('src/views/NoteReader.vue')
 assert.ok(reader.includes('@昵称'), '评论框应明说 @ 格式')

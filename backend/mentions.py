@@ -38,6 +38,10 @@ def _candidates(text):
         if tok and tok not in seen:
             seen.add(tok)
             out.append(tok)
+            # 长文本塞几百个 @：只认前 200 个不同候选，后面多半是刷屏，
+            # 也免得前缀集合把 SQL 的 IN 撑爆拖慢发评论/发消息。
+            if len(out) >= 200:
+                break
     return out
 
 
@@ -49,7 +53,8 @@ def _resolve(cur, tokens):
         return []
     prefixes = set()
     for tok in tokens:
-        for i in range(1, len(tok) + 1):
+        # 昵称/用户名最长 32 字，前缀试到 40 足够，长串尾巴不用进 SQL
+        for i in range(1, min(len(tok), 40) + 1):
             prefixes.add(tok[:i])
     prefixes = list(prefixes)
     ph = ','.join(['%s'] * len(prefixes))
@@ -65,7 +70,7 @@ def _resolve(cur, tokens):
     out = []
     for tok in tokens:
         uid = None
-        for i in range(len(tok), 0, -1):
+        for i in range(min(len(tok), 40), 0, -1):
             pre = tok[:i]
             # 用户名是 ASCII 串：后面还连着用户名可用字符就不算命中
             # （@alicebob 不能提醒 alice）；昵称中文无词界，允许前缀

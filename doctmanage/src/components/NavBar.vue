@@ -175,7 +175,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import { isSitePath, isAppShell } from '@/utils/env.js'
 
 import api from '@/utils/api.js'
-import { notiText, notiDetail, notiIcon, notiTime } from '@/utils/notiText.js'
+import { notiText, notiDetail, notiIcon, notiTime, notiTarget } from '@/utils/notiText.js'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -277,11 +277,10 @@ const openNoti = async (n) => {
     expandedDigest.value = expandedDigest.value === n.id ? null : n.id
     return
   }
+    const target = notiTarget(n)
+  if (!target) { notiError.value = '这条通知对应的内容已经不在了，没法打开了。'; return }
   bellOpen.value = false
-  if (n.type === 'message') { router.push('/zhiyu/messages?with=' + (n.actor_public_id || n.actor_id)); return }
-  if (n.doc_id) router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type)
-  else if (n.type === 'friend_request') router.push('/zhiyu/friends?tab=friends')
-  else if (n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
+  router.push(target)
 }
 // 登录后定时刷新未读数（60s）
 let notiTimer = null

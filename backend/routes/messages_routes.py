@@ -36,6 +36,19 @@ def _now():
     return time.time()
 
 
+def _group_access_error(cur, gid, uid):
+    """点开群聊时的失效明说：群已解散 404、被移出/不在群里 403。
+    以前两种都回 403「你不是群成员」，前端只能误报「没加载出来」，
+    用户点 @ 通知进来一脸懵还以为是网络问题。"""
+    cur.execute("SELECT id FROM chat_groups WHERE id=%s", (gid,))
+    if not cur.fetchone():
+        return jsonify({'error': '这个群已经解散了'}), 404
+    cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s",
+                (gid, uid))
+    if not cur.fetchone():
+        return jsonify({'error': '你已不在这个群里了'}), 403
+    return None
+
 def _mark_presence(uid):
     _presence[uid] = _now()
 
@@ -819,9 +832,9 @@ def group_detail(gid, user=None):
     conn = get_conn()
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cur:
-            cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
-            if not cur.fetchone():
-                return jsonify({'error': '你不是群成员'}), 403
+            err = _group_access_error(cur, gid, user['id'])
+            if err:
+                return err
             cur.execute("SELECT id, name, owner_id, avatar, announcement, CAST(created_at AS CHAR) AS created_at FROM chat_groups WHERE id=%s", (gid,))
             g = cur.fetchone()
             cur.execute("SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar, u.avatar_index AS author_avatar_index, u.online_visible FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
@@ -1032,9 +1045,9 @@ def group_messages_list(gid, user=None):
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cur:
             server_time = _server_now(cur)
-            cur.execute("SELECT id FROM chat_group_members WHERE group_id=%s AND user_id=%s", (gid, user['id']))
-            if not cur.fetchone():
-                return jsonify({'error': '你不是群成员'}), 403
+            err = _group_access_error(cur, gid, user['id'])
+            if err:
+                return err
             if before is None:
                 # 标记已读（不含自己发的）；翻更早历史不走这里
                 cur.execute("""INSERT IGNORE INTO message_reads (message_id, user_id)
@@ -1153,15 +1166,22 @@ def group_message_send(gid, user=None):
                         (gid, user['id'], content, kind, json.dumps(att, ensure_ascii=False) if att else None))
             msg_id = cur.lastrowid
             member_ids = None
+            group_name = ''
             if kind == 'text' and '@' in content:
                 cur.execute("SELECT user_id FROM chat_group_members WHERE group_id=%s", (gid,))
                 member_ids = {r['user_id'] for r in cur.fetchall()}
+                cur.execute("SELECT name FROM chat_groups WHERE id=%s", (gid,))
+                grow = cur.fetchone()
+                group_name = (grow or {}).get('name') or ''
         # 群聊 @提醒：只通知群成员（群外人不发，防群内容外泄）；
         # 私信不做 @提醒（私密会话 @ 第三人不外泄）。
+        # extra 带 group_name 快照：网页/App 文案说得出哪个群，
+        # 群解散后点开也能明说是在哪个群被 @ 的。
         if member_ids:
             notify_mentions(conn, user['id'], content,
                             extra={'kind': 'group', 'group_id': gid,
-                                   'message_id': msg_id},
+                                   'message_id': msg_id,
+                                   'group_name': group_name},
                             allowed_ids=member_ids)
         conn.commit()
     finally:

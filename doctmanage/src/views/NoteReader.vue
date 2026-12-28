@@ -968,11 +968,23 @@ const load = async () => {
   restoreCommentDraft()
   // 回到上次读到的位置（本地进度，见 restoreProgress）
   setTimeout(restoreProgress, 350)
-  // 通知跳转：?focus=comment 时定位到评论区，带 comment=id 时定位到那条评论
+  // 通知跳转：?focus=comment 时定位到评论区，带 comment=id 时定位到那条评论。
+  // 那条不在首屏（评论多）就走 around 跳到它所在页；已删明说，
+  // 不静默滚到评论框装没事（改前点 @ 通知经常找不到还不说）。
   if (route.query.focus === 'comment') {
+    const cid = route.query.comment
+    if (cid && !comments.value.some(c => String(c.id) === String(cid))) {
+      try {
+        const cm = await api.get(`/notes/${docId.value}/comments`,
+          { params: { limit: COMMENT_PAGE, around: cid } })
+        applyCommentPage(cm.data, cm.data?.offset || 0, false)
+      } catch (e) {
+        if (e.response?.status === 404) toast.warning('那条评论已经不在了，下面是这篇的评论区')
+        else toast.warning('没定位到那条评论，下面是这篇的评论区')
+      }
+    }
     await nextTick()
     setTimeout(() => {
-      const cid = route.query.comment
       const el = (cid && document.querySelector(`[data-comment-id="${cid}"]`))
         || document.querySelector('.comment-box')
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -2042,7 +2054,7 @@ const sendFriendReq = async () => {
             <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="commentPlaceholder" @input="autoGrowComment" @keydown.enter.ctrl.exact.prevent="sendComment" @keydown.enter.meta.exact.prevent="sendComment"></textarea>
             <button class="comment-send" :disabled="busy" @click="sendComment">发表</button>
           </div>
-          <div class="comment-at-hint">输入 @昵称 或 @用户名 可以提醒对方来看（昵称重名时请用用户名）</div>
+          <div class="comment-at-hint">输入 @昵称 或 @用户名 可以提醒对方来看（昵称重名、带空格或标点时请用用户名）</div>
           <div v-if="commentsError" class="ann-load-err">评论没加载出来 <button type="button" @click="loadComments">重试</button></div>
           <div v-else-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
           <div v-for="c in visibleComments" :key="c.id" :data-comment-id="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id }">

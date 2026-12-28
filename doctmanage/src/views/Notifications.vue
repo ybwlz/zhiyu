@@ -19,7 +19,7 @@
       text="不是没有通知，是这次没拉到" cta-text="重新加载" @cta="load(true)" />
     <EmptyState v-else-if="!items.length" icon="bell"
       :title="cat === 'all' ? '暂无通知' : '这一类暂无通知'"
-      text="点赞、评论、合集更新这些会出现在这里" />
+      text="点赞、评论、@提醒、合集更新这些会出现在这里" />
     <template v-else>
       <div v-if="refreshError" class="nt-refresh-err">{{ refreshError }}
         <button type="button" @click="load()">重试</button></div>
@@ -60,7 +60,7 @@ import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/design/AppIcon.vue'
-import { notiText, notiDetail, notiIcon, notiTime, parseExtra } from '@/utils/notiText.js'
+import { notiText, notiDetail, notiIcon, notiTime, notiTarget } from '@/utils/notiText.js'
 import { humanError } from '@/utils/humanError.js'
 
 const router = useRouter()
@@ -220,24 +220,10 @@ async function onItem(n) {
     expanded.value = expanded.value === n.id ? null : n.id
     return
   }
-  if (n.type === 'message') {
-    const who = n.actor_public_id || n.actor_id
-    router.push(who ? '/zhiyu/messages?with=' + who : '/zhiyu/messages')
-    return
-  }
-  const e = parseExtra(n)
-  if (n.type === 'mention' && e.kind === 'group' && e.group_id) {
-    router.push('/zhiyu/messages?group=' + e.group_id)
-    return
-  }
-  if (n.doc_id) {
-    // 评论/回复/@提醒都定位到评论区，带 comment_id 时再定位到那一条
-    const focus = ['comment', 'reply', 'mention'].includes(n.type) ? 'comment' : n.type
-    router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + focus
-      + (e.comment_id ? '&comment=' + e.comment_id : ''))
-  }
-  else if (n.type === 'friend_request') router.push('/zhiyu/friends?tab=friends')
-  else if (n.actor_public_id || n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
+  const target = notiTarget(n)
+  if (target) router.push(target)
+  // 笔记转私密/已删等失效：明说，不乱跳作者主页装没事
+  else toast.warning('这条通知对应的内容已经不在了，没法打开了')
 }
 const onVis = () => { if (!document.hidden && !batch.value) load() }
 onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis) })

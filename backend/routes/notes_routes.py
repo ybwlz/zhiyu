@@ -262,7 +262,8 @@ def note_comments(doc_id):
     全量列表（App 在用，App 接入分页留后续）。排序 created_at+id，
     同一秒的评论翻页也不重不漏。可见性走 fetch_doc_visible，
     私密/回收站口径不变。"""
-    paged = 'offset' in request.args or 'limit' in request.args
+    paged = ('offset' in request.args or 'limit' in request.args
+             or 'around' in request.args)
     try:
         limit = int(request.args.get('limit', 30))
     except (TypeError, ValueError):
@@ -276,6 +277,12 @@ def note_comments(doc_id):
         return jsonify({'error': '分页位置不对，应该是 0 或更大的整数'}), 400
     if offset < 0:
         return jsonify({'error': '分页位置不对，应该是 0 或更大的整数'}), 400
+    around = None
+    if 'around' in request.args:
+        try:
+            around = int(request.args.get('around'))
+        except (TypeError, ValueError):
+            return jsonify({'error': '要定位的评论不对'}), 400
     row, err = fetch_doc_visible(doc_id=doc_id)
     if err:
         return err
@@ -283,6 +290,20 @@ def note_comments(doc_id):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            if around is not None:
+                # 通知点开定位评论：算出它排第几，直接回它所在页；
+                # 评论已删明说 404，不回空页让前端静默滚到评论框装没事。
+                cur.execute("SELECT created_at FROM note_comments "
+                            "WHERE id=%s AND doc_id=%s", (around, doc_id))
+                t = cur.fetchone()
+                if not t:
+                    return jsonify({'error': '那条评论已经不在了'}), 404
+                cur.execute("SELECT COUNT(*) AS n FROM note_comments "
+                            "WHERE doc_id=%s AND (created_at<%s OR "
+                            "(created_at=%s AND id<%s))",
+                            (doc_id, t['created_at'], t['created_at'], around))
+                rank = cur.fetchone()['n']
+                offset = (rank // limit) * limit
             if user:
                 liked_sql = ", EXISTS(SELECT 1 FROM comment_likes cl WHERE cl.comment_id=c.id AND cl.user_id=%s) AS liked_by_me"
                 params = [user['id'], doc_id]

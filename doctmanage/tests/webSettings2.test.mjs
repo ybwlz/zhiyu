@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { searchSettings } from '../src/utils/webSettings.js'
+import { notiTarget } from '../src/utils/notiText.js'
 
 const vue = readFileSync(new URL('../src/views/Settings.vue', import.meta.url), 'utf8')
 
@@ -33,6 +34,6 @@ test('搜索设置能搜到 AI 记忆', () => {
 })
 
 test('关注通知点开去对方主页', () => {
-  const noti = readFileSync(new URL('../src/views/Notifications.vue', import.meta.url), 'utf8')
-  assert.ok(noti.includes('n.actor_public_id || n.actor_id'), '接口只给 actor_public_id，跳转条件不能只认 actor_id')
+  // 跳转统一到 notiTarget（遗留组八）：接口只给 actor_public_id 也要能跳
+  assert.equal(notiTarget({ type: 'follow', actor_public_id: 'u9' }), '/zhiyu/user/u9')
 })

@@ -17,7 +17,7 @@ export function notiText(n) {
     case 'comment': return `${who} 评论了你的笔记${title ? `「${title}」` : ''}`
     case 'reply': return `${who} 回复了你的评论${title ? `（在「${title}」下）` : ''}`
     case 'mention': return e.kind === 'group'
-      ? `${who} 在群聊里 @了你`
+      ? `${who} 在群聊${e.group_name ? `「${String(e.group_name).slice(0, 16)}」` : ''}里 @了你`
       : `${who} 在评论里 @了你${title ? `（在「${title}」下）` : ''}`
     case 'friend_request': return `${who} 请求添加你为好友`
     case 'friend_accepted': return `${who} 通过了你的好友申请`
@@ -63,4 +63,33 @@ export function notiTime(s) {
   if (str.length < 16) return str
   const year = str.slice(0, 4)
   return year === String(new Date().getFullYear()) ? str.slice(5, 16) : str.slice(0, 16)
+}
+
+// 通知点开去哪：通知中心与三个小面板共用一份，不再各写一份走偏
+//（改前小面板点群聊 @ 跳作者主页、评论 @ 不定位评论）。
+// 回 null = 没有可去的地方（系统类展开看、或对应内容已经不在了），
+// 调用方明说，不许乱跳到作者主页装没事。
+export function notiTarget(n) {
+  if (!n) return null
+  if (['digest', 'admin_notice', 'admin_coins', 'redeem'].includes(n.type)) return null
+  const e = parseExtra(n)
+  if (n.type === 'mention' && e.kind === 'group' && e.group_id) {
+    return '/zhiyu/messages?group=' + e.group_id
+  }
+  if (n.type === 'message') {
+    const who = n.actor_public_id || n.actor_id
+    return who ? '/zhiyu/messages?with=' + who : '/zhiyu/messages'
+  }
+  if (n.doc_id && (n.public_id || n.doc_title)) {
+    // 评论/回复/@提醒都定位到评论区，带 comment_id 时再定位到那一条；
+    // 笔记转私密后后端不再给标题/public_id，这里回 null 由调用方明说。
+    const focus = ['comment', 'reply', 'mention'].includes(n.type) ? 'comment' : n.type
+    return '/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + focus
+      + (e.comment_id ? '&comment=' + e.comment_id : '')
+  }
+  // 本该带笔记的通知没了笔记（转私密/已删）：明说失效，不跳作者主页
+  if (n.doc_id || ['comment', 'reply', 'mention', 'like', 'favorite'].includes(n.type)) return null
+  if (n.type === 'friend_request') return '/zhiyu/friends?tab=friends'
+  if (n.actor_public_id || n.actor_id) return '/zhiyu/user/' + (n.actor_public_id || n.actor_id)
+  return null
 }
