@@ -157,12 +157,13 @@ class PaperRoutesTest(unittest.TestCase):
         self.assertEqual(r.get_json()['error']['code'], 'not_found')
 
     def test_other_user_forbidden(self):
+        # 私密纸对无权者一律 404（与不存在同形，不泄露存在性；blind5 口径）
         r = self.client.get('/api/paper/%d' % self.seed['doc_id'],
                             headers=self._h('b'))
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 404)
         r = self.client.get('/api/paper/%d/page/1' % self.seed['doc_id'],
                             headers=self._h('b'))
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 404)
 
     def test_no_source_file_404(self):
         r = self.client.get('/api/paper/%d' % self.seed['doc_nofile'],

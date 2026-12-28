@@ -64,7 +64,7 @@
           </div>
         </div>
         <div v-if="quoteOpen && cur.source_quote" class="quote-overlay" role="dialog" aria-modal="true" aria-label="原文依据" @click.self="quoteOpen = false">
-          <div class="quote-panel">
+          <div class="quote-panel" v-trap="() => quoteOpen = false">
             <div class="quote-head">
               <b>原文依据</b>
               <span class="row-acts">

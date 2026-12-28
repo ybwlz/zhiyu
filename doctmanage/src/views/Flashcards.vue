@@ -28,7 +28,7 @@
         <p class="meta">还剩 {{ due.length }} 张<span v-if="dueTotal > due.length">（今天共到期 {{ dueTotal }} 张，先复习这些）</span></p>
         <div class="card" :class="{ flipped }" role="button" tabindex="0"
           :aria-label="flipped ? '答案面，点卡翻回问题' : '问题面，点卡看答案'"
-          @click="flipCard" @keyup.enter="flipCard" @keyup.space.prevent="flipCard">
+          @click="flipCard" @keydown.enter="flipCard" @keydown.space.prevent="flipCard">
           <span class="tag">{{ cur.deck || '未分组' }} · {{ flipped ? '答案面' : '问题面' }}</span>
           <div class="flip-inner">
             <p v-if="!flipped" class="front">{{ cur.front }}</p>

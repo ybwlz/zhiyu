@@ -29,7 +29,7 @@ const TAG = /<(div|span|li|p|i|img|section|article|header|footer|td|tr|h[1-6])\b
 function exemptReason(file, attrs) {
   const cls = (attrs.match(/class="([^"]*)"/) || [])[1] || ''
   if (/@click\.stop(?![\w=])/.test(attrs) && !/@click\.stop=/.test(attrs)) return 'stop容器'
-  if (/mask|rate-modal|g-modal|img-viewer/.test(cls) || /avatar-view/.test(cls)) return '遮罩（内层须挂trap，另测）'
+  if (/mask|rate-modal|g-modal|img-viewer|quote-overlay/.test(cls) || /avatar-view/.test(cls)) return '遮罩（内层须挂trap，另测）'
   if (/contenteditable/.test(attrs)) return '编辑区'
   if (/\b(reader-card|reader-md|heat-dot|st-dot)\b/.test(cls)) return '正文委托/热力点'
   if (/\b(f-avatar|ava|author-avatar|row-avatar-wrap|row-preview|row-imgs|post-content)\b/.test(cls)) return '与真按钮同目的地重复点击区'
@@ -68,6 +68,7 @@ test('遮罩内层弹窗/菜单挂 v-trap（Esc 关、焦点不丢背景、关�
     ['views/Login.vue', 1],        // 条款
     ['views/StudyBatch.vue', 1],   // 确认
     ['components/WindowControls.vue', 1],
+    ['views/Questions.vue', 1],    // 原文依据浮窗
   ]
   for (const [file, n] of must) {
     const s = read(file)

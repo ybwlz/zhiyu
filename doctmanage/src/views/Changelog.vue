@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.2', date: '2026-12-29', latest: true,
+    version: '1.17.3', date: '2026-12-29', latest: true,
+    summary: '手写大笔记更跟手，缩放和橡皮不卡；编辑器表格英文数字不再变黑块；问 AI「你会做什么」不再误弹存笔记卡。',
+    sections: {
+      feat: [
+        { title: '手写跟手', desc: '大笔记缩放和橡皮不卡，书写更跟手。' },
+      ],
+      fixed: [
+        { title: '编辑器与 AI', desc: '表格里的英文数字不再变黑块；问 AI「你会做什么」不再误弹存笔记卡；今日闪卡平板不拉满屏，商城余额查不到会明说。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.2', date: '2026-12-29',
     summary: '手写大笔记打开和书写更流畅，几万笔不卡；评论打 @ 能选到作者，点通知能定位到那条评论；群里 @ 提醒不再漏。',
     sections: {
       feat: [

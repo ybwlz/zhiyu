@@ -14,8 +14,8 @@ test('隐私开关防连点且加载失败明说', () => {
 })
 
 test('私信权限保存失败回滚，不假成功', () => {
-  assert.ok(vue.includes('dmPrev'), '保存前记旧值')
-  assert.ok(/catch[\s\S]{0,200}privacy\.dm_permission = dmPrev/.test(vue), '失败恢复原选项')
+  assert.ok(vue.includes('dmSaved'), '保存前记真正生效的旧值')
+  assert.ok(/catch[\s\S]{0,300}privacy\.dm_permission = this\.dmSaved/.test(vue), '失败恢复原选项')
 })
 
 test('无密码注销验证码走专用接口，不用脱敏邮箱', () => {

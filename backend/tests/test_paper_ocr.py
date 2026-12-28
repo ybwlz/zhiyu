@@ -176,8 +176,9 @@ class PaperOcrTest(unittest.TestCase):
         self.assertEqual(r.status_code, 401, r.get_data(as_text=True))
 
     def test_other_user_forbidden(self):
+        # 私密纸对无权者一律 404（与不存在同形，不泄露存在性；blind5 口径）
         r = self.client.post(self._url(), headers=self._h('b'))
-        self.assertEqual(r.status_code, 403, r.get_data(as_text=True))
+        self.assertEqual(r.status_code, 404, r.get_data(as_text=True))
 
     def test_page_out_of_range_404(self):
         r = self.client.post(self._url(page=2), headers=self._h())
