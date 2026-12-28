@@ -123,6 +123,12 @@ def auth_captcha():
     return jsonify({'captcha_id': cid, 'image': image})
 
 
+def _sfield(data, key):
+    """取字符串字段：非字符串（数字/数组/对象）一律当空串，走各路由
+    原有的格式校验回 400 人话，不在 .strip()/len() 上炸 500。"""
+    v = data.get(key) if isinstance(data, dict) else None
+    return v if isinstance(v, str) else ''
+
 # 发码检查+占位须原子：并发双发同一邮箱只许一封出去，另一封 429，
 # 否则后发的码覆盖先发的，用户收到两封只有一封能用。
 _CODE_SEND_LOCK = threading.Lock()
@@ -189,11 +195,13 @@ def auth_send_code():
 
 @bp.route('/api/auth/register', methods=['POST'])
 def auth_register():
-    data = request.get_json(silent=True) or {}
-    email = (data.get('email') or '').strip().lower()
-    password = data.get('password') or ''
-    code = (data.get('code') or '').strip()
-    nickname = (data.get('nickname') or '').strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    email = _sfield(data, 'email').strip().lower()
+    password = _sfield(data, 'password')
+    code = _sfield(data, 'code').strip()
+    nickname = _sfield(data, 'nickname').strip()
     if not re.match(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$', email):
         return jsonify({'error': '邮箱格式不正确'}), 400
     reg_key = f'register:{_client_ip()}'
@@ -259,9 +267,11 @@ def auth_register():
 @bp.route('/api/auth/code-login', methods=['POST'])
 def auth_code_login():
     """验证码登录即注册：邮箱+验证码。首次使用自动创建账号（须同意条款）；老用户直接登录"""
-    data = request.get_json(silent=True) or {}
-    email = (data.get('email') or '').strip().lower()
-    code = (data.get('code') or '').strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    email = _sfield(data, 'email').strip().lower()
+    code = _sfield(data, 'code').strip()
     agree = data.get('agree') is True
     if not re.match(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$', email):
         return jsonify({'error': '邮箱格式不正确'}), 400
@@ -322,9 +332,11 @@ def auth_code_login():
 
 @bp.route('/api/auth/login', methods=['POST'])
 def auth_login():
-    data = request.get_json(silent=True) or {}
-    raw = (data.get('email') or data.get('username') or '').strip()
-    password = data.get('password') or ''
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    raw = (_sfield(data, 'email') or _sfield(data, 'username')).strip()
+    password = _sfield(data, 'password')
     # 邮箱不区分大小写；用户名区分大小写（修复大写用户名无法登录）
     email_part = raw.lower()
     acct_key, ip_key = _guard_keys(email_part)
@@ -378,9 +390,11 @@ def auth_login():
 @require_login
 def auth_change_password(user=None):
     # 修改密码：校验旧密码后更新
-    data = request.get_json(silent=True) or {}
-    old_pw = data.get('old_password') or ''
-    new_pw = data.get('new_password') or ''
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    old_pw = _sfield(data, 'old_password')
+    new_pw = _sfield(data, 'new_password')
     if len(new_pw) < 6:
         return jsonify({'error': '新密码至少 6 位'}), 400
     conn = get_conn()
@@ -408,10 +422,12 @@ def auth_change_password(user=None):
 @bp.route('/api/auth/reset-password', methods=['POST'])
 def auth_reset_password():
     # 忘记密码：邮箱验证码 + 新密码（无需登录）。复用 send-code 的验证码机制。
-    data = request.get_json(silent=True) or {}
-    email = (data.get('email') or '').strip().lower()
-    code = (data.get('code') or '').strip()
-    new_pw = data.get('new_password') or ''
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    email = _sfield(data, 'email').strip().lower()
+    code = _sfield(data, 'code').strip()
+    new_pw = _sfield(data, 'new_password')
     if not re.match(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$', email):
         return jsonify({'error': '邮箱格式不正确'}), 400
     if len(new_pw) < 6:
@@ -456,7 +472,7 @@ def auth_reset_password():
 @require_login
 def auth_update_email(user=None):
     """绑定/更换邮箱：校验邮箱验证码后更新（邮箱唯一）"""
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({'error': '请求格式不对'}), 400
     email = data.get('email') or ''
@@ -497,8 +513,10 @@ def auth_update_email(user=None):
 @require_login
 def auth_update_username(user=None):
     """修改 ID（@用户名）：字母数字下划线 3-32 位，每月仅可修改一次"""
-    data = request.get_json(silent=True) or {}
-    username = (data.get('username') or '').strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
+    username = _sfield(data, 'username').strip()
     if not re.match(r'^[A-Za-z0-9_]{3,32}$', username):
         return jsonify({'error': 'ID 仅限字母、数字、下划线，长度 3-32 位'}), 400
     conn = get_conn()

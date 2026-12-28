@@ -207,6 +207,25 @@ class Blind5Test(unittest.TestCase):
         self.assertEqual(r1.status_code, r2.status_code)
         self.assertEqual(set(r1.get_json()), set(r2.get_json()))
 
+    def test_auth_siblings_non_string_not_500(self):
+        # send-code 同文件兄弟路由同类非字符串不许 500
+        cases = [
+            ('/api/auth/register', {'email': 1, 'password': 2, 'code': [],
+                                    'nickname': {}}, None),
+            ('/api/auth/code-login', {'email': [], 'code': 3}, None),
+            ('/api/auth/login', {'email': {}, 'password': 4}, None),
+            ('/api/auth/reset-password',
+             {'email': 5, 'code': 6, 'new_password': 7}, None),
+            ('/api/auth/update-username', {'username': 8}, self.ha),
+            ('/api/auth/change-password',
+             {'old_password': 9, 'new_password': 'longenough'}, self.ha),
+        ]
+        for path, body, headers in cases:
+            r = self.client.post(path, json=body, headers=headers or {})
+            self.assertNotEqual(r.status_code, 500, (path, r.status_code))
+            r = self.client.post(path, json=['x'], headers=headers or {})
+            self.assertNotEqual(r.status_code, 500, (path, r.status_code))
+
     # ── edit-proposal ──────────────────────────────────────────
     def test_edit_proposal_other_user_404_and_draft_intact(self):
         did = self._doc(self.author, visibility='private')
