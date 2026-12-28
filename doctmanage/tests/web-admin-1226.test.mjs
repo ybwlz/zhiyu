@@ -12,7 +12,10 @@ const dl = read('src/views/Download.vue')
 const dlUtil = read('src/utils/downloads.js')
 t('下载页安卓链接不写死已 404 的 zhiyu-android.apk', () => assert(!dl.includes('zhiyu-android.apk')))
 t('下载页读 version.json 拿真实版本与 apk_url', () => {
-  assert(dlUtil.includes("fetchJson('version.json')")); assert(dlUtil.includes('j?.apk_url'))
+  // f4d261d 起工具先校验字段完整性再读 j.apk_url（缺字段抛错走失败明说），
+  // 不再是 j?.apk_url 静默取空；断言跟着真实实现走。
+  assert(dlUtil.includes("fetchJson('version.json')")); assert(dlUtil.includes('j.apk_url'))
+  assert(dlUtil.includes('版本信息不完整'))
   assert(dl.includes('fetchVersionInfo')); assert(dl.includes('j.apkUrl'))
 })
 t('下载页校验和兼容服务器实际格式（顶层文件名键）', () => {

@@ -987,8 +987,10 @@ const loadSeqs = {}
 function bumpLoadSeq(key) { pendingLoads.value++; return loadSeqs[key] = (loadSeqs[key] || 0) + 1 }
 function isStaleLoad(key, seq) { return loadSeqs[key] !== seq }
 function endLoad() { pendingLoads.value = Math.max(0, pendingLoads.value - 1) }
-function failLoad(label, e) {
-  loadErrorMod.value = LABEL_MOD[label] || mod.value
+function failLoad(label, e, modOverride) {
+  // 仪表盘 clean 子加载（最新注册/最新笔记）失败要挂回 dash：
+  // 以前挂 users/docs，仪表盘看不见横幅、还谎报「暂无注册用户」。
+  loadErrorMod.value = modOverride || LABEL_MOD[label] || mod.value
   loadError.value = label + '加载失败：' + errText(e, '没加载出来') + '。下面是上次加载的数据，可能不是最新的。'
 }
 async function runLoad(label, fn) {
@@ -1246,7 +1248,7 @@ const aPage = ref(1)
 
 // 时间说人话：去掉秒（2026-12-27 08:35），原始时间戳带秒看着像日志
 const fmtTime = v => v ? String(v).slice(0, 16) : '—'
-const roleLabel = r => ({ admin: '站长', moderator: '管理员', user: '用户' }[r] || r)
+const roleLabel = r => ({ admin: '站长', moderator: '管理员', user: '用户' }[r] || '—')
 const auditLabel = s => ({ approved: '通过', pending: '待审', blocked: '拒绝' }[s] || '—')
 
 // ── 批量操作 ──
@@ -1352,7 +1354,7 @@ async function loadStats() {
     const d = (await api.get('/admin/stats')).data
     if (isStaleLoad('stats', seq)) return
     stats.value = d
-    clearLoadError('stats')
+    clearLoadError('dash')
   } catch (e) { if (!isStaleLoad('stats', seq)) failLoad('仪表盘', e) } finally { endLoad() }
 }
 // 数据就绪后初始化/渲染图表
@@ -1374,7 +1376,7 @@ async function loadUsers(page, opts = {}) {
     clearLoadError('users')
     userList.value = r.items || []
     userTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('users', seq)) { uPage.value = prevPage; failLoad('用户管理', e) } } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('users', seq)) { uPage.value = prevPage; failLoad('用户管理', e, opts.clean ? 'dash' : undefined) } } finally { endLoad() }
 }
 async function loadDocs(page, opts = {}) {
   const seq = bumpLoadSeq('docs')
@@ -1387,7 +1389,7 @@ async function loadDocs(page, opts = {}) {
     clearLoadError('docs')
     docList.value = r.items || []
     docTotal.value = r.total || 0
-  } catch (e) { if (!isStaleLoad('docs', seq)) { dPage.value = prevPage; failLoad('笔记管理', e) } } finally { endLoad() }
+  } catch (e) { if (!isStaleLoad('docs', seq)) { dPage.value = prevPage; failLoad('笔记管理', e, opts.clean ? 'dash' : undefined) } } finally { endLoad() }
 }
 async function loadAudits(page) {
   const seq = bumpLoadSeq('audits')
@@ -1545,7 +1547,7 @@ async function grantCoins() {
   const deduct = coinMode.value === 'deduct'
   if (deduct && !coinNote.value.trim()) { toast('扣币备注必填，写清为什么扣，用户会收到通知', 'err'); return }
   if (!(await askConfirm(deduct
-    ? { title: '扣除知屿币', msg: `确认扣除 ${coinSel.value.name} 的 ${coinAmount.value} 知屿币？原因「${coinNote.value.trim()}」会通知他，余额不足会直接拒绝、不会扣成负数。` }
+    ? { title: '扣除知屿币', msg: `确认扣除 ${coinSel.value.name} 的 ${coinAmount.value} 知屿币？原因「${coinNote.value.trim()}」会通知他，余额不足会直接拒绝、不会扣成负数。`, danger: true }
     : { title: '发放知屿币', msg: `确认给 ${coinSel.value.name} 发放 ${coinAmount.value} 知屿币？发放后用户会收到通知。` }))) return
   if (granting.value) return
   granting.value = true
@@ -1736,7 +1738,7 @@ const fbPage = ref(1)
 const crashOpen = ref({})
 const fbReply = ref({})
 const fbCatLabel = c => ({ bug: '问题反馈', suggestion: '功能建议', account: '账号问题', other: '其他' }[c] || '其他')
-const fbStatusLabel = st => ({ new: '待处理', read: '已读', done: '已处理' }[st] || st)
+const fbStatusLabel = st => ({ new: '待处理', read: '已读', done: '已处理' }[st] || '状态未知')
 async function loadFeedback(page) {
   const seq = bumpLoadSeq('feedback')
   const prevPage = fbPage.value
@@ -2029,8 +2031,8 @@ const cpFilters = [
 const cpPending = pet => pet.status === 'pending_review' || !!pet.pending_version
 const cpStatusLabel = pet => pet.pending_version
   ? `新版本 v${pet.pending_version} 待审`
-  : ({ pending_review: '待审', approved: '已通过未上架', listed: '已上架', rejected: '已驳回', taken_down: '已下架', withdrawn: '作者已撤回' }[pet.status] || pet.status)
-const cpLineLabel = c => ({ idle: '日常', tap: '摸摸', feed: '喂食', focus: '专注', sleep: '睡觉', adopt: '领养', levelup: '升级' }[c] || c)
+  : ({ pending_review: '待审', approved: '已通过未上架', listed: '已上架', rejected: '已驳回', taken_down: '已下架', withdrawn: '作者已撤回' }[pet.status] || '状态未知')
+const cpLineLabel = c => ({ idle: '日常', tap: '摸摸', feed: '喂食', focus: '专注', sleep: '睡觉', adopt: '领养', levelup: '升级' }[c] || '其他台词')
 const cpManifest = pet => {
   const d = cpDetail.value[pet.id] || {}
   return d.pending_manifest || d.manifest || {}
@@ -2211,7 +2213,7 @@ const LOG_ACTION_LABELS = {
   custom_pet_approve: '宠物审核通过', custom_pet_reject: '宠物审核驳回',
   custom_pet_takedown: '宠物下架', custom_pet_list: '宠物上架',
 }
-const logActionLabel = a => LOG_ACTION_LABELS[a] || a
+const logActionLabel = a => LOG_ACTION_LABELS[a] || '其他操作'
 const logActionFilters = [
   { value: '', label: '全部动作' },
   { value: 'ban_user', label: '封禁用户' },
