@@ -101,3 +101,13 @@ export function marginNotesFromRows(rows) {
   }
   return out
 }
+
+// 下载开关口径（与后端 _check_download_allowed / preview 一致）：
+// 作者关了下载（downloadable=0）时只有作者与管理员能下载/看原文件附件，
+// 其余人界面上就不摆点了才 403 的按钮。无字段的旧数据按开放。
+export function canDownloadDoc(doc, user) {
+  if (!doc) return false
+  if (doc.downloadable !== 0) return true
+  if (!user) return false
+  return user.id === doc.user_id || user.role === 'admin'
+}

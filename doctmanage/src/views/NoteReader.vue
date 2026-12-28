@@ -7,7 +7,7 @@ import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
 import { full as emoji } from 'markdown-it-emoji'
 import { mathInlinePlugin, ensureMathJax } from '@/utils/mathjax-render.js'
-import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc, commentDraftKey, serializeCommentDraft, parseCommentDraft, marginNotesFromRows } from '@/utils/webReader.js'
+import { bodyProgressPct, scrollYForBodyRatio, pickSeriesNeighbors, isPublicDoc, commentDraftKey, serializeCommentDraft, parseCommentDraft, marginNotesFromRows, canDownloadDoc } from '@/utils/webReader.js'
 import { buildSelectionAnnotation, decodeZyik, inkDraftMetas, planInkRender, findAnchorSegments } from '@/utils/webAnnotate.js'
 import { installNightMd, parseCodeDecorations, codeLinesHtml, fillToc } from '@/utils/mdNight.js'
 import { isNearBottom } from '@/utils/webEditorForm.js'
@@ -437,6 +437,8 @@ const isPublic = computed(() => isPublicDoc(doc.value))
 // 批注/页边注只有作者能建改删（后端同一道门，App 的笔也只对自己文章出现）；
 // 别人的笔记网页只读展示，不摆点了才报错的按钮。
 const isMine = computed(() => !!doc.value && auth.isLogin && doc.value.user_id === auth.user?.id)
+// 作者关下载时非作者/非管理员：下载按钮与附件预览/下载一律不摆（后端同口径拦截，点了才报错最烦）
+const canDownload = computed(() => canDownloadDoc(doc.value, auth.isLogin ? auth.user : null))
 // 附件卡（2026-12-26 覆盖全类型）：统一解析公开相对路径与私密签名 URL，
 // 图片/PDF/Office/文本/音视频给预览，压缩包等明说不支持在线预览只给下载。
 const previewOpen = ref(false)
@@ -1952,10 +1954,10 @@ const sendFriendReq = async () => {
           <span class="att-ic"><AppIcon name="paperclip" /></span>
           <div class="att-meta">
             <p class="att-name">{{ doc.title }}<span v-if="attInfo.ext">.{{ attInfo.ext }}</span></p>
-            <p class="att-sub">{{ attInfo.label }}<template v-if="attSizeText"> · {{ attSizeText }}</template><template v-if="!attInfo.previewable"> · 该类型不支持在线预览，下载后查看</template></p>
+            <p class="att-sub">{{ attInfo.label }}<template v-if="attSizeText"> · {{ attSizeText }}</template><template v-if="!canDownload"> · 作者未开放下载</template><template v-else-if="!attInfo.previewable"> · 该类型不支持在线预览，下载后查看</template></p>
           </div>
-          <button v-if="attInfo.previewable" type="button" class="att-btn solid" @click="openAttachmentPreview">预览</button>
-          <a class="att-btn" :href="attInfo.url" :download="(doc.title || '附件') + (attInfo.ext ? '.' + attInfo.ext : '')" rel="noopener">下载附件</a>
+          <button v-if="canDownload && attInfo.previewable" type="button" class="att-btn solid" @click="openAttachmentPreview">预览</button>
+          <a v-if="canDownload" class="att-btn" :href="attInfo.url" :download="(doc.title || '附件') + (attInfo.ext ? '.' + attInfo.ext : '')" rel="noopener">下载附件</a>
         </div>
         <Teleport to="body">
           <div v-if="attPreview" class="att-preview-mask" @click.self="attPreview = null">
@@ -1985,7 +1987,7 @@ const sendFriendReq = async () => {
             <AppIcon name="star" :filled="interact.favorited" /> {{ doc.favorites_count }}
           </button>
           <button class="act-btn" :class="{ on: interact.shared }" :disabled="!!interactBusy" @click="share">↗ 转发</button>
-          <button class="act-btn" @click="download"><AppIcon name="download" /> 下载 {{ doc.downloads_count }}</button>
+          <button v-if="canDownload" class="act-btn" @click="download"><AppIcon name="download" /> 下载 {{ doc.downloads_count }}</button>
           <button class="act-btn" :class="{ on: summaryOpen }" @click="aiSummary"><AppIcon name="bot" /> AI 总结</button>
           <button v-if="showPaperNote" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('paper_note')"><AppIcon name="bot" /> AI 整理成笔记</button>
           <button v-if="showPipeline" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('pipeline', 'questions')"><AppIcon name="bot" /> 出题到任务中心</button>

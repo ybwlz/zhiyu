@@ -538,7 +538,9 @@ def _check_download_allowed(row, user):
     """下载权限/购买校验（/download 与 /export 共用）：通过返回 None，
     不通过返回错误响应（原话，不自己编文案）。"""
     is_author = user and row.get('user_id') and row['user_id'] == user['id']
-    if row.get('downloadable') == 0 and not is_author:
+    # 与 preview 同一口径：作者与管理员不受下载开关限制
+    if row.get('downloadable') == 0 and not is_author \
+            and not (user and user.get('role') == 'admin'):
         return jsonify({'error': '作者未开放下载'}), 403
     return None
 

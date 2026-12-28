@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import threading
 import shutil
+import time
 
 from auth import get_current_user, require_login
 from config import UPLOAD_FOLDER
@@ -32,6 +33,35 @@ CONVERT_TIMEOUT = 120
 _ATT_RE = re.compile(r'^(imports|attachments)/[0-9a-f]{16}\.[A-Za-z0-9]+$')
 # 全局转码锁：一次只转一个文件（实测单次峰值约 220MB，1.9GB 机器并发转会 OOM）
 _convert_lock = threading.Lock()
+# 转码失败负缓存（2026-12-29）：坏文件此前每次请求都重试两遍 soffice 并占住
+# 全局锁，好文件排队等它。失败在 previews/ 落 .fail 标记（多 worker 共享，
+# 内存 dict 跨不了 worker），TTL 内直接回失败不进锁；源文件被换新
+# （mtime 晚于标记）或 TTL 过期后自动重试，成功即删标记。
+NEGATIVE_CACHE_TTL = 600
+_CONVERT_FAIL_MSG = '这个文件暂时转不出预览，可能已损坏；可以先下载原文件查看，稍后再试'
+
+
+def _negative_cached(cache_path, src_path):
+    marker = cache_path + '.fail'
+    try:
+        fail_at = os.path.getmtime(marker)
+    except OSError:
+        return False
+    if time.time() - fail_at >= NEGATIVE_CACHE_TTL:
+        return False
+    try:
+        return os.path.getmtime(src_path) <= fail_at
+    except OSError:
+        return False
+
+
+def _mark_convert_failed(cache_path):
+    try:
+        os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+        with open(cache_path + '.fail', 'w') as f:
+            f.write(str(int(time.time())))
+    except OSError:
+        pass  # 标记写不上不影响本次失败响应，下次重试而已
 
 
 def _resolve_source(doc):
@@ -100,13 +130,24 @@ def _ensure_pdf(doc_id, ext, src_path):
                               os.path.basename(os.path.dirname(src_path)) + '-' + base + '.pdf')
     if os.path.isfile(cache_path) and os.path.getmtime(cache_path) >= os.path.getmtime(src_path):
         return cache_path, None
+    # 负缓存快查在锁外：坏文件不排队、更不占锁拖住好文件
+    if _negative_cached(cache_path, src_path):
+        return None, _CONVERT_FAIL_MSG
     with _convert_lock:
-        # 锁内再查一次：等待期间可能已有别的请求转好
+        # 锁内再查一次：等待期间可能已有别的请求转好（或已失败落标记，
+        # 并发同文件只转一次，等待者直接吃负缓存）
         if os.path.isfile(cache_path) and os.path.getmtime(cache_path) >= os.path.getmtime(src_path):
             return cache_path, None
+        if _negative_cached(cache_path, src_path):
+            return None, _CONVERT_FAIL_MSG
         if _convert_to_pdf(src_path, cache_path):
+            try:
+                os.remove(cache_path + '.fail')
+            except OSError:
+                pass
             return cache_path, None
-        return None, '原文件转码失败，请稍后重试'
+        _mark_convert_failed(cache_path)
+        return None, _CONVERT_FAIL_MSG
 
 
 def _load_doc(doc_id):
