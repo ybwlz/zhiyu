@@ -589,6 +589,8 @@ export default {
       // 历史分页：初次拉最新 50 条，before 游标往前翻；轮询只合并最新页
       hasMore: false, nextBefore: null, earlierLoading: false, earlierError: false,
       gHasMore: false, gNextBefore: null, gEarlierLoading: false, gEarlierError: false,
+      // @定位窗口与最新页之间的缺口：往下滚逐段补齐（around before=0）
+      gHasMoreAfter: false, gNextAfter: null, gLaterLoading: false,
       highlightGMsg: null, // @通知定位到的群消息高亮，几秒后自动消
       gBusy: false,
       convMenu: null, // {scope, targetId, name, pinned, muted, x, y, busy, row}
@@ -879,26 +881,47 @@ export default {
       this.chatError = false
       this.gGone = ''
       this.gHasMore = false; this.gNextBefore = null; this.gEarlierError = false; this.gEarlierLoading = false
+      this.gHasMoreAfter = false; this.gNextAfter = null; this.gLaterLoading = false
       this.gMsgs = []
       this.chatLoading = true
       this.restoreDraft()
       await Promise.all([this.loadGMsgs(), this.loadGroupDetail(gid)])
       if (locateMsgId && gid === this.activeGroup) this.locateGroupMsg(locateMsgId)
     },
-    // @通知定位：那条不在最新页就一页页往前翻（上限 40 页=2000 条防死循环），
-    // 找到滚过去高亮；翻到底没有（已撤回/被清）或加载失败都明说，不静默停在最新页装没事
+    // @通知定位：不在最新页就走后端 around 窗口一次取到（旧实现往前
+    // 翻页上限 2000 条，超老的 @ 定位不到）。找到滚过去高亮；消息
+    // 不在/不在群/群解散/加载失败分别明说，不静默停在最新页装没事。
+    // 窗口与最新页之间的缺口记游标，往下滚时逐段补齐不留断层。
     async locateGroupMsg(msgId) {
       const gid = this.activeGroup
-      let pages = 0
-      while (!this.gMsgs.some(m => m.id === msgId) && this.gHasMore && pages < 40) {
-        await this.loadEarlier('group')
-        if (gid !== this.activeGroup) return // 切走了
-        if (this.gEarlierError) { toast.warning('定位 @你的那条消息时没加载出来，可以往上翻或点重试'); return }
-        pages++
+      if (!this.gMsgs.some(m => m.id === msgId)) {
+        try {
+          const res = await api.get('/groups/' + gid + '/messages/around?message_id=' + msgId + '&before=25&after=25')
+          if (gid !== this.activeGroup) return // 切走了
+          const win = res.data.messages || []
+          const knownIds = new Set(this.gMsgs.filter(m => !m._tmp && !m._failed).map(m => m.id))
+          const failed = this.gMsgs.filter(m => m._failed)
+          this.gMsgs = this.mergeLatest(this.gMsgs.filter(m => !m._failed), win).concat(failed)
+          // 更早游标以窗口最旧为准（窗口比最新页旧）；往下缺口记 after 游标，
+          // 窗口已接上最新页（after 段里有原本已加载的）就不留缺口
+          if (res.data.has_more_before) { this.gHasMore = true; this.gNextBefore = res.data.next_before }
+          const bridged = win.some(m => m.id > msgId && knownIds.has(m.id))
+          this.gHasMoreAfter = !!res.data.has_more_after && !bridged
+          this.gNextAfter = this.gHasMoreAfter ? res.data.next_after : null
+        } catch (e) {
+          if (gid !== this.activeGroup) return
+          const st = e.response?.status
+          const err = e.response?.data?.error || ''
+          if (st === 403) toast.warning('你已不在这个群里了，看不到 @你的那条消息')
+          else if (st === 404 && err.includes('解散')) toast.warning('这个群已经解散了，看不到 @你的那条消息')
+          else if (st === 404) toast.warning('没找到 @你的那条消息，可能已被清掉了，下面是这个群的最新消息')
+          else toast.warning('定位 @你的那条消息时没加载出来，可以往上翻或稍后再点一次通知')
+          return
+        }
       }
       if (gid !== this.activeGroup) return
       if (!this.gMsgs.some(m => m.id === msgId)) {
-        toast.warning('没找到 @你的那条消息，可能已被撤回或清掉了，下面是这个群的最新消息')
+        toast.warning('没找到 @你的那条消息，可能已被清掉了，下面是这个群的最新消息')
         return
       }
       this.highlightGMsg = msgId
@@ -908,6 +931,29 @@ export default {
         const el = this.$refs.gBody?.querySelector(`[data-gmsg-id="${msgId}"]`)
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
       })
+    },
+    // 定位窗口与最新页之间的缺口：往下滚到底附近逐段补（around
+    // before=0&after=50 从游标往后取），补到与已加载重叠即接通。
+    async loadLaterGroup() {
+      if (!this.activeGroup || !this.gHasMoreAfter || !this.gNextAfter || this.gLaterLoading) return
+      const gid = this.activeGroup
+      const cursor = this.gNextAfter
+      this.gLaterLoading = true
+      try {
+        const res = await api.get('/groups/' + gid + '/messages/around?message_id=' + cursor + '&before=0&after=50')
+        if (gid !== this.activeGroup) return
+        const chunk = res.data.messages || []
+        const knownIds = new Set(this.gMsgs.filter(m => !m._tmp && !m._failed).map(m => m.id))
+        const bridged = chunk.some(m => m.id > cursor && knownIds.has(m.id))
+        const failed = this.gMsgs.filter(m => m._failed)
+        this.gMsgs = this.mergeLatest(this.gMsgs.filter(m => !m._failed), chunk).concat(failed)
+        this.gHasMoreAfter = !!res.data.has_more_after && !bridged
+        this.gNextAfter = this.gHasMoreAfter ? res.data.next_after : null
+      } catch (e) {
+        // 补缺口失败不打扰：缺口还在，下次滚到底再试
+      } finally {
+        if (gid === this.activeGroup) this.gLaterLoading = false
+      }
     },
     // 未读徽标在消息真拉到（后端已标已读）后才清，拉失败不清
     clearGroupUnread(gid) {
@@ -926,9 +972,15 @@ export default {
       for (const m of latest) byId.set(m.id, m)
       return [...byId.values()].sort((a, b) => a.id - b.id)
     },
-    // 上滑到顶自动加载更早（按钮是兜底入口）
+    // 上滑到顶自动加载更早（按钮是兜底入口）；群聊定位缺口往下滚补齐
     onChatScroll(scope, e) {
-      if (e.target.scrollTop > 60) return
+      const el = e.target
+      if (scope === 'group' && this.gHasMoreAfter && this.gNextAfter) {
+        // 滚到定位窗口末尾附近就补缺口，别等撞上断层跳到最新页
+        const tail = el.querySelector(`[data-gmsg-id="${this.gNextAfter}"]`)
+        if (tail && tail.offsetTop - el.scrollTop < el.clientHeight + 240) this.loadLaterGroup()
+      }
+      if (el.scrollTop > 60) return
       this.loadEarlier(scope)
     },
     async loadEarlier(scope) {

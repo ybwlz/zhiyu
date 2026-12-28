@@ -1091,6 +1091,76 @@ def group_messages_list(gid, user=None):
                     'recalled': recalled, 'server_time': server_time})
 
 
+def _group_msg_select(cur, gid, cond, params, order, limit):
+    cur.execute("""
+        SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
+            CAST(gm.created_at AS CHAR) AS created_at,
+            CAST(gm.recalled_at AS CHAR) AS recalled_at,
+            u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
+            (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
+        FROM group_messages gm JOIN users u ON u.id=gm.sender_id
+        WHERE gm.group_id=%s AND """ + cond + " ORDER BY gm.id " + order +
+        " LIMIT %s", (gid,) + tuple(params) + (limit,))
+    return list(cur.fetchall())
+
+
+@bp.route('/api/groups/<int:gid>/messages/around', methods=['GET'])
+@require_login
+def group_messages_around(gid, user=None):
+    """群消息定位窗口：?message_id=<id>&before=25&after=25，按目标消息
+    取前后各 N 条（默认各 25、各 0-100 超限钳 100），messages 升序含
+    目标本身。点 @ 通知定位用，不再靠往前翻页（旧上限 2000 条，超老
+    的 @ 定位不到）。只读：不标记已读。回 has_more_before/next_before
+    （往更早翻的游标，与列表接口同口径）与 has_more_after/next_after
+    （往更新补的游标）。群解散 404、被移出 403、消息不在本群 404
+    明说；撤回消息只回占位不泄露原文。"""
+    try:
+        message_id = int(request.args.get('message_id'))
+        if message_id <= 0:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({'error': '要定位的那条消息不对'}), 400
+    counts = {}
+    for key in ('before', 'after'):
+        try:
+            counts[key] = int(request.args.get(key, 25))
+        except (TypeError, ValueError):
+            return jsonify({'error': '定位窗口条数不对，应该是 0 到 100 的整数'}), 400
+        if counts[key] < 0:
+            return jsonify({'error': '定位窗口条数不对，应该是 0 到 100 的整数'}), 400
+        counts[key] = min(100, counts[key])
+    conn = get_conn()
+    try:
+        with conn.cursor(pymysql.cursors.DictCursor) as cur:
+            err = _group_access_error(cur, gid, user['id'])
+            if err:
+                return err
+            target = _group_msg_select(cur, gid, 'gm.id=%s', (message_id,), 'ASC', 1)
+            if not target:
+                return jsonify({'error': '那条消息已经不在了'}), 404
+            older = _group_msg_select(cur, gid, 'gm.id<%s', (message_id,),
+                                      'DESC', counts['before'] + 1)
+            newer = _group_msg_select(cur, gid, 'gm.id>%s', (message_id,),
+                                      'ASC', counts['after'] + 1)
+            cur.execute("SELECT COUNT(*) AS c FROM chat_group_members WHERE group_id=%s", (gid,))
+            member_count = cur.fetchone()['c']
+    finally:
+        conn.close()
+    has_more_before = len(older) > counts['before']
+    has_more_after = len(newer) > counts['after']
+    rows = (list(reversed(older[:counts['before']])) + target +
+            newer[:counts['after']])
+    return jsonify({
+        'messages': [_shape_msg(r, user['id']) for r in rows],
+        'target_id': message_id,
+        'member_count': member_count,
+        'has_more_before': has_more_before,
+        'next_before': rows[0]['id'] if has_more_before else None,
+        'has_more_after': has_more_after,
+        'next_after': rows[-1]['id'] if has_more_after else None,
+    })
+
+
 def _like_pattern(q):
     """群内搜索的 LIKE 模式：用 ! 作转义符，不用反斜杠。
 
