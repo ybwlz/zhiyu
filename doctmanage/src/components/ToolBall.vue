@@ -206,7 +206,11 @@ export default {
       if (this.idleTimer) clearTimeout(this.idleTimer)
       this.idleTimer = setTimeout(() => { if (!this.minimized) this.sleeping = true }, IDLE_MS)
     },
-    onActivity() { this.forcedSleep = false; this.resetIdle() },
+    onActivity(e) {
+      // Esc 关长按菜单：鼠标长按后焦点不在浮层上，也要关得掉
+      if (e && e.key === 'Escape' && this.menuOpen) { this.menuOpen = false; return }
+      this.forcedSleep = false; this.resetIdle()
+    },
     onMouseMove(e) {
       // 睡着时鼠标靠近就醒
       if (!this.sleeping || this.minimized || !this.$refs.ballEl) return

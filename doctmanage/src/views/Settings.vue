@@ -36,6 +36,14 @@
       </div>
     </template>
 
+    <!-- 写错段名不许整页空白：明说没有这个页，给回设置主页的路 -->
+    <section v-if="section && !sectionKnown" class="set-card">
+      <div class="set-empty">没有这个设置页，可能链接写错了。</div>
+      <button type="button" class="set-entry" @click="$router.push('/zhiyu/settings')">
+        <span class="set-row-txt"><span class="set-row-title">回设置主页</span></span><span class="set-chev">›</span>
+      </button>
+    </section>
+
     <!-- 外观 -->
     <section v-if="section === 'appearance'" class="set-card">
       <h3 class="set-group"><AppIcon name="pen" />外观</h3>
@@ -249,9 +257,9 @@
         </span>
         <button class="set-switch" role="switch" :aria-checked="!!privacy[r.key]" :class="{ on: privacy[r.key] }" :disabled="privSaving === r.key || accountLoadError" :aria-label="r.label" @click="togglePriv(r.key)"><span class="knob"></span></button>
       </div>
-      <div class="set-row">
-        <label>谁能给我发私信</label>
-        <select v-model="privacy.dm_permission" class="set-input dm-select" @change="saveDm">
+      <div class="set-row dm-row">
+        <label class="dm-label" for="dm-permission">谁能给我发私信</label>
+        <select id="dm-permission" v-model="privacy.dm_permission" class="set-input dm-select" :disabled="dmSaving || !!accountLoadError" @change="saveDm">
           <option value="all">所有人</option>
           <option value="followers">我关注的人</option>
           <option value="none">不接收私信</option>
@@ -408,10 +416,16 @@ export default {
       latestSummary: '',
       notifPrefs: { like: true, favorite: true, comment: true, message: true, friend_request: true, follow: true, updates: true, digest: true },
       notifLoading: false, notifError: '', notifSaving: '', privSaving: '',
+      dmSaving: false, dmSaved: u.dm_permission || 'all',
     }
   },
   computed: {
     section() { return this.$route.params.section || '' },
+    sectionKnown() {
+      return ['appearance', 'account', 'account-profile', 'account-email',
+        'account-password', 'account-id', 'account-cancel', 'privacy',
+        'notifications', 'general', 'language', 'about'].includes(this.section)
+    },
     sectionTitle() {
       return {
         appearance: '外观', account: '账号与安全', 'account-profile': '个人资料',
@@ -469,6 +483,7 @@ export default {
           { key: 'general', title: '通用', sub: '语言、开机自启动', section: 'general' },
         ] },
         { name: '更多', entries: [
+          { key: 'pet', title: '宠物', sub: '喂食、性格、喂养记录', path: '/zhiyu/pet' },
           { key: 'mcp', title: '外部接入', sub: '发链接配对、权限、调用记录', path: '/zhiyu/mcp' },
           { key: 'ai-memory', title: 'AI 记忆', sub: 'AI 自动记的偏好，查看修改删除', path: '/zhiyu/ai-memory' },
           { key: 'tasks', title: '任务中心', sub: '导入、导出、AI 任务', path: '/zhiyu/tasks' },
@@ -528,6 +543,7 @@ export default {
         this.currentEmail = u.email || ''
         for (const r of PRIVACY_ROWS) this.privacy[r.key] = u[r.key] !== 0
         this.privacy.dm_permission = u.dm_permission || 'all'
+        this.dmSaved = this.privacy.dm_permission
         if (typeof u.has_password === 'boolean') this.hasPassword = u.has_password
       }).catch(markFail)
       if (this.auth.user) {
@@ -600,14 +616,21 @@ export default {
       } finally { this.notifSaving = '' }
     },
     async saveDm() {
-      const dmPrev = (this.auth.user && this.auth.user.dm_permission) || 'all'
+      if (this.dmSaving || this.accountLoadError) {
+        this.privacy.dm_permission = this.dmSaved
+        return
+      }
+      const next = this.privacy.dm_permission
+      this.dmSaving = true
       try {
-        await this.auth.updateProfile({ dm_permission: this.privacy.dm_permission })
+        await this.auth.updateProfile({ dm_permission: next })
+        this.dmSaved = next
         toast.success('私信权限已更新')
       } catch (e) {
-        this.privacy.dm_permission = dmPrev
+        // 回滚到改前真正生效的值（dmSaved），不拿 auth 里的旧值冒充
+        this.privacy.dm_permission = this.dmSaved
         toast.error('没保存上，已恢复原来的私信权限')
-      }
+      } finally { this.dmSaving = false }
     },
     setTheme(id) {
       if (id !== themeState.id) applyTheme(id)
@@ -1111,4 +1134,7 @@ export default {
 .danger-entry .set-row-title { color: #c0392b; }
 .set-btn.danger { background: #c0392b; border-color: transparent; color: #fff; }
 .lang-on { font-size: 12.5px; font-weight: 700; color: var(--brand-1); flex-shrink: 0; }
+.dm-row { flex-wrap: nowrap; }
+.dm-label { white-space: nowrap; flex-shrink: 0; }
+.dm-select { margin-left: auto; }
 </style>

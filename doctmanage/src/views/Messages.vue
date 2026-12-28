@@ -54,7 +54,7 @@
       <!-- 群聊 -->
       <template v-if="filteredGroups.length">
         <div class="list-divider">群聊 · {{ filteredGroups.length }}</div>
-        <div v-for="g in filteredGroups" :key="g.id" class="msg-item" tabindex="0" role="button" :class="{ on: activeGroup === g.id, pinned: g.pinned }" @click="onConvRowClick(() => openGroup(g.id))" @contextmenu.prevent="openConvMenu($event, 'group', g)" @pointerdown="startLongPress($event, 'group', g)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openGroup(g.id)" @keydown.space.prevent="openGroup(g.id)">
+        <div v-for="g in filteredGroups" :key="g.id" class="msg-item" tabindex="0" role="button" :class="{ on: activeGroup === g.id, pinned: g.pinned }" @click="onConvRowClick(() => openGroup(g.id))" @contextmenu.prevent="openConvMenu($event, 'group', g)" @pointerdown="startLongPress($event, 'group', g)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openGroup(g.id)" @keydown.space.prevent="openGroup(g.id)" @keydown="openConvMenuKey($event, 'group', g)">
           <div class="m-avatar group-avatar">
             <img loading="lazy" decoding="async" v-if="g.avatar" :src="thumbUrl(g.avatar, 96)" alt="" />
             <span v-else-if="groupPreview(g).length" class="group-collage" :class="'n' + groupPreview(g).length">
@@ -76,7 +76,7 @@
       <!-- 私聊 -->
       <template v-if="filteredConvs.length">
         <div class="list-divider">私聊 · {{ filteredConvs.length }}</div>
-        <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" tabindex="0" role="button" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id), pinned: c.pinned }" @click="onConvRowClick(() => openConv(c.peer.public_id || c.peer.id))" @contextmenu.prevent="openConvMenu($event, 'direct', c)" @pointerdown="startLongPress($event, 'direct', c)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown.space.prevent="openConv(c.peer.public_id || c.peer.id)">
+        <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" tabindex="0" role="button" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id), pinned: c.pinned }" @click="onConvRowClick(() => openConv(c.peer.public_id || c.peer.id))" @contextmenu.prevent="openConvMenu($event, 'direct', c)" @pointerdown="startLongPress($event, 'direct', c)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown.space.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown="openConvMenuKey($event, 'direct', c)">
           <div class="m-avatar">
             <img loading="lazy" decoding="async" v-if="c.peer.avatar" :src="thumbUrl(c.peer.avatar, 96)" alt="" />
             <span v-else>{{ (c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
@@ -107,7 +107,7 @@
     </div>
 
     <!-- 会话菜单：右键/长按开（置顶/免打扰，失败回滚明说） -->
-    <div v-if="convMenu" class="conv-menu-mask" @click="convMenu = null" @contextmenu.prevent="convMenu = null">
+    <div v-if="convMenu" class="conv-menu-mask" @click="convMenu = null" @contextmenu.prevent="convMenu = null" @keydown.esc="convMenu = null">
       <div class="conv-menu" role="menu" :style="{ left: convMenu.x + 'px', top: convMenu.y + 'px' }" @click.stop>
         <div class="conv-menu-name">{{ convMenu.name }}</div>
         <button type="button" role="menuitem" :disabled="convMenu.busy" @click="toggleConvPref('pinned')">{{ convMenu.pinned ? '取消置顶' : '置顶会话' }}</button>
@@ -692,11 +692,13 @@ export default {
       else if (this.activeNotices) this.loadNotices()
       else if (this.active) this.loadMsgs()
     }, 6000)
+    document.addEventListener('keydown', this.onGlobalKey)
     document.addEventListener('visibilitychange', this.onVisible)
     window.addEventListener('zhiyu:net-recovered', this.onVisible)
   },
   beforeUnmount() {
     if (this.timer) clearInterval(this.timer)
+    document.removeEventListener('keydown', this.onGlobalKey)
     document.removeEventListener('visibilitychange', this.onVisible)
     window.removeEventListener('zhiyu:net-recovered', this.onVisible)
     document.body.classList.remove('chatting')
@@ -1930,7 +1932,21 @@ export default {
       } catch (e) { toast.error((e.response?.data?.error || '解散失败') + '，群还在') }
       this.gActBusy = ''
     },
-    // ── 会话置顶/免打扰（右键/长按菜单） ──
+    // ── 会话置顶/免打扰（右键/长按/键盘菜单） ──
+    onGlobalKey(e) {
+      if (e.key === 'Escape' && this.convMenu) { this.convMenu = null }
+    },
+    // 键盘开菜单：Shift+F10 / Menu 键，锚在会话行上（此前键盘用户开不了置顶静音）
+    openConvMenuKey(e, scope, row) {
+      if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return
+      e.preventDefault()
+      const r = e.currentTarget.getBoundingClientRect()
+      this.openConvMenu({ clientX: r.left + 24, clientY: r.bottom }, scope, row)
+      this.$nextTick(() => {
+        const btn = document.querySelector('.conv-menu button')
+        if (btn) btn.focus()
+      })
+    },
     openConvMenu(e, scope, row) {
       const name = scope === 'group' ? row.name : (row.peer.nickname || row.peer.username || '会话')
       const targetId = scope === 'group' ? row.id : row.peer.id
