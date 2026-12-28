@@ -68,7 +68,7 @@
           </div>
           <div class="m-info">
             <div class="m-top"><span class="m-name">{{ g.name }}</span><span v-if="g.pinned" class="m-type pin-tag">置顶</span><span v-if="g.muted" class="m-type mute-tag">免打扰</span><span class="m-type">群聊 · {{ g.member_count }} 人</span><span class="m-time">{{ fmtTime(g.last_at) }}</span></div>
-            <div class="m-last" :class="{ unread: g.unread_count }">{{ previewOf(g.last_content || '群聊已创建') }}</div>
+            <div class="m-last" :class="{ unread: g.unread_count }">{{ groupPreviewText(g) }}</div>
           </div>
         </div>
       </template>
@@ -90,7 +90,7 @@
               <span class="m-type">单聊</span>
               <span class="m-time">{{ fmtTime(c.last_at) }}</span>
             </div>
-            <div class="m-last" :class="{ unread: c.unread }">{{ (c.mine ? '我：' : '') + previewOf(c.last) }}</div>
+            <div class="m-last" :class="{ unread: c.unread }">{{ (c.mine ? '我：' : '') + previewOf(c.last, c.last_kind) }}</div>
           </div>
         </div>
       </template>
@@ -201,7 +201,7 @@
                   <AppIcon name="download" class="file-dl" />
                 </a>
                 <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" tabindex="0" role="button" aria-label="查看大图" @keydown.enter.prevent.self="openImage(m.content)" @keydown.space.prevent.self="openImage(m.content)" @click="openImage(m.content)" />
-                <template v-else>{{ m.content }}</template>
+                <template v-else-if="!(m.kind === 'voice' && m.attachment)">{{ m.content }}</template>
               </div>
               <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
               <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && !m._tmp && m.read_count > 0" class="read-mark"> · 已读 {{ m.read_count }}/{{ Math.max(gMemberCount - 1, 1) }}</span><button v-if="canRecall(m, 'group')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'group')">{{ recallBusy === m.id ? '撤回中…' : '撤回' }}</button></div>
@@ -216,7 +216,17 @@
             <button class="tool-btn" type="button" data-tip="发送文件" aria-label="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
             <button class="tool-btn" type="button" data-tip="表情" aria-label="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
             <button class="tool-btn" type="button" data-tip="发送语音（最长 60 秒）" aria-label="发送语音" :disabled="uploading || voiceRecording" @click="startVoiceRecord"><AppIcon name="mic" /></button>
+            <button class="tool-btn mention-btn" type="button" data-tip="@群员提醒他" aria-label="@群员" @click="openMentionPicker">@</button>
             <span v-if="uploading" class="tool-tip">上传中…</span>
+          </div>
+          <div v-if="mentionOpen" class="mention-panel" role="listbox" aria-label="选择要提醒的群员">
+            <div v-if="!gMembers.length" class="mention-empty">群成员没加载出来，先重新打开这个群再 @</div>
+            <div v-else-if="!mentionCandidates.length" class="mention-empty">没有匹配的群员</div>
+            <button v-for="m in mentionCandidates" :key="m.id" type="button" class="mention-row" role="option" @click="pickMention(m)">
+              <span class="mention-ava"><img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 64)" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
+              <span class="mention-name">{{ m.nickname || m.username }}</span>
+              <span class="mention-uname">@{{ m.username }}</span>
+            </button>
           </div>
           <div v-if="emojiOpen" class="emoji-panel" role="dialog" aria-label="选择表情" v-trap.menu="() => emojiOpen = false">
             <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
@@ -300,7 +310,7 @@
                   <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" tabindex="0" role="button" aria-label="查看大图" @keydown.enter.prevent.self="openImage(m.content)" @keydown.space.prevent.self="openImage(m.content)" @click="openImage(m.content)" />
                   <!-- AI 会话图片回合（批次12-任务5）：本轮只活在内存里，图片以 dataURL 直接放气泡，不走 /messages -->
                   <img loading="lazy" decoding="async" v-else-if="isLocalImage(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" />
-                  <template v-else>{{ m.content }}</template>
+                  <template v-else-if="!(m.kind === 'voice' && m.attachment)">{{ m.content }}</template>
                 </div>
                 <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
                 <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx && !m._tmp" class="read-mark"> · {{ m.read_at ? '已读' : '未读' }}</span><button v-if="canRecall(m, 'direct')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'direct')">{{ recallBusy === m.id ? '撤回中…' : '撤回' }}</button></div>
@@ -528,6 +538,8 @@ export default {
       sending: false,
       uploading: false,
       emojiOpen: false,
+      mentionOpen: false, // 群聊 @选人面板
+      mentionQuery: '',
       q: '',
       emojiList: ['😀', '😄', '😂', '🤣', '😊', '😍', '😘', '😜', '😎', '🤔', '😅', '😢', '😭', '😡', '😴', '🥰', '😇', '🤗', '👍', '👏', '🙏', '🎉', '❤️', '🔥'],
       timer: null,
@@ -616,6 +628,13 @@ export default {
       if (!names.length) return ''
       return names.length === 1 ? names[0] + ' 正在输入…' : names.join('、') + ' 正在输入…'
     },
+    // @选人候选：群成员排除自己，按已输入的 @后文字过滤昵称/用户名
+    mentionCandidates() {
+      const q = this.mentionQuery.trim().toLowerCase()
+      return this.gMembers.filter(m => m.id !== this.meId && (!q
+        || (m.nickname || '').toLowerCase().includes(q)
+        || (m.username || '').toLowerCase().includes(q))).slice(0, 8)
+    },
     // 最后一条自己发的消息下标（已读回执只标在这一条上，避免满屏）
     lastOwnIdx() {
       for (let i = this.msgs.length - 1; i >= 0; i--) if (this.msgs[i].mine) return i
@@ -700,7 +719,7 @@ export default {
     onVisible() {
       if (document.hidden) return
       this.refreshLists()
-      if (this.activeGroup) this.loadGMsgs()
+      if (this.activeGroup && !this.gGone) this.loadGMsgs()
       else if (this.activeNotices) this.loadNotices()
       else if (this.active) this.loadMsgs()
     },
@@ -726,7 +745,29 @@ export default {
       e.preventDefault()
       this.send()
     },
-    onDraftInput() { this.onTypeInput(); this.autoGrow() },
+    onDraftInput() {
+      this.onTypeInput(); this.autoGrow()
+      // 群聊输入 @ 后弹出选人面板（后端按 @用户名精确提醒，
+      // 手打昵称打错/重名会静默不提醒，所以给选的、不靠记）
+      if (!this.activeGroup) { this.mentionOpen = false; return }
+      const m = /(?:^|\s)@([^\s@]*)$/.exec(this.draft)
+      if (m) { this.mentionQuery = m[1]; this.mentionOpen = true }
+      else this.mentionOpen = false
+    },
+    // 点选人：把末尾 @已输入 换成 @用户名 + 空格（后端精确命中口径）
+    pickMention(m) {
+      this.draft = this.draft.replace(/@[^\s@]*$/, '@' + m.username + ' ')
+      this.mentionOpen = false
+      this.$nextTick(() => { const ta = this.$refs.chatInput; if (ta) ta.focus(); this.autoGrow() })
+    },
+    // 工具栏 @ 按钮：没打 @ 也能选人
+    openMentionPicker() {
+      if (!/(?:^|\s)@[^\s@]*$/.test(this.draft)) {
+        this.draft += (this.draft && !this.draft.endsWith(' ') ? ' @' : '@')
+      }
+      this.onDraftInput()
+      this.$nextTick(() => { const ta = this.$refs.chatInput; if (ta) ta.focus() })
+    },
     autoGrow() {
       const ta = this.$refs.chatInput
       if (!ta) return
@@ -797,6 +838,8 @@ export default {
     // ── 群聊 ──
     async openGroup(gid) {
       this.cancelVoiceRecord()
+      this.stopVoiceIf(this.voicePlayingId)
+      this.mentionOpen = false
       this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
@@ -961,6 +1004,20 @@ export default {
           // 上传那步就失败了：拿原录音重新上传再发，不用重录
           r.attachment = await this.uploadVoice(r.blob, r.duration)
         }
+        if (r.kind === 'file' && !r.attachment) {
+          const fd = new FormData()
+          fd.append('file', r.file)
+          const up = await api.post('/messages/upload', fd)
+          if (!up.data || !up.data.url) throw new Error('上传失败')
+          r.attachment = up.data
+        }
+        if (r.kind === 'image' && !r.content) {
+          const fd = new FormData()
+          fd.append('file', r.file)
+          const up = await api.post('/upload/image', fd)
+          if (!up.data || !up.data.url) throw new Error('上传失败')
+          r.content = up.data.url
+        }
         if (r.scope === 'group') {
           await api.post('/groups/' + r.to + '/messages', (r.kind === 'file' || r.kind === 'voice') ? { kind: r.kind, attachment: r.attachment } : { content: r.content })
           this.gMsgs = this.gMsgs.filter(x => x !== m)
@@ -1017,6 +1074,8 @@ export default {
     // ── 私聊 ──
     async openConv(pid) {
       this.cancelVoiceRecord()
+      this.stopVoiceIf(this.voicePlayingId)
+      this.mentionOpen = false
       this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
@@ -1033,6 +1092,8 @@ export default {
     // 移动端 QQ 式：从聊天返回会话列表
     backToList() {
       this.cancelVoiceRecord()
+      this.stopVoiceIf(this.voicePlayingId)
+      this.mentionOpen = false
       this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
@@ -1259,9 +1320,20 @@ export default {
     isImageMsg(c) {
       return typeof c === 'string' && /^\/uploads\/images\/[^\s]+\.(png|jpe?g|gif|webp)$/i.test(c.trim())
     },
-    previewOf(c) {
+    previewOf(c, kind) {
       if (!c) return ''
+      if (kind === 'file') return '[文件] ' + c
+      if (kind === 'voice') return c // 后端 content 已是 [语音] X秒
       return this.isImageMsg(c) ? '[图片]' : c
+    },
+    // 群预览显谁发的（撤回占位已含谁撤的，不再叠前缀）
+    groupPreviewText(g) {
+      const body = this.previewOf(g.last_content, g.last_kind)
+      if (!body) return '群聊已创建'
+      if (g.last_recalled) return body
+      if (g.last_sender_id && g.last_sender_id === this.meId) return '我：' + body
+      if (g.last_sender_name) return g.last_sender_name + '：' + body
+      return body
     },
     openImage(url) { openExternal(url) },
     pickImage() {
@@ -1275,21 +1347,25 @@ export default {
       if (!files.length) return
       // AI 会话：图片先进入待发送预览（可多选、最多 3 张），随文字一起走 /api/ai/chat，不立即上传发送
       if (this.isAiPeer && !this.activeGroup) { await this.addAiPendingImages(files); return }
-      const file = files[0]
-      if (!file.type.startsWith('image/')) { toast.error('请选择图片文件'); return }
-      if (file.size > 2 * 1024 * 1024) { toast.error('图片不能超过 2MB'); return }
-      this.uploading = true
-      try {
-        const fd = new FormData()
-        fd.append('file', file)
-        const r = await api.post('/upload/image', fd)
-        const url = r.data && r.data.url
-        if (!url) throw new Error('上传失败')
-        await this.sendImage(url)
-      } catch (err) {
-        toast.error(err.response?.data?.error || '图片上传失败')
-      } finally {
-        this.uploading = false
+      // 多选逐张发（此前只发第一张、其余静默丢弃）；单张失败留
+      // 重发气泡（原文件还在），不挡后面的图
+      for (const file of files) {
+        if (!file.type.startsWith('image/')) { toast.error('「' + file.name + '」不是图片，已跳过'); continue }
+        if (file.size > 2 * 1024 * 1024) { toast.error('图片「' + file.name + '」超过 2MB，已跳过'); continue }
+        this.uploading = true
+        try {
+          const fd = new FormData()
+          fd.append('file', file)
+          const r = await api.post('/upload/image', fd)
+          const url = r.data && r.data.url
+          if (!url) throw new Error('上传失败')
+          await this.sendImage(url)
+        } catch (err) {
+          this.pushUploadFailed(file, 'image')
+          toast.error((err.response?.data?.error || '图片上传失败') + '，气泡还在下面，可以点重发')
+        } finally {
+          this.uploading = false
+        }
       }
     },
     async sendImage(url) {
@@ -1611,10 +1687,23 @@ export default {
         if (!att || !att.url) throw new Error('上传失败')
         await this.sendFile(att)
       } catch (err) {
-        toast.error(err.response?.data?.error || '文件上传失败')
+        this.pushUploadFailed(file, 'file')
+        toast.error((err.response?.data?.error || '文件上传失败') + '，气泡还在下面，可以点重发')
       } finally {
         this.uploading = false
       }
+    },
+    // 上传步就失败：留一个失败气泡带原文件，点重发从上传重来
+    // （与文字/语音失败同一口径，不假装发了、不用重新选文件）
+    pushUploadFailed(file, kind) {
+      const isGroup = !!this.activeGroup
+      const to = isGroup ? this.activeGroup : this.active
+      if (!to) return
+      const tmp = { id: 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        _tmp: true, _failed: true, mine: true, sender_id: this.meId,
+        content: file.name, created_at: this.nowStr(),
+        _retry: { scope: isGroup ? 'group' : 'direct', to, kind, file } }
+      ;(isGroup ? this.gMsgs : this.msgs).push(tmp)
     },
     async sendFile(att) {
       if (this.sending) return
@@ -2319,6 +2408,29 @@ export default {
 }
 .ai-pending-x:hover { color: #b4442c; border-color: #b4442c; }
 .ai-pending-hint { font-size: 11.5px; color: var(--text2); }
+/* @选人面板：贴输入区上方，主题变量走色（玄黑可读），窄窗不横滚 */
+.mention-btn { font-size: 17px; font-weight: 700; color: var(--text2); }
+.mention-panel {
+  position: absolute; left: 14px; right: 14px; bottom: calc(100% + 6px); z-index: 5;
+  background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px;
+  padding: 6px; box-shadow: var(--shadow-1); max-height: 288px; overflow-y: auto;
+  box-sizing: border-box;
+}
+.mention-empty { padding: 12px; font-size: var(--fs-sm); color: var(--text2); }
+.mention-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+  padding: 8px 10px; border: none; border-radius: 10px; background: transparent;
+  color: var(--text1); cursor: pointer; text-align: left; font-family: inherit;
+}
+.mention-row:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.mention-ava {
+  width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; overflow: hidden;
+  background: color-mix(in srgb, var(--brand-1) 55%, transparent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px;
+}
+.mention-ava img { width: 100%; height: 100%; object-fit: cover; }
+.mention-name { font-size: var(--fs-md); font-weight: 600; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mention-uname { font-size: var(--fs-sm); color: var(--text2); flex-shrink: 0; }
 .emoji-panel {
   position: absolute; left: 14px; right: 14px; bottom: calc(100% + 6px); z-index: 5;
   background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px;

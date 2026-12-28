@@ -779,6 +779,10 @@ def group_list(user=None):
                     (SELECT CAST(gm.created_at AS CHAR) FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_at,
                     (SELECT gm.sender_id FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_sender_id,
                     (SELECT gm.recalled_at FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_recalled_at,
+                    (SELECT gm.kind FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_kind,
+                    (SELECT CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END
+                     FROM group_messages gm JOIN users u ON u.id=gm.sender_id
+                     WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_sender_name,
                     COALESCE(cp.pinned, 0) AS pinned, COALESCE(cp.muted, 0) AS muted,
                     (SELECT COUNT(*) FROM group_messages gm WHERE gm.group_id=g.id AND gm.sender_id<>%s
                         AND NOT EXISTS (SELECT 1 FROM message_reads r WHERE r.message_id=gm.id AND r.user_id=%s)) AS unread_count
@@ -815,10 +819,13 @@ def group_list(user=None):
                 r['member_preview'] = previews.get(r['id'], [])
                 r['pinned'] = bool(r.get('pinned'))
                 r['muted'] = bool(r.get('muted'))
-                if r.pop('last_recalled_at', None):
+                # 预览一致性：last_kind 供网页拼 [文件]/[语音]，
+                # last_sender_* 供群预览显谁发的；撤回占位已含谁撤的，
+                # last_recalled 让前端别再叠发送者前缀。
+                r['last_recalled'] = bool(r.pop('last_recalled_at', None))
+                if r['last_recalled']:
                     r['last_content'] = _recalled_placeholder(
                         {'sender_id': r.get('last_sender_id')}, user['id'])
-                r.pop('last_sender_id', None)
     finally:
         conn.close()
     return jsonify(rows)
@@ -1280,7 +1287,7 @@ def message_conversations(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT m.id, m.sender_id, m.receiver_id, m.content, m.created_at,
+            cur.execute("""SELECT m.id, m.sender_id, m.receiver_id, m.content, m.kind, m.created_at,
                     CAST(m.recalled_at AS CHAR) AS recalled_at,
                     CASE WHEN m.sender_id=%s THEN m.receiver_id ELSE m.sender_id END AS peer_id,
                     (m.sender_id=%s) AS mine
@@ -1318,7 +1325,8 @@ def message_conversations(user=None):
                 last_content = (_recalled_placeholder(last, user['id'])
                                 if last.get('recalled_at') else last['content'])
                 result.append({
-                    'peer': pu, 'last': last_content, 'last_at': last['created_at'],
+                    'peer': pu, 'last': last_content, 'last_kind': last.get('kind') or 'text',
+                    'last_at': last['created_at'],
                     'last_id': last['id'],
                     'mine': bool(last['mine']), 'unread': unread, 'online': _is_online(pid) and bool(_peer_online_visible),
                     'pinned': bool(_pref.get('pinned')),
