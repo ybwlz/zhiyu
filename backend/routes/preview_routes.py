@@ -17,7 +17,7 @@ import tempfile
 import threading
 import shutil
 
-from auth import require_login
+from auth import get_current_user, require_login
 from config import UPLOAD_FOLDER
 from db import get_conn
 from shared import fetch_doc_visible
@@ -110,10 +110,23 @@ def _ensure_pdf(doc_id, ext, src_path):
 
 
 def _load_doc(doc_id):
-    """取文档 + 可见性 + 原文件门禁；失败返回 (None, 错误响应)。"""
+    """取文档 + 可见性 + 原文件门禁；失败返回 (None, 错误响应)。
+
+    私密笔记对无权者一律 404（与不存在同形，不泄露存在性）；
+    作者关了下载（downloadable=0）的公开笔记，非作者不许借原文件
+    预览拿到整份 PDF——与 /download、/export、合集导出同一口径，
+    作者与管理员不受限。"""
     doc, err = fetch_doc_visible(doc_id=doc_id)
     if err:
+        if err[1] == 403:
+            return None, (jsonify({'error': 'not_found'}), 404)
         return None, err
+    if doc.get('downloadable') == 0:
+        user = get_current_user()
+        if not (user and (user.get('role') == 'admin'
+                          or (doc.get('user_id')
+                              and doc['user_id'] == user['id']))):
+            return None, (jsonify({'error': '作者未开放下载'}), 403)
     return doc, None
 
 

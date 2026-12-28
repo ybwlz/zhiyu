@@ -809,6 +809,9 @@ def mcp_cover_upload(rel):
         resp.headers['WWW-Authenticate'] = 'Bearer realm="zhiyu-mcp"'
         return resp
     uid = int(m.group(1))
+    # 先按声明长度挡超限，不把几十 MB 先整吞进内存再判 2MB 上限
+    if (request.content_length or 0) > mcp_tools.COVER_MAX_BYTES:
+        return jsonify({'error': '封面图片不能超过 2MB，请压缩后再传。'}), 413
     data = request.get_data(cache=False) or b''
     if not data:
         return jsonify({'error': '没收到图片字节：PUT 时把图片文件内容'
@@ -817,23 +820,50 @@ def mcp_cover_upload(rel):
     if len(data) > mcp_tools.COVER_MAX_BYTES:
         return jsonify({'error': '封面图片不能超过 2MB，请压缩后再传。'}), 413
     magic = data[:12]
-    is_img = (magic.startswith(b'\x89PNG\r\n\x1a\n')
-              or magic.startswith(b'\xff\xd8\xff')
-              or magic.startswith(b'GIF87a') or magic.startswith(b'GIF89a')
-              or (magic[:4] == b'RIFF' and magic[8:12] == b'WEBP'))
-    if not is_img:
+    if magic.startswith(b'\x89PNG\r\n\x1a\n'):
+        kind = 'png'
+    elif magic.startswith(b'\xff\xd8\xff'):
+        kind = 'jpg'
+    elif magic.startswith(b'GIF87a') or magic.startswith(b'GIF89a'):
+        kind = 'gif'
+    elif magic[:4] == b'RIFF' and magic[8:12] == b'WEBP':
+        kind = 'webp'
+    else:
+        kind = None
+    # 魔数与地址扩展名必须对上：png 字节落 .jpg 路径会让后续按扩展名
+    # 判 mime/校验全错位，也给内容嗅探留口子。
+    if kind is None or (kind != m.group(2)
+                        and not (kind == 'jpg' and m.group(2) == 'jpeg')):
         return jsonify({'error': '传过来的不是图片（png/jpg/gif/webp），'
+                                 '或图片格式与上传地址的扩展名对不上，'
                                  '请确认 PUT 的是图片文件本身。'}), 400
     ext = '.' + m.group(2)
     full = os.path.join(UPLOAD_FOLDER, rel)
-    if os.path.exists(full):
-        # 同地址重复 PUT（多半是上次响应丢了在重试）：不覆盖，
-        # 把 cover_path 回给它接着设封面即可。
-        return jsonify({'success': True, 'already_uploaded': True,
-                        'cover_path': '/uploads/' + rel})
     digest = sha256_bytes(data)
     conn = get_conn()
     try:
+        def _ensure_registered():
+            # 文件已在盘上时确认 files 有登记：上次落盘后登记前崩掉
+            # 会留无主文件，重试要补登记而不是假成功。
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM files WHERE storage_path=%s",
+                            (rel,))
+                if cur.fetchone():
+                    return rel
+            with open(full, 'rb') as f:
+                existing = f.read()
+            with conn.cursor() as cur:
+                actual = register_file(cur, uid, sha256_bytes(existing),
+                                       len(existing), mime_for_ext(ext), rel)
+            conn.commit()
+            return actual
+
+        if os.path.exists(full):
+            # 同地址重复 PUT（多半是上次响应丢了在重试）：不覆盖，
+            # 补齐登记后把 cover_path 回给它接着设封面即可。
+            actual = _ensure_registered()
+            return jsonify({'success': True, 'already_uploaded': True,
+                            'cover_path': '/uploads/' + actual})
         with conn.cursor() as cur:
             dup = find_file_by_sha256(cur, digest)
             if dup:
@@ -849,9 +879,26 @@ def mcp_cover_upload(rel):
             if over:
                 return jsonify({'error': '存储配额已满，删掉旧文件后'
                                          '再传封面。'}), 413
+        # 原子落盘：先写同目录临时文件再 link 占位，并发双 PUT 只
+        # 一方成功、另一方走已上传分支；中途崩也不会留半截文件被
+        # 当成已上传。登记失败留下的孤儿由重试分支补登记。
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, 'wb') as f:
-            f.write(data)
+        import secrets as _secrets
+        tmp = full + '.tmp' + _secrets.token_hex(6)
+        try:
+            with open(tmp, 'wb') as f:
+                f.write(data)
+            try:
+                os.link(tmp, full)
+            except FileExistsError:
+                actual = _ensure_registered()
+                return jsonify({'success': True, 'already_uploaded': True,
+                                'cover_path': '/uploads/' + actual})
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         with conn.cursor() as cur:
             register_file(cur, uid, digest, len(data),
                           mime_for_ext(ext), rel)

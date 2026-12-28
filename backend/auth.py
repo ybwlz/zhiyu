@@ -6,6 +6,7 @@ import json
 import smtplib
 import uuid
 import hashlib
+import ipaddress
 from email.mime.text import MIMEText
 from datetime import datetime, timedelta
 from functools import wraps
@@ -87,8 +88,7 @@ def _request_device_meta():
             'linux': 'Linux 设备',
             'web': '网页浏览器',
         }.get(platform or '', '未知设备')
-    forwarded = request.headers.get('X-Forwarded-For', '')
-    ip = forwarded.split(',')[0].strip() if forwarded else request.remote_addr
+    ip = client_ip()
     browser_id = _clean_meta(
         data.get('browser_id') or request.headers.get('X-Browser-Id')
         or request.cookies.get(BROWSER_COOKIE), 64)
@@ -105,6 +105,32 @@ def _request_device_meta():
         'browser_id': browser_id,
     }
 
+
+def client_ip():
+    """真实客户端 IP（限流/防刷用，不许被伪造头绕过）。
+
+    生产 nginx（DEPLOY.md）只设 X-Real-IP=$remote_addr、不设
+    X-Forwarded-For——客户端自带的 XFF 会原样透传到 Flask，旧实现
+    取 XFF 首段等于让攻击者自己填 IP，轮换即可绕过发码限流与登录
+    防刷的 IP 维度。故：仅当直连对端是本机/内网（反代同机或同
+    LAN）时才信 X-Real-IP，其次取 XFF 末段（反代追加的那一跳）；
+    公网直连一律用 remote_addr，伪造头不认。"""
+    remote = (request.remote_addr or '').strip()
+    try:
+        peer = ipaddress.ip_address(remote)
+        trusted_peer = peer.is_loopback or peer.is_private
+    except ValueError:
+        trusted_peer = False
+    if trusted_peer:
+        real = (request.headers.get('X-Real-IP') or '').strip()
+        if real:
+            return real[:64]
+        parts = [p.strip() for p in
+                 (request.headers.get('X-Forwarded-For') or '').split(',')
+                 if p.strip()]
+        if parts:
+            return parts[-1][:64]
+    return remote[:64]
 
 # ── 设备席位（安全红线 2026-12-11）：手机/平板/电脑/网页每类只许 1 个 ──
 BROWSER_COOKIE = 'zhiyu_browser_id'

@@ -1190,14 +1190,18 @@ def delete_doc_draft(doc_id: int, user=None):
 # 草稿。MCP 改已发布已改为直接生效，不走这里；历史版本可查可回退
 # （回退前当前版也进快照），AI 改错了靠这个回退。 ──
 
-def _live_doc(cur, doc_id):
+def _live_doc(cur, doc_id, lock=False):
+    # lock=True 时 SELECT ... FOR UPDATE：confirm/reject 与并发确认、
+    # 丢弃、线上版改动串行化，避免双确认双快照/丢弃后草稿仍上线的
+    # 竞态（base_version 检查与替换之间线上版被改也靠它挡住）。
+    suffix = " FOR UPDATE" if lock else ""
     if use_resources():
         cur.execute("SELECT id, user_id, title, content, visibility, version "
-                    "FROM resources WHERE id=%s AND deleted_at IS NULL",
+                    "FROM resources WHERE id=%s AND deleted_at IS NULL" + suffix,
                     (doc_id,))
     else:
         cur.execute("SELECT id, user_id, title, content, visibility, version "
-                    "FROM docs WHERE id=%s", (doc_id,))
+                    "FROM docs WHERE id=%s" + suffix, (doc_id,))
     return cur.fetchone()
 
 
@@ -1231,7 +1235,7 @@ def get_edit_proposal(doc_id: int, user=None):
             doc = _live_doc(cur, doc_id)
             if not doc or doc['user_id'] != user['id']:
                 return jsonify({'error': 'not_found'}), 404
-            cur.execute("SELECT content, title, base_version, "
+            cur.execute("SELECT content, title, base_version, cover, "
                         "CAST(updated_at AS CHAR) AS updated_at "
                         "FROM doc_drafts WHERE doc_id=%s", (doc_id,))
             draft = cur.fetchone()
@@ -1245,6 +1249,8 @@ def get_edit_proposal(doc_id: int, user=None):
     return jsonify({
         'proposal': {'title': draft['title'] or doc['title'],
                      'content': draft['content'],
+                     'cover': (sign_url(draft['cover'])
+                               if draft.get('cover') else draft.get('cover')),
                      'base_version': draft['base_version'],
                      'updated_at': draft['updated_at'],
                      'stale': draft['base_version'] is not None
@@ -1262,11 +1268,12 @@ def confirm_edit_proposal(doc_id: int, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            doc = _live_doc(cur, doc_id)
+            doc = _live_doc(cur, doc_id, lock=True)
             if not doc or doc['user_id'] != user['id']:
                 return jsonify({'error': 'not_found'}), 404
-            cur.execute("SELECT content, title, base_version FROM doc_drafts "
-                        "WHERE doc_id=%s", (doc_id,))
+            cur.execute("SELECT content, title, base_version, cover "
+                        "FROM doc_drafts WHERE doc_id=%s FOR UPDATE",
+                        (doc_id,))
             draft = cur.fetchone()
             if not draft:
                 return jsonify({'error': '没有待确认的修改稿'}), 404
@@ -1282,6 +1289,18 @@ def confirm_edit_proposal(doc_id: int, user=None):
                     return jsonify({'error': f'内容含敏感词「{bad}」，'
                                              '无法替换公开笔记'}), 400
             _apply_doc_content(cur, doc, title, content)
+            # 草稿里改过的封面一并落地（cover 非 NULL 才动、''=清除，
+            # 口径同 PUT /api/docs/<id> 与草稿写入）；旧实现只换标题
+            # 正文就删草稿，封面改动被静默丢掉。
+            if draft.get('cover') is not None:
+                if use_resources_write():
+                    cur.execute("UPDATE resources SET cover=%s, "
+                                "updated_at=NOW() WHERE id=%s "
+                                "AND deleted_at IS NULL",
+                                (draft['cover'] or None, doc_id))
+                else:
+                    cur.execute("UPDATE docs SET cover=%s WHERE id=%s",
+                                (draft['cover'] or None, doc_id))
             _sync_references(cur, doc_id, user['id'], title, content, doc['visibility'])
             if doc['visibility']=='public' and (content!=(doc.get('content') or '') or title!=(doc.get('title') or '')):
                 _notify_subscribers(cur, doc_id, user['id'], title)
@@ -1299,7 +1318,7 @@ def reject_edit_proposal(doc_id: int, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            doc = _live_doc(cur, doc_id)
+            doc = _live_doc(cur, doc_id, lock=True)
             if not doc or doc['user_id'] != user['id']:
                 return jsonify({'error': 'not_found'}), 404
             cur.execute("DELETE FROM doc_drafts WHERE doc_id=%s", (doc_id,))

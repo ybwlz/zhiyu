@@ -1,10 +1,11 @@
 {
-  "apk_url": "https://www.zhiyur.cn/downloads/zhiyu-flutter-v86.apk",
+  "apk_url": "https://www.zhiyur.cn/downloads/zhiyu-flutter-v87.apk",
   "build": {
-    "android": 86,
+    "android": 87,
     "windows": 12
   },
   "notes": [
+    "手机版 build 87（1.17.2）：手写大笔记打开和书写更流畅，几万笔不卡；评论打@能选到作者，点通知能定位到那条评论；群里@提醒不再漏；平板消息页和宠物位置顺了；电脑版广场不再挤栏。",
     "手机版 build 86（1.17.1）：有人@你，通知里能点开直接定位到那条群消息或评论；评论和群聊里打@能选人；通知未读数不再重复计算；崩溃会自动上报，方便修问题。",
     "手机版 build 85（1.17.0）：文件上传修好了，各种文件都能正常传；宠物气泡跟着宠物走，「已喂食」在深色主题下也看得清；主页右上角按钮重做了，平板返回不再跳一下；手写页工具栏能收起、画布能缩放、橡皮能局部擦，几万笔也不卡；AI 出题改成一题一页左右翻，能按主题出题，原文依据点开就能看；聊天能发语音消息了；合集能整本导出、整包导入；徽章能卸下重戴；专注暂停记在服务器上，杀掉重进还是暂停的样子；商城、消息、搜索、四个主题和英文模式逐页顺了一遍，加载失败会明说、能重试，不再装成没有。",
     "手机版 build 84：宠物大小位置全站统一、切页不跳，单击只拖动、双击摸摸它回复花样多，长按菜单小了只剩五项，台词变多了；切页面不再闪、不透上一页，平板直接切；主页快捷和合集对齐，签名毛玻璃框和小图标回来了；侧边栏上提，阅览室轮播放慢，广场合集改大横幅轮播两边露头；外部接入发 skill 链接就行；消息页菜单收建群和消息设置，广场右上角只留搜索；AI 自己记长期偏好不用逐条确认，依据收成一行，浅色气泡看得清了。",
@@ -70,7 +71,7 @@
     "PC 侧栏迁移补完（灰度开关仍默认关）",
     "同版本构建号更新也会提示：安卓 build26 / PC build11，旧构建（如 build25 的 1.15.0）也会收到更新"
   ],
-  "version": "1.17.1",
+  "version": "1.17.2",
   "win_url": "https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip",
-  "_note": "仓库同步版（2026-12-28 同步线上 build 86）：线上真文件在服务器 /www/wwwroot/zhiyu/downloads/，nginx alias 直出；部署 hook 只 checkout 到 app/、deploy.sh 不同步 downloads，仓内副本不会盖回线上，是服务器丢文件时的恢复底本。发版上传新包后必须把 version/build/apk_url/win_url/notes 与 checksums.json 同步到这里，守卫测试 backend/tests/test_downloads_copy_1228.py 锁口径（apk 名=build 号、checksums 安卓恰最新3个连续、notes 首条写 build 号）。"
+  "_note": "仓库同步版（2026-12-29 同步线上 build 87）：线上真文件在服务器 /www/wwwroot/zhiyu/downloads/，nginx alias 直出；部署 hook 只 checkout 到 app/、deploy.sh 不同步 downloads，仓内副本不会盖回线上，是服务器丢文件时的恢复底本。发版上传新包后必须把 version/build/apk_url/win_url/notes 与 checksums.json 同步到这里，守卫测试 backend/tests/test_downloads_copy_1228.py 锁口径（apk 名=build 号、checksums 安卓恰最新3个连续、notes 首条写 build 号）。"
 }

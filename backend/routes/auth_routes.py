@@ -6,6 +6,7 @@ import secrets
 import hmac
 from datetime import datetime, timedelta
 import pymysql
+import threading
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from config import DEV_MODE, SMTP_HOST, SMTP_USER
@@ -13,7 +14,7 @@ from db import get_conn
 from auth import (EMAIL_CODES, CODE_TTL, CODE_RESEND, CODE_MAX_TRIES,
                   send_email_code, issue_token, issue_token_with_info, BROWSER_COOKIE,
                   get_current_user, get_current_session,
-                  current_bearer_token, require_login)
+                  current_bearer_token, require_login, client_ip)
 from utils import gen_public_id, mask_email
 import login_guard
 
@@ -48,9 +49,9 @@ CODE_SEND_IP = {}  # 客户端 ip -> {'last': datetime, 'hour': [datetime]}
 
 
 def _client_ip():
-    forwarded = request.headers.get('X-Forwarded-For', '')
-    ip = forwarded.split(',')[0].strip() if forwarded else request.remote_addr
-    return ip or ''
+    # 真实 IP 口径见 auth.client_ip：不信客户端自带 XFF 首段（可伪造
+    # 轮换绕过发码限流/登录防刷），只认反代写的 X-Real-IP。
+    return client_ip()
 
 
 def _guard_keys(account):
@@ -122,29 +123,63 @@ def auth_captcha():
     return jsonify({'captcha_id': cid, 'image': image})
 
 
+# 发码检查+占位须原子：并发双发同一邮箱只许一封出去，另一封 429，
+# 否则后发的码覆盖先发的，用户收到两封只有一封能用。
+_CODE_SEND_LOCK = threading.Lock()
+
+
+def _prune_code_state(now):
+    """限流/验证码字典防无界增长（轮换邮箱/IP 刷接口撑爆内存）。
+    只在体积超阈值时扫一遍过期项，平时零开销。"""
+    if len(CODE_SEND_IP) > 4096:
+        for ip in [k for k, v in CODE_SEND_IP.items()
+                   if not v.get('hour')
+                   or now - max(v['hour']) >= timedelta(hours=1)]:
+            CODE_SEND_IP.pop(ip, None)
+    if len(EMAIL_CODES) > 4096:
+        for em in [k for k, v in EMAIL_CODES.items()
+                   if v.get('expires') and v['expires'] < now]:
+            EMAIL_CODES.pop(em, None)
+
+
 @bp.route('/api/auth/send-code', methods=['POST'])
 def auth_send_code():
-    data = request.get_json(silent=True) or {}
-    email = (data.get('email') or '').strip().lower()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get('email'), str):
+        return jsonify({'error': '邮箱格式不正确'}), 400
+    email = data['email'].strip().lower()
     if not re.match(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$', email):
         return jsonify({'error': '邮箱格式不正确'}), 400
     now = datetime.now()
-    # IP 维度限流：同一 IP 5 秒内只能发一次（防刷邮件）
     ip = _client_ip()
-    ip_prev = CODE_SEND_IP.get(ip) or {'last': None, 'hour': []}
-    if ip_prev['last'] and now - ip_prev['last'] < timedelta(seconds=5):
-        return jsonify({'error': '发送太频繁，请稍后再试'}), 429
-    hour = [t for t in ip_prev.get('hour', []) if now - t < timedelta(hours=1)]
-    if len(hour) >= 30:
-        return jsonify({'error': '发送太频繁，请稍后再试'}), 429
-    hour.append(now)
-    CODE_SEND_IP[ip] = {'last': now, 'hour': hour}
-    prev = EMAIL_CODES.get(email)
-    if prev and prev['last_sent'] and now - prev['last_sent'] < CODE_RESEND:
-        return jsonify({'error': '发送太频繁，请 60 秒后再试'}), 429
-    code = f'{secrets.randbelow(1000000):06d}'
-    EMAIL_CODES[email] = {'code': code, 'expires': now + CODE_TTL, 'last_sent': now}
+    with _CODE_SEND_LOCK:
+        _prune_code_state(now)
+        # IP 维度限流：同一 IP 5 秒内只能发一次、1 小时最多 30 次
+        ip_prev = CODE_SEND_IP.get(ip) or {'last': None, 'hour': []}
+        if ip_prev['last'] and now - ip_prev['last'] < timedelta(seconds=5):
+            return jsonify({'error': '发送太频繁，请稍后再试'}), 429
+        hour = [t for t in ip_prev.get('hour', [])
+                if now - t < timedelta(hours=1)]
+        if len(hour) >= 30:
+            return jsonify({'error': '发送太频繁，请稍后再试'}), 429
+        prev = EMAIL_CODES.get(email)
+        if prev and prev['last_sent'] and now - prev['last_sent'] < CODE_RESEND:
+            # 被邮箱冷却挡下的请求不吃 IP 名额（先查后记，两边都过才记）
+            return jsonify({'error': '发送太频繁，请 60 秒后再试'}), 429
+        hour.append(now)
+        CODE_SEND_IP[ip] = {'last': now, 'hour': hour}
+        code = f'{secrets.randbelow(1000000):06d}'
+        EMAIL_CODES[email] = {'code': code, 'expires': now + CODE_TTL,
+                              'last_sent': now}
     sent = send_email_code(email, code)
+    if not sent and SMTP_HOST and SMTP_USER:
+        # 生产 SMTP 发失败：撤掉占位，用户可立刻重试，不被 60 秒
+        # 冷却挡在门外等一封根本没发出去的信。开发模式未配 SMTP
+        # 时 sent 恒 False 且靠 dev_code 调试，保留记录。
+        with _CODE_SEND_LOCK:
+            cur = EMAIL_CODES.get(email)
+            if cur and cur.get('code') == code:
+                EMAIL_CODES.pop(email, None)
     resp = {'success': True, 'sent': sent}
     # 仅「开发模式 + 未配置 SMTP（本地发不出信）」才回显验证码；配了 SMTP（生产）即使 DEV_MODE=1 也严格不返回
     if not sent and DEV_MODE and not (SMTP_HOST and SMTP_USER):

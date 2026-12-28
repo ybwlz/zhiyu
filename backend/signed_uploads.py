@@ -237,9 +237,13 @@ def has_public_reference(cur, rel):
         except Exception:
             pass
     queries = [
+        # attachment 引用只在作者开放下载时才算公开：downloadable=0
+        # 的公开笔记，猜到/拿到原文件路径也不能无签名直读整份原件
+        # （封面与正文引用照常公开，那是作者摆出来给人看的）。
         ("SELECT 1 FROM docs WHERE visibility='public' "
          "AND trashed_at IS NULL AND "
-         "(cover=%s OR attachment=%s OR attachment=%s OR content LIKE %s) "
+         "(cover=%s OR ((attachment=%s OR attachment=%s) "
+         "AND COALESCE(downloadable,1)<>0) OR content LIKE %s) "
          "LIMIT 1", (url, rel, url, like)),
         ("SELECT 1 FROM note_series WHERE cover=%s "
          "AND COALESCE(hidden,0)=0 LIMIT 1", (url,)),

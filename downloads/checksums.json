@@ -1,8 +1,4 @@
 {
-  "zhiyu-flutter-v84.apk": {
-    "sha256": "963a1818e5966b40ea107e93f18e2148b28464465188754659209c81159e116c",
-    "size": 109077107
-  },
   "zhiyu-win32-x64.zip": {
     "sha256": "58cdc2ec8c397e7908af8316a0cbe129b6c7930eada5f8a0cf77d841bfa8be22",
     "size": 39949882
@@ -17,6 +13,10 @@
   },
   "zhiyu-flutter-v86.apk": {
     "sha256": "6e123715e81a606ef91ca7cc4c09acca5d6faa807401435cd1a6642fe60eb81e",
+    "size": 41215289
+  },
+  "zhiyu-flutter-v87.apk": {
+    "sha256": "5d2da9c23ad686a397e4cccc5e48a7689ea23bd22689b5c9dff5aa14bde944fc",
     "size": 41215289
   }
 }
