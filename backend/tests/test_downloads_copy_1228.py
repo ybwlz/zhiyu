@@ -14,8 +14,8 @@ downloads——仓内 downloads/ 副本不会盖回线上，但它是服务器�
 ③ checksums 里的安卓包恰好是最新 3 个连续构建、以当前 build 收尾
    （服务器只留最新 3 个老包，副本不许留已删包/缺最新包）；
 ④ win_url 文件必须在 checksums 里；
-⑤ notes 第一条必须写明当前 build 号（防只改 version 不改说明、
-   或只传包不同步副本这类半截同步）。
+⑤ notes 第一条必须写明当前 build 号与 version（防只改 version 不改说明、
+   或只传包不同步副本这类半截同步；build86 同步时仓内曾整整落后一版）。
 跑法：python3 -m pytest tests/test_downloads_copy_1228.py -v（无需 DB）
 """
 import json
@@ -81,6 +81,8 @@ class DownloadsCopyTest(unittest.TestCase):
         android = self.version['build']['android']
         self.assertIn(f'build {android}', self.version['notes'][0],
                       'notes 第一条没写当前 build 号：说明与版本半截同步')
+        self.assertIn(self.version['version'], self.version['notes'][0],
+                      'notes 第一条没写当前 version：说明与版本半截同步')
 
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8')
 // 群聊 mention：跳对应群，不跳作者主页；文案带群名
 const gm = { type: 'mention', nickname: '小明', actor_public_id: 'u1',
   extra: JSON.stringify({ kind: 'group', group_id: 3, message_id: 9, group_name: '高数群' }) }
-assert.equal(notiTarget(gm), '/zhiyu/messages?group=3')
+assert.equal(notiTarget(gm), '/zhiyu/messages?group=3&msg=9') // 带 message_id 定位那条（mentionloc 批）
 assert.match(notiText(gm), /高数群/)
 // 评论 mention：定位到那条评论
 const cm = { type: 'mention', nickname: '小明', doc_id: 5, public_id: 'p5',

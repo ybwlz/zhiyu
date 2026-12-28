@@ -60,6 +60,7 @@ const commentStart = ref(0)
 const commentHasMore = ref(false)
 const commentMoreLoading = ref(false)
 const commentMoreError = ref(false)
+const highlightComment = ref(null) // @通知定位到的评论高亮，几秒后自动消
 const visibleComments = computed(() => comments.value)
 const commentText = ref('')
 // 手机没有 Ctrl 键，占位别提桌面快捷键
@@ -992,6 +993,10 @@ const load = async () => {
     setTimeout(() => {
       const el = (cid && document.querySelector(`[data-comment-id="${cid}"]`))
         || document.querySelector('.comment-box')
+      if (cid && el?.dataset?.commentId) {
+        highlightComment.value = String(cid)
+        setTimeout(() => { highlightComment.value = null }, 5000)
+      }
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }, 350)
   }
@@ -2136,7 +2141,7 @@ const sendFriendReq = async () => {
           <div class="comment-at-hint">输入 @ 可以选人提醒对方来看（评论参与者和作者都在，上下键选、回车确认）</div>
           <div v-if="commentsError" class="ann-load-err">评论没加载出来 <button type="button" @click="loadComments">重试</button></div>
           <div v-else-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
-          <div v-for="c in visibleComments" :key="c.id" :data-comment-id="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id }">
+          <div v-for="c in visibleComments" :key="c.id" :data-comment-id="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id, &quot;cmt-highlight&quot;: highlightComment === String(c.id) }">
             <span class="c-avatar">
               <img v-if="c.avatar" loading="lazy" decoding="async" :src="c.avatar" alt="avatar" />
               <span v-else>{{ (c.nickname || c.username || '?').slice(0, 1) }}</span>
@@ -3006,6 +3011,12 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 }
 .c-anchor:hover { background: color-mix(in srgb, var(--brand-1) 16%, transparent); }
 .comment-item { display: flex; gap: var(--sp-3); padding: 14px 0; border-top: 1px solid var(--border); }
+/* @通知定位高亮：主题色混底，玄黑下也看得清，5 秒后自动消 */
+.comment-item.cmt-highlight {
+  background: color-mix(in srgb, var(--brand-1) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--brand-1);
+  border-radius: 8px; padding-left: 10px; padding-right: 10px;
+}
 .c-avatar {
   width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
   background: var(--brand-1);

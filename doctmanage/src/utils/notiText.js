@@ -74,7 +74,9 @@ export function notiTarget(n) {
   if (['digest', 'admin_notice', 'admin_coins', 'redeem'].includes(n.type)) return null
   const e = parseExtra(n)
   if (n.type === 'mention' && e.kind === 'group' && e.group_id) {
-    return '/zhiyu/messages?group=' + e.group_id
+    // 带 message_id 直达定位那条群消息（不在最新页往前翻+高亮，找不到明说）；
+    // 旧通知没带 id 就只进群，不乱定位
+    return '/zhiyu/messages?group=' + e.group_id + (e.message_id ? '&msg=' + e.message_id : '')
   }
   if (n.type === 'message') {
     const who = n.actor_public_id || n.actor_id

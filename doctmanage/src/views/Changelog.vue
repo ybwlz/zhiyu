@@ -165,7 +165,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.0', date: '2026-12-28', latest: true,
+    version: '1.17.1', date: '2026-12-28', latest: true,
+    summary: '有人 @ 你，通知点开直接定位到那条群消息或评论；评论和群聊打 @ 能选人；通知未读不再重复算；崩溃自动上报。',
+    sections: {
+      feat: [
+        { title: '@提醒定位', desc: '群聊与评论里 @ 人会提醒对方，通知点开直达那条消息/评论并高亮，找不到会明说。' },
+      ],
+      fixed: [
+        { title: '未读与崩溃', desc: '通知未读数不再重复计算；崩溃会自动上报方便修问题。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.0', date: '2026-12-28',
     summary: '文件上传修好；手写页能收工具栏、缩放、局部擦；AI 出题一题一页、能按主题出题；聊天能发语音；合集整本导出/整包导入；徽章可卸下重戴。',
     sections: {
       feat: [

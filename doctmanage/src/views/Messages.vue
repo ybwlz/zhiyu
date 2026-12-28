@@ -181,8 +181,8 @@
           <div v-else-if="!gMsgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>群聊刚建立，说句话吧</div>
           <template v-for="(m, i) in gMsgs" :key="m.id">
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
-            <div v-if="m.kind === 'recalled'" class="recall-row">{{ m.content }}</div>
-            <div v-else class="chat-row" :class="{ mine: m.sender_id === meId }">
+            <div v-if="m.kind === 'recalled'" class="recall-row" :data-gmsg-id="m.id" :class="{ 'gmsg-highlight': highlightGMsg === m.id }">{{ m.content }}</div>
+            <div v-else class="chat-row" :data-gmsg-id="m.id" :class="{ mine: m.sender_id === meId, 'gmsg-highlight': highlightGMsg === m.id }">
               <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file', 'voice-only': m.kind === 'voice' }">
                 <span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>
                 <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
@@ -589,6 +589,7 @@ export default {
       // 历史分页：初次拉最新 50 条，before 游标往前翻；轮询只合并最新页
       hasMore: false, nextBefore: null, earlierLoading: false, earlierError: false,
       gHasMore: false, gNextBefore: null, gEarlierLoading: false, gEarlierError: false,
+      highlightGMsg: null, // @通知定位到的群消息高亮，几秒后自动消
       gBusy: false,
       convMenu: null, // {scope, targetId, name, pinned, muted, x, y, busy, row}
       recallBusy: null,
@@ -677,7 +678,7 @@ export default {
     const groupKey = this.$route.query.group
     this.loadAll()
     if (withKey) this.openConv(withKey)
-    else if (groupKey && Number(groupKey)) this.openGroup(Number(groupKey))
+    else if (groupKey && Number(groupKey)) this.openGroup(Number(groupKey), Number(this.$route.query.msg) || null)
     // 轻量轮询：有新消息时自动刷新（6s）；正在发送/上传时跳过，
     // 否则轮询的 loadMsgs 会把乐观更新的临时消息冲掉（发出去又闪没，等重载才回来）
     // P2-28：每次轮询顺带发一次在线心跳（30 秒无心跳即离线）
@@ -701,6 +702,13 @@ export default {
     this.stopVoiceIf(this.voicePlayingId)
   },
   watch: {
+    // 已在消息页时点小面板的群 @ 通知：路由只变 query 不重挂，手动接住定位
+    '$route.query'(q, old) {
+      if (q?.group && Number(q.group) && (q.group !== old?.group || q.msg !== old?.msg)) {
+        if (Number(q.group) === this.activeGroup && q.msg) this.locateGroupMsg(Number(q.msg))
+        else this.openGroup(Number(q.group), Number(q.msg) || null)
+      }
+    },
     active() { this.syncChatting() },
     activeGroup() { this.syncChatting() },
     activeNotices() { this.syncChatting() },
@@ -858,7 +866,7 @@ export default {
       } catch (e) { this.markListPart('groups', false) }
     },
     // ── 群聊 ──
-    async openGroup(gid) {
+    async openGroup(gid, locateMsgId = null) {
       this.cancelVoiceRecord()
       this.stopVoiceIf(this.voicePlayingId)
       this.mentionOpen = false
@@ -875,6 +883,31 @@ export default {
       this.chatLoading = true
       this.restoreDraft()
       await Promise.all([this.loadGMsgs(), this.loadGroupDetail(gid)])
+      if (locateMsgId && gid === this.activeGroup) this.locateGroupMsg(locateMsgId)
+    },
+    // @通知定位：那条不在最新页就一页页往前翻（上限 40 页=2000 条防死循环），
+    // 找到滚过去高亮；翻到底没有（已撤回/被清）或加载失败都明说，不静默停在最新页装没事
+    async locateGroupMsg(msgId) {
+      const gid = this.activeGroup
+      let pages = 0
+      while (!this.gMsgs.some(m => m.id === msgId) && this.gHasMore && pages < 40) {
+        await this.loadEarlier('group')
+        if (gid !== this.activeGroup) return // 切走了
+        if (this.gEarlierError) { toast.warning('定位 @你的那条消息时没加载出来，可以往上翻或点重试'); return }
+        pages++
+      }
+      if (gid !== this.activeGroup) return
+      if (!this.gMsgs.some(m => m.id === msgId)) {
+        toast.warning('没找到 @你的那条消息，可能已被撤回或清掉了，下面是这个群的最新消息')
+        return
+      }
+      this.highlightGMsg = msgId
+      clearTimeout(this._gmsgHlTimer)
+      this._gmsgHlTimer = setTimeout(() => { this.highlightGMsg = null }, 5000)
+      this.$nextTick(() => {
+        const el = this.$refs.gBody?.querySelector(`[data-gmsg-id="${msgId}"]`)
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
     },
     // 未读徽标在消息真拉到（后端已标已读）后才清，拉失败不清
     clearGroupUnread(gid) {
@@ -2257,6 +2290,12 @@ export default {
 }
 .chat-row { display: flex; flex-direction: column; max-width: 74%; margin-top: 2px; align-self: flex-start; }
 .chat-row.mine { align-self: flex-end; align-items: flex-end; }
+/* @通知定位高亮：主题色混底，玄黑下也看得清，5 秒后自动消 */
+.chat-row.gmsg-highlight .bubble, .recall-row.gmsg-highlight {
+  background: color-mix(in srgb, var(--brand-1) 26%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-1) 55%, transparent);
+  border-radius: 12px;
+}
 .bubble {
   padding: 9px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.55;
   background: var(--btn-bg); color: var(--text1); border: 1px solid var(--border);
