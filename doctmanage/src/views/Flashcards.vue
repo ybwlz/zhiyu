@@ -26,12 +26,17 @@
         @cta="switchTab('new')" @cta-secondary="switchTab('all')" />
       <template v-else>
         <p class="meta">还剩 {{ due.length }} 张<span v-if="dueTotal > due.length">（今天共到期 {{ dueTotal }} 张，先复习这些）</span></p>
-        <div class="card">
-          <span class="tag">{{ cur.deck || '未分组' }}</span>
-          <p class="front">{{ cur.front }}</p>
-          <p v-if="flipped" class="back">{{ cur.back }}</p>
-          <button v-if="!flipped" type="button" class="pill primary" @click="flipped = true">看答案</button>
-          <div v-else class="row-acts">
+        <div class="card" :class="{ flipped }" role="button" tabindex="0"
+          :aria-label="flipped ? '答案面，点卡翻回问题' : '问题面，点卡看答案'"
+          @click="flipCard" @keyup.enter="flipCard" @keyup.space.prevent="flipCard">
+          <span class="tag">{{ cur.deck || '未分组' }} · {{ flipped ? '答案面' : '问题面' }}</span>
+          <div class="flip-inner">
+            <p v-if="!flipped" class="front">{{ cur.front }}</p>
+            <p v-else class="back">{{ cur.back }}</p>
+          </div>
+          <p class="flip-hint">{{ flipped ? '点卡翻回问题' : '想好了点卡翻面看答案' }}</p>
+          <button v-if="!flipped" type="button" class="pill primary" @click.stop="flipped = true">看答案</button>
+          <div v-else class="row-acts" @click.stop>
             <button type="button" class="pill" :disabled="busy" @click="grade('forgot')">忘了 · 明天再来</button>
             <button type="button" class="pill" :disabled="busy" @click="grade('hard')">模糊 · {{ cur.next_hard_days || 3 }} 天后</button>
             <button type="button" class="pill primary" :disabled="busy" @click="grade('good')">记住了 · 拉长间隔</button>
@@ -115,6 +120,7 @@ const form = ref({ front: '', back: '', deck: '' })
 const editing = ref(null)
 const editForm = ref({ front: '', back: '', deck: '' })
 const cur = computed(() => due.value[0] || {})
+function flipCard() { if (!busy.value) flipped.value = !flipped.value }
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 
 async function loadDue() {
@@ -227,7 +233,12 @@ onMounted(loadDue)
 .seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 18px; min-height: 40px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .seg button.on { background: var(--brand-1); color: #fff; }
 .meta { font-size: var(--fs-sm); color: var(--text2); }
-.card { border: 1px solid var(--border); border-radius: 16px; padding: 20px; color: var(--text1); }
+.card { border: 1px solid var(--border); border-radius: 16px; padding: 20px; color: var(--text1); cursor: pointer; perspective: 900px; }
+.card:focus-visible { outline: 2px solid var(--brand-1); outline-offset: 2px; }
+.flip-inner { animation: flipIn .32s ease; transform-origin: center; }
+@keyframes flipIn { from { transform: rotateY(72deg); opacity: .25; } to { transform: rotateY(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .flip-inner { animation: none; } }
+.flip-hint { font-size: var(--fs-xs); color: var(--text2); margin: 4px 0 12px; }
 .tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; }
 .front { font-size: var(--fs-lg); line-height: 1.8; white-space: pre-wrap; }
 .back { line-height: 1.8; white-space: pre-wrap; border-top: 1px solid var(--border); padding-top: 12px; }

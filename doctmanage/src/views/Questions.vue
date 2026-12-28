@@ -27,7 +27,11 @@
         cta-text="去 AI 出题" secondary-cta-text="去任务中心"
         @cta="switchTab('generate')" @cta-secondary="$router.push('/zhiyu/tasks')" />
       <template v-else-if="idx < queue.length">
-        <p class="q-progress">第 {{ idx + 1 }} / {{ queue.length }} 题 · {{ qtypeLabel(cur.qtype) }}</p>
+        <div class="q-nav">
+          <button type="button" class="pill small" :disabled="idx === 0" @click="go(idx - 1)">← 上一题</button>
+          <p class="q-progress">第 {{ idx + 1 }} / {{ queue.length }} 题 · {{ qtypeLabel(cur.qtype) }}</p>
+          <button type="button" class="pill small" :disabled="idx + 1 >= queue.length" @click="go(idx + 1)">下一题 →</button>
+        </div>
         <p class="q-stem">{{ cur.stem }}</p>
         <img v-if="cur.stem_image" class="q-img" :src="cur.stem_image" alt="" />
         <div v-if="cur.qtype === 'single' || cur.qtype === 'multiple'" class="opts">
@@ -50,10 +54,30 @@
         <div v-if="result" class="result" :class="{ ok: result.correct, bad: result.correct === false }">
           <b>{{ result.correct ? '答对了' : '答错了' }}</b>
           <span>正确答案：{{ formatAnswer(cur.qtype, result.answer) }}</span>
-          <span v-if="result.explanation" class="result-exp">{{ result.explanation }}</span>
-          <button type="button" class="pill primary" @click="next">{{ idx + 1 < queue.length ? '下一题' : '练完了' }}</button>
+          <div v-if="result.explanation" class="result-exp-block">
+            <span class="result-exp-label">解析</span>
+            <span class="result-exp">{{ result.explanation }}</span>
+          </div>
+          <div class="row-acts">
+            <button v-if="cur.source_quote" type="button" class="pill" @click="quoteOpen = true">原文依据</button>
+            <button type="button" class="pill primary" @click="next">{{ idx + 1 < queue.length ? '下一题' : '练完了，看成绩' }}</button>
+          </div>
         </div>
-        <button v-else-if="cur.qtype !== 'essay'" type="button" class="pill primary submit" :disabled="submitting" @click="submit">{{ submitting ? '提交中…' : '提交' }}</button>
+        <div v-if="quoteOpen && cur.source_quote" class="quote-overlay" role="dialog" aria-modal="true" aria-label="原文依据" @click.self="quoteOpen = false">
+          <div class="quote-panel">
+            <div class="quote-head">
+              <b>原文依据</b>
+              <span class="row-acts">
+                <button type="button" class="pill small" aria-label="缩小原文" @click="quoteZoom = Math.max(14, quoteZoom - 2)">A-</button>
+                <button type="button" class="pill small" aria-label="放大原文" @click="quoteZoom = Math.min(28, quoteZoom + 2)">A+</button>
+                <button type="button" class="pill small" @click="quoteOpen = false">关掉，回到这道题</button>
+              </span>
+            </div>
+            <p class="quote-body" :style="{ fontSize: quoteZoom + 'px' }"><mark>{{ cur.source_quote }}</mark></p>
+            <p v-if="cur.knowledge_tag" class="hint">知识点：{{ cur.knowledge_tag }}</p>
+          </div>
+        </div>
+        <button v-if="!result && cur.qtype !== 'essay'" type="button" class="pill primary submit" :disabled="submitting" @click="submit">{{ submitting ? '提交中…' : '提交' }}</button>
       </template>
       <div v-else class="done">
         <p>这一轮练完了，答对 {{ rightCount }} / {{ queue.length }} 题。</p>
@@ -108,7 +132,10 @@
         <label v-for="(d, i) in drafts" :key="i" class="draft">
           <input type="checkbox" v-model="draftPicked" :value="i" />
           <span><b>{{ qtypeLabel(d.qtype) }}</b> {{ d.stem }}
-            <span class="draft-ans">答案：{{ formatAnswer(d.qtype, d.answer) }}</span></span>
+            <span v-for="o in d.options || []" :key="o.key" class="draft-opt"><b>{{ o.key }}</b> {{ o.text }}</span>
+            <span class="draft-ans">答案：{{ formatAnswer(d.qtype, d.answer) }}</span>
+            <span v-if="d.explanation" class="draft-exp">解析：{{ d.explanation }}</span>
+            <span v-if="d.source_quote" class="draft-exp">原文依据：{{ d.source_quote }}</span></span>
         </label>
         <p v-if="genError" class="err">{{ genError }}</p>
         <button type="button" class="pill primary submit" :disabled="savingDrafts || !draftPicked.length" @click="saveDrafts">
@@ -165,10 +192,20 @@ const page = ref(1)
 const hasMore = ref(false)
 const queue = ref([])
 const idx = ref(0)
-const picked = ref([])
-const text = ref('')
-const result = ref(null)
-const showAnswer = ref(false)
+// 每题作答单独存：横向翻上一题/下一题、看依据回来，都保留原样
+const answers = ref({})
+const blankAnswer = () => ({ picked: [], text: '', result: null, showAnswer: false })
+const curAns = computed(() => answers.value[idx.value] || blankAnswer())
+const picked = computed({ get: () => curAns.value.picked, set: v => { ensureAns().picked = v } })
+const text = computed({ get: () => curAns.value.text, set: v => { ensureAns().text = v } })
+const result = computed({ get: () => curAns.value.result, set: v => { ensureAns().result = v } })
+const showAnswer = computed({ get: () => curAns.value.showAnswer, set: v => { ensureAns().showAnswer = v } })
+function ensureAns() {
+  if (!answers.value[idx.value]) answers.value[idx.value] = blankAnswer()
+  return answers.value[idx.value]
+}
+const quoteOpen = ref(false)
+const quoteZoom = ref(17)
 const rightCount = ref(0)
 const sessions = ref([])
 const histDetail = ref(null)
@@ -197,7 +234,7 @@ async function loadPractice() {
   try {
     const r = await api.get('/questions/draw', { params: { count: 10 } })
     queue.value = r.data.data?.items || []
-    idx.value = 0; rightCount.value = 0; resetAnswer()
+    idx.value = 0; rightCount.value = 0; answers.value = {}; quoteOpen.value = false
   } catch (e) { loadError.value = errMsg(e, '抽题失败') }
   loading.value = false
 }
@@ -248,7 +285,7 @@ async function openSession(s) {
   loading.value = false
 }
 function loadMore() { if (loadingMore.value) return; loadingMore.value = true; loadList(true) }
-function resetAnswer() { picked.value = []; text.value = ''; result.value = null; showAnswer.value = false }
+function go(i) { if (i >= 0 && i < queue.value.length) { idx.value = i; quoteOpen.value = false } }
 function togglePick(k) {
   if (cur.value.qtype === 'single') picked.value = [k]
   else picked.value = picked.value.includes(k) ? picked.value.filter(x => x !== k) : [...picked.value, k]
@@ -269,9 +306,9 @@ function submit() {
   postAttempt(buildGiven(cur.value.qtype, { picked: cur.value.qtype === 'single' ? picked.value[0] : picked.value, text: text.value }))
 }
 const submitEssay = (ok) => postAttempt(buildGiven('essay', { selfRated: ok }))
-function next() { idx.value += 1; resetAnswer() }
+function next() { idx.value += 1; quoteOpen.value = false }
 function redoWrong(q) {
-  queue.value = [q]; idx.value = 0; rightCount.value = 0; resetAnswer()
+  queue.value = [q]; idx.value = 0; rightCount.value = 0; answers.value = {}; quoteOpen.value = false
   tab.value = 'practice'; loadError.value = ''; loading.value = false
 }
 async function wrongAction(q, action) {
@@ -315,7 +352,8 @@ async function saveDrafts() {
     try {
       await api.post('/questions', {
         stem: d.stem, qtype: d.qtype, options: d.options, answer: d.answer,
-        explanation: d.explanation, knowledge_tag: d.knowledge_tag,
+        explanation: d.explanation, source_quote: d.source_quote,
+        source_anchor: d.source_anchor, knowledge_tag: d.knowledge_tag,
         difficulty: d.difficulty, source_type: d.source_type, source_id: d.source_id,
       })
       saved += 1
@@ -344,7 +382,18 @@ onMounted(() => switchTab(tab.value))
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; margin-bottom: var(--sp-4); flex-wrap: wrap; }
 .seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .seg button.on { background: var(--brand-1); color: #fff; }
-.q-progress { color: var(--text2); font-size: var(--fs-sm); }
+.q-progress { color: var(--text2); font-size: var(--fs-sm); margin: 0; }
+.q-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.q-nav .pill:disabled { opacity: .4; }
+.result-exp-block { border-top: 1px dashed var(--border); padding-top: 8px; margin-top: 2px; display: flex; flex-direction: column; gap: 4px; }
+.result-exp-label { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .2em; color: var(--text2); }
+.quote-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 18px; box-sizing: border-box; }
+.quote-panel { background: var(--card-bg, #fff); color: var(--text1); border: 1px solid var(--border); border-radius: 16px; padding: 18px; max-width: 560px; width: 100%; max-height: 82dvh; overflow: auto; box-sizing: border-box; }
+.quote-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.quote-body { line-height: 1.9; white-space: pre-wrap; margin: 0; }
+.quote-body mark { background: rgba(255, 213, 79, .45); color: inherit; padding: 2px 4px; border-radius: 4px; }
+.draft-opt { display: block; color: var(--text1); font-size: var(--fs-sm); }
+.draft-exp { display: block; color: var(--text2); font-size: var(--fs-sm); }
 .q-stem { font-size: var(--fs-lg); line-height: 1.8; color: var(--text1); white-space: pre-wrap; }
 .q-img { max-width: 100%; border-radius: 10px; }
 .opts { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
