@@ -16,7 +16,8 @@ const msg = read('src/views/Messages.vue')
 t('群聊 @ 有选人面板，插入 @用户名（后端精确口径）', () => {
   assert(msg.includes('mentionOpen'), '无 mention 面板状态')
   assert(msg.includes('pickMention'), '无 pickMention')
-  assert(/'@'\s*\+\s*m\.username/.test(msg), '插入的不是 @用户名')
+  // 插入走共享 applyMentionPick（遗留组九抽 util，群聊/评论同口径）
+  assert(msg.includes('applyMentionPick(this.draft, m.username)'), '插入不走 @用户名口径')
   assert(msg.includes('mentionCandidates'), '候选不按输入过滤')
 })
 t('@ 面板不含自己、成员没拉到时明说', () => {

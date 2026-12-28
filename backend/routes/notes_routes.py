@@ -339,6 +339,58 @@ def note_comments(doc_id):
     return jsonify({'items': rows, 'total': total, 'offset': offset,
                     'limit': limit, 'has_more': offset + len(rows) < total})
 
+@bp.route('/api/notes/<int:doc_id>/comments/mention-candidates', methods=['GET'])
+@require_login
+def note_comment_mention_candidates(doc_id, user=None):
+    """评论 @ 选人候选（2026-12-28 遗留组九）：评论参与者 + 笔记作者。
+
+    此前 App/网页只能从已加载评论里凑参与者，作者没评论时 @ 不到
+    作者。口径：作者置顶（is_author=true，哪怕没评论过；作者被 @
+    走 comment 通知不叠 mention，见 note_comment），参与者按最近
+    评论倒序去重；排除自己/已注销/被封；上限 50。
+    游客 401；私密笔记非作者 403 不泄露参与者，作者本人回空
+    （私密笔记 @ 不生成提醒，给候选只会误导以为提醒到了）。
+    回 {items: [{id, username, nickname, avatar, is_author}]}，
+    前端选中插入 @username（后端精确命中口径）。"""
+    row, err = fetch_doc_visible(doc_id=doc_id)
+    if err:
+        return err
+    if row.get('visibility') != 'public':
+        return jsonify({'items': []})
+    author_id = row.get('user_id')
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT u.id, u.username, u.nickname, u.avatar, "
+                "MAX(c.id) AS last_cid FROM note_comments c "
+                "JOIN users u ON u.id = c.user_id "
+                "WHERE c.doc_id=%s AND u.cancelled_at IS NULL AND u.banned=0 "
+                "GROUP BY u.id, u.username, u.nickname, u.avatar "
+                "ORDER BY last_cid DESC LIMIT 50", (doc_id,))
+            participants = cur.fetchall()
+            author = None
+            if author_id:
+                cur.execute(
+                    "SELECT id, username, nickname, avatar FROM users "
+                    "WHERE id=%s AND cancelled_at IS NULL AND banned=0",
+                    (author_id,))
+                author = cur.fetchone()
+    finally:
+        conn.close()
+    items, seen = [], set()
+    if author and author['id'] != user['id']:
+        items.append({**author, 'is_author': True})
+        seen.add(author['id'])
+    for p in participants:
+        if p['id'] == user['id'] or p['id'] in seen:
+            continue
+        seen.add(p['id'])
+        items.append({'id': p['id'], 'username': p['username'],
+                      'nickname': p['nickname'], 'avatar': p['avatar'],
+                      'is_author': p['id'] == author_id})
+    return jsonify({'items': items[:50]})
+
 @bp.route('/api/notes/<int:doc_id>/comments/<int:comment_id>/like', methods=['POST'])
 @require_login
 def note_comment_like(doc_id, comment_id, user=None):

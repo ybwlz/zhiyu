@@ -112,7 +112,7 @@
         <div class="conv-menu-name">{{ convMenu.name }}</div>
         <button type="button" role="menuitem" :disabled="convMenu.busy" @click="toggleConvPref('pinned')">{{ convMenu.pinned ? '取消置顶' : '置顶会话' }}</button>
         <button type="button" role="menuitem" :disabled="convMenu.busy" @click="toggleConvPref('muted')">{{ convMenu.muted ? '取消免打扰' : '消息免打扰' }}</button>
-        <p class="conv-menu-note">免打扰后未读照常显示，只是不再弹通知。</p>
+        <p class="conv-menu-note">{{ convMenu.scope === 'group' ? '免打扰后普通消息不弹通知，@你仍会提醒；未读照常显示。' : '免打扰后未读照常显示，只是不再弹通知。' }}</p>
       </div>
     </div>
 
@@ -219,10 +219,10 @@
             <button class="tool-btn mention-btn" type="button" data-tip="@群员提醒他" aria-label="@群员" @click="openMentionPicker">@</button>
             <span v-if="uploading" class="tool-tip">上传中…</span>
           </div>
-          <div v-if="mentionOpen" class="mention-panel" role="listbox" aria-label="选择要提醒的群员">
+          <div v-if="mentionOpen" ref="mentionPanel" class="mention-panel" role="listbox" aria-label="选择要提醒的群员">
             <div v-if="!gMembers.length" class="mention-empty">群成员没加载出来，先重新打开这个群再 @</div>
             <div v-else-if="!mentionCandidates.length" class="mention-empty">没有匹配的群员</div>
-            <button v-for="m in mentionCandidates" :key="m.id" type="button" class="mention-row" role="option" @click="pickMention(m)">
+            <button v-for="(m, mi) in mentionCandidates" :key="m.id" type="button" class="mention-row" :class="{ active: mi === mentionIndex }" role="option" :aria-selected="mi === mentionIndex" @mouseenter="mentionIndex = mi" @click="pickMention(m)">
               <span class="mention-ava"><img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 64)" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
               <span class="mention-name">{{ m.nickname || m.username }}</span>
               <span class="mention-uname">@{{ m.username }}</span>
@@ -514,6 +514,9 @@ import { openExternal } from '@/utils/openExternal.js'
 import { attachmentInfo } from '@/utils/attachmentPreview.js'
 import { applyRecalled } from '@/utils/webRecall.js'
 import {
+  mentionQueryAtEnd, filterMentionCandidates, moveMentionIndex, applyMentionPick,
+} from '@/utils/mentionPicker.js'
+import {
   VOICE_MAX_SECONDS, VOICE_MAX_BYTES, fmtVoiceDuration, voiceBubbleWidth,
   pickRecorderMime, voiceFileName, recorderErrorText,
 } from '@/utils/webVoice.js'
@@ -540,6 +543,7 @@ export default {
       emojiOpen: false,
       mentionOpen: false, // 群聊 @选人面板
       mentionQuery: '',
+      mentionIndex: 0, // @ 面板键盘选中项（上下键移动，回车/Tab 确认）
       q: '',
       emojiList: ['😀', '😄', '😂', '🤣', '😊', '😍', '😘', '😜', '😎', '🤔', '😅', '😢', '😭', '😡', '😴', '🥰', '😇', '🤗', '👍', '👏', '🙏', '🎉', '❤️', '🔥'],
       timer: null,
@@ -630,10 +634,7 @@ export default {
     },
     // @选人候选：群成员排除自己，按已输入的 @后文字过滤昵称/用户名
     mentionCandidates() {
-      const q = this.mentionQuery.trim().toLowerCase()
-      return this.gMembers.filter(m => m.id !== this.meId && (!q
-        || (m.nickname || '').toLowerCase().includes(q)
-        || (m.username || '').toLowerCase().includes(q))).slice(0, 8)
+      return filterMentionCandidates(this.gMembers, this.mentionQuery, this.meId)
     },
     // 最后一条自己发的消息下标（已读回执只标在这一条上，避免满屏）
     lastOwnIdx() {
@@ -740,8 +741,29 @@ export default {
     },
     // 中文输入法选词的回车不发送（isComposing / 229）；Shift+Enter 换行照旧
     onEnterKey(e) {
-      if (e.key !== 'Enter' || e.shiftKey) return
       if (e.isComposing || e.keyCode === 229) return
+      // @ 面板开着：上下选、回车/Tab 确认选中、Esc 关闭；
+      // 这时回车是选人不是发送，别把没打完的 @ 发出去
+      if (this.mentionOpen && this.activeGroup) {
+        if (e.key === 'Escape') { e.preventDefault(); this.mentionOpen = false; return }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault()
+          this.mentionIndex = moveMentionIndex(
+            this.mentionIndex, e.key === 'ArrowDown' ? 1 : -1,
+            this.mentionCandidates.length)
+          this.$nextTick(() => {
+            const el = this.$refs.mentionPanel?.querySelector('.mention-row.active')
+            if (el) el.scrollIntoView({ block: 'nearest' })
+          })
+          return
+        }
+        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+          const m = this.mentionCandidates[this.mentionIndex]
+          if (m) { e.preventDefault(); this.pickMention(m); return }
+          if (e.key === 'Tab') { this.mentionOpen = false; return }
+        }
+      }
+      if (e.key !== 'Enter' || e.shiftKey) return
       e.preventDefault()
       this.send()
     },
@@ -750,13 +772,13 @@ export default {
       // 群聊输入 @ 后弹出选人面板（后端按 @用户名精确提醒，
       // 手打昵称打错/重名会静默不提醒，所以给选的、不靠记）
       if (!this.activeGroup) { this.mentionOpen = false; return }
-      const m = /(?:^|\s)@([^\s@]*)$/.exec(this.draft)
-      if (m) { this.mentionQuery = m[1]; this.mentionOpen = true }
+      const q = mentionQueryAtEnd(this.draft)
+      if (q !== null) { this.mentionQuery = q; this.mentionOpen = true; this.mentionIndex = 0 }
       else this.mentionOpen = false
     },
     // 点选人：把末尾 @已输入 换成 @用户名 + 空格（后端精确命中口径）
     pickMention(m) {
-      this.draft = this.draft.replace(/@[^\s@]*$/, '@' + m.username + ' ')
+      this.draft = applyMentionPick(this.draft, m.username)
       this.mentionOpen = false
       this.$nextTick(() => { const ta = this.$refs.chatInput; if (ta) ta.focus(); this.autoGrow() })
     },
@@ -2423,14 +2445,15 @@ export default {
   color: var(--text1); cursor: pointer; text-align: left; font-family: inherit;
 }
 .mention-row:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.mention-row.active { background: color-mix(in srgb, var(--brand-1) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .mention-ava {
   width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; overflow: hidden;
   background: color-mix(in srgb, var(--brand-1) 55%, transparent); color: #fff;
   display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px;
 }
 .mention-ava img { width: 100%; height: 100%; object-fit: cover; }
-.mention-name { font-size: var(--fs-md); font-weight: 600; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.mention-uname { font-size: var(--fs-sm); color: var(--text2); flex-shrink: 0; }
+.mention-name { font-size: var(--fs-md); font-weight: 600; flex: 0 0 auto; max-width: 45%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mention-uname { font-size: var(--fs-sm); color: var(--text2); flex: 1 1 auto; min-width: 0; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .emoji-panel {
   position: absolute; left: 14px; right: 14px; bottom: calc(100% + 6px); z-index: 5;
   background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px;

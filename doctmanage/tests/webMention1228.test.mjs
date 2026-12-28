@@ -24,7 +24,7 @@ assert.ok(notif.includes("types: 'comment,reply,mention'"), '评论回复分类�
 assert.ok(notif.includes('notiTarget'), '通知中心应共用 notiTarget 跳转')
 
 const reader = read('src/views/NoteReader.vue')
-assert.ok(reader.includes('@昵称'), '评论框应明说 @ 格式')
+assert.ok(reader.includes('输入 @ 可以选人提醒'), '评论框应明说 @ 选人（遗留组九起有选人面板，不再只靠手打昵称）')
 assert.ok(reader.includes('data-comment-id'), '评论行应带 data-comment-id 供定位')
 
 const msg = read('src/views/Messages.vue')

@@ -1440,8 +1440,9 @@ def conversation_pref(user=None):
     """会话置顶/免打扰（按用户维度）：{scope: direct|group, target_id,
     pinned?, muted?}，pinned/muted 至少传一个，只改传了的。
     单聊 target 支持 public_id 或数字 id；群聊必须是群成员。
-    静音口径：未读照常计数，只不生成私信通知（群聊本就不发通知，
-    静音只降徽标噪）；取消即恢复。"""
+    静音口径：未读照常计数；单聊静音不生成私信通知；群聊普通消息
+    本就不生成通知，静音只降徽标噪，但群里 @ 你仍生成 mention
+    提醒（点名不压，通知偏好「评论与回复」关掉则不发）；取消即恢复。"""
     data = request.get_json(silent=True) or {}
     scope = str(data.get('scope') or '')
     if scope not in ('direct', 'group'):

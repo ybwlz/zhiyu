@@ -30,6 +30,9 @@ import toast from '@/utils/toast.js'
 import { canPaperNote, canPipeline, aiTaskTitle, registerAiTask } from '@/utils/webPipeline.js'
 import { attachmentInfo, fmtFileSize } from '@/utils/attachmentPreview.js'
 import { exportFilename } from '@/utils/webExportSeries.js'
+import {
+  mentionQueryAtEnd, filterMentionCandidates, moveMentionIndex, applyMentionPick,
+} from '@/utils/mentionPicker.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -709,6 +712,8 @@ const outlineWatch = watch(rendered, () => {
 watch(() => route.params.key, () => {
   doc.value = null
   comments.value = []
+  cmtMentionOpen.value = false
+  cmtMentionPeople.value = null
   commentTotal.value = 0
   commentStart.value = 0
   commentHasMore.value = false
@@ -1105,6 +1110,65 @@ const download = async () => {
 }
 const replyTarget = ref(null)
 const inputRef = ref(null)
+// 评论 @选人（遗留组九）：候选走后端接口（参与者+作者，作者没评论
+// 也在），首次打开面板时懒拉、按篇缓存；键盘上下选/回车 Tab 确认/Esc 关。
+const cmtMentionOpen = ref(false)
+const cmtMentionQuery = ref('')
+const cmtMentionIndex = ref(0)
+const cmtMentionPeople = ref(null) // null=还没拉
+const cmtMentionLoading = ref(false)
+const cmtMentionError = ref(false)
+const cmtMentionPanel = ref(null)
+const cmtMentionCandidates = computed(() =>
+  filterMentionCandidates(cmtMentionPeople.value || [], cmtMentionQuery.value, auth.user?.id))
+const loadCmtMentionPeople = async () => {
+  if (!docId.value || cmtMentionLoading.value) return
+  cmtMentionLoading.value = true
+  cmtMentionError.value = false
+  try {
+    const r = await api.get(`/notes/${docId.value}/comments/mention-candidates`)
+    cmtMentionPeople.value = r.data?.items || []
+  } catch (e) { cmtMentionError.value = true }
+  cmtMentionLoading.value = false
+}
+const onCommentInput = () => {
+  autoGrowComment()
+  if (!auth.isLogin) { cmtMentionOpen.value = false; return }
+  const q = mentionQueryAtEnd(commentText.value)
+  if (q !== null) {
+    cmtMentionQuery.value = q
+    cmtMentionIndex.value = 0
+    cmtMentionOpen.value = true
+    if (cmtMentionPeople.value === null) loadCmtMentionPeople()
+  } else cmtMentionOpen.value = false
+}
+const pickCmtMention = (person) => {
+  commentText.value = applyMentionPick(commentText.value, person.username)
+  cmtMentionOpen.value = false
+  nextTick(() => { inputRef.value?.focus(); autoGrowComment() })
+}
+const onCommentKeydown = (e) => {
+  if (e.isComposing || e.keyCode === 229) return
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault(); cmtMentionOpen.value = false; sendComment(); return
+  }
+  if (!cmtMentionOpen.value) return
+  if (e.key === 'Escape') { e.preventDefault(); cmtMentionOpen.value = false; return }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    cmtMentionIndex.value = moveMentionIndex(
+      cmtMentionIndex.value, e.key === 'ArrowDown' ? 1 : -1,
+      cmtMentionCandidates.value.length)
+    nextTick(() => cmtMentionPanel.value
+      ?.querySelector('.cmt-mention-row.active')?.scrollIntoView({ block: 'nearest' }))
+    return
+  }
+  if (e.key === 'Enter' || e.key === 'Tab') {
+    const person = cmtMentionCandidates.value[cmtMentionIndex.value]
+    if (person) { e.preventDefault(); pickCmtMention(person) }
+    else if (e.key === 'Tab') cmtMentionOpen.value = false
+  }
+}
 // 评论框自适应高度（textarea，最高 120px 后内部滚动）
 const autoGrowComment = () => {
   const el = inputRef.value
@@ -1172,6 +1236,8 @@ const sendComment = async () => {
     commentText.value = ''
     commentAnchor.value = ''
     replyTarget.value = null
+    cmtMentionOpen.value = false
+    cmtMentionPeople.value = null
     clearCommentDraft()
     nextTick(autoGrowComment)
     doc.value.comments_count = (doc.value.comments_count || 0) + 1
@@ -2051,10 +2117,23 @@ const sendFriendReq = async () => {
                 </div>
               </Transition>
             </div>
-            <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="commentPlaceholder" @input="autoGrowComment" @keydown.enter.ctrl.exact.prevent="sendComment" @keydown.enter.meta.exact.prevent="sendComment"></textarea>
+            <div class="cmt-input-wrap">
+              <div v-if="cmtMentionOpen" ref="cmtMentionPanel" class="cmt-mention-panel" role="listbox" aria-label="选择要提醒的人">
+                <div v-if="cmtMentionLoading" class="cmt-mention-empty">正在加载可以 @ 的人…</div>
+                <div v-else-if="cmtMentionError" class="cmt-mention-empty">候选没加载出来 <button type="button" class="cmt-mention-retry" @click="loadCmtMentionPeople">重试</button></div>
+                <div v-else-if="!cmtMentionCandidates.length" class="cmt-mention-empty">没有匹配的人（可以 @ 评论参与者和作者）</div>
+                <button v-for="(person, pi) in cmtMentionCandidates" :key="person.id" type="button" class="cmt-mention-row" :class="{ active: pi === cmtMentionIndex }" role="option" :aria-selected="pi === cmtMentionIndex" @mouseenter="cmtMentionIndex = pi" @click="pickCmtMention(person)">
+                  <span class="cmt-mention-ava"><img v-if="person.avatar" loading="lazy" decoding="async" :src="person.avatar" alt="" /><span v-else>{{ (person.nickname || person.username || '?').slice(0, 1) }}</span></span>
+                  <span class="cmt-mention-name">{{ person.nickname || person.username }}</span>
+                  <span v-if="person.is_author" class="cmt-mention-author">作者</span>
+                  <span class="cmt-mention-uname">@{{ person.username }}</span>
+                </button>
+              </div>
+              <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="commentPlaceholder" @input="onCommentInput" @keydown="onCommentKeydown"></textarea>
+            </div>
             <button class="comment-send" :disabled="busy" @click="sendComment">发表</button>
           </div>
-          <div class="comment-at-hint">输入 @昵称 或 @用户名 可以提醒对方来看（昵称重名、带空格或标点时请用用户名）</div>
+          <div class="comment-at-hint">输入 @ 可以选人提醒对方来看（评论参与者和作者都在，上下键选、回车确认）</div>
           <div v-if="commentsError" class="ann-load-err">评论没加载出来 <button type="button" @click="loadComments">重试</button></div>
           <div v-else-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
           <div v-for="c in visibleComments" :key="c.id" :data-comment-id="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id }">
@@ -2817,6 +2896,32 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 }
 .emoji-item:hover { transform: scale(1.25); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .comment-input-row { display: flex; gap: 10px; margin-bottom: 6px; align-items: flex-end; }
+.cmt-input-wrap { position: relative; flex: 1; display: flex; min-width: 0; }
+.cmt-input-wrap .comment-input { width: 100%; box-sizing: border-box; }
+.cmt-mention-panel {
+  position: absolute; left: -50px; right: 0; bottom: calc(100% + 6px); z-index: 50;
+  background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px;
+  padding: 6px; box-shadow: var(--shadow-1); max-height: 288px; overflow-y: auto;
+  box-sizing: border-box;
+}
+.cmt-mention-empty { padding: 12px; font-size: var(--fs-sm); color: var(--text2); }
+.cmt-mention-retry { border: none; background: none; color: var(--brand-1); cursor: pointer; font: inherit; padding: 0 4px; }
+.cmt-mention-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+  padding: 8px 10px; border: none; border-radius: 10px; background: transparent;
+  color: var(--text1); cursor: pointer; text-align: left; font-family: inherit;
+}
+.cmt-mention-row:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.cmt-mention-row.active { background: color-mix(in srgb, var(--brand-1) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.cmt-mention-ava {
+  width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; overflow: hidden;
+  background: color-mix(in srgb, var(--brand-1) 55%, transparent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px;
+}
+.cmt-mention-ava img { width: 100%; height: 100%; object-fit: cover; }
+.cmt-mention-name { font-size: var(--fs-md); font-weight: 600; flex: 0 0 auto; max-width: 45%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cmt-mention-author { font-size: var(--fs-sm); color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent); border-radius: 999px; padding: 0 7px; flex-shrink: 0; }
+.cmt-mention-uname { font-size: var(--fs-sm); color: var(--text2); flex: 1 1 auto; min-width: 0; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .comment-at-hint { font-size: 12px; color: var(--text2); margin-bottom: 14px; }
 .comment-input {
   flex: 1; padding: 10px var(--sp-4); border-radius: var(--r-lg); min-height: 40px; max-height: 120px;
