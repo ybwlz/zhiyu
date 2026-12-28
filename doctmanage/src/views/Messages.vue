@@ -230,7 +230,7 @@
             <button type="button" class="voice-rec-cancel" aria-label="关闭录音提示" @click="voiceErr = ''">✕</button>
           </div>
           <div class="chat-input-row">
-            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="发送到群聊" placeholder="发送到群聊…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
+            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="发送到群聊" placeholder="发送到群聊…（@昵称 可以提醒群员）" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
             <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
           </div>
         </div>
@@ -650,8 +650,10 @@ export default {
   },
   mounted() {
     const withKey = this.$route.query.with
+    const groupKey = this.$route.query.group
     this.loadAll()
     if (withKey) this.openConv(withKey)
+    else if (groupKey && Number(groupKey)) this.openGroup(Number(groupKey))
     // 轻量轮询：有新消息时自动刷新（6s）；正在发送/上传时跳过，
     // 否则轮询的 loadMsgs 会把乐观更新的临时消息冲掉（发出去又闪没，等重载才回来）
     // P2-28：每次轮询顺带发一次在线心跳（30 秒无心跳即离线）

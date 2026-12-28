@@ -16,6 +16,9 @@ export function notiText(n) {
     case 'favorite': return `${who} 收藏了你的笔记${title ? `「${title}」` : ''}`
     case 'comment': return `${who} 评论了你的笔记${title ? `「${title}」` : ''}`
     case 'reply': return `${who} 回复了你的评论${title ? `（在「${title}」下）` : ''}`
+    case 'mention': return e.kind === 'group'
+      ? `${who} 在群聊里 @了你`
+      : `${who} 在评论里 @了你${title ? `（在「${title}」下）` : ''}`
     case 'friend_request': return `${who} 请求添加你为好友`
     case 'friend_accepted': return `${who} 通过了你的好友申请`
     case 'follow': return `${who} 关注了你`
@@ -48,7 +51,7 @@ export function notiDetail(n) {
 }
 
 export const notiIcon = (t) => ({
-  like: 'like', favorite: 'star', comment: 'chat', reply: 'chat',
+  like: 'like', favorite: 'star', comment: 'chat', reply: 'chat', mention: 'chat',
   friend_request: 'smile', friend_accepted: 'smile', follow: 'users', message: 'mail', series_update: 'book',
   doc_update: 'refresh', doc_cited: 'link', digest: 'bot',
   admin_notice: 'megaphone', admin_coins: 'coin', redeem: 'ticket',

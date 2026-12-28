@@ -968,12 +968,14 @@ const load = async () => {
   restoreCommentDraft()
   // 回到上次读到的位置（本地进度，见 restoreProgress）
   setTimeout(restoreProgress, 350)
-  // 通知跳转：?focus=comment 时定位到评论区
+  // 通知跳转：?focus=comment 时定位到评论区，带 comment=id 时定位到那条评论
   if (route.query.focus === 'comment') {
     await nextTick()
     setTimeout(() => {
-      const el = document.querySelector('.comment-box')
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const cid = route.query.comment
+      const el = (cid && document.querySelector(`[data-comment-id="${cid}"]`))
+        || document.querySelector('.comment-box')
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }, 350)
   }
 }
@@ -2040,9 +2042,10 @@ const sendFriendReq = async () => {
             <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="commentPlaceholder" @input="autoGrowComment" @keydown.enter.ctrl.exact.prevent="sendComment" @keydown.enter.meta.exact.prevent="sendComment"></textarea>
             <button class="comment-send" :disabled="busy" @click="sendComment">发表</button>
           </div>
+          <div class="comment-at-hint">输入 @昵称 或 @用户名 可以提醒对方来看（昵称重名时请用用户名）</div>
           <div v-if="commentsError" class="ann-load-err">评论没加载出来 <button type="button" @click="loadComments">重试</button></div>
           <div v-else-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
-          <div v-for="c in visibleComments" :key="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id }">
+          <div v-for="c in visibleComments" :key="c.id" :data-comment-id="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id }">
             <span class="c-avatar">
               <img v-if="c.avatar" loading="lazy" decoding="async" :src="c.avatar" alt="avatar" />
               <span v-else>{{ (c.nickname || c.username || '?').slice(0, 1) }}</span>
@@ -2801,7 +2804,8 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
   transition: transform .12s;
 }
 .emoji-item:hover { transform: scale(1.25); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
-.comment-input-row { display: flex; gap: 10px; margin-bottom: 18px; align-items: flex-end; }
+.comment-input-row { display: flex; gap: 10px; margin-bottom: 6px; align-items: flex-end; }
+.comment-at-hint { font-size: 12px; color: var(--text2); margin-bottom: 14px; }
 .comment-input {
   flex: 1; padding: 10px var(--sp-4); border-radius: var(--r-lg); min-height: 40px; max-height: 120px;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1);

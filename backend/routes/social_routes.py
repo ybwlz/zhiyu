@@ -12,8 +12,7 @@ from notification_prefs import CATEGORIES, get_prefs, save_prefs, disabled_types
 bp = Blueprint('social', __name__)
 
 # 通知类型白名单（列表 types 筛选与已读 types 范围共用同一口径）。
-# mention：后端目前从不生成（无 @ 提醒生成侧），进白名单只为让
-# types=mention 回空而不是回全部；真做 @ 提醒时生成侧补上即可。
+# mention：评论/群聊 @人时生成（mentions.py），归「评论与回复」偏好类。
 KNOWN_NOTI_TYPES = {'like', 'favorite', 'comment', 'reply', 'mention', 'message',
                     'friend_request', 'friend_accepted', 'follow', 'series_update',
                     'doc_update', 'doc_cited', 'digest', 'admin_notice',
@@ -59,8 +58,8 @@ def notifications_list(user=None):
                 hide_sql = ' AND n.type NOT IN (' + ','.join(['%s'] * len(hidden)) + ')'
                 hide_args = list(hidden)
             # 分类筛选（通知中心）：types=like,favorite，只认已知类型。
-            # mention 进白名单但后端目前从不生成（没有 @ 提醒生成侧），
-            # App「提到我」类传它回空列表+unread 0，不回全部。
+            # mention 由评论/群聊 @人生成（mentions.py），
+            # App「提到我」类传 types=mention 只回这类。
             # 带 types 时 unread 只数该 types（App 互动 tab 不再客户端扣账）；
             # 不带 types 旧口径不变。types 传了但全不认识：回空，不回全部。
             raw_types = request.args.get('types')

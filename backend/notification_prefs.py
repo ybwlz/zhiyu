@@ -3,7 +3,7 @@
 
 口径（与 App 通知分类对齐，App 设置目前只有新版本提醒+系统权限，
 分类偏好以此为准绳，App 后续接同一接口）：
-- like 点赞 / favorite 收藏 / comment 评论与回复 / message 私信 /
+- like 点赞 / favorite 收藏 / comment 评论、回复与 @提醒 / message 私信 /
   friend_request 好友请求与通过 / updates 更新动态（合集新章、订阅更新、引用）/
   digest 每日摘要。
 - 系统通知（admin_notice 站长通知、admin_coins 发币、redeem 兑换成功）
@@ -17,7 +17,7 @@ import json
 CATEGORIES = {
     'like': ('like',),
     'favorite': ('favorite',),
-    'comment': ('comment', 'reply'),
+    'comment': ('comment', 'reply', 'mention'),
     'message': ('message',),
     'friend_request': ('friend_request', 'friend_accepted'),
     'follow': ('follow',),

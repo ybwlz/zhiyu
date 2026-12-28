@@ -60,14 +60,14 @@ import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/design/AppIcon.vue'
-import { notiText, notiDetail, notiIcon, notiTime } from '@/utils/notiText.js'
+import { notiText, notiDetail, notiIcon, notiTime, parseExtra } from '@/utils/notiText.js'
 import { humanError } from '@/utils/humanError.js'
 
 const router = useRouter()
 const CATS = [
   { key: 'all', label: '全部', types: '' },
   { key: 'like', label: '点赞收藏', types: 'like,favorite' },
-  { key: 'comment', label: '评论回复', types: 'comment,reply' },
+  { key: 'comment', label: '评论回复', types: 'comment,reply,mention' },
   { key: 'friend', label: '关注好友', types: 'friend_request,friend_accepted,follow' },
   { key: 'message', label: '私信', types: 'message' },
   { key: 'updates', label: '更新动态', types: 'series_update,doc_update,doc_cited,digest' },
@@ -225,7 +225,17 @@ async function onItem(n) {
     router.push(who ? '/zhiyu/messages?with=' + who : '/zhiyu/messages')
     return
   }
-  if (n.doc_id) router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + n.type)
+  const e = parseExtra(n)
+  if (n.type === 'mention' && e.kind === 'group' && e.group_id) {
+    router.push('/zhiyu/messages?group=' + e.group_id)
+    return
+  }
+  if (n.doc_id) {
+    // 评论/回复/@提醒都定位到评论区，带 comment_id 时再定位到那一条
+    const focus = ['comment', 'reply', 'mention'].includes(n.type) ? 'comment' : n.type
+    router.push('/zhiyu/notes/' + (n.public_id || n.doc_id) + '?focus=' + focus
+      + (e.comment_id ? '&comment=' + e.comment_id : ''))
+  }
   else if (n.type === 'friend_request') router.push('/zhiyu/friends?tab=friends')
   else if (n.actor_public_id || n.actor_id) router.push('/zhiyu/user/' + (n.actor_public_id || n.actor_id))
 }

@@ -19,6 +19,7 @@ from quota import (check_quota, find_file_by_sha256, quota_exceeded_response,
 from auth import require_login
 from signed_uploads import rewrite_content, sign_url, strip_signatures
 from utils import notify
+from mentions import notify_mentions
 
 bp = Blueprint('messages', __name__)
 
@@ -1150,6 +1151,18 @@ def group_message_send(gid, user=None):
                     {'error': '这条语音不是你录的，不能转发'}), 403
             cur.execute("INSERT INTO group_messages (group_id, sender_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
                         (gid, user['id'], content, kind, json.dumps(att, ensure_ascii=False) if att else None))
+            msg_id = cur.lastrowid
+            member_ids = None
+            if kind == 'text' and '@' in content:
+                cur.execute("SELECT user_id FROM chat_group_members WHERE group_id=%s", (gid,))
+                member_ids = {r['user_id'] for r in cur.fetchall()}
+        # 群聊 @提醒：只通知群成员（群外人不发，防群内容外泄）；
+        # 私信不做 @提醒（私密会话 @ 第三人不外泄）。
+        if member_ids:
+            notify_mentions(conn, user['id'], content,
+                            extra={'kind': 'group', 'group_id': gid,
+                                   'message_id': msg_id},
+                            allowed_ids=member_ids)
         conn.commit()
     finally:
         conn.close()

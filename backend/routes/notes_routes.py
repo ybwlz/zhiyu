@@ -15,6 +15,7 @@ from db import get_conn
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
 from utils import bump_doc_count, grant_points, daily_points, notify
+from mentions import notify_mentions
 
 bp = Blueprint('notes', __name__)
 
@@ -403,6 +404,12 @@ def note_comment(doc_id, user=None):
         # 被回复者收到回复通知（非自己、非笔记作者）
         if parent_uid and parent_uid != user['id'] and parent_uid != row.get('user_id'):
             notify(conn, parent_uid, user['id'], 'reply', doc_id)
+        # @提醒：只在公开笔记发（私密笔记通知会带出标题给看不见的人）；
+        # 作者/被回复者已有 comment/reply 通知，不叠 mention。
+        if row.get('visibility') == 'public':
+            notify_mentions(conn, user['id'], content, doc_id=doc_id,
+                            extra={'kind': 'comment', 'comment_id': cid},
+                            exclude_ids={row.get('user_id'), parent_uid})
         conn.commit()
         return jsonify({'success': True, 'id': cid})
     finally:
