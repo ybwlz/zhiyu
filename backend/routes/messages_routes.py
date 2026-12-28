@@ -1298,15 +1298,24 @@ def group_messages_clear(gid, user=None):
 @require_login
 def message_typing(user=None):
     """typing 心跳：{scope: 'direct'|'group', peer_id|group_id}，5 秒过期"""
-    data = request.get_json(silent=True) or {}
-    scope = str(data.get('scope') or '')
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': '参数错误'}), 400
+    scope = data.get('scope') if isinstance(data.get('scope'), str) else ''
     _mark_presence(user['id'])
     if scope == 'direct':
-        # peer_id 支持 public_id 或数字 id（前端 openConv 传的是 public_id）
-        peer_key = str(data.get('peer_id') or '').strip()
+        # peer_id 支持 public_id 或数字 id（前端 openConv 传的是 public_id）；
+        # 非字符串/布尔/超长数字串一律参数错误，不 500（int() 对
+        # 4300 位以上数字串直接抛 ValueError）
+        raw_peer = data.get('peer_id')
+        if isinstance(raw_peer, bool) or not isinstance(raw_peer, (str, int)):
+            return jsonify({'error': '参数错误'}), 400
+        peer_key = str(raw_peer).strip()
         peer_id = 0
-        if peer_key.isdigit():
+        if peer_key.isdigit() and len(peer_key) <= 18:
             peer_id = int(peer_key)
+        elif peer_key.isdigit():
+            return jsonify({'error': '参数错误'}), 400
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -1325,7 +1334,16 @@ def message_typing(user=None):
             return jsonify({'error': '参数错误'}), 400
         _set_typing(_typing_key_direct(user['id'], peer_id), user['id'])
     elif scope == 'group':
-        gid = int(data.get('group_id') or 0)
+        raw_gid = data.get('group_id')
+        if isinstance(raw_gid, bool):
+            return jsonify({'error': '参数错误'}), 400
+        if isinstance(raw_gid, int):
+            gid = raw_gid
+        elif isinstance(raw_gid, str) and raw_gid.strip().isdigit() \
+                and len(raw_gid.strip()) <= 18:
+            gid = int(raw_gid.strip())
+        else:
+            return jsonify({'error': '参数错误'}), 400
         if not gid:
             return jsonify({'error': '参数错误'}), 400
         conn = get_conn()

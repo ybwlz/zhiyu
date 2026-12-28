@@ -3,6 +3,7 @@
 from flask import Blueprint, request, jsonify
 import hmac
 import os
+import re
 import secrets
 from datetime import datetime, timedelta
 
@@ -106,7 +107,15 @@ def user_by_key(key: str):
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT id FROM users WHERE public_id=%s OR username=%s OR id=%s LIMIT 1", (key, key, key))
+                # id 只认纯数字 key：'123abc' 会被 MySQL 隐式转成 123
+                # 误配到 id=123 的用户；public_id 优先于同名 username，
+                # 免得撞名时 LIMIT 1 无序乱取。
+                uid_key = int(key) if key.isdigit() and len(key) <= 18 else -1
+                cur.execute(
+                    "SELECT id FROM users WHERE public_id=%s OR username=%s"
+                    " OR id=%s ORDER BY (public_id=%s) DESC,"
+                    " (username=%s) DESC LIMIT 1",
+                    (key, key, uid_key, key, key))
                 r = cur.fetchone()
         finally:
             conn.close()
@@ -677,11 +686,16 @@ def user_cover_history(user=None):
 @require_login
 def apply_cover(user=None):
     # 应用历史背景或系统预设背景
-    data = request.get_json(silent=True) or {}
-    cover = (data.get('cover') or '').strip()[:255]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get('cover'), str):
+        return jsonify({'error': 'bad_request'}), 400
+    cover = data['cover'].strip()[:255]
     if not cover:
         return jsonify({'error': 'bad_request'}), 400
-    allowed = cover.startswith('/uploads/presets/')
+    # 预设只认单层图片文件名：startswith 放行 '../' 穿越与 ?query，
+    # 存进 cover 后浏览器归一化就能指到 presets 之外的路径。
+    allowed = bool(re.fullmatch(
+        r'/uploads/presets/[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|gif|webp)', cover))
     if not allowed:
         conn = get_conn()
         try:
@@ -824,7 +838,7 @@ def user_points(user=None):
             cur.execute("SELECT points FROM users WHERE id=%s", (user['id'],))
             total = cur.fetchone()['points']
             cur.execute("""SELECT delta, reason, CAST(created_at AS CHAR) AS created_at
-                FROM point_logs WHERE user_id=%s ORDER BY created_at DESC LIMIT 50""", (user['id'],))
+                FROM point_logs WHERE user_id=%s ORDER BY created_at DESC, id DESC LIMIT 50""", (user['id'],))
             logs = cur.fetchall()
     finally:
         conn.close()
@@ -834,15 +848,27 @@ def user_points(user=None):
 @bp.route('/api/user/heatmap', methods=['GET'])
 @require_login
 def user_heatmap(user=None):
-    # 他人主页也展示热力图（产品需求）；登录即可查看任意用户阅读热力图
-    uid = request.args.get('uid', type=int) or user['id']
+    # 他人主页也展示热力图（产品需求）；但主页不公开时不许绕过
+    # 看 TA 的阅读活动（口径同 user_notes / can_view_profile）。
+    raw_uid = request.args.get('uid')
+    if raw_uid is None or raw_uid == '':
+        uid = user['id']
+    elif raw_uid.isdigit() and len(raw_uid) <= 18 and int(raw_uid) > 0:
+        uid = int(raw_uid)
+    else:
+        # 非法 uid 明说 400，不悄悄当成本人（会把自己的数据
+        # 冒充成 TA 的展示在他人主页上）
+        return jsonify({'error': 'bad_request'}), 400
     days = 90
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            if not can_view_profile(cur, user['id'], uid):
+                return jsonify({'days': days, 'data': []})
+            # 90 天含今天：起点是 89 天前，INTERVAL 90 会多带一天（91 天）
             cur.execute("""SELECT DATE(created_at) AS d, SUM(seconds) AS secs, COUNT(*) AS cnt
                 FROM read_logs WHERE user_id=%s AND created_at >= CURDATE() - INTERVAL %s DAY
-                GROUP BY DATE(created_at)""", (uid, days))
+                GROUP BY DATE(created_at)""", (uid, days - 1))
             rows = cur.fetchall()
     finally:
         conn.close()
