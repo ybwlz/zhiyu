@@ -585,6 +585,61 @@ def get_doc(doc_id: int):
         print('[ERROR]', e)
         return jsonify({'error': 'server_error'}), 500
 
+_ATT_EXTRACTABLE = {'pdf', 'docx', 'pptx', 'xlsx'}
+_ATT_IMAGE = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
+
+
+def _attachment_content(ext, att_path, attachment_rel, user_id=None):
+    """附件上传的正文生成（2026-12-29 yao 真机：此前非 md/图片一律
+    只写「这是一篇 PDF 笔记。附件已保存…」占位，正文无内容）。
+
+    可抽取格式走 import_routes 同一条抽取链（扫描件 PDF 自动 OCR、
+    Office 标题层级/段落、内嵌图片进正文），附件保留可下载，
+    format 转 'md' 让阅读器直接读正文；图片附件正文直接嵌图；
+    抽不出/抽不了的格式保留占位并明说原因，不假装有正文。
+    返回 (content, format, extracted_md, meta)。"""
+    ext = (ext or '').lower()
+    label = ext.upper() if ext else '附件'
+    placeholder = '这是一篇 %s 笔记。\n\n> 附件已保存，可在预览中打开或下载。' % label
+    if ext in _ATT_IMAGE:
+        content = '![附件图片](/uploads/%s)' % attachment_rel
+        return content, 'md', content, {'method': 'image', 'stage': 'done'}
+    if ext == 'csv':
+        try:
+            with open(att_path, 'r', encoding='utf-8', errors='ignore') as f:
+                text = f.read().strip()
+        except Exception:
+            text = ''
+        if text:
+            md = '```csv\n%s\n```' % text[:200_000]
+            return md, 'md', md, {'method': 'text', 'stage': 'done'}
+        return placeholder, ext, '', {'method': 'none', 'stage': 'extract_failed'}
+    if ext not in _ATT_EXTRACTABLE:
+        reason = ('旧版 Office 格式没法自动读正文，转成 docx/pptx/xlsx 再传就能读'
+                  if ext in ('doc', 'ppt', 'xls')
+                  else '这类文件没法自动抽正文')
+        content = placeholder + '\n>\n> %s，附件可下载查看。' % reason
+        return content, ext or 'file', '', {'method': 'none', 'stage': 'unsupported'}
+    from routes import import_routes as ir
+    meta = {}
+    md, err = ir._extract(att_path, ext, meta=meta)
+    if err or not md:
+        content = placeholder + '\n>\n> 正文没能自动读出来：%s' % (err or '没读到文字内容')
+        return content, ext, '', meta
+    if meta.get('method') != 'ocr':
+        img_urls, img_skipped = ir.extract_embedded_images(
+            att_path, ext, user_id=user_id)
+        if img_urls or img_skipped:
+            md = ir.append_image_gallery(md, img_urls, img_skipped)
+            meta['images'] = len(img_urls)
+            meta['images_skipped'] = img_skipped
+    if len(md) > ir.MAX_MD_CHARS:
+        md = md[:ir.MAX_MD_CHARS].rstrip() + '\n\n> （内容过长，已截断前 20 万字）'
+        meta['truncated'] = True
+    content = '> 原文件已存为附件，可下载。\n\n' + md
+    return content, 'md', md, meta
+
+
 @bp.route('/api/docs', methods=['POST'])
 @require_login
 def create_doc(user=None):
@@ -624,6 +679,8 @@ def create_doc(user=None):
         attachment = None
         digest = None  # 配额接线：附件内容哈希（md/txt 读作正文时不登记）
         content_val = ''
+        extracted_val = None  # 附件抽出的正文（extracted_md 列）
+        extract_meta = None   # 抽取真实阶段/方法，回给前端任务中心
         if file:
             ext = (file.filename or '').rsplit('.', 1)[-1].lower() if '.' in (file.filename or '') else ''
             # 真实大小校验（FileStorage.content_length 通常不可用）
@@ -705,8 +762,12 @@ def create_doc(user=None):
                     attachment = dup['storage_path']
                 else:
                     attachment = f"attachments/{att_name}"
-                fmt = ext or 'file'
-                content_val = f'这是一篇 {ext.upper() if ext else "附件"} 笔记。\n\n> 附件已保存，可在预览中打开或下载。'
+                # 正文真落地：可抽取格式走导入同一条抽取链（扫描件
+                # 自动 OCR），不再只写附件占位（2026-12-29）
+                real_path = os.path.join(UPLOAD_FOLDER, attachment)
+                content_val, fmt, extracted_val, extract_meta = \
+                    _attachment_content(ext, real_path, attachment,
+                                        user_id=user['id'])
         elif request.is_json and request.json.get('content'):
             content_val = strip_signatures(request.json.get('content'))
             fmt = (request.json.get('format') or 'md')[:16]
@@ -747,6 +808,7 @@ def create_doc(user=None):
                     new_id = insert_resource(
                         cur, user_id=user['id'], type=type_val, title=title_val,
                         slug=slug_val, public_id=pid_val, content=content_val,
+                        extracted_md=extracted_val or None,
                         visibility=visibility, audit_status=audit_status,
                         format=fmt, attachment=attachment,
                         downloadable=downloadable, price=price,
@@ -756,8 +818,8 @@ def create_doc(user=None):
                         created_at=_now, updated_at=_now)
                 else:
                     cur.execute(
-                        "INSERT INTO docs (type, title, slug, public_id, content, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, hide_annotations, allow_clone, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                        (type_val, title_val, slug_val, pid_val, content_val, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, hide_annotations, allow_clone, datetime.now(), datetime.now())
+                        "INSERT INTO docs (type, title, slug, public_id, content, extracted_md, user_id, visibility, audit_status, format, attachment, downloadable, price, preview_only, folder_id, hide_annotations, allow_clone, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (type_val, title_val, slug_val, pid_val, content_val, extracted_val or None, user['id'], visibility, audit_status, fmt, attachment, downloadable, price, preview_only, folder_id, hide_annotations, allow_clone, datetime.now(), datetime.now())
                     )
                     new_id = cur.lastrowid
                 if attachment and digest:
@@ -777,7 +839,11 @@ def create_doc(user=None):
             conn.commit()
         finally:
             conn.close()
-        return jsonify({'id': new_id, 'slug': slug_val, 'public_id': pid_val})
+        resp = {'id': new_id, 'slug': slug_val, 'public_id': pid_val}
+        if extract_meta is not None:
+            resp['stage'] = extract_meta.get('stage')
+            resp['extract'] = extract_meta
+        return jsonify(resp)
     except Exception as e:
         print('[ERROR]', e)
         return jsonify({'error': 'server_error'}), 500

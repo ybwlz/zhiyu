@@ -2,8 +2,12 @@
 """多格式导入（P2-22）：上传 Office / PDF / MD / TXT / HTML → 解析为 Markdown → 存为私密草稿。
 
 解析链（见 docs/research-multiformat-mcp.md）：
-  PDF  → PyMuPDF 先提文本，空了再走 MarkItDown；仍为空说明是扫描件 → 明确报错
-  docx/pptx/xlsx/html → MarkItDown 统一转 Markdown，失败/为空时用专用库兜底
+  PDF  → PyMuPDF 逐页提文本；无文字层的页（扫描件）自动 OCR
+         （内嵌原图优先、否则整页渲染 → 本地 tesseract chi_sim+eng，
+         与纸 OCR 同引擎；引擎缺失/全空时视觉模型兜底），
+         不再把用户赶去拍照扫描（2026-12-29 yao《时政十页纸》真机）
+  docx/pptx/xlsx/html → MarkItDown 统一转 Markdown，失败/为空时用专用库兜底；
+         内嵌图片另抽出来进正文（见 extract_embedded_images）
   md/txt → 直接读文本
 原文件存 uploads/imports/（以后 P2-23 预览直接用）；解析结果存 docs.extracted_md，
 正文 content 同步放一份（加一行来源标记），编辑器/阅读器/搜索不用改就能用。
@@ -12,7 +16,10 @@ from flask import Blueprint, request, jsonify
 import os
 import re
 import secrets
+import shutil
+import subprocess
 import tempfile
+import time
 from datetime import datetime
 
 from config import UPLOAD_FOLDER
@@ -28,6 +35,14 @@ bp = Blueprint('import', __name__)
 
 MAX_IMPORT_SIZE = 20 * 1024 * 1024          # 单文件 20MB
 MAX_MD_CHARS = 200_000                       # 提取文本上限（约 20 万字）
+# 扫描件自动 OCR 的上限：页数封顶防整本扫描书把同步导入拖死，
+# 超出的页在正文与 meta 里明说截断，不静默丢。
+MAX_OCR_PAGES = 30
+OCR_PAGE_TIMEOUT = 60                        # 单页 tesseract 超时（秒）
+OCR_TOTAL_BUDGET = 270                       # 全部 OCR 页总预算（秒）
+OCR_LANGS = 'chi_sim+eng'                    # 与纸 OCR / 手写 OCR 同语言包
+MAX_EMBEDDED_IMAGES = 20                     # 内嵌图片进正文的张数上限
+MAX_EMBEDDED_IMAGE_SIZE = 5 * 1024 * 1024
 ALLOWED_EXT = {'docx', 'pptx', 'xlsx', 'pdf', 'md', 'markdown', 'txt', 'html', 'htm'}
 # 扩展名 → 前端展示用的类型名（仅用于错误提示）
 EXT_LABEL = {'docx': 'Word', 'pptx': 'PPT', 'xlsx': 'Excel', 'pdf': 'PDF',
@@ -42,20 +57,206 @@ def _clean_md(text):
     return text
 
 
-def _extract_pdf(path):
-    """PyMuPDF 逐页提文本（电子版 PDF 最快最准）。"""
+def _open_pdf(path):
     try:
         import pymupdf
     except ImportError:
         import fitz as pymupdf
-    parts = []
-    doc = pymupdf.open(path)
+    return pymupdf.open(path)
+
+
+def _page_png(doc, page):
+    """一页 → PNG bytes，供 OCR。内嵌图占整页大半（典型扫描件）时取
+    原图（零重采样，纸 OCR 第四片实测渲染重采样会把生僻字读错）；
+    否则整页渲染（图只占一部分时取原图会漏掉页上其余内容）。"""
     try:
-        for page in doc:
-            parts.append(page.get_text())
+        images = page.get_images(full=True) or []
+    except Exception:
+        images = []
+    best = None
+    for info in images:
+        try:
+            xref, w, h = info[0], int(info[2]), int(info[3])
+        except (IndexError, TypeError, ValueError):
+            continue
+        if w < 50 or h < 50:
+            continue
+        if best is None or w * h > best[1] * best[2]:
+            best = (xref, w, h)
+    if best is not None:
+        try:
+            rects = page.get_image_rects(best[0])
+            cover = 0.0
+            if rects and page.rect.width and page.rect.height:
+                r = max(rects, key=lambda x: x.width * x.height)
+                cover = (r.width * r.height) / (page.rect.width * page.rect.height)
+            if cover >= 0.6:
+                img = doc.extract_image(best[0])
+                raw = (img or {}).get('image')
+                if raw:
+                    from PIL import Image
+                    import io as _io
+                    with Image.open(_io.BytesIO(raw)) as im:
+                        buf = _io.BytesIO()
+                        im.convert('RGB').save(buf, format='PNG')
+                    return buf.getvalue()
+        except Exception as e:
+            print('[import-ocr] 取内嵌原图失败，回退渲染：', e, flush=True)
+    dpi = 200
+    if page.rect.width:
+        dpi = int(max(120, min(300, 2000 / page.rect.width * 72)))
+    pix = page.get_pixmap(dpi=dpi)
+    return pix.tobytes('png')
+
+
+def _vision_ocr_page(png):
+    """视觉模型认印刷页（tesseract 缺失/全空时的兜底，与手写 OCR
+    同一路 deepseek-chat）。未配 key/失败返回 ''。"""
+    try:
+        import base64
+        import json
+        import urllib.request
+        from config import DEEPSEEK_API_KEY, DEEPSEEK_CHAT_URL, DEEPSEEK_VISION_MODEL
+    except Exception:
+        return ''
+    if not DEEPSEEK_API_KEY:
+        return ''
+    data_url = 'data:image/png;base64,' + base64.b64encode(png).decode()
+    payload = json.dumps({
+        'model': DEEPSEEK_VISION_MODEL,
+        'messages': [{'role': 'user', 'content': [
+            {'type': 'text', 'text': '这是扫描文档的一页。请逐字转写图中的全部文字，'
+             '保持原有分行与标题层级；公式用 LaTeX 写。只输出转写结果，不要解释，'
+             '认不出的字用□代替，图中没有文字就输出空。'},
+            {'type': 'image_url', 'image_url': {'url': data_url}},
+        ]}],
+        'max_tokens': 4000,
+        'temperature': 0,
+    }).encode('utf-8')
+    req = urllib.request.Request(DEEPSEEK_CHAT_URL, data=payload, headers={
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + DEEPSEEK_API_KEY})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+        return (data['choices'][0]['message']['content'] or '').strip()
+    except Exception as e:
+        print('[import-ocr] 视觉识别失败：', e, flush=True)
+        return ''
+
+
+def _ocr_png(png):
+    """一页图 → (文本, 引擎, 错误码/None)。本地 tesseract 主引擎
+    （纸 OCR 同款，生产已装 chi_sim+eng）；二进制缺失才走视觉模型。
+    错误码 unavailable=两条路都不可用，failed=识别执行失败。"""
+    from ink_ocr import _clean_ocr_text
+    if not shutil.which('tesseract'):
+        text = _vision_ocr_page(png)
+        if text:
+            return _clean_ocr_text(text), 'vision', None
+        return '', 'vision', 'unavailable'
+    fd, tmp = tempfile.mkstemp(suffix='.png', prefix='import-ocr-')
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(png)
+        proc = subprocess.run(
+            ['tesseract', tmp, 'stdout', '-l', OCR_LANGS],
+            capture_output=True, text=True, timeout=OCR_PAGE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        print('[import-ocr] tesseract 超时', flush=True)
+        return '', 'tesseract', 'failed'
+    except Exception as e:
+        print('[import-ocr] tesseract 执行失败：', e, flush=True)
+        return '', 'tesseract', 'failed'
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    if proc.returncode != 0:
+        print('[import-ocr] tesseract 退出码 %s：%s'
+              % (proc.returncode, (proc.stderr or '')[:300]), flush=True)
+        return '', 'tesseract', 'failed'
+    return _clean_ocr_text(proc.stdout), 'tesseract', None
+
+
+def _extract_pdf(path, meta=None):
+    """PDF 逐页提取：有文字层的页直接取字；无文字层的页（扫描件）
+    自动 OCR 后按页序拼回。meta 回填 method/pages/ocr_pages/
+    ocr_engine/ocr_truncated_pages，供任务中心显示真实阶段与结果。
+    pymupdf 缺失抛 ImportError（调用方明说解析组件未就绪）。"""
+    meta = meta if meta is not None else {}
+    doc = _open_pdf(path)
+    try:
+        page_texts = []
+        ocr_candidates = []
+        for i, page in enumerate(doc):
+            text = (page.get_text() or '').strip()
+            page_texts.append(text)
+            # 一页只有页码/水印几个字、其余是扫描图时也算无文字层
+            if len(re.sub(r'\s', '', text)) < 10:
+                ocr_candidates.append(i)
+        meta['pages'] = len(page_texts)
+        meta['ocr_pages'] = []
+        meta['ocr_truncated_pages'] = 0
+        if not ocr_candidates:
+            meta['method'] = 'text'
+            return '\n\n'.join(p for p in page_texts if p)
+        todo = ocr_candidates[:MAX_OCR_PAGES]
+        meta['ocr_truncated_pages'] = len(ocr_candidates) - len(todo)
+        deadline = time.time() + OCR_TOTAL_BUDGET
+        ocr_texts = {}
+        engines = set()
+        unavailable = False
+        png_cache = {}
+        for i in todo:
+            if time.time() > deadline:
+                meta['ocr_truncated_pages'] += len(todo) - len(ocr_texts)
+                break
+            try:
+                png = _page_png(doc, doc.load_page(i))
+            except Exception as e:
+                print('[import-ocr] 第 %d 页取图失败：%s' % (i + 1, e), flush=True)
+                continue
+            png_cache[i] = png
+            text, engine, err = _ocr_png(png)
+            engines.add(engine)
+            if err == 'unavailable':
+                unavailable = True
+            if text:
+                ocr_texts[i] = text
+        # tesseract 在场却一页都没读出来（图太糊/对比度差）：视觉模型
+        # 再试一遍，别直接判死刑；空白页最多多花一次调用。
+        if not ocr_texts and not unavailable and png_cache:
+            for i in todo:
+                if i not in png_cache or time.time() > deadline:
+                    continue
+                text = _vision_ocr_page(png_cache[i])
+                if text:
+                    from ink_ocr import _clean_ocr_text
+                    ocr_texts[i] = _clean_ocr_text(text)
+                    engines.add('vision')
+        meta['ocr_pages'] = sorted(i + 1 for i in ocr_texts)
+        meta['ocr_engine'] = '+'.join(sorted(engines)) if engines else ''
+        meta['ocr_unavailable'] = unavailable and not ocr_texts
+        has_text = any(p for j, p in enumerate(page_texts)
+                       if j not in ocr_candidates)
+        meta['method'] = 'mixed' if (has_text and ocr_texts) else (
+            'ocr' if ocr_texts else 'text')
+        parts = []
+        for i, text in enumerate(page_texts):
+            if i in ocr_texts:
+                parts.append(ocr_texts[i])
+            elif text:
+                parts.append(text)
+        md = '\n\n'.join(parts)
+        if md and meta['ocr_truncated_pages']:
+            md += ('\n\n> （这份 PDF 页数较多，自动识别只处理了前 %d 页扫描页，'
+                   '其余 %d 页没识别，原文件已存为附件）'
+                   % (MAX_OCR_PAGES, meta['ocr_truncated_pages']))
+        return md
     finally:
         doc.close()
-    return '\n\n'.join(p for p in parts if p.strip())
 
 
 def _extract_markitdown(path):
@@ -166,7 +367,11 @@ _ERR_DAMAGED = '这个文件读不出来，可能已损坏，换一个试试'
 # 「可能已损坏」，yao 以为文件坏了，其实是服务器没装解析库）。
 _ERR_PARSER_MISSING = '服务器暂时读不了这种文件（解析组件未就绪），稍后再试'
 _ERR_EMPTY = '这个文件里没读到文字内容，换一个试试'
-_ERR_SCANNED_PDF = '这份 PDF 没有文字层，像是扫描件，可以用拍照扫描'
+# 扫描件已自动 OCR（2026-12-29）：读不出来明说识别试过，不许再赶
+# 用户去拍照扫描重拍一遍。
+_ERR_OCR_EMPTY = '这份 PDF 没有文字层，自动识别也没读出文字，换一份更清晰的试试'
+_ERR_OCR_UNAVAILABLE = '服务器暂时读不了扫描件（文字识别未就绪），稍后再试'
+_ERR_SCANNED_PDF = _ERR_OCR_EMPTY  # 旧名保留，文案已换
 
 
 
@@ -209,32 +414,46 @@ def _apply_image_rewrites(md, base_dir, image_urls):
                   md, flags=re.I)
 
 
-def _extract(path, ext, image_urls=None, image_base_dir=''):
-    """按扩展名分流提取；返回 (markdown, error_msg)，error_msg 非空表示明确失败。"""
+def _extract(path, ext, image_urls=None, image_base_dir='', meta=None):
+    """按扩展名分流提取；返回 (markdown, error_msg)，error_msg 非空表示明确失败。
+    meta（可选 dict）回填真实阶段/结果：method（text/ocr/mixed/office…）、
+    pages、ocr_pages、ocr_engine、ocr_truncated_pages、stage。"""
+    meta = meta if meta is not None else {}
+    meta.setdefault('stage', 'extracting')
     try:
         if ext in ('md', 'markdown', 'txt'):
             with open(path, 'r', encoding='utf-8', errors='ignore') as f:
                 md = _clean_md(f.read())
             if not md:
+                meta['stage'] = 'extract_failed'
                 return '', _ERR_EMPTY
+            meta['method'] = 'text'
+            meta['stage'] = 'done'
             return _strip_relative_images(_apply_image_rewrites(md, image_base_dir, image_urls)), None
         if ext == 'pdf':
             try:
-                md = _clean_md(_extract_pdf(path))
+                md = _clean_md(_extract_pdf(path, meta=meta))
             except ImportError as e:
                 print('[import] PDF 解析组件缺失：', e, flush=True)
+                meta['stage'] = 'extract_failed'
                 return '', _ERR_PARSER_MISSING
             if md:
+                meta['stage'] = 'done'
                 return md, None
-            # 文本层为空（扫描件或纯图 PDF）：再试 MarkItDown，仍为空就明说，
-            # 并指向拍照扫描（那条路能 OCR），不让用户对着报错干瞪眼
+            # 文字层与自动 OCR 都没读出：再试 MarkItDown 兜底，仍为空
+            # 按真实原因明说（识别服务未就绪 / 识别了但没字）。
             try:
                 md = _clean_md(_extract_markitdown(path))
             except Exception:
                 md = ''
             if md:
+                meta['method'] = 'text'
+                meta['stage'] = 'done'
                 return md, None
-            return '', _ERR_SCANNED_PDF
+            meta['stage'] = 'extract_failed'
+            if meta.get('ocr_unavailable'):
+                return '', _ERR_OCR_UNAVAILABLE
+            return '', _ERR_OCR_EMPTY
         # Office / 网页：MarkItDown 主链路，失败或为空走专用库兜底
         md = ''
         try:
@@ -252,21 +471,154 @@ def _extract(path, ext, image_urls=None, image_base_dir=''):
                     # 缺可选依赖，不算文件坏，故只认兜底这一路）
                     print('[import] 兜底解析失败：', e, flush=True)
                     if isinstance(e, ImportError):
+                        meta['stage'] = 'extract_failed'
                         return '', _ERR_PARSER_MISSING
                     fallback_failed = True
         if not md:
+            meta['stage'] = 'extract_failed'
             return '', _ERR_DAMAGED if fallback_failed else _ERR_EMPTY
+        meta['method'] = 'office'
+        meta['stage'] = 'done'
         return _strip_relative_images(_apply_image_rewrites(md, image_base_dir, image_urls)), None
     except Exception as e:
         print('[import] 提取异常：', e, flush=True)
+        meta['stage'] = 'extract_failed'
         return '', _ERR_DAMAGED
+
+
+_MEDIA_DIRS = {'docx': 'word/media/', 'pptx': 'ppt/media/',
+               'xlsx': 'xl/media/'}
+_IMG_EXT_OK = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
+
+
+def _embedded_image_blobs(path, ext):
+    """原文件内嵌图片 [(扩展名, bytes)]：Office 走 zip media 目录，
+    PDF 走 pymupdf 按 xref 去重（小图标/装饰图排除）。读不出回空表，
+    不连累正文提取。"""
+    blobs = []
+    try:
+        if ext in _MEDIA_DIRS:
+            import zipfile
+            prefix = _MEDIA_DIRS[ext]
+            with zipfile.ZipFile(path) as zf:
+                for name in sorted(zf.namelist()):
+                    if not name.startswith(prefix) or name.endswith('/'):
+                        continue
+                    iext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+                    blobs.append((iext, zf.read(name)))
+        elif ext == 'pdf':
+            doc = _open_pdf(path)
+            try:
+                seen = set()
+                for page in doc:
+                    for info in page.get_images(full=True) or []:
+                        xref = info[0]
+                        if xref in seen:
+                            continue
+                        seen.add(xref)
+                        try:
+                            w, h = int(info[2]), int(info[3])
+                        except (IndexError, TypeError, ValueError):
+                            continue
+                        if w < 100 or h < 100:
+                            continue
+                        img = doc.extract_image(xref)
+                        raw = (img or {}).get('image')
+                        if raw:
+                            blobs.append((str((img or {}).get('ext') or 'png').lower(), raw))
+            finally:
+                doc.close()
+    except Exception as e:
+        print('[import] 内嵌图片抽取失败：', e, flush=True)
+        return []
+    return blobs
+
+
+def extract_embedded_images(path, ext, user_id=None):
+    """内嵌图片落盘成站内文件，返回 (站内地址列表, 没跟进来的张数)。
+    张数/单张大小封顶；emf/wmf 等浏览器显示不了的格式计入没跟进来，
+    调用方在正文明说。user_id 给了就走配额检查+登记（同整包导入
+    图片跟随口径），配额不够的图片不落盘、计入没跟进来。"""
+    blobs = _embedded_image_blobs(path, ext)
+    if not blobs:
+        return [], 0
+    urls = []
+    skipped = 0
+    batch = secrets.token_hex(6)
+    for iext, raw in blobs:
+        if len(urls) >= MAX_EMBEDDED_IMAGES or not raw \
+                or len(raw) > MAX_EMBEDDED_IMAGE_SIZE:
+            skipped += 1
+            continue
+        if iext not in _IMG_EXT_OK:
+            # bmp/tiff 等转 PNG 再进正文；转不了（emf/wmf）明说没跟进来
+            try:
+                from PIL import Image
+                import io as _io
+                with Image.open(_io.BytesIO(raw)) as im:
+                    buf = _io.BytesIO()
+                    im.convert('RGB').save(buf, format='PNG')
+                raw, iext = buf.getvalue(), 'png'
+            except Exception:
+                skipped += 1
+                continue
+        digest = sha256_bytes(raw)
+        rel = None
+        if user_id is not None:
+            conn_q = get_conn()
+            try:
+                with conn_q.cursor() as cur:
+                    dup = find_file_by_sha256(cur, digest)
+                    if dup:
+                        rel = dup['storage_path']
+                    elif check_quota(cur, user_id, len(raw)):
+                        skipped += 1
+                        continue
+            finally:
+                conn_q.commit()
+                conn_q.close()
+        if rel is None:
+            img_dir = os.path.join(UPLOAD_FOLDER, 'imports', batch)
+            os.makedirs(img_dir, exist_ok=True)
+            att_name = '%s-%d.%s' % (secrets.token_hex(4), len(urls) + 1, iext)
+            with open(os.path.join(img_dir, att_name), 'wb') as f:
+                f.write(raw)
+            rel = 'imports/%s/%s' % (batch, att_name)
+            if user_id is not None:
+                conn_r = get_conn()
+                try:
+                    with conn_r.cursor() as cur:
+                        register_file(cur, user_id, digest, len(raw),
+                                      mime_for_ext(iext), rel)
+                    conn_r.commit()
+                except Exception:
+                    pass
+                finally:
+                    conn_r.close()
+        urls.append('/uploads/' + rel)
+    return urls, skipped
+
+
+def append_image_gallery(md, urls, skipped=0):
+    """内嵌图片进正文：文末「原文件图片」一节逐张嵌图。图片已跟进来，
+    先前「图片未跟随导入」的占位说明就成假话，一并去掉。"""
+    if not urls and not skipped:
+        return md
+    md = re.sub(r'(?m)^> ［图片「[^」]*」未跟随导入，原文件已存为附件］\n?', '', md or '')
+    parts = [md.rstrip()] if md.strip() else []
+    if urls:
+        parts.append('## 原文件图片\n\n' + '\n\n'.join(
+            '![原文件图片 %d](%s)' % (i + 1, u) for i, u in enumerate(urls)))
+    if skipped:
+        parts.append('> （原文件里还有 %d 张图片没跟随进来，可下载附件查看）' % skipped)
+    return '\n\n'.join(parts)
 
 
 def extract_file_bytes(raw, filename):
     """AI 读文件复用（对账第 25 步切片 4）：在内存里解析上传文件字节，
     不落盘、不建笔记、不登记配额。返回 (markdown, error_msg)，
     error_msg 非空表示明确失败（文案与 /api/import 端点一致）。
-    解析走同一条 _extract：扫描件 PDF 明确报错，不硬编。"""
+    解析走同一条 _extract：扫描件 PDF 自动 OCR，读不出明说，不硬编。"""
     raw = raw or b''
     name = (filename or '').strip()
     ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
@@ -354,16 +706,27 @@ def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
                 f.write(raw)
             attachment_rel = 'imports/' + att_name
             wrote_new = True
-        # 解析
+        # 解析（扫描件在此自动 OCR；meta 带真实阶段/方法回给任务中心）
+        meta = {}
         md, err = _extract(att_path, ext, image_urls=image_urls,
-                           image_base_dir=image_base_dir)
+                           image_base_dir=image_base_dir, meta=meta)
         if err:
             if wrote_new:
                 try:
                     os.remove(att_path)
                 except Exception:
                     pass
-            return None, {'error': err}, 400
+            return None, {'error': err, 'stage': meta.get('stage'),
+                          'extract': meta}, 400
+        # 内嵌图片进正文（纯 OCR 的扫描件整页图就是正文来源，不再
+        # 把整页图当「图片」重复嵌一遍）
+        if meta.get('method') != 'ocr':
+            img_urls, img_skipped = extract_embedded_images(
+                att_path, ext, user_id=user['id'])
+            if img_urls or img_skipped:
+                md = append_image_gallery(md, img_urls, img_skipped)
+                meta['images'] = len(img_urls)
+                meta['images_skipped'] = img_skipped
         truncated = False
         if len(md) > MAX_MD_CHARS:
             md = md[:MAX_MD_CHARS].rstrip() + '\n\n> （内容过长，已截断前 20 万字）'
@@ -414,7 +777,8 @@ def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
             conn.close()
         return ({'id': new_id, 'slug': slug_val, 'public_id': pid_val,
                  'title': title_val, 'chars': len(md),
-                 'truncated': truncated, 'source_file': orig_name},
+                 'truncated': truncated, 'source_file': orig_name,
+                 'stage': 'done', 'extract': meta},
                 None, 200)
     except Exception as e:
         print('[ERROR]', e)
@@ -682,7 +1046,8 @@ def import_archive(user=None):
                 results.append({'name': name, 'status': 'ok',
                                 'doc_id': result['id'], 'title': result['title'],
                                 'chars': result.get('chars', 0),
-                                'truncated': result.get('truncated', False)})
+                                'truncated': result.get('truncated', False),
+                                'extract': result.get('extract')})
 
         results.sort(key=lambda r: _natural_key(r['name']))
         ok_docs = [r for r in results if r['status'] == 'ok' and r.get('doc_id')]
