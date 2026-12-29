@@ -1086,7 +1086,7 @@ export default {
     removeDraftImage(i) { this.draftImages.splice(i, 1) },
     async publishDraft() {
       // 未登录不调接口：直接提示并去登录页，不再让后端 401 的 "unauthorized" 原样弹出来
-      if (!this.me) { toast.warning('请先登录'); this.$router.push('/login'); return }
+      if (!this.me) { this.requireLogin('发布笔记'); return }
       const title = this.draftTitle.trim()
       if (!title) { toast.warning('先写个标题'); return }
       const type = this.draftType || this.draftTypes[0]

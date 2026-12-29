@@ -688,12 +688,14 @@ const restoreProgress = async () => {
     setTimeout(() => { if (Math.abs(window.scrollY - y0) < 2) jumpToPct(jump) }, 800)
     return
   }
-  // 云端优先（换设备也带走），拿不到再用本地
+  // 云端优先（换设备也带走），拿不到再用本地；游客不发注定 401 的请求
   let pct = null
-  try {
-    const r = await api.get('/reading-progress', { params: { doc_id: docId.value } })
-    if (r.data && typeof r.data.pct === 'number') pct = r.data.pct
-  } catch (e) { /* 忽略，走本地 */ }
+  if (auth.isLogin) {
+    try {
+      const r = await api.get('/reading-progress', { params: { doc_id: docId.value } })
+      if (r.data && typeof r.data.pct === 'number') pct = r.data.pct
+    } catch (e) { /* 忽略，走本地 */ }
+  }
   if (pct == null) {
     try {
       const p = JSON.parse(localStorage.getItem(progressKey()) || 'null')

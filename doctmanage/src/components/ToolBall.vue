@@ -152,6 +152,7 @@ export default {
     },
     // 读真实宠物：领养了浮层换成它自己的形态；失败/未登录保持 AI 入口，不装宠物
     async loadPet() {
+      if (!localStorage.getItem('kb_token')) { this.petSpecies = ''; this.menuOpen = false; return }
       try {
         const r = await api.get('/pet')
         const pet = r.data && r.data.pet

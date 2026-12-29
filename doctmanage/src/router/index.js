@@ -24,7 +24,8 @@ const router = createRouter({
         //    见 docs/移动端与官网分层设计.md §2
         { path: '/zhiyu', redirect: '/zhiyu/learn' },
         { path: '/zhiyu/learn', component: () => import('@/views/Learn.vue') },
-        { path: '/zhiyu/topics', component: () => import('@/views/Topics.vue') },
+        // 话题后端 2026-12-12 已下线：旧链落广场，不再挂死页装空态
+        { path: '/zhiyu/topics', redirect: '/zhiyu/notes' },
         { path: '/zhiyu/review', component: () => import('@/views/Review.vue') },
         { path: '/zhiyu/ai', component: () => import('@/views/AiPage.vue') },
         { path: '/zhiyu/user/favorites', component: () => import('@/views/MeFavorites.vue') },

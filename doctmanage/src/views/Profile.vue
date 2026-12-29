@@ -36,6 +36,9 @@ const filteredNotes = computed(() => {
   return q ? list.filter(n => (n.title || '').includes(q)) : list
 })
 const lists = ref({ notes: [], favorites: [], likes: [], mine: [], feed: [] })
+// 各 tab 加载失败单独记：失败不许吞成空数组装「0 篇/这里还空空的」，
+// tab 计数失败时不摆假 0，空态改明说没加载出来+重试（合集 tab 同口径）
+const tabErrors = ref({})
 
 // ── 「笔记」tab（仅自己主页）：不逐条列全部笔记（那是书房的事），改成封面文件夹格子 ──
 //    每个文件夹一张封面（取该夹第一篇有封面的笔记，没有就按夹名生成），点开进书房对应文件夹。
@@ -270,8 +273,12 @@ const loadTab = async (t) => {
   }
   try {
     const res = await api.get(map[t])
-    lists.value[t] = res.data
-  } catch (e) { lists.value[t] = [] }
+    lists.value[t] = Array.isArray(res.data) ? res.data : (res.data?.items || [])
+    tabErrors.value = { ...tabErrors.value, [t]: '' }
+  } catch (e) {
+    // 已显示的旧列表留着；没旧数据才记失败明说，不装空
+    if (!lists.value[t]?.length) tabErrors.value = { ...tabErrors.value, [t]: '没加载出来，内容还在，重新加载看看。' }
+  }
 }
 
 // ── 合集 tab（2026-12-26）：接后端按作者过滤 /series?author_id=，
@@ -676,12 +683,12 @@ watch(() => route.params.key, () => {
       <!-- 标签页 -->
       <div class="tabs-row">
         <div class="tabs-btns">
-          <button class="tab" :class="{ on: tab === 'notes' }" @click="switchTab('notes')">笔记 {{ lists.notes.length }}</button>
+          <button class="tab" :class="{ on: tab === 'notes' }" @click="switchTab('notes')">笔记<template v-if="!tabErrors.notes"> {{ lists.notes.length }}</template></button>
           <button class="tab" :class="{ on: tab === 'series' }" @click="switchTab('series')">合集<template v-if="seriesTotal !== null"> {{ seriesTotal }}</template></button>
-          <button class="tab" :class="{ on: tab === 'favorites' }" @click="switchTab('favorites')">收藏 {{ lists.favorites.length }}</button>
-          <button class="tab" :class="{ on: tab === 'likes' }" @click="switchTab('likes')">点赞 {{ lists.likes.length }}</button>
-          <button v-if="isMe" class="tab" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">私密 {{ lists.mine.length }}</button>
-          <button class="tab" :class="{ on: tab === 'feed' }" @click="switchTab('feed')">动态 {{ lists.feed.length }}</button>
+          <button class="tab" :class="{ on: tab === 'favorites' }" @click="switchTab('favorites')">收藏<template v-if="!tabErrors.favorites"> {{ lists.favorites.length }}</template></button>
+          <button class="tab" :class="{ on: tab === 'likes' }" @click="switchTab('likes')">点赞<template v-if="!tabErrors.likes"> {{ lists.likes.length }}</template></button>
+          <button v-if="isMe" class="tab" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">私密<template v-if="!tabErrors.mine"> {{ lists.mine.length }}</template></button>
+          <button class="tab" :class="{ on: tab === 'feed' }" @click="switchTab('feed')">动态<template v-if="!tabErrors.feed"> {{ lists.feed.length }}</template></button>
         </div>
         <div class="tabs-side">
           <div v-if="tab === 'notes' && isMe" class="view-toggle" role="group" aria-label="视图切换">
@@ -693,7 +700,11 @@ watch(() => route.params.key, () => {
         </div>
       </div>
 
-      <div v-if="tab !== 'feed' && tab !== 'series' && lists[tab].length === 0" class="center empty">这里还空空的</div>
+      <div v-if="tab !== 'feed' && tab !== 'series' && tabErrors[tab] && lists[tab].length === 0" class="center empty">
+        <p>这一栏没加载出来</p><p>{{ tabErrors[tab] }}</p>
+        <button type="button" class="series-btn primary" @click="loadTab(tab)">重新加载</button>
+      </div>
+      <div v-else-if="tab !== 'feed' && tab !== 'series' && lists[tab].length === 0" class="center empty">这里还空空的</div>
       <div v-else-if="tab !== 'feed' && tab !== 'series' && filteredNotes.length === 0" class="center empty">没有匹配「{{ noteQuery }}」的笔记</div>
       <!-- 合集 tab：卡片点开进合集详情；空态给去处、失败明说可重试不装空 -->
       <div v-if="tab === 'series'" class="series-pane">
@@ -727,7 +738,11 @@ watch(() => route.params.key, () => {
         </template>
       </div>
       <div v-if="tab === 'feed'" class="feed-list">
-        <div v-if="lists.feed.length === 0" class="center empty">TA 还没有动态</div>
+        <div v-if="tabErrors.feed && lists.feed.length === 0" class="center empty">
+          <p>动态没加载出来</p><p>{{ tabErrors.feed }}</p>
+          <button type="button" class="series-btn primary" @click="loadTab('feed')">重新加载</button>
+        </div>
+        <div v-else-if="lists.feed.length === 0" class="center empty">TA 还没有动态</div>
         <div v-for="(f, i) in lists.feed" :key="i" class="feed-item" :tabindex="f.doc_id ? 0 : -1" :role="f.doc_id ? 'button' : undefined" :aria-label="f.doc_id ? feedText(f) : undefined" @click="f.doc_id && openNote(f.doc_public_id || f.doc_id)" @keydown.enter.prevent.self="f.doc_id && openNote(f.doc_public_id || f.doc_id)" @keydown.space.prevent.self="f.doc_id && openNote(f.doc_public_id || f.doc_id)">
           <span class="feed-ic"><AppIcon :name="feedIcon(f)" /></span>
           <span class="feed-txt">{{ feedText(f) }}</span>
