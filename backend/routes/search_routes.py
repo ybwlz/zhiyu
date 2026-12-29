@@ -88,8 +88,12 @@ def search_tags():
     limit = min(50, limit)
     esc = q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
     like = '%' + esc + '%'
+    # 篇数不数合集章节：点标签进公开笔记搜索章节不散列，
+    # 含章节会写「29 篇」点开 0 篇（与热门词同一口径）
     where = ("t.name LIKE %s AND d.visibility='public' "
-             "AND d.trashed_at IS NULL")
+             "AND d.trashed_at IS NULL "
+             "AND NOT EXISTS (SELECT 1 FROM note_series_items si "
+             "WHERE si.doc_id = d.id)")
     conn = get_conn()
     try:
         with conn.cursor() as cur:

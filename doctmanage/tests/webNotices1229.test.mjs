@@ -17,7 +17,7 @@ t('分类 tab 带本类未读徽标且各类不重叠（分区求和=全部）',
   const cats = [...v.matchAll(/types: '([^']*)'/g)].map(m => m[1]).filter(Boolean)
   const all = cats.flatMap(s => s.split(','))
   assert.equal(new Set(all).size, all.length, '分类 types 有重叠会双计: ' + all)
-  assert.equal(all.length, 16, '分类应覆盖全部 16 种通知: ' + all)
+  assert.equal(all.length, 18, '分类应覆盖全部 18 种通知（含导入完成/失败）: ' + all)
 })
 t('空态有去处（按类给 CTA，不留死胡同）', () => {
   assert(v.includes('emptyCta'), '空态无 CTA')

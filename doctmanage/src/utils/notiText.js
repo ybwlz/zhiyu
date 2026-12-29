@@ -31,8 +31,10 @@ export function notiText(n) {
       : `${who} 给你发来一条消息`
     case 'series_update': return `你追更的合集「${clip(e.series_title, 16)}」更新了${e.chapter_title ? `：${clip(e.chapter_title, 20)}` : ''}`
     case 'doc_update': return `${who} 更新了你订阅的笔记${(e.doc_title || title) ? `「${clip(e.doc_title || title, 16)}」` : ''}`
-    case 'doc_cited': return `${who} 在「${String(e.from_title || '一篇笔记').slice(0, 16)}」里引用了你的笔记`
+    case 'doc_cited': return `${who} 在「${clip(e.from_title || '一篇笔记', 16)}」里引用了你的笔记`
     case 'digest': return '每日摘要已生成'
+    case 'import_done': return `导入好了${(e.title || title) ? `「${clip(e.title || title, 20)}」` : ''}，点开看看`
+    case 'import_failed': return `导入没成${e.title ? `「${clip(e.title, 20)}」` : ''}，去任务中心看原因`
     case 'admin_notice': return clip(e.title, 40) || '系统通知'
     case 'admin_coins': return e.kind === 'deduct' || (e.amount || 0) < 0
       ? `管理员扣除了你 ${Math.abs(e.amount || 0)} 知屿币`
@@ -50,6 +52,7 @@ export function notiDetail(n) {
     ? `管理员扣除了你 ${Math.abs(e.amount || 0)} 知屿币${e.note ? '，原因：' + e.note : ''}`
     : `站长给你发放了 ${e.amount || 0} 知屿币${e.note ? '，并给你留言：' + e.note : ''}`
   if (n?.type === 'redeem') return `兑换码兑换成功，获得 ${e.amount || 0} 知屿币`
+  if (n?.type === 'import_failed') return e.error ? '没成的原因：' + e.error : ''
   if (n?.type === 'digest') return typeof n.extra === 'string' && !n.extra.startsWith('{') ? n.extra : ''
   return ''
 }
@@ -59,6 +62,7 @@ export const notiIcon = (t) => ({
   friend_request: 'smile', friend_accepted: 'smile', follow: 'users', message: 'mail', series_update: 'book',
   doc_update: 'refresh', doc_cited: 'link', digest: 'bot',
   admin_notice: 'megaphone', admin_coins: 'coin', redeem: 'ticket',
+  import_done: 'check', import_failed: 'alert-triangle',
 }[t] || 'bell')
 
 // 通知时间：今年显月日时分，往年带年份（只切 slice(5,16) 会把去年的看成今年的）
@@ -77,6 +81,10 @@ export function notiTarget(n) {
   if (!n) return null
   if (['digest', 'admin_notice', 'admin_coins', 'redeem'].includes(n.type)) return null
   const e = parseExtra(n)
+  // 导入失败去任务中心看原因/重试；导入好了有笔记走下面笔记分支，
+  // 笔记没了也回任务中心，不装失效
+  if (n.type === 'import_failed') return '/zhiyu/tasks'
+  if (n.type === 'import_done' && !n.doc_id) return '/zhiyu/tasks'
   if (n.type === 'mention' && e.kind === 'group' && e.group_id) {
     // 带 message_id 直达定位那条群消息（不在最新页往前翻+高亮，找不到明说）；
     // 旧通知没带 id 就只进群，不乱定位

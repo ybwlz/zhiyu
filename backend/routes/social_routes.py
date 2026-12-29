@@ -29,7 +29,8 @@ NOTI_CATEGORIES = {
     'comment': ('comment', 'reply', 'mention'),
     'friend': ('friend_request', 'friend_accepted', 'follow'),
     'message': ('message',),
-    'updates': ('series_update', 'doc_update', 'doc_cited', 'digest'),
+    'updates': ('series_update', 'doc_update', 'doc_cited', 'digest',
+                'import_done', 'import_failed'),
     'system': ('admin_notice', 'admin_coins', 'redeem'),
 }
 _TYPE_TO_NOTI_CATEGORY = {t: c for c, types in NOTI_CATEGORIES.items()

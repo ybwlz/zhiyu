@@ -16,6 +16,7 @@
             @keydown.down.prevent="moveSearchPick(1)"
             @keydown.up.prevent="moveSearchPick(-1)"
             @keydown.esc.prevent="cancelSearch"
+            :aria-activedescendant="searchPick >= 0 ? 'ss-pick-' + searchPick : undefined"
           />
           <button v-if="searchDraft" class="ss-clear-input" type="button" aria-label="清空输入" @click="searchDraft = ''">✕</button>
           <button class="ss-go" type="button" @click="submitSearch">搜索</button>
@@ -27,13 +28,13 @@
             <button type="button" class="ss-clear" @click="clearHistory">清空</button>
           </div>
           <div class="ss-tags">
-            <button v-for="(h, i) in searchHistory" :key="h" type="button" class="ss-tag" :class="{ on: searchPick === i }" :aria-current="searchPick === i || undefined" @click="applySearch(h)">{{ h }}</button>
+            <button v-for="(h, i) in searchHistory" :key="h" :id="'ss-pick-' + i" type="button" class="ss-tag" :title="h" :class="{ on: searchPick === i }" :aria-current="searchPick === i || undefined" @click="applySearch(h)">{{ h }}</button>
           </div>
         </div>
         <div v-if="!searchDraft && hotSearches.length" class="ss-block">
           <div class="ss-head"><span>热门搜索</span></div>
           <div class="ss-tags">
-            <button v-for="(h, i) in hotSearches" :key="'hs-' + h" type="button" class="ss-tag hot" :class="{ on: searchPick === searchHistory.length + i }" :aria-current="searchPick === searchHistory.length + i || undefined" @click="applySearch(h)">{{ h }}</button>
+            <button v-for="(h, i) in hotSearches" :key="'hs-' + h" :id="'ss-pick-' + (searchHistory.length + i)" type="button" class="ss-tag hot" :title="h" :class="{ on: searchPick === searchHistory.length + i }" :aria-current="searchPick === searchHistory.length + i || undefined" @click="applySearch(h)">{{ h }}</button>
           </div>
         </div>
       </div>
@@ -266,7 +267,7 @@
         <button type="button" class="search-clear" @click="loadSearchTags">重试</button>
       </div>
       <div v-if="searchTags.length" class="search-tag-row">
-        <button v-for="t in searchTags" :key="'st-' + t.name" type="button" class="search-tag-chip"
+        <button v-for="t in searchTags" :key="'st-' + t.name" type="button" class="search-tag-chip" :title="'#' + t.name"
           @click="applySearch(t.name)">#{{ t.name }}<span>{{ t.count }} 篇</span></button>
       </div>
       <div v-if="searchTagsMoreError" class="search-series-note">
@@ -959,6 +960,11 @@ export default {
       this.searchPick = this.searchPick < 0
         ? (dir > 0 ? 0 : n - 1)
         : (this.searchPick + dir + n) % n
+      // 选中项滚进视野：历史+热门一多，选中在屏外等于没选
+      this.$nextTick(() => {
+        document.getElementById('ss-pick-' + this.searchPick)
+          ?.scrollIntoView({ block: 'nearest' })
+      })
     },
     submitSearch() {
       const picked = this.searchPick >= 0 ? this.searchPicks[this.searchPick] : ''
@@ -1020,19 +1026,32 @@ export default {
         this.hotTerms = items.map((x) => x.term).filter(Boolean)
       } catch { /* 拉不到就留旧的；一次都没拉到则整块不显示，不编假词 */ }
     },
+    // 历史按账号分开：此前全局一份，换账号/游客能看到上一人搜过
+    // 什么；旧全局 key 不再读（读了就又漏给当前账号），游客单独一份
+    searchHistKey() {
+      this.loadMe()
+      return 'kb-search-hist:' + (this.me?.id || 'guest')
+    },
     loadHistory() {
-      try { this.searchHistory = JSON.parse(localStorage.getItem('kb-search-hist') || '[]') } catch { this.searchHistory = [] }
+      try {
+        const raw = JSON.parse(localStorage.getItem(this.searchHistKey()) || '[]')
+        // 坏数据（非数组/混非字符串）只认字符串，去重截 10，不崩浮层
+        this.searchHistory = Array.isArray(raw)
+          ? [...new Set(raw.filter((x) => typeof x === 'string' && x.trim()))].slice(0, 10)
+          : []
+      } catch { this.searchHistory = [] }
     },
     pushHistory(q) {
       const k = String(q || '').trim()
       if (!k) return
+      this.loadHistory() // 按当前账号重读，换号后旧列表不串进新账号
       const list = [k, ...this.searchHistory.filter((x) => x !== k)].slice(0, 10)
       this.searchHistory = list
-      try { localStorage.setItem('kb-search-hist', JSON.stringify(list)) } catch { /* 忽略 */ }
+      try { localStorage.setItem(this.searchHistKey(), JSON.stringify(list)) } catch { /* 忽略 */ }
     },
     clearHistory() {
       this.searchHistory = []
-      try { localStorage.removeItem('kb-search-hist') } catch { /* 忽略 */ }
+      try { localStorage.removeItem(this.searchHistKey()) } catch { /* 忽略 */ }
     },
     applySearch(q) {
       this.searchDraft = q
@@ -1613,7 +1632,7 @@ export default {
 .composer-publish:disabled { opacity: .6; cursor: default; }
 
 /* ── 信息流 ── */
-.loading, .empty { text-align: center; color: var(--text2); padding: 50px 0; line-height: 1.8; }
+.loading, .empty { text-align: center; color: var(--text2); padding: 50px 0; line-height: 1.8; overflow-wrap: anywhere; }
 .empty-act { margin-top: 14px; }
 .empty-btn {
   padding: var(--sp-2) 22px;

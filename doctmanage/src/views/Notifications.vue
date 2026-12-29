@@ -35,7 +35,7 @@
           :aria-label="'勾选：' + notiText(n)" @click.stop="togglePick(n)" />
         <span class="nt-icon"><AppIcon :name="notiIcon(n.type)" /></span>
         <span class="nt-main">
-          <span class="nt-text">{{ notiText(n) }}</span>
+          <span class="nt-text" :title="notiText(n)">{{ notiText(n) }}</span>
           <span v-if="expanded === n.id && notiDetail(n)" class="nt-detail">{{ notiDetail(n) }}</span>
         </span>
         <span v-if="!n.is_read" class="nt-dot" aria-label="未读"></span>
@@ -80,7 +80,7 @@ const CATS = [
   { key: 'comment', label: '评论回复', types: 'comment,reply,mention' },
   { key: 'friend', label: '关注好友', types: 'friend_request,friend_accepted,follow' },
   { key: 'message', label: '私信', types: 'message' },
-  { key: 'updates', label: '更新动态', types: 'series_update,doc_update,doc_cited,digest' },
+  { key: 'updates', label: '更新动态', types: 'series_update,doc_update,doc_cited,digest,import_done,import_failed' },
   { key: 'system', label: '系统', types: 'admin_notice,admin_coins,redeem' },
 ]
 const PAGE = 30
@@ -101,6 +101,10 @@ function decUnread(n) {
 const emptyCta = computed(() => ({
   message: { label: '去消息看看', to: '/zhiyu/messages' },
   friend: { label: '去找好友', to: '/zhiyu/friends?tab=friends' },
+  updates: { label: '去看看合集', to: '/zhiyu/notes' },
+  system: { label: '去设置看看', to: '/zhiyu/settings' },
+  like: { label: '去书房发一篇', to: '/zhiyu/edit' },
+  comment: { label: '去广场逛逛', to: '/zhiyu/notes' },
 }[cat.value] || { label: '去广场看看', to: '/zhiyu/notes' }))
 const hasMore = ref(false)
 const loading = ref(true)
