@@ -254,7 +254,11 @@ def _extract_pdf(path, meta=None):
                 if vtext:
                     from ink_ocr import _clean_ocr_text
                     vtext = _clean_ocr_text(vtext)
-                    if _ocr_score(vtext) > _ocr_score(text) + 0.05:
+                    # 数学页 LaTeX 符号多，纯占比评分会误杀视觉结果
+                    # （《雅可比换元》实测）：视觉不乱码、或认出的
+                    # 中文量翻倍，就选视觉。
+                    cjk = lambda s: len(re.findall(r'[\u4e00-\u9fff]', s))
+                    if not _ocr_suspect(vtext) or cjk(vtext) > 2 * cjk(text):
                         text = vtext
                         engines.add('vision')
             if text:
