@@ -18,6 +18,23 @@ KNOWN_NOTI_TYPES = {'like', 'favorite', 'comment', 'reply', 'mention', 'message'
                     'doc_update', 'doc_cited', 'digest', 'admin_notice',
                     'admin_coins', 'redeem', 'import_done', 'import_failed'}
 
+# 规范六类（2026-12-29 契约核补）：unread_by_type 的 key 是原始 type，
+# App 按 admin_notice/system/... 认「系统」类，认不出 admin_coins（发币）
+# 与 redeem（兑换），会把这两类未读算进互动。补 unread_by_category 六个
+# 规范 key，与网页通知中心六 tab 同一分区（不重叠、求和=全量未读）；
+# unread_by_type 原样保留，不加别名键（网页「全部」徽标按值求和，
+# 加别名会双计）。不认识的旧 type 归 updates，不冒充系统。
+NOTI_CATEGORIES = {
+    'like': ('like', 'favorite'),
+    'comment': ('comment', 'reply', 'mention'),
+    'friend': ('friend_request', 'friend_accepted', 'follow'),
+    'message': ('message',),
+    'updates': ('series_update', 'doc_update', 'doc_cited', 'digest'),
+    'system': ('admin_notice', 'admin_coins', 'redeem'),
+}
+_TYPE_TO_NOTI_CATEGORY = {t: c for c, types in NOTI_CATEGORIES.items()
+                          for t in types}
+
 
 def _clean_types(raw):
     """types 入参归一：数组或逗号串 → 已知类型列表（去重保序）。
@@ -108,10 +125,14 @@ def notifications_list(user=None):
                         "WHERE n.user_id=%s AND n.is_read=0" + base_hide_sql +
                         " GROUP BY n.type", [user['id']] + base_hide_args)
             unread_by_type = {r['t']: r['c'] for r in cur.fetchall()}
+            unread_by_category = {c: 0 for c in NOTI_CATEGORIES}
+            for t, c in unread_by_type.items():
+                unread_by_category[_TYPE_TO_NOTI_CATEGORY.get(t, 'updates')] += c
     finally:
         conn.close()
     return jsonify({'list': rows, 'unread': unread, 'has_more': has_more,
-                    'unread_by_type': unread_by_type})
+                    'unread_by_type': unread_by_type,
+                    'unread_by_category': unread_by_category})
 
 @bp.route('/api/notifications/prefs', methods=['GET', 'PUT'])
 @require_login

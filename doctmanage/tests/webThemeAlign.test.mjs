@@ -68,7 +68,7 @@ t('CSS 四主题块齐全且无旧 starlight/minimal 块', () => {
   assert(!css.includes('data-theme="minimal"'), '仍有 minimal 块')
 })
 t('墨白=白底近黑字、玄黑=黑底近白字（App 调色板）', () => {
-  assert(block('inkwhite').includes('--bg: #ffffff'))
+  assert(block('inkwhite').includes('--bg: #f6f6f7')) // 2026-12-30 微对比分层：页底微灰、卡面纯白
   assert(block('black').includes('--bg: #0a0a0b'))
   assert(block('black').includes('--card-bg: #141416'), '玄黑卡面不能是浅灰')
 })
@@ -81,7 +81,7 @@ t('每主题语义槽齐全（含侧栏/胶囊，不靠暖纸兜底）', () => {
 })
 t(':root 默认=墨白（漏 data-theme 不掉暖纸/蓝紫）', () => {
   const root = css.match(/:root \{([\s\S]*?)\n\}/)[1]
-  assert(root.includes('--bg: #ffffff'), ':root --bg 应为墨白白底')
+  assert(root.includes('--bg: #f6f6f7'), ':root --bg 应为墨白微灰页底')
 })
 t('二维码黑码白底不随主题（全局守卫）', () => {
   assert(/\.zy-qr[^{]*\{[^}]*background:\s*#fff/.test(css), '缺 .zy-qr 白底守卫')

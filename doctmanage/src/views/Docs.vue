@@ -563,7 +563,7 @@ onUnmounted(() => { if (offNet) offNet() })
   flex-wrap: wrap;
   margin-bottom: 22px;
 }
-.room-title { margin: 0; font-family: var(--font-display); font-size: var(--title-lg, 26px); font-weight: 700; color: var(--text1); }
+.room-title { margin: 0; font-family: var(--font-display); font-size: var(--title-lg, 26px); font-weight: var(--fw-bold); color: var(--text1); }
 .room-head-right { display: flex; align-items: center; gap: var(--sp-3); flex: 0 1 460px; margin-left: auto; }
 .room-search {
   display: flex; align-items: center; gap: var(--sp-2);
@@ -582,7 +582,7 @@ onUnmounted(() => { if (offNet) offNet() })
   padding: 9px 18px; border-radius: 999px; cursor: pointer;
   border: 1px solid color-mix(in srgb, var(--brand-1) 45%, transparent);
   background: color-mix(in srgb, var(--brand-1) 10%, transparent);
-  color: var(--brand-1); font-size: 14px; font-weight: 600; white-space: nowrap;
+  color: var(--brand-1); font-size: 14px; font-weight: var(--fw-semi); white-space: nowrap;
 }
 .room-add:hover { background: color-mix(in srgb, var(--brand-1) 18%, transparent); }
 
@@ -590,7 +590,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .room-sec + .room-sec { border-top: 1px solid var(--hairline, var(--border)); padding-top: 30px; }
 /* 区块标题：kicker 式——小号衬线、宽字距、铜棕，后面一条细线拉满（与简报同款） */
 .room-h {
-  margin: 0 0 var(--sp-4); font-size: 12.5px; font-weight: 700; letter-spacing: .28em; color: var(--brand-1);
+  margin: 0 0 var(--sp-4); font-size: 12.5px; font-weight: var(--fw-bold); letter-spacing: .28em; color: var(--brand-1);
   font-family: var(--font-display);
   display: flex; align-items: center; gap: var(--sp-3);
 }
@@ -613,7 +613,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .now-ic .app-ic { width: 24px; height: 24px; }
 .now-body { flex: 1; min-width: 0; }
 .now-title {
-  margin: 0 0 6px; font-size: 19px; font-weight: 700; color: var(--text1);
+  margin: 0 0 6px; font-size: 19px; font-weight: var(--fw-bold); color: var(--text1);
   font-family: var(--font-display);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -622,7 +622,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .now-bar { height: 6px; background: var(--hairline, var(--border)); border-radius: 3px; overflow: hidden; }
 .now-fill { height: 100%; background: var(--brand-1); transition: width .3s ease; }
 .now-prog { margin: 10px 0 0; font-size: var(--fs-md); color: var(--text2); }
-.now-go { flex-shrink: 0; font-size: 14.5px; font-weight: 600; color: var(--brand-1); white-space: nowrap; }
+.now-go { flex-shrink: 0; font-size: 14.5px; font-weight: var(--fw-semi); color: var(--brand-1); white-space: nowrap; }
 /* 移出按钮在卡片内部右上角，不再骑在顶边上 */
 .now-out {
   flex-shrink: 0; align-self: flex-start; margin-top: var(--sp-1);
@@ -690,7 +690,7 @@ onUnmounted(() => { if (offNet) offNet() })
 }
 .folder-head .app-ic { width: 18px; height: 18px; color: var(--brand-1); flex-shrink: 0; }
 .folder-name {
-  font-size: 15.5px; font-weight: 700; color: var(--text1);
+  font-size: 15.5px; font-weight: var(--fw-bold); color: var(--text1);
   font-family: var(--font-display);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -710,7 +710,7 @@ onUnmounted(() => { if (offNet) offNet() })
 }
 .chip span { margin-left: 2px; font-size: var(--fs-sm); opacity: .75; }
 .chip.on {
-  border-color: var(--brand-1); color: var(--brand-1); font-weight: 600;
+  border-color: var(--brand-1); color: var(--brand-1); font-weight: var(--fw-semi);
   background: color-mix(in srgb, var(--brand-1) 10%, transparent);
 }
 .chip.on span { color: var(--brand-1); opacity: 1; }
@@ -739,7 +739,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .room-cta {
   padding: 10px var(--sp-6); border-radius: 999px; cursor: pointer;
   border: none; background: var(--tan-btn, #c08a4e); color: #fff;
-  font-size: 14px; font-weight: 600;
+  font-size: 14px; font-weight: var(--fw-semi);
 }
 .room-cta.ghost {
   background: transparent; color: var(--brand-1);
@@ -758,7 +758,7 @@ onUnmounted(() => { if (offNet) offNet() })
   padding: 22px var(--sp-6); box-shadow: var(--shadow-1);
   display: flex; flex-direction: column; box-sizing: border-box;
 }
-.add-panel h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); font-weight: 700; color: var(--text1); font-family: var(--font-display); }
+.add-panel h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text1); font-family: var(--font-display); }
 .add-tip { margin: 0 0 14px; font-size: var(--fs-md); line-height: 1.7; color: var(--text2); }
 .add-search {
   width: 100%; box-sizing: border-box; padding: 10px 14px; margin-bottom: var(--sp-3);
@@ -804,7 +804,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .add-select-all { background: none; border: none; color: var(--brand-1); font-size: 12.5px; cursor: pointer; padding: 0; }
 .add-batch {
   padding: var(--sp-2) 18px; border-radius: 999px; border: none; cursor: pointer;
-  background: var(--brand-1); color: #fff; font-size: 13.5px; font-weight: 600;
+  background: var(--brand-1); color: #fff; font-size: 13.5px; font-weight: var(--fw-semi);
 }
 .add-batch:disabled { opacity: .6; cursor: default; }
 

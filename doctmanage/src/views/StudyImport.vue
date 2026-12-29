@@ -474,10 +474,10 @@ async function aiConfirm() {
 .si-head { display: flex; align-items: center; gap: 10px; }
 .si-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
 .si-back:disabled { opacity: .4; cursor: not-allowed; }
-.si-title { margin: 0; font-size: var(--title-sm); font-weight: 800; font-family: var(--font-display); }
+.si-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); font-family: var(--font-display); }
 .si-tabs { display: flex; gap: 8px; margin: 16px 0 4px; flex-wrap: wrap; }
 .si-tab { padding: 7px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
-.si-tab.on { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: 700; }
+.si-tab.on { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: var(--fw-bold); }
 .si-tip { color: var(--text2); font-size: 13.5px; line-height: 1.8; margin: 14px 0 18px; }
 .si-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .si-row > label:first-child { width: 52px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }
@@ -490,17 +490,17 @@ async function aiConfirm() {
 .si-files li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .si-file-name { flex: 1; min-width: 160px; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .si-file-state { font-size: 12.5px; color: var(--text2); }
-.si-file-state.ok { color: var(--brand-1); font-weight: 600; }
-.si-file-state.failed { color: var(--danger, #e45); font-weight: 600; }
-.si-file-go { font-size: 12.5px; color: var(--brand-1); text-decoration: none; font-weight: 600; white-space: nowrap; }
-.si-progress { font-size: 13.5px; color: var(--brand-1); font-weight: 600; }
+.si-file-state.ok { color: var(--brand-1); font-weight: var(--fw-semi); }
+.si-file-state.failed { color: var(--danger, #e45); font-weight: var(--fw-semi); }
+.si-file-go { font-size: 12.5px; color: var(--brand-1); text-decoration: none; font-weight: var(--fw-semi); white-space: nowrap; }
+.si-progress { font-size: 13.5px; color: var(--brand-1); font-weight: var(--fw-semi); }
 .si-result { font-size: 13.5px; line-height: 1.7; }
-.si-err { font-size: 13px; color: var(--danger, #e45); font-weight: 600; }
+.si-err { font-size: 13px; color: var(--danger, #e45); font-weight: var(--fw-semi); }
 .si-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
 .si-btn { padding: 9px 22px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; white-space: nowrap; }
 .si-btn:hover:not(:disabled) { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .si-btn:disabled { opacity: .45; cursor: not-allowed; }
-.si-btn.primary { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: 700; }
+.si-btn.primary { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: var(--fw-bold); }
 .si-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--text2); }
 .si-hint-inline { font-size: 12px; color: var(--text2); }
 .si-folder-btn { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13.5px; cursor: pointer; white-space: nowrap; }

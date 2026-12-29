@@ -435,6 +435,8 @@ export default {
 }
 /* 拖动 / 收起成小圆点时不浮动 */
 .tball.dragging, .tball.minimized { animation: none; }
+/* 拖拽跟手：进行时零过渡零延迟，松手回位才走过渡 */
+.tball.dragging { transition: none; cursor: grabbing; }
 .tball.placed { right: auto; }
 /* 面板打开时球淡出（不拦截面板底部的输入框/发送按钮），关闭后淡回 */
 .tball.is-hidden { opacity: 0; pointer-events: none; visibility: hidden; }
@@ -448,11 +450,11 @@ export default {
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   display: flex; align-items: center; justify-content: center;
-  color: #fff; font-size: var(--fs-xxl); font-weight: 800; letter-spacing: 0;
+  color: #fff; font-size: var(--fs-xxl); font-weight: var(--fw-xbold); letter-spacing: 0;
   cursor: grab;
   touch-action: none;
   user-select: none;
-  transition: box-shadow .2s, transform .15s;
+  transition: box-shadow .2s var(--ease-out), transform .22s var(--ease-spring);
 }
 .tball-inner:hover { transform: scale(1.06); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38); }
 /* 摸头：开心地蹦一下 */
@@ -476,7 +478,7 @@ export default {
   pointer-events: none;
   font-family: var(--font-display);
   color: #8a6d4b;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   white-space: nowrap;
 }
 .tball-zzz span { display: inline-block; opacity: 0; animation: tball-zzz-rise 2.6s linear infinite; }
@@ -529,7 +531,7 @@ export default {
   background: transparent;
   color: var(--brand-1);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   padding: 5px var(--sp-3);
   border-radius: 999px;
   cursor: pointer;

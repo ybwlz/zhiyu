@@ -192,7 +192,7 @@ async function onPick(e) {
   justify-content: space-between;
   padding: var(--sp-1) 2px var(--sp-3);
   font-size: 14px;
-  font-weight: 800;
+  font-weight: var(--fw-xbold);
   color: var(--text1);
 }
 .cs-close {
@@ -220,7 +220,7 @@ async function onPick(e) {
 .cs-ico { font-size: 21px; flex-shrink: 0; display: inline-flex; }
 .cs-ico .app-ic { width: 21px; height: 21px; }
 .cs-txt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.cs-txt b { font-size: 14px; color: var(--text1); font-weight: 700; }
+.cs-txt b { font-size: 14px; color: var(--text1); font-weight: var(--fw-bold); }
 .cs-txt i { font-size: 11.5px; color: var(--text2); font-style: normal; }
 .cs-arrow { color: var(--text2); font-size: 14px; }
 .cs-soon {
@@ -270,11 +270,11 @@ async function onPick(e) {
   background: var(--brand-1);
   color: #fff;
   font-size: var(--fs-md);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   cursor: pointer;
   white-space: nowrap;
 }
-.cs-link-go:hover { background: color-mix(in srgb, var(--brand-1) 82%, #000); }
+.cs-link-go:hover { background: color-mix(in srgb, var(--brand-1) 82%, #1a1a1c); }
 .cs-link-go:disabled { opacity: .5; cursor: not-allowed; }
 
 .cs-fade-enter-active, .cs-fade-leave-active { transition: opacity .2s ease; }

@@ -941,12 +941,12 @@ export default {
 .set-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); margin-bottom: 20px; }
 .set-title {
   font-family: var(--font-display);
-  font-size: var(--title-lg); font-weight: 700; margin: 0 0 var(--sp-1); color: var(--text1);
+  font-size: var(--title-lg); font-weight: var(--fw-bold); margin: 0 0 var(--sp-1); color: var(--text1);
 }
 .set-sub { font-size: var(--fs-md); color: var(--text2); margin: 0; }
 .page-back {
   background: var(--btn-bg); border: 1px solid var(--border); border-radius: 999px;
-  color: var(--text1); font-size: 13.5px; font-weight: 600; font-family: inherit;
+  color: var(--text1); font-size: 13.5px; font-weight: var(--fw-semi); font-family: inherit;
   padding: 8px 16px; line-height: 1.4; flex-shrink: 0; min-height: 40px;
   cursor: pointer; transition: color .15s, border-color .15s;
 }
@@ -962,7 +962,7 @@ export default {
 .set-card + .set-card { border-top: 1px solid var(--border); }
 .set-group {
   margin: 0 0 6px; font-family: var(--font-display);
-  font-size: var(--fs-lg); font-weight: 700; color: var(--text1);
+  font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text1);
   display: flex; align-items: center; gap: var(--sp-2);
 }
 .set-group .app-ic { color: var(--brand-1); }
@@ -972,7 +972,7 @@ export default {
   width: 56px; height: 56px; border-radius: 50%; overflow: hidden;
   background: var(--brand-1);
   display: flex; align-items: center; justify-content: center;
-  color: #fff; font-size: 22px; font-weight: 700; flex-shrink: 0;
+  color: #fff; font-size: 22px; font-weight: var(--fw-bold); flex-shrink: 0;
 }
 .set-avatar.big { width: 68px; height: 68px; font-size: 28px; }
 .set-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -980,9 +980,9 @@ export default {
 .avatar-view { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
 .avatar-view img { width: 220px; height: 220px; border-radius: 50%; object-fit: cover; border: 3px solid #fff; box-shadow: 0 8px 40px rgba(0,0,0,.5); }
 .acct-info { min-width: 0; }
-.acct-name { font-size: 17px; font-weight: 800; color: var(--text1); display: flex; align-items: center; gap: var(--sp-2); }
+.acct-name { font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); display: flex; align-items: center; gap: var(--sp-2); }
 .role-badge {
-  font-size: 10.5px; font-weight: 700; padding: 2px var(--sp-2); border-radius: 999px;
+  font-size: 10.5px; font-weight: var(--fw-bold); padding: 2px var(--sp-2); border-radius: 999px;
   color: var(--text2); background: color-mix(in srgb, var(--brand-1) 10%, transparent);
   border: 1px solid var(--border); white-space: nowrap;
 }
@@ -1069,7 +1069,7 @@ export default {
   width: 34px; height: 34px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   border: 1px solid var(--border);
-  color: #fff; font-size: var(--fs-base); font-weight: 700;
+  color: #fff; font-size: var(--fs-base); font-weight: var(--fw-bold);
   box-shadow: inset 0 0 0 2px rgba(255,255,255,.35);
 }
 .dot-paper { background: #f5efe2; color: var(--brand-1); box-shadow: inset 0 0 0 2px rgba(154,106,53,.25); }
@@ -1078,7 +1078,7 @@ export default {
 .dot-inkwhite { background: #ffffff; color: #26292e; box-shadow: inset 0 0 0 2px rgba(38,41,46,.25); }
 .theme-opt.on .theme-dot { box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--brand-1); }
 .theme-label { font-size: var(--fs-sm); color: var(--text2); }
-.theme-opt.on .theme-label { color: var(--text1); font-weight: 700; }
+.theme-opt.on .theme-label { color: var(--text1); font-weight: var(--fw-bold); }
 /* 退出登录吸底栏：sticky 贴视口底部，滚到哪都看得见、点得到；
    去卡片：直接铺暖纸底，只留按钮自己的一圈边框（双边框修复） */
 /* 退出登录在设置主页底部（App 定案）：静态排在入口列表之后，不吸底盖住回收站/关于 */
@@ -1100,7 +1100,7 @@ export default {
   border-radius: 18px; padding: 26px 26px 22px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
 }
-.modal h3 { margin: 0 0 10px; font-family: var(--font-display); font-size: var(--title-sm); font-weight: 700; color: var(--text1); letter-spacing: .02em; }
+.modal h3 { margin: 0 0 10px; font-family: var(--font-display); font-size: var(--title-sm); font-weight: var(--fw-bold); color: var(--text1); letter-spacing: .02em; }
 .modal-tip { font-size: 12.5px; color: var(--text2); margin: 0 0 var(--sp-4); line-height: 1.7; }
 .modal-row { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: 14px; }
 .modal-row label { width: 60px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }
@@ -1123,7 +1123,7 @@ export default {
 .set-search-input { width: 100%; box-sizing: border-box; padding: 11px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 14px; outline: none; font-family: inherit; }
 .set-search-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .set-home-group { margin-bottom: 18px; }
-.set-group-name { font-size: 12.5px; font-weight: 700; color: var(--text2); letter-spacing: .06em; margin: 18px 0 4px; }
+.set-group-name { font-size: 12.5px; font-weight: var(--fw-bold); color: var(--text2); letter-spacing: .06em; margin: 18px 0 4px; }
 .priv-row .set-row-title, .priv-row .set-row-sub { display: block; }
 .set-entry { display: flex; align-items: center; gap: var(--sp-3); width: 100%; box-sizing: border-box; padding: 14px 6px; background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; text-align: left; font-family: inherit; }
 .set-entry:hover .set-row-title { color: var(--brand-1); }
@@ -1146,7 +1146,7 @@ export default {
   padding: 7px 14px; border-radius: 999px; cursor: pointer; font-family: inherit;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13px;
 }
-.seg-btn.on { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: 700; }
+.seg-btn.on { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: var(--fw-bold); }
 .seg-val { font-size: 13px; color: var(--text1); min-width: 44px; text-align: center; }
 .bright-range { width: 130px; accent-color: var(--brand-1); }
 .typeset-preview {
@@ -1159,7 +1159,7 @@ export default {
 .pv-dim { position: absolute; inset: 0; pointer-events: none; }
 .danger-entry .set-row-title { color: #c0392b; }
 .set-btn.danger { background: #c0392b; border-color: transparent; color: #fff; }
-.lang-on { font-size: 12.5px; font-weight: 700; color: var(--brand-1); flex-shrink: 0; }
+.lang-on { font-size: 12.5px; font-weight: var(--fw-bold); color: var(--brand-1); flex-shrink: 0; }
 .dm-row { flex-wrap: nowrap; }
 .dm-row .dm-label { white-space: nowrap; flex-shrink: 0; width: auto; }
 .dm-select { margin-left: auto; min-width: 150px; flex: 0 1 220px; }

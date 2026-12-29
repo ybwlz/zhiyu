@@ -296,7 +296,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 
 .mh-brand {
   font-size: var(--fs-lg);
-  font-weight: 800;
+  font-weight: var(--fw-xbold);
   letter-spacing: .5px;
   color: var(--text1);
   text-decoration: none;
@@ -310,7 +310,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   padding: 0 var(--sp-3);
   border-radius: 999px;
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   letter-spacing: .5px;
   color: var(--text1);
   text-decoration: none;
@@ -355,12 +355,12 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   font-size: 9px;
   line-height: 15px;
   text-align: center;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 .mh-login {
   font-size: var(--fs-md);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: #fff;
   background: var(--brand-1, #3b82f6);
   padding: 6px 14px;
@@ -391,7 +391,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   text-decoration: none;
 }
 .mh-site-link:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
-.mh-site-link.on { color: var(--brand-1); font-weight: 700; }
+.mh-site-link.on { color: var(--brand-1); font-weight: var(--fw-bold); }
 /* 菜单里的主题切换：2×2 小按钮，当前主题铜棕加粗 */
 .mh-site-sep { height: 1px; background: var(--border); margin: 6px var(--sp-1); }
 .mh-site-theme-label { font-size: var(--fs-xs); color: var(--text2); padding: 6px 14px var(--sp-1); letter-spacing: 1px; }
@@ -406,13 +406,13 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   cursor: pointer;
 }
 .mh-site-theme:active { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
-.mh-site-theme.on { color: var(--brand-1); font-weight: 700; border-color: var(--brand-1); }
+.mh-site-theme.on { color: var(--brand-1); font-weight: var(--fw-bold); border-color: var(--brand-1); }
 /* 官网层头像：32px 圆头像按钮（登录后顶栏显示，点开下拉） */
 .mh-me-btn { border: none; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; }
 .mh-me-avatar {
   width: 32px; height: 32px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: var(--brand-1); color: #fff; font-size: 14px; font-weight: 700;
+  background: var(--brand-1); color: #fff; font-size: 14px; font-weight: var(--fw-bold);
   object-fit: cover;
 }
 .mh-me-menu { left: auto; width: 248px; }
@@ -420,11 +420,11 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 .mh-me-avatar-lg {
   width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  background: var(--brand-1); color: #fff; font-size: 17px; font-weight: 700;
+  background: var(--brand-1); color: #fff; font-size: 17px; font-weight: var(--fw-bold);
   object-fit: cover;
 }
 .mh-me-info { min-width: 0; }
-.mh-me-name { font-size: 14px; font-weight: 700; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-me-name { font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mh-me-email { font-size: var(--fs-sm); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .mh-me-item {
   display: block; width: 100%; box-sizing: border-box;
@@ -439,7 +439,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
   justify-content: space-between;
   padding: var(--sp-2) 10px;
   font-size: var(--fs-md);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text1);
 }
 .mh-panel-head button {
@@ -467,7 +467,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 .mh-fade-enter-active, .mh-fade-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .mh-fade-enter-from, .mh-fade-leave-to { opacity: 0; transform: translateY(-6px); }
 .mh-noti-del { border: none; background: transparent; color: var(--text2); cursor: pointer; padding: 2px 6px; }
-.mh-noti-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: 700; font-size: var(--fs-sm); padding: 12px 0; cursor: pointer; }
+.mh-noti-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: var(--fw-bold); font-size: var(--fs-sm); padding: 12px 0; cursor: pointer; }
 
 /* mobile390-touch：顶栏 AI/头像/品牌触控目标够大 */
 .mh-ai { min-height: 40px; min-width: 44px; }

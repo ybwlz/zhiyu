@@ -136,7 +136,7 @@ html.is-scrolling *::-webkit-scrollbar-thumb {
 }
 .markdown-body th {
   background-color: var(--c-bg-soft);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 .markdown-body tr:nth-child(2n) {
   background-color: var(--c-bg-soft);
@@ -207,7 +207,7 @@ html.is-scrolling *::-webkit-scrollbar-thumb {
   top: 14px; /* Align vertically with copy button center approx */
   right: 16px; /* Align horizontally */
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   color: var(--c-text-2); /* More visible color */
   opacity: 0.6;
   z-index: 9;
@@ -381,7 +381,7 @@ html.dark .markdown-body .hljs-link { color: #79c0ff; }
 html.dark .markdown-body .hljs-addition { color: #7ee787; }
 html.dark .markdown-body .hljs-deletion { color: #ffa198; }
 html.dark .markdown-body .hljs-emphasis { font-style: italic; }
-html.dark .markdown-body .hljs-strong { font-weight: 700; }
+html.dark .markdown-body .hljs-strong { font-weight: var(--fw-bold); }
 
 /* Typography */
 .markdown-body {
@@ -389,7 +389,7 @@ html.dark .markdown-body .hljs-strong { font-weight: 700; }
   font-size: 15px; /* Decreased base font size from 17px to 15px */
   color: var(--c-text-1);
 }
-.markdown-body h1 { font-size: 2.0rem; margin-bottom: 32px; font-weight: 700; line-height: 1.3; }
+.markdown-body h1 { font-size: 2.0rem; margin-bottom: 32px; font-weight: var(--fw-bold); line-height: 1.3; }
 .markdown-body {
   counter-reset: kb-section;
 }
@@ -410,7 +410,7 @@ html.dark .markdown-body .hljs-strong { font-weight: 700; }
   content: counter(kb-section, decimal-leading-zero);
   flex-shrink: 0;
   font-size: 0.6em;
-  font-weight: 800;
+  font-weight: var(--fw-xbold);
   letter-spacing: 0.04em;
   padding: 5px 11px;
   border-radius: 9px;
@@ -533,7 +533,7 @@ html.dark .markdown-body .hljs-strong { font-weight: 700; }
 
 /* Common Components */
 .site-title {
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   font-size: 1.1rem;
   cursor: pointer;
   display: block;
@@ -592,7 +592,7 @@ html.dark .markdown-body .hljs-strong { font-weight: 700; }
 }
 .theme-btn.on .thumb {
   transform: translateX(18px);
-  background: #000;
+  background: #1a1a1c;
 }
 .theme-btn.on .icon {
   font-size: 12px;
@@ -612,7 +612,7 @@ html.dark .markdown-body .hljs-strong { font-weight: 700; }
 }
 .group-title {
   padding: 8px 24px;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   cursor: pointer;
   display: flex;
   justify-content: space-between;
@@ -663,7 +663,7 @@ html.dark .markdown-body .hljs-strong { font-weight: 700; }
 
 /* Outline Links */
 .outline-title {
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   margin-bottom: 8px;
   font-size: 14px;
   letter-spacing: 0.5px;
@@ -737,12 +737,12 @@ html[data-theme] {
     border: none !important;
     box-shadow: none !important;
     border-radius: 0 !important;
-    color: #000 !important;
+    color: #1a1a1c !important;
   }
   .markdown-body { max-width: 100% !important; }
-  a { color: #000 !important; text-decoration: none !important; }
-  mjx-container { color: #000 !important; }
-  pre, code { background: #f5f5f5 !important; color: #000 !important; }
+  a { color: #1a1a1c !important; text-decoration: none !important; }
+  mjx-container { color: #1a1a1c !important; }
+  pre, code { background: #f5f5f5 !important; color: #1a1a1c !important; }
 }
 /* ═══ 移动端公式防溢出 ═══ */
 .markdown-body { overflow-wrap: break-word; word-break: break-word; }
@@ -771,11 +771,11 @@ html[data-theme] {
 }
 .markdown-body a.cite-card:hover { text-decoration: none; filter: brightness(0.97); }
 .markdown-body .cite-tag { font-size: 12px; color: var(--c-text-2); white-space: nowrap; }
-.markdown-body .cite-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.markdown-body .cite-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-semi); }
 .markdown-body .cite-arrow { color: var(--c-text-2); font-size: 18px; line-height: 1; }
 /* [[toc]] 目录 */
 .markdown-body .md-toc { border: 1px solid var(--c-border); background: var(--c-bg-soft); padding: 12px 16px; margin-bottom: 1.2em; }
-.markdown-body .md-toc-title { font-weight: 700; margin: 0 0 8px; }
+.markdown-body .md-toc-title { font-weight: var(--fw-bold); margin: 0 0 8px; }
 .markdown-body .md-toc-item { display: block; color: var(--c-text-1); padding: 2px 0; }
 .markdown-body .md-toc-item.lv2 { padding-left: 16px; }
 .markdown-body .md-toc-item.lv3 { padding-left: 32px; font-size: 0.92em; }

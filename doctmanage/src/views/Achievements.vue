@@ -126,9 +126,9 @@ onUnmounted(()=>{window.removeEventListener('zhiyu:net-recovered',load);document
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
 .box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer;padding:6px 10px;min-height:40px}
-.box-title{margin:0;font-size:var(--title-sm);font-weight:800;color:var(--text1);flex:1;font-family:var(--font-display)}
+.box-title{margin:0;font-size:var(--title-sm);font-weight: var(--fw-xbold);color:var(--text1);flex:1;font-family:var(--font-display)}
 .box-count{font-size:var(--fs-sm);color:var(--text2)} .box-tip{text-align:center;padding:44px 0;color:var(--text2);display:flex;flex-direction:column;align-items:center;gap:14px}
-.level-line{color:var(--text1);font-weight:700;margin:0 0 var(--sp-3)}
+.level-line{color:var(--text1);font-weight: var(--fw-bold);margin:0 0 var(--sp-3)}
 .sec{font-family:var(--font-display);font-size:var(--fs-lg);color:var(--text1);margin:var(--sp-4) 0 var(--sp-2)}
 .sub-sec{font-size:var(--fs-md);color:var(--text1);margin:var(--sp-3) 0 var(--sp-1)}
 .row{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid var(--border);color:var(--text1);flex-wrap:wrap}

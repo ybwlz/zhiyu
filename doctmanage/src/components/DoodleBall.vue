@@ -286,7 +286,7 @@ export default {
     // ── 工具 ──
     pickTool(t) {
       this.tool = t
-      if (t === 'pen') this.color = '#000'
+      if (t === 'pen') this.color = '#1a1a1c'
       else if (t === 'pencil') this.color = '#3a3a3a'
       else if (t === 'ball') this.color = '#1a1a1a'
       else if (t === 'hl') this.color = '#ffd93d'
@@ -630,7 +630,7 @@ export default {
 }
 .dball-cur-ico { font-size: var(--fs-lg); display: inline-flex; color: var(--text1); }
 .dball-cur-ico .app-ic { width: 16px; height: 16px; }
-.dball-cur-name { font-size: 12.5px; font-weight: 600; color: var(--text1); }
+.dball-cur-name { font-size: 12.5px; font-weight: var(--fw-semi); color: var(--text1); }
 .dball-cur-color {
   width: 16px; height: 16px; border-radius: 50%;
   border: 1px solid var(--border); margin-left: auto;
@@ -683,13 +683,13 @@ export default {
   background: rgba(220, 38, 38, 0.08);
   border-color: rgba(220, 38, 38, 0.35);
   display: inline-flex; align-items: center; gap: var(--sp-1);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 .dball-tool.del:hover { color: #fff; background: #ef4444; border-color: transparent; }
 .dball-save {
   padding: 10px 0; border: none; border-radius: 10px;
   background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-  color: #fff; font-weight: 600; font-size: 13.5px; cursor: pointer;
+  color: #fff; font-weight: var(--fw-semi); font-size: 13.5px; cursor: pointer;
 }
 .dball-finger {
   display: flex; align-items: center; gap: 6px;

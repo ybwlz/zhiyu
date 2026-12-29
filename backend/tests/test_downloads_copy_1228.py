@@ -18,6 +18,7 @@ downloads——仓内 downloads/ 副本不会盖回线上，但它是服务器�
    或只传包不同步副本这类半截同步；build86 同步时仓内曾整整落后一版）；
 ⑥ 当前发版钉子：version/build/apk_url 与当前包 sha256/size 精确钉死
    （2026-12-29 线上已 89/1.17.4、仓内仍 88 的漂移就是靠人眼发现的；
+   build92 同步时仓内停在 91/1.17.6，同类漂移靠这组钉子拦；
    下次发版同步副本时连这组钉子一起改，改漏任一处即红）。
 跑法：python3 -m pytest tests/test_downloads_copy_1228.py -v（无需 DB）
 """
@@ -97,18 +98,18 @@ class CurrentReleasePinTest(unittest.TestCase):
 
     def test_pinned_release(self):
         v = self.version
-        self.assertEqual(v['version'], '1.17.6')
-        self.assertEqual(v['build'], {'android': 91, 'windows': 12})
+        self.assertEqual(v['version'], '1.17.7')
+        self.assertEqual(v['build'], {'android': 92, 'windows': 12})
         self.assertEqual(v['apk_url'],
-                         'https://www.zhiyur.cn/downloads/zhiyu-flutter-v91.apk')
+                         'https://www.zhiyur.cn/downloads/zhiyu-flutter-v92.apk')
         self.assertEqual(v['win_url'],
                          'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip')
-        self.assertEqual(self.checksums['zhiyu-flutter-v91.apk'], {
-            'sha256': '0f80f93e91a483139dd1fd89d56537a8bcfc80ad4446ba0b039f4572737071e8',
-            'size': 41609017})
+        self.assertEqual(self.checksums['zhiyu-flutter-v92.apk'], {
+            'sha256': 'a30b8b4852ab6b57407c705edbd9f25c789720a76aa7315bdac80aa1d1d8d0ba',
+            'size': 41674657})
         # version.json 顶层 sha256/size（App 更新校验读）必须与 checksums 同口径
-        self.assertEqual(v.get('sha256'), self.checksums['zhiyu-flutter-v91.apk']['sha256'])
-        self.assertEqual(v.get('size'), self.checksums['zhiyu-flutter-v91.apk']['size'])
+        self.assertEqual(v.get('sha256'), self.checksums['zhiyu-flutter-v92.apk']['sha256'])
+        self.assertEqual(v.get('size'), self.checksums['zhiyu-flutter-v92.apk']['size'])
 
 
 if __name__ == '__main__':

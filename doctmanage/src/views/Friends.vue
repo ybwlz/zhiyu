@@ -355,7 +355,7 @@ onMounted(() => { load(); loadFriends() })
 
 <style scoped>
 .friends-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 60px; }
-.page-title { font-size: var(--title-lg); font-weight: 800; color: var(--text1); margin: 0 0 18px; }
+.page-title { font-size: var(--title-lg); font-weight: var(--fw-xbold); color: var(--text1); margin: 0 0 18px; }
 .f-tabs { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-4); }
 .f-tab {
   padding: var(--sp-2) 18px; border-radius: 999px; cursor: pointer;
@@ -364,15 +364,15 @@ onMounted(() => { load(); loadFriends() })
 }
 .f-tab.on {
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  color: #fff; border-color: transparent; font-weight: 600;
+  color: #fff; border-color: transparent; font-weight: var(--fw-semi);
 }
 .f-list { display: flex; flex-direction: column; gap: 10px; }
-.f-sec { margin: 14px 0 2px; font-size: 14px; font-weight: 700; color: var(--text1); }
+.f-sec { margin: 14px 0 2px; font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); }
 .f-sec:first-child { margin-top: 0; }
 .f-none { margin: 0; font-size: 13px; color: var(--text2); }
-.f-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px; background: var(--danger, #e5484d); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.f-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px; background: var(--danger, #e5484d); color: #fff; font-size: 11px; font-weight: var(--fw-bold); vertical-align: 1px; }
 .f-warn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: var(--sp-3); padding: 8px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--brand-1) 10%, transparent); color: var(--text2); font-size: 13px; }
-.f-warn button { border: none; background: none; color: var(--brand-1); font-weight: 600; cursor: pointer; padding: 4px 2px; }
+.f-warn button { border: none; background: none; color: var(--brand-1); font-weight: var(--fw-semi); cursor: pointer; padding: 4px 2px; }
 .follow-btn.danger { border-color: color-mix(in srgb, var(--danger, #e5484d) 55%, transparent); color: var(--danger, #e5484d); }
 .f-tabs { flex-wrap: wrap; }
 .f-total { margin: 0; font-size: var(--fs-sm); color: var(--text2); text-align: center; }
@@ -381,7 +381,7 @@ onMounted(() => { load(); loadFriends() })
 .more-btn {
   align-self: center; padding: 9px 26px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
-  font-size: 13.5px; font-weight: 600;
+  font-size: 13.5px; font-weight: var(--fw-semi);
 }
 .more-btn:disabled { opacity: .55; cursor: default; }
 .follow-btn:disabled, .search-btn:disabled { opacity: .55; cursor: default; }
@@ -408,12 +408,12 @@ onMounted(() => { load(); loadFriends() })
 }
 .f-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .f-info { flex: 1; min-width: 0; cursor: pointer; }
-.f-name { font-size: 14px; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.f-name { font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .f-id { font-size: var(--fs-sm); color: var(--text2); margin-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .follow-btn {
   padding: 6px 18px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
-  font-size: 12.5px; font-weight: 600; transition: all .18s; flex-shrink: 0;
+  font-size: 12.5px; font-weight: var(--fw-semi); transition: all .18s; flex-shrink: 0;
 }
 .follow-btn:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
 .follow-btn.on {
@@ -431,7 +431,7 @@ onMounted(() => { load(); loadFriends() })
 .search-btn {
   padding: 10px 22px; border-radius: var(--r-md); cursor: pointer;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  color: #fff; font-size: 13.5px; font-weight: 600; border: none; transition: opacity .18s;
+  color: #fff; font-size: 13.5px; font-weight: var(--fw-semi); border: none; transition: opacity .18s;
 }
 .search-btn:hover { opacity: .88; }
 

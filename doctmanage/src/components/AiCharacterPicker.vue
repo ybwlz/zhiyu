@@ -90,7 +90,7 @@ onUnmounted(() => window.removeEventListener(AI_CHARACTER_EVENT, onCharacterChan
 }
 .ai-char-opt.on .ai-char-name {
   color: var(--brand-1, #9a6a35);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 .ai-char-check {
   position: absolute;

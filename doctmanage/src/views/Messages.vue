@@ -2386,12 +2386,12 @@ export default {
 .head-left { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 /* 批次 12 任务 7：桌面端回应用的返回按钮（仅桌面端显示，手机端仍用聊天页内的 ← 回列表） */
 .head-back {
-  padding: var(--sp-1) 10px; border-radius: 999px; cursor: pointer; font-size: 12.5px; font-weight: 700;
+  padding: var(--sp-1) 10px; border-radius: 999px; cursor: pointer; font-size: 12.5px; font-weight: var(--fw-bold);
   border: 1px solid var(--border); background: transparent; color: var(--text1);
   display: inline-flex; align-items: center; flex-shrink: 0; transition: background .18s, color .18s;
 }
 .head-back:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 35%, transparent); }
-.head-title { margin: 0; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
+.head-title { margin: 0; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: var(--fw-xbold); color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
 /* 列表顶部搜索（微信式：会话搜索归列表，不归对话区） */
 .msg-search {
   display: flex; align-items: center; gap: var(--sp-2);
@@ -2413,8 +2413,8 @@ export default {
 .msg-search-clear .app-ic { width: 13px; height: 13px; }
 .list-warn { margin: 10px 14px 0; padding: 9px 12px; border-radius: 10px; font-size: var(--fs-sm); color: var(--text1);
   background: color-mix(in srgb, #cf3a3a 10%, transparent); border: 1px solid color-mix(in srgb, #cf3a3a 30%, transparent); }
-.list-warn button { border: none; background: transparent; color: var(--brand-1); font-weight: 700; cursor: pointer; padding: 0 2px; }
-.send-fail { align-self: flex-end; border: none; background: transparent; color: #cf3a3a; font-size: 12px; font-weight: 700;
+.list-warn button { border: none; background: transparent; color: var(--brand-1); font-weight: var(--fw-bold); cursor: pointer; padding: 0 2px; }
+.send-fail { align-self: flex-end; border: none; background: transparent; color: #cf3a3a; font-size: 12px; font-weight: var(--fw-bold);
   cursor: pointer; padding: 3px 4px 0; }
 .send-fail:disabled { opacity: .55; cursor: default; }
 .search-empty { text-align: center; color: var(--text2); font-size: var(--fs-md); padding: var(--sp-8) var(--sp-4); line-height: 1.8; }
@@ -2431,7 +2431,7 @@ export default {
 .msg-menu button { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: none; border-radius: 8px; background: transparent; color: var(--text1); font-size: var(--fs-md); cursor: pointer; text-align: left; }
 .msg-menu button:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .list-divider {
-  padding: var(--sp-2) var(--sp-4) var(--sp-1); font-size: var(--fs-xs); color: var(--text2); font-weight: 600;
+  padding: var(--sp-2) var(--sp-4) var(--sp-1); font-size: var(--fs-xs); color: var(--text2); font-weight: var(--fw-semi);
   background: color-mix(in srgb, var(--btn-bg) 50%, transparent);
 }
 .msg-item {
@@ -2448,7 +2448,7 @@ export default {
 .m-avatar {
   position: relative; width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
   background: color-mix(in srgb, var(--brand-1) 65%, transparent);
-  color: var(--text1); font-size: var(--fs-lg); font-weight: 700;
+  color: var(--text1); font-size: var(--fs-lg); font-weight: var(--fw-bold);
   display: flex; align-items: center; justify-content: center;
 }
 .m-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
@@ -2463,7 +2463,7 @@ export default {
 .group-collage { width: 100%; height: 100%; flex: 1 1 100%; align-self: stretch; border-radius: 50%; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; }
 .group-collage.n1 { grid-template-columns: 1fr; }
 .group-collage.n3 .group-tile:first-child { grid-column: 1 / -1; }
-.group-tile { display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 11px; font-weight: 700; color: #fff; background: color-mix(in srgb, var(--brand-1) 55%, transparent); }
+.group-tile { display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 11px; font-weight: var(--fw-bold); color: #fff; background: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .group-tile:nth-child(2) { background: color-mix(in srgb, var(--brand-2, var(--brand-1)) 55%, transparent); }
 .group-tile:nth-child(3) { background: color-mix(in srgb, var(--brand-1) 75%, transparent); }
 .group-tile:nth-child(4) { background: color-mix(in srgb, var(--brand-2, var(--brand-1)) 75%, transparent); }
@@ -2471,23 +2471,23 @@ export default {
 .m-badge {
   position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: 999px; background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-  color: #fff; font-size: 10.5px; font-weight: 700;
+  color: #fff; font-size: 10.5px; font-weight: var(--fw-bold);
   display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.25);
 }
 .m-info { flex: 1; min-width: 0; }
 .m-top { display: flex; align-items: center; gap: 6px; }
 .m-top .m-time { margin-left: auto; }
-.m-name { font-size: 13.5px; font-weight: 700; color: var(--text1); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.m-name { font-size: 13.5px; font-weight: var(--fw-bold); color: var(--text1); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* 会话类型标签：单聊 / 群聊·N 人 / 官方账号 */
 .m-type {
-  font-size: 10.5px; font-weight: 600; color: var(--brand-1); white-space: nowrap; flex-shrink: 0;
+  font-size: 10.5px; font-weight: var(--fw-semi); color: var(--brand-1); white-space: nowrap; flex-shrink: 0;
   background: color-mix(in srgb, var(--brand-1) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--brand-1) 25%, transparent);
   padding: 1px 6px; border-radius: 999px;
 }
 .m-time { font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; }
 .m-last { font-size: var(--fs-sm); color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-last.unread { color: var(--text1); font-weight: 600; }
+.m-last.unread { color: var(--text1); font-weight: var(--fw-semi); }
 /* 置顶/免打扰：置顶行底色微提，静音徽标降噪成灰（未读数照显） */
 .msg-item.pinned { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
 .m-badge.muted { background: var(--text2); box-shadow: none; }
@@ -2499,7 +2499,7 @@ export default {
   background: var(--card-bg); border: 1px solid var(--border); box-shadow: var(--shadow-1);
   display: flex; flex-direction: column; gap: 2px;
 }
-.conv-menu-name { font-size: var(--fs-sm); font-weight: 700; color: var(--text1); padding: 6px 10px 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.conv-menu-name { font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--text1); padding: 6px 10px 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .conv-menu button {
   text-align: left; border: none; background: transparent; color: var(--text1);
   font-size: var(--fs-md); padding: 9px 10px; border-radius: 8px; cursor: pointer; min-height: 40px;
@@ -2515,7 +2515,7 @@ export default {
 }
 .recall-btn {
   border: none; background: transparent; color: var(--brand-1); font-size: 11px;
-  font-weight: 600; cursor: pointer; padding: 2px 4px; margin-left: 6px;
+  font-weight: var(--fw-semi); cursor: pointer; padding: 2px 4px; margin-left: 6px;
 }
 .recall-btn:disabled { opacity: .5; cursor: default; }
 /* 群头像设置行 */
@@ -2543,14 +2543,14 @@ export default {
 .ch-avatar {
   width: 42px; height: 42px; border-radius: 50%; overflow: hidden;
   background: color-mix(in srgb, var(--brand-1) 65%, transparent);
-  color: var(--text1); font-size: var(--fs-lg); font-weight: 700;
+  color: var(--text1); font-size: var(--fs-lg); font-weight: var(--fw-bold);
   display: flex; align-items: center; justify-content: center;
 }
 .ch-avatar img { width: 100%; height: 100%; object-fit: cover; }
 /* AI 会话头：同款小屿 svg（与列表行、悬浮球、AI 面板一致，不用机器人图标） */
 .ch-avatar.ai-avatar { background: var(--brand-1); color: #fff; }
 .ch-txt { line-height: 1.3; min-width: 0; flex: 1; }
-.ch-name { font-size: 14.5px; font-weight: 800; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ch-name { font-size: 14.5px; font-weight: var(--fw-xbold); color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ch-id { font-size: 11.5px; color: var(--text2); }
 .ch-go {
   padding: 6px var(--sp-4); border-radius: 999px; cursor: pointer;
@@ -2569,7 +2569,7 @@ export default {
 .ch-export {
   padding: 6px var(--sp-3); border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: transparent; color: var(--text2);
-  font-size: 12.5px; font-weight: 600;
+  font-size: 12.5px; font-weight: var(--fw-semi);
   display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
   transition: background .18s, color .18s, border-color .18s;
 }
@@ -2580,7 +2580,7 @@ export default {
 .notice-body { gap: 0; }
 .notice-row { padding: 14px var(--sp-1); border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
 .notice-row:last-child { border-bottom: none; }
-.notice-title { font-size: 13.5px; font-weight: 700; color: var(--text1); }
+.notice-title { font-size: 13.5px; font-weight: var(--fw-bold); color: var(--text1); }
 .notice-row.unread .notice-title::before {
   content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
   background: var(--brand-1); margin-right: 7px; vertical-align: 1px;
@@ -2629,7 +2629,7 @@ export default {
 .bubble.img-only { padding: 6px; }
 .bubble-img { display: block; max-width: 220px; width: 100%; border-radius: 10px; cursor: zoom-in; }
 .ai-bubble { background: color-mix(in srgb, var(--brand-1) 10%, var(--btn-bg)); border-color: color-mix(in srgb, var(--brand-1) 30%, var(--border)); }
-.bubble-name { display: block; font-size: 11.5px; color: var(--brand-1); font-weight: 600; margin-bottom: 3px; }
+.bubble-name { display: block; font-size: 11.5px; color: var(--brand-1); font-weight: var(--fw-semi); margin-bottom: 3px; }
 .chat-time { font-size: 10px; color: var(--text2); margin: 3px var(--sp-1) var(--sp-2); }
 /* P2-28：在线绿点 / typing 提示 / 已读回执 / 文件气泡 / 群管理 */
 .online-dot {
@@ -2641,7 +2641,7 @@ export default {
   flex-shrink: 0; padding: 6px 18px 0; font-size: var(--fs-sm); color: var(--brand-1);
   background: color-mix(in srgb, var(--card-bg) 70%, transparent);
 }
-.read-mark { color: var(--brand-1); font-weight: 600; }
+.read-mark { color: var(--brand-1); font-weight: var(--fw-semi); }
 .bubble.file-only { padding: var(--sp-2); max-width: 100%; }
 /* 语音气泡：播放钮+声波条+时长+进度，颜色走主题变量（玄黑可读） */
 .bubble.voice-only { padding: var(--sp-2) var(--sp-3); max-width: 100%; }
@@ -2658,7 +2658,7 @@ export default {
   background: color-mix(in srgb, var(--text2) 45%, transparent);
 }
 .voice-bars i.on { background: var(--brand-1); }
-.voice-dur { flex-shrink: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text1); }
+.voice-dur { flex-shrink: 0; font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--text1); }
 .voice-progress {
   position: absolute; left: 2px; right: 2px; bottom: 0; height: 3px;
   border-radius: 3px; overflow: hidden;
@@ -2684,10 +2684,10 @@ export default {
 }
 @keyframes voice-rec-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .voice-rec-dot { animation: none; } }
-.voice-rec-txt { flex: 1; min-width: 120px; font-weight: 600; }
+.voice-rec-txt { flex: 1; min-width: 120px; font-weight: var(--fw-semi); }
 .voice-rec-cancel, .voice-rec-send {
   border-radius: 999px; padding: 6px 14px; cursor: pointer;
-  font-size: var(--fs-sm); font-weight: 700; font-family: inherit;
+  font-size: var(--fs-sm); font-weight: var(--fw-bold); font-family: inherit;
 }
 .voice-rec-cancel {
   border: 1px solid var(--border); background: transparent; color: var(--text1);
@@ -2707,15 +2707,15 @@ export default {
 }
 .file-ic .app-ic { width: 19px; height: 19px; }
 .file-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
-.file-name { font-size: var(--fs-md); font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file-name { font-size: var(--fs-md); font-weight: var(--fw-semi); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .file-size { font-size: var(--fs-xs); color: var(--text2); }
 .file-dl { width: 16px; height: 16px; color: var(--text2); flex-shrink: 0; }
 /* 文件预览层 */
 .fp-mask { position: fixed; inset: 0; z-index: 320; background: var(--overlay-bg); display: flex; align-items: center; justify-content: center; padding: 18px; box-sizing: border-box; }
 .fp-dialog { width: min(880px, 100%); max-height: 92vh; display: flex; flex-direction: column; background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-1); }
 .fp-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-.fp-name { flex: 1; min-width: 0; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.fp-dl { display: inline-flex; align-items: center; gap: 4px; color: var(--brand-1); font-size: 13px; font-weight: 600; text-decoration: none; flex-shrink: 0; }
+.fp-name { flex: 1; min-width: 0; font-weight: var(--fw-bold); color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fp-dl { display: inline-flex; align-items: center; gap: 4px; color: var(--brand-1); font-size: 13px; font-weight: var(--fw-semi); text-decoration: none; flex-shrink: 0; }
 .fp-dl .app-ic { width: 14px; height: 14px; }
 .fp-x { border: none; background: none; cursor: pointer; color: var(--text2); display: inline-flex; padding: 4px; flex-shrink: 0; }
 .fp-x .app-ic { width: 16px; height: 16px; }
@@ -2736,13 +2736,13 @@ export default {
 .g-rename-row { display: flex; gap: var(--sp-2); }
 .g-rename-row .g-input { flex: 1; min-width: 0; }
 .g-owner-tag {
-  font-size: 10px; color: var(--brand-1); font-weight: 700;
+  font-size: 10px; color: var(--brand-1); font-weight: var(--fw-bold);
   background: color-mix(in srgb, var(--brand-1) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--brand-1) 25%, transparent);
   padding: 0 5px; border-radius: 999px; margin-left: 6px;
 }
 .g-online { font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; }
-.g-online.on { color: #3fa66a; font-weight: 600; }
+.g-online.on { color: #3fa66a; font-weight: var(--fw-semi); }
 .g-remove {
   border: none; background: transparent; color: var(--text2); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; padding: 2px; flex-shrink: 0;
@@ -2788,7 +2788,7 @@ export default {
 .ai-pending-x:hover { color: #b4442c; border-color: #b4442c; }
 .ai-pending-hint { font-size: 11.5px; color: var(--text2); }
 /* @选人面板：贴输入区上方，主题变量走色（玄黑可读），窄窗不横滚 */
-.mention-btn { font-size: 17px; font-weight: 700; color: var(--text2); }
+.mention-btn { font-size: 17px; font-weight: var(--fw-bold); color: var(--text2); }
 .mention-panel {
   position: absolute; left: 14px; right: 14px; bottom: calc(100% + 6px); z-index: 5;
   background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px;
@@ -2806,10 +2806,10 @@ export default {
 .mention-ava {
   width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; overflow: hidden;
   background: color-mix(in srgb, var(--brand-1) 55%, transparent); color: #fff;
-  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px;
+  display: flex; align-items: center; justify-content: center; font-weight: var(--fw-bold); font-size: 13px;
 }
 .mention-ava img { width: 100%; height: 100%; object-fit: cover; }
-.mention-name { font-size: var(--fs-md); font-weight: 600; flex: 0 0 auto; max-width: 45%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mention-name { font-size: var(--fs-md); font-weight: var(--fw-semi); flex: 0 0 auto; max-width: 45%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mention-uname { font-size: var(--fs-sm); color: var(--text2); flex: 1 1 auto; min-width: 0; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .emoji-panel {
   position: absolute; left: 14px; right: 14px; bottom: calc(100% + 6px); z-index: 5;
@@ -2836,7 +2836,7 @@ export default {
 .send-btn {
   padding: 10px var(--sp-6); border-radius: 13px; border: none; cursor: pointer;
   background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-  color: #fff; font-size: 13.5px; font-weight: 700; transition: all .18s;
+  color: #fff; font-size: 13.5px; font-weight: var(--fw-bold); transition: all .18s;
 }
 .send-btn:hover { filter: brightness(1.08); }
 .send-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -2848,7 +2848,7 @@ export default {
 .center.empty .sub { font-size: var(--fs-sm); color: var(--text2); opacity: .75; }
 .empty-go {
   display: block; width: fit-content; margin: 18px auto 0; padding: 9px 22px; border-radius: 999px;
-  border: none; cursor: pointer; font-size: 13.5px; font-weight: 700;
+  border: none; cursor: pointer; font-size: 13.5px; font-weight: var(--fw-bold);
   background: var(--brand-1); color: #fff;
 }
 
@@ -2883,16 +2883,16 @@ export default {
 .g-user.on { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .g-avatar {
   width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; overflow: hidden;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; font-size: var(--fs-md); font-weight: 700;
+  background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; font-size: var(--fs-md); font-weight: var(--fw-bold);
   display: flex; align-items: center; justify-content: center;
 }
 .g-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .g-uname { flex: 1; font-size: var(--fs-md); color: var(--text1); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.g-check { color: var(--brand-1); font-weight: 800; opacity: 0; }
+.g-check { color: var(--brand-1); font-weight: var(--fw-xbold); opacity: 0; }
 .g-user.on .g-check { opacity: 1; }
 .g-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: var(--sp-4); }
 .g-cancel { padding: var(--sp-2) 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
-.g-create { padding: var(--sp-2) 20px; border: none; border-radius: 999px; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; cursor: pointer; font-weight: 600; }
+.g-create { padding: var(--sp-2) 20px; border: none; border-radius: 999px; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; cursor: pointer; font-weight: var(--fw-semi); }
 .g-create:disabled { opacity: .45; cursor: not-allowed; }
 
 /* 细滚动条 */
@@ -2964,5 +2964,5 @@ export default {
 .gsearch-item:hover { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
 .gsearch-meta { font-size: 12px; color: var(--text2); }
 .gsearch-text { font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
-.gsearch-hit { background: rgba(255, 213, 79, .45); color: inherit; font-weight: 700; border-radius: 3px; padding: 0 1px; }
+.gsearch-hit { background: rgba(255, 213, 79, .45); color: inherit; font-weight: var(--fw-bold); border-radius: 3px; padding: 0 1px; }
 </style>

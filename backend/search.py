@@ -220,6 +220,25 @@ def enrich_rows(cur, rows, user):
         for r in rows:
             r['liked_by_me'] = r['id'] in liked_set
             r['faved_by_me'] = r['id'] in faved_set
+    # 章节归属标注（2026-12-29）：mixed/mine 结果里合集章节与散篇
+    # 混排，此前行上没有任何标记，看不出是某本书的一章。补
+    # series_id/series_title（散篇 None；一篇编进多本时取最先建的
+    # 那本），界面可标「《合集名》的一章」或点进整本。
+    ids = [r['id'] for r in rows if r.get('id') is not None]
+    series_of = {}
+    if ids:
+        cur.execute(
+            "SELECT si.doc_id AS doc_id, si.series_id AS series_id, "
+            "s.title AS series_title FROM note_series_items si "
+            "JOIN note_series s ON s.id = si.series_id "
+            "WHERE si.doc_id IN (%s) ORDER BY si.series_id ASC"
+            % ','.join(['%s'] * len(ids)), ids)
+        for x in cur.fetchall():
+            series_of.setdefault(x['doc_id'], x)
+    for r in rows:
+        hit = series_of.get(r.get('id'))
+        r['series_id'] = hit['series_id'] if hit else None
+        r['series_title'] = hit['series_title'] if hit else None
     return rows
 
 

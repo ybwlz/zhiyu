@@ -157,7 +157,7 @@ onMounted(load)
   font-size: 18px; color: var(--text1); cursor: pointer;
   padding: 2px var(--sp-1);
 }
-.fav-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; }
+.fav-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); flex: 1; }
 .fav-count { font-size: var(--fs-sm); color: var(--text2); }
 
 .fav-tip { text-align: center; padding: 44px 0; color: var(--text2); font-size: var(--fs-md); line-height: 1.9; }
@@ -204,13 +204,13 @@ onMounted(load)
 .fav-type {
   align-self: flex-start;
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--brand-1, #3b82f6);
   background: color-mix(in srgb, var(--brand-1, #3b82f6) 11%, transparent);
   border-radius: 999px;
   padding: 3px 9px;
 }
-.fav-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; color: var(--text1); line-height: 1.45; padding-right: 30px; }
+.fav-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text1); line-height: 1.45; padding-right: 30px; }
 .fav-excerpt { font-size: var(--fs-md); color: var(--text2); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 30px; }
 .fav-meta { font-size: var(--fs-xs); color: var(--text2); display: flex; align-items: center; gap: 3px; }
 .fav-date { margin-left: auto; font-size: var(--fs-xs); color: var(--text2); }

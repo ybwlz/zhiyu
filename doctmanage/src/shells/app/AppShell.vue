@@ -228,7 +228,7 @@ watch(() => route.fullPath, () => { notiOpen.value = false })
 .as-brand-ic .app-ic { width: 30px; height: 30px; }
 .as-brand-text { display: flex; flex-direction: column; gap: 2px; }
 .as-logo {
-  font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: .04em;
+  font-size: 28px; font-weight: var(--fw-xbold); line-height: 1.1; letter-spacing: .04em;
   color: var(--text1);
   font-family: var(--font-display);
 }
@@ -246,7 +246,7 @@ watch(() => route.fullPath, () => { notiOpen.value = false })
 .as-item:hover { background: color-mix(in srgb, var(--text2) 8%, transparent); color: var(--text1); }
 .as-item.on {
   background: var(--pill-bg, color-mix(in srgb, var(--brand-1) 13%, transparent));
-  color: var(--pill-text, var(--brand-1)); font-weight: 600;
+  color: var(--pill-text, var(--brand-1)); font-weight: var(--fw-semi);
 }
 .as-ic { width: 20px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: inherit; }
 .as-ic .app-ic { width: 18px; height: 18px; }
@@ -277,7 +277,7 @@ watch(() => route.fullPath, () => { notiOpen.value = false })
 .as-noti-ic { position: relative; }
 .as-noti-dot { position: absolute; top: -7px; right: -10px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: #d9534f; color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
 .as-noti-panel { position: fixed; left: 252px; bottom: 20px; width: 360px; max-width: calc(100vw - 276px); max-height: min(560px, calc(100vh - 40px)); overflow-y: auto; z-index: 70; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-1); padding: 10px; box-sizing: border-box; }
-.as-noti-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 10px; font-weight: 700; color: var(--text1); }
+.as-noti-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 10px; font-weight: var(--fw-bold); color: var(--text1); }
 .as-noti-head span { flex: 1; }
 .as-noti-readall, .as-noti-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-family: inherit; font-size: var(--fs-sm); }
 .as-noti-close { border: none; background: transparent; color: var(--text2); cursor: pointer; font-size: 14px; }
@@ -314,5 +314,5 @@ watch(() => route.fullPath, () => { notiOpen.value = false })
 }
 .as-noti-del { border: none; background: transparent; color: var(--text2); cursor: pointer; padding: 2px 6px; }
 .as-noti-del:hover { color: #cf3a3a; }
-.as-noti-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: 700; font-size: var(--fs-sm); padding: 10px 0; cursor: pointer; }
+.as-noti-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: var(--fw-bold); font-size: var(--fs-sm); padding: 10px 0; cursor: pointer; }
 </style>

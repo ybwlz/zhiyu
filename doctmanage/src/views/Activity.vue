@@ -441,14 +441,14 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
 }
 /* 页头：应用内页的瘦标题（不要落地页式的大标题 + 渐变字） */
 .act-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
-.act-title { margin: 0; font-size: var(--title-md); font-weight: 800; color: var(--text1); font-family: var(--font-display); }
+.act-title { margin: 0; font-size: var(--title-md); font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
 .act-count { font-size: 12.5px; color: var(--text2); }
 .act-sub { margin: 0 0 18px; font-size: var(--fs-md); color: var(--text2); }
 
 .act-list { display: flex; flex-direction: column; gap: 26px; }
 .act-day { }
 .day-label {
-  font-size: var(--fs-md); font-weight: 700; color: var(--text1);
+  font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--text1);
   margin: 0 0 10px;
   display: flex; align-items: center; gap: var(--sp-2);
 }
@@ -479,17 +479,17 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
   width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--brand-1) 14%, transparent);
-  color: var(--brand-1); font-size: var(--fs-sm); font-weight: 700; overflow: hidden;
+  color: var(--brand-1); font-size: var(--fs-sm); font-weight: var(--fw-bold); overflow: hidden;
 }
 .act-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.act-author { font-size: var(--fs-md); font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.act-author { font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .act-author.link { cursor: pointer; }
 .act-author.link:hover { color: var(--brand-1); }
 .act-warn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: var(--sp-3); padding: 8px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--brand-1) 10%, transparent); color: var(--text2); font-size: 13px; }
-.act-warn button { border: none; background: none; color: var(--brand-1); font-weight: 600; cursor: pointer; padding: 4px 2px; }
+.act-warn button { border: none; background: none; color: var(--brand-1); font-weight: var(--fw-semi); cursor: pointer; padding: 4px 2px; }
 .m-btn { display: inline-flex; align-items: center; gap: var(--sp-1); border: none; background: none; padding: 4px 2px; cursor: pointer; color: var(--text2); font-size: var(--fs-sm); }
 .m-btn:hover { color: var(--brand-1); }
-.m-btn.on { color: var(--brand-1); font-weight: 600; }
+.m-btn.on { color: var(--brand-1); font-weight: var(--fw-semi); }
 .m-btn:disabled { opacity: .55; cursor: default; }
 .act-action { flex-shrink: 0; font-size: var(--fs-xs); padding: 2px var(--sp-2); border-radius: 999px; color: #2f7d6d; background: rgba(47, 125, 109, .12); }
 .act-action.is-new { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
@@ -502,7 +502,7 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
   border-radius: 999px;
   border: 1px solid;
 }
-.act-main .act-title { flex: 1; min-width: 0; font-size: var(--fs-base); font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-main .act-title { flex: 1; min-width: 0; font-size: var(--fs-base); font-weight: var(--fw-semi); color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .act-excerpt {
   margin: 0; font-size: var(--fs-md); line-height: 1.65; color: var(--text2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -510,7 +510,7 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
 .act-meta { display: flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-sm); color: var(--text2); }
 .act-meta .m-item { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .act-meta .app-ic { width: 14px; height: 14px; }
-.act-go { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: var(--brand-1); font-weight: 600; }
+.act-go { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: var(--brand-1); font-weight: var(--fw-semi); }
 
 .load-sentinel { height: 1px; }
 .more-wrap { display: flex; justify-content: center; padding: var(--sp-2) 0 var(--sp-1); }
@@ -532,13 +532,13 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
   color: var(--brand-1); margin-bottom: 6px;
 }
 .eg-icon .app-ic { width: 26px; height: 26px; }
-.eg-title { margin: 0; font-size: var(--fs-base); font-weight: 700; color: var(--text1); }
+.eg-title { margin: 0; font-size: var(--fs-base); font-weight: var(--fw-bold); color: var(--text1); }
 .eg-desc { margin: 0 0 10px; font-size: var(--fs-md); color: var(--text2); max-width: 420px; }
 .eg-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .eg-btn {
   padding: 9px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
-  color: var(--text1); font-size: 13.5px; font-weight: 600;
+  color: var(--text1); font-size: 13.5px; font-weight: var(--fw-semi);
 }
 .eg-btn.primary { background: var(--brand-1); border-color: transparent; color: #fff; }
 

@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.6', date: '2026-12-29', latest: true,
+    version: '1.17.7', date: '2026-12-29', latest: true,
+    summary: '广场排行榜和合集在平板上对齐收拢了，快速切换榜单不会串榜；作者编合集保存后目录顺序不会乱，看别人主页能直接加好友、设备注。',
+    sections: {
+      feat: [
+        { title: '合集与主页', desc: '作者编合集保存后目录顺序不会乱，私密章节会标出来；看别人主页能直接加好友、设备注，对方私密合集不会露出来。' },
+      ],
+      fixed: [
+        { title: '平板广场', desc: '排行榜和合集在平板上对齐收拢，快速切换榜单不会串榜，刷新不闪白，合集能一页页翻、已加入的正确显示。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.6', date: '2026-12-29',
     summary: '好友能设备注了，备注名在好友列表、消息列表和聊天顶栏都显示；单聊能搜全部聊天记录，消息页能一键全部已读。',
     sections: {
       feat: [
@@ -954,7 +966,7 @@ onMounted(() => {
 }
 .sub-info { display: flex; gap: var(--sp-3); align-items: flex-start; }
 .sub-icon { width: 20px; height: 20px; color: var(--st-copper); flex-shrink: 0; margin-top: 2px; }
-.sub-title { margin: 0 0 var(--sp-1); font-size: var(--fs-base); font-weight: 700; font-family: var(--st-serif); }
+.sub-title { margin: 0 0 var(--sp-1); font-size: var(--fs-base); font-weight: var(--fw-bold); font-family: var(--st-serif); }
 .sub-desc { margin: 0; font-size: 13.5px; color: var(--st-mute); line-height: 1.7; }
 .sub-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .sub-actions .st-btn { display: inline-flex; align-items: center; gap: 6px; }
@@ -962,7 +974,7 @@ onMounted(() => {
 .sub-retry {
   margin-left: 8px; padding: 3px 12px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--st-copper); background: transparent;
-  color: var(--st-copper); font: inherit; font-weight: 700;
+  color: var(--st-copper); font: inherit; font-weight: var(--fw-bold);
 }
 .sub-retry:disabled { opacity: .5; cursor: wait; }
 .sub-copied { margin: 0; font-size: 12.5px; color: var(--st-copper); overflow-wrap: break-word; }
@@ -1005,7 +1017,7 @@ onMounted(() => {
   cursor: pointer;
   font-family: var(--st-serif);
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--st-mute);
   font-variant-numeric: tabular-nums;
   transition: color .2s;
@@ -1014,7 +1026,7 @@ onMounted(() => {
 .tl-item.on .tl-ver { color: var(--st-copper); }
 .tl-latest {
   font-size: 10px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: #fffdf6;
   background: var(--st-copper2);
   padding: 2px 7px;
@@ -1086,7 +1098,7 @@ onMounted(() => {
 }
 .detail-version {
   font-family: var(--st-serif);
-  font-size: var(--fs-xxl); font-weight: 700; margin: 0;
+  font-size: var(--fs-xxl); font-weight: var(--fw-bold); margin: 0;
   display: flex; align-items: center; gap: 10px;
 }
 .detail-date { font-size: var(--fs-md); color: var(--st-mute); font-variant-numeric: tabular-nums; }
@@ -1100,7 +1112,7 @@ onMounted(() => {
 .detail-section:last-child { margin-bottom: 0; }
 .section-title { margin: 0 0 var(--sp-3); }
 .section-badge {
-  font-size: var(--fs-sm); font-weight: 700; letter-spacing: 1px;
+  font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: 1px;
   padding: 5px 13px; border-radius: 999px;
 }
 .badge-feat, .badge-new {
@@ -1128,7 +1140,7 @@ onMounted(() => {
 .section-item:hover { background: var(--st-bg-soft); }
 .item-no {
   font-family: var(--st-serif);
-  font-size: var(--fs-md); font-weight: 700; color: var(--st-copper);
+  font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--st-copper);
   padding-top: 3px; flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
