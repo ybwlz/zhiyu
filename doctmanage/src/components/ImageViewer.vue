@@ -6,10 +6,12 @@
       @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp"
     >
       <img
+        v-if="!loadError"
         :src="url" alt="大图预览" draggable="false"
         :style="{ transform: `translate(${tx}px, ${ty}px) scale(${scale})` }"
-        @click.stop @dblclick.stop="toggleZoom"
+        @click.stop @dblclick.stop="toggleZoom" @error="loadError = true"
       />
+      <p v-else class="iv-error" @click.stop>图片加载失败，可能是图片已被删除或网络不通</p>
       <button class="iv-close" @click="close" title="关闭 (Esc)" aria-label="关闭大图">✕</button>
       <span class="iv-hint">双指缩放 · 拖动查看 · 双击放大/还原 · 点击空白处关闭</span>
     </div>
@@ -25,9 +27,10 @@ export default {
   },
   emits: ['close'],
   data() {
-    return { scale: 1, tx: 0, ty: 0 }
+    return { scale: 1, tx: 0, ty: 0, loadError: false }
   },
   watch: {
+    url() { this.reset() },
     visible(v) {
       if (v) {
         this.reset()
@@ -44,7 +47,7 @@ export default {
   },
   methods: {
     close() { this.$emit('close') },
-    reset() { this.scale = 1; this.tx = 0; this.ty = 0 },
+    reset() { this.scale = 1; this.tx = 0; this.ty = 0; this.loadError = false },
     clampScale(s) { return Math.min(5, Math.max(1, s)) },
     toggleZoom() {
       if (this.scale > 1) this.reset()
@@ -133,5 +136,6 @@ export default {
   z-index: 1;
 }
 .iv-close:hover { background: rgba(255, 255, 255, .3); }
+.iv-error { color: rgba(255,255,255,.9); font-size: 14px; background: rgba(255,255,255,.1); padding: 16px 22px; border-radius: 12px; margin: 0 20px; text-align: center; }
 .iv-hint { position: fixed; bottom: calc(22px + var(--sab, 0px)); left: 50%; transform: translateX(-50%); font-size: var(--fs-sm); color: rgba(255,255,255,.85); white-space: nowrap; background: rgba(0,0,0,.55); padding: 6px 14px; border-radius: 999px; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
 </style>

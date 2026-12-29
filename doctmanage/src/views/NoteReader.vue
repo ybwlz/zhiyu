@@ -370,7 +370,7 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
     lineNumbersHtml += '</div>'
   }
   const label = `<span class="code-lang">${langName || 'text'}</span>`
-  const copyBtn = `<button class="copy-code-btn" data-code="${encodeURIComponent(token.content)}"></button>`
+  const copyBtn = `<button class="copy-code-btn" aria-label="复制代码" data-code="${encodeURIComponent(token.content)}"></button>`
   return `<div class="${wrapperClasses.join(' ')}">` +
     `<div class="code-header">${label}${copyBtn}</div>` +
     lineNumbersHtml + highlightOverlay +
@@ -401,6 +401,13 @@ md.use(Container, 'code-group', {
 })
 // tabs 切换 + 复制按钮（document 委托）
 const onCodeGroupClick = (e) => {
+  // 评论/AI 总结里的图同样点开大图（正文图走 onContentClick；这里文档委托，
+  // 不给整段评论 div 加 @click，免得键盘焦点多一个无意义的 Tab 位）
+  if (e.target.tagName === 'IMG' && e.target.closest('.c-content, .summary-body')) {
+    viewerUrl.value = e.target.currentSrc || e.target.src
+    viewerOpen.value = true
+    return
+  }
   // 点语言标签也复制（平时显语言、点变复制；触屏没有 hover）
   if (e.target.classList.contains('code-lang')) {
     const btn = e.target.closest('.code-block-wrapper')?.querySelector('.copy-code-btn')
@@ -412,9 +419,15 @@ const onCodeGroupClick = (e) => {
     const label = e.target.closest('.code-block-wrapper')?.querySelector('.code-lang')
     const done = () => {
       e.target.classList.add('copied')
-      if (label) { const old = label.textContent; label.textContent = '已复制'; label.style.opacity = '1'
-        setTimeout(() => { label.textContent = old; label.style.opacity = '' }, 2000) }
-      setTimeout(() => e.target.classList.remove('copied'), 2000)
+      if (label) {
+        // 原语言只记第一次：连点时 label 已是「已复制」，再当原语言存就会永久卡死
+        if (!label.dataset.lang) label.dataset.lang = label.textContent
+        clearTimeout(label._copyTimer)
+        label.textContent = '已复制'; label.style.opacity = '1'
+        label._copyTimer = setTimeout(() => { label.textContent = label.dataset.lang; label.style.opacity = '' }, 2000)
+      }
+      clearTimeout(e.target._copyTimer)
+      e.target._copyTimer = setTimeout(() => e.target.classList.remove('copied'), 2000)
     }
     const fallback = () => {
       const ta = document.createElement('textarea')
@@ -532,7 +545,7 @@ const onTrackDown = (e) => {
   seekToEvent(e)
 }
 const onTrackMove = (e) => { if (seeking) seekToEvent(e) }
-const onTrackUp = () => { seeking = false; dragRatio.value = null; saveProgress() }
+const onTrackUp = () => { seeking = false; dragRatio.value = null; onScrollProgress(); saveProgress() }
 
 // ── 正文内搜索：把命中包成 <mark>，上下切换跳转；关闭时拆掉标记 ──
 const clearSearchMarks = () => {
@@ -631,6 +644,7 @@ const remainMin = computed(() => {
   return remainChars > 0 ? Math.max(1, Math.round(remainChars / 400)) : 0
 })
 const remainText = computed(() => {
+  if (readProgress.value >= 100) return outline.value.length ? '本章已读完' : '已读完正文'
   if (!outline.value.length) return remainMin.value > 0 ? `还剩约 ${remainMin.value} 分钟` : '即将读完'
   return remainMin.value > 0 ? `本章还剩约 ${remainMin.value} 分钟` : '本章即将读完'
 })
@@ -648,7 +662,8 @@ const saveProgress = () => {
       ts: Date.now(),
     }))
   } catch (e) { /* 忽略 */ }
-  // 云端同步（best-effort：失败只留本地，不打扰阅读；≥98% 自动标记读完）
+  // 云端同步（best-effort：失败只留本地，不打扰阅读；≥98% 自动标记读完；游客只存本地，不每 3 秒打 401）
+  if (!auth.isLogin) return
   api.post('/reading-progress', {
     doc_id: docId.value,
     pct: readProgress.value,
@@ -686,8 +701,10 @@ const restoreProgress = async () => {
     } catch (e) { /* 忽略 */ }
   }
   if (pct == null || pct < 2 || pct > 97) return
-  const b = bodyRange()
-  if (b) window.scrollTo({ top: scrollYForBodyRatio(pct / 100, window.innerHeight, b.top, b.height), behavior: 'instant' })
+  const jumpTo = () => { const b = bodyRange(); if (b) window.scrollTo({ top: scrollYForBodyRatio(pct / 100, window.innerHeight, b.top, b.height), behavior: 'instant' }) }
+  jumpTo()
+  const y0 = window.scrollY
+  setTimeout(() => { if (Math.abs(window.scrollY - y0) < 2) jumpTo() }, 1100)
 }
 
 // 滚动处理统一 rAF 节流：一次滚动帧内只执行一次，避免高频 getBoundingClientRect 卡顿
@@ -701,6 +718,11 @@ const onScroll = () => {
     onScrollOutline()
     saveProgressThrottled()
   })
+}
+let outlineRefreshTimer = null
+const refreshOutlineSoon = () => {
+  if (outlineRefreshTimer) clearTimeout(outlineRefreshTimer)
+  outlineRefreshTimer = setTimeout(() => { collectOutline(); onScrollOutline(); onScrollProgress() }, 160)
 }
 const outlineWatch = watch(rendered, () => {
   fillToc(document.querySelector('.reader-card .markdown-body'))
@@ -799,6 +821,7 @@ const setLineHeight = (lh) => {
 const setFont = (f) => { typeset.value.font = f; saveTypeset() }
 const setReaderBg = (b) => { typeset.value.bg = b; saveTypeset() }
 const setBrightness = (v) => { typeset.value.brightness = Math.min(100, Math.max(60, Number(v) || 100)); saveTypeset() }
+watch(() => [typeset.value.fs, typeset.value.lh, typeset.value.font], () => nextTick(refreshOutlineSoon))
 
 // 书签：存本地（zhiyu_bookmarks，docId → { heading, pct, ts, title, key }）。
 // 后端没有书签接口，书签只留在这台设备上；title/key 一并存下，书签列表页直接用，
@@ -876,7 +899,10 @@ const onKeyDown = (e) => {
 // 正文中央轻点呼出 / 收起工具栏：选了文字、点了链接/按钮/图片/代码操作时不触发
 const onReaderTap = (e) => {
   const t = e.target
-  if (t.closest('a, button, input, textarea, img, .code-group-tab, .copy-code-btn, mark, .ann-block, summary')) return
+  // 只单击正文切换（yao 定案）：评分星/标签、评论文字、作者区、上下篇这些
+  // 都在 article 里，此前点哪都切栏，点星评分栏就没了、版面还跟着跳
+  if (!t.closest('.reader-md')) return
+  if (t.closest('a, button, input, textarea, img, .code-block-wrapper, mark, .ann-block, summary')) return
   const sel = window.getSelection()
   if (sel && sel.toString().trim()) return
   // 点正文开关上下栏，并记住偏好
@@ -1029,6 +1055,7 @@ onMounted(() => {
   load()
   readTimer = setInterval(reportRead, 60000)
   window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('resize', refreshOutlineSoon)
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('zhiyu:ai-comment', onAiComment)
   window.addEventListener('zhiyu:ai-insert', onAiInsert)
@@ -1049,6 +1076,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.body.classList.remove('reader-focus')
   window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('resize', refreshOutlineSoon)
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('zhiyu:ai-comment', onAiComment)
   window.removeEventListener('zhiyu:ai-insert', onAiInsert)
@@ -1550,6 +1578,8 @@ const createSelectionAnn = (type) => {
   const sel = selTip.value.lastTxt || ''
   if (type === 'margin-note') {
     annDraft.value = { sel, text: '' }
+    const half = Math.min(184, window.innerWidth / 2 - 8)
+    selTip.value.x = Math.min(Math.max(selTip.value.x, half + 8), Math.max(half + 8, window.innerWidth - half - 8))
     nextTick(() => document.querySelector('.sel-ann-input')?.focus())
     return
   }
@@ -2417,7 +2447,7 @@ const sendFriendReq = async () => {
 <style scoped>
 /* 全屏阅读：没有应用侧栏、没有顶栏、没有底栏，正文从视口顶部开始 */
 /* overflow-x 用 clip 不用 hidden：hidden 会把本页变成滚动容器，宽屏左右栏的 sticky 直接失效（滚下去栏没了） */
-.reader-page { min-height: 100vh; padding: 28px var(--sp-6) 120px; box-sizing: border-box; overflow-x: clip; background: var(--bg); }
+.reader-page { min-height: 100vh; padding: calc(68px + var(--sat)) var(--sp-6) 120px; box-sizing: border-box; overflow-x: clip; background: var(--bg); }
 /* 排版背景：暖纸是默认（沿用全局暖纸 token）；米白/暗色只改本阅读器子树内的变量，铜棕点缀不动 */
 .reader-page.rd-bg-cream {
   --bg: #faf7ef; --bg-soft: #fffdf7;
@@ -2435,8 +2465,8 @@ const sendFriendReq = async () => {
 }
 /* 亮度遮罩：盖住正文区，不拦截点击；工具栏（110）/ 抽屉（131）/ 弹窗（1200）都在它上面 */
 .rd-dim { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
-/* 工具栏呼出时把正文顶下去，标题不再藏到工具栏底下（工具栏总高 52px + 安全区） */
-.reader-page.has-toolbar { padding-top: calc(68px + var(--sat)); }
+/* 顶部留白恒定为工具栏高：此前随工具栏显隐增减，中途单击切栏正文整段跳 40px 丢位置；
+   栏收起时只在文首多一截空白，读到中途切栏纹丝不动。has-toolbar 类保留作状态标记。 */
 /* 底部常驻进度细线：上下栏收起时显示进度，底部栏展开时隐藏，两者不叠；
    3px 铜棕贴在屏幕最底边，不挡正文、不拦截点击。 */
 .reading-bar-bottom {
@@ -3245,11 +3275,12 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 .c-name { font-size: 13.5px; font-weight: var(--fw-semi); color: var(--brand-1); cursor: pointer; }
 .c-time { font-size: var(--fs-sm); color: var(--text2); }
 .c-content { font-size: 14px; color: var(--text1); line-height: 1.6; word-break: break-word; }
+.c-content :deep(img) { max-width: 100%; height: auto; border-radius: 10px; cursor: zoom-in; }
+.summary-body :deep(img) { max-width: 100%; height: auto; border-radius: 10px; cursor: zoom-in; }
 
 /* 手机端：卡片铺满屏幕（去掉卡片围边，和 docs 一致），内容不再撑开 */
 @media (max-width: 720px) {
-  .reader-page { padding: 20px 0 110px; }
-  .reader-page.has-toolbar { padding-top: calc(64px + var(--sat)); }
+  .reader-page { padding: calc(64px + var(--sat)) 0 110px; }
   .reader-card {
     background: transparent;
     border: none;
