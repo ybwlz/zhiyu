@@ -221,8 +221,22 @@ def _clean_messages(messages):
             # 依据引用只挂 assistant 回答；用户消息带了也不收
             'citations': _clean_citations(m.get('citations'))
             if role == 'assistant' else [],
+            # 草稿卡只挂 assistant 回答；用户消息带了也不收
+            'draft': _clean_draft(m.get('draft'))
+            if role == 'assistant' else None,
         })
     return cleaned
+
+
+def _clean_draft(raw):
+    """草稿卡形状清洗：只收 {title, content}，正文为空整卡丢弃。"""
+    if not isinstance(raw, dict):
+        return None
+    content = raw.get('content')
+    if not isinstance(content, str) or not content.strip():
+        return None
+    return {'title': str(raw.get('title') or '')[:255],
+            'content': content[:200000]}
 
 
 def _clean_citations(raw):
@@ -331,7 +345,7 @@ def get_session(session_id, user=None):
             sess = cur.fetchone()
             if not sess:
                 return jsonify({'error': 'not_found'}), 404
-            cur.execute("""SELECT role, content, reasoning, citations,
+            cur.execute("""SELECT role, content, reasoning, citations, draft,
                 CAST(created_at AS CHAR) AS created_at
                 FROM ai_session_messages WHERE session_id=%s ORDER BY id ASC""", (session_id,))
             messages = cur.fetchall()
@@ -346,6 +360,13 @@ def get_session(session_id, user=None):
                 # 读取时再核可见性：原文转私密/删除后旧引用不复现、不漏
                 m['citations'] = _validate_citations(cur, user['id'], cites) \
                     if cites else []
+                raw_draft = m.pop('draft', None)
+                m['draft'] = None
+                if raw_draft:
+                    try:
+                        m['draft'] = _clean_draft(json.loads(raw_draft))
+                    except Exception:
+                        m['draft'] = None
     finally:
         conn.close()
     return jsonify({'id': sess['id'], 'title': sess['title'], 'messages': messages})
@@ -370,9 +391,10 @@ def create_session(user=None):
             sid = cur.lastrowid
             for m in messages:
                 cites = _validate_citations(cur, user['id'], m['citations'])
-                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning, citations) VALUES (%s, %s, %s, %s, %s)",
+                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning, citations, draft) VALUES (%s, %s, %s, %s, %s, %s)",
                             (sid, m['role'], m['content'], m['reasoning'],
-                             json.dumps(cites, ensure_ascii=False) if cites else None))
+                             json.dumps(cites, ensure_ascii=False) if cites else None,
+                             json.dumps(m['draft'], ensure_ascii=False) if m.get('draft') else None))
         conn.commit()
     finally:
         conn.close()
@@ -400,9 +422,10 @@ def update_session(session_id, user=None):
             cur.execute("DELETE FROM ai_session_messages WHERE session_id=%s", (session_id,))
             for m in messages:
                 cites = _validate_citations(cur, user['id'], m['citations'])
-                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning, citations) VALUES (%s, %s, %s, %s, %s)",
+                cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning, citations, draft) VALUES (%s, %s, %s, %s, %s, %s)",
                             (session_id, m['role'], m['content'], m['reasoning'],
-                             json.dumps(cites, ensure_ascii=False) if cites else None))
+                             json.dumps(cites, ensure_ascii=False) if cites else None,
+                             json.dumps(m['draft'], ensure_ascii=False) if m.get('draft') else None))
             if title:
                 cur.execute("UPDATE ai_sessions SET title=%s, updated_at=NOW() WHERE id=%s",
                             (title, session_id))

@@ -145,7 +145,7 @@ async function act(fn, onOk) {
   finally { busy.value = false }
 }
 const checkin = () => act(() => api.post('/pet/checkin'), (d) => { petState.value = 'feed'; bubble.value = checkinMsg(d.fed); toast.success(checkinMsg(d.fed)) })
-const interact = (kind) => act(() => api.post('/pet/interact', { kind }), (d) => { petState.value = kind === 'sleep' ? 'sleep' : kind === 'focus' ? 'focus' : 'idle'; bubble.value = interactMsg(kind, d.fed) })
+const interact = (kind) => act(() => api.post('/pet/interact', { kind }), (d) => { petState.value = kind === 'sleep' ? 'sleep' : kind === 'focus' ? 'focus' : 'idle'; bubble.value = interactMsg(kind, d.fed); if (kind === 'sleep') window.dispatchEvent(new CustomEvent('zhiyu:pet-sleep')) })
 const adopt = (c) => act(() => api.post('/pet/adopt', { species: c.species }), () => toast.success(`${c.default_name} 来陪你了`))
 async function unlock(c) {
   if (busy.value) return

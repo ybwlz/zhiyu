@@ -455,6 +455,12 @@ const saclSteps = [
      卡片收紧、绿色免安装链接收起；校验和不收——手机正是下 APK
      的设备，藏了就没法核对（2026-12-29 复核） */
   .plat-grid { grid-template-columns: repeat(2, 1fr); gap: var(--sp-3); }
+  /* 手机上先给真能下的：网页/Android 第一排，旧版 Windows/iOS 占位第二排
+     （DOM 顺序不动，桌面四列仍是网页/iOS/Windows/Android） */
+  .plat-card:nth-child(1) { order: 1; }
+  .plat-card:nth-child(4) { order: 2; }
+  .plat-card:nth-child(3) { order: 3; }
+  .plat-card:nth-child(2) { order: 4; }
   .plat-card { padding: 22px var(--sp-3) 18px; }
   .plat-card h2 { font-size: 17px; }
   .plat-desc { min-height: 0; font-size: 12.5px; }

@@ -1568,6 +1568,7 @@ def init_db():
             content LONGTEXT NOT NULL,
             reasoning LONGTEXT NULL,
             citations TEXT NULL,
+            draft LONGTEXT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             KEY idx_ai_msg_sess (session_id, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
@@ -1575,6 +1576,12 @@ def init_db():
             # AI 回答「依据」引用随会话持久化（JSON 数组，旧消息为 NULL
             # 如实不挂、不回填）；存量表补列。
             cur.execute("ALTER TABLE ai_session_messages ADD COLUMN citations TEXT NULL")
+        except Exception:
+            pass
+        try:
+            # AI 草稿卡（propose_note_draft 的标题+正文 JSON）随会话持久化，
+            # 重开旧会话文件卡与「存为笔记」还在；旧消息为 NULL 如实不挂。
+            cur.execute("ALTER TABLE ai_session_messages ADD COLUMN draft LONGTEXT NULL")
         except Exception:
             pass
         cur.execute("""CREATE TABLE IF NOT EXISTS notifications (
