@@ -171,11 +171,16 @@
     </template>
 
     <template v-else-if="tab === 'generate'">
-      <div class="seg small-seg" role="tablist" aria-label="出题方式">
-        <button type="button" :class="{ on: genMode === 'notes' }" @click="genMode = 'notes'; loadGenNotes()">按笔记出题</button>
-        <button type="button" :class="{ on: genMode === 'topic' }" @click="genMode = 'topic'">按主题出题</button>
+      <p class="gen-steps" aria-label="出题步骤">
+        <b :class="{ on: genStep === 1 }">第 1 步 · 选范围</b><span aria-hidden="true">→</span>
+        <b :class="{ on: genStep === 2 }">第 2 步 · 定题型和数量</b>
+      </p>
+      <div v-if="genStep === 1" class="seg small-seg" role="tablist" aria-label="出题方式">
+        <button type="button" :class="{ on: genMode === 'notes' }" @click="genMode = 'notes'; genStep = 1; loadGenNotes()">按笔记出题</button>
+        <button type="button" :class="{ on: genMode === 'topic' }" @click="genMode = 'topic'; genStep = 1">按主题出题</button>
       </div>
       <div class="form-col wide">
+        <template v-if="genStep === 1">
         <template v-if="genMode === 'notes'">
           <label>选笔记（可多选，最多选 10 篇，已选 {{ pickedNotes.length }} 篇）
             <input v-model="noteQuery" aria-label="搜笔记标题" placeholder="搜笔记标题" /></label>
@@ -232,6 +237,9 @@
             <p class="hint">只在这个{{ genScope === 'folder' ? '文件夹' : '合集' }}里按主题找依据；找不到会明说，不会偷偷扩大范围或用模型知识冒充。<template v-if="genScope === 'series' && seriesSource === 'public'">公开合集只用它的公开章节，私密章节不会进依据。</template></p>
           </template>
         </template>
+        </template>
+        <template v-if="genStep === 2">
+        <p class="gen-src">{{ genSourceText }}<button type="button" class="link-btn" @click="genStep = 1">改范围</button></p>
         <label>补充描述（可空，最多 500 字）
           <textarea v-model="genDesc" rows="2" maxlength="500" aria-label="如 只考顶点式，避开交点式" placeholder="如 只考顶点式，避开交点式，多出易错点" /></label>
         <div class="field-block">
@@ -239,7 +247,6 @@
           <div class="chips">
             <button v-for="t in ALL_QTYPES" :key="t" type="button" class="chip" :class="{ on: genQtypes.includes(t) }" :aria-pressed="genQtypes.includes(t)" @click="toggleQtype(t)">{{ qtypeLabel(t) }}</button>
           </div>
-          <p v-if="!genQtypes.length" class="hint">至少选一种题型才能出题。</p>
         </div>
         <div class="form-row2">
           <label>出几道
@@ -250,13 +257,19 @@
               <option :value="0">不限</option><option v-for="n in [1, 2, 3, 4, 5]" :key="n" :value="n">{{ n }}{{ n === 1 ? '（最简单）' : n === 5 ? '（最难）' : '' }}</option>
             </select></label>
         </div>
-        <p v-if="genMode === 'notes' && !pickedNotes.length" class="hint">先勾选至少一篇笔记；草稿先给你看，确认才入库。</p>
-        <p v-if="genMode === 'topic' && !genTopic.trim()" class="hint">写个主题才能出题；草稿先给你看，确认才入库。</p>
-        <p v-if="genMode === 'topic' && genTopic.trim() && !scopeReady" class="hint">先挑一个{{ genScope === 'folder' ? '文件夹' : '合集' }}才能出题。</p>
+        <p v-if="!genQtypes.length" class="hint">至少选一种题型才能出题。草稿先给你看，确认才入库。</p>
+        </template>
         <div class="gen-sticky">
-          <span class="gen-summary">{{ genSummary }}</span>
-          <button type="button" class="pill primary submit" :disabled="generating || !genQtypes.length || (genMode === 'notes' ? !pickedNotes.length : (!genTopic.trim() || !scopeReady))" @click="generate">
-            {{ generating ? 'AI 出题中…' : '让 AI 出题' }}</button>
+          <template v-if="genStep === 1">
+            <span class="gen-summary">{{ genStep1Hint }}</span>
+            <button type="button" class="pill primary submit" :disabled="!genStep1Ready" @click="genStep = 2">下一步</button>
+          </template>
+          <template v-else>
+            <button type="button" class="pill" @click="genStep = 1">上一步</button>
+            <span class="gen-summary">{{ genSummary }}</span>
+            <button type="button" class="pill primary submit" :disabled="generating || !genQtypes.length" @click="generate">
+              {{ generating ? 'AI 出题中…' : '让 AI 出题' }}</button>
+          </template>
         </div>
       </div>
       <p v-if="genError && !drafts.length" class="err">{{ genError }}</p>
@@ -376,6 +389,7 @@ const moreError = ref('')
 const busyId = ref(null)
 const wrongStatus = ref('all')
 const wrongQtype = ref('')
+const genStep = ref(1)
 const genTopic = ref('')
 const genMode = ref('notes')
 const genNotes = ref([])
@@ -474,6 +488,21 @@ const filteredNotes = computed(() => {
   return genNotes.value.filter(n => !kw || (n.title || '').toLowerCase().includes(kw))
 })
 const genCount = ref(5)
+// 分步（2026-12-30 yao 定）：先选范围点下一步，再定题型/数量/难度；
+// 第一步没选好不许进下一步，差什么在钉底栏说清
+const genStep1Ready = computed(() => genMode.value === 'notes'
+  ? pickedNotes.value.length > 0
+  : !!genTopic.value.trim() && scopeReady.value)
+const genStep1Hint = computed(() => {
+  if (genMode.value === 'notes')
+    return pickedNotes.value.length ? `已选 ${pickedNotes.value.length} 篇笔记` : '先选至少一篇笔记，再点下一步'
+  if (!genTopic.value.trim()) return '先写个主题，再点下一步'
+  if (!scopeReady.value) return `先挑一个${genScope.value === 'folder' ? '文件夹' : '合集'}，再点下一步`
+  return `主题「${genTopic.value.trim()}」`
+})
+const genSourceText = computed(() => genMode.value === 'notes'
+  ? `按 ${pickedNotes.value.length} 篇笔记出题`
+  : `按主题「${genTopic.value.trim()}」出题`)
 // 钉底栏摘要：滑到哪都看得见选了什么、还差什么
 const genSummary = computed(() => {
   const src = genMode.value === 'notes'
@@ -846,7 +875,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 .box-count { font-size: var(--fs-sm); color: var(--text2); }
 .box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; margin-bottom: var(--sp-4); flex-wrap: wrap; }
-.seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .seg button.on { background: var(--brand-1); color: #fff; }
 .q-progress { color: var(--text2); font-size: var(--fs-sm); margin: 0; }
 .q-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
@@ -886,16 +915,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 .hist-when { font-weight: var(--fw-bold); }
 .hist-item { padding: 14px 0; border-bottom: 1px solid var(--border); color: var(--text1); line-height: 1.7; }
 .hist-opt { margin: 2px 0; color: var(--text2); }
-.q-row { display: flex; align-items: center; gap: 12px; padding: 11px var(--sp-1); border-bottom: 1px solid var(--border); }
+.q-row { display: flex; align-items: center; gap: 10px; padding: 8px var(--sp-1); border-bottom: 1px solid var(--border); }
 .q-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; flex-shrink: 0; }
 .q-row-stem { flex: 1; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pill:disabled { opacity: .55; cursor: default; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .chips select { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 14px; min-height: 40px; font-size: var(--fs-sm); font-family: inherit; }
 .err { color: var(--text2); font-size: var(--fs-sm); }
-.form-col { display: flex; flex-direction: column; gap: 14px; max-width: 560px; color: var(--text1); }
+.form-col { display: flex; flex-direction: column; gap: 10px; max-width: 560px; color: var(--text1); }
 .form-col label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
-.form-col input, .form-col select { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 12px; padding: 10px 14px; font-size: var(--fs-base); font-family: inherit; }
+.form-col input, .form-col select { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 10px; padding: 8px 12px; font-size: 14px; font-family: inherit; }
 .draft { display: flex; gap: 10px; align-items: flex-start; padding: 12px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text1); line-height: 1.7; cursor: pointer; }
 .draft input { margin-top: 5px; width: 18px; height: 18px; flex-shrink: 0; }
 .draft-ans { display: block; color: var(--text2); font-size: var(--fs-sm); }
@@ -907,24 +936,29 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 .file-pill { display: inline-flex; align-items: center; cursor: pointer; }
 .small-seg { display: flex; width: max-content; max-width: 100%; margin-bottom: 12px; }
 .form-col.wide { max-width: 720px; }
-.form-col textarea { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 12px; padding: 10px 14px; font-size: var(--fs-base); font-family: inherit; line-height: 1.7; resize: vertical; }
+.form-col textarea { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 10px; padding: 8px 12px; font-size: 14px; font-family: inherit; line-height: 1.7; resize: vertical; }
 .field-block { display: flex; flex-direction: column; gap: 6px; }
 .field-label { font-size: var(--fs-sm); }
-.chip { border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 14px; min-height: 38px; cursor: pointer; font-family: inherit; font-size: var(--fs-sm); }
+.chip { border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 5px 12px; min-height: 32px; cursor: pointer; font-family: inherit; font-size: var(--fs-sm); }
 .chip.on { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
 .form-row2 { display: flex; gap: 14px; flex-wrap: wrap; }
 .form-row2 label { flex: 1; min-width: 160px; }
-.note-pick { border: 1px solid var(--border); border-radius: 12px; max-height: 300px; overflow-y: auto; padding: 6px 12px; }
-.form-col .note-row { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: var(--fs-base) !important; }
+.note-pick { border: 1px solid var(--border); border-radius: 12px; max-height: min(52dvh, 520px); overflow-y: auto; padding: 2px 10px; }
+.form-col .note-row { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: var(--fs-md) !important; }
 .form-col .note-row:last-child { border-bottom: none; }
 .form-col .note-row input { width: 18px; height: 18px; flex-shrink: 0; }
 .draft-one { padding: 6px 0 14px; }
 /* 出题设置钉底：笔记列表内部滑，摘要+出题按钮常驻底部不用滑到底 */
-.gen-sticky { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 10px 14px; border: 1px solid var(--border); border-radius: 14px;
+.gen-sticky { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: 14px;
   background: var(--card-bg, var(--bg)); box-shadow: 0 6px 20px rgba(0,0,0,.14); }
-.gen-summary { flex: 1; min-width: 160px; font-size: var(--fs-sm); color: var(--text2); }
-.gen-sticky .pill { flex-shrink: 0; min-height: 42px; }
+.gen-summary { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gen-sticky .pill { flex-shrink: 0; min-height: 36px; }
+.gen-steps { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: var(--fs-sm); color: var(--text2); }
+.gen-steps b { font-weight: var(--fw-semi); padding: 3px 10px; border-radius: 999px; }
+.gen-steps b.on { background: var(--brand-1); color: #fff; }
+.gen-src { margin: 0; font-size: var(--fs-sm); color: var(--text2); display: flex; align-items: center; gap: 10px; }
+.link-btn { border: none; background: transparent; color: var(--brand-1); cursor: pointer; font-size: var(--fs-sm); font-family: inherit; padding: 2px 4px; }
 .keep-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text1); }
 .keep-check input { width: 18px; height: 18px; }
 .picked-chips .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

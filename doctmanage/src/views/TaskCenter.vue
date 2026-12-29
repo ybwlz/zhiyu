@@ -5,7 +5,7 @@
 <div class="box-head"><button class="box-back" type="button" @click="goBack" aria-label="返回">←</button><h1 class="box-title">任务中心</h1></div>
 
 <h2 class="sec">AI 流水线</h2>
-<p class="hint">纸 AI 整理成笔记、出题、生成闪卡都在这里看进度。生成的东西先待确认，点确认才进题库/牌组，不会自动入库。</p>
+<p class="hint">出题、闪卡、纸整理都在这里看进度；生成好先给你确认，不会自动收进去。</p>
 <div v-if="!aiTasks.length" class="hint" style="margin-top:8px">还没有 AI 任务。在笔记页点「出题到任务中心 / 生成闪卡」，自己的纸还能点「AI 整理成笔记」。</div>
 <div v-for="t in aiTasks" :key="t.taskId" class="ai-task">
   <div class="row" style="border-bottom:none;padding-bottom:4px">
@@ -43,30 +43,31 @@
   </template>
 </div>
 
-<h2 class="sec">导入文件</h2><p class="hint">Word / PPT / Excel / PDF / Markdown / 文本 / 网页文件导入成私密笔记（只有自己能看），单个不超过 20MB，可一次多选逐个导入，之后在书房整理。也可以选 .zip 压缩包整包导入（不超过 50MB、一包最多 200 个文件，包里相对引用的图片会跟随）；想选整个文件夹或导入成合集，去书房的「导入」页。</p>
+<h2 class="sec">导入文件</h2><p class="hint">Word / PPT / Excel / PDF 等导入成私密笔记，单个不超过 20MB，可多选；.zip 整包不超过 50MB。选文件夹或导入成合集，去书房「导入」。</p>
 <div class="form"><input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm,.zip"/>
 <button class="btn primary" :disabled="busyImport" @click="doImport">{{busyImport?'导入中…':'导入'}}</button></div>
 <h2 class="sec">导出笔记</h2>
-<p class="hint">勾选要导的笔记（可按文件夹筛，整夹一次入队）、选格式，加入导出队列逐篇导，不用守着等；导好的文件在下面队列里能再次下载。PPT 与 Markdown 只能导文章本身。私密笔记只有自己能导，公开笔记按作者开放下载口径。</p>
+<p class="hint">勾选笔记、选格式，加入队列逐篇导，导好自动下载；下面队列里能再次下载。</p>
 <div v-if="docsError" class="fail-row"><span>{{docsError}}</span><button class="btn" :disabled="docsLoading" @click="loadDocs">重新加载</button></div>
 <div v-else-if="docsLoading" class="hint">正在加载我的笔记…</div>
 <div v-else-if="!docs.length" class="hint">你还没有笔记，没什么可导出的。先去写第一篇，回来再导出。</div>
 <template v-else>
-<div class="form"><input v-model="docSearch" aria-label="搜笔记标题" placeholder="搜笔记标题" style="max-width:220px"/>
-<select v-model="folderFilter" style="max-width:220px"><option value="all">全部文件夹（共 {{docs.length}} 篇）</option><option value="root">未分类</option><option v-for="f in flatFolders" :key="f.id" :value="String(f.id)">{{'　'.repeat(f.depth)+f.name}}</option></select>
+<div class="form export-tools"><input v-model="docSearch" aria-label="搜笔记标题" placeholder="搜笔记标题" class="grow"/>
+<select v-model="folderFilter" class="grow"><option value="all">全部文件夹（共 {{docs.length}} 篇）</option><option value="root">未分类</option><option v-for="f in flatFolders" :key="f.id" :value="String(f.id)">{{'　'.repeat(f.depth)+f.name}}</option></select>
 <select v-model="fmt"><option v-for="f in EXPORT_FORMATS" :key="f.value" :value="f.value">{{f.label}}</option></select>
 <select v-model="mode"><option v-for="m in EXPORT_MODES" :key="m.value" :value="m.value" :disabled="!exportModeAllowed(fmt,m.value)">{{m.label}}</option></select>
-<button class="btn" @click="selectVisible">全选看到的</button>
-<button class="btn" :disabled="!picked.size" @click="picked=new Set()">清空</button>
-<button class="btn primary" :disabled="!picked.size" @click="enqueueExport">加入导出队列{{picked.size?'（'+picked.size+' 篇）':''}}</button></div>
+<button class="btn" :disabled="!filteredDocs.length" @click="selectVisible">{{seenAllPicked?'取消全选看到的':'全选看到的'}}</button>
+<button class="btn" :disabled="!picked.size" @click="picked=new Set()">清空已选</button></div>
 <div class="pick-list">
 <label v-for="d in filteredDocs" :key="d.id" class="pick-row"><input type="checkbox" :checked="picked.has(d.id)" @change="togglePick(d.id)"/>
 <span>{{d.title||'未命名'}}</span><span class="meta">{{d.visibility==='public'?'公开':'私密'}}</span></label>
 </div>
 <p v-if="!filteredDocs.length" class="hint">没有符合的笔记，换个词或换个文件夹试试。</p>
+<div class="export-bar"><span class="export-summary">{{picked.size?'已选 '+picked.size+' 篇':'勾选要导的笔记'}}</span>
+<button class="btn primary" :disabled="!picked.size" @click="enqueueExport">加入导出队列{{picked.size?'（'+picked.size+' 篇）':''}}</button></div>
 </template>
 <h2 class="sec">合集整本导出</h2>
-<p class="hint">整本打包成 zip：目录、分章 Markdown、合并版，图片跟随。自己的合集含未公开章节；他人的合集在合集页点「整本导出」，只导公开且作者开放下载的章节。</p>
+<p class="hint">整本打包成 zip，目录和图片都跟随；别人的合集去合集页导出。</p>
 <div v-if="seriesError" class="fail-row"><span>{{seriesError}}</span><button class="btn" :disabled="seriesLoading" @click="loadMySeries">重新加载</button></div>
 <div v-else-if="seriesLoading" class="hint">正在加载我的合集…</div>
 <div v-else-if="!mySeries.length" class="hint">你还没有合集。先去合集页新建或整套上传一本，回来就能整本导出。</div>
@@ -75,13 +76,13 @@
 <button class="btn" @click="enqueueSeries(s)">整本导出</button>
 <button class="btn" @click="$router.push('/zhiyu/series/'+s.id)">打开合集</button></div>
 <h2 class="sec">整库备份与恢复</h2>
-<p class="hint">把自己的全部笔记（私密也含，回收站不在内）打包成 zip 下载，图片、文件夹、标签、合集都跟随。恢复整库：选备份 zip 先预览、确认后一键恢复，恢复前自动留快照。</p>
+<p class="hint">全部笔记打包成 zip 下载；恢复时先预览，确认后才恢复。</p>
 <div class="form"><button class="btn primary" @click="enqueueBackup">导出整库备份</button>
 <button class="btn" @click="$router.push('/zhiyu/backup-restore')">从备份恢复</button></div>
 <h2 class="sec">AI 任务查询</h2>
 <div class="form"><input v-model="taskId" aria-label="任务编号，如 t_12" placeholder="任务编号，如 t_12" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?'查询中…':'查询'}}</button>
 <span v-if="taskState" class="tag">{{taskStatusLabel(taskState)}}</span></div>
-<h2 class="sec">导入导出队列</h2>
+<div class="sec-row"><h2 class="sec">导入导出队列</h2><button v-if="tasks.length" class="btn small" @click="clearTasks">清空记录</button></div>
 <div v-if="!tasks.length" class="hint">导入导出后会记在这里（只记这台浏览器），导好的文件也能在这里再次下载</div>
 <div v-for="t in tasks" :key="t.id||t.at+t.title" class="task-row">
 <div class="row" style="border-bottom:none;padding-bottom:2px"><div class="row-main"><span>{{t.title}}</span>
@@ -96,7 +97,6 @@
 <button v-if="t.status!=='running'&&t.status!=='queued'" class="btn" @click="removeTask(t)">移除</button></div>
 <div v-if="t.status==='running'||t.status==='queued'" class="bar"><i :class="{indet:t.progress==null}" :style="t.progress!=null?{width:t.progress+'%'}:{}"></i></div>
 </div>
-<button v-if="tasks.length" class="btn" style="margin-top:12px" @click="clearTasks">清空记录</button>
 </div></template>
 <script setup>
 import {ref,computed,watch,onMounted,onUnmounted} from 'vue';import {useRouter} from 'vue-router';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
@@ -120,7 +120,11 @@ const filteredDocs=computed(()=>{const q=docSearch.value.trim().toLowerCase()
     if(folderFilter.value!=='all'&&folderFilter.value!=='root'&&String(d.folder_id||'')!==folderFilter.value)return false
     return !q||(d.title||'').toLowerCase().includes(q)})})
 function togglePick(id){const n=new Set(picked.value);n.has(id)?n.delete(id):n.add(id);picked.value=n}
-function selectVisible(){picked.value=new Set(filteredDocs.value.map(d=>d.id))}
+const seenAllPicked=computed(()=>filteredDocs.value.length>0&&filteredDocs.value.every(d=>picked.value.has(d.id)))
+function selectVisible(){const n=new Set(picked.value)
+  if(seenAllPicked.value)filteredDocs.value.forEach(d=>n.delete(d.id))
+  else filteredDocs.value.forEach(d=>n.add(d.id))
+  picked.value=n}
 async function loadDocs(){
   if(docsLoading.value)return
   docsLoading.value=true
@@ -362,22 +366,24 @@ onMounted(()=>{
   startPolling();loadDocs();loadMySeries();processQueue();document.addEventListener('visibilitychange',onVisible);window.addEventListener('beforeunload',onBeforeUnload)})
 onUnmounted(()=>{document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('beforeunload',onBeforeUnload)})
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
-.box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
+.box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-3)}
 .box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer}
 .box-title{margin:0;font-size:var(--title-sm);font-weight: var(--fw-xbold);color:var(--text1);flex:1;font-family:var(--font-display)}
 .box-count{font-size:var(--fs-sm);color:var(--text2)} .box-tip{text-align:center;padding:44px 0;color:var(--text2)}
-.sec{font-family:var(--font-display);font-size:var(--fs-lg);color:var(--text1);margin:var(--sp-4) 0 var(--sp-2)}
-.row{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid var(--border);color:var(--text1);flex-wrap:wrap}
-.row-main{flex:1;min-width:180px;display:flex;flex-direction:column;gap:3px}.meta{font-size:var(--fs-sm);color:var(--text2)}
-.btn{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 16px;cursor:pointer;font-size:var(--fs-sm);font-family:inherit}
+.sec{font-family:var(--font-display);font-size:15px;color:var(--text1);margin:20px 0 6px}
+.sec-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.sec-row .sec{flex:1}
+.btn.small{padding:3px 10px}
+.row{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--border);color:var(--text1);flex-wrap:wrap}
+.row-main{flex:1;min-width:160px;display:flex;flex-direction:column;gap:2px;font-size:var(--fs-md)}.meta{font-size:var(--fs-sm);color:var(--text2)}
+.btn{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:var(--fs-sm);font-family:inherit}
 .btn.primary{background:var(--brand-1);border-color:var(--brand-1);color:#fff}.btn:disabled{opacity:.55;cursor:default}
 .btn.on{background:var(--brand-1);color:#fff;border-color:var(--brand-1)}
-input,select{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 14px;font-size:var(--fs-sm);font-family:inherit}
-.form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.hint{font-size:var(--fs-xs);color:var(--text2)}
+input,select{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:6px 12px;font-size:var(--fs-sm);font-family:inherit}
+.form{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.hint{font-size:var(--fs-xs);color:var(--text2);margin:0 0 8px;line-height:1.6}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
 .stat{border:1px solid var(--border);border-radius:14px;padding:16px;color:var(--text1)}.stat b{display:block;font-size:22px;font-family:var(--font-display)}
-.tag{font-size:var(--fs-xs);border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--text2)}
-.ai-task{border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:4px}
+.tag{font-size:var(--fs-xs);border:1px solid var(--border);border-radius:999px;padding:1px 8px;color:var(--text2)}
+.ai-task{border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:2px}
 .fail{color:var(--danger,#b3402e);font-size:var(--fs-sm);margin:4px 0}
 .fail-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--danger,#b3402e);font-size:var(--fs-sm)}
 .task-row{border-bottom:1px solid var(--border);padding-bottom:6px}
@@ -386,8 +392,12 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .bar i{display:block;height:100%;background:var(--brand-1);border-radius:999px;transition:width .3s}
 .bar i.indet{width:40%;animation:bar-slide 1.2s ease-in-out infinite alternate}
 @keyframes bar-slide{from{margin-left:0}to{margin-left:60%}}
-.item-row{display:flex;align-items:flex-start;gap:10px;padding:10px 4px;border-top:1px dashed var(--border);color:var(--text1);flex-wrap:wrap}
-.pick-list{max-height:260px;overflow-y:auto;border-top:1px solid var(--border);margin-top:10px}.pick-row{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--border);color:var(--text1);font-size:var(--fs-sm);cursor:pointer}.pick-row input{accent-color:var(--brand-1);width:16px;height:16px;flex-shrink:0}.pick-row span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item-row{display:flex;align-items:flex-start;gap:8px;padding:7px 4px;border-top:1px dashed var(--border);color:var(--text1);flex-wrap:wrap}
+.pick-list{max-height:min(46dvh,440px);overflow-y:auto;border-top:1px solid var(--border);margin-top:8px}.pick-row{display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid var(--border);color:var(--text1);font-size:var(--fs-md);cursor:pointer}
+.export-bar{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;gap:12px;margin-top:8px;padding:8px 12px;border:1px solid var(--border);border-radius:14px;background:var(--card-bg,var(--bg));box-shadow:0 6px 20px rgba(0,0,0,.14)}
+.export-summary{flex:1;font-size:var(--fs-sm);color:var(--text2)}.export-bar .btn{flex-shrink:0;min-height:36px}
+@media(max-width:900px){.export-bar{bottom:84px}}
+.export-tools .grow{flex:1 1 150px;min-width:0}.export-tools select{padding-right:8px}.export-tools .btn{padding:5px 10px;white-space:nowrap}.pick-row input{accent-color:var(--brand-1);width:16px;height:16px;flex-shrink:0}.pick-row span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
 /* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */
 @media (min-width: 1440px) { .box-page { max-width: 1300px; } }
