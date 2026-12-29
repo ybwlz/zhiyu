@@ -49,9 +49,11 @@ from utils import can_view_doc
 from config import DEEPSEEK_RESPONSES_MODEL
 from routes.ai_routes import _call_deepseek_text
 from routes.question_routes import (
-    MASTERY_STEP, _clean_topic, _fetch_note_for_generate,
+    MASTERY_STEP, _clean_description, _clean_topic,
+    _fetch_note_for_generate, _fetch_notes_for_generate,
     _generate_drafts_from_source, _next_due, _parse_generated_items,
-    _parse_generate_options,
+    _parse_generate_options, _parse_note_ids, _parse_scope_options,
+    _retrieve_notes_for_topic,
 )
 from routes.flashcard_routes import (
     BACK_MAX, FRONT_MAX, _GEN_CARDS_SYSTEM, _clean_text, _draft_card,
@@ -278,10 +280,13 @@ def _create_pipeline_task(user, data):
     """建流水线第二片任务：target + 来源三选一。
 
     来源：自己的草稿 draft_id（别人的按不存在 404，防枚举）、
-    可见笔记 resource_id（不存在 404、别人私密 403，不漏内容）、
-    或按主题出题 topic（只限 target='questions'，无 resource_id，
-    2026-12-27 与同步 /api/questions/generate 同契约）。
-    count/qtypes/difficulty 校验与同步接口共用一份。
+    可见笔记 resource_id / 多选 note_ids（resource_ids 别名，
+    2026-12-29 与同步 generate 同口径：最多 10 篇、总字数上限、
+    只许本人或公开）、或按主题出题 topic（只限 target='questions'；
+    可带 description 出题描述与 scope 搜索范围 unlimited/my_notes/
+    folder(+folder_id)/series(+series_id)，范围没命中建任务时就
+    400 no_notes_in_scope 明说，不建了任务才失败、更不冒充依据）。
+    count/qtypes/difficulty/description/scope 校验与同步接口共用。
     未完的同参数任务直接返回（幂等，不重复烧模型）。"""
     target = str(data.get('target') or '').strip()
     if target not in PIPELINE_TARGETS:
@@ -291,19 +296,40 @@ def _create_pipeline_task(user, data):
     resource_id, ok_r = _pipeline_int(data, 'resource_id')
     if not ok_d or not ok_r:
         return _err('validation_error', 'draft_id/resource_id 必须是整数', 400)
+    note_ids, err = _parse_note_ids({
+        'note_id': resource_id,
+        'note_ids': data.get('note_ids', data.get('resource_ids'))})
+    if err:
+        return err
     topic = None
     if data.get('topic') is not None:
         topic, topic_err = _clean_topic(data.get('topic'))
         if topic_err:
             return _err('validation_error', topic_err, 400)
-    sources = [x is not None for x in (draft_id, resource_id, topic)]
+    description, desc_err = _clean_description(data.get('description'))
+    if desc_err:
+        return _err('validation_error', desc_err, 400)
+    scope, folder_id, series_id, err = _parse_scope_options(data)
+    if err:
+        return err
+    sources = [x is not None for x in (draft_id, note_ids, topic)]
     if sum(sources) != 1:
         return _err('validation_error',
-                    '草稿、笔记、主题只能选一个：选一篇笔记，'
+                    '草稿、笔记、主题只能选一个：选几篇笔记，'
                     '或者写一个主题', 400)
     if topic is not None and target != 'questions':
         return _err('validation_error',
                     '按主题只能出题，闪卡请选一篇笔记或草稿', 400)
+    if target != 'questions' and (
+            (note_ids and len(note_ids) > 1) or description
+            or scope != 'unlimited'):
+        return _err('validation_error',
+                    '多选笔记、出题描述、搜索范围只用于出题，'
+                    '闪卡请选一篇笔记或草稿', 400)
+    if scope != 'unlimited' and topic is None:
+        return _err('validation_error',
+                    '已经选了笔记就不用再选搜索范围，直接按选的笔记出题',
+                    400)
     count, qtypes, difficulty, err = _parse_generate_options(
         data, default_count=5 if target == 'questions' else 10)
     if err:
@@ -317,21 +343,42 @@ def _create_pipeline_task(user, data):
                             (draft_id, user['id']))
                 if not cur.fetchone():
                     return _err('not_found', '草稿不存在', 404)
-            elif resource_id is not None:
-                _note, nerr = _fetch_note_for_generate(cur, resource_id, user)
+            elif note_ids is not None:
+                enforce_total = (data.get('note_ids') is not None
+                                 or data.get('resource_ids') is not None
+                                 or len(note_ids) > 1)
+                _notes, nerr = _fetch_notes_for_generate(
+                    cur, note_ids, user, enforce_total=enforce_total)
+                if nerr:
+                    return nerr
+            elif scope != 'unlimited':
+                _notes, nerr = _retrieve_notes_for_topic(
+                    cur, user, topic, scope, folder_id, series_id)
                 if nerr:
                     return nerr
             ref = {'target': target, 'count': count}
             if draft_id is not None:
                 ref['draft_id'] = draft_id
-            elif resource_id is not None:
-                ref['resource_id'] = resource_id
+            elif note_ids is not None:
+                if len(note_ids) == 1 and data.get('note_ids') is None \
+                        and data.get('resource_ids') is None:
+                    ref['resource_id'] = note_ids[0]
+                else:
+                    ref['note_ids'] = note_ids
             else:
                 ref['topic'] = topic
             if target == 'questions':
                 ref['qtypes'] = qtypes
                 if difficulty is not None:
                     ref['difficulty'] = difficulty
+                if description:
+                    ref['description'] = description
+                if scope != 'unlimited':
+                    ref['scope'] = scope
+                    if folder_id is not None:
+                        ref['folder_id'] = folder_id
+                    if series_id is not None:
+                        ref['series_id'] = series_id
             input_ref = json.dumps(ref, sort_keys=True, ensure_ascii=False)
             cur.execute("""SELECT id, status FROM ai_tasks
                            WHERE user_id=%s AND kind='pipeline'
@@ -701,13 +748,17 @@ def _run_paper_note(task):
 
 
 def _run_pipeline(task):
-    """执行 pipeline：读来源正文（或按主题）→ 模型生成 → 待确认草稿落产物。
+    """执行 pipeline：读来源正文（或按主题/范围检索）→ 模型生成 →
+    待确认草稿落产物。
 
     来源在执行时再核一遍归属/可见性（建任务后转私密/删草稿不漏）；
     题目生成与同步 generate 接口共用 _generate_drafts_from_source，
     坏的丢弃、一个有效都没有就 failed 明说，不建空产物、不自动入库。
-    按主题出题没有来源行：source 标 topic、每题来源全 null，
-    产物 resource_id 落 0（该列 NOT NULL，0 不是任何真资源）。"""
+    多选笔记/范围检索每道题标注 source_note_id 出自哪篇；按主题
+    不限范围没有来源行：source 标 topic、每题来源全 null，产物
+    resource_id 落 0（该列 NOT NULL，0 不是任何真资源）。产物
+    payload 带 basis/scope/retrieval/sources 与同步接口同口径，
+    前端能区分依据是笔记还是模型知识。"""
     try:
         ref = json.loads(task.get('input_ref') or '')
     except Exception:
@@ -715,9 +766,20 @@ def _run_pipeline(task):
     target = ref.get('target')
     draft_id = ref.get('draft_id')
     resource_id = ref.get('resource_id')
+    note_ids = ref.get('note_ids')
     topic = ref.get('topic')
+    description = ref.get('description')
+    scope = ref.get('scope') or 'unlimited'
     count = ref.get('count') or (5 if target == 'questions' else 10)
-    sources = [x is not None for x in (draft_id, resource_id, topic)]
+    if note_ids is not None and (
+            not isinstance(note_ids, list) or not note_ids
+            or any(not isinstance(x, int) or isinstance(x, bool)
+                   for x in note_ids)):
+        _fail_task(task['id'], 'bad_input_ref')
+        return
+    if resource_id is not None and note_ids is None:
+        note_ids = [resource_id]
+    sources = [x is not None for x in (draft_id, note_ids, topic)]
     if target not in PIPELINE_TARGETS or sum(sources) != 1:
         _fail_task(task['id'], 'bad_input_ref')
         return
@@ -726,9 +788,22 @@ def _run_pipeline(task):
         if topic_err or target != 'questions':
             _fail_task(task['id'], 'bad_input_ref')
             return
+    if description is not None:
+        description, desc_err = _clean_description(description)
+        if desc_err:
+            _fail_task(task['id'], 'bad_input_ref')
+            return
+    scope, folder_id, series_id, serr = _parse_scope_options({
+        'scope': scope, 'folder_id': ref.get('folder_id'),
+        'series_id': ref.get('series_id')})
+    if serr or (scope != 'unlimited' and topic is None):
+        _fail_task(task['id'], 'bad_input_ref')
+        return
     user = {'id': task['user_id']}
     src = None
-    if topic is not None:
+    notes = []
+    basis, retrieval = 'model_knowledge', None
+    if topic is not None and scope == 'unlimited':
         source = {'type': 'topic', 'id': None, 'title': topic,
                   'topic': topic}
     else:
@@ -742,20 +817,50 @@ def _run_pipeline(task):
                     src = cur.fetchone()
                     source = {'type': 'draft', 'id': draft_id,
                               'title': (src or {}).get('title') or ''}
-                else:
-                    src, nerr = _fetch_note_for_generate(cur, resource_id, user)
+                    basis = 'draft'
+                elif topic is not None:
+                    notes, nerr = _retrieve_notes_for_topic(
+                        cur, user, topic, scope, folder_id, series_id)
                     if nerr:
-                        src = None
-                    source = {'type': 'note', 'id': resource_id,
-                              'title': (src or {}).get('title') or ''}
+                        # 建任务时验过、执行时没了（笔记删了/改了）：
+                        # 人话失败，不退回模型知识冒充
+                        _fail_task(task['id'],
+                                   nerr[0].get_json()['error']['message'])
+                        return
+                    basis, retrieval = 'notes', 'keyword'
+                    source = {'type': 'topic', 'id': None, 'title': topic,
+                              'topic': topic, 'scope': scope}
+                else:
+                    enforce_total = ref.get('note_ids') is not None \
+                        or len(note_ids) > 1
+                    notes, nerr = _fetch_notes_for_generate(
+                        cur, note_ids, user, enforce_total=enforce_total)
+                    if nerr:
+                        notes = []
+                    else:
+                        src = notes[0]
+                    basis = 'notes'
+                    source = {
+                        'type': 'notes' if len(note_ids) > 1 else 'note',
+                        'id': note_ids[0] if len(note_ids) == 1 else None,
+                        'title': (notes[0].get('title') or '') if notes else '',
+                    }
         finally:
             conn.close()
-        if not src:
+        if draft_id is not None:
+            if not src:
+                _fail_task(task['id'], 'resource_not_found')
+                return
+            if not (src.get('content') or '').strip():
+                _fail_task(task['id'], 'empty_pipeline_content')
+                return
+        elif topic is None and not notes:
             _fail_task(task['id'], 'resource_not_found')
             return
-        if not (src.get('content') or '').strip():
-            _fail_task(task['id'], 'empty_pipeline_content')
-            return
+    source_list = [{'note_id': n.get('id'), 'title': n.get('title') or ''}
+                   for n in notes]
+    if source_list:
+        source['notes'] = source_list
     if target == 'questions':
         _count, qtypes, difficulty, err = _parse_generate_options(
             {'count': count, 'qtypes': ref.get('qtypes'),
@@ -763,23 +868,26 @@ def _run_pipeline(task):
         if err:
             _fail_task(task['id'], 'bad_input_ref')
             return
-        note = None
-        note_id = None
-        if topic is None:
+        if draft_id is not None:
             # 草稿来源没有正式笔记 id：source_id 留空，来源靠 payload
             # 的 source + 每题 source_quote 回溯，不冒充某篇笔记。
-            note = src
-            note_id = resource_id if source['type'] == 'note' else None
-        items, ai_err = _generate_drafts_from_source(
-            _call_deepseek_text, task['user_id'], count, qtypes,
-            difficulty=difficulty, note=note, note_id=note_id,
-            topic=topic)
+            items, ai_err = _generate_drafts_from_source(
+                _call_deepseek_text, task['user_id'], count, qtypes,
+                difficulty=difficulty, note=src, note_id=None,
+                description=description, basis='draft')
+        elif topic is not None and scope == 'unlimited':
+            items, ai_err = _generate_drafts_from_source(
+                _call_deepseek_text, task['user_id'], count, qtypes,
+                difficulty=difficulty, topic=topic,
+                description=description)
+        else:
+            items, ai_err = _generate_drafts_from_source(
+                _call_deepseek_text, task['user_id'], count, qtypes,
+                difficulty=difficulty, topic=topic, notes=notes,
+                description=description, basis='notes')
         if ai_err:
             _fail_task(task['id'], ai_err)
             return
-        if topic is None and source['type'] != 'note':
-            for item in items:
-                item['source_type'] = None
     else:
         title = source['title']
         content = (src.get('content') or '').strip()
@@ -810,7 +918,11 @@ def _run_pipeline(task):
     if not items:
         _fail_task(task['id'], 'empty_pipeline_result')
         return
-    payload = {'target': target, 'source': source, 'items': items}
+    payload = {'target': target, 'source': source, 'items': items,
+               'basis': basis,
+               'scope': scope if topic is not None else (
+                   'selected_notes' if basis == 'notes' else basis),
+               'retrieval': retrieval, 'sources': source_list}
     conn = get_conn()
     try:
         with conn.cursor() as cur:

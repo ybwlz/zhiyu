@@ -24,7 +24,7 @@
 响应一律走 07 §1.6 新信封 {ok, data/error} + 机器错误码 + Unix 秒 + null 不省略。
 题目只对作者可见可写：非作者访问一律 404（防泄露，与 tags/plans 惯例一致）。
 """
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, Response, request, jsonify
 import json
 import re
 import time
@@ -33,8 +33,9 @@ from datetime import datetime, timedelta
 from db import get_conn
 from auth import get_current_user
 from resource_read import use_resources
-from utils import can_view_doc
+from utils import can_view_doc, descendant_folder_ids
 from routes import ai_routes as _ai_routes
+from question_file_parse import parse_question_text
 
 bp = Blueprint('questions', __name__)
 
@@ -49,7 +50,13 @@ def _ok(data, status=200):
 
 
 def _err(code, message, status):
-    return jsonify({'ok': False, 'error': {'code': code, 'message': message}}), status
+    # 不用 jsonify：任务中心执行器线程没有 app context，出题校验/
+    # 检索的错误路径在线程里也要能组装（旧代码在线程里走 _err 会炸）
+    body = json.dumps({'ok': False,
+                       'error': {'code': code, 'message': message}},
+                      ensure_ascii=False)
+    return Response(body, status=status,
+                    mimetype='application/json'), status
 
 
 def _unix(dt):
@@ -1233,6 +1240,231 @@ def _clean_topic(v):
     return topic, None
 
 
+# ── 多选笔记 / 主题描述 / 搜索范围（2026-12-29 yao 真机追问：
+# 「只能选一篇是吗，选完之后怎么办？按主题我就不能进行一些描述
+# 吗？不能给他搜索范围吗？」）同步接口与任务 pipeline 同口径，
+# 校验/检索只写这一份。检索走关键词（标题/正文 LIKE 打分），
+# 本系统没有向量检索，响应 retrieval='keyword' 如实标注；
+# 范围内没找到相关笔记明确报错，绝不偷偷退回模型知识冒充有依据。
+
+GENERATE_MAX_NOTES = 10               # 一次最多选几篇
+GENERATE_TOTAL_CONTENT_LIMIT = 36000  # 多选笔记正文总字数上限
+GENERATE_DESCRIPTION_MAX = 500        # 主题描述字数上限
+GENERATE_SCOPES = ('unlimited', 'my_notes', 'folder', 'series')
+GENERATE_RETRIEVE_MAX_NOTES = 5       # 范围检索最多取几篇作依据
+GENERATE_RETRIEVE_NOTE_CHARS = 8000   # 检索命中篇进提示词的摘录上限
+
+
+def _clean_description(v):
+    """校验出题描述（考什么范围/侧重/避开什么），返回 (描述或 None, 人话错误)。"""
+    if v is None:
+        return None, None
+    if not isinstance(v, str):
+        return None, '出题描述写成文字，比如「只考场所和产物，避开细节」'
+    desc = v.strip()
+    if not desc:
+        return None, None
+    if len(desc) > GENERATE_DESCRIPTION_MAX:
+        return None, ('出题描述太长了，写短一点（%d 字以内）'
+                      % GENERATE_DESCRIPTION_MAX)
+    return desc, None
+
+
+def _parse_scope_options(body):
+    """搜索范围入参校验，返回 (scope, folder_id, series_id, error_resp)。
+    scope 缺省 unlimited；只传 folder_id/series_id 时自动推断 scope。"""
+    scope = body.get('scope')
+    folder_id = body.get('folder_id')
+    series_id = body.get('series_id')
+    for key, val in (('folder_id', folder_id), ('series_id', series_id)):
+        if val is not None and (not isinstance(val, int)
+                                or isinstance(val, bool)):
+            return None, None, None, _err(
+                'validation_error', '%s 必须是整数' % key, 400)
+    if folder_id is not None and series_id is not None:
+        return None, None, None, _err(
+            'validation_error', '文件夹和合集只能选一个范围', 400)
+    if scope is None:
+        scope = ('folder' if folder_id is not None else
+                 'series' if series_id is not None else 'unlimited')
+    if scope not in GENERATE_SCOPES:
+        return None, None, None, _err(
+            'validation_error',
+            '搜索范围只能选：不限范围、我的笔记、某个文件夹、某个合集', 400)
+    if scope == 'folder' and folder_id is None:
+        return None, None, None, _err(
+            'validation_error', '选了按文件夹出题，先挑一个文件夹', 400)
+    if scope == 'series' and series_id is None:
+        return None, None, None, _err(
+            'validation_error', '选了按合集出题，先挑一个合集', 400)
+    if scope in ('unlimited', 'my_notes') and (
+            folder_id is not None or series_id is not None):
+        return None, None, None, _err(
+            'validation_error',
+            '范围对不上：选了文件夹/合集就把范围选成对应的那项', 400)
+    return scope, folder_id, series_id, None
+
+
+def _parse_note_ids(body):
+    """多选笔记入参：note_ids 数组（新）与单 note_id（旧）可同传合并去重。
+    返回 (ids 或 None, error_resp)；都没传时 ids=None。"""
+    ids = []
+    single = body.get('note_id')
+    if single is not None:
+        if not isinstance(single, int) or isinstance(single, bool):
+            return None, _err('validation_error',
+                              'note_id 必须是整数', 400)
+        ids.append(single)
+    multi = body.get('note_ids')
+    if multi is not None:
+        if not isinstance(multi, list) or not multi:
+            return None, _err(
+                'validation_error',
+                '选至少一篇笔记，或者写一个主题出题', 400)
+        for v in multi:
+            if not isinstance(v, int) or isinstance(v, bool):
+                return None, _err('validation_error',
+                                  'note_ids 里每项都必须是笔记 id（整数）', 400)
+            if v not in ids:
+                ids.append(v)
+    if not ids:
+        return None, None
+    if len(ids) > GENERATE_MAX_NOTES:
+        return None, _err(
+            'validation_error',
+            '一次最多选 %d 篇笔记出题，少选几篇再试' % GENERATE_MAX_NOTES, 400)
+    return ids, None
+
+
+def _fetch_notes_for_generate(cur, note_ids, user, enforce_total=True):
+    """取多篇可出题笔记，返回 (notes, error_resp)。只许本人或公开
+    笔记（别人私密 403）；空正文、总字数超限都人话报错，不截断装没事。"""
+    notes = []
+    for nid in note_ids:
+        row, err = _fetch_note_for_generate(cur, nid, user)
+        if err:
+            return None, err
+        if not (row.get('content') or '').strip():
+            return None, _err(
+                'validation_error',
+                '《%s》内容为空，没法拿它出题，换一篇或先写点内容'
+                % (row.get('title') or '未命名'), 400)
+        notes.append(row)
+    total = sum(len((n.get('content') or '').strip()) for n in notes)
+    if enforce_total and total > GENERATE_TOTAL_CONTENT_LIMIT:
+        return None, _err(
+            'validation_error',
+            '选的笔记加起来 %d 字，超过一次出题的上限 %d 字，'
+            '少选几篇或选短一点的再试' % (total, GENERATE_TOTAL_CONTENT_LIMIT),
+            400)
+    return notes, None
+
+
+def _like_escape(t):
+    return t.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+
+def _retrieve_notes_for_topic(cur, user, topic, scope, folder_id=None,
+                              series_id=None):
+    """按主题在指定范围内关键词检索相关笔记作依据。
+    返回 (notes, error_resp)；notes 每行含 id/title/content（长篇按
+    关键词位置摘录）。没命中明确报错，不退回模型知识。"""
+    uid = user['id']
+    range_sql, range_params = '', []
+    if scope == 'folder':
+        folder_ids = descendant_folder_ids(cur, uid, folder_id)
+        if not folder_ids:
+            return None, _err('folder_not_found',
+                              '这个文件夹不存在，或者不是你的', 404)
+        col = 'r.folder_id' if use_resources() else 'd.folder_id'
+        range_sql = ' AND %s IN (%s)' % (
+            col, ','.join(['%s'] * len(folder_ids)))
+        range_params = list(folder_ids)
+    elif scope == 'series':
+        try:
+            cur.execute("SELECT id, user_id, hidden FROM note_series "
+                        "WHERE id=%s", (series_id,))
+        except Exception:
+            cur.execute("SELECT id, user_id, 0 AS hidden FROM note_series "
+                        "WHERE id=%s", (series_id,))
+        series = cur.fetchone()
+        if not series or (series.get('hidden')
+                          and series.get('user_id') != uid):
+            return None, _err('series_not_found', '这个合集不存在', 404)
+        range_sql = (' AND d.id IN (SELECT doc_id FROM note_series_items '
+                     'WHERE series_id=%s)')
+        range_params = [series_id]
+
+    terms = []
+    for t in topic.split():
+        if t and t not in terms:
+            terms.append(t)
+    terms = terms[:5] or [topic]
+    pats = ['%' + _like_escape(t) + '%' for t in terms]
+    title_col = 'r.title' if use_resources() else 'd.title'
+    kw_sql = ' AND (' + ' OR '.join(
+        '(%s LIKE %%s OR d.content LIKE %%s)' % title_col
+        for _ in pats) + ')'
+    kw_params = []
+    for p in pats:
+        kw_params += [p, p]
+    if scope == 'series':
+        # 合集章节：本人或公开才进依据（别人私密章节不漏）
+        owner_col = 'r.user_id' if use_resources() else 'd.user_id'
+        vis_col = 'r.visibility' if use_resources() else 'd.visibility'
+        vis_sql = " AND (%s=%%s OR %s='public')" % (owner_col, vis_col)
+        vis_params = [uid]
+    else:
+        owner_col = 'r.user_id' if use_resources() else 'd.user_id'
+        vis_sql = ' AND %s=%%s' % owner_col
+        vis_params = [uid]
+    if use_resources():
+        sql = ("SELECT d.id AS id, r.title AS title, d.content AS content, "
+               "r.updated_at AS updated_at "
+               "FROM resources r JOIN docs d ON d.id=r.id "
+               "WHERE r.deleted_at IS NULL AND d.trashed_at IS NULL"
+               + vis_sql + range_sql + kw_sql
+               + " ORDER BY r.updated_at DESC LIMIT 50")
+    else:
+        sql = ("SELECT d.id AS id, d.title AS title, d.content AS content, "
+               "d.updated_at AS updated_at FROM docs d "
+               "WHERE d.trashed_at IS NULL"
+               + vis_sql + range_sql + kw_sql
+               + " ORDER BY d.updated_at DESC LIMIT 50")
+    cur.execute(sql, vis_params + range_params + kw_params)
+    rows = [r for r in cur.fetchall()
+            if (r.get('content') or '').strip()]
+
+    def _score(r):
+        title = (r.get('title') or '').lower()
+        content = (r.get('content') or '').lower()
+        return sum((10 if t.lower() in title else 0)
+                   + (1 if t.lower() in content else 0) for t in terms)
+    rows.sort(key=_score, reverse=True)
+    if not rows:
+        where = {'my_notes': '你的笔记里', 'folder': '这个文件夹里',
+                 'series': '这个合集里'}.get(scope, '这个范围里')
+        return None, _err(
+            'no_notes_in_scope',
+            '%s没找到和「%s」相关的笔记。换个主题、扩大搜索范围，'
+            '或选「不限范围」按模型知识出题' % (where, topic), 400)
+    notes, total = [], 0
+    for r in rows[:GENERATE_RETRIEVE_MAX_NOTES]:
+        content = (r.get('content') or '').strip()
+        if len(content) > GENERATE_RETRIEVE_NOTE_CHARS:
+            low = content.lower()
+            pos = min([p for p in (low.find(t.lower()) for t in terms)
+                       if p >= 0] or [0])
+            start = max(0, pos - 2000)
+            content = content[start:start + GENERATE_RETRIEVE_NOTE_CHARS]
+        if notes and total + len(content) > GENERATE_TOTAL_CONTENT_LIMIT:
+            break
+        total += len(content)
+        notes.append({'id': r['id'], 'title': r.get('title') or '',
+                      'content': content})
+    return notes, None
+
+
 def _parse_generate_options(body, default_count=5):
     """出题公共入参 count/qtypes/difficulty 校验（同步接口与任务
     中心 pipeline 共用一份，别复制两套）。返回
@@ -1312,6 +1544,12 @@ def _draft_question(fields, user_id, note_id, now, source_type='note'):
         'difficulty': fields.get('difficulty', 3),
         'source_type': source_type,
         'source_id': note_id,
+        # 依据标注（2026-12-29 多选/范围检索）：这道题出自哪篇笔记；
+        # 按主题不限范围出题时为 null，source_basis='model_knowledge'
+        # 明说没有原文依据，不冒充。
+        'source_note_id': note_id,
+        'source_note_title': None,
+        'source_basis': 'note' if note_id is not None else 'model_knowledge',
         'source_anchor': None,
         'original_image': None,
         'created_at': now,
@@ -1321,39 +1559,78 @@ def _draft_question(fields, user_id, note_id, now, source_type='note'):
 
 def _generate_drafts_from_source(call_fn, user_id, count, qtypes,
                               difficulty=None, note=None, note_id=None,
-                              topic=None):
+                              topic=None, notes=None, description=None,
+                              basis=None):
     """调模型出题并过滤成草稿（同步接口与任务中心 pipeline 共用）。
 
-    note 模式传 note 行 + note_id；topic 模式传 topic 文字。
+    来源三形态：
+    - notes=[{id,title,content}, ...] 多篇笔记（多选或范围检索命中），
+      每道题必须标注 source_note_id 出自哪篇；模型漏标时用
+      source_quote 原文反查唯一归属，反查不出（多篇时）丢弃该题，
+      不瞎标依据。topic 可同时给（范围检索：主题 + 检索到的笔记）。
+    - note/note_id 单篇（旧口径，含 pipeline 草稿来源 basis='draft'，
+      草稿没有正式笔记 id，source_id/source_note_id 留空不冒充）。
+    - topic 单独给 = 不限范围按模型知识，source_quote 一律剥 null。
+    description 是用户出题描述（范围/侧重/避开什么），进提示词。
     call_fn 由调用方传入（同步传 ai_routes 的、pipeline 传它自己
     模块里的 _call_deepseek_text），两边都走同一凭据/额度口径。
     返回 (items, ai_err)：AI 调用失败 items=[]、ai_err 是人话；
     调用成功但有效题为 0 时 ai_err 为空，由调用方按各自口径报错。
     每道草稿过 _validate_payload + _check_objective + 质量校验 +
     必须带解析，不合格丢弃；题数不足如实返回，不编造补数。"""
+    if notes is None and note is not None:
+        row = dict(note)
+        row.setdefault('id', note_id)
+        if note_id is not None:
+            row['id'] = note_id
+        notes = [row]
+    notes = notes or []
+    topic_only = topic is not None and not notes
     difficulty_line = ''
     if difficulty is not None:
         difficulty_line = ('目标难度 %d（1 最简单、5 最难），'
                            '每道题的 difficulty 填 %d。\n'
                            % (difficulty, difficulty))
-    if topic is not None:
+    description_line = ''
+    if description:
+        description_line = ('出题描述（用户要求）：%s\n'
+                            '请按这个范围和侧重出题，避开其中说不要考的'
+                            '内容。\n' % description)
+    if topic_only:
         system = _GEN_TOPIC_SYSTEM
         user_msg = ('主题/知识点：%s\n'
-                    '请出 %d 道题，题型只能从 %s 里选。\n%s'
-                    % (topic, count, json.dumps(qtypes), difficulty_line))
+                    '请出 %d 道题，题型只能从 %s 里选。\n%s%s'
+                    % (topic, count, json.dumps(qtypes), difficulty_line,
+                       description_line))
     else:
-        system = _GEN_SYSTEM
-        content = (note.get('content') or '').strip()
-        user_msg = ('笔记标题：%s\n'
-                    '请出 %d 道题，题型只能从 %s 里选。\n%s'
-                    '笔记内容：\n%s'
-                    % (note.get('title') or '', count, json.dumps(qtypes),
-                       difficulty_line, content[:GENERATE_CONTENT_LIMIT]))
+        system = _GEN_SYSTEM + (
+            '每道题还必须带 source_note_id：这道题依据的笔记 id，'
+            '只能从用户给出的笔记 id 里选一个；source_quote 必须原样'
+            '抄自那篇笔记，不要把别篇的句子安到这篇头上。')
+        head = ''
+        if topic is not None:
+            head = ('主题/知识点：%s\n'
+                    '请只根据下面检索到的笔记内容出题，笔记里没有的'
+                    '不要编。\n' % topic)
+        blocks = []
+        for n in notes:
+            content = (n.get('content') or '').strip()
+            if len(notes) == 1 and basis != 'notes':
+                # 单篇旧口径：超长截断沿用原行为（多选/检索已在
+                # 入口按总字数上限校验，不走这里截断）
+                content = content[:GENERATE_CONTENT_LIMIT]
+            blocks.append('【笔记 id=%s 标题：%s】\n%s'
+                          % (n.get('id'), n.get('title') or '', content))
+        user_msg = ('%s请出 %d 道题，题型只能从 %s 里选。\n%s%s'
+                    '笔记材料（共 %d 篇）：\n%s'
+                    % (head, count, json.dumps(qtypes), difficulty_line,
+                       description_line, len(notes), '\n\n'.join(blocks)))
     text, ai_err = call_fn(system, user_msg, temperature=0.5,
                            user_id=user_id)
     if ai_err or not text:
         return [], ai_err or 'AI 未返回内容'
     now = int(time.time())
+    by_id = {n.get('id'): n for n in notes if n.get('id') is not None}
     items = []
     for raw in _parse_generated_items(text):
         if not isinstance(raw, dict) or raw.get('qtype') not in qtypes:
@@ -1371,7 +1648,7 @@ def _generate_drafts_from_source(call_fn, user_id, count, qtypes,
         fields['explanation'] = explanation
         if difficulty is not None:
             fields['difficulty'] = difficulty
-        if topic is not None:
+        if topic_only:
             # 没有原文：模型硬凑的引用一律剥掉，不冒充有依据
             fields['source_quote'] = None
             if not fields.get('knowledge_tag'):
@@ -1380,8 +1657,30 @@ def _generate_drafts_from_source(call_fn, user_id, count, qtypes,
                     fields['knowledge_tag'] = tag
             items.append(_draft_question(fields, user_id, None, now,
                                          source_type=None))
+        elif basis == 'draft':
+            draft = _draft_question(fields, user_id, None, now,
+                                    source_type=None)
+            draft['source_basis'] = 'draft'
+            draft['source_note_title'] = notes[0].get('title') or None
+            items.append(draft)
         else:
-            items.append(_draft_question(fields, user_id, note_id, now))
+            sid = raw.get('source_note_id')
+            if not isinstance(sid, int) or isinstance(sid, bool) \
+                    or sid not in by_id:
+                sid = None
+                quote = (fields.get('source_quote') or '').strip()
+                if len(quote) >= 6:
+                    hits = [n['id'] for n in notes
+                            if quote in (n.get('content') or '')]
+                    if len(hits) == 1:
+                        sid = hits[0]
+                if sid is None and len(notes) == 1:
+                    sid = notes[0].get('id')
+            if sid is None:
+                continue  # 多篇时标不出依据的题丢弃，不瞎标
+            draft = _draft_question(fields, user_id, sid, now)
+            draft['source_note_title'] = by_id[sid].get('title') or None
+            items.append(draft)
         if len(items) >= count:
             break
     return items, ''
@@ -1389,59 +1688,206 @@ def _generate_drafts_from_source(call_fn, user_id, count, qtypes,
 
 @bp.route('/api/questions/generate', methods=['POST'])
 def questions_generate():
-    """AI 出题，返回题目草稿（不入库），二选一：
-    {note_id, count, qtypes} 从一篇笔记出题（原有）；
-    {topic, count, qtypes, difficulty?} 按主题/自由输入出题，
-    草稿 source_type/source_id/source_quote 全为 null。
-    difficulty 1-5 可选，两种模式都认。"""
+    """AI 出题，返回题目草稿（不入库）。来源三选一：
+
+    - {note_ids:[...]} 多选笔记一起出题（单 note_id 旧口径兼容，
+      两者可同传合并）；最多 10 篇、正文总字数上限 36000，超限
+      人话报错不截断；只许本人或公开笔记。每道题 source_note_id/
+      source_note_title 标注出自哪篇，source_id 同值（入库回链）。
+    - {topic, description?, scope?, folder_id?, series_id?} 按主题
+      出题。description=出题描述（考什么范围/侧重/避开什么，
+      ≤500 字，进提示词）。scope 搜索范围：unlimited（默认，
+      模型知识，草稿依据全 null）/ my_notes（在本人笔记里按主题
+      关键词检索作依据）/ folder（+folder_id，含子夹）/ series
+      （+series_id 合集章节）；后三者没找到相关笔记回
+      400 no_notes_in_scope 明说，不偷偷用模型知识冒充。
+    公共入参 count/qtypes/difficulty/description。
+    响应 data: {items, basis: 'notes'|'model_knowledge',
+    scope, retrieval: 'keyword'|null, sources: [{note_id, title}],
+    limits: {...}}，basis/scope 让前端能区分依据来源。"""
     user, err = _auth_user()
     if err:
         return err
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return _err('validation_error',
-                    '选一篇笔记，或者写一个主题，再出题', 400)
-    note_id = body.get('note_id')
-    has_note = note_id is not None
+                    '选几篇笔记，或者写一个主题，再出题', 400)
+    note_ids, err = _parse_note_ids(body)
+    if err:
+        return err
+    has_notes = note_ids is not None
     has_topic = body.get('topic') is not None
-    if has_note and has_topic:
+    if has_notes and has_topic:
         return _err('validation_error',
-                    '笔记和主题只能选一个：要么按这篇笔记出题，'
-                    '要么按主题出题', 400)
-    if not has_note and not has_topic:
+                    '笔记和主题只能选一个：要么按选的笔记出题，'
+                    '要么按主题出题（主题可再选搜索范围）', 400)
+    if not has_notes and not has_topic:
         return _err('validation_error',
-                    '选一篇笔记，或者写一个主题，比如「二次函数」', 400)
+                    '选几篇笔记，或者写一个主题，比如「二次函数」', 400)
+    description, desc_err = _clean_description(body.get('description'))
+    if desc_err:
+        return _err('validation_error', desc_err, 400)
+    scope, folder_id, series_id, err = _parse_scope_options(body)
+    if err:
+        return err
+    if has_notes and scope != 'unlimited':
+        return _err('validation_error',
+                    '已经选了笔记就不用再选搜索范围，直接按选的笔记出题',
+                    400)
     topic = None
     if has_topic:
         topic, topic_err = _clean_topic(body.get('topic'))
         if topic_err:
             return _err('validation_error', topic_err, 400)
-    elif not isinstance(note_id, int) or isinstance(note_id, bool):
-        return _err('validation_error', 'note_id 必填且必须是整数', 400)
     count, qtypes, difficulty, err = _parse_generate_options(body)
     if err:
         return err
-    note = None
-    if has_note:
+    notes, basis, retrieval = [], 'model_knowledge', None
+    resp_scope = scope
+    if has_notes:
+        # 单 note_id 旧口径不按总字数拦（沿用截断）；note_ids 多选
+        # 或显式数组才按上限明说
+        enforce_total = body.get('note_ids') is not None or len(note_ids) > 1
         conn = get_conn()
         try:
             with conn.cursor() as cur:
-                note, err = _fetch_note_for_generate(cur, note_id, user)
+                notes, err = _fetch_notes_for_generate(
+                    cur, note_ids, user, enforce_total=enforce_total)
                 if err:
                     return err
         finally:
             conn.close()
-        if not (note.get('content') or '').strip():
-            return _err('validation_error', '笔记内容为空，无法出题', 400)
+        basis, resp_scope = 'notes', 'selected_notes'
+    elif scope != 'unlimited':
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                notes, err = _retrieve_notes_for_topic(
+                    cur, user, topic, scope, folder_id, series_id)
+                if err:
+                    return err
+        finally:
+            conn.close()
+        basis, retrieval = 'notes', 'keyword'
     items, ai_err = _generate_drafts_from_source(
         _ai_routes._call_deepseek_text, user['id'], count, qtypes,
-        difficulty=difficulty, note=note,
-        note_id=note_id if has_note else None, topic=topic)
+        difficulty=difficulty, topic=topic, notes=notes,
+        description=description,
+        basis='notes' if basis == 'notes' else None)
     if ai_err:
         return _err('ai_error', ai_err, 502)
     if not items:
         return _err('ai_error', 'AI 未生成有效题目，请重试', 502)
-    return _ok({'items': items})
+    return _ok({
+        'items': items,
+        'basis': basis,
+        'scope': resp_scope,
+        'retrieval': retrieval,
+        'sources': [{'note_id': n.get('id'), 'title': n.get('title') or ''}
+                    for n in notes],
+        'limits': {'max_notes': GENERATE_MAX_NOTES,
+                   'total_content_chars': GENERATE_TOTAL_CONTENT_LIMIT,
+                   'description_max_chars': GENERATE_DESCRIPTION_MAX},
+    })
+
+
+# ── 导入题库文件（2026-12-29 追加）：上传 Word/PDF/Excel/文本题库
+# → 抽取链取字 → 规则/AI 结构化 → 草稿逐题确认，确认后走现有
+# POST /api/questions 逐条入库。识别不准标低置信，不整包失败。
+# 官方真题库只预留 origin='official' 标记与入口，不内置内容。
+
+QUESTION_IMPORT_EXT = {'docx', 'pdf', 'xlsx', 'txt', 'md', 'markdown',
+                       'csv', 'html', 'htm'}
+
+
+@bp.route('/api/questions/import-file', methods=['POST'])
+def questions_import_file():
+    """multipart 上传题库文件（字段名 file），返回结构化草稿。
+
+    支持 docx/pdf/xlsx/txt/md/csv/html（≤20MB，走现有抽取链，
+    扫描件 PDF 自动 OCR）。识别顺序：表格列（题干/选项A-D/答案/
+    解析）→ 编号题文本规则 → AI 结构化兜底（AI 认的题全标低置信）。
+    响应 data: {items, total, low_confidence, warnings, method:
+    'table'|'rules'|'ai'|'none', origin: 'user_upload', filename,
+    official_bank: {available: false, reserved: true}}。
+    每道 item 与出题草稿同形状，另带 confidence: 'high'|'low'、
+    confidence_score、needs_review、issues（人话问题清单）、
+    raw_text（原文留底）、origin。低置信题可能缺答案/选项，
+    前端逐题确认补齐后再 POST /api/questions 入库。
+    文件里没识别出题也回 200 + items=[] + warnings 明说，
+    不整包失败；文件类型不支持/读不出来回 400 人话。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    upload = request.files.get('file')
+    if upload is None or not (upload.filename or '').strip():
+        return _err('validation_error', '先选一个题库文件再导入', 400)
+    filename = upload.filename.strip()
+    ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
+    if ext in ('doc', 'xls'):
+        return _err('validation_error',
+                    '老格式 .%s 读不了，把文件另存为 .%sx 再导入'
+                    % (ext, ext), 400)
+    if ext not in QUESTION_IMPORT_EXT:
+        return _err('validation_error',
+                    '题库文件请用 Word（docx）、PDF、Excel（xlsx）'
+                    '或文本（txt/md/csv）', 400)
+    raw = upload.read()
+    if not raw:
+        return _err('validation_error', '这个文件是空的，换一个试试', 400)
+    if ext == 'csv':
+        if len(raw) > 20 * 1024 * 1024:
+            return _err('validation_error', '文件不能超过 20MB', 400)
+        text = None
+        for encoding in ('utf-8-sig', 'gb18030'):
+            try:
+                text = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        if text is None:
+            return _err('validation_error',
+                        '这个 CSV 文件的文字编码读不出来，另存为 UTF-8 再试',
+                        400)
+        items, warnings, method = parse_question_text(
+            text, call_fn=_ai_routes._call_deepseek_text,
+            user_id=user['id'], is_csv=True)
+    else:
+        from routes.import_routes import extract_file_bytes
+        text, extract_err = extract_file_bytes(raw, filename)
+        if extract_err:
+            return _err('validation_error', extract_err, 400)
+        items, warnings, method = parse_question_text(
+            text, call_fn=_ai_routes._call_deepseek_text,
+            user_id=user['id'])
+    now = int(time.time())
+    for item in items:
+        item['owner_id'] = user['id']
+        item['created_at'] = now
+        item['updated_at'] = now
+    return _ok({
+        'items': items,
+        'total': len(items),
+        'low_confidence': sum(1 for i in items
+                              if i['confidence'] == 'low'),
+        'warnings': warnings,
+        'method': method,
+        'origin': 'user_upload',
+        'filename': filename,
+        'official_bank': {'available': False, 'reserved': True},
+    })
+
+
+@bp.route('/api/questions/official-bank', methods=['GET'])
+def questions_official_bank():
+    """官方真题库预留入口：数据结构/标记先留好（题目 origin=
+    'official'），内容还没上架，available=false、items 空，
+    前端据此置灰或隐藏入口，不许拿用户导入的题冒充官方题。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    return _ok({'available': False, 'reserved': True, 'items': [],
+                'message': '官方真题库还没开放，先导入自己的题库文件用'})
 
 
 # ── 旧题 AI 补知识点：只补本人没标 knowledge_tag 的题 ──────────────
