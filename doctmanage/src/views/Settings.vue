@@ -81,6 +81,7 @@
           </button>
         </div>
       </div>
+      <p v-if="mallThemesError" class="set-msg err" role="alert">商城主题没加载出来，上面显示的解锁状态可能不对。<button type="button" class="set-retry" @click="loadOwnedThemes">重新加载</button></p>
       <div class="set-divider"></div>
       <h3 class="set-group">阅读排版</h3>
       <p class="set-note">和阅读页里的排版面板是同一份设置，这里改完，打开任意笔记就按新排版显示。保存在这台设备上。</p>
@@ -156,7 +157,7 @@
         <span class="set-row-txt"><span class="set-row-title">邮箱</span><span class="set-row-sub">{{ currentEmail ? '已绑定 ' + currentEmail : '未绑定邮箱' }}</span></span><span class="set-chev">›</span>
       </button>
       <button type="button" class="set-entry" @click="goSection('account-password')">
-        <span class="set-row-txt"><span class="set-row-title">密码</span><span class="set-row-sub">{{ hasPassword ? '修改登录密码' : '还没设置密码，点这里设置' }}</span></span><span class="set-chev">›</span>
+        <span class="set-row-txt"><span class="set-row-title">密码</span><span class="set-row-sub">{{ hasPassword === null ? '正在确认账号状态' : (hasPassword ? '修改登录密码' : '还没设置密码，点这里设置') }}</span></span><span class="set-chev">›</span>
       </button>
       <button type="button" class="set-entry" @click="goSection('account-id')">
         <span class="set-row-txt"><span class="set-row-title">修改 ID</span><span class="set-row-sub">@{{ account.username }}，每月可改一次</span></span><span class="set-chev">›</span>
@@ -211,12 +212,13 @@
     <!-- 密码子页 -->
     <section v-if="section === 'account-password'" class="set-card">
       <h3 class="set-group">密码</h3>
-      <p class="set-note">{{ hasPassword ? '改完密码，其他设备会被退出登录，这台设备保持登录。' : '你还没设置过密码（之前用验证码登录），在这里设置一个，之后也能用密码登录。' }}</p>
+      <p v-if="hasPassword === null" class="set-msg err" role="alert">正在确认你的账号状态，确认完才能改密码。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
+      <p v-else class="set-note">{{ hasPassword ? '改完密码，其他设备会被退出登录，这台设备保持登录。' : '你还没设置过密码（之前用验证码登录），在这里设置一个，之后也能用密码登录。' }}</p>
       <div v-if="hasPassword" class="set-row"><label>当前密码</label><input v-model="pwd.old" type="password" autocomplete="current-password" class="set-input" aria-label="输入当前密码" placeholder="输入当前密码" /></div>
       <div class="set-row"><label>新密码</label><input v-model="pwd.nw" type="password" autocomplete="new-password" class="set-input" aria-label="至少 6 位" placeholder="至少 6 位" /></div>
       <div class="set-row"><label>确认新密码</label><input v-model="pwd.confirm" type="password" autocomplete="new-password" class="set-input" aria-label="再输一次新密码" placeholder="再输一次新密码" /></div>
       <p v-if="pwdMsg" class="set-msg" :class="{ err: pwdErr }">{{ pwdMsg }}</p>
-      <div class="set-actions"><button class="set-btn primary" :disabled="savingPwd" @click="savePwd">{{ savingPwd ? '保存中…' : (hasPassword ? '修改密码' : '设置密码') }}</button></div>
+      <div class="set-actions"><button class="set-btn primary" :disabled="savingPwd || hasPassword === null" @click="savePwd">{{ savingPwd ? '保存中…' : (hasPassword ? '修改密码' : '设置密码') }}</button></div>
     </section>
 
     <!-- 修改 ID 子页 -->
@@ -233,7 +235,8 @@
     <section v-if="section === 'account-cancel'" class="set-card">
       <h3 class="set-group">注销账号</h3>
       <p class="set-note">注销后：这个账号立刻不能再登录，所有设备都会被退出；你公开的笔记会保留，作者显示为「已注销用户」；私密内容保留在库里但谁也打不开。注销不能自己撤销，想清楚再继续。</p>
-      <div v-if="hasPassword" class="set-row"><label>登录密码</label><input v-model="cancelForm.password" type="password" class="set-input" aria-label="输入密码确认是你本人" placeholder="输入密码确认是你本人" /></div>
+      <p v-if="hasPassword === null" class="set-msg err" role="alert">正在确认你的账号状态，确认完才能注销。<button type="button" class="set-retry" @click="loadAccount">重新加载</button></p>
+      <div v-else-if="hasPassword" class="set-row"><label>登录密码</label><input v-model="cancelForm.password" type="password" class="set-input" aria-label="输入密码确认是你本人" placeholder="输入密码确认是你本人" /></div>
       <template v-else>
         <div class="set-row">
           <label>邮箱验证码</label>
@@ -243,7 +246,7 @@
       </template>
       <div class="set-row"><label>确认</label><input v-model="cancelForm.confirm" class="set-input" aria-label="输入「注销」两个字" placeholder="输入「注销」两个字" /></div>
       <p v-if="cancelMsg" class="set-msg" :class="{ err: cancelErr }">{{ cancelMsg }}</p>
-      <div class="set-actions"><button class="set-btn danger" :disabled="cancelling" @click="doCancelAccount">{{ cancelling ? '注销中…' : '确认注销' }}</button></div>
+      <div class="set-actions"><button class="set-btn danger" :disabled="cancelling || hasPassword === null" @click="doCancelAccount">{{ cancelling ? '注销中…' : '确认注销' }}</button></div>
     </section>
 
     <!-- 隐私设置 -->
@@ -344,7 +347,7 @@
 
     <!-- 退出登录：吸底固定栏，滚到哪都能点，不再藏在某个分组中间 -->
     <div v-if="!section && !setQuery.trim()" class="set-logout-bar">
-      <button class="set-btn logout-btn" @click="doLogout">退出登录</button>
+      <button class="set-btn logout-btn" :disabled="loggingOut" @click="doLogout">{{ loggingOut ? '正在退出…' : '退出登录' }}</button>
     </div>
 
   </div>
@@ -394,7 +397,7 @@ export default {
       typeset: loadTypeset(),
       language: loadLanguage(),
       languageMsg: '',
-      hasPassword: true,
+      hasPassword: null,
       profileMsg: '', profileErr: false,
       emailMsg: '', emailErr: false,
       pwdMsg: '', pwdErr: false,
@@ -405,7 +408,7 @@ export default {
       pwd: { old: '', nw: '', confirm: '' },
       privacy: Object.fromEntries([...PRIVACY_ROWS.map(r => [r.key, u[r.key] !== 0]), ['dm_permission', u.dm_permission || 'all']]),
       setQuery: '',
-      ownedThemeSkus: [],
+      ownedThemeSkus: [], mallThemesError: false, loggingOut: false,
       // 桌面版：开机自启动开关
       autoLaunch: false,
       isDesktop: false,
@@ -444,7 +447,7 @@ export default {
       return [{ v: 1.8, label: '紧凑' }, { v: 2, label: '标准' }, { v: 2.3, label: '疏朗' }]
     },
     readerBgOptions() {
-      return [{ v: 'paper', label: '暖纸' }, { v: 'cream', label: '米白' }, { v: 'dark', label: '暗色' }]
+      return [{ v: 'paper', label: '跟随主题' }, { v: 'cream', label: '米白' }, { v: 'dark', label: '暗色' }]
     },
     languageOptions() { return LANGUAGE_OPTIONS },
     languageLabel() {
@@ -520,6 +523,7 @@ export default {
     this._offNet = onNetRecovered(() => {
       if (this.accountLoadError) this.loadAccount()
       if (this.notifError) this.loadNotifPrefs()
+      if (this.mallThemesError) this.loadOwnedThemes()
     })
   },
   beforeUnmount() { if (this._offNet) this._offNet() },
@@ -527,17 +531,26 @@ export default {
     this.auth = useAuthStore()
     this.loadAccount()
     this.loadNotifPrefs()
-    api.get('/mall/my-items').then((res) => {
-      this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
-    }).catch(() => { /* 忽略 */ })
+    this.loadOwnedThemes()
   },
   methods: {
     // 拉最新账号信息：失败明说（accountLoadError），不静默拿本地旧值冒充；
     // 用户已经在资料表单里打字时不覆盖他的输入
     loadAccount() {
-      this.accountLoadError = false
+      // 重试期间不先清错误：旧值可能已过期，开关先保持锁定，
+      // 两路都成功才清；任一路失败明说可重试。
+      if (this._loadingAccount) return
+      this._loadingAccount = true
       let failed = false
-      const markFail = () => { failed = true; this.accountLoadError = true }
+      let pending = this.auth.user ? 2 : 1
+      const done = () => {
+        pending -= 1
+        if (pending <= 0) {
+          this._loadingAccount = false
+          if (!failed) this.accountLoadError = false
+        }
+      }
+      const markFail = () => { failed = true; this.accountLoadError = true; done() }
       api.get('/auth/me').then((res) => {
         const u = res.data || {}
         this.currentEmail = u.email || ''
@@ -545,6 +558,7 @@ export default {
         this.privacy.dm_permission = u.dm_permission || 'all'
         this.dmSaved = this.privacy.dm_permission
         if (typeof u.has_password === 'boolean') this.hasPassword = u.has_password
+        done()
       }).catch(markFail)
       if (this.auth.user) {
         api.get('/users/' + this.auth.user.id).then((res) => {
@@ -556,9 +570,15 @@ export default {
             this.form.interests = this.account.interests || ''
             this.form.avatar = this.account.avatar || ''
           }
+          done()
         }).catch(markFail)
       }
-      return failed
+    },
+    loadOwnedThemes() {
+      api.get('/mall/my-items').then((res) => {
+        this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
+        this.mallThemesError = false
+      }).catch(() => { this.mallThemesError = true })
     },
     startCodeCountdown() {
       this.codeCountdown = 60
@@ -825,7 +845,7 @@ export default {
       } finally { this.privSaving = '' }
     },
     async savePwd() {
-      if (this.savingPwd) return
+      if (this.savingPwd || this.hasPassword === null) return
       if (this.hasPassword && !this.pwd.old) {
         this.pwdMsg = '先输入当前密码'; this.pwdErr = true
         toast.warning('先输入当前密码'); return
@@ -871,7 +891,7 @@ export default {
       this.sending = false
     },
     async doCancelAccount() {
-      if (this.cancelling) return
+      if (this.cancelling || this.hasPassword === null) return
       if (this.cancelForm.confirm.trim() !== '注销') {
         this.cancelMsg = '在确认框输入「注销」两个字，才会执行'; this.cancelErr = true; return
       }
@@ -896,8 +916,12 @@ export default {
       this.cancelling = false
     },
     async doLogout() {
-      await this.auth.logout()
-      this.$router.push('/login')
+      if (this.loggingOut) return
+      this.loggingOut = true
+      try {
+        await this.auth.logout()
+        this.$router.push('/login')
+      } finally { this.loggingOut = false }
     },
     async toggleAutoLaunch() {
       if (!window.desktop?.setAutoLaunch) return
@@ -1137,6 +1161,6 @@ export default {
 .set-btn.danger { background: #c0392b; border-color: transparent; color: #fff; }
 .lang-on { font-size: 12.5px; font-weight: 700; color: var(--brand-1); flex-shrink: 0; }
 .dm-row { flex-wrap: nowrap; }
-.dm-label { white-space: nowrap; flex-shrink: 0; }
-.dm-select { margin-left: auto; }
+.dm-row .dm-label { white-space: nowrap; flex-shrink: 0; width: auto; }
+.dm-select { margin-left: auto; min-width: 150px; flex: 0 1 220px; }
 </style>

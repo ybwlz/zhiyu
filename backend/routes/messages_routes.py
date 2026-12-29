@@ -68,6 +68,19 @@ def _online_shown(cur, uid, viewer_id=None):
     return bool(row and row['online_visible'])
 
 
+def _my_friend_remark(cur, uid, peer_id):
+    """我给对方的好友备注（单向私有）：只在双方仍是 accepted 好友时
+    才带，陈旧备注行（已删好友等）不泄露；对方看不到我给他的备注。"""
+    cur.execute(
+        "SELECT fr.remark FROM friend_remarks fr "
+        "JOIN friendships f ON f.status='accepted' AND "
+        "((f.user_id=%s AND f.friend_id=%s) OR (f.user_id=%s AND f.friend_id=%s)) "
+        "WHERE fr.user_id=%s AND fr.friend_id=%s LIMIT 1",
+        (uid, peer_id, peer_id, uid, uid, peer_id))
+    row = cur.fetchone()
+    return (row or {}).get('remark') or ''
+
+
 def _typing_key_direct(a, b):
     lo, hi = (a, b) if a < b else (b, a)
     return ('d', lo, hi)
@@ -1406,6 +1419,8 @@ def message_conversations(user=None):
                 cur.execute("SELECT id, username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar, avatar_index, public_id, online_visible FROM users WHERE id=%s", (pid,))
                 pu = cur.fetchone() or {}
                 _peer_online_visible = pu.pop('online_visible', 1)
+                if pu:
+                    pu['remark'] = _my_friend_remark(cur, user['id'], pid)
                 cur.execute("SELECT COUNT(*) AS c FROM messages WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (pid, user['id']))
                 unread = cur.fetchone()['c']
                 cur.execute("SELECT pinned, muted FROM conversation_prefs "
@@ -1506,6 +1521,7 @@ def message_history(user=None):
             peer = cur.fetchone()
             if not peer:
                 return jsonify({'error': '用户不存在'}), 404
+            peer['remark'] = _my_friend_remark(cur, user['id'], peer_id)
             before_sql = " AND m.id<%s" if before is not None else ""
             params = [user['id'], peer_id, peer_id, user['id']]
             if before is not None:

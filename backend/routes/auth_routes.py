@@ -483,6 +483,16 @@ def auth_update_email(user=None):
     code = code.strip()
     if not re.match(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$', email):
         return jsonify({'error': '邮箱格式不正确'}), 400
+    # 换成自己现在的邮箱：先明说，不烧验证码也不假装换成功
+    conn0 = get_conn()
+    try:
+        with conn0.cursor() as cur:
+            cur.execute("SELECT email FROM users WHERE id=%s", (user['id'],))
+            _me = cur.fetchone()
+    finally:
+        conn0.close()
+    if _me and (_me.get('email') or '').strip().lower() == email:
+        return jsonify({'error': '这就是你现在的邮箱，不用换'}), 400
     rec = EMAIL_CODES.get(email)
     if not rec or rec['expires'] < datetime.now():
         return jsonify({'error': '验证码已过期，请重新获取'}), 400
@@ -524,7 +534,7 @@ def auth_update_username(user=None):
         with conn.cursor() as cur:
             cur.execute("SELECT username, username_changed_at FROM users WHERE id=%s", (user['id'],))
             row = cur.fetchone()
-            if row and row['username'] == username:
+            if row and (row['username'] or '').lower() == username.lower():
                 return jsonify({'error': '新 ID 和现在的一样，不用改，也不会占用本月次数'}), 400
             last = row['username_changed_at']
             if last:

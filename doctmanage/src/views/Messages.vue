@@ -80,13 +80,13 @@
         <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" tabindex="0" role="button" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id), pinned: c.pinned }" @click="onConvRowClick(() => openConv(c.peer.public_id || c.peer.id))" @contextmenu.prevent="openConvMenu($event, 'direct', c)" @pointerdown="startLongPress($event, 'direct', c)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown.space.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown="openConvMenuKey($event, 'direct', c)">
           <div class="m-avatar">
             <img loading="lazy" decoding="async" v-if="c.peer.avatar" :src="thumbUrl(c.peer.avatar, 96)" alt="" />
-            <span v-else>{{ (c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
+            <span v-else>{{ (c.peer.remark || c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
             <span v-if="c.unread" class="m-badge" :class="{ muted: c.muted }">{{ c.unread > 99 ? '99+' : c.unread }}</span>
             <span v-if="c.online" class="online-dot" title="在线"></span>
           </div>
           <div class="m-info">
             <div class="m-top">
-              <span class="m-name">{{ c.peer.nickname || c.peer.username || '未知用户' }}</span>
+              <span class="m-name">{{ c.peer.remark || c.peer.nickname || c.peer.username || '未知用户' }}</span>
               <span v-if="c.pinned" class="m-type pin-tag">置顶</span><span v-if="c.muted" class="m-type mute-tag">免打扰</span>
               <span class="m-type">单聊</span>
               <span class="m-time">{{ fmtTime(c.last_at) }}</span>
@@ -263,16 +263,16 @@
         <template v-else>
           <div class="chat-head">
             <button class="chat-back" data-tip="返回列表" aria-label="返回列表" @click="backToList">←</button>
-            <div class="ch-user" tabindex="0" role="button" :aria-label="'查看' + (peer.nickname || peer.username) + '的主页'" @keydown.enter.prevent.self="goUser(peer.public_id || peer.id)" @keydown.space.prevent.self="goUser(peer.public_id || peer.id)" @click="goUser(peer.public_id || peer.id)">
+            <div class="ch-user" tabindex="0" role="button" :aria-label="'查看' + (peer.remark || peer.nickname || peer.username) + '的主页'" @keydown.enter.prevent.self="goUser(peer.public_id || peer.id)" @keydown.space.prevent.self="goUser(peer.public_id || peer.id)" @click="goUser(peer.public_id || peer.id)">
               <span class="ch-avatar" :class="{ 'ai-avatar': peer.username === 'ai' }">
                 <img loading="lazy" decoding="async" v-if="peer.avatar" :src="thumbUrl(peer.avatar, 96)" alt="" />
                 <AiAvatar v-else-if="peer.username === 'ai'" />
-                <span v-else>{{ (peer.nickname || peer.username || '?').slice(0, 1) }}</span>
+                <span v-else>{{ (peer.remark || peer.nickname || peer.username || '?').slice(0, 1) }}</span>
                 <span v-if="peerOnline" class="online-dot" title="在线"></span>
               </span>
               <div class="ch-txt">
-                <div class="ch-name">{{ peer.nickname || peer.username }}</div>
-                <div class="ch-id">@{{ peer.username }} · {{ peerOnline ? '在线' : '离线' }}</div>
+                <div class="ch-name">{{ peer.remark || peer.nickname || peer.username }}</div>
+                <div class="ch-id"><template v-if="peer.remark">{{ peer.nickname || peer.username }} · </template>@{{ peer.username }} · {{ peerOnline ? '在线' : '离线' }}</div>
               </div>
             </div>
             <!-- 批次 12 任务 13：AI 会话导出为 Markdown（仅 AI 助手会话显示） -->
@@ -398,7 +398,7 @@
       <div class="g-page-inner">
         <div class="g-page-head">
           <button class="chat-back" type="button" aria-label="返回会话" @click="closeDmSearch">←</button>
-          <h3>搜索与「{{ peer ? (peer.nickname || peer.username) : '' }}」的聊天记录</h3>
+          <h3>搜索与「{{ peer ? (peer.remark || peer.nickname || peer.username) : '' }}」的聊天记录</h3>
         </div>
         <div class="gsearch-row">
           <input ref="dmSearchInput" v-model="dmSearchQ" class="g-input gsearch-input" type="search" maxlength="100"
@@ -550,7 +550,7 @@
     <div v-if="clearOpen" class="g-modal" @click.self="clearOpen = false">
       <div class="g-dialog g-clear-dialog" role="alertdialog" aria-modal="true" aria-label="清空聊天记录" v-trap="() => clearOpen = false">
         <h3><AppIcon name="trash" /> 清空聊天记录</h3>
-        <p class="g-clear-tip">确定清空与「{{ (peer && (peer.nickname || peer.username)) || '对方' }}」的聊天记录吗？此操作不可恢复。</p>
+        <p class="g-clear-tip">确定清空与「{{ (peer && (peer.remark || peer.nickname || peer.username)) || '对方' }}」的聊天记录吗？此操作不可恢复。</p>
         <div class="g-foot">
           <button class="g-cancel" @click="clearOpen = false">取消</button>
           <button class="g-create danger" :disabled="gBusy" @click="doClear">{{ gBusy ? '清空中…' : '清空' }}</button>
@@ -722,7 +722,7 @@ export default {
       const q = this.q.trim().toLowerCase()
       if (!q) return this.convs
       return this.convs.filter(c => {
-        const name = ((c.peer.nickname || '') + ' ' + (c.peer.username || '')).toLowerCase()
+        const name = ((c.peer.remark || '') + ' ' + (c.peer.nickname || '') + ' ' + (c.peer.username || '')).toLowerCase()
         return name.includes(q) || (c.last || '').toLowerCase().includes(q)
       })
     },
@@ -2194,7 +2194,7 @@ export default {
       })
     },
     openConvMenu(e, scope, row) {
-      const name = scope === 'group' ? row.name : (row.peer.nickname || row.peer.username || '会话')
+      const name = scope === 'group' ? row.name : (row.peer.remark || row.peer.nickname || row.peer.username || '会话')
       const targetId = scope === 'group' ? row.id : row.peer.id
       const x = Math.min(e.clientX || 16, window.innerWidth - 220)
       const y = Math.min(e.clientY || 16, window.innerHeight - 190)

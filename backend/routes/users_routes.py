@@ -392,6 +392,21 @@ def update_profile(user=None):
                'gender', 'birthday', 'region'):
         if data.get(_f) is not None and not isinstance(data.get(_f), str):
             return jsonify({'error': '资料要是文字，核对一下再保存'}), 400
+    # 隐私开关只认布尔/0/1：字符串 "false" 以前会被当真值打开还报成功
+    for _f in ('likes_public', 'favorites_public', 'search_visible',
+               'online_visible', 'read_receipts', 'annotations_public',
+               'profile_visible', 'following_public'):
+        _v = data.get(_f)
+        if _v is not None and not (isinstance(_v, bool)
+                                   or (isinstance(_v, int) and _v in (0, 1))):
+            return jsonify({'error': '隐私开关只能是开或关，刷新后再试'}), 400
+    if data.get('dm_permission') is not None and \
+            data.get('dm_permission') not in ('all', 'followers', 'none'):
+        return jsonify({'error': '私信权限不对，刷新后再选一次'}), 400
+    if data.get('nickname') is not None:
+        _nick = data['nickname'].strip()
+        if _nick and not (2 <= len(_nick) <= 32):
+            return jsonify({'error': '昵称要 2–32 个字符'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -801,7 +816,8 @@ def cancel_account(user=None):
             if not row:
                 return jsonify({'error': '账号不存在'}), 400
             if row['password_hash']:
-                password = data.get('password') or data.get('old_password') or ''
+                password = text_field(data, 'password') or \
+                    text_field(data, 'old_password')
                 if not password or not check_password_hash(row['password_hash'], password):
                     return jsonify({'error': '密码不正确'}), 400
             else:
