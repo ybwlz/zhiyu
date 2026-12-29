@@ -55,7 +55,7 @@ const pinNotes = computed(() => filterPinNotes(myNotes.value, pinQuery.value))
 const pinSubmit = computed(() => pinSubmitState(pinSelected.value, pickGoods.value?.cost || 0, balance.value))
 
 function goLogin() {
-  toast.warning('登录后购买，登录完会回到商城')
+  toast.warning('登录后兑换，登录完会回到商城')
   router.push({ path: '/login', query: { redirect: '/zhiyu/mall' } })
 }
 
@@ -216,7 +216,7 @@ async function buy(g, docId) {
     })
     delete buyKeys.value[keyId]
     if (home.value && typeof r.data.balance === 'number') home.value.balance = r.data.balance
-    toast.success(g.type === 'pin' ? '已置顶 24 小时，快去广场看看' : `买好了，「${g.name}」已到账`)
+    toast.success(g.type === 'pin' ? '已置顶 24 小时，快去广场看看' : `兑换成功，「${g.name}」已到账`)
     confirmGoods.value = null
     pickGoods.value = null
     pinSelected.value = null
@@ -225,13 +225,13 @@ async function buy(g, docId) {
     if (isUncertainResult(e)) {
       // 超时/断线时可能已经扣币，不能断言没扣：明说去明细核对，
       // 重试复用同一幂等键不会重复扣，并立刻重拉余额/明细对账
-      buyError.value = '购买结果没确认成，可能已经扣币了。先看下面知屿币明细核对；再点一次购买也不会重复扣币'
+      buyError.value = '兑换结果没确认成，可能已经扣币了。先看下面知屿币明细核对；再点一次兑换也不会重复扣币'
       if (g.type === 'pin') pinError.value = buyError.value
       toast.error(buyError.value)
       load()
     } else {
       if (g.type === 'pin') pinError.value = errMsg(e, '置顶失败，再试一次')
-      buyError.value = errMsg(e, '购买失败，没有扣币，再试一次')
+      buyError.value = errMsg(e, '兑换失败，没有扣币，再试一次')
       toast.error(buyError.value)
     }
   }
@@ -315,7 +315,7 @@ onUnmounted(() => { if (offNet) offNet() })
       <div v-if="!auth.isLogin" class="balance-main">
         <div>
           <div class="balance-label">知屿币商城</div>
-          <div class="balance-guest">先逛逛，登录后购买、签到赚币</div>
+          <div class="balance-guest">先逛逛，登录后兑换、签到赚币</div>
         </div>
         <button class="checkin-btn" @click="goLogin">去登录</button>
       </div>
@@ -326,7 +326,7 @@ onUnmounted(() => { if (offNet) offNet() })
             <div class="balance-num">{{ home ? balance : '—' }}</div>
           </div>
           <button class="checkin-btn" :disabled="busy || !home || home?.checked_in_today" @click="checkin">
-            {{ home?.checked_in_today ? '今天签过了' : `签到 +${home?.checkin_reward ?? 10}` }}
+            {{ home?.checked_in_today ? '已签到' : `签到 +${home?.checkin_reward ?? 10}` }}
           </button>
         </div>
         <div v-if="home?.earn_rules?.length" class="earn-row">
@@ -395,7 +395,7 @@ onUnmounted(() => { if (offNet) offNet() })
           <p>{{ g.desc }}</p>
           <div class="goods-price">{{ g.cost }} 知屿币</div>
           <button class="exchange-btn" :disabled="auth.isLogin && (busy || itemBusy === g.sku || actionOf(g).disabled)" @click="onGoods(g)">
-            {{ !auth.isLogin ? '登录后购买' : itemBusy === g.sku ? '处理中…' : actionOf(g).key === 'equipped' ? '使用中 · 点按卸下' : actionOf(g).label }}
+            {{ !auth.isLogin ? '登录后兑换' : itemBusy === g.sku ? '处理中…' : actionOf(g).key === 'equipped' ? '使用中 · 点按卸下' : actionOf(g).label }}
           </button>
         </div>
       </div>
@@ -418,12 +418,12 @@ onUnmounted(() => { if (offNet) offNet() })
 
     <template v-if="!auth.isLogin">
       <h3 class="section-title">我的物品与明细</h3>
-      <EmptyState icon="award" title="登录后查看" text="买下的头像框、主题、扩容和知屿币明细，登录后在这里看" cta-text="去登录" @cta="goLogin" />
+      <EmptyState icon="award" title="登录后查看" text="兑换的头像框、主题、扩容和知屿币明细，登录后在这里看" cta-text="去登录" @cta="goLogin" />
     </template>
     <template v-else>
     <h3 class="section-title">我的物品</h3>
     <EmptyState v-if="itemsError && !myItems.length" icon="award" title="我的物品没加载出来" :text="itemsError" cta-text="重试" @cta="loadItems" />
-    <EmptyState v-else-if="!loading && !myItems.length" icon="award" title="还没有买过东西" text="买下的头像框、主题、扩容会显示在这里" />
+    <EmptyState v-else-if="!loading && !myItems.length" icon="award" title="还没有兑换过东西" text="兑换的头像框、主题、扩容会显示在这里" />
     <div v-else class="log-list">
       <div v-for="it in myItems" :key="it.id" class="log-row">
         <span class="log-reason">{{ it.name }}</span>
@@ -463,15 +463,15 @@ onUnmounted(() => { if (offNet) offNet() })
     </div>
     </template>
 
-    <!-- 购买确认：一句话确认 -->
+    <!-- 兑换确认：一句话确认 -->
     <div v-if="confirmGoods" class="modal-mask" @click.self="!busy && (confirmGoods = null)">
-      <div class="modal" role="dialog" aria-modal="true" aria-label="确认购买" v-trap="() => { if (!busy) confirmGoods = null }">
-        <h3>确认购买</h3>
-        <p class="modal-tip">用 {{ confirmGoods.cost }} 知屿币买「{{ confirmGoods.name }}」？{{ confirmGoods.desc }}。你现在有 {{ balance }}，买完剩 {{ balance - confirmGoods.cost }}。</p>
+      <div class="modal" role="dialog" aria-modal="true" aria-label="确认兑换" v-trap="() => { if (!busy) confirmGoods = null }">
+        <h3>确认兑换</h3>
+        <p class="modal-tip">用 {{ confirmGoods.cost }} 知屿币兑换「{{ confirmGoods.name }}」？{{ confirmGoods.desc }}。你现在有 {{ balance }}，兑换后剩 {{ balance - confirmGoods.cost }}。</p>
         <p v-if="buyError" class="pin-error">{{ buyError }}</p>
         <div class="modal-actions">
           <button class="cancel" :disabled="busy" @click="confirmGoods = null">取消</button>
-          <button class="exchange-btn modal-buy" :disabled="busy" @click="buy(confirmGoods)">{{ busy ? '购买中…' : buyError ? '再试一次' : '买' }}</button>
+          <button class="exchange-btn modal-buy" :disabled="busy" @click="buy(confirmGoods)">{{ busy ? '兑换中…' : buyError ? '再试一次' : '确认兑换' }}</button>
         </div>
       </div>
     </div>
@@ -482,7 +482,7 @@ onUnmounted(() => { if (offNet) offNet() })
         <h3>解锁{{ unlockPet.default_name }}？</h3>
         <p class="modal-tip">花 {{ unlockPet.unlock_coins }} 知屿币解锁，你现在有 {{ balance }}。解锁后去宠物页换它陪你。</p>
         <div class="modal-actions">
-          <button class="cancel" :disabled="busy" @click="unlockPet = null">再想想</button>
+          <button class="cancel" :disabled="busy" @click="unlockPet = null">取消</button>
           <button class="exchange-btn modal-buy" :disabled="busy" @click="doUnlockPet">{{ busy ? '解锁中…' : '解锁' }}</button>
         </div>
       </div>
