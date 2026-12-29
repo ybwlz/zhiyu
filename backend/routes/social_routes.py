@@ -289,10 +289,12 @@ def friend_list(user=None):
                 u.avatar_index AS author_avatar_index,
                 CASE WHEN u.cancelled_at IS NOT NULL OR u.profile_visible=0 THEN NULL ELSE u.bio END AS bio,
                 CASE WHEN u.cancelled_at IS NOT NULL OR u.profile_visible=0 THEN 0 ELSE u.points END AS points,
-                u.public_id AS other_public_id
+                u.public_id AS other_public_id,
+                COALESCE(fr.remark, '') AS remark
                 FROM friendships f JOIN users u ON u.id = IF(f.user_id=%s, f.friend_id, f.user_id)
+                LEFT JOIN friend_remarks fr ON fr.user_id=%s AND fr.friend_id=u.id
                 WHERE (f.user_id=%s OR f.friend_id=%s)
-                ORDER BY f.created_at DESC""", (user['id'], user['id'], user['id'], user['id']))
+                ORDER BY f.created_at DESC""", (user['id'], user['id'], user['id'], user['id'], user['id']))
             rows = cur.fetchall()
             cur.execute("""SELECT f.id, f.status, u.id AS other_id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname,
                 CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar,
@@ -344,14 +346,53 @@ def friend_remove(rid, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id FROM friendships WHERE id=%s AND (user_id=%s OR friend_id=%s)", (rid, user['id'], user['id']))
-            if not cur.fetchone():
+            cur.execute("SELECT id, user_id, friend_id FROM friendships WHERE id=%s AND (user_id=%s OR friend_id=%s)", (rid, user['id'], user['id']))
+            row = cur.fetchone()
+            if not row:
                 return jsonify({'error': '好友关系不存在了'}), 404
             cur.execute("DELETE FROM friendships WHERE id=%s", (rid,))
+            cur.execute("DELETE FROM friend_remarks WHERE (user_id=%s AND friend_id=%s) OR (user_id=%s AND friend_id=%s)",
+                        (row['user_id'], row['friend_id'], row['friend_id'], row['user_id']))
         conn.commit()
         return jsonify({'success': True})
     finally:
         conn.close()
+
+@bp.route('/api/friends/<int:rid>/remark', methods=['PUT'])
+@require_login
+def friend_remark(rid, user=None):
+    """给好友设备注（单向私有，对方看不到）；空串=清空。只许已是好友时设。"""
+    data = request.get_json(silent=True) or {}
+    raw = data.get('remark')
+    if raw is None:
+        raw = ''
+    if not isinstance(raw, str):
+        return jsonify({'error': '备注要是文字'}), 400
+    remark = raw.strip()
+    if len(remark) > 30:
+        return jsonify({'error': '备注最多 30 个字'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT user_id, friend_id, status FROM friendships WHERE id=%s AND (user_id=%s OR friend_id=%s)",
+                        (rid, user['id'], user['id']))
+            row = cur.fetchone()
+            if not row:
+                return jsonify({'error': '好友关系不存在了'}), 404
+            if row['status'] != 'accepted':
+                return jsonify({'error': '成为好友后才能设备注'}), 409
+            other_id = row['friend_id'] if row['user_id'] == user['id'] else row['user_id']
+            if remark:
+                cur.execute("INSERT INTO friend_remarks (user_id, friend_id, remark) VALUES (%s,%s,%s) "
+                            "ON DUPLICATE KEY UPDATE remark=VALUES(remark)",
+                            (user['id'], other_id, remark))
+            else:
+                cur.execute("DELETE FROM friend_remarks WHERE user_id=%s AND friend_id=%s",
+                            (user['id'], other_id))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True, 'remark': remark})
 
 # ═══════════════ 单向关注（follow） ═══════════════
 @bp.route('/api/follows/toggle', methods=['POST'])

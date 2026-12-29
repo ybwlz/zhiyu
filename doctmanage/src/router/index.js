@@ -40,6 +40,7 @@ const router = createRouter({
         { path: '/zhiyu/follows', component: () => import('@/views/Follows.vue') },
         { path: '/zhiyu/edit-profile', component: () => import('@/views/EditProfile.vue') },
         { path: '/zhiyu/friends', component: () => import('@/views/Friends.vue') },
+        { path: '/zhiyu/friends/remark/:rid', component: () => import('@/views/FriendRemark.vue') },
         { path: '/zhiyu/messages', component: () => import('@/views/Messages.vue') },
         { path: '/zhiyu/mall', component: () => import('@/views/Mall.vue') },
         { path: '/zhiyu/edit', component: () => import('@/views/EditNote.vue') },

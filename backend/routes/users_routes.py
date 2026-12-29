@@ -202,6 +202,14 @@ def user_profile(uid):
             u['followers_count'] = cur.fetchone()['c']
             u['is_following'] = False
             u['is_followed_by'] = False
+            # 与我的好友关系（他人主页加好友入口与发现页同口径）；游客/本人为空
+            u['friend_state'] = ''
+            if viewer and viewer['id'] != uid:
+                cur.execute("SELECT user_id, status FROM friendships WHERE (user_id=%s AND friend_id=%s) OR (user_id=%s AND friend_id=%s)",
+                            (viewer['id'], uid, uid, viewer['id']))
+                fr = cur.fetchone()
+                if fr:
+                    u['friend_state'] = 'accepted' if fr['status'] == 'accepted' else ('outgoing' if fr['user_id'] == viewer['id'] else 'incoming')
             if viewer:
                 cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (viewer['id'], uid))
                 u['is_following'] = bool(cur.fetchone())

@@ -25,6 +25,8 @@
       <button v-for="t in typeOptions" :key="t" class="af-chip" :class="{ on: typeFilter === t }" @click="setType(t)">{{ t }}</button>
     </div>
 
+    <div v-if="refreshWarn" class="act-warn">刷新没成功，下面还是上次的动态
+      <button type="button" @click="retry">重试</button></div>
     <div v-if="loading" class="empty">加载中…</div>
     <div v-else-if="!auth.isLogin" class="empty empty-guide">
       <span class="eg-icon"><AppIcon name="user" /></span>
@@ -83,10 +85,10 @@
       <div class="act-day" v-for="day in grouped" :key="day.label">
         <p class="day-label">{{ day.label }} <span class="day-count">{{ day.items.length }} 条</span></p>
         <div class="day-items">
-          <article class="act-item" v-for="r in day.items" :key="r.id" @click="goDoc(r)" tabindex="0" role="button" @keydown.enter.prevent.self="goDoc(r)" @keydown.space.prevent.self="goDoc(r)">
+          <article class="act-item" v-for="r in day.items" :key="r.key" @click="goDoc(r)" tabindex="0" role="button" @keydown.enter.prevent.self="goDoc(r)" @keydown.space.prevent.self="goDoc(r)">
             <div class="act-top">
-              <span class="act-avatar"><img loading="lazy" decoding="async" v-if="r.authorAvatar" :src="r.authorAvatar" alt="" @error="onAvatarError(r)" /><span v-else>{{ r.authorInitial }}</span></span>
-              <span class="act-author">{{ r.authorName }}</span>
+              <span class="act-avatar" :role="r.authorKey ? 'button' : undefined" :tabindex="r.authorKey ? 0 : undefined" :aria-label="r.authorKey ? '查看' + r.authorName + '的主页' : undefined" @click.stop="goAuthor(r)" @keydown.enter.stop.prevent="goAuthor(r)" @keydown.space.stop.prevent="goAuthor(r)"><img loading="lazy" decoding="async" v-if="r.authorAvatar" :src="r.authorAvatar" alt="" @error="onAvatarError(r)" /><span v-else>{{ r.authorInitial }}</span></span>
+              <span class="act-author" :class="{ link: r.authorKey }" :role="r.authorKey ? 'button' : undefined" :tabindex="r.authorKey ? 0 : undefined" @click.stop="goAuthor(r)" @keydown.enter.stop.prevent="goAuthor(r)" @keydown.space.stop.prevent="goAuthor(r)">{{ r.authorName }}</span>
               <span class="act-action" :class="{ 'is-new': r.action === '发布' }">{{ r.action }}</span>
               <span class="act-time">{{ fmtTime(r.updated_at || r.created_at) }}</span>
             </div>
@@ -96,10 +98,21 @@
             </div>
             <p v-if="r.excerpt" class="act-excerpt">{{ r.excerpt }}</p>
             <div class="act-meta">
-              <span class="m-item"><AppIcon name="heart" /> {{ r.likes_count || 0 }}</span>
-              <span class="m-item"><AppIcon name="star" /> {{ r.favorites_count || 0 }}</span>
-              <span class="m-item"><AppIcon name="chat" /> {{ r.comments_count || 0 }}</span>
-              <span class="act-go">查看全文 →</span>
+              <template v-if="r.isSeries">
+                <span class="m-item">共 {{ r.chapterCount }} 篇</span>
+                <span class="act-go">查看合集 →</span>
+              </template>
+              <template v-else>
+                <button type="button" class="m-btn" :class="{ on: r.liked }" :disabled="busy.has('like' + r.id)"
+                  :aria-label="r.liked ? '取消点赞' : '点赞'" @click.stop="toggleLike(r)">
+                  <AppIcon name="heart" :filled="r.liked" /> {{ r.likes_count || 0 }}</button>
+                <button type="button" class="m-btn" :class="{ on: r.faved }" :disabled="busy.has('fav' + r.id)"
+                  :aria-label="r.faved ? '取消收藏' : '收藏'" @click.stop="toggleFav(r)">
+                  <AppIcon name="star" :filled="r.faved" /> {{ r.favorites_count || 0 }}</button>
+                <button type="button" class="m-btn" aria-label="看评论" @click.stop="goComments(r)">
+                  <AppIcon name="chat" /> {{ r.comments_count || 0 }}</button>
+                <span class="act-go">查看全文 →</span>
+              </template>
             </div>
           </article>
         </div>
@@ -120,6 +133,7 @@ import api from '@/utils/api.js'
 import { cleanText } from '@/utils/mdText.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
+import toast from '@/utils/toast.js'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -136,6 +150,9 @@ const followingLoading = ref(false)
 const followingCount = computed(() => followingIds.value.size)
 const visibleCount = ref(PAGE_STEP)
 const brokenAvatars = ref(new Set())
+const seriesList = ref([]) // 关注的人的公开合集：章节不散列，合集只占一个入口
+const refreshWarn = ref(false)
+const busy = ref(new Set())
 
 const scopeSub = computed(() => scope.value === 'mine'
   ? '你的笔记更新时间线，仅本人可见。'
@@ -147,14 +164,18 @@ const loadMine = async () => {
     const res = await api.get('/docs?scope=mine&t=' + Date.now())
     mineDocs.value = res.data || []
     loadError.value = ''
-  } catch (e) { if (!mineDocs.value.length) loadError.value = '我的动态加载失败' }
+    refreshWarn.value = false
+  } catch (e) {
+    if (!mineDocs.value.length) loadError.value = '我的动态加载失败'
+    else refreshWarn.value = true // 留旧列表明说，不装刷新成功
+  }
   loading.value = false
 }
 
 // 关注关系走现有的 follows 接口：/users/{id}/following；
 // 关注的人的动态 = 公开笔记中作者在关注列表里的那些
-const loadFollowing = async () => {
-  if (followingLoaded.value || followingLoading.value) return
+const loadFollowing = async (force = false) => {
+  if ((followingLoaded.value && !force) || followingLoading.value) return
   followingLoading.value = true
   try {
     const meId = auth.user?.id
@@ -162,11 +183,26 @@ const loadFollowing = async () => {
     const res = await api.get('/users/' + meId + '/following')
     followingIds.value = new Set((res.data || []).map((u) => u.id))
     if (followingIds.value.size > 0) {
-      const pub = await api.get('/docs?scope=public&t=' + Date.now())
+      const [pub, ser] = await Promise.all([
+        api.get('/docs?scope=public&t=' + Date.now()),
+        // 章节笔记已被后端从公开列表排除（只占一个入口）；合集本身并进来，
+        // 否则关注的人更新合集在动态里完全隐形。合集拉失败不拖垮整页。
+        api.get('/series?limit=100').catch(() => ({ data: { items: [] } })),
+      ])
       publicDocs.value = pub.data || []
+      seriesList.value = (ser.data?.data?.items || ser.data?.items || [])
+        .filter((x) => followingIds.value.has(x.user_id) && (x.chapter_count || 0) > 0)
+    } else {
+      publicDocs.value = []
+      seriesList.value = []
     }
     followingLoaded.value = true
-  } catch (e) { loadError.value = '关注的人加载失败' }
+    refreshWarn.value = false
+  } catch (e) {
+    // 已有列表时刷新失败留旧明说；首拉失败才整页报错可重试
+    if (followingLoaded.value) refreshWarn.value = true
+    else loadError.value = '关注的人加载失败'
+  }
   followingLoading.value = false
 }
 
@@ -185,6 +221,7 @@ const setScope = async (s) => {
 
 const retry = async () => {
   loadError.value = ''
+  refreshWarn.value = false
   if (scope.value === 'following') {
     followingLoaded.value = false
     loading.value = true
@@ -195,7 +232,12 @@ const retry = async () => {
   }
 }
 
-const onNetBack = () => { if (auth.isLogin && !document.hidden) loadMine() }
+const onNetBack = () => {
+  if (!auth.isLogin || document.hidden) return
+  // 刷当前看的维度：关注维度回前台也要新，不只刷我的动态
+  if (scope.value === 'following' && followingLoaded.value) loadFollowing(true)
+  else loadMine()
+}
 onMounted(() => { if (auth.isLogin) loadMine(); else loading.value = false; window.addEventListener('zhiyu:net-recovered', onNetBack); document.addEventListener('visibilitychange', onNetBack) })
 onUnmounted(() => { window.removeEventListener('zhiyu:net-recovered', onNetBack); document.removeEventListener('visibilitychange', onNetBack) })
 
@@ -220,7 +262,10 @@ const toRecord = (d, isMine) => {
   const name = isMine ? '我' : (d.author_nickname || d.author_username || '佚名')
   const initialName = isMine ? (auth.user?.nickname || auth.user?.username || '我') : name
   return {
+    key: 'doc-' + d.id,
     id: d.id, type: d.type, title: d.title, slug: d.slug, public_id: d.public_id,
+    authorKey: isMine ? '' : (d.author_public_id || d.user_id || ''),
+    liked: !!d.liked_by_me, faved: !!d.faved_by_me,
     excerpt: ex.length > 90 ? ex.slice(0, 90) + '…' : ex,
     authorName: name,
     authorAvatar: brokenAvatars.value.has(d.user_id) ? '' : (isMine ? (auth.user?.avatar || '') : (d.author_avatar || '')),
@@ -236,10 +281,31 @@ const toRecord = (d, isMine) => {
   }
 }
 
+const fmtLocal = (ts) => {
+  const d = new Date(ts)
+  const p = (n) => String(n).padStart(2, '0')
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+    + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds())
+}
+const seriesRecord = (x) => {
+  const name = x.author_nickname || x.author_username || '佚名'
+  const updated = fmtLocal((x.latest_updated_at || x.updated_at || 0) * 1000)
+  const created = fmtLocal((x.created_at || 0) * 1000)
+  return {
+    key: 'series-' + x.id, id: x.id, isSeries: true, chapterCount: x.chapter_count || 0,
+    type: '合集', title: x.title, excerpt: (x.description || '').slice(0, 90),
+    authorName: name, authorKey: x.author_public_id || x.user_id || '',
+    authorAvatar: brokenAvatars.value.has(x.user_id) ? '' : (x.author_avatar || ''),
+    authorInitial: name.slice(0, 1), user_id: x.user_id,
+    updated_at: updated, created_at: created,
+    action: updated === created ? '发布' : '更新', color: '#9a6a35',
+  }
+}
 const records = computed(() => {
   const list = scope.value === 'mine'
     ? (mineDocs.value || []).map((d) => toRecord(d, true))
     : (publicDocs.value || []).filter((d) => followingIds.value.has(d.user_id)).map((d) => toRecord(d, false))
+      .concat((seriesList.value || []).map(seriesRecord))
   return list.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
 })
 
@@ -271,8 +337,9 @@ onUnmounted(() => { if (io) io.disconnect() })
 
 const fmtDay = (s) => {
   const d = (s || '').slice(0, 10)
-  const today = new Date().toISOString().slice(0, 10)
-  const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+  // 按本地日期判今天/昨天：用 UTC 时凌晨 0-8 点会把今天标成昨天
+  const today = fmtLocal(Date.now()).slice(0, 10)
+  const yest = fmtLocal(Date.now() - 86400000).slice(0, 10)
   if (d === today) return '今天'
   if (d === yest) return '昨天'
   return d
@@ -291,9 +358,42 @@ const grouped = computed(() => {
 
 const onAvatarError = (r) => { brokenAvatars.value.add(r.user_id) }
 const goDoc = (r) => {
+  if (r.isSeries) { router.push('/zhiyu/series/' + r.id); return }
   const key = r.public_id || r.id
   if (key) router.push('/zhiyu/notes/' + key)
 }
+const goAuthor = (r) => { if (r.authorKey) router.push('/zhiyu/user/' + r.authorKey) }
+const goComments = (r) => {
+  const key = r.public_id || r.id
+  if (key) router.push('/zhiyu/notes/' + key + '?focus=comment')
+}
+// 点赞/收藏直接在动态里点：乐观更新、失败回滚明说、防连点（与广场同口径）
+const findDoc = (id) => (mineDocs.value || []).find((d) => d.id === id)
+  || (publicDocs.value || []).find((d) => d.id === id)
+const toggleSocial = async (r, kind) => {
+  const busyKey = kind + r.id
+  if (busy.value.has(busyKey)) return
+  const doc = findDoc(r.id)
+  if (!doc) return
+  const stateKey = kind === 'like' ? 'liked_by_me' : 'faved_by_me'
+  const countKey = kind === 'like' ? 'likes_count' : 'favorites_count'
+  const before = !!doc[stateKey]
+  busy.value = new Set(busy.value).add(busyKey)
+  doc[stateKey] = !before
+  doc[countKey] = Math.max(0, (doc[countKey] || 0) + (before ? -1 : 1))
+  try {
+    if (before) await api.delete('/notes/' + r.id + '/' + (kind === 'like' ? 'like' : 'favorite'))
+    else await api.post('/notes/' + r.id + '/' + (kind === 'like' ? 'like' : 'favorite'))
+  } catch (e) {
+    doc[stateKey] = before
+    doc[countKey] = Math.max(0, (doc[countKey] || 0) + (before ? 1 : -1))
+    toast.error(e.response?.data?.error || (kind === 'like' ? '点赞没成功，请重试' : '收藏没成功，请重试'))
+  } finally {
+    const next = new Set(busy.value); next.delete(busyKey); busy.value = next
+  }
+}
+const toggleLike = (r) => toggleSocial(r, 'like')
+const toggleFav = (r) => toggleSocial(r, 'fav')
 </script>
 
 <style scoped>
@@ -382,7 +482,15 @@ const goDoc = (r) => {
   color: var(--brand-1); font-size: var(--fs-sm); font-weight: 700; overflow: hidden;
 }
 .act-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.act-author { font-size: var(--fs-md); font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-author { font-size: var(--fs-md); font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.act-author.link { cursor: pointer; }
+.act-author.link:hover { color: var(--brand-1); }
+.act-warn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: var(--sp-3); padding: 8px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--brand-1) 10%, transparent); color: var(--text2); font-size: 13px; }
+.act-warn button { border: none; background: none; color: var(--brand-1); font-weight: 600; cursor: pointer; padding: 4px 2px; }
+.m-btn { display: inline-flex; align-items: center; gap: var(--sp-1); border: none; background: none; padding: 4px 2px; cursor: pointer; color: var(--text2); font-size: var(--fs-sm); }
+.m-btn:hover { color: var(--brand-1); }
+.m-btn.on { color: var(--brand-1); font-weight: 600; }
+.m-btn:disabled { opacity: .55; cursor: default; }
 .act-action { flex-shrink: 0; font-size: var(--fs-xs); padding: 2px var(--sp-2); border-radius: 999px; color: #2f7d6d; background: rgba(47, 125, 109, .12); }
 .act-action.is-new { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
 .act-time { margin-left: auto; flex-shrink: 0; font-size: 12.5px; color: var(--text2); }
@@ -394,7 +502,7 @@ const goDoc = (r) => {
   border-radius: 999px;
   border: 1px solid;
 }
-.act-main .act-title { flex: 1; font-size: var(--fs-base); font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-main .act-title { flex: 1; min-width: 0; font-size: var(--fs-base); font-weight: 600; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .act-excerpt {
   margin: 0; font-size: var(--fs-md); line-height: 1.65; color: var(--text2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;

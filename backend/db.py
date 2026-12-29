@@ -1375,6 +1375,15 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uq_friend (user_id, friend_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 好友备注（2026-12-29）：单向私有——我给好友起的名字只我自己看，
+        # 对方列表里不出现；删好友时两边备注一并清（social_routes）。
+        cur.execute("""CREATE TABLE IF NOT EXISTS friend_remarks (
+            user_id BIGINT NOT NULL,
+            friend_id BIGINT NOT NULL,
+            remark VARCHAR(30) NOT NULL DEFAULT '',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, friend_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         cur.execute("""CREATE TABLE IF NOT EXISTS follows (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             follower_id BIGINT NOT NULL,

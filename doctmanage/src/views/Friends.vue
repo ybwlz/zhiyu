@@ -23,7 +23,7 @@
         <h3 class="f-sec">好友请求<template v-if="incoming.length">（{{ incoming.length }}）</template></h3>
         <p v-if="!incoming.length" class="f-none">没有新的好友请求</p>
         <div v-for="u in incoming" :key="'in-' + u.id" class="f-row">
-          <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
+          <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
           <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
             <div class="f-name">{{ u.nickname || u.username }}</div>
             <div class="f-id">@{{ u.username }} 想加你为好友</div>
@@ -36,20 +36,21 @@
         <h3 class="f-sec">我的好友<template v-if="friendsLoaded">（{{ acceptedFriends.length }}）</template></h3>
         <EmptyState v-if="friendsLoaded && !acceptedFriends.length" icon="users" title="还没有好友" text="去「发现用户」找找吧" cta-text="去发现用户" @cta="switchTab('discover')" />
         <div v-for="u in acceptedFriends" :key="'fr-' + u.id" class="f-row">
-          <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
+          <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
           <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
-            <div class="f-name">{{ u.nickname || u.username }}</div>
-            <div class="f-id">@{{ u.username }}</div>
+            <div class="f-name">{{ u.remark || u.nickname || u.username }}</div>
+            <div class="f-id"><template v-if="u.remark">{{ u.nickname || u.username }} · </template>@{{ u.username }}</div>
           </div>
           <div class="f-acts">
-            <button class="msg-btn sm" data-tip="消息" :aria-label="'给' + (u.nickname || u.username) + '发消息'" @click="openChat(u.other_public_id || u.other_id)"><AppIcon name="mail" /></button>
+            <button class="msg-btn sm" data-tip="消息" :aria-label="'给' + (u.remark || u.nickname || u.username) + '发消息'" @click="openChat(u.other_public_id || u.other_id)"><AppIcon name="mail" /></button>
+            <button class="follow-btn sm" @click="router.push('/zhiyu/friends/remark/' + u.id)">{{ u.remark ? '改备注' : '备注' }}</button>
             <button class="follow-btn sm danger" :disabled="removing.has(u.id)" @click="removeFriend(u)">删好友</button>
           </div>
         </div>
         <template v-if="outgoing.length">
           <h3 class="f-sec">我发出的申请（{{ outgoing.length }}）</h3>
           <div v-for="u in outgoing" :key="'out-' + u.id" class="f-row">
-            <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
+            <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
             <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
               <div class="f-name">{{ u.nickname || u.username }}</div>
               <div class="f-id">@{{ u.username }} · 申请中，等对方同意</div>
@@ -68,12 +69,12 @@
       <EmptyState v-if="!following.length" icon="users" title="还没有关注任何人" text="去「发现用户」找找吧" cta-text="去发现用户" @cta="switchTab('discover')" />
       <div v-for="u in following" :key="u.id" class="f-row">
         <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
-          <img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" />
+          <img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" />
           <span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
         </div>
         <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
           <div class="f-name">{{ u.nickname || u.username }}</div>
-          <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points }}</div>
+          <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points ?? 0 }}</div>
         </div>
         <div class="f-acts">
           <button class="msg-btn sm" data-tip="消息" :aria-label="'给' + (u.nickname || u.username) + '发消息'" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
@@ -87,12 +88,12 @@
       <EmptyState v-if="!followers.length" icon="users" title="还没有粉丝" />
       <div v-for="u in followers" :key="u.id" class="f-row">
         <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
-          <img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" />
+          <img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" />
           <span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
         </div>
         <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
           <div class="f-name">{{ u.nickname || u.username }}</div>
-          <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points }}</div>
+          <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points ?? 0 }}</div>
         </div>
         <div class="f-acts">
           <button class="msg-btn sm" data-tip="消息" :aria-label="'给' + (u.nickname || u.username) + '发消息'" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
@@ -107,21 +108,23 @@
         <input v-model="q" class="search-input" aria-label="输入 ID（@用户名）或昵称搜索用户" placeholder="输入 ID（@用户名）或昵称搜索用户" @keyup.enter="search" />
         <button class="search-btn" :disabled="searching" @click="search">{{ searching ? '正在找…' : '搜索' }}</button>
       </div>
-      <div v-if="searchError" class="f-error">
+      <div v-if="searchError && !searched" class="f-error">
         <p>搜索没成功，可能是网络问题</p>
         <button type="button" class="more-btn" @click="search">重新搜索</button>
       </div>
-      <div v-else-if="searched" class="f-list">
+      <div v-if="searchWarn" class="f-warn">这次搜索没成功，下面还是上次的结果
+        <button type="button" @click="search">重试</button></div>
+      <div v-if="searched" class="f-list">
         <p v-if="results.length" class="f-total">共 {{ searchTotal }} 人</p>
         <EmptyState v-if="!results.length" icon="search" title="没有找到相关用户" text="换个 ID 或昵称再试试" />
         <div v-for="u in results" :key="u.id" class="f-row">
           <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
-            <img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" />
+            <img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" />
             <span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
           </div>
           <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
             <div class="f-name">{{ u.nickname || u.username }}</div>
-            <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points }}</div>
+            <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points ?? 0 }}</div>
           </div>
           <div class="f-acts">
             <button class="msg-btn sm" data-tip="消息" :aria-label="'给' + (u.nickname || u.username) + '发消息'" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
@@ -158,7 +161,8 @@ import EmptyState from '@/components/EmptyState.vue'
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
-const tab = ref(route.query.tab === 'friends' ? 'friends' : 'following')
+const TABS = ['friends', 'following', 'followers', 'discover']
+const tab = ref(TABS.includes(route.query.tab) ? route.query.tab : 'following')
 const following = ref([])
 const followers = ref([])
 const q = ref('')
@@ -168,6 +172,7 @@ const listsLoaded = ref(false)
 const listError = ref(false)
 const searching = ref(false)
 const searchError = ref(false)
+const searchWarn = ref(false) // 重搜失败留旧结果明说
 const searchTotal = ref(0)
 const hasMore = ref(false)
 const loadingMore = ref(false)
@@ -181,6 +186,7 @@ const listWarn = ref(false)
 const responding = ref(new Set())
 const removing = ref(new Set())
 const requesting = ref(new Set())
+const brokenAvatars = ref(new Set())
 const acceptedFriends = computed(() => friendList.value.filter(f => f.status === 'accepted'))
 const outgoing = computed(() => friendList.value.filter(f => f.direction === 'outgoing'))
 const friendStateOf = (u) => {
@@ -213,7 +219,12 @@ const load = async () => {
   }
 }
 
-const switchTab = (t) => { tab.value = t; if (t === 'friends') loadFriends(); else if (t !== 'discover') load() }
+const switchTab = (t) => {
+  tab.value = t
+  // tab 进 URL：刷新/回退/分享深链都落在同一 tab
+  if (route.query.tab !== t) router.replace({ query: { ...route.query, tab: t } })
+  if (t === 'friends') loadFriends(); else if (t !== 'discover') load()
+}
 const refreshCurrent = () => { listWarn.value = false; if (tab.value === 'friends') loadFriends(); else load() }
 
 const loadFriends = async () => {
@@ -285,6 +296,7 @@ const search = async () => {
   const seq = ++searchSeq
   searching.value = true
   searchError.value = false
+  searchWarn.value = false
   moreError.value = false
   try {
     const res = await api.get('/users/search?q=' + encodeURIComponent(kw) + '&offset=0&limit=' + PAGE)
@@ -296,9 +308,9 @@ const search = async () => {
     searched.value = true
   } catch (e) {
     if (seq !== searchSeq) return
-    // 失败明说，不装成「没有找到」
-    searchError.value = true
-    searched.value = false
+    // 失败明说，不装成「没有找到」；已有旧结果留着，不整页抹掉
+    if (searched.value) searchWarn.value = true
+    else searchError.value = true
   } finally { if (seq === searchSeq) searching.value = false }
 }
 

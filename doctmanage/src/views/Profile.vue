@@ -381,6 +381,19 @@ const toggleFollow = async () => {
   } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
   followBusy.value = false
 }
+const friendBusy = ref(false)
+const requestFriend = async () => {
+  if (!auth.isLogin) { toast.warning('登录后就能加好友了'); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
+  if (friendBusy.value) return // 防连点重复发申请
+  friendBusy.value = true
+  try {
+    const res = await api.post('/friends/request', { user_id: uid.value })
+    profile.value.friend_state = res.data?.auto_accepted ? 'accepted' : 'outgoing'
+    toast.success(res.data?.auto_accepted ? '对方也申请了你，已成为好友' : '好友申请已发送')
+  } catch (e) {
+    toast.error(e.response?.data?.error || '申请没发出去，请重试')
+  } finally { friendBusy.value = false }
+}
 const openChat = () => {
   if (!auth.isLogin) { toast.warning('登录后就能发消息了'); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   router.push('/zhiyu/messages?with=' + (profile.value.public_id || uid.value))
@@ -571,6 +584,10 @@ watch(() => route.params.key, () => {
         </p>
         <div v-if="!isMe" class="hero-actions">
           <button class="follow-btn" :class="{ on: profile.is_following }" :disabled="followBusy" @click="toggleFollow">{{ profile.is_following ? '✓ 已关注' : '+ 关注' }}</button>
+          <button v-if="profile.friend_state === 'accepted'" class="msg-btn" disabled>已是好友</button>
+          <button v-else-if="profile.friend_state === 'outgoing'" class="msg-btn" disabled>申请中</button>
+          <button v-else-if="profile.friend_state === 'incoming'" class="msg-btn" @click="router.push('/zhiyu/friends?tab=friends')">待你处理</button>
+          <button v-else class="msg-btn" :disabled="friendBusy" @click="requestFriend">{{ friendBusy ? '发送中…' : '+ 加好友' }}</button>
           <button class="msg-btn" @click="openChat"><AppIcon name="mail" /> 消息</button>
         </div>
       </div>
