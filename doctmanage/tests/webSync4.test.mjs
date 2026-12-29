@@ -13,7 +13,7 @@ test('商城分类与App一致', () => {
   assert.equal(inMallCategory({ type: 'theme' }, '全部'), true)
 })
 test('商品按钮状态：买/不足/已拥有装备/使用中/可重复买', () => {
-  assert.deepEqual(goodsAction({ type: 'theme', sku: 'theme:forest', cost: 500, owned: false }, 900, 'paper'), { key: 'buy', label: '购买', disabled: false })
+  assert.deepEqual(goodsAction({ type: 'theme', sku: 'theme:forest', cost: 500, owned: false }, 900, 'paper'), { key: 'buy', label: '兑换', disabled: false })
   assert.equal(goodsAction({ type: 'theme', sku: 'theme:forest', cost: 500, owned: false }, 100, 'paper').key, 'poor')
   assert.equal(goodsAction({ type: 'theme', sku: 'theme:forest', cost: 500, owned: true }, 0, 'paper').key, 'equip')
   assert.equal(goodsAction({ type: 'theme', sku: 'theme:forest', cost: 500, owned: true }, 0, 'forest').key, 'equipped')

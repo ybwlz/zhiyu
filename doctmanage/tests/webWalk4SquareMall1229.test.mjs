@@ -27,10 +27,10 @@ test('书房搜索时继续写与底部收藏/待复习退场，结果不被无�
   assert.match(admin, /搜索结果/)
 })
 
-test('商城价格只出现一次：价格行标价，按钮就写购买', () => {
+test('商城价格只出现一次：价格行标价，按钮就写兑换', () => {
   assert.deepEqual(
     goodsAction({ type: 'badge', sku: 'badge:scholar', cost: 300, owned: false }, 900, 'inkwhite'),
-    { key: 'buy', label: '购买', disabled: false })
+    { key: 'buy', label: '兑换', disabled: false })
 })
 
 test('广场合集横幅在推荐流、章节不散列（后端排除 + 横幅唯一入口）', () => {
