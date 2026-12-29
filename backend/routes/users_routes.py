@@ -152,6 +152,7 @@ def user_profile(uid):
                     'level': level_for_score(0),
                     'friends_count': 0, 'following_count': 0, 'followers_count': 0,
                     'is_following': False, 'is_followed_by': False,
+                    'friend_state': '', 'friend_relation': 'none',
                 })
             # 主页公开数（resources 切读：计数类）
             if use_resources():
@@ -204,12 +205,16 @@ def user_profile(uid):
             u['is_followed_by'] = False
             # 与我的好友关系（他人主页加好友入口与发现页同口径）；游客/本人为空
             u['friend_state'] = ''
+            # friend_relation 是规范值（none/pending_out/pending_in/friends），
+            # App 重进主页显「已申请」认这个；friend_state 旧值保留给网页。
+            u['friend_relation'] = 'self' if viewer and viewer['id'] == uid else 'none'
             if viewer and viewer['id'] != uid:
                 cur.execute("SELECT user_id, status FROM friendships WHERE (user_id=%s AND friend_id=%s) OR (user_id=%s AND friend_id=%s)",
                             (viewer['id'], uid, uid, viewer['id']))
                 fr = cur.fetchone()
                 if fr:
                     u['friend_state'] = 'accepted' if fr['status'] == 'accepted' else ('outgoing' if fr['user_id'] == viewer['id'] else 'incoming')
+                    u['friend_relation'] = 'friends' if fr['status'] == 'accepted' else ('pending_out' if fr['user_id'] == viewer['id'] else 'pending_in')
             if viewer:
                 cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (viewer['id'], uid))
                 u['is_following'] = bool(cur.fetchone())

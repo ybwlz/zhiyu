@@ -226,13 +226,61 @@ def notification_delete(nid, user=None):
     return jsonify({'success': True})
 
 # ── 好友系统 ──
+# 关系状态双口径：state 是规范值（none/pending_out/pending_in/friends，
+# App 重进他人主页靠它显「已申请/已是好友」，不靠本机态）；
+# friend_state 是网页旧值（''/outgoing/incoming/accepted），两边都回。
+_REL_LEGACY = {'none': '', 'pending_out': 'outgoing',
+               'pending_in': 'incoming', 'friends': 'accepted', 'self': ''}
+
+def _relation(cur, me_id, other_id):
+    """(state, relationship_id)：查我与对方的好友关系。"""
+    if me_id == other_id:
+        return 'self', None
+    cur.execute("SELECT id, user_id, status FROM friendships WHERE "
+                "(user_id=%s AND friend_id=%s) OR (user_id=%s AND friend_id=%s)",
+                (me_id, other_id, other_id, me_id))
+    row = cur.fetchone()
+    if not row:
+        return 'none', None
+    if row['status'] == 'accepted':
+        return 'friends', row['id']
+    return ('pending_out' if row['user_id'] == me_id else 'pending_in'), row['id']
+
+def _state_payload(state, rid=None):
+    return {'state': state, 'friend_state': _REL_LEGACY.get(state, ''),
+            'relationship_id': rid}
+
+def _friend_target_raw(data):
+    """发申请入参归一：body 必须是对象；user_id（兼容 friend_id/target_id）
+    只认正整数或非空字符串（数字编号/@用户名/public_id）。
+    返回 (raw_str, error_response)；非法类型 400 明说，绝不 500。"""
+    if not isinstance(data, dict):
+        return None, (jsonify({'error': '参数不对，请刷新后重试'}), 400)
+    val = None
+    for k in ('user_id', 'friend_id', 'target_id'):
+        if data.get(k) is not None:
+            val = data.get(k)
+            break
+    if isinstance(val, bool) or not isinstance(val, (int, str)):
+        return None, (jsonify({'error': '请输入用户 ID'}), 400)
+    if isinstance(val, int):
+        if val <= 0:
+            return None, (jsonify({'error': '请输入用户 ID'}), 400)
+        return str(val), None
+    raw = val.strip()
+    if not raw or len(raw) > 128:
+        return None, (jsonify({'error': '请输入用户 ID'}), 400)
+    return raw, None
+
+# 真接口 /friends/request；POST /friends 是 App 他人主页的推测契约，
+# 同一处理函数兼容两条路径，字段 user_id 两边一致，App 无需改。
 @bp.route('/api/friends/request', methods=['POST'])
+@bp.route('/api/friends', methods=['POST'])
 @require_login
 def friend_request(user=None):
-    data = request.get_json(silent=True) or {}
-    raw = str(data.get('user_id') or '').strip()
-    if not raw:
-        return jsonify({'error': '请输入用户 ID'}), 400
+    raw, err = _friend_target_raw(request.get_json(silent=True))
+    if err:
+        return err
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -254,22 +302,47 @@ def friend_request(user=None):
             exist = cur.fetchone()
             if exist:
                 if exist['status'] == 'accepted':
-                    return jsonify({'error': '已是好友'}), 409
+                    return jsonify({'error': '已是好友',
+                                    **_state_payload('friends', exist['id'])}), 409
                 if exist['user_id'] == friend_id:  # 对方已申请我 → 直接成为好友
                     cur.execute("UPDATE friendships SET status='accepted' WHERE id=%s", (exist['id'],))
                     # 通知原申请人已通过（偏好关好友类则不生成，见 notification_prefs）
                     notify(conn, friend_id, user['id'], 'friend_accepted')
                     conn.commit()
-                    return jsonify({'success': True, 'auto_accepted': True})
-                return jsonify({'error': '已发送过申请'}), 409
+                    return jsonify({'success': True, 'auto_accepted': True,
+                                    **_state_payload('friends', exist['id'])})
+                return jsonify({'error': '已发送过申请',
+                                **_state_payload('pending_out', exist['id'])}), 409
             # 关了「允许被搜到」的人，按 ID 直加也不通（与搜人同口径）
             if not r.get('search_visible', 1):
                 return jsonify({'error': '用户不存在'}), 404
             cur.execute("INSERT INTO friendships (user_id, friend_id, status) VALUES (%s, %s, 'pending')",
                         (user['id'], friend_id))
+            new_rid = cur.lastrowid
         notify(conn, friend_id, user['id'], 'friend_request')
         conn.commit()
-        return jsonify({'success': True})
+        return jsonify({'success': True, **_state_payload('pending_out', new_rid)})
+    finally:
+        conn.close()
+
+@bp.route('/api/friends/state/<int:uid>', methods=['GET'])
+@require_login
+def friend_state_query(uid, user=None):
+    """我与某人的好友关系：state=none/pending_out/pending_in/friends
+    （自己=self），friend_state 为网页旧值，can_request 表示现在点
+    「加好友」能不能发（关了被搜到/已有关系/自己都不能）。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, cancelled_at, banned, search_visible "
+                        "FROM users WHERE id=%s", (uid,))
+            r = cur.fetchone()
+            if not r or r.get('cancelled_at') or r.get('banned'):
+                return jsonify({'error': '用户不存在'}), 404
+            state, rid = _relation(cur, user['id'], uid)
+            can = state == 'none' and bool(r.get('search_visible', 1))
+            return jsonify({'user_id': uid, 'can_request': can,
+                            **_state_payload(state, rid)})
     finally:
         conn.close()
 
@@ -310,7 +383,9 @@ def friend_list(user=None):
 @require_login
 def friend_respond(rid, user=None):
     """同意/拒绝好友申请：{action: accept|reject}，只处理待处理申请"""
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': '操作不对，请刷新后重试'}), 400
     action = data.get('action')
     if action not in ('accept', 'reject'):
         return jsonify({'error': '操作不对，请刷新后重试'}), 400
@@ -362,7 +437,9 @@ def friend_remove(rid, user=None):
 @require_login
 def friend_remark(rid, user=None):
     """给好友设备注（单向私有，对方看不到）；空串=清空。只许已是好友时设。"""
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': '备注要是文字'}), 400
     raw = data.get('remark')
     if raw is None:
         raw = ''

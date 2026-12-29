@@ -391,6 +391,8 @@ const requestFriend = async () => {
     profile.value.friend_state = res.data?.auto_accepted ? 'accepted' : 'outgoing'
     toast.success(res.data?.auto_accepted ? '对方也申请了你，已成为好友' : '好友申请已发送')
   } catch (e) {
+    // 409（已申请/已是好友）后端带当前状态，同步按钮，别停在「+ 加好友」让人反复点
+    if (e.response?.data?.friend_state) profile.value.friend_state = e.response.data.friend_state
     toast.error(e.response?.data?.error || '申请没发出去，请重试')
   } finally { friendBusy.value = false }
 }

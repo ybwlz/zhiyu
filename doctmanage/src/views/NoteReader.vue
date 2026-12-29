@@ -1785,10 +1785,17 @@ const sendFriendReq = async () => {
   if (!requireLogin() || friendReqBusy.value) return
   friendReqBusy.value = true
   try {
-    await api.post('/friends/request', { user_id: doc.value.user_id })
-    friendState.value = '申请中'
-    toast.success('好友申请已发送')
-  } catch (e) { toast.error(humanError(e, '发送失败')) }
+    const res = await api.post('/friends/request', { user_id: doc.value.user_id })
+    // 对方已申请我时后端直接成好友，别误显「申请中」
+    friendState.value = res.data?.auto_accepted ? '好友' : '申请中'
+    toast.success(res.data?.auto_accepted ? '对方也申请了你，已成为好友' : '好友申请已发送')
+  } catch (e) {
+    const st = e.response?.data?.state
+    if (st === 'friends') friendState.value = '好友'
+    else if (st === 'pending_out') friendState.value = '申请中'
+    else if (st === 'pending_in') friendState.value = '待处理'
+    toast.error(humanError(e, '发送失败'))
+  }
   friendReqBusy.value = false
 }
 </script>
