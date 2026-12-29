@@ -389,22 +389,37 @@ def _ai_parse_paper(text, user_id):
                  'explanation': raw.get('explanation'),
                  'material': raw.get('material'),
                  'grading_points': raw.get('grading_points'),
-                 'score': raw.get('score')}
+                 'score': raw.get('score')
+                 if isinstance(raw.get('score'), (int, float))
+                 and not isinstance(raw.get('score'), bool) else None}
         warnings = ['AI 识别的，请逐题确认']
         if qtype in ('single', 'multiple') and not draft['options']:
             warnings.append('选项没认全，请补')
         if draft['answer'] is None:
             warnings.append('没认到答案，请补')
-        items.append({'section_title': raw.get('section_title'),
+        sec_title = raw.get('section_title')
+        item_no = raw.get('item_no')
+        items.append({'section_title': sec_title[:255]
+                      if isinstance(sec_title, str) else None,
                       'section_order': max(section_order, 0),
-                      'item_no': raw.get('item_no') or len(items) + 1,
+                      'item_no': item_no if isinstance(item_no, int)
+                      and not isinstance(item_no, bool)
+                      and 0 < item_no <= 9999 else len(items) + 1,
                       'draft': draft, 'warnings': warnings,
                       'confidence': 0.6})
     if not items:
         return None
-    return {'title': data.get('title'),
-            'duration_min': data.get('duration_min'),
-            'total_score': data.get('total_score'), 'items': items}
+    title = data.get('title')
+    duration = data.get('duration_min')
+    total = data.get('total_score')
+    return {'title': title[:255] if isinstance(title, str) else None,
+            'duration_min': duration if isinstance(duration, int)
+            and not isinstance(duration, bool) and 1 <= duration <= 1440
+            else None,
+            'total_score': total if isinstance(total, (int, float))
+            and not isinstance(total, bool) and 0 < total <= 100000
+            else None,
+            'items': items}
 
 
 # ── 试卷存取 ────────────────────────────────────────────────────
@@ -508,11 +523,19 @@ def exam_paper_import():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            duration = parsed.get('duration_min')
+            if not isinstance(duration, int) or isinstance(duration, bool) \
+                    or not 1 <= duration <= 1440:
+                duration = None
+            total = parsed.get('total_score')
+            if not isinstance(total, (int, float)) \
+                    or isinstance(total, bool) or not 0 < total <= 100000:
+                total = None
             cur.execute("""INSERT INTO exam_papers
                 (owner_id, title, source_filename, status, duration_min,
                  total_score) VALUES (%s, %s, %s, 'draft', %s, %s)""",
-                (user['id'], title[:255], f.filename[:255],
-                 parsed.get('duration_min'), parsed.get('total_score')))
+                (user['id'], str(title)[:255], f.filename[:255],
+                 duration, total))
             paper_id = cur.lastrowid
             for order, it in enumerate(parsed['items']):
                 cur.execute("""INSERT INTO exam_paper_items
@@ -660,19 +683,21 @@ def exam_paper_item_update(paper_id, item_id):
             row = cur.fetchone()
             if not row:
                 return _err('not_found', '这道题不存在', 404)
+            # 本次传的字段形态不对直接 400（草稿期允许不完整、缺答案，
+            # 但不许把非字符串/坏 options 存进草稿污染后续确认）
+            provided = {k: body[k] for k in _DRAFT_FIELDS if k in body}
+            _f, verr = _validate_payload(provided, partial=True)
+            if verr:
+                return verr
             draft = _loads(row.get('draft')) or {}
             for k in _DRAFT_FIELDS:
                 if k in body:
                     draft[k] = body[k]
-            fields, verr = _validate_payload(
-                {k: draft.get(k) for k in _DRAFT_FIELDS
-                 if draft.get(k) is not None or k in ('stem', 'qtype')},
-                partial=False)
-            # 草稿期允许不完整（缺答案等），只拦形态错误：stem/qtype
-            # 本身不合法才 400，其余留到确认时拦
-            if verr and (not str(draft.get('stem') or '').strip()
-                         or draft.get('qtype') not in QTYPES):
-                return verr
+            if not isinstance(draft.get('stem'), str) \
+                    or not draft['stem'].strip() \
+                    or draft.get('qtype') not in QTYPES:
+                return _err('validation_error',
+                            '题干不能为空，题型要选真支持的', 400)
             cur.execute("""UPDATE exam_paper_items
                            SET draft=%s, confirmed=0, warnings=%s
                            WHERE id=%s""",
@@ -704,6 +729,7 @@ def exam_paper_item_delete(paper_id, item_id):
                            WHERE id=%s AND paper_id=%s""", (item_id, paper_id))
             if not cur.rowcount:
                 return _err('not_found', '这道题不存在', 404)
+            _refresh_paper_status(cur, paper_id)
         conn.commit()
     finally:
         conn.close()
@@ -718,9 +744,22 @@ def exam_paper_item_add(paper_id):
         return err
     body = request.get_json(silent=True) or {}
     draft = {k: body.get(k) for k in _DRAFT_FIELDS}
-    if not str(draft.get('stem') or '').strip() \
+    if not isinstance(draft.get('stem'), str) or not draft['stem'].strip() \
             or draft.get('qtype') not in QTYPES:
         return _err('validation_error', '题干不能为空，题型要选真支持的', 400)
+    _f, verr = _validate_payload(
+        {k: v for k, v in draft.items() if v is not None}, partial=True)
+    if verr:
+        return verr
+    section_title = body.get('section_title')
+    if section_title is not None and (not isinstance(section_title, str)
+                                      or len(section_title) > 255):
+        return _err('validation_error', 'section_title 须为 255 字内文字', 400)
+    item_no = body.get('item_no')
+    if item_no is not None and (not isinstance(item_no, int)
+                                or isinstance(item_no, bool)
+                                or not 0 < item_no <= 9999):
+        return _err('validation_error', 'item_no 须为正整数', 400)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -735,10 +774,13 @@ def exam_paper_item_add(paper_id):
                 (paper_id, section_title, section_order, item_order,
                  item_no, draft, confidence, warnings)
                 VALUES (%s, %s, %s, %s, %s, %s, 1, '[]')""",
-                (paper_id, body.get('section_title'), 99, nxt['nxt'],
-                 body.get('item_no') or nxt['nxt_no'],
+                (paper_id, section_title, 99, nxt['nxt'],
+                 item_no or nxt['nxt_no'],
                  json.dumps(draft, ensure_ascii=False)))
             item_id = cur.lastrowid
+            # 加了未确认题，整卷不能还报已确认
+            cur.execute("UPDATE exam_papers SET status='draft' WHERE id=%s",
+                        (paper_id,))
             conn.commit()
             cur.execute("SELECT * FROM exam_paper_items WHERE id=%s",
                         (item_id,))
@@ -772,14 +814,20 @@ def _confirm_item(cur, paper, row, user_id):
             if fields.get('grading_points') is not None else None,
             fields.get('score'), fields.get('difficulty', 3),
             fields.get('knowledge_tag'))
+    exists = False
     if row.get('question_id'):
-        cur.execute("""UPDATE questions SET stem=%s, qtype=%s, options=%s,
-            answer=%s, explanation=%s, material=%s, grading_points=%s,
-            score=%s, difficulty=%s, knowledge_tag=%s, updated_at=NOW()
-            WHERE id=%s AND owner_id=%s""",
-            vals + (row['question_id'], user_id))
-        qid = row['question_id']
-    else:
+        cur.execute("SELECT id FROM questions WHERE id=%s AND owner_id=%s",
+                    (row['question_id'], user_id))
+        exists = cur.fetchone() is not None
+        if exists:
+            cur.execute("""UPDATE questions SET stem=%s, qtype=%s, options=%s,
+                answer=%s, explanation=%s, material=%s, grading_points=%s,
+                score=%s, difficulty=%s, knowledge_tag=%s, updated_at=NOW()
+                WHERE id=%s AND owner_id=%s""",
+                vals + (row['question_id'], user_id))
+            qid = row['question_id']
+    if not exists:
+        # 原题已被删（或不属于本人）：重建，不假成功挂着已删 id
         cur.execute("""INSERT INTO questions
             (owner_id, stem, qtype, options, answer, explanation, material,
              grading_points, score, difficulty, knowledge_tag, source_type,
@@ -921,18 +969,23 @@ def exam_paper_attempt(paper_id):
     body = request.get_json(silent=True) or {}
     duration_sec = body.get('duration_sec')
     if (not isinstance(duration_sec, int) or isinstance(duration_sec, bool)
-            or duration_sec < 0):
-        return _err('validation_error', 'duration_sec 不能小于 0', 400)
+            or not 0 <= duration_sec <= 7 * 24 * 3600):
+        return _err('validation_error', 'duration_sec 不对', 400)
     answers = body.get('answers')
     if not isinstance(answers, list):
         return _err('validation_error', 'answers 必须是数组', 400)
     ai_grade = body.get('ai_grade', True)
     if not isinstance(ai_grade, bool):
         return _err('validation_error', 'ai_grade 必须是布尔值', 400)
+    if len(answers) > 1000:
+        return _err('validation_error', 'answers 太多了', 400)
     by_item = {}
     for a in answers:
-        if not isinstance(a, dict) or not isinstance(a.get('item_id'), int):
+        if not isinstance(a, dict) or not isinstance(a.get('item_id'), int) \
+                or isinstance(a.get('item_id'), bool):
             return _err('validation_error', 'answers 每项须带 item_id', 400)
+        if a['item_id'] in by_item:
+            return _err('validation_error', 'answers 里同一道题答了两次', 400)
         by_item[a['item_id']] = a
     conn = get_conn()
     try:
@@ -954,7 +1007,17 @@ def exam_paper_attempt(paper_id):
             for r in confirmed:
                 cur.execute("SELECT * FROM questions WHERE id=%s",
                             (r['question_id'],))
-                questions[r['id']] = cur.fetchone()
+                qrow = cur.fetchone()
+                if qrow:
+                    questions[r['id']] = qrow
+            confirmed = [r for r in confirmed if r['id'] in questions]
+            if not confirmed:
+                return _err('validation_error',
+                            '这张试卷的题已不在题库里，先重新确认再交卷', 400)
+            unknown = set(by_item) - {r['id'] for r in confirmed}
+            if unknown:
+                return _err('validation_error',
+                            'answers 里有不属于这张试卷的题', 400)
     finally:
         conn.close()
 
@@ -1150,6 +1213,8 @@ def questions_ask(qid):
     message = body.get('message')
     if message is not None and not isinstance(message, str):
         return _err('validation_error', 'message 必须是字符串', 400)
+    if message is not None and len(message) > 4000:
+        return _err('validation_error', '问题太长了，写短一点', 400)
     if mode in ('followup', 'challenge', 'correct') \
             and not (message or '').strip():
         return _err('validation_error', '把你的问题写出来再问', 400)
@@ -1283,7 +1348,7 @@ def questions_explanation_regenerate(qid):
     text, ai_err = _ai_routes._call_deepseek_text(
         system, _question_context(row), temperature=0.4,
         user_id=user['id'])
-    if ai_err or not text.strip():
+    if ai_err or not (text or '').strip():
         return _err('ai_error', ai_err or 'AI 未返回内容', 502)
     explanation = text.strip()
     conn = get_conn()

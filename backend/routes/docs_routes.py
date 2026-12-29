@@ -952,6 +952,19 @@ def collect_doc(doc_id: int, user=None):
         blocked = _clone_blocked(row, user)
         if blocked:
             return blocked
+        if row.get('user_id') == user['id']:
+            # 自己的笔记：不复制副本（与 copy-to-studio 同口径），
+            # 原篇直接加入阅览室，copied=False 明说没复制
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("INSERT INTO reading_list (user_id, doc_id, source) VALUES (%s, %s, %s) ON DUPLICATE KEY UPDATE source=VALUES(source)",
+                                (user['id'], doc_id, 'collect'))
+                conn.commit()
+            finally:
+                conn.close()
+            return jsonify({'id': doc_id, 'copied': False,
+                            'title': row['title'], 'own': True})
         conn = get_conn()
         try:
             with conn.cursor() as cur:

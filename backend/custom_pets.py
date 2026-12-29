@@ -561,7 +561,8 @@ def admin_list(status='pending_review', page=1, size=20, q=''):
             if q:
                 # 网页后台搜索：宠物名/id/种类/作者署名/账号/昵称真过滤，
                 # 与状态筛选叠加（COUNT 与列表同一 where，口径一致）
-                like = f'%{q}%'
+                like = '%' + q.replace('\\', '\\\\').replace(
+                    '%', '\\%').replace('_', '\\_') + '%'
                 where += (" AND (cp.default_name LIKE %s OR cp.pet_id LIKE %s"
                           " OR cp.kind LIKE %s OR cp.author_display LIKE %s"
                           " OR u.username LIKE %s OR u.nickname LIKE %s)")
@@ -621,6 +622,8 @@ def admin_review(admin_id, pet_id, action, final_price=None, reason='',
                  list_immediately=True):
     """approve（定档价，默认通过即上架）/ reject（须理由）/
     takedown / list（approved→listed）。返回形状或 {error}。"""
+    if reason is not None and not isinstance(reason, str):
+        return {'error': '理由须为文字'}
     reason = (reason or '').strip()[:500]
     if action == 'reject' and not reason:
         return {'error': '驳回必须给人话理由（哪一项、怎么改）'}
@@ -636,6 +639,10 @@ def admin_review(admin_id, pet_id, action, final_price=None, reason='',
                 return {'error': 'not_found'}
             has_pending = bool(row['pending_version'])
             if action == 'approve':
+                if row['status'] not in ('pending_review', 'approved',
+                                         'listed'):
+                    return {'error': f"当前状态 {row['status']} 不能通过审核，"
+                                      '先处理下架/撤回状态'}
                 if row['status'] != 'pending_review' and not has_pending:
                     return {'error': f"当前状态 {row['status']} 不能通过审核"}
                 cur.execute(
@@ -645,7 +652,15 @@ def admin_review(admin_id, pet_id, action, final_price=None, reason='',
                 if cur.fetchone()['c'] >= CONFIG['max_listed']:
                     return {'error': f"作者上架配额已满（最多 "
                                       f"{CONFIG['max_listed']} 只）"}
-                price = final_price or _nearest_tier(row['suggested_price'])
+                suggested = row['suggested_price']
+                if has_pending:
+                    try:
+                        suggested = int(json.loads(
+                            row['pending_manifest']).get(
+                                'suggested_price') or suggested)
+                    except (TypeError, ValueError, AttributeError):
+                        pass
+                price = final_price or _nearest_tier(suggested)
                 new_status = 'listed' if list_immediately else 'approved'
                 if has_pending:
                     manifest = json.loads(row['pending_manifest'])

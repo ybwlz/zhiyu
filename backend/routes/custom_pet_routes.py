@@ -57,6 +57,8 @@ def withdraw_custom_pet(pet_id, user=None):
 def resubmit_custom_pet(pet_id, user=None):
     data = request.get_json(silent=True) or {}
     manifest = data.get('manifest') or {}
+    if not isinstance(manifest, dict):
+        return jsonify({'error': 'manifest 须为对象'}), 400
     if manifest.get('id') != pet_id:
         return jsonify({'error': 'manifest.id 须与路径里的 id 一致'}), 400
     return _result(custom_pets.submit_package(
@@ -72,9 +74,11 @@ def admin_custom_pets(user):
         size = int(request.args.get('size') or 20)
     except ValueError:
         return jsonify({'error': 'page/size 须为整数'}), 400
+    status = request.args.get('status') or 'pending_review'
+    if status not in custom_pets.STATUSES:
+        return jsonify({'error': 'status 不在审核状态里'}), 400
     return jsonify(custom_pets.admin_list(
-        request.args.get('status') or 'pending_review', page, size,
-        q=request.args.get('q') or ''))
+        status, page, size, q=request.args.get('q') or ''))
 
 
 @bp.route('/api/admin/custom-pets/<pet_id>', methods=['GET'])
@@ -91,9 +95,12 @@ def admin_custom_pet_approve(pet_id, user):
     if price is not None and (isinstance(price, bool)
                               or not isinstance(price, int)):
         return jsonify({'error': 'final_price 须为整数定档价'}), 400
+    list_now = data.get('list_immediately', True)
+    if not isinstance(list_now, bool):
+        return jsonify({'error': 'list_immediately 须为布尔值'}), 400
     return _result(custom_pets.admin_review(
         user['id'], pet_id, 'approve', final_price=price,
-        list_immediately=data.get('list_immediately', True) is not False))
+        list_immediately=list_now))
 
 
 @bp.route('/api/admin/custom-pets/<pet_id>/reject', methods=['POST'])

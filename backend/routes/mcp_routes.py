@@ -108,7 +108,12 @@ def _validate_folder_ids(conn, user_id, data):
 
 def _create_client(user, data):
     name = text_field(data, 'name').strip() or '默认'
-    unknown = [s for s in (data.get('scopes') or []) if s not in SCOPES_ALL]
+    scopes_in = data.get('scopes')
+    if scopes_in is not None and (not isinstance(scopes_in, list)
+                                  or any(not isinstance(x, str)
+                                         for x in scopes_in)):
+        return jsonify({'error': 'scopes 须为字符串数组'}), 400
+    unknown = [s for s in (scopes_in or []) if s not in SCOPES_ALL]
     if unknown:
         return jsonify({'error': '未知的 scope：' + ','.join(unknown)}), 400
     perms = normalize_permissions(data.get('permissions'),

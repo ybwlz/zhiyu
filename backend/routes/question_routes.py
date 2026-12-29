@@ -174,6 +174,10 @@ def _validate_payload(body, partial):
             for opt in v:
                 if not isinstance(opt, dict) or 'key' not in opt or 'text' not in opt:
                     return None, _err('validation_error', 'options 每项须含 key 与 text', 400)
+                if not isinstance(opt['key'], str) or not opt['key'].strip() \
+                        or not isinstance(opt['text'], str):
+                    return None, _err('validation_error',
+                                      'options 的 key 与 text 必须是文字', 400)
                 opt.setdefault('image', None)
         out['options'] = v
     if 'answer' in body:

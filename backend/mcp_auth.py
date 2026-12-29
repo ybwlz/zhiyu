@@ -65,8 +65,11 @@ def normalize_scopes(scopes):
     """scopes 可以是 'a,b' 字符串或 list；返回去重后的 list（保持 SCOPES_ALL 的顺序）。"""
     if isinstance(scopes, str):
         parts = [s.strip() for s in scopes.split(',') if s.strip()]
+    elif isinstance(scopes, (list, tuple)):
+        parts = [s.strip() for s in scopes
+                 if isinstance(s, str) and s.strip()]
     else:
-        parts = [str(s).strip() for s in (scopes or []) if str(s).strip()]
+        parts = []
     return [s for s in SCOPES_ALL if s in set(parts)]
 
 
