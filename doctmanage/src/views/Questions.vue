@@ -1,7 +1,7 @@
 <!-- 题库（网站版第二片对齐 App）：我的题目、错题本、抽题练习作答判分。
      出题在手机 App / AI 里，网站先能练、能看错题。 -->
 <template>
-  <div class="box-page">
+  <div class="box-page" @touchstart.passive="swipeStart" @touchend.passive="swipeEnd">
     <div class="box-head">
       <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
       <h1 class="box-title">题库</h1>
@@ -245,8 +245,11 @@
         <p v-if="genMode === 'notes' && !pickedNotes.length" class="hint">先勾选至少一篇笔记；草稿先给你看，确认才入库。</p>
         <p v-if="genMode === 'topic' && !genTopic.trim()" class="hint">写个主题才能出题；草稿先给你看，确认才入库。</p>
         <p v-if="genMode === 'topic' && genTopic.trim() && !scopeReady" class="hint">先挑一个{{ genScope === 'folder' ? '文件夹' : '合集' }}才能出题。</p>
-        <button type="button" class="pill primary submit" :disabled="generating || !genQtypes.length || (genMode === 'notes' ? !pickedNotes.length : (!genTopic.trim() || !scopeReady))" @click="generate">
-          {{ generating ? 'AI 出题中…' : '让 AI 出题' }}</button>
+        <div class="gen-sticky">
+          <span class="gen-summary">{{ genSummary }}</span>
+          <button type="button" class="pill primary submit" :disabled="generating || !genQtypes.length || (genMode === 'notes' ? !pickedNotes.length : (!genTopic.trim() || !scopeReady))" @click="generate">
+            {{ generating ? 'AI 出题中…' : '让 AI 出题' }}</button>
+        </div>
       </div>
       <p v-if="genError && !drafts.length" class="err">{{ genError }}</p>
       <template v-if="drafts.length">
@@ -310,7 +313,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { confirmDialog } from '@/utils/confirm.js'
 import { useRoute } from 'vue-router'
 import toast from '@/utils/toast.js'
@@ -455,6 +458,14 @@ const filteredNotes = computed(() => {
   return genNotes.value.filter(n => !kw || (n.title || '').toLowerCase().includes(kw))
 })
 const genCount = ref(5)
+// 钉底栏摘要：滑到哪都看得见选了什么、还差什么
+const genSummary = computed(() => {
+  const src = genMode.value === 'notes'
+    ? (pickedNotes.value.length ? `已选 ${pickedNotes.value.length} 篇笔记` : '还没选笔记')
+    : (genTopic.value.trim() ? `主题「${genTopic.value.trim()}」` : '还没写主题')
+  const qt = genQtypes.value.length ? `${genQtypes.value.length} 种题型` : '还没选题型'
+  return `${src} · ${qt} · ${genCount.value} 道`
+})
 const generating = ref(false)
 const drafts = ref([])
 const draftPicked = ref([])
@@ -740,7 +751,26 @@ async function saveDrafts() {
   }
   savingDrafts.value = false
 }
-onMounted(() => switchTab(tab.value))
+// 横向一题一页：横滑或方向键翻题（作答按题保留，翻回来原样）；
+// 打字、浮窗打开、非练习页时不抢手势/按键。
+let swipeX = null
+function swipeStart(e) { swipeX = e.changedTouches?.[0]?.clientX ?? null }
+function swipeEnd(e) {
+  if (swipeX == null || tab.value !== 'practice' || quoteOpen.value || rubricOpen.value) { swipeX = null; return }
+  const dx = (e.changedTouches?.[0]?.clientX ?? swipeX) - swipeX
+  swipeX = null
+  if (Math.abs(dx) < 56) return
+  if (dx < 0) go(idx.value + 1); else go(idx.value - 1)
+}
+function onKey(e) {
+  if (tab.value !== 'practice' || quoteOpen.value || rubricOpen.value) return
+  const tag = e.target?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return
+  if (e.key === 'ArrowRight') go(idx.value + 1)
+  else if (e.key === 'ArrowLeft') go(idx.value - 1)
+}
+onMounted(() => { switchTab(tab.value); window.addEventListener('keydown', onKey) })
+onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <style scoped>
@@ -824,6 +854,12 @@ onMounted(() => switchTab(tab.value))
 .form-col .note-row:last-child { border-bottom: none; }
 .form-col .note-row input { width: 18px; height: 18px; flex-shrink: 0; }
 .draft-one { padding: 6px 0 14px; }
+/* 出题设置钉底：笔记列表内部滑，摘要+出题按钮常驻底部不用滑到底 */
+.gen-sticky { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 14px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--card-bg, var(--bg)); box-shadow: 0 6px 20px rgba(0,0,0,.14); }
+.gen-summary { flex: 1; min-width: 160px; font-size: var(--fs-sm); color: var(--text2); }
+.gen-sticky .pill { flex-shrink: 0; min-height: 42px; }
 .keep-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text1); }
 .keep-check input { width: 18px; height: 18px; }
 .scope-meta { color: var(--text2); font-size: var(--fs-sm); }
@@ -835,7 +871,7 @@ onMounted(() => switchTab(tab.value))
   .seg button { flex: 1; padding: 6px 2px; white-space: nowrap; }
   .q-row-stem { flex-basis: calc(100% - 70px); white-space: normal; }
 }
-@media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } }
+@media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } .gen-sticky { bottom: 84px; } }
 
 /* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
 @media (min-width: 1440px) { .box-page { max-width: 1060px; } }

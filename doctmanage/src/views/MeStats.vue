@@ -42,18 +42,19 @@
     <!-- 复习 -->
     <section v-if="!loading && !loadError" class="st-block">
       <h2 class="st-h2">复习</h2>
+      <p v-if="!statsKnown" class="st-compare-hint">复习数据没加载出来，下面的数字先不算数。<button type="button" class="st-retry" @click="load()">重新加载</button></p>
       <div class="st-grid">
         <div class="st-cell">
-          <b>{{ stats.streak || 0 }}</b><span>连续天数</span>
+          <b>{{ statsKnown ? (stats.streak || 0) : '—' }}</b><span>连续天数</span>
         </div>
         <div class="st-cell">
-          <b>{{ stats.done_today || 0 }}</b><span>今日已复习</span>
+          <b>{{ statsKnown ? (stats.done_today || 0) : '—' }}</b><span>今日已复习</span>
         </div>
         <div class="st-cell">
-          <b>{{ stats.due || 0 }}</b><span>待复习</span>
+          <b>{{ statsKnown ? (stats.due || 0) : '—' }}</b><span>待复习</span>
         </div>
         <div class="st-cell">
-          <b>{{ stats.reviewed_total || 0 }}</b><span>累计复习</span>
+          <b>{{ statsKnown ? (stats.reviewed_total || 0) : '—' }}</b><span>累计复习</span>
         </div>
       </div>
     </section>
@@ -61,12 +62,13 @@
     <!-- 阅读 -->
     <section v-if="!loading && !loadError" class="st-block st-reading">
       <h2 class="st-h2">阅读</h2>
+      <p v-if="!heatKnown" class="st-compare-hint">阅读记录没加载出来，下面的时长与热力图先不算数。<button type="button" class="st-retry" @click="load()">重新加载</button></p>
       <div class="st-grid">
         <div class="st-cell">
-          <b>{{ readMinutes }}</b><span>近 90 天分钟</span>
+          <b>{{ heatKnown ? readMinutes : '—' }}</b><span>近 90 天分钟</span>
         </div>
         <div class="st-cell">
-          <b>{{ activeDays }}</b><span>有阅读的天数</span>
+          <b>{{ heatKnown ? activeDays : '—' }}</b><span>有阅读的天数</span>
         </div>
       </div>
 
@@ -91,7 +93,7 @@
         <div class="st-chart-col">
           <h2 class="st-h2">复习完成</h2>
           <div ref="reviewRef" class="st-chart st-chart-donut" />
-          <p class="st-chart-cap">本周已完成 {{ compare?.this_week.reviews_done || 0 }} 篇 · 待复习 {{ stats.due || 0 }} 篇</p>
+          <p class="st-chart-cap">本周已完成 {{ compare?.this_week.reviews_done || 0 }} 篇 · 待复习 {{ statsKnown ? (stats.due || 0) : '—' }} 篇</p>
         </div>
         <div class="st-chart-col">
           <h2 class="st-h2">分类分布</h2>
@@ -122,6 +124,10 @@ const catRows = ref([]) // 我的全部笔记（仅取 type 做分类聚合）
 const loading = ref(true)
 const loaded = ref(false)
 const loadError = ref(false)
+// 单块已知标记：某接口挂了该块显示「—/没加载出来」，不装假 0，
+// 也不误报「还没有学习记录」
+const statsKnown = ref(false)
+const heatKnown = ref(false)
 
 // 对比涨跌：只显示真实差值；上周无数据时显示“暂无对比”，不编数字
 const deltaText = (d) => {
@@ -140,7 +146,7 @@ const readMinutes = computed(() =>
 const activeDays = computed(() => raw.value.filter(x => (x.seconds || 0) > 0).length)
 // 零数据：没读过、没复习过，就显示引导而不是一页 0
 const isEmpty = computed(() =>
-  loaded.value &&
+  loaded.value && statsKnown.value && heatKnown.value &&
   activeDays.value === 0 && (stats.value.reviewed_total || 0) === 0 && (stats.value.done_today || 0) === 0)
 
 // 90 天热力图：把接口返回的稀疏数据铺平成逐日
@@ -306,11 +312,11 @@ async function load(quiet = false) {
   let okCount = 0
   try {
     const r = await api.get('/review/stats')
-    stats.value = r.data || stats.value; okCount++
+    stats.value = r.data || stats.value; statsKnown.value = true; okCount++
   } catch (e) { /* 单块失败不整页判死 */ }
   try {
     const h = await api.get('/user/heatmap')
-    raw.value = h.data?.data || []; okCount++
+    raw.value = h.data?.data || []; heatKnown.value = true; okCount++
   } catch (e) { /* 同上 */ }
   try {
     const c = await api.get('/stats/compare')
