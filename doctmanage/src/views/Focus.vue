@@ -15,9 +15,13 @@
 <div class="stat"><b>{{fmtMinutes(ov.today.minutes)}}</b><span class="meta">今天 · {{ov.today.sessions}} 次</span></div>
 <div class="stat"><b>{{fmtMinutes(ov.week.minutes)}}</b><span class="meta">本周 · {{ov.week.sessions}} 次</span></div>
 <div class="stat"><b>{{fmtMinutes(ov.year.minutes)}}</b><span class="meta">今年 · {{ov.year.active_days}} 天</span></div>
-<div class="stat"><b>{{bestHourLabel(ov.best_hour)}}</b><span class="meta">最佳专注时段</span></div></div>
+<div class="stat"><b :class="{empty: !ov.best_hour}">{{bestHourLabel(ov.best_hour)}}</b><span class="meta">最佳专注时段</span></div></div>
+<template v-if="ov.week.by_category?.length"><h2 class="sec">本周各分类专注</h2>
+<div v-for="c in ov.week.by_category" :key="c.name" class="row"><div class="row-main"><span>{{c.name}}</span></div>
+<span class="meta">{{fmtMinutes(c.minutes)}} · {{c.sessions}} 次</span></div></template>
 <h2 class="sec">分类</h2>
 <div class="form"><input v-model="newCat" aria-label="新分类，如 背单词" placeholder="新分类，如 背单词" maxlength="16"/><button class="btn" :disabled="busy||!newCat.trim()" @click="addCat">添加</button></div>
+<div v-if="!cats.length" class="hint">还没有分类，上面加一个（如背单词），开始专注时就能选。</div>
 <div v-for="c in cats" :key="c.id" class="row"><div class="row-main"><span>{{c.name}}</span></div>
 <button class="btn" :disabled="busy" @click="delCat(c)">删除</button></div>
 <h2 class="sec">最近记录</h2>
@@ -25,7 +29,7 @@
 <div v-for="r in records" :key="r.id" class="row"><div class="row-main">
 <span>{{r.category||'未分类'}} · {{fmtMinutes(r.actual_min??r.duration_min)}}<span class="tag">{{r.status==='done'?'完成':'放弃'}}</span></span>
 <span class="meta">{{String(r.started_at||'').slice(0,16)}}<template v-if="r.doc_title"> · {{r.doc_title}}</template></span></div>
-<select :value="r.category_id??''" @change="move(r,$event)"><option value="">未分类</option>
+<select :value="r.category_id??''" aria-label="改这条记录的分类" @change="move(r,$event)"><option value="">未分类</option>
 <option v-for="c in cats" :key="c.id" :value="c.id">{{c.name}}</option></select>
 <button class="btn" :disabled="busy" @click="delRec(r)">删除</button></div>
 </template></div></template>
@@ -34,10 +38,10 @@ import {ref,onMounted,onUnmounted} from 'vue';import {confirmDialog} from '@/uti
 import {fmtMinutes,bestHourLabel,errMsg} from '@/utils/webSync3.js'
 const ov=ref(null),cats=ref([]),records=ref([]),loading=ref(true),mins=ref(25),catId=ref(null),newCat=ref('')
 const session=ref(null),sessionCat=ref(''),remain=ref(''),loadError=ref(''),busy=ref(false),paused=ref(false);let timer=null,endAt=0,autoFinishTried=false,pausedRemainSec=0
-async function load(){loading.value=true;loadError.value='';try{[ov.value,cats.value,records.value]=await Promise.all([
+async function load(){if(!ov.value)loading.value=true;try{[ov.value,cats.value,records.value]=await Promise.all([
 api.get('/focus/overview').then(r=>r.data),api.get('/focus/categories').then(r=>r.data.categories||[]),
 api.get('/focus/records').then(r=>r.data.records||[])]);
-await restore()}catch(e){loadError.value=errMsg(e,'专注加载失败')}loading.value=false}
+loadError.value='';await restore()}catch(e){if(!ov.value)loadError.value=errMsg(e,'专注加载失败')}loading.value=false}
 // 刷新/重进恢复：服务端有进行中的就接上计时（剩余以服务端 remaining_sec 为准）；
 // 过期未结自动收尾一次，失败留手动按钮、不每秒重试。
 async function restore(){try{const r=await api.get('/focus/current');const s=r.data.session;
@@ -69,7 +73,9 @@ busy.value=true;try{await api.delete('/focus/categories/'+c.id);load()}catch(e){
 async function delRec(r){try{await confirmDialog('删除这条专注记录？删了统计也会跟着少。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
 busy.value=true;try{await api.delete('/focus/records/'+r.id);load()}catch(e){toast.error(errMsg(e,'删除失败，记录还在'))}busy.value=false}
 async function move(r,ev){const old=r.category_id??'';try{await api.patch('/focus/records/'+r.id,{category_id:ev.target.value?Number(ev.target.value):null});load()}catch(e){ev.target.value=old;toast.error(errMsg(e,'改分类失败，已恢复原分类'))}}
-onMounted(load);onUnmounted(()=>clearInterval(timer))
+const onVis=()=>{if(!document.hidden)load()}
+onMounted(()=>{load();window.addEventListener('zhiyu:net-recovered',load);document.addEventListener('visibilitychange',onVis)})
+onUnmounted(()=>{clearInterval(timer);window.removeEventListener('zhiyu:net-recovered',load);document.removeEventListener('visibilitychange',onVis)})
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
 .box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer}
@@ -84,7 +90,7 @@ onMounted(load);onUnmounted(()=>clearInterval(timer))
 input,select{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 14px;font-size:var(--fs-sm);font-family:inherit}
 .form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.hint{font-size:var(--fs-xs);color:var(--text2)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
-.stat{border:1px solid var(--border);border-radius:14px;padding:16px;color:var(--text1)}.stat b{display:block;font-size:22px;font-family:var(--font-display)}
+.stat{border:1px solid var(--border);border-radius:14px;padding:16px;color:var(--text1)}.stat b{display:block;font-size:22px;font-family:var(--font-display)} .stat b.empty{font-size:16px;line-height:1.5}
 .tag{font-size:var(--fs-xs);border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--text2)}
 .done{text-align:center;padding:36px 0;color:var(--text1)}.btn{min-height:40px}input,select{min-height:40px}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}

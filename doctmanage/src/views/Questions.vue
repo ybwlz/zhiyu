@@ -190,11 +190,30 @@
         <template v-else>
           <label>主题 / 知识点<input v-model="genTopic" maxlength="60" aria-label="如 二次函数顶点式" placeholder="如 二次函数顶点式" /></label>
           <label>搜索范围
-            <select v-model="genScope" aria-label="搜索范围">
+            <select v-model="genScope" aria-label="搜索范围" @change="onScopeChange">
               <option value="unlimited">不限范围（用模型知识，无原文依据）</option>
               <option value="my_notes">只在我的笔记里找依据</option>
+              <option value="folder">只在某个文件夹里找依据</option>
+              <option value="series">只在某个合集里找依据</option>
             </select></label>
           <p v-if="genScope === 'my_notes'" class="hint">在你的笔记里按主题找相关内容作依据；找不到会明说，不会偷偷用模型知识冒充。</p>
+          <template v-if="genScope === 'folder' || genScope === 'series'">
+            <label>{{ genScope === 'folder' ? '挑一个文件夹（含子文件夹）' : '挑一个你的合集' }}
+              <input v-model="scopeQuery" :aria-label="genScope === 'folder' ? '搜文件夹名' : '搜合集名'"
+                :placeholder="genScope === 'folder' ? '搜文件夹名' : '搜合集名'" /></label>
+            <p v-if="scopeLoading" class="hint">{{ genScope === 'folder' ? '文件夹' : '合集' }}加载中…</p>
+            <p v-else-if="scopeError" class="err">{{ scopeError }}，没加载出来不代表没有。 <button type="button" class="pill small" @click="loadScopeList(true)">重试</button></p>
+            <p v-else-if="!scopeItems.length" class="hint">{{ genScope === 'folder' ? '你还没有文件夹，先去书房建一个，或换个搜索范围。' : '你还没有合集，先去合集页建一个，或换个搜索范围。' }}</p>
+            <p v-else-if="!filteredScopeItems.length" class="hint">没有名字含「{{ scopeQuery }}」的{{ genScope === 'folder' ? '文件夹' : '合集' }}，换个词或清空搜索。</p>
+            <div v-else class="note-pick" role="radiogroup" :aria-label="genScope === 'folder' ? '选文件夹' : '选合集'">
+              <label v-for="it in filteredScopeItems" :key="it.id" class="note-row">
+                <input v-if="genScope === 'folder'" type="radio" name="gen-folder" :value="it.id" v-model.number="genFolderId" />
+                <input v-else type="radio" name="gen-series" :value="it.id" v-model.number="genSeriesId" />
+                <span :style="it.depth ? { paddingLeft: it.depth * 16 + 'px' } : null">{{ it.name }}<span v-if="it.meta" class="scope-meta"> · {{ it.meta }}</span></span>
+              </label>
+            </div>
+            <p class="hint">只在这个{{ genScope === 'folder' ? '文件夹' : '合集' }}里按主题找依据；找不到会明说，不会偷偷扩大范围或用模型知识冒充。</p>
+          </template>
         </template>
         <label>补充描述（可空，最多 500 字）
           <textarea v-model="genDesc" rows="2" maxlength="500" aria-label="如 只考顶点式，避开交点式" placeholder="如 只考顶点式，避开交点式，多出易错点" /></label>
@@ -216,7 +235,8 @@
         </div>
         <p v-if="genMode === 'notes' && !pickedNotes.length" class="hint">先勾选至少一篇笔记；草稿先给你看，确认才入库。</p>
         <p v-if="genMode === 'topic' && !genTopic.trim()" class="hint">写个主题才能出题；草稿先给你看，确认才入库。</p>
-        <button type="button" class="pill primary submit" :disabled="generating || !genQtypes.length || (genMode === 'notes' ? !pickedNotes.length : !genTopic.trim())" @click="generate">
+        <p v-if="genMode === 'topic' && genTopic.trim() && !scopeReady" class="hint">先挑一个{{ genScope === 'folder' ? '文件夹' : '合集' }}才能出题。</p>
+        <button type="button" class="pill primary submit" :disabled="generating || !genQtypes.length || (genMode === 'notes' ? !pickedNotes.length : (!genTopic.trim() || !scopeReady))" @click="generate">
           {{ generating ? 'AI 出题中…' : '让 AI 出题' }}</button>
       </div>
       <p v-if="genError && !drafts.length" class="err">{{ genError }}</p>
@@ -290,6 +310,7 @@ import { qtypeLabel, formatAnswer, buildGiven, SUBJECTIVE_QTYPES } from '@/utils
 import { useRouter } from 'vue-router'
 import { normalizeSessions, sessionSummary, sessionWhen, normalizeDetailItems, verdictLabel, givenLabel, inkNote, examHistoryErrorMsg } from '@/utils/webExamHistory.js'
 import EmptyState from '@/components/EmptyState.vue'
+import { flattenFolders } from '@/utils/webMcpScope.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -338,6 +359,51 @@ const notesLoading = ref(false)
 const notesError = ref('')
 const genDesc = ref('')
 const genScope = ref('unlimited')
+// 文件夹/合集范围（后端 scope=folder/series 单选契约）：列表懒加载、可搜、
+// 单选挑一个；没挑不许出题，加载失败明说可重试，不装空。
+const genFolderId = ref(null)
+const genSeriesId = ref(null)
+const scopeQuery = ref('')
+const scopeFolders = ref(null)
+const scopeSeries = ref(null)
+const scopeLoading = ref(false)
+const scopeError = ref('')
+const scopeItems = computed(() => (genScope.value === 'folder' ? scopeFolders.value : scopeSeries.value) || [])
+const filteredScopeItems = computed(() => {
+  const kw = scopeQuery.value.trim().toLowerCase()
+  return scopeItems.value.filter(it => !kw || it.name.toLowerCase().includes(kw))
+})
+const scopeReady = computed(() =>
+  genScope.value === 'folder' ? genFolderId.value != null
+    : genScope.value === 'series' ? genSeriesId.value != null : true)
+function onScopeChange() {
+  scopeQuery.value = ''
+  if (genScope.value === 'folder' || genScope.value === 'series') loadScopeList()
+}
+async function loadScopeList(force = false) {
+  const kind = genScope.value
+  if (kind !== 'folder' && kind !== 'series') return
+  if (scopeLoading.value) return
+  if (!force && !scopeError.value &&
+      (kind === 'folder' ? scopeFolders.value : scopeSeries.value)) return
+  scopeLoading.value = true; scopeError.value = ''
+  try {
+    if (kind === 'folder') {
+      const r = await api.get('/folders')
+      scopeFolders.value = flattenFolders(Array.isArray(r.data) ? r.data : r.data?.folders || [])
+    } else {
+      const r = await api.get('/series/mine', { params: { limit: 100, page: 1 } })
+      const items = r.data.data?.items || r.data?.items || []
+      scopeSeries.value = items.map(s => ({
+        id: s.id, name: s.title || '无标题合集', depth: 0,
+        meta: (s.chapter_count ?? s.item_count) != null ? `${s.chapter_count ?? s.item_count} 篇` : '',
+      }))
+    }
+  } catch (e) {
+    scopeError.value = errMsg(e, kind === 'folder' ? '文件夹没加载出来' : '合集没加载出来')
+  }
+  scopeLoading.value = false
+}
 const genDifficulty = ref(0)
 const genQtypes = ref(['single', 'blank'])
 const genBasis = ref('')
@@ -577,13 +643,17 @@ function toggleDraft(i) {
 async function generate() {
   if (generating.value || !genQtypes.value.length) return
   if (genMode.value === 'notes' && !pickedNotes.value.length) return
-  if (genMode.value === 'topic' && !genTopic.value.trim()) return
+  if (genMode.value === 'topic' && (!genTopic.value.trim() || !scopeReady.value)) return
   generating.value = true; genError.value = ''
   const body = { count: genCount.value, qtypes: [...genQtypes.value] }
   if (genDesc.value.trim()) body.description = genDesc.value.trim()
   if (genDifficulty.value) body.difficulty = genDifficulty.value
   if (genMode.value === 'notes') body.note_ids = [...pickedNotes.value]
-  else { body.topic = genTopic.value.trim(); body.scope = genScope.value }
+  else {
+    body.topic = genTopic.value.trim(); body.scope = genScope.value
+    if (genScope.value === 'folder') body.folder_id = genFolderId.value
+    if (genScope.value === 'series') body.series_id = genSeriesId.value
+  }
   try {
     const r = await api.post('/questions/generate', body)
     const d = r.data.data || {}
@@ -714,6 +784,7 @@ onMounted(() => switchTab(tab.value))
 .draft-one { padding: 6px 0 14px; }
 .keep-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text1); }
 .keep-check input { width: 18px; height: 18px; }
+.scope-meta { color: var(--text2); font-size: var(--fs-sm); }
 @media (max-width: 600px) {
   .seg { display: flex; width: 100%; box-sizing: border-box; }
   .seg button { flex: 1; padding: 6px 2px; white-space: nowrap; }

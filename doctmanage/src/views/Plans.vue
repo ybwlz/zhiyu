@@ -84,7 +84,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
@@ -97,6 +97,7 @@ const filters = [
 const status = ref('')
 const plans = ref([])
 const loading = ref(true)
+const loadedOnce = ref(false)
 const loadError = ref('')
 const showForm = ref(false)
 const busy = ref(false)
@@ -117,12 +118,15 @@ const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?
 const statusLabel = s => ({ active: '进行中', done: '已完成', archived: '已归档' }[s] || s)
 const typeLabel = t => ({ minutes: '专注分钟', review: '复习篇数', read: '阅读进度%' }[t] || t)
 
-async function load() {
-  loading.value = true; loadError.value = ''
+async function load(quiet = false) {
+  // 已有数据时静默重拉（回前台/断网恢复/操作后），不整页闪成加载中；
+  // 静默失败留旧数据，不装空。切筛选仍走整页加载。
+  if (!quiet || !loadedOnce.value) loading.value = true
   try {
     const r = await api.get('/plans', { params: status.value ? { status: status.value } : {} })
     plans.value = r.data.plans || []
-  } catch (e) { loadError.value = errMsg(e, '学习计划加载失败') }
+    loadedOnce.value = true; loadError.value = ''
+  } catch (e) { if (!loadedOnce.value) loadError.value = errMsg(e, '学习计划加载失败') }
   loading.value = false
 }
 function pick(s) { status.value = s; load() }
@@ -139,7 +143,7 @@ async function create() {
     showForm.value = false
     toast.success('计划建好了')
     status.value = ''
-    load()
+    load(true)
   } catch (e) { toast.error(errMsg(e, '建计划失败，填的内容还在，改好重试')) }
   busy.value = false
 }
@@ -154,7 +158,7 @@ async function act(p, kind) {
   try {
     await api.post(`/plans/${p.id}/${kind}`)
     toast.success(kind === 'done' ? '计划完成了' : '已归档')
-    load()
+    load(true)
   } catch (e) { toast.error(errMsg(e, '没成功，计划状态没变，点一次重试')) }
   busyId.value = null
 }
@@ -188,11 +192,14 @@ async function saveDocs(p) {
   } catch (e) { toast.error(errMsg(e, '没保存上，勾选还在，点一次重试')) }
   docsSaving.value = false
 }
-onMounted(load)
+const onVis = () => { if (!document.hidden) load(true) }
+const onNet = () => load(true)
+onMounted(() => { load(); window.addEventListener('zhiyu:net-recovered', onNet); document.addEventListener('visibilitychange', onVis) })
+onUnmounted(() => { window.removeEventListener('zhiyu:net-recovered', onNet); document.removeEventListener('visibilitychange', onVis) })
 </script>
 
 <style scoped>
-.box-page { padding: var(--page-pad-top) 32px 76px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.box-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
 .box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-height: 44px; }
 .box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; font-family: var(--font-display); }
@@ -225,6 +232,6 @@ onMounted(load)
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } }
 
 /* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
-@media (min-width: 1440px) { .box-page { max-width: 1060px; } }
-@media (min-width: 1760px) { .box-page { max-width: 1240px; } }
+@media (min-width: 1440px) { .box-page { max-width: 1300px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1500px; } }
 </style>

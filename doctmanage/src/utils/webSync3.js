@@ -2,7 +2,7 @@
 export const mcpStatusLabel = (s) => ({ active: '使用中', revoked: '已撤销', expired: '已过期' }[s] || s || '—')
 export const permLabel = (k) => ({ read: '只读', draft: '可建草稿', publish: '可发布', pets_submit: '可提交宠物' }[k] || k)
 export const achCategoryLabel = (c) => ({ reading: '阅读', writing: '写作', focus: '专注', social: '社交', series: '合集' }[c] || '其他')
-export const rewardStateLabel = (s) => ({ claimable: '可领取', claimed: '已领取', none: '未达成', pending: '待领取' }[s] || s || '—')
+export const rewardStateLabel = (s) => ({ claimable: '可领取', claimed: '已领取', none: '未达成', locked: '未达成', pending: '待领取' }[s] || '—')
 export const taskStatusLabel = (s) => ({ pending: '排队中', running: '进行中', done: '已完成', failed: '失败了', error: '失败了' }[s] || s || '—')
 export function fmtMinutes(m) {
   m = Math.max(0, Math.round(Number(m) || 0))

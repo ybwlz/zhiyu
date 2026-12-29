@@ -6,11 +6,17 @@
       <h1 class="st-title">学习统计</h1>
     </div>
 
+    <div v-if="loading" class="st-state">加载中…</div>
+    <div v-else-if="loadError" class="st-state">
+      <p>学习统计没加载出来，你的记录都在，不代表没有数据。</p>
+      <button type="button" class="st-retry" @click="load()">重新加载</button>
+    </div>
+
     <!-- 零数据引导：什么都没读过时不留一页空白 -->
-    <EmptyState v-if="isEmpty" icon="chart" title="还没有学习记录" text="读一篇笔记，这里就开始有你的足迹了。" cta-text="去读一篇笔记" @cta="$router.push('/zhiyu/docs')" />
+    <EmptyState v-else-if="isEmpty" icon="chart" title="还没有学习记录" text="读一篇笔记，这里就开始有你的足迹了。" cta-text="去读一篇笔记" @cta="$router.push('/zhiyu/docs')" />
 
     <!-- 本周对比（P2-27）：本周 vs 上周；上周无数据时只显示本周数字 + “暂无对比” -->
-    <section v-if="compare" class="st-block">
+    <section v-if="compare && !loading && !loadError" class="st-block">
       <h2 class="st-h2">本周对比</h2>
       <div class="st-grid">
         <div class="st-cell">
@@ -34,7 +40,7 @@
     </section>
 
     <!-- 复习 -->
-    <section class="st-block">
+    <section v-if="!loading && !loadError" class="st-block">
       <h2 class="st-h2">复习</h2>
       <div class="st-grid">
         <div class="st-cell">
@@ -53,7 +59,7 @@
     </section>
 
     <!-- 阅读 -->
-    <section class="st-block st-reading">
+    <section v-if="!loading && !loadError" class="st-block st-reading">
       <h2 class="st-h2">阅读</h2>
       <div class="st-grid">
         <div class="st-cell">
@@ -78,7 +84,7 @@
     </section>
 
     <!-- 图表（批次12）：数字卡片在上，图表在下；没数据时图内显示“暂无数据”，不留空白图 -->
-    <section v-if="!isEmpty" class="st-block st-charts">
+    <section v-if="!isEmpty && !loading && !loadError" class="st-block st-charts">
       <h2 class="st-h2">阅读趋势</h2>
       <div ref="trendRef" class="st-chart st-chart-trend" />
       <div class="st-charts-2col">
@@ -113,6 +119,9 @@ const stats = ref({ due: 0, done_today: 0, streak: 0, reviewed_total: 0 })
 const raw = ref([])
 const compare = ref(null)
 const catRows = ref([]) // 我的全部笔记（仅取 type 做分类聚合）
+const loading = ref(true)
+const loaded = ref(false)
+const loadError = ref(false)
 
 // 对比涨跌：只显示真实差值；上周无数据时显示“暂无对比”，不编数字
 const deltaText = (d) => {
@@ -131,6 +140,7 @@ const readMinutes = computed(() =>
 const activeDays = computed(() => raw.value.filter(x => (x.seconds || 0) > 0).length)
 // 零数据：没读过、没复习过，就显示引导而不是一页 0
 const isEmpty = computed(() =>
+  loaded.value &&
   activeDays.value === 0 && (stats.value.reviewed_total || 0) === 0 && (stats.value.done_today || 0) === 0)
 
 // 90 天热力图：把接口返回的稀疏数据铺平成逐日
@@ -172,16 +182,25 @@ const showHeatTip = (e, d) => {
 }
 
 // ── 图表（批次12）──
-// 暖纸配色（与 AdminPanel.vue 同一套）：铜棕主色，橄榄绿/陶土点缀；
-// ECharts 跑在 canvas 里不解析 CSS 变量，图例/文字一律写真实色值。
-const INK = '#2e261c'      // 正文深棕
-const MUTED = '#8a7d6b'    // 次要文字深棕灰
-const HAIRLINE = 'rgba(96, 74, 44, 0.14)'
-const COPPER = '#9a6a35'
-const COPPER_LT = '#c08a4e'
-const OLIVE = '#2f7d6d'
-const TERRA = '#b4442c'
-const CAT_COLORS = [COPPER, OLIVE, TERRA, COPPER_LT, '#7a7a3a', MUTED, '#d9a05b']
+// ECharts 跑在 canvas 里不解析 CSS 变量，渲染时用 getComputedStyle 把当前
+// 主题变量读成真实色值再喂给它（与 AdminPanel 同口径）；此前写死暖纸深棕，
+// 玄黑下图表文字/轴线看不清。系列色取中间明度，浅底深底都看得清。
+function chartColors() {
+  const cs = getComputedStyle(document.documentElement)
+  const cv = (name, fallback) => cs.getPropertyValue(name).trim() || fallback
+  const brand = cv('--brand-1', '#26292e')
+  return {
+    INK: cv('--text1', '#26292e'),
+    MUTED: cv('--text2', '#5c5c60'),
+    HAIRLINE: cv('--border', 'rgba(26, 26, 28, .14)'),
+    COPPER: brand,
+    COPPER_LT: cv('--brand-2', '#555b63'),
+    OLIVE: '#3aa88f',
+    TERRA: '#d96a4e',
+    PIE_BORDER: cv('--card-bg', cv('--bg', '#ffffff')),
+    CAT_COLORS: [brand, '#3aa88f', '#d96a4e', cv('--brand-2', '#555b63'), '#a8a85a', cv('--text2', '#5c5c60'), '#d9a05b'],
+  }
+}
 
 // 阅读趋势：热力图 90 天数据取近 30 天，每日阅读分钟
 const trend30 = computed(() => heat.value.slice(-30))
@@ -220,6 +239,7 @@ function initCharts() {
 }
 function renderCharts() {
   if (!trendChart && !reviewChart && !catChart) return
+  const { INK, MUTED, HAIRLINE, COPPER, COPPER_LT, OLIVE, PIE_BORDER, CAT_COLORS } = chartColors()
   try {
     if (trendChart) {
       const days = trend30.value.map(d => d.date.slice(5))
@@ -252,7 +272,7 @@ function renderCharts() {
         graphic: total ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '暂无复习数据', fill: MUTED, fontSize: 13 } }],
         series: [{
           type: 'pie', radius: ['46%', '68%'], center: ['50%', '44%'],
-          itemStyle: { borderRadius: 6, borderColor: '#f5efe2', borderWidth: 2 },
+          itemStyle: { borderRadius: 6, borderColor: PIE_BORDER, borderWidth: 2 },
           label: { show: false },
           emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c} 篇' } },
           data: [
@@ -269,7 +289,7 @@ function renderCharts() {
         graphic: catData.value.length ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '暂无笔记分类数据', fill: MUTED, fontSize: 13 } }],
         series: [{
           type: 'pie', radius: ['42%', '68%'], center: ['50%', '44%'],
-          itemStyle: { borderRadius: 6, borderColor: '#f5efe2', borderWidth: 2 },
+          itemStyle: { borderRadius: 6, borderColor: PIE_BORDER, borderWidth: 2 },
           label: { show: false },
           emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c} 篇' } },
           data: catData.value.map((d, i) => ({ ...d, itemStyle: { color: CAT_COLORS[i % CAT_COLORS.length] } })),
@@ -279,31 +299,50 @@ function renderCharts() {
   } catch (e) { console.error('图表渲染失败', e) }
 }
 
-onMounted(async () => {
+async function load(quiet = false) {
+  // 首次/重试走整页加载；回前台/断网恢复静默重拉，失败留旧数据不装空。
+  // 四个接口全失败才算加载失败明说；单个失败该块留旧/空态，不整页判死。
+  if (!quiet || !loaded.value) loading.value = true
+  let okCount = 0
   try {
     const r = await api.get('/review/stats')
-    stats.value = r.data || stats.value
-  } catch (e) { /* 忽略 */ }
+    stats.value = r.data || stats.value; okCount++
+  } catch (e) { /* 单块失败不整页判死 */ }
   try {
     const h = await api.get('/user/heatmap')
-    raw.value = h.data?.data || []
-  } catch (e) { /* 忽略 */ }
+    raw.value = h.data?.data || []; okCount++
+  } catch (e) { /* 同上 */ }
   try {
     const c = await api.get('/stats/compare')
-    compare.value = c.data || null
-  } catch (e) { /* 忽略：对比卡片不渲染 */ }
+    compare.value = c.data || null; okCount++
+  } catch (e) { /* 对比卡片不渲染 */ }
   try {
-    // 分类分布：复用现有列表接口，前端按 type 聚合（失败则该图显示空状态）
     const d = await api.get('/docs', { params: { scope: 'mine' } })
-    catRows.value = Array.isArray(d.data) ? d.data : []
-  } catch (e) { /* 忽略：分类图显示空状态 */ }
-  // 数据回来后图表区（v-if="!isEmpty"）才挂载，等 DOM 更新再初始化
+    catRows.value = Array.isArray(d.data) ? d.data : []; okCount++
+  } catch (e) { /* 分类图显示空状态 */ }
+  if (okCount > 0) { loaded.value = true; loadError.value = false }
+  else if (!loaded.value) loadError.value = true
+  loading.value = false
   await nextTick()
   initCharts()
   renderCharts()
+}
+const onVis = () => { if (!document.hidden) load(true) }
+const onNet = () => load(true)
+// 切主题后图表色跟随：data-theme 变了就按新主题变量重绘
+let themeObs = null
+onMounted(() => {
+  load()
+  window.addEventListener('zhiyu:net-recovered', onNet)
+  document.addEventListener('visibilitychange', onVis)
+  themeObs = new MutationObserver(() => renderCharts())
+  themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 })
 
 onUnmounted(() => {
+  window.removeEventListener('zhiyu:net-recovered', onNet)
+  document.removeEventListener('visibilitychange', onVis)
+  themeObs?.disconnect()
   window.removeEventListener('resize', resizeCharts)
   trendChart?.dispose(); reviewChart?.dispose(); catChart?.dispose()
   trendChart = reviewChart = catChart = null
@@ -319,6 +358,8 @@ onUnmounted(() => {
 .st-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .st-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
 .st-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
+.st-state { text-align: center; padding: 44px 0; color: var(--text2); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.st-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; min-height: 40px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 
 .st-block { margin-bottom: var(--sp-4); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
 .st-block:last-child { border-bottom: none; }
