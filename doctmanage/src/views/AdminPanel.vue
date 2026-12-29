@@ -290,7 +290,7 @@
             <button type="button" class="ap-btn sm" :class="{ ghost: coinMode !== 'deduct' }" :disabled="granting" @click="coinMode = 'deduct'">扣除</button>
           </div>
           <div class="form-row">
-            <div class="user-pick">
+            <div class="ap-field coin-user-field"><span>选用户</span><div class="user-pick">
               <input v-model="coinUserQ" class="ap-input" aria-label="搜索用户（用户名/昵称）" placeholder="搜索用户（用户名/昵称）" @input="onCoinQueryInput" @focus="userSelOpen.coin = true" @blur="setTimeout(() => userSelOpen.coin = false, 200)" />
               <div v-if="userSelOpen.coin && coinUserQ.trim() && !coinSel" class="user-sel">
                 <div v-for="u in coinUserResults" :key="u.id" class="user-sel-item" @mousedown.prevent="pickUser('coin', u)">{{ u.nickname || u.username }} · {{ u.username }}</div>
@@ -298,7 +298,7 @@
                 <div v-else-if="coinSearchState === 'empty'" class="user-sel-item muted">没有找到这个用户，换个名字试试</div>
                 <div v-else-if="coinSearchState === 'error'" class="user-sel-item muted">搜索没成功，检查网络后再打一次</div>
               </div>
-            </div>
+            </div></div>
             <label class="ap-field"><span>数量</span><input v-model.number="coinAmount" class="ap-input" type="number" min="1" max="100000" aria-label="数量（≥1）" placeholder="数量（≥1）" /></label>
             <label class="ap-field"><span>备注</span><input v-model="coinNote" class="ap-input" :aria-label="coinMode === 'deduct' ? '备注（必填，会通知用户）' : '备注（可选，会通知用户）'" maxlength="200" :placeholder="coinMode === 'deduct' ? '备注必填：写清为什么扣，会通知用户' : '备注（可选，会通知用户，最多200字）'" /></label>
             <button class="ap-btn" :disabled="granting" @click="grantCoins">{{ granting ? (coinMode === 'deduct' ? '扣除中…' : '发放中…') : (coinMode === 'deduct' ? '扣除' : '发放') }}</button>
@@ -535,15 +535,15 @@
           </div>
           <div class="form-row">
             <label class="beian-label">ICP 链接</label>
-            <input v-model="beian.icp_link" class="ap-input" aria-label="如：https://beian.miit.gov.cn/（留空用默认）" placeholder="如：https://beian.miit.gov.cn/（留空用默认）" />
+            <input v-model="beian.icp_link" class="ap-input" aria-label="ICP 链接，留空用默认" placeholder="留空用默认链接" />
           </div>
           <div class="form-row">
             <label class="beian-label">公安备案号</label>
-            <input v-model="beian.gongan_no" class="ap-input" aria-label="如：粤公网安备 44030000000000号" placeholder="如：粤公网安备 44030000000000号" />
+            <input v-model="beian.gongan_no" class="ap-input" aria-label="如：粤公网安备 44030000000000号" placeholder="如：粤公网安备…号" />
           </div>
           <div class="form-row">
             <label class="beian-label">公安链接</label>
-            <input v-model="beian.gongan_link" class="ap-input" aria-label="一般留空即可：自动用备案号跳官方查询页" placeholder="一般留空即可：自动用备案号跳官方查询页" />
+            <input v-model="beian.gongan_link" class="ap-input" aria-label="公安链接，一般留空自动跳官方查询页" placeholder="一般留空即可" />
           </div>
           <div class="form-row">
             <label class="beian-label">页脚预览</label>
@@ -2460,7 +2460,8 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .form-card { border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg); padding: var(--sp-4); margin-bottom: 18px; }
 .form-card h3 { font-size: 14px; margin: 0 0 var(--sp-3); color: var(--text1); }
 .form-row { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: 10px; }
-.form-row .ap-input { flex: 1; min-width: 140px; }
+.form-row .ap-input { flex: 1; min-width: 0; }
+.coin-user-field .user-pick { min-width: 0; }
 .ap-input.ta { min-height: 140px; resize: vertical; width: 100%; font-size: 14px; line-height: 1.7; }
 .nowrap { white-space: nowrap; }
 .beian-label { width: 90px; flex-shrink: 0; font-size: var(--fs-md); color: var(--text2); display: flex; align-items: center; }

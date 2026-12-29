@@ -170,6 +170,22 @@ class FlashcardsTest(unittest.TestCase):
         r = self.client.get('/api/flashcards/due', headers=self._h(self.tok_b))
         self.assertEqual(r.get_json()['data']['items'], [])
 
+    def test_list_search_q_filters_front_back_deck(self):
+        self._create(self.tok_a, front='光合作用的场所是？', back='叶绿体',
+                     deck='生物')
+        self._create(self.tok_a, front='牛顿第二定律？', back='F=ma',
+                     deck='物理')
+        r = self.client.get('/api/flashcards?q=光合',
+                            headers=self._h(self.tok_a))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        fronts = [c['front'] for c in r.get_json()['data']['items']]
+        self.assertIn('光合作用的场所是？', fronts)
+        self.assertNotIn('牛顿第二定律？', fronts)
+        # % 按字面搜，不当通配符把全部卡都捞出来
+        r = self.client.get('/api/flashcards?q=%25',
+                            headers=self._h(self.tok_a))
+        self.assertEqual(r.get_json()['data']['total'], 0)
+
     # ── AI 抽卡：草稿不入库、确认才入 ─────────────────────
     def test_generate_drafts_not_saved_until_confirmed(self):
         note_id = self._mk_note(self.tok_a)

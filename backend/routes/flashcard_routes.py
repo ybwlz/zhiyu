@@ -378,6 +378,9 @@ def flashcards_list():
     deck = request.args.get('deck')
     if deck is not None and len(deck) > 60:
         return _err('validation_error', '分组名最多 60 字', 400)
+    q = (request.args.get('q') or '').strip()
+    if len(q) > 100:
+        return _err('validation_error', '搜索词最多 100 字', 400)
     where = ['user_id=%s']
     vals = [user['id']]
     if source:
@@ -386,6 +389,12 @@ def flashcards_list():
     if deck is not None:
         where.append('deck=%s')
         vals.append(deck)
+    if q:
+        like = '%' + q.replace('\\', '\\\\').replace('%', '\\%') \
+            .replace('_', '\\_') + '%'
+        where.append("(front LIKE %s ESCAPE '\\\\' OR back LIKE %s "
+                     "ESCAPE '\\\\' OR deck LIKE %s ESCAPE '\\\\')")
+        vals.extend([like, like, like])
     cond = ' AND '.join(where)
     conn = get_conn()
     try:

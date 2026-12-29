@@ -46,13 +46,18 @@
     </template>
 
     <template v-else-if="tab === 'all'">
+      <div class="search-row">
+        <input v-model="cardQuery" class="search-input" aria-label="搜闪卡的问题、答案或分组" placeholder="搜问题、答案或分组" @keyup.enter="searchCards" />
+        <button type="button" class="pill" @click="searchCards">搜索</button>
+        <button v-if="cardQuery" type="button" class="pill" @click="cardQuery = ''; searchCards()">清除</button>
+      </div>
       <div v-if="decks.length" class="chips">
         <button type="button" class="chip" :class="{ on: deckFilter === null }" @click="pickDeck(null)">全部</button>
         <button v-for="d in decks" :key="d.deck" type="button" class="chip" :class="{ on: deckFilter === d.deck }"
           @click="pickDeck(d.deck)">{{ d.deck || '未分组' }} {{ d.total }}<span v-if="d.due"> · 到期 {{ d.due }}</span></button>
       </div>
-      <EmptyState v-if="!cards.length" icon="doc" title="这里还没有闪卡"
-        text="新建一张，或在笔记里让 AI 抽卡确认入库" cta-text="新建闪卡" @cta="switchTab('new')" />
+      <EmptyState v-if="!cards.length" icon="doc" :title="cardQuery.trim() ? '没搜到这样的卡' : '这里还没有闪卡'"
+        :text="cardQuery.trim() ? '换个词，或清除搜索看全部' : '新建一张，或在笔记里让 AI 抽卡确认入库'" cta-text="新建闪卡" @cta="switchTab('new')" />
       <div v-for="c in cards" :key="c.id" class="row">
         <div class="row-main">
           <span>{{ c.front }}</span>
@@ -111,6 +116,7 @@ const busy = ref(false)
 const decks = ref([])
 const cards = ref([])
 const deckFilter = ref(null)
+const cardQuery = ref('')
 const page = ref(1)
 const hasMore = ref(false)
 const loadingMore = ref(false)
@@ -138,6 +144,7 @@ async function loadAll(more = false) {
   try {
     const params = { page: more ? page.value + 1 : 1, limit: 20 }
     if (deckFilter.value !== null) params.deck = deckFilter.value
+    if (cardQuery.value.trim()) params.q = cardQuery.value.trim()
     const [r, d] = await Promise.all([
       api.get('/flashcards', { params }),
       more ? Promise.resolve(null) : api.get('/flashcards/decks'),
@@ -156,6 +163,7 @@ async function loadAll(more = false) {
 }
 function loadMore() { if (loadingMore.value) return; loadingMore.value = true; loadAll(true) }
 function pickDeck(d) { deckFilter.value = d; loadAll() }
+function searchCards() { loadAll() }
 function switchTab(t) {
   tab.value = t
   if (t === 'due') loadDue()
@@ -248,6 +256,8 @@ onMounted(loadDue)
 .pill.more { margin-top: 16px; }
 .pill:disabled { opacity: .55; cursor: default; }
 .row-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.search-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.search-input { flex: 1; min-width: 180px; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 16px; min-height: 40px; font-size: var(--fs-sm); font-family: inherit; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .chip { border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 5px 14px; min-height: 36px; cursor: pointer; font-family: inherit; font-size: var(--fs-sm); }
 .chip.on { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }

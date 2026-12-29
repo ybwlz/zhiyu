@@ -250,7 +250,15 @@ async function loadSuggestCards() {
   } catch (e) { /* 忽略，回退到配置里的静态建议 */ }
 }
 // 整页模式（移动端 /ai）：挂载即拉推荐卡片 + 当前笔记标题（快捷问题用）
-onMounted(() => { if (props.fullPage) { loadSuggestCards(); loadCurrentNoteTitle(); syncFromServer() } })
+onMounted(() => {
+  if (props.fullPage) { loadSuggestCards(); loadCurrentNoteTitle(); syncFromServer() }
+  // 就题问 AI 等入口带 ?ask= 进来：预填进输入框，用户看过再发，不自动发送
+  const ask = route.query.ask
+  if (typeof ask === 'string' && ask.trim()) input.value = ask.slice(0, 4000)
+})
+watch(() => route.query.ask, (ask) => {
+  if (typeof ask === 'string' && ask.trim() && !input.value) input.value = ask.slice(0, 4000)
+})
 
 // 缩略图取不到（本地库没同步该图片等）→ 直接移除，别在卡片里留一块空白
 const onThumbError = (e) => {

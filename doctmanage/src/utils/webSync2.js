@@ -1,15 +1,26 @@
 // 网站版第二片纯逻辑：合集/宠物/题库入口页共用（可单测，不碰 DOM）。
 export function qtypeLabel(t) {
-  return { single: '单选', multiple: '多选', blank: '填空', essay: '简答' }[t] || '题目'
+  return {
+    single: '单选', multiple: '多选', blank: '填空', judge: '判断',
+    essay: '简答', discussion: '论述', calculation: '计算', proof: '证明',
+    material: '材料分析', translation: '翻译', outline: '作文提纲',
+  }[t] || '题目'
 }
+export const SUBJECTIVE_QTYPES = ['essay', 'discussion', 'calculation', 'proof', 'material', 'translation', 'outline']
 export function formatAnswer(qtype, answer) {
+  if (qtype === 'judge' && typeof answer === 'boolean') return answer ? '对' : '错'
   if (answer == null || answer === '') return '—'
   if (Array.isArray(answer)) return answer.join(qtype === 'blank' ? ' / ' : '、') || '—'
   return String(answer)
 }
-// 作答提交形状与后端 _grade 对齐：single 字符串、multiple 数组、blank 字符串、essay 自评。
-export function buildGiven(qtype, { picked, text, selfRated } = {}) {
-  if (qtype === 'essay') return { self_rated: !!selfRated }
+// 作答提交形状与后端 _grade 对齐：single 字符串、multiple 数组、blank 字符串、
+// judge 布尔、主观题自评或写答案让 AI 判（ai_grade）。
+export function buildGiven(qtype, { picked, text, selfRated, aiGrade } = {}) {
+  if (SUBJECTIVE_QTYPES.includes(qtype)) {
+    if (aiGrade) return { given_answer: String(text || '').trim(), ai_grade: true }
+    return { self_rated: !!selfRated }
+  }
+  if (qtype === 'judge') return { given_answer: picked === true }
   if (qtype === 'multiple') return { given_answer: [...(picked || [])].sort() }
   if (qtype === 'blank') return { given_answer: String(text || '').trim() }
   return { given_answer: picked || '' }

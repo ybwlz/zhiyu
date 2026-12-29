@@ -23,14 +23,14 @@ test('练习：解析与题目明显区分，原文依据浮窗可放大、关�
   assert.ok(q.includes('原文依据'), '有原文依据入口')
   assert.ok(q.includes('source_quote'), '依据读后端原文句子')
   assert.ok(/quoteZoom|放大/.test(q), '依据浮窗可放大')
-  assert.ok(q.includes('!result && cur.qtype'), '判分后提交按钮消失（浮层不打断条件链）')
+  assert.ok(q.includes('!result && !isSubjective(cur.qtype)'), '判分后提交按钮消失（浮层不打断条件链）')
 })
 
 test('AI 出题草稿：入库前看得到选项与解析，入库不丢原文依据', () => {
   const q = read('src/views/Questions.vue')
-  const draftBlock = q.slice(q.indexOf('草稿 {{'), q.indexOf('确认入库（'))
-  assert.ok(draftBlock.includes('d.options'), '草稿显示选项，不盲选入库')
-  assert.ok(draftBlock.includes('d.explanation'), '草稿显示解析')
+  const draftBlock = q.slice(q.indexOf('草稿第'), q.indexOf('确认入库（'))
+  assert.ok(draftBlock.includes('drafts[draftIdx].options'), '草稿显示选项，不盲选入库')
+  assert.ok(draftBlock.includes('drafts[draftIdx].explanation'), '草稿显示解析')
   assert.ok(q.includes('source_quote: d.source_quote'), '入库带上原文依据')
   assert.ok(q.includes('source_anchor: d.source_anchor'), '入库带上原文锚点')
 })
