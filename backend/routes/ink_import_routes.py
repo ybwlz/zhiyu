@@ -137,43 +137,40 @@ def _store_ocr(doc_id, texts):
             for i, text in enumerate(texts, 1):
                 if not text.strip():
                     continue
+                lines = [{'text': ln, 'box': [0, 0, 0, 0], 'words': []}
+                         for ln in text.splitlines() if ln.strip()]
                 cur.execute(
                     "INSERT INTO paper_ocr (doc_id, page, text, words, "
-                    "engine) VALUES (%s,%s,%s,'[]','ink-import') "
+                    "engine) VALUES (%s,%s,%s,%s,'ink-import') "
                     "ON DUPLICATE KEY UPDATE text=VALUES(text), "
-                    "engine=VALUES(engine)", (doc_id, i, text))
+                    "words=VALUES(words), engine=VALUES(engine)",
+                    (doc_id, i, text,
+                     json.dumps(lines, ensure_ascii=False)))
         conn.commit()
     finally:
         conn.close()
     return joined
 
 
-@bp.route('/api/ink-import', methods=['POST'])
-@require_login
-def ink_import_create(user=None):
-    """导入 PDF/图片为手写笔记。表单 file/title(可选)/folder_id(可选)。"""
-    file = request.files.get('file')
-    if not file or not (file.filename or '').strip():
-        return _err('no_file', '请先选择要导入的文件', 400)
-    name = file.filename.strip()
+def create_ink_import_doc(user, raw, name, title='', folder_id=None,
+                          visibility='private', on_stage=None):
+    """导入 PDF/图片字节为手写笔记（普通导入分流与转手写入口共用
+    同一条管线）。返回 (data, error_response)；error_response 是
+    (jsonify 体, status) 二元组，成功时为 None。"""
+    name = (name or '').strip()
+    if not name:
+        return None, _err('no_file', '请先选择要导入的文件', 400)
     ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
     if ext != 'pdf' and ext not in IMAGE_EXTS:
-        return _err('unsupported',
+        return None, _err('unsupported',
                     '只能导入 PDF 或图片（jpg/png/webp 等）', 400)
-    raw = file.read()
     if not raw:
-        return _err('empty_file', '文件是空的', 400)
+        return None, _err('empty_file', '文件是空的', 400)
     if len(raw) > MAX_IMPORT_BYTES:
-        return _err('too_large', '文件不能超过 20MB', 400)
+        return None, _err('too_large', '文件不能超过 20MB', 400)
     if ext == 'pdf' and not raw.startswith(b'%PDF'):
-        return _err('bad_pdf', '文件损坏或不是真正的 PDF 文件', 400)
-    folder_id = None
-    if request.form.get('folder_id'):
-        try:
-            folder_id = int(request.form['folder_id'])
-        except (TypeError, ValueError):
-            return _err('bad_folder', 'folder_id 非法', 400)
-    title_val = (request.form.get('title') or '').strip()[:100] \
+        return None, _err('bad_pdf', '文件损坏或不是真正的 PDF 文件', 400)
+    title_val = (title or '').strip()[:100] \
         or name.rsplit('.', 1)[0][:100] or '导入的手写笔记'
 
     # 图片先拼成一页 PDF（与拍照扫描同链），之后纸面/瓦片/续写全复用
@@ -181,10 +178,10 @@ def ink_import_create(user=None):
         from routes.paper_routes import _scan_image_to_jpeg, _build_scan_pdf
         jpg, err = _scan_image_to_jpeg(raw)
         if err:
-            return _err('bad_image', '这张图片读不出来，换一张试试', 400)
+            return None, _err('bad_image', '这张图片读不出来，换一张试试', 400)
         pdf_bytes = _build_scan_pdf([jpg])
         if not pdf_bytes:
-            return _err('build_failed', '图片转手写页失败，请重试', 500)
+            return None, _err('build_failed', '图片转手写页失败，请重试', 500)
     else:
         pdf_bytes = raw
 
@@ -197,7 +194,7 @@ def ink_import_create(user=None):
                 over = check_quota(cur, user['id'], len(pdf_bytes))
                 if over:
                     resp, status = quota_exceeded_response(*over)
-                    return resp, status
+                    return None, (resp, status)
     finally:
         conn_q.commit()
         conn_q.close()
@@ -224,6 +221,8 @@ def ink_import_create(user=None):
                 pass
 
     # 解析页尺寸 + 矢量笔画（坏 PDF 在这里明说，不建空笔记）
+    if on_stage:
+        on_stage('strokes', 35)
     try:
         fitz = ink_import._pymupdf()
         doc = fitz.open(pdf_path)
@@ -234,12 +233,12 @@ def ink_import_create(user=None):
             doc.close()
         if not page_sizes:
             _cleanup()
-            return _err('bad_pdf', '这份 PDF 没有页面', 400)
+            return None, _err('bad_pdf', '这份 PDF 没有页面', 400)
         vector_pages, stats = ink_import.extract_vector_strokes(pdf_path)
     except Exception as e:
         print('[ink-import] 解析失败：', e, flush=True)
         _cleanup()
-        return _err('bad_pdf', '这份文件读不出来，换一份试试', 400)
+        return None, _err('bad_pdf', '这份文件读不出来，换一份试试', 400)
 
     pages = len(page_sizes)
     if stats['strokes'] and stats['images']:
@@ -257,7 +256,7 @@ def ink_import_create(user=None):
                             "user_id=%s", (folder_id, user['id']))
                 if not cur.fetchone():
                     _cleanup()
-                    return _err('bad_folder', '目标文件夹不存在', 400)
+                    return None, _err('bad_folder', '目标文件夹不存在', 400)
             if use_resources_write():
                 slug_val = ensure_unique_slug(conn, make_slug(title_val),
                                               table='resources')
@@ -270,7 +269,7 @@ def ink_import_create(user=None):
                     cur, user_id=user['id'], type='手写', title=title_val,
                     slug=slug_val, public_id=pid_val,
                     content=CONTENT_MARKER, extracted_md='',
-                    visibility='private', audit_status='', format='md',
+                    visibility=visibility, audit_status='', format='md',
                     attachment=attachment_rel, folder_id=folder_id,
                     created_at=_now, updated_at=_now)
             else:
@@ -279,9 +278,9 @@ def ink_import_create(user=None):
                     "content, extracted_md, user_id, visibility, "
                     "audit_status, format, attachment, folder_id, "
                     "created_at, updated_at) VALUES ('手写', %s, %s, %s, "
-                    "%s, '', %s, 'private', '', 'md', %s, %s, %s, %s)",
+                    "%s, '', %s, %s, '', 'md', %s, %s, %s, %s)",
                     (title_val, slug_val, pid_val, CONTENT_MARKER,
-                     user['id'], attachment_rel, folder_id,
+                     user['id'], visibility, attachment_rel, folder_id,
                      datetime.now(), datetime.now()))
                 doc_id = cur.lastrowid
             # 矢量底笔画层（锁定；解锁时并入续写层）
@@ -307,11 +306,13 @@ def ink_import_create(user=None):
     except Exception as e:
         print('[ink-import] 建笔记失败：', e, flush=True)
         _cleanup()
-        return _err('server_error', '导入失败，请重试', 500)
+        return None, _err('server_error', '导入失败，请重试', 500)
     finally:
         conn.close()
 
     # OCR 在建好笔记后跑：失败只影响可搜性，不回滚导入
+    if on_stage:
+        on_stage('ocr', 75)
     texts, ocr_status = _ocr_pdf(pdf_path, pages)
     ocr_chars = 0
     if texts:
@@ -321,20 +322,70 @@ def ink_import_create(user=None):
             print('[ink-import] OCR 落库失败：', e, flush=True)
             ocr_status = 'failed'
 
-    return _ok({
+    # 默认转矢量笔画（2026-12-30）：有中心线笔画就直接并入
+    # 可编辑层，打开即知屿笔迹渲染、放大不糊；底图只作对照。
+    # 解锁失败不回滚导入（仍是锁定底图形态，可手动再转）。
+    unlocked = False
+    if stats['strokes']:
+        try:
+            _data, _error = unlock_base_doc(user, doc_id)
+            unlocked = _error is None
+        except Exception as e:
+            print('[ink-import] 默认转矢量失败：', e, flush=True)
+    return {
         'id': doc_id, 'title': title_val, 'pages': pages,
+        'unlocked': unlocked,
         'page_sizes': page_sizes, 'mode': mode,
         'vector_strokes': stats['strokes'],
         'vector_truncated': stats['truncated'],
         'ocr_status': ocr_status, 'ocr_chars': ocr_chars,
-    }, 201)
+        'kind': 'handwriting',
+    }, None
 
 
-@bp.route('/api/ink-import/<int:doc_id>/unlock-base', methods=['POST'])
+
+
+@bp.route('/api/ink-import', methods=['POST'])
 @require_login
-def ink_import_unlock(doc_id, user=None):
-    """原笔画转可编辑：矢量底笔画并入续写层，底图换残底。
-    只有作者能解锁；没有矢量层（图片导入）明说 400。"""
+def ink_import_create(user=None):
+    """导入 PDF/图片为手写笔记。表单 file/title(可选)/folder_id(可选)。"""
+    file = request.files.get('file')
+    if not file or not (file.filename or '').strip():
+        return _err('no_file', '请先选择要导入的文件', 400)
+    folder_id = None
+    if request.form.get('folder_id'):
+        try:
+            folder_id = int(request.form['folder_id'])
+        except (TypeError, ValueError):
+            return _err('bad_folder', 'folder_id 非法', 400)
+    import import_tasks
+    task_id = import_tasks.create_task(
+        user['id'], file.filename,
+        title=request.form.get('title') or '', mode='handwriting')
+    import_tasks.update_task(task_id, status='running', stage='parsing',
+                             progress=10)
+    data, error = create_ink_import_doc(
+        user, file.read(), file.filename,
+        title=request.form.get('title') or '', folder_id=folder_id,
+        on_stage=lambda stage, progress: import_tasks.update_task(
+            task_id, stage=stage, progress=progress))
+    if error:
+        body, _status = error
+        payload = body.get_json() if hasattr(body, 'get_json') else {}
+        msg = ((payload.get('error') or {}).get('message')
+               if isinstance(payload, dict) else None) or '导入失败，请重试'
+        import_tasks.fail_task(task_id, user['id'], msg,
+                               title=request.form.get('title') or file.filename)
+        return error
+    import_tasks.finish_task(task_id, user['id'],
+                             dict(data, kind='handwriting'))
+    return _ok(dict(data, task_id=task_id), 201)
+
+
+def unlock_base_doc(user, doc_id):
+    """原笔画转可编辑核心：矢量底笔画并入续写层，底图换残底。
+    返回 (data, error_response)。导入默认就走这条（2026-12-30：
+    打开即知屿矢量笔画，不再默认锁定底图套壳糊图）。"""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -350,34 +401,33 @@ def ink_import_unlock(doc_id, user=None):
                 if doc:
                     break
             if not doc:
-                return _err('not_found', '笔记不存在', 404)
+                return None, _err('not_found', '笔记不存在', 404)
             if doc['user_id'] != user['id']:
-                return _err('forbidden', '只能改自己的笔记', 403)
+                return None, _err('forbidden', '只能改自己的笔记', 403)
             if CONTENT_MARKER not in (doc.get('content') or ''):
-                return _err('not_ink_import', '这不是导入的手写笔记', 400)
+                return None, _err('not_ink_import', '这不是导入的手写笔记', 400)
             if 'unlocked' in (doc.get('content') or ''):
-                return _ok({'unlocked': True, 'strokes': 0,
-                            'already': True})
+                return {'unlocked': True, 'strokes': 0, 'already': True}, None
             cur.execute(
                 "SELECT id, block_id, page_id, strokes, canvas_w, "
                 "canvas_h FROM ink_strokes WHERE resource_id=%s AND "
                 "block_id LIKE 'ink-import-base:%%'", (doc_id,))
             base_rows = cur.fetchall()
             if not base_rows:
-                return _err('no_vector',
+                return None, _err('no_vector',
                             '这份导入没有可提取的原笔画（图片导入只有底图）',
                             400)
             att = (doc.get('attachment') or '').strip()
             pdf_path = os.path.join(UPLOAD_FOLDER, att)
             if not att.startswith('imports/') or \
                     not os.path.isfile(pdf_path):
-                return _err('no_source', '原文件找不到了', 404)
+                return None, _err('no_source', '原文件找不到了', 404)
             # 残底先生成落盘，失败不解锁（不出现擦了露底的假解锁）
             try:
                 residual = ink_import.build_residual_pdf(pdf_path)
             except Exception as e:
                 print('[ink-import] 残底生成失败：', e, flush=True)
-                return _err('residual_failed', '转换失败，请重试', 500)
+                return None, _err('residual_failed', '转换失败，请重试', 500)
             base_name = os.path.splitext(os.path.basename(att))[0]
             residual_path = os.path.join(
                 UPLOAD_FOLDER, 'imports', base_name + '-residual.pdf')
@@ -427,4 +477,14 @@ def ink_import_unlock(doc_id, user=None):
         conn.commit()
     finally:
         conn.close()
-    return _ok({'unlocked': True, 'strokes': total})
+    return {'unlocked': True, 'strokes': total}, None
+
+
+@bp.route('/api/ink-import/<int:doc_id>/unlock-base', methods=['POST'])
+@require_login
+def ink_import_unlock(doc_id, user=None):
+    """原笔画转可编辑（旧笔记打开时前端自动调一次转矢量）。"""
+    data, error = unlock_base_doc(user, doc_id)
+    if error:
+        return error
+    return _ok(data)

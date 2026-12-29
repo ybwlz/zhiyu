@@ -1,0 +1,18 @@
+CREATE TABLE IF NOT EXISTS import_tasks (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT NOT NULL,
+    filename VARCHAR(255) NOT NULL DEFAULT '',
+    title VARCHAR(255) NOT NULL DEFAULT '',
+    mode VARCHAR(16) NOT NULL DEFAULT 'auto',
+    kind VARCHAR(16) NOT NULL DEFAULT '',
+    status VARCHAR(16) NOT NULL DEFAULT 'pending',
+    stage VARCHAR(32) NOT NULL DEFAULT 'queued',
+    progress INT NOT NULL DEFAULT 0,
+    doc_id BIGINT NULL,
+    error TEXT NULL,
+    result JSON NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    finished_at DATETIME NULL,
+    INDEX idx_import_tasks_user (user_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

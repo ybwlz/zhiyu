@@ -172,14 +172,16 @@ _CJK = r'[\u2e80-\u9fff\uf900-\ufaff]'
 
 
 def _clean_ocr_text(text):
-    """去中文间空格与空行；英文词间空格保留。"""
+    """去中文间空格与空行；英文词间空格保留。公式定界一并规范
+    （\\( \\)/裸 \\sin 不许漏进正文，见 formula_text）。"""
     lines = []
     for line in (text or '').splitlines():
         line = re.sub(r'(?<=' + _CJK + r')\s+(?=' + _CJK + r')', '', line)
         line = re.sub(r'\s+', ' ', line).strip()
         if line:
             lines.append(line)
-    return '\n'.join(lines)
+    from formula_text import normalize_formula_delimiters
+    return normalize_formula_delimiters('\n'.join(lines))
 
 
 def _vision_ocr(png):

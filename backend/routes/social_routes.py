@@ -16,7 +16,7 @@ bp = Blueprint('social', __name__)
 KNOWN_NOTI_TYPES = {'like', 'favorite', 'comment', 'reply', 'mention', 'message',
                     'friend_request', 'friend_accepted', 'follow', 'series_update',
                     'doc_update', 'doc_cited', 'digest', 'admin_notice',
-                    'admin_coins', 'redeem'}
+                    'admin_coins', 'redeem', 'import_done', 'import_failed'}
 
 
 def _clean_types(raw):

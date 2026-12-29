@@ -50,11 +50,13 @@ EXT_LABEL = {'docx': 'Word', 'pptx': 'PPT', 'xlsx': 'Excel', 'pdf': 'PDF',
 
 
 def _clean_md(text):
-    """基本清洗：统一换行、去行尾空白、3+ 空行压成 2 行、去首尾空白。"""
+    """基本清洗：统一换行、去行尾空白、3+ 空行压成 2 行、去首尾空白；
+    公式定界规范（OCR/抽取的 \\( \\) 与裸 \\sin 不漏进正文）。"""
+    from formula_text import normalize_formula_delimiters
     text = (text or '').replace('\r\n', '\n').replace('\r', '\n')
     text = '\n'.join(ln.rstrip() for ln in text.split('\n'))
     text = re.sub(r'\n{3,}', '\n\n', text).strip()
-    return text
+    return normalize_formula_delimiters(text)
 
 
 def _open_pdf(path):
@@ -687,12 +689,15 @@ def extract_file_bytes(raw, filename):
 
 def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
                         folder_id=None, visibility='private',
-                        image_urls=None, image_base_dir=''):
+                        image_urls=None, image_base_dir='', mode='auto', on_stage=None):
     """把一个文件字节导入成笔记，返回 (result, error_dict, status)。
 
     /api/import（私密草稿）与系列整套上传（直接公开并编入目录）共用
     同一条解析/配额/落盘链，避免两套导入口径。visibility 只接受
     private/public，调用方负责在自己的业务层决定。
+    mode: auto（默认，手写 PDF 自动分流转手写）/ handwriting /
+    text（用户在导入前选择页明确选的）。所有导入入口（书房/任务
+    中心/整包/合集整套/聊天存笔记）都走这里，分流一处生效。
     """
     try:
         raw = raw or b''
@@ -713,6 +718,54 @@ def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
             return None, {'error': '文件损坏或不是真正的 %s 文件' % EXT_LABEL.get(ext, ext)}, 400
         if ext == 'pdf' and not head.startswith(b'%PDF'):
             return None, {'error': '文件损坏或不是真正的 PDF 文件'}, 400
+        # 手写 PDF 分流（2026-12-30）：享做/云记导出是矢量笔画、
+        # 无文字层，走抽正文路线会被 OCR 成文字笔记、笔迹排版全没。
+        # auto 只认确凿手写特征（classify_pdf），扫描图不自动改道；
+        # 用户明确选 handwriting 时任何 PDF 都转手写。
+        if ext == 'pdf' and mode in ('auto', 'handwriting'):
+            if on_stage:
+                on_stage('classifying', 15)
+            classify = None
+            if mode == 'auto':
+                fd_c, path_c = tempfile.mkstemp(suffix='.pdf')
+                try:
+                    with os.fdopen(fd_c, 'wb') as fh:
+                        fh.write(raw)
+                    import ink_import as _ink_import
+                    classify = _ink_import.classify_pdf(path_c)
+                except Exception as e:
+                    print('[import] 手写识别失败，按文字导入：', e, flush=True)
+                    classify = None
+                finally:
+                    try:
+                        os.remove(path_c)
+                    except OSError:
+                        pass
+            if mode == 'handwriting' or \
+                    (classify and classify['kind'] == 'handwriting'):
+                from routes.ink_import_routes import create_ink_import_doc
+                data, error = create_ink_import_doc(
+                    user, raw, orig_name, title=title,
+                    folder_id=folder_id, visibility=visibility,
+                    on_stage=on_stage)
+                if error:
+                    body, status = error
+                    payload = body.get_json() if hasattr(body, 'get_json') else {}
+                    msg = ((payload.get('error') or {}).get('message')
+                           if isinstance(payload, dict) else None) \
+                        or '导入失败，请重试'
+                    return None, {'error': msg}, status
+                return ({'id': data['id'], 'slug': '', 'public_id': '',
+                         'title': data['title'],
+                         'chars': data.get('ocr_chars', 0),
+                         'truncated': False, 'source_file': orig_name,
+                         'stage': 'done', 'kind': 'handwriting',
+                         'pages': data.get('pages'),
+                         'vector_strokes': data.get('vector_strokes'),
+                         'ocr_status': data.get('ocr_status'),
+                         'extract': {'method': 'handwriting',
+                                     'classify': classify}},
+                        None, 200)
         # 配额接线：已存过的内容直接复用原文件解析，不写新文件、
         # 不计费；新内容先查配额再落盘。
         digest = sha256_bytes(raw)
@@ -745,6 +798,8 @@ def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
             attachment_rel = 'imports/' + att_name
             wrote_new = True
         # 解析（扫描件在此自动 OCR；meta 带真实阶段/方法回给任务中心）
+        if on_stage:
+            on_stage('extracting', 40)
         meta = {}
         md, err = _extract(att_path, ext, image_urls=image_urls,
                            image_base_dir=image_base_dir, meta=meta)
@@ -816,7 +871,7 @@ def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
         return ({'id': new_id, 'slug': slug_val, 'public_id': pid_val,
                  'title': title_val, 'chars': len(md),
                  'truncated': truncated, 'source_file': orig_name,
-                 'stage': 'done', 'extract': meta},
+                 'stage': 'done', 'kind': 'text', 'extract': meta},
                 None, 200)
     except Exception as e:
         print('[ERROR]', e)
@@ -841,14 +896,145 @@ def import_file(user=None):
         raw = file.stream.read()
     except Exception:
         raw = b''
+    mode = (request.form.get('mode') or 'auto').strip()
+    if mode not in ('auto', 'handwriting', 'text'):
+        return jsonify({'error': '导入方式只能选手写笔记或文字笔记'}), 400
+    import import_tasks
+    task_id = import_tasks.create_task(
+        user['id'], file.filename,
+        title=request.form.get('title') or '', mode=mode)
+    import_tasks.update_task(task_id, status='running', stage='parsing',
+                             progress=10)
     result, error, status = import_bytes_to_doc(
         user, raw, file.filename,
         title=request.form.get('title') or '',
         type_val=request.form.get('type') or '笔记',
-        folder_id=folder_id, visibility='private')
+        folder_id=folder_id, visibility='private', mode=mode,
+        on_stage=lambda stage, progress: import_tasks.update_task(
+            task_id, stage=stage, progress=progress))
     if error:
+        import_tasks.fail_task(
+            task_id, user['id'],
+            error.get('error') or '导入失败，请重试',
+            title=request.form.get('title') or file.filename)
         return jsonify(error), status
+    import_tasks.finish_task(task_id, user['id'], result)
+    result = dict(result, task_id=task_id)
     return jsonify(result), status
+
+
+@bp.route('/api/import/async', methods=['POST'])
+@require_login
+def import_file_async(user=None):
+    """异步导入：建任务记录立刻返回 task_id，后台跑导入管线，
+    客户端轮询 GET /api/import/tasks/<id> 看阶段进度；完成/失败
+    发通知，切走回来在任务中心能看到结果。表单同 /api/import。"""
+    import threading
+    import import_tasks
+    file = request.files.get('file')
+    if not file or not (file.filename or '').strip():
+        return jsonify({'error': '请先选择文件'}), 400
+    folder_id = None
+    if request.form.get('folder_id'):
+        try:
+            folder_id = int(request.form.get('folder_id'))
+        except (TypeError, ValueError):
+            return jsonify({'error': 'folder_id 非法'}), 400
+    mode = (request.form.get('mode') or 'auto').strip()
+    if mode not in ('auto', 'handwriting', 'text'):
+        return jsonify({'error': '导入方式只能选手写笔记或文字笔记'}), 400
+    file.stream.seek(0)
+    raw = file.stream.read()
+    filename = file.filename
+    title = request.form.get('title') or ''
+    type_val = request.form.get('type') or '笔记'
+    task_id = import_tasks.create_task(user['id'], filename, title=title,
+                                       mode=mode)
+
+    def _run():
+        import_tasks.update_task(task_id, status='running',
+                                 stage='parsing', progress=10)
+        try:
+            result, error, _status = import_bytes_to_doc(
+                user, raw, filename, title=title, type_val=type_val,
+                folder_id=folder_id, visibility='private', mode=mode,
+                on_stage=lambda stage, progress: import_tasks.update_task(
+                    task_id, stage=stage, progress=progress))
+        except Exception as e:
+            print('[import-async] 任务 %s 异常：%s' % (task_id, e),
+                  flush=True)
+            import_tasks.fail_task(task_id, user['id'],
+                                   '导入失败，请重试', title=title or filename)
+            return
+        if error:
+            import_tasks.fail_task(
+                task_id, user['id'],
+                error.get('error') or '导入失败，请重试',
+                title=title or filename)
+        else:
+            import_tasks.finish_task(task_id, user['id'], result)
+
+    threading.Thread(target=_run, daemon=True,
+                     name='import-task-%d' % task_id).start()
+    return jsonify({'task_id': task_id, 'status': 'pending',
+                    'stage': 'queued', 'progress': 0}), 202
+
+
+@bp.route('/api/import/tasks', methods=['GET'])
+@require_login
+def import_tasks_list(user=None):
+    """我的导入任务（最近 50 条）：任务中心切走回来/换设备对账。"""
+    import import_tasks
+    return jsonify({'tasks': import_tasks.list_tasks(user['id'])})
+
+
+@bp.route('/api/import/tasks/<int:task_id>', methods=['GET'])
+@require_login
+def import_task_get(task_id, user=None):
+    import import_tasks
+    task = import_tasks.get_task(task_id, user['id'])
+    if not task:
+        return jsonify({'error': '任务不存在'}), 404
+    return jsonify(task)
+
+
+@bp.route('/api/import/classify', methods=['POST'])
+@require_login
+def import_classify(user=None):
+    """导入前预检：判这份 PDF 是手写/扫描/普通文档，给选择页
+    默认项与人话依据。不建笔记、不落盘（临时文件判完即删）。"""
+    file = request.files.get('file')
+    if not file or not (file.filename or '').strip():
+        return jsonify({'error': '请先选择文件'}), 400
+    name = file.filename.strip()
+    ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+    if ext != 'pdf':
+        return jsonify({'kind': 'document', 'pages': 0,
+                        'default_mode': 'text',
+                        'reason': '这份文件导成文字笔记可以编辑和搜索'})
+    file.stream.seek(0)
+    raw = file.stream.read()
+    if not raw:
+        return jsonify({'error': '文件为空'}), 400
+    if len(raw) > MAX_IMPORT_SIZE:
+        return jsonify({'error': '文件不能超过 20MB'}), 400
+    if not raw.startswith(b'%PDF'):
+        return jsonify({'error': '文件损坏或不是真正的 PDF 文件'}), 400
+    fd, path = tempfile.mkstemp(suffix='.pdf')
+    try:
+        with os.fdopen(fd, 'wb') as fh:
+            fh.write(raw)
+        import ink_import
+        info = ink_import.classify_pdf(path)
+    except Exception as e:
+        print('[import] 预检识别失败：', e, flush=True)
+        return jsonify({'error': '这个文件读不出来，可能已损坏，换一个试试'}), 400
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return jsonify(info)
 
 
 # ── zip / 文件夹整包导入（2026-12-27）──────────────────────────────
@@ -1083,6 +1269,7 @@ def import_archive(user=None):
                 doc_ids.append(result['id'])
                 results.append({'name': name, 'status': 'ok',
                                 'doc_id': result['id'], 'title': result['title'],
+                                'kind': result.get('kind', 'text'),
                                 'chars': result.get('chars', 0),
                                 'truncated': result.get('truncated', False),
                                 'extract': result.get('extract')})

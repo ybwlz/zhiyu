@@ -278,6 +278,33 @@ def _remap_boxes_to_page(result, placement):
     return result
 
 
+def _paper_ocr_text(doc_id):
+    """extracted_md（导入 OCR 搜索层）规范公式定界后返回；
+    没有就空串，不编。"""
+    try:
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                for table in ('docs', 'resources'):
+                    try:
+                        cur.execute(
+                            "SELECT extracted_md FROM %s WHERE id=%%s"
+                            % table, (doc_id,))
+                        row = cur.fetchone()
+                    except Exception:
+                        row = None
+                    if row and (row.get('extracted_md') or '').strip():
+                        from formula_text import \
+                            normalize_formula_delimiters
+                        return normalize_formula_delimiters(
+                            row['extracted_md'])
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return ''
+
+
 @bp.route('/api/paper/<int:doc_id>', methods=['GET'])
 def paper_info(doc_id):
     """纸信息：{title, source_ext, pages, page_sizes}。"""
@@ -318,6 +345,9 @@ def paper_info(doc_id):
         'ink_import': ink_import,
         'ink_import_unlocked': ink_import and 'unlocked' in content,
         'ink_import_has_vector': has_vector,
+        # 识别文字（搜索层）：手写版/原版/文字版三看法里文字版
+        # 的数据源；公式定界规范后给，\\sin 不漏源码。
+        'ocr_text': _paper_ocr_text(doc_id),
     })
 
 
@@ -364,7 +394,9 @@ def paper_page_tile(doc_id, page):
         return _err('bad_tile', '瓦片区间 y0/y1 必须是数字', 400)
     if y1 <= y0:
         return _err('bad_tile', '瓦片区间不对', 400)
-    pdf_path = _residual_pdf_path(doc, pdf_path)
+    # ?original=1：对照原图开关要真原版（不走残底）
+    if request.args.get('original') != '1':
+        pdf_path = _residual_pdf_path(doc, pdf_path)
     fitz = _pymupdf()
     try:
         d = _open_pdf(pdf_path)
@@ -639,11 +671,22 @@ def _ocr_row_to_data(row):
         lines = []
     if not isinstance(lines, list):
         lines = []
-    return {'text': row['text'] or '', 'lines': lines}
+    from formula_text import normalize_formula_delimiters
+    text = normalize_formula_delimiters(row['text'] or '')
+    # 转手写导入的 OCR 只存整页文字、没有行框（lines=[]）：
+    # 按行拆给前端，不然识别文字页误报「没认出字」（2026-12-30
+    # 《雅可比换元》已识别 4790 字却显示没认出）。
+    if not lines and text.strip():
+        lines = [{'text': ln, 'box': [0, 0, 0, 0], 'words': []}
+                 for ln in text.splitlines() if ln.strip()]
+    return {'text': text, 'lines': lines}
 
 
 def _save_ocr_row(doc_id, page, text, lines):
-    """写/覆盖一页识别结果（唯一键 doc_id+page）。"""
+    """写/覆盖一页识别结果（唯一键 doc_id+page）。公式定界规范
+    后再存，\\sin 这类源码不漏进可编辑文字。"""
+    from formula_text import normalize_formula_delimiters
+    text = normalize_formula_delimiters(text or '')
     conn = get_conn()
     try:
         with conn.cursor() as cur:

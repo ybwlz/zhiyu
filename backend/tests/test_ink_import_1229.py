@@ -174,9 +174,14 @@ class InkImportTest(unittest.TestCase):
                 rows = cur.fetchall()
         finally:
             conn.close()
+        # 2026-12-30 起默认转矢量：笔画直接进可编辑层，
+        # 不再锁定底图套壳。
         base = [x for x in rows if x['block_id'].startswith('ink-import-base:')]
-        self.assertEqual(len(base), 1)
-        self.assertGreater(base[0]['n'], 100)
+        self.assertEqual(len(base), 0)
+        paper = [x for x in rows if x['block_id'].startswith('paper:')]
+        self.assertEqual(len(paper), 1)
+        self.assertGreater(paper[0]['n'], 100)
+        self.assertIn('unlocked', doc['content'])
         # 纸信息：长页尺寸原样
         r2 = self.client.get('/api/paper/%d' % data['id'], headers=self._h())
         self.assertEqual(r2.status_code, 200, r2.get_data(as_text=True))
@@ -211,7 +216,8 @@ class InkImportTest(unittest.TestCase):
         self.assertEqual(r2.status_code, 200, r2.get_data(as_text=True))
         out = r2.get_json()['data']
         self.assertTrue(out['unlocked'])
-        self.assertEqual(out['strokes'], 2)
+        # 导入已默认转矢量，再调解锁是幂等 already。
+        self.assertTrue(out.get('already'))
         conn = get_conn()
         try:
             with conn.cursor() as cur:

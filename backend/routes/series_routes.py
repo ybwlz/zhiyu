@@ -1251,6 +1251,7 @@ def _run_batch_upload(user, series_id, items, type_val,
         item_count += 1
         result.update(status='created', doc_id=imported['id'],
                       public_id=imported.get('public_id'),
+                      kind=imported.get('kind', 'text'),
                       title=imported.get('title') or result['title'])
         results.append(result)
 

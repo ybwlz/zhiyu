@@ -269,3 +269,80 @@ def build_residual_pdf(pdf_path):
     finally:
         out.close()
         src.close()
+
+
+# ── 手写 PDF 识别（2026-12-30 导入分流）────────────────────────
+# 普通导入入口此前不识别手写 PDF：享做导出被抽正文路线 OCR 成
+# 文字笔记，笔迹排版全没。识别只认确凿特征自动分流，含糊的
+# （扫描图）交给导入前选择页默认文字、不自动改道，免得把印刷
+# 扫描件（《时政十页纸》）误导成手写。
+HANDWRITING_MIN_STROKES_PER_PAGE = 80    # 中心线笔画密度下限
+HANDWRITING_MAX_TEXT_PER_PAGE = 80       # 文字层字符上限（页码/水印量级）
+
+
+def classify_pdf(pdf_path):
+    """判一份 PDF 是手写/扫描/普通文档。返回 dict：
+    kind: handwriting（矢量笔画确凿）/ scan（无文字层、整页图，
+    手写照片与印刷扫描分不开）/ document（有文字层）；
+    pages/text_chars/stroke_paths/fill_paths/images/page_sizes；
+    default_mode: handwriting/text（导入前选择页的默认项）；
+    reason: 给用户看的人话依据。读失败抛异常，调用方明说。"""
+    doc = _pymupdf().open(pdf_path)
+    try:
+        pages = len(doc)
+        text_chars = 0
+        stroke_paths = 0
+        fill_paths = 0
+        images = 0
+        image_cover_pages = 0
+        page_sizes = []
+        for page in doc:
+            pw, ph = page.rect.width, page.rect.height
+            page_sizes.append([round(pw, 2), round(ph, 2)])
+            text_chars += len(''.join((page.get_text() or '').split()))
+            for d in page.get_drawings():
+                if d.get('type') in ('s', 'fs') and d.get('color'):
+                    stroke_paths += 1
+                elif d.get('fill'):
+                    fill_paths += 1
+            imgs = page.get_images(full=True) or []
+            images += len(imgs)
+            # 整页图（扫描件形态）：最大内嵌图覆盖页面六成以上
+            if pw > 0 and ph > 0:
+                for info in imgs:
+                    try:
+                        rects = page.get_image_rects(info[0])
+                    except Exception:
+                        rects = []
+                    if any(r.width * r.height >= pw * ph * 0.6
+                           for r in rects):
+                        image_cover_pages += 1
+                        break
+    finally:
+        doc.close()
+    per_page_strokes = stroke_paths / pages if pages else 0
+    per_page_text = text_chars / pages if pages else 0
+    if pages and per_page_strokes >= HANDWRITING_MIN_STROKES_PER_PAGE \
+            and per_page_text <= HANDWRITING_MAX_TEXT_PER_PAGE:
+        kind = 'handwriting'
+        reason = '这份 PDF 里是手写笔画（没有文字层），导成手写笔记能保留笔迹和排版'
+    elif pages and per_page_text < 10 and image_cover_pages >= pages * 0.5:
+        kind = 'scan'
+        reason = '这份 PDF 没有文字层、是整页图片（扫描件或手写照片）'
+    elif pages and per_page_text < 10 and stroke_paths >= 20:
+        kind = 'handwriting'
+        reason = '这份 PDF 里是手写笔画（没有文字层），导成手写笔记能保留笔迹和排版'
+    else:
+        kind = 'document'
+        reason = '这份 PDF 有文字层，导成文字笔记可以编辑和搜索'
+    return {
+        'kind': kind,
+        'pages': pages,
+        'text_chars': text_chars,
+        'stroke_paths': stroke_paths,
+        'fill_paths': fill_paths,
+        'images': images,
+        'page_sizes': page_sizes,
+        'default_mode': 'handwriting' if kind == 'handwriting' else 'text',
+        'reason': reason,
+    }
