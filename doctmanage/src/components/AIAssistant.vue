@@ -23,7 +23,7 @@
                 @click="switchSession(s.id)" @keydown.enter.prevent.self="switchSession(s.id)" @keydown.space.prevent.self="switchSession(s.id)"
               >
                 <span class="ai-session-main">
-                  <input v-if="renamingId === s.id" v-model="renameText" class="ai-rename-input" aria-label="会话名称" maxlength="40"
+                  <input v-if="renamingId === s.id" v-model="renameText" class="ai-rename-input" aria-label="会话名称" maxlength="40" :ref="el => el && el.focus()" 
                     @click.stop @keyup.enter="renameSession(s)" @keyup.esc="renamingId = null" />
                   <span v-else class="ai-session-title">{{ s.title }}</span>
                   <span class="ai-session-time">{{ fmtTime(s.updatedAt) }}</span>
@@ -33,6 +33,7 @@
                 <button class="ai-session-del" type="button" :aria-label="'删除会话《' + s.title + '》'" @click.stop="deleteSession(s.id)"><AppIcon name="x" /></button>
               </div>
             </div>
+            <button class="ai-sessions-new" type="button" @click="router.push('/zhiyu/ai-settings')">AI 设置 · 选模型</button>
           </aside>
         </Transition>
         <div class="ai-chat">
@@ -260,12 +261,16 @@ async function loadSuggestCards() {
 onMounted(() => {
   if (props.fullPage) { loadSuggestCards(); loadCurrentNoteTitle(); syncFromServer() }
   // 就题问 AI 等入口带 ?ask= 进来：预填进输入框，用户看过再发，不自动发送
-  const ask = route.query.ask
-  if (typeof ask === 'string' && ask.trim()) input.value = ask.slice(0, 4000)
+  applyAsk(route.query.ask)
 })
-watch(() => route.query.ask, (ask) => {
-  if (typeof ask === 'string' && ask.trim() && !input.value) input.value = ask.slice(0, 4000)
-})
+// 预填后输入框长高到看得全（长题目只露一行没法核对）；
+// 新 ask 是用户刚点的入口，输入框里有旧字也以新问题为准，不悄悄吞掉。
+const applyAsk = (ask) => {
+  if (typeof ask !== 'string' || !ask.trim()) return
+  input.value = ask.slice(0, 4000)
+  nextTick(() => { growInput(); inputRef.value?.focus({ preventScroll: true }) })
+}
+watch(() => route.query.ask, (ask) => applyAsk(ask))
 
 // 缩略图取不到（本地库没同步该图片等）→ 直接移除，别在卡片里留一块空白
 const onThumbError = (e) => {
@@ -858,7 +863,8 @@ const renameSession = async (s) => {
   renamingId.value = null
   schedulePersist()
   if (isServerId(s.id)) {
-    try { await api.put('/ai/sessions/' + s.id, { title, messages: serverMessages(s.messages) }) }
+    // 只送标题：没点开过的会话本地 messages 是空的，带上全量替换会冲掉服务端消息
+    try { await api.put('/ai/sessions/' + s.id, { title }) }
     catch (e) { s.title = old; s._renamed = false; schedulePersist(); toast.error('名字没改成功，请再试一次') }
   }
 }
@@ -1217,9 +1223,11 @@ const regenerate = (m) => {
   for (let j = idx - 1; j >= 0; j--) { if (messages.value[j].role === 'user') { userIdx = j; break } }
   if (userIdx < 0) return
   const q = messages.value[userIdx].content
-  // 截断到该条用户提问（含），删掉这条回答及之后内容，再用同一问题重新提问（不重复追加用户消息）
+  const imgs = messages.value[userIdx].images || []
+  // 截断到该条用户提问（含），删掉这条回答及之后内容，再用同一问题重新提问（不重复追加用户消息）；
+  // 带图提问把原图一起重发，不然重新生成是瞎答
   setMessages(messages.value.slice(0, userIdx + 1))
-  askQuestion(q)
+  askQuestion(q, imgs)
 }
 
 // ── 导出对话（批次12-任务13）：当前会话导出成 .md 文件下载 ──

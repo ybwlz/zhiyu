@@ -506,6 +506,7 @@ export default {
         { name: '更多', entries: [
           { key: 'pet', title: '宠物', sub: '喂食、性格、喂养记录', path: '/zhiyu/pet' },
           { key: 'mcp', title: '外部接入', sub: '发链接配对、权限、调用记录', path: '/zhiyu/mcp' },
+          { key: 'ai-settings', title: 'AI 设置', sub: '选模型、联网、自带密钥', path: '/zhiyu/ai-settings' },
           { key: 'ai-memory', title: 'AI 记忆', sub: 'AI 自动记的偏好，查看修改删除', path: '/zhiyu/ai-memory' },
           { key: 'tasks', title: '任务中心', sub: '导入、导出、AI 任务', path: '/zhiyu/tasks' },
           { key: 'drafts', title: '草稿箱', sub: '没写完的和修改稿', path: '/zhiyu/drafts' },

@@ -58,6 +58,7 @@ const router = createRouter({
         { path: '/zhiyu/mcp', component: () => import('@/views/McpManage.vue') },
         { path: '/zhiyu/mcp-pair', component: () => import('@/views/McpManage.vue') },
         { path: '/zhiyu/ai-memory', component: () => import('@/views/AiMemory.vue') },
+        { path: '/zhiyu/ai-settings', component: () => import('@/views/AiSettings.vue') },
         { path: '/zhiyu/tasks', component: () => import('@/views/TaskCenter.vue') },
         { path: '/zhiyu/backup-restore', component: () => import('@/views/BackupRestore.vue') },
         { path: '/zhiyu/achievements', component: () => import('@/views/Achievements.vue') },
@@ -126,7 +127,7 @@ router.beforeEach((to, from, next) => {
         '/zhiyu/settings', '/zhiyu/learn', '/zhiyu/review', // 商城游客可逛，购买等动作在页内唤起登录带回跳
         '/zhiyu/ai', '/zhiyu/user/favorites', '/zhiyu/user/stats',
         '/zhiyu/drafts', '/zhiyu/recycle-bin', '/zhiyu/pet', '/zhiyu/questions',
-        '/zhiyu/mcp', '/zhiyu/mcp-pair', '/zhiyu/ai-memory', '/zhiyu/tasks', '/zhiyu/backup-restore', '/zhiyu/achievements', '/zhiyu/focus',
+        '/zhiyu/mcp', '/zhiyu/mcp-pair', '/zhiyu/ai-memory', '/zhiyu/ai-settings', '/zhiyu/tasks', '/zhiyu/backup-restore', '/zhiyu/achievements', '/zhiyu/focus',
         '/zhiyu/flashcards', '/zhiyu/plans', '/zhiyu/mastery',
     ].some(p => path === p || path.startsWith(p + '/'))
     if (need) {
@@ -163,7 +164,7 @@ const PAGE_TITLES = {
     '/terms': '服务条款 · 知屿', '/privacy': '隐私政策 · 知屿', '/login': '登录 · 知屿',
     '/zhiyu/learn': '学习 · 知屿', '/zhiyu/notes': '笔记广场 · 知屿', '/zhiyu/docs': '书房 · 知屿',
     '/zhiyu/messages': '消息 · 知屿', '/zhiyu/mall': '商城 · 知屿', '/zhiyu/settings': '设置 · 知屿',
-    '/zhiyu/admin-panel': '管理后台 · 知屿', '/zhiyu/ai': 'AI 助手 · 知屿', '/zhiyu/pet': '宠物 · 知屿',
+    '/zhiyu/admin-panel': '管理后台 · 知屿', '/zhiyu/ai': 'AI 助手 · 知屿', '/zhiyu/ai-settings': 'AI 设置 · 知屿', '/zhiyu/ai-memory': 'AI 记忆 · 知屿', '/zhiyu/pet': '宠物 · 知屿',
     '/zhiyu/tasks': '任务中心 · 知屿', '/zhiyu/rankings': '排行榜 · 知屿',
 }
 router.afterEach((to) => {

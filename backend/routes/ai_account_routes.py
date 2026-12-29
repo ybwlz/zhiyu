@@ -405,7 +405,10 @@ def create_session(user=None):
 @require_login
 def update_session(session_id, user=None):
     data = request.get_json(silent=True) or {}
-    messages = _clean_messages(data.get('messages'))
+    # 没带 messages = 只改标题（重命名没点开过的会话时本地是空数组，
+    # 全量替换会把服务端消息冲掉）；带了才全量替换，空数组=清空对话。
+    has_messages = 'messages' in data
+    messages = _clean_messages(data.get('messages')) if has_messages else []
     if messages is None:
         return jsonify({'error': 'messages 非法'}), 400
     title = data.get('title')
@@ -418,8 +421,9 @@ def update_session(session_id, user=None):
                         (session_id, user['id']))
             if not cur.fetchone():
                 return jsonify({'error': 'not_found'}), 404
-            # 全量替换消息
-            cur.execute("DELETE FROM ai_session_messages WHERE session_id=%s", (session_id,))
+            if has_messages:
+                # 全量替换消息
+                cur.execute("DELETE FROM ai_session_messages WHERE session_id=%s", (session_id,))
             for m in messages:
                 cites = _validate_citations(cur, user['id'], m['citations'])
                 cur.execute("INSERT INTO ai_session_messages (session_id, role, content, reasoning, citations, draft) VALUES (%s, %s, %s, %s, %s, %s)",
