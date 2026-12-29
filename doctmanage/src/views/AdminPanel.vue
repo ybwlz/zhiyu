@@ -327,10 +327,10 @@
         <h3 class="ap-sec">全站知屿币流水</h3>
         <div class="toolbar">
           <span class="ap-search"><input v-model="coinQuery" class="ap-input" aria-label="按用户搜知屿币流水" placeholder="按用户搜流水（用户名/昵称）" @keyup.enter="loadCoins(1)" /><button v-if="coinQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('coins')">✕</button></span>
-          <select v-model="coinReason" class="ap-input" aria-label="按类型筛流水" @change="loadCoins(1)">
-            <option value="">全部类型</option>
-            <option v-for="o in coinReasonOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
-          </select>
+          <div class="filter-seg" role="group" aria-label="按类型筛流水">
+            <button :class="{ on: coinReason === '' }" :aria-pressed="coinReason === ''" @click="coinReason = ''; loadCoins(1)">全部类型</button>
+            <button v-for="o in coinReasonOptions" :key="o.value" :class="{ on: coinReason === o.value }" :aria-pressed="coinReason === o.value" @click="coinReason = o.value; loadCoins(1)">{{ o.label }}</button>
+          </div>
           <button class="ap-btn" @click="loadCoins(1)">搜索</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
@@ -552,11 +552,11 @@
               <td data-label="权限点">
                 <template v-if="m.role === 'admin'"><span class="ap-meta">全部权限</span></template>
                 <template v-else>
-                  <button v-if="m.id !== auth.user?.id" class="ap-btn sm" :aria-expanded="permEdit?.id === m.id" :aria-label="'调整' + (m.nickname || m.username) + '的权限'" @click="openPerm(m)">{{ permEdit?.id === m.id ? '收起' : '调整权限' }}</button><span v-else class="ap-meta">自己的权限请站长调整</span>
+                  <button v-if="m.id !== auth.user?.id" class="ap-btn sm ghost" :aria-expanded="permEdit?.id === m.id" :aria-label="'调整' + (m.nickname || m.username) + '的权限'" @click="openPerm(m)">{{ permEdit?.id === m.id ? '收起' : '调整权限' }}</button><span v-else class="ap-meta">自己的权限请站长调整</span>
                 </template>
               </td>
               <td class="ops">
-                <button v-if="m.role === 'moderator' && m.id !== auth.user?.id" class="ap-btn sm danger" :disabled="opsBusy.has('mgr' + m.id)" :aria-label="'取消' + (m.nickname || m.username) + '的管理员'" @click="removeManager(m)">取消</button>
+                <button v-if="m.role === 'moderator' && m.id !== auth.user?.id" class="ap-btn sm danger" :disabled="opsBusy.has('mgr' + m.id)" :aria-label="'取消' + (m.nickname || m.username) + '的管理员'" @click="removeManager(m)">取消管理员</button>
                 <span v-else class="ap-meta">—</span>
               </td>
             </tr>
@@ -973,11 +973,30 @@ const loadSeqs = {}
 function bumpLoadSeq(key) { pendingLoads.value++; return loadSeqs[key] = (loadSeqs[key] || 0) + 1 }
 function isStaleLoad(key, seq) { return loadSeqs[key] !== seq }
 function endLoad() { pendingLoads.value = Math.max(0, pendingLoads.value - 1) }
+// 该模块手里有没有旧数据可看：首次进门就失败时下面空无一物，
+// 横幅再说「下面是上次加载的数据」就是谎话（第四刀 390 截图实证）。
+function hasStaleData(key) {
+  const lists = {
+    dash: () => stats.value.users != null || userList.value.length || docList.value.length,
+    users: () => userList.value.length, docs: () => docList.value.length,
+    audits: () => auditList.value.length, comments: () => commentList.value.length,
+    coins: () => coinLogs.value.length, codes: () => codeList.value.length,
+    notices: () => noticeHistory.value.length, feedback: () => fbList.value.length,
+    crash: () => crList.value.length, admins: () => mgrList.value.length,
+    digests: () => digestList.value.length, ailogs: () => aiLogs.value.length,
+    series: () => seriesList.value.length, custompets: () => cpList.value.length,
+    adminlogs: () => logList.value.length,
+    mall: () => goodsList.value.length || orderList.value.length,
+    beian: () => beianLoaded.value,
+  }
+  try { return !!(lists[key] && lists[key]()) } catch { return false }
+}
 function failLoad(label, e, modOverride) {
   // 仪表盘 clean 子加载（最新注册/最新笔记）失败要挂回 dash：
   // 以前挂 users/docs，仪表盘看不见横幅、还谎报「暂无注册用户」。
   loadErrorMod.value = modOverride || LABEL_MOD[label] || mod.value
-  loadError.value = label + '加载失败：' + errText(e, '没加载出来') + '。下面是上次加载的数据，可能不是最新的。'
+  loadError.value = label + '加载失败：' + errText(e, '没加载出来') + '。'
+    + (hasStaleData(loadErrorMod.value) ? '下面是上次加载的数据，可能不是最新的。' : '暂时没有可显示的数据，点重新加载再试。')
 }
 async function runLoad(label, fn) {
   const seq = ++loadSeq
@@ -989,7 +1008,19 @@ async function runLoad(label, fn) {
 }
 function reloadCurrent() { loadModule(mod.value) }
 // 侧栏 17 项装不下：切模块时把选中项滚进视野（?mod= 直达尾部项也不藏在折叠下）
-watch(mod, () => { nextTick(() => document.querySelector('.ap-nav-item.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })) }, { immediate: true })
+function scrollNavToActive() {
+  // 只滚导航容器：scrollIntoView 会连带把整个页面拽下去，
+  // 深链 ?mod=adminlogs 进门整页先跳一截（第四刀）。
+  const nav = document.querySelector('.ap-nav')
+  const on = nav?.querySelector('.ap-nav-item.on')
+  if (!nav || !on) return
+  const nr = nav.getBoundingClientRect(), or_ = on.getBoundingClientRect()
+  if (or_.left < nr.left) nav.scrollLeft -= nr.left - or_.left + 8
+  else if (or_.right > nr.right) nav.scrollLeft += or_.right - nr.right + 8
+  if (or_.top < nr.top) nav.scrollTop -= nr.top - or_.top + 8
+  else if (or_.bottom > nr.bottom) nav.scrollTop += or_.bottom - nr.bottom + 8
+}
+watch(mod, () => { nextTick(scrollNavToActive) }, { immediate: true })
 // 搜索框清除：清掉关键词并立刻按无筛选重查第一页，不让人手动删字再点搜索
 function clearSearch(which) {
   if (which === 'users') { uQuery.value = ''; loadUsers(1) }
@@ -1171,9 +1202,9 @@ function renderCharts() {
         graphic: has ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 7 天暂无新增数据', fill: axis, fontSize: 13 } }],
         xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: axis }, axisLine: { lineStyle: { color: line } } },
         series: [
-          { name: '新增用户', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.users_7, d)), itemStyle: { color: brand }, areaStyle: { opacity: .08, color: brand } },
-          { name: '新增笔记', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.docs_7, d)), itemStyle: { color: teal }, areaStyle: { opacity: .08, color: teal } },
-          { name: 'AI 使用次数', type: 'line', smooth: true, data: trendDays.value.map(d => dayCount(stats.value.ai_7_daily, d)), itemStyle: { color: rust }, areaStyle: { opacity: .08, color: rust } },
+          { name: '新增用户', type: 'line', symbol: 'circle', symbolSize: 6, data: trendDays.value.map(d => dayCount(stats.value.users_7, d)), itemStyle: { color: brand }, areaStyle: { opacity: .08, color: brand } },
+          { name: '新增笔记', type: 'line', symbol: 'circle', symbolSize: 6, data: trendDays.value.map(d => dayCount(stats.value.docs_7, d)), itemStyle: { color: teal }, areaStyle: { opacity: .08, color: teal } },
+          { name: 'AI 使用次数', type: 'line', symbol: 'circle', symbolSize: 6, data: trendDays.value.map(d => dayCount(stats.value.ai_7_daily, d)), itemStyle: { color: rust }, areaStyle: { opacity: .08, color: rust } },
         ],
       }, true)
     } else {
@@ -2315,15 +2346,6 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 /* 待办为 0 时不橙色报警，有待办才亮 */
 .stat-card.warn.has-warn b { color: color-mix(in srgb, #f59e0b 78%, var(--text1)); }
 /* 仪表盘看板 */
-.dash-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
-.chart-row { display: flex; gap: var(--sp-6); }
-.chart-col { flex: 1; }
-.chart-label { font-size: 12.5px; color: var(--text2); margin-bottom: 10px; }
-.bars { display: flex; align-items: flex-end; gap: 6px; height: 130px; }
-.bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); }
-.bar { width: 60%; max-width: 26px; min-height: 2px; border-radius: var(--r-xs) 4px 0 0; background: linear-gradient(180deg, var(--brand-1), var(--brand-2)); transition: height .3s; }
-.bar.note { background: var(--brand-1); }
-.bar-day { font-size: 10.5px; color: var(--text2); }
 .quick-list { display: flex; flex-direction: column; gap: 6px; }
 .quick-item { display: flex; align-items: center; gap: var(--sp-2); padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text1); font-size: 13.5px; cursor: pointer; text-align: left; }
 .quick-item .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
@@ -2331,18 +2353,9 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 /* 仪表盘底部：最新注册 / 最新笔记 */
 /* minmax(0,...)：列不许被 dash-row 的 nowrap 日期撑出整页横滚（320 窄窗/200% 字号实测 353px） */
 .dash-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
-/* 圆环图 */
 .echart-box { width: 100%; height: 240px; }
 .echart-box.tall { height: 280px; }
 .chart-pair { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
-.rings-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
-.ring-card { border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg); padding: var(--sp-4); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
-.ring-wrap { position: relative; width: 84px; height: 84px; }
-.ring-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.ring-bg { fill: none; stroke: color-mix(in srgb, var(--text2) 14%, transparent); stroke-width: 9; }
-.ring-val { fill: none; stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray .4s; }
-.ring-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text1); }
-.ring-label { font-size: 12.5px; color: var(--text2); }
 .dash-row { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; min-width: 0; max-width: 100%; box-sizing: border-box; padding: var(--sp-2) 2px; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); font-size: var(--fs-md); }
 .dash-row:last-child { border-bottom: none; }
 .dr-name { flex: 1; min-width: 0; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2394,7 +2407,7 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 /* 玄黑 brand-1 是浅金，白字对比度不够，主按钮改深字 */
 html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
 /* 批量操作栏 */
-.batch-bar { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); padding: 10px var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--btn-bg); }
+.batch-bar { position: sticky; top: 8px; z-index: 40; display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); padding: 10px var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card-bg); box-shadow: 0 6px 18px rgba(0, 0, 0, .14); }
 .batch-count { font-size: 12.5px; color: var(--text2); margin-right: 2px; white-space: nowrap; }
 .batch-bar .ap-btn:disabled { opacity: .45; cursor: not-allowed; }
 /* 多选列 */
@@ -2413,7 +2426,7 @@ html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
 /* 操作按钮右对齐：按钮数不同的行（有无下架）删除键位置不跳 */
 .ops { display: flex; gap: 6px; flex-wrap: nowrap; white-space: nowrap; justify-content: flex-end; }
 /* 操作列固定在表格右侧：列多横滚时操作不被滚走，按钮一行排开不撑高行 */
-.ap-table td.ops, .ap-table th.ops-col { position: sticky; right: 0; background: var(--card-bg); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .18); }
+.ap-table td.ops, .ap-table th.ops-col { position: sticky; right: 0; background: var(--card-bg); border-left: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .ap-table th.ops-col { text-align: right; }
 /* 表格操作列按钮：淡雅描边风（不再用大红块/大蓝块） */
 .ops .ap-btn.sm {
