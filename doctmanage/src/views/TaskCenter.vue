@@ -388,4 +388,8 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 @keyframes bar-slide{from{margin-left:0}to{margin-left:60%}}
 .item-row{display:flex;align-items:flex-start;gap:10px;padding:10px 4px;border-top:1px dashed var(--border);color:var(--text1);flex-wrap:wrap}
 .pick-list{max-height:260px;overflow-y:auto;border-top:1px solid var(--border);margin-top:10px}.pick-row{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--border);color:var(--text1);font-size:var(--fs-sm);cursor:pointer}.pick-row input{accent-color:var(--brand-1);width:16px;height:16px;flex-shrink:0}.pick-row span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}</style>
+@media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
+/* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */
+@media (min-width: 1440px) { .box-page { max-width: 1300px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1500px; } }
+</style>

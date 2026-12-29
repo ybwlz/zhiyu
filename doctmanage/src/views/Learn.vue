@@ -242,7 +242,8 @@ onUnmounted(() => { if (offNet) offNet() })
 
 <style scoped>
 .digest {
-  max-width: 880px;
+  /* 宽屏随 --content-wide 放宽一档（2026-12-29），窄屏仍 880 */
+  max-width: var(--content-wide);
   margin: 0 auto;
   /* P1-24：顶部留白 48px → P1-1 token（64px），清 60px 固定顶栏；
      审计原文说“补到 60px”，token 值 64px（≥60px 且与广场/书房同档收敛），

@@ -1218,6 +1218,12 @@ export default {
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 18px var(--sp-3);
 }
+/* 宽屏书房（2026-12-29）：主区本就铺满，书格封顶免得 1920 下每格被 1fr 拉成大宽格、书封面小小一本居中 */
+@media (min-width: 1760px) {
+  .study-page { grid-template-columns: 288px minmax(0, 1fr); }
+  .study-page.collapsed { grid-template-columns: 48px minmax(0, 1fr); }
+  .book-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 168px)); justify-content: start; }
+}
 .book-cell { cursor: pointer; text-align: center; min-width: 0; }
 .book-cover-wrap { position: relative; display: inline-block; }
 .book-cell .book-cover { margin: 0 auto; box-shadow: 0 4px 14px rgba(0, 0, 0, .16); }

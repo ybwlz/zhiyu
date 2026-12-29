@@ -1052,9 +1052,13 @@ export default {
 /* ── 单栏信息流居中：原右栏与推荐/最新流重复、汇总数口径不真，整栏删除 ── */
 .square-layout { display: flex; justify-content: center; }
 .sq-main { flex: 0 1 760px; min-width: 0; width: 100%; }
+/* 桌面宽屏放宽一档（2026-12-29）：760 信息流在 1920（扣侧栏 1680）只占不到半屏 */
+@media (min-width: 1440px) {
+  .sq-main { flex-basis: 960px; }
+}
 @media (min-width: 1760px) {
   .square-page { max-width: 1680px; }
-  .sq-main { flex-basis: 840px; }
+  .sq-main { flex-basis: 1120px; }
 }
 
 /* ── 顶栏：搜索入口（微博式：顶栏常驻，替代悬浮按钮） ── */

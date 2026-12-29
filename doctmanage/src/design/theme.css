@@ -46,6 +46,8 @@
   --content-narrow: 720px;
   --content-wide: 880px;
   --content-full: 1120px;
+  /* 桌面宽屏放宽一档（2026-12-29，yao：电脑端内容只占半屏）：1920 下侧栏 240 后还剩 1680，
+     narrow 720 只占四成。1440/1760 两档跟各页既有断点同节奏；手机/平板档不动。 */
   --title-lg: 28px;
   --title-md: 22px;
   --title-sm: 20px;
@@ -119,6 +121,24 @@
   --selected: rgba(38, 41, 46, .1);     /* 选中态底 */
   --disabled: rgba(26, 26, 28, .5);    /* 禁用态字 */
   --divider: rgba(26, 26, 28, .08);     /* 分隔线（比 --border 更轻） */
+}
+
+/* 桌面宽屏：内容宽三档各放宽一档（设置/话题/好友走 narrow，动态走 wide，广场走 full） */
+@media (min-width: 1440px) {
+  :root {
+    --content-narrow: 880px;
+    --content-wide: 1080px;
+    --content-full: 1400px;
+    --layout-max-width: 1400px;
+  }
+}
+@media (min-width: 1760px) {
+  :root {
+    --content-narrow: 960px;
+    --content-wide: 1240px;
+    --content-full: 1680px;
+    --layout-max-width: 1560px;
+  }
 }
 
 html.dark {

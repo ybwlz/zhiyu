@@ -187,4 +187,8 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .scope-box{flex-basis:100%;border:1px solid var(--border);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .scope-row{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text1);font-size:var(--fs-sm);padding-top:4px;padding-bottom:4px}
 .scope-row input{width:16px;height:16px;accent-color:var(--brand-1)}
-@media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}</style>
+@media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
+/* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */
+@media (min-width: 1440px) { .box-page { max-width: 1300px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1500px; } }
+</style>

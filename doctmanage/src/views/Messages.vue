@@ -2118,6 +2118,10 @@ export default {
 @media (min-width: 901px) {
   .msg-page { max-width: none; height: 100vh; padding: var(--sp-4); grid-template-columns: 320px 1px minmax(0, 1fr); }
 }
+/* 宽屏：会话列表放宽一档，对话气泡封顶免得一行拉满 1500px 难读（2026-12-29） */
+@media (min-width: 1760px) {
+  .msg-page { grid-template-columns: 360px 1px minmax(0, 1fr); }
+}
 /* 列表与对话区之间的分隔线 */
 .msg-divider { width: 1px; background: var(--border); margin: 10px 0; }
 .msg-list {
@@ -2356,7 +2360,7 @@ export default {
   background: color-mix(in srgb, var(--btn-bg) 85%, transparent);
   padding: 3px var(--sp-3); border-radius: 999px; margin: 10px 0 6px;
 }
-.chat-row { display: flex; flex-direction: column; max-width: 74%; margin-top: 2px; align-self: flex-start; }
+.chat-row { display: flex; flex-direction: column; max-width: min(74%, 820px); margin-top: 2px; align-self: flex-start; }
 .chat-row.mine { align-self: flex-end; align-items: flex-end; }
 /* @通知定位高亮：主题色混底，玄黑下也看得清，5 秒后自动消 */
 .chat-row.gmsg-highlight .bubble, .recall-row.gmsg-highlight {

@@ -181,4 +181,8 @@ onUnmounted(()=>window.removeEventListener('beforeunload',onBeforeUnload))
 .strategy>span{flex:1;min-width:0}
 .confirm-box{border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-top:14px;color:var(--text1);font-size:var(--fs-sm);line-height:1.7}
 .confirm-box p{margin:0 0 8px}
-@media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}</style>
+@media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
+/* 桌面宽屏放宽一档（2026-12-29）：880 在 1920 只占半屏 */
+@media (min-width: 1440px) { .box-page { max-width: 1060px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1240px; } }
+</style>
