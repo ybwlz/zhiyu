@@ -39,7 +39,7 @@
     </template>
     <div v-if="batch" class="box-bar">
       <span class="box-bar-count">{{ batchProgress || ('已勾 ' + picked.size + ' 篇') }}</span>
-      <button type="button" :disabled="busy" @click="pickAllSeen">全选看到的</button>
+      <button type="button" :disabled="busy || !shown.length" @click="pickAllSeen">{{ seenAllPicked ? '取消全选看到的' : '全选看到的' }}</button>
       <button type="button" :disabled="!picked.size || busy" @click="batchRestore">批量恢复</button>
       <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchPurge">批量彻底删</button>
     </div>
@@ -140,7 +140,16 @@ function togglePick(d) {
   s.has(d.id) ? s.delete(d.id) : s.add(d.id)
   picked.value = s
 }
-function pickAllSeen() { picked.value = new Set(shown.value.map(x => x.id)) }
+// 全选看到的只增不减（2026-12-30 三走）：搜一批勾一批，换词再勾
+// 不许把前一批勾选冲掉；看到的全勾上时再点只取消看到的这一批
+const seenAllPicked = computed(() =>
+  shown.value.length > 0 && shown.value.every(x => picked.value.has(x.id)))
+function pickAllSeen() {
+  const s = new Set(picked.value)
+  if (seenAllPicked.value) shown.value.forEach(x => s.delete(x.id))
+  else shown.value.forEach(x => s.add(x.id))
+  picked.value = s
+}
 // 批量逐篇走单篇接口；部分失败只留没成的勾着，可只重试没成的
 async function runBatch(kind) {
   const ids = [...picked.value]

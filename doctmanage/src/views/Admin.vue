@@ -102,12 +102,12 @@
             class="move-opt" :class="{ on: moveFolderId === f.id }"
             :style="{ paddingLeft: (14 + (f.depth || 0) * 14) + 'px' }"
             :aria-pressed="moveFolderId === f.id" @click="moveFolderId = f.id; moveError = ''"
-          ><AppIcon name="folder" /> {{ f.name }}<span v-if="f.id === (moveTarget?.folder_id || null)" class="move-cur">当前</span></button>
+          ><AppIcon name="folder" /> {{ f.name }}<span v-if="f.id === moveCurrentId" class="move-cur">当前</span></button>
         </div>
         <p v-if="moveError" class="folder-err" role="alert">{{ moveError }}</p>
         <div class="rail-new-acts move-acts">
           <button class="modal-btn ghost" type="button" :disabled="moving" @click="moveOpen = false; moveError = ''">取消</button>
-          <button class="modal-btn primary" type="button" :disabled="moving || moveFolderId === (moveTarget?.folder_id || null)" @click="confirmMove">{{ moving ? '移动中…' : (moveFolderId === (moveTarget?.folder_id || null) ? '已经在这个文件夹' : '确认移动') }}</button>
+          <button class="modal-btn primary" type="button" :disabled="moving || moveFolderId === moveCurrentId" @click="confirmMove">{{ moving ? '移动中…' : (moveFolderId === moveCurrentId ? '已经在这个文件夹' : '确认移动') }}</button>
         </div>
       </section>
 
@@ -415,6 +415,12 @@ export default {
       opts.push({ key: 'root', id: null, name: '未分类（根目录）', depth: 0 })
       return opts
     },
+    // 移入面板的「当前位」：孤儿笔记 folder_id 指向已删文件夹时归一到
+    // 未分类（null），不许面板说在未分类、确认键却假禁用「已经在这个文件夹」
+    moveCurrentId() {
+      const fid = this.moveTarget?.folder_id || null
+      return fid && this.flatFolders.some(f => f.id === fid) ? fid : null
+    },
     // 继续写：未保存的本地草稿 + 最近编辑的 2 篇
     resumeList() {
       const list = []
@@ -480,6 +486,10 @@ export default {
     },
     // 书房搜索：走后端 /api/search（P2-24），300ms 防抖；清空即回本地列表
     onSearchInput() {
+      // 改词/清空先作废在途请求（2026-12-30 三走）：旧词的请求后回来
+      // 不许把旧结果盖到新词/已清空的列表上（搜索留旧结果）
+      this._searchSeq++
+      this.searchMoreLoading = false
       if (this._searchTimer) { clearTimeout(this._searchTimer); this._searchTimer = null }
       const q = this.searchText.trim()
       if (!q) {
@@ -1003,7 +1013,9 @@ export default {
       this.closeCtxMenu()
       if (!doc) return
       this.moveTarget = doc
-      this.moveFolderId = doc.folder_id || null
+      // 孤儿（folder_id 指向已删文件夹）当前位按未分类算，与书架分组同口径
+      this.moveFolderId = (doc.folder_id && this.flatFolders.some(f => f.id === doc.folder_id))
+        ? doc.folder_id : null
       this.moveError = ''
       this.moveOpen = true
       this.$nextTick(() => document.querySelector('.move-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))

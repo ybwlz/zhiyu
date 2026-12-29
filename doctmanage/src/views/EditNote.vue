@@ -42,6 +42,7 @@ const onCoverPick = async (e) => {
   const file = e.target.files && e.target.files[0]
   e.target.value = ''
   if (!file) return
+  if (file.type && !file.type.startsWith('image/')) { toast.warning('这不是图片文件，换一张图片试试'); return }
   const fd = new FormData()
   fd.append('file', file)
   try {
@@ -51,7 +52,7 @@ const onCoverPick = async (e) => {
       toast.success('封面已上传，保存后生效')
     }
   } catch (err) {
-    toast.error((err.response && err.response.data && err.response.data.error) || '上传失败')
+    toast.error(humanError(err, '封面没传上去，图还在你手里，检查网络后重新选'))
   }
 }
 
@@ -1106,6 +1107,29 @@ const restoreCaret = () => {
     sel.removeAllRanges(); sel.addRange(savedCaret)
   }
 }
+// 表格/代码块操作完把光标放回正文（2026-12-30 三走）：td 不是
+// focusable，旧版 add-row 调 td.focus() 焦点直接掉到 body，
+// 打字没反应还要重新点。统一走选区落点。
+const focusCell = (cell) => {
+  if (!cell || !rightEl.value) return
+  rightEl.value.focus()
+  const r = document.createRange()
+  r.selectNodeContents(cell)
+  r.collapse(false)
+  const sel = window.getSelection()
+  sel.removeAllRanges(); sel.addRange(r)
+  tableCell = cell
+}
+const focusAfterBlock = (block) => {
+  if (!rightEl.value) return
+  rightEl.value.focus()
+  const r = document.createRange()
+  if (block && document.contains(block)) r.setStartAfter(block)
+  else { r.selectNodeContents(rightEl.value); r.collapse(false) }
+  r.collapse(true)
+  const sel = window.getSelection()
+  sel.removeAllRanges(); sel.addRange(r)
+}
 const openEqInsert = () => { saveCaret(); eqEditingEl = null; eqForm.value = ''; eqInsertDisplay.value = false; eqOpen.value = true }
 const openEqInsertBlock = () => { saveCaret(); eqEditingEl = null; eqForm.value = '\\text{块公式}'; eqInsertDisplay.value = true; eqOpen.value = true }
 // 公式页实时预览：边写边看渲染结果，不用保存了才知道对不对
@@ -1126,9 +1150,11 @@ const EQ_SNIPPETS = [
   { label: '希腊字母', code: '\\alpha \\beta \\theta' },
 ]
 const deleteEq = () => {
+  const next = eqEditingEl ? eqEditingEl.nextSibling : null
   if (eqEditingEl) { eqEditingEl.remove(); if (rightEl.value) content.value = td.turndown(rightEl.value.innerHTML) }
   eqOpen.value = false
   eqEditingEl = null
+  nextTick(() => focusAfterBlock(next && next.nodeType === 1 ? next.previousSibling : null))
 }
 // ── 插入表格（整页选行列/对齐/首列加粗，插入后单元格直接点进去打字） ──
 const tablePageOpen = ref(false)
@@ -1210,19 +1236,24 @@ const saveCode = () => {
   const fence = ticks + (lang === 'text' ? '' : lang) + '\n' + codeText.value.replace(/\n$/, '') + '\n' + ticks
   const html = renderMd(fence)
   codePageOpen.value = false
+  let landed = null
   if (codeEditingEl) {
     const tmp = document.createElement('div'); tmp.innerHTML = html
     const fresh = tmp.firstElementChild
-    if (fresh) codeEditingEl.replaceWith(fresh)
+    if (fresh) { codeEditingEl.replaceWith(fresh); landed = fresh }
     codeEditingEl = null
   } else {
-    insertBlockHtml(html + '<p><br></p>')
+    landed = insertBlockHtml(html + '<p><br></p>')
   }
   onEdit()
+  // 保存完光标落代码块后面的段落，直接接着写，不用再点一下找光标
+  nextTick(() => focusAfterBlock(landed && landed.nextElementSibling ? landed.nextElementSibling : landed))
 }
 const deleteCode = () => {
+  const prev = codeEditingEl ? codeEditingEl.previousElementSibling : null
   if (codeEditingEl) { codeEditingEl.remove(); codeEditingEl = null; onEdit() }
   codePageOpen.value = false
+  nextTick(() => focusAfterBlock(prev))
 }
 
 // ── 表格二次编辑：光标/点击进表内出操作条（加行/加列/删行/删列/删表） ──
@@ -1255,22 +1286,31 @@ const tableOp = (op) => {
     const tbody = table.querySelector('tbody') || table
     if (tr.parentElement && tr.parentElement.tagName === 'THEAD') tbody.prepend(nr)
     else tr.after(nr)
-    nr.children[Math.min(colIdx, colCount - 1)]?.focus?.()
+    focusCell(nr.children[Math.min(colIdx, colCount - 1)])
   } else if (op === 'add-col') {
+    let newCell = null
     rows.forEach((row, ri) => {
       const c = document.createElement(ri === 0 ? 'th' : 'td')
       if (ri === 0) c.textContent = '列' + (colCount + 1)
       row.children[colIdx].after(c)
+      if (row === tr) newCell = c
     })
+    focusCell(newCell)
   } else if (op === 'del-row') {
     if (tr.parentElement && tr.parentElement.tagName === 'THEAD') { toast.warning('表头行不能删，要整张不要就点删表'); return }
     if (rows.length <= 2) { toast.warning('至少留一行内容，要整张不要就点删表'); return }
+    const focusRow = tr.nextElementSibling || tr.previousElementSibling
     tr.remove()
+    if (focusRow) focusCell(focusRow.children[Math.min(colIdx, focusRow.children.length - 1)])
   } else if (op === 'del-col') {
     if (colCount <= 1) { toast.warning('只剩一列了，要整张不要就点删表'); return }
     rows.forEach((row) => row.children[colIdx] && row.children[colIdx].remove())
+    focusCell(tr.children[Math.min(colIdx, tr.children.length - 1)])
   } else if (op === 'del-table') {
-    table.remove(); hideTableOps(); onEdit(); return
+    const prev = table.previousElementSibling
+    table.remove(); hideTableOps(); onEdit()
+    nextTick(() => focusAfterBlock(prev))
+    return
   }
   onEdit()
   if (tableCell && document.contains(tableCell)) showTableOps(tableCell)
@@ -1535,12 +1575,18 @@ const onFilePick = async (e) => {
 
 // ── 图片插入（粘贴 / 工具栏选择共用） ──
 const insertImage = async (file) => {
+  saveCaret() // 上传要等一会儿，先记光标，回来插回原处不许跳文首/文末
   if (file && file.type && !file.type.startsWith('image/')) { toast.warning('这不是图片文件，换一张图片试试'); return }
-  const dataUrl = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(file) })
   try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const r = new FileReader()
+      r.onload = () => resolve(r.result)
+      r.onerror = () => reject(new Error('read_failed')) // 读图失败不能挂起装没事
+      r.readAsDataURL(file)
+    })
     const res = await api.post('/annotations/upload-img', { img: dataUrl })
     const url = '/uploads/' + res.data.path
-    rightEl.value?.focus()
+    restoreCaret()
     // 走 execCommand 插入，可被 Ctrl+Z 撤销；失败时退回手动插入
     const html = '<span class="img-zone" contenteditable="false"><img src="' + url + '" alt="笔记图片" style="max-width:100%" /><span class="rz rz-nw"></span><span class="rz rz-n"></span><span class="rz rz-ne"></span><span class="rz rz-e"></span><span class="rz rz-se"></span><span class="rz rz-s"></span><span class="rz rz-sw"></span><span class="rz rz-w"></span></span>'
     const ok = document.execCommand('insertHTML', false, html)
@@ -1567,11 +1613,14 @@ const insertImage = async (file) => {
 }
 const onPaste = async (e) => {
   const items = e.clipboardData?.items || []
-  let file = null
-  for (const it of items) { if (it.type && it.type.startsWith('image/')) { file = it.getAsFile(); break } }
-  if (file) {
+  const files = []
+  for (const it of items) {
+    if (it.type && it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) files.push(f) }
+  }
+  if (files.length) {
     e.preventDefault()
-    await insertImage(file)
+    // 粘了几张插几张（2026-12-30 三走：旧版只插第一张，其余悄悄丢）
+    for (const file of files) await insertImage(file)
     return
   }
   // 纯文字：模板的 .prevent 已取消浏览器默认粘贴，手动以纯文本插入（不带格式），

@@ -59,7 +59,7 @@
     </div>
     <div v-if="batch" class="box-bar">
       <span class="box-bar-count">已勾 {{ picked.size }} 篇</span>
-      <button type="button" @click="pickAllSeen">全选看到的</button>
+      <button type="button" :disabled="!shownDrafts.length && !shownDocDrafts.length" @click="pickAllSeen">{{ seenAllPicked ? '取消全选看到的' : '全选看到的' }}</button>
       <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchRemove">批量删除/丢弃</button>
     </div>
   </div>
@@ -207,11 +207,21 @@ function togglePick(key) {
   s.has(key) ? s.delete(key) : s.add(key)
   picked.value = s
 }
+// 全选看到的只增不减（2026-12-30 三走）：搜一批勾一批，换词再勾
+// 不许把前一批勾选冲掉；看到的全勾上时再点只取消看到的这一批
+const seenKeys = () => [
+  ...shownDrafts.value.map(d => 'n' + d.id),
+  ...shownDocDrafts.value.map(d => 'd' + d.doc_id),
+]
+const seenAllPicked = computed(() => {
+  const keys = seenKeys()
+  return keys.length > 0 && keys.every(k => picked.value.has(k))
+})
 function pickAllSeen() {
-  picked.value = new Set([
-    ...shownDrafts.value.map(d => 'n' + d.id),
-    ...shownDocDrafts.value.map(d => 'd' + d.doc_id),
-  ])
+  const s = new Set(picked.value)
+  if (seenAllPicked.value) seenKeys().forEach(k => s.delete(k))
+  else seenKeys().forEach(k => s.add(k))
+  picked.value = s
 }
 // 批量：新建草稿删除 + 修改稿丢弃混勾，逐篇走单篇接口；
 // 部分失败只留没成的勾着，可只重试没成的。正式笔记/线上版不动。

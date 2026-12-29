@@ -402,7 +402,13 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
             extra_sql += " AND d.folder_id IN (%s)" % ','.join(['%s'] * len(folder_ids))
             extra_params.extend(folder_ids)
         elif folder_root:
-            extra_sql += " AND d.folder_id IS NULL"
+            # 未分类含孤儿（2026-12-30 书房三走）：folder_id 指向已删/
+            # 不属于本人的文件夹时，书房列表归未分类，搜索同口径，
+            # 不许列表看得见、搜不到。resources 模式只换 folder_id 前缀，
+            # d.user_id 在两模式下都有效（resources 模式 join 了 docs）。
+            extra_sql += (" AND (d.folder_id IS NULL OR NOT EXISTS "
+                          "(SELECT 1 FROM folders f WHERE f.id=d.folder_id "
+                          "AND f.user_id=d.user_id))")
         use_res = use_resources()
         if use_res:
             # 切读（过渡形态）：行集/可见性/排序以 resources 为准；type 过滤是用户

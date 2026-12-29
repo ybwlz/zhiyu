@@ -401,7 +401,12 @@ def list_docs():
                     sql += f" AND {a}.folder_id IN (%s)" % ','.join(['%s'] * len(folder_ids))
                     params.extend(folder_ids)
                 elif folder_root:
-                    sql += f" AND {a}.folder_id IS NULL"
+                    # 未分类含孤儿（2026-12-30 书房三走）：folder_id 指向
+                    # 已删/不属于本人的文件夹也归未分类，与书房列表、
+                    # 搜索同口径，不许按未分类拉不到。
+                    sql += (f" AND ({a}.folder_id IS NULL OR NOT EXISTS "
+                            f"(SELECT 1 FROM folders f WHERE f.id={a}.folder_id "
+                            f"AND f.user_id={a}.user_id))")
                 if following_only:
                     if uid:
                         sql += (f" AND {a}.user_id IN (SELECT followee_id FROM follows "
