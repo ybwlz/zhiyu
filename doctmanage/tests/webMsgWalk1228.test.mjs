@@ -17,7 +17,7 @@ t('群聊 @ 有选人面板，插入 @用户名（后端精确口径）', () => 
   assert(msg.includes('mentionOpen'), '无 mention 面板状态')
   assert(msg.includes('pickMention'), '无 pickMention')
   // 插入走共享 applyMentionPick（遗留组九抽 util，群聊/评论同口径）
-  assert(msg.includes('applyMentionPick(this.draft, m.username)'), '插入不走 @用户名口径')
+  assert(msg.includes('applyMentionPickAt(this.draft, m.username, this.mentionCursor)'), '插入不走 @用户名口径')
   assert(msg.includes('mentionCandidates'), '候选不按输入过滤')
 })
 t('@ 面板不含自己、成员没拉到时明说', () => {
@@ -32,12 +32,12 @@ t('切会话/回列表停语音播放', () => {
   for (const fn of ['openGroup', 'openConv', 'backToList']) {
     const i = msg.indexOf('async ' + fn) >= 0 ? msg.indexOf('async ' + fn) : msg.indexOf(fn + '()')
     assert(i >= 0, fn + ' 不存在')
-    assert(msg.slice(i, i + 400).includes('stopVoiceIf'), fn + ' 不停语音')
+    assert(msg.slice(i, i + 400).includes('stopVoicePlayback'), fn + ' 不停语音')
   }
 })
 t('文件/图片上传失败留重发气泡', () => {
-  assert(msg.includes("pushUploadFailed(file, 'file')"), '文件失败无原文件重发')
-  assert(msg.includes("pushUploadFailed(file, 'image')"), '图片失败无原文件重发')
+  assert(msg.includes("pushUploadFailed(file, 'file', target)"), '文件失败无原文件重发')
+  assert(msg.includes("pushUploadFailed(file, 'image', target)"), '图片失败无原文件重发')
   assert(/_retry: \{ scope:[^}]*kind, file \}/.test(msg), '失败气泡不带原文件')
   assert(/r\.kind === 'file' && !r\.attachment/.test(msg), '重发不补上传文件')
   assert(/r\.kind === 'image'/.test(msg), '重发不处理图片')

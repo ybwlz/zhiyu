@@ -14,7 +14,7 @@
         </div>
         <div v-if="menuOpen" class="msg-menu" role="menu" v-trap.menu="() => menuOpen = false">
           <button type="button" @click="menuOpen = false; openGroupCreate()"><AppIcon name="users" /> 新建群聊</button>
-          <button type="button" :disabled="readAllBusy || !totalUnread" @click="menuOpen = false; readAllMessages()"><AppIcon name="check" /> {{ readAllBusy ? '正在标已读…' : (totalUnread ? '全部已读（' + totalUnread + '）' : '全部已读') }}</button>
+          <button type="button" :disabled="readAllBusy" @click="menuOpen = false; readAllMessages()"><AppIcon name="check" /> {{ readAllBusy ? '正在标已读…' : (totalUnread ? '全部已读（' + totalUnread + '）' : '全部已读') }}</button>
           <button type="button" @click="menuOpen = false; $router.push('/zhiyu/settings/privacy')"><AppIcon name="settings" /> 消息与隐私设置</button>
         </div>
         <div class="msg-search">
@@ -189,7 +189,7 @@
                 <span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>
                 <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
                   :style="{ width: voiceBubbleWidth(m.attachment.duration) + 'px' }"
-                  :aria-label="(voicePlayingId === m.id ? '暂停' : '播放') + '语音，' + (m.attachment.duration || '') + '秒'"
+                  :aria-label="(voicePlayingId === m.id ? '暂停' : (voicePausedId === m.id ? '继续播放' : '播放')) + '语音' + (m.attachment.duration ? '，' + m.attachment.duration + '秒' : '')"
                   @click="toggleVoicePlay(m)">
                   <AppIcon :name="voicePlayingId === m.id ? 'pause' : 'play'" class="voice-ic" />
                   <span class="voice-bars" aria-hidden="true"><i v-for="(h, bi) in voiceBars" :key="bi" :style="{ height: h + 'px' }" :class="{ on: (voiceProgress[m.id] || 0) >= (bi + 1) / voiceBars.length }"></i></span>
@@ -297,7 +297,7 @@
                 <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file', 'voice-only': m.kind === 'voice' }">
                   <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
                     :style="{ width: voiceBubbleWidth(m.attachment.duration) + 'px' }"
-                    :aria-label="(voicePlayingId === m.id ? '暂停' : '播放') + '语音，' + (m.attachment.duration || '') + '秒'"
+                    :aria-label="(voicePlayingId === m.id ? '暂停' : (voicePausedId === m.id ? '继续播放' : '播放')) + '语音' + (m.attachment.duration ? '，' + m.attachment.duration + '秒' : '')"
                     @click="toggleVoicePlay(m)">
                       <AppIcon :name="voicePlayingId === m.id ? 'pause' : 'play'" class="voice-ic" />
                       <span class="voice-bars" aria-hidden="true"><i v-for="(h, bi) in voiceBars" :key="bi" :style="{ height: h + 'px' }" :class="{ on: (voiceProgress[m.id] || 0) >= (bi + 1) / voiceBars.length }"></i></span>
@@ -374,7 +374,7 @@
         </div>
         <div class="gsearch-row">
           <input ref="gSearchInput" v-model="gSearchQ" class="g-input gsearch-input" type="search" maxlength="100"
-            aria-label="要找的词" placeholder="输入要找的词，也能搜文件名" @keyup.enter="runGroupSearch" />
+            aria-label="要找的词" placeholder="输入要找的词，也能搜文件名" @keydown="onSearchKey($event, 'group')" @input="onSearchInput('group')" />
           <button class="g-create" type="button" :disabled="gSearchLoading" @click="runGroupSearch">{{ gSearchLoading ? '正在找…' : '搜索' }}</button>
         </div>
         <p v-if="gSearchError" class="gsearch-err" role="alert">{{ gSearchError }}
@@ -389,7 +389,7 @@
             <span class="gsearch-text"><template v-for="(seg, si) in highlightSegments(groupMsgSummary(m), gSearchDoneQ)" :key="si"><mark v-if="seg.hit" class="gsearch-hit">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></span>
           </button>
         </template>
-        <p v-else class="g-note">只搜这个群的聊天记录，最新在前；语音按「语音」和秒数搜，文件按文件名搜。</p>
+        <p v-else class="g-note">只搜这个群的聊天记录，最新在前；语音按「语音」和秒数搜，图片按「图片」搜，文件按文件名或「文件」搜。</p>
       </div>
     </div>
 
@@ -402,7 +402,7 @@
         </div>
         <div class="gsearch-row">
           <input ref="dmSearchInput" v-model="dmSearchQ" class="g-input gsearch-input" type="search" maxlength="100"
-            aria-label="要找的词" placeholder="输入要找的词，也能搜文件名" @keyup.enter="runDmSearch" />
+            aria-label="要找的词" placeholder="输入要找的词，也能搜文件名" @keydown="onSearchKey($event, 'direct')" @input="onSearchInput('direct')" />
           <button class="g-create" type="button" :disabled="dmSearchLoading" @click="runDmSearch">{{ dmSearchLoading ? '正在找…' : '搜索' }}</button>
         </div>
         <p v-if="dmSearchError" class="gsearch-err" role="alert">{{ dmSearchError }}
@@ -417,7 +417,7 @@
             <span class="gsearch-text"><template v-for="(seg, si) in highlightSegments(groupMsgSummary(m), dmSearchDoneQ)" :key="si"><mark v-if="seg.hit" class="gsearch-hit">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></span>
           </button>
         </template>
-        <p v-else class="g-note">只搜你和对方的这段对话，最新在前；语音按「语音」和秒数搜，文件按文件名搜。</p>
+        <p v-else class="g-note">只搜你和对方的这段对话，最新在前；语音按「语音」和秒数搜，图片按「图片」搜，文件按文件名或「文件」搜。</p>
       </div>
     </div>
 
@@ -573,7 +573,7 @@ import { openExternal } from '@/utils/openExternal.js'
 import { attachmentInfo } from '@/utils/attachmentPreview.js'
 import { applyRecalled } from '@/utils/webRecall.js'
 import {
-  mentionQueryAtEnd, filterMentionCandidates, moveMentionIndex, applyMentionPick,
+  mentionQueryAtEnd, filterMentionCandidates, moveMentionIndex, applyMentionPickAt,
 } from '@/utils/mentionPicker.js'
 import {
   VOICE_MAX_SECONDS, VOICE_MAX_BYTES, fmtVoiceDuration, voiceBubbleWidth,
@@ -604,6 +604,7 @@ export default {
       mentionOpen: false, // 群聊 @选人面板
       mentionQuery: '',
       mentionIndex: 0, // @ 面板键盘选中项（上下键移动，回车/Tab 确认）
+      mentionCursor: null, // @ 触发时光标位置（中间打 @ 也能选）
       q: '',
       emojiList: ['😀', '😄', '😂', '🤣', '😊', '😍', '😘', '😜', '😎', '🤔', '😅', '😢', '😭', '😡', '😴', '🥰', '😇', '🤗', '👍', '👏', '🙏', '🎉', '❤️', '🔥'],
       timer: null,
@@ -672,9 +673,12 @@ export default {
       voiceSeconds: 0,
       voiceErr: '',
       voicePlayingId: null,
+      voicePausedId: null, // 暂停中的语音（再点续播，不从头）
       voiceProgress: {},
       voiceErrorId: null,
       voiceBars: [7, 12, 17, 11, 19, 14, 8, 16, 20, 12, 9, 15],
+      _serverOffsetMs: 0, // 服务端时间与本机时钟差（撤回入口按服务端算）
+      _listSeq: {}, // 会话列表三路请求序号（旧响应不盖新徽标）
       _lpTimer: null,
       _lpFiredAt: 0,
     }
@@ -778,7 +782,7 @@ export default {
     window.removeEventListener('zhiyu:net-recovered', this.onVisible)
     document.body.classList.remove('chatting')
     this.cancelVoiceRecord()
-    this.stopVoiceIf(this.voicePlayingId)
+    this.stopVoicePlayback()
   },
   watch: {
     // 已在消息页时点小面板的群 @ 通知：路由只变 query 不重挂，手动接住定位
@@ -794,6 +798,25 @@ export default {
   },
   methods: {
     thumbUrl,
+    tmpId() { return 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) },
+    // 发送中切走、回来前失败：失败气泡按会话暂存，进原会话时
+    // 拼回列表（此前切走即丢，toast 说能重发却找不到气泡）
+    stashFailed(scope, to, tmp) {
+      if (!this._failedStash) this._failedStash = {}
+      const k = scope + ':' + to
+      if (!this._failedStash[k]) this._failedStash[k] = []
+      if (!this._failedStash[k].includes(tmp)) this._failedStash[k].push(tmp)
+    },
+    takeStashed(scope, to) {
+      const k = scope + ':' + to
+      const list = (this._failedStash && this._failedStash[k]) || []
+      if (this._failedStash) delete this._failedStash[k]
+      return list
+    },
+    inTarget(target) {
+      return target.scope === 'group'
+        ? this.activeGroup === target.to : this.active === target.to
+    },
     // 进入具体聊天（移动端）：隐藏顶部导航栏，聊天页全屏
     syncChatting() {
       document.body.classList.toggle('chatting', !!this.active || !!this.activeGroup || !!this.activeNotices)
@@ -846,28 +869,42 @@ export default {
         }
         if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
           const m = this.mentionCandidates[this.mentionIndex]
-          if (m) { e.preventDefault(); this.pickMention(m); return }
-          if (e.key === 'Tab') { this.mentionOpen = false; return }
+          e.preventDefault()
+          if (m) this.pickMention(m)
+          // 没匹配的群员：回车别把没打完的 @ 发出去，Tab 别跳走
+          // 焦点；面板留着明说没有匹配，按 Esc 关掉后回车照常发送
+          return
         }
       }
       if (e.key !== 'Enter' || e.shiftKey) return
       e.preventDefault()
       this.send()
     },
-    onDraftInput() {
+    onDraftInput(e) {
       this.onTypeInput(); this.autoGrow()
       // 群聊输入 @ 后弹出选人面板（后端按 @用户名精确提醒，
-      // 手打昵称打错/重名会静默不提醒，所以给选的、不靠记）
+      // 手打昵称打错/重名会静默不提醒，所以给选的、不靠记）；
+      // 光标在中间打 @ 也弹（此前只认草稿末尾，中间 @ 没反应）
       if (!this.activeGroup) { this.mentionOpen = false; return }
-      const q = mentionQueryAtEnd(this.draft)
-      if (q !== null) { this.mentionQuery = q; this.mentionOpen = true; this.mentionIndex = 0 }
-      else this.mentionOpen = false
+      const cursor = e && e.target && e.target.selectionStart != null
+        ? e.target.selectionStart : this.draft.length
+      const q = mentionQueryAtEnd(this.draft, cursor)
+      if (q !== null) {
+        this.mentionQuery = q; this.mentionOpen = true
+        this.mentionIndex = 0; this.mentionCursor = cursor
+      } else this.mentionOpen = false
     },
     // 点选人：把末尾 @已输入 换成 @用户名 + 空格（后端精确命中口径）
     pickMention(m) {
-      this.draft = applyMentionPick(this.draft, m.username)
+      const r = applyMentionPickAt(this.draft, m.username, this.mentionCursor)
+      this.draft = r.text
       this.mentionOpen = false
-      this.$nextTick(() => { const ta = this.$refs.chatInput; if (ta) ta.focus(); this.autoGrow() })
+      this.mentionCursor = r.cursor
+      this.$nextTick(() => {
+        const ta = this.$refs.chatInput
+        if (ta) { ta.focus(); ta.setSelectionRange(r.cursor, r.cursor) }
+        this.autoGrow()
+      })
     },
     // 工具栏 @ 按钮：没打 @ 也能选人
     openMentionPicker() {
@@ -898,7 +935,7 @@ export default {
     // 全部已读：走后端一次清三路未读；失败明说、徽标原样留着可重试，
     // 成功才清本地徽标并刷新列表（不假清）
     async readAllMessages() {
-      if (this.readAllBusy || !this.totalUnread) return
+      if (this.readAllBusy) return // 未读数未知时也让清（列表拉失败的恢复路）
       this.readAllBusy = true
       try {
         await api.post('/messages/read-all')
@@ -915,13 +952,18 @@ export default {
     },
     // ── 系统通知（批次 12 任务 17） ──
     async loadNotices() {
+      const seq = (this._listSeq.notices = (this._listSeq.notices || 0) + 1)
       try {
         const res = await api.get('/notices')
+        if (seq !== this._listSeq.notices) return true // 有更新的一路在飞，旧响应不盖
         this.notices = res.data.items || []
         this.noticesUnread = res.data.unread || 0
         this.markListPart('notices', true)
         return true
-      } catch (e) { this.markListPart('notices', false); return false }
+      } catch (e) {
+        if (seq === this._listSeq.notices) this.markListPart('notices', false)
+        return false
+      }
     },
     async openNotices() {
       this.resetDmSearch()
@@ -940,12 +982,14 @@ export default {
       }
     },
     async loadConvs() {
+      const seq = (this._listSeq.convs = (this._listSeq.convs || 0) + 1)
       try {
         const res = await api.get('/messages/conversations')
+        if (seq !== this._listSeq.convs) return
         this.convs = res.data.list || []
         this.aiInfo = res.data.ai || null
         this.markListPart('convs', true)
-      } catch (e) { this.markListPart('convs', false) }
+      } catch (e) { if (seq === this._listSeq.convs) this.markListPart('convs', false) }
     },
     // 群头像拼贴取前 4 位成员（后端群列表随行 member_preview 最多 9 位，
     // 零额外请求；旧后端没这字段时退回群图标，不逐群补拉详情）
@@ -953,20 +997,22 @@ export default {
       return Array.isArray(g && g.member_preview) ? g.member_preview.slice(0, 4) : []
     },
     async loadGroups() {
+      const seq = (this._listSeq.groups = (this._listSeq.groups || 0) + 1)
       try {
         const res = await api.get('/groups')
+        if (seq !== this._listSeq.groups) return
         // 群列表接口已带 last_at/last_content/unread_count/member_preview：
         // 按最近消息排，不再每轮逐群拉全量历史只为拿最后一条（群多时又慢又费流量）
         this.groups = (res.data || []).slice().sort((a, b) =>
           (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
           String(b.last_at || b.created_at || '').localeCompare(String(a.last_at || a.created_at || '')))
         this.markListPart('groups', true)
-      } catch (e) { this.markListPart('groups', false) }
+      } catch (e) { if (seq === this._listSeq.groups) this.markListPart('groups', false) }
     },
     // ── 群聊 ──
     async openGroup(gid, locateMsgId = null) {
       this.cancelVoiceRecord()
-      this.stopVoiceIf(this.voicePlayingId)
+      this.stopVoicePlayback()
       this.mentionOpen = false
       this.stashDraft()
       this.emojiOpen = false
@@ -984,6 +1030,7 @@ export default {
       this.chatLoading = true
       this.restoreDraft()
       await Promise.all([this.loadGMsgs(), this.loadGroupDetail(gid)])
+      if (gid === this.activeGroup) this.gMsgs = this.gMsgs.concat(this.takeStashed('group', gid))
       if (locateMsgId && gid === this.activeGroup) this.locateGroupMsg(locateMsgId)
     },
     // @通知定位：不在最新页就走后端 around 窗口一次取到（旧实现往前
@@ -992,10 +1039,16 @@ export default {
     // 窗口与最新页之间的缺口记游标，往下滚时逐段补齐不留断层。
     async locateGroupMsg(msgId, from = 'mention') {
       const gid = this.activeGroup
+      if (this._locatingG === msgId) return true // 连点同一条不重复定位
+      this._locatingG = msgId
+      try { return await this._locateGroupMsg(msgId, from, gid) }
+      finally { if (this._locatingG === msgId) this._locatingG = null }
+    },
+    async _locateGroupMsg(msgId, from, gid) {
       if (!this.gMsgs.some(m => m.id === msgId)) {
         try {
           const res = await api.get('/groups/' + gid + '/messages/around?message_id=' + msgId + '&before=25&after=25')
-          if (gid !== this.activeGroup) return // 切走了
+          if (gid !== this.activeGroup) return false // 切走了
           const win = res.data.messages || []
           const knownIds = new Set(this.gMsgs.filter(m => !m._tmp && !m._failed).map(m => m.id))
           const failed = this.gMsgs.filter(m => m._failed)
@@ -1015,13 +1068,13 @@ export default {
           else if (st === 404 && err.includes('解散')) toast.warning('这个群已经解散了，看不到' + what)
           else if (st === 404) toast.warning('没找到' + what + '，可能已被清掉了，下面是这个群的最新消息')
           else toast.warning('定位' + what + '时没加载出来，可以往上翻或稍后再试一次')
-          return
+          return false
         }
       }
-      if (gid !== this.activeGroup) return
+      if (gid !== this.activeGroup) return false
       if (!this.gMsgs.some(m => m.id === msgId)) {
         toast.warning(from === 'search' ? '没找到刚才搜到的那条消息，可能已被清掉了，下面是这个群的最新消息' : '没找到 @你的那条消息，可能已被清掉了，下面是这个群的最新消息')
-        return
+        return false
       }
       this.highlightGMsg = msgId
       clearTimeout(this._gmsgHlTimer)
@@ -1030,6 +1083,7 @@ export default {
         const el = this.$refs.gBody?.querySelector(`[data-gmsg-id="${msgId}"]`)
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
       })
+      return true
     },
     groupMsgSummary, highlightSegments,
     fmtSearchTime(ts) {
@@ -1042,6 +1096,32 @@ export default {
       this.$nextTick(() => this.$refs.gSearchInput?.focus())
     },
     closeGroupSearch() { this.gSearchOpen = false; this._gSearchSeq++; this.gSearchLoading = false },
+    // 搜索框键盘：中文输入法选词的回车不算搜索（此前 keyup.enter
+    // 在选词时就把半个词搜了）；Esc 关搜索页回会话
+    onSearchKey(e, scope) {
+      if (e.isComposing || e.keyCode === 229) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        if (scope === 'group') this.closeGroupSearch(); else this.closeDmSearch()
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        if (scope === 'group') this.runGroupSearch(); else this.runDmSearch()
+      }
+    },
+    // 改了词旧结果立刻撤下：不然旧词的结果挂着像新词搜到的
+    onSearchInput(scope) {
+      if (scope === 'group') {
+        this.gSearchError = ''
+        if (this.gSearchDone && this.gSearchQ.trim() !== this.gSearchDoneQ) {
+          this.gSearchResults = []; this.gSearchTotal = 0; this.gSearchDone = false
+        }
+      } else {
+        this.dmSearchError = ''
+        if (this.dmSearchDone && this.dmSearchQ.trim() !== this.dmSearchDoneQ) {
+          this.dmSearchResults = []; this.dmSearchTotal = 0; this.dmSearchDone = false
+        }
+      }
+    },
     async runGroupSearch() {
       const gid = this.activeGroup
       if (!gid || this.gSearchLoading) return
@@ -1066,9 +1146,11 @@ export default {
         if (seq === this._gSearchSeq) this.gSearchLoading = false
       }
     },
-    pickGroupSearchResult(m) {
+    async pickGroupSearchResult(m) {
       this.gSearchOpen = false
-      this.locateGroupMsg(m.id, 'search')
+      const ok = await this.locateGroupMsg(m.id, 'search')
+      // 定位失败别把人晾在最新页：回搜索页，结果还在可换一条
+      if (!ok && this.activeGroup) this.gSearchOpen = true
     },
     // ── 单聊搜聊天记录（与群搜索同口径：整页、摘要、高亮、定位）──
     resetDmSearch() {
@@ -1106,18 +1188,25 @@ export default {
         if (seq === this._dmSearchSeq) this.dmSearchLoading = false
       }
     },
-    pickDmSearchResult(m) {
+    async pickDmSearchResult(m) {
       this.dmSearchOpen = false
-      this.locateDmMsg(m.id)
+      const ok = await this.locateDmMsg(m.id)
+      if (!ok && this.active) this.dmSearchOpen = true
     },
     // 点搜索结果定位：不在已加载里就走后端 around 窗口一次取到，
     // 缺口记游标往下滚补齐；找不到/失败明说，不静默停在最新页。
     async locateDmMsg(msgId) {
       const pid = this.active
+      if (this._locatingDm === msgId) return true
+      this._locatingDm = msgId
+      try { return await this._locateDmMsg(msgId, pid) }
+      finally { if (this._locatingDm === msgId) this._locatingDm = null }
+    },
+    async _locateDmMsg(msgId, pid) {
       if (!this.msgs.some(m => m.id === msgId)) {
         try {
           const res = await api.get('/messages/around?with=' + pid + '&message_id=' + msgId + '&before=25&after=25')
-          if (pid !== this.active) return
+          if (pid !== this.active) return false
           const win = res.data.messages || []
           const knownIds = new Set(this.msgs.filter(m => !m._tmp && !m._failed && !m._local).map(m => m.id))
           const failed = this.msgs.filter(m => m._failed)
@@ -1128,16 +1217,16 @@ export default {
           this.dmHasMoreAfter = !!res.data.has_more_after && !bridged
           this.dmNextAfter = this.dmHasMoreAfter ? res.data.next_after : null
         } catch (e) {
-          if (pid !== this.active) return
+          if (pid !== this.active) return false
           if (e.response?.status === 404) toast.warning('没找到刚才搜到的那条消息，可能已被清掉了，下面是这段对话的最新消息')
           else toast.warning('定位刚才搜到的那条消息时没加载出来，可以往上翻或稍后再试一次')
-          return
+          return false
         }
       }
-      if (pid !== this.active) return
+      if (pid !== this.active) return false
       if (!this.msgs.some(m => m.id === msgId)) {
         toast.warning('没找到刚才搜到的那条消息，可能已被清掉了，下面是这段对话的最新消息')
-        return
+        return false
       }
       this.highlightDmMsg = msgId
       clearTimeout(this._dmsgHlTimer)
@@ -1146,6 +1235,7 @@ export default {
         const el = this.$refs.chatBody?.querySelector(`[data-dmsg-id="${msgId}"]`)
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
       })
+      return true
     },
     async loadLaterDm() {
       if (!this.active || !this.dmHasMoreAfter || !this.dmNextAfter || this.dmLaterLoading) return
@@ -1284,7 +1374,10 @@ export default {
           const cur = merged.find(x => x.id === this.voicePlayingId)
           if (cur && cur.kind === 'recalled') this.stopVoiceIf(cur.id)
         }
-        if (res.data.server_time) this.recalledSince['g:' + gid] = res.data.server_time
+        if (res.data.server_time) {
+          this.recalledSince['g:' + gid] = res.data.server_time
+          this.noteServerTime(res.data.server_time)
+        }
         if (!this.gMsgs.some(m => !m._tmp && !m._failed)) {
           this.gHasMore = !!res.data.has_more; this.gNextBefore = res.data.next_before || null
         }
@@ -1325,7 +1418,7 @@ export default {
       this.$nextTick(() => this.autoGrow())
       const gid = this.activeGroup
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
-      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, sender_id: this.meId, content: text, created_at: now,
+      const tmp = { id: this.tmpId(), _tmp: true, sender_id: this.meId, content: text, created_at: now,
         _retry: { scope: 'group', to: gid, content: text } }
       this.gMsgs.push(tmp)
       this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
@@ -1333,6 +1426,7 @@ export default {
         await api.post('/groups/' + gid + '/messages', { content: text })
       } catch (e) {
         tmp._failed = true
+        if (this.activeGroup !== gid) this.stashFailed('group', gid, tmp)
         toast.error((e.response?.data?.error || '发送失败') + '，消息还在下面，可以点重发')
         this.sending = false
         return
@@ -1345,6 +1439,11 @@ export default {
     // 发送失败重发：原气泡原地重试，防连点；成功才换成真消息
     async retrySend(m) {
       if (!m._retry || m._retrying) return
+      if (this._failedStash) {
+        for (const k of Object.keys(this._failedStash)) {
+          this._failedStash[k] = this._failedStash[k].filter(x => x !== m)
+        }
+      }
       m._retrying = true
       const r = m._retry
       try {
@@ -1422,7 +1521,7 @@ export default {
     // ── 私聊 ──
     async openConv(pid) {
       this.cancelVoiceRecord()
-      this.stopVoiceIf(this.voicePlayingId)
+      this.stopVoicePlayback()
       this.mentionOpen = false
       this.stashDraft()
       this.emojiOpen = false
@@ -1438,11 +1537,12 @@ export default {
       this.chatLoading = true
       this.restoreDraft()
       await this.loadMsgs()
+      if (pid === this.active) this.msgs = this.msgs.concat(this.takeStashed('direct', pid))
     },
     // 移动端 QQ 式：从聊天返回会话列表
     backToList() {
       this.cancelVoiceRecord()
-      this.stopVoiceIf(this.voicePlayingId)
+      this.stopVoicePlayback()
       this.mentionOpen = false
       this.stashDraft()
       this.emojiOpen = false
@@ -1516,7 +1616,10 @@ export default {
           const cur = mergedMsgs.find(x => x.id === this.voicePlayingId)
           if (cur && cur.kind === 'recalled') this.stopVoiceIf(cur.id)
         }
-        if (res.data.server_time) this.recalledSince['d:' + pid] = res.data.server_time
+        if (res.data.server_time) {
+          this.recalledSince['d:' + pid] = res.data.server_time
+          this.noteServerTime(res.data.server_time)
+        }
         this.msgs = mergedMsgs.concat(failed)
         if (!hadReal) {
           this.hasMore = !!res.data.has_more; this.nextBefore = res.data.next_before || null
@@ -1549,7 +1652,7 @@ export default {
       this.$nextTick(() => this.autoGrow())
       const pid = this.active
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
-      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, mine: true, content: text, created_at: now,
+      const tmp = { id: this.tmpId(), _tmp: true, mine: true, content: text, created_at: now,
         _retry: { scope: 'direct', to: pid, content: text } }
       this.msgs.push(tmp)
       this.$nextTick(() => { const el = this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
@@ -1557,6 +1660,7 @@ export default {
         await api.post('/messages', { to_user_id: pid, content: text })
       } catch (e) {
         tmp._failed = true
+        if (this.active !== pid) this.stashFailed('direct', pid, tmp)
         toast.error((e.response?.data?.error || '发送失败') + '，消息还在下面，可以点重发')
         this.sending = false
         return
@@ -1699,7 +1803,10 @@ export default {
       // AI 会话：图片先进入待发送预览（可多选、最多 3 张），随文字一起走 /api/ai/chat，不立即上传发送
       if (this.isAiPeer && !this.activeGroup) { await this.addAiPendingImages(files); return }
       // 多选逐张发（此前只发第一张、其余静默丢弃）；单张失败留
-      // 重发气泡（原文件还在），不挡后面的图
+      // 重发气泡（原文件还在），不挡后面的图。目标会话在选文件
+      // 时锁定：上传中切到别的会话，图仍发回选图时的会话，
+      // 不串进切过去的会话（隐私事故）
+      const target = { scope: this.activeGroup ? 'group' : 'direct', to: this.activeGroup || this.active }
       for (const file of files) {
         if (!file.type.startsWith('image/')) { toast.error('「' + file.name + '」不是图片，已跳过'); continue }
         if (file.size > 2 * 1024 * 1024) { toast.error('图片「' + file.name + '」超过 2MB，已跳过'); continue }
@@ -1710,44 +1817,54 @@ export default {
           const r = await api.post('/upload/image', fd)
           const url = r.data && r.data.url
           if (!url) throw new Error('上传失败')
-          await this.sendImage(url)
+          await this.sendImage(url, target)
         } catch (err) {
-          this.pushUploadFailed(file, 'image')
+          this.pushUploadFailed(file, 'image', target)
           toast.error((err.response?.data?.error || '图片上传失败') + '，气泡还在下面，可以点重发')
         } finally {
           this.uploading = false
         }
       }
     },
-    async sendImage(url) {
-      if (this.sending) return
-      this.sending = true
+    async sendImage(url, target) {
+      // 不看 this.sending：文字发送中选的图此前被静默丢弃
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
-      const isGroup = !!this.activeGroup
-      const to = isGroup ? this.activeGroup : this.active
-      if (!to) { this.sending = false; return }
-      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, mine: true, sender_id: this.meId,
+      const isGroup = target.scope === 'group'
+      const to = target.to
+      if (!to) return
+      const tmp = { id: this.tmpId(), _tmp: true, mine: true, sender_id: this.meId,
         content: url, created_at: now, _retry: { scope: isGroup ? 'group' : 'direct', to, content: url } }
-      const list = isGroup ? this.gMsgs : this.msgs
-      list.push(tmp)
-      this.$nextTick(() => { const el = isGroup ? this.$refs.gBody : this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
+      if (this.inTarget(target)) {
+        ;(isGroup ? this.gMsgs : this.msgs).push(tmp)
+        this.$nextTick(() => { const el = isGroup ? this.$refs.gBody : this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
+      }
       try {
         if (isGroup) await api.post('/groups/' + to + '/messages', { content: url })
         else await api.post('/messages', { to_user_id: to, content: url })
       } catch (err) {
         tmp._failed = true
+        if (!this.inTarget(target)) this.stashFailed(target.scope, to, tmp)
         toast.error((err.response?.data?.error || '图片没发出去') + '，可以点气泡下面的重发')
-        this.sending = false
         return
       }
-      if (isGroup) { this.gMsgs = this.gMsgs.filter(m => m !== tmp); await this.loadGMsgs(); this.loadGroups() }
-      else { this.msgs = this.msgs.filter(m => m !== tmp); await this.loadMsgs(); this.loadConvs() }
-      this.sending = false
+      this.gMsgs = this.gMsgs.filter(m => m !== tmp)
+      this.msgs = this.msgs.filter(m => m !== tmp)
+      if (this.inTarget(target)) {
+        if (isGroup) await this.loadGMsgs(); else await this.loadMsgs()
+      }
+      if (isGroup) this.loadGroups(); else this.loadConvs()
     },
     insertEmoji(e) {
-      this.draft += e
+      const ta = this.$refs.chatInput
+      const at = ta && ta.selectionStart != null ? ta.selectionStart : this.draft.length
+      const end = ta && ta.selectionEnd != null ? ta.selectionEnd : at
+      this.draft = this.draft.slice(0, at) + e + this.draft.slice(end)
       this.emojiOpen = false
-      this.$nextTick(() => { const ta = this.$refs.chatInput; if (ta) ta.focus(); this.autoGrow() })
+      this.$nextTick(() => {
+        const el = this.$refs.chatInput
+        if (el) { el.focus(); el.setSelectionRange(at + e.length, at + e.length) }
+        this.autoGrow()
+      })
     },
     // ── typing / 文件 / 群管理（P2-28）──
     onTypeInput() {
@@ -1823,7 +1940,7 @@ export default {
     fmtVoiceDuration,
     voiceBubbleWidth,
     async startVoiceRecord() {
-      if (this.voiceRecording || this.uploading || this.sending) return
+      if (this.voiceRecording || this.uploading) return
       this.voiceErr = ''
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
           || typeof MediaRecorder === 'undefined') {
@@ -1847,63 +1964,77 @@ export default {
         this.voiceErr = '这个浏览器不支持录音，请换 Chrome/Edge/Safari 再试'
         return
       }
-      this._voiceStream = stream
-      this._voiceRec = rec
-      this._voiceChunks = []
-      this._voiceScope = this.activeGroup ? 'group' : 'direct'
-      this._voiceTo = this.activeGroup || this.active
-      this._voiceStartedAt = Date.now()
-      rec.ondataavailable = e => {
-        if (e.data && e.data.size) this._voiceChunks.push(e.data)
+      // 一次录音一个会话对象：完成/取消/onstop 都认这个对象，
+      // 不认组件级共享字段——点「完成发送」后立刻切会话，
+      // cancelVoiceRecord 不许把待发送的语音改成取消；旧录音的
+      // onstop 迟到也不许掐掉新录音（2026-12-30 二走）
+      const session = {
+        rec, stream, chunks: [], action: '', duration: 0, timer: null,
+        scope: this.activeGroup ? 'group' : 'direct',
+        to: this.activeGroup || this.active,
+        startedAt: Date.now(),
       }
-      rec.onstop = () => this.onVoiceStopped()
+      this._voiceSession = session
+      rec.ondataavailable = e => {
+        if (e.data && e.data.size) session.chunks.push(e.data)
+      }
+      rec.onstop = () => this.onVoiceStopped(session)
       rec.start()
       this.voiceRecording = true
       this.voiceSeconds = 0
-      this._voiceTimer = setInterval(() => {
+      session.timer = setInterval(() => {
+        if (this._voiceSession !== session) return
         this.voiceSeconds = Math.min(VOICE_MAX_SECONDS,
-          Math.floor((Date.now() - this._voiceStartedAt) / 1000))
+          Math.floor((Date.now() - session.startedAt) / 1000))
         if (this.voiceSeconds >= VOICE_MAX_SECONDS) this.finishVoiceRecord()
       }, 250)
     },
-    stopVoiceTracks() {
-      if (this._voiceTimer) { clearInterval(this._voiceTimer); this._voiceTimer = null }
-      if (this._voiceStream) {
-        this._voiceStream.getTracks().forEach(tr => tr.stop())
-        this._voiceStream = null
+    stopVoiceTracks(session) {
+      if (!session) return
+      if (session.timer) { clearInterval(session.timer); session.timer = null }
+      if (session.stream) {
+        session.stream.getTracks().forEach(tr => tr.stop())
+        session.stream = null
       }
-      this.voiceRecording = false
+      if (this._voiceSession === session) this.voiceRecording = false
     },
     finishVoiceRecord() {
-      if (!this.voiceRecording || !this._voiceRec) return
-      this._voiceAction = 'send'
-      this._voiceDuration = Math.min(VOICE_MAX_SECONDS, Math.max(1,
-        Math.round((Date.now() - this._voiceStartedAt) / 1000)))
-      try { this._voiceRec.stop() } catch (e) { this.stopVoiceTracks() }
+      const session = this._voiceSession
+      if (!this.voiceRecording || !session || session.action === 'send') return
+      session.action = 'send'
+      session.duration = Math.min(VOICE_MAX_SECONDS, Math.max(1,
+        Math.round((Date.now() - session.startedAt) / 1000)))
+      if (session.timer) { clearInterval(session.timer); session.timer = null }
+      try { session.rec.stop() } catch (e) {
+        this.stopVoiceTracks(session)
+        if (this._voiceSession === session) this._voiceSession = null
+        toast.error('语音没发出去，请重新录一条')
+      }
     },
     cancelVoiceRecord() {
-      if (!this.voiceRecording) return
-      this._voiceAction = 'cancel'
-      try { this._voiceRec && this._voiceRec.stop() } catch (e) { /* 已停 */ }
-      this.stopVoiceTracks()
+      const session = this._voiceSession
+      if (!session) return
+      // 已点完成发送、正等 onstop 的语音不取消：切会话也要发回
+      // 录音时的会话（sendVoice 认 session 锁定的目标）
+      if (session.action === 'send') return
+      session.action = 'cancel'
+      try { session.rec.stop() } catch (e) { /* 已停 */ }
+      this.stopVoiceTracks(session)
+      if (this._voiceSession === session) this._voiceSession = null
     },
-    onVoiceStopped() {
-      const action = this._voiceAction
-      const chunks = this._voiceChunks || []
-      const mime = (this._voiceRec && this._voiceRec.mimeType) || 'audio/webm'
-      const scope = this._voiceScope
-      const to = this._voiceTo
-      const duration = this._voiceDuration || Math.max(1, this.voiceSeconds)
-      this.stopVoiceTracks()
-      this._voiceRec = null
-      if (action !== 'send') return
-      const blob = new Blob(chunks, { type: mime })
+    onVoiceStopped(session) {
+      const mime = (session.rec && session.rec.mimeType) || 'audio/webm'
+      this.stopVoiceTracks(session)
+      if (this._voiceSession === session) this._voiceSession = null
+      if (session.action !== 'send') return
+      const blob = new Blob(session.chunks, { type: mime })
       if (!blob.size) { toast.error('没录到声音，请重试'); return }
       if (blob.size > VOICE_MAX_BYTES) {
         toast.error('语音不能超过 5MB，请录短一点')
         return
       }
-      this.sendVoice(blob, duration, scope, to)
+      const duration = session.duration || Math.max(1, this.voiceSeconds)
+      this.sendVoice(blob, duration, session.scope, session.to)
     },
     async uploadVoice(blob, duration) {
       const fd = new FormData()
@@ -1916,25 +2047,27 @@ export default {
       return att
     },
     async sendVoice(blob, duration, scope, to) {
-      if (!to || this.sending) return
-      this.sending = true
+      if (!to) return
+      // 不看 this.sending：文字发送中录完的语音此前被静默丢弃
       this.uploading = true
       const isGroup = scope === 'group'
+      const target = { scope, to }
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
       const localUrl = URL.createObjectURL(blob)
-      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, mine: true,
+      const tmp = { id: this.tmpId(), _tmp: true, mine: true,
         sender_id: this.meId, content: '[语音] ' + duration + '秒',
         kind: 'voice',
         attachment: { url: localUrl, name: voiceFileName(blob.type),
           size: blob.size, mime: blob.type, duration },
         created_at: now,
         _retry: { scope, to, kind: 'voice', blob, duration } }
-      const list = isGroup ? this.gMsgs : this.msgs
-      list.push(tmp)
-      this.$nextTick(() => {
-        const el = isGroup ? this.$refs.gBody : this.$refs.chatBody
-        if (el) el.scrollTop = el.scrollHeight
-      })
+      if (this.inTarget(target)) {
+        ;(isGroup ? this.gMsgs : this.msgs).push(tmp)
+        this.$nextTick(() => {
+          const el = isGroup ? this.$refs.gBody : this.$refs.chatBody
+          if (el) el.scrollTop = el.scrollHeight
+        })
+      }
       try {
         const att = await this.uploadVoice(blob, duration)
         tmp._retry.attachment = att // 发送步失败重发不用再上传
@@ -1947,32 +2080,54 @@ export default {
         }
       } catch (err) {
         tmp._failed = true
+        if (!this.inTarget(target)) this.stashFailed(scope, to, tmp)
         toast.error((err.response?.data?.error || '语音没发出去')
           + '，可以点气泡下面的重发')
-        this.sending = false
         this.uploading = false
         return
       }
       URL.revokeObjectURL(localUrl)
-      if (isGroup) {
-        this.gMsgs = this.gMsgs.filter(m => m !== tmp)
-        await this.loadGMsgs(); this.loadGroups()
-      } else {
-        this.msgs = this.msgs.filter(m => m !== tmp)
-        await this.loadMsgs(); this.loadConvs()
+      this.gMsgs = this.gMsgs.filter(m => m !== tmp)
+      this.msgs = this.msgs.filter(m => m !== tmp)
+      if (this.inTarget(target)) {
+        if (isGroup) await this.loadGMsgs(); else await this.loadMsgs()
       }
-      this.sending = false
+      if (isGroup) this.loadGroups(); else this.loadConvs()
       this.uploading = false
     },
-    stopVoiceIf(id) {
-      if (id == null || this.voicePlayingId !== id) return
+    // 停播并清掉播放/暂停态（切会话、撤回、卸载都走这里）
+    stopVoicePlayback() {
       if (this._voiceAudio) { this._voiceAudio.pause(); this._voiceAudio = null }
       this.voicePlayingId = null
+      this.voicePausedId = null
+    },
+    stopVoiceIf(id) {
+      if (id == null) return
+      if (this.voicePlayingId === id || this.voicePausedId === id) {
+        this.stopVoicePlayback()
+        this.voiceProgress = { ...this.voiceProgress, [id]: 0 }
+      }
     },
     async toggleVoicePlay(m) {
       if (!m.attachment || !m.attachment.url) return
-      if (this.voicePlayingId === m.id) { this.stopVoiceIf(m.id); return }
-      this.stopVoiceIf(this.voicePlayingId)
+      // 正在播：暂停并留住音频，再点从暂停处续播（此前从头播）
+      if (this.voicePlayingId === m.id && this._voiceAudio) {
+        this._voiceAudio.pause()
+        this.voicePlayingId = null
+        this.voicePausedId = m.id
+        return
+      }
+      if (this.voicePausedId === m.id && this._voiceAudio) {
+        this.voiceErrorId = null
+        this.voicePlayingId = m.id
+        this.voicePausedId = null
+        try { await this._voiceAudio.play() } catch (e) {
+          this.stopVoicePlayback()
+          this.voiceErrorId = m.id
+        }
+        return
+      }
+      this.stopVoicePlayback()
       this.voiceErrorId = null
       await this.playVoice(m, true)
     },
@@ -1980,6 +2135,7 @@ export default {
       const audio = new Audio(m.attachment.url)
       this._voiceAudio = audio
       this.voicePlayingId = m.id
+      this.voicePausedId = null
       const total = Number(m.attachment.duration) || 0
       audio.ontimeupdate = () => {
         const dur = (isFinite(audio.duration) && audio.duration > 0)
@@ -1992,6 +2148,7 @@ export default {
       audio.onended = () => {
         this.voiceProgress = { ...this.voiceProgress, [m.id]: 0 }
         if (this.voicePlayingId === m.id) this.voicePlayingId = null
+        if (this.voicePausedId === m.id) this.voicePausedId = null
         if (this._voiceAudio === audio) this._voiceAudio = null
       }
       audio.onerror = () => this.onVoicePlayError(m, allowResign)
@@ -2003,6 +2160,8 @@ export default {
     },
     async onVoicePlayError(m, allowResign) {
       if (this.voicePlayingId === m.id) this.voicePlayingId = null
+      if (this.voicePausedId === m.id) this.voicePausedId = null
+      if (this._voiceAudio) this._voiceAudio = null
       // 签名过期是最常见原因：换一次新签自动重试，还不行才明说
       if (allowResign && m.attachment && m.attachment.url
           && !m.attachment.url.startsWith('blob:')) {
@@ -2029,7 +2188,9 @@ export default {
       e.target.value = ''
       if (!files.length) return
       // 多选逐个发（此前只发第一个、其余静默丢弃，与图片多选同口径）；
-      // 单个失败留重发气泡不挡后面的，超限的点名跳过
+      // 单个失败留重发气泡不挡后面的，超限的点名跳过。目标会话
+      // 选文件时锁定，上传中切会话不串发（与图片同口径）
+      const target = { scope: this.activeGroup ? 'group' : 'direct', to: this.activeGroup || this.active }
       for (const file of files) {
         if (file.size > 20 * 1024 * 1024) { toast.error('文件「' + file.name + '」超过 20MB，已跳过'); continue }
         this.uploading = true
@@ -2039,9 +2200,9 @@ export default {
           const r = await api.post('/messages/upload', fd)
           const att = r.data
           if (!att || !att.url) throw new Error('上传失败')
-          await this.sendFile(att)
+          await this.sendFile(att, target)
         } catch (err) {
-          this.pushUploadFailed(file, 'file')
+          this.pushUploadFailed(file, 'file', target)
           toast.error((err.response?.data?.error || '文件上传失败') + '，气泡还在下面，可以点重发')
         } finally {
           this.uploading = false
@@ -2050,41 +2211,44 @@ export default {
     },
     // 上传步就失败：留一个失败气泡带原文件，点重发从上传重来
     // （与文字/语音失败同一口径，不假装发了、不用重新选文件）
-    pushUploadFailed(file, kind) {
-      const isGroup = !!this.activeGroup
-      const to = isGroup ? this.activeGroup : this.active
+    pushUploadFailed(file, kind, target) {
+      const isGroup = target.scope === 'group'
+      const to = target.to
       if (!to) return
-      const tmp = { id: 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      const tmp = { id: this.tmpId(),
         _tmp: true, _failed: true, mine: true, sender_id: this.meId,
         content: file.name, created_at: this.nowStr(),
-        _retry: { scope: isGroup ? 'group' : 'direct', to, kind, file } }
-      ;(isGroup ? this.gMsgs : this.msgs).push(tmp)
+        _retry: { scope: target.scope, to, kind, file } }
+      if (this.inTarget(target)) (isGroup ? this.gMsgs : this.msgs).push(tmp)
+      else this.stashFailed(target.scope, to, tmp)
     },
-    async sendFile(att) {
-      if (this.sending) return
-      this.sending = true
+    async sendFile(att, target) {
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
-      const isGroup = !!this.activeGroup
-      const to = isGroup ? this.activeGroup : this.active
-      if (!to) { this.sending = false; return }
-      const tmp = { id: 'tmp-' + Date.now(), _tmp: true, mine: true, sender_id: this.meId,
+      const isGroup = target.scope === 'group'
+      const to = target.to
+      if (!to) return
+      const tmp = { id: this.tmpId(), _tmp: true, mine: true, sender_id: this.meId,
         content: att.name, kind: 'file', attachment: att, created_at: now,
-        _retry: { scope: isGroup ? 'group' : 'direct', to, kind: 'file', attachment: att } }
-      const list = isGroup ? this.gMsgs : this.msgs
-      list.push(tmp)
-      this.$nextTick(() => { const el = isGroup ? this.$refs.gBody : this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
+        _retry: { scope: target.scope, to, kind: 'file', attachment: att } }
+      if (this.inTarget(target)) {
+        ;(isGroup ? this.gMsgs : this.msgs).push(tmp)
+        this.$nextTick(() => { const el = isGroup ? this.$refs.gBody : this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
+      }
       try {
         if (isGroup) await api.post('/groups/' + to + '/messages', { kind: 'file', attachment: att })
         else await api.post('/messages', { to_user_id: to, kind: 'file', attachment: att })
       } catch (err) {
         tmp._failed = true
+        if (!this.inTarget(target)) this.stashFailed(target.scope, to, tmp)
         toast.error((err.response?.data?.error || '文件没发出去') + '，可以点气泡下面的重发')
-        this.sending = false
         return
       }
-      if (isGroup) { this.gMsgs = this.gMsgs.filter(m => m !== tmp); await this.loadGMsgs(); this.loadGroups() }
-      else { this.msgs = this.msgs.filter(m => m !== tmp); await this.loadMsgs(); this.loadConvs() }
-      this.sending = false
+      this.gMsgs = this.gMsgs.filter(m => m !== tmp)
+      this.msgs = this.msgs.filter(m => m !== tmp)
+      if (this.inTarget(target)) {
+        if (isGroup) await this.loadGMsgs(); else await this.loadMsgs()
+      }
+      if (isGroup) this.loadGroups(); else this.loadConvs()
     },
     // ── 群管理（整页） ──
     async openGroupSettings() {
@@ -2180,7 +2344,11 @@ export default {
     },
     // ── 会话置顶/免打扰（右键/长按/键盘菜单） ──
     onGlobalKey(e) {
-      if (e.key === 'Escape' && this.convMenu) { this.convMenu = null }
+      if (e.key !== 'Escape') return
+      if (this.gSearchOpen) { this.closeGroupSearch(); return }
+      if (this.dmSearchOpen) { this.closeDmSearch(); return }
+      if (this.convMenu) { this.convMenu = null; return }
+      if (this.mentionOpen) this.mentionOpen = false
     },
     // 键盘开菜单：Shift+F10 / Menu 键，锚在会话行上（此前键盘用户开不了置顶静音）
     openConvMenuKey(e, scope, row) {
@@ -2249,6 +2417,12 @@ export default {
         menu.busy = false
       }
     },
+    // 服务端时钟与本机差：created_at 是服务端时间，撤回 2 分钟
+    // 窗口按服务端算，本机时区不同/时钟不准也不误判入口
+    noteServerTime(serverTime) {
+      const t = new Date(String(serverTime || '').replace(' ', 'T')).getTime()
+      if (!isNaN(t)) this._serverOffsetMs = t - Date.now()
+    },
     // ── 撤回（仅自己、2 分钟内；后端是准绳，超时明说） ──
     canRecall(m, scope) {
       if (!m || m._tmp || m._failed || m._local || m.kind === 'recalled') return false
@@ -2256,7 +2430,8 @@ export default {
       if (!mine || !m.id) return false
       const t = new Date(String(m.created_at || '').replace(' ', 'T')).getTime()
       if (isNaN(t)) return false
-      return Date.now() - t < 120 * 1000 // 2 分钟内才给入口
+      const age = Date.now() + (this._serverOffsetMs || 0) - t
+      return age > -5 * 60 * 1000 && age < 120 * 1000 // 2 分钟内才给入口
     },
     async recallMsg(m, scope) {
       if (this.recallBusy) return

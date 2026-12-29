@@ -1193,6 +1193,19 @@ def group_messages_around(gid, user=None):
     })
 
 
+def _search_kind_clause(q, prefix):
+    """摘要词搜索：图片消息正文是 URL、文件消息正文是文件名，
+    搜「图片/文件」按 kind/URL 前缀命中，与气泡摘要 [图片]/
+    [文件] 对得上（语音正文已是 [语音] X秒，LIKE 自然命中）。
+    prefix 是表别名（gm./m.），回拼进 WHERE 的 OR 片段。"""
+    clause = ''
+    if '图片' in q:
+        clause += " OR " + prefix + "content LIKE '/uploads/images/%%'"  # %% 防 pymysql 占位符解析
+    if '文件' in q:
+        clause += " OR " + prefix + "kind='file'"
+    return clause
+
+
 def _like_pattern(q):
     """群内搜索的 LIKE 模式：用 ! 作转义符，不用反斜杠。
 
@@ -1225,16 +1238,17 @@ def group_messages_search(gid, user=None):
             if not cur.fetchone():
                 return jsonify({'error': '你不是群成员'}), 403
             like = _like_pattern(q)
+            kind_clause = _search_kind_clause(q, 'gm.')
             cur.execute("""SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
                     CAST(gm.recalled_at AS CHAR) AS recalled_at,
                     u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
-                WHERE gm.group_id=%s AND gm.recalled_at IS NULL AND (gm.content LIKE %s ESCAPE '!' OR gm.attachment LIKE %s ESCAPE '!')
+                WHERE gm.group_id=%s AND gm.recalled_at IS NULL AND (gm.content LIKE %s ESCAPE '!' OR gm.attachment LIKE %s ESCAPE '!'""" + kind_clause + """)
                 ORDER BY gm.id DESC LIMIT %s""", (gid, like, like, limit))
             rows = [_shape_msg(r, user['id']) for r in cur.fetchall()]
-            cur.execute("SELECT COUNT(*) AS c FROM group_messages WHERE group_id=%s AND recalled_at IS NULL AND (content LIKE %s ESCAPE '!' OR attachment LIKE %s ESCAPE '!')", (gid, like, like))
+            cur.execute("SELECT COUNT(*) AS c FROM group_messages gm WHERE gm.group_id=%s AND gm.recalled_at IS NULL AND (gm.content LIKE %s ESCAPE '!' OR gm.attachment LIKE %s ESCAPE '!'" + kind_clause + ")", (gid, like, like))
             total = cur.fetchone()['c']
     finally:
         conn.close()
@@ -1478,7 +1492,8 @@ def messages_read_all(user=None):
     此前只能逐个点开会话清未读，攒多了没法一键清。口径与消息
     列表徽标一致：单聊 messages.read_at、群聊 message_reads
     （只自己所在群、自己发的不算）、系统通知只 admin_notice
-    （点赞评论等通知中心的不动）。回各路实际清掉条数。
+    （点赞评论等通知中心的不动）、群 @ 通知（extra kind=group，
+    评论 @ 不动）。回各路实际清掉条数。
     """
     conn = get_conn()
     try:
@@ -1500,11 +1515,31 @@ def messages_read_all(user=None):
                         "AND is_read=0",
                         (user['id'],))
             notices = cur.rowcount
+            # 群 @ 通知与群未读同源：全部已读后铃铛里 @ 还亮着是
+            # 双计（进群时会清，全部已读此前漏了这一路）
+            cur.execute("SELECT id, extra FROM notifications "
+                        "WHERE user_id=%s AND type='mention' AND is_read=0",
+                        (user['id'],))
+            _mention_ids = []
+            for _r in cur.fetchall():
+                try:
+                    _e = json.loads(_r.get('extra') or '{}')
+                except Exception:
+                    continue
+                if isinstance(_e, dict) and _e.get('kind') == 'group':
+                    _mention_ids.append(_r['id'])
+            mentions = 0
+            if _mention_ids:
+                cur.execute(
+                    "UPDATE notifications SET is_read=1 WHERE id IN (" +
+                    ','.join(['%s'] * len(_mention_ids)) + ")",
+                    _mention_ids)
+                mentions = cur.rowcount
         conn.commit()
     finally:
         conn.close()
     return jsonify({'ok': True, 'direct': direct, 'group': group,
-                    'notices': notices})
+                    'notices': notices, 'mentions': mentions})
 
 
 @bp.route('/api/messages', methods=['GET'])
@@ -1678,21 +1713,22 @@ def message_search(user=None):
             if err:
                 return err
             like = _like_pattern(q)
+            kind_clause = _search_kind_clause(q, 'm.')
             pair = (user['id'], peer_id, peer_id, user['id'])
             cur.execute(
                 _DM_SELECT + """ AND m.recalled_at IS NULL
                 AND (m.content LIKE %s ESCAPE '!'
-                     OR m.attachment LIKE %s ESCAPE '!')
+                     OR m.attachment LIKE %s ESCAPE '!'""" + kind_clause + """)
                 ORDER BY m.id DESC LIMIT %s""",
                 pair + (like, like, limit))
             rows = _shape_dm_rows(cur.fetchall(), user['id'], peer_id, cur)
             cur.execute(
-                """SELECT COUNT(*) AS c FROM messages
-                WHERE ((sender_id=%s AND receiver_id=%s)
-                    OR (sender_id=%s AND receiver_id=%s))
-                AND recalled_at IS NULL
-                AND (content LIKE %s ESCAPE '!'
-                     OR attachment LIKE %s ESCAPE '!')""",
+                """SELECT COUNT(*) AS c FROM messages m
+                WHERE ((m.sender_id=%s AND m.receiver_id=%s)
+                    OR (m.sender_id=%s AND m.receiver_id=%s))
+                AND m.recalled_at IS NULL
+                AND (m.content LIKE %s ESCAPE '!'
+                     OR m.attachment LIKE %s ESCAPE '!'""" + kind_clause + ")",
                 pair + (like, like))
             total = cur.fetchone()['c']
     finally:
