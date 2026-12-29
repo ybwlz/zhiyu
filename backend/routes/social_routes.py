@@ -62,6 +62,7 @@ def notifications_list(user=None):
             # App「提到我」类传 types=mention 只回这类。
             # 带 types 时 unread 只数该 types（App 互动 tab 不再客户端扣账）；
             # 不带 types 旧口径不变。types 传了但全不认识：回空，不回全部。
+            base_hide_sql, base_hide_args = hide_sql, list(hide_args)
             raw_types = request.args.get('types')
             want = [t for t in (raw_types or '').split(',') if t in KNOWN_NOTI_TYPES]
             if raw_types:
@@ -101,9 +102,16 @@ def notifications_list(user=None):
             unread_sql = "SELECT COUNT(*) AS c FROM notifications n WHERE n.user_id=%s AND n.is_read=0" + unread_hide_sql
             cur.execute(unread_sql, [user['id']] + unread_hide_args)
             unread = cur.fetchone()['c']
+            # tab 徽标按类数：全量口径（不跟 types 筛选走，切 tab 不跳数；
+            # 只排除偏好关掉的类，与全部页未读同源，各类分区求和=全部未读）
+            cur.execute("SELECT n.type AS t, COUNT(*) AS c FROM notifications n "
+                        "WHERE n.user_id=%s AND n.is_read=0" + base_hide_sql +
+                        " GROUP BY n.type", [user['id']] + base_hide_args)
+            unread_by_type = {r['t']: r['c'] for r in cur.fetchall()}
     finally:
         conn.close()
-    return jsonify({'list': rows, 'unread': unread, 'has_more': has_more})
+    return jsonify({'list': rows, 'unread': unread, 'has_more': has_more,
+                    'unread_by_type': unread_by_type})
 
 @bp.route('/api/notifications/prefs', methods=['GET', 'PUT'])
 @require_login

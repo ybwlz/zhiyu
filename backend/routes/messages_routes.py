@@ -1075,6 +1075,23 @@ def group_messages_list(gid, user=None):
                 cur.execute("""INSERT IGNORE INTO message_reads (message_id, user_id)
                     SELECT id, %s FROM group_messages WHERE group_id=%s AND sender_id<>%s""",
                     (user['id'], gid, user['id']))
+                # 进群即读到本群 @：mention 通知同步已读，不与群未读双计；
+                # extra 是 JSON 串，逐条解析只清本群（别群/评论 @ 不动，
+                # 坏 extra 跳过不拖垮拉消息）
+                cur.execute("SELECT id, extra FROM notifications WHERE user_id=%s "
+                            "AND type='mention' AND is_read=0", (user['id'],))
+                _done = []
+                for _r in cur.fetchall():
+                    try:
+                        _e = json.loads(_r.get('extra') or '{}')
+                    except Exception:
+                        continue
+                    if isinstance(_e, dict) and _e.get('kind') == 'group' \
+                            and str(_e.get('group_id')) == str(gid):
+                        _done.append(_r['id'])
+                if _done:
+                    cur.execute("UPDATE notifications SET is_read=1 WHERE id IN (" +
+                                ','.join(['%s'] * len(_done)) + ")", _done)
                 conn.commit()
             cur.execute("SELECT COUNT(*) AS c FROM chat_group_members WHERE group_id=%s", (gid,))
             member_count = cur.fetchone()['c']
@@ -1476,8 +1493,11 @@ def messages_read_all(user=None):
                 WHERE m.user_id=%s AND gm.sender_id<>%s""",
                         (user['id'], user['id'], user['id']))
             group = cur.rowcount
+            # 私信通知与单聊未读同源：单聊已全清，message 通知留着
+            # 会在通知中心/铃铛再计一遍（双计），一并标已读
             cur.execute("UPDATE notifications SET is_read=1 "
-                        "WHERE user_id=%s AND type='admin_notice' AND is_read=0",
+                        "WHERE user_id=%s AND type IN ('admin_notice','message') "
+                        "AND is_read=0",
                         (user['id'],))
             notices = cur.rowcount
         conn.commit()
@@ -1558,6 +1578,10 @@ def message_history(user=None):
             if before is None:
                 # 只有拉最新（打开会话）才标已读；翻更早不误标
                 cur.execute("UPDATE messages SET read_at=NOW() WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (peer_id, user['id']))
+                # 同上：读完这位对方的私信，其 message 通知同步已读不双计
+                cur.execute("UPDATE notifications SET is_read=1 WHERE user_id=%s "
+                            "AND actor_id=%s AND type='message' AND is_read=0",
+                            (user['id'], peer_id))
             recalled = _recalled_increment(
                 cur, 'messages',
                 '((m.sender_id=%s AND m.receiver_id=%s) OR '

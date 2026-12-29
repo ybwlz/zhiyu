@@ -6,10 +6,14 @@ export function parseExtra(n) {
   try { return JSON.parse(n?.extra || '{}') || {} } catch (e) { return {} }
 }
 
+// 长标题/长昵称截断带省略号：系统通知标题此前不截，一条 200 字标题
+// 能把整行撑成一堵墙；截了要明说截了（…），不装作标题就这么长。
+const clip = (v, n) => { const t = String(v || ''); return t.length > n ? t.slice(0, n) + '…' : t }
+
 export function notiText(n) {
   if (!n) return ''
-  const who = n.nickname || n.username || '有人'
-  const title = (n.doc_title || '').slice(0, 16)
+  const who = clip(n.nickname || n.username || '有人', 16)
+  const title = clip(n.doc_title, 16)
   const e = parseExtra(n)
   switch (n.type) {
     case 'like': return `${who} 点赞了你的笔记${title ? `「${title}」` : ''}`
@@ -17,7 +21,7 @@ export function notiText(n) {
     case 'comment': return `${who} 评论了你的笔记${title ? `「${title}」` : ''}`
     case 'reply': return `${who} 回复了你的评论${title ? `（在「${title}」下）` : ''}`
     case 'mention': return e.kind === 'group'
-      ? `${who} 在群聊${e.group_name ? `「${String(e.group_name).slice(0, 16)}」` : ''}里 @了你`
+      ? `${who} 在群聊${e.group_name ? `「${clip(e.group_name, 16)}」` : ''}里 @了你`
       : `${who} 在评论里 @了你${title ? `（在「${title}」下）` : ''}`
     case 'friend_request': return `${who} 请求添加你为好友`
     case 'friend_accepted': return `${who} 通过了你的好友申请`
@@ -25,11 +29,11 @@ export function notiText(n) {
     case 'message': return e.kind === 'voice'
       ? `${who} 给你发来一条语音 [语音]${e.duration ? ' ' + e.duration + '秒' : ''}`
       : `${who} 给你发来一条消息`
-    case 'series_update': return `你追更的合集「${(e.series_title || '').slice(0, 16)}」更新了${e.chapter_title ? `：${String(e.chapter_title).slice(0, 20)}` : ''}`
-    case 'doc_update': return `${who} 更新了你订阅的笔记${(e.doc_title || title) ? `「${String(e.doc_title || title).slice(0, 16)}」` : ''}`
+    case 'series_update': return `你追更的合集「${clip(e.series_title, 16)}」更新了${e.chapter_title ? `：${clip(e.chapter_title, 20)}` : ''}`
+    case 'doc_update': return `${who} 更新了你订阅的笔记${(e.doc_title || title) ? `「${clip(e.doc_title || title, 16)}」` : ''}`
     case 'doc_cited': return `${who} 在「${String(e.from_title || '一篇笔记').slice(0, 16)}」里引用了你的笔记`
     case 'digest': return '每日摘要已生成'
-    case 'admin_notice': return e.title || '系统通知'
+    case 'admin_notice': return clip(e.title, 40) || '系统通知'
     case 'admin_coins': return e.kind === 'deduct' || (e.amount || 0) < 0
       ? `管理员扣除了你 ${Math.abs(e.amount || 0)} 知屿币`
       : `站长给你发放了 ${e.amount || 0} 知屿币`

@@ -17,14 +17,15 @@
     <template v-else>
     <div class="nt-cats" role="tablist" aria-label="通知分类">
       <button v-for="c in CATS" :key="c.key" type="button" role="tab"
-        :aria-selected="cat === c.key" :class="{ on: cat === c.key }" @click="pickCat(c.key)">{{ c.label }}</button>
+        :aria-selected="cat === c.key" :class="{ on: cat === c.key }" @click="pickCat(c.key)">{{ c.label }}<span v-if="catUnread(c) > 0" class="nt-cat-badge">{{ catUnread(c) > 99 ? '99+' : catUnread(c) }}</span></button>
     </div>
     <div v-if="loading" class="nt-tip">加载中…</div>
     <EmptyState v-else-if="loadError" icon="bell" title="通知没加载出来"
       text="不是没有通知，是这次没拉到" cta-text="重新加载" @cta="load(true)" />
     <EmptyState v-else-if="!items.length" icon="bell"
       :title="cat === 'all' ? '暂无通知' : '这一类暂无通知'"
-      text="点赞、评论、@提醒、合集更新这些会出现在这里" />
+      text="点赞、评论、@提醒、合集更新这些会出现在这里"
+      :cta-text="emptyCta.label" @cta="router.push(emptyCta.to)" />
     <template v-else>
       <div v-if="refreshError" class="nt-refresh-err">{{ refreshError }}
         <button type="button" @click="load()">重试</button></div>
@@ -59,7 +60,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
@@ -86,6 +87,21 @@ const PAGE = 30
 const cat = ref('all')
 const items = ref([])
 const unread = ref(0)
+// tab 徽标：后端 unread_by_type 全量口径，各类 types 分区不重叠，
+// 六类徽标求和=全部未读，不双计；本地标已读/删除同步扣减
+const unreadByType = ref({})
+const catUnread = (c) => c.types
+  ? c.types.split(',').reduce((sum, t) => sum + (unreadByType.value[t] || 0), 0)
+  : Object.values(unreadByType.value).reduce((a, b) => a + b, 0)
+function decUnread(n) {
+  unread.value = Math.max(0, unread.value - 1)
+  if (unreadByType.value[n.type]) unreadByType.value = { ...unreadByType.value, [n.type]: unreadByType.value[n.type] - 1 }
+}
+// 空态去处：没通知别留死胡同，按类指到能产生这类动态的地方
+const emptyCta = computed(() => ({
+  message: { label: '去消息看看', to: '/zhiyu/messages' },
+  friend: { label: '去找好友', to: '/zhiyu/friends?tab=friends' },
+}[cat.value] || { label: '去广场看看', to: '/zhiyu/notes' }))
 const hasMore = ref(false)
 const loading = ref(true)
 const loadingMore = ref(false)
@@ -117,6 +133,7 @@ async function load(reset = false) {
     items.value = d.list || []
     serverOffset.value = items.value.length
     unread.value = d.unread || 0
+    if (d.unread_by_type) unreadByType.value = d.unread_by_type
     hasMore.value = !!d.has_more
     loadError.value = false
     moreError.value = ''
@@ -143,6 +160,7 @@ async function loadMore() {
     const seen = new Set(items.value.map(x => x.id))
     items.value = items.value.concat((d.list || []).filter(x => !seen.has(x.id)))
     unread.value = d.unread || 0
+    if (d.unread_by_type) unreadByType.value = d.unread_by_type
     hasMore.value = !!d.has_more
   } catch (e) {
     if (seq === loadSeq && catAt === cat.value) moreError.value = '更多通知没加载出来，可以重试。'
@@ -171,6 +189,8 @@ async function readAll() {
     await api.post('/notifications/read', types ? { types: types.split(',') } : undefined)
     items.value.forEach(n => (n.is_read = 1))
     unread.value = 0
+    if (types) { const m = { ...unreadByType.value }; types.split(',').forEach(t => (m[t] = 0)); unreadByType.value = m }
+    else unreadByType.value = {}
     toast.success(types ? '本类全部标为已读了，其他类没动' : '全部标为已读了')
   } catch (e) { toast.error(humanError(e, '全部已读没成功，通知还在，可以重试')) }
   busy.value = false
@@ -182,7 +202,7 @@ async function delOne(n) {
     await api.delete('/notifications/' + n.id)
     items.value = items.value.filter(x => x.id !== n.id)
     serverOffset.value = Math.max(0, serverOffset.value - 1)
-    if (!n.is_read) unread.value = Math.max(0, unread.value - 1)
+    if (!n.is_read) decUnread(n)
     if (!items.value.length && hasMore.value) load(true)
   } catch (e) { toast.error(humanError(e, '这条通知没删掉，可以重试')) }
   busyId.value = null
@@ -200,9 +220,7 @@ async function markSelectedRead() {
   busy.value = true
   try {
     await api.post('/notifications/read', { ids })
-    let dec = 0
-    items.value.forEach(n => { if (picked.value.has(n.id) && !n.is_read) { n.is_read = 1; dec++ } })
-    unread.value = Math.max(0, unread.value - dec)
+    items.value.forEach(n => { if (picked.value.has(n.id) && !n.is_read) { n.is_read = 1; decUnread(n) } })
     toast.success(`已把 ${ids.length} 条标为已读，没勾的没动`)
     toggleBatch()
   } catch (e) { toast.error(humanError(e, '标已读没成功，可以重试')) }
@@ -219,7 +237,7 @@ async function deleteSelected() {
   try {
     const r = await api.post('/notifications/delete', { ids })
     const gone = new Set(ids)
-    unread.value = Math.max(0, unread.value - items.value.filter(n => gone.has(n.id) && !n.is_read).length)
+    items.value.filter(n => gone.has(n.id) && !n.is_read).forEach(n => decUnread(n))
     const removedSeen = items.value.filter(n => gone.has(n.id)).length
     items.value = items.value.filter(n => !gone.has(n.id))
     serverOffset.value = Math.max(0, serverOffset.value - removedSeen)
@@ -232,7 +250,7 @@ async function deleteSelected() {
 async function onItem(n) {
   if (batch.value) { togglePick(n); return }
   if (!n.is_read) {
-    try { await api.post('/notifications/read', { id: n.id }); n.is_read = 1; unread.value = Math.max(0, unread.value - 1) } catch (e) { /* 不挡跳转 */ }
+    try { await api.post('/notifications/read', { id: n.id }); n.is_read = 1; decUnread(n) } catch (e) { /* 不挡跳转 */ }
   }
   if (['digest', 'admin_notice', 'admin_coins', 'redeem'].includes(n.type)) {
     expanded.value = expanded.value === n.id ? null : n.id
@@ -260,6 +278,8 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis);
 .nt-cats { display: flex; gap: 8px; overflow-x: auto; padding: 14px 0 6px; scrollbar-width: none; }
 .nt-cats::-webkit-scrollbar { display: none; }
 .nt-cats button { flex: none; border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
+.nt-cat-badge { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--brand-1); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-sizing: border-box; vertical-align: 1px; }
+.nt-cats button.on .nt-cat-badge { background: #fff; color: var(--brand-1); }
 .nt-cats button.on { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: 700; }
 .nt-tip { text-align: center; padding: 44px 0; color: var(--text2); }
 .nt-item { display: flex; align-items: flex-start; gap: 10px; padding: 13px var(--sp-1); border-bottom: 1px solid var(--border); cursor: pointer; box-sizing: border-box; }
