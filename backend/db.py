@@ -1012,6 +1012,10 @@ def init_db():
             ("ink_answer", "LONGTEXT NULL"),
             # 考试历史（2026-12-12）：作答归到哪一场考试，NULL=平时练习。
             ("exam_session_id", "BIGINT NULL"),
+            # 评分标准逐点明细（2026-12-29）：grading 对象 JSON
+            # （status/points 逐点得分依据/草稿标准），判题任务轮询
+            # 与同步打分共用一份落盘，旧作答为 NULL。
+            ("ai_grading", "JSON NULL"),
         ]:
             cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
                         "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='question_attempts' "

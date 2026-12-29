@@ -346,12 +346,13 @@ def grade_with_rubric(question, given_text, rubric_points,
     if earned == int(earned):
         earned = int(earned)
     comment = data.get('comment')
+    comment = comment.strip()[:1000] if isinstance(comment, str) else ''
     return {
         'earned_score': earned,
         'full_score': int(full) if full == int(full) else full,
         'percent': int(round(earned / full * 100)) if full else 0,
-        'comment': comment.strip()[:1000]
-        if isinstance(comment, str) else '',
+        # 总评不能空：前端把空评语的判题结果判为读不出来
+        'comment': comment or '已按评分标准逐点打分，逐点得分见明细。',
         'points': graded_points,
         'points_hit': [p['text'] for p in graded_points
                        if p['earned_score'] >= p['full_score']],

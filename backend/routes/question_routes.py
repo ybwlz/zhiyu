@@ -1004,13 +1004,15 @@ def questions_attempt(qid):
                 correct = _grade(row['qtype'], _loads(row.get('answer')), given)
             cur.execute("""INSERT INTO question_attempts
                 (user_id, question_id, given_answer, correct, ink_answer,
-                 ai_score, ai_comment, created_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())""",
+                 ai_score, ai_comment, ai_grading, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())""",
                 (user['id'], qid,
                  json.dumps(given, ensure_ascii=False) if given is not None else None,
                  None if correct is None else (1 if correct else 0),
                  json.dumps(ink, ensure_ascii=False) if ink is not None else None,
-                 ai_score, ai_comment))
+                 ai_score, ai_comment,
+                 json.dumps(grading, ensure_ascii=False)
+                 if grading is not None else None))
             attempt_id = cur.lastrowid
             cur.execute("SELECT mastery, due_at FROM question_mastery WHERE user_id=%s AND question_id=%s",
                         (user['id'], qid))

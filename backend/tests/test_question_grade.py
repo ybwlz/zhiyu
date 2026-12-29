@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
-"""题库第九片 AI 判题（2026-12-10）：考试简答题送 ai/tasks kind='grade'，
-执行器读题干+参考答案+学生作答调模型，给分 0-100 + 评语，>=60 算答对并
-按既有口径回写掌握度（步长 0.34）与错题本（attempt.correct）。
+"""题库第九片 AI 判题（2026-12-10；2026-12-29 对齐评分标准两步
+口径）：考试简答题送 ai/tasks kind='grade'，有已确认评分标准才逐点
+打分（result 带 grading 明细，旧字段 score/comment/correct 保留），
+没标准回 rubric_required 草稿不黑箱给分（见
+test_ai_tasks_grading_result_1229）；>=60% 算答对并按既有口径回写
+掌握度（步长 0.34）与错题本（attempt.correct）。
 
 跑法（在 backend 目录下，主仓 venv）：
     ~/workspace/zhiyu-work/zhiyu/backend/venv/bin/python -m pytest tests/test_question_grade.py -v
 连本地 MariaDB（backend/.env 里的开发库 document），AI 调用一律 mock
-routes.ai_task_routes._call_deepseek_text，不打真接口；用完清理自建数据。
+模型入口（ai_routes/ai_task_routes 两处绑定一并 patch），不打真接口；
+用完清理自建数据。
 """
 import json
 import os
@@ -20,7 +24,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from db import get_conn, init_db  # noqa: E402
 from app import app  # noqa: E402
-from routes import ai_task_routes  # noqa: E402
+from routes import ai_routes, ai_task_routes  # noqa: E402
+import contextlib  # noqa: E402
 
 
 def _seed_users():
@@ -51,6 +56,7 @@ def _cleanup(uids):
         with conn.cursor() as cur:
             for uid in uids:
                 cur.execute("DELETE FROM ai_tasks WHERE user_id=%s", (uid,))
+                cur.execute("DELETE FROM grading_rubrics WHERE owner_id=%s", (uid,))
                 cur.execute("DELETE FROM question_attempts WHERE user_id=%s", (uid,))
                 cur.execute("DELETE FROM question_mastery WHERE user_id=%s", (uid,))
                 cur.execute("DELETE FROM questions WHERE owner_id=%s", (uid,))
@@ -96,9 +102,29 @@ class QuestionGradeTest(unittest.TestCase):
         return self.client.post('/api/ai/tasks', json=body,
                                 headers=self._h(tok) if tok else {})
 
+    @contextlib.contextmanager
     def _mock_ai(self, payload_text, err=''):
-        return mock.patch.object(ai_task_routes, '_call_deepseek_text',
-                                 return_value=(payload_text, err))
+        with mock.patch.object(ai_routes, '_call_deepseek_text',
+                               return_value=(payload_text, err)), \
+                mock.patch.object(ai_task_routes, '_call_deepseek_text',
+                                  return_value=(payload_text, err)):
+            yield
+
+    def _confirm_rubric(self, tok, qid):
+        """手动标准直接确认生效（满分 100：要点 60 + 40）。"""
+        r = self.client.post('/api/questions/%d/rubric' % qid, json={
+            'points': [{'text': '三次握手步骤', 'score': 60},
+                       {'text': '表述完整', 'score': 40}]},
+            headers=self._h(tok))
+        self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
+
+    def _grade_payload(self, earned, comment):
+        return json.dumps({'points': [
+            {'text': '三次握手步骤', 'earned_score': earned[0],
+             'evidence': 'SYN', 'missing': ''},
+            {'text': '表述完整', 'earned_score': earned[1],
+             'evidence': '', 'missing': ''}],
+            'comment': comment}, ensure_ascii=False)
 
     def _wait_task(self, tok, task_id, timeout=10):
         deadline = time.time() + timeout
@@ -148,9 +174,9 @@ class QuestionGradeTest(unittest.TestCase):
     # ── 正常判题：高分算对，回写掌握度 ───────────────────────
     def test_grade_happy_path_high_score(self):
         q = self._create(self.tok_a)
+        self._confirm_rubric(self.tok_a, q['id'])
         a = self._attempt(self.tok_a, q['id'], '客户端先发 SYN，服务端回 SYN+ACK，最后客户端发 ACK 确认。')
-        payload = json.dumps({'score': 85, 'comment': '要点齐全，表述清晰。'},
-                               ensure_ascii=False)
+        payload = self._grade_payload((55, 30), '要点齐全，表述清晰。')
         with self._mock_ai(payload):
             r = self._grade(self.tok_a, {'kind': 'grade', 'attempt_id': a['attempt_id']})
             self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
@@ -161,6 +187,10 @@ class QuestionGradeTest(unittest.TestCase):
         self.assertEqual(done['result']['score'], 85)
         self.assertEqual(done['result']['comment'], '要点齐全，表述清晰。')
         self.assertTrue(done['result']['correct'])
+        self.assertEqual(done['result']['grading']['status'], 'graded')
+        self.assertEqual(done['result']['earned_score'], 85)
+        self.assertEqual(done['result']['full_score'], 100)
+        self.assertEqual(len(done['result']['points']), 2)
         self.assertEqual(done['result']['mastery'], 0.34)
         self.assertIsInstance(done['result']['due_at'], int)
         # 作答行已回写：correct=1、分数与评语落盘，错题本不再收它
@@ -179,9 +209,9 @@ class QuestionGradeTest(unittest.TestCase):
     # ── 低分算错，掌握度不动、10 分钟后重练 ──────────────────
     def test_grade_low_score_marks_wrong(self):
         q = self._create(self.tok_a)
+        self._confirm_rubric(self.tok_a, q['id'])
         a = self._attempt(self.tok_a, q['id'], '不知道。')
-        payload = json.dumps({'score': 40, 'comment': '只答了不知道，关键步骤都没提到。'},
-                               ensure_ascii=False)
+        payload = self._grade_payload((25, 15), '只答了不知道，关键步骤都没提到。')
         with self._mock_ai(payload):
             r = self._grade(self.tok_a, {'kind': 'grade', 'attempt_id': a['attempt_id']})
             task_id = r.get_json()['data']['task_id']
@@ -198,13 +228,14 @@ class QuestionGradeTest(unittest.TestCase):
     # ── 模型输出不是 JSON：任务失败，作答保持未判 ───────────
     def test_grade_bad_ai_json_fails_task(self):
         q = self._create(self.tok_a)
+        self._confirm_rubric(self.tok_a, q['id'])
         a = self._attempt(self.tok_a, q['id'], '客户端发 SYN，服务端回 SYN+ACK，客户端发 ACK。')
         with self._mock_ai('这不是 JSON，就是一段闲聊。'):
             r = self._grade(self.tok_a, {'kind': 'grade', 'attempt_id': a['attempt_id']})
             task_id = r.get_json()['data']['task_id']
             done = self._wait_task(self.tok_a, task_id)
         self.assertEqual(done['status'], 'failed')
-        self.assertEqual(done['error'], 'bad_ai_result')
+        self.assertIn('对不上评分标准', done['error'])
         conn = get_conn()
         try:
             with conn.cursor() as cur:
@@ -218,8 +249,9 @@ class QuestionGradeTest(unittest.TestCase):
     # ── 幂等：未判完重复建返回同一任务；判完再建 409 ────────
     def test_grade_idempotent_and_already_graded(self):
         q = self._create(self.tok_a)
+        self._confirm_rubric(self.tok_a, q['id'])
         a = self._attempt(self.tok_a, q['id'], '客户端发 SYN，服务端回 SYN+ACK，客户端发 ACK。')
-        payload = json.dumps({'score': 90, 'comment': '很好。'}, ensure_ascii=False)
+        payload = self._grade_payload((60, 30), '很好。')
         with self._mock_ai(payload):
             r1 = self._grade(self.tok_a, {'kind': 'grade', 'attempt_id': a['attempt_id']})
             r2 = self._grade(self.tok_a, {'kind': 'grade', 'attempt_id': a['attempt_id']})

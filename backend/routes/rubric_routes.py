@@ -133,6 +133,7 @@ def subjective_grade_or_rubric(user_id, question, given, paper_id=None):
                     'earned_score': result['earned_score'],
                     'full_score': result['full_score'],
                     'points': result['points'],
+                    'comment': result['comment'],
                     'rubric_id': rubric['id'],
                     'disclaimer': AI_GRADING_DISCLAIMER}
 
@@ -408,6 +409,19 @@ def _grade_attempt_row(user_id, attempt_id):
                 'grading_points': row['q_grading_points']}
     result, grading = subjective_grade_or_rubric(user_id, question, given)
     if result is None:
+        # rubric_required 的草稿标准也落作答行，判题任务轮询/
+        # 回看时能原样带出，不靠前端记着这一次响应。
+        if grading.get('status') == 'rubric_required':
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("""UPDATE question_attempts SET ai_grading=%s
+                                   WHERE id=%s AND correct IS NULL""",
+                                (json.dumps(grading, ensure_ascii=False),
+                                 attempt_id))
+                conn.commit()
+            finally:
+                conn.close()
         return {'attempt_id': attempt_id, 'correct': None,
                 'earned_score': None, 'full_score': None,
                 'ai_score': None, 'ai_comment': None,
@@ -417,10 +431,13 @@ def _grade_attempt_row(user_id, attempt_id):
     try:
         with conn.cursor() as cur:
             cur.execute("""UPDATE question_attempts
-                           SET correct=%s, ai_score=%s, ai_comment=%s
+                           SET correct=%s, ai_score=%s, ai_comment=%s,
+                               ai_grading=%s
                            WHERE id=%s AND correct IS NULL""",
                         (1 if correct else 0, result['percent'],
-                         result['comment'], attempt_id))
+                         result['comment'],
+                         json.dumps(grading, ensure_ascii=False),
+                         attempt_id))
             if cur.rowcount:
                 cur.execute("""SELECT mastery FROM question_mastery
                                WHERE user_id=%s AND question_id=%s""",

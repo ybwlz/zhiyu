@@ -12,12 +12,18 @@ POST /api/ai/tasks 建任务（pending），进程内守护线程轮询执行：
   'draft:<id>'；只认纸的作者本人，没字/超硬上限 300 页/AI 失败
   标 failed 明说，不建空草稿；超 50 页或超 6 万字分段整理合并
   （第三片，段失败 error='segment_failed:<i>/<n>'）；
-- kind='grade'（题库第九片 AI 判题，2026-12-10）：input_ref 是
-  {attempt_id, question_id}（不是笔记 resource_id）→ 读题干+参考答案+
-  学生作答调模型，给分 0-100 + 评语 → 结果写回 question_attempts
-  （ai_score/ai_comment/correct），掌握度按题库既有口径回写（步长 0.34，
-  ≥60 分算答对），任务标 done 并回填 result_ref='attempt:<id>'；
-  判题结果不进 ai_artifacts（其 kind 是 ENUM，无 'grade'）；
+- kind='grade'（题库第九片 AI 判题，2026-12-10；2026-12-29 对齐
+  评分标准两步口径）：input_ref 是 {attempt_id, question_id}
+  （不是笔记 resource_id）→ 与同步打分共用
+  rubric_routes.subjective_grade_or_rubric：有已确认评分标准才
+  逐点打分（result.grading 带 points 逐点明细+总分点评，旧字段
+  score/comment/correct/mastery/due_at 保留），没有标准不黑箱
+  给分，任务 done 且 result.grading.status='rubric_required' 附
+  草稿标准待确认（作答保持未判，确认后重新建任务补打分）；
+  grading 落 question_attempts.ai_grading，轮询从作答行组装；
+  掌握度按题库既有口径回写（步长 0.34，≥60% 算答对），任务标
+  done 并回填 result_ref='attempt:<id>'；判题结果不进
+  ai_artifacts（其 kind 是 ENUM，无 'grade'）；
 - kind='pipeline'（AI 流水线第二片，2026-12-12；2026-12-27 补
   按主题出题）：input_ref 是 {target:'questions'|'flashcards',
   draft_id XOR resource_id XOR topic, count, qtypes?, difficulty?}
@@ -60,6 +66,7 @@ from routes.flashcard_routes import (
 )
 from routes.paper_routes import (DIRECT_EXT, CONVERTIBLE_EXT,
                                  collect_paper_text, paper_attachment_ext)
+from routes.question_grading import AI_GRADING_DISCLAIMER
 
 bp = Blueprint('ai_tasks', __name__)
 
@@ -67,10 +74,8 @@ POLL_INTERVAL = 3        # 轮询间隔（秒）
 POLL_BATCH = 3           # 单轮最多认领任务数
 MAX_CONTENT_CHARS = 12000  # 摘要输入正文截断（控 token）
 
-# 判题：≥60 分算答对（回写掌握度与错题本共用该口径，见 _run_grade）。
+# 判题：≥60% 算答对（回写掌握度与错题本共用该口径，见 _run_grade）。
 GRADE_PASS_SCORE = 60
-MAX_GRADE_CHARS = 4000  # 判题输入：参考答案/学生作答各截断（控 token）
-MAX_COMMENT_CHARS = 500  # 评语写库时截断
 
 SUMMARY_SYSTEM = ('你是知屿的学习助手。把用户给的笔记内容总结成简洁、结构化的中文摘要：'
                   '先用一句话概括主题，再列 3-6 条要点（每条一行，以「- 」开头）。'
@@ -99,15 +104,6 @@ PAPER_NOTE_SYSTEM = (
     '保留原样，明显识别错字按上下文订正；不要编造原文没有的内容，'
     '读不通的地方如实保留并标注（原文不清）；不要寒暄、不要复述'
     '任务说明，只输出笔记正文本身，不要用代码块包裹全文。')
-
-GRADE_SYSTEM = ('你是「知屿」题库的判题助手。根据题干、参考答案和学生的作答打分，'
-                '只输出一个 JSON 对象，不要输出任何其他文字，不要用 Markdown 代码块包裹。'
-                '字段：{"score": 85, "comment": "评语"}。'
-                '规则：score 是 0-100 的整数，按参考答案的要点给分——要点全对 90 分以上，'
-                '部分对按命中要点比例给分，完全不对或没答到点上给 0-30 分；'
-                'comment 是一两句话的中文评语，先肯定对的部分，再指出缺了什么，不超过 100 字；'
-                '不要编造参考答案里没有的知识点。')
-
 
 def _ok(data, status=200):
     return jsonify({'ok': True, 'data': data}), status
@@ -164,6 +160,20 @@ def _grade_attempt_text(raw):
         return None
     v = v.strip()
     return v or None
+
+
+def _parse_grading(raw):
+    """作答行 ai_grading（JSON 列，驱动回字符串）→ grading dict；
+    空/坏数据回 None。"""
+    if isinstance(raw, dict):
+        return raw
+    if not raw:
+        return None
+    try:
+        v = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return v if isinstance(v, dict) else None
 
 
 def _create_grade_task(user, data):
@@ -513,12 +523,17 @@ def ai_task_get(task_id):
                     except (TypeError, ValueError):
                         result = None
                 elif ref.startswith('attempt:'):
-                    # 判题结果：读作答行（分数/评语/对错）+ 掌握度行
+                    # 判题结果：读作答行（分数/评语/对错/grading 逐点
+                    # 明细或 rubric_required 草稿）+ 掌握度行。旧字段
+                    # score/comment/correct/mastery/due_at 保留兼容，
+                    # grading 与顶层 points/earned_score/full_score
+                    # 镜像供前端解析逐点明细与待确认标准。
                     try:
                         aid = int(ref.split(':', 1)[1])
                         cur.execute("""SELECT a.correct AS correct,
                                               a.ai_score AS ai_score,
                                               a.ai_comment AS ai_comment,
+                                              a.ai_grading AS ai_grading,
                                               a.question_id AS question_id
                                        FROM question_attempts a WHERE a.id=%s""",
                                     (aid,))
@@ -528,6 +543,18 @@ def ai_task_get(task_id):
                                            WHERE user_id=%s AND question_id=%s""",
                                         (task['user_id'], att['question_id']))
                             m = cur.fetchone() or {}
+                            grading = _parse_grading(att.get('ai_grading'))
+                            if grading is None and att.get('correct') is not None:
+                                # 改版前黑箱判完的旧作答没有逐点明细：
+                                # 标 graded、points 为空，不编明细。
+                                grading = {
+                                    'method': 'ai', 'status': 'graded',
+                                    'earned_score': None,
+                                    'full_score': None, 'points': [],
+                                    'comment': att.get('ai_comment'),
+                                    'disclaimer': AI_GRADING_DISCLAIMER,
+                                }
+                            points = grading.get('points') if grading else None
                             result = {
                                 'score': att.get('ai_score'),
                                 'comment': att.get('ai_comment'),
@@ -535,6 +562,13 @@ def ai_task_get(task_id):
                                             else bool(att['correct'])),
                                 'mastery': m.get('mastery', 0.0),
                                 'due_at': _unix(m.get('due_at')),
+                                'earned_score': (grading.get('earned_score')
+                                                 if grading else None),
+                                'full_score': (grading.get('full_score')
+                                               if grading else None),
+                                'points': points if isinstance(points, list)
+                                else [],
+                                'grading': grading,
                             }
                     except (TypeError, ValueError):
                         result = None
@@ -941,33 +975,14 @@ def _run_pipeline(task):
         conn.close()
 
 
-def _parse_grade_result(text):
-    """模型输出抠 JSON {score, comment} 并校验；不合格回 None。
-    score 须是 0-100 的整数（85.0 这类整值浮点也收），comment 须是非空字符串。"""
-    s = (text or '').strip()
-    start, end = s.find('{'), s.rfind('}')
-    if start >= 0 and end > start:
-        s = s[start:end + 1]
-    try:
-        data = json.loads(s)
-    except (TypeError, ValueError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    score = data.get('score')
-    comment = data.get('comment')
-    if isinstance(score, bool) or not isinstance(score, (int, float)):
-        return None
-    score = int(score)
-    if score < 0 or score > 100:
-        return None
-    if not isinstance(comment, str) or not comment.strip():
-        return None
-    return {'score': score, 'comment': comment.strip()[:MAX_COMMENT_CHARS]}
-
-
 def _run_grade(task):
-    """执行 grade：读作答+题目 → 调模型判分 → 回写 attempt 与掌握度。"""
+    """执行 grade：与同步打分同一两步口径（subjective_grade_or_rubric）。
+
+    有已确认评分标准 → 逐点打分，分数/评语/grading 明细写回作答行
+    并回写掌握度（整卷作答另加场次总分，与 attempts/ai-grade 一致）；
+    没标准 → 不给分，grading（rubric_required + 草稿标准）落作答行，
+    任务 done，轮询 result 带草稿待用户确认，确认后重新建任务补打分；
+    AI 不可用 → 任务 failed 明说，作答保持未判可重试。"""
     attempt_id, question_id = _parse_grade_ref(task.get('input_ref'))
     if attempt_id is None or question_id is None:
         _fail_task(task['id'], 'bad_input_ref')
@@ -975,9 +990,14 @@ def _run_grade(task):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT a.user_id AS user_id, a.given_answer AS given_answer, a.ink_answer AS ink_answer,
+            cur.execute("""SELECT a.user_id AS user_id,
+                                  a.given_answer AS given_answer,
                                   a.correct AS correct,
-                                  q.qtype AS qtype, q.stem AS stem, q.answer AS answer
+                                  a.exam_session_id AS exam_session_id,
+                                  q.qtype AS qtype, q.stem AS stem,
+                                  q.material AS material, q.answer AS answer,
+                                  q.score AS score,
+                                  q.grading_points AS grading_points
                            FROM question_attempts a
                            JOIN questions q ON q.id = a.question_id
                            WHERE a.id=%s AND a.question_id=%s""",
@@ -999,51 +1019,75 @@ def _run_grade(task):
         # 建任务后、执行前已被别的路径判过：直接按已判完结，不重复写掌握度
         _finish_grade_task(task['id'], attempt_id)
         return
-    try:
-        reference = json.loads(row.get('answer') or 'null')
-    except Exception:
-        reference = row.get('answer')
-    reference = reference if isinstance(reference, str) else ''
-    user_msg = ('题干：%s\n\n参考答案：\n%s\n\n学生作答：\n%s'
-                % ((row.get('stem') or '').strip(),
-                   reference.strip()[:MAX_GRADE_CHARS],
-                   given[:MAX_GRADE_CHARS]))
-    text, err = _call_deepseek_text(GRADE_SYSTEM, user_msg, temperature=0.3, user_id=task.get('user_id'))
-    if err or not text:
-        _fail_task(task['id'], err or 'empty_result')
+    from routes.rubric_routes import subjective_grade_or_rubric
+    question = {'id': question_id, 'qtype': row['qtype'],
+                'stem': row['stem'], 'material': row['material'],
+                'answer': row['answer'], 'score': row['score'],
+                'grading_points': row['grading_points']}
+    result, grading = subjective_grade_or_rubric(
+        task['user_id'], question, given)
+    if result is None:
+        if grading.get('status') != 'rubric_required':
+            _fail_task(task['id'],
+                       grading.get('message') or 'ai_unavailable')
+            return
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""UPDATE question_attempts SET ai_grading=%s
+                               WHERE id=%s AND correct IS NULL""",
+                            (json.dumps(grading, ensure_ascii=False),
+                             attempt_id))
+                cur.execute("""UPDATE ai_tasks SET status='done',
+                               result_ref=%s, model=%s, finished_at=NOW()
+                               WHERE id=%s""",
+                            ('attempt:%d' % attempt_id,
+                             DEEPSEEK_RESPONSES_MODEL, task['id']))
+            conn.commit()
+        finally:
+            conn.close()
         return
-    graded = _parse_grade_result(text)
-    if graded is None:
-        _fail_task(task['id'], 'bad_ai_result')
-        return
-    correct = graded['score'] >= GRADE_PASS_SCORE
+    correct = result['percent'] >= GRADE_PASS_SCORE
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute("""UPDATE question_attempts
-                           SET correct=%s, ai_score=%s, ai_comment=%s
-                           WHERE id=%s""",
-                        (1 if correct else 0, graded['score'], graded['comment'], attempt_id))
-            # 掌握度回写复用题库既有口径：步长 0.34，到期按更新后掌握度落档
-            cur.execute("SELECT mastery FROM question_mastery WHERE user_id=%s AND question_id=%s",
-                        (task['user_id'], question_id))
-            m = cur.fetchone()
-            mastery = m['mastery'] if m else 0.0
-            now = datetime.now()
-            if correct:
-                mastery = min(1.0, round(mastery + MASTERY_STEP, 4))
-            else:
-                mastery = max(0.0, round(mastery - MASTERY_STEP, 4))
-            due_at = _next_due(mastery, correct, now)
-            cur.execute("""INSERT INTO question_mastery
-                (user_id, question_id, mastery, due_at, updated_at)
-                VALUES (%s, %s, %s, %s, NOW())
-                ON DUPLICATE KEY UPDATE mastery=VALUES(mastery),
-                    due_at=VALUES(due_at), updated_at=NOW()""",
-                (task['user_id'], question_id, mastery, due_at))
-            cur.execute("""UPDATE ai_tasks SET status='done', result_ref=%s, model=%s,
-                           finished_at=NOW() WHERE id=%s""",
-                        ('attempt:%d' % attempt_id, DEEPSEEK_RESPONSES_MODEL, task['id']))
+                           SET correct=%s, ai_score=%s, ai_comment=%s,
+                               ai_grading=%s
+                           WHERE id=%s AND correct IS NULL""",
+                        (1 if correct else 0, result['percent'],
+                         result['comment'],
+                         json.dumps(grading, ensure_ascii=False),
+                         attempt_id))
+            if cur.rowcount:
+                # 掌握度回写复用题库既有口径：步长 0.34，到期按更新后掌握度落档
+                cur.execute("SELECT mastery FROM question_mastery "
+                            "WHERE user_id=%s AND question_id=%s",
+                            (task['user_id'], question_id))
+                m = cur.fetchone()
+                mastery = m['mastery'] if m else 0.0
+                now = datetime.now()
+                if correct:
+                    mastery = min(1.0, round(mastery + MASTERY_STEP, 4))
+                else:
+                    mastery = max(0.0, round(mastery - MASTERY_STEP, 4))
+                due_at = _next_due(mastery, correct, now)
+                cur.execute("""INSERT INTO question_mastery
+                    (user_id, question_id, mastery, due_at, updated_at)
+                    VALUES (%s, %s, %s, %s, NOW())
+                    ON DUPLICATE KEY UPDATE mastery=VALUES(mastery),
+                        due_at=VALUES(due_at), updated_at=NOW()""",
+                    (task['user_id'], question_id, mastery, due_at))
+                if row.get('exam_session_id'):
+                    cur.execute("""UPDATE exam_sessions
+                                   SET score=COALESCE(score, 0) + %s
+                                   WHERE id=%s""",
+                                (result['earned_score'],
+                                 row['exam_session_id']))
+            cur.execute("""UPDATE ai_tasks SET status='done', result_ref=%s,
+                           model=%s, finished_at=NOW() WHERE id=%s""",
+                        ('attempt:%d' % attempt_id,
+                         DEEPSEEK_RESPONSES_MODEL, task['id']))
         conn.commit()
     finally:
         conn.close()
