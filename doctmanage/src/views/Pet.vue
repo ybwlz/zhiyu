@@ -219,4 +219,8 @@ onUnmounted(() => { if (offNet) offNet() })
   .pet-main { flex-direction: column; align-items: stretch; }
   .pet-stage { width: auto; }
 }
+
+/* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */
+@media (min-width: 1440px) { .box-page { max-width: 1300px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1500px; } }
 </style>

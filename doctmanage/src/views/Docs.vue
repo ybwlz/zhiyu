@@ -550,7 +550,8 @@ onUnmounted(() => { if (offNet) offNet() })
 
 <style scoped>
 .room {
-  max-width: 880px;
+  /* 宽屏随 --content-wide 放宽一档（2026-12-29），窄屏仍 880 */
+  max-width: var(--content-wide);
   margin: 0 auto;
   /* P1-24：同 Learn.vue——顶部留白 48px → P1-1 token（64px），清 60px 固定顶栏；
      手机 ≤860px 仍走 68px 规则（下方 @media 覆盖，不受影响）。 */
