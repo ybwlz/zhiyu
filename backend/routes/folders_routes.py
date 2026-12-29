@@ -4,6 +4,7 @@
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from utils import text_field
 from resource_read import use_resources
 from resource_sync import sync_doc
 from resource_write import use_resources_write
@@ -157,7 +158,7 @@ def create_folder(user=None):
     """新建文件夹。body: {name, parent_id?（null=顶层）, sort_order?}"""
     try:
         data = request.get_json(silent=True) or {}
-        name = (data.get('name') or '').strip()
+        name = text_field(data, 'name').strip()
         if not name:
             return jsonify({'error': '文件夹名不能为空'}), 400
         if len(name) > MAX_NAME_LEN:
@@ -216,7 +217,7 @@ def update_folder(fid: int, user=None):
                     return jsonify({'error': 'not_found'}), 404
                 new_name = folder['name']
                 if 'name' in data:
-                    new_name = (data.get('name') or '').strip()
+                    new_name = text_field(data, 'name').strip()
                     if not new_name:
                         return jsonify({'error': '文件夹名不能为空'}), 400
                     if len(new_name) > MAX_NAME_LEN:

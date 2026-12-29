@@ -14,7 +14,7 @@ from pymysql.cursors import DictCursor
 from db import get_conn
 from auth import get_current_user, require_login
 from shared import fetch_doc_visible
-from utils import bump_doc_count, grant_points, daily_points, notify
+from utils import bump_doc_count, grant_points, daily_points, notify, text_field
 from mentions import notify_mentions
 
 bp = Blueprint('notes', __name__)
@@ -450,10 +450,10 @@ def note_comment(doc_id, user=None):
     if err:
         return err
     data = request.get_json(silent=True) or {}
-    content = (data.get('content') or '').strip()
+    content = text_field(data, 'content').strip()
     if not content or len(content) > 1000:
         return jsonify({'error': '评论内容需在 1-1000 字内'}), 400
-    anchor = (data.get('anchor') or '').strip()[:128]
+    anchor = text_field(data, 'anchor').strip()[:128]
     conn = get_conn()
     try:
         with conn.cursor() as cur:

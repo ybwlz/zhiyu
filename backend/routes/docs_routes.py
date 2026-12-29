@@ -24,7 +24,7 @@ from seo_static import doc_static_keys, purge_note_static
 from notification_prefs import wants as _notif_wants
 from utils import (IMG_RE, DOC_SELECT, RES_DOC_SELECT, can_view_doc, make_slug, ensure_unique_slug,
                    gen_public_id, check_sensitive, ai_moderate, grant_points, daily_points, bump_doc_count,
-                   author_levels, descendant_folder_ids)
+                   author_levels, descendant_folder_ids, text_field)
 
 bp = Blueprint('docs', __name__)
 
@@ -647,15 +647,26 @@ def create_doc(user=None):
     try:
         file = request.files.get('file')
         if request.is_json:
-            type_val = (request.json.get('type') or '').strip()
-            title_val = (request.json.get('title') or '').strip()
-            visibility = (request.json.get('visibility') or 'private').strip()
+            _j = request.json if isinstance(request.json, dict) else {}
+            type_val = text_field(_j, 'type').strip()
+            title_val = text_field(_j, 'title').strip()
+            visibility = text_field(_j, 'visibility').strip()
         else:
             type_val = (request.form.get('type') or '').strip()
             title_val = (request.form.get('title') or '').strip()
             visibility = (request.form.get('visibility') or 'private').strip()
         if not type_val or not title_val:
             return jsonify({'error': 'bad_request'}), 400
+        if len(title_val) > 255:
+            return jsonify({'error': '标题太长了，最多 255 字'}), 400
+        if len(type_val) > 100:
+            return jsonify({'error': '分类名太长了，最多 100 字'}), 400
+        if request.is_json:
+            # 正文/格式/附件传了非字符串明说 400，不转成垃圾文本存进去、
+            # 也不在切片时 500。
+            for _f in ('content', 'format', 'attachment'):
+                if _j.get(_f) is not None and not isinstance(_j.get(_f), str):
+                    return jsonify({'error': '笔记内容要是文字，核对一下再保存'}), 400
         if visibility not in ('public', 'private'):
             visibility = 'private'
         # 分歧 #9 防线 2：新建时可直接带 hide_annotations（JSON 与表单同理）。
@@ -670,7 +681,7 @@ def create_doc(user=None):
         price = 0
         preview_only = 0
         if request.is_json:
-            downloadable = 1 if request.json.get('downloadable', 1) else 0
+            downloadable = _as_flag(request.json.get('downloadable', 1))
         elif request.form.get('downloadable') is not None:
             downloadable = 0 if str(request.form.get('downloadable')).strip() in ('0', 'false', '') else 1
             # 付费文档已下线（2026-12-12）：price/preview_only 恒 0，
@@ -857,8 +868,13 @@ def copy_doc_to_studio(doc_id: int, user=None):
         strokes = data.get('strokes') or []
         if not isinstance(strokes, list):
             strokes = []
-        canvas_w = int(data.get('canvas_w') or 0)
-        canvas_h = int(data.get('canvas_h') or 0)
+        try:
+            canvas_w = int(data.get('canvas_w') or 0)
+            canvas_h = int(data.get('canvas_h') or 0)
+        except (TypeError, ValueError):
+            return jsonify({'error': '画布尺寸不对'}), 400
+        if not (0 <= canvas_w <= 100000 and 0 <= canvas_h <= 100000):
+            return jsonify({'error': '画布尺寸不对'}), 400
         strokes_json = json.dumps(strokes, ensure_ascii=False)
         row, err = fetch_doc_visible(doc_id=doc_id)
         if err:
@@ -998,6 +1014,22 @@ def update_doc(doc_id: int, user=None):
         cover_val = strip_signatures(data.get('cover')) if isinstance(data.get('cover'), str) else data.get('cover')
         if type_val is None or title_val is None or content_val is None:
             return jsonify({'error': 'bad_request'}), 400
+        # 非字符串/空标题/超长明说 400：以前标题传列表在 make_slug
+        # 处 500、超长在落库时 500、正文传列表被转成垃圾文本存进去。
+        if not isinstance(type_val, str) or not isinstance(title_val, str) \
+                or not isinstance(data.get('content'), str):
+            return jsonify({'error': '笔记内容要是文字，核对一下再保存'}), 400
+        if not title_val.strip():
+            return jsonify({'error': '标题不能为空'}), 400
+        if not type_val.strip():
+            return jsonify({'error': '分类不能为空'}), 400
+        if len(title_val) > 255:
+            return jsonify({'error': '标题太长了，最多 255 字'}), 400
+        if len(type_val) > 100:
+            return jsonify({'error': '分类名太长了，最多 100 字'}), 400
+        if cover_val is not None and (not isinstance(cover_val, str)
+                                      or len(cover_val) > 255):
+            return jsonify({'error': '封面地址不对'}), 400
         visibility = data.get('visibility')
         # ── 公开审核（敏感词秒拦 → AI 二审；AI 不可用先上架+待审；转私密清空审核状态） ──
         audit_status = ''
@@ -1207,7 +1239,17 @@ def put_doc_draft(doc_id: int, user=None):
     data = request.get_json(silent=True) or {}
     if data.get('content') is None:
         return jsonify({'error': 'bad_request'}), 400
+    if not isinstance(data.get('content'), str):
+        return jsonify({'error': '笔记内容要是文字，核对一下再保存'}), 400
+    if data.get('title') is not None and \
+            (not isinstance(data.get('title'), str)
+             or len(data.get('title')) > 255):
+        return jsonify({'error': '标题太长了，最多 255 字'}), 400
+    if data.get('cover') is not None and not isinstance(data.get('cover'), str):
+        return jsonify({'error': '封面地址不对'}), 400
     base_version = data.get('base_version')
+    if isinstance(base_version, bool):
+        return jsonify({'error': 'bad_request'}), 400
     if base_version is not None:
         try:
             base_version = int(base_version)
@@ -1486,8 +1528,22 @@ def restore_doc_version(doc_id: int, version_id: int, user=None):
             ver = cur.fetchone()
             if not ver:
                 return jsonify({'error': 'not_found'}), 404
-            _apply_doc_content(cur, doc, ver['title'] or doc['title'],
-                               ver['content'] or '')
+            # 公开笔记回退旧版同样过敏感词检查，不许借回退绕审核
+            # 把含敏感词的旧版直接上线（口径同修改稿确认）。
+            if doc['visibility'] == 'public' and ver['content']:
+                bad = check_sensitive(ver['content'])
+                if bad:
+                    return jsonify({'error': f'内容含敏感词「{bad}」，'
+                                             '无法回退公开笔记'}), 400
+            _title = ver['title'] or doc['title']
+            _content = ver['content'] or ''
+            _apply_doc_content(cur, doc, _title, _content)
+            _sync_references(cur, doc_id, user['id'], _title, _content,
+                             doc['visibility'])
+            if doc['visibility'] == 'public' and \
+                    (_content != (doc.get('content') or '')
+                     or _title != (doc.get('title') or '')):
+                _notify_subscribers(cur, doc_id, user['id'], _title)
             cur.execute("DELETE FROM doc_drafts WHERE doc_id=%s", (doc_id,))
         conn.commit()
     finally:

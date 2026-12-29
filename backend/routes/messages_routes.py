@@ -18,7 +18,7 @@ from quota import (check_quota, find_file_by_sha256, quota_exceeded_response,
                    storage_path_to_url)
 from auth import require_login
 from signed_uploads import rewrite_content, sign_url, strip_signatures
-from utils import notify
+from utils import notify, text_field
 from mentions import notify_mentions
 
 bp = Blueprint('messages', __name__)
@@ -479,7 +479,7 @@ def message_upload(user=None):
 def message_send(user=None):
     data = request.get_json(silent=True) or {}
     to_key = str(data.get('to_user_id') or '').strip()
-    content = strip_signatures((data.get('content') or '').strip())
+    content = strip_signatures(text_field(data, 'content').strip())
     kind = str(data.get('kind') or 'text')
     att = data.get('attachment')
     if not to_key:
@@ -727,7 +727,7 @@ def _validate_group_members(cur, owner_id, member_ids):
 def group_create(user=None):
     """创建群聊：{name, member_ids:[]}"""
     data = request.get_json(silent=True) or {}
-    name = (data.get('name') or '').strip()
+    name = text_field(data, 'name').strip()
     try:
         member_ids = [int(x) for x in (data.get('member_ids') or [])]
     except (TypeError, ValueError):
@@ -1215,7 +1215,7 @@ def group_messages_search(gid, user=None):
 @require_login
 def group_message_send(gid, user=None):
     data = request.get_json(silent=True) or {}
-    content = strip_signatures((data.get('content') or '').strip())
+    content = strip_signatures(text_field(data, 'content').strip())
     kind = str(data.get('kind') or 'text')
     att = data.get('attachment')
     if kind not in ('text', 'file', 'voice'):

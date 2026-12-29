@@ -17,7 +17,7 @@ from ai_memory import (get_user_memory, save_user_memory, list_items,
                        auto_extract_enabled, set_auto_extract, add_item,
                        confirm_item, reject_item, delete_item, update_item,
                        is_sensitive)
-from utils import gen_public_id, make_slug, ensure_unique_slug
+from utils import gen_public_id, make_slug, ensure_unique_slug, text_field
 
 bp = Blueprint('ai_account', __name__)
 
@@ -356,7 +356,7 @@ def create_session(user=None):
     messages = _clean_messages(data.get('messages'))
     if messages is None:
         return jsonify({'error': 'messages 非法'}), 400
-    title = (data.get('title') or '').strip()
+    title = text_field(data, 'title').strip()
     if not title:
         title = _default_title(messages)
     title = title[:255]
@@ -441,7 +441,7 @@ def save_note(user=None):
     tags（可选）：AI 建议的标签名数组，沿用标签系统的口径落库
     （不存在自动建、去重、单个 ≤20 字、最多 10 个；非数组 400）。"""
     data = request.get_json(silent=True) or {}
-    title = (data.get('title') or '').strip()
+    title = text_field(data, 'title').strip()
     content = data.get('content') or ''
     if not title:
         return jsonify({'error': '标题不能为空'}), 400

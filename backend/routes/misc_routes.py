@@ -8,7 +8,7 @@ from db import get_conn
 from resource_read import use_resources
 from resource_write import use_resources_write
 from auth import require_login
-from utils import DOC_SELECT, RES_DOC_SELECT, grant_points
+from utils import DOC_SELECT, RES_DOC_SELECT, grant_points, text_field
 from signed_uploads import sign_doc_row
 
 bp = Blueprint('misc', __name__)
@@ -127,7 +127,7 @@ def reading_progress_save(user=None):
         pct = max(0, min(100, int(data.get('pct') or 0)))
     except (TypeError, ValueError):
         pct = 0
-    heading = (data.get('heading') or '')[:255] or None
+    heading = text_field(data, 'heading')[:255] or None
     finished = 1 if data.get('finished') else (1 if pct >= 98 else 0)
     if not doc_id:
         return jsonify({'error': '缺少笔记'}), 400

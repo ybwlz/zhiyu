@@ -60,6 +60,16 @@ def gen_public_id():
     alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
     return ''.join(secrets.choice(alphabet) for _ in range(10))
 
+def text_field(data, key, default=''):
+    """取请求体里的文字字段：非字符串（数字/列表/字典/布尔）一律当没填，
+    回 default。防 (data.get(k) or '').strip() 在非字符串上 500——
+    调用方原有的空值校验（不能为空等）会接着给出 400 人话。"""
+    if not isinstance(data, dict):
+        return default
+    v = data.get(key)
+    return v if isinstance(v, str) else default
+
+
 def make_slug(text: str) -> str:
     s = text.strip().lower()
     s = re.sub(r'[^a-z0-9\u4e00-\u9fa5]+', '-', s)

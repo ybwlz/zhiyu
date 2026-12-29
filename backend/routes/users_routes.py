@@ -21,7 +21,7 @@ from auth import (CODE_RESEND, CODE_TTL, EMAIL_CODES, get_current_user,
 from signed_uploads import sign_doc_row
 from privacy import can_view_profile
 from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT, mask_email,
-                   author_levels, level_for_score)
+                   author_levels, level_for_score, text_field)
 
 bp = Blueprint('users', __name__)
 
@@ -378,6 +378,12 @@ def user_likes(uid):
 @require_login
 def update_profile(user=None):
     data = request.get_json(silent=True) or {}
+    # 文字字段传了非字符串（数字/列表/字典）明说 400，不 500、
+    # 也不当空串把原资料悄悄清掉。
+    for _f in ('nickname', 'bio', 'home_signature', 'interests', 'avatar',
+               'gender', 'birthday', 'region'):
+        if data.get(_f) is not None and not isinstance(data.get(_f), str):
+            return jsonify({'error': '资料要是文字，核对一下再保存'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -539,7 +545,7 @@ def apply_avatar(user=None):
     # 永远压不过自定义图，选了跟没选一样）；url 必须是本人历史里
     # 的（防拿别人的图路径乱填），口径同 /api/user/cover/apply。
     data = request.get_json(silent=True) or {}
-    kind = (data.get('kind') or '').strip()
+    kind = text_field(data, 'kind').strip()
     value = str(data.get('value') or '').strip()[:255]
     if kind == 'preset':
         try:
@@ -588,7 +594,7 @@ def delete_avatar_history(user=None):
     # history 超限挤出条目时的释放）；是当前头像时文件还被
     # users.avatar 引用着，不释放。
     data = request.get_json(silent=True) or {}
-    kind = (data.get('kind') or '').strip()
+    kind = text_field(data, 'kind').strip()
     value = str(data.get('value') or '').strip()[:255]
     if kind not in ('url', 'preset') or not value:
         return jsonify({'error': 'bad_request'}), 400
@@ -791,7 +797,7 @@ def cancel_account(user=None):
                 if not password or not check_password_hash(row['password_hash'], password):
                     return jsonify({'error': '密码不正确'}), 400
             else:
-                code = (data.get('code') or '').strip()
+                code = text_field(data, 'code').strip()
                 mail = (row['email'] or '').strip().lower()
                 rec = EMAIL_CODES.get(mail)
                 if (not code or not rec or rec['expires'] < datetime.now()

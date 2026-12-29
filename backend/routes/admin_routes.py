@@ -12,7 +12,7 @@ from resource_read import use_resources
 from resource_sync import sync_doc, sync_user_docs_deleted
 from resource_write import use_resources_write
 from auth import require_perm, require_role, require_backend, user_can, ALL_PERMS
-from utils import grant_points, log_admin, check_sensitive, ai_moderate, mask_email
+from utils import grant_points, log_admin, check_sensitive, ai_moderate, mask_email, text_field
 from utils import grant_points, log_admin, check_sensitive, ai_moderate
 from recycle_bin import purge_doc, release_files
 from seo_static import (doc_static_keys, purge_note_static,
@@ -465,7 +465,7 @@ def admin_approve(user, did):
 @require_perm('audit')
 def admin_reject(user, did):
     data = request.get_json(silent=True) or {}
-    reason = (data.get('reason') or '违规内容').strip()[:255]
+    reason = text_field(data, 'reason').strip()[:255] or '违规内容'
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -565,7 +565,7 @@ def admin_grant_coins(user):
     amount = data.get('amount')
     if isinstance(amount, bool) or not isinstance(amount, int):
         return jsonify({'error': '数量请填 1 到 100000 的整数'}), 400
-    note = (data.get('note') or '').strip()
+    note = text_field(data, 'note').strip()
     if len(note) > 200:
         return jsonify({'error': '备注太长了，最多 200 字'}), 400
     if not uid or amount <= 0 or amount > 100000:
@@ -609,7 +609,7 @@ def admin_deduct_coins(user):
     if isinstance(amount, bool) or not isinstance(amount, int) \
             or amount <= 0 or amount > 100000:
         return jsonify({'error': '数量请填 1 到 100000 的整数'}), 400
-    note = (data.get('note') or '').strip()
+    note = text_field(data, 'note').strip()
     if not note:
         return jsonify({'error': '扣币备注必填，写清为什么扣，用户会收到通知'}), 400
     if len(note) > 200:
@@ -787,8 +787,8 @@ def admin_revoke_code(user, cid):
 def admin_notice(user):
     data = request.get_json(silent=True) or {}
     target = data.get('target')  # 'all' 或 [user_id...]
-    content = (data.get('content') or '').strip()
-    title = (data.get('title') or '').strip() or '系统通知'
+    content = text_field(data, 'content').strip()
+    title = text_field(data, 'title').strip() or '系统通知'
     if not content:
         return jsonify({'error': '通知内容不能为空'}), 400
     if len(title) > 100:

@@ -18,6 +18,7 @@ except ImportError:  # 旧版 config（生产）没有这两个常量时用公�
     DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/chat/completions'
     DEEPSEEK_VISION_MODEL = 'deepseek-chat'
 from db import get_conn
+from utils import text_field
 from resource_read import use_resources
 from resource_sync import sync_doc, sync_docs
 from resource_write import use_resources_write
@@ -2125,7 +2126,7 @@ def ai_chat(user=None):
     if not cred['api_key']:
         return jsonify({'error': 'AI 服务未配置'}), 503
     data, images, chat_file = _parse_chat_request()
-    question = (data.get('question') or '').strip()
+    question = text_field(data, 'question').strip()
     if images and not question:
         question = '请描述这张图片的内容'
     if chat_file is not None and not question:
@@ -2246,7 +2247,7 @@ def ai_chat(user=None):
             _descs.append(f"第{_i}张图：{_d}" if _d else f"第{_i}张图：（无法识别）")
         image_ctx = "【用户上传的图片（视觉模型 deepseek-chat 识别结果）】\n" + "\n".join(_descs)
     # 页面感知：告诉 AI 用户当前在哪个页面，从而给出对应的动作指引
-    page = (data.get('page') or '').strip()
+    page = text_field(data, 'page').strip()
     # 会话标识（客户端传的聊天会话 id，可选）：挂起确认记录绑上它，确认时对不上会话返回 403
     session_id = str(data.get('session_id') or '').strip() or None
     page_hint = ''
@@ -2934,9 +2935,9 @@ def ai_edit_suggest(user=None):
     if not cred['api_key']:
         return jsonify({'error': 'AI 服务未配置'}), 503
     data = request.get_json(silent=True) or {}
-    instruction = (data.get('instruction') or '').strip()
-    target = (data.get('target') or '').strip()
-    note_ctx = (data.get('context') or '')[:100000]
+    instruction = text_field(data, 'instruction').strip()
+    target = text_field(data, 'target').strip()
+    note_ctx = text_field(data, 'context')[:100000]
     if not instruction:
         return jsonify({'error': '请输入修改指令'}), 400
     if len(instruction) > 500:
@@ -3052,9 +3053,9 @@ def ai_edit_suggest_stream(user=None):
     if not cred['api_key']:
         return jsonify({'error': 'AI 服务未配置'}), 503
     data = request.get_json(silent=True) or {}
-    instruction = (data.get('instruction') or '').strip()
-    target = (data.get('target') or '').strip()
-    note_ctx = (data.get('context') or '')[:100000]
+    instruction = text_field(data, 'instruction').strip()
+    target = text_field(data, 'target').strip()
+    note_ctx = text_field(data, 'context')[:100000]
     if not instruction:
         return jsonify({'error': '请输入修改指令'}), 400
     if len(instruction) > 500:
