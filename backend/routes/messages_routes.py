@@ -1438,6 +1438,40 @@ def message_conversations(user=None):
     return jsonify({'list': result, 'ai': ai_info})
 
 
+@bp.route('/api/messages/read-all', methods=['POST'])
+@require_login
+def messages_read_all(user=None):
+    """全部已读（2026-12-29）：一次清自己的单聊/群聊/系统通知未读。
+
+    此前只能逐个点开会话清未读，攒多了没法一键清。口径与消息
+    列表徽标一致：单聊 messages.read_at、群聊 message_reads
+    （只自己所在群、自己发的不算）、系统通知只 admin_notice
+    （点赞评论等通知中心的不动）。回各路实际清掉条数。
+    """
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE messages SET read_at=NOW() "
+                        "WHERE receiver_id=%s AND read_at IS NULL",
+                        (user['id'],))
+            direct = cur.rowcount
+            cur.execute("""INSERT IGNORE INTO message_reads (message_id, user_id)
+                SELECT gm.id, %s FROM group_messages gm
+                JOIN chat_group_members m ON m.group_id=gm.group_id
+                WHERE m.user_id=%s AND gm.sender_id<>%s""",
+                        (user['id'], user['id'], user['id']))
+            group = cur.rowcount
+            cur.execute("UPDATE notifications SET is_read=1 "
+                        "WHERE user_id=%s AND type='admin_notice' AND is_read=0",
+                        (user['id'],))
+            notices = cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'ok': True, 'direct': direct, 'group': group,
+                    'notices': notices})
+
+
 @bp.route('/api/messages', methods=['GET'])
 @require_login
 def message_history(user=None):

@@ -1,5 +1,5 @@
 <template>
-  <div class="msg-page" :class="{ chatting: !!active || !!activeGroup }">
+  <div class="msg-page" :class="{ chatting: !!active || !!activeGroup || !!activeNotices }">
     <div class="msg-list">
       <div class="msg-list-head">
         <div class="head-row">
@@ -14,6 +14,7 @@
         </div>
         <div v-if="menuOpen" class="msg-menu" role="menu" v-trap.menu="() => menuOpen = false">
           <button type="button" @click="menuOpen = false; openGroupCreate()"><AppIcon name="users" /> 新建群聊</button>
+          <button type="button" :disabled="readAllBusy || !totalUnread" @click="menuOpen = false; readAllMessages()"><AppIcon name="check" /> {{ readAllBusy ? '正在标已读…' : (totalUnread ? '全部已读（' + totalUnread + '）' : '全部已读') }}</button>
           <button type="button" @click="menuOpen = false; $router.push('/zhiyu/settings/privacy')"><AppIcon name="settings" /> 消息与隐私设置</button>
         </div>
         <div class="msg-search">
@@ -360,7 +361,7 @@
     <!-- 图片选择（隐藏 input，工具栏图片按钮触发；AI 会话支持多选待发送，见 onImagePick） -->
     <input ref="imgInput" type="file" accept="image/*" multiple hidden @change="onImagePick" />
     <!-- 文件选择（隐藏 input，工具栏回形针触发） -->
-    <input ref="fileInput" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.zip,.png,.jpg,.jpeg,.gif,.webp" hidden @change="onFilePick" />
+    <input ref="fileInput" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.zip,.png,.jpg,.jpeg,.gif,.webp" multiple hidden @change="onFilePick" />
 
     <!-- 建群 / 群管理：整页（填东西用页面不用弹窗，对照 App 建群页/群设置页） -->
     <div v-if="groupPage" class="g-page">
@@ -549,6 +550,7 @@ export default {
       timer: null,
       groupPage: null, // 'create' | 'settings' 整页，不用弹窗
       menuOpen: false,
+      readAllBusy: false,
       clearOpen: false,
       groupName: '',
       groupFriends: [],
@@ -674,6 +676,12 @@ export default {
       return '系统通知'.includes(q) || '通知'.includes(q) || '站长'.includes(q)
     },
     latestNotice() { return this.notices.length ? this.notices[0] : null },
+    // 列表全部未读（单聊+群聊+系统通知），全部已读入口据此显数/禁用
+    totalUnread() {
+      return this.convs.reduce((n, c) => n + (c.unread || 0), 0)
+        + this.groups.reduce((n, g) => n + (g.unread_count || 0), 0)
+        + (this.noticesUnread || 0)
+    },
   },
   mounted() {
     const withKey = this.$route.query.with
@@ -819,6 +827,24 @@ export default {
       if (!this.convs.length && !this.groups.length && !this.aiInfo) this.listLoading = true
       await Promise.all([this.loadConvs(), this.loadGroups(), this.loadNotices()])
       this.listLoading = false
+    },
+    // 全部已读：走后端一次清三路未读；失败明说、徽标原样留着可重试，
+    // 成功才清本地徽标并刷新列表（不假清）
+    async readAllMessages() {
+      if (this.readAllBusy || !this.totalUnread) return
+      this.readAllBusy = true
+      try {
+        await api.post('/messages/read-all')
+        this.convs.forEach(c => { c.unread = 0 })
+        this.groups.forEach(g => { g.unread_count = 0 })
+        this.noticesUnread = 0
+        this.notices.forEach(n => { n.is_read = true })
+        toast.success('全部已读')
+        this.refreshLists()
+      } catch (e) {
+        toast.error('全部已读没成功，未读还在，可以再试一次')
+      }
+      this.readAllBusy = false
     },
     // ── 系统通知（批次 12 任务 17） ──
     async loadNotices() {
@@ -1783,23 +1809,27 @@ export default {
       if (el) el.click()
     },
     async onFilePick(e) {
-      const file = e.target.files && e.target.files[0]
+      const files = [...(e.target.files || [])]
       e.target.value = ''
-      if (!file) return
-      if (file.size > 20 * 1024 * 1024) { toast.error('文件不能超过 20MB'); return }
-      this.uploading = true
-      try {
-        const fd = new FormData()
-        fd.append('file', file)
-        const r = await api.post('/messages/upload', fd)
-        const att = r.data
-        if (!att || !att.url) throw new Error('上传失败')
-        await this.sendFile(att)
-      } catch (err) {
-        this.pushUploadFailed(file, 'file')
-        toast.error((err.response?.data?.error || '文件上传失败') + '，气泡还在下面，可以点重发')
-      } finally {
-        this.uploading = false
+      if (!files.length) return
+      // 多选逐个发（此前只发第一个、其余静默丢弃，与图片多选同口径）；
+      // 单个失败留重发气泡不挡后面的，超限的点名跳过
+      for (const file of files) {
+        if (file.size > 20 * 1024 * 1024) { toast.error('文件「' + file.name + '」超过 20MB，已跳过'); continue }
+        this.uploading = true
+        try {
+          const fd = new FormData()
+          fd.append('file', file)
+          const r = await api.post('/messages/upload', fd)
+          const att = r.data
+          if (!att || !att.url) throw new Error('上传失败')
+          await this.sendFile(att)
+        } catch (err) {
+          this.pushUploadFailed(file, 'file')
+          toast.error((err.response?.data?.error || '文件上传失败') + '，气泡还在下面，可以点重发')
+        } finally {
+          this.uploading = false
+        }
       }
     },
     // 上传步就失败：留一个失败气泡带原文件，点重发从上传重来
@@ -2612,7 +2642,8 @@ export default {
 .g-page-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .g-page .chat-back { display: inline-flex !important; }
 .g-page-head h3 { margin: 0; font-size: var(--fs-lg); color: var(--text1); }
-.g-pick-page { max-height: none; }
+/* 整页列表不限高：须压过下面 .g-pick 的 220px（同权重后写者赢，曾截出半行） */
+.g-pick.g-pick-page { max-height: none; }
 .g-search { margin-bottom: 10px; }
 .g-ann-input { resize: vertical; font-family: inherit; }
 .g-ann-bar { display: flex; align-items: center; gap: 7px; padding: 7px 18px; font-size: 12.5px; color: var(--text2); background: color-mix(in srgb, var(--brand-1) 8%, transparent); border-bottom: 1px solid var(--border); }

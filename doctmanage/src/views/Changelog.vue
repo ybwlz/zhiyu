@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.4', date: '2026-12-29', latest: true,
+    version: '1.17.5', date: '2026-12-29', latest: true,
+    summary: '平板上学习闪卡、专注和计划、AI 对话和搜索都收拢对齐了，不再拉满整屏；任务中心、商城、阅览室换了新样子，导出选篇一页搞定，AI 出题能多选笔记、也能按主题出。',
+    sections: {
+      feat: [
+        { title: '出题与导出', desc: 'AI 出题能多选笔记、也能按主题出；导出选篇一页就能搞定。' },
+      ],
+      fixed: [
+        { title: '平板与页面', desc: '平板上学习闪卡、专注和计划、AI 对话和搜索收拢对齐不再拉满整屏，设置、广场喂养记录更整齐；任务中心、商城、阅览室换了新样子。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.4', date: '2026-12-29',
     summary: '导入文件修好了，PPT、PDF、Word 能读成笔记；群聊不再加载失败；商城、任务中心、阅览室重做了；AI 出题题型补齐。',
     sections: {
       feat: [
