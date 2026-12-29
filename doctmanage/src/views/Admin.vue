@@ -42,12 +42,23 @@
           </div>
           <div v-if="flatFolders.length > 1" class="side-hint">拖动文件夹可调整同层顺序；手机上点 ··· 里上移/下移</div>
           <div class="rail-new">
-            <button v-if="!newFolderOpen" class="rail-new-btn" type="button" @click="newFolderOpen = true">+ 新建文件夹</button>
+            <button v-if="!newFolderOpen" class="rail-new-btn" type="button" @click="openNewFolder">+ 新建文件夹</button>
             <div v-else class="rail-new-row">
-              <input v-model="newFolderName" class="modal-input" aria-label="文件夹名称" placeholder="文件夹名称" @keyup.enter="createFolder" />
+              <input ref="newFolderInput" v-model="newFolderName" class="modal-input" maxlength="100" aria-label="文件夹名称" placeholder="文件夹名称" @keyup.enter="createFolder" />
+              <p v-if="newFolderError" class="folder-err" role="alert">{{ newFolderError }}</p>
               <div class="rail-new-acts">
-                <button class="modal-btn ghost" type="button" @click="newFolderOpen = false; newFolderName = ''">取消</button>
-                <button class="modal-btn primary" type="button" :disabled="!newFolderName.trim() || creatingFolder" @click="createFolder">创建</button>
+                <button class="modal-btn ghost" type="button" :disabled="creatingFolder" @click="newFolderOpen = false; newFolderName = ''; newFolderError = ''">取消</button>
+                <button class="modal-btn primary" type="button" :disabled="!newFolderName.trim() || creatingFolder" @click="createFolder">{{ creatingFolder ? '创建中…' : '创建' }}</button>
+              </div>
+            </div>
+            <!-- 重命名文件夹：左栏页内表单（填东西不用弹窗），失败留在这里重试 -->
+            <div v-if="renameOpen" class="rail-new-row folder-rename">
+              <div class="folder-form-title">重命名「{{ renameTarget?.name }}」</div>
+              <input ref="renameInput" v-model="renameName" class="modal-input" maxlength="100" aria-label="文件夹新名称" placeholder="文件夹名称" @keyup.enter="confirmRenameFolder" />
+              <p v-if="renameError" class="folder-err" role="alert">{{ renameError }}</p>
+              <div class="rail-new-acts">
+                <button class="modal-btn ghost" type="button" :disabled="renaming" @click="renameOpen = false; renameError = ''">取消</button>
+                <button class="modal-btn primary" type="button" :disabled="!renameName.trim() || renameName.trim() === renameTarget?.name || renaming" @click="confirmRenameFolder">{{ renaming ? '保存中…' : '保存' }}</button>
               </div>
             </div>
           </div>
@@ -81,6 +92,24 @@
           </div>
         </div>
       </div>
+
+      <!-- 移入文件夹：主区页内面板（不用弹窗），失败留在这里重试 -->
+      <section v-if="moveOpen" class="wb-section move-panel" aria-label="移入文件夹">
+        <div class="section-head"><h2 class="section-title">移入文件夹</h2>
+          <span class="section-num">《{{ moveTarget?.title || '未命名' }}》现在在「{{ folderName(moveTarget?.folder_id) }}」</span></div>
+        <div class="move-list move-list-page">
+          <button v-for="f in moveOptions" :key="f.key" type="button"
+            class="move-opt" :class="{ on: moveFolderId === f.id }"
+            :style="{ paddingLeft: (14 + (f.depth || 0) * 14) + 'px' }"
+            :aria-pressed="moveFolderId === f.id" @click="moveFolderId = f.id; moveError = ''"
+          ><AppIcon name="folder" /> {{ f.name }}<span v-if="f.id === (moveTarget?.folder_id || null)" class="move-cur">当前</span></button>
+        </div>
+        <p v-if="moveError" class="folder-err" role="alert">{{ moveError }}</p>
+        <div class="rail-new-acts move-acts">
+          <button class="modal-btn ghost" type="button" :disabled="moving" @click="moveOpen = false; moveError = ''">取消</button>
+          <button class="modal-btn primary" type="button" :disabled="moving || moveFolderId === (moveTarget?.folder_id || null)" @click="confirmMove">{{ moving ? '移动中…' : (moveFolderId === (moveTarget?.folder_id || null) ? '已经在这个文件夹' : '确认移动') }}</button>
+        </div>
+      </section>
 
       <!-- 继续写：未保存的本地草稿 + 最近编辑的 2 篇 -->
       <section v-if="resumeList.length && !searchText.trim()" class="wb-section">
@@ -200,46 +229,15 @@
       <button class="ctx-item danger" @click="askDeleteFolder"><AppIcon name="trash" /> 删除</button>
     </div>
 
-    <!-- 重命名文件夹 -->
-    <div v-if="renameOpen" class="modal-mask" @click.self="renameOpen = false">
-      <div class="modal-card" role="dialog" aria-modal="true" aria-label="重命名文件夹" v-trap="() => renameOpen = false">
-        <div class="modal-title"><AppIcon name="folder" /> 重命名文件夹</div>
-        <div class="modal-row" style="margin-top: var(--sp-3);"><input v-model="renameName" class="modal-input" aria-label="文件夹名称" placeholder="文件夹名称" @keyup.enter="confirmRenameFolder" /></div>
-        <div class="modal-actions">
-          <button class="modal-btn ghost" @click="renameOpen = false">取消</button>
-          <button class="modal-btn primary" :disabled="!renameName.trim() || renaming" @click="confirmRenameFolder">{{ renaming ? '保存中…' : '确认' }}</button>
-        </div>
-      </div>
-    </div>
-
     <!-- 删除文件夹确认（仅空文件夹可删） -->
     <div v-if="folderDelOpen" class="modal-mask" @click.self="folderDelOpen = false">
       <div class="modal-card" role="dialog" aria-modal="true" aria-label="删除文件夹" v-trap="() => folderDelOpen = false">
         <div class="modal-title"><AppIcon name="trash" /> 删除文件夹</div>
-        <p class="modal-desc">确定删除「{{ folderDelTarget?.name }}」吗？仅空文件夹可以删除，里面还有笔记或子文件夹时请先移出。</p>
+        <p class="modal-desc">确定删除「{{ folderDelTarget?.name }}」吗？里面还有笔记或子文件夹时不能删，请先移出；回收站里的笔记不挡删除，恢复后会回到「未分类」。</p>
+        <p v-if="folderDelError" class="folder-err" role="alert">{{ folderDelError }}</p>
         <div class="modal-actions">
-          <button class="modal-btn ghost" @click="folderDelOpen = false">取消</button>
+          <button class="modal-btn ghost" :disabled="deletingFolder" @click="folderDelOpen = false; folderDelError = ''">取消</button>
           <button class="modal-btn danger" :disabled="deletingFolder" @click="confirmDeleteFolder">{{ deletingFolder ? '删除中…' : '确认删除' }}</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 移入文件夹 -->
-    <div v-if="moveOpen" class="modal-mask" @click.self="moveOpen = false">
-      <div class="modal-card" role="dialog" aria-modal="true" aria-label="移入文件夹" v-trap="() => moveOpen = false">
-        <div class="modal-title"><AppIcon name="folder" /> 移入文件夹</div>
-        <p class="modal-desc">《{{ moveTarget?.title }}》</p>
-        <div class="move-list">
-          <button
-            v-for="f in moveOptions" :key="f.key" type="button"
-            class="move-opt" :class="{ on: moveFolderId === f.id }"
-            :style="{ paddingLeft: (14 + (f.depth || 0) * 14) + 'px' }"
-            @click="moveFolderId = f.id"
-          ><AppIcon name="folder" /> {{ f.name }}</button>
-        </div>
-        <div class="modal-actions">
-          <button class="modal-btn ghost" @click="moveOpen = false">取消</button>
-          <button class="modal-btn primary" :disabled="moving" @click="confirmMove">{{ moving ? '移动中…' : '确认移动' }}</button>
         </div>
       </div>
     </div>
@@ -298,7 +296,7 @@ export default {
       folders: [],          // /api/folders 返回的嵌套树
       activeFolder: 'all',  // all | root | f<id>：左栏筛选，默认全部
       newFolderOpen: false,
-      newFolderName: '',
+      newFolderName: '', newFolderError: '',
       creatingFolder: false,
       // 收藏的句子（真实句子收藏）与待复习
       favSentences: [],
@@ -329,13 +327,13 @@ export default {
       pipelineBusy: '', // 列表出题/闪卡建任务中，防重复点
       delOpen: false, delTarget: null, deleting: false,
       // 移入文件夹
-      moveOpen: false, moveTarget: null, moveFolderId: null, moving: false,
+      moveOpen: false, moveTarget: null, moveFolderId: null, moving: false, moveError: '',
       // 文件夹右键菜单 + 重命名/删除
       folderMenu: { show: false, x: 0, y: 0, folder: null },
       // 文件夹拖拽排序：只同层互换，落点上/下半区分插前插后
       dragFolderId: null, dragOverKey: '', dragAfter: false, folderOrderSaving: false,
-      renameOpen: false, renameTarget: null, renameName: '', renaming: false,
-      folderDelOpen: false, folderDelTarget: null, deletingFolder: false,
+      renameOpen: false, renameTarget: null, renameName: '', renaming: false, renameError: '',
+      folderDelOpen: false, folderDelTarget: null, deletingFolder: false, folderDelError: '',
     }
   },
   computed: {
@@ -377,7 +375,8 @@ export default {
           count: this.myNotes.filter(n => ids.has(n.folder_id)).length,
         })
       }
-      const rootCount = this.myNotes.filter(n => !n.folder_id).length
+      const knownIds = new Set(this.flatFolders.map(f => f.id))
+      const rootCount = this.myNotes.filter(n => !n.folder_id || !knownIds.has(n.folder_id)).length
       if (rootCount > 0 || !nav.length) nav.push({ key: 'root', name: '未分类', depth: 0, count: rootCount })
       return nav
     },
@@ -392,7 +391,7 @@ export default {
         : this.sortMode === 'title' ? (a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh')
         : byTime)
       let list = sorted
-      if (this.activeFolder === 'root') list = sorted.filter(n => !n.folder_id)
+      if (this.activeFolder === 'root') { const knownIds = new Set(this.flatFolders.map(f => f.id)); list = sorted.filter(n => !n.folder_id || !knownIds.has(n.folder_id)) }
       else if (this.activeFolder !== 'all') {
         const fid = Number(String(this.activeFolder).slice(1))
         const ids = new Set(this.descendantMap[fid] || [fid])
@@ -443,8 +442,10 @@ export default {
     // 侧栏已选某文件夹时只有一架；搜索时只剩有结果的架
     noteShelves() {
       const byKey = new Map()
+      const knownIds = new Set(this.flatFolders.map(f => f.id))
       for (const n of this.recentNotes) {
-        const key = n.folder_id || 'root'
+        // orphan：folder_id 指向已删文件夹的笔记归未分类，不许从书架消失
+        const key = (n.folder_id && knownIds.has(n.folder_id)) ? n.folder_id : 'root'
         if (!byKey.has(key)) byKey.set(key, [])
         byKey.get(key).push(n)
       }
@@ -698,19 +699,22 @@ export default {
       if (!f) return
       this.renameTarget = f
       this.renameName = f.name
+      this.renameError = ''
+      this.sideCollapsed = false; this.sideOpen = true
       this.renameOpen = true
+      this.$nextTick(() => { this.$refs.renameInput?.focus(); this.$refs.renameInput?.select() })
     },
     async confirmRenameFolder() {
       const name = this.renameName.trim()
-      if (!name || !this.renameTarget) return
-      this.renaming = true
+      if (!name || !this.renameTarget || this.renaming) return
+      this.renaming = true; this.renameError = ''
       try {
         await api.patch('/folders/' + this.renameTarget.id, { name })
-        this.renameOpen = false
+        this.renameOpen = false; this.renameError = ''
         toast.success('已重命名')
         await this.loadFolders()
       } catch (e) {
-        toast.error(e.response?.data?.error || '重命名失败')
+        this.renameError = (e.response?.data?.error || '重命名没成功，可能是网络不通') + '，可以改个名字或点保存重试'
       } finally { this.renaming = false }
     },
     askDeleteFolder() {
@@ -718,11 +722,12 @@ export default {
       this.closeFolderMenu()
       if (!f) return
       this.folderDelTarget = f
+      this.folderDelError = ''
       this.folderDelOpen = true
     },
     async confirmDeleteFolder() {
-      if (!this.folderDelTarget) return
-      this.deletingFolder = true
+      if (!this.folderDelTarget || this.deletingFolder) return
+      this.deletingFolder = true; this.folderDelError = ''
       try {
         await api.delete('/folders/' + this.folderDelTarget.id)
         this.folderDelOpen = false
@@ -731,8 +736,8 @@ export default {
         await this.loadFolders()
         await this.loadMyNotes()
       } catch (e) {
-        // 失败留弹窗和目标，点确认删除还能重试
-        toast.error(e.response?.data?.error || '删除失败，可能是网络不通，可以重试')
+        // 失败留确认框和目标，点确认删除还能重试
+        this.folderDelError = (e.response?.data?.error || '删除没成功，可能是网络不通') + '，可以重试'
       } finally { this.deletingFolder = false }
     },
     async loadMyNotes() {
@@ -760,22 +765,32 @@ export default {
         const res = await api.get('/folders')
         this.folders = Array.isArray(res.data) ? res.data : []
         this.foldersError = ''
+        // 当前看的文件夹已被别处删掉：回全部笔记，别停在假空文件夹
+        if (String(this.activeFolder).startsWith('f') &&
+            !this.flatFolders.some(f => 'f' + f.id === this.activeFolder)) {
+          this.activeFolder = 'all'
+          if (this.searchText.trim()) this.doSearch()
+        }
       } catch (e) {
         if (!this.folders.length) this.foldersError = '文件夹没加载出来'
       }
     },
+    openNewFolder() {
+      this.newFolderOpen = true; this.newFolderError = ''
+      this.$nextTick(() => this.$refs.newFolderInput?.focus())
+    },
     async createFolder() {
       const name = this.newFolderName.trim()
-      if (!name) return
-      this.creatingFolder = true
+      if (!name || this.creatingFolder) return
+      this.creatingFolder = true; this.newFolderError = ''
       try {
         await api.post('/folders', { name })
-        this.newFolderName = ''
+        this.newFolderName = ''; this.newFolderError = ''
         this.newFolderOpen = false
         await this.loadFolders()
         toast.success('文件夹已创建')
       } catch (e) {
-        toast.error(e.response?.data?.error || '创建失败')
+        this.newFolderError = (e.response?.data?.error || '创建没成功，可能是网络不通') + '，改个名字或点创建重试'
       } finally {
         this.creatingFolder = false
       }
@@ -986,11 +1001,13 @@ export default {
       if (!doc) return
       this.moveTarget = doc
       this.moveFolderId = doc.folder_id || null
+      this.moveError = ''
       this.moveOpen = true
+      this.$nextTick(() => document.querySelector('.move-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     },
     async confirmMove() {
-      if (!this.moveTarget) return
-      this.moving = true
+      if (!this.moveTarget || this.moving) return
+      this.moving = true; this.moveError = ''
       try {
         await api.post('/docs/' + this.moveTarget.id + '/move', { folder_id: this.moveFolderId })
         // 先立刻改本地状态：笔记当场换架、侧栏计数跟着变，不等重新拉取；
@@ -1001,15 +1018,15 @@ export default {
           const hit = this.searchResults.find((n) => n.id === this.moveTarget.id)
           if (hit) hit.folder_id = this.moveFolderId
         }
-        this.moveOpen = false
+        this.moveOpen = false; this.moveError = ''
         toast.success('已移入' + this.folderName(this.moveFolderId))
         await this.loadMyNotes()
         await this.loadFolders()
         // 搜索进行中时结果是移动前的快照，重新搜一次才跟得上这次移动
         if (this.searchResults !== null) this.doSearch()
       } catch (e) {
-        // 失败留弹窗和目标，点确认移动还能重试
-        toast.error(e.response?.data?.error || '移动失败，可能是网络不通，可以重试')
+        // 失败留面板和目标，点确认移动还能重试
+        this.moveError = (e.response?.data?.error || '移动没成功，可能是网络不通') + '，可以重试'
       } finally {
         this.moving = false
       }
@@ -1450,4 +1467,12 @@ html[data-theme="black"] .vis-select {
   .rail-new-btn { min-height: 44px; }
 }
 
+
+.folder-err { color: var(--danger, #cf3a3a); font-size: 12.5px; line-height: 1.55; margin: 0; overflow-wrap: anywhere; }
+.folder-form-title { font-size: 13px; font-weight: 700; color: var(--text1); }
+.folder-rename { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.move-panel { border: 1px solid var(--border); border-radius: var(--r-lg, 14px); padding: 14px 16px; }
+.move-list-page { max-height: 320px; }
+.move-cur { margin-left: auto; font-size: 11.5px; color: var(--text2); }
+.move-acts { margin-top: 10px; }
 </style>

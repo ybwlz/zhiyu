@@ -18,7 +18,9 @@ test('around 失败分情形明说：不存在/不在群/解散/网络', () => {
   assert.match(msg, /没找到 @你的那条消息/)
   assert.match(msg, /你已不在这个群里了/)
   assert.match(msg, /这个群已经解散了/)
-  assert.match(msg, /定位 @你的那条消息时没加载出来/)
+  assert.match(msg, /定位' \+ what \+ '时没加载出来/)
+  assert.match(msg, /@你的那条消息/)
+  assert.match(msg, /刚才搜到的那条消息/)
 })
 
 test('定位窗口游标接上：更早往上翻、缺口往下补', () => {

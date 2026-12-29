@@ -6,17 +6,20 @@
       <button class="box-back" type="button" aria-label="返回" @click="$router.back()">←</button>
       <h1 class="box-title">回收站</h1>
       <span class="box-count">{{ items.length }} 篇 · 保留 30 天</span>
-      <button v-if="items.length" class="box-act" type="button" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
+      <button v-if="items.length" class="box-act" type="button" :disabled="busy" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
       <button v-if="items.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">清空</button>
     </div>
-    <input v-if="items.length > 5" v-model.trim="q" class="box-search" type="search"
+    <p v-if="refreshError" class="box-refresh-err" role="alert">{{ refreshError }}
+      <button type="button" @click="load()">重新加载</button></p>
+    <input v-if="items.length > 5 || q" v-model.trim="q" class="box-search" type="search"
       placeholder="按标题找" aria-label="按标题找回收站里的笔记" />
     <div v-if="loading" class="box-tip">加载中…</div>
     <EmptyState v-else-if="loadError" icon="trash" title="回收站没加载出来"
       text="不是空的，是这次没拉到，里面的笔记还在" cta-text="重新加载" @cta="load(true)" />
     <EmptyState v-else-if="!items.length" icon="trash" title="回收站是空的"
       text="删掉的笔记会先放这里 30 天，期间能恢复" cta-text="回书房" @cta="$router.push('/zhiyu/docs')" />
-    <p v-else-if="!shown.length" class="box-tip">没找到「{{ q }}」，换个词试试</p>
+    <p v-else-if="!shown.length" class="box-tip">没找到「{{ q }}」，换个词试试<br />
+      <button class="box-clear-q" type="button" @click="q = ''">清空搜索</button></p>
     <template v-else>
       <div v-for="d in shown" :key="d.id" class="box-item" :class="{ picked: picked.has(d.id) }"
         :tabindex="batch ? 0 : -1" :role="batch ? 'checkbox' : undefined" :aria-checked="batch ? picked.has(d.id) : undefined"
@@ -35,8 +38,8 @@
       </div>
     </template>
     <div v-if="batch" class="box-bar">
-      <span class="box-bar-count">已勾 {{ picked.size }} 篇</span>
-      <button type="button" @click="pickAllSeen">全选看到的</button>
+      <span class="box-bar-count">{{ batchProgress || ('已勾 ' + picked.size + ' 篇') }}</span>
+      <button type="button" :disabled="busy" @click="pickAllSeen">全选看到的</button>
       <button type="button" :disabled="!picked.size || busy" @click="batchRestore">批量恢复</button>
       <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchPurge">批量彻底删</button>
     </div>
@@ -54,13 +57,15 @@ import { humanError } from '@/utils/humanError.js'
 const items = ref([])
 const loading = ref(true)
 const loadError = ref(false)
+const refreshError = ref('')
+const batchProgress = ref('')
 const busy = ref(false)
 const busyId = ref(null)
 const batch = ref(false)
 const picked = ref(new Set())
 const q = ref('')
 const shown = computed(() => q.value
-  ? items.value.filter(d => (d.title || '未命名').includes(q.value)) : items.value)
+  ? items.value.filter(d => (d.title || '未命名').toLowerCase().includes(q.value.toLowerCase())) : items.value)
 const fmt = (s) => {
   const str = String(s || '')
   return str.length >= 16
@@ -71,8 +76,8 @@ const leftText = (d) => {
   const n = Number(d)
   if (!Number.isFinite(n)) return '30 天后自动彻底删除'
   if (n <= 0) return '今天就会自动彻底删除，想留赶紧恢复'
-  if (n === 1) return '还剩 1 天自动彻底删除'
-  return `还剩 ${n} 天自动彻底删除`
+  if (n === 1) return '还剩 1 天，赶紧恢复'
+  return `还剩 ${n} 天`
 }
 
 async function load(reset = false) {
@@ -80,8 +85,14 @@ async function load(reset = false) {
   try {
     const r = await api.get('/recycle-bin')
     items.value = r.data.items || []
-    loadError.value = false
-  } catch (e) { loadError.value = true }
+    loadError.value = false; refreshError.value = ''
+    // 勾选里已被别处处理掉的清掉，免得批量对着空气操作
+    if (picked.value.size) picked.value = new Set([...picked.value].filter(id => items.value.some(x => x.id === id)))
+  } catch (e) {
+    // 已有列表时刷新失败不吞列表：留着旧内容 + 明说可重试
+    loadError.value = !items.value.length
+    refreshError.value = items.value.length ? '没刷新成，下面还是之前的内容，里面的笔记还在。' : ''
+  }
   loading.value = false
 }
 async function restore(d) {
@@ -113,7 +124,7 @@ async function purge(d) {
 }
 async function clearAll() {
   if (busy.value) return
-  if (!await confirmBox(`清空回收站里全部 ${items.value.length} 篇？全部彻底删除，找不回来。`, '清空回收站', '清空')) return
+  if (!await confirmBox(`清空回收站里全部 ${items.value.length} 篇？${q.value ? '（搜索只筛显示，清空会删全部，不只是看到的）' : ''}全部彻底删除，找不回来。`, '清空回收站', '清空')) return
   busy.value = true
   try {
     await api.delete('/recycle-bin')
@@ -122,8 +133,9 @@ async function clearAll() {
   } catch (e) { toast.error(humanError(e, '清空没成功，可以重试')); load() }
   busy.value = false
 }
-function toggleBatch() { batch.value = !batch.value; picked.value = new Set() }
+function toggleBatch() { if (busy.value) return; batch.value = !batch.value; picked.value = new Set() }
 function togglePick(d) {
+  if (busy.value) return
   const s = new Set(picked.value)
   s.has(d.id) ? s.delete(d.id) : s.add(d.id)
   picked.value = s
@@ -137,14 +149,16 @@ async function runBatch(kind) {
       !await confirmBox(`彻底删除勾选的 ${ids.length} 篇？没勾的不会动，删了找不回来。`, '批量彻底删', '彻底删除')) return
   busy.value = true
   const failed = []
+  let done = 0
   for (const id of ids) {
+    batchProgress.value = `正在处理第 ${++done}/${ids.length} 篇…`
     try {
       if (kind === 'restore') await api.post(`/recycle-bin/${id}/restore`)
       else await api.delete(`/recycle-bin/${id}`)
       items.value = items.value.filter(x => x.id !== id)
     } catch (e) { failed.push(id) }
   }
-  busy.value = false
+  busy.value = false; batchProgress.value = ''
   if (failed.length) {
     picked.value = new Set(failed)
     toast.error(`${ids.length - failed.length} 篇成了，${failed.length} 篇没成，已勾好可以只重试没成的`)
@@ -191,4 +205,13 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis);
 /* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
 @media (min-width: 1440px) { .box-page { max-width: 1060px; } }
 @media (min-width: 1760px) { .box-page { max-width: 1240px; } }
+
+.box-refresh-err { color: var(--danger, #cf3a3a); font-size: var(--fs-sm); line-height: 1.6; margin: 0 0 var(--sp-2); }
+.box-refresh-err button, .box-clear-q { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-size: var(--fs-sm); margin-top: 6px; }
+.box-act:disabled { opacity: .5; cursor: default; }
+
+@media (max-width: 900px) {
+  .box-bar { bottom: calc(72px + var(--sab, 0px)); border-radius: 18px; width: calc(100vw - 24px); }
+  .box-bar button { padding: 6px 12px; }
+}
 </style>

@@ -165,6 +165,7 @@
               <div class="ch-id">{{ gMembers.length }} 位成员</div>
             </div>
           </div>
+          <button class="ch-manage" data-tip="搜索聊天记录" aria-label="搜索群聊天记录" @click="openGroupSearch"><AppIcon name="search" /></button>
           <button class="ch-manage" data-tip="群管理" aria-label="群管理" @click="openGroupSettings"><AppIcon name="settings" /></button>
         </div>
         <div v-if="gAnnouncement" class="g-ann-bar"><AppIcon name="megaphone" /><span>群公告：{{ gAnnouncement }}</span></div>
@@ -363,6 +364,34 @@
     <!-- 文件选择（隐藏 input，工具栏回形针触发） -->
     <input ref="fileInput" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.zip,.png,.jpg,.jpeg,.gif,.webp" multiple hidden @change="onFilePick" />
 
+    <!-- 群内搜聊天记录：整页（后端只回本群未撤回消息；点结果定位高亮） -->
+    <div v-if="gSearchOpen" class="g-page" role="dialog" aria-modal="true" aria-label="搜索群聊天记录">
+      <div class="g-page-inner">
+        <div class="g-page-head">
+          <button class="chat-back" type="button" aria-label="返回群聊" @click="closeGroupSearch">←</button>
+          <h3>搜索「{{ gName }}」的聊天记录</h3>
+        </div>
+        <div class="gsearch-row">
+          <input ref="gSearchInput" v-model="gSearchQ" class="g-input gsearch-input" type="search" maxlength="100"
+            aria-label="要找的词" placeholder="输入要找的词，也能搜文件名" @keyup.enter="runGroupSearch" />
+          <button class="g-create" type="button" :disabled="gSearchLoading" @click="runGroupSearch">{{ gSearchLoading ? '正在找…' : '搜索' }}</button>
+        </div>
+        <p v-if="gSearchError" class="gsearch-err" role="alert">{{ gSearchError }}
+          <button class="empty-go" type="button" :disabled="gSearchLoading" @click="runGroupSearch">重试</button></p>
+        <div v-else-if="gSearchLoading" class="center empty">正在这个群里找…</div>
+        <div v-else-if="gSearchDone && !gSearchResults.length" class="center empty">没找到「{{ gSearchDoneQ }}」<br />
+          <span class="sub">这个群里没有带这个词的消息，撤回的也搜不到，换个词试试</span></div>
+        <template v-else-if="gSearchResults.length">
+          <p class="g-note">共找到 {{ gSearchTotal }} 条{{ gSearchTotal > gSearchResults.length ? '，只显示最新 ' + gSearchResults.length + ' 条，换更具体的词能缩小范围' : '' }}。点一条跳到它在群里的位置。</p>
+          <button v-for="m in gSearchResults" :key="m.id" type="button" class="gsearch-item" @click="pickGroupSearchResult(m)">
+            <span class="gsearch-meta">{{ m.nickname || m.username }} · {{ fmtSearchTime(m.created_at) }}</span>
+            <span class="gsearch-text"><template v-for="(seg, si) in highlightSegments(groupMsgSummary(m), gSearchDoneQ)" :key="si"><mark v-if="seg.hit" class="gsearch-hit">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></span>
+          </button>
+        </template>
+        <p v-else class="g-note">只搜这个群的聊天记录，最新在前；语音按「语音」和秒数搜，文件按文件名搜。</p>
+      </div>
+    </div>
+
     <!-- 建群 / 群管理：整页（填东西用页面不用弹窗，对照 App 建群页/群设置页） -->
     <div v-if="groupPage" class="g-page">
       <div class="g-page-inner">
@@ -521,6 +550,7 @@ import {
   VOICE_MAX_SECONDS, VOICE_MAX_BYTES, fmtVoiceDuration, voiceBubbleWidth,
   pickRecorderMime, voiceFileName, recorderErrorText,
 } from '@/utils/webVoice.js'
+import { groupMsgSummary, highlightSegments, searchKeywordError } from '@/utils/webGroupSearch.js'
 
 export default {
   name: 'Messages',
@@ -594,6 +624,9 @@ export default {
       // @定位窗口与最新页之间的缺口：往下滚逐段补齐（around before=0）
       gHasMoreAfter: false, gNextAfter: null, gLaterLoading: false,
       highlightGMsg: null, // @通知定位到的群消息高亮，几秒后自动消
+      // 群内搜聊天记录整页
+      gSearchOpen: false, gSearchQ: '', gSearchDoneQ: '', gSearchResults: [],
+      gSearchTotal: 0, gSearchLoading: false, gSearchError: '', gSearchDone: false, _gSearchSeq: 0,
       gBusy: false,
       convMenu: null, // {scope, targetId, name, pinned, muted, x, y, busy, row}
       recallBusy: null,
@@ -904,6 +937,7 @@ export default {
       this.emojiOpen = false
       this.activeNotices = false
       this.activeGroup = gid
+      this.gSearchOpen = false; this.gSearchResults = []; this.gSearchDone = false; this.gSearchError = ''; this._gSearchSeq++
       this.active = null
       this.peer = null
       this.chatError = false
@@ -920,7 +954,7 @@ export default {
     // 翻页上限 2000 条，超老的 @ 定位不到）。找到滚过去高亮；消息
     // 不在/不在群/群解散/加载失败分别明说，不静默停在最新页装没事。
     // 窗口与最新页之间的缺口记游标，往下滚时逐段补齐不留断层。
-    async locateGroupMsg(msgId) {
+    async locateGroupMsg(msgId, from = 'mention') {
       const gid = this.activeGroup
       if (!this.gMsgs.some(m => m.id === msgId)) {
         try {
@@ -940,16 +974,17 @@ export default {
           if (gid !== this.activeGroup) return
           const st = e.response?.status
           const err = e.response?.data?.error || ''
-          if (st === 403) toast.warning('你已不在这个群里了，看不到 @你的那条消息')
-          else if (st === 404 && err.includes('解散')) toast.warning('这个群已经解散了，看不到 @你的那条消息')
-          else if (st === 404) toast.warning('没找到 @你的那条消息，可能已被清掉了，下面是这个群的最新消息')
-          else toast.warning('定位 @你的那条消息时没加载出来，可以往上翻或稍后再点一次通知')
+          const what = from === 'search' ? '刚才搜到的那条消息' : '@你的那条消息'
+          if (st === 403) toast.warning('你已不在这个群里了，看不到' + what)
+          else if (st === 404 && err.includes('解散')) toast.warning('这个群已经解散了，看不到' + what)
+          else if (st === 404) toast.warning('没找到' + what + '，可能已被清掉了，下面是这个群的最新消息')
+          else toast.warning('定位' + what + '时没加载出来，可以往上翻或稍后再试一次')
           return
         }
       }
       if (gid !== this.activeGroup) return
       if (!this.gMsgs.some(m => m.id === msgId)) {
-        toast.warning('没找到 @你的那条消息，可能已被清掉了，下面是这个群的最新消息')
+        toast.warning(from === 'search' ? '没找到刚才搜到的那条消息，可能已被清掉了，下面是这个群的最新消息' : '没找到 @你的那条消息，可能已被清掉了，下面是这个群的最新消息')
         return
       }
       this.highlightGMsg = msgId
@@ -959,6 +994,45 @@ export default {
         const el = this.$refs.gBody?.querySelector(`[data-gmsg-id="${msgId}"]`)
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
       })
+    },
+    groupMsgSummary, highlightSegments,
+    fmtSearchTime(ts) {
+      const s = String(ts || '')
+      return s.length >= 16 ? s.slice(0, 16) : s
+    },
+    openGroupSearch() {
+      if (!this.activeGroup || this.gGone) return
+      this.gSearchOpen = true
+      this.$nextTick(() => this.$refs.gSearchInput?.focus())
+    },
+    closeGroupSearch() { this.gSearchOpen = false; this._gSearchSeq++; this.gSearchLoading = false },
+    async runGroupSearch() {
+      const gid = this.activeGroup
+      if (!gid || this.gSearchLoading) return
+      const kwErr = searchKeywordError(this.gSearchQ)
+      if (kwErr) { this.gSearchError = kwErr; this.gSearchDone = false; return }
+      const q = this.gSearchQ.trim()
+      const seq = ++this._gSearchSeq
+      this.gSearchLoading = true; this.gSearchError = ''
+      try {
+        const res = await api.get('/groups/' + gid + '/messages/search?q=' + encodeURIComponent(q) + '&limit=50')
+        if (seq !== this._gSearchSeq || gid !== this.activeGroup) return
+        this.gSearchResults = res.data.messages || []
+        this.gSearchTotal = Number(res.data.total ?? this.gSearchResults.length)
+        this.gSearchDoneQ = q; this.gSearchDone = true
+      } catch (e) {
+        if (seq !== this._gSearchSeq || gid !== this.activeGroup) return
+        const st = e.response?.status
+        this.gSearchResults = []; this.gSearchDone = false
+        this.gSearchError = st === 403 ? '你已不在这个群里了，搜不到这个群的记录'
+          : (e.response?.data?.error || '没搜成，可能是网络不通，可以重试')
+      } finally {
+        if (seq === this._gSearchSeq) this.gSearchLoading = false
+      }
+    },
+    pickGroupSearchResult(m) {
+      this.gSearchOpen = false
+      this.locateGroupMsg(m.id, 'search')
     },
     // 定位窗口与最新页之间的缺口：往下滚到底附近逐段补（around
     // before=0&after=50 从游标往后取），补到与已加载重叠即接通。
@@ -2740,4 +2814,13 @@ export default {
   .chat-back, .ch-clear { flex-shrink: 0; }
 }
 
+
+.gsearch-row { display: flex; gap: 8px; align-items: stretch; }
+.gsearch-input { flex: 1; min-width: 0; }
+.gsearch-err { color: var(--danger, #cf3a3a); font-size: 13.5px; line-height: 1.6; }
+.gsearch-item { display: flex; flex-direction: column; gap: 3px; width: 100%; box-sizing: border-box; text-align: left; border: none; border-bottom: 1px solid var(--border); background: transparent; color: var(--text1); padding: 11px 4px; cursor: pointer; font: inherit; }
+.gsearch-item:hover { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
+.gsearch-meta { font-size: 12px; color: var(--text2); }
+.gsearch-text { font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.gsearch-hit { background: rgba(255, 213, 79, .45); color: inherit; font-weight: 700; border-radius: 3px; padding: 0 1px; }
 </style>

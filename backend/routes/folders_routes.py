@@ -272,7 +272,7 @@ def update_folder(fid: int, user=None):
 @bp.route('/api/folders/<int:fid>', methods=['DELETE'])
 @require_login
 def delete_folder(fid: int, user=None):
-    """仅当无子文件夹且无笔记时才能删除。"""
+    """仅当无子文件夹且无未进回收站的笔记时才能删除。"""
     try:
         conn = get_conn()
         try:
@@ -284,15 +284,22 @@ def delete_folder(fid: int, user=None):
                             (user['id'], fid))
                 if cur.fetchone()['c'] > 0:
                     return jsonify({'error': '文件夹下还有子文件夹，不能删除'}), 400
-                # 删文件夹守卫（resources 切读：计数类）
+                # 删文件夹守卫：只算没进回收站的笔记（两模式同口径；
+                # 回收站里的不挡删除，书房里看着空的文件夹要能删）
                 if use_resources():
-                    cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND folder_id=%s",
+                    cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND trashed_at IS NULL AND folder_id=%s",
                                 (user['id'], fid))
                 else:
-                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND folder_id=%s",
+                    cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND trashed_at IS NULL AND folder_id=%s",
                                 (user['id'], fid))
                 if cur.fetchone()['c'] > 0:
                     return jsonify({'error': '文件夹里还有笔记，不能删除'}), 400
+                # 回收站笔记先摘掉文件夹归属：恢复后回「未分类」，
+                # 不许 folder_id 指向已删文件夹（网页书架上会消失）
+                cur.execute("UPDATE docs SET folder_id=NULL WHERE user_id=%s AND folder_id=%s AND trashed_at IS NOT NULL",
+                            (user['id'], fid))
+                cur.execute("UPDATE resources SET folder_id=NULL WHERE user_id=%s AND folder_id=%s AND trashed_at IS NOT NULL",
+                            (user['id'], fid))
                 cur.execute("DELETE FROM folders WHERE id=%s", (fid,))
             conn.commit()
         finally:
