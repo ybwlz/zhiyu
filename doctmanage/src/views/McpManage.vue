@@ -58,6 +58,7 @@
 <span v-if="c.status==='active'" class="form"><button v-for="k in ['read','draft','publish']" :key="k" class="btn" :class="{on:c.permissions?.[k]}" :disabled="togglingId===c.id" @click="toggle(c,k)">{{permLabel(k)}}</button>
 <button class="btn" :class="{on:(c.folder_ids||[]).length}" @click="openScope(c)">能看哪些文件夹</button></span>
 <span v-if="c.status==='active'" class="meta">{{scopeSummary(c.folder_ids,flatFolders)}}</span>
+<span v-else class="meta">{{c.status==='expired'?'已过期，令牌已失效，不能再改；要继续用请重新新建接入':'已撤销，令牌已失效；要继续用请重新新建接入'}}</span>
 </div>
 <button v-if="c.status==='active'" class="btn" :disabled="revokingId===c.id" @click="revoke(c)">{{revokingId===c.id?'撤销中…':'撤销'}}</button>
 <button v-else class="btn" :disabled="deletingId===c.id" @click="del(c)">{{deletingId===c.id?'删除中…':'删除记录'}}</button>

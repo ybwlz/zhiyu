@@ -56,6 +56,8 @@ def get_memory(user=None):
 @require_login
 def post_memory(user=None):
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '记忆需为 JSON 对象'}), 400
     # 兼容两种 body：直接是记忆 JSON，或包一层 {"memory": {...}}
     if isinstance(data.get('memory'), dict) and len(data) == 1:
         data = data['memory']

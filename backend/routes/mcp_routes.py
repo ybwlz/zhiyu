@@ -181,7 +181,9 @@ def list_mcp_tokens(user=None):
 @bp.route('/api/mcp/clients/<int:cid>', methods=['PATCH'])
 @require_login
 def update_mcp_client(cid, user=None):
-    """改名 / 权限逐项开关 / 过期时间。只改自己的；已撤销的不能改。"""
+    """改名 / 权限逐项开关 / 过期时间。只改自己的；
+    已撤销/已过期的不能改——钥匙已失效，延长等于复活同一把钥匙，
+    要继续用重新新建接入（与 App/网页只给删记录的口径一致）。"""
     data = request.get_json(silent=True) or {}
     conn = get_conn()
     try:
@@ -193,6 +195,9 @@ def update_mcp_client(cid, user=None):
                 return jsonify({'error': '接入不存在'}), 404
             if row.get('revoked_at'):
                 return jsonify({'error': '这个接入已撤销，不能再改'}), 400
+            if _status(row) == 'expired':
+                return jsonify({'error': '这个接入已过期，令牌已失效，'
+                                         '不能再改；要继续用请重新新建接入'}), 400
             sets, vals = [], []
             if 'name' in data:
                 if not isinstance(data.get('name'), str):

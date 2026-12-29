@@ -39,7 +39,10 @@ def note_summary_save(doc_id, user=None):
     if err:
         return err
     data = request.get_json(silent=True) or {}
-    summary = str(data.get('summary') or '').strip()
+    if not isinstance(data, dict) \
+            or not isinstance(data.get('summary'), str):
+        return jsonify({'error': 'bad_request'}), 400
+    summary = data['summary'].strip()
     if not summary:
         return jsonify({'error': 'bad_request'}), 400
     if len(summary) > MAX_SUMMARY_LEN:

@@ -572,12 +572,14 @@ def paper_attempt_regrade(paper_id, session_id):
             session = cur.fetchone()
             if not session:
                 return _err('not_found', '这场作答不存在', 404)
-            cur.execute("""SELECT a.id AS attempt_id FROM question_attempts a
+            # 占位符个数随主观题型数变；别用 % 拼整串，串里其余
+            # %s 会被一并当格式符吃掉（regrade 因此恒 500）。
+            ph = ','.join(['%s'] * len(SUBJECTIVE_QTYPES))
+            cur.execute(f"""SELECT a.id AS attempt_id FROM question_attempts a
                            JOIN questions q ON q.id=a.question_id
                            WHERE a.exam_session_id=%s AND a.user_id=%s
                              AND a.correct IS NULL
-                             AND q.qtype IN (%s)"""
-                        % ','.join(['%s'] * len(SUBJECTIVE_QTYPES)),
+                             AND q.qtype IN ({ph})""",
                         (session_id, user['id']) + SUBJECTIVE_QTYPES)
             attempt_ids = [r['attempt_id'] for r in cur.fetchall()]
     finally:

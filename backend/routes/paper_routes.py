@@ -806,10 +806,14 @@ def paper_ocr_get(doc_id, page, user=None):
 @bp.route('/api/paper/<int:doc_id>/page/<int:page>/ocr', methods=['PUT'])
 @require_login
 def paper_ocr_put(doc_id, page, user=None):
-    """保存用户校对后的 text（只改 text，不改框；框仍指向原文位置）。"""
+    """保存用户校对后的 text（只改 text，不改框；框仍指向原文位置）。
+    校对结果是全站共享的一行，只许作者改——公开笔记任何登录用户
+    都能看，但不能涂改别人笔记的识别结果。"""
     doc, pdf_path, err = _prepare_pdf(doc_id)
     if err:
         return err
+    if doc.get('user_id') != user['id'] and user.get('role') != 'admin':
+        return _err('forbidden', '只有作者能校对这篇的识别文字', 403)
     row = _load_ocr_row(doc_id, page)
     if row is None:
         return _err('no_ocr', '这一页还没有识别结果', 404)
