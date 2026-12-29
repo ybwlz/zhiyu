@@ -74,14 +74,16 @@ def review_due(user=None):
                     (SELECT COUNT(*) FROM note_annotations a WHERE a.doc_id=r.id AND a.user_id=%s) AS ann_count
                 FROM resources r JOIN docs d ON d.id=r.id JOIN review_schedule s ON s.doc_id = r.id
                 WHERE s.user_id=%s AND r.id IN ({fmt}) AND r.deleted_at IS NULL
-                ORDER BY s.next_review_at ASC""", (uid, uid, *due_ids))
+                AND (r.visibility='public' OR r.user_id=%s)
+                ORDER BY s.next_review_at ASC""", (uid, uid, *due_ids, uid))
             else:
                 cur.execute(f"""SELECT d.id, d.public_id, d.title, d.type, d.content, d.format,
                     s.interval_days, s.reps, s.ease, s.last_reviewed_at, s.origin,
                     (SELECT COUNT(*) FROM note_annotations a WHERE a.doc_id=d.id AND a.user_id=%s) AS ann_count
                 FROM docs d JOIN review_schedule s ON s.doc_id = d.id
                 WHERE s.user_id=%s AND d.id IN ({fmt}) AND d.trashed_at IS NULL
-                ORDER BY s.next_review_at ASC""", (uid, uid, *due_ids))
+                AND (d.visibility='public' OR d.user_id=%s)
+                ORDER BY s.next_review_at ASC""", (uid, uid, *due_ids, uid))
             rows = cur.fetchall()
     finally:
         conn.close()
@@ -114,7 +116,8 @@ def review_grade(doc_id, user=None):
     """提交复习反馈：forgot / hard / good → 计算下次复习时间。"""
     uid = user['id']
     data = request.get_json(silent=True) or {}
-    grade = (data.get('grade') or '').strip()
+    grade = data.get('grade')
+    grade = grade.strip() if isinstance(grade, str) else ''
     if grade not in ('forgot', 'hard', 'good'):
         return jsonify({'error': 'grade 必须是 forgot / hard / good'}), 400
 
@@ -168,12 +171,15 @@ def review_add(doc_id, user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 复习加入存在性（resources 切读：纯元数据）
+            # 复习加入存在性+可见性（resources 切读：纯元数据）。
+            # 他人私密一律当不存在：曾只查存在性，可把他人私密笔记加进
+            # 自己队列再借 /due 读到全文（2026-12-29 盲区四核真）。
             if use_resources():
-                cur.execute("SELECT id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                cur.execute("SELECT id, visibility, user_id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
             else:
-                cur.execute("SELECT id FROM docs WHERE id=%s", (doc_id,))
-            if not cur.fetchone():
+                cur.execute("SELECT id, visibility, user_id FROM docs WHERE id=%s AND trashed_at IS NULL", (doc_id,))
+            doc = cur.fetchone()
+            if not doc or not (doc['visibility'] == 'public' or doc['user_id'] == uid):
                 return jsonify({'error': '笔记不存在'}), 404
             cur.execute("""INSERT INTO review_schedule
                 (user_id, doc_id, next_review_at, interval_days, ease, reps, lapses, origin)

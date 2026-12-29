@@ -205,7 +205,8 @@ def reading_list_add(user=None):
         doc_id = int(data.get('doc_id') or 0)
     except (TypeError, ValueError):
         doc_id = 0
-    source = (data.get('source') or 'square')[:16]
+    source = data.get('source')
+    source = source[:16] if isinstance(source, str) and source else 'square'
     if not doc_id:
         return jsonify({'error': '缺少笔记'}), 400
     conn = get_conn()
