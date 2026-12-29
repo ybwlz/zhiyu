@@ -29,6 +29,7 @@ import './styles/annotation.css'
 import App from './App.vue'
 import router from "@/router/index.js";
 import { initTheme, isMallTheme, enforceOwnedTheme, themeState } from '@/design/theme.js'
+import { initNavStyle, isPaidNavStyle, enforceOwnedNavStyle, navStyleState } from '@/design/navStyle.js'
 import { createPinia } from 'pinia';
 import { installSignedImgResign } from '@/utils/signedImg.js'
 import { focusTrap } from '@/utils/focusTrap.js'
@@ -53,13 +54,15 @@ app.use(router)
 // toast 的 closeAll 已保证同一时间最多 1 条。
 app.use(pinia)
 initTheme()
+initNavStyle()
 // 商城主题守卫：本地存着付费主题先核拥有再留（换账号/退出残留、手工改存储都不白嫖）。
 // 没登录不可能拥有，直接回落墨白；登录了查拥有清单，查不到（断网）先不动，
 // 设置页加载拥有清单时还会再核一遍。
-if (isMallTheme(themeState.id)) {
-  if (!localStorage.getItem('kb_token')) enforceOwnedTheme([])
+if (isMallTheme(themeState.id) || isPaidNavStyle(navStyleState.id)) {
+  const enforceOwned = (skus) => { enforceOwnedTheme(skus); enforceOwnedNavStyle(skus) }
+  if (!localStorage.getItem('kb_token')) enforceOwned([])
   else import('@/utils/api.js').then(({ default: api }) => api.get('/mall/my-items'))
-    .then((res) => enforceOwnedTheme((res.data.items || []).map((i) => i.sku)))
+    .then((res) => enforceOwned((res.data.items || []).map((i) => i.sku)))
     .catch(() => { /* 查不到先留着，不误伤真买了的人 */ })
 }
 

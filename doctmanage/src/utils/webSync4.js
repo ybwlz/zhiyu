@@ -6,7 +6,7 @@ export function inMallCategory(g, cat) {
   switch (cat) {
     case '全部': return true
     case '主题': return g.type === 'theme'
-    case '装扮': return g.type === 'avatar_frame' || g.type === 'badge'
+    case '装扮': return g.type === 'avatar_frame' || g.type === 'badge' || g.type === 'nav_style'
     case '宠物': return g.type === 'pet'
     case '权益': return ['ai_quota', 'pin', 'storage'].includes(g.type)
     default: return true
@@ -16,13 +16,15 @@ export function inMallCategory(g, cat) {
 const REPEATABLE = ['ai_quota', 'pin', 'storage']
 
 // 商品卡按钮：使用中 / 装备 / 已拥有 / 知屿币不足 / 购买（价格在卡片价格行标一次，按钮不重复）
-export function goodsAction(g, balance, currentThemeId) {
+export function goodsAction(g, balance, currentThemeId, currentNavStyleId) {
   const equipped = g.type === 'theme'
     ? currentThemeId === String(g.sku || '').split(':').pop()
-    : !!g.equipped
+    : g.type === 'nav_style'
+      ? currentNavStyleId === String(g.sku || '').split(':').pop()
+      : !!g.equipped
   if (equipped) return { key: 'equipped', label: '使用中', disabled: false }
   if (g.owned && !REPEATABLE.includes(g.type)) {
-    if (g.type === 'theme' || g.type === 'avatar_frame' || g.type === 'badge') return { key: 'equip', label: '装备', disabled: false }
+    if (['theme', 'avatar_frame', 'badge', 'nav_style'].includes(g.type)) return { key: 'equip', label: '装备', disabled: false }
     return { key: 'owned', label: '已拥有', disabled: true }
   }
   if ((balance || 0) < (g.cost || 0)) return { key: 'poor', label: `还差 ${(g.cost || 0) - (balance || 0)} 知屿币`, disabled: true }
@@ -68,6 +70,8 @@ export function goodsCover(g) {
   if (g?.type === 'pin') return { kind: 'pin', icon: 'pin' }
   if (g?.type === 'storage') return { kind: 'storage', icon: 'book' }
   if (g?.type === 'pet') return { kind: 'pet', icon: 'smile' }
+  // 导航样式：画一条迷你底栏场景（四款形态不同），不是金圆圈
+  if (g?.type === 'nav_style') return { kind: 'nav-' + sku.split(':').pop(), icon: 'nav' }
   return { kind: 'generic', icon: 'coin' }
 }
 
@@ -83,7 +87,7 @@ export function petCompanionAction(c, adopted, balance) {
 }
 
 // 我的物品直接装备/卸下（头像框/主题/徽章可装备卸下；扩容生效中，明说不给假按钮）
-export function myItemAction(it, currentThemeId) {
+export function myItemAction(it, currentThemeId, currentNavStyleId) {
   const sku = String(it?.sku || '')
   if (sku.startsWith('avatar_frame:')) {
     return it.equipped
@@ -97,6 +101,11 @@ export function myItemAction(it, currentThemeId) {
   }
   if (sku.startsWith('badge:')) {
     return it.equipped
+      ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
+      : { key: 'equip', label: '装备', disabled: false }
+  }
+  if (sku.startsWith('nav_style:')) {
+    return currentNavStyleId === sku.split(':').pop()
       ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
       : { key: 'equip', label: '装备', disabled: false }
   }

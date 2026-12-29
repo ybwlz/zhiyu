@@ -110,7 +110,7 @@ const tempoVal = computed(() => props.tempo || petTempo(props.species, ''))
 .pet-figure.tempo-calm { --breathe-dur: 4.8s; --blink-dur: 6.8s; --amp: .01; --sway-dur: 5.6s; }
 .pet-figure.st-sleep { opacity: .92; --breathe-dur: 5.6s; --amp: .012; }
 /* 玄黑下阿玄深墨身沉底：提亮成蓝灰，脸仍浅色可读 */
-:global(html[data-theme="black"]) .pet-figure .ink-body { fill: #5b6b82; }
+:global(html[data-theme="black"] .pet-figure .ink-body ) { fill: #5b6b82; }
 
 .pet-breathe { transform-box: fill-box; transform-origin: 50% 92%; animation: pet-breathe var(--breathe-dur) ease-in-out infinite; }
 @keyframes pet-breathe {

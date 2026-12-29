@@ -55,7 +55,7 @@
         <h2 class="sec-title">改名字</h2>
         <div class="row-form">
           <input v-model="newName" maxlength="12" :placeholder="pet.name" @keyup.enter="rename" />
-          <button type="button" :disabled="busy || !newName.trim()" @click="rename">保存</button>
+          <button type="button" :disabled="busy || !newName.trim() || newName.trim() === pet.name" @click="rename">保存</button>
         </div>
         <h2 class="sec-title">性格</h2>
         <div class="seg wrap">
@@ -69,7 +69,7 @@
           <textarea v-model="customText" rows="4" maxlength="500" aria-label="写一句它说话的样子，比如：温柔耐心，爱用读书打比方" placeholder="写一句它说话的样子，比如：温柔耐心，爱用读书打比方"></textarea>
           <div class="custom-acts">
             <span class="hint">{{ customText.trim().length }} / 500 字，保存后它在 AI 对话里就按这个性格说话</span>
-            <button type="button" :disabled="busy" @click="saveCustom">保存性格</button>
+            <button type="button" :disabled="busy || customUnchanged" @click="saveCustom">{{ customUnchanged && customText.trim() ? '已是这个性格' : '保存性格' }}</button>
           </div>
         </div>
         <h2 class="sec-title">喂养记录</h2>
@@ -106,6 +106,7 @@ const showCustom = ref(false)
 const customText = ref('')
 const errMsg = (e, d) => netErrorText(e, d)
 const petState = ref('idle') // idle|feed|focus|sleep：形态随刚做的事变，气泡贴在同一容器
+const customUnchanged = computed(() => !customText.value.trim() || (pet.value?.personality?.preset === 'custom' && customText.value.trim() === (pet.value?.personality?.custom || '').trim()))
 const presetDesc = computed(() => (pet.value?.personality?.presets || []).find(p => p.id === pet.value?.personality?.preset)?.desc || '')
 
 function applyPet(p) {
@@ -160,7 +161,7 @@ async function rename() {
   if (!name) { toast.error('先写个新名字'); return }
   if (await act(() => api.post('/pet/rename', { name }), () => toast.success('名字改好了'))) newName.value = ''
 }
-const setPreset = (id) => { showCustom.value = false; return act(() => api.post('/pet/personality', { preset: id }), () => toast.success('性格已更新')) }
+const setPreset = (id) => { showCustom.value = false; if ((pet.value?.personality?.preset || '') === id) return; return act(() => api.post('/pet/personality', { preset: id }), () => toast.success('性格已更新')) }
 async function saveCustom() {
   const err = personalityError(customText.value)
   if (err) { toast.error(err); return }
@@ -191,7 +192,8 @@ onUnmounted(() => { if (offNet) offNet() })
 .pet-acts button, .card button, .row-form button, .custom-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .pet-acts button.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: var(--fw-bold); }
 /* 玄黑 brand 是浅金，白字看不清，成对换深字 */
-:global(html[data-theme="black"]) .pet-acts button.primary, :global(html[data-theme="black"]) .seg button.on { color: #1a1405; }
+:global(html[data-theme="black"] .pet-acts button.primary) { color: #1a1405; }
+:global(html[data-theme="black"] .seg button.on) { color: #1a1405; }
 /* 已喂食禁用态：底/字成对换成软底+次级字，四套主题都可读，不黑底黑字 */
 .pet-acts button.primary:disabled { background: var(--bg-soft); border-color: var(--border); color: var(--text2); opacity: 1; }
 .pet-acts button:disabled, .card button:disabled, .row-form button:disabled, .seg button:disabled { opacity: .55; cursor: default; }

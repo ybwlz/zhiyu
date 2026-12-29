@@ -11,6 +11,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import PetFigure from '@/components/PetFigure.vue'
 import { MALL_CATEGORIES, goodsAction, goodsCover, petCompanionAction, myItemAction, filterPinNotes, pinSubmitState, filterGoods, filterCompanions, earnRuleAction } from '@/utils/webSync4.js'
 import { applyTheme, themeState } from '@/design/theme.js'
+import { applyNavStyle, navStyleState } from '@/design/navStyle.js'
 import { netErrorText, isUncertainResult, onNetRecovered } from '@/utils/netState.js'
 
 const router = useRouter()
@@ -48,7 +49,7 @@ const pinNotesError = ref('')
 const balance = computed(() => home.value?.balance ?? 0)
 const goods = computed(() => filterGoods(home.value?.goods || [], cat.value, query.value, sort.value))
 const errMsg = (e, d) => netErrorText(e, d)
-const actionOf = (g) => goodsAction(g, balance.value, themeState.id)
+const actionOf = (g) => goodsAction(g, balance.value, themeState.id, navStyleState.id)
 const companions = computed(() => filterCompanions(pet.value?.catalog, query.value, sort.value))
 const petActionOf = (c) => petCompanionAction(c, !!pet.value?.adopted, balance.value)
 const pinNotes = computed(() => filterPinNotes(myNotes.value, pinQuery.value))
@@ -145,9 +146,9 @@ async function doUnlockPet() {
 }
 
 async function onMyItem(it) {
-  const a = myItemAction(it, themeState.id)
+  const a = myItemAction(it, themeState.id, navStyleState.id)
   if (a.disabled || itemBusy.value) return
-  const type = it.sku.startsWith('theme:') ? 'theme' : it.sku.startsWith('badge:') ? 'badge' : 'avatar_frame'
+  const type = it.sku.startsWith('theme:') ? 'theme' : it.sku.startsWith('badge:') ? 'badge' : it.sku.startsWith('nav_style:') ? 'nav_style' : 'avatar_frame'
   if (a.key === 'equip') await equip({ sku: it.sku, type })
   else await unequip({ sku: it.sku, type })
 }
@@ -244,6 +245,7 @@ async function equip(g) {
   try {
     await api.post('/mall/equip', { sku: g.sku })
     if (g.type === 'theme') { applyTheme(g.sku.split(':').pop()); toast.success('主题换好了') }
+    else if (g.type === 'nav_style') { applyNavStyle(g.sku.split(':').pop()); toast.success('导航栏换好了，手机底栏就是新样子') }
     else toast.success('戴上了')
     await load()
   } catch (e) { toast.error(errMsg(e, '没装备上，还是原来的样子，再试一次')) }
@@ -255,6 +257,7 @@ async function unequip(g) {
   itemBusy.value = g.sku
   try {
     if (g.type === 'theme') { applyTheme('inkwhite'); toast.success('换回墨白了') }
+    else if (g.type === 'nav_style') { await api.post('/mall/equip', { sku: 'nav_style:classic' }); applyNavStyle('classic'); toast.success('换回经典导航栏了') }
     else if (g.type === 'badge') { await api.post('/mall/badge/unequip', {}); toast.success('徽章卸下了，主页不再展示，想戴随时回来装备') }
     else { await api.post('/mall/equip', { sku: '' }); toast.success('摘下了') }
     await load()
@@ -388,6 +391,10 @@ onUnmounted(() => { if (offNet) offNet() })
           <span v-else-if="goodsCover(g).kind === 'frame'" class="cover-ring" aria-hidden="true"><i class="cf-head"></i></span>
           <!-- 徽章类：一枚奖章（圆章+双飘带），和头像框的环分开 -->
           <span v-else-if="goodsCover(g).kind === 'badge'" class="cover-medal" aria-hidden="true"><i class="cm-ribbon left"></i><i class="cm-ribbon right"></i><i class="cm-disc"><AppIcon name="award" /></i></span>
+          <!-- 导航样式：迷你底栏场景，四款形态各不同（浮岛/墨滴/伸缩/聚光） -->
+          <span v-else-if="goodsCover(g).kind.startsWith('nav-')" class="cover-nav" :class="'cn-' + goodsCover(g).kind.slice(4)" aria-hidden="true">
+            <i class="cn-dot"></i><i class="cn-dot"></i><i class="cn-on"></i><i class="cn-dot"></i><i class="cn-dot"></i>
+          </span>
           <span v-else class="cover-scene" aria-hidden="true"><AppIcon :name="goodsCover(g).icon" /></span>
         </div>
         <div class="goods-body">
@@ -428,12 +435,12 @@ onUnmounted(() => { if (offNet) offNet() })
       <div v-for="it in myItems" :key="it.id" class="log-row">
         <span class="log-reason">{{ it.name }}</span>
         <span v-if="it.expires_at" class="log-time">到 {{ String(it.expires_at).slice(0, 10) }}</span>
-        <button v-if="!myItemAction(it, themeState.id).disabled" type="button" class="item-btn"
-          :class="{ on: myItemAction(it, themeState.id).key === 'unequip' }"
+        <button v-if="!myItemAction(it, themeState.id, navStyleState.id).disabled" type="button" class="item-btn"
+          :class="{ on: myItemAction(it, themeState.id, navStyleState.id).key === 'unequip' }"
           :disabled="itemBusy === it.sku" @click="onMyItem(it)">
-          {{ itemBusy === it.sku ? '处理中…' : myItemAction(it, themeState.id).label }}
+          {{ itemBusy === it.sku ? '处理中…' : myItemAction(it, themeState.id, navStyleState.id).label }}
         </button>
-        <span v-else class="ex-status">{{ myItemAction(it, themeState.id).label }}</span>
+        <span v-else class="ex-status">{{ myItemAction(it, themeState.id, navStyleState.id).label }}</span>
       </div>
     </div>
 
@@ -546,6 +553,20 @@ onUnmounted(() => { if (offNet) offNet() })
 .cm-ribbon.right { right: 16px; transform: rotate(-10deg); }
 .earn-go { cursor: pointer; font-family: inherit; }
 .earn-go:hover { border-color: var(--brand-1); color: var(--brand-1); }
+.goods-cover[class*="cover-nav-"] { background: color-mix(in srgb, var(--brand-1) 8%, var(--bg-soft)); }
+.cover-nav { position: relative; width: 72%; height: 34px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-around; padding: 0 10px; background: var(--card-bg); border: 1px solid var(--border); }
+.cn-dot { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--text2) 45%, transparent); flex-shrink: 0; }
+.cn-on { width: 11px; height: 11px; border-radius: 50%; background: var(--brand-1); flex-shrink: 0; }
+.cn-floating_island { border-radius: 999px; box-shadow: 0 10px 22px rgba(0,0,0,.18); transform: translateY(6px); }
+.cn-floating_island .cn-on { width: 30px; height: 18px; border-radius: 999px; }
+.cn-ink_link { border-radius: 12px; }
+.cn-ink_link::before { content: ''; position: absolute; left: 18%; right: 18%; top: 50%; height: 5px; transform: translateY(-50%); border-radius: 99px; background: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.cn-ink_link .cn-dot, .cn-ink_link .cn-on { position: relative; }
+.cn-stretch_label { border-radius: 12px; }
+.cn-stretch_label .cn-on { width: 38px; height: 20px; border-radius: 999px; }
+.cn-spotlight { border-radius: 12px; background: #17181a; border-color: #17181a; }
+.cn-spotlight::before { content: ''; position: absolute; left: 50%; top: 0; transform: translateX(-50%); border-left: 16px solid transparent; border-right: 16px solid transparent; border-top: 30px solid rgba(255,214,120,.35); }
+.cn-spotlight .cn-on { position: relative; background: #ffd678; box-shadow: 0 0 14px rgba(255,214,120,.9); }
 .cover-quota { background: color-mix(in srgb, #7c5cd6 14%, var(--bg-soft)); }
 .cover-pin { background: color-mix(in srgb, #c65b4e 14%, var(--bg-soft)); }
 .cover-storage { background: color-mix(in srgb, #3e7cb1 14%, var(--bg-soft)); }

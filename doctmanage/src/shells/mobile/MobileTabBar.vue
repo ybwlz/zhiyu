@@ -94,4 +94,42 @@ const isMine = computed(() => !!auth.user && route.path.startsWith('/zhiyu/user/
   border-radius: 0 0 3px 3px;
   background: var(--brand-1);
 }
+
+
+/* ── 商城导航样式：真换形态（只动手机底栏，桌面侧栏不受影响）── */
+/* 浮岛：底栏浮成一座小岛，选中项胶囊带名字 */
+:global(html[data-nav-style="floating_island"] .m-tabbar ) {
+  left: 14px; right: 14px; bottom: calc(10px + var(--sab)); width: auto;
+  height: 56px; padding-bottom: 0; border: 1px solid var(--border); border-radius: 999px;
+  box-shadow: 0 12px 32px rgba(0,0,0,.22); padding-left: 8px; padding-right: 8px;
+}
+:global(html[data-nav-style="floating_island"] .mt-item.on ) { background: color-mix(in srgb, var(--brand-1) 14%, transparent); border-radius: 999px; margin: 6px 2px; }
+:global(html[data-nav-style="floating_island"] .mt-item.on::before ) { display: none; }
+/* 墨滴相连：选中墨滴胶囊 + 一条墨线把五个入口连起来 */
+:global(html[data-nav-style="ink_link"] .m-tabbar ) { border-top: none; }
+:global(html[data-nav-style="ink_link"] .m-tabbar::before ) {
+  content: ''; position: absolute; left: 10%; right: 10%; top: 16px; height: 4px;
+  border-radius: 99px; background: color-mix(in srgb, var(--brand-1) 30%, transparent);
+}
+:global(html[data-nav-style="ink_link"] .mt-item .app-ic ) { position: relative; }
+:global(html[data-nav-style="ink_link"] .mt-item.on::before ) {
+  top: 5px; width: 40px; height: 26px; border-radius: 999px; z-index: 0;
+}
+:global(html[data-nav-style="ink_link"] .mt-item.on .app-ic ) { color: #fff; }
+:global(html[data-nav-style="ink_link"] .mt-item.on span ) { position: relative; }
+/* 伸缩标签：选中项伸展开露出名字，其余只留图标 */
+:global(html[data-nav-style="stretch_label"] .mt-item ) { flex: 0.7; transition: flex .25s ease; }
+:global(html[data-nav-style="stretch_label"] .mt-item span ) { display: none; }
+:global(html[data-nav-style="stretch_label"] .mt-item.on ) { flex: 1.6; background: color-mix(in srgb, var(--brand-1) 14%, transparent); border-radius: 999px; margin: 7px 4px; flex-direction: row; gap: 6px; }
+:global(html[data-nav-style="stretch_label"] .mt-item.on span ) { display: inline; }
+:global(html[data-nav-style="stretch_label"] .mt-item.on::before ) { display: none; }
+/* 聚光追踪：深墨底栏，一束光追着选中项 */
+:global(html[data-nav-style="spotlight"] .m-tabbar ) { background: #17181a; border-top-color: #17181a; }
+:global(html[data-nav-style="spotlight"] .mt-item ) { color: rgba(255,255,255,.55); }
+:global(html[data-nav-style="spotlight"] .mt-item.on ) { color: #ffd678; }
+:global(html[data-nav-style="spotlight"] .mt-item.on::before ) {
+  top: 0; width: 0; height: 0; background: transparent; border-radius: 0;
+  border-left: 22px solid transparent; border-right: 22px solid transparent;
+  border-top: 40px solid rgba(255,214,120,.28);
+}
 </style>

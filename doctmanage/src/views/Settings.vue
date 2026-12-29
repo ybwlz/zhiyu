@@ -83,6 +83,12 @@
       </div>
       <p v-if="mallThemesError" class="set-msg err" role="alert">商城主题没加载出来，上面显示的解锁状态可能不对。<button type="button" class="set-retry" @click="loadOwnedThemes">重新加载</button></p>
       <div class="set-row">
+        <span class="set-row-txt"><span class="set-row-title">导航栏样式</span><span class="set-row-sub">手机底栏的样子：经典免费，浮岛、墨滴相连、伸缩标签、聚光追踪在商城解锁</span></span>
+        <span class="seg-pick">
+          <button v-for="n in navStyleOptions" :key="n.id" type="button" class="seg-btn" :class="{ on: currentNavStyle === n.id }" :aria-pressed="currentNavStyle === n.id" @click="setNavStyle(n)">{{ n.label }}{{ n.locked ? ' · 锁' : '' }}</button>
+        </span>
+      </div>
+      <div class="set-row">
         <span class="set-row-txt"><span class="set-row-title">壁纸</span><span class="set-row-sub">跟随主题是主题自带的氛围背景，纯净只留底色</span></span>
         <span class="seg-pick">
           <button v-for="o in wallpaperOptions" :key="o.id" type="button" class="seg-btn" :class="{ on: wallpaper === o.id }" :aria-pressed="wallpaper === o.id" @click="setWallpaper(o.id)">{{ o.label }}</button>
@@ -376,6 +382,7 @@ import AvatarCrop from '@/components/AvatarCrop.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { applyTheme, themeState, THEMES, MALL_THEMES, enforceOwnedTheme, WALLPAPER_OPTIONS, getWallpaper, applyWallpaper } from '@/design/theme.js'
 import { PRIVACY_ROWS, filterSettingsEntries } from '@/utils/webSync4.js'
+import { NAV_STYLES, applyNavStyle, navStyleState, enforceOwnedNavStyle } from '@/design/navStyle.js'
 import { searchSettings, loadTypeset, saveTypeset, clampFontSize, LANGUAGE_OPTIONS, loadLanguage, applyLanguage } from '@/utils/webSettings.js'
 import { isNewer } from '@/buildInfo.js'
 import { validateNickname, validateUsername, validateEmail, humanError } from '@/utils/profileEdit.js'
@@ -483,6 +490,10 @@ export default {
     mallThemeOptions() {
       return MALL_THEMES.map(t => ({ ...t, owned: this.ownedThemeSkus.includes(t.sku) }))
     },
+    currentNavStyle() { return navStyleState.id },
+    navStyleOptions() {
+      return NAV_STYLES.map(n => ({ ...n, locked: n.id !== 'classic' && !this.ownedThemeSkus.includes(n.sku) }))
+    },
     settingGroups() {
       return [
         { name: '常用', entries: [
@@ -587,6 +598,7 @@ export default {
         this.mallThemesError = false
         // 当前正用着没买的商城主题（残留/改存储）就换回墨白，明说不静默
         if (enforceOwnedTheme(this.ownedThemeSkus)) toast.warning('这个商城主题还没解锁，已换回墨白')
+        if (enforceOwnedNavStyle(this.ownedThemeSkus)) toast.warning('这个导航栏样式还没解锁，已换回经典')
       }).catch(() => { this.mallThemesError = true })
     },
     startCodeCountdown() {
@@ -616,6 +628,15 @@ export default {
     goEntry(e) {
       if (e.path) this.$router.push(e.path)
       else this.$router.push('/zhiyu/settings/' + e.section)
+    },
+    async setNavStyle(n) {
+      if (n.id === navStyleState.id) return
+      if (n.locked) { toast.warning('这个导航栏样式还没解锁，去商城看看'); this.$router.push('/zhiyu/mall'); return }
+      try {
+        await api.post('/mall/equip', { sku: n.sku })
+        applyNavStyle(n.id)
+        toast.success(n.id === 'classic' ? '换回经典导航栏了' : '导航栏换好了，手机底栏就是新样子')
+      } catch (e) { toast.error('没换上，还是原来的导航栏，再试一次') }
     },
     setMallTheme(t) {
       if (!t.owned) { toast.warning('这个主题还没解锁，去商城看看'); this.$router.push('/zhiyu/mall'); return }

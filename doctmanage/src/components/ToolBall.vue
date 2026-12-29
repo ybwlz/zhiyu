@@ -136,7 +136,7 @@ export default {
     },
     // 气泡贴哪边：球在右半边就向左贴着球，球贴顶就把气泡放球下面
     bubbleClass() {
-      if (!this.ballPos) return ''
+      if (!this.ballPos) return 'at-right' // 默认在右下角：居中气泡 210px 会冲出右缘，贴右
       const cls = []
       cls.push(this.ballPos.x + this.ballSize() / 2 > window.innerWidth / 2 ? 'at-right' : 'at-left')
       if (this.ballPos.y + this.ballSize() / 2 < 150) cls.push('below')
@@ -581,7 +581,7 @@ export default {
 /* 已喂食/忙碌禁用态：软底+次级字成对，四套主题可读，不黑底黑字 */
 .tball-menu button:disabled { background: var(--bg-soft); color: var(--text2); cursor: default; }
 .tball-menu-err { margin: 4px 6px 2px; font-size: var(--fs-xs); line-height: 1.5; color: #b3402e; }
-:global(html[data-theme="black"]) .tball-menu-err { color: #ff9d8a; }
+:global(html[data-theme="black"] .tball-menu-err ) { color: #ff9d8a; }
 
 @media (prefers-reduced-motion: reduce) {
   .tball, .tball-inner.petting, .tball-zzz span, .tball-heart { animation: none !important; }
