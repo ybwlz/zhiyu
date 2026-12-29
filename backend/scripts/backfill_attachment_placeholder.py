@@ -38,7 +38,7 @@ def list_placeholder(cur):
     return cur.fetchall()
 
 
-def backfill_one(cur, row, backup_fh):
+def backfill_one(cur, row, backup_fh, force=False):
     """补抽一篇；返回 (是否已补, 说明)。抽不出保留原样。"""
     from routes.docs_routes import _attachment_content
     att = (row.get('attachment') or '').strip()
@@ -58,7 +58,7 @@ def backfill_one(cur, row, backup_fh):
     }, ensure_ascii=False) + '\n')
     backup_fh.flush()
     # 谓词里的 LIKE % 要转义，否则和 %s 占位符打架（首跑实测两表全失败）
-    where = PLACEHOLDER_WHERE.replace('%', '%%')
+    where = '1=1' if force else PLACEHOLDER_WHERE.replace('%', '%%')
     updated = 0
     for tbl in ('docs', 'resources'):
         try:
@@ -80,6 +80,8 @@ def main():
     ap.add_argument('--id', type=int, default=None)
     ap.add_argument('--all', action='store_true')
     ap.add_argument('--apply', action='store_true')
+    ap.add_argument('--force', action='store_true',
+                    help='配合 --id：已补抽过的也重抽（如 OCR 质量修复后）')
     args = ap.parse_args()
     conn = get_conn()
     try:
@@ -95,6 +97,15 @@ def main():
                 return
             targets = [r for r in rows
                        if args.all or (args.id is not None and r['id'] == args.id)]
+            if args.force and args.id is not None and not targets:
+                cur.execute(
+                    "SELECT d.id, d.user_id, d.title, d.format, d.attachment, "
+                    "d.content, d.extracted_md, d.created_at, u.nickname "
+                    "FROM docs d LEFT JOIN users u ON u.id = d.user_id "
+                    "WHERE d.id=%s", (args.id,))
+                row = cur.fetchone()
+                if row:
+                    targets = [row]
             if not targets:
                 print('没有命中的占位笔记（id=%s）' % args.id)
                 return
@@ -107,7 +118,7 @@ def main():
                 % datetime.now().strftime('%Y%m%d%H%M%S'))
             with open(backup_path, 'a', encoding='utf-8') as fh:
                 for r in targets:
-                    ok, msg = backfill_one(cur, r, fh)
+                    ok, msg = backfill_one(cur, r, fh, force=args.force)
                     print('id=%s %s：%s' % (r['id'], r['title'][:40], msg))
                     conn.commit()
             print('旧行备份：%s' % backup_path)

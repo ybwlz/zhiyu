@@ -180,6 +180,29 @@ def _ocr_png(png):
     return _clean_ocr_text(proc.stdout), 'tesseract', None
 
 
+def _ocr_score(text):
+    """识别质量粗分：中文占比高、符号乱码占比低得分高。"""
+    ns = re.sub(r'\s', '', text or '')
+    if not ns:
+        return -1.0
+    cjk = len(re.findall(r'[\u4e00-\u9fff]', ns))
+    alnum = len(re.findall(r'[A-Za-z0-9]', ns))
+    other = len(ns) - cjk - alnum
+    return cjk / len(ns) - other / len(ns)
+
+
+def _ocr_suspect(text):
+    """tesseract 结果疑似乱码（手写页被印刷引擎读碎：中文占比低
+    且符号占比高）。印刷中文/英文页不会命中；命中才花视觉模型重认。"""
+    ns = re.sub(r'\s', '', text or '')
+    if len(ns) < 50:
+        return False
+    cjk = len(re.findall(r'[\u4e00-\u9fff]', ns))
+    alnum = len(re.findall(r'[A-Za-z0-9]', ns))
+    other = len(ns) - cjk - alnum
+    return cjk / len(ns) < 0.25 and other / len(ns) > 0.08
+
+
 def _extract_pdf(path, meta=None):
     """PDF 逐页提取：有文字层的页直接取字；无文字层的页（扫描件）
     自动 OCR 后按页序拼回。meta 回填 method/pages/ocr_pages/
@@ -223,6 +246,17 @@ def _extract_pdf(path, meta=None):
             engines.add(engine)
             if err == 'unavailable':
                 unavailable = True
+            # 手写页 tesseract 读成乱码（2026-12-29《雅可比换元》实测）：
+            # 疑似乱码时视觉模型重认，按质量分择优，不把乱码当正文
+            if text and engine == 'tesseract' and _ocr_suspect(text) \
+                    and time.time() < deadline:
+                vtext = _vision_ocr_page(png)
+                if vtext:
+                    from ink_ocr import _clean_ocr_text
+                    vtext = _clean_ocr_text(vtext)
+                    if _ocr_score(vtext) > _ocr_score(text) + 0.05:
+                        text = vtext
+                        engines.add('vision')
             if text:
                 ocr_texts[i] = text
         # tesseract 在场却一页都没读出来（图太糊/对比度差）：视觉模型

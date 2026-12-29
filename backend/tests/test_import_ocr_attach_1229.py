@@ -201,3 +201,16 @@ class BackfillScriptTest(unittest.TestCase):
             os.remove(att_path)
         self.assertTrue(ok, msg)
         self.assertEqual(len(calls), 2)
+
+
+class OcrQualityGateTest(unittest.TestCase):
+    def test_handwriting_garbage_suspect_print_not(self):
+        from routes import import_routes as ir
+        garbage = ('AEA (tka, A REAR Mea 7 dy Be, ya3y , BARRA = 46 EMR '
+                   'BORA F BIR UR 4 x=] PYebB | y=27 Yo20_ $ = ; 2 AP UR AY')
+        self.assertTrue(ir._ocr_suspect(garbage))
+        printed = '知屿学习笔记好好学习天天向上春江潮水连海平海上明月共潮生' * 3
+        self.assertFalse(ir._ocr_suspect(printed))
+        english = ('The quick brown fox jumps over the lazy dog and '
+                   'runs through the forest every morning ') * 2
+        self.assertFalse(ir._ocr_suspect(english))
