@@ -120,6 +120,46 @@ export function applyTheme(id) {
   return theme
 }
 
+// ── 商城主题拥有守卫（与 App 同口径：买了才解锁）──
+// 本地存着商城主题不等于拥有：换账号、退出登录、手工改本地存储都会残留。
+// 拿到拥有清单后核一遍，没买的回落墨白；免费四主题不受影响。
+export function isMallTheme(id) {
+  return MALL_THEMES.some((t) => t.id === id)
+}
+export function resolveOwnedTheme(id, ownedSkus) {
+  const mall = MALL_THEMES.find((t) => t.id === id)
+  if (!mall) return migrateThemeId(id)
+  return (ownedSkus || []).includes(mall.sku) ? id : 'inkwhite'
+}
+// 核当前主题：没拥有就换回墨白，返回是否发生了回落（调用方决定要不要提示）
+export function enforceOwnedTheme(ownedSkus) {
+  const next = resolveOwnedTheme(themeState.id, ownedSkus)
+  if (next === themeState.id) return false
+  applyTheme(next)
+  return true
+}
+
+// ── 壁纸：跟随主题（默认，主题自带氛围背景）/ 纯净（只留主题底色）──
+// 全站生效、保存在这台设备；纯净档的隐藏规则在 theme.css 按 data-wallpaper 走。
+const WALLPAPER_KEY = 'kb-wallpaper'
+export const WALLPAPER_OPTIONS = [
+  { id: 'theme', label: '跟随主题' },
+  { id: 'plain', label: '纯净' },
+]
+export function normalizeWallpaper(v) {
+  return WALLPAPER_OPTIONS.some((o) => o.id === v) ? v : 'theme'
+}
+export function getWallpaper() {
+  try { return normalizeWallpaper(localStorage.getItem(WALLPAPER_KEY)) } catch (e) { return 'theme' }
+}
+export function applyWallpaper(v) {
+  const id = normalizeWallpaper(v)
+  document.documentElement.setAttribute('data-wallpaper', id)
+  try { localStorage.setItem(WALLPAPER_KEY, id) } catch (e) { /* 忽略 */ }
+  return id
+}
+
 export function initTheme() {
+  applyWallpaper(getWallpaper())
   return applyTheme(getTheme())
 }
