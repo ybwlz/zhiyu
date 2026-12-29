@@ -166,14 +166,14 @@ const moreFeatures = computed(() => {
   font-size: var(--fs-sm);
   letter-spacing: 2.5px;
   color: var(--st-copper);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin: 0 0 14px;
 }
 .show-kicker .st-num { font-size: var(--fs-base); }
 .show-title {
   font-family: var(--st-serif);
   font-size: clamp(24px, 3vw, 32px);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin: 0 0 var(--sp-3);
 }
 .show-desc { margin: 0 0 18px; color: var(--st-mute); line-height: 1.8; font-size: var(--fs-base); }
@@ -222,7 +222,7 @@ const moreFeatures = computed(() => {
 }
 .feat-no { font-size: var(--fs-base); width: 28px; flex: none; padding-top: 5px; }
 .feat-body { min-width: 0; }
-.feat-title { font-size: 17px; font-weight: 700; margin: 0 0 6px; }
+.feat-title { font-size: 17px; font-weight: var(--fw-bold); margin: 0 0 6px; }
 .feat-title .st-tag { margin-left: var(--sp-2); vertical-align: 2px; }
 .feat-desc { font-size: 14px; color: var(--st-mute); line-height: 1.75; margin: 0; }
 
@@ -232,7 +232,7 @@ const moreFeatures = computed(() => {
 .why-text {
   font-family: var(--st-serif);
   font-size: clamp(26px, 3.6vw, 38px);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   line-height: 1.5;
   margin: 0 auto 44px;
   max-width: 720px;

@@ -232,9 +232,9 @@ onUnmounted(() => {
   gap: 2px;
   min-width: 0;
 }
-.kb-theme-name { font-size: 14px; font-weight: 600; color: var(--text1); }
+.kb-theme-name { font-size: 14px; font-weight: var(--fw-semi); color: var(--text1); }
 .kb-theme-desc { font-size: var(--fs-sm); color: var(--text2); }
-.kb-theme-check { color: var(--brand-1); font-weight: 700; font-size: 14px; }
+.kb-theme-check { color: var(--brand-1); font-weight: var(--fw-bold); font-size: 14px; }
 
 .kb-drop-enter-active, .kb-drop-leave-active { transition: opacity .22s ease, transform .22s ease; }
 .kb-drop-enter-from, .kb-drop-leave-to { opacity: 0; transform: translateY(-8px); }

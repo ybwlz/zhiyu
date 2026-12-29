@@ -200,7 +200,7 @@ export default {
 .rk-head { margin-bottom: var(--sp-4); }
 .rk-title {
   font-family: var(--font-display);
-  font-size: var(--fs-xl); font-weight: 700; color: var(--text1);
+  font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--text1);
   margin: 0 0 var(--sp-1);
 }
 .rk-sub { font-size: var(--fs-sm); color: var(--text2); margin: 0; }
@@ -218,7 +218,7 @@ export default {
   border-bottom: 2px solid transparent;
   margin-bottom: -0.5px;
 }
-.rk-tab.on { color: var(--brand-1); font-weight: 700; }
+.rk-tab.on { color: var(--brand-1); font-weight: var(--fw-bold); }
 .rk-tab.on::after {
   content: ''; display: block; width: 18px; height: 2px;
   background: var(--brand-1); border-radius: 1px; margin: 3px auto 0;
@@ -243,12 +243,12 @@ export default {
   font-size: var(--fs-base); font-weight: 500; color: var(--text2);
   line-height: 1.35; padding-top: 1px;
 }
-.rk-no.top { font-size: 17px; font-weight: 700; color: var(--danger, #e5484d); }
+.rk-no.top { font-size: 17px; font-weight: var(--fw-bold); color: var(--danger, #e5484d); }
 .rk-stale { font-size: var(--fs-sm); color: var(--danger, #e5484d); padding: 6px 0; }
 .rk-main { flex: 1; min-width: 0; margin-left: var(--sp-1); }
 .rk-row-title {
   font-family: var(--font-display);
-  font-size: var(--fs-lg); font-weight: 600; color: var(--text1);
+  font-size: var(--fs-lg); font-weight: var(--fw-semi); color: var(--text1);
   line-height: 1.35;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
@@ -258,7 +258,7 @@ export default {
 .rk-num {
   flex-shrink: 0; margin-left: var(--sp-2);
   display: inline-flex; align-items: center; gap: 2px;
-  font-size: var(--fs-md); font-weight: 700; color: var(--brand-1);
+  font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--brand-1);
   line-height: 1.35; padding-top: 1px;
 }
 .rk-num .app-ic { width: 13px; height: 13px; }
@@ -277,7 +277,7 @@ export default {
 .rk-state { text-align: center; padding: 72px var(--sp-4); }
 .rk-state-icon { display: inline-flex; margin-bottom: var(--sp-3); }
 .rk-state-icon .app-ic { width: 32px; height: 32px; color: var(--text2); }
-.rk-state-title { font-size: var(--fs-base); font-weight: 600; color: var(--text1); margin: 0 0 6px; }
+.rk-state-title { font-size: var(--fs-base); font-weight: var(--fw-semi); color: var(--text1); margin: 0 0 6px; }
 .rk-state-desc { font-size: var(--fs-md); color: var(--text2); margin: 0 0 18px; }
 .rk-state-actions { display: flex; gap: var(--sp-3); justify-content: center; }
 .rk-btn {

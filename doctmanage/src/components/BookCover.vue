@@ -69,7 +69,7 @@ function coverUrl(u) {
 .size-lg { width: 76px; height: 102px; padding: var(--sp-3) 10px 10px; }
 .bc-title {
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 3;

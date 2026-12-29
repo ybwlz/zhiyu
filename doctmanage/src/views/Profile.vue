@@ -853,7 +853,7 @@ watch(() => route.params.key, () => {
   .profile-page { padding: var(--sp-4) 14px 50px; }
 }
 .profile-state { padding: 80px 20px; text-align: center; }
-.ps-title { font-size: var(--fs-lg); font-weight: 700; color: var(--text1); margin: 0 0 8px; }
+.ps-title { font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text1); margin: 0 0 8px; }
 .ps-desc { color: var(--text2); font-size: var(--fs-md); margin: 0 0 18px; }
 .ps-acts { display: flex; gap: 10px; justify-content: center; }
 .ps-btn { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 22px; cursor: pointer; font-family: inherit; font-size: var(--fs-md); }
@@ -868,7 +868,7 @@ watch(() => route.params.key, () => {
 .profile-aside { display: flex; flex-direction: column; gap: var(--sp-4); }
 .as-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 14px var(--sp-4); }
 .as-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.as-title { font-size: 13.5px; font-weight: 700; color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
+.as-title { font-size: 13.5px; font-weight: var(--fw-bold); color: var(--text1); display: inline-flex; align-items: center; gap: 6px; }
 .as-title .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
 .as-empty { font-size: 12.5px; color: var(--text2); padding: 10px 0; }
 .as-note {
@@ -893,7 +893,7 @@ watch(() => route.params.key, () => {
   padding: var(--sp-2) 22px; border-radius: 999px; cursor: pointer;
   border: 1px solid color-mix(in srgb, var(--brand-1) 55%, transparent);
   background: transparent; color: var(--brand-1);
-  font-size: var(--fs-md); font-weight: 600; transition: all .18s;
+  font-size: var(--fs-md); font-weight: var(--fw-semi); transition: all .18s;
   backdrop-filter: blur(4px);
 }
 .follow-btn:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
@@ -906,7 +906,7 @@ watch(() => route.params.key, () => {
 .p-btn {
   padding: 9px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
-  color: var(--text1); font-size: 13.5px; font-weight: 600; transition: all .18s;
+  color: var(--text1); font-size: 13.5px; font-weight: var(--fw-semi); transition: all .18s;
   display: inline-flex; align-items: center; gap: 5px;
   white-space: nowrap; flex: 0 0 auto;
 }
@@ -920,7 +920,7 @@ watch(() => route.params.key, () => {
 .msg-btn {
   padding: 9px 22px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
-  color: var(--text1); font-size: 13.5px; font-weight: 600; transition: all .18s;
+  color: var(--text1); font-size: 13.5px; font-weight: var(--fw-semi); transition: all .18s;
   display: inline-flex; align-items: center; gap: 5px;
 }
 .msg-btn .app-ic { width: 15px; height: 15px; }
@@ -947,10 +947,10 @@ watch(() => route.params.key, () => {
   color: var(--text2); font-size: var(--fs-xs); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
 }
-.nickname { font-size: 21px; font-weight: 800; margin: 10px 0 var(--sp-1); color: var(--text1); display: flex; align-items: center; gap: 10px; }
-.level-line { margin: 0 0 var(--sp-2); font-size: 12.5px; color: var(--brand-1); font-weight: 600; }
+.nickname { font-size: 21px; font-weight: var(--fw-xbold); margin: 10px 0 var(--sp-1); color: var(--text1); display: flex; align-items: center; gap: 10px; }
+.level-line { margin: 0 0 var(--sp-2); font-size: 12.5px; color: var(--brand-1); font-weight: var(--fw-semi); }
 .badge-scholar {
-  font-size: 11.5px; font-weight: 700;
+  font-size: 11.5px; font-weight: var(--fw-bold);
   padding: 3px 10px; border-radius: 999px;
   color: var(--brand-1);
   background: color-mix(in srgb, var(--brand-1) 12%, transparent);
@@ -961,7 +961,7 @@ watch(() => route.params.key, () => {
 }
 .badge-scholar .app-ic { width: 12px; height: 12px; }
 .role-admin-badge {
-  font-size: 11.5px; font-weight: 700;
+  font-size: 11.5px; font-weight: var(--fw-bold);
   padding: 3px 10px; border-radius: 999px;
   color: var(--brand-1);
   background: color-mix(in srgb, var(--brand-1) 12%, transparent);
@@ -973,7 +973,7 @@ watch(() => route.params.key, () => {
 /* ── 成就徽章墙（P2-27）：线条图标 + 铜棕，数字不换行 ── */
 .ach-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 14px var(--sp-4); margin-bottom: var(--sp-4); }
 .ach-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--sp-3); }
-.ach-title { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--text1); }
+.ach-title { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); }
 .ach-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .ach-count { font-size: var(--fs-sm); color: var(--text2); white-space: nowrap; }
 .ach-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -985,14 +985,14 @@ watch(() => route.params.key, () => {
 .ach-item.tier-1 .ach-ic { color: #b0703c; }
 .ach-item.tier-2 .ach-ic { color: #8b9096; }
 .ach-item.tier-3 .ach-ic { color: #c09a3e; }
-.ach-name { font-size: var(--fs-md); font-weight: 700; white-space: nowrap; }
+.ach-name { font-size: var(--fs-md); font-weight: var(--fw-bold); white-space: nowrap; }
 .ach-tier { font-size: var(--fs-xs); color: var(--text2); white-space: nowrap; }
 .ach-prog { font-size: var(--fs-xs); color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ach-detail { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; }
-.ach-detail-title { font-size: var(--fs-md); font-weight: 700; color: var(--text1); margin-bottom: var(--sp-2); }
+.ach-detail-title { font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--text1); margin-bottom: var(--sp-2); }
 .ach-tier-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text1); padding: var(--sp-1) 0; }
 .ach-tier-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-xs); background: color-mix(in srgb, var(--border) 55%, transparent); color: var(--text2); flex: 0 0 auto; }
-.ach-tier-dot.got { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); font-weight: 700; }
+.ach-tier-dot.got { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); font-weight: var(--fw-bold); }
 .ach-tier-state { margin-left: auto; font-size: 11.5px; color: var(--text2); white-space: nowrap; }
 .ach-detail-next { margin-top: 6px; font-size: var(--fs-sm); color: var(--text2); }
 @media (max-width: 480px) { .ach-grid { gap: var(--sp-2); } .ach-ic { width: 36px; height: 36px; } }
@@ -1020,7 +1020,7 @@ watch(() => route.params.key, () => {
 .sig-capsule .app-ic { width: 13px; height: 13px; flex-shrink: 0; color: var(--brand-1); }
 .sig-capsule > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ach-empty { margin: 2px 0 0; font-size: 12.5px; color: var(--text2); }
-.ach-expand, .heat-go { border: none; background: none; padding: 0; cursor: pointer; color: var(--brand-1); font-size: 12.5px; font-weight: 600; }
+.ach-expand, .heat-go { border: none; background: none; padding: 0; cursor: pointer; color: var(--brand-1); font-size: 12.5px; font-weight: var(--fw-semi); }
 .interests { color: var(--text2); font-size: var(--fs-md); margin: var(--sp-1) 0; display: flex; align-items: center; gap: 5px; }
 .interests .app-ic { width: 14px; height: 14px; }
 .my-id {
@@ -1084,7 +1084,7 @@ watch(() => route.params.key, () => {
 .series-meta { font-size: var(--fs-xs); color: var(--text2); }
 .series-desc { font-size: var(--fs-sm); color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .series-state { text-align: center; padding: 56px 20px; }
-.series-state-title { font-size: var(--fs-lg); font-weight: 700; color: var(--text1); margin: 0 0 8px; }
+.series-state-title { font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text1); margin: 0 0 8px; }
 .series-state-desc { color: var(--text2); font-size: var(--fs-md); margin: 0 0 18px; }
 .series-btn { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 22px; cursor: pointer; font-family: inherit; font-size: var(--fs-md); }
 .series-btn.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
@@ -1124,7 +1124,7 @@ watch(() => route.params.key, () => {
   background: transparent;
   padding: 6px var(--sp-3);
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text2);
   cursor: pointer;
   white-space: nowrap;
@@ -1133,7 +1133,7 @@ watch(() => route.params.key, () => {
 .new-note { white-space: nowrap; }
 .tab {
   flex: 0 0 auto; padding: var(--sp-2) 18px; border: none; border-radius: 999px;
-  background: transparent; color: var(--text2); font-size: 13.5px; font-weight: 600; cursor: pointer;
+  background: transparent; color: var(--text2); font-size: 13.5px; font-weight: var(--fw-semi); cursor: pointer;
   transition: background .2s, color .2s; white-space: nowrap;
 }
 .tab.on { background: var(--card-bg); color: var(--brand-1); box-shadow: var(--shadow-1); }
@@ -1160,7 +1160,7 @@ watch(() => route.params.key, () => {
 .folder-tile { cursor: pointer; text-align: center; }
 .folder-tile .book-cover { margin: 0 auto; box-shadow: 0 4px 14px rgba(0, 0, 0, .16); }
 .folder-tile:active .book-cover { transform: scale(.97); }
-.folder-name { margin: var(--sp-2) 0 0; font-size: 13.5px; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.folder-name { margin: var(--sp-2) 0 0; font-size: 13.5px; font-weight: var(--fw-bold); color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .folder-count { margin: 2px 0 0; font-size: 11.5px; color: var(--text2); }
 /* 信息行：封面缩略图 + 标题 + 摘要 + 日期 + 计数（比原来只有标题多得多） */
 .note-list { display: flex; flex-direction: column; gap: 10px; }
@@ -1177,7 +1177,7 @@ watch(() => route.params.key, () => {
 .note-pipeline-acts button:disabled { opacity: .55; cursor: default; }
 .note-row-top { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-1); }
 .note-row-date { margin-left: auto; font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; }
-.note-row-title { font-family: var(--font-display); font-size: 15.5px; font-weight: 700; margin: 0 0 3px; color: var(--text1); line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.note-row-title { font-family: var(--font-display); font-size: 15.5px; font-weight: var(--fw-bold); margin: 0 0 3px; color: var(--text1); line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .note-row-excerpt { margin: 0 0 6px; font-size: 12.5px; color: var(--text2); line-height: 1.55; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .note-card {
   background: var(--card-bg); border: 1px solid var(--border);
@@ -1191,7 +1191,7 @@ watch(() => route.params.key, () => {
   color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent);
 }
 .vis { font-size: var(--fs-xs); color: var(--text2); }
-.card-title { font-size: var(--fs-base); font-weight: 700; margin: 0 0 10px; color: var(--text1); line-height: 1.4; }
+.card-title { font-size: var(--fs-base); font-weight: var(--fw-bold); margin: 0 0 10px; color: var(--text1); line-height: 1.4; }
 .card-stats { display: flex; gap: var(--sp-3); font-size: var(--fs-sm); color: var(--text2); }
 .card-stats span { display: inline-flex; align-items: center; gap: 3px; }
 .card-stats .app-ic { width: 13px; height: 13px; }
@@ -1221,7 +1221,7 @@ watch(() => route.params.key, () => {
 .modal h3 { margin: 0 0 var(--sp-4); color: var(--text1); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: var(--sp-2); }
 .cancel { padding: var(--sp-2) 18px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; }
-.save { padding: var(--sp-2) 20px; border: none; border-radius: 999px; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; cursor: pointer; font-weight: 600; }
+.save { padding: var(--sp-2) 20px; border: none; border-radius: 999px; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; cursor: pointer; font-weight: var(--fw-semi); }
 
 /* ══ 全幅头：背景铺满到内容区边缘（桌面顶到壳顶，手机左右出血、留在手机顶栏之下），不再是浮着的白卡 ══ */
 .profile-hero {
@@ -1279,10 +1279,10 @@ span.hstat { cursor: default; }
   .heat-card { background: transparent; border: none; border-radius: 0; box-shadow: none; padding: 0; }
 }
 .heat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.heat-title { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--text1); }
+.heat-title { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); }
 .heat-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .heat-side { display: inline-flex; align-items: center; gap: var(--sp-3); }
-.heat-streak { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: 700; color: var(--brand-1); }
+.heat-streak { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--brand-1); }
 .heat-streak .app-ic { width: 14px; height: 14px; }
 .heat-more { border: none; background: none; color: var(--text2); font-size: var(--fs-sm); cursor: pointer; padding: 0; }
 .heat-more:hover { color: var(--brand-1); }

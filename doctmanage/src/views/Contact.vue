@@ -184,7 +184,7 @@ const copyEmail = async () => {
   color: var(--st-ink);
 }
 .aside-list .aside-row:last-child { border-bottom: 1px solid var(--st-line); }
-.aside-row b { display: block; font-size: var(--fs-lg); font-weight: 700; margin-bottom: 3px; transition: color .2s ease; }
+.aside-row b { display: block; font-size: var(--fs-lg); font-weight: var(--fw-bold); margin-bottom: 3px; transition: color .2s ease; }
 .aside-row span span { display: block; font-size: var(--fs-md); color: var(--st-mute); }
 .aside-arrow { width: 17px !important; height: 17px !important; color: var(--st-copper); opacity: .45; transition: opacity .2s ease, transform .2s ease; }
 .aside-row:hover b { color: var(--st-copper); }

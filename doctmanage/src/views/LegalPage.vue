@@ -83,7 +83,7 @@ const pageBack = () => {
   border: none;
   color: var(--st-mute);
   font-size: var(--fs-md);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   letter-spacing: 2px;
   padding: 10px var(--sp-3);
   line-height: 1.6;
@@ -101,7 +101,7 @@ const pageBack = () => {
 .legal-sec-title {
   font-family: var(--st-serif);
   font-size: 21px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin: 0 0 var(--sp-4);
   display: flex;
   align-items: baseline;
@@ -115,7 +115,7 @@ const pageBack = () => {
   margin: 0 0 var(--sp-3);
 }
 .legal-para:last-child { margin-bottom: 0; }
-.legal-para.is-bold { color: var(--st-ink); font-weight: 600; }
+.legal-para.is-bold { color: var(--st-ink); font-weight: var(--fw-semi); }
 
 @media (max-width: 720px) {
   .legal-head { margin-bottom: 28px; padding-bottom: 20px; }

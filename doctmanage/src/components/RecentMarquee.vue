@@ -79,8 +79,8 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
 .marquee-row {
   overflow: hidden;
   /* 左右淡出遮罩，滚动进出更柔和 */
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #fff 5%, #fff 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #fff 5%, #fff 95%, transparent);
 }
 .marquee-track {
   display: flex;
@@ -134,7 +134,7 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
   right: 20px;
   top: 14px;
   font-size: 72px;
-  font-weight: 800;
+  font-weight: var(--fw-xbold);
   opacity: 0.14;
   line-height: 1;
   user-select: none;
@@ -144,7 +144,7 @@ const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)
 .marquee-emoji .app-ic { width: 64px; height: 64px; }
 .marquee-title {
   font-size: var(--fs-xl);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin: 22px 0 var(--sp-3);
   color: var(--text1);
   overflow: hidden;

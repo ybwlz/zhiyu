@@ -176,7 +176,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .box-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
 .box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.box-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); flex: 1; font-family: var(--font-display); }
+.box-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); flex: 1; font-family: var(--font-display); }
 .box-count { font-size: var(--fs-sm); color: var(--text2); }
 .box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
 .pet-main { display: flex; gap: 20px; align-items: flex-start; padding: 18px 0; border-bottom: 1px solid var(--border); }
@@ -189,7 +189,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .pet-meta { font-size: var(--fs-sm); color: var(--text2); line-height: 1.6; }
 .pet-acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .pet-acts button, .card button, .row-form button, .custom-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
-.pet-acts button.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: 700; }
+.pet-acts button.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: var(--fw-bold); }
 /* 玄黑 brand 是浅金，白字看不清，成对换深字 */
 :global(html[data-theme="black"]) .pet-acts button.primary, :global(html[data-theme="black"]) .seg button.on { color: #1a1405; }
 /* 已喂食禁用态：底/字成对换成软底+次级字，四套主题都可读，不黑底黑字 */
@@ -206,7 +206,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; }
 .seg.wrap { flex-wrap: wrap; border-radius: 18px; }
 .seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
-.seg button.on { background: var(--brand-1); color: #fff; font-weight: 700; }
+.seg button.on { background: var(--brand-1); color: #fff; font-weight: var(--fw-bold); }
 .hint { font-size: var(--fs-xs); color: var(--text2); line-height: 1.6; }
 .hint a { color: var(--brand-1); }
 .custom-box { margin-top: 10px; max-width: 560px; }

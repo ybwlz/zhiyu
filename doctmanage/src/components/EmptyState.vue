@@ -43,7 +43,7 @@ defineEmits(['cta', 'cta-secondary'])
   color: var(--brand-1);
 }
 .es-ico .app-ic { width: 30px; height: 30px; }
-.es-title { margin: 0 0 6px; font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--text1); }
+.es-title { margin: 0 0 6px; font-family: var(--font-display); font-size: 17px; font-weight: var(--fw-bold); color: var(--text1); }
 .es-text { margin: 0; font-size: var(--fs-md); color: var(--text2); line-height: 1.7; }
 .es-hint { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--text2); opacity: .8; line-height: 1.7; }
 .es-acts { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
@@ -55,7 +55,7 @@ defineEmits(['cta', 'cta-secondary'])
   background: var(--brand-1);
   color: #fff;
   font-size: 13.5px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   cursor: pointer;
 }
 .es-cta:active { transform: scale(.97); }

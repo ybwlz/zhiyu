@@ -61,7 +61,7 @@ onUnmounted(() => cancelAnimationFrame(raf))
 }
 .stat-num {
   font-size: 32px;
-  font-weight: 800;
+  font-weight: var(--fw-xbold);
   line-height: 1;
   background: var(--kb-grad);
   background-size: 260% 100%;

@@ -186,7 +186,7 @@ onMounted(async () => {
 .hf-page { padding: var(--page-pad-top) 32px 76px; max-width: 760px; margin: 0 auto; box-sizing: border-box; }
 .hf-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .hf-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.hf-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); font-family: var(--font-display); }
+.hf-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
 .hf-sec { margin-bottom: var(--sp-5, 28px); }
 .hf-sec h2 { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: 0 0 var(--sp-3); }
 .hf-cats { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: var(--sp-3); }
@@ -206,7 +206,7 @@ onMounted(async () => {
 .hf-tip { color: var(--text2); font-size: var(--fs-md); padding: 18px 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .hf-item { padding: 13px 4px; border-bottom: 1px solid var(--border); }
 .hf-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.hf-cat { font-size: 10.5px; font-weight: 700; color: var(--brand-1);
+.hf-cat { font-size: 10.5px; font-weight: var(--fw-bold); color: var(--brand-1);
   background: color-mix(in srgb, var(--brand-1) 11%, transparent); border-radius: 999px; padding: 3px 9px; }
 .hf-status { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border);
   border-radius: 999px; padding: 2px 10px; }

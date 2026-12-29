@@ -330,7 +330,7 @@ html[data-theme="inkwhite"] .uninstall-modal { background: #ffffff; }
   justify-content: space-between;
   padding: 18px 20px 0;
   font-size: var(--fs-lg);
-  font-weight: 800;
+  font-weight: var(--fw-xbold);
   color: var(--text1);
 }
 .um-close {
@@ -360,7 +360,7 @@ html[data-theme="inkwhite"] .uninstall-modal { background: #ffffff; }
 .um-btn.danger {
   background: rgba(239, 68, 68, .16);
   color: #f87171;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   border-color: rgba(239, 68, 68, .35);
 }
 .um-btn.danger:hover { background: rgba(239, 68, 68, .28); }
@@ -447,7 +447,7 @@ body.immersive {
 }
 .zhy-doodle-confirm .el-message-box__title {
   font-size: 15.5px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text1);
   display: flex;
   align-items: center;
@@ -472,7 +472,7 @@ body.immersive {
   border: none;
   border-radius: 999px;
   padding: 9px var(--sp-6);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 .zhy-doodle-confirm .el-message-box__btns .el-button--primary:hover { filter: brightness(1.1); }
 .zhy-doodle-confirm .el-message-box__btns .el-button--default {
@@ -494,7 +494,7 @@ body.immersive {
 }
 .zhiyu-confirm .el-message-box__title {
   font-size: 15.5px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text1);
 }
 .zhiyu-confirm .el-message-box__content {
@@ -512,7 +512,7 @@ body.immersive {
 .zhiyu-confirm .el-message-box__btns .el-button {
   border-radius: 999px;
   padding: 9px var(--sp-6);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 .zhiyu-confirm .el-message-box__btns .el-button--default {
   border: 1px solid var(--border);
@@ -531,7 +531,7 @@ body.immersive {
 .el-message.zhiyu-toast .el-message__content {
   color: var(--text1);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 .el-message.zhiyu-toast .el-message__icon { font-size: 17px; }
 .el-message--success.zhiyu-toast .el-message__icon { color: var(--brand-1); }

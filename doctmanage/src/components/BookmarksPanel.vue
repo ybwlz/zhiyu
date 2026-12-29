@@ -131,7 +131,7 @@ watch(() => props.open, (v) => { if (v) loadItems() })
   display: flex; align-items: center; gap: 10px;
   padding: 0 20px var(--sp-3);
 }
-.bm-title { font-size: var(--fs-sm); font-weight: 700; letter-spacing: .28em; color: var(--brand-1); font-family: var(--font-display); }
+.bm-title { font-size: var(--fs-sm); font-weight: var(--fw-bold); letter-spacing: .28em; color: var(--brand-1); font-family: var(--font-display); }
 .bm-count { font-size: var(--fs-sm); color: var(--text2); }
 .bm-x { margin-left: auto; border: none; background: transparent; color: var(--text2); font-size: 14px; cursor: pointer; padding: var(--sp-1) var(--sp-2); }
 .bm-x:hover { color: var(--brand-1); }
@@ -142,7 +142,7 @@ watch(() => props.open, (v) => { if (v) loadItems() })
 }
 .bm-pin { width: 15px; height: 15px; color: var(--brand-1); flex-shrink: 0; }
 .bm-cur-title {
-  flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--text1);
+  flex: 1; min-width: 0; font-size: 13.5px; font-weight: var(--fw-semi); color: var(--text1);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .bm-toggle {
@@ -159,7 +159,7 @@ watch(() => props.open, (v) => { if (v) loadItems() })
 .bm-item:hover { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
 .bm-item-main { flex: 1; min-width: 0; }
 .bm-item-title {
-  font-size: 13.5px; font-weight: 600; color: var(--text1); font-family: var(--font-display);
+  font-size: 13.5px; font-weight: var(--fw-semi); color: var(--text1); font-family: var(--font-display);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .bm-item-meta { display: flex; gap: 10px; margin-top: 3px; font-size: var(--fs-sm); color: var(--text2); }
