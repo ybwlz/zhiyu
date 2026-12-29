@@ -53,7 +53,7 @@
             <button type="button" @click="exportWhole">整本导出</button>
             <template v-if="!detail.is_mine">
               <button v-if="collected" type="button" @click="$router.push('/zhiyu/docs')">已在阅览室 · 去阅览室</button>
-              <button v-else type="button" :disabled="!!busyAct" @click="collect">{{ busyAct === 'collect' ? '加入中…' : '整本加入阅览室' }}</button>
+              <button v-else type="button" :disabled="!!busyAct" @click="collect">{{ busyAct === 'collect' ? '加入中…' : collectedCount ? '补齐到阅览室（已在 ' + collectedCount + '/' + publicChapterCount + ' 章）' : '整本加入阅览室' }}</button>
               <button type="button" :disabled="!!busyAct" @click="toggleFollow">{{ busyAct === 'follow' ? '处理中…' : detail.is_following ? '已追更' : '追更' }}</button>
             </template>
           </div>
@@ -109,7 +109,16 @@ const hasMore = ref(false)
 const loadingMore = ref(false)
 const moreError = ref('')
 const busyAct = ref('')
-const collected = ref(false)
+const collectedLocal = ref(false)
+// 整本已加入按后端每章 in_reading_list 回显：此前只记本次点击，
+// 刷新/重进就装没加入过；部分加入（作者新增章）明说还差几章。
+const publicChapters = computed(() =>
+  (detail.value?.chapters || []).filter(c => c.visibility === 'public'))
+const publicChapterCount = computed(() => publicChapters.value.length)
+const collectedCount = computed(() =>
+  publicChapters.value.filter(c => c.in_reading_list).length)
+const collected = computed(() => collectedLocal.value ||
+  (publicChapterCount.value > 0 && collectedCount.value >= publicChapterCount.value))
 // 目录先显 60 章（2026-12-27 性能批：整套课几百章此前全量建 DOM）
 const chapterShow = ref(60)
 const visibleChapters = computed(() => (detail.value?.chapters || []).slice(0, chapterShow.value))
@@ -137,20 +146,24 @@ function goBack() {
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 
 let listSeq = 0
-async function loadList() {
+async function loadList(keep = false) {
   const seq = ++listSeq
   const curTab = tab.value
+  // 回前台刷新保留已翻到的本数（整段重拉），不把人弹回第一页；
+  // 超过后端单页上限 100、或停在半页（分页偏移对不齐）时跳过刷新
+  const keepLimit = keep && items.value.length ? items.value.length : 50
+  if (keep && (keepLimit > 100 || (hasMore.value && keepLimit % 50))) return
   loading.value = true
   listError.value = ''
   moreError.value = ''
-  page.value = 1
   try {
-    const r = await api.get(curTab === 'mine' ? '/series/mine' : '/series', { params: { limit: 50, page: 1 } })
+    const r = await api.get(curTab === 'mine' ? '/series/mine' : '/series', { params: { limit: keepLimit, page: 1 } })
     if (seq !== listSeq) return
     const d = r.data.data || {}
     items.value = d.items || []
+    page.value = Math.max(1, Math.ceil(items.value.length / 50))
     total.value = d.total ?? items.value.length
-    hasMore.value = !!d.has_more
+    hasMore.value = curTab === 'mine' ? false : items.value.length < total.value
   } catch (e) {
     if (seq !== listSeq) return
     if (e?.response?.status === 401 && curTab === 'mine') router.push({ path: '/login', query: { redirect: '/zhiyu/series' } })
@@ -188,7 +201,7 @@ function switchTab(t) {
 async function loadDetail(id) {
   loading.value = true
   detailError.value = ''
-  if (!detail.value || String(detail.value.id) !== String(id)) collected.value = false
+  if (!detail.value || String(detail.value.id) !== String(id)) collectedLocal.value = false
   try {
     const r = await api.get('/series/' + id)
     if (String(route.params.id) === String(id)) {
@@ -236,7 +249,8 @@ async function collect() {
     const d = r.data.data || {}
     detail.value.is_following = true
     if (!wasFollowing) detail.value.follower_count = (detail.value.follower_count || 0) + 1
-    collected.value = true
+    collectedLocal.value = true
+    for (const c of detail.value.chapters || []) if (c.visibility === 'public') c.in_reading_list = true
     toast.success(collectToast(d.added ?? 0, d.total ?? detail.value.chapters?.length ?? 0))
   } catch (e) { toast.error(errMsg(e, '加入失败，稍后再试')) }
   busyAct.value = ''
@@ -257,7 +271,7 @@ watch(() => route.params.id, load)
 function onVisible() {
   if (document.visibilityState !== 'visible') return
   if (route.params.id) loadDetail(route.params.id)
-  else if (!loadingMore.value) loadList()
+  else if (!loadingMore.value) loadList(true)
 }
 onMounted(() => { load(); document.addEventListener('visibilitychange', onVisible); window.addEventListener('zhiyu:net-recovered', onVisible) })
 onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('zhiyu:net-recovered', onVisible) })
@@ -299,7 +313,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 .toc-more { display: block; margin: 16px auto 4px; padding: 9px 24px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
 .toc-more:hover { color: var(--text1); }
 .toc-no { color: var(--text2); font-size: var(--fs-sm); width: 28px; text-align: right; flex-shrink: 0; }
-.toc-name { flex: 1; color: var(--text1); font-size: var(--fs-base); }
+.toc-name { flex: 1; min-width: 0; color: var(--text1); font-size: var(--fs-base);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .toc-tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 .toc-done { color: var(--brand-1); border-color: var(--brand-1); }
 .toc-row i { font-style: normal; color: var(--text2); }

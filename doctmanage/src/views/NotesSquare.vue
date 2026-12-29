@@ -83,6 +83,8 @@
 
     <!-- ── 合集栏：同一主题的一批文章像一本书，只占一个入口（章节不散列进信息流）── -->
     <section v-if="tab === 'series'" class="sq-series">
+      <div v-if="seriesStale && seriesItems.length" class="search-series-note"><span>{{ seriesStale }}</span>
+        <button type="button" class="search-clear" @click="refreshSeries">重试</button></div>
       <div v-if="seriesLoading && !seriesItems.length" class="empty">加载中…</div>
       <div v-else-if="seriesError && !seriesItems.length" class="empty">{{ seriesError }}
         <button type="button" class="search-clear" @click="loadSeries()">重新加载</button></div>
@@ -447,7 +449,7 @@ export default {
       uploadingImg: false,
       publishing: false,
       seriesItems: [], seriesLoading: false, seriesLoaded: false,
-      seriesError: '', seriesPage: 1, seriesHasMore: false, seriesTotal: 0,
+      seriesError: '', seriesStale: '', seriesPage: 1, seriesHasMore: false, seriesTotal: 0,
       seriesMoreLoading: false, seriesMoreError: '',
       // 合集真搜索（后端 /series?q=，含章节标题/正文）；失败回退前端匹配并明说
       seriesSearchResults: [], searchSeriesLoading: false, searchSeriesError: '',
@@ -686,9 +688,31 @@ export default {
     },
     // 回前台静默刷新信息流（定案）：不闪骨架、不丢已滑到的位置；搜索中不打断
     onVisible() {
-      if (document.hidden || this.search || this.tab === 'series') return
-      this.load(true)
-      this.loadFollowing()
+      if (document.hidden || this.search) return
+      if (this.tab !== 'series') {
+        this.load(true)
+        this.loadFollowing()
+      }
+      this.refreshSeries()
+    },
+    // 合集横幅/合集栏回前台也刷新（此前 loadSeries 一次性守卫，
+    // 新合集/新章节要整页重进才看得到）；保留已翻本数，失败留旧明说
+    async refreshSeries() {
+      if (this.seriesLoading || this.seriesMoreLoading) return
+      if (!this.seriesLoaded) { this.loadSeries(true); return }
+      const keep = this.seriesItems.length
+      if (keep > 100 || (this.seriesHasMore && keep % 50)) return
+      try {
+        const r = await api.get('/series', { params: { limit: Math.max(50, keep), page: 1 } })
+        const d = r.data.data || {}
+        this.seriesItems = d.items || []
+        this.seriesPage = Math.max(1, Math.ceil(this.seriesItems.length / 50))
+        this.seriesTotal = d.total ?? this.seriesItems.length
+        this.seriesHasMore = this.seriesItems.length < this.seriesTotal
+        this.seriesStale = ''
+      } catch (e) {
+        if (this.seriesItems.length) this.seriesStale = '合集刚才没刷新成功，下面还是之前的内容。'
+      }
     },
     seriesMeta,
     async loadSeries(silent = false) {

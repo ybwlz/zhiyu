@@ -277,17 +277,23 @@ function onPickFiles(e) {
 }
 function moveEntry(i, delta) {
   entries.value = moveChapter(entries.value, i, delta)
-  entries.value.forEach((e, idx) => { if (e.status === 'pending') e.position = idx })
+  // 失败篇也要重编：重试按 position 回原位，只编 pending 会让
+  // 拖动后的失败篇仍插回旧位置
+  entries.value.forEach((e, idx) => {
+    e.position = idx
+    if (e.absPos != null) e.absPos = appendBase.value + idx
+  })
 }
 
-function batchForm(list, extra = {}) {
+const appendBase = ref(0) // 补章时现有目录章数，失败篇绝对位置的基准
+function batchForm(list, extra = {}, useAbs = false) {
   const fd = new FormData()
   for (const [k, v] of Object.entries(extra)) if (v != null && v !== '') fd.append(k, v)
   for (const e of list) {
     fd.append('files', e.file)
     fd.append('titles', e.title || '')
     fd.append('upload_keys', e.uploadKey)
-    fd.append('positions', String(e.position))
+    fd.append('positions', String(useAbs ? (e.absPos ?? e.position) : e.position))
   }
   return fd
 }
@@ -459,7 +465,11 @@ async function saveRename(c) {
 async function appendChapters() {
   const list = entries.value.filter(e => e.status === 'pending')
   if (!list.length) return
-  list.forEach((e, i) => { e.position = i })
+  // position 是相对追加顺序（后端 base+position）；absPos 是目录
+  // 绝对位置，失败后重试 insert_at_positions 靠它回原位——此前
+  // 重试拿相对位置插队，补的章会跑到目录最前面
+  appendBase.value = chapters.value.length
+  list.forEach((e, i) => { e.position = i; e.absPos = appendBase.value + entries.value.indexOf(e) })
   uploading.value = true
   uploadPct.value = 0
   batchNote.value = ''
@@ -480,7 +490,7 @@ async function retryFailed() {
   uploadPct.value = 0
   try {
     // insert_at_positions=1：失败篇带原 position 回目录原位，同 upload_key 幂等
-    const fd = batchForm(list, { insert_at_positions: '1' })
+    const fd = batchForm(list, { insert_at_positions: '1' }, !isNew.value)
     const r = await api.post(`/series/${sid}/batch-upload`, fd, uploadCfg)
     applyResults(r.data.data || {})
     if (!failedCount.value) {

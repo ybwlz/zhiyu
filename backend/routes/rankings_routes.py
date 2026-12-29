@@ -50,6 +50,10 @@ def rankings():
                  "(d.likes_count > 0 OR d.favorites_count > 0 OR d.comments_count > 0)")
         order = ("(d.likes_count * 2 + d.favorites_count * 3 + d.comments_count) DESC, "
                  "d.updated_at DESC")
+    # 合集章节不散列进榜（与广场信息流/分类同口径，2026-12-29 复走）：
+    # 一整套几十章能把榜刷满，合集靠合集入口被发现；移出合集自动回榜。
+    where += (" AND NOT EXISTS (SELECT 1 FROM note_series_items si "
+              "WHERE si.doc_id = d.id)")
 
     conn = get_conn()
     try:

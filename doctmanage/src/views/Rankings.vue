@@ -57,6 +57,8 @@
 
     <!-- 榜单列表 -->
     <div v-else class="rk-list">
+      <div v-if="staleNote" class="rk-stale">{{ staleNote }}
+        <button type="button" class="rk-short-link" @click="reload">重试</button></div>
       <div v-for="n in rows" :key="n.doc_id" class="rk-row" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openNote(n.public_id || n.doc_id)" @keydown.space.prevent.self="openNote(n.public_id || n.doc_id)" @click="openNote(n.public_id || n.doc_id)">
         <span class="rk-no" :class="{ top: n.rank <= 3 }">{{ n.rank }}</span>
         <div class="rk-main">
@@ -100,6 +102,7 @@ export default {
       cache: { heat: null, likes: null, favorites: null },
       loading: true,
       loadError: false,
+      staleNote: '',
     }
   },
   computed: {
@@ -122,21 +125,24 @@ export default {
       if (this.cache[key] == null) this.load()
     },
     async load() {
-      if (!this.cache[this.tab]) this.loading = true // 已有榜单时静默刷新，不塌成骨架
-      this.loadError = false
+      const key = this.tab // 先捕获：快速切榜时响应写回请求时的榜，不串榜
+      if (!this.cache[key]) this.loading = true // 已有榜单时静默刷新，不塌成骨架
+      if (key === this.tab) this.loadError = false
       try {
         const { data } = await api.get('/rankings', {
-          params: { type: this.tab, period: 'total', limit: 20 },
+          params: { type: key, period: 'total', limit: 20 },
         })
         if (data && data.success && Array.isArray(data.rankings)) {
-          this.cache[this.tab] = data.rankings
+          this.cache[key] = data.rankings
+          if (key === this.tab) this.staleNote = ''
         } else {
           throw new Error('bad response')
         }
       } catch (e) {
-        if (!this.cache[this.tab]) this.loadError = true // 刷新失败留旧榜单
+        if (!this.cache[key]) { if (key === this.tab) this.loadError = true }
+        else if (key === this.tab) this.staleNote = '刚才没刷新成功，下面还是之前的榜单。'
       } finally {
-        this.loading = false
+        if (key === this.tab) this.loading = false
       }
     },
     reload() { this.load() },
@@ -237,7 +243,8 @@ export default {
   font-size: var(--fs-base); font-weight: 500; color: var(--text2);
   line-height: 1.35; padding-top: 1px;
 }
-.rk-no.top { font-size: 17px; font-weight: 700; color: #b4442c; }
+.rk-no.top { font-size: 17px; font-weight: 700; color: var(--danger, #e5484d); }
+.rk-stale { font-size: var(--fs-sm); color: var(--danger, #e5484d); padding: 6px 0; }
 .rk-main { flex: 1; min-width: 0; margin-left: var(--sp-1); }
 .rk-row-title {
   font-family: var(--font-display);
