@@ -99,13 +99,27 @@ def normalize_permissions(perms, fallback_scopes=None):
     （yao 2026-12-12），提交宠物默认关。传了哪项以哪项为准；
     旧字段 modify 兼容为 draft+publish 同开同关。"""
     if isinstance(perms, dict):
-        out = {'read': bool(perms.get('read', True)),
-               'draft': bool(perms.get('draft', True)),
-               'publish': bool(perms.get('publish', True)),
-               'pets_submit': bool(perms.get('pets_submit', False))}
+        # 严格解析布尔："false"/"0" 是关，不是真值（agent 传字符串
+        # 以前会反着把发布权申请下来）。
+        def _b(v, default):
+            if isinstance(v, bool):
+                return v
+            if isinstance(v, int) and v in (0, 1):
+                return bool(v)
+            if isinstance(v, str):
+                s = v.strip().lower()
+                if s in ('true', '1', 'yes'):
+                    return True
+                if s in ('false', '0', 'no', ''):
+                    return False
+            return default
+        out = {'read': _b(perms.get('read', True), True),
+               'draft': _b(perms.get('draft', True), True),
+               'publish': _b(perms.get('publish', True), True),
+               'pets_submit': _b(perms.get('pets_submit', False), False)}
         if 'modify' in perms and 'draft' not in perms \
                 and 'publish' not in perms:
-            out['draft'] = out['publish'] = bool(perms.get('modify'))
+            out['draft'] = out['publish'] = _b(perms.get('modify'), True)
         return out
     if fallback_scopes:
         return permissions_from_scopes(fallback_scopes)

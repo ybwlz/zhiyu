@@ -228,6 +228,9 @@ def admin_unban_user(user, uid):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE id=%s", (uid,))
+            if not cur.fetchone():
+                return jsonify({'error': '用户不存在'}), 404
             cur.execute("UPDATE users SET banned=0 WHERE id=%s", (uid,))
         conn.commit()
         log_admin(conn, user['id'], 'unban_user', 'user', uid)
@@ -381,6 +384,11 @@ def admin_delete_doc(user, did):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM docs WHERE id=%s UNION "
+                "SELECT id FROM resources WHERE id=%s LIMIT 1", (did, did))
+            if not cur.fetchone():
+                return jsonify({'error': '这篇笔记不存在，可能已被删除'}), 404
             _seo_keys = doc_static_keys(cur, did)
             doomed = purge_doc(cur, did)
         conn.commit()
@@ -568,7 +576,10 @@ def admin_grant_coins(user):
     note = text_field(data, 'note').strip()
     if len(note) > 200:
         return jsonify({'error': '备注太长了，最多 200 字'}), 400
-    if not uid or amount <= 0 or amount > 100000:
+    if not uid or isinstance(uid, bool) \
+            or not isinstance(uid, (int, str)):
+        return jsonify({'error': '请先选择用户'}), 400
+    if amount <= 0 or amount > 100000:
         return jsonify({'error': '数量请填 1 到 100000 的整数'}), 400
     conn = get_conn()
     try:
@@ -614,7 +625,8 @@ def admin_deduct_coins(user):
         return jsonify({'error': '扣币备注必填，写清为什么扣，用户会收到通知'}), 400
     if len(note) > 200:
         return jsonify({'error': '备注太长了，最多 200 字'}), 400
-    if not uid:
+    if not uid or isinstance(uid, bool) \
+            or not isinstance(uid, (int, str)):
         return jsonify({'error': '请先选择用户'}), 400
     conn = get_conn()
     try:
@@ -795,6 +807,14 @@ def admin_notice(user):
         return jsonify({'error': '通知标题太长了，最多 100 字'}), 400
     if len(content) > 2000:
         return jsonify({'error': '通知内容太长了，最多 2000 字'}), 400
+    # target 只许 'all' 或用户 id 列表：传整数以前直接 500，传字典按
+    # key 发、传字符串逐字符拆（会发给个位数 id 的真用户）。
+    if target != 'all' and not isinstance(target, list):
+        return jsonify({'error': '收件人格式不对：全站发传 all，'
+                                  '指定人传用户 id 列表'}), 400
+    if isinstance(target, list) and len(target) > 5000:
+        return jsonify({'error': '一次最多指定 5000 位收件人，'
+                                  '全站发请用 all'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -805,7 +825,9 @@ def admin_notice(user):
                 # 去重+只发真实存在的用户：以前重复 id 发两遍、
                 # 不存在的 id 也算进 sent 人数，数字是假的
                 want = list(dict.fromkeys(
-                    int(x) for x in (target or []) if str(x).isdigit()))
+                    int(x) for x in target
+                    if (isinstance(x, int) and not isinstance(x, bool))
+                    or (isinstance(x, str) and x.isdigit())))
                 if want:
                     cur.execute(
                         "SELECT id FROM users WHERE id IN (%s)"
@@ -921,11 +943,19 @@ def admin_set_manager(user):
     data = request.get_json(silent=True) or {}
     uid = data.get('user_id')
     role = data.get('role')  # 'moderator' / 'user'（取消）
-    perms = data.get('perms') or []
-    if not uid:
+    perms = data.get('perms')
+    if perms is None:
+        perms = []
+    if not uid or isinstance(uid, bool) \
+            or not isinstance(uid, (int, str)):
         return jsonify({'error': '参数错误'}), 400
     if role not in ('moderator', 'user'):
         return jsonify({'error': '角色错误'}), 400
+    # perms 只许权限名列表：传整数以前 500，传字符串静默变空权限、
+    # 传字典按 key 授，都不是调用方以为的意思。
+    if not isinstance(perms, list) \
+            or any(not isinstance(p, str) for p in perms):
+        return jsonify({'error': '权限须为权限名列表'}), 400
     valid = [p for p in perms if p in ALL_PERMS]
     conn = get_conn()
     try:
@@ -1085,7 +1115,12 @@ def admin_series(user):
 @require_perm('notes')
 def admin_series_hide(user, sid):
     """隐藏/恢复合集：隐藏后广场列表不出现、非作者详情 404，章节笔记本身不动。"""
-    hidden = 1 if (request.get_json(silent=True) or {}).get('hidden') else 0
+    data = request.get_json(silent=True) or {}
+    # 必须显式传布尔：传 "false" 以前反着隐藏，不传默认恢复展示，
+    # 误触/漏字段就改状态。
+    if not isinstance(data.get('hidden'), bool):
+        return jsonify({'error': 'hidden 须为 true/false'}), 400
+    hidden = 1 if data['hidden'] else 0
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1124,7 +1159,10 @@ def admin_mall_goods(user):
 @require_perm('coins')
 def admin_mall_goods_active(user, gid):
     """商品上架/下架：下架后商城不再展示，已买用户的不受影响。"""
-    active = 1 if (request.get_json(silent=True) or {}).get('active') else 0
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data.get('active'), bool):
+        return jsonify({'error': 'active 须为 true/false'}), 400
+    active = 1 if data['active'] else 0
     conn = get_conn()
     try:
         with conn.cursor() as cur:

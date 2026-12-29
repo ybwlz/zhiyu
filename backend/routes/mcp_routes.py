@@ -76,6 +76,9 @@ def _parse_expires_days(data):
     v = data.get('expires_days')
     if v is None:
         return None, None
+    # true/1.9 以前被 int() 截断成 1 天，调用方以为设了别的期限。
+    if isinstance(v, bool) or isinstance(v, float):
+        return None, '过期天数须为整数'
     try:
         v = int(v)
     except (TypeError, ValueError):
@@ -116,6 +119,12 @@ def _create_client(user, data):
     unknown = [s for s in (scopes_in or []) if s not in SCOPES_ALL]
     if unknown:
         return jsonify({'error': '未知的 scope：' + ','.join(unknown)}), 400
+    # permissions 传了就必须是对象：传 "readonly" 以前被忽略、
+    # 按默认全开建接入，与调用方以为的只读正好相反。
+    if data.get('permissions') is not None \
+            and not isinstance(data.get('permissions'), dict):
+        return jsonify({'error': 'permissions 须为对象，'
+                                  '如 {"read": true, "draft": false}'}), 400
     perms = normalize_permissions(data.get('permissions'),
                                   data.get('scopes'))
     expires_days, err = _parse_expires_days(data)
@@ -186,7 +195,9 @@ def update_mcp_client(cid, user=None):
                 return jsonify({'error': '这个接入已撤销，不能再改'}), 400
             sets, vals = [], []
             if 'name' in data:
-                name = str(data.get('name') or '').strip()
+                if not isinstance(data.get('name'), str):
+                    return jsonify({'error': '名称须为文字'}), 400
+                name = data['name'].strip()
                 if not name:
                     return jsonify({'error': '名称不能为空'}), 400
                 sets.append('name=%s')
@@ -199,14 +210,21 @@ def update_mcp_client(cid, user=None):
                              'publish': bool(row.get('perm_publish')),
                              'pets_submit': bool(row.get('perm_pets_submit'))}
                 incoming = data['permissions']
+                # 开关只许布尔："false" 以前 bool() 成 True 反着开。
+                for k in ('read', 'draft', 'publish', 'pets_submit',
+                          'modify'):
+                    if k in incoming \
+                            and not isinstance(incoming[k], bool):
+                        return jsonify(
+                            {'error': f'permissions.{k} 须为 true/false'}), 400
                 for k in ('read', 'draft', 'publish', 'pets_submit'):
                     if k in incoming:
-                        cur_perms[k] = bool(incoming[k])
+                        cur_perms[k] = incoming[k]
                 # 旧字段 modify 兼容：draft+publish 同开同关
                 if 'modify' in incoming and 'draft' not in incoming \
                         and 'publish' not in incoming:
                     cur_perms['draft'] = cur_perms['publish'] = \
-                        bool(incoming['modify'])
+                        incoming['modify']
                 sets += ['perm_read=%s', 'perm_draft=%s', 'perm_publish=%s',
                          'perm_pets_submit=%s', 'scopes=%s']
                 vals += [int(cur_perms['read']), int(cur_perms['draft']),
@@ -433,6 +451,12 @@ def _handle_rpc(user, scopes, token_id, client_name, msg):
     method = msg.get('method') or ''
     rid = msg.get('id')
     params = msg.get('params') or {}
+    # 畸形 JSON-RPC 回协议错误，不 500：method 非文字、params 非对象
+    # 以前直接 AttributeError。
+    if not isinstance(method, str) or not isinstance(params, dict):
+        return _rpc_error(rid, -32600,
+                          'Invalid Request：method 须为文字、'
+                          'params 须为对象')
     if method.startswith('notifications/'):
         return None
     if method == 'initialize':
@@ -465,6 +489,12 @@ def _handle_rpc(user, scopes, token_id, client_name, msg):
     if method == 'tools/call':
         name = params.get('name') or ''
         args = params.get('arguments') or {}
+        # arguments 非对象以前被当空参数真执行工具；name 非文字
+        # 会把 Python repr 拼进报错/审计。
+        if not isinstance(name, str) or not isinstance(args, dict):
+            return _rpc_error(rid, -32602,
+                              'Invalid params：name 须为工具名文字、'
+                              'arguments 须为对象')
         started = time.monotonic()
         if name not in mcp_tools.TOOL_NAMES:
             _audit(user, token_id, client_name, name, False, started,
@@ -588,8 +618,11 @@ def pairing_start():
     """agent 发起配对（免登录）：只拿到配对码，没有任何访问权；
     用户在知屿里确认之前，poll 永远等不到钥匙。IP 限流防刷。"""
     data = request.get_json(silent=True) or {}
-    name = str(data.get('client_name') or data.get('name')
-               or '未命名助手').strip()[:64] or '未命名助手'
+    # 名字非文字（字典/列表）不当名字存 Python repr，落默认名，
+    # 用户确认页看到的是人话。
+    _raw_name = data.get('client_name') or data.get('name')
+    name = (_raw_name.strip()[:64] if isinstance(_raw_name, str)
+            else '') or '未命名助手'
     # 配对是 agent 发起：没申请的权限不默认给（只读起步，用户确认页可改）；
     # 「新接入默认全开」只适用于用户自己在 App 里新建的接入。
     req = data.get('permissions') if isinstance(
@@ -701,6 +734,9 @@ def pairing_approve(code, user=None):
     if not norm:
         return jsonify({'error': '配对码格式不对，应是 8 位字母数字'}), 400
     data = request.get_json(silent=True) or {}
+    if data.get('permissions') is not None \
+            and not isinstance(data.get('permissions'), dict):
+        return jsonify({'error': 'permissions 须为对象'}), 400
     perms = normalize_permissions(data['permissions']) \
         if isinstance(data.get('permissions'), dict) else None
     conn = get_conn()
