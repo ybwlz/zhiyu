@@ -58,8 +58,8 @@
         <button v-for="d in decks" :key="d.deck" type="button" class="chip" :class="{ on: deckFilter === d.deck }"
           @click="pickDeck(d.deck)">{{ d.deck || '未分组' }} {{ d.total }}<span v-if="d.due"> · 到期 {{ d.due }}</span></button>
       </div>
-      <EmptyState v-if="!cards.length" icon="doc" :title="cardQuery.trim() ? '没搜到这样的卡' : '这里还没有闪卡'"
-        :text="cardQuery.trim() ? '换个词，或清除搜索看全部' : '新建一张，或在笔记里让 AI 抽卡确认入库'" cta-text="新建闪卡" @cta="switchTab('new')" />
+      <EmptyState v-if="!cards.length" icon="doc" :title="appliedQuery ? '没搜到这样的卡' : appliedDeck !== null ? '这个分组还没有卡' : '这里还没有闪卡'"
+        :text="appliedQuery ? '换个词，或清除搜索看全部' : appliedDeck !== null ? '换个分组看看，或新建一张' : '新建一张，或在笔记里让 AI 抽卡确认入库'" cta-text="新建闪卡" @cta="switchTab('new')" />
       <div v-for="c in cards" :key="c.id" class="row">
         <div class="row-main">
           <span>{{ c.front }}</span>
@@ -98,8 +98,8 @@
         <template v-if="genDrafts.length">
           <p class="hint">草稿 {{ genDrafts.length }} 张，还没收进牌组，已勾选 {{ genPicked.length }} 张。来源《{{ genSourceTitle || '未命名' }}》。</p>
           <label v-for="(c, i) in genDrafts" :key="i" class="draft-row">
-            <input type="checkbox" :checked="genPicked.includes(i)" @change="toggleGen(i)" />
-            <span class="draft-main"><b>{{ c.front }}</b><span class="meta">{{ c.back }}</span>
+            <input type="checkbox" :checked="genPicked.includes(i) || genSaved.includes(i)" :disabled="genSaved.includes(i)" @change="toggleGen(i)" />
+            <span class="draft-main"><b>{{ c.front }}</b><span v-if="genSaved.includes(i)" class="meta">已收进牌组</span><span class="meta">{{ c.back }}</span>
             <span v-if="c.source_quote" class="meta">原文：{{ c.source_quote }}</span></span>
           </label>
           <button type="button" class="pill primary submit" :disabled="genSaving || !genPicked.length" @click="saveGenDrafts">
@@ -150,12 +150,15 @@ const loadError = ref('')
 const due = ref([])
 const dueTotal = ref(0)
 const doneCount = ref(0) // 本轮已打分数：复习完空态靠它明说，不误报没有卡
+const dueLoaded = ref(false) // 切 tab 回来保留本轮状态，不重拉重置
 const flipped = ref(false)
 const busy = ref(false)
 const decks = ref([])
 const cards = ref([])
 const deckFilter = ref(null)
 const cardQuery = ref('')
+const appliedQuery = ref('') // 已提交的搜索词：空态认它，不认输入框现值
+const appliedDeck = ref(null)
 const page = ref(1)
 const hasMore = ref(false)
 const loadingMore = ref(false)
@@ -175,12 +178,13 @@ async function loadDue(keepDone = false) {
     const r = await api.get('/flashcards/due')
     due.value = r.data.data?.items || []
     dueTotal.value = r.data.data?.total || 0
+    dueLoaded.value = true
     flipped.value = false
   } catch (e) { loadError.value = errMsg(e, '今日闪卡加载失败') }
   loading.value = false
 }
 async function loadAll(more = false) {
-  if (!more) { loading.value = true; loadError.value = '' }
+  if (!more) { loading.value = true; loadError.value = ''; appliedQuery.value = cardQuery.value.trim(); appliedDeck.value = deckFilter.value }
   try {
     const params = { page: more ? page.value + 1 : 1, limit: 20 }
     if (deckFilter.value !== null) params.deck = deckFilter.value
@@ -206,7 +210,7 @@ function pickDeck(d) { deckFilter.value = d; loadAll() }
 function searchCards() { loadAll() }
 function switchTab(t) {
   tab.value = t
-  if (t === 'due') loadDue()
+  if (t === 'due') { if (dueLoaded.value) { loading.value = false; loadError.value = '' } else loadDue() }
   else if (t === 'all') loadAll()
   else { loading.value = false; loadError.value = ''; if (t === 'gen') loadGenNotes() }
 }
@@ -222,6 +226,7 @@ const genSaving = ref(false)
 const genError = ref('')
 const genDrafts = ref([])
 const genPicked = ref([])
+const genSaved = ref([]) // 部分收进成功后已入库下标，不可再勾防重复
 const genSourceTitle = ref('')
 const genFilteredNotes = computed(() => {
   const kw = genQuery.value.trim().toLowerCase()
@@ -237,12 +242,13 @@ async function loadGenNotes(force = false) {
   genNotesLoading.value = false
 }
 function toggleGen(i) {
+  if (genSaved.value.includes(i)) return
   genPicked.value = genPicked.value.includes(i)
     ? genPicked.value.filter(x => x !== i) : [...genPicked.value, i]
 }
 async function startGenerate() {
   if (genBusy.value || !genNoteId.value) return
-  genBusy.value = true; genError.value = ''; genDrafts.value = []; genPicked.value = []
+  genBusy.value = true; genError.value = ''; genDrafts.value = []; genPicked.value = []; genSaved.value = []
   const note = genNotes.value.find(n => n.id === genNoteId.value)
   try {
     // 同步抽卡接口（与 AI 出题同形态）：只回草稿不入库，勾选确认才收
@@ -264,7 +270,7 @@ async function saveGenDrafts() {
   const failed = []
   let saved = 0
   for (const i of picked) {
-    try { await api.post('/flashcards', flashcardConfirmPayload(genDrafts.value[i])); saved += 1 }
+    try { await api.post('/flashcards', flashcardConfirmPayload(genDrafts.value[i])); saved += 1; genSaved.value = [...genSaved.value, i] }
     catch { failed.push(i) }
   }
   if (saved) toast.success(`收进牌组 ${saved} 张`)
@@ -272,7 +278,7 @@ async function saveGenDrafts() {
     genError.value = `${failed.length} 张没收进去，草稿还留着，只重试没成的`
     genPicked.value = failed
   } else {
-    genDrafts.value = []; genPicked.value = []
+    genDrafts.value = []; genPicked.value = []; genSaved.value = []
     switchTab('all')
   }
   genSaving.value = false
@@ -354,6 +360,7 @@ async function create() {
     })
     form.value = { front: '', back: '', deck: '' }
     toast.success('建好了，今天就能复习')
+    dueLoaded.value = false // 新卡要进今日队列，强制重拉
     switchTab('due')
   } catch (e) { toast.error(errMsg(e, '建卡失败，填的内容还在，改好重试')) }
   busy.value = false

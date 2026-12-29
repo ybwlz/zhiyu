@@ -29,7 +29,7 @@
       <template v-else-if="idx < queue.length">
         <div class="q-nav">
           <button type="button" class="pill small" :disabled="idx === 0" @click="go(idx - 1)">← 上一题</button>
-          <p class="q-progress">第 {{ idx + 1 }} / {{ queue.length }} 题 · {{ qtypeLabel(cur.qtype) }}</p>
+          <p class="q-progress">第 {{ idx + 1 }} / {{ queue.length }} 题 · {{ qtypeLabel(cur.qtype) }}<template v-if="redoingWrong"> · 错题重做</template></p>
           <button type="button" class="pill small" :disabled="idx + 1 >= queue.length" @click="go(idx + 1)">下一题 →</button>
         </div>
         <p v-if="cur.material" class="q-material">{{ cur.material }}</p>
@@ -132,7 +132,8 @@
         <p>这一轮到头了：答对 {{ rightCount }} 题，已答 {{ answeredCount }} / {{ queue.length }} 题<template v-if="answeredCount < queue.length">，还有 {{ queue.length - answeredCount }} 题没答</template>。</p>
         <div class="row-acts" style="justify-content:center">
           <button v-if="answeredCount < queue.length" type="button" class="pill primary" @click="goFirstUnanswered">回到没答的题</button>
-          <button type="button" class="pill" :class="{ primary: answeredCount >= queue.length }" @click="loadPractice">再抽一轮</button>
+          <button v-if="redoingWrong" type="button" class="pill primary" @click="backToWrong">回到错题本</button>
+          <button type="button" class="pill" :class="{ primary: answeredCount >= queue.length && !redoingWrong }" @click="loadPractice">再抽一轮</button>
         </div>
       </div>
     </template>
@@ -178,6 +179,10 @@
         <template v-if="genMode === 'notes'">
           <label>选笔记（可多选，最多选 10 篇，已选 {{ pickedNotes.length }} 篇）
             <input v-model="noteQuery" aria-label="搜笔记标题" placeholder="搜笔记标题" /></label>
+          <div v-if="pickedNoteChips.length" class="chips picked-chips" aria-label="已选笔记">
+            <button v-for="n in pickedNoteChips" :key="n.id" type="button" class="chip on"
+              :aria-label="'取消选择 ' + (n.title || '无标题')" @click="toggleNote(n.id)">{{ n.title || '无标题' }} ×</button>
+          </div>
           <p v-if="notesLoading" class="hint">你的笔记加载中…</p>
           <p v-else-if="notesError" class="err">{{ notesError }}，没加载出来不代表没有笔记。 <button type="button" class="pill small" @click="loadGenNotes(true)">重试</button></p>
           <p v-else-if="!genNotes.length" class="hint">你还没有笔记，先写一篇，或改按主题出题。</p>
@@ -274,7 +279,7 @@
             <span v-if="drafts[draftIdx].source_note_title" class="draft-exp">出自《{{ drafts[draftIdx].source_note_title }}》</span>
           </div>
           <div class="row-acts wrap">
-            <label class="keep-check"><input type="checkbox" :checked="draftPicked.includes(draftIdx)" @change="toggleDraft(draftIdx)" /> 这道留下</label>
+            <label class="keep-check"><input type="checkbox" :checked="draftPicked.includes(draftIdx) || draftSaved.includes(draftIdx)" :disabled="draftSaved.includes(draftIdx)" @change="toggleDraft(draftIdx)" /> {{ draftSaved.includes(draftIdx) ? '已入库' : '这道留下' }}</label>
             <button type="button" class="pill small" @click="askAi(drafts[draftIdx])">问 AI 这道题</button>
           </div>
         </div>
@@ -462,6 +467,8 @@ const genDifficulty = ref(0)
 const genQtypes = ref(['single', 'blank'])
 const genBasis = ref('')
 const draftIdx = ref(0)
+const pickedNoteChips = computed(() =>
+  pickedNotes.value.map(id => genNotes.value.find(n => n.id === id)).filter(Boolean))
 const filteredNotes = computed(() => {
   const kw = noteQuery.value.trim().toLowerCase()
   return genNotes.value.filter(n => !kw || (n.title || '').toLowerCase().includes(kw))
@@ -478,6 +485,7 @@ const genSummary = computed(() => {
 const generating = ref(false)
 const drafts = ref([])
 const draftPicked = ref([])
+const draftSaved = ref([]) // 部分入库成功后已入库的草稿下标，不可再勾防重复
 const savingDrafts = ref(false)
 const genError = ref('')
 const cur = computed(() => queue.value[idx.value] || {})
@@ -490,6 +498,7 @@ async function loadPractice() {
     const r = await api.get('/questions/draw', { params: { count: 10 } })
     queue.value = r.data.data?.items || []
     idx.value = 0; answers.value = {}; quoteOpen.value = false
+    redoingWrong.value = false; savedPractice.value = null
   } catch (e) { loadError.value = errMsg(e, '抽题失败') }
   loading.value = false
 }
@@ -574,9 +583,11 @@ function askAi(q) {
     `【${qtypeLabel(q.qtype)}】${q.stem || ''}`]
   if (q.material) parts.push('材料：' + q.material)
   for (const o of q.options || []) parts.push(`${o.key}. ${o.text}`)
-  const ans = q.answer ?? result.value?.answer
+  // 只有问的正是当前练习题时才回退到本轮判分结果，草稿/考试记录不串题
+  const own = q.id != null && q.id === cur.value.id
+  const ans = q.answer ?? (own ? result.value?.answer : null)
   if (ans != null && ans !== '') parts.push('给出的答案：' + formatAnswer(q.qtype, ans))
-  const exp = q.explanation || result.value?.explanation
+  const exp = q.explanation || (own ? result.value?.explanation : '')
   if (exp) parts.push('解析：' + exp)
   if (q.source_quote) parts.push('原文依据：' + q.source_quote)
   router.push('/zhiyu/ai?ask=' + encodeURIComponent(parts.join('\n')))
@@ -591,6 +602,7 @@ const rubricDraft = ref(null)
 const rubricPaste = ref('')
 async function openRubric(q) {
   rubricOpen.value = true; rubricLoading.value = true; rubricError.value = ''
+  rubricPaste.value = ''; rubricConfirmed.value = null; rubricDraft.value = null
   try {
     const r = await api.get(`/questions/${q.id}/rubric`)
     rubricConfirmed.value = r.data.data?.confirmed || null
@@ -658,11 +670,26 @@ async function confirmRubricAndGrade() {
   } catch (e) { toast.error(errMsg(e, '打分没成功，作答还在，再点一次')) }
   rubricBusy.value = false
 }
-const submitEssay = (ok) => postAttempt(buildGiven('essay', { selfRated: ok }))
+const submitEssay = (ok) => postAttempt(buildGiven(cur.value.qtype, { selfRated: ok, text: text.value }))
 function next() { idx.value += 1; quoteOpen.value = false }
+const savedPractice = ref(null) // 重做错题前本轮练习的队列/位置/作答
+const redoingWrong = ref(false)
 function redoWrong(q) {
+  if (!redoingWrong.value && queue.value.length)
+    savedPractice.value = { queue: queue.value, idx: idx.value, answers: answers.value }
   queue.value = [q]; idx.value = 0; answers.value = {}; quoteOpen.value = false
+  redoingWrong.value = true
   tab.value = 'practice'; loadError.value = ''; loading.value = false
+  if (route.query.tab !== 'practice')
+    router.replace({ path: route.path, query: { ...route.query, tab: 'practice' } }).catch(() => {})
+}
+function backToWrong() {
+  if (savedPractice.value) {
+    queue.value = savedPractice.value.queue; idx.value = savedPractice.value.idx
+    answers.value = savedPractice.value.answers; savedPractice.value = null
+  }
+  redoingWrong.value = false
+  switchTab('wrong')
 }
 // 错题移出/删除后分页错位：不补位「加载更多」会跳过边界上那道题
 async function backfillWrongAfterRemove() {
@@ -716,6 +743,7 @@ function toggleQtype(t) {
     ? genQtypes.value.filter(x => x !== t) : [...genQtypes.value, t]
 }
 function toggleDraft(i) {
+  if (draftSaved.value.includes(i)) return
   draftPicked.value = draftPicked.value.includes(i)
     ? draftPicked.value.filter(x => x !== i) : [...draftPicked.value, i]
 }
@@ -737,6 +765,7 @@ async function generate() {
     const r = await api.post('/questions/generate', body)
     const d = r.data.data || {}
     drafts.value = d.items || []
+    draftSaved.value = []
     draftPicked.value = drafts.value.map((_, i) => i)
     draftIdx.value = 0
     const src = (d.sources || []).map(x => `《${x.title || '无标题'}》`).join('、')
@@ -764,7 +793,7 @@ async function saveDrafts() {
         source_anchor: d.source_anchor, knowledge_tag: d.knowledge_tag,
         difficulty: d.difficulty, source_type: d.source_type, source_id: d.source_id,
       })
-      saved += 1
+      saved += 1; draftSaved.value = [...draftSaved.value, i]
     } catch { failed.push(i) }
   }
   if (saved) toast.success(`入库 ${saved} 道题`)
@@ -772,7 +801,7 @@ async function saveDrafts() {
     genError.value = `${failed.length} 道没入库，草稿还留着，只重试没成的`
     draftPicked.value = failed
   } else {
-    drafts.value = []; draftPicked.value = []
+    drafts.value = []; draftPicked.value = []; draftSaved.value = []
     switchTab('mine')
   }
   savingDrafts.value = false
@@ -898,6 +927,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 .gen-sticky .pill { flex-shrink: 0; min-height: 42px; }
 .keep-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text1); }
 .keep-check input { width: 18px; height: 18px; }
+.picked-chips .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scope-meta { color: var(--text2); font-size: var(--fs-sm); }
 .scope-search { display: flex; gap: 8px; align-items: center; }
 .scope-search input { flex: 1; min-width: 0; }

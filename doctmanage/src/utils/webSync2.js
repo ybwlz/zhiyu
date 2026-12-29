@@ -18,7 +18,9 @@ export function formatAnswer(qtype, answer) {
 export function buildGiven(qtype, { picked, text, selfRated, aiGrade } = {}) {
   if (SUBJECTIVE_QTYPES.includes(qtype)) {
     if (aiGrade) return { given_answer: String(text || '').trim(), ai_grade: true }
-    return { self_rated: !!selfRated }
+    // 自评也带上写好的答案文本，后端一并存，作答记录里不丢
+    const t = String(text || '').trim()
+    return t ? { self_rated: !!selfRated, given_answer: t } : { self_rated: !!selfRated }
   }
   if (qtype === 'judge') return { given_answer: picked === true }
   if (qtype === 'multiple') return { given_answer: [...(picked || [])].sort() }
