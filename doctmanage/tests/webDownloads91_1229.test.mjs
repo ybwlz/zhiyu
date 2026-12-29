@@ -1,4 +1,4 @@
-// 官网首页/下载页/更新日志复走守卫（2026-12-29，build93 同步批）：
+// 官网首页/下载页/更新日志复走守卫（2026-12-29，build94 同步批）：
 // ①三页下载信息唯一来源 version.json，不许写死 apk 文件名/旧版本号；
 // ②Windows 旧版必须明说（winStale），不顶手机版号装新；
 // ③首页数字没拉到显 — 不装 0；④更新日志静态首条 = package.json = 仓内
@@ -54,7 +54,7 @@ test('更新日志首条与 package.json、downloads 副本同版', () => {
 
 test('buildInfo 注释不滞留旧 build/版号', () => {
   const bi = read('src/buildInfo.js')
-  assert.doesNotMatch(bi, /Flutter build 9[12]|手机 build 9[12]|v1\.17\.[67]/)
+  assert.doesNotMatch(bi, /Flutter build 9[123]|手机 build 9[123]|v1\.17\.[678]/)
   assert.match(bi, new RegExp(`Flutter build ${ver.build.android}`))
 })
 

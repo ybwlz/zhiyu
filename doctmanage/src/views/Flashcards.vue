@@ -21,12 +21,13 @@
     </div>
 
     <template v-else-if="tab === 'due'">
-      <EmptyState v-if="!due.length" icon="sparkles" title="今天没有到期的闪卡"
-        :text="dueTotal ? '这一轮都复习完了' : '还没有闪卡，建一张今天就能复习'"
+      <EmptyState v-if="!due.length" icon="sparkles"
+        :title="doneCount ? '今天复习完了' : '今天没有到期的闪卡'"
+        :text="doneCount ? `这一轮复习完了，共复习 ${doneCount} 张，间隔已自动拉长` : '还没有到期的闪卡，建一张今天就能复习'"
         cta-text="新建闪卡" secondary-cta-text="看全部卡片"
         @cta="switchTab('new')" @cta-secondary="switchTab('all')" />
       <template v-else>
-        <p class="meta">还剩 {{ due.length }} 张<span v-if="dueTotal > due.length">（今天共到期 {{ dueTotal }} 张，先复习这些）</span></p>
+        <p class="meta">这一批还剩 {{ due.length }} 张<span v-if="dueTotal > due.length">（今天一共还剩 {{ dueTotal }} 张到期，先复习这一批）</span><span v-if="doneCount"> · 本轮已复习 {{ doneCount }} 张</span></p>
         <div class="card" :class="{ flipped }" role="button" tabindex="0"
           :aria-label="flipped ? '答案面，点卡翻回问题' : '问题面，点卡看答案'"
           @click="flipCard" @keydown.enter="flipCard" @keydown.space.prevent="flipCard">
@@ -148,6 +149,7 @@ const loading = ref(true)
 const loadError = ref('')
 const due = ref([])
 const dueTotal = ref(0)
+const doneCount = ref(0) // 本轮已打分数：复习完空态靠它明说，不误报没有卡
 const flipped = ref(false)
 const busy = ref(false)
 const decks = ref([])
@@ -166,7 +168,8 @@ const cur = computed(() => due.value[0] || {})
 function flipCard() { if (!busy.value) flipped.value = !flipped.value }
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 
-async function loadDue() {
+async function loadDue(keepDone = false) {
+  if (!keepDone) doneCount.value = 0
   loading.value = true; loadError.value = ''
   try {
     const r = await api.get('/flashcards/due')
@@ -300,9 +303,32 @@ async function grade(g) {
   try {
     await api.post(`/flashcards/${cur.value.id}/grade`, { grade: g })
     due.value.shift(); flipped.value = false
-    if (!due.value.length && dueTotal.value > 0) loadDue()
+    doneCount.value += 1
+    dueTotal.value = Math.max(0, dueTotal.value - 1)
+    // 这一批打完但今天还有到期卡：拉下一批；全打完就停在复习完空态，
+    // 不再重拉把 dueTotal 归 0 误报「还没有闪卡」
+    if (!due.value.length && dueTotal.value > 0) loadDue(true)
   } catch (e) { toast.error(errMsg(e, '打分没保存，这张卡还在，点一次重试')) }
   busy.value = false
+}
+// 删一张后分页错位：不补位的话「加载更多」会跳过边界上那张卡，
+// 分组计数也会停在旧数。补拉当前末页的新进卡并刷新分组。
+async function backfillAfterRemove() {
+  try {
+    const d = await api.get('/flashcards/decks')
+    decks.value = d.data.data?.items || []
+  } catch { /* 分组刷新失败不挡列表，下次进全部卡片会重拉 */ }
+  if (!hasMore.value) return
+  try {
+    const params = { page: page.value, limit: 20 }
+    if (deckFilter.value !== null) params.deck = deckFilter.value
+    if (cardQuery.value.trim()) params.q = cardQuery.value.trim()
+    const r = await api.get('/flashcards', { params })
+    const known = new Set(cards.value.map(x => x.id))
+    const fresh = (r.data.data?.items || []).filter(x => !known.has(x.id))
+    if (fresh.length) cards.value = [...cards.value, ...fresh]
+    hasMore.value = !!r.data.data?.has_more
+  } catch { moreError.value = '删掉后下一张没补上，点重试或重新进全部卡片' }
 }
 async function del(c) {
   try {
@@ -314,6 +340,7 @@ async function del(c) {
     await api.delete(`/flashcards/${c.id}`)
     cards.value = cards.value.filter(x => x.id !== c.id)
     toast.success('这张卡删掉了')
+    backfillAfterRemove()
   } catch (e) { toast.error(errMsg(e, '删除失败，卡片还在')) }
   busyId.value = null
 }

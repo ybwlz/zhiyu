@@ -129,8 +129,11 @@
         <button v-if="!result && !isSubjective(cur.qtype)" type="button" class="pill primary submit" :disabled="submitting" @click="submit">{{ submitting ? '提交中…' : '提交' }}</button>
       </template>
       <div v-else class="done">
-        <p>这一轮练完了，答对 {{ rightCount }} / {{ queue.length }} 题。</p>
-        <button type="button" class="pill primary" @click="loadPractice">再抽一轮</button>
+        <p>这一轮到头了：答对 {{ rightCount }} 题，已答 {{ answeredCount }} / {{ queue.length }} 题<template v-if="answeredCount < queue.length">，还有 {{ queue.length - answeredCount }} 题没答</template>。</p>
+        <div class="row-acts" style="justify-content:center">
+          <button v-if="answeredCount < queue.length" type="button" class="pill primary" @click="goFirstUnanswered">回到没答的题</button>
+          <button type="button" class="pill" :class="{ primary: answeredCount >= queue.length }" @click="loadPractice">再抽一轮</button>
+        </div>
       </div>
     </template>
 
@@ -313,7 +316,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { confirmDialog } from '@/utils/confirm.js'
 import { useRoute } from 'vue-router'
 import toast from '@/utils/toast.js'
@@ -350,7 +353,13 @@ function ensureAns() {
 }
 const quoteOpen = ref(false)
 const quoteZoom = ref(17)
-const rightCount = ref(0)
+// 答对/已答都从每题作答现算：AI 补打分、翻回去改判都不会重复计数
+const answeredCount = computed(() => Object.values(answers.value).filter(a => a.result).length)
+const rightCount = computed(() => Object.values(answers.value).filter(a => a.result?.correct).length)
+function goFirstUnanswered() {
+  const i = queue.value.findIndex((_, k) => !answers.value[k]?.result)
+  if (i >= 0) go(i)
+}
 const sessions = ref([])
 const histDetail = ref(null)
 const histItems = ref([])
@@ -480,7 +489,7 @@ async function loadPractice() {
   try {
     const r = await api.get('/questions/draw', { params: { count: 10 } })
     queue.value = r.data.data?.items || []
-    idx.value = 0; rightCount.value = 0; answers.value = {}; quoteOpen.value = false
+    idx.value = 0; answers.value = {}; quoteOpen.value = false
   } catch (e) { loadError.value = errMsg(e, '抽题失败') }
   loading.value = false
 }
@@ -506,9 +515,14 @@ async function loadList(more = false) {
   loading.value = false; loadingMore.value = false
 }
 function refilterWrong() { loadList() }
-function switchTab(t) {
+function switchTab(t, fromRoute = false) {
   tab.value = t; page.value = 1; histDetail.value = null; loadError.value = ''
-  if (t === 'practice') loadPractice()
+  // tab 进 URL：刷新/分享/从学习页深链进来都落在同一页
+  if (!fromRoute && route.query.tab !== t)
+    router.replace({ path: route.path, query: { ...route.query, tab: t } }).catch(() => {})
+  // 切去别的 tab 再回来保留本轮队列与作答，不整轮重抽丢进度；
+  // 只有没题可练（空队列）才重新抽，「再抽一轮」按钮照常重抽
+  if (t === 'practice') { if (queue.value.length) { loading.value = false } else loadPractice() }
   else if (t === 'history') loadHistory()
   else if (t === 'generate') { loading.value = false; if (genMode.value === 'notes') loadGenNotes() }
   else loadList()
@@ -542,7 +556,6 @@ async function postAttempt(body) {
   try {
     const r = await api.post(`/questions/${cur.value.id}/attempts`, body)
     result.value = r.data.data
-    if (result.value.correct) rightCount.value += 1
   } catch (e) { toast.error(errMsg(e, '提交失败，答案还在，点一次重试')) }
   submitting.value = false
 }
@@ -641,7 +654,6 @@ async function confirmRubricAndGrade() {
       ai_score: d.ai_score ?? d.earned_score ?? result.value.ai_score,
       ai_comment: d.ai_comment || d.grading?.comment || result.value.ai_comment,
       grading: d.grading || result.value.grading }
-    if (result.value.correct) rightCount.value += 1
     toast.success('已按确认的标准打完分')
   } catch (e) { toast.error(errMsg(e, '打分没成功，作答还在，再点一次')) }
   rubricBusy.value = false
@@ -649,8 +661,21 @@ async function confirmRubricAndGrade() {
 const submitEssay = (ok) => postAttempt(buildGiven('essay', { selfRated: ok }))
 function next() { idx.value += 1; quoteOpen.value = false }
 function redoWrong(q) {
-  queue.value = [q]; idx.value = 0; rightCount.value = 0; answers.value = {}; quoteOpen.value = false
+  queue.value = [q]; idx.value = 0; answers.value = {}; quoteOpen.value = false
   tab.value = 'practice'; loadError.value = ''; loading.value = false
+}
+// 错题移出/删除后分页错位：不补位「加载更多」会跳过边界上那道题
+async function backfillWrongAfterRemove() {
+  if (!hasMore.value) return
+  try {
+    const params = { page: page.value, limit: 20, status: wrongStatus.value }
+    if (wrongQtype.value) params.qtype = wrongQtype.value
+    const r = await api.get('/questions/wrong-book', { params })
+    const known = new Set(items.value.map(x => x.id))
+    const fresh = (r.data.data?.items || []).filter(x => !known.has(x.id))
+    if (fresh.length) items.value = [...items.value, ...fresh]
+    hasMore.value = !!r.data.data?.has_more
+  } catch { moreError.value = '移出后下一道没补上，点重试或重新进错题本' }
 }
 async function wrongAction(q, action) {
   busyId.value = q.id
@@ -658,6 +683,7 @@ async function wrongAction(q, action) {
     await api.post(`/questions/${q.id}/wrong-book/action`, { action })
     items.value = items.value.filter(x => x.id !== q.id)
     toast.success(action === 'mastered' ? '标为掌握，题还在题库里' : '已移出错题本，题还在题库里')
+    backfillWrongAfterRemove()
   } catch (e) { toast.error(errMsg(e, '没成功，这道题还在错题本里')) }
   busyId.value = null
 }
@@ -667,7 +693,7 @@ async function deleteWrong(q) {
       { confirmButtonText: '删除', cancelButtonText: '再想想', type: 'warning' })
   } catch { return }
   busyId.value = q.id
-  try { await api.post(`/questions/${q.id}/wrong-book/action`, { action: 'delete' }); items.value = items.value.filter(x => x.id !== q.id); toast.success('这道题删掉了') }
+  try { await api.post(`/questions/${q.id}/wrong-book/action`, { action: 'delete' }); items.value = items.value.filter(x => x.id !== q.id); toast.success('这道题删掉了'); backfillWrongAfterRemove() }
   catch (e) { toast.error(errMsg(e, '删除失败，这道题还在')) }
   busyId.value = null
 }
@@ -754,12 +780,18 @@ async function saveDrafts() {
 // 横向一题一页：横滑或方向键翻题（作答按题保留，翻回来原样）；
 // 打字、浮窗打开、非练习页时不抢手势/按键。
 let swipeX = null
-function swipeStart(e) { swipeX = e.changedTouches?.[0]?.clientX ?? null }
+let swipeY = null
+function swipeStart(e) {
+  swipeX = e.changedTouches?.[0]?.clientX ?? null
+  swipeY = e.changedTouches?.[0]?.clientY ?? null
+}
 function swipeEnd(e) {
-  if (swipeX == null || tab.value !== 'practice' || quoteOpen.value || rubricOpen.value) { swipeX = null; return }
+  if (swipeX == null || tab.value !== 'practice' || quoteOpen.value || rubricOpen.value) { swipeX = null; swipeY = null; return }
   const dx = (e.changedTouches?.[0]?.clientX ?? swipeX) - swipeX
-  swipeX = null
-  if (Math.abs(dx) < 56) return
+  const dy = (e.changedTouches?.[0]?.clientY ?? swipeY ?? 0) - (swipeY ?? 0)
+  swipeX = null; swipeY = null
+  // 斜着滑多半是滚页面看长题，不是翻题：横向必须明显压过纵向
+  if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5) return
   if (dx < 0) go(idx.value + 1); else go(idx.value - 1)
 }
 function onKey(e) {
@@ -769,6 +801,10 @@ function onKey(e) {
   if (e.key === 'ArrowRight') go(idx.value + 1)
   else if (e.key === 'ArrowLeft') go(idx.value - 1)
 }
+watch(() => route.query.tab, (t) => {
+  if (['practice', 'mine', 'wrong', 'history', 'generate'].includes(t) && t !== tab.value)
+    switchTab(t, true)
+})
 onMounted(() => { switchTab(tab.value); window.addEventListener('keydown', onKey) })
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>

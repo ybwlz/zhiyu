@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.8', date: '2026-12-30', latest: true,
+    version: '1.17.9', date: '2026-12-30', latest: true,
+    summary: '手写工具栏换成小胶囊、套索改矩形框能整框拖动缩放；底部导航能在商城换样式，消息页菜单收进右上角。',
+    sections: {
+      feat: [
+        { title: '手写与导航', desc: '手写工具栏点一下换笔、长按调粗细和颜色、点空白收起；套索框住笔画能整框拖动、拉角缩放，复制删除贴着框出现。底部导航能在商城里换样式。' },
+      ],
+      fixed: [
+        { title: '细节', desc: '新建手写没真写几笔点完成不再建空笔记；提示居中、按钮不再被挤、出题分步更清楚，阅读页点按不再误切上下栏，看大图底下不透字。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.8', date: '2026-12-30',
     summary: '导入手写 PDF 自动导成手写笔记、普通文档自动抽文字，导入后也能互转；看别人主页能看到好友状态，通知角标按类数对得上了。',
     sections: {
       feat: [
