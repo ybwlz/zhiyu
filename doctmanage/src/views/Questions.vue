@@ -198,12 +198,21 @@
             </select></label>
           <p v-if="genScope === 'my_notes'" class="hint">在你的笔记里按主题找相关内容作依据；找不到会明说，不会偷偷用模型知识冒充。</p>
           <template v-if="genScope === 'folder' || genScope === 'series'">
-            <label>{{ genScope === 'folder' ? '挑一个文件夹（含子文件夹）' : '挑一个你的合集' }}
+            <div v-if="genScope === 'series'" class="seg small-seg" role="tablist" aria-label="合集来源">
+              <button type="button" :class="{ on: seriesSource === 'mine' }" @click="setSeriesSource('mine')">我的合集</button>
+              <button type="button" :class="{ on: seriesSource === 'public' }" @click="setSeriesSource('public')">公开合集</button>
+            </div>
+            <label v-if="genScope === 'series' && seriesSource === 'public'">挑一个公开合集
+              <span class="scope-search"><input v-model="pubQuery" aria-label="搜公开合集名或作者"
+                placeholder="搜公开合集名或作者" @keyup.enter="loadScopeList(true)" />
+              <button type="button" class="pill small" :disabled="scopeLoading" @click="loadScopeList(true)">搜索</button></span></label>
+            <label v-else>{{ genScope === 'folder' ? '挑一个文件夹（含子文件夹）' : '挑一个你的合集' }}
               <input v-model="scopeQuery" :aria-label="genScope === 'folder' ? '搜文件夹名' : '搜合集名'"
                 :placeholder="genScope === 'folder' ? '搜文件夹名' : '搜合集名'" /></label>
             <p v-if="scopeLoading" class="hint">{{ genScope === 'folder' ? '文件夹' : '合集' }}加载中…</p>
             <p v-else-if="scopeError" class="err">{{ scopeError }}，没加载出来不代表没有。 <button type="button" class="pill small" @click="loadScopeList(true)">重试</button></p>
-            <p v-else-if="!scopeItems.length" class="hint">{{ genScope === 'folder' ? '你还没有文件夹，先去书房建一个，或换个搜索范围。' : '你还没有合集，先去合集页建一个，或换个搜索范围。' }}</p>
+            <p v-else-if="!scopeItems.length && genScope === 'series' && seriesSource === 'public'" class="hint">{{ pubSearched ? '没有找到公开合集「' + pubSearched + '」，换个词再搜；私密合集不会出现在这里。' : '还没有公开合集可挑，换个搜索范围试试。' }}</p>
+            <p v-else-if="!scopeItems.length" class="hint">{{ genScope === 'folder' ? '你还没有文件夹，先去书房建一个，或换个搜索范围。' : '你还没有合集，先去合集页建一个，或切到公开合集挑别人的。' }}</p>
             <p v-else-if="!filteredScopeItems.length" class="hint">没有名字含「{{ scopeQuery }}」的{{ genScope === 'folder' ? '文件夹' : '合集' }}，换个词或清空搜索。</p>
             <div v-else class="note-pick" role="radiogroup" :aria-label="genScope === 'folder' ? '选文件夹' : '选合集'">
               <label v-for="it in filteredScopeItems" :key="it.id" class="note-row">
@@ -212,7 +221,7 @@
                 <span :style="it.depth ? { paddingLeft: it.depth * 16 + 'px' } : null">{{ it.name }}<span v-if="it.meta" class="scope-meta"> · {{ it.meta }}</span></span>
               </label>
             </div>
-            <p class="hint">只在这个{{ genScope === 'folder' ? '文件夹' : '合集' }}里按主题找依据；找不到会明说，不会偷偷扩大范围或用模型知识冒充。</p>
+            <p class="hint">只在这个{{ genScope === 'folder' ? '文件夹' : '合集' }}里按主题找依据；找不到会明说，不会偷偷扩大范围或用模型知识冒充。<template v-if="genScope === 'series' && seriesSource === 'public'">公开合集只用它的公开章节，私密章节不会进依据。</template></p>
           </template>
         </template>
         <label>补充描述（可空，最多 500 字）
@@ -366,13 +375,29 @@ const genSeriesId = ref(null)
 const scopeQuery = ref('')
 const scopeFolders = ref(null)
 const scopeSeries = ref(null)
+// 公开合集（别人的也能挑）：走 /series?q= 服务端搜索，后端只回有公开
+// 章节的合集，私密合集/私密章节不进结果；出题依据同样只取公开章节。
+const seriesSource = ref('mine')
+const scopePublic = ref(null)
+const pubQuery = ref('')
+const pubSearched = ref('')
+let scopeSeq = 0
 const scopeLoading = ref(false)
 const scopeError = ref('')
-const scopeItems = computed(() => (genScope.value === 'folder' ? scopeFolders.value : scopeSeries.value) || [])
+const scopeItems = computed(() => (genScope.value === 'folder' ? scopeFolders.value
+  : seriesSource.value === 'public' ? scopePublic.value : scopeSeries.value) || [])
 const filteredScopeItems = computed(() => {
+  if (genScope.value === 'series' && seriesSource.value === 'public') return scopeItems.value
   const kw = scopeQuery.value.trim().toLowerCase()
   return scopeItems.value.filter(it => !kw || it.name.toLowerCase().includes(kw))
 })
+function setSeriesSource(src) {
+  if (seriesSource.value === src) return
+  seriesSource.value = src
+  genSeriesId.value = null
+  scopeError.value = ''
+  loadScopeList()
+}
 const scopeReady = computed(() =>
   genScope.value === 'folder' ? genFolderId.value != null
     : genScope.value === 'series' ? genSeriesId.value != null : true)
@@ -383,16 +408,32 @@ function onScopeChange() {
 async function loadScopeList(force = false) {
   const kind = genScope.value
   if (kind !== 'folder' && kind !== 'series') return
-  if (scopeLoading.value) return
+  const isPublic = kind === 'series' && seriesSource.value === 'public'
   if (!force && !scopeError.value &&
-      (kind === 'folder' ? scopeFolders.value : scopeSeries.value)) return
+      (kind === 'folder' ? scopeFolders.value
+        : isPublic ? scopePublic.value : scopeSeries.value)) return
+  const seq = ++scopeSeq
   scopeLoading.value = true; scopeError.value = ''
   try {
     if (kind === 'folder') {
       const r = await api.get('/folders')
+      if (seq !== scopeSeq) return
       scopeFolders.value = flattenFolders(Array.isArray(r.data) ? r.data : r.data?.folders || [])
+    } else if (isPublic) {
+      const q = pubQuery.value.trim()
+      const r = await api.get('/series', { params: { q: q, limit: 20, page: 1 } })
+      if (seq !== scopeSeq) return
+      const items = r.data.data?.items || r.data?.items || []
+      pubSearched.value = q
+      scopePublic.value = items.map(s => ({
+        id: s.id, name: s.title || '无标题合集', depth: 0,
+        meta: [s.author_nickname || s.author_username || '',
+          s.chapter_count != null ? `${s.chapter_count} 篇公开章节` : '']
+          .filter(Boolean).join(' · '),
+      }))
     } else {
       const r = await api.get('/series/mine', { params: { limit: 100, page: 1 } })
+      if (seq !== scopeSeq) return
       const items = r.data.data?.items || r.data?.items || []
       scopeSeries.value = items.map(s => ({
         id: s.id, name: s.title || '无标题合集', depth: 0,
@@ -400,9 +441,10 @@ async function loadScopeList(force = false) {
       }))
     }
   } catch (e) {
-    scopeError.value = errMsg(e, kind === 'folder' ? '文件夹没加载出来' : '合集没加载出来')
+    if (seq !== scopeSeq) return
+    scopeError.value = errMsg(e, kind === 'folder' ? '文件夹没加载出来' : isPublic ? '公开合集没搜出来' : '合集没加载出来')
   }
-  scopeLoading.value = false
+  if (seq === scopeSeq) scopeLoading.value = false
 }
 const genDifficulty = ref(0)
 const genQtypes = ref(['single', 'blank'])
@@ -785,6 +827,9 @@ onMounted(() => switchTab(tab.value))
 .keep-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text1); }
 .keep-check input { width: 18px; height: 18px; }
 .scope-meta { color: var(--text2); font-size: var(--fs-sm); }
+.scope-search { display: flex; gap: 8px; align-items: center; }
+.scope-search input { flex: 1; min-width: 0; }
+.scope-search .pill { flex-shrink: 0; min-height: 40px; }
 @media (max-width: 600px) {
   .seg { display: flex; width: 100%; box-sizing: border-box; }
   .seg button { flex: 1; padding: 6px 2px; white-space: nowrap; }

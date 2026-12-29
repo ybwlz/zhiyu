@@ -16,6 +16,19 @@
 <div class="stat"><b>{{fmtMinutes(ov.week.minutes)}}</b><span class="meta">本周 · {{ov.week.sessions}} 次</span></div>
 <div class="stat"><b>{{fmtMinutes(ov.year.minutes)}}</b><span class="meta">今年 · {{ov.year.active_days}} 天</span></div>
 <div class="stat"><b :class="{empty: !ov.best_hour}">{{bestHourLabel(ov.best_hour)}}</b><span class="meta">最佳专注时段</span></div></div>
+<template v-if="ov"><h2 class="sec">今年专注</h2>
+<p v-if="!heatDays.length" class="hint">今年的逐日专注数据没回来，刷新一下再看；上面的今年总数不受影响。</p>
+<template v-else>
+<div class="heat-wrap" ref="heatWrap" role="img" :aria-label="'今年专注热力图：有专注 '+ov.year.active_days+' 天，共 '+fmtMinutes(ov.year.minutes)">
+<div class="heat-grid">
+<template v-for="(c,i) in heatCells" :key="i"><span v-if="!c" class="heat-cell blank"></span>
+<button v-else type="button" tabindex="-1" class="heat-cell" :class="['lv'+c.level,{sel:heatSel&&heatSel.date===c.date}]"
+:aria-label="heatLabel(c)" :title="heatLabel(c)" @mouseenter="heatSel=c" @click="heatSel=c" @focus="heatSel=c"></button></template>
+</div></div>
+<p class="heat-sel" aria-live="polite">{{heatSel?heatLabel(heatSel):'把鼠标放到格子上，或点一下格子，看那天专注了多久'}}</p>
+<div class="heat-legend"><span>少</span><i class="heat-cell lv0"></i><i class="heat-cell lv1"></i><i class="heat-cell lv2"></i><i class="heat-cell lv3"></i><i class="heat-cell lv4"></i><span>多</span></div>
+<p v-if="!ov.year.minutes" class="hint">今年还没有专注记录，格子都是空的；上面开始第一次专注，这里就会亮起来。</p>
+</template></template>
 <template v-if="ov.week.by_category?.length"><h2 class="sec">本周各分类专注</h2>
 <div v-for="c in ov.week.by_category" :key="c.name" class="row"><div class="row-main"><span>{{c.name}}</span></div>
 <span class="meta">{{fmtMinutes(c.minutes)}} · {{c.sessions}} 次</span></div></template>
@@ -34,14 +47,14 @@
 <button class="btn" :disabled="busy" @click="delRec(r)">删除</button></div>
 </template></div></template>
 <script setup>
-import {ref,onMounted,onUnmounted} from 'vue';import {confirmDialog} from '@/utils/confirm.js';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
+import {ref,computed,nextTick,onMounted,onUnmounted} from 'vue';import {confirmDialog} from '@/utils/confirm.js';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {fmtMinutes,bestHourLabel,errMsg} from '@/utils/webSync3.js'
 const ov=ref(null),cats=ref([]),records=ref([]),loading=ref(true),mins=ref(25),catId=ref(null),newCat=ref('')
 const session=ref(null),sessionCat=ref(''),remain=ref(''),loadError=ref(''),busy=ref(false),paused=ref(false);let timer=null,endAt=0,autoFinishTried=false,pausedRemainSec=0
 async function load(){if(!ov.value)loading.value=true;try{[ov.value,cats.value,records.value]=await Promise.all([
 api.get('/focus/overview').then(r=>r.data),api.get('/focus/categories').then(r=>r.data.categories||[]),
 api.get('/focus/records').then(r=>r.data.records||[])]);
-loadError.value='';await restore()}catch(e){if(!ov.value)loadError.value=errMsg(e,'专注加载失败')}loading.value=false}
+loadError.value='';heatInit();await restore()}catch(e){if(!ov.value)loadError.value=errMsg(e,'专注加载失败')}loading.value=false}
 // 刷新/重进恢复：服务端有进行中的就接上计时（剩余以服务端 remaining_sec 为准）；
 // 过期未结自动收尾一次，失败留手动按钮、不每秒重试。
 async function restore(){try{const r=await api.get('/focus/current');const s=r.data.session;
@@ -73,6 +86,22 @@ busy.value=true;try{await api.delete('/focus/categories/'+c.id);load()}catch(e){
 async function delRec(r){try{await confirmDialog('删除这条专注记录？删了统计也会跟着少。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
 busy.value=true;try{await api.delete('/focus/records/'+r.id);load()}catch(e){toast.error(errMsg(e,'删除失败，记录还在'))}busy.value=false}
 async function move(r,ev){const old=r.category_id??'';try{await api.patch('/focus/records/'+r.id,{category_id:ev.target.value?Number(ev.target.value):null});load()}catch(e){ev.target.value=old;toast.error(errMsg(e,'改分类失败，已恢复原分类'))}}
+// 全年热力图：后端 year.days 是 1 月 1 日到今天逐日分钟（0 填充），
+// 按周排成 GitHub 式格子（列=周、行=周一到周日），窄屏横滑看全年。
+const heatWrap=ref(null),heatSel=ref(null)
+const heatDays=computed(()=>Array.isArray(ov.value?.year?.days)?ov.value.year.days:[])
+const heatLevel=m=>m<=0?0:m<25?1:m<60?2:m<120?3:4
+const heatCells=computed(()=>{const days=heatDays.value;if(!days.length)return[]
+const first=new Date(days[0].date+'T00:00:00');const pad=(first.getDay()+6)%7
+const cells=Array(pad).fill(null)
+for(const d of days)cells.push({date:d.date,minutes:d.minutes||0,sessions:d.sessions||0,level:heatLevel(d.minutes||0)})
+while(cells.length%7)cells.push(null);return cells})
+function heatLabel(c){const[,m,d]=c.date.split('-');return `${parseInt(m)}月${parseInt(d)}日 · ${c.minutes>0?'专注 '+c.minutes+' 分钟'+(c.sessions?'（'+c.sessions+' 次）':''):'没专注'}`}
+// 数据回来后默认选中最近有专注的一天（没有就今天），并把横滑滚到最近
+function heatInit(){const days=heatDays.value;if(!days.length)return
+const last=[...days].reverse().find(d=>d.minutes>0)||days[days.length-1]
+heatSel.value={date:last.date,minutes:last.minutes||0,sessions:last.sessions||0,level:heatLevel(last.minutes||0)}
+nextTick(()=>{if(heatWrap.value)heatWrap.value.scrollLeft=heatWrap.value.scrollWidth})}
 const onVis=()=>{if(!document.hidden)load()}
 onMounted(()=>{load();window.addEventListener('zhiyu:net-recovered',load);document.addEventListener('visibilitychange',onVis)})
 onUnmounted(()=>{clearInterval(timer);window.removeEventListener('zhiyu:net-recovered',load);document.removeEventListener('visibilitychange',onVis)})
@@ -93,6 +122,18 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .stat{border:1px solid var(--border);border-radius:14px;padding:16px;color:var(--text1)}.stat b{display:block;font-size:22px;font-family:var(--font-display)} .stat b.empty{font-size:16px;line-height:1.5}
 .tag{font-size:var(--fs-xs);border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--text2)}
 .done{text-align:center;padding:36px 0;color:var(--text1)}.btn{min-height:40px}input,select{min-height:40px}
+.heat-wrap{overflow-x:auto;max-width:100%;padding:4px 2px 8px;box-sizing:border-box}
+.heat-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,11px);grid-auto-columns:11px;gap:3px;width:max-content}
+.heat-cell{width:11px;height:11px;border:none;padding:0;border-radius:2px;background:color-mix(in srgb, var(--border) 60%,transparent);cursor:pointer}
+.heat-cell.blank{background:transparent;cursor:default}
+.heat-cell.lv1{background:color-mix(in srgb, var(--brand-1) 28%,transparent)}
+.heat-cell.lv2{background:color-mix(in srgb, var(--brand-1) 50%,transparent)}
+.heat-cell.lv3{background:color-mix(in srgb, var(--brand-1) 74%,transparent)}
+.heat-cell.lv4{background:var(--brand-1)}
+.heat-cell.sel{outline:2px solid var(--text1);outline-offset:1px}
+.heat-sel{font-size:var(--fs-sm);color:var(--text1);margin:2px 0 0}
+.heat-legend{display:flex;align-items:center;gap:4px;margin-top:6px;font-size:var(--fs-xs);color:var(--text2)}
+.heat-legend .heat-cell{cursor:default}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
 /* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */
 @media (min-width: 1440px) { .box-page { max-width: 1300px; } }
