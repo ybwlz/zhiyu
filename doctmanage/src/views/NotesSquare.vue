@@ -297,14 +297,14 @@
               <span v-if="imageTotal(item.n) > 1" class="imgs-count">共 {{ imageTotal(item.n) }} 张</span>
             </div>
             <div class="row-actions">
-              <button class="fa-btn" :class="{ on: liked[item.n.id] }" :disabled="busyActions['like' + item.n.id]" @click="toggleLike(item.n)">
+              <button class="fa-btn" :class="{ on: liked[item.n.id] }" :disabled="busyActions['like' + item.n.id]" aria-label="点赞" @click="toggleLike(item.n)">
                 <AppIcon name="heart" :filled="liked[item.n.id]" /> {{ item.n.likes_count || 0 }}
               </button>
-              <button class="fa-btn" :class="{ on: faved[item.n.id] }" :disabled="busyActions['fav' + item.n.id]" @click="toggleFav(item.n)">
+              <button class="fa-btn" :class="{ on: faved[item.n.id] }" :disabled="busyActions['fav' + item.n.id]" aria-label="收藏" @click="toggleFav(item.n)">
                 <AppIcon name="star" :filled="faved[item.n.id]" /> {{ item.n.favorites_count || 0 }}
               </button>
-              <button class="fa-btn" @click="openNoteComment(item.n.public_id || item.n.id)"><AppIcon name="chat" /> {{ item.n.comments_count || 0 }}</button>
-              <button class="fa-btn" :class="{ on: shared[item.n.id] }" :disabled="busyActions['share' + item.n.id]" @click="shareNote(item.n)">
+              <button class="fa-btn" aria-label="评论" @click="openNoteComment(item.n.public_id || item.n.id)"><AppIcon name="chat" /> {{ item.n.comments_count || 0 }}</button>
+              <button class="fa-btn" :class="{ on: shared[item.n.id] }" :disabled="busyActions['share' + item.n.id]" aria-label="转发" @click="shareNote(item.n)">
                 <AppIcon name="megaphone" /> {{ item.n.shares_count || 0 }}
               </button>
             </div>

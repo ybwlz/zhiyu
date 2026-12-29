@@ -115,6 +115,7 @@ const loadFailed = ref(false)
 const heatRaw = ref([])
 const heatError = ref(false)
 const loadHeat = async () => {
+  if (!auth.isLogin) return // 热力图接口要登录，游客不发注定 401 的请求
   try {
     const h = await api.get('/user/heatmap', { params: { uid: uid.value } })
     heatRaw.value = h.data?.data || []
@@ -343,7 +344,7 @@ const openNote = (id) => router.push('/zhiyu/notes/' + id)
 // 游客点先登录；明确点才建 ai/tasks，产物待确认进任务中心不自动入库
 const pipelineBusy = ref('')
 async function startListPipeline(n, target) {
-  if (!auth.isLogin) { toast.warning('请先登录'); router.push('/login'); return }
+  if (!auth.isLogin) { toast.warning('请先登录'); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   if (pipelineBusy.value) return
   const payload = listPipelinePayload(n, target)
   if (!payload) return
@@ -622,7 +623,7 @@ watch(() => route.params.key, () => {
       <!-- 热力图只在学习统计页（/zhiyu/user/stats）展示，这里不重复；连续天数只留计数行里的数字 -->
       <!-- 阅读足迹：学习统计页的热力图搬到这里重做——按周排的月历格子、铜色深浅、月份标签、图例；
            口径与 MeStats 完全一致（/api/user/heatmap 90 天逐日秒数），他人主页传 ?uid= 看 TA 的 -->
-      <section class="heat-card" ref="heatCard">
+      <section v-if="auth.isLogin" class="heat-card" ref="heatCard">
         <div class="heat-head">
           <span class="heat-title"><AppIcon name="chart" /> 阅读足迹</span>
           <span class="heat-side">

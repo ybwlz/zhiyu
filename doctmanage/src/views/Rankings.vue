@@ -188,7 +188,8 @@ export default {
 .rankings-page {
   max-width: 720px;
   margin: 0 auto;
-  padding: 20px var(--sp-4) 48px;
+  /* 顶部留白同其他应用页：让开固定顶栏，别把标题压到栏下 */
+  padding: var(--page-pad-top) var(--sp-4) 48px;
 }
 .rk-head { margin-bottom: var(--sp-4); }
 .rk-title {
@@ -296,7 +297,7 @@ export default {
 }
 
 @media (max-width: 767px) {
-  .rankings-page { padding: var(--sp-4) var(--sp-4) 40px; }
+  .rankings-page { padding: var(--page-pad-top) var(--sp-4) 40px; }
   .rk-title { font-size: 17px; }
 }
 </style>

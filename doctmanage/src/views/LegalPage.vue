@@ -9,7 +9,7 @@
           <h1 class="st-title"><span class="st-seal-xs" aria-hidden="true">屿</span>{{ isTerms ? '服务条款' : '隐私协议' }}</h1>
           <p class="legal-meta">最后更新：<template v-if="updatedDate">{{ updatedDate }} · </template>适用于知屿全部服务</p>
         </div>
-        <button class="legal-back" @click="pageBack">← BACK</button>
+        <button class="legal-back" @click="pageBack">← 返回</button>
       </header>
 
       <div class="legal-body">

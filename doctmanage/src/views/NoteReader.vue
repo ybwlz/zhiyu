@@ -1057,7 +1057,8 @@ onBeforeUnmount(() => {
 const requireLogin = () => {
   if (!auth.isLogin) {
     persistCommentDraft() // 先把没发表的评论落本机，登录回来恢复
-    toast.warning('请先登录，写的内容已存好，登录后回来接着发')
+    // 没写评论时别提「写的内容」——点赞/AI 总结/下载唤登录说这句是串话
+    toast.warning(commentText.value.trim() ? '请先登录，写的内容已存好，登录后回来接着发' : '请先登录，登录后回来接着看')
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return false
   }
@@ -1980,10 +1981,10 @@ const sendFriendReq = async () => {
 
         <!-- 互动条 -->
         <div class="action-bar">
-          <button class="act-btn" :class="{ on: interact.liked }" :disabled="!!interactBusy" @click="toggleLike">
+          <button class="act-btn" :class="{ on: interact.liked }" :disabled="!!interactBusy" aria-label="点赞" @click="toggleLike">
             <AppIcon name="like" /> {{ doc.likes_count }}
           </button>
-          <button class="act-btn" :class="{ on: interact.favorited }" :disabled="!!interactBusy" @click="toggleFav">
+          <button class="act-btn" :class="{ on: interact.favorited }" :disabled="!!interactBusy" aria-label="收藏" @click="toggleFav">
             <AppIcon name="star" :filled="interact.favorited" /> {{ doc.favorites_count }}
           </button>
           <button class="act-btn" :class="{ on: interact.shared }" :disabled="!!interactBusy" @click="share">↗ 转发</button>
@@ -3056,6 +3057,8 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
   .rd-tb-title { display: none; }
   .rd-panel { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .rd-bottombar { padding: 8px 16px calc(12px + var(--sab)); background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* 首次提示手机上挪到底栏上方：贴顶会正好盖住标题第一行 */
+  .rd-hint { top: auto; bottom: calc(96px + var(--sab)); }
   /* 窄屏底部栏单行放不下：章节 + 百分比 + 剩余时间一行，进度轨另起一行 */
   .rd-bb-row { flex-wrap: wrap; gap: var(--sp-1) 10px; }
   .rd-bb-track { flex: 1 1 100%; order: 3; }

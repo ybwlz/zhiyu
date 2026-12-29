@@ -6,7 +6,7 @@
   <div class="activity-page">
     <header class="act-head">
       <h1 class="act-title">动态</h1>
-      <span class="act-count">{{ total }} 条</span>
+      <span v-if="auth.isLogin" class="act-count">{{ total }} 条</span>
     </header>
     <p class="act-sub">{{ scopeSub }}</p>
 
@@ -31,7 +31,7 @@
       <p class="eg-title">登录后查看动态</p>
       <p class="eg-desc">动态时间线需要登录后才能看到。</p>
       <div class="eg-actions">
-        <button class="eg-btn primary" @click="router.push('/login')">去登录</button>
+        <button class="eg-btn primary" @click="router.push({ path: '/login', query: { redirect: '/zhiyu/activity' } })">去登录</button>
       </div>
     </div>
     <div v-else-if="loadError" class="empty empty-guide">

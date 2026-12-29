@@ -10,6 +10,11 @@
       <button v-if="unread > 0" class="nt-act" type="button" :disabled="busy" @click="readAll">{{ cat === 'all' ? '全部已读' : '本类全部已读' }}</button>
       <button v-if="items.length" class="nt-act" type="button" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
     </div>
+    <!-- 游客深链进来：通知是账号私事，给登录引导（同动态页），
+         不发注定 401 的请求再假装「没加载出来」让人反复重试 -->
+    <EmptyState v-if="!auth.isLogin" icon="bell" title="登录后查看通知"
+      text="点赞、评论、@提醒、合集更新这些，登录后会出现在这里" cta-text="去登录" @cta="goLogin" />
+    <template v-else>
     <div class="nt-cats" role="tablist" aria-label="通知分类">
       <button v-for="c in CATS" :key="c.key" type="button" role="tab"
         :aria-selected="cat === c.key" :class="{ on: cat === c.key }" @click="pickCat(c.key)">{{ c.label }}</button>
@@ -43,6 +48,7 @@
         {{ loadingMore ? '加载中…' : '查看更多' }}</button>
       <p v-else class="nt-end">就这些了</p>
     </template>
+    </template>
     <div v-if="batch" class="nt-bar">
       <span class="nt-bar-count">已勾 {{ picked.size }} 条</span>
       <button type="button" @click="pickAllSeen">全选看到的</button>
@@ -62,8 +68,11 @@ import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { notiText, notiDetail, notiIcon, notiTime, notiTarget } from '@/utils/notiText.js'
 import { humanError } from '@/utils/humanError.js'
+import { useAuthStore } from '@/stores/auth.js'
 
 const router = useRouter()
+const auth = useAuthStore()
+const goLogin = () => router.push({ path: '/login', query: { redirect: '/zhiyu/notifications' } })
 const CATS = [
   { key: 'all', label: '全部', types: '' },
   { key: 'like', label: '点赞收藏', types: 'like,favorite' },
@@ -98,6 +107,7 @@ async function fetchPage(offset) {
   return r.data
 }
 async function load(reset = false) {
+  if (!auth.isLogin) { loading.value = false; return }
   if (reset) { loading.value = true; loadError.value = false }
   const seq = ++loadSeq
   const catAt = cat.value
@@ -226,7 +236,7 @@ async function onItem(n) {
   else toast.warning('这条通知对应的内容已经不在了，没法打开了')
 }
 const onVis = () => { if (!document.hidden && !batch.value) load() }
-onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis); window.addEventListener('zhiyu:net-recovered', onVis) })
+onMounted(() => { if (auth.isLogin) load(true); else loading.value = false; document.addEventListener('visibilitychange', onVis); window.addEventListener('zhiyu:net-recovered', onVis) })
 onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('zhiyu:net-recovered', onVis) })
 </script>
 
