@@ -796,25 +796,26 @@ def group_list(user=None):
             previews = {}
             if rows:
                 ph = ','.join(['%s'] * len(rows))
+                # 生产 MySQL 5.7 没有窗口函数（ROW_NUMBER 8.0 才有），
+                # 本地 MariaDB 10.11 测不出来——2026-12-29 真机群聊
+                # 加载失败就是它。按入群顺序全取、Python 里每群截 9。
                 cur.execute("""
-                    SELECT group_id, id, username, nickname, avatar,
-                        author_avatar_index FROM (
-                        SELECT m.group_id AS group_id, u.id AS id,
-                            u.username AS username,
-                            CASE WHEN u.cancelled_at IS NOT NULL
-                                THEN '已注销用户' ELSE u.nickname END AS nickname,
-                            CASE WHEN u.cancelled_at IS NOT NULL
-                                THEN NULL ELSE u.avatar END AS avatar,
-                            u.avatar_index AS author_avatar_index,
-                            ROW_NUMBER() OVER (PARTITION BY m.group_id
-                                ORDER BY m.id) AS rn
-                        FROM chat_group_members m
-                        JOIN users u ON u.id = m.user_id
-                        WHERE m.group_id IN (""" + ph + """)
-                    ) t WHERE rn <= 9 ORDER BY group_id, rn""",
+                    SELECT m.group_id AS group_id, u.id AS id,
+                        u.username AS username,
+                        CASE WHEN u.cancelled_at IS NOT NULL
+                            THEN '已注销用户' ELSE u.nickname END AS nickname,
+                        CASE WHEN u.cancelled_at IS NOT NULL
+                            THEN NULL ELSE u.avatar END AS avatar,
+                        u.avatar_index AS author_avatar_index
+                    FROM chat_group_members m
+                    JOIN users u ON u.id = m.user_id
+                    WHERE m.group_id IN (""" + ph + """)
+                    ORDER BY m.group_id, m.id""",
                             [r['id'] for r in rows])
                 for m in cur.fetchall():
-                    previews.setdefault(m.pop('group_id'), []).append(m)
+                    lst = previews.setdefault(m.pop('group_id'), [])
+                    if len(lst) < 9:
+                        lst.append(m)
             for r in rows:
                 r['member_preview'] = previews.get(r['id'], [])
                 r['pinned'] = bool(r.get('pinned'))
