@@ -9,7 +9,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PetFigure from '@/components/PetFigure.vue'
-import { MALL_CATEGORIES, goodsAction, goodsCover, petCompanionAction, myItemAction, filterPinNotes, pinSubmitState, filterGoods } from '@/utils/webSync4.js'
+import { MALL_CATEGORIES, goodsAction, goodsCover, petCompanionAction, myItemAction, filterPinNotes, pinSubmitState, filterGoods, filterCompanions, earnRuleAction } from '@/utils/webSync4.js'
 import { applyTheme, themeState } from '@/design/theme.js'
 import { netErrorText, isUncertainResult, onNetRecovered } from '@/utils/netState.js'
 
@@ -49,7 +49,7 @@ const balance = computed(() => home.value?.balance ?? 0)
 const goods = computed(() => filterGoods(home.value?.goods || [], cat.value, query.value, sort.value))
 const errMsg = (e, d) => netErrorText(e, d)
 const actionOf = (g) => goodsAction(g, balance.value, themeState.id)
-const companions = computed(() => pet.value?.catalog || [])
+const companions = computed(() => filterCompanions(pet.value?.catalog, query.value, sort.value))
 const petActionOf = (c) => petCompanionAction(c, !!pet.value?.adopted, balance.value)
 const pinNotes = computed(() => filterPinNotes(myNotes.value, pinQuery.value))
 const pinSubmit = computed(() => pinSubmitState(pinSelected.value, pickGoods.value?.cost || 0, balance.value))
@@ -165,6 +165,16 @@ async function checkin() {
     else toast.error(errMsg(e, '签到失败'))
   }
   busy.value = false
+}
+
+// 赚币入口：签到 chip 点下去就签（签过了明说），专注/发布去对应页
+function onEarn(r) {
+  const a = earnRuleAction(r)
+  if (!a) return
+  if (a.key === 'checkin') {
+    if (home.value?.checked_in_today) { toast.success('今天已经签过了，明天再来'); return }
+    checkin()
+  } else router.push(a.path)
 }
 
 async function onGoods(g) {
@@ -321,7 +331,10 @@ onUnmounted(() => { if (offNet) offNet() })
         </div>
         <div v-if="home?.earn_rules?.length" class="earn-row">
           <span class="earn-title">今日怎么赚</span>
-          <span v-for="r in home.earn_rules" :key="r.name" class="earn-chip">{{ r.name }} +{{ r.amount }}<template v-if="r.cap && r.cap > r.amount">（每日最多 {{ r.cap }}）</template></span>
+          <template v-for="r in home.earn_rules" :key="r.name">
+            <button v-if="earnRuleAction(r)" type="button" class="earn-chip earn-go" @click="onEarn(r)">{{ r.name }} +{{ r.amount }}<template v-if="r.cap && r.cap > r.amount">（每日最多 {{ r.cap }}）</template> ›</button>
+            <span v-else class="earn-chip">{{ r.name }} +{{ r.amount }}<template v-if="r.cap && r.cap > r.amount">（每日最多 {{ r.cap }}）</template></span>
+          </template>
         </div>
       </template>
     </div>
@@ -346,6 +359,7 @@ onUnmounted(() => { if (offNet) offNet() })
       <template v-else>
       <p class="pet-shelf-tip">伙伴在这里领养和解锁，第一只免费；喂养、改名、性格在宠物页。</p>
       <EmptyState v-if="petError" icon="smile" title="伙伴没加载出来" :text="petError" cta-text="重试" @cta="loadPet" />
+      <EmptyState v-else-if="!companions.length && query" icon="smile" title="没搜到这只伙伴" text="换个词，或者看看全部伙伴" cta-text="清空搜索" @cta="query = ''" />
       <EmptyState v-else-if="!companions.length" icon="smile" title="伙伴正在赶来" text="稍等一下再刷新" cta-text="去宠物页看看" @cta="router.push('/zhiyu/pet')" />
       <div v-else class="goods-grid">
         <div v-for="c in companions" :key="c.species" class="goods-card">
@@ -372,6 +386,8 @@ onUnmounted(() => { if (offNet) offNet() })
           </span>
           <!-- 装扮类：头像 + 框的场景 -->
           <span v-else-if="goodsCover(g).kind === 'frame'" class="cover-ring" aria-hidden="true"><i class="cf-head"></i></span>
+          <!-- 徽章类：一枚奖章（圆章+双飘带），和头像框的环分开 -->
+          <span v-else-if="goodsCover(g).kind === 'badge'" class="cover-medal" aria-hidden="true"><i class="cm-ribbon left"></i><i class="cm-ribbon right"></i><i class="cm-disc"><AppIcon name="award" /></i></span>
           <span v-else class="cover-scene" aria-hidden="true"><AppIcon :name="goodsCover(g).icon" /></span>
         </div>
         <div class="goods-body">
@@ -521,6 +537,15 @@ onUnmounted(() => { if (offNet) offNet() })
 .cover-scene { width: 72px; height: 72px; border-radius: 22px; display: flex; align-items: center; justify-content: center; background: var(--card-bg); border: 1px solid var(--border); box-shadow: var(--shadow-1); color: var(--brand-1); }
 .cover-scene .app-ic { width: 34px; height: 34px; }
 .goods-cover.cover-frame { background: color-mix(in srgb, var(--brand-1) 8%, var(--bg-soft)); }
+.goods-cover.cover-badge { background: color-mix(in srgb, #c9962e 16%, var(--bg-soft)); }
+.cover-medal { position: relative; width: 72px; height: 78px; display: block; }
+.cm-disc { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: linear-gradient(145deg, #e9c46a, #c9962e); border: 2px solid color-mix(in srgb, #c9962e 70%, #fff); box-shadow: 0 8px 18px rgba(0,0,0,.18); color: #5c430f; }
+.cm-disc .app-ic { width: 26px; height: 26px; }
+.cm-ribbon { position: absolute; top: 40px; width: 16px; height: 34px; background: #b3402e; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
+.cm-ribbon.left { left: 16px; transform: rotate(10deg); }
+.cm-ribbon.right { right: 16px; transform: rotate(-10deg); }
+.earn-go { cursor: pointer; font-family: inherit; }
+.earn-go:hover { border-color: var(--brand-1); color: var(--brand-1); }
 .cover-quota { background: color-mix(in srgb, #7c5cd6 14%, var(--bg-soft)); }
 .cover-pin { background: color-mix(in srgb, #c65b4e 14%, var(--bg-soft)); }
 .cover-storage { background: color-mix(in srgb, #3e7cb1 14%, var(--bg-soft)); }
