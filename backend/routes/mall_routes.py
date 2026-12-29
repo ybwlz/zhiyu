@@ -7,10 +7,14 @@
   专注/发布/被收藏钩子在 plans_routes/docs_routes/notes_routes，
   数字从这里 import，不各写一份。
 - 花币：AI 额度 100、置顶 24h 200、徽章 500（旧三件，权益真生效）；
-  头像框 300/800、主题皮肤 500/800/1000、存储扩容 1GB·30天 1000。
+  头像框 300/800、主题皮肤 500/800/1000、存储扩容 1GB·30天 1000；
+  导航栏样式 500/800/800/1000（2026-12-30 yao：墨滴相连等四款
+  原创样式进商城，兑换后装备、底部导航真换形态，设置里可切换）。
   纯虚拟，无真钱充值。
 权益真生效口径：头像框写 users.avatar_frame 并在资料接口回；
 主题皮肤购买后在设置里解锁（前端按 my-items 判锁，equip 接口校验拥有）；
+导航栏样式同理（sku nav_style:<样式id>，equip 校验拥有，经典款免费
+不占拥有记录，equip nav_style:classic 直接放行）；
 扩容真加 user_quota.limit_bytes，到期懒回收（home/buy 时查过期行扣回）；
 置顶走既有 pinned_until。做不到真生效的不上架。
 购买幂等：mall_orders(user_id, idempotency_key) 唯一，重复请求回原结果不重扣。
@@ -40,7 +44,7 @@ STORAGE_EXPAND_BYTES = 1024 * 1024 * 1024  # 1GB
 STORAGE_EXPAND_DAYS = 30
 
 # 商品目录：id 与旧 MALL_GOODS 对齐（1/2/3 不动），新品 4 起。
-# sku 是权益标识：avatar_frame:<名> / theme:<主题id> / storage_1gb。
+# sku 是权益标识：avatar_frame:<名> / theme:<主题id> / nav_style:<样式id> / storage_1gb。
 CATALOG = [
     {'id': 1, 'sku': 'ai_quota_5', 'name': 'AI 助手额度 ×5', 'desc': '额外 5 次智能问答额度',
      'cost': 100, 'type': 'ai_quota', 'value': 5, 'icon': 'bot', 'sort_order': 1},
@@ -60,6 +64,16 @@ CATALOG = [
      'cost': 1000, 'type': 'theme', 'value': 0, 'icon': 'palette', 'sort_order': 8},
     {'id': 9, 'sku': 'storage_1gb', 'name': '存储扩容 1GB · 30 天', 'desc': '文件空间多 1GB，一个月',
      'cost': 1000, 'type': 'storage', 'value': 0, 'icon': 'storage', 'sort_order': 9},
+    # 导航栏样式（2026-12-30）：定价对齐现有权益档（主题 500/800/1000、
+    # 头像框 300/800）——浮岛 500 入门、墨滴相连/伸缩标签 800、聚光追踪 1000。
+    {'id': 10, 'sku': 'nav_style:floating_island', 'name': '导航栏 · 浮岛', 'desc': '底栏浮成一座小岛，选中项带名字',
+     'cost': 500, 'type': 'nav_style', 'value': 0, 'icon': 'nav', 'sort_order': 10},
+    {'id': 11, 'sku': 'nav_style:ink_link', 'name': '导航栏 · 墨滴相连', 'desc': '一滴墨在五个入口间流动相连',
+     'cost': 800, 'type': 'nav_style', 'value': 0, 'icon': 'nav', 'sort_order': 11},
+    {'id': 12, 'sku': 'nav_style:stretch_label', 'name': '导航栏 · 伸缩标签', 'desc': '选中项伸展开露出名字，其余只留图标',
+     'cost': 800, 'type': 'nav_style', 'value': 0, 'icon': 'nav', 'sort_order': 12},
+    {'id': 13, 'sku': 'nav_style:spotlight', 'name': '导航栏 · 聚光追踪', 'desc': '深墨底栏，一束光追着选中项走',
+     'cost': 1000, 'type': 'nav_style', 'value': 0, 'icon': 'nav', 'sort_order': 13},
 ]
 CATALOG_BY_ID = {g['id']: g for g in CATALOG}
 # 可重复买的类型（其余买过即拥有、不可重复扣）
@@ -306,7 +320,7 @@ def mall_buy(user=None):
 @bp.route('/api/mall/equip', methods=['POST'])
 @require_login
 def mall_equip(user=None):
-    """佩戴/使用已拥有的头像框或主题。sku 传空字符串 = 摘下头像框。"""
+    """佩戴/使用已拥有的头像框、主题或导航栏样式。sku 传空字符串 = 摘下头像框。"""
     data = request.get_json(silent=True) or {}
     sku = str(data.get('sku') or '').strip()
     conn = get_conn()
@@ -316,6 +330,9 @@ def mall_equip(user=None):
                 cur.execute("UPDATE users SET avatar_frame=NULL WHERE id=%s", (user['id'],))
                 conn.commit()
                 return jsonify({'success': True, 'avatar_frame': None})
+            if sku == 'nav_style:classic':
+                # 经典导航免费：换回经典不查拥有记录。
+                return jsonify({'success': True, 'nav_style': 'classic'})
             if sku not in _owned_skus(cur, user['id']):
                 return jsonify({'error': '还没有这个物品'}), 403
             if sku.startswith('avatar_frame:'):
@@ -325,6 +342,8 @@ def mall_equip(user=None):
                 return jsonify({'success': True, 'avatar_frame': frame})
             if sku.startswith('theme:'):
                 return jsonify({'success': True, 'theme': sku.split(':', 1)[-1]})
+            if sku.startswith('nav_style:'):
+                return jsonify({'success': True, 'nav_style': sku.split(':', 1)[-1]})
             if sku.startswith('badge:'):
                 # 卸下后重戴：拥有记录还在，不重复花钱
                 badge = sku.split(':', 1)[-1]

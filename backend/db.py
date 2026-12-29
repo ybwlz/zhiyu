@@ -1799,7 +1799,11 @@ def init_db():
             (5, '头像框 · 鎏金', '头像外圈双层金线', 800, 'avatar_frame', 0, 'frame', NULL, 6, 1, 'avatar_frame:gold'),
             (7, '主题 · 晚霞', '暖橙底、深棕字', 800, 'theme', 0, 'palette', NULL, 7, 1, 'theme:sunset'),
             (8, '主题 · 深海', '深蓝底、浅蓝字', 1000, 'theme', 0, 'palette', NULL, 8, 1, 'theme:deepsea'),
-            (9, '存储扩容 1GB · 30 天', '文件空间多 1GB，一个月', 1000, 'storage', 0, 'storage', NULL, 9, 1, 'storage_1gb')""")
+            (9, '存储扩容 1GB · 30 天', '文件空间多 1GB，一个月', 1000, 'storage', 0, 'storage', NULL, 9, 1, 'storage_1gb'),
+            (10, '导航栏 · 浮岛', '底栏浮成一座小岛，选中项带名字', 500, 'nav_style', 0, 'nav', NULL, 10, 1, 'nav_style:floating_island'),
+            (11, '导航栏 · 墨滴相连', '一滴墨在五个入口间流动相连', 800, 'nav_style', 0, 'nav', NULL, 11, 1, 'nav_style:ink_link'),
+            (12, '导航栏 · 伸缩标签', '选中项伸展开露出名字，其余只留图标', 800, 'nav_style', 0, 'nav', NULL, 12, 1, 'nav_style:stretch_label'),
+            (13, '导航栏 · 聚光追踪', '深墨底栏，一束光追着选中项走', 1000, 'nav_style', 0, 'nav', NULL, 13, 1, 'nav_style:spotlight')""")
         # 存量三件补 sku（INSERT IGNORE 不会更新旧行）
         cur.execute("UPDATE mall_goods SET sku='ai_quota_5' WHERE id=1 AND sku=''")
         cur.execute("UPDATE mall_goods SET sku='pin_24h' WHERE id=2 AND sku=''")
