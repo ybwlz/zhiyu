@@ -627,13 +627,14 @@ AI_TOOLS = [
         'parameters': {'type': 'object', 'properties': {'to': {'type': 'string', 'description': '站内路径，如 /notes/N1'}}, 'required': ['to']},
     }},
     {'type': 'function', 'function': {
-        'name': 'new_note',
-        'description': '新建一篇笔记并打开编辑器。仅当用户明确要求「新建笔记 / 帮我写一篇新笔记 / 存成笔记 / 保存一下」时才调用；用户没说要保存时绝对不要调用（只把内容展示在对话里并询问是否保存）。content 可传预填内容，title 可传标题，type 可传分类（用户指定分类时）。标题永远不要用「AI笔记」，优先用内容里的标题。',
+        'name': 'propose_note_draft',
+        'description': '把一篇新笔记草稿以卡片形式展示给用户确认（用户点「接受并保存」才真正落库，你不要声称已保存）。只有用户明确要你把内容存成/整理成/写成一篇笔记时才调用；用户只是在提问、闲聊、问功能、问某篇笔记写了什么时，绝对不要调用——直接回答。拿不准要不要存时，先直接回答并问一句要不要存，不要先出卡。content 传完整 Markdown 正文（不要寒暄客套），title 传标题（不要用「AI笔记」），tags/folder 可选。调用后不要在回答里重复正文，一句话收尾即可。',
         'parameters': {'type': 'object', 'properties': {
-            'title': {'type': 'string', 'description': '笔记标题（可选）'},
-            'content': {'type': 'string', 'description': '预填内容（Markdown，可选）'},
-            'type': {'type': 'string', 'description': '笔记分类（可选），如「中学公式」「数据结构」'},
-        }},
+            'title': {'type': 'string', 'description': '笔记标题'},
+            'content': {'type': 'string', 'description': '完整 Markdown 正文'},
+            'tags': {'type': 'array', 'items': {'type': 'string'}, 'description': '建议标签（最多 3 个，可选）'},
+            'folder': {'type': 'string', 'description': '建议归入的文件夹名（用户已有文件夹里最贴切的一个，可选）'},
+        }, 'required': ['title', 'content']},
     }},
     {'type': 'function', 'function': {
         'name': 'send_message',
@@ -702,51 +703,48 @@ def to_public_path(to, user):
         return '/' + m.group(1) + '/' + r['public_id']
     return to or '/'
 
-# ── 「怎么/如何…」问句不算意图（2026-12-02）：「怎么删除笔记」「如何新建笔记」只是在问
-# 做法，不知道怎么做；先把含怎么/如何/怎样的分句去掉，再按原规则判断，剩下的才是真意图。
-_HOW_QUESTION = re.compile(r'(怎么|如何|怎样|咋)')
-_SEG_SPLIT = re.compile(r'[？?。！!；;，,\n]')
-
-def _strip_how_questions(q):
-    """去掉消息里「怎么/如何…」的问句分句，剩下的才是可能含真实意图的部分。
-    如「怎么删除笔记？顺便帮我删掉《人类》」→ 只剩后半句，仍算删除意图；
-    「怎么删除笔记」本身 → 剩空串，不算意图。"""
-    parts = [p for p in _SEG_SPLIT.split(str(q or '')) if p.strip()]
-    kept = [p for p in parts if not _HOW_QUESTION.search(p)]
-    return ''.join(kept)
-
-# ── 新建笔记门禁（2026-12-01 紧急修复）：模型工具只有在用户当前这条消息明确要求
-# 保存/建笔记时才能新建笔记。只靠系统提示词拦不住模型自己决定建笔记，所以在服务端硬门禁。
-_NEW_NOTE_INTENT = re.compile(
-    r'(存成笔记|保存为笔记|存为笔记|保存成笔记|另存为笔记|新建笔记|创建笔记|新建一篇笔记|创建一篇笔记|新建一篇.*笔记|创建一篇.*笔记|新建一个.*笔记|'
-    r'写成笔记|写一篇笔记|写篇笔记|写一篇.*笔记|整理成笔记|做成笔记|记成笔记|'
-    r'保存这篇|保存这个|保存这份|保存这段|存这篇|存这个|存这份|存这段|'
-    r'保存一下|存一下|帮我存|帮我保存|保存到笔记|存到笔记|保存到我的笔记)')
+# ── 真 agent 循环（2026-12-29，yao 定）：意图判断交给模型自己，
+# 不许规则/正则/长度触发分类。harness 只守安全底线：破坏性工具
+# 挂起等用户确认（见 _DESTRUCTIVE_AI_TOOLS）、参数与归属校验、
+# 轮次封顶与重复调用拦截。系统提示只给原则，不给词表。
+AGENT_PRINCIPLE = (
+    "【怎么决定回答还是动手】你自己判断，不用等任何规则：用户在提问（问知识、问为什么、"
+    "问某篇笔记写了什么、问功能、闲聊）就直接回答——需要笔记原文时先用 search_note / read_note "
+    "查到原文再答内容本身，不要拿草稿卡代替回答。只有用户明确要你把内容存成、整理成或写成"
+    "一篇笔记时，才调用 propose_note_draft 出草稿卡等他确认；拿不准要不要存时，先直接回答，"
+    "末尾问一句要不要存成笔记，不要先出卡。工具调不调、调哪个、调几次都由你根据对话决定；"
+    "工具返回错误时读懂错误、换个办法或如实说明，不要原样重试同一个调用。"
+)
 # 永远不许作为新建笔记标题的无意义名字（模型传了也当作没传，从内容里重新取）
 _BAD_NEW_NOTE_TITLES = {'AI笔记', 'AI 笔记', 'AI笔记草稿', '新笔记', '无标题', '未命名', '新建笔记'}
 
-def user_wants_new_note(question):
-    """用户当前这条消息是否明确要求新建/保存成笔记。只看当前消息，不看历史；
-    拿不准的一律返回 False（门禁默认拒绝，模型转而询问用户是否保存）。
-    「怎么/如何新建笔记」这类问句不算意图（先去掉问句分句再判断）。"""
-    return bool(_NEW_NOTE_INTENT.search(_strip_how_questions(question)))
 
-# ── 删除笔记门禁（2026-12-01）：与新建笔记门禁同款硬门禁——只有用户当前这条消息
-# 明确要求删除某篇笔记（或确认删除）时，才放行 delete_note 工具调用；其他情况
-# 一律拒绝，模型转而向用户确认删哪篇 / 是否确定。动词 + 目标缺一不可（「删掉这篇」
-# 「删除《标题》」放行；光说「删掉」不指明目标、或只说「不要这篇了」都不放行）。
-_DELETE_VERB = re.compile(r'(删除|删掉|删了|删一下)')
-_DELETE_TARGET = re.compile(r'(笔记|文章|这篇|那篇|这个|这份|那份|该篇|《[^》]+》)')
-_DELETE_CONFIRM = re.compile(r'(确认删除|确认删|确定删除|确定删|就删吧|删吧|好.?删|可以删)')
-
-def user_wants_delete_note(question):
-    """用户当前这条消息是否明确要求删除笔记。只看当前消息，不看历史；
-    拿不准的一律返回 False（门禁默认拒绝，模型转而向用户确认）。
-    「怎么/如何删除笔记」这类问句不算意图（先去掉问句分句再判断）。"""
-    q = _strip_how_questions(question)
-    if _DELETE_CONFIRM.search(q):
+def _is_duplicate_tool_call(seen, name, args):
+    """同一轮里同工具同参数重复调用拦截：返回 True 表示重复（调用方把
+    「已调过、用上次结果」作为工具结果回喂模型自愈），否则登记并返回 False。"""
+    try:
+        key = name + '|' + json.dumps(args or {}, ensure_ascii=False, sort_keys=True)
+    except Exception:
+        key = name + '|' + str(args)
+    if key in seen:
         return True
-    return bool(_DELETE_VERB.search(q) and _DELETE_TARGET.search(q))
+    seen.add(key)
+    return False
+
+
+# ── 草稿卡暂存（进程内存，与 question_drafts 同一套路）：模型调
+# propose_note_draft 后把草稿暂存，SSE/非流式响应以 note_draft 事件
+# 发给前端出卡；用户点「接受并保存」才走 saveAiNote 落库。发完即清。
+_NOTE_DRAFTS = {}
+
+
+def _stash_note_draft(user_id, payload):
+    _NOTE_DRAFTS[user_id] = payload
+
+
+def _pop_note_draft(user_id):
+    return _NOTE_DRAFTS.pop(user_id, None)
+
 
 def _resolve_new_note_title(args, source_title=''):
     """新建笔记标题兜底：模型传的明确标题 > 内容里的 # 标题 > 来源笔记标题 > 内容首句 > '新笔记'。
@@ -985,13 +983,13 @@ def _pending_tool_summary(tool, args, user):
     return title, summary
 
 
-def _suspend_tool_call(user, session_id, name, args, allow_new_note, allow_delete_note):
+def _suspend_tool_call(user, session_id, name, args):
     """破坏性工具挂起：参数归一化（note_ref → 真实 id）→ 写库 → 返回 confirm_required 事件 payload。"""
     norm_args = _normalize_pending_args(user, args, name)
     title, summary = _pending_tool_summary(name, norm_args, user)
     tool_call_id = _create_pending_confirmation(
         user['id'], session_id, name, norm_args,
-        {'allow_new_note': allow_new_note, 'allow_delete_note': allow_delete_note})
+        {})  # flags 不再存意图门禁：确认本身就是安全底线
     return {'tool_call_id': tool_call_id, 'tool': name, 'title': title, 'summary': summary}
 
 
@@ -1490,7 +1488,7 @@ def _generate_question_drafts(user, args):
     return {'label': label, 'source': source, 'items': items}, ''
 
 
-def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False):
+def run_ai_tool(name, args, user):
     """执行 AI 工具调用，返回 (结果文本, changed)。changed=True 表示笔记/草稿有变化，前端需刷新。"""
     try:
         if name == 'read_note':
@@ -1537,12 +1535,7 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                 conn.close()
             return '修改内容已存为草稿，请让用户到编辑器查看红绿 diff 并确认（提示用户去编辑页）', True
         if name == 'delete_note':
-            # 门禁：只有用户当前消息明确要求删除时才放行；否则拒绝这次工具调用，
-            # 让模型先向用户确认删哪篇 / 是否确定，不要自己猜着删。
-            if not allow_delete_note:
-                return ('用户没有明确要求删除笔记，不能直接删除。'
-                        '请先向用户确认要删除哪篇笔记（用标题指明），并提醒删除后进回收站、30 天内可恢复；'
-                        '只有用户明确说删除某篇笔记（或确认删除）时，才能调用 delete_note。', False)
+            # 安全底线：本工具只在用户点了确认框后才会被执行（循环里先挂起）。
             row = _resolve_note_row(user, args)
             if not row:
                 return '找不到该笔记（不存在或无权限）；请先用 search_note 按标题找到编号再调 delete_note', False
@@ -1970,18 +1963,21 @@ def run_ai_tool(name, args, user, allow_new_note=False, allow_delete_note=False)
                 finally:
                     conn.close()
                 return f"草稿已保存到《{row['title']}》，用户可在编辑器里看到并确认", True
-            # 无 note_id：不直接建笔记，把草稿正文返回给模型展示给用户确认（或由 new_note 预填打开编辑器）
-            return f"草稿已生成（尚未保存，请让用户确认后再由 new_note 建笔记或自行保存）：\n{content}", False
-        if name == 'new_note':
-            # 门禁：只有用户当前消息明确要求保存/建笔记时（allow_new_note）才放行；
-            # 否则拒绝这次工具调用，让模型把内容展示给用户并询问是否保存，不要自己建。
-            if not allow_new_note:
-                return ('用户没有明确要求创建新笔记，不能直接新建笔记。'
-                        '请把内容直接展示给用户，并询问是否需要存成笔记；'
-                        '只有用户明确说存成笔记/新建笔记（或点了「存为笔记」）时，才能调用 new_note。', False)
-            # 前端动作：由 sse_gen 转发 action 事件给前端打开新建笔记编辑器
-            _t = _resolve_new_note_title(args)
-            return f'已通知前端打开新建笔记编辑器（标题：《{_t}》）', False
+            # 无 note_id：不直接建笔记，把草稿正文返回给模型；要出卡确认走 propose_note_draft
+            return f"草稿已生成（尚未保存；用户确认要存时调 propose_note_draft 出卡）：\n{content}", False
+        if name == 'propose_note_draft':
+            content = str(args.get('content') or '').strip()
+            if not content:
+                return 'propose_note_draft 缺少 content（完整 Markdown 正文）：请带上正文重试，或直接回答用户、不要出卡', False
+            title = _resolve_new_note_title(args)
+            tags = [str(t).strip()[:20] for t in (args.get('tags') or [])
+                    if str(t).strip()][:3]
+            folder = str(args.get('folder') or '').strip()[:100]
+            _stash_note_draft(user['id'], {
+                'title': title, 'content': content,
+                'tags': tags, 'folder': folder})
+            return ('草稿卡已展示给用户确认（尚未保存，用户点「接受并保存」才落库）。'
+                    '不要在回答里重复正文，一句话告诉用户草稿已备好、点卡片可审阅保存即可。'), False
         if name == 'send_message':
             to = str(args.get('to') or '').strip()
             content = str(args.get('content') or '').strip()
@@ -2031,8 +2027,8 @@ def tool_label(name, args, result=''):
     if name == 'navigate':
         m = re.search(r'跳转到 (\S+)', result or '')
         return m.group(1) if m else str(args.get('to') or '')
-    if name == 'new_note':
-        return '《' + _resolve_new_note_title(args) + '》'
+    if name == 'propose_note_draft':
+        return '草稿《' + _resolve_new_note_title(args) + '》'
     if name == 'send_message':
         return str(args.get('to') or '')
     if name == 'create_folder':
@@ -2155,10 +2151,6 @@ def ai_chat(user=None):
         if len(md) > FILE_CTX_MAX:
             shown += '\n\n（文件内容过长，仅取前 2 万字）'
         file_ctx = "【用户上传的文件《%s》内容】\n%s" % (chat_file['name'], shown)
-    # 新建笔记门禁：只有用户当前这条消息明确要求保存/建笔记时，才放行 new_note 工具调用与前端新建动作
-    allow_new_note = user_wants_new_note(question)
-    # 删除笔记门禁：只有用户当前这条消息明确要求删除某篇笔记（或确认删除）时，才放行 delete_note
-    allow_delete_note = user_wants_delete_note(question)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -2283,8 +2275,8 @@ def ai_chat(user=None):
                      "若用户要求修改/设置笔记标题（如『标题改成 xxx』『把标题改为…』），末尾单独一行【知屿标题：新标题】声明（新标题写在冒号后），与【知屿操作】声明行并列。"
                      "回答与笔记无关的问题时，末尾单独一行【知屿操作：回答】。声明行不要附带任何其他文字。")
     system = ("你是「知屿」知识库的 AI 助手。用户问「你是什么模型」时回答「知屿 AI 助手」，不暴露底层模型名、不自称其他厂商模型。"
-              "你拥有站内工具：navigate（跳转页面）、search_note（全文检索标题+正文，返回临时编号）、new_note（新建笔记）、send_message（发私信）、delete_note（删除笔记，仅用户明确要求时）；阅览室场景还有 read_note / save_draft / write_note；"
-              "还有 list_notes（按文件夹列笔记，可分页遍历指定范围）、create_folder（新建文件夹，同名自动复用）、move_notes_to_folder（批量移动笔记进文件夹，会先弹确认框让用户确认）、library_stats / count_notes（笔记总数、按文件夹/分类统计、近 7 天新增）、summarize_note（摘要）、outline_note（提纲）、generate_questions（出题进题库：按笔记/按主题/联网搜资料出草稿题，卡片确认后才入库）、find_duplicates（找重复/矛盾）、organize_by_topic（按主题整理）、draft_note（写草稿，只存草稿、用户确认后才生效）。"
+              "你拥有站内工具：navigate（跳转页面）、search_note（全文检索标题+正文，返回临时编号）、propose_note_draft（出新笔记草稿卡等用户确认）、send_message（发私信）、delete_note（删除笔记，执行前会弹确认框）；阅览室场景还有 read_note / save_draft / write_note；"
+              "还有 list_notes（按文件夹列笔记，可分页遍历指定范围）、create_folder（新建文件夹，同名自动复用）、move_notes_to_folder（批量移动笔记进文件夹，会先弹确认框让用户确认）、library_stats / count_notes（笔记总数、按文件夹/分类统计、近 7 天新增）、summarize_note（摘要）、outline_note（提纲）、generate_questions（出题进题库：按笔记/按主题/联网搜资料出草稿题，卡片确认后才入库）、find_duplicates（找重复/矛盾）、organize_by_topic（按主题整理）、draft_note（给已有笔记写修改草稿）、propose_note_draft（新笔记草稿卡）。"
               "所有修改笔记的操作（save_draft / write_note）都只存草稿、不直接改正式笔记，用户会在编辑器红绿 diff 确认后才保存；用户提出这类请求必须调用工具完成，不要只说「我无法操作」。"
               "用户只给标题要打开笔记时：先 search_note 搜到编号再 navigate（跳 /notes/编号），不要反问用户要 ID；搜不到才说明。"
               "优先用【知识库相关笔记】的片段回答；片段没有相关信息就用自己的知识回答并说明。回答简洁有条理。"
@@ -2292,16 +2284,14 @@ def ai_chat(user=None):
               "回答时结合你当前所在页面：若附带了【用户正在阅读/编辑的笔记】，围绕这篇笔记展开；其他页面问题正常回答即可。"
               "表格必须用规范 Markdown 表格语法（第一行 | 列1 | 列2 |，第二行 | --- | --- |，之后 | 值 | 值 |），严禁写成逐行竖排文本；表格内公式用 $...$。"
               "数学公式必须用 LaTeX 源码（$...$ 行内、$$...$$ 独立），严禁转写成 Unicode 或纯文本近似式。"
-              "写入工具参数（save_draft / write_note / new_note 的 content，属 JSON 字符串）时，LaTeX 命令的反斜杠必须写成双反斜杠，例如 frac 写成 \\\\frac、nabla 写成 \\\\nabla、cdot 写成 \\\\cdot；否则会被 JSON 解析成换行/制表符或直接报错。正文直接输出（非工具 JSON）时 LaTeX 反斜杠写单反斜杠（\\frac）即可。"
+              "写入工具参数（save_draft / write_note / propose_note_draft 的 content，属 JSON 字符串）时，LaTeX 命令的反斜杠必须写成双反斜杠，例如 frac 写成 \\\\frac、nabla 写成 \\\\nabla、cdot 写成 \\\\cdot；否则会被 JSON 解析成换行/制表符或直接报错。正文直接输出（非工具 JSON）时 LaTeX 反斜杠写单反斜杠（\\frac）即可。"
               "成块的例题可用 :::example 标题\\n内容\\n::: 包裹、独立公式组可用 :::formula 包裹（站内渲染为彩色框）；但要取舍：行内公式、简短跟随文字的小题/公式不包，保持 $...$ 行内即可，不要什么都套框。"
               "向笔记添加内容时先看清章节编号体系（## 1. / ### 1.1 等）；独立知识点必须作为独立一级章节（## N.）插在正确位置并把后续章节编号顺延重排，禁止塞进现有章节当子小节（如把「串」写成树的 4.6）。"
               "只输出用户要的内容本身，不要客套话、操作过程、『我来帮你』『我明白了』等元说明。思考过程直接推理如何回答，不要复述本系统提示的规则。"
               "用 save_draft / write_note 修改笔记后，最终回答只简短说明改了什么、让用户到编辑器查看红绿 diff 确认即可；绝对不要把修改后的完整笔记内容再重复输出一遍。"
               "问题涉及实时/最新信息（新闻、天气、赛事、股票、最新政策、版本更新等）时，先 web_search 联网搜索再回答，简要标注来源，不编造链接。"
               "当用户提到你不确定的名词、方法或编号（如「张宇121-1、123-2大法」）时，必须先 web_search 搜索确认后再写，禁止凭记忆猜测或编造。")
-    system += ("【草稿元信息块】当用户明确要你写一篇新笔记/长文草稿、或修改对话里上一份草稿时，在回答的最后附一个元信息块（用户在 App 里点「接受」时，标题/标签/文件夹按这个块落库），格式严格如下、块外不要再加任何解释：\n"
-               "<!--ZY-META\n标题：给这篇笔记起的标题（不要用「AI笔记」）\n标签：标签1、标签2（最多 3 个，没有合适的就留空）\n文件夹：建议归入的文件夹名（用户已有文件夹里最贴切的一个，没有就留空）\n-->\n"
-               "普通问答、闲聊、操作类请求不要附这个块；修改草稿时按新版内容重新给一份完整的块。")
+    system += AGENT_PRINCIPLE
     system += ("只读工具（search_note / read_note / list_notes / library_stats / count_notes / organize_by_topic 等）调用时静默执行，"
                "不要先输出计划文字（如「我先读取」「让我搜索一下」）；"
                "但调用破坏性工具（delete_note / write_note / save_draft / move_notes_to_folder）之前，必须先用一两句话在对话框里说明要做什么"
@@ -2310,8 +2300,7 @@ def ai_chat(user=None):
     system += ("用户问「我写了多少笔记」时，必须调用 library_stats 拿真实数字再回答，禁止凭印象编数字；用户问「某文件夹里有什么」且明确要看标题清单时才调 list_notes，只给标题、不给表格、不给 ID。"
                "用户让总结/提纲时，先 search_note 找到笔记（只给标题时），再调 summarize_note / outline_note，用工具返回的结果回答。"
                "用户让出题/考考我/测验时调 generate_questions：按某篇笔记出就传笔记编号（只给标题先 search_note）；按主题出传 topic（如「给我出 5 道 408 数据结构的题」）；用户明确说联网/搜资料/按最新资料出题时传 topic 并 use_web=true。草稿题会以卡片展示、用户点「收进题库」才入库，不要说已入库，也不要把题目在回答里逐题复述。"
-               "用户让写草稿时调 draft_note：有 note_id/note_ref 就存草稿等用户确认；都没有就把生成的草稿展示给用户确认，不要直接建笔记。"
-               "新建笔记铁律：没有用户明确要求时，绝对不要调用 new_note 创建新笔记。总结/提纲/出题/写草稿都只把结果展示在对话里；只有用户明确说「存成笔记/新建笔记/保存一下」（或点了「存为笔记」）时，才调用 new_note；不确定要不要保存时，先问用户，不要自己建。标题永远不要用「AI笔记」：优先用内容里的标题，其次用来源笔记的标题，实在没有就用内容首句。"
+               "改已有笔记用 save_draft / draft_note 存草稿等用户确认；写一篇新笔记用 propose_note_draft 出卡，不要直接建笔记、不要把新笔记正文刷进对话。"
                "删除笔记：你有 delete_note 工具，可以删除用户自己的笔记。用户明确要求删除某篇笔记（「删掉这篇/删除《标题》/把这篇删了」）时，先 search_note 按标题找到编号再调 delete_note（note_ref 传编号）；用户没明确说删哪篇时，先问清楚，不要猜；没有用户明确要求时，不要调用 delete_note。删除后进回收站保留 30 天可恢复，执行前提醒用户，删完告诉用户已删除哪篇。只能删用户自己的笔记。"
                "文件夹管理：你有 create_folder（新建文件夹）和 move_notes_to_folder（批量移动笔记进文件夹）工具。用户说「把 XX 都收进一个文件夹 / 把关于 XX 的笔记移到 XX 文件夹」时：必须调用 move_notes_to_folder 工具完成移动，不要只输出建议表格/计划/「建议新建文件夹」之类的文字而不调工具；先用 search_note / organize_by_topic / list_notes 找到相关笔记（或直接按分类），再调 move_notes_to_folder（传 note_refs 列表、keyword 或 category 任选一种；folder_name 从用户的话里取，没有明确名字时按主题起一个；目标文件夹不存在时会自动新建，不用先调 create_folder）。调用前先一句话说明（找到多少篇、移到哪个文件夹），例如「找到 29 篇关于智能小车的笔记，移到「智能小车」文件夹」。批量移动会先弹确认框让用户确认（显示篇数和文件夹名），用户确认后才真正执行；不要在回答里编造已移动。用户只说「建个 XX 文件夹」时调 create_folder（重名自动复用）。"
                "用户上传了图片时，【用户上传的图片】里已有视觉模型的识别结果，直接据此回答，不要说你看不到图。"
@@ -2408,8 +2397,10 @@ def ai_chat(user=None):
                 charge = True   # 服务端明确失败（response.failed）时不扣费
                 truncated = False  # response.incomplete：回答被截断
                 pending_confirm = False  # 本轮有破坏性工具被挂起：发完 confirm_required 就结束 SSE
-                # 工具调用循环（最多 3 轮：AI 可自主读笔记 → 写草稿/改笔记，或联网搜索后给出答案）
-                for _round in range(6):
+                seen_tool_calls = set()  # 重复调用拦截（同工具同参数只执行一次）
+                # 真 agent 循环：模型自己决定调不调工具、调哪个、调几次，
+                # 结果回喂直到它直接回答；harness 只封顶轮次（8）与守安全底线。
+                for _round in range(8):
                     resp_payload = {
                         'model': cred['model_id'],
                         'instructions': system,
@@ -2493,13 +2484,16 @@ def ai_chat(user=None):
                         if name in _DESTRUCTIVE_AI_TOOLS:
                             # 破坏性工具：不执行，先挂起；发 confirm_required 事件后结束本轮 SSE，
                             # 不把调用结果喂回模型、不让模型以为已执行；客户端弹确认框就是信号。
-                            payload = _suspend_tool_call(user, session_id, name, args,
-                                                         allow_new_note, allow_delete_note)
+                            payload = _suspend_tool_call(user, session_id, name, args)
                             yield f"data: {json.dumps({'confirm_required': payload}, ensure_ascii=False)}\n\n"
                             pending_confirm = True
                             break
                         _track_tool_read(name, args)
-                        result, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
+                        if _is_duplicate_tool_call(seen_tool_calls, name, args):
+                            result, chg = ('这个工具刚用同样的参数调过，结果就在上文里，'
+                                           '不要重复调用；请用已有结果继续，或换个办法。'), False
+                        else:
+                            result, chg = run_ai_tool(name, args, user)
                         if chg:
                             changed = True
                         input_items.append({'type': 'function_call_output', 'call_id': tc['call_id'], 'output': result})
@@ -2510,11 +2504,14 @@ def ai_chat(user=None):
                         _qd = _pop_question_drafts(user['id'])
                         if _qd:
                             yield f"data: {json.dumps({'question_drafts': _qd}, ensure_ascii=False)}\n\n"
-                        # 前端动作工具：把 action 事件推给前端执行（跳转 / 新建笔记）
+                        # 笔记草稿卡：只有模型调了 propose_note_draft 才有，
+                        # 前端据此出卡等用户接受保存（提问回答永不出卡）
+                        _nd = _pop_note_draft(user['id'])
+                        if _nd:
+                            yield f"data: {json.dumps({'note_draft': _nd}, ensure_ascii=False)}\n\n"
+                        # 前端动作工具：把 action 事件推给前端执行（跳转）
                         if name == 'navigate':
                             yield f"data: {json.dumps({'action': {'type': 'navigate', 'to': to_public_path(str(args.get('to') or '/'), user)}}, ensure_ascii=False)}\n\n"
-                        elif name == 'new_note' and allow_new_note:
-                            yield f"data: {json.dumps({'action': {'type': 'new_note', 'title': _resolve_new_note_title(args, note_row['title'] if note_row else ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')}}, ensure_ascii=False)}\n\n"
                     if pending_confirm:
                         # 挂起后不再继续工具循环：本轮 SSE 到此结束（不发 done 事件）
                         break
@@ -2546,10 +2543,12 @@ def ai_chat(user=None):
     changed = False
     actions = []
     question_drafts = None
+    note_draft = None
+    seen_tool_calls = set()
     names = []
     t0n = time.time()
     truncated = False
-    for _round in range(6):
+    for _round in range(8):
         resp_payload = {
             'model': cred['model_id'],
             'instructions': system,
@@ -2604,25 +2603,29 @@ def ai_chat(user=None):
             args = parse_tool_args(tc['arguments'])
             if name in _DESTRUCTIVE_AI_TOOLS:
                 # 破坏性工具：不执行，先挂起；直接返回 confirm_required，让客户端弹确认框
-                payload = _suspend_tool_call(user, session_id, name, args,
-                                             allow_new_note, allow_delete_note)
+                payload = _suspend_tool_call(user, session_id, name, args)
                 mark_used()
                 log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
                 return jsonify({'answer': answer, 'confirm_required': payload, 'changed': changed,
                                 'actions': actions,
                                 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx], 'citations': []})
             _track_tool_read(name, args)
-            res_txt, chg = run_ai_tool(name, args, user, allow_new_note=allow_new_note, allow_delete_note=allow_delete_note)
+            if _is_duplicate_tool_call(seen_tool_calls, name, args):
+                res_txt, chg = ('这个工具刚用同样的参数调过，结果就在上文里，'
+                                '不要重复调用；请用已有结果继续，或换个办法。'), False
+            else:
+                res_txt, chg = run_ai_tool(name, args, user)
             if chg:
                 changed = True
             _qd = _pop_question_drafts(user['id'])
             if _qd:
                 question_drafts = _qd
+            _nd = _pop_note_draft(user['id'])
+            if _nd:
+                note_draft = _nd
             input_items.append({'type': 'function_call_output', 'call_id': tc['call_id'], 'output': res_txt})
             if name == 'navigate':
                 actions.append({'type': 'navigate', 'to': to_public_path(str(args.get('to') or '/'), user)})
-            elif name == 'new_note' and allow_new_note:
-                actions.append({'type': 'new_note', 'title': _resolve_new_note_title(args, note_row['title'] if note_row else ''), 'content': str(args.get('content') or ''), 'category': str(args.get('type') or '')})
         continue
     # 计数（自带密钥不扣平台额度，mark_used 内已判）
     mark_used()
@@ -2633,14 +2636,13 @@ def ai_chat(user=None):
     except Exception:
         pass
     log_ai_chat(user, page, data.get('note_id'), question, system, answer, '', names, changed, '', 0, int((time.time() - t0n) * 1000))
-    return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'question_drafts': question_drafts, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx], 'citations': _citations_for(answer)})
+    return jsonify({'answer': answer, 'used': used + 1, 'quota': quota, 'changed': changed, 'truncated': truncated, 'actions': actions, 'question_drafts': question_drafts, 'note_draft': note_draft, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx], 'citations': _citations_for(answer)})
 
 @bp.route('/api/ai/tool-confirm', methods=['POST'])
 @require_login
 def ai_tool_confirm(user=None):
     """破坏性工具挂起确认：模型调 delete_note / write_note / save_draft 被挂起后，
-    客户端用户点确认/取消调这里。confirm=true 真正执行（走 run_ai_tool，删除门禁按挂起时
-    存的 flags 再算一遍）；confirm=false 丢弃，不执行。记录一次性：无论确认还是取消，
+    客户端用户点确认/取消调这里。confirm=true 真正执行（走 run_ai_tool，确认本身就是安全底线）；confirm=false 丢弃，不执行。记录一次性：无论确认还是取消，
     取出来就删掉，防重复执行。过期（10 分钟）返回 410；不存在返回 404；别人的记录返回 403。"""
     data = request.get_json(silent=True) or {}
     tool_call_id = str(data.get('tool_call_id') or '').strip()
@@ -2698,9 +2700,7 @@ def ai_tool_confirm(user=None):
         flags = {}
     # 跟进消息用的摘要要在执行前算好：删除类工具执行完笔记已不在库里，之后再算就拿不到标题了
     _title, _summary = _pending_tool_summary(row['tool'], args, user)
-    result, chg = run_ai_tool(row['tool'], args, user,
-                              allow_new_note=bool(flags.get('allow_new_note')),
-                              allow_delete_note=bool(flags.get('allow_delete_note')))
+    result, chg = run_ai_tool(row['tool'], args, user)
     if not chg:
         return jsonify({'ok': True, 'executed': False, 'message': result})
     follow_up = _generate_tool_follow_up(row['tool'], _summary, result)

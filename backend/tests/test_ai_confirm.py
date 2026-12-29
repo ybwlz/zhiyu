@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""AI 破坏性工具挂起确认 + 意图正则测试。
+"""AI 破坏性工具挂起确认测试（意图判断已交模型，无正则门）。
 跑法（在 backend 目录下）：
     venv/bin/python -m pytest tests/test_ai_confirm.py -v
 也可用 unittest：
@@ -21,7 +21,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from flask import Flask  # noqa: E402
 from db import get_conn  # noqa: E402
 from routes import ai_routes  # noqa: E402
-from routes.ai_routes import user_wants_delete_note, user_wants_new_note  # noqa: E402
 
 
 def _seed_all():
@@ -114,49 +113,6 @@ class _FakeResp:
         return iter(self._lines)
 
 
-class TestIntentRegex(unittest.TestCase):
-    """任务 2：含「怎么/如何」问句的不算意图，真意图触发。"""
-
-    # —— 删除意图 ——
-    def test_delete_how_question_not_intent(self):
-        for q in ('怎么删除笔记', '如何删除一篇笔记？', '怎么才能删除这篇笔记',
-                  '你知道怎么删除笔记吗', '怎样删除笔记', '怎么删笔记'):
-            self.assertFalse(user_wants_delete_note(q), q)
-
-    def test_delete_real_intent(self):
-        for q in ('帮我删掉《人类》这篇笔记', '删除《人类》', '确认删除',
-                  '删掉这篇', '把这篇笔记删了', '确定删吧',
-                  # yao 原话（2026-12-02 13:34）：“你可以帮我删掉那篇测试吗？”——
-                  # 目标正则须认“那篇”，否则门禁挡住 delete_note，走不通。
-                  '你可以帮我删掉那篇测试吗？', '删掉那篇测试',
-                  # 这/那对称：“那份”与“这份”同款
-                  '删掉那份笔记'):
-            self.assertTrue(user_wants_delete_note(q), q)
-
-    def test_delete_how_question_plus_real_instruction(self):
-        # 问句分句去掉后，剩下明确的删除指令，仍算意图
-        self.assertTrue(user_wants_delete_note('怎么删除笔记？顺便帮我删掉《人类》'))
-
-    def test_delete_vague_still_rejected(self):
-        # 光说删、没目标：仍不放行（原有行为不变）
-        self.assertFalse(user_wants_delete_note('删掉'))
-        self.assertFalse(user_wants_delete_note('不要这篇了'))
-
-    # —— 新建意图 ——
-    def test_new_note_how_question_not_intent(self):
-        for q in ('怎么新建笔记', '如何新建一篇笔记？', '怎么把内容保存成笔记',
-                  '怎样创建笔记', '如何保存成笔记'):
-            self.assertFalse(user_wants_new_note(q), q)
-
-    def test_new_note_real_intent(self):
-        for q in ('新建一篇笔记', '帮我新建一篇笔记，主题是三角函数',
-                  '保存成笔记', '存为笔记', '帮我把这个保存一下'):
-            self.assertTrue(user_wants_new_note(q), q)
-
-    def test_new_note_how_question_plus_real_instruction(self):
-        self.assertTrue(user_wants_new_note('怎么新建笔记？新建一篇关于三角函数的笔记'))
-
-
 class TestSuspendHelpers(unittest.TestCase):
     """挂起 helper：note_ref 归一化 + 摘要文案。"""
 
@@ -184,7 +140,7 @@ class TestSuspendHelpers(unittest.TestCase):
         ref = ai_routes._register_note_refs(
             self.seed['uid1'], [{'id': self.seed['nid_del'], 'public_id': 'x'}])[0]
         payload = ai_routes._suspend_tool_call(
-            self.user, 'sess-1', 'delete_note', {'note_ref': ref}, False, True)
+            self.user, 'sess-1', 'delete_note', {'note_ref': ref})
         try:
             row = _fetch_one("SELECT args_json, flags_json FROM ai_tool_confirmations WHERE tool_call_id=%s",
                              (payload['tool_call_id'],))
@@ -192,8 +148,6 @@ class TestSuspendHelpers(unittest.TestCase):
             args = json.loads(row['args_json'])
             self.assertNotIn('note_ref', args)
             self.assertEqual(args['note_id'], self.seed['nid_del'])
-            flags = json.loads(row['flags_json'])
-            self.assertTrue(flags['allow_delete_note'])
             self.assertEqual(payload['tool'], 'delete_note')
             self.assertEqual(payload['title'], '人类')
             self.assertEqual(payload['summary'], '删除笔记《人类》')
@@ -241,9 +195,8 @@ class TestToolConfirmEndpoint(unittest.TestCase):
     def _auth(self, tok):
         return {'Authorization': 'Bearer ' + tok}
 
-    def _suspend(self, tool, args, session_id=None, allow_delete=True):
-        return ai_routes._suspend_tool_call(
-            self.user, session_id, tool, args, False, allow_delete)
+    def _suspend(self, tool, args, session_id=None):
+        return ai_routes._suspend_tool_call(self.user, session_id, tool, args)
 
     def test_confirm_true_deletes_note(self):
         payload = self._suspend('delete_note', {'note_id': self.seed['nid_del']})
@@ -280,18 +233,6 @@ class TestToolConfirmEndpoint(unittest.TestCase):
         row = _fetch_one("SELECT content FROM doc_drafts WHERE doc_id=%s", (self.seed['nid_draft'],))
         self.assertIsNotNone(row)
         self.assertIn('新内容', row['content'])
-
-    def test_confirm_true_delete_gate_still_applies(self):
-        # 挂起时 allow_delete_note=False：确认后门禁仍拒绝，不删
-        payload = self._suspend('delete_note', {'note_id': self.seed['nid_draft']}, allow_delete=False)
-        r = self.client.post('/api/ai/tool-confirm', json={
-            'tool_call_id': payload['tool_call_id'], 'confirm': True},
-            headers=self._auth(self.seed['tok1']))
-        self.assertEqual(r.status_code, 200)
-        body = r.get_json()
-        self.assertFalse(body['executed'])
-        self.assertIn('没有明确要求删除', body['message'])
-        self.assertTrue(_doc_exists(self.seed['nid_draft']))
 
     def test_unknown_tool_call_id_404(self):
         r = self.client.post('/api/ai/tool-confirm', json={

@@ -306,8 +306,8 @@ def init_db():
         # 不立即执行，先写一条 pending 记录、给前端发 confirm_required 事件；用户在客户端确认后
         # 调 POST /api/ai/tool-confirm 才真正执行。必须落库（gunicorn 多 worker 跑，内存 dict
         # 会让确认请求落到另一个 worker 上找不到记录）。TTL 10 分钟：读到过期记录拒绝并删除，
-        # 每次新建/确认时顺手清理过期记录。flags_json 存挂起时的门禁 flags（allow_delete_note 等），
-        # 确认执行时按它再算一遍门禁；args_json 里的 note_ref 已在挂起时解析成真实 note_id。
+        # 每次新建/确认时顺手清理过期记录。flags_json 为历史字段（旧意图门禁已删，
+        # 2026-12-29 意图交模型、确认框即安全底线）；args_json 里的 note_ref 已在挂起时解析成真实 note_id。
         cur.execute("""
             CREATE TABLE IF NOT EXISTS ai_tool_confirmations (
                 id BIGINT PRIMARY KEY AUTO_INCREMENT,

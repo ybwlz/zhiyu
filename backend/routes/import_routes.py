@@ -126,7 +126,7 @@ def _vision_ocr_page(png):
         'model': DEEPSEEK_VISION_MODEL,
         'messages': [{'role': 'user', 'content': [
             {'type': 'text', 'text': '这是扫描文档的一页。请逐字转写图中的全部文字，'
-             '保持原有分行与标题层级；公式用 LaTeX 写。只输出转写结果，不要解释，'
+             '保持原有分行与标题层级；公式用 LaTeX 写，行内 $...$、独立 $$...$$，不要用 \( \) 或 \[ \] 定界；图不要用方括号描述占位，看不清的图写成引用行「> 图：……」。只输出转写结果，不要解释，'
              '认不出的字用□代替，图中没有文字就输出空。'},
             {'type': 'image_url', 'image_url': {'url': data_url}},
         ]}],

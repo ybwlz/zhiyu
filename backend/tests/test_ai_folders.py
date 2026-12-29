@@ -317,7 +317,7 @@ class TestMoveConfirmFlow(_Base):
         return {'Authorization': 'Bearer ' + tok}
 
     def _suspend_move(self, args, session_id=None):
-        return ai_routes._suspend_tool_call(self.user1, session_id, 'move_notes_to_folder', args, False, False)
+        return ai_routes._suspend_tool_call(self.user1, session_id, 'move_notes_to_folder', args)
 
     def test_suspend_normalizes_refs_and_folder(self):
         refs = ai_routes._register_note_refs(self.seed['uid1'], [

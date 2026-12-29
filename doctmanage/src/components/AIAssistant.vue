@@ -96,12 +96,12 @@
             </div>
             <!-- 长文文件卡：全文不刷进气泡，卡上看标题/字数/摘录/状态，点开整页读 -->
             <div v-if="isFileCard(m, i)" class="ai-file-card">
-              <button type="button" class="ai-file-main" :aria-label="'打开全文《' + longDocMeta(m.content).title + '》'" @click="openDoc(m)">
+              <button type="button" class="ai-file-main" :aria-label="'打开全文《' + longDocMeta(draftContent(m)).title + '》'" @click="openDoc(m)">
                 <span class="ai-file-ico"><AppIcon name="doc" /></span>
                 <span class="ai-file-text">
-                  <b class="ai-file-title">{{ longDocMeta(m.content).title }}</b>
-                  <span class="ai-file-excerpt">{{ longDocMeta(m.content).excerpt }}</span>
-                  <span class="ai-file-status">{{ longDocStatus(m) }}</span>
+                  <b class="ai-file-title">{{ longDocMeta(draftContent(m)).title }}</b>
+                  <span class="ai-file-excerpt">{{ longDocMeta(draftContent(m)).excerpt }}</span>
+                  <span class="ai-file-status">{{ longDocStatus({ ...m, content: draftContent(m) }) }}</span>
                 </span>
               </button>
               <div class="ai-file-ops">
@@ -196,19 +196,19 @@
         <input ref="imgInputRef" type="file" accept="image/*" multiple hidden @change="onImagesPicked" />
         </div><!-- /.ai-chat -->
         <!-- 长文整页预览：整屏一页读全文，可滚动，返回回对话 -->
-        <div v-if="docMsg" class="ai-doc-page" role="dialog" aria-modal="true" v-trap="() => docMsg = null" :aria-label="'全文《' + longDocMeta(docMsg.content).title + '》'">
+        <div v-if="docMsg" class="ai-doc-page" role="dialog" aria-modal="true" v-trap="() => docMsg = null" :aria-label="'全文《' + longDocMeta(draftContent(docMsg)).title + '》'">
           <header class="ai-doc-head">
             <button class="ai-close" type="button" aria-label="返回对话" @click="docMsg = null">←</button>
             <div class="ai-doc-head-main">
-              <b class="ai-doc-title">{{ longDocMeta(docMsg.content).title }}</b>
-              <span class="ai-file-status">{{ longDocStatus(docMsg) }}</span>
+              <b class="ai-doc-title">{{ longDocMeta(draftContent(docMsg)).title }}</b>
+              <span class="ai-file-status">{{ longDocStatus({ ...docMsg, content: draftContent(docMsg) }) }}</span>
             </div>
             <button v-if="saveNoteAction(docMsg)" class="ai-act" type="button" @click="runAction(saveNoteAction(docMsg))"><AppIcon name="download" /> 存为笔记</button>
             <button class="ai-act" type="button" @click="copyMsg(docMsg)"><AppIcon name="copy" /> {{ docMsg.copied ? '已复制' : '复制' }}</button>
           </header>
           <div class="ai-doc-body">
-            <div v-if="docMsg.stream" class="ai-answer ai-streaming">{{ docMsg.content }}</div>
-            <div v-else class="ai-answer" v-html="renderMd(docMsg.content)"></div>
+            <div v-if="docMsg.stream" class="ai-answer ai-streaming">{{ draftContent(docMsg) }}</div>
+            <div v-else class="ai-answer" v-html="renderMd(draftContent(docMsg))"></div>
           </div>
         </div>
       </div>
@@ -231,8 +231,8 @@ import AppIcon from '@/design/AppIcon.vue'
 import AiAvatar from './AiAvatar.vue'
 import AiCharacterPicker from './AiCharacterPicker.vue'
 
-import { shouldOfferSaveNote, citationLine } from '@/utils/webAiMcp.js'
-import { shouldFileCard, longDocMeta, longDocStatus } from '@/utils/webAiLongDoc.js'
+import { citationLine } from '@/utils/webAiMcp.js'
+import { longDocMeta, longDocStatus } from '@/utils/webAiLongDoc.js'
 
 const open = defineModel('open', { default: false })
 
@@ -309,9 +309,10 @@ const prevUserText = (i) => {
   for (let j = i - 1; j >= 0; j--) if (messages.value[j].role === 'user') return messages.value[j].content || ''
   return ''
 }
-// 文件卡判定：流式中锁定的 fileCard，或历史长回答按同一门槛现判
-const isFileCard = (m, i) => m.role === 'assistant' && !m.html && !!m.content
-  && (m.fileCard || shouldFileCard(prevUserText(i), m.content))
+// 文件卡只认模型调 propose_note_draft 带来的 draft（2026-12-29：
+// 不再按问题/长度猜，提问的长回答永远是气泡）
+const draftContent = (m) => m.draft?.content || m.content || ''
+const isFileCard = (m, i) => m.role === 'assistant' && !m.html && !!m.draft
 const saveNoteAction = (m) => (m.actions || []).find(a => a.type === 'save-note') || null
 const visibleActions = (m, i) => (m.actions || []).filter(a => !(isFileCard(m, i) && a.type === 'save-note'))
 const thinking = ref(false)
@@ -910,8 +911,6 @@ const askQuestion = async (text, images = []) => {
         const step = Math.max(1, Math.ceil(typeBuf.length / 24))
         assistantMsg.content += typeBuf.slice(0, step)
         typeBuf = typeBuf.slice(step)
-        // 长文过门槛锁定文件卡形态：之后只涨卡上字数，不再刷气泡
-        if (!assistantMsg.fileCard && shouldFileCard(text, assistantMsg.content)) assistantMsg.fileCard = true
         scrollToBottom()
       } else {
         clearInterval(typeTimer)
@@ -982,6 +981,10 @@ const askQuestion = async (text, images = []) => {
             } else if (obj.delta) {
               typeBuf += obj.delta
               startType()
+            } else if (obj.note_draft) {
+              // 模型决定出草稿卡：正文进 draft，气泡只留它的一句收尾
+              assistantMsg.draft = obj.note_draft
+              assistantMsg.fileCard = true
             } else if (obj.tool_call) {
               // 工具调用细节不展示（既定形态），只等正文与依据
             } else if (obj.error) {
@@ -992,11 +995,6 @@ const askQuestion = async (text, images = []) => {
               const a = obj.action
               if (a.type === 'navigate' && a.to) {
                 router.push(a.to)
-              } else if (a.type === 'new_note') {
-                try {
-                  localStorage.setItem('zhiyu_draft_new', JSON.stringify({ title: a.title || '', type: a.category || '', visibility: 'private', content: a.content || '', ts: Date.now(), ai: true }))
-                } catch (e) {}
-                router.push('/zhiyu/edit')
               }
             } else if (obj.done) {
               // 依据只认后端真引用 citations（服务端判定真用到的笔记）；
@@ -1044,12 +1042,8 @@ const askQuestion = async (text, images = []) => {
       assistantMsg.cites = citationLine(citeNotes)
       const lastUser = [...messages.value].reverse().find(m => m.role === 'user')
       const intent = lastUser ? (lastUser.content || '') : ''
-      // 意图判定：区分「诊断/检查」与「生成/写入」——"看看这篇有什么问题"是检查，不是让 AI 生成内容
-      const diagIntent = /看看|检查|审查|审阅|体检|有什么问题|有没有问题|有问题吗|毛病|评价一下|咋样|怎么样|挑错|找茬|质量/.test(intent)
-      const writeIntent = /写|生成|起草|总结|整理|编排|补全|续写|制作|提纲|大纲|笔记|文章|补一个|建一个|记录/.test(intent)
-      // 编辑器页：让 AI 自己声明操作（插入/修改/回答），前端照执行；AI 没声明才用意图兜底
-      const insertIntent = /插入|追加|末尾|后面|新增|补充|补(?:充|一个|上)?|加(?:上|一个|个|几个|一些|点|段)?|代码|示例|例子/.test(intent)
-      const applyIntent = /改|修|换|替换|重写|更新|调整|润色|优化|整理|排版|理顺/.test(intent)
+      // 意图交模型自己判断（2026-12-29 真 agent）：前端不按措辞正则
+      // 猜诊断/写入/插入/修改，只认模型声明与工具结果。
       if (pageInfo.value.kind === 'editor') {
         // AI 声明改标题（【知屿标题：新标题】）→ 通知编辑页填入标题输入框
         const aiTitle = (assistantMsg.content.match(/【知屿标题[:：]\s*(.+?)】/) || [])[1]?.trim()
@@ -1058,13 +1052,9 @@ const askQuestion = async (text, images = []) => {
         }
         const op = (assistantMsg.content.match(/【知屿操作[:：](.+?)】/) || [])[1]?.trim()
         const aiText = (assistantMsg.content || '').trim()
-        // 结构转换意图（把 X 写成/改成/转成/整理成表格等）→ 一定是修改，走 diff，覆盖 AI 误判的「插入」
-        const convertIntent = /把.{1,40}(?:成|为)|写成|改成|换成|转成|整理成|排成/.test(intent)
         if (aiChanged) {
           // AI 用了工具（存草稿/改笔记）→ 自动弹红绿 diff，不追加不跳转
           window.dispatchEvent(new CustomEvent('zhiyu:ai-diff', { detail: { fromDraft: true } }))
-        } else if (convertIntent && aiText) {
-          window.dispatchEvent(new CustomEvent('zhiyu:ai-diff', { detail: { suggestion: assistantMsg.content } }))
         } else if (op === '插入' && aiText) {
           // 插入也走红绿 diff 预览（不直接写正文）：用户在编辑区确认后才应用，避免误插到末尾
           window.dispatchEvent(new CustomEvent('zhiyu:ai-diff', { detail: { suggestion: assistantMsg.content, insert: true } }))
@@ -1072,14 +1062,6 @@ const askQuestion = async (text, images = []) => {
           window.dispatchEvent(new CustomEvent('zhiyu:ai-diff', {
             detail: aiChanged ? { fromDraft: true } : { suggestion: assistantMsg.content },
           }))
-        } else if (!op) {
-          // AI 没声明 → 意图兜底：修改优先走 diff，明确插入也走 diff 预览（不直接改正文）
-          if (applyIntent || convertIntent || (insertIntent && aiText)) {
-            window.dispatchEvent(new CustomEvent('zhiyu:ai-diff', {
-              detail: aiChanged ? { fromDraft: true } : { suggestion: assistantMsg.content, insert: insertIntent },
-            }))
-          }
-        }
         // op === '回答' → 无操作，正常显示
       }
       // 阅览室：按钮选择权交给 AI——按回复末尾【知屿应用：xxx】声明决定显示哪个按钮；AI 未声明才用意图兜底
@@ -1103,12 +1085,12 @@ const askQuestion = async (text, images = []) => {
       // 若 AI 回复是「询问/对话」（在征询用户意见、让用户回复确认），不弹存为笔记，避免把对话存成笔记
       const aiContent = (assistantMsg.content || '').trim()
       const aiIsQuestion = /(?:你看|你(?:觉得|想|说)|请问|要不要|是否要|回复「|请(?:告诉|回复|选择)|你可以选择|需要我).{0,30}(?:吗|吧|呢|？|\?|即可|告诉|回复)/.test(aiContent)
-      if (shouldOfferSaveNote(intent, aiContent) && !aiChanged) {
+      if ((assistantMsg.draft || aiContent.trim()) && !aiChanged) { // 存为笔记入口常驻，存不存用户自己点，不按意图/长度猜
         // aiChanged（AI 已通过 save_draft/write_note 存草稿/改笔记）时不再弹「存为笔记/插入」：
         // 内容已进草稿，再存会把 AI 的对话总结误存成新笔记（脏数据）
         acts.push({ type: 'save-note', icon: 'download', label: '存为笔记' })
         // 正在编辑 / 正在阅读某篇具体笔记时，AI 内容可插入（更新）当前笔记（编辑器已自动插入的场合不再显示按钮）
-        if (pageInfo.value.kind === 'editor' && !insertIntent) acts.push({ type: 'insert', icon: 'download', label: '插入正文' })
+        if (pageInfo.value.kind === 'editor') acts.push({ type: 'insert', icon: 'download', label: '插入正文' })
         if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'insert', icon: 'download', label: '插入笔记' })
       }
       // AI 已通过工具改了笔记/存草稿 → 任何页面都提供「去编辑页查看红绿 diff」入口
@@ -1276,7 +1258,7 @@ const runAction = async (act) => {
   }
   if (act.type === 'save-note') {
     // 剥离 AI 回复中的对话性叙述（"我注意到…你看要不要…回复「新建」即可"），只存真正的正文
-    let text = (msg?.content || '').replace(/^```(?:markdown)?\s*/m, '').replace(/\s*```$/, '').trim()
+    let text = (msg?.draft?.content || msg?.content || '').replace(/^```(?:markdown)?\s*/m, '').replace(/\s*```$/, '').trim()
     // 先补一个换行再剥离：剥离规则要求行尾有换行，而正文进这里前已被 trim，最后一行没有换行——
     // 否则结尾那句客套话（如“你可以选择继续或者重来”）永远剥不掉，会跟着存进笔记
     text = (text + '\n')
@@ -1292,7 +1274,7 @@ const runAction = async (act) => {
       .replace(/^#{1,6}\s+/, '').replace(/[*_`]+/g, '').replace(/^\d+[.、]\s*/, '')
       .replace(/[：:。.!！?？、，,；;]+$/g, '').trim()
     const lastUser = [...messages.value].reverse().find((m) => m.role === 'user')
-    let title = cleanTitle(currentNoteTitle.value || editorTitle.value)
+    let title = cleanTitle(msg?.draft?.title || currentNoteTitle.value || editorTitle.value)
     if (!title) title = cleanTitle((text.match(/^#{1,6}\s+(.+)$/m) || [])[1])
     if (!title) title = cleanTitle(firstLine(text)).slice(0, 30)
     if (!title) title = cleanTitle(firstLine(msg?.content)).slice(0, 30)
