@@ -473,6 +473,43 @@ body.immersive {
   color: var(--text2);
 }
 
+/* ── 全局小确认框（utils/confirm.js + zhiyu-confirm）：居中一句话，不做大弹窗 ── */
+.el-message-box.zhiyu-confirm {
+  border-radius: var(--r-lg);
+  padding: var(--sp-6);
+  width: min(360px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .18);
+}
+.zhiyu-confirm .el-message-box__title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text1);
+}
+.zhiyu-confirm .el-message-box__content {
+  color: var(--text2);
+  font-size: 13.5px;
+  line-height: 1.75;
+  margin-top: var(--sp-2);
+}
+.zhiyu-confirm .el-message-box__btns {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.zhiyu-confirm .el-message-box__btns .el-button {
+  border-radius: 999px;
+  padding: 9px var(--sp-6);
+  font-weight: 600;
+}
+.zhiyu-confirm .el-message-box__btns .el-button--default {
+  border: 1px solid var(--border);
+  background: var(--btn-bg);
+  color: var(--text2);
+}
+
 /* ── 项目定制 toast（ElMessage + zhiyu-toast）：暖纸底 + 铜色字，不再是 Element 默认白底 ── */
 .el-message.zhiyu-toast {
   background: var(--bg-soft);

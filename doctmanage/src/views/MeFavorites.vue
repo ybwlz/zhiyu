@@ -37,7 +37,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -62,7 +62,7 @@ function open(d) {
 // 取消收藏：先弹确认（误删一次就没了），确认后调 DELETE /notes/:id/favorite 并从列表里去掉
 async function confirmUnfav(d) {
   try {
-    await ElMessageBox.confirm(d.unavailable ? '确定清掉这条已失效的收藏吗？' : `确定取消收藏「${d.title}」吗？`, '取消收藏', {
+    await confirmDialog(d.unavailable ? '确定清掉这条已失效的收藏吗？' : `确定取消收藏「${d.title}」吗？`, '取消收藏', {
       confirmButtonText: '确定取消',
       cancelButtonText: '再想想',
       type: 'warning',

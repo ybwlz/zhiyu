@@ -1,6 +1,6 @@
 // 2026-12-26 网页版 ElMessage 直调清理 + 管理后台第二刀回归测试
 // 规矩：全站提示统一走 utils/toast.js（去重+主题样式），不许再直接调 ElMessage；
-// ElMessageBox 是居中小确认弹窗（既定形态允许），不在清理范围。
+// 确认框自 2026-12-29 起统一走 utils/confirm.js 小确认框，守卫见 webToastConfirmGuard1229。
 import fs from 'fs'
 import path from 'path'
 import assert from 'assert'

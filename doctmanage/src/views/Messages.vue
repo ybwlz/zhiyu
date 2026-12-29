@@ -505,7 +505,7 @@
 import api from '@/utils/api.js'
 import { thumbUrl } from '@/utils/thumb.js'
 import toast from '@/utils/toast.js'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import AiAvatar from '@/components/AiAvatar.vue'
@@ -1891,7 +1891,7 @@ export default {
     async removeGroupMember(m) {
       if (this.gActBusy) return
       try {
-        await ElMessageBox.confirm('确定把「' + (m.nickname || m.username) + '」移出群聊吗？', '移出成员', { confirmButtonText: '移出', cancelButtonText: '取消', type: 'warning' })
+        await confirmDialog('确定把「' + (m.nickname || m.username) + '」移出群聊吗？', '移出成员', { confirmButtonText: '移出', cancelButtonText: '取消', type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'remove'
       try {
@@ -1905,7 +1905,7 @@ export default {
     async leaveGroup() {
       if (this.gActBusy) return
       try {
-        await ElMessageBox.confirm('确定退出这个群聊吗？退出后将不再收到群消息。', '退群', { confirmButtonText: '退出', cancelButtonText: '取消', type: 'warning' })
+        await confirmDialog('确定退出这个群聊吗？退出后将不再收到群消息。', '退群', { confirmButtonText: '退出', cancelButtonText: '取消', type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'leave'
       try {
@@ -1920,7 +1920,7 @@ export default {
     async dissolveGroup() {
       if (this.gActBusy) return
       try {
-        await ElMessageBox.confirm('确定解散这个群聊吗？全部群消息会被删掉，所有人都看不到这个群了，不能恢复。', '解散群聊', { confirmButtonText: '解散', cancelButtonText: '取消', type: 'warning' })
+        await confirmDialog('确定解散这个群聊吗？全部群消息会被删掉，所有人都看不到这个群了，不能恢复。', '解散群聊', { confirmButtonText: '解散', cancelButtonText: '取消', type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'dissolve'
       try {
@@ -2015,7 +2015,7 @@ export default {
     async recallMsg(m, scope) {
       if (this.recallBusy) return
       try {
-        await ElMessageBox.confirm('撤回这条消息？对方会看到「你撤回了一条消息」。', '撤回消息',
+        await confirmDialog('撤回这条消息？对方会看到「你撤回了一条消息」。', '撤回消息',
           { confirmButtonText: '撤回', cancelButtonText: '取消', type: 'warning' })
       } catch (e) { return }
       this.recallBusy = m.id

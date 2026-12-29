@@ -68,7 +68,7 @@
 </template>
 
 <script>
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -268,7 +268,7 @@ export default {
     async delSaved() {
       if (!this.savedAnnId) return
       try {
-        await ElMessageBox.confirm('确定删除已保存的手绘？只删历史，本批新画的不受影响。', '删除已保存的手绘', {
+        await confirmDialog('确定删除已保存的手绘？只删历史，本批新画的不受影响。', '删除已保存的手绘', {
           confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning',
           customClass: 'zhy-doodle-confirm',
         })
@@ -581,7 +581,7 @@ export default {
       const payload = { strokes: normalizeStrokes(this.strokes, cv), canvas_w: cv ? cv.width : 0, canvas_h: cv ? cv.height : 0 }
       if (!this.isMine) {
         try {
-          await ElMessageBox.confirm('将复制一份（含涂鸦）到你的书房，作者原版不受影响。', '保存并加入书房？', { confirmButtonText: '保存到书房', cancelButtonText: '不保存', type: 'info' })
+          await confirmDialog('将复制一份（含涂鸦）到你的书房，作者原版不受影响。', '保存并加入书房？', { confirmButtonText: '保存到书房', cancelButtonText: '不保存', type: 'info' })
         } catch (e) {
           toast.info('已丢弃涂鸦，未保存')
           return

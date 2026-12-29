@@ -61,7 +61,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
@@ -204,7 +204,7 @@ async function deleteSelected() {
   const ids = [...picked.value]
   if (!ids.length || busy.value) return
   try {
-    await ElMessageBox.confirm(`删除勾选的 ${ids.length} 条通知？没勾的不会动。`, '删除通知',
+    await confirmDialog(`删除勾选的 ${ids.length} 条通知？没勾的不会动。`, '删除通知',
       { confirmButtonText: '删除', cancelButtonText: '再想想', type: 'warning' })
   } catch { return }
   busy.value = true

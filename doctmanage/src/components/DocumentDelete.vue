@@ -27,7 +27,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import toast from '@/utils/toast.js'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import {Delete} from "@element-plus/icons-vue";
 import {useFileListStore} from "@/stores/fileList.js";
 import {storeToRefs} from "pinia";
@@ -56,7 +56,7 @@ const deleteFile = (fileId) => api.delete(`/docs/${fileId}`)
 // 删除文件
 const handleDelete = async (file) => {
   delFileLoading.value = true
-  ElMessageBox.confirm(
+  confirmDialog(
       `确定要删除文件 "${file.title}" 吗？`,
       '警告',
       {

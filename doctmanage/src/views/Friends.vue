@@ -146,7 +146,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import { useRouter } from 'vue-router'
 
@@ -251,7 +251,7 @@ const respond = async (u, action) => {
 const removeFriend = async (u) => {
   if (removing.value.has(u.id)) return
   try {
-    await ElMessageBox.confirm('确定删除好友「' + (u.nickname || u.username) + '」吗？', '删好友', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
+    await confirmDialog('确定删除好友「' + (u.nickname || u.username) + '」吗？', '删好友', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
   } catch (e) { return }
   removing.value = new Set(removing.value).add(u.id)
   try {

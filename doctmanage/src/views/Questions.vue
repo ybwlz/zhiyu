@@ -176,7 +176,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import { useRoute } from 'vue-router'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
@@ -322,7 +322,7 @@ async function wrongAction(q, action) {
 }
 async function deleteWrong(q) {
   try {
-    await ElMessageBox.confirm('删除这道题？题和作答记录一起删，找不回来。只想移出错题本请点「移出」。', '确认删除',
+    await confirmDialog('删除这道题？题和作答记录一起删，找不回来。只想移出错题本请点「移出」。', '确认删除',
       { confirmButtonText: '删除', cancelButtonText: '再想想', type: 'warning' })
   } catch { return }
   busyId.value = q.id

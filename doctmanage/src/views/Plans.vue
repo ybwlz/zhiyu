@@ -85,7 +85,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
@@ -146,7 +146,7 @@ async function create() {
 async function act(p, kind) {
   if (kind === 'archive') {
     try {
-      await ElMessageBox.confirm(`归档计划「${p.title}」？归档后不再推进进度。`, '确认归档',
+      await confirmDialog(`归档计划「${p.title}」？归档后不再推进进度。`, '确认归档',
         { confirmButtonText: '归档', cancelButtonText: '再想想', type: 'warning' })
     } catch { return }
   }

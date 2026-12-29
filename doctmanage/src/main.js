@@ -48,7 +48,7 @@ app.directive('trap', focusTrap)
 
 app.use(router)
 // 提示单例在 utils/toast.js（弹新前 closeAll + 同内容 3 秒去重），
-// 全站提示统一走那里，不许直接调 ElMessage（守卫测试防回潮）。
+// 全站提示统一走那里、确认框走 utils/confirm.js，不许直接调 ElMessage/ElMessageBox（守卫测试防回潮）。
 // 原 app.use(ElementPlus,{message:{max:1,grouping:true}}) 随按需引入退役，
 // toast 的 closeAll 已保证同一时间最多 1 条。
 app.use(pinia)

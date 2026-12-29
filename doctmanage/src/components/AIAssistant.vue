@@ -223,7 +223,7 @@ import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import { kbConfig } from '@/constants/homeConfig.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -743,7 +743,7 @@ watch(pageInfo, () => { loadCurrentNoteTitle() })
 // 清空当前 AI 对话（回到欢迎消息）
 const clearChat = () => {
   if (!hasUserMessage.value) return
-  ElMessageBox.confirm('确定清空与 AI 助手的本次对话吗？', '清空对话', {
+  confirmDialog('确定清空与 AI 助手的本次对话吗？', '清空对话', {
     confirmButtonText: '清空', cancelButtonText: '取消', type: 'warning',
   }).then(() => {
     setMessages([{ role: 'assistant', content: welcomeMsg() }])
@@ -820,7 +820,7 @@ const renameSession = async (s) => {
 }
 const deleteSession = (id) => {
   if (thinking.value) return
-  ElMessageBox.confirm('确定删除这个会话吗？删除后无法恢复。', '删除会话', {
+  confirmDialog('确定删除这个会话吗？删除后无法恢复。', '删除会话', {
     confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning',
   }).then(async () => {
     const idx = sessions.value.findIndex((s) => s.id === id)

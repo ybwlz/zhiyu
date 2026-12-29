@@ -30,7 +30,7 @@
 <button class="btn" :disabled="busy" @click="delRec(r)">删除</button></div>
 </template></div></template>
 <script setup>
-import {ref,onMounted,onUnmounted} from 'vue';import {ElMessageBox} from 'element-plus';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
+import {ref,onMounted,onUnmounted} from 'vue';import {confirmDialog} from '@/utils/confirm.js';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {fmtMinutes,bestHourLabel,errMsg} from '@/utils/webSync3.js'
 const ov=ref(null),cats=ref([]),records=ref([]),loading=ref(true),mins=ref(25),catId=ref(null),newCat=ref('')
 const session=ref(null),sessionCat=ref(''),remain=ref(''),loadError=ref(''),busy=ref(false),paused=ref(false);let timer=null,endAt=0,autoFinishTried=false,pausedRemainSec=0
@@ -64,9 +64,9 @@ sessionCat.value=cats.value.find(c=>c.id===catId.value)?.name||'';paused.value=f
 async function finish(st){if(!session.value||busy.value)return;busy.value=true;const id=session.value.id;
 try{await api.post('/focus/finish',{session_id:id,status:st});clearInterval(timer);timer=null;session.value=null;paused.value=false;autoFinishTried=false;toast.success(st==='done'?'专注完成':'已放弃这次');load()}catch(e){toast.error(errMsg(e,'结束没保存，这次专注还在，点一次重试'))}busy.value=false}
 async function addCat(){if(!newCat.value.trim()||busy.value)return;busy.value=true;try{await api.post('/focus/categories',{name:newCat.value.trim()});newCat.value='';load()}catch(e){toast.error(errMsg(e,'添加失败，分类名还在'))}busy.value=false}
-async function delCat(c){try{await ElMessageBox.confirm('删除分类「'+c.name+'」？已有记录会变成未分类。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
+async function delCat(c){try{await confirmDialog('删除分类「'+c.name+'」？已有记录会变成未分类。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
 busy.value=true;try{await api.delete('/focus/categories/'+c.id);load()}catch(e){toast.error(errMsg(e,'删除失败，分类还在'))}busy.value=false}
-async function delRec(r){try{await ElMessageBox.confirm('删除这条专注记录？删了统计也会跟着少。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
+async function delRec(r){try{await confirmDialog('删除这条专注记录？删了统计也会跟着少。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
 busy.value=true;try{await api.delete('/focus/records/'+r.id);load()}catch(e){toast.error(errMsg(e,'删除失败，记录还在'))}busy.value=false}
 async function move(r,ev){const old=r.category_id??'';try{await api.patch('/focus/records/'+r.id,{category_id:ev.target.value?Number(ev.target.value):null});load()}catch(e){ev.target.value=old;toast.error(errMsg(e,'改分类失败，已恢复原分类'))}}
 onMounted(load);onUnmounted(()=>clearInterval(timer))

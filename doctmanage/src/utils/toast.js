@@ -2,7 +2,7 @@
 // 避免“已是最新版本”这类提示被连点/重复触发时叠十几个遮住页面
 // （2026-11-30 用户截图：设置-关于-检查更新点了之后满屏都是“已是最新版本”）。
 // 手机/PC/网页三端共用这一份；全站提示都走这里，这是 ElMessage 的唯一出口，
-// 不要在别处直接调 ElMessage.success/error（守卫测试防回潮；ElMessageBox 确认弹窗除外）。
+// 不要在别处直接调 ElMessage.success/error（守卫测试防回潮；确认框走 utils/confirm.js）。
 import { ElMessage } from 'element-plus'
 
 const DEDUP_MS = 3000

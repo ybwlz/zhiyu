@@ -33,7 +33,7 @@
 </div>
 </div></template>
 <script setup>
-import {ref,onMounted} from 'vue';import {ElMessageBox} from 'element-plus'
+import {ref,onMounted} from 'vue';import {confirmDialog} from '@/utils/confirm.js'
 import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {errMsg} from '@/utils/webSync3.js';import EmptyState from '@/components/EmptyState.vue'
 const items=ref([]),loading=ref(true),loadError=ref(''),autoExtract=ref(true)
@@ -63,7 +63,7 @@ it.content=content;editingId.value=null;toast.success('改好了')}
 catch(e){toast.error('没改成功：'+errMsg(e,'请再试一次'))}
 savingId.value=null}
 async function del(it){if(busyId.value)return
-try{await ElMessageBox.confirm('删掉这条记忆？删了 AI 就不再记得这件事。','删掉记忆',{confirmButtonText:'删掉',cancelButtonText:'再想想'})}catch{return}
+try{await confirmDialog('删掉这条记忆？删了 AI 就不再记得这件事。','删掉记忆',{confirmButtonText:'删掉',cancelButtonText:'再想想'})}catch{return}
 busyId.value=it.id
 try{await api.delete('/ai/memory/items/'+it.id)
 items.value=items.value.filter(x=>x.id!==it.id);toast.success('已删掉')}

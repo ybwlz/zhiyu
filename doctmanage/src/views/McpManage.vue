@@ -80,7 +80,7 @@
 <span class="meta">{{String(a.created_at||'').slice(0,16)}}<template v-if="a.client_name"> · {{a.client_name}}</template></span></div></div>
 </div></template>
 <script setup>
-import {ref,computed,onMounted} from 'vue';import {useRoute} from 'vue-router';import {ElMessageBox} from 'element-plus'
+import {ref,computed,onMounted} from 'vue';import {useRoute} from 'vue-router';import {confirmDialog} from '@/utils/confirm.js'
 import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {mcpStatusLabel,permLabel,errMsg} from '@/utils/webSync3.js';import EmptyState from '@/components/EmptyState.vue'
 import {flattenFolders,scopeSummary,toggleFolderId,normalizeSelected,scopePayload,createPayload} from '@/utils/webMcpScope.js'
@@ -108,13 +108,13 @@ if(r.data.client)Object.assign(c,r.data.client);else c.permissions={...c.permiss
 catch(e){toast.error('权限没改成功：'+errMsg(e,'请再试一次'))}
 togglingId.value=null}
 async function revoke(c){if(revokingId.value)return
-try{await ElMessageBox.confirm(`撤销「${c.name}」？它的令牌立刻失效。`,'撤销接入',{confirmButtonText:'撤销',cancelButtonText:'再想想'})}catch{return}
+try{await confirmDialog(`撤销「${c.name}」？它的令牌立刻失效。`,'撤销接入',{confirmButtonText:'撤销',cancelButtonText:'再想想'})}catch{return}
 revokingId.value=c.id
 try{await api.post('/mcp/clients/'+c.id+'/revoke');toast.success('已撤销');load()}
 catch(e){toast.error('没撤销成功：'+errMsg(e,'请再试一次'))}
 revokingId.value=null}
 async function del(c){if(deletingId.value)return
-try{await ElMessageBox.confirm(`删除这条接入记录「${c.name}」？记录删了就找不回来。`,'删除记录',{confirmButtonText:'删除',cancelButtonText:'再想想'})}catch{return}
+try{await confirmDialog(`删除这条接入记录「${c.name}」？记录删了就找不回来。`,'删除记录',{confirmButtonText:'删除',cancelButtonText:'再想想'})}catch{return}
 deletingId.value=c.id
 try{await api.delete('/mcp/clients/'+c.id);clients.value=clients.value.filter(x=>x.id!==c.id);toast.success('记录已删除')}
 catch(e){toast.error('没删掉：'+errMsg(e,'请再试一次'))}

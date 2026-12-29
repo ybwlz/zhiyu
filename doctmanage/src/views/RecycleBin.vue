@@ -45,7 +45,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
@@ -96,7 +96,7 @@ async function restore(d) {
 }
 async function confirmBox(msg, title, ok) {
   try {
-    await ElMessageBox.confirm(msg, title, { confirmButtonText: ok, cancelButtonText: '再想想', type: 'warning' })
+    await confirmDialog(msg, title, { confirmButtonText: ok, cancelButtonText: '再想想', type: 'warning' })
     return true
   } catch { return false }
 }

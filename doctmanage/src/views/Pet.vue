@@ -87,7 +87,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import { petStageLabel } from '@/utils/webSync2.js'
@@ -151,7 +151,7 @@ async function unlock(c) {
   if (busy.value) return
   const short = unlockShortfall(c, pet.value.coins)
   if (short > 0) { toast.error(`知屿币不够，还差 ${short} 枚`); return }
-  try { await ElMessageBox.confirm(`花 ${c.unlock_coins} 枚知屿币解锁${c.default_name}？你现在有 ${pet.value.coins} 枚，解锁后剩 ${pet.value.coins - c.unlock_coins} 枚。`, '解锁伙伴', { confirmButtonText: '解锁', cancelButtonText: '再想想' }) }
+  try { await confirmDialog(`花 ${c.unlock_coins} 枚知屿币解锁${c.default_name}？你现在有 ${pet.value.coins} 枚，解锁后剩 ${pet.value.coins - c.unlock_coins} 枚。`, '解锁伙伴', { confirmButtonText: '解锁', cancelButtonText: '再想想' }) }
   catch { return }
   await act(() => api.post('/pet/unlock', { species: c.species }), () => toast.success(`${c.default_name} 解锁了，点「换它陪你」就能换`))
 }

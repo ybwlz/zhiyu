@@ -96,7 +96,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
@@ -194,7 +194,7 @@ async function grade(g) {
 }
 async function del(c) {
   try {
-    await ElMessageBox.confirm('删除这张闪卡？删了找不回来。', '确认删除',
+    await confirmDialog('删除这张闪卡？删了找不回来。', '确认删除',
       { confirmButtonText: '删除', cancelButtonText: '再想想', type: 'warning' })
   } catch { return }
   busyId.value = c.id
