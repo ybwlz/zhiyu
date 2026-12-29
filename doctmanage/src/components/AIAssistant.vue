@@ -1090,15 +1090,16 @@ const askQuestion = async (text, images = []) => {
       }
       // 声明行是给系统的指令，从用户看到的回复里去掉
       assistantMsg.content = assistantMsg.content.replace(/【知屿应用[:：][^】]*】/g, '').replace(/【知屿操作[:：][^】]*】/g, '').replace(/【知屿标题[:：][^】]*】/g, '').trim()
-      // 用户让 AI 写/生成内容 → 存为笔记（仅当 AI 真的输出了正文内容，短句/操作反馈/诊断检查不显示）
-      // 若 AI 回复是「询问/对话」（在征询用户意见、让用户回复确认），不弹存为笔记，避免把对话存成笔记
-      const aiContent = (assistantMsg.content || '').trim()
-      const aiIsQuestion = /(?:你看|你(?:觉得|想|说)|请问|要不要|是否要|回复「|请(?:告诉|回复|选择)|你可以选择|需要我).{0,30}(?:吗|吧|呢|？|\?|即可|告诉|回复)/.test(aiContent)
-      if ((assistantMsg.draft || aiContent.trim()) && !aiChanged) { // 存为笔记入口常驻，存不存用户自己点，不按意图/长度猜
-        // aiChanged（AI 已通过 save_draft/write_note 存草稿/改笔记）时不再弹「存为笔记/插入」：
-        // 内容已进草稿，再存会把 AI 的对话总结误存成新笔记（脏数据）
+      // 存为笔记只跟模型出的草稿卡走（2026-12-29 复走：此前每条回答
+      // 都常驻挂「存为笔记」，问「你会做什么」也挂，控件堆叠且回潮
+      // yao 定案——普通问答只给回答，想存说一声模型出卡确认）。
+      // aiChanged（AI 已通过 save_draft/write_note 存草稿/改笔记）时
+      // 也不再弹：内容已进草稿，再存会误存成新笔记（脏数据）。
+      if (assistantMsg.draft && !aiChanged) {
         acts.push({ type: 'save-note', icon: 'download', label: '存为笔记' })
-        // 正在编辑 / 正在阅读某篇具体笔记时，AI 内容可插入（更新）当前笔记（编辑器已自动插入的场合不再显示按钮）
+      }
+      // 正在编辑 / 正在阅读某篇具体笔记时，AI 内容可插入当前笔记
+      if (!aiChanged && (assistantMsg.content || '').trim()) {
         if (pageInfo.value.kind === 'editor') acts.push({ type: 'insert', icon: 'download', label: '插入正文' })
         if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'insert', icon: 'download', label: '插入笔记' })
       }
@@ -1827,6 +1828,17 @@ watch(open, (v) => {
   .ai-assistant.is-page .ai-panel { flex-direction: row; }
   .ai-assistant.is-page .ai-chat { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .ai-assistant.is-page .ai-sessions { position: static; width: 280px; flex-shrink: 0; z-index: 1; }
+  /* 整页宽屏聊天列限宽居中（2026-12-29 复走：1280 下正文一行拉到
+     近千像素没法读）：消息/推荐/待发图/输入栏同宽 860 对齐，
+     顶栏标题也跟正文左缘对齐，输入栏仍钉底 */
+  .ai-assistant.is-page .ai-header,
+  .ai-assistant.is-page .ai-messages,
+  .ai-assistant.is-page .ai-suggest,
+  .ai-assistant.is-page .ai-pending-imgs,
+  .ai-assistant.is-page .ai-footer {
+    padding-left: max(22px, calc((100% - 860px) / 2));
+    padding-right: max(22px, calc((100% - 860px) / 2));
+  }
 }
 
 /* 停靠面板：右侧滑入滑出 */
@@ -1846,7 +1858,7 @@ watch(open, (v) => {
 .ai-file-status { font-size: var(--fs-xs); color: var(--text2); }
 .ai-file-ops { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-3); }
 .ai-doc-page { position: fixed; inset: 0; z-index: 2100; background: var(--bg); color: var(--text1); display: flex; flex-direction: column; }
-.ai-doc-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.ai-doc-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) max(14px, calc((100% - 760px) / 2)); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .ai-doc-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ai-doc-title { font-size: 16px; color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-doc-body { flex: 1; overflow-y: auto; overflow-x: clip; padding: var(--sp-4) 18px calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }

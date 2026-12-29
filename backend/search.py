@@ -233,6 +233,17 @@ def _ink_exists_sql(terms, ink_uid):
     return sql, [ink_uid] + pats
 
 
+def _tag_exists_sql(terms):
+    """标签名命中子句（2026-12-29）：搜标签名要能找到带该标签的笔记，
+    此前只搜标题/正文/科目，标签只在标题正文出现才搜得到，点标签
+    搜笔记会扑空。多词须在同一个标签名里全中。返回 (sql, params)。"""
+    pats = ['%' + _escape_like(t) + '%' for t in terms]
+    conds = " AND ".join("t.name LIKE %s" for _ in pats)
+    sql = ("EXISTS (SELECT 1 FROM note_tags nt JOIN tags t ON t.id=nt.tag_id "
+           "WHERE nt.note_id=d.id AND " + conds + ")")
+    return sql, pats
+
+
 def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_params, ft_prefix='d', ink_uid=None):
     """WHERE 子句（不含 ORDER/LIMIT）：SELECT 与 COUNT 共用，保证总数与结果一致。
     ft_prefix：全文 MATCH 的表别名（docs 模式 'd'，resources 模式 'r'——
@@ -249,6 +260,9 @@ def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_par
             ink_sql, ink_params = _ink_exists_sql(terms, ink_uid)
             sql += " OR " + ink_sql
             params += ink_params
+        tag_sql, tag_params = _tag_exists_sql(terms)
+        sql += " OR " + tag_sql
+        params += tag_params
         return sql + ")", params
     pats = ['%' + _escape_like(t) + '%' for t in terms]
     where_parts, where_params = [], []
@@ -261,6 +275,10 @@ def build_where(terms, bool_q, use_ft, vis_sql, vis_params, extra_sql, extra_par
                      "WHERE io.resource_id=d.id AND io.owner_user_id=%s "
                      "AND io.text LIKE %s)")
             where_params += [ink_uid, p]
+        part += (" OR EXISTS (SELECT 1 FROM note_tags nt "
+                 "JOIN tags t ON t.id=nt.tag_id "
+                 "WHERE nt.note_id=d.id AND t.name LIKE %s)")
+        where_params.append(p)
         where_parts.append(part + ")")
     return vis_sql + extra_sql + " AND " + " AND ".join(where_parts), vis_params + extra_params + where_params
 

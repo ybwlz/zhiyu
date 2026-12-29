@@ -133,14 +133,20 @@ async function loadMore() {
   if (loadingMore.value) return
   loadingMore.value = true
   moreError.value = ''
+  // 切分类后旧请求回来不许把别类的通知追加进新分类（同 load 守卫）
+  const seq = loadSeq
+  const catAt = cat.value
   try {
     const d = await fetchPage(serverOffset.value)
+    if (seq !== loadSeq || catAt !== cat.value) return
     serverOffset.value += (d.list || []).length
     const seen = new Set(items.value.map(x => x.id))
     items.value = items.value.concat((d.list || []).filter(x => !seen.has(x.id)))
     unread.value = d.unread || 0
     hasMore.value = !!d.has_more
-  } catch (e) { moreError.value = '更多通知没加载出来，可以重试。' }
+  } catch (e) {
+    if (seq === loadSeq && catAt === cat.value) moreError.value = '更多通知没加载出来，可以重试。'
+  }
   loadingMore.value = false
 }
 function pickCat(key) {
@@ -152,6 +158,8 @@ function pickCat(key) {
   serverOffset.value = 0
   expanded.value = null
   refreshError.value = ''
+  moreError.value = ''
+  loadingMore.value = false
   load(true)
 }
 async function readAll() {

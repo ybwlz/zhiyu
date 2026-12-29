@@ -9,7 +9,7 @@
             v-model="searchDraft"
             class="ss-input"
             aria-label="搜索笔记"
-            placeholder="搜索笔记标题、内容或科目…"
+            placeholder="搜索笔记、合集、用户或标签…"
             @keydown.enter.prevent="submitSearch"
           />
           <button v-if="searchDraft" class="ss-clear-input" type="button" aria-label="清空输入" @click="searchDraft = ''">✕</button>
@@ -54,7 +54,7 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
         </svg>
-        <span class="sq-search-txt">搜索笔记、合集或科目…</span>
+        <span class="sq-search-txt">搜索笔记、合集、用户或标签…</span>
       </button>
     </div>
 
@@ -211,9 +211,64 @@
           {{ searchSeriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + searchSeriesTotal + ' 本，已显示 ' + searchSeries.length + ' 本）' }}
         </button>
       </div>
-      <div v-if="feedError" class="search-series-note"><span>{{ feedError }}</span><button type="button" class="search-clear" @click="load">重试</button></div>
-      <div v-if="feedItems.length" class="banner-head search-notes-head"><span class="banner-title">笔记</span></div>
     </section>
+    <!-- ── 用户区：搜人真能搜到人（登录后；游客明说去处不装没有） ── -->
+    <section v-if="search && tab !== 'series' && (searchUsers.length || searchUsersLoading || searchUsersError || !me)" class="search-series">
+      <div class="banner-head"><span class="banner-title">用户</span></div>
+      <div v-if="!me" class="search-series-note"><span>登录后还能按名字搜人、关注作者</span>
+        <button type="button" class="search-clear" @click="requireLogin('搜人')">去登录</button></div>
+      <div v-else-if="searchUsersLoading" class="search-series-note">正在找用户…</div>
+      <div v-else-if="searchUsersError && !searchUsers.length" class="search-series-note">
+        <span>{{ searchUsersError }}</span>
+        <button type="button" class="search-clear" @click="loadSearchUsers">重试</button>
+      </div>
+      <div v-for="u in searchUsers" :key="'su-' + u.id" class="search-user-row">
+        <button type="button" class="search-user-main" @click="goUser(u.public_id || u.id)">
+          <img loading="lazy" decoding="async" v-if="avatarOk(u.avatar)" class="row-avatar" :src="thumbUrl(u.avatar, 96)" alt="" @error="markAvatarBroken(u.avatar)" />
+          <span v-else class="row-avatar row-avatar-ph">{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
+          <span class="search-user-text">
+            <b>{{ u.nickname || u.username }}</b>
+            <span>@{{ u.username }}{{ u.is_me ? ' · 这是你' : '' }}</span>
+          </span>
+        </button>
+        <button v-if="me && !u.is_me" type="button" class="follow-btn"
+          :class="{ on: followingIds.has(u.id) }" :disabled="followBusy[u.id]"
+          @click="toggleFollow(u.id)">{{ followingIds.has(u.id) ? '已关注' : '+ 关注' }}</button>
+      </div>
+      <div v-if="searchUsersMoreError" class="search-series-note">
+        <span>{{ searchUsersMoreError }}</span>
+        <button type="button" class="search-clear" :disabled="searchUsersMoreLoading" @click="loadMoreSearchUsers">重试</button>
+      </div>
+      <div v-else-if="searchUsersHasMore" class="search-series-more">
+        <button type="button" class="search-clear" :disabled="searchUsersMoreLoading" @click="loadMoreSearchUsers">
+          {{ searchUsersMoreLoading ? '正在加载…' : '查看更多用户（共 ' + searchUsersTotal + ' 人，已显示 ' + searchUsers.length + ' 人）' }}
+        </button>
+      </div>
+    </section>
+    <!-- ── 标签区：点标签按标签搜笔记（后端命中含标签名） ── -->
+    <section v-if="search && tab !== 'series' && (searchTags.length || searchTagsLoading || searchTagsError)" class="search-series">
+      <div class="banner-head"><span class="banner-title">标签</span></div>
+      <div v-if="searchTagsLoading" class="search-series-note">正在找标签…</div>
+      <div v-else-if="searchTagsError && !searchTags.length" class="search-series-note">
+        <span>{{ searchTagsError }}</span>
+        <button type="button" class="search-clear" @click="loadSearchTags">重试</button>
+      </div>
+      <div v-if="searchTags.length" class="search-tag-row">
+        <button v-for="t in searchTags" :key="'st-' + t.name" type="button" class="search-tag-chip"
+          @click="applySearch(t.name)">#{{ t.name }}<span>{{ t.count }} 篇</span></button>
+      </div>
+      <div v-if="searchTagsMoreError" class="search-series-note">
+        <span>{{ searchTagsMoreError }}</span>
+        <button type="button" class="search-clear" :disabled="searchTagsMoreLoading" @click="loadMoreSearchTags">重试</button>
+      </div>
+      <div v-else-if="searchTagsHasMore" class="search-series-more">
+        <button type="button" class="search-clear" :disabled="searchTagsMoreLoading" @click="loadMoreSearchTags">
+          {{ searchTagsMoreLoading ? '正在加载…' : '查看更多标签（共 ' + searchTagsTotal + ' 个，已显示 ' + searchTags.length + ' 个）' }}
+        </button>
+      </div>
+    </section>
+    <div v-if="search && tab !== 'series' && feedError && feedItems.length" class="search-series-note"><span>{{ feedError }}</span><button type="button" class="search-clear" @click="load">重试</button></div>
+    <div v-if="search && tab !== 'series' && feedItems.length && (searchSeries.length || searchUsers.length || searchTags.length)" class="banner-head search-notes-head"><span class="banner-title">笔记</span></div>
 
     <!-- ── 信息流：加载中是骨架屏（像牛客/力扣那样先占位再出字），不是一句“加载中…” -->
     <div v-if="feedError && feedItems.length && tab !== 'series'" class="search-series-note">
@@ -232,13 +287,13 @@
         </div>
       </article>
     </div>
-    <div v-else-if="tab !== 'series' && feedError && feedItems.length === 0 && !searchSeries.length" class="empty">
+    <div v-else-if="tab !== 'series' && feedError && feedItems.length === 0 && !searchSeries.length && !searchUsers.length && !searchTags.length" class="empty">
       {{ feedError }}
       <div class="empty-act"><button type="button" class="empty-btn" @click="load">重试</button></div>
     </div>
-    <div v-else-if="tab !== 'series' && feedItems.length === 0 && !searchSeries.length && !searchSeriesLoading" class="empty">
-      <template v-if="search && searchSeriesError">没有找到「{{ search }}」相关的公开笔记；合集那部分没搜成，点上面重试</template>
-      <template v-else-if="search">没有找到「{{ search }}」相关的合集或公开笔记</template>
+    <div v-else-if="tab !== 'series' && feedItems.length === 0 && !searchSeries.length && !searchSeriesLoading && !searchUsers.length && !searchUsersLoading && !searchTags.length && !searchTagsLoading" class="empty">
+      <template v-if="search && (searchSeriesError || searchUsersError || searchTagsError)">没有找到「{{ search }}」相关的公开笔记；有部分没搜成，点上面重试</template>
+      <template v-else-if="search">没有找到「{{ search }}」相关的合集、用户、标签或公开笔记</template>
       <template v-else-if="tab === 'following' && !me">登录后，才能看到你关注的人的动态</template>
       <template v-else-if="tab === 'following' && followingError">{{ followingError }}</template>
       <template v-else-if="tab === 'following' && followingLoaded && followingIds.size === 0">你还没有关注任何人，去推荐里看看，或者搜个名字找人</template>
@@ -403,6 +458,14 @@ export default {
       SEARCH_PAGE: 20,
       searchTotal: 0, searchHasMore: false, searchNextOffset: 0,
       searchMoreLoading: false, searchMoreError: '',
+      // 用户/标签搜索区（2026-12-29 复走：此前只有合集+笔记，
+      // 「搜人」点进来根本搜不到人）：各自独立分页、失败明说留旧
+      searchUsers: [], searchUsersLoading: false, searchUsersError: '',
+      searchUsersTotal: 0, searchUsersHasMore: false,
+      searchUsersMoreLoading: false, searchUsersMoreError: '',
+      searchTags: [], searchTagsLoading: false, searchTagsError: '',
+      searchTagsTotal: 0, searchTagsHasMore: false,
+      searchTagsMoreLoading: false, searchTagsMoreError: '',
     }
   },
   computed: {
@@ -741,12 +804,105 @@ export default {
       }
       if (seq === this._seriesSearchSeq) this.searchSeriesMoreLoading = false
     },
+    // 用户搜索：后端 /users/search 分页（登录才有；游客区里明说去登录）。
+    // 失败明说「用户这部分没搜成」不装没有；换词旧请求不串。
+    async loadSearchUsers() {
+      const q = String(this.search || '').trim()
+      this.searchUsers = []; this.searchUsersTotal = 0
+      this.searchUsersHasMore = false; this.searchUsersMoreError = ''
+      if (!q || !this.me) { this.searchUsersError = ''; this.searchUsersLoading = false; return }
+      const seq = (this._searchUsersSeq = (this._searchUsersSeq || 0) + 1)
+      this.searchUsersLoading = true
+      this.searchUsersError = ''
+      try {
+        const r = await api.get('/users/search', { params: { q, offset: 0, limit: 10 } })
+        if (seq !== this._searchUsersSeq) return
+        this.searchUsers = r.data?.items || []
+        // 后端给了 is_following，同步进关注集，按钮不谎报「+ 关注」
+        const fs = new Set(this.followingIds)
+        for (const u of this.searchUsers) { if (u.is_following) fs.add(u.id) }
+        this.followingIds = fs
+        this.searchUsersTotal = r.data?.total ?? this.searchUsers.length
+        this.searchUsersHasMore = !!r.data?.has_more
+      } catch (e) {
+        if (seq !== this._searchUsersSeq) return
+        this.searchUsersError = '用户这部分没搜成，可能是网络不通，可以重试'
+      }
+      if (seq === this._searchUsersSeq) this.searchUsersLoading = false
+    },
+    async loadMoreSearchUsers() {
+      if (this.searchUsersMoreLoading || !this.searchUsersHasMore) return
+      const q = String(this.search || '').trim()
+      if (!q) return
+      const seq = this._searchUsersSeq
+      this.searchUsersMoreLoading = true
+      this.searchUsersMoreError = ''
+      try {
+        const r = await api.get('/users/search', { params: { q, offset: this.searchUsers.length, limit: 10 } })
+        if (seq !== this._searchUsersSeq) return
+        const seen = new Set(this.searchUsers.map(x => x.id))
+        const moreUsers = (r.data?.items || []).filter(x => !seen.has(x.id))
+        const fs2 = new Set(this.followingIds)
+        for (const u of moreUsers) { if (u.is_following) fs2.add(u.id) }
+        this.followingIds = fs2
+        this.searchUsers = this.searchUsers.concat(moreUsers)
+        this.searchUsersTotal = r.data?.total ?? this.searchUsersTotal
+        this.searchUsersHasMore = !!r.data?.has_more
+      } catch (e) {
+        if (seq !== this._searchUsersSeq) return
+        this.searchUsersMoreError = '更多用户没加载出来，已显示的还在，可以重试'
+      }
+      if (seq === this._searchUsersSeq) this.searchUsersMoreLoading = false
+    },
+    // 标签搜索：后端 /search/tags 只数公开篇；点标签按标签名搜笔记
+    async loadSearchTags() {
+      const q = String(this.search || '').trim()
+      this.searchTags = []; this.searchTagsTotal = 0
+      this.searchTagsHasMore = false; this.searchTagsMoreError = ''
+      if (!q) { this.searchTagsError = ''; this.searchTagsLoading = false; return }
+      const seq = (this._searchTagsSeq = (this._searchTagsSeq || 0) + 1)
+      this.searchTagsLoading = true
+      this.searchTagsError = ''
+      try {
+        const r = await api.get('/search/tags', { params: { q, offset: 0, limit: 10 } })
+        if (seq !== this._searchTagsSeq) return
+        this.searchTags = r.data?.items || []
+        this.searchTagsTotal = r.data?.total ?? this.searchTags.length
+        this.searchTagsHasMore = !!r.data?.has_more
+      } catch (e) {
+        if (seq !== this._searchTagsSeq) return
+        this.searchTagsError = '标签这部分没搜成，可能是网络不通，可以重试'
+      }
+      if (seq === this._searchTagsSeq) this.searchTagsLoading = false
+    },
+    async loadMoreSearchTags() {
+      if (this.searchTagsMoreLoading || !this.searchTagsHasMore) return
+      const q = String(this.search || '').trim()
+      if (!q) return
+      const seq = this._searchTagsSeq
+      this.searchTagsMoreLoading = true
+      this.searchTagsMoreError = ''
+      try {
+        const r = await api.get('/search/tags', { params: { q, offset: this.searchTags.length, limit: 10 } })
+        if (seq !== this._searchTagsSeq) return
+        const seen = new Set(this.searchTags.map(x => x.name))
+        this.searchTags = this.searchTags.concat((r.data?.items || []).filter(x => !seen.has(x.name)))
+        this.searchTagsTotal = r.data?.total ?? this.searchTagsTotal
+        this.searchTagsHasMore = !!r.data?.has_more
+      } catch (e) {
+        if (seq !== this._searchTagsSeq) return
+        this.searchTagsMoreError = '更多标签没加载出来，已显示的还在，可以重试'
+      }
+      if (seq === this._searchTagsSeq) this.searchTagsMoreLoading = false
+    },
     submitSearch() {
       this.search = this.searchDraft.trim()
       this.pushHistory(this.search)
       this.searchOpen = false
       if (this.tab === 'series') this.tab = 'recommend'
       this.loadSearchSeries()
+      this.loadSearchUsers()
+      this.loadSearchTags()
       this.load()
     },
     cancelSearch() {
@@ -767,6 +923,12 @@ export default {
       this.searchNextOffset = 0
       this.searchMoreLoading = false
       this.searchMoreError = ''
+      this._searchUsersSeq = (this._searchUsersSeq || 0) + 1
+      this._searchTagsSeq = (this._searchTagsSeq || 0) + 1
+      this.searchUsers = []; this.searchUsersError = ''; this.searchUsersLoading = false
+      this.searchUsersTotal = 0; this.searchUsersHasMore = false; this.searchUsersMoreError = ''
+      this.searchTags = []; this.searchTagsError = ''; this.searchTagsLoading = false
+      this.searchTagsTotal = 0; this.searchTagsHasMore = false; this.searchTagsMoreError = ''
       this.load()
     },
     openSearch() {
@@ -1522,6 +1684,16 @@ export default {
   padding: 8px 0; font-size: var(--fs-sm); color: var(--text2);
 }
 .search-notes-head { margin-top: 18px; }
+.search-user-row { display: flex; align-items: center; gap: var(--sp-3); padding: 8px 0; border-bottom: 1px solid var(--hairline, var(--border)); }
+.search-user-row:last-of-type { border-bottom: none; }
+.search-user-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); background: none; border: none; cursor: pointer; text-align: left; padding: 0; font-family: inherit; }
+.search-user-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.search-user-text b { color: var(--text1); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-user-text span { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-tag-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 2px 0 6px; }
+.search-tag-chip { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 14px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.search-tag-chip span { color: var(--text2); margin-left: 6px; font-size: var(--fs-xs); }
+.search-tag-chip:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .search-more-note { justify-content: center; }
 .empty-btn.ghost { background: var(--btn-bg); color: var(--text1); border: 1px solid var(--border); margin-left: 10px; }
 

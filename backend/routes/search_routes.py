@@ -65,6 +65,55 @@ def search_hot():
                                for t, n in ranked[:limit]]})
 
 
+@bp.route('/api/search/tags', methods=['GET'])
+def search_tags():
+    """标签搜索（2026-12-29 网页搜索复走）：按标签名找标签，
+    只数公开、未进回收站的笔记篇数——只有私密篇的标签不露出来，
+    免得靠标签名猜别人私密笔记。分页 limit/offset，total/has_more
+    明说共几个；通配符按字面。游客可搜（只露公开口径）。"""
+    q = (request.args.get('q') or '').strip()
+    if not q:
+        return jsonify({'error': '请输入关键词'}), 400
+    if len(q) > MAX_Q_LEN:
+        return jsonify({'error': '关键词太长，最多 100 字'}), 400
+    try:
+        limit = int(request.args.get('limit', 10))
+        offset = int(request.args.get('offset', 0))
+    except (TypeError, ValueError):
+        return jsonify({'error': '分页参数不对，应该是整数'}), 400
+    if limit < 1:
+        return jsonify({'error': '一页条数不对，应该是 1 到 50 的整数'}), 400
+    if offset < 0:
+        return jsonify({'error': '分页位置不对，应该是 0 或更大的整数'}), 400
+    limit = min(50, limit)
+    esc = q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+    like = '%' + esc + '%'
+    where = ("t.name LIKE %s AND d.visibility='public' "
+             "AND d.trashed_at IS NULL")
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS n FROM (SELECT t.name FROM tags t "
+                "JOIN note_tags nt ON nt.tag_id=t.id "
+                "JOIN docs d ON d.id=nt.note_id WHERE " + where +
+                " GROUP BY t.name) x", (like,))
+            total = cur.fetchone()['n']
+            cur.execute(
+                "SELECT t.name AS name, COUNT(DISTINCT d.id) AS count "
+                "FROM tags t JOIN note_tags nt ON nt.tag_id=t.id "
+                "JOIN docs d ON d.id=nt.note_id WHERE " + where +
+                " GROUP BY t.name ORDER BY (t.name=%s) DESC, count DESC, "
+                "t.name ASC LIMIT %s OFFSET %s",
+                (like, q, limit, offset))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return jsonify({'items': rows, 'total': total, 'offset': offset,
+                    'limit': limit,
+                    'has_more': offset + len(rows) < total})
+
+
 @bp.route('/api/search', methods=['GET'])
 def search_notes():
     try:
