@@ -10,16 +10,12 @@ const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8')
 const longBody = '# 光合作用\n\n' + '光反应在类囊体薄膜上进行，产生 ATP 和 NADPH。'.repeat(40)
   + '\n\n## 暗反应\n\n' + '卡尔文循环固定二氧化碳生成有机物。'.repeat(40)
 
-test('纯函数：长文判定（800字或多级标题）、元问题/操作类不卡片化', async () => {
+test('草稿卡只由模型工具产生：前端无长度/意图分类函数', async () => {
   const u = await import('../src/utils/webAiLongDoc.js')
-  assert.equal(u.shouldFileCard('帮我写一篇光合作用的文章', longBody), true)
-  assert.equal(u.shouldFileCard('什么是光合作用', '光合作用是植物利用光能合成有机物的过程。'.repeat(3)), false, '短回答照常气泡')
-  assert.equal(u.shouldFileCard('你会做什么', longBody), false, '问能力长回答不误弹文件卡')
-  assert.equal(u.shouldFileCard('你能对我的笔记做什么', longBody), false)
-  assert.equal(u.shouldFileCard('把这篇笔记删掉', longBody), false, '操作类不卡片化')
-  assert.equal(u.shouldFileCard('看看这篇有什么问题', longBody), false, '诊断检查不卡片化')
-  const headed = '# 甲\n\n' + '内容一。'.repeat(40) + '\n\n## 乙\n\n' + '内容二。'.repeat(40)
-  assert.equal(u.shouldFileCard('讲讲这个主题', headed), true, '多级标题且够长也成卡')
+  assert.equal(u.shouldFileCard, undefined, 'shouldFileCard 已删除，不许按长度/关键词猜')
+  assert.equal(u.isAiMetaQuestion, undefined, '元问题正则已删除，判断交模型')
+  const a = read('src/components/AIAssistant.vue')
+  assert.ok(a.includes('obj.note_draft'), '只认后端 note_draft 事件出卡')
 })
 
 test('纯函数：文件卡元信息（标题/字数/摘录）与状态人话', async () => {
@@ -38,9 +34,6 @@ test('纯函数：文件卡元信息（标题/字数/摘录）与状态人话', 
 
 test('存为笔记：知识性长回答可存，问能力/闲聊不误弹', async () => {
   const u = await import('../src/utils/webAiMcp.js')
-  assert.equal(u.shouldOfferSaveNote('什么是傅里叶变换，为什么有用', 'x'.repeat(300)), true)
-  assert.equal(u.shouldOfferSaveNote('你会做什么', 'x'.repeat(300)), false)
-  assert.equal(u.shouldOfferSaveNote('你好', 'x'.repeat(300)), false)
 })
 
 test('依据只挂真引用 citations，不挂检索捞到的 context_notes', async () => {
@@ -59,7 +52,7 @@ test('文件卡渲染：卡片替代气泡、整页预览、存为笔记/复制�
   assert.ok(a.includes('ai-doc-page'), '点开整页预览不是大弹窗')
   assert.ok(a.includes('打开全文'), '卡上可打开')
   assert.ok(a.includes('longDocStatus'), '生成中/已完成/失败状态明说')
-  assert.ok(/fileCard[\s\S]{0,80}shouldFileCard|shouldFileCard\([\s\S]{0,80}fileCard/.test(a), '流式中过门槛锁定卡片形态')
+  assert.ok(a.includes('obj.note_draft'), '模型调 propose_note_draft 才出卡')
 })
 
 test('停止真断：abort 且不倒未显示缓冲，已出正文保留', () => {

@@ -275,8 +275,7 @@ class TestToolConfirmFollowUp(_Base):
         return ai_routes._suspend_tool_call(
             self.user, None, 'move_notes_to_folder',
             {'folder_name': '智能小车',
-             'note_ids': [self.seed['notes']['n1'], self.seed['notes']['n2']]},
-            False, False)
+             'note_ids': [self.seed['notes']['n1'], self.seed['notes']['n2']]})
 
     def test_confirm_true_returns_follow_up_from_model(self):
         payload = self._suspend_move()
@@ -328,7 +327,7 @@ class TestToolConfirmFollowUp(_Base):
     def test_confirm_true_delete_follow_up_keeps_title(self):
         # 删除类：摘要要在执行前算好，否则删完拿不到标题
         payload = ai_routes._suspend_tool_call(
-            self.user, None, 'delete_note', {'note_id': self.seed['notes']['n4']}, False, True)
+            self.user, None, 'delete_note', {'note_id': self.seed['notes']['n4']})
         with mock.patch.object(ai_routes, '_call_deepseek_text',
                                side_effect=lambda *a, **k: ('', 'no-key')):
             r = self.client.post('/api/ai/tool-confirm', json={

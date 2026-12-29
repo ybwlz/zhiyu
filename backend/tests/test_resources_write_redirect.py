@@ -469,7 +469,7 @@ class _DeleteCases:
         did = self._seed_doc(self.u1, 'AI删' + self.tag, '正文')
         from routes.ai_routes import run_ai_tool
         msg, ok = run_ai_tool('delete_note', {'note_id': did},
-                              {'id': self.u1, 'role': 'user'}, allow_delete_note=True)
+                              {'id': self.u1, 'role': 'user'})
         self.assertTrue(ok, msg)
         # AI 删笔记同口径：软删进回收站（2026-12-11），两表打 trashed_at
         self.assertIsNotNone(self._row('resources', did)['deleted_at'])
