@@ -276,6 +276,7 @@
               </div>
             </div>
             <!-- 批次 12 任务 13：AI 会话导出为 Markdown（仅 AI 助手会话显示） -->
+            <button class="ch-manage" data-tip="搜索聊天记录" aria-label="搜索聊天记录" @click="openDmSearch"><AppIcon name="search" /></button>
             <button v-if="peer.username === 'ai' && msgs.length" class="ch-export" data-tip="导出对话为 Markdown" aria-label="导出对话为 Markdown" @click="exportAiChat"><AppIcon name="download" />导出</button>
             <button class="ch-clear" data-tip="清空聊天记录" aria-label="清空聊天记录" @click="clearOpen = true"><AppIcon name="trash" /></button>
           </div>
@@ -291,8 +292,8 @@
             <div v-else-if="!msgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>还没有消息，打个招呼吧</div>
             <template v-for="(m, i) in msgs" :key="m.id">
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
-              <div v-if="m.kind === 'recalled'" class="recall-row">{{ m.content }}</div>
-              <div v-else class="chat-row" :class="{ mine: m.mine }">
+              <div v-if="m.kind === 'recalled'" class="recall-row" :data-dmsg-id="m.id" :class="{ 'gmsg-highlight': highlightDmMsg === m.id }">{{ m.content }}</div>
+              <div v-else class="chat-row" :data-dmsg-id="m.id" :class="{ mine: m.mine, 'gmsg-highlight': highlightDmMsg === m.id }">
                 <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file', 'voice-only': m.kind === 'voice' }">
                   <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
                     :style="{ width: voiceBubbleWidth(m.attachment.duration) + 'px' }"
@@ -389,6 +390,34 @@
           </button>
         </template>
         <p v-else class="g-note">只搜这个群的聊天记录，最新在前；语音按「语音」和秒数搜，文件按文件名搜。</p>
+      </div>
+    </div>
+
+    <!-- 单聊搜聊天记录：整页（后端只回自己参与的这段会话、撤回不回；点结果定位高亮） -->
+    <div v-if="dmSearchOpen" class="g-page" role="dialog" aria-modal="true" aria-label="搜索聊天记录">
+      <div class="g-page-inner">
+        <div class="g-page-head">
+          <button class="chat-back" type="button" aria-label="返回会话" @click="closeDmSearch">←</button>
+          <h3>搜索与「{{ peer ? (peer.nickname || peer.username) : '' }}」的聊天记录</h3>
+        </div>
+        <div class="gsearch-row">
+          <input ref="dmSearchInput" v-model="dmSearchQ" class="g-input gsearch-input" type="search" maxlength="100"
+            aria-label="要找的词" placeholder="输入要找的词，也能搜文件名" @keyup.enter="runDmSearch" />
+          <button class="g-create" type="button" :disabled="dmSearchLoading" @click="runDmSearch">{{ dmSearchLoading ? '正在找…' : '搜索' }}</button>
+        </div>
+        <p v-if="dmSearchError" class="gsearch-err" role="alert">{{ dmSearchError }}
+          <button class="empty-go" type="button" :disabled="dmSearchLoading" @click="runDmSearch">重试</button></p>
+        <div v-else-if="dmSearchLoading" class="center empty">正在这段对话里找…</div>
+        <div v-else-if="dmSearchDone && !dmSearchResults.length" class="center empty">没找到「{{ dmSearchDoneQ }}」<br />
+          <span class="sub">这段对话里没有带这个词的消息，撤回的也搜不到，换个词试试</span></div>
+        <template v-else-if="dmSearchResults.length">
+          <p class="g-note">共找到 {{ dmSearchTotal }} 条{{ dmSearchTotal > dmSearchResults.length ? '，只显示最新 ' + dmSearchResults.length + ' 条，换更具体的词能缩小范围' : '' }}。点一条跳到它在这段对话里的位置。</p>
+          <button v-for="m in dmSearchResults" :key="m.id" type="button" class="gsearch-item" @click="pickDmSearchResult(m)">
+            <span class="gsearch-meta">{{ m.mine ? '我' : (m.nickname || m.username) }} · {{ fmtSearchTime(m.created_at) }}</span>
+            <span class="gsearch-text"><template v-for="(seg, si) in highlightSegments(groupMsgSummary(m), dmSearchDoneQ)" :key="si"><mark v-if="seg.hit" class="gsearch-hit">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></span>
+          </button>
+        </template>
+        <p v-else class="g-note">只搜你和对方的这段对话，最新在前；语音按「语音」和秒数搜，文件按文件名搜。</p>
       </div>
     </div>
 
@@ -627,6 +656,11 @@ export default {
       // 群内搜聊天记录整页
       gSearchOpen: false, gSearchQ: '', gSearchDoneQ: '', gSearchResults: [],
       gSearchTotal: 0, gSearchLoading: false, gSearchError: '', gSearchDone: false, _gSearchSeq: 0,
+      // 单聊搜聊天记录整页 + 定位窗口缺口（与群聊同口径）
+      dmSearchOpen: false, dmSearchQ: '', dmSearchDoneQ: '', dmSearchResults: [],
+      dmSearchTotal: 0, dmSearchLoading: false, dmSearchError: '', dmSearchDone: false, _dmSearchSeq: 0,
+      highlightDmMsg: null,
+      dmHasMoreAfter: false, dmNextAfter: null, dmLaterLoading: false,
       gBusy: false,
       convMenu: null, // {scope, targetId, name, pinned, muted, x, y, busy, row}
       recallBusy: null,
@@ -890,6 +924,7 @@ export default {
       } catch (e) { this.markListPart('notices', false); return false }
     },
     async openNotices() {
+      this.resetDmSearch()
       this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = true
@@ -937,6 +972,7 @@ export default {
       this.emojiOpen = false
       this.activeNotices = false
       this.activeGroup = gid
+      this.resetDmSearch()
       this.gSearchOpen = false; this.gSearchResults = []; this.gSearchDone = false; this.gSearchError = ''; this._gSearchSeq++
       this.active = null
       this.peer = null
@@ -1034,6 +1070,105 @@ export default {
       this.gSearchOpen = false
       this.locateGroupMsg(m.id, 'search')
     },
+    // ── 单聊搜聊天记录（与群搜索同口径：整页、摘要、高亮、定位）──
+    resetDmSearch() {
+      this._dmSearchSeq++
+      this.dmSearchOpen = false; this.dmSearchQ = ''; this.dmSearchDoneQ = ''
+      this.dmSearchResults = []; this.dmSearchTotal = 0
+      this.dmSearchLoading = false; this.dmSearchError = ''; this.dmSearchDone = false
+      this.highlightDmMsg = null
+    },
+    openDmSearch() {
+      if (!this.active || !this.peer) return
+      this.dmSearchOpen = true
+      this.$nextTick(() => this.$refs.dmSearchInput?.focus())
+    },
+    closeDmSearch() { this.dmSearchOpen = false; this._dmSearchSeq++; this.dmSearchLoading = false },
+    async runDmSearch() {
+      const pid = this.active
+      if (!pid || this.dmSearchLoading) return
+      const kwErr = searchKeywordError(this.dmSearchQ)
+      if (kwErr) { this.dmSearchError = kwErr; this.dmSearchDone = false; return }
+      const q = this.dmSearchQ.trim()
+      const seq = ++this._dmSearchSeq
+      this.dmSearchLoading = true; this.dmSearchError = ''
+      try {
+        const res = await api.get('/messages/search?with=' + pid + '&q=' + encodeURIComponent(q) + '&limit=50')
+        if (seq !== this._dmSearchSeq || pid !== this.active) return
+        this.dmSearchResults = res.data.messages || []
+        this.dmSearchTotal = Number(res.data.total ?? this.dmSearchResults.length)
+        this.dmSearchDoneQ = q; this.dmSearchDone = true
+      } catch (e) {
+        if (seq !== this._dmSearchSeq || pid !== this.active) return
+        this.dmSearchResults = []; this.dmSearchDone = false
+        this.dmSearchError = e.response?.data?.error || '没搜成，可能是网络不通，可以重试'
+      } finally {
+        if (seq === this._dmSearchSeq) this.dmSearchLoading = false
+      }
+    },
+    pickDmSearchResult(m) {
+      this.dmSearchOpen = false
+      this.locateDmMsg(m.id)
+    },
+    // 点搜索结果定位：不在已加载里就走后端 around 窗口一次取到，
+    // 缺口记游标往下滚补齐；找不到/失败明说，不静默停在最新页。
+    async locateDmMsg(msgId) {
+      const pid = this.active
+      if (!this.msgs.some(m => m.id === msgId)) {
+        try {
+          const res = await api.get('/messages/around?with=' + pid + '&message_id=' + msgId + '&before=25&after=25')
+          if (pid !== this.active) return
+          const win = res.data.messages || []
+          const knownIds = new Set(this.msgs.filter(m => !m._tmp && !m._failed && !m._local).map(m => m.id))
+          const failed = this.msgs.filter(m => m._failed)
+          const local = this.msgs.filter(m => m._local)
+          this.msgs = this.mergeLatest(this.msgs.filter(m => !m._failed && !m._local), win).concat(failed, local)
+          if (res.data.has_more_before) { this.hasMore = true; this.nextBefore = res.data.next_before }
+          const bridged = win.some(m => m.id > msgId && knownIds.has(m.id))
+          this.dmHasMoreAfter = !!res.data.has_more_after && !bridged
+          this.dmNextAfter = this.dmHasMoreAfter ? res.data.next_after : null
+        } catch (e) {
+          if (pid !== this.active) return
+          if (e.response?.status === 404) toast.warning('没找到刚才搜到的那条消息，可能已被清掉了，下面是这段对话的最新消息')
+          else toast.warning('定位刚才搜到的那条消息时没加载出来，可以往上翻或稍后再试一次')
+          return
+        }
+      }
+      if (pid !== this.active) return
+      if (!this.msgs.some(m => m.id === msgId)) {
+        toast.warning('没找到刚才搜到的那条消息，可能已被清掉了，下面是这段对话的最新消息')
+        return
+      }
+      this.highlightDmMsg = msgId
+      clearTimeout(this._dmsgHlTimer)
+      this._dmsgHlTimer = setTimeout(() => { this.highlightDmMsg = null }, 5000)
+      this.$nextTick(() => {
+        const el = this.$refs.chatBody?.querySelector(`[data-dmsg-id="${msgId}"]`)
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    },
+    async loadLaterDm() {
+      if (!this.active || !this.dmHasMoreAfter || !this.dmNextAfter || this.dmLaterLoading) return
+      const pid = this.active
+      const cursor = this.dmNextAfter
+      this.dmLaterLoading = true
+      try {
+        const res = await api.get('/messages/around?with=' + pid + '&message_id=' + cursor + '&before=0&after=50')
+        if (pid !== this.active) return
+        const chunk = res.data.messages || []
+        const knownIds = new Set(this.msgs.filter(m => !m._tmp && !m._failed && !m._local).map(m => m.id))
+        const bridged = chunk.some(m => m.id > cursor && knownIds.has(m.id))
+        const failed = this.msgs.filter(m => m._failed)
+        const local = this.msgs.filter(m => m._local)
+        this.msgs = this.mergeLatest(this.msgs.filter(m => !m._failed && !m._local), chunk).concat(failed, local)
+        this.dmHasMoreAfter = !!res.data.has_more_after && !bridged
+        this.dmNextAfter = this.dmHasMoreAfter ? res.data.next_after : null
+      } catch (e) {
+        // 补缺口失败不打扰：缺口还在，下次滚到底再试
+      } finally {
+        if (pid === this.active) this.dmLaterLoading = false
+      }
+    },
     // 定位窗口与最新页之间的缺口：往下滚到底附近逐段补（around
     // before=0&after=50 从游标往后取），补到与已加载重叠即接通。
     async loadLaterGroup() {
@@ -1077,6 +1212,10 @@ export default {
     // 上滑到顶自动加载更早（按钮是兜底入口）；群聊定位缺口往下滚补齐
     onChatScroll(scope, e) {
       const el = e.target
+      if (scope === 'direct' && this.dmHasMoreAfter && this.dmNextAfter) {
+        const tail = el.querySelector(`[data-dmsg-id="${this.dmNextAfter}"]`)
+        if (tail && tail.offsetTop - el.scrollTop < el.clientHeight + 240) this.loadLaterDm()
+      }
       if (scope === 'group' && this.gHasMoreAfter && this.gNextAfter) {
         // 滚到定位窗口末尾附近就补缺口，别等撞上断层跳到最新页
         const tail = el.querySelector(`[data-gmsg-id="${this.gNextAfter}"]`)
@@ -1288,6 +1427,8 @@ export default {
       this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
+      this.resetDmSearch()
+      this.dmHasMoreAfter = false; this.dmNextAfter = null; this.dmLaterLoading = false
       this.active = pid
       this.activeGroup = null
       this.chatError = false
@@ -1306,6 +1447,7 @@ export default {
       this.stashDraft()
       this.emojiOpen = false
       this.activeNotices = false
+      this.resetDmSearch()
       this.active = null
       this.activeGroup = null
       this.peer = null

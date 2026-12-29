@@ -1558,6 +1558,173 @@ def message_history(user=None):
                     'recalled': recalled, 'server_time': server_time})
 
 
+def _resolve_dm_peer(cur, with_key):
+    """单聊对方解析（public_id 或数字 id）：返回 (peer_id, err响应)。
+    超长数字串不当数字 id 解析（int() 对 4300 位以上直接抛错会 500），
+    按 public_id 查不到即 404，与历史接口同口径不泄露。"""
+    if not with_key:
+        return 0, (jsonify({'error': '缺少对方'}), 400)
+    peer_id = 0
+    if with_key.isdigit() and len(with_key) <= 18:
+        peer_id = int(with_key)
+        cur.execute("SELECT id FROM users WHERE id=%s", (peer_id,))
+        if not cur.fetchone():
+            peer_id = 0
+    else:
+        cur.execute("SELECT id FROM users WHERE public_id=%s LIMIT 1",
+                    (with_key,))
+        r = cur.fetchone()
+        if r:
+            peer_id = r['id']
+    if not peer_id:
+        return 0, (jsonify({'error': '用户不存在'}), 404)
+    return peer_id, None
+
+
+_DM_SELECT = """
+    SELECT m.id, m.sender_id, m.receiver_id, m.content, m.kind,
+        m.attachment, m.read_at,
+        CAST(m.created_at AS CHAR) AS created_at,
+        CAST(m.recalled_at AS CHAR) AS recalled_at,
+        u.username,
+        CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户'
+             ELSE u.nickname END AS nickname,
+        u.avatar_index AS sender_avatar_index
+    FROM messages m JOIN users u ON u.id = m.sender_id
+    WHERE ((m.sender_id=%s AND m.receiver_id=%s)
+        OR (m.sender_id=%s AND m.receiver_id=%s))"""
+
+
+def _shape_dm_rows(rows, uid, peer_id=None, cur=None):
+    # 已读回执遮蔽与历史接口同口径：任一方关了回执，对方看不到
+    my_receipts = peer_receipts = 1
+    if cur is not None and peer_id:
+        cur.execute("SELECT id, read_receipts FROM users WHERE id IN (%s, %s)",
+                    (uid, peer_id))
+        priv = {r['id']: r for r in cur.fetchall()}
+        my_receipts = (priv.get(uid) or {}).get('read_receipts', 1)
+        peer_receipts = (priv.get(peer_id) or {}).get('read_receipts', 1)
+    out = [_shape_msg(r, uid) for r in rows]
+    for r in out:
+        r['mine'] = (r['sender_id'] == uid)
+        r['read_at'] = str(r['read_at']) if r.get('read_at') else None
+        if peer_id and r['sender_id'] == peer_id and not my_receipts:
+            r['read_at'] = None
+        if r['sender_id'] == uid and not peer_receipts:
+            r['read_at'] = None
+    return out
+
+
+@bp.route('/api/messages/search', methods=['GET'])
+@require_login
+def message_search(user=None):
+    """单聊搜聊天记录：GET ?with=<peer>&q=关键词&limit=50，与群搜索
+    同口径——只搜自己参与的这段会话（非好友有往来照样搜自己的，
+    无往来回空不泄露别人会话），撤回排除不泄露原文，正文+附件名
+    匹配，最新在前，total 全量计数、limit 钳 1-100；只读不标已读。"""
+    q = (request.args.get('q') or '').strip()
+    if not q or len(q) > 100:
+        return jsonify({'error': '关键词需在 1-100 字内'}), 400
+    try:
+        limit = int(request.args.get('limit', 50))
+    except (TypeError, ValueError):
+        limit = 50
+    limit = max(1, min(100, limit))
+    with_key = str(request.args.get('with') or '').strip()
+    conn = get_conn()
+    try:
+        with conn.cursor(pymysql.cursors.DictCursor) as cur:
+            peer_id, err = _resolve_dm_peer(cur, with_key)
+            if err:
+                return err
+            like = _like_pattern(q)
+            pair = (user['id'], peer_id, peer_id, user['id'])
+            cur.execute(
+                _DM_SELECT + """ AND m.recalled_at IS NULL
+                AND (m.content LIKE %s ESCAPE '!'
+                     OR m.attachment LIKE %s ESCAPE '!')
+                ORDER BY m.id DESC LIMIT %s""",
+                pair + (like, like, limit))
+            rows = _shape_dm_rows(cur.fetchall(), user['id'], peer_id, cur)
+            cur.execute(
+                """SELECT COUNT(*) AS c FROM messages
+                WHERE ((sender_id=%s AND receiver_id=%s)
+                    OR (sender_id=%s AND receiver_id=%s))
+                AND recalled_at IS NULL
+                AND (content LIKE %s ESCAPE '!'
+                     OR attachment LIKE %s ESCAPE '!')""",
+                pair + (like, like))
+            total = cur.fetchone()['c']
+    finally:
+        conn.close()
+    return jsonify({'messages': rows, 'total': total, 'limit': limit})
+
+
+@bp.route('/api/messages/around', methods=['GET'])
+@require_login
+def message_around(user=None):
+    """单聊定位窗口：?with=<peer>&message_id=<id>&before=25&after=25，
+    点搜索结果跳到原位置用，与群 around 同口径。messages 升序含目标，
+    回 has_more_before/next_before 与 has_more_after/next_after；
+    消息不在这段会话 404 不泄露；撤回只回占位；只读不标已读。"""
+    try:
+        message_id = int(request.args.get('message_id'))
+        if message_id <= 0:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({'error': '要定位的那条消息不对'}), 400
+    counts = {}
+    for key in ('before', 'after'):
+        try:
+            counts[key] = int(request.args.get(key, 25))
+        except (TypeError, ValueError):
+            return jsonify(
+                {'error': '定位窗口条数不对，应该是 0 到 100 的整数'}), 400
+        if counts[key] < 0:
+            return jsonify(
+                {'error': '定位窗口条数不对，应该是 0 到 100 的整数'}), 400
+        counts[key] = min(100, counts[key])
+    with_key = str(request.args.get('with') or '').strip()
+    conn = get_conn()
+    try:
+        with conn.cursor(pymysql.cursors.DictCursor) as cur:
+            peer_id, err = _resolve_dm_peer(cur, with_key)
+            if err:
+                return err
+            pair = (user['id'], peer_id, peer_id, user['id'])
+
+            def _sel(cond, params, order, lim):
+                cur.execute(_DM_SELECT + " AND " + cond +
+                            " ORDER BY m.id " + order + " LIMIT %s",
+                            pair + tuple(params) + (lim,))
+                return list(cur.fetchall())
+
+            target = _sel('m.id=%s', (message_id,), 'ASC', 1)
+            if not target:
+                return jsonify({'error': '那条消息已经不在了'}), 404
+            older = _sel('m.id<%s', (message_id,), 'DESC',
+                         counts['before'] + 1)
+            newer = _sel('m.id>%s', (message_id,), 'ASC',
+                         counts['after'] + 1)
+            # 窗口拼好后在连接内整形（已读回执遮蔽要查库）
+            rows_all = (list(reversed(older[:counts['before']])) + target +
+                        newer[:counts['after']])
+            shaped = _shape_dm_rows(rows_all, user['id'], peer_id, cur)
+    finally:
+        conn.close()
+    has_more_before = len(older) > counts['before']
+    has_more_after = len(newer) > counts['after']
+    rows = rows_all
+    return jsonify({
+        'messages': shaped,
+        'target_id': message_id,
+        'has_more_before': has_more_before,
+        'next_before': rows[0]['id'] if has_more_before else None,
+        'has_more_after': has_more_after,
+        'next_after': rows[-1]['id'] if has_more_after else None,
+    })
+
+
 @bp.route('/api/messages/conversation-pref', methods=['PUT'])
 @require_login
 def conversation_pref(user=None):
