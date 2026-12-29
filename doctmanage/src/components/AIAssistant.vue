@@ -181,15 +181,16 @@
         <div class="ai-sr-live" aria-live="polite" role="status">{{ liveMsg }}</div>
         <footer class="ai-footer">
           <button class="ai-img-btn" type="button" data-tip="上传图片" aria-label="上传图片" :disabled="thinking" @click="pickImages"><AppIcon name="image" /></button>
-          <input
+          <textarea
             ref="inputRef"
             v-model="input"
             class="ai-input"
-            type="text"
+            rows="1"
             aria-label="向 AI 提问"
             :placeholder="ai.placeholder"
-            @keyup.enter="send"
-          />
+            @keydown.enter="onInputEnter"
+            @input="growInput"
+          ></textarea>
           <button v-if="thinking" class="ai-send ai-stop" type="button" @click="stopAsking">停止</button>
           <button v-else class="ai-send" type="button" :disabled="!input.trim() && !pendingImages.length" @click="send">发送</button>
         </footer>
@@ -311,6 +312,19 @@ const pageInfo = computed(() => {
 const ai = kbConfig.ai
 const input = ref('')
 const inputRef = ref(null)
+// 输入框多行：Enter 发送、Shift+Enter 换行；中文输入法组词选词的回车不误发。
+// 高度随内容长（上限 120px 内滚），长问题能看全再发。
+const onInputEnter = (e) => {
+  if (e.isComposing || e.shiftKey) return
+  e.preventDefault()
+  send()
+}
+const growInput = () => {
+  const el = inputRef.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px'
+}
 // 读屏礼貌播报：只报「正在思考 / 回答完成」两句，流式逐字不进 live 区防刷屏
 const liveMsg = ref('')
 // 长文整页预览当前打开的那条消息（null=没打开）
@@ -448,10 +462,16 @@ const sanitizeMessages = (list) => (list || []).map((m) => {
   if (c.tools) c.tools = c.tools.map((t) => ({ ...t, open: false }))
   return c
 })
-// 发给服务端的消息体：只保留 role/content/reasoning 三个字段
+// 发给服务端的消息体：role/content/reasoning + 依据原始引用 + 草稿卡，
+// 否则重开会话依据行和草稿卡（存为笔记）就丢了（后端 citations 已落库，
+// 前端此前没送没接）。引用必须带 quote 原始形状，后端保存时对库校验。
 const serverMessages = (list) => sanitizeMessages(list)
   .filter((m) => m.role === 'user' || m.role === 'assistant')
-  .map((m) => ({ role: m.role, content: m.content || '', reasoning: m.reasoning || undefined }))
+  .map((m) => ({
+    role: m.role, content: m.content || '', reasoning: m.reasoning || undefined,
+    citations: m.role === 'assistant' ? (m.citations || undefined) : undefined,
+    draft: m.role === 'assistant' ? (m.draft || undefined) : undefined,
+  }))
 // 服务端 updated_at 是 'YYYY-MM-DD HH:mm:ss' 字符串（CAST AS CHAR），转本地毫秒
 const parseServerTime = (v) => {
   if (typeof v === 'number') return v
@@ -560,7 +580,12 @@ const loadSessionDetail = async (s) => {
   if (!isServerId(s.id) || s._loaded) return
   try {
     const res = await api.get('/ai/sessions/' + s.id)
-    const msgs = (res.data?.messages || []).map((m) => ({ role: m.role, content: m.content || '', reasoning: m.reasoning || '', reasoningOpen: false }))
+    const msgs = (res.data?.messages || []).map((m) => ({
+      role: m.role, content: m.content || '', reasoning: m.reasoning || '', reasoningOpen: false,
+      citations: m.citations || [], cites: citationLine(m.citations),
+      draft: m.draft || undefined,
+      actions: m.draft ? [{ type: 'save-note', icon: 'download', label: '存为笔记' }] : [],
+    }))
     s.messages = msgs.length ? msgs : [{ role: 'assistant', content: welcomeMsg() }]
     s._loaded = true
     if (s.id === currentSessionId.value) messages.value = s.messages
@@ -899,6 +924,7 @@ const send = async () => {
   const q = text || '请描述这张图片的内容'
   messages.value.push({ role: 'user', content: q, images: imgs.length ? imgs : undefined })
   input.value = ''
+  nextTick(growInput)
   pendingImages.value = []
   askQuestion(q, imgs)
 }
@@ -1042,7 +1068,7 @@ const askQuestion = async (text, images = []) => {
       // 把开头「我来/我先/根据/用户要求/需要/好的/接下来/这是插入…」等思考口吻的段落挪进 reasoning 折叠框
       if (!assistantMsg.reasoning) {
         const c = (assistantMsg.content || '').trim()
-        const thinkRe = /^(?:我来|我先|根据|用户要求|需要|这是(?:插入|修改|新增)|我已经|我检查|我读取|我看了|这是给|在(?:给|为).{0,20}(?:添加|加|补充|写))/m
+        const thinkRe = /^(?:用户要求|我先(?:查|看|读|检索|检查|确认)|我(?:检查|读取|看了|已经(?:查|读|看|检索))|这是(?:插入|修改|新增))/m
         const m = c.match(thinkRe)
         if (m) {
           // 思考段 = 从开头到第一个"正文转折"（空行+标题/代码块/【知屿操作】之前）
@@ -1058,6 +1084,7 @@ const askQuestion = async (text, images = []) => {
       }
       // 动作按钮：检索到的笔记可打开 + 页面能力 + 生成内容可存为笔记
       const acts = []
+      assistantMsg.citations = citeNotes
       assistantMsg.cites = citationLine(citeNotes)
       const lastUser = [...messages.value].reverse().find(m => m.role === 'user')
       const intent = lastUser ? (lastUser.content || '') : ''
@@ -1160,7 +1187,8 @@ const hasPrevUser = (i) => {
   return false
 }
 const copyMsg = async (m) => {
-  let text = m.content || ''
+  // 文件卡复制全文，不是气泡里那句收尾
+  let text = m.draft ? draftContent(m) : (m.content || '')
   if (m.html) {
     const d = document.createElement('div')
     d.innerHTML = text
@@ -1219,7 +1247,7 @@ const exportChat = () => {
       lines.push('## 你', '', (m.content || '').trim(), '')
     } else if (m.role === 'assistant' && m.content && !m.stream && hasPrevUser(i)) {
       // 欢迎语（前面没有用户提问）不导出
-      const text = stripMeta(m.html ? stripHtml(m.content) : m.content)
+      const text = stripMeta(m.draft ? m.draft.content : (m.html ? stripHtml(m.content) : m.content))
       if (!text) continue
       if (m.reasoning) {
         lines.push('> 思考：' + String(m.reasoning).trim().split('\n').join('\n> '), '')
@@ -1747,6 +1775,7 @@ watch(open, (v) => {
 
 .ai-footer {
   display: flex;
+  align-items: flex-end;
   gap: var(--sp-2);
   padding: 14px var(--sp-4);
   border-top: 1px solid var(--border);
@@ -1754,6 +1783,12 @@ watch(open, (v) => {
 }
 .ai-input {
   flex: 1;
+  resize: none;
+  font-family: inherit;
+  line-height: 1.55;
+  max-height: 120px;
+  overflow-y: auto;
+  box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 14px;
@@ -1763,7 +1798,7 @@ watch(open, (v) => {
   outline: none;
   transition: border-color 0.2s;
 }
-.ai-input:focus { border-color: var(--brand-1); }
+.ai-input:focus { border-color: var(--brand-1); outline: none; box-shadow: none; }
 .ai-input::placeholder { color: var(--text2); }
 .ai-sr-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ai-send {
