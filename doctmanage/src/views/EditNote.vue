@@ -24,7 +24,8 @@ import DoodleBall from '@/components/DoodleBall.vue'
 import BookCover from '@/components/BookCover.vue'
 import { setupAnnotation, bindAnnotations, ensureDoodleCanvas, drawStrokes, bindAnnGlobal, normalizeStrokes } from '@/utils/annotation.js'
 import AppIcon from '@/design/AppIcon.vue'
-import { shouldShowSource, buildTableHtml, alignSeparator } from '@/utils/webEditorForm.js'
+import { shouldShowSource, buildTableHtml, alignSeparator, extractMath } from '@/utils/webEditorForm.js'
+import { confirmDialog } from '@/utils/confirm.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -218,17 +219,17 @@ const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 // ── 公式占位 + KaTeX 渲染成图 ──
 const fixLatex = (eq) => String(eq || '').trim().replace(/\\+([a-zA-Z])/g, '\\$1') // AI 常把 LaTeX 写成双反斜杠 \\frac，归一为单反斜杠
 const renderMd = (src) => {
-  const eqs = []
-  let s = String(src || '')
-  s = s.replace(/\$\$([\s\S]+?)\$\$/g, (m, eq) => { eqs.push({ eq: fixLatex(eq), display: true }); return '%%EQ%%' + (eqs.length - 1) + '%%' })
-  s = s.replace(/\$([^\$\n]+?)\$/g, (m, eq) => { eqs.push({ eq: fixLatex(eq), display: false }); return '%%EQ%%' + (eqs.length - 1) + '%%' })
-  let html = md.render(s)
-  html = html.replace(/%%EQ%%(\d+)%%/g, (m, i) => {
+  // 公式先占位再渲染；代码块/行内代码里的 $ 与价格 $5 不许被当公式（extractMath 护住）
+  const { text, eqs, mark } = extractMath(src)
+  let html = md.render(text)
+  const escMark = mark.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  html = html.replace(new RegExp(escMark + '(\\d+)\\uE001', 'g'), (m, i) => {
     const it = eqs[+i]
     if (!it) return m
+    const eq = fixLatex(it.eq)
     let k = ''
-    try { k = katex.renderToString(it.eq, { displayMode: it.display, throwOnError: false }) } catch (e) { k = '<span class="eq-err">' + escapeHtml(it.eq) + '</span>' }
-    return '<eq-wrap data-eq="' + escapeHtml(it.eq) + '" data-display="' + (it.display ? '1' : '0') + '" contenteditable="false">' + k + '</eq-wrap>'
+    try { k = katex.renderToString(eq, { displayMode: it.display, throwOnError: false }) } catch (e) { k = '<span class="eq-err">' + escapeHtml(eq) + '</span>' }
+    return '<eq-wrap data-eq="' + escapeHtml(eq) + '" data-display="' + (it.display ? '1' : '0') + '" contenteditable="false">' + k + '</eq-wrap>'
   })
   return html
 }
@@ -876,6 +877,15 @@ const onEditorClick = (e) => {
     onEdit()
     return
   }
+  // 点已有代码块 → 整页二次编辑（选语言/改代码）；复制按钮除外（下面处理）
+  const codeWrap = e.target.closest && e.target.closest('.code-block-wrapper')
+  if (codeWrap && !e.target.classList.contains('copy-code-btn')) {
+    e.preventDefault(); e.stopPropagation(); openCodeEdit(codeWrap); return
+  }
+  // 表格内点击 → 出二次编辑操作条；点到表外收起
+  const cell = e.target.closest && e.target.closest('td, th')
+  if (cell && rightEl.value && rightEl.value.contains(cell)) showTableOps(cell)
+  else hideTableOps()
   // 代码块复制按钮（与 Docs/NoteReader 阅读页一致）：复制 + copied 反馈，不进入编辑
   if (e.target.classList.contains('copy-code-btn')) {
     e.preventDefault()
@@ -1137,8 +1147,7 @@ const insertTable = () => {
   const html = buildTableHtml({
     rows: tableRows.value, cols: tableCols.value, align: tableAlign.value, boldFirstCol: tableBoldFirst.value,
   })
-  if (!savedCaret && rightEl.value) rightEl.value.insertAdjacentHTML('beforeend', html)
-  else if (!document.execCommand('insertHTML', false, html) && rightEl.value) rightEl.value.insertAdjacentHTML('beforeend', html)
+  insertBlockHtml(html)
   onEdit()
   // 光标落进第一个表头格并选中占位字，直接打字替换
   nextTick(() => {
@@ -1152,6 +1161,117 @@ const insertTable = () => {
     }
   })
 }
+
+// ── 代码块整页：插入选语言 / 点已有代码块二次编辑（标题不被代码块吞） ──
+const CODE_LANGS = ['text', 'python', 'javascript', 'typescript', 'java', 'c', 'cpp', 'go', 'rust', 'sql', 'bash', 'html', 'css', 'json', 'markdown']
+const codePageOpen = ref(false)
+const codeLang = ref('python')
+const codeText = ref('')
+let codeEditingEl = null
+const openCodePage = () => { saveCaret(); codeEditingEl = null; codeLang.value = 'python'; codeText.value = ''; codePageOpen.value = true }
+const openCodeEdit = (wrap) => {
+  codeEditingEl = wrap
+  const pre = wrap.querySelector('pre code')
+  codeLang.value = (pre && (String(pre.className).match(/language-(\S+)/) || [])[1]) || 'text'
+  codeText.value = pre ? pre.textContent.replace(/\n$/, '') : ''
+  codePageOpen.value = true
+}
+// 块级插入：光标在标题/列表/引用里时插到该块之后，绝不把标题吞进代码块/表格；
+// 光标在空段落则替换空段落；没光标落文末。
+const insertBlockHtml = (html) => {
+  if (!rightEl.value) return null
+  const tmp = document.createElement('div')
+  tmp.innerHTML = html
+  const nodes = Array.from(tmp.childNodes)
+  restoreCaret()
+  const sel = window.getSelection()
+  let block = null
+  if (sel && sel.rangeCount && rightEl.value.contains(sel.anchorNode)) {
+    let n = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement
+    while (n && n.parentElement !== rightEl.value) n = n.parentElement
+    block = n
+  }
+  if (block && block.tagName === 'P' && !block.textContent.trim()) {
+    block.replaceWith(...nodes)
+  } else if (block) {
+    block.after(...nodes)
+  } else {
+    rightEl.value.append(...nodes)
+  }
+  return nodes[0] || null
+}
+const saveCode = () => {
+  const lang = CODE_LANGS.includes(codeLang.value) ? codeLang.value : 'text'
+  const fence = '```' + (lang === 'text' ? '' : lang) + '\n' + codeText.value.replace(/\n$/, '') + '\n```'
+  const html = renderMd(fence)
+  codePageOpen.value = false
+  if (codeEditingEl) {
+    const tmp = document.createElement('div'); tmp.innerHTML = html
+    const fresh = tmp.firstElementChild
+    if (fresh) codeEditingEl.replaceWith(fresh)
+    codeEditingEl = null
+  } else {
+    insertBlockHtml(html + '<p><br></p>')
+  }
+  onEdit()
+}
+const deleteCode = () => {
+  if (codeEditingEl) { codeEditingEl.remove(); codeEditingEl = null; onEdit() }
+  codePageOpen.value = false
+}
+
+// ── 表格二次编辑：光标/点击进表内出操作条（加行/加列/删行/删列/删表） ──
+const tableOps = ref({ show: false, x: 0, y: 0 })
+let tableCell = null
+const showTableOps = (cell) => {
+  const table = cell && cell.closest('table')
+  if (!table) { tableOps.value.show = false; tableCell = null; return }
+  tableCell = cell
+  const r = table.getBoundingClientRect()
+  tableOps.value = { show: true, x: Math.max(8, r.left), y: Math.max(8, r.top - 42) }
+}
+const hideTableOps = () => { tableOps.value.show = false; tableCell = null }
+const tableOp = (op) => {
+  const cell = tableCell
+  const table = cell && cell.closest('table')
+  if (!table) { hideTableOps(); return }
+  const tr = cell.closest('tr')
+  const colIdx = Array.from(tr.children).indexOf(cell)
+  const rows = Array.from(table.querySelectorAll('tr'))
+  const colCount = rows[0] ? rows[0].children.length : 0
+  if (op === 'add-row') {
+    const nr = document.createElement('tr')
+    for (let i = 0; i < colCount; i++) {
+      const td = document.createElement('td')
+      const align = (rows[0].children[i].getAttribute('style') || '').match(/text-align:\s*(center|right)/)
+      if (align) td.setAttribute('style', 'text-align:' + align[1])
+      nr.appendChild(td)
+    }
+    const tbody = table.querySelector('tbody') || table
+    if (tr.parentElement && tr.parentElement.tagName === 'THEAD') tbody.prepend(nr)
+    else tr.after(nr)
+    nr.children[Math.min(colIdx, colCount - 1)]?.focus?.()
+  } else if (op === 'add-col') {
+    rows.forEach((row, ri) => {
+      const c = document.createElement(ri === 0 ? 'th' : 'td')
+      if (ri === 0) c.textContent = '列' + (colCount + 1)
+      row.children[colIdx].after(c)
+    })
+  } else if (op === 'del-row') {
+    if (tr.parentElement && tr.parentElement.tagName === 'THEAD') { toast.warning('表头行不能删，要整张不要就点删表'); return }
+    if (rows.length <= 2) { toast.warning('至少留一行内容，要整张不要就点删表'); return }
+    tr.remove()
+  } else if (op === 'del-col') {
+    if (colCount <= 1) { toast.warning('只剩一列了，要整张不要就点删表'); return }
+    rows.forEach((row) => row.children[colIdx] && row.children[colIdx].remove())
+  } else if (op === 'del-table') {
+    table.remove(); hideTableOps(); onEdit(); return
+  }
+  onEdit()
+  if (tableCell && document.contains(tableCell)) showTableOps(tableCell)
+  else hideTableOps()
+}
+
 const insertEqWrap = (eq, display) => {
   const el = document.createElement('eq-wrap')
   el.setAttribute('data-eq', eq)
@@ -1309,7 +1429,7 @@ const sendAiEdit = async () => {
   finally { aiSugLoading.value = false }
 }
 
-const hideSelBar = () => { selBar.value.show = false }
+const hideSelBar = () => { selBar.value.show = false; hideTableOps() }
 const showSource = ref(false)
 const openSource = () => { flushEdit(); showSource.value = true; saveSplitPref(true) }
 const closeSource = () => { showSource.value = false; saveSplitPref(false) }
@@ -1410,6 +1530,7 @@ const onFilePick = async (e) => {
 
 // ── 图片插入（粘贴 / 工具栏选择共用） ──
 const insertImage = async (file) => {
+  if (file && file.type && !file.type.startsWith('image/')) { toast.warning('这不是图片文件，换一张图片试试'); return }
   const dataUrl = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(file) })
   try {
     const res = await api.post('/annotations/upload-img', { img: dataUrl })
@@ -1437,7 +1558,7 @@ const insertImage = async (file) => {
     }
     onEdit()
     toast.success('图片已插入')
-  } catch (err) { toast.error('图片上传失败') }
+  } catch (err) { toast.error(humanError(err, '图片没传上去，图还在你手里，检查网络后重新插入')) }
 }
 const onPaste = async (e) => {
   const items = e.clipboardData?.items || []
@@ -1634,7 +1755,13 @@ const save = async (opts = {}) => {
   try {
     if (m === 'draft-box') {
       // 新建：自动保存只进草稿箱，点「完成」才转正进书房（空草稿不留痕）
-      if (!title.value.trim() && !content.value.trim()) { markSaved(snap); return true }
+      if (!title.value.trim() && !content.value.trim()) {
+        // 空草稿不留痕：之前已建的草稿箱行也要删掉，清光标题正文后草稿箱里不能还躺着一篇
+        if (draftBoxId.value) { await api.delete(`/drafts/${draftBoxId.value}`); draftBoxId.value = null }
+        clearDraft()
+        markSaved(snap)
+        return true
+      }
       const payload = { title: title.value, content: content.value, type: type.value.trim() || '笔记', cover: cover.value }
       if (draftBoxId.value) {
         const r = await api.put(`/drafts/${draftBoxId.value}`, payload)
@@ -1717,12 +1844,19 @@ const save = async (opts = {}) => {
 
 // 丢弃修改稿：只删草稿，回到线上版
 const discardEditDraft = async () => {
+  // 丢弃不可逆：先小确认（只问一句），别一误点就没了
+  try {
+    await confirmDialog('丢弃这份修改稿？改的内容找不回来，线上版保持原样。', '丢弃草稿', { confirmButtonText: '丢弃', cancelButtonText: '再想想', type: 'warning' })
+  } catch { return }
   try {
     await api.delete(`/docs/${docId.value}/draft`)
     hasEditDraft.value = false
+    showDraftRestore.value = false
     clearDraft()
     toast.success('修改稿已丢弃，回到线上版')
     await load()
+    // 顶栏/底栏状态与回到线上版同步，不许还挂着「草稿已保存」
+    if (!loadError.value && !notFound.value) { saveStatus.value = 'saved'; saveTime.value = new Date().toTimeString().slice(0, 5) }
   } catch (e) { toast.error(humanError(e, '丢弃失败，修改稿还在，可以重试')) }
 }
 
@@ -1730,12 +1864,19 @@ const discardEditDraft = async () => {
 // 快照对比：只在内容真正变化时才保存；刚加载完的原文不触发保存
 const saveStatus = ref('idle') // idle 未保存 | saving 保存中 | saved 已保存 | error 保存失败
 const saveTime = ref('')
-const saveStatusText = computed(() => {
+const saveStatusLabel = computed(() => {
   if (saveStatus.value === 'saving') return '保存中…'
-  if (saveStatus.value === 'saved') { const w = mode.value === 'direct' ? '已保存' : '草稿已保存'; return saveTime.value ? `${w} ${saveTime.value}` : w }
+  if (saveStatus.value === 'saved') {
+    // 没改出修改稿时别谎报「草稿已保存」：丢弃后/刚打开线上版就是已保存
+    if (mode.value === 'direct') return '已保存'
+    if (mode.value === 'edit-draft' && !hasEditDraft.value) return '已保存'
+    return '草稿已保存'
+  }
   if (saveStatus.value === 'error') return '保存失败，点我重试'
   return '未保存'
 })
+const saveStatusText = computed(() =>
+  saveStatus.value === 'saved' && saveTime.value ? `${saveStatusLabel.value} ${saveTime.value}` : saveStatusLabel.value)
 const snapshot = () => JSON.stringify({ title: title.value, type: type.value, visibility: visibility.value, cover: cover.value, content: content.value })
 let savedSnapshot = ''
 const loadedOnce = ref(false)
@@ -2455,7 +2596,13 @@ onBeforeUnmount(() => {
     <div class="edit-topbar">
       <button class="back-btn" aria-label="返回" @click="goBack">←</button>
       <input v-model="title" class="title-input" :placeholder="isEdit ? '笔记标题' : '新笔记标题'" />
-      <span v-if="draftTs && !showDraftRestore" class="draft-badge" data-tip="内容已自动暂存到本机，防刷新丢失">● 已暂存 {{ draftTime }}</span>
+      <span class="top-save-status save-status" :class="saveStatus" aria-live="polite"
+        :tabindex="saveStatus === 'error' ? 0 : -1" :role="saveStatus === 'error' ? 'button' : undefined"
+        :aria-label="saveStatus === 'error' ? '保存失败，点击重试保存' : undefined"
+        :data-tip="saveStatus === 'error' ? '点击重试保存' : '编辑后 2 秒自动保存'"
+        @click="saveStatus === 'error' && runAutosave()"
+        @keydown.enter.prevent.self="saveStatus === 'error' && runAutosave()"
+        @keydown.space.prevent.self="saveStatus === 'error' && runAutosave()"><i class="save-dot"></i>{{ saveStatusLabel }}<span v-if="saveStatus === 'saved' && saveTime" class="save-clock">&nbsp;{{ saveTime }}</span></span>
       <button v-if="mode === 'edit-draft' && hasEditDraft" class="discard-draft-btn" type="button" @click="discardEditDraft">丢弃草稿</button>
       <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : saveBtnLabel }}</button>
       <div class="edit-meta-row">
@@ -2505,7 +2652,7 @@ onBeforeUnmount(() => {
                 <button data-tip="标题 3" aria-label="标题 3" @click="fmtBlock('H3'); moreOpen = false">H3</button>
                 <button data-tip="有序列表" aria-label="有序列表" @click="fmt('insertOrderedList'); moreOpen = false">1. 列表</button>
                 <button data-tip="引用" aria-label="引用" @click="fmtBlock('blockquote'); moreOpen = false">❝ 引用</button>
-                <button data-tip="代码块" aria-label="代码块" @click="fmtBlock('pre'); moreOpen = false">&lt;/&gt; 代码</button>
+                <button data-tip="插入代码块（选语言）" aria-label="插入代码块" @click="openCodePage(); moreOpen = false">&lt;/&gt; 代码</button>
                 <button data-tip="插入表格" aria-label="插入表格" @click="openTablePage(); moreOpen = false">▦ 表格</button>
                 <button data-tip="插入公式（点公式可改）" aria-label="插入公式（点公式可改）" @click="openEqInsert(); moreOpen = false">∑ 公式</button>
                 <button data-tip="数学符号面板" aria-label="数学符号面板" @click="symbolPanel = !symbolPanel; moreOpen = false">∑ 符号</button>
@@ -2546,6 +2693,13 @@ onBeforeUnmount(() => {
               <button class="ai-reject2" type="button" @click="rejectAllBlocks">✕ 全部拒绝</button>
               <button class="ai-accept2" type="button" @click="acceptAllBlocks">✓ 全部接受</button>
             </span>
+          </div>
+          <div v-if="tableOps.show" class="table-ops" :style="{ left: tableOps.x + 'px', top: tableOps.y + 'px' }" @mousedown.prevent>
+            <button type="button" @click="tableOp('add-row')">加一行</button>
+            <button type="button" @click="tableOp('add-col')">加一列</button>
+            <button type="button" @click="tableOp('del-row')">删行</button>
+            <button type="button" @click="tableOp('del-col')">删列</button>
+            <button type="button" class="danger" @click="tableOp('del-table')">删表</button>
           </div>
           <div
             ref="rightEl"
@@ -2681,6 +2835,24 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <!-- 代码块整页：插入选语言 / 点已有代码块二次编辑 -->
+      <div v-if="codePageOpen" class="subpage" role="dialog" aria-modal="true" aria-label="插入代码块" v-trap="() => codePageOpen = false">
+        <div class="subpage-head">
+          <button class="back-btn" type="button" aria-label="返回" @click="codePageOpen = false">←</button>
+          <h3>{{ codeEditingEl ? '编辑代码块' : '插入代码块' }}</h3>
+          <button class="save-btn" type="button" @click="saveCode">{{ codeEditingEl ? '保存' : '插入' }}</button>
+        </div>
+        <div class="subpage-body">
+          <label class="subpage-label">语言</label>
+          <div class="code-langs">
+            <button v-for="l in CODE_LANGS" :key="l" type="button" class="code-lang" :class="{ on: codeLang === l }" @click="codeLang = l">{{ l }}</button>
+          </div>
+          <label class="subpage-label">代码</label>
+          <textarea v-model="codeText" class="eq-input code-input" rows="12" spellcheck="false" aria-label="代码内容" placeholder="把代码粘到这里"></textarea>
+          <button v-if="codeEditingEl" class="subpage-danger" type="button" @click="deleteCode">删除这个代码块</button>
+        </div>
+      </div>
+
       <!-- 封面整页 -->
       <div v-if="coverPageOpen" class="subpage" role="dialog" aria-modal="true" aria-label="设置封面" v-trap="() => coverPageOpen = false">
         <div class="subpage-head">
@@ -2715,6 +2887,12 @@ onBeforeUnmount(() => {
 .center { text-align: center; color: var(--text2); padding: 60px 0; }
 .editor-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
+.top-save-status {
+  font-size: var(--fs-sm); padding: 4px 12px; border-radius: 999px; flex-shrink: 0;
+  border: 1px solid var(--border); background: var(--btn-bg);
+}
+.edit-page.single .edit-topbar { max-width: 880px; }
+.edit-page.single .draft-restore { max-width: 880px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .draft-badge {
   margin-left: 10px; font-size: var(--fs-sm); color: var(--brand-1);
   background: color-mix(in srgb, var(--brand-1) 12%, transparent);
@@ -2723,14 +2901,14 @@ onBeforeUnmount(() => {
 }
 .draft-restore {
   display: flex; align-items: center; gap: 10px; padding: var(--sp-2) var(--sp-4);
-  background: #fff8e6; border-bottom: 1px solid #f0e0b8; color: #8a6d1a; font-size: var(--fs-md);
+  background: color-mix(in srgb, #c08a2d 13%, var(--card-bg)); border-bottom: 1px solid color-mix(in srgb, #c08a2d 38%, transparent); color: var(--text1); font-size: var(--fs-md);
 }
 .draft-restore button {
-  padding: 3px 14px; border-radius: 999px; border: 1px solid #d9c184; background: #fff;
-  cursor: pointer; color: #8a6d1a; font-size: 12.5px;
+  padding: 3px 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, #c08a2d 55%, transparent); background: var(--btn-bg);
+  cursor: pointer; color: var(--text1); font-size: 12.5px;
 }
-.draft-restore button:hover { background: #fdf3d7; }
-.draft-restore button.discard { color: #b0a080; }
+.draft-restore button:hover { background: color-mix(in srgb, #c08a2d 18%, var(--btn-bg)); }
+.draft-restore button.discard { color: var(--text2); }
 .edit-topbar {
   display: flex; align-items: center; gap: 10px;
   max-width: 1280px; width: 100%; margin: 0 auto 14px;
@@ -2821,6 +2999,14 @@ onBeforeUnmount(() => {
 }
 .subpage-body .vis-seg { align-self: flex-start; }
 .subpage-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text1); cursor: pointer; }
+.code-langs { display: flex; flex-wrap: wrap; gap: 8px; }
+.code-lang { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 12.5px; cursor: pointer; }
+.code-lang.on { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); background: color-mix(in srgb, var(--brand-1) 10%, transparent); font-weight: 600; }
+.code-input { min-height: 240px; }
+.table-ops { position: fixed; z-index: 115; display: flex; gap: 2px; background: var(--card-bg); border: 1px solid var(--border); padding: 4px 6px; box-shadow: var(--shadow-1); max-width: calc(100vw - 16px); flex-wrap: wrap; }
+.table-ops button { border: none; background: transparent; color: var(--text1); font-size: 12.5px; padding: 6px 10px; cursor: pointer; }
+.table-ops button:hover { background: var(--btn-bg); color: var(--brand-1); }
+.table-ops button.danger { color: #cf3a3a; }
 .eq-preview {
   min-height: 96px; display: flex; align-items: center; justify-content: center;
   padding: 20px; border: 1px solid var(--border); border-radius: var(--r-lg);
@@ -3141,7 +3327,10 @@ body.resizing-nesw, body.resizing-nesw * { cursor: nesw-resize !important; }
   .edit-meta-row { order: 2; flex: 1 0 100%; width: 100%; gap: var(--sp-2); }
   .edit-meta-row .type-input { flex: 1; min-width: 120px; }
   .edit-meta-row .cover-text-btn, .edit-meta-row .vis-seg { flex-shrink: 0; }
-  .draft-badge { display: none; }
+  .top-save-status { order: 2; font-size: 11.5px; padding: 3px 8px; }
+  .edit-meta-row { order: 3; }
+  .top-save-status .save-clock { display: none; }
+  .title-input { flex: 1 1 110px; }
   /* data-tip 提示框在触屏上本就不显示（全局只在 hover:hover 时出现），
      但它的 ::after/::before 盒子一直存在（opacity:0 也占 scrollWidth），
      工具栏按钮的长提示（如“插入图片（也可直接 Ctrl+V 粘贴）”）和底部

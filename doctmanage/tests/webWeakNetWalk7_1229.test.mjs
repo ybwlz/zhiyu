@@ -2,7 +2,7 @@
 // ① 断网细条承诺「恢复后会自动刷新」，但通知/合集/草稿箱/回收站/成就/动态
 //    只听回前台（visibilitychange），人停在页面上断网→恢复不会刷新；
 // ② 排行榜 api.get('/api/rankings') 与 baseURL '/api' 叠成 /api/api/rankings 恒 404；
-// ③ AI 长文整页 / PDF 预览 / 编辑器四个整页子页 aria-modal 却无 v-trap：
+// ③ AI 长文整页 / PDF 预览 / 编辑器五个整页子页（含代码块页） aria-modal 却无 v-trap：
 //    Tab 跑到背景、焦点不回触发处（Esc 另有处理的不算过关）。
 import fs from 'fs'
 import assert from 'assert'
@@ -29,10 +29,10 @@ t('AI 长文整页有焦点陷阱', () => {
 t('PDF 预览有焦点陷阱', () => {
   assert.match(read('src/components/PdfPreview.vue'), /class="pdf-preview"[^>]*v-trap/)
 })
-t('编辑器四个整页子页都有焦点陷阱', () => {
+t('编辑器五个整页子页（含代码块页）都有焦点陷阱', () => {
   const s = read('src/views/EditNote.vue')
   const subs = s.match(/class="subpage"[^>]*>/g) || []
-  assert.equal(subs.length, 4)
+  assert.equal(subs.length, 5)
   for (const x of subs) assert.ok(x.includes('v-trap'), x)
 })
 
