@@ -452,12 +452,14 @@ const saclSteps = [
 
 @media (max-width: 800px) {
   /* 移动端下载卡片：两列横向铺开（2×2），不再居中竖着叠满一页；
-     卡片收紧，校验和与绿色免安装链接收起（桌面端保留） */
+     卡片收紧、绿色免安装链接收起；校验和不收——手机正是下 APK
+     的设备，藏了就没法核对（2026-12-29 复核） */
   .plat-grid { grid-template-columns: repeat(2, 1fr); gap: var(--sp-3); }
   .plat-card { padding: 22px var(--sp-3) 18px; }
   .plat-card h2 { font-size: 17px; }
   .plat-desc { min-height: 0; font-size: 12.5px; }
-  .plat-sha, .plat-link { display: none; }
+  .plat-link { display: none; }
+  .plat-sha { font-size: 10px; }
   .plat-badge { top: 10px; right: 10px; font-size: 10px; padding: 2px var(--sp-2); }
   .dl-points { grid-template-columns: 1fr; gap: 0; }
   .dl-points li { border-bottom: none; padding: var(--sp-4) 0; }

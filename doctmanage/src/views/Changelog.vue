@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.3', date: '2026-12-29', latest: true,
+    version: '1.17.4', date: '2026-12-29', latest: true,
+    summary: '导入文件修好了，PPT、PDF、Word 能读成笔记；群聊不再加载失败；商城、任务中心、阅览室重做了；AI 出题题型补齐。',
+    sections: {
+      feat: [
+        { title: '导入与出题', desc: 'PPT、PDF、Word 能读成笔记；AI 出题题型补齐，判断和主观题也能出，知屿 AI 更会自己判断该做什么。' },
+      ],
+      fixed: [
+        { title: '群聊与页面', desc: '群聊不再加载失败；商城、任务中心、阅览室重做了；聊天长按菜单变小了，不再冲出屏幕。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.3', date: '2026-12-29',
     summary: '手写大笔记更跟手，缩放和橡皮不卡；编辑器表格英文数字不再变黑块；问 AI「你会做什么」不再误弹存笔记卡。',
     sections: {
       feat: [

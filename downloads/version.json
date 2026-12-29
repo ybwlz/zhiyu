@@ -1,10 +1,11 @@
 {
-  "apk_url": "https://www.zhiyur.cn/downloads/zhiyu-flutter-v88.apk",
+  "apk_url": "https://www.zhiyur.cn/downloads/zhiyu-flutter-v89.apk",
   "build": {
-    "android": 88,
+    "android": 89,
     "windows": 12
   },
   "notes": [
+    "手机版 build 89（1.17.4）：导入文件修好了，PPT、PDF、Word 能读成笔记；群聊不再加载失败；商城、任务中心、阅览室重做了；AI 出题题型补齐，判断和主观题也能出；聊天长按菜单变小了，不再冲出屏幕；知屿 AI 更会自己判断该做什么。",
     "手机版 build 88（1.17.3）：手写大笔记更跟手，缩放和橡皮不卡；编辑器表格里的英文数字不再变黑块；问 AI「你会做什么」不再误弹存笔记卡；今日闪卡在平板上不拉满屏，商城余额查不到会明说；书封、消息角标和经验显示顺了。",
     "手机版 build 87（1.17.2）：手写大笔记打开和书写更流畅，几万笔不卡；评论打@能选到作者，点通知能定位到那条评论；群里@提醒不再漏；平板消息页和宠物位置顺了；电脑版广场不再挤栏。",
     "手机版 build 86（1.17.1）：有人@你，通知里能点开直接定位到那条群消息或评论；评论和群聊里打@能选人；通知未读数不再重复计算；崩溃会自动上报，方便修问题。",
@@ -72,7 +73,7 @@
     "PC 侧栏迁移补完（灰度开关仍默认关）",
     "同版本构建号更新也会提示：安卓 build26 / PC build11，旧构建（如 build25 的 1.15.0）也会收到更新"
   ],
-  "version": "1.17.3",
-  "_note": "仓库同步版（2026-12-29 同步线上 build 88）：线上真文件在服务器 /www/wwwroot/zhiyu/downloads/，nginx alias 直出；部署 hook 只 checkout 到 app/、deploy.sh 不同步 downloads，仓内副本不会盖回线上，是服务器丢文件时的恢复底本。发版上传新包后必须把 version/build/apk_url/win_url/notes 与 checksums.json 同步到这里，守卫测试 backend/tests/test_downloads_copy_1228.py 锁口径（apk 名=build 号、checksums 安卓恰最新3个连续、notes 首条写 build 号）。",
+  "version": "1.17.4",
+  "_note": "仓库同步版（2026-12-29 同步线上 build 89）：线上真文件在服务器 /www/wwwroot/zhiyu/downloads/，nginx alias 直出；部署 hook 只 checkout 到 app/、deploy.sh 不同步 downloads，仓内副本不会盖回线上，是服务器丢文件时的恢复底本。发版上传新包后必须把 version/build/apk_url/win_url/notes 与 checksums.json 同步到这里，守卫测试 backend/tests/test_downloads_copy_1228.py 锁口径（apk 名=build 号、checksums 安卓恰最新3个连续、notes 首条写 build 号）。",
   "win_url": "https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip"
 }

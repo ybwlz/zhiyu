@@ -214,7 +214,7 @@
           <p class="audit-content">{{ a.content }}</p>
           <div class="audit-ops">
             <button class="ap-btn sm" :disabled="opsBusy.has('a' + a.id)" :aria-label="'通过审核《' + a.title + '》'" @click="approveAudit(a)"><AppIcon name="check" /> 通过</button>
-            <button class="ap-btn sm danger" :disabled="opsBusy.has('a' + a.id)" :aria-label="'拒绝审核《' + a.title + '》'" @click="rejectAudit(a)"><AppIcon name="ban" /> 拒绝</button>
+            <button class="ap-btn sm ghost danger" :disabled="opsBusy.has('a' + a.id)" :aria-label="'拒绝审核《' + a.title + '》'" @click="rejectAudit(a)"><AppIcon name="ban" /> 拒绝</button>
             <button class="ap-btn sm ghost" :aria-label="'预览全文《' + a.title + '》'" @click="previewDoc(a)">预览全文</button>
           </div>
         </div>
@@ -417,7 +417,7 @@
               <td data-label="时间" class="nowrap">{{ fmtTime(h.created_at) }}</td>
               <td data-label="标题" class="ellipsis" style="max-width:180px">{{ h.title }}</td>
               <td data-label="内容摘要" :class="noticeExpand === h.id ? 'notice-full' : 'ellipsis'" style="max-width:320px" tabindex="0" role="button" :aria-expanded="noticeExpand === h.id" :aria-label="(noticeExpand === h.id ? '收起通知全文：' : '展开通知全文：') + h.title" :title="noticeExpand === h.id ? '' : '点一下看全文'" @click="noticeExpand = noticeExpand === h.id ? null : h.id" @keydown.enter.prevent.self="noticeExpand = noticeExpand === h.id ? null : h.id" @keydown.space.prevent.self="noticeExpand = noticeExpand === h.id ? null : h.id">{{ h.content }}</td>
-              <td data-label="发给">{{ h.sent_count }} 位用户</td>
+              <td data-label="发给">{{ h.sent_count ?? 0 }} 位用户</td>
             </tr>
             <tr v-if="!loading && !loadErrorHere && !noticeHistory.length"><td colspan="4" class="empty-tip">{{ noticeQuery ? '没有符合条件的历史通知，换个关键词试试。' : '暂无历史通知' }}</td></tr>
           </tbody>
@@ -461,8 +461,8 @@
             <button class="ap-btn sm" :disabled="opsBusy.has('fbr' + f.id)" @click="replyFeedback(f)">保存回复并标已处理</button>
           </div>
           <div class="audit-ops">
-            <button v-if="f.status === 'new'" class="ap-btn sm" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'read')">标已读</button>
-            <button v-if="f.status !== 'done'" class="ap-btn sm" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'done')">标已处理</button>
+            <button v-if="f.status === 'new'" class="ap-btn sm ghost" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'read')">标已读</button>
+            <button v-if="f.status !== 'done'" class="ap-btn sm ghost" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'done')">标已处理</button>
             <button v-if="f.status !== 'new'" class="ap-btn sm ghost" :disabled="opsBusy.has('fb' + f.id)" @click="setFeedbackStatus(f, 'new')">恢复待处理</button>
             <button v-if="f.has_crash_log" class="ap-btn sm ghost" :disabled="opsBusy.has('fbc' + f.id)" @click="loadCrashLog(f)">{{ crashOpen[f.id] ? '收起崩溃日志' : '看崩溃日志' }}</button>
           </div>
@@ -490,7 +490,7 @@
           <pre v-if="crOpen[c.id]" class="fb-crash">{{ crOpen[c.id] }}</pre>
           <div class="audit-ops">
             <button class="ap-btn sm ghost" :disabled="opsBusy.has('cr' + c.id)" @click="loadCrashDetail(c)">{{ crOpen[c.id] ? '收起全文' : '看全文' }}</button>
-            <button class="ap-btn sm danger" :disabled="opsBusy.has('cr' + c.id)" :aria-label="'删除崩溃报告 ' + (c.title || c.id)" @click="deleteCrashReport(c)">删除</button>
+            <button class="ap-btn sm ghost danger" :disabled="opsBusy.has('cr' + c.id)" :aria-label="'删除崩溃报告 ' + (c.title || c.id)" @click="deleteCrashReport(c)">删除</button>
           </div>
         </div>
         <div class="page-bar" v-if="crTotal > 20">
@@ -612,7 +612,7 @@
               <td data-label="ID">{{ sr.id }}</td>
               <td data-label="合集" class="ellipsis" :title="sr.title">{{ sr.title }}</td>
               <td data-label="作者">{{ sr.nickname || sr.username || '—' }}</td>
-              <td data-label="章节">{{ sr.public_count }} 公开 / {{ sr.chapter_count }} 共</td>
+              <td data-label="章节">{{ sr.public_count ?? 0 }} 公开 / {{ sr.chapter_count ?? 0 }} 共</td>
               <td data-label="状态"><span class="role-tag" :class="sr.hidden ? 'admin' : 'moderator'">{{ sr.hidden ? '已隐藏' : '展示中' }}</span></td>
               <td data-label="创建时间">{{ fmtTime(sr.created_at) }}</td>
               <td class="ops"><button class="ap-btn sm" :class="sr.hidden ? '' : 'danger'" :disabled="opsBusy.has('sr' + sr.id)" :aria-label="(sr.hidden ? '恢复展示合集《' : '隐藏合集《') + sr.title + '》'" @click="hideSeries(sr)">{{ sr.hidden ? '恢复展示' : '隐藏' }}</button></td>
@@ -749,7 +749,7 @@
           <tbody>
             <tr v-for="l in logList" :key="l.id">
               <td data-label="时间" class="nowrap">{{ fmtTime(l.created_at) }}</td>
-              <td data-label="操作人">{{ l.admin_nickname || l.admin_username || ('#' + l.admin_id) }}</td>
+              <td data-label="操作人">{{ l.admin_nickname || l.admin_username || (l.admin_id ? '#' + l.admin_id : '—') }}</td>
               <td data-label="动作"><span class="role-tag moderator">{{ logActionLabel(l.action) }}</span></td>
               <td data-label="对象">{{ logTargetLabel(l) }}</td>
               <td data-label="详情" class="ellipsis" :title="logDetailLabel(l)">{{ logDetailLabel(l) }}</td>
@@ -2385,8 +2385,10 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 .trend-card h3 .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
 .toolbar { display: flex; gap: var(--sp-2); margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
 /* 主题风格分段筛选（替代原生 select） */
-.filter-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--btn-bg); border: 1px solid var(--border); }
-.filter-seg button { border: none; background: transparent; color: var(--text2); font-size: 12.5px; padding: 5px var(--sp-3); border-radius: 999px; cursor: pointer; transition: background .2s, color .2s; }
+/* 长筛选单行横滑（宠物审核6项/操作日志8项），不换行成大药丸 */
+.filter-seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 3px; border-radius: 999px; background: var(--btn-bg); border: 1px solid var(--border); }
+.filter-seg::-webkit-scrollbar { display: none; }
+.filter-seg button { flex: none; white-space: nowrap; border: none; background: transparent; color: var(--text2); font-size: 12.5px; padding: 5px var(--sp-3); border-radius: 999px; cursor: pointer; transition: background .2s, color .2s; }
 .filter-seg button:hover { color: var(--text1); background: color-mix(in srgb, var(--text2) 10%, transparent); }
 .filter-seg button.on { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); font-weight: 600; }
 .ap-search { position: relative; display: inline-flex; align-items: center; }
@@ -2404,6 +2406,9 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 .ap-btn.sm { padding: 5px 10px; font-size: var(--fs-sm); }
 .ap-btn.danger { background: #e5484d; }
 .ap-btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text2); }
+/* 卡片里的危险操作描边风，与表格操作列一致，不整排实心红 */
+.ap-btn.ghost.danger { color: color-mix(in srgb, #e5484d 82%, var(--text1)); border-color: color-mix(in srgb, #e5484d 45%, transparent); }
+.ap-btn.ghost.danger:hover { background: color-mix(in srgb, #e5484d 12%, transparent); border-color: #e5484d; }
 .ap-btn:disabled { opacity: .5; cursor: not-allowed; }
 /* 玄黑 brand-1 是浅金，白字对比度不够，主按钮改深字 */
 html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
@@ -2416,14 +2421,15 @@ html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
 .sel-col input, .sel-cell input, .card-check { width: 16px; height: 16px; accent-color: var(--brand-1); cursor: pointer; }
 .card-check { flex: none; margin-top: 2px; }
 /* 表格横向滚动容器：窄屏上表格保持自然列宽、横向滚，不把字压成竖排 */
-.ap-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* 表格成一张卡面：操作列 sticky 底色与卡面同色，不再在点阵页底上显纯色竖带 */
+.ap-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; padding: 2px 12px; }
 .ap-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
 .ap-table th { text-align: left; padding: 9px 10px; color: var(--text2); font-weight: 600; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .ap-table td { padding: 9px 10px; color: var(--text1); border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .ap-table .ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ops { display: flex; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
 /* 操作列固定在表格右侧：列多横滚时操作不被滚走，按钮一行排开不撑高行 */
-.ap-table td.ops, .ap-table th.ops-col { position: sticky; right: 0; background: var(--bg); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .25); }
+.ap-table td.ops, .ap-table th.ops-col { position: sticky; right: 0; background: var(--card-bg); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .18); }
 /* 表格操作列按钮：淡雅描边风（不再用大红块/大蓝块） */
 .ops .ap-btn.sm {
   background: transparent;
@@ -2520,13 +2526,11 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 /* 确认/输入弹窗要压在发币/权限等业务弹窗之上：同为 300 时后写的业务弹窗盖住确认框，点了像没反应 */
 .modal-mask.top { z-index: 400; }
 .fb-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 0; }
-.cp-seg { flex-wrap: wrap; }
 .cp-reason { color: color-mix(in srgb, #e5484d 80%, var(--text1)); }
 .cp-sprite-box { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .cp-action-seg { flex-wrap: wrap; }
 .cp-sprite-empty { display: flex; align-items: center; justify-content: center; color: var(--text2); font-size: 12.5px; }
 .ai-detail p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
-.log-seg { flex-wrap: wrap; }
 .cp-detail { display: flex; gap: 14px; align-items: flex-start; margin: 10px 0; flex-wrap: wrap; }
 .cp-sprite { width: 96px; height: 96px; object-fit: contain; border: 1px solid var(--border); border-radius: 12px; background: var(--btn-bg); }
 .cp-detail-text { flex: 1; min-width: 220px; font-size: 13px; line-height: 1.7; color: var(--text1); }
@@ -2592,7 +2596,7 @@ button.code-chip { font: inherit; }
   .dash-bottom { grid-template-columns: minmax(0, 1fr); }
   .quick-item { white-space: nowrap; }
   /* 表格 → 卡片：每行一张卡，字段按“标签：值”排布，操作按钮成行；不再横向滚动 */
-  .ap-table-wrap { overflow-x: visible; margin: 0; }
+  .ap-table-wrap { overflow-x: visible; margin: 0; background: transparent; border: none; border-radius: 0; padding: 0; }
   .ap-table { font-size: var(--fs-md); min-width: 0; }
   .ap-table thead { display: none; }
   .ap-table, .ap-table tbody, .ap-table tr, .ap-table td { display: block; width: 100%; box-sizing: border-box; }
