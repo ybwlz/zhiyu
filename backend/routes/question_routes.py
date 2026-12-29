@@ -36,11 +36,27 @@ from resource_read import use_resources
 from utils import can_view_doc, descendant_folder_ids
 from routes import ai_routes as _ai_routes
 from question_file_parse import parse_question_text
+from routes.question_grading import (
+    AI_GRADING_DISCLAIMER, OBJECTIVE_QTYPES, QTYPE_LABELS,
+    SUBJECTIVE_QTYPES, grade_subjective)
 
 bp = Blueprint('questions', __name__)
 
-QTYPES = ('single', 'multiple', 'blank', 'essay')
-SOURCE_TYPES = ('note', 'file', 'paper')
+# 题型枚举只留真支持的（2026-12-29 build89 扩展）：客观题自动判分，
+# 主观题 AI 按要点批改（ai_grade=true 同步批，或整卷交卷时批）。
+# App 的题型选项以 GET /api/questions/qtypes 为准，别写死旧四种。
+QTYPES = OBJECTIVE_QTYPES + SUBJECTIVE_QTYPES
+SOURCE_TYPES = ('note', 'file', 'paper', 'exam')
+# 来源种类细分：AI 生成的笔记作来源时依据必须标注，不能冒充人工笔记
+SOURCE_KINDS = ('user_note', 'ai_note', 'topic', 'exam_paper', 'file', 'paper')
+_SOURCE_KIND_LABELS = {
+    'user_note': '依据：你的笔记原文',
+    'ai_note': '依据：AI 生成的笔记（未经人工核对，仅供参考）',
+    'topic': '按主题出题，无原文依据',
+    'exam_paper': '来源：导入的试卷',
+    'file': '来源：导入的文件',
+    'paper': '来源：纸质材料',
+}
 MASTERY_STEP = 0.34
 WRONG_RETRY = timedelta(minutes=10)
 
@@ -103,6 +119,21 @@ def _question_data(r, mastery_row=None):
         'source_id': r.get('source_id'),
         'source_anchor': r.get('source_anchor'),
         'original_image': r.get('original_image'),
+        'material': r.get('material'),
+        'grading_points': _loads(r.get('grading_points')),
+        'score': r.get('score'),
+        'source_kind': r.get('source_kind'),
+        'corrected_at': _unix(r.get('corrected_at')),
+        'correction_note': r.get('correction_note'),
+        'flagged': r.get('flagged_at') is not None,
+        'flag_reason': r.get('flag_reason'),
+        # 依据标注：来源种类 + 原文句，App 直接展示 label
+        'basis': {
+            'source_type': r.get('source_type'),
+            'source_kind': r.get('source_kind'),
+            'source_quote': r.get('source_quote'),
+            'label': _SOURCE_KIND_LABELS.get(r.get('source_kind')),
+        },
         'created_at': _unix(r.get('created_at')),
         'updated_at': _unix(r.get('updated_at')),
     }
@@ -196,6 +227,31 @@ def _validate_payload(body, partial):
         if v is not None and (not isinstance(v, str) or len(v) > 512):
             return None, _err('validation_error', 'original_image 不合法', 400)
         out['original_image'] = v
+    if 'material' in body:
+        v = body['material']
+        if v is not None and not isinstance(v, str):
+            return None, _err('validation_error', 'material 必须是字符串', 400)
+        out['material'] = v
+    if 'grading_points' in body:
+        v = body['grading_points']
+        if v is not None:
+            if (not isinstance(v, list) or len(v) > 30
+                    or any(not isinstance(x, str) or not x.strip() for x in v)):
+                return None, _err('validation_error',
+                                  'grading_points 必须是评分要点字符串数组', 400)
+            v = [x.strip() for x in v]
+        out['grading_points'] = v
+    if 'score' in body:
+        v = body['score']
+        if v is not None and (not isinstance(v, (int, float))
+                              or isinstance(v, bool) or not 0 < v <= 1000):
+            return None, _err('validation_error', 'score 须为大于 0 的分值', 400)
+        out['score'] = v
+    if 'source_kind' in body:
+        v = body['source_kind']
+        if v is not None and v not in SOURCE_KINDS:
+            return None, _err('validation_error', 'source_kind 不合法', 400)
+        out['source_kind'] = v
     # 客观题必须有答案与选项（以合并后的题型为准，partial 时调用方补查）
     return out, None
 
@@ -223,6 +279,18 @@ def _check_objective(fields, base=None):
             and all(isinstance(a, str) and a.strip() for a in answer))
         if not ok:
             return _err('validation_error', 'blank 的 answer 必须是非空字符串或字符串数组', 400)
+    elif qtype == 'judge':
+        answer = fields.get('answer', _loads((base or {}).get('answer')))
+        if not isinstance(answer, bool):
+            return _err('validation_error', 'judge 的 answer 必须是 true/false', 400)
+    elif qtype in SUBJECTIVE_QTYPES:
+        answer = fields.get('answer', _loads((base or {}).get('answer')))
+        if answer is not None and not isinstance(answer, str):
+            return _err('validation_error', '主观题的 answer 必须是参考答案文本', 400)
+        if qtype == 'material':
+            material = fields.get('material', (base or {}).get('material'))
+            if not (isinstance(material, str) and material.strip()):
+                return _err('validation_error', '材料分析题必须带 material 材料', 400)
     return None
 
 
@@ -333,15 +401,21 @@ def questions_create():
             cur.execute("""INSERT INTO questions
                 (owner_id, stem, stem_image, qtype, options, answer, explanation,
                  source_quote, knowledge_tag, difficulty, source_type,
-                 source_id, source_anchor, original_image, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())""",
+                 source_id, source_anchor, original_image, material,
+                 grading_points, score, source_kind, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, NOW(), NOW())""",
                 (user['id'], fields['stem'], fields.get('stem_image'), fields['qtype'],
                  json.dumps(fields['options'], ensure_ascii=False) if fields.get('options') is not None else None,
                  json.dumps(fields['answer'], ensure_ascii=False) if fields.get('answer') is not None else None,
                  fields.get('explanation'), fields.get('source_quote'),
                  fields.get('knowledge_tag'), fields.get('difficulty', 3),
                  fields.get('source_type'), fields.get('source_id'),
-                 fields.get('source_anchor'), fields.get('original_image')))
+                 fields.get('source_anchor'), fields.get('original_image'),
+                 fields.get('material'),
+                 json.dumps(fields['grading_points'], ensure_ascii=False)
+                 if fields.get('grading_points') is not None else None,
+                 fields.get('score'), fields.get('source_kind')))
             qid = cur.lastrowid
         conn.commit()
         with conn.cursor() as cur:
@@ -394,11 +468,11 @@ def questions_update(qid):
             for col in ('stem', 'stem_image', 'qtype', 'explanation', 'source_quote',
                         'knowledge_tag',
                         'difficulty', 'source_type', 'source_id', 'source_anchor',
-                        'original_image'):
+                        'original_image', 'material', 'score', 'source_kind'):
                 if col in fields:
                     sets.append(col + '=%s')
                     vals.append(fields[col])
-            for col in ('options', 'answer'):
+            for col in ('options', 'answer', 'grading_points'):
                 if col in fields:
                     sets.append(col + '=%s')
                     vals.append(json.dumps(fields[col], ensure_ascii=False)
@@ -483,6 +557,22 @@ def questions_list():
                 'has_more': page * limit < total})
 
 
+@bp.route('/api/questions/qtypes', methods=['GET'])
+def questions_qtypes():
+    """真支持的题型枚举（App 选项以此为准）：客观题自动判分，
+    主观题 AI 按要点批改（响应带「AI 批改仅供参考」）。"""
+    user, err = _auth_user()
+    if err:
+        return err
+    return _ok({'items': [
+        {'qtype': t, 'label': QTYPE_LABELS[t],
+         'subjective': t in SUBJECTIVE_QTYPES,
+         'needs_options': t in ('single', 'multiple'),
+         'needs_material': t == 'material'}
+        for t in QTYPES],
+        'ai_grading_disclaimer': AI_GRADING_DISCLAIMER})
+
+
 @bp.route('/api/questions/draw', methods=['GET'])
 def questions_draw():
     """抽题（每日一问预留）：到期未掌握优先，其次从未练过，再次未到期随机补齐。
@@ -505,7 +595,8 @@ def questions_draw():
             source_id = int(source_id)
         except (TypeError, ValueError):
             return _err('validation_error', 'source_id 必须是整数', 400)
-    where = ['q.owner_id=%s']
+    # 「题目有问题」标记过的题不再推送（抽题/练习过滤，2026-12-29）
+    where = ['q.owner_id=%s', 'q.flagged_at IS NULL']
     vals = [user['id']]
     if source_type is not None:
         where.append('q.source_type=%s')
@@ -766,12 +857,28 @@ def questions_mastery_summary():
                 'practiced_questions': total_practiced})
 
 
+def _judge_bool(v):
+    """判断题作答归一：true/false/对/错/√/× 都认，认不出回 None。"""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str):
+        t = v.strip().lower()
+        if t in ('true', '对', '正确', '√', 't', 'yes'):
+            return True
+        if t in ('false', '错', '错误', '×', 'x', 'f', 'no'):
+            return False
+    return None
+
+
 def _grade(qtype, answer, given):
     """客观题判分，返回 True/False；essay 返回 None（不判分）。
     single: given 须与 answer 字符串相等；multiple: 集合相等（顺序无关）；
     blank: 去首尾空白后不分大小写比对，answer 为数组时任一命中。"""
-    if qtype == 'essay':
+    if qtype in SUBJECTIVE_QTYPES:
         return None
+    if qtype == 'judge':
+        given_bool = _judge_bool(given)
+        return given_bool is not None and given_bool == answer
     if qtype == 'single':
         return isinstance(given, str) and given == answer
     if qtype == 'multiple':
@@ -858,16 +965,37 @@ def questions_attempt(qid):
     if 'given_answer' not in body and self_rated is None and ink is None:
         return _err('validation_error', '缺少 given_answer', 400)
     given = body.get('given_answer')
+    ai_grade = body.get('ai_grade')
+    if ai_grade is not None and not isinstance(ai_grade, bool):
+        return _err('validation_error', 'ai_grade 必须是布尔值', 400)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             row = _fetch_own(cur, qid, user['id'])
             if not row:
                 return _err('not_found', '题目不存在', 404)
-            if ink is not None and row['qtype'] not in ('essay', 'blank'):
-                return _err('validation_error', '只有简答/填空题能交手写答案', 400)
+            if ink is not None and row['qtype'] not in SUBJECTIVE_QTYPES + ('blank',):
+                return _err('validation_error', '只有主观题/填空题能交手写答案', 400)
+            grading = None
+            ai_score = ai_comment = None
             if self_rated is not None:
                 correct = self_rated
+            elif (ai_grade and row['qtype'] in SUBJECTIVE_QTYPES
+                    and isinstance(given, str) and given.strip()):
+                # 主观题 AI 打分两步（2026-12-29）：有已确认评分
+                # 标准才逐点给分（每点得分+依据原句+缺什么，
+                # ≥60% 算对）；没有标准不黑箱给分，先生成草稿
+                # 标准回 rubric_required 待用户确认，确认后走
+                # attempts/<id>/ai-grade 补打分。
+                from routes.rubric_routes import subjective_grade_or_rubric
+                result, grading = subjective_grade_or_rubric(
+                    user['id'], row, given)
+                if result is None:
+                    correct = None
+                else:
+                    correct = result['percent'] >= 60
+                    ai_score = result['percent']
+                    ai_comment = result['comment']
             elif ink is not None and not (isinstance(given, str) and given.strip()):
                 # 纯手写：只存笔画，未识别、不判分（correct=null），
                 # 填空也不当答错扣掌握度。
@@ -875,12 +1003,14 @@ def questions_attempt(qid):
             else:
                 correct = _grade(row['qtype'], _loads(row.get('answer')), given)
             cur.execute("""INSERT INTO question_attempts
-                (user_id, question_id, given_answer, correct, ink_answer, created_at)
-                VALUES (%s, %s, %s, %s, %s, NOW())""",
+                (user_id, question_id, given_answer, correct, ink_answer,
+                 ai_score, ai_comment, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())""",
                 (user['id'], qid,
                  json.dumps(given, ensure_ascii=False) if given is not None else None,
                  None if correct is None else (1 if correct else 0),
-                 json.dumps(ink, ensure_ascii=False) if ink is not None else None))
+                 json.dumps(ink, ensure_ascii=False) if ink is not None else None,
+                 ai_score, ai_comment))
             attempt_id = cur.lastrowid
             cur.execute("SELECT mastery, due_at FROM question_mastery WHERE user_id=%s AND question_id=%s",
                         (user['id'], qid))
@@ -903,13 +1033,19 @@ def questions_attempt(qid):
         conn.commit()
     finally:
         conn.close()
-    return _ok({'attempt_id': attempt_id,
-                'has_ink': ink is not None,
-                'correct': correct,
-                'mastery': mastery,
-                'due_at': _unix(due_at),
-                'answer': _loads(row.get('answer')),
-                'explanation': row.get('explanation')})
+    resp = {'attempt_id': attempt_id,
+            'has_ink': ink is not None,
+            'correct': correct,
+            'mastery': mastery,
+            'due_at': _unix(due_at),
+            'answer': _loads(row.get('answer')),
+            'explanation': row.get('explanation'),
+            'ai_score': ai_score,
+            'ai_comment': ai_comment,
+            'earned_score': grading.get('earned_score') if grading else None,
+            'full_score': grading.get('full_score') if grading else None,
+            'grading': grading}
+    return _ok(resp)
 
 
 @bp.route('/api/questions/attempts/<int:attempt_id>', methods=['GET'])
@@ -1162,7 +1298,7 @@ def docs_mastery_marks(doc_id):
 
 # ── AI 出题：从笔记或按主题生成题目草稿（不入库，确认后由客户端逐条 POST /api/questions）──
 
-GENERATE_QTYPES = ('single', 'multiple', 'blank')
+GENERATE_QTYPES = QTYPES
 GENERATE_MAX_COUNT = 20
 GENERATE_CONTENT_LIMIT = 12000
 
@@ -1192,6 +1328,12 @@ _GEN_SYSTEM = (
     '（如「细胞呼吸」「二次函数顶点」），不要写整句话；考同一知识点的题'
     'knowledge_tag 必须一字不差用同一个标签，方便按知识点统计掌握度；'
     '题目必须能从笔记内容中找到依据，不要编造笔记里没有的事实；'
+    'judge 是判断题：options 为 null、answer 是 true 或 false；'
+    '主观题（essay 简答/discussion 论述/calculation 计算/proof 证明/'
+    'material 材料分析/translation 翻译/outline 作文提纲）：options 为 null，'
+    'answer 是参考答案文本，必须带 grading_points 评分要点数组（3-6 条，'
+    '每条一个可核对的得分点）；material 还必须带 material 材料正文，'
+    'stem 只写问题本身；outline 的 answer 是提纲要点、不是全文；'
     'difficulty 是 1-5 的整数。'
 )
 
@@ -1225,6 +1367,12 @@ _GEN_TOPIC_SYSTEM = (
     '（如「细胞呼吸」「二次函数顶点」），不要写整句话；考同一知识点的题'
     'knowledge_tag 必须一字不差用同一个标签，方便按知识点统计掌握度；'
     '题目要紧扣用户给的主题，事实要准确，不要编造不存在的概念或数据；'
+    'judge 是判断题：options 为 null、answer 是 true 或 false；'
+    '主观题（essay 简答/discussion 论述/calculation 计算/proof 证明/'
+    'material 材料分析/translation 翻译/outline 作文提纲）：options 为 null，'
+    'answer 是参考答案文本，必须带 grading_points 评分要点数组（3-6 条，'
+    '每条一个可核对的得分点）；material 还必须带 material 材料正文，'
+    'stem 只写问题本身；outline 的 answer 是提纲要点、不是全文；'
     'difficulty 是 1-5 的整数。'
 )
 
@@ -1478,7 +1626,7 @@ def _parse_generate_options(body, default_count=5):
             or any(t not in GENERATE_QTYPES for t in qtypes)):
         return None, None, None, _err(
             'validation_error',
-            'qtypes 只能是 single/multiple/blank 的非空数组', 400)
+            'qtypes 只能是 %s 的非空数组' % '/'.join(GENERATE_QTYPES), 400)
     qtypes = list(dict.fromkeys(qtypes))
     difficulty = body.get('difficulty')
     if difficulty is not None and (
@@ -1552,6 +1700,10 @@ def _draft_question(fields, user_id, note_id, now, source_type='note'):
         'source_basis': 'note' if note_id is not None else 'model_knowledge',
         'source_anchor': None,
         'original_image': None,
+        'material': fields.get('material'),
+        'grading_points': fields.get('grading_points'),
+        'score': fields.get('score'),
+        'source_kind': fields.get('source_kind'),
         'created_at': now,
         'updated_at': now,
     }
@@ -1778,6 +1930,21 @@ def questions_generate():
         return _err('ai_error', ai_err, 502)
     if not items:
         return _err('ai_error', 'AI 未生成有效题目，请重试', 502)
+    # 来源种类标注（2026-12-29）：按主题出题标 topic；从笔记出题
+    # 客户端可声明 source_kind=ai_note（AI 生成的笔记），草稿与
+    # 入库后依据都带标注，不冒充人工笔记。
+    declared = body.get('source_kind')
+    for it in items:
+        if topic is not None:
+            it['source_kind'] = 'topic'
+        elif declared in SOURCE_KINDS:
+            it['source_kind'] = declared
+        elif not it.get('source_kind'):
+            it['source_kind'] = 'user_note'
+        it['basis'] = {'source_type': it.get('source_type'),
+                       'source_kind': it.get('source_kind'),
+                       'source_quote': it.get('source_quote'),
+                       'label': _SOURCE_KIND_LABELS.get(it.get('source_kind'))}
     return _ok({
         'items': items,
         'basis': basis,
