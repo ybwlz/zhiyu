@@ -1650,23 +1650,59 @@ def _parse_generate_options(body, default_count=5):
     return count, qtypes, difficulty, None
 
 
+
+def _note_source_text(cur, row, user):
+    """出题依据文本：正文 + 导入提取/OCR 文字（extracted_md）+
+    自己的手写识别（ink_ocr/paper_ocr）。手写笔记正文只有墨迹锚点，
+    不接识别文字就永远出不了题（2026-12-29 转手写导入）。"""
+    parts = []
+    content = (row.get('content') or '').strip()
+    # 纯锚点正文（手写/导入标记）不是依据，别喂给模型
+    if content and not all(
+            ln.strip().startswith(':::') for ln in content.splitlines()
+            if ln.strip()):
+        parts.append(content)
+    extracted = (row.get('extracted_md') or '').strip()
+    if extracted and extracted not in content:
+        parts.append(extracted)
+    if user and row.get('user_id') == user.get('id'):
+        for sql in (
+                "SELECT GROUP_CONCAT(text SEPARATOR '\n') AS t FROM "
+                "ink_ocr WHERE resource_id=%s AND owner_user_id=%s",
+                "SELECT GROUP_CONCAT(text SEPARATOR '\n') AS t FROM "
+                "paper_ocr WHERE doc_id=%s"):
+            try:
+                params = (row['id'], user['id']) if 'ink_ocr' in sql \
+                    else (row['id'],)
+                cur.execute(sql, params)
+                t = ((cur.fetchone() or {}).get('t') or '').strip()
+                if t and t not in extracted:
+                    parts.append(t)
+            except Exception:
+                pass
+    return '\n\n'.join(parts)
+
+
 def _fetch_note_for_generate(cur, note_id, user):
     """取一篇可用于出题的笔记行，返回 (row, error_resp)。
     不存在 404、存在但不可见 403（与 ai_task_routes 同口径）。"""
     if use_resources():
         cur.execute("""SELECT d.id AS id, r.user_id AS user_id,
                               r.visibility AS visibility, r.title AS title,
-                              d.content AS content
+                              d.content AS content,
+                              d.extracted_md AS extracted_md
                        FROM resources r JOIN docs d ON d.id = r.id
                        WHERE d.id=%s AND r.deleted_at IS NULL""", (note_id,))
     else:
-        cur.execute("SELECT id, user_id, visibility, title, content "
-                    "FROM docs WHERE id=%s", (note_id,))
+        cur.execute("SELECT id, user_id, visibility, title, content, "
+                    "extracted_md FROM docs WHERE id=%s", (note_id,))
     row = cur.fetchone()
     if not row:
         return None, _err('not_found', '笔记不存在', 404)
     if not can_view_doc(user, row):
         return None, _err('forbidden', '无权访问该笔记', 403)
+    row = dict(row)
+    row['content'] = _note_source_text(cur, row, user)
     return row, None
 
 

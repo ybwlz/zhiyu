@@ -45,6 +45,7 @@ from routes.mall_routes import bp as mall_bp
 from routes.import_routes import bp as import_bp
 from routes.preview_routes import bp as preview_bp
 from routes.paper_routes import bp as paper_bp
+from routes.ink_import_routes import bp as ink_import_bp
 from routes.search_routes import bp as search_bp
 from routes.mcp_routes import bp as mcp_bp
 from routes.achievement_routes import bp as achievement_bp
@@ -72,7 +73,7 @@ apply_cors(app)
 # 请求体上限（防磁盘/内存耗尽；正常笔记/上传远小于此）
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 
-for _bp in (auth_bp, docs_bp, draft_bp, memo_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, ai_settings_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, exam_paper_bp, rubric_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp, uploads_bp, recycle_bp, deeplink_bp, backup_bp, crash_bp):
+for _bp in (auth_bp, docs_bp, draft_bp, memo_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, ai_settings_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, ink_import_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, exam_paper_bp, rubric_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp, uploads_bp, recycle_bp, deeplink_bp, backup_bp, crash_bp):
     app.register_blueprint(_bp)
 
 @app.before_request

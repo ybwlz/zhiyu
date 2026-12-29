@@ -289,6 +289,23 @@ def paper_info(doc_id):
         return _err('read_failed', '原文件读不出来', 500)
     att = (doc.get('attachment') or '').strip()
     ext = att.rsplit('.', 1)[-1].lower() if '.' in att else ''
+    content = doc.get('content') or ''
+    ink_import = ':::ink-import' in content
+    has_vector = False
+    if ink_import and 'unlocked' not in content:
+        try:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id FROM ink_strokes WHERE resource_id=%s "
+                        "AND block_id LIKE 'ink-import-base:%%' LIMIT 1",
+                        (doc_id,))
+                    has_vector = cur.fetchone() is not None
+            finally:
+                conn.close()
+        except Exception:
+            has_vector = False
     return _ok({
         'title': (doc.get('title') or '纸').strip() or '纸',
         'source_ext': ext,
@@ -297,6 +314,10 @@ def paper_info(doc_id):
         # 归属：客户端据此决定给不给「在这一页写」（写走 /api/inks，
         # 本就只认作者；这里只是让界面先藏掉，免得点进去才吃 403）。
         'user_id': doc.get('user_id'),
+        # 转手写导入标记：底图锁定/原笔画可解锁的界面口径
+        'ink_import': ink_import,
+        'ink_import_unlocked': ink_import and 'unlocked' in content,
+        'ink_import_has_vector': has_vector,
     })
 
 
@@ -310,6 +331,73 @@ def paper_page(doc_id, page):
     if not png_path:
         return _err('not_found', '没有这一页', 404)
     resp = send_file(png_path, mimetype='image/png', max_age=0)
+    resp.headers['Cache-Control'] = 'private, max-age=0'
+    return resp
+
+
+def _residual_pdf_path(doc, pdf_path):
+    """转手写解锁后底图走残底 PDF（原笔画已并入可编辑层）；
+    残底不在就回原文件（不让页面打不开）。"""
+    content = (doc or {}).get('content') or ''
+    if ':::ink-import' not in content or 'unlocked' not in content:
+        return pdf_path
+    base = os.path.splitext(os.path.basename(pdf_path))[0]
+    residual = os.path.join(UPLOAD_FOLDER, 'imports',
+                            base + '-residual.pdf')
+    return residual if os.path.isfile(residual) else pdf_path
+
+
+@bp.route('/api/paper/<int:doc_id>/page/<int:page>/tile', methods=['GET'])
+def paper_page_tile(doc_id, page):
+    """一页的一段渲染图（长页瓦片）：?y0=&y1= 页 pt 纵向区间。
+
+    享做长页 1524x4584pt 整页 2 倍渲染是 3048x9169 的大图，端上
+    整图解码爆内存；瓦片按段出图（宽封顶约 1600px），客户端逐段
+    解码、滚到哪段加载哪段。区间钳进页内，非法参数 400。"""
+    doc, pdf_path, err = _prepare_pdf(doc_id)
+    if err:
+        return err
+    try:
+        y0 = float(request.args.get('y0', ''))
+        y1 = float(request.args.get('y1', ''))
+    except (TypeError, ValueError):
+        return _err('bad_tile', '瓦片区间 y0/y1 必须是数字', 400)
+    if y1 <= y0:
+        return _err('bad_tile', '瓦片区间不对', 400)
+    pdf_path = _residual_pdf_path(doc, pdf_path)
+    fitz = _pymupdf()
+    try:
+        d = _open_pdf(pdf_path)
+        try:
+            if page < 1 or page > d.page_count:
+                return _err('not_found', '没有这一页', 404)
+            pg = d.load_page(page - 1)
+            rect = pg.rect
+            cy0 = max(rect.y0, rect.y0 + y0)
+            cy1 = min(rect.y1, rect.y0 + y1)
+            if cy1 <= cy0:
+                return _err('bad_tile', '瓦片区间不在页内', 400)
+            zoom = max(0.5, min(2.5, 1600 / max(rect.width, 1)))
+            base = os.path.splitext(os.path.basename(pdf_path))[0]
+            cache_path = os.path.join(
+                UPLOAD_FOLDER, 'previews', 'paper', base,
+                'p%d-tile-%d-%d-z%s.png' % (page, int(cy0 - rect.y0),
+                                            int(cy1 - rect.y0),
+                                            round(zoom, 2)))
+            if not (os.path.isfile(cache_path)
+                    and os.path.getmtime(cache_path)
+                    >= os.path.getmtime(pdf_path)):
+                clip = fitz.Rect(rect.x0, cy0, rect.x1, cy1)
+                pix = pg.get_pixmap(matrix=fitz.Matrix(zoom, zoom),
+                                    clip=clip)
+                os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+                pix.save(cache_path)
+        finally:
+            d.close()
+    except Exception as e:
+        print('[paper] 瓦片渲染失败：', e)
+        return _err('read_failed', '这一段读不出来', 500)
+    resp = send_file(cache_path, mimetype='image/png', max_age=0)
     resp.headers['Cache-Control'] = 'private, max-age=0'
     return resp
 
