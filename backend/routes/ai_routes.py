@@ -587,7 +587,7 @@ AI_TOOLS = [
             'note_id': {'type': 'integer', 'description': '笔记数字 ID（仅系统提示给出的当前笔记 ID 才用，不要自己编）'},
             'public_id': {'type': 'string', 'description': '笔记 public_id（没有数字 ID 时用它）'},
             'count': {'type': 'integer', 'description': '出题数量，默认 5，最多 10'},
-            'qtypes': {'type': 'array', 'items': {'type': 'string'}, 'description': '题型数组，只能从 single（单选）/multiple（多选）/blank（填空）里选；用户没指定就不传'},
+            'qtypes': {'type': 'array', 'items': {'type': 'string'}, 'description': '题型数组，只能从 single（单选）/multiple（多选）/blank（填空）/judge（判断）/essay（简答）/discussion（论述）/calculation（计算）/proof（证明）/material（材料分析）/translation（翻译）/outline（作文提纲）里选；用户没指定就不传'},
             'use_web': {'type': 'boolean', 'description': '是否先联网搜索资料再出题。用户明确要求联网/搜资料/按最新资料时传 true，其余不传'},
         }},
     }},
@@ -1412,8 +1412,7 @@ def _generate_question_drafts(user, args):
         count = min(10, max(1, int(args.get('count') or 5)))
     except (TypeError, ValueError):
         count = 5
-    qtypes = [t for t in (args.get('qtypes') or [])
-              if t in ('single', 'multiple', 'blank')]
+    qtypes = [t for t in (args.get('qtypes') or []) if t in _qr.QTYPES]
     qtypes = list(dict.fromkeys(qtypes)) or ['single', 'blank']
     topic = str(args.get('topic') or '').strip()
     use_web = args.get('use_web') is True
@@ -1450,7 +1449,15 @@ def _generate_question_drafts(user, args):
         '规则：qtype 只能用指定的题型；single 的 answer 是单个选项 key；'
         'multiple 的 answer 是至少两个 key 的数组；blank 的 options 为 null，'
         '题干必须把要填的答案挖掉、用 ____ 表示空位，答案本身不许出现在题干里，'
-        'answer 是填空答案字符串；每道题必须带 explanation，解析直接讲知识点'
+        'answer 是填空答案字符串；judge 是判断题：options 为 null、'
+        'answer 是 true 或 false；主观题（essay 简答/discussion 论述/'
+        'calculation 计算/proof 证明/material 材料分析/translation 翻译/'
+        'outline 作文提纲）：options 为 null，answer 是参考答案文本，'
+        '必须带 grading_points 评分要点数组（3-6 条）；material 还必须带 '
+        'material 材料正文、stem 只写问题；calculation/proof 的 answer '
+        '写完整步骤，translation 的 stem 给待译原文并写明方向，'
+        'outline 的 answer 是提纲要点不是全文；'
+        '每道题必须带 explanation，解析直接讲知识点'
         '为什么是这个答案，不许提「笔记里/资料里/原文/搜索结果」这类来源说法；'
         'difficulty 是 1-5 的整数；题目要能真正考查理解，不要出题干自带答案的题。'
     )
@@ -1465,11 +1472,8 @@ def _generate_question_drafts(user, args):
     for raw in _qr._parse_generated_items(text):
         if not isinstance(raw, dict) or raw.get('qtype') not in qtypes:
             continue
-        fields, verr = _qr._validate_payload(raw, partial=False)
-        if verr or _qr._check_objective(fields):
-            continue
-        explanation = fields.get('explanation')
-        if not isinstance(explanation, str) or not explanation.strip():
+        fields = _qr._clean_generated_item(raw)
+        if fields is None:
             continue
         if not _question_quality_ok(fields):
             continue
