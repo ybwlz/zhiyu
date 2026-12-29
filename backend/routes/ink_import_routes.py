@@ -483,7 +483,45 @@ def unlock_base_doc(user, doc_id):
 @bp.route('/api/ink-import/<int:doc_id>/unlock-base', methods=['POST'])
 @require_login
 def ink_import_unlock(doc_id, user=None):
-    """原笔画转可编辑（旧笔记打开时前端自动调一次转矢量）。"""
+    """原笔画转可编辑。?async=1 建任务记录后台转（进度进
+    任务中心、完成发通知，客户端轮询）；不带参数同步转
+    （打开自动转用）。"""
+    if request.args.get('async') == '1':
+        import import_tasks
+        import threading
+        task_id = import_tasks.create_task(
+            user['id'], '原笔画转可编辑', title='原笔画转可编辑',
+            mode='handwriting')
+        import_tasks.update_task(task_id, status='running',
+                                 stage='strokes', progress=35)
+
+        def run():
+            try:
+                data, error = unlock_base_doc(user, doc_id)
+                if error:
+                    body, _status = error
+                    payload = (body.get_json()
+                               if hasattr(body, 'get_json') else {})
+                    msg = ((payload.get('error') or {}).get('message')
+                           if isinstance(payload, dict) else None)
+                    import_tasks.fail_task(
+                        task_id, user['id'],
+                        msg or '转换失败，请重试', title='原笔画转可编辑')
+                else:
+                    import_tasks.finish_task(
+                        task_id, user['id'],
+                        {'id': doc_id, 'title': '原笔画转可编辑',
+                         'kind': 'handwriting',
+                         'strokes': data.get('strokes', 0)})
+            except Exception as e:
+                print('[ink-import] 异步转矢量失败：', e, flush=True)
+                import_tasks.fail_task(task_id, user['id'],
+                                       '转换失败，请重试',
+                                       title='原笔画转可编辑')
+
+        threading.Thread(target=run, daemon=True).start()
+        return jsonify({'task_id': task_id, 'status': 'pending',
+                        'progress': 0, 'stage': 'queued'}), 202
     data, error = unlock_base_doc(user, doc_id)
     if error:
         return error

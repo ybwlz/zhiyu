@@ -325,3 +325,77 @@ class VectorDefaultImportTest(ImportRouteTest):
         self.assertIn('unlocked', row['content'])
         self.assertGreater(paper_rows, 0)
         self.assertEqual(base_rows, 0)
+
+
+class ConvertAfterImportTest(ImportRouteTest):
+    def _wait_task(self, task_id):
+        import time as _time
+        for _ in range(60):
+            g = self.client.get('/api/import/tasks/%d' % task_id,
+                                headers=self._h())
+            task = g.get_json()
+            if task['status'] in ('done', 'failed'):
+                return task
+            _time.sleep(0.5)
+        return task
+
+    def test_convert_text_import_to_handwriting_and_back(self):
+        # 文字导入后转为手写，再转回文字
+        r = self._import(_text_pdf(), '转换.pdf')
+        self.assertIn(r.status_code, (200, 201), r.get_data(as_text=True))
+        doc_id = r.get_json()['id']
+        self._track(doc_id)
+        # convert 端点在 import_routes bp（本测试 client 已注册）
+        r2 = self.client.post(
+            '/api/import/%d/convert-to-handwriting' % doc_id,
+            headers=self._h())
+        self.assertEqual(r2.status_code, 202, r2.get_data(as_text=True))
+        task = self._wait_task(r2.get_json()['task_id'])
+        self.assertEqual(task['status'], 'done', task)
+        self.assertEqual(task['kind'], 'handwriting')
+        hw_id = task['doc_id']
+        self._track(hw_id)
+        # 手写条目识别文字为空（本地 OCR 关）时转文字明说失败；
+        # 先塞识别文字再转（模拟生产 OCR 已识别）
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                for table in ('docs', 'resources'):
+                    cur.execute(
+                        "UPDATE %s SET extracted_md=%%s WHERE id=%%s"
+                        % table, ('当 x \\to 0 时 \\sin x', hw_id))
+            conn.commit()
+        finally:
+            conn.close()
+        r3 = self.client.post('/api/import/%d/convert-to-text' % hw_id,
+                              headers=self._h())
+        self.assertEqual(r3.status_code, 202, r3.get_data(as_text=True))
+        task3 = self._wait_task(r3.get_json()['task_id'])
+        self.assertEqual(task3['status'], 'done', task3)
+        self.assertEqual(task3['kind'], 'text')
+        self._track(task3['doc_id'])
+        row = self._track(task3['doc_id'])
+        self.assertIn('$\\to$', row['content'])
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM import_tasks WHERE user_id=%s",
+                            (self.uid,))
+                cur.execute("DELETE FROM notifications WHERE user_id=%s",
+                            (self.uid,))
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_convert_word_to_handwriting_rejected(self):
+        r = self._import(b'not a docx', '讲义.docx', mode='text')
+        # 假 docx 可能导入失败；失败就不测拒绝路径
+        if r.status_code not in (200, 201):
+            self.skipTest('fake docx import failed locally')
+        doc_id = r.get_json()['id']
+        self._track(doc_id)
+        r2 = self.client.post(
+            '/api/import/%d/convert-to-handwriting' % doc_id,
+            headers=self._h())
+        self.assertEqual(r2.status_code, 400)
+        self.assertIn('没有手写笔迹', r2.get_data(as_text=True))

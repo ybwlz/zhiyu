@@ -194,8 +194,9 @@ class InkImportTest(unittest.TestCase):
         self.assertEqual(r3.status_code, 200, r3.status_code)
         from PIL import Image
         img = Image.open(io.BytesIO(r3.data))
-        self.assertLessEqual(img.width, 1700)
-        self.assertLessEqual(img.height, 1700)
+        # 2026-12-30 清晰度：瓦片宽封顶 2400（放大不糊）
+        self.assertLessEqual(img.width, 2500)
+        self.assertLessEqual(img.height, 2500)
         self.assertGreater(img.height, 800)
 
     def test_image_imports_as_handwriting_one_page(self):

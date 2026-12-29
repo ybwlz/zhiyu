@@ -409,7 +409,7 @@ def paper_page_tile(doc_id, page):
             cy1 = min(rect.y1, rect.y0 + y1)
             if cy1 <= cy0:
                 return _err('bad_tile', '瓦片区间不在页内', 400)
-            zoom = max(0.5, min(2.5, 1600 / max(rect.width, 1)))
+            zoom = max(0.5, min(3.0, 2400 / max(rect.width, 1)))
             base = os.path.splitext(os.path.basename(pdf_path))[0]
             cache_path = os.path.join(
                 UPLOAD_FOLDER, 'previews', 'paper', base,

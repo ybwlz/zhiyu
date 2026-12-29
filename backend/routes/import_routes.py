@@ -1313,3 +1313,179 @@ def import_archive(user=None):
     except Exception as e:
         print('[ERROR]', e)
         return jsonify({'error': '导入失败，请稍后再试'}), 500
+
+
+# ── 导入后转换（2026-12-30 定案：导入时不逼选，导入后在条目
+# 上想转再转）──────────────────────────────────────────────
+
+def _owned_doc(doc_id, user_id):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            for table in ('docs', 'resources'):
+                try:
+                    cur.execute(
+                        "SELECT id, user_id, type, title, content, "
+                        "extracted_md, attachment, folder_id FROM %s "
+                        "WHERE id=%%s" % table, (doc_id,))
+                    row = cur.fetchone()
+                except Exception:
+                    row = None
+                if row:
+                    return row
+    finally:
+        conn.close()
+    return None
+
+
+def _convert_async(user, doc, kind, work):
+    """转换建任务记录后台跑：进度进任务中心、完成发通知，
+    客户端轮询 /api/import/tasks/<id>。"""
+    import import_tasks
+    import threading
+    title = doc.get('title') or '导入的笔记'
+    task_id = import_tasks.create_task(
+        user['id'], title, title=title,
+        mode='handwriting' if kind == 'handwriting' else 'text')
+    import_tasks.update_task(task_id, status='running', stage='parsing',
+                             progress=10)
+
+    def run():
+        try:
+            result, error = work(
+                lambda stage, progress: import_tasks.update_task(
+                    task_id, stage=stage, progress=progress))
+            if error:
+                import_tasks.fail_task(task_id, user['id'], error,
+                                       title=title)
+            else:
+                import_tasks.finish_task(
+                    task_id, user['id'],
+                    dict(result, kind=kind))
+        except Exception as e:
+            print('[import-convert] 转换失败：', e, flush=True)
+            import_tasks.fail_task(task_id, user['id'],
+                                   '转换失败，请重试', title=title)
+
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify({'task_id': task_id, 'status': 'pending',
+                    'progress': 0, 'stage': 'queued'}), 202
+
+
+@bp.route('/api/import/<int:doc_id>/convert-to-handwriting',
+          methods=['POST'])
+@require_login
+def convert_to_handwriting(doc_id, user=None):
+    """已导入条目转为手写笔记：原附件 PDF/图片走转手写管线
+    新建一篇（原条目不动）。Word 等无笔迹文件明说转不了。"""
+    doc = _owned_doc(doc_id, user['id'])
+    if not doc:
+        return jsonify({'error': '笔记不存在'}), 404
+    if doc['user_id'] != user['id']:
+        return jsonify({'error': '只能改自己的笔记'}), 403
+    att = (doc.get('attachment') or '').strip()
+    ext = att.rsplit('.', 1)[-1].lower() if '.' in att else ''
+    if ext not in ('pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'):
+        return jsonify({'error': '这份文件没有手写笔迹，转不了手写笔记；'
+                                 'Word 等文档转文字笔记即可'}), 400
+    path = os.path.join(UPLOAD_FOLDER, att)
+    if not att.startswith('imports/') or not os.path.isfile(path):
+        return jsonify({'error': '原文件找不到了'}), 404
+    raw = open(path, 'rb').read()
+    name = os.path.basename(att)
+    # 附件名是随机名，标题沿用原条目
+    if '.' in name:
+        name = (doc.get('title') or '手写笔记') + '.' + ext
+
+    def work(on_stage):
+        from routes.ink_import_routes import create_ink_import_doc
+        data, error = create_ink_import_doc(
+            user, raw, name, title=doc.get('title') or '',
+            folder_id=doc.get('folder_id'), on_stage=on_stage)
+        if error:
+            body, _status = error
+            payload = body.get_json() if hasattr(body, 'get_json') else {}
+            msg = ((payload.get('error') or {}).get('message')
+                   if isinstance(payload, dict) else None)
+            return None, msg or '转换失败，请重试'
+        return data, None
+
+    return _convert_async(user, doc, 'handwriting', work)
+
+
+@bp.route('/api/import/<int:doc_id>/convert-to-text', methods=['POST'])
+@require_login
+def convert_to_text(doc_id, user=None):
+    """已导入手写条目转为文字笔记：识别文字（搜索层）成正文
+    新建一篇（原手写条目不动）；没识别出字明说。"""
+    doc = _owned_doc(doc_id, user['id'])
+    if not doc:
+        return jsonify({'error': '笔记不存在'}), 404
+    if doc['user_id'] != user['id']:
+        return jsonify({'error': '只能改自己的笔记'}), 403
+
+    def work(on_stage):
+        on_stage('extracting', 40)
+        md = (doc.get('extracted_md') or '').strip()
+        if not md:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT text FROM paper_ocr WHERE doc_id=%s "
+                        "ORDER BY page", (doc_id,))
+                    md = '\n\n'.join(
+                        (r.get('text') or '').strip()
+                        for r in cur.fetchall()
+                        if (r.get('text') or '').strip())
+            finally:
+                conn.close()
+        if not md:
+            return None, '这篇还没识别出文字，转不了文字笔记'
+        from formula_text import normalize_formula_delimiters
+        md = normalize_formula_delimiters(md)
+        title_val = (doc.get('title') or '导入的笔记')[:255]
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                base_slug = make_slug(title_val)
+                slug_val = (ensure_unique_slug(conn, base_slug,
+                                               table='resources')
+                            if use_resources_write()
+                            else ensure_unique_slug(conn, base_slug))
+                pid_val = gen_public_id()
+                content_val = ('> 由手写笔记《%s》转成文字 · %s\n\n%s'
+                               % (title_val,
+                                  datetime.now().strftime('%Y-%m-%d'),
+                                  md))
+                if use_resources_write():
+                    _now = datetime.now()
+                    new_id = insert_resource(
+                        cur, user_id=user['id'], type='笔记',
+                        title=title_val, slug=slug_val,
+                        public_id=pid_val, content=content_val,
+                        extracted_md=md, visibility='private',
+                        audit_status='', format='md',
+                        attachment=doc.get('attachment'),
+                        folder_id=doc.get('folder_id'),
+                        created_at=_now, updated_at=_now)
+                else:
+                    cur.execute(
+                        "INSERT INTO docs (type, title, slug, public_id, "
+                        "content, extracted_md, user_id, visibility, "
+                        "audit_status, format, attachment, folder_id, "
+                        "created_at, updated_at) VALUES (%s, %s, %s, %s, "
+                        "%s, %s, %s, 'private', '', 'md', %s, %s, %s, %s)",
+                        ('笔记', title_val, slug_val, pid_val, content_val,
+                         md, user['id'], doc.get('attachment'),
+                         doc.get('folder_id'), datetime.now(),
+                         datetime.now()))
+                    new_id = cur.lastrowid
+                    sync_doc(cur, new_id)
+            conn.commit()
+        finally:
+            conn.close()
+        on_stage('done', 100)
+        return {'id': new_id, 'title': title_val, 'chars': len(md)}, None
+
+    return _convert_async(user, doc, 'text', work)
