@@ -163,7 +163,7 @@ onMounted(async () => {
 .follows-page { max-width: var(--content-wide); margin: 0 auto; padding: var(--page-pad-top) 18px 76px; box-sizing: border-box; }
 .fw-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .fw-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.fw-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
+.fw-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); }
 /* tab：单行不换行（横向可滑），选中只变底色/文字色，尺寸与未选中完全一致 */
 .fw-tabs { display: flex; gap: var(--sp-2); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
 .fw-tabs::-webkit-scrollbar { display: none; }
@@ -171,7 +171,7 @@ onMounted(async () => {
 .fw-tab {
   flex: 0 0 auto; padding: var(--sp-2) 18px; border-radius: 999px; cursor: pointer;
   border: none; background: transparent;
-  color: var(--text2); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background .18s, color .18s;
+  color: var(--text2); font-size: 13.5px; font-weight: var(--fw-semi); white-space: nowrap; transition: background .18s, color .18s;
 }
 .fw-tab.on { background: color-mix(in srgb, var(--brand-1) 14%, transparent); color: var(--brand-1); }
 /* 搜索框：暖纸扁平——透明底 + 细边框，不做白卡片 */
@@ -202,12 +202,12 @@ onMounted(async () => {
 }
 .fw-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .fw-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.fw-name { font-size: 14px; font-weight: 700; color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fw-name { font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fw-bio { font-size: 12.5px; color: var(--text2); line-height: 1.45; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fw-follow {
   flex-shrink: 0; padding: 6px var(--sp-4); border-radius: 999px; cursor: pointer;
   border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
-  font-size: 12.5px; font-weight: 600; transition: background .18s; white-space: nowrap;
+  font-size: 12.5px; font-weight: var(--fw-semi); transition: background .18s; white-space: nowrap;
 }
 .fw-follow:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
 .fw-follow.on {

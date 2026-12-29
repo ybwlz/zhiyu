@@ -1,17 +1,17 @@
 /* :root 默认 = 墨白（App 定案默认档，白底墨字）。漏加 data-theme 的页面也落墨白，
    不掉回蓝紫/暖纸。各主题仍通过 data-theme 覆盖。 */
 :root {
-  --bg: #ffffff;
-  --bg-soft: #f4f4f5;
+  --bg: #f6f6f7;
+  --bg-soft: #eeeef0;
   --text1: rgba(26, 26, 28, .94);
   --text2: rgba(92, 92, 96, .92);
-  --border: rgba(26, 26, 28, .1);
+  --border: rgba(26, 26, 28, .055);
   --card-bg: #ffffff;
 
-  --btn-bg: #f4f4f5;
+  --btn-bg: #eeeef0;
   --btn-text: rgba(26, 26, 28, .92);
   --btn-bg-hover: #e8e8ea;
-  --btn-border: rgba(26, 26, 28, .12);
+  --btn-border: rgba(26, 26, 28, .07);
   --btn-border-hover: rgba(38, 41, 46, .5);
   --btn-text-contrast: #ffffff;
 
@@ -19,17 +19,17 @@
   --brand-2: #555b63;
   --brand-3: #8e8e93;
 
-  --side-bg: #f4f4f5;
-  --side-border: rgba(26, 26, 28, .08);
+  --side-bg: #eff0f1;
+  --side-border: rgba(26, 26, 28, .045);
   --pill-bg: rgba(38, 41, 46, .09);
   --pill-text: #26292e;
   --tan-btn: #26292e;
   --tan-btn-hover: #3d4249;
   --amber-q: #e8b04b;
-  --hairline: rgba(26, 26, 28, .08);
+  --hairline: rgba(26, 26, 28, .04);
   --card-radius: 20px;
 
-  --shadow-1: 0 1px 2px rgba(26, 26, 28, .04), 0 10px 28px rgba(26, 26, 28, .07);
+  --shadow-1: 0 1px 2px rgba(26, 26, 28, .03), 0 8px 24px rgba(26, 26, 28, .055);
   --radius: 12px;
   --layout-max-width: 1152px;
   --layout-padding: 32px;
@@ -113,14 +113,35 @@
      命名铁律：`--on-xxx` 永远是「xxx 那一层上面该用的前景色」。
      只要坚持「底用 xxx，字用 on-xxx」，就不可能配错。
      ⚠️ 新增槽必须在 html.dark 与四套主题块里同时给值，否则切主题就是新的一处配对错误。 */
-  --text3: rgba(92, 92, 96, .86);       /* onPageTertiary：提示、占位 */
+  --text3: rgba(92, 92, 96, .92);       /* onPageTertiary：提示、占位 */
   --sheet: #ffffff;                     /* 浮层底 */
   --on-sheet: rgba(26, 26, 28, .92);    /* 浮层一级字 */
   --on-sheet-2: rgba(92, 92, 96, .88);  /* 浮层次要字 */
   --hover: rgba(26, 26, 28, .045);      /* 悬停态底 */
   --selected: rgba(38, 41, 46, .1);     /* 选中态底 */
   --disabled: rgba(26, 26, 28, .5);    /* 禁用态字 */
-  --divider: rgba(26, 26, 28, .08);     /* 分隔线（比 --border 更轻） */
+  --divider: rgba(26, 26, 28, .04);     /* 分隔线（比 --border 更轻） */
+
+  /* ── 质感规范（2026-12-30 五细节）──
+     分层靠 1%~3% 微对比色阶（--bg 页底 → --card-bg 卡面 → --sheet 浮层），
+     边框只留极淡分隔（--border alpha ≤.09、--divider ≤.055），不用纯黑。
+     字重四档走变量：深色主题整档细一档（见文末覆盖），防白字发胀。
+     动效分性格：跟手/展开用 --ease-out，情感反馈（点按/点赞/弹窗）用
+     --ease-spring 回弹；拖拽进行时不加过渡、松手回位才用 --ease-out。 */
+  --ink: #1a1a1c;
+  --surface-1: var(--bg-soft);
+  --surface-2: var(--card-bg);
+  --surface-3: var(--sheet);
+  --fw-normal: 400;
+  --fw-medium: 500;
+  --fw-semi: 600;
+  --fw-bold: 700;
+  --fw-xbold: 800;
+  --fw-black: 900;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --dur-fast: 160ms;
+  --dur-med: 280ms;
 }
 
 /* 桌面宽屏：内容宽三档各放宽一档（设置/话题/好友走 narrow，动态走 wide，广场走 full） */
@@ -146,7 +167,7 @@ html.dark {
   --bg-soft: #16181d;
   --text1: rgba(235, 235, 245, .86);
   --text2: rgba(235, 235, 245, .6);
-  --border: rgba(235, 235, 245, .16);
+  --border: rgba(235, 235, 245, .09);
   --card-bg: #16181d;
 
   --btn-bg: #32363f;
@@ -179,7 +200,7 @@ html.dark {
   --hover: rgba(255, 255, 255, .06);
   --selected: rgba(168, 177, 255, .20);
   --disabled: rgba(235, 235, 245, .45);
-  --divider: rgba(235, 235, 245, .08);
+  --divider: rgba(235, 235, 245, .045);
 
   /* 代码高亮配色（深色：亮色系） */
   --code-kw: #ff7b72;
@@ -204,7 +225,7 @@ body {
 /* ── 用户等级徽章（QQ 式 LV）：铜棕底白字，广场作者名旁、个人主页昵称旁共用 ── */
 .lv-badge {
   display: inline-flex; align-items: center;
-  font-size: 10px; font-weight: 800; line-height: 1;
+  font-size: 10px; font-weight: var(--fw-xbold); line-height: 1;
   padding: 3px 6px; border-radius: 6px;
   background: var(--brand-1); color: #fff;
   letter-spacing: .02em;
@@ -228,16 +249,16 @@ html {
    原深空星际并入此档，星空背景不再是独立主题。 */
 html[data-theme="black"] {
   --bg: #0a0a0b;
-  --bg-soft: #141416;
+  --bg-soft: #121214;
   --text1: rgba(245, 245, 247, .94);
   --text2: rgba(184, 184, 190, .8);
-  --border: rgba(245, 245, 247, .13);
+  --border: rgba(245, 245, 247, .075);
   --card-bg: #141416;
 
   --btn-bg: #1a1a1d;
   --btn-text: rgba(245, 245, 247, .92);
   --btn-bg-hover: #26262a;
-  --btn-border: rgba(245, 245, 247, .16);
+  --btn-border: rgba(245, 245, 247, .09);
   --btn-border-hover: rgba(217, 169, 92, .55);
   --btn-text-contrast: #1a1408;
 
@@ -246,16 +267,16 @@ html[data-theme="black"] {
   --brand-3: #e8c07a;
 
   --side-bg: #101012;
-  --side-border: rgba(245, 245, 247, .09);
+  --side-border: rgba(245, 245, 247, .05);
   --pill-bg: rgba(217, 169, 92, .18);
   --pill-text: #e8c07a;
   --tan-btn: #9a6a35;
   --tan-btn-hover: #b07f42;
   --amber-q: #e8b04b;
-  --hairline: rgba(245, 245, 247, .09);
+  --hairline: rgba(245, 245, 247, .045);
   --card-radius: 20px;
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .55);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .35), 0 10px 28px rgba(0, 0, 0, .45);
 
   --switch-track: var(--bg-soft);
   --switch-track-border: var(--border);
@@ -274,7 +295,7 @@ html[data-theme="black"] {
   --hover: rgba(255, 255, 255, .06);
   --selected: rgba(217, 169, 92, .2);
   --disabled: rgba(245, 245, 247, .45);
-  --divider: rgba(245, 245, 247, .09);
+  --divider: rgba(245, 245, 247, .045);
 
   /* 代码高亮配色（玄黑：亮色系） */
   --code-kw: #ff7b72;
@@ -293,7 +314,7 @@ html[data-theme="sky"] {
   --bg-soft: #f4f9fe;
   --text1: rgba(28, 43, 58, .94);
   --text2: rgba(63, 84, 108, .9);
-  --border: rgba(28, 43, 58, .12);
+  --border: rgba(28, 43, 58, .07);
   --card-bg: rgba(255, 255, 255, .78);
 
   --btn-bg: rgba(255, 255, 255, .85);
@@ -343,17 +364,17 @@ html[data-theme="sky"] {
    纯白底、近黑墨字、墨色强调（App zyInkWhitePalette 同色值）；
    原纯色简约/素白并入此档，强调色不再是简约蓝。 */
 html[data-theme="inkwhite"] {
-  --bg: #ffffff;
-  --bg-soft: #f4f4f5;
+  --bg: #f6f6f7;
+  --bg-soft: #eeeef0;
   --text1: rgba(26, 26, 28, .94);
   --text2: rgba(92, 92, 96, .92);
-  --border: rgba(26, 26, 28, .1);
+  --border: rgba(26, 26, 28, .055);
   --card-bg: #ffffff;
 
-  --btn-bg: #f4f4f5;
+  --btn-bg: #eeeef0;
   --btn-text: rgba(26, 26, 28, .92);
   --btn-bg-hover: #e8e8ea;
-  --btn-border: rgba(26, 26, 28, .12);
+  --btn-border: rgba(26, 26, 28, .07);
   --btn-border-hover: rgba(38, 41, 46, .5);
   --btn-text-contrast: #ffffff;
 
@@ -361,17 +382,17 @@ html[data-theme="inkwhite"] {
   --brand-2: #555b63;
   --brand-3: #8e8e93;
 
-  --side-bg: #f4f4f5;
-  --side-border: rgba(26, 26, 28, .08);
+  --side-bg: #eff0f1;
+  --side-border: rgba(26, 26, 28, .045);
   --pill-bg: rgba(38, 41, 46, .09);
   --pill-text: #26292e;
   --tan-btn: #26292e;
   --tan-btn-hover: #3d4249;
   --amber-q: #e8b04b;
-  --hairline: rgba(26, 26, 28, .08);
+  --hairline: rgba(26, 26, 28, .04);
   --card-radius: 20px;
 
-  --shadow-1: 0 1px 2px rgba(26, 26, 28, .04), 0 10px 28px rgba(26, 26, 28, .07);
+  --shadow-1: 0 1px 2px rgba(26, 26, 28, .03), 0 8px 24px rgba(26, 26, 28, .055);
 
   --switch-track: var(--bg-soft);
   --switch-track-border: var(--border);
@@ -383,14 +404,14 @@ html[data-theme="inkwhite"] {
   --overlay-bg: rgba(26, 26, 28, .42);
 
   /* 语义槽（墨白：纯白卡 + 中性墨灰字） */
-  --text3: rgba(92, 92, 96, .86);
+  --text3: rgba(92, 92, 96, .92);
   --sheet: #ffffff;
   --on-sheet: rgba(26, 26, 28, .92);
   --on-sheet-2: rgba(92, 92, 96, .88);
   --hover: rgba(26, 26, 28, .045);
   --selected: rgba(38, 41, 46, .1);
   --disabled: rgba(26, 26, 28, .5);
-  --divider: rgba(26, 26, 28, .08);
+  --divider: rgba(26, 26, 28, .04);
 }
 
 /* ── 主题四：暖纸 Paper（浅色，可选非默认） ────────────────────
@@ -401,7 +422,7 @@ html[data-theme="paper"] {
   --bg-soft: #faf6ec;
   --text1: rgba(46, 38, 28, .93);
   --text2: rgba(96, 80, 60, .92);
-  --border: rgba(96, 74, 44, .14);
+  --border: rgba(96, 74, 44, .08);
   --card-bg: #fffdf6;
 
   --btn-bg: #fffdf6;
@@ -423,7 +444,7 @@ html[data-theme="paper"] {
   --tan-btn: #c08a4e;          /* 实心陶土按钮（去回答） */
   --tan-btn-hover: #a97a44;
   --amber-q: #e8b04b;          /* 今日一问的 ? 圆 */
-  --hairline: rgba(96, 74, 44, .12);
+  --hairline: rgba(96, 74, 44, .06);
   --card-radius: 20px;
 
   --shadow-1: 0 1px 2px rgba(72, 52, 28, .05), 0 10px 28px rgba(72, 52, 28, .08);
@@ -445,7 +466,7 @@ html[data-theme="paper"] {
   --hover: rgba(46, 38, 28, .045);
   --selected: rgba(154, 106, 53, .16);
   --disabled: rgba(46, 38, 28, .52);
-  --divider: rgba(96, 74, 44, .10);
+  --divider: rgba(96, 74, 44, .055);
 }
 /* 平板/触屏：点击按钮/链接时不闪浏览器默认高亮（保留各组件自定义 hover/active 反馈） */
 button, a, [role='button'] { -webkit-tap-highlight-color: transparent; }
@@ -508,7 +529,7 @@ html {
   --el-color-primary-light-7: color-mix(in srgb, var(--brand-1) 36%, #ffffff);
   --el-color-primary-light-8: color-mix(in srgb, var(--brand-1) 22%, #ffffff);
   --el-color-primary-light-9: color-mix(in srgb, var(--brand-1) 12%, #ffffff);
-  --el-color-primary-dark-2: color-mix(in srgb, var(--brand-1) 80%, #000000);
+  --el-color-primary-dark-2: color-mix(in srgb, var(--brand-1) 80%, #1a1a1c);
 
   --el-bg-color: var(--card-bg);
   --el-bg-color-overlay: var(--card-bg);
@@ -555,7 +576,7 @@ html[data-theme="deepsea"] {
 .el-dialog__title,
 .el-message-box__title {
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text1);
 }
 .el-dialog__body,
@@ -597,7 +618,7 @@ html[data-theme="deepsea"] {
 .el-dropdown-menu__item.is-active,
 .el-select-dropdown__item.selected {
   color: var(--brand-1);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 
 /* ── 输入框 el-input / el-textarea：纸底、细线边框，聚焦时铜棕边框 ── */
@@ -824,7 +845,7 @@ html[data-theme="deepsea"] {
 html[data-theme="forest"] {
   --bg: #16241b; --bg-soft: #1d2f23;
   --text1: rgba(238, 243, 230, .93); --text2: rgba(196, 212, 186, .72);
-  --border: rgba(196, 212, 186, .16); --card-bg: #1e3024;
+  --border: rgba(196, 212, 186, .09); --card-bg: #1e3024;
   --btn-bg: #243a2b; --btn-text: rgba(238, 243, 230, .92); --btn-bg-hover: #2b4633;
   --btn-border: rgba(196, 212, 186, .2); --btn-border-hover: rgba(150, 190, 140, .55);
   --btn-text-contrast: #16241b;
@@ -843,7 +864,7 @@ html[data-theme="forest"] {
 html[data-theme="sunset"] {
   --bg: #f7e8d5; --bg-soft: #fbf1e0;
   --text1: rgba(74, 44, 24, .93); --text2: rgba(122, 82, 52, .95);
-  --border: rgba(150, 96, 52, .18); --card-bg: #fff7ea;
+  --border: rgba(150, 96, 52, .1); --card-bg: #fff7ea;
   --btn-bg: #fff7ea; --btn-text: rgba(74, 44, 24, .92); --btn-bg-hover: #ffffff;
   --btn-border: rgba(150, 96, 52, .22); --btn-border-hover: rgba(196, 110, 52, .55);
   --btn-text-contrast: #2a1608;
@@ -862,7 +883,7 @@ html[data-theme="sunset"] {
 html[data-theme="deepsea"] {
   --bg: #0e1e33; --bg-soft: #142a45;
   --text1: rgba(226, 238, 251, .93); --text2: rgba(170, 198, 228, .72);
-  --border: rgba(170, 198, 228, .16); --card-bg: #162d49;
+  --border: rgba(170, 198, 228, .09); --card-bg: #162d49;
   --btn-bg: #1b3656; --btn-text: rgba(226, 238, 251, .92); --btn-bg-hover: #22426a;
   --btn-border: rgba(170, 198, 228, .2); --btn-border-hover: rgba(120, 175, 235, .55);
   --btn-text-contrast: #0e1e33;
@@ -915,7 +936,7 @@ body input[class]:focus-visible, body textarea[class]:focus-visible, body select
   position: fixed; top: -60px; left: 16px; z-index: 100000;
   padding: 10px 18px; border-radius: 999px;
   background: var(--brand-1); color: var(--btn-text-contrast);
-  font-size: 14px; font-weight: 600; text-decoration: none;
+  font-size: 14px; font-weight: var(--fw-semi); text-decoration: none;
   transition: top .15s ease;
 }
 .skip-link:focus-visible { top: 12px; }
@@ -928,3 +949,77 @@ body input[class]:focus-visible, body textarea[class]:focus-visible, body select
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   质感五细节落地层（2026-12-30）
+   ① 微对比分层：页底/卡面/浮层色阶见各主题 --bg/--card-bg/--sheet，
+      边框 alpha 已整体压淡；卡片默认无描边感、靠底色差+极轻影分层。
+   ② 深色字重细一档：600→500、700→600、800→700、900→800。
+   ③ 流式水墨渐显在 AIAssistant 的 .ai-ink-chunk；行内图标基线对齐。
+   ④ 等宽数字全站：统计/币数/表格/计时数字宽度恒定、跳动不抖。
+   ⑤ 动效分性格：点按回弹 --ease-spring，展开/跟手 --ease-out。
+   ============================================================ */
+html.dark,
+html[data-theme="black"],
+html[data-theme="forest"],
+html[data-theme="deepsea"] {
+  --fw-semi: 500;
+  --fw-bold: 600;
+  --fw-xbold: 700;
+  --fw-black: 800;
+}
+body {
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+/* 行内图标与文字基线对齐：随字号缩放，不用写死 px 偏移 */
+.app-ic { vertical-align: -0.14em; }
+button .app-ic, a .app-ic { flex: none; }
+/* 点按情感反馈：轻压 + 回弹（组件自有 transform 时以组件为准） */
+button:not(:disabled) { transition: transform var(--dur-fast) var(--ease-spring); }
+button:not(:disabled):active { transform: scale(.97); }
+/* 点赞/收藏等情感动作：图标 Q 弹一下 */
+@keyframes zy-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+.liked .app-ic, .is-liked .app-ic, .faved .app-ic, .is-faved .app-ic {
+  animation: zy-pop 360ms var(--ease-spring);
+}
+/* 网格展开丝滑过渡：0fr→1fr，不用 max-height 猜高度 */
+.zy-expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-med) var(--ease-out);
+}
+.zy-expand.open { grid-template-rows: 1fr; }
+.zy-expand > * { overflow: hidden; min-height: 0; }
+/* 弹窗/浮层入场：轻微上浮+回弹落定 */
+@keyframes zy-rise {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.el-dialog, .el-message-box, .el-popover.el-popper {
+  animation: zy-rise var(--dur-med) var(--ease-spring);
+}
+/* 输入聚焦：柔光圈代替硬边框跳变 */
+.el-input__wrapper { transition: box-shadow var(--dur-fast) var(--ease-out); }
+.el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1px var(--brand-1) inset,
+              0 0 0 3px color-mix(in srgb, var(--brand-1) 16%, transparent);
+}
+/* 加载骨架：微对比底 + 缓慢流光，失败/空态走 .el-empty 统一弱化 */
+.zy-skeleton {
+  border-radius: var(--r-md);
+  background: linear-gradient(100deg, var(--surface-1) 40%,
+    color-mix(in srgb, var(--surface-1) 55%, var(--surface-2)) 50%,
+    var(--surface-1) 60%);
+  background-size: 200% 100%;
+  animation: zy-shimmer 1.4s linear infinite;
+}
+@keyframes zy-shimmer { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+.el-empty__description p { color: var(--text3); }
+/* 表格数字列等宽（body 已设，此处防组件重置） */
+.el-table .cell { font-variant-numeric: tabular-nums; }

@@ -1306,7 +1306,7 @@ export default {
 /* 合集横幅轮播：卡宽固定不拉宽，横向滚动露头 */
 .series-banner { margin-bottom: 16px; }
 .banner-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.banner-title { margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--text1); }
+.banner-title { margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: var(--fw-bold); color: var(--text1); }
 .banner-scroll {
   display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px;
   scroll-snap-type: x mandatory; scrollbar-width: none;
@@ -1328,7 +1328,7 @@ export default {
   display: flex; flex-direction: column; gap: 4px;
   background: linear-gradient(transparent, rgba(0,0,0,.55));
 }
-.banner-name { font-family: var(--font-display); font-size: 19px; font-weight: 700; line-height: 1.3;
+.banner-name { font-family: var(--font-display); font-size: 19px; font-weight: var(--fw-bold); line-height: 1.3;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;  overflow-wrap: anywhere; }
 .banner-desc { font-size: 12.5px; opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .banner-meta { font-size: 12px; opacity: .8; }
@@ -1364,7 +1364,7 @@ export default {
   background: var(--btn-bg);
   color: var(--text2);
 }
-.ss-go { border: none; color: #fff; font-weight: 600; background: var(--brand-1); }
+.ss-go { border: none; color: #fff; font-weight: var(--fw-semi); background: var(--brand-1); }
 .ss-block { margin-top: 14px; }
 .ss-head {
   display: flex; justify-content: space-between; align-items: center;
@@ -1381,14 +1381,14 @@ export default {
 }
 .ss-tag:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .ss-tag.hot { color: var(--brand-1); }
-.ss-tag.on { color: var(--brand-1); border-color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); font-weight: 600; }
+.ss-tag.on { color: var(--brand-1); border-color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); font-weight: var(--fw-semi); }
 
 /* ── 页头 ── */
 .sq-head { margin-bottom: 18px; }
 .sq-title {
   font-family: var(--font-display);
   font-size: var(--title-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text1);
   margin: 0 0 var(--sp-1);
   letter-spacing: .02em;
@@ -1428,7 +1428,7 @@ export default {
   cursor: pointer;
   position: relative;
 }
-.sq-tab.on { color: var(--text1); font-weight: 700; }
+.sq-tab.on { color: var(--text1); font-weight: var(--fw-bold); }
 .sq-tab.on::after {
   content: '';
   position: absolute;
@@ -1466,7 +1466,7 @@ export default {
   background: var(--brand-1);
   border-color: var(--brand-1);
   color: #fff;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 
 /* ── 发布框 ── */
@@ -1498,7 +1498,7 @@ export default {
   background: var(--brand-1);
   color: #fff;
   font-size: var(--fs-base);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 .composer-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .composer-fake { font-size: 14px; }
@@ -1517,7 +1517,7 @@ export default {
   font: inherit;
   resize: vertical;
 }
-.composer-title { font-size: var(--fs-lg); font-weight: 700; font-family: var(--font-display); margin-bottom: 6px; }
+.composer-title { font-size: var(--fs-lg); font-weight: var(--fw-bold); font-family: var(--font-display); margin-bottom: 6px; }
 .composer-content { font-size: 14px; line-height: 1.7; }
 .composer-title::placeholder,
 .composer-content::placeholder { color: var(--text2); }
@@ -1579,7 +1579,7 @@ export default {
   background: var(--brand-1);
   color: #fff;
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   padding: var(--sp-2) 18px;
   border-radius: 999px;
   cursor: pointer;
@@ -1619,7 +1619,7 @@ export default {
   align-items: center;
   justify-content: center;
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: #fff;
   background: var(--brand-1);
 }
@@ -1627,7 +1627,7 @@ export default {
 /* 作者行：左半边可换行，关注按钮固定在行尾不掉行 */
 .row-author { display: flex; align-items: flex-start; gap: 6px; flex-wrap: nowrap; margin-bottom: 6px; }
 .row-author-left { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.row-author-name { border: none; background: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: 700; color: var(--text1); cursor: pointer; }
+.row-author-name { border: none; background: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: var(--fw-bold); color: var(--text1); cursor: pointer; }
 .row-author-name:hover { color: var(--brand-1); }
 .type-badge { color: var(--brand-1); font-size: var(--fs-sm); }
 .pin-badge {
@@ -1661,7 +1661,7 @@ export default {
   overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-size: var(--title-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text1);
   margin: 0 0 6px;
   cursor: pointer;
@@ -1716,7 +1716,7 @@ export default {
 }
 .fa-btn .app-ic { width: 15px; height: 15px; }
 .fa-btn:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); color: var(--brand-1); }
-.fa-btn.on { color: var(--brand-1); font-weight: 600; }
+.fa-btn.on { color: var(--brand-1); font-weight: var(--fw-semi); }
 
 .more-sentinel { height: 1px; }
 .feed-end { text-align: center; color: var(--text2); font-size: var(--fs-sm); padding: var(--sp-6) 0 var(--sp-2); }

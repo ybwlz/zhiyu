@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
   background: var(--surface, #fffdf6);
 }
 .pv-title {
-  font-family: var(--font-display, serif); font-size: var(--fs-base); font-weight: 700;
+  font-family: var(--font-display, serif); font-size: var(--fs-base); font-weight: var(--fw-bold);
   color: var(--text1); display: inline-flex; align-items: center; gap: 6px;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
 .pv-page-no { font-size: 11.5px; color: var(--text2); margin-bottom: var(--sp-2); text-align: center; }
 .pv-page canvas { display: block; max-width: 100%; height: auto; }
 .pv-state { text-align: center; padding: 22vh 20px 0; }
-.pv-state-t { font-family: var(--font-display, serif); font-size: 18px; font-weight: 700; color: var(--text1); margin: 0 0 var(--sp-2); }
+.pv-state-t { font-family: var(--font-display, serif); font-size: 18px; font-weight: var(--fw-bold); color: var(--text1); margin: 0 0 var(--sp-2); }
 .pv-state-d { font-size: 13.5px; color: var(--text2); margin: 0; }
 .pv-retry {
   margin-top: 18px; padding: 9px 22px; border-radius: 999px; cursor: pointer;

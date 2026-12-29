@@ -13,7 +13,7 @@
   background: transparent;
   border: none;
   color: var(--brand-1);
-  font-size: 12px; font-weight: 800;
+  font-size: 12px; font-weight: var(--fw-xbold);
   cursor: pointer;
   transition: all .15s;
 }

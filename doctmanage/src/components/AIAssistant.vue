@@ -115,7 +115,7 @@
             <div class="ai-answer" v-else-if="m.html" v-html="m.content"></div>
             <div class="ai-user-q" v-else-if="m.role === 'user'">{{ m.content }}</div>
             <div class="ai-answer" v-else-if="m.content && !m.stream" v-html="renderMd(m.content)"></div>
-            <div class="ai-answer ai-streaming" v-else-if="m.content && m.stream">{{ m.content }}</div>
+            <div class="ai-answer ai-streaming" v-else-if="m.content && m.stream"><span v-for="(c, ci) in inkChunks(m.content)" :key="ci" class="ai-ink-chunk">{{ c }}</span></div>
             <div v-if="m.failed && !isFileCard(m, i)" class="ai-actions">
               <button class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重试</button>
             </div>
@@ -207,7 +207,7 @@
             <button class="ai-act" type="button" @click="copyMsg(docMsg)"><AppIcon name="copy" /> {{ docMsg.copied ? '已复制' : '复制' }}</button>
           </header>
           <div class="ai-doc-body">
-            <div v-if="docMsg.stream" class="ai-answer ai-streaming">{{ draftContent(docMsg) }}</div>
+            <div v-if="docMsg.stream" class="ai-answer ai-streaming"><span v-for="(c, ci) in inkChunks(draftContent(docMsg))" :key="ci" class="ai-ink-chunk">{{ c }}</span></div>
             <div v-else class="ai-answer" v-html="renderMd(draftContent(docMsg))"></div>
           </div>
         </div>
@@ -369,6 +369,14 @@ const msgBoxRef = ref(null)
 const quota = ref(null) // {used, quota}
 
 const md = new MarkdownIt({ breaks: true, linkify: true, html: false })
+// 流式水墨渐显：正文按 ~14 字切块，key 按块序稳定——旧块 DOM 不重建，
+// 只有新块挂载时播 opacity+blur 晕染动画，字不再逐个硬蹦。
+const inkChunks = (t) => {
+  const str = String(t || '')
+  const out = []
+  for (let i = 0; i < str.length; i += 14) out.push(str.slice(i, i + 14))
+  return out
+}
 const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 // 公式占位 + KaTeX 渲染（不依赖外部 MathJax 脚本）
 const renderMd = (t) => {
@@ -1434,7 +1442,7 @@ watch(open, (v) => {
   display: flex; align-items: center; justify-content: center;
   font-size: var(--fs-xl);
 }
-.ai-title { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--text1); letter-spacing: .02em; }
+.ai-title { font-family: var(--font-display); font-weight: var(--fw-bold); font-size: 17px; color: var(--text1); letter-spacing: .02em; }
 .ai-status { font-size: var(--fs-sm); color: var(--text2); display: flex; align-items: center; gap: 5px; }
 .status-dot {
   width: 7px; height: 7px; border-radius: 50%;
@@ -1478,7 +1486,7 @@ watch(open, (v) => {
 .ai-user-q {
   font-family: var(--font-display);
   font-size: 15.5px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   line-height: 1.7;
   color: var(--text1);
   border-left: 2px solid var(--brand-1);
@@ -1549,6 +1557,12 @@ watch(open, (v) => {
 }
 /* 流式中的纯文本：与正文同款排版（不再是等宽字体） */
 .ai-answer.ai-streaming { white-space: pre-wrap; }
+/* 水墨晕染：新块从淡+糊渐显到实，像墨在纸上洇开 */
+@keyframes ai-ink-in {
+  from { opacity: 0; filter: blur(5px); }
+  to { opacity: 1; filter: blur(0); }
+}
+.ai-ink-chunk { animation: ai-ink-in 520ms var(--ease-out) both; }
 
 /* 思考中：简洁的“正在思考…”状态（思考内容不裸露） */
 .ai-thinking {
@@ -1644,11 +1658,11 @@ watch(open, (v) => {
 }
 .ai-index-ico .app-ic { width: 16px; height: 16px; }
 .ai-index-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ai-index-act { font-size: var(--fs-xs); font-weight: 700; color: var(--brand-1); letter-spacing: .04em; }
+.ai-index-act { font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--brand-1); letter-spacing: .04em; }
 .ai-index-title {
   font-family: var(--font-display);
   font-size: var(--fs-base);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text1);
   line-height: 1.4;
   overflow: hidden;
@@ -1757,7 +1771,7 @@ watch(open, (v) => {
   border-radius: 10px;
   padding: 10px 18px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   cursor: pointer;
   background: var(--brand-1);
   color: #fff;
@@ -1782,11 +1796,11 @@ watch(open, (v) => {
 /* 浮窗（400px 窄面板）：抽屉铺满整个面板，不留一截聊天露在外面 */
 .ai-assistant:not(.is-page) .ai-sessions { width: 100%; }
 .ai-sessions-head { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-4) var(--sp-4) 10px; }
-.ai-sessions-title { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-lg); color: var(--text1); }
+.ai-sessions-title { font-family: var(--font-display); font-weight: var(--fw-bold); font-size: var(--fs-lg); color: var(--text1); }
 .ai-sessions-new {
   margin: 0 var(--sp-4) 10px; padding: 9px 0; border-radius: 10px; cursor: pointer;
   border: 1px solid var(--btn-border); background: transparent; color: var(--brand-1);
-  font-size: 13.5px; font-weight: 600;
+  font-size: 13.5px; font-weight: var(--fw-semi);
 }
 .ai-sessions-new:hover { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .ai-sessions-new:disabled { opacity: .45; cursor: not-allowed; }

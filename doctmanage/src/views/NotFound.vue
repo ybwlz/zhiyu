@@ -36,7 +36,7 @@ const router = useRouter()
   box-shadow: var(--shadow-1);
 }
 .nf-code {
-  font-size: 88px; font-weight: 900; line-height: 1;
+  font-size: 88px; font-weight: var(--fw-black); line-height: 1;
   letter-spacing: 4px;
   background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
   -webkit-background-clip: text;
@@ -56,7 +56,7 @@ const router = useRouter()
   0%, 100% { transform: translateY(0) rotate(-4deg); }
   50% { transform: translateY(-14px) rotate(4deg); }
 }
-.nf-title { font-size: var(--fs-xl); font-weight: 700; color: var(--text1); margin: 0 0 10px; }
+.nf-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--text1); margin: 0 0 10px; }
 .nf-desc { font-size: 13.5px; color: var(--text2); margin: 0 0 30px; }
 .nf-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .nf-btn {

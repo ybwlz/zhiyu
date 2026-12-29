@@ -522,7 +522,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
 .se-page { padding: var(--page-pad-top) 32px 76px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .se-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .se-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.se-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); font-family: var(--font-display); }
+.se-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
 .se-tip { text-align: center; padding: 44px 0; color: var(--text2); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; margin-bottom: var(--sp-4); flex-wrap: wrap; }
 .seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }

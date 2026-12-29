@@ -394,7 +394,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   gap: var(--sp-2);
   text-decoration: none;
   color: var(--text1);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   font-size: 17px;
   flex-shrink: 0;
   border: none;
@@ -437,7 +437,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   border: none;
   color: #fff;
   background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 .brand-mark {
   width: 30px;
@@ -479,7 +479,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
 }
 .nav-link.active {
   color: var(--text1);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 .nav-link.active::after {
   content: '';
@@ -534,7 +534,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   min-width: 16px; height: 16px; padding: 0 var(--sp-1);
   border-radius: 999px;
   background: #ef4444; color: #fff;
-  font-size: 10px; font-weight: 700;
+  font-size: 10px; font-weight: var(--fw-bold);
   display: flex; align-items: center; justify-content: center;
 }
 .bell-panel {
@@ -563,11 +563,11 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
 .site-me-avatar {
   width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  background: var(--brand-1); color: #fff; font-size: 17px; font-weight: 700;
+  background: var(--brand-1); color: #fff; font-size: 17px; font-weight: var(--fw-bold);
   object-fit: cover;
 }
 .site-me-info { min-width: 0; }
-.site-me-name { font-size: 14px; font-weight: 700; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site-me-name { font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .site-me-email { font-size: var(--fs-sm); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .site-me-item {
   display: block; width: 100%; box-sizing: border-box;
@@ -582,12 +582,12 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   border-bottom: 1px solid var(--border);
   position: sticky; top: 0; background: var(--bg-soft);
 }
-.bell-title { font-size: 14px; font-weight: 700; color: var(--text1); }
+.bell-title { font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); }
 .bell-readall {
   border: none; background: none;
   color: var(--brand-1); font-size: var(--fs-sm); cursor: pointer;
 }
-.bell-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: 700; font-size: var(--fs-sm); padding: 10px 0; cursor: pointer; }
+.bell-all { display: block; width: 100%; border: none; border-top: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: var(--fw-bold); font-size: var(--fs-sm); padding: 10px 0; cursor: pointer; }
 .bell-empty { padding: 30px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); }
 .bell-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-family: inherit; }
 .bell-item {
@@ -632,7 +632,7 @@ const isManager = () => auth.isLogin && ['admin', 'moderator'].includes(auth.use
   width: 30px; height: 30px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  color: #fff; font-size: var(--fs-md); font-weight: 700;
+  color: #fff; font-size: var(--fs-md); font-weight: var(--fw-bold);
   display: inline-flex; align-items: center; justify-content: center;
   border: 2px solid var(--bg);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);

@@ -75,13 +75,13 @@ html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
   letter-spacing: 2.5px;
   text-transform: uppercase;
   color: var(--st-copper);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin: 0 0 14px;
 }
 .st-title {
   font-family: var(--st-serif);
   font-size: clamp(34px, 4.4vw, 50px);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   line-height: 1.2;
   letter-spacing: .01em;
   margin: 0 0 14px;
@@ -98,7 +98,7 @@ html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
   padding: 13px 26px;
   border-radius: 999px;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   text-decoration: none;
   color: var(--st-ink);
   border: 1px solid var(--st-line);
@@ -134,13 +134,13 @@ html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
   letter-spacing: 2.5px;
   text-transform: uppercase;
   color: var(--st-copper);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin: 0 0 12px;
 }
 .st-sec-title {
   font-family: var(--st-serif);
   font-size: clamp(26px, 3.4vw, 36px);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   line-height: 1.25;
   margin: 0 0 12px;
 }
@@ -150,7 +150,7 @@ html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
 /* 通用小件 */
 .st-tag {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   color: var(--st-copper);
   background: rgba(154, 106, 53, .1);
   border: 1px solid rgba(154, 106, 53, .28);
@@ -187,7 +187,7 @@ html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
   margin-right: 8px;
   font-family: var(--st-serif);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: #fffdf6;
   background: var(--st-seal);
   border-radius: 3px;
@@ -200,7 +200,7 @@ html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
   border-radius: 18px;
 }
 .st-rule { border: none; border-top: 1px solid var(--st-line); margin: 0; }
-.st-num { font-family: var(--st-serif); font-weight: 700; color: var(--st-copper); font-variant-numeric: tabular-nums; }
+.st-num { font-family: var(--st-serif); font-weight: var(--fw-bold); color: var(--st-copper); font-variant-numeric: tabular-nums; }
 
 /* 深色块（与 Home 下载区同款） */
 .st-dark {
@@ -213,7 +213,7 @@ html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
 .st-dark .st-sec-desc { color: rgba(245, 239, 226, .72); }
 
 /* 文本链接 */
-.st-link { color: var(--st-copper); text-decoration: none; font-weight: 600; }
+.st-link { color: var(--st-copper); text-decoration: none; font-weight: var(--fw-semi); }
 .st-link:hover { text-decoration: underline; }
 
 /* 滚动渐现（与 Home 同款） */
@@ -222,7 +222,7 @@ html[data-theme="deepsea"] .kb-site { --st-dark: #0c1c30; }
 
 /* 表单 */
 .st-field { display: flex; flex-direction: column; gap: 8px; }
-.st-field > span { font-size: 13px; font-weight: 600; }
+.st-field > span { font-size: 13px; font-weight: var(--fw-semi); }
 .st-field > span em { color: var(--st-seal); font-style: normal; }
 .st-input {
   width: 100%;

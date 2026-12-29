@@ -380,7 +380,7 @@ const doPwdLogin = () => {
   font-size: 22px;
   box-shadow: 0 8px 22px color-mix(in srgb, var(--brand-1) 45%, transparent);
 }
-.brand-name { font-size: var(--title-md); font-weight: 800; margin: var(--sp-3) 0 var(--sp-1); color: var(--text1); }
+.brand-name { font-size: var(--title-md); font-weight: var(--fw-xbold); margin: var(--sp-3) 0 var(--sp-1); color: var(--text1); }
 .brand-tagline { font-size: var(--fs-md); color: var(--text2); margin: 0; }
 
 .login-tabs {
@@ -408,7 +408,7 @@ const doPwdLogin = () => {
   background: var(--card-bg);
   color: var(--text1);
   box-shadow: var(--shadow-1);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 
 .login-fields { display: flex; flex-direction: column; gap: 14px; }
@@ -439,12 +439,12 @@ const doPwdLogin = () => {
   border: none;
   border-radius: 999px;
   font-size: var(--fs-base);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
 }
 .submit-btn:hover { opacity: .92; }
 
-.reset-title { font-size: var(--fs-lg); font-weight: 700; color: var(--text1); margin: 0; }
+.reset-title { font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text1); margin: 0; }
 .captcha-img {
   flex-shrink: 0; height: 40px; min-width: 104px; padding: 0 6px;
   border: 1px solid var(--border); border-radius: 10px; background: var(--btn-bg);
@@ -454,7 +454,7 @@ const doPwdLogin = () => {
 .login-hint { text-align: center; font-size: 12.5px; color: var(--text2); margin: 14px 0 0; }
 .hint-link { border: none; background: none; padding: 0; font: inherit;
   color: var(--brand-1);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   cursor: pointer;
 }
 .hint-link:hover { text-decoration: underline; }
@@ -482,7 +482,7 @@ const doPwdLogin = () => {
   line-height: 1.7;
 }
 .agree-link { border: none; background: none; padding: 0; font: inherit;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--brand-1);
   cursor: pointer;
   text-decoration: underline;
@@ -526,7 +526,7 @@ const doPwdLogin = () => {
 .legal-modal-head h3 {
   margin: 0;
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text1);
 }
 .legal-close {
@@ -550,7 +550,7 @@ const doPwdLogin = () => {
 .lm-sec { margin-bottom: 22px; }
 .lm-sec-title {
   font-size: var(--fs-base);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--text1);
   margin: 0 0 10px;
   padding-bottom: var(--sp-2);
@@ -575,7 +575,7 @@ const doPwdLogin = () => {
   border: none;
   border-radius: 999px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   color: #fff;
   cursor: pointer;
   background: linear-gradient(120deg, var(--brand-1), var(--brand-2));

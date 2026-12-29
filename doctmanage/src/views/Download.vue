@@ -280,7 +280,7 @@ const saclSteps = [
 .dl-version {
   margin: 14px 0 0;
   font-size: var(--fs-md);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--st-copper);
   font-variant-numeric: tabular-nums;
 }
@@ -292,7 +292,7 @@ const saclSteps = [
 .dl-retry {
   margin-left: 8px; padding: 4px 14px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--st-copper); background: transparent;
-  color: var(--st-copper); font: inherit; font-weight: 700;
+  color: var(--st-copper); font: inherit; font-weight: var(--fw-bold);
 }
 .dl-retry:disabled { opacity: .5; cursor: wait; }
 .dl-installed {
@@ -339,7 +339,7 @@ const saclSteps = [
   top: 14px;
   right: 14px;
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--btn-text-contrast, #fffdf6);
   background: var(--st-copper2);
   padding: 3px 10px;

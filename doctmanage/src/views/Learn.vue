@@ -256,7 +256,7 @@ onUnmounted(() => { if (offNet) offNet() })
   border-bottom: 1px solid var(--hairline, var(--border));
 }
 .dg-date {
-  margin: 0 0 var(--sp-2); font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: .02em;
+  margin: 0 0 var(--sp-2); font-size: 40px; font-weight: var(--fw-bold); line-height: 1.15; letter-spacing: .02em;
   color: var(--text1);
   font-family: var(--font-display);
 }
@@ -289,7 +289,7 @@ onUnmounted(() => { if (offNet) offNet() })
   display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid var(--border); border-radius: 50%;
   background: var(--card-bg); color: var(--text1); cursor: pointer;
-  font-size: var(--fs-md); font-weight: 800; letter-spacing: .5px;
+  font-size: var(--fs-md); font-weight: var(--fw-xbold); letter-spacing: .5px;
 }
 .dg-ai:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .dg-avatar {
@@ -301,7 +301,7 @@ onUnmounted(() => { if (offNet) offNet() })
   padding: 0; overflow: hidden;
   border: none; border-radius: 50%;
   background: var(--tan-btn, #c08a4e); color: #fff;
-  font-size: var(--fs-lg); font-weight: 700; cursor: pointer;
+  font-size: var(--fs-lg); font-weight: var(--fw-bold); cursor: pointer;
   font-family: var(--font-display);
   display: inline-flex; align-items: center; justify-content: center;
 }
@@ -317,7 +317,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .dg-sec + .dg-sec { border-top: 1px solid var(--hairline, var(--border)); padding-top: 30px; }
 /* 区块标题：kicker 式——小号衬线、宽字距、铜棕，后面一条细线拉满 */
 .dg-h {
-  margin: 0 0 var(--sp-4); font-size: 12.5px; font-weight: 700; letter-spacing: .28em; color: var(--brand-1);
+  margin: 0 0 var(--sp-4); font-size: 12.5px; font-weight: var(--fw-bold); letter-spacing: .28em; color: var(--brand-1);
   font-family: var(--font-display);
   display: flex; align-items: center; gap: var(--sp-3);
 }
@@ -335,7 +335,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .dg-read-ic .app-ic { width: 22px; height: 22px; }
 .dg-read-body { flex: 1; min-width: 0; }
 .dg-row-title {
-  margin: 0 0 6px; font-size: 17px; font-weight: 700; color: var(--text1);
+  margin: 0 0 6px; font-size: 17px; font-weight: var(--fw-bold); color: var(--text1);
   font-family: var(--font-display);
 }
 .dg-link { flex-shrink: 0; font-size: 14px; color: var(--brand-1); white-space: nowrap; }
@@ -360,7 +360,7 @@ onUnmounted(() => { if (offNet) offNet() })
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   min-height: 44px; padding: 16px 6px; cursor: pointer;
   border: 1px solid var(--border); border-radius: var(--r-md);
-  background: var(--card-bg); color: var(--text1); font-size: 13.5px; font-weight: 600;
+  background: var(--card-bg); color: var(--text1); font-size: 13.5px; font-weight: var(--fw-semi);
 }
 .dg-tool:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .dg-tool .app-ic { width: 20px; height: 20px; color: var(--brand-1); }
@@ -405,7 +405,7 @@ onUnmounted(() => { if (offNet) offNet() })
 }
 .dg-review-left {
   display: inline-flex; align-items: center; gap: 10px;
-  font-size: var(--fs-base); font-weight: 600; color: var(--text1);
+  font-size: var(--fs-base); font-weight: var(--fw-semi); color: var(--text1);
 }
 .dg-review-left .app-ic { width: 17px; height: 17px; color: var(--brand-1); }
 .dg-review-right { font-size: 14px; color: var(--brand-1); white-space: nowrap; }

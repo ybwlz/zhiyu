@@ -327,7 +327,7 @@ onMounted(() => { load(); loadStats() })
   gap: var(--sp-3); margin-bottom: 18px;
 }
 .kicker { font-size: var(--fs-xs); letter-spacing: 2px; color: var(--text2); margin: 0 0 6px; }
-.title { font-size: var(--title-lg); font-weight: 800; margin: 0 0 6px; }
+.title { font-size: var(--title-lg); font-weight: var(--fw-xbold); margin: 0 0 6px; }
 .grad {
   background: var(--brand-1);
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -336,7 +336,7 @@ onMounted(() => { load(); loadStats() })
 
 .post-btn {
   flex-shrink: 0; border: none; border-radius: 999px; padding: 10px 18px;
-  font-size: var(--fs-md); font-weight: 700; cursor: pointer; color: #fff;
+  font-size: var(--fs-md); font-weight: var(--fw-bold); cursor: pointer; color: #fff;
   background: var(--brand-1);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--brand-1) 25%, transparent);
 }
@@ -353,7 +353,7 @@ onMounted(() => { load(); loadStats() })
   background: var(--bg); color: var(--text1);
   padding: 11px var(--sp-3); font-size: 14px; font-family: inherit;
 }
-.compose .c-title { font-weight: 600; }
+.compose .c-title { font-weight: var(--fw-semi); }
 .compose-foot { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .compose-foot .tag-input { flex: 1; min-width: 120px; font-size: var(--fs-md); }
 .compose-acts { display: flex; gap: var(--sp-2); }
@@ -362,7 +362,7 @@ onMounted(() => { load(); loadStats() })
   border: 1px solid var(--border); background: transparent; color: var(--text1);
 }
 .compose-acts button.primary {
-  border: none; color: #fff; font-weight: 700;
+  border: none; color: #fff; font-weight: var(--fw-bold);
   background: var(--brand-1);
 }
 .compose-acts button.primary:disabled { opacity: .5; }
@@ -394,11 +394,11 @@ onMounted(() => { load(); loadStats() })
 .ava {
   width: 34px; height: 34px; border-radius: 50%; overflow: hidden;
   background: var(--bg-soft); display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: var(--fs-md); cursor: pointer; flex-shrink: 0;
+  font-weight: var(--fw-bold); font-size: var(--fs-md); cursor: pointer; flex-shrink: 0;
 }
 .ava img { width: 100%; height: 100%; object-fit: cover; }
 .head-meta { flex: 1; min-width: 0; }
-.name { font-size: var(--fs-md); font-weight: 700; cursor: pointer; }
+.name { font-size: var(--fs-md); font-weight: var(--fw-bold); cursor: pointer; }
 .time { font-size: 11.5px; color: var(--text2); }
 .tag {
   flex-shrink: 0; font-size: 11.5px; color: var(--brand-1);
@@ -436,7 +436,7 @@ onMounted(() => { load(); loadStats() })
 }
 .c-bar button {
   border: none; border-radius: 999px; padding: var(--sp-2) 14px; font-size: var(--fs-md); cursor: pointer;
-  color: #fff; font-weight: 600; background: var(--brand-1);
+  color: #fff; font-weight: var(--fw-semi); background: var(--brand-1);
 }
 .c-bar button:disabled { opacity: .45; }
 
@@ -446,26 +446,26 @@ onMounted(() => { load(); loadStats() })
 /* P1-14：话题总览（封面 + 排序）与话题页简介 */
 .topics-sec { margin-bottom: var(--sp-4); }
 .topics-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.topics-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-lg); font-weight: 800; margin: 0; }
+.topics-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-lg); font-weight: var(--fw-xbold); margin: 0; }
 .topics-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .sort-seg { display: inline-flex; gap: var(--sp-1); padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); }
 .sort-seg button { display: inline-flex; align-items: center; gap: var(--sp-1); border: none; background: transparent; color: var(--text2); font-size: 12.5px; padding: 6px var(--sp-3); border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .sort-seg button .app-ic { width: 13px; height: 13px; }
-.sort-seg button.on { background: var(--brand-1); color: #fff; font-weight: 700; }
+.sort-seg button.on { background: var(--brand-1); color: #fff; font-weight: var(--fw-bold); }
 .topic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-3); }
 .topic-card { display: block; width: 100%; text-align: left; padding: 0; overflow: hidden; border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--card-bg); cursor: pointer; font-family: inherit; color: var(--text1); }
 .topic-card:hover { border-color: color-mix(in srgb, var(--brand-1) 30%, var(--border)); }
 .tc-cover { display: flex; align-items: center; justify-content: center; height: 96px; background: var(--bg-soft); overflow: hidden; }
 .tc-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.tc-char { font-family: var(--font-display); font-size: 40px; font-weight: 700; color: var(--brand-1); line-height: 1; }
+.tc-char { font-family: var(--font-display); font-size: 40px; font-weight: var(--fw-bold); color: var(--brand-1); line-height: 1; }
 .tc-body { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) 14px 14px; }
-.tc-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; }
+.tc-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: var(--fw-bold); }
 .tc-meta { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text2); }
 .tc-num { white-space: nowrap; }
 .tc-dot { color: var(--text2); }
 .tc-latest { font-size: var(--fs-sm); color: var(--text2); }
 .topic-intro { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--card-bg); padding: var(--sp-4); margin-bottom: 14px; }
-.ti-back { border: none; background: none; color: var(--brand-1); font-size: var(--fs-md); font-weight: 700; cursor: pointer; padding: 0 0 var(--sp-2); }
+.ti-back { border: none; background: none; color: var(--brand-1); font-size: var(--fs-md); font-weight: var(--fw-bold); cursor: pointer; padding: 0 0 var(--sp-2); }
 .ti-name { font-family: var(--font-display); font-size: 22px; margin: 0 0 var(--sp-1); }
 .ti-desc { color: var(--text2); font-size: var(--fs-md); margin: 0 0 var(--sp-3); }
 .ti-stats { display: flex; flex-wrap: wrap; gap: var(--sp-2) 18px; }

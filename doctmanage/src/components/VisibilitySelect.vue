@@ -146,10 +146,10 @@ onUnmounted(() => {
 .vs-item:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
 .vs-item.on {
   color: var(--brand-1);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   background: color-mix(in srgb, var(--brand-1) 14%, transparent);
 }
-.vs-check { color: var(--brand-1); font-weight: 700; }
+.vs-check { color: var(--brand-1); font-weight: var(--fw-bold); }
 .vs-drop-enter-active, .vs-drop-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .vs-drop-enter-from, .vs-drop-leave-to { opacity: 0; transform: translateY(-6px); }
 </style>

@@ -82,7 +82,7 @@ const isMine = computed(() => !!auth.user && route.path.startsWith('/zhiyu/user/
   padding-top: 2px;
 }
 .mt-item .app-ic { width: 21px; height: 21px; }
-.mt-item.on { color: var(--brand-1); font-weight: 600; }
+.mt-item.on { color: var(--brand-1); font-weight: var(--fw-semi); }
 .mt-item.on::before {
   content: '';
   position: absolute;

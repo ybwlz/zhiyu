@@ -11,44 +11,44 @@
 /* Info: Grey background */
 .markdown-body .custom-block.info {
   background-color: #f6f6f7;
-  color: #000; /* Black text */
+  color: #1a1a1c; /* Black text */
 }
 .markdown-body .custom-block.info .custom-block-title {
-  color: #000;
-  font-weight: 600;
+  color: #1a1a1c;
+  font-weight: var(--fw-semi);
   margin-bottom: 4px;
 }
 
 /* Tip: Purple background (Solid color based on previous border) */
 .markdown-body .custom-block.tip {
   background-color: rgba(147, 112, 219, 0.15); /* Stronger background */
-  color: #000; /* Black text */
+  color: #1a1a1c; /* Black text */
 }
 .markdown-body .custom-block.tip .custom-block-title {
-  color: #000; /* Black title */
-  font-weight: 600;
+  color: #1a1a1c; /* Black title */
+  font-weight: var(--fw-semi);
   margin-bottom: 4px;
 }
 
 /* Warning: Yellow background */
 .markdown-body .custom-block.warning {
   background-color: rgba(255, 197, 23, 0.15);
-  color: #000;
+  color: #1a1a1c;
 }
 .markdown-body .custom-block.warning .custom-block-title {
-  color: #000;
-  font-weight: 600;
+  color: #1a1a1c;
+  font-weight: var(--fw-semi);
   margin-bottom: 4px;
 }
 
 /* Danger: Red background */
 .markdown-body .custom-block.danger {
   background-color: rgba(201, 75, 54, 0.15);
-  color: #000;
+  color: #1a1a1c;
 }
 .markdown-body .custom-block.danger .custom-block-title {
-  color: #000;
-  font-weight: 600;
+  color: #1a1a1c;
+  font-weight: var(--fw-semi);
   margin-bottom: 4px;
 }
 
@@ -57,11 +57,11 @@
   background-color: rgba(64, 158, 255, 0.09);
   border: 1px solid rgba(64, 158, 255, 0.28);
   border-left: 3px solid #409eff;
-  color: #000;
+  color: #1a1a1c;
 }
 .markdown-body .custom-block.example .custom-block-title {
   color: #409eff;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin-bottom: 4px;
 }
 
@@ -70,11 +70,11 @@
   background-color: rgba(147, 112, 219, 0.09);
   border: 1px solid rgba(147, 112, 219, 0.26);
   border-left: 3px solid #9370db;
-  color: #000;
+  color: #1a1a1c;
 }
 .markdown-body .custom-block.formula .custom-block-title {
   color: #7b5cd6;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin-bottom: 4px;
 }
 
@@ -100,35 +100,35 @@
   margin-bottom: 16px;
   border: none; /* No border */
   border-radius: 8px; /* Rounded */
-  color: #000; /* Black text */
+  color: #1a1a1c; /* Black text */
 }
 .markdown-body .markdown-alert-title {
   display: flex;
   align-items: center;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   margin-bottom: 4px;
-  color: #000; /* Black title */
+  color: #1a1a1c; /* Black title */
 }
 
 /* Note (Blue) */
 .markdown-body .markdown-alert-note { background-color: rgba(9, 105, 218, 0.15); }
-.markdown-body .markdown-alert-note .markdown-alert-title { color: #000; }
+.markdown-body .markdown-alert-note .markdown-alert-title { color: #1a1a1c; }
 
 /* Tip (Green) */
 .markdown-body .markdown-alert-tip { background-color: rgba(26, 127, 55, 0.15); }
-.markdown-body .markdown-alert-tip .markdown-alert-title { color: #000; }
+.markdown-body .markdown-alert-tip .markdown-alert-title { color: #1a1a1c; }
 
 /* Important (Purple) */
 .markdown-body .markdown-alert-important { background-color: rgba(130, 80, 223, 0.15); }
-.markdown-body .markdown-alert-important .markdown-alert-title { color: #000; }
+.markdown-body .markdown-alert-important .markdown-alert-title { color: #1a1a1c; }
 
 /* Warning (Yellow) */
 .markdown-body .markdown-alert-warning { background-color: rgba(154, 103, 0, 0.15); }
-.markdown-body .markdown-alert-warning .markdown-alert-title { color: #000; }
+.markdown-body .markdown-alert-warning .markdown-alert-title { color: #1a1a1c; }
 
 /* Caution (Red) */
 .markdown-body .markdown-alert-caution { background-color: rgba(207, 34, 46, 0.15); }
-.markdown-body .markdown-alert-caution .markdown-alert-title { color: #000; }
+.markdown-body .markdown-alert-caution .markdown-alert-title { color: #1a1a1c; }
 
 /* Dark mode adjustments - Keep text readable */
 html.dark .markdown-body .custom-block.info { background-color: #202127; color: var(--c-text-1); }

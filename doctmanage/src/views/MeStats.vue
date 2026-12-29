@@ -357,13 +357,13 @@ onUnmounted(() => {
 @media (min-width: 1760px) { .st-page { max-width: 1640px; } }
 .st-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .st-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.st-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); }
+.st-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); }
 .st-state { text-align: center; padding: 44px 0; color: var(--text2); display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .st-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; min-height: 40px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 
 .st-block { margin-bottom: var(--sp-4); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
 .st-block:last-child { border-bottom: none; }
-.st-h2 { margin: 0 0 var(--sp-2) 2px; font-size: var(--fs-md); font-weight: 700; color: var(--text2); letter-spacing: .5px; }
+.st-h2 { margin: 0 0 var(--sp-2) 2px; font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--text2); letter-spacing: .5px; }
 
 /* 数字组收拢：单格封顶 148px、左对齐聚拢，不再被 1640px 宽容器拉散成四列大空地；
    窄屏时 minmax(0,148px) 会自动缩到与 1fr 同宽，手机表现不变 */
@@ -383,11 +383,11 @@ onUnmounted(() => {
   border-radius: 0;
   background: transparent;
 }
-.st-cell b { font-size: 19px; font-weight: 800; color: var(--text1); white-space: nowrap; }
+.st-cell b { font-size: 19px; font-weight: var(--fw-xbold); color: var(--text1); white-space: nowrap; }
 .st-cell span { font-size: 10.5px; color: var(--text2); text-align: center; }
 /* 对比涨跌：铜棕表示上升，灰色表示下降/持平；数字不换行 */
 .st-delta { font-style: normal; font-size: var(--fs-xs); color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.st-delta.up { color: var(--brand-1); font-weight: 700; }
+.st-delta.up { color: var(--brand-1); font-weight: var(--fw-bold); }
 .st-compare-hint { margin: 10px 2px 0; font-size: var(--fs-xs); color: var(--text2); }
 /* 阅读那一组是两列（用 class 定，不用 nth-of-type，前面插对比卡片也不错位）；单格同样封顶 148px 收拢 */
 .st-block.st-reading .st-grid { grid-template-columns: repeat(2, minmax(0, 148px)); }

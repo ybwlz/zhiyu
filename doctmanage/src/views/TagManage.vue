@@ -169,7 +169,7 @@ onMounted(() => { if (auth.isLogin) load() })
 .tg-page { padding: var(--page-pad-top) 32px 76px; max-width: 760px; margin: 0 auto; box-sizing: border-box; }
 .tg-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-2); }
 .tg-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.tg-title { margin: 0; font-size: var(--title-sm); font-weight: 800; color: var(--text1); font-family: var(--font-display); }
+.tg-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
 .tg-sub { color: var(--text2); font-size: var(--fs-sm); line-height: 1.7; margin: 0 0 var(--sp-4); }
 .tg-create { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: var(--sp-4); }
 .tg-input { flex: 1; min-width: 200px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 999px;
@@ -183,7 +183,7 @@ onMounted(() => { if (auth.isLogin) load() })
 .tg-tip { color: var(--text2); font-size: var(--fs-md); padding: 18px 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .tg-item { padding: 13px 4px; border-bottom: 1px solid var(--border); }
 .tg-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.tg-name { font-weight: 700; color: var(--text1); font-size: var(--fs-base); }
+.tg-name { font-weight: var(--fw-bold); color: var(--text1); font-size: var(--fs-base); }
 .tg-count { color: var(--text2); font-size: var(--fs-xs); }
 .tg-acts { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .tg-rename { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: var(--sp-3); }

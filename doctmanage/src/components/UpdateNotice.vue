@@ -142,7 +142,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .upd-icon { font-size: 22px; flex-shrink: 0; display: inline-flex; color: var(--brand-1); }
 .upd-icon .app-ic { width: 22px; height: 22px; }
 .upd-body { flex: 1; min-width: 0; }
-.upd-title { font-size: 14px; font-weight: 700; color: var(--text1); margin-bottom: 3px; }
+.upd-title { font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); margin-bottom: 3px; }
 .upd-notes {
   font-size: var(--fs-sm); color: var(--text2); line-height: 1.5;
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
@@ -163,7 +163,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .upd-actions { display: flex; gap: var(--sp-2); flex-shrink: 0; }
 .upd-btn {
   padding: 7px 14px; border: none; border-radius: 999px; cursor: pointer;
-  font-size: 12.5px; font-weight: 600;
+  font-size: 12.5px; font-weight: var(--fw-semi);
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   color: #fff; white-space: nowrap;
 }

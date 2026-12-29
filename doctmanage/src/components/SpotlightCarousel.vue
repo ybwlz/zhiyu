@@ -155,12 +155,12 @@ const onCard = (i) => {
   letter-spacing: 3px;
   text-transform: uppercase;
   color: var(--brand-1);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin: 0 0 10px;
 }
 .section-title {
   font-size: clamp(28px, 3.6vw, 44px);
-  font-weight: 800;
+  font-weight: var(--fw-xbold);
   line-height: 1.12;
   margin: 0 0 var(--sp-3);
 }
@@ -231,7 +231,7 @@ const onCard = (i) => {
   right: 20px;
   top: 14px;
   font-size: 72px;
-  font-weight: 800;
+  font-weight: var(--fw-xbold);
   opacity: 0.14;
   line-height: 1;
   user-select: none;
@@ -240,7 +240,7 @@ const onCard = (i) => {
 .spot-emoji .app-ic { width: 64px; height: 64px; }
 .spot-title {
   font-size: 22px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   margin: 34px 0 var(--sp-3);
   color: var(--text1);
 }
