@@ -20,6 +20,7 @@
 <p v-if="!heatDays.length" class="hint">今年的逐日专注数据没回来，刷新一下再看；上面的今年总数不受影响。</p>
 <template v-else>
 <div class="heat-wrap" ref="heatWrap" role="img" :aria-label="'今年专注热力图：有专注 '+ov.year.active_days+' 天，共 '+fmtMinutes(ov.year.minutes)">
+<div class="heat-months" aria-hidden="true"><span v-for="(m,i) in heatMonths" :key="i" class="heat-month">{{m}}</span></div>
 <div class="heat-grid">
 <template v-for="(c,i) in heatCells" :key="i"><span v-if="!c" class="heat-cell blank"></span>
 <button v-else type="button" tabindex="-1" class="heat-cell" :class="['lv'+c.level,{sel:heatSel&&heatSel.date===c.date}]"
@@ -96,6 +97,15 @@ const first=new Date(days[0].date+'T00:00:00');const pad=(first.getDay()+6)%7
 const cells=Array(pad).fill(null)
 for(const d of days)cells.push({date:d.date,minutes:d.minutes||0,sessions:d.sessions||0,level:heatLevel(d.minutes||0)})
 while(cells.length%7)cells.push(null);return cells})
+// 月份刻度：每列一周，某月 1 日落在哪列就在哪列标「N月」，
+// 与格子同宽（11+3）对齐；相邻太近的跳过免得挤成一团。
+const heatMonths=computed(()=>{const days=heatDays.value;if(!days.length)return[]
+const first=new Date(days[0].date+'T00:00:00');const pad=(first.getDay()+6)%7
+const cols=Math.ceil((pad+days.length)/7);const out=Array(cols).fill('')
+let lastCol=-3
+days.forEach((d,i)=>{const[,m,dd]=d.date.split('-');const col=Math.floor((pad+i)/7)
+if((dd==='01'||i===0)&&col-lastCol>=3){out[col]=parseInt(m)+'月';lastCol=col}})
+return out})
 function heatLabel(c){const[,m,d]=c.date.split('-');return `${parseInt(m)}月${parseInt(d)}日 · ${c.minutes>0?'专注 '+c.minutes+' 分钟'+(c.sessions?'（'+c.sessions+' 次）':''):'没专注'}`}
 // 数据回来后默认选中最近有专注的一天（没有就今天），并把横滑滚到最近
 function heatInit(){const days=heatDays.value;if(!days.length)return
@@ -123,6 +133,8 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .tag{font-size:var(--fs-xs);border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--text2)}
 .done{text-align:center;padding:36px 0;color:var(--text1)}.btn{min-height:40px}input,select{min-height:40px}
 .heat-wrap{overflow-x:auto;max-width:100%;padding:4px 2px 8px;box-sizing:border-box}
+.heat-months{display:flex;gap:3px;width:max-content;margin-bottom:3px}
+.heat-month{width:11px;flex-shrink:0;font-size:10px;line-height:1.2;color:var(--text2);white-space:nowrap;overflow:visible}
 .heat-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,11px);grid-auto-columns:11px;gap:3px;width:max-content}
 .heat-cell{width:11px;height:11px;border:none;padding:0;border-radius:2px;background:color-mix(in srgb, var(--border) 60%,transparent);cursor:pointer}
 .heat-cell.blank{background:transparent;cursor:default}

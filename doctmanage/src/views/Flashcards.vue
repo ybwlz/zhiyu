@@ -11,6 +11,7 @@
       <button type="button" :class="{ on: tab === 'due' }" @click="switchTab('due')">今日复习</button>
       <button type="button" :class="{ on: tab === 'all' }" @click="switchTab('all')">全部卡片</button>
       <button type="button" :class="{ on: tab === 'new' }" @click="switchTab('new')">新建</button>
+      <button type="button" :class="{ on: tab === 'gen' }" @click="switchTab('gen')">AI 生成</button>
     </div>
 
     <div v-if="loading" class="box-tip">加载中…</div>
@@ -71,6 +72,41 @@
         {{ loadingMore ? '加载中…' : '加载更多' }}</button>
     </template>
 
+
+    <template v-else-if="tab === 'gen'">
+      <div class="form-col wide">
+        <p class="meta">挑一篇你的笔记，AI 按你标的要记的点抽卡；草稿先给你看，勾选确认才收进牌组，不自动入库。</p>
+        <label>选一篇笔记
+          <input v-model="genQuery" aria-label="搜笔记标题" placeholder="搜笔记标题" /></label>
+        <p v-if="genNotesLoading" class="hint">你的笔记加载中…</p>
+        <p v-else-if="genNotesError" class="err">{{ genNotesError }}，没加载出来不代表没有笔记。 <button type="button" class="pill small" @click="loadGenNotes(true)">重试</button></p>
+        <p v-else-if="!genNotes.length" class="hint">你还没有笔记，先写一篇再来抽卡。</p>
+        <p v-else-if="!genFilteredNotes.length" class="hint">没有标题含「{{ genQuery }}」的笔记，换个词或清空搜索。</p>
+        <div v-else class="note-pick" role="radiogroup" aria-label="选一篇笔记">
+          <label v-for="n in genFilteredNotes" :key="n.id" class="note-row">
+            <input type="radio" name="gen-note" :value="n.id" v-model.number="genNoteId" />
+            <span>{{ n.title || '无标题' }}</span>
+          </label>
+        </div>
+        <label>抽几张
+          <select v-model.number="genCount"><option v-for="n in [5, 10, 15, 20]" :key="n" :value="n">{{ n }} 张</option></select></label>
+        <p v-if="!genNoteId" class="hint">先挑一篇笔记才能生成。</p>
+        <button type="button" class="pill primary submit" :disabled="genBusy || !genNoteId" @click="startGenerate">
+          {{ genBusy ? 'AI 抽卡中…' : '让 AI 抽卡' }}</button>
+        <p v-if="genError" class="err">{{ genError }}</p>
+        <template v-if="genDrafts.length">
+          <p class="hint">草稿 {{ genDrafts.length }} 张，还没收进牌组，已勾选 {{ genPicked.length }} 张。来源《{{ genSourceTitle || '未命名' }}》。</p>
+          <label v-for="(c, i) in genDrafts" :key="i" class="draft-row">
+            <input type="checkbox" :checked="genPicked.includes(i)" @change="toggleGen(i)" />
+            <span class="draft-main"><b>{{ c.front }}</b><span class="meta">{{ c.back }}</span>
+            <span v-if="c.source_quote" class="meta">原文：{{ c.source_quote }}</span></span>
+          </label>
+          <button type="button" class="pill primary submit" :disabled="genSaving || !genPicked.length" @click="saveGenDrafts">
+            {{ genSaving ? '收进牌组中…' : `确认收进牌组（${genPicked.length} 张）` }}</button>
+        </template>
+      </div>
+    </template>
+
     <template v-else-if="tab === 'edit' && editing">
       <div class="form-col">
         <p class="meta">改这张卡的内容，复习进度不会丢（已复习 {{ editing.reps || 0 }} 次照旧）。</p>
@@ -105,6 +141,7 @@ import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
+import { flashcardConfirmPayload } from '@/utils/webPipeline.js'
 
 const tab = ref('due')
 const loading = ref(true)
@@ -168,7 +205,74 @@ function switchTab(t) {
   tab.value = t
   if (t === 'due') loadDue()
   else if (t === 'all') loadAll()
-  else { loading.value = false; loadError.value = '' }
+  else { loading.value = false; loadError.value = ''; if (t === 'gen') loadGenNotes() }
+}
+// ── AI 生成：选一篇笔记同步抽卡回草稿，勾选确认逐张收进牌组。
+const genNotes = ref([])
+const genQuery = ref('')
+const genNoteId = ref(null)
+const genCount = ref(10)
+const genNotesLoading = ref(false)
+const genNotesError = ref('')
+const genBusy = ref(false)
+const genSaving = ref(false)
+const genError = ref('')
+const genDrafts = ref([])
+const genPicked = ref([])
+const genSourceTitle = ref('')
+const genFilteredNotes = computed(() => {
+  const kw = genQuery.value.trim().toLowerCase()
+  return genNotes.value.filter(n => !kw || (n.title || '').toLowerCase().includes(kw))
+})
+async function loadGenNotes(force = false) {
+  if (genNotesLoading.value || (genNotes.value.length && !force && !genNotesError.value)) return
+  genNotesLoading.value = true; genNotesError.value = ''
+  try {
+    const r = await api.get('/docs', { params: { scope: 'mine' } })
+    genNotes.value = Array.isArray(r.data) ? r.data : (r.data?.items || [])
+  } catch (e) { genNotesError.value = errMsg(e, '你的笔记没加载出来') }
+  genNotesLoading.value = false
+}
+function toggleGen(i) {
+  genPicked.value = genPicked.value.includes(i)
+    ? genPicked.value.filter(x => x !== i) : [...genPicked.value, i]
+}
+async function startGenerate() {
+  if (genBusy.value || !genNoteId.value) return
+  genBusy.value = true; genError.value = ''; genDrafts.value = []; genPicked.value = []
+  const note = genNotes.value.find(n => n.id === genNoteId.value)
+  try {
+    // 同步抽卡接口（与 AI 出题同形态）：只回草稿不入库，勾选确认才收
+    const r = await api.post('/flashcards/generate', { note_id: genNoteId.value, count: genCount.value })
+    const items = r.data.data?.items || []
+    if (!items.length) genError.value = 'AI 这次没抽出能用的卡，换一篇或再试一次'
+    else {
+      genDrafts.value = items
+      genPicked.value = items.map((_, i) => i)
+      genSourceTitle.value = note?.title || ''
+    }
+  } catch (e) { genError.value = errMsg(e, 'AI 抽卡失败，选的笔记还在，点一次重试') }
+  genBusy.value = false
+}
+async function saveGenDrafts() {
+  if (genSaving.value || !genPicked.value.length) return
+  genSaving.value = true; genError.value = ''
+  const picked = [...genPicked.value].sort((a, b) => a - b)
+  const failed = []
+  let saved = 0
+  for (const i of picked) {
+    try { await api.post('/flashcards', flashcardConfirmPayload(genDrafts.value[i])); saved += 1 }
+    catch { failed.push(i) }
+  }
+  if (saved) toast.success(`收进牌组 ${saved} 张`)
+  if (failed.length) {
+    genError.value = `${failed.length} 张没收进去，草稿还留着，只重试没成的`
+    genPicked.value = failed
+  } else {
+    genDrafts.value = []; genPicked.value = []
+    switchTab('all')
+  }
+  genSaving.value = false
 }
 function reload() { tab.value === 'all' ? loadAll() : loadDue() }
 function openEdit(c) {
@@ -270,6 +374,14 @@ onMounted(loadDue)
 .form-col textarea, .form-col input { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 12px; padding: 10px 14px; font-size: var(--fs-base); font-family: inherit; }
 .hint { color: var(--text2); font-size: var(--fs-sm); margin: 0; }
 .submit { align-self: flex-start; }
+.form-col.wide { max-width: 720px; }
+.form-col select { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 12px; padding: 10px 14px; font-size: var(--fs-base); font-family: inherit; }
+.note-pick { border: 1px solid var(--border); border-radius: 12px; max-height: 300px; overflow-y: auto; padding: 6px 12px; }
+.form-col .note-row { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: var(--fs-base); }
+.form-col .note-row:last-child { border-bottom: none; }
+.note-row input, .draft-row input { width: 18px; height: 18px; flex-shrink: 0; }
+.draft-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 2px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.draft-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } }
 
 /* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
