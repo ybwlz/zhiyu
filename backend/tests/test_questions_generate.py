@@ -302,7 +302,7 @@ class QuestionsGenerateTest(unittest.TestCase):
             {'topic': 123, 'count': 1, 'qtypes': ['single']},
             {'topic': '题' * 201, 'count': 1, 'qtypes': ['single']},
             {'topic': '光合作用', 'count': 'x', 'qtypes': ['single']},
-            {'topic': '光合作用', 'count': 1, 'qtypes': ['essay']},
+            {'topic': '光合作用', 'count': 1, 'qtypes': ['listening']},
             {'topic': '光合作用', 'count': 1, 'qtypes': ['single'],
              'difficulty': 0},
             {'topic': '光合作用', 'count': 1, 'qtypes': ['single'],
@@ -335,7 +335,7 @@ class QuestionsGenerateTest(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
         with self._mock_ai('[]'):
             r = self._gen(self.tok_a, {'note_id': note_id, 'count': 3,
-                                       'qtypes': ['essay']})
+                                       'qtypes': ['listening']})
         self.assertEqual(r.status_code, 400)
         self.assertEqual(r.get_json()['error']['code'], 'validation_error')
 

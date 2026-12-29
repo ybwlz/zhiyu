@@ -1043,6 +1043,99 @@ def init_db():
             PRIMARY KEY (user_id, question_id),
             INDEX idx_user_due (user_id, due_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # ── 题库三件（2026-12-29 build89）：题型扩展 / 试卷导入 / 纠错 ──
+        # qtype/source_type 原是 ENUM，新题型/新来源进不去；改 VARCHAR
+        # 由应用层枚举校验（QTYPES/SOURCE_TYPES），以后加题型不用改表。
+        # MODIFY 幂等：已是 VARCHAR 时重复执行无副作用。
+        try:
+            cur.execute("ALTER TABLE questions MODIFY COLUMN qtype VARCHAR(32) NOT NULL")
+            cur.execute("ALTER TABLE questions MODIFY COLUMN source_type VARCHAR(32) NULL")
+        except Exception:
+            pass
+        for col, ddl in [
+            # 材料分析题的材料正文（与题干分开存，作答时先看材料）
+            ("material", "TEXT NULL"),
+            # 主观题评分要点 JSON 数组，AI 按要点批改
+            ("grading_points", "JSON NULL"),
+            # 本题满分（试卷导入/手动设；NULL 时批改按百分制）
+            ("score", "DOUBLE NULL"),
+            # 来源种类细分：user_note/ai_note/topic/exam_paper/file/paper
+            # （AI 生成的笔记作来源时依据须标注，不能冒充人工笔记）
+            ("source_kind", "VARCHAR(32) NULL"),
+            # 纠错：修正存回时间与说明（题目展示「已修正」）
+            ("corrected_at", "DATETIME NULL"),
+            ("correction_note", "VARCHAR(255) NULL"),
+            # 「题目有问题」标记：标记后抽题/练习不再推送
+            ("flagged_at", "DATETIME NULL"),
+            ("flag_reason", "VARCHAR(255) NULL"),
+        ]:
+            cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
+                        "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='questions' "
+                        "AND COLUMN_NAME=%s", (col,))
+            if (cur.fetchone() or {}).get('c', 0) == 0:
+                cur.execute(f"ALTER TABLE questions ADD COLUMN {col} {ddl}")
+        # 我的试卷：文件导入识别出的整张试卷。草稿期题目只存在
+        # exam_paper_items.draft（不进题库、不被抽题）；确认后逐题
+        # 建 questions 行并回链 question_id，整卷作答/错题本复用题库。
+        cur.execute("""CREATE TABLE IF NOT EXISTS exam_papers (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            owner_id BIGINT NOT NULL,
+            title VARCHAR(255) NOT NULL,
+            source_filename VARCHAR(255) NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'draft',
+            duration_min INT NULL,
+            total_score DOUBLE NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_paper_owner (owner_id, created_at, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS exam_paper_items (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            paper_id BIGINT NOT NULL,
+            section_title VARCHAR(255) NULL,
+            section_order INT NOT NULL DEFAULT 0,
+            item_order INT NOT NULL DEFAULT 0,
+            item_no INT NULL,
+            draft JSON NULL,
+            confidence DOUBLE NULL,
+            warnings JSON NULL,
+            confirmed TINYINT(1) NOT NULL DEFAULT 0,
+            question_id BIGINT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_paper_items (paper_id, section_order, item_order, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 整卷作答场次挂试卷 + 得分（exam_sessions 原只有题数/用时）
+        for col, ddl in [("paper_id", "BIGINT NULL"),
+                         ("score", "DOUBLE NULL"),
+                         ("total_score", "DOUBLE NULL")]:
+            cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
+                        "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='exam_sessions' "
+                        "AND COLUMN_NAME=%s", (col,))
+            if (cur.fetchone() or {}).get('c', 0) == 0:
+                cur.execute(f"ALTER TABLE exam_sessions ADD COLUMN {col} {ddl}")
+        # 评分标准（2026-12-29 追加）：主观题逐点打分的依据。
+        # 三来源 ai（按题目+参考答案生成）/ file·paste（上传或粘贴
+        # 识别）/ manual（手动编辑）；draft 须用户确认才生效——
+        # 没确认的标准不许黑箱打分。绑定题目（question_id）复用，
+        # 试卷整卷生成的另带 paper_id 方便整卷查看。
+        cur.execute("""CREATE TABLE IF NOT EXISTS grading_rubrics (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            owner_id BIGINT NOT NULL,
+            question_id BIGINT NULL,
+            paper_id BIGINT NULL,
+            title VARCHAR(255) NULL,
+            source VARCHAR(16) NOT NULL DEFAULT 'ai',
+            source_filename VARCHAR(255) NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'draft',
+            points JSON NOT NULL,
+            total_score DOUBLE NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_rubric_question (question_id, status, id),
+            INDEX idx_rubric_paper (paper_id, id),
+            INDEX idx_rubric_owner (owner_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── 文件夹树（P1）：parent_id 为 NULL 表示顶层；同用户同父级下 name 唯一
         #   由 API 层保证（MySQL 唯一索引把 NULL 视为互不相同，无法直接约束顶层重名）
         cur.execute("""CREATE TABLE IF NOT EXISTS folders (
