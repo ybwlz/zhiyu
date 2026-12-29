@@ -33,9 +33,9 @@ t('批量与单条操作防连点（处理中锁定）', () => {
   assert(ap.includes('batchBusy'), '批量无防连点')
   assert(ap.includes('opsBusy'), '单条操作无防连点')
 })
-t('拒绝原因必填：空着点确定明说且不关弹窗', () => {
+t('拒绝原因必填：空着点确定明说且留在页内面板', () => {
   assert(ap.includes('请填写拒绝原因'), '拒绝原因空仍静默')
-  assert(/required/.test(ap), 'prompt 无 required 校验')
+  assert(ap.includes('rejectState') && ap.includes('st.error'), '页内拒绝面板无必填校验')
 })
 t('发币搜人没找到/搜索失败明说，不装没反应', () => {
   assert(ap.includes('coinSearchState'), '发币搜索无状态')

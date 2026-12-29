@@ -17,7 +17,7 @@ t('自定义宠物审核模块：菜单 audit 权限+状态筛选+搜索传后�
 t('宠物审核操作：通过定档六档/拒绝理由必填/下架上架/防连点/详情可看', () => {
   assert(ap.includes('cpPriceTiers') && ap.includes('600') && ap.includes('1500'), '无定档六档')
   assert(/approveCustomPet[\s\S]{0,600}final_price/.test(ap), '通过未传定档价')
-  assert(/rejectCustomPet[\s\S]{0,400}required: true/.test(ap), '拒绝理由未必填')
+  assert(ap.includes("openReject('pet', pet)") && ap.includes('驳回必须写理由'), '拒绝理由未必填')
   assert(ap.includes('/takedown') && ap.includes('/list'), '下架/上架未接')
   assert(/withOpsBusy\('cp'/.test(ap), '审核操作无防连点')
   assert(ap.includes('loadCustomPetDetail'), '详情不可看（性格/台词没法审）')

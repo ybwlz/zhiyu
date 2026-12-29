@@ -61,7 +61,7 @@ test('全站可点非按钮元素：非豁免者必须 role+tabindex+Enter/空�
 test('遮罩内层弹窗/菜单挂 v-trap（Esc 关、焦点不丢背景、关后回触发处）', () => {
   const must = [
     ['views/Admin.vue', 3],        // 删文件夹/删除/收藏句子（重命名/移动已改页内面板，2026-12-29）
-    ['views/AdminPanel.vue', 6],   // 预览/确认/输入/选用户/发币/权限
+    ['views/AdminPanel.vue', 2],   // 预览/确认（输入/选用户/发币/权限已改页内，2026-12-29 第三刀）
     ['views/NoteReader.vue', 4],   // 附件预览/评分/删批注/删评论（+大纲/更多菜单另计）
     ['views/Profile.vue', 1],      // 换背景
     ['views/Docs.vue', 1],         // 添加到阅览室

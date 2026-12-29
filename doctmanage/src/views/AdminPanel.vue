@@ -3,7 +3,7 @@
     <aside class="ap-side">
       <div class="ap-brand"><AppIcon name="settings" /> 知屿管理后台</div>
       <nav class="ap-nav">
-        <button v-for="m in visibleMenus" :key="m.id" class="ap-nav-item" :class="{ on: mod === m.id }" @click="mod = m.id">
+        <button v-for="m in visibleMenus" :key="m.id" class="ap-nav-item" :class="{ on: mod === m.id }" :aria-current="mod === m.id ? 'page' : undefined" @click="mod = m.id">
           <AppIcon :name="m.icon" /> {{ m.label }}
         </button>
       </nav>
@@ -31,11 +31,11 @@
           <div class="stat-card"><div class="sc-icon"><AppIcon name="doc" /></div><b>{{ stats.docs ?? '-' }}</b><span>笔记总数</span></div>
           <div class="stat-card"><div class="sc-icon"><AppIcon name="globe" /></div><b>{{ stats.docs_public ?? '-' }}</b><span>公开笔记</span></div>
           <div class="stat-card"><div class="sc-icon"><AppIcon name="bot" /></div><b>{{ stats.ai_usage ?? '-' }}</b><span>AI 使用次数</span></div>
-          <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('audits') }" :disabled="!canSee('audits')" aria-label="去审核队列看待审笔记" @click="mod = 'audits'"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></button>
-          <button type="button" class="stat-card warn" aria-label="去意见反馈看待处理反馈" @click="mod = 'feedback'"><div class="sc-icon"><AppIcon name="chat" /></div><b>{{ stats.feedback_pending ?? '-' }}</b><span>待处理反馈</span></button>
-          <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('custompets') }" :disabled="!canSee('custompets')" aria-label="去自定义宠物审核" @click="mod = 'custompets'"><div class="sc-icon"><AppIcon name="heart" /></div><b>{{ stats.custom_pet_pending ?? '-' }}</b><span>待审自定义宠物</span></button>
+          <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('audits'), 'has-warn': (stats.audit_pending || 0) > 0 }" :disabled="!canSee('audits')" aria-label="去审核队列看待审笔记" @click="mod = 'audits'"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>待审笔记</span></button>
+          <button type="button" class="stat-card warn" :class="{ 'has-warn': (stats.feedback_pending || 0) > 0 }" aria-label="去意见反馈看待处理反馈" @click="mod = 'feedback'"><div class="sc-icon"><AppIcon name="chat" /></div><b>{{ stats.feedback_pending ?? '-' }}</b><span>待处理反馈</span></button>
+          <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('custompets'), 'has-warn': (stats.custom_pet_pending || 0) > 0 }" :disabled="!canSee('custompets')" aria-label="去自定义宠物审核" @click="mod = 'custompets'"><div class="sc-icon"><AppIcon name="heart" /></div><b>{{ stats.custom_pet_pending ?? '-' }}</b><span>待审自定义宠物</span></button>
           <div class="stat-card"><div class="sc-icon"><AppIcon name="lock" /></div><b>{{ stats.docs_private ?? '-' }}</b><span>私密笔记</span></div>
-          <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('users') }" :disabled="!canSee('users')" aria-label="去用户管理看已封禁用户" @click="jumpToBanned()"><div class="sc-icon"><AppIcon name="ban" /></div><b>{{ stats.banned_users ?? '-' }}</b><span>已封禁用户</span></button>
+          <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('users'), 'has-warn': (stats.banned_users || 0) > 0 }" :disabled="!canSee('users')" aria-label="去用户管理看已封禁用户" @click="jumpToBanned()"><div class="sc-icon"><AppIcon name="ban" /></div><b>{{ stats.banned_users ?? '-' }}</b><span>已封禁用户</span></button>
         </div>
         <!-- 近 7 天只留一张图：增长（用户/笔记/AI）与互动（评论/点赞/收藏）切换看。
              原来两张近 7 天图各占一排、再加一张数据分布饼图——饼图与上方统计卡
@@ -104,20 +104,19 @@
           <button class="ap-btn" @click="loadUsers(1)">搜索</button>
         </div>
         <div class="batch-bar" v-if="selUsers.count.value">
-          <button class="ap-btn sm ghost" @click="selUsers.toggleAll(userList.filter(u => u.role !== 'admin'))">{{ userList.some(u => u.role !== 'admin') && userList.filter(u => u.role !== 'admin').every(u => selUsers.has(u.id)) ? '取消全选' : '全选本页' }}</button>
+          <button class="ap-btn sm ghost" @click="selUsers.toggleAll(selectableUsers)">{{ selectableUsers.length && selectableUsers.every(u => selUsers.has(u.id)) ? '取消全选' : '全选本页' }}</button>
           <span class="batch-count">已选 {{ selUsers.count.value }} 项（翻页保留）</span>
           <button class="ap-btn sm" :disabled="batchBusy || !selUsers.count.value" @click="batchBanUsers">批量封禁</button>
           <button class="ap-btn sm danger" :disabled="batchBusy || !selUsers.count.value" @click="batchDelUsers">批量删除</button>
           <button class="ap-btn sm ghost" v-if="selUsers.count.value" @click="selUsers.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th class="sel-col"><input type="checkbox" :checked="userList.some(u => u.role !== 'admin') && userList.filter(u => u.role !== 'admin').every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(userList.filter(u => u.role !== 'admin'))" aria-label="全选本页" /></th><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>知屿币</th><th>状态</th><th>注册时间</th><th class="ops-col">操作</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="selectableUsers.length > 0 && selectableUsers.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(selectableUsers)" aria-label="全选本页" /></th><th>ID</th><th>用户</th><th>邮箱</th><th>角色</th><th>知屿币</th><th>状态</th><th>注册时间</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-for="u in userList" :key="u.id">
-              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin'" @change="selUsers.toggle(u.id, $event.target.checked, u)" :aria-label="'选择用户 ' + (u.username || u.id)" /></td>
+              <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin' || u.id === auth.user?.id" @change="selUsers.toggle(u.id, $event.target.checked, u)" :aria-label="'选择用户 ' + (u.username || u.id)" /></td>
               <td data-label="ID">{{ u.id }}</td>
-              <td data-label="用户名">{{ u.username }}</td>
-              <td data-label="昵称">{{ u.nickname || '-' }}</td>
+              <td data-label="用户" class="name-cell" :title="(u.nickname || u.username) + (u.nickname ? ' @' + u.username : '')"><span>{{ u.nickname || u.username }}<span v-if="u.nickname" class="ap-meta"> @{{ u.username }}</span></span></td>
               <td data-label="邮箱" class="ellipsis" :title="u.email || ''">{{ u.email || '—' }}</td>
               <td data-label="角色"><span class="role-tag" :class="u.role">{{ roleLabel(u.role) }}</span></td>
               <td data-label="知屿币">{{ u.points }}</td>
@@ -128,9 +127,10 @@
                 <button v-if="u.banned" class="ap-btn sm" :disabled="opsBusy.has('u' + u.id)" :aria-label="'解封' + (u.nickname || u.username)" @click="unbanUser(u)">解封</button>
                 <button v-if="u.role !== 'admin' && canSee('coins')" class="ap-btn sm" :aria-label="'给' + (u.nickname || u.username) + '发币'" @click="openCoinFor(u)">发币</button>
                 <button v-if="u.role !== 'admin'" class="ap-btn sm" :aria-label="'更多操作：' + (u.nickname || u.username)" @click.stop="toggleMore(u, $event)">更多</button>
+                <span v-if="u.role === 'admin' && !u.banned" class="ap-meta">—</span>
               </td>
             </tr>
-            <tr v-if="!loading && !loadErrorHere && !userList.length"><td colspan="10" class="empty-tip">没有符合条件的用户，换个关键词试试。</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !userList.length"><td colspan="9" class="empty-tip">没有符合条件的用户，换个关键词试试。</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="userTotal > 20">
@@ -171,7 +171,7 @@
               <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selDocs.has(d.id)" @change="selDocs.toggle(d.id, $event.target.checked, d)" :aria-label="'选择笔记 ' + (d.title || d.id)" /></td>
               <td data-label="ID">{{ d.id }}</td>
               <td data-label="标题" class="ellipsis" :title="d.title">{{ d.title }}</td>
-              <td data-label="作者">{{ d.nickname || d.username || '系统' }}</td>
+              <td data-label="作者" class="name-cell" :title="d.nickname || d.username || ''">{{ d.nickname || d.username || '系统' }}</td>
               <td data-label="可见性">{{ d.visibility === 'public' ? '公开' : '私密' }}</td>
               <td data-label="审核"><span class="audit-tag" :class="d.audit_status">{{ auditLabel(d.audit_status) }}</span></td>
               <td data-label="更新时间">{{ fmtTime(d.updated_at) }}</td>
@@ -204,6 +204,15 @@
           <button class="ap-btn sm danger" :disabled="batchBusy || !selAudits.count.value" @click="batchRejectAudits">批量拒绝</button>
           <button class="ap-btn sm ghost" v-if="selAudits.count.value" @click="selAudits.clear()">清除选择</button>
         </div>
+        <div v-if="rejectState?.kind === 'batch'" class="reject-panel">
+          <b>批量拒绝所选 {{ selAudits.count.value }} 篇</b>
+          <textarea v-model="rejectState.reason" class="ap-input w100" rows="2" maxlength="500" aria-label="拒绝原因（将记录并通知，应用于全部所选）" placeholder="拒绝原因（将记录并通知，应用于全部所选）"></textarea>
+          <p v-if="rejectState.error" class="prompt-error" role="alert">{{ rejectState.error }}</p>
+          <div class="audit-ops">
+            <button class="ap-btn sm ghost" @click="rejectState = null">取消</button>
+            <button class="ap-btn sm danger" :disabled="batchBusy" @click="submitReject">确认批量拒绝</button>
+          </div>
+        </div>
         <div v-if="!loading && !loadErrorHere && !auditList.length" class="empty-tip"><AppIcon name="check" /> {{ aQuery ? '没有符合条件的待审笔记，换个关键词试试。' : '暂无待审笔记' }}</div>
         <div v-for="a in auditList" :key="a.id" class="audit-card">
           <div class="audit-head">
@@ -216,6 +225,15 @@
             <button class="ap-btn sm" :disabled="opsBusy.has('a' + a.id)" :aria-label="'通过审核《' + a.title + '》'" @click="approveAudit(a)"><AppIcon name="check" /> 通过</button>
             <button class="ap-btn sm ghost danger" :disabled="opsBusy.has('a' + a.id)" :aria-label="'拒绝审核《' + a.title + '》'" @click="rejectAudit(a)"><AppIcon name="ban" /> 拒绝</button>
             <button class="ap-btn sm ghost" :aria-label="'预览全文《' + a.title + '》'" @click="previewDoc(a)">预览全文</button>
+          </div>
+          <div v-if="rejectState?.kind === 'audit' && rejectState.id === a.id" class="reject-panel">
+            <b>拒绝原因</b>
+            <textarea v-model="rejectState.reason" class="ap-input w100" rows="2" maxlength="500" aria-label="拒绝原因（将记录并通知）" placeholder="违规内容（将记录并通知）"></textarea>
+            <p v-if="rejectState.error" class="prompt-error" role="alert">{{ rejectState.error }}</p>
+            <div class="audit-ops">
+              <button class="ap-btn sm ghost" @click="rejectState = null">取消</button>
+              <button class="ap-btn sm danger" :disabled="opsBusy.has('a' + a.id)" @click="submitReject">确认拒绝</button>
+            </div>
           </div>
         </div>
         <div class="page-bar" v-if="auditTotal > 20">
@@ -233,7 +251,8 @@
         </div>
         <div v-for="dg in digestList" :key="dg.id" class="digest-card">
           <div class="digest-head"><b><AppIcon name="calendar" /> {{ dg.digest_date }}</b><span class="ap-meta">{{ fmtTime(dg.created_at) }}</span></div>
-          <p class="digest-body">{{ dg.summary }}</p>
+          <p class="digest-body" :class="{ expanded: dgExpand === dg.id }">{{ dg.summary }}</p>
+          <button v-if="(dg.summary || '').length > 220" class="ap-btn sm ghost" @click="dgExpand = dgExpand === dg.id ? null : dg.id">{{ dgExpand === dg.id ? '收起' : '展开全文' }}</button>
         </div>
         <div v-if="!loading && !loadErrorHere && !digestList.length" class="empty-tip">{{ dgQuery ? '没有符合条件的摘要，换个关键词试试。' : '暂无每日摘要' }}</div>
         <div class="page-bar" v-if="digestTotal > 20">
@@ -261,8 +280,8 @@
             <tr v-for="c in commentList" :key="c.id">
               <td class="sel-cell" data-label="选择"><input type="checkbox" :checked="selComments.has(c.id)" @change="selComments.toggle(c.id, $event.target.checked, c)" :aria-label="'选择评论 ' + String(c.content || '').slice(0, 20)" /></td>
               <td data-label="ID">{{ c.id }}</td>
-              <td data-label="评论内容" class="ellipsis" :title="c.content">{{ c.content }}</td>
-              <td data-label="用户">{{ c.nickname || c.username || '—' }}</td>
+              <td data-label="评论内容" :class="cExpand === c.id ? 'notice-full' : 'ellipsis'" style="max-width:320px" tabindex="0" role="button" :aria-expanded="cExpand === c.id" :aria-label="(cExpand === c.id ? '收起评论全文' : '展开评论全文')" :title="cExpand === c.id ? '' : '点一下看全文'" @click="cExpand = cExpand === c.id ? null : c.id" @keydown.enter.prevent.self="cExpand = cExpand === c.id ? null : c.id" @keydown.space.prevent.self="cExpand = cExpand === c.id ? null : c.id">{{ c.content }}</td>
+              <td data-label="用户" class="name-cell" :title="c.nickname || c.username || ''">{{ c.nickname || c.username || '—' }}</td>
               <td data-label="所属笔记" class="ellipsis">
                 <span v-if="c.doc_gone" class="ap-meta">{{ c.doc_title || '—' }}（笔记已删除）</span>
                 <router-link v-else-if="c.doc_visibility === 'public'" class="ap-link" :to="'/zhiyu/notes/' + c.doc_id">{{ c.doc_title || '—' }}</router-link>
@@ -320,7 +339,7 @@
             <tr v-if="!loading && !loadErrorHere && !coinLogs.length"><td colspan="5" class="empty-tip">{{ coinQuery || coinReason ? '没有符合条件的流水，换个用户或类型试试。' : '还没有知屿币流水。' }}</td></tr>
             <tr v-for="l in coinLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
-              <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
+              <td data-label="用户" class="name-cell" :title="l.nickname || l.username || ''">{{ l.nickname || l.username || l.user_id }}</td>
               <td data-label="类型">{{ l.label || '知屿币变动' }}</td>
               <td data-label="数量" :class="l.delta >= 0 ? 'coin-plus' : 'coin-minus'">{{ l.delta >= 0 ? '+' : '' }}{{ l.delta }}</td>
               <td data-label="时间">{{ fmtTime(l.created_at) }}</td>
@@ -371,7 +390,7 @@
               <td data-label="兑换码" class="mono">{{ cd.code }}</td>
               <td data-label="面值">{{ cd.amount }}</td>
               <td data-label="状态"><span :class="codeStatus(cd).cls"><AppIcon v-if="cd.used_by" name="check" /> {{ codeStatus(cd).label }}</span></td>
-              <td data-label="使用者">{{ cd.used_username || '—' }}</td>
+              <td data-label="使用者" class="name-cell" :title="cd.used_username || ''">{{ cd.used_username || '—' }}</td>
               <td data-label="有效期">{{ cd.expires_at ? String(cd.expires_at).slice(0, 10) + ' 前' : '永久有效' }}</td>
               <td data-label="生成时间">{{ fmtTime(cd.created_at) }}</td>
               <td class="ops"><button v-if="!cd.used_by && codeStatus(cd).label !== '已过期'" class="ap-btn sm danger" :disabled="opsBusy.has('code' + cd.id)" :aria-label="'作废兑换码 ' + cd.code" @click="revokeCode(cd)">作废</button><span v-else class="ap-meta">{{ cd.used_by ? '已兑换' : '已过期' }}</span></td>
@@ -391,10 +410,27 @@
           <div class="form-row">
             <VisibilitySelect v-model="noticeTarget" :options="noticeTargetOptions" class="ap-vis" />
             <div v-if="noticeTarget === 'one'" class="user-pick">
-              <button class="ap-btn" @click="openUserPick">选择用户，可多选（已选 {{ noticeSelList.length }}）</button>
+              <button class="ap-btn" :aria-expanded="userPickOpen" @click="openUserPick">{{ userPickOpen ? '收起选人' : '选择用户，可多选' }}（已选 {{ noticeSelList.length }}）</button>
               <div v-if="noticeSelList.length" class="user-picked-list">
                 <span v-for="s in noticeSelList" :key="s.id" class="user-picked">已选：{{ s.name }}<button class="up-clear" type="button" :aria-label="'取消选择' + s.name" @click="noticeSelList = noticeSelList.filter(x => x.id !== s.id)">✕</button></span>
               </div>
+            </div>
+          </div>
+          <div v-if="noticeTarget === 'one' && userPickOpen" class="pick-panel">
+            <b>选择通知用户（可多选）</b>
+            <span class="ap-search w100"><input v-model="pickQ" class="ap-input w100" aria-label="搜索用户名/昵称（可选，不搜就翻列表）" placeholder="搜索用户名/昵称（可选，不搜就翻列表）" @input="loadPickUsers(1)" /><button v-if="pickQ" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('pick')">✕</button></span>
+            <div class="pick-list">
+              <label v-for="u in pickUsers" :key="u.id" class="pick-item">
+                <input type="checkbox" :checked="noticeSelList.some(x => x.id === u.id)" @change="toggleNoticeUser(u, $event.target.checked)" />
+                <span>{{ u.nickname || u.username }} · {{ u.username }}</span>
+              </label>
+              <div v-if="pickError" class="empty-tip">{{ pickError }} <button class="ap-btn sm" @click="loadPickUsers(pickPage)">重试</button></div>
+              <div v-else-if="!pickUsers.length" class="empty-tip">{{ pickQ ? '没有找到符合的用户，换个关键词试试。' : '暂无用户' }}</div>
+            </div>
+            <div class="page-bar">
+              <button class="ap-btn sm" :disabled="pickPage <= 1" @click="loadPickUsers(pickPage - 1)">上一页</button>
+              <span>{{ pickPage }} / {{ Math.max(1, Math.ceil(pickTotal / 20)) }} · 已选 {{ noticeSelList.length }}</span>
+              <button class="ap-btn sm" :disabled="pickPage >= Math.max(1, Math.ceil(pickTotal / 20))" @click="loadPickUsers(pickPage + 1)">下一页</button>
             </div>
           </div>
           <div class="form-row">
@@ -415,7 +451,7 @@
           <tbody>
             <tr v-for="h in noticeHistory" :key="h.id">
               <td data-label="时间" class="nowrap">{{ fmtTime(h.created_at) }}</td>
-              <td data-label="标题" class="ellipsis" style="max-width:180px">{{ h.title }}</td>
+              <td data-label="标题" class="ellipsis" style="max-width:180px" :title="h.title">{{ h.title }}</td>
               <td data-label="内容摘要" :class="noticeExpand === h.id ? 'notice-full' : 'ellipsis'" style="max-width:320px" tabindex="0" role="button" :aria-expanded="noticeExpand === h.id" :aria-label="(noticeExpand === h.id ? '收起通知全文：' : '展开通知全文：') + h.title" :title="noticeExpand === h.id ? '' : '点一下看全文'" @click="noticeExpand = noticeExpand === h.id ? null : h.id" @keydown.enter.prevent.self="noticeExpand = noticeExpand === h.id ? null : h.id" @keydown.space.prevent.self="noticeExpand = noticeExpand === h.id ? null : h.id">{{ h.content }}</td>
               <td data-label="发给">{{ h.sent_count ?? 0 }} 位用户</td>
             </tr>
@@ -448,7 +484,8 @@
             <b>{{ fbCatLabel(f.category) }}</b>
             <span class="ap-meta">{{ f.nickname || f.username || '游客' }} · {{ fmtTime(f.created_at) }}</span>
           </div>
-          <p class="audit-content">{{ f.content }}</p>
+          <p class="audit-content" :class="{ expanded: fbExpand[f.id] }">{{ f.content }}</p>
+          <button v-if="(f.content || '').length > 180" class="ap-btn sm ghost fb-expand-btn" @click="fbExpand = { ...fbExpand, [f.id]: !fbExpand[f.id] }">{{ fbExpand[f.id] ? '收起' : '展开全文' }}</button>
           <p v-if="f.contact || f.device_info || f.app_version" class="ap-meta fb-meta">
             <span v-if="f.contact">联系方式：{{ f.contact }}</span>
             <span v-if="f.device_info">设备：{{ f.device_info }}</span>
@@ -507,20 +544,36 @@
           <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>权限点</th><th class="ops-col">操作</th></tr></thead>
           <tbody>
             <tr v-if="!loading && !loadErrorHere && !mgrList.length"><td colspan="5" class="empty-tip">暂无管理员，去「用户管理」里设置辅助管理员。</td></tr>
-            <tr v-for="m in mgrList" :key="m.id">
+            <template v-for="m in mgrList" :key="m.id">
+            <tr>
               <td data-label="ID">{{ m.id }}</td>
-              <td data-label="用户名">{{ m.nickname || m.username }}<span v-if="m.nickname" class="ap-meta"> @{{ m.username }}</span><span v-if="m.banned" class="role-tag admin">已封禁</span></td>
+              <td data-label="用户名" class="name-cell" :title="(m.nickname || m.username) + (m.nickname ? ' @' + m.username : '')"><span>{{ m.nickname || m.username }}<span v-if="m.nickname" class="ap-meta"> @{{ m.username }}</span><span v-if="m.banned" class="role-tag admin">已封禁</span></span></td>
               <td data-label="角色"><span class="role-tag" :class="m.role">{{ roleLabel(m.role) }}</span></td>
               <td data-label="权限点">
                 <template v-if="m.role === 'admin'"><span class="ap-meta">全部权限</span></template>
                 <template v-else>
-                  <button v-if="m.id !== auth.user?.id" class="ap-btn sm" :aria-label="'调整' + (m.nickname || m.username) + '的权限'" @click="openPerm(m)">调整权限</button><span v-else class="ap-meta">自己的权限请站长调整</span>
+                  <button v-if="m.id !== auth.user?.id" class="ap-btn sm" :aria-expanded="permEdit?.id === m.id" :aria-label="'调整' + (m.nickname || m.username) + '的权限'" @click="openPerm(m)">{{ permEdit?.id === m.id ? '收起' : '调整权限' }}</button><span v-else class="ap-meta">自己的权限请站长调整</span>
                 </template>
               </td>
               <td class="ops">
                 <button v-if="m.role === 'moderator' && m.id !== auth.user?.id" class="ap-btn sm danger" :disabled="opsBusy.has('mgr' + m.id)" :aria-label="'取消' + (m.nickname || m.username) + '的管理员'" @click="removeManager(m)">取消</button>
+                <span v-else class="ap-meta">—</span>
               </td>
             </tr>
+            <tr v-if="permEdit?.id === m.id" class="perm-expand-row"><td colspan="5" class="perm-expand">
+              <b>{{ permEdit.nickname || permEdit.username }} · 权限设置</b>
+              <div class="perm-grid">
+                <label v-for="p in permKeys" :key="p" v-show="p !== 'admins' || auth.user?.role === 'admin'" class="perm-item big">
+                  <input type="checkbox" :value="p" v-model="permEdit.perms" />
+                  <span>{{ permLabels[p] }}</span>
+                </label>
+              </div>
+              <div class="audit-ops">
+                <button class="ap-btn sm ghost" @click="permEdit = null">取消</button>
+                <button class="ap-btn sm" :disabled="permSaving" @click="savePerm">{{ permSaving ? '保存中…' : '保存权限' }}</button>
+              </div>
+            </td></tr>
+            </template>
           </tbody>
         </table></div>
       </section>
@@ -573,7 +626,7 @@
             <template v-for="l in aiLogs" :key="l.id">
             <tr>
               <td data-label="ID"><button class="ap-link-btn" @click="aiExpand = aiExpand === l.id ? null : l.id">#{{ l.id }} {{ aiExpand === l.id ? '▾' : '▸' }}</button></td>
-              <td data-label="用户">{{ l.nickname || l.username || l.user_id }}</td>
+              <td data-label="用户" class="name-cell" :title="l.nickname || l.username || ''">{{ l.nickname || l.username || l.user_id }}</td>
               <td data-label="页面">{{ aiPageLabel(l.page) }}</td>
               <td data-label="问题" class="ellipsis" :title="l.question || ''">{{ l.question || '—' }}<span v-if="l.err" class="role-tag admin">出错</span></td>
               <td data-label="时间">{{ fmtTime(l.created_at) }}</td>
@@ -611,7 +664,7 @@
             <tr v-for="sr in seriesList" :key="sr.id">
               <td data-label="ID">{{ sr.id }}</td>
               <td data-label="合集" class="ellipsis" :title="sr.title">{{ sr.title }}</td>
-              <td data-label="作者">{{ sr.nickname || sr.username || '—' }}</td>
+              <td data-label="作者" class="name-cell" :title="sr.nickname || sr.username || ''">{{ sr.nickname || sr.username || '—' }}</td>
               <td data-label="章节">{{ sr.public_count ?? 0 }} 公开 / {{ sr.chapter_count ?? 0 }} 共</td>
               <td data-label="状态"><span class="role-tag" :class="sr.hidden ? 'admin' : 'moderator'">{{ sr.hidden ? '已隐藏' : '展示中' }}</span></td>
               <td data-label="创建时间">{{ fmtTime(sr.created_at) }}</td>
@@ -677,6 +730,15 @@
             <button v-if="pet.status === 'approved' && !pet.pending_version" class="ap-btn sm" :disabled="opsBusy.has('cp' + pet.id)" :aria-label="'上架宠物「' + pet.default_name + '」'" @click="listCustomPet(pet)">上架</button>
             <button v-if="['approved', 'listed'].includes(pet.status) && !pet.pending_version" class="ap-btn sm danger" :disabled="opsBusy.has('cp' + pet.id)" :aria-label="'下架宠物「' + pet.default_name + '」'" @click="takedownCustomPet(pet)">下架</button>
           </div>
+          <div v-if="rejectState?.kind === 'pet' && rejectState.id === pet.id" class="reject-panel">
+            <b>驳回「{{ pet.default_name }}」的理由</b>
+            <textarea v-model="rejectState.reason" class="ap-input w100" rows="2" maxlength="500" aria-label="驳回理由（作者能看到）" placeholder="写清哪一项不行、怎么改（作者能看到）"></textarea>
+            <p v-if="rejectState.error" class="prompt-error" role="alert">{{ rejectState.error }}</p>
+            <div class="audit-ops">
+              <button class="ap-btn sm ghost" @click="rejectState = null">取消</button>
+              <button class="ap-btn sm danger" :disabled="opsBusy.has('cp' + pet.id)" @click="submitReject">确认驳回</button>
+            </div>
+          </div>
         </div>
         <div class="page-bar" v-if="cpTotal > 20">
           <button class="ap-btn sm" :disabled="loading || cpPage <= 1" @click="loadCustomPets(cpPage - 1)">上一页</button>
@@ -719,7 +781,7 @@
             <tr>
               <td data-label="订单"><button class="ap-link-btn" @click="ordExpand = ordExpand === o.id ? null : o.id">#{{ o.id }} {{ ordExpand === o.id ? '▾' : '▸' }}</button></td>
               <td data-label="商品" class="ellipsis">{{ o.goods_name || '（商品已不存在）' }}</td>
-              <td data-label="用户">{{ o.nickname || o.username || o.user_id }}</td>
+              <td data-label="用户" class="name-cell" :title="o.nickname || o.username || ''">{{ o.nickname || o.username || o.user_id }}</td>
               <td data-label="花费">{{ o.cost }} 币</td>
               <td data-label="时间">{{ fmtTime(o.created_at) }}</td>
             </tr>
@@ -749,7 +811,7 @@
           <tbody>
             <tr v-for="l in logList" :key="l.id">
               <td data-label="时间" class="nowrap">{{ fmtTime(l.created_at) }}</td>
-              <td data-label="操作人">{{ l.admin_nickname || l.admin_username || (l.admin_id ? '#' + l.admin_id : '—') }}</td>
+              <td data-label="操作人" class="name-cell" :title="l.admin_nickname || l.admin_username || ''">{{ l.admin_nickname || l.admin_username || (l.admin_id ? '#' + l.admin_id : '—') }}</td>
               <td data-label="动作"><span class="role-tag moderator">{{ logActionLabel(l.action) }}</span></td>
               <td data-label="对象">{{ logTargetLabel(l) }}</td>
               <td data-label="详情" class="ellipsis" :title="logDetailLabel(l)">{{ logDetailLabel(l) }}</td>
@@ -794,82 +856,6 @@
           <div class="modal-foot">
             <button class="ap-btn ghost" @click="confirmCancel">取消</button>
             <button class="ap-btn" :class="{ danger: confirmState.danger }" @click="confirmOk">确定</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 自研输入弹窗 -->
-      <div v-if="promptState" class="modal-mask top" @click.self="promptCancel">
-        <div class="modal small" role="dialog" aria-modal="true" :aria-label="promptState.title" v-trap="promptCancel">
-          <div class="modal-head"><b>{{ promptState.title }}</b><button class="modal-close" type="button" aria-label="关闭" @click="promptCancel">✕</button></div>
-          <div class="modal-body">
-            <input v-model="promptState.value" class="ap-input w100" :aria-label="promptState.title" :placeholder="promptState.placeholder" @keyup.enter="promptOk" />
-            <p v-if="promptState.error" class="prompt-error">{{ promptState.error }}</p>
-          </div>
-          <div class="modal-foot">
-            <button class="ap-btn ghost" @click="promptCancel">取消</button>
-            <button class="ap-btn" @click="promptOk">确定</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 选择通知用户弹窗（列表直接勾选） -->
-      <div v-if="userPickModal" class="modal-mask" @click.self="userPickModal = false">
-        <div class="modal mid" role="dialog" aria-modal="true" aria-label="选择通知用户" v-trap="() => userPickModal = false">
-          <div class="modal-head"><b>选择通知用户（可多选）</b><button class="modal-close" type="button" aria-label="关闭" @click="userPickModal = false">✕</button></div>
-          <div class="modal-body">
-            <span class="ap-search w100"><input v-model="pickQ" class="ap-input w100" aria-label="搜索用户名/昵称（可选，不搜就翻列表）" placeholder="搜索用户名/昵称（可选，不搜就翻列表）" @input="loadPickUsers(1)" /><button v-if="pickQ" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('pick')">✕</button></span>
-            <div class="pick-list">
-              <label v-for="u in pickUsers" :key="u.id" class="pick-item">
-                <input type="checkbox" :value="u.id" v-model="pickedIds" @change="syncPick(u)" />
-                <span>{{ u.nickname || u.username }} · {{ u.username }}</span>
-              </label>
-              <div v-if="pickError" class="empty-tip">{{ pickError }} <button class="ap-btn sm" @click="loadPickUsers(pickPage)">重试</button></div>
-              <div v-else-if="!pickUsers.length" class="empty-tip">{{ pickQ ? '没有找到符合的用户，换个关键词试试。' : '暂无用户' }}</div>
-            </div>
-            <div class="page-bar">
-              <button class="ap-btn sm" :disabled="pickPage <= 1" @click="loadPickUsers(pickPage - 1)">上一页</button>
-              <span>{{ pickPage }} / {{ Math.max(1, Math.ceil(pickTotal / 20)) }}</span>
-              <button class="ap-btn sm" :disabled="pickPage >= Math.max(1, Math.ceil(pickTotal / 20))" @click="loadPickUsers(pickPage + 1)">下一页</button>
-            </div>
-          </div>
-          <div class="modal-foot">
-            <button class="ap-btn ghost" @click="userPickModal = false">取消</button>
-            <button class="ap-btn" @click="confirmPick">确定（已选 {{ pickAll.length }}）</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 发币弹窗（用户管理里直接给某人发） -->
-      <div v-if="coinForModal" class="modal-mask" @click.self="coinForModal = null">
-        <div class="modal small" role="dialog" aria-modal="true" :aria-label="'给 ' + coinForModal.name + ' 发知屿币'" v-trap="() => coinForModal = null">
-          <div class="modal-head"><b><AppIcon name="coin" /> 给 {{ coinForModal.name }} 发知屿币</b><button class="modal-close" type="button" aria-label="关闭" @click="coinForModal = null">✕</button></div>
-          <div class="modal-body">
-            <div class="form-row">
-              <input v-model.number="coinForModal.amount" class="ap-input" type="number" aria-label="数量（≥1）" placeholder="数量（≥1）" />
-              <input v-model="coinForModal.note" class="ap-input" aria-label="留言备注（可选，会通知用户）" maxlength="200" placeholder="留言备注（可选，会通知用户，最多200字）" />
-            </div>
-          </div>
-          <div class="modal-foot">
-            <button class="ap-btn ghost" @click="coinForModal = null">取消</button>
-            <button class="ap-btn" :disabled="granting" @click="submitCoinFor">{{ granting ? '发放中…' : '发放' }}</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 权限设置弹窗 -->
-      <div v-if="permModal" class="modal-mask" @click.self="permModal = null">
-        <div class="modal small" role="dialog" aria-modal="true" :aria-label="(permModal.nickname || permModal.username) + ' · 权限设置'" v-trap="() => permModal = null">
-          <div class="modal-head"><b><AppIcon name="shield" /> {{ permModal.nickname || permModal.username }} · 权限设置</b><button class="modal-close" type="button" aria-label="关闭" @click="permModal = null">✕</button></div>
-          <div class="modal-body">
-            <label v-for="p in permKeys" :key="p" v-show="p !== 'admins' || auth.user?.role === 'admin'" class="perm-item big">
-              <input type="checkbox" :value="p" v-model="permModal.perms" />
-              <span>{{ permLabels[p] }}</span>
-            </label>
-          </div>
-          <div class="modal-foot">
-            <button class="ap-btn ghost" @click="permModal = null">取消</button>
-            <button class="ap-btn" :disabled="permSaving" @click="savePerm">{{ permSaving ? '保存中…' : '保存' }}</button>
           </div>
         </div>
       </div>
@@ -1054,9 +1040,8 @@ const canSee = (id) => visibleMenus.value.some(m => m.id === id)
 // 看着像坏了。进不了的模块一律回仪表盘并明说。
 const canEnter = (id) => menus.some(m => m.id === id) && canSee(id)
 // AI 日志的「页面」存的是前端 kind 原始值（editor/note-reader…），说人话再显；
-// 不认识的值原样保留，方便排查新入口。
 const AI_PAGE_LABELS = { editor: '编辑器', 'note-reader': '笔记阅读', 'docs-reader': '阅览室阅读', 'notes-square': '笔记广场', other: '其他页面' }
-const aiPageLabel = (v) => AI_PAGE_LABELS[v] || v || '—'
+const aiPageLabel = (v) => AI_PAGE_LABELS[v] || (v ? '其他页面' : '—')
 // 切到管理员模块时刷新列表（在用户管理里设置后能看到）
 watch(mod, (v) => {
   if (!canEnter(v)) { mod.value = 'dash'; return }
@@ -1098,25 +1083,11 @@ const askConfirm = ({ title, msg, danger = false }) => {
 }
 const confirmOk = () => { const r = confirmResolve.value; confirmState.value = null; confirmResolve.value = null; r?.(true) }
 const confirmCancel = () => { const r = confirmResolve.value; confirmState.value = null; confirmResolve.value = null; r?.(false) }
-const promptState = ref(null)
-const promptResolve = ref(null)
-const askPrompt = ({ title, placeholder = '', required = false, requiredMsg = '请填写这一项' }) => {
-  if (promptState.value) return Promise.resolve(null)
-  return new Promise(res => {
-    promptResolve.value = res
-    promptState.value = { title, placeholder, value: '', required, requiredMsg, error: '' }
-  })
+// 拒绝/驳回理由页内填写（填东西不用弹窗）：kind=audit/batch/pet
+const rejectState = ref(null)
+function openReject(kind, item) {
+  rejectState.value = { kind, id: item?.id ?? null, item: item || null, reason: '', error: '' }
 }
-const promptOk = () => {
-  // 必填项空着点确定：明说并留在弹窗里，不再静默关掉像没点中
-  if (promptState.value?.required && !String(promptState.value.value || '').trim()) {
-    promptState.value.error = promptState.value.requiredMsg
-    return
-  }
-  const r = promptResolve.value; const v = promptState.value?.value ?? ''; promptState.value = null; promptResolve.value = null; r?.(v)
-}
-const promptCancel = () => { const r = promptResolve.value; promptState.value = null; promptResolve.value = null; r?.(null) }
-
 const goBack = () => router.push('/zhiyu/learn')
 
 // 用户行「更多」菜单（固定定位，避开表格横滚裁剪）；点别处/Esc 关
@@ -1188,7 +1159,7 @@ function renderCharts() {
     // 系列色取中间明度：浅底深底都看得清（原 #2f7d6d/#b4442c/#7a7a3a 在玄黑上发暗）
     const teal = '#3aa88f', rust = '#d96a4e', olive = '#a8a85a'
     const base = {
-      tooltip: { trigger: 'axis' },
+      tooltip: { trigger: 'axis', backgroundColor: cv('--card-bg', '#fff'), borderColor: line, textStyle: { color: cv('--text1', '#1a1a1c') } },
       grid: { left: 34, right: 12, top: 28, bottom: 4 },
       yAxis: { type: 'value', minInterval: 1, axisLabel: { color: axis }, splitLine: { lineStyle: { color: line } } },
     }
@@ -1285,6 +1256,8 @@ function useSelection() {
   return { has, toggle, toggleAll, clear, remove, keepOnly, items, count }
 }
 const selUsers = useSelection()
+// 能批量勾选的用户：站长与自己除外（单行操作本来就藏了自己，批量以前能勾到自己）
+const selectableUsers = computed(() => userList.value.filter(u => u.role !== 'admin' && u.id !== auth.user?.id))
 const selDocs = useSelection()
 const selAudits = useSelection()
 const selComments = useSelection()
@@ -1302,17 +1275,17 @@ async function runBatch(items, label, fn, after) {
   await after(failed)
 }
 async function batchBanUsers() {
-  const list = selUsers.items().filter(u => u.role !== 'admin' && !u.banned)
+  const list = selUsers.items().filter(u => u.role !== 'admin' && !u.banned && u.id !== auth.user?.id)
   const skip = selUsers.count.value - list.length
-  if (!list.length) { toast(skip ? '所选用户均不可封禁（站长或已封禁）' : '请先勾选用户', 'err'); return }
+  if (!list.length) { toast(skip ? '所选用户均不可封禁（站长、已封禁或自己）' : '请先勾选用户', 'err'); return }
   if (!(await askConfirm({ title: '批量封禁', msg: `确认封禁所选 ${list.length} 位用户？${skip ? `（${skip} 位不可封禁，已跳过）` : ''}封禁后其公开笔记会隐藏。`, danger: true }))) return
   await runBatch(list, '批量封禁', u => api.post(`/admin/users/${u.id}/ban`), async (failed) => { await loadUsers(uPage.value); selUsers.keepOnly(failed.map(x => x.id)) })
 }
 async function batchDelUsers() {
-  const list = selUsers.items().filter(u => u.role !== 'admin')
+  const list = selUsers.items().filter(u => u.role !== 'admin' && u.id !== auth.user?.id)
   const skip = selUsers.count.value - list.length
-  if (!list.length) { toast(skip ? '所选用户均为站长，不可删除' : '请先勾选用户', 'err'); return }
-  if (!(await askConfirm({ title: '批量删除用户', msg: `确认删除所选 ${list.length} 位用户？${skip ? `（${skip} 位站长，已跳过）` : ''}其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。`, danger: true }))) return
+  if (!list.length) { toast(skip ? '所选用户均为站长或自己，不可删除' : '请先勾选用户', 'err'); return }
+  if (!(await askConfirm({ title: '批量删除用户', msg: `确认删除所选 ${list.length} 位用户？${skip ? `（${skip} 位站长/自己，已跳过）` : ''}其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。`, danger: true }))) return
   await runBatch(list, '批量删除用户', u => api.delete(`/admin/users/${u.id}`), async (failed) => { await loadUsers(uPage.value); selUsers.keepOnly(failed.map(x => x.id)) })
 }
 async function batchUnpublishDocs() {
@@ -1334,12 +1307,34 @@ async function batchApproveAudits() {
   if (!(await askConfirm({ title: '批量通过', msg: `确认通过所选 ${list.length} 篇待审笔记？` }))) return
   await runBatch(list, '批量通过', a => api.post(`/admin/audits/${a.id}/approve`), async (failed) => { await loadAudits(aPage.value); selAudits.keepOnly(failed.map(x => x.id)) })
 }
-async function batchRejectAudits() {
-  const list = selAudits.items()
-  if (!list.length) { toast('请先勾选待审笔记', 'err'); return }
-  const reason = await askPrompt({ title: '批量拒绝', placeholder: '拒绝原因（将记录并通知，应用于全部所选）', required: true, requiredMsg: '请填写拒绝原因，用户会看到这句' })
-  if (reason === null || !reason.trim()) return
-  await runBatch(list, '批量拒绝', a => api.post(`/admin/audits/${a.id}/reject`, { reason }), async (failed) => { await loadAudits(aPage.value); selAudits.keepOnly(failed.map(x => x.id)) })
+function batchRejectAudits() {
+  if (!selAudits.count.value) { toast('请先勾选待审笔记', 'err'); return }
+  openReject('batch', null)
+}
+async function submitReject() {
+  const st = rejectState.value
+  if (!st) return
+  const reason = st.reason.trim()
+  if (!reason) { st.error = st.kind === 'pet' ? '驳回必须写理由，作者要照着改' : '请填写拒绝原因，用户会看到这句'; return }
+  if (st.kind === 'batch') {
+    const list = selAudits.items()
+    rejectState.value = null
+    await runBatch(list, '批量拒绝', a => api.post(`/admin/audits/${a.id}/reject`, { reason }), async (failed) => { await loadAudits(aPage.value); selAudits.keepOnly(failed.map(x => x.id)) })
+  } else if (st.kind === 'audit') {
+    const a = st.item
+    rejectState.value = null
+    await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/reject`, { reason }); toast('已拒绝并下架'); selAudits.remove(a.id); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
+  } else if (st.kind === 'pet') {
+    const pet = st.item
+    rejectState.value = null
+    await withOpsBusy('cp' + pet.id, async () => {
+      try {
+        await api.post(`/admin/custom-pets/${pet.id}/reject`, { reason })
+        toast('已驳回，作者能看到理由')
+        loadCustomPets(cpPage.value)
+      } catch (e) { toast(errText(e, '操作失败，可以重试'), 'err') }
+    })
+  }
 }
 async function batchDelComments() {
   const list = selComments.items()
@@ -1439,14 +1434,11 @@ async function unpublishDoc(d) { if (!(await askConfirm({ title: '下架笔记',
 async function delDoc(d) { if (!(await askConfirm({ title: '删除笔记', msg: `确认删除笔记「${d.title}」？不可恢复！`, danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.delete(`/admin/docs/${d.id}`); toast('已删除笔记'); selDocs.remove(d.id); loadDocs(dPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 
 async function approveAudit(a) { if (!(await askConfirm({ title: '通过审核', msg: `确认通过「${a.title}」？通过后这篇笔记公开可见。` }))) return; await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/approve`); toast('已通过审核'); selAudits.remove(a.id); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
-async function rejectAudit(a) {
-  const reason = await askPrompt({ title: '拒绝原因', placeholder: '违规内容（将记录并通知）', required: true, requiredMsg: '请填写拒绝原因，用户会看到这句' })
-  if (reason === null || !reason.trim()) return
-  await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/reject`, { reason }); toast('已拒绝并下架'); selAudits.remove(a.id); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
-}
+function rejectAudit(a) { openReject('audit', a) }
 
 // ── 评论管理 ──
 const cQuery = ref('')
+const cExpand = ref(null)
 const commentList = ref([])
 const commentTotal = ref(0)
 const cPage = ref(1)
@@ -1557,6 +1549,9 @@ async function grantCoins() {
     coinNote.value = ''
     coinSel.value = null
     coinUserQ.value = ''
+    // 清掉流水旧筛选：不然刚发的这条被藏住，看着像没发成功
+    coinQuery.value = ''
+    coinReason.value = ''
     loadCoins(1)
   } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { granting.value = false }
 }
@@ -1601,6 +1596,8 @@ async function genCodes() {
     const r = (await api.post('/admin/codes/generate', { amount: codeAmount.value, count: codeCount.value, days: codeDays.value })).data
     newCodes.value = r.codes || []
     toast(`已生成 ${newCodes.value.length} 个兑换码`)
+    codeQuery.value = ''
+    codeStatusFilter.value = ''
     loadCodes(1)
   } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { genning.value = false }
 }
@@ -1640,14 +1637,12 @@ const noticeTargetOptions = [
   { value: 'all', label: '全站用户' },
   { value: 'one', label: '指定用户（可多选）' },
 ]
-// 通知：选择用户弹窗（列表直接勾选，搜索可选）
-const userPickModal = ref(false)
+// 通知：页内选人（列表直接勾选即选，搜索可选）
+const userPickOpen = ref(false)
 const pickQ = ref('')
 const pickUsers = ref([])
 const pickTotal = ref(0)
 const pickPage = ref(1)
-const pickAll = ref([])
-const pickedIds = ref([])
 const pickError = ref('')
 let pickSeq = 0
 async function loadPickUsers(page) {
@@ -1668,23 +1663,15 @@ async function loadPickUsers(page) {
   }
 }
 function openUserPick() {
-  pickAll.value = [...noticeSelList.value]
-  pickedIds.value = pickAll.value.map(x => x.id)
-  pickQ.value = ''
-  userPickModal.value = true
-  loadPickUsers(1)
+  userPickOpen.value = !userPickOpen.value
+  if (userPickOpen.value) { pickQ.value = ''; loadPickUsers(1) }
 }
-function syncPick(u) {
-  const has = pickedIds.value.includes(u.id)
-  if (has) {
-    if (!pickAll.value.some(x => x.id === u.id)) pickAll.value.push({ id: u.id, name: u.nickname || u.username })
+function toggleNoticeUser(u, checked) {
+  if (checked) {
+    if (!noticeSelList.value.some(x => x.id === u.id)) noticeSelList.value.push({ id: u.id, name: u.nickname || u.username })
   } else {
-    pickAll.value = pickAll.value.filter(x => x.id !== u.id)
+    noticeSelList.value = noticeSelList.value.filter(x => x.id !== u.id)
   }
-}
-function confirmPick() {
-  noticeSelList.value = [...pickAll.value]
-  userPickModal.value = false
 }
 
 const noticeQuery = ref('')
@@ -1722,8 +1709,10 @@ async function sendNotice() {
     toast(`已发送给 ${r.sent} 位用户`)
     noticeTitle.value = ''
     noticeContent.value = ''
+    noticeQuery.value = ''
     loadNoticeHistory(1)
     noticeSelList.value = []
+    userPickOpen.value = false
     noticeUserQ.value = ''
   } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { sendingNotice.value = false }
 }
@@ -1737,6 +1726,7 @@ const fbTotal = ref(0)
 const fbPage = ref(1)
 const crashOpen = ref({})
 const fbReply = ref({})
+const fbExpand = ref({})
 const fbCatLabel = c => ({ bug: '问题反馈', suggestion: '功能建议', account: '账号问题', other: '其他' }[c] || '其他')
 const fbStatusLabel = st => ({ new: '待处理', read: '已读', done: '已处理' }[st] || '状态未知')
 async function loadFeedback(page) {
@@ -1771,6 +1761,8 @@ async function replyFeedback(f) {
     try {
       await api.patch(`/admin/feedback/${f.id}`, { status: 'done', reply: fbReply.value[f.id] || '' })
       f.status = 'done'; f.reply = fbReply.value[f.id] || ''
+      // 筛选着待处理/已读时回复完这条已不属于本页，重查（与标状态同口径）
+      if (fbStatus.value && fbStatus.value !== 'done') loadFeedback(fbPage.value)
       toast('回复已保存，用户能在「我的反馈」里看到')
     } catch (e) { toast(errText(e, '回复没保存上，可以重试'), 'err') }
   })
@@ -1839,40 +1831,29 @@ async function loadManagers() {
     clearLoadError('admins')
   } catch (e) { if (!isStaleLoad('admins', seq)) failLoad('管理员', e) } finally { endLoad() }
 }
-// 发币弹窗（用户管理行内直接发，不用搜人）
-const coinForModal = ref(null)
+// 用户行发币：跳知屿币页并预选好人，在页面表单里填数量/备注（不用弹窗）
 function openCoinFor(u) {
-  coinForModal.value = { id: u.id, name: u.nickname || u.username, amount: 100, note: '' }
+  coinMode.value = 'grant'
+  coinSel.value = { id: u.id, name: u.nickname || u.username }
+  coinUserQ.value = u.nickname || u.username
+  mod.value = 'coins'
+  window.scrollTo(0, 0)
 }
-async function submitCoinFor() {
-  const m = coinForModal.value
-  if (!m || granting.value) return
-  if (!Number.isInteger(m.amount) || m.amount < 1 || m.amount > 100000) { toast('数量请填 1 到 100000 的整数', 'err'); return }
-  if (!(await askConfirm({ title: '发放知屿币', msg: `确认给 ${m.name} 发放 ${m.amount} 知屿币？发放后用户会收到通知。` }))) return
-  granting.value = true
-  try {
-    await api.post('/admin/coins/grant', { user_id: m.id, amount: m.amount, note: m.note })
-    toast(`已给 ${m.name} 发放 ${m.amount} 知屿币`)
-    coinForModal.value = null
-    loadCoins(1)
-  } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { granting.value = false }
-}
-
-// 权限设置弹窗
-const permModal = ref(null)
+// 权限设置行内展开
+const permEdit = ref(null)
 const permSaving = ref(false)
 function openPerm(m) {
-  permModal.value = { id: m.id, username: m.username, nickname: m.nickname, perms: [...(m.perms || [])] }
+  permEdit.value = permEdit.value?.id === m.id ? null : { id: m.id, username: m.username, nickname: m.nickname, perms: [...(m.perms || [])] }
 }
 async function savePerm() {
-  if (permSaving.value || !permModal.value) return
-  const permNames = permModal.value.perms.map(k => permLabels.value[k] || k).join('、') || '无（等于取消全部权限）'
-  if (!(await askConfirm({ title: '保存权限', msg: `确认把 ${permModal.value.nickname || permModal.value.username} 的权限设为：${permNames}？保存后立即生效。` }))) return
+  if (permSaving.value || !permEdit.value) return
+  const permNames = permEdit.value.perms.map(k => permLabels.value[k] || k).join('、') || '无（等于取消全部权限）'
+  if (!(await askConfirm({ title: '保存权限', msg: `确认把 ${permEdit.value.nickname || permEdit.value.username} 的权限设为：${permNames}？保存后立即生效。` }))) return
   permSaving.value = true
   try {
-    await api.post('/admin/managers', { user_id: permModal.value.id, role: 'moderator', perms: permModal.value.perms })
+    await api.post('/admin/managers', { user_id: permEdit.value.id, role: 'moderator', perms: permEdit.value.perms })
     toast('权限已保存')
-    permModal.value = null
+    permEdit.value = null
     loadManagers()
   } catch (e) { toast(errText(e, '操作失败'), 'err') } finally { permSaving.value = false }
 }
@@ -1890,6 +1871,7 @@ async function removeManager(m) {
 
 // ── AI 每日摘要 ──
 const dgQuery = ref('')
+const dgExpand = ref(null)
 const digestList = ref([])
 const digestTotal = ref(0)
 const dgPage = ref(1)
@@ -1946,6 +1928,7 @@ function validateBeian() {
 }
 async function saveBeian() {
   if (savingBeian.value) return
+  for (const k of ['icp_no', 'icp_link', 'gongan_no', 'gongan_link']) beian.value[k] = String(beian.value[k] || '').trim()
   beianError.value = validateBeian()
   if (beianError.value) return
   if (!(await askConfirm({ title: '保存备案信息', msg: '确认保存？保存后官网页脚立即按新内容展示，填错了访客会看到错的备案号。' }))) return
@@ -2044,7 +2027,7 @@ const cpStage = ref({})
 const cpTick = ref(0)
 let cpTimer = null
 const CP_ACTION_LABELS = { idle: '日常', tap: '摸摸', feed: '喂食', focus: '专注', sleep: '睡觉', drag: '拖动' }
-const cpActionLabel = a => CP_ACTION_LABELS[a] || a
+const cpActionLabel = a => CP_ACTION_LABELS[a] || '其他动作'
 const cpStages = pet => {
   const m = cpManifest(pet)
   const out = []
@@ -2119,17 +2102,7 @@ async function approveCustomPet(pet) {
     } catch (e) { toast(errText(e, '操作失败，可以重试'), 'err') }
   })
 }
-async function rejectCustomPet(pet) {
-  const reason = await askPrompt({ title: `驳回「${pet.default_name}」`, placeholder: '写清哪一项不行、怎么改（作者能看到）', required: true, requiredMsg: '驳回必须写理由，作者要照着改' })
-  if (reason == null) return
-  await withOpsBusy('cp' + pet.id, async () => {
-    try {
-      await api.post(`/admin/custom-pets/${pet.id}/reject`, { reason: reason.trim() })
-      toast('已驳回，作者能看到理由')
-      loadCustomPets(cpPage.value)
-    } catch (e) { toast(errText(e, '操作失败，可以重试'), 'err') }
-  })
-}
+function rejectCustomPet(pet) { openReject('pet', pet) }
 async function takedownCustomPet(pet) {
   if (!(await askConfirm({ title: '下架自定义宠物', msg: `确认下架「${pet.default_name}」？商城不再展示，已解锁用户的不受影响。`, danger: true }))) return
   await withOpsBusy('cp' + pet.id, async () => {
@@ -2236,7 +2209,7 @@ const logDetailLabel = l => {
   return d
 }
 const logTargetLabel = l => {
-  const t = { user: '用户', doc: '笔记', comment: '评论', code: '兑换码', series: '合集', mall_goods: '商品', custom_pet: '自定义宠物', site: '站点' }[l.target_type] || l.target_type
+  const t = { user: '用户', doc: '笔记', comment: '评论', code: '兑换码', series: '合集', mall_goods: '商品', custom_pet: '自定义宠物', site: '站点' }[l.target_type] || '其他对象'
   return l.target_id ? `${t} ${l.target_id}` : t
 }
 async function loadAdminLogs(page) {
@@ -2267,6 +2240,9 @@ onMounted(async () => {
   cpTimer = setInterval(() => { cpTick.value++ }, 300)
   document.addEventListener('click', closeMore)
   document.addEventListener('keydown', onEscCloseMore)
+  // 滚动/缩放后菜单与行脱离（固定定位不跟行走），直接关掉
+  document.addEventListener('scroll', closeMore, true)
+  window.addEventListener('resize', closeMore)
   // 只加载当前模块（以前进门就把 8 个模块全拉一遍，慢且无谓）
   loadModule(mod.value)
 })
@@ -2277,6 +2253,8 @@ onUnmounted(() => {
   window.removeEventListener('resize', resizeCharts)
   document.removeEventListener('click', closeMore)
   document.removeEventListener('keydown', onEscCloseMore)
+  document.removeEventListener('scroll', closeMore, true)
+  window.removeEventListener('resize', closeMore)
   chart?.dispose()
 })
 </script>
@@ -2299,8 +2277,9 @@ onUnmounted(() => {
 .ap-brand { font-weight: 700; font-size: 14px; padding: 6px 10px 14px; color: var(--text1); border-bottom: 1px solid var(--border); margin-bottom: var(--sp-2); display: flex; align-items: center; gap: var(--sp-2); }
 .ap-brand .app-ic { width: 15px; height: 15px; color: var(--brand-1); }
 .ap-nav-item .app-ic { width: 15px; height: 15px; }
-.ap-nav { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow-y: auto; }
-.ap-nav-item { display: flex; align-items: center; gap: 10px; padding: var(--sp-3) 14px; border: none; background: transparent; color: var(--text2); font-size: 14px; cursor: pointer; border-radius: 10px; text-align: left; line-height: 1.4; }
+.ap-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; }
+/* 18 个模块收紧行距，1000 高的窗口也全露出，不把操作日志藏在折叠下 */
+.ap-nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: none; background: transparent; color: var(--text2); font-size: 13.5px; cursor: pointer; border-radius: 10px; text-align: left; line-height: 1.4; }
 .ap-nav-item:hover { background: color-mix(in srgb, var(--text2) 10%, transparent); color: var(--text1); }
 .ap-nav-item.on { background: color-mix(in srgb, var(--brand-1) 16%, transparent); color: var(--brand-1); font-weight: 600; }
 .ap-foot { flex: none; margin-top: var(--sp-3); padding: 10px 0 4px; border-top: 1px solid var(--border); }
@@ -2333,7 +2312,8 @@ onUnmounted(() => {
 button.stat-card { font: inherit; text-align: left; width: 100%; }
 button.stat-card:disabled { cursor: default; }
 button.dash-row { width: 100%; background: transparent; border-top: none; border-left: none; border-right: none; font: inherit; text-align: left; }
-.stat-card.warn b { color: color-mix(in srgb, #f59e0b 78%, var(--text1)); }
+/* 待办为 0 时不橙色报警，有待办才亮 */
+.stat-card.warn.has-warn b { color: color-mix(in srgb, #f59e0b 78%, var(--text1)); }
 /* 仪表盘看板 */
 .dash-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
 .chart-row { display: flex; gap: var(--sp-6); }
@@ -2377,7 +2357,8 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 .digest-card { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--btn-bg); padding: 14px var(--sp-4); margin-bottom: 10px; }
 .digest-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .digest-head b { color: var(--text1); font-size: 13.5px; }
-.digest-body { margin: 0; color: var(--text2); font-size: var(--fs-md); line-height: 1.7; white-space: pre-wrap; }
+.digest-body { margin: 0 0 6px; color: var(--text2); font-size: var(--fs-md); line-height: 1.7; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.digest-body.expanded { -webkit-line-clamp: unset; }
 .trend-card, .audit-card { min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--btn-bg); padding: var(--sp-4); margin-bottom: var(--sp-3); }
 .chart-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .chart-head h3 { margin: 0; }
@@ -2427,9 +2408,13 @@ html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
 .ap-table th { text-align: left; padding: 9px 10px; color: var(--text2); font-weight: 600; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .ap-table td { padding: 9px 10px; color: var(--text1); border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .ap-table .ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ops { display: flex; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+/* 名字列截断：以前昵称列被多列挤成竖排字，长昵称整列竖排撑高行 */
+.ap-table td.name-cell { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 操作按钮右对齐：按钮数不同的行（有无下架）删除键位置不跳 */
+.ops { display: flex; gap: 6px; flex-wrap: nowrap; white-space: nowrap; justify-content: flex-end; }
 /* 操作列固定在表格右侧：列多横滚时操作不被滚走，按钮一行排开不撑高行 */
 .ap-table td.ops, .ap-table th.ops-col { position: sticky; right: 0; background: var(--card-bg); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .18); }
+.ap-table th.ops-col { text-align: right; }
 /* 表格操作列按钮：淡雅描边风（不再用大红块/大蓝块） */
 .ops .ap-btn.sm {
   background: transparent;
@@ -2510,7 +2495,8 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 /* 选择用户弹窗列表 */
 .modal.mid { width: min(520px, 94vw); }
 .pick-list { margin-top: var(--sp-3); max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
-.pick-item { display: flex; align-items: center; gap: 10px; padding: 9px var(--sp-3); border-radius: 9px; font-size: 13.5px; color: var(--text1); cursor: pointer; }
+.pick-item { display: flex; align-items: center; gap: 10px; padding: 9px var(--sp-3); border-radius: 9px; font-size: 13.5px; color: var(--text1); cursor: pointer; overflow-wrap: anywhere; }
+.pick-item input { flex: none; }
 .pick-item:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .pick-item input { width: 15px; height: 15px; accent-color: var(--brand-1); }
 .up-clear { border: none; background: transparent; color: inherit; cursor: pointer; font-size: var(--fs-sm); }
@@ -2518,10 +2504,13 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .audit-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
 .audit-head .role-tag { flex-shrink: 0; white-space: nowrap; }
 .audit-head .ap-meta { white-space: normal; overflow-wrap: anywhere; }
-.audit-head b { flex: 1; min-width: 0; }
+.audit-head b { flex: 1 1 55%; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .audit-head b { color: var(--text1); }
 .ap-meta { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
-.audit-content { color: var(--text2); font-size: var(--fs-md); margin: 0 0 10px; max-height: 90px; overflow: hidden; white-space: pre-line; }
+/* 正文按行截断不切半行；反馈长文可展开看全文 */
+.audit-content { color: var(--text2); font-size: var(--fs-md); line-height: 1.65; margin: 0 0 10px; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.audit-content.expanded { -webkit-line-clamp: unset; }
+.fb-expand-btn { margin: -4px 0 10px; }
 .audit-ops { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
 .modal-mask { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
 /* 确认/输入弹窗要压在发币/权限等业务弹窗之上：同为 300 时后写的业务弹窗盖住确认框，点了像没反应 */
@@ -2558,7 +2547,8 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
   padding: 10px 18px; border-radius: var(--r-md); font-size: var(--fs-md); font-weight: 600;
   background: var(--bg); border: 1px solid var(--border); color: var(--text1);
   box-shadow: 0 8px 30px rgba(0, 0, 0, .3);
-  max-width: 360px;
+  max-width: min(360px, calc(100vw - 40px));
+  overflow-wrap: anywhere;
 }
 .ap-toast.err { border-color: #e5484d; color: color-mix(in srgb, #e5484d 80%, var(--text1)); }
 .toast-enter-active, .toast-leave-active { transition: opacity .25s, transform .25s; }
@@ -2569,6 +2559,17 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .more-menu button:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .more-menu button.danger { color: color-mix(in srgb, #e5484d 82%, var(--text1)); }
 .prompt-error { margin: 8px 0 0; font-size: 12.5px; color: color-mix(in srgb, #e5484d 82%, var(--text1)); }
+/* 页内填写面板（拒绝理由/通知选人/权限展开，替代原弹窗） */
+.reject-panel { margin-top: 10px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #e5484d 35%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, #e5484d 5%, transparent); display: flex; flex-direction: column; gap: 8px; }
+.reject-panel b { color: var(--text1); font-size: 13.5px; }
+.reject-panel .audit-ops { justify-content: flex-end; }
+.pick-panel { margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--btn-bg); display: flex; flex-direction: column; gap: 8px; }
+.pick-panel b { color: var(--text1); font-size: 13.5px; }
+.perm-expand { background: color-mix(in srgb, var(--brand-1) 5%, transparent); }
+.perm-expand b { color: var(--text1); font-size: 13.5px; display: block; margin-bottom: 10px; }
+.perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.perm-grid .perm-item.big { margin-bottom: 0; }
+.perm-expand .audit-ops { justify-content: flex-end; }
 .user-sel-item.muted { color: var(--text2); cursor: default; }
 .user-sel-item.muted:hover { background: transparent; }
 button.code-chip { font: inherit; }
@@ -2606,7 +2607,10 @@ button.code-chip { font: inherit; }
   .ap-table td:last-child { border-bottom: none; }
   .ap-table td::before { content: attr(data-label); flex: none; font-size: var(--fs-sm); color: var(--text2); }
   .ap-table td .ellipsis, .ap-table .ellipsis { max-width: none; white-space: normal; }
-  .ap-table td.ops { display: flex; flex-wrap: wrap; gap: 6px; padding-top: var(--sp-2); position: static; background: transparent; box-shadow: none; }
+  .ap-table td.ops { display: flex; flex-wrap: wrap; gap: 6px; padding-top: var(--sp-2); position: static; background: transparent; box-shadow: none; justify-content: flex-start; }
+  .ap-table td.name-cell { max-width: none; white-space: normal; }
+  .perm-expand-row td.perm-expand { display: block; }
+  .perm-expand-row td.perm-expand::before { display: none; }
   .ap-table td.ops::before { display: none; }
   /* 空表/整行提示没有 data-label，::before 空占位会把文字顶到右边 */
   .ap-table td.empty-tip, .ap-table td.ai-detail, .ap-table td.ap-meta { justify-content: center; text-align: center; }

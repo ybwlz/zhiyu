@@ -28,7 +28,7 @@ t('选人后改搜索字不再发给旧人（清选择+已选明示）', () => {
 })
 t('换页/搜索清勾选，全选不含站长（已选数不说谎）', () => {
   assert(ap.includes('selUsers.clear()') && ap.includes('selDocs.clear()'), 'load 未清勾选')
-  assert(/toggleAll\(userList\.filter\(u => u\.role !== 'admin'\)\)/.test(ap), '全选仍含站长')
+  assert(ap.includes('selectableUsers') && ap.includes("u.role !== 'admin' && u.id !== auth.user?.id"), '全选仍含站长/自己')
 })
 t('兑换码状态说人话（已过期不装待使用，有效期可见）', () => {
   assert(ap.includes('已过期') && ap.includes('codeStatus'), '兑换码无过期状态')
