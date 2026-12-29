@@ -158,8 +158,8 @@ const busy = ref(new Set())
 const remarkMap = ref(new Map()) // 好友备注（单向私有）：动态里认人也认备注，不只好友列表
 
 const scopeSub = computed(() => scope.value === 'mine'
-  ? '你的笔记更新时间线，仅本人可见。'
-  : '你关注的人的公开笔记更新。')
+  ? '只你自己能看'
+  : '关注的人发的新笔记')
 
 const loadMine = async () => {
   if (!mineDocs.value.length) loading.value = true // 已有动态时静默刷新，不塌成加载中
@@ -420,10 +420,10 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
 
 <style scoped>
 /* 维度切换：我的动态 / 关注的人 */
-.scope-tabs { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
+.scope-tabs { display: flex; gap: var(--sp-2); margin: 0 0 10px; }
 .scope-tab {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: var(--sp-2) 18px; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
+  padding: var(--sp-2) 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 13.5px;
 }
@@ -438,13 +438,13 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
 
 /* 标签：单行横向滚动，不换行占四排（跟广场话题栏同款） */
 .act-filters {
-  display: flex; flex-wrap: nowrap; gap: var(--sp-2); margin: 0 0 22px;
+  display: flex; flex-wrap: nowrap; gap: var(--sp-2); margin: 0 0 12px;
   overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 .act-filters::-webkit-scrollbar { display: none; }
 .af-chip {
-  flex-shrink: 0;
-  padding: 6px var(--sp-4); border-radius: 999px; cursor: pointer;
+  flex-shrink: 0; min-height: 40px;
+  padding: 6px 14px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: 12.5px;
   transition: all .2s;
@@ -457,33 +457,33 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
 .activity-page {
   max-width: var(--content-wide);
   margin: 0 auto;
-  padding: var(--page-pad-top) 28px 70px;
+  padding: var(--page-pad-top) 28px 48px;
   min-height: calc(100vh - 60px);
   box-sizing: border-box;
 }
 /* 页头：应用内页的瘦标题（不要落地页式的大标题 + 渐变字） */
-.act-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
-.act-title { margin: 0; font-size: var(--title-md); font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
+.act-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.act-title { margin: 0; font-size: 19px; font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
 .act-count { font-size: 12.5px; color: var(--text2); }
-.act-sub { margin: 0 0 18px; font-size: var(--fs-md); color: var(--text2); }
+.act-sub { margin: 0 0 12px; font-size: var(--fs-sm); color: var(--text2); }
 
-.act-list { display: flex; flex-direction: column; gap: 26px; }
+.act-list { display: flex; flex-direction: column; gap: 18px; }
 .act-day { }
 .day-label {
   font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--text1);
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   display: flex; align-items: center; gap: var(--sp-2);
 }
 .day-count { font-size: var(--fs-sm); color: var(--text2); font-weight: 400; }
 .day-items {
-  display: flex; flex-direction: column; gap: var(--sp-2);
+  display: flex; flex-direction: column; gap: 6px;
   border-left: 2px solid var(--border);
-  padding-left: 18px;
+  padding-left: 14px;
   margin-left: var(--sp-1);
 }
 .act-item {
-  display: flex; flex-direction: column; gap: var(--sp-2);
-  padding: 14px var(--sp-4);
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 11px 14px;
   border-radius: 14px;
   background: var(--card-bg);
   border: 1px solid var(--border);
@@ -526,7 +526,7 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
 }
 .act-main .act-title { flex: 1; min-width: 0; font-size: var(--fs-base); font-weight: var(--fw-semi); color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .act-excerpt {
-  margin: 0; font-size: var(--fs-md); line-height: 1.65; color: var(--text2);
+  margin: 0; font-size: var(--fs-md); line-height: 1.55; color: var(--text2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .act-meta { display: flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-sm); color: var(--text2); }
@@ -537,18 +537,18 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
 .load-sentinel { height: 1px; }
 .more-wrap { display: flex; justify-content: center; padding: var(--sp-2) 0 var(--sp-1); }
 .more-btn {
-  padding: 10px var(--sp-6); border-radius: 999px; cursor: pointer;
+  min-height: 40px; padding: 8px 22px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px;
 }
 .more-btn:hover { border-color: var(--brand-1); color: var(--brand-1); }
 .list-end { text-align: center; font-size: 12.5px; color: var(--text2); margin: var(--sp-2) 0 0; }
 
-.empty { text-align: center; padding: 80px 0; min-height: 40vh; display: flex; align-items: center; justify-content: center; color: var(--text2); border: 1px dashed var(--border); border-radius: var(--r-lg); }
+.empty { text-align: center; padding: 40px 0; min-height: 32vh; display: flex; align-items: center; justify-content: center; color: var(--text2); border: 1px dashed var(--border); border-radius: var(--r-lg); }
 /* 空状态引导：图标 + 标题 + 说明 + 入口按钮 */
-.empty-guide { flex-direction: column; gap: var(--sp-2); padding: 56px 20px; }
+.empty-guide { flex-direction: column; gap: var(--sp-2); padding: 36px 20px; }
 .eg-icon {
-  width: 56px; height: 56px; border-radius: 50%;
+  width: 48px; height: 48px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--brand-1) 12%, transparent);
   color: var(--brand-1); margin-bottom: 6px;
@@ -558,7 +558,7 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
 .eg-desc { margin: 0 0 10px; font-size: var(--fs-md); color: var(--text2); max-width: 420px; }
 .eg-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .eg-btn {
-  padding: 9px 20px; border-radius: 999px; cursor: pointer;
+  min-height: 40px; padding: 9px 18px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px; font-weight: var(--fw-semi);
 }

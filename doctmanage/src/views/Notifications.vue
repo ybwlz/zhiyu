@@ -271,44 +271,44 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis);
 </script>
 
 <style scoped>
-.nt-page { padding: var(--page-pad-top) 32px 96px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.nt-page { padding: var(--page-pad-top) 32px 64px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .nt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .nt-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.nt-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); }
+.nt-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); }
 .nt-unread { font-size: var(--fs-sm); color: var(--brand-1); font-weight: var(--fw-bold); }
-.nt-act { margin-left: auto; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
+.nt-act { margin-left: auto; min-height: 40px; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
 .nt-act + .nt-act { margin-left: 0; }
 .nt-act:disabled { opacity: .5; cursor: default; }
-.nt-cats { display: flex; gap: 8px; overflow-x: auto; padding: 14px 0 6px; scrollbar-width: none; }
+.nt-cats { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 4px; scrollbar-width: none; }
 .nt-cats::-webkit-scrollbar { display: none; }
-.nt-cats button { flex: none; border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
+.nt-cats button { flex: none; min-height: 40px; border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 13px; cursor: pointer; font-size: var(--fs-sm); }
 .nt-cat-badge { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--brand-1); color: #fff; font-size: 11px; font-weight: var(--fw-bold); line-height: 18px; text-align: center; box-sizing: border-box; vertical-align: 1px; }
 .nt-cats button.on .nt-cat-badge { background: #fff; color: var(--brand-1); }
 .nt-cats button.on { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: var(--fw-bold); }
-.nt-tip { text-align: center; padding: 44px 0; color: var(--text2); }
-.nt-item { display: flex; align-items: flex-start; gap: 10px; padding: 13px var(--sp-1); border-bottom: 1px solid var(--border); cursor: pointer; box-sizing: border-box; }
+.nt-tip { text-align: center; padding: 28px 0; color: var(--text2); }
+.nt-item { display: flex; align-items: flex-start; gap: 9px; padding: 10px var(--sp-1); border-bottom: 1px solid var(--border); cursor: pointer; box-sizing: border-box; }
 .nt-item:hover { background: color-mix(in srgb, var(--brand-1) 4%, transparent); }
 .nt-item.picked { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .nt-check { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--brand-1); flex: none; }
 .nt-icon { color: var(--brand-1); flex: none; margin-top: 1px; }
 .nt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.nt-text { font-size: var(--fs-md); color: var(--text1); line-height: 1.55; overflow-wrap: anywhere; }
+.nt-text { font-size: var(--fs-md); color: var(--text1); line-height: 1.5; overflow-wrap: anywhere; }
 .nt-item.unread .nt-text { font-weight: var(--fw-bold); }
-.nt-detail { font-size: var(--fs-sm); color: var(--text2); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nt-detail { font-size: var(--fs-sm); color: var(--text2); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .nt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-1); flex: none; margin-top: 8px; }
 .nt-time { font-size: var(--fs-xs); color: var(--text2); flex: none; margin-top: 3px; }
-.nt-del { border: none; background: transparent; color: var(--text2); cursor: pointer; padding: 2px 6px; flex: none; }
+.nt-del { border: none; background: transparent; color: var(--text2); cursor: pointer; padding: 2px 6px; flex: none; min-width: 40px; min-height: 40px; margin: -8px -6px -8px 0; }
 .nt-del:hover { color: #cf3a3a; }
 .nt-refresh-err { margin: 8px 0 2px; padding: 9px 12px; border-radius: 10px; font-size: var(--fs-sm); color: var(--text1);
   background: color-mix(in srgb, #cf3a3a 10%, transparent); border: 1px solid color-mix(in srgb, #cf3a3a 30%, transparent); }
 .nt-refresh-err button { border: none; background: transparent; color: var(--brand-1); font-weight: var(--fw-bold); cursor: pointer; padding: 0 2px; }
-.nt-more { display: block; margin: 18px auto 0; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 28px; cursor: pointer; font-size: var(--fs-sm); }
+.nt-more { display: block; margin: 12px auto 0; min-height: 40px; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 22px; cursor: pointer; font-size: var(--fs-sm); }
 .nt-more-err { text-align: center; padding: 18px 0; color: var(--text2); font-size: var(--fs-sm); }
 .nt-more-err button { border: none; background: transparent; color: var(--brand-1); cursor: pointer; font-weight: var(--fw-bold); }
-.nt-end { text-align: center; color: var(--text2); font-size: var(--fs-sm); padding: 18px 0 0; }
+.nt-end { text-align: center; color: var(--text2); font-size: var(--fs-sm); padding: 12px 0 0; }
 .nt-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--bg-soft, var(--bg)); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); box-sizing: border-box; }
 .nt-bar-count { font-size: var(--fs-sm); color: var(--text1); font-weight: var(--fw-bold); }
-.nt-bar button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
+.nt-bar button { min-height: 40px; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 14px; cursor: pointer; font-size: var(--fs-sm); }
 .nt-bar button.danger { color: #cf3a3a; }
 .nt-bar button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 900px) { .nt-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .nt-time { font-size: 11px; } }

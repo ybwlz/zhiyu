@@ -365,11 +365,11 @@ onMounted(() => { load(); loadFriends(); scrollTabIntoView() })
 </script>
 
 <style scoped>
-.friends-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 60px; }
-.page-title { font-size: var(--title-lg); font-weight: var(--fw-xbold); color: var(--text1); margin: 0 0 18px; }
-.f-tabs { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.friends-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 48px; }
+.page-title { font-size: 20px; font-weight: var(--fw-xbold); color: var(--text1); margin: 0 0 12px; }
+.f-tabs { display: flex; gap: var(--sp-2); margin-bottom: 12px; }
 .f-tab {
-  padding: var(--sp-2) 18px; border-radius: 999px; cursor: pointer;
+  min-height: 40px; padding: var(--sp-2) 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: var(--fs-md); transition: all .18s;
 }
@@ -377,8 +377,8 @@ onMounted(() => { load(); loadFriends(); scrollTabIntoView() })
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   color: #fff; border-color: transparent; font-weight: var(--fw-semi);
 }
-.f-list { display: flex; flex-direction: column; gap: 10px; }
-.f-sec { margin: 14px 0 2px; font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); }
+.f-list { display: flex; flex-direction: column; gap: 8px; }
+.f-sec { margin: 10px 0 2px; font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); }
 .f-sec:first-child { margin-top: 0; }
 .f-none { margin: 0; font-size: 13px; color: var(--text2); }
 .f-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px; background: var(--danger, #e5484d); color: #fff; font-size: 11px; font-weight: var(--fw-bold); vertical-align: 1px; }
@@ -389,10 +389,10 @@ onMounted(() => { load(); loadFriends(); scrollTabIntoView() })
 .f-tabs::-webkit-scrollbar { display: none; }
 .f-tab { flex-shrink: 0; white-space: nowrap; }
 .f-total { margin: 0; font-size: var(--fs-sm); color: var(--text2); text-align: center; }
-.f-error { text-align: center; padding: 28px 0; color: var(--text2); font-size: 14px; }
+.f-error { text-align: center; padding: 20px 0; color: var(--text2); font-size: 14px; }
 .f-error p { margin: 0 0 12px; }
 .more-btn {
-  align-self: center; padding: 9px 26px; border-radius: 999px; cursor: pointer;
+  align-self: center; min-height: 40px; padding: 8px 22px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
   font-size: 13.5px; font-weight: var(--fw-semi);
 }
@@ -400,7 +400,7 @@ onMounted(() => { load(); loadFriends(); scrollTabIntoView() })
 .follow-btn:disabled, .search-btn:disabled { opacity: .55; cursor: default; }
 .f-acts { display: flex; align-items: center; gap: var(--sp-2); flex-shrink: 0; }
 .msg-btn {
-  padding: 6px var(--sp-3); border-radius: 999px; cursor: pointer;
+  min-height: 40px; min-width: 40px; padding: 6px var(--sp-3); border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text2); font-size: var(--fs-md); transition: all .18s; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
@@ -408,13 +408,13 @@ onMounted(() => { load(); loadFriends(); scrollTabIntoView() })
 .msg-btn .app-ic { width: 15px; height: 15px; }
 .msg-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .f-row {
-  display: flex; align-items: center; gap: 14px; padding: var(--sp-3) 14px;
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px;
   background: var(--card-bg); border: 1px solid var(--border);
   border-radius: 14px; transition: border-color .18s;
 }
 .f-row:hover { border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
 .f-avatar {
-  width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0; cursor: pointer;
+  width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; cursor: pointer;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   color: #fff; font-size: 17px;
   display: flex; align-items: center; justify-content: center; overflow: hidden;
@@ -424,7 +424,7 @@ onMounted(() => { load(); loadFriends(); scrollTabIntoView() })
 .f-name { font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .f-id { font-size: var(--fs-sm); color: var(--text2); margin-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .follow-btn {
-  padding: 6px 18px; border-radius: 999px; cursor: pointer;
+  min-height: 40px; padding: 6px 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1);
   font-size: 12.5px; font-weight: var(--fw-semi); transition: all .18s; flex-shrink: 0;
 }
@@ -434,15 +434,15 @@ onMounted(() => { load(); loadFriends(); scrollTabIntoView() })
   color: var(--brand-1);
   border-color: color-mix(in srgb, var(--brand-1) 42%, transparent);
 }
-.f-search .search-row { display: flex; gap: 10px; margin-bottom: var(--sp-4); }
+.f-search .search-row { display: flex; gap: 8px; margin-bottom: 12px; }
 .search-input {
-  flex: 1; min-width: 0; padding: 10px var(--sp-4); border-radius: var(--r-md);
+  flex: 1; min-width: 0; min-height: 40px; padding: 9px 14px; border-radius: var(--r-md); box-sizing: border-box;
   border: 1px solid var(--border); background: var(--btn-bg);
   color: var(--text1); font-size: 13.5px; outline: none; transition: border-color .18s;
 }
 .search-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .search-btn {
-  padding: 10px 22px; border-radius: var(--r-md); cursor: pointer;
+  min-height: 40px; padding: 9px 20px; border-radius: var(--r-md); cursor: pointer;
   background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
   color: #fff; font-size: 13.5px; font-weight: var(--fw-semi); border: none; transition: opacity .18s;
 }

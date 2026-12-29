@@ -9,7 +9,7 @@
             <h1 class="head-title"><AppIcon name="chat" /> 消息</h1>
           </span>
           <span class="head-acts">
-            <button class="head-btn msg-menu-btn" type="button" aria-label="消息菜单" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">菜单</button>
+            <button class="head-btn msg-menu-btn" type="button" aria-label="消息菜单" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><AppIcon name="menu" /></button>
           </span>
         </div>
         <div v-if="menuOpen" class="msg-menu" role="menu" v-trap.menu="() => menuOpen = false">
@@ -772,12 +772,14 @@ export default {
       else if (this.active) this.loadMsgs()
     }, 6000)
     document.addEventListener('keydown', this.onGlobalKey)
+    document.addEventListener('click', this.onDocClickMenu)
     document.addEventListener('visibilitychange', this.onVisible)
     window.addEventListener('zhiyu:net-recovered', this.onVisible)
   },
   beforeUnmount() {
     if (this.timer) clearInterval(this.timer)
     document.removeEventListener('keydown', this.onGlobalKey)
+    document.removeEventListener('click', this.onDocClickMenu)
     document.removeEventListener('visibilitychange', this.onVisible)
     window.removeEventListener('zhiyu:net-recovered', this.onVisible)
     document.body.classList.remove('chatting')
@@ -797,6 +799,10 @@ export default {
     activeNotices() { this.syncChatting() },
   },
   methods: {
+    // 三横线下拉锚定浮起：点菜单/按钮外面就关，不盖着会话列表
+    onDocClickMenu(e) {
+      if (this.menuOpen && !e.target.closest('.msg-menu, .msg-menu-btn')) this.menuOpen = false
+    },
     thumbUrl,
     tmpId() { return 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) },
     // 发送中切走、回来前失败：失败气泡按会话暂存，进原会话时
@@ -2553,11 +2559,11 @@ export default {
 }
 .msg-list-head {
   position: sticky; top: 0; z-index: 2;
-  padding: var(--sp-3) 14px 10px;
+  padding: 10px 14px 8px;
   background: color-mix(in srgb, var(--card-bg) 88%, transparent);
   backdrop-filter: blur(10px);
 }
-.head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .head-left { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 /* 批次 12 任务 7：桌面端回应用的返回按钮（仅桌面端显示，手机端仍用聊天页内的 ← 回列表） */
 .head-back {
@@ -2592,7 +2598,7 @@ export default {
 .send-fail { align-self: flex-end; border: none; background: transparent; color: #cf3a3a; font-size: 12px; font-weight: var(--fw-bold);
   cursor: pointer; padding: 3px 4px 0; }
 .send-fail:disabled { opacity: .55; cursor: default; }
-.search-empty { text-align: center; color: var(--text2); font-size: var(--fs-md); padding: var(--sp-8) var(--sp-4); line-height: 1.8; }
+.search-empty { text-align: center; color: var(--text2); font-size: var(--fs-md); padding: 24px var(--sp-4); line-height: 1.7; }
 .search-empty .sub { font-size: var(--fs-sm); opacity: .75; }
 .head-title .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .head-acts { display: flex; align-items: center; gap: 10px; }
@@ -2601,16 +2607,18 @@ export default {
   padding: var(--sp-1) var(--sp-3); border-radius: 999px; cursor: pointer; font-size: var(--fs-sm);
   border: none; background: transparent; color: var(--brand-1); transition: background .18s;
 }
+.msg-menu-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 6px; color: var(--text1); }
+.msg-menu-btn .app-ic { width: 20px; height: 20px; }
 .head-btn:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
-.msg-menu { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 2px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); }
-.msg-menu button { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: none; border-radius: 8px; background: transparent; color: var(--text1); font-size: var(--fs-md); cursor: pointer; text-align: left; }
+.msg-menu { position: absolute; right: 14px; top: 50px; z-index: 6; min-width: 196px; display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); box-shadow: var(--shadow-1); }
+.msg-menu button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 12px; border: none; border-radius: 8px; background: transparent; color: var(--text1); font-size: var(--fs-md); cursor: pointer; text-align: left; }
 .msg-menu button:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .list-divider {
-  padding: var(--sp-2) var(--sp-4) var(--sp-1); font-size: var(--fs-xs); color: var(--text2); font-weight: var(--fw-semi);
+  padding: 6px var(--sp-4) 2px; font-size: var(--fs-xs); color: var(--text2); font-weight: var(--fw-semi);
   background: color-mix(in srgb, var(--btn-bg) 50%, transparent);
 }
 .msg-item {
-  display: flex; gap: 11px; padding: 13px 14px; cursor: pointer;
+  display: flex; gap: 10px; padding: 10px 14px; cursor: pointer;
   position: relative; transition: background .15s;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
 }
@@ -2621,7 +2629,7 @@ export default {
   border-radius: 3px; background: var(--brand-1);
 }
 .m-avatar {
-  position: relative; width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+  position: relative; width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
   background: color-mix(in srgb, var(--brand-1) 65%, transparent);
   color: var(--text1); font-size: var(--fs-lg); font-weight: var(--fw-bold);
   display: flex; align-items: center; justify-content: center;
@@ -2661,7 +2669,7 @@ export default {
   padding: 1px 6px; border-radius: 999px;
 }
 .m-time { font-size: var(--fs-xs); color: var(--text2); flex-shrink: 0; }
-.m-last { font-size: var(--fs-sm); color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-last { font-size: var(--fs-sm); color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-last.unread { color: var(--text1); font-weight: var(--fw-semi); }
 /* 置顶/免打扰：置顶行底色微提，静音徽标降噪成灰（未读数照显） */
 .msg-item.pinned { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
@@ -2705,7 +2713,7 @@ export default {
   backdrop-filter: blur(10px); box-shadow: var(--shadow-1);
 }
 .chat-head {
-  padding: var(--sp-3) 18px; border-bottom: 1px solid var(--border);
+  padding: 10px 14px; border-bottom: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--brand-1) 7%, transparent), transparent);
 }
@@ -2716,7 +2724,7 @@ export default {
   .chat-head .ch-user { justify-content: center; }
 }
 .ch-avatar {
-  width: 42px; height: 42px; border-radius: 50%; overflow: hidden;
+  width: 40px; height: 40px; border-radius: 50%; overflow: hidden;
   background: color-mix(in srgb, var(--brand-1) 65%, transparent);
   color: var(--text1); font-size: var(--fs-lg); font-weight: var(--fw-bold);
   display: flex; align-items: center; justify-content: center;
@@ -2753,14 +2761,14 @@ export default {
 /* 批次 12 任务 17：系统通知列表——内容直接铺暖纸底，细分隔线，不要白卡片 */
 .notice-head .ch-user { cursor: default; }
 .notice-body { gap: 0; }
-.notice-row { padding: 14px var(--sp-1); border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
+.notice-row { padding: 10px var(--sp-1); border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
 .notice-row:last-child { border-bottom: none; }
 .notice-title { font-size: 13.5px; font-weight: var(--fw-bold); color: var(--text1); }
 .notice-row.unread .notice-title::before {
   content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
   background: var(--brand-1); margin-right: 7px; vertical-align: 1px;
 }
-.notice-content { font-size: var(--fs-md); line-height: 1.7; color: var(--text1); margin-top: 5px; white-space: pre-wrap; word-break: break-word; }
+.notice-content { font-size: var(--fs-md); line-height: 1.6; color: var(--text1); margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
 .notice-time { font-size: var(--fs-xs); color: var(--text2); margin-top: 6px; }
 /* 清空聊天记录弹窗 */
 .g-clear-dialog { max-width: 340px; }
@@ -2773,13 +2781,13 @@ export default {
 .earlier-btn.err { color: var(--danger, #c0392b); border-color: currentColor; }
 .earlier-end { font-size: 12px; color: var(--text-3, #999); padding: 8px 0 2px; }
 .chat-body {
-  flex: 1; overflow-y: auto; padding: 18px 20px;
+  flex: 1; overflow-y: auto; padding: 12px 16px;
   display: flex; flex-direction: column; gap: var(--sp-1);
 }
 .chat-date {
   align-self: center; font-size: var(--fs-xs); color: var(--text2);
   background: color-mix(in srgb, var(--btn-bg) 85%, transparent);
-  padding: 3px var(--sp-3); border-radius: 999px; margin: 10px 0 6px;
+  padding: 3px var(--sp-3); border-radius: 999px; margin: 8px 0 4px;
 }
 .chat-row { display: flex; flex-direction: column; max-width: min(74%, 820px); margin-top: 2px; align-self: flex-start; }
 .chat-row.mine { align-self: flex-end; align-items: flex-end; }
@@ -2790,7 +2798,7 @@ export default {
   border-radius: 12px;
 }
 .bubble {
-  padding: 9px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.55;
+  padding: 8px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.5;
   background: var(--btn-bg); color: var(--text1); border: 1px solid var(--border);
   white-space: pre-wrap; word-break: break-word;
 }
@@ -3016,7 +3024,7 @@ export default {
 .send-btn:hover { filter: brightness(1.08); }
 .send-btn:disabled { opacity: .45; cursor: not-allowed; }
 
-.center.empty { text-align: center; color: var(--text2); font-size: var(--fs-md); padding: 40px var(--sp-4); line-height: 1.8; }
+.center.empty { text-align: center; color: var(--text2); font-size: var(--fs-md); padding: 28px var(--sp-4); line-height: 1.7; }
 .center.empty.big { font-size: 14px; padding: 80px var(--sp-4); }
 .empty-emoji { font-size: 34px; margin-bottom: var(--sp-2); display: flex; justify-content: center; color: var(--text2); opacity: .7; }
 .empty-emoji .app-ic { width: 34px; height: 34px; }
@@ -3104,7 +3112,7 @@ export default {
     box-shadow: none;
   }
   /* 手机端会话行放大一号，像微信/小红书的消息列表 */
-  .m-avatar { width: 46px; height: 46px; font-size: 17px; }
+  .m-avatar { width: 44px; height: 44px; font-size: 17px; }
   .m-name { font-size: var(--fs-base); }
   .m-last { font-size: var(--fs-md); }
   .msg-chat { display: none; border-radius: 0; border: none; }
