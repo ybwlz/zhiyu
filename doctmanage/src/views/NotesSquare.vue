@@ -68,7 +68,11 @@
     <section v-if="tab === 'recommend' && !search && seriesItems.length" class="series-banner">
       <div class="banner-head">
         <h2 class="banner-title">合集</h2>
-        <button type="button" class="panel-more" @click="setTab('series')">查看全部 ›</button>
+        <span class="banner-nav">
+          <button type="button" class="banner-arrow" aria-label="上一组合集" @click="scrollBanner(-1)">‹</button>
+          <button type="button" class="banner-arrow" aria-label="下一组合集" @click="scrollBanner(1)">›</button>
+          <button type="button" class="panel-more" @click="setTab('series')">查看全部 ›</button>
+        </span>
       </div>
       <div ref="bannerScroll" class="banner-scroll">
         <button
@@ -76,7 +80,7 @@
           class="banner-card" :class="'banner-tone-' + (i % 4)"
           @click="$router.push('/zhiyu/series/' + s.id)"
         >
-          <img loading="lazy" decoding="async" v-if="s.cover" :src="thumbUrl(s.cover, 640)" alt="" class="banner-img" />
+          <img loading="lazy" decoding="async" v-if="s.cover" :src="thumbUrl(s.cover, 640)" alt="" class="banner-img" @error="onCoverError" />
           <span class="banner-body">
             <span class="banner-name">{{ s.title }}</span>
             <span v-if="s.description" class="banner-desc">{{ s.description }}</span>
@@ -100,7 +104,7 @@
           class="banner-card series-wide" :class="'banner-tone-' + (i % 4)"
           @click="$router.push('/zhiyu/series/' + s.id)"
         >
-          <img loading="lazy" decoding="async" v-if="s.cover" :src="thumbUrl(s.cover, 640)" alt="" class="banner-img" />
+          <img loading="lazy" decoding="async" v-if="s.cover" :src="thumbUrl(s.cover, 640)" alt="" class="banner-img" @error="onCoverError" />
           <span class="banner-body">
             <span class="banner-name">{{ s.title }}</span>
             <span v-if="s.description" class="banner-desc">{{ s.description }}</span>
@@ -173,6 +177,7 @@
           </button>
           <input ref="imgInputRef" type="file" accept="image/*" multiple class="composer-file" @change="onImagesPicked" />
           <span class="composer-spacer"></span>
+          <button type="button" class="composer-link" @click="composerOpen = false">收起</button>
           <button type="button" class="composer-link" @click="goEditor">去编辑器写长文</button>
           <button type="button" class="composer-publish" :disabled="publishing" @click="publishDraft">
             {{ publishing ? '发布中…' : '发布笔记' }}
@@ -200,7 +205,7 @@
           class="banner-card series-wide" :class="'banner-tone-' + (i % 4)"
           @click="$router.push('/zhiyu/series/' + s.id)"
         >
-          <img loading="lazy" decoding="async" v-if="s.cover" :src="thumbUrl(s.cover, 640)" alt="" class="banner-img" />
+          <img loading="lazy" decoding="async" v-if="s.cover" :src="thumbUrl(s.cover, 640)" alt="" class="banner-img" @error="onCoverError" />
           <span class="banner-body">
             <span class="banner-name">{{ s.title }}</span>
             <span v-if="s.description" class="banner-desc">{{ s.description }}</span>
@@ -514,6 +519,16 @@ export default {
     },
   },
   methods: {
+    // 合集封面坏图：藏掉破图图标，渐变底色还在，卡片照样能点
+    onCoverError(e) { e.target.style.display = 'none' },
+    // 轮播左右翻：一张卡宽一步，桌面藏了滚动条也有明确入口
+    scrollBanner(dir) {
+      const el = this.$refs.bannerScroll
+      if (!el) return
+      const card = el.querySelector('.banner-card')
+      const step = card ? card.offsetWidth + 12 : 320
+      el.scrollBy({ left: dir * step, behavior: 'smooth' })
+    },
     onImgError(e) {
       e.target.style.display = 'none'
       // 该条笔记的图片全挂了就把整个图片区藏掉，不留一个孤零零的“共 N 张”
@@ -762,6 +777,9 @@ export default {
       this.seriesMoreLoading = false
     },
     setTab(key) {
+      // 搜索中切 tab = 退出搜索去那个 tab：此前只换高亮、内容还是
+      // 搜索结果，合集 tab 下连清除入口都藏了（2026-12-30 二走）
+      if (this.search) this.clearSearchState()
       this.tab = key
       if (key === 'following') this.loadFollowing()
       if (key === 'series') {
@@ -959,7 +977,8 @@ export default {
       this.searchDraft = this.search // 取消：草稿丢弃，已生效结果原样保留
       this.searchOpen = false
     },
-    clearSearch() {
+    // 清搜索状态本体（不拉数据）：切 tab 退出搜索与点「清除搜索」共用一份
+    clearSearchState() {
       this.search = ''
       this.searchDraft = ''
       this.seriesSearchResults = []
@@ -981,6 +1000,9 @@ export default {
       this.searchUsersTotal = 0; this.searchUsersHasMore = false; this.searchUsersMoreError = ''; this.searchUsersNextOffset = 0
       this.searchTags = []; this.searchTagsError = ''; this.searchTagsLoading = false
       this.searchTagsTotal = 0; this.searchTagsHasMore = false; this.searchTagsMoreError = ''; this.searchTagsNextOffset = 0
+    },
+    clearSearch() {
+      this.clearSearchState()
       this.load()
     },
     openSearch() {
@@ -1016,7 +1038,7 @@ export default {
       this.searchDraft = q
       this.submitSearch()
     },
-    expandComposer() { this.composerOpen = true },
+    expandComposer() { this.composerOpen = true; if (!this.draftType) this.draftType = this.draftTypes[0] || '' },
     goEditor() { this.$router.push('/zhiyu/edit') },
     pickImages() { this.$refs.imgInputRef?.click() },
     // 发布框配图：复用编辑器封面的 /api/upload/image（file 字段，2MB 上限），最多 5 张
@@ -1238,7 +1260,8 @@ export default {
       const diff = (Date.now() - d.getTime()) / 1000
       if (diff < 3600) return Math.max(1, Math.floor(diff / 60)) + ' 分钟前'
       if (diff < 86400) return Math.floor(diff / 3600) + ' 小时前'
-      return Math.floor(diff / 86400) + ' 天前'
+      if (diff < 86400 * 30) return Math.floor(diff / 86400) + ' 天前'
+      return `${d.getMonth() + 1}月${d.getDate()}日`
     },
   },
   mounted() {
@@ -1253,7 +1276,7 @@ export default {
     this.loadTypes()
     this.loadFollowing()
     this.loadSeries(true)
-    if (this.search) this.loadSearchSeries()
+    if (this.search) { this.loadSearchSeries(); this.loadSearchUsers(); this.loadSearchTags() }
     document.addEventListener('visibilitychange', this.onVisible)
     window.addEventListener('zhiyu:net-recovered', this.onVisible)
   },
@@ -1306,6 +1329,9 @@ export default {
 /* 合集横幅轮播：卡宽固定不拉宽，横向滚动露头 */
 .series-banner { margin-bottom: 16px; }
 .banner-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.banner-nav { display: inline-flex; align-items: center; gap: 6px; }
+.banner-arrow { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); background: var(--card-bg); color: var(--text2); font-size: 16px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.banner-arrow:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .banner-title { margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: var(--fw-bold); color: var(--text1); }
 .banner-scroll {
   display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px;
@@ -1626,10 +1652,11 @@ export default {
 .row-body { flex: 1; min-width: 0; }
 /* 作者行：左半边可换行，关注按钮固定在行尾不掉行 */
 .row-author { display: flex; align-items: flex-start; gap: 6px; flex-wrap: nowrap; margin-bottom: 6px; }
-.row-author-left { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.row-author-name { border: none; background: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: var(--fw-bold); color: var(--text1); cursor: pointer; }
+.row-author-left { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; overflow: hidden; }
+.row-author-name { border: none; background: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: var(--fw-bold); color: var(--text1); cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-author-name:hover { color: var(--brand-1); }
-.type-badge { color: var(--brand-1); font-size: var(--fs-sm); }
+.type-badge { color: var(--brand-1); font-size: var(--fs-sm); flex-shrink: 0; white-space: nowrap; }
+.row-author-left .lv-badge, .row-author-left .pin-badge { flex-shrink: 0; }
 .pin-badge {
   color: var(--brand-1);
   border: 1px solid var(--brand-1);
@@ -1641,7 +1668,7 @@ export default {
   gap: 3px;
 }
 .pin-badge .app-ic { width: 11px; height: 11px; }
-.row-time { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; }
+.row-time { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; flex-shrink: 0; }
 .follow-btn {
   margin-left: auto;
   flex-shrink: 0;

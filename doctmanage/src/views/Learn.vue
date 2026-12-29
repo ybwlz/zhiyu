@@ -14,7 +14,7 @@
           <input
             v-model="searchText"
             type="search"
-            aria-label="搜索笔记、话题或问题..." placeholder="搜索笔记、话题或问题..."
+            aria-label="搜索我的笔记…" placeholder="搜索我的笔记…"
             @keyup.enter="doSearch"
           />
         </label>
