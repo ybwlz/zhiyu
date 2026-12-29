@@ -561,6 +561,44 @@ def done_plan(plan_id, user=None):
     return jsonify({'success': True})
 
 
+@bp.route('/api/plans/<int:plan_id>', methods=['DELETE'])
+@require_login
+def delete_plan(plan_id, user=None):
+    """删除计划：清关联笔记、专注记录只解绑不删（历史统计不丢）；
+    不是自己的 404。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if not _own_plan(cur, plan_id, user['id']):
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("DELETE FROM plan_docs WHERE plan_id=%s", (plan_id,))
+            cur.execute("UPDATE focus_sessions SET plan_id=NULL "
+                        "WHERE plan_id=%s", (plan_id,))
+            cur.execute("DELETE FROM plans WHERE id=%s", (plan_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
+@bp.route('/api/plans/<int:plan_id>/restore', methods=['POST'])
+@require_login
+def restore_plan(plan_id, user=None):
+    """把已完成/已归档的计划恢复进行中（误操作可挽回）；不是自己的 404。
+    进度不清零，current_value 原样保留。"""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if not _own_plan(cur, plan_id, user['id']):
+                return jsonify({'error': 'not_found'}), 404
+            cur.execute("UPDATE plans SET status='active' WHERE id=%s",
+                        (plan_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({'success': True})
+
+
 # ── 专注分类 ─────────────────────────────────────────────────────────
 # 预置五类（yao 2026-12-10 点的真实学习场景）：背单词、网课、刷题、
 # 看书、写作业。首次读取分类时种下，之后与自建分类同等对待

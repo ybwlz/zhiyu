@@ -8,9 +8,11 @@
 <div v-if="session" class="stat" style="text-align:center"><b>{{remain}}</b><span class="meta">{{paused?'已暂停，回来时间不会少算':'专注中'}}{{sessionCat?' · '+sessionCat:''}}</span>
 <div class="form" style="justify-content:center;margin-top:10px"><button v-if="!paused" class="btn" :disabled="busy" @click="pauseFocus">暂停</button><button v-else class="btn primary" :disabled="busy" @click="resumeFocus">继续专注</button><button class="btn primary" :disabled="busy" @click="finish('done')">{{busy?'保存中…':'完成'}}</button>
 <button class="btn" :disabled="busy" @click="finish('interrupted')">放弃</button></div></div>
-<div v-else class="form"><select v-model="mins"><option v-for="m in [15,25,45,60,90]" :key="m" :value="m">{{m}} 分钟</option></select>
+<div v-else class="form"><select v-model="mins" aria-label="专注时长"><option v-for="m in [15,25,45,60,90]" :key="m" :value="m">{{m}} 分钟</option><option value="custom">自定义</option></select>
+<input v-if="mins==='custom'" v-model.number="customMins" type="number" min="1" max="180" aria-label="自定义分钟数，1 到 180" placeholder="分钟（1-180）" style="width:130px"/>
 <select v-model="catId"><option :value="null">不选分类</option><option v-for="c in cats" :key="c.id" :value="c.id">{{c.name}}</option></select>
-<button class="btn primary" :disabled="busy" @click="start">{{busy?'开始中…':'开始专注'}}</button></div>
+<button class="btn primary" :disabled="busy||!validMins" @click="start">{{busy?'开始中…':'开始专注'}}</button>
+<span v-if="mins==='custom'&&!validMins" class="hint">自定义时长填 1–180 分钟</span></div>
 <div v-if="ov" class="stats" style="margin-top:16px">
 <div class="stat"><b>{{fmtMinutes(ov.today.minutes)}}</b><span class="meta">今天 · {{ov.today.sessions}} 次</span></div>
 <div class="stat"><b>{{fmtMinutes(ov.week.minutes)}}</b><span class="meta">本周 · {{ov.week.sessions}} 次</span></div>
@@ -37,7 +39,11 @@
 <div class="form"><input v-model="newCat" aria-label="新分类，如 背单词" placeholder="新分类，如 背单词" maxlength="16"/><button class="btn" :disabled="busy||!newCat.trim()" @click="addCat">添加</button></div>
 <div v-if="!cats.length" class="hint">还没有分类，上面加一个（如背单词），开始专注时就能选。</div>
 <div v-for="c in cats" :key="c.id" class="row"><div class="row-main"><span>{{c.name}}</span></div>
-<button class="btn" :disabled="busy" @click="delCat(c)">删除</button></div>
+<template v-if="renameId===c.id"><input v-model="renameName" maxlength="16" aria-label="新分类名" placeholder="新名字" @keyup.enter="saveRename(c)"/>
+<button class="btn primary" :disabled="busy||!renameName.trim()" @click="saveRename(c)">保存</button>
+<button class="btn" :disabled="busy" @click="renameId=null">取消</button></template>
+<template v-else><button class="btn" :disabled="busy" @click="renameId=c.id;renameName=c.name">改名</button>
+<button class="btn" :disabled="busy" @click="delCat(c)">删除</button></template></div>
 <h2 class="sec">最近记录</h2>
 <div v-if="!records.length" class="hint">还没有专注记录，上面选个时长开始第一次专注</div>
 <div v-for="r in records" :key="r.id" class="row"><div class="row-main">
@@ -51,6 +57,8 @@
 import {ref,computed,nextTick,onMounted,onUnmounted} from 'vue';import {confirmDialog} from '@/utils/confirm.js';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {fmtMinutes,bestHourLabel,errMsg} from '@/utils/webSync3.js'
 const ov=ref(null),cats=ref([]),records=ref([]),loading=ref(true),mins=ref(25),catId=ref(null),newCat=ref('')
+const customMins=ref(40)
+const validMins=computed(()=>mins.value!=='custom'||(Number.isInteger(customMins.value)&&customMins.value>=1&&customMins.value<=180))
 const session=ref(null),sessionCat=ref(''),remain=ref(''),loadError=ref(''),busy=ref(false),paused=ref(false);let timer=null,endAt=0,autoFinishTried=false,pausedRemainSec=0
 async function load(){if(!ov.value)loading.value=true;try{[ov.value,cats.value,records.value]=await Promise.all([
 api.get('/focus/overview').then(r=>r.data),api.get('/focus/categories').then(r=>r.data.categories||[]),
@@ -77,11 +85,15 @@ paused.value=false;autoFinishTried=false;endAt=Date.now()+(s.remaining_sec||0)*1
 clearInterval(timer);tick();timer=setInterval(tick,1000);toast.success('继续专注')}
 catch(e){toast.error(errMsg(e,'恢复没保存，还在暂停，点一次重试'))}busy.value=false}
 function tick(){if(paused.value)return;const s=Math.max(0,Math.round((endAt-Date.now())/1000));remain.value=`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;if(s<=0&&!autoFinishTried){autoFinishTried=true;finish('done')}}
-async function start(){if(busy.value)return;busy.value=true;try{const r=await api.post('/focus/start',{duration_min:mins.value,category_id:catId.value});session.value=r.data.session;
-sessionCat.value=cats.value.find(c=>c.id===catId.value)?.name||'';paused.value=false;endAt=Date.now()+mins.value*60000;autoFinishTried=false;clearInterval(timer);tick();timer=setInterval(tick,1000)}catch(e){toast.error(errMsg(e,'开始失败，没开始计时，点一次重试'))}busy.value=false}
+async function start(){if(busy.value||!validMins.value)return;const dur=mins.value==='custom'?customMins.value:mins.value;busy.value=true;try{const r=await api.post('/focus/start',{duration_min:dur,category_id:catId.value});session.value=r.data.session;
+sessionCat.value=cats.value.find(c=>c.id===catId.value)?.name||'';paused.value=false;endAt=Date.now()+dur*60000;autoFinishTried=false;clearInterval(timer);tick();timer=setInterval(tick,1000)}catch(e){toast.error(errMsg(e,'开始失败，没开始计时，点一次重试'))}busy.value=false}
 async function finish(st){if(!session.value||busy.value)return;busy.value=true;const id=session.value.id;
 try{await api.post('/focus/finish',{session_id:id,status:st});clearInterval(timer);timer=null;session.value=null;paused.value=false;autoFinishTried=false;toast.success(st==='done'?'专注完成':'已放弃这次');load()}catch(e){toast.error(errMsg(e,'结束没保存，这次专注还在，点一次重试'))}busy.value=false}
 async function addCat(){if(!newCat.value.trim()||busy.value)return;busy.value=true;try{await api.post('/focus/categories',{name:newCat.value.trim()});newCat.value='';load()}catch(e){toast.error(errMsg(e,'添加失败，分类名还在'))}busy.value=false}
+const renameId=ref(null),renameName=ref('')
+async function saveRename(c){if(busy.value||!renameName.value.trim())return;busy.value=true;
+try{await api.put('/focus/categories/'+c.id,{name:renameName.value.trim()});renameId.value=null;toast.success('分类改名了，旧记录也跟着改');load()}
+catch(e){toast.error(errMsg(e,'改名没保存，名字还在输入框里'))}busy.value=false}
 async function delCat(c){try{await confirmDialog('删除分类「'+c.name+'」？已有记录会变成未分类。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
 busy.value=true;try{await api.delete('/focus/categories/'+c.id);load()}catch(e){toast.error(errMsg(e,'删除失败，分类还在'))}busy.value=false}
 async function delRec(r){try{await confirmDialog('删除这条专注记录？删了统计也会跟着少。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
@@ -147,6 +159,7 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .heat-legend{display:flex;align-items:center;gap:4px;margin-top:6px;font-size:var(--fs-xs);color:var(--text2)}
 .heat-legend .heat-cell{cursor:default}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
+@media(max-width:480px){.stats{grid-template-columns:repeat(2,1fr);gap:10px}.stat{padding:12px}.stat b{font-size:18px;white-space:nowrap}.stat b.empty{font-size:14px;white-space:normal}}
 /* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */
 @media (min-width: 1440px) { .box-page { max-width: 1300px; } }
 @media (min-width: 1760px) { .box-page { max-width: 1500px; } }

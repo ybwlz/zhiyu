@@ -19,6 +19,7 @@
 <template v-for="c in shownCats" :key="c"><h2 class="sec">{{achCategoryLabel(c)}}</h2>
 <div v-for="a in data.achievements.filter(x=>x.category===c)" :key="a.key" class="row">
 <div class="row-main"><b>{{a.name}}</b><span class="meta">{{a.description}} · 现在 {{a.metric}} {{a.unit}}<template v-if="a.next"> · 还差 {{a.next.remaining}} {{a.unit}} 到{{a.next.label}}</template><template v-else> · 已满级</template></span>
+<span class="ach-bar" role="img" :aria-label="a.next?'离'+a.next.label+'还差 '+a.next.remaining+' '+a.unit:'已满级'"><span class="ach-bar-fill" :style="{width:achPct(a)+'%'}"></span></span>
 <span class="form"><span v-for="t in a.tiers" :key="t.tier" class="tag" :class="{got:t.earned}">{{t.label}} {{t.threshold}}{{a.unit}} · {{rewardStateLabel(t.reward_state)}}</span></span></div>
 <button v-for="t in a.tiers.filter(t=>t.reward_state==='claimable')" :key="'c'+t.tier" class="btn primary"
 :disabled="claiming===a.key+'-'+t.tier||claimingAll" @click="claim(a,t)">{{claiming===a.key+'-'+t.tier?'领取中…':'领 '+t.reward_coins+' 币'}}</button>
@@ -79,6 +80,7 @@ const chipCats=computed(()=>['all',...cats.value])
 const shownCats=computed(()=>cat.value==='all'?cats.value:[cat.value])
 const claimable=computed(()=>(data.value?.achievements||[]).flatMap(a=>a.tiers.filter(t=>t.reward_state==='claimable').map(t=>({a,t}))))
 const claimableCoins=computed(()=>claimable.value.reduce((s,x)=>s+x.t.reward_coins,0))
+const achPct=a=>a.next?Math.min(100,Math.round((a.metric||0)/Math.max(1,a.next.threshold)*100)):100
 const fmtDate=s=>s?String(s).slice(0,16):''
 const fmtSeconds=s=>{s=Number(s)||0;if(s<60)return '读了不到 1 分钟';const m=Math.round(s/60);return m<60?`读了 ${m} 分钟`:`读了 ${Math.floor(m/60)} 小时${m%60?' '+m%60+' 分':''}`}
 async function loadFoot(){footError.value=false;try{foot.value=(await api.get('/reading/footprint')).data}catch(e){footError.value=true}}
@@ -153,6 +155,8 @@ onUnmounted(()=>{window.removeEventListener('zhiyu:net-recovered',load);document
 .claim-all{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:var(--sp-3);padding:12px 16px;border:1px solid color-mix(in srgb,var(--brand-1) 40%,transparent);border-radius:14px;color:var(--text1)}
 .claim-all span{flex:1;min-width:180px}
 .coins{color:var(--brand-1)}
+.ach-bar{display:block;width:100%;max-width:420px;height:6px;border-radius:999px;background:color-mix(in srgb,var(--border) 70%,transparent);overflow:hidden;margin:4px 0 2px}
+.ach-bar-fill{display:block;height:100%;background:var(--brand-1);border-radius:999px}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
 @media(max-width:480px){.stats{grid-template-columns:repeat(3,1fr);gap:8px}.stat{padding:12px 10px}.stat b{font-size:18px}.foot-stats{grid-template-columns:repeat(2,1fr)}}
 /* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */

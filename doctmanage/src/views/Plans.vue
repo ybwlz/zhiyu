@@ -22,11 +22,11 @@
           <option value="read">阅读进度（%）</option>
         </select>
       </label>
-      <label>目标值<input v-model.number="form.target_value" type="number" min="1" /></label>
+      <label>目标值<input v-model.number="form.target_value" type="number" min="1" :max="form.target_type === 'read' ? 100 : undefined" /></label>
       <label>截止日（可空）<input v-model="form.deadline" type="date" /></label>
-      <p v-if="!form.title.trim() || !(form.target_value > 0)" class="hint">计划名和大于 0 的目标值都填了才能建</p>
+      <p v-if="!form.title.trim() || !(form.target_value > 0) || (form.target_type === 'read' && form.target_value > 100)" class="hint">计划名和大于 0 的目标值都填了才能建{{ form.target_type === 'read' ? '；阅读进度目标最多 100' : '' }}</p>
       <button type="submit" class="pill primary submit"
-        :disabled="busy || !form.title.trim() || !(form.target_value > 0)">
+        :disabled="busy || !form.title.trim() || !(form.target_value > 0) || (form.target_type === 'read' && form.target_value > 100)">
         {{ busy ? '建计划中…' : '建好这个计划' }}</button>
     </form>
 
@@ -51,14 +51,38 @@
         <p v-if="p.review_note" class="meta">{{ p.review_note }}</p>
         <div class="bar"><div class="bar-fill" :style="{ width: Math.round((p.progress || 0) * 100) + '%' }"></div></div>
         <div v-if="p.status !== 'active'" class="row-acts">
+          <button type="button" class="pill small primary" :disabled="busyId === p.id" @click="restore(p)">恢复进行中</button>
+          <button type="button" class="pill small" @click="toggleEdit(p)">{{ editId === p.id ? '收起编辑' : '编辑' }}</button>
           <button type="button" class="pill small" @click="toggleDocs(p)">{{ docsOpenId === p.id ? '收起关联' : '关联笔记' }}</button>
+          <button type="button" class="pill small danger" :disabled="busyId === p.id" @click="del(p)">删除计划</button>
         </div>
         <div v-if="p.status === 'active'" class="row-acts">
           <button type="button" class="pill small primary" :disabled="busyId === p.id" @click="act(p, 'done')">标为完成</button>
           <button type="button" class="pill small" :disabled="busyId === p.id" @click="act(p, 'archive')">归档</button>
           <button type="button" class="pill small" @click="$router.push('/zhiyu/focus')">去专注</button>
+          <button type="button" class="pill small" @click="toggleEdit(p)">{{ editId === p.id ? '收起编辑' : '编辑' }}</button>
           <button type="button" class="pill small" @click="toggleDocs(p)">{{ docsOpenId === p.id ? '收起关联' : '关联笔记' }}</button>
+          <button type="button" class="pill small danger" :disabled="busyId === p.id" @click="del(p)">删除计划</button>
         </div>
+        <form v-if="editId === p.id" class="form-col edit-form" @submit.prevent="saveEdit(p)">
+          <label>计划名<input v-model="editForm.title" maxlength="100" aria-label="计划名" /></label>
+          <label>目标类型
+            <select v-model="editForm.target_type">
+              <option value="minutes">专注分钟数</option>
+              <option value="review">复习篇数</option>
+              <option value="read">阅读进度（%）</option>
+            </select>
+          </label>
+          <label>目标值<input v-model.number="editForm.target_value" type="number" min="1" :max="editForm.target_type === 'read' ? 100 : undefined" /></label>
+          <label>截止日（可空）<input v-model="editForm.deadline" type="date" /></label>
+          <p v-if="!editForm.title.trim() || !(editForm.target_value > 0) || (editForm.target_type === 'read' && editForm.target_value > 100)" class="hint">计划名和大于 0 的目标值都填了才能保存{{ editForm.target_type === 'read' ? '；阅读进度目标最多 100' : '' }}</p>
+          <div class="row-acts">
+            <button type="submit" class="pill small primary"
+              :disabled="editBusy || !editForm.title.trim() || !(editForm.target_value > 0) || (editForm.target_type === 'read' && editForm.target_value > 100)">
+              {{ editBusy ? '保存中…' : '保存修改' }}</button>
+            <button type="button" class="pill small" :disabled="editBusy" @click="editId = null">取消</button>
+          </div>
+        </form>
         <div v-if="docsOpenId === p.id" class="docs-box">
           <p v-if="docsLoading" class="meta">正在加载你的笔记…</p>
           <template v-else>
@@ -110,6 +134,9 @@ const docsError = ref('')
 const docsQuery = ref('')
 const pickedIds = ref([])
 const docsSaving = ref(false)
+const editId = ref(null)
+const editBusy = ref(false)
+const editForm = ref({ title: '', target_type: 'minutes', target_value: 300, deadline: '' })
 const filteredNotes = computed(() => {
   const q = docsQuery.value.trim()
   return myNotes.value.filter(n => !q || (n.title || '').includes(q)).slice(0, 50)
@@ -160,6 +187,55 @@ async function act(p, kind) {
     toast.success(kind === 'done' ? '计划完成了' : '已归档')
     load(true)
   } catch (e) { toast.error(errMsg(e, '没成功，计划状态没变，点一次重试')) }
+  busyId.value = null
+}
+function toggleEdit(p) {
+  if (editId.value === p.id) { editId.value = null; return }
+  editId.value = p.id
+  editForm.value = {
+    title: p.title || '', target_type: p.target_type,
+    target_value: p.target_value,
+    deadline: p.deadline ? String(p.deadline).slice(0, 10) : '',
+  }
+}
+async function saveEdit(p) {
+  if (editBusy.value) return
+  editBusy.value = true
+  try {
+    await api.put(`/plans/${p.id}`, {
+      title: editForm.value.title.trim(),
+      target_type: editForm.value.target_type,
+      target_value: editForm.value.target_value,
+      deadline: editForm.value.deadline || null,
+    })
+    editId.value = null
+    toast.success('计划改好了')
+    load(true)
+  } catch (e) { toast.error(errMsg(e, '没保存上，填的内容还在，改好重试')) }
+  editBusy.value = false
+}
+async function del(p) {
+  try {
+    await confirmDialog(`删除计划「${p.title}」？关联笔记会解绑，已有的专注记录保留。删了找不回来。`, '确认删除计划',
+      { confirmButtonText: '删除计划', cancelButtonText: '再想想', type: 'warning' })
+  } catch { return }
+  busyId.value = p.id
+  try {
+    await api.delete(`/plans/${p.id}`)
+    if (editId.value === p.id) editId.value = null
+    if (docsOpenId.value === p.id) docsOpenId.value = null
+    toast.success('计划删掉了')
+    load(true)
+  } catch (e) { toast.error(errMsg(e, '没删掉，计划还在，点一次重试')) }
+  busyId.value = null
+}
+async function restore(p) {
+  busyId.value = p.id
+  try {
+    await api.post(`/plans/${p.id}/restore`)
+    toast.success('已恢复进行中，进度还在')
+    load(true)
+  } catch (e) { toast.error(errMsg(e, '没恢复上，计划状态没变，点一次重试')) }
   busyId.value = null
 }
 async function loadMyNotes() {
@@ -229,6 +305,8 @@ onUnmounted(() => { window.removeEventListener('zhiyu:net-recovered', onNet); do
 .docs-search { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 14px; font-size: var(--fs-sm); font-family: inherit; }
 .docs-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text1); cursor: pointer; overflow-wrap: anywhere; }
 .submit { align-self: flex-start; }
+.pill.danger { color: #c0392b; border-color: color-mix(in srgb, #c0392b 45%, transparent); }
+.edit-form { margin-top: 12px; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } }
 
 /* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
