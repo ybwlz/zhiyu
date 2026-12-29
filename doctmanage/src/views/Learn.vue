@@ -248,15 +248,15 @@ onUnmounted(() => { if (offNet) offNet() })
   /* P1-24：顶部留白 48px → P1-1 token（64px），清 60px 固定顶栏；
      审计原文说“补到 60px”，token 值 64px（≥60px 且与广场/书房同档收敛），
      手机 ≤860px 仍走 68px 规则（下方 @media 覆盖，不受影响）。 */
-  padding: var(--page-pad-top) 40px 64px;
+  padding: var(--page-pad-top) 40px 40px;
 }
 .dg-head {
   display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-6);
-  margin-bottom: 30px; padding-bottom: 26px;
+  margin-bottom: 18px; padding-bottom: 16px;
   border-bottom: 1px solid var(--hairline, var(--border));
 }
 .dg-date {
-  margin: 0 0 var(--sp-2); font-size: 40px; font-weight: var(--fw-bold); line-height: 1.15; letter-spacing: .02em;
+  margin: 0 0 var(--sp-1); font-size: 32px; font-weight: var(--fw-bold); line-height: 1.15; letter-spacing: .02em;
   color: var(--text1);
   font-family: var(--font-display);
 }
@@ -312,12 +312,12 @@ onUnmounted(() => { if (offNet) offNet() })
   background: #22c55e; border: 2px solid var(--bg);
 }
 
-.dg-sec { margin-bottom: var(--sp-8); }
+.dg-sec { margin-bottom: 20px; }
 /* 区块之间用细线分隔，像报纸的栏目线 */
-.dg-sec + .dg-sec { border-top: 1px solid var(--hairline, var(--border)); padding-top: 30px; }
+.dg-sec + .dg-sec { border-top: 1px solid var(--hairline, var(--border)); padding-top: 18px; }
 /* 区块标题：kicker 式——小号衬线、宽字距、铜棕，后面一条细线拉满 */
 .dg-h {
-  margin: 0 0 var(--sp-4); font-size: 12.5px; font-weight: var(--fw-bold); letter-spacing: .28em; color: var(--brand-1);
+  margin: 0 0 var(--sp-3); font-size: 12.5px; font-weight: var(--fw-bold); letter-spacing: .28em; color: var(--brand-1);
   font-family: var(--font-display);
   display: flex; align-items: center; gap: var(--sp-3);
 }
@@ -325,7 +325,7 @@ onUnmounted(() => { if (offNet) offNet() })
 /* 区块体：不是卡片——上下细线夹住，无底色、无阴影、无圆角 */
 .dg-card {
   border: none; border-top: 1px solid var(--hairline, var(--border)); border-bottom: 1px solid var(--hairline, var(--border));
-  border-radius: 0; background: transparent; padding: 20px 2px; cursor: pointer;
+  border-radius: 0; background: transparent; padding: 12px 2px; cursor: pointer;
   box-shadow: none;
 }
 .dg-card:hover .dg-row-title { color: var(--brand-1); }
@@ -335,7 +335,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .dg-read-ic .app-ic { width: 22px; height: 22px; }
 .dg-read-body { flex: 1; min-width: 0; }
 .dg-row-title {
-  margin: 0 0 6px; font-size: 17px; font-weight: var(--fw-bold); color: var(--text1);
+  margin: 0 0 4px; font-size: 16px; font-weight: var(--fw-bold); color: var(--text1);
   font-family: var(--font-display);
 }
 .dg-link { flex-shrink: 0; font-size: 14px; color: var(--brand-1); white-space: nowrap; }
@@ -343,22 +343,22 @@ onUnmounted(() => { if (offNet) offNet() })
 .dg-all { background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; letter-spacing: normal; }
 .dg-empty { margin: 0; font-size: 13.5px; color: var(--text2); padding: var(--sp-2) 0; }
 /* 骨架屏：暖纸灰块 + 呼吸（和广场同款，不用渐变） */
-.dg-skel-wrap { display: flex; flex-direction: column; gap: 26px; padding-top: var(--sp-1); }
+.dg-skel-wrap { display: flex; flex-direction: column; gap: 18px; padding-top: var(--sp-1); }
 .dg-skel-sec { display: flex; flex-direction: column; gap: var(--sp-3); }
 .dg-skel { display: block; border-radius: 6px; background: color-mix(in srgb, var(--text2) 16%, transparent); animation: dg-skel-pulse 1.4s ease-in-out infinite; }
 .dg-skel-h { width: 72px; height: 14px; }
 .dg-skel-card { width: 100%; height: 64px; border-radius: var(--r-md); }
 @keyframes dg-skel-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 /* 加载失败：不假装“还没有”，给重试 */
-.dg-load-error { text-align: center; padding: 48px 0; color: var(--text2); font-size: 14px; }
+.dg-load-error { text-align: center; padding: 32px 0; color: var(--text2); font-size: 14px; }
 .dg-load-error p { margin: 0 0 var(--sp-4); }
 .dg-retry { padding: 9px 22px; border-radius: 999px; border: 1px solid var(--brand-1); background: transparent; color: var(--brand-1); font-size: 14px; cursor: pointer; }
 .dg-retry:hover { background: var(--brand-1); color: #fff; }
 .dg-review-mid { font-size: 12.5px; color: var(--text2); }
 .dg-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-3); }
 .dg-tool {
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
-  min-height: 44px; padding: 16px 6px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  min-height: 44px; padding: 10px 6px; cursor: pointer;
   border: 1px solid var(--border); border-radius: var(--r-md);
   background: var(--card-bg); color: var(--text1); font-size: 13.5px; font-weight: var(--fw-semi);
 }
@@ -384,7 +384,7 @@ onUnmounted(() => { if (offNet) offNet() })
 }
 .dg-row {
   display: flex; align-items: center; gap: var(--sp-3);
-  padding: 14px 0; border-bottom: 1px solid var(--hairline, rgba(130, 134, 162, .12));
+  padding: 9px 0; border-bottom: 1px solid var(--hairline, rgba(130, 134, 162, .12));
   cursor: pointer;
 }
 .dg-row:last-child { border-bottom: none; }
@@ -392,14 +392,14 @@ onUnmounted(() => { if (offNet) offNet() })
 .dr-ic { color: var(--text2); display: inline-flex; flex-shrink: 0; }
 .dr-ic .app-ic { width: 17px; height: 17px; }
 .dr-name {
-  font-size: 15.5px; color: var(--text1); min-width: 0; flex: 1;
+  font-size: 15px; color: var(--text1); min-width: 0; flex: 1;
   font-family: var(--font-display);
 }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .dg-review-strip {
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4);
-  width: 100%; padding: 20px var(--sp-1) 0; margin-top: var(--sp-1);
+  width: 100%; padding: 12px var(--sp-1) 0; margin-top: var(--sp-1);
   border: none; border-top: 1px solid var(--hairline, var(--border));
   background: transparent; cursor: pointer; text-align: left;
 }
@@ -418,7 +418,7 @@ onUnmounted(() => { if (offNet) offNet() })
 @media (max-width: 860px) {
   .digest { padding: var(--sp-4) var(--sp-4) 80px; /* 顶栏已撤：不再让 52px 固定栏 */ }
   .dg-head { flex-direction: column; gap: var(--sp-4); }
-  .dg-date { font-size: 30px; }
+  .dg-date { font-size: 26px; }
   .dg-head-right { width: 100%; padding-top: 0; }
   .dg-search { flex: 1; width: auto; }
 }

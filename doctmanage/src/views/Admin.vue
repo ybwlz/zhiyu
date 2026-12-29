@@ -40,7 +40,7 @@
               <button v-if="f.key !== 'all' && f.key !== 'root'" class="type-menu" type="button" title="管理文件夹" :aria-label="'管理文件夹「' + f.name + '」'" @click.stop="onFolderCtx($event, f)">···</button>
             </div>
           </div>
-          <div v-if="flatFolders.length > 1" class="side-hint">拖动文件夹可调整同层顺序；手机上点 ··· 里上移/下移</div>
+          <div v-if="flatFolders.length > 1" class="side-hint">拖动可调顺序，手机点 ··· 上移/下移</div>
           <div class="rail-new">
             <button v-if="!newFolderOpen" class="rail-new-btn" type="button" @click="openNewFolder">+ 新建文件夹</button>
             <div v-else class="rail-new-row">
@@ -1124,7 +1124,7 @@ export default {
 .study-side {
   width: 100%; min-width: 0;
   border-right: 1px solid var(--border);
-  padding: 20px 18px;
+  padding: 14px 12px;
   height: calc(100vh - var(--drawer-top)); overflow-y: auto;
   position: sticky; top: var(--drawer-top);
   display: flex; flex-direction: column;
@@ -1145,12 +1145,12 @@ export default {
 }
 .sb-rail:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
 .sb-rail svg { width: 20px; height: 20px; color: var(--brand-1); }
-.side-head { display: flex; align-items: center; gap: var(--sp-2); padding: 0 6px 14px; }
+.side-head { display: flex; align-items: center; gap: var(--sp-2); padding: 0 6px 10px; }
 .side-count { font-size: var(--fs-sm); color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; margin-right: auto; }
 .side-empty { color: var(--text2); font-size: var(--fs-md); padding: 20px var(--sp-2); text-align: center; }
 .side-nav { flex: 1; min-height: 0; overflow-y: auto; }
 .side-group { margin-bottom: 2px; }
-.side-type { display: flex; align-items: center; gap: 7px; padding: var(--sp-2) 10px; border-radius: 10px; cursor: pointer; color: var(--text2); transition: all .15s; }
+.side-type { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 10px; cursor: pointer; color: var(--text2); transition: all .15s; }
 .side-type:hover { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
 .side-type.on { color: var(--brand-1); font-weight: var(--fw-semi); background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
 .side-type[draggable="true"] { cursor: grab; }
@@ -1183,17 +1183,17 @@ export default {
 .rail-new-acts { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .rail-new-acts .modal-btn { padding: 7px var(--sp-4); font-size: 12.5px; }
 /* ── 主区 ── */
-.study-main { flex: 1; padding: var(--sp-6) 56px 60px; min-width: 0; }
-.main-head { margin-bottom: var(--sp-2); padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.study-main { flex: 1; padding: var(--sp-4) 32px 40px; min-width: 0; }
+.main-head { margin-bottom: var(--sp-2); padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 /* 标题行：☰（仅手机）+ 标题 + 唯一主按钮「+ 新建笔记」 */
 .head-row { display: flex; align-items: center; gap: 10px; }
 .head-row .main-title { flex: 1 1 auto; min-width: 0; }
 .main-title { font-size: var(--title-md); font-weight: var(--fw-xbold); color: var(--text1); margin: 0; font-family: var(--font-display); }
 /* 标题行下方小字行：篇数统计（小灰字）+ 导入/AI构建/上传（一行小字按钮，不摞墙） */
-.head-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1) 14px; flex-wrap: wrap; margin-top: 6px; }
+.head-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1) 14px; flex-wrap: wrap; margin-top: 4px; }
 .main-sub { font-size: var(--fs-sm); color: var(--text2); margin: 0; }
-.study-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.study-actions .act-btn { padding: 7px 14px; font-size: 13px; }
+.study-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.study-actions .act-btn { padding: 5px 11px; font-size: 12.5px; }
 .act-btn { padding: 9px 18px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; transition: all .2s; display: inline-flex; align-items: center; gap: 5px; }
 .act-btn .app-ic { width: 15px; height: 15px; }
 .act-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
@@ -1202,7 +1202,7 @@ export default {
 .act-btn .plus { font-size: var(--fs-lg); line-height: 1; font-weight: 400; }
 
 /* ── 工作台分区 ── */
-.wb-section { margin-bottom: 30px; }
+.wb-section { margin-bottom: 20px; }
 .section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 /* 书房内搜索：标题/内容 */
 .study-search { margin-left: auto; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--btn-bg); padding: 6px var(--sp-3); }
@@ -1213,7 +1213,7 @@ export default {
 .section-num { font-size: var(--fs-sm); color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 2px 10px; border-radius: 999px; }
 .sort-select { font-size: var(--fs-sm); color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); padding: 4px 8px; border-radius: 999px; cursor: pointer; }
 .more-link { margin-left: auto; font-size: 12.5px; color: var(--brand-1); text-decoration: none; white-space: nowrap; }
-.list-empty { padding: 26px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); line-height: 1.9; }
+.list-empty { padding: 18px 0; text-align: center; color: var(--text2); font-size: var(--fs-md); line-height: 1.7; }
 .empty-act { margin-top: 8px; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: var(--brand-1); color: #fff; font-size: 13px; cursor: pointer; }
 .empty-act.ghost { background: var(--btn-bg); color: var(--text2); }
 .empty-hint { font-size: 11.5px; opacity: .8; }
@@ -1222,7 +1222,7 @@ export default {
 .resume-list { border-top: 1px solid var(--border); }
 .resume-row {
   display: flex; align-items: center; gap: var(--sp-3);
-  padding: 14px var(--sp-1); cursor: pointer;
+  padding: 10px var(--sp-1); cursor: pointer;
   border-bottom: 1px solid var(--border);
 }
 .resume-row:hover .resume-title { color: var(--brand-1); }
@@ -1240,15 +1240,15 @@ export default {
 /* 书架：文件夹是一架书（架头：线图标 + 夹名 + 本数），笔记是一本本书
    （封面 + 标题，和“我的”页的书壳样式一致）；架与架之间只用细线分隔 */
 .shelf-list { border-top: 1px solid var(--border); }
-.shelf { padding: 18px 0 10px; border-bottom: 1px solid var(--border); }
-.shelf-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: 14px; }
+.shelf { padding: 12px 0 6px; border-bottom: 1px solid var(--border); }
+.shelf-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: 10px; }
 .shelf-head .app-ic { width: 17px; height: 17px; color: var(--brand-1); flex-shrink: 0; }
 .shelf-name { font-size: var(--fs-base); font-weight: var(--fw-bold); color: var(--text1); font-family: var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shelf-count { font-size: var(--fs-sm); color: var(--text2); flex-shrink: 0; }
 .book-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 18px var(--sp-3);
+  gap: 14px var(--sp-3);
 }
 /* 宽屏书房（2026-12-29）：主区本就铺满，书格封顶免得 1920 下每格被 1fr 拉成大宽格、书封面小小一本居中 */
 @media (min-width: 1760px) {
@@ -1261,7 +1261,7 @@ export default {
 .book-cell .book-cover { margin: 0 auto; box-shadow: 0 4px 14px rgba(0, 0, 0, .16); }
 .book-cell:active .book-cover { transform: scale(.97); }
 .book-title {
-  margin: var(--sp-2) 0 0; font-size: 13.5px; font-weight: var(--fw-bold); color: var(--text1);
+  margin: 6px 0 0; font-size: 13.5px; font-weight: var(--fw-bold); color: var(--text1);
   font-family: var(--font-display); line-height: 1.4;
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
@@ -1288,18 +1288,18 @@ export default {
 }
 .ink-badge .app-ic { width: 11px; height: 11px; }
 .more-btn {
-  display: block; margin: 14px auto 0; padding: var(--sp-2) 20px; border-radius: 999px; cursor: pointer;
+  display: block; margin: 10px auto 0; padding: 7px 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: var(--fs-md);
 }
 .more-btn:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 
 /* 底部两栏 */
-.wb-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+.wb-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
 .wb-bottom .wb-section { margin-bottom: 0; }
 .sentence-list, .review-list { border-top: 1px solid var(--border); }
-.sentence-row { padding: var(--sp-3) var(--sp-1); cursor: pointer; border-bottom: 1px solid var(--border); }
+.sentence-row { padding: 10px var(--sp-1); cursor: pointer; border-bottom: 1px solid var(--border); }
 .sentence-row:hover .sentence-text { color: var(--brand-1); }
-.sentence-text { font-size: 13.5px; line-height: 1.7; color: var(--text1); margin: 0 0 var(--sp-1); font-family: var(--font-display); }
+.sentence-text { font-size: 13.5px; line-height: 1.6; color: var(--text1); margin: 0 0 var(--sp-1); font-family: var(--font-display); }
 .sentence-foot { display: flex; align-items: center; gap: var(--sp-2); }
 .sentence-src { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text2); }
 .sentence-unfav {
@@ -1310,14 +1310,14 @@ export default {
 .sentence-unfav:hover { color: var(--brand-1); }
 .sentence-unfav .app-ic { width: 12px; height: 12px; color: var(--brand-1); }
 /* 收藏句子选择器：点一句即收藏 */
-.sentence-pick-list { max-height: 320px; overflow-y: auto; margin: var(--sp-3) 0 var(--sp-1); border-top: 1px solid var(--border); }
+.sentence-pick-list { max-height: min(52vh, 420px); overflow-y: auto; margin: var(--sp-3) 0 var(--sp-1); border-top: 1px solid var(--border); }
 .sentence-pick {
   display: block; width: 100%; text-align: left; padding: 11px var(--sp-1); cursor: pointer;
   border: none; border-bottom: 1px solid var(--border); background: transparent;
   font-size: 13.5px; line-height: 1.7; color: var(--text1); font-family: var(--font-display);
 }
 .sentence-pick:hover { color: var(--brand-1); }
-.review-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-1); cursor: pointer; border-bottom: 1px solid var(--border); }
+.review-row { display: flex; align-items: center; gap: var(--sp-3); padding: 10px var(--sp-1); cursor: pointer; border-bottom: 1px solid var(--border); }
 .review-row:hover .review-title { color: var(--brand-1); }
 .review-info { flex: 1; min-width: 0; }
 .review-title { font-size: 14px; font-weight: var(--fw-bold); color: var(--text1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1387,10 +1387,10 @@ html[data-theme="black"] .vis-select {
 .modal-title .app-ic, .modal h3 .app-ic { width: 16px; height: 16px; color: var(--brand-1); }
 .modal h3 { display: flex; align-items: center; gap: 6px; }
 .modal-desc { font-size: 13.5px; line-height: 1.8; color: var(--text2); margin: 0 0 var(--sp-1); }
-.move-list { max-height: 300px; overflow-y: auto; margin: var(--sp-3) 0 var(--sp-1); border-top: 1px solid var(--border); }
+.move-list { max-height: min(52vh, 420px); overflow-y: auto; margin: var(--sp-3) 0 var(--sp-1); border-top: 1px solid var(--border); }
 .move-opt {
   display: flex; align-items: center; gap: var(--sp-2); width: 100%; text-align: left;
-  padding: 10px 14px; border: none; border-bottom: 1px solid var(--border);
+  padding: 8px 14px; border: none; border-bottom: 1px solid var(--border);
   background: transparent; font-size: 13.5px; color: var(--text1); cursor: pointer;
 }
 .move-opt .app-ic { width: 14px; height: 14px; color: var(--brand-1); }
@@ -1464,11 +1464,11 @@ html[data-theme="black"] .vis-select {
   .section-title, .section-num { white-space: nowrap; }
   .study-search { flex: 1 1 150px; margin-left: 0; }
   .study-search input { width: 100%; min-width: 0; }
-  .study-main { padding: 20px var(--sp-4) 60px; }
+  .study-main { padding: 12px var(--sp-4) 60px; }
   .wb-bottom { grid-template-columns: 1fr; gap: 0; }
-  .wb-bottom .wb-section { margin-bottom: 30px; }
+  .wb-bottom .wb-section { margin-bottom: 20px; }
   /* 手机上书格更密：3 本一行 */
-  .book-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; }
+  .book-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px 10px; }
   .folder-items { padding-left: var(--sp-3); }
 }
 
@@ -1487,7 +1487,7 @@ html[data-theme="black"] .vis-select {
 .folder-form-title { font-size: 13px; font-weight: var(--fw-bold); color: var(--text1); }
 .folder-rename { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
 .move-panel { border: 1px solid var(--border); border-radius: var(--r-lg, 14px); padding: 14px 16px; }
-.move-list-page { max-height: 320px; }
+.move-list-page { max-height: min(52vh, 420px); }
 .move-cur { margin-left: auto; font-size: 11.5px; color: var(--text2); }
 .move-acts { margin-top: 10px; }
 </style>

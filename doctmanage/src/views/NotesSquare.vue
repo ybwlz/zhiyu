@@ -98,7 +98,7 @@
       <div v-if="seriesLoading && !seriesItems.length" class="empty">加载中…</div>
       <div v-else-if="seriesError && !seriesItems.length" class="empty">{{ seriesError }}
         <button type="button" class="search-clear" @click="loadSeries()">重新加载</button></div>
-      <div v-else-if="!seriesItems.length" class="empty">广场上还没有合集，等有人把文章编成合集，这里就会出现</div>
+      <div v-else-if="!seriesItems.length" class="empty">还没有合集</div>
       <div v-else class="series-grid">
         <button
           v-for="(s, i) in seriesItems" :key="s.id" type="button"
@@ -1330,7 +1330,7 @@ export default {
 }
 
 /* ── 顶栏：搜索入口（微博式：顶栏常驻，替代悬浮按钮） ── */
-.sq-tabrow { display: flex; align-items: center; gap: var(--sp-3); border-bottom: 1px solid var(--hairline, var(--border)); margin-bottom: 14px; }
+.sq-tabrow { display: flex; align-items: center; gap: var(--sp-3); border-bottom: 1px solid var(--hairline, var(--border)); margin-bottom: 10px; }
 .sq-tabrow .sq-tabs { flex: 1; min-width: 0; border-bottom: none; margin-bottom: 0; }
 .sq-search {
   display: flex; align-items: center; gap: var(--sp-2);
@@ -1346,8 +1346,8 @@ export default {
   .sq-search-txt { display: none; }
 }
 /* 合集横幅轮播：卡宽固定不拉宽，横向滚动露头 */
-.series-banner { margin-bottom: 16px; }
-.banner-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.series-banner { margin-bottom: 12px; }
+.banner-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .banner-nav { display: inline-flex; align-items: center; gap: 6px; }
 .banner-arrow { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); background: var(--card-bg); color: var(--text2); font-size: 16px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .banner-arrow:hover { color: var(--brand-1); border-color: var(--brand-1); }
@@ -1467,7 +1467,7 @@ export default {
   flex-shrink: 0;
   border: none;
   background: none;
-  padding: 10px 14px;
+  padding: 8px 12px;
   font-size: var(--fs-base);
   color: var(--text2);
   cursor: pointer;
@@ -1490,7 +1490,7 @@ export default {
   display: flex;
   flex-wrap: nowrap;
   gap: var(--sp-2);
-  margin-bottom: var(--sp-4);
+  margin-bottom: 10px;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -1498,7 +1498,7 @@ export default {
 .sq-topics::-webkit-scrollbar { display: none; }
 .topic-chip {
   flex-shrink: 0;
-  padding: 6px var(--sp-3);
+  padding: 5px var(--sp-3);
   border-radius: 999px;
   border: 1px solid var(--border);
   background: transparent;
@@ -1526,7 +1526,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: var(--sp-3) 14px;
+  padding: 10px 14px;
   cursor: pointer;
   color: var(--text2);
 }
@@ -1632,7 +1632,7 @@ export default {
 .composer-publish:disabled { opacity: .6; cursor: default; }
 
 /* ── 信息流 ── */
-.loading, .empty { text-align: center; color: var(--text2); padding: 50px 0; line-height: 1.8; overflow-wrap: anywhere; }
+.loading, .empty { text-align: center; color: var(--text2); padding: 32px 0; line-height: 1.7; overflow-wrap: anywhere; }
 .empty-act { margin-top: 14px; }
 .empty-btn {
   padding: var(--sp-2) 22px;
@@ -1646,15 +1646,15 @@ export default {
 .feed { display: flex; flex-direction: column; }
 .feed-row {
   display: flex;
-  gap: 14px;
-  padding: 20px var(--sp-1);
+  gap: 12px;
+  padding: 13px var(--sp-1);
   border-bottom: 1px solid var(--hairline, var(--border));
 }
 .feed-row:last-child { border-bottom: none; }
 .row-avatar-wrap { flex-shrink: 0; cursor: pointer; align-self: flex-start; }
 .row-avatar {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   object-fit: cover;
   display: block;
@@ -1670,7 +1670,7 @@ export default {
 }
 .row-body { flex: 1; min-width: 0; }
 /* 作者行：左半边可换行，关注按钮固定在行尾不掉行 */
-.row-author { display: flex; align-items: flex-start; gap: 6px; flex-wrap: nowrap; margin-bottom: 6px; }
+.row-author { display: flex; align-items: flex-start; gap: 6px; flex-wrap: nowrap; margin-bottom: 4px; }
 .row-author-left { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; overflow: hidden; }
 .row-author-name { border: none; background: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: var(--fw-bold); color: var(--text1); cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-author-name:hover { color: var(--brand-1); }
@@ -1706,19 +1706,19 @@ export default {
 .row-title {
   overflow-wrap: anywhere;
   font-family: var(--font-display);
-  font-size: var(--title-sm);
+  font-size: 17px;
   font-weight: var(--fw-bold);
   color: var(--text1);
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   cursor: pointer;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 .row-title:hover { color: var(--brand-1); }
 .row-preview {
   font-size: 13.5px;
   color: var(--text2);
-  margin: 0 0 10px;
-  line-height: 1.75;
+  margin: 0 0 6px;
+  line-height: 1.6;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -1730,7 +1730,7 @@ export default {
 .row-preview :deep(mark) { background: color-mix(in srgb, var(--brand-1) 24%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .preview-more {
   border: none; background: none; color: var(--brand-1);
-  font-size: 12.5px; cursor: pointer; padding: 0 0 10px; text-align: left;
+  font-size: 12.5px; cursor: pointer; padding: 0 0 6px; text-align: left;
 }
 /* 图片：按原比例显示，不固定裁切；单图通栏，多图三列等分 */
 .row-imgs { display: flex; gap: var(--sp-2); margin: 2px 0 var(--sp-3); cursor: pointer; position: relative; }
@@ -1765,7 +1765,7 @@ export default {
 .fa-btn.on { color: var(--brand-1); font-weight: var(--fw-semi); }
 
 .more-sentinel { height: 1px; }
-.feed-end { text-align: center; color: var(--text2); font-size: var(--fs-sm); padding: var(--sp-6) 0 var(--sp-2); }
+.feed-end { text-align: center; color: var(--text2); font-size: var(--fs-sm); padding: var(--sp-4) 0 var(--sp-2); }
 
 /* 合集横幅「查看全部」 */
 .panel-more {
@@ -1783,7 +1783,7 @@ export default {
 /* 搜索结果条 + 合集优先区 */
 .search-bar {
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
-  padding: 10px 0; font-size: var(--fs-md); color: var(--text2);
+  padding: 8px 0; font-size: var(--fs-md); color: var(--text2);
 }
 .search-bar > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search-bar .search-clear { flex-shrink: 0; }
@@ -1818,7 +1818,7 @@ export default {
   /* 搜索 + Tab 双行吸顶：搜索贴视口顶边，Tab 贴在搜索下方（顶栏已撤） */
   .sq-tabrow { position: sticky; top: var(--sat); z-index: 21; background: var(--bg); margin-left: -14px; margin-right: -14px; padding: var(--sp-2) 14px 0; }
   .sq-title { font-size: var(--title-md); }
-  .feed-row { padding: 18px 2px; gap: 10px; }
+  .feed-row { padding: 12px 2px; gap: 10px; }
   .row-avatar { width: 38px; height: 38px; }
   .row-title { font-size: 17px; }
   .row-imgs.single img { max-height: 300px; }
@@ -1826,7 +1826,7 @@ export default {
 }
 
 /* 合集栏书架 */
-.sq-series { padding: 18px 0 8px; }
+.sq-series { padding: 12px 0 8px; }
 .series-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .series-wide { flex: none; width: 100%; height: 168px; }
 @media (max-width: 640px) { .series-grid { grid-template-columns: 1fr; } }
