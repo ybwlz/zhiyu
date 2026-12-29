@@ -74,3 +74,13 @@ class AgentLoopTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_streaming_reasoning_items_passed_back():
+    # thinking 模式：reasoning item 不回传，工具下一轮直接 400
+    # （2026-12-29 真模型审核实测）。锁住回传代码。
+    import inspect
+    from routes import ai_routes
+    src = inspect.getsource(ai_routes)
+    assert 'reasoning_items.append(item)' in src
+    assert 'input_items.extend(reasoning_items)' in src
