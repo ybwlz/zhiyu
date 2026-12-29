@@ -1,10 +1,11 @@
 {
-  "apk_url": "https://www.zhiyur.cn/downloads/zhiyu-flutter-v91.apk",
+  "apk_url": "https://www.zhiyur.cn/downloads/zhiyu-flutter-v92.apk",
   "build": {
-    "android": 91,
+    "android": 92,
     "windows": 12
   },
   "notes": [
+    "手机版 build 92（1.17.7）：广场排行榜和合集在平板上对齐收拢了，快速切换榜单不会串榜，刷新不闪白，合集能一页页翻、已加入的正确显示。作者编合集保存后目录顺序不会乱，私密章节会标出来。看别人主页能直接加好友、设备注，对方私密合集不会露出来。",
     "手机版 build 91（1.17.6）：好友能设备注了，备注名在好友列表、消息列表和聊天顶栏都显示，广场「关注」动态也修好了。单聊能搜全部聊天记录，点结果直接回到那条消息；消息页能一键全部已读。平板上消息、群聊、书房文件夹和回收站都收拢对齐了，不再拉满整屏。",
     "手机版 build 90（1.17.5）：平板上学习闪卡、专注和计划、AI 对话和搜索都收拢对齐了，不再拉满整屏；设置、广场喂养记录在平板上也更整齐。任务中心、商城、阅览室换了新样子，导出选篇一页就能搞定，AI 出题能多选笔记、也能按主题出。",
     "手机版 build 89（1.17.4）：导入文件修好了，PPT、PDF、Word 能读成笔记；群聊不再加载失败；商城、任务中心、阅览室重做了；AI 出题题型补齐，判断和主观题也能出；聊天长按菜单变小了，不再冲出屏幕；知屿 AI 更会自己判断该做什么。",
@@ -75,9 +76,9 @@
     "PC 侧栏迁移补完（灰度开关仍默认关）",
     "同版本构建号更新也会提示：安卓 build26 / PC build11，旧构建（如 build25 的 1.15.0）也会收到更新"
   ],
-  "sha256": "0f80f93e91a483139dd1fd89d56537a8bcfc80ad4446ba0b039f4572737071e8",
-  "size": 41609017,
-  "version": "1.17.6",
+  "sha256": "a30b8b4852ab6b57407c705edbd9f25c789720a76aa7315bdac80aa1d1d8d0ba",
+  "size": 41674657,
+  "version": "1.17.7",
   "win_url": "https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip",
-  "_note": "仓库同步版（2026-12-29 同步线上 build 91）：线上真文件在服务器 /www/wwwroot/zhiyu/downloads/，nginx alias 直出；部署 hook 只 checkout 到 app/、deploy.sh 不同步 downloads，仓内副本不会盖回线上，是服务器丢文件时的恢复底本。发版上传新包后必须把 version/build/apk_url/win_url/notes 与 checksums.json 同步到这里，守卫测试 backend/tests/test_downloads_copy_1228.py 锁口径（apk 名=build 号、checksums 安卓恰最新3个连续、notes 首条写 build 号）。"
+  "_note": "仓库同步版（2026-12-29 同步线上 build 92）：线上真文件在服务器 /www/wwwroot/zhiyu/downloads/，nginx alias 直出；部署 hook 只 checkout 到 app/、deploy.sh 不同步 downloads，仓内副本不会盖回线上，是服务器丢文件时的恢复底本。发版上传新包后必须把 version/build/apk_url/win_url/notes 与 checksums.json 同步到这里，守卫测试 backend/tests/test_downloads_copy_1228.py 锁口径（apk 名=build 号、checksums 安卓恰最新3个连续、notes 首条写 build 号）。"
 }

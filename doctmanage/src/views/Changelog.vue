@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.6', date: '2026-12-29', latest: true,
+    version: '1.17.7', date: '2026-12-29', latest: true,
+    summary: '广场排行榜和合集在平板上对齐收拢了，快速切换榜单不会串榜；作者编合集保存后目录顺序不会乱，看别人主页能直接加好友、设备注。',
+    sections: {
+      feat: [
+        { title: '合集与主页', desc: '作者编合集保存后目录顺序不会乱，私密章节会标出来；看别人主页能直接加好友、设备注，对方私密合集不会露出来。' },
+      ],
+      fixed: [
+        { title: '平板广场', desc: '排行榜和合集在平板上对齐收拢，快速切换榜单不会串榜，刷新不闪白，合集能一页页翻、已加入的正确显示。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.6', date: '2026-12-29',
     summary: '好友能设备注了，备注名在好友列表、消息列表和聊天顶栏都显示；单聊能搜全部聊天记录，消息页能一键全部已读。',
     sections: {
       feat: [

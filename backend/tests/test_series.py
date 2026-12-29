@@ -359,12 +359,20 @@ class SeriesTest(unittest.TestCase):
                 ids = {x['id'] for x in r.get_json()}
                 self.assertNotIn(d1, ids)
                 self.assertNotIn(d2, ids)
-            # 搜索仍能找到单章，且系列结果单独排在前面成卡。
+            # 公开搜索：整本成卡排在前面，章节不在笔记区散列
+            # （2026-12-29 定案，与广场信息流同口径）。
             r = self.client.get('/api/search?q=广场合集&scope=public')
             payload = r.get_json()
             self.assertIn(s['id'],
                           [x['id'] for x in payload['series_results']])
-            self.assertIn(d1, [x['id'] for x in payload['results']])
+            self.assertNotIn(d1, [x['id'] for x in payload['results']])
+            # mixed 搜索仍能找到单章，且行上标注章节归属。
+            r = self.client.get('/api/search?q=广场合集&scope=mixed',
+                                headers={'Authorization':
+                                         'Bearer ' + self.tok_a})
+            rows = {x['id']: x for x in r.get_json()['results']}
+            self.assertIn(d1, rows)
+            self.assertEqual(rows[d1].get('series_id'), s['id'])
             # 分类筛选时系列仍是一个入口。
             r = self.client.get('/api/series?type=笔记')
             self.assertIn(s['id'],
