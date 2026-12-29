@@ -103,12 +103,13 @@
           </div>
           <button class="ap-btn" @click="loadUsers(1)">搜索</button>
         </div>
+        <button class="ap-btn sm ghost sel-all-mobile" v-if="!selUsers.count.value && selectableUsers.length" @click="selUsers.toggleAll(selectableUsers)">全选本页</button>
         <div class="batch-bar" v-if="selUsers.count.value">
-          <button class="ap-btn sm ghost" @click="selUsers.toggleAll(selectableUsers)">{{ selectableUsers.length && selectableUsers.every(u => selUsers.has(u.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selUsers.count.value }} 项（翻页保留）</span>
+          <button class="ap-btn sm ghost" :disabled="batchBusy" @click="selUsers.toggleAll(selectableUsers)">{{ selectableUsers.length && selectableUsers.every(u => selUsers.has(u.id)) ? '取消全选' : '全选本页' }}</button>
+          <span class="batch-count">{{ batchBusy && batchProgress ? '正在' + batchProgress.label + ' ' + batchProgress.done + '/' + batchProgress.total : '已选 ' + selUsers.count.value + ' 项（翻页保留）' }}</span>
           <button class="ap-btn sm" :disabled="batchBusy || !selUsers.count.value" @click="batchBanUsers">批量封禁</button>
           <button class="ap-btn sm danger" :disabled="batchBusy || !selUsers.count.value" @click="batchDelUsers">批量删除</button>
-          <button class="ap-btn sm ghost" v-if="selUsers.count.value" @click="selUsers.clear()">清除选择</button>
+          <button class="ap-btn sm ghost" v-if="selUsers.count.value" :disabled="batchBusy" @click="selUsers.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="selectableUsers.length > 0 && selectableUsers.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(selectableUsers)" aria-label="全选本页" /></th><th>ID</th><th>用户</th><th>邮箱</th><th>角色</th><th>知屿币</th><th>状态</th><th>注册时间</th><th class="ops-col">操作</th></tr></thead>
@@ -157,12 +158,13 @@
           </div>
           <button class="ap-btn" @click="loadDocs(1)">搜索</button>
         </div>
+        <button class="ap-btn sm ghost sel-all-mobile" v-if="!selDocs.count.value && docList.length" @click="selDocs.toggleAll(docList)">全选本页</button>
         <div class="batch-bar" v-if="selDocs.count.value">
-          <button class="ap-btn sm ghost" @click="selDocs.toggleAll(docList)">{{ docList.length > 0 && docList.every(d => selDocs.has(d.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selDocs.count.value }} 项（翻页保留）</span>
+          <button class="ap-btn sm ghost" :disabled="batchBusy" @click="selDocs.toggleAll(docList)">{{ docList.length > 0 && docList.every(d => selDocs.has(d.id)) ? '取消全选' : '全选本页' }}</button>
+          <span class="batch-count">{{ batchBusy && batchProgress ? '正在' + batchProgress.label + ' ' + batchProgress.done + '/' + batchProgress.total : '已选 ' + selDocs.count.value + ' 项（翻页保留）' }}</span>
           <button class="ap-btn sm" :disabled="batchBusy || !selDocs.count.value" @click="batchUnpublishDocs">批量下架</button>
           <button class="ap-btn sm danger" :disabled="batchBusy || !selDocs.count.value" @click="batchDelDocs">批量删除</button>
-          <button class="ap-btn sm ghost" v-if="selDocs.count.value" @click="selDocs.clear()">清除选择</button>
+          <button class="ap-btn sm ghost" v-if="selDocs.count.value" :disabled="batchBusy" @click="selDocs.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="docList.length > 0 && docList.every(d => selDocs.has(d.id))" @change="selDocs.toggleAll(docList)" aria-label="全选本页" /></th><th>ID</th><th>标题</th><th>作者</th><th>可见性</th><th>审核</th><th>更新时间</th><th class="ops-col">操作</th></tr></thead>
@@ -197,12 +199,13 @@
           <span class="ap-search"><input v-model="aQuery" class="ap-input" aria-label="搜索标题/作者" placeholder="搜索标题/作者" @keyup.enter="loadAudits(1)" /><button v-if="aQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('audits')">✕</button></span>
           <button class="ap-btn" @click="loadAudits(1)">搜索</button>
         </div>
+        <button class="ap-btn sm ghost sel-all-mobile" v-if="!selAudits.count.value && auditList.length" @click="selAudits.toggleAll(auditList)">全选本页</button>
         <div class="batch-bar" v-if="selAudits.count.value">
-          <button class="ap-btn sm ghost" @click="selAudits.toggleAll(auditList)">{{ auditList.length > 0 && auditList.every(a => selAudits.has(a.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selAudits.count.value }} 项（翻页保留）</span>
+          <button class="ap-btn sm ghost" :disabled="batchBusy" @click="selAudits.toggleAll(auditList)">{{ auditList.length > 0 && auditList.every(a => selAudits.has(a.id)) ? '取消全选' : '全选本页' }}</button>
+          <span class="batch-count">{{ batchBusy && batchProgress ? '正在' + batchProgress.label + ' ' + batchProgress.done + '/' + batchProgress.total : '已选 ' + selAudits.count.value + ' 项（翻页保留）' }}</span>
           <button class="ap-btn sm" :disabled="batchBusy || !selAudits.count.value" @click="batchApproveAudits">批量通过</button>
           <button class="ap-btn sm danger" :disabled="batchBusy || !selAudits.count.value" @click="batchRejectAudits">批量拒绝</button>
-          <button class="ap-btn sm ghost" v-if="selAudits.count.value" @click="selAudits.clear()">清除选择</button>
+          <button class="ap-btn sm ghost" v-if="selAudits.count.value" :disabled="batchBusy" @click="selAudits.clear()">清除选择</button>
         </div>
         <div v-if="rejectState?.kind === 'batch'" class="reject-panel">
           <b>批量拒绝所选 {{ selAudits.count.value }} 篇</b>
@@ -268,11 +271,12 @@
           <span class="ap-search"><input v-model="cQuery" class="ap-input" aria-label="搜索评论内容/评论者" placeholder="搜索评论内容/评论者" @keyup.enter="loadComments(1)" /><button v-if="cQuery" type="button" class="ap-search-clear" aria-label="清除搜索" @click="clearSearch('comments')">✕</button></span>
           <button class="ap-btn" @click="loadComments(1)">搜索</button>
         </div>
+        <button class="ap-btn sm ghost sel-all-mobile" v-if="!selComments.count.value && commentList.length" @click="selComments.toggleAll(commentList)">全选本页</button>
         <div class="batch-bar" v-if="selComments.count.value">
-          <button class="ap-btn sm ghost" @click="selComments.toggleAll(commentList)">{{ commentList.length > 0 && commentList.every(c => selComments.has(c.id)) ? '取消全选' : '全选本页' }}</button>
-          <span class="batch-count">已选 {{ selComments.count.value }} 项（翻页保留）</span>
+          <button class="ap-btn sm ghost" :disabled="batchBusy" @click="selComments.toggleAll(commentList)">{{ commentList.length > 0 && commentList.every(c => selComments.has(c.id)) ? '取消全选' : '全选本页' }}</button>
+          <span class="batch-count">{{ batchBusy && batchProgress ? '正在' + batchProgress.label + ' ' + batchProgress.done + '/' + batchProgress.total : '已选 ' + selComments.count.value + ' 项（翻页保留）' }}</span>
           <button class="ap-btn sm danger" :disabled="batchBusy || !selComments.count.value" @click="batchDelComments">批量删除</button>
-          <button class="ap-btn sm ghost" v-if="selComments.count.value" @click="selComments.clear()">清除选择</button>
+          <button class="ap-btn sm ghost" v-if="selComments.count.value" :disabled="batchBusy" @click="selComments.clear()">清除选择</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="commentList.length > 0 && commentList.every(c => selComments.has(c.id))" @change="selComments.toggleAll(commentList)" aria-label="全选本页" /></th><th>ID</th><th>评论内容</th><th>用户</th><th>所属笔记</th><th>时间</th><th class="ops-col">操作</th></tr></thead>
@@ -584,19 +588,19 @@
         <div class="form-card">
           <div class="form-row">
             <label class="beian-label">ICP 备案号</label>
-            <input v-model="beian.icp_no" class="ap-input" aria-label="如：粤ICP备2025000000号" placeholder="如：粤ICP备2025000000号" />
+            <input v-model="beian.icp_no" class="ap-input" @input="beianDirty = true" aria-label="如：粤ICP备2025000000号" placeholder="如：粤ICP备2025000000号" />
           </div>
           <div class="form-row">
             <label class="beian-label">ICP 链接</label>
-            <input v-model="beian.icp_link" class="ap-input" aria-label="ICP 链接，留空用默认" placeholder="留空用默认链接" />
+            <input v-model="beian.icp_link" class="ap-input" @input="beianDirty = true" aria-label="ICP 链接，留空用默认" placeholder="留空用默认链接" />
           </div>
           <div class="form-row">
             <label class="beian-label">公安备案号</label>
-            <input v-model="beian.gongan_no" class="ap-input" aria-label="如：粤公网安备 44030000000000号" placeholder="如：粤公网安备…号" />
+            <input v-model="beian.gongan_no" class="ap-input" @input="beianDirty = true" aria-label="如：粤公网安备 44030000000000号" placeholder="如：粤公网安备…号" />
           </div>
           <div class="form-row">
             <label class="beian-label">公安链接</label>
-            <input v-model="beian.gongan_link" class="ap-input" aria-label="公安链接，一般留空自动跳官方查询页" placeholder="一般留空即可" />
+            <input v-model="beian.gongan_link" class="ap-input" @input="beianDirty = true" aria-label="公安链接，一般留空自动跳官方查询页" placeholder="一般留空即可" />
           </div>
           <div class="form-row">
             <label class="beian-label">页脚预览</label>
@@ -608,6 +612,7 @@
               <span v-if="!beian.icp_no && !beian.gongan_no" class="beian-preview-hint">填上面任意一项后，这里显示页脚实际效果</span>
             </div>
           </div>
+          <p v-if="beianDirty" class="beian-dirty">有未保存的修改，保存后官网页脚才更新；切走再回来不会丢。</p>
           <div v-if="beianError" class="beian-error" role="alert">{{ beianError }}</div>
           <button class="ap-btn" :disabled="savingBeian || !beianLoaded" @click="saveBeian">{{ savingBeian ? '保存中…' : (beianLoaded ? '保存备案信息' : '备案信息没加载出来，先重新加载') }}</button>
         </div>
@@ -870,7 +875,7 @@
       <!-- 主题 toast -->
       <div class="ap-toasts">
         <TransitionGroup name="toast">
-          <div v-for="t in toasts" :key="t.id" class="ap-toast" :class="t.type">{{ t.msg }}</div>
+          <button type="button" v-for="t in toasts" :key="t.id" class="ap-toast" :class="t.type" title="点一下关闭" @click="dismissToast(t.id)">{{ t.msg }}</button>
         </TransitionGroup>
       </div>
     </div>
@@ -965,6 +970,7 @@ function errText(e, fallback = '操作失败') {
   if (d.error) return e?.response?.status ? fallback + '（服务器返回 ' + e.response.status + '）' : fallback
   return e?.response?.status ? fallback + '（服务器返回 ' + e.response.status + '）' : fallback
 }
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 let loadSeq = 0
 // 每模块一条序号：搜索/筛选/翻页直调 loadX 以前不走 runLoad，失败静默
 // （只剩旧列表像没点中），慢的旧响应还会盖掉新结果。现在每个 loadX
@@ -1087,6 +1093,7 @@ watch(mod, (v) => {
     })
   }
   loadModule(v)
+  window.scrollTo(0, 0)
 })
 watch(() => route.query.mod, (qm) => {
   if (!qm || qm === mod.value) return
@@ -1100,8 +1107,10 @@ let toastId = 0
 const toast = (msg, type = 'ok') => {
   const id = ++toastId
   toasts.value.push({ id, msg, type })
-  setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, 2600)
+  // 错误话（批量部分失败/失败原因）要看完再走，停留久一倍；点一下可关
+  setTimeout(() => dismissToast(id), type === 'err' ? 5200 : 2600)
 }
+const dismissToast = (id) => { toasts.value = toasts.value.filter(t => t.id !== id) }
 const confirmState = ref(null)
 const confirmResolve = ref(null)
 const askConfirm = ({ title, msg, danger = false }) => {
@@ -1137,6 +1146,7 @@ function jumpToDoc(d) { dQuery.value = d.title; dVis.value = ''; dAudit.value = 
 // 单条/批量操作防连点：处理中同行按钮锁定，批量整栏锁定
 const opsBusy = ref(new Set())
 const batchBusy = ref(false)
+const batchProgress = ref(null)
 async function withOpsBusy(key, fn) {
   if (opsBusy.value.has(key)) return
   opsBusy.value = new Set([...opsBusy.value, key])
@@ -1149,6 +1159,12 @@ async function withOpsBusy(key, fn) {
 async function clampPage(page, items, total, reload) {
   if (page > 1 && !items.length && total > 0) { await reload(page - 1); return true }
   return false
+}
+// 翻页回顶：390 列表一页几千像素，点「下一页」在最底部，不回顶新一页
+// 还是停在底部（实测 scrollY 5325 不动），要自己滑回顶才看得到新内容。
+// 只在页码真变了才滚：同页刷新/操作后重查不许把人从当前行拽走。
+function scrollTopIfPageChanged(prevPage, page) {
+  if (page !== prevPage) window.scrollTo(0, 0)
 }
 
 // ── 仪表盘 ──
@@ -1295,13 +1311,15 @@ const selComments = useSelection()
 async function runBatch(items, label, fn, after) {
   if (batchBusy.value) return
   batchBusy.value = true
+  batchProgress.value = { label, done: 0, total: items.length }
   const failed = []
   let ok = 0
   try {
     for (const it of items) {
       try { await fn(it); ok++ } catch (e) { failed.push(it) }
+      batchProgress.value = { label, done: ok + failed.length, total: items.length }
     }
-  } finally { batchBusy.value = false }
+  } finally { batchBusy.value = false; batchProgress.value = null }
   toast(failed.length ? `${label}完成 ${ok} 项，失败 ${failed.length} 项（失败的已保留勾选，可直接重试）` : `${label}已完成 ${ok} 项`, failed.length ? 'err' : 'ok')
   await after(failed)
 }
@@ -1401,7 +1419,7 @@ async function loadUsers(page, opts = {}) {
     if (!opts.clean && await clampPage(uPage.value, r.items || [], r.total || 0, loadUsers)) return
     clearLoadError('users')
     userList.value = r.items || []
-    userTotal.value = r.total || 0
+    userTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, uPage.value)
   } catch (e) { if (!isStaleLoad('users', seq)) { uPage.value = prevPage; failLoad('用户管理', e, opts.clean ? 'dash' : undefined) } } finally { endLoad() }
 }
 async function loadDocs(page, opts = {}) {
@@ -1414,7 +1432,7 @@ async function loadDocs(page, opts = {}) {
     if (!opts.clean && await clampPage(dPage.value, r.items || [], r.total || 0, loadDocs)) return
     clearLoadError('docs')
     docList.value = r.items || []
-    docTotal.value = r.total || 0
+    docTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, dPage.value)
   } catch (e) { if (!isStaleLoad('docs', seq)) { dPage.value = prevPage; failLoad('笔记管理', e, opts.clean ? 'dash' : undefined) } } finally { endLoad() }
 }
 async function loadAudits(page) {
@@ -1427,7 +1445,7 @@ async function loadAudits(page) {
     if (await clampPage(aPage.value, r.items || [], r.total || 0, loadAudits)) return
     clearLoadError('audits')
     auditList.value = r.items || []
-    auditTotal.value = r.total || 0
+    auditTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, aPage.value)
   } catch (e) { if (!isStaleLoad('audits', seq)) { aPage.value = prevPage; failLoad('审核队列', e) } } finally { endLoad() }
 }
 
@@ -1442,7 +1460,7 @@ async function previewDoc(d) {
   } catch (e) {
     if (seq !== previewSeq) return
     previewDocData.value = d
-    previewHtml.value = '<p>正文没加载出来：' + errText(e, '没加载出来') + '。关掉重试一次。</p>'
+    previewHtml.value = '<p>正文没加载出来：' + escapeHtml(errText(e, '没加载出来')) + '。关掉重试一次。</p>'
   }
 }
 
@@ -1483,7 +1501,7 @@ async function loadComments(page) {
     if (await clampPage(cPage.value, r.items || [], r.total || 0, loadComments)) return
     clearLoadError('comments')
     commentList.value = r.items || []
-    commentTotal.value = r.total || 0
+    commentTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, cPage.value)
   } catch (e) { if (!isStaleLoad('comments', seq)) { cPage.value = prevPage; failLoad('评论管理', e) } } finally { endLoad() }
 }
 async function delComment(c) {
@@ -1550,9 +1568,19 @@ const coinReasonOptions = [
   { value: 'checkin', label: '每日签到' },
   { value: 'focus_done', label: '专注奖励' },
   { value: 'note_published', label: '发布笔记' },
+  { value: 'note_liked', label: '笔记被点赞' },
+  { value: 'note_favorited', label: '笔记被收藏' },
+  { value: 'note_commented', label: '发表评论' },
+  { value: 'note_received_comment', label: '收到评论' },
+  { value: 'note_rating', label: '笔记评分' },
+  { value: 'note_shared', label: '笔记被分享' },
+  { value: 'read', label: '阅读奖励' },
+  { value: 'first_comment', label: '首次评论' },
   { value: 'achievement', label: '成就奖励' },
   { value: 'redeem_code', label: '兑换码' },
-  { value: 'mall_buy', label: '商城兑换' },
+  { value: 'note_buy', label: '购买笔记' },
+  { value: 'note_sold', label: '笔记售出' },
+  { value: 'mall_buy', label: '商城购买' },
   { value: 'exchange_badge', label: '买徽章' },
   { value: 'exchange_ai_quota', label: '买 AI 额度' },
   { value: 'exchange_pin', label: '买置顶' },
@@ -1571,7 +1599,7 @@ async function grantCoins() {
   if (deduct && !coinNote.value.trim()) { toast('扣币备注必填，写清为什么扣，用户会收到通知', 'err'); return }
   if (!(await askConfirm(deduct
     ? { title: '扣除知屿币', msg: `确认扣除 ${coinSel.value.name} 的 ${coinAmount.value} 知屿币？原因「${coinNote.value.trim()}」会通知他，余额不足会直接拒绝、不会扣成负数。`, danger: true }
-    : { title: '发放知屿币', msg: `确认给 ${coinSel.value.name} 发放 ${coinAmount.value} 知屿币？发放后用户会收到通知。` }))) return
+    : { title: '发放知屿币', msg: `确认给 ${coinSel.value.name} 发放 ${coinAmount.value} 知屿币？${coinNote.value.trim() ? '备注「' + coinNote.value.trim() + '」会通知他。' : '发放后用户会收到通知。'}` }))) return
   if (granting.value) return
   granting.value = true
   try {
@@ -1596,7 +1624,7 @@ async function loadCoins(page) {
     if (await clampPage(coinPage.value, r.items || [], r.total || 0, loadCoins)) return
     clearLoadError('coins')
     coinLogs.value = r.items || []
-    coinTotal.value = r.total || 0
+    coinTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, coinPage.value)
   } catch (e) { if (!isStaleLoad('coins', seq)) { coinPage.value = prevPage; failLoad('知屿币流水', e) } } finally { endLoad() }
 }
 
@@ -1642,7 +1670,7 @@ async function loadCodes(page) {
     if (await clampPage(codePage.value, r.items || [], r.total || 0, loadCodes)) return
     clearLoadError('codes')
     codeList.value = r.items || []
-    codeTotal.value = r.total || 0
+    codeTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, codePage.value)
   } catch (e) { if (!isStaleLoad('codes', seq)) { codePage.value = prevPage; failLoad('兑换码', e) } } finally { endLoad() }
 }
 async function copyText(text, okMsg) {
@@ -1720,7 +1748,7 @@ async function loadNoticeHistory(page) {
     if (await clampPage(noticePage.value, r.items || [], r.total || 0, loadNoticeHistory)) return
     clearLoadError('notices')
   noticeHistory.value = r.items || []
-  noticeTotal.value = r.total || 0
+  noticeTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, noticePage.value)
   } catch (e) { if (!isStaleLoad('notices', seq)) { noticePage.value = prevPage; failLoad('历史通知', e) } } finally { endLoad() }
 }
 
@@ -1732,7 +1760,9 @@ async function sendNotice() {
   if (!noticeContent.value.trim()) { toast('通知内容不能为空', 'err'); return }
   if (noticeTarget.value === 'one' && !noticeSelList.value.length) { toast('请至少选择一个用户', 'err'); return }
   const who = noticeTarget.value === 'all' ? '全站用户' : `选中的 ${noticeSelList.value.length} 位用户`
-  if (!(await askConfirm({ title: '发送系统通知', msg: `确认把这条通知发给${who}？发出去撤不回来。`, danger: noticeTarget.value === 'all' }))) return
+  const summary = noticeContent.value.trim().slice(0, 60)
+  const titleText = noticeTitle.value.trim() || '系统通知'
+  if (!(await askConfirm({ title: '发送系统通知', msg: `确认把「${titleText}」发给${who}？内容：「${summary}${noticeContent.value.trim().length > 60 ? '…' : ''}」发出去撤不回来。`, danger: noticeTarget.value === 'all' }))) return
   sendingNotice.value = true
   try {
     const target = noticeTarget.value === 'all' ? 'all' : noticeSelList.value.map(x => x.id)
@@ -1770,8 +1800,14 @@ async function loadFeedback(page) {
     if (await clampPage(fbPage.value, r.items || [], r.total || 0, loadFeedback)) return
     clearLoadError('feedback')
   fbList.value = r.items || []
-  fbReply.value = Object.fromEntries(fbList.value.map(f => [f.id, f.reply || '']))
-  fbTotal.value = r.total || 0
+  // 回复草稿不被重查冲掉：刷新/翻页/标状态后重查以前整表重建，
+  // 写了一半的回复全没。本地有未保存草稿（与服务器已存回复不同）就留着。
+  const nextReply = { ...fbReply.value }
+  for (const f of fbList.value) {
+    if (nextReply[f.id] == null || nextReply[f.id] === '' || nextReply[f.id] === f.reply) nextReply[f.id] = f.reply || ''
+  }
+  fbReply.value = nextReply
+  fbTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, fbPage.value)
   } catch (e) { if (!isStaleLoad('feedback', seq)) { fbPage.value = prevPage; failLoad('意见反馈', e) } } finally { endLoad() }
 }
 async function setFeedbackStatus(f, status) {
@@ -1824,7 +1860,7 @@ async function loadCrashReports(page) {
     if (await clampPage(crPage.value, r.items || [], r.total || 0, loadCrashReports)) return
     clearLoadError('crash')
     crList.value = r.items || []
-    crTotal.value = r.total || 0
+    crTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, crPage.value)
   } catch (e) { if (!isStaleLoad('crash', seq)) { crPage.value = prevPage; failLoad('崩溃报告', e) } } finally { endLoad() }
 }
 async function loadCrashDetail(c) {
@@ -1916,7 +1952,7 @@ async function loadDigests(page) {
     if (await clampPage(dgPage.value, r.items || [], r.total || 0, loadDigests)) return
     clearLoadError('digests')
     digestList.value = r.items || []
-    digestTotal.value = r.total || 0
+    digestTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, dgPage.value)
   } catch (e) { if (!isStaleLoad('digests', seq)) { dgPage.value = prevPage; failLoad('AI 摘要', e) } } finally { endLoad() }
 }
 
@@ -1930,7 +1966,10 @@ const adminGonganHref = computed(() => {
   return code ? `https://beian.mps.gov.cn/#/query/webSearch?code=${code}` : 'https://beian.mps.gov.cn/'
 })
 const beianLoaded = ref(false)
+const beianDirty = ref(false)
 async function loadBeian() {
+  // 有未保存编辑时不重新加载覆盖：切走再回来改了一半悄悄变回旧值最坑
+  if (beianDirty.value && beianLoaded.value) return
   const seq = bumpLoadSeq('beian')
   // 加载失败时表单是空的：不标已加载、保存按钮禁用，防止空表单把官网页脚备案覆盖没
   beianLoaded.value = false
@@ -1966,6 +2005,7 @@ async function saveBeian() {
   savingBeian.value = true
   try {
     await api.post('/admin/site-config', beian.value)
+    beianDirty.value = false
     toast('备案信息已保存，主页页脚将展示')
   } catch (e) {
     beianError.value = (errText(e, '保存失败')) + '，你填的内容还在，改好再保存。'
@@ -1988,7 +2028,7 @@ async function loadAiLogs(page) {
     if (await clampPage(aiPage.value, r.items || [], r.total || 0, loadAiLogs)) return
     clearLoadError('ailogs')
     aiLogs.value = r.items || []
-    aiLogTotal.value = r.total || 0
+    aiLogTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, aiPage.value)
   } catch (e) { if (!isStaleLoad('ailogs', seq)) { aiPage.value = prevPage; failLoad('AI 日志', e) } } finally { endLoad() }
 }
 
@@ -2008,7 +2048,7 @@ async function loadSeries(page) {
     if (await clampPage(srPage.value, r.items || [], r.total || 0, loadSeries)) return
     clearLoadError('series')
     seriesList.value = r.items || []
-    seriesTotal.value = r.total || 0
+    seriesTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, srPage.value)
   } catch (e) { if (!isStaleLoad('series', seq)) { srPage.value = prevPage; failLoad('合集管理', e) } } finally { endLoad() }
 }
 async function hideSeries(sr) {
@@ -2101,7 +2141,7 @@ async function loadCustomPets(page) {
     if (await clampPage(cpPage.value, r.items || [], r.total || 0, loadCustomPets)) return
     clearLoadError('custompets')
   cpList.value = r.items || []
-  cpTotal.value = r.total || 0
+  cpTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, cpPage.value)
   for (const pet of cpList.value) {
     const dirtyHere = cpPriceDirty.value[pet.id] != null &&
       cpPriceDirty.value[pet.id] === (pet.pending_version || pet.version)
@@ -2160,7 +2200,7 @@ const filteredGoods = computed(() => {
   const q = goodsQuery.value.trim()
   return q ? goodsList.value.filter(g => (g.name || '').includes(q) || (g.desc || '').includes(q)) : goodsList.value
 })
-const goodsTypeLabel = t => ({ theme: '主题', avatar_frame: '头像框', pin: '置顶', badge: '徽章', pet: '宠物', title: '称号' }[t] || '商品')
+const goodsTypeLabel = t => ({ theme: '主题', avatar_frame: '头像框', pin: '置顶', badge: '徽章', pet: '宠物', title: '称号', nav_style: '导航栏样式', ai_quota: 'AI 额度', storage: '存储空间' }[t] || '商品')
 const goodsError = ref('')
 const ordQuery = ref('')
 const orderList = ref([])
@@ -2186,7 +2226,7 @@ async function loadOrders(page) {
     if (isStaleLoad('orders', seq)) return
     if (await clampPage(ordPage.value, r.items || [], r.total || 0, loadOrders)) return
     orderList.value = r.items || []
-    orderTotal.value = r.total || 0
+    orderTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, ordPage.value)
     ordersError.value = ''
   } catch (e) { if (!isStaleLoad('orders', seq)) { ordPage.value = prevPage; ordersError.value = errText(e, '订单没加载出来') } } finally { endLoad() }
 }
@@ -2241,6 +2281,9 @@ const logDetailLabel = l => {
 }
 const logTargetLabel = l => {
   const t = { user: '用户', doc: '笔记', comment: '评论', code: '兑换码', series: '合集', mall_goods: '商品', custom_pet: '自定义宠物', site: '站点' }[l.target_type] || '其他对象'
+  // 批量对象后端记 xN（发通知 x128、生成兑换码 x10），原样显像内部编号
+  const m = /^x(\d+)$/.exec(String(l.target_id || ''))
+  if (m) return l.target_type === 'user' ? `共 ${m[1]} 位用户` : `${t}共 ${m[1]} 个`
   return l.target_id ? `${t} ${l.target_id}` : t
 }
 async function loadAdminLogs(page) {
@@ -2253,7 +2296,7 @@ async function loadAdminLogs(page) {
     if (await clampPage(logPage.value, r.items || [], r.total || 0, loadAdminLogs)) return
     clearLoadError('adminlogs')
   logList.value = r.items || []
-  logTotal.value = r.total || 0
+  logTotal.value = r.total || 0; scrollTopIfPageChanged(prevPage, logPage.value)
   } catch (e) { if (!isStaleLoad('adminlogs', seq)) { logPage.value = prevPage; failLoad('操作日志', e) } } finally { endLoad() }
 }
 
@@ -2408,6 +2451,7 @@ button.dash-row { width: 100%; background: transparent; border-top: none; border
 html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
 /* 批量操作栏 */
 .batch-bar { position: sticky; top: 8px; z-index: 40; display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); padding: 10px var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card-bg); box-shadow: 0 6px 18px rgba(0, 0, 0, .14); }
+.sel-all-mobile { display: none; }
 .batch-count { font-size: 12.5px; color: var(--text2); margin-right: 2px; white-space: nowrap; }
 .batch-bar .ap-btn:disabled { opacity: .45; cursor: not-allowed; }
 /* 多选列 */
@@ -2556,7 +2600,7 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .ap-input.w100 { width: 100%; box-sizing: border-box; }
 /* 主题 toast */
 .ap-toasts { position: fixed; top: 74px; right: 20px; z-index: 400; display: flex; flex-direction: column; gap: var(--sp-2); }
-.ap-toast {
+.ap-toast { cursor: pointer; font: inherit; text-align: left;
   padding: 10px 18px; border-radius: var(--r-md); font-size: var(--fs-md); font-weight: var(--fw-semi);
   background: var(--bg); border: 1px solid var(--border); color: var(--text1);
   box-shadow: 0 8px 30px rgba(0, 0, 0, .3);
@@ -2633,12 +2677,14 @@ button.code-chip { font: inherit; }
   .sel-col input, .sel-cell input, .card-check { width: 18px; height: 18px; }
   /* 批量栏在手机端贴紧内容 */
   .batch-bar { padding: var(--sp-2) 10px; gap: 6px; }
+  .sel-all-mobile { display: inline-flex; margin-bottom: 10px; }
 }
 
 .ap-link { color: var(--brand-1); text-decoration: underline; text-underline-offset: 3px; }
 .ap-link:hover { text-decoration: underline; }
 .ap-link-btn { background: none; border: none; padding: 0; font: inherit; color: var(--brand-1); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
 .ap-link-btn:hover { text-decoration: underline; }
+.beian-dirty { color: var(--brand-1); font-size: 12.5px; margin: 4px 0 10px; }
 .beian-error { color: color-mix(in srgb, #e5484d 80%, var(--text1)); font-size: 13px; margin: 4px 0 10px; }
 .ap-h3 { font-size: 15px; margin: 18px 0 10px; color: var(--text1); }
 .ap-h3:first-child { margin-top: 0; }
