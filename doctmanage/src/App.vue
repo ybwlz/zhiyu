@@ -366,6 +366,14 @@ html[data-theme="inkwhite"] .uninstall-modal { background: #ffffff; }
 .um-fill { height: 100%; border-radius: 7px; background: linear-gradient(135deg, #3b82f6, #2563eb); transition: width .25s; }
 .um-msg { font-size: var(--fs-md); color: var(--text2); margin: 0; }
 
+/* 阅读页一键沉浸（NoteReader focusMode）：只藏全局导航/AI 球/宠物球，
+   不借 body.immersive——那套还会藏选区批注浮层、强压阅读页顶距，沉浸里批注要能用 */
+body.reader-focus .kb-navbar,
+body.reader-focus .ai-assistant,
+body.reader-focus .tball {
+  display: none !important;
+}
+
 /* 沉浸式阅读：隐藏全局导航 */
 body.immersive .kb-navbar {
   display: none !important;

@@ -187,4 +187,8 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis);
 .box-bar button.danger { color: #cf3a3a; }
 .box-bar button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-item { flex-wrap: wrap; } .box-acts { margin-left: auto; } }
+
+/* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
+@media (min-width: 1440px) { .box-page { max-width: 1060px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1240px; } }
 </style>

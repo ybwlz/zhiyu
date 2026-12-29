@@ -261,4 +261,8 @@ onMounted(loadDue)
 .hint { color: var(--text2); font-size: var(--fs-sm); margin: 0; }
 .submit { align-self: flex-start; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } }
+
+/* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
+@media (min-width: 1440px) { .box-page { max-width: 1060px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1240px; } }
 </style>

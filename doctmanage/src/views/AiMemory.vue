@@ -84,4 +84,8 @@ onMounted(load)
 input{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 14px;font-size:var(--fs-sm);font-family:inherit}
 .grow{flex:1;min-width:200px}
 .form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.hint{font-size:var(--fs-xs);color:var(--text2)}
-@media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}</style>
+@media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
+/* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */
+@media (min-width: 1440px) { .box-page { max-width: 1300px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1500px; } }
+</style>

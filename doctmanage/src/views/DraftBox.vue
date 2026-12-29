@@ -314,4 +314,8 @@ onBeforeUnmount(() => {
   .box-item { flex-wrap: wrap; }
   .box-acts { justify-content: flex-end; }
 }
+
+/* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
+@media (min-width: 1440px) { .box-page { max-width: 1060px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1240px; } }
 </style>

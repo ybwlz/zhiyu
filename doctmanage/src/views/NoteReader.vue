@@ -733,6 +733,7 @@ watch(() => route.params.key, () => {
   closeSearch()
   toolbarVisible.value = loadToolbarPref() !== 'closed'
   barsAutoHidden.value = false
+  if (focusMode.value) setFocus(false)
   typesetOpen.value = false
   outlineOpen.value = false
   bookmarksOpen.value = false
@@ -851,9 +852,23 @@ const closePanels = () => { typesetOpen.value = false; searchOpen.value = false;
 // 模板内联表达式里的 document 会被编译成 _ctx.document（undefined），一点搜索就报 pageerror。
 const focusSearchInput = () => { nextTick(() => document.querySelector('.rd-search-input')?.focus()) }
 const exitReader = () => { router.push(backTarget.value) }
+// ── 一键沉浸（2026-12-29 桌面放宽）：隐工具栏/底栏/左右栏与全局 AI 球，正文卡占八九成宽，
+//    顶部细进度 + 右下悬浮组（目录/回顶/到底/退出）；Esc 先退出沉浸、再按一次才离开阅读页。
+//    与上方 immersive（阅览室进来藏作者卡/评论）是两回事，别混。
+const focusMode = ref(false)
+const setFocus = (on) => {
+  focusMode.value = on
+  document.body.classList.toggle('reader-focus', on)
+  if (on) { closePanels(); barsAutoHidden.value = false }
+  // 卡宽变了，标题位置全变：等布局落定重采大纲锚点，目录高亮/剩余时间才不指错章
+  nextTick(() => { collectOutline(); onScrollOutline(); onScrollProgress() })
+}
+const scrollReaderTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
+const scrollReaderBottom = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
 const onKeyDown = (e) => {
   if (e.key !== 'Escape') return
   if (typesetOpen.value || searchOpen.value || outlineOpen.value || bookmarksOpen.value || moreOpen.value) { closePanels(); return }
+  if (focusMode.value) { setFocus(false); return }
   // 正在输入框里打字时按 Esc 不退出（避免写评论时误触回阅览室）
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
@@ -1035,6 +1050,7 @@ onMounted(() => {
   } catch (e) { /* 忽略 */ }
 })
 onBeforeUnmount(() => {
+  document.body.classList.remove('reader-focus')
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('mousemove', onBarsMouseMove)
   window.removeEventListener('keydown', onKeyDown)
@@ -1503,7 +1519,9 @@ const applyAnnMarks = () => {
 }
 // 点正文标记/书签印章 → 滚到页边注条目看内容并闪一下
 const flashMarginNote = (id) => {
-  const el = document.querySelector('[data-mn-id="' + id + '"]')
+  // 宽屏右栏与文末各有一份页边注（同一时刻只露一份）：闪看得见的那份，别滚去隐藏的
+  const els = [...document.querySelectorAll('[data-mn-id="' + id + '"]')]
+  const el = els.find(e => e.getClientRects().length) || els[0]
   if (!el) return
   el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   el.classList.add('mn-flash')
@@ -1780,13 +1798,15 @@ const sendFriendReq = async () => {
 </script>
 
 <template>
-  <div class="reader-page" :class="{ 'has-toolbar': toolbarVisible, 'rd-bg-cream': typeset.bg === 'cream', 'rd-bg-dark': typeset.bg === 'dark' }">
+  <div class="reader-page" :class="{ 'has-toolbar': toolbarVisible && !focusMode, focus: focusMode, 'rd-bg-cream': typeset.bg === 'cream', 'rd-bg-dark': typeset.bg === 'dark' }">
+    <!-- 沉浸顶部细进度：工具栏/底栏都藏了，进度只剩这一条贴顶细线 -->
+    <div v-if="doc && focusMode" class="rd-focus-progress" :style="{ width: readProgress + '%' }" aria-hidden="true"></div>
     <!-- 亮度：低于 100% 时盖一层黑色半透明遮罩（不拦截点击，工具栏/抽屉/弹窗在它上面） -->
     <div v-if="typeset.brightness < 100" class="rd-dim" :style="{ background: 'rgba(0,0,0,' + ((100 - typeset.brightness) / 100).toFixed(2) + ')' }"></div>
 
     <!-- 顶部工具栏：点正文中央呼出 / 再点收起；Esc 或 ← 回阅览室 -->
     <Transition name="rd-bar">
-      <header v-if="toolbarVisible && !barsAutoHidden && doc" class="rd-toolbar" :class="{ 'rd-toolbar--desktop': isDesktopApp }">
+      <header v-if="toolbarVisible && !barsAutoHidden && !focusMode && doc" class="rd-toolbar" :class="{ 'rd-toolbar--desktop': isDesktopApp }">
         <button class="rd-tb-btn rd-back" type="button" aria-label="返回" @click="exitReader">
           <span class="rd-back-arrow">←</span>
         </button>
@@ -1796,6 +1816,7 @@ const sendFriendReq = async () => {
           <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="type" /> 排版</button>
           <button class="rd-tb-btn rd-tb-opt" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
           <button class="rd-tb-btn rd-tb-opt" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> 搜索</button>
+          <button class="rd-tb-btn rd-tb-opt" type="button" @click="setFocus(true)"><AppIcon name="maximize" /> 沉浸</button>
           <button class="rd-tb-btn rd-tb-more" :class="{ on: moreOpen }" type="button" aria-label="更多" @click="moreOpen = !moreOpen; typesetOpen = false; searchOpen = false; outlineOpen = false; bookmarksOpen = false"><AppIcon name="more" /> 更多</button>
         </div>
       </header>
@@ -1806,6 +1827,7 @@ const sendFriendReq = async () => {
     <div v-if="toolbarVisible && moreOpen" class="rd-more-menu" role="menu" aria-label="阅读更多" v-trap.menu="() => moreOpen = false">
       <button class="rd-more-item" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
       <button class="rd-more-item" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> 搜索</button>
+      <button class="rd-more-item" type="button" @click="moreOpen = false; setFocus(true)"><AppIcon name="maximize" /> 沉浸阅读</button>
     </div>
 
     <!-- 排版面板 -->
@@ -1866,6 +1888,28 @@ const sendFriendReq = async () => {
     </div>
 
     <div v-else class="reader-layout">
+      <!-- 宽屏左栏：常驻目录（≥1440 才露，窄屏仍走工具栏目录抽屉）；条目/高亮与抽屉同一份 outline -->
+      <aside class="rd-rail rd-rail-left" aria-label="目录">
+        <div class="rd-rail-sticky">
+          <div class="rd-ol-title">目录</div>
+          <div class="rd-rail-book">{{ doc.title }}</div>
+          <nav class="rd-rail-list">
+            <div
+              v-for="h in outline" :key="'rail-' + h.id"
+              class="rd-ol-item"
+              :class="{ 'indent-2': h.level === 2, 'indent-3': h.level === 3, active: activeId === h.id }"
+              tabindex="0" role="button" :aria-label="'跳到「' + h.title + '」'" :aria-current="activeId === h.id ? 'true' : undefined"
+              @click="scrollToHeading(h.id)" @keydown.enter.prevent.self="scrollToHeading(h.id)" @keydown.space.prevent.self="scrollToHeading(h.id)"
+            >{{ h.title }}</div>
+            <div v-if="outline.length === 0" class="rd-ol-empty">本篇暂无小节标题</div>
+          </nav>
+          <button v-if="seriesId" type="button" class="pn-toc rd-rail-series" @click="router.push('/zhiyu/series/' + seriesId)">《{{ seriesLabel.split(' · ')[0] }}》目录 ›</button>
+          <div v-if="prevNote || nextNote" class="rd-rail-pn">
+            <button v-if="prevNote" type="button" class="rd-rail-pn-btn" @click="openNote(prevNote)">← {{ neighborKind === 'series' ? '上一章' : '上一篇' }}<span>{{ prevNote.title }}</span></button>
+            <button v-if="nextNote" type="button" class="rd-rail-pn-btn" @click="openNote(nextNote)">{{ neighborKind === 'series' ? '下一章' : '下一篇' }} →<span>{{ nextNote.title }}</span></button>
+          </div>
+        </div>
+      </aside>
       <article class="reader-card" @click="onReaderTap">
         <div class="reader-head">
           <h1 class="reader-title">{{ doc.title }}</h1>
@@ -1897,7 +1941,7 @@ const sendFriendReq = async () => {
 
         <!-- 页边注：书签/高亮/下划线/页边注/贴图列出，点条目跳回锚点；自己的可改删，他人的只读 -->
         <div v-if="annError" class="ann-load-err">批注没加载出来，显示的可能不全 <button type="button" @click="loadAnnData">重试</button></div>
-        <section v-if="marginNotes.length" class="margin-notes">
+        <section v-if="marginNotes.length" class="margin-notes mn-inline">
           <h3 class="mn-title">页边注（{{ marginNotes.length }}）</h3>
           <div v-for="n in marginNotes" :key="n.id" class="mn-item" :data-mn-id="n.id">
             <button type="button" class="mn-main" @click="jumpMarginNote(n)">
@@ -2186,6 +2230,62 @@ const sendFriendReq = async () => {
           <div v-else class="pn-item disabled right">{{ neighborKind === 'series' ? '已是最后一章' : '已是最后一篇' }} →</div>
         </div>
       </article>
+      <!-- 宽屏右栏：阅读进度 + 页边注（≥1440 才露；页边注与文末那份同一数据同一改删，
+           宽屏藏文末份、窄屏藏右栏，同一时刻只露一份） -->
+      <aside class="rd-rail rd-rail-right" aria-label="阅读进度与页边注">
+        <div class="rd-rail-sticky">
+          <div class="rd-rail-prog">
+            <div class="rd-ol-title">正在读</div>
+            <div class="rd-rail-chapter">{{ currentChapter }}</div>
+            <div class="rd-rail-track"><div class="rd-rail-fill" :style="{ width: readProgress + '%' }"></div></div>
+            <div class="rd-rail-prog-meta"><span>{{ readProgress }}%</span><span>{{ remainText }}</span></div>
+            <button type="button" class="rd-rail-bm" :class="{ on: bookmarked }" @click="bookmarksOpen = true"><AppIcon name="pin" /> {{ bookmarked ? '已书签 · 看书签' : '书签' }}</button>
+          </div>
+          <div class="rd-rail-notes">
+            <div class="rd-ol-title">页边注<template v-if="marginNotes.length">（{{ marginNotes.length }}）</template></div>
+            <div v-if="annError" class="ann-load-err">批注没加载出来 <button type="button" @click="loadAnnData">重试</button></div>
+            <div v-else-if="!marginNotes.length" class="rd-rail-empty">{{ isMine ? '还没有页边注，选中正文就能高亮、批注。' : '暂无页边注。' }}</div>
+            <div v-for="n in marginNotes" :key="'rail-mn-' + n.id" class="mn-item" :data-mn-id="n.id">
+              <button type="button" class="mn-main" @click="jumpMarginNote(n)">
+                <span class="mn-label">{{ n.label }}</span>
+                <span class="mn-body">
+                  <span v-if="n.anchor" class="mn-anchor">{{ n.anchor }}</span>
+                  <span v-if="n.text && mnEditId !== n.id" class="mn-text">{{ n.text }}</span>
+                  <img v-if="n.img" :src="n.img" alt="页边注图片" class="mn-img" loading="lazy" />
+                  <span v-if="n.anchor && n.anchored === false" class="mn-audit">正文里没找到这段文字（内容可能已修改），标记没标上</span>
+                  <span v-if="n.audit === 'blocked'" class="mn-audit">仅你可见</span>
+                </span>
+              </button>
+              <div v-if="isMine && mnEditId === n.id" class="mn-edit">
+                <textarea v-model="mnEditText" class="mn-edit-input" rows="2" aria-label="批注内容" placeholder="写一句…"></textarea>
+                <div class="mn-edit-acts">
+                  <button type="button" :disabled="mnBusy" @click="saveMarginNote(n)">保存</button>
+                  <button type="button" :disabled="mnBusy" @click="mnEditId = null">取消</button>
+                </div>
+              </div>
+              <div v-else-if="isMine" class="mn-acts">
+                <template v-if="mnDelId === n.id">
+                  <span class="mn-del-q">删掉这条？</span>
+                  <button type="button" class="mn-danger" :disabled="mnBusy" @click="delMarginNote(n)">确认删除</button>
+                  <button type="button" :disabled="mnBusy" @click="mnDelId = null">取消</button>
+                </template>
+                <template v-else>
+                  <button type="button" @click="editMarginNote(n)">改</button>
+                  <button type="button" @click="mnDelId = n.id">删</button>
+                </template>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 沉浸悬浮组：目录 / 回顶 / 到底 / 退出（Esc 也能退出沉浸） -->
+    <div v-if="doc && focusMode" class="rd-focus-tools" role="group" aria-label="沉浸阅读工具">
+      <button type="button" @click="outlineOpen = true"><AppIcon name="list" /> 目录</button>
+      <button type="button" @click="scrollReaderTop">↑ 回顶</button>
+      <button type="button" @click="scrollReaderBottom">↓ 到底</button>
+      <button type="button" class="rd-focus-exit" @click="setFocus(false)"><AppIcon name="maximize" /> 退出沉浸</button>
     </div>
 
     <!-- 大纲：左侧滑出抽屉（点条目跳转后自动收起） -->
@@ -2232,7 +2332,7 @@ const sendFriendReq = async () => {
     <!-- 底部进度条：常驻可拖（P0'-2：不再随工具栏同显同隐）；轨道可点按 / 拖动跳转；
          批次 12-4：滚动下滑时随工具栏一起自动隐藏，上滑 / 鼠标到边缘时回来 -->
     <Transition name="rd-bar">
-      <footer v-if="doc && !barsAutoHidden" class="rd-bottombar">
+      <footer v-if="doc && !barsAutoHidden && !focusMode" class="rd-bottombar">
         <div class="rd-bb-row">
           <span class="rd-bb-chapter">{{ currentChapter }}</span>
           <div
@@ -2318,7 +2418,8 @@ const sendFriendReq = async () => {
 
 <style scoped>
 /* 全屏阅读：没有应用侧栏、没有顶栏、没有底栏，正文从视口顶部开始 */
-.reader-page { min-height: 100vh; padding: 28px var(--sp-6) 120px; box-sizing: border-box; overflow-x: hidden; background: var(--bg); }
+/* overflow-x 用 clip 不用 hidden：hidden 会把本页变成滚动容器，宽屏左右栏的 sticky 直接失效（滚下去栏没了） */
+.reader-page { min-height: 100vh; padding: 28px var(--sp-6) 120px; box-sizing: border-box; overflow-x: clip; background: var(--bg); }
 /* 排版背景：暖纸是默认（沿用全局暖纸 token）；米白/暗色只改本阅读器子树内的变量，铜棕点缀不动 */
 .reader-page.rd-bg-cream {
   --bg: #faf7ef; --bg-soft: #fffdf7;
@@ -2590,15 +2691,118 @@ const sendFriendReq = async () => {
   -webkit-backdrop-filter: none;
   box-sizing: border-box;
 }
-/* ── 宽屏放宽字栏（批次 12-4，仿广场 batch 8 的 1440/1760 断点）：
-   680px 杂志栏在 2048 宽屏上只占三分之一；放宽但仍收窄居中，保住杂志栏气质 ── */
+/* ── 桌面三栏（2026-12-29，yao：电脑端正文只占半屏）：
+   左常驻目录 + 正文舒适列 + 右进度/页边注，版面铺满；正文不拉满（880/940 封顶保行宽）。
+   1200–1439 还摆不下三栏，先单列放宽一档；<1200 维持原杂志栏。 ── */
+.rd-rail { display: none; }
+@media (min-width: 1200px) and (max-width: 1439px) {
+  .reader-layout { max-width: 920px; }
+  .reader-card { max-width: 820px; }
+}
 @media (min-width: 1440px) {
-  .reader-layout { max-width: 1020px; }
-  .reader-card { max-width: 860px; }
+  .reader-layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr) 260px;
+    gap: 28px;
+    align-items: start;
+    max-width: 1480px;
+    padding: 0 24px;
+  }
+  .reader-card { max-width: 880px; }
+  /* 栏要撑满整行高，里面的 sticky 才有得粘（align-items:start 会把栏压成内容高，滚下去栏就没了） */
+  .rd-rail { display: block; min-width: 0; align-self: stretch; }
+  .mn-inline { display: none; } /* 页边注改在右栏露，文末那份藏起免得两份 */
 }
 @media (min-width: 1760px) {
-  .reader-layout { max-width: 1160px; }
-  .reader-card { max-width: 980px; }
+  .reader-layout {
+    grid-template-columns: 280px minmax(0, 1fr) 320px;
+    gap: 40px;
+    max-width: 1700px;
+    padding: 0 32px;
+  }
+  .reader-card { max-width: 940px; }
+}
+.rd-rail-sticky {
+  position: sticky; top: 76px;
+  max-height: calc(100vh - 100px); overflow-y: auto;
+  padding: 8px 2px 24px; scrollbar-width: thin;
+}
+.rd-rail-left .rd-rail-sticky { border-right: 1px solid var(--hairline, var(--border)); padding-right: 18px; }
+.rd-rail-right .rd-rail-sticky { border-left: 1px solid var(--hairline, var(--border)); padding-left: 18px; }
+.rd-rail-book {
+  margin: 8px 0 12px; padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline, var(--border));
+  font-size: var(--fs-base); font-weight: 700; color: var(--text1); font-family: var(--font-display);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rd-rail-list { display: flex; flex-direction: column; gap: 2px; }
+.rd-rail-series { margin-top: 16px; }
+.rd-rail-pn { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hairline, var(--border)); display: flex; flex-direction: column; gap: 8px; }
+.rd-rail-pn-btn {
+  border: none; background: none; padding: 0; cursor: pointer; text-align: left;
+  color: var(--text2); font-size: 12.5px; font-family: inherit; line-height: 1.5;
+}
+.rd-rail-pn-btn span { display: block; color: var(--text1); font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-rail-pn-btn:hover, .rd-rail-pn-btn:hover span { color: var(--brand-1); }
+.rd-rail-prog { padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--hairline, var(--border)); }
+.rd-rail-chapter { margin: 8px 0 10px; font-size: 14px; font-weight: 700; color: var(--text1); font-family: var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-rail-track { height: 3px; border-radius: 2px; background: var(--hairline, var(--border)); overflow: hidden; }
+.rd-rail-fill { height: 100%; background: var(--brand-1); transition: width .15s ease-out; }
+.rd-rail-prog-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--text2); }
+.rd-rail-bm {
+  margin-top: 14px; display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--border); background: transparent; color: var(--text2);
+  border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+}
+.rd-rail-bm .app-ic { width: 14px; height: 14px; }
+.rd-rail-bm:hover, .rd-rail-bm.on { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+.rd-rail-notes .rd-ol-title { display: block; margin-bottom: 12px; }
+.rd-rail-empty { color: var(--text2); font-size: 13px; line-height: 1.7; }
+
+/* ── 一键沉浸：隐工具栏/底栏/左右栏，正文卡八九成宽，字栏仍收在 1020 内不拉满 ── */
+.rd-focus-progress {
+  position: fixed; top: 0; left: 0; height: 3px; z-index: 126;
+  background: var(--brand-1); transition: width .15s ease-out; pointer-events: none;
+}
+.reader-page.focus { padding: 36px 0 90px; }
+.reader-page.focus .reader-layout { display: block; max-width: none; padding: 0; }
+.reader-page.focus .rd-rail { display: none; }
+.reader-page.focus .mn-inline { display: block; }
+.reader-page.focus .reader-card {
+  width: min(88vw, 1680px); max-width: none;
+  background: var(--card-bg);
+  border: 1px solid var(--hairline, var(--border));
+  border-radius: 18px;
+  box-shadow: var(--shadow-1);
+  padding: 52px clamp(20px, 6vw, 110px) 64px;
+}
+.reader-page.focus .reader-head,
+.reader-page.focus .reader-md-wrap,
+.reader-page.focus .margin-notes,
+.reader-page.focus .ink-drafts,
+.reader-page.focus .att-card,
+.reader-page.focus .action-bar,
+.reader-page.focus .summary-panel,
+.reader-page.focus .rd-fold,
+.reader-page.focus .comment-box,
+.reader-page.focus .pn-toc,
+.reader-page.focus .prev-next { max-width: 1020px; margin-left: auto; margin-right: auto; }
+.rd-focus-tools {
+  position: fixed; right: 22px; bottom: 26px; z-index: 125;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+}
+.rd-focus-tools button {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--border); background: var(--bg-soft); color: var(--text1);
+  border-radius: 999px; padding: 9px 16px; font-size: 13.5px; cursor: pointer;
+  font-family: inherit; box-shadow: var(--shadow-1);
+}
+.rd-focus-tools button .app-ic { width: 15px; height: 15px; }
+.rd-focus-tools button:hover { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
+@media (max-width: 900px) {
+  .reader-page.focus { padding-top: 18px; }
+  .reader-page.focus .reader-card { width: 94vw; padding: 30px 18px 44px; border-radius: 14px; }
+  .rd-focus-tools { right: 14px; bottom: 18px; }
 }
 .reader-head { margin-bottom: 28px; padding-bottom: var(--sp-6); border-bottom: 1px solid var(--hairline, var(--border)); }
 .reader-title { font-size: var(--title-lg); font-weight: 800; margin: 0 0 var(--sp-3); color: var(--text1); font-family: var(--font-display); letter-spacing: .01em; }

@@ -154,4 +154,8 @@ onUnmounted(()=>{window.removeEventListener('zhiyu:net-recovered',load);document
 .claim-all span{flex:1;min-width:180px}
 .coins{color:var(--brand-1)}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
-@media(max-width:480px){.stats{grid-template-columns:repeat(3,1fr);gap:8px}.stat{padding:12px 10px}.stat b{font-size:18px}.foot-stats{grid-template-columns:repeat(2,1fr)}}</style>
+@media(max-width:480px){.stats{grid-template-columns:repeat(3,1fr);gap:8px}.stat{padding:12px 10px}.stat b{font-size:18px}.foot-stats{grid-template-columns:repeat(2,1fr)}}
+/* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */
+@media (min-width: 1440px) { .box-page { max-width: 1300px; } }
+@media (min-width: 1760px) { .box-page { max-width: 1500px; } }
+</style>
