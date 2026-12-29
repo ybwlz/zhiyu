@@ -4,6 +4,7 @@
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from utils import text_field
 from resource_read import use_resources
 from auth import require_login
 
@@ -96,7 +97,7 @@ def create_tag(user=None):
     """新建标签。body: {name}；同名已存在时幂等返回已有的（200，不报错）。"""
     try:
         data = request.get_json(silent=True) or {}
-        name = (data.get('name') or '').strip()
+        name = text_field(data, 'name').strip()
         if not name:
             return jsonify({'error': '标签名不能为空'}), 400
         if len(name) > MAX_TAG_LEN:

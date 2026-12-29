@@ -18,7 +18,7 @@ from db import get_conn
 from resource_sync import sync_doc
 from resource_write import use_resources_write, insert_resource
 from auth import require_login
-from utils import make_slug, ensure_unique_slug, gen_public_id
+from utils import make_slug, ensure_unique_slug, gen_public_id, text_field
 from signed_uploads import rewrite_content, sign_url, strip_signatures
 
 bp = Blueprint('drafts', __name__)
@@ -71,11 +71,11 @@ def _fetch_own(cur, draft_id, user_id):
 @require_login
 def create_draft(user=None):
     data = request.get_json(silent=True) or {}
-    title = (data.get('title') or '')[:255]
+    title = text_field(data, 'title')[:255]
     content = strip_signatures(data.get('content') or '')
     if _is_empty(title, content):
         return jsonify({'error': 'empty_draft'}), 400
-    type_val = (data.get('type') or '笔记').strip() or '笔记'
+    type_val = text_field(data, 'type').strip() or '笔记'
     folder_id = data.get('folder_id')
     conn = get_conn()
     try:
@@ -170,7 +170,7 @@ def update_draft(draft_id: int, user=None):
             row = _fetch_own(cur, draft_id, user['id'])
             if not row:
                 return jsonify({'error': 'not_found'}), 404
-            title = (data['title'][:255] if 'title' in data
+            title = (text_field(data, 'title')[:255] if 'title' in data
                      else (row['title'] or ''))
             content = strip_signatures(data['content']) if 'content' in data else (row['content'] or '')
             # 全删空 = 空草稿：直接删行，不留痕（定案兜底）
@@ -178,7 +178,7 @@ def update_draft(draft_id: int, user=None):
                 cur.execute("DELETE FROM note_drafts WHERE id=%s", (draft_id,))
                 conn.commit()
                 return jsonify({'deleted': True})
-            type_val = ((data.get('type') or '').strip() or row['type'] or '笔记')
+            type_val = (text_field(data, 'type').strip() or row['type'] or '笔记')
             folder_id = row['folder_id']
             if 'folder_id' in data:
                 folder_id = data.get('folder_id')

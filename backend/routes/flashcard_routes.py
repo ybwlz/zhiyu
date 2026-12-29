@@ -23,6 +23,7 @@ import time
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from utils import text_field
 from routes import ai_routes as _ai_routes
 from routes.question_routes import (
     _auth_user, _err, _fetch_note_for_generate, _fetch_own,
@@ -517,7 +518,7 @@ def flashcards_grade(cid):
     if err:
         return err
     body = request.get_json(silent=True) or {}
-    grade = (body.get('grade') or '').strip()
+    grade = text_field(body, 'grade').strip()
     if grade not in ('forgot', 'hard', 'good'):
         return _err('validation_error', 'grade 必须是 forgot / hard / good', 400)
     conn = get_conn()

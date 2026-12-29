@@ -75,6 +75,20 @@ app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 for _bp in (auth_bp, docs_bp, draft_bp, memo_bp, notes_bp, users_bp, social_bp, messages_bp, ai_bp, ai_task_bp, ai_account_bp, ai_settings_bp, misc_bp, annotation_bp, ink_api_bp, ink_bp, admin_bp, review_bp, folders_bp, tags_bp, sentence_bp, mall_bp, import_bp, preview_bp, paper_bp, search_bp, mcp_bp, achievement_bp, rankings_bp, plans_bp, summary_bp, question_bp, exam_paper_bp, rubric_bp, series_bp, flashcard_bp, pet_bp, custom_pet_bp, feedback_bp, uploads_bp, recycle_bp, deeplink_bp, backup_bp, crash_bp):
     app.register_blueprint(_bp)
 
+@app.before_request
+def _json_body_must_be_object():
+    # 请求体是 JSON 却不是对象（数组/字符串/数字/布尔）时，各路由
+    # data.get(...) 会直接 500。统一在入口回 400 人话；唯一例外是
+    # /api/mcp 的 JSON-RPC 批量数组。空体/非法 JSON 解析为 None，
+    # 放行给路由按「没传参数」处理。
+    if request.path == '/api/mcp' or not request.is_json:
+        return None
+    body = request.get_json(silent=True)
+    if body is not None and not isinstance(body, dict):
+        return jsonify({'error': '请求格式不对'}), 400
+    return None
+
+
 # 统一错误口径（2026-12-11 崩溃措施）：接口报错只回人话 JSON，
 # 不把原始异常、堆栈、服务器路径透给客户端；细节只进服务器日志。
 from werkzeug.exceptions import HTTPException as _HTTPException

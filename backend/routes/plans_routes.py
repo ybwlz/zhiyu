@@ -33,6 +33,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from utils import text_field
 from resource_read import use_resources
 from auth import require_login
 from routes.pet_routes import FEED_AMOUNTS, feed_pet
@@ -326,7 +327,7 @@ def create_plan(user=None):
     doc_ids 优先于 doc_id：传了 doc_ids 就按它落库（plans.doc_id=第一篇，
     plan_docs 写全量）；没传则走现有 doc_id 逻辑（单篇也同步写 plan_docs）。"""
     data = request.get_json(silent=True) or {}
-    title = (data.get('title') or '').strip()
+    title = text_field(data, 'title').strip()
     if not title or len(title) > 100:
         return jsonify({'error': '标题需在 1-100 字内'}), 400
     target_type = str(data.get('target_type') or '')
@@ -343,7 +344,7 @@ def create_plan(user=None):
         doc_ids = [doc_id] if doc_id else []
     else:
         doc_id = doc_ids[0] if doc_ids else None
-    folder = (data.get('folder') or '').strip()[:64] or None
+    folder = text_field(data, 'folder').strip()[:64] or None
     deadline = _parse_date(data.get('deadline'))
     if deadline is False:
         return jsonify({'error': 'deadline 格式须为 YYYY-MM-DD'}), 400
@@ -392,7 +393,7 @@ def update_plan(plan_id, user=None):
             sets, args = [], []
             doc_ids = None  # None = 本次不动关联；列表（含空）= 替换整个集合
             if 'title' in data:
-                title = (data.get('title') or '').strip()
+                title = text_field(data, 'title').strip()
                 if not title or len(title) > 100:
                     return jsonify({'error': '标题需在 1-100 字内'}), 400
                 sets.append('title=%s')
@@ -416,7 +417,7 @@ def update_plan(plan_id, user=None):
                 doc_ids = [doc_id] if doc_id else []
             if 'folder' in data:
                 sets.append('folder=%s')
-                args.append((data.get('folder') or '').strip()[:64] or None)
+                args.append(text_field(data, 'folder').strip()[:64] or None)
             if 'target_type' in data:
                 if str(data.get('target_type') or '') not in TARGET_TYPES:
                     return jsonify({'error': 'target_type 须为 minutes / read / review'}), 400
@@ -599,7 +600,7 @@ def _list_categories(cur, user_id):
 
 def _parse_category_name(data):
     """分类名：去空白后 1..16 字；不合法返回 None（调用方判 400）。"""
-    name = (data.get('name') or '').strip()
+    name = text_field(data, 'name').strip()
     if not name or len(name) > FOCUS_CATEGORY_NAME_MAX:
         return None
     return name
@@ -882,7 +883,7 @@ def focus_finish(user=None):
         return jsonify({'error': '缺少 session_id'}), 400
     if status not in ('done', 'interrupted'):
         return jsonify({'error': 'status 须为 done / interrupted'}), 400
-    interrupt_reason = (data.get('interrupt_reason') or '').strip()[:64] or None
+    interrupt_reason = text_field(data, 'interrupt_reason').strip()[:64] or None
     conn = get_conn()
     try:
         with conn.cursor() as cur:

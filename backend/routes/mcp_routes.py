@@ -22,6 +22,7 @@ import time
 from datetime import datetime, timedelta
 
 from db import get_conn
+from utils import text_field
 from auth import require_login, get_current_user
 from mcp_auth import (parse_folder_ids, 
     issue_mcp_token, revoke_mcp_token, delete_mcp_token, normalize_scopes,
@@ -106,7 +107,7 @@ def _validate_folder_ids(conn, user_id, data):
 
 
 def _create_client(user, data):
-    name = (data.get('name') or '默认').strip() or '默认'
+    name = text_field(data, 'name').strip() or '默认'
     unknown = [s for s in (data.get('scopes') or []) if s not in SCOPES_ALL]
     if unknown:
         return jsonify({'error': '未知的 scope：' + ','.join(unknown)}), 400

@@ -11,7 +11,7 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    quota_exceeded_response, register_file, release_file,
                    sha256_bytes)
 from auth import require_login, get_current_user
-from utils import check_sensitive
+from utils import check_sensitive, text_field
 from shared import fetch_doc_visible
 from signed_uploads import sign_url, strip_signatures
 
@@ -142,7 +142,7 @@ def note_annotations_save(doc_id, user=None):
         # 只有笔记作者能添加批注/手绘（否则会混进公开笔记的手绘层）
         return jsonify({'error': '只能在自己的笔记上添加批注/手绘'}), 403
     data = request.get_json(silent=True) or {}
-    kind = (data.get('kind') or 'doodle')[:12]
+    kind = (text_field(data, 'kind') or 'doodle')[:12]
     # v2.4 锚定字段（可选；不传时为 NULL，行为与原来一模一样）：
     # ann_type=highlight/underline/ink/margin-note，anchor_* 锚到内容块 + 文字范围，
     # ann_data 是扩展 JSON（dict/list 存 JSON 字符串，字符串原样存）。
