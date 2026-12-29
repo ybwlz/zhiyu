@@ -158,3 +158,46 @@ class AttachmentExtractTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BackfillScriptTest(unittest.TestCase):
+    def test_update_sql_like_percent_escaped(self):
+        # 首跑生产实测：谓词 LIKE % 与 %s 占位符打架，两表更新全失败
+        import importlib.util
+        import io as _io
+        from routes import docs_routes as dr
+        spec = importlib.util.spec_from_file_location(
+            'backfill_placeholder',
+            os.path.join(os.path.dirname(os.path.dirname(
+                os.path.abspath(__file__))),
+                'scripts', 'backfill_attachment_placeholder.py'))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        orig = dr._attachment_content
+        dr._attachment_content = lambda *a, **k: (
+            '正文', 'md', '正文', {'method': 'ocr'})
+        # 附件文件要真存在
+        with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as f:
+            f.write(b'%PDF-fake')
+            att_path = f.name
+        import config
+        rel = os.path.relpath(att_path, config.UPLOAD_FOLDER)
+        calls = []
+
+        class FakeCur:
+            rowcount = 1
+
+            def execute(self, sql, params):
+                # pymysql 会按 %s 数参数：这里模拟其格式化校验
+                sql % tuple('x' for _ in params)
+                calls.append(sql)
+
+        try:
+            row = {'id': 1, 'user_id': 1, 'title': 't', 'content': '占位',
+                   'extracted_md': None, 'format': 'pdf', 'attachment': rel}
+            ok, msg = mod.backfill_one(FakeCur(), row, _io.StringIO())
+        finally:
+            dr._attachment_content = orig
+            os.remove(att_path)
+        self.assertTrue(ok, msg)
+        self.assertEqual(len(calls), 2)

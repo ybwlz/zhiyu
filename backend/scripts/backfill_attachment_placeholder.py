@@ -57,15 +57,22 @@ def backfill_one(cur, row, backup_fh):
         'backed_at': datetime.now().isoformat(),
     }, ensure_ascii=False) + '\n')
     backup_fh.flush()
+    # 谓词里的 LIKE % 要转义，否则和 %s 占位符打架（首跑实测两表全失败）
+    where = PLACEHOLDER_WHERE.replace('%', '%%')
+    updated = 0
     for tbl in ('docs', 'resources'):
         try:
             cur.execute(
                 "UPDATE %s SET content=%%s, extracted_md=%%s, format='md', "
-                "updated_at=NOW() WHERE id=%%s AND %s" % (tbl, PLACEHOLDER_WHERE),
+                "updated_at=NOW() WHERE id=%%s AND %s" % (tbl, where),
                 (content, extracted, row['id']))
+            updated += cur.rowcount
         except Exception as e:
             print('  %s 更新失败：%s' % (tbl, e))
-    return True, '已补抽 %d 字（%s）' % (len(extracted), meta.get('method'))
+    if not updated:
+        return False, '抽出了 %d 字但写库没命中，保留原样' % len(extracted)
+    return True, '已补抽 %d 字（%s，更新 %d 行）' % (
+        len(extracted), meta.get('method'), updated)
 
 
 def main():
