@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.5', date: '2026-12-29', latest: true,
+    version: '1.17.6', date: '2026-12-29', latest: true,
+    summary: '好友能设备注了，备注名在好友列表、消息列表和聊天顶栏都显示；单聊能搜全部聊天记录，消息页能一键全部已读。',
+    sections: {
+      feat: [
+        { title: '好友备注与搜记录', desc: '好友备注在好友列表、消息列表和聊天顶栏都显示，广场「关注」动态修好了；单聊能搜全部聊天记录，点结果直接回到那条消息，消息页能一键全部已读。' },
+      ],
+      fixed: [
+        { title: '平板收拢', desc: '平板上消息、群聊、书房文件夹和回收站都收拢对齐了，不再拉满整屏。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.5', date: '2026-12-29',
     summary: '平板上学习闪卡、专注和计划、AI 对话和搜索都收拢对齐了，不再拉满整屏；任务中心、商城、阅览室换了新样子，导出选篇一页搞定，AI 出题能多选笔记、也能按主题出。',
     sections: {
       feat: [
@@ -1134,7 +1146,7 @@ onMounted(() => {
   }
   .tl-item:not(.last)::before { left: 72px; top: 26px; }
   .tl-meta { padding: var(--sp-4) 10px 0 0; }
-  .tl-ver { font-size: var(--fs-md); }
+  .tl-ver { font-size: var(--fs-md); flex-wrap: wrap; justify-content: flex-end; }
   .tl-date { font-size: var(--fs-xs); }
   .tl-dot { top: 18px; left: -6px; width: 12px; height: 12px; }
   .tl-connector { top: 23px; width: 14px; left: 6px; }
