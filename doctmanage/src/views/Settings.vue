@@ -82,6 +82,12 @@
         </div>
       </div>
       <p v-if="mallThemesError" class="set-msg err" role="alert">商城主题没加载出来，上面显示的解锁状态可能不对。<button type="button" class="set-retry" @click="loadOwnedThemes">重新加载</button></p>
+      <div class="set-row">
+        <span class="set-row-txt"><span class="set-row-title">壁纸</span><span class="set-row-sub">跟随主题是主题自带的氛围背景，纯净只留底色</span></span>
+        <span class="seg-pick">
+          <button v-for="o in wallpaperOptions" :key="o.id" type="button" class="seg-btn" :class="{ on: wallpaper === o.id }" :aria-pressed="wallpaper === o.id" @click="setWallpaper(o.id)">{{ o.label }}</button>
+        </span>
+      </div>
       <div class="set-divider"></div>
       <h3 class="set-group">阅读排版</h3>
       <p class="set-note">和阅读页里的排版面板是同一份设置，这里改完，打开任意笔记就按新排版显示。保存在这台设备上。</p>
@@ -368,7 +374,7 @@ import { toast } from '@/utils/toast.js'
 import { isAndroidApp, isDesktopApp } from '@/utils/env.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import AppIcon from '@/design/AppIcon.vue'
-import { applyTheme, themeState, THEMES, MALL_THEMES } from '@/design/theme.js'
+import { applyTheme, themeState, THEMES, MALL_THEMES, enforceOwnedTheme, WALLPAPER_OPTIONS, getWallpaper, applyWallpaper } from '@/design/theme.js'
 import { PRIVACY_ROWS, filterSettingsEntries } from '@/utils/webSync4.js'
 import { searchSettings, loadTypeset, saveTypeset, clampFontSize, LANGUAGE_OPTIONS, loadLanguage, applyLanguage } from '@/utils/webSettings.js'
 import { isNewer } from '@/buildInfo.js'
@@ -409,6 +415,7 @@ export default {
       privacy: Object.fromEntries([...PRIVACY_ROWS.map(r => [r.key, u[r.key] !== 0]), ['dm_permission', u.dm_permission || 'all']]),
       setQuery: '',
       ownedThemeSkus: [], mallThemesError: false, loggingOut: false,
+      wallpaper: getWallpaper(), wallpaperOptions: WALLPAPER_OPTIONS,
       // 桌面版：开机自启动开关
       autoLaunch: false,
       isDesktop: false,
@@ -578,6 +585,8 @@ export default {
       api.get('/mall/my-items').then((res) => {
         this.ownedThemeSkus = (res.data.items || []).map(i => i.sku)
         this.mallThemesError = false
+        // 当前正用着没买的商城主题（残留/改存储）就换回墨白，明说不静默
+        if (enforceOwnedTheme(this.ownedThemeSkus)) toast.warning('这个商城主题还没解锁，已换回墨白')
       }).catch(() => { this.mallThemesError = true })
     },
     startCodeCountdown() {
@@ -655,6 +664,7 @@ export default {
     setTheme(id) {
       if (id !== themeState.id) applyTheme(id)
     },
+    setWallpaper(id) { this.wallpaper = applyWallpaper(id) },
     // 最新版简介：读 /changelog.xml 第一项（标题 + 描述），只取一句话；失败就留空（模板 fallback 显示当前版本）
     async loadLatestSummary() {
       try {
@@ -1073,7 +1083,7 @@ export default {
   box-shadow: inset 0 0 0 2px rgba(255,255,255,.35);
 }
 .dot-paper { background: #f5efe2; color: var(--brand-1); box-shadow: inset 0 0 0 2px rgba(154,106,53,.25); }
-.dot-sky { background: #e8f1f8; }
+.dot-sky { background: #e8f1f8; color: #0369a1; }
 .dot-black { background: #0a0a0b; }
 .dot-inkwhite { background: #ffffff; color: #26292e; box-shadow: inset 0 0 0 2px rgba(38,41,46,.25); }
 .theme-opt.on .theme-dot { box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--brand-1); }
@@ -1146,7 +1156,7 @@ export default {
   padding: 7px 14px; border-radius: 999px; cursor: pointer; font-family: inherit;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13px;
 }
-.seg-btn.on { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: var(--fw-bold); }
+.seg-btn.on { background: var(--brand-1); border-color: transparent; color: var(--btn-text-contrast, #fff); font-weight: var(--fw-bold); }
 .seg-val { font-size: 13px; color: var(--text1); min-width: 44px; text-align: center; }
 .bright-range { width: 130px; accent-color: var(--brand-1); }
 .typeset-preview {

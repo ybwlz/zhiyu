@@ -6,7 +6,14 @@
     <link>https://www.zhiyur.cn/changelog</link>
     <description>知屿知识库的每一次迭代，都记录在这里。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Tue, 29 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>知屿 v1.17.8</title>
+      <link>https://www.zhiyur.cn/changelog#v1.17.8</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.17.8</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+      <description>导入手写 PDF 自动导成手写笔记、普通文档自动抽文字，导入后也能互转；看别人主页能看到好友状态，通知角标按类数对得上了。</description>
+    </item>
     <item>
       <title>知屿 v1.17.7</title>
       <link>https://www.zhiyur.cn/changelog#v1.17.7</link>

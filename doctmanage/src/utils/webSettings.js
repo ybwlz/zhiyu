@@ -62,8 +62,8 @@ export function applyLanguage(v) {
 // 搜索设置索引：子项也要能搜到并直达子页（字体/密码/邮箱/通知/语言…）。
 // keywords 是别名，title/sub 是展示文案。
 export const SETTINGS_SEARCH_INDEX = [
-  { title: '主题', sub: '墨白、玄黑、蓝天、暖纸，商城主题', section: 'appearance', keywords: '外观 颜色 深色 夜间 黑底 白底 商城主题 墨绿 晚霞 深海' },
-  { title: '阅读排版', sub: '字号、行距、字体、阅读背景、亮度', section: 'appearance', keywords: '字体 字号 行距 衬线 背景 壁纸 亮度 阅读' },
+  { title: '主题', sub: '墨白、玄黑、蓝天、暖纸，商城主题，壁纸', section: 'appearance', keywords: '外观 颜色 深色 夜间 黑底 白底 商城主题 墨绿 晚霞 深海 壁纸 背景 纯净' },
+  { title: '阅读排版', sub: '字号、行距、字体、阅读背景、亮度', section: 'appearance', keywords: '字体 字号 行距 衬线 背景 亮度 阅读' },
   { title: '个人资料', sub: '头像、昵称、简介、兴趣', section: 'account-profile', keywords: '资料 头像 昵称 名字 简介 兴趣 账号' },
   { title: '邮箱', sub: '绑定或更换邮箱', section: 'account-email', keywords: '邮箱 绑定 验证码 账号' },
   { title: '密码', sub: '修改或设置登录密码', section: 'account-password', keywords: '密码 改密 登录 账号 安全' },

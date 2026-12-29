@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.7', date: '2026-12-29', latest: true,
+    version: '1.17.8', date: '2026-12-30', latest: true,
+    summary: '导入手写 PDF 自动导成手写笔记、普通文档自动抽文字，导入后也能互转；看别人主页能看到好友状态，通知角标按类数对得上了。',
+    sections: {
+      feat: [
+        { title: '导入分流', desc: '手写 PDF 直接是知屿笔画，放大不糊、能擦除编辑，原图只作对照开关；导入进度进任务中心、完成有通知，笔记里手写版、文字版、原版可切换。' },
+      ],
+      fixed: [
+        { title: '界面与好友', desc: '卡片和背景分得更清楚、深色主题字更好认；好友状态在主页明说，搜索时合集章节不再散出来，平板建表格、写公式页面收拢居中。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.7', date: '2026-12-29',
     summary: '广场排行榜和合集在平板上对齐收拢了，快速切换榜单不会串榜；作者编合集保存后目录顺序不会乱，看别人主页能直接加好友、设备注。',
     sections: {
       feat: [

@@ -36,7 +36,7 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
-import { THEMES, themeState, applyTheme } from '@/design/theme.js'
+import { THEMES, ALL_THEMES, themeState, applyTheme } from '@/design/theme.js'
 import AppIcon from '@/design/AppIcon.vue'
 
 const wrapRef = ref(null)
@@ -44,7 +44,8 @@ const menuRef = ref(null)
 const visible = ref(false)
 const menuLeft = ref(0)
 const menuTop = ref(0)
-const current = computed(() => THEMES.find((t) => t.id === themeState.id) || THEMES[0])
+// 当前主题可能是商城款（墨绿等），名字要认全集，不能回落成墨白
+const current = computed(() => ALL_THEMES.find((t) => t.id === themeState.id) || THEMES[0])
 
 const toggle = () => {
   visible.value = !visible.value

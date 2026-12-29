@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api from '@/utils/api.js'
+import { enforceOwnedTheme } from '@/design/theme.js'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(localStorage.getItem('kb_token') || '')
@@ -21,6 +22,8 @@ export const useAuthStore = defineStore('auth', () => {
     isLogin.value = false
     localStorage.removeItem('kb_token')
     localStorage.removeItem('kb_user')
+    // 付费主题是账号的：退出后不留给下一个人/游客（免费主题保留）
+    enforceOwnedTheme([])
   }
 
   const login = async (account, password, captcha = null) => {

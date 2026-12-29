@@ -110,6 +110,7 @@ export default {
     window.addEventListener('mousemove', this.onMouseMove)
     window.addEventListener('resize', this.onResize)
     window.addEventListener('zhiyu:pet-changed', this.loadPet)
+    window.addEventListener('zhiyu:pet-sleep', this.onPetSleep)
     document.addEventListener('pointerdown', this.onDocDown)
     this.restorePos()
     this.resetIdle()
@@ -123,6 +124,7 @@ export default {
     window.removeEventListener('mousemove', this.onMouseMove)
     window.removeEventListener('resize', this.onResize)
     window.removeEventListener('zhiyu:pet-changed', this.loadPet)
+    window.removeEventListener('zhiyu:pet-sleep', this.onPetSleep)
     document.removeEventListener('pointerdown', this.onDocDown)
     if (this.longTimer) clearTimeout(this.longTimer)
     if (this.idleTimer) clearTimeout(this.idleTimer)
@@ -142,6 +144,8 @@ export default {
     },
   },
   methods: {
+    // 宠物页哄睡：全局这只也跟着睡（与长按菜单哄睡同一状态）
+    onPetSleep() { if (this.petSpecies) { this.forcedSleep = true; this.menuOpen = false } },
     onPanelState(e) {
       this.panelOpen = !!(e.detail && e.detail.open)
       if (this.panelOpen) { this.bubble = null; this.menuOpen = false; this.hearts = [] }

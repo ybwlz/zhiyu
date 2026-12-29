@@ -1023,3 +1023,15 @@ button:not(:disabled):active { transform: scale(.97); }
 .el-empty__description p { color: var(--text3); }
 /* 表格数字列等宽（body 已设，此处防组件重置） */
 .el-table .cell { font-variant-numeric: tabular-nums; }
+
+/* ── 壁纸纯净档（设置-外观-壁纸）：只留主题底色，氛围装饰全收 ── */
+html[data-wallpaper="plain"] .m-dots,
+html[data-wallpaper="plain"] .m-glow,
+html[data-wallpaper="plain"] .sky-backdrop .sun,
+html[data-wallpaper="plain"] .sky-backdrop .sky-glow,
+html[data-wallpaper="plain"] .sky-backdrop .cloud,
+html[data-wallpaper="plain"] .sky-backdrop .haze,
+html[data-wallpaper="plain"] .paper-bg::after { display: none; }
+html[data-wallpaper="plain"] .minimal-backdrop,
+html[data-wallpaper="plain"] .sky-backdrop,
+html[data-wallpaper="plain"] .paper-bg { background: var(--bg); }

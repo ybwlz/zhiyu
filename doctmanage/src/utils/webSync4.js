@@ -26,7 +26,7 @@ export function goodsAction(g, balance, currentThemeId) {
     return { key: 'owned', label: '已拥有', disabled: true }
   }
   if ((balance || 0) < (g.cost || 0)) return { key: 'poor', label: `还差 ${(g.cost || 0) - (balance || 0)} 知屿币`, disabled: true }
-  return { key: 'buy', label: '购买', disabled: false }
+  return { key: 'buy', label: '兑换', disabled: false }
 }
 
 // 隐私开关行（后端 update-profile 真拦截的列，网站版补齐到与 App 一致）
@@ -61,7 +61,9 @@ export function goodsCover(g) {
     if (['forest', 'sunset', 'deepsea'].includes(id)) return { kind: 'theme-' + id, icon: 'pen' }
     return { kind: 'theme-generic', icon: 'pen' }
   }
-  if (g?.type === 'avatar_frame' || g?.type === 'badge') return { kind: 'frame', icon: 'award' }
+  if (g?.type === 'avatar_frame') return { kind: 'frame', icon: 'award' }
+  // 徽章是主页上的一枚奖章，和头像框的环不是一张图（复走发现两卡封面一模一样）
+  if (g?.type === 'badge') return { kind: 'badge', icon: 'award' }
   if (g?.type === 'ai_quota') return { kind: 'quota', icon: 'sparkles' }
   if (g?.type === 'pin') return { kind: 'pin', icon: 'pin' }
   if (g?.type === 'storage') return { kind: 'storage', icon: 'book' }
@@ -114,6 +116,29 @@ export function pinSubmitState(selected, cost, balance) {
   if (!selected) return { disabled: true, label: '先选一篇公开笔记' }
   if ((balance || 0) < (cost || 0)) return { disabled: true, label: `知屿币不足，还差 ${(cost || 0) - (balance || 0)}` }
   return { disabled: false, label: `花 ${cost} 知屿币置顶 24 小时` }
+}
+
+// 伙伴货架跟商品货架同一套搜索/排序（复走发现：宠物分类下搜「团团」
+// 仍列全部、排序不动，搜索框摆着不管用）。标价口径与卡片一致：
+// 已解锁免费（0），锁着的按解锁价。
+export function filterCompanions(catalog, query, sort) {
+  const k = String(query || '').trim()
+  let out = [...(catalog || [])]
+  if (k) out = out.filter(c => ((c.default_name || '') + ' ' + (c.kind || '')).includes(k))
+  const price = (c) => (c.locked ? (c.unlock_coins || 0) : 0)
+  if (sort === 'price-asc') out.sort((a, b) => price(a) - price(b))
+  if (sort === 'price-desc') out.sort((a, b) => price(b) - price(a))
+  return out
+}
+
+// 赚币规则是真入口不是摆设：签到点下去就签，专注/发布去对应页；
+// 被收藏这类没法主动做的只说明（null），不给假按钮。
+export function earnRuleAction(rule) {
+  const name = String(rule?.name || '')
+  if (name.includes('签到')) return { key: 'checkin' }
+  if (name.includes('专注')) return { key: 'route', path: '/zhiyu/focus' }
+  if (name.includes('发布')) return { key: 'route', path: '/zhiyu/edit' }
+  return null
 }
 
 // 商城货架：分类 + 按名字/说明搜 + 价格排序（default 保持后端上架顺序）
