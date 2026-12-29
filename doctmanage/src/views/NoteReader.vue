@@ -87,6 +87,7 @@ const openRate = () => {
   if (!requireLogin()) return
   const m = rating.value.mine || {}
   rateForm.value = { professional: m.professional || 0, practical: m.practical || 0, readable: m.readable || 0, insight: m.insight || 0, tags: [...(rating.value.my_tags || [])] }
+  rateSectionOpen.value = true
   rateOpen.value = true
 }
 const toggleTag = (t) => {
@@ -408,10 +409,24 @@ const onCodeGroupClick = (e) => {
   }
   if (e.target.classList.contains('copy-code-btn')) {
     const code = decodeURIComponent(e.target.getAttribute('data-code') || '')
-    navigator.clipboard.writeText(code).then(() => {
+    const label = e.target.closest('.code-block-wrapper')?.querySelector('.code-lang')
+    const done = () => {
       e.target.classList.add('copied')
+      if (label) { const old = label.textContent; label.textContent = '已复制'; label.style.opacity = '1'
+        setTimeout(() => { label.textContent = old; label.style.opacity = '' }, 2000) }
       setTimeout(() => e.target.classList.remove('copied'), 2000)
-    }).catch(() => {})
+    }
+    const fallback = () => {
+      const ta = document.createElement('textarea')
+      ta.value = code; ta.style.position = 'fixed'; ta.style.opacity = '0'
+      document.body.appendChild(ta); ta.select()
+      let ok = false
+      try { ok = document.execCommand('copy') } catch (err) { ok = false }
+      ta.remove()
+      if (ok) done(); else toast.error('复制失败，长按代码手动复制')
+    }
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(done).catch(fallback)
+    else fallback()
     return
   }
   if (e.target.classList.contains('code-group-tab')) {
@@ -601,6 +616,7 @@ const currentChapter = computed(() => {
 const remainMin = computed(() => {
   // 依赖 readProgress：滚动时重新计算，否则 computed 不会跟随滚动更新
   void readProgress.value
+  if (readProgress.value >= 100) return 0
   const total = (doc.value?.content || '').replace(/\s/g, '').length
   if (!total) return 0
   const b = bodyRange()
@@ -675,28 +691,12 @@ const restoreProgress = async () => {
 }
 
 // 滚动处理统一 rAF 节流：一次滚动帧内只执行一次，避免高频 getBoundingClientRect 卡顿
-// ── 上下栏滚动自动隐藏（批次 12-4）：下滑藏、上滑现；顶部附近永远现；有面板打开时不藏 ──
-const barsAutoHidden = ref(false)
-let lastScrollY = 0
-const anyPanelOpen = () => typesetOpen.value || searchOpen.value || outlineOpen.value || bookmarksOpen.value || moreOpen.value
-const onBarsMouseMove = (e) => {
-  if (!barsAutoHidden.value) return
-  // 鼠标移到顶部 / 底部边缘：把上下栏唤回来
-  if (e.clientY < 72 || e.clientY > window.innerHeight - 72) barsAutoHidden.value = false
-}
+// 上下栏只由单击正文切换（yao 定案），滚动绝不自动藏/现——滚着读时栏忽隐忽现最烦
 let scrollRaf = 0
 const onScroll = () => {
   if (scrollRaf) return
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = 0
-    const y = window.scrollY
-    const dy = y - lastScrollY
-    lastScrollY = y
-    if (!anyPanelOpen()) {
-      if (y < 80) barsAutoHidden.value = false
-      else if (dy > 8) barsAutoHidden.value = true
-      else if (dy < -8) barsAutoHidden.value = false
-    }
     onScrollProgress()
     onScrollOutline()
     saveProgressThrottled()
@@ -732,7 +732,6 @@ watch(() => route.params.key, () => {
   mnDelId.value = null
   closeSearch()
   toolbarVisible.value = loadToolbarPref() !== 'closed'
-  barsAutoHidden.value = false
   if (focusMode.value) setFocus(false)
   typesetOpen.value = false
   outlineOpen.value = false
@@ -859,7 +858,7 @@ const focusMode = ref(false)
 const setFocus = (on) => {
   focusMode.value = on
   document.body.classList.toggle('reader-focus', on)
-  if (on) { closePanels(); barsAutoHidden.value = false }
+  if (on) closePanels()
   // 卡宽变了，标题位置全变：等布局落定重采大纲锚点，目录高亮/剩余时间才不指错章
   nextTick(() => { collectOutline(); onScrollOutline(); onScrollProgress() })
 }
@@ -880,8 +879,7 @@ const onReaderTap = (e) => {
   if (t.closest('a, button, input, textarea, img, .code-group-tab, .copy-code-btn, mark, .ann-block, summary')) return
   const sel = window.getSelection()
   if (sel && sel.toString().trim()) return
-  // 点正文是明确操作：先把滚动自动隐藏清掉，再按用户偏好开关工具栏
-  barsAutoHidden.value = false
+  // 点正文开关上下栏，并记住偏好
   toolbarVisible.value = !toolbarVisible.value
   saveToolbarPref()
   if (!toolbarVisible.value) closePanels()
@@ -1031,7 +1029,6 @@ onMounted(() => {
   load()
   readTimer = setInterval(reportRead, 60000)
   window.addEventListener('scroll', onScroll, { passive: true })
-  window.addEventListener('mousemove', onBarsMouseMove, { passive: true })
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('zhiyu:ai-comment', onAiComment)
   window.addEventListener('zhiyu:ai-insert', onAiInsert)
@@ -1052,7 +1049,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.body.classList.remove('reader-focus')
   window.removeEventListener('scroll', onScroll)
-  window.removeEventListener('mousemove', onBarsMouseMove)
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('zhiyu:ai-comment', onAiComment)
   window.removeEventListener('zhiyu:ai-insert', onAiInsert)
@@ -1806,7 +1802,7 @@ const sendFriendReq = async () => {
 
     <!-- 顶部工具栏：点正文中央呼出 / 再点收起；Esc 或 ← 回阅览室 -->
     <Transition name="rd-bar">
-      <header v-if="toolbarVisible && !barsAutoHidden && !focusMode && doc" class="rd-toolbar" :class="{ 'rd-toolbar--desktop': isDesktopApp }">
+      <header v-if="toolbarVisible && !focusMode && doc" class="rd-toolbar" :class="{ 'rd-toolbar--desktop': isDesktopApp }">
         <button class="rd-tb-btn rd-back" type="button" aria-label="返回" @click="exitReader">
           <span class="rd-back-arrow">←</span>
         </button>
@@ -2128,6 +2124,33 @@ const sendFriendReq = async () => {
               </svg>
             </div>
           </div>
+          <div v-if="rateOpen" class="rate-panel" aria-label="主题评分">
+<div class="rate-dialog-head">
+          <span>主题评分</span>
+          <button type="button" class="anchor-x" aria-label="关闭主题评分" @click="rateOpen = false">✕</button>
+        </div>
+        <div class="rate-dialog-sub">
+          <span class="rds-mine">我的评分</span>
+          <span class="rds-record">评分记录({{ rating.count }})</span>
+        </div>
+        <div class="rate-dialog-note">注：请根据实际情况进行评分，恶意评分将受到处罚。参与评分后可获得 <b>2 知屿币</b> 奖励。今日剩余 <b>{{ rating.remaining_today }}</b> 次。</div>
+        <div class="rate-dialog-dims">
+          <div v-for="(label, key) in dimLabels" :key="key" class="rdd-row">
+            <span class="rdd-name">{{ label }}</span>
+            <span class="rdd-stars">
+              <span v-for="i in 5" :key="i" class="rdd-star" :class="{ on: rateForm[key] >= i }" tabindex="0" role="radio" :aria-checked="rateForm[key] === i" :aria-label="label + ' ' + i + ' 星'" @click="rateForm[key] = i" @keydown.enter.prevent.self="rateForm[key] = i" @keydown.space.prevent.self="rateForm[key] = i">{{ i <= rateForm[key] ? '★' : '☆' }}</span>
+            </span>
+          </div>
+        </div>
+        <div class="rate-dialog-tags">
+          <span class="rdt-label">主题评价：</span>
+          <span v-for="t in allTags" :key="t" class="rdt-pill" :class="{ on: rateForm.tags.includes(t) }" tabindex="0" role="button" :aria-pressed="rateForm.tags.includes(t)" @click="toggleTag(t)" @keydown.enter.prevent.self="toggleTag(t)" @keydown.space.prevent.self="toggleTag(t)">{{ t }}</span>
+        </div>
+        <div class="rate-dialog-foot">
+          <button class="rdf-cancel" @click="rateOpen = false">取消</button>
+          <button class="rdf-save" :disabled="busy" @click="submitRating">提交评分</button>
+        </div>
+          </div>
           </div>
         </section>
 
@@ -2327,12 +2350,11 @@ const sendFriendReq = async () => {
     />
 
     <!-- 底部常驻进度细线：底部栏收起时显示进度（底部栏展开时它隐藏，两者不叠）；3px 铜棕贴底，不挡正文 -->
-    <div v-if="doc && barsAutoHidden" class="reading-bar-bottom" :style="{ width: readProgress + '%' }"></div>
+    <div v-if="doc && !toolbarVisible && !focusMode" class="reading-bar-bottom" :style="{ width: readProgress + '%' }"></div>
 
-    <!-- 底部进度条：常驻可拖（P0'-2：不再随工具栏同显同隐）；轨道可点按 / 拖动跳转；
-         批次 12-4：滚动下滑时随工具栏一起自动隐藏，上滑 / 鼠标到边缘时回来 -->
+    <!-- 底部进度条：跟工具栏同显同隐（只单击正文切换，滚动不动它）；轨道可点按 / 拖动跳转 -->
     <Transition name="rd-bar">
-      <footer v-if="doc && !barsAutoHidden && !focusMode" class="rd-bottombar">
+      <footer v-if="doc && toolbarVisible && !focusMode" class="rd-bottombar">
         <div class="rd-bb-row">
           <span class="rd-bb-chapter">{{ currentChapter }}</span>
           <div
@@ -2352,37 +2374,6 @@ const sendFriendReq = async () => {
     <Transition name="rd-bar">
       <div v-if="hintVisible && doc" class="rd-hint">点正文中央可收起工具栏</div>
     </Transition>
-
-    <!-- 主题评分弹窗 -->
-    <div v-if="rateOpen" class="rate-modal" @click.self="rateOpen = false">
-      <div class="rate-dialog" role="dialog" aria-modal="true" aria-label="主题评分" v-trap="() => rateOpen = false">
-        <div class="rate-dialog-head">
-          <span>主题评分</span>
-          <button type="button" class="anchor-x" aria-label="关闭主题评分" @click="rateOpen = false">✕</button>
-        </div>
-        <div class="rate-dialog-sub">
-          <span class="rds-mine">我的评分</span>
-          <span class="rds-record">评分记录({{ rating.count }})</span>
-        </div>
-        <div class="rate-dialog-note">注：请根据实际情况进行评分，恶意评分将受到处罚。参与评分后可获得 <b>2 知屿币</b> 奖励。今日剩余 <b>{{ rating.remaining_today }}</b> 次。</div>
-        <div class="rate-dialog-dims">
-          <div v-for="(label, key) in dimLabels" :key="key" class="rdd-row">
-            <span class="rdd-name">{{ label }}</span>
-            <span class="rdd-stars">
-              <span v-for="i in 5" :key="i" class="rdd-star" :class="{ on: rateForm[key] >= i }" tabindex="0" role="radio" :aria-checked="rateForm[key] === i" :aria-label="label + ' ' + i + ' 星'" @click="rateForm[key] = i" @keydown.enter.prevent.self="rateForm[key] = i" @keydown.space.prevent.self="rateForm[key] = i">{{ i <= rateForm[key] ? '★' : '☆' }}</span>
-            </span>
-          </div>
-        </div>
-        <div class="rate-dialog-tags">
-          <span class="rdt-label">主题评价：</span>
-          <span v-for="t in allTags" :key="t" class="rdt-pill" :class="{ on: rateForm.tags.includes(t) }" tabindex="0" role="button" :aria-pressed="rateForm.tags.includes(t)" @click="toggleTag(t)" @keydown.enter.prevent.self="toggleTag(t)" @keydown.space.prevent.self="toggleTag(t)">{{ t }}</span>
-        </div>
-        <div class="rate-dialog-foot">
-          <button class="rdf-cancel" @click="rateOpen = false">取消</button>
-          <button class="rdf-save" :disabled="busy" @click="submitRating">提交评分</button>
-        </div>
-      </div>
-    </div>
 
     <!-- 删除批注确认 -->
     <div v-if="annDelOpen" class="rate-modal" @click.self="annDelOpen = false">
@@ -2439,7 +2430,7 @@ const sendFriendReq = async () => {
 .rd-dim { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
 /* 工具栏呼出时把正文顶下去，标题不再藏到工具栏底下（工具栏总高 52px + 安全区） */
 .reader-page.has-toolbar { padding-top: calc(68px + var(--sat)); }
-/* 底部常驻进度细线：底部栏收起（barsAutoHidden）时显示进度，底部栏展开时隐藏，两者不叠；
+/* 底部常驻进度细线：上下栏收起时显示进度，底部栏展开时隐藏，两者不叠；
    3px 铜棕贴在屏幕最底边，不挡正文、不拦截点击。 */
 .reading-bar-bottom {
   position: fixed; bottom: 0; left: 0; height: 3px; z-index: 120;
@@ -2613,7 +2604,7 @@ const sendFriendReq = async () => {
 /* 底部栏压成一行（批次 12-4）：章节名 + 进度轨 + 百分比 + 剩余时间同一行 */
 .rd-bb-row { display: flex; align-items: center; gap: 14px; }
 .rd-bb-chapter {
-  flex: 1 1 auto; min-width: 0;
+  flex: 0 1 auto; min-width: 0; max-width: 32%;
   font-size: 12.5px; color: var(--text2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -2847,9 +2838,20 @@ const sendFriendReq = async () => {
 /* 表格列宽底线（m47）：中文无空格，单元格 min-content 只有一字宽，自动布局在窄屏下会把窄列压成一字一竖排；
    每列至少 5em（约 5 个汉字），超宽的表在卡片内横滑，不溢出页面 */
 .markdown-body :deep(th), .markdown-body :deep(td) { border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); min-width: 5em; }
-.markdown-body :deep(img) { max-width: 100%; height: auto; border-radius: 10px; }
+.markdown-body :deep(img) { max-width: 100%; height: auto; border-radius: 10px; cursor: zoom-in; }
+/* 分隔线：左粗向右渐细（不用浏览器默认灰线） */
+.markdown-body :deep(hr) {
+  border: none; height: 3px; margin: 2.2em 0; border-radius: 3px;
+  background: linear-gradient(90deg, var(--brand-1), color-mix(in srgb, var(--brand-1) 35%, transparent) 45%, transparent 92%);
+  clip-path: polygon(0 0, 100% 42%, 100% 58%, 0 100%);
+}
 .markdown-body :deep(blockquote) { border-left: 3px solid var(--brand-1); margin: 14px 0; padding: 6px var(--sp-4); color: var(--text2); background: color-mix(in srgb, var(--brand-1) 6%, transparent); border-radius: 0 10px 10px 0; }
 
+.rate-panel {
+  margin-top: var(--sp-4); padding: 18px 20px;
+  border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent);
+  border-radius: var(--r-lg); background: var(--bg-soft);
+}
 .summary-panel {
   margin: 0 0 var(--sp-6); padding: 18px 22px;
   border-radius: var(--r-lg);
@@ -3264,8 +3266,12 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
   .rd-hint { top: auto; bottom: calc(96px + var(--sab)); }
   /* 窄屏底部栏单行放不下：章节 + 百分比 + 剩余时间一行，进度轨另起一行 */
   .rd-bb-row { flex-wrap: wrap; gap: var(--sp-1) 10px; }
-  .rd-bb-track { flex: 1 1 100%; order: 3; }
+  .rd-bb-track { flex: 1 1 100%; order: 3; min-width: 120px; }
+  .rd-bb-chapter { max-width: 55%; }
   .markdown-body :deep(blockquote) { padding: 6px 10px; }
+}
+@media (max-width: 560px) {
+  .rd-bb-remain { margin-left: auto; }
 }
 
 </style>

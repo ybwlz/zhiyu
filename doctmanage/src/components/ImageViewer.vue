@@ -109,7 +109,7 @@ export default {
 
 <style scoped>
 .img-viewer {
-  position: fixed; inset: 0; z-index: 500;
+  position: fixed; inset: 0; z-index: 2000; /* 盖过阅读器上下栏/宠物/AI球，提示不与底栏叠字 */
   background: rgba(0, 0, 0, .8);
   display: flex; align-items: center; justify-content: center;
   cursor: zoom-out;
@@ -133,5 +133,5 @@ export default {
   z-index: 1;
 }
 .iv-close:hover { background: rgba(255, 255, 255, .3); }
-.iv-hint { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); font-size: var(--fs-sm); color: rgba(255,255,255,.55); white-space: nowrap; }
+.iv-hint { position: fixed; bottom: calc(22px + var(--sab, 0px)); left: 50%; transform: translateX(-50%); font-size: var(--fs-sm); color: rgba(255,255,255,.85); white-space: nowrap; background: rgba(0,0,0,.55); padding: 6px 14px; border-radius: 999px; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
 </style>
