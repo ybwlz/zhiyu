@@ -17,7 +17,7 @@ audit_reason；origin_id 是改名映射到 origin_resource_id，不算缺口）
   （downloadable 特意取 0：默认值是 1，若同步写成 `or 1` 会把 0 冲成 1，
   这条断言守这个坑。）
 - 全新库（隔离临时库子进程，走文档化顺序 init_db + migrations 全序）：
-  init_db 后 18 列尚不存在（缺口复现）→ 全部迁移后 18 列存在且类型/可空
+  init_db 后 18 列已齐（2026-12-29 起 init_db 与迁移同步）→ 全部迁移后 18 列存在且类型/可空
   与 docs 一致、slug/public_id 已带 UNIQUE（第三片迁移，见
   test_resources_verify.py）→ 新迁移重复执行不报错（幂等）
   → 全新库上 sync 一篇带齐 18 列的 docs，resources 逐列一致。
@@ -241,8 +241,10 @@ def apply_sql(path):
 
 init_db()
 before = res_cols()
-missing = [c for c in NEW_COLS if c in before]
-assert not missing, 'init_db 后 18 列应尚不存在（缺口复现），实际已有: %r' % (missing,)
+# 2026-12-29：init_db 已与迁移同步补齐 18 列（此前只有迁移有、
+# 本地重建缺 comments_count 等列致相邻测试红），故 init_db 后应齐。
+missing = [c for c in NEW_COLS if c not in before]
+assert not missing, 'init_db 后 18 列应已齐，实际缺: %r' % (missing,)
 
 for f in sorted(glob.glob('migrations/*.sql')):
     apply_sql(f)

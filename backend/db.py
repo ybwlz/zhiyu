@@ -937,6 +937,35 @@ def init_db():
             cur.execute("CREATE INDEX idx_resources_trashed ON resources(user_id, trashed_at)")
         except Exception:
             pass
+        # resources 补齐 18 列（2026-12-29 核真）：此前只有迁移
+        # 20261208_resources_full_columns.sql 有这 18 列（含
+        # comments_count），init_db 没同步，本地库重建后缺列、
+        # rankings/resource_sync 直接炸。生产已跑迁移不受影响；
+        # 这里与迁移同定义幂等补齐，列在就跳过，迁移文件保留留痕。
+        for _col, _ddl in [
+            ("type", "VARCHAR(100) NOT NULL"),
+            ("slug", "VARCHAR(255) NOT NULL"),
+            ("public_id", "VARCHAR(16) NULL"),
+            ("content", "LONGTEXT NOT NULL"),
+            ("extracted_md", "LONGTEXT NULL"),
+            ("cover", "VARCHAR(255) NULL"),
+            ("hide_annotations", "TINYINT(1) NOT NULL DEFAULT 0"),
+            ("likes_count", "INT NOT NULL DEFAULT 0"),
+            ("favorites_count", "INT NOT NULL DEFAULT 0"),
+            ("comments_count", "INT NOT NULL DEFAULT 0"),
+            ("downloads_count", "INT NOT NULL DEFAULT 0"),
+            ("pinned_until", "DATETIME NULL"),
+            ("downloadable", "TINYINT NOT NULL DEFAULT 1"),
+            ("price", "INT NOT NULL DEFAULT 0"),
+            ("preview_only", "TINYINT NOT NULL DEFAULT 0"),
+            ("format", "VARCHAR(16) NOT NULL DEFAULT 'md'"),
+            ("attachment", "VARCHAR(255) NULL"),
+            ("audit_reason", "VARCHAR(255) NULL"),
+        ]:
+            try:
+                cur.execute(f"ALTER TABLE resources ADD COLUMN {_col} {_ddl}")
+            except Exception:
+                pass
         # 写重定向 A1（第 23 步片 4）：正文落点在 resources，配套全文索引与
         # docs 同机制——生产 MySQL 用 ngram 在此建；本地 MariaDB 无 ngram，
         # 由 ai_routes.ensure_fulltext_indexes 惰性建普通 FULLTEXT 兜底
