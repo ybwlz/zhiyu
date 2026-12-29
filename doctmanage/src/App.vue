@@ -520,8 +520,13 @@ body.immersive {
   color: var(--text2);
 }
 
-/* ── 项目定制 toast（ElMessage + zhiyu-toast）：暖纸底 + 铜色字，不再是 Element 默认白底 ── */
+/* ── 项目定制 toast（ElMessage + zhiyu-toast）：视觉中心浮现
+   （yao 2026-12-30 提示不贴边），暖纸底 + 铜色字 ── */
 .el-message.zhiyu-toast {
+  top: 50% !important;
+  transform: translate(-50%, -50%);
+  max-width: min(420px, calc(100vw - 48px));
+  text-align: center;
   background: var(--bg-soft);
   border: 1px solid var(--border);
   border-radius: 999px;

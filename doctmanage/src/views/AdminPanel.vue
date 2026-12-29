@@ -633,7 +633,7 @@
             </tr>
             <tr v-if="aiExpand === l.id"><td colspan="5" class="ai-detail">
               <p><b>问题：</b>{{ l.question || '（无）' }}</p>
-              <p><b>回答：</b>{{ l.answer || '（无）' }}</p>
+              <div class="ai-answer-md"><b>回答：</b><div v-if="l.answer" v-html="md.render(l.answer)"></div><span v-else>（无）</span></div>
               <p v-if="l.err" class="st-bad"><b>出错：</b>{{ l.err }}</p>
               <p class="ap-meta">耗时 {{ l.elapsed_ms != null ? (l.elapsed_ms / 1000).toFixed(1) + ' 秒' : '不明' }}<template v-if="l.tool_names"> · 用了工具：{{ l.tool_names }}</template><template v-if="l.changed"> · 改动了笔记</template></p>
             </td></tr>
@@ -1521,7 +1521,7 @@ const coinReasonOptions = [
   { value: 'note_published', label: '发布笔记' },
   { value: 'achievement', label: '成就奖励' },
   { value: 'redeem_code', label: '兑换码' },
-  { value: 'mall_buy', label: '商城购买' },
+  { value: 'mall_buy', label: '商城兑换' },
   { value: 'exchange_badge', label: '买徽章' },
   { value: 'exchange_ai_quota', label: '买 AI 额度' },
   { value: 'exchange_pin', label: '买置顶' },

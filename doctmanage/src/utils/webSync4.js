@@ -26,7 +26,7 @@ export function goodsAction(g, balance, currentThemeId) {
     return { key: 'owned', label: '已拥有', disabled: true }
   }
   if ((balance || 0) < (g.cost || 0)) return { key: 'poor', label: `还差 ${(g.cost || 0) - (balance || 0)} 知屿币`, disabled: true }
-  return { key: 'buy', label: '购买', disabled: false }
+  return { key: 'buy', label: '兑换', disabled: false }
 }
 
 // 隐私开关行（后端 update-profile 真拦截的列，网站版补齐到与 App 一致）
