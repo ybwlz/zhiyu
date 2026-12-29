@@ -58,7 +58,7 @@
         <p class="eg-title">你还没有关注任何人</p>
         <p class="eg-desc">关注后，这里会显示他们新发布或更新的公开笔记。</p>
         <div class="eg-actions">
-          <button class="eg-btn primary" @click="router.push('/zhiyu/friends')">去发现用户</button>
+          <button class="eg-btn primary" @click="router.push('/zhiyu/friends?tab=discover')">去发现用户</button>
           <button class="eg-btn" @click="router.push('/zhiyu/notes')">去广场看看</button>
         </div>
       </template>
@@ -68,7 +68,7 @@
         <p class="eg-desc">他们还没发布新的公开笔记，过段时间再来看看。</p>
         <div class="eg-actions">
           <button class="eg-btn primary" @click="router.push('/zhiyu/notes')">去广场看看</button>
-          <button class="eg-btn" @click="router.push('/zhiyu/friends')">去发现用户</button>
+          <button class="eg-btn" @click="router.push('/zhiyu/friends?tab=discover')">去发现用户</button>
         </div>
       </template>
       <template v-else>
@@ -83,12 +83,12 @@
     </div>
     <div v-else class="act-list">
       <div class="act-day" v-for="day in grouped" :key="day.label">
-        <p class="day-label">{{ day.label }} <span class="day-count">{{ day.items.length }} 条</span></p>
+        <p class="day-label">{{ day.label }} <span class="day-count">{{ day.total }} 条</span></p>
         <div class="day-items">
           <article class="act-item" v-for="r in day.items" :key="r.key" @click="goDoc(r)" tabindex="0" role="button" @keydown.enter.prevent.self="goDoc(r)" @keydown.space.prevent.self="goDoc(r)">
             <div class="act-top">
               <span class="act-avatar" :role="r.authorKey ? 'button' : undefined" :tabindex="r.authorKey ? 0 : undefined" :aria-label="r.authorKey ? '查看' + r.authorName + '的主页' : undefined" @click.stop="goAuthor(r)" @keydown.enter.stop.prevent="goAuthor(r)" @keydown.space.stop.prevent="goAuthor(r)"><img loading="lazy" decoding="async" v-if="r.authorAvatar" :src="r.authorAvatar" alt="" @error="onAvatarError(r)" /><span v-else>{{ r.authorInitial }}</span></span>
-              <span class="act-author" :class="{ link: r.authorKey }" :role="r.authorKey ? 'button' : undefined" :tabindex="r.authorKey ? 0 : undefined" @click.stop="goAuthor(r)" @keydown.enter.stop.prevent="goAuthor(r)" @keydown.space.stop.prevent="goAuthor(r)">{{ r.authorName }}</span>
+              <span class="act-author" :title="r.authorTitle || undefined" :class="{ link: r.authorKey }" :role="r.authorKey ? 'button' : undefined" :tabindex="r.authorKey ? 0 : undefined" @click.stop="goAuthor(r)" @keydown.enter.stop.prevent="goAuthor(r)" @keydown.space.stop.prevent="goAuthor(r)">{{ r.authorName }}</span>
               <span class="act-action" :class="{ 'is-new': r.action === '发布' }">{{ r.action }}</span>
               <span class="act-time">{{ fmtTime(r.updated_at || r.created_at) }}</span>
             </div>
@@ -128,7 +128,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { cleanText } from '@/utils/mdText.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -136,10 +136,12 @@ import AppIcon from '@/design/AppIcon.vue'
 import toast from '@/utils/toast.js'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const PAGE_STEP = 10
 
-const scope = ref('mine') // mine | following
+// 维度进 URL：刷新/回退/深链落在同一维度（与好友页 tab 同口径）
+const scope = ref(route.query.scope === 'following' ? 'following' : 'mine') // mine | following
 const loading = ref(true)
 const loadError = ref('')
 const mineDocs = ref([])
@@ -153,6 +155,7 @@ const brokenAvatars = ref(new Set())
 const seriesList = ref([]) // 关注的人的公开合集：章节不散列，合集只占一个入口
 const refreshWarn = ref(false)
 const busy = ref(new Set())
+const remarkMap = ref(new Map()) // 好友备注（单向私有）：动态里认人也认备注，不只好友列表
 
 const scopeSub = computed(() => scope.value === 'mine'
   ? '你的笔记更新时间线，仅本人可见。'
@@ -189,6 +192,12 @@ const loadFollowing = async (force = false) => {
         // 否则关注的人更新合集在动态里完全隐形。合集拉失败不拖垮整页。
         api.get('/series?limit=100').catch(() => ({ data: { items: [] } })),
       ])
+      // 备注拉失败不拖垮动态：没有备注就显示昵称
+      api.get('/friends').then((fr) => {
+        remarkMap.value = new Map((fr.data?.list || [])
+          .filter((x) => x.status === 'accepted' && x.remark)
+          .map((x) => [x.other_id, x.remark]))
+      }).catch(() => {})
       publicDocs.value = pub.data || []
       seriesList.value = (ser.data?.data?.items || ser.data?.items || [])
         .filter((x) => followingIds.value.has(x.user_id) && (x.chapter_count || 0) > 0)
@@ -209,6 +218,7 @@ const loadFollowing = async (force = false) => {
 const setScope = async (s) => {
   if (scope.value === s) return
   scope.value = s
+  if (route.query.scope !== s) router.replace({ query: { ...route.query, scope: s } })
   typeFilter.value = ''
   visibleCount.value = PAGE_STEP
   if (s === 'following' && !followingLoaded.value) {
@@ -238,7 +248,7 @@ const onNetBack = () => {
   if (scope.value === 'following' && followingLoaded.value) loadFollowing(true)
   else loadMine()
 }
-onMounted(() => { if (auth.isLogin) loadMine(); else loading.value = false; window.addEventListener('zhiyu:net-recovered', onNetBack); document.addEventListener('visibilitychange', onNetBack) })
+onMounted(() => { if (!auth.isLogin) loading.value = false; else if (scope.value === 'following') { loading.value = true; loadFollowing().finally(() => { loading.value = false }) } else loadMine(); window.addEventListener('zhiyu:net-recovered', onNetBack); document.addEventListener('visibilitychange', onNetBack) })
 onUnmounted(() => { window.removeEventListener('zhiyu:net-recovered', onNetBack); document.removeEventListener('visibilitychange', onNetBack) })
 
 // 暖纸配色：铜棕/赭石/青绿/印红/橄榄，不用蓝紫
@@ -259,7 +269,9 @@ const toRecord = (d, isMine) => {
   const created = new Date(d.created_at || 0).getTime()
   const updated = new Date(d.updated_at || d.created_at || 0).getTime()
   const ex = cleanText(d.content || '')
-  const name = isMine ? '我' : (d.author_nickname || d.author_username || '佚名')
+  const nick = d.author_nickname || d.author_username || '佚名'
+  const remark = isMine ? '' : (remarkMap.value.get(d.user_id) || '')
+  const name = isMine ? '我' : (remark || nick)
   const initialName = isMine ? (auth.user?.nickname || auth.user?.username || '我') : name
   return {
     key: 'doc-' + d.id,
@@ -268,6 +280,7 @@ const toRecord = (d, isMine) => {
     liked: !!d.liked_by_me, faved: !!d.faved_by_me,
     excerpt: ex.length > 90 ? ex.slice(0, 90) + '…' : ex,
     authorName: name,
+    authorTitle: remark ? nick : '',
     authorAvatar: brokenAvatars.value.has(d.user_id) ? '' : (isMine ? (auth.user?.avatar || '') : (d.author_avatar || '')),
     authorInitial: (initialName || '知').slice(0, 1),
     user_id: d.user_id,
@@ -288,13 +301,15 @@ const fmtLocal = (ts) => {
     + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds())
 }
 const seriesRecord = (x) => {
-  const name = x.author_nickname || x.author_username || '佚名'
+  const nick = x.author_nickname || x.author_username || '佚名'
+  const remark = remarkMap.value.get(x.user_id) || ''
+  const name = remark || nick
   const updated = fmtLocal((x.latest_updated_at || x.updated_at || 0) * 1000)
   const created = fmtLocal((x.created_at || 0) * 1000)
   return {
     key: 'series-' + x.id, id: x.id, isSeries: true, chapterCount: x.chapter_count || 0,
     type: '合集', title: x.title, excerpt: (x.description || '').slice(0, 90),
-    authorName: name, authorKey: x.author_public_id || x.user_id || '',
+    authorName: name, authorTitle: remark ? nick : '', authorKey: x.author_public_id || x.user_id || '',
     authorAvatar: brokenAvatars.value.has(x.user_id) ? '' : (x.author_avatar || ''),
     authorInitial: name.slice(0, 1), user_id: x.user_id,
     updated_at: updated, created_at: created,
@@ -347,13 +362,20 @@ const fmtDay = (s) => {
 const fmtTime = (s) => (s || '').slice(11, 16) || (s || '').slice(0, 10)
 
 const grouped = computed(() => {
+  // 当天条数按全部筛选结果数：分页只渲染前几条时，标签不许把
+  // 「今天 12 条」说成已渲染的 10 条
+  const dayTotals = new Map()
+  filteredRecords.value.forEach((r) => {
+    const k = fmtDay(r.updated_at)
+    dayTotals.set(k, (dayTotals.get(k) || 0) + 1)
+  })
   const map = new Map()
   visibleRecords.value.forEach((r) => {
     const k = fmtDay(r.updated_at)
     if (!map.has(k)) map.set(k, [])
     map.get(k).push(r)
   })
-  return Array.from(map.entries()).map(([label, items]) => ({ label, items }))
+  return Array.from(map.entries()).map(([label, items]) => ({ label, items, total: dayTotals.get(label) || items.length }))
 })
 
 const onAvatarError = (r) => { brokenAvatars.value.add(r.user_id) }

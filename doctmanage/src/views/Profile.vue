@@ -652,11 +652,11 @@ watch(() => route.params.key, () => {
         </div>
         <p v-if="heatActiveDays > 0" class="heat-meta">近 90 天 · 有阅读 {{ heatActiveDays }} 天 · 共 {{ heatTotalMinutes }} 分钟</p>
         <div v-if="heatError && heatActiveDays === 0" class="heat-empty">
-          阅读足迹没加载出来，你的记录还在
+          {{ isMe ? '阅读足迹没加载出来，你的记录还在' : '阅读足迹没加载出来' }}
           <button type="button" class="heat-go" @click="loadHeat">重新加载 ›</button>
         </div>
         <div v-else-if="heatActiveDays === 0" class="heat-empty">
-          还没有阅读记录，读一篇笔记就开始留下足迹
+          {{ isMe ? '还没有阅读记录，读一篇笔记就开始留下足迹' : 'TA 还没有阅读记录' }}
           <button v-if="isMe" type="button" class="heat-go" @click="$router.push('/zhiyu/notes')">去广场看看 ›</button>
         </div>
         <div v-if="heatActiveDays > 0" class="heat-grid-wrap" tabindex="0" role="img" :aria-label="'近 90 天阅读热力图：有阅读 ' + heatActiveDays + ' 天，共 ' + heatTotalMinutes + ' 分钟'" @mouseleave="heatTip = null">

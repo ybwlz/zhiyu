@@ -297,6 +297,9 @@ def _friend_target_raw(data):
             return None, (jsonify({'error': '请输入用户 ID'}), 400)
         return str(val), None
     raw = val.strip()
+    # @用户名是界面上教的写法（搜人框/主页 ID 都带 @），带 @ 直加也要认
+    if raw.startswith('@'):
+        raw = raw[1:].strip()
     if not raw or len(raw) > 128:
         return None, (jsonify({'error': '请输入用户 ID'}), 400)
     return raw, None
@@ -621,6 +624,10 @@ def user_search(user=None):
     旧口径直接回列表（App 在用），最多 20 个。
     """
     q = (request.args.get('q') or '').strip()
+    # 搜人框提示「输入 ID（@用户名）」，用户真带 @ 搜须剥掉再匹配，
+    # 否则 LIKE '%@xiaolin%' 永远搜不到 xiaolin 本人
+    if q.startswith('@'):
+        q = q[1:].strip()
     if not q or len(q) > 32:
         return jsonify({'error': '请输入搜索关键词'}), 400
     paged = 'offset' in request.args or 'limit' in request.args

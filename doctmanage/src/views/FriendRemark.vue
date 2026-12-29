@@ -22,7 +22,7 @@
       <label class="r-label" for="remark-input">备注名</label>
       <input id="remark-input" v-model="remark" class="r-input" maxlength="30"
         placeholder="给他起个只有你看得到的名字" @keyup.enter="save" />
-      <p class="r-hint">最多 30 个字，只在你的好友列表里显示，对方看不到。清空保存即去掉备注。</p>
+      <p class="r-hint">最多 30 个字（已输入 {{ remark.length }} / 30），只在你的好友列表和关注动态里显示，对方看不到。清空保存即去掉备注。</p>
       <p v-if="saveError" class="r-error">{{ saveError }}</p>
 
       <div class="r-actions">
@@ -40,6 +40,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import toast from '@/utils/toast.js'
+import { confirmDialog } from '@/utils/confirm.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -52,7 +53,15 @@ const saveError = ref('')
 const avatarBroken = ref(false)
 const changed = computed(() => remark.value.trim() !== (friend.value?.remark || ''))
 
-const goBack = () => router.push('/zhiyu/friends?tab=friends')
+const goBack = async () => {
+  // 改了没存就返回，先问一句，不悄悄丢掉输入
+  if (changed.value) {
+    try {
+      await confirmDialog('备注还没保存，确定离开吗？', '未保存', { confirmButtonText: '离开', cancelButtonText: '继续编辑', type: 'warning' })
+    } catch (e) { return }
+  }
+  router.push('/zhiyu/friends?tab=friends')
+}
 
 const load = async () => {
   loading.value = true
@@ -79,6 +88,7 @@ const save = async () => {
   saveError.value = ''
   try {
     await api.put('/friends/' + route.params.rid + '/remark', { remark: remark.value.trim() })
+    friend.value.remark = remark.value.trim() // 已存：返回时不再误报未保存
     toast.success(remark.value.trim() ? '备注已保存' : '备注已去掉')
     goBack()
   } catch (e) {

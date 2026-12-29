@@ -2,7 +2,7 @@
   <div class="friends-page">
     <h2 class="page-title">好友 · 关注</h2>
 
-    <div class="f-tabs">
+    <div class="f-tabs" ref="tabsEl">
       <button class="f-tab" :class="{ on: tab === 'friends' }" @click="switchTab('friends')">好友<template v-if="friendsLoaded"> ({{ acceptedFriends.length }})</template><span v-if="incoming.length" class="f-badge">{{ incoming.length }}</span></button>
       <button class="f-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">我的关注<template v-if="listsLoaded"> ({{ following.length }})</template></button>
       <button class="f-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">我的粉丝<template v-if="listsLoaded"> ({{ followers.length }})</template></button>
@@ -109,7 +109,7 @@
         <button class="search-btn" :disabled="searching" @click="search">{{ searching ? '正在找…' : '搜索' }}</button>
       </div>
       <div v-if="searchError && !searched" class="f-error">
-        <p>搜索没成功，可能是网络问题</p>
+        <p>{{ searchErrorMsg || '搜索没成功，可能是网络问题' }}</p>
         <button type="button" class="more-btn" @click="search">重新搜索</button>
       </div>
       <div v-if="searchWarn" class="f-warn">这次搜索没成功，下面还是上次的结果
@@ -147,7 +147,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
@@ -172,6 +172,7 @@ const listsLoaded = ref(false)
 const listError = ref(false)
 const searching = ref(false)
 const searchError = ref(false)
+const searchErrorMsg = ref('') // 后端原话（关键词太长等），不一律报网络问题
 const searchWarn = ref(false) // 重搜失败留旧结果明说
 const searchTotal = ref(0)
 const hasMore = ref(false)
@@ -187,6 +188,7 @@ const responding = ref(new Set())
 const removing = ref(new Set())
 const requesting = ref(new Set())
 const brokenAvatars = ref(new Set())
+const tabsEl = ref(null)
 const acceptedFriends = computed(() => friendList.value.filter(f => f.status === 'accepted'))
 const outgoing = computed(() => friendList.value.filter(f => f.direction === 'outgoing'))
 const friendStateOf = (u) => {
@@ -219,8 +221,13 @@ const load = async () => {
   }
 }
 
+// 窄屏 tab 单行横滑：当前 tab 滚进视野，别让「发现用户」藏在屏外看不见自己在哪
+const scrollTabIntoView = () => nextTick(() => {
+  tabsEl.value?.querySelector('.f-tab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+})
 const switchTab = (t) => {
   tab.value = t
+  scrollTabIntoView()
   // tab 进 URL：刷新/回退/分享深链都落在同一 tab
   if (route.query.tab !== t) router.replace({ query: { ...route.query, tab: t } })
   if (t === 'friends') loadFriends(); else if (t !== 'discover') load()
@@ -262,7 +269,7 @@ const respond = async (u, action) => {
 const removeFriend = async (u) => {
   if (removing.value.has(u.id)) return
   try {
-    await confirmDialog('确定删除好友「' + (u.nickname || u.username) + '」吗？', '删好友', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
+    await confirmDialog('确定删除好友「' + (u.remark || u.nickname || u.username) + '」吗？', '删好友', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
   } catch (e) { return }
   removing.value = new Set(removing.value).add(u.id)
   try {
@@ -296,6 +303,7 @@ const search = async () => {
   const seq = ++searchSeq
   searching.value = true
   searchError.value = false
+  searchErrorMsg.value = ''
   searchWarn.value = false
   moreError.value = false
   try {
@@ -308,8 +316,11 @@ const search = async () => {
     searched.value = true
   } catch (e) {
     if (seq !== searchSeq) return
-    // 失败明说，不装成「没有找到」；已有旧结果留着，不整页抹掉
-    if (searched.value) searchWarn.value = true
+    // 失败明说，不装成「没有找到」；已有旧结果留着，不整页抹掉。
+    // 后端给了原话（如关键词太长）就说原话，不误报网络问题
+    searchErrorMsg.value = e.response?.data?.error || ''
+    if (searched.value && !searchErrorMsg.value) searchWarn.value = true
+    else if (searched.value) toast.warning(searchErrorMsg.value)
     else searchError.value = true
   } finally { if (seq === searchSeq) searching.value = false }
 }
@@ -350,7 +361,7 @@ const toggle = async (u) => {
 const goUser = (id) => { router.push('/zhiyu/user/' + id) }
 const openChat = (id) => { router.push('/zhiyu/messages?with=' + id) }
 
-onMounted(() => { load(); loadFriends() })
+onMounted(() => { load(); loadFriends(); scrollTabIntoView() })
 </script>
 
 <style scoped>
@@ -374,7 +385,9 @@ onMounted(() => { load(); loadFriends() })
 .f-warn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: var(--sp-3); padding: 8px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--brand-1) 10%, transparent); color: var(--text2); font-size: 13px; }
 .f-warn button { border: none; background: none; color: var(--brand-1); font-weight: var(--fw-semi); cursor: pointer; padding: 4px 2px; }
 .follow-btn.danger { border-color: color-mix(in srgb, var(--danger, #e5484d) 55%, transparent); color: var(--danger, #e5484d); }
-.f-tabs { flex-wrap: wrap; }
+.f-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.f-tabs::-webkit-scrollbar { display: none; }
+.f-tab { flex-shrink: 0; white-space: nowrap; }
 .f-total { margin: 0; font-size: var(--fs-sm); color: var(--text2); text-align: center; }
 .f-error { text-align: center; padding: 28px 0; color: var(--text2); font-size: 14px; }
 .f-error p { margin: 0 0 12px; }
@@ -438,12 +451,14 @@ onMounted(() => { load(); loadFriends() })
 /* ── P1-2：基础断点 ── */
 @media (max-width: 900px) {
   .friends-page { padding-left: 14px; padding-right: 14px; }
-  .f-tabs { flex-wrap: wrap; }
   .f-row { gap: 10px; padding: var(--sp-3); }
 }
 @media (max-width: 480px) {
   .f-id { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .f-acts { gap: 6px; }
+  /* 390 下三按钮与名字同行会把名字挤成省略号：按钮换第二行右对齐，名字整行可读 */
+  .f-row { flex-wrap: wrap; }
+  .f-info { flex: 1 1 calc(100% - 56px); }
+  .f-acts { order: 3; width: 100%; justify-content: flex-end; gap: 6px; }
   .follow-btn { padding: 6px 14px; }
   .search-row { gap: var(--sp-2); }
   .search-btn { padding: 10px var(--sp-4); }
