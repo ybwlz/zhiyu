@@ -2418,6 +2418,7 @@ def ai_chat(user=None):
                         method='POST',
                     )
                     tool_calls = []  # [{call_id, name, arguments}]
+                    reasoning_items = []  # thinking 模式要求 reasoning 原样回传，否则下一轮 400
                     saw_reasoning = False
                     with urllib.request.urlopen(req2, timeout=180) as resp:
                         for raw in resp:
@@ -2452,6 +2453,8 @@ def ai_chat(user=None):
                                         'name': item.get('name') or '',
                                         'arguments': item.get('arguments') or '',
                                     })
+                                elif item.get('type') == 'reasoning':
+                                    reasoning_items.append(item)
                                 elif item.get('type') == 'web_search_call':
                                     yield f"data: {json.dumps({'web_search': 'searching'}, ensure_ascii=False)}\n\n"
                             elif ev == 'response.web_search_call.searching':
@@ -2475,6 +2478,7 @@ def ai_chat(user=None):
                         yield f"data: {json.dumps({'done': True, 'changed': changed, 'incomplete': truncated, 'context_notes': [{'id': c['id'], 'title': c['title'], 'type': c['type']} for c in ctx], 'citations': _citations_for(answer_buf)}, ensure_ascii=False)}\n\n"
                         break
                     # 执行工具：function_call 与执行结果 function_call_output 按顺序追加进 input_items
+                    input_items.extend(reasoning_items)
                     for tc in tool_calls:
                         input_items.append({'type': 'function_call', 'call_id': tc['call_id'], 'name': tc['name'], 'arguments': tc['arguments']})
                     for tc in tool_calls:
