@@ -15,7 +15,10 @@ downloads——仓内 downloads/ 副本不会盖回线上，但它是服务器�
    （服务器只留最新 3 个老包，副本不许留已删包/缺最新包）；
 ④ win_url 文件必须在 checksums 里；
 ⑤ notes 第一条必须写明当前 build 号与 version（防只改 version 不改说明、
-   或只传包不同步副本这类半截同步；build86 同步时仓内曾整整落后一版）。
+   或只传包不同步副本这类半截同步；build86 同步时仓内曾整整落后一版）；
+⑥ 当前发版钉子：version/build/apk_url 与当前包 sha256/size 精确钉死
+   （2026-12-29 线上已 89/1.17.4、仓内仍 88 的漂移就是靠人眼发现的；
+   下次发版同步副本时连这组钉子一起改，改漏任一处即红）。
 跑法：python3 -m pytest tests/test_downloads_copy_1228.py -v（无需 DB）
 """
 import json
@@ -83,6 +86,26 @@ class DownloadsCopyTest(unittest.TestCase):
                       'notes 第一条没写当前 build 号：说明与版本半截同步')
         self.assertIn(self.version['version'], self.version['notes'][0],
                       'notes 第一条没写当前 version：说明与版本半截同步')
+
+class CurrentReleasePinTest(unittest.TestCase):
+    """当前发版精确钉子（线上实测 2026-12-29）：发新版时同步改这里。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.version = load_json('version.json')
+        cls.checksums = load_json('checksums.json')
+
+    def test_pinned_release(self):
+        v = self.version
+        self.assertEqual(v['version'], '1.17.4')
+        self.assertEqual(v['build'], {'android': 89, 'windows': 12})
+        self.assertEqual(v['apk_url'],
+                         'https://www.zhiyur.cn/downloads/zhiyu-flutter-v89.apk')
+        self.assertEqual(v['win_url'],
+                         'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip')
+        self.assertEqual(self.checksums['zhiyu-flutter-v89.apk'], {
+            'sha256': '33a44493215bdd29fc61878a2fb4892da37e98c9b43c9b075b8225df92bc2529',
+            'size': 41477717})
 
 
 if __name__ == '__main__':
