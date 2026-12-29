@@ -10,14 +10,16 @@
       <button v-if="drafts.length + docDrafts.length" class="box-act" type="button" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
       <button v-if="drafts.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">清空新建草稿</button>
     </div>
-    <input v-if="drafts.length + docDrafts.length > 5" v-model.trim="q" class="box-search" type="search"
+    <input v-if="drafts.length + docDrafts.length > 5 || q" v-model.trim="q" class="box-search" type="search"
       placeholder="按标题找" aria-label="按标题找草稿" />
+    <p v-if="refreshError" class="box-refresh-err" role="alert">{{ refreshError }}
+      <button type="button" @click="load()">重新加载</button></p>
     <div v-if="loading" class="box-tip">加载中…</div>
     <EmptyState v-else-if="loadError" icon="pen" title="草稿箱没加载出来"
       text="不是空的，是这次没拉到，草稿都还在" cta-text="重新加载" @cta="load(true)" />
     <EmptyState v-else-if="!drafts.length && !docDrafts.length" icon="pen" title="草稿箱是空的"
       text="新建笔记会先存在这里，点「完成」才进书房" cta-text="写一篇" @cta="$router.push('/zhiyu/edit')" />
-    <p v-else-if="!shownDrafts.length && !shownDocDrafts.length" class="box-tip">没找到「{{ q }}」，换个词试试</p>
+    <p v-else-if="!shownDrafts.length && !shownDocDrafts.length" class="box-tip">没找到「{{ q }}」，换个词试试<br /><button class="box-clear-q" type="button" @click="q = ''">清空搜索</button></p>
     <template v-else>
       <div v-for="d in shownDrafts" :key="'n' + d.id" class="box-item" :class="{ picked: picked.has('n' + d.id) }"
            role="button" tabindex="0" @click="onItem('n' + d.id, () => openDraft(d))" @keyup.enter="onItem('n' + d.id, () => openDraft(d))" @keydown.space.prevent.self="onItem('n' + d.id, () => openDraft(d))">
@@ -78,15 +80,16 @@ const drafts = ref([])
 const docDrafts = ref([])
 const loading = ref(true)
 const loadError = ref(false)
+const refreshError = ref('')
 const busy = ref(false)
 const busyId = ref(null)
 const batch = ref(false)
 const picked = ref(new Set())
 const q = ref('')
 const shownDrafts = computed(() => q.value
-  ? drafts.value.filter(d => (d.title || '未命名草稿').includes(q.value)) : drafts.value)
+  ? drafts.value.filter(d => (d.title || '未命名草稿').toLowerCase().includes(q.value.toLowerCase())) : drafts.value)
 const shownDocDrafts = computed(() => q.value
-  ? docDrafts.value.filter(d => (d.title || '未命名').includes(q.value)) : docDrafts.value)
+  ? docDrafts.value.filter(d => (d.title || '未命名').toLowerCase().includes(q.value.toLowerCase())) : docDrafts.value)
 
 const firstLine = (s) => {
   for (const line of String(s || '').split('\n')) {
@@ -111,8 +114,13 @@ async function load(reset = false) {
     const r = await api.get('/drafts')
     drafts.value = r.data.drafts || []
     docDrafts.value = r.data.doc_drafts || []
-    loadError.value = false
-  } catch (e) { loadError.value = true }
+    loadError.value = false; refreshError.value = ''
+  } catch (e) {
+    // 已有列表时刷新失败不吞列表：留旧内容 + 明说可重试（与回收站同口径）
+    const has = drafts.value.length + docDrafts.value.length > 0
+    loadError.value = !has
+    refreshError.value = has ? '没刷新成，下面还是之前的内容，草稿都还在。' : ''
+  }
   loading.value = false
 }
 // AI 流水线：从草稿出题/生成闪卡，明确点才建任务，产物待确认进任务中心
@@ -313,7 +321,11 @@ onBeforeUnmount(() => {
   .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); }
   .box-item { flex-wrap: wrap; }
   .box-acts { justify-content: flex-end; }
+  .box-bar { bottom: calc(72px + var(--sab, 0px)); border-radius: 18px; width: calc(100vw - 24px); }
+  .box-bar button { padding: 6px 12px; }
 }
+.box-refresh-err { color: var(--danger, #cf3a3a); font-size: var(--fs-sm); line-height: 1.6; margin: 0 0 var(--sp-2); }
+.box-refresh-err button, .box-clear-q { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-size: var(--fs-sm); margin-top: 6px; }
 
 /* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
 @media (min-width: 1440px) { .box-page { max-width: 1060px; } }

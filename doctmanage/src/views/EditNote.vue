@@ -1143,16 +1143,14 @@ const openTablePage = () => { saveCaret(); tablePageOpen.value = true }
 const insertTable = () => {
   tablePageOpen.value = false
   restoreCaret()
-  const before = rightEl.value ? rightEl.value.querySelectorAll('table').length : 0
   const html = buildTableHtml({
     rows: tableRows.value, cols: tableCols.value, align: tableAlign.value, boldFirstCol: tableBoldFirst.value,
   })
-  insertBlockHtml(html)
+  const inserted = insertBlockHtml(html)
   onEdit()
-  // 光标落进第一个表头格并选中占位字，直接打字替换
+  // 光标落进新表第一个表头格并选中占位字，直接打字替换（文里已有表时不能按张数猜）
   nextTick(() => {
-    const tables = rightEl.value ? rightEl.value.querySelectorAll('table') : []
-    const cell = tables[before] && tables[before].querySelector('th, td')
+    const cell = inserted && inserted.querySelector ? inserted.querySelector('th, td') : null
     if (cell) {
       const r = document.createRange()
       r.selectNodeContents(cell)
@@ -1164,6 +1162,8 @@ const insertTable = () => {
 
 // ── 代码块整页：插入选语言 / 点已有代码块二次编辑（标题不被代码块吞） ──
 const CODE_LANGS = ['text', 'python', 'javascript', 'typescript', 'java', 'c', 'cpp', 'go', 'rust', 'sql', 'bash', 'html', 'css', 'json', 'markdown']
+const codeLangOptions = computed(() =>
+  CODE_LANGS.includes(codeLang.value) ? CODE_LANGS : [codeLang.value, ...CODE_LANGS])
 const codePageOpen = ref(false)
 const codeLang = ref('python')
 const codeText = ref('')
@@ -1201,8 +1201,13 @@ const insertBlockHtml = (html) => {
   return nodes[0] || null
 }
 const saveCode = () => {
-  const lang = CODE_LANGS.includes(codeLang.value) ? codeLang.value : 'text'
-  const fence = '```' + (lang === 'text' ? '' : lang) + '\n' + codeText.value.replace(/\n$/, '') + '\n```'
+  if (!codeText.value.trim()) return
+  // 语言原样保留（kotlin/swift 等不在常用列表里也不能吞成 text）；
+  // 代码里本身有 ``` 时围栏加长一格，免得保存后代码块被截断
+  const lang = /^[\w#+.-]+$/.test(codeLang.value) ? codeLang.value : 'text'
+  const longestFence = Math.max(0, ...(codeText.value.match(/`+/g) || []).map(s => s.length))
+  const ticks = '`'.repeat(Math.max(3, longestFence + 1))
+  const fence = ticks + (lang === 'text' ? '' : lang) + '\n' + codeText.value.replace(/\n$/, '') + '\n' + ticks
   const html = renderMd(fence)
   codePageOpen.value = false
   if (codeEditingEl) {
@@ -1228,7 +1233,7 @@ const showTableOps = (cell) => {
   if (!table) { tableOps.value.show = false; tableCell = null; return }
   tableCell = cell
   const r = table.getBoundingClientRect()
-  tableOps.value = { show: true, x: Math.max(8, r.left), y: Math.max(8, r.top - 42) }
+  tableOps.value = { show: true, x: Math.max(8, Math.min(r.left, window.innerWidth - 340)), y: Math.max(8, r.top - 42) }
 }
 const hideTableOps = () => { tableOps.value.show = false; tableCell = null }
 const tableOp = (op) => {
@@ -1748,7 +1753,7 @@ const save = async (opts = {}) => {
     }
     flushEdit()   // 确保编辑区最新内容已转成 markdown
   }
-  const snap = snapshot()
+  let snap = snapshot()
   // 竞态：保存期间又打字，暂存里是更新的内容，清掉就丢字；只在没新改动时清
   const maybeClearDraft = () => { if (saveRaceDecision(snap, snapshot()).clearLocalDraft) clearDraft() }
   busy.value = true
@@ -1803,15 +1808,26 @@ const save = async (opts = {}) => {
         }
         hasEditDraft.value = false
         liveVersion.value = r.data.version ?? liveVersion.value
+        let metaFailed = false
         if (type.value !== liveType.value || visibility.value !== liveVisibility.value) {
-          const r2 = await api.put(`/docs/${docId.value}`, { type: type.value, title: title.value, content: content.value, visibility: visibility.value, cover: cover.value, version: liveVersion.value })
-          liveVersion.value = r2.data.version ?? liveVersion.value
-          liveType.value = type.value
-          liveVisibility.value = visibility.value
+          try {
+            const r2 = await api.put(`/docs/${docId.value}`, { type: type.value, title: title.value, content: content.value, visibility: visibility.value, cover: cover.value, version: liveVersion.value })
+            liveVersion.value = r2.data.version ?? liveVersion.value
+            liveType.value = type.value
+            liveVisibility.value = visibility.value
+          } catch (e3) {
+            // 内容已经发布成功，不能谎报整单失败让人重复发布；
+            // 分类/可见性退回线上原样并明说，可再切一次重试
+            metaFailed = true
+            type.value = liveType.value
+            visibility.value = liveVisibility.value
+            snap = snapshot() // 快照跟着退回后的状态走，免得自动保存又建一份修改稿
+          }
         }
         annUndoStack.length = 0
         annRedoStack.length = 0
-        toast.success('已更新发布')
+        if (metaFailed) toast.warning('内容已更新发布，但分类/可见性没改成，已退回原样，可再切换重试')
+        else toast.success('已更新发布')
         maybeClearDraft()
       }
     } else {
@@ -1844,10 +1860,12 @@ const save = async (opts = {}) => {
 
 // 丢弃修改稿：只删草稿，回到线上版
 const discardEditDraft = async () => {
+  if (busy.value) return
   // 丢弃不可逆：先小确认（只问一句），别一误点就没了
   try {
     await confirmDialog('丢弃这份修改稿？改的内容找不回来，线上版保持原样。', '丢弃草稿', { confirmButtonText: '丢弃', cancelButtonText: '再想想', type: 'warning' })
   } catch { return }
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null }
   try {
     await api.delete(`/docs/${docId.value}/draft`)
     hasEditDraft.value = false
@@ -2603,7 +2621,7 @@ onBeforeUnmount(() => {
         @click="saveStatus === 'error' && runAutosave()"
         @keydown.enter.prevent.self="saveStatus === 'error' && runAutosave()"
         @keydown.space.prevent.self="saveStatus === 'error' && runAutosave()"><i class="save-dot"></i>{{ saveStatusLabel }}<span v-if="saveStatus === 'saved' && saveTime" class="save-clock">&nbsp;{{ saveTime }}</span></span>
-      <button v-if="mode === 'edit-draft' && hasEditDraft" class="discard-draft-btn" type="button" @click="discardEditDraft">丢弃草稿</button>
+      <button v-if="mode === 'edit-draft' && hasEditDraft" class="discard-draft-btn" type="button" :disabled="busy" @click="discardEditDraft">丢弃草稿</button>
       <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : saveBtnLabel }}</button>
       <div class="edit-meta-row">
         <input v-model="type" class="type-input" aria-label="分类（如：高等数学）" placeholder="分类（如：高等数学）" />
@@ -2840,12 +2858,12 @@ onBeforeUnmount(() => {
         <div class="subpage-head">
           <button class="back-btn" type="button" aria-label="返回" @click="codePageOpen = false">←</button>
           <h3>{{ codeEditingEl ? '编辑代码块' : '插入代码块' }}</h3>
-          <button class="save-btn" type="button" @click="saveCode">{{ codeEditingEl ? '保存' : '插入' }}</button>
+          <button class="save-btn" type="button" :disabled="!codeText.trim()" @click="saveCode">{{ codeEditingEl ? '保存' : '插入' }}</button>
         </div>
         <div class="subpage-body">
           <label class="subpage-label">语言</label>
           <div class="code-langs">
-            <button v-for="l in CODE_LANGS" :key="l" type="button" class="code-lang" :class="{ on: codeLang === l }" @click="codeLang = l">{{ l }}</button>
+            <button v-for="l in codeLangOptions" :key="l" type="button" class="code-lang" :class="{ on: codeLang === l }" @click="codeLang = l">{{ l }}</button>
           </div>
           <label class="subpage-label">代码</label>
           <textarea v-model="codeText" class="eq-input code-input" rows="12" spellcheck="false" aria-label="代码内容" placeholder="把代码粘到这里"></textarea>

@@ -140,6 +140,7 @@
         <div v-if="notesError && myNotes.length && searchResults === null" class="list-empty" style="padding:10px 0">{{ notesError }}<br /><button class="empty-act ghost" type="button" @click="loadMyNotes">重试</button></div>
         <div v-if="loading && !notesLoaded" class="list-empty">加载中…</div>
         <div v-else-if="notesError && !myNotes.length && searchResults === null" class="list-empty">{{ notesError }}<br /><button class="empty-act" type="button" @click="loadMyNotes">重试</button></div>
+        <div v-else-if="searching && searchText.trim() && !filteredNotes.length" class="list-empty">正在搜索「{{ searchText.trim() }}」…</div>
         <div v-else-if="searchError && searchText.trim()" class="list-empty">{{ searchError }}<br /><button class="empty-act" type="button" @click="doSearch">重试</button> <button class="empty-act ghost" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
         <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记<br /><button class="empty-act" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
         <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，写下第一篇吧<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button> <button class="empty-act ghost" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')">导入成笔记</button></div>
@@ -424,7 +425,9 @@ export default {
           meta: '未保存的草稿 · ' + this.fmtTime(this.localDraft.ts),
         })
       }
-      for (const n of this.myNotes.slice(0, 2)) {
+      const byRecent = [...this.myNotes].sort((a, b) =>
+        String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
+      for (const n of byRecent.slice(0, 2)) {
         if (list.length >= 2 && !this.localDraft) break
         if (list.length >= 2) break
         list.push({
@@ -459,7 +462,7 @@ export default {
   },
   methods: {
     // 回前台刷新列表（别处改了笔记回来不用手动刷，定案）
-    onVisible() { if (!document.hidden) { this.loadMyNotes(); this.loadFolders() } },
+    onVisible() { if (!document.hidden) { this.loadMyNotes(); this.loadFolders(); this.loadRoom(); this.loadFavorites(); this.loadReviewDue(); this.readLocalDraft() } },
     // 笔记正文首行（去 markdown 符号，截 90 字）
     firstLine(n) {
       const raw = (n.content || '').replace(/\r/g, '')

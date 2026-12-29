@@ -17,7 +17,7 @@
     <EmptyState v-else-if="loadError" icon="trash" title="回收站没加载出来"
       text="不是空的，是这次没拉到，里面的笔记还在" cta-text="重新加载" @cta="load(true)" />
     <EmptyState v-else-if="!items.length" icon="trash" title="回收站是空的"
-      text="删掉的笔记会先放这里 30 天，期间能恢复" cta-text="回书房" @cta="$router.push('/zhiyu/docs')" />
+      text="删掉的笔记会先放这里 30 天，期间能恢复" cta-text="回书房" @cta="$router.push('/zhiyu/admin')" />
     <p v-else-if="!shown.length" class="box-tip">没找到「{{ q }}」，换个词试试<br />
       <button class="box-clear-q" type="button" @click="q = ''">清空搜索</button></p>
     <template v-else>
