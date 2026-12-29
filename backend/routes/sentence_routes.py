@@ -52,7 +52,8 @@ def add_sentence_favorite(user=None):
         doc_id = int(data.get('doc_id') or 0)
     except (TypeError, ValueError):
         doc_id = 0
-    sentence = (data.get('sentence') or '').strip()
+    sentence = data.get('sentence')
+    sentence = sentence.strip() if isinstance(sentence, str) else ''
     if not doc_id:
         return jsonify({'error': '缺少笔记'}), 400
     if not sentence:
