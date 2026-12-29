@@ -57,7 +57,7 @@
 
     <!-- 榜单列表 -->
     <div v-else class="rk-list">
-      <div v-if="staleNote" class="rk-stale">{{ staleNote }}
+      <div v-if="staleNote && staleTab === tab" class="rk-stale">{{ staleNote }}
         <button type="button" class="rk-short-link" @click="reload">重试</button></div>
       <div v-for="n in rows" :key="n.doc_id" class="rk-row" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openNote(n.public_id || n.doc_id)" @keydown.space.prevent.self="openNote(n.public_id || n.doc_id)" @click="openNote(n.public_id || n.doc_id)">
         <span class="rk-no" :class="{ top: n.rank <= 3 }">{{ n.rank }}</span>
@@ -102,7 +102,7 @@ export default {
       cache: { heat: null, likes: null, favorites: null },
       loading: true,
       loadError: false,
-      staleNote: '',
+      staleNote: '', staleTab: '', // 旧榜提示属于哪个榜，切榜不串
     }
   },
   computed: {
@@ -134,13 +134,13 @@ export default {
         })
         if (data && data.success && Array.isArray(data.rankings)) {
           this.cache[key] = data.rankings
-          if (key === this.tab) this.staleNote = ''
+          if (this.staleTab === key) { this.staleNote = ''; this.staleTab = '' }
         } else {
           throw new Error('bad response')
         }
       } catch (e) {
         if (!this.cache[key]) { if (key === this.tab) this.loadError = true }
-        else if (key === this.tab) this.staleNote = '刚才没刷新成功，下面还是之前的榜单。'
+        else { this.staleNote = '刚才没刷新成功，下面还是之前的榜单。'; this.staleTab = key }
       } finally {
         if (key === this.tab) this.loading = false
       }

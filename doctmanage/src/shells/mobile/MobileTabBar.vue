@@ -2,7 +2,7 @@
      · 五个平铺 tab，不放「复习」——复习入口已在首页的待复习条里
      · 收藏不在底栏：收进「我的」枢纽页；消息（原私信）占原来收藏的位置
      · 居中的 ＋ 采集按钮已拿掉：采集收进「我的」枢纽页（发 zhiyu:capture 事件）
-     仅登录后渲染（未登录是官网态，不显示应用导航）。 -->
+     应用层渲染，游客也有（主 tab 不挂顶栏，游客没底栏就被困；点需登录的 tab 走守卫唤登录）。 -->
 <template>
   <nav class="m-tabbar" aria-label="底部导航">
     <router-link to="/zhiyu/learn" class="mt-item" :class="{ on: isOn('/zhiyu/learn') }">

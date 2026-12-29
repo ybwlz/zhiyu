@@ -240,6 +240,12 @@ const open = defineModel('open', { default: false })
 // sessionsDefaultOpen：整页模式在宽屏下默认展开左侧会话栏（AiPage 传 true），浮窗默认收起
 const props = defineProps({ fullPage: { type: Boolean, default: false }, sessionsDefaultOpen: { type: Boolean, default: false } })
 
+// route/router/auth 必须先声明：下面监听 ask 参数的 watch getter
+// 在 setup 期间立即执行，声明在后面会 TDZ 崩溃（/zhiyu/ai 整页空白）
+const router = useRouter()
+const route = useRoute()
+const auth = useAuthStore()
+
 // 开场推荐卡片：读用户自己的最近笔记生成（接口 /api/ai/suggestions）
 const suggestCards = ref([])
 async function loadSuggestCards() {
@@ -291,9 +297,6 @@ if (typeof window !== 'undefined') {
     }
   })
 }
-const router = useRouter()
-const route = useRoute()
-const auth = useAuthStore()
 
 // 页面感知：告诉后端当前在哪个页面，AI 回答后渲染对应的动作按钮
 const pageInfo = computed(() => {

@@ -238,16 +238,18 @@ onMounted(async () => {
 
   <!-- AI 独立页：必须渲染路由（AiPage 里是 full-page 的 AIAssistant）；
        之前 v-if 掉了 router-view 导致整页只剩背景 = 白屏 -->
-  <main v-else-if="!isAiPage" id="main-content" tabindex="-1" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && auth.isLogin && isAppLayer && !isReader && !isAdminFull }">
+  <main v-else-if="!isAiPage" id="main-content" tabindex="-1" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && isAppLayer && !isReader && !isAdminFull }">
     <router-view />
   </main>
   <router-view v-else />
 
-  <!-- 移动端底部五栏 + 采集面板：只在应用层（/zhiyu/*）且登录后显示；
+  <!-- 移动端底部五栏 + 采集面板：只在应用层（/zhiyu/*）显示，游客也有——
+       主 tab 页不挂顶栏，游客再没底栏就没有任何登录/导航入口，被困在广场；
+       游客点首页/消息走守卫唤登录带回跳，点「我」去登录，广场/阅览室直达可逛。
        官网层即使已登录也不挂应用底栏。AI 独立页也不显示。
        采集面板由「我的」枢纽页的采集入口（zhiyu:capture 事件）打开。
        管理后台全屏页不挂底栏；采集面板桌面网页版也渲染（居中弹窗），不再只限手机。 -->
-  <MobileTabBar v-if="isPhone && auth.isLogin && !isAiPage && !isReader && !isAdminFull && isAppLayer" />
+  <MobileTabBar v-if="isPhone && !isAiPage && !isReader && !isAdminFull && isAppLayer" />
   <CaptureSheet v-if="isAppLayer" v-model:open="captureOpen" />
 
   <AIAssistant v-if="isAppLayer && !isAdminFull && !isAiPage && !isReader" />

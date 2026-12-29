@@ -1060,7 +1060,9 @@ export default {
           visibility: this.draftVisibility,
         })
         const isPublic = this.draftVisibility === 'public'
-        if (isPublic && res.data) {
+        // 分类下发异类不串列
+        const inCurrentFilter = !this.typeFilter || type === this.typeFilter
+        if (isPublic && res.data && inCurrentFilter) {
           // 直接把新笔记插到信息流最前面（作者就是我）
           const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
           this.notes.unshift({
@@ -1074,6 +1076,9 @@ export default {
           if (!this.allTypes.includes(type)) this.allTypes.push(type)
           if (!this.search) this.feedTotal += 1
           toast.success('已发布到广场')
+        } else if (isPublic && res.data) {
+          if (!this.allTypes.includes(type)) this.allTypes.push(type)
+          toast.success('已发布，切到「全部」能看到')
         } else {
           toast.success('已保存为私密笔记')
         }
@@ -1164,6 +1169,12 @@ export default {
     showMore() { this.loadMoreFeed() },
     // 无限滚动：滑到底自动向服务端续拉下一页（也有手动加载更多按钮兜底）
     setupObserver() {
+      // 分页刚失败：不重新观察哨兵。哨兵还在视口里，重新观察会立刻
+      // 再触发加载、失败、再观察……变成每秒几十次的自动重试环，
+      // 错误提示也永远闪没。等用户点「重试」（loadMoreFeed 清掉
+      // feedMoreError 并在成功后重新 setupObserver）或切 tab/分类
+      // 重新 load 后，才恢复自动续拉。
+      if (this.feedMoreError) return
       if (this._io) { this._io.disconnect(); this._io = null }
       this.$nextTick(() => {
         const el = this.$refs.moreSentinel

@@ -369,8 +369,11 @@ onUnmounted(() => { if (offNet) offNet() })
   /* 200% 缩放等效极窄：搜索框收缩到图标宽，AI/铃铛/头像不被裁出屏 */
   .dg-head-right { gap: var(--sp-2); }
   .dg-search { flex: 1 1 44px; min-width: 44px; padding: 9px 12px; }
-  .dg-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dg-review-strip { flex-wrap: wrap; }
+}
+@media (max-width: 340px) {
+  /* 极窄才收 2 列；390 手机保持四列，快捷入口一排露全、不变巨卡 */
+  .dg-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* 最近更新：行与行之间只用细线，不用卡片包起来 */
