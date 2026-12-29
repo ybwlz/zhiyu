@@ -10,7 +10,12 @@
             class="ss-input"
             aria-label="搜索笔记"
             placeholder="搜索笔记、合集、用户或标签…"
+            maxlength="100"
+            @input="searchPick = -1"
             @keydown.enter.prevent="submitSearch"
+            @keydown.down.prevent="moveSearchPick(1)"
+            @keydown.up.prevent="moveSearchPick(-1)"
+            @keydown.esc.prevent="cancelSearch"
           />
           <button v-if="searchDraft" class="ss-clear-input" type="button" aria-label="清空输入" @click="searchDraft = ''">✕</button>
           <button class="ss-go" type="button" @click="submitSearch">搜索</button>
@@ -22,13 +27,13 @@
             <button type="button" class="ss-clear" @click="clearHistory">清空</button>
           </div>
           <div class="ss-tags">
-            <button v-for="h in searchHistory" :key="h" type="button" class="ss-tag" @click="applySearch(h)">{{ h }}</button>
+            <button v-for="(h, i) in searchHistory" :key="h" type="button" class="ss-tag" :class="{ on: searchPick === i }" :aria-current="searchPick === i || undefined" @click="applySearch(h)">{{ h }}</button>
           </div>
         </div>
         <div v-if="!searchDraft && hotSearches.length" class="ss-block">
           <div class="ss-head"><span>热门搜索</span></div>
           <div class="ss-tags">
-            <button v-for="h in hotSearches" :key="'hs-' + h" type="button" class="ss-tag hot" @click="applySearch(h)">{{ h }}</button>
+            <button v-for="(h, i) in hotSearches" :key="'hs-' + h" type="button" class="ss-tag hot" :class="{ on: searchPick === searchHistory.length + i }" :aria-current="searchPick === searchHistory.length + i || undefined" @click="applySearch(h)">{{ h }}</button>
           </div>
         </div>
       </div>
@@ -295,6 +300,7 @@
     </div>
     <div v-else-if="tab !== 'series' && feedItems.length === 0 && !searchSeries.length && !searchSeriesLoading && !searchUsers.length && !searchUsersLoading && !searchTags.length && !searchTagsLoading" class="empty">
       <template v-if="search && (searchSeriesError || searchUsersError || searchTagsError)">没有找到「{{ search }}」相关的公开笔记；有部分没搜成，点上面重试</template>
+      <template v-else-if="search && !me">没有找到「{{ search }}」相关的合集、标签或公开笔记；搜人需要登录，登录后还能按名字找人</template>
       <template v-else-if="search">没有找到「{{ search }}」相关的合集、用户、标签或公开笔记</template>
       <template v-else-if="tab === 'following' && !me">登录后，才能看到你关注的人的动态</template>
       <template v-else-if="tab === 'following' && followingError">{{ followingError }}</template>
@@ -421,6 +427,7 @@ export default {
       feedError: '',
       searchOpen: false,
       searchHistory: [],
+      searchPick: -1, // 浮层上下键选中的历史/热门下标，-1=没选（回车搜输入框）
       hotTerms: [], // 热门搜索词：服务端全量统计（/search/hot），没数据就不显示这一块
       typeFilter: '',
       tab: 'recommend', // recommend | following | latest | hot | series
@@ -463,10 +470,10 @@ export default {
       // 用户/标签搜索区（2026-12-29 复走：此前只有合集+笔记，
       // 「搜人」点进来根本搜不到人）：各自独立分页、失败明说留旧
       searchUsers: [], searchUsersLoading: false, searchUsersError: '',
-      searchUsersTotal: 0, searchUsersHasMore: false,
+      searchUsersTotal: 0, searchUsersHasMore: false, searchUsersNextOffset: 0,
       searchUsersMoreLoading: false, searchUsersMoreError: '',
       searchTags: [], searchTagsLoading: false, searchTagsError: '',
-      searchTagsTotal: 0, searchTagsHasMore: false,
+      searchTagsTotal: 0, searchTagsHasMore: false, searchTagsNextOffset: 0,
       searchTagsMoreLoading: false, searchTagsMoreError: '',
     }
   },
@@ -494,6 +501,8 @@ export default {
     // 热门搜索：服务端按公开笔记全量统计科目+标签（与信息流同口径），
     // 不再拿当前页拼——信息流服务端分页后当前页只是第一页，口径是假的
     hotSearches() { return this.hotTerms },
+    // 上下键可选的词：与浮层显示一致（有草稿时历史/热门不显示，也不可选）
+    searchPicks() { return this.searchDraft ? [] : [...this.searchHistory, ...this.hotSearches] },
     // 搜索合集优先：后端真搜索命中的整本，排在单篇前面
     searchSeries() { return this.search ? this.seriesSearchResults : [] },
     feedItems() {
@@ -832,7 +841,7 @@ export default {
     // 失败明说「用户这部分没搜成」不装没有；换词旧请求不串。
     async loadSearchUsers() {
       const q = String(this.search || '').trim()
-      this.searchUsers = []; this.searchUsersTotal = 0
+      this.searchUsers = []; this.searchUsersTotal = 0; this.searchUsersNextOffset = 0
       this.searchUsersHasMore = false; this.searchUsersMoreError = ''
       if (!q || !this.me) { this.searchUsersError = ''; this.searchUsersLoading = false; return }
       const seq = (this._searchUsersSeq = (this._searchUsersSeq || 0) + 1)
@@ -848,6 +857,7 @@ export default {
         this.followingIds = fs
         this.searchUsersTotal = r.data?.total ?? this.searchUsers.length
         this.searchUsersHasMore = !!r.data?.has_more
+        this.searchUsersNextOffset = 10
       } catch (e) {
         if (seq !== this._searchUsersSeq) return
         this.searchUsersError = '用户这部分没搜成，可能是网络不通，可以重试'
@@ -862,7 +872,8 @@ export default {
       this.searchUsersMoreLoading = true
       this.searchUsersMoreError = ''
       try {
-        const r = await api.get('/users/search', { params: { q, offset: this.searchUsers.length, limit: 10 } })
+        const offset = this.searchUsersNextOffset
+        const r = await api.get('/users/search', { params: { q, offset, limit: 10 } })
         if (seq !== this._searchUsersSeq) return
         const seen = new Set(this.searchUsers.map(x => x.id))
         const moreUsers = (r.data?.items || []).filter(x => !seen.has(x.id))
@@ -872,6 +883,7 @@ export default {
         this.searchUsers = this.searchUsers.concat(moreUsers)
         this.searchUsersTotal = r.data?.total ?? this.searchUsersTotal
         this.searchUsersHasMore = !!r.data?.has_more
+        this.searchUsersNextOffset = offset + 10
       } catch (e) {
         if (seq !== this._searchUsersSeq) return
         this.searchUsersMoreError = '更多用户没加载出来，已显示的还在，可以重试'
@@ -881,7 +893,7 @@ export default {
     // 标签搜索：后端 /search/tags 只数公开篇；点标签按标签名搜笔记
     async loadSearchTags() {
       const q = String(this.search || '').trim()
-      this.searchTags = []; this.searchTagsTotal = 0
+      this.searchTags = []; this.searchTagsTotal = 0; this.searchTagsNextOffset = 0
       this.searchTagsHasMore = false; this.searchTagsMoreError = ''
       if (!q) { this.searchTagsError = ''; this.searchTagsLoading = false; return }
       const seq = (this._searchTagsSeq = (this._searchTagsSeq || 0) + 1)
@@ -893,6 +905,7 @@ export default {
         this.searchTags = r.data?.items || []
         this.searchTagsTotal = r.data?.total ?? this.searchTags.length
         this.searchTagsHasMore = !!r.data?.has_more
+        this.searchTagsNextOffset = 10
       } catch (e) {
         if (seq !== this._searchTagsSeq) return
         this.searchTagsError = '标签这部分没搜成，可能是网络不通，可以重试'
@@ -907,19 +920,32 @@ export default {
       this.searchTagsMoreLoading = true
       this.searchTagsMoreError = ''
       try {
-        const r = await api.get('/search/tags', { params: { q, offset: this.searchTags.length, limit: 10 } })
+        const offset = this.searchTagsNextOffset
+        const r = await api.get('/search/tags', { params: { q, offset, limit: 10 } })
         if (seq !== this._searchTagsSeq) return
         const seen = new Set(this.searchTags.map(x => x.name))
         this.searchTags = this.searchTags.concat((r.data?.items || []).filter(x => !seen.has(x.name)))
         this.searchTagsTotal = r.data?.total ?? this.searchTagsTotal
         this.searchTagsHasMore = !!r.data?.has_more
+        this.searchTagsNextOffset = offset + 10
       } catch (e) {
         if (seq !== this._searchTagsSeq) return
         this.searchTagsMoreError = '更多标签没加载出来，已显示的还在，可以重试'
       }
       if (seq === this._searchTagsSeq) this.searchTagsMoreLoading = false
     },
+    // 上下键在历史/热门里选（绕回头尾）；选中后回车搜选中的词
+    moveSearchPick(dir) {
+      const n = this.searchPicks.length
+      if (!n) return
+      this.searchPick = this.searchPick < 0
+        ? (dir > 0 ? 0 : n - 1)
+        : (this.searchPick + dir + n) % n
+    },
     submitSearch() {
+      const picked = this.searchPick >= 0 ? this.searchPicks[this.searchPick] : ''
+      if (picked) this.searchDraft = picked
+      this.searchPick = -1
       this.search = this.searchDraft.trim()
       this.pushHistory(this.search)
       this.searchOpen = false
@@ -947,15 +973,18 @@ export default {
       this.searchNextOffset = 0
       this.searchMoreLoading = false
       this.searchMoreError = ''
+      this._seriesSearchSeq = (this._seriesSearchSeq || 0) + 1
+      this.searchSeriesLoading = false
       this._searchUsersSeq = (this._searchUsersSeq || 0) + 1
       this._searchTagsSeq = (this._searchTagsSeq || 0) + 1
       this.searchUsers = []; this.searchUsersError = ''; this.searchUsersLoading = false
-      this.searchUsersTotal = 0; this.searchUsersHasMore = false; this.searchUsersMoreError = ''
+      this.searchUsersTotal = 0; this.searchUsersHasMore = false; this.searchUsersMoreError = ''; this.searchUsersNextOffset = 0
       this.searchTags = []; this.searchTagsError = ''; this.searchTagsLoading = false
-      this.searchTagsTotal = 0; this.searchTagsHasMore = false; this.searchTagsMoreError = ''
+      this.searchTagsTotal = 0; this.searchTagsHasMore = false; this.searchTagsMoreError = ''; this.searchTagsNextOffset = 0
       this.load()
     },
     openSearch() {
+      this.searchPick = -1
       this.searchDraft = this.search
       this.searchOpen = true
       this.loadHistory()
@@ -1289,7 +1318,7 @@ export default {
   background: linear-gradient(transparent, rgba(0,0,0,.55));
 }
 .banner-name { font-family: var(--font-display); font-size: 19px; font-weight: 700; line-height: 1.3;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;  overflow-wrap: anywhere; }
 .banner-desc { font-size: 12.5px; opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .banner-meta { font-size: 12px; opacity: .8; }
 .sq-search:hover { color: var(--brand-1); border-color: var(--brand-1); }
@@ -1333,6 +1362,7 @@ export default {
 .ss-clear { border: none; background: none; color: var(--text2); cursor: pointer; font-size: var(--fs-sm); }
 .ss-tags { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .ss-tag {
+  max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   padding: 6px var(--sp-3); border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--btn-bg);
@@ -1340,6 +1370,7 @@ export default {
 }
 .ss-tag:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .ss-tag.hot { color: var(--brand-1); }
+.ss-tag.on { color: var(--brand-1); border-color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 12%, transparent); font-weight: 600; }
 
 /* ── 页头 ── */
 .sq-head { margin-bottom: 18px; }
@@ -1616,6 +1647,7 @@ export default {
 .follow-btn.on { color: var(--text2); }
 .row-title-btn { border: none; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .row-title {
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-size: var(--title-sm);
   font-weight: 700;
@@ -1696,6 +1728,8 @@ export default {
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
   padding: 10px 0; font-size: var(--fs-md); color: var(--text2);
 }
+.search-bar > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-bar .search-clear { flex-shrink: 0; }
 .search-clear {
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2);
   border-radius: 999px; padding: 5px 14px; font-size: var(--fs-sm); cursor: pointer; flex-shrink: 0;
@@ -1715,7 +1749,7 @@ export default {
 .search-user-text b { color: var(--text1); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search-user-text span { color: var(--text2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search-tag-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 2px 0 6px; }
-.search-tag-chip { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 14px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.search-tag-chip { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 14px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .search-tag-chip span { color: var(--text2); margin-left: 6px; font-size: var(--fs-xs); }
 .search-tag-chip:hover { color: var(--brand-1); border-color: var(--brand-1); }
 .search-more-note { justify-content: center; }

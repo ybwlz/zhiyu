@@ -370,6 +370,12 @@ def run_search(conn, q, scope='mixed', user=None, type_filter='', folder_filter=
     with conn.cursor() as cur:
         vis_sql, vis_params = _visibility_sql(scope, user)
         extra_sql, extra_params = '', []
+        if scope == 'public':
+            # 章节不散列（2026-12-29）：公开搜索与广场信息流/热门词
+            # 同口径，已编进合集的章节不一篇篇散在笔记区，整本走
+            # 合集区一个入口；mine/mixed 照常（书房搜自己章节）。
+            extra_sql += (" AND NOT EXISTS (SELECT 1 FROM "
+                          "note_series_items si WHERE si.doc_id = d.id)")
         if type_filter:
             extra_sql += " AND d.type=%s"
             extra_params.append(type_filter)
