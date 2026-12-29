@@ -1062,6 +1062,7 @@ const askQuestion = async (text, images = []) => {
           window.dispatchEvent(new CustomEvent('zhiyu:ai-diff', {
             detail: aiChanged ? { fromDraft: true } : { suggestion: assistantMsg.content },
           }))
+        }
         // op === '回答' → 无操作，正常显示
       }
       // 阅览室：按钮选择权交给 AI——按回复末尾【知屿应用：xxx】声明决定显示哪个按钮；AI 未声明才用意图兜底
