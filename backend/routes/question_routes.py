@@ -1319,7 +1319,7 @@ _GEN_SYSTEM = (
     'answer 是填空答案字符串；'
     'blank 必须真挖空：stem 里必须有明确空位（用 ____ 表示），把答案词从'
     '题干里挖掉，答案原文不得出现在 stem 中任何位置；不许把完整陈述句'
-    '标成填空题（陈述句加对/错是判断题，本系统没有判断题，不要出）；'
+    '标成填空题（陈述句判断对错是 judge 判断题，用户选了 judge 才出 judge，没选不许拿 blank 冒充）；'
     'single/multiple 的选项文字不得重复；'
     '每道题必须带 explanation（说明为什么是这个答案）；'
     'explanation 是讲知识点的，直接讲为什么对、为什么错，'
@@ -1335,7 +1335,10 @@ _GEN_SYSTEM = (
     'material 材料分析/translation 翻译/outline 作文提纲）：options 为 null，'
     'answer 是参考答案文本，必须带 grading_points 评分要点数组（3-6 条，'
     '每条一个可核对的得分点）；material 还必须带 material 材料正文，'
-    'stem 只写问题本身；outline 的 answer 是提纲要点、不是全文；'
+    'stem 只写问题本身；calculation 的 answer 写完整步骤和结果，'
+    'proof 的 answer 写完整证明步骤，translation 的 stem 给待译原文'
+    '并写明翻译方向、answer 是参考译文，outline 的 answer 是提纲要点、'
+    '不是全文；essay/discussion 的 answer 按要点分条写；'
     'difficulty 是 1-5 的整数。'
 )
 
@@ -1360,7 +1363,7 @@ _GEN_TOPIC_SYSTEM = (
     'answer 是填空答案字符串；'
     'blank 必须真挖空：stem 里必须有明确空位（用 ____ 表示），把答案词从'
     '题干里挖掉，答案原文不得出现在 stem 中任何位置；不许把完整陈述句'
-    '标成填空题（陈述句加对/错是判断题，本系统没有判断题，不要出）；'
+    '标成填空题（陈述句判断对错是 judge 判断题，用户选了 judge 才出 judge，没选不许拿 blank 冒充）；'
     'single/multiple 的选项文字不得重复；'
     '每道题必须带 explanation：直接讲这个知识点为什么是这个答案、'
     '其他选项为什么错，不许提来源，不许出现「笔记里」「原文中」这类话；'
@@ -1374,7 +1377,10 @@ _GEN_TOPIC_SYSTEM = (
     'material 材料分析/translation 翻译/outline 作文提纲）：options 为 null，'
     'answer 是参考答案文本，必须带 grading_points 评分要点数组（3-6 条，'
     '每条一个可核对的得分点）；material 还必须带 material 材料正文，'
-    'stem 只写问题本身；outline 的 answer 是提纲要点、不是全文；'
+    'stem 只写问题本身；calculation 的 answer 写完整步骤和结果，'
+    'proof 的 answer 写完整证明步骤，translation 的 stem 给待译原文'
+    '并写明翻译方向、answer 是参考译文，outline 的 answer 是提纲要点、'
+    '不是全文；essay/discussion 的 answer 按要点分条写；'
     'difficulty 是 1-5 的整数。'
 )
 
@@ -1673,6 +1679,52 @@ def _parse_generated_items(text):
     return data if isinstance(data, list) else []
 
 
+def _clean_generated_item(raw):
+    """模型出的一道题清洗成可入库草稿 fields，不合格返回 None。
+
+    同步生成接口、任务 pipeline、AI 对话出题共用一份口径：
+    - judge 答案归一为布尔（模型写「对」/true 都认，认不出丢弃）；
+    - 非选择题 options 一律 null（模型硬塞选项不带进题库）；
+    - 主观题必须带非空参考答案 + 非空 grading_points 评分要点
+      （进题库后走 AI 按要点批改，没要点就没法批，丢弃不凑数），
+      material 还必须带材料（_check_objective 守）；
+    - 过 _validate_payload + _check_objective + 质量校验，
+      explanation 必须有且剥完来源话术还有内容。
+    """
+    if not isinstance(raw, dict):
+        return None
+    raw = dict(raw)
+    qtype = raw.get('qtype')
+    if qtype not in QTYPES:
+        return None
+    if qtype not in ('single', 'multiple'):
+        raw['options'] = None
+    if qtype == 'judge':
+        answer = _judge_bool(raw.get('answer'))
+        if answer is None:
+            return None
+        raw['answer'] = answer
+    fields, verr = _validate_payload(raw, partial=False)
+    if verr or _check_objective(fields):
+        return None
+    if qtype in SUBJECTIVE_QTYPES:
+        answer = fields.get('answer')
+        points = fields.get('grading_points')
+        if not (isinstance(answer, str) and answer.strip()):
+            return None
+        if not (isinstance(points, list) and points):
+            return None
+    if not _question_quality_ok(fields['qtype'], fields['stem'],
+                                 fields.get('options'),
+                                 fields.get('answer')):
+        return None
+    explanation = _clean_explanation(fields.get('explanation'))
+    if explanation is None:
+        return None
+    fields['explanation'] = explanation
+    return fields
+
+
 def _draft_question(fields, user_id, note_id, now, source_type='note'):
     """生成草稿的 Question 形状（id=0，不入库），字段与 _question_data 对齐。
     按主题出题没有来源：note_id=None、source_type=None。"""
@@ -1789,17 +1841,9 @@ def _generate_drafts_from_source(call_fn, user_id, count, qtypes,
     for raw in _parse_generated_items(text):
         if not isinstance(raw, dict) or raw.get('qtype') not in qtypes:
             continue
-        fields, verr = _validate_payload(raw, partial=False)
-        if verr or _check_objective(fields):
-            continue
-        if not _question_quality_ok(fields['qtype'], fields['stem'],
-                                     fields.get('options'),
-                                     fields.get('answer')):
-            continue  # 明显坏题（填空没挖空/答案漏在题干/选项重复）丢弃
-        explanation = _clean_explanation(fields.get('explanation'))
-        if explanation is None:
-            continue  # 草稿必须带解析；缺解析或剥完来源话术没内容的丢弃
-        fields['explanation'] = explanation
+        fields = _clean_generated_item(raw)
+        if fields is None:
+            continue  # 不合格草稿丢弃（口径见 _clean_generated_item）
         if difficulty is not None:
             fields['difficulty'] = difficulty
         if topic_only:
