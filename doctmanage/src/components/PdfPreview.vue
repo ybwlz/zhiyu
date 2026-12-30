@@ -1,36 +1,36 @@
 <template>
   <Teleport to="body">
-    <div class="pdf-preview" role="dialog" aria-modal="true" aria-label="原文件预览" v-trap="() => $emit('close')">
+    <div class="pdf-preview" role="dialog" aria-modal="true" :aria-label="$t('原文件预览')" v-trap="() => $emit('close')">
       <header class="pv-head">
-        <span class="pv-title"><AppIcon name="doc" /> 原文件预览 · {{ title }}</span>
+        <span class="pv-title"><AppIcon name="doc" /> {{ $t('原文件预览') }} · {{ $t(title) }}</span>
         <span v-if="status === 'ready'" class="pv-meta">
-          第 {{ curPage }} / {{ totalPages }} 页
+          {{ $t('第 {n} / {total} 页', { n: curPage, total: totalPages }) }}
         </span>
         <span class="pv-tools" v-if="status === 'ready'">
-          <button type="button" class="pv-btn" :disabled="scale <= 0.8" @click="changeScale(-0.25)" title="缩小">−</button>
+          <button type="button" class="pv-btn" :disabled="scale <= 0.8" @click="changeScale(-0.25)" :title="$t('缩小')">−</button>
           <span class="pv-zoom">{{ Math.round(scale * 100) }}%</span>
-          <button type="button" class="pv-btn" :disabled="scale >= 2" @click="changeScale(0.25)" title="放大">＋</button>
+          <button type="button" class="pv-btn" :disabled="scale >= 2" @click="changeScale(0.25)" :title="$t('放大')">＋</button>
         </span>
-        <button type="button" class="pv-close" aria-label="关闭 PDF 预览" @click="$emit('close')" title="关闭 (Esc)">✕</button>
+        <button type="button" class="pv-close" :aria-label="$t('关闭 PDF 预览')" @click="$emit('close')" :title="$t('关闭 (Esc)')">✕</button>
       </header>
 
       <div ref="scrollEl" class="pv-body" @scroll="onScroll">
         <!-- 准备中：首次转码要几秒 -->
         <div v-if="status === 'loading'" class="pv-state">
-          <p class="pv-state-t">正在准备原文件预览…</p>
-          <p class="pv-state-d">Word / PPT / Excel 首次打开需要转成 PDF，请稍等几秒</p>
+          <p class="pv-state-t">{{ $t('正在准备原文件预览…') }}</p>
+          <p class="pv-state-d">{{ $t('Word / PPT / Excel 首次打开需要转成 PDF，请稍等几秒') }}</p>
         </div>
         <!-- 失败：明确说原因，不假装成功 -->
         <div v-else-if="status === 'failed'" class="pv-state">
-          <p class="pv-state-t">原文件预览失败</p>
+          <p class="pv-state-t">{{ $t('原文件预览失败') }}</p>
           <p class="pv-state-d">{{ errorMsg }}</p>
-          <button type="button" class="pv-retry" @click="load">再试一次</button>
-          <a v-if="downloadUrl" class="pv-retry pv-dl" :href="downloadUrl" target="_blank" download>下载原文件</a>
+          <button type="button" class="pv-retry" @click="load">{{ $t('再试一次') }}</button>
+          <a v-if="downloadUrl" class="pv-retry pv-dl" :href="downloadUrl" target="_blank" download>{{ $t('下载原文件') }}</a>
         </div>
         <!-- 就绪：按页懒渲染 -->
         <div v-else class="pv-pages">
           <div v-for="i in totalPages" :key="i" class="pv-page" :data-page="i">
-            <div class="pv-page-no">第 {{ i }} 页</div>
+            <div class="pv-page-no">{{ $t('第 {n} 页', { n: i }) }}</div>
             <canvas :ref="el => pageCanvases[i] = el"></canvas>
           </div>
         </div>
@@ -45,6 +45,7 @@ import * as pdfjsLib from 'pdfjs-dist'
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import api from '@/utils/api.js'
 import AppIcon from '@/design/AppIcon.vue'
+import { t as tr } from '@/i18n/index.js'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = PdfWorker
 
@@ -105,7 +106,7 @@ async function renderPage(n) {
     await page.render({ canvasContext: canvas.getContext('2d'), viewport, transform: [dpr, 0, 0, dpr, 0, 0] }).promise
   } catch (e) {
     rendered.delete(n + ':' + scale.value)
-    console.warn('[preview] 第 ' + n + ' 页渲染失败：', e)
+    console.warn('[preview] page ' + n + ' render failed:', e)
   }
 }
 
@@ -167,17 +168,17 @@ async function load() {
     const meta = await api.get(basePath(), { timeout: 120000 })
     if (meta.data.status === 'not_needed') {
       status.value = 'failed'
-      errorMsg.value = meta.data.message || '已有正文，无需查看原文件'
+      errorMsg.value = tr(meta.data.message || '已有正文，无需查看原文件')
       return
     }
     if (meta.data.status === 'failed') {
       status.value = 'failed'
-      errorMsg.value = meta.data.message || '原文件转码失败，请稍后重试'
+      errorMsg.value = tr(meta.data.message || '原文件转码失败，请稍后重试')
       return
     }
     if (meta.data.status !== 'ready') {
       status.value = 'failed'
-      errorMsg.value = '暂不支持该格式的原文件预览'
+      errorMsg.value = tr('暂不支持该格式的原文件预览')
       return
     }
     const buf = await api.get(basePath() + '/file', {
@@ -200,7 +201,7 @@ async function load() {
   } catch (e) {
     status.value = 'failed'
     const msg = e.response?.data?.message || e.response?.data?.error || ''
-    errorMsg.value = msg || '网络异常或原文件不可用，请稍后重试'
+    errorMsg.value = tr(msg || '网络异常或原文件不可用，请稍后重试')
   }
 }
 

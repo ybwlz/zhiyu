@@ -24,11 +24,16 @@ test('ToolBall 与 Login 条款弹窗接了翻译层', () => {
   const tb = read(TOOLBALL)
   assert.ok(tb.includes('i18n/index.js'), 'ToolBall 未接翻译层')
   const login = read(LOGIN)
-  // 与 LegalPage 同口径：节标题译、首段译、余段中文 + 英文注明以中文版为准
+  // 与 LegalPage 同口径：节标题与全部段落都译 + 英文注明以中文版为准
   assert.ok(login.includes('$t(sec.title)'), 'Login 条款节标题未译')
-  assert.ok(/j === 0 \? \$t\(p\) : p|i === 0 \? \$t\(p\) : p/.test(login), 'Login 条款首段未译')
+  assert.ok(login.includes('{{ $t(p) }}'), 'Login 条款段落未全部译')
+  assert.ok(!/j === 0 \? \$t\(p\) : p|i === 0 \? \$t\(p\) : p/.test(login), 'Login 条款仍有余段中文旧口径')
   assert.ok(login.includes("i18nState.locale === 'en'"), 'Login 条款缺英文注明')
-  assert.ok(login.includes('各节标题与首段为英文译文'), 'Login 条款注明文案与 LegalPage 不一致')
+  assert.ok(login.includes('本页为英文译文；如有出入，以中文版为准。'), 'Login 条款注明文案与 LegalPage 不一致')
+  const legal = read('../src/views/LegalPage.vue')
+  assert.ok(legal.includes('{{ $t(p) }}'), 'LegalPage 段落未全部译')
+  assert.ok(!/j === 0 \? \$t\(p\) : p|i === 0 \? \$t\(p\) : p/.test(legal), 'LegalPage 仍有余段中文旧口径')
+  assert.ok(legal.includes('本页为英文译文；如有出入，以中文版为准。'), 'LegalPage 注明文案未更新')
 })
 
 test('ToolBall/Login 里 $t/t 的中文 key 词典零缺译', () => {
@@ -68,12 +73,14 @@ test('ToolBall 无未译中文字符串残留（注释除外，中文串须是�
   assert.deepEqual(bad, [], `ToolBall 中文残留:\n` + bad.join('\n'))
 })
 
-test('条款全部节标题与首段词典零缺译（弹窗与 LegalPage 共用）', () => {
+test('条款全部节标题与全部段落词典零缺译（弹窗与 LegalPage 共用）', () => {
   const missing = []
   for (const secs of [TERMS_SECTIONS, PRIVACY_SECTIONS]) {
     for (const sec of secs) {
       if (!(sec.title in EN)) missing.push('标题: ' + sec.title)
-      if (!(sec.paras[0] in EN)) missing.push('首段: ' + sec.title)
+      sec.paras.forEach((p, j) => {
+        if (!(p in EN)) missing.push(`段落: ${sec.title} 第 ${j + 1} 段`)
+      })
     }
   }
   assert.deepEqual(missing, [])

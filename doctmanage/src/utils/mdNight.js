@@ -2,6 +2,7 @@
 // 引用卡 :::cite、待办复选框、[[toc]] 目录、代码 [!code focus/highlight/++/--/error/warning]、
 // 片段/包含引用行。纯函数供单测；installNightMd 给 markdown-it 实例装规则。
 // 编辑器回转靠 data-* 属性还原源码，不丢标记。
+import { t as tr } from '../i18n/index.js'
 
 export const escapeHtmlText = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -92,8 +93,8 @@ export function codeLinesHtml(highlightedHtml, decor, highlights = []) {
 }
 
 const citeCardHtml = (cite, editable) => {
-  const title = escapeHtmlText(cite.title || '引用的笔记')
-  const inner = `<span class="cite-tag">引用</span><span class="cite-title">${title}</span><span class="cite-arrow">›</span>`
+  const title = escapeHtmlText(cite.title || tr('引用的笔记'))
+  const inner = `<span class="cite-tag">${tr('引用')}</span><span class="cite-title">${title}</span><span class="cite-arrow">›</span>`
   const attrs = `class="cite-card" data-cite-id="${escapeHtmlText(cite.id)}" data-cite-title="${escapeHtmlText(cite.title)}"`
   return editable
     ? `<div ${attrs} contenteditable="false">${inner}</div>\n`
@@ -101,7 +102,7 @@ const citeCardHtml = (cite, editable) => {
 }
 
 const refCardHtml = (ref, rawLine) => {
-  const label = ref.kind === 'snippet' ? '引用片段' : '引用文件'
+  const label = ref.kind === 'snippet' ? tr('引用片段') : tr('引用文件')
   return `<div class="ref-card" contenteditable="false" data-raw-line="${escapeHtmlText(rawLine.trim())}">` +
     `<span class="cite-tag">${label}</span><span class="cite-title">${escapeHtmlText(ref.path)}</span></div>\n`
 }
@@ -122,7 +123,7 @@ export function installNightMd(md, { editable = false } = {}) {
     token.map = [startLine, startLine + 1]
     token.content = cite ? citeCardHtml(cite, editable)
       : ref ? refCardHtml(ref, line)
-      : '<nav class="md-toc" contenteditable="false" data-toc="1"><p class="md-toc-title">目录</p></nav>\n'
+      : '<nav class="md-toc" contenteditable="false" data-toc="1"><p class="md-toc-title">' + tr('目录') + '</p></nav>\n'
     state.line = startLine + 1
     return true
   })
@@ -165,6 +166,6 @@ export function fillToc(root) {
       const level = Number(h.tagName[1])
       return `<a class="md-toc-item lv${level}" href="#${h.id}">${escapeHtmlText(h.textContent.replace(/^§/, '').trim())}</a>`
     }).join('')
-    nav.innerHTML = '<p class="md-toc-title">目录</p>' + items
+    nav.innerHTML = '<p class="md-toc-title">' + tr('目录') + '</p>' + items
   })
 }

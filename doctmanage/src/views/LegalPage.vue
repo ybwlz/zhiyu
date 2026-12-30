@@ -12,11 +12,11 @@
         <button class="legal-back" @click="pageBack">← {{ $t('返回') }}</button>
       </header>
 
-      <p v-if="i18nState.locale === 'en'" class="legal-note">{{ $t('各节标题与首段为英文译文，其余段落保留中文原文；如有出入，以中文版为准。') }}</p>
+      <p v-if="i18nState.locale === 'en'" class="legal-note">{{ $t('本页为英文译文；如有出入，以中文版为准。') }}</p>
       <div class="legal-body">
         <section v-for="(sec, i) in sections" :key="sec.title" class="legal-sec reveal">
           <h2 class="legal-sec-title"><span class="st-num">{{ String(i + 1).padStart(2, '0') }}</span>{{ $t(sec.title) }}</h2>
-          <p v-for="(p, j) in sec.paras" :key="j" class="legal-para" :class="{ 'is-bold': p.includes('加粗') || j === 0 }">{{ j === 0 ? $t(p) : p }}</p>
+          <p v-for="(p, j) in sec.paras" :key="j" class="legal-para" :class="{ 'is-bold': p.includes('加粗') || j === 0 }">{{ $t(p) }}</p>
         </section>
       </div>
     </div>
@@ -99,7 +99,7 @@ const pageBack = () => {
 }
 .legal-back:hover { color: var(--st-copper); }
 
-/* 英文模式注明：首段译文、其余中文原文 */
+/* 英文模式注明：全页译文、以中文版为准 */
 .legal-note {
   margin: 0 0 24px; padding: 12px 16px; border-radius: 12px;
   background: rgba(154, 106, 53, .1); border: 1px solid rgba(154, 106, 53, .3);

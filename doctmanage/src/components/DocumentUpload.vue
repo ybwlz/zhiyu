@@ -4,24 +4,24 @@
       <div class="form-section">
         <el-form :model="form" ref="formRef" label-width="120px" status-icon>
           <!-- 主标题 -->
-          <el-form-item class="form-item" label="主标题" prop="type" :rules="typeRules">
+          <el-form-item class="form-item" :label="$t('主标题')" prop="type" :rules="typeRules">
             <el-autocomplete
                 v-model="form.type"
-                placeholder="请输入主标题"
+                :placeholder="$t('请输入主标题')"
                 :disabled="uploadLoading"
                 :fetch-suggestions="querySearch"
             />
           </el-form-item>
 
           <!-- 文章标题 -->
-          <el-form-item class="form-item" label="文章标题" prop="title" :rules="titleRules">
-            <el-input class="input"  v-model="form.title" placeholder="请输入文章标题" :disabled="uploadLoading"/>
+          <el-form-item class="form-item" :label="$t('文章标题')" prop="title" :rules="titleRules">
+            <el-input class="input"  v-model="form.title" :placeholder="$t('请输入文章标题')" :disabled="uploadLoading"/>
           </el-form-item>
 
           <!-- 文件上传 -->
-          <el-form-item label="上传文件" prop="file" :rules="fileRules" :disabled="uploadLoading" >
+          <el-form-item :label="$t('上传文件')" prop="file" :rules="fileRules" :disabled="uploadLoading" >
             <template #label>
-              <span class="required">上传文件</span>
+              <span class="required">{{ $t('上传文件') }}</span>
             </template>
             <el-upload
                 class="upload-demo"
@@ -38,8 +38,8 @@
                 <div v-if="!form.file">
                   <i class="el-icon-upload"></i>
                   <div class="el-upload__text">
-                    <span>拖拽文件或点击上传</span><br />
-                    <span>仅限markdown文件</span>
+                    <span>{{ $t('拖拽文件或点击上传') }}</span><br />
+                    <span>{{ $t('仅限markdown文件') }}</span>
                   </div>
                 </div>
               </template>
@@ -54,7 +54,7 @@
                 @click="submitForm"
                 :disabled="uploadLoading"
             >
-              {{ uploadLoading ? '提交中...' : '提交'}}
+              {{ uploadLoading ? $t('提交中...') : $t('提交') }}
             </el-button>
           </el-form-item>
         </el-form>
@@ -63,12 +63,12 @@
       <!-- 右侧：预览区域 -->
       <div class="preview-section" v-if="form.file && markdownContent">
         <el-tabs v-model="activeTab" type="border-card" class="preview-tabs">
-          <el-tab-pane label="预览" name="preview">
+          <el-tab-pane :label="$t('预览')" name="preview">
             <div class="markdown-preview-wrapper">
               <div class="markdown-body preview-content" v-html="renderedMarkdown"></div>
             </div>
           </el-tab-pane>
-          <el-tab-pane label="源码" name="source">
+          <el-tab-pane :label="$t('源码')" name="source">
             <el-input
                 v-model="markdownContent"
                 type="textarea"
@@ -98,6 +98,7 @@ import container from 'markdown-it-container'
 import { mathInlinePlugin } from '@/utils/mathjax-render.js'
 import alerts from 'markdown-it-github-alerts'
 import toc from 'markdown-it-toc-done-right'
+import { t as tr } from '@/i18n/index.js'
 
 const slugify = (s) => {
   const text = String(s || '').replace(/<[^>]+>/g, '')
@@ -203,7 +204,7 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
   return  `<div class="code-block-wrapper">` +
             `<div class="code-header">` +
               `<span class="code-lang">${label}</span>` +
-              `<button class="copy-code-btn" aria-label="复制代码" data-code="${encodeURIComponent(token.content)}"></button>` +
+              `<button class="copy-code-btn" aria-label="${tr('复制代码')}" data-code="${encodeURIComponent(token.content)}"></button>` +
             `</div>` +
             `<pre class="${languageClass}"><code class="${languageClass}">${highlighted}</code></pre>` +
           `</div>`;
@@ -222,11 +223,11 @@ const activeTab = ref('preview');
 
 // 标题必填校验规则
 const titleRules = [
-  { required: true, message: '请输入文章标题', trigger: 'blur' }
+  { required: true, message: tr('请输入文章标题'), trigger: 'blur' }
 ];
 
 const typeRules = [
-  { required: true, message: '请输入主标题', trigger: 'blur' }
+  { required: true, message: tr('请输入主标题'), trigger: 'blur' }
 ]
 
 // 文件上传的校验规则
@@ -234,7 +235,7 @@ const fileRules = [
   {
     validator: (rule, value, callback) => {
       if (fileList.value.length === 0) {
-        callback(new Error('请上传一个文件'));
+        callback(new Error(tr('请上传一个文件')));
       } else {
         callback(); // 校验通过
       }
@@ -259,7 +260,7 @@ const beforeUpload = (file) => {
 
   // 校验文件扩展名是否为 .md
   if (fileExtension !== 'md') {
-    toast.error('只能上传 .md 文件');
+    toast.error(tr('只能上传 .md 文件'));
   } else {
     fileList.value = [file];
     form.value.file = file;
@@ -270,7 +271,7 @@ const beforeUpload = (file) => {
       markdownContent.value = e.target.result;
     };
     reader.onerror = () => {
-      toast.error('文件读取失败');
+      toast.error(tr('文件读取失败'));
     };
     reader.readAsText(file.raw);
   }
@@ -278,7 +279,7 @@ const beforeUpload = (file) => {
 
 // 处理文件列表超过限制
 const handleExceed = () => {
-  toast.error('只能上传一个文件');
+  toast.error(tr('只能上传一个文件'));
 };
 
 // const getData = () => {
@@ -329,7 +330,7 @@ const submitForm = () => {
           .then(res => {
             fileListStore.fetchDocs()
 
-            toast.success('上传成功')
+            toast.success(tr('上传成功'))
             form.value.file = null
             form.value.title = ''
             markdownContent.value = '' // 清空预览内容
@@ -339,13 +340,13 @@ const submitForm = () => {
           })
           .catch(err => {
             // 显示更详细的错误信息
-            toast.error('上传失败')
+            toast.error(tr('上传失败'))
           })
           .finally(() => {
             uploadLoading.value = false
           })
     } else {
-      toast.error('请把标题和文件填完整');
+      toast.error(tr('请把标题和文件填完整'));
       return false;
     }
   });

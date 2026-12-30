@@ -40,6 +40,7 @@ import { useRouter } from 'vue-router'
 import { cleanText } from '@/utils/mdText.js'
 import { typeGlyph, typeIcon } from '@/utils/typeIcon.js'
 import AppIcon from '@/design/AppIcon.vue'
+import { t as tr } from '@/i18n/index.js'
 
 const props = defineProps({ docs: { type: Array, default: () => [] } })
 const router = useRouter()
@@ -62,7 +63,7 @@ const marqueeCardStyle = (i) => {
 }
 const marqueeExcerpt = (doc) => {
   const t = cleanText(doc.content)
-  return t ? t.slice(0, 50) + '…' : '点击进入阅读完整内容'
+  return t ? t.slice(0, 50) + '…' : tr('点击进入阅读完整内容')
 }
 const fmtDate = (s) => (s || '').slice(0, 10)
 const goDoc = (doc) => router.push(`/zhiyu/docs/${doc.public_id}`)

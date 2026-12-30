@@ -293,7 +293,7 @@ function pickZip(e) {
   if (!f) return
   const bad = archiveFileCheck(f)
   if (bad) { toast.error(bad); return }
-  pack.value = { kind: 'zip', file: f, label: f.name, count: '包内' }
+  pack.value = { kind: 'zip', file: f, label: f.name, count: null }
   packResults.value = []; packResult.value = ''; packSeriesId.value = null
   packSeriesTitle.value = f.name.replace(/\.zip$/i, '')
 }

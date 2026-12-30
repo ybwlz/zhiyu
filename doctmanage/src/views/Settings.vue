@@ -1038,10 +1038,10 @@ export default {
 .acct-stats .stat span { font-size: var(--fs-xs); color: var(--text2); }
 .avatar-row { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) 0 var(--sp-1); }
 /* 行高统一 48px：border-box 下 min-height 就是整行高，内容高的行（多行输入）自然长高 */
-.set-row { display: flex; align-items: center; gap: var(--sp-3); padding: 10px 0; border-bottom: 1px solid var(--border); box-sizing: border-box; min-height: 48px; }
+.set-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); padding: 10px 0; border-bottom: 1px solid var(--border); box-sizing: border-box; min-height: 48px; }
 .set-row:last-child { border-bottom: none; }
 .set-row label { width: 86px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }
-.set-row-txt { flex: 1; min-width: 0; }
+.set-row-txt { flex: 1 1 170px; min-width: 0; }
 .set-row-title { font-size: 13.5px; color: var(--text1); }
 .set-row-sub { font-size: var(--fs-sm); color: var(--text2); margin-top: 2px; }
 .set-static { font-size: 13.5px; color: var(--text1); }
@@ -1091,7 +1091,7 @@ export default {
 }
 .switch.on i { left: 23px; }
 /* 主题四选 */
-.theme-pick { display: flex; gap: 14px; flex-shrink: 0; }
+.theme-pick { display: flex; gap: 14px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .theme-opt {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   background: none; border: none; padding: 2px; cursor: pointer;
@@ -1172,7 +1172,7 @@ export default {
 .set-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 8px; min-height: 36px; padding: 6px 12px; cursor: pointer; font-size: 12.5px; }
 .set-msg { font-size: 13px; color: var(--brand-1); margin: 12px 0 0; line-height: 1.6; }
 .set-msg.err { color: #c0392b; }
-.seg-pick { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.seg-pick { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .seg-btn {
   min-height: 40px; padding: 8px 14px; border-radius: 999px; cursor: pointer; font-family: inherit;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13px;

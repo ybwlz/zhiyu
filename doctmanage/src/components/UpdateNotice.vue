@@ -3,20 +3,20 @@
     <div v-if="show && data" class="update-notice">
       <div class="upd-icon"><AppIcon name="sparkles" /></div>
       <div class="upd-body">
-        <div class="upd-title">发现新版本<span v-if="data.build?.windows"> build {{ data.build.windows }}</span><span v-else> v{{ data.version }}</span></div>
+        <div class="upd-title">{{ $t('发现新版本') }}<span v-if="data.build?.windows"> build {{ data.build.windows }}</span><span v-else> v{{ data.version }}</span></div>
         <div class="upd-notes" v-if="!downloading">{{ notesText }}</div>
         <div v-else class="upd-progress">
           <div class="upd-bar"><div class="upd-fill" :style="{ width: pct + '%' }"></div></div>
-          <div class="upd-pct">{{ pct }}% · {{ pct >= 100 ? '正在重启应用…' : '正在下载更新…' }}</div>
+          <div class="upd-pct">{{ pct }}% · {{ pct >= 100 ? $t('正在重启应用…') : $t('正在下载更新…') }}</div>
         </div>
       </div>
       <div class="upd-actions" v-if="!downloading">
-        <button class="upd-btn" @click="startDownload">立即下载</button>
-        <button class="upd-btn ghost" @click="dismiss">暂不更新</button>
+        <button class="upd-btn" @click="startDownload">{{ $t('立即下载') }}</button>
+        <button class="upd-btn ghost" @click="dismiss">{{ $t('暂不更新') }}</button>
       </div>
       <div class="upd-actions" v-else>
-        <button class="upd-btn ghost" @click="paused ? resume() : pause()">{{ paused ? '继续' : '暂停' }}</button>
-        <button class="upd-btn ghost" @click="cancel">取消</button>
+        <button class="upd-btn ghost" @click="paused ? resume() : pause()">{{ paused ? $t('继续') : $t('暂停') }}</button>
+        <button class="upd-btn ghost" @click="cancel">{{ $t('取消') }}</button>
       </div>
     </div>
   </Transition>
@@ -26,6 +26,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { dismissKey, isNewer } from '@/buildInfo.js'
+import { t as tr } from '@/i18n/index.js'
 
 const show = ref(false)
 const data = ref(null)
@@ -36,8 +37,8 @@ const pct = ref(0)
 // 只显最新一条（失败时塞进来的错误文案是字符串，照常显）
 const notesText = computed(() => {
   const n = data.value?.notes
-  if (Array.isArray(n)) return n[0] || ''
-  return n || ''
+  if (Array.isArray(n)) return tr(n[0] || '')
+  return tr(n || '')
 })
 
 function dismiss() {
@@ -54,7 +55,7 @@ async function startDownload() {
   if (!window.desktop?.downloadUpdate) return
   const url = downloadUrl()
   if (!url) {
-    data.value = { ...data.value, notes: '没有可用的更新下载地址，请到官网手动下载' }
+    data.value = { ...data.value, notes: tr('没有可用的更新下载地址，请到官网手动下载') }
     return
   }
   downloading.value = true
@@ -63,7 +64,7 @@ async function startDownload() {
   const r = await window.desktop.downloadUpdate(url).catch((e) => ({ ok: false, error: e.message }))
   if (r && r.ok === false && !r.paused && !r.cancelled) {
     downloading.value = false
-    data.value = { ...data.value, notes: '下载失败：' + (r.error || '网络异常') }
+    data.value = { ...data.value, notes: tr('下载失败：{err}', { err: tr(r.error || '网络异常') }) }
   }
 }
 function pause() {
@@ -74,13 +75,13 @@ async function resume() {
   const url = downloadUrl()
   if (!url) {
     paused.value = true
-    data.value = { ...data.value, notes: '没有可用的更新下载地址，请到官网手动下载' }
+    data.value = { ...data.value, notes: tr('没有可用的更新下载地址，请到官网手动下载') }
     return
   }
   const r = await window.desktop.downloadUpdate(url).catch((e) => ({ ok: false, error: e.message }))
   if (r && r.ok === false && !r.paused && !r.cancelled) {
     paused.value = true
-    data.value = { ...data.value, notes: '继续下载失败：' + (r.error || '网络异常') }
+    data.value = { ...data.value, notes: tr('继续下载失败：{err}', { err: tr(r.error || '网络异常') }) }
   }
 }
 function cancel() {

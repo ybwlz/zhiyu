@@ -17,6 +17,7 @@
 import { ref, computed } from 'vue'
 import toast from '@/utils/toast.js'
 import { tryOpenApp, shareUrl, isMobileBrowser, DOWNLOAD_PATH } from '@/utils/openInApp.js'
+import { t as tr } from '@/i18n/index.js'
 
 const props = defineProps({
   kind: { type: String, required: true }, // note | series
@@ -38,21 +39,21 @@ function openApp() {
 async function copyLink() {
   if (!props.isPublic) {
     toast.warning(props.kind === 'series'
-      ? '这个合集还没有公开章节，链接发出去别人也打不开'
-      : '这篇还没公开，链接发出去别人也打不开')
+      ? tr('这个合集还没有公开章节，链接发出去别人也打不开')
+      : tr('这篇还没公开，链接发出去别人也打不开'))
     return
   }
   const url = shareUrl(props.kind, props.targetKey)
   if (!url) {
-    toast.error('链接没拼出来，稍后再试')
+    toast.error(tr('链接没拼出来，稍后再试'))
     return
   }
   const text = props.title ? `${props.title}\n${url}` : url
   try {
     await navigator.clipboard.writeText(text)
-    toast.success('链接已复制')
+    toast.success(tr('链接已复制'))
   } catch (e) {
-    toast.error('复制没成，可以手动复制地址栏链接')
+    toast.error(tr('复制没成，可以手动复制地址栏链接'))
   }
 }
 </script>

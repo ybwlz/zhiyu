@@ -93,7 +93,7 @@ async function doExport(){
   try{
     const r=await api.post('/export/backup',null,{responseType:'blob',timeout:300000})
     const url=URL.createObjectURL(r.data);const a=document.createElement('a')
-    a.href=url;a.download='知屿备份-'+new Date().toISOString().slice(0,10)+'.zip'
+    a.href=url;a.download=t('知屿备份-')+new Date().toISOString().slice(0,10)+'.zip'
     document.body.appendChild(a);a.click();a.remove()
     setTimeout(()=>URL.revokeObjectURL(url),4000)
     toast.success(t('备份导出好了，存好这个 zip'))
@@ -141,7 +141,7 @@ async function downloadSnapshot(name){
   try{
     const r=await api.get('/backup/snapshots/'+name,{responseType:'blob',timeout:300000})
     const url=URL.createObjectURL(r.data);const a=document.createElement('a')
-    a.href=url;a.download='知屿恢复前快照-'+name
+    a.href=url;a.download=t('知屿恢复前快照-')+name
     document.body.appendChild(a);a.click();a.remove()
     setTimeout(()=>URL.revokeObjectURL(url),4000)
   }catch(e){toast.error(errMsg(e,t('快照下载失败，稍后再试')))}

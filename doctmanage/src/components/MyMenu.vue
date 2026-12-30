@@ -4,40 +4,40 @@
      内容取登录用户（auth.user），不再依赖正在看的个人主页数据。 -->
 <template>
   <div v-if="drawerOpen && me" class="drawer-mask" @click="closeDrawer"></div>
-  <aside v-if="me" class="drawer" :class="{ open: drawerOpen }" aria-label="我的菜单"
+  <aside v-if="me" class="drawer" :class="{ open: drawerOpen }" :aria-label="$t('我的菜单')"
          @touchstart="onDrawerTouchStart" @touchend="onDrawerTouchEnd">
     <div class="drawer-head">
       <span class="drawer-avatar"><img v-if="me.avatar" :src="me.avatar" alt="" /><span v-else>{{ (me.nickname || me.username || '?').slice(0, 1) }}</span></span>
       <div class="drawer-id">
         <b>{{ me.nickname || me.username }}</b>
-        <span>{{ me.bio || '这个人很懒，什么也没写' }}</span>
+        <span>{{ me.bio || $t('这个人很懒，什么也没写') }}</span>
       </div>
-      <button ref="drawerCloseRef" class="drawer-close" type="button" aria-label="关闭菜单" @click="closeDrawer"><AppIcon name="x" /></button>
+      <button ref="drawerCloseRef" class="drawer-close" type="button" :aria-label="$t('关闭菜单')" @click="closeDrawer"><AppIcon name="x" /></button>
     </div>
     <nav class="drawer-nav">
-      <button type="button" @click="goDrawer('/zhiyu/edit-profile')"><AppIcon name="pen" /><span>编辑资料</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/admin')"><AppIcon name="book" /><span>书房</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/drafts')"><AppIcon name="pen" /><span>草稿箱</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/recycle-bin')"><AppIcon name="trash" /><span>回收站</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/series')"><AppIcon name="book" /><span>合集</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/questions')"><AppIcon name="target" /><span>题库</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/pet')"><AppIcon name="smile" /><span>宠物</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/focus')"><AppIcon name="clock" /><span>专注</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/achievements')"><AppIcon name="award" /><span>成就</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/tasks')"><AppIcon name="list" /><span>任务中心</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/mcp')"><AppIcon name="bot" /><span>外部接入</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/user/favorites')"><AppIcon name="star" /><span>收藏</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/messages')"><AppIcon name="chat" /><span>消息</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/activity')"><AppIcon name="refresh" /><span>动态</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/mall')"><AppIcon name="bag" /><span>商城</span><i>›</i></button>
-      <button type="button" @click="closeDrawer(); emitCapture()"><AppIcon name="pen" /><span>采集</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/user/stats')"><AppIcon name="chart" /><span>学习统计</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/docs')"><AppIcon name="book-open" /><span>阅览室</span><i>›</i></button>
-      <button type="button" @click="goDrawer('/zhiyu/help-feedback')"><AppIcon name="chat" /><span>帮助与反馈</span><i>›</i></button>
-      <button v-if="isAdminUser" type="button" @click="goDrawer('/zhiyu/admin-panel')"><AppIcon name="shield" /><span>管理后台</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/edit-profile')"><AppIcon name="pen" /><span>{{ $t('编辑资料') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/admin')"><AppIcon name="book" /><span>{{ $t('书房') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/drafts')"><AppIcon name="pen" /><span>{{ $t('草稿箱') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/recycle-bin')"><AppIcon name="trash" /><span>{{ $t('回收站') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/series')"><AppIcon name="book" /><span>{{ $t('合集') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/questions')"><AppIcon name="target" /><span>{{ $t('题库') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/pet')"><AppIcon name="smile" /><span>{{ $t('宠物') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/focus')"><AppIcon name="clock" /><span>{{ $t('专注') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/achievements')"><AppIcon name="award" /><span>{{ $t('成就') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/tasks')"><AppIcon name="list" /><span>{{ $t('任务中心') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/mcp')"><AppIcon name="bot" /><span>{{ $t('外部接入') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/user/favorites')"><AppIcon name="star" /><span>{{ $t('收藏') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/messages')"><AppIcon name="chat" /><span>{{ $t('消息') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/activity')"><AppIcon name="refresh" /><span>{{ $t('动态') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/mall')"><AppIcon name="bag" /><span>{{ $t('商城') }}</span><i>›</i></button>
+      <button type="button" @click="closeDrawer(); emitCapture()"><AppIcon name="pen" /><span>{{ $t('采集') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/user/stats')"><AppIcon name="chart" /><span>{{ $t('学习统计') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/docs')"><AppIcon name="book-open" /><span>{{ $t('阅览室') }}</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/help-feedback')"><AppIcon name="chat" /><span>{{ $t('帮助与反馈') }}</span><i>›</i></button>
+      <button v-if="isAdminUser" type="button" @click="goDrawer('/zhiyu/admin-panel')"><AppIcon name="shield" /><span>{{ $t('管理后台') }}</span><i>›</i></button>
     </nav>
     <div class="drawer-foot">
-      <button type="button" @click="goDrawer('/zhiyu/settings')"><AppIcon name="settings" /><span>设置</span><i>›</i></button>
+      <button type="button" @click="goDrawer('/zhiyu/settings')"><AppIcon name="settings" /><span>{{ $t('设置') }}</span><i>›</i></button>
     </div>
   </aside>
 </template>

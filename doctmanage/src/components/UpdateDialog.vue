@@ -4,19 +4,19 @@
      操作是右对齐的文字按钮，不再是网页卡片式弹窗。 -->
 <template>
   <div class="upd-mask" @click.self="$emit('close')">
-    <div class="upd-card" role="dialog" aria-modal="true" aria-label="发现新版本" v-trap="() => $emit('close')">
-      <button class="upd-x" @click="$emit('close')" aria-label="关闭">×</button>
-      <h3 class="upd-title">发现新版本</h3>
+    <div class="upd-card" role="dialog" aria-modal="true" :aria-label="$t('发现新版本')" v-trap="() => $emit('close')">
+      <button class="upd-x" @click="$emit('close')" :aria-label="$t('关闭')">×</button>
+      <h3 class="upd-title">{{ $t('发现新版本') }}</h3>
       <div class="upd-body">
-        <p class="upd-ver">v{{ info.version }}（当前 v{{ current }}）</p>
+        <p class="upd-ver">{{ $t('v{version}（当前 v{current}）', { version: info.version, current }) }}</p>
         <!-- 只显示最新一条更新说明：version.json 的 notes 是全量历史（几十条），
              全塞进来弹窗会比屏幕还高、取消按钮点不到。完整历史去 /changelog 看。 -->
-        <p v-if="info.notes && info.notes.length" class="upd-note">{{ info.notes[0] }}</p>
-        <router-link v-if="info.notes && info.notes.length > 1" class="upd-more" to="/changelog" @click="$emit('close')">查看完整更新日志（共 {{ info.notes.length }} 条）</router-link>
+        <p v-if="info.notes && info.notes.length" class="upd-note">{{ $t(info.notes[0]) }}</p>
+        <router-link v-if="info.notes && info.notes.length > 1" class="upd-more" to="/changelog" @click="$emit('close')">{{ $t('查看完整更新日志（共 {n} 条）', { n: info.notes.length }) }}</router-link>
       </div>
       <div class="upd-actions">
-        <button class="upd-btn" @click="$emit('close')">取消</button>
-        <button class="upd-btn primary" @click="goUpdate">立即更新</button>
+        <button class="upd-btn" @click="$emit('close')">{{ $t('取消') }}</button>
+        <button class="upd-btn primary" @click="goUpdate">{{ $t('立即更新') }}</button>
       </div>
     </div>
   </div>

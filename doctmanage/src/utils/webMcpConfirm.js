@@ -56,10 +56,10 @@ export function decideSuccessMsg(approve, data) {
 }
 
 export function decideErrorMsg(status, serverError, approve) {
-  const verb = approve ? '批准' : '拒绝'
   if (status === 410) return tr('这条请求已过期，没有删，也不用再处理了')
   if (status === 409) return tr('这条请求已经处理过了，没有重复执行')
   if (status === 404) return tr('这条请求不存在了，可能已经处理过，没有执行')
   const detail = String(serverError || '').trim()
-  return detail ? tr(verb + '失败，没有执行：{detail}', { detail }) : tr(verb + '失败，没有执行，请再试一次')
+  if (detail) return approve ? tr('批准失败，没有执行：{detail}', { detail }) : tr('拒绝失败，没有执行：{detail}', { detail })
+  return approve ? tr('批准失败，没有执行，请再试一次') : tr('拒绝失败，没有执行，请再试一次')
 }

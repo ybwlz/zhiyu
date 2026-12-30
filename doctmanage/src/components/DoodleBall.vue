@@ -5,55 +5,55 @@
   <div class="dball-wrap">
     <Transition name="dball">
       <div v-if="open" ref="panel" class="dball-panel" :style="panelPos" @pointerdown.stop>
-        <div class="dball-panel-head" @pointerdown="dragStart" title="按住拖动">
+        <div class="dball-panel-head" @pointerdown="dragStart" :title="$t('按住拖动')">
           <span class="dball-tip">{{ tipText }}</span>
-          <button class="dball-close" @click="closePanel" data-tip="收起" aria-label="收起">✕</button>
+          <button class="dball-close" @click="closePanel" :data-tip="$t('收起')" :aria-label="$t('收起')">✕</button>
         </div>
-        <div v-if="loadError" class="dball-loaderr">已保存的手绘没加载出来 <button type="button" @click="loadAnn">重试</button></div>
+        <div v-if="loadError" class="dball-loaderr">{{ $t('已保存的手绘没加载出来') }} <button type="button" @click="loadAnn">{{ $t('重试') }}</button></div>
         <!-- 当前笔状态条 -->
         <div class="dball-current">
           <span class="dball-cur-ico"><AppIcon :name="toolIcon" /></span>
-          <span class="dball-cur-name">{{ tool === 'eraser' ? '橡皮' : (tool === 'pen' ? '钢笔' : tool === 'ball' ? '圆珠笔' : tool === 'pencil' ? '铅笔' : '荧光笔') }}</span>
+          <span class="dball-cur-name">{{ $t(tool === 'eraser' ? '橡皮' : (tool === 'pen' ? '钢笔' : tool === 'ball' ? '圆珠笔' : tool === 'pencil' ? '铅笔' : '荧光笔')) }}</span>
           <span v-if="tool !== 'eraser'" class="dball-cur-color" :style="{ background: color }"></span>
           <span v-if="tool !== 'eraser'" class="dball-cur-line" :style="{ height: Math.max(2, width) + 'px', background: color }"></span>
         </div>
         <!-- 笔类型 -->
         <div class="dball-sec">
-          <button class="dball-tool" :class="{ sel: tool === 'pen' }" data-tip="钢笔：细而流畅（默认黑色）" aria-label="钢笔：细而流畅（默认黑色）" @click="pickTool('pen')"><AppIcon name="fountain-pen" /> 钢笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'pencil' }" data-tip="铅笔：硬笔细线" aria-label="铅笔：硬笔细线" @click="pickTool('pencil')"><AppIcon name="pencil" /> 铅笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'ball' }" data-tip="圆珠笔：中等圆润" aria-label="圆珠笔：中等圆润" @click="pickTool('ball')"><AppIcon name="pen" /> 圆珠笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'hl' }" data-tip="荧光笔：粗而醒目" aria-label="荧光笔：粗而醒目" @click="pickTool('hl')"><AppIcon name="highlighter" /> 荧光笔</button>
-          <button class="dball-tool" :class="{ sel: tool === 'eraser' }" data-tip="橡皮擦" aria-label="橡皮擦" @click="pickTool('eraser')"><AppIcon name="eraser" /> 橡皮</button>
+          <button class="dball-tool" :class="{ sel: tool === 'pen' }" :data-tip="$t('钢笔：细而流畅（默认黑色）')" :aria-label="$t('钢笔：细而流畅（默认黑色）')" @click="pickTool('pen')"><AppIcon name="fountain-pen" /> {{ $t('钢笔') }}</button>
+          <button class="dball-tool" :class="{ sel: tool === 'pencil' }" :data-tip="$t('铅笔：硬笔细线')" :aria-label="$t('铅笔：硬笔细线')" @click="pickTool('pencil')"><AppIcon name="pencil" /> {{ $t('铅笔') }}</button>
+          <button class="dball-tool" :class="{ sel: tool === 'ball' }" :data-tip="$t('圆珠笔：中等圆润')" :aria-label="$t('圆珠笔：中等圆润')" @click="pickTool('ball')"><AppIcon name="pen" /> {{ $t('圆珠笔') }}</button>
+          <button class="dball-tool" :class="{ sel: tool === 'hl' }" :data-tip="$t('荧光笔：粗而醒目')" :aria-label="$t('荧光笔：粗而醒目')" @click="pickTool('hl')"><AppIcon name="highlighter" /> {{ $t('荧光笔') }}</button>
+          <button class="dball-tool" :class="{ sel: tool === 'eraser' }" :data-tip="$t('橡皮擦')" :aria-label="$t('橡皮擦')" @click="pickTool('eraser')"><AppIcon name="eraser" /> {{ $t('橡皮') }}</button>
         </div>
         <!-- 颜色 -->
         <div class="dball-sec dball-colors">
           <button
             v-for="c in colors" :key="c"
             class="dball-color" :style="{ background: c }"
-            :aria-label="'画笔颜色 ' + c" :aria-pressed="color === c && tool !== 'eraser'"
+            :aria-label="$t('画笔颜色 {color}', { color: c })" :aria-pressed="color === c && tool !== 'eraser'"
             :class="{ sel: color === c && tool !== 'eraser' }"
             @click="color = c; if (tool === 'eraser') tool = 'pen'"
           ></button>
-          <label class="dball-color-custom" data-tip="自定义颜色">
-            <input type="color" aria-label="自定义画笔颜色" :value="color" @input="color = $event.target.value; if (tool === 'eraser') tool = 'pen'" />
+          <label class="dball-color-custom" :data-tip="$t('自定义颜色')">
+            <input type="color" :aria-label="$t('自定义画笔颜色')" :value="color" @input="color = $event.target.value; if (tool === 'eraser') tool = 'pen'" />
           </label>
         </div>
         <!-- 粗细：自定义横条滑块 -->
         <div class="dball-sec dball-widths">
-          <span class="dball-w-label">粗细</span>
-          <input type="range" aria-label="画笔粗细" min="1" max="30" step="1" v-model.number="width" class="dball-w-range" />
+          <span class="dball-w-label">{{ $t('粗细') }}</span>
+          <input type="range" :aria-label="$t('画笔粗细')" min="1" max="30" step="1" v-model.number="width" class="dball-w-range" />
           <span class="dball-w-val">{{ width }}px</span>
         </div>
         <!-- 操作：先撤销/清空本批，清空后才显示「删已存」 -->
         <div class="dball-sec dball-ops">
-          <button class="dball-tool" @click="undo">↩ 撤销</button>
-          <button class="dball-tool" @click="clearAll"><AppIcon name="eraser" /> 清空</button>
-          <button v-if="savedStrokes.length && !strokes.length" class="dball-tool del" data-tip="删除已保存的手绘（需先清空本批）" aria-label="删除已保存的手绘（需先清空本批）" @click="delSaved"><AppIcon name="trash" /> 删已存</button>
+          <button class="dball-tool" @click="undo">↩ {{ $t('撤销') }}</button>
+          <button class="dball-tool" @click="clearAll"><AppIcon name="eraser" /> {{ $t('清空') }}</button>
+          <button v-if="savedStrokes.length && !strokes.length" class="dball-tool del" :data-tip="$t('删除已保存的手绘（需先清空本批）')" :aria-label="$t('删除已保存的手绘（需先清空本批）')" @click="delSaved"><AppIcon name="trash" /> {{ $t('删已存') }}</button>
         </div>
         <!-- 手指是否也绘制：默认关，触控笔/鼠标书写、手指滚动页面；开启后手指也能画 -->
         <label class="dball-finger">
           <input type="checkbox" v-model="fingerDraw" @change="onFingerDrawChange" />
-          手指也绘制
+          {{ $t('手指也绘制') }}
         </label>
         <button class="dball-save" @click="save">{{ saveText }}</button>
       </div>
@@ -74,6 +74,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { normalizeStrokes } from '@/utils/annotation.js'
 import AppIcon from '@/design/AppIcon.vue'
+import { t as tr } from '@/i18n/index.js'
 
 export default {
   name: 'DoodleBall',
@@ -112,12 +113,12 @@ export default {
   },
   computed: {
     tipText() {
-      if (this._tgtCanvas) return '在批注框内手绘，完成后并入批注内容'
-      return this.isMine ? '在笔记上自由手绘，保存即存到当前笔记' : '在笔记上自由手绘（仅预览，不改原版）'
+      if (this._tgtCanvas) return tr('在批注框内手绘，完成后并入批注内容')
+      return this.isMine ? tr('在笔记上自由手绘，保存即存到当前笔记') : tr('在笔记上自由手绘（仅预览，不改原版）')
     },
     saveText() {
-      if (this._tgtCanvas) return '完成并并入批注'
-      return this.isMine ? '保存手绘' : '保存并加入书房'
+      if (this._tgtCanvas) return tr('完成并并入批注')
+      return this.isMine ? tr('保存手绘') : tr('保存并加入书房')
     },
     toolIcon() {
       return { eraser: 'eraser', pen: 'fountain-pen', ball: 'pen', pencil: 'pencil', hl: 'highlighter' }[this.tool] || 'fountain-pen'
@@ -218,7 +219,7 @@ export default {
     },
     // AI 助手“删除涂鸦”动作 → 删除已保存的涂鸦
     onDeleteReq() {
-      if (!this.savedAnnId) { toast.info('这篇笔记没有已保存的手绘'); return }
+      if (!this.savedAnnId) { toast.info(tr('这篇笔记没有已保存的手绘')); return }
       this.delSaved()
     },
     positionPanel(d) {
@@ -268,20 +269,20 @@ export default {
     async delSaved() {
       if (!this.savedAnnId) return
       try {
-        await confirmDialog('确定删除已保存的手绘？只删历史，本批新画的不受影响。', '删除已保存的手绘', {
-          confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning',
+        await confirmDialog(tr('确定删除已保存的手绘？只删历史，本批新画的不受影响。'), tr('删除已保存的手绘'), {
+          confirmButtonText: tr('删除'), cancelButtonText: tr('取消'), type: 'warning',
           customClass: 'zhy-doodle-confirm',
         })
       } catch (e) { return }
       try {
         await api.delete('/annotations/' + this.savedAnnId)
-        toast.success('已删除已保存的手绘')
+        toast.success(tr('已删除已保存的手绘'))
         this.savedStrokes = []
         this.savedAnnId = null
         this.savedWH = { w: 0, h: 0 }
         this.redraw()
         this.loadAnn()
-      } catch (e) { toast.error(e.response?.data?.error || '删除失败') }
+      } catch (e) { toast.error(tr(e.response?.data?.error || '删除失败')) }
     },
     // ── 工具 ──
     pickTool(t) {
@@ -561,11 +562,11 @@ export default {
     // ── 保存：书房直接挂当前笔记 / 广场询问后复制副本 ──
     async save() {
       const auth = useAuthStore()
-      if (!auth.isLogin) { toast.warning('请先登录再保存涂鸦'); return }
-      if (!this.strokes.length) { toast.info('还没有画内容，先涂几笔再保存'); return }
+      if (!auth.isLogin) { toast.warning(tr('请先登录再保存涂鸦')); return }
+      if (!this.strokes.length) { toast.info(tr('还没有画内容，先涂几笔再保存')); return }
       // 新建笔记（尚未保存，docId 为 NaN/空）时无法把涂鸦挂到笔记上：先保存笔记再手绘
       if (!this._tgtCanvas && !(Number.isFinite(this.docId) && this.docId > 0)) {
-        toast.warning('请先保存笔记，再保存手绘')
+        toast.warning(tr('请先保存笔记，再保存手绘'))
         return
       }
       // 批注框手绘：把笔迹交给编辑页，合并进批注内容
@@ -581,9 +582,9 @@ export default {
       const payload = { strokes: normalizeStrokes(this.strokes, cv), canvas_w: cv ? cv.width : 0, canvas_h: cv ? cv.height : 0 }
       if (!this.isMine) {
         try {
-          await confirmDialog('将复制一份（含涂鸦）到你的书房，作者原版不受影响。', '保存并加入书房？', { confirmButtonText: '保存到书房', cancelButtonText: '不保存', type: 'info' })
+          await confirmDialog(tr('将复制一份（含涂鸦）到你的书房，作者原版不受影响。'), tr('保存并加入书房？'), { confirmButtonText: tr('保存到书房'), cancelButtonText: tr('不保存'), type: 'info' })
         } catch (e) {
-          toast.info('已丢弃涂鸦，未保存')
+          toast.info(tr('已丢弃涂鸦，未保存'))
           return
         }
       }
@@ -591,9 +592,9 @@ export default {
         const res = await api.post(`/docs/${this.docId}/copy-to-studio`, payload)
         this.strokes = []
         this.redraw()
-        if (res.data.copied) toast.success('已保存到书房：' + res.data.title)
-        else { toast.success('涂鸦已保存到当前笔记'); this.loadAnn() }
-      } catch (e) { toast.error(e.response?.data?.error || '保存失败') }
+        if (res.data.copied) toast.success(tr('已保存到书房：{title}', { title: res.data.title }))
+        else { toast.success(tr('涂鸦已保存到当前笔记')); this.loadAnn() }
+      } catch (e) { toast.error(tr(e.response?.data?.error || '保存失败')) }
     },
   },
 }

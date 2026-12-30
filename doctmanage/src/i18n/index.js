@@ -23,8 +23,11 @@ import tools4 from './en-tools4.js'
 import changelog from './en-changelog.js'
 import serverCopy from './en-server-copy.js'
 import toolball from './en-toolball.js'
+import legalRest from './en-legal-rest.js'
+import finalSweep from './en-final.js'
+import serverErrors from './en-server-errors.js'
 
-export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils, ...study, ...tasksSeries, ...social, ...adminPanel, ...site, ...tools4, ...changelog, ...serverCopy, ...toolball }
+export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils, ...study, ...tasksSeries, ...social, ...adminPanel, ...site, ...tools4, ...changelog, ...serverCopy, ...toolball, ...legalRest, ...finalSweep, ...serverErrors }
 export const LANGUAGE_KEY = 'zhiyu_language'
 
 export const i18nState = reactive({ pref: 'system', locale: 'zh' })

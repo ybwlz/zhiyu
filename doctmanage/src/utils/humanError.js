@@ -18,7 +18,7 @@ export function humanError(e, fallback) {
   if (msg && CODE_TEXT[msg]) return tr(CODE_TEXT[msg])
   // 纯英文下划线代码一律不露，换成兜底人话
   if (msg && /^[a-z][a-z0-9_]*$/.test(msg)) return fallback
-  if (msg) return msg
+  if (msg) return tr(msg)
   const kind = classifyNetError(e)
   if (kind === 'timeout') return tr('等太久没等到回应，结果没确认成，可能已经生效了，刷新看看')
   if (kind === 'offline') return tr('连不上服务器，可能是网络断了，恢复后会自动刷新')

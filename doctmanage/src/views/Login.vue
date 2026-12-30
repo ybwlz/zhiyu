@@ -91,7 +91,7 @@ const doReset = async () => {
   } catch (e) {
     const msg = humanError(e, t('重置失败，稍后再试'))
     toast.error(msg)
-    if (msg.includes('验证码已过期') || msg.includes('错误次数过多')) resetCountdown.value = 0
+    if (String(e?.response?.data?.error || '').includes('验证码已过期') || String(e?.response?.data?.error || '').includes('错误次数过多')) resetCountdown.value = 0
   } finally {
     resetting.value = false
   }
@@ -177,7 +177,7 @@ const doEmailLogin = () => {
     }).catch((e) => {
       const msg = humanError(e, t('登录失败，稍后再试'))
       toast.error(msg)
-      if (msg.includes('验证码已过期') || msg.includes('错误次数过多')) countdown.value = 0
+      if (String(e?.response?.data?.error || '').includes('验证码已过期') || String(e?.response?.data?.error || '').includes('错误次数过多')) countdown.value = 0
     }).finally(() => { loading.value = false })
   } catch (e) {
     toast.error(humanError(e, t('登录失败，稍后再试')))
@@ -334,10 +334,10 @@ const doPwdLogin = () => {
               <button class="legal-close" type="button" :aria-label="$t('关闭')" @click="legalOpen = false">✕</button>
             </div>
             <div class="legal-modal-body">
-              <p v-if="i18nState.locale === 'en'" class="lm-note">{{ $t('各节标题与首段为英文译文，其余段落保留中文原文；如有出入，以中文版为准。') }}</p>
+              <p v-if="i18nState.locale === 'en'" class="lm-note">{{ $t('本页为英文译文；如有出入，以中文版为准。') }}</p>
               <section v-for="sec in legalSections" :key="sec.title" class="lm-sec">
                 <h4 class="lm-sec-title">{{ $t(sec.title) }}</h4>
-                <p v-for="(p, j) in sec.paras" :key="j" class="lm-para">{{ j === 0 ? $t(p) : p }}</p>
+                <p v-for="(p, j) in sec.paras" :key="j" class="lm-para">{{ $t(p) }}</p>
               </section>
             </div>
             <div class="legal-modal-foot">

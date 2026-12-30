@@ -1,19 +1,19 @@
 <template>
   <Teleport to="body">
     <div
-      v-if="visible" class="img-viewer" role="dialog" aria-modal="true" aria-label="大图预览" v-trap="close" @click.self="close" @wheel.prevent="onWheel"
+      v-if="visible" class="img-viewer" role="dialog" aria-modal="true" :aria-label="$t('大图预览')" v-trap="close" @click.self="close" @wheel.prevent="onWheel"
       @touchstart="onTouchStart" @touchmove.prevent="onTouchMove" @touchend="onTouchEnd"
       @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp"
     >
       <img
         v-if="!loadError"
-        :src="url" alt="大图预览" draggable="false"
+        :src="url" :alt="$t('大图预览')" draggable="false"
         :style="{ transform: `translate(${tx}px, ${ty}px) scale(${scale})` }"
         @click.stop @dblclick.stop="toggleZoom" @error="loadError = true"
       />
-      <p v-else class="iv-error" @click.stop>图片加载失败，可能是图片已被删除或网络不通</p>
-      <button class="iv-close" @click="close" title="关闭 (Esc)" aria-label="关闭大图">✕</button>
-      <span class="iv-hint">双指缩放 · 拖动查看 · 双击放大/还原 · 点击空白处关闭</span>
+      <p v-else class="iv-error" @click.stop>{{ $t('图片加载失败，可能是图片已被删除或网络不通') }}</p>
+      <button class="iv-close" @click="close" :title="$t('关闭 (Esc)')" :aria-label="$t('关闭大图')">✕</button>
+      <span class="iv-hint">{{ $t('双指缩放 · 拖动查看 · 双击放大/还原 · 点击空白处关闭') }}</span>
     </div>
   </Teleport>
 </template>

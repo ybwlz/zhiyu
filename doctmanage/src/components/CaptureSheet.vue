@@ -8,17 +8,17 @@
 <template>
   <Transition name="cs-fade">
     <div v-if="open" class="cs-mask" @click.self="close">
-      <div class="cs-sheet" role="dialog" aria-modal="true" aria-label="采集" v-trap="close">
+      <div class="cs-sheet" role="dialog" aria-modal="true" :aria-label="$t('采集')" v-trap="close">
         <div class="cs-head">
-          <span>采集</span>
-          <button class="cs-close" type="button" aria-label="关闭" @click="close">✕</button>
+          <span>{{ $t('采集') }}</span>
+          <button class="cs-close" type="button" :aria-label="$t('关闭')" @click="close">✕</button>
         </div>
 
         <button class="cs-item" type="button" :disabled="busy" @click="writeNote">
           <span class="cs-ico"><AppIcon name="pen" /></span>
           <span class="cs-txt">
-            <b>写笔记</b>
-            <i>打开编辑器，写正文、公式、代码</i>
+            <b>{{ $t('写笔记') }}</b>
+            <i>{{ $t('打开编辑器，写正文、公式、代码') }}</i>
           </span>
           <span class="cs-arrow">→</span>
         </button>
@@ -26,8 +26,8 @@
         <button class="cs-item" type="button" :disabled="busy" @click="pickPhoto">
           <span class="cs-ico"><AppIcon name="camera" /></span>
           <span class="cs-txt">
-            <b>{{ busy ? '上传中…' : '拍照' }}</b>
-            <i>拍书、板书、试卷，存成图文笔记</i>
+            <b>{{ busy ? $t('上传中…') : $t('拍照') }}</b>
+            <i>{{ $t('拍书、板书、试卷，存成图文笔记') }}</i>
           </span>
           <span class="cs-arrow">→</span>
         </button>
@@ -35,17 +35,17 @@
         <button class="cs-item is-disabled" type="button" disabled>
           <span class="cs-ico"><AppIcon name="mic" /></span>
           <span class="cs-txt">
-            <b>语音</b>
-            <i>录一段，自动转文字</i>
+            <b>{{ $t('语音') }}</b>
+            <i>{{ $t('录一段，自动转文字') }}</i>
           </span>
-          <span class="cs-soon">即将上线</span>
+          <span class="cs-soon">{{ $t('即将上线') }}</span>
         </button>
 
         <!-- 桌面网页版：链接 / 文字采集（手机 sheet 里不显示） -->
         <div class="cs-link-row">
-          <input v-model="linkText" class="cs-link-input" type="text" aria-label="粘贴链接或文字，存成笔记" placeholder="粘贴链接或文字，存成笔记…" @keyup.enter="submitLink" />
-          <button class="cs-link-paste" type="button" @click="pasteFromClipboard">粘贴</button>
-          <button class="cs-link-go" type="button" :disabled="!linkText.trim() || busy" @click="submitLink">存成笔记</button>
+          <input v-model="linkText" class="cs-link-input" type="text" :aria-label="$t('粘贴链接或文字，存成笔记')" :placeholder="$t('粘贴链接或文字，存成笔记…')" @keyup.enter="submitLink" />
+          <button class="cs-link-paste" type="button" @click="pasteFromClipboard">{{ $t('粘贴') }}</button>
+          <button class="cs-link-go" type="button" :disabled="!linkText.trim() || busy" @click="submitLink">{{ $t('存成笔记') }}</button>
         </div>
 
         <p v-if="err" class="cs-err">{{ err }}</p>
@@ -63,6 +63,7 @@ import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
+import { t as tr } from '@/i18n/index.js'
 
 const props = defineProps({ open: { type: Boolean, default: false } })
 const emit = defineEmits(['update:open'])
@@ -81,9 +82,9 @@ function close() { emit('update:open', false); err.value = '' }
 function submitLink() {
   if (!ensureLogin()) return
   const text = linkText.value.trim()
-  if (!text) { err.value = '先粘贴链接或写点文字'; return }
+  if (!text) { err.value = tr('先粘贴链接或写点文字'); return }
   err.value = ''
-  const title = '采集笔记 ' + new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const title = tr('采集笔记') + ' ' + new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
   const isUrl = /^https?:\/\/\S+$/.test(text)
   sessionStorage.setItem('zhiyu_upload_new', JSON.stringify({
     title,
@@ -103,9 +104,9 @@ async function pasteFromClipboard() {
   try {
     const t = await navigator.clipboard?.readText?.()
     if (t) linkText.value = t
-    else err.value = '剪贴板是空的，请手动粘贴'
+    else err.value = tr('剪贴板是空的，请手动粘贴')
   } catch (e) {
-    err.value = '浏览器不允许直接读取剪贴板，请手动粘贴'
+    err.value = tr('浏览器不允许直接读取剪贴板，请手动粘贴')
   }
 }
 
@@ -134,7 +135,7 @@ async function onPick(e) {
   e.target.value = ''
   if (!file) return
   if (file.size > 2 * 1024 * 1024) {
-    err.value = '图片不能超过 2MB（后端限制）'
+    err.value = tr('图片不能超过 2MB（后端限制）')
     return
   }
   busy.value = true
@@ -143,10 +144,10 @@ async function onPick(e) {
     fd.append('file', file)
     const up = await api.post('/upload/image', fd)
     const url = up.data?.url
-    if (!url) throw new Error('上传未返回地址')
+    if (!url) throw new Error(tr('上传未返回地址'))
 
     // 图片直接进正文，落到编辑器确认后再保存（复用 Admin.vue 的上传->编辑器通道）
-    const title = '拍照笔记 ' + new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    const title = tr('拍照笔记') + ' ' + new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
     sessionStorage.setItem('zhiyu_upload_new', JSON.stringify({
       title,
       type: '',
@@ -156,7 +157,7 @@ async function onPick(e) {
     emit('update:open', false)
     router.push('/zhiyu/edit')
   } catch (e2) {
-    err.value = e2?.response?.data?.error || e2?.message || '上传失败'
+    err.value = tr(e2?.response?.data?.error || '') || e2?.message || tr('上传失败')
   } finally {
     busy.value = false
   }

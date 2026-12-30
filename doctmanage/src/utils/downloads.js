@@ -4,6 +4,7 @@
 //  Windows 大小写成约56MB/约32MB，真实安装器约 20MB）。
 // 同源优先（官网打开时读本站 /downloads/…），同源读不到再退官网绝对
 // 地址（桌面壳 file 协议、本地预览时本站没有 downloads 目录）。
+import { t as tr, i18nState } from '../i18n/index.js'
 const PROD = 'https://www.zhiyur.cn/downloads/'
 
 async function fetchJson(name) {
@@ -33,7 +34,7 @@ export async function fetchVersionInfo() {
   // 200 但缺字段（部署半截/文件写坏）不许当成功：页面会显空版本号、
   // Windows 卡装作现行版。抛错走各页的失败明说+重试。
   if (!j || !j.version || !(j.build?.android > 0) || !(j.build?.windows > 0) || !j.apk_url) {
-    throw new Error('版本信息不完整')
+    throw new Error(tr('版本信息不完整'))
   }
   return {
     version: j.version,
@@ -51,13 +52,13 @@ export async function fetchChecksums() {
   const cs = (j && typeof j === 'object') ? (j.files || j) : {}
   // 空/畸形不许当成功：页面会静默没有大小和校验和，用户以为不用核对
   const ok = Object.values(cs).some((e) => e && /^[0-9a-f]{64}$/.test(e.sha256 || '') && e.size > 0)
-  if (!ok) throw new Error('校验和信息不完整')
+  if (!ok) throw new Error(tr('校验和信息不完整'))
   return cs
 }
 
 export function sizeText(checksums, file) {
   const n = checksums?.[file]?.size
-  return n ? '约 ' + Math.round(n / 1048576) + 'MB' : ''
+  return n ? tr('约 {n}MB', { n: Math.round(n / 1048576) }) : ''
 }
 
 // Windows 包是不是明显落后手机版：build 差 20 以上算旧版，页面必须
@@ -76,7 +77,9 @@ export async function fetchFileUpdated(url) {
     if (!r.ok || !lm) return ''
     const d = new Date(lm)
     if (isNaN(d)) return ''
-    return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`
+    return i18nState.locale === 'en'
+    ? d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+    : `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`
   } catch { return '' }
 }
 

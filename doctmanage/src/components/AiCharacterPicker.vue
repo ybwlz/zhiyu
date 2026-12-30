@@ -3,7 +3,7 @@
      切换时调 setAiCharacter（按用户存 key），并派发 zhiyu-ai-character 事件，
      同页已挂载的 AiAvatar 实例即时换形象；同时 emit change 供父组件接线。 -->
 <template>
-  <div class="ai-char-picker" role="radiogroup" aria-label="选择 AI 形象">
+  <div class="ai-char-picker" role="radiogroup" :aria-label="$t('选择 AI 形象')">
     <button
       v-for="c in CHARACTERS"
       :key="c.id"
@@ -12,13 +12,13 @@
       :class="{ on: c.id === selected }"
       :aria-checked="c.id === selected"
       role="radio"
-      :title="c.desc"
+      :title="$t(c.desc)"
       @click="choose(c.id)"
     >
       <span class="ai-char-ball">
         <AiAvatar :character="c.id" mood="idle" />
       </span>
-      <span class="ai-char-name">{{ c.name }}</span>
+      <span class="ai-char-name">{{ $t(c.name) }}</span>
       <span v-if="c.id === selected" class="ai-char-check" aria-hidden="true">
         <svg viewBox="0 0 12 12"><path d="M2 6.5 L4.8 9 L10 3" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </span>

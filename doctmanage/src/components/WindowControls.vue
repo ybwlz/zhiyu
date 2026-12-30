@@ -1,31 +1,31 @@
 <template>
   <div v-if="isElectron" class="wc-controls">
-    <button class="wc-btn" title="最小化" aria-label="最小化" @click="minimize">
+    <button class="wc-btn" :title="$t('最小化')" :aria-label="$t('最小化')" @click="minimize">
       <svg width="11" height="11" viewBox="0 0 11 11"><line x1="0.5" y1="5.5" x2="10.5" y2="5.5" stroke="currentColor" stroke-width="1.1" /></svg>
     </button>
-    <button class="wc-btn" :title="isMaximized ? '还原' : '最大化'" :aria-label="isMaximized ? '还原' : '最大化'" @click="maximize">
+    <button class="wc-btn" :title="isMaximized ? $t('还原') : $t('最大化')" :aria-label="isMaximized ? $t('还原') : $t('最大化')"" @click="maximize">
       <svg v-if="!isMaximized" width="11" height="11" viewBox="0 0 11 11"><rect x="0.8" y="0.8" width="9.4" height="9.4" fill="none" stroke="currentColor" stroke-width="1.1" /></svg>
       <svg v-else width="11" height="11" viewBox="0 0 11 11"><path d="M2.8 2.8 V0.8 H10.2 V8.2 H8.2" fill="none" stroke="currentColor" stroke-width="1.1" /><rect x="0.8" y="2.8" width="7.4" height="7.4" fill="none" stroke="currentColor" stroke-width="1.1" /></svg>
     </button>
-    <button class="wc-btn wc-close" title="关闭" aria-label="关闭" @click="close">
+    <button class="wc-btn wc-close" :title="$t('关闭')" :aria-label="$t('关闭')" @click="close">
       <svg width="11" height="11" viewBox="0 0 11 11"><line x1="1" y1="1" x2="10" y2="10" stroke="currentColor" stroke-width="1.1" /><line x1="10" y1="1" x2="1" y2="10" stroke="currentColor" stroke-width="1.1" /></svg>
     </button>
   </div>
 
   <!-- 关闭确认弹窗（站内风格）：默认缩小到托盘，可勾选不再询问 -->
   <div v-if="isElectron && closeModal" class="modal-mask" @click.self="closeModal = false">
-    <div class="modal" role="dialog" aria-modal="true" aria-label="退出知屿" v-trap="() => closeModal = false">
+    <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('退出知屿')" v-trap="() => closeModal = false">
       <div class="modal-head">
-        <b>退出知屿？</b>
-        <button class="modal-close" type="button" aria-label="关闭" @click="closeModal = false">✕</button>
+        <b>{{ $t('退出知屿？') }}</b>
+        <button class="modal-close" type="button" :aria-label="$t('关闭')" @click="closeModal = false">✕</button>
       </div>
       <div class="modal-body">
-        <p class="modal-desc">关闭后知屿将缩小到系统托盘，仍在后台运行，随时可恢复。</p>
-        <label class="dont-ask"><input type="checkbox" v-model="dontAsk" /> 不再询问（记住本次选择）</label>
+        <p class="modal-desc">{{ $t('关闭后知屿将缩小到系统托盘，仍在后台运行，随时可恢复。') }}</p>
+        <label class="dont-ask"><input type="checkbox" v-model="dontAsk" /> {{ $t('不再询问（记住本次选择）') }}</label>
       </div>
       <div class="modal-foot">
-        <button class="ap-btn ghost" @click="doQuit">直接退出</button>
-        <button class="ap-btn" @click="doHide">缩小到托盘</button>
+        <button class="ap-btn ghost" @click="doQuit">{{ $t('直接退出') }}</button>
+        <button class="ap-btn" @click="doHide">{{ $t('缩小到托盘') }}</button>
       </div>
     </div>
   </div>

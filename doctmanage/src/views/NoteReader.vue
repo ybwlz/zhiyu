@@ -1539,7 +1539,7 @@ const applyAnnMarks = () => {
       const mark = document.createElement('mark')
       mark.className = 'ann-mark ann-mark-' + n.type
       mark.dataset.annId = String(n.id)
-      mark.title = n.type === 'margin-note' && n.text ? n.text : n.label
+      mark.title = n.type === 'margin-note' && n.text ? n.text : tr(n.label)
       try { range.surroundContents(mark) } catch (e) { n.anchored = false }
     }
   }
@@ -1981,7 +1981,7 @@ const sendFriendReq = async () => {
           <h3 class="mn-title">{{ $t('页边注（{n}）', { n: marginNotes.length }) }}</h3>
           <div v-for="n in marginNotes" :key="n.id" class="mn-item" :data-mn-id="n.id">
             <button type="button" class="mn-main" @click="jumpMarginNote(n)">
-              <span class="mn-label">{{ n.label }}</span>
+              <span class="mn-label">{{ $t(n.label) }}</span>
               <span class="mn-body">
                 <span v-if="n.anchor" class="mn-anchor">{{ n.anchor }}</span>
                 <span v-if="n.text && mnEditId !== n.id" class="mn-text">{{ n.text }}</span>
@@ -2310,7 +2310,7 @@ const sendFriendReq = async () => {
             <div v-else-if="!marginNotes.length" class="rd-rail-empty">{{ isMine ? $t('还没有页边注，选中正文就能高亮、批注。') : $t('暂无页边注。') }}</div>
             <div v-for="n in marginNotes" :key="'rail-mn-' + n.id" class="mn-item" :data-mn-id="n.id">
               <button type="button" class="mn-main" @click="jumpMarginNote(n)">
-                <span class="mn-label">{{ n.label }}</span>
+                <span class="mn-label">{{ $t(n.label) }}</span>
                 <span class="mn-body">
                   <span v-if="n.anchor" class="mn-anchor">{{ n.anchor }}</span>
                   <span v-if="n.text && mnEditId !== n.id" class="mn-text">{{ n.text }}</span>

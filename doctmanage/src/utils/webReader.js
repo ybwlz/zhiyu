@@ -1,5 +1,6 @@
 // 网页阅读页纯逻辑（供单测）：进度口径 / 系列上下篇 / 公开判定
 // 定案（yao）：阅读进度只算正文，读到正文结尾即 100%，评论/打分区不算。
+import { t as tr } from '../i18n/index.js'
 
 /**
  * 正文进度百分比。
@@ -34,8 +35,8 @@ export function pickSeriesNeighbors(items) {
   if (!Array.isArray(items) || !items.length) return null
   const it = items[0]
   if (!it || (!it.previous && !it.next && !it.series?.id)) return null
-  const title = it.series?.title || '合集'
-  const label = it.total ? `${title} · 第 ${it.position}/${it.total} 章` : title
+  const title = it.series?.title || tr('合集')
+  const label = it.total ? tr('{title} · 第 {pos}/{total} 章', { title, pos: it.position, total: it.total }) : title
   return { prev: it.previous || null, next: it.next || null, label, seriesId: it.series?.id ?? null, seriesTitle: title }
 }
 

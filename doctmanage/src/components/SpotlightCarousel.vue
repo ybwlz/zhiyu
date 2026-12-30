@@ -3,11 +3,11 @@
   <section class="kb-spotlight">
     <div class="container">
       <p class="section-kicker">FEATURED</p>
-      <h2 class="section-title">精选<span class="grad">笔记</span></h2>
-      <p class="section-desc">最近收录的优质内容，点中间卡片直达阅读，点两侧卡片切换</p>
+      <h2 class="section-title">{{ $t('精选') }}<span class="grad">{{ $t('笔记') }}</span></h2>
+      <p class="section-desc">{{ $t('最近收录的优质内容，点中间卡片直达阅读，点两侧卡片切换') }}</p>
 
       <div class="spot-carousel">
-        <button class="spot-nav spot-prev" type="button" aria-label="上一张" @click="shift(-1)">‹</button>
+        <button class="spot-nav spot-prev" type="button" :aria-label="$t('上一张')" @click="shift(-1)">‹</button>
 
         <div class="spot-stage">
           <div
@@ -18,7 +18,7 @@
             :style="cardStyle(i)"
             :tabindex="hiddenCards.has(i) ? -1 : 0" role="button"
             :aria-hidden="hiddenCards.has(i) || undefined"
-            :aria-label="'打开《' + doc.title + '》'"
+            :aria-label="$t('打开《{title}》', { title: doc.title })""
             @click="onCard(i)" @keydown.enter.prevent="onCard(i)" @keydown.space.prevent="onCard(i)"
           >
             <div class="spot-card-inner">
@@ -31,7 +31,7 @@
           </div>
         </div>
 
-        <button class="spot-nav spot-next" type="button" aria-label="下一张" @click="shift(1)">›</button>
+        <button class="spot-nav spot-next" type="button" :aria-label="$t('下一张')" @click="shift(1)">›</button>
       </div>
 
       <div class="spot-dots">
@@ -40,7 +40,7 @@
           :key="i" type="button"
           class="spot-dot"
           :class="{ on: i === activeIndex }"
-          :aria-label="'第 ' + (i + 1) + ' 张'" :aria-current="i === activeIndex || undefined"
+          :aria-label="$t('第 {n} 张', { n: i + 1 })"" :aria-current="i === activeIndex || undefined"
           @click="activeIndex = i; resetAuto()"
         ></button>
       </div>
@@ -54,6 +54,7 @@ import { useRouter } from 'vue-router'
 import { cleanText } from '@/utils/mdText.js'
 import { typeGlyph, typeIcon } from '@/utils/typeIcon.js'
 import AppIcon from '@/design/AppIcon.vue'
+import { t as tr } from '@/i18n/index.js'
 
 const props = defineProps({ docs: { type: Array, default: () => [] } })
 const router = useRouter()
@@ -89,7 +90,7 @@ const PALETTES = [
 
 const excerpt = (doc) => {
   const t = cleanText(doc.content)
-  return t ? t.slice(0, 58) + '…' : '点击进入阅读完整内容'
+  return t ? t.slice(0, 58) + '…' : tr('点击进入阅读完整内容')
 }
 
 const fmtDate = (s) => (s || '').slice(0, 10)

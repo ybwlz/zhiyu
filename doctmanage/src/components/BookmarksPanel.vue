@@ -7,30 +7,30 @@
     <div v-if="open" class="bm-mask" @click="$emit('close')"></div>
   </Transition>
   <Transition name="bm-drawer">
-    <aside v-if="open" class="bm-panel" role="dialog" aria-label="书签" v-trap="() => $emit('close')">
+    <aside v-if="open" class="bm-panel" role="dialog" :aria-label="$t('书签')" v-trap="() => $emit('close')">
       <div class="bm-head">
-        <span class="bm-title">书签</span>
-        <span class="bm-count">{{ items.length }} 条</span>
-        <button class="bm-x" type="button" aria-label="关闭书签" @click="$emit('close')">✕</button>
+        <span class="bm-title">{{ $t('书签') }}</span>
+        <span class="bm-count">{{ $t('{n} 条', { n: items.length }) }}</span>
+        <button class="bm-x" type="button" :aria-label="$t('关闭书签')" @click="$emit('close')">✕</button>
       </div>
       <div class="bm-current">
         <AppIcon name="pin" class="bm-pin" />
-        <span class="bm-cur-title">{{ docTitle || '当前文章' }}</span>
-        <button class="bm-toggle" type="button" @click="onToggle">{{ bookmarked ? '已书签' : '加入书签' }}</button>
+        <span class="bm-cur-title">{{ docTitle || $t('当前文章') }}</span>
+        <button class="bm-toggle" type="button" @click="onToggle">{{ bookmarked ? $t('已书签') : $t('加入书签') }}</button>
       </div>
       <div class="bm-list">
         <div v-for="it in items" :key="it.id" class="bm-item" tabindex="0" role="button" @click="$emit('jump', it)" @keydown.enter.prevent="$emit('jump', it)" @keydown.space.prevent="$emit('jump', it)">
           <div class="bm-item-main">
-            <div class="bm-item-title">{{ it.title || it.heading || '未命名笔记' }}</div>
+            <div class="bm-item-title">{{ it.title || it.heading || $t('未命名笔记') }}</div>
             <div class="bm-item-meta">
               <span v-if="it.heading">{{ it.heading }}</span>
-              <span>已读 {{ Math.round(it.pct || 0) }}%</span>
+              <span>{{ $t('已读 {n}%', { n: Math.round(it.pct || 0) }) }}</span>
               <span>{{ fmtDate(it.ts) }}</span>
             </div>
           </div>
-          <button class="bm-del" type="button" title="删除书签" :aria-label="'删除书签《' + (it.title || it.heading || '未命名笔记') + '》'" @click.stop="removeItem(it.id)"><AppIcon name="trash" /></button>
+          <button class="bm-del" type="button" :title="$t('删除书签')" :aria-label="$t('删除书签《{title}》', { title: it.title || it.heading || $t('未命名笔记') })"" @click.stop="removeItem(it.id)"><AppIcon name="trash" /></button>
         </div>
-        <div v-if="items.length === 0" class="bm-empty">还没有书签<br />在阅读器点「书签」加入当前文章</div>
+        <div v-if="items.length === 0" class="bm-empty">{{ $t('还没有书签') }}<br />{{ $t('在阅读器点「书签」加入当前文章') }}</div>
       </div>
     </aside>
   </Transition>

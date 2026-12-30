@@ -7,6 +7,7 @@
 import container from 'markdown-it-container'
 import { normalizeBlock } from './documentBlocks.js'
 import { annImgSrc } from './webReader.js'
+import { t as tr } from '../i18n/index.js'
 
 const CN = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
 
@@ -28,8 +29,8 @@ export function setupAnnotation(md) {
           // 新格式：文字区用 textarea（独立控件，不参与 contenteditable 嵌套——回车/删除/多行全在框内）
           return '<div class="ann-block" data-ann-id="' + id + '">'
             + '<div class="ann-badge" data-ann-toggle></div>'
-            + '<textarea class="ann-body" rows="3" spellcheck="false" placeholder="输入批注内容…"></textarea>'
-            + '<div class="ann-foot"><button class="ann-mv" data-ann-mv="up" title="上移">↑</button><button class="ann-mv" data-ann-mv="down" title="下移">↓</button><button class="ann-img" data-ann-img>图片</button><button class="ann-del" data-ann-del>删除批注</button></div>'
+            + '<textarea class="ann-body" rows="3" spellcheck="false" placeholder="' + tr('输入批注内容…') + '"></textarea>'
+            + '<div class="ann-foot"><button class="ann-mv" data-ann-mv="up" title="' + tr('上移') + '">↑</button><button class="ann-mv" data-ann-mv="down" title="' + tr('下移') + '">↓</button><button class="ann-img" data-ann-img>' + tr('图片') + '</button><button class="ann-del" data-ann-del>' + tr('删除批注') + '</button></div>'
             + '</div>'
         }
         // 旧格式：内容渲染进 div（兼容）
@@ -41,7 +42,7 @@ export function setupAnnotation(md) {
       const isNew = !!_annOpenId
       _annOpenId = ''
       if (isNew) return ''
-      return '</div><div class="ann-foot"><button class="ann-del" data-ann-del>删除批注</button></div></div>'
+      return '</div><div class="ann-foot"><button class="ann-del" data-ann-del>' + tr('删除批注') + '</button></div></div>'
     },
   })
 }
@@ -255,11 +256,11 @@ export function bindAnnotations(root, annMap, opts = {}) {
         if (!img) {
           img = document.createElement('img')
           img.className = 'ann-image'
-          img.alt = '批注图片'
+          img.alt = tr('批注图片')
           body.insertAdjacentElement('afterend', img)
         }
         img.src = annImgSrc(rec.img_path)
-        img.onerror = () => { img.alt = '批注图片加载失败，点图重试'; img.title = '图片加载失败，点击重试'; img.onclick = () => { const u = img.src; img.src = ''; img.src = u } }
+        img.onerror = () => { img.alt = tr('批注图片加载失败，点图重试'); img.title = tr('图片加载失败，点击重试'); img.onclick = () => { const u = img.src; img.src = ''; img.src = u } }
       }
     }
     if (badge) {

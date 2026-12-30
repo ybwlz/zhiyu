@@ -128,7 +128,7 @@ test('图标按钮有名字、图片有 alt、搜索框有标签', () => {
       assert.ok(m[0].includes('aria-label'), `${f} data-tip="${m[1]}" 的按钮缺 aria-label`)
     }
   }
-  assert.ok(read('src/components/AvatarCrop.vue').includes('alt="头像预览"'), '裁剪图有 alt')
+  assert.ok(read('src/components/AvatarCrop.vue').includes(':alt="$t(\'头像预览\')"'), '裁剪图有 alt')
   assert.ok(read('src/components/DoodleBall.vue').includes(':aria-label'), '涂鸦色板按钮有名字')
 })
 
