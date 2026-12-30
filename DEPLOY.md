@@ -205,40 +205,38 @@ location /zhiyu/ {
 - **API 地址**: 如果前后端分离部署在不同域名/端口，可能需要在前端代码中配置 `VITE_API_BASE_URL` 或修改 `proxy` 配置。当前项目默认使用相对路径 `/api` 配合 Nginx 反向代理。
 - **SEO/分享卡片静态页**: `scripts/gen_seo.py`（2026-12-26 入仓）生成公开笔记（public_id + slug）与合集的静态页（OG/Twitter 卡片）、sitemap、robots。部署 hook 跑的是服务器 `/www/wwwroot/zhiyu/scripts/gen_seo.py`，git 推送不会更新那份——改了仓内版本必须手动同步到服务器同路径再部署。
 
-## 首屏缓存头与真 404（2026-12-31 复核，待服务器 nginx 落地）
+## 首屏缓存头与真 404（2026-12-31 已落地生产）
 
-2026-12-31 线上实测：gzip 已开、无 brotli；HTML 与 /assets/ 均无
-Cache-Control（靠 ETag 协商，每次回源校验）；未知路径 SPA 回退回
-200（软 404）。以下片段需加进服务器 nginx 站点配置（宝塔 extension
-目录或站点 conf），**尚未在生产生效**，加完 `nginx -t && nginx -s reload`
-后用 `curl -sI` 复核。dist 产物侧已就绪：assets 文件名带 hash、
-gen_seo 生成 404.html（noindex 的 SPA 壳）。
+2026-12-31 04:40 已加进服务器 nginx 并 reload，线上复核通过：
+`/assets/` 一年 immutable、`/mathjax|shots|guide|sacl-guide/` 7 天、
+HTML `no-cache`、未知路径（含未知 `/zhiyu/*`）真 404 且内容为
+404.html（noindex 的 SPA 壳，人访问看到应用内 NotFound 页，爬虫
+拿到真 404 不再收录软 404）。官网/下载/广场/阅读/静态笔记页 200、
+未登录 `/api/auth/me` 401、version 97 均复核无恙。
 
-```nginx
-# 带 hash 的构建产物：一年 immutable，浏览器不再回源校验
-location /assets/ {
-    add_header Cache-Control "public, max-age=31536000, immutable";
-    try_files $uri =404;
-}
-# MathJax/截图/指南图等无 hash 静态文件：7 天缓存（内容极少变）
-location ~* ^/(mathjax|shots|guide|sacl-guide)/ {
-    add_header Cache-Control "public, max-age=604800";
-    try_files $uri =404;
-}
-# HTML（含 SEO 静态页）：每次校验，部署后立刻拿到新版入口
-location ~* \.html$ {
-    add_header Cache-Control "no-cache";
-}
-# 真 404：未知路径回 404 状态 + 404.html（仍是 SPA 壳，人访问
-# 看到应用内 NotFound 页，爬虫拿到真 404 不再收录软 404）
-error_page 404 /404.html;
-location = /404.html { internal; }
-```
+落点（宝塔结构不动，只加片段 + 收窄回退）：
 
-注意：SPA 路由（/download、/zhiyu/notes/<id> 等已知形态）仍走现有
-try_files 回退到对应静态页/index；上面 error_page 只兜真正不存在的
-路径，若现有 try_files 把一切都回退到 index，需先把回退收窄到已知
-路由前缀再启用 error_page，避免把正常 SPA 深链打成 404。
-brotli：宝塔 nginx 若已编 ngx_brotli 可开 `brotli on; brotli_types
-text/html text/css application/javascript application/json image/svg+xml;`
-未编模块则维持 gzip（实测已生效），不为此重编 nginx。
+- 片段文件：`/www/server/panel/vhost/nginx/extension/zhiyu/cache-404.conf`
+  （443 站点经 `extension/zhiyu/*.conf` 自动 include；IP:80 站点在
+  `zhiyu.conf` 里显式 include 同一份，两处口径一致）。
+- `zhiyu.conf` 两站点 `location /` 与 `location /zhiyu/` 的
+  try_files 由回退 index 收窄为 `=404` 并加 `Cache-Control: no-cache`；
+  443 底部旧 `error_page 404` 块移除，改由片段统一提供。
+  改前备份：`zhiyu.conf.bak-20261231044056-cache404`（同目录）。
+- 已知 SPA 路由（官网层、旧路径兼容、`/zhiyu/*` 应用层，与
+  doctmanage router 对齐）在片段里用两条正则 location 先找 SEO
+  静态页（`$uri.html`，如 `notes/<slug>.html`、`series/<id>.html`）、
+  没有再回退 index，深链不被打成 404。**新增前端路由时必须同步
+  把新路径加进这两条正则**，否则直达/刷新会 404。
+- 不用全局 `location ~* \.html$` 正则：它会抢走 `/zhiyu/*` 回退的
+  `/zhiyu/index.html` 与 tangwei/zoujinxian/bwquant/birthday 子站的
+  index.html（root 指向 dist，找不到文件直接 404）。HTML no-cache
+  改挂在 `location /`、`/zhiyu/` 与已知路由 location 上，效果相同。
+- `/guide/` 带斜杠精确 location 给回 guide.html（此前落目录 403）；
+  `/zhiyu/assets/` 同样一年 immutable（兜底，正常入口走 `/assets/`）。
+- brotli：本机 nginx 未编 ngx_brotli（`nginx -V` 无 brotli），维持
+  gzip（已生效），不为此重编 nginx、不装模块。
+
+复核命令：`curl -sI https://www.zhiyur.cn/assets/<hash>.js` 看
+immutable；`curl -sI https://www.zhiyur.cn/` 看 no-cache；
+`curl -sI https://www.zhiyur.cn/no-such-page` 应 404。
