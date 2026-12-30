@@ -11,7 +11,7 @@
     class="tball"
     :class="{ placed: !!ballPos, 'is-hidden': panelOpen, minimized, sleeping, dragging: !!drag }"
     :style="ballStyle"
-    tabindex="0" role="button" :aria-label="petSpecies ? `${$t(petName || '宠物')}，长按打开菜单，双击摸它，拖动换位置` : '打开 AI 助手'"
+    tabindex="0" role="button" :aria-label="petSpecies ? $t('{name}，长按打开菜单，双击摸它，拖动换位置', { name: petName || $t('宠物') }) : $t('打开 AI 助手')"
     @keydown.enter.prevent="onEnter"
     @keydown.esc="closeMenu"
     @pointerdown="onDown"
@@ -23,7 +23,7 @@
     <div class="tball-inner" :class="{ petting, 'has-pet': !!petSpecies }">
       <!-- 领养了宠物：浮层就是自己的那只（六只形态，气泡贴着它同容器）；
            没领养/未登录：这是 AI 助手入口，不冒充宠物 -->
-      <span v-if="petSpecies" class="tball-pet"><PetFigure :species="petSpecies" :state="(sleeping || forcedSleep) && !minimized ? 'sleep' : 'idle'" :label="$t(petName || '宠物')" :tempo="petTempo(petSpecies, petPreset)" /></span>
+      <span v-if="petSpecies" class="tball-pet"><PetFigure :species="petSpecies" :state="(sleeping || forcedSleep) && !minimized ? 'sleep' : 'idle'" :label="petName || $t('宠物')" :tempo="petTempo(petSpecies, petPreset)" /></span>
       <AiAvatar v-else :sleeping="sleeping && !minimized" />
     </div>
     <!-- 打瞌睡：飘 Zzz -->
@@ -42,16 +42,16 @@
     <!-- 摸头气泡：打招呼 / 今日提醒 + 打开 AI 助手；几秒后自动消失，不挡操作 -->
     <div v-if="bubble && !minimized" class="tball-bubble" :class="bubbleClass" @pointerdown.stop>
       <span class="tball-bubble-text">{{ bubble.text }}</span>
-      <button v-if="bubble.showGo" class="tball-bubble-go" type="button" @click.stop="openAI">打开 AI 助手</button>
-      <button class="tball-bubble-x" type="button" aria-label="关闭" @click.stop="bubble = null">✕</button>
+      <button v-if="bubble.showGo" class="tball-bubble-go" type="button" @click.stop="openAI">{{ $t('打开 AI 助手') }}</button>
+      <button class="tball-bubble-x" type="button" :aria-label="$t('关闭')" @click.stop="bubble = null">✕</button>
     </div>
     <!-- 长按菜单五项（与 App 一致）：喂食/专注/睡眠/聊天/主页，小一号贴宠物 -->
-    <div v-if="menuOpen && !minimized" class="tball-menu" :class="bubbleClass" role="menu" :aria-label="`${$t(petName || '宠物')}菜单`" @pointerdown.stop>
-      <button type="button" role="menuitem" :disabled="menuBusy || petCheckedIn" @click.stop="menuFeed">{{ petCheckedIn ? '已喂食' : '喂食' }}</button>
-      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuFocus">专注</button>
-      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuSleep">睡眠</button>
-      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuChat">聊天</button>
-      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuHome">主页</button>
+    <div v-if="menuOpen && !minimized" class="tball-menu" :class="bubbleClass" role="menu" :aria-label="$t('{name}菜单', { name: petName || $t('宠物') })" @pointerdown.stop>
+      <button type="button" role="menuitem" :disabled="menuBusy || petCheckedIn" @click.stop="menuFeed">{{ petCheckedIn ? $t('已喂食') : $t('喂食') }}</button>
+      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuFocus">{{ $t('专注') }}</button>
+      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuSleep">{{ $t('睡眠') }}</button>
+      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuChat">{{ $t('聊天') }}</button>
+      <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuHome">{{ $t('主页') }}</button>
       <p v-if="menuError" class="tball-menu-err" role="alert">{{ menuError }}</p>
     </div>
   </div>
@@ -63,6 +63,7 @@ import PetFigure from './PetFigure.vue'
 import api from '@/utils/api.js'
 import { checkinMsg, interactMsg, petTempo, patLine } from '@/utils/webPet.js'
 import { netErrorText, isUncertainResult } from '@/utils/netState.js'
+import { t } from '@/i18n/index.js'
 
 const STORE_KEY = 'zhiyu_toolball_v1'
 const IDLE_MS = 60000        // 闲 60 秒无操作 → 打瞌睡
@@ -337,12 +338,14 @@ export default {
       }
       const s = this.reviewCache.data
       if (s && typeof s.due === 'number') {
-        if (s.due > 0) return '今天还有 ' + s.due + ' 篇待复习' + (s.streak > 0 ? '，已经连续学了 ' + s.streak + ' 天' : '')
-        if (s.done_today > 0) return '今天已读 ' + s.done_today + ' 篇，复习都完成啦'
-        return '今天的复习都完成啦，逛逛广场吧'
+        if (s.due > 0) return s.streak > 0
+          ? t('今天还有 {n} 篇待复习，已经连续学了 {d} 天', { n: s.due, d: s.streak })
+          : t('今天还有 {n} 篇待复习', { n: s.due })
+        if (s.done_today > 0) return t('今天已读 {n} 篇，复习都完成啦', { n: s.done_today })
+        return t('今天的复习都完成啦，逛逛广场吧')
       }
       const greetings = ['你好呀，今天也要加油哦', '摸摸头，今天过得怎么样？', '小屿在呢，有什么想聊的吗？', '累了就歇一会儿，喝口水吧']
-      return greetings[Math.floor(Math.random() * greetings.length)]
+      return t(greetings[Math.floor(Math.random() * greetings.length)])
     },
     onDblClick() {
       if (this.minimized) return
@@ -381,9 +384,9 @@ export default {
       try {
         const r = await api.post('/pet/interact', { kind: 'tap' })
         if (r.data && r.data.pet) this.petCheckedIn = !!r.data.pet.checked_in_today
-        if (r.data && !(r.data.fed > 0)) this.showBubble(patLine(this.patCount) + '（这一小时亲密度涨过啦）', false)
+        if (r.data && !(r.data.fed > 0)) this.showBubble(t('{line}（这一小时亲密度涨过啦）', { line: patLine(this.patCount) }), false)
       } catch (e) {
-        this.showBubble(isUncertainResult(e) ? '刚才那下没确认成，可能已经摸到了' : '刚才没摸成，' + netErrorText(e, '网络好像断了'), false)
+        this.showBubble(isUncertainResult(e) ? t('刚才那下没确认成，可能已经摸到了') : t('刚才没摸成，{err}', { err: netErrorText(e, t('网络好像断了')) }), false)
       } finally { this.patBusy = false }
     },
     // 菜单动作统一：防连点、失败留在菜单里明说、不假成功
@@ -396,7 +399,7 @@ export default {
         this.menuOpen = false
         if (onOk) onOk(r.data || {})
       } catch (e) {
-        this.menuError = isUncertainResult(e) ? '结果没确认成，可能已经生效了，关掉菜单再长按看看' : netErrorText(e, '操作失败，再试一次')
+        this.menuError = isUncertainResult(e) ? t('结果没确认成，可能已经生效了，关掉菜单再长按看看') : netErrorText(e, t('操作失败，再试一次'))
         this.loadPet()
       } finally { this.menuBusy = false }
     },

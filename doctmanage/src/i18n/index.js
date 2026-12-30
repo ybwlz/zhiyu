@@ -2,6 +2,8 @@
 // 用法：模板 {{ $t('设置') }}、:placeholder="$t('搜索')"；脚本 import { t }。
 // 以中文原文为 key：缺译回退中文原文，永不露 key；用户内容不经 t()、不译。
 // 带参数：t('共 {n} 篇', { n })，中英词条都用 {name} 占位。
+// 同一中文不同语境译法不同时分 key：t('用户', { ctx: 'admin' }) 查词典
+// '用户|admin'，查不到回退默认译文；中文模式永远显示原文，不受 ctx 影响。
 import { reactive } from 'vue'
 import shell from './en-shell.js'
 import home from './en-home.js'
@@ -20,8 +22,9 @@ import site from './en-site.js'
 import tools4 from './en-tools4.js'
 import changelog from './en-changelog.js'
 import serverCopy from './en-server-copy.js'
+import toolball from './en-toolball.js'
 
-export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils, ...study, ...tasksSeries, ...social, ...adminPanel, ...site, ...tools4, ...changelog, ...serverCopy }
+export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils, ...study, ...tasksSeries, ...social, ...adminPanel, ...site, ...tools4, ...changelog, ...serverCopy, ...toolball }
 export const LANGUAGE_KEY = 'zhiyu_language'
 
 export const i18nState = reactive({ pref: 'system', locale: 'zh' })
@@ -60,9 +63,16 @@ export function setLanguage(pref) {
 
 export function t(zh, params) {
   // 读 locale 建立响应式依赖：模板里切换语言即时重渲染，不刷新页面
-  let s = i18nState.locale === 'en' ? (EN[zh] ?? zh) : zh
+  const ctx = params && typeof params.ctx === 'string' ? params.ctx : ''
+  let s = zh
+  if (i18nState.locale === 'en') {
+    s = (ctx ? EN[`${zh}|${ctx}`] : undefined) ?? EN[zh] ?? zh
+  }
   if (params) {
-    for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v))
+    for (const [k, v] of Object.entries(params)) {
+      if (k === 'ctx') continue
+      s = s.split(`{${k}}`).join(String(v))
+    }
   }
   return s
 }

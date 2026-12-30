@@ -530,4 +530,8 @@ export default {
   '（无）': '(none)',
   '（服务器返回 {n}）': ' (server returned {n})',
   '（笔记已删除）': '(note deleted)',
+  // 语境分 key：管理员表头/筛选的「用户」是 User（广场搜人区默认 People）
+  '用户|admin': 'User',
+  // 发币备注是 Note（好友备注默认 Remark）
+  '备注|coin': 'Note',
 }

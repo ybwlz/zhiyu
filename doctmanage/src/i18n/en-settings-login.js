@@ -390,4 +390,6 @@ export default {
   '请输入密码': 'Enter your password',
   '请输入图片里的验证码': 'Enter the code shown in the image',
   '欢迎回来，{name}': 'Welcome back, {name}',
+  // 语境分 key：设置页角色徽标的「用户」是 User（广场搜人区默认 People）
+  '用户|role': 'User',
 }

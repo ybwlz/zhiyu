@@ -94,7 +94,7 @@
             <button :class="{ on: uRole === '' }" :aria-pressed="uRole === ''" @click="uRole = ''; loadUsers(1)">{{ $t('全部角色') }}</button>
             <button :class="{ on: uRole === 'admin' }" :aria-pressed="uRole === 'admin'" @click="uRole = 'admin'; loadUsers(1)">{{ $t('站长') }}</button>
             <button :class="{ on: uRole === 'moderator' }" :aria-pressed="uRole === 'moderator'" @click="uRole = 'moderator'; loadUsers(1)">{{ $t('管理员') }}</button>
-            <button :class="{ on: uRole === 'user' }" :aria-pressed="uRole === 'user'" @click="uRole = 'user'; loadUsers(1)">{{ $t('用户') }}</button>
+            <button :class="{ on: uRole === 'user' }" :aria-pressed="uRole === 'user'" @click="uRole = 'user'; loadUsers(1)">{{ $t('用户', { ctx: 'admin' }) }}</button>
           </div>
           <div class="filter-seg">
             <button :class="{ on: uBanned === '' }" :aria-pressed="uBanned === ''" @click="uBanned = ''; loadUsers(1)">{{ $t('全部状态') }}</button>
@@ -112,12 +112,12 @@
           <button class="ap-btn sm ghost" v-if="selUsers.count.value" :disabled="batchBusy" @click="selUsers.clear()">{{ $t('清除选择') }}</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th class="sel-col"><input type="checkbox" :checked="selectableUsers.length > 0 && selectableUsers.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(selectableUsers)" :aria-label="$t('全选本页')" /></th><th>ID</th><th>{{ $t('用户') }}</th><th>{{ $t('邮箱') }}</th><th>{{ $t('角色') }}</th><th>{{ $t('知屿币') }}</th><th>{{ $t('状态') }}</th><th>{{ $t('注册时间') }}</th><th class="ops-col">{{ $t('操作') }}</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="selectableUsers.length > 0 && selectableUsers.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(selectableUsers)" :aria-label="$t('全选本页')" /></th><th>ID</th><th>{{ $t('用户', { ctx: 'admin' }) }}</th><th>{{ $t('邮箱') }}</th><th>{{ $t('角色') }}</th><th>{{ $t('知屿币') }}</th><th>{{ $t('状态') }}</th><th>{{ $t('注册时间') }}</th><th class="ops-col">{{ $t('操作') }}</th></tr></thead>
           <tbody>
             <tr v-for="u in userList" :key="u.id">
               <td class="sel-cell" :data-label="$t('选择')"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin' || u.id === auth.user?.id" @change="selUsers.toggle(u.id, $event.target.checked, u)" :aria-label="$t('选择用户 {name}', { name: u.username || u.id })" /></td>
               <td data-label="ID">{{ u.id }}</td>
-              <td :data-label="$t('用户')" class="name-cell" :title="(u.nickname || u.username) + (u.nickname ? ' @' + u.username : '')"><span>{{ u.nickname || u.username }}<span v-if="u.nickname" class="ap-meta"> @{{ u.username }}</span></span></td>
+              <td :data-label="$t('用户', { ctx: 'admin' })" class="name-cell" :title="(u.nickname || u.username) + (u.nickname ? ' @' + u.username : '')"><span>{{ u.nickname || u.username }}<span v-if="u.nickname" class="ap-meta"> @{{ u.username }}</span></span></td>
               <td :data-label="$t('邮箱')" class="ellipsis" :title="u.email || ''">{{ u.email || '—' }}</td>
               <td :data-label="$t('角色')"><span class="role-tag" :class="u.role">{{ roleLabel(u.role) }}</span></td>
               <td :data-label="$t('知屿币')">{{ u.points }}</td>
@@ -279,20 +279,20 @@
           <button class="ap-btn sm ghost" v-if="selComments.count.value" :disabled="batchBusy" @click="selComments.clear()">{{ $t('清除选择') }}</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th class="sel-col"><input type="checkbox" :checked="commentList.length > 0 && commentList.every(c => selComments.has(c.id))" @change="selComments.toggleAll(commentList)" :aria-label="$t('全选本页')" /></th><th>ID</th><th>{{ $t('评论内容') }}</th><th>{{ $t('用户') }}</th><th>{{ $t('所属笔记') }}</th><th>{{ $t('时间') }}</th><th class="ops-col">{{ $t('操作') }}</th></tr></thead>
+          <thead><tr><th class="sel-col"><input type="checkbox" :checked="commentList.length > 0 && commentList.every(c => selComments.has(c.id))" @change="selComments.toggleAll(commentList)" :aria-label="$t('全选本页')" /></th><th>ID</th><th>{{ $t('评论内容') }}</th><th>{{ $t('用户', { ctx: 'admin' }) }}</th><th>{{ $t('所属笔记') }}</th><th>{{ $t('时间') }}</th><th class="ops-col">{{ $t('操作') }}</th></tr></thead>
           <tbody>
             <tr v-for="c in commentList" :key="c.id">
               <td class="sel-cell" :data-label="$t('选择')"><input type="checkbox" :checked="selComments.has(c.id)" @change="selComments.toggle(c.id, $event.target.checked, c)" :aria-label="$t('选择评论 {text}', { text: String(c.content || '').slice(0, 20) })" /></td>
               <td data-label="ID">{{ c.id }}</td>
               <td :data-label="$t('评论内容')" :class="cExpand === c.id ? 'notice-full' : 'ellipsis'" style="max-width:320px" tabindex="0" role="button" :aria-expanded="cExpand === c.id" :aria-label="(cExpand === c.id ? $t('收起评论全文') : $t('展开评论全文'))" :title="cExpand === c.id ? '' : $t('点一下看全文')" @click="cExpand = cExpand === c.id ? null : c.id" @keydown.enter.prevent.self="cExpand = cExpand === c.id ? null : c.id" @keydown.space.prevent.self="cExpand = cExpand === c.id ? null : c.id">{{ c.content }}</td>
-              <td :data-label="$t('用户')" class="name-cell" :title="c.nickname || c.username || ''">{{ c.nickname || c.username || '—' }}</td>
+              <td :data-label="$t('用户', { ctx: 'admin' })" class="name-cell" :title="c.nickname || c.username || ''">{{ c.nickname || c.username || '—' }}</td>
               <td :data-label="$t('所属笔记')" class="ellipsis">
                 <span v-if="c.doc_gone" class="ap-meta">{{ c.doc_title || '—' }}{{ $t('（笔记已删除）') }}</span>
                 <router-link v-else-if="c.doc_visibility === 'public'" class="ap-link" :to="'/zhiyu/notes/' + c.doc_id">{{ c.doc_title || '—' }}</router-link>
                 <button v-else type="button" class="ap-link-btn" @click="previewDoc({ id: c.doc_id, title: c.doc_title })">{{ c.doc_title || '—' }}<span class="role-tag user">{{ $t('私密笔记') }}</span></button>
               </td>
               <td :data-label="$t('时间')">{{ fmtTime(c.created_at) }}</td>
-              <td class="ops"><button class="ap-btn sm danger" :disabled="opsBusy.has('c' + c.id)" :aria-label="$t('删除{name}的评论', { name: c.nickname || c.username || $t('用户') })" @click="delComment(c)">{{ $t('删除') }}</button></td>
+              <td class="ops"><button class="ap-btn sm danger" :disabled="opsBusy.has('c' + c.id)" :aria-label="$t('删除{name}的评论', { name: c.nickname || c.username || $t('用户', { ctx: 'admin' }) })" @click="delComment(c)">{{ $t('删除') }}</button></td>
             </tr>
             <tr v-if="!loading && !loadErrorHere && !commentList.length"><td colspan="7" class="empty-tip">{{ $t('没有符合条件的评论。') }}</td></tr>
           </tbody>
@@ -323,7 +323,7 @@
               </div>
             </div></div>
             <label class="ap-field"><span>{{ $t('数量') }}</span><input v-model.number="coinAmount" class="ap-input" type="number" min="1" max="100000" :aria-label="$t('数量（≥1）')" :placeholder="$t('数量（≥1）')" /></label>
-            <label class="ap-field"><span>{{ $t('备注') }}</span><input v-model="coinNote" class="ap-input" :aria-label="coinMode === 'deduct' ? $t('备注（必填，会通知用户）') : $t('备注（可选，会通知用户）')" maxlength="200" :placeholder="coinMode === 'deduct' ? $t('备注必填：写清为什么扣，会通知用户') : $t('备注（可选，会通知用户，最多200字）')" /></label>
+            <label class="ap-field"><span>{{ $t('备注', { ctx: 'coin' }) }}</span><input v-model="coinNote" class="ap-input" :aria-label="coinMode === 'deduct' ? $t('备注（必填，会通知用户）') : $t('备注（可选，会通知用户）')" maxlength="200" :placeholder="coinMode === 'deduct' ? $t('备注必填：写清为什么扣，会通知用户') : $t('备注（可选，会通知用户，最多200字）')" /></label>
             <button class="ap-btn" :disabled="granting" @click="grantCoins">{{ granting ? (coinMode === 'deduct' ? $t('扣除中…') : $t('发放中…')) : (coinMode === 'deduct' ? $t('扣除') : $t('发放')) }}</button>
           </div>
           <p v-if="coinSel" class="ap-picked">{{ coinMode === 'deduct' ? $t('已选：{name}（改搜索框会取消选择，避免扣错人）', { name: coinSel.name }) : $t('已选：{name}（改搜索框会取消选择，避免发错人）', { name: coinSel.name }) }}</p>
@@ -338,12 +338,12 @@
           <button class="ap-btn" @click="loadCoins(1)">{{ $t('搜索') }}</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>ID</th><th>{{ $t('用户') }}</th><th>{{ $t('类型') }}</th><th>{{ $t('数量') }}</th><th>{{ $t('时间') }}</th></tr></thead>
+          <thead><tr><th>ID</th><th>{{ $t('用户', { ctx: 'admin' }) }}</th><th>{{ $t('类型') }}</th><th>{{ $t('数量') }}</th><th>{{ $t('时间') }}</th></tr></thead>
           <tbody>
             <tr v-if="!loading && !loadErrorHere && !coinLogs.length"><td colspan="5" class="empty-tip">{{ coinQuery || coinReason ? $t('没有符合条件的流水，换个用户或类型试试。') : $t('还没有知屿币流水。') }}</td></tr>
             <tr v-for="l in coinLogs" :key="l.id">
               <td data-label="ID">{{ l.id }}</td>
-              <td :data-label="$t('用户')" class="name-cell" :title="l.nickname || l.username || ''">{{ l.nickname || l.username || l.user_id }}</td>
+              <td :data-label="$t('用户', { ctx: 'admin' })" class="name-cell" :title="l.nickname || l.username || ''">{{ l.nickname || l.username || l.user_id }}</td>
               <td :data-label="$t('类型')">{{ $t(l.label || $t('知屿币变动')) }}</td>
               <td :data-label="$t('数量')" :class="l.delta >= 0 ? 'coin-plus' : 'coin-minus'">{{ l.delta >= 0 ? '+' : '' }}{{ l.delta }}</td>
               <td :data-label="$t('时间')">{{ fmtTime(l.created_at) }}</td>
@@ -625,13 +625,13 @@
           <button class="ap-btn" @click="runLoad('ailogs', () => loadAiLogs(1))">{{ $t('搜索') }}</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>ID</th><th>{{ $t('用户') }}</th><th>{{ $t('页面') }}</th><th>{{ $t('问题') }}</th><th>{{ $t('时间') }}</th></tr></thead>
+          <thead><tr><th>ID</th><th>{{ $t('用户', { ctx: 'admin' }) }}</th><th>{{ $t('页面') }}</th><th>{{ $t('问题') }}</th><th>{{ $t('时间') }}</th></tr></thead>
           <tbody>
             <tr v-if="!loading && !loadErrorHere && !aiLogs.length"><td colspan="5" class="empty-tip">{{ aiQuery ? $t('没有符合条件的 AI 记录，换个关键词试试。') : $t('暂无 AI 使用记录') }}</td></tr>
             <template v-for="l in aiLogs" :key="l.id">
             <tr>
               <td data-label="ID"><button class="ap-link-btn" @click="aiExpand = aiExpand === l.id ? null : l.id">#{{ l.id }} {{ aiExpand === l.id ? '▾' : '▸' }}</button></td>
-              <td :data-label="$t('用户')" class="name-cell" :title="l.nickname || l.username || ''">{{ l.nickname || l.username || l.user_id }}</td>
+              <td :data-label="$t('用户', { ctx: 'admin' })" class="name-cell" :title="l.nickname || l.username || ''">{{ l.nickname || l.username || l.user_id }}</td>
               <td :data-label="$t('页面')">{{ aiPageLabel(l.page) }}</td>
               <td :data-label="$t('问题')" class="ellipsis" :title="l.question || ''">{{ l.question || '—' }}<span v-if="l.err" class="role-tag admin">{{ $t('出错') }}</span></td>
               <td :data-label="$t('时间')">{{ fmtTime(l.created_at) }}</td>
@@ -780,13 +780,13 @@
           <button class="ap-btn" @click="runLoad('mall', () => loadOrders(1))">{{ $t('搜索') }}</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
-          <thead><tr><th>{{ $t('订单') }}</th><th>{{ $t('商品') }}</th><th>{{ $t('用户') }}</th><th>{{ $t('花费') }}</th><th>{{ $t('时间') }}</th></tr></thead>
+          <thead><tr><th>{{ $t('订单') }}</th><th>{{ $t('商品') }}</th><th>{{ $t('用户', { ctx: 'admin' }) }}</th><th>{{ $t('花费') }}</th><th>{{ $t('时间') }}</th></tr></thead>
           <tbody>
             <template v-for="o in orderList" :key="o.id">
             <tr>
               <td :data-label="$t('订单')"><button class="ap-link-btn" @click="ordExpand = ordExpand === o.id ? null : o.id">#{{ o.id }} {{ ordExpand === o.id ? '▾' : '▸' }}</button></td>
               <td :data-label="$t('商品')" class="ellipsis">{{ o.goods_name || $t('（商品已不存在）') }}</td>
-              <td :data-label="$t('用户')" class="name-cell" :title="o.nickname || o.username || ''">{{ o.nickname || o.username || o.user_id }}</td>
+              <td :data-label="$t('用户', { ctx: 'admin' })" class="name-cell" :title="o.nickname || o.username || ''">{{ o.nickname || o.username || o.user_id }}</td>
               <td :data-label="$t('花费')">{{ $t('{n} 币', { n: o.cost }) }}</td>
               <td :data-label="$t('时间')">{{ fmtTime(o.created_at) }}</td>
             </tr>

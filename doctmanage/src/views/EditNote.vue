@@ -1913,7 +1913,7 @@ const discardEditDraft = async () => {
   if (busy.value) return
   // 丢弃不可逆：先小确认（只问一句），别一误点就没了
   try {
-    await confirmDialog(tr('丢弃这份修改稿？改的内容找不回来，线上版保持原样。'), tr('丢弃草稿'), { confirmButtonText: tr('丢弃'), cancelButtonText: tr('再想想'), type: 'warning' })
+    await confirmDialog(tr('丢弃这份修改稿？改的内容找不回来，线上版保持原样。'), tr('丢弃草稿'), { confirmButtonText: tr('丢弃'), cancelButtonText: tr('再想想', { ctx: 'editing' }), type: 'warning' })
   } catch { return }
   if (autoTimer) { clearTimeout(autoTimer); autoTimer = null }
   try {

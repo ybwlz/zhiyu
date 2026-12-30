@@ -404,7 +404,7 @@ export default {
   "已暂停，回来点继续专注": "Paused — tap \"Resume focus\" when you're back",
   "改这条记录的分类": "Change this record's category",
   "{a} 天": "{a} days",
-  "已撤销": "Undone",
+  "已撤销": "Revoked",
   "还没选笔记": "No note chosen yet",
   "让 AI 抽卡": "Let AI extract cards",
   "结束没保存，这次专注还在，点一次重试": "Ending didn't save; this focus session is still here. Tap to retry",

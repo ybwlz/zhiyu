@@ -7,7 +7,7 @@ import api from '@/utils/api.js'
 import { TERMS_SECTIONS, PRIVACY_SECTIONS } from '@/constants/legal.js'
 import { safeRedirect, isEmail } from '@/utils/webAuth.js'
 import { humanError } from '@/utils/humanError.js'
-import { t } from '@/i18n/index.js'
+import { t, i18nState } from '@/i18n/index.js'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -334,9 +334,10 @@ const doPwdLogin = () => {
               <button class="legal-close" type="button" :aria-label="$t('关闭')" @click="legalOpen = false">✕</button>
             </div>
             <div class="legal-modal-body">
+              <p v-if="i18nState.locale === 'en'" class="lm-note">{{ $t('各节标题与首段为英文译文，其余段落保留中文原文；如有出入，以中文版为准。') }}</p>
               <section v-for="sec in legalSections" :key="sec.title" class="lm-sec">
-                <h4 class="lm-sec-title">{{ sec.title }}</h4>
-                <p v-for="(p, i) in sec.paras" :key="i" class="lm-para">{{ p }}</p>
+                <h4 class="lm-sec-title">{{ $t(sec.title) }}</h4>
+                <p v-for="(p, j) in sec.paras" :key="j" class="lm-para">{{ j === 0 ? $t(p) : p }}</p>
               </section>
             </div>
             <div class="legal-modal-foot">
@@ -542,6 +543,11 @@ const doPwdLogin = () => {
   transition: all .2s;
 }
 .legal-close:hover { color: var(--brand-1); }
+.lm-note {
+  margin: 0 0 16px; padding: 10px 14px; border-radius: 12px;
+  background: rgba(154, 106, 53, .1); border: 1px solid rgba(154, 106, 53, .3);
+  font-size: 13px; line-height: 1.7; overflow-wrap: anywhere;
+}
 .legal-modal-body {
   flex: 1;
   overflow-y: auto;

@@ -151,7 +151,7 @@
           <span v-else>{{ (account.nickname || '?').slice(0, 1) }}</span>
         </div>
         <div class="acct-info">
-          <div class="acct-name">{{ account.nickname || account.username }}<span class="role-badge" :class="{ admin: account.role === 'admin' }">{{ $t(account.role === 'admin' ? '管理员' : '用户') }}</span></div>
+          <div class="acct-name">{{ account.nickname || account.username }}<span class="role-badge" :class="{ admin: account.role === 'admin' }">{{ account.role === 'admin' ? $t('管理员') : $t('用户', { ctx: 'role' }) }}</span></div>
           <div class="acct-username">{{ $t('ID：') }}<b>@{{ account.username }}</b></div>
           <div class="acct-email" v-if="currentEmail">{{ $t('邮箱：{email}', { email: currentEmail }) }}</div>
         </div>

@@ -327,7 +327,7 @@ export default {
   "丢弃这份修改稿？改的内容找不回来，线上版保持原样。": "Discard these edits? Your changes can't be recovered, and the live version stays as is.",
   "丢弃草稿": "Discard draft",
   "丢弃": "Discard",
-  "再想想": "Keep editing",
+  "再想想": "Not yet",
   "修改稿已丢弃，回到线上版": "Edits discarded — back to the live version",
   "丢弃失败，修改稿还在，可以重试": "Couldn't discard. Your edits are still here — try again.",
   "草稿已保存": "Draft saved",
@@ -468,4 +468,6 @@ export default {
   "在 App 打开": "Open in app",
   "没打开？可能还没装知屿 App，": "Didn't open? You may not have the Zhiyu app yet — ",
   "去下载": "download it",
+  // 语境分 key：丢弃草稿确认的「再想想」是 Keep editing（默认取消键 Not yet）
+  "再想想|editing": "Keep editing",
 }
