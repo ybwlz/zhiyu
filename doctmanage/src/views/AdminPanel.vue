@@ -314,7 +314,7 @@
           </div>
           <div class="form-row">
             <div class="ap-field coin-user-field"><span>{{ $t('选用户') }}</span><div class="user-pick">
-              <input v-model="coinUserQ" class="ap-input" :aria-label="$t('搜索用户（用户名/昵称）')" :placeholder="$t('搜索用户（用户名/昵称）')" @input="onCoinQueryInput" @focus="userSelOpen.coin = true" @blur="setTimeout(() => userSelOpen.coin = false, 200)" />
+              <input v-model="coinUserQ" class="ap-input" :aria-label="$t('搜索用户（用户名/昵称）')" :placeholder="$t('搜索用户（用户名/昵称）')" @input="onCoinQueryInput" @focus="userSelOpen.coin = true" @blur="closeCoinSelSoon" />
               <div v-if="userSelOpen.coin && coinUserQ.trim() && !coinSel" class="user-sel">
                 <div v-for="u in coinUserResults" :key="u.id" class="user-sel-item" @mousedown.prevent="pickUser('coin', u)">{{ u.nickname || u.username }} · {{ u.username }}</div>
                 <div v-if="coinSearchState === 'searching'" class="user-sel-item muted">{{ $t('正在找…') }}</div>
@@ -754,7 +754,7 @@
 
       <!-- ── 商城管理 ── -->
       <section v-else-if="mod === 'mall'">
-        <h3 class="ap-h3">{{ $t('商品（下架后商城不再展示，已买用户的不受影响）') }}</h3>
+        <h3 class="ap-h3">{{ $t('商品（可改价、上下架；下架后商城不再展示，已买用户的不受影响）') }}</h3>
         <div class="toolbar">
           <span class="ap-search"><input v-model="goodsQuery" class="ap-input" :aria-label="$t('搜索商品名')" :placeholder="$t('搜索商品名')" /><button v-if="goodsQuery" type="button" class="ap-search-clear" :aria-label="$t('清除搜索')" @click="goodsQuery = ''">✕</button></span>
         </div>
@@ -764,11 +764,18 @@
           <tbody>
             <tr v-for="g in filteredGoods" :key="g.id">
               <td data-label="ID">{{ g.id }}</td>
-              <td :data-label="$t('商品')" class="ellipsis" :title="g.name + (g.desc ? ' · ' + g.desc : '')">{{ g.name }}<span class="role-tag user">{{ goodsTypeLabel(g.type) }}</span><span class="ap-meta" style="margin-left:8px">{{ g.desc }}</span></td>
-              <td :data-label="$t('价格')">{{ $t('{n} 币', { n: g.cost }) }}</td>
+              <td :data-label="$t('商品')" class="ellipsis" :title="g.name + (g.desc ? ' · ' + g.desc : '')"><span class="goods-cell">{{ g.name }}<span class="role-tag user">{{ goodsTypeLabel(g.type) }}</span><span class="ap-meta" style="margin-left:8px">{{ g.desc }}</span></span></td>
+              <td :data-label="$t('价格')">
+                <span v-if="priceEdit?.id === g.id" class="price-edit">
+                  <input v-model.number="priceEdit.cost" class="ap-input price-input" type="number" min="1" max="100000" :aria-label="$t('新价格（知屿币）')" @keyup.enter="saveGoodsPrice(g)" />
+                  <button class="ap-btn sm" :disabled="opsBusy.has('gp' + g.id)" @click="saveGoodsPrice(g)">{{ $t('保存') }}</button>
+                  <button class="ap-btn sm ghost" @click="priceEdit = null">{{ $t('取消') }}</button>
+                </span>
+                <span v-else>{{ $t('{n} 币', { n: g.cost }) }}</span>
+              </td>
               <td :data-label="$t('累计订单')">{{ g.order_count }}</td>
               <td :data-label="$t('状态')"><span class="role-tag" :class="g.active ? 'moderator' : 'user'">{{ g.active ? $t('上架中') : $t('已下架') }}</span></td>
-              <td class="ops"><button class="ap-btn sm" :class="g.active ? 'danger' : ''" :disabled="opsBusy.has('g' + g.id)" :aria-label="g.active ? $t('下架商品「{name}」', { name: g.name }) : $t('上架商品「{name}」', { name: g.name })" @click="toggleGoods(g)">{{ g.active ? $t('下架') : $t('上架') }}</button></td>
+              <td class="ops"><button class="ap-btn sm ghost" :aria-label="$t('改价「{name}」', { name: g.name })" @click="priceEdit = { id: g.id, cost: g.cost }">{{ $t('改价') }}</button><button class="ap-btn sm" :class="g.active ? 'danger' : ''" :disabled="opsBusy.has('g' + g.id)" :aria-label="g.active ? $t('下架商品「{name}」', { name: g.name }) : $t('上架商品「{name}」', { name: g.name })" @click="toggleGoods(g)">{{ g.active ? $t('下架') : $t('上架') }}</button></td>
             </tr>
             <tr v-if="!loading && !goodsError && !filteredGoods.length"><td colspan="6" class="empty-tip">{{ goodsQuery ? $t('没有符合条件的商品，换个关键词试试。') : $t('暂无商品。') }}</td></tr>
           </tbody>
@@ -867,9 +874,9 @@
 
       <!-- 用户行「更多」菜单：设管理员/调整权限/删除收纳，危险项不挨着发币 -->
       <div v-if="moreMenu" class="more-menu" role="menu" :aria-label="$t('更多操作：{name}', { name: moreMenu.user.nickname || moreMenu.user.username })" v-trap.menu="closeMore" :style="{ left: moreMenu.x + 'px', top: moreMenu.y + 'px' }" @click.stop>
-        <button v-if="moreMenu.user.role === 'user' && !moreMenu.user.banned && canSee('admins')" @click="closeMore(); openManager(moreMenu.user)">{{ $t('设管理员') }}</button>
+        <button v-if="moreMenu.user.role === 'user' && !moreMenu.user.banned && canSee('admins')" @click="morePick(openManager)">{{ $t('设管理员') }}</button>
         <button v-if="moreMenu.user.role === 'moderator' && canSee('admins')" @click="closeMore(); mod = 'admins'">{{ $t('调整权限') }}</button>
-        <button v-if="moreMenu.user.id !== auth.user?.id" class="danger" @click="closeMore(); delUser(moreMenu.user)">{{ $t('删除用户') }}</button>
+        <button v-if="moreMenu.user.id !== auth.user?.id" class="danger" @click="morePick(delUser)">{{ $t('删除用户') }}</button>
       </div>
 
       <!-- 主题 toast -->
@@ -1140,6 +1147,9 @@ function toggleMore(user, ev) {
   moreMenu.value = { user, x: Math.max(8, Math.min(r.left, window.innerWidth - 190)), y }
 }
 const closeMore = () => { moreMenu.value = null }
+// 先把用户取出来再关菜单：closeMore 后 moreMenu 已是 null，
+// 模板里先关菜单再读 moreMenu.user 必抛错、功能全死
+function morePick(fn) { const u = moreMenu.value?.user; closeMore(); if (u) fn(u) }
 // 仪表盘最新行直达：带上搜索词去对应模块，不用再手动搜一遍
 function jumpToUser(u) { uQuery.value = u.username; uRole.value = ''; uBanned.value = ''; uPage.value = 1; mod.value = 'users' }
 function jumpToBanned() { uQuery.value = ''; uRole.value = ''; uBanned.value = '1'; uPage.value = 1; mod.value = 'users' }
@@ -1518,6 +1528,9 @@ const noticeUserQ = ref('')
 const noticeUserResults = ref([])
 const noticeSelList = ref([])
 const userSelOpen = ref({ coin: false, notice: false })
+// 失焦延时关下拉（给 mousedown 选人留时间）；setTimeout 不能写模板里，
+// Vue 模板不暴露它、每次失焦都抛错且下拉关不掉
+function closeCoinSelSoon() { setTimeout(() => { userSelOpen.value.coin = false }, 200) }
 // 发币搜人状态：找/没找到/失败分开说；序号防竞态（慢的旧响应不盖新结果）
 const coinSearchState = ref('')
 let coinSearchSeq = 0
@@ -2235,6 +2248,21 @@ async function loadOrders(page) {
 async function loadMall() {
   await Promise.all([loadGoods(), loadOrders(ordPage.value)])
 }
+const priceEdit = ref(null)
+async function saveGoodsPrice(g) {
+  const cost = priceEdit.value?.cost
+  if (!Number.isInteger(cost) || cost < 1 || cost > 100000) { toast(t('价格请填 1 到 100000 的整数（知屿币）'), 'err'); return }
+  if (cost === g.cost) { priceEdit.value = null; return }
+  if (!(await askConfirm({ title: t('商品改价'), msg: t('确认把「{name}」从 {old} 币改成 {cost} 币？今后购买按新价，已买用户的不受影响。', { name: g.name, old: g.cost, cost }) }))) return
+  await withOpsBusy('gp' + g.id, async () => {
+    try {
+      await api.post(`/admin/mall/goods/${g.id}/price`, { cost })
+      toast(t('已改价：{name} 现在 {cost} 币', { name: g.name, cost }))
+      priceEdit.value = null
+      loadGoods()
+    } catch (e) { toast(errText(e, '改价没成功，可以重试'), 'err') }
+  })
+}
 async function toggleGoods(g) {
   const toActive = !g.active
   if (!(await askConfirm({ title: toActive ? t('上架商品') : t('下架商品'), msg: toActive ? t('确认上架「{name}」？商城将重新展示。', { name: g.name }) : t('确认下架「{name}」？商城将不再展示，已买用户的不受影响。', { name: g.name }), danger: !toActive }))) return
@@ -2255,7 +2283,8 @@ const LOG_ACTION_LABELS = {
   gen_codes: '生成兑换码', revoke_code: '作废兑换码',
   notice: '发送通知', set_manager: '调整管理员', site_config: '修改备案',
   hide_series: '隐藏合集', unhide_series: '恢复合集',
-  mall_goods_active: '商品上架', mall_goods_off: '商品下架',
+  mall_goods_active: '商品上架', mall_goods_off: '商品下架', mall_goods_price: '商品改价',
+  delete_crash_report: '删除崩溃报告', feedback_update: '处理反馈',
   custom_pet_approve: '宠物审核通过', custom_pet_reject: '宠物审核驳回',
   custom_pet_takedown: '宠物下架', custom_pet_list: '宠物上架',
 }
@@ -2282,7 +2311,7 @@ const logDetailLabel = l => {
   return d
 }
 const logTargetLabel = l => {
-  const kind = { user: '用户', doc: '笔记', comment: '评论', code: '兑换码', series: '合集', mall_goods: '商品', custom_pet: '自定义宠物', site: '站点' }[l.target_type] || '其他对象'
+  const kind = { user: '用户', doc: '笔记', comment: '评论', code: '兑换码', series: '合集', mall_goods: '商品', custom_pet: '自定义宠物', site: '站点', crash_report: '崩溃报告', feedback: '反馈' }[l.target_type] || '其他对象'
   // 批量对象后端记 xN（发通知 x128、生成兑换码 x10），原样显像内部编号
   const m = /^x(\d+)$/.exec(String(l.target_id || ''))
   if (m) return l.target_type === 'user' ? t('共 {n} 位用户', { n: m[1] }) : t('{kind}共 {n} 个', { kind: t(kind), n: m[1] })
@@ -2466,6 +2495,8 @@ html[data-theme="black"] .ap-btn:not(.ghost):not(.danger) { color: #1a1408; }
 .ap-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
 .ap-table th { text-align: left; padding: 6px 10px; color: var(--text2); font-weight: var(--fw-semi); border-bottom: 1px solid var(--border); white-space: nowrap; }
 .ap-table td { padding: 6px 10px; color: var(--text1); border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.price-edit { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.price-input { width: 92px; }
 .ap-table .ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 名字列截断：以前昵称列被多列挤成竖排字，长昵称整列竖排撑高行 */
 .ap-table td.name-cell { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -14,6 +14,7 @@ from flask import Blueprint, request, jsonify
 
 from db import get_conn
 from auth import get_current_user, require_backend, require_login
+from utils import log_admin
 
 bp = Blueprint('feedback', __name__)
 
@@ -248,6 +249,10 @@ def admin_feedback_update(fid, user=None):
                     "UPDATE user_feedback SET status=%s, handled_by=%s, "
                     "handled_at=NOW() WHERE id=%s",
                     (status, user['id'], fid))
+        conn.commit()
+        # 处理反馈记操作日志（此前只写 handled_by，操作日志里查不到谁处理的）
+        log_admin(conn, user['id'], 'feedback_update', 'feedback', fid,
+                  '状态改为' + {'new': '待处理', 'read': '已读', 'done': '已处理'}[status] + ('，已回复' if data.get('reply') is not None else ''))
         conn.commit()
         return jsonify({'ok': True})
     finally:

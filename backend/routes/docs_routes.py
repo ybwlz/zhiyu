@@ -374,6 +374,8 @@ def list_docs():
                     sql += f" AND {a}.user_id=%s"; params.append(uid)
                 elif scope == 'public':
                     sql += f" AND {a}.visibility='public'"
+                    # 封禁作者的公开笔记对外隐藏（与详情 can_view_doc 同口径）
+                    sql += " AND COALESCE(u.banned,0)=0"
                     # include_series=1（gen_seo 生成分享静态页用）：合集
                     # 章节的公开笔记也回，否则章节分享链接没有 OG 卡片。
                     # 只放宽已公开内容的列举，私密口径不变。
@@ -389,9 +391,9 @@ def list_docs():
                     # 无主笔记不按「无主」放行：私密无主仅 admin（与详情
                     # can_view_doc 同口径），公开无主靠 visibility='public' 进。
                     if uid:
-                        sql += f" AND ({a}.visibility='public' OR {a}.user_id=%s)"; params.append(uid)
+                        sql += f" AND (({a}.visibility='public' AND COALESCE(u.banned,0)=0) OR {a}.user_id=%s)"; params.append(uid)
                     else:
-                        sql += f" AND {a}.visibility='public'"
+                        sql += f" AND {a}.visibility='public' AND COALESCE(u.banned,0)=0"
                 if type_filter:
                     sql += " AND d.type=%s"; params.append(type_filter)
                 if tag_filter:

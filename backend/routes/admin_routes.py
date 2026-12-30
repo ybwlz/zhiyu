@@ -1178,6 +1178,33 @@ def admin_mall_goods_active(user, gid):
         conn.close()
 
 
+@bp.route('/api/admin/mall/goods/<int:gid>/price', methods=['POST'])
+@require_perm('coins')
+def admin_mall_goods_price(user, gid):
+    """商品改价：此前只有上下架、改价无入口（2026-12-31 真走查）。
+    只改今后购买价，已买订单的 cost 是下单快照、不受影响。"""
+    data = request.get_json(silent=True) or {}
+    cost = data.get('cost')
+    if isinstance(cost, bool) or not isinstance(cost, int) \
+            or cost < 1 or cost > 100000:
+        return jsonify({'error': '价格请填 1 到 100000 的整数（知屿币）'}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, name, cost FROM mall_goods WHERE id=%s", (gid,))
+            row = cur.fetchone()
+            if not row:
+                return jsonify({'error': '商品不存在'}), 404
+            cur.execute("UPDATE mall_goods SET cost=%s WHERE id=%s", (cost, gid))
+        conn.commit()
+        log_admin(conn, user['id'], 'mall_goods_price', 'mall_goods', gid,
+                  f"{row['name']} {row['cost']}→{cost} 币")
+        conn.commit()
+        return jsonify({'ok': True, 'cost': cost})
+    finally:
+        conn.close()
+
+
 @bp.route('/api/admin/mall/orders', methods=['GET'])
 @require_perm('coins')
 def admin_mall_orders(user):

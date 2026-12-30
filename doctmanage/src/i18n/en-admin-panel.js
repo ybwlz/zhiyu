@@ -530,6 +530,18 @@ export default {
   '（无）': '(none)',
   '（服务器返回 {n}）': ' (server returned {n})',
   '（笔记已删除）': '(note deleted)',
+  // 2026-12-31 管理员真走查新增：商城改价 + 日志文案
+  '改价': 'Change price',
+  '改价「{name}」': 'Change price of "{name}"',
+  '商品改价': 'Product price changed',
+  '处理反馈': 'Feedback handled',
+  '反馈': 'Feedback',
+  '新价格（知屿币）': 'New price (Zhiyu coins)',
+  '价格请填 1 到 100000 的整数（知屿币）': 'Price must be a whole number from 1 to 100000 (Zhiyu coins)',
+  '确认把「{name}」从 {old} 币改成 {cost} 币？今后购买按新价，已买用户的不受影响。': 'Change "{name}" from {old} to {cost} coins? Future purchases use the new price; existing buyers are unaffected.',
+  '已改价：{name} 现在 {cost} 币': 'Price changed: {name} is now {cost} coins',
+  '改价没成功，可以重试': 'Price change failed; try again',
+  '商品（可改价、上下架；下架后商城不再展示，已买用户的不受影响）': 'Products (change price, list/unlist; unlisted ones leave the shop, buyers unaffected)',
   // 语境分 key：管理员表头/筛选的「用户」是 User（广场搜人区默认 People）
   '用户|admin': 'User',
   // 发币备注是 Note（好友备注默认 Remark）

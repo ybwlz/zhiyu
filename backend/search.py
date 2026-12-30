@@ -114,12 +114,17 @@ def _visibility_sql(scope, user):
     uid = user['id'] if user else None
     if scope == 'mine':
         return " AND d.user_id=%s", [uid]
+    # 封禁作者的公开笔记对外隐藏（与详情 can_view_doc 同口径）；
+    # 用 NOT EXISTS 而不 join users，计数查询不用改结构
+    not_banned = (" AND NOT EXISTS (SELECT 1 FROM users bu"
+                  " WHERE bu.id=d.user_id AND bu.banned=1)")
     if scope == 'public':
-        return " AND d.visibility='public'", []
+        return " AND d.visibility='public'" + not_banned, []
     # 无主私密不放行（与详情 can_view_doc 同口径：私密无主仅 admin）
     if uid:
-        return " AND (d.visibility='public' OR d.user_id=%s)", [uid]
-    return " AND d.visibility='public'", []
+        return (" AND ((d.visibility='public'" + not_banned
+                + ") OR d.user_id=%s)"), [uid]
+    return " AND d.visibility='public'" + not_banned, []
 
 
 def _clean_snippet(text):

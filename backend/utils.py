@@ -130,8 +130,15 @@ def add_friend_row(conn, user_id, friend_id, status):
                     (user_id, friend_id, status))
 
 def can_view_doc(user, doc):
-    """文档可见性：public 任何人；private 仅本人或 admin（无主系统笔记同规则）"""
+    """文档可见性：public 任何人；private 仅本人或 admin（无主系统笔记同规则）。
+    作者被封禁时公开笔记对外隐藏（管理员封禁确认框的承诺口径，
+    2026-12-31 真走查发现此前直达/列表/搜索仍可见）；本人与站长仍可看。"""
     if not doc:
+        return False
+    if doc.get('author_banned'):
+        if user and ((doc.get('user_id') and doc['user_id'] == user['id'])
+                     or user.get('role') == 'admin'):
+            return True
         return False
     if doc.get('visibility') == 'public':
         return True
@@ -159,7 +166,7 @@ DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility,
     d.origin_id, d.origin_version, d.origin_title, d.origin_author, d.folder_id, d.version,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     CAST(d.updated_at AS CHAR) as updated_at, CAST(d.created_at AS CHAR) as created_at,
-    d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
+    d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id, COALESCE(u.banned,0) AS author_banned"""
 
 # resources 切读过渡形态的 SELECT（与 DOC_SELECT 返回完全相同的键，见 resource_read.py）：
 # resources 拥有的列（id/title/visibility/origin/folder/version/时间/user_id）取 r.*，
@@ -173,7 +180,7 @@ RES_DOC_SELECT = """SELECT r.id, d.type, r.title, d.slug, d.public_id, r.visibil
     r.origin_resource_id AS origin_id, r.origin_version, r.origin_title, r.origin_author, r.folder_id, r.version,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     CAST(r.updated_at AS CHAR) as updated_at, CAST(r.created_at AS CHAR) as created_at,
-    r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id"""
+    r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id, COALESCE(u.banned,0) AS author_banned"""
 
 # ── 用户等级（QQ 式）：写笔记、被点赞、被收藏都涨经验 ──
 # 经验 = 笔记数×10 + 被点赞数×2 + 被收藏数×3
