@@ -1,38 +1,39 @@
 <!-- AI 设置（网页版补齐，对照 App）：选模型、联网开关、自带密钥、额度。
      后端 /api/ai/settings 早已就绪，网页此前没有入口，模型选不了。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" @click="$router.back()" aria-label="返回">←</button><h1 class="box-title">AI 设置</h1></div>
-<div v-if="loading" class="box-tip">加载中…</div>
-<div v-else-if="loadError" class="hint">{{loadError}} <button class="btn" @click="load">重新加载</button></div>
+<div class="box-head"><button class="box-back" @click="$router.back()" :aria-label="$t('返回')">←</button><h1 class="box-title">{{ $t('AI 设置') }}</h1></div>
+<div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
+<div v-else-if="loadError" class="hint">{{loadError}} <button class="btn" @click="load">{{ $t('重新加载') }}</button></div>
 <template v-else>
-<p class="hint" v-if="quota">{{quota.unlimited ? '正在用你自己的密钥，不占平台额度。' : '今日额度已用 ' + quota.used + ' / ' + quota.total + ' 次。'}}</p>
-<h2 class="sec">用哪个模型</h2>
+<p class="hint" v-if="quota">{{quota.unlimited ? $t('正在用你自己的密钥，不占平台额度。') : $t('今日额度已用 ') + quota.used + ' / ' + quota.total + $t(' 次。')}}</p>
+<h2 class="sec">{{ $t('用哪个模型') }}</h2>
 <button v-for="m in models" :key="m.id" type="button" class="model-row" :class="{on:modelId===m.id}"
   :disabled="saving" :aria-pressed="modelId===m.id" @click="pickModel(m)">
   <span class="row-main"><b>{{m.name}}</b><span class="meta">{{m.desc}}</span>
-  <span class="caps"><span v-for="(label,k) in m.capability_labels" :key="k" class="cap" :class="{off:!m.capabilities[k]}">{{label}}{{m.capabilities[k]?'':' · 不支持'}}</span></span></span>
-  <span class="pick">{{modelId===m.id?'正在用':'选它'}}</span>
+  <span class="caps"><span v-for="(label,k) in m.capability_labels" :key="k" class="cap" :class="{off:!m.capabilities[k]}">{{label}}{{m.capabilities[k]?'':$t(' · 不支持')}}</span></span></span>
+  <span class="pick">{{modelId===m.id?$t('正在用'):$t('选它')}}</span>
 </button>
-<h2 class="sec">联网查资料</h2>
-<div class="row"><div class="row-main"><b>允许联网搜索</b>
-<span class="meta">{{currentModel && !currentModel.capabilities.web_search ? '当前模型不能联网，换回能联网的模型才生效。' : '回答时可以上网查最新资料；关掉就只用你的笔记和模型本身的知识。'}}</span></div>
-<button class="btn" :class="{on:webSearch}" :disabled="saving" @click="toggleWeb">{{webSearch?'已开启':'已关闭'}}</button></div>
-<h2 class="sec">用我自己的密钥</h2>
-<div class="row"><div class="row-main"><b>{{byok.configured ? '已保存密钥（尾号 ' + byok.key_tail + '）' : '还没填自己的密钥'}}</b>
-<span class="meta">填 DeepSeek 密钥后走你自己的账，不占平台额度；密钥加密保存，这里只显示尾号。</span></div>
-<button v-if="byok.configured" class="btn" :class="{on:byok.enabled}" :disabled="saving" @click="toggleByok">{{byok.enabled?'使用中':'未使用'}}</button>
-<button v-if="byok.configured" class="btn" :disabled="saving" @click="clearByok">删掉</button></div>
+<h2 class="sec">{{ $t('联网查资料') }}</h2>
+<div class="row"><div class="row-main"><b>{{ $t('允许联网搜索') }}</b>
+<span class="meta">{{currentModel && !currentModel.capabilities.web_search ? $t('当前模型不能联网，换回能联网的模型才生效。') : $t('回答时可以上网查最新资料；关掉就只用你的笔记和模型本身的知识。')}}</span></div>
+<button class="btn" :class="{on:webSearch}" :disabled="saving" @click="toggleWeb">{{webSearch?$t('已开启'):$t('已关闭')}}</button></div>
+<h2 class="sec">{{ $t('用我自己的密钥') }}</h2>
+<div class="row"><div class="row-main"><b>{{byok.configured ? $t('已保存密钥（尾号 ') + byok.key_tail + '）' : $t('还没填自己的密钥')}}</b>
+<span class="meta">{{ $t('填 DeepSeek 密钥后走你自己的账，不占平台额度；密钥加密保存，这里只显示尾号。') }}</span></div>
+<button v-if="byok.configured" class="btn" :class="{on:byok.enabled}" :disabled="saving" @click="toggleByok">{{byok.enabled?$t('使用中'):$t('未使用')}}</button>
+<button v-if="byok.configured" class="btn" :disabled="saving" @click="clearByok">{{ $t('删掉') }}</button></div>
 <div class="form"><input v-model="keyInput" type="password" class="grow" autocomplete="off"
-  aria-label="DeepSeek 密钥" :placeholder="byok.configured ? '换一把新密钥，粘进来' : '把 DeepSeek 密钥粘进来'" @keyup.enter="saveByok"/>
-<button class="btn primary" :disabled="saving||!keyInput.trim()" @click="saveByok">{{saving?'保存中…':'保存密钥'}}</button></div>
-<h2 class="sec">AI 记忆</h2>
-<div class="row"><div class="row-main"><b>它记住的事</b>
-<span class="meta">查看、修改、删掉 AI 自动记住的偏好和进度。</span></div>
-<button class="btn" @click="$router.push('/zhiyu/ai-memory')">去看看</button></div>
+  :aria-label="$t('DeepSeek 密钥')" :placeholder="byok.configured ? $t('换一把新密钥，粘进来') : $t('把 DeepSeek 密钥粘进来')" @keyup.enter="saveByok"/>
+<button class="btn primary" :disabled="saving||!keyInput.trim()" @click="saveByok">{{saving?$t('保存中…'):$t('保存密钥')}}</button></div>
+<h2 class="sec">{{ $t('AI 记忆') }}</h2>
+<div class="row"><div class="row-main"><b>{{ $t('它记住的事') }}</b>
+<span class="meta">{{ $t('查看、修改、删掉 AI 自动记住的偏好和进度。') }}</span></div>
+<button class="btn" @click="$router.push('/zhiyu/ai-memory')">{{ $t('去看看') }}</button></div>
 </template>
 </div></template>
 <script setup>
 import {ref,computed,onMounted} from 'vue';import {confirmDialog} from '@/utils/confirm.js'
+import { t as tr } from '@/i18n/index.js'
 import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {errMsg} from '@/utils/webSync3.js'
 const loading=ref(true),loadError=ref(''),saving=ref(false)
@@ -44,25 +45,25 @@ webSearch.value=d.web_search_enabled!==false;quota.value=d.quota||null
 byok.value=d.byok||{configured:false,key_tail:'',enabled:false}}
 async function load(){loading.value=true;loadError.value=''
 try{apply((await api.get('/ai/settings')).data)}
-catch(e){loadError.value='AI 设置没加载出来：'+errMsg(e,'请检查网络')}
+catch(e){loadError.value=tr('AI 设置没加载出来：')+errMsg(e,tr('请检查网络'))}
 loading.value=false}
 async function put(body,okMsg){if(saving.value)return;saving.value=true
 try{apply((await api.put('/ai/settings',body)).data);if(okMsg)toast.success(okMsg)}
-catch(e){toast.error(errMsg(e,'没改成功，请再试一次'));load()}
+catch(e){toast.error(errMsg(e,tr('没改成功，请再试一次')));load()}
 saving.value=false}
-function pickModel(m){if(m.id!==modelId.value)put({model_id:m.id},'已换成 '+m.name)}
-function toggleWeb(){put({web_search_enabled:!webSearch.value},!webSearch.value?'联网搜索已开启':'联网搜索已关闭')}
-function toggleByok(){put({byok_enabled:!byok.value.enabled},!byok.value.enabled?'已改用你自己的密钥':'已改回平台额度')}
+function pickModel(m){if(m.id!==modelId.value)put({model_id:m.id},tr('已换成 ')+m.name)}
+function toggleWeb(){put({web_search_enabled:!webSearch.value},!webSearch.value?tr('联网搜索已开启'):tr('联网搜索已关闭'))}
+function toggleByok(){put({byok_enabled:!byok.value.enabled},!byok.value.enabled?tr('已改用你自己的密钥'):tr('已改回平台额度'))}
 async function saveByok(){const api_key=keyInput.value.trim();if(!api_key||saving.value)return
 saving.value=true
 try{apply((await api.put('/ai/settings/byok',{api_key})).data);keyInput.value=''
-toast.success('密钥保存好了，打开上面的开关就用它')}
-catch(e){toast.error(errMsg(e,'密钥没保存上，请检查后重试'))}
+toast.success(tr('密钥保存好了，打开上面的开关就用它'))}
+catch(e){toast.error(errMsg(e,tr('密钥没保存上，请检查后重试')))}
 saving.value=false}
-async function clearByok(){try{await confirmDialog('删掉已保存的密钥？删了就改回用平台额度。','删掉密钥',{confirmButtonText:'删掉',cancelButtonText:'再想想'})}catch{return}
+async function clearByok(){try{await confirmDialog(tr('删掉已保存的密钥？删了就改回用平台额度。'),tr('删掉密钥'),{confirmButtonText:tr('删掉'),cancelButtonText:tr('再想想')})}catch{return}
 saving.value=true
-try{apply((await api.delete('/ai/settings/byok')).data);toast.success('密钥已删掉')}
-catch(e){toast.error('没删掉：'+errMsg(e,'请再试一次'))}
+try{apply((await api.delete('/ai/settings/byok')).data);toast.success(tr('密钥已删掉'))}
+catch(e){toast.error(tr('没删掉：')+errMsg(e,tr('请再试一次')))}
 saving.value=false}
 onMounted(load)
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 40px;max-width:1060px;margin:0 auto;box-sizing:border-box}

@@ -3,37 +3,37 @@
   <div class="ai-assistant" :class="{ 'is-page': fullPage }">
     <!-- 聊天面板（由全局工具球 ToolBall 调起） -->
     <Transition name="panel">
-      <div v-if="open || fullPage" class="ai-panel" role="complementary" aria-label="AI 助手" @keydown.esc="onPanelEsc">
+      <div v-if="open || fullPage" class="ai-panel" role="complementary" :aria-label="$t('AI 助手')" @keydown.esc="onPanelEsc">
         <!-- 会话历史（P1-16）：抽屉；整页宽屏时为常驻左栏 -->
         <Transition name="drawer">
           <aside v-if="sessionsOpen" class="ai-sessions">
             <div class="ai-sessions-head">
-              <span class="ai-sessions-title">会话历史</span>
-              <button class="ai-close" type="button" aria-label="关闭会话列表" @click="sessionsOpen = false">✕</button>
+              <span class="ai-sessions-title">{{ $t('会话历史') }}</span>
+              <button class="ai-close" type="button" :aria-label="$t('关闭会话列表')" @click="sessionsOpen = false">✕</button>
             </div>
-            <button class="ai-sessions-new" type="button" :disabled="thinking" @click="createSession">＋ 新建会话</button>
+            <button class="ai-sessions-new" type="button" :disabled="thinking" @click="createSession">{{ $t('＋ 新建会话') }}</button>
             <div class="ai-sessions-list">
-              <div v-if="sessionsError" class="ai-sessions-empty">{{ sessionsError }}<br /><button class="ai-op" type="button" @click="syncFromServer">重新加载</button></div>
-              <div v-else-if="!sessions.length" class="ai-sessions-empty">还没有会话</div>
+              <div v-if="sessionsError" class="ai-sessions-empty">{{ sessionsError }}<br /><button class="ai-op" type="button" @click="syncFromServer">{{ $t('重新加载') }}</button></div>
+              <div v-else-if="!sessions.length" class="ai-sessions-empty">{{ $t('还没有会话') }}</div>
               <div
                 v-for="s in sortedSessions"
                 :key="s.id"
-                class="ai-session-item" tabindex="0" role="button" :aria-label="'会话《' + s.title + '》'" :aria-current="s.id === currentSessionId ? 'true' : undefined"
+                class="ai-session-item" tabindex="0" role="button" :aria-label="$t('会话《') + s.title + '》'" :aria-current="s.id === currentSessionId ? 'true' : undefined"
                 :class="{ active: s.id === currentSessionId }"
                 @click="switchSession(s.id)" @keydown.enter.prevent.self="switchSession(s.id)" @keydown.space.prevent.self="switchSession(s.id)"
               >
                 <span class="ai-session-main">
-                  <input v-if="renamingId === s.id" v-model="renameText" class="ai-rename-input" aria-label="会话名称" maxlength="40" :ref="el => el && el.focus()" 
+                  <input v-if="renamingId === s.id" v-model="renameText" class="ai-rename-input" :aria-label="$t('会话名称')" maxlength="40" :ref="el => el && el.focus()" 
                     @click.stop @keyup.enter="renameSession(s)" @keyup.esc="renamingId = null" />
                   <span v-else class="ai-session-title">{{ s.title }}</span>
                   <span class="ai-session-time">{{ fmtTime(s.updatedAt) }}</span>
                 </span>
-                <button v-if="renamingId === s.id" class="ai-session-del" type="button" :aria-label="'保存会话《' + s.title + '》的名字'" @click.stop="renameSession(s)">✓</button>
-                <button v-else class="ai-session-del" type="button" :aria-label="'重命名会话《' + s.title + '》'" @click.stop="startRename(s)"><AppIcon name="pen" /></button>
-                <button class="ai-session-del" type="button" :aria-label="'删除会话《' + s.title + '》'" @click.stop="deleteSession(s.id)"><AppIcon name="x" /></button>
+                <button v-if="renamingId === s.id" class="ai-session-del" type="button" :aria-label="$t('保存会话《') + s.title + $t('》的名字')" @click.stop="renameSession(s)">✓</button>
+                <button v-else class="ai-session-del" type="button" :aria-label="$t('重命名会话《') + s.title + '》'" @click.stop="startRename(s)"><AppIcon name="pen" /></button>
+                <button class="ai-session-del" type="button" :aria-label="$t('删除会话《') + s.title + '》'" @click.stop="deleteSession(s.id)"><AppIcon name="x" /></button>
               </div>
             </div>
-            <button class="ai-sessions-new" type="button" @click="router.push('/zhiyu/ai-settings')">AI 设置 · 选模型</button>
+            <button class="ai-sessions-new" type="button" @click="router.push('/zhiyu/ai-settings')">{{ $t('AI 设置 · 选模型') }}</button>
           </aside>
         </Transition>
         <div class="ai-chat">
@@ -44,34 +44,34 @@
               <AiAvatar :mood="thinking ? 'thinking' : 'idle'" />
             </span>
             <div>
-              <div class="ai-title">{{ ai.title }}</div>
+              <div class="ai-title">{{ $t(ai.title) }}</div>
               <div class="ai-status">
                 <span class="status-dot" :class="{ on: online }"></span>
-                {{ online ? '已接入' : '登录后使用' }}
+                {{ online ? $t('已接入') : $t('登录后使用') }}
                 <span v-if="quota" class="quota-tag">{{ quota.used }}/{{ quota.quota }}</span>
               </div>
             </div>
           </div>
           <div class="ai-header-right">
-            <button class="ai-close" type="button" data-tip="换形象" aria-label="换形象" :aria-expanded="characterPickerOpen" @click="characterPickerOpen = !characterPickerOpen"><AppIcon name="smile" /></button>
-            <button class="ai-close" type="button" data-tip="会话历史" aria-label="会话历史" :aria-expanded="sessionsOpen" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
-            <button class="ai-close" type="button" data-tip="清空对话" aria-label="清空对话" @click="clearChat"><AppIcon name="trash" /></button>
+            <button class="ai-close" type="button" :data-tip="$t('换形象')" :aria-label="$t('换形象')" :aria-expanded="characterPickerOpen" @click="characterPickerOpen = !characterPickerOpen"><AppIcon name="smile" /></button>
+            <button class="ai-close" type="button" :data-tip="$t('会话历史')" :aria-label="$t('会话历史')" :aria-expanded="sessionsOpen" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
+            <button class="ai-close" type="button" :data-tip="$t('清空对话')" :aria-label="$t('清空对话')" @click="clearChat"><AppIcon name="trash" /></button>
             <!-- 导出对话（批次12-任务13）：当前会话导出成 .md 文件下载 -->
-            <button class="ai-close" type="button" data-tip="导出对话" aria-label="导出对话" :disabled="!hasUserMessage" @click="exportChat"><AppIcon name="download" /></button>
+            <button class="ai-close" type="button" :data-tip="$t('导出对话')" :aria-label="$t('导出对话')" :disabled="!hasUserMessage" @click="exportChat"><AppIcon name="download" /></button>
             <!-- 整页模式：返回上一页（浮窗模式仍是关闭） -->
-            <button v-if="fullPage" class="ai-close" type="button" aria-label="返回" @click="leavePage">✕</button>
-            <button v-else class="ai-close" type="button" aria-label="关闭 AI 助手" @click="closePanel">✕</button>
+            <button v-if="fullPage" class="ai-close" type="button" :aria-label="$t('返回')" @click="leavePage">✕</button>
+            <button v-else class="ai-close" type="button" :aria-label="$t('关闭 AI 助手')" @click="closePanel">✕</button>
           </div>
           <!-- 换形象：小屿/小舟/小灯塔/小书，点一下即换，全站头像同步 -->
           <div v-if="characterPickerOpen" class="ai-char-pop">
-            <div class="ai-char-pop-title">换个形象</div>
+            <div class="ai-char-pop-title">{{ $t('换个形象') }}</div>
             <AiCharacterPicker @change="characterPickerOpen = false" />
           </div>
         </header>
         <!-- 弱网明说：会话历史没拉到时主区直接说清可重试，不只藏在会话抽屉里装已接入 -->
         <div v-if="sessionsError" class="ai-net-err" role="alert">
           <span>{{ sessionsError }}</span>
-          <button type="button" class="ai-net-retry" @click="syncFromServer">重新加载</button>
+          <button type="button" class="ai-net-retry" @click="syncFromServer">{{ $t('重新加载') }}</button>
         </div>
 
         <div ref="msgBoxRef" class="ai-messages">
@@ -83,26 +83,26 @@
           >
             <!-- 思考中：只要流式回答还没出正文，就只显示简洁的“正在思考…”；思考内容不逐字裸露，
                  回答完才收到折叠区里默认合上（无论后端给不给 reasoning 帧，等待首字时也是这个状态） -->
-            <div v-if="m.stream && !m.content" class="ai-thinking"><span class="ai-thinking-ico"><AppIcon name="sparkles" /></span>正在思考…</div>
+            <div v-if="m.stream && !m.content" class="ai-thinking"><span class="ai-thinking-ico"><AppIcon name="sparkles" /></span>{{ $t('正在思考…') }}</div>
             <div v-if="m.reasoning" class="ai-reasoning">
               <button type="button" class="ai-reasoning-toggle" :aria-expanded="!!m.reasoningOpen" @click="m.reasoningOpen = !m.reasoningOpen">
                 <span class="ai-reasoning-dot"><AppIcon name="sparkles" /></span>
-                <span>{{ m.reasoningOpen ? '收起思考过程' : '查看思考过程' }}</span>
+                <span>{{ m.reasoningOpen ? $t('收起思考过程') : $t('查看思考过程') }}</span>
                 <span class="ai-reasoning-arrow">{{ m.reasoningOpen ? '▾' : '▸' }}</span>
               </button>
               <div v-if="m.reasoningOpen" class="ai-reasoning-body">{{ m.reasoning }}</div>
             </div>
             <!-- 工具调用细节不展示（既定形态）；真用到的笔记只挂紧凑依据一行 -->
-            <div v-if="m.cites && m.cites.length" class="ai-cite-line">依据：
-              <button v-for="c in m.cites" :key="c.id" type="button" class="ai-cite" @click="runAction({ type: 'open', id: c.id, public_id: c.public_id })">《{{ c.title }}》</button>
+            <div v-if="m.cites && m.cites.length" class="ai-cite-line">{{ $t('依据：') }}
+              <button v-for="c in m.cites" :key="c.id" type="button" class="ai-cite" @click="runAction({ type: 'open', id: c.id, public_id: c.public_id })">{{ $t('《{title}》', { title: c.title }) }}</button>
             </div>
             <!-- 用户消息带的图片（批次12-任务5）：气泡里直接显示缩略图；只在内存里，落盘/同步时剥离（见 sanitizeMessages） -->
             <div v-if="m.role === 'user' && m.images && m.images.length" class="ai-user-imgs">
-              <img v-for="(src, si) in m.images" :key="si" :src="src" alt="图片" />
+              <img v-for="(src, si) in m.images" :key="si" :src="src" :alt="$t('图片')" />
             </div>
             <!-- 长文文件卡：全文不刷进气泡，卡上看标题/字数/摘录/状态，点开整页读 -->
             <div v-if="isFileCard(m, i)" class="ai-file-card">
-              <button type="button" class="ai-file-main" :aria-label="'打开全文《' + longDocMeta(draftContent(m)).title + '》'" @click="openDoc(m)">
+              <button type="button" class="ai-file-main" :aria-label="$t('打开全文《') + longDocMeta(draftContent(m)).title + '》'" @click="openDoc(m)">
                 <span class="ai-file-ico"><AppIcon name="doc" /></span>
                 <span class="ai-file-text">
                   <b class="ai-file-title">{{ longDocMeta(draftContent(m)).title }}</b>
@@ -111,11 +111,11 @@
                 </span>
               </button>
               <div class="ai-file-ops">
-                <button class="ai-act" type="button" @click="openDoc(m)">打开全文</button>
-                <button v-if="saveNoteAction(m)" class="ai-act" type="button" @click="runAction(saveNoteAction(m))"><AppIcon name="download" /> 存为笔记</button>
-                <button class="ai-act" type="button" @click="copyMsg(m)"><AppIcon name="copy" /> {{ m.copied ? '已复制' : '复制' }}</button>
-                <button v-if="m.failed" class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重试</button>
-                <button v-else-if="!m.stream && hasPrevUser(i)" class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重新生成</button>
+                <button class="ai-act" type="button" @click="openDoc(m)">{{ $t('打开全文') }}</button>
+                <button v-if="saveNoteAction(m)" class="ai-act" type="button" @click="runAction(saveNoteAction(m))"><AppIcon name="download" /> {{ $t('存为笔记') }}</button>
+                <button class="ai-act" type="button" @click="copyMsg(m)"><AppIcon name="copy" /> {{ m.copied ? $t('已复制') : $t('复制') }}</button>
+                <button v-if="m.failed" class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> {{ $t('重试') }}</button>
+                <button v-else-if="!m.stream && hasPrevUser(i)" class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> {{ $t('重新生成') }}</button>
               </div>
             </div>
             <div class="ai-answer" v-else-if="m.html" v-html="m.content"></div>
@@ -123,16 +123,16 @@
             <div class="ai-answer" v-else-if="m.content && !m.stream" v-html="renderMd(m.content)"></div>
             <div class="ai-answer ai-streaming" v-else-if="m.content && m.stream"><span v-for="(c, ci) in inkChunks(m.content)" :key="ci" class="ai-ink-chunk">{{ c }}</span></div>
             <div v-if="m.failed && !isFileCard(m, i)" class="ai-actions">
-              <button class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重试</button>
+              <button class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> {{ $t('重试') }}</button>
             </div>
             <div v-if="visibleActions(m, i).length" class="ai-actions">
               <button v-for="(a, ai) in visibleActions(m, i)" :key="ai" class="ai-act" @click="runAction(a)"><AppIcon v-if="a.icon" :name="a.icon" /> {{ a.label }}</button>
             </div>
             <!-- 每条 AI 回答的操作（P1-16）：复制 / 重新生成 / 点赞 -->
             <div v-if="m.role === 'assistant' && m.content && !m.stream && hasPrevUser(i) && !isFileCard(m, i)" class="ai-msg-ops">
-              <button class="ai-op" type="button" @click="copyMsg(m)"><AppIcon name="copy" /> {{ m.copied ? '已复制' : '复制' }}</button>
-              <button class="ai-op" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> 重新生成</button>
-              <button class="ai-op" type="button" :class="{ liked: m.liked }" :aria-pressed="!!m.liked" @click="m.liked = !m.liked"><AppIcon name="like" /> {{ m.liked ? '已赞' : '点赞' }}</button>
+              <button class="ai-op" type="button" @click="copyMsg(m)"><AppIcon name="copy" /> {{ m.copied ? $t('已复制') : $t('复制') }}</button>
+              <button class="ai-op" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> {{ $t('重新生成') }}</button>
+              <button class="ai-op" type="button" :class="{ liked: m.liked }" :aria-pressed="!!m.liked" @click="m.liked = !m.liked"><AppIcon name="like" /> {{ m.liked ? $t('已赞') : $t('点赞') }}</button>
             </div>
           </div>
         </div>
@@ -149,7 +149,7 @@
             </div>
           </template>
           <template v-if="suggestCards.length">
-            <div class="ai-suggest-label">从你的笔记出发</div>
+            <div class="ai-suggest-label">{{ $t('从你的笔记出发') }}</div>
             <button
               v-for="c in suggestCards"
               :key="c.title"
@@ -166,7 +166,7 @@
             </button>
           </template>
           <template v-else-if="!contextQuestions.length">
-            <div class="ai-suggest-label">可以试试</div>
+            <div class="ai-suggest-label">{{ $t('可以试试') }}</div>
             <div class="ai-chip-row">
               <button v-for="s in genericQuestions" :key="s" type="button" class="ai-chip" @click="quickAsk(s)">
                 {{ s }}
@@ -178,40 +178,40 @@
         <!-- 待发送图片预览（批次12-任务5）：选图后缩略图，可逐张移除；最多 3 张 -->
         <div v-if="pendingImages.length" class="ai-pending-imgs">
           <span v-for="(p, i) in pendingImages" :key="i" class="ai-pending-thumb">
-            <img :src="p.dataUrl" alt="图片" />
-            <button type="button" class="ai-pending-x" :aria-label="'移除第 ' + (i + 1) + ' 张待发送图片'" @click="removePendingImage(i)">✕</button>
+            <img :src="p.dataUrl" :alt="$t('图片')" />
+            <button type="button" class="ai-pending-x" :aria-label="$t('移除第 ') + (i + 1) + $t(' 张待发送图片')" @click="removePendingImage(i)">✕</button>
           </span>
-          <span class="ai-pending-hint">{{ pendingImages.length }}/3 张</span>
+          <span class="ai-pending-hint">{{ pendingImages.length }}{{ $t('/3 张') }}</span>
         </div>
 
         <div class="ai-sr-live" aria-live="polite" role="status">{{ liveMsg }}</div>
         <footer class="ai-footer">
-          <button class="ai-img-btn" type="button" data-tip="上传图片" aria-label="上传图片" :disabled="thinking" @click="pickImages"><AppIcon name="image" /></button>
+          <button class="ai-img-btn" type="button" :data-tip="$t('上传图片')" :aria-label="$t('上传图片')" :disabled="thinking" @click="pickImages"><AppIcon name="image" /></button>
           <textarea
             ref="inputRef"
             v-model="input"
             class="ai-input"
             rows="1"
-            aria-label="向 AI 提问"
-            :placeholder="ai.placeholder"
+            :aria-label="$t('向 AI 提问')"
+            :placeholder="$t(ai.placeholder)"
             @keydown.enter="onInputEnter"
             @input="growInput"
           ></textarea>
-          <button v-if="thinking" class="ai-send ai-stop" type="button" @click="stopAsking">停止</button>
-          <button v-else class="ai-send" type="button" :disabled="!input.trim() && !pendingImages.length" @click="send">发送</button>
+          <button v-if="thinking" class="ai-send ai-stop" type="button" @click="stopAsking">{{ $t('停止') }}</button>
+          <button v-else class="ai-send" type="button" :disabled="!input.trim() && !pendingImages.length" @click="send">{{ $t('发送') }}</button>
         </footer>
         <input ref="imgInputRef" type="file" accept="image/*" multiple hidden @change="onImagesPicked" />
         </div><!-- /.ai-chat -->
         <!-- 长文整页预览：整屏一页读全文，可滚动，返回回对话 -->
-        <div v-if="docMsg" class="ai-doc-page" role="dialog" aria-modal="true" v-trap="() => docMsg = null" :aria-label="'全文《' + longDocMeta(draftContent(docMsg)).title + '》'">
+        <div v-if="docMsg" class="ai-doc-page" role="dialog" aria-modal="true" v-trap="() => docMsg = null" :aria-label="$t('全文《') + longDocMeta(draftContent(docMsg)).title + '》'">
           <header class="ai-doc-head">
-            <button class="ai-close" type="button" aria-label="返回对话" @click="docMsg = null">←</button>
+            <button class="ai-close" type="button" :aria-label="$t('返回对话')" @click="docMsg = null">←</button>
             <div class="ai-doc-head-main">
               <b class="ai-doc-title">{{ longDocMeta(draftContent(docMsg)).title }}</b>
               <span class="ai-file-status">{{ longDocStatus({ ...docMsg, content: draftContent(docMsg) }) }}</span>
             </div>
-            <button v-if="saveNoteAction(docMsg)" class="ai-act" type="button" @click="runAction(saveNoteAction(docMsg))"><AppIcon name="download" /> 存为笔记</button>
-            <button class="ai-act" type="button" @click="copyMsg(docMsg)"><AppIcon name="copy" /> {{ docMsg.copied ? '已复制' : '复制' }}</button>
+            <button v-if="saveNoteAction(docMsg)" class="ai-act" type="button" @click="runAction(saveNoteAction(docMsg))"><AppIcon name="download" /> {{ $t('存为笔记') }}</button>
+            <button class="ai-act" type="button" @click="copyMsg(docMsg)"><AppIcon name="copy" /> {{ docMsg.copied ? $t('已复制') : $t('复制') }}</button>
           </header>
           <div class="ai-doc-body">
             <div v-if="docMsg.stream" class="ai-answer ai-streaming"><span v-for="(c, ci) in inkChunks(draftContent(docMsg))" :key="ci" class="ai-ink-chunk">{{ c }}</span></div>
@@ -225,6 +225,7 @@
 
 <script setup>
 import { ref, computed, nextTick, watch, reactive, onMounted } from 'vue'
+import { t as tr } from '@/i18n/index.js'
 import toast from '@/utils/toast.js'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
@@ -284,11 +285,11 @@ const onThumbError = (e) => {
 }
 // 开场推荐摘要里的数学片段（$...$）不原样显示，统一替换成〔公式〕
 const cleanDesc = (s) => String(s || '')
-  .replace(/\$\$[\s\S]+?\$\$/g, '〔公式〕')
-  .replace(/\$[^$\n]+?\$/g, '〔公式〕')
-  .replace(/\\\[[\s\S]+?\\\]/g, '〔公式〕')
-  .replace(/\\\([^)\n]+?\\\)/g, '〔公式〕')
-  .replace(/(〔公式〕\s*){2,}/g, '〔公式〕 ')
+  .replace(/\$\$[\s\S]+?\$\$/g, tr('〔公式〕'))
+  .replace(/\$[^$\n]+?\$/g, tr('〔公式〕'))
+  .replace(/\\\[[\s\S]+?\\\]/g, tr('〔公式〕'))
+  .replace(/\\\([^)\n]+?\\\)/g, tr('〔公式〕'))
+  .replace(/(〔公式〕\s*){2,}/g, tr('〔公式〕 '))
   .trim()
 // 停靠面板：位置由 CSS 固定在右侧，打开只切换 open
 if (typeof window !== 'undefined') {
@@ -370,23 +371,23 @@ const removePendingImage = (i) => { pendingImages.value.splice(i, 1) }
 const readAsDataURL = (file) => new Promise((resolve, reject) => {
   const r = new FileReader()
   r.onload = () => resolve(r.result)
-  r.onerror = () => reject(new Error('读取图片失败'))
+  r.onerror = () => reject(new Error(tr('读取图片失败')))
   r.readAsDataURL(file)
 })
 const onImagesPicked = async (e) => {
   const files = [...(e.target.files || [])]
   e.target.value = ''
   for (const file of files) {
-    if (pendingImages.value.length >= MAX_AI_IMAGES) { toast.warning('一次最多发 3 张图片'); break }
-    if (!file.type.startsWith('image/')) { toast.error('请选择图片文件'); continue }
+    if (pendingImages.value.length >= MAX_AI_IMAGES) { toast.warning(tr('一次最多发 3 张图片')); break }
+    if (!file.type.startsWith('image/')) { toast.error(tr('请选择图片文件')); continue }
     try {
       const dataUrl = await readAsDataURL(file)
       if (typeof dataUrl !== 'string' || dataUrl.length > MAX_AI_IMAGE_CHARS) {
-        toast.error('图片「' + file.name + '」太大了（单张上限约 6MB），请压缩后重试')
+        toast.error(tr('图片「') + file.name + tr('」太大了（单张上限约 6MB），请压缩后重试'))
         continue
       }
       pendingImages.value.push({ dataUrl, name: file.name })
-    } catch (err) { toast.error('读取图片失败：' + file.name) }
+    } catch (err) { toast.error(tr('读取图片失败：') + file.name) }
   }
 }
 const msgBoxRef = ref(null)
@@ -403,10 +404,10 @@ const inkChunks = (t) => {
 }
 const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 // 公式占位 + KaTeX 渲染（不依赖外部 MathJax 脚本）
-const renderMd = (t) => {
+const renderMd = (srcText) => {
   const eqs = []
   // 系统标记隐藏：【原内容】块和声明行去掉，保留【新内容】给用户看效果
-  let s = String(t || '').replace(/【原内容】[\s\S]*?【新内容】/g, '【新内容】').replace(/【知屿应用[:：][^】]*】/g, '').replace(/【知屿操作[:：][^】]*】/g, '')
+  let s = String(srcText || '').replace(/【原内容】[\s\S]*?【新内容】/g, tr('【新内容】')).replace(/【知屿应用[:：][^】]*】/g, '').replace(/【知屿操作[:：][^】]*】/g, '')
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (m, eq) => { eqs.push({ eq: eq.trim(), display: true }); return '%%EQ%%' + (eqs.length - 1) + '%%' })
   s = s.replace(/\$([^\$\n]+?)\$/g, (m, eq) => { eqs.push({ eq: eq.trim(), display: false }); return '%%EQ%%' + (eqs.length - 1) + '%%' })
   let html = md.render(s)
@@ -419,20 +420,21 @@ const renderMd = (t) => {
 }
 
 // 不同页面的欢迎语：让助手显得更专业
-const WELCOME_BY_PAGE = {
-  'note-reader': '我是知屿 AI。我正在读这篇笔记，可以帮你总结要点、讲解难点、回答疑问，也能帮你写评论。',
-  'notes-square': '我是知屿 AI。在笔记广场告诉我你想找什么，我帮你检索相关笔记并直接打开。',
-  other: '我是知屿 AI。我已经能基于你的笔记库检索答疑了——直接问我，比如"这篇笔记讲了什么""某个知识点怎么理解"，也可以让我帮你写笔记、总结要点、讲解难点。',
-}
+const welcomeByPage = () => ({
+  'note-reader': tr('我是知屿 AI。我正在读这篇笔记，可以帮你总结要点、讲解难点、回答疑问，也能帮你写评论。'),
+  'notes-square': tr('我是知屿 AI。在笔记广场告诉我你想找什么，我帮你检索相关笔记并直接打开。'),
+  other: tr('我是知屿 AI。我已经能基于你的笔记库检索答疑了——直接问我，比如"这篇笔记讲了什么""某个知识点怎么理解"，也可以让我帮你写笔记、总结要点、讲解难点。'),
+})
 // 欢迎语：编辑器区分「新建空笔记」与「编辑已有笔记」
 const welcomeMsg = () => {
   const pi = pageInfo.value
   if (pi.kind === 'editor') {
     return pi.isNew
-      ? '我是知屿 AI。你正在新建一篇空笔记——直接告诉我你想写什么：主题、提纲、要覆盖的知识点都可以，我帮你生成 Markdown + LaTeX 内容，点「插入正文」即可用。'
-      : '我是知屿 AI。正在编辑这篇笔记——续写、总结、润色、解答疑问，告诉我就行。'
+      ? tr('我是知屿 AI。你正在新建一篇空笔记——直接告诉我你想写什么：主题、提纲、要覆盖的知识点都可以，我帮你生成 Markdown + LaTeX 内容，点「插入正文」即可用。')
+      : tr('我是知屿 AI。正在编辑这篇笔记——续写、总结、润色、解答疑问，告诉我就行。')
   }
-  return WELCOME_BY_PAGE[pi.kind] || WELCOME_BY_PAGE.other
+  const byPage = welcomeByPage()
+  return byPage[pi.kind] || byPage.other
 }
 const messages = ref([
   { role: 'assistant', content: welcomeMsg() },
@@ -511,7 +513,7 @@ const persistSessions = () => {
 const updateSessionTitle = (s) => {
   if (s._renamed) return
   const firstUser = (s.messages || []).find((m) => m.role === 'user')
-  s.title = firstUser ? String(firstUser.content || '').replace(/\s+/g, ' ').slice(0, 18) || '新会话' : '新会话'
+  s.title = firstUser ? String(firstUser.content || '').replace(/\s+/g, ' ').slice(0, 18) || tr('新会话') : tr('新会话')
 }
 // 消息数组与当前会话双向绑定：所有 messages.value = [...] 都走这里，会话里同步换掉
 const setMessages = (arr) => {
@@ -574,7 +576,7 @@ const migrateLocalSessions = async (serverList) => {
     const dup = serverList.some((sv) => sv.title === s.title && Number(sv.message_count) === msgCount)
     if (dup) { idMap.set(s.id, null); continue }
     try {
-      const res = await api.post('/ai/sessions', { title: s.title || '新会话', messages: serverMessages(s.messages) })
+      const res = await api.post('/ai/sessions', { title: s.title || tr('新会话'), messages: serverMessages(s.messages) })
       if (typeof res.data?.id === 'number') idMap.set(s.id, res.data.id)
       else allOk = false
     } catch (e) { allOk = false }
@@ -594,13 +596,13 @@ const loadSessionDetail = async (s) => {
       role: m.role, content: m.content || '', reasoning: m.reasoning || '', reasoningOpen: false,
       citations: m.citations || [], cites: citationLine(m.citations),
       draft: m.draft || undefined,
-      actions: m.draft ? [{ type: 'save-note', icon: 'download', label: '存为笔记' }] : [],
+      actions: m.draft ? [{ type: 'save-note', icon: 'download', label: tr('存为笔记') }] : [],
     }))
     s.messages = msgs.length ? msgs : [{ role: 'assistant', content: welcomeMsg() }]
     s._loaded = true
     if (s.id === currentSessionId.value) messages.value = s.messages
   } catch (e) {
-    if (!(s.messages || []).length) toast.error('这个会话没加载出来，请检查网络后重试')
+    if (!(s.messages || []).length) toast.error(tr('这个会话没加载出来，请检查网络后重试'))
   }
 }
 // ── 服务端拉取 + 迁移：跨实例共享，只跑一份（不碰任何实例状态） ──
@@ -645,7 +647,7 @@ const applyServerState = async () => {
       const old = byId.get(sv.id)
       const carried = migratedMsgs.get(sv.id)
       return {
-        id: sv.id, title: sv.title || '新会话',
+        id: sv.id, title: sv.title || tr('新会话'),
         createdAt: parseServerTime(sv.updated_at), updatedAt: parseServerTime(sv.updated_at),
         messages: old ? old.messages : (carried || []), _server: true, _loaded: !!carried,
       }
@@ -662,7 +664,7 @@ const applyServerState = async () => {
     }
     sessions.value = next
     if (!sessions.value.length) {
-      const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
+      const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
       sessions.value = [s]
       currentSessionId.value = s.id
     } else if (!currentSession.value) {
@@ -679,7 +681,7 @@ const applyServerState = async () => {
   } catch (e) {
     // 服务端拉不到：本地缓存顶着；本地也没有就明说，别装成「还没有会话」
     if (!sessions.value.some((x) => (x.messages || []).some((m) => m.role === 'user'))) {
-      sessionsError.value = '会话历史没加载出来，请检查网络。'
+      sessionsError.value = tr('会话历史没加载出来，请检查网络。')
     }
   }
 }
@@ -687,7 +689,7 @@ const loadSessions = () => {
   // 没登录不读任何缓存：退出后面板不能再显示任何人的旧记录，只留一条新的欢迎语
   if (!localStorage.getItem('kb_token')) {
     messages.value = [{ role: 'assistant', content: welcomeMsg() }]
-    const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
+    const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
     sessions.value = [s]
     currentSessionId.value = s.id
     return
@@ -703,7 +705,7 @@ const loadSessions = () => {
     currentSessionId.value = stored.sessions.some((s) => s.id === stored.currentId) ? stored.currentId : stored.sessions[0].id
     messages.value = currentSession.value.messages
   } else {
-    const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
+    const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
     sessions.value = [s]
     currentSessionId.value = s.id
   }
@@ -763,48 +765,48 @@ const editorTitle = computed(() => {
 })
 const contextQuestions = computed(() => {
   if (currentNoteTitle.value) {
-    const t = '《' + currentNoteTitle.value + '》'
+    const noteRef = '《' + currentNoteTitle.value + '》'
     return [
-      { label: '总结要点', q: '总结' + t + '的要点' },
-      { label: '讲讲难点', q: t + '里最难理解的概念是什么？用通俗的话讲一讲' },
-      { label: '出几道题', q: '根据' + t + '出几道复习题，并附答案' },
+      { label: tr('总结要点'), q: tr('总结') + noteRef + tr('的要点') },
+      { label: tr('讲讲难点'), q: noteRef + tr('里最难理解的概念是什么？用通俗的话讲一讲') },
+      { label: tr('出几道题'), q: tr('根据') + noteRef + tr('出几道复习题，并附答案') },
     ]
   }
   if (pageInfo.value.kind === 'editor') {
-    const t = editorTitle.value ? '《' + editorTitle.value + '》' : '这篇笔记'
+    const noteRef = editorTitle.value ? '《' + editorTitle.value + '》' : tr('这篇笔记')
     return [
-      { label: '帮我续写', q: '帮我续写' + t },
-      { label: '检查问题', q: '检查' + t + '有什么问题' },
-      { label: '润色一下', q: '把' + t + '润色得更通顺' },
+      { label: tr('帮我续写'), q: tr('帮我续写') + noteRef },
+      { label: tr('检查问题'), q: tr('检查') + noteRef + tr('有什么问题') },
+      { label: tr('润色一下'), q: tr('把') + noteRef + tr('润色得更通顺') },
     ]
   }
   return []
 })
 const contextLabel = computed(() => {
-  if (currentNoteTitle.value) return '关于《' + currentNoteTitle.value + '》'
-  if (pageInfo.value.kind === 'editor') return '正在编辑这篇笔记'
-  return '就当前内容问问'
+  if (currentNoteTitle.value) return tr('关于《') + currentNoteTitle.value + '》'
+  if (pageInfo.value.kind === 'editor') return tr('正在编辑这篇笔记')
+  return tr('就当前内容问问')
 })
 // 没有任何上下文时的通用问题（不绑定任何具体学科/章节）
-const genericQuestions = [
-  '今天有哪些内容值得复习？',
-  '帮我把最近的笔记整理成一份复习提纲',
-  '基于我的笔记，给我出几道复习题',
-]
+const genericQuestions = computed(() => [
+  tr('今天有哪些内容值得复习？'),
+  tr('帮我把最近的笔记整理成一份复习提纲'),
+  tr('基于我的笔记，给我出几道复习题'),
+])
 // 路由变化 → 重新取当前笔记标题（快捷问题跟着页面走）
 watch(pageInfo, () => { loadCurrentNoteTitle() })
 
 // 清空当前 AI 对话（回到欢迎消息）
 const clearChat = () => {
   if (!hasUserMessage.value) return
-  confirmDialog('确定清空与 AI 助手的本次对话吗？', '清空对话', {
-    confirmButtonText: '清空', cancelButtonText: '取消', type: 'warning',
+  confirmDialog(tr('确定清空与 AI 助手的本次对话吗？'), tr('清空对话'), {
+    confirmButtonText: tr('清空'), cancelButtonText: tr('取消'), type: 'warning',
   }).then(() => {
     setMessages([{ role: 'assistant', content: welcomeMsg() }])
     input.value = ''
     // 显式把清空后的状态同步到服务端（无用户消息的会话平时不同步，这里必须推一次，否则重进还会看到旧消息）
     if (currentSession.value) syncSessionToServer(currentSession.value)
-    toast.success('对话已清空')
+    toast.success(tr('对话已清空'))
   }).catch(() => {})
 }
 
@@ -819,21 +821,21 @@ const fmtTime = (ts) => {
   const now = new Date()
   const pad = (n) => String(n).padStart(2, '0')
   const hm = pad(d.getHours()) + ':' + pad(d.getMinutes())
-  if (d.toDateString() === now.toDateString()) return '今天 ' + hm
+  if (d.toDateString() === now.toDateString()) return tr('今天 ') + hm
   const yest = new Date(now)
   yest.setDate(now.getDate() - 1)
-  if (d.toDateString() === yest.toDateString()) return '昨天 ' + hm
+  if (d.toDateString() === yest.toDateString()) return tr('昨天 ') + hm
   return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + hm
 }
 const createSession = async () => {
   if (thinking.value) return
-  const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }], _server: false, _loaded: true }
+  const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }], _server: false, _loaded: true }
   sessions.value.unshift(s)
   switchSession(s.id)
   // 先在服务端占位，拿到服务端 id；失败则保持本地态，首条消息发出时再建
   if (localStorage.getItem('kb_token')) {
     try {
-      const res = await api.post('/ai/sessions', { title: '新会话', messages: [] })
+      const res = await api.post('/ai/sessions', { title: tr('新会话'), messages: [] })
       if (typeof res.data?.id === 'number') {
         const wasCurrent = s.id === currentSessionId.value
         s.id = res.data.id
@@ -870,13 +872,13 @@ const renameSession = async (s) => {
   if (isServerId(s.id)) {
     // 只送标题：没点开过的会话本地 messages 是空的，带上全量替换会冲掉服务端消息
     try { await api.put('/ai/sessions/' + s.id, { title }) }
-    catch (e) { s.title = old; s._renamed = false; schedulePersist(); toast.error('名字没改成功，请再试一次') }
+    catch (e) { s.title = old; s._renamed = false; schedulePersist(); toast.error(tr('名字没改成功，请再试一次')) }
   }
 }
 const deleteSession = (id) => {
   if (thinking.value) return
-  confirmDialog('确定删除这个会话吗？删除后无法恢复。', '删除会话', {
-    confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning',
+  confirmDialog(tr('确定删除这个会话吗？删除后无法恢复。'), tr('删除会话'), {
+    confirmButtonText: tr('删除'), cancelButtonText: tr('取消'), type: 'warning',
   }).then(async () => {
     const idx = sessions.value.findIndex((s) => s.id === id)
     if (idx < 0) return
@@ -885,12 +887,12 @@ const deleteSession = (id) => {
     if (isServerId(id)) {
       try { await api.delete('/ai/sessions/' + id) }
       catch (e) {
-        if (e?.response?.status !== 404) { toast.error('会话没删掉，请检查网络后重试'); return }
+        if (e?.response?.status !== 404) { toast.error(tr('会话没删掉，请检查网络后重试')); return }
       }
     }
     sessions.value.splice(idx, 1)
     if (!sessions.value.length) {
-      const s = { id: genSessionId(), title: '新会话', createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }], _server: false, _loaded: true }
+      const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }], _server: false, _loaded: true }
       sessions.value = [s]
       currentSessionId.value = s.id
       messages.value = s.messages
@@ -902,7 +904,7 @@ const deleteSession = (id) => {
       scrollToBottom()
     }
     schedulePersist()
-    toast.success('会话已删除')
+    toast.success(tr('会话已删除'))
   }).catch(() => {})
 }
 
@@ -927,12 +929,12 @@ const send = async () => {
   const imgs = pendingImages.value.map((p) => p.dataUrl)
   if ((!text && !imgs.length) || thinking.value) return
   if (!auth.isLogin) {
-    toast.warning('请先登录使用 AI 助手')
+    toast.warning(tr('请先登录使用 AI 助手'))
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
   // 只发图不写字：问题用后端同样的默认文案，气泡里同时显示图片
-  const q = text || '请描述这张图片的内容'
+  const q = text || tr('请描述这张图片的内容')
   messages.value.push({ role: 'user', content: q, images: imgs.length ? imgs : undefined })
   input.value = ''
   nextTick(growInput)
@@ -1008,9 +1010,9 @@ const askQuestion = async (text, images = []) => {
     })
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
-      if (resp.status === 402) assistantMsg.content = '免费额度已用完，可去知屿币商城兑换 AI 次数。'
-      else if (resp.status === 401) assistantMsg.content = '登录已过期，请重新登录后再问。'
-      else assistantMsg.content = 'AI 这会儿没答上来，请稍后再试。'
+      if (resp.status === 402) assistantMsg.content = tr('免费额度已用完，可去知屿币商城兑换 AI 次数。')
+      else if (resp.status === 401) assistantMsg.content = tr('登录已过期，请重新登录后再问。')
+      else assistantMsg.content = tr('AI 这会儿没答上来，请稍后再试。')
       assistantMsg.failed = resp.status !== 402
       assistantMsg.stream = false
       scrollToBottom()
@@ -1045,7 +1047,7 @@ const askQuestion = async (text, images = []) => {
               // 工具调用细节不展示（既定形态），只等正文与依据
             } else if (obj.error) {
               assistantMsg.failed = true
-              if (!assistantMsg.content && !typeBuf) typeBuf += 'AI 这会儿没答上来，请稍后再试。'
+              if (!assistantMsg.content && !typeBuf) typeBuf += tr('AI 这会儿没答上来，请稍后再试。')
             } else if (obj.action) {
               // AI 工具触发的前端动作：跳转页面 / 新建笔记
               const a = obj.action
@@ -1060,7 +1062,7 @@ const askQuestion = async (text, images = []) => {
               if (obj.changed) {
                 aiChanged = true
                 window.dispatchEvent(new CustomEvent('zhiyu:ai-changed'))
-                if (pageInfo.value.kind === 'docs-reader') toast.success('AI 已修改笔记，正在刷新…')
+                if (pageInfo.value.kind === 'docs-reader') toast.success(tr('AI 已修改笔记，正在刷新…'))
               }
             }
           } catch (e) { /* 忽略坏帧 */ }
@@ -1135,7 +1137,7 @@ const askQuestion = async (text, images = []) => {
         } else if (/^#{1,6}\s/.test(assistantMsg.content.trim())) {
           // AI 输出了笔记内容（整篇或片段，无论是否带声明）→ 自动进编辑页预览，AI 自己判断，无需用户触发
           window.dispatchEvent(new CustomEvent('zhiyu:ai-goto-edit', { detail: { text: assistantMsg.content } }))
-        } else if (meta === '追加到末尾') acts.push({ type: 'insert-doc', icon: 'download', label: '追加到末尾' })
+        } else if (meta === '追加到末尾') acts.push({ type: 'insert-doc', icon: 'download', label: tr('追加到末尾') })
       }
       // 声明行是给系统的指令，从用户看到的回复里去掉
       assistantMsg.content = assistantMsg.content.replace(/【知屿应用[:：][^】]*】/g, '').replace(/【知屿操作[:：][^】]*】/g, '').replace(/【知屿标题[:：][^】]*】/g, '').trim()
@@ -1145,18 +1147,18 @@ const askQuestion = async (text, images = []) => {
       // aiChanged（AI 已通过 save_draft/write_note 存草稿/改笔记）时
       // 也不再弹：内容已进草稿，再存会误存成新笔记（脏数据）。
       if (assistantMsg.draft && !aiChanged) {
-        acts.push({ type: 'save-note', icon: 'download', label: '存为笔记' })
+        acts.push({ type: 'save-note', icon: 'download', label: tr('存为笔记') })
       }
       // 正在编辑 / 正在阅读某篇具体笔记时，AI 内容可插入当前笔记
       if (!aiChanged && (assistantMsg.content || '').trim()) {
-        if (pageInfo.value.kind === 'editor') acts.push({ type: 'insert', icon: 'download', label: '插入正文' })
-        if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'insert', icon: 'download', label: '插入笔记' })
+        if (pageInfo.value.kind === 'editor') acts.push({ type: 'insert', icon: 'download', label: tr('插入正文') })
+        if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'insert', icon: 'download', label: tr('插入笔记') })
       }
       // AI 已通过工具改了笔记/存草稿 → 任何页面都提供「去编辑页查看红绿 diff」入口
       if (aiChanged) {
-        acts.push({ type: 'goto-edit-current', icon: 'pen', label: '去编辑页查看修改' })
+        acts.push({ type: 'goto-edit-current', icon: 'pen', label: tr('去编辑页查看修改') })
       }
-      if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'comment', icon: 'chat', label: '写评论' })
+      if (pageInfo.value.kind === 'note-reader') acts.push({ type: 'comment', icon: 'chat', label: tr('写评论') })
       assistantMsg.actions = acts
       scrollToBottom()
     }
@@ -1171,15 +1173,15 @@ const askQuestion = async (text, images = []) => {
       assistantMsg.stopped = true
       if (!assistantMsg.fileCard) {
         assistantMsg.content = (assistantMsg.content || '').trim()
-          ? assistantMsg.content + '\n\n（已停止）' : '已停止。'
+          ? assistantMsg.content + tr('\\n\\n（已停止）') : tr('已停止。')
       }
     } else {
       flushType()
       assistantMsg.failed = true
       if (!assistantMsg.fileCard) {
         assistantMsg.content = (assistantMsg.content || '').trim()
-          ? assistantMsg.content + '\n\n（回答中断，可点重试）'
-          : '网络不通，AI 没答上来，可点重试。'
+          ? assistantMsg.content + tr('\\n\\n（回答中断，可点重试）')
+          : tr('网络不通，AI 没答上来，可点重试。')
       }
     }
     assistantMsg.stream = false
@@ -1217,7 +1219,7 @@ const copyMsg = async (m) => {
     ta.remove()
   }
   m.copied = true
-  toast.success('已复制')
+  toast.success(tr('已复制'))
   setTimeout(() => { m.copied = false }, 1500)
 }
 const regenerate = (m) => {
@@ -1253,19 +1255,19 @@ const exportChat = () => {
     d.innerHTML = html
     return (d.textContent || '').trim()
   }
-  const lines = ['# 知屿 AI 对话', '', '导出时间：' + timeStr, '']
+  const lines = [tr('# 知屿 AI 对话'), '', tr('导出时间：') + timeStr, '']
   for (let i = 0; i < messages.value.length; i++) {
     const m = messages.value[i]
     if (m.role === 'user') {
-      lines.push('## 你', '', (m.content || '').trim(), '')
+      lines.push(tr('## 你'), '', (m.content || '').trim(), '')
     } else if (m.role === 'assistant' && m.content && !m.stream && hasPrevUser(i)) {
       // 欢迎语（前面没有用户提问）不导出
       const text = stripMeta(m.draft ? m.draft.content : (m.html ? stripHtml(m.content) : m.content))
       if (!text) continue
       if (m.reasoning) {
-        lines.push('> 思考：' + String(m.reasoning).trim().split('\n').join('\n> '), '')
+        lines.push(tr('> 思考：') + String(m.reasoning).trim().split('\n').join('\n> '), '')
       }
-      lines.push('## 知屿 AI', '', text, '')
+      lines.push(tr('## 知屿 AI'), '', text, '')
       lines.push('---', '')
     }
   }
@@ -1278,7 +1280,7 @@ const exportChat = () => {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-  toast.success('对话已导出为 Markdown')
+  toast.success(tr('对话已导出为 Markdown'))
 }
 
 // 拉取 AI 次数（已用/总额）
@@ -1315,7 +1317,7 @@ const runAction = async (act) => {
   if (act.type === 'insert' || act.type === 'insert-doc') {
     const text = (msg?.content || '').replace(/^```(?:markdown)?\s*/m, '').replace(/\s*```$/, '').trim()
     window.dispatchEvent(new CustomEvent('zhiyu:ai-insert', { detail: { text } }))
-    toast.success('已插入到当前笔记末尾，请检查修改')
+    toast.success(tr('已插入到当前笔记末尾，请检查修改'))
     return
   }
   if (act.type === 'save-note') {
@@ -1345,14 +1347,14 @@ const runAction = async (act) => {
       // 存为真笔记（AI 专用入口 /api/ai/save-note）：在 docs 表里建一条真正的私密笔记。
       // 确认机制保留：只有用户点了「存为笔记」才调接口，AI 不会自动存；点一次存一篇。
       const res = await api.post('/ai/save-note', { title: title.slice(0, 50), content: text || (msg?.content || '') })
-      toast.success('已保存为笔记，可在书房查看')
+      toast.success(tr('已保存为笔记，可在书房查看'))
       router.push('/zhiyu/edit/' + res.data.id)
-    } catch (e) { toast.error(e.response?.data?.error || '保存失败') }
+    } catch (e) { toast.error(e.response?.data?.error || tr('保存失败')) }
     return
   }
   if (act.type === 'comment') {
     window.dispatchEvent(new CustomEvent('zhiyu:ai-comment', { detail: { text: msg?.content || '' } }))
-    toast.success('评论草稿已填入评论框，可修改后发表')
+    toast.success(tr('评论草稿已填入评论框，可修改后发表'))
   }
 }
 
@@ -1366,8 +1368,8 @@ const onPanelEsc = (e) => {
   if (!props.fullPage) { e.stopPropagation(); closePanel() }
 }
 watch(thinking, (v, prev) => {
-  if (v && !prev) liveMsg.value = 'AI 正在思考…'
-  else if (!v && prev) liveMsg.value = 'AI 回答完成'
+  if (v && !prev) liveMsg.value = tr('AI 正在思考…')
+  else if (!v && prev) liveMsg.value = tr('AI 回答完成')
 })
 watch(open, (v) => {
   if (v) {

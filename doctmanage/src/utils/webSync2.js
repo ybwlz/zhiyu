@@ -1,14 +1,15 @@
 // 网站版第二片纯逻辑：合集/宠物/题库入口页共用（可单测，不碰 DOM）。
+import { t as tr } from '../i18n/index.js'
 export function qtypeLabel(t) {
   return {
-    single: '单选', multiple: '多选', blank: '填空', judge: '判断',
-    essay: '简答', discussion: '论述', calculation: '计算', proof: '证明',
-    material: '材料分析', translation: '翻译', outline: '作文提纲',
-  }[t] || '题目'
+    single: tr('单选'), multiple: tr('多选'), blank: tr('填空'), judge: tr('判断'),
+    essay: tr('简答'), discussion: tr('论述'), calculation: tr('计算'), proof: tr('证明'),
+    material: tr('材料分析'), translation: tr('翻译'), outline: tr('作文提纲'),
+  }[t] || tr('题目')
 }
 export const SUBJECTIVE_QTYPES = ['essay', 'discussion', 'calculation', 'proof', 'material', 'translation', 'outline']
 export function formatAnswer(qtype, answer) {
-  if (qtype === 'judge' && typeof answer === 'boolean') return answer ? '对' : '错'
+  if (qtype === 'judge' && typeof answer === 'boolean') return answer ? tr('对') : tr('错')
   if (answer == null || answer === '') return '—'
   if (Array.isArray(answer)) return answer.join(qtype === 'blank' ? ' / ' : '、') || '—'
   return String(answer)
@@ -28,10 +29,10 @@ export function buildGiven(qtype, { picked, text, selfRated, aiGrade } = {}) {
   return { given_answer: picked || '' }
 }
 export function petStageLabel(stage) {
-  return { 1: '幼年', 2: '成长', 3: '成熟' }[stage] || '幼年'
+  return { 1: tr('幼年'), 2: tr('成长'), 3: tr('成熟') }[stage] || tr('幼年')
 }
 export function seriesMeta(s) {
-  const base = `共 ${s?.chapter_count || 0} 篇`
+  const base = tr('共 {p1} 篇', { p1: s?.chapter_count || 0 })
   const author = s?.author_nickname || s?.author_username
   return author ? `${base} · ${author}` : base
 }

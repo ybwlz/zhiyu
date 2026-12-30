@@ -23,7 +23,7 @@ test('阅读背景 paper 标签与阅读页一致叫跟随主题，不叫暖纸'
   const s = read('src/views/Settings.vue')
   assert.ok(s.includes("v: 'paper', label: '跟随主题'"), 'paper 须标跟随主题')
   const r = read('src/views/NoteReader.vue')
-  assert.ok(r.includes("setReaderBg('paper')\">跟随主题"), '阅读页口径对照')
+  assert.ok(r.includes("setReaderBg('paper')\">{{ $t('跟随主题') }}"), '阅读页口径对照')
 })
 
 test('has_password 未知时不假装有密码：密码/注销页等加载完才给表单', () => {

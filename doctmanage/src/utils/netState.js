@@ -5,6 +5,7 @@
 // - 断网恢复（App.vue 广播 zhiyu:net-recovered）与回前台时，当前页自动刷新，
 //   已有旧数据先留旧，不闪骨架、不装空。
 
+import { t } from '../i18n/index.js'
 export function classifyNetError(e) {
   if (!e) return 'unknown'
   if (e.code === 'ECONNABORTED' || /timeout/i.test(e.message || '')) return 'timeout'
@@ -23,9 +24,9 @@ export function isUncertainResult(e) {
 
 export function netErrorText(e, fallback) {
   const kind = classifyNetError(e)
-  if (kind === 'timeout') return '等太久没等到回应，结果没确认成，可能已经生效了'
-  if (kind === 'offline') return '连不上服务器，可能是网络断了，恢复后会自动刷新'
-  if (kind === 'server') return '服务器开小差了，稍后再试'
+  if (kind === 'timeout') return t('等太久没等到回应，结果没确认成，可能已经生效了')
+  if (kind === 'offline') return t('连不上服务器，可能是网络断了，恢复后会自动刷新')
+  if (kind === 'server') return t('服务器开小差了，稍后再试')
   const raw = e?.response?.data?.error
   const msg = typeof raw === 'string' ? raw : raw?.message
   if (msg && !/^[a-z][a-z0-9_]*$/.test(msg)) return msg

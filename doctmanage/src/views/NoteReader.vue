@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { t as tr } from '@/i18n/index.js'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import Container from 'markdown-it-container'
@@ -64,10 +65,10 @@ const visibleComments = computed(() => comments.value)
 const commentText = ref('')
 // 手机没有 Ctrl 键，占位别提桌面快捷键
 const commentPlaceholder = computed(() => replyTarget.value
-  ? '回复 @' + (replyTarget.value.nickname || replyTarget.value.username) + '…'
+  ? tr('回复 @') + (replyTarget.value.nickname || replyTarget.value.username) + '…'
   : auth.isLogin
-    ? (typeof window !== 'undefined' && window.innerWidth <= 768 ? '写下你的评论…' : '写下你的评论…（Ctrl+Enter 发表）')
-    : '写下你的评论…登录后发表，写的内容不会丢')
+    ? (typeof window !== 'undefined' && window.innerWidth <= 768 ? tr('写下你的评论…') : tr('写下你的评论…（Ctrl+Enter 发表）'))
+    : tr('写下你的评论…登录后发表，写的内容不会丢'))
 const commentAnchor = ref('')
 const busy = ref(false)
 // ── 主题评分 ──
@@ -97,15 +98,15 @@ const toggleTag = (t) => {
 }
 const submitRating = async () => {
   const vals = [rateForm.value.professional, rateForm.value.practical, rateForm.value.readable, rateForm.value.insight]
-  if (vals.some(v => v < 1 || v > 5)) { toast.warning('请为专业、实用、易读、感悟各打 1-5 星'); return }
+  if (vals.some(v => v < 1 || v > 5)) { toast.warning(tr('请为专业、实用、易读、感悟各打 1-5 星')); return }
   busy.value = true
   try {
     const res = await api.post(`/notes/${docId.value}/rating`, { ...rateForm.value })
-    toast.success(res.data.earned ? '评分成功，获得 2 知屿币' : '评分已更新')
+    toast.success(res.data.earned ? tr('评分成功，获得 2 知屿币') : tr('评分已更新'))
     rateOpen.value = false
     await loadRating()
   } catch (e) {
-    toast.error(humanError(e, '评分失败'))
+    toast.error(humanError(e, tr('评分失败')))
   }
   busy.value = false
 }
@@ -160,7 +161,7 @@ const pickAnchor = () => {
   const target = best || bestInView
   if (target) {
     commentAnchor.value = target.innerText.trim().slice(0, 60)
-    toast.success('已定位段落：' + commentAnchor.value)
+    toast.success(tr('已定位段落：') + commentAnchor.value)
     return
   }
   // 2) 兜底：取当前视口内的第一个段落文本前 40 字作为锚点
@@ -169,11 +170,11 @@ const pickAnchor = () => {
     const top = p.getBoundingClientRect().top + window.scrollY
     if (top >= viewTop && top <= viewBottom) {
       const txt = p.innerText.trim().slice(0, 40)
-      if (txt) { commentAnchor.value = txt; toast.success('已定位到该段落'); return }
+      if (txt) { commentAnchor.value = txt; toast.success(tr('已定位到该段落')); return }
     }
   }
   commentAnchor.value = ''
-  toast.info('未找到可定位的段落，将作为整篇评论')
+  toast.info(tr('未找到可定位的段落，将作为整篇评论'))
 }
 const readStart = ref(Date.now())
 
@@ -214,7 +215,7 @@ const locateBySelection = () => {
   const txt = sel ? sel.toString().trim() : ''
   if (txt.length >= 2) {
     commentAnchor.value = txt.slice(0, 60)
-    toast.success('已定位到选中段落')
+    toast.success(tr('已定位到选中段落'))
   } else {
     pickAnchor()
   }
@@ -243,7 +244,7 @@ const scrollToAnchorText = (text) => {
     if (!TAGS.includes(el.tagName)) continue
     if ((el.textContent || '').includes(key)) { best = el; break }
   }
-  if (!best) { toast.info('正文中找不到该锚点文字（内容可能已修改）'); return }
+  if (!best) { toast.info(tr('正文中找不到该锚点文字（内容可能已修改）')); return }
   best.scrollIntoView({ behavior: 'smooth', block: 'center' })
   // 等滚动到位后用 Range 选中锚点文字（浏览器原生选中样式）
   setTimeout(() => {
@@ -297,13 +298,13 @@ const createBlock = (klass, defaultTitle) => [Container, klass, {
     return `</div>\n`
   }
 }]
-md.use(...createBlock('example', '例题'))
-md.use(...createBlock('formula', '公式'))
-md.use(...createBlock('tip', '提示'))
-md.use(...createBlock('info', '信息'))
-md.use(...createBlock('warning', '警告'))
-md.use(...createBlock('danger', '注意'))
-md.use(...createBlock('details', '详细信息'))
+md.use(...createBlock('example', tr('例题')))
+md.use(...createBlock('formula', tr('公式')))
+md.use(...createBlock('tip', tr('提示')))
+md.use(...createBlock('info', tr('信息')))
+md.use(...createBlock('warning', tr('警告')))
+md.use(...createBlock('danger', tr('注意')))
+md.use(...createBlock('details', tr('详细信息')))
 md.use(alerts) // GitHub 风格警报：> [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]
 
 // ── 代码块：容器包裹 + 行高亮 {n} + 行号 :line-numbers（与 Docs 阅读一致） ──
@@ -370,7 +371,7 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
     lineNumbersHtml += '</div>'
   }
   const label = `<span class="code-lang">${langName || 'text'}</span>`
-  const copyBtn = `<button class="copy-code-btn" aria-label="复制代码" data-code="${encodeURIComponent(token.content)}"></button>`
+  const copyBtn = `<button class="copy-code-btn" aria-label="${tr('复制代码')}" data-code="${encodeURIComponent(token.content)}"></button>`
   return `<div class="${wrapperClasses.join(' ')}">` +
     `<div class="code-header">${label}${copyBtn}</div>` +
     lineNumbersHtml + highlightOverlay +
@@ -423,7 +424,7 @@ const onCodeGroupClick = (e) => {
         // 原语言只记第一次：连点时 label 已是「已复制」，再当原语言存就会永久卡死
         if (!label.dataset.lang) label.dataset.lang = label.textContent
         clearTimeout(label._copyTimer)
-        label.textContent = '已复制'; label.style.opacity = '1'
+        label.textContent = tr('已复制'); label.style.opacity = '1'
         label._copyTimer = setTimeout(() => { label.textContent = label.dataset.lang; label.style.opacity = '' }, 2000)
       }
       clearTimeout(e.target._copyTimer)
@@ -436,7 +437,7 @@ const onCodeGroupClick = (e) => {
       let ok = false
       try { ok = document.execCommand('copy') } catch (err) { ok = false }
       ta.remove()
-      if (ok) done(); else toast.error('复制失败，长按代码手动复制')
+      if (ok) done(); else toast.error(tr('复制失败，长按代码手动复制'))
     }
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(done).catch(fallback)
     else fallback()
@@ -491,7 +492,7 @@ async function openAttachmentPreview() {
       truncated: buf.byteLength > slice.byteLength,
     }
   } catch (e) {
-    attPreview.value = { kind: 'text', error: '文本预览加载失败，可以下载后查看' }
+    attPreview.value = { kind: 'text', error: tr('文本预览加载失败，可以下载后查看') }
   }
 }
 
@@ -644,9 +645,9 @@ const remainMin = computed(() => {
   return remainChars > 0 ? Math.max(1, Math.round(remainChars / 400)) : 0
 })
 const remainText = computed(() => {
-  if (readProgress.value >= 100) return outline.value.length ? '本章已读完' : '已读完正文'
-  if (!outline.value.length) return remainMin.value > 0 ? `还剩约 ${remainMin.value} 分钟` : '即将读完'
-  return remainMin.value > 0 ? `本章还剩约 ${remainMin.value} 分钟` : '本章即将读完'
+  if (readProgress.value >= 100) return outline.value.length ? tr('本章已读完') : tr('已读完正文')
+  if (!outline.value.length) return remainMin.value > 0 ? tr('还剩约 {p1} 分钟', { p1: remainMin.value }) : tr('即将读完')
+  return remainMin.value > 0 ? tr('本章还剩约 {p1} 分钟', { p1: remainMin.value }) : tr('本章即将读完')
 })
 
 // ── 阅读进度本地存取（供阅览室「正在读」用：zhiyu_progress_<docId>） ──
@@ -842,11 +843,11 @@ const toggleBookmark = () => {
   if (all[docId.value]) {
     delete all[docId.value]
     bookmarked.value = false
-    toast.info('已取消书签')
+    toast.info(tr('已取消书签'))
   } else {
     all[docId.value] = { heading: currentChapter.value, pct: readProgress.value, ts: Date.now(), title: doc.value?.title || '', key: docKey.value || '' }
     bookmarked.value = true
-    toast.success('已加入书签')
+    toast.success(tr('已加入书签'))
   }
   try { localStorage.setItem('zhiyu_bookmarks', JSON.stringify(all)) } catch (e) {}
 }
@@ -867,7 +868,7 @@ const onBookmarkJump = (item) => {
   if (item.key) {
     router.push('/zhiyu/notes/' + item.key + '?jump=' + Math.round(item.pct || 0))
   } else {
-    toast.info('这条旧书签没有文章链接，无法跳转')
+    toast.info(tr('这条旧书签没有文章链接，无法跳转'))
   }
 }
 
@@ -919,7 +920,7 @@ const onAiComment = (e) => {
   if (!text) return
   commentText.value = text
   nextTick(() => inputRef.value?.focus())
-  toast.success('AI 评论草稿已填入，可修改后发表')
+  toast.success(tr('AI 评论草稿已填入，可修改后发表'))
 }
 
 // 全局 AI 助手「插入笔记」动作 → 把 AI 内容追加到当前笔记（仅限自己的笔记）
@@ -927,13 +928,13 @@ const onAiInsert = async (e) => {
   const text = (e.detail?.text || '').trim()
   if (!text || !doc.value) return
   if (doc.value.user_id !== auth.user?.id) {
-    toast.warning('这是别人的笔记，不能直接插入；可用「存为笔记」保存到你的书房')
+    toast.warning(tr('这是别人的笔记，不能直接插入；可用「存为笔记」保存到你的书房'))
     return
   }
   // 统一走 diff 预览：写入草稿并跳编辑页，编辑页自动弹红绿 diff，用户确认后才保存（不再直接写库）
   try {
     localStorage.setItem('zhiyu_draft_' + docId.value, JSON.stringify({
-      title: doc.value.title, type: doc.value.type || '笔记', visibility: doc.value.visibility,
+      title: doc.value.title, type: doc.value.type || tr('笔记'), visibility: doc.value.visibility,
       content: (doc.value.content || '') + '\n\n' + text, ts: Date.now(), ai: true,
     }))
   } catch (err) {}
@@ -1027,8 +1028,8 @@ const load = async () => {
           { params: { limit: COMMENT_PAGE, around: cid } })
         applyCommentPage(cm.data, cm.data?.offset || 0, false)
       } catch (e) {
-        if (e.response?.status === 404) toast.warning('那条评论已经不在了，下面是这篇的评论区')
-        else toast.warning('没定位到那条评论，下面是这篇的评论区')
+        if (e.response?.status === 404) toast.warning(tr('那条评论已经不在了，下面是这篇的评论区'))
+        else toast.warning(tr('没定位到那条评论，下面是这篇的评论区'))
       }
     }
     await nextTick()
@@ -1099,7 +1100,7 @@ const requireLogin = () => {
   if (!auth.isLogin) {
     persistCommentDraft() // 先把没发表的评论落本机，登录回来恢复
     // 没写评论时别提「写的内容」——点赞/AI 总结/下载唤登录说这句是串话
-    toast.warning(commentText.value.trim() ? '请先登录，写的内容已存好，登录后回来接着发' : '请先登录，登录后回来接着看')
+    toast.warning(commentText.value.trim() ? tr('请先登录，写的内容已存好，登录后回来接着发') : tr('请先登录，登录后回来接着看'))
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return false
   }
@@ -1114,7 +1115,7 @@ const toggleLike = async () => {
     else await api.post(`/notes/${docId.value}/like`)
     interact.value.liked = !interact.value.liked
     doc.value.likes_count = Math.max(0, (doc.value.likes_count || 0) + (interact.value.liked ? 1 : -1))
-  } catch (e) { toast.error(humanError(e, '操作失败')) }
+  } catch (e) { toast.error(humanError(e, tr('操作失败'))) }
   interactBusy.value = ''
 }
 const toggleFav = async () => {
@@ -1125,20 +1126,20 @@ const toggleFav = async () => {
     else await api.post(`/notes/${docId.value}/favorite`)
     interact.value.favorited = !interact.value.favorited
     doc.value.favorites_count = Math.max(0, (doc.value.favorites_count || 0) + (interact.value.favorited ? 1 : -1))
-  } catch (e) { toast.error(humanError(e, '操作失败')) }
+  } catch (e) { toast.error(humanError(e, tr('操作失败'))) }
   interactBusy.value = ''
 }
 const share = async () => {
   if (!requireLogin() || interactBusy.value) return
-  if (interact.value.shared) { toast.info('已转发过'); return }
+  if (interact.value.shared) { toast.info(tr('已转发过')); return }
   interactBusy.value = 'share'
   try {
     await api.post(`/notes/${docId.value}/share`)
     interact.value.shared = true
-    toast.success('已转发到你的主页')
+    toast.success(tr('已转发到你的主页'))
   } catch (e) {
-    if (e.response?.data?.error === 'already_shared') { interact.value.shared = true; toast.info('已转发过') }
-    else toast.error(humanError(e, '操作失败'))
+    if (e.response?.data?.error === 'already_shared') { interact.value.shared = true; toast.info(tr('已转发过')) }
+    else toast.error(humanError(e, tr('操作失败')))
   }
   interactBusy.value = ''
 }
@@ -1146,7 +1147,7 @@ const download = async () => {
   if (!requireLogin()) return
   try {
     const res = await api.post(`/notes/${docId.value}/download`)
-    if (!(res.data.content || '').trim()) { toast.error('笔记正文为空，没什么可下载的'); return }
+    if (!(res.data.content || '').trim()) { toast.error(tr('笔记正文为空，没什么可下载的')); return }
     const blob = new Blob([res.data.content], { type: 'text/markdown;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -1154,8 +1155,8 @@ const download = async () => {
     document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
     doc.value.downloads_count += 1
-    toast.success('下载成功')
-  } catch (e) { toast.error(humanError(e, '下载失败，稍后再试')) }
+    toast.success(tr('下载成功'))
+  } catch (e) { toast.error(humanError(e, tr('下载失败，稍后再试'))) }
 }
 const replyTarget = ref(null)
 const inputRef = ref(null)
@@ -1244,11 +1245,11 @@ const confirmDelCmt = async () => {
     comments.value = comments.value.filter(x => x.id !== c.id)
     commentTotal.value = Math.max(0, commentTotal.value - 1)
     doc.value.comments_count = Math.max(0, (doc.value.comments_count || 0) - 1)
-    toast.success('评论已删除')
+    toast.success(tr('评论已删除'))
     delCmtOpen.value = false
     delCmtTarget.value = null
   } catch (e) {
-    toast.error(humanError(e, '删除失败'))
+    toast.error(humanError(e, tr('删除失败')))
   } finally {
     delCmtBusy.value = false
   }
@@ -1291,8 +1292,8 @@ const sendComment = async () => {
     nextTick(autoGrowComment)
     doc.value.comments_count = (doc.value.comments_count || 0) + 1
     await loadLatestComments()
-    toast.success('评论成功')
-  } catch (e) { toast.error(humanError(e, '评论失败')) }
+    toast.success(tr('评论成功'))
+  } catch (e) { toast.error(humanError(e, tr('评论失败'))) }
   busy.value = false
 }
 const commentLikeBusy = ref(0)
@@ -1309,7 +1310,7 @@ const toggleCommentLike = async (c) => {
     if (typeof r.data?.likes_count === 'number') c.likes_count = r.data.likes_count
   } catch (e) {
     if (e.response?.data?.error === 'already_liked') { c.liked_by_me = true }
-    else { c.liked_by_me = was; c.likes_count = Math.max(0, (c.likes_count || 0) + (was ? 1 : -1)); toast.error(humanError(e, '点赞失败')) }
+    else { c.liked_by_me = was; c.likes_count = Math.max(0, (c.likes_count || 0) + (was ? 1 : -1)); toast.error(humanError(e, tr('点赞失败'))) }
   }
   commentLikeBusy.value = 0
 }
@@ -1363,7 +1364,7 @@ const loadNeighbors = async () => {
     if (pick(res.data || [])) { neighborKind.value = 'public'; return }
   } catch (e) { /* 忽略 */ }
 }
-const neighborLabel = computed(() => neighborKind.value === 'series' ? seriesLabel.value : neighborKind.value === 'author' ? '同作者' : neighborKind.value === 'type' ? '同科目' : neighborKind.value === 'public' ? '公开列表' : '')
+const neighborLabel = computed(() => neighborKind.value === 'series' ? seriesLabel.value : neighborKind.value === 'author' ? tr('同作者') : neighborKind.value === 'type' ? tr('同科目') : neighborKind.value === 'public' ? tr('公开列表') : '')
 
 // ── AI 总结 ──
 const summary = ref('')
@@ -1410,7 +1411,7 @@ const onContentImgError = (e) => {
   const holder = document.createElement('button')
   holder.type = 'button'
   holder.className = 'img-retry'
-  holder.textContent = '图片加载失败，点击重试'
+  holder.textContent = tr('图片加载失败，点击重试')
   holder.onclick = () => {
     const u = t.dataset.origSrc || t.src
     t.dataset.imgRetryShown = ''
@@ -1427,7 +1428,7 @@ const annDelOpen = ref(false)
 const annDelTarget = ref(null)
 const annDelBusy = ref(false)
 const onDelAnn = (block, index) => {
-  if (!auth.isLogin || doc.value?.user_id !== auth.user?.id) { toast.warning('只能删除自己笔记的批注'); return }
+  if (!auth.isLogin || doc.value?.user_id !== auth.user?.id) { toast.warning(tr('只能删除自己笔记的批注')); return }
   annDelTarget.value = { block, index }
   annDelOpen.value = true
 }
@@ -1450,7 +1451,7 @@ const confirmDelAnn = async () => {
       })
     }
     if (newContent === (doc.value.content || '')) {
-      toast.warning('正文里没找到这条批注，未删除')
+      toast.warning(tr('正文里没找到这条批注，未删除'))
       annDelOpen.value = false
       return
     }
@@ -1459,12 +1460,12 @@ const confirmDelAnn = async () => {
     if (id) {
       delete annMap.value[id]
       marginNotes.value = marginNotes.value.filter(x => String(x.id) !== String(id))
-      try { await api.delete('/annotations/' + id) } catch (e) { toast.warning('批注已从正文移除，记录清理失败，刷新后可能还在') }
+      try { await api.delete('/annotations/' + id) } catch (e) { toast.warning(tr('批注已从正文移除，记录清理失败，刷新后可能还在')) }
     }
-    toast.success('批注已删除')
+    toast.success(tr('批注已删除'))
     annDelOpen.value = false
     annDelTarget.value = null
-  } catch (e) { toast.error(humanError(e, '删除失败，批注还在')) }
+  } catch (e) { toast.error(humanError(e, tr('删除失败，批注还在'))) }
   annDelBusy.value = false
 }
 
@@ -1558,12 +1559,12 @@ const annBusy = ref(false)
 const annDraft = ref(null) // { sel, text } 文字批注小编辑卡（选区工具栏展开）
 const postSelectionAnn = async (type, sel, text) => {
   const payload = buildSelectionAnnotation(type, sel, text, (readProgress.value || 0) / 100)
-  if (!payload) { toast.warning('先选中一段文字再批注'); return false }
+  if (!payload) { toast.warning(tr('先选中一段文字再批注')); return false }
   annBusy.value = true
   try {
     await api.post('/notes/' + docId.value + '/annotations', payload)
   } catch (e) {
-    toast.error(humanError(e, '批注没存上，稍后再试'))
+    toast.error(humanError(e, tr('批注没存上，稍后再试')))
     annBusy.value = false
     return false
   }
@@ -1571,7 +1572,7 @@ const postSelectionAnn = async (type, sel, text) => {
   selTip.value.show = false
   annDraft.value = null
   window.getSelection()?.removeAllRanges()
-  toast.success(type === 'highlight' ? '已高亮' : type === 'underline' ? '已加下划线' : '批注已保存')
+  toast.success(type === 'highlight' ? tr('已高亮') : type === 'underline' ? tr('已加下划线') : tr('批注已保存'))
   await loadAnnData() // 刷新后仍在：以服务端列表为准重标锚点
   return true
 }
@@ -1589,7 +1590,7 @@ const createSelectionAnn = (type) => {
 }
 const saveAnnDraft = () => {
   if (!annDraft.value || annBusy.value) return
-  if (!annDraft.value.text.trim()) { toast.warning('写一句批注再保存'); return }
+  if (!annDraft.value.text.trim()) { toast.warning(tr('写一句批注再保存')); return }
   postSelectionAnn('margin-note', annDraft.value.sel, annDraft.value.text.trim())
 }
 // ── 自己的页边注改/删（他人的只读，不给按钮）──
@@ -1605,9 +1606,9 @@ const saveMarginNote = async (n) => {
     await api.put('/annotations/' + n.id, { note_text: mnEditText.value.trim() })
     n.text = mnEditText.value.trim()
     mnEditId.value = null
-    toast.success('已保存')
+    toast.success(tr('已保存'))
     applyAnnMarks()
-  } catch (e) { toast.error(humanError(e, '没存上，改动还在编辑框里')) }
+  } catch (e) { toast.error(humanError(e, tr('没存上，改动还在编辑框里'))) }
   mnBusy.value = false
 }
 const delMarginNote = async (n) => {
@@ -1617,9 +1618,9 @@ const delMarginNote = async (n) => {
     await api.delete('/annotations/' + n.id)
     marginNotes.value = marginNotes.value.filter(x => x.id !== n.id)
     mnDelId.value = null
-    toast.success('已删除')
+    toast.success(tr('已删除'))
     applyAnnMarks()
-  } catch (e) { toast.error(humanError(e, '没删掉，这条还在')) }
+  } catch (e) { toast.error(humanError(e, tr('没删掉，这条还在'))) }
   mnBusy.value = false
 }
 // ── 手写草稿墨迹只读（App 草稿在 ink_strokes，网页只能看、改去 App）──
@@ -1644,8 +1645,8 @@ const loadInkDrafts = async () => {
       const bin = await api.get('/inks/' + m.id + '/strokes', { responseType: 'arraybuffer' })
       const strokes = decodeZyik(bin.data)
       item.plan = planInkRender(strokes, m.canvas_w || 0, m.canvas_h || 0)
-      if (!item.plan.totalStrokes) item.error = '这条草稿没有笔画'
-    } catch (e) { item.error = '这条草稿的墨迹读不出来，去 App 里看' }
+      if (!item.plan.totalStrokes) item.error = tr('这条草稿没有笔画')
+    } catch (e) { item.error = tr('这条草稿的墨迹读不出来，去 App 里看') }
     out.push(item)
   }
   inkDrafts.value = out
@@ -1706,7 +1707,7 @@ async function startAiTask(kind, target) {
       : { kind, target, resource_id: docId.value }
     const r = await api.post('/ai/tasks', payload)
     const taskId = r.data?.data?.task_id
-    if (!taskId) throw new Error('任务没建起来')
+    if (!taskId) throw new Error(tr('任务没建起来'))
     registerAiTask({
       taskId, kind, target: target || null,
       title: aiTaskTitle(kind, target, doc.value?.title),
@@ -1714,10 +1715,10 @@ async function startAiTask(kind, target) {
       params: payload, savedItems: [],
       at: new Date().toLocaleString('zh-CN', { hour12: false }),
     })
-    toast.success('已开始，去任务中心看进度')
+    toast.success(tr('已开始，去任务中心看进度'))
     router.push('/zhiyu/tasks')
   } catch (e) {
-    toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || '没建起来，稍后再试')
+    toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || tr('没建起来，稍后再试'))
   }
   pipelineBusy.value = ''
 }
@@ -1734,13 +1735,13 @@ const aiSummary = async () => {
       method: 'POST',
       signal: summaryAbort.signal,
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-      body: JSON.stringify({ question: '请总结这篇笔记的核心要点（分点列出），并说明哪些地方需要特别注意', note_id: docId.value, stream: true }),
+      body: JSON.stringify({ question: tr('请总结这篇笔记的核心要点（分点列出），并说明哪些地方需要特别注意'), note_id: docId.value, stream: true }),
     })
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
-      summary.value = resp.status === 402 ? '免费额度已用完，可去知屿币商城兑换 AI 次数。'
-        : resp.status === 401 ? '登录已过期，请重新登录后再总结。'
-        : '总结没生成出来，请稍后再试。'
+      summary.value = resp.status === 402 ? tr('免费额度已用完，可去知屿币商城兑换 AI 次数。')
+        : resp.status === 401 ? tr('登录已过期，请重新登录后再总结。')
+        : tr('总结没生成出来，请稍后再试。')
     } else {
       const reader = resp.body.getReader()
       const decoder = new TextDecoder('utf-8')
@@ -1757,18 +1758,18 @@ const aiSummary = async () => {
           try {
             const obj = JSON.parse(line.slice(5).trim())
             if (obj.delta) summary.value += obj.delta
-            else if (obj.error) summary.value += (summary.value ? '\n\n' : '') + '（总结中断，可重新点 AI 总结再试）'
+            else if (obj.error) summary.value += (summary.value ? '\n\n' : '') + tr('（总结中断，可重新点 AI 总结再试）')
           } catch (e) { /* 忽略 */ }
         }
       }
     }
   } catch (e) {
     if (e && e.name === 'AbortError') {
-      if (summary.value) summary.value += '\n\n（已停止）'
+      if (summary.value) summary.value += tr('\\n\\n（已停止）')
     } else {
       summary.value = summary.value
-        ? summary.value + '\n\n（总结中断，可重新点 AI 总结再试）'
-        : '网络不通，总结没生成出来，可重新点 AI 总结再试。'
+        ? summary.value + tr('\\n\\n（总结中断，可重新点 AI 总结再试）')
+        : tr('网络不通，总结没生成出来，可重新点 AI 总结再试。')
     }
   }
   summaryAbort = null
@@ -1808,8 +1809,8 @@ const toggleFollowAuthor = async () => {
     const res = await api.post('/follows/toggle', { user_id: author.value.id })
     author.value.is_following = res.data.following
     if (typeof res.data.followers_count === 'number') author.value.followers_count = res.data.followers_count
-    toast.success(res.data.following ? '已关注' : '已取消关注')
-  } catch (e) { toast.error(humanError(e, '操作失败')) }
+    toast.success(res.data.following ? tr('已关注') : tr('已取消关注'))
+  } catch (e) { toast.error(humanError(e, tr('操作失败'))) }
   followBusy.value = false
 }
 const friendReqBusy = ref(false)
@@ -1820,13 +1821,13 @@ const sendFriendReq = async () => {
     const res = await api.post('/friends/request', { user_id: doc.value.user_id })
     // 对方已申请我时后端直接成好友，别误显「申请中」
     friendState.value = res.data?.auto_accepted ? '好友' : '申请中'
-    toast.success(res.data?.auto_accepted ? '对方也申请了你，已成为好友' : '好友申请已发送')
+    toast.success(res.data?.auto_accepted ? tr('对方也申请了你，已成为好友') : tr('好友申请已发送'))
   } catch (e) {
     const st = e.response?.data?.state
     if (st === 'friends') friendState.value = '好友'
     else if (st === 'pending_out') friendState.value = '申请中'
     else if (st === 'pending_in') friendState.value = '待处理'
-    toast.error(humanError(e, '发送失败'))
+    toast.error(humanError(e, tr('发送失败')))
   }
   friendReqBusy.value = false
 }
@@ -1842,59 +1843,59 @@ const sendFriendReq = async () => {
     <!-- 顶部工具栏：点正文中央呼出 / 再点收起；Esc 或 ← 回阅览室 -->
     <Transition name="rd-bar">
       <header v-if="toolbarVisible && !focusMode && doc" class="rd-toolbar" :class="{ 'rd-toolbar--desktop': isDesktopApp }">
-        <button class="rd-tb-btn rd-back" type="button" aria-label="返回" @click="exitReader">
+        <button class="rd-tb-btn rd-back" type="button" :aria-label="$t('返回')" @click="exitReader">
           <span class="rd-back-arrow">←</span>
         </button>
         <span class="rd-tb-title">{{ doc.title }}</span>
         <div class="rd-tb-acts">
-          <button class="rd-tb-btn" :class="{ on: outlineOpen }" type="button" @click="outlineOpen = !outlineOpen; typesetOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="list" /> 目录</button>
-          <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="type" /> 排版</button>
-          <button class="rd-tb-btn rd-tb-opt" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
-          <button class="rd-tb-btn rd-tb-opt" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> 搜索</button>
-          <button class="rd-tb-btn rd-tb-opt" type="button" @click="setFocus(true)"><AppIcon name="maximize" /> 沉浸</button>
-          <button class="rd-tb-btn rd-tb-more" :class="{ on: moreOpen }" type="button" aria-label="更多" @click="moreOpen = !moreOpen; typesetOpen = false; searchOpen = false; outlineOpen = false; bookmarksOpen = false"><AppIcon name="more" /> 更多</button>
+          <button class="rd-tb-btn" :class="{ on: outlineOpen }" type="button" @click="outlineOpen = !outlineOpen; typesetOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="list" /> {{ $t('目录') }}</button>
+          <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="type" /> {{ $t('排版') }}</button>
+          <button class="rd-tb-btn rd-tb-opt" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? $t('已书签') : $t('书签') }}</button>
+          <button class="rd-tb-btn rd-tb-opt" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> {{ $t('搜索') }}</button>
+          <button class="rd-tb-btn rd-tb-opt" type="button" @click="setFocus(true)"><AppIcon name="maximize" /> {{ $t('沉浸') }}</button>
+          <button class="rd-tb-btn rd-tb-more" :class="{ on: moreOpen }" type="button" :aria-label="$t('更多')" @click="moreOpen = !moreOpen; typesetOpen = false; searchOpen = false; outlineOpen = false; bookmarksOpen = false"><AppIcon name="more" /> {{ $t('更多') }}</button>
         </div>
       </header>
     </Transition>
 
     <!-- 更多菜单（窄屏）：书签 / 搜索收在这里；点遮罩或选一项后关闭 -->
     <div v-if="toolbarVisible && moreOpen" class="rd-more-mask" @click="moreOpen = false"></div>
-    <div v-if="toolbarVisible && moreOpen" class="rd-more-menu" role="menu" aria-label="阅读更多" v-trap.menu="() => moreOpen = false">
-      <button class="rd-more-item" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? '已书签' : '书签' }}</button>
-      <button class="rd-more-item" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> 搜索</button>
-      <button class="rd-more-item" type="button" @click="moreOpen = false; setFocus(true)"><AppIcon name="maximize" /> 沉浸阅读</button>
+    <div v-if="toolbarVisible && moreOpen" class="rd-more-menu" role="menu" :aria-label="$t('阅读更多')" v-trap.menu="() => moreOpen = false">
+      <button class="rd-more-item" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? $t('已书签') : $t('书签') }}</button>
+      <button class="rd-more-item" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> {{ $t('搜索') }}</button>
+      <button class="rd-more-item" type="button" @click="moreOpen = false; setFocus(true)"><AppIcon name="maximize" /> {{ $t('沉浸阅读') }}</button>
     </div>
 
     <!-- 排版面板 -->
     <Transition name="rd-bar">
       <div v-if="toolbarVisible && typesetOpen" class="rd-panel rd-typeset">
         <div class="rd-ts-row">
-          <span class="rd-ts-label">字号</span>
+          <span class="rd-ts-label">{{ $t('字号') }}</span>
           <button class="rd-ts-btn" type="button" @click="setFontSize(typeset.fs - 1)">A−</button>
           <span class="rd-ts-val">{{ typeset.fs }}px</span>
           <button class="rd-ts-btn" type="button" @click="setFontSize(typeset.fs + 1)">A＋</button>
         </div>
         <div class="rd-ts-row">
-          <span class="rd-ts-label">行距</span>
-          <button class="rd-ts-btn" :class="{ on: typeset.lh === 1.8 }" type="button" @click="setLineHeight(1.8)">紧凑</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2 }" type="button" @click="setLineHeight(2)">标准</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2.3 }" type="button" @click="setLineHeight(2.3)">疏朗</button>
+          <span class="rd-ts-label">{{ $t('行距') }}</span>
+          <button class="rd-ts-btn" :class="{ on: typeset.lh === 1.8 }" type="button" @click="setLineHeight(1.8)">{{ $t('紧凑') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2 }" type="button" @click="setLineHeight(2)">{{ $t('标准') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2.3 }" type="button" @click="setLineHeight(2.3)">{{ $t('疏朗') }}</button>
         </div>
         <div class="rd-ts-row">
-          <span class="rd-ts-label">字体</span>
-          <button class="rd-ts-btn" :class="{ on: typeset.font === 'serif' }" type="button" @click="setFont('serif')">衬线</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.font === 'sans' }" type="button" @click="setFont('sans')">无衬线</button>
+          <span class="rd-ts-label">{{ $t('字体') }}</span>
+          <button class="rd-ts-btn" :class="{ on: typeset.font === 'serif' }" type="button" @click="setFont('serif')">{{ $t('衬线') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.font === 'sans' }" type="button" @click="setFont('sans')">{{ $t('无衬线') }}</button>
         </div>
         <div class="rd-ts-row">
-          <span class="rd-ts-label">背景</span>
-          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'paper' }" type="button" @click="setReaderBg('paper')">跟随主题</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'cream' }" type="button" @click="setReaderBg('cream')">米白</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'dark' }" type="button" @click="setReaderBg('dark')">暗色</button>
+          <span class="rd-ts-label">{{ $t('背景') }}</span>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'paper' }" type="button" @click="setReaderBg('paper')">{{ $t('跟随主题') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'cream' }" type="button" @click="setReaderBg('cream')">{{ $t('米白') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'dark' }" type="button" @click="setReaderBg('dark')">{{ $t('暗色') }}</button>
         </div>
         <div class="rd-ts-row">
           <AppIcon name="sun" class="rd-ts-sun" />
-          <span class="rd-ts-label">亮度</span>
-          <input class="rd-ts-range" type="range" min="60" max="100" step="5" :value="typeset.brightness" aria-label="亮度" @input="setBrightness($event.target.value)" />
+          <span class="rd-ts-label">{{ $t('亮度') }}</span>
+          <input class="rd-ts-range" type="range" min="60" max="100" step="5" :value="typeset.brightness" :aria-label="$t('亮度')" @input="setBrightness($event.target.value)" />
           <span class="rd-ts-val">{{ typeset.brightness }}%</span>
         </div>
       </div>
@@ -1904,44 +1905,44 @@ const sendFriendReq = async () => {
     <Transition name="rd-bar">
       <div v-if="toolbarVisible && searchOpen" class="rd-panel rd-search">
         <AppIcon name="search" />
-        <input v-model="searchQuery" class="rd-search-input" type="search" aria-label="在正文中搜索" placeholder="在正文中搜索…" @input="onSearchInput" @keyup.enter="jumpToMatch(searchIdx + 1)" />
-        <span class="rd-search-count">{{ searchMarks.length ? `${searchIdx + 1} / ${searchMarks.length}` : (searchQuery ? '无匹配' : '') }}</span>
+        <input v-model="searchQuery" class="rd-search-input" type="search" :aria-label="$t('在正文中搜索')" :placeholder="$t('在正文中搜索…')" @input="onSearchInput" @keyup.enter="jumpToMatch(searchIdx + 1)" />
+        <span class="rd-search-count">{{ searchMarks.length ? `${searchIdx + 1} / ${searchMarks.length}` : (searchQuery ? $t('无匹配') : '') }}</span>
         <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx - 1)">↑</button>
         <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx + 1)">↓</button>
-        <button class="rd-search-x" type="button" aria-label="关闭搜索" @click="closeSearch">✕</button>
+        <button class="rd-search-x" type="button" :aria-label="$t('关闭搜索')" @click="closeSearch">✕</button>
       </div>
     </Transition>
 
-    <div v-if="loading" class="center-hint">加载中…</div>
+    <div v-if="loading" class="center-hint">{{ $t('加载中…') }}</div>
     <div v-else-if="loadError" class="center-hint">
-      笔记加载失败，检查网络后重试
-      <div><button class="back-btn" @click="load">重试</button></div>
+      {{ $t('笔记加载失败，检查网络后重试') }}
+      <div><button class="back-btn" @click="load">{{ $t('重试') }}</button></div>
     </div>
     <div v-else-if="notFound" class="center-hint">
-      笔记不存在或没有权限查看
-      <div><button class="back-btn" aria-label="返回广场" @click="router.push('/zhiyu/notes')">←</button></div>
+      {{ $t('笔记不存在或没有权限查看') }}
+      <div><button class="back-btn" :aria-label="$t('返回广场')" @click="router.push('/zhiyu/notes')">←</button></div>
     </div>
 
     <div v-else class="reader-layout">
       <!-- 宽屏左栏：常驻目录（≥1440 才露，窄屏仍走工具栏目录抽屉）；条目/高亮与抽屉同一份 outline -->
-      <aside class="rd-rail rd-rail-left" aria-label="目录">
+      <aside class="rd-rail rd-rail-left" :aria-label="$t('目录')">
         <div class="rd-rail-sticky">
-          <div class="rd-ol-title">目录</div>
+          <div class="rd-ol-title">{{ $t('目录') }}</div>
           <div class="rd-rail-book">{{ doc.title }}</div>
           <nav class="rd-rail-list">
             <div
               v-for="h in outline" :key="'rail-' + h.id"
               class="rd-ol-item"
               :class="{ 'indent-2': h.level === 2, 'indent-3': h.level === 3, active: activeId === h.id }"
-              tabindex="0" role="button" :aria-label="'跳到「' + h.title + '」'" :aria-current="activeId === h.id ? 'true' : undefined"
+              tabindex="0" role="button" :aria-label="$t('跳到「') + h.title + '」'" :aria-current="activeId === h.id ? 'true' : undefined"
               @click="scrollToHeading(h.id)" @keydown.enter.prevent.self="scrollToHeading(h.id)" @keydown.space.prevent.self="scrollToHeading(h.id)"
             >{{ h.title }}</div>
-            <div v-if="outline.length === 0" class="rd-ol-empty">本篇暂无小节标题</div>
+            <div v-if="outline.length === 0" class="rd-ol-empty">{{ $t('本篇暂无小节标题') }}</div>
           </nav>
-          <button v-if="seriesId" type="button" class="pn-toc rd-rail-series" @click="router.push('/zhiyu/series/' + seriesId)">《{{ seriesLabel.split(' · ')[0] }}》目录 ›</button>
+          <button v-if="seriesId" type="button" class="pn-toc rd-rail-series" @click="router.push('/zhiyu/series/' + seriesId)">《{{ seriesLabel.split(' · ')[0] }}{{ $t('》目录 ›') }}</button>
           <div v-if="prevNote || nextNote" class="rd-rail-pn">
-            <button v-if="prevNote" type="button" class="rd-rail-pn-btn" @click="openNote(prevNote)">← {{ neighborKind === 'series' ? '上一章' : '上一篇' }}<span>{{ prevNote.title }}</span></button>
-            <button v-if="nextNote" type="button" class="rd-rail-pn-btn" @click="openNote(nextNote)">{{ neighborKind === 'series' ? '下一章' : '下一篇' }} →<span>{{ nextNote.title }}</span></button>
+            <button v-if="prevNote" type="button" class="rd-rail-pn-btn" @click="openNote(prevNote)">← {{ neighborKind === 'series' ? $t('上一章') : $t('上一篇') }}<span>{{ prevNote.title }}</span></button>
+            <button v-if="nextNote" type="button" class="rd-rail-pn-btn" @click="openNote(nextNote)">{{ neighborKind === 'series' ? $t('下一章') : $t('下一篇') }} →<span>{{ nextNote.title }}</span></button>
           </div>
         </div>
       </aside>
@@ -1949,9 +1950,9 @@ const sendFriendReq = async () => {
         <div class="reader-head">
           <h1 class="reader-title">{{ doc.title }}</h1>
           <div class="reader-meta">
-            <span class="author" tabindex="0" role="button" :aria-label="'查看作者' + (doc.author_nickname || doc.author_username || '系统') + '的主页'" @keydown.enter.prevent.self="goUser(doc.author_public_id || doc.user_id)" @keydown.space.prevent.self="goUser(doc.author_public_id || doc.user_id)" @click="goUser(doc.author_public_id || doc.user_id)">
+            <span class="author" tabindex="0" role="button" :aria-label="$t('查看作者') + (doc.author_nickname || doc.author_username || $t('系统')) + $t('的主页')" @keydown.enter.prevent.self="goUser(doc.author_public_id || doc.user_id)" @keydown.space.prevent.self="goUser(doc.author_public_id || doc.user_id)" @click="goUser(doc.author_public_id || doc.user_id)">
               <span class="avatar-mini">{{ (doc.author_nickname || doc.author_username || '?').slice(0, 1) }}</span>
-              {{ doc.author_nickname || doc.author_username || '系统' }}
+              {{ doc.author_nickname || doc.author_username || $t('系统') }}
             </span>
             <span class="type-badge">{{ doc.type }}</span>
             <span class="time">{{ doc.updated_at }}</span>
@@ -1964,10 +1965,10 @@ const sendFriendReq = async () => {
           <div class="markdown-body reader-md" :style="mdStyle" v-html="rendered" @click="onContentClick" @error.capture="onContentImgError"></div>
           <!-- 书签印章：浮在正文上层盖着字、不移动排版（App 同形态）；点开滚到条目看心得 -->
           <button v-for="n in marginNotes.filter(x => x.type === 'bookmark' && x.progress !== null)" :key="'stamp-' + n.id"
-            type="button" class="mn-stamp" :aria-label="'书签：' + (n.text || n.anchor || '心得')"
-            :title="n.text || '书签'"
+            type="button" class="mn-stamp" :aria-label="$t('书签：') + (n.text || n.anchor || $t('心得'))"
+            :title="n.text || $t('书签')"
             :style="{ top: (n.progress * 100) + '%', left: n.stampX !== null ? (n.stampX * 100) + '%' : 'calc(100% - 18px)' }"
-            @click="flashMarginNote(n.id)">签</button>
+            @click="flashMarginNote(n.id)">{{ $t('签') }}</button>
         </div>
 
         <ImageViewer :visible="viewerOpen" :url="viewerUrl" @close="viewerOpen = false" />
@@ -1975,57 +1976,57 @@ const sendFriendReq = async () => {
         <DoodleBall v-if="doc" target=".reader-card" :doc-id="docId" :is-mine="doc.user_id === auth.user?.id" />
 
         <!-- 页边注：书签/高亮/下划线/页边注/贴图列出，点条目跳回锚点；自己的可改删，他人的只读 -->
-        <div v-if="annError" class="ann-load-err">批注没加载出来，显示的可能不全 <button type="button" @click="loadAnnData">重试</button></div>
+        <div v-if="annError" class="ann-load-err">{{ $t('批注没加载出来，显示的可能不全') }} <button type="button" @click="loadAnnData">{{ $t('重试') }}</button></div>
         <section v-if="marginNotes.length" class="margin-notes mn-inline">
-          <h3 class="mn-title">页边注（{{ marginNotes.length }}）</h3>
+          <h3 class="mn-title">{{ $t('页边注（{n}）', { n: marginNotes.length }) }}</h3>
           <div v-for="n in marginNotes" :key="n.id" class="mn-item" :data-mn-id="n.id">
             <button type="button" class="mn-main" @click="jumpMarginNote(n)">
               <span class="mn-label">{{ n.label }}</span>
               <span class="mn-body">
                 <span v-if="n.anchor" class="mn-anchor">{{ n.anchor }}</span>
                 <span v-if="n.text && mnEditId !== n.id" class="mn-text">{{ n.text }}</span>
-                <img v-if="n.img" :src="n.img" alt="页边注图片" class="mn-img" loading="lazy" />
-                <span v-if="n.anchor && n.anchored === false" class="mn-audit">正文里没找到这段文字（内容可能已修改），标记没标上</span>
-                <span v-if="n.audit === 'blocked'" class="mn-audit">仅你可见</span>
+                <img v-if="n.img" :src="n.img" :alt="$t('页边注图片')" class="mn-img" loading="lazy" />
+                <span v-if="n.anchor && n.anchored === false" class="mn-audit">{{ $t('正文里没找到这段文字（内容可能已修改），标记没标上') }}</span>
+                <span v-if="n.audit === 'blocked'" class="mn-audit">{{ $t('仅你可见') }}</span>
               </span>
             </button>
             <div v-if="isMine && mnEditId === n.id" class="mn-edit">
-              <textarea v-model="mnEditText" class="mn-edit-input" rows="2" aria-label="批注内容" placeholder="写一句…"></textarea>
+              <textarea v-model="mnEditText" class="mn-edit-input" rows="2" :aria-label="$t('批注内容')" :placeholder="$t('写一句…')"></textarea>
               <div class="mn-edit-acts">
-                <button type="button" :disabled="mnBusy" @click="saveMarginNote(n)">保存</button>
-                <button type="button" :disabled="mnBusy" @click="mnEditId = null">取消</button>
+                <button type="button" :disabled="mnBusy" @click="saveMarginNote(n)">{{ $t('保存') }}</button>
+                <button type="button" :disabled="mnBusy" @click="mnEditId = null">{{ $t('取消') }}</button>
               </div>
             </div>
             <div v-else-if="isMine" class="mn-acts">
               <template v-if="mnDelId === n.id">
-                <span class="mn-del-q">删掉这条？</span>
-                <button type="button" class="mn-danger" :disabled="mnBusy" @click="delMarginNote(n)">确认删除</button>
-                <button type="button" :disabled="mnBusy" @click="mnDelId = null">取消</button>
+                <span class="mn-del-q">{{ $t('删掉这条？') }}</span>
+                <button type="button" class="mn-danger" :disabled="mnBusy" @click="delMarginNote(n)">{{ $t('确认删除') }}</button>
+                <button type="button" :disabled="mnBusy" @click="mnDelId = null">{{ $t('取消') }}</button>
               </template>
               <template v-else>
-                <button type="button" @click="editMarginNote(n)">改</button>
-                <button type="button" @click="mnDelId = n.id">删</button>
+                <button type="button" @click="editMarginNote(n)">{{ $t('改') }}</button>
+                <button type="button" @click="mnDelId = n.id">{{ $t('删') }}</button>
               </template>
             </div>
           </div>
         </section>
 
         <!-- 手写草稿墨迹只读：App 里写的草稿，网页暖纸垫底看，改去 App -->
-        <div v-if="inkDraftError" class="ann-load-err">手写草稿没加载出来 <button type="button" @click="loadInkDrafts">重试</button></div>
+        <div v-if="inkDraftError" class="ann-load-err">{{ $t('手写草稿没加载出来') }} <button type="button" @click="loadInkDrafts">{{ $t('重试') }}</button></div>
         <section v-if="inkDrafts.length" class="ink-drafts">
-          <h3 class="mn-title">手写草稿（{{ inkDrafts.length }}）</h3>
-          <p class="ink-draft-hint">网页只能看，改笔画去 App 里。</p>
+          <h3 class="mn-title">{{ $t('手写草稿（{n}）', { n: inkDrafts.length }) }}</h3>
+          <p class="ink-draft-hint">{{ $t('网页只能看，改笔画去 App 里。') }}</p>
           <div v-for="d in inkDrafts" :key="d.id" class="ink-draft">
             <p v-if="d.error" class="ink-draft-err">{{ d.error }}</p>
             <template v-else-if="d.plan">
               <canvas v-for="(page, pi) in d.plan.pages" :key="pi" class="ink-draft-canvas"
                 :data-draft-id="d.id" :data-page-idx="pi"
                 :style="{ aspectRatio: page.viewW + ' / ' + page.viewH }"
-                role="img" :aria-label="'手写草稿第 ' + (pi + 1) + ' 页，共 ' + d.plan.totalStrokes + ' 笔'"></canvas>
-              <p v-if="d.plan.thinned" class="ink-draft-hint">笔画很多（{{ d.plan.totalStrokes }} 笔），网页已抽稀显示，完整样子去 App 看。</p>
+                role="img" :aria-label="$t('手写草稿第 ') + (pi + 1) + $t(' 页，共 ') + d.plan.totalStrokes + $t(' 笔')"></canvas>
+              <p v-if="d.plan.thinned" class="ink-draft-hint">{{ $t('笔画很多（') }}{{ d.plan.totalStrokes }} {{ $t('笔），网页已抽稀显示，完整样子去 App 看。') }}</p>
             </template>
           </div>
-          <p v-if="inkDraftMore" class="ink-draft-hint">还有 {{ inkDraftMore }} 条草稿没列出来，去 App 里看全部。</p>
+          <p v-if="inkDraftMore" class="ink-draft-hint">{{ $t('还有') }} {{ inkDraftMore }} {{ $t('条草稿没列出来，去 App 里看全部。') }}</p>
         </section>
 
         <!-- 附件卡：类型/大小说清，能预览给预览，不能预览明说 -->
@@ -2033,25 +2034,25 @@ const sendFriendReq = async () => {
           <span class="att-ic"><AppIcon name="paperclip" /></span>
           <div class="att-meta">
             <p class="att-name">{{ doc.title }}<span v-if="attInfo.ext">.{{ attInfo.ext }}</span></p>
-            <p class="att-sub">{{ attInfo.label }}<template v-if="attSizeText"> · {{ attSizeText }}</template><template v-if="!canDownload"> · 作者未开放下载</template><template v-else-if="!attInfo.previewable"> · 该类型不支持在线预览，下载后查看</template></p>
+            <p class="att-sub">{{ attInfo.label }}<template v-if="attSizeText"> · {{ attSizeText }}</template><template v-if="!canDownload"> {{ $t('· 作者未开放下载') }}</template><template v-else-if="!attInfo.previewable"> {{ $t('· 该类型不支持在线预览，下载后查看') }}</template></p>
           </div>
-          <button v-if="canDownload && attInfo.previewable" type="button" class="att-btn solid" @click="openAttachmentPreview">预览</button>
-          <a v-if="canDownload" class="att-btn" :href="attInfo.url" :download="(doc.title || '附件') + (attInfo.ext ? '.' + attInfo.ext : '')" rel="noopener">下载附件</a>
+          <button v-if="canDownload && attInfo.previewable" type="button" class="att-btn solid" @click="openAttachmentPreview">{{ $t('预览') }}</button>
+          <a v-if="canDownload" class="att-btn" :href="attInfo.url" :download="(doc.title || $t('附件')) + (attInfo.ext ? '.' + attInfo.ext : '')" rel="noopener">{{ $t('下载附件') }}</a>
         </div>
         <Teleport to="body">
           <div v-if="attPreview" class="att-preview-mask" @click.self="attPreview = null">
-            <div class="att-preview" role="dialog" aria-modal="true" aria-label="附件预览" v-trap="() => attPreview = null">
+            <div class="att-preview" role="dialog" aria-modal="true" :aria-label="$t('附件预览')" v-trap="() => attPreview = null">
               <header class="att-preview-head">
                 <span>{{ doc.title }}<span v-if="attInfo?.ext">.{{ attInfo.ext }}</span></span>
-                <button type="button" class="att-preview-x" aria-label="关闭附件预览" @click="attPreview = null" title="关闭">✕</button>
+                <button type="button" class="att-preview-x" :aria-label="$t('关闭附件预览')" @click="attPreview = null" :title="$t('关闭')">✕</button>
               </header>
               <video v-if="attPreview.kind === 'video'" :src="attInfo.url" controls playsinline class="att-media"></video>
               <audio v-else-if="attPreview.kind === 'audio'" :src="attInfo.url" controls class="att-media"></audio>
-              <p v-else-if="attPreview.loading" class="att-preview-state">正在加载文本预览…</p>
+              <p v-else-if="attPreview.loading" class="att-preview-state">{{ $t('正在加载文本预览…') }}</p>
               <p v-else-if="attPreview.error" class="att-preview-state">{{ attPreview.error }}</p>
               <template v-else>
                 <pre class="att-text">{{ attPreview.text }}</pre>
-                <p v-if="attPreview.truncated" class="att-preview-state">内容较长，只预览了前一部分，完整内容请下载附件</p>
+                <p v-if="attPreview.truncated" class="att-preview-state">{{ $t('内容较长，只预览了前一部分，完整内容请下载附件') }}</p>
               </template>
             </div>
           </div>
@@ -2059,27 +2060,27 @@ const sendFriendReq = async () => {
 
         <!-- 互动条 -->
         <div class="action-bar">
-          <button class="act-btn" :class="{ on: interact.liked }" :disabled="!!interactBusy" aria-label="点赞" @click="toggleLike">
+          <button class="act-btn" :class="{ on: interact.liked }" :disabled="!!interactBusy" :aria-label="$t('点赞')" @click="toggleLike">
             <AppIcon name="like" /> {{ doc.likes_count }}
           </button>
-          <button class="act-btn" :class="{ on: interact.favorited }" :disabled="!!interactBusy" aria-label="收藏" @click="toggleFav">
+          <button class="act-btn" :class="{ on: interact.favorited }" :disabled="!!interactBusy" :aria-label="$t('收藏')" @click="toggleFav">
             <AppIcon name="star" :filled="interact.favorited" /> {{ doc.favorites_count }}
           </button>
-          <button class="act-btn" :class="{ on: interact.shared }" :disabled="!!interactBusy" @click="share">↗ 转发</button>
-          <button v-if="canDownload" class="act-btn" @click="download"><AppIcon name="download" /> 下载 {{ doc.downloads_count }}</button>
-          <button class="act-btn" :class="{ on: summaryOpen }" @click="aiSummary"><AppIcon name="bot" /> AI 总结</button>
-          <button v-if="showPaperNote" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('paper_note')"><AppIcon name="bot" /> AI 整理成笔记</button>
-          <button v-if="showPipeline" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('pipeline', 'questions')"><AppIcon name="bot" /> 出题到任务中心</button>
-          <button v-if="showPipeline" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('pipeline', 'flashcards')"><AppIcon name="bot" /> 生成闪卡</button>
+          <button class="act-btn" :class="{ on: interact.shared }" :disabled="!!interactBusy" @click="share">{{ $t('↗ 转发') }}</button>
+          <button v-if="canDownload" class="act-btn" @click="download"><AppIcon name="download" /> {{ $t('下载') }} {{ doc.downloads_count }}</button>
+          <button class="act-btn" :class="{ on: summaryOpen }" @click="aiSummary"><AppIcon name="bot" /> {{ $t('AI 总结') }}</button>
+          <button v-if="showPaperNote" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('paper_note')"><AppIcon name="bot" /> {{ $t('AI 整理成笔记') }}</button>
+          <button v-if="showPipeline" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('pipeline', 'questions')"><AppIcon name="bot" /> {{ $t('出题到任务中心') }}</button>
+          <button v-if="showPipeline" class="act-btn" :disabled="!!pipelineBusy" @click="startAiTask('pipeline', 'flashcards')"><AppIcon name="bot" /> {{ $t('生成闪卡') }}</button>
         </div>
 
         <!-- AI 总结面板 -->
         <div v-if="summaryOpen" class="summary-panel">
           <div class="summary-head">
-            <span><AppIcon name="bot" /> AI 总结</span>
-            <span v-if="summaryLoading" class="summary-loading">生成中…</span>
-            <button v-if="summaryLoading" type="button" class="anchor-x" @click="closeSummary">停止</button>
-            <button type="button" class="anchor-x" aria-label="关闭 AI 总结" @click="closeSummary">✕</button>
+            <span><AppIcon name="bot" /> {{ $t('AI 总结') }}</span>
+            <span v-if="summaryLoading" class="summary-loading">{{ $t('生成中…') }}</span>
+            <button v-if="summaryLoading" type="button" class="anchor-x" @click="closeSummary">{{ $t('停止') }}</button>
+            <button type="button" class="anchor-x" :aria-label="$t('关闭 AI 总结')" @click="closeSummary">✕</button>
           </div>
           <div ref="summaryBodyRef" class="summary-body" :class="{ streaming: summaryLoading }" @scroll="onSummaryScroll">
             <div v-html="summaryMd(summary)"></div>
@@ -2092,7 +2093,7 @@ const sendFriendReq = async () => {
           <button class="rd-fold-head" type="button" @click="authorOpen = !authorOpen">
             <span class="rd-fold-avatar">{{ (author.nickname || author.username || '?').slice(0, 1) }}</span>
             <span class="rd-fold-title">{{ author.nickname || author.username }}</span>
-            <span class="rd-fold-sub">作者</span>
+            <span class="rd-fold-sub">{{ $t('作者') }}</span>
             <span class="rd-fold-chev">›</span>
           </button>
           <div v-show="authorOpen" class="author-card">
@@ -2101,24 +2102,24 @@ const sendFriendReq = async () => {
               {{ (author.nickname || author.username || '?').slice(0, 1) }}
             </span>
             <div class="author-info">
-              <div class="author-name" tabindex="0" role="button" :aria-label="'查看' + (author.nickname || author.username) + '的主页'" @keydown.enter.prevent.self="goUser(author.public_id || author.id)" @keydown.space.prevent.self="goUser(author.public_id || author.id)" @click="goUser(author.public_id || author.id)">
+              <div class="author-name" tabindex="0" role="button" :aria-label="$t('查看') + (author.nickname || author.username) + $t('的主页')" @keydown.enter.prevent.self="goUser(author.public_id || author.id)" @keydown.space.prevent.self="goUser(author.public_id || author.id)" @click="goUser(author.public_id || author.id)">
                 {{ author.nickname || author.username }}
-                <span v-if="author.badge === 'scholar'" class="badge-gold"><AppIcon name="award" /> 学霸</span>
+                <span v-if="author.badge === 'scholar'" class="badge-gold"><AppIcon name="award" /> {{ $t('学霸') }}</span>
                 <span class="author-uid">@{{ author.username }}</span>
               </div>
-              <div class="author-bio">{{ author.bio || '这个人很懒，什么也没写' }}</div>
+              <div class="author-bio">{{ author.bio || $t('这个人很懒，什么也没写') }}</div>
             </div>
           </div>
           <div class="author-right">
-            <button v-if="auth.user?.id !== author.id" class="fr-btn" :disabled="followBusy" @click="toggleFollowAuthor">{{ author.is_following ? '已关注' : '＋ 关注' }}</button>
-            <button v-if="auth.isLogin && auth.user?.id !== author.id && !friendState" class="fr-btn" :disabled="friendReqBusy" @click="sendFriendReq">{{ friendReqBusy ? '发送中…' : '＋ 加好友' }}</button>
-            <button v-else-if="friendState === '待处理'" class="fr-btn" @click="router.push('/zhiyu/friends?tab=friends')">对方申请了你，去处理</button>
-            <span v-else-if="friendState === '好友'" class="fr-state">✓ 已是好友</span>
-            <span v-else-if="friendState === '申请中'" class="fr-state"><AppIcon name="hourglass" /> 申请中</span>
+            <button v-if="auth.user?.id !== author.id" class="fr-btn" :disabled="followBusy" @click="toggleFollowAuthor">{{ author.is_following ? $t('已关注') : $t('＋ 关注') }}</button>
+            <button v-if="auth.isLogin && auth.user?.id !== author.id && !friendState" class="fr-btn" :disabled="friendReqBusy" @click="sendFriendReq">{{ friendReqBusy ? $t('发送中…') : $t('＋ 加好友') }}</button>
+            <button v-else-if="friendState === '待处理'" class="fr-btn" @click="router.push('/zhiyu/friends?tab=friends')">{{ $t('对方申请了你，去处理') }}</button>
+            <span v-else-if="friendState === '好友'" class="fr-state">{{ $t('✓ 已是好友') }}</span>
+            <span v-else-if="friendState === '申请中'" class="fr-state"><AppIcon name="hourglass" /> {{ $t('申请中') }}</span>
           </div>
           <div v-if="authorNotes.length" class="author-notes">
-            <span class="an-label">TA 的其他笔记：</span>
-            <span v-for="n in authorNotes" :key="n.id" class="an-item" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openNote(n)" @keydown.space.prevent.self="openNote(n)" @click="openNote(n)">{{ n.title }}</span>
+            <span class="an-label">{{ $t('TA 的其他笔记：') }}</span>
+            <span v-for="n in authorNotes" :key="n.id" class="an-item" tabindex="0" role="button" :aria-label="$t('打开《') + n.title + '》'" @keydown.enter.prevent.self="openNote(n)" @keydown.space.prevent.self="openNote(n)" @click="openNote(n)">{{ n.title }}</span>
           </div>
           </div>
         </section>
@@ -2126,32 +2127,32 @@ const sendFriendReq = async () => {
         <!-- 主题评分（默认收起，点开再展开）；沉浸模式不渲染 -->
         <section v-if="!immersive && isPublic" class="rd-fold" :class="{ open: rateSectionOpen }">
           <button class="rd-fold-head" type="button" @click="rateSectionOpen = !rateSectionOpen">
-            <span class="rd-fold-title">主题评分</span>
-            <span class="rd-fold-sub">{{ rating.count }} 人已评分</span>
+            <span class="rd-fold-title">{{ $t('主题评分') }}</span>
+            <span class="rd-fold-sub">{{ rating.count }} {{ $t('人已评分') }}</span>
             <span class="rd-fold-chev">›</span>
           </button>
           <div v-show="rateSectionOpen" class="rate-section">
           <div class="rate-bar">
-            <button class="rate-btn" @click="openRate"><AppIcon name="star" /> 主题评分</button>
-            <span class="rate-count">{{ rating.count }} 人已评分</span>
+            <button class="rate-btn" @click="openRate"><AppIcon name="star" /> {{ $t('主题评分') }}</button>
+            <span class="rate-count">{{ rating.count }} {{ $t('人已评分') }}</span>
           </div>
           <div v-if="rating.count > 0" class="rate-stats">
             <div class="rate-left">
               <div class="rate-score">{{ rating.total }}<span class="rate-score-max"> / 10</span></div>
-              <div class="rate-score-label">综合得分<span class="rate-q" :data-tip="'综合得分 = 专业、实用、易读、感悟四维平均 ×2，满分 10 分'">ⓘ</span></div>
-              <div class="rate-people">共 {{ rating.count }} 人参与评分</div>
+              <div class="rate-score-label">{{ $t('综合得分') }}<span class="rate-q" :data-tip="$t('综合得分 = 专业、实用、易读、感悟四维平均 ×2，满分 10 分')">ⓘ</span></div>
+              <div class="rate-people">{{ $t('共') }} {{ rating.count }} {{ $t('人参与评分') }}</div>
             </div>
             <div class="rate-mid">
               <div v-for="(label, key) in dimLabels" :key="key" class="rate-dim">
-                <span class="rd-name">{{ label }}</span>
+                <span class="rd-name">{{ $t(label) }}</span>
                 <span class="rd-stars">{{ stars(rating.dims[key] || 0) }}</span>
               </div>
             </div>
             <div class="rate-right" @mousemove="onRateMove" @mouseleave="tipShow = false">
               <div class="rt-tooltip" :class="{ show: tipShow }" :style="{ left: tipX + 'px', top: tipY + 'px' }">
-                <div class="rtt-title">用户评价占比(%)</div>
+                <div class="rtt-title">{{ $t('用户评价占比(%)') }}</div>
                 <div v-for="(n, tag) in rating.tags" :key="tag" class="rtt-row">
-                  <span class="rtt-dot">·</span>{{ tag }}<b>{{ pct(n) }}</b>
+                  <span class="rtt-dot">·</span>{{ $t(tag) }}<b>{{ pct(n) }}</b>
                 </div>
               </div>
               <svg class="radar" viewBox="0 0 220 200">
@@ -2159,35 +2160,35 @@ const sendFriendReq = async () => {
                 <line v-for="i in 5" :key="'a' + i" :x1="radarTip(i, 1)[0]" :y1="radarTip(i, 1)[1]" :x2="radarCx" :y2="radarCy" class="radar-axis" />
                 <polygon :points="radarPoly(null)" class="radar-data" />
                 <circle v-for="i in 5" :key="'d' + i" :cx="radarTip(i, radarRatio(i))[0]" :cy="radarTip(i, radarRatio(i))[1]" r="3" class="radar-dot" />
-                <text v-for="i in 5" :key="'t' + i" :x="radarTip(i, 1.32)[0]" :y="radarTip(i, 1.32)[1]" text-anchor="middle" class="radar-label">{{ radarTag(i) }}</text>
+                <text v-for="i in 5" :key="'t' + i" :x="radarTip(i, 1.32)[0]" :y="radarTip(i, 1.32)[1]" text-anchor="middle" class="radar-label">{{ $t(radarTag(i)) }}</text>
               </svg>
             </div>
           </div>
-          <div v-if="rateOpen" class="rate-panel" aria-label="主题评分">
+          <div v-if="rateOpen" class="rate-panel" :aria-label="$t('主题评分')">
 <div class="rate-dialog-head">
-          <span>主题评分</span>
-          <button type="button" class="anchor-x" aria-label="关闭主题评分" @click="rateOpen = false">✕</button>
+          <span>{{ $t('主题评分') }}</span>
+          <button type="button" class="anchor-x" :aria-label="$t('关闭主题评分')" @click="rateOpen = false">✕</button>
         </div>
         <div class="rate-dialog-sub">
-          <span class="rds-mine">我的评分</span>
-          <span class="rds-record">评分记录({{ rating.count }})</span>
+          <span class="rds-mine">{{ $t('我的评分') }}</span>
+          <span class="rds-record">{{ $t('评分记录(') }}{{ rating.count }})</span>
         </div>
-        <div class="rate-dialog-note">注：请根据实际情况进行评分，恶意评分将受到处罚。参与评分后可获得 <b>2 知屿币</b> 奖励。今日剩余 <b>{{ rating.remaining_today }}</b> 次。</div>
+        <div class="rate-dialog-note">{{ $t('注：请根据实际情况进行评分，恶意评分将受到处罚。参与评分后可获得') }} <b>{{ $t('2 知屿币') }}</b> {{ $t('奖励。今日剩余') }} <b>{{ rating.remaining_today }}</b> {{ $t('次。') }}</div>
         <div class="rate-dialog-dims">
           <div v-for="(label, key) in dimLabels" :key="key" class="rdd-row">
-            <span class="rdd-name">{{ label }}</span>
+            <span class="rdd-name">{{ $t(label) }}</span>
             <span class="rdd-stars">
-              <span v-for="i in 5" :key="i" class="rdd-star" :class="{ on: rateForm[key] >= i }" tabindex="0" role="radio" :aria-checked="rateForm[key] === i" :aria-label="label + ' ' + i + ' 星'" @click="rateForm[key] = i" @keydown.enter.prevent.self="rateForm[key] = i" @keydown.space.prevent.self="rateForm[key] = i">{{ i <= rateForm[key] ? '★' : '☆' }}</span>
+              <span v-for="i in 5" :key="i" class="rdd-star" :class="{ on: rateForm[key] >= i }" tabindex="0" role="radio" :aria-checked="rateForm[key] === i" :aria-label="$t('{label} {i} 星', { label: $t(label), i })" @click="rateForm[key] = i" @keydown.enter.prevent.self="rateForm[key] = i" @keydown.space.prevent.self="rateForm[key] = i">{{ i <= rateForm[key] ? '★' : '☆' }}</span>
             </span>
           </div>
         </div>
         <div class="rate-dialog-tags">
-          <span class="rdt-label">主题评价：</span>
-          <span v-for="t in allTags" :key="t" class="rdt-pill" :class="{ on: rateForm.tags.includes(t) }" tabindex="0" role="button" :aria-pressed="rateForm.tags.includes(t)" @click="toggleTag(t)" @keydown.enter.prevent.self="toggleTag(t)" @keydown.space.prevent.self="toggleTag(t)">{{ t }}</span>
+          <span class="rdt-label">{{ $t('主题评价：') }}</span>
+          <span v-for="t in allTags" :key="t" class="rdt-pill" :class="{ on: rateForm.tags.includes(t) }" tabindex="0" role="button" :aria-pressed="rateForm.tags.includes(t)" @click="toggleTag(t)" @keydown.enter.prevent.self="toggleTag(t)" @keydown.space.prevent.self="toggleTag(t)">{{ $t(t) }}</span>
         </div>
         <div class="rate-dialog-foot">
-          <button class="rdf-cancel" @click="rateOpen = false">取消</button>
-          <button class="rdf-save" :disabled="busy" @click="submitRating">提交评分</button>
+          <button class="rdf-cancel" @click="rateOpen = false">{{ $t('取消') }}</button>
+          <button class="rdf-save" :disabled="busy" @click="submitRating">{{ $t('提交评分') }}</button>
         </div>
           </div>
           </div>
@@ -2197,18 +2198,18 @@ const sendFriendReq = async () => {
         <Teleport to="body">
           <div v-if="selTip.show" class="sel-tip" :style="{ left: selTip.x + 'px', top: selTip.y + 'px' }" @keydown.esc="annDraft = null; hideSelTip()">
             <template v-if="annDraft">
-              <textarea v-model="annDraft.text" class="sel-ann-input" rows="2" aria-label="批注内容" placeholder="写一句批注…"></textarea>
+              <textarea v-model="annDraft.text" class="sel-ann-input" rows="2" :aria-label="$t('批注内容')" :placeholder="$t('写一句批注…')"></textarea>
               <div class="sel-ann-acts">
-                <button type="button" :disabled="annBusy" @click="saveAnnDraft">保存批注</button>
-                <button type="button" :disabled="annBusy" @click="annDraft = null">取消</button>
+                <button type="button" :disabled="annBusy" @click="saveAnnDraft">{{ $t('保存批注') }}</button>
+                <button type="button" :disabled="annBusy" @click="annDraft = null">{{ $t('取消') }}</button>
               </div>
             </template>
             <template v-else>
-              <button type="button" @mousedown.prevent @click="locateBySelection"><el-icon class="tip-icon"><ChatLineSquare /></el-icon> 引用</button>
+              <button type="button" @mousedown.prevent @click="locateBySelection"><el-icon class="tip-icon"><ChatLineSquare /></el-icon> {{ $t('引用') }}</button>
               <template v-if="isMine">
-                <button type="button" :disabled="annBusy" @mousedown.prevent @click="createSelectionAnn('highlight')">高亮</button>
-                <button type="button" :disabled="annBusy" @mousedown.prevent @click="createSelectionAnn('underline')">下划线</button>
-                <button type="button" :disabled="annBusy" @mousedown.prevent @click="createSelectionAnn('margin-note')">批注</button>
+                <button type="button" :disabled="annBusy" @mousedown.prevent @click="createSelectionAnn('highlight')">{{ $t('高亮') }}</button>
+                <button type="button" :disabled="annBusy" @mousedown.prevent @click="createSelectionAnn('underline')">{{ $t('下划线') }}</button>
+                <button type="button" :disabled="annBusy" @mousedown.prevent @click="createSelectionAnn('margin-note')">{{ $t('批注') }}</button>
               </template>
             </template>
           </div>
@@ -2216,124 +2217,124 @@ const sendFriendReq = async () => {
 
         <!-- 评论区；沉浸模式不渲染 -->
         <div v-if="!immersive && isPublic" class="comment-box">
-          <h3 class="comment-title">评论（{{ doc.comments_count }}）</h3>
-          <div v-if="commentAnchor" class="comment-anchor" tabindex="0" role="button" aria-label="跳到评论的原文段落" @keydown.enter.prevent.self="scrollToAnchorText(commentAnchor)" @keydown.space.prevent.self="scrollToAnchorText(commentAnchor)" @click="scrollToAnchorText(commentAnchor)"><AppIcon name="pin" /> 评论段落：{{ commentAnchor }} <button type="button" class="anchor-x" aria-label="取消引用段落" @click.stop="commentAnchor = ''">✕</button></div>
+          <h3 class="comment-title">{{ $t('评论（{n}）', { n: doc.comments_count }) }}</h3>
+          <div v-if="commentAnchor" class="comment-anchor" tabindex="0" role="button" :aria-label="$t('跳到评论的原文段落')" @keydown.enter.prevent.self="scrollToAnchorText(commentAnchor)" @keydown.space.prevent.self="scrollToAnchorText(commentAnchor)" @click="scrollToAnchorText(commentAnchor)"><AppIcon name="pin" /> {{ $t('评论段落：') }}{{ commentAnchor }} <button type="button" class="anchor-x" :aria-label="$t('取消引用段落')" @click.stop="commentAnchor = ''">✕</button></div>
           <div v-if="replyTarget" class="reply-banner">
-            ↪ 回复 <b>@{{ replyTarget.nickname || replyTarget.username }}</b> <button type="button" class="anchor-x" aria-label="取消回复" @click="cancelReply">✕</button>
+            {{ $t('↪ 回复') }} <b>@{{ replyTarget.nickname || replyTarget.username }}</b> <button type="button" class="anchor-x" :aria-label="$t('取消回复')" @click="cancelReply">✕</button>
           </div>
           <div class="comment-input-row">
             <div class="emoji-wrap">
-              <button class="anchor-btn" data-tip="插入表情" aria-label="插入表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+              <button class="anchor-btn" :data-tip="$t('插入表情')" :aria-label="$t('插入表情')" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
               <Transition name="bell-panel">
-                <div v-if="emojiOpen" class="emoji-panel" role="dialog" aria-label="选择表情" v-trap.menu="() => emojiOpen = false">
+                <div v-if="emojiOpen" class="emoji-panel" role="dialog" :aria-label="$t('选择表情')" v-trap.menu="() => emojiOpen = false">
                   <button v-for="e in emojis" :key="e" class="emoji-item" @click="insertEmoji(e)">{{ e }}</button>
                 </div>
               </Transition>
             </div>
             <div class="cmt-input-wrap">
-              <div v-if="cmtMentionOpen" ref="cmtMentionPanel" class="cmt-mention-panel" role="listbox" aria-label="选择要提醒的人">
-                <div v-if="cmtMentionLoading" class="cmt-mention-empty">正在加载可以 @ 的人…</div>
-                <div v-else-if="cmtMentionError" class="cmt-mention-empty">候选没加载出来 <button type="button" class="cmt-mention-retry" @click="loadCmtMentionPeople">重试</button></div>
-                <div v-else-if="!cmtMentionCandidates.length" class="cmt-mention-empty">没有匹配的人（可以 @ 评论参与者和作者）</div>
+              <div v-if="cmtMentionOpen" ref="cmtMentionPanel" class="cmt-mention-panel" role="listbox" :aria-label="$t('选择要提醒的人')">
+                <div v-if="cmtMentionLoading" class="cmt-mention-empty">{{ $t('正在加载可以 @ 的人…') }}</div>
+                <div v-else-if="cmtMentionError" class="cmt-mention-empty">{{ $t('候选没加载出来') }} <button type="button" class="cmt-mention-retry" @click="loadCmtMentionPeople">{{ $t('重试') }}</button></div>
+                <div v-else-if="!cmtMentionCandidates.length" class="cmt-mention-empty">{{ $t('没有匹配的人（可以 @ 评论参与者和作者）') }}</div>
                 <button v-for="(person, pi) in cmtMentionCandidates" :key="person.id" type="button" class="cmt-mention-row" :class="{ active: pi === cmtMentionIndex }" role="option" :aria-selected="pi === cmtMentionIndex" @mouseenter="cmtMentionIndex = pi" @click="pickCmtMention(person)">
                   <span class="cmt-mention-ava"><img v-if="person.avatar" loading="lazy" decoding="async" :src="person.avatar" alt="" /><span v-else>{{ (person.nickname || person.username || '?').slice(0, 1) }}</span></span>
                   <span class="cmt-mention-name">{{ person.nickname || person.username }}</span>
-                  <span v-if="person.is_author" class="cmt-mention-author">作者</span>
+                  <span v-if="person.is_author" class="cmt-mention-author">{{ $t('作者') }}</span>
                   <span class="cmt-mention-uname">@{{ person.username }}</span>
                 </button>
               </div>
               <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="commentPlaceholder" @input="onCommentInput" @keydown="onCommentKeydown"></textarea>
             </div>
-            <button class="comment-send" :disabled="busy" @click="sendComment">发表</button>
+            <button class="comment-send" :disabled="busy" @click="sendComment">{{ $t('发表') }}</button>
           </div>
-          <div class="comment-at-hint">输入 @ 可以选人提醒对方来看（评论参与者和作者都在，上下键选、回车确认）</div>
-          <div v-if="commentsError" class="ann-load-err">评论没加载出来 <button type="button" @click="loadComments">重试</button></div>
-          <div v-else-if="comments.length === 0" class="no-comment">还没有评论，抢个沙发</div>
+          <div class="comment-at-hint">{{ $t('输入 @ 可以选人提醒对方来看（评论参与者和作者都在，上下键选、回车确认）') }}</div>
+          <div v-if="commentsError" class="ann-load-err">{{ $t('评论没加载出来') }} <button type="button" @click="loadComments">{{ $t('重试') }}</button></div>
+          <div v-else-if="comments.length === 0" class="no-comment">{{ $t('还没有评论，抢个沙发') }}</div>
           <div v-for="c in visibleComments" :key="c.id" :data-comment-id="c.id" class="comment-item" :class="{ &quot;has-parent&quot;: c.parent_id, &quot;cmt-highlight&quot;: highlightComment === String(c.id) }">
             <span class="c-avatar">
               <img v-if="c.avatar" loading="lazy" decoding="async" :src="c.avatar" alt="avatar" />
               <span v-else>{{ (c.nickname || c.username || '?').slice(0, 1) }}</span>
             </span>
             <div class="c-body">
-              <div v-if="c.anchor" class="c-anchor" tabindex="0" role="button" aria-label="跳到这条评论的原文段落" @keydown.enter.prevent.self="scrollToAnchorText(c.anchor)" @keydown.space.prevent.self="scrollToAnchorText(c.anchor)" @click="scrollToAnchorText(c.anchor)"><AppIcon name="pin" /> {{ c.anchor }}</div>
+              <div v-if="c.anchor" class="c-anchor" tabindex="0" role="button" :aria-label="$t('跳到这条评论的原文段落')" @keydown.enter.prevent.self="scrollToAnchorText(c.anchor)" @keydown.space.prevent.self="scrollToAnchorText(c.anchor)" @click="scrollToAnchorText(c.anchor)"><AppIcon name="pin" /> {{ c.anchor }}</div>
               <div class="c-meta">
-                <span class="c-name" tabindex="0" role="button" :aria-label="'查看' + (c.nickname || c.username) + '的主页'" @keydown.enter.prevent.self="goUser(c.user_public_id || c.user_id)" @keydown.space.prevent.self="goUser(c.user_public_id || c.user_id)" @click="goUser(c.user_public_id || c.user_id)">{{ c.nickname || c.username }}</span>
-                <span v-if="c.parent_id" class="c-reply-to">回复 @{{ c.parent_nickname || c.parent_username }}</span>
+                <span class="c-name" tabindex="0" role="button" :aria-label="$t('查看') + (c.nickname || c.username) + $t('的主页')" @keydown.enter.prevent.self="goUser(c.user_public_id || c.user_id)" @keydown.space.prevent.self="goUser(c.user_public_id || c.user_id)" @click="goUser(c.user_public_id || c.user_id)">{{ c.nickname || c.username }}</span>
+                <span v-if="c.parent_id" class="c-reply-to">{{ $t('回复 @') }}{{ c.parent_nickname || c.parent_username }}</span>
                 <span class="c-time">{{ c.created_at }}</span>
               </div>
               <div class="c-content" v-html="renderCmt(c.content)" @error.capture="onContentImgError"></div>
-              <button class="c-reply-btn c-like" :class="{ on: c.liked_by_me }" :disabled="commentLikeBusy === c.id" :aria-label="(c.liked_by_me ? '取消点赞' : '点赞') + (c.nickname || c.username) + '的评论'" :aria-pressed="!!c.liked_by_me" @click="toggleCommentLike(c)"><AppIcon name="like" /> {{ c.likes_count || 0 }}</button>
-              <button class="c-reply-btn" :aria-label="'回复' + (c.nickname || c.username) + '的评论'" @click="startReply(c)">回复</button>
-              <button v-if="auth.user && c.user_id === auth.user.id" class="c-reply-btn c-del" aria-label="删除我的这条评论" @click="askDelCmt(c)">删除</button>
+              <button class="c-reply-btn c-like" :class="{ on: c.liked_by_me }" :disabled="commentLikeBusy === c.id" :aria-label="(c.liked_by_me ? $t('取消点赞') : $t('点赞')) + (c.nickname || c.username) + $t('的评论')" :aria-pressed="!!c.liked_by_me" @click="toggleCommentLike(c)"><AppIcon name="like" /> {{ c.likes_count || 0 }}</button>
+              <button class="c-reply-btn" :aria-label="$t('回复') + (c.nickname || c.username) + $t('的评论')" @click="startReply(c)">{{ $t('回复') }}</button>
+              <button v-if="auth.user && c.user_id === auth.user.id" class="c-reply-btn c-del" :aria-label="$t('删除我的这条评论')" @click="askDelCmt(c)">{{ $t('删除') }}</button>
             </div>
           </div>
           <div v-if="commentStart > 0" class="c-jumped">
-            已跳到最新评论（共 {{ commentTotal }} 条）
-            <button type="button" class="c-jumped-btn" @click="loadComments">从头看评论</button>
+            {{ $t('已跳到最新评论（共') }} {{ commentTotal }} {{ $t('条）') }}
+            <button type="button" class="c-jumped-btn" @click="loadComments">{{ $t('从头看评论') }}</button>
           </div>
           <button v-if="commentHasMore" type="button" class="c-more" :disabled="commentMoreLoading" @click="loadMoreComments">
-            {{ commentMoreLoading ? '正在加载…' : commentMoreError ? '没加载出来，点这里重试' : '显示更多评论（已显示 ' + (commentStart + comments.length) + ' / 共 ' + commentTotal + ' 条）' }}
+            {{ commentMoreLoading ? $t('正在加载…') : commentMoreError ? $t('没加载出来，点这里重试') : $t('显示更多评论（已显示 ') + (commentStart + comments.length) + $t(' / 共 ') + commentTotal + $t(' 条）') }}
           </button>
         </div>
 
         <!-- 合集章节：回目录 -->
-        <button v-if="seriesId" type="button" class="pn-toc" @click="router.push('/zhiyu/series/' + seriesId)">《{{ seriesLabel.split(' · ')[0] }}》目录 ›</button>
+        <button v-if="seriesId" type="button" class="pn-toc" @click="router.push('/zhiyu/series/' + seriesId)">《{{ seriesLabel.split(' · ')[0] }}{{ $t('》目录 ›') }}</button>
         <!-- 上一篇 / 下一篇 -->
         <div class="prev-next">
-          <div v-if="prevNote" class="pn-item" tabindex="0" role="button" :aria-label="'上一篇《' + prevNote.title + '》'" @keydown.enter.prevent.self="openNote(prevNote)" @keydown.space.prevent.self="openNote(prevNote)" @click="openNote(prevNote)">
-            <span class="pn-dir-row"><span class="pn-dir">← {{ neighborKind === 'series' ? '上一章' : '上一篇' }}</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
+          <div v-if="prevNote" class="pn-item" tabindex="0" role="button" :aria-label="$t('上一篇《') + prevNote.title + '》'" @keydown.enter.prevent.self="openNote(prevNote)" @keydown.space.prevent.self="openNote(prevNote)" @click="openNote(prevNote)">
+            <span class="pn-dir-row"><span class="pn-dir">← {{ neighborKind === 'series' ? $t('上一章') : $t('上一篇') }}</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
             <span class="pn-title">{{ prevNote.title }}</span>
           </div>
-          <div v-else class="pn-item disabled">← {{ neighborKind === 'series' ? '已是第一章' : '已是第一篇' }}</div>
-          <div v-if="nextNote" class="pn-item right" tabindex="0" role="button" :aria-label="'下一篇《' + nextNote.title + '》'" @keydown.enter.prevent.self="openNote(nextNote)" @keydown.space.prevent.self="openNote(nextNote)" @click="openNote(nextNote)">
-            <span class="pn-dir-row"><span class="pn-dir">{{ neighborKind === 'series' ? '下一章' : '下一篇' }} →</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
+          <div v-else class="pn-item disabled">← {{ neighborKind === 'series' ? $t('已是第一章') : $t('已是第一篇') }}</div>
+          <div v-if="nextNote" class="pn-item right" tabindex="0" role="button" :aria-label="$t('下一篇《') + nextNote.title + '》'" @keydown.enter.prevent.self="openNote(nextNote)" @keydown.space.prevent.self="openNote(nextNote)" @click="openNote(nextNote)">
+            <span class="pn-dir-row"><span class="pn-dir">{{ neighborKind === 'series' ? $t('下一章') : $t('下一篇') }} →</span><span v-if="neighborLabel" class="pn-src">{{ neighborLabel }}</span></span>
             <span class="pn-title">{{ nextNote.title }}</span>
           </div>
-          <div v-else class="pn-item disabled right">{{ neighborKind === 'series' ? '已是最后一章' : '已是最后一篇' }} →</div>
+          <div v-else class="pn-item disabled right">{{ neighborKind === 'series' ? $t('已是最后一章') : $t('已是最后一篇') }} →</div>
         </div>
       </article>
       <!-- 宽屏右栏：阅读进度 + 页边注（≥1440 才露；页边注与文末那份同一数据同一改删，
            宽屏藏文末份、窄屏藏右栏，同一时刻只露一份） -->
-      <aside class="rd-rail rd-rail-right" aria-label="阅读进度与页边注">
+      <aside class="rd-rail rd-rail-right" :aria-label="$t('阅读进度与页边注')">
         <div class="rd-rail-sticky">
           <div class="rd-rail-prog">
-            <div class="rd-ol-title">正在读</div>
+            <div class="rd-ol-title">{{ $t('正在读') }}</div>
             <div class="rd-rail-chapter">{{ currentChapter }}</div>
             <div class="rd-rail-track"><div class="rd-rail-fill" :style="{ width: readProgress + '%' }"></div></div>
             <div class="rd-rail-prog-meta"><span>{{ readProgress }}%</span><span>{{ remainText }}</span></div>
-            <button type="button" class="rd-rail-bm" :class="{ on: bookmarked }" @click="bookmarksOpen = true"><AppIcon name="pin" /> {{ bookmarked ? '已书签 · 看书签' : '书签' }}</button>
+            <button type="button" class="rd-rail-bm" :class="{ on: bookmarked }" @click="bookmarksOpen = true"><AppIcon name="pin" /> {{ bookmarked ? $t('已书签 · 看书签') : $t('书签') }}</button>
           </div>
           <div class="rd-rail-notes">
-            <div class="rd-ol-title">页边注<template v-if="marginNotes.length">（{{ marginNotes.length }}）</template></div>
-            <div v-if="annError" class="ann-load-err">批注没加载出来 <button type="button" @click="loadAnnData">重试</button></div>
-            <div v-else-if="!marginNotes.length" class="rd-rail-empty">{{ isMine ? '还没有页边注，选中正文就能高亮、批注。' : '暂无页边注。' }}</div>
+            <div class="rd-ol-title">{{ $t('页边注') }}<template v-if="marginNotes.length">{{ $t('（{n}）', { n: marginNotes.length }) }}</template></div>
+            <div v-if="annError" class="ann-load-err">{{ $t('批注没加载出来') }} <button type="button" @click="loadAnnData">{{ $t('重试') }}</button></div>
+            <div v-else-if="!marginNotes.length" class="rd-rail-empty">{{ isMine ? $t('还没有页边注，选中正文就能高亮、批注。') : $t('暂无页边注。') }}</div>
             <div v-for="n in marginNotes" :key="'rail-mn-' + n.id" class="mn-item" :data-mn-id="n.id">
               <button type="button" class="mn-main" @click="jumpMarginNote(n)">
                 <span class="mn-label">{{ n.label }}</span>
                 <span class="mn-body">
                   <span v-if="n.anchor" class="mn-anchor">{{ n.anchor }}</span>
                   <span v-if="n.text && mnEditId !== n.id" class="mn-text">{{ n.text }}</span>
-                  <img v-if="n.img" :src="n.img" alt="页边注图片" class="mn-img" loading="lazy" />
-                  <span v-if="n.anchor && n.anchored === false" class="mn-audit">正文里没找到这段文字（内容可能已修改），标记没标上</span>
-                  <span v-if="n.audit === 'blocked'" class="mn-audit">仅你可见</span>
+                  <img v-if="n.img" :src="n.img" :alt="$t('页边注图片')" class="mn-img" loading="lazy" />
+                  <span v-if="n.anchor && n.anchored === false" class="mn-audit">{{ $t('正文里没找到这段文字（内容可能已修改），标记没标上') }}</span>
+                  <span v-if="n.audit === 'blocked'" class="mn-audit">{{ $t('仅你可见') }}</span>
                 </span>
               </button>
               <div v-if="isMine && mnEditId === n.id" class="mn-edit">
-                <textarea v-model="mnEditText" class="mn-edit-input" rows="2" aria-label="批注内容" placeholder="写一句…"></textarea>
+                <textarea v-model="mnEditText" class="mn-edit-input" rows="2" :aria-label="$t('批注内容')" :placeholder="$t('写一句…')"></textarea>
                 <div class="mn-edit-acts">
-                  <button type="button" :disabled="mnBusy" @click="saveMarginNote(n)">保存</button>
-                  <button type="button" :disabled="mnBusy" @click="mnEditId = null">取消</button>
+                  <button type="button" :disabled="mnBusy" @click="saveMarginNote(n)">{{ $t('保存') }}</button>
+                  <button type="button" :disabled="mnBusy" @click="mnEditId = null">{{ $t('取消') }}</button>
                 </div>
               </div>
               <div v-else-if="isMine" class="mn-acts">
                 <template v-if="mnDelId === n.id">
-                  <span class="mn-del-q">删掉这条？</span>
-                  <button type="button" class="mn-danger" :disabled="mnBusy" @click="delMarginNote(n)">确认删除</button>
-                  <button type="button" :disabled="mnBusy" @click="mnDelId = null">取消</button>
+                  <span class="mn-del-q">{{ $t('删掉这条？') }}</span>
+                  <button type="button" class="mn-danger" :disabled="mnBusy" @click="delMarginNote(n)">{{ $t('确认删除') }}</button>
+                  <button type="button" :disabled="mnBusy" @click="mnDelId = null">{{ $t('取消') }}</button>
                 </template>
                 <template v-else>
-                  <button type="button" @click="editMarginNote(n)">改</button>
-                  <button type="button" @click="mnDelId = n.id">删</button>
+                  <button type="button" @click="editMarginNote(n)">{{ $t('改') }}</button>
+                  <button type="button" @click="mnDelId = n.id">{{ $t('删') }}</button>
                 </template>
               </div>
             </div>
@@ -2343,11 +2344,11 @@ const sendFriendReq = async () => {
     </div>
 
     <!-- 沉浸悬浮组：目录 / 回顶 / 到底 / 退出（Esc 也能退出沉浸） -->
-    <div v-if="doc && focusMode" class="rd-focus-tools" role="group" aria-label="沉浸阅读工具">
-      <button type="button" @click="outlineOpen = true"><AppIcon name="list" /> 目录</button>
-      <button type="button" @click="scrollReaderTop">↑ 回顶</button>
-      <button type="button" @click="scrollReaderBottom">↓ 到底</button>
-      <button type="button" class="rd-focus-exit" @click="setFocus(false)"><AppIcon name="maximize" /> 退出沉浸</button>
+    <div v-if="doc && focusMode" class="rd-focus-tools" role="group" :aria-label="$t('沉浸阅读工具')">
+      <button type="button" @click="outlineOpen = true"><AppIcon name="list" /> {{ $t('目录') }}</button>
+      <button type="button" @click="scrollReaderTop">{{ $t('↑ 回顶') }}</button>
+      <button type="button" @click="scrollReaderBottom">{{ $t('↓ 到底') }}</button>
+      <button type="button" class="rd-focus-exit" @click="setFocus(false)"><AppIcon name="maximize" /> {{ $t('退出沉浸') }}</button>
     </div>
 
     <!-- 大纲：左侧滑出抽屉（点条目跳转后自动收起） -->
@@ -2355,10 +2356,10 @@ const sendFriendReq = async () => {
       <div v-if="outlineOpen && doc" class="rd-mask" @click="outlineOpen = false"></div>
     </Transition>
     <Transition name="rd-drawer">
-      <aside v-if="outlineOpen && doc" class="rd-outline" role="dialog" aria-label="目录" v-trap="() => outlineOpen = false">
+      <aside v-if="outlineOpen && doc" class="rd-outline" role="dialog" :aria-label="$t('目录')" v-trap="() => outlineOpen = false">
         <div class="rd-ol-head">
-          <span class="rd-ol-title">目录</span>
-          <button class="rd-ol-x" type="button" aria-label="关闭目录" @click="outlineOpen = false">✕</button>
+          <span class="rd-ol-title">{{ $t('目录') }}</span>
+          <button class="rd-ol-x" type="button" :aria-label="$t('关闭目录')" @click="outlineOpen = false">✕</button>
         </div>
         <div class="rd-ol-book">{{ doc.title }}</div>
         <div class="rd-ol-list">
@@ -2366,10 +2367,10 @@ const sendFriendReq = async () => {
             v-for="h in outline" :key="h.id"
             class="rd-ol-item"
             :class="{ 'indent-2': h.level === 2, 'indent-3': h.level === 3, active: activeId === h.id }"
-            tabindex="0" role="button" :aria-label="'跳到「' + h.title + '」'" :aria-current="activeId === h.id ? 'true' : undefined"
+            tabindex="0" role="button" :aria-label="$t('跳到「') + h.title + '」'" :aria-current="activeId === h.id ? 'true' : undefined"
             @click="scrollToHeading(h.id)" @keydown.enter.prevent.self="scrollToHeading(h.id)" @keydown.space.prevent.self="scrollToHeading(h.id)"
           >{{ h.title }}</div>
-          <div v-if="outline.length === 0" class="rd-ol-empty">本篇暂无小节标题</div>
+          <div v-if="outline.length === 0" class="rd-ol-empty">{{ $t('本篇暂无小节标题') }}</div>
         </div>
       </aside>
     </Transition>
@@ -2411,35 +2412,35 @@ const sendFriendReq = async () => {
 
     <!-- 首次提示：轻 toast，贴在顶部工具栏下方，不盖评论输入框 -->
     <Transition name="rd-bar">
-      <div v-if="hintVisible && doc" class="rd-hint">点正文中央可收起工具栏</div>
+      <div v-if="hintVisible && doc" class="rd-hint">{{ $t('点正文中央可收起工具栏') }}</div>
     </Transition>
 
     <!-- 删除批注确认 -->
     <div v-if="annDelOpen" class="rate-modal" @click.self="annDelOpen = false">
-      <div class="rate-dialog" role="alertdialog" aria-modal="true" aria-label="删除批注" v-trap="() => annDelOpen = false">
+      <div class="rate-dialog" role="alertdialog" aria-modal="true" :aria-label="$t('删除批注')" v-trap="() => annDelOpen = false">
         <div class="rate-dialog-head">
-          <span>删除批注</span>
-          <button type="button" class="anchor-x" aria-label="取消删除批注" @click="annDelOpen = false">✕</button>
+          <span>{{ $t('删除批注') }}</span>
+          <button type="button" class="anchor-x" :aria-label="$t('取消删除批注')" @click="annDelOpen = false">✕</button>
         </div>
-        <p class="del-cmt-tip">确定删除这条批注吗？删除后不可恢复。</p>
+        <p class="del-cmt-tip">{{ $t('确定删除这条批注吗？删除后不可恢复。') }}</p>
         <div class="rate-dialog-foot">
-          <button class="rdf-cancel" @click="annDelOpen = false">取消</button>
-          <button class="rdf-save del-cmt-save" :disabled="annDelBusy" @click="confirmDelAnn">{{ annDelBusy ? '删除中…' : '确认删除' }}</button>
+          <button class="rdf-cancel" @click="annDelOpen = false">{{ $t('取消') }}</button>
+          <button class="rdf-save del-cmt-save" :disabled="annDelBusy" @click="confirmDelAnn">{{ annDelBusy ? $t('删除中…') : $t('确认删除') }}</button>
         </div>
       </div>
     </div>
 
     <!-- 删除评论确认（自定义主题风格，非浏览器原生框） -->
     <div v-if="delCmtOpen" class="rate-modal" @click.self="delCmtOpen = false">
-      <div class="rate-dialog" role="alertdialog" aria-modal="true" aria-label="删除评论" v-trap="() => delCmtOpen = false">
+      <div class="rate-dialog" role="alertdialog" aria-modal="true" :aria-label="$t('删除评论')" v-trap="() => delCmtOpen = false">
         <div class="rate-dialog-head">
-          <span>删除评论</span>
-          <button type="button" class="anchor-x" aria-label="取消删除评论" @click="delCmtOpen = false">✕</button>
+          <span>{{ $t('删除评论') }}</span>
+          <button type="button" class="anchor-x" :aria-label="$t('取消删除评论')" @click="delCmtOpen = false">✕</button>
         </div>
-        <p class="del-cmt-tip">确定删除这条评论吗？删除后不可恢复。</p>
+        <p class="del-cmt-tip">{{ $t('确定删除这条评论吗？删除后不可恢复。') }}</p>
         <div class="rate-dialog-foot">
-          <button class="rdf-cancel" @click="delCmtOpen = false">取消</button>
-          <button class="rdf-save del-cmt-save" :disabled="delCmtBusy" @click="confirmDelCmt">{{ delCmtBusy ? '删除中…' : '确认删除' }}</button>
+          <button class="rdf-cancel" @click="delCmtOpen = false">{{ $t('取消') }}</button>
+          <button class="rdf-save del-cmt-save" :disabled="delCmtBusy" @click="confirmDelCmt">{{ delCmtBusy ? $t('删除中…') : $t('确认删除') }}</button>
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 // 网站版第四片纯函数：商城分类/商品状态、隐私行、搜索设置过滤。
 // 分类口径与 App 商城一致（全部/主题/装扮/宠物/权益）。
+import { t } from '../i18n/index.js'
 export const MALL_CATEGORIES = ['全部', '主题', '装扮', '宠物', '权益']
 
 export function inMallCategory(g, cat) {
@@ -22,13 +23,13 @@ export function goodsAction(g, balance, currentThemeId, currentNavStyleId) {
     : g.type === 'nav_style'
       ? currentNavStyleId === String(g.sku || '').split(':').pop()
       : !!g.equipped
-  if (equipped) return { key: 'equipped', label: '使用中', disabled: false }
+  if (equipped) return { key: 'equipped', label: t('使用中'), disabled: false }
   if (g.owned && !REPEATABLE.includes(g.type)) {
-    if (['theme', 'avatar_frame', 'badge', 'nav_style'].includes(g.type)) return { key: 'equip', label: '装备', disabled: false }
-    return { key: 'owned', label: '已拥有', disabled: true }
+    if (['theme', 'avatar_frame', 'badge', 'nav_style'].includes(g.type)) return { key: 'equip', label: t('装备'), disabled: false }
+    return { key: 'owned', label: t('已拥有'), disabled: true }
   }
-  if ((balance || 0) < (g.cost || 0)) return { key: 'poor', label: `还差 ${(g.cost || 0) - (balance || 0)} 知屿币`, disabled: true }
-  return { key: 'buy', label: '兑换', disabled: false }
+  if ((balance || 0) < (g.cost || 0)) return { key: 'poor', label: t('还差 {p1} 知屿币', { p1: (g.cost || 0) - (balance || 0) }), disabled: true }
+  return { key: 'buy', label: t('兑换'), disabled: false }
 }
 
 // 隐私开关行（后端 update-profile 真拦截的列，网站版补齐到与 App 一致）
@@ -44,7 +45,7 @@ export const PRIVACY_ROWS = [
 ]
 
 export function dmLabel(v) {
-  return { all: '所有人', followers: '我关注的人', none: '不接收私信' }[v] || '所有人'
+  return { all: t('所有人'), followers: t('我关注的人'), none: t('不接收私信') }[v] || t('所有人')
 }
 
 // 搜索设置：按标题/说明过滤入口行
@@ -77,13 +78,13 @@ export function goodsCover(g) {
 
 // 宠物伙伴在商城货架上的按钮（接 /pet 真目录，不再恒空态跳宠物页）
 export function petCompanionAction(c, adopted, balance) {
-  if (c?.current) return { key: 'current', label: '正在陪你', disabled: true }
+  if (c?.current) return { key: 'current', label: t('正在陪你'), disabled: true }
   if (c?.locked) {
     const cost = c.unlock_coins || 0
-    if ((balance || 0) < cost) return { key: 'poor', label: `还差 ${cost - (balance || 0)} 知屿币`, disabled: true }
-    return { key: 'unlock', label: `${cost} 知屿币解锁`, disabled: false }
+    if ((balance || 0) < cost) return { key: 'poor', label: t('还差 {p1} 知屿币', { p1: cost - (balance || 0) }), disabled: true }
+    return { key: 'unlock', label: t('{p1} 知屿币解锁', { p1: cost }), disabled: false }
   }
-  return { key: 'adopt', label: adopted ? '换它陪你' : '免费领养', disabled: false }
+  return { key: 'adopt', label: adopted ? t('换它陪你') : t('免费领养'), disabled: false }
 }
 
 // 我的物品直接装备/卸下（头像框/主题/徽章可装备卸下；扩容生效中，明说不给假按钮）
@@ -91,26 +92,26 @@ export function myItemAction(it, currentThemeId, currentNavStyleId) {
   const sku = String(it?.sku || '')
   if (sku.startsWith('avatar_frame:')) {
     return it.equipped
-      ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
-      : { key: 'equip', label: '装备', disabled: false }
+      ? { key: 'unequip', label: t('使用中 · 卸下'), disabled: false }
+      : { key: 'equip', label: t('装备'), disabled: false }
   }
   if (sku.startsWith('theme:')) {
     return currentThemeId === sku.split(':').pop()
-      ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
-      : { key: 'equip', label: '装备', disabled: false }
+      ? { key: 'unequip', label: t('使用中 · 卸下'), disabled: false }
+      : { key: 'equip', label: t('装备'), disabled: false }
   }
   if (sku.startsWith('badge:')) {
     return it.equipped
-      ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
-      : { key: 'equip', label: '装备', disabled: false }
+      ? { key: 'unequip', label: t('使用中 · 卸下'), disabled: false }
+      : { key: 'equip', label: t('装备'), disabled: false }
   }
   if (sku.startsWith('nav_style:')) {
     return currentNavStyleId === sku.split(':').pop()
-      ? { key: 'unequip', label: '使用中 · 卸下', disabled: false }
-      : { key: 'equip', label: '装备', disabled: false }
+      ? { key: 'unequip', label: t('使用中 · 卸下'), disabled: false }
+      : { key: 'equip', label: t('装备'), disabled: false }
   }
-  if (sku.startsWith('storage')) return { key: 'active', label: '生效中', disabled: true }
-  return { key: 'owned', label: '已拥有', disabled: true }
+  if (sku.startsWith('storage')) return { key: 'active', label: t('生效中'), disabled: true }
+  return { key: 'owned', label: t('已拥有'), disabled: true }
 }
 
 // 置顶整页选笔记：按标题搜
@@ -122,9 +123,9 @@ export function filterPinNotes(notes, q) {
 
 // 置顶提交按钮：没选禁用明说、币不足明说差多少、选好明说花费与时长
 export function pinSubmitState(selected, cost, balance) {
-  if (!selected) return { disabled: true, label: '先选一篇公开笔记' }
-  if ((balance || 0) < (cost || 0)) return { disabled: true, label: `知屿币不足，还差 ${(cost || 0) - (balance || 0)}` }
-  return { disabled: false, label: `花 ${cost} 知屿币置顶 24 小时` }
+  if (!selected) return { disabled: true, label: t('先选一篇公开笔记') }
+  if ((balance || 0) < (cost || 0)) return { disabled: true, label: t('知屿币不足，还差 {p1}', { p1: (cost || 0) - (balance || 0) }) }
+  return { disabled: false, label: t('花 {p1} 知屿币置顶 24 小时', { p1: cost }) }
 }
 
 // 伙伴货架跟商品货架同一套搜索/排序（复走发现：宠物分类下搜「团团」

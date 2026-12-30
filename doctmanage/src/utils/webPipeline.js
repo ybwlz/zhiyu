@@ -5,6 +5,7 @@
 // 后端没有任务列表接口，网站版把自己建的任务登记在本机浏览器
 // （zy_web_ai_tasks），任务中心按编号轮询，与 App 任务中心同口径。
 
+import { t } from '../i18n/index.js'
 export const AI_TASK_REGISTRY_KEY = 'zy_web_ai_tasks'
 
 // 与后端 preview_routes.DIRECT_EXT / CONVERTIBLE_EXT 同口径
@@ -43,35 +44,35 @@ export function listPipelinePayload(doc, target) {
 
 export function aiTaskTitle(kind, target, title) {
   const name = String(title || '').trim()
-  if (kind === 'paper_note') return name ? `AI 整理《${name}》成笔记` : 'AI 整理成笔记'
-  if (target === 'flashcards') return name ? `从《${name}》生成闪卡` : '生成闪卡'
-  return name ? `从《${name}》出题` : '出题'
+  if (kind === 'paper_note') return name ? t('AI 整理《{p1}》成笔记', { p1: name }) : t('AI 整理成笔记')
+  if (target === 'flashcards') return name ? t('从《{p1}》生成闪卡', { p1: name }) : t('生成闪卡')
+  return name ? t('从《{p1}》出题', { p1: name }) : t('出题')
 }
 
 // ai/tasks 失败文案：机器码翻成人话（与 App zyAiTaskFailureMessage
 // 同口径）；已经是中文的后端原文原样显示。
 export function pipelineFailureMessage(error) {
   const e = String(error || '').trim()
-  if (!e) return '生成失败，请重试'
+  if (!e) return t('生成失败，请重试')
   const seg = e.match(/^segment_failed:(\d+)\/(\d+)$/)
-  if (seg) return `整理到第 ${seg[1]} 段（共 ${seg[2]} 段）时失败了，整份没整理完、原纸没动，点重试再试一次`
+  if (seg) return t('整理到第 {p1} 段（共 {p2} 段）时失败了，整份没整理完、原纸没动，点重试再试一次', { p1: seg[1], p2: seg[2] })
   const map = {
-    empty_content: '这篇笔记还没有内容，没法生成',
-    unsupported_kind: '这种任务暂时还不支持',
-    resource_not_found: '笔记不存在或已被删除',
-    bad_input_ref: '任务参数不对，生成失败',
-    no_text_found: '这份纸没识别出文字，没法整理；换清楚一点的扫描再试',
-    too_many_pages: '页数超过 300 页，实在太长了；拆成几份再试',
-    too_much_text: '内容太长，一次整理不完；拆成几份再试',
-    not_paper: '这不是一份纸，没法这样整理',
-    no_source_file: '原文件找不到了，没法整理',
-    ocr_unavailable: '服务器文字识别暂时不可用，稍后再试',
-    ocr_failed: '文字识别失败，点重试再试一次',
-    convert_failed: '原文件读不出来，点重试再试一次',
-    read_failed: '原文件读不出来，点重试再试一次',
-    empty_result: 'AI 这次没整理出内容，点重试再试一次',
-    empty_pipeline_content: '这篇还没有内容，没法出题或抽卡',
-    empty_pipeline_result: 'AI 这次没生成出能用的内容，点重试再试一次',
+    empty_content: t('这篇笔记还没有内容，没法生成'),
+    unsupported_kind: t('这种任务暂时还不支持'),
+    resource_not_found: t('笔记不存在或已被删除'),
+    bad_input_ref: t('任务参数不对，生成失败'),
+    no_text_found: t('这份纸没识别出文字，没法整理；换清楚一点的扫描再试'),
+    too_many_pages: t('页数超过 300 页，实在太长了；拆成几份再试'),
+    too_much_text: t('内容太长，一次整理不完；拆成几份再试'),
+    not_paper: t('这不是一份纸，没法这样整理'),
+    no_source_file: t('原文件找不到了，没法整理'),
+    ocr_unavailable: t('服务器文字识别暂时不可用，稍后再试'),
+    ocr_failed: t('文字识别失败，点重试再试一次'),
+    convert_failed: t('原文件读不出来，点重试再试一次'),
+    read_failed: t('原文件读不出来，点重试再试一次'),
+    empty_result: t('AI 这次没整理出内容，点重试再试一次'),
+    empty_pipeline_content: t('这篇还没有内容，没法出题或抽卡'),
+    empty_pipeline_result: t('AI 这次没生成出能用的内容，点重试再试一次'),
   }
   return map[e] || e
 }

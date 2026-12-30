@@ -9,8 +9,11 @@ import squareDocs from './en-square-docs.js'
 import messages from './en-messages.js'
 import settingsLogin from './en-settings-login.js'
 import library from './en-library.js'
+import readerEditor from './en-reader-editor.js'
+import profileMallPet from './en-profile-mall-pet.js'
+import aiUtils from './en-ai-utils.js'
 
-export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library }
+export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils }
 export const LANGUAGE_KEY = 'zhiyu_language'
 
 export const i18nState = reactive({ pref: 'system', locale: 'zh' })

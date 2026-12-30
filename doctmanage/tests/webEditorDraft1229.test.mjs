@@ -60,7 +60,7 @@ test('保存状态顶栏显眼 + 草稿横幅主题色', () => {
 })
 
 test('图片上传失败说人话且可重试（不静默丢图）', () => {
-  assert.match(edit, /humanError\(err, '图片没传上去/, '图片失败走 humanError')
+  assert.match(edit, /humanError\(err, tr\('图片没传上去/, '图片失败走 humanError')
 })
 
 test('没修改稿时状态不谎报草稿已保存；手机顶栏不挤标题', () => {

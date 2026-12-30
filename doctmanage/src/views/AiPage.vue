@@ -6,7 +6,7 @@
      P1-2：本页无自有空状态；响应式布局在 AIAssistant 内（900px 断点），
      这里只给整页容器加基础断点（满高 + 横向不溢出）。 -->
 <template>
-  <div class="ai-page">
+  <div class="ai-page" :aria-label="$t('AI 助手')">
     <AIAssistant full-page sessions-default-open v-model:open="alwaysOpen" />
   </div>
 </template>

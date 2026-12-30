@@ -2,30 +2,31 @@
 // 后端 /api/groups/<id>/messages/search 只回本群未撤回消息；
 // 摘要口径与气泡一致：语音说秒数、文件说文件名、图片不露路径。
 
+import { t } from '../i18n/index.js'
 export function searchKeywordError(raw) {
   const q = String(raw || '').trim()
-  if (!q) return '先输入要找的词'
-  if (q.length > 100) return '关键词太长了，最多 100 字'
+  if (!q) return t('先输入要找的词')
+  if (q.length > 100) return t('关键词太长了，最多 100 字')
   return ''
 }
 
 const IMG_RE = /^(\/uploads\/|https?:\/\/).+\.(png|jpe?g|gif|webp)(\?.*)?$/i
 
 export function groupMsgSummary(m) {
-  if (!m) return '（空消息）'
+  if (!m) return t('（空消息）')
   const att = m.attachment || {}
   if (m.kind === 'voice') {
     const d = Number(att.duration)
-    if (Number.isFinite(d) && d > 0) return `[语音] ${Math.round(d)}秒`
-    return String(m.content || '').trim() || '[语音]'
+    if (Number.isFinite(d) && d > 0) return t('[语音] {p1}秒', { p1: Math.round(d) })
+    return String(m.content || '').trim() || t('[语音]')
   }
   if (m.kind === 'file') {
     const name = String(att.name || m.content || '').trim()
-    return name ? `[文件] ${name}` : '[文件]'
+    return name ? t('[文件] {p1}', { p1: name }) : t('[文件]')
   }
   const text = String(m.content || '').trim()
-  if (!text) return '（空消息）'
-  if (IMG_RE.test(text)) return '[图片]'
+  if (!text) return t('（空消息）')
+  if (IMG_RE.test(text)) return t('[图片]')
   return text
 }
 

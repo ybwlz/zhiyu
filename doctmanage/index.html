@@ -80,6 +80,17 @@
       <div class="sp-bar"><i></i></div>
       <div class="sp-foot">知屿 · 个人知识库</div>
     </div>
+    <script>
+      // 开屏标语随语言（与 src/i18n 同口径：显式选择优先，其次浏览器语言）
+      try {
+        var lang = localStorage.getItem('zhiyu_language')
+        if (lang === 'en' || (!lang || lang === 'auto') && /^en/i.test(navigator.language || '')) {
+          document.querySelector('.sp-name').textContent = 'Zhiyu'
+          document.querySelector('.sp-slogan').textContent = 'Record and reflect'
+          document.querySelector('.sp-foot').textContent = 'Zhiyu · Personal Knowledge Base'
+        }
+      } catch (e) {}
+    </script>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

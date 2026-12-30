@@ -4,82 +4,82 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="box-title">宠物</h1>
-      <span v-if="pet" class="box-count">{{ pet.coins }} 知屿币</span>
+      <button class="box-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="box-title">{{ $t('宠物') }}</h1>
+      <span v-if="pet" class="box-count">{{ pet.coins }} {{ $t('知屿币') }}</span>
     </div>
-    <div v-if="loading && !pet" class="box-tip">加载中…</div>
-    <EmptyState v-else-if="loadError && !pet" icon="smile" title="宠物没加载出来" :text="loadError" cta-text="重试" @cta="load" />
+    <div v-if="loading && !pet" class="box-tip">{{ $t('加载中…') }}</div>
+    <EmptyState v-else-if="loadError && !pet" icon="smile" :title="$t('宠物没加载出来')" :text="loadError" :cta-text="$t('重试')" @cta="load" />
     <template v-else-if="pet">
       <div v-if="pet.adopted" class="pet-main">
         <div class="pet-stage">
-          <button type="button" class="pet-face" :disabled="busy" :aria-label="`双击摸摸${pet.name}`" @dblclick="interact('tap')">
+          <button type="button" class="pet-face" :disabled="busy" :aria-label="$t('双击摸摸{p1}', { p1: pet.name })" @dblclick="interact('tap')">
             <span class="pet-fig"><PetFigure :species="pet.species" :state="petState" :label="pet.name" :tempo="petTempo(pet.species, pet.personality?.preset)" /></span>
           </button>
           <p v-if="bubble" class="pet-bubble" role="status">{{ bubble }}</p>
         </div>
         <div class="pet-info">
           <b class="pet-name">{{ pet.name }}</b>
-          <span class="pet-meta">{{ petStageLabel(pet.stage) }}期 · 成长值 {{ pet.growth }}，{{ growthLine(pet) }}</span>
-          <span class="pet-meta">亲密度 {{ pet.intimacy }} · Lv.{{ pet.intimacy_level }}，{{ intimacyLine(pet) }}</span>
-          <span class="pet-meta">心情：{{ pet.mood?.label }}（{{ pet.mood?.value }}）<template v-if="pet.mood?.desc">，{{ pet.mood.desc }}</template></span>
+          <span class="pet-meta">{{ $t('{stage}期 · 成长值 {growth}，{line}', { stage: petStageLabel(pet.stage), growth: pet.growth, line: growthLine(pet) }) }}</span>
+          <span class="pet-meta">{{ $t('亲密度 {n} · Lv.{lv}，{line}', { n: pet.intimacy, lv: pet.intimacy_level, line: intimacyLine(pet) }) }}</span>
+          <span class="pet-meta">{{ $t('心情：{label}（{value}）', { label: pet.mood?.label, value: pet.mood?.value }) }}<template v-if="pet.mood?.desc">, {{ pet.mood.desc }}</template></span>
           <div class="pet-acts">
-            <button type="button" class="primary" :disabled="busy || pet.checked_in_today" @click="checkin">{{ pet.checked_in_today ? '已喂食' : '喂食' }}</button>
-            <button type="button" :disabled="busy" @click="interact('focus')">专注</button>
-            <button type="button" :disabled="busy" @click="interact('sleep')">睡眠</button>
-            <button type="button" :disabled="busy" @click="$router.push('/zhiyu/ai')">聊天</button>
+            <button type="button" class="primary" :disabled="busy || pet.checked_in_today" @click="checkin">{{ pet.checked_in_today ? $t('已喂食') : $t('喂食') }}</button>
+            <button type="button" :disabled="busy" @click="interact('focus')">{{ $t('专注') }}</button>
+            <button type="button" :disabled="busy" @click="interact('sleep')">{{ $t('睡眠') }}</button>
+            <button type="button" :disabled="busy" @click="$router.push('/zhiyu/ai')">{{ $t('聊天') }}</button>
           </div>
-          <p class="hint">双击它的头像是摸摸它（单击不打扰它）；专注陪伴后去<a href="/zhiyu/focus" @click.prevent="$router.push('/zhiyu/focus')">专注页</a>开始计时，喂养会自动记上。</p>
+          <p class="hint">{{ $t('双击它的头像是摸摸它（单击不打扰它）；专注陪伴后去') }}<a href="/zhiyu/focus" @click.prevent="$router.push('/zhiyu/focus')">{{ $t('专注页') }}</a>{{ $t('开始计时，喂养会自动记上。') }}</p>
         </div>
       </div>
-      <EmptyState v-else icon="smile" title="还没有伙伴" text="第一只免费领养，选哪只都行" />
+      <EmptyState v-else icon="smile" :title="$t('还没有伙伴')" :text="$t('第一只免费领养，选哪只都行')" />
 
-      <h2 class="sec-title">{{ pet.adopted ? '伙伴们' : '选一只伙伴' }}</h2>
-      <p v-if="pet.adopted" class="hint">新伙伴也可以去<a href="/zhiyu/mall" @click.prevent="$router.push('/zhiyu/mall')">商城</a>领养和解锁，知屿币不够时商城签到能赚。</p>
+      <h2 class="sec-title">{{ pet.adopted ? $t('伙伴们') : $t('选一只伙伴') }}</h2>
+      <p v-if="pet.adopted" class="hint">{{ $t('新伙伴也可以去') }}<a href="/zhiyu/mall" @click.prevent="$router.push('/zhiyu/mall')">{{ $t('商城') }}</a>{{ $t('领养和解锁，知屿币不够时商城签到能赚。') }}</p>
       <div class="grid">
         <div v-for="c in pet.catalog" :key="c.species" class="card" :class="{ current: c.current }">
           <span class="card-face"><PetFigure :species="c.species" :label="c.default_name" /></span>
           <b>{{ c.default_name }}</b>
           <span class="card-kind">{{ c.kind }}</span>
-          <button v-if="c.current" type="button" disabled>正在陪你</button>
+          <button v-if="c.current" type="button" disabled>{{ $t('正在陪你') }}</button>
           <template v-else-if="c.locked">
-            <button v-if="unlockShortfall(c, pet.coins) > 0" type="button" disabled>还差 {{ unlockShortfall(c, pet.coins) }} 币</button>
-            <button v-else type="button" :disabled="busy" @click="unlock(c)">{{ c.unlock_coins }} 币解锁</button>
-            <span class="card-kind">解锁价 {{ c.unlock_coins }} 知屿币，你现在有 {{ pet.coins }} 枚</span>
+            <button v-if="unlockShortfall(c, pet.coins) > 0" type="button" disabled>{{ $t('还差') }} {{ unlockShortfall(c, pet.coins) }} {{ $t('币') }}</button>
+            <button v-else type="button" :disabled="busy" @click="unlock(c)">{{ c.unlock_coins }} {{ $t('币解锁') }}</button>
+            <span class="card-kind">{{ $t('解锁价') }} {{ c.unlock_coins }} {{ $t('知屿币，你现在有') }} {{ pet.coins }} {{ $t('枚') }}</span>
           </template>
-          <button v-else type="button" :disabled="busy" @click="adopt(c)">{{ pet.adopted ? '换它陪你' : '领养它' }}</button>
+          <button v-else type="button" :disabled="busy" @click="adopt(c)">{{ pet.adopted ? $t('换它陪你') : $t('领养它') }}</button>
         </div>
       </div>
 
       <template v-if="pet.adopted">
-        <h2 class="sec-title">改名字</h2>
+        <h2 class="sec-title">{{ $t('改名字') }}</h2>
         <div class="row-form">
           <input v-model="newName" maxlength="12" :placeholder="pet.name" @keyup.enter="rename" />
-          <button type="button" :disabled="busy || !newName.trim() || newName.trim() === pet.name" @click="rename">保存</button>
+          <button type="button" :disabled="busy || !newName.trim() || newName.trim() === pet.name" @click="rename">{{ $t('保存') }}</button>
         </div>
-        <h2 class="sec-title">性格</h2>
+        <h2 class="sec-title">{{ $t('性格') }}</h2>
         <div class="seg wrap">
-          <button type="button" :disabled="busy" :class="{ on: !pet.personality?.preset }" @click="setPreset('')">跟随本性</button>
+          <button type="button" :disabled="busy" :class="{ on: !pet.personality?.preset }" @click="setPreset('')">{{ $t('跟随本性') }}</button>
           <button v-for="p in pet.personality?.presets || []" :key="p.id" type="button" :disabled="busy"
             :class="{ on: pet.personality?.preset === p.id }" @click="setPreset(p.id)">{{ p.label }}</button>
-          <button type="button" :disabled="busy" :class="{ on: pet.personality?.preset === 'custom' }" @click="showCustom = true">自己写</button>
+          <button type="button" :disabled="busy" :class="{ on: pet.personality?.preset === 'custom' }" @click="showCustom = true">{{ $t('自己写') }}</button>
         </div>
         <p v-if="presetDesc" class="hint">{{ presetDesc }}</p>
         <div v-if="showCustom || pet.personality?.preset === 'custom'" class="custom-box">
-          <textarea v-model="customText" rows="4" maxlength="500" aria-label="写一句它说话的样子，比如：温柔耐心，爱用读书打比方" placeholder="写一句它说话的样子，比如：温柔耐心，爱用读书打比方"></textarea>
+          <textarea v-model="customText" rows="4" maxlength="500" :aria-label="$t('写一句它说话的样子，比如：温柔耐心，爱用读书打比方')" :placeholder="$t('写一句它说话的样子，比如：温柔耐心，爱用读书打比方')"></textarea>
           <div class="custom-acts">
-            <span class="hint">{{ customText.trim().length }} / 500 字，保存后它在 AI 对话里就按这个性格说话</span>
-            <button type="button" :disabled="busy || customUnchanged" @click="saveCustom">{{ customUnchanged && customText.trim() ? '已是这个性格' : '保存性格' }}</button>
+            <span class="hint">{{ customText.trim().length }} {{ $t('/ 500 字，保存后它在 AI 对话里就按这个性格说话') }}</span>
+            <button type="button" :disabled="busy || customUnchanged" @click="saveCustom">{{ customUnchanged && customText.trim() ? $t('已是这个性格') : $t('保存性格') }}</button>
           </div>
         </div>
-        <h2 class="sec-title">喂养记录</h2>
+        <h2 class="sec-title">{{ $t('喂养记录') }}</h2>
         <template v-if="pet.logs?.length">
           <div v-for="(l, i) in pet.logs" :key="i" class="log-row">
             <span>{{ l.label }}</span><span class="log-meta">+{{ l.amount }} · {{ String(l.created_at || '').slice(0, 16) }}</span>
           </div>
-          <p v-if="pet.logs.length >= 30" class="hint">只显示最近 30 条。</p>
+          <p v-if="pet.logs.length >= 30" class="hint">{{ $t('只显示最近 30 条。') }}</p>
         </template>
-        <p v-else class="hint">还没有喂养记录，喂食、完成专注或计划都会记在这里。</p>
+        <p v-else class="hint">{{ $t('还没有喂养记录，喂食、完成专注或计划都会记在这里。') }}</p>
       </template>
     </template>
   </div>
@@ -87,6 +87,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { t as tr } from '@/i18n/index.js'
 import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
@@ -123,7 +124,7 @@ async function load() {
     const r = await api.get('/pet')
     if (seq !== loadSeq) return
     applyPet(r.data.pet); loadError.value = ''
-  } catch (e) { if (seq === loadSeq) loadError.value = errMsg(e, '宠物加载失败，检查一下网络再重试') }
+  } catch (e) { if (seq === loadSeq) loadError.value = errMsg(e, tr('宠物加载失败，检查一下网络再重试')) }
   if (seq === loadSeq) loading.value = false
 }
 // 统一动作：防连点、失败不假成功；成功回 true 并把响应交给回调说话。
@@ -138,34 +139,34 @@ async function act(fn, onOk) {
   } catch (e) {
     if (isUncertainResult(e)) {
       // 超时/断线：喂食/解锁可能已经生效，先重拉对账再说话，不假报失败
-      toast.error('结果没确认成，可能已经生效了，正在刷新核对')
+      toast.error(tr('结果没确认成，可能已经生效了，正在刷新核对'))
       load()
-    } else toast.error(errMsg(e, '操作失败'))
+    } else toast.error(errMsg(e, tr('操作失败')))
     return false
   }
   finally { busy.value = false }
 }
 const checkin = () => act(() => api.post('/pet/checkin'), (d) => { petState.value = 'feed'; bubble.value = checkinMsg(d.fed); toast.success(checkinMsg(d.fed)) })
 const interact = (kind) => act(() => api.post('/pet/interact', { kind }), (d) => { petState.value = kind === 'sleep' ? 'sleep' : kind === 'focus' ? 'focus' : 'idle'; bubble.value = interactMsg(kind, d.fed); if (kind === 'sleep') window.dispatchEvent(new CustomEvent('zhiyu:pet-sleep')) })
-const adopt = (c) => act(() => api.post('/pet/adopt', { species: c.species }), () => toast.success(`${c.default_name} 来陪你了`))
+const adopt = (c) => act(() => api.post('/pet/adopt', { species: c.species }), () => toast.success(tr('{p1} 来陪你了', { p1: c.default_name })))
 async function unlock(c) {
   if (busy.value) return
   const short = unlockShortfall(c, pet.value.coins)
-  if (short > 0) { toast.error(`知屿币不够，还差 ${short} 枚`); return }
-  try { await confirmDialog(`花 ${c.unlock_coins} 枚知屿币解锁${c.default_name}？你现在有 ${pet.value.coins} 枚，解锁后剩 ${pet.value.coins - c.unlock_coins} 枚。`, '解锁伙伴', { confirmButtonText: '解锁', cancelButtonText: '再想想' }) }
+  if (short > 0) { toast.error(tr('知屿币不够，还差 {p1} 枚', { p1: short })); return }
+  try { await confirmDialog(tr('花 {p1} 枚知屿币解锁{p2}？你现在有 {p3} 枚，解锁后剩 {p4} 枚。', { p1: c.unlock_coins, p2: c.default_name, p3: pet.value.coins, p4: pet.value.coins - c.unlock_coins }), tr('解锁伙伴'), { confirmButtonText: tr('解锁'), cancelButtonText: tr('再想想') }) }
   catch { return }
-  await act(() => api.post('/pet/unlock', { species: c.species }), () => toast.success(`${c.default_name} 解锁了，点「换它陪你」就能换`))
+  await act(() => api.post('/pet/unlock', { species: c.species }), () => toast.success(tr('{p1} 解锁了，点「换它陪你」就能换', { p1: c.default_name })))
 }
 async function rename() {
   const name = newName.value.trim()
-  if (!name) { toast.error('先写个新名字'); return }
-  if (await act(() => api.post('/pet/rename', { name }), () => toast.success('名字改好了'))) newName.value = ''
+  if (!name) { toast.error(tr('先写个新名字')); return }
+  if (await act(() => api.post('/pet/rename', { name }), () => toast.success(tr('名字改好了')))) newName.value = ''
 }
-const setPreset = (id) => { showCustom.value = false; if ((pet.value?.personality?.preset || '') === id) return; return act(() => api.post('/pet/personality', { preset: id }), () => toast.success('性格已更新')) }
+const setPreset = (id) => { showCustom.value = false; if ((pet.value?.personality?.preset || '') === id) return; return act(() => api.post('/pet/personality', { preset: id }), () => toast.success(tr('性格已更新'))) }
 async function saveCustom() {
   const err = personalityError(customText.value)
   if (err) { toast.error(err); return }
-  await act(() => api.post('/pet/personality', { preset: 'custom', custom: customText.value.trim() }), () => toast.success('性格改好啦，它说话会按这个来'))
+  await act(() => api.post('/pet/personality', { preset: 'custom', custom: customText.value.trim() }), () => toast.success(tr('性格改好啦，它说话会按这个来')))
 }
 onMounted(load)
 let offNet = null

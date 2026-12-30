@@ -26,7 +26,7 @@ test('代码复制连点不卡死已复制，复制按钮有名字', () => {
   const v = s()
   assert.ok(v.includes('label.dataset.lang'), '原语言存 dataset，连点不把「已复制」当原语言恢复')
   assert.ok(v.includes('clearTimeout(label._copyTimer)'), '连点先清旧定时器')
-  assert.ok(/copy-code-btn" aria-label="复制代码"/.test(v), '复制按钮 aria-label')
+  assert.ok(v.includes('copy-code-btn" aria-label="${tr(\'复制代码\')}"'), '复制按钮 aria-label')
 })
 
 test('评论与 AI 总结里的图片也能点开大图', () => {

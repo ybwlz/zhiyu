@@ -2,114 +2,114 @@
 <template>
   <div class="ep-page">
     <div class="ep-head">
-      <button class="ep-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="ep-title">编辑资料</h1>
+      <button class="ep-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="ep-title">{{ $t('编辑资料') }}</h1>
     </div>
 
-    <div v-if="loading" class="center">加载中…</div>
+    <div v-if="loading" class="center">{{ $t('加载中…') }}</div>
     <div v-else-if="loadError" class="center">
-      <p>你的资料没加载出来，先别改，免得把原来的覆盖掉。</p>
-      <button type="button" class="ep-btn" @click="load">重新加载</button>
+      <p>{{ $t('你的资料没加载出来，先别改，免得把原来的覆盖掉。') }}</p>
+      <button type="button" class="ep-btn" @click="load">{{ $t('重新加载') }}</button>
     </div>
     <form v-else @submit.prevent="save">
       <!-- 头像 -->
       <section class="ep-sec">
-        <h2 class="ep-h2">头像</h2>
+        <h2 class="ep-h2">{{ $t('头像') }}</h2>
         <div class="ep-avatar-row">
           <span class="ep-avatar"><img v-if="avatarPreview" :src="avatarPreview" alt="" /><span v-else>{{ (form.nickname || '?').slice(0, 1) }}</span></span>
           <div class="ep-avatar-side">
             <label class="ep-btn" :class="{ disabled: uploadingAvatar }">
-              {{ uploadingAvatar ? '上传中…' : '更换头像' }}
+              {{ uploadingAvatar ? $t('上传中…') : $t('更换头像') }}
               <input type="file" accept="image/*" hidden :disabled="uploadingAvatar" @change="onAvatarChange" />
             </label>
-            <p class="ep-hint">头像会显示在主页、评论与消息里；支持 JPG / PNG / WebP，不超过 2MB。选好图裁剪完点「确定」才换上，取消不会动现在的头像。</p>
+            <p class="ep-hint">{{ $t('头像会显示在主页、评论与消息里；支持 JPG / PNG / WebP，不超过 2MB。选好图裁剪完点「确定」才换上，取消不会动现在的头像。') }}</p>
           </div>
         </div>
         <div v-if="avatarHistory.length" class="ep-history">
-          <p class="ep-hint">以前用过的头像，点一张先预览，点「完成换上」才真正换；删掉只是删历史，不动现在正在用的头像。</p>
+          <p class="ep-hint">{{ $t('以前用过的头像，点一张先预览，点「完成换上」才真正换；删掉只是删历史，不动现在正在用的头像。') }}</p>
           <div class="ep-history-grid">
             <div v-for="h in avatarHistory" :key="h.kind + ':' + h.value" class="ep-history-item">
               <button type="button" class="ep-history-thumb" :class="{ on: selectedAvatar && selectedAvatar.kind === h.kind && selectedAvatar.value === h.value }"
-                :aria-label="h.current ? '当前头像' : '预览这个历史头像'" @click="selectHistory(h)">
+                :aria-label="h.current ? $t('当前头像') : $t('预览这个历史头像')" @click="selectHistory(h)">
                 <img v-if="h.kind === 'url'" :src="h.value" alt="" />
-                <span v-else class="ep-preset">预置</span>
+                <span v-else class="ep-preset">{{ $t('预置') }}</span>
               </button>
-              <span v-if="h.current" class="ep-history-tag">使用中</span>
+              <span v-if="h.current" class="ep-history-tag">{{ $t('使用中') }}</span>
               <button v-if="confirmDelete !== h.kind + ':' + h.value" type="button" class="ep-history-del"
-                :disabled="deletingHistory" @click="confirmDelete = h.kind + ':' + h.value">删除</button>
+                :disabled="deletingHistory" @click="confirmDelete = h.kind + ':' + h.value">{{ $t('删除') }}</button>
               <span v-else class="ep-history-confirm">
-                <button type="button" class="ep-history-del danger" :disabled="deletingHistory" @click="deleteHistory(h)">{{ deletingHistory ? '删除中…' : '只删历史' }}</button>
-                <button type="button" class="ep-history-del" :disabled="deletingHistory" @click="confirmDelete = ''">取消</button>
+                <button type="button" class="ep-history-del danger" :disabled="deletingHistory" @click="deleteHistory(h)">{{ deletingHistory ? $t('删除中…') : $t('只删历史') }}</button>
+                <button type="button" class="ep-history-del" :disabled="deletingHistory" @click="confirmDelete = ''">{{ $t('取消') }}</button>
               </span>
             </div>
           </div>
           <div v-if="selectedAvatar && !selectedAvatar.current" class="ep-history-actions">
-            <span class="ep-hint">上面大头像是预览，还没换上。</span>
-            <button type="button" class="ep-btn" :disabled="applyingAvatar" @click="cancelSelect">取消选择</button>
-            <button type="button" class="ep-btn primary" :disabled="applyingAvatar" @click="applyHistory">{{ applyingAvatar ? '换上中…' : '完成换上' }}</button>
+            <span class="ep-hint">{{ $t('上面大头像是预览，还没换上。') }}</span>
+            <button type="button" class="ep-btn" :disabled="applyingAvatar" @click="cancelSelect">{{ $t('取消选择') }}</button>
+            <button type="button" class="ep-btn primary" :disabled="applyingAvatar" @click="applyHistory">{{ applyingAvatar ? $t('换上中…') : $t('完成换上') }}</button>
           </div>
         </div>
       </section>
 
       <!-- 昵称 / 签名 / 简介 -->
       <section class="ep-sec">
-        <h2 class="ep-h2">名字与简介</h2>
+        <h2 class="ep-h2">{{ $t('名字与简介') }}</h2>
         <label class="ep-field">
-          <span class="ep-label">昵称 <i class="ep-req">*</i></span>
-          <input v-model="form.nickname" maxlength="32" aria-label="给自己起个名字" placeholder="给自己起个名字" />
-          <span class="ep-hint">展示在主页、评论与消息里，2–32 个字符</span>
+          <span class="ep-label">{{ $t('昵称') }} <i class="ep-req">*</i></span>
+          <input v-model="form.nickname" maxlength="32" :aria-label="$t('给自己起个名字')" :placeholder="$t('给自己起个名字')" />
+          <span class="ep-hint">{{ $t('展示在主页、评论与消息里，2–32 个字符') }}</span>
         </label>
         <label class="ep-field">
-          <span class="ep-label">主页签名</span>
-          <input v-model="form.home_signature" maxlength="40" aria-label="显示在主页名字下面的一句话" placeholder="显示在主页名字下面的一句话" />
-          <span class="ep-hint-row"><span class="ep-hint">主页签名胶囊里显示这句；留空就显示简介</span><span class="ep-count">{{ (form.home_signature || '').length }}/40</span></span>
+          <span class="ep-label">{{ $t('主页签名') }}</span>
+          <input v-model="form.home_signature" maxlength="40" :aria-label="$t('显示在主页名字下面的一句话')" :placeholder="$t('显示在主页名字下面的一句话')" />
+          <span class="ep-hint-row"><span class="ep-hint">{{ $t('主页签名胶囊里显示这句；留空就显示简介') }}</span><span class="ep-count">{{ (form.home_signature || '').length }}/40</span></span>
         </label>
         <label class="ep-field">
-          <span class="ep-label">简介</span>
-          <textarea v-model="form.bio" maxlength="200" rows="3" aria-label="一句话介绍自己，比如：在读什么、喜欢什么" placeholder="一句话介绍自己，比如：在读什么、喜欢什么"></textarea>
-          <span class="ep-hint-row"><span class="ep-hint">会显示在你的主页头区</span><span class="ep-count">{{ (form.bio || '').length }}/200</span></span>
+          <span class="ep-label">{{ $t('简介') }}</span>
+          <textarea v-model="form.bio" maxlength="200" rows="3" :aria-label="$t('一句话介绍自己，比如：在读什么、喜欢什么')" :placeholder="$t('一句话介绍自己，比如：在读什么、喜欢什么')"></textarea>
+          <span class="ep-hint-row"><span class="ep-hint">{{ $t('会显示在你的主页头区') }}</span><span class="ep-count">{{ (form.bio || '').length }}/200</span></span>
         </label>
-        <div class="ep-id-row"><span class="ep-label">我的 ID</span><span class="ep-id">@{{ username }}</span><router-link class="ep-id-link" to="/zhiyu/settings/account-id">修改 ID</router-link><span class="ep-hint">每月可改一次</span></div>
+        <div class="ep-id-row"><span class="ep-label">{{ $t('我的 ID') }}</span><span class="ep-id">@{{ username }}</span><router-link class="ep-id-link" to="/zhiyu/settings/account-id">{{ $t('修改 ID') }}</router-link><span class="ep-hint">{{ $t('每月可改一次') }}</span></div>
       </section>
 
       <!-- 个人信息 -->
       <section class="ep-sec">
-        <h2 class="ep-h2">个人信息</h2>
+        <h2 class="ep-h2">{{ $t('个人信息') }}</h2>
         <div class="ep-field">
-          <span class="ep-label">性别</span>
-          <div class="ep-seg" role="radiogroup" aria-label="性别">
-            <button v-for="g in ['男', '女', '保密']" :key="g" type="button" :class="{ on: form.gender === g }" @click="form.gender = g">{{ g }}</button>
+          <span class="ep-label">{{ $t('性别') }}</span>
+          <div class="ep-seg" role="radiogroup" :aria-label="$t('性别')">
+            <button v-for="g in ['男', '女', '保密']" :key="g" type="button" :class="{ on: form.gender === g }" @click="form.gender = g">{{ $t(g) }}</button>
           </div>
-          <span class="ep-hint">仅自己可见，不会展示在主页上</span>
+          <span class="ep-hint">{{ $t('仅自己可见，不会展示在主页上') }}</span>
         </div>
         <label class="ep-field">
-          <span class="ep-label">生日</span>
+          <span class="ep-label">{{ $t('生日') }}</span>
           <input v-model="form.birthday" type="date" />
-          <span class="ep-hint">仅自己可见；生日当天会收到一句祝福</span>
+          <span class="ep-hint">{{ $t('仅自己可见；生日当天会收到一句祝福') }}</span>
         </label>
         <label class="ep-field">
-          <span class="ep-label">地区</span>
-          <input v-model="form.region" maxlength="64" aria-label="如：贵州 · 贵阳" placeholder="如：贵州 · 贵阳" />
-          <span class="ep-hint">仅自己可见</span>
+          <span class="ep-label">{{ $t('地区') }}</span>
+          <input v-model="form.region" maxlength="64" :aria-label="$t('如：贵州 · 贵阳')" :placeholder="$t('如：贵州 · 贵阳')" />
+          <span class="ep-hint">{{ $t('仅自己可见') }}</span>
         </label>
       </section>
 
       <!-- 兴趣标签 -->
       <section class="ep-sec">
-        <h2 class="ep-h2">兴趣标签</h2>
+        <h2 class="ep-h2">{{ $t('兴趣标签') }}</h2>
         <label class="ep-field">
-          <span class="ep-label">兴趣</span>
-          <input v-model="form.interests" maxlength="200" aria-label="用逗号分隔，如：数学，摄影，羽毛球" placeholder="用逗号分隔，如：数学，摄影，羽毛球" />
-          <span class="ep-hint">展示在主页简介下方，方便找到同好</span>
+          <span class="ep-label">{{ $t('兴趣') }}</span>
+          <input v-model="form.interests" maxlength="200" :aria-label="$t('用逗号分隔，如：数学，摄影，羽毛球')" :placeholder="$t('用逗号分隔，如：数学，摄影，羽毛球')" />
+          <span class="ep-hint">{{ $t('展示在主页简介下方，方便找到同好') }}</span>
         </label>
         <div class="ep-chips">
-          <button v-for="t in SUGGESTIONS" :key="t" type="button" class="ep-chip" @click="addInterest(t)">+ {{ t }}</button>
+          <button v-for="s in SUGGESTIONS" :key="s" type="button" class="ep-chip" @click="addInterest(s)">+ {{ $t(s) }}</button>
         </div>
       </section>
 
       <div class="ep-actions">
-        <button type="button" class="ep-cancel" :disabled="saving" @click="$router.back()">取消</button>
-        <button type="submit" class="ep-save" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
+        <button type="button" class="ep-cancel" :disabled="saving" @click="$router.back()">{{ $t('取消') }}</button>
+        <button type="submit" class="ep-save" :disabled="saving">{{ saving ? $t('保存中…') : $t('保存') }}</button>
       </div>
     </form>
 
@@ -119,6 +119,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { t as tr } from '@/i18n/index.js'
 import toast from '@/utils/toast.js'
 import { useRouter } from 'vue-router'
 
@@ -171,7 +172,7 @@ const load = async () => {
   } catch (e) {
     // 加载失败不摆空表单：填了保存会把原来的资料覆盖成空的
     loadError.value = true
-    toast.error('资料加载失败')
+    toast.error(tr('资料加载失败'))
   }
   loading.value = false
 }
@@ -187,7 +188,7 @@ const onAvatarChange = (e) => {
   const file = e.target.files && e.target.files[0]
   e.target.value = ''
   if (!file || uploadingAvatar.value) return
-  if (!file.type.startsWith('image/')) { toast.warning('选的不是图片，换一张试试'); return }
+  if (!file.type.startsWith('image/')) { toast.warning(tr('选的不是图片，换一张试试')); return }
   cropFile.value = file
   cropVisible.value = true
 }
@@ -200,10 +201,10 @@ const onCropDone = async (file) => {
     avatarPreview.value = res.avatar
     currentAvatar.value = res.avatar
     selectedAvatar.value = null
-    toast.success('头像已更新')
+    toast.success(tr('头像已更新'))
     refreshHistory()
   } catch (err) {
-    toast.error(humanError(err, '头像没上传上，现在的头像没变，稍后重试'))
+    toast.error(humanError(err, tr('头像没上传上，现在的头像没变，稍后重试')))
   } finally { uploadingAvatar.value = false }
 }
 
@@ -226,10 +227,10 @@ const applyHistory = async () => {
     avatarPreview.value = currentAvatar.value
     if (auth.user) { auth.user.avatar = currentAvatar.value || null; localStorage.setItem('kb_user', JSON.stringify(auth.user)) }
     selectedAvatar.value = null
-    toast.success('头像已换上')
+    toast.success(tr('头像已换上'))
     refreshHistory()
   } catch (err) {
-    toast.error(humanError(err, '头像没换上，现在的头像没变，稍后重试'))
+    toast.error(humanError(err, tr('头像没换上，现在的头像没变，稍后重试')))
     avatarPreview.value = currentAvatar.value
     selectedAvatar.value = null
   } finally { applyingAvatar.value = false }
@@ -243,17 +244,17 @@ const deleteHistory = async (h) => {
     avatarHistory.value = avatarHistory.value.filter((x) => !(x.kind === h.kind && x.value === h.value))
     if (selectedAvatar.value && selectedAvatar.value.kind === h.kind && selectedAvatar.value.value === h.value) cancelSelect()
     confirmDelete.value = ''
-    toast.success(h.current ? '历史记录已删，现在的头像不受影响' : '历史头像已删除')
+    toast.success(h.current ? tr('历史记录已删，现在的头像不受影响') : tr('历史头像已删除'))
   } catch (err) {
-    toast.error(humanError(err, '没删掉，历史头像还在，稍后重试'))
+    toast.error(humanError(err, tr('没删掉，历史头像还在，稍后重试')))
   } finally { deletingHistory.value = false }
 }
 
-const addInterest = (t) => {
+const addInterest = (tag) => {
   const parts = (form.value.interests || '').split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
-  if (parts.includes(t)) return
-  const next = [...parts, t].join('，')
-  if (next.length > 200) { toast.warning('兴趣最多 200 个字，先删掉几个再加'); return }
+  if (parts.includes(tag)) return
+  const next = [...parts, tag].join('，')
+  if (next.length > 200) { toast.warning(tr('兴趣最多 200 个字，先删掉几个再加')); return }
   form.value.interests = next
 }
 
@@ -275,11 +276,11 @@ const save = async () => {
       region: (form.value.region || '').trim(),
       interests: (form.value.interests || '').trim(),
     })
-    toast.success('资料已保存')
+    toast.success(tr('资料已保存'))
     router.back()
   } catch (e) {
     // 保存失败留在这页、输入都在，只说清原因
-    toast.error(humanError(e, '资料没保存上，你填的还在这一页，稍后重试'))
+    toast.error(humanError(e, tr('资料没保存上，你填的还在这一页，稍后重试')))
   } finally { saving.value = false }
 }
 

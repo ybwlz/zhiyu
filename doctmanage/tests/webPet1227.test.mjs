@@ -31,7 +31,7 @@ test('宠物页：加载失败不装空、给重试', () => {
   const p = read('src/views/Pet.vue')
   assert.ok(p.includes('loadError'), '有加载失败态')
   assert.ok(p.includes('宠物没加载出来'), '失败明说')
-  assert.ok(/cta-text="重试"[^>]*@cta="load"/.test(p), '重试按钮真重拉')
+  assert.ok(/:cta-text="\$t\('重试'\)"[^>]*@cta="load"/.test(p), '重试按钮真重拉')
 })
 
 test('宠物页：防连点 + fed=0 不假成功', () => {

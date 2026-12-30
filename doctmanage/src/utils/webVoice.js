@@ -2,13 +2,14 @@
 // 后端 kind=voice（1-60 秒、≤5MB、webm/ogg/mp3/wav/m4a/mp4/aac）。
 // 这里只放纯函数，录音/播放状态机在 Messages.vue。
 
+import { t } from '../i18n/index.js'
 export const VOICE_MAX_SECONDS = 60
 export const VOICE_MAX_BYTES = 5 * 1024 * 1024
 
 /** 会话列表/通知预览：[语音] X秒，不漏内容与地址。 */
 export function voicePreview(duration) {
   const d = Math.round(Number(duration) || 0)
-  return d > 0 ? `[语音] ${d}秒` : '[语音]'
+  return d > 0 ? t('[语音] {p1}秒', { p1: d }) : t('[语音]')
 }
 
 /** 气泡里的时长：8″ */
@@ -51,13 +52,13 @@ export function voiceFileName(mime) {
 export function recorderErrorText(err) {
   const name = (err && err.name) || ''
   if (name === 'NotAllowedError' || name === 'SecurityError') {
-    return '麦克风权限被拒了：在浏览器地址栏左侧的站点设置里允许麦克风，再点重试'
+    return t('麦克风权限被拒了：在浏览器地址栏左侧的站点设置里允许麦克风，再点重试')
   }
   if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-    return '没找到麦克风：接上耳机或检查系统录音设备后再试'
+    return t('没找到麦克风：接上耳机或检查系统录音设备后再试')
   }
   if (name === 'NotReadableError' || name === 'AbortError') {
-    return '麦克风被别的软件占着：关掉正在用麦克风的应用后再试'
+    return t('麦克风被别的软件占着：关掉正在用麦克风的应用后再试')
   }
-  return '录音没能开始，请检查麦克风后重试'
+  return t('录音没能开始，请检查麦克风后重试')
 }

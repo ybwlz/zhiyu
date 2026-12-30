@@ -52,6 +52,6 @@ test('守卫：进度只算正文/剩余分钟/系列上下篇/AI总结流式/�
   assert.ok(v.includes('bodyProgressPct') && !v.includes('document.documentElement.scrollHeight - window.innerHeight'))
   assert.ok(v.includes('本章还剩约') && v.includes('/series/by-doc/'))
   assert.ok(v.includes('stream: true') && v.includes('summary.value += obj.delta'), 'AI 总结流式逐句蹦')
-  assert.ok(v.includes("commentText.value.trim() ? '请先登录，写的内容已存好"), '游客唤登录按有没有写评论分文案')
+  assert.ok(v.includes("commentText.value.trim() ? tr('请先登录，写的内容已存好"), '游客唤登录按有没有写评论分文案')
   assert.ok(/readProgress\.value >= 100/.test(v), '读到正文结尾剩余分钟归零，不再显还剩几分钟')
 })

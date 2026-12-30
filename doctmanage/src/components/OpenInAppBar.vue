@@ -4,12 +4,11 @@
 <template>
   <div class="oia-bar">
     <button v-if="showOpen" type="button" class="oia-open" @click="openApp">
-      在 App 打开
+      {{ $t('在 App 打开') }}
     </button>
-    <button type="button" class="oia-copy" @click="copyLink">复制链接</button>
+    <button type="button" class="oia-copy" @click="copyLink">{{ $t('复制链接') }}</button>
     <span v-if="showDownload" class="oia-hint">
-      没打开？可能还没装知屿 App，
-      <router-link :to="DOWNLOAD_PATH">去下载</router-link>
+      {{ $t('没打开？可能还没装知屿 App，') }}<router-link :to="DOWNLOAD_PATH">{{ $t('去下载') }}</router-link>
     </span>
   </div>
 </template>

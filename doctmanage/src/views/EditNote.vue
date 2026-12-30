@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { t as tr } from '@/i18n/index.js'
 import toast from '@/utils/toast.js'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import MarkdownIt from 'markdown-it'
@@ -42,17 +43,17 @@ const onCoverPick = async (e) => {
   const file = e.target.files && e.target.files[0]
   e.target.value = ''
   if (!file) return
-  if (file.type && !file.type.startsWith('image/')) { toast.warning('这不是图片文件，换一张图片试试'); return }
+  if (file.type && !file.type.startsWith('image/')) { toast.warning(tr('这不是图片文件，换一张图片试试')); return }
   const fd = new FormData()
   fd.append('file', file)
   try {
     const r = await api.post('/upload/image', fd)
     if (r.data && r.data.url) {
       cover.value = r.data.url
-      toast.success('封面已上传，保存后生效')
+      toast.success(tr('封面已上传，保存后生效'))
     }
   } catch (err) {
-    toast.error(humanError(err, '封面没传上去，图还在你手里，检查网络后重新选'))
+    toast.error(humanError(err, tr('封面没传上去，图还在你手里，检查网络后重新选')))
   }
 }
 
@@ -160,7 +161,7 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
     lineNumbersHtml += '</div>'
   }
   const label = `<span class="code-lang">${langName || 'text'}</span>` // 显示当前/默认语言，不写「选语言」
-  const copyBtn = `<button class="copy-code-btn" aria-label="复制代码" contenteditable="false" data-code="${encodeURIComponent(token.content)}"></button>`
+  const copyBtn = `<button class="copy-code-btn" aria-label="${tr('复制代码')}" contenteditable="false" data-code="${encodeURIComponent(token.content)}"></button>`
   const titleAttr = title ? ` data-title="${md.utils.escapeHtml(title)}"` : ''
   const hlAttr = highlights.length ? ` data-highlights="${highlights.join(',')}"` : ''
   const rawAttr = decor.lines.some(l => l.length) ? ` data-raw-code="${encodeURIComponent(token.content)}"` : ''
@@ -205,13 +206,13 @@ const createBlock = (klass, defaultTitle) => [Container, klass, {
     return `</div>\n`
   }
 }]
-md.use(...createBlock('example', '例题'))
-md.use(...createBlock('formula', '公式'))
-md.use(...createBlock('tip', '提示'))
-md.use(...createBlock('info', '信息'))
-md.use(...createBlock('warning', '警告'))
-md.use(...createBlock('danger', '注意'))
-md.use(...createBlock('details', '详细信息'))
+md.use(...createBlock('example', tr('例题')))
+md.use(...createBlock('formula', tr('公式')))
+md.use(...createBlock('tip', tr('提示')))
+md.use(...createBlock('info', tr('信息')))
+md.use(...createBlock('warning', tr('警告')))
+md.use(...createBlock('danger', tr('注意')))
+md.use(...createBlock('details', tr('详细信息')))
 md.use(alerts) // GitHub 风格警报：> [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]
 const rightEl = ref(null)
 const loadedPubId = ref('') // 文档 public_id（返回笔记页时用，避免 URL 暴露数字 id）
@@ -423,10 +424,10 @@ td.addRule('table', {
   replacement: (content, node) => {
     const clone = node.cloneNode(true)
     const rows = []
-    Array.from(clone.querySelectorAll('tr')).forEach((tr) => {
-      const isHead = tr.parentElement && tr.parentElement.tagName === 'THEAD'
+    Array.from(clone.querySelectorAll('tr')).forEach((rowEl) => {
+      const isHead = rowEl.parentElement && rowEl.parentElement.tagName === 'THEAD'
       const cells = []
-      Array.from(tr.querySelectorAll(isHead ? 'th' : 'td')).forEach((c) => {
+      Array.from(rowEl.querySelectorAll(isHead ? 'th' : 'td')).forEach((c) => {
         let txt = c.innerHTML.replace(/<eq-wrap[^>]*data-eq="([^"]*)"[^>]*>[\s\S]*?<\/eq-wrap>/g, (m, eq) => '$' + eq + '$')
         txt = txt.replace(/<br\s*\/?>/gi, '\n')
         txt = txt.replace(/<[^>]+>/g, '')
@@ -436,7 +437,7 @@ td.addRule('table', {
       if (!cells.length) return
       rows.push('| ' + cells.join(' | ') + ' |')
       if (isHead) {
-        const aligns = Array.from(tr.querySelectorAll('th')).map((c) => {
+        const aligns = Array.from(rowEl.querySelectorAll('th')).map((c) => {
           const m = (c.getAttribute('style') || '').match(/text-align:\s*(center|right)/)
           return alignSeparator(m ? m[1] : 'left')
         })
@@ -466,7 +467,7 @@ td.addRule('annotation', {
       const innerTd = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' })
       txt = innerTd.turndown(txt)
     } catch (e) { /* 保留原样 */ }
-    return '\n\n:::annotation\n' + (txt.trim() || '批注') + '\n:::\n\n'
+    return '\n\n:::annotation\n' + (txt.trim() || tr('批注')) + '\n:::\n\n'
   },
 })
 // ── 批注记录（note_annotations）：文字 + 手绘笔迹都存记录，正文 markdown 只留 `:::annotation <id>` 锚点 ──
@@ -519,14 +520,14 @@ const doAnnUndo = async () => {
   const snap = annUndoStack.pop()
   annRedoStack.push(snapshotAnn())
   await applyAnnSnapshot(snap)
-  toast.info('已撤销批注操作')
+  toast.info(tr('已撤销批注操作'))
 }
 const doAnnRedo = async () => {
   if (!annRedoStack.length) return
   const snap = annRedoStack.pop()
   annUndoStack.push(snapshotAnn())
   await applyAnnSnapshot(snap)
-  toast.info('已重做批注操作')
+  toast.info(tr('已重做批注操作'))
 }
 // 保存后清理孤儿批注记录（被删除且正文已无锚点；刚插入还在 annMap 里的不算）——保存是撤销栈边界
 const cleanupOrphanAnns = async () => {
@@ -572,9 +573,9 @@ const saveAnnImage = async (id, file, block) => {
     let img = block.querySelector('.ann-image')
     if (!img) { img = document.createElement('img'); img.className = 'ann-image'; block.querySelector('.ann-body')?.insertAdjacentElement('afterend', img) }
     img.src = '/uploads/' + path
-    img.alt = '批注图片'
-    toast.success('图片已加入批注')
-  } catch (e) { toast.error('批注图片上传失败') }
+    img.alt = tr('批注图片')
+    toast.success(tr('图片已加入批注'))
+  } catch (e) { toast.error(tr('批注图片上传失败')) }
 }
 // 批注块移动：把 :::annotation <id> 锚点与其相邻正文块交换位置（↑ 上移 / ↓ 下移）
 const moveAnnotation = (id, dir) => {
@@ -587,20 +588,20 @@ const moveAnnotation = (id, dir) => {
     const m = lines[i].match(/^:::\s*annotation\s+(\S+)/)
     if (m && m[1] === targetId) { startIdx = i; break }
   }
-  if (startIdx === -1) { toast.warning('找不到该批注位置，可能已变化'); return }
+  if (startIdx === -1) { toast.warning(tr('找不到该批注位置，可能已变化')); return }
   // 找 `:::` 结束行
   let endIdx = startIdx
   for (let i = startIdx + 1; i < lines.length; i++) {
     if (lines[i].trim() === ':::') { endIdx = i; break }
   }
-  if (endIdx === startIdx) { toast.warning('批注格式异常，无法移动'); return }
+  if (endIdx === startIdx) { toast.warning(tr('批注格式异常，无法移动')); return }
   const ann = lines.slice(startIdx, endIdx + 1)
   let rebuilt = null
   if (dir === 'up') {
     // 上一个相邻内容块（跳过空行）
     let p = startIdx - 1
     while (p >= 0 && lines[p].trim() === '') p--
-    if (p < 0) { toast.info('批注已经在最前面'); return }
+    if (p < 0) { toast.info(tr('批注已经在最前面')); return }
     let blockStart = p
     while (blockStart > 0 && lines[blockStart - 1].trim() !== '') blockStart--
     const block = lines.slice(blockStart, p + 1)
@@ -608,7 +609,7 @@ const moveAnnotation = (id, dir) => {
   } else {
     let p = endIdx + 1
     while (p < lines.length && lines[p].trim() === '') p++
-    if (p >= lines.length) { toast.info('批注已经在最后'); return }
+    if (p >= lines.length) { toast.info(tr('批注已经在最后')); return }
     let blockEnd = p
     while (blockEnd < lines.length - 1 && lines[blockEnd + 1].trim() !== '') blockEnd++
     const block = lines.slice(p, blockEnd + 1)
@@ -618,7 +619,7 @@ const moveAnnotation = (id, dir) => {
     const nt = rebuilt.join('\n')
     if (nt === t) return
     content.value = nt   // watch(content) 会自动重渲染（含批注块复用）
-    toast.success(dir === 'up' ? '批注已上移' : '批注已下移')
+    toast.success(dir === 'up' ? tr('批注已上移') : tr('批注已下移'))
   }
 }
 // 删除批注：移除锚点 + 记录（后端记录保留，供 Ctrl+Z 撤销恢复；孤儿记录由保存时清理）
@@ -645,7 +646,7 @@ const insertAnnotation = async () => {
   let n0 = sel0 && sel0.anchorNode
   if (n0 && n0.nodeType !== 1) n0 = n0.parentElement
   if (n0 && n0.closest && n0.closest('.ann-block')) {
-    toast.warning('批注框内不能再插入批注')
+    toast.warning(tr('批注框内不能再插入批注'))
     return
   }
   // 保存编辑区光标选区
@@ -654,14 +655,14 @@ const insertAnnotation = async () => {
   if (sel && sel.rangeCount && rightEl.value && rightEl.value.contains(sel.anchorNode)) {
     savedRange = sel.getRangeAt(0).cloneRange()
   }
-  if (!rightEl.value) { toast.error('编辑区还没准备好'); return }
-  if (!docId.value) { toast.error('请先保存笔记再插批注'); return }
+  if (!rightEl.value) { toast.error(tr('编辑区还没准备好')); return }
+  if (!docId.value) { toast.error(tr('请先保存笔记再插批注')); return }
   // 先创建批注记录（文字/笔迹存这里），正文只留锚点
   let aid = null
   try {
     const res = await api.post('/notes/' + docId.value + '/annotations', { kind: 'note' })
     aid = res.data && res.data.id
-  } catch (e) { toast.error('批注创建失败'); return }
+  } catch (e) { toast.error(tr('批注创建失败')); return }
   if (!aid) return
   // 直接插入一个可编辑批注块（类似 Jupyter 输出区，在块里直接输入内容）
   const el = document.createElement('div')
@@ -671,21 +672,21 @@ const insertAnnotation = async () => {
   const badge = document.createElement('div')
   badge.className = 'ann-badge'
   badge.setAttribute('data-ann-toggle', '')
-  badge.title = '点击展开/收起批注'
+  badge.title = tr('点击展开/收起批注')
   // 文字区用 textarea：独立控件，不参与编辑区 contenteditable 嵌套——回车/删除/多行换行全部原生留在框内
   const body = document.createElement('textarea')
   body.className = 'ann-body'
   body.setAttribute('rows', '3')
   body.setAttribute('spellcheck', 'false')
-  body.setAttribute('placeholder', '输入批注内容…')
+  body.setAttribute('placeholder', tr('输入批注内容…'))
   const foot = document.createElement('div')
   foot.className = 'ann-foot'
-  foot.innerHTML = '<button class="ann-del" data-ann-del>删除批注</button>'
+  foot.innerHTML = '<button class="ann-del" data-ann-del>' + tr('删除批注') + '</button>'
   // 批注框内独立手绘层：永久属于批注框，用外部 ✏️ 手绘激活，「✔ 完成」退出
   const doneBtn = document.createElement('button')
   doneBtn.type = 'button'
   doneBtn.className = 'ann-doodle-done'
-  doneBtn.textContent = '✔ 完成'
+  doneBtn.textContent = tr('✔ 完成')
   const doodle = document.createElement('canvas')
   doodle.className = 'ann-doodle'
   doodle.setAttribute('data-ann-doodle', '')
@@ -729,7 +730,7 @@ const insertAnnotation = async () => {
     const s4 = window.getSelection()
     s4.removeAllRanges(); s4.addRange(r)
   }
-  toast.success('批注已插入：直接在里面写字，手绘可涂画，回车可加宽')
+  toast.success(tr('批注已插入：直接在里面写字，手绘可涂画，回车可加宽'))
 }
 const onEdit = (e) => {
   if (!rightEl.value) return
@@ -983,7 +984,7 @@ const onEditorClick = (e) => {
         content.value = content.value.replace(/\n{3,}/g, '\n\n')
         renderRight()
         save()
-        toast.success('已应用 AI 修改')
+        toast.success(tr('已应用 AI 修改'))
         return
       }
       // 插入渲染后的 HTML（不是纯文本）：## 标题、$公式、空行段落才会被正确渲染与还原
@@ -1003,7 +1004,7 @@ const onEditorClick = (e) => {
           content.value = content.value.replace(/\n{3,}/g, '\n\n')
           renderRight()
           save()
-          toast.success('已应用 AI 修改')
+          toast.success(tr('已应用 AI 修改'))
           return
         }
         const prevNums = content.value.slice(0, pos).match(/##\s*(\d+)、/g)
@@ -1025,7 +1026,7 @@ const onEditorClick = (e) => {
       content.value = content.value.replace(/\n{3,}/g, '\n\n')
       renderRight()
       save()
-      toast.success('已应用 AI 修改')
+      toast.success(tr('已应用 AI 修改'))
     }
     return
   }
@@ -1045,7 +1046,7 @@ const onEditorClick = (e) => {
       while (tmpBox.firstChild) frag.appendChild(tmpBox.firstChild)
       box.replaceWith(frag)
       onEdit()
-      toast.info('已拒绝修改')
+      toast.info(tr('已拒绝修改'))
     }
     return
   }
@@ -1131,24 +1132,24 @@ const focusAfterBlock = (block) => {
   sel.removeAllRanges(); sel.addRange(r)
 }
 const openEqInsert = () => { saveCaret(); eqEditingEl = null; eqForm.value = ''; eqInsertDisplay.value = false; eqOpen.value = true }
-const openEqInsertBlock = () => { saveCaret(); eqEditingEl = null; eqForm.value = '\\text{块公式}'; eqInsertDisplay.value = true; eqOpen.value = true }
+const openEqInsertBlock = () => { saveCaret(); eqEditingEl = null; eqForm.value = tr('\\\\text{块公式}'); eqInsertDisplay.value = true; eqOpen.value = true }
 // 公式页实时预览：边写边看渲染结果，不用保存了才知道对不对
 const eqPreviewHtml = computed(() => {
   const eq = eqForm.value.trim()
-  if (!eq) return '<span class="eq-preview-empty">在下方写公式，这里实时预览</span>'
+  if (!eq) return '<span class="eq-preview-empty">' + tr('在下方写公式，这里实时预览') + '</span>'
   try { return katex.renderToString(eq, { displayMode: eqInsertDisplay.value, throwOnError: false }) }
   catch (e) { return '<span class="eq-err">' + escapeHtml(eq) + '</span>' }
 })
-const EQ_SNIPPETS = [
-  { label: '分数', code: '\\frac{a}{b}' },
-  { label: '根号', code: '\\sqrt{x}' },
-  { label: '求和', code: '\\sum_{i=1}^{n} i' },
-  { label: '积分', code: '\\int_{a}^{b} f(x)\\,dx' },
-  { label: '上标', code: 'x^{2}' },
-  { label: '下标', code: 'a_{n}' },
-  { label: '极限', code: '\\lim_{x \\to 0}' },
-  { label: '希腊字母', code: '\\alpha \\beta \\theta' },
-]
+const EQ_SNIPPETS = computed(() => [
+  { label: tr('分数'), code: '\\frac{a}{b}' },
+  { label: tr('根号'), code: '\\sqrt{x}' },
+  { label: tr('求和'), code: '\\sum_{i=1}^{n} i' },
+  { label: tr('积分'), code: '\\int_{a}^{b} f(x)\\,dx' },
+  { label: tr('上标'), code: 'x^{2}' },
+  { label: tr('下标'), code: 'a_{n}' },
+  { label: tr('极限'), code: '\\lim_{x \\to 0}' },
+  { label: tr('希腊字母'), code: '\\alpha \\beta \\theta' },
+ ])
 const deleteEq = () => {
   const next = eqEditingEl ? eqEditingEl.nextSibling : null
   if (eqEditingEl) { eqEditingEl.remove(); if (rightEl.value) content.value = td.turndown(rightEl.value.innerHTML) }
@@ -1271,8 +1272,8 @@ const tableOp = (op) => {
   const cell = tableCell
   const table = cell && cell.closest('table')
   if (!table) { hideTableOps(); return }
-  const tr = cell.closest('tr')
-  const colIdx = Array.from(tr.children).indexOf(cell)
+  const rowEl = cell.closest('tr')
+  const colIdx = Array.from(rowEl.children).indexOf(cell)
   const rows = Array.from(table.querySelectorAll('tr'))
   const colCount = rows[0] ? rows[0].children.length : 0
   if (op === 'add-row') {
@@ -1284,28 +1285,28 @@ const tableOp = (op) => {
       nr.appendChild(td)
     }
     const tbody = table.querySelector('tbody') || table
-    if (tr.parentElement && tr.parentElement.tagName === 'THEAD') tbody.prepend(nr)
-    else tr.after(nr)
+    if (rowEl.parentElement && rowEl.parentElement.tagName === 'THEAD') tbody.prepend(nr)
+    else rowEl.after(nr)
     focusCell(nr.children[Math.min(colIdx, colCount - 1)])
   } else if (op === 'add-col') {
     let newCell = null
     rows.forEach((row, ri) => {
       const c = document.createElement(ri === 0 ? 'th' : 'td')
-      if (ri === 0) c.textContent = '列' + (colCount + 1)
+      if (ri === 0) c.textContent = tr('列') + (colCount + 1)
       row.children[colIdx].after(c)
-      if (row === tr) newCell = c
+      if (row === rowEl) newCell = c
     })
     focusCell(newCell)
   } else if (op === 'del-row') {
-    if (tr.parentElement && tr.parentElement.tagName === 'THEAD') { toast.warning('表头行不能删，要整张不要就点删表'); return }
-    if (rows.length <= 2) { toast.warning('至少留一行内容，要整张不要就点删表'); return }
-    const focusRow = tr.nextElementSibling || tr.previousElementSibling
-    tr.remove()
+    if (rowEl.parentElement && rowEl.parentElement.tagName === 'THEAD') { toast.warning(tr('表头行不能删，要整张不要就点删表')); return }
+    if (rows.length <= 2) { toast.warning(tr('至少留一行内容，要整张不要就点删表')); return }
+    const focusRow = rowEl.nextElementSibling || rowEl.previousElementSibling
+    rowEl.remove()
     if (focusRow) focusCell(focusRow.children[Math.min(colIdx, focusRow.children.length - 1)])
   } else if (op === 'del-col') {
-    if (colCount <= 1) { toast.warning('只剩一列了，要整张不要就点删表'); return }
+    if (colCount <= 1) { toast.warning(tr('只剩一列了，要整张不要就点删表')); return }
     rows.forEach((row) => row.children[colIdx] && row.children[colIdx].remove())
-    focusCell(tr.children[Math.min(colIdx, tr.children.length - 1)])
+    focusCell(rowEl.children[Math.min(colIdx, rowEl.children.length - 1)])
   } else if (op === 'del-table') {
     const prev = table.previousElementSibling
     table.remove(); hideTableOps(); onEdit()
@@ -1426,7 +1427,7 @@ const openAiEdit = () => {
   const sel = window.getSelection()
   aiSelRange = (sel && sel.rangeCount) ? sel.getRangeAt(0).cloneRange() : null
   if (!aiSelRange) aiSelRange = document.createRange() // 兜底
-  if (!rightEl.value) { toast.warning('编辑器未就绪'); return }
+  if (!rightEl.value) { toast.warning(tr('编辑器未就绪')); return }
   aiInstText.value = ''
   aiInstOpen.value = true
 }
@@ -1441,15 +1442,15 @@ const sendAiEdit = async () => {
     // 空笔记场景：后端直接返回完整内容（content 字段）→ 写入编辑器，用户继续编辑后保存
     if (res.data.content) {
       content.value = res.data.content
-      toast.success('AI 已生成内容，可继续编辑后保存')
+      toast.success(tr('AI 已生成内容，可继续编辑后保存'))
       return
     }
-    if (!edits.length) { toast.warning('AI 没有返回有效内容，请换个说法重试'); return }
+    if (!edits.length) { toast.warning(tr('AI 没有返回有效内容，请换个说法重试')); return }
     // 兜底：空笔记时 AI 可能返回 target 为空的 edit → 同样直接写入
     const emptyEdit = edits.find(e => !(e.target || '').trim())
     if (emptyEdit) {
       content.value = emptyEdit.replacement
-      toast.success('AI 已生成内容，可继续编辑后保存')
+      toast.success(tr('AI 已生成内容，可继续编辑后保存'))
       return
     }
     if (targetTxt.trim()) {
@@ -1457,7 +1458,7 @@ const sendAiEdit = async () => {
       const e0 = edits.find(e => targetTxt.includes(e.target) || e.target.includes(targetTxt)) || edits[0]
       const fresh = mergeAiBlocks([makeBlock(e0.target, e0.replacement)])
       if (!fresh.length || !fresh[0].found) {
-        toast.warning('AI 给出的修改位置在正文中找不到，可能上下文已变化，请重新生成或手动修改')
+        toast.warning(tr('AI 给出的修改位置在正文中找不到，可能上下文已变化，请重新生成或手动修改'))
       }
     } else {
       // 第一组功能：未选中 → AI 自定位全文多处修改（Cursor 式：内嵌 diff，累积分批接受）
@@ -1465,12 +1466,12 @@ const sendAiEdit = async () => {
       const fresh = mergeAiBlocks(newBlocks)
       const found = fresh.filter(b => b.found).length
       if (!found && newBlocks.length) {
-        toast.warning('AI 给出的修改位置在正文中找不到，可能上下文已变化，请重新生成或手动修改')
+        toast.warning(tr('AI 给出的修改位置在正文中找不到，可能上下文已变化，请重新生成或手动修改'))
       } else {
-        toast.info(`AI 找到 ${found} 处新修改建议，可逐个接受/拒绝`)
+        toast.info(tr('AI 找到 {p1} 处新修改建议，可逐个接受/拒绝', { p1: found }))
       }
     }
-  } catch (e) { toast.error(e.response?.data?.error || 'AI 请求失败') }
+  } catch (e) { toast.error(e.response?.data?.error || tr('AI 请求失败')) }
   finally { aiSugLoading.value = false }
 }
 
@@ -1564,8 +1565,8 @@ const onAnnDoodleSave = async (ev) => {
     await api.put('/annotations/' + id, { strokes: normMerged, canvas_w: cv.width, canvas_h: cv.height })
     annMap.value[id] = { ...rec, strokes: normMerged, canvas_w: cv.width, canvas_h: cv.height }
     requestAnimationFrame(() => drawStrokes(cv, merged, cv.width, cv.height))
-    toast.success('手绘已保存到批注')
-  } catch (err) { toast.error('手绘保存失败') }
+    toast.success(tr('手绘已保存到批注'))
+  } catch (err) { toast.error(tr('手绘保存失败')) }
 }
 const onFilePick = async (e) => {
   const file = e.target.files?.[0]
@@ -1576,7 +1577,7 @@ const onFilePick = async (e) => {
 // ── 图片插入（粘贴 / 工具栏选择共用） ──
 const insertImage = async (file) => {
   saveCaret() // 上传要等一会儿，先记光标，回来插回原处不许跳文首/文末
-  if (file && file.type && !file.type.startsWith('image/')) { toast.warning('这不是图片文件，换一张图片试试'); return }
+  if (file && file.type && !file.type.startsWith('image/')) { toast.warning(tr('这不是图片文件，换一张图片试试')); return }
   try {
     const dataUrl = await new Promise((resolve, reject) => {
       const r = new FileReader()
@@ -1588,7 +1589,7 @@ const insertImage = async (file) => {
     const url = '/uploads/' + res.data.path
     restoreCaret()
     // 走 execCommand 插入，可被 Ctrl+Z 撤销；失败时退回手动插入
-    const html = '<span class="img-zone" contenteditable="false"><img src="' + url + '" alt="笔记图片" style="max-width:100%" /><span class="rz rz-nw"></span><span class="rz rz-n"></span><span class="rz rz-ne"></span><span class="rz rz-e"></span><span class="rz rz-se"></span><span class="rz rz-s"></span><span class="rz rz-sw"></span><span class="rz rz-w"></span></span>'
+    const html = '<span class="img-zone" contenteditable="false"><img src="' + url + '" alt="' + tr('笔记图片') + '" style="max-width:100%" /><span class="rz rz-nw"></span><span class="rz rz-n"></span><span class="rz rz-ne"></span><span class="rz rz-e"></span><span class="rz rz-se"></span><span class="rz rz-s"></span><span class="rz rz-sw"></span><span class="rz rz-w"></span></span>'
     const ok = document.execCommand('insertHTML', false, html)
     if (!ok) {
       const img = document.createElement('img')
@@ -1608,8 +1609,8 @@ const insertImage = async (file) => {
       }
     }
     onEdit()
-    toast.success('图片已插入')
-  } catch (err) { toast.error(humanError(err, '图片没传上去，图还在你手里，检查网络后重新插入')) }
+    toast.success(tr('图片已插入'))
+  } catch (err) { toast.error(humanError(err, tr('图片没传上去，图还在你手里，检查网络后重新插入'))) }
 }
 const onPaste = async (e) => {
   const items = e.clipboardData?.items || []
@@ -1641,8 +1642,8 @@ const closeSymbolPanel = (e) => {
 }
 const symbolTab = ref('latex')
 
-const LATEX_GROUPS = [
-  { name: '希腊字母', items: [
+const LATEX_GROUPS = computed(() => [
+  { name: tr('希腊字母'), items: [
     { label: 'α alpha', code: '\\alpha' }, { label: 'β beta', code: '\\beta' },
     { label: 'γ gamma', code: '\\gamma' }, { label: 'δ delta', code: '\\delta' },
     { label: 'ε epsilon', code: '\\varepsilon' }, { label: 'θ theta', code: '\\theta' },
@@ -1651,44 +1652,44 @@ const LATEX_GROUPS = [
     { label: 'φ phi', code: '\\varphi' }, { label: 'ω omega', code: '\\omega' },
     { label: 'Δ Delta', code: '\\Delta' }, { label: 'Σ Sigma', code: '\\Sigma' }, { label: 'Ω Omega', code: '\\Omega' },
   ]},
-  { name: '分数与根式', items: [
-    { label: '分数', code: '\\frac{a}{b}' }, { label: '根号', code: '\\sqrt{x}' },
-    { label: 'n 次根', code: '\\sqrt[n]{x}' }, { label: '绝对值', code: '|x|' },
+  { name: tr('分数与根式'), items: [
+    { label: tr('分数'), code: '\\frac{a}{b}' }, { label: tr('根号'), code: '\\sqrt{x}' },
+    { label: tr('n 次根'), code: '\\sqrt[n]{x}' }, { label: tr('绝对值'), code: '|x|' },
   ]},
-  { name: '积分与求和', items: [
-    { label: '定积分', code: '\\int_{a}^{b} f(x)\\,dx' }, { label: '二重积分', code: '\\iint_{D}' },
-    { label: '曲线积分', code: '\\oint_{C}' }, { label: '求和', code: '\\sum_{i=1}^{n}' },
-    { label: '连乘', code: '\\prod_{i=1}^{n}' }, { label: '无穷', code: '\\infty' },
+  { name: tr('积分与求和'), items: [
+    { label: tr('定积分'), code: '\\int_{a}^{b} f(x)\\,dx' }, { label: tr('二重积分'), code: '\\iint_{D}' },
+    { label: tr('曲线积分'), code: '\\oint_{C}' }, { label: tr('求和'), code: '\\sum_{i=1}^{n}' },
+    { label: tr('连乘'), code: '\\prod_{i=1}^{n}' }, { label: tr('无穷'), code: '\\infty' },
   ]},
-  { name: '极限与导数', items: [
-    { label: '极限', code: '\\lim_{x \\to 0}' }, { label: '趋于', code: '\\to' },
-    { label: '偏导数', code: '\\frac{\\partial f}{\\partial x}' }, { label: '微分', code: '\\mathrm{d}x' },
-    { label: '梯度', code: '\\nabla f' }, { label: "二阶导", code: "f\u0027\u0027(x)" },
+  { name: tr('极限与导数'), items: [
+    { label: tr('极限'), code: '\\lim_{x \\to 0}' }, { label: tr('趋于'), code: '\\to' },
+    { label: tr('偏导数'), code: '\\frac{\\partial f}{\\partial x}' }, { label: tr('微分'), code: '\\mathrm{d}x' },
+    { label: tr('梯度'), code: '\\nabla f' }, { label: tr('二阶导'), code: "f\u0027\u0027(x)" },
   ]},
-  { name: '集合与逻辑', items: [
-    { label: '属于', code: '\\in' }, { label: '子集', code: '\\subset' },
-    { label: '并集', code: '\\cup' }, { label: '交集', code: '\\cap' },
-    { label: '空集', code: '\\emptyset' }, { label: '任意', code: '\\forall' },
-    { label: '存在', code: '\\exists' }, { label: '且', code: '\\land' },
-    { label: '或', code: '\\lor' }, { label: '非', code: '\\lnot' },
+  { name: tr('集合与逻辑'), items: [
+    { label: tr('属于'), code: '\\in' }, { label: tr('子集'), code: '\\subset' },
+    { label: tr('并集'), code: '\\cup' }, { label: tr('交集'), code: '\\cap' },
+    { label: tr('空集'), code: '\\emptyset' }, { label: tr('任意'), code: '\\forall' },
+    { label: tr('存在'), code: '\\exists' }, { label: tr('且'), code: '\\land' },
+    { label: tr('或'), code: '\\lor' }, { label: tr('非'), code: '\\lnot' },
   ]},
-  { name: '关系与箭头', items: [
+  { name: tr('关系与箭头'), items: [
     { label: '≤', code: '\\leq' }, { label: '≥', code: '\\geq' },
     { label: '≠', code: '\\neq' }, { label: '≈', code: '\\approx' },
-    { label: '≡', code: '\\equiv' }, { label: '蕴含', code: '\\Rightarrow' },
-    { label: '等价', code: '\\Leftrightarrow' }, { label: '↔', code: '\\leftrightarrow' },
+    { label: '≡', code: '\\equiv' }, { label: tr('蕴含'), code: '\\Rightarrow' },
+    { label: tr('等价'), code: '\\Leftrightarrow' }, { label: '↔', code: '\\leftrightarrow' },
   ]},
-]
+ ])
 
-const UNICODE_GROUPS = [
-  { name: '希腊字母', items: ['α','β','γ','δ','ε','ζ','η','θ','λ','μ','π','σ','φ','ω','Δ','Σ','Ω'] },
-  { name: '运算符', items: ['+','−','×','÷','±','∓','√','∑','∏','∫','∮','∂','∇'] },
-  { name: '关系符号', items: ['≤','≥','≠','≈','≡','≪','≫','∞'] },
-  { name: '集合', items: ['∈','∉','⊂','⊆','⊇','∪','∩','∅','∀','∃'] },
-  { name: '箭头', items: ['→','←','↑','↓','⇒','⇔','↔'] },
-  { name: '逻辑', items: ['∧','∨','¬','∴','∵'] },
-  { name: '上下标', items: ['x²','x³','xᵢ','x₀','x₁','aᵏ','eˣ','10⁻³'] },
-]
+const UNICODE_GROUPS = computed(() => [
+  { name: tr('希腊字母'), items: ['α','β','γ','δ','ε','ζ','η','θ','λ','μ','π','σ','φ','ω','Δ','Σ','Ω'] },
+  { name: tr('运算符'), items: ['+','−','×','÷','±','∓','√','∑','∏','∫','∮','∂','∇'] },
+  { name: tr('关系符号'), items: ['≤','≥','≠','≈','≡','≪','≫','∞'] },
+  { name: tr('集合'), items: ['∈','∉','⊂','⊆','⊇','∪','∩','∅','∀','∃'] },
+  { name: tr('箭头'), items: ['→','←','↑','↓','⇒','⇔','↔'] },
+  { name: tr('逻辑'), items: ['∧','∨','¬','∴','∵'] },
+  { name: tr('上下标'), items: ['x²','x³','xᵢ','x₀','x₁','aᵏ','eˣ','10⁻³'] },
+ ])
 
 const insertAtCursor = (text) => {
   const sel = window.getSelection()
@@ -1707,7 +1708,7 @@ const insertAtCursor = (text) => {
 }
 const insertLatex = (code) => insertAtCursor('$' + code + '$')
 const insertUnicode = (ch) => insertAtCursor(ch)
-const insertBlockFormula = () => insertAtCursor('\n$$\n' + '公式' + '\n$$\n')
+const insertBlockFormula = () => insertAtCursor('\n$$\n' + tr('公式') + '\n$$\n')
 
 const load = async () => {
   if (!isEdit.value) return
@@ -1742,11 +1743,11 @@ const load = async () => {
           if (d.content && d.content !== res.data.content) {
             aiBlocks.value = makeBlocksFromFull(res.data.content || '', d.content)
             if (aiBlocks.value.length) {
-              toast.info(`AI 修改已生成对比：共 ${aiBlocks.value.length} 处，可逐个接受/拒绝`)
+              toast.info(tr('AI 修改已生成对比：共 {p1} 处，可逐个接受/拒绝', { p1: aiBlocks.value.length }))
               nextTick(() => locateAiDiff())
             }
           } else {
-            toast.success('AI 内容已载入，可微调后保存')
+            toast.success(tr('AI 内容已载入，可微调后保存'))
           }
         } else if (d && (d.content !== res.data.content || d.title !== res.data.title)) {
           draftTs.value = d.ts || 0
@@ -1771,14 +1772,14 @@ const load = async () => {
       } else if (dr.data.draft && dr.data.draft !== res.data.content) {
         aiBlocks.value = makeBlocksFromFull(res.data.content || '', dr.data.draft)
         if (aiBlocks.value.length) {
-          toast.info(`AI 修改已生成对比：共 ${aiBlocks.value.length} 处，可逐个接受/拒绝`)
+          toast.info(tr('AI 修改已生成对比：共 {p1} 处，可逐个接受/拒绝', { p1: aiBlocks.value.length }))
           nextTick(() => locateAiDiff())
         }
       }
     } catch (e3) {}
   } catch (e) {
-    if (e.response?.status === 403 || e.response?.status === 404) { notFound.value = true; toast.error('无权限编辑或笔记不存在') }
-    else loadError.value = netErrorText(e, '笔记没加载出来')
+    if (e.response?.status === 403 || e.response?.status === 404) { notFound.value = true; toast.error(tr('无权限编辑或笔记不存在')) }
+    else loadError.value = netErrorText(e, tr('笔记没加载出来'))
   }
   loading.value = false
   await nextTick()
@@ -1792,9 +1793,9 @@ const save = async (opts = {}) => {
   const silent = !!opts.silent // 自动保存：不弹 toast、不报必填，失败只反映在状态栏
   const m = mode.value
   if (!silent) {
-    if (!title.value.trim()) { toast.warning('请填写标题'); return false }
-    if (!content.value.trim()) { toast.warning('内容不能为空'); return false }
-    if (m !== 'draft-box' && !type.value.trim()) { toast.warning('请填写分类（如：高等数学）'); return false }
+    if (!title.value.trim()) { toast.warning(tr('请填写标题')); return false }
+    if (!content.value.trim()) { toast.warning(tr('内容不能为空')); return false }
+    if (m !== 'draft-box' && !type.value.trim()) { toast.warning(tr('请填写分类（如：高等数学）')); return false }
   }
   if (!opts.noFlush) {
     if (rightEl.value && rightEl.value.querySelector('.ai-inline-diff[data-block]')) {
@@ -1816,7 +1817,7 @@ const save = async (opts = {}) => {
         markSaved(snap)
         return true
       }
-      const payload = { title: title.value, content: content.value, type: type.value.trim() || '笔记', cover: cover.value }
+      const payload = { title: title.value, content: content.value, type: type.value.trim() || tr('笔记'), cover: cover.value }
       if (draftBoxId.value) {
         const r = await api.put(`/drafts/${draftBoxId.value}`, payload)
         if (r.data.deleted) draftBoxId.value = null
@@ -1831,9 +1832,9 @@ const save = async (opts = {}) => {
         if (visibility.value === 'public') {
           try {
             await api.put(`/docs/${r.data.id}`, { type: payload.type, title: title.value, content: content.value, visibility: 'public', cover: cover.value })
-          } catch (e2) { toast.warning('已完成进书房，但公开失败，可在编辑页再切公开') }
+          } catch (e2) { toast.warning(tr('已完成进书房，但公开失败，可在编辑页再切公开')) }
         }
-        toast.success('已完成，进书房了')
+        toast.success(tr('已完成，进书房了'))
         router.replace('/zhiyu/edit/' + r.data.id)
       }
     } else if (m === 'edit-draft') {
@@ -1850,7 +1851,7 @@ const save = async (opts = {}) => {
           r = await api.post(`/docs/${docId.value}/edit-proposal/confirm`, {})
         } catch (e2) {
           if (e2.response?.status === 409) {
-            toast.error('线上版已被别处更新，修改稿还在草稿箱，先刷新看看新版再决定')
+            toast.error(tr('线上版已被别处更新，修改稿还在草稿箱，先刷新看看新版再决定'))
             return false
           }
           throw e2
@@ -1875,8 +1876,8 @@ const save = async (opts = {}) => {
         }
         annUndoStack.length = 0
         annRedoStack.length = 0
-        if (metaFailed) toast.warning('内容已更新发布，但分类/可见性没改成，已退回原样，可再切换重试')
-        else toast.success('已更新发布')
+        if (metaFailed) toast.warning(tr('内容已更新发布，但分类/可见性没改成，已退回原样，可再切换重试'))
+        else toast.success(tr('已更新发布'))
         maybeClearDraft()
       }
     } else {
@@ -1889,7 +1890,7 @@ const save = async (opts = {}) => {
       await cleanupOrphanAnns()
       annUndoStack.length = 0
       annRedoStack.length = 0
-      if (!silent) toast.success('已保存')
+      if (!silent) toast.success(tr('已保存'))
       maybeClearDraft()
     }
     markSaved(snap)
@@ -1900,7 +1901,7 @@ const save = async (opts = {}) => {
     }
     return true
   } catch (e) {
-    if (!silent) toast.error(humanError(e, '保存失败，改动还在这一页，稍后重试'))
+    if (!silent) toast.error(humanError(e, tr('保存失败，改动还在这一页，稍后重试')))
     return false
   } finally {
     busy.value = false
@@ -1912,7 +1913,7 @@ const discardEditDraft = async () => {
   if (busy.value) return
   // 丢弃不可逆：先小确认（只问一句），别一误点就没了
   try {
-    await confirmDialog('丢弃这份修改稿？改的内容找不回来，线上版保持原样。', '丢弃草稿', { confirmButtonText: '丢弃', cancelButtonText: '再想想', type: 'warning' })
+    await confirmDialog(tr('丢弃这份修改稿？改的内容找不回来，线上版保持原样。'), tr('丢弃草稿'), { confirmButtonText: tr('丢弃'), cancelButtonText: tr('再想想'), type: 'warning' })
   } catch { return }
   if (autoTimer) { clearTimeout(autoTimer); autoTimer = null }
   try {
@@ -1920,11 +1921,11 @@ const discardEditDraft = async () => {
     hasEditDraft.value = false
     showDraftRestore.value = false
     clearDraft()
-    toast.success('修改稿已丢弃，回到线上版')
+    toast.success(tr('修改稿已丢弃，回到线上版'))
     await load()
     // 顶栏/底栏状态与回到线上版同步，不许还挂着「草稿已保存」
     if (!loadError.value && !notFound.value) { saveStatus.value = 'saved'; saveTime.value = new Date().toTimeString().slice(0, 5) }
-  } catch (e) { toast.error(humanError(e, '丢弃失败，修改稿还在，可以重试')) }
+  } catch (e) { toast.error(humanError(e, tr('丢弃失败，修改稿还在，可以重试'))) }
 }
 
 // ── 自动保存：编辑后防抖 2 秒静默保存（复用 save），底部状态栏显示保存状态 ──
@@ -1932,16 +1933,17 @@ const discardEditDraft = async () => {
 const saveStatus = ref('idle') // idle 未保存 | saving 保存中 | saved 已保存 | error 保存失败
 const saveTime = ref('')
 const saveStatusLabel = computed(() => {
-  if (saveStatus.value === 'saving') return '保存中…'
+  if (saveStatus.value === 'saving') return tr('保存中…')
   if (saveStatus.value === 'saved') {
     // 没改出修改稿时别谎报「草稿已保存」：丢弃后/刚打开线上版就是已保存
-    if (mode.value === 'direct') return '已保存'
-    if (mode.value === 'edit-draft' && !hasEditDraft.value) return '已保存'
-    return '草稿已保存'
+    if (mode.value === 'direct') return tr('已保存')
+    if (mode.value === 'edit-draft' && !hasEditDraft.value) return tr('已保存')
+    return tr('草稿已保存')
   }
-  if (saveStatus.value === 'error') return '保存失败，点我重试'
-  return '未保存'
+  if (saveStatus.value === 'error') return tr('保存失败，点我重试')
+  return tr('未保存')
 })
+const mdPlaceholder = computed(() => tr('用 Markdown 写笔记：\n# 标题\n## 小节\n$\\frac{a}{b}$ 行内公式\n$$ ... $$ 块级公式\n```代码```'))
 const saveStatusText = computed(() =>
   saveStatus.value === 'saved' && saveTime.value ? `${saveStatusLabel.value} ${saveTime.value}` : saveStatusLabel.value)
 const snapshot = () => JSON.stringify({ title: title.value, type: type.value, visibility: visibility.value, cover: cover.value, content: content.value })
@@ -2040,7 +2042,7 @@ const restoreDraft = () => {
     if (d.content !== undefined) { content.value = d.content; renderRight() }
     draftTs.value = 0
     showDraftRestore.value = false
-    toast.success('已恢复暂存内容')
+    toast.success(tr('已恢复暂存内容'))
   } catch (e) {}
 }
 const discardDraft = () => { clearDraft(); showDraftRestore.value = false }
@@ -2126,11 +2128,11 @@ const onAiInsert = (e) => {
   const original = content.value || ''
   const pos = locateAiInsertPos(text)
   const anchor = pickInsertAnchor(original, pos)
-  if (!anchor) { toast.warning('无法定位插入位置，请手动插入'); return }
+  if (!anchor) { toast.warning(tr('无法定位插入位置，请手动插入')); return }
   const block = makeBlock(anchor, anchor + '\n' + text)
-  if (!block.found) { toast.warning('插入位置在正文中找不到，请手动插入'); return }
+  if (!block.found) { toast.warning(tr('插入位置在正文中找不到，请手动插入')); return }
   mergeAiBlocks([block])
-  toast.info('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝')
+  toast.info(tr('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝'))
 }
 
 // ── AI 修改建议 → 多修改点红绿 diff 卡片（Cursor 式：AI 自定位，可多处，逐个接受/拒绝） ──
@@ -2305,18 +2307,18 @@ const relocateBlocks = () => {
 
 const acceptBlock = async (b) => {
   if (b.applied) return
-  let t = content.value || ''
-  let pos = locateAnchor(t, b.target)
-  if (!pos) { b.failed = true; toast.error('找不到该修改点对应的原文位置，可能已被其他修改影响'); return }
+  let txt = content.value || ''
+  let pos = locateAnchor(txt, b.target)
+  if (!pos) { b.failed = true; toast.error(tr('找不到该修改点对应的原文位置，可能已被其他修改影响')); return }
   // 只折叠替换区内的多余空行（AI 常把多条公式/条目挤在一起），不动全文，避免破坏代码块等
   const replaced = b.replacement.replace(/\n{3,}/g, '\n\n')
-  t = t.slice(0, pos.start) + replaced + t.slice(pos.end)
-  content.value = t
+  txt = txt.slice(0, pos.start) + replaced + txt.slice(pos.end)
+  content.value = txt
   b.applied = true
   b.failed = false
   // content.value 已是权威值：跳过 flushEdit 直接保存（避免 diff 块按钮文字被 turndown 转进正文）
   save({ noFlush: true })
-  toast.success('已应用该处修改')
+  toast.success(tr('已应用该处修改'))
   // 其余块位置可能已变，重新定位
   relocateBlocks()
   if (!pendingAiBlocks().length) aiBlocks.value = []
@@ -2337,7 +2339,7 @@ const acceptAllBlocks = async () => {
     if (pos) located.push({ b, start: pos.start, end: pos.end })
     else failed.push(b)
   }
-  if (!located.length) { toast.error('没有可应用的修改点'); return }
+  if (!located.length) { toast.error(tr('没有可应用的修改点')); return }
   located.sort((a, c) => c.start - a.start)
   // 已应用区间（防止 AI 输出的多个 target 相互包含导致重复应用）
   const usedRanges = []
@@ -2355,9 +2357,9 @@ const acceptAllBlocks = async () => {
   content.value = t
   // content.value 已是权威值：跳过 flushEdit 直接保存（避免 diff 块按钮文字被 turndown 转进正文）
   await save({ noFlush: true })
-  if (failed.length) toast.warning(`已应用 ${ok} 处；${failed.length} 处找不到原文位置已跳过，${skipped} 处相互重叠已跳过`)
-  else if (skipped) toast.warning(`已应用 ${ok} 处修改（${skipped} 处相互重叠已跳过）`)
-  else toast.success(`已应用 ${ok} 处修改`)
+  if (failed.length) toast.warning(tr('已应用 {p1} 处；{p2} 处找不到原文位置已跳过，{p3} 处相互重叠已跳过', { p1: ok, p2: failed.length, p3: skipped }))
+  else if (skipped) toast.warning(tr('已应用 {p1} 处修改（{p2} 处相互重叠已跳过）', { p1: ok, p2: skipped }))
+  else toast.success(tr('已应用 {p1} 处修改', { p1: ok }))
   aiBlocks.value = aiBlocks.value.filter(b => !b.applied)
 }
 
@@ -2433,7 +2435,7 @@ const renderAiBlocksInline = () => {
         '<span class="ai-diff-txt">' + renderMd(p.value) + '</span>' +
       '</div>'
     ).join('')
-    wrap.innerHTML = rows + '<div class="ai-diff-ops"><button class="ai-accept" type="button">✓ 接受</button><button class="ai-reject" type="button">✕ 拒绝</button></div>'
+    wrap.innerHTML = rows + '<div class="ai-diff-ops"><button class="ai-accept" type="button">✓ ' + tr('接受') + '</button><button class="ai-reject" type="button">✕ ' + tr('拒绝') + '</button></div>'
     try {
       // 用 diff 块替换 target 覆盖的整段（首行元素到末行元素）：
       // 被删的原文行显示红色、新增行显示绿色（Cursor 式就地预览），
@@ -2457,10 +2459,10 @@ const aiBlocksWatcher = watch(aiBlocks, () => { nextTick(() => renderAiBlocksInl
 
 // AI 声明改标题（【知屿标题：新标题】）→ 填入标题输入框
 const onAiTitle = (e) => {
-  const t = (((e.detail || {}).title) || '').trim()
-  if (!t) return
-  title.value = t
-  toast.success('AI 已设置标题：' + t)
+  const titleText = (((e.detail || {}).title) || '').trim()
+  if (!titleText) return
+  title.value = titleText
+  toast.success(tr('AI 已设置标题：') + titleText)
 }
 
 // 聊天框/草稿 AI 修改 → 完整内容 diff → 内嵌多修改点
@@ -2479,28 +2481,28 @@ const onAiDiff = async (e) => {
   if (isInsert) {
     // 插入场景：AI 输出的是「要新增的内容片段」→ 生成一个新增块（定位锚点 + 新内容），走内嵌 diff
     const cleaned = cleanAiInsertText(sug)
-    if (!cleaned) { toast.warning('AI 没有返回有效的新增内容，请换个说法重试'); return }
+    if (!cleaned) { toast.warning(tr('AI 没有返回有效的新增内容，请换个说法重试')); return }
     // 定位插入点：AI 内容含章节号时插到对应 ## 章节末尾；否则全文末尾
     const pos = locateAiInsertPos(cleaned)
     const anchor = pickInsertAnchor(original, pos)
-    if (!anchor) { toast.warning('无法定位插入位置，请手动插入'); return }
+    if (!anchor) { toast.warning(tr('无法定位插入位置，请手动插入')); return }
     // 锚点行作为 target，replacement = 锚点行 + 新内容（diff 里锚点显示为不变，新内容显示为绿色新增）
     const block = makeBlock(anchor, anchor + '\n' + cleaned)
-    if (!block.found) { toast.warning('插入位置在正文中找不到，请手动插入'); return }
+    if (!block.found) { toast.warning(tr('插入位置在正文中找不到，请手动插入')); return }
     mergeAiBlocks([block])
-    toast.info('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝')
+    toast.info(tr('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝'))
   } else {
     // 若 AI 输出明显是「要插入的片段」（含代码块或新小节标题）→ 视为插入，不触发整篇修改的过短拦截
     if (/```|^\s*#{2,4}\s/.test(sug)) {
       const cleaned = cleanAiInsertText(sug)
-      if (!cleaned) { toast.warning('AI 没有返回有效的新增内容，请换个说法重试'); return }
+      if (!cleaned) { toast.warning(tr('AI 没有返回有效的新增内容，请换个说法重试')); return }
       const pos = locateAiInsertPos(cleaned)
       const anchor = pickInsertAnchor(original, pos)
       if (anchor) {
         const block = makeBlock(anchor, anchor + '\n' + cleaned)
         if (block.found) {
           mergeAiBlocks([block])
-          toast.info('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝')
+          toast.info(tr('AI 新增内容已内嵌到对应位置（绿色为新增），可接受/拒绝'))
           nextTick(() => { if (aiBlocks.value.length) locateAiDiff() })
           return
         }
@@ -2508,13 +2510,13 @@ const onAiDiff = async (e) => {
     }
     // 安全：AI 输出过短（片段）不应用，避免毁掉整篇
     if (original.length > 0 && sug.length < original.length * 0.3) {
-      toast.error('AI 输出的内容像是片段而不是完整笔记，已取消。请让 AI 重新生成完整内容')
+      toast.error(tr('AI 输出的内容像是片段而不是完整笔记，已取消。请让 AI 重新生成完整内容'))
       return
     }
     const newBlocks = makeBlocksFromFull(original, sug)
-    if (!newBlocks.length) { toast.info('AI 没有产生实际修改（内容一致）'); return }
+    if (!newBlocks.length) { toast.info(tr('AI 没有产生实际修改（内容一致）')); return }
     mergeAiBlocks(newBlocks)
-    toast.info(`AI 修改已生成对比：新增 ${newBlocks.length} 处，可逐个接受/拒绝`)
+    toast.info(tr('AI 修改已生成对比：新增 {p1} 处，可逐个接受/拒绝', { p1: newBlocks.length }))
   }
   nextTick(() => {
     if (aiBlocks.value.length) locateAiDiff()
@@ -2580,7 +2582,7 @@ onMounted(() => {
             nextTick(() => renderRight())
           }
           appliedUpload = true
-          toast.success('已载入上传内容（文字+图片），确认后点「保存」')
+          toast.success(tr('已载入上传内容（文字+图片），确认后点「保存」'))
         }
         sessionStorage.removeItem('zhiyu_upload_new')
       }
@@ -2598,7 +2600,7 @@ onMounted(() => {
             nextTick(() => renderRight())
           }
           localStorage.removeItem('zhiyu_draft_new')
-          toast.success('已载入 AI 生成的内容，确认后点「保存」')
+          toast.success(tr('已载入 AI 生成的内容，确认后点「保存」'))
         } else if (d && (d.content || d.title)) {
           // 用户自己暂存的新建草稿：恢复标题/分类/内容
           if (d.title) title.value = d.title
@@ -2608,7 +2610,7 @@ onMounted(() => {
             content.value = d.content
             nextTick(() => renderRight())
           }
-          toast.success('已恢复未保存的新建草稿')
+          toast.success(tr('已恢复未保存的新建草稿'))
         }
       }
     } catch (e) {}
@@ -2626,7 +2628,7 @@ onMounted(() => {
       renderRight()
       savedSnapshot = snapshot()
       saveStatus.value = 'saved'
-    }).catch(() => { draftBoxId.value = null; toast.error('草稿不存在或已被删除') })
+    }).catch(() => { draftBoxId.value = null; toast.error(tr('草稿不存在或已被删除')) })
   }
   load()
   bindAnnGlobal({ onDel: delAnn })
@@ -2661,81 +2663,81 @@ onBeforeUnmount(() => {
 <template>
   <div class="edit-page" :class="{ single: !showSource }">
     <div class="edit-topbar">
-      <button class="back-btn" aria-label="返回" @click="goBack">←</button>
-      <input v-model="title" class="title-input" :placeholder="isEdit ? '笔记标题' : '新笔记标题'" />
+      <button class="back-btn" :aria-label="$t('返回')" @click="goBack">←</button>
+      <input v-model="title" class="title-input" :placeholder="isEdit ? $t('笔记标题') : $t('新笔记标题')" />
       <span class="top-save-status save-status" :class="saveStatus" aria-live="polite"
         :tabindex="saveStatus === 'error' ? 0 : -1" :role="saveStatus === 'error' ? 'button' : undefined"
-        :aria-label="saveStatus === 'error' ? '保存失败，点击重试保存' : undefined"
-        :data-tip="saveStatus === 'error' ? '点击重试保存' : '编辑后 2 秒自动保存'"
+        :aria-label="saveStatus === 'error' ? $t('保存失败，点击重试保存') : undefined"
+        :data-tip="saveStatus === 'error' ? $t('点击重试保存') : $t('编辑后 2 秒自动保存')"
         @click="saveStatus === 'error' && runAutosave()"
         @keydown.enter.prevent.self="saveStatus === 'error' && runAutosave()"
         @keydown.space.prevent.self="saveStatus === 'error' && runAutosave()"><i class="save-dot"></i>{{ saveStatusLabel }}<span v-if="saveStatus === 'saved' && saveTime" class="save-clock">&nbsp;{{ saveTime }}</span></span>
-      <button v-if="mode === 'edit-draft' && hasEditDraft" class="discard-draft-btn" type="button" :disabled="busy" @click="discardEditDraft">丢弃草稿</button>
-      <button class="save-btn" :disabled="busy" @click="save">{{ busy ? '保存中…' : saveBtnLabel }}</button>
+      <button v-if="mode === 'edit-draft' && hasEditDraft" class="discard-draft-btn" type="button" :disabled="busy" @click="discardEditDraft">{{ $t('丢弃草稿') }}</button>
+      <button class="save-btn" :disabled="busy" @click="save">{{ busy ? $t('保存中…') : saveBtnLabel }}</button>
       <div class="edit-meta-row">
-        <input v-model="type" class="type-input" aria-label="分类（如：高等数学）" placeholder="分类（如：高等数学）" />
+        <input v-model="type" class="type-input" :aria-label="$t('分类（如：高等数学）')" :placeholder="$t('分类（如：高等数学）')" />
         <button class="cover-text-btn" type="button" @click="coverPageOpen = true">
           <img v-if="cover && !coverThumbErr" :src="cover" class="cover-thumb" alt="" @error="coverThumbErr = true" />
           <AppIcon name="image" />
-          <span>{{ cover ? '更换封面' : '设封面' }}</span>
+          <span>{{ cover ? $t('更换封面') : $t('设封面') }}</span>
         </button>
         <input ref="coverFileInput" type="file" accept="image/*" hidden @change="onCoverPick" />
         <div class="vis-seg">
-          <button class="vis-opt" :class="{ on: visibility === 'private' }" @click="visibility = 'private'">私密</button>
-          <button class="vis-opt" :class="{ on: visibility === 'public' }" @click="visibility = 'public'">公开</button>
+          <button class="vis-opt" :class="{ on: visibility === 'private' }" @click="visibility = 'private'">{{ $t('私密') }}</button>
+          <button class="vis-opt" :class="{ on: visibility === 'public' }" @click="visibility = 'public'">{{ $t('公开') }}</button>
         </div>
       </div>
     </div>
 
-    <div v-if="mode === 'edit-draft'" class="draft-restore">正在改已发布的笔记：自动存为草稿，线上版不动，点「更新发布」才替换。</div>
-    <div v-else-if="mode === 'draft-box'" class="draft-restore">新建先存草稿箱，点「完成」才进书房；空草稿不会留下。</div>
+    <div v-if="mode === 'edit-draft'" class="draft-restore">{{ $t('正在改已发布的笔记：自动存为草稿，线上版不动，点「更新发布」才替换。') }}</div>
+    <div v-else-if="mode === 'draft-box'" class="draft-restore">{{ $t('新建先存草稿箱，点「完成」才进书房；空草稿不会留下。') }}</div>
     <div v-if="showDraftRestore" class="draft-restore">
-      检测到未保存的暂存（{{ draftTime }}）
-      <button @click="restoreDraft">恢复</button>
-      <button class="discard" @click="discardDraft">丢弃</button>
+      {{ $t('检测到未保存的暂存（{time}）', { time: draftTime }) }}
+      <button @click="restoreDraft">{{ $t('恢复') }}</button>
+      <button class="discard" @click="discardDraft">{{ $t('丢弃') }}</button>
     </div>
 
-    <div v-if="loading" class="center">加载中…</div>
-    <div v-else-if="notFound" class="center">笔记不存在或没有权限</div>
-    <div v-else-if="loadError" class="center">{{ loadError }}<br /><button type="button" class="load-retry" @click="load">重试</button></div>
+    <div v-if="loading" class="center">{{ $t('加载中…') }}</div>
+    <div v-else-if="notFound" class="center">{{ $t('笔记不存在或没有权限') }}</div>
+    <div v-else-if="loadError" class="center">{{ loadError }}<br /><button type="button" class="load-retry" @click="load">{{ $t('重试') }}</button></div>
 
     <div v-else class="editor-wrap">
       <div class="editor-cols" :class="{ single: !showSource }">
         <div class="preview-area">
           <div class="tb-row" ref="symbolBarRef">
             <span class="tb-btns">
-              <button data-tip="加粗" aria-label="加粗" @click="fmt('bold')"><b>B</b></button>
-              <button data-tip="斜体" aria-label="斜体" @click="fmt('italic')"><i>I</i></button>
-              <button data-tip="标题 1" aria-label="标题 1" @click="fmtBlock('H1')">H1</button>
-              <button data-tip="无序列表" aria-label="无序列表" @click="fmt('insertUnorderedList')">☰ 列表</button>
-              <button data-tip="插入图片（也可直接 Ctrl+V 粘贴）" aria-label="插入图片（也可直接 Ctrl+V 粘贴）" @click="pickImage"><AppIcon name="image" /> 图片</button>
-              <button data-tip="插入表格" aria-label="插入表格" @click="openTablePage">▦ 表格</button>
+              <button :data-tip="$t('加粗')" :aria-label="$t('加粗')" @click="fmt('bold')"><b>B</b></button>
+              <button :data-tip="$t('斜体')" :aria-label="$t('斜体')" @click="fmt('italic')"><i>I</i></button>
+              <button :data-tip="$t('标题 1')" :aria-label="$t('标题 1')" @click="fmtBlock('H1')">H1</button>
+              <button :data-tip="$t('无序列表')" :aria-label="$t('无序列表')" @click="fmt('insertUnorderedList')">{{ $t('☰ 列表') }}</button>
+              <button :data-tip="$t('插入图片（也可直接 Ctrl+V 粘贴）')" :aria-label="$t('插入图片（也可直接 Ctrl+V 粘贴）')" @click="pickImage"><AppIcon name="image" /> {{ $t('图片') }}</button>
+              <button :data-tip="$t('插入表格')" :aria-label="$t('插入表格')" @click="openTablePage">{{ $t('▦ 表格') }}</button>
             </span>
             <span class="tb-more" ref="moreRef">
-              <button class="tb-more-btn" type="button" @click="moreOpen = !moreOpen">更多 ▾</button>
+              <button class="tb-more-btn" type="button" @click="moreOpen = !moreOpen">{{ $t('更多 ▾') }}</button>
               <span class="tb-more-menu" :class="{ open: moreOpen }">
-                <button data-tip="删除线" aria-label="删除线" @click="fmt('strikeThrough'); moreOpen = false"><s>S</s></button>
-                <button data-tip="标题 2" aria-label="标题 2" @click="fmtBlock('H2'); moreOpen = false">H2</button>
-                <button data-tip="标题 3" aria-label="标题 3" @click="fmtBlock('H3'); moreOpen = false">H3</button>
-                <button data-tip="有序列表" aria-label="有序列表" @click="fmt('insertOrderedList'); moreOpen = false">1. 列表</button>
-                <button data-tip="引用" aria-label="引用" @click="fmtBlock('blockquote'); moreOpen = false">❝ 引用</button>
-                <button data-tip="插入代码块（选语言）" aria-label="插入代码块" @click="openCodePage(); moreOpen = false">&lt;/&gt; 代码</button>
-                <button data-tip="插入表格" aria-label="插入表格" @click="openTablePage(); moreOpen = false">▦ 表格</button>
-                <button data-tip="插入公式（点公式可改）" aria-label="插入公式（点公式可改）" @click="openEqInsert(); moreOpen = false">∑ 公式</button>
-                <button data-tip="数学符号面板" aria-label="数学符号面板" @click="symbolPanel = !symbolPanel; moreOpen = false">∑ 符号</button>
-                <button data-tip="插入块级公式" aria-label="插入块级公式" @click="openEqInsertBlock(); moreOpen = false">块公式</button>
-                <button data-tip="手绘：在笔记上自由涂写画线" aria-label="手绘：在笔记上自由涂写画线" @click="openDoodle(); moreOpen = false"><AppIcon name="pen" /> 手绘</button>
-                <button data-tip="AI：修改选中文字，或在光标处新增内容" aria-label="AI：修改选中文字，或在光标处新增内容" @click="openAiEdit(); moreOpen = false"><AppIcon name="sparkles" /> AI</button>
-                <button data-tip="插入批注：以 ① 形式挂在对应文字右侧，点开查看" aria-label="插入批注：以 ① 形式挂在对应文字右侧，点开查看" @click="insertAnnotation(); moreOpen = false"><AppIcon name="doc" /> 批注</button>
+                <button :data-tip="$t('删除线')" :aria-label="$t('删除线')" @click="fmt('strikeThrough'); moreOpen = false"><s>S</s></button>
+                <button :data-tip="$t('标题 2')" :aria-label="$t('标题 2')" @click="fmtBlock('H2'); moreOpen = false">H2</button>
+                <button :data-tip="$t('标题 3')" :aria-label="$t('标题 3')" @click="fmtBlock('H3'); moreOpen = false">H3</button>
+                <button :data-tip="$t('有序列表')" :aria-label="$t('有序列表')" @click="fmt('insertOrderedList'); moreOpen = false">{{ $t('1. 列表') }}</button>
+                <button :data-tip="$t('引用')" :aria-label="$t('引用')" @click="fmtBlock('blockquote'); moreOpen = false">{{ $t('❝ 引用') }}</button>
+                <button :data-tip="$t('插入代码块（选语言）')" :aria-label="$t('插入代码块')" @click="openCodePage(); moreOpen = false">&lt;/&gt; {{ $t('代码') }}</button>
+                <button :data-tip="$t('插入表格')" :aria-label="$t('插入表格')" @click="openTablePage(); moreOpen = false">{{ $t('▦ 表格') }}</button>
+                <button :data-tip="$t('插入公式（点公式可改）')" :aria-label="$t('插入公式（点公式可改）')" @click="openEqInsert(); moreOpen = false">{{ $t('∑ 公式') }}</button>
+                <button :data-tip="$t('数学符号面板')" :aria-label="$t('数学符号面板')" @click="symbolPanel = !symbolPanel; moreOpen = false">{{ $t('∑ 符号') }}</button>
+                <button :data-tip="$t('插入块级公式')" :aria-label="$t('插入块级公式')" @click="openEqInsertBlock(); moreOpen = false">{{ $t('块公式') }}</button>
+                <button :data-tip="$t('手绘：在笔记上自由涂写画线')" :aria-label="$t('手绘：在笔记上自由涂写画线')" @click="openDoodle(); moreOpen = false"><AppIcon name="pen" /> {{ $t('手绘') }}</button>
+                <button :data-tip="$t('AI：修改选中文字，或在光标处新增内容')" :aria-label="$t('AI：修改选中文字，或在光标处新增内容')" @click="openAiEdit(); moreOpen = false"><AppIcon name="sparkles" /> AI</button>
+                <button :data-tip="$t('插入批注：以 ① 形式挂在对应文字右侧，点开查看')" :aria-label="$t('插入批注：以 ① 形式挂在对应文字右侧，点开查看')" @click="insertAnnotation(); moreOpen = false"><AppIcon name="doc" /> {{ $t('批注') }}</button>
               </span>
             </span>
             <span class="tb-right">
-              <button class="split-toggle" type="button" @click="setSplit(!showSource)">{{ showSource ? '单栏' : '源码分栏' }}</button>
+              <button class="split-toggle" type="button" @click="setSplit(!showSource)">{{ showSource ? $t('单栏') : $t('源码分栏') }}</button>
             </span>
             <div v-if="symbolPanel" class="symbol-panel">
               <div class="sym-tabs">
-                <button :class="{ on: symbolTab === 'latex' }" @click="symbolTab = 'latex'">LaTeX 公式</button>
-                <button :class="{ on: symbolTab === 'uni' }" @click="symbolTab = 'uni'">常用符号</button>
+                <button :class="{ on: symbolTab === 'latex' }" @click="symbolTab = 'latex'">{{ $t('LaTeX 公式') }}</button>
+                <button :class="{ on: symbolTab === 'uni' }" @click="symbolTab = 'uni'">{{ $t('常用符号') }}</button>
               </div>
               <div class="sym-groups">
                 <div v-for="g in (symbolTab === 'latex' ? LATEX_GROUPS : UNICODE_GROUPS)" :key="g.name" class="sym-group">
@@ -2755,18 +2757,18 @@ onBeforeUnmount(() => {
           </div>
           <!-- AI 修改建议：内嵌到正文对应位置（Cursor 式），顶部提供全部接受/拒绝 -->
           <div v-if="aiBlocks.length" class="ai-blocks-toolbar">
-            <span class="ai-blocks-toolbar-tip"><AppIcon name="bot" /> 已找到 {{ aiBlocks.length }} 处修改建议（已内嵌到正文，逐个接受/拒绝）</span>
+            <span class="ai-blocks-toolbar-tip"><AppIcon name="bot" /> {{ $t('已找到') }} {{ aiBlocks.length }} {{ $t('处修改建议（已内嵌到正文，逐个接受/拒绝）') }}</span>
             <span class="ai-blocks-toolbar-ops">
-              <button class="ai-reject2" type="button" @click="rejectAllBlocks">✕ 全部拒绝</button>
-              <button class="ai-accept2" type="button" @click="acceptAllBlocks">✓ 全部接受</button>
+              <button class="ai-reject2" type="button" @click="rejectAllBlocks">{{ $t('✕ 全部拒绝') }}</button>
+              <button class="ai-accept2" type="button" @click="acceptAllBlocks">{{ $t('✓ 全部接受') }}</button>
             </span>
           </div>
           <div v-if="tableOps.show" class="table-ops" :style="{ left: tableOps.x + 'px', top: tableOps.y + 'px' }" @mousedown.prevent>
-            <button type="button" @click="tableOp('add-row')">加一行</button>
-            <button type="button" @click="tableOp('add-col')">加一列</button>
-            <button type="button" @click="tableOp('del-row')">删行</button>
-            <button type="button" @click="tableOp('del-col')">删列</button>
-            <button type="button" class="danger" @click="tableOp('del-table')">删表</button>
+            <button type="button" @click="tableOp('add-row')">{{ $t('加一行') }}</button>
+            <button type="button" @click="tableOp('add-col')">{{ $t('加一列') }}</button>
+            <button type="button" @click="tableOp('del-row')">{{ $t('删行') }}</button>
+            <button type="button" @click="tableOp('del-col')">{{ $t('删列') }}</button>
+            <button type="button" class="danger" @click="tableOp('del-table')">{{ $t('删表') }}</button>
           </div>
           <div
             ref="rightEl"
@@ -2789,14 +2791,14 @@ onBeforeUnmount(() => {
           ref="editorRef"
           v-model="content"
           class="editor-area"
-          aria-label="用 Markdown 写笔记：&#10;# 标题&#10;## 小节&#10;$\\frac{a}{b}$ 行内公式&#10;$$ ... $$ 块级公式&#10;```代码```" placeholder="用 Markdown 写笔记：&#10;# 标题&#10;## 小节&#10;$\\frac{a}{b}$ 行内公式&#10;$$ ... $$ 块级公式&#10;```代码```"
+          :aria-label="mdPlaceholder" :placeholder="mdPlaceholder"
           spellcheck="false"
         ></textarea>
         <div v-if="!content.trim()" class="src-empty-hint">
-          <span class="src-empty-title">源码为空</span>
-          <span>先在左侧写点内容，源码会实时同步到这里</span>
+          <span class="src-empty-title">{{ $t('源码为空') }}</span>
+          <span>{{ $t('先在左侧写点内容，源码会实时同步到这里') }}</span>
         </div>
-        <button class="src-close" @click="closeSource">收起 ▸</button>
+        <button class="src-close" @click="closeSource">{{ $t('收起 ▸') }}</button>
         </div>
         </div>
         </Transition>
@@ -2804,8 +2806,8 @@ onBeforeUnmount(() => {
 
       <!-- 底部状态栏：字数 / 阅读时长 / 自动保存状态 -->
       <div class="edit-footer">
-        <span class="edit-stats">共 {{ wordCount }} 字 · 约 {{ readMinutes }} 分钟</span>
-        <span class="save-status" :class="saveStatus" aria-live="polite" :tabindex="saveStatus === 'error' ? 0 : -1" :role="saveStatus === 'error' ? 'button' : undefined" :aria-label="saveStatus === 'error' ? '保存失败，点击重试保存' : undefined" :data-tip="saveStatus === 'error' ? '点击重试保存' : '编辑后 2 秒自动保存'" @click="saveStatus === 'error' && runAutosave()" @keydown.enter.prevent.self="saveStatus === 'error' && runAutosave()" @keydown.space.prevent.self="saveStatus === 'error' && runAutosave()"><i class="save-dot"></i>{{ saveStatusText }}</span>
+        <span class="edit-stats">{{ $t('共') }} {{ wordCount }} {{ $t('字 · 约') }} {{ readMinutes }} {{ $t('分钟') }}</span>
+        <span class="save-status" :class="saveStatus" aria-live="polite" :tabindex="saveStatus === 'error' ? 0 : -1" :role="saveStatus === 'error' ? 'button' : undefined" :aria-label="saveStatus === 'error' ? $t('保存失败，点击重试保存') : undefined" :data-tip="saveStatus === 'error' ? $t('点击重试保存') : $t('编辑后 2 秒自动保存')" @click="saveStatus === 'error' && runAutosave()" @keydown.enter.prevent.self="saveStatus === 'error' && runAutosave()" @keydown.space.prevent.self="saveStatus === 'error' && runAutosave()"><i class="save-dot"></i>{{ saveStatusText }}</span>
       </div>
 
       <!-- 光标后悬浮工具条：AI 新增 + 插入批注 -->
@@ -2815,127 +2817,127 @@ onBeforeUnmount(() => {
         :style="{ left: caretAi.x + 'px', top: caretAi.y + 'px' }"
         @mousedown.prevent
       >
-        <button class="caret-ai" data-tip="告诉 AI 在光标处新增内容" aria-label="告诉 AI 在光标处新增内容" @click="openAiEdit"><AppIcon name="sparkles" /></button>
-        <button class="caret-ai" data-tip="在光标处插入批注" aria-label="在光标处插入批注" @click="insertAnnotation"><AppIcon name="doc" /></button>
+        <button class="caret-ai" :data-tip="$t('告诉 AI 在光标处新增内容')" :aria-label="$t('告诉 AI 在光标处新增内容')" @click="openAiEdit"><AppIcon name="sparkles" /></button>
+        <button class="caret-ai" :data-tip="$t('在光标处插入批注')" :aria-label="$t('在光标处插入批注')" @click="insertAnnotation"><AppIcon name="doc" /></button>
       </div>
 
       <!-- 选中文字快捷工具条 -->
       <div v-if="selBar.show" class="sel-bar" :style="{ left: selBar.x + 'px', top: selBar.y + 'px' }" @mousedown.prevent>
-        <button data-tip="加粗" aria-label="加粗" @click="selFmt('bold')"><b>B</b></button>
-        <button data-tip="斜体" aria-label="斜体" @click="selFmt('italic')"><i>I</i></button>
-        <button data-tip="删除线" aria-label="删除线" @click="selFmt('strikeThrough')"><s>S</s></button>
-        <button data-tip="标题 1" aria-label="标题 1" @click="selFmtBlock('H1')">H1</button>
-        <button data-tip="标题 2" aria-label="标题 2" @click="selFmtBlock('H2')">H2</button>
-        <button data-tip="引用" aria-label="引用" @click="selFmtBlock('blockquote')">❝</button>
-        <button data-tip="AI 修改选中文字" aria-label="AI 修改选中文字" @click="openAiEdit"><AppIcon name="sparkles" /></button>
+        <button :data-tip="$t('加粗')" :aria-label="$t('加粗')" @click="selFmt('bold')"><b>B</b></button>
+        <button :data-tip="$t('斜体')" :aria-label="$t('斜体')" @click="selFmt('italic')"><i>I</i></button>
+        <button :data-tip="$t('删除线')" :aria-label="$t('删除线')" @click="selFmt('strikeThrough')"><s>S</s></button>
+        <button :data-tip="$t('标题 1')" :aria-label="$t('标题 1')" @click="selFmtBlock('H1')">H1</button>
+        <button :data-tip="$t('标题 2')" :aria-label="$t('标题 2')" @click="selFmtBlock('H2')">H2</button>
+        <button :data-tip="$t('引用')" :aria-label="$t('引用')" @click="selFmtBlock('blockquote')">❝</button>
+        <button :data-tip="$t('AI 修改选中文字')" :aria-label="$t('AI 修改选中文字')" @click="openAiEdit"><AppIcon name="sparkles" /></button>
       </div>
 
       <!-- AI 修改整页 -->
-      <div v-if="aiInstOpen" class="subpage" role="dialog" aria-modal="true" aria-label="AI 修改" v-trap="() => aiInstOpen = false">
+      <div v-if="aiInstOpen" class="subpage" role="dialog" aria-modal="true" :aria-label="$t('AI 修改')" v-trap="() => aiInstOpen = false">
         <div class="subpage-head">
-          <button class="back-btn" type="button" aria-label="返回" @click="aiInstOpen = false">←</button>
-          <h3><AppIcon name="sparkles" /> AI 修改</h3>
-          <button class="save-btn" type="button" :disabled="aiSugLoading || !aiInstText.trim()" @click="sendAiEdit">{{ aiSugLoading ? 'AI 生成中…' : '生成修改建议' }}</button>
+          <button class="back-btn" type="button" :aria-label="$t('返回')" @click="aiInstOpen = false">←</button>
+          <h3><AppIcon name="sparkles" /> {{ $t('AI 修改') }}</h3>
+          <button class="save-btn" type="button" :disabled="aiSugLoading || !aiInstText.trim()" @click="sendAiEdit">{{ aiSugLoading ? $t('AI 生成中…') : $t('生成修改建议') }}</button>
         </div>
         <div class="subpage-body">
-          <p class="subpage-tip">{{ aiSelRange && aiSelRange.toString().trim() ? '将修改选中的文字：' : '未选中文字，将在光标处新增内容。' }}</p>
+          <p class="subpage-tip">{{ aiSelRange && aiSelRange.toString().trim() ? $t('将修改选中的文字：') : $t('未选中文字，将在光标处新增内容。') }}</p>
           <blockquote v-if="aiSelRange && aiSelRange.toString().trim()" class="subpage-quote">{{ aiSelRange.toString().slice(0, 300) }}</blockquote>
-          <label class="subpage-label">告诉 AI 怎么改</label>
-          <textarea v-model="aiInstText" class="eq-input" rows="5" spellcheck="false" aria-label="例如：在二倍角公式后面加半角公式 / 把这段改得更简洁" placeholder="例如：在二倍角公式后面加半角公式 / 把这段改得更简洁"></textarea>
+          <label class="subpage-label">{{ $t('告诉 AI 怎么改') }}</label>
+          <textarea v-model="aiInstText" class="eq-input" rows="5" spellcheck="false" :aria-label="$t('例如：在二倍角公式后面加半角公式 / 把这段改得更简洁')" :placeholder="$t('例如：在二倍角公式后面加半角公式 / 把这段改得更简洁')"></textarea>
         </div>
       </div>
 
       <!-- 公式整页：实时预览 + 常用片段 -->
-      <div v-if="eqOpen" class="subpage" role="dialog" aria-modal="true" aria-label="编辑公式" v-trap="() => eqOpen = false">
+      <div v-if="eqOpen" class="subpage" role="dialog" aria-modal="true" :aria-label="$t('编辑公式')" v-trap="() => eqOpen = false">
         <div class="subpage-head">
-          <button class="back-btn" type="button" aria-label="返回" @click="eqOpen = false">←</button>
-          <h3>{{ eqEditingEl ? '编辑公式' : '插入公式' }}</h3>
-          <button class="save-btn" type="button" :disabled="!eqForm.trim()" @click="saveEq">{{ eqEditingEl ? '保存' : '插入' }}</button>
+          <button class="back-btn" type="button" :aria-label="$t('返回')" @click="eqOpen = false">←</button>
+          <h3>{{ eqEditingEl ? $t('编辑公式') : $t('插入公式') }}</h3>
+          <button class="save-btn" type="button" :disabled="!eqForm.trim()" @click="saveEq">{{ eqEditingEl ? $t('保存') : $t('插入') }}</button>
         </div>
         <div class="subpage-body">
           <div class="eq-preview" v-html="eqPreviewHtml"></div>
-          <label class="subpage-label">公式内容（LaTeX）</label>
-          <textarea v-model="eqForm" class="eq-input" rows="4" spellcheck="false" aria-label="例如：\frac{a}{b}" placeholder="例如：\frac{a}{b}"></textarea>
+          <label class="subpage-label">{{ $t('公式内容（LaTeX）') }}</label>
+          <textarea v-model="eqForm" class="eq-input" rows="4" spellcheck="false" :aria-label="$t('例如：\\frac{a}{b}')" :placeholder="$t('例如：\\frac{a}{b}')"></textarea>
           <div class="eq-snippets">
             <button v-for="sn in EQ_SNIPPETS" :key="sn.label" type="button" @click="eqForm = eqForm ? eqForm + ' ' + sn.code : sn.code">{{ sn.label }}</button>
           </div>
-          <label class="subpage-label">显示方式</label>
+          <label class="subpage-label">{{ $t('显示方式') }}</label>
           <div class="vis-seg">
-            <button class="vis-opt" :class="{ on: !eqInsertDisplay }" type="button" @click="eqInsertDisplay = false">行内公式</button>
-            <button class="vis-opt" :class="{ on: eqInsertDisplay }" type="button" @click="eqInsertDisplay = true">块级公式（独立一行）</button>
+            <button class="vis-opt" :class="{ on: !eqInsertDisplay }" type="button" @click="eqInsertDisplay = false">{{ $t('行内公式') }}</button>
+            <button class="vis-opt" :class="{ on: eqInsertDisplay }" type="button" @click="eqInsertDisplay = true">{{ $t('块级公式（独立一行）') }}</button>
           </div>
-          <button v-if="eqEditingEl" class="subpage-danger" type="button" @click="deleteEq">删除这个公式</button>
+          <button v-if="eqEditingEl" class="subpage-danger" type="button" @click="deleteEq">{{ $t('删除这个公式') }}</button>
         </div>
       </div>
 
       <!-- 插入表格整页：选行列/对齐/首列加粗，实时预览 -->
-      <div v-if="tablePageOpen" class="subpage" role="dialog" aria-modal="true" aria-label="插入表格" v-trap="() => tablePageOpen = false">
+      <div v-if="tablePageOpen" class="subpage" role="dialog" aria-modal="true" :aria-label="$t('插入表格')" v-trap="() => tablePageOpen = false">
         <div class="subpage-head">
-          <button class="back-btn" type="button" aria-label="返回" @click="tablePageOpen = false">←</button>
-          <h3>插入表格</h3>
-          <button class="save-btn" type="button" @click="insertTable">插入</button>
+          <button class="back-btn" type="button" :aria-label="$t('返回')" @click="tablePageOpen = false">←</button>
+          <h3>{{ $t('插入表格') }}</h3>
+          <button class="save-btn" type="button" @click="insertTable">{{ $t('插入') }}</button>
         </div>
         <div class="subpage-body">
           <div class="table-opts">
             <div class="stepper">
-              <span>行数</span>
+              <span>{{ $t('行数') }}</span>
               <button type="button" @click="tableRows = Math.max(2, tableRows - 1)">−</button>
               <b>{{ tableRows }}</b>
               <button type="button" @click="tableRows = Math.min(20, tableRows + 1)">＋</button>
             </div>
             <div class="stepper">
-              <span>列数</span>
+              <span>{{ $t('列数') }}</span>
               <button type="button" @click="tableCols = Math.max(1, tableCols - 1)">−</button>
               <b>{{ tableCols }}</b>
               <button type="button" @click="tableCols = Math.min(10, tableCols + 1)">＋</button>
             </div>
           </div>
-          <label class="subpage-label">对齐方式</label>
+          <label class="subpage-label">{{ $t('对齐方式') }}</label>
           <div class="vis-seg">
-            <button class="vis-opt" :class="{ on: tableAlign === 'left' }" type="button" @click="tableAlign = 'left'">左对齐</button>
-            <button class="vis-opt" :class="{ on: tableAlign === 'center' }" type="button" @click="tableAlign = 'center'">居中</button>
-            <button class="vis-opt" :class="{ on: tableAlign === 'right' }" type="button" @click="tableAlign = 'right'">右对齐</button>
+            <button class="vis-opt" :class="{ on: tableAlign === 'left' }" type="button" @click="tableAlign = 'left'">{{ $t('左对齐') }}</button>
+            <button class="vis-opt" :class="{ on: tableAlign === 'center' }" type="button" @click="tableAlign = 'center'">{{ $t('居中') }}</button>
+            <button class="vis-opt" :class="{ on: tableAlign === 'right' }" type="button" @click="tableAlign = 'right'">{{ $t('右对齐') }}</button>
           </div>
-          <label class="subpage-check"><input v-model="tableBoldFirst" type="checkbox" /> 首列加粗（适合做项目名）</label>
-          <label class="subpage-label">预览（插入后点单元格就能打字）</label>
+          <label class="subpage-check"><input v-model="tableBoldFirst" type="checkbox" /> {{ $t('首列加粗（适合做项目名）') }}</label>
+          <label class="subpage-label">{{ $t('预览（插入后点单元格就能打字）') }}</label>
           <div class="table-preview markdown-body" v-html="tablePreviewHtml"></div>
         </div>
       </div>
 
       <!-- 代码块整页：插入选语言 / 点已有代码块二次编辑 -->
-      <div v-if="codePageOpen" class="subpage" role="dialog" aria-modal="true" aria-label="插入代码块" v-trap="() => codePageOpen = false">
+      <div v-if="codePageOpen" class="subpage" role="dialog" aria-modal="true" :aria-label="$t('插入代码块')" v-trap="() => codePageOpen = false">
         <div class="subpage-head">
-          <button class="back-btn" type="button" aria-label="返回" @click="codePageOpen = false">←</button>
-          <h3>{{ codeEditingEl ? '编辑代码块' : '插入代码块' }}</h3>
-          <button class="save-btn" type="button" :disabled="!codeText.trim()" @click="saveCode">{{ codeEditingEl ? '保存' : '插入' }}</button>
+          <button class="back-btn" type="button" :aria-label="$t('返回')" @click="codePageOpen = false">←</button>
+          <h3>{{ codeEditingEl ? $t('编辑代码块') : $t('插入代码块') }}</h3>
+          <button class="save-btn" type="button" :disabled="!codeText.trim()" @click="saveCode">{{ codeEditingEl ? $t('保存') : $t('插入') }}</button>
         </div>
         <div class="subpage-body">
-          <label class="subpage-label">语言</label>
+          <label class="subpage-label">{{ $t('语言') }}</label>
           <div class="code-langs">
             <button v-for="l in codeLangOptions" :key="l" type="button" class="code-lang" :class="{ on: codeLang === l }" @click="codeLang = l">{{ l }}</button>
           </div>
-          <label class="subpage-label">代码</label>
-          <textarea v-model="codeText" class="eq-input code-input" rows="12" spellcheck="false" aria-label="代码内容" placeholder="把代码粘到这里"></textarea>
-          <button v-if="codeEditingEl" class="subpage-danger" type="button" @click="deleteCode">删除这个代码块</button>
+          <label class="subpage-label">{{ $t('代码') }}</label>
+          <textarea v-model="codeText" class="eq-input code-input" rows="12" spellcheck="false" :aria-label="$t('代码内容')" :placeholder="$t('把代码粘到这里')"></textarea>
+          <button v-if="codeEditingEl" class="subpage-danger" type="button" @click="deleteCode">{{ $t('删除这个代码块') }}</button>
         </div>
       </div>
 
       <!-- 封面整页 -->
-      <div v-if="coverPageOpen" class="subpage" role="dialog" aria-modal="true" aria-label="设置封面" v-trap="() => coverPageOpen = false">
+      <div v-if="coverPageOpen" class="subpage" role="dialog" aria-modal="true" :aria-label="$t('设置封面')" v-trap="() => coverPageOpen = false">
         <div class="subpage-head">
-          <button class="back-btn" type="button" aria-label="返回" @click="coverPageOpen = false">←</button>
-          <h3>设置封面</h3>
-          <button class="save-btn" type="button" @click="coverPageOpen = false">完成</button>
+          <button class="back-btn" type="button" :aria-label="$t('返回')" @click="coverPageOpen = false">←</button>
+          <h3>{{ $t('设置封面') }}</h3>
+          <button class="save-btn" type="button" @click="coverPageOpen = false">{{ $t('完成') }}</button>
         </div>
         <div class="subpage-body cover-body">
-          <p class="subpage-tip">封面会在阅览室像书一样展示；不设封面时按标题自动生成。</p>
+          <p class="subpage-tip">{{ $t('封面会在阅览室像书一样展示；不设封面时按标题自动生成。') }}</p>
           <div class="cover-page-preview">
-            <BookCover :doc="{ title: title || '未命名', type: type || '笔记', cover: cover }" size="lg" />
+            <BookCover :doc="{ title: title || $t('未命名'), type: type || $t('笔记'), cover: cover }" size="lg" />
           </div>
-          <p class="subpage-tip">{{ cover ? '当前使用自定义封面，换图或移除后保存生效。' : '当前是自动生成的封面。' }}</p>
+          <p class="subpage-tip">{{ cover ? $t('当前使用自定义封面，换图或移除后保存生效。') : $t('当前是自动生成的封面。') }}</p>
           <div class="cover-ops">
-            <button class="cover-op primary" type="button" @click="coverFileInput && coverFileInput.click()">{{ cover ? '更换图片' : '选择图片' }}</button>
-            <button v-if="cover" class="cover-op danger" type="button" @click="clearCover">移除封面</button>
+            <button class="cover-op primary" type="button" @click="coverFileInput && coverFileInput.click()">{{ cover ? $t('更换图片') : $t('选择图片') }}</button>
+            <button v-if="cover" class="cover-op danger" type="button" @click="clearCover">{{ $t('移除封面') }}</button>
           </div>
         </div>
       </div>

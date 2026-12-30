@@ -4,6 +4,7 @@
 // 以前阅读页无条件拼 '/uploads/' + attachment，私密附件变成
 // /uploads//uploads/...?exp= 直接坏掉，预览判断 startsWith('imports/')
 // 也让私密导入笔记的「查看原文件」消失。这里统一解析，不破坏签名。
+import { t } from '../i18n/index.js'
 const KIND = {
   image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
   document: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'],
@@ -35,7 +36,7 @@ export function attachmentInfo(att, name) {
     url,
     ext,
     kind,
-    label: (ext ? ext.toUpperCase() + ' ' : '') + LABEL[kind],
+    label: (ext ? ext.toUpperCase() + ' ' : '') + t(LABEL[kind]),
     // document 走后端 /api/preview 转 PDF；image/text/video/audio 浏览器原生；
     // archive/other 不假装能预览，卡上明说并给下载。
     previewable: kind !== 'archive' && kind !== 'other',

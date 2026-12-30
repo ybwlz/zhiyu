@@ -92,8 +92,8 @@ test('图标钮/符号钮有名字，行内操作钮名字带对象名', () => {
     ['views/AdminPanel.vue', /delDoc\(d\)"[^>]*:aria-label=|:aria-label="[^"]*"[^>]*delDoc\(d\)/],
     ['views/Friends.vue', /:aria-label="'给' \+ \(u\.nickname/],
     ['views/Messages.vue', /g-remove"[^>]*:aria-label="[^"]*m\.nickname/],
-    ['views/NoteReader.vue', /rd-ol-x"[^>]*aria-label="关闭目录"/],
-    ['views/NoteReader.vue', /att-preview-x"[^>]*aria-label="关闭附件预览"/],
+    ['views/NoteReader.vue', /rd-ol-x"[^>]*:aria-label="\$t\('关闭目录'\)"/],
+    ['views/NoteReader.vue', /att-preview-x"[^>]*:aria-label="\$t\('关闭附件预览'\)"/],
   ]
   for (const [file, re] of checks) assert.match(read(file), re, `${file} 缺 ${re}`)
   // 全站纯符号按钮（✕/···）必须有 aria-label
@@ -115,9 +115,9 @@ test('AI 助手面板键盘：Esc 关并回 AI 球、打开焦点进输入框、
   assert.match(ai, /aria-live="polite"/, '无礼貌播报区')
   assert.match(ai, /AI 回答完成|回答已生成/, '完成播报文案缺失')
   assert.doesNotMatch(ai, /class="ai-messages"[^>]*aria-live/, '消息流整区 aria-live 会逐字刷屏')
-  assert.match(ai, /aria-label="关闭 AI 助手"/, '关闭钮无名')
+  assert.match(ai, /:aria-label="\$t\('关闭 AI 助手'\)"/, '关闭钮无名')
   assert.match(ai, /class="ai-input"[^>]*aria-label=|aria-label="[^"]*"[^>]*class="ai-input"/, '输入框无名')
-  assert.match(ai, /:aria-label="'删除会话《' \+ s\.title/, '删会话钮名字不带对象')
+  assert.match(ai, /:aria-label="\$t\('删除会话《'\) \+ s\.title/, '删会话钮名字不带对象')
   assert.match(ai, /role="complementary"|role="dialog"/, '面板无地标角色')
   // 发送/停止/存笔记是真 button（键盘可达），存笔记走 actions 真按钮
   assert.match(ai, /<button v-if="thinking" class="ai-send ai-stop" type="button"/)
