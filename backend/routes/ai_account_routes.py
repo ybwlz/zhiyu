@@ -524,4 +524,19 @@ def save_note(user=None):
         conn.commit()
     finally:
         conn.close()
-    return jsonify({'ok': True, 'id': new_id, 'public_id': pid_val})
+    # 聊天存为笔记也建导入任务（2026-12-31）：任务中心对账，
+    # result 带字数/截断/标题；建任务失败不挡已存的笔记。
+    task_id = None
+    try:
+        import import_tasks as _it
+        task_id = _it.create_task(user['id'], 'AI 聊天',
+                                  title=title[:255], mode='text')
+        _it.finish_task(task_id, user['id'], {
+            'id': new_id, 'title': title[:255], 'kind': 'text',
+            'chars': len(content), 'truncated': False,
+            'source': 'ai-chat'})
+    except Exception as e:
+        print('[ai-save-note] 建导入任务失败：', e, flush=True)
+    return jsonify({'ok': True, 'id': new_id, 'public_id': pid_val,
+                    'title': title[:255], 'chars': len(content),
+                    'truncated': False, 'task_id': task_id})

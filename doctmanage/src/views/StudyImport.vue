@@ -126,7 +126,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { importFileCheck, uploadFileCheck, mergePickedFiles, archiveFileCheck } from '@/utils/webExportSeries.js'
-import { IMPORT_MODES, isImportImage, classifyDefaultMode, classifyKindLabel, importTaskLabel, convertEndpoint, pollImportTask } from '@/utils/webImportTasks.js'
+import { IMPORT_MODES, isImportImage, classifyDefaultMode, classifyKindLabel, importTaskLabel, importCharsSuffix, convertEndpoint, pollImportTask } from '@/utils/webImportTasks.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { flattenFolders } from '@/utils/webMcpScope.js'
 import { useRoute, useRouter } from 'vue-router'
@@ -225,7 +225,7 @@ async function convertItem(it, kind) {
       t => { it.note = importTaskLabel(t) })
     if (task.status === 'failed') throw new Error(task.error || t('转换失败，请重试'))
     it.convertedId = task.doc_id
-    it.note = kind === 'handwriting' ? t('已转成手写笔记（原件还在）') : t('已转成文字笔记（原件还在）')
+    it.note = (kind === 'handwriting' ? t('已转成手写笔记（原件还在）') : t('已转成文字笔记（原件还在）')) + importCharsSuffix(task, kind === 'handwriting')
     toast.success(it.note)
   } catch (e) { toast.error(e?.response ? errText(e) : (e.message || t('转换失败，请重试'))) }
   it.converting = false
@@ -249,7 +249,7 @@ async function runImport() {
       if (isImportImage(it.file.name)) {
         const res = await api.post('/ink-import', fd, { timeout: 300000 })
         it.state = 'ok'; it.docId = res.data.id ?? res.data.data?.id; it.kind = 'handwriting'
-        it.note = t('已导入成图片笔记，进书房了')
+        it.note = t('已导入成图片笔记，进书房了') + importCharsSuffix(res.data, true)
       } else {
         fd.append('mode', it.mode || 'auto')
         const res = await api.post('/import/async', fd, { timeout: 120000 })
@@ -259,8 +259,7 @@ async function runImport() {
           t => { it.note = importTaskLabel(t) })
         if (task.status === 'failed') throw new Error(task.error || t('导入失败，请重试'))
         it.state = 'ok'; it.docId = task.doc_id; it.kind = task.kind || 'text'
-        const chars = task.result?.chars
-        it.note = chars ? t('{label}，识别 {n} 字', { label: importTaskLabel(task), n: chars }) : importTaskLabel(task)
+        it.note = importTaskLabel(task)
       }
     } catch (e) { it.state = 'failed'; it.error = e?.response ? errText(e) : (e.message || t('导入失败，请重试')) }
   }
@@ -283,7 +282,7 @@ const packProgress = ref(null)
 const packSeriesId = ref(null)
 const packDone = computed(() => packResults.value.some(r => r.status === 'ok' && r.doc_id))
 function packStateText(r) {
-  if (r.status === 'ok') return r.note || (r.chars ? t('已导入，提取 {n} 字', { n: r.chars }) : t('已导入'))
+  if (r.status === 'ok') return r.note || (t('已导入') + importCharsSuffix(r, r.kind === 'handwriting'))
   if (r.status === 'skipped') return t('跳过：{e}', { e: r.error || '' })
   return t('没成：{e}', { e: r.error || t('失败，可只重试这篇') })
 }

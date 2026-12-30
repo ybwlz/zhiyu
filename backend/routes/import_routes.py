@@ -757,8 +757,13 @@ def import_bytes_to_doc(user, raw, filename, title='', type_val='笔记',
                     return None, {'error': msg}, status
                 return ({'id': data['id'], 'slug': '', 'public_id': '',
                          'title': data['title'],
-                         'chars': data.get('ocr_chars', 0),
-                         'truncated': False, 'source_file': orig_name,
+                         'chars': data.get('chars',
+                                           data.get('ocr_chars', 0)),
+                         'truncated': bool(data.get('truncated')),
+                         'ocr_chars': data.get('ocr_chars', 0),
+                         'vector_truncated':
+                             bool(data.get('vector_truncated')),
+                         'source_file': orig_name,
                          'stage': 'done', 'kind': 'handwriting',
                          'pages': data.get('pages'),
                          'vector_strokes': data.get('vector_strokes'),
@@ -1084,6 +1089,7 @@ def import_archive(user=None):
     import json as _json
     import posixpath
     import zipfile
+    task_id = None
     try:
         destination = (request.form.get('destination') or 'study').strip()
         if destination not in ('study', 'series'):
@@ -1166,6 +1172,20 @@ def import_archive(user=None):
             return jsonify({'error': '包里没有可导入的文件'}), 400
 
         entries.sort(key=lambda e: _natural_key(e[0]))
+        # 整包/批量/合集也建导入任务（2026-12-31）：任务中心对账
+        # 能看到整包结果与总字数，不只单文件有记录。建任务失败
+        # 不挡导入本身。
+        try:
+            import import_tasks as _it
+            task_id = _it.create_task(
+                user['id'], pack_name or '整包导入',
+                title=(request.form.get('series_title') or '').strip()
+                or pack_name or '整包导入', mode='auto')
+            _it.update_task(task_id, status='running', stage='parsing',
+                            progress=10)
+        except Exception as e:
+            print('[import-archive] 建任务失败：', e, flush=True)
+            task_id = None
         results = []
         # 第一趟：图片跟随上传（相对引用改写要用），失败明说不拖死整包
         image_urls = {}
@@ -1295,23 +1315,61 @@ def import_archive(user=None):
                 conn.commit()
             finally:
                 conn.close()
+        total_chars = sum(r.get('chars') or 0 for r in ok_docs)
+        any_truncated = any(r.get('truncated') for r in ok_docs)
+        fail_count = len([r for r in results if r['status'] == 'failed'])
+        skip_count = len([r for r in results if r['status'] == 'skipped'])
         if not ok_docs:
+            if task_id:
+                try:
+                    import import_tasks as _it
+                    _it.fail_task(task_id, user['id'],
+                                  '这一包没有一篇导入成功',
+                                  title=pack_name or '整包导入')
+                except Exception:
+                    pass
             return jsonify({
                 'error': '这一包没有一篇导入成功，看下面每篇的原因',
                 'results': results, 'ok_count': 0,
-                'fail_count': len([r for r in results if r['status'] == 'failed']),
-                'skip_count': len([r for r in results if r['status'] == 'skipped']),
+                'fail_count': fail_count,
+                'skip_count': skip_count,
+                'chars': 0, 'truncated': False, 'task_id': task_id,
             }), 400
+        pack_title = ((request.form.get('series_title') or '').strip()
+                      if destination == 'series' else '') \
+            or re.sub(r'\.zip$', '', pack_name, flags=re.I) or '整包导入'
+        if task_id:
+            try:
+                import import_tasks as _it
+                _it.finish_task(task_id, user['id'], {
+                    'id': series_id or (doc_ids[0] if doc_ids else None),
+                    'title': pack_title, 'kind': 'archive',
+                    'chars': total_chars, 'truncated': any_truncated,
+                    'ok_count': len(ok_docs), 'fail_count': fail_count,
+                    'skip_count': skip_count, 'series_id': series_id,
+                    'destination': destination})
+            except Exception as e:
+                print('[import-archive] 任务收尾失败：', e, flush=True)
         return jsonify({
             'results': results,
             'ok_count': len(ok_docs),
-            'fail_count': len([r for r in results if r['status'] == 'failed']),
-            'skip_count': len([r for r in results if r['status'] == 'skipped']),
+            'fail_count': fail_count,
+            'skip_count': skip_count,
+            'chars': total_chars,
+            'truncated': any_truncated,
+            'task_id': task_id,
             'series_id': series_id,
             'destination': destination,
         })
     except Exception as e:
         print('[ERROR]', e)
+        if task_id:
+            try:
+                import import_tasks as _it
+                _it.fail_task(task_id, user['id'], '导入失败，请稍后再试',
+                              title='整包导入')
+            except Exception:
+                pass
         return jsonify({'error': '导入失败，请稍后再试'}), 500
 
 
@@ -1486,6 +1544,7 @@ def convert_to_text(doc_id, user=None):
         finally:
             conn.close()
         on_stage('done', 100)
-        return {'id': new_id, 'title': title_val, 'chars': len(md)}, None
+        return {'id': new_id, 'title': title_val, 'chars': len(md),
+                'truncated': False}, None
 
     return _convert_async(user, doc, 'text', work)

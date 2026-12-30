@@ -368,4 +368,8 @@ export default {
   "（搜索只筛显示，清空会删全部，不只是看到的）": "(Search only filters the view — emptying deletes everything, not just what you see)",
   "{a}（私密，已进书房）": "{a} (private, saved to your Library)",
   "读到 {a}%": "{a}% read",
+  "，识别 {n} 字可搜索": ", {n} characters recognized for search",
+  "，提取 {n} 字": ", {n} characters extracted",
+  "（内容过长已截断）": " (truncated — content was too long)",
+  "整包导入完成，进书房了": "Bundle imported, now in your Library",
 }

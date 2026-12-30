@@ -90,9 +90,10 @@
 <div class="row" style="border-bottom:none;padding-bottom:2px"><div class="row-main"><span>{{t.title||t.filename||$t('导入的笔记')}}</span>
 <span class="meta">{{t.filename}}<template v-if="t.created_at"> · {{t.created_at}}</template></span></div>
 <span class="tag" :class="{bad:t.status==='failed'}">{{importTaskLabel(t)}}</span>
-<button v-if="t.status==='done'&&t.doc_id&&t.kind!=='handwriting'" class="btn" :disabled="convertingId===t.id" @click="convertServer(t,'handwriting')">{{convertingId===t.id?$t('转换中…'):$t('转为手写')}}</button>
+<button v-if="t.status==='done'&&t.doc_id&&t.kind==='text'" class="btn" :disabled="convertingId===t.id" @click="convertServer(t,'handwriting')">{{convertingId===t.id?$t('转换中…'):$t('转为手写')}}</button>
 <button v-if="t.status==='done'&&t.doc_id&&t.kind==='handwriting'" class="btn" :disabled="convertingId===t.id" @click="convertServer(t,'text')">{{convertingId===t.id?$t('转换中…'):$t('转为文字')}}</button>
-<button v-if="t.doc_id" class="btn" @click="$router.push('/zhiyu/notes/'+t.doc_id)">{{ $t('打开笔记') }}</button></div>
+<button v-if="t.kind==='archive'&&t.result?.series_id" class="btn" @click="$router.push('/zhiyu/series/'+t.result.series_id)">{{ $t('去看这本合集') }}</button>
+<button v-else-if="t.doc_id&&t.kind!=='archive'" class="btn" @click="$router.push('/zhiyu/notes/'+t.doc_id)">{{ $t('打开笔记') }}</button></div>
 <div v-if="t.status==='pending'||t.status==='running'" class="bar"><i :style="{width:(t.progress||0)+'%'}"></i></div>
 </div>
 <div class="sec-row"><h2 class="sec">{{ $t('导入导出队列') }}</h2><button v-if="tasks.length" class="btn small" @click="clearTasks">{{ $t('清空记录') }}</button></div>
@@ -118,7 +119,7 @@ import {taskStatusLabel,errMsg} from '@/utils/webSync3.js'
 import {loadAiTaskRegistry,saveAiTaskRegistry,upsertAiTaskEntry,parseAiTask,
   parsePaperNoteResult,parsePipelineResult,pipelineFailureMessage,aiTaskTitle,
   questionConfirmPayload,flashcardConfirmPayload} from '@/utils/webPipeline.js'
-import {importTaskLabel,convertEndpoint,pollImportTask,isImportImage} from '@/utils/webImportTasks.js'
+import {importTaskLabel,importCharsSuffix,convertEndpoint,pollImportTask,isImportImage} from '@/utils/webImportTasks.js'
 import {EXPORT_FORMATS,EXPORT_MODES,exportModeAllowed,exportFilename,exportTaskTitle,parseLocalTasks,parseExportErrorText,importFileCheck,uniqueExportFilename,archiveFileCheck,enqueueSeriesExport,enqueueBackupExport} from '@/utils/webExportSeries.js'
 import {flattenFolders} from '@/utils/webMcpScope.js'
 import {useAuthStore} from '@/stores/auth.js'
@@ -243,7 +244,7 @@ async function runOneImport(t,f){
   try{
     if(isImportImage(f.name)){
       const r=await api.post('/ink-import',fd,{timeout:300000})
-      patchTask(t,{status:'done',note:tr('已导入成图片笔记，进书房了'),docId:r.data.id??r.data.data?.id,progress:null})
+      patchTask(t,{status:'done',note:tr('已导入成图片笔记，进书房了')+importCharsSuffix(r.data,true),docId:r.data.id??r.data.data?.id,progress:null})
       loadServerTasks()
       return true
     }
@@ -261,7 +262,7 @@ async function runOneImport(t,f){
     if(isZip){
       const bad=(r.data.results||[]).filter(x=>x.status==='failed')
       patchTask(t,{status:'done',progress:null,
-        note:tr('整包导入 {a} 篇进书房（私密）', { a: r.data.ok_count })+(r.data.skip_count?tr('，跳过 {a} 个', { a: r.data.skip_count }):'')+(bad.length?tr('，{a} 篇没成：', { a: bad.length })+bad.map(x=>x.name).join(tr('、')):'')})
+        note:tr('整包导入 {a} 篇进书房（私密）', { a: r.data.ok_count })+importCharsSuffix(r.data)+(r.data.skip_count?tr('，跳过 {a} 个', { a: r.data.skip_count }):'')+(bad.length?tr('，{a} 篇没成：', { a: bad.length })+bad.map(x=>x.name).join(tr('、')):'')})
     }else{
       patchTask(t,{status:'done',note:tr('{a}（私密，已进书房）',{a:r.data.title||''}),docId:r.data.id,progress:null})
     }

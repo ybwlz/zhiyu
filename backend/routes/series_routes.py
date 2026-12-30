@@ -1268,6 +1268,8 @@ def _run_batch_upload(user, series_id, items, type_val,
         result.update(status='created', doc_id=imported['id'],
                       public_id=imported.get('public_id'),
                       kind=imported.get('kind', 'text'),
+                      chars=imported.get('chars', 0),
+                      truncated=bool(imported.get('truncated')),
                       title=imported.get('title') or result['title'])
         results.append(result)
 
@@ -1282,7 +1284,31 @@ def _run_batch_upload(user, series_id, items, type_val,
         conn.commit()
     finally:
         conn.close()
-    return {'series': detail, 'results': results}
+    # 合集整套也建导入任务（2026-12-31）：任务中心对账总字数/
+    # 截断；建任务失败不挡已成的合集。
+    task_id = None
+    total_chars = sum(r.get('chars') or 0 for r in results
+                      if r['status'] == 'created')
+    any_truncated = any(r.get('truncated') for r in results
+                        if r['status'] == 'created')
+    try:
+        import import_tasks as _it
+        series_title = (row or {}).get('title') or '合集整套上传'
+        task_id = _it.create_task(user['id'], series_title,
+                                  title=series_title, mode='auto')
+        if _created:
+            _it.finish_task(task_id, user['id'], {
+                'id': series_id, 'title': series_title,
+                'kind': 'archive', 'chars': total_chars,
+                'truncated': any_truncated,
+                'ok_count': len(_created), 'series_id': series_id})
+        else:
+            _it.fail_task(task_id, user['id'],
+                          '这一套没有一篇传成功', title=series_title)
+    except Exception as e:
+        print('[series-batch] 建导入任务失败：', e, flush=True)
+    return {'series': detail, 'results': results, 'task_id': task_id,
+            'chars': total_chars, 'truncated': any_truncated}
 
 
 @bp.route('/api/series/batch-upload', methods=['POST'])

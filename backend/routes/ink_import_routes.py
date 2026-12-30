@@ -332,6 +332,9 @@ def create_ink_import_doc(user, raw, name, title='', folder_id=None,
             unlocked = _error is None
         except Exception as e:
             print('[ink-import] 默认转矢量失败：', e, flush=True)
+    # 字数/截断统一口径：chars=识别字数（没识别出是 0=不知道，
+    # 客户端不报假 0）；truncated=笔画超限或识别页数超限被截。
+    ocr_truncated_pages = max(0, pages - MAX_OCR_PAGES)
     return {
         'id': doc_id, 'title': title_val, 'pages': pages,
         'unlocked': unlocked,
@@ -339,6 +342,9 @@ def create_ink_import_doc(user, raw, name, title='', folder_id=None,
         'vector_strokes': stats['strokes'],
         'vector_truncated': stats['truncated'],
         'ocr_status': ocr_status, 'ocr_chars': ocr_chars,
+        'chars': ocr_chars,
+        'truncated': bool(stats['truncated'] or ocr_truncated_pages),
+        'ocr_truncated_pages': ocr_truncated_pages,
         'kind': 'handwriting',
     }, None
 

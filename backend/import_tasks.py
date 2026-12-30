@@ -128,10 +128,38 @@ def _notify(user_id, ntype, doc_id, extra):
         print('[import-task] 通知失败：', e, flush=True)
 
 
+def normalize_result(result):
+    """导入结果统一口径（2026-12-31）：不管哪个入口（单文件/批量/
+    整包/合集/聊天存为笔记/手写文件/转换），result 都带 chars
+    （提取字数，手写为识别字数，不知道是 0）、truncated（是否
+    截断：正文超限/笔画超限/识别页数超限）、resultTitle（服务端
+    定的标题，App 成功提示认它）。旧结果只有 ocr_chars/
+    vector_truncated/ocr_truncated_pages 的，读时在这里归一。"""
+    out = dict(result or {})
+    chars = out.get('chars')
+    if not isinstance(chars, (int, float)) or isinstance(chars, bool):
+        chars = out.get('ocr_chars')
+    try:
+        chars = max(0, int(chars or 0))
+    except (TypeError, ValueError):
+        chars = 0
+    truncated = out.get('truncated')
+    if not isinstance(truncated, bool):
+        truncated = bool(out.get('vector_truncated')
+                         or out.get('ocr_truncated_pages'))
+    title = out.get('title') or out.get('resultTitle') or ''
+    out['chars'] = chars
+    out['truncated'] = truncated
+    out['title'] = title
+    out['resultTitle'] = title
+    return out
+
+
 def finish_task(task_id, user_id, result):
-    doc_id = (result or {}).get('id')
-    kind = (result or {}).get('kind') or 'text'
-    title = (result or {}).get('title') or ''
+    result = normalize_result(result)
+    doc_id = result.get('id')
+    kind = result.get('kind') or 'text'
+    title = result.get('title') or ''
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -147,7 +175,9 @@ def finish_task(task_id, user_id, result):
     finally:
         conn.close()
     _notify(user_id, 'import_done', doc_id,
-            {'task_id': task_id, 'title': title, 'kind': kind})
+            {'task_id': task_id, 'title': title, 'kind': kind,
+             'chars': result['chars'],
+             'truncated': result['truncated']})
 
 
 def fail_task(task_id, user_id, message, title=''):
@@ -173,6 +203,7 @@ def _row_to_task(row):
             result = json.loads(result)
         except Exception:
             result = None
+    result = normalize_result(result) if result else None
     return {
         'id': row['id'],
         'filename': row.get('filename') or '',
@@ -186,6 +217,11 @@ def _row_to_task(row):
         'progress': row.get('progress') or 0,
         'doc_id': row.get('doc_id'),
         'error': row.get('error'),
+        # 顶层也回字数/截断/结果标题，客户端不用钻 result
+        'chars': (result or {}).get('chars', 0),
+        'truncated': (result or {}).get('truncated', False),
+        'result_title': (result or {}).get('resultTitle')
+        or row.get('title') or '',
         'result': result,
         'created_at': str(row.get('created_at') or ''),
         'finished_at': str(row.get('finished_at') or ''),

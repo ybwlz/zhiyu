@@ -22,11 +22,30 @@ export function classifyKindLabel(info) {
 export function importTaskDone(task) {
   return !!task && (task.status === 'done' || task.status === 'failed')
 }
+// 字数/截断后缀（2026-12-31）：后端任务顶层与 result 都回
+// chars/truncated；chars=0 是「不知道」不是提取了 0 字，不报假 0。
+export function importCharsSuffix(obj, handwriting = false) {
+  if (!obj) return ''
+  const r = obj.result || obj.data?.data || obj.data || {}
+  const chars = Number(obj.chars ?? r.chars ?? r.ocr_chars ?? obj.ocr_chars ?? 0)
+  const truncated = !!(obj.truncated ?? r.truncated)
+  let suffix = ''
+  if (chars > 0) suffix += handwriting
+    ? tr('，识别 {n} 字可搜索', { n: chars })
+    : tr('，提取 {n} 字', { n: chars })
+  if (truncated) suffix += tr('（内容过长已截断）')
+  return suffix
+}
 export function importTaskLabel(task) {
   if (!task) return ''
   if (task.status === 'failed') return tr('没成：') + (task.error || tr('导入失败，请重试'))
   if (task.status === 'done') {
-    return task.kind === 'handwriting' ? tr('已导入成手写笔记，进书房了') : tr('已导入成文字笔记，进书房了')
+    const base = task.kind === 'handwriting'
+      ? tr('已导入成手写笔记，进书房了')
+      : task.kind === 'archive'
+        ? tr('整包导入完成，进书房了')
+        : tr('已导入成文字笔记，进书房了')
+    return base + importCharsSuffix(task, task.kind === 'handwriting')
   }
   const stage = task.stage_label ? st(task, 'stage_label') : tr('排队中')
   return task.progress ? `${stage}（${task.progress}%）` : stage
