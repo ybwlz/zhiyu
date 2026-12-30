@@ -15,8 +15,13 @@ import aiUtils from './en-ai-utils.js'
 import study from './en-study.js'
 import tasksSeries from './en-tasks-series.js'
 import social from './en-social.js'
+import adminPanel from './en-admin-panel.js'
+import site from './en-site.js'
+import tools4 from './en-tools4.js'
+import changelog from './en-changelog.js'
+import serverCopy from './en-server-copy.js'
 
-export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils, ...study, ...tasksSeries, ...social }
+export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils, ...study, ...tasksSeries, ...social, ...adminPanel, ...site, ...tools4, ...changelog, ...serverCopy }
 export const LANGUAGE_KEY = 'zhiyu_language'
 
 export const i18nState = reactive({ pref: 'system', locale: 'zh' })

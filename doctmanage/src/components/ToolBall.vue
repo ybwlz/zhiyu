@@ -11,7 +11,7 @@
     class="tball"
     :class="{ placed: !!ballPos, 'is-hidden': panelOpen, minimized, sleeping, dragging: !!drag }"
     :style="ballStyle"
-    tabindex="0" role="button" :aria-label="petSpecies ? `${petName || '宠物'}，长按打开菜单，双击摸它，拖动换位置` : '打开 AI 助手'"
+    tabindex="0" role="button" :aria-label="petSpecies ? `${$t(petName || '宠物')}，长按打开菜单，双击摸它，拖动换位置` : '打开 AI 助手'"
     @keydown.enter.prevent="onEnter"
     @keydown.esc="closeMenu"
     @pointerdown="onDown"
@@ -23,7 +23,7 @@
     <div class="tball-inner" :class="{ petting, 'has-pet': !!petSpecies }">
       <!-- 领养了宠物：浮层就是自己的那只（六只形态，气泡贴着它同容器）；
            没领养/未登录：这是 AI 助手入口，不冒充宠物 -->
-      <span v-if="petSpecies" class="tball-pet"><PetFigure :species="petSpecies" :state="(sleeping || forcedSleep) && !minimized ? 'sleep' : 'idle'" :label="petName || '宠物'" :tempo="petTempo(petSpecies, petPreset)" /></span>
+      <span v-if="petSpecies" class="tball-pet"><PetFigure :species="petSpecies" :state="(sleeping || forcedSleep) && !minimized ? 'sleep' : 'idle'" :label="$t(petName || '宠物')" :tempo="petTempo(petSpecies, petPreset)" /></span>
       <AiAvatar v-else :sleeping="sleeping && !minimized" />
     </div>
     <!-- 打瞌睡：飘 Zzz -->
@@ -46,7 +46,7 @@
       <button class="tball-bubble-x" type="button" aria-label="关闭" @click.stop="bubble = null">✕</button>
     </div>
     <!-- 长按菜单五项（与 App 一致）：喂食/专注/睡眠/聊天/主页，小一号贴宠物 -->
-    <div v-if="menuOpen && !minimized" class="tball-menu" :class="bubbleClass" role="menu" :aria-label="`${petName || '宠物'}菜单`" @pointerdown.stop>
+    <div v-if="menuOpen && !minimized" class="tball-menu" :class="bubbleClass" role="menu" :aria-label="`${$t(petName || '宠物')}菜单`" @pointerdown.stop>
       <button type="button" role="menuitem" :disabled="menuBusy || petCheckedIn" @click.stop="menuFeed">{{ petCheckedIn ? '已喂食' : '喂食' }}</button>
       <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuFocus">专注</button>
       <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuSleep">睡眠</button>

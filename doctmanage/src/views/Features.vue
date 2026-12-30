@@ -4,9 +4,9 @@
     <div class="st-grain" aria-hidden="true"></div>
     <div class="st-wrap">
       <header class="st-head">
-        <p class="st-kicker">FEATURES · 功能一览</p>
-        <h1 class="st-title">为“记得住”而做的事</h1>
-        <p class="st-desc">从采集、整理到复习，覆盖个人知识库的完整链路。以下为当前版本界面示意（墨白主题，示例数据），无需登录即可浏览。</p>
+        <p class="st-kicker">{{ $t('FEATURES · 功能一览') }}</p>
+        <h1 class="st-title">{{ $t('为“记得住”而做的事') }}</h1>
+        <p class="st-desc">{{ $t('从采集、整理到复习，覆盖个人知识库的完整链路。以下为当前版本界面示意（墨白主题，示例数据），无需登录即可浏览。') }}</p>
       </header>
 
       <!-- 场景展示：图文交替 -->
@@ -18,30 +18,30 @@
       >
         <div class="show-copy">
           <p class="show-kicker"><span class="st-num">{{ String(i + 1).padStart(2, '0') }}</span> — {{ s.kicker }}</p>
-          <h2 class="show-title">{{ s.title }}</h2>
-          <p class="show-desc">{{ s.desc }}</p>
+          <h2 class="show-title">{{ $t(s.title) }}</h2>
+          <p class="show-desc">{{ $t(s.desc) }}</p>
           <ul class="show-points">
-            <li v-for="p in s.points" :key="p"><AppIcon name="check" class="show-check" />{{ p }}</li>
+            <li v-for="p in s.points" :key="p"><AppIcon name="check" class="show-check" />{{ $t(p) }}</li>
           </ul>
         </div>
         <div class="show-shot">
-          <img :src="s.img" :alt="s.title" loading="lazy" />
+          <img :src="s.img" :alt="$t(s.title)" loading="lazy" />
         </div>
       </section>
 
       <!-- 其余能力：编号索引 -->
       <section class="more-block reveal">
         <header class="st-sec-head">
-          <p class="st-sec-kicker">MORE · 更多能力</p>
-          <h2 class="st-sec-title">不止截图里的这些</h2>
+          <p class="st-sec-kicker">{{ $t('MORE · 更多能力') }}</p>
+          <h2 class="st-sec-title">{{ $t('不止截图里的这些') }}</h2>
         </header>
         <ol class="feat-list">
           <li class="feat-item" v-for="(f, i) in moreFeatures" :key="f.title">
             <span class="st-num feat-no">{{ String(i + 1).padStart(2, '0') }}</span>
             <span class="st-ic"><AppIcon :name="featIcon(f.title)" /></span>
             <div class="feat-body">
-              <h3 class="feat-title">{{ f.title }}<span class="st-tag">{{ f.tag }}</span></h3>
-              <p class="feat-desc">{{ f.desc }}</p>
+              <h3 class="feat-title">{{ $t(f.title) }}<span class="st-tag">{{ $t(f.tag) }}</span></h3>
+              <p class="feat-desc">{{ $t(f.desc) }}</p>
             </div>
           </li>
         </ol>
@@ -49,28 +49,28 @@
 
       <!-- 为什么做成自己的知识库：宣言式 -->
       <section class="why-block reveal">
-        <p class="st-sec-kicker">WHY · 为什么是自己的知识库</p>
-        <p class="why-text">不替你思考，<em>只替你把思考留住。</em></p>
+        <p class="st-sec-kicker">{{ $t('WHY · 为什么是自己的知识库') }}</p>
+        <p class="why-text">{{ $t('不替你思考，') }}<em>{{ $t('只替你把思考留住。') }}</em></p>
         <ul class="why-list">
           <li>
-            <b>本地优先的阅读体验</b>
-            <span>网页、桌面、手机共用一套内容，打开就能读。</span>
+            <b>{{ $t('本地优先的阅读体验') }}</b>
+            <span>{{ $t('网页、桌面、手机共用一套内容，打开就能读。') }}</span>
           </li>
           <li>
-            <b>为学习场景设计</b>
-            <span>科目组织、间隔复习、批注涂鸦，对着 408 / 数学长期积累。</span>
+            <b>{{ $t('为学习场景设计') }}</b>
+            <span>{{ $t('科目组织、间隔复习、批注涂鸦，对着 408 / 数学长期积累。') }}</span>
           </li>
           <li>
-            <b>AI 服务于你的笔记</b>
-            <span>问答与改写基于你的知识库检索，而不是空泛闲聊。</span>
+            <b>{{ $t('AI 服务于你的笔记') }}</b>
+            <span>{{ $t('问答与改写基于你的知识库检索，而不是空泛闲聊。') }}</span>
           </li>
         </ul>
       </section>
 
       <div class="page-cta reveal">
-        <router-link class="st-btn solid" to="/download">下载客户端</router-link>
-        <router-link class="st-btn" to="/guide">使用引导</router-link>
-        <router-link class="st-btn" to="/contact">联系我们</router-link>
+        <router-link class="st-btn solid" to="/download">{{ $t('下载客户端') }}</router-link>
+        <router-link class="st-btn" to="/guide">{{ $t('使用引导') }}</router-link>
+        <router-link class="st-btn" to="/contact">{{ $t('联系我们') }}</router-link>
       </div>
     </div>
   </div>

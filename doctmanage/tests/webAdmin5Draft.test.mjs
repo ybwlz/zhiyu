@@ -14,7 +14,7 @@ t('无权限模块 URL 直达被拦回仪表盘（moderator ?mod=beian 不渲染
 })
 t('分页删空末页自动回上一页（不卡在假空态），分页条显总数', () => {
   assert(ap.includes('clampPage'), '无 clampPage 回页逻辑')
-  assert(ap.includes('共 {{'), '分页条未显总数')
+  assert(ap.includes("$t('共 {n} 条'"), '分页条未显总数')
 })
 t('通知历史有分页且失败/加载中不装空', () => {
   assert(ap.includes('noticeTotal'), '通知历史无总数/分页')
@@ -44,7 +44,7 @@ t('发币搜人没找到/搜索失败明说，不装没反应', () => {
 })
 t('用户行操作收纳：封禁/解封+发币外露，设管理员/删除进更多菜单', () => {
   assert(ap.includes('moreMenu'), '用户行无更多菜单')
-  assert(ap.includes('>更多<') || ap.includes('更多</button>'), '无更多按钮')
+  assert(ap.includes(">{{ $t('更多') }}</button>"), '无更多按钮')
 })
 t('仪表盘最新注册/最新笔记可点直达对应模块', () => {
   assert(ap.includes('jumpToUser'), '最新注册不可点')

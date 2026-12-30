@@ -87,7 +87,7 @@ test('图标钮/符号钮有名字，行内操作钮名字带对象名', () => {
     ['components/BookmarksPanel.vue', /bm-del[^>]*:aria-label=/],
     ['views/Docs.vue', /desk-out[^>]*:aria-label="[^"]*d\.title/],
     ['views/Settings.vue', /class="switch"[^>]*role="switch"[^>]*:aria-checked=/],
-    ['views/AdminPanel.vue', /modal-close"[^>]*aria-label="关闭"/],
+    ['views/AdminPanel.vue', /modal-close"[^>]*:aria-label="\$t\('关闭'\)"/],
     ['views/AdminPanel.vue', /banUser\(u\)"[^>]*:aria-label=|:aria-label="[^"]*"[^>]*banUser\(u\)/],
     ['views/AdminPanel.vue', /delDoc\(d\)"[^>]*:aria-label=|:aria-label="[^"]*"[^>]*delDoc\(d\)/],
     ['views/Friends.vue', /:aria-label="\$t\('给\{a\}发消息', \{ a: \(u\.nickname/],

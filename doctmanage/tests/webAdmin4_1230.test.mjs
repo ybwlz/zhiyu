@@ -54,7 +54,7 @@ t('知屿币流水类型筛改分段栏不用原生select', () => {
 
 t('管理员调整权限描边、取消说全', () => {
   assert(ap.includes('class="ap-btn sm ghost" :aria-expanded="permEdit?.id === m.id"'), '调整权限应 ghost')
-  assert(ap.includes('>取消管理员</button>'), '取消应说全取消管理员')
+  assert(ap.includes(">{{ $t('取消管理员') }}</button>"), '取消应说全取消管理员')
 })
 
 t('侧栏定位只滚导航容器不拽整页', () => {

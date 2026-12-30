@@ -5,79 +5,79 @@
 <template>
   <div class="sb-page">
     <div class="sb-head">
-      <button class="sb-back" type="button" :disabled="busy" aria-label="回书房" @click="goBack">←</button>
-      <h1 class="sb-title">批量整理</h1>
-      <span class="sb-count">已勾 {{ selected.size }} 篇</span>
+      <button class="sb-back" type="button" :disabled="busy" :aria-label="$t('回书房')" @click="goBack">←</button>
+      <h1 class="sb-title">{{ $t('批量整理') }}</h1>
+      <span class="sb-count">{{ $t('已勾 {n} 篇', { n: selected.size }) }}</span>
     </div>
-    <p class="sb-tip">勾选多篇，一次移到同一个文件夹，或一起移入回收站（保留 30 天，期间能恢复）。</p>
+    <p class="sb-tip">{{ $t('勾选多篇，一次移到同一个文件夹，或一起移入回收站（保留 30 天，期间能恢复）。') }}</p>
 
     <div class="sb-tools">
-      <label class="sb-search"><AppIcon name="search" /><input v-model="query" type="search" aria-label="搜标题" placeholder="搜标题…" :disabled="busy" /></label>
-      <button class="sb-btn" type="button" :disabled="busy || !visible.length" @click="selectAllVisible">全选看到的</button>
-      <button class="sb-btn" type="button" :disabled="busy || !selected.size" @click="clearAll">清空</button>
+      <label class="sb-search"><AppIcon name="search" /><input v-model="query" type="search" :aria-label="$t('搜标题')" :placeholder="$t('搜标题…')" :disabled="busy" /></label>
+      <button class="sb-btn" type="button" :disabled="busy || !visible.length" @click="selectAllVisible">{{ $t('全选看到的') }}</button>
+      <button class="sb-btn" type="button" :disabled="busy || !selected.size" @click="clearAll">{{ $t('清空') }}</button>
     </div>
 
-    <div v-if="loading" class="sb-empty">加载中…</div>
+    <div v-if="loading" class="sb-empty">{{ $t('加载中…') }}</div>
     <div v-else-if="loadFailed" class="sb-empty">
-      笔记加载失败，整理先用不了。<br />
-      <button class="sb-btn primary" type="button" @click="load">再试一次</button>
-      <button class="sb-btn" type="button" @click="goBack">回书房</button>
+      {{ $t('笔记加载失败，整理先用不了。') }}<br />
+      <button class="sb-btn primary" type="button" @click="load">{{ $t('再试一次') }}</button>
+      <button class="sb-btn" type="button" @click="goBack">{{ $t('回书房') }}</button>
     </div>
     <div v-else-if="!docs.length" class="sb-empty">
-      还没有笔记，没什么可整理的。<br />
-      <button class="sb-btn primary" type="button" @click="$router.push('/zhiyu/edit')">写第一篇</button>
-      <button class="sb-btn" type="button" @click="goBack">回书房</button>
+      {{ $t('还没有笔记，没什么可整理的。') }}<br />
+      <button class="sb-btn primary" type="button" @click="$router.push('/zhiyu/edit')">{{ $t('写第一篇') }}</button>
+      <button class="sb-btn" type="button" @click="goBack">{{ $t('回书房') }}</button>
     </div>
     <div v-else-if="!visible.length" class="sb-empty">
-      没有找到「{{ query.trim() }}」相关的笔记。<br />
-      <button class="sb-btn" type="button" @click="query = ''">清空搜索</button>
+      {{ $t('没有找到「{q}」相关的笔记。', { q: query.trim() }) }}<br />
+      <button class="sb-btn" type="button" @click="query = ''">{{ $t('清空搜索') }}</button>
     </div>
     <div v-else class="sb-list">
       <label v-for="d in visible" :key="d.id" class="sb-row" :class="{ on: selected.has(d.id), failed: failedIds.includes(d.id) }">
         <input type="checkbox" :checked="selected.has(d.id)" :disabled="busy" @change="toggle(d.id)" />
         <span class="sb-row-main">
-          <span class="sb-row-title">{{ d.title || '未命名笔记' }}</span>
-          <span class="sb-row-meta">{{ folderName(d.folder_id) }} · {{ d.type || '笔记' }}</span>
+          <span class="sb-row-title">{{ d.title || $t('未命名笔记') }}</span>
+          <span class="sb-row-meta">{{ folderName(d.folder_id) }} · {{ d.type || $t('笔记') }}</span>
         </span>
-        <span v-if="failedIds.includes(d.id)" class="sb-fail-tag">没成</span>
+        <span v-if="failedIds.includes(d.id)" class="sb-fail-tag">{{ $t('没成') }}</span>
       </label>
     </div>
 
     <p v-if="result" class="sb-result">{{ result }}</p>
     <div v-if="failedDocs.length" class="sb-failed">
-      <p>下面 {{ failedDocs.length }} 篇没成，还留在这页勾着，点下面的按钮只重试没成的，已成的不重复动：</p>
-      <ul><li v-for="d in failedDocs" :key="d.id">《{{ d.title || '未命名笔记' }}》</li></ul>
+      <p>{{ $t('下面 {n} 篇没成，还留在这页勾着，点下面的按钮只重试没成的，已成的不重复动：', { n: failedDocs.length }) }}</p>
+      <ul><li v-for="d in failedDocs" :key="d.id">《{{ d.title || $t('未命名笔记') }}》</li></ul>
     </div>
-    <p v-if="busy" class="sb-progress">正在处理第 {{ progressAt }} / {{ progressTotal }} 篇，先别离开…</p>
+    <p v-if="busy" class="sb-progress">{{ $t('正在处理第 {a} / {b} 篇，先别离开…', { a: progressAt, b: progressTotal }) }}</p>
 
     <div class="sb-actions">
       <label class="sb-target">
-        <span>移到</span>
+        <span>{{ $t('移到') }}</span>
         <select v-model="targetKey" :disabled="busy || foldersFailed">
-          <option value="" disabled>选文件夹</option>
+          <option value="" disabled>{{ $t('选文件夹') }}</option>
           <option v-for="f in folderOptions" :key="f.key" :value="f.key">{{ f.label }}</option>
         </select>
       </label>
       <button class="sb-btn primary" type="button" :disabled="busy || !selected.size || !targetChosen || foldersFailed" @click="askMove">
-        {{ failedAction === 'move' && failedDocs.length ? '只重试没成的（移动）' : '移入文件夹' }}
+        {{ failedAction === 'move' && failedDocs.length ? $t('只重试没成的（移动）') : $t('移入文件夹') }}
       </button>
       <button class="sb-btn danger" type="button" :disabled="busy || !selected.size" @click="askTrash">
-        {{ failedAction === 'trash' && failedDocs.length ? '只重试没成的（回收站）' : '移入回收站' }}
+        {{ failedAction === 'trash' && failedDocs.length ? $t('只重试没成的（回收站）') : $t('移入回收站') }}
       </button>
     </div>
     <p class="sb-hint">
-      <template v-if="!selected.size">先勾选要整理的笔记，才能移动或移入回收站。</template>
-      <template v-else-if="foldersFailed">文件夹没拉到，移动先不能用；移入回收站还能用。</template>
-      <template v-else-if="!targetChosen">移动前先在左边选一个目标文件夹。</template>
-      <template v-else>已勾 {{ selected.size }} 篇{{ skipCount ? `，其中 ${skipCount} 篇本就在「${targetName}」，会跳过不动` : '' }}。</template>
+      <template v-if="!selected.size">{{ $t('先勾选要整理的笔记，才能移动或移入回收站。') }}</template>
+      <template v-else-if="foldersFailed">{{ $t('文件夹没拉到，移动先不能用；移入回收站还能用。') }}</template>
+      <template v-else-if="!targetChosen">{{ $t('移动前先在左边选一个目标文件夹。') }}</template>
+      <template v-else>{{ skipCount ? $t('已勾 {n} 篇，其中 {m} 篇本就在「{name}」，会跳过不动。', { n: selected.size, m: skipCount, name: targetName }) : $t('已勾 {n} 篇。', { n: selected.size }) }}</template>
     </p>
 
     <!-- 小居中一句话确认 -->
     <div v-if="confirm.show" class="sb-mask" @click.self="confirm.show = false">
-      <div class="sb-confirm" role="alertdialog" aria-modal="true" aria-label="请确认" v-trap="() => confirm.show = false">
+      <div class="sb-confirm" role="alertdialog" aria-modal="true" :aria-label="$t('请确认')" v-trap="() => confirm.show = false">
         <p>{{ confirm.msg }}</p>
         <div class="sb-confirm-acts">
-          <button class="sb-btn" type="button" @click="confirm.show = false">再想想</button>
+          <button class="sb-btn" type="button" @click="confirm.show = false">{{ $t('再想想') }}</button>
           <button class="sb-btn" :class="confirm.danger ? 'danger' : 'primary'" type="button" @click="doConfirm">{{ confirm.ok }}</button>
         </div>
       </div>
@@ -91,6 +91,7 @@ import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { toast } from '@/utils/toast.js'
 import AppIcon from '@/design/AppIcon.vue'
+import { t } from '@/i18n/index.js'
 import { planMove, remainingSelection, selectVisible, clearSelection } from '@/utils/studyBatch.js'
 
 const router = useRouter()
@@ -118,14 +119,14 @@ const flatFolders = computed(() => {
 })
 const folderOptions = computed(() => [
   ...flatFolders.value.map(f => ({ key: 'f' + f.id, id: f.id, label: '　'.repeat(f.depth) + f.name })),
-  { key: 'root', id: null, label: '未分类' },
+  { key: 'root', id: null, label: t('未分类') },
 ])
 const targetChosen = computed(() => targetKey.value !== '')
 const targetId = computed(() => {
   const o = folderOptions.value.find(f => f.key === targetKey.value)
   return o ? o.id : null
 })
-const targetName = computed(() => targetId.value == null ? '未分类' : (flatFolders.value.find(f => f.id === targetId.value)?.name || '未分类'))
+const targetName = computed(() => targetId.value == null ? t('未分类') : (flatFolders.value.find(f => f.id === targetId.value)?.name || t('未分类')))
 const visible = computed(() => {
   const q = query.value.trim().toLowerCase()
   return q ? docs.value.filter(d => (d.title || '').toLowerCase().includes(q)) : docs.value
@@ -134,8 +135,8 @@ const failedDocs = computed(() => docs.value.filter(d => failedIds.value.include
 const skipCount = computed(() => targetChosen.value ? planMove(docs.value, [...selected.value], targetId.value).skip.length : 0)
 
 function folderName(id) {
-  if (!id) return '未分类'
-  return flatFolders.value.find(f => f.id === id)?.name || '某个文件夹'
+  if (!id) return t('未分类')
+  return flatFolders.value.find(f => f.id === id)?.name || t('某个文件夹')
 }
 function toggle(id) {
   const next = new Set(selected.value)
@@ -167,18 +168,18 @@ async function load() {
 
 function askMove() {
   const { move, skip } = planMove(docs.value, [...selected.value], targetId.value)
-  if (!move.length) { toast.warning(`勾的 ${skip.length} 篇本就在「${targetName.value}」，不用动`); return }
+  if (!move.length) { toast.warning(t('勾的 {n} 篇本就在「{name}」，不用动', { n: skip.length, name: targetName.value })); return }
   confirm.value = {
-    show: true, danger: false, ok: '确认移动',
-    msg: `把 ${move.length} 篇移到「${targetName.value}」？${skip.length ? `另有 ${skip.length} 篇本就在那儿，会跳过。` : ''}`,
+    show: true, danger: false, ok: t('确认移动'),
+    msg: skip.length ? t('把 {n} 篇移到「{name}」？另有 {m} 篇本就在那儿，会跳过。', { n: move.length, name: targetName.value, m: skip.length }) : t('把 {n} 篇移到「{name}」？', { n: move.length, name: targetName.value }),
     run: () => runMove(move, skip.length),
   }
 }
 function askTrash() {
   const list = docs.value.filter(d => selected.value.has(d.id))
   confirm.value = {
-    show: true, danger: true, ok: '移入回收站',
-    msg: `把 ${list.length} 篇移入回收站？保留 30 天，期间能恢复。`,
+    show: true, danger: true, ok: t('移入回收站'),
+    msg: t('把 {n} 篇移入回收站？保留 30 天，期间能恢复。', { n: list.length }),
     run: () => runTrash(list),
   }
 }
@@ -198,7 +199,7 @@ async function runMove(move, skipN) {
   }
   busy.value = false
   const ok = move.length - failed.length
-  result.value = `已移动 ${ok} 篇到「${targetName.value}」${skipN ? `，${skipN} 篇本就在那儿跳过` : ''}${failed.length ? `，${failed.length} 篇没成` : ''}。`
+  result.value = t('已移动 {n} 篇到「{name}」', { n: ok, name: targetName.value }) + (skipN ? t('，{n} 篇本就在那儿跳过', { n: skipN }) : '') + (failed.length ? t('，{n} 篇没成', { n: failed.length }) : '') + t('。')
   if (failed.length) {
     failedIds.value = failed; failedAction.value = 'move'
     selected.value = new Set(remainingSelection([...selected.value], failed))
@@ -218,7 +219,7 @@ async function runTrash(list) {
   busy.value = false
   const okIds = new Set(list.filter(d => !failed.includes(d.id)).map(d => d.id))
   docs.value = docs.value.filter(d => !okIds.has(d.id))
-  result.value = `已把 ${okIds.size} 篇移入回收站，30 天内能恢复${failed.length ? `，${failed.length} 篇没成` : ''}。`
+  result.value = t('已把 {n} 篇移入回收站，30 天内能恢复', { n: okIds.size }) + (failed.length ? t('，{n} 篇没成', { n: failed.length }) : '') + t('。')
   if (failed.length) {
     failedIds.value = failed; failedAction.value = 'trash'
     selected.value = new Set(remainingSelection([...selected.value], failed))

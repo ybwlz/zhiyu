@@ -210,7 +210,7 @@ const loadAchievements = async () => {
     totalTiers.value = r.data?.total_tiers ?? 0
     const newly = r.data?.newly || []
     if (newly.length) {
-      toast.success(tr('获得新徽章：') + newly.map(n => n.name + '·' + n.label).join('、'))
+      toast.success(tr('获得新徽章：') + newly.map(n => tr(n.name) + '·' + tr(n.label)).join('、'))
     }
     achError.value = false
   } catch (e) { achError.value = true }
@@ -567,11 +567,11 @@ watch(() => route.params.key, () => {
         </div>
         <h2 class="nickname">
           {{ profile.nickname || profile.username }}
-          <span v-if="profile.level" class="lv-badge" :data-tip="profile.level.title + ' · ' + profile.level.score + $t(' 经验')">LV.{{ profile.level.level }}</span>
+          <span v-if="profile.level" class="lv-badge" :data-tip="$t(profile.level.title) + ' · ' + profile.level.score + $t(' 经验')">LV.{{ profile.level.level }}</span>
           <span v-if="profile.role === 'admin' || profile.role === 'moderator'" class="role-admin-badge">{{ $t('管理员') }}</span>
           <span v-if="profile.badge === 'scholar'" class="badge-scholar" :data-tip="$t('学霸徽章')"><AppIcon name="award" /> {{ $t('学霸') }}</span>
         </h2>
-        <p v-if="profile.level && isMe" class="level-line">{{ profile.level.title }} · {{ profile.level.score }} {{ $t('经验') }}<span v-if="profile.level.next_at">{{ $t('，再攒') }} {{ profile.level.next_at - profile.level.score }} {{ $t('到下一级') }}</span></p>
+        <p v-if="profile.level && isMe" class="level-line">{{ $t(profile.level.title) }} · {{ profile.level.score }} {{ $t('经验') }}<span v-if="profile.level.next_at">{{ $t('，再攒') }} {{ profile.level.next_at - profile.level.score }} {{ $t('到下一级') }}</span></p>
         <div v-if="isMe" class="my-id" :data-tip="$t('点击复制我的 ID')" tabindex="0" role="button" :aria-label="$t('复制我的 ID')" @keydown.enter.prevent.self="copyId" @keydown.space.prevent.self="copyId" @click="copyId">ID: {{ profile.username }} <AppIcon name="copy" /></div>
         <!-- 签名胶囊（与 App 口径对齐）：左对齐、毛玻璃、前置图标；
              自己主页显示 App 里设的 home_signature，他人主页后端不下发签名、退回简介 -->
@@ -625,21 +625,21 @@ watch(() => route.params.key, () => {
                   :class="{ locked: a.tier === 0, 'tier-1': a.tier === 1, 'tier-2': a.tier === 2, 'tier-3': a.tier === 3 }"
                   @click="expandedBadge = expandedBadge === a.key ? null : a.key">
             <span class="ach-ic"><AppIcon :name="a.icon" /></span>
-            <span class="ach-name">{{ a.name }}</span>
+            <span class="ach-name">{{ $t(a.name) }}</span>
             <span class="ach-tier">{{ a.tier ? ['', $t('铜'), $t('银'), $t('金')][a.tier] : $t('未获得') }}</span>
-            <span class="ach-prog">{{ a.next ? a.metric + ' / ' + a.next.threshold + ' ' + a.unit : $t('已满级') }}</span>
+            <span class="ach-prog">{{ a.next ? a.metric + ' / ' + a.next.threshold + ' ' + $t(a.unit) : $t('已满级') }}</span>
           </button>
         </div>
         <div v-if="expandedBadge" class="ach-detail">
           <template v-for="a in achievements" :key="'d-' + a.key">
             <div v-if="a.key === expandedBadge" class="ach-detail-body">
-              <div class="ach-detail-title">{{ a.name }} · {{ a.description }}</div>
+              <div class="ach-detail-title">{{ $t(a.name) }} · {{ $t(a.description) }}</div>
               <div v-for="t in a.tiers" :key="t.tier" class="ach-tier-row">
-                <span class="ach-tier-dot" :class="{ got: t.earned }">{{ t.label }}</span>
-                <span>{{ t.threshold }} {{ a.unit }}</span>
+                <span class="ach-tier-dot" :class="{ got: t.earned }">{{ $t(t.label) }}</span>
+                <span>{{ t.threshold }} {{ $t(a.unit) }}</span>
                 <span class="ach-tier-state">{{ t.earned ? ($t('已达成 · ') + (t.achieved_at || '').slice(0, 10)) : $t('未达成') }}</span>
               </div>
-              <div v-if="a.next" class="ach-detail-next">{{ $t('下一档：') }}{{ a.next.label }}{{ $t('，还差') }} {{ a.next.remaining }} {{ a.unit }}</div>
+              <div v-if="a.next" class="ach-detail-next">{{ $t('下一档：') }}{{ $t(a.next.label) }}{{ $t('，还差') }} {{ a.next.remaining }} {{ $t(a.unit) }}</div>
               <div v-else class="ach-detail-next">{{ $t('已达成全部档位') }}</div>
             </div>
           </template>

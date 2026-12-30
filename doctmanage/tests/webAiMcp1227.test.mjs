@@ -97,5 +97,5 @@ test('外部接入：新建/权限/撤销/删除防连点，删除先确认，�
   assert.ok(m.includes('togglingId'), '权限开关防连点')
   assert.ok(m.includes('revokingId'), '撤销防连点')
   assert.ok(/del\(c\)[\s\S]{0,300}ElMessageBox\.confirm/.test(m) || m.includes('删除这条接入记录'), '删除先确认')
-  assert.ok(m.includes('>外部接入<') || m.includes('外部接入</h1>'), '标题改外部接入')
+  assert.ok(m.includes("{{ $t('外部接入') }}</h1>"), '标题改外部接入')
 })

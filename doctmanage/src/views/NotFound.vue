@@ -2,12 +2,12 @@
   <div class="nf-page">
     <div class="nf-card">
       <div class="nf-code">4<span class="nf-zero">0</span>4</div>
-      <h2 class="nf-title">这片星域还没有笔记</h2>
-      <p class="nf-desc">你访问的页面不存在，可能已被移动或删除。</p>
+      <h2 class="nf-title">{{ $t('这片星域还没有笔记') }}</h2>
+      <p class="nf-desc">{{ $t('你访问的页面不存在，可能已被移动或删除。') }}</p>
       <div class="nf-actions">
-        <button class="nf-btn primary" @click="router.push('/')"><AppIcon name="home" /> 返回首页</button>
-        <button class="nf-btn" @click="router.push('/zhiyu/notes')"><AppIcon name="compass" /> 逛逛笔记广场</button>
-        <button class="nf-btn" @click="router.push('/zhiyu/docs')"><AppIcon name="book-open" /> 前往阅览室</button>
+        <button class="nf-btn primary" @click="router.push('/')"><AppIcon name="home" /> {{ $t('返回首页') }}</button>
+        <button class="nf-btn" @click="router.push('/zhiyu/notes')"><AppIcon name="compass" /> {{ $t('逛逛笔记广场') }}</button>
+        <button class="nf-btn" @click="router.push('/zhiyu/docs')"><AppIcon name="book-open" /> {{ $t('前往阅览室') }}</button>
       </div>
     </div>
   </div>

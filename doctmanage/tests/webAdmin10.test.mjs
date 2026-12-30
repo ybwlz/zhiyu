@@ -46,8 +46,8 @@ t('键盘可达：仪表盘可点卡/行是 button，筛选有 aria-pressed，�
   assert(/<button[^>]*class="stat-card warn"/.test(ap), '待审卡不是 button')
   assert(/<button[^>]*class="dash-row clickable"/.test(ap), '最新行不是 button')
   assert(ap.includes('aria-pressed'), '筛选按钮无 aria-pressed')
-  assert(ap.includes("'选择待审笔记 ' + (a.title"), '审核复选框名字不带标题')
-  assert(/'选择评论 '/.test(ap), '评论复选框名字不带内容')
+  assert(ap.includes("$t('选择待审笔记 {title}', { title: a.title"), '审核复选框名字不带标题')
+  assert(/\$t\('选择评论 \{text\}'/.test(ap), '评论复选框名字不带内容')
 })
 
 t('长文本截断可看全（title）+ 时间不带秒', () => {

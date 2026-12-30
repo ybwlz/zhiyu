@@ -1,83 +1,83 @@
 <!-- 外部接入：两步配对（复制 skill 链接→输 8 位码确认）/手动令牌/权限开关/撤销删除/调用记录。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" @click="$router.back()" aria-label="返回">←</button><h1 class="box-title">外部接入</h1></div>
-<p class="hint">把知屿接给外部 AI 用，两步就好，不用自己填令牌。</p>
-<h2 class="sec">第一步：把链接发给对方 AI</h2>
-<p class="hint">复制下面这条链接，发给要接入的 AI，它会自己装好并申请连接。</p>
+<div class="box-head"><button class="box-back" @click="$router.back()" :aria-label="$t('返回')">←</button><h1 class="box-title">{{ $t('外部接入') }}</h1></div>
+<p class="hint">{{ $t('把知屿接给外部 AI 用，两步就好，不用自己填令牌。') }}</p>
+<h2 class="sec">{{ $t('第一步：把链接发给对方 AI') }}</h2>
+<p class="hint">{{ $t('复制下面这条链接，发给要接入的 AI，它会自己装好并申请连接。') }}</p>
 <div class="form"><input class="grow" readonly :value="SKILL_URL" @focus="$event.target.select()"/>
-<button class="btn primary" @click="copy(SKILL_URL)">复制链接</button></div>
-<h2 class="sec">第二步：输入配对码确认</h2>
-<p class="hint">对方 AI 会给你一个 8 位配对码（也可能让你扫二维码，扫完会直接跳到这里）。输进来核对是谁在连，再确认。</p>
-<div class="form"><input v-model="pairCode" aria-label="8 位配对码，如 ABCD-2345" placeholder="8 位配对码，如 ABCD-2345" maxlength="9" @keyup.enter="lookupPair"/>
-<button class="btn primary" :disabled="pairLooking||!normalizePairCode(pairCode)" @click="lookupPair">{{pairLooking?'核对中…':'核对配对码'}}</button></div>
+<button class="btn primary" @click="copy(SKILL_URL)">{{ $t('复制链接') }}</button></div>
+<h2 class="sec">{{ $t('第二步：输入配对码确认') }}</h2>
+<p class="hint">{{ $t('对方 AI 会给你一个 8 位配对码（也可能让你扫二维码，扫完会直接跳到这里）。输进来核对是谁在连，再确认。') }}</p>
+<div class="form"><input v-model="pairCode" :aria-label="$t('8 位配对码，如 ABCD-2345')" :placeholder="$t('8 位配对码，如 ABCD-2345')" maxlength="9" @keyup.enter="lookupPair"/>
+<button class="btn primary" :disabled="pairLooking||!normalizePairCode(pairCode)" @click="lookupPair">{{pairLooking?$t('核对中…'):$t('核对配对码')}}</button></div>
 <div v-if="pairError" class="hint">{{pairError}}</div>
 <div v-if="pairing" class="row"><div class="row-main">
-<b>「{{pairing.client_name}}」想连接你的知屿</b>
-<span class="meta">申请权限：{{pairPermText}} · {{pairingStatusLabel(pairing.status)}}</span>
-<span class="meta">确认后它能按上面的权限读写你的笔记；删除东西仍要你在这里逐条批准。之后随时可在下面撤销。</span>
+<b>{{ $t('「{name}」想连接你的知屿',{name:pairing.client_name}) }}</b>
+<span class="meta">{{ $t('申请权限：{perms} · {status}',{perms:pairPermText,status:$t(pairingStatusLabel(pairing.status))}) }}</span>
+<span class="meta">{{ $t('确认后它能按上面的权限读写你的笔记；删除东西仍要你在这里逐条批准。之后随时可在下面撤销。') }}</span>
 </div>
 <template v-if="pairing.status==='pending'">
-<button class="btn primary" :disabled="pairDeciding" @click="decidePair(true)">{{pairDeciding?'处理中…':'确认连接'}}</button>
-<button class="btn" :disabled="pairDeciding" @click="decidePair(false)">拒绝</button>
+<button class="btn primary" :disabled="pairDeciding" @click="decidePair(true)">{{pairDeciding?$t('处理中…'):$t('确认连接')}}</button>
+<button class="btn" :disabled="pairDeciding" @click="decidePair(false)">{{ $t('拒绝') }}</button>
 </template></div>
-<h2 class="sec">待确认的删除请求<template v-if="pendingCount">（{{pendingCount}} 条）</template></h2>
-<p class="hint">外部 AI 想删东西时不会直接删，先挂在这里等你点头。你批准才真删，拒绝或过期都不删。</p>
-<div v-if="confLoading" class="box-tip">加载中…</div>
-<div v-else-if="confError" class="hint">{{confError}} <button class="btn" @click="loadConfirmations">再试一次</button></div>
-<EmptyState v-else-if="!confirmations.length" icon="bot" title="没有待确认的删除请求" text="外部 AI 提出删除时，会先出现在这里等你批准" />
+<h2 class="sec">{{ pendingCount ? $t('待确认的删除请求（{n} 条）',{n:pendingCount}) : $t('待确认的删除请求') }}</h2>
+<p class="hint">{{ $t('外部 AI 想删东西时不会直接删，先挂在这里等你点头。你批准才真删，拒绝或过期都不删。') }}</p>
+<div v-if="confLoading" class="box-tip">{{ $t('加载中…') }}</div>
+<div v-else-if="confError" class="hint">{{confError}} <button class="btn" @click="loadConfirmations">{{ $t('再试一次') }}</button></div>
+<EmptyState v-else-if="!confirmations.length" icon="bot" :title="$t('没有待确认的删除请求')" :text="$t('外部 AI 提出删除时，会先出现在这里等你批准')" />
 <div v-for="c in confirmations" :key="c.id" class="row"><div class="row-main">
-<b>{{confirmWho(c)}} 想{{confirmActionLabel(c.action)}}</b>
+<b>{{ $t('{who} 想{action}',{who:whoText(c),action:$t(confirmActionLabel(c.action))}) }}</b>
 <span>{{confirmWhat(c)}}</span>
-<span class="meta"><template v-if="c.created_at">{{String(c.created_at).slice(0,16)}} 提出 · </template>{{confirmWhen(c)}}</span>
+<span class="meta"><template v-if="c.created_at">{{ $t('{time} 提出 · ',{time:String(c.created_at).slice(0,16)}) }}</template>{{confirmWhen(c)}}</span>
 </div>
-<button class="btn primary" :disabled="decidingId===c.id" @click="decide(c,true)">{{decidingId===c.id?'处理中…':'批准删除'}}</button>
-<button class="btn" :disabled="decidingId===c.id" @click="decide(c,false)">拒绝，不删</button>
+<button class="btn primary" :disabled="decidingId===c.id" @click="decide(c,true)">{{decidingId===c.id?$t('处理中…'):$t('批准删除')}}</button>
+<button class="btn" :disabled="decidingId===c.id" @click="decide(c,false)">{{ $t('拒绝，不删') }}</button>
 </div>
-<h2 class="sec">手动新建接入（不用配对时）</h2>
-<div class="form"><input v-model="name" aria-label="给这个接入起个名，如 我的电脑" placeholder="给这个接入起个名，如 我的电脑" maxlength="64"/>
-<select v-model="days"><option :value="null">永不过期</option><option :value="30">30 天</option><option :value="90">90 天</option><option :value="365">365 天</option></select>
-<button class="btn primary" :disabled="creating||foldersLoading||!!foldersError" @click="create">{{creating?'新建中…':'新建'}}</button></div>
+<h2 class="sec">{{ $t('手动新建接入（不用配对时）') }}</h2>
+<div class="form"><input v-model="name" :aria-label="$t('给这个接入起个名，如 我的电脑')" :placeholder="$t('给这个接入起个名，如 我的电脑')" maxlength="64"/>
+<select v-model="days"><option :value="null">{{ $t('永不过期') }}</option><option :value="30">{{ $t('30 天') }}</option><option :value="90">{{ $t('90 天') }}</option><option :value="365">{{ $t('365 天') }}</option></select>
+<button class="btn primary" :disabled="creating||foldersLoading||!!foldersError" @click="create">{{creating?$t('新建中…'):$t('新建')}}</button></div>
 <div class="scope-box">
-<p class="hint">建之前先勾它能看哪些文件夹，新建时就能限定，不用建完再改。一个不勾，就是能看全部文件夹。子文件夹要单独勾，不会跟着父文件夹一起放行；限定之后，没放进文件夹的笔记它也看不到。</p>
-<div v-if="foldersLoading" class="hint">文件夹加载中…</div>
-<div v-else-if="foldersError" class="hint">{{foldersError}}，先别新建 <button class="btn" @click="loadFolders">再试一次</button></div>
-<div v-else-if="!flatFolders.length" class="hint">你还没有文件夹，那就先全部放行；以后建了文件夹，可在下面这个接入里再限定。</div>
+<p class="hint">{{ $t('建之前先勾它能看哪些文件夹，新建时就能限定，不用建完再改。一个不勾，就是能看全部文件夹。子文件夹要单独勾，不会跟着父文件夹一起放行；限定之后，没放进文件夹的笔记它也看不到。') }}</p>
+<div v-if="foldersLoading" class="hint">{{ $t('文件夹加载中…') }}</div>
+<div v-else-if="foldersError" class="hint">{{ $t('{e}，先别新建',{e:foldersError}) }} <button class="btn" @click="loadFolders">{{ $t('再试一次') }}</button></div>
+<div v-else-if="!flatFolders.length" class="hint">{{ $t('你还没有文件夹，那就先全部放行；以后建了文件夹，可在下面这个接入里再限定。') }}</div>
 <label v-for="f in flatFolders" :key="'new-'+f.id" class="scope-row" :style="{paddingLeft:(8+f.depth*22)+'px'}">
 <input type="checkbox" :checked="createSel.includes(f.id)" @change="createSel=toggleFolderId(createSel,f.id)"/><span>{{f.name}}</span></label>
 <p class="hint">{{scopeSummary(createSel,flatFolders)}}</p>
 </div>
-<div v-if="newToken" class="row"><div class="row-main"><b>令牌只显示这一次，复制保存好</b><span class="meta" style="word-break:break-all">{{newToken}}</span></div>
-<button class="btn" @click="copy(newToken)">复制令牌</button></div>
-<h2 class="sec">我的接入</h2>
-<div v-if="loading" class="box-tip">加载中…</div>
-<div v-else-if="clientsError" class="hint">{{clientsError}} <button class="btn" @click="load">重新加载</button></div>
-<EmptyState v-else-if="!clients.length" icon="bot" title="还没有接入" text="按上面两步把链接发给对方 AI，或手动新建一个" />
+<div v-if="newToken" class="row"><div class="row-main"><b>{{ $t('令牌只显示这一次，复制保存好') }}</b><span class="meta" style="word-break:break-all">{{newToken}}</span></div>
+<button class="btn" @click="copy(newToken)">{{ $t('复制令牌') }}</button></div>
+<h2 class="sec">{{ $t('我的接入') }}</h2>
+<div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
+<div v-else-if="clientsError" class="hint">{{clientsError}} <button class="btn" @click="load">{{ $t('重新加载') }}</button></div>
+<EmptyState v-else-if="!clients.length" icon="bot" :title="$t('还没有接入')" :text="$t('按上面两步把链接发给对方 AI，或手动新建一个')" />
 <div v-for="c in clients" :key="c.id" class="row"><div class="row-main">
 <b>{{c.name}} <span class="tag">{{mcpStatusLabel(c.status)}}</span></b>
-<span class="meta">{{c.token_prefix}}… · 调用 {{c.call_count}} 次<template v-if="c.last_used_at"> · 最近 {{String(c.last_used_at).slice(0,16)}}</template><template v-if="c.expires_at"> · {{String(c.expires_at).slice(0,10)}} 过期</template></span>
+<span class="meta">{{ $t('{prefix}… · 调用 {n} 次',{prefix:c.token_prefix,n:c.call_count}) }}<template v-if="c.last_used_at">{{ $t(' · 最近 {time}',{time:String(c.last_used_at).slice(0,16)}) }}</template><template v-if="c.expires_at">{{ $t(' · {date} 过期',{date:String(c.expires_at).slice(0,10)}) }}</template></span>
 <span v-if="c.status==='active'" class="form"><button v-for="k in ['read','draft','publish']" :key="k" class="btn" :class="{on:c.permissions?.[k]}" :disabled="togglingId===c.id" @click="toggle(c,k)">{{permLabel(k)}}</button>
-<button class="btn" :class="{on:(c.folder_ids||[]).length}" @click="openScope(c)">能看哪些文件夹</button></span>
+<button class="btn" :class="{on:(c.folder_ids||[]).length}" @click="openScope(c)">{{ $t('能看哪些文件夹') }}</button></span>
 <span v-if="c.status==='active'" class="meta">{{scopeSummary(c.folder_ids,flatFolders)}}</span>
-<span v-else class="meta">{{c.status==='expired'?'已过期，令牌已失效，不能再改；要继续用请重新新建接入':'已撤销，令牌已失效；要继续用请重新新建接入'}}</span>
+<span v-else class="meta">{{c.status==='expired'?$t('已过期，令牌已失效，不能再改；要继续用请重新新建接入'):$t('已撤销，令牌已失效；要继续用请重新新建接入')}}</span>
 </div>
-<button v-if="c.status==='active'" class="btn" :disabled="revokingId===c.id" @click="revoke(c)">{{revokingId===c.id?'撤销中…':'撤销'}}</button>
-<button v-else class="btn" :disabled="deletingId===c.id" @click="del(c)">{{deletingId===c.id?'删除中…':'删除记录'}}</button>
+<button v-if="c.status==='active'" class="btn" :disabled="revokingId===c.id" @click="revoke(c)">{{revokingId===c.id?$t('撤销中…'):$t('撤销')}}</button>
+<button v-else class="btn" :disabled="deletingId===c.id" @click="del(c)">{{deletingId===c.id?$t('删除中…'):$t('删除记录')}}</button>
 <div v-if="scopeFor===c.id" class="scope-box">
-<p class="hint">勾上这个接入能看的文件夹。一个不勾，就是能看全部文件夹。子文件夹要单独勾，不会跟着父文件夹一起放行；限定之后，没放进文件夹的笔记它也看不到。</p>
-<div v-if="foldersLoading" class="hint">文件夹加载中…</div>
-<div v-else-if="foldersError" class="hint">{{foldersError}} <button class="btn" @click="loadFolders">再试一次</button></div>
-<div v-else-if="!flatFolders.length" class="hint">你还没有文件夹，先去书房建一个，再回来限定范围。</div>
+<p class="hint">{{ $t('勾上这个接入能看的文件夹。一个不勾，就是能看全部文件夹。子文件夹要单独勾，不会跟着父文件夹一起放行；限定之后，没放进文件夹的笔记它也看不到。') }}</p>
+<div v-if="foldersLoading" class="hint">{{ $t('文件夹加载中…') }}</div>
+<div v-else-if="foldersError" class="hint">{{foldersError}} <button class="btn" @click="loadFolders">{{ $t('再试一次') }}</button></div>
+<div v-else-if="!flatFolders.length" class="hint">{{ $t('你还没有文件夹，先去书房建一个，再回来限定范围。') }}</div>
 <label v-for="f in flatFolders" :key="f.id" class="scope-row" :style="{paddingLeft:(8+f.depth*22)+'px'}">
 <input type="checkbox" :checked="scopeSel.includes(f.id)" @change="scopeSel=toggleFolderId(scopeSel,f.id)"/><span>{{f.name}}</span></label>
 <p class="hint">{{scopeSummary(scopeSel,flatFolders)}}</p>
-<div class="form"><button class="btn primary" :disabled="scopeSaving||foldersLoading||!!foldersError" @click="saveScope(c)">{{scopeSaving?'保存中…':'保存范围'}}</button>
-<button class="btn" :disabled="scopeSaving" @click="scopeFor=null">取消</button></div>
+<div class="form"><button class="btn primary" :disabled="scopeSaving||foldersLoading||!!foldersError" @click="saveScope(c)">{{scopeSaving?$t('保存中…'):$t('保存范围')}}</button>
+<button class="btn" :disabled="scopeSaving" @click="scopeFor=null">{{ $t('取消') }}</button></div>
 </div></div>
-<h2 class="sec">调用记录</h2>
-<div v-if="auditLoading" class="hint">加载中…</div>
-<div v-else-if="auditError" class="hint">{{auditError}} <button class="btn" @click="loadAudit">重新加载</button></div>
-<div v-else-if="!audit.length" class="hint">暂无调用记录</div>
-<div v-for="(a,i) in audit" :key="i" class="row"><div class="row-main"><span>{{auditToolLabel(a.tool_name)}}<template v-if="a.success===false">（没成功）</template></span>
+<h2 class="sec">{{ $t('调用记录') }}</h2>
+<div v-if="auditLoading" class="hint">{{ $t('加载中…') }}</div>
+<div v-else-if="auditError" class="hint">{{auditError}} <button class="btn" @click="loadAudit">{{ $t('重新加载') }}</button></div>
+<div v-else-if="!audit.length" class="hint">{{ $t('暂无调用记录') }}</div>
+<div v-for="(a,i) in audit" :key="i" class="row"><div class="row-main"><span>{{ $t(auditToolLabel(a.tool_name)) }}<template v-if="a.success===false">{{ $t('（没成功）') }}</template></span>
 <span class="meta">{{String(a.created_at||'').slice(0,16)}}<template v-if="a.client_name"> · {{a.client_name}}</template></span></div></div>
 </div></template>
 <script setup>
@@ -87,38 +87,40 @@ import {mcpStatusLabel,permLabel,errMsg} from '@/utils/webSync3.js';import Empty
 import {flattenFolders,scopeSummary,toggleFolderId,normalizeSelected,scopePayload,createPayload} from '@/utils/webMcpScope.js'
 import {confirmActionLabel,confirmWho,confirmWhat,confirmWhen,normalizeConfirmations,pendingCountOf,removeDecided,decideErrorMsg,decideSuccessMsg} from '@/utils/webMcpConfirm.js'
 import {SKILL_URL,normalizePairCode,auditToolLabel,pairingStatusLabel} from '@/utils/webAiMcp.js'
+import {t} from '@/i18n/index.js'
+const whoText=c=>{const w=confirmWho(c);return w==='未命名接入'?t(w):w}
 const clients=ref([]),audit=ref([]),loading=ref(true),name=ref(''),days=ref(null),newToken=ref('')
 const clientsError=ref(''),auditError=ref(''),auditLoading=ref(true)
 const creating=ref(false),togglingId=ref(null),revokingId=ref(null),deletingId=ref(null)
 async function load(){loading.value=true;clientsError.value=''
 try{clients.value=(await api.get('/mcp/clients')).data.clients||[]}
-catch(e){clientsError.value='接入列表没加载出来：'+errMsg(e,'请检查网络')}
+catch(e){clientsError.value=t('接入列表没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
 loading.value=false;loadAudit()}
 async function loadAudit(){auditLoading.value=true;auditError.value=''
 try{audit.value=(await api.get('/mcp/audit',{params:{page_size:20}})).data.logs||[]}
-catch(e){auditError.value='调用记录没加载出来：'+errMsg(e,'请检查网络')}
+catch(e){auditError.value=t('调用记录没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
 auditLoading.value=false}
 const createSel=ref([])
 async function create(){if(creating.value)return;creating.value=true
-try{const r=await api.post('/mcp/clients',createPayload(name.value,days.value,createSel.value));newToken.value=r.data.token||r.data.plain_token||'';name.value='';createSel.value=[];toast.success('接入建好了');load()}
-catch(e){toast.error(errMsg(e,'新建失败'))}
+try{const r=await api.post('/mcp/clients',createPayload(name.value,days.value,createSel.value));newToken.value=r.data.token||r.data.plain_token||'';name.value='';createSel.value=[];toast.success(t('接入建好了'));load()}
+catch(e){toast.error(errMsg(e,t('新建失败')))}
 creating.value=false}
 async function toggle(c,k){if(togglingId.value)return;togglingId.value=c.id
 try{const r=await api.patch('/mcp/clients/'+c.id,{permissions:{[k]:!c.permissions?.[k]}})
 if(r.data.client)Object.assign(c,r.data.client);else c.permissions={...c.permissions,[k]:!c.permissions?.[k]}}
-catch(e){toast.error('权限没改成功：'+errMsg(e,'请再试一次'))}
+catch(e){toast.error(t('权限没改成功：{e}',{e:errMsg(e,t('请再试一次'))}))}
 togglingId.value=null}
 async function revoke(c){if(revokingId.value)return
-try{await confirmDialog(`撤销「${c.name}」？它的令牌立刻失效。`,'撤销接入',{confirmButtonText:'撤销',cancelButtonText:'再想想'})}catch{return}
+try{await confirmDialog(t('撤销「{name}」？它的令牌立刻失效。',{name:c.name}),t('撤销接入'),{confirmButtonText:t('撤销'),cancelButtonText:t('再想想')})}catch{return}
 revokingId.value=c.id
-try{await api.post('/mcp/clients/'+c.id+'/revoke');toast.success('已撤销');load()}
-catch(e){toast.error('没撤销成功：'+errMsg(e,'请再试一次'))}
+try{await api.post('/mcp/clients/'+c.id+'/revoke');toast.success(t('已撤销'));load()}
+catch(e){toast.error(t('没撤销成功：{e}',{e:errMsg(e,t('请再试一次'))}))}
 revokingId.value=null}
 async function del(c){if(deletingId.value)return
-try{await confirmDialog(`删除这条接入记录「${c.name}」？记录删了就找不回来。`,'删除记录',{confirmButtonText:'删除',cancelButtonText:'再想想'})}catch{return}
+try{await confirmDialog(t('删除这条接入记录「{name}」？记录删了就找不回来。',{name:c.name}),t('删除记录'),{confirmButtonText:t('删除'),cancelButtonText:t('再想想')})}catch{return}
 deletingId.value=c.id
-try{await api.delete('/mcp/clients/'+c.id);clients.value=clients.value.filter(x=>x.id!==c.id);toast.success('记录已删除')}
-catch(e){toast.error('没删掉：'+errMsg(e,'请再试一次'))}
+try{await api.delete('/mcp/clients/'+c.id);clients.value=clients.value.filter(x=>x.id!==c.id);toast.success(t('记录已删除'))}
+catch(e){toast.error(t('没删掉：{e}',{e:errMsg(e,t('请再试一次'))}))}
 deletingId.value=null}
 
 // 两步配对：输 8 位码核对是谁在连，确认/拒绝（二维码扫进来带 ?code= 自动核对）
@@ -126,45 +128,45 @@ const route=useRoute()
 const pairCode=ref(''),pairing=ref(null),pairError=ref(''),pairLooking=ref(false),pairDeciding=ref(false)
 const pairPermText=computed(()=>{const p=pairing.value?.permissions||{}
 const on=['read','draft','publish','pets_submit'].filter(k=>p[k]).map(permLabel)
-return on.length?on.join('、'):'只读'})
+return on.length?on.join('、'):permLabel('read')})
 async function lookupPair(){const code=normalizePairCode(pairCode.value)
 if(!code||pairLooking.value)return;pairLooking.value=true;pairError.value='';pairing.value=null
 try{pairing.value=(await api.get('/mcp/pairing/'+code)).data.pairing}
-catch(e){pairError.value=errMsg(e,'配对码没核对上，检查一下再输')}
+catch(e){pairError.value=errMsg(e,t('配对码没核对上，检查一下再输'))}
 pairLooking.value=false}
 async function decidePair(approve){const code=normalizePairCode(pairCode.value)
 if(!code||pairDeciding.value)return;pairDeciding.value=true
 try{const r=await api.post('/mcp/pairing/'+code+(approve?'/approve':'/deny'))
 pairing.value=r.data.pairing
-toast.success(approve?'已连接，对方 AI 现在能用了':'已拒绝，不会连接')
+toast.success(approve?t('已连接，对方 AI 现在能用了'):t('已拒绝，不会连接'))
 if(approve)load()}
-catch(e){toast.error(errMsg(e,approve?'确认失败，请再试一次':'拒绝失败，请再试一次'))}
+catch(e){toast.error(errMsg(e,approve?t('确认失败，请再试一次'):t('拒绝失败，请再试一次')))}
 pairDeciding.value=false}
-const copy=async t=>{try{await navigator.clipboard.writeText(t);toast.success('已复制')}catch{toast.error('复制失败，手动选一下')}}
+const copy=async text=>{try{await navigator.clipboard.writeText(text);toast.success(t('已复制'))}catch{toast.error(t('复制失败，手动选一下'))}}
 const flatFolders=ref([]),foldersLoading=ref(false),foldersError=ref(''),foldersLoaded=ref(false)
 const scopeFor=ref(null),scopeSel=ref([]),scopeSaving=ref(false)
 async function loadFolders(){foldersLoading.value=true;foldersError.value=''
 try{const r=await api.get('/folders');flatFolders.value=flattenFolders(Array.isArray(r.data)?r.data:r.data?.folders||[]);foldersLoaded.value=true}
-catch(e){foldersError.value='文件夹没加载出来：'+errMsg(e,'请检查网络')}
+catch(e){foldersError.value=t('文件夹没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
 foldersLoading.value=false}
 async function openScope(c){if(scopeFor.value===c.id){scopeFor.value=null;return}
 scopeFor.value=c.id;scopeSel.value=[...(c.folder_ids||[])]
 if(!foldersLoaded.value)await loadFolders()
 if(scopeFor.value===c.id&&foldersLoaded.value)scopeSel.value=normalizeSelected(c.folder_ids,flatFolders.value)}
 async function saveScope(c){scopeSaving.value=true
-try{await api.patch('/mcp/clients/'+c.id,scopePayload(scopeSel.value));toast.success('范围保存好了');scopeFor.value=null;load()}
-catch(e){toast.error('保存失败，范围没改动：'+errMsg(e,'请再试一次'))}
+try{await api.patch('/mcp/clients/'+c.id,scopePayload(scopeSel.value));toast.success(t('范围保存好了'));scopeFor.value=null;load()}
+catch(e){toast.error(t('保存失败，范围没改动：{e}',{e:errMsg(e,t('请再试一次'))}))}
 scopeSaving.value=false}
 
 const confirmations=ref([]),pendingCount=ref(0),confLoading=ref(true),confError=ref(''),decidingId=ref(null)
 async function loadConfirmations(){confLoading.value=true;confError.value=''
 try{const r=await api.get('/mcp/confirmations');confirmations.value=normalizeConfirmations(r.data);pendingCount.value=pendingCountOf(r.data)}
-catch(e){confError.value='待确认列表没加载出来：'+errMsg(e,'请检查网络')}
+catch(e){confError.value=t('待确认列表没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
 confLoading.value=false}
 async function decide(c,approve){if(decidingId.value)return;decidingId.value=c.id
 try{const r=await api.post('/mcp/confirmations/'+c.id+(approve?'/approve':'/reject'))
-toast.success(decideSuccessMsg(approve,r.data));confirmations.value=removeDecided(confirmations.value,c.id);pendingCount.value=Math.max(0,pendingCount.value-1);loadConfirmations()}
-catch(e){toast.error(decideErrorMsg(e?.response?.status,e?.response?.data?.error,approve))
+toast.success(t(decideSuccessMsg(approve,r.data)));confirmations.value=removeDecided(confirmations.value,c.id);pendingCount.value=Math.max(0,pendingCount.value-1);loadConfirmations()}
+catch(e){toast.error(t(decideErrorMsg(e?.response?.status,e?.response?.data?.error,approve)))
 if([404,409,410].includes(e?.response?.status))loadConfirmations()}
 decidingId.value=null}
 onMounted(()=>{load();loadConfirmations();loadFolders()

@@ -5,17 +5,18 @@
     <div class="st-wrap narrow">
       <header class="legal-head">
         <div class="legal-head-main">
-          <p class="st-kicker">{{ isTerms ? 'TERMS OF SERVICE · 服务条款' : 'PRIVACY POLICY · 隐私协议' }}</p>
-          <h1 class="st-title"><span class="st-seal-xs" aria-hidden="true">屿</span>{{ isTerms ? '服务条款' : '隐私协议' }}</h1>
-          <p class="legal-meta">最后更新：<template v-if="updatedDate">{{ updatedDate }} · </template>适用于知屿全部服务</p>
+          <p class="st-kicker">{{ isTerms ? $t('TERMS OF SERVICE · 服务条款') : $t('PRIVACY POLICY · 隐私协议') }}</p>
+          <h1 class="st-title"><span class="st-seal-xs" aria-hidden="true">{{ sealGlyph }}</span>{{ isTerms ? $t('服务条款') : $t('隐私协议') }}</h1>
+          <p class="legal-meta">{{ updatedDate ? $t('最后更新：{date} · 适用于知屿全部服务', { date: updatedDate }) : $t('适用于知屿全部服务') }}</p>
         </div>
-        <button class="legal-back" @click="pageBack">← 返回</button>
+        <button class="legal-back" @click="pageBack">← {{ $t('返回') }}</button>
       </header>
 
+      <p v-if="i18nState.locale === 'en'" class="legal-note">{{ $t('各节标题与首段为英文译文，其余段落保留中文原文；如有出入，以中文版为准。') }}</p>
       <div class="legal-body">
         <section v-for="(sec, i) in sections" :key="sec.title" class="legal-sec reveal">
-          <h2 class="legal-sec-title"><span class="st-num">{{ String(i + 1).padStart(2, '0') }}</span>{{ sec.title }}</h2>
-          <p v-for="(p, j) in sec.paras" :key="j" class="legal-para" :class="{ 'is-bold': p.includes('加粗') || j === 0 }">{{ p }}</p>
+          <h2 class="legal-sec-title"><span class="st-num">{{ String(i + 1).padStart(2, '0') }}</span>{{ $t(sec.title) }}</h2>
+          <p v-for="(p, j) in sec.paras" :key="j" class="legal-para" :class="{ 'is-bold': p.includes('加粗') || j === 0 }">{{ j === 0 ? $t(p) : p }}</p>
         </section>
       </div>
     </div>
@@ -26,10 +27,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { TERMS_SECTIONS, PRIVACY_SECTIONS } from '@/constants/legal.js'
+import { i18nState } from '@/i18n/index.js'
 import '@/design/site.css'
 import { useSiteReveal } from '@/design/siteReveal.js'
 
 useSiteReveal()
+
+// 品牌印章字：两种语言都保留原字形（装饰性标识，不译）
+const sealGlyph = '屿'
 
 const route = useRoute()
 const router = useRouter()
@@ -93,6 +98,13 @@ const pageBack = () => {
   flex-shrink: 0;
 }
 .legal-back:hover { color: var(--st-copper); }
+
+/* 英文模式注明：首段译文、其余中文原文 */
+.legal-note {
+  margin: 0 0 24px; padding: 12px 16px; border-radius: 12px;
+  background: rgba(154, 106, 53, .1); border: 1px solid rgba(154, 106, 53, .3);
+  color: var(--st-ink); font-size: 13.5px; line-height: 1.7;
+}
 
 /* 正文：连续文书体，章节间以细线分隔（不用卡片） */
 .legal-body { display: flex; flex-direction: column; }

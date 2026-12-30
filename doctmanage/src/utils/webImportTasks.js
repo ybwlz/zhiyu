@@ -28,7 +28,7 @@ export function importTaskLabel(task) {
   if (task.status === 'done') {
     return task.kind === 'handwriting' ? tr('已导入成手写笔记，进书房了') : tr('已导入成文字笔记，进书房了')
   }
-  const stage = task.stage_label || tr('排队中')
+  const stage = task.stage_label ? tr(task.stage_label) : tr('排队中')
   return task.progress ? `${stage}（${task.progress}%）` : stage
 }
 export function convertEndpoint(docId, kind) {

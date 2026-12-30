@@ -2,75 +2,75 @@
      恢复不了什么）→ 选冲突策略并确认 → 执行（恢复前自动快照）→
      逐项结果 + 快照下载。填东西用整页不用弹窗。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" type="button" @click="goBack" aria-label="返回">←</button><h1 class="box-title">整库备份与恢复</h1></div>
-<p class="hint">把自己的全部笔记（私密也含，回收站不在内）打包成 zip 备份，图片、文件夹、标签、合集都跟随。恢复时先预览、再确认，恢复前会自动给当前数据留一份快照，恢复错了能下回来再恢复。</p>
+<div class="box-head"><button class="box-back" type="button" @click="goBack" :aria-label="$t('返回')">←</button><h1 class="box-title">{{ $t('整库备份与恢复') }}</h1></div>
+<p class="hint">{{ $t('把自己的全部笔记（私密也含，回收站不在内）打包成 zip 备份，图片、文件夹、标签、合集都跟随。恢复时先预览、再确认，恢复前会自动给当前数据留一份快照，恢复错了能下回来再恢复。') }}</p>
 
-<h2 class="sec">导出备份</h2>
-<div class="form"><button class="btn primary" :disabled="exporting" @click="doExport">{{exporting?'导出中…':'导出整库备份'}}</button>
+<h2 class="sec">{{ $t('导出备份') }}</h2>
+<div class="form"><button class="btn primary" :disabled="exporting" @click="doExport">{{exporting?$t('导出中…'):$t('导出整库备份')}}</button>
 <span v-if="exportError" class="fail">{{exportError}}</span></div>
 
-<h2 class="sec">从备份恢复</h2>
-<p class="hint">选之前导出的备份 zip。只恢复到你自己的账号；新增的笔记一律先是私密，备份里原本公开的恢复后自己再公开。</p>
-<div class="form"><label class="btn file-btn">选择备份 zip<input type="file" ref="fileEl" accept=".zip" @change="onPick" hidden/></label>
+<h2 class="sec">{{ $t('从备份恢复') }}</h2>
+<p class="hint">{{ $t('选之前导出的备份 zip。只恢复到你自己的账号；新增的笔记一律先是私密，备份里原本公开的恢复后自己再公开。') }}</p>
+<div class="form"><label class="btn file-btn">{{ $t('选择备份 zip') }}<input type="file" ref="fileEl" accept=".zip" @change="onPick" hidden/></label>
 <span class="meta" v-if="fileName">{{fileName}}</span>
-<button class="btn" :disabled="!file||previewing||restoring" @click="doPreview">{{previewing?'预览中…':'预览这个备份'}}</button></div>
-<p v-if="previewError" class="fail-row"><span>{{previewError}}</span><button class="btn" :disabled="previewing" @click="doPreview">重试预览</button></p>
+<button class="btn" :disabled="!file||previewing||restoring" @click="doPreview">{{previewing?$t('预览中…'):$t('预览这个备份')}}</button></div>
+<p v-if="previewError" class="fail-row"><span>{{previewError}}</span><button class="btn" :disabled="previewing" @click="doPreview">{{ $t('重试预览') }}</button></p>
 
 <template v-if="previewData">
-<h2 class="sec">预览：{{fileName}}</h2>
-<p class="summary">{{previewSummary(previewData)}}</p>
-<div v-if="previewData.new_folders?.length" class="hint">将新建文件夹：{{previewData.new_folders.join('、')}}</div>
-<div v-if="previewData.new_tags?.length" class="hint">将新建标签：{{previewData.new_tags.join('、')}}</div>
-<div v-if="previewData.new_series?.length" class="hint">将新建合集：{{previewData.new_series.join('、')}}</div>
-<div v-if="previewData.existing_series?.length" class="hint">合集已存在、章节并进去：{{previewData.existing_series.join('、')}}</div>
+<h2 class="sec">{{ $t('预览：{name}',{name:fileName}) }}</h2>
+<p class="summary">{{ $t(previewSummary(previewData)) }}</p>
+<div v-if="previewData.new_folders?.length" class="hint">{{ $t('将新建文件夹：{names}',{names:previewData.new_folders.join('、')}) }}</div>
+<div v-if="previewData.new_tags?.length" class="hint">{{ $t('将新建标签：{names}',{names:previewData.new_tags.join('、')}) }}</div>
+<div v-if="previewData.new_series?.length" class="hint">{{ $t('将新建合集：{names}',{names:previewData.new_series.join('、')}) }}</div>
+<div v-if="previewData.existing_series?.length" class="hint">{{ $t('合集已存在、章节并进去：{names}',{names:previewData.existing_series.join('、')}) }}</div>
 <ul class="unsupported"><li v-for="(u,i) in previewData.unsupported" :key="i">{{u}}</li></ul>
 <div class="pick-list">
 <div v-for="(it,i) in previewData.items" :key="i" class="pick-row">
 <span class="row-title">{{it.title}}</span>
 <span class="meta" v-if="it.folder">{{it.folder}}</span>
 <span class="meta" v-if="it.tags?.length">{{it.tags.join('、')}}</span>
-<span class="tag" :class="{bad:it.action==='failed',warn:it.action==='conflict'}">{{ACTION_LABEL[it.action]||it.action}}</span>
+<span class="tag" :class="{bad:it.action==='failed',warn:it.action==='conflict'}">{{$t(ACTION_LABEL[it.action]||it.action)}}</span>
 <span class="meta" v-if="it.error">{{it.error}}</span>
 </div></div>
 
-<h2 class="sec">同名冲突怎么处理</h2>
+<h2 class="sec">{{ $t('同名冲突怎么处理') }}</h2>
 <label v-for="s in RESTORE_STRATEGIES" :key="s.value" class="strategy">
 <input type="radio" name="strategy" :value="s.value" v-model="strategy"/>
-<span><b>{{s.label}}</b><span class="meta">{{s.desc}}</span></span></label>
+<span><b>{{ $t(s.label) }}</b><span class="meta">{{ $t(s.desc) }}</span></span></label>
 
 <div class="confirm-box">
-<p>确认后立即恢复。恢复前会自动把你现在的全部笔记打包成一份快照留着（恢复完能下载）；逐篇结果会列在下面，失败的不会装成功。</p>
+<p>{{ $t('确认后立即恢复。恢复前会自动把你现在的全部笔记打包成一份快照留着（恢复完能下载）；逐篇结果会列在下面，失败的不会装成功。') }}</p>
 <label class="strategy"><input type="checkbox" v-model="confirmed"/>
-<span>我看过预览，知道将新增/跳过/覆盖多少篇，也知道什么恢复不了</span></label>
+<span>{{ $t('我看过预览，知道将新增/跳过/覆盖多少篇，也知道什么恢复不了') }}</span></label>
 <div class="form" style="margin-top:10px">
-<button class="btn primary" :disabled="!confirmed||restoring" @click="doRestore">{{restoring?'恢复中…别关页面':'确认恢复'}}</button>
-<button class="btn" :disabled="restoring" @click="reset">取消，重新选</button></div>
-<p v-if="restoreError" class="fail-row"><span>{{restoreError}}</span><button class="btn" :disabled="restoring" @click="doRestore">重试恢复</button></p>
+<button class="btn primary" :disabled="!confirmed||restoring" @click="doRestore">{{restoring?$t('恢复中…别关页面'):$t('确认恢复')}}</button>
+<button class="btn" :disabled="restoring" @click="reset">{{ $t('取消，重新选') }}</button></div>
+<p v-if="restoreError" class="fail-row"><span>{{restoreError}}</span><button class="btn" :disabled="restoring" @click="doRestore">{{ $t('重试恢复') }}</button></p>
 </div>
 </template>
 
 <template v-if="result">
-<h2 class="sec">恢复结果</h2>
-<p class="summary">{{resultSummary(result)}}</p>
+<h2 class="sec">{{ $t('恢复结果') }}</h2>
+<p class="summary">{{ $t(resultSummary(result)) }}</p>
 <p v-for="(w,i) in result.warnings" :key="'w'+i" class="hint">{{w}}</p>
 <div class="form" v-if="result.snapshot">
-<button class="btn" @click="downloadSnapshot(result.snapshot.name)">下载恢复前快照（{{result.snapshot.note_count}} 篇）</button>
-<button class="btn" @click="$router.push('/zhiyu/admin')">去书房看</button></div>
+<button class="btn" @click="downloadSnapshot(result.snapshot.name)">{{ $t('下载恢复前快照（{n} 篇）',{n:result.snapshot.note_count}) }}</button>
+<button class="btn" @click="$router.push('/zhiyu/admin')">{{ $t('去书房看') }}</button></div>
 <div class="pick-list">
 <div v-for="(r,i) in result.results" :key="i" class="pick-row">
 <span class="row-title">{{r.title}}</span>
-<span class="tag" :class="{bad:r.status==='failed'}">{{RESULT_LABEL[r.status]||r.status}}</span>
+<span class="tag" :class="{bad:r.status==='failed'}">{{$t(RESULT_LABEL[r.status]||r.status)}}</span>
 <span class="meta" v-if="r.error">{{r.error}}</span>
-<button v-if="r.doc_id" class="btn small" @click="$router.push('/zhiyu/notes/'+r.doc_id)">打开</button>
+<button v-if="r.doc_id" class="btn small" @click="$router.push('/zhiyu/notes/'+r.doc_id)">{{ $t('打开') }}</button>
 </div></div>
 </template>
 
 <template v-if="snapshots.length">
-<h2 class="sec">恢复前快照</h2>
-<p class="hint">每次恢复前自动留的，只保留最近 5 份。选它当备份文件就能恢复回当时。</p>
+<h2 class="sec">{{ $t('恢复前快照') }}</h2>
+<p class="hint">{{ $t('每次恢复前自动留的，只保留最近 5 份。选它当备份文件就能恢复回当时。') }}</p>
 <div v-for="s in snapshots" :key="s.name" class="pick-row">
 <span class="row-title">{{s.created_at}}</span><span class="meta">{{(s.size/1024).toFixed(0)}} KB</span>
-<button class="btn small" @click="downloadSnapshot(s.name)">下载</button></div>
+<button class="btn small" @click="downloadSnapshot(s.name)">{{ $t('下载') }}</button></div>
 </template>
 </div></template>
 <script setup>
@@ -79,6 +79,7 @@ import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {errMsg} from '@/utils/webSync3.js'
 import {RESTORE_STRATEGIES,ACTION_LABEL,RESULT_LABEL,backupFileCheck,previewSummary,resultSummary} from '@/utils/webBackupRestore.js'
 import {useAuthStore} from '@/stores/auth.js'
+import {t} from '@/i18n/index.js'
 const auth=useAuthStore();const router=useRouter()
 const goBack=()=>{if(window.history.length>1)router.back();else router.push('/zhiyu/tasks')}
 const exporting=ref(false),exportError=ref('')
@@ -95,8 +96,8 @@ async function doExport(){
     a.href=url;a.download='知屿备份-'+new Date().toISOString().slice(0,10)+'.zip'
     document.body.appendChild(a);a.click();a.remove()
     setTimeout(()=>URL.revokeObjectURL(url),4000)
-    toast.success('备份导出好了，存好这个 zip')
-  }catch(e){exportError.value=errMsg(e,'备份导出失败，稍后再试')}
+    toast.success(t('备份导出好了，存好这个 zip'))
+  }catch(e){exportError.value=errMsg(e,t('备份导出失败，稍后再试'))}
   exporting.value=false
 }
 function onPick(){
@@ -104,18 +105,18 @@ function onPick(){
   file.value=f;fileName.value=f?f.name:''
   previewData.value=null;result.value=null;previewError.value='';restoreError.value='';confirmed.value=false
   const check=backupFileCheck(f)
-  if(f&&check)previewError.value=check
+  if(f&&check)previewError.value=t(check)
 }
 async function doPreview(){
   if(!file.value||previewing.value)return
   const check=backupFileCheck(file.value)
-  if(check){previewError.value=check;return}
+  if(check){previewError.value=t(check);return}
   previewing.value=true;previewError.value=''
   const fd=new FormData();fd.append('file',file.value)
   try{
     const r=await api.post('/backup/restore/preview',fd,{timeout:300000})
     previewData.value=r.data;confirmed.value=false
-  }catch(e){previewError.value=errMsg(e,'预览失败，换个备份包或稍后再试')}
+  }catch(e){previewError.value=errMsg(e,t('预览失败，换个备份包或稍后再试'))}
   previewing.value=false
 }
 async function doRestore(){
@@ -126,9 +127,9 @@ async function doRestore(){
   try{
     const r=await api.post('/backup/restore',fd,{timeout:600000})
     result.value=r.data;previewData.value=null
-    toast.success('恢复完成：'+resultSummary(r.data))
+    toast.success(t('恢复完成：{s}',{s:t(resultSummary(r.data))}))
     loadSnapshots()
-  }catch(e){restoreError.value=errMsg(e,'恢复失败，当前数据没被改动，可以重试')}
+  }catch(e){restoreError.value=errMsg(e,t('恢复失败，当前数据没被改动，可以重试'))}
   restoring.value=false
 }
 function reset(){
@@ -143,15 +144,15 @@ async function downloadSnapshot(name){
     a.href=url;a.download='知屿恢复前快照-'+name
     document.body.appendChild(a);a.click();a.remove()
     setTimeout(()=>URL.revokeObjectURL(url),4000)
-  }catch(e){toast.error(errMsg(e,'快照下载失败，稍后再试'))}
+  }catch(e){toast.error(errMsg(e,t('快照下载失败，稍后再试')))}
 }
 async function loadSnapshots(){
   try{const r=await api.get('/backup/snapshots');snapshots.value=r.data.items||[]}catch(e){snapshots.value=[]}
 }
 function onBeforeUnload(e){if(restoring.value||exporting.value){e.preventDefault();e.returnValue=''}}
-onBeforeRouteLeave(()=>{if(restoring.value){toast.warning('正在恢复，别离开这一页');return false}})
+onBeforeRouteLeave(()=>{if(restoring.value){toast.warning(t('正在恢复，别离开这一页'));return false}})
 onMounted(()=>{
-  if(!auth.isLogin){toast.warning('登录后就能备份和恢复了');router.push({path:'/login',query:{redirect:'/zhiyu/backup-restore'}});return}
+  if(!auth.isLogin){toast.warning(t('登录后就能备份和恢复了'));router.push({path:'/login',query:{redirect:'/zhiyu/backup-restore'}});return}
   loadSnapshots();window.addEventListener('beforeunload',onBeforeUnload)})
 onUnmounted(()=>window.removeEventListener('beforeunload',onBeforeUnload))
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 40px;max-width:880px;margin:0 auto;box-sizing:border-box}

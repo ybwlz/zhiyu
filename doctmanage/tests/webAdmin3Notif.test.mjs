@@ -17,14 +17,14 @@ t('审核/摘要空态不在加载中误报（loading 时不显暂无）', () =>
   assert(ap.includes("v-if=\"!loading && !loadErrorHere && !digestList.length\""), '摘要空态无 loading/失败守卫')
 })
 t('危险/花钱操作有确认且防双击（发币/全站通知确认，按钮 busy 禁用）', () => {
-  assert(ap.includes("title: '发放知屿币'"), '发币无确认')
-  assert(ap.includes("title: '发送系统通知'"), '发通知无确认')
+  assert(ap.includes("title: t('发放知屿币')"), '发币无确认')
+  assert(ap.includes("title: t('发送系统通知')"), '发通知无确认')
   for (const k of ['granting', 'genning', 'sendingNotice', 'savingBeian'])
     assert(ap.includes(k), '缺 busy 状态 ' + k)
 })
 t('选人后改搜索字不再发给旧人（清选择+已选明示）', () => {
   assert(ap.includes('onCoinQueryInput'), '搜索输入未清旧选择')
-  assert(ap.includes('已选：{{ coinSel.name }}'), '未明示已选用户')
+  assert(ap.includes("$t('已选：{name}（改搜索框会取消选择，避免发错人）', { name: coinSel.name })"), '未明示已选用户')
 })
 t('换页/搜索清勾选，全选不含站长（已选数不说谎）', () => {
   assert(ap.includes('selUsers.clear()') && ap.includes('selDocs.clear()'), 'load 未清勾选')

@@ -4,25 +4,25 @@
     <div class="st-grain" aria-hidden="true"></div>
     <div class="st-wrap">
     <div class="st-head reveal">
-      <p class="st-kicker">CHANGELOG · 版本档案</p>
-      <h1 class="st-title">更新日志</h1>
-      <p class="st-desc">知屿知识库的每一次迭代，都记录在这里。</p>
+      <p class="st-kicker">CHANGELOG · {{ $t('版本档案') }}</p>
+      <h1 class="st-title">{{ $t('更新日志') }}</h1>
+      <p class="st-desc">{{ $t('知屿知识库的每一次迭代，都记录在这里。') }}</p>
 
       <div class="cl-subscribe">
         <div class="sub-info">
           <AppIcon name="bell" class="sub-icon" />
           <div>
-            <p class="sub-title">订阅更新 · 当前版本 v{{ canonicalVersion }}</p>
-            <p class="sub-desc">新版本发布时，用 RSS 阅读器订阅本页，第一时间看到更新。</p>
+            <p class="sub-title">{{ $t('订阅更新 · 当前版本 v{v}', { v: canonicalVersion }) }}</p>
+            <p class="sub-desc">{{ $t('新版本发布时，用 RSS 阅读器订阅本页，第一时间看到更新。') }}</p>
           </div>
         </div>
         <div class="sub-actions">
-          <a class="st-btn solid" href="/changelog.xml" target="_blank" rel="noopener">RSS 订阅</a>
-          <button type="button" class="st-btn" @click="copyRss"><AppIcon name="copy" />复制 RSS 链接</button>
+          <a class="st-btn solid" href="/changelog.xml" target="_blank" rel="noopener">{{ $t('RSS 订阅') }}</a>
+          <button type="button" class="st-btn" @click="copyRss"><AppIcon name="copy" />{{ $t('复制 RSS 链接') }}</button>
         </div>
-        <p v-if="rssCopied" class="sub-copied">RSS 链接已复制：{{ rssUrl }}</p>
-        <p v-if="loadError" class="sub-warn" role="alert">最新版本信息没拉到，下方是已记录的日志，可能还不是最新。
-          <button type="button" class="sub-retry" :disabled="loading" @click="loadVersion">{{ loading ? '正在重新加载…' : '重新加载' }}</button>
+        <p v-if="rssCopied" class="sub-copied">{{ $t('RSS 链接已复制：{url}', { url: rssUrl }) }}</p>
+        <p v-if="loadError" class="sub-warn" role="alert">{{ $t('最新版本信息没拉到，下方是已记录的日志，可能还不是最新。') }}
+          <button type="button" class="sub-retry" :disabled="loading" @click="loadVersion">{{ loading ? $t('正在重新加载…') : $t('重新加载') }}</button>
         </p>
       </div>
     </div>
@@ -38,7 +38,7 @@
         <div class="tl-meta">
           <button type="button" class="tl-ver" @click="goVersion(v.version)">
             v{{ v.version }}
-            <span v-if="v.latest" class="tl-latest">最新</span>
+            <span v-if="v.latest" class="tl-latest">{{ $t('最新') }}</span>
           </button>
           <div class="tl-date">{{ v.date }}</div>
         </div>
@@ -52,17 +52,17 @@
               <h2 class="detail-version">v{{ v.version }}</h2>
               <span class="detail-date">{{ v.date }}</span>
             </div>
-            <p class="detail-summary">{{ v.summary }}</p>
+            <p class="detail-summary">{{ $t(v.summary) }}</p>
 
             <div class="detail-section" v-for="(items, cat) in v.sections" :key="cat">
               <h3 class="section-title">
-                <span class="section-badge" :class="'badge-' + cat">{{ catLabel(cat) }}</span>
+                <span class="section-badge" :class="'badge-' + cat">{{ $t(catLabel(cat)) }}</span>
               </h3>
               <div class="section-item" v-for="(item, i) in items" :key="i">
                 <span class="item-no">{{ String(i + 1).padStart(2, '0') }}</span>
                 <div class="item-body">
-                  <h4>{{ item.title }}</h4>
-                  <p v-if="item.desc">{{ item.desc }}</p>
+                  <h4>{{ $t(item.title) }}</h4>
+                  <p v-if="item.desc">{{ $t(item.desc) }}</p>
                 </div>
               </div>
             </div>
@@ -71,7 +71,7 @@
       </div>
     </div>
     <div v-if="!showAllVersions && displayVersions.length > 6" class="cl-more">
-      <button type="button" class="st-btn" @click="showAllVersions = true">展开更早的 {{ displayVersions.length - 6 }} 个版本</button>
+      <button type="button" class="st-btn" @click="showAllVersions = true">{{ $t('展开更早的 {n} 个版本', { n: displayVersions.length - 6 }) }}</button>
     </div>
     </div>
   </div>

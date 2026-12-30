@@ -31,7 +31,7 @@ t('列表/详情/删除走后端接口，失败明说', () => {
 })
 
 t('删除先确认写清后果，空态说清去处', () => {
-  assert(ap.includes("askConfirm({ title: '删除崩溃报告'"), '删除无确认')
+  assert(ap.includes("askConfirm({ title: t('删除崩溃报告')"), '删除无确认')
   assert(ap.includes('暂无崩溃报告'), '无空态文案')
   assert(ap.includes("mod === 'crash'"), '无 crash 区块')
 })

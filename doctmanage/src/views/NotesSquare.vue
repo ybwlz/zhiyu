@@ -344,7 +344,7 @@
             <div class="row-author">
               <span class="row-author-left">
                 <button type="button" class="row-author-name" @click="goUser(item.n.author_public_id || item.n.user_id)">{{ item.n.author_nickname || item.n.author_username || $t('系统') }}</button>
-                <span v-if="item.n.author_level" class="lv-badge sm" :data-tip="item.n.author_level_title || ''">LV.{{ item.n.author_level }}</span>
+                <span v-if="item.n.author_level" class="lv-badge sm" :data-tip="$t(item.n.author_level_title || '')">LV.{{ item.n.author_level }}</span>
                 <span v-if="item.n.type" class="type-badge">#{{ item.n.type }}</span>
                 <span v-if="item.n.pinned_until && new Date(item.n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /> {{ $t('置顶') }}</span>
                 <span class="row-time">{{ timeAgo(item.n.updated_at) }}</span>

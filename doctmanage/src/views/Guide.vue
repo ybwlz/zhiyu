@@ -4,24 +4,24 @@
     <div class="st-grain" aria-hidden="true"></div>
     <div class="st-wrap narrow">
       <header class="st-head">
-        <p class="st-kicker">GUIDE · 使用引导</p>
-        <h1 class="st-title">使用引导</h1>
-        <p class="st-desc">三步上手知屿，把散落的笔记收进一座知识库。</p>
+        <p class="st-kicker">{{ $t('GUIDE · 使用引导') }}</p>
+        <h1 class="st-title">{{ $t('使用引导') }}</h1>
+        <p class="st-desc">{{ $t('三步上手知屿，把散落的笔记收进一座知识库。') }}</p>
       </header>
 
       <section class="quick-start reveal">
-        <h2 class="sec-title">快速开始 · 3 步</h2>
+        <h2 class="sec-title">{{ $t('快速开始 · 3 步') }}</h2>
         <div class="guide-list">
           <div class="guide-step" v-for="(s, i) in quickSteps" :key="s.title">
             <div class="step-no"><span class="st-num">{{ String(i + 1).padStart(2, '0') }}</span></div>
             <div class="step-content" :ref="el => collectStep(el, i)">
               <div class="step-branch"></div>
               <div class="step-body">
-                <h3>{{ s.title }}</h3>
-                <p>{{ s.desc }}</p>
-                <div class="step-shot"><img :src="s.img" :alt="s.title" loading="lazy" /></div>
+                <h3>{{ $t(s.title) }}</h3>
+                <p>{{ $t(s.desc) }}</p>
+                <div class="step-shot"><img :src="s.img" :alt="$t(s.title)" loading="lazy" /></div>
                 <div class="step-tags">
-                  <span v-for="t in s.tags" :key="t" class="st-tag">{{ t }}</span>
+                  <span v-for="tag in s.tags" :key="tag" class="st-tag">{{ $t(tag) }}</span>
                 </div>
               </div>
             </div>
@@ -30,28 +30,28 @@
       </section>
 
       <section class="advanced reveal">
-        <h2 class="sec-title">进阶玩法</h2>
+        <h2 class="sec-title">{{ $t('进阶玩法') }}</h2>
         <div class="adv-list">
           <div class="adv-row" v-for="a in advanced" :key="a.title">
-            <h3>{{ a.title }}</h3>
-            <p>{{ a.desc }}</p>
+            <h3>{{ $t(a.title) }}</h3>
+            <p>{{ $t(a.desc) }}</p>
             <div class="step-tags">
-              <span v-for="t in a.tags" :key="t" class="st-tag">{{ t }}</span>
+              <span v-for="tag in a.tags" :key="tag" class="st-tag">{{ $t(tag) }}</span>
             </div>
           </div>
         </div>
       </section>
 
       <aside class="tips reveal">
-        <h3 class="tips-title"><AppIcon name="sparkles" />小贴士</h3>
+        <h3 class="tips-title"><AppIcon name="sparkles" />{{ $t('小贴士') }}</h3>
         <ul class="tips-list">
-          <li v-for="tip in tips" :key="tip">{{ tip }}</li>
+          <li v-for="tip in tips" :key="tip">{{ $t(tip) }}</li>
         </ul>
       </aside>
 
       <div class="page-cta reveal">
-        <router-link class="st-btn solid" to="/download">下载客户端</router-link>
-        <router-link class="st-btn" to="/contact">联系我们</router-link>
+        <router-link class="st-btn solid" to="/download">{{ $t('下载客户端') }}</router-link>
+        <router-link class="st-btn" to="/contact">{{ $t('联系我们') }}</router-link>
       </div>
     </div>
   </div>

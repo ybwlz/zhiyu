@@ -4,38 +4,38 @@
     <div class="st-grain" aria-hidden="true"></div>
     <div class="st-wrap narrow">
       <header class="st-head">
-        <p class="st-kicker">CONTACT · 联系我们</p>
-        <h1 class="st-title">联系我们</h1>
+        <p class="st-kicker">{{ $t('CONTACT · 联系我们') }}</p>
+        <h1 class="st-title">{{ $t('联系我们') }}</h1>
         <p class="st-desc">
-          如果您有任何有关产品使用、功能建议、Bug 反馈或合作意向，请填写以下表单，或直接发送邮件至
-          <a class="st-link" :href="'mailto:' + email">{{ email }}</a>。我们会尽快和您取得联系。
+          {{ $t('如果您有任何有关产品使用、功能建议、Bug 反馈或合作意向，请填写以下表单，或直接发送邮件至') }}
+          <a class="st-link" :href="'mailto:' + email">{{ email }}</a>{{ $t('。我们会尽快和您取得联系。') }}
         </p>
       </header>
 
       <form class="contact-form st-card reveal" @submit.prevent="submit">
         <label class="st-field">
-          <span>反馈分类 <em>*</em></span>
+          <span>{{ $t('反馈分类') }} <em>*</em></span>
           <select v-model="form.topic" class="st-input" required>
-            <option value="" disabled>请选择</option>
-            <option v-for="t in topics" :key="t" :value="t">{{ t }}</option>
+            <option value="" disabled>{{ $t('请选择') }}</option>
+            <option v-for="topic in topics" :key="topic" :value="topic">{{ $t(topic) }}</option>
           </select>
         </label>
 
         <label class="st-field">
-          <span>您的邮箱 <em>*</em></span>
-          <input v-model.trim="form.email" class="st-input" type="email" required aria-label="方便我们回复您" placeholder="方便我们回复您" />
+          <span>{{ $t('您的邮箱') }} <em>*</em></span>
+          <input v-model.trim="form.email" class="st-input" type="email" required :aria-label="$t('方便我们回复您')" :placeholder="$t('方便我们回复您')" />
         </label>
 
         <label class="st-field">
-          <span>问题或建议描述 <em>*</em></span>
-          <textarea v-model.trim="form.message" class="st-input" rows="6" required aria-label="请尽量描述清楚使用场景、版本与复现步骤" placeholder="请尽量描述清楚使用场景、版本与复现步骤"></textarea>
+          <span>{{ $t('问题或建议描述') }} <em>*</em></span>
+          <textarea v-model.trim="form.message" class="st-input" rows="6" required :aria-label="$t('请尽量描述清楚使用场景、版本与复现步骤')" :placeholder="$t('请尽量描述清楚使用场景、版本与复现步骤')"></textarea>
         </label>
 
         <div class="form-foot">
-          <p class="hint">提交将唤起系统邮件客户端，内容发往 {{ email }}；也可直接复制邮箱自行发送。</p>
+          <p class="hint">{{ $t('提交将唤起系统邮件客户端，内容发往 {email}；也可直接复制邮箱自行发送。', { email }) }}</p>
           <div class="actions">
-            <button type="button" class="st-btn" @click="copyEmail">复制邮箱</button>
-            <button type="submit" class="st-btn solid" :disabled="!ready">发送邮件</button>
+            <button type="button" class="st-btn" @click="copyEmail">{{ $t('复制邮箱') }}</button>
+            <button type="submit" class="st-btn solid" :disabled="!ready">{{ $t('发送邮件') }}</button>
           </div>
         </div>
       </form>
@@ -43,32 +43,32 @@
       <div v-if="hintText" class="toast">{{ hintText }}</div>
 
       <div v-if="submitted" class="submit-done st-card reveal">
-        <h3 class="done-title"><AppIcon name="check" />反馈已生成</h3>
+        <h3 class="done-title"><AppIcon name="check" />{{ $t('反馈已生成') }}</h3>
         <dl class="done-rows">
-          <div><dt>反馈分类</dt><dd>{{ submitted.topic }}</dd></div>
-          <div><dt>联系邮箱</dt><dd>{{ submitted.email }}</dd></div>
-          <div><dt>发送时间</dt><dd>{{ submitted.time }}</dd></div>
+          <div><dt>{{ $t('反馈分类') }}</dt><dd>{{ $t(submitted.topic) }}</dd></div>
+          <div><dt>{{ $t('联系邮箱') }}</dt><dd>{{ submitted.email }}</dd></div>
+          <div><dt>{{ $t('发送时间') }}</dt><dd>{{ submitted.time }}</dd></div>
         </dl>
-        <p class="done-note">请在弹出的邮件客户端中确认发送；我们会在 3 个工作日内回复到你的邮箱。目前反馈走邮件发送，暂无系统工单号——如需跟进，请直接回复我们发给你的邮件。</p>
-        <button type="button" class="st-btn" @click="resetForm">再发一条</button>
+        <p class="done-note">{{ $t('请在弹出的邮件客户端中确认发送；我们会在 3 个工作日内回复到你的邮箱。目前反馈走邮件发送，暂无系统工单号——如需跟进，请直接回复我们发给你的邮件。') }}</p>
+        <button type="button" class="st-btn" @click="resetForm">{{ $t('再发一条') }}</button>
       </div>
 
       <section class="contact-aside reveal">
         <header class="st-sec-head">
-          <p class="st-sec-kicker">FASTER · 更快解决问题</p>
-          <h2 class="st-sec-title">先看看这些</h2>
+          <p class="st-sec-kicker">{{ $t('FASTER · 更快解决问题') }}</p>
+          <h2 class="st-sec-title">{{ $t('先看看这些') }}</h2>
         </header>
         <div class="aside-list">
           <router-link class="aside-row" to="/guide">
-            <div><b>使用引导</b><span>三步上手书房、上传与 AI</span></div>
+            <div><b>{{ $t('使用引导') }}</b><span>{{ $t('三步上手书房、上传与 AI') }}</span></div>
             <HomeIcon name="arrow" class="aside-arrow" />
           </router-link>
           <router-link class="aside-row" to="/download">
-            <div><b>客户端下载</b><span>安装包、版本说明与更新</span></div>
+            <div><b>{{ $t('客户端下载') }}</b><span>{{ $t('安装包、版本说明与更新') }}</span></div>
             <HomeIcon name="arrow" class="aside-arrow" />
           </router-link>
           <router-link class="aside-row" to="/changelog">
-            <div><b>更新日志</b><span>确认问题是否已在新版本修复</span></div>
+            <div><b>{{ $t('更新日志') }}</b><span>{{ $t('确认问题是否已在新版本修复') }}</span></div>
             <HomeIcon name="arrow" class="aside-arrow" />
           </router-link>
         </div>
@@ -80,6 +80,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import toast from '@/utils/toast.js'
+import { t, i18nState } from '@/i18n/index.js'
 
 import { kbConfig } from '@/constants/homeConfig.js'
 import '@/design/site.css'
@@ -112,11 +113,11 @@ const submit = () => {
   submitted.value = {
     topic: form.value.topic,
     email: form.value.email,
-    time: new Date().toLocaleString('zh-CN', { hour12: false }),
+    time: new Date().toLocaleString(i18nState.locale === 'en' ? 'en-GB' : 'zh-CN', { hour12: false }),
   }
   window.location.href = href
-  hintText.value = '已尝试打开邮件客户端；若未弹出，请直接发送至 ' + email
-  toast.success('已生成邮件，请在邮件客户端中确认发送')
+  hintText.value = t('已尝试打开邮件客户端；若未弹出，请直接发送至 {email}', { email })
+  toast.success(t('已生成邮件，请在邮件客户端中确认发送'))
 }
 
 const resetForm = () => {
@@ -128,7 +129,7 @@ const resetForm = () => {
 const copyEmail = async () => {
   try {
     await navigator.clipboard.writeText(email)
-    toast.success('邮箱已复制')
+    toast.success(t('邮箱已复制'))
   } catch {
     hintText.value = email
   }
