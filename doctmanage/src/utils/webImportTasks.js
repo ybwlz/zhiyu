@@ -1,4 +1,4 @@
-import { t as tr } from '../i18n/index.js'
+import { t as tr, serverText as st } from '../i18n/index.js'
 // 导入任务人话与分流（2026-12-30）：后端 classify/async/tasks/convert
 // 的网页侧口径一处维护，书房导入页与任务中心共用，不各写一套。
 export const IMPORT_MODES = [
@@ -28,7 +28,7 @@ export function importTaskLabel(task) {
   if (task.status === 'done') {
     return task.kind === 'handwriting' ? tr('已导入成手写笔记，进书房了') : tr('已导入成文字笔记，进书房了')
   }
-  const stage = task.stage_label ? tr(task.stage_label) : tr('排队中')
+  const stage = task.stage_label ? st(task, 'stage_label') : tr('排队中')
   return task.progress ? `${stage}（${task.progress}%）` : stage
 }
 export function convertEndpoint(docId, kind) {

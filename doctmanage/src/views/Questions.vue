@@ -34,7 +34,7 @@
         </div>
         <p v-if="cur.material" class="q-material">{{ cur.material }}</p>
         <p class="q-stem">{{ cur.stem }}</p>
-        <p v-if="cur.basis?.label" class="hint">{{ $t(cur.basis.label) }}</p>
+        <p v-if="cur.basis?.label" class="hint">{{ $st(cur.basis, 'label') }}</p>
         <img v-if="cur.stem_image" class="q-img" :src="cur.stem_image" alt="" />
         <div v-if="cur.qtype === 'single' || cur.qtype === 'multiple'" class="opts">
           <button v-for="o in cur.options || []" :key="o.key" type="button" class="opt"

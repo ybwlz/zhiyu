@@ -85,7 +85,7 @@
       <div class="set-row">
         <span class="set-row-txt"><span class="set-row-title">{{ $t('导航栏样式') }}</span><span class="set-row-sub">{{ $t('手机底栏的样子：经典免费，浮岛、墨滴相连、伸缩标签、聚光追踪在商城解锁') }}</span></span>
         <span class="seg-pick">
-          <button v-for="n in navStyleOptions" :key="n.id" type="button" class="seg-btn" :class="{ on: currentNavStyle === n.id }" :aria-pressed="currentNavStyle === n.id" @click="setNavStyle(n)">{{ $t(n.label) }}{{ n.locked ? $t(' · 锁') : '' }}</button>
+          <button v-for="n in navStyleOptions" :key="n.id" type="button" class="seg-btn" :class="{ on: currentNavStyle === n.id }" :aria-pressed="currentNavStyle === n.id" @click="setNavStyle(n)">{{ $st(n, 'label') }}{{ n.locked ? $t(' · 锁') : '' }}</button>
         </span>
       </div>
       <div class="set-row">

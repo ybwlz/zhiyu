@@ -567,11 +567,11 @@ watch(() => route.params.key, () => {
         </div>
         <h2 class="nickname">
           {{ profile.nickname || profile.username }}
-          <span v-if="profile.level" class="lv-badge" :data-tip="$t(profile.level.title) + ' · ' + profile.level.score + $t(' 经验')">LV.{{ profile.level.level }}</span>
+          <span v-if="profile.level" class="lv-badge" :data-tip="$st(profile.level, 'title') + ' · ' + profile.level.score + $t(' 经验')">LV.{{ profile.level.level }}</span>
           <span v-if="profile.role === 'admin' || profile.role === 'moderator'" class="role-admin-badge">{{ $t('管理员') }}</span>
           <span v-if="profile.badge === 'scholar'" class="badge-scholar" :data-tip="$t('学霸徽章')"><AppIcon name="award" /> {{ $t('学霸') }}</span>
         </h2>
-        <p v-if="profile.level && isMe" class="level-line">{{ $t(profile.level.title) }} · {{ profile.level.score }} {{ $t('经验') }}<span v-if="profile.level.next_at">{{ $t('，再攒') }} {{ profile.level.next_at - profile.level.score }} {{ $t('到下一级') }}</span></p>
+        <p v-if="profile.level && isMe" class="level-line">{{ $st(profile.level, 'title') }} · {{ profile.level.score }} {{ $t('经验') }}<span v-if="profile.level.next_at">{{ $t('，再攒') }} {{ profile.level.next_at - profile.level.score }} {{ $t('到下一级') }}</span></p>
         <div v-if="isMe" class="my-id" :data-tip="$t('点击复制我的 ID')" tabindex="0" role="button" :aria-label="$t('复制我的 ID')" @keydown.enter.prevent.self="copyId" @keydown.space.prevent.self="copyId" @click="copyId">ID: {{ profile.username }} <AppIcon name="copy" /></div>
         <!-- 签名胶囊（与 App 口径对齐）：左对齐、毛玻璃、前置图标；
              自己主页显示 App 里设的 home_signature，他人主页后端不下发签名、退回简介 -->

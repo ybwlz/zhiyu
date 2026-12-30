@@ -24,6 +24,17 @@ STAGE_LABELS = {
     'done': '导入完成',
     'failed': '导入失败',
 }
+STAGE_LABELS_EN = {
+    'queued': 'Queued',
+    'classifying': 'Identifying the file',
+    'parsing': 'Parsing the file',
+    'strokes': 'Extracting handwriting strokes',
+    'extracting': 'Extracting text',
+    'ocr': 'Recognizing text (for search)',
+    'creating': 'Creating the note',
+    'done': 'Import complete',
+    'failed': 'Import failed',
+}
 
 
 def ensure_import_tasks_table(cur):
@@ -171,6 +182,7 @@ def _row_to_task(row):
         'status': row.get('status') or 'pending',
         'stage': row.get('stage') or 'queued',
         'stage_label': STAGE_LABELS.get(row.get('stage') or 'queued', ''),
+        'stage_label_en': STAGE_LABELS_EN.get(row.get('stage') or 'queued', ''),
         'progress': row.get('progress') or 0,
         'doc_id': row.get('doc_id'),
         'error': row.get('error'),

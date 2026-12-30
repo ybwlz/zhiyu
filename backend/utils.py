@@ -184,6 +184,9 @@ LEVEL_LADDER = [
     (600, 4, '渊博专家'),
     (1000, 5, '泰山北斗'),
 ]
+LEVEL_TITLES_EN = {1: 'Novice Writer', 2: 'Diligent Apprentice',
+                   3: 'Well-read Scholar', 4: 'Erudite Expert',
+                   5: 'Grand Master'}
 
 def level_for_score(score):
     level, title = 1, '见习笔者'
@@ -193,7 +196,9 @@ def level_for_score(score):
             level, title = lv, t
         elif next_at is None:
             next_at = threshold
-    return {'level': level, 'title': title, 'score': int(score), 'next_at': next_at}
+    return {'level': level, 'title': title,
+            'title_en': LEVEL_TITLES_EN.get(level, ''),
+            'score': int(score), 'next_at': next_at}
 
 def author_levels(cur, uids):
     """批量算一批作者的等级（列表页用，一次查询，不逐个查库）。"""

@@ -64,6 +64,19 @@ export function setLanguage(pref) {
   return p
 }
 
+// 服务端下发文案双语（2026-12-31）：静态目录类文案后端同时下发中文
+// 原字段与 *_en 英文字段。英文模式优先 *_en；*_en 为空（用户自创内容
+// 如自定义宠物名、管理员改过的商品名，或旧服务端没下发）回退 t() 词典
+// 映射/原文——用户内容自然不译。中文模式永远原样。
+export function localized(zh, en) {
+  if (i18nState.locale === 'en' && en) return en
+  return t(zh)
+}
+export function serverText(obj, field) {
+  if (!obj) return ''
+  return localized(obj[field], obj[`${field}_en`])
+}
+
 export function t(zh, params) {
   // 读 locale 建立响应式依赖：模板里切换语言即时重渲染，不刷新页面
   const ctx = params && typeof params.ctx === 'string' ? params.ctx : ''

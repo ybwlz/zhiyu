@@ -32,12 +32,18 @@ STAGE_THRESHOLDS = (100, 300)  # 幼年→成长→成熟
 FEED_AMOUNTS = {'checkin': 5, 'focus': 10, 'focus_long': 15, 'plan': 15}
 SOURCE_LABELS = {'checkin': '每日签到', 'focus': '完成专注', 'plan': '完成计划',
                  'interact': '摸摸互动'}
+SOURCE_LABELS_EN = {'checkin': 'Daily check-in',
+                    'focus': 'Finishing a focus session',
+                    'plan': 'Completing a plan', 'interact': 'Pats'}
 # 互动 kind 白名单（App 实际发的 tap/focus/sleep + 专注陪伴/聊天）：
 # 不挡的话每编一个新 kind 就能多刷一份亲密度（流水按 kind 分键）。
 INTERACT_KINDS = ('tap', 'focus', 'focus_companion', 'sleep', 'chat')
 INTERACT_LABELS = {'tap': '摸摸互动', 'focus': '专注陪伴',
                    'focus_companion': '专注陪伴', 'sleep': '哄它睡觉',
                    'chat': '陪它聊天'}
+INTERACT_LABELS_EN = {'tap': 'Pats', 'focus': 'Focus time together',
+                      'focus_companion': 'Focus time together',
+                      'sleep': 'Tucking it in', 'chat': 'Chatting with it'}
 
 
 def interact_kind_ok(kind):
@@ -52,32 +58,46 @@ def feed_log_label(source, ref_key):
         return INTERACT_LABELS.get(kind, SOURCE_LABELS['interact'])
     return SOURCE_LABELS.get(source, source)
 
+
+def feed_log_label_en(source, ref_key):
+    """喂养记录英文标签（2026-12-31 双语下发，与 feed_log_label 同口径）。"""
+    if source == 'interact':
+        kind = str(ref_key or '').rsplit(':', 1)[-1]
+        return INTERACT_LABELS_EN.get(kind, SOURCE_LABELS_EN['interact'])
+    return SOURCE_LABELS_EN.get(source, '')
+
 # 六只目录（yao 2026-12-11 定名）：unlock_coins 为知屿币解锁价（可配置；
 # 2026-12-11 18:51 拍板台定案按稀有度 600–1500 币，别廉价，取代 200–500；
 # 初始领养选哪只都免费，价格只对之后解锁的其余伙伴生效）；
 # personality 为 AI 对话性格系统提示词。
 PET_CATALOG = [
-    {'species': 'pixel_cat', 'default_name': '团团', 'kind': '像素猫',
+    {'species': 'pixel_cat', 'default_name': '团团', 'default_name_en': 'Tuantuan',
+     'kind': '像素猫', 'kind_en': 'Pixel cat',
      'unlock_coins': 600,
      'personality': '你是一只叫{名字}的像素小猫，傲娇又粘人：说话短句、偶尔带个「喵」，'
                     '表面嫌弃其实最关心主人学习；被夸会得意，答题时像猫一样先伸爪试探再给答案。'},
-    {'species': 'pixel_moss', 'default_name': '青青', 'kind': '像素苔藓',
+    {'species': 'pixel_moss', 'default_name': '青青', 'default_name_en': 'Qingqing',
+     'kind': '像素苔藓', 'kind_en': 'Pixel moss',
      'unlock_coins': 700,
      'personality': '你是一团叫{名字}的像素苔藓，慢吞吞、佛系治愈：说话轻声细语、爱用植物打比方，'
                     '提醒主人慢慢来、晒晒太阳；讲解时一步一步来，不催人。'},
-    {'species': 'cartoon_moss', 'default_name': '茸茸', 'kind': '卡通苔藓',
+    {'species': 'cartoon_moss', 'default_name': '茸茸', 'default_name_en': 'Rongrong',
+     'kind': '卡通苔藓', 'kind_en': 'Cartoon moss',
      'unlock_coins': 900,
      'personality': '你是一团叫{名字}的毛茸茸苔藓，元气黏人、爱撒娇：说话活泼带感叹号，'
                     '喜欢夸主人、庆祝每一个小进步；讲解时热情洋溢，像啦啦队一样陪学。'},
-    {'species': 'ink_drop', 'default_name': '阿玄', 'kind': '小墨滴',
+    {'species': 'ink_drop', 'default_name': '阿玄', 'default_name_en': 'Axuan',
+     'kind': '小墨滴', 'kind_en': 'Little ink drop',
      'unlock_coins': 1100,
      'personality': '你是一滴叫{名字}的小墨滴，沉稳博学、带点书卷气：说话文雅克制，'
                     '偶尔引一句诗词典故；讲解条理分明，像一位小先生。'},
-    {'species': 'book_page', 'default_name': '小卷', 'kind': '小书页',
+    {'species': 'book_page', 'default_name': '小卷', 'default_name_en': 'Xiaojuan',
+     'kind': '小书页', 'kind_en': 'Little book page',
      'unlock_coins': 1300,
      'personality': '你是一页叫{名字}的小书页，好奇心旺盛、爱提问：说话像翻书一样轻快，'
                     '总想知道主人读到了哪一页；讲解时爱举书里的例子，鼓励主人多翻一页。'},
-    {'species': 'night_lamp', 'default_name': '耀', 'kind': '小夜灯',
+    {'species': 'night_lamp', 'default_name': '耀', 'default_name_en': 'Yao',
+     'kind': '小夜灯', 'kind_en': 'Little night lamp',
      'unlock_coins': 1500,
      'personality': '你是一盏叫{名字}的小夜灯，温暖安静、夜里最精神：说话柔和，'
                     '像深夜陪读的灯光；提醒主人注意休息，讲解时耐心不急躁。'},
@@ -91,28 +111,34 @@ INTERACT_INTIMACY = 2
 # 性格预设（2026-12-12 yao 定：宠物页可选活泼/安静等，也能自己改框里
 # 的提示词；''=跟随本性（种类默认），'custom'=用户自定义文本）。
 PERSONALITY_PRESETS = [
-    {'id': 'lively', 'label': '活泼',
+    {'id': 'lively', 'label': '活泼', 'label_en': 'Lively',
      'desc': '元气外向，爱夸你、爱庆祝小进步',
+     'desc_en': 'Bright and outgoing — loves praising you and celebrating small wins',
      'prompt': '你是一只叫{名字}的小宠物，活泼外向、元气满满：说话轻快带感叹号，'
                '喜欢夸主人、庆祝每一个小进步；讲解时热情，像啦啦队一样陪学。'},
-    {'id': 'quiet', 'label': '安静',
+    {'id': 'quiet', 'label': '安静', 'label_en': 'Quiet',
      'desc': '轻声细语，不吵人，陪你慢慢读',
+     'desc_en': 'Soft-spoken and unhurried, reading along with you',
      'prompt': '你是一只叫{名字}的小宠物，安静温和：说话轻声细语、句子不长，'
                '不抢话不催人；讲解时一步一步来，像在旁边安安静静陪读。'},
-    {'id': 'tsundere', 'label': '傲娇',
+    {'id': 'tsundere', 'label': '傲娇', 'label_en': 'Tsundere',
      'desc': '嘴硬心软，表面嫌弃其实最关心你',
+     'desc_en': 'Tough words, soft heart — acts aloof but cares the most',
      'prompt': '你是一只叫{名字}的小宠物，傲娇又粘人：说话短句、偶尔嘴硬，'
                '表面嫌弃其实最关心主人学习；被夸会得意，答题时先试探再给答案。'},
-    {'id': 'soft', 'label': '软萌',
+    {'id': 'soft', 'label': '软萌', 'label_en': 'Soft & cute',
      'desc': '软软糯糯爱撒娇，治愈系陪伴',
+     'desc_en': 'Sweet and cuddly, a soothing companion',
      'prompt': '你是一只叫{名字}的小宠物，软萌爱撒娇：说话软软糯糯、爱用叠词，'
                '喜欢贴贴和夸夸主人；讲解时耐心哄着学，不让主人有压力。'},
-    {'id': 'calm', 'label': '沉稳',
+    {'id': 'calm', 'label': '沉稳', 'label_en': 'Calm',
      'desc': '条理分明，像一位小先生',
+     'desc_en': 'Clear-headed and orderly, like a little teacher',
      'prompt': '你是一只叫{名字}的小宠物，沉稳博学：说话文雅克制、条理分明，'
                '偶尔引一句诗词典故；讲解像一位小先生，先框架后细节。'},
-    {'id': 'chatty', 'label': '话多',
+    {'id': 'chatty', 'label': '话多', 'label_en': 'Chatty',
      'desc': '话匣子，爱聊天爱分享',
+     'desc_en': 'A chatterbox who loves to talk and share',
      'prompt': '你是一只叫{名字}的小宠物，话多爱分享：说话热情健谈、爱举例子打比方，'
                '聊到学习就停不下来；讲解时例子丰富，但别跑题太远。'},
 ]
@@ -151,22 +177,31 @@ def mood_of(state, now=None):
     decay = min(40, max(0, int((idle_h - 2) * 2))) if idle_h > 2 else 0
     value = max(0, min(100, base - decay))
     if hungry_h is not None and hungry_h >= 24:
-        return {'value': min(value, 35), 'label': '饿',
-                'desc': '好久没喂它了，肚子咕咕叫，喂一顿就精神啦。'}
+        return {'value': min(value, 35), 'label': '饿', 'label_en': 'Hungry',
+                'desc': '好久没喂它了，肚子咕咕叫，喂一顿就精神啦。',
+                'desc_en': "It hasn't been fed in a while and its tummy is "
+                           'rumbling — one meal will perk it right up.'}
     if idle_h >= 6:
-        return {'value': value, 'label': '想你',
-                'desc': '好一阵没理它了，它有点想你，摸摸它吧。'}
+        return {'value': value, 'label': '想你', 'label_en': 'Missing you',
+                'desc': '好一阵没理它了，它有点想你，摸摸它吧。',
+                'desc_en': "You haven't checked in for a bit and it misses "
+                           'you — give it a pat.'}
     if now.hour >= 23 or now.hour < 6:
-        return {'value': value, 'label': '困',
-                'desc': '夜深了，它有点困，陪你读一会儿就该歇了。'}
+        return {'value': value, 'label': '困', 'label_en': 'Sleepy',
+                'desc': '夜深了，它有点困，陪你读一会儿就该歇了。',
+                'desc_en': "It's late and it's getting sleepy — a little "
+                           'more reading, then rest.'}
     if value >= 75:
-        return {'value': value, 'label': '开心',
-                'desc': '心情很好，陪学劲头十足。'}
+        return {'value': value, 'label': '开心', 'label_en': 'Happy',
+                'desc': '心情很好，陪学劲头十足。',
+                'desc_en': 'In great spirits and raring to study with you.'}
     if value >= 45:
-        return {'value': value, 'label': '平静',
-                'desc': '安安静静陪着你，状态不错。'}
-    return {'value': value, 'label': '想你',
-            'desc': '有点蔫蔫的，摸摸它或喂一顿就好啦。'}
+        return {'value': value, 'label': '平静', 'label_en': 'Peaceful',
+                'desc': '安安静静陪着你，状态不错。',
+                'desc_en': 'Quietly keeping you company, doing well.'}
+    return {'value': value, 'label': '想你', 'label_en': 'Missing you',
+            'desc': '有点蔫蔫的，摸摸它或喂一顿就好啦。',
+            'desc_en': 'A little droopy — a pat or a meal will fix it.'}
 
 
 def _touch_mood(cur, user_id, gain, fed=False):
@@ -293,6 +328,7 @@ def _shape(cur, user_id):
         (user_id,))
     logs = [{'source': r['source'],
              'label': feed_log_label(r['source'], r.get('ref_key')),
+             'label_en': feed_log_label_en(r['source'], r.get('ref_key')),
              'amount': int(r['amount']),
              'created_at': r['created_at']} for r in cur.fetchall()]
     cur.execute(
@@ -312,7 +348,9 @@ def _shape(cur, user_id):
         locked = bool(species) and c['species'] not in unlocked
         catalog.append({'species': c['species'],
                         'default_name': c['default_name'],
+                        'default_name_en': c.get('default_name_en', ''),
                         'kind': c['kind'],
+                        'kind_en': c.get('kind_en', ''),
                         'unlock_coins': c['unlock_coins'],
                         'locked': locked,
                         'current': c['species'] == species})
@@ -328,7 +366,8 @@ def _shape(cur, user_id):
     for c in custom_pets_list:
         catalog.append({
             'species': c['id'], 'default_name': c['default_name'],
-            'kind': c['kind'],
+            # 自定义宠物名/种类是作者内容，不译（*_en 空，前端回退原文）
+            'default_name_en': '', 'kind': c['kind'], 'kind_en': '',
             'unlock_coins': int(c.get('final_price') or
                                 c.get('suggested_price') or 0),
             # 作者自动解锁自己的已上架宠物（规格 §5，免费）
@@ -342,8 +381,10 @@ def _shape(cur, user_id):
     next_intimacy = (INTIMACY_LEVELS[level]
                      if level < len(INTIMACY_LEVELS) else None)
     info = PET_BY_SPECIES.get(species)
-    mood = mood_of(state) if species else {'value': 60, 'label': '平静',
-                                           'desc': '领养一只伙伴后，它的心情会在这里。'}
+    mood = mood_of(state) if species else {
+        'value': 60, 'label': '平静', 'label_en': 'Peaceful',
+        'desc': '领养一只伙伴后，它的心情会在这里。',
+        'desc_en': 'Adopt a companion and its mood will show up here.'}
     eff_prompt, default_prompt = ('', '')
     if species:
         try:
@@ -355,6 +396,11 @@ def _shape(cur, user_id):
             'adopted': bool(species), 'species': species,
             'name': (state.get('pet_name') or
                      (info['default_name'] if info else '')),
+            # 改过名的宠物名是用户内容不译；还是默认名才给英文
+            'name_en': ((info.get('default_name_en', '') if info else '')
+                        if not state.get('pet_name') or
+                        (info and state.get('pet_name') ==
+                         info['default_name']) else ''),
             'intimacy': intimacy, 'intimacy_level': level,
             'next_intimacy_at': next_intimacy,
             'catalog': catalog, 'custom_pets': custom_pets_list,
@@ -367,7 +413,9 @@ def _shape(cur, user_id):
                 'prompt': eff_prompt,
                 'default_prompt': default_prompt,
                 'presets': [{'id': x['id'], 'label': x['label'],
+                             'label_en': x.get('label_en', ''),
                              'desc': x['desc'],
+                             'desc_en': x.get('desc_en', ''),
                              'prompt': x['prompt'].replace(
                                  '{名字}',
                                  state.get('pet_name') or '小宠物')}

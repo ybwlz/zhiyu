@@ -33,7 +33,7 @@ import { initNavStyle, isPaidNavStyle, enforceOwnedNavStyle, navStyleState } fro
 import { createPinia } from 'pinia';
 import { installSignedImgResign } from '@/utils/signedImg.js'
 import { focusTrap } from '@/utils/focusTrap.js'
-import { initI18n, t } from '@/i18n/index.js'
+import { initI18n, t , serverText, localized } from '@/i18n/index.js'
 
 const app = createApp(App)
 
@@ -55,6 +55,9 @@ app.use(router)
 // toast 的 closeAll 已保证同一时间最多 1 条。
 app.use(pinia)
 app.config.globalProperties.$t = t
+// 服务端双语字段选择：$st(goods, 'name') 英文优先 name_en
+app.config.globalProperties.$st = serverText
+app.config.globalProperties.$loc = localized
 initI18n()
 initTheme()
 initNavStyle()

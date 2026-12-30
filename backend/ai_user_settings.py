@@ -24,7 +24,9 @@ AI_MODELS = [
     {
         'id': 'deepseek-v4-flash',
         'name': 'DeepSeek V4 Flash',
+        'name_en': 'DeepSeek V4 Flash',
         'desc': '日常主力，快，能联网查资料',
+        'desc_en': 'Everyday workhorse — fast, and can search the web',
         'capabilities': {
             'vision': False,
             'web_search': True,
@@ -35,7 +37,9 @@ AI_MODELS = [
     {
         'id': 'deepseek-chat',
         'name': 'DeepSeek Chat',
+        'name_en': 'DeepSeek Chat',
         'desc': '能看图片，不能联网',
+        'desc_en': 'Can see images, no web access',
         'capabilities': {
             'vision': True,
             'web_search': False,
@@ -52,6 +56,12 @@ CAPABILITY_LABELS = {
     'web_search': '联网搜索',
     'questions': '出题',
     'file_generation': '生成文件',
+}
+CAPABILITY_LABELS_EN = {
+    'vision': 'Vision',
+    'web_search': 'Web search',
+    'questions': 'Question generation',
+    'file_generation': 'File generation',
 }
 
 

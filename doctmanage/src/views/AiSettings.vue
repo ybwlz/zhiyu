@@ -9,8 +9,8 @@
 <h2 class="sec">{{ $t('用哪个模型') }}</h2>
 <button v-for="m in models" :key="m.id" type="button" class="model-row" :class="{on:modelId===m.id}"
   :disabled="saving" :aria-pressed="modelId===m.id" @click="pickModel(m)">
-  <span class="row-main"><b>{{$t(m.name)}}</b><span class="meta">{{$t(m.desc)}}</span>
-  <span class="caps"><span v-for="(label,k) in m.capability_labels" :key="k" class="cap" :class="{off:!m.capabilities[k]}">{{$t(label)}}{{m.capabilities[k]?'':$t(' · 不支持')}}</span></span></span>
+  <span class="row-main"><b>{{$st(m, 'name')}}</b><span class="meta">{{$st(m, 'desc')}}</span>
+  <span class="caps"><span v-for="(label,k) in m.capability_labels" :key="k" class="cap" :class="{off:!m.capabilities[k]}">{{$loc(label, m.capability_labels_en?.[k])}}{{m.capabilities[k]?'':$t(' · 不支持')}}</span></span></span>
   <span class="pick">{{modelId===m.id?$t('正在用'):$t('选它')}}</span>
 </button>
 <h2 class="sec">{{ $t('联网查资料') }}</h2>
@@ -33,7 +33,7 @@
 </div></template>
 <script setup>
 import {ref,computed,onMounted} from 'vue';import {confirmDialog} from '@/utils/confirm.js'
-import { t as tr } from '@/i18n/index.js'
+import { t as tr, serverText as st } from '@/i18n/index.js'
 import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {errMsg} from '@/utils/webSync3.js'
 const loading=ref(true),loadError=ref(''),saving=ref(false)
@@ -51,7 +51,7 @@ async function put(body,okMsg){if(saving.value)return;saving.value=true
 try{apply((await api.put('/ai/settings',body)).data);if(okMsg)toast.success(okMsg)}
 catch(e){toast.error(errMsg(e,tr('没改成功，请再试一次')));load()}
 saving.value=false}
-function pickModel(m){if(m.id!==modelId.value)put({model_id:m.id},tr('已换成 ')+tr(m.name))}
+function pickModel(m){if(m.id!==modelId.value)put({model_id:m.id},tr('已换成 ')+st(m,'name'))}
 function toggleWeb(){put({web_search_enabled:!webSearch.value},!webSearch.value?tr('联网搜索已开启'):tr('联网搜索已关闭'))}
 function toggleByok(){put({byok_enabled:!byok.value.enabled},!byok.value.enabled?tr('已改用你自己的密钥'):tr('已改回平台额度'))}
 async function saveByok(){const api_key=keyInput.value.trim();if(!api_key||saving.value)return

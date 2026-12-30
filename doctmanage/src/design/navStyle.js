@@ -8,11 +8,11 @@ import { reactive } from 'vue'
 const NAV_KEY = 'kb-nav-style'
 
 export const NAV_STYLES = [
-  { id: 'classic', label: '经典', desc: '平铺底栏，选中项带名字', sku: 'nav_style:classic' },
-  { id: 'floating_island', label: '浮岛', desc: '底栏浮成一座小岛，选中项带名字', sku: 'nav_style:floating_island' },
-  { id: 'ink_link', label: '墨滴相连', desc: '一滴墨在五个入口间流动相连', sku: 'nav_style:ink_link' },
-  { id: 'stretch_label', label: '伸缩标签', desc: '选中项伸展开露出名字，其余只留图标', sku: 'nav_style:stretch_label' },
-  { id: 'spotlight', label: '聚光追踪', desc: '深墨底栏，一束光追着选中项走', sku: 'nav_style:spotlight' },
+  { id: 'classic', label: '经典', label_en: 'Classic', desc: '平铺底栏，选中项带名字', desc_en: 'A flat bottom bar with the selected item named', sku: 'nav_style:classic' },
+  { id: 'floating_island', label: '浮岛', label_en: 'Floating Island', desc: '底栏浮成一座小岛，选中项带名字', desc_en: 'The bottom bar floats like an island, with the selected item named', sku: 'nav_style:floating_island' },
+  { id: 'ink_link', label: '墨滴相连', label_en: 'Ink Link', desc: '一滴墨在五个入口间流动相连', desc_en: 'A drop of ink flows between the five entries, linking them', sku: 'nav_style:ink_link' },
+  { id: 'stretch_label', label: '伸缩标签', label_en: 'Stretch Label', desc: '选中项伸展开露出名字，其余只留图标', desc_en: 'The selected item stretches to show its name; the rest stay as icons', sku: 'nav_style:stretch_label' },
+  { id: 'spotlight', label: '聚光追踪', label_en: 'Spotlight', desc: '深墨底栏，一束光追着选中项走', desc_en: 'A deep-ink bar with a beam of light following the selected item', sku: 'nav_style:spotlight' },
 ]
 
 export function normalizeNavStyle(id) {

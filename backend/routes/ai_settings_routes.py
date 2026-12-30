@@ -8,7 +8,8 @@ from flask import Blueprint, request, jsonify
 
 from auth import require_login
 from ai_user_settings import (
-    AI_MODELS, CAPABILITY_LABELS, get_ai_settings, model_by_id,
+    AI_MODELS, CAPABILITY_LABELS, CAPABILITY_LABELS_EN,
+    get_ai_settings, model_by_id,
     quota_info, save_ai_settings, validate_byok_key,
 )
 
@@ -22,9 +23,12 @@ def _settings_payload(user_id):
         models.append({
             'id': m['id'],
             'name': m['name'],
+            'name_en': m.get('name_en', ''),
             'desc': m['desc'],
+            'desc_en': m.get('desc_en', ''),
             'capabilities': m['capabilities'],
             'capability_labels': CAPABILITY_LABELS,
+            'capability_labels_en': CAPABILITY_LABELS_EN,
         })
     return {
         'model_id': s['model_id'],

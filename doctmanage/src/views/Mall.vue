@@ -2,7 +2,7 @@
 // 知屿币商城（网站版第四片对齐 App）：分类货架（全部/主题/装扮/宠物/权益）、
 // 签到与赚币规则、购买走 /mall/buy（幂等）、已拥有可装备/卸下、我的物品、账单中文。
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { t as tr } from '@/i18n/index.js'
+import { t as tr, serverText as st } from '@/i18n/index.js'
 import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import toast from '@/utils/toast.js'
@@ -120,7 +120,7 @@ async function onCompanion(c) {
   try {
     const r = await api.post('/pet/adopt', { species: c.species })
     if (r.data.pet) pet.value = r.data.pet
-    toast.success(tr('{p1} 来陪你了', { p1: tr(c.default_name) }))
+    toast.success(tr('{p1} 来陪你了', { p1: st(c, 'default_name') }))
     await load()
   } catch (e) {
     if (isUncertainResult(e)) { toast.error(tr('领养结果没确认成，正在刷新核对')); load() }
@@ -137,7 +137,7 @@ async function doUnlockPet() {
     const r = await api.post('/pet/unlock', { species: c.species })
     if (r.data.pet) pet.value = r.data.pet
     unlockPet.value = null
-    toast.success(tr('{p1} 解锁了，去宠物页换它陪你', { p1: tr(c.default_name) }))
+    toast.success(tr('{p1} 解锁了，去宠物页换它陪你', { p1: st(c, 'default_name') }))
     await load()
   } catch (e) {
     if (isUncertainResult(e)) { toast.error(tr('解锁结果没确认成，可能已经扣币解锁了，看下面知屿币明细核对')); unlockPet.value = null; load() }
@@ -336,8 +336,8 @@ onUnmounted(() => { if (offNet) offNet() })
         <div v-if="home?.earn_rules?.length" class="earn-row">
           <span class="earn-title">{{ $t('今日怎么赚') }}</span>
           <template v-for="r in home.earn_rules" :key="r.name">
-            <button v-if="earnRuleAction(r)" type="button" class="earn-chip earn-go" @click="onEarn(r)">{{ $t(r.name) }} +{{ r.amount }}<template v-if="r.cap && r.cap > r.amount">{{ $t('（每日最多 {cap}）', { cap: r.cap }) }}</template> ›</button>
-            <span v-else class="earn-chip">{{ $t(r.name) }} +{{ r.amount }}<template v-if="r.cap && r.cap > r.amount">{{ $t('（每日最多 {cap}）', { cap: r.cap }) }}</template></span>
+            <button v-if="earnRuleAction(r)" type="button" class="earn-chip earn-go" @click="onEarn(r)">{{ $st(r, 'name') }} +{{ r.amount }}<template v-if="r.cap && r.cap > r.amount">{{ $t('（每日最多 {cap}）', { cap: r.cap }) }}</template> ›</button>
+            <span v-else class="earn-chip">{{ $st(r, 'name') }} +{{ r.amount }}<template v-if="r.cap && r.cap > r.amount">{{ $t('（每日最多 {cap}）', { cap: r.cap }) }}</template></span>
           </template>
         </div>
       </template>
@@ -367,10 +367,10 @@ onUnmounted(() => { if (offNet) offNet() })
       <EmptyState v-else-if="!companions.length" icon="smile" :title="$t('伙伴正在赶来')" :text="$t('稍等一下再刷新')" :cta-text="$t('去宠物页看看')" @cta="router.push('/zhiyu/pet')" />
       <div v-else class="goods-grid">
         <div v-for="c in companions" :key="c.species" class="goods-card">
-          <div class="goods-cover cover-pet"><span class="cover-pet-fig" aria-hidden="true"><PetFigure :species="c.species" :label="$t(c.default_name)" /></span></div>
+          <div class="goods-cover cover-pet"><span class="cover-pet-fig" aria-hidden="true"><PetFigure :species="c.species" :label="$st(c, 'default_name')" /></span></div>
           <div class="goods-body">
-            <h4>{{ $t(c.default_name) }}</h4>
-            <p>{{ $t(c.kind) }}<template v-if="c.locked"> {{ $t('· 解锁后可在宠物页换它陪你') }}</template></p>
+            <h4>{{ $st(c, 'default_name') }}</h4>
+            <p>{{ $st(c, 'kind') }}<template v-if="c.locked"> {{ $t('· 解锁后可在宠物页换它陪你') }}</template></p>
             <div class="goods-price">{{ c.locked ? c.unlock_coins + $t(' 知屿币') : $t('免费') }}</div>
             <button class="exchange-btn" :disabled="busy || petActionOf(c).disabled" @click="onCompanion(c)">{{ petActionOf(c).label }}</button>
           </div>
@@ -383,7 +383,7 @@ onUnmounted(() => { if (offNet) offNet() })
     <div v-else class="goods-grid">
       <div v-for="g in goods" :key="g.id" class="goods-card">
         <div class="goods-cover" :class="'cover-' + goodsCover(g).kind">
-          <img loading="lazy" decoding="async" v-if="g.image" :src="g.image" :alt="$t(g.name)" />
+          <img loading="lazy" decoding="async" v-if="g.image" :src="g.image" :alt="$st(g, 'name')" />
           <!-- 主题类：预览该主题的真实配色（迷你界面），不是一个大字 -->
           <span v-else-if="goodsCover(g).kind.startsWith('theme-')" class="cover-window" aria-hidden="true">
             <i class="cw-bar"></i><i class="cw-line w70"></i><i class="cw-line w45"></i><i class="cw-btn"></i>
@@ -399,8 +399,8 @@ onUnmounted(() => { if (offNet) offNet() })
           <span v-else class="cover-scene" aria-hidden="true"><AppIcon :name="goodsCover(g).icon" /></span>
         </div>
         <div class="goods-body">
-          <h4>{{ $t(g.name) }}</h4>
-          <p>{{ $t(g.desc) }}</p>
+          <h4>{{ $st(g, 'name') }}</h4>
+          <p>{{ $st(g, 'desc') }}</p>
           <div class="goods-price">{{ g.cost }} {{ $t('知屿币') }}</div>
           <button class="exchange-btn" :disabled="auth.isLogin && (busy || itemBusy === g.sku || actionOf(g).disabled)" @click="onGoods(g)">
             {{ !auth.isLogin ? $t('登录后兑换') : itemBusy === g.sku ? $t('处理中…') : actionOf(g).key === 'equipped' ? $t('使用中 · 点按卸下') : actionOf(g).label }}
@@ -413,10 +413,10 @@ onUnmounted(() => { if (offNet) offNet() })
       <h3 class="section-title">{{ $t('宠物伙伴') }}</h3>
       <div class="goods-grid">
         <div v-for="c in companions" :key="c.species" class="goods-card">
-          <div class="goods-cover cover-pet"><span class="cover-pet-fig" aria-hidden="true"><PetFigure :species="c.species" :label="$t(c.default_name)" /></span></div>
+          <div class="goods-cover cover-pet"><span class="cover-pet-fig" aria-hidden="true"><PetFigure :species="c.species" :label="$st(c, 'default_name')" /></span></div>
           <div class="goods-body">
-            <h4>{{ $t(c.default_name) }}</h4>
-            <p>{{ $t(c.kind) }}<template v-if="c.locked"> {{ $t('· 解锁后可在宠物页换它陪你') }}</template></p>
+            <h4>{{ $st(c, 'default_name') }}</h4>
+            <p>{{ $st(c, 'kind') }}<template v-if="c.locked"> {{ $t('· 解锁后可在宠物页换它陪你') }}</template></p>
             <div class="goods-price">{{ c.locked ? c.unlock_coins + $t(' 知屿币') : $t('免费') }}</div>
             <button class="exchange-btn" :disabled="busy || petActionOf(c).disabled" @click="onCompanion(c)">{{ petActionOf(c).label }}</button>
           </div>
@@ -434,7 +434,7 @@ onUnmounted(() => { if (offNet) offNet() })
     <EmptyState v-else-if="!loading && !myItems.length" icon="award" :title="$t('还没有兑换过东西')" :text="$t('兑换的头像框、主题、扩容会显示在这里')" />
     <div v-else class="log-list">
       <div v-for="it in myItems" :key="it.id" class="log-row">
-        <span class="log-reason">{{ $t(it.name) }}</span>
+        <span class="log-reason">{{ $st(it, 'name') }}</span>
         <span v-if="it.expires_at" class="log-time">{{ $t('到') }} {{ String(it.expires_at).slice(0, 10) }}</span>
         <button v-if="!myItemAction(it, themeState.id, navStyleState.id).disabled" type="button" class="item-btn"
           :class="{ on: myItemAction(it, themeState.id, navStyleState.id).key === 'unequip' }"
@@ -460,7 +460,7 @@ onUnmounted(() => { if (offNet) offNet() })
     <EmptyState v-else-if="!bills.length" icon="coin" :title="$t('暂无知屿币记录')" :text="$t('签到、专注、发布笔记赚到的知屿币会记在这里')" />
     <div v-else class="log-list">
       <div v-for="b in bills" :key="b.id" class="log-row">
-        <span class="log-reason">{{ $t(b.label) }}</span>
+        <span class="log-reason">{{ $st(b, 'label') }}</span>
         <span class="log-time">{{ String(b.created_at || '').slice(0, 16) }}</span>
         <span class="log-delta" :class="{ plus: b.delta > 0 }">{{ b.delta > 0 ? '+' + b.delta : b.delta }}</span>
       </div>
@@ -475,7 +475,7 @@ onUnmounted(() => { if (offNet) offNet() })
     <div v-if="confirmGoods" class="modal-mask" @click.self="!busy && (confirmGoods = null)">
       <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('确认兑换')" v-trap="() => { if (!busy) confirmGoods = null }">
         <h3>{{ $t('确认兑换') }}</h3>
-        <p class="modal-tip">{{ $t('用 {cost} 知屿币兑换「{name}」？', { cost: confirmGoods.cost, name: $t(confirmGoods.name) }) }}{{ $t(confirmGoods.desc) }} {{ $t('你现在有 {balance}，兑换后剩 {left}。', { balance, left: balance - confirmGoods.cost }) }}</p>
+        <p class="modal-tip">{{ $t('用 {cost} 知屿币兑换「{name}」？', { cost: confirmGoods.cost, name: $st(confirmGoods, 'name') }) }}{{ $st(confirmGoods, 'desc') }} {{ $t('你现在有 {balance}，兑换后剩 {left}。', { balance, left: balance - confirmGoods.cost }) }}</p>
         <p v-if="buyError" class="pin-error">{{ buyError }}</p>
         <div class="modal-actions">
           <button class="cancel" :disabled="busy" @click="confirmGoods = null">{{ $t('取消') }}</button>
@@ -487,7 +487,7 @@ onUnmounted(() => { if (offNet) offNet() })
     <!-- 解锁伙伴：一句话确认 -->
     <div v-if="unlockPet" class="modal-mask" @click.self="!busy && (unlockPet = null)">
       <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('解锁伙伴')" v-trap="() => { if (!busy) unlockPet = null }">
-        <h3>{{ $t('解锁{name}？', { name: $t(unlockPet.default_name) }) }}</h3>
+        <h3>{{ $t('解锁{name}？', { name: $st(unlockPet, 'default_name') }) }}</h3>
         <p class="modal-tip">{{ $t('花') }} {{ unlockPet.unlock_coins }} {{ $t('知屿币解锁，你现在有') }} {{ balance }}{{ $t('。解锁后去宠物页换它陪你。') }}</p>
         <div class="modal-actions">
           <button class="cancel" :disabled="busy" @click="unlockPet = null">{{ $t('取消') }}</button>

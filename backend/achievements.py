@@ -20,42 +20,57 @@ from utils import grant_points
 
 CHINA_TZ = timezone(timedelta(hours=8))
 TIER_LABELS = {1: '铜', 2: '银', 3: '金'}
+TIER_LABELS_EN = {1: 'Bronze', 2: 'Silver', 3: 'Gold'}
 # 每档知屿币奖励（铜/银/金）：yao 2026-12-11 18:51 拍板台定案两档——
 # 普通（铜）50 币、稀有/难（银/金）200 币，另发对应档位徽章
 # （user_achievements 铜/银/金徽章）；达成只建 pending，领取时才真记账。
 REWARD_COINS = {1: 50, 2: 200, 3: 200}
 # 联动预留：宠物/商城未合入前只报 reserved，不假装生效（见 grant_linkage_rewards）。
 LINKAGE = {
-    'pet': {'status': 'reserved', 'note': '宠物亲密联动待宠物合入后接线'},
-    'shop': {'status': 'reserved', 'note': '商城徽章/头像框待商城合入后接线'},
+    'pet': {'status': 'reserved', 'note': '宠物亲密联动待宠物合入后接线',
+            'note_en': 'Pet intimacy linkage lands once pets are wired in'},
+    'shop': {'status': 'reserved', 'note': '商城徽章/头像框待商城合入后接线',
+             'note_en': 'Shop badges/avatar frames land once the shop is wired in'},
 }
 
 # 徽章目录（唯一事实来源；db.py 的 achievements 表是它的入库镜像）
 ACHIEVEMENTS = [
     {'key': 'streak', 'name': '坚持学习', 'description': '连续有阅读记录',
-     'icon': 'flame', 'unit': '天', 'tiers': [7, 30, 100], 'category': 'reading'},
+     'icon': 'flame', 'unit': '天',
+     'name_en': 'Steady Learner', 'description_en': 'Reading days in a row', 'unit_en': ' days', 'tiers': [7, 30, 100], 'category': 'reading'},
     {'key': 'reader', 'name': '博览群书', 'description': '读完笔记',
-     'icon': 'book-open', 'unit': '篇', 'tiers': [10, 50, 100], 'category': 'reading'},
+     'icon': 'book-open', 'unit': '篇',
+     'name_en': 'Wide Reader', 'description_en': 'Notes finished', 'unit_en': ' notes', 'tiers': [10, 50, 100], 'category': 'reading'},
     {'key': 'writer', 'name': '笔耕不辍', 'description': '写下笔记',
-     'icon': 'pen', 'unit': '篇', 'tiers': [20, 50, 100], 'category': 'writing'},
+     'icon': 'pen', 'unit': '篇',
+     'name_en': 'Tireless Writer', 'description_en': 'Notes written', 'unit_en': ' notes', 'tiers': [20, 50, 100], 'category': 'writing'},
     {'key': 'quiz', 'name': '勤思善问', 'description': '连续回答每日一问',
-     'icon': 'help', 'unit': '天', 'tiers': [7, 30, 100], 'category': 'focus'},
+     'icon': 'help', 'unit': '天',
+     'name_en': 'Curious Mind', 'description_en': 'Daily questions answered in a row', 'unit_en': ' days', 'tiers': [7, 30, 100], 'category': 'focus'},
     {'key': 'collector', 'name': '收藏家', 'description': '收藏笔记',
-     'icon': 'star', 'unit': '篇', 'tiers': [20, 50, 100], 'category': 'social'},
+     'icon': 'star', 'unit': '篇',
+     'name_en': 'Collector', 'description_en': 'Notes saved', 'unit_en': ' notes', 'tiers': [20, 50, 100], 'category': 'social'},
     {'key': 'liked', 'name': '深受喜爱', 'description': '笔记获得点赞',
-     'icon': 'heart', 'unit': '个', 'tiers': [50, 200, 500], 'category': 'social'},
+     'icon': 'heart', 'unit': '个',
+     'name_en': 'Well Loved', 'description_en': 'Likes on your notes', 'unit_en': '', 'tiers': [50, 200, 500], 'category': 'social'},
     {'key': 'focus', 'name': '专注达人', 'description': '累计专注时长',
-     'icon': 'timer', 'unit': '分钟', 'tiers': [300, 1500, 6000], 'category': 'focus'},
+     'icon': 'timer', 'unit': '分钟',
+     'name_en': 'Focus Master', 'description_en': 'Total focus time', 'unit_en': ' min', 'tiers': [300, 1500, 6000], 'category': 'focus'},
     {'key': 'reading_time', 'name': '沉浸阅读', 'description': '累计阅读时长',
-     'icon': 'clock', 'unit': '分钟', 'tiers': [300, 1500, 6000], 'category': 'reading'},
+     'icon': 'clock', 'unit': '分钟',
+     'name_en': 'Immersed Reader', 'description_en': 'Total reading time', 'unit_en': ' min', 'tiers': [300, 1500, 6000], 'category': 'reading'},
     {'key': 'series_reader', 'name': '合集读者', 'description': '读完合集内的篇章',
-     'icon': 'library', 'unit': '篇', 'tiers': [5, 20, 50], 'category': 'series'},
+     'icon': 'library', 'unit': '篇',
+     'name_en': 'Series Reader', 'description_en': 'Series chapters finished', 'unit_en': ' chapters', 'tiers': [5, 20, 50], 'category': 'series'},
     {'key': 'series_author', 'name': '合集作者', 'description': '创建自己的合集',
-     'icon': 'book-copy', 'unit': '个', 'tiers': [1, 3, 10], 'category': 'series'},
+     'icon': 'book-copy', 'unit': '个',
+     'name_en': 'Series Author', 'description_en': 'Series created', 'unit_en': '', 'tiers': [1, 3, 10], 'category': 'series'},
     {'key': 'commenter', 'name': '热心评论', 'description': '发表评论',
-     'icon': 'message-circle', 'unit': '条', 'tiers': [10, 50, 200], 'category': 'social'},
+     'icon': 'message-circle', 'unit': '条',
+     'name_en': 'Active Commenter', 'description_en': 'Comments posted', 'unit_en': ' comments', 'tiers': [10, 50, 200], 'category': 'social'},
     {'key': 'social', 'name': '结识同好', 'description': '关注其他用户',
-     'icon': 'users', 'unit': '人', 'tiers': [5, 20, 50], 'category': 'social'},
+     'icon': 'users', 'unit': '人',
+     'name_en': 'Making Friends', 'description_en': 'People followed', 'unit_en': ' people', 'tiers': [5, 20, 50], 'category': 'social'},
 ]
 
 
@@ -245,8 +260,11 @@ def settle_achievements(conn, uid):
                     if cur.rowcount == 1:
                         got = True
                         earned[(a['key'], tier)] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-                        newly.append({'key': a['key'], 'name': a['name'], 'tier': tier,
-                                      'label': TIER_LABELS[tier], 'threshold': threshold,
+                        newly.append({'key': a['key'], 'name': a['name'],
+                                      'name_en': a.get('name_en', ''), 'tier': tier,
+                                      'label': TIER_LABELS[tier],
+                                      'label_en': TIER_LABELS_EN[tier],
+                                      'threshold': threshold,
                                       'reward_coins': REWARD_COINS[tier],
                                       'category': a['category']})
                     else:
@@ -264,6 +282,7 @@ def settle_achievements(conn, uid):
                 reward_state = ('none' if not got else
                                 'claimed' if status == 'claimed' else 'claimable')
                 tiers.append({'tier': tier, 'label': TIER_LABELS[tier],
+                              'label_en': TIER_LABELS_EN[tier],
                               'threshold': threshold, 'earned': got,
                               'achieved_at': earned.get((a['key'], tier)),
                               'reward_coins': REWARD_COINS[tier],
@@ -272,6 +291,7 @@ def settle_achievements(conn, uid):
             for t in tiers:
                 if not t['earned']:
                     nxt = {'tier': t['tier'], 'label': t['label'],
+                           'label_en': t.get('label_en', ''),
                            'threshold': t['threshold'],
                            'remaining': t['threshold'] - metric}
                     break
@@ -279,8 +299,12 @@ def settle_achievements(conn, uid):
             item_state = ('claimable' if 'claimable' in states else
                           'claimed' if 'claimed' in states else 'none')
             items.append({'key': a['key'], 'name': a['name'],
-                          'description': a['description'], 'icon': a['icon'],
-                          'unit': a['unit'], 'category': a['category'],
+                          'name_en': a.get('name_en', ''),
+                          'description': a['description'],
+                          'description_en': a.get('description_en', ''),
+                          'icon': a['icon'],
+                          'unit': a['unit'], 'unit_en': a.get('unit_en', ''),
+                          'category': a['category'],
                           'metric': metric, 'tier': cur_tier,
                           'reward_state': item_state,
                           'tiers': tiers, 'next': nxt})
@@ -335,6 +359,7 @@ def list_rewards(conn, uid, limit=100):
     """本人奖励流水（先结算补 pending，pending/claimed 都列，最新在前）。"""
     settle_achievements(conn, uid)
     names = {a['key']: a['name'] for a in ACHIEVEMENTS}
+    names_en = {a['key']: a.get('name_en', '') for a in ACHIEVEMENTS}
     with conn.cursor() as cur:
         cur.execute("SELECT COUNT(*) AS c FROM achievement_rewards "
                     "WHERE user_id=%s", (uid,))
@@ -348,7 +373,9 @@ def list_rewards(conn, uid, limit=100):
     rewards = [{'id': r['id'], 'key': r['achievement_key'],
                 'achievement_key': r['achievement_key'], 'tier': r['tier'],
                 'name': names.get(r['achievement_key'], '成就'),
+                'name_en': names_en.get(r['achievement_key'], 'Achievement'),
                 'label': TIER_LABELS.get(r['tier'], ''),
+                'label_en': TIER_LABELS_EN.get(r['tier'], ''),
                 'coins': int(r['coins']), 'status': r['status'],
                 'created_at': r['created_at'], 'claimed_at': r['claimed_at']}
                for r in rows]

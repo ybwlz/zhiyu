@@ -7,7 +7,7 @@
 <div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
 <div v-else-if="loadError" class="box-tip">{{ $t('成就没加载出来，你的徽章和知屿币都在。') }} <button class="btn" @click="load">{{ $t('重新加载') }}</button></div>
 <template v-else-if="data">
-<p v-if="data.level" class="level-line">Lv.{{data.level.level}} · {{$t(data.level.title)}}<span class="meta"> {{ $t('· {a} 经验', { a: data.level.score }) }}<template v-if="data.level.next_at">{{ $t('，再攒 {a} 到下一级', { a: data.level.next_at-data.level.score }) }}</template><template v-else>{{ $t('，已是最高等级') }}</template></span></p>
+<p v-if="data.level" class="level-line">Lv.{{data.level.level}} · {{$st(data.level, 'title')}}<span class="meta"> {{ $t('· {a} 经验', { a: data.level.score }) }}<template v-if="data.level.next_at">{{ $t('，再攒 {a} 到下一级', { a: data.level.next_at-data.level.score }) }}</template><template v-else>{{ $t('，已是最高等级') }}</template></span></p>
 <div class="stats"><div class="stat"><b>{{data.earned_tiers}}/{{data.total_tiers}}</b><span class="meta">{{ $t('已达成档位') }}</span></div>
 <div class="stat"><b>{{data.claimable_total}}</b><span class="meta">{{ $t('可领取知屿币') }}</span></div>
 <div class="stat"><b>{{data.coin_balance}}</b><span class="meta">{{ $t('知屿币余额') }}</span></div></div>
@@ -17,9 +17,9 @@
 <div class="chips"><button v-for="c in chipCats" :key="c" class="chip" :class="{on:cat===c}" @click="cat=c">{{c==='all'?$t('全部'):achCategoryLabel(c)}}</button></div>
 <template v-for="c in shownCats" :key="c"><h2 class="sec">{{achCategoryLabel(c)}}</h2>
 <div v-for="a in data.achievements.filter(x=>x.category===c)" :key="a.key" class="row">
-<div class="row-main"><b>{{$t(a.name)}}</b><span class="meta">{{ $t('{a} · 现在 {b} {c}', { a: $t(a.description), b: a.metric, c: $t(a.unit) }) }}<template v-if="a.next"> {{ $t('· 还差 {a} {b} 到{c}', { a: a.next.remaining, b: $t(a.unit), c: $t(a.next.label) }) }}</template><template v-else> {{ $t('· 已满级') }}</template></span>
-<span class="ach-bar" role="img" :aria-label="a.next?$t('离{a}还差 {b} {c}', { a: $t(a.next.label), b: a.next.remaining, c: $t(a.unit) }):$t('已满级')"><span class="ach-bar-fill" :style="{width:achPct(a)+'%'}"></span></span>
-<span class="form"><span v-for="t in a.tiers" :key="t.tier" class="tag" :class="{got:t.earned}">{{$t(t.label)}} {{t.threshold}}{{$t(a.unit)}} · {{rewardStateLabel(t.reward_state)}}</span></span></div>
+<div class="row-main"><b>{{$st(a, 'name')}}</b><span class="meta">{{ $t('{a} · 现在 {b} {c}', { a: $st(a, 'description'), b: a.metric, c: $st(a, 'unit') }) }}<template v-if="a.next"> {{ $t('· 还差 {a} {b} 到{c}', { a: a.next.remaining, b: $st(a, 'unit'), c: $st(a.next, 'label') }) }}</template><template v-else> {{ $t('· 已满级') }}</template></span>
+<span class="ach-bar" role="img" :aria-label="a.next?$t('离{a}还差 {b} {c}', { a: $st(a.next, 'label'), b: a.next.remaining, c: $st(a, 'unit') }):$t('已满级')"><span class="ach-bar-fill" :style="{width:achPct(a)+'%'}"></span></span>
+<span class="form"><span v-for="t in a.tiers" :key="t.tier" class="tag" :class="{got:t.earned}">{{$st(t, 'label')}} {{t.threshold}}{{$st(a, 'unit')}} · {{rewardStateLabel(t.reward_state)}}</span></span></div>
 <button v-for="t in a.tiers.filter(t=>t.reward_state==='claimable')" :key="'c'+t.tier" class="btn primary"
 :disabled="claiming===a.key+'-'+t.tier||claimingAll" @click="claim(a,t)">{{claiming===a.key+'-'+t.tier?$t('领取中…'):$t('领 {a} 币', { a: t.reward_coins })}}</button>
 </div></template>
@@ -30,7 +30,7 @@
 <div v-else-if="!rewards.length" class="hint">{{ $t('还没有奖励记录，达成成就后奖励会出现在这里。') }}</div>
 <template v-else>
 <div v-for="r in rewards" :key="r.id" class="row"><div class="row-main">
-<span>{{ $t('{a} · {b}档', { a: $t(r.name), b: $t(r.label) }) }}</span>
+<span>{{ $t('{a} · {b}档', { a: $st(r, 'name'), b: $st(r, 'label') }) }}</span>
 <span class="meta">{{r.status==='claimed'?$t('已领取 · {a}', { a: fmtDate(r.claimed_at) }):$t('待领取 · 达成于 {a}', { a: fmtDate(r.created_at) })}}</span></div>
 <b class="coins">{{ $t('+{a} 币', { a: r.coins }) }}</b></div>
 <p v-if="rewardsTotal>rewards.length" class="hint">{{ $t('只显示最近 {a} 笔，共 {b} 笔。', { a: rewards.length, b: rewardsTotal }) }}</p>
@@ -67,7 +67,7 @@
 </template>
 </template></div></template>
 <script setup>
-import { t as tr } from '@/i18n/index.js'
+import { t as tr, serverText as st } from '@/i18n/index.js'
 import {ref,computed,onMounted,onUnmounted} from 'vue';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {achCategoryLabel,rewardStateLabel,errMsg} from '@/utils/webSync3.js'
 const data=ref(null),foot=ref(null),loading=ref(true),loadError=ref(false),footError=ref(false)
@@ -89,7 +89,7 @@ catch(e){rewardsError.value=true}rewardsLoading.value=false}
 async function load(){if(!data.value)loading.value=true;loadError.value=false
 try{data.value=(await api.get('/achievements')).data
 const newly=data.value?.newly||[]
-if(newly.length)toast.success(tr('获得新徽章：{a}', { a: newly.map(n=>tr(n.name)+'·'+tr(n.label)).join(tr('、')) }))}
+if(newly.length)toast.success(tr('获得新徽章：{a}', { a: newly.map(n=>st(n,'name')+'·'+st(n,'label')).join(tr('、')) }))}
 catch(e){if(!data.value)loadError.value=true}
 loading.value=false;if(!loadError.value){loadFoot();loadRewards()}}
 function applyClaim(a,t,res){

@@ -46,33 +46,56 @@ STORAGE_EXPAND_DAYS = 30
 # 商品目录：id 与旧 MALL_GOODS 对齐（1/2/3 不动），新品 4 起。
 # sku 是权益标识：avatar_frame:<名> / theme:<主题id> / nav_style:<样式id> / storage_1gb。
 CATALOG = [
-    {'id': 1, 'sku': 'ai_quota_5', 'name': 'AI 助手额度 ×5', 'desc': '额外 5 次智能问答额度',
+    {'id': 1, 'sku': 'ai_quota_5', 'name': 'AI 助手额度 ×5', 'name_en': 'AI assistant credits ×5',
+     'desc': '额外 5 次智能问答额度', 'desc_en': '5 extra AI Q&A credits',
      'cost': 100, 'type': 'ai_quota', 'value': 5, 'icon': 'bot', 'sort_order': 1},
-    {'id': 2, 'sku': 'pin_24h', 'name': '笔记置顶 24 小时', 'desc': '选一篇公开笔记，在广场顶部展示一天',
+    {'id': 2, 'sku': 'pin_24h', 'name': '笔记置顶 24 小时', 'name_en': 'Pin a note for 24 hours',
+     'desc': '选一篇公开笔记，在广场顶部展示一天',
+     'desc_en': 'Pick a public note to feature at the top of the Square for a day',
      'cost': 200, 'type': 'pin', 'value': 1, 'icon': 'pin', 'sort_order': 2},
-    {'id': 4, 'sku': 'avatar_frame:bronze', 'name': '头像框 · 铜棕', 'desc': '头像外圈一圈铜棕细线',
+    {'id': 4, 'sku': 'avatar_frame:bronze', 'name': '头像框 · 铜棕', 'name_en': 'Avatar frame · Bronze',
+     'desc': '头像外圈一圈铜棕细线', 'desc_en': 'A thin bronze ring around your avatar',
      'cost': 300, 'type': 'avatar_frame', 'value': 0, 'icon': 'frame', 'sort_order': 3},
-    {'id': 3, 'sku': 'badge:scholar', 'name': '专属徽章 · 学霸', 'desc': '个人主页展示「学霸」徽章',
+    {'id': 3, 'sku': 'badge:scholar', 'name': '专属徽章 · 学霸', 'name_en': 'Exclusive badge · Top Scholar',
+     'desc': '个人主页展示「学霸」徽章', 'desc_en': 'Show the "Top Scholar" badge on your profile',
      'cost': 500, 'type': 'badge', 'value': 1, 'icon': 'award', 'sort_order': 4},
-    {'id': 6, 'sku': 'theme:forest', 'name': '主题 · 墨绿', 'desc': '深绿底、米白字，夜里看书不刺眼',
+    {'id': 6, 'sku': 'theme:forest', 'name': '主题 · 墨绿', 'name_en': 'Theme · Ink Green',
+     'desc': '深绿底、米白字，夜里看书不刺眼',
+     'desc_en': 'Deep green with cream text — easy on the eyes at night',
      'cost': 500, 'type': 'theme', 'value': 0, 'icon': 'palette', 'sort_order': 5},
-    {'id': 5, 'sku': 'avatar_frame:gold', 'name': '头像框 · 鎏金', 'desc': '头像外圈双层金线',
+    {'id': 5, 'sku': 'avatar_frame:gold', 'name': '头像框 · 鎏金', 'name_en': 'Avatar frame · Gilded',
+     'desc': '头像外圈双层金线', 'desc_en': 'Double gold rings around your avatar',
      'cost': 800, 'type': 'avatar_frame', 'value': 0, 'icon': 'frame', 'sort_order': 6},
-    {'id': 7, 'sku': 'theme:sunset', 'name': '主题 · 晚霞', 'desc': '暖橙底、深棕字',
+    {'id': 7, 'sku': 'theme:sunset', 'name': '主题 · 晚霞', 'name_en': 'Theme · Sunset Glow',
+     'desc': '暖橙底、深棕字', 'desc_en': 'Warm orange with deep brown text',
      'cost': 800, 'type': 'theme', 'value': 0, 'icon': 'palette', 'sort_order': 7},
-    {'id': 8, 'sku': 'theme:deepsea', 'name': '主题 · 深海', 'desc': '深蓝底、浅蓝字',
+    {'id': 8, 'sku': 'theme:deepsea', 'name': '主题 · 深海', 'name_en': 'Theme · Deep Sea',
+     'desc': '深蓝底、浅蓝字', 'desc_en': 'Deep blue with pale blue text',
      'cost': 1000, 'type': 'theme', 'value': 0, 'icon': 'palette', 'sort_order': 8},
-    {'id': 9, 'sku': 'storage_1gb', 'name': '存储扩容 1GB · 30 天', 'desc': '文件空间多 1GB，一个月',
+    {'id': 9, 'sku': 'storage_1gb', 'name': '存储扩容 1GB · 30 天', 'name_en': 'Storage +1GB · 30 days',
+     'desc': '文件空间多 1GB，一个月', 'desc_en': '1GB more file space for a month',
      'cost': 1000, 'type': 'storage', 'value': 0, 'icon': 'storage', 'sort_order': 9},
     # 导航栏样式（2026-12-30）：定价对齐现有权益档（主题 500/800/1000、
     # 头像框 300/800）——浮岛 500 入门、墨滴相连/伸缩标签 800、聚光追踪 1000。
-    {'id': 10, 'sku': 'nav_style:floating_island', 'name': '导航栏 · 浮岛', 'desc': '底栏浮成一座小岛，选中项带名字',
+    {'id': 10, 'sku': 'nav_style:floating_island', 'name': '导航栏 · 浮岛',
+     'name_en': 'Nav bar · Floating Island',
+     'desc': '底栏浮成一座小岛，选中项带名字',
+     'desc_en': 'The bottom bar floats like an island, with the selected item named',
      'cost': 500, 'type': 'nav_style', 'value': 0, 'icon': 'nav', 'sort_order': 10},
-    {'id': 11, 'sku': 'nav_style:ink_link', 'name': '导航栏 · 墨滴相连', 'desc': '一滴墨在五个入口间流动相连',
+    {'id': 11, 'sku': 'nav_style:ink_link', 'name': '导航栏 · 墨滴相连',
+     'name_en': 'Nav bar · Ink Link',
+     'desc': '一滴墨在五个入口间流动相连',
+     'desc_en': 'A drop of ink flows between the five entries, linking them',
      'cost': 800, 'type': 'nav_style', 'value': 0, 'icon': 'nav', 'sort_order': 11},
-    {'id': 12, 'sku': 'nav_style:stretch_label', 'name': '导航栏 · 伸缩标签', 'desc': '选中项伸展开露出名字，其余只留图标',
+    {'id': 12, 'sku': 'nav_style:stretch_label', 'name': '导航栏 · 伸缩标签',
+     'name_en': 'Nav bar · Stretch Label',
+     'desc': '选中项伸展开露出名字，其余只留图标',
+     'desc_en': 'The selected item stretches to show its name; the rest stay as icons',
      'cost': 800, 'type': 'nav_style', 'value': 0, 'icon': 'nav', 'sort_order': 12},
-    {'id': 13, 'sku': 'nav_style:spotlight', 'name': '导航栏 · 聚光追踪', 'desc': '深墨底栏，一束光追着选中项走',
+    {'id': 13, 'sku': 'nav_style:spotlight', 'name': '导航栏 · 聚光追踪',
+     'name_en': 'Nav bar · Spotlight',
+     'desc': '深墨底栏，一束光追着选中项走',
+     'desc_en': 'A deep-ink bar with a beam of light following the selected item',
      'cost': 1000, 'type': 'nav_style', 'value': 0, 'icon': 'nav', 'sort_order': 13},
 ]
 CATALOG_BY_ID = {g['id']: g for g in CATALOG}
@@ -89,6 +112,24 @@ REASON_LABELS = {
     'note_buy': '购买笔记', 'note_sold': '笔记售出',
     'achievement': '成就奖励', 'exchange_ai_quota': '买 AI 额度', 'exchange_pin': '买置顶',
     'exchange_badge': '买徽章', 'mall_buy': '商城购买',
+}
+# 英文账单标签（2026-12-31 双语下发；与 REASON_LABELS 同键，新增字段
+# label_en 向后兼容，App 不读不受影响）
+REASON_LABELS_EN = {
+    'checkin': 'Daily check-in', 'focus_done': 'Focus reward',
+    'note_published': 'Publishing a note',
+    'note_favorited': 'Your note gets saved',
+    'note_liked': 'Your note gets liked',
+    'note_commented': 'Posting a comment',
+    'note_received_comment': 'Comment received',
+    'note_rating': 'Note rating', 'note_shared': 'Your note gets shared',
+    'read': 'Reading reward', 'first_comment': 'First comment',
+    'redeem_code': 'Redeem code', 'admin_grant': 'Granted by an admin',
+    'admin_deduct': 'Deducted by an admin',
+    'note_buy': 'Buying a note', 'note_sold': 'Note sold',
+    'achievement': 'Achievement reward',
+    'exchange_ai_quota': 'Buying AI credits', 'exchange_pin': 'Buying a pin',
+    'exchange_badge': 'Buying a badge', 'mall_buy': 'Shop purchase',
 }
 
 
@@ -110,6 +151,12 @@ def _goods_from_db(cur):
     out = []
     for r in rows:
         g = dict(CATALOG_BY_ID.get(r['id'], {}))
+        # 管理员改过的名字/描述是用户内容，不译：与内置目录不一致就清掉
+        # 对应 *_en，前端回退原文，不张冠李戴（2026-12-31）
+        if r['name'] != g.get('name'):
+            g['name_en'] = ''
+        if (r['desc'] or '') != g.get('desc'):
+            g['desc_en'] = ''
         g.update({'id': r['id'], 'name': r['name'], 'desc': r['desc'] or '',
                   'cost': r['cost'], 'type': r['type'], 'value': r['value'] or 0,
                   'icon': r['icon'] or '', 'image': r['image'] or None,
@@ -199,10 +246,14 @@ def mall_home(user=None):
             'checkin_reward': EARN_CHECKIN, 'goods': goods,
             'avatar_frame': me.get('avatar_frame'), 'badge': me.get('badge'),
             'earn_rules': [
-                {'name': '每日签到', 'amount': EARN_CHECKIN, 'cap': EARN_CHECKIN},
-                {'name': '专注满 25 分钟', 'amount': EARN_FOCUS_25MIN, 'cap': EARN_FOCUS_DAILY_CAP},
-                {'name': '发布公开笔记', 'amount': EARN_PUBLISH, 'cap': EARN_PUBLISH_DAILY_CAP},
-                {'name': '笔记被收藏', 'amount': EARN_FAVORITED, 'cap': EARN_FAVORITED_DAILY_CAP},
+                {'name': '每日签到', 'name_en': 'Daily check-in',
+                 'amount': EARN_CHECKIN, 'cap': EARN_CHECKIN},
+                {'name': '专注满 25 分钟', 'name_en': 'Focus for 25 minutes',
+                 'amount': EARN_FOCUS_25MIN, 'cap': EARN_FOCUS_DAILY_CAP},
+                {'name': '发布公开笔记', 'name_en': 'Publish a public note',
+                 'amount': EARN_PUBLISH, 'cap': EARN_PUBLISH_DAILY_CAP},
+                {'name': '笔记被收藏', 'name_en': 'Your note gets saved',
+                 'amount': EARN_FAVORITED, 'cap': EARN_FAVORITED_DAILY_CAP},
             ]})
     finally:
         conn.close()
@@ -398,9 +449,12 @@ def mall_my_items(user=None):
             items = cur.fetchall()
             cur.execute("SELECT avatar_frame, badge FROM users WHERE id=%s", (user['id'],))
             me = cur.fetchone() or {}
-            names = {g['sku']: g['name'] for g in _catalog(cur)}
+            catalog = _catalog(cur)
+            names = {g['sku']: g['name'] for g in catalog}
+            names_en = {g['sku']: g.get('name_en') or '' for g in catalog}
         for it in items:
             it['name'] = names.get(it['sku'], it['sku'])
+            it['name_en'] = names_en.get(it['sku'], '')
             it['equipped'] = (it['sku'] == f"avatar_frame:{me.get('avatar_frame')}"
                               or it['sku'] == f"badge:{me.get('badge')}")
         return jsonify({'items': items, 'avatar_frame': me.get('avatar_frame'),
@@ -435,6 +489,8 @@ def mall_bills(user=None):
         rows = rows[:limit]
         for r in rows:
             r['label'] = REASON_LABELS.get(r['reason'], '知屿币变动')
+            r['label_en'] = REASON_LABELS_EN.get(r['reason'],
+                                                 'Zhiyu coin change')
         return jsonify({'balance': balance, 'bills': rows, 'has_more': has_more})
     finally:
         conn.close()
@@ -443,6 +499,11 @@ EXCHANGE_REASONS = {
     'exchange_ai_quota': ('ai_quota', 'AI 助手额度 ×5', 'bot', 1, '已到账'),
     'exchange_badge': ('badge', '专属徽章·学霸', 'award', 3, '已佩戴'),
     'exchange_pin': ('pin', '笔记置顶 24 小时', 'pin', 2, '已置顶 24 小时'),
+}
+EXCHANGE_REASONS_EN = {
+    'exchange_ai_quota': ('AI assistant credits ×5', 'Credited'),
+    'exchange_badge': ('Exclusive badge · Top Scholar', 'Equipped'),
+    'exchange_pin': ('Pin a note for 24 hours', 'Pinned for 24 hours'),
 }
 
 
@@ -465,8 +526,12 @@ def mall_exchanges(user=None):
     for r in rows:
         gtype, fb_name, fb_icon, fb_id, status = EXCHANGE_REASONS.get(
             r['reason'], ('', '商城购买', '', 0, '已完成'))
+        name_en, status_en = EXCHANGE_REASONS_EN.get(
+            r['reason'], ('Shop purchase', 'Completed'))
         out.append({'id': r['id'], 'goods_id': fb_id, 'goods_name': fb_name,
+                    'goods_name_en': name_en,
                     'goods_icon': fb_icon, 'goods_type': gtype,
                     'cost': -r['delta'], 'status': status,
+                    'status_en': status_en,
                     'created_at': r['created_at']})
     return jsonify(out)

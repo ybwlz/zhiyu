@@ -134,7 +134,7 @@ export function pinSubmitState(selected, cost, balance) {
 export function filterCompanions(catalog, query, sort) {
   const k = String(query || '').trim()
   let out = [...(catalog || [])]
-  if (k) out = out.filter(c => ((c.default_name || '') + ' ' + (c.kind || '')).includes(k))
+  if (k) out = out.filter(c => ((c.default_name || '') + ' ' + (c.kind || '') + ' ' + (c.default_name_en || '') + ' ' + (c.kind_en || '')).toLowerCase().includes(k.toLowerCase()))
   const price = (c) => (c.locked ? (c.unlock_coins || 0) : 0)
   if (sort === 'price-asc') out.sort((a, b) => price(a) - price(b))
   if (sort === 'price-desc') out.sort((a, b) => price(b) - price(a))
@@ -155,7 +155,7 @@ export function earnRuleAction(rule) {
 export function filterGoods(goods, cat, query, sort) {
   const k = String(query || '').trim()
   let out = (goods || []).filter(g => inMallCategory(g, cat))
-  if (k) out = out.filter(g => (g.name + ' ' + (g.desc || '')).includes(k))
+  if (k) out = out.filter(g => (g.name + ' ' + (g.desc || '') + ' ' + (g.name_en || '') + ' ' + (g.desc_en || '')).toLowerCase().includes(k.toLowerCase()))
   if (sort === 'price-asc') out = [...out].sort((a, b) => (a.cost || 0) - (b.cost || 0))
   if (sort === 'price-desc') out = [...out].sort((a, b) => (b.cost || 0) - (a.cost || 0))
   return out
