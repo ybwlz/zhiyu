@@ -2,39 +2,40 @@
 <template>
   <div class="fav-page">
     <div class="fav-head">
-      <button class="fav-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="fav-title">我的收藏</h1>
-      <span class="fav-count">{{ total }} 篇</span>
+      <button class="fav-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="fav-title">{{ $t('我的收藏') }}</h1>
+      <span class="fav-count">{{ $t('{a} 篇', { a: total }) }}</span>
     </div>
 
-    <div v-if="loading" class="fav-tip">加载中…</div>
-    <EmptyState v-else-if="!auth.isLogin" icon="star" title="登录后查看收藏" text="收藏的笔记都在这里，登录后就能看到" cta-text="去登录" @cta="$router.push({ path: '/login', query: { redirect: '/zhiyu/user/favorites' } })" />
-    <EmptyState v-else-if="loadError" icon="refresh" title="收藏没加载出来" :text="loadError" cta-text="重新加载" @cta="load" />
-    <EmptyState v-else-if="!list.length" icon="star" title="还没有收藏" text="在笔记页点「收藏」，这里就会出现" cta-text="去广场看看" @cta="$router.push('/zhiyu/notes')" />
+    <div v-if="loading" class="fav-tip">{{ $t('加载中…') }}</div>
+    <EmptyState v-else-if="!auth.isLogin" icon="star" :title="$t('登录后查看收藏')" :text="$t('收藏的笔记都在这里，登录后就能看到')" :cta-text="$t('去登录')" @cta="$router.push({ path: '/login', query: { redirect: '/zhiyu/user/favorites' } })" />
+    <EmptyState v-else-if="loadError" icon="refresh" :title="$t('收藏没加载出来')" :text="loadError" :cta-text="$t('重新加载')" @cta="load" />
+    <EmptyState v-else-if="!list.length" icon="star" :title="$t('还没有收藏')" :text="$t('在笔记页点「收藏」，这里就会出现')" :cta-text="$t('去广场看看')" @cta="$router.push('/zhiyu/notes')" />
 
     <div v-for="d in list" :key="d.id" class="fav-item" :class="{ 'fav-gone': d.unavailable }"
          :role="d.unavailable ? undefined : 'button'" :tabindex="d.unavailable ? undefined : 0"
          @click="open(d)" @keyup.enter="open(d)" @keydown.space.prevent.self="open(d)">
-      <button class="fav-unfav" type="button" :aria-label="d.unavailable ? '清掉这条失效收藏' : '取消收藏《' + d.title + '》'" @click.stop="confirmUnfav(d)">✕</button>
+      <button class="fav-unfav" type="button" :aria-label="d.unavailable ? $t('清掉这条失效收藏') : $t('取消收藏《{a}》', { a: d.title })" @click.stop="confirmUnfav(d)">✕</button>
       <template v-if="d.unavailable">
-        <span class="fav-type fav-type-gone">已失效</span>
-        <b class="fav-name">{{ d.unavailable_reason === 'private' ? '这篇笔记已转为私密，看不到了' : '这篇笔记已被删除' }}</b>
-        <span class="fav-excerpt">点右上角 ✕ 可以把这条收藏清掉</span>
+        <span class="fav-type fav-type-gone">{{ $t('已失效') }}</span>
+        <b class="fav-name">{{d.unavailable_reason === 'private' ? $t('这篇笔记已转为私密，看不到了') : $t('这篇笔记已被删除')}}</b>
+        <span class="fav-excerpt">{{ $t('点右上角 ✕ 可以把这条收藏清掉') }}</span>
       </template>
       <template v-else>
-      <span class="fav-type">{{ d.type || '未分类' }}</span>
+      <span class="fav-type">{{d.type || $t('未分类')}}</span>
       <b class="fav-name">{{ d.title }}</b>
       <span v-if="firstLine(d)" class="fav-excerpt">{{ firstLine(d) }}</span>
       <span class="fav-meta"><AppIcon name="heart" :filled="true" /> {{ d.likes_count || 0 }} · <AppIcon name="star" :filled="true" /> {{ d.favorites_count || 0 }}<span class="fav-date">{{ fmtDate(d.updated_at || d.created_at) }}</span></span>
       </template>
     </div>
     <button v-if="hasMore" class="fav-more" type="button" :disabled="loadingMore" @click="loadMore">
-      {{ loadingMore ? '加载中…' : '查看更多收藏' }}
+      {{loadingMore ? $t('加载中…') : $t('查看更多收藏')}}
     </button>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { confirmDialog } from '@/utils/confirm.js'
@@ -62,9 +63,9 @@ function open(d) {
 // 取消收藏：先弹确认（误删一次就没了），确认后调 DELETE /notes/:id/favorite 并从列表里去掉
 async function confirmUnfav(d) {
   try {
-    await confirmDialog(d.unavailable ? '确定清掉这条已失效的收藏吗？' : `确定取消收藏「${d.title}」吗？`, '取消收藏', {
-      confirmButtonText: '确定取消',
-      cancelButtonText: '再想想',
+    await confirmDialog(d.unavailable ? tr('确定清掉这条已失效的收藏吗？') : tr('确定取消收藏「{a}」吗？', { a: d.title }), tr('取消收藏'), {
+      confirmButtonText: tr('确定取消'),
+      cancelButtonText: tr('再想想'),
       type: 'warning',
     })
   } catch (e) { return }
@@ -72,9 +73,9 @@ async function confirmUnfav(d) {
     await api.delete(`/notes/${d.id}/favorite`)
     list.value = list.value.filter((x) => x.id !== d.id)
     total.value = Math.max(0, total.value - 1)
-    toast.success('已取消收藏')
+    toast.success(tr('已取消收藏'))
   } catch (e) {
-    toast.error(e?.response?.data?.error || '取消失败')
+    toast.error(e?.response?.data?.error || tr('取消失败'))
   }
 }
 
@@ -94,10 +95,9 @@ function fmtDate(s) {
   const d = String(s).slice(0, 10)
   const now = new Date()
   const y = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
-  if (d === y) return '今天'
-  const md = d.slice(5).replace('-', '月') + '日'
-  return d.slice(0, 4) === y.slice(0, 4) ? md : d.slice(0, 4) + '年' + md
-}
+  if (d === y) return tr('今天')
+  const md = tr('{a}月{b}日', { a: parseInt(d.slice(5, 7)), b: parseInt(d.slice(8, 10)) })
+  return d.slice(0, 4) === y.slice(0, 4) ? md : tr('{a}年{b}', { a: d.slice(0, 4), b: md })}
 
 // 分页拉取（后端带 page/limit 回 {items,total,has_more}，失效条目也明说）
 async function fetchPage(p) {
@@ -117,7 +117,7 @@ async function load() {
       page.value = 1
     } catch (e) {
       // 以前静默吞掉：接口挂了也显示「还没有收藏」，人会以为收藏全没了
-      loadError.value = '可能是网络不通，你的收藏还在，重新加载看看。'
+      loadError.value = tr('可能是网络不通，你的收藏还在，重新加载看看。')
     }
   }
   loading.value = false
@@ -133,7 +133,7 @@ async function loadMore() {
     hasMore.value = !!d.has_more
     page.value += 1
   } catch (e) {
-    toast.error('更多收藏没加载出来，再点一次试试')
+    toast.error(tr('更多收藏没加载出来，再点一次试试'))
   }
   loadingMore.value = false
 }

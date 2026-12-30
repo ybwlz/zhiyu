@@ -1,59 +1,60 @@
 <!-- 专注（网站版第三片）：开始/结束专注、今日本周全年、最佳时段、分类与记录管理。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" @click="$router.back()" aria-label="返回">←</button><h1 class="box-title">专注</h1>
-<span v-if="ov" class="box-count">连续 {{ov.streak}} 天</span></div>
-<div v-if="loading" class="box-tip">加载中…</div>
-<div v-else-if="loadError" class="done"><p>{{loadError}}，没加载出来，不代表没有记录。</p>
-<button class="btn primary" @click="load">重试</button></div><template v-else>
-<div v-if="session" class="stat" style="text-align:center"><b>{{remain}}</b><span class="meta">{{paused?'已暂停，回来时间不会少算':'专注中'}}{{sessionCat?' · '+sessionCat:''}}</span>
-<div class="form" style="justify-content:center;margin-top:10px"><button v-if="!paused" class="btn" :disabled="busy" @click="pauseFocus">暂停</button><button v-else class="btn primary" :disabled="busy" @click="resumeFocus">继续专注</button><button class="btn primary" :disabled="busy" @click="finish('done')">{{busy?'保存中…':'完成'}}</button>
-<button class="btn" :disabled="busy" @click="finish('interrupted')">放弃</button></div></div>
-<div v-else class="form"><select v-model="mins" aria-label="专注时长"><option v-for="m in [15,25,45,60,90]" :key="m" :value="m">{{m}} 分钟</option><option value="custom">自定义</option></select>
-<input v-if="mins==='custom'" v-model.number="customMins" type="number" min="1" max="180" aria-label="自定义分钟数，1 到 180" placeholder="分钟（1-180）" style="width:130px"/>
-<select v-model="catId"><option :value="null">不选分类</option><option v-for="c in cats" :key="c.id" :value="c.id">{{c.name}}</option></select>
-<button class="btn primary" :disabled="busy||!validMins" @click="start">{{busy?'开始中…':'开始专注'}}</button>
-<span v-if="mins==='custom'&&!validMins" class="hint">自定义时长填 1–180 分钟</span></div>
+<div class="box-head"><button class="box-back" @click="$router.back()" :aria-label="$t('返回')">←</button><h1 class="box-title">{{ $t('专注') }}</h1>
+<span v-if="ov" class="box-count">{{ $t('连续 {a} 天', { a: ov.streak }) }}</span></div>
+<div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
+<div v-else-if="loadError" class="done"><p>{{ $t('{a}，没加载出来，不代表没有记录。', { a: loadError }) }}</p>
+<button class="btn primary" @click="load">{{ $t('重试') }}</button></div><template v-else>
+<div v-if="session" class="stat" style="text-align:center"><b>{{remain}}</b><span class="meta">{{paused?$t('已暂停，回来时间不会少算'):$t('专注中')}}{{sessionCat?' · '+sessionCat:''}}</span>
+<div class="form" style="justify-content:center;margin-top:10px"><button v-if="!paused" class="btn" :disabled="busy" @click="pauseFocus">{{ $t('暂停') }}</button><button v-else class="btn primary" :disabled="busy" @click="resumeFocus">{{ $t('继续专注') }}</button><button class="btn primary" :disabled="busy" @click="finish('done')">{{busy?$t('保存中…'):$t('完成')}}</button>
+<button class="btn" :disabled="busy" @click="finish('interrupted')">{{ $t('放弃') }}</button></div></div>
+<div v-else class="form"><select v-model="mins" :aria-label="$t('专注时长')"><option v-for="m in [15,25,45,60,90]" :key="m" :value="m">{{ $t('{a} 分钟', { a: m }) }}</option><option value="custom">{{ $t('自定义') }}</option></select>
+<input v-if="mins==='custom'" v-model.number="customMins" type="number" min="1" max="180" :aria-label="$t('自定义分钟数，1 到 180')" :placeholder="$t('分钟（1-180）')" style="width:130px"/>
+<select v-model="catId"><option :value="null">{{ $t('不选分类') }}</option><option v-for="c in cats" :key="c.id" :value="c.id">{{c.name}}</option></select>
+<button class="btn primary" :disabled="busy||!validMins" @click="start">{{busy?$t('开始中…'):$t('开始专注')}}</button>
+<span v-if="mins==='custom'&&!validMins" class="hint">{{ $t('自定义时长填 1–180 分钟') }}</span></div>
 <div v-if="ov" class="stats" style="margin-top:16px">
-<div class="stat"><b>{{fmtMinutes(ov.today.minutes)}}</b><span class="meta">今天 · {{ov.today.sessions}} 次</span></div>
-<div class="stat"><b>{{fmtMinutes(ov.week.minutes)}}</b><span class="meta">本周 · {{ov.week.sessions}} 次</span></div>
-<div class="stat"><b>{{fmtMinutes(ov.year.minutes)}}</b><span class="meta">今年 · {{ov.year.active_days}} 天</span></div>
-<div class="stat"><b :class="{empty: !ov.best_hour}">{{bestHourLabel(ov.best_hour)}}</b><span class="meta">最佳专注时段</span></div></div>
-<template v-if="ov"><h2 class="sec">今年专注</h2>
-<p v-if="!heatDays.length" class="hint">今年的逐日专注数据没回来，刷新一下再看；上面的今年总数不受影响。</p>
+<div class="stat"><b>{{fmtMinutes(ov.today.minutes)}}</b><span class="meta">{{ $t('今天 · {a} 次', { a: ov.today.sessions }) }}</span></div>
+<div class="stat"><b>{{fmtMinutes(ov.week.minutes)}}</b><span class="meta">{{ $t('本周 · {a} 次', { a: ov.week.sessions }) }}</span></div>
+<div class="stat"><b>{{fmtMinutes(ov.year.minutes)}}</b><span class="meta">{{ $t('今年 · {a} 天', { a: ov.year.active_days }) }}</span></div>
+<div class="stat"><b :class="{empty: !ov.best_hour}">{{bestHourLabel(ov.best_hour)}}</b><span class="meta">{{ $t('最佳专注时段') }}</span></div></div>
+<template v-if="ov"><h2 class="sec">{{ $t('今年专注') }}</h2>
+<p v-if="!heatDays.length" class="hint">{{ $t('今年的逐日专注数据没回来，刷新一下再看；上面的今年总数不受影响。') }}</p>
 <template v-else>
-<div class="heat-wrap" ref="heatWrap" role="img" :aria-label="'今年专注热力图：有专注 '+ov.year.active_days+' 天，共 '+fmtMinutes(ov.year.minutes)">
+<div class="heat-wrap" ref="heatWrap" role="img" :aria-label="$t('今年专注热力图：有专注 {a} 天，共 {b}', { a: ov.year.active_days, b: fmtMinutes(ov.year.minutes) })">
 <div class="heat-months" aria-hidden="true"><span v-for="(m,i) in heatMonths" :key="i" class="heat-month">{{m}}</span></div>
 <div class="heat-grid">
 <template v-for="(c,i) in heatCells" :key="i"><span v-if="!c" class="heat-cell blank"></span>
 <button v-else type="button" tabindex="-1" class="heat-cell" :class="['lv'+c.level,{sel:heatSel&&heatSel.date===c.date}]"
 :aria-label="heatLabel(c)" :title="heatLabel(c)" @mouseenter="heatSel=c" @click="heatSel=c" @focus="heatSel=c"></button></template>
 </div></div>
-<p class="heat-sel" aria-live="polite">{{heatSel?heatLabel(heatSel):'把鼠标放到格子上，或点一下格子，看那天专注了多久'}}</p>
-<div class="heat-legend"><span>少</span><i class="heat-cell lv0"></i><i class="heat-cell lv1"></i><i class="heat-cell lv2"></i><i class="heat-cell lv3"></i><i class="heat-cell lv4"></i><span>多</span></div>
-<p v-if="!ov.year.minutes" class="hint">今年还没有专注记录，格子都是空的；上面开始第一次专注，这里就会亮起来。</p>
+<p class="heat-sel" aria-live="polite">{{heatSel?heatLabel(heatSel):$t('把鼠标放到格子上，或点一下格子，看那天专注了多久')}}</p>
+<div class="heat-legend"><span>{{ $t('少') }}</span><i class="heat-cell lv0"></i><i class="heat-cell lv1"></i><i class="heat-cell lv2"></i><i class="heat-cell lv3"></i><i class="heat-cell lv4"></i><span>{{ $t('多') }}</span></div>
+<p v-if="!ov.year.minutes" class="hint">{{ $t('今年还没有专注记录，格子都是空的；上面开始第一次专注，这里就会亮起来。') }}</p>
 </template></template>
-<template v-if="ov.week.by_category?.length"><h2 class="sec">本周各分类专注</h2>
+<template v-if="ov.week.by_category?.length"><h2 class="sec">{{ $t('本周各分类专注') }}</h2>
 <div v-for="c in ov.week.by_category" :key="c.name" class="row"><div class="row-main"><span>{{c.name}}</span></div>
-<span class="meta">{{fmtMinutes(c.minutes)}} · {{c.sessions}} 次</span></div></template>
-<h2 class="sec">分类</h2>
-<div class="form"><input v-model="newCat" aria-label="新分类，如 背单词" placeholder="新分类，如 背单词" maxlength="16"/><button class="btn" :disabled="busy||!newCat.trim()" @click="addCat">添加</button></div>
-<div v-if="!cats.length" class="hint">还没有分类，上面加一个（如背单词），开始专注时就能选。</div>
+<span class="meta">{{ $t('{a} · {b} 次', { a: fmtMinutes(c.minutes), b: c.sessions }) }}</span></div></template>
+<h2 class="sec">{{ $t('分类') }}</h2>
+<div class="form"><input v-model="newCat" :aria-label="$t('新分类，如 背单词')" :placeholder="$t('新分类，如 背单词')" maxlength="16"/><button class="btn" :disabled="busy||!newCat.trim()" @click="addCat">{{ $t('添加') }}</button></div>
+<div v-if="!cats.length" class="hint">{{ $t('还没有分类，上面加一个（如背单词），开始专注时就能选。') }}</div>
 <div v-for="c in cats" :key="c.id" class="row"><div class="row-main"><span>{{c.name}}</span></div>
-<template v-if="renameId===c.id"><input v-model="renameName" maxlength="16" aria-label="新分类名" placeholder="新名字" @keyup.enter="saveRename(c)"/>
-<button class="btn primary" :disabled="busy||!renameName.trim()" @click="saveRename(c)">保存</button>
-<button class="btn" :disabled="busy" @click="renameId=null">取消</button></template>
-<template v-else><button class="btn" :disabled="busy" @click="renameId=c.id;renameName=c.name">改名</button>
-<button class="btn" :disabled="busy" @click="delCat(c)">删除</button></template></div>
-<h2 class="sec">最近记录</h2>
-<div v-if="!records.length" class="hint">还没有专注记录，上面选个时长开始第一次专注</div>
+<template v-if="renameId===c.id"><input v-model="renameName" maxlength="16" :aria-label="$t('新分类名')" :placeholder="$t('新名字')" @keyup.enter="saveRename(c)"/>
+<button class="btn primary" :disabled="busy||!renameName.trim()" @click="saveRename(c)">{{ $t('保存') }}</button>
+<button class="btn" :disabled="busy" @click="renameId=null">{{ $t('取消') }}</button></template>
+<template v-else><button class="btn" :disabled="busy" @click="renameId=c.id;renameName=c.name">{{ $t('改名') }}</button>
+<button class="btn" :disabled="busy" @click="delCat(c)">{{ $t('删除') }}</button></template></div>
+<h2 class="sec">{{ $t('最近记录') }}</h2>
+<div v-if="!records.length" class="hint">{{ $t('还没有专注记录，上面选个时长开始第一次专注') }}</div>
 <div v-for="r in records" :key="r.id" class="row"><div class="row-main">
-<span>{{r.category||'未分类'}} · {{fmtMinutes(r.actual_min??r.duration_min)}}<span class="tag">{{r.status==='done'?'完成':'放弃'}}</span></span>
+<span>{{r.category||$t('未分类')}} · {{fmtMinutes(r.actual_min??r.duration_min)}}<span class="tag">{{r.status==='done'?$t('完成'):$t('放弃')}}</span></span>
 <span class="meta">{{String(r.started_at||'').slice(0,16)}}<template v-if="r.doc_title"> · {{r.doc_title}}</template></span></div>
-<select :value="r.category_id??''" aria-label="改这条记录的分类" @change="move(r,$event)"><option value="">未分类</option>
+<select :value="r.category_id??''" :aria-label="$t('改这条记录的分类')" @change="move(r,$event)"><option value="">{{ $t('未分类') }}</option>
 <option v-for="c in cats" :key="c.id" :value="c.id">{{c.name}}</option></select>
-<button class="btn" :disabled="busy" @click="delRec(r)">删除</button></div>
+<button class="btn" :disabled="busy" @click="delRec(r)">{{ $t('删除') }}</button></div>
 </template></div></template>
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import {ref,computed,nextTick,onMounted,onUnmounted} from 'vue';import {confirmDialog} from '@/utils/confirm.js';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {fmtMinutes,bestHourLabel,errMsg} from '@/utils/webSync3.js'
 const ov=ref(null),cats=ref([]),records=ref([]),loading=ref(true),mins=ref(25),catId=ref(null),newCat=ref('')
@@ -63,7 +64,7 @@ const session=ref(null),sessionCat=ref(''),remain=ref(''),loadError=ref(''),busy
 async function load(){if(!ov.value)loading.value=true;try{[ov.value,cats.value,records.value]=await Promise.all([
 api.get('/focus/overview').then(r=>r.data),api.get('/focus/categories').then(r=>r.data.categories||[]),
 api.get('/focus/records').then(r=>r.data.records||[])]);
-loadError.value='';heatInit();await restore()}catch(e){if(!ov.value)loadError.value=errMsg(e,'专注加载失败')}loading.value=false}
+loadError.value='';heatInit();await restore()}catch(e){if(!ov.value)loadError.value=errMsg(e,tr('专注加载失败'))}loading.value=false}
 // 刷新/重进恢复：服务端有进行中的就接上计时（剩余以服务端 remaining_sec 为准）；
 // 过期未结自动收尾一次，失败留手动按钮、不每秒重试。
 async function restore(){try{const r=await api.get('/focus/current');const s=r.data.session;
@@ -77,28 +78,28 @@ function fmtRemain(sec){const s=Math.max(0,Math.round(sec));return `${String(Mat
 async function pauseFocus(){if(!session.value||busy.value||paused.value)return;busy.value=true;
 try{const r=await api.post('/focus/pause',{session_id:session.value.id});const s=r.data.session;
 paused.value=true;pausedRemainSec=s.remaining_sec||0;remain.value=fmtRemain(pausedRemainSec);clearInterval(timer);timer=null;
-toast.success(r.data.already_paused?'已经是暂停状态了':'已暂停，回来点继续专注')}
-catch(e){toast.error(errMsg(e,'暂停没保存，计时还在走，点一次重试'))}busy.value=false}
+toast.success(r.data.already_paused?tr('已经是暂停状态了'):tr('已暂停，回来点继续专注'))}
+catch(e){toast.error(errMsg(e,tr('暂停没保存，计时还在走，点一次重试')))}busy.value=false}
 async function resumeFocus(){if(!session.value||busy.value||!paused.value)return;busy.value=true;
 try{const r=await api.post('/focus/resume',{session_id:session.value.id});const s=r.data.session;
 paused.value=false;autoFinishTried=false;endAt=Date.now()+(s.remaining_sec||0)*1000;
-clearInterval(timer);tick();timer=setInterval(tick,1000);toast.success('继续专注')}
-catch(e){toast.error(errMsg(e,'恢复没保存，还在暂停，点一次重试'))}busy.value=false}
+clearInterval(timer);tick();timer=setInterval(tick,1000);toast.success(tr('继续专注'))}
+catch(e){toast.error(errMsg(e,tr('恢复没保存，还在暂停，点一次重试')))}busy.value=false}
 function tick(){if(paused.value)return;const s=Math.max(0,Math.round((endAt-Date.now())/1000));remain.value=`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;if(s<=0&&!autoFinishTried){autoFinishTried=true;finish('done')}}
 async function start(){if(busy.value||!validMins.value)return;const dur=mins.value==='custom'?customMins.value:mins.value;busy.value=true;try{const r=await api.post('/focus/start',{duration_min:dur,category_id:catId.value});session.value=r.data.session;
-sessionCat.value=cats.value.find(c=>c.id===catId.value)?.name||'';paused.value=false;endAt=Date.now()+dur*60000;autoFinishTried=false;clearInterval(timer);tick();timer=setInterval(tick,1000)}catch(e){toast.error(errMsg(e,'开始失败，没开始计时，点一次重试'))}busy.value=false}
+sessionCat.value=cats.value.find(c=>c.id===catId.value)?.name||'';paused.value=false;endAt=Date.now()+dur*60000;autoFinishTried=false;clearInterval(timer);tick();timer=setInterval(tick,1000)}catch(e){toast.error(errMsg(e,tr('开始失败，没开始计时，点一次重试')))}busy.value=false}
 async function finish(st){if(!session.value||busy.value)return;busy.value=true;const id=session.value.id;
-try{await api.post('/focus/finish',{session_id:id,status:st});clearInterval(timer);timer=null;session.value=null;paused.value=false;autoFinishTried=false;toast.success(st==='done'?'专注完成':'已放弃这次');load()}catch(e){toast.error(errMsg(e,'结束没保存，这次专注还在，点一次重试'))}busy.value=false}
-async function addCat(){if(!newCat.value.trim()||busy.value)return;busy.value=true;try{await api.post('/focus/categories',{name:newCat.value.trim()});newCat.value='';load()}catch(e){toast.error(errMsg(e,'添加失败，分类名还在'))}busy.value=false}
+try{await api.post('/focus/finish',{session_id:id,status:st});clearInterval(timer);timer=null;session.value=null;paused.value=false;autoFinishTried=false;toast.success(st==='done'?tr('专注完成'):tr('已放弃这次'));load()}catch(e){toast.error(errMsg(e,tr('结束没保存，这次专注还在，点一次重试')))}busy.value=false}
+async function addCat(){if(!newCat.value.trim()||busy.value)return;busy.value=true;try{await api.post('/focus/categories',{name:newCat.value.trim()});newCat.value='';load()}catch(e){toast.error(errMsg(e,tr('添加失败，分类名还在')))}busy.value=false}
 const renameId=ref(null),renameName=ref('')
 async function saveRename(c){if(busy.value||!renameName.value.trim())return;busy.value=true;
-try{await api.put('/focus/categories/'+c.id,{name:renameName.value.trim()});renameId.value=null;toast.success('分类改名了，旧记录也跟着改');load()}
-catch(e){toast.error(errMsg(e,'改名没保存，名字还在输入框里'))}busy.value=false}
-async function delCat(c){try{await confirmDialog('删除分类「'+c.name+'」？已有记录会变成未分类。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
-busy.value=true;try{await api.delete('/focus/categories/'+c.id);load()}catch(e){toast.error(errMsg(e,'删除失败，分类还在'))}busy.value=false}
-async function delRec(r){try{await confirmDialog('删除这条专注记录？删了统计也会跟着少。','确认删除',{confirmButtonText:'删除',cancelButtonText:'再想想',type:'warning'})}catch{return}
-busy.value=true;try{await api.delete('/focus/records/'+r.id);load()}catch(e){toast.error(errMsg(e,'删除失败，记录还在'))}busy.value=false}
-async function move(r,ev){const old=r.category_id??'';try{await api.patch('/focus/records/'+r.id,{category_id:ev.target.value?Number(ev.target.value):null});load()}catch(e){ev.target.value=old;toast.error(errMsg(e,'改分类失败，已恢复原分类'))}}
+try{await api.put('/focus/categories/'+c.id,{name:renameName.value.trim()});renameId.value=null;toast.success(tr('分类改名了，旧记录也跟着改'));load()}
+catch(e){toast.error(errMsg(e,tr('改名没保存，名字还在输入框里')))}busy.value=false}
+async function delCat(c){try{await confirmDialog(tr('删除分类「{a}」？已有记录会变成未分类。', { a: c.name }),tr('确认删除'),{confirmButtonText:tr('删除'),cancelButtonText:tr('再想想'),type:'warning'})}catch{return}
+busy.value=true;try{await api.delete('/focus/categories/'+c.id);load()}catch(e){toast.error(errMsg(e,tr('删除失败，分类还在')))}busy.value=false}
+async function delRec(r){try{await confirmDialog(tr('删除这条专注记录？删了统计也会跟着少。'),tr('确认删除'),{confirmButtonText:tr('删除'),cancelButtonText:tr('再想想'),type:'warning'})}catch{return}
+busy.value=true;try{await api.delete('/focus/records/'+r.id);load()}catch(e){toast.error(errMsg(e,tr('删除失败，记录还在')))}busy.value=false}
+async function move(r,ev){const old=r.category_id??'';try{await api.patch('/focus/records/'+r.id,{category_id:ev.target.value?Number(ev.target.value):null});load()}catch(e){ev.target.value=old;toast.error(errMsg(e,tr('改分类失败，已恢复原分类')))}}
 // 全年热力图：后端 year.days 是 1 月 1 日到今天逐日分钟（0 填充），
 // 按周排成 GitHub 式格子（列=周、行=周一到周日），窄屏横滑看全年。
 const heatWrap=ref(null),heatSel=ref(null)
@@ -116,9 +117,9 @@ const first=new Date(days[0].date+'T00:00:00');const pad=(first.getDay()+6)%7
 const cols=Math.ceil((pad+days.length)/7);const out=Array(cols).fill('')
 let lastCol=-3
 days.forEach((d,i)=>{const[,m,dd]=d.date.split('-');const col=Math.floor((pad+i)/7)
-if((dd==='01'||i===0)&&col-lastCol>=3){out[col]=parseInt(m)+'月';lastCol=col}})
+if((dd==='01'||i===0)&&col-lastCol>=3){out[col]=tr(parseInt(m)+'月');lastCol=col}})
 return out})
-function heatLabel(c){const[,m,d]=c.date.split('-');return `${parseInt(m)}月${parseInt(d)}日 · ${c.minutes>0?'专注 '+c.minutes+' 分钟'+(c.sessions?'（'+c.sessions+' 次）':''):'没专注'}`}
+function heatLabel(c){const[,m,d]=c.date.split('-');return tr('{a}月{b}日 · {c}', { a: parseInt(m), b: parseInt(d), c: c.minutes>0?tr('专注 {a} 分钟',{a:c.minutes})+(c.sessions?tr('（{a} 次）',{a:c.sessions}):''):tr('没专注') })}
 // 数据回来后默认选中最近有专注的一天（没有就今天），并把横滑滚到最近
 function heatInit(){const days=heatDays.value;if(!days.length)return
 const last=[...days].reverse().find(d=>d.minutes>0)||days[days.length-1]

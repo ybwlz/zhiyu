@@ -24,7 +24,7 @@ t('学习统计单块失败不装假 0：复习/阅读各有已知标记', () =>
 t('专注热力图有月份刻度且与周列对齐', () => {
   assert(focus.includes('heatMonths'), '无月份刻度计算')
   assert(focus.includes('heat-months'), '无月份刻度行')
-  assert(focus.includes("+'月'"), '月份刻度未标月')
+  assert(focus.includes("tr(parseInt(m)+'月')"), '月份刻度未标月')
 })
 
 t('闪卡页内 AI 生成：选笔记同步抽卡回草稿、勾选确认收进牌组', () => {

@@ -3,85 +3,84 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="goBack" aria-label="返回">←</button>
-      <h1 class="box-title">{{ detail ? detail.title : '合集' }}</h1>
-      <span v-if="!detail && !route.params.id" class="box-count">同一主题的一批文章，像一本书</span>
+      <button class="box-back" type="button" @click="goBack" :aria-label="$t('返回')">←</button>
+      <h1 class="box-title">{{detail ? detail.title : $t('合集')}}</h1>
+      <span v-if="!detail && !route.params.id" class="box-count">{{ $t('同一主题的一批文章，像一本书') }}</span>
     </div>
 
-    <div v-if="route.params.id && loading && !detail" class="box-tip">加载中…</div>
-    <EmptyState v-else-if="route.params.id && detailError && !detail" icon="refresh" title="合集没打开" :text="detailError" cta-text="重新加载" @cta="loadDetail(route.params.id)" />
+    <div v-if="route.params.id && loading && !detail" class="box-tip">{{ $t('加载中…') }}</div>
+    <EmptyState v-else-if="route.params.id && detailError && !detail" icon="refresh" :title="$t('合集没打开')" :text="detailError" :cta-text="$t('重新加载')" @cta="loadDetail(route.params.id)" />
     <template v-else-if="!detail">
       <div class="list-bar">
         <div class="seg">
-          <button type="button" :class="{ on: tab === 'square' }" @click="switchTab('square')">广场合集</button>
-          <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的合集</button>
+          <button type="button" :class="{ on: tab === 'square' }" @click="switchTab('square')">{{ $t('广场合集') }}</button>
+          <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">{{ $t('我的合集') }}</button>
         </div>
-        <button v-if="tab === 'mine'" type="button" class="new-btn" @click="$router.push('/zhiyu/series/new')">＋ 新建合集</button>
+        <button v-if="tab === 'mine'" type="button" class="new-btn" @click="$router.push('/zhiyu/series/new')">{{ $t('＋ 新建合集') }}</button>
       </div>
       <div v-if="listError && items.length" class="stale-row">
-        <span>刚才没刷新成功，已显示的还在。</span>
-        <button type="button" class="more-btn" @click="loadList()">重新加载</button>
+        <span>{{ $t('刚才没刷新成功，已显示的还在。') }}</span>
+        <button type="button" class="more-btn" @click="loadList()">{{ $t('重新加载') }}</button>
       </div>
-      <div v-if="loading && !items.length" class="box-tip">加载中…</div>
-      <EmptyState v-else-if="listError && !items.length" icon="refresh" title="合集没加载出来" :text="listError" cta-text="重新加载" @cta="loadList()" />
-      <EmptyState v-else-if="!items.length" icon="book" :title="tab === 'mine' ? '还没有自己的合集' : '广场上还没有合集'"
-        :text="tab === 'mine' ? '整套文件一次传成一本，或把公开文章编成一本' : '等有人把文章编成合集，这里就会出现'"
-        :cta-text="tab === 'mine' ? '新建合集' : ''" @cta="$router.push('/zhiyu/series/new')" />
+      <div v-if="loading && !items.length" class="box-tip">{{ $t('加载中…') }}</div>
+      <EmptyState v-else-if="listError && !items.length" icon="refresh" :title="$t('合集没加载出来')" :text="listError" :cta-text="$t('重新加载')" @cta="loadList()" />
+      <EmptyState v-else-if="!items.length" icon="book" :title="tab === 'mine' ? $t('还没有自己的合集') : $t('广场上还没有合集')"
+        :text="tab === 'mine' ? $t('整套文件一次传成一本，或把公开文章编成一本') : $t('等有人把文章编成合集，这里就会出现')"
+        :cta-text="tab === 'mine' ? $t('新建合集') : ''" @cta="$router.push('/zhiyu/series/new')" />
       <div class="grid">
         <button v-for="s in items" :key="s.id" type="button" class="card" @click="$router.push('/zhiyu/series/' + s.id)">
-          <BookCover :doc="{ title: s.title, cover: s.cover, type: '合集' }" size="lg" />
+          <BookCover :doc="{ title: s.title, cover: s.cover, type: $t('合集') }" size="lg" />
           <span class="card-meta">{{ tab === 'mine' ? mineSeriesMeta(s) : seriesMeta(s) }}</span>
           <span v-if="s.description" class="card-desc">{{ s.description }}</span>
         </button>
       </div>
       <div v-if="moreError" class="more-row"><span class="more-err">{{ moreError }}</span>
-        <button type="button" class="more-btn" :disabled="loadingMore" @click="loadMore">重试</button></div>
+        <button type="button" class="more-btn" :disabled="loadingMore" @click="loadMore">{{ $t('重试') }}</button></div>
       <div v-else-if="hasMore" class="more-row">
         <button type="button" class="more-btn" :disabled="loadingMore" @click="loadMore">
-          {{ loadingMore ? '正在加载…' : '查看更多合集（共 ' + total + ' 本，已显示 ' + items.length + ' 本）' }}</button></div>
+          {{loadingMore ? $t('正在加载…') : $t('查看更多合集（共 {a} 本，已显示 {b} 本）', { a: total, b: items.length })}}</button></div>
     </template>
 
     <template v-else>
       <div class="detail-head">
-        <BookCover :doc="{ title: detail.title, cover: detail.cover, type: '合集' }" size="lg" />
+        <BookCover :doc="{ title: detail.title, cover: detail.cover, type: $t('合集') }" size="lg" />
         <div class="detail-info">
-          <p class="detail-meta">{{ seriesMeta(detail) }}<template v-if="detail.follower_count"> · {{ detail.follower_count }} 人追更</template></p>
+          <p class="detail-meta">{{ seriesMeta(detail) }}<template v-if="detail.follower_count"> {{ $t('· {a} 人追更', { a: detail.follower_count }) }}</template></p>
           <p v-if="detail.description" class="detail-desc">{{ detail.description }}</p>
           <div class="detail-acts">
-            <button v-if="firstChapter" type="button" class="primary" @click="$router.push('/zhiyu/notes/' + firstChapter.doc_id)">从第一章开始</button>
-            <button v-if="detail.is_mine" type="button" @click="$router.push('/zhiyu/series/' + detail.id + '/edit')">编辑合集</button>
-            <button type="button" @click="exportWhole">整本导出</button>
+            <button v-if="firstChapter" type="button" class="primary" @click="$router.push('/zhiyu/notes/' + firstChapter.doc_id)">{{ $t('从第一章开始') }}</button>
+            <button v-if="detail.is_mine" type="button" @click="$router.push('/zhiyu/series/' + detail.id + '/edit')">{{ $t('编辑合集') }}</button>
+            <button type="button" @click="exportWhole">{{ $t('整本导出') }}</button>
             <template v-if="!detail.is_mine">
-              <button v-if="collected" type="button" @click="$router.push('/zhiyu/docs')">已在阅览室 · 去阅览室</button>
-              <button v-else type="button" :disabled="!!busyAct" @click="collect">{{ busyAct === 'collect' ? '加入中…' : collectedCount ? '补齐到阅览室（已在 ' + collectedCount + '/' + publicChapterCount + ' 章）' : '整本加入阅览室' }}</button>
-              <button type="button" :disabled="!!busyAct" @click="toggleFollow">{{ busyAct === 'follow' ? '处理中…' : detail.is_following ? '已追更' : '追更' }}</button>
+              <button v-if="collected" type="button" @click="$router.push('/zhiyu/docs')">{{ $t('已在阅览室 · 去阅览室') }}</button>
+              <button v-else type="button" :disabled="!!busyAct" @click="collect">{{busyAct === 'collect' ? $t('加入中…') : collectedCount ? $t('补齐到阅览室（已在 {a}/{b} 章）', { a: collectedCount, b: publicChapterCount }) : $t('整本加入阅览室')}}</button>
+              <button type="button" :disabled="!!busyAct" @click="toggleFollow">{{busyAct === 'follow' ? $t('处理中…') : detail.is_following ? $t('已追更') : $t('追更')}}</button>
             </template>
           </div>
           <OpenInAppBar kind="series" :target-key="detail.id" :title="detail.title"
             :is-public="(detail.public_count ?? detail.chapter_count ?? 0) > 0" />
         </div>
       </div>
-      <h2 class="toc-title">目录</h2>
-      <EmptyState v-if="!detail.chapters?.length" icon="book-open" title="还没有公开章节" text="作者发布章节后会出现在这里" />
+      <h2 class="toc-title">{{ $t('目录') }}</h2>
+      <EmptyState v-if="!detail.chapters?.length" icon="book-open" :title="$t('还没有公开章节')" :text="$t('作者发布章节后会出现在这里')" />
       <button v-for="(c, i) in visibleChapters" :key="c.doc_id" type="button" class="toc-row"
         :disabled="c.visibility !== 'public' && !detail.is_mine"
         @click="$router.push('/zhiyu/notes/' + c.doc_id)">
         <span class="toc-no">{{ i + 1 }}</span>
-        <span class="toc-name">{{ c.title || '未命名' }}</span>
-        <span v-if="c.visibility !== 'public'" class="toc-tag">未公开</span>
-        <span v-else-if="chapterProgress[c.doc_id]?.finished" class="toc-tag toc-done">已读完</span>
-        <span v-else-if="chapterProgress[c.doc_id]?.pct > 0" class="toc-tag">读到 {{ chapterProgress[c.doc_id].pct }}%</span>
+        <span class="toc-name">{{c.title || $t('未命名')}}</span>
+        <span v-if="c.visibility !== 'public'" class="toc-tag">{{ $t('未公开') }}</span>
+        <span v-else-if="chapterProgress[c.doc_id]?.finished" class="toc-tag toc-done">{{ $t('已读完') }}</span>
+        <span v-else-if="chapterProgress[c.doc_id]?.pct > 0" class="toc-tag">{{ $t('读到 {a}%', { a: chapterProgress[c.doc_id].pct }) }}</span>
         <i>›</i>
       </button>
       <button v-if="(detail.chapters?.length || 0) > chapterShow" type="button" class="toc-more"
-        @click="chapterShow += 100">
-        显示更多章节（已显示 {{ chapterShow }} / 共 {{ detail.chapters.length }} 章）
-      </button>
+        @click="chapterShow += 100"> {{ $t('显示更多章节（已显示 {a} / 共 {b} 章）', { a: chapterShow, b: detail.chapters.length }) }} </button>
     </template>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import toast from '@/utils/toast.js'
@@ -167,7 +166,7 @@ async function loadList(keep = false) {
   } catch (e) {
     if (seq !== listSeq) return
     if (e?.response?.status === 401 && curTab === 'mine') router.push({ path: '/login', query: { redirect: '/zhiyu/series' } })
-    else listError.value = errMsg(e, '可能是网络不通，合集还在，重新加载看看。')
+    else listError.value = errMsg(e, tr('可能是网络不通，合集还在，重新加载看看。'))
   }
   if (seq === listSeq) loading.value = false
 }
@@ -187,7 +186,7 @@ async function loadMore() {
     hasMore.value = !!d.has_more
   } catch (e) {
     if (seq !== listSeq) return
-    moreError.value = '更多合集没加载出来，已显示的还在，可以重试'
+    moreError.value = tr('更多合集没加载出来，已显示的还在，可以重试')
   }
   loadingMore.value = false
 }
@@ -213,14 +212,14 @@ async function loadDetail(id) {
     // 以前失败就 toast 一下跳回列表：网络抖一下人就被踢出去了，还不知道为啥。
     // 留在本页明说原因，404 说不存在、其余说没加载出来，都能重试或返回。
     detailError.value = e?.response?.status === 404
-      ? '这个合集不存在，可能已被作者删除。返回上一页看看别的合集吧。'
-      : '可能是网络不通，合集还在，重新加载看看。'
+      ? tr('这个合集不存在，可能已被作者删除。返回上一页看看别的合集吧。')
+      : tr('可能是网络不通，合集还在，重新加载看看。')
   }
   loading.value = false
 }
 function exportWhole() {
   if (!auth.isLogin) {
-    toast.warning('登录后就能整本导出这本合集了')
+    toast.warning(tr('登录后就能整本导出这本合集了'))
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
@@ -229,14 +228,14 @@ function exportWhole() {
   const { added, task } = enqueueSeriesExport(tasks, detail.value)
   if (added) {
     localStorage.setItem(key, JSON.stringify([task, ...tasks].slice(0, 30)))
-    toast.success('已加入导出队列，去任务中心看进度，导好会自动下载')
+    toast.success(tr('已加入导出队列，去任务中心看进度，导好会自动下载'))
   } else {
-    toast.warning('这本已经在导出队列里了，去任务中心看进度')
+    toast.warning(tr('这本已经在导出队列里了，去任务中心看进度'))
   }
   router.push('/zhiyu/tasks')
 }
 function needLogin() {
-  toast.warning('登录后就能整本加入阅览室、追更了')
+  toast.warning(tr('登录后就能整本加入阅览室、追更了'))
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
 async function collect() {
@@ -252,7 +251,7 @@ async function collect() {
     collectedLocal.value = true
     for (const c of detail.value.chapters || []) if (c.visibility === 'public') c.in_reading_list = true
     toast.success(collectToast(d.added ?? 0, d.total ?? detail.value.chapters?.length ?? 0))
-  } catch (e) { toast.error(errMsg(e, '加入失败，稍后再试')) }
+  } catch (e) { toast.error(errMsg(e, tr('加入失败，稍后再试'))) }
   busyAct.value = ''
 }
 async function toggleFollow() {
@@ -261,9 +260,9 @@ async function toggleFollow() {
   const id = detail.value.id
   busyAct.value = 'follow'
   try {
-    if (detail.value.is_following) { await api.delete(`/series/${id}/follow`); detail.value.is_following = false; detail.value.follower_count = Math.max(0, (detail.value.follower_count || 1) - 1); toast.success('已取消追更') }
-    else { await api.post(`/series/${id}/follow`); detail.value.is_following = true; detail.value.follower_count = (detail.value.follower_count || 0) + 1; toast.success('已追更，有新章节会通知你') }
-  } catch (e) { toast.error(errMsg(e, '操作失败，稍后再试')) }
+    if (detail.value.is_following) { await api.delete(`/series/${id}/follow`); detail.value.is_following = false; detail.value.follower_count = Math.max(0, (detail.value.follower_count || 1) - 1); toast.success(tr('已取消追更')) }
+    else { await api.post(`/series/${id}/follow`); detail.value.is_following = true; detail.value.follower_count = (detail.value.follower_count || 0) + 1; toast.success(tr('已追更，有新章节会通知你')) }
+  } catch (e) { toast.error(errMsg(e, tr('操作失败，稍后再试'))) }
   busyAct.value = ''
 }
 function load() { detail.value = null; route.params.id ? loadDetail(route.params.id) : loadList() }

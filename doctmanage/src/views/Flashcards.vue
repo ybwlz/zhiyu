@@ -3,45 +3,45 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="box-title">闪卡</h1>
-      <span class="box-count">到期翻卡自评，间隔自动拉长</span>
+      <button class="box-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="box-title">{{ $t('闪卡') }}</h1>
+      <span class="box-count">{{ $t('到期翻卡自评，间隔自动拉长') }}</span>
     </div>
     <div class="seg">
-      <button type="button" :class="{ on: tab === 'due' }" @click="switchTab('due')">今日复习</button>
-      <button type="button" :class="{ on: tab === 'all' }" @click="switchTab('all')">全部卡片</button>
-      <button type="button" :class="{ on: tab === 'new' }" @click="switchTab('new')">新建</button>
-      <button type="button" :class="{ on: tab === 'gen' }" @click="switchTab('gen')">AI 生成</button>
+      <button type="button" :class="{ on: tab === 'due' }" @click="switchTab('due')">{{ $t('今日复习') }}</button>
+      <button type="button" :class="{ on: tab === 'all' }" @click="switchTab('all')">{{ $t('全部卡片') }}</button>
+      <button type="button" :class="{ on: tab === 'new' }" @click="switchTab('new')">{{ $t('新建') }}</button>
+      <button type="button" :class="{ on: tab === 'gen' }" @click="switchTab('gen')">{{ $t('AI 生成') }}</button>
     </div>
 
-    <div v-if="loading" class="box-tip">加载中…</div>
+    <div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
     <div v-else-if="loadError" class="done">
-      <p>{{ loadError }}，没加载出来，不代表没有卡片。</p>
-      <button type="button" class="pill primary" @click="reload">重试</button>
+      <p>{{ $t('{a}，没加载出来，不代表没有卡片。', { a: loadError }) }}</p>
+      <button type="button" class="pill primary" @click="reload">{{ $t('重试') }}</button>
     </div>
 
     <template v-else-if="tab === 'due'">
       <EmptyState v-if="!due.length" icon="sparkles"
-        :title="doneCount ? '今天复习完了' : '今天没有到期的闪卡'"
-        :text="doneCount ? `这一轮复习完了，共复习 ${doneCount} 张，间隔已自动拉长` : '还没有到期的闪卡，建一张今天就能复习'"
-        cta-text="新建闪卡" secondary-cta-text="看全部卡片"
+        :title="doneCount ? $t('今天复习完了') : $t('今天没有到期的闪卡')"
+        :text="doneCount ? $t('这一轮复习完了，共复习 {a} 张，间隔已自动拉长', { a: doneCount }) : $t('还没有到期的闪卡，建一张今天就能复习')"
+        :cta-text="$t('新建闪卡')" :secondary-cta-text="$t('看全部卡片')"
         @cta="switchTab('new')" @cta-secondary="switchTab('all')" />
       <template v-else>
-        <p class="meta">这一批还剩 {{ due.length }} 张<span v-if="dueTotal > due.length">（今天一共还剩 {{ dueTotal }} 张到期，先复习这一批）</span><span v-if="doneCount"> · 本轮已复习 {{ doneCount }} 张</span></p>
+        <p class="meta">{{ $t('这一批还剩 {a} 张', { a: due.length }) }}<span v-if="dueTotal > due.length">{{ $t('（今天一共还剩 {a} 张到期，先复习这一批）', { a: dueTotal }) }}</span><span v-if="doneCount"> {{ $t('· 本轮已复习 {a} 张', { a: doneCount }) }}</span></p>
         <div class="card" :class="{ flipped }" role="button" tabindex="0"
-          :aria-label="flipped ? '答案面，点卡翻回问题' : '问题面，点卡看答案'"
+          :aria-label="flipped ? $t('答案面，点卡翻回问题') : $t('问题面，点卡看答案')"
           @click="flipCard" @keydown.enter="flipCard" @keydown.space.prevent="flipCard">
-          <span class="tag">{{ cur.deck || '未分组' }} · {{ flipped ? '答案面' : '问题面' }}</span>
+          <span class="tag">{{cur.deck || $t('未分组')}} · {{flipped ? $t('答案面') : $t('问题面')}}</span>
           <div class="flip-inner">
             <p v-if="!flipped" class="front">{{ cur.front }}</p>
             <p v-else class="back">{{ cur.back }}</p>
           </div>
-          <p class="flip-hint">{{ flipped ? '点卡翻回问题' : '想好了点卡翻面看答案' }}</p>
-          <button v-if="!flipped" type="button" class="pill primary" @click.stop="flipped = true">看答案</button>
+          <p class="flip-hint">{{flipped ? $t('点卡翻回问题') : $t('想好了点卡翻面看答案')}}</p>
+          <button v-if="!flipped" type="button" class="pill primary" @click.stop="flipped = true">{{ $t('看答案') }}</button>
           <div v-else class="row-acts" @click.stop>
-            <button type="button" class="pill" :disabled="busy" @click="grade('forgot')">忘了 · 明天再来</button>
-            <button type="button" class="pill" :disabled="busy" @click="grade('hard')">模糊 · {{ cur.next_hard_days || 3 }} 天后</button>
-            <button type="button" class="pill primary" :disabled="busy" @click="grade('good')">记住了 · 拉长间隔</button>
+            <button type="button" class="pill" :disabled="busy" @click="grade('forgot')">{{ $t('忘了 · 明天再来') }}</button>
+            <button type="button" class="pill" :disabled="busy" @click="grade('hard')">{{ $t('模糊 · {a} 天后', { a: cur.next_hard_days || 3 }) }}</button>
+            <button type="button" class="pill primary" :disabled="busy" @click="grade('good')">{{ $t('记住了 · 拉长间隔') }}</button>
           </div>
         </div>
       </template>
@@ -49,94 +49,93 @@
 
     <template v-else-if="tab === 'all'">
       <div class="search-row">
-        <input v-model="cardQuery" class="search-input" aria-label="搜闪卡的问题、答案或分组" placeholder="搜问题、答案或分组" @keyup.enter="searchCards" />
-        <button type="button" class="pill" @click="searchCards">搜索</button>
-        <button v-if="cardQuery" type="button" class="pill" @click="cardQuery = ''; searchCards()">清除</button>
+        <input v-model="cardQuery" class="search-input" :aria-label="$t('搜闪卡的问题、答案或分组')" :placeholder="$t('搜问题、答案或分组')" @keyup.enter="searchCards" />
+        <button type="button" class="pill" @click="searchCards">{{ $t('搜索') }}</button>
+        <button v-if="cardQuery" type="button" class="pill" @click="cardQuery = ''; searchCards()">{{ $t('清除') }}</button>
       </div>
       <div v-if="decks.length" class="chips">
-        <button type="button" class="chip" :class="{ on: deckFilter === null }" @click="pickDeck(null)">全部</button>
+        <button type="button" class="chip" :class="{ on: deckFilter === null }" @click="pickDeck(null)">{{ $t('全部') }}</button>
         <button v-for="d in decks" :key="d.deck" type="button" class="chip" :class="{ on: deckFilter === d.deck }"
-          @click="pickDeck(d.deck)">{{ d.deck || '未分组' }} {{ d.total }}<span v-if="d.due"> · 到期 {{ d.due }}</span></button>
+          @click="pickDeck(d.deck)">{{d.deck || $t('未分组')}} {{d.total}}<span v-if="d.due"> {{ $t('· 到期 {a}', { a: d.due }) }}</span></button>
       </div>
-      <EmptyState v-if="!cards.length" icon="doc" :title="appliedQuery ? '没搜到这样的卡' : appliedDeck !== null ? '这个分组还没有卡' : '这里还没有闪卡'"
-        :text="appliedQuery ? '换个词，或清除搜索看全部' : appliedDeck !== null ? '换个分组看看，或新建一张' : '新建一张，或在笔记里让 AI 抽卡确认入库'" cta-text="新建闪卡" @cta="switchTab('new')" />
+      <EmptyState v-if="!cards.length" icon="doc" :title="appliedQuery ? $t('没搜到这样的卡') : appliedDeck !== null ? $t('这个分组还没有卡') : $t('这里还没有闪卡')"
+        :text="appliedQuery ? $t('换个词，或清除搜索看全部') : appliedDeck !== null ? $t('换个分组看看，或新建一张') : $t('新建一张，或在笔记里让 AI 抽卡确认入库')" :cta-text="$t('新建闪卡')" @cta="switchTab('new')" />
       <div v-for="c in cards" :key="c.id" class="row">
         <div class="row-main">
           <span>{{ c.front }}</span>
-          <span class="meta">{{ c.deck || '未分组' }} · 已复习 {{ c.reps || 0 }} 次</span>
+          <span class="meta">{{ $t('{a} · 已复习 {b} 次', { a: c.deck || $t('未分组'), b: c.reps || 0 }) }}</span>
         </div>
-        <button type="button" class="pill small" @click="openEdit(c)">编辑</button>
-        <button type="button" class="pill small" :disabled="busyId === c.id" @click="del(c)">删除</button>
+        <button type="button" class="pill small" @click="openEdit(c)">{{ $t('编辑') }}</button>
+        <button type="button" class="pill small" :disabled="busyId === c.id" @click="del(c)">{{ $t('删除') }}</button>
       </div>
-      <p v-if="moreError" class="err">{{ moreError }} <button type="button" class="pill small" @click="loadMore">重试</button></p>
+      <p v-if="moreError" class="err">{{ moreError }} <button type="button" class="pill small" @click="loadMore">{{ $t('重试') }}</button></p>
       <button v-else-if="hasMore" type="button" class="pill more" :disabled="loadingMore" @click="loadMore">
-        {{ loadingMore ? '加载中…' : '加载更多' }}</button>
+        {{loadingMore ? $t('加载中…') : $t('加载更多')}}</button>
     </template>
 
 
     <template v-else-if="tab === 'gen'">
       <div class="form-col wide">
-        <p class="meta">挑一篇你的笔记，AI 按你标的要记的点抽卡；草稿先给你看，勾选确认才收进牌组，不自动入库。</p>
-        <label>选一篇笔记
-          <input v-model="genQuery" aria-label="搜笔记标题" placeholder="搜笔记标题" /></label>
-        <p v-if="genNotesLoading" class="hint">你的笔记加载中…</p>
-        <p v-else-if="genNotesError" class="err">{{ genNotesError }}，没加载出来不代表没有笔记。 <button type="button" class="pill small" @click="loadGenNotes(true)">重试</button></p>
-        <p v-else-if="!genNotes.length" class="hint">你还没有笔记，先写一篇再来抽卡。</p>
-        <p v-else-if="!genFilteredNotes.length" class="hint">没有标题含「{{ genQuery }}」的笔记，换个词或清空搜索。</p>
-        <div v-else class="note-pick" role="radiogroup" aria-label="选一篇笔记">
+        <p class="meta">{{ $t('挑一篇你的笔记，AI 按你标的要记的点抽卡；草稿先给你看，勾选确认才收进牌组，不自动入库。') }}</p>
+        <label>{{ $t('选一篇笔记') }} <input v-model="genQuery" :aria-label="$t('搜笔记标题')" :placeholder="$t('搜笔记标题')" /></label>
+        <p v-if="genNotesLoading" class="hint">{{ $t('你的笔记加载中…') }}</p>
+        <p v-else-if="genNotesError" class="err">{{ $t('{a}，没加载出来不代表没有笔记。', { a: genNotesError }) }} <button type="button" class="pill small" @click="loadGenNotes(true)">{{ $t('重试') }}</button></p>
+        <p v-else-if="!genNotes.length" class="hint">{{ $t('你还没有笔记，先写一篇再来抽卡。') }}</p>
+        <p v-else-if="!genFilteredNotes.length" class="hint">{{ $t('没有标题含「{a}」的笔记，换个词或清空搜索。', { a: genQuery }) }}</p>
+        <div v-else class="note-pick" role="radiogroup" :aria-label="$t('选一篇笔记')">
           <label v-for="n in genFilteredNotes" :key="n.id" class="note-row">
             <input type="radio" name="gen-note" :value="n.id" v-model.number="genNoteId" />
-            <span>{{ n.title || '无标题' }}</span>
+            <span>{{n.title || $t('无标题')}}</span>
           </label>
         </div>
-        <label>抽几张
-          <select v-model.number="genCount"><option v-for="n in [5, 10, 15, 20]" :key="n" :value="n">{{ n }} 张</option></select></label>
-        <p v-if="!genNoteId" class="hint">先挑一篇笔记才能生成。</p>
+        <label>{{ $t('抽几张') }} <select v-model.number="genCount"><option v-for="n in [5, 10, 15, 20]" :key="n" :value="n">{{ $t('{a} 张', { a: n }) }}</option></select></label>
+        <p v-if="!genNoteId" class="hint">{{ $t('先挑一篇笔记才能生成。') }}</p>
         <button type="button" class="pill primary submit" :disabled="genBusy || !genNoteId" @click="startGenerate">
-          {{ genBusy ? 'AI 抽卡中…' : '让 AI 抽卡' }}</button>
+          {{genBusy ? $t('AI 抽卡中…') : $t('让 AI 抽卡')}}</button>
         <p v-if="genError" class="err">{{ genError }}</p>
         <template v-if="genDrafts.length">
-          <p class="hint">草稿 {{ genDrafts.length }} 张，还没收进牌组，已勾选 {{ genPicked.length }} 张。来源《{{ genSourceTitle || '未命名' }}》。</p>
+          <p class="hint">{{ $t('草稿 {a} 张，还没收进牌组，已勾选 {b} 张。来源《{c}》。', { a: genDrafts.length, b: genPicked.length, c: genSourceTitle || $t('未命名') }) }}</p>
           <label v-for="(c, i) in genDrafts" :key="i" class="draft-row">
             <input type="checkbox" :checked="genPicked.includes(i) || genSaved.includes(i)" :disabled="genSaved.includes(i)" @change="toggleGen(i)" />
-            <span class="draft-main"><b>{{ c.front }}</b><span v-if="genSaved.includes(i)" class="meta">已收进牌组</span><span class="meta">{{ c.back }}</span>
-            <span v-if="c.source_quote" class="meta">原文：{{ c.source_quote }}</span></span>
+            <span class="draft-main"><b>{{ c.front }}</b><span v-if="genSaved.includes(i)" class="meta">{{ $t('已收进牌组') }}</span><span class="meta">{{ c.back }}</span>
+            <span v-if="c.source_quote" class="meta">{{ $t('原文：{a}', { a: c.source_quote }) }}</span></span>
           </label>
           <button type="button" class="pill primary submit" :disabled="genSaving || !genPicked.length" @click="saveGenDrafts">
-            {{ genSaving ? '收进牌组中…' : `确认收进牌组（${genPicked.length} 张）` }}</button>
+            {{genSaving ? $t('收进牌组中…') : $t('确认收进牌组（{a} 张）', { a: genPicked.length })}}</button>
         </template>
       </div>
     </template>
 
     <template v-else-if="tab === 'edit' && editing">
       <div class="form-col">
-        <p class="meta">改这张卡的内容，复习进度不会丢（已复习 {{ editing.reps || 0 }} 次照旧）。</p>
-        <label>问题面<textarea v-model="editForm.front" rows="3" aria-label="问题面" /></label>
-        <label>答案面<textarea v-model="editForm.back" rows="4" aria-label="答案面" /></label>
-        <label>分组（可空）<input v-model="editForm.deck" maxlength="60" aria-label="分组" /></label>
-        <p v-if="!editForm.front.trim() || !editForm.back.trim()" class="hint">问题和答案都填了才能保存</p>
+        <p class="meta">{{ $t('改这张卡的内容，复习进度不会丢（已复习 {a} 次照旧）。', { a: editing.reps || 0 }) }}</p>
+        <label>{{ $t('问题面') }}<textarea v-model="editForm.front" rows="3" :aria-label="$t('问题面')" /></label>
+        <label>{{ $t('答案面') }}<textarea v-model="editForm.back" rows="4" :aria-label="$t('答案面')" /></label>
+        <label>{{ $t('分组（可空）') }}<input v-model="editForm.deck" maxlength="60" :aria-label="$t('分组')" /></label>
+        <p v-if="!editForm.front.trim() || !editForm.back.trim()" class="hint">{{ $t('问题和答案都填了才能保存') }}</p>
         <div class="row-acts">
           <button type="button" class="pill primary" :disabled="busy || !editForm.front.trim() || !editForm.back.trim()" @click="saveEdit">
-            {{ busy ? '保存中…' : '保存修改' }}</button>
-          <button type="button" class="pill" :disabled="busy" @click="switchTab('all')">不改了，回去</button>
+            {{busy ? $t('保存中…') : $t('保存修改')}}</button>
+          <button type="button" class="pill" :disabled="busy" @click="switchTab('all')">{{ $t('不改了，回去') }}</button>
         </div>
       </div>
     </template>
 
     <template v-else>
       <div class="form-col">
-        <label>问题面<textarea v-model="form.front" rows="3" aria-label="只问一个点，如：光合作用的场所是？" placeholder="只问一个点，如：光合作用的场所是？" /></label>
-        <label>答案面<textarea v-model="form.back" rows="4" aria-label="完整但精炼的答案" placeholder="完整但精炼的答案" /></label>
-        <label>分组（可空）<input v-model="form.deck" maxlength="60" aria-label="如 生物" placeholder="如 生物" /></label>
-        <p v-if="!form.front.trim() || !form.back.trim()" class="hint">问题和答案都填了才能建卡</p>
+        <label>{{ $t('问题面') }}<textarea v-model="form.front" rows="3" :aria-label="$t('只问一个点，如：光合作用的场所是？')" :placeholder="$t('只问一个点，如：光合作用的场所是？')" /></label>
+        <label>{{ $t('答案面') }}<textarea v-model="form.back" rows="4" :aria-label="$t('完整但精炼的答案')" :placeholder="$t('完整但精炼的答案')" /></label>
+        <label>{{ $t('分组（可空）') }}<input v-model="form.deck" maxlength="60" :aria-label="$t('如 生物')" :placeholder="$t('如 生物')" /></label>
+        <p v-if="!form.front.trim() || !form.back.trim()" class="hint">{{ $t('问题和答案都填了才能建卡') }}</p>
         <button type="button" class="pill primary submit" :disabled="busy || !form.front.trim() || !form.back.trim()" @click="create">
-          {{ busy ? '建卡中…' : '建好这张卡' }}</button>
+          {{busy ? $t('建卡中…') : $t('建好这张卡')}}</button>
       </div>
     </template>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted } from 'vue'
 import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
@@ -180,7 +179,7 @@ async function loadDue(keepDone = false) {
     dueTotal.value = r.data.data?.total || 0
     dueLoaded.value = true
     flipped.value = false
-  } catch (e) { loadError.value = errMsg(e, '今日闪卡加载失败') }
+  } catch (e) { loadError.value = errMsg(e, tr('今日闪卡加载失败')) }
   loading.value = false
 }
 async function loadAll(more = false) {
@@ -200,8 +199,8 @@ async function loadAll(more = false) {
     if (d) decks.value = d.data.data?.items || []
     moreError.value = ''
   } catch (e) {
-    if (more) moreError.value = errMsg(e, '更多卡片没加载出来，已看到的还在')
-    else loadError.value = errMsg(e, '闪卡加载失败')
+    if (more) moreError.value = errMsg(e, tr('更多卡片没加载出来，已看到的还在'))
+    else loadError.value = errMsg(e, tr('闪卡加载失败'))
   }
   loading.value = false; loadingMore.value = false
 }
@@ -238,7 +237,7 @@ async function loadGenNotes(force = false) {
   try {
     const r = await api.get('/docs', { params: { scope: 'mine' } })
     genNotes.value = Array.isArray(r.data) ? r.data : (r.data?.items || [])
-  } catch (e) { genNotesError.value = errMsg(e, '你的笔记没加载出来') }
+  } catch (e) { genNotesError.value = errMsg(e, tr('你的笔记没加载出来')) }
   genNotesLoading.value = false
 }
 function toggleGen(i) {
@@ -254,13 +253,13 @@ async function startGenerate() {
     // 同步抽卡接口（与 AI 出题同形态）：只回草稿不入库，勾选确认才收
     const r = await api.post('/flashcards/generate', { note_id: genNoteId.value, count: genCount.value })
     const items = r.data.data?.items || []
-    if (!items.length) genError.value = 'AI 这次没抽出能用的卡，换一篇或再试一次'
+    if (!items.length) genError.value = tr('AI 这次没抽出能用的卡，换一篇或再试一次')
     else {
       genDrafts.value = items
       genPicked.value = items.map((_, i) => i)
       genSourceTitle.value = note?.title || ''
     }
-  } catch (e) { genError.value = errMsg(e, 'AI 抽卡失败，选的笔记还在，点一次重试') }
+  } catch (e) { genError.value = errMsg(e, tr('AI 抽卡失败，选的笔记还在，点一次重试')) }
   genBusy.value = false
 }
 async function saveGenDrafts() {
@@ -273,9 +272,9 @@ async function saveGenDrafts() {
     try { await api.post('/flashcards', flashcardConfirmPayload(genDrafts.value[i])); saved += 1; genSaved.value = [...genSaved.value, i] }
     catch { failed.push(i) }
   }
-  if (saved) toast.success(`收进牌组 ${saved} 张`)
+  if (saved) toast.success(tr('收进牌组 {a} 张', { a: saved }))
   if (failed.length) {
-    genError.value = `${failed.length} 张没收进去，草稿还留着，只重试没成的`
+    genError.value = tr('{a} 张没收进去，草稿还留着，只重试没成的', { a: failed.length })
     genPicked.value = failed
   } else {
     genDrafts.value = []; genPicked.value = []; genSaved.value = []
@@ -297,10 +296,10 @@ async function saveEdit() {
       front: editForm.value.front.trim(), back: editForm.value.back.trim(),
       deck: editForm.value.deck.trim(),
     })
-    toast.success('改好了，复习进度照旧')
+    toast.success(tr('改好了，复习进度照旧'))
     editing.value = null
     switchTab('all')
-  } catch (e) { toast.error(errMsg(e, '没保存上，改动还在这一页，改好再点一次')) }
+  } catch (e) { toast.error(errMsg(e, tr('没保存上，改动还在这一页，改好再点一次'))) }
   busy.value = false
 }
 async function grade(g) {
@@ -314,7 +313,7 @@ async function grade(g) {
     // 这一批打完但今天还有到期卡：拉下一批；全打完就停在复习完空态，
     // 不再重拉把 dueTotal 归 0 误报「还没有闪卡」
     if (!due.value.length && dueTotal.value > 0) loadDue(true)
-  } catch (e) { toast.error(errMsg(e, '打分没保存，这张卡还在，点一次重试')) }
+  } catch (e) { toast.error(errMsg(e, tr('打分没保存，这张卡还在，点一次重试'))) }
   busy.value = false
 }
 // 删一张后分页错位：不补位的话「加载更多」会跳过边界上那张卡，
@@ -334,20 +333,20 @@ async function backfillAfterRemove() {
     const fresh = (r.data.data?.items || []).filter(x => !known.has(x.id))
     if (fresh.length) cards.value = [...cards.value, ...fresh]
     hasMore.value = !!r.data.data?.has_more
-  } catch { moreError.value = '删掉后下一张没补上，点重试或重新进全部卡片' }
+  } catch { moreError.value = tr('删掉后下一张没补上，点重试或重新进全部卡片') }
 }
 async function del(c) {
   try {
-    await confirmDialog('删除这张闪卡？删了找不回来。', '确认删除',
-      { confirmButtonText: '删除', cancelButtonText: '再想想', type: 'warning' })
+    await confirmDialog(tr('删除这张闪卡？删了找不回来。'), tr('确认删除'),
+      { confirmButtonText: tr('删除'), cancelButtonText: tr('再想想'), type: 'warning' })
   } catch { return }
   busyId.value = c.id
   try {
     await api.delete(`/flashcards/${c.id}`)
     cards.value = cards.value.filter(x => x.id !== c.id)
-    toast.success('这张卡删掉了')
+    toast.success(tr('这张卡删掉了'))
     backfillAfterRemove()
-  } catch (e) { toast.error(errMsg(e, '删除失败，卡片还在')) }
+  } catch (e) { toast.error(errMsg(e, tr('删除失败，卡片还在'))) }
   busyId.value = null
 }
 async function create() {
@@ -359,10 +358,10 @@ async function create() {
       deck: form.value.deck.trim() || undefined,
     })
     form.value = { front: '', back: '', deck: '' }
-    toast.success('建好了，今天就能复习')
+    toast.success(tr('建好了，今天就能复习'))
     dueLoaded.value = false // 新卡要进今日队列，强制重拉
     switchTab('due')
-  } catch (e) { toast.error(errMsg(e, '建卡失败，填的内容还在，改好重试')) }
+  } catch (e) { toast.error(errMsg(e, tr('建卡失败，填的内容还在，改好重试'))) }
   busy.value = false
 }
 onMounted(loadDue)

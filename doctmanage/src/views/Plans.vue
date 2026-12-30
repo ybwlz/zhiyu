@@ -3,102 +3,99 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="box-title">学习计划</h1>
-      <span class="box-count">专注完成会自动推进计划进度</span>
+      <button class="box-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="box-title">{{ $t('学习计划') }}</h1>
+      <span class="box-count">{{ $t('专注完成会自动推进计划进度') }}</span>
     </div>
     <div class="chips">
       <button v-for="s in filters" :key="s.key" type="button" class="chip"
-        :class="{ on: status === s.key }" @click="pick(s.key)">{{ s.label }}</button>
-      <button type="button" class="chip" :class="{ on: showForm }" @click="showForm = !showForm">新建计划</button>
+        :class="{ on: status === s.key }" @click="pick(s.key)">{{ $t(s.label) }}</button>
+      <button type="button" class="chip" :class="{ on: showForm }" @click="showForm = !showForm">{{ $t('新建计划') }}</button>
     </div>
 
     <form v-if="showForm" class="form-col" @submit.prevent="create">
-      <label>计划名<input v-model="form.title" maxlength="100" aria-label="如 两周刷完高数上" placeholder="如 两周刷完高数上" /></label>
-      <label>目标类型
-        <select v-model="form.target_type">
-          <option value="minutes">专注分钟数</option>
-          <option value="review">复习篇数</option>
-          <option value="read">阅读进度（%）</option>
+      <label>{{ $t('计划名') }}<input v-model="form.title" maxlength="100" :aria-label="$t('如 两周刷完高数上')" :placeholder="$t('如 两周刷完高数上')" /></label>
+      <label>{{ $t('目标类型') }} <select v-model="form.target_type">
+          <option value="minutes">{{ $t('专注分钟数') }}</option>
+          <option value="review">{{ $t('复习篇数') }}</option>
+          <option value="read">{{ $t('阅读进度（%）') }}</option>
         </select>
       </label>
-      <label>目标值<input v-model.number="form.target_value" type="number" min="1" :max="form.target_type === 'read' ? 100 : undefined" /></label>
-      <label>截止日（可空）<input v-model="form.deadline" type="date" /></label>
-      <p v-if="!form.title.trim() || !(form.target_value > 0) || (form.target_type === 'read' && form.target_value > 100)" class="hint">计划名和大于 0 的目标值都填了才能建{{ form.target_type === 'read' ? '；阅读进度目标最多 100' : '' }}</p>
+      <label>{{ $t('目标值') }}<input v-model.number="form.target_value" type="number" min="1" :max="form.target_type === 'read' ? 100 : undefined" /></label>
+      <label>{{ $t('截止日（可空）') }}<input v-model="form.deadline" type="date" /></label>
+      <p v-if="!form.title.trim() || !(form.target_value > 0) || (form.target_type === 'read' && form.target_value > 100)" class="hint">{{ $t('计划名和大于 0 的目标值都填了才能建{a}', { a: form.target_type === 'read' ? $t('；阅读进度目标最多 100') : '' }) }}</p>
       <button type="submit" class="pill primary submit"
         :disabled="busy || !form.title.trim() || !(form.target_value > 0) || (form.target_type === 'read' && form.target_value > 100)">
-        {{ busy ? '建计划中…' : '建好这个计划' }}</button>
+        {{busy ? $t('建计划中…') : $t('建好这个计划')}}</button>
     </form>
 
-    <div v-if="loading" class="box-tip">加载中…</div>
+    <div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
     <div v-else-if="loadError" class="done">
-      <p>{{ loadError }}，没加载出来，不代表没有计划。</p>
-      <button type="button" class="pill primary" @click="load">重试</button>
+      <p>{{ $t('{a}，没加载出来，不代表没有计划。', { a: loadError }) }}</p>
+      <button type="button" class="pill primary" @click="load">{{ $t('重试') }}</button>
     </div>
     <template v-else>
-      <EmptyState v-if="!plans.length" icon="calendar" title="这里还没有计划"
-        :text="status ? '换个状态看看，或新建一个计划' : '新建一个计划，专注完成会自动推进进度'"
-        cta-text="新建计划" @cta="showForm = true" />
+      <EmptyState v-if="!plans.length" icon="calendar" :title="$t('这里还没有计划')"
+        :text="status ? $t('换个状态看看，或新建一个计划') : $t('新建一个计划，专注完成会自动推进进度')"
+        :cta-text="$t('新建计划')" @cta="showForm = true" />
       <div v-for="p in plans" :key="p.id" class="plan">
         <div class="plan-top">
           <b>{{ p.title }}</b>
           <span class="tag">{{ statusLabel(p.status) }}</span>
-          <span v-if="p.overdue && p.status === 'active'" class="tag bad">已逾期 {{ -p.days_left }} 天</span>
-          <span v-else-if="p.days_left != null && p.status === 'active'" class="tag">还剩 {{ p.days_left }} 天</span>
+          <span v-if="p.overdue && p.status === 'active'" class="tag bad">{{ $t('已逾期 {a} 天', { a: -p.days_left }) }}</span>
+          <span v-else-if="p.days_left != null && p.status === 'active'" class="tag">{{ $t('还剩 {a} 天', { a: p.days_left }) }}</span>
         </div>
-        <p class="meta">{{ typeLabel(p.target_type) }} {{ p.current_value }} / {{ p.target_value }}<span v-if="p.deadline"> · 截止 {{ p.deadline }}</span></p>
-        <p v-if="p.docs?.length" class="meta">关联笔记：{{ p.docs.map(d => d.available === false ? '笔记已不可见' : d.title).join('、') }}</p>
+        <p class="meta">{{ typeLabel(p.target_type) }} {{ p.current_value }} / {{ p.target_value }}<span v-if="p.deadline"> {{ $t('· 截止 {a}', { a: p.deadline }) }}</span></p>
+        <p v-if="p.docs?.length" class="meta">{{ $t('关联笔记：{a}', { a: p.docs.map(d => d.available === false ? $t('笔记已不可见') : d.title).join($t('、')) }) }}</p>
         <p v-if="p.review_note" class="meta">{{ p.review_note }}</p>
         <div class="bar"><div class="bar-fill" :style="{ width: Math.round((p.progress || 0) * 100) + '%' }"></div></div>
         <div v-if="p.status !== 'active'" class="row-acts">
-          <button type="button" class="pill small primary" :disabled="busyId === p.id" @click="restore(p)">恢复进行中</button>
-          <button type="button" class="pill small" @click="toggleEdit(p)">{{ editId === p.id ? '收起编辑' : '编辑' }}</button>
-          <button type="button" class="pill small" @click="toggleDocs(p)">{{ docsOpenId === p.id ? '收起关联' : '关联笔记' }}</button>
-          <button type="button" class="pill small danger" :disabled="busyId === p.id" @click="del(p)">删除计划</button>
+          <button type="button" class="pill small primary" :disabled="busyId === p.id" @click="restore(p)">{{ $t('恢复进行中') }}</button>
+          <button type="button" class="pill small" @click="toggleEdit(p)">{{editId === p.id ? $t('收起编辑') : $t('编辑')}}</button>
+          <button type="button" class="pill small" @click="toggleDocs(p)">{{docsOpenId === p.id ? $t('收起关联') : $t('关联笔记')}}</button>
+          <button type="button" class="pill small danger" :disabled="busyId === p.id" @click="del(p)">{{ $t('删除计划') }}</button>
         </div>
         <div v-if="p.status === 'active'" class="row-acts">
-          <button type="button" class="pill small primary" :disabled="busyId === p.id" @click="act(p, 'done')">标为完成</button>
-          <button type="button" class="pill small" :disabled="busyId === p.id" @click="act(p, 'archive')">归档</button>
-          <button type="button" class="pill small" @click="$router.push('/zhiyu/focus')">去专注</button>
-          <button type="button" class="pill small" @click="toggleEdit(p)">{{ editId === p.id ? '收起编辑' : '编辑' }}</button>
-          <button type="button" class="pill small" @click="toggleDocs(p)">{{ docsOpenId === p.id ? '收起关联' : '关联笔记' }}</button>
-          <button type="button" class="pill small danger" :disabled="busyId === p.id" @click="del(p)">删除计划</button>
+          <button type="button" class="pill small primary" :disabled="busyId === p.id" @click="act(p, 'done')">{{ $t('标为完成') }}</button>
+          <button type="button" class="pill small" :disabled="busyId === p.id" @click="act(p, 'archive')">{{ $t('归档') }}</button>
+          <button type="button" class="pill small" @click="$router.push('/zhiyu/focus')">{{ $t('去专注') }}</button>
+          <button type="button" class="pill small" @click="toggleEdit(p)">{{editId === p.id ? $t('收起编辑') : $t('编辑')}}</button>
+          <button type="button" class="pill small" @click="toggleDocs(p)">{{docsOpenId === p.id ? $t('收起关联') : $t('关联笔记')}}</button>
+          <button type="button" class="pill small danger" :disabled="busyId === p.id" @click="del(p)">{{ $t('删除计划') }}</button>
         </div>
         <form v-if="editId === p.id" class="form-col edit-form" @submit.prevent="saveEdit(p)">
-          <label>计划名<input v-model="editForm.title" maxlength="100" aria-label="计划名" /></label>
-          <label>目标类型
-            <select v-model="editForm.target_type">
-              <option value="minutes">专注分钟数</option>
-              <option value="review">复习篇数</option>
-              <option value="read">阅读进度（%）</option>
+          <label>{{ $t('计划名') }}<input v-model="editForm.title" maxlength="100" :aria-label="$t('计划名')" /></label>
+          <label>{{ $t('目标类型') }} <select v-model="editForm.target_type">
+              <option value="minutes">{{ $t('专注分钟数') }}</option>
+              <option value="review">{{ $t('复习篇数') }}</option>
+              <option value="read">{{ $t('阅读进度（%）') }}</option>
             </select>
           </label>
-          <label>目标值<input v-model.number="editForm.target_value" type="number" min="1" :max="editForm.target_type === 'read' ? 100 : undefined" /></label>
-          <label>截止日（可空）<input v-model="editForm.deadline" type="date" /></label>
-          <p v-if="!editForm.title.trim() || !(editForm.target_value > 0) || (editForm.target_type === 'read' && editForm.target_value > 100)" class="hint">计划名和大于 0 的目标值都填了才能保存{{ editForm.target_type === 'read' ? '；阅读进度目标最多 100' : '' }}</p>
+          <label>{{ $t('目标值') }}<input v-model.number="editForm.target_value" type="number" min="1" :max="editForm.target_type === 'read' ? 100 : undefined" /></label>
+          <label>{{ $t('截止日（可空）') }}<input v-model="editForm.deadline" type="date" /></label>
+          <p v-if="!editForm.title.trim() || !(editForm.target_value > 0) || (editForm.target_type === 'read' && editForm.target_value > 100)" class="hint">{{ $t('计划名和大于 0 的目标值都填了才能保存{a}', { a: editForm.target_type === 'read' ? $t('；阅读进度目标最多 100') : '' }) }}</p>
           <div class="row-acts">
             <button type="submit" class="pill small primary"
               :disabled="editBusy || !editForm.title.trim() || !(editForm.target_value > 0) || (editForm.target_type === 'read' && editForm.target_value > 100)">
-              {{ editBusy ? '保存中…' : '保存修改' }}</button>
-            <button type="button" class="pill small" :disabled="editBusy" @click="editId = null">取消</button>
+              {{editBusy ? $t('保存中…') : $t('保存修改')}}</button>
+            <button type="button" class="pill small" :disabled="editBusy" @click="editId = null">{{ $t('取消') }}</button>
           </div>
         </form>
         <div v-if="docsOpenId === p.id" class="docs-box">
-          <p v-if="docsLoading" class="meta">正在加载你的笔记…</p>
+          <p v-if="docsLoading" class="meta">{{ $t('正在加载你的笔记…') }}</p>
           <template v-else>
-            <p v-if="docsError" class="meta">{{ docsError }} <button type="button" class="pill small" @click="loadMyNotes">重试</button></p>
-            <input v-model="docsQuery" class="docs-search" placeholder="搜你的笔记标题" aria-label="搜你的笔记标题" />
-            <p v-for="d in (p.docs || []).filter(x => x.available === false)" :key="'gone' + d.id" class="meta">
-              有一篇关联的笔记已不可见（被删或转成私密），保存后会清掉这条关联。</p>
+            <p v-if="docsError" class="meta">{{ docsError }} <button type="button" class="pill small" @click="loadMyNotes">{{ $t('重试') }}</button></p>
+            <input v-model="docsQuery" class="docs-search" :placeholder="$t('搜你的笔记标题')" :aria-label="$t('搜你的笔记标题')" />
+            <p v-for="d in (p.docs || []).filter(x => x.available === false)" :key="'gone' + d.id" class="meta"> {{ $t('有一篇关联的笔记已不可见（被删或转成私密），保存后会清掉这条关联。') }}</p>
             <label v-for="n in filteredNotes" :key="n.id" class="docs-row">
               <input type="checkbox" :checked="pickedIds.includes(n.id)" @change="togglePick(n.id)" />
-              <span>{{ n.title || '无标题' }}</span>
+              <span>{{n.title || $t('无标题')}}</span>
             </label>
-            <p v-if="!filteredNotes.length" class="meta">{{ myNotes.length ? '没有标题对得上的笔记' : '你还没有笔记，先去写一篇再来关联' }}</p>
+            <p v-if="!filteredNotes.length" class="meta">{{myNotes.length ? $t('没有标题对得上的笔记') : $t('你还没有笔记，先去写一篇再来关联')}}</p>
             <div class="row-acts">
               <button type="button" class="pill small primary" :disabled="docsSaving" @click="saveDocs(p)">
-                {{ docsSaving ? '保存中…' : `保存关联（已选 ${pickedIds.length} 篇）` }}</button>
-              <button type="button" class="pill small" :disabled="docsSaving" @click="docsOpenId = null">取消</button>
+                {{docsSaving ? $t('保存中…') : $t('保存关联（已选 {a} 篇）', { a: pickedIds.length })}}</button>
+              <button type="button" class="pill small" :disabled="docsSaving" @click="docsOpenId = null">{{ $t('取消') }}</button>
             </div>
           </template>
         </div>
@@ -108,6 +105,7 @@
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
@@ -142,8 +140,8 @@ const filteredNotes = computed(() => {
   return myNotes.value.filter(n => !q || (n.title || '').includes(q)).slice(0, 50)
 })
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
-const statusLabel = s => ({ active: '进行中', done: '已完成', archived: '已归档' }[s] || s)
-const typeLabel = t => ({ minutes: '专注分钟', review: '复习篇数', read: '阅读进度%' }[t] || t)
+const statusLabel = s => ({ active: tr('进行中'), done: tr('已完成'), archived: tr('已归档') }[s] || s)
+const typeLabel = t => ({ minutes: tr('专注分钟'), review: tr('复习篇数'), read: tr('阅读进度%') }[t] || t)
 
 async function load(quiet = false) {
   // 已有数据时静默重拉（回前台/断网恢复/操作后），不整页闪成加载中；
@@ -153,7 +151,7 @@ async function load(quiet = false) {
     const r = await api.get('/plans', { params: status.value ? { status: status.value } : {} })
     plans.value = r.data.plans || []
     loadedOnce.value = true; loadError.value = ''
-  } catch (e) { if (!loadedOnce.value) loadError.value = errMsg(e, '学习计划加载失败') }
+  } catch (e) { if (!loadedOnce.value) loadError.value = errMsg(e, tr('学习计划加载失败')) }
   loading.value = false
 }
 function pick(s) { status.value = s; load() }
@@ -168,25 +166,25 @@ async function create() {
     })
     form.value = { title: '', target_type: 'minutes', target_value: 300, deadline: '' }
     showForm.value = false
-    toast.success('计划建好了')
+    toast.success(tr('计划建好了'))
     status.value = ''
     load(true)
-  } catch (e) { toast.error(errMsg(e, '建计划失败，填的内容还在，改好重试')) }
+  } catch (e) { toast.error(errMsg(e, tr('建计划失败，填的内容还在，改好重试'))) }
   busy.value = false
 }
 async function act(p, kind) {
   if (kind === 'archive') {
     try {
-      await confirmDialog(`归档计划「${p.title}」？归档后不再推进进度。`, '确认归档',
-        { confirmButtonText: '归档', cancelButtonText: '再想想', type: 'warning' })
+      await confirmDialog(tr('归档计划「{a}」？归档后不再推进进度。', { a: p.title }), tr('确认归档'),
+        { confirmButtonText: tr('归档'), cancelButtonText: tr('再想想'), type: 'warning' })
     } catch { return }
   }
   busyId.value = p.id
   try {
     await api.post(`/plans/${p.id}/${kind}`)
-    toast.success(kind === 'done' ? '计划完成了' : '已归档')
+    toast.success(kind === 'done' ? tr('计划完成了') : tr('已归档'))
     load(true)
-  } catch (e) { toast.error(errMsg(e, '没成功，计划状态没变，点一次重试')) }
+  } catch (e) { toast.error(errMsg(e, tr('没成功，计划状态没变，点一次重试'))) }
   busyId.value = null
 }
 function toggleEdit(p) {
@@ -209,33 +207,33 @@ async function saveEdit(p) {
       deadline: editForm.value.deadline || null,
     })
     editId.value = null
-    toast.success('计划改好了')
+    toast.success(tr('计划改好了'))
     load(true)
-  } catch (e) { toast.error(errMsg(e, '没保存上，填的内容还在，改好重试')) }
+  } catch (e) { toast.error(errMsg(e, tr('没保存上，填的内容还在，改好重试'))) }
   editBusy.value = false
 }
 async function del(p) {
   try {
-    await confirmDialog(`删除计划「${p.title}」？关联笔记会解绑，已有的专注记录保留。删了找不回来。`, '确认删除计划',
-      { confirmButtonText: '删除计划', cancelButtonText: '再想想', type: 'warning' })
+    await confirmDialog(tr('删除计划「{a}」？关联笔记会解绑，已有的专注记录保留。删了找不回来。', { a: p.title }), tr('确认删除计划'),
+      { confirmButtonText: tr('删除计划'), cancelButtonText: tr('再想想'), type: 'warning' })
   } catch { return }
   busyId.value = p.id
   try {
     await api.delete(`/plans/${p.id}`)
     if (editId.value === p.id) editId.value = null
     if (docsOpenId.value === p.id) docsOpenId.value = null
-    toast.success('计划删掉了')
+    toast.success(tr('计划删掉了'))
     load(true)
-  } catch (e) { toast.error(errMsg(e, '没删掉，计划还在，点一次重试')) }
+  } catch (e) { toast.error(errMsg(e, tr('没删掉，计划还在，点一次重试'))) }
   busyId.value = null
 }
 async function restore(p) {
   busyId.value = p.id
   try {
     await api.post(`/plans/${p.id}/restore`)
-    toast.success('已恢复进行中，进度还在')
+    toast.success(tr('已恢复进行中，进度还在'))
     load(true)
-  } catch (e) { toast.error(errMsg(e, '没恢复上，计划状态没变，点一次重试')) }
+  } catch (e) { toast.error(errMsg(e, tr('没恢复上，计划状态没变，点一次重试'))) }
   busyId.value = null
 }
 async function loadMyNotes() {
@@ -243,7 +241,7 @@ async function loadMyNotes() {
   try {
     const r = await api.get('/docs', { params: { scope: 'mine' } })
     myNotes.value = Array.isArray(r.data) ? r.data : []
-  } catch (e) { docsError.value = errMsg(e, '你的笔记没加载出来，不代表没有笔记') }
+  } catch (e) { docsError.value = errMsg(e, tr('你的笔记没加载出来，不代表没有笔记')) }
   docsLoading.value = false
 }
 function toggleDocs(p) {
@@ -263,9 +261,9 @@ async function saveDocs(p) {
   try {
     const r = await api.put(`/plans/${p.id}/docs`, { doc_ids: pickedIds.value })
     p.docs = r.data.docs || []
-    toast.success(pickedIds.value.length ? '关联好了' : '关联已清空')
+    toast.success(pickedIds.value.length ? tr('关联好了') : tr('关联已清空'))
     docsOpenId.value = null
-  } catch (e) { toast.error(errMsg(e, '没保存上，勾选还在，点一次重试')) }
+  } catch (e) { toast.error(errMsg(e, tr('没保存上，勾选还在，点一次重试'))) }
   docsSaving.value = false
 }
 const onVis = () => { if (!document.hidden) load(true) }

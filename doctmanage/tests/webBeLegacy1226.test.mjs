@@ -14,7 +14,7 @@ const admin = read('src/views/AdminPanel.vue')
 t('收藏分页：带 page/limit 拉取+查看更多+总数', () => {
   assert(/params: \{ page: p, limit: 20 \}/.test(fav), '收藏未分页拉取')
   assert(fav.includes('查看更多收藏') && fav.includes('has_more'), '无查看更多')
-  assert(fav.includes('{{ total }} 篇'), '计数未用总数')
+  assert(fav.includes("$t('{a} 篇', { a: total })"), '计数未用总数')
 })
 t('失效收藏明说且不可点开、能清掉', () => {
   assert(fav.includes('已转为私密') && fav.includes('已被删除'), '失效原因未明说')

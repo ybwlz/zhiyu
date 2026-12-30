@@ -4,53 +4,49 @@
 <template>
   <div class="tg-page">
     <div class="tg-head">
-      <button class="tg-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="tg-title">标签管理</h1>
+      <button class="tg-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="tg-title">{{ $t('标签管理') }}</h1>
     </div>
-    <p v-if="auth.isLogin" class="tg-sub">标签帮你给笔记归类，改名会一次换掉贴着它的笔记。</p>
+    <p v-if="auth.isLogin" class="tg-sub">{{ $t('标签帮你给笔记归类，改名会一次换掉贴着它的笔记。') }}</p>
 
-    <div v-if="!auth.isLogin" class="tg-tip">
-      登录后能管理你的标签。
-      <button class="tg-btn" type="button" @click="$router.push({ path: '/login', query: { redirect: '/zhiyu/tags' } })">去登录</button>
+    <div v-if="!auth.isLogin" class="tg-tip"> {{ $t('登录后能管理你的标签。') }} <button class="tg-btn" type="button" @click="$router.push({ path: '/login', query: { redirect: '/zhiyu/tags' } })">{{ $t('去登录') }}</button>
     </div>
     <template v-else>
       <div class="tg-create">
-        <input v-model="newName" class="tg-input" maxlength="20" aria-label="新建标签，比如：错题" placeholder="新建标签，比如：错题"
+        <input v-model="newName" class="tg-input" maxlength="20" :aria-label="$t('新建标签，比如：错题')" :placeholder="$t('新建标签，比如：错题')"
                @keyup.enter="create" />
         <button class="tg-btn primary" type="button" :disabled="!newName.trim() || busy" @click="create">
-          {{ busy === 'create' ? '正在建…' : '新建标签' }}
+          {{busy === 'create' ? $t('正在建…') : $t('新建标签')}}
         </button>
       </div>
       <p v-if="createError" class="tg-error">{{ createError }}</p>
 
-      <div v-if="loading" class="tg-tip">加载中…</div>
-      <div v-else-if="loadError" class="tg-tip">
-        标签没加载出来，你的标签还在。
-        <button class="tg-btn" type="button" @click="load">重新加载</button>
+      <div v-if="loading" class="tg-tip">{{ $t('加载中…') }}</div>
+      <div v-else-if="loadError" class="tg-tip"> {{ $t('标签没加载出来，你的标签还在。') }} <button class="tg-btn" type="button" @click="load">{{ $t('重新加载') }}</button>
       </div>
-      <div v-else-if="!tags.length" class="tg-tip">还没有标签，在上面建一个，或在编辑笔记时贴标签。</div>
+      <div v-else-if="!tags.length" class="tg-tip">{{ $t('还没有标签，在上面建一个，或在编辑笔记时贴标签。') }}</div>
       <div v-for="t in tags" :key="t.id" class="tg-item">
         <div class="tg-row">
           <span class="tg-name">{{ t.name }}</span>
-          <span class="tg-count">贴在 {{ t.count }} 篇笔记上</span>
+          <span class="tg-count">{{ $t('贴在 {a} 篇笔记上', { a: t.count }) }}</span>
           <span class="tg-acts">
-            <button class="tg-btn small" type="button" :disabled="!!busy" @click="startRename(t)">改名</button>
+            <button class="tg-btn small" type="button" :disabled="!!busy" @click="startRename(t)">{{ $t('改名') }}</button>
             <button v-if="confirmDeleteId !== t.id" class="tg-btn small danger" type="button"
-                    :disabled="!!busy" @click="confirmDeleteId = t.id">删除</button>
+                    :disabled="!!busy" @click="confirmDeleteId = t.id">{{ $t('删除') }}</button>
             <template v-else>
               <button class="tg-btn small danger" type="button" :disabled="!!busy" @click="remove(t)">
-                {{ busy === 'del' + t.id ? '正在删…' : '确认删除（只摘标签，笔记不删）' }}</button>
-              <button class="tg-btn small" type="button" :disabled="!!busy" @click="confirmDeleteId = null">取消</button>
+                {{busy === 'del' + t.id ? $t('正在删…') : $t('确认删除（只摘标签，笔记不删）')}}</button>
+              <button class="tg-btn small" type="button" :disabled="!!busy" @click="confirmDeleteId = null">{{ $t('取消') }}</button>
             </template>
           </span>
         </div>
         <div v-if="renameId === t.id" class="tg-rename">
-          <input v-model="renameName" class="tg-input" maxlength="20" aria-label="新名字" placeholder="新名字"
+          <input v-model="renameName" class="tg-input" maxlength="20" :aria-label="$t('新名字')" :placeholder="$t('新名字')"
                  @keyup.enter="saveRename(t)" />
           <button class="tg-btn primary" type="button" :disabled="renameInvalid(t) || !!busy" @click="saveRename(t)">
-            {{ busy === 'rename' + t.id ? '正在改…' : (merging(t) ? '合并到这个标签' : '改成这个名字') }}
+            {{busy === 'rename' + t.id ? $t('正在改…') : (merging(t) ? $t('合并到这个标签') : $t('改成这个名字'))}}
           </button>
-          <button class="tg-btn" type="button" :disabled="!!busy" @click="cancelRename">取消</button>
+          <button class="tg-btn" type="button" :disabled="!!busy" @click="cancelRename">{{ $t('取消') }}</button>
           <p class="tg-hint">{{ renameHint(t) }}</p>
           <p v-if="renameError" class="tg-error">{{ renameError }}</p>
         </div>
@@ -60,6 +56,7 @@
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, onMounted } from 'vue'
 import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
@@ -98,9 +95,9 @@ async function create() {
     await api.post('/tags', { name })
     newName.value = ''
     await load()
-    toast.success(`标签「${name}」建好了`)
+    toast.success(tr('标签「{a}」建好了', { a: name }))
   } catch (e) {
-    createError.value = `没建上：${e.response?.data?.error || '可能是网络不通'}。输入还在，可以再试一次。`
+    createError.value = tr('没建上：{a}。输入还在，可以再试一次。', { a: e.response?.data?.error || tr('可能是网络不通') })
   }
   busy.value = ''
 }
@@ -122,10 +119,10 @@ function renameInvalid(t) {
 }
 function renameHint(t) {
   const name = renameName.value.trim()
-  if (!name) return '不能改成空的：不要这个标签了，点上面的删除。'
-  if (name === t.name) return '还没改：换个新名字，或者改成已有标签的名字就是合并。'
-  if (merging(t)) return `已经有「${name}」了：这样就是合并——「${t.name}」的 ${t.count} 篇笔记会搬到「${name}」下，旧标签随后删掉。`
-  return `${t.count} 篇笔记会换成「${name}」，其他标签原样保留。`
+  if (!name) return tr('不能改成空的：不要这个标签了，点上面的删除。')
+  if (name === t.name) return tr('还没改：换个新名字，或者改成已有标签的名字就是合并。')
+  if (merging(t)) return tr('已经有「{a}」了：这样就是合并——「{b}」的 {c} 篇笔记会搬到「{d}」下，旧标签随后删掉。', { a: name, b: t.name, c: t.count, d: name })
+  return tr('{a} 篇笔记会换成「{b}」，其他标签原样保留。', { a: t.count, b: name })
 }
 
 async function saveRename(t) {
@@ -140,10 +137,10 @@ async function saveRename(t) {
     renameId.value = null
     await load()
     toast.success(d.merged
-      ? `已合并到「${name}」，${d.moved_count ?? t.count} 篇笔记搬过去了`
-      : `已改成「${name}」，${d.moved_count ?? t.count} 篇笔记跟着换了`)
+      ? tr('已合并到「{a}」，{b} 篇笔记搬过去了', { a: name, b: d.moved_count ?? t.count })
+      : tr('已改成「{a}」，{b} 篇笔记跟着换了', { a: name, b: d.moved_count ?? t.count }))
   } catch (e) {
-    renameError.value = `没改成：${e.response?.data?.error || '可能是网络不通'}。旧名字「${t.name}」还在，笔记没动，可以再试一次。`
+    renameError.value = tr('没改成：{a}。旧名字「{b}」还在，笔记没动，可以再试一次。', { a: e.response?.data?.error || tr('可能是网络不通'), b: t.name })
   }
   busy.value = ''
 }
@@ -155,9 +152,9 @@ async function remove(t) {
     await api.delete(`/tags/${t.id}`)
     confirmDeleteId.value = null
     await load()
-    toast.success(`标签「${t.name}」删了，笔记还在`)
+    toast.success(tr('标签「{a}」删了，笔记还在', { a: t.name }))
   } catch (e) {
-    toast.error(`没删掉：${e.response?.data?.error || '可能是网络不通'}，标签还在`)
+    toast.error(tr('没删掉：{a}，标签还在', { a: e.response?.data?.error || tr('可能是网络不通') }))
   }
   busy.value = ''
 }

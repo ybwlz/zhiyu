@@ -2,116 +2,117 @@
      导入文件、导出笔记、本地任务记录、AI 任务查询。后端没有任务列表
      接口，自己建的 AI 任务登记在本机浏览器，按编号轮询。 -->
 <template><div class="box-page">
-<div class="box-head"><button class="box-back" type="button" @click="goBack" aria-label="返回">←</button><h1 class="box-title">任务中心</h1></div>
+<div class="box-head"><button class="box-back" type="button" @click="goBack" :aria-label="$t('返回')">←</button><h1 class="box-title">{{ $t('任务中心') }}</h1></div>
 
-<h2 class="sec">AI 流水线</h2>
-<p class="hint">出题、闪卡、纸整理都在这里看进度；生成好先给你确认，不会自动收进去。</p>
-<div v-if="!aiTasks.length" class="hint" style="margin-top:8px">还没有 AI 任务。在笔记页点「出题到任务中心 / 生成闪卡」，自己的纸还能点「AI 整理成笔记」。</div>
+<h2 class="sec">{{ $t('AI 流水线') }}</h2>
+<p class="hint">{{ $t('出题、闪卡、纸整理都在这里看进度；生成好先给你确认，不会自动收进去。') }}</p>
+<div v-if="!aiTasks.length" class="hint" style="margin-top:8px">{{ $t('还没有 AI 任务。在笔记页点「出题到任务中心 / 生成闪卡」，自己的纸还能点「AI 整理成笔记」。') }}</div>
 <div v-for="t in aiTasks" :key="t.taskId" class="ai-task">
   <div class="row" style="border-bottom:none;padding-bottom:4px">
     <div class="row-main"><span>{{t.title}}</span>
     <span class="meta">{{t.at}} · {{t.taskId}}</span></div>
     <span class="tag">{{taskStatusLabel(t.status)}}</span>
-    <button v-if="t.status==='failed'" class="btn" :disabled="busyTask===t.taskId" @click="retryAiTask(t)">重试</button>
-    <button class="btn" @click="removeAiTask(t)">移除</button>
+    <button v-if="t.status==='failed'" class="btn" :disabled="busyTask===t.taskId" @click="retryAiTask(t)">{{ $t('重试') }}</button>
+    <button class="btn" @click="removeAiTask(t)">{{ $t('移除') }}</button>
   </div>
   <p v-if="t.status==='failed'" class="fail">{{pipelineFailureMessage(t.error)}}</p>
   <template v-if="t.status==='done' && t.kind==='paper_note' && paperResult(t)">
-    <p class="hint">整理好了，草稿《{{paperResult(t).draftTitle||'未命名'}}》已进草稿箱，原纸没动。</p>
+    <p class="hint">{{ $t('整理好了，草稿《{a}》已进草稿箱，原纸没动。', { a: paperResult(t).draftTitle||$t('未命名') }) }}</p>
     <div class="form" style="margin-top:8px">
-      <button class="btn" @click="$router.push('/zhiyu/drafts')">去草稿箱看</button>
-      <button class="btn" :disabled="busyTask===t.taskId" @click="pipelineFromDraft(t,'questions')">出题</button>
-      <button class="btn" :disabled="busyTask===t.taskId" @click="pipelineFromDraft(t,'flashcards')">生成闪卡</button>
+      <button class="btn" @click="$router.push('/zhiyu/drafts')">{{ $t('去草稿箱看') }}</button>
+      <button class="btn" :disabled="busyTask===t.taskId" @click="pipelineFromDraft(t,'questions')">{{ $t('出题') }}</button>
+      <button class="btn" :disabled="busyTask===t.taskId" @click="pipelineFromDraft(t,'flashcards')">{{ $t('生成闪卡') }}</button>
     </div>
   </template>
   <template v-if="t.status==='done' && t.kind==='pipeline' && pipelineResult(t)">
-    <p class="hint">已生成 {{pipelineResult(t).items.length}} {{t.target==='flashcards'?'张闪卡':'道题'}}，待确认{{t.target==='flashcards'?'收进牌组':'入库'}}（来源《{{pipelineResult(t).sourceTitle||'未命名'}}》）。</p>
+    <p class="hint">{{ $t('已生成 {a} {b}，待确认{c}（来源《{d}》）。', { a: pipelineResult(t).items.length, b: t.target==='flashcards'?$t('张闪卡'):$t('道题'), c: t.target==='flashcards'?$t('收进牌组'):$t('入库'), d: pipelineResult(t).sourceTitle||$t('未命名') }) }}</p>
     <div v-for="(item,i) in pipelineResult(t).items" :key="i" class="item-row">
       <div class="row-main">
         <span v-if="t.target==='flashcards'">{{item.front}}</span>
         <span v-else>{{item.stem}}</span>
         <span class="meta" v-if="t.target==='flashcards'">{{item.back}}</span>
         <span class="meta" v-else-if="item.explanation">{{item.explanation}}</span>
-        <span class="meta" v-if="item.source_quote">原文依据：{{item.source_quote}}</span>
+        <span class="meta" v-if="item.source_quote">{{ $t('原文依据：{a}', { a: item.source_quote }) }}</span>
       </div>
-      <span v-if="(t.savedItems||[]).includes(i)" class="tag">已确认</span>
+      <span v-if="(t.savedItems||[]).includes(i)" class="tag">{{ $t('已确认') }}</span>
       <button v-else class="btn" :disabled="busyItem===t.taskId+':'+i" @click="confirmItem(t,i)">
-        {{t.target==='flashcards'?'收进牌组':'确认入库'}}</button>
+        {{t.target==='flashcards'?$t('收进牌组'):$t('确认入库')}}</button>
     </div>
     <button v-if="(t.savedItems||[]).length < pipelineResult(t).items.length" class="btn primary" style="margin-top:8px"
-      :disabled="busyTask===t.taskId" @click="confirmAll(t)">全部确认</button>
+      :disabled="busyTask===t.taskId" @click="confirmAll(t)">{{ $t('全部确认') }}</button>
   </template>
 </div>
 
-<h2 class="sec">导入文件</h2><p class="hint">选好直接进书房（私密），不用先选：Word / PPT / Excel / Markdown / 文本 / 网页导成文字笔记，手写 PDF 自动识别成手写笔记，扫描件自动识别文字，图片导成图片笔记。单个不超过 20MB，可多选；.zip 整包不超过 50MB。选文件夹或导入成合集，去书房「导入」。</p>
-<div class="form"><label class="btn file-btn">选文件<input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm,.zip,.png,.jpg,.jpeg,.gif,.webp" hidden @change="pickedNames=Array.from($event.target.files||[]).map(f=>f.name)"/></label><span v-if="pickedNames.length" class="hint" style="margin:0">已选 {{pickedNames.length}} 个：{{pickedNames.join('、')}}</span>
-<button class="btn primary" :disabled="busyImport" @click="doImport">{{busyImport?'导入中…':'导入'}}</button></div>
-<h2 class="sec">导出笔记</h2>
-<p class="hint">勾选笔记、选格式，加入队列逐篇导，导好自动下载；下面队列里能再次下载。</p>
-<div v-if="docsError" class="fail-row"><span>{{docsError}}</span><button class="btn" :disabled="docsLoading" @click="loadDocs">重新加载</button></div>
-<div v-else-if="docsLoading" class="hint">正在加载我的笔记…</div>
-<div v-else-if="!docs.length" class="hint">你还没有笔记，没什么可导出的。先去写第一篇，回来再导出。</div>
+<h2 class="sec">{{ $t('导入文件') }}</h2><p class="hint">{{ $t('选好直接进书房（私密），不用先选：Word / PPT / Excel / Markdown / 文本 / 网页导成文字笔记，手写 PDF 自动识别成手写笔记，扫描件自动识别文字，图片导成图片笔记。单个不超过 20MB，可多选；.zip 整包不超过 50MB。选文件夹或导入成合集，去书房「导入」。') }}</p>
+<div class="form"><label class="btn file-btn">{{ $t('选文件') }}<input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm,.zip,.png,.jpg,.jpeg,.gif,.webp" hidden @change="pickedNames=Array.from($event.target.files||[]).map(f=>f.name)"/></label><span v-if="pickedNames.length" class="hint" style="margin:0">{{ $t('已选 {a} 个：{b}', { a: pickedNames.length, b: pickedNames.join($t('、')) }) }}</span>
+<button class="btn primary" :disabled="busyImport" @click="doImport">{{busyImport?$t('导入中…'):$t('导入')}}</button></div>
+<h2 class="sec">{{ $t('导出笔记') }}</h2>
+<p class="hint">{{ $t('勾选笔记、选格式，加入队列逐篇导，导好自动下载；下面队列里能再次下载。') }}</p>
+<div v-if="docsError" class="fail-row"><span>{{docsError}}</span><button class="btn" :disabled="docsLoading" @click="loadDocs">{{ $t('重新加载') }}</button></div>
+<div v-else-if="docsLoading" class="hint">{{ $t('正在加载我的笔记…') }}</div>
+<div v-else-if="!docs.length" class="hint">{{ $t('你还没有笔记，没什么可导出的。先去写第一篇，回来再导出。') }}</div>
 <template v-else>
-<div class="form export-tools"><input v-model="docSearch" aria-label="搜笔记标题" placeholder="搜笔记标题" class="grow"/>
-<select v-model="folderFilter" class="grow"><option value="all">全部文件夹（共 {{docs.length}} 篇）</option><option value="root">未分类</option><option v-for="f in flatFolders" :key="f.id" :value="String(f.id)">{{'　'.repeat(f.depth)+f.name}}</option></select>
+<div class="form export-tools"><input v-model="docSearch" :aria-label="$t('搜笔记标题')" :placeholder="$t('搜笔记标题')" class="grow"/>
+<select v-model="folderFilter" class="grow"><option value="all">{{ $t('全部文件夹（共 {a} 篇）', { a: docs.length }) }}</option><option value="root">{{ $t('未分类') }}</option><option v-for="f in flatFolders" :key="f.id" :value="String(f.id)">{{'　'.repeat(f.depth)+f.name}}</option></select>
 <select v-model="fmt"><option v-for="f in EXPORT_FORMATS" :key="f.value" :value="f.value">{{f.label}}</option></select>
-<select v-model="mode"><option v-for="m in EXPORT_MODES" :key="m.value" :value="m.value" :disabled="!exportModeAllowed(fmt,m.value)">{{m.label}}</option></select>
-<button class="btn" :disabled="!filteredDocs.length" @click="selectVisible">{{seenAllPicked?'取消全选看到的':'全选看到的'}}</button>
-<button class="btn" :disabled="!picked.size" @click="picked=new Set()">清空已选</button></div>
+<select v-model="mode"><option v-for="m in EXPORT_MODES" :key="m.value" :value="m.value" :disabled="!exportModeAllowed(fmt,m.value)">{{ $t(m.label) }}</option></select>
+<button class="btn" :disabled="!filteredDocs.length" @click="selectVisible">{{seenAllPicked?$t('取消全选看到的'):$t('全选看到的')}}</button>
+<button class="btn" :disabled="!picked.size" @click="picked=new Set()">{{ $t('清空已选') }}</button></div>
 <div class="pick-list">
 <label v-for="d in filteredDocs" :key="d.id" class="pick-row"><input type="checkbox" :checked="picked.has(d.id)" @change="togglePick(d.id)"/>
-<span>{{d.title||'未命名'}}</span><span class="meta">{{d.visibility==='public'?'公开':'私密'}}</span></label>
+<span>{{d.title||$t('未命名')}}</span><span class="meta">{{d.visibility==='public'?$t('公开'):$t('私密')}}</span></label>
 </div>
-<p v-if="!filteredDocs.length" class="hint">没有符合的笔记，换个词或换个文件夹试试。</p>
-<div class="export-bar"><span class="export-summary">{{picked.size?'已选 '+picked.size+' 篇':'勾选要导的笔记'}}</span>
-<button class="btn primary" :disabled="!picked.size" @click="enqueueExport">加入导出队列{{picked.size?'（'+picked.size+' 篇）':''}}</button></div>
+<p v-if="!filteredDocs.length" class="hint">{{ $t('没有符合的笔记，换个词或换个文件夹试试。') }}</p>
+<div class="export-bar"><span class="export-summary">{{picked.size?$t('已选 {a} 篇', { a: picked.size }):$t('勾选要导的笔记')}}</span>
+<button class="btn primary" :disabled="!picked.size" @click="enqueueExport">{{ $t('加入导出队列{a}', { a: picked.size?$t('（{a} 篇）', { a: picked.size }):'' }) }}</button></div>
 </template>
-<h2 class="sec">合集整本导出</h2>
-<p class="hint">整本打包成 zip，目录和图片都跟随；别人的合集去合集页导出。</p>
-<div v-if="seriesError" class="fail-row"><span>{{seriesError}}</span><button class="btn" :disabled="seriesLoading" @click="loadMySeries">重新加载</button></div>
-<div v-else-if="seriesLoading" class="hint">正在加载我的合集…</div>
-<div v-else-if="!mySeries.length" class="hint">你还没有合集。先去合集页新建或整套上传一本，回来就能整本导出。</div>
+<h2 class="sec">{{ $t('合集整本导出') }}</h2>
+<p class="hint">{{ $t('整本打包成 zip，目录和图片都跟随；别人的合集去合集页导出。') }}</p>
+<div v-if="seriesError" class="fail-row"><span>{{seriesError}}</span><button class="btn" :disabled="seriesLoading" @click="loadMySeries">{{ $t('重新加载') }}</button></div>
+<div v-else-if="seriesLoading" class="hint">{{ $t('正在加载我的合集…') }}</div>
+<div v-else-if="!mySeries.length" class="hint">{{ $t('你还没有合集。先去合集页新建或整套上传一本，回来就能整本导出。') }}</div>
 <div v-for="s in mySeries" :key="s.id" class="row">
-<div class="row-main"><span>{{s.title}}</span><span class="meta">{{s.chapter_count ?? 0}} 章</span></div>
-<button class="btn" @click="enqueueSeries(s)">整本导出</button>
-<button class="btn" @click="$router.push('/zhiyu/series/'+s.id)">打开合集</button></div>
-<h2 class="sec">整库备份与恢复</h2>
-<p class="hint">全部笔记打包成 zip 下载；恢复时先预览，确认后才恢复。</p>
-<div class="form"><button class="btn primary" @click="enqueueBackup">导出整库备份</button>
-<button class="btn" @click="$router.push('/zhiyu/backup-restore')">从备份恢复</button></div>
-<h2 class="sec">AI 任务查询</h2>
-<div class="form"><input v-model="taskId" aria-label="任务编号，如 t_12" placeholder="任务编号，如 t_12" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?'查询中…':'查询'}}</button>
+<div class="row-main"><span>{{s.title}}</span><span class="meta">{{ $t('{a} 章', { a: s.chapter_count ?? 0 }) }}</span></div>
+<button class="btn" @click="enqueueSeries(s)">{{ $t('整本导出') }}</button>
+<button class="btn" @click="$router.push('/zhiyu/series/'+s.id)">{{ $t('打开合集') }}</button></div>
+<h2 class="sec">{{ $t('整库备份与恢复') }}</h2>
+<p class="hint">{{ $t('全部笔记打包成 zip 下载；恢复时先预览，确认后才恢复。') }}</p>
+<div class="form"><button class="btn primary" @click="enqueueBackup">{{ $t('导出整库备份') }}</button>
+<button class="btn" @click="$router.push('/zhiyu/backup-restore')">{{ $t('从备份恢复') }}</button></div>
+<h2 class="sec">{{ $t('AI 任务查询') }}</h2>
+<div class="form"><input v-model="taskId" :aria-label="$t('任务编号，如 t_12')" :placeholder="$t('任务编号，如 t_12')" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?$t('查询中…'):$t('查询')}}</button>
 <span v-if="taskState" class="tag">{{taskStatusLabel(taskState)}}</span></div>
-<div class="sec-row"><h2 class="sec">导入任务（服务端）</h2><button class="btn small" :disabled="serverLoading" @click="loadServerTasks">刷新</button></div>
-<p class="hint">导入和转换都在服务端跑，切走、换设备回来也能在这里对上账；完成或失败也会发通知。</p>
-<div v-if="serverError" class="fail-row"><span>{{serverError}}</span><button class="btn" @click="loadServerTasks">重新加载</button></div>
-<div v-else-if="!serverTasks.length" class="hint">还没有导入任务。</div>
+<div class="sec-row"><h2 class="sec">{{ $t('导入任务（服务端）') }}</h2><button class="btn small" :disabled="serverLoading" @click="loadServerTasks">{{ $t('刷新') }}</button></div>
+<p class="hint">{{ $t('导入和转换都在服务端跑，切走、换设备回来也能在这里对上账；完成或失败也会发通知。') }}</p>
+<div v-if="serverError" class="fail-row"><span>{{serverError}}</span><button class="btn" @click="loadServerTasks">{{ $t('重新加载') }}</button></div>
+<div v-else-if="!serverTasks.length" class="hint">{{ $t('还没有导入任务。') }}</div>
 <div v-for="t in serverTasks" :key="'srv'+t.id" class="task-row">
-<div class="row" style="border-bottom:none;padding-bottom:2px"><div class="row-main"><span>{{t.title||t.filename||'导入的笔记'}}</span>
+<div class="row" style="border-bottom:none;padding-bottom:2px"><div class="row-main"><span>{{t.title||t.filename||$t('导入的笔记')}}</span>
 <span class="meta">{{t.filename}}<template v-if="t.created_at"> · {{t.created_at}}</template></span></div>
 <span class="tag" :class="{bad:t.status==='failed'}">{{importTaskLabel(t)}}</span>
-<button v-if="t.status==='done'&&t.doc_id&&t.kind!=='handwriting'" class="btn" :disabled="convertingId===t.id" @click="convertServer(t,'handwriting')">{{convertingId===t.id?'转换中…':'转为手写'}}</button>
-<button v-if="t.status==='done'&&t.doc_id&&t.kind==='handwriting'" class="btn" :disabled="convertingId===t.id" @click="convertServer(t,'text')">{{convertingId===t.id?'转换中…':'转为文字'}}</button>
-<button v-if="t.doc_id" class="btn" @click="$router.push('/zhiyu/notes/'+t.doc_id)">打开笔记</button></div>
+<button v-if="t.status==='done'&&t.doc_id&&t.kind!=='handwriting'" class="btn" :disabled="convertingId===t.id" @click="convertServer(t,'handwriting')">{{convertingId===t.id?$t('转换中…'):$t('转为手写')}}</button>
+<button v-if="t.status==='done'&&t.doc_id&&t.kind==='handwriting'" class="btn" :disabled="convertingId===t.id" @click="convertServer(t,'text')">{{convertingId===t.id?$t('转换中…'):$t('转为文字')}}</button>
+<button v-if="t.doc_id" class="btn" @click="$router.push('/zhiyu/notes/'+t.doc_id)">{{ $t('打开笔记') }}</button></div>
 <div v-if="t.status==='pending'||t.status==='running'" class="bar"><i :style="{width:(t.progress||0)+'%'}"></i></div>
 </div>
-<div class="sec-row"><h2 class="sec">导入导出队列</h2><button v-if="tasks.length" class="btn small" @click="clearTasks">清空记录</button></div>
-<div v-if="!tasks.length" class="hint">导入导出后会记在这里（只记这台浏览器），导好的文件也能在这里再次下载</div>
+<div class="sec-row"><h2 class="sec">{{ $t('导入导出队列') }}</h2><button v-if="tasks.length" class="btn small" @click="clearTasks">{{ $t('清空记录') }}</button></div>
+<div v-if="!tasks.length" class="hint">{{ $t('导入导出后会记在这里（只记这台浏览器），导好的文件也能在这里再次下载') }}</div>
 <div v-for="t in tasks" :key="t.id||t.at+t.title" class="task-row">
 <div class="row" style="border-bottom:none;padding-bottom:2px"><div class="row-main"><span>{{t.title}}</span>
 <span class="meta">{{t.at}}<template v-if="t.note"> · {{t.note}}</template></span></div>
 <span class="tag" :class="{bad:t.status==='failed'}">{{localStatusLabel(t)}}</span>
-<button v-if="t.kind==='export'&&t.status==='failed'&&(t.docId||t.seriesId||t.backup)" class="btn" @click="retryExport(t)">重试</button>
-<button v-if="t.kind==='import'&&t.status==='failed'&&importFiles[t.id]" class="btn" :disabled="busyImport" @click="retryImport(t)">只重试这个</button>
-<button v-if="t.kind==='export'&&t.status==='done'&&blobs[t.id]" class="btn" @click="redownload(t)">再次下载</button>
-<button v-else-if="t.kind==='export'&&t.status==='done'&&(t.docId||t.seriesId||t.backup)" class="btn" @click="retryExport(t)">重新导出</button>
-<button v-if="t.seriesId" class="btn" @click="$router.push('/zhiyu/series/'+t.seriesId)">打开合集</button>
-<button v-if="t.docId" class="btn" @click="$router.push('/zhiyu/notes/'+t.docId)">打开笔记</button>
-<button v-if="t.status!=='running'&&t.status!=='queued'" class="btn" @click="removeTask(t)">移除</button></div>
+<button v-if="t.kind==='export'&&t.status==='failed'&&(t.docId||t.seriesId||t.backup)" class="btn" @click="retryExport(t)">{{ $t('重试') }}</button>
+<button v-if="t.kind==='import'&&t.status==='failed'&&importFiles[t.id]" class="btn" :disabled="busyImport" @click="retryImport(t)">{{ $t('只重试这个') }}</button>
+<button v-if="t.kind==='export'&&t.status==='done'&&blobs[t.id]" class="btn" @click="redownload(t)">{{ $t('再次下载') }}</button>
+<button v-else-if="t.kind==='export'&&t.status==='done'&&(t.docId||t.seriesId||t.backup)" class="btn" @click="retryExport(t)">{{ $t('重新导出') }}</button>
+<button v-if="t.seriesId" class="btn" @click="$router.push('/zhiyu/series/'+t.seriesId)">{{ $t('打开合集') }}</button>
+<button v-if="t.docId" class="btn" @click="$router.push('/zhiyu/notes/'+t.docId)">{{ $t('打开笔记') }}</button>
+<button v-if="t.status!=='running'&&t.status!=='queued'" class="btn" @click="removeTask(t)">{{ $t('移除') }}</button></div>
 <div v-if="t.status==='running'||t.status==='queued'" class="bar"><i :class="{indet:t.progress==null}" :style="t.progress!=null?{width:t.progress+'%'}:{}"></i></div>
 </div>
 </div></template>
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import {ref,computed,watch,onMounted,onUnmounted} from 'vue';import {useRouter} from 'vue-router';import toast from '@/utils/toast.js';import api from '@/utils/api.js'
 import {taskStatusLabel,errMsg} from '@/utils/webSync3.js'
 import {loadAiTaskRegistry,saveAiTaskRegistry,upsertAiTaskEntry,parseAiTask,
@@ -143,7 +144,7 @@ async function loadDocs(){
   if(docsLoading.value)return
   docsLoading.value=true
   try{const r=await api.get('/docs',{params:{scope:'mine'}});docs.value=Array.isArray(r.data)?r.data:[];docsError.value=''}
-  catch(e){docsError.value=errMsg(e,'我的笔记没加载出来，导出先用不了，重新加载看看')}
+  catch(e){docsError.value=errMsg(e,tr('我的笔记没加载出来，导出先用不了，重新加载看看'))}
   docsLoading.value=false
 }
 const KEY='zy_web_tasks';const tasks=ref(parseLocalTasks(localStorage.getItem(KEY)))
@@ -151,7 +152,7 @@ const blobs=ref({})
 const save=()=>localStorage.setItem(KEY,JSON.stringify(tasks.value.slice(0,30).map(({progress,...r})=>r)))
 const nowText=()=>new Date().toLocaleString('zh-CN',{hour12:false})
 const log=(title,status,note='',id=null,kind='')=>{const t={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),title,status,note,docId:id,kind,at:nowText()};tasks.value.unshift(t);save();return t}
-const localStatusLabel=(t)=>({queued:'排队中',running:t.kind==='import'?'导入中':'导出中',done:t.kind==='export'?'已下载':'已完成',failed:'失败了'}[t.status]||taskStatusLabel(t.status))
+const localStatusLabel=(t)=>({queued:tr('排队中'),running:t.kind==='import'?tr('导入中'):tr('导出中'),done:t.kind==='export'?tr('已下载'):tr('已完成'),failed:tr('失败了')}[t.status]||taskStatusLabel(t.status))
 function patchTask(t,patch){Object.assign(t,patch);tasks.value=[...tasks.value];save()}
 
 // ── AI 流水线任务：登记在本机，按编号轮询到终态 ──
@@ -185,7 +186,7 @@ onUnmounted(stopPolling)
 async function createAiTask(payload,title,kind,target){
   const r=await api.post('/ai/tasks',payload)
   const id=r.data?.data?.task_id
-  if(!id)throw new Error('任务没建起来')
+  if(!id)throw new Error(tr('任务没建起来'))
   aiTasks.value=upsertAiTaskEntry(aiTasks.value,{taskId:id,kind,target:target||null,title,
     status:r.data.data.status||'pending',params:payload,savedItems:[],
     at:new Date().toLocaleString('zh-CN',{hour12:false})})
@@ -195,8 +196,8 @@ async function createAiTask(payload,title,kind,target){
 async function retryAiTask(t){
   if(!t.params||busyTask.value)return
   busyTask.value=t.taskId
-  try{await createAiTask(t.params,t.title,t.kind,t.target);toast.success('已重新开始')}
-  catch(e){toast.error(errMsg(e,'重试没建起来，稍后再试'))}
+  try{await createAiTask(t.params,t.title,t.kind,t.target);toast.success(tr('已重新开始'))}
+  catch(e){toast.error(errMsg(e,tr('重试没建起来，稍后再试')))}
   busyTask.value=''
 }
 async function pipelineFromDraft(t,target){
@@ -205,8 +206,8 @@ async function pipelineFromDraft(t,target){
   try{
     await createAiTask({kind:'pipeline',target,draft_id:p.draftId},
       aiTaskTitle('pipeline',target,p.draftTitle),'pipeline',target)
-    toast.success('已开始，生成好在这里确认')
-  }catch(e){toast.error(errMsg(e,'没建起来，稍后再试'))}
+    toast.success(tr('已开始，生成好在这里确认'))
+  }catch(e){toast.error(errMsg(e,tr('没建起来，稍后再试')))}
   busyTask.value=''
 }
 async function confirmItem(t,i){
@@ -217,8 +218,8 @@ async function confirmItem(t,i){
     else await api.post('/questions',questionConfirmPayload(res.items[i]))
     const saved=[...(t.savedItems||[]),i]
     aiTasks.value=upsertAiTaskEntry(aiTasks.value,{taskId:t.taskId,savedItems:saved});persistAi()
-    toast.success(t.target==='flashcards'?'已收进牌组':'已入库')
-  }catch(e){toast.error(errMsg(e,'确认失败，稍后再试'))}
+    toast.success(t.target==='flashcards'?tr('已收进牌组'):tr('已入库'))
+  }catch(e){toast.error(errMsg(e,tr('确认失败，稍后再试')))}
   busyItem.value=''
 }
 async function confirmAll(t){
@@ -242,7 +243,7 @@ async function runOneImport(t,f){
   try{
     if(isImportImage(f.name)){
       const r=await api.post('/ink-import',fd,{timeout:300000})
-      patchTask(t,{status:'done',note:'已导入成图片笔记，进书房了',docId:r.data.id??r.data.data?.id,progress:null})
+      patchTask(t,{status:'done',note:tr('已导入成图片笔记，进书房了'),docId:r.data.id??r.data.data?.id,progress:null})
       loadServerTasks()
       return true
     }
@@ -252,7 +253,7 @@ async function runOneImport(t,f){
       const task=await pollImportTask(async id=>(await api.get('/import/tasks/'+id)).data,r.data.task_id,
         x=>patchTask(t,{note:importTaskLabel(x),progress:x.progress??null}))
       loadServerTasks()
-      if(task.status==='failed')throw new Error(task.error||'导入失败，请重试')
+      if(task.status==='failed')throw new Error(task.error||tr('导入失败，请重试'))
       patchTask(t,{status:'done',note:importTaskLabel(task),docId:task.doc_id,progress:null})
       return true
     }
@@ -260,38 +261,38 @@ async function runOneImport(t,f){
     if(isZip){
       const bad=(r.data.results||[]).filter(x=>x.status==='failed')
       patchTask(t,{status:'done',progress:null,
-        note:`整包导入 ${r.data.ok_count} 篇进书房（私密）`+(r.data.skip_count?`，跳过 ${r.data.skip_count} 个`:'')+(bad.length?`，${bad.length} 篇没成：`+bad.map(x=>x.name).join('、'):'')})
+        note:tr('整包导入 {a} 篇进书房（私密）', { a: r.data.ok_count })+(r.data.skip_count?tr('，跳过 {a} 个', { a: r.data.skip_count }):'')+(bad.length?tr('，{a} 篇没成：', { a: bad.length })+bad.map(x=>x.name).join(tr('、')):'')})
     }else{
-      patchTask(t,{status:'done',note:(r.data.title||'')+'（私密，已进书房）',docId:r.data.id,progress:null})
+      patchTask(t,{status:'done',note:tr('{a}（私密，已进书房）',{a:r.data.title||''}),docId:r.data.id,progress:null})
     }
     return true
   }catch(e){
     const results=e?.response?.data?.results
-    const m=results?errMsg(e,'导入失败')+'：'+results.filter(x=>x.status!=='ok').map(x=>x.name+'（'+(x.error||'失败')+'）').join('；'):errMsg(e,'导入失败，稍后再试')
+    const m=results?errMsg(e,tr('导入失败'))+'：'+results.filter(x=>x.status!=='ok').map(x=>x.name+'（'+(x.error||tr('失败'))+'）').join('；'):errMsg(e,tr('导入失败，稍后再试'))
     patchTask(t,{status:'failed',note:m,progress:null});return false}
 }
 async function doImport(){
   if(busyImport.value)return
-  const files=Array.from(fileEl.value?.files||[]);if(!files.length){toast.error('先选个文件');return}
+  const files=Array.from(fileEl.value?.files||[]);if(!files.length){toast.error(tr('先选个文件'));return}
   busyImport.value=true
   let ok=0,bad=0
   for(const f of files){
-    const t=log('导入 '+f.name,'running','',null,'import')
+    const t=log(tr('导入 {a}', { a: f.name }),'running','',null,'import')
     importFiles.value={...importFiles.value,[t.id]:f}
-    const check=/\.zip$/i.test(f.name)?archiveFileCheck(f):(isImportImage(f.name)?(f.size>20*1024*1024?'文件超过 20MB':''):importFileCheck(f))
+    const check=/\.zip$/i.test(f.name)?archiveFileCheck(f):(isImportImage(f.name)?(f.size>20*1024*1024?tr('文件超过 20MB'):''):importFileCheck(f))
     if(check){patchTask(t,{status:'failed',note:check,progress:null});bad++;continue}
     if(await runOneImport(t,f))ok++;else bad++
   }
   if(fileEl.value)fileEl.value.value='';pickedNames.value=[]
   busyImport.value=false
   if(ok)loadDocs()
-  if(bad)toast.error(`成了 ${ok} 个，${bad} 个没成，在下面队列里点「只重试这个」`)
-  else toast.success('导入好了，已进书房（私密）')
+  if(bad)toast.error(tr('成了 {a} 个，{b} 个没成，在下面队列里点「只重试这个」', { a: ok, b: bad }))
+  else toast.success(tr('导入好了，已进书房（私密）'))
 }
 async function retryImport(t){
   const f=importFiles.value[t.id];if(!f||busyImport.value)return
   busyImport.value=true
-  if(await runOneImport(t,f)){toast.success('导入好了，已进书房（私密）');loadDocs()}
+  if(await runOneImport(t,f)){toast.success(tr('导入好了，已进书房（私密）'));loadDocs()}
   busyImport.value=false
 }
 // ── 导出队列：逐篇导，导好的 blob 留在本页可再次下载 ──
@@ -309,13 +310,13 @@ async function runExport(t){
     let blob,filename
     if(t.seriesId){
       const r=await api.post(`/series/${t.seriesId}/export`,null,{responseType:'blob',timeout:300000})
-      blob=r.data;filename=exportFilename(t.seriesTitle||'未命名合集','zip')
+      blob=r.data;filename=exportFilename(t.seriesTitle||tr('未命名合集'),'zip')
     }else if(t.backup){
       const r=await api.post('/export/backup',null,{responseType:'blob',timeout:300000})
-      blob=r.data;filename='知屿备份-'+new Date().toISOString().slice(0,10)+'.zip'
+      blob=r.data;filename=tr('知屿备份-{a}.zip', { a: new Date().toISOString().slice(0,10) })
     }else if(t.fmt==='md'){
       const r=await api.post(`/notes/${t.docId}/download`)
-      if(!(r.data.content||'').trim())throw new Error('笔记正文为空，无法导出')
+      if(!(r.data.content||'').trim())throw new Error(tr('笔记正文为空，无法导出'))
       blob=new Blob([r.data.content||''],{type:'text/markdown;charset=utf-8'})
       filename=exportFilename(r.data.title||t.docTitle,'md')
     }else{
@@ -325,11 +326,11 @@ async function runExport(t){
     filename=uniqueExportFilename(filename,tasks.value.filter(x=>x!==t&&x.status==='done').map(x=>x.note))
     patchTask(t,{status:'done',note:filename})
     saveBlob(t,blob,filename)
-    toast.success('导出好了：'+filename)
+    toast.success(tr('导出好了：{a}', { a: filename }))
   }catch(e){
     let m=''
     if(e?.response?.data instanceof Blob){try{m=parseExportErrorText(await e.response.data.text())}catch{}}
-    if(!m)m=e?.message&&!e?.response?e.message:errMsg(e,'导出失败，稍后再试')
+    if(!m)m=e?.message&&!e?.response?e.message:errMsg(e,tr('导出失败，稍后再试'))
     patchTask(t,{status:'failed',note:m});toast.error(m)
   }
 }
@@ -350,10 +351,10 @@ function enqueueExport(){
     const isDup=tasks.value.some(x=>x.kind==='export'&&x.docId===d.id&&x.fmt===fmt.value&&(x.mode||'article')===mode.value&&(x.status==='queued'||x.status==='running'))
     if(isDup){dup++;continue}
     const t=log(exportTaskTitle(d.title,fmt.value,mode.value),'queued','',d.id,'export')
-    Object.assign(t,{fmt:fmt.value,mode:mode.value,docTitle:d.title||'未命名'});added++
+    Object.assign(t,{fmt:fmt.value,mode:mode.value,docTitle:d.title||tr('未命名')});added++
   }
   save();picked.value=new Set()
-  toast.success(`已加入导出队列 ${added} 篇${dup?`，${dup} 篇已在队列里跳过`:''}，导好会自动下载`)
+  toast.success(tr('已加入导出队列 {a} 篇{b}，导好会自动下载', { a: added, b: dup ? tr('，{a} 篇已在队列里跳过', { a: dup }) : '' }))
   processQueue()
 }
 function retryExport(t){patchTask(t,{status:'queued',note:''});processQueue()}
@@ -362,30 +363,30 @@ async function loadMySeries(){
   if(seriesLoading.value)return
   seriesLoading.value=true
   try{const r=await api.get('/series/mine',{params:{limit:50,page:1}});mySeries.value=r.data.data?.items||[];seriesError.value=''}
-  catch(e){seriesError.value=errMsg(e,'我的合集没加载出来，整本导出先用不了，重新加载看看')}
+  catch(e){seriesError.value=errMsg(e,tr('我的合集没加载出来，整本导出先用不了，重新加载看看'))}
   seriesLoading.value=false
 }
 function enqueueSeries(s){
   const {added,task}=enqueueSeriesExport(tasks.value,s)
-  if(!added){toast.warning('这本已经在导出队列里了');return}
+  if(!added){toast.warning(tr('这本已经在导出队列里了'));return}
   tasks.value.unshift(task);save()
-  toast.success('已加入导出队列，导好会自动下载')
+  toast.success(tr('已加入导出队列，导好会自动下载'))
   processQueue()
 }
 function enqueueBackup(){
   const {added,task}=enqueueBackupExport(tasks.value)
-  if(!added){toast.warning('整库备份已经在导出队列里了');return}
+  if(!added){toast.warning(tr('整库备份已经在导出队列里了'));return}
   tasks.value.unshift(task);save()
-  toast.success('已加入导出队列，导好会自动下载')
+  toast.success(tr('已加入导出队列，导好会自动下载'))
   processQueue()
 }
 function removeTask(t){tasks.value=tasks.value.filter(x=>x!==t);const b={...blobs.value};delete b[t.id];blobs.value=b;save()}
 async function queryTask(){
   if(querying.value)return
-  if(!taskId.value.trim()){toast.warning('先填任务编号');return}
+  if(!taskId.value.trim()){toast.warning(tr('先填任务编号'));return}
   querying.value=true
   try{const r=await api.get('/ai/tasks/'+taskId.value.trim());taskState.value=r.data.data?.status||r.data.status||''}
-  catch(e){taskState.value='';toast.error(errMsg(e,'查不到这个任务'))}
+  catch(e){taskState.value='';toast.error(errMsg(e,tr('查不到这个任务')))}
   querying.value=false
 }
 const clearTasks=()=>{tasks.value=tasks.value.filter(t=>t.status==='queued'||t.status==='running');blobs.value={};save()}
@@ -395,7 +396,7 @@ async function loadServerTasks(){
   if(serverLoading.value)return
   serverLoading.value=true
   try{const r=await api.get('/import/tasks');serverTasks.value=r.data.tasks||[];serverError.value=''}
-  catch(e){serverError.value=errMsg(e,'导入任务没加载出来，重新加载看看')}
+  catch(e){serverError.value=errMsg(e,tr('导入任务没加载出来，重新加载看看'))}
   serverLoading.value=false
   const active=serverTasks.value.some(t=>t.status==='pending'||t.status==='running')
   if(active&&!serverTimer)serverTimer=setInterval(loadServerTasks,3000)
@@ -407,15 +408,15 @@ async function convertServer(t,kind){
   try{
     const r=await api.post(convertEndpoint(t.doc_id,kind))
     const task=await pollImportTask(async id=>(await api.get('/import/tasks/'+id)).data,r.data.task_id)
-    if(task.status==='failed')throw new Error(task.error||'转换失败，请重试')
-    toast.success(kind==='handwriting'?'已转成手写笔记（原件还在）':'已转成文字笔记（原件还在）')
-  }catch(e){toast.error(e?.response?errMsg(e,'转换失败，请重试'):(e.message||'转换失败，请重试'))}
+    if(task.status==='failed')throw new Error(task.error||tr('转换失败，请重试'))
+    toast.success(kind==='handwriting'?tr('已转成手写笔记（原件还在）'):tr('已转成文字笔记（原件还在）'))
+  }catch(e){toast.error(e?.response?errMsg(e,tr('转换失败，请重试')):(e.message||tr('转换失败，请重试')))}
   convertingId.value=0;loadServerTasks()
 }
 function onVisible(){if(document.visibilityState==='visible'){loadDocs();loadMySeries();startPolling();loadServerTasks()}}
 function onBeforeUnload(e){if(busyImport.value||tasks.value.some(t=>t.status==='queued'||t.status==='running')){e.preventDefault();e.returnValue=''}}
 onMounted(()=>{
-  if(!auth.isLogin){toast.warning('登录后就能导入、导出文件了');router.push({path:'/login',query:{redirect:'/zhiyu/tasks'}});return}
+  if(!auth.isLogin){toast.warning(tr('登录后就能导入、导出文件了'));router.push({path:'/login',query:{redirect:'/zhiyu/tasks'}});return}
   startPolling();loadDocs();loadMySeries();loadServerTasks();processQueue();document.addEventListener('visibilitychange',onVisible);window.addEventListener('beforeunload',onBeforeUnload)})
 onUnmounted(()=>{if(serverTimer)clearInterval(serverTimer);document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('beforeunload',onBeforeUnload)})
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 40px;max-width:1060px;margin:0 auto;box-sizing:border-box}

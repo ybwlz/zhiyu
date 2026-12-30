@@ -4,68 +4,69 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" aria-label="返回" @click="$router.back()">←</button>
-      <h1 class="box-title">草稿箱</h1>
-      <span class="box-count">{{ drafts.length + docDrafts.length }} 篇</span>
-      <button v-if="drafts.length + docDrafts.length" class="box-act" type="button" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
-      <button v-if="drafts.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">清空新建草稿</button>
+      <button class="box-back" type="button" :aria-label="$t('返回')" @click="$router.back()">←</button>
+      <h1 class="box-title">{{ $t('草稿箱') }}</h1>
+      <span class="box-count">{{ $t('{a} 篇', { a: drafts.length + docDrafts.length }) }}</span>
+      <button v-if="drafts.length + docDrafts.length" class="box-act" type="button" @click="toggleBatch">{{batch ? $t('取消批量') : $t('批量整理')}}</button>
+      <button v-if="drafts.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">{{ $t('清空新建草稿') }}</button>
     </div>
     <input v-if="drafts.length + docDrafts.length > 5 || q" v-model.trim="q" class="box-search" type="search"
-      placeholder="按标题找" aria-label="按标题找草稿" />
+      :placeholder="$t('按标题找')" :aria-label="$t('按标题找草稿')" />
     <p v-if="refreshError" class="box-refresh-err" role="alert">{{ refreshError }}
-      <button type="button" @click="load()">重新加载</button></p>
-    <div v-if="loading" class="box-tip">加载中…</div>
-    <EmptyState v-else-if="loadError" icon="pen" title="草稿箱没加载出来"
-      text="不是空的，是这次没拉到，草稿都还在" cta-text="重新加载" @cta="load(true)" />
-    <EmptyState v-else-if="!drafts.length && !docDrafts.length" icon="pen" title="草稿箱是空的"
-      text="新建笔记会先存在这里，点「完成」才进书房" cta-text="写一篇" @cta="$router.push('/zhiyu/edit')" />
-    <p v-else-if="!shownDrafts.length && !shownDocDrafts.length" class="box-tip">没找到「{{ q }}」，换个词试试<br /><button class="box-clear-q" type="button" @click="q = ''">清空搜索</button></p>
+      <button type="button" @click="load()">{{ $t('重新加载') }}</button></p>
+    <div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
+    <EmptyState v-else-if="loadError" icon="pen" :title="$t('草稿箱没加载出来')"
+      :text="$t('不是空的，是这次没拉到，草稿都还在')" :cta-text="$t('重新加载')" @cta="load(true)" />
+    <EmptyState v-else-if="!drafts.length && !docDrafts.length" icon="pen" :title="$t('草稿箱是空的')"
+      :text="$t('新建笔记会先存在这里，点「完成」才进书房')" :cta-text="$t('写一篇')" @cta="$router.push('/zhiyu/edit')" />
+    <p v-else-if="!shownDrafts.length && !shownDocDrafts.length" class="box-tip">{{ $t('没找到「{a}」，换个词试试', { a: q }) }}<br /><button class="box-clear-q" type="button" @click="q = ''">{{ $t('清空搜索') }}</button></p>
     <template v-else>
       <div v-for="d in shownDrafts" :key="'n' + d.id" class="box-item" :class="{ picked: picked.has('n' + d.id) }"
            role="button" tabindex="0" @click="onItem('n' + d.id, () => openDraft(d))" @keyup.enter="onItem('n' + d.id, () => openDraft(d))" @keydown.space.prevent.self="onItem('n' + d.id, () => openDraft(d))">
         <input v-if="batch" type="checkbox" class="box-check" :checked="picked.has('n' + d.id)"
-          :aria-label="'勾选：' + (d.title || '未命名草稿')" @click.stop="togglePick('n' + d.id)" />
+          :aria-label="$t('勾选：{a}', { a: d.title || $t('未命名草稿') })" @click.stop="togglePick('n' + d.id)" />
         <span class="box-main">
-          <span class="box-tag">新建草稿</span>
-          <b class="box-name">{{ d.title || '未命名草稿' }}</b>
+          <span class="box-tag">{{ $t('新建草稿') }}</span>
+          <b class="box-name">{{d.title || $t('未命名草稿')}}</b>
           <span v-if="firstLine(d.excerpt || d.content)" class="box-excerpt">{{ firstLine(d.excerpt || d.content) }}</span>
-          <span class="box-meta">{{ d.word_count || 0 }} 字<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
+          <span class="box-meta">{{ $t('{a} 字', { a: d.word_count || 0 }) }}<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
         </span>
         <span v-if="!batch" class="box-acts" @click.stop>
-          <button type="button" class="primary" :disabled="!!busyId" @click="publish(d)">{{ busyId === 'n' + d.id ? '处理中…' : '完成' }}</button>
-          <button type="button" :disabled="!!busyId" @click.stop="toggleMore(d, $event)">更多</button>
+          <button type="button" class="primary" :disabled="!!busyId" @click="publish(d)">{{busyId === 'n' + d.id ? $t('处理中…') : $t('完成')}}</button>
+          <button type="button" :disabled="!!busyId" @click.stop="toggleMore(d, $event)">{{ $t('更多') }}</button>
         </span>
       </div>
       <div v-for="d in shownDocDrafts" :key="'d' + d.doc_id" class="box-item" :class="{ picked: picked.has('d' + d.doc_id) }"
            role="button" tabindex="0" @click="onItem('d' + d.doc_id, () => openDocDraft(d))" @keyup.enter="onItem('d' + d.doc_id, () => openDocDraft(d))" @keydown.space.prevent.self="onItem('d' + d.doc_id, () => openDocDraft(d))">
         <input v-if="batch" type="checkbox" class="box-check" :checked="picked.has('d' + d.doc_id)"
-          :aria-label="'勾选：' + (d.title || '未命名')" @click.stop="togglePick('d' + d.doc_id)" />
+          :aria-label="$t('勾选：{a}', { a: d.title || $t('未命名') })" @click.stop="togglePick('d' + d.doc_id)" />
         <span class="box-main">
-          <span class="box-tag alt">修改稿 · 未发布</span>
-          <b class="box-name">{{ d.title || '未命名' }}</b>
+          <span class="box-tag alt">{{ $t('修改稿 · 未发布') }}</span>
+          <b class="box-name">{{d.title || $t('未命名')}}</b>
           <span v-if="firstLine(d.excerpt)" class="box-excerpt">{{ firstLine(d.excerpt) }}</span>
-          <span class="box-meta">{{ d.word_count || 0 }} 字 · 线上版还没变<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
+          <span class="box-meta">{{ $t('{a} 字 · 线上版还没变', { a: d.word_count || 0 }) }}<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
         </span>
         <span v-if="!batch" class="box-acts" @click.stop>
-          <button type="button" class="danger" :disabled="!!busyId" @click="discardDocDraft(d)">丢弃修改稿</button>
+          <button type="button" class="danger" :disabled="!!busyId" @click="discardDocDraft(d)">{{ $t('丢弃修改稿') }}</button>
         </span>
       </div>
     </template>
     <!-- 草稿行「更多」菜单：出题/闪卡/删除收纳，主动作只留完成 -->
-    <div v-if="moreKey" class="box-more-menu" role="menu" aria-label="草稿更多操作" v-trap.menu="closeMore" :style="{ left: morePos.x + 'px', top: morePos.y + 'px' }" @click.stop>
-      <button type="button" :disabled="!!pipelineBusy" @click="closeMore(); startPipeline(moreDraft, 'questions')">出题</button>
-      <button type="button" :disabled="!!pipelineBusy" @click="closeMore(); startPipeline(moreDraft, 'flashcards')">生成闪卡</button>
-      <button type="button" class="danger" @click="closeMore(); removeDraft(moreDraft)">删除草稿</button>
+    <div v-if="moreKey" class="box-more-menu" role="menu" :aria-label="$t('草稿更多操作')" v-trap.menu="closeMore" :style="{ left: morePos.x + 'px', top: morePos.y + 'px' }" @click.stop>
+      <button type="button" :disabled="!!pipelineBusy" @click="closeMore(); startPipeline(moreDraft, 'questions')">{{ $t('出题') }}</button>
+      <button type="button" :disabled="!!pipelineBusy" @click="closeMore(); startPipeline(moreDraft, 'flashcards')">{{ $t('生成闪卡') }}</button>
+      <button type="button" class="danger" @click="closeMore(); removeDraft(moreDraft)">{{ $t('删除草稿') }}</button>
     </div>
     <div v-if="batch" class="box-bar">
-      <span class="box-bar-count">已勾 {{ picked.size }} 篇</span>
-      <button type="button" :disabled="!shownDrafts.length && !shownDocDrafts.length" @click="pickAllSeen">{{ seenAllPicked ? '取消全选看到的' : '全选看到的' }}</button>
-      <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchRemove">批量删除/丢弃</button>
+      <span class="box-bar-count">{{ $t('已勾 {a} 篇', { a: picked.size }) }}</span>
+      <button type="button" :disabled="!shownDrafts.length && !shownDocDrafts.length" @click="pickAllSeen">{{seenAllPicked ? $t('取消全选看到的') : $t('全选看到的')}}</button>
+      <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchRemove">{{ $t('批量删除/丢弃') }}</button>
     </div>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { confirmDialog } from '@/utils/confirm.js'
@@ -87,9 +88,9 @@ const batch = ref(false)
 const picked = ref(new Set())
 const q = ref('')
 const shownDrafts = computed(() => q.value
-  ? drafts.value.filter(d => (d.title || '未命名草稿').toLowerCase().includes(q.value.toLowerCase())) : drafts.value)
+  ? drafts.value.filter(d => (d.title || tr('未命名草稿')).toLowerCase().includes(q.value.toLowerCase())) : drafts.value)
 const shownDocDrafts = computed(() => q.value
-  ? docDrafts.value.filter(d => (d.title || '未命名').toLowerCase().includes(q.value.toLowerCase())) : docDrafts.value)
+  ? docDrafts.value.filter(d => (d.title || tr('未命名')).toLowerCase().includes(q.value.toLowerCase())) : docDrafts.value)
 
 const firstLine = (s) => {
   for (const line of String(s || '').split('\n')) {
@@ -119,7 +120,7 @@ async function load(reset = false) {
     // 已有列表时刷新失败不吞列表：留旧内容 + 明说可重试（与回收站同口径）
     const has = drafts.value.length + docDrafts.value.length > 0
     loadError.value = !has
-    refreshError.value = has ? '没刷新成，下面还是之前的内容，草稿都还在。' : ''
+    refreshError.value = has ? tr('没刷新成，下面还是之前的内容，草稿都还在。') : ''
   }
   loading.value = false
 }
@@ -132,18 +133,18 @@ async function startPipeline(d, target) {
     const payload = { kind: 'pipeline', target, draft_id: d.id }
     const r = await api.post('/ai/tasks', payload)
     const taskId = r.data?.data?.task_id
-    if (!taskId) throw new Error('任务没建起来')
+    if (!taskId) throw new Error(tr('任务没建起来'))
     registerAiTask({
       taskId, kind: 'pipeline', target,
-      title: aiTaskTitle('pipeline', target, d.title || '未命名草稿'),
+      title: aiTaskTitle('pipeline', target, d.title || tr('未命名草稿')),
       status: r.data.data.status || 'pending',
       params: payload, savedItems: [],
       at: new Date().toLocaleString('zh-CN', { hour12: false }),
     })
-    toast.success('已开始，去任务中心看进度')
+    toast.success(tr('已开始，去任务中心看进度'))
     router.push('/zhiyu/tasks')
   } catch (e) {
-    toast.error(humanError(e, '没建起来，稍后再试'))
+    toast.error(humanError(e, tr('没建起来，稍后再试')))
   }
   pipelineBusy.value = ''
 }
@@ -152,53 +153,53 @@ async function publish(d) {
   busyId.value = 'n' + d.id
   try {
     const r = await api.post(`/drafts/${d.id}/publish`, {})
-    toast.success('已完成，进书房了')
+    toast.success(tr('已完成，进书房了'))
     router.push('/zhiyu/edit/' + r.data.id)
   } catch (e) {
-    toast.error(humanError(e, '完成没成功，可以重试'))
+    toast.error(humanError(e, tr('完成没成功，可以重试')))
     busyId.value = null
   }
 }
 async function confirmBox(msg, title, ok) {
   try {
-    await confirmDialog(msg, title, { confirmButtonText: ok, cancelButtonText: '再想想', type: 'warning' })
+    await confirmDialog(msg, title, { confirmButtonText: ok, cancelButtonText: tr('再想想'), type: 'warning' })
     return true
   } catch { return false }
 }
 async function removeDraft(d) {
   if (busyId.value) return
-  if (!await confirmBox(`删除草稿「${d.title || '未命名草稿'}」？删了找不回来。`, '删除草稿', '删除')) return
+  if (!await confirmBox(tr('删除草稿「{a}」？删了找不回来。', { a: d.title || tr('未命名草稿') }), tr('删除草稿'), tr('删除'))) return
   busyId.value = 'n' + d.id
   try {
     await api.delete(`/drafts/${d.id}`)
     drafts.value = drafts.value.filter(x => x.id !== d.id)
-    toast.success('草稿已删除')
-  } catch (e) { toast.error(humanError(e, '删除没成功，可以重试')); load() }
+    toast.success(tr('草稿已删除'))
+  } catch (e) { toast.error(humanError(e, tr('删除没成功，可以重试'))); load() }
   busyId.value = null
 }
 async function discardDocDraft(d) {
   if (busyId.value) return
-  if (!await confirmBox(`丢弃「${d.title || '未命名'}」的修改稿？线上版保持原样。`, '丢弃修改稿', '丢弃')) return
+  if (!await confirmBox(tr('丢弃「{a}」的修改稿？线上版保持原样。', { a: d.title || tr('未命名') }), tr('丢弃修改稿'), tr('丢弃'))) return
   busyId.value = 'd' + d.doc_id
   try {
     await api.delete(`/docs/${d.doc_id}/draft`)
     docDrafts.value = docDrafts.value.filter(x => x.doc_id !== d.doc_id)
-    toast.success('修改稿已丢弃')
-  } catch (e) { toast.error(humanError(e, '丢弃没成功，可以重试')); load() }
+    toast.success(tr('修改稿已丢弃'))
+  } catch (e) { toast.error(humanError(e, tr('丢弃没成功，可以重试'))); load() }
   busyId.value = null
 }
 async function clearAll() {
   if (busy.value) return
   const keep = docDrafts.value.length
   if (!await confirmBox(
-    `清空全部 ${drafts.value.length} 篇新建草稿？删了找不回来。` +
-    (keep ? ` ${keep} 篇修改稿不受影响。` : ''), '清空草稿箱', '清空')) return
+    tr('清空全部 {a} 篇新建草稿？删了找不回来。', { a: drafts.value.length }) +
+    (keep ? tr('{a} 篇修改稿不受影响。', { a: keep }) : ''), tr('清空草稿箱'), tr('清空'))) return
   busy.value = true
   try {
     await api.delete('/drafts')
     drafts.value = []
-    toast.success('新建草稿已清空')
-  } catch (e) { toast.error(humanError(e, '清空没成功，可以重试')); load() }
+    toast.success(tr('新建草稿已清空'))
+  } catch (e) { toast.error(humanError(e, tr('清空没成功，可以重试'))); load() }
   busy.value = false
 }
 function toggleBatch() { batch.value = !batch.value; picked.value = new Set() }
@@ -231,9 +232,9 @@ async function batchRemove() {
   const nNew = keys.filter(k => k[0] === 'n').length
   const nDoc = keys.length - nNew
   const parts = []
-  if (nNew) parts.push(`${nNew} 篇新建草稿删掉`)
-  if (nDoc) parts.push(`${nDoc} 篇修改稿丢弃（线上版保持原样）`)
-  if (!await confirmBox(`${parts.join('，')}？没勾的不会动。`, '批量整理草稿', '就这样')) return
+  if (nNew) parts.push(tr('{a} 篇新建草稿删掉', { a: nNew }))
+  if (nDoc) parts.push(tr('{a} 篇修改稿丢弃（线上版保持原样）', { a: nDoc }))
+  if (!await confirmBox(tr('{a}？没勾的不会动。', { a: parts.join(tr('，')) }), tr('批量整理草稿'), tr('就这样'))) return
   busy.value = true
   const failed = []
   for (const key of keys) {
@@ -250,9 +251,9 @@ async function batchRemove() {
   busy.value = false
   if (failed.length) {
     picked.value = new Set(failed)
-    toast.error(`${keys.length - failed.length} 篇成了，${failed.length} 篇没成，已勾好可以只重试没成的`)
+    toast.error(tr('{a} 篇成了，{b} 篇没成，已勾好可以只重试没成的', { a: keys.length - failed.length, b: failed.length }))
   } else {
-    toast.success(`已处理 ${keys.length} 篇草稿`)
+    toast.success(tr('已处理 {a} 篇草稿', { a: keys.length }))
     toggleBatch()
   }
 }

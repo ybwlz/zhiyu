@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/index.js'
 // 网站版 MCP「能看哪些文件夹」纯函数（可单测）。
 // 口径与 App/后端一致：folder_ids 空 = 不限（能看全部）；非空只认勾选的
 // 文件夹本身，子文件夹不自动带上，要单独勾；未分类笔记在限定后也看不到。
@@ -8,7 +9,7 @@ export function flattenFolders(tree) {
     for (const n of nodes) {
       const id = Number(n?.id)
       if (!Number.isInteger(id) || id <= 0) continue
-      out.push({ id, name: String(n.name || '未命名文件夹'), depth })
+      out.push({ id, name: String(n.name || tr('未命名文件夹')), depth })
       walk(n.children, depth + 1)
     }
   }
@@ -18,11 +19,11 @@ export function flattenFolders(tree) {
 
 export function scopeSummary(folderIds, flat) {
   const ids = [...new Set((folderIds || []).map(Number).filter((x) => Number.isInteger(x) && x > 0))]
-  if (!ids.length) return '能看全部文件夹'
+  if (!ids.length) return tr('能看全部文件夹')
   const names = ids.map((id) => (flat || []).find((f) => f.id === id)?.name).filter(Boolean)
   return names.length
-    ? `只看 ${ids.length} 个文件夹：${names.join('、')}`
-    : `只看 ${ids.length} 个文件夹`
+    ? tr('只看 {a} 个文件夹：{b}', { a: ids.length, b: names.join('、') })
+    : tr('只看 {a} 个文件夹', { a: ids.length })
 }
 
 export function toggleFolderId(selected, id) {
@@ -52,7 +53,7 @@ export function isScopeDirty(a, b) {
 // 新建接入载荷：建之前先勾范围，一个不勾 folder_ids=[] 就是全部。
 export function createPayload(name, days, selected) {
   return {
-    name: String(name || '').trim() || '默认',
+    name: String(name || '').trim() || tr('默认'),
     expires_days: days ?? null,
     folder_ids: scopePayload(selected).folder_ids,
   }

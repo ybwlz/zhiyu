@@ -6,8 +6,8 @@
 <template>
   <div class="rankings-page">
     <header class="rk-head">
-      <h1 class="rk-title">排行榜</h1>
-      <p class="rk-sub">全站公开笔记 · 按累计互动排名</p>
+      <h1 class="rk-title">{{ $t('排行榜') }}</h1>
+      <p class="rk-sub">{{ $t('全站公开笔记 · 按累计互动排名') }}</p>
     </header>
 
     <div class="rk-tabs" role="tablist">
@@ -19,7 +19,7 @@
         :class="{ on: tab === t.key }"
         role="tab"
         @click="setTab(t.key)"
-      >{{ t.label }}</button>
+      >{{ $t(t.label) }}</button>
     </div>
 
     <!-- 加载骨架：5 行，和行同高同宽 -->
@@ -37,11 +37,11 @@
     <!-- 失败态：绝不能画成“没有笔记” -->
     <div v-else-if="loadError" class="rk-state">
       <span class="rk-state-icon"><AppIcon name="refresh" /></span>
-      <p class="rk-state-title">榜单加载失败</p>
-      <p class="rk-state-desc">网络出了点问题，榜单没拉下来。</p>
+      <p class="rk-state-title">{{ $t('榜单加载失败') }}</p>
+      <p class="rk-state-desc">{{ $t('网络出了点问题，榜单没拉下来。') }}</p>
       <div class="rk-state-actions">
-        <button type="button" class="rk-btn primary" @click="reload">重试</button>
-        <button type="button" class="rk-btn" @click="goSquare">去广场看看</button>
+        <button type="button" class="rk-btn primary" @click="reload">{{ $t('重试') }}</button>
+        <button type="button" class="rk-btn" @click="goSquare">{{ $t('去广场看看') }}</button>
       </div>
     </div>
 
@@ -49,23 +49,23 @@
     <div v-else-if="rows.length === 0" class="rk-state">
       <span class="rk-state-icon"><AppIcon name="flame" /></span>
       <p class="rk-state-title">{{ emptyCopy }}</p>
-      <p class="rk-state-desc">多给好笔记点个赞，榜单就热闹起来了。</p>
+      <p class="rk-state-desc">{{ $t('多给好笔记点个赞，榜单就热闹起来了。') }}</p>
       <div class="rk-state-actions">
-        <button type="button" class="rk-btn primary" @click="goSquare">去广场看看</button>
+        <button type="button" class="rk-btn primary" @click="goSquare">{{ $t('去广场看看') }}</button>
       </div>
     </div>
 
     <!-- 榜单列表 -->
     <div v-else class="rk-list">
       <div v-if="staleNote && staleTab === tab" class="rk-stale">{{ staleNote }}
-        <button type="button" class="rk-short-link" @click="reload">重试</button></div>
-      <div v-for="n in rows" :key="n.doc_id" class="rk-row" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openNote(n.public_id || n.doc_id)" @keydown.space.prevent.self="openNote(n.public_id || n.doc_id)" @click="openNote(n.public_id || n.doc_id)">
+        <button type="button" class="rk-short-link" @click="reload">{{ $t('重试') }}</button></div>
+      <div v-for="n in rows" :key="n.doc_id" class="rk-row" tabindex="0" role="button" :aria-label="$t('打开《{a}》', { a: n.title })" @keydown.enter.prevent.self="openNote(n.public_id || n.doc_id)" @keydown.space.prevent.self="openNote(n.public_id || n.doc_id)" @click="openNote(n.public_id || n.doc_id)">
         <span class="rk-no" :class="{ top: n.rank <= 3 }">{{ n.rank }}</span>
         <div class="rk-main">
           <div class="rk-row-title">{{ n.title }}</div>
           <div class="rk-row-meta">
             <template v-if="n.author_nickname">
-              <span class="rk-author" tabindex="0" role="button" :aria-label="'查看' + n.author_nickname + '的主页'" @keydown.enter.prevent.self="goUser(n.author_id)" @keydown.space.prevent.self="goUser(n.author_id)" @click.stop="goUser(n.author_id)">{{ n.author_nickname }}</span>
+              <span class="rk-author" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: n.author_nickname })" @keydown.enter.prevent.self="goUser(n.author_id)" @keydown.space.prevent.self="goUser(n.author_id)" @click.stop="goUser(n.author_id)">{{ n.author_nickname }}</span>
               <span> · {{ timeAgo(n.updated_at) }}</span>
             </template>
             <template v-else>{{ timeAgo(n.updated_at) }}</template>
@@ -75,15 +75,14 @@
         <i class="rk-div"></i>
       </div>
       <!-- 榜单短：不足 20 行时留一行提示 -->
-      <div v-if="rows.length < 20" class="rk-short">
-        站内互动还不多——多给好笔记点个赞，榜单就热闹起来了
-        <button type="button" class="rk-short-link" @click="goSquare">去广场看看 ›</button>
+      <div v-if="rows.length < 20" class="rk-short"> {{ $t('站内互动还不多——多给好笔记点个赞，榜单就热闹起来了') }} <button type="button" class="rk-short-link" @click="goSquare">{{ $t('去广场看看 ›') }}</button>
       </div>
     </div>
   </div>
 </template>
 
 <script>
+import { t as tr } from '@/i18n/index.js'
 import api from '@/utils/api.js'
 import AppIcon from '@/design/AppIcon.vue'
 
@@ -112,10 +111,10 @@ export default {
     },
     emptyCopy() {
       return this.tab === 'likes'
-        ? '还没有人点过赞'
+        ? tr('还没有人点过赞')
         : this.tab === 'favorites'
-          ? '还没有人收藏过笔记'
-          : '还没有产生热度'
+          ? tr('还没有人收藏过笔记')
+          : tr('还没有产生热度')
     },
   },
   methods: {
@@ -140,7 +139,7 @@ export default {
         }
       } catch (e) {
         if (!this.cache[key]) { if (key === this.tab) this.loadError = true }
-        else { this.staleNote = '刚才没刷新成功，下面还是之前的榜单。'; this.staleTab = key }
+        else { this.staleNote = tr('刚才没刷新成功，下面还是之前的榜单。'); this.staleTab = key }
       } finally {
         if (key === this.tab) this.loading = false
       }
@@ -160,7 +159,7 @@ export default {
         return s.endsWith('.0') ? s.slice(0, -2) : s
       }
       if (v < 10000) return one(v / 1000) + 'k'
-      return one(v / 10000) + '万'
+      return tr('{a}万', { a: one(v / 10000) })
     },
     openNote(id) { this.$router.push('/zhiyu/notes/' + id + '?from=notes') },
     goUser(uid) { if (uid) this.$router.push('/zhiyu/user/' + uid) },
@@ -169,10 +168,10 @@ export default {
       if (!s) return ''
       const d = new Date(String(s).replace(' ', 'T'))
       const diff = (Date.now() - d.getTime()) / 1000
-      if (diff < 3600) return Math.max(1, Math.floor(diff / 60)) + ' 分钟前'
-      if (diff < 86400) return Math.floor(diff / 3600) + ' 小时前'
-      if (diff < 86400 * 30) return Math.floor(diff / 86400) + ' 天前'
-      return `${d.getMonth() + 1}月${d.getDate()}日`
+      if (diff < 3600) return tr('{a} 分钟前', { a: Math.max(1, Math.floor(diff / 60)) })
+      if (diff < 86400) return tr('{a} 小时前', { a: Math.floor(diff / 3600) })
+      if (diff < 86400 * 30) return tr('{a} 天前', { a: Math.floor(diff / 86400) })
+      return tr('{a}月{b}日', { a: d.getMonth() + 1, b: d.getDate() })
     },
   },
   mounted() {

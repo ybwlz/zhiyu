@@ -4,15 +4,15 @@
   <div class="review-page">
     <div class="rv-head">
       <div>
-        <h1 class="rv-title">今日复习</h1>
+        <h1 class="rv-title">{{ $t('今日复习') }}</h1>
         <p class="rv-sub">
-          <template v-if="total">还剩 {{ queue.length }} / {{ total }} 条</template>
-          <template v-else-if="!statsKnown">复习情况没加载出来</template>
-          <template v-else-if="stats.reviewed_total">今天没有到期的了</template>
-          <template v-else>队列还是空的</template>
+          <template v-if="total">{{ $t('还剩 {a} / {b} 条', { a: queue.length, b: total }) }}</template>
+          <template v-else-if="!statsKnown">{{ $t('复习情况没加载出来') }}</template>
+          <template v-else-if="stats.reviewed_total">{{ $t('今天没有到期的了') }}</template>
+          <template v-else>{{ $t('队列还是空的') }}</template>
         </p>
       </div>
-      <div v-if="stats.streak > 0" class="rv-streak"><AppIcon name="flame" /> {{ stats.streak }} 天</div>
+      <div v-if="stats.streak > 0" class="rv-streak"><AppIcon name="flame" /> {{ $t('{a} 天', { a: stats.streak }) }}</div>
     </div>
 
     <!-- 进度 -->
@@ -23,52 +23,51 @@
     <!-- 卡片 -->
     <div v-if="current" class="rv-card">
       <div class="rv-card-top">
-        <span class="rv-type">{{ current.type || '未分类' }}</span>
-        <span class="rv-meta">
-          第 {{ (current.reps || 0) + 1 }} 次
-          <template v-if="current.last_reviewed_at"> · 上次 {{ current.last_reviewed_at }}</template>
+        <span class="rv-type">{{current.type || $t('未分类')}}</span>
+        <span class="rv-meta"> {{ $t('第 {a} 次', { a: (current.reps || 0) + 1 }) }} <template v-if="current.last_reviewed_at"> {{ $t('· 上次 {a}', { a: current.last_reviewed_at }) }}</template>
         </span>
       </div>
       <h2 class="rv-name">{{ current.title }}</h2>
       <p v-if="current.excerpt" class="rv-excerpt">{{ current.excerpt }}</p>
       <div class="rv-tags">
-        <span v-if="current.ann_count > 0"><AppIcon name="doc" /> {{ current.ann_count }} 条批注</span>
-        <span>间隔 {{ current.interval_days }} 天</span>
+        <span v-if="current.ann_count > 0"><AppIcon name="doc" /> {{ $t('{a} 条批注', { a: current.ann_count }) }}</span>
+        <span>{{ $t('间隔 {a} 天', { a: current.interval_days }) }}</span>
       </div>
 
-      <button class="rv-open" type="button" @click="openDoc">打开笔记看全文 →</button>
+      <button class="rv-open" type="button" @click="openDoc">{{ $t('打开笔记看全文 →') }}</button>
 
       <div class="rv-grades">
         <button class="rv-grade forgot" type="button" :disabled="busy" @click="grade('forgot')">
-          <b><AppIcon name="frown" /> 忘了</b><i>明天再来</i>
+          <b><AppIcon name="frown" /> {{ $t('忘了') }}</b><i>{{ $t('明天再来') }}</i>
         </button>
         <button class="rv-grade hard" type="button" :disabled="busy" @click="grade('hard')">
-          <b><AppIcon name="meh" /> 模糊</b><i>{{ hardLabel }}</i>
+          <b><AppIcon name="meh" /> {{ $t('模糊') }}</b><i>{{ hardLabel }}</i>
         </button>
         <button class="rv-grade good" type="button" :disabled="busy" @click="grade('good')">
-          <b><AppIcon name="smile" /> 记住了</b><i>拉长间隔</i>
+          <b><AppIcon name="smile" /> {{ $t('记住了') }}</b><i>{{ $t('拉长间隔') }}</i>
         </button>
       </div>
 
-      <button class="rv-skip" type="button" :disabled="busy" @click="skip">跳过这条</button>
+      <button class="rv-skip" type="button" :disabled="busy" @click="skip">{{ $t('跳过这条') }}</button>
     </div>
 
     <div v-else-if="loadError" class="rv-loading">
-      <p>{{ loadError }}，没加载出来，不代表今天复习完了。</p>
-      <button class="rv-open" type="button" style="max-width:220px" @click="load">重试</button>
+      <p>{{ $t('{a}，没加载出来，不代表今天复习完了。', { a: loadError }) }}</p>
+      <button class="rv-open" type="button" style="max-width:220px" @click="load">{{ $t('重试') }}</button>
     </div>
     <!-- 完成态 -->
-    <EmptyState v-else-if="loaded" icon="sparkles" title="今日复习完成"
-      :text="!statsKnown ? '今天没有到期的了' : stats.done_today ? `今天共复习 ${stats.done_today} 条` : '还没有需要复习的笔记'"
-      hint="去「发现」里看看别人的笔记，或从「我的」里把笔记加入复习"
-      cta-text="去发现" secondary-cta-text="我的笔记"
+    <EmptyState v-else-if="loaded" icon="sparkles" :title="$t('今日复习完成')"
+      :text="!statsKnown ? $t('今天没有到期的了') : stats.done_today ? $t('今天共复习 {a} 条', { a: stats.done_today }) : $t('还没有需要复习的笔记')"
+      :hint="$t('去「发现」里看看别人的笔记，或从「我的」里把笔记加入复习')"
+      :cta-text="$t('去发现')" :secondary-cta-text="$t('我的笔记')"
       @cta="$router.push('/zhiyu/notes')" @cta-secondary="$router.push('/zhiyu/admin')" />
 
-    <div v-else class="rv-loading">加载中…</div>
+    <div v-else class="rv-loading">{{ $t('加载中…') }}</div>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted } from 'vue'
 import toast from '@/utils/toast.js'
 import { useRouter } from 'vue-router'
@@ -91,7 +90,7 @@ const current = computed(() => queue.value[0] || null)
 //（与后端 grade 的 hard 分支同一公式），不再写死“3 天后”（P1'-2）
 const hardLabel = computed(() => {
   const d = current.value?.next_hard_days
-  return d ? `${d} 天后` : '3 天后'
+  return d ? tr('{a} 天后', { a: d }) : tr('3 天后')
 })
 const progress = computed(() => {
   if (!total.value) return 0
@@ -105,7 +104,7 @@ async function load() {
     queue.value = r.data.list || []
     total.value = r.data.total || 0
   } catch (e) {
-    loadError.value = e?.response?.data?.error || '复习列表加载失败'
+    loadError.value = e?.response?.data?.error || tr('复习列表加载失败')
   }
   loadStats()
   loaded.value = true
@@ -121,7 +120,7 @@ async function grade(g) {
     window.dispatchEvent(new CustomEvent('zhiyu:review-changed'))
     loadStats()
   } catch (e) {
-    toast.error(e?.response?.data?.error || '提交失败')
+    toast.error(e?.response?.data?.error || tr('提交失败'))
   } finally {
     busy.value = false
   }
@@ -136,7 +135,7 @@ async function loadStats() {
 }
 
 function skip() {
-  if (queue.value.length <= 1) { toast.info('这是最后一条了'); return }
+  if (queue.value.length <= 1) { toast.info(tr('这是最后一条了')); return }
   queue.value.push(queue.value.shift())
 }
 

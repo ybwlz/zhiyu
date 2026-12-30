@@ -12,8 +12,11 @@ import library from './en-library.js'
 import readerEditor from './en-reader-editor.js'
 import profileMallPet from './en-profile-mall-pet.js'
 import aiUtils from './en-ai-utils.js'
+import study from './en-study.js'
+import tasksSeries from './en-tasks-series.js'
+import social from './en-social.js'
 
-export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils }
+export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils, ...study, ...tasksSeries, ...social }
 export const LANGUAGE_KEY = 'zhiyu_language'
 
 export const i18nState = reactive({ pref: 'system', locale: 'zh' })

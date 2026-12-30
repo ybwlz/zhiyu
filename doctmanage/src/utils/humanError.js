@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/index.js'
 import { classifyNetError } from './netState.js'
 
 // 后端错误码翻成人话：server_error / not_found / empty_draft 这类原始枚举
@@ -14,13 +15,13 @@ const CODE_TEXT = {
 export function humanError(e, fallback) {
   const raw = e?.response?.data?.error
   const msg = typeof raw === 'string' ? raw : raw?.message
-  if (msg && CODE_TEXT[msg]) return CODE_TEXT[msg]
+  if (msg && CODE_TEXT[msg]) return tr(CODE_TEXT[msg])
   // 纯英文下划线代码一律不露，换成兜底人话
   if (msg && /^[a-z][a-z0-9_]*$/.test(msg)) return fallback
   if (msg) return msg
   const kind = classifyNetError(e)
-  if (kind === 'timeout') return '等太久没等到回应，结果没确认成，可能已经生效了，刷新看看'
-  if (kind === 'offline') return '连不上服务器，可能是网络断了，恢复后会自动刷新'
-  if (kind === 'server') return '服务器开小差了，稍后再试'
+  if (kind === 'timeout') return tr('等太久没等到回应，结果没确认成，可能已经生效了，刷新看看')
+  if (kind === 'offline') return tr('连不上服务器，可能是网络断了，恢复后会自动刷新')
+  if (kind === 'server') return tr('服务器开小差了，稍后再试')
   return fallback
 }

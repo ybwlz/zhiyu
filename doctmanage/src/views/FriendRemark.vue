@@ -2,13 +2,13 @@
      备注单向私有：只在我的好友列表里显示，对方看不到。 -->
 <template>
   <div class="remark-page">
-    <button type="button" class="back-btn" @click="goBack">‹ 返回好友</button>
-    <h2 class="page-title">好友备注</h2>
+    <button type="button" class="back-btn" @click="goBack">{{ $t('‹ 返回好友') }}</button>
+    <h2 class="page-title">{{ $t('好友备注') }}</h2>
 
-    <div v-if="loading" class="r-state">加载中…</div>
+    <div v-if="loading" class="r-state">{{ $t('加载中…') }}</div>
     <div v-else-if="loadError" class="r-state">
       <p>{{ loadError }}</p>
-      <button type="button" class="save-btn" @click="load">重新加载</button>
+      <button type="button" class="save-btn" @click="load">{{ $t('重新加载') }}</button>
     </div>
     <template v-else>
       <div class="r-who">
@@ -19,23 +19,24 @@
         </div>
       </div>
 
-      <label class="r-label" for="remark-input">备注名</label>
+      <label class="r-label" for="remark-input">{{ $t('备注名') }}</label>
       <input id="remark-input" v-model="remark" class="r-input" maxlength="30"
-        placeholder="给他起个只有你看得到的名字" @keyup.enter="save" />
-      <p class="r-hint">最多 30 个字（已输入 {{ remark.length }} / 30），只在你的好友列表和关注动态里显示，对方看不到。清空保存即去掉备注。</p>
+        :placeholder="$t('给他起个只有你看得到的名字')" @keyup.enter="save" />
+      <p class="r-hint">{{ $t('最多 30 个字（已输入 {a} / 30），只在你的好友列表和关注动态里显示，对方看不到。清空保存即去掉备注。', { a: remark.length }) }}</p>
       <p v-if="saveError" class="r-error">{{ saveError }}</p>
 
       <div class="r-actions">
         <button type="button" class="save-btn" :disabled="saving || !changed" @click="save">
-          {{ saving ? '保存中…' : '保存备注' }}
+          {{saving ? $t('保存中…') : $t('保存备注')}}
         </button>
-        <button v-if="friend.remark" type="button" class="clear-btn" :disabled="saving" @click="clearRemark">去掉备注</button>
+        <button v-if="friend.remark" type="button" class="clear-btn" :disabled="saving" @click="clearRemark">{{ $t('去掉备注') }}</button>
       </div>
     </template>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
@@ -57,7 +58,7 @@ const goBack = async () => {
   // 改了没存就返回，先问一句，不悄悄丢掉输入
   if (changed.value) {
     try {
-      await confirmDialog('备注还没保存，确定离开吗？', '未保存', { confirmButtonText: '离开', cancelButtonText: '继续编辑', type: 'warning' })
+      await confirmDialog(tr('备注还没保存，确定离开吗？'), tr('未保存'), { confirmButtonText: tr('离开'), cancelButtonText: tr('继续编辑'), type: 'warning' })
     } catch (e) { return }
   }
   router.push('/zhiyu/friends?tab=friends')
@@ -70,13 +71,13 @@ const load = async () => {
     const res = await api.get('/friends')
     const row = (res.data.list || []).find((x) => String(x.id) === String(route.params.rid))
     if (!row || row.status !== 'accepted') {
-      loadError.value = '这位好友不在你的好友列表里了'
+      loadError.value = tr('这位好友不在你的好友列表里了')
       return
     }
     friend.value = row
     remark.value = row.remark || ''
   } catch (e) {
-    loadError.value = '没加载出来，可能是网络问题'
+    loadError.value = tr('没加载出来，可能是网络问题')
   } finally {
     loading.value = false
   }
@@ -89,11 +90,11 @@ const save = async () => {
   try {
     await api.put('/friends/' + route.params.rid + '/remark', { remark: remark.value.trim() })
     friend.value.remark = remark.value.trim() // 已存：返回时不再误报未保存
-    toast.success(remark.value.trim() ? '备注已保存' : '备注已去掉')
+    toast.success(remark.value.trim() ? tr('备注已保存') : tr('备注已去掉'))
     goBack()
   } catch (e) {
     // 失败留页明说可重试，不假装存上了
-    saveError.value = (e.response?.data?.error || '没保存成功') + '，请重试'
+    saveError.value = tr('{a}，请重试', { a: e.response?.data?.error || tr('没保存成功') })
   } finally {
     saving.value = false
   }

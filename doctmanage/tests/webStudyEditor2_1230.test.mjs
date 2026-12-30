@@ -32,7 +32,7 @@ test('草稿箱批量条手机上不压底部导航', () => {
 })
 
 test('回收站空状态「回书房」去书房', () => {
-  assert.match(recycle, /cta-text="回书房" @cta="\$router\.push\('\/zhiyu\/admin'\)"/, '回书房=/zhiyu/admin')
+  assert.match(recycle, /:cta-text="\$t\('回书房'\)" @cta="\$router\.push\('\/zhiyu\/admin'\)"/, '回书房=/zhiyu/admin')
 })
 
 test('代码块：未知语言保留、围栏加长防截断、空代码禁用保存', () => {

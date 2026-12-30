@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/index.js'
 // 导入任务人话与分流（2026-12-30）：后端 classify/async/tasks/convert
 // 的网页侧口径一处维护，书房导入页与任务中心共用，不各写一套。
 export const IMPORT_MODES = [
@@ -15,7 +16,7 @@ export function classifyDefaultMode(info) {
 }
 export function classifyKindLabel(info) {
   if (!info) return ''
-  const kind = { handwriting: '手写 PDF', scan: '扫描件', document: '普通文档' }[info.kind] || '普通文档'
+  const kind = { handwriting: tr('手写 PDF'), scan: tr('扫描件'), document: tr('普通文档') }[info.kind] || tr('普通文档')
   return info.reason ? `${kind}：${info.reason}` : kind
 }
 export function importTaskDone(task) {
@@ -23,11 +24,11 @@ export function importTaskDone(task) {
 }
 export function importTaskLabel(task) {
   if (!task) return ''
-  if (task.status === 'failed') return '没成：' + (task.error || '导入失败，请重试')
+  if (task.status === 'failed') return tr('没成：') + (task.error || tr('导入失败，请重试'))
   if (task.status === 'done') {
-    return task.kind === 'handwriting' ? '已导入成手写笔记，进书房了' : '已导入成文字笔记，进书房了'
+    return task.kind === 'handwriting' ? tr('已导入成手写笔记，进书房了') : tr('已导入成文字笔记，进书房了')
   }
-  const stage = task.stage_label || '排队中'
+  const stage = task.stage_label || tr('排队中')
   return task.progress ? `${stage}（${task.progress}%）` : stage
 }
 export function convertEndpoint(docId, kind) {
@@ -51,5 +52,5 @@ export async function pollImportTask(fetchTask, taskId, onTick, opts = {}) {
     }
     await sleep(interval)
   }
-  throw new Error('导入还在后台跑，去任务中心看进度')
+  throw new Error(tr('导入还在后台跑，去任务中心看进度'))
 }

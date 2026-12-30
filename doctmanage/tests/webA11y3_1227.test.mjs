@@ -90,7 +90,7 @@ test('图标钮/符号钮有名字，行内操作钮名字带对象名', () => {
     ['views/AdminPanel.vue', /modal-close"[^>]*aria-label="关闭"/],
     ['views/AdminPanel.vue', /banUser\(u\)"[^>]*:aria-label=|:aria-label="[^"]*"[^>]*banUser\(u\)/],
     ['views/AdminPanel.vue', /delDoc\(d\)"[^>]*:aria-label=|:aria-label="[^"]*"[^>]*delDoc\(d\)/],
-    ['views/Friends.vue', /:aria-label="'给' \+ \(u\.nickname/],
+    ['views/Friends.vue', /:aria-label="\$t\('给\{a\}发消息', \{ a: \(u\.nickname/],
     ['views/Messages.vue', /g-remove"[^>]*:aria-label="[^"]*m\.nickname/],
     ['views/NoteReader.vue', /rd-ol-x"[^>]*:aria-label="\$t\('关闭目录'\)"/],
     ['views/NoteReader.vue', /att-preview-x"[^>]*:aria-label="\$t\('关闭附件预览'\)"/],

@@ -3,40 +3,40 @@
 <template>
   <div class="follows-page">
     <div class="fw-head">
-      <button class="fw-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="fw-title">{{ ownerName ? ownerName + '的关注与粉丝' : '关注与粉丝' }}</h1>
+      <button class="fw-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="fw-title">{{ownerName ? $t('{a}的关注与粉丝', { a: ownerName }) : $t('关注与粉丝')}}</h1>
     </div>
 
     <div class="fw-tabs" role="tablist">
-      <button type="button" class="fw-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">关注 {{ following.length }}</button>
-      <button type="button" class="fw-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">粉丝 {{ followers.length }}</button>
-      <button type="button" class="fw-tab" :class="{ on: tab === 'recommended' }" @click="switchTab('recommended')">推荐</button>
+      <button type="button" class="fw-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">{{ $t('关注 {a}', { a: following.length }) }}</button>
+      <button type="button" class="fw-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">{{ $t('粉丝 {a}', { a: followers.length }) }}</button>
+      <button type="button" class="fw-tab" :class="{ on: tab === 'recommended' }" @click="switchTab('recommended')">{{ $t('推荐') }}</button>
     </div>
 
     <div v-if="tab !== 'recommended'" class="fw-search">
       <AppIcon name="search" />
-      <input v-model="q" type="search" aria-label="搜索昵称或用户名" placeholder="搜索昵称或用户名…" />
-      <button v-if="q" class="fw-clear" type="button" @click="q = ''" aria-label="清空搜索">×</button>
+      <input v-model="q" type="search" :aria-label="$t('搜索昵称或用户名')" :placeholder="$t('搜索昵称或用户名…')" />
+      <button v-if="q" class="fw-clear" type="button" @click="q = ''" :aria-label="$t('清空搜索')">×</button>
     </div>
-    <p v-else class="fw-rec-hint">根据公开笔记与粉丝数，为你推荐值得关注的人</p>
+    <p v-else class="fw-rec-hint">{{ $t('根据公开笔记与粉丝数，为你推荐值得关注的人') }}</p>
 
-    <div v-if="loading" class="center">加载中…</div>
+    <div v-if="loading" class="center">{{ $t('加载中…') }}</div>
     <template v-else>
-      <EmptyState v-if="loadError && tab !== 'recommended'" icon="refresh" title="列表没加载出来" :text="loadError" cta-text="重新加载" @cta="loadLists" />
-      <EmptyState v-else-if="tab !== 'recommended' && q.trim() && !filtered.length" icon="search" :title="'没有找到「' + q.trim() + '」'" :text="tab === 'following' ? '你关注的人里没有这个名字，换个关键词或清除搜索看看全部' : '你的粉丝里没有这个名字，换个关键词或清除搜索看看全部'" cta-text="清除搜索" @cta="q = ''" />
-      <EmptyState v-else-if="tab === 'following' && !filtered.length" icon="users" title="还没有关注任何人" text="去「推荐」里找找感兴趣的人吧" cta-text="看看推荐" @cta="switchTab('recommended')" />
-      <EmptyState v-else-if="tab === 'followers' && !filtered.length" icon="users" title="还没有粉丝" text="多发笔记，慢慢会有人关注你" />
-      <EmptyState v-else-if="tab === 'recommended' && recError" icon="refresh" title="推荐没加载出来" :text="recError" cta-text="重新加载" @cta="loadRecommended" />
-      <EmptyState v-else-if="tab === 'recommended' && !recommended.length" icon="users" title="暂无推荐" text="等你多读多写，推荐会慢慢出现" />
+      <EmptyState v-if="loadError && tab !== 'recommended'" icon="refresh" :title="$t('列表没加载出来')" :text="loadError" :cta-text="$t('重新加载')" @cta="loadLists" />
+      <EmptyState v-else-if="tab !== 'recommended' && q.trim() && !filtered.length" icon="search" :title="$t('没有找到「{a}」', { a: q.trim() })" :text="tab === 'following' ? $t('你关注的人里没有这个名字，换个关键词或清除搜索看看全部') : $t('你的粉丝里没有这个名字，换个关键词或清除搜索看看全部')" :cta-text="$t('清除搜索')" @cta="q = ''" />
+      <EmptyState v-else-if="tab === 'following' && !filtered.length" icon="users" :title="$t('还没有关注任何人')" :text="$t('去「推荐」里找找感兴趣的人吧')" :cta-text="$t('看看推荐')" @cta="switchTab('recommended')" />
+      <EmptyState v-else-if="tab === 'followers' && !filtered.length" icon="users" :title="$t('还没有粉丝')" :text="$t('多发笔记，慢慢会有人关注你')" />
+      <EmptyState v-else-if="tab === 'recommended' && recError" icon="refresh" :title="$t('推荐没加载出来')" :text="recError" :cta-text="$t('重新加载')" @cta="loadRecommended" />
+      <EmptyState v-else-if="tab === 'recommended' && !recommended.length" icon="users" :title="$t('暂无推荐')" :text="$t('等你多读多写，推荐会慢慢出现')" />
       <div v-else class="fw-list">
-        <div v-for="u in filtered" :key="u.id" class="fw-row" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u)" @keydown.space.prevent.self="goUser(u)" @click="goUser(u)">
+        <div v-for="u in filtered" :key="u.id" class="fw-row" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u)" @keydown.space.prevent.self="goUser(u)" @click="goUser(u)">
           <span class="fw-avatar"><img loading="lazy" decoding="async" v-if="u.avatar" :src="u.avatar" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></span>
           <span class="fw-info">
             <span class="fw-name">{{ u.nickname || u.username }}</span>
-            <span class="fw-bio">{{ u.bio || ('@' + u.username + (u.points ? ' · 知屿币 ' + u.points : '')) }}</span>
+            <span class="fw-bio">{{u.bio || ('@' + u.username + (u.points ? $t('· 知屿币 {a}', { a: u.points }): ''))}}</span>
           </span>
-          <button v-if="!u.is_me" type="button" class="fw-follow" :class="{ on: u.is_following }" :disabled="followBusy === u.id" :aria-label="(u.is_following ? '取消关注' : '关注') + (u.nickname || u.username)" @click.stop="toggleFollow(u)">
-            {{ tab === 'followers' ? (u.is_following ? '已关注' : '回关') : (u.is_following ? '已关注' : '+ 关注') }}
+          <button v-if="!u.is_me" type="button" class="fw-follow" :class="{ on: u.is_following }" :disabled="followBusy === u.id" :aria-label="(u.is_following ? $t('取消关注') : $t('关注')) + (u.nickname || u.username)" @click.stop="toggleFollow(u)">
+            {{tab === 'followers' ? (u.is_following ? $t('已关注') : $t('回关')) : (u.is_following ? $t('已关注') : $t('+ 关注'))}}
           </button>
         </div>
       </div>
@@ -45,6 +45,7 @@
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from '@/utils/toast.js'
@@ -91,7 +92,7 @@ const resolveOwner = async () => {
     ownerName.value = r.data.nickname || r.data.username || ''
     return true
   } catch (e) {
-    toast.error('用户不存在')
+    toast.error(tr('用户不存在'))
     router.push('/zhiyu/learn')
     return false
   }
@@ -109,7 +110,7 @@ const loadLists = async () => {
     followers.value = f2.data
   } catch (e) {
     // 以前失败就清空列表：看着像「还没有关注任何人」，其实是没加载出来
-    loadError.value = '可能是网络不通，你的关注和粉丝都在，重新加载看看。'
+    loadError.value = tr('可能是网络不通，你的关注和粉丝都在，重新加载看看。')
   }
   loading.value = false
 }
@@ -121,7 +122,7 @@ const loadRecommended = async () => {
     const r = await api.get('/users/recommended')
     recommended.value = r.data
     recLoaded.value = true
-  } catch (e) { recError.value = '可能是网络不通，重新加载看看。' }
+  } catch (e) { recError.value = tr('可能是网络不通，重新加载看看。') }
 }
 
 const switchTab = (t) => {
@@ -131,17 +132,17 @@ const switchTab = (t) => {
 }
 
 const toggleFollow = async (u) => {
-  if (!auth.isLogin) { toast.warning('登录后就能关注了'); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
+  if (!auth.isLogin) { toast.warning(tr('登录后就能关注了')); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   if (followBusy.value) return // 开关式接口：连点两次等于没关注，处理中锁住
   followBusy.value = u.id
   try {
     const res = await api.post('/follows/toggle', { user_id: u.id })
     u.is_following = res.data.following
-    toast.success(u.is_following ? '已关注' : '已取消关注')
+    toast.success(u.is_following ? tr('已关注') : tr('已取消关注'))
     if (!u.is_following && tab.value === 'following') {
       following.value = following.value.filter((x) => x.id !== u.id)
     }
-  } catch (e) { toast.error(e.response?.data?.error || '操作失败') }
+  } catch (e) { toast.error(e.response?.data?.error || tr('操作失败')) }
   followBusy.value = null
 }
 

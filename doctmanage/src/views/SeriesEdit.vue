@@ -5,48 +5,48 @@
 <template>
   <div class="se-page">
     <div class="se-head">
-      <button class="se-back" type="button" @click="goBack" aria-label="返回">←</button>
-      <h1 class="se-title">{{ isNew ? '新建合集' : '编辑合集' }}</h1>
+      <button class="se-back" type="button" @click="goBack" :aria-label="$t('返回')">←</button>
+      <h1 class="se-title">{{isNew ? $t('新建合集') : $t('编辑合集')}}</h1>
     </div>
 
-    <div v-if="loading" class="se-tip">加载中…</div>
-    <EmptyState v-else-if="loadError" icon="refresh" title="合集没打开" :text="loadError" cta-text="重新加载" @cta="load" />
+    <div v-if="loading" class="se-tip">{{ $t('加载中…') }}</div>
+    <EmptyState v-else-if="loadError" icon="refresh" :title="$t('合集没打开')" :text="loadError" :cta-text="$t('重新加载')" @cta="load" />
     <template v-else>
       <div v-if="isNew" class="seg" role="tablist">
-        <button type="button" :class="{ on: mode === 'upload' }" @click="mode = 'upload'">整套上传成一本</button>
-        <button type="button" :class="{ on: mode === 'pick' }" @click="mode = 'pick'">从公开文章编</button>
+        <button type="button" :class="{ on: mode === 'upload' }" @click="mode = 'upload'">{{ $t('整套上传成一本') }}</button>
+        <button type="button" :class="{ on: mode === 'pick' }" @click="mode = 'pick'">{{ $t('从公开文章编') }}</button>
       </div>
 
       <!-- 基本信息 -->
       <section class="se-card">
         <div class="se-basic">
           <div class="se-cover">
-            <BookCover :doc="{ title: title || '合集名', cover, type: '合集' }" size="lg" />
+            <BookCover :doc="{ title: title || $t('合集名'), cover, type: $t('合集') }" size="lg" />
             <div class="se-cover-acts">
-              <label class="se-btn small">{{ coverBusy ? '上传中…' : cover ? '换封面' : '上传封面' }}
+              <label class="se-btn small">{{coverBusy ? $t('上传中…') : cover ? $t('换封面') : $t('上传封面')}}
                 <input type="file" accept="image/*" hidden :disabled="coverBusy" @change="onCoverPick" /></label>
-              <button v-if="cover" type="button" class="se-btn small ghost" @click="cover = ''">清除封面</button>
+              <button v-if="cover" type="button" class="se-btn small ghost" @click="cover = ''">{{ $t('清除封面') }}</button>
             </div>
-            <p class="se-hint">不传封面就用彩色封面印合集名</p>
+            <p class="se-hint">{{ $t('不传封面就用彩色封面印合集名') }}</p>
           </div>
           <div class="se-fields">
-            <label class="se-label">合集名字</label>
-            <input v-model="title" class="se-input" maxlength="120" aria-label="合集名字" placeholder="合集名字" />
-            <label class="se-label">简介</label>
+            <label class="se-label">{{ $t('合集名字') }}</label>
+            <input v-model="title" class="se-input" maxlength="120" :aria-label="$t('合集名字')" :placeholder="$t('合集名字')" />
+            <label class="se-label">{{ $t('简介') }}</label>
             <textarea v-model="description" class="se-input area" maxlength="2000" rows="3"
-              aria-label="这个合集讲什么，按什么顺序读" placeholder="这个合集讲什么，按什么顺序读"></textarea>
+              :aria-label="$t('这个合集讲什么，按什么顺序读')" :placeholder="$t('这个合集讲什么，按什么顺序读')"></textarea>
           </div>
         </div>
       </section>
 
       <!-- 整套上传（新建）/ 补章节（编辑） -->
       <section v-if="isNew ? mode === 'upload' : true" class="se-card">
-        <h2 class="se-h2">{{ isNew ? '整套文件' : '补章节' }}</h2>
-        <p class="se-hint">{{ isNew
-          ? '一次多选整套文件（md / docx / pdf / txt 等），按下面的顺序成一本，传好就是公开章节。'
-          : '多选文件补进这个合集，排在现有目录后面；传好就是公开章节。' }}</p>
+        <h2 class="se-h2">{{isNew ? $t('整套文件') : $t('补章节')}}</h2>
+        <p class="se-hint">{{isNew
+          ? $t('一次多选整套文件（md / docx / pdf / txt 等），按下面的顺序成一本，传好就是公开章节。')
+          : $t('多选文件补进这个合集，排在现有目录后面；传好就是公开章节。')}}</p>
         <label class="se-btn" :class="{ disabled: uploading }">
-          {{ entries.length ? '再选文件' : '选择文件（可多选）' }}
+          {{entries.length ? $t('再选文件') : $t('选择文件（可多选）')}}
           <input type="file" multiple hidden :disabled="uploading"
             accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" @change="onPickFiles" /></label>
         <p v-if="dedupeNote" class="se-hint warn">{{ dedupeNote }}</p>
@@ -56,65 +56,64 @@
             <span class="se-no">{{ (isNew ? 0 : chapterCount) + i + 1 }}</span>
             <div class="se-row-main">
               <input v-model="e.title" class="se-row-title" :disabled="uploading || e.status === 'created' || e.status === 'existing'"
-                aria-label="章节名" placeholder="章节名" />
+                :aria-label="$t('章节名')" :placeholder="$t('章节名')" />
               <span class="se-row-sub">{{ e.filename }}
-                <template v-if="e.status === 'created' || e.status === 'existing'"> · 已传好</template>
-                <template v-else-if="e.status === 'failed'" class="err"> · 没传好：{{ e.error }}</template>
+                <template v-if="e.status === 'created' || e.status === 'existing'"> {{ $t('· 已传好') }}</template>
+                <template v-else-if="e.status === 'failed'" class="err"> {{ $t('· 没传好：{a}', { a: e.error }) }}</template>
               </span>
             </div>
             <div class="se-row-acts">
-              <button type="button" :disabled="uploading || i === 0" @click="moveEntry(i, -1)" aria-label="上移">↑</button>
-              <button type="button" :disabled="uploading || i === entries.length - 1" @click="moveEntry(i, 1)" aria-label="下移">↓</button>
+              <button type="button" :disabled="uploading || i === 0" @click="moveEntry(i, -1)" :aria-label="$t('上移')">↑</button>
+              <button type="button" :disabled="uploading || i === entries.length - 1" @click="moveEntry(i, 1)" :aria-label="$t('下移')">↓</button>
               <button v-if="e.status !== 'created' && e.status !== 'existing'" type="button" :disabled="uploading"
-                @click="entries.splice(i, 1)">移出</button>
+                @click="entries.splice(i, 1)">{{ $t('移出') }}</button>
             </div>
           </div>
         </div>
 
         <div v-if="uploading" class="se-progress">
           <div class="se-bar"><i :style="{ width: uploadPct + '%' }"></i></div>
-          <p class="se-hint">正在上传并逐篇导入（{{ uploadPct }}%），文件多时要等一会儿，别关页面。</p>
+          <p class="se-hint">{{ $t('正在上传并逐篇导入（{a}%），文件多时要等一会儿，别关页面。', { a: uploadPct }) }}</p>
         </div>
         <p v-if="batchNote" class="se-hint" :class="{ warn: failedCount }">{{ batchNote }}</p>
         <div class="se-acts">
-          <button v-if="failedCount && createdSeriesId" type="button" class="se-btn" :disabled="uploading" @click="retryFailed">
-            重试没传好的（{{ failedCount }} 篇）</button>
+          <button v-if="failedCount && createdSeriesId" type="button" class="se-btn" :disabled="uploading" @click="retryFailed"> {{ $t('重试没传好的（{a} 篇）', { a: failedCount }) }}</button>
           <button v-if="!isNew && entries.length && !failedCount" type="button" class="se-btn primary"
             :disabled="uploading || !pendingCount" @click="appendChapters">
-            {{ uploading ? '上传中…' : '补进合集（' + pendingCount + ' 篇）' }}</button>
+            {{uploading ? $t('上传中…') : $t('补进合集（{a} 篇）', { a: pendingCount })}}</button>
         </div>
       </section>
 
       <!-- 从公开文章编（新建选文 / 编辑添加） -->
       <section v-if="isNew ? mode === 'pick' : true" class="se-card">
-        <h2 class="se-h2">{{ isNew ? '选文章' : '添加文章' }}</h2>
-        <p class="se-hint">只能编自己已公开的文章<template v-if="privateCount">；你还有 {{ privateCount }} 篇未公开，先公开才能编进来</template>。</p>
-        <input v-model="pickQuery" class="se-input" aria-label="搜自己的文章" placeholder="搜自己的文章" />
-        <div v-if="pickLoading" class="se-tip">加载中…</div>
-        <EmptyState v-else-if="pickError" icon="refresh" title="文章没加载出来" :text="pickError" cta-text="重新加载" @cta="loadMyDocs" />
-        <EmptyState v-else-if="!pickable.length" icon="book" title="没有可编的公开文章"
-          text="先把文章设为公开，再回来编进合集" />
+        <h2 class="se-h2">{{isNew ? $t('选文章') : $t('添加文章')}}</h2>
+        <p class="se-hint">{{ $t('只能编自己已公开的文章') }}<template v-if="privateCount">{{ $t('；你还有 {a} 篇未公开，先公开才能编进来', { a: privateCount }) }}</template>。</p>
+        <input v-model="pickQuery" class="se-input" :aria-label="$t('搜自己的文章')" :placeholder="$t('搜自己的文章')" />
+        <div v-if="pickLoading" class="se-tip">{{ $t('加载中…') }}</div>
+        <EmptyState v-else-if="pickError" icon="refresh" :title="$t('文章没加载出来')" :text="pickError" :cta-text="$t('重新加载')" @cta="loadMyDocs" />
+        <EmptyState v-else-if="!pickable.length" icon="book" :title="$t('没有可编的公开文章')"
+          :text="$t('先把文章设为公开，再回来编进合集')" />
         <div v-else class="se-list">
           <label v-for="d in pickableShown" :key="d.id" class="se-row pick">
             <input type="checkbox" :checked="pickedIds.includes(d.id)" @change="togglePick(d.id)" />
-            <span class="se-row-main"><span class="se-pick-title">{{ d.title || '未命名' }}</span>
-              <span class="se-row-sub">{{ d.type || '笔记' }}</span></span>
-            <span v-if="pickedIds.includes(d.id)" class="se-picked-no">第 {{ pickedIds.indexOf(d.id) + 1 }} 章</span>
+            <span class="se-row-main"><span class="se-pick-title">{{d.title || $t('未命名')}}</span>
+              <span class="se-row-sub">{{d.type || $t('笔记')}}</span></span>
+            <span v-if="pickedIds.includes(d.id)" class="se-picked-no">{{ $t('第 {a} 章', { a: pickedIds.indexOf(d.id) + 1 }) }}</span>
           </label>
           <button v-if="pickable.length > pickableShown.length" type="button" class="se-btn ghost"
-            @click="pickShown += 30">查看更多（共 {{ pickable.length }} 篇，已显示 {{ pickableShown.length }} 篇）</button>
+            @click="pickShown += 30">{{ $t('查看更多（共 {a} 篇，已显示 {b} 篇）', { a: pickable.length, b: pickableShown.length }) }}</button>
         </div>
         <div v-if="!isNew && pickedIds.length" class="se-acts">
           <button type="button" class="se-btn primary" :disabled="saving" @click="addPicked">
-            {{ saving ? '添加中…' : '把选中的 ' + pickedIds.length + ' 篇加进合集' }}</button>
+            {{saving ? $t('添加中…') : $t('把选中的 {a} 篇加进合集', { a: pickedIds.length })}}</button>
         </div>
       </section>
 
       <!-- 现有章节（编辑） -->
       <section v-if="!isNew" class="se-card">
-        <h2 class="se-h2">目录（{{ chapters.length }} 章）</h2>
-        <EmptyState v-if="!chapters.length" icon="book-open" title="还没有章节"
-          text="在上面添加公开文章，或补章节整套上传" />
+        <h2 class="se-h2">{{ $t('目录（{a} 章）', { a: chapters.length }) }}</h2>
+        <EmptyState v-if="!chapters.length" icon="book-open" :title="$t('还没有章节')"
+          :text="$t('在上面添加公开文章，或补章节整套上传')" />
         <div v-else class="se-list">
           <div v-for="(c, i) in chapters" :key="c.doc_id" class="se-row">
             <span class="se-no">{{ i + 1 }}</span>
@@ -122,47 +121,47 @@
               <template v-if="renamingId === c.doc_id">
                 <input v-model="renameText" class="se-row-title" maxlength="255" @keyup.enter="saveRename(c)" />
               </template>
-              <span v-else class="se-pick-title">{{ c.title || '未命名' }}
-                <span v-if="c.visibility !== 'public'" class="se-tag">未公开</span></span>
+              <span v-else class="se-pick-title">{{c.title || $t('未命名')}}
+                <span v-if="c.visibility !== 'public'" class="se-tag">{{ $t('未公开') }}</span></span>
             </div>
             <div class="se-row-acts">
               <template v-if="renamingId === c.doc_id">
-                <button type="button" :disabled="saving" @click="saveRename(c)">保存</button>
-                <button type="button" @click="renamingId = null">取消</button>
+                <button type="button" :disabled="saving" @click="saveRename(c)">{{ $t('保存') }}</button>
+                <button type="button" @click="renamingId = null">{{ $t('取消') }}</button>
               </template>
               <template v-else>
-                <button type="button" :disabled="saving || i === 0" @click="moveChapterAt(i, -1)" aria-label="上移">↑</button>
-                <button type="button" :disabled="saving || i === chapters.length - 1" @click="moveChapterAt(i, 1)" aria-label="下移">↓</button>
-                <button type="button" :disabled="saving" @click="startRename(c)">改名</button>
-                <button type="button" :disabled="saving" @click="removeChapter(c)">移出</button>
+                <button type="button" :disabled="saving || i === 0" @click="moveChapterAt(i, -1)" :aria-label="$t('上移')">↑</button>
+                <button type="button" :disabled="saving || i === chapters.length - 1" @click="moveChapterAt(i, 1)" :aria-label="$t('下移')">↓</button>
+                <button type="button" :disabled="saving" @click="startRename(c)">{{ $t('改名') }}</button>
+                <button type="button" :disabled="saving" @click="removeChapter(c)">{{ $t('移出') }}</button>
               </template>
             </div>
           </div>
         </div>
-        <p class="se-hint">移出只是不在这个合集里，文章本身还在。顺序改完自动保存。</p>
+        <p class="se-hint">{{ $t('移出只是不在这个合集里，文章本身还在。顺序改完自动保存。') }}</p>
       </section>
 
       <!-- 底部动作 -->
       <div class="se-foot">
         <button v-if="isNew" type="button" class="se-btn primary big" :disabled="saving || uploading" @click="createSeries">
-          {{ uploading ? '上传中…' : saving ? '创建中…' : mode === 'upload' ? '发布合集' : '创建合集' }}</button>
+          {{uploading ? $t('上传中…') : saving ? $t('创建中…') : mode === 'upload' ? $t('发布合集') : $t('创建合集')}}</button>
         <template v-else>
           <button type="button" class="se-btn primary big" :disabled="saving || uploading" @click="saveBasic">
-            {{ saving ? '保存中…' : '保存名字/简介/封面' }}</button>
-          <button type="button" class="se-btn big" @click="$router.push('/zhiyu/series/' + seriesId)">看合集页</button>
+            {{saving ? $t('保存中…') : $t('保存名字/简介/封面')}}</button>
+          <button type="button" class="se-btn big" @click="$router.push('/zhiyu/series/' + seriesId)">{{ $t('看合集页') }}</button>
         </template>
       </div>
 
       <!-- 删除合集（编辑，页内一句话确认） -->
       <section v-if="!isNew" class="se-card danger">
         <template v-if="!confirmDelete">
-          <button type="button" class="se-btn ghost danger-text" @click="confirmDelete = true">删除这个合集</button>
+          <button type="button" class="se-btn ghost danger-text" @click="confirmDelete = true">{{ $t('删除这个合集') }}</button>
         </template>
         <template v-else>
-          <p class="se-hint">删除「{{ title }}」？文章本身不会被删，只是这个合集和目录没了。</p>
+          <p class="se-hint">{{ $t('删除「{a}」？文章本身不会被删，只是这个合集和目录没了。', { a: title }) }}</p>
           <div class="se-acts">
-            <button type="button" class="se-btn danger-btn" :disabled="saving" @click="deleteSeries">删除</button>
-            <button type="button" class="se-btn ghost" @click="confirmDelete = false">取消</button>
+            <button type="button" class="se-btn danger-btn" :disabled="saving" @click="deleteSeries">{{ $t('删除') }}</button>
+            <button type="button" class="se-btn ghost" @click="confirmDelete = false">{{ $t('取消') }}</button>
           </div>
         </template>
       </section>
@@ -171,6 +170,7 @@
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import toast from '@/utils/toast.js'
@@ -217,15 +217,15 @@ async function load() {
   try {
     const r = await api.get('/series/' + seriesId.value)
     const d = r.data.data || {}
-    if (!d.is_mine) { loadError.value = '这不是你的合集，不能在这里编辑。'; loading.value = false; return }
+    if (!d.is_mine) { loadError.value = tr('这不是你的合集，不能在这里编辑。'); loading.value = false; return }
     title.value = d.title || ''
     description.value = d.description || ''
     cover.value = d.cover || ''
     chapters.value = d.chapters || []
   } catch (e) {
     loadError.value = e?.response?.status === 404
-      ? '这个合集不存在，可能已被删除。'
-      : '可能是网络不通，合集还在，重新加载看看。'
+      ? tr('这个合集不存在，可能已被删除。')
+      : tr('可能是网络不通，合集还在，重新加载看看。')
   }
   loading.value = false
 }
@@ -240,9 +240,9 @@ async function onCoverPick(e) {
   fd.append('file', file)
   try {
     const r = await api.post('/upload/image', fd)
-    if (r.data?.url) { cover.value = r.data.url; toast.success('封面已上传，保存后生效') }
-    else toast.error('封面没传上去，再试一次')
-  } catch (err) { toast.error(errMsg(err, '封面上传失败，再试一次')) }
+    if (r.data?.url) { cover.value = r.data.url; toast.success(tr('封面已上传，保存后生效')) }
+    else toast.error(tr('封面没传上去，再试一次'))
+  } catch (err) { toast.error(errMsg(err, tr('封面上传失败，再试一次'))) }
   coverBusy.value = false
 }
 
@@ -264,9 +264,9 @@ function onPickFiles(e) {
   if (!files.length) return
   const { kept, skipped } = dedupeUploadFiles([...entries.value.map(x => x.file), ...files])
   const fresh = kept.slice(entries.value.length)
-  dedupeNote.value = skipped ? `有 ${skipped} 份和已选的同名同大小，跳过了，没重复加。` : ''
+  dedupeNote.value = skipped ? tr('有 {a} 份和已选的同名同大小，跳过了，没重复加。', { a: skipped }) : ''
   if (entries.value.length + fresh.length > 50) {
-    toast.warning('一次最多传 50 个文件，多出来的没加进来')
+    toast.warning(tr('一次最多传 50 个文件，多出来的没加进来'))
   }
   for (const f of fresh.slice(0, 50 - entries.value.length)) {
     entries.value.push({
@@ -307,8 +307,8 @@ function applyResults(data) {
   entries.value = mergeBatchResults(entries.value, data?.results || [])
   const ok = entries.value.filter(e => e.status === 'created' || e.status === 'existing').length
   batchNote.value = failedCount.value
-    ? `已传好 ${ok} 篇，${failedCount.value} 篇没传好（原因在每篇下面）。只重试没传好的就行，已传好的不会重复。`
-    : `全部 ${ok} 篇都传好了。`
+    ? tr('已传好 {a} 篇，{b} 篇没传好（原因在每篇下面）。只重试没传好的就行，已传好的不会重复。', { a: ok, b: failedCount.value })
+    : tr('全部 {a} 篇都传好了。', { a: ok })
   if (data?.series?.chapters) chapters.value = data.series.chapters
 }
 
@@ -320,7 +320,7 @@ function onBeforeUnload(ev) {
 }
 onBeforeRouteLeave(() => {
   if (!uploading.value) return true
-  return window.confirm('还在上传。离开的话，已传好的章节不会丢，没传好的之后回来补就行。确定离开？')
+  return window.confirm(tr('还在上传。离开的话，已传好的章节不会丢，没传好的之后回来补就行。确定离开？'))
 })
 
 // ── 选文 ──
@@ -337,7 +337,7 @@ async function loadMyDocs() {
     const r = await api.get('/docs', { params: { scope: 'mine' } })
     myDocs.value = Array.isArray(r.data) ? r.data : []
   } catch (e) {
-    if (e?.response?.status !== 401) pickError.value = '可能是网络不通，你的文章还在，重新加载看看。'
+    if (e?.response?.status !== 401) pickError.value = tr('可能是网络不通，你的文章还在，重新加载看看。')
   }
   pickLoading.value = false
 }
@@ -356,9 +356,9 @@ function togglePick(id) {
 
 // ── 新建 ──
 async function createSeries() {
-  if (!title.value.trim()) { toast.warning('先给合集起个名字'); return }
+  if (!title.value.trim()) { toast.warning(tr('先给合集起个名字')); return }
   if (mode.value === 'upload') {
-    if (!entries.value.length) { toast.warning('先选择整套文件'); return }
+    if (!entries.value.length) { toast.warning(tr('先选择整套文件')); return }
     if (createdSeriesId.value) { await retryFailed(); return }
     uploading.value = true
     uploadPct.value = 0
@@ -372,11 +372,11 @@ async function createSeries() {
       createdSeriesId.value = data.series?.id ?? null
       applyResults(data)
       if (!failedCount.value && createdSeriesId.value) {
-        toast.success('合集发布好了')
+        toast.success(tr('合集发布好了'))
         router.push('/zhiyu/series/' + createdSeriesId.value)
       }
     } catch (e) {
-      batchNote.value = errMsg(e, '没传上去，可能是网络断了。文件都还在列表里，重新点发布就行。')
+      batchNote.value = errMsg(e, tr('没传上去，可能是网络断了。文件都还在列表里，重新点发布就行。'))
     }
     uploading.value = false
     return
@@ -392,28 +392,28 @@ async function createSeries() {
       try {
         await api.put(`/series/${id}/items`, { doc_ids: pickedIds.value })
       } catch (e) {
-        toast.error('合集建好了，但文章没编进去：' + errMsg(e, '稍后到编辑页再加'))
+        toast.error(tr('合集建好了，但文章没编进去：{a}', { a: errMsg(e, tr('稍后到编辑页再加')) }))
         router.push('/zhiyu/series/' + id + '/edit')
         saving.value = false
         return
       }
     }
-    toast.success('合集创建好了')
+    toast.success(tr('合集创建好了'))
     router.push('/zhiyu/series/' + id)
-  } catch (e) { toast.error(errMsg(e, '创建失败，再试一次')) }
+  } catch (e) { toast.error(errMsg(e, tr('创建失败，再试一次'))) }
   saving.value = false
 }
 
 // ── 编辑：基本信息 / 目录 / 添加 / 补章 / 改名 / 删除 ──
 async function saveBasic() {
-  if (!title.value.trim()) { toast.warning('合集名字不能为空'); return }
+  if (!title.value.trim()) { toast.warning(tr('合集名字不能为空')); return }
   saving.value = true
   try {
     await api.put('/series/' + seriesId.value, {
       title: title.value.trim(), description: description.value, cover: cover.value || null,
     })
-    toast.success('已保存')
-  } catch (e) { toast.error(errMsg(e, '没保存上，再试一次')) }
+    toast.success(tr('已保存'))
+  } catch (e) { toast.error(errMsg(e, tr('没保存上，再试一次'))) }
   saving.value = false
 }
 async function saveItems(nextChapters, okText) {
@@ -425,7 +425,7 @@ async function saveItems(nextChapters, okText) {
     if (okText) toast.success(okText)
     return true
   } catch (e) {
-    toast.error(errMsg(e, '没保存上，目录还是原来的，再试一次'))
+    toast.error(errMsg(e, tr('没保存上，目录还是原来的，再试一次')))
     return false
   } finally { saving.value = false }
 }
@@ -440,26 +440,26 @@ async function removeChapter(c) {
   const prev = chapters.value
   const next = chapters.value.filter(x => x.doc_id !== c.doc_id)
   chapters.value = next
-  if (!await saveItems(next, '已移出合集，文章本身还在')) chapters.value = prev
+  if (!await saveItems(next, tr('已移出合集，文章本身还在'))) chapters.value = prev
 }
 async function addPicked() {
   const byId = new Map(myDocs.value.map(d => [d.id, d]))
   const next = [...chapters.value,
     ...pickedIds.value.map(id => ({ doc_id: id, title: byId.get(id)?.title, visibility: 'public' }))]
-  if (await saveItems(next, '已加进合集')) pickedIds.value = []
+  if (await saveItems(next, tr('已加进合集'))) pickedIds.value = []
 }
 const renamingId = ref(null)
 const renameText = ref('')
 function startRename(c) { renamingId.value = c.doc_id; renameText.value = c.title || '' }
 async function saveRename(c) {
-  if (!renameText.value.trim()) { toast.warning('章节名不能为空'); return }
+  if (!renameText.value.trim()) { toast.warning(tr('章节名不能为空')); return }
   saving.value = true
   try {
     const r = await api.put(`/series/${seriesId.value}/items/${c.doc_id}`, { title: renameText.value.trim() })
     chapters.value = r.data.data?.chapters || chapters.value
     renamingId.value = null
-    toast.success('章节名改好了')
-  } catch (e) { toast.error(errMsg(e, '没改上，再试一次')) }
+    toast.success(tr('章节名改好了'))
+  } catch (e) { toast.error(errMsg(e, tr('没改上，再试一次'))) }
   saving.value = false
 }
 async function appendChapters() {
@@ -478,7 +478,7 @@ async function appendChapters() {
     applyResults(r.data.data || {})
     if (!failedCount.value) entries.value = []
   } catch (e) {
-    batchNote.value = errMsg(e, '没传上去，可能是网络断了。文件都还在列表里，重新点补进合集就行。')
+    batchNote.value = errMsg(e, tr('没传上去，可能是网络断了。文件都还在列表里，重新点补进合集就行。'))
   }
   uploading.value = false
 }
@@ -494,12 +494,12 @@ async function retryFailed() {
     const r = await api.post(`/series/${sid}/batch-upload`, fd, uploadCfg)
     applyResults(r.data.data || {})
     if (!failedCount.value) {
-      toast.success('都传好了')
+      toast.success(tr('都传好了'))
       if (isNew.value) router.push('/zhiyu/series/' + sid)
       else entries.value = []
     }
   } catch (e) {
-    batchNote.value = errMsg(e, '重试没传上去，可能是网络断了，再点一次重试就行。')
+    batchNote.value = errMsg(e, tr('重试没传上去，可能是网络断了，再点一次重试就行。'))
   }
   uploading.value = false
 }
@@ -508,9 +508,9 @@ async function deleteSeries() {
   saving.value = true
   try {
     await api.delete('/series/' + seriesId.value)
-    toast.success('合集已删除，文章本身还在')
+    toast.success(tr('合集已删除，文章本身还在'))
     router.push('/zhiyu/series')
-  } catch (e) { toast.error(errMsg(e, '没删掉，再试一次')) }
+  } catch (e) { toast.error(errMsg(e, tr('没删掉，再试一次'))) }
   saving.value = false
 }
 

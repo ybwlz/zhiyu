@@ -3,34 +3,34 @@
 <template>
   <div class="box-page" @touchstart.passive="swipeStart" @touchend.passive="swipeEnd">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="box-title">题库</h1>
-      <span class="box-count">练过的题掌握度会涨，答错进错题本</span>
+      <button class="box-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="box-title">{{ $t('题库') }}</h1>
+      <span class="box-count">{{ $t('练过的题掌握度会涨，答错进错题本') }}</span>
     </div>
     <div class="seg">
-      <button type="button" :class="{ on: tab === 'practice' }" @click="switchTab('practice')">抽题练习</button>
-      <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">我的题目</button>
-      <button type="button" :class="{ on: tab === 'wrong' }" @click="switchTab('wrong')">错题本</button>
-      <button type="button" :class="{ on: tab === 'history' }" @click="switchTab('history')">考试记录</button>
-      <button type="button" :class="{ on: tab === 'generate' }" @click="switchTab('generate')">AI 出题</button>
+      <button type="button" :class="{ on: tab === 'practice' }" @click="switchTab('practice')">{{ $t('抽题练习') }}</button>
+      <button type="button" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">{{ $t('我的题目') }}</button>
+      <button type="button" :class="{ on: tab === 'wrong' }" @click="switchTab('wrong')">{{ $t('错题本') }}</button>
+      <button type="button" :class="{ on: tab === 'history' }" @click="switchTab('history')">{{ $t('考试记录') }}</button>
+      <button type="button" :class="{ on: tab === 'generate' }" @click="switchTab('generate')">{{ $t('AI 出题') }}</button>
     </div>
 
-    <div v-if="loading" class="box-tip">加载中…</div>
+    <div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
     <div v-else-if="loadError && tab !== 'generate'" class="done">
-      <p>{{ loadError }}，没加载出来，不代表没有题。</p>
-      <button type="button" class="pill primary" @click="switchTab(tab)">重试</button>
+      <p>{{ $t('{a}，没加载出来，不代表没有题。', { a: loadError }) }}</p>
+      <button type="button" class="pill primary" @click="switchTab(tab)">{{ $t('重试') }}</button>
     </div>
 
     <template v-else-if="tab === 'practice'">
-      <EmptyState v-if="!queue.length" icon="target" title="没有可练的题"
-        text="按主题让 AI 出几道，或从笔记出题到任务中心，确认入库后这里就能练"
-        cta-text="去 AI 出题" secondary-cta-text="去任务中心"
+      <EmptyState v-if="!queue.length" icon="target" :title="$t('没有可练的题')"
+        :text="$t('按主题让 AI 出几道，或从笔记出题到任务中心，确认入库后这里就能练')"
+        :cta-text="$t('去 AI 出题')" :secondary-cta-text="$t('去任务中心')"
         @cta="switchTab('generate')" @cta-secondary="$router.push('/zhiyu/tasks')" />
       <template v-else-if="idx < queue.length">
         <div class="q-nav">
-          <button type="button" class="pill small" :disabled="idx === 0" @click="go(idx - 1)">← 上一题</button>
-          <p class="q-progress">第 {{ idx + 1 }} / {{ queue.length }} 题 · {{ qtypeLabel(cur.qtype) }}<template v-if="redoingWrong"> · 错题重做</template></p>
-          <button type="button" class="pill small" :disabled="idx + 1 >= queue.length" @click="go(idx + 1)">下一题 →</button>
+          <button type="button" class="pill small" :disabled="idx === 0" @click="go(idx - 1)">{{ $t('← 上一题') }}</button>
+          <p class="q-progress">{{ $t('第 {a} / {b} 题 · {c}', { a: idx + 1, b: queue.length, c: qtypeLabel(cur.qtype) }) }}<template v-if="redoingWrong"> {{ $t('· 错题重做') }}</template></p>
+          <button type="button" class="pill small" :disabled="idx + 1 >= queue.length" @click="go(idx + 1)">{{ $t('下一题 →') }}</button>
         </div>
         <p v-if="cur.material" class="q-material">{{ cur.material }}</p>
         <p class="q-stem">{{ cur.stem }}</p>
@@ -43,126 +43,126 @@
             <b>{{ o.key }}</b><span>{{ o.text }}</span>
           </button>
         </div>
-        <input v-else-if="cur.qtype === 'blank'" v-model="text" class="q-input" aria-label="填你的答案" placeholder="填你的答案" :disabled="!!result" @keyup.enter="submit" />
+        <input v-else-if="cur.qtype === 'blank'" v-model="text" class="q-input" :aria-label="$t('填你的答案')" :placeholder="$t('填你的答案')" :disabled="!!result" @keyup.enter="submit" />
         <div v-else-if="cur.qtype === 'judge'" class="opts">
-          <button type="button" class="opt" :class="{ picked: judgePick === true, right: result && result.answer === true, wrong: result && judgePick === true && result.answer !== true }" :disabled="!!result" @click="judgePick = true"><b>对</b><span>这句话对</span></button>
-          <button type="button" class="opt" :class="{ picked: judgePick === false, right: result && result.answer === false, wrong: result && judgePick === false && result.answer !== false }" :disabled="!!result" @click="judgePick = false"><b>错</b><span>这句话错</span></button>
+          <button type="button" class="opt" :class="{ picked: judgePick === true, right: result && result.answer === true, wrong: result && judgePick === true && result.answer !== true }" :disabled="!!result" @click="judgePick = true"><b>{{ $t('对') }}</b><span>{{ $t('这句话对') }}</span></button>
+          <button type="button" class="opt" :class="{ picked: judgePick === false, right: result && result.answer === false, wrong: result && judgePick === false && result.answer !== false }" :disabled="!!result" @click="judgePick = false"><b>{{ $t('错') }}</b><span>{{ $t('这句话错') }}</span></button>
         </div>
         <template v-else>
-          <textarea v-model="text" class="q-textarea" rows="5" aria-label="写你的答案" placeholder="写你的答案，写完让 AI 按评分标准逐点判；也可以先看参考答案自评" :disabled="!!result" />
+          <textarea v-model="text" class="q-textarea" rows="5" :aria-label="$t('写你的答案')" :placeholder="$t('写你的答案，写完让 AI 按评分标准逐点判；也可以先看参考答案自评')" :disabled="!!result" />
           <div v-if="!result" class="row-acts wrap">
-            <button type="button" class="pill primary" :disabled="submitting || !text.trim()" @click="submitAiGrade">{{ submitting ? 'AI 判分中…' : '交卷，AI 判分' }}</button>
-            <button type="button" class="pill" @click="openRubric(cur)">评分标准</button>
-            <button v-if="!showAnswer" type="button" class="pill" @click="showAnswer = true">看参考答案自评</button>
+            <button type="button" class="pill primary" :disabled="submitting || !text.trim()" @click="submitAiGrade">{{submitting ? $t('AI 判分中…') : $t('交卷，AI 判分')}}</button>
+            <button type="button" class="pill" @click="openRubric(cur)">{{ $t('评分标准') }}</button>
+            <button v-if="!showAnswer" type="button" class="pill" @click="showAnswer = true">{{ $t('看参考答案自评') }}</button>
           </div>
-          <p v-if="!text.trim() && !result" class="hint">写了答案才能 AI 判分；没确认评分标准时 AI 不会黑箱给分，会先把标准给你确认。</p>
-          <p v-if="showAnswer" class="q-answer">参考答案：{{ formatAnswer(cur.qtype, cur.answer) }}</p>
+          <p v-if="!text.trim() && !result" class="hint">{{ $t('写了答案才能 AI 判分；没确认评分标准时 AI 不会黑箱给分，会先把标准给你确认。') }}</p>
+          <p v-if="showAnswer" class="q-answer">{{ $t('参考答案：{a}', { a: formatAnswer(cur.qtype, cur.answer) }) }}</p>
           <div v-if="showAnswer && !result" class="row-acts">
-            <button type="button" class="pill primary" :disabled="submitting" @click="submitEssay(true)">我答对了</button>
-            <button type="button" class="pill" :disabled="submitting" @click="submitEssay(false)">没答对</button>
+            <button type="button" class="pill primary" :disabled="submitting" @click="submitEssay(true)">{{ $t('我答对了') }}</button>
+            <button type="button" class="pill" :disabled="submitting" @click="submitEssay(false)">{{ $t('没答对') }}</button>
           </div>
         </template>
         <div v-if="result" class="result" :class="{ ok: result.correct, bad: result.correct === false }">
-          <b>{{ result.correct === null || result.correct === undefined ? '已交卷，还没判分' : (result.correct ? '答对了' : '答错了') }}</b>
-          <span v-if="result.ai_score != null">AI 判分：{{ result.ai_score }} 分<span v-if="result.grading?.earned_score != null">（{{ result.grading.earned_score }} / {{ result.grading.full_score }}）</span></span>
-          <span v-if="result.ai_comment" class="result-exp">AI 评语：{{ result.ai_comment }}</span>
+          <b>{{result.correct === null || result.correct === undefined ? $t('已交卷，还没判分') : (result.correct ? $t('答对了') : $t('答错了'))}}</b>
+          <span v-if="result.ai_score != null">{{ $t('AI 判分：{a} 分', { a: result.ai_score }) }}<span v-if="result.grading?.earned_score != null">（{{ result.grading.earned_score }} / {{ result.grading.full_score }}）</span></span>
+          <span v-if="result.ai_comment" class="result-exp">{{ $t('AI 评语：{a}', { a: result.ai_comment }) }}</span>
           <template v-if="result.grading?.points?.length">
-            <span v-for="(pt, pi) in result.grading.points" :key="pi" class="result-exp">{{ pt.text }}：{{ pt.earned ?? pt.score ?? 0 }} 分{{ pt.note ? ' · ' + pt.note : '' }}</span>
+            <span v-for="(pt, pi) in result.grading.points" :key="pi" class="result-exp">{{ $t('{a}：{b} 分{c}', { a: pt.text, b: pt.earned ?? pt.score ?? 0, c: pt.note ? ' · ' + pt.note : '' }) }}</span>
           </template>
           <template v-if="result.grading?.status === 'rubric_required'">
-            <span class="result-exp">这道题还没有确认过的评分标准，AI 先拟了一份（下面），你确认后才按它逐点打分，不黑箱给分。</span>
-            <span v-for="(pt, pi) in (result.grading.rubric?.points || [])" :key="'r' + pi" class="result-exp">{{ pi + 1 }}. {{ pt.text }}（{{ pt.score }} 分）</span>
-            <button type="button" class="pill primary" :disabled="rubricBusy" @click="confirmRubricAndGrade">{{ rubricBusy ? '确认并打分中…' : '就按这份标准打分' }}</button>
+            <span class="result-exp">{{ $t('这道题还没有确认过的评分标准，AI 先拟了一份（下面），你确认后才按它逐点打分，不黑箱给分。') }}</span>
+            <span v-for="(pt, pi) in (result.grading.rubric?.points || [])" :key="'r' + pi" class="result-exp">{{ $t('{a}. {b}（{c} 分）', { a: pi + 1, b: pt.text, c: pt.score }) }}</span>
+            <button type="button" class="pill primary" :disabled="rubricBusy" @click="confirmRubricAndGrade">{{rubricBusy ? $t('确认并打分中…') : $t('就按这份标准打分')}}</button>
           </template>
-          <span>正确答案：{{ formatAnswer(cur.qtype, result.answer) }}</span>
+          <span>{{ $t('正确答案：{a}', { a: formatAnswer(cur.qtype, result.answer) }) }}</span>
           <div v-if="result.explanation" class="result-exp-block">
-            <span class="result-exp-label">解析</span>
+            <span class="result-exp-label">{{ $t('解析') }}</span>
             <span class="result-exp">{{ result.explanation }}</span>
           </div>
           <div class="row-acts wrap">
-            <button v-if="cur.source_quote" type="button" class="pill" @click="quoteOpen = true">原文依据</button>
-            <button v-if="isSubjective(cur.qtype)" type="button" class="pill" @click="openRubric(cur)">评分标准</button>
-            <button type="button" class="pill" @click="askAi(cur)">问 AI 这道题</button>
-            <button type="button" class="pill primary" @click="next">{{ idx + 1 < queue.length ? '下一题' : '练完了，看成绩' }}</button>
+            <button v-if="cur.source_quote" type="button" class="pill" @click="quoteOpen = true">{{ $t('原文依据') }}</button>
+            <button v-if="isSubjective(cur.qtype)" type="button" class="pill" @click="openRubric(cur)">{{ $t('评分标准') }}</button>
+            <button type="button" class="pill" @click="askAi(cur)">{{ $t('问 AI 这道题') }}</button>
+            <button type="button" class="pill primary" @click="next">{{ idx + 1 < queue.length ? $t('下一题') : $t('练完了，看成绩') }}</button>
           </div>
         </div>
-        <div v-if="quoteOpen && cur.source_quote" class="quote-overlay" role="dialog" aria-modal="true" aria-label="原文依据" @click.self="quoteOpen = false">
+        <div v-if="quoteOpen && cur.source_quote" class="quote-overlay" role="dialog" aria-modal="true" :aria-label="$t('原文依据')" @click.self="quoteOpen = false">
           <div class="quote-panel" v-trap="() => quoteOpen = false">
             <div class="quote-head">
-              <b>原文依据</b>
+              <b>{{ $t('原文依据') }}</b>
               <span class="row-acts">
-                <button type="button" class="pill small" aria-label="缩小原文" @click="quoteZoom = Math.max(14, quoteZoom - 2)">A-</button>
-                <button type="button" class="pill small" aria-label="放大原文" @click="quoteZoom = Math.min(28, quoteZoom + 2)">A+</button>
-                <button type="button" class="pill small" @click="quoteOpen = false">关掉，回到这道题</button>
+                <button type="button" class="pill small" :aria-label="$t('缩小原文')" @click="quoteZoom = Math.max(14, quoteZoom - 2)">A-</button>
+                <button type="button" class="pill small" :aria-label="$t('放大原文')" @click="quoteZoom = Math.min(28, quoteZoom + 2)">A+</button>
+                <button type="button" class="pill small" @click="quoteOpen = false">{{ $t('关掉，回到这道题') }}</button>
               </span>
             </div>
             <p class="quote-body" :style="{ fontSize: quoteZoom + 'px' }"><mark>{{ cur.source_quote }}</mark></p>
-            <p v-if="cur.knowledge_tag" class="hint">知识点：{{ cur.knowledge_tag }}</p>
+            <p v-if="cur.knowledge_tag" class="hint">{{ $t('知识点：{a}', { a: cur.knowledge_tag }) }}</p>
           </div>
         </div>
-        <div v-if="rubricOpen" class="quote-overlay" role="dialog" aria-modal="true" aria-label="评分标准" @click.self="rubricOpen = false">
+        <div v-if="rubricOpen" class="quote-overlay" role="dialog" aria-modal="true" :aria-label="$t('评分标准')" @click.self="rubricOpen = false">
           <div class="quote-panel" v-trap="() => rubricOpen = false">
-            <div class="quote-head"><b>评分标准</b>
-              <button type="button" class="pill small" @click="rubricOpen = false">关掉，回到这道题</button></div>
-            <p v-if="rubricLoading" class="hint">加载中…</p>
-            <p v-else-if="rubricError" class="err">{{ rubricError }} <button type="button" class="pill small" @click="openRubric(cur)">重试</button></p>
+            <div class="quote-head"><b>{{ $t('评分标准') }}</b>
+              <button type="button" class="pill small" @click="rubricOpen = false">{{ $t('关掉，回到这道题') }}</button></div>
+            <p v-if="rubricLoading" class="hint">{{ $t('加载中…') }}</p>
+            <p v-else-if="rubricError" class="err">{{ rubricError }} <button type="button" class="pill small" @click="openRubric(cur)">{{ $t('重试') }}</button></p>
             <template v-else>
               <template v-if="rubricConfirmed">
-                <p class="hint">已确认，AI 打分按这份逐点给分：</p>
-                <p v-for="(pt, pi) in rubricConfirmed.points" :key="'c' + pi" class="quote-body">{{ pi + 1 }}. {{ pt.text }}（{{ pt.score }} 分）</p>
+                <p class="hint">{{ $t('已确认，AI 打分按这份逐点给分：') }}</p>
+                <p v-for="(pt, pi) in rubricConfirmed.points" :key="'c' + pi" class="quote-body">{{ $t('{a}. {b}（{c} 分）', { a: pi + 1, b: pt.text, c: pt.score }) }}</p>
               </template>
               <template v-else-if="rubricDraft">
-                <p class="hint">草稿还没确认，确认后才生效打分：</p>
-                <p v-for="(pt, pi) in rubricDraft.points" :key="'d' + pi" class="quote-body">{{ pi + 1 }}. {{ pt.text }}（{{ pt.score }} 分）</p>
-                <button type="button" class="pill primary" :disabled="rubricBusy" @click="confirmRubricOnly">{{ rubricBusy ? '确认中…' : '确认这份标准' }}</button>
+                <p class="hint">{{ $t('草稿还没确认，确认后才生效打分：') }}</p>
+                <p v-for="(pt, pi) in rubricDraft.points" :key="'d' + pi" class="quote-body">{{ $t('{a}. {b}（{c} 分）', { a: pi + 1, b: pt.text, c: pt.score }) }}</p>
+                <button type="button" class="pill primary" :disabled="rubricBusy" @click="confirmRubricOnly">{{rubricBusy ? $t('确认中…') : $t('确认这份标准')}}</button>
               </template>
-              <p v-else class="hint">这道题还没有评分标准。让 AI 按题目和参考答案拟一份，或粘贴/上传你自己的，确认后生效。</p>
+              <p v-else class="hint">{{ $t('这道题还没有评分标准。让 AI 按题目和参考答案拟一份，或粘贴/上传你自己的，确认后生效。') }}</p>
               <div class="row-acts wrap">
-                <button type="button" class="pill" :disabled="rubricBusy" @click="generateRubric">{{ rubricBusy ? '处理中…' : '让 AI 拟一份' }}</button>
-                <label class="pill file-pill">上传标准文件<input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,image/*" hidden @change="uploadRubricFile" /></label>
+                <button type="button" class="pill" :disabled="rubricBusy" @click="generateRubric">{{rubricBusy ? $t('处理中…') : $t('让 AI 拟一份')}}</button>
+                <label class="pill file-pill">{{ $t('上传标准文件') }}<input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,image/*" hidden @change="uploadRubricFile" /></label>
               </div>
-              <textarea v-model="rubricPaste" class="q-textarea" rows="3" aria-label="粘贴评分标准文本" placeholder="或把评分标准粘贴到这里，再点识别" />
-              <button type="button" class="pill" :disabled="rubricBusy || !rubricPaste.trim()" @click="uploadRubricText">识别粘贴的标准</button>
+              <textarea v-model="rubricPaste" class="q-textarea" rows="3" :aria-label="$t('粘贴评分标准文本')" :placeholder="$t('或把评分标准粘贴到这里，再点识别')" />
+              <button type="button" class="pill" :disabled="rubricBusy || !rubricPaste.trim()" @click="uploadRubricText">{{ $t('识别粘贴的标准') }}</button>
             </template>
           </div>
         </div>
-        <button v-if="!result && !isSubjective(cur.qtype)" type="button" class="pill primary submit" :disabled="submitting" @click="submit">{{ submitting ? '提交中…' : '提交' }}</button>
+        <button v-if="!result && !isSubjective(cur.qtype)" type="button" class="pill primary submit" :disabled="submitting" @click="submit">{{submitting ? $t('提交中…') : $t('提交')}}</button>
       </template>
       <div v-else class="done">
-        <p>这一轮到头了：答对 {{ rightCount }} 题，已答 {{ answeredCount }} / {{ queue.length }} 题<template v-if="answeredCount < queue.length">，还有 {{ queue.length - answeredCount }} 题没答</template>。</p>
+        <p>{{ $t('这一轮到头了：答对 {a} 题，已答 {b} / {c} 题', { a: rightCount, b: answeredCount, c: queue.length }) }}<template v-if="answeredCount < queue.length">{{ $t('，还有 {a} 题没答', { a: queue.length - answeredCount }) }}</template>。</p>
         <div class="row-acts" style="justify-content:center">
-          <button v-if="answeredCount < queue.length" type="button" class="pill primary" @click="goFirstUnanswered">回到没答的题</button>
-          <button v-if="redoingWrong" type="button" class="pill primary" @click="backToWrong">回到错题本</button>
-          <button type="button" class="pill" :class="{ primary: answeredCount >= queue.length && !redoingWrong }" @click="loadPractice">再抽一轮</button>
+          <button v-if="answeredCount < queue.length" type="button" class="pill primary" @click="goFirstUnanswered">{{ $t('回到没答的题') }}</button>
+          <button v-if="redoingWrong" type="button" class="pill primary" @click="backToWrong">{{ $t('回到错题本') }}</button>
+          <button type="button" class="pill" :class="{ primary: answeredCount >= queue.length && !redoingWrong }" @click="loadPractice">{{ $t('再抽一轮') }}</button>
         </div>
       </div>
     </template>
 
     <template v-else-if="tab === 'history'">
       <template v-if="histDetail">
-        <button type="button" class="pill" @click="histDetail = null">← 回到考试记录</button>
+        <button type="button" class="pill" @click="histDetail = null">{{ $t('← 回到考试记录') }}</button>
         <p class="q-progress">{{ sessionWhen(histDetail) }} · {{ sessionSummary(histDetail) }}</p>
-        <EmptyState v-if="!histItems.length" icon="target" title="这场没有作答记录" text="交卷时没答的题不会留作答" />
+        <EmptyState v-if="!histItems.length" icon="target" :title="$t('这场没有作答记录')" :text="$t('交卷时没答的题不会留作答')" />
         <div v-for="(it, i) in histItems" :key="it.attempt_id" class="hist-item">
-          <p class="q-progress">第 {{ i + 1 }} 题 · {{ qtypeLabel(it.qtype) }} · {{ verdictLabel(it) }}</p>
-          <p class="q-stem">{{ it.stem || '这道题已经被删了，作答还留着' }}</p>
+          <p class="q-progress">{{ $t('第 {a} 题 · {b} · {c}', { a: i + 1, b: qtypeLabel(it.qtype), c: verdictLabel(it) }) }}</p>
+          <p class="q-stem">{{it.stem || $t('这道题已经被删了，作答还留着')}}</p>
           <p v-for="o in it.options || []" :key="o.key" class="hist-opt"><b>{{ o.key }}</b> {{ o.text }}</p>
-          <p>你的作答：{{ givenLabel(it) }}</p>
-          <p>正确答案：{{ formatAnswer(it.qtype, it.answer) }}</p>
-          <p v-if="it.ai_score != null">AI 判分：{{ it.ai_score }} 分</p>
-          <p v-if="it.ai_comment" class="result-exp">AI 评语：{{ it.ai_comment }}</p>
-          <p v-if="it.explanation" class="result-exp">解析：{{ it.explanation }}</p>
+          <p>{{ $t('你的作答：{a}', { a: givenLabel(it) }) }}</p>
+          <p>{{ $t('正确答案：{a}', { a: formatAnswer(it.qtype, it.answer) }) }}</p>
+          <p v-if="it.ai_score != null">{{ $t('AI 判分：{a} 分', { a: it.ai_score }) }}</p>
+          <p v-if="it.ai_comment" class="result-exp">{{ $t('AI 评语：{a}', { a: it.ai_comment }) }}</p>
+          <p v-if="it.explanation" class="result-exp">{{ $t('解析：{a}', { a: it.explanation }) }}</p>
           <p v-if="inkNote(it)" class="hint">{{ inkNote(it) }}</p>
-          <button type="button" class="pill small" @click="askAi(it)">问 AI 这道题</button>
+          <button type="button" class="pill small" @click="askAi(it)">{{ $t('问 AI 这道题') }}</button>
         </div>
       </template>
       <template v-else>
         <div v-if="histError" class="done">
           <p>{{ histError }}</p>
-          <button type="button" class="pill primary" @click="loadHistory">重试</button>
+          <button type="button" class="pill primary" @click="loadHistory">{{ $t('重试') }}</button>
         </div>
-        <EmptyState v-else-if="!sessions.length" icon="target" title="还没有考试记录"
-          text="在 App 里考完一场交卷后，这里就能回看每一场" />
+        <EmptyState v-else-if="!sessions.length" icon="target" :title="$t('还没有考试记录')"
+          :text="$t('在 App 里考完一场交卷后，这里就能回看每一场')" />
         <button v-for="s in sessions" :key="s.session_id" type="button" class="hist-row" @click="openSession(s)">
           <span class="hist-when">{{ sessionWhen(s) }}</span>
           <span>{{ sessionSummary(s) }}</span>
@@ -171,104 +171,98 @@
     </template>
 
     <template v-else-if="tab === 'generate'">
-      <p class="gen-steps" aria-label="出题步骤">
-        <b :class="{ on: genStep === 1 }">第 1 步 · 选范围</b><span aria-hidden="true">→</span>
-        <b :class="{ on: genStep === 2 }">第 2 步 · 定题型和数量</b>
+      <p class="gen-steps" :aria-label="$t('出题步骤')">
+        <b :class="{ on: genStep === 1 }">{{ $t('第 1 步 · 选范围') }}</b><span aria-hidden="true">→</span>
+        <b :class="{ on: genStep === 2 }">{{ $t('第 2 步 · 定题型和数量') }}</b>
       </p>
-      <div v-if="genStep === 1" class="seg small-seg" role="tablist" aria-label="出题方式">
-        <button type="button" :class="{ on: genMode === 'notes' }" @click="genMode = 'notes'; genStep = 1; loadGenNotes()">按笔记出题</button>
-        <button type="button" :class="{ on: genMode === 'topic' }" @click="genMode = 'topic'; genStep = 1">按主题出题</button>
+      <div v-if="genStep === 1" class="seg small-seg" role="tablist" :aria-label="$t('出题方式')">
+        <button type="button" :class="{ on: genMode === 'notes' }" @click="genMode = 'notes'; genStep = 1; loadGenNotes()">{{ $t('按笔记出题') }}</button>
+        <button type="button" :class="{ on: genMode === 'topic' }" @click="genMode = 'topic'; genStep = 1">{{ $t('按主题出题') }}</button>
       </div>
       <div class="form-col wide">
         <template v-if="genStep === 1">
         <template v-if="genMode === 'notes'">
-          <label>选笔记（可多选，最多选 10 篇，已选 {{ pickedNotes.length }} 篇）
-            <input v-model="noteQuery" aria-label="搜笔记标题" placeholder="搜笔记标题" /></label>
-          <div v-if="pickedNoteChips.length" class="chips picked-chips" aria-label="已选笔记">
+          <label>{{ $t('选笔记（可多选，最多选 10 篇，已选 {a} 篇）', { a: pickedNotes.length }) }} <input v-model="noteQuery" :aria-label="$t('搜笔记标题')" :placeholder="$t('搜笔记标题')" /></label>
+          <div v-if="pickedNoteChips.length" class="chips picked-chips" :aria-label="$t('已选笔记')">
             <button v-for="n in pickedNoteChips" :key="n.id" type="button" class="chip on"
-              :aria-label="'取消选择 ' + (n.title || '无标题')" @click="toggleNote(n.id)">{{ n.title || '无标题' }} ×</button>
+              :aria-label="$t('取消选择 {a}', { a: n.title || $t('无标题') })" @click="toggleNote(n.id)">{{n.title || $t('无标题')}} ×</button>
           </div>
-          <p v-if="notesLoading" class="hint">你的笔记加载中…</p>
-          <p v-else-if="notesError" class="err">{{ notesError }}，没加载出来不代表没有笔记。 <button type="button" class="pill small" @click="loadGenNotes(true)">重试</button></p>
-          <p v-else-if="!genNotes.length" class="hint">你还没有笔记，先写一篇，或改按主题出题。</p>
-          <p v-else-if="!filteredNotes.length" class="hint">没有标题含「{{ noteQuery }}」的笔记，换个词或清空搜索。</p>
+          <p v-if="notesLoading" class="hint">{{ $t('你的笔记加载中…') }}</p>
+          <p v-else-if="notesError" class="err">{{ $t('{a}，没加载出来不代表没有笔记。', { a: notesError }) }} <button type="button" class="pill small" @click="loadGenNotes(true)">{{ $t('重试') }}</button></p>
+          <p v-else-if="!genNotes.length" class="hint">{{ $t('你还没有笔记，先写一篇，或改按主题出题。') }}</p>
+          <p v-else-if="!filteredNotes.length" class="hint">{{ $t('没有标题含「{a}」的笔记，换个词或清空搜索。', { a: noteQuery }) }}</p>
           <div v-else class="note-pick">
             <label v-for="n in filteredNotes" :key="n.id" class="note-row">
               <input type="checkbox" :checked="pickedNotes.includes(n.id)" :disabled="!pickedNotes.includes(n.id) && pickedNotes.length >= 10" @change="toggleNote(n.id)" />
-              <span>{{ n.title || '无标题' }}</span>
+              <span>{{n.title || $t('无标题')}}</span>
             </label>
           </div>
-          <p v-if="pickedNotes.length >= 10" class="hint">已选满 10 篇，要加别的先取消一篇。</p>
+          <p v-if="pickedNotes.length >= 10" class="hint">{{ $t('已选满 10 篇，要加别的先取消一篇。') }}</p>
         </template>
         <template v-else>
-          <label>主题 / 知识点<input v-model="genTopic" maxlength="60" aria-label="如 二次函数顶点式" placeholder="如 二次函数顶点式" /></label>
-          <label>搜索范围
-            <select v-model="genScope" aria-label="搜索范围" @change="onScopeChange">
-              <option value="unlimited">不限范围（用模型知识，无原文依据）</option>
-              <option value="my_notes">只在我的笔记里找依据</option>
-              <option value="folder">只在某个文件夹里找依据</option>
-              <option value="series">只在某个合集里找依据</option>
+          <label>{{ $t('主题 / 知识点') }}<input v-model="genTopic" maxlength="60" :aria-label="$t('如 二次函数顶点式')" :placeholder="$t('如 二次函数顶点式')" /></label>
+          <label>{{ $t('搜索范围') }} <select v-model="genScope" :aria-label="$t('搜索范围')" @change="onScopeChange">
+              <option value="unlimited">{{ $t('不限范围（用模型知识，无原文依据）') }}</option>
+              <option value="my_notes">{{ $t('只在我的笔记里找依据') }}</option>
+              <option value="folder">{{ $t('只在某个文件夹里找依据') }}</option>
+              <option value="series">{{ $t('只在某个合集里找依据') }}</option>
             </select></label>
-          <p v-if="genScope === 'my_notes'" class="hint">在你的笔记里按主题找相关内容作依据；找不到会明说，不会偷偷用模型知识冒充。</p>
+          <p v-if="genScope === 'my_notes'" class="hint">{{ $t('在你的笔记里按主题找相关内容作依据；找不到会明说，不会偷偷用模型知识冒充。') }}</p>
           <template v-if="genScope === 'folder' || genScope === 'series'">
-            <div v-if="genScope === 'series'" class="seg small-seg" role="tablist" aria-label="合集来源">
-              <button type="button" :class="{ on: seriesSource === 'mine' }" @click="setSeriesSource('mine')">我的合集</button>
-              <button type="button" :class="{ on: seriesSource === 'public' }" @click="setSeriesSource('public')">公开合集</button>
+            <div v-if="genScope === 'series'" class="seg small-seg" role="tablist" :aria-label="$t('合集来源')">
+              <button type="button" :class="{ on: seriesSource === 'mine' }" @click="setSeriesSource('mine')">{{ $t('我的合集') }}</button>
+              <button type="button" :class="{ on: seriesSource === 'public' }" @click="setSeriesSource('public')">{{ $t('公开合集') }}</button>
             </div>
-            <label v-if="genScope === 'series' && seriesSource === 'public'">挑一个公开合集
-              <span class="scope-search"><input v-model="pubQuery" aria-label="搜公开合集名或作者"
-                placeholder="搜公开合集名或作者" @keyup.enter="loadScopeList(true)" />
-              <button type="button" class="pill small" :disabled="scopeLoading" @click="loadScopeList(true)">搜索</button></span></label>
-            <label v-else>{{ genScope === 'folder' ? '挑一个文件夹（含子文件夹）' : '挑一个你的合集' }}
-              <input v-model="scopeQuery" :aria-label="genScope === 'folder' ? '搜文件夹名' : '搜合集名'"
-                :placeholder="genScope === 'folder' ? '搜文件夹名' : '搜合集名'" /></label>
-            <p v-if="scopeLoading" class="hint">{{ genScope === 'folder' ? '文件夹' : '合集' }}加载中…</p>
-            <p v-else-if="scopeError" class="err">{{ scopeError }}，没加载出来不代表没有。 <button type="button" class="pill small" @click="loadScopeList(true)">重试</button></p>
-            <p v-else-if="!scopeItems.length && genScope === 'series' && seriesSource === 'public'" class="hint">{{ pubSearched ? '没有找到公开合集「' + pubSearched + '」，换个词再搜；私密合集不会出现在这里。' : '还没有公开合集可挑，换个搜索范围试试。' }}</p>
-            <p v-else-if="!scopeItems.length" class="hint">{{ genScope === 'folder' ? '你还没有文件夹，先去书房建一个，或换个搜索范围。' : '你还没有合集，先去合集页建一个，或切到公开合集挑别人的。' }}</p>
-            <p v-else-if="!filteredScopeItems.length" class="hint">没有名字含「{{ scopeQuery }}」的{{ genScope === 'folder' ? '文件夹' : '合集' }}，换个词或清空搜索。</p>
-            <div v-else class="note-pick" role="radiogroup" :aria-label="genScope === 'folder' ? '选文件夹' : '选合集'">
+            <label v-if="genScope === 'series' && seriesSource === 'public'">{{ $t('挑一个公开合集') }} <span class="scope-search"><input v-model="pubQuery" :aria-label="$t('搜公开合集名或作者')"
+                :placeholder="$t('搜公开合集名或作者')" @keyup.enter="loadScopeList(true)" />
+              <button type="button" class="pill small" :disabled="scopeLoading" @click="loadScopeList(true)">{{ $t('搜索') }}</button></span></label>
+            <label v-else>{{genScope === 'folder' ? $t('挑一个文件夹（含子文件夹）') : $t('挑一个你的合集')}}
+              <input v-model="scopeQuery" :aria-label="genScope === 'folder' ? $t('搜文件夹名') : $t('搜合集名')"
+                :placeholder="genScope === 'folder' ? $t('搜文件夹名') : $t('搜合集名')" /></label>
+            <p v-if="scopeLoading" class="hint">{{ $t('{a}加载中…', { a: genScope === 'folder' ? $t('文件夹') : $t('合集') }) }}</p>
+            <p v-else-if="scopeError" class="err">{{ $t('{a}，没加载出来不代表没有。', { a: scopeError }) }} <button type="button" class="pill small" @click="loadScopeList(true)">{{ $t('重试') }}</button></p>
+            <p v-else-if="!scopeItems.length && genScope === 'series' && seriesSource === 'public'" class="hint">{{pubSearched ? $t('没有找到公开合集「{a}」，换个词再搜；私密合集不会出现在这里。', { a: pubSearched }) : $t('还没有公开合集可挑，换个搜索范围试试。')}}</p>
+            <p v-else-if="!scopeItems.length" class="hint">{{genScope === 'folder' ? $t('你还没有文件夹，先去书房建一个，或换个搜索范围。') : $t('你还没有合集，先去合集页建一个，或切到公开合集挑别人的。')}}</p>
+            <p v-else-if="!filteredScopeItems.length" class="hint">{{ $t('没有名字含「{a}」的{b}，换个词或清空搜索。', { a: scopeQuery, b: genScope === 'folder' ? $t('文件夹') : $t('合集') }) }}</p>
+            <div v-else class="note-pick" role="radiogroup" :aria-label="genScope === 'folder' ? $t('选文件夹') : $t('选合集')">
               <label v-for="it in filteredScopeItems" :key="it.id" class="note-row">
                 <input v-if="genScope === 'folder'" type="radio" name="gen-folder" :value="it.id" v-model.number="genFolderId" />
                 <input v-else type="radio" name="gen-series" :value="it.id" v-model.number="genSeriesId" />
                 <span :style="it.depth ? { paddingLeft: it.depth * 16 + 'px' } : null">{{ it.name }}<span v-if="it.meta" class="scope-meta"> · {{ it.meta }}</span></span>
               </label>
             </div>
-            <p class="hint">只在这个{{ genScope === 'folder' ? '文件夹' : '合集' }}里按主题找依据；找不到会明说，不会偷偷扩大范围或用模型知识冒充。<template v-if="genScope === 'series' && seriesSource === 'public'">公开合集只用它的公开章节，私密章节不会进依据。</template></p>
+            <p class="hint">{{ $t('只在这个{a}里按主题找依据；找不到会明说，不会偷偷扩大范围或用模型知识冒充。', { a: genScope === 'folder' ? $t('文件夹') : $t('合集') }) }}<template v-if="genScope === 'series' && seriesSource === 'public'">{{ $t('公开合集只用它的公开章节，私密章节不会进依据。') }}</template></p>
           </template>
         </template>
         </template>
         <template v-if="genStep === 2">
-        <p class="gen-src">{{ genSourceText }}<button type="button" class="link-btn" @click="genStep = 1">改范围</button></p>
-        <label>补充描述（可空，最多 500 字）
-          <textarea v-model="genDesc" rows="2" maxlength="500" aria-label="如 只考顶点式，避开交点式" placeholder="如 只考顶点式，避开交点式，多出易错点" /></label>
+        <p class="gen-src">{{ genSourceText }}<button type="button" class="link-btn" @click="genStep = 1">{{ $t('改范围') }}</button></p>
+        <label>{{ $t('补充描述（可空，最多 500 字）') }} <textarea v-model="genDesc" rows="2" maxlength="500" :aria-label="$t('如 只考顶点式，避开交点式')" :placeholder="$t('如 只考顶点式，避开交点式，多出易错点')" /></label>
         <div class="field-block">
-          <span class="field-label">题型（可多选，至少选一种）</span>
+          <span class="field-label">{{ $t('题型（可多选，至少选一种）') }}</span>
           <div class="chips">
             <button v-for="t in ALL_QTYPES" :key="t" type="button" class="chip" :class="{ on: genQtypes.includes(t) }" :aria-pressed="genQtypes.includes(t)" @click="toggleQtype(t)">{{ qtypeLabel(t) }}</button>
           </div>
         </div>
         <div class="form-row2">
-          <label>出几道
-            <select v-model.number="genCount"><option v-for="n in [3, 5, 10, 20]" :key="n" :value="n">{{ n }} 道</option></select>
+          <label>{{ $t('出几道') }} <select v-model.number="genCount"><option v-for="n in [3, 5, 10, 20]" :key="n" :value="n">{{ $t('{a} 道', { a: n }) }}</option></select>
           </label>
-          <label>难度
-            <select v-model.number="genDifficulty" aria-label="难度">
-              <option :value="0">不限</option><option v-for="n in [1, 2, 3, 4, 5]" :key="n" :value="n">{{ n }}{{ n === 1 ? '（最简单）' : n === 5 ? '（最难）' : '' }}</option>
+          <label>{{ $t('难度') }} <select v-model.number="genDifficulty" :aria-label="$t('难度')">
+              <option :value="0">{{ $t('不限') }}</option><option v-for="n in [1, 2, 3, 4, 5]" :key="n" :value="n">{{n}}{{n === 1 ? $t('（最简单）') : n === 5 ? $t('（最难）') : ''}}</option>
             </select></label>
         </div>
-        <p v-if="!genQtypes.length" class="hint">至少选一种题型才能出题。草稿先给你看，确认才入库。</p>
+        <p v-if="!genQtypes.length" class="hint">{{ $t('至少选一种题型才能出题。草稿先给你看，确认才入库。') }}</p>
         </template>
         <div class="gen-sticky">
           <template v-if="genStep === 1">
             <span class="gen-summary">{{ genStep1Hint }}</span>
-            <button type="button" class="pill primary submit" :disabled="!genStep1Ready" @click="genStep = 2">下一步</button>
+            <button type="button" class="pill primary submit" :disabled="!genStep1Ready" @click="genStep = 2">{{ $t('下一步') }}</button>
           </template>
           <template v-else>
-            <button type="button" class="pill" @click="genStep = 1">上一步</button>
+            <button type="button" class="pill" @click="genStep = 1">{{ $t('上一步') }}</button>
             <span class="gen-summary">{{ genSummary }}</span>
             <button type="button" class="pill primary submit" :disabled="generating || !genQtypes.length" @click="generate">
-              {{ generating ? 'AI 出题中…' : '让 AI 出题' }}</button>
+              {{generating ? $t('AI 出题中…') : $t('让 AI 出题')}}</button>
           </template>
         </div>
       </div>
@@ -276,64 +270,65 @@
       <template v-if="drafts.length">
         <p class="hint">{{ genBasis }}</p>
         <div class="q-nav">
-          <button type="button" class="pill small" :disabled="draftIdx === 0" @click="draftIdx -= 1">← 上一题</button>
-          <p class="q-progress">草稿第 {{ draftIdx + 1 }} / {{ drafts.length }} 道 · 还没入库 · 已勾选 {{ draftPicked.length }} 道</p>
-          <button type="button" class="pill small" :disabled="draftIdx + 1 >= drafts.length" @click="draftIdx += 1">下一题 →</button>
+          <button type="button" class="pill small" :disabled="draftIdx === 0" @click="draftIdx -= 1">{{ $t('← 上一题') }}</button>
+          <p class="q-progress">{{ $t('草稿第 {a} / {b} 道 · 还没入库 · 已勾选 {c} 道', { a: draftIdx + 1, b: drafts.length, c: draftPicked.length }) }}</p>
+          <button type="button" class="pill small" :disabled="draftIdx + 1 >= drafts.length" @click="draftIdx += 1">{{ $t('下一题 →') }}</button>
         </div>
         <div v-if="drafts[draftIdx]" class="draft-one">
           <p class="q-stem"><span class="q-tag">{{ qtypeLabel(drafts[draftIdx].qtype) }}</span> {{ drafts[draftIdx].stem }}</p>
           <p v-if="drafts[draftIdx].material" class="q-material">{{ drafts[draftIdx].material }}</p>
           <p v-for="o in drafts[draftIdx].options || []" :key="o.key" class="draft-opt"><b>{{ o.key }}</b> {{ o.text }}</p>
           <div class="result-exp-block">
-            <span class="result-exp-label">答案与解析</span>
-            <span class="draft-ans">答案：{{ formatAnswer(drafts[draftIdx].qtype, drafts[draftIdx].answer) }}</span>
-            <span v-if="drafts[draftIdx].explanation" class="draft-exp">解析：{{ drafts[draftIdx].explanation }}</span>
-            <span v-if="drafts[draftIdx].source_quote" class="draft-exp">原文依据：{{ drafts[draftIdx].source_quote }}</span>
-            <span v-if="drafts[draftIdx].source_note_title" class="draft-exp">出自《{{ drafts[draftIdx].source_note_title }}》</span>
+            <span class="result-exp-label">{{ $t('答案与解析') }}</span>
+            <span class="draft-ans">{{ $t('答案：{a}', { a: formatAnswer(drafts[draftIdx].qtype, drafts[draftIdx].answer) }) }}</span>
+            <span v-if="drafts[draftIdx].explanation" class="draft-exp">{{ $t('解析：{a}', { a: drafts[draftIdx].explanation }) }}</span>
+            <span v-if="drafts[draftIdx].source_quote" class="draft-exp">{{ $t('原文依据：{a}', { a: drafts[draftIdx].source_quote }) }}</span>
+            <span v-if="drafts[draftIdx].source_note_title" class="draft-exp">{{ $t('出自《{a}》', { a: drafts[draftIdx].source_note_title }) }}</span>
           </div>
           <div class="row-acts wrap">
-            <label class="keep-check"><input type="checkbox" :checked="draftPicked.includes(draftIdx) || draftSaved.includes(draftIdx)" :disabled="draftSaved.includes(draftIdx)" @change="toggleDraft(draftIdx)" /> {{ draftSaved.includes(draftIdx) ? '已入库' : '这道留下' }}</label>
-            <button type="button" class="pill small" @click="askAi(drafts[draftIdx])">问 AI 这道题</button>
+            <label class="keep-check"><input type="checkbox" :checked="draftPicked.includes(draftIdx) || draftSaved.includes(draftIdx)" :disabled="draftSaved.includes(draftIdx)" @change="toggleDraft(draftIdx)" /> {{draftSaved.includes(draftIdx) ? $t('已入库') : $t('这道留下')}}</label>
+            <button type="button" class="pill small" @click="askAi(drafts[draftIdx])">{{ $t('问 AI 这道题') }}</button>
           </div>
         </div>
         <p v-if="genError" class="err">{{ genError }}</p>
         <button type="button" class="pill primary submit" :disabled="savingDrafts || !draftPicked.length" @click="saveDrafts">
-          {{ savingDrafts ? '入库中…' : `确认入库（${draftPicked.length} 道）` }}</button>
+          {{savingDrafts ? $t('入库中…') : $t('确认入库（{a} 道）', { a: draftPicked.length })}}</button>
       </template>
     </template>
 
     <template v-else>
       <div v-if="tab === 'wrong'" class="chips">
-        <select v-model="wrongStatus" aria-label="错题状态" @change="refilterWrong">
-          <option value="all">全部错题</option><option value="due">到期该重做</option><option value="upcoming">还没到期</option>
+        <select v-model="wrongStatus" :aria-label="$t('错题状态')" @change="refilterWrong">
+          <option value="all">{{ $t('全部错题') }}</option><option value="due">{{ $t('到期该重做') }}</option><option value="upcoming">{{ $t('还没到期') }}</option>
         </select>
-        <select v-model="wrongQtype" aria-label="题型" @change="refilterWrong">
-          <option value="">全部题型</option>
+        <select v-model="wrongQtype" :aria-label="$t('题型')" @change="refilterWrong">
+          <option value="">{{ $t('全部题型') }}</option>
           <option v-for="t in ALL_QTYPES" :key="t" :value="t">{{ qtypeLabel(t) }}</option>
         </select>
       </div>
-      <EmptyState v-if="!items.length" icon="target" :title="tab === 'wrong' ? '错题本是空的' : '还没有题目'"
-        :text="tab === 'wrong' ? (wrongStatus !== 'all' || wrongQtype ? '这个筛选下没有错题，换个筛选看看' : '答错的题会自动收进来，练到掌握就消失') : '按主题让 AI 出几道，确认入库后这里就能看到'"
-        :cta-text="tab === 'wrong' ? '去抽题练习' : '去 AI 出题'"
+      <EmptyState v-if="!items.length" icon="target" :title="tab === 'wrong' ? $t('错题本是空的') : $t('还没有题目')"
+        :text="tab === 'wrong' ? (wrongStatus !== 'all' || wrongQtype ? $t('这个筛选下没有错题，换个筛选看看') : $t('答错的题会自动收进来，练到掌握就消失')) : $t('按主题让 AI 出几道，确认入库后这里就能看到')"
+        :cta-text="tab === 'wrong' ? $t('去抽题练习') : $t('去 AI 出题')"
         @cta="switchTab(tab === 'wrong' ? 'practice' : 'generate')" />
       <div v-for="q in items" :key="q.id" class="q-row">
         <span class="q-tag">{{ qtypeLabel(q.qtype) }}</span>
         <span class="q-row-stem">{{ q.stem }}</span>
         <template v-if="tab === 'wrong'">
-          <button type="button" class="pill small primary" @click="redoWrong(q)">重做</button>
-          <button type="button" class="pill small" :disabled="busyId === q.id" @click="wrongAction(q, 'mastered')">标掌握</button>
-          <button type="button" class="pill small" :disabled="busyId === q.id" @click="wrongAction(q, 'remove')">移出</button>
-          <button type="button" class="pill small" :disabled="busyId === q.id" @click="deleteWrong(q)">删除</button>
+          <button type="button" class="pill small primary" @click="redoWrong(q)">{{ $t('重做') }}</button>
+          <button type="button" class="pill small" :disabled="busyId === q.id" @click="wrongAction(q, 'mastered')">{{ $t('标掌握') }}</button>
+          <button type="button" class="pill small" :disabled="busyId === q.id" @click="wrongAction(q, 'remove')">{{ $t('移出') }}</button>
+          <button type="button" class="pill small" :disabled="busyId === q.id" @click="deleteWrong(q)">{{ $t('删除') }}</button>
         </template>
       </div>
-      <p v-if="moreError" class="err">{{ moreError }} <button type="button" class="pill small" @click="loadMore">重试</button></p>
+      <p v-if="moreError" class="err">{{ moreError }} <button type="button" class="pill small" @click="loadMore">{{ $t('重试') }}</button></p>
       <button v-else-if="hasMore" type="button" class="pill more" :disabled="loadingMore" @click="loadMore">
-        {{ loadingMore ? '加载中…' : '加载更多' }}</button>
+        {{loadingMore ? $t('加载中…') : $t('加载更多')}}</button>
     </template>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { confirmDialog } from '@/utils/confirm.js'
 import { useRoute } from 'vue-router'
@@ -457,9 +452,9 @@ async function loadScopeList(force = false) {
       const items = r.data.data?.items || r.data?.items || []
       pubSearched.value = q
       scopePublic.value = items.map(s => ({
-        id: s.id, name: s.title || '无标题合集', depth: 0,
+        id: s.id, name: s.title || tr('无标题合集'), depth: 0,
         meta: [s.author_nickname || s.author_username || '',
-          s.chapter_count != null ? `${s.chapter_count} 篇公开章节` : '']
+          s.chapter_count != null ? tr('{a} 篇公开章节', { a: s.chapter_count }) : '']
           .filter(Boolean).join(' · '),
       }))
     } else {
@@ -467,13 +462,13 @@ async function loadScopeList(force = false) {
       if (seq !== scopeSeq) return
       const items = r.data.data?.items || r.data?.items || []
       scopeSeries.value = items.map(s => ({
-        id: s.id, name: s.title || '无标题合集', depth: 0,
-        meta: (s.chapter_count ?? s.item_count) != null ? `${s.chapter_count ?? s.item_count} 篇` : '',
+        id: s.id, name: s.title || tr('无标题合集'), depth: 0,
+        meta: (s.chapter_count ?? s.item_count) != null ? tr('{a} 篇', { a: s.chapter_count ?? s.item_count }) : '',
       }))
     }
   } catch (e) {
     if (seq !== scopeSeq) return
-    scopeError.value = errMsg(e, kind === 'folder' ? '文件夹没加载出来' : isPublic ? '公开合集没搜出来' : '合集没加载出来')
+    scopeError.value = errMsg(e, kind === 'folder' ? tr('文件夹没加载出来') : isPublic ? tr('公开合集没搜出来') : tr('合集没加载出来'))
   }
   if (seq === scopeSeq) scopeLoading.value = false
 }
@@ -495,21 +490,21 @@ const genStep1Ready = computed(() => genMode.value === 'notes'
   : !!genTopic.value.trim() && scopeReady.value)
 const genStep1Hint = computed(() => {
   if (genMode.value === 'notes')
-    return pickedNotes.value.length ? `已选 ${pickedNotes.value.length} 篇笔记` : '先选至少一篇笔记，再点下一步'
-  if (!genTopic.value.trim()) return '先写个主题，再点下一步'
-  if (!scopeReady.value) return `先挑一个${genScope.value === 'folder' ? '文件夹' : '合集'}，再点下一步`
-  return `主题「${genTopic.value.trim()}」`
+    return pickedNotes.value.length ? tr('已选 {a} 篇笔记', { a: pickedNotes.value.length }) : tr('先选至少一篇笔记，再点下一步')
+  if (!genTopic.value.trim()) return tr('先写个主题，再点下一步')
+  if (!scopeReady.value) return tr('先挑一个{a}，再点下一步', { a: genScope.value === 'folder' ? tr('文件夹') : tr('合集') })
+  return tr('主题「{a}」', { a: genTopic.value.trim() })
 })
 const genSourceText = computed(() => genMode.value === 'notes'
-  ? `按 ${pickedNotes.value.length} 篇笔记出题`
-  : `按主题「${genTopic.value.trim()}」出题`)
+  ? tr('按 {a} 篇笔记出题', { a: pickedNotes.value.length })
+  : tr('按主题「{a}」出题', { a: genTopic.value.trim() }))
 // 钉底栏摘要：滑到哪都看得见选了什么、还差什么
 const genSummary = computed(() => {
   const src = genMode.value === 'notes'
-    ? (pickedNotes.value.length ? `已选 ${pickedNotes.value.length} 篇笔记` : '还没选笔记')
-    : (genTopic.value.trim() ? `主题「${genTopic.value.trim()}」` : '还没写主题')
-  const qt = genQtypes.value.length ? `${genQtypes.value.length} 种题型` : '还没选题型'
-  return `${src} · ${qt} · ${genCount.value} 道`
+    ? (pickedNotes.value.length ? tr('已选 {a} 篇笔记', { a: pickedNotes.value.length }) : tr('还没选笔记'))
+    : (genTopic.value.trim() ? tr('主题「{a}」', { a: genTopic.value.trim() }) : tr('还没写主题'))
+  const qt = genQtypes.value.length ? tr('{a} 种题型', { a: genQtypes.value.length }) : tr('还没选题型')
+  return tr('{a} · {b} · {c} 道', { a: src, b: qt, c: genCount.value })
 })
 const generating = ref(false)
 const drafts = ref([])
@@ -528,7 +523,7 @@ async function loadPractice() {
     queue.value = r.data.data?.items || []
     idx.value = 0; answers.value = {}; quoteOpen.value = false
     redoingWrong.value = false; savedPractice.value = null
-  } catch (e) { loadError.value = errMsg(e, '抽题失败') }
+  } catch (e) { loadError.value = errMsg(e, tr('抽题失败')) }
   loading.value = false
 }
 async function loadList(more = false) {
@@ -547,8 +542,8 @@ async function loadList(more = false) {
     hasMore.value = !!r.data.data?.has_more
     moreError.value = ''
   } catch (e) {
-    if (more) moreError.value = errMsg(e, '更多题目没加载出来，已看到的还在')
-    else loadError.value = errMsg(e, '题目加载失败')
+    if (more) moreError.value = errMsg(e, tr('更多题目没加载出来，已看到的还在'))
+    else loadError.value = errMsg(e, tr('题目加载失败'))
   }
   loading.value = false; loadingMore.value = false
 }
@@ -594,31 +589,31 @@ async function postAttempt(body) {
   try {
     const r = await api.post(`/questions/${cur.value.id}/attempts`, body)
     result.value = r.data.data
-  } catch (e) { toast.error(errMsg(e, '提交失败，答案还在，点一次重试')) }
+  } catch (e) { toast.error(errMsg(e, tr('提交失败，答案还在，点一次重试'))) }
   submitting.value = false
 }
 function submit() {
-  if ((cur.value.qtype === 'single' || cur.value.qtype === 'multiple') && !picked.value.length) { toast.error('先选一个答案'); return }
-  if (cur.value.qtype === 'blank' && !text.value.trim()) { toast.error('先填答案'); return }
-  if (cur.value.qtype === 'judge' && judgePick.value === null) { toast.error('先选对还是错'); return }
+  if ((cur.value.qtype === 'single' || cur.value.qtype === 'multiple') && !picked.value.length) { toast.error(tr('先选一个答案')); return }
+  if (cur.value.qtype === 'blank' && !text.value.trim()) { toast.error(tr('先填答案')); return }
+  if (cur.value.qtype === 'judge' && judgePick.value === null) { toast.error(tr('先选对还是错')); return }
   postAttempt(buildGiven(cur.value.qtype, { picked: cur.value.qtype === 'single' ? picked.value[0] : cur.value.qtype === 'judge' ? judgePick.value : picked.value, text: text.value }))
 }
 function submitAiGrade() {
-  if (!text.value.trim()) { toast.error('先写你的答案'); return }
+  if (!text.value.trim()) { toast.error(tr('先写你的答案')); return }
   postAttempt(buildGiven(cur.value.qtype, { text: text.value, aiGrade: true }))
 }
 function askAi(q) {
-  const parts = ['我对这道题有疑问，请帮我核对题目、答案和解析对不对，错在哪：',
+  const parts = [tr('我对这道题有疑问，请帮我核对题目、答案和解析对不对，错在哪：'),
     `【${qtypeLabel(q.qtype)}】${q.stem || ''}`]
-  if (q.material) parts.push('材料：' + q.material)
+  if (q.material) parts.push(tr('材料：{a}', { a: q.material }))
   for (const o of q.options || []) parts.push(`${o.key}. ${o.text}`)
   // 只有问的正是当前练习题时才回退到本轮判分结果，草稿/考试记录不串题
   const own = q.id != null && q.id === cur.value.id
   const ans = q.answer ?? (own ? result.value?.answer : null)
-  if (ans != null && ans !== '') parts.push('给出的答案：' + formatAnswer(q.qtype, ans))
+  if (ans != null && ans !== '') parts.push(tr('给出的答案：{a}', { a: formatAnswer(q.qtype, ans) }))
   const exp = q.explanation || (own ? result.value?.explanation : '')
-  if (exp) parts.push('解析：' + exp)
-  if (q.source_quote) parts.push('原文依据：' + q.source_quote)
+  if (exp) parts.push(tr('解析：{a}', { a: exp }))
+  if (q.source_quote) parts.push(tr('原文依据：{a}', { a: q.source_quote }))
   router.push('/zhiyu/ai?ask=' + encodeURIComponent(parts.join('\n')))
 }
 // ── 评分标准：看/生成/上传/确认，确认后给已交作答补打分 ──
@@ -636,7 +631,7 @@ async function openRubric(q) {
     const r = await api.get(`/questions/${q.id}/rubric`)
     rubricConfirmed.value = r.data.data?.confirmed || null
     rubricDraft.value = r.data.data?.draft || null
-  } catch (e) { rubricError.value = errMsg(e, '评分标准没加载出来') }
+  } catch (e) { rubricError.value = errMsg(e, tr('评分标准没加载出来')) }
   rubricLoading.value = false
 }
 async function generateRubric() {
@@ -645,8 +640,8 @@ async function generateRubric() {
   try {
     const r = await api.post(`/questions/${cur.value.id}/rubric/generate`, {})
     rubricDraft.value = r.data.data
-    toast.success('标准草稿拟好了，确认后才生效')
-  } catch (e) { toast.error(errMsg(e, 'AI 没拟出标准，题目还在，再试一次')) }
+    toast.success(tr('标准草稿拟好了，确认后才生效'))
+  } catch (e) { toast.error(errMsg(e, tr('AI 没拟出标准，题目还在，再试一次'))) }
   rubricBusy.value = false
 }
 async function uploadRubricText() {
@@ -655,8 +650,8 @@ async function uploadRubricText() {
   try {
     const r = await api.post(`/questions/${cur.value.id}/rubric/upload`, { text: rubricPaste.value.trim() })
     rubricDraft.value = r.data.data; rubricPaste.value = ''
-    toast.success('识别成标准草稿了，确认后才生效')
-  } catch (e) { toast.error(errMsg(e, '没识别出来，粘贴内容还在，改好再试')) }
+    toast.success(tr('识别成标准草稿了，确认后才生效'))
+  } catch (e) { toast.error(errMsg(e, tr('没识别出来，粘贴内容还在，改好再试'))) }
   rubricBusy.value = false
 }
 async function uploadRubricFile(ev) {
@@ -668,8 +663,8 @@ async function uploadRubricFile(ev) {
     const fd = new FormData(); fd.append('file', f)
     const r = await api.post(`/questions/${cur.value.id}/rubric/upload`, fd)
     rubricDraft.value = r.data.data
-    toast.success('文件识别成标准草稿了，确认后才生效')
-  } catch (e) { toast.error(errMsg(e, '文件没识别出来，换一份清晰的或粘贴文本')) }
+    toast.success(tr('文件识别成标准草稿了，确认后才生效'))
+  } catch (e) { toast.error(errMsg(e, tr('文件没识别出来，换一份清晰的或粘贴文本'))) }
   rubricBusy.value = false
 }
 async function confirmRubricOnly() {
@@ -678,14 +673,14 @@ async function confirmRubricOnly() {
   try {
     const r = await api.post(`/rubrics/${rubricDraft.value.id}/confirm`, {})
     rubricConfirmed.value = r.data.data; rubricDraft.value = null
-    toast.success('评分标准已确认，之后 AI 按它打分')
-  } catch (e) { toast.error(errMsg(e, '确认没成功，草稿还在，再点一次')) }
+    toast.success(tr('评分标准已确认，之后 AI 按它打分'))
+  } catch (e) { toast.error(errMsg(e, tr('确认没成功，草稿还在，再点一次'))) }
   rubricBusy.value = false
 }
 async function confirmRubricAndGrade() {
   const rid = result.value?.grading?.rubric?.id
   const aid = result.value?.attempt_id
-  if (rubricBusy.value || !rid || !aid) { toast.error('标准草稿没生成出来，点「评分标准」重新拟一份'); return }
+  if (rubricBusy.value || !rid || !aid) { toast.error(tr('标准草稿没生成出来，点「评分标准」重新拟一份')); return }
   rubricBusy.value = true
   try {
     await api.post(`/rubrics/${rid}/confirm`, {})
@@ -695,8 +690,8 @@ async function confirmRubricAndGrade() {
       ai_score: d.ai_score ?? d.earned_score ?? result.value.ai_score,
       ai_comment: d.ai_comment || d.grading?.comment || result.value.ai_comment,
       grading: d.grading || result.value.grading }
-    toast.success('已按确认的标准打完分')
-  } catch (e) { toast.error(errMsg(e, '打分没成功，作答还在，再点一次')) }
+    toast.success(tr('已按确认的标准打完分'))
+  } catch (e) { toast.error(errMsg(e, tr('打分没成功，作答还在，再点一次'))) }
   rubricBusy.value = false
 }
 const submitEssay = (ok) => postAttempt(buildGiven(cur.value.qtype, { selfRated: ok, text: text.value }))
@@ -731,26 +726,26 @@ async function backfillWrongAfterRemove() {
     const fresh = (r.data.data?.items || []).filter(x => !known.has(x.id))
     if (fresh.length) items.value = [...items.value, ...fresh]
     hasMore.value = !!r.data.data?.has_more
-  } catch { moreError.value = '移出后下一道没补上，点重试或重新进错题本' }
+  } catch { moreError.value = tr('移出后下一道没补上，点重试或重新进错题本') }
 }
 async function wrongAction(q, action) {
   busyId.value = q.id
   try {
     await api.post(`/questions/${q.id}/wrong-book/action`, { action })
     items.value = items.value.filter(x => x.id !== q.id)
-    toast.success(action === 'mastered' ? '标为掌握，题还在题库里' : '已移出错题本，题还在题库里')
+    toast.success(action === 'mastered' ? tr('标为掌握，题还在题库里') : tr('已移出错题本，题还在题库里'))
     backfillWrongAfterRemove()
-  } catch (e) { toast.error(errMsg(e, '没成功，这道题还在错题本里')) }
+  } catch (e) { toast.error(errMsg(e, tr('没成功，这道题还在错题本里'))) }
   busyId.value = null
 }
 async function deleteWrong(q) {
   try {
-    await confirmDialog('删除这道题？题和作答记录一起删，找不回来。只想移出错题本请点「移出」。', '确认删除',
-      { confirmButtonText: '删除', cancelButtonText: '再想想', type: 'warning' })
+    await confirmDialog(tr('删除这道题？题和作答记录一起删，找不回来。只想移出错题本请点「移出」。'), tr('确认删除'),
+      { confirmButtonText: tr('删除'), cancelButtonText: tr('再想想'), type: 'warning' })
   } catch { return }
   busyId.value = q.id
-  try { await api.post(`/questions/${q.id}/wrong-book/action`, { action: 'delete' }); items.value = items.value.filter(x => x.id !== q.id); toast.success('这道题删掉了'); backfillWrongAfterRemove() }
-  catch (e) { toast.error(errMsg(e, '删除失败，这道题还在')) }
+  try { await api.post(`/questions/${q.id}/wrong-book/action`, { action: 'delete' }); items.value = items.value.filter(x => x.id !== q.id); toast.success(tr('这道题删掉了')); backfillWrongAfterRemove() }
+  catch (e) { toast.error(errMsg(e, tr('删除失败，这道题还在'))) }
   busyId.value = null
 }
 async function loadGenNotes(force = false) {
@@ -759,7 +754,7 @@ async function loadGenNotes(force = false) {
   try {
     const r = await api.get('/docs', { params: { scope: 'mine' } })
     genNotes.value = Array.isArray(r.data) ? r.data : (r.data?.items || [])
-  } catch (e) { notesError.value = errMsg(e, '你的笔记没加载出来') }
+  } catch (e) { notesError.value = errMsg(e, tr('你的笔记没加载出来')) }
   notesLoading.value = false
 }
 function toggleNote(id) {
@@ -797,12 +792,12 @@ async function generate() {
     draftSaved.value = []
     draftPicked.value = drafts.value.map((_, i) => i)
     draftIdx.value = 0
-    const src = (d.sources || []).map(x => `《${x.title || '无标题'}》`).join('、')
+    const src = (d.sources || []).map(x => tr('《{a}》', { a: x.title || tr('无标题') })).join(tr('、'))
     genBasis.value = d.basis === 'notes'
-      ? `依据：你的笔记${src ? ' ' + src : ''}，逐题看过再勾选入库。`
-      : '依据：按主题用模型知识出题，没有原文依据，答案请自己核对（可就题问 AI）。'
-    if (!drafts.value.length) genError.value = 'AI 这次没出出能用的题，换个范围或再试一次'
-  } catch (e) { genError.value = errMsg(e, 'AI 出题失败，填的都还在，点一次重试') }
+      ? tr('依据：你的笔记{a}，逐题看过再勾选入库。', { a: src ? ' ' + src : '' })
+      : tr('依据：按主题用模型知识出题，没有原文依据，答案请自己核对（可就题问 AI）。')
+    if (!drafts.value.length) genError.value = tr('AI 这次没出出能用的题，换个范围或再试一次')
+  } catch (e) { genError.value = errMsg(e, tr('AI 出题失败，填的都还在，点一次重试')) }
   generating.value = false
 }
 async function saveDrafts() {
@@ -825,9 +820,9 @@ async function saveDrafts() {
       saved += 1; draftSaved.value = [...draftSaved.value, i]
     } catch { failed.push(i) }
   }
-  if (saved) toast.success(`入库 ${saved} 道题`)
+  if (saved) toast.success(tr('入库 {a} 道题', { a: saved }))
   if (failed.length) {
-    genError.value = `${failed.length} 道没入库，草稿还留着，只重试没成的`
+    genError.value = tr('{a} 道没入库，草稿还留着，只重试没成的', { a: failed.length })
     draftPicked.value = failed
   } else {
     drafts.value = []; draftPicked.value = []; draftSaved.value = []

@@ -4,62 +4,63 @@
 <template>
   <div class="nt-page">
     <div class="nt-head">
-      <button class="nt-back" type="button" aria-label="返回" @click="$router.back()">←</button>
-      <h1 class="nt-title">通知中心</h1>
-      <span v-if="unread > 0" class="nt-unread">{{ cat === 'all' ? unread + ' 条未读' : '本类 ' + unread + ' 条未读' }}</span>
-      <button v-if="unread > 0" class="nt-act" type="button" :disabled="busy" @click="readAll">{{ cat === 'all' ? '全部已读' : '本类全部已读' }}</button>
-      <button v-if="items.length" class="nt-act" type="button" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
+      <button class="nt-back" type="button" :aria-label="$t('返回')" @click="$router.back()">←</button>
+      <h1 class="nt-title">{{ $t('通知中心') }}</h1>
+      <span v-if="unread > 0" class="nt-unread">{{cat === 'all' ? $t('{a} 条未读', { a: unread }) : $t('本类 {a} 条未读', { a: unread })}}</span>
+      <button v-if="unread > 0" class="nt-act" type="button" :disabled="busy" @click="readAll">{{cat === 'all' ? $t('全部已读') : $t('本类全部已读')}}</button>
+      <button v-if="items.length" class="nt-act" type="button" @click="toggleBatch">{{batch ? $t('取消批量') : $t('批量整理')}}</button>
     </div>
     <!-- 游客深链进来：通知是账号私事，给登录引导（同动态页），
          不发注定 401 的请求再假装「没加载出来」让人反复重试 -->
-    <EmptyState v-if="!auth.isLogin" icon="bell" title="登录后查看通知"
-      text="点赞、评论、@提醒、合集更新这些，登录后会出现在这里" cta-text="去登录" @cta="goLogin" />
+    <EmptyState v-if="!auth.isLogin" icon="bell" :title="$t('登录后查看通知')"
+      :text="$t('点赞、评论、@提醒、合集更新这些，登录后会出现在这里')" :cta-text="$t('去登录')" @cta="goLogin" />
     <template v-else>
-    <div class="nt-cats" role="tablist" aria-label="通知分类">
+    <div class="nt-cats" role="tablist" :aria-label="$t('通知分类')">
       <button v-for="c in CATS" :key="c.key" type="button" role="tab"
-        :aria-selected="cat === c.key" :class="{ on: cat === c.key }" @click="pickCat(c.key)">{{ c.label }}<span v-if="catUnread(c) > 0" class="nt-cat-badge">{{ catUnread(c) > 99 ? '99+' : catUnread(c) }}</span></button>
+        :aria-selected="cat === c.key" :class="{ on: cat === c.key }" @click="pickCat(c.key)">{{ $t(c.label) }}<span v-if="catUnread(c) > 0" class="nt-cat-badge">{{ catUnread(c) > 99 ? '99+' : catUnread(c) }}</span></button>
     </div>
-    <div v-if="loading" class="nt-tip">加载中…</div>
-    <EmptyState v-else-if="loadError" icon="bell" title="通知没加载出来"
-      text="不是没有通知，是这次没拉到" cta-text="重新加载" @cta="load(true)" />
+    <div v-if="loading" class="nt-tip">{{ $t('加载中…') }}</div>
+    <EmptyState v-else-if="loadError" icon="bell" :title="$t('通知没加载出来')"
+      :text="$t('不是没有通知，是这次没拉到')" :cta-text="$t('重新加载')" @cta="load(true)" />
     <EmptyState v-else-if="!items.length" icon="bell"
-      :title="cat === 'all' ? '暂无通知' : '这一类暂无通知'"
-      text="点赞、评论、@提醒、合集更新这些会出现在这里"
+      :title="cat === 'all' ? $t('暂无通知') : $t('这一类暂无通知')"
+      :text="$t('点赞、评论、@提醒、合集更新这些会出现在这里')"
       :cta-text="emptyCta.label" @cta="router.push(emptyCta.to)" />
     <template v-else>
       <div v-if="refreshError" class="nt-refresh-err">{{ refreshError }}
-        <button type="button" @click="load()">重试</button></div>
+        <button type="button" @click="load()">{{ $t('重试') }}</button></div>
       <div v-for="n in items" :key="n.id" class="nt-item" :class="{ unread: !n.is_read, picked: picked.has(n.id) }"
         role="button" tabindex="0" @click="onItem(n)" @keyup.enter="onItem(n)" @keydown.space.prevent.self="onItem(n)">
         <input v-if="batch" type="checkbox" class="nt-check" :checked="picked.has(n.id)"
-          :aria-label="'勾选：' + notiText(n)" @click.stop="togglePick(n)" />
+          :aria-label="$t('勾选：{a}', { a: notiText(n) })" @click.stop="togglePick(n)" />
         <span class="nt-icon"><AppIcon :name="notiIcon(n.type)" /></span>
         <span class="nt-main">
           <span class="nt-text" :title="notiText(n)">{{ notiText(n) }}</span>
           <span v-if="expanded === n.id && notiDetail(n)" class="nt-detail">{{ notiDetail(n) }}</span>
         </span>
-        <span v-if="!n.is_read" class="nt-dot" aria-label="未读"></span>
+        <span v-if="!n.is_read" class="nt-dot" :aria-label="$t('未读')"></span>
         <span class="nt-time">{{ notiTime(n.created_at) }}</span>
-        <button v-if="!batch" type="button" class="nt-del" aria-label="删除这条通知"
+        <button v-if="!batch" type="button" class="nt-del" :aria-label="$t('删除这条通知')"
           :disabled="busyId === n.id" @click.stop="delOne(n)">✕</button>
       </div>
       <div v-if="moreError" class="nt-more-err">{{ moreError }}
-        <button type="button" @click="loadMore">重试</button></div>
+        <button type="button" @click="loadMore">{{ $t('重试') }}</button></div>
       <button v-else-if="hasMore" type="button" class="nt-more" :disabled="loadingMore" @click="loadMore">
-        {{ loadingMore ? '加载中…' : '查看更多' }}</button>
-      <p v-else class="nt-end">就这些了</p>
+        {{loadingMore ? $t('加载中…') : $t('查看更多')}}</button>
+      <p v-else class="nt-end">{{ $t('就这些了') }}</p>
     </template>
     </template>
     <div v-if="batch" class="nt-bar">
-      <span class="nt-bar-count">已勾 {{ picked.size }} 条</span>
-      <button type="button" @click="pickAllSeen">全选看到的</button>
-      <button type="button" :disabled="!picked.size || busy" @click="markSelectedRead">标为已读</button>
-      <button type="button" class="danger" :disabled="!picked.size || busy" @click="deleteSelected">删除</button>
+      <span class="nt-bar-count">{{ $t('已勾 {a} 条', { a: picked.size }) }}</span>
+      <button type="button" @click="pickAllSeen">{{ $t('全选看到的') }}</button>
+      <button type="button" :disabled="!picked.size || busy" @click="markSelectedRead">{{ $t('标为已读') }}</button>
+      <button type="button" class="danger" :disabled="!picked.size || busy" @click="deleteSelected">{{ $t('删除') }}</button>
     </div>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { confirmDialog } from '@/utils/confirm.js'
@@ -99,13 +100,13 @@ function decUnread(n) {
 }
 // 空态去处：没通知别留死胡同，按类指到能产生这类动态的地方
 const emptyCta = computed(() => ({
-  message: { label: '去消息看看', to: '/zhiyu/messages' },
-  friend: { label: '去找好友', to: '/zhiyu/friends?tab=friends' },
-  updates: { label: '去看看合集', to: '/zhiyu/notes' },
-  system: { label: '去设置看看', to: '/zhiyu/settings' },
-  like: { label: '去书房发一篇', to: '/zhiyu/edit' },
-  comment: { label: '去广场逛逛', to: '/zhiyu/notes' },
-}[cat.value] || { label: '去广场看看', to: '/zhiyu/notes' }))
+  message: { label: tr('去消息看看'), to: '/zhiyu/messages' },
+  friend: { label: tr('去找好友'), to: '/zhiyu/friends?tab=friends' },
+  updates: { label: tr('去看看合集'), to: '/zhiyu/notes' },
+  system: { label: tr('去设置看看'), to: '/zhiyu/settings' },
+  like: { label: tr('去书房发一篇'), to: '/zhiyu/edit' },
+  comment: { label: tr('去广场逛逛'), to: '/zhiyu/notes' },
+}[cat.value] || { label: tr('去广场看看'), to: '/zhiyu/notes' }))
 const hasMore = ref(false)
 const loading = ref(true)
 const loadingMore = ref(false)
@@ -145,7 +146,7 @@ async function load(reset = false) {
   } catch (e) {
     if (seq !== loadSeq || catAt !== cat.value) return
     // 回前台刷新失败留旧列表明说，不整页翻成没加载出来
-    if (items.value.length) refreshError.value = '刷新没成功，下面还是上次的通知。'
+    if (items.value.length) refreshError.value = tr('刷新没成功，下面还是上次的通知。')
     else loadError.value = true
   }
   if (seq === loadSeq) loading.value = false
@@ -167,7 +168,7 @@ async function loadMore() {
     if (d.unread_by_type) unreadByType.value = d.unread_by_type
     hasMore.value = !!d.has_more
   } catch (e) {
-    if (seq === loadSeq && catAt === cat.value) moreError.value = '更多通知没加载出来，可以重试。'
+    if (seq === loadSeq && catAt === cat.value) moreError.value = tr('更多通知没加载出来，可以重试。')
   }
   loadingMore.value = false
 }
@@ -195,8 +196,8 @@ async function readAll() {
     unread.value = 0
     if (types) { const m = { ...unreadByType.value }; types.split(',').forEach(t => (m[t] = 0)); unreadByType.value = m }
     else unreadByType.value = {}
-    toast.success(types ? '本类全部标为已读了，其他类没动' : '全部标为已读了')
-  } catch (e) { toast.error(humanError(e, '全部已读没成功，通知还在，可以重试')) }
+    toast.success(types ? tr('本类全部标为已读了，其他类没动') : tr('全部标为已读了'))
+  } catch (e) { toast.error(humanError(e, tr('全部已读没成功，通知还在，可以重试'))) }
   busy.value = false
 }
 async function delOne(n) {
@@ -208,7 +209,7 @@ async function delOne(n) {
     serverOffset.value = Math.max(0, serverOffset.value - 1)
     if (!n.is_read) decUnread(n)
     if (!items.value.length && hasMore.value) load(true)
-  } catch (e) { toast.error(humanError(e, '这条通知没删掉，可以重试')) }
+  } catch (e) { toast.error(humanError(e, tr('这条通知没删掉，可以重试'))) }
   busyId.value = null
 }
 function toggleBatch() { batch.value = !batch.value; picked.value = new Set() }
@@ -225,17 +226,17 @@ async function markSelectedRead() {
   try {
     await api.post('/notifications/read', { ids })
     items.value.forEach(n => { if (picked.value.has(n.id) && !n.is_read) { n.is_read = 1; decUnread(n) } })
-    toast.success(`已把 ${ids.length} 条标为已读，没勾的没动`)
+    toast.success(tr('已把 {a} 条标为已读，没勾的没动', { a: ids.length }))
     toggleBatch()
-  } catch (e) { toast.error(humanError(e, '标已读没成功，可以重试')) }
+  } catch (e) { toast.error(humanError(e, tr('标已读没成功，可以重试'))) }
   busy.value = false
 }
 async function deleteSelected() {
   const ids = [...picked.value]
   if (!ids.length || busy.value) return
   try {
-    await confirmDialog(`删除勾选的 ${ids.length} 条通知？没勾的不会动。`, '删除通知',
-      { confirmButtonText: '删除', cancelButtonText: '再想想', type: 'warning' })
+    await confirmDialog(tr('删除勾选的 {a} 条通知？没勾的不会动。', { a: ids.length }), tr('删除通知'),
+      { confirmButtonText: tr('删除'), cancelButtonText: tr('再想想'), type: 'warning' })
   } catch { return }
   busy.value = true
   try {
@@ -245,10 +246,10 @@ async function deleteSelected() {
     const removedSeen = items.value.filter(n => gone.has(n.id)).length
     items.value = items.value.filter(n => !gone.has(n.id))
     serverOffset.value = Math.max(0, serverOffset.value - removedSeen)
-    toast.success(`已删除 ${r.data.deleted ?? ids.length} 条通知`)
+    toast.success(tr('已删除 {a} 条通知', { a: r.data.deleted ?? ids.length }))
     toggleBatch()
     if (!items.value.length && hasMore.value) load(true)
-  } catch (e) { toast.error(humanError(e, '删除没成功，通知还在，可以重试')) }
+  } catch (e) { toast.error(humanError(e, tr('删除没成功，通知还在，可以重试'))) }
   busy.value = false
 }
 async function onItem(n) {
@@ -263,7 +264,7 @@ async function onItem(n) {
   const target = notiTarget(n)
   if (target) router.push(target)
   // 笔记转私密/已删等失效：明说，不乱跳作者主页装没事
-  else toast.warning('这条通知对应的内容已经不在了，没法打开了')
+  else toast.warning(tr('这条通知对应的内容已经不在了，没法打开了'))
 }
 const onVis = () => { if (!document.hidden && !batch.value) load() }
 onMounted(() => { if (auth.isLogin) load(true); else loading.value = false; document.addEventListener('visibilitychange', onVis); window.addEventListener('zhiyu:net-recovered', onVis) })

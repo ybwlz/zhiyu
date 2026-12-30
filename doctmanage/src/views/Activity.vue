@@ -5,113 +5,110 @@
 <template>
   <div class="activity-page">
     <header class="act-head">
-      <h1 class="act-title">动态</h1>
-      <span v-if="auth.isLogin" class="act-count">{{ total }} 条</span>
+      <h1 class="act-title">{{ $t('动态') }}</h1>
+      <span v-if="auth.isLogin" class="act-count">{{ $t('{a} 条', { a: total }) }}</span>
     </header>
     <p class="act-sub">{{ scopeSub }}</p>
 
     <div v-if="auth.isLogin" class="scope-tabs" role="tablist">
       <button class="scope-tab" :class="{ on: scope === 'mine' }" @click="setScope('mine')">
-        <AppIcon name="user" /> 我的动态
-      </button>
+        <AppIcon name="user" /> {{ $t('我的动态') }} </button>
       <button class="scope-tab" :class="{ on: scope === 'following' }" @click="setScope('following')">
-        <AppIcon name="users" /> 关注的人
-        <span v-if="followingLoaded && followingCount > 0" class="scope-num">{{ followingCount }}</span>
+        <AppIcon name="users" /> {{ $t('关注的人') }} <span v-if="followingLoaded && followingCount > 0" class="scope-num">{{ followingCount }}</span>
       </button>
     </div>
 
     <div v-if="typeOptions.length > 1" class="act-filters">
-      <button class="af-chip" :class="{ on: typeFilter === '' }" @click="setType('')">全部</button>
+      <button class="af-chip" :class="{ on: typeFilter === '' }" @click="setType('')">{{ $t('全部') }}</button>
       <button v-for="t in typeOptions" :key="t" class="af-chip" :class="{ on: typeFilter === t }" @click="setType(t)">{{ t }}</button>
     </div>
 
-    <div v-if="refreshWarn" class="act-warn">刷新没成功，下面还是上次的动态
-      <button type="button" @click="retry">重试</button></div>
-    <div v-if="loading" class="empty">加载中…</div>
+    <div v-if="refreshWarn" class="act-warn">{{ $t('刷新没成功，下面还是上次的动态') }} <button type="button" @click="retry">{{ $t('重试') }}</button></div>
+    <div v-if="loading" class="empty">{{ $t('加载中…') }}</div>
     <div v-else-if="!auth.isLogin" class="empty empty-guide">
       <span class="eg-icon"><AppIcon name="user" /></span>
-      <p class="eg-title">登录后查看动态</p>
-      <p class="eg-desc">动态时间线需要登录后才能看到。</p>
+      <p class="eg-title">{{ $t('登录后查看动态') }}</p>
+      <p class="eg-desc">{{ $t('动态时间线需要登录后才能看到。') }}</p>
       <div class="eg-actions">
-        <button class="eg-btn primary" @click="router.push({ path: '/login', query: { redirect: '/zhiyu/activity' } })">去登录</button>
+        <button class="eg-btn primary" @click="router.push({ path: '/login', query: { redirect: '/zhiyu/activity' } })">{{ $t('去登录') }}</button>
       </div>
     </div>
     <div v-else-if="loadError" class="empty empty-guide">
       <span class="eg-icon"><AppIcon name="refresh" /></span>
-      <p class="eg-title">加载失败</p>
-      <p class="eg-desc">{{ loadError }}，请检查网络后重试。</p>
+      <p class="eg-title">{{ $t('加载失败') }}</p>
+      <p class="eg-desc">{{ $t('{a}，请检查网络后重试。', { a: loadError }) }}</p>
       <div class="eg-actions">
-        <button class="eg-btn primary" @click="retry">重新加载</button>
+        <button class="eg-btn primary" @click="retry">{{ $t('重新加载') }}</button>
       </div>
     </div>
     <div v-else-if="filteredRecords.length === 0" class="empty empty-guide">
       <template v-if="typeFilter">
         <span class="eg-icon"><AppIcon name="search" /></span>
-        <p class="eg-title">这个分类下暂无动态</p>
-        <p class="eg-desc">换个分类看看，或者清除筛选查看全部动态。</p>
+        <p class="eg-title">{{ $t('这个分类下暂无动态') }}</p>
+        <p class="eg-desc">{{ $t('换个分类看看，或者清除筛选查看全部动态。') }}</p>
         <div class="eg-actions">
-          <button class="eg-btn primary" @click="setType('')">清除筛选</button>
+          <button class="eg-btn primary" @click="setType('')">{{ $t('清除筛选') }}</button>
         </div>
       </template>
       <template v-else-if="scope === 'following' && followingCount === 0">
         <span class="eg-icon"><AppIcon name="users" /></span>
-        <p class="eg-title">你还没有关注任何人</p>
-        <p class="eg-desc">关注后，这里会显示他们新发布或更新的公开笔记。</p>
+        <p class="eg-title">{{ $t('你还没有关注任何人') }}</p>
+        <p class="eg-desc">{{ $t('关注后，这里会显示他们新发布或更新的公开笔记。') }}</p>
         <div class="eg-actions">
-          <button class="eg-btn primary" @click="router.push('/zhiyu/friends?tab=discover')">去发现用户</button>
-          <button class="eg-btn" @click="router.push('/zhiyu/notes')">去广场看看</button>
+          <button class="eg-btn primary" @click="router.push('/zhiyu/friends?tab=discover')">{{ $t('去发现用户') }}</button>
+          <button class="eg-btn" @click="router.push('/zhiyu/notes')">{{ $t('去广场看看') }}</button>
         </div>
       </template>
       <template v-else-if="scope === 'following'">
         <span class="eg-icon"><AppIcon name="clock" /></span>
-        <p class="eg-title">关注的人最近没有新动态</p>
-        <p class="eg-desc">他们还没发布新的公开笔记，过段时间再来看看。</p>
+        <p class="eg-title">{{ $t('关注的人最近没有新动态') }}</p>
+        <p class="eg-desc">{{ $t('他们还没发布新的公开笔记，过段时间再来看看。') }}</p>
         <div class="eg-actions">
-          <button class="eg-btn primary" @click="router.push('/zhiyu/notes')">去广场看看</button>
-          <button class="eg-btn" @click="router.push('/zhiyu/friends?tab=discover')">去发现用户</button>
+          <button class="eg-btn primary" @click="router.push('/zhiyu/notes')">{{ $t('去广场看看') }}</button>
+          <button class="eg-btn" @click="router.push('/zhiyu/friends?tab=discover')">{{ $t('去发现用户') }}</button>
         </div>
       </template>
       <template v-else>
         <span class="eg-icon"><AppIcon name="pen" /></span>
-        <p class="eg-title">还没有动态</p>
-        <p class="eg-desc">写下第一篇笔记，动态时间线就会出现在这里。</p>
+        <p class="eg-title">{{ $t('还没有动态') }}</p>
+        <p class="eg-desc">{{ $t('写下第一篇笔记，动态时间线就会出现在这里。') }}</p>
         <div class="eg-actions">
-          <button class="eg-btn primary" @click="router.push('/zhiyu/admin')">去书房写第一篇</button>
-          <button class="eg-btn" @click="router.push('/zhiyu/notes')">去广场看看</button>
+          <button class="eg-btn primary" @click="router.push('/zhiyu/admin')">{{ $t('去书房写第一篇') }}</button>
+          <button class="eg-btn" @click="router.push('/zhiyu/notes')">{{ $t('去广场看看') }}</button>
         </div>
       </template>
     </div>
     <div v-else class="act-list">
       <div class="act-day" v-for="day in grouped" :key="day.label">
-        <p class="day-label">{{ day.label }} <span class="day-count">{{ day.total }} 条</span></p>
+        <p class="day-label">{{ day.label }} <span class="day-count">{{ $t('{a} 条', { a: day.total }) }}</span></p>
         <div class="day-items">
           <article class="act-item" v-for="r in day.items" :key="r.key" @click="goDoc(r)" tabindex="0" role="button" @keydown.enter.prevent.self="goDoc(r)" @keydown.space.prevent.self="goDoc(r)">
             <div class="act-top">
-              <span class="act-avatar" :role="r.authorKey ? 'button' : undefined" :tabindex="r.authorKey ? 0 : undefined" :aria-label="r.authorKey ? '查看' + r.authorName + '的主页' : undefined" @click.stop="goAuthor(r)" @keydown.enter.stop.prevent="goAuthor(r)" @keydown.space.stop.prevent="goAuthor(r)"><img loading="lazy" decoding="async" v-if="r.authorAvatar" :src="r.authorAvatar" alt="" @error="onAvatarError(r)" /><span v-else>{{ r.authorInitial }}</span></span>
+              <span class="act-avatar" :role="r.authorKey ? 'button' : undefined" :tabindex="r.authorKey ? 0 : undefined" :aria-label="r.authorKey ? $t('查看{a}的主页', { a: r.authorName }) : undefined" @click.stop="goAuthor(r)" @keydown.enter.stop.prevent="goAuthor(r)" @keydown.space.stop.prevent="goAuthor(r)"><img loading="lazy" decoding="async" v-if="r.authorAvatar" :src="r.authorAvatar" alt="" @error="onAvatarError(r)" /><span v-else>{{ r.authorInitial }}</span></span>
               <span class="act-author" :title="r.authorTitle || undefined" :class="{ link: r.authorKey }" :role="r.authorKey ? 'button' : undefined" :tabindex="r.authorKey ? 0 : undefined" @click.stop="goAuthor(r)" @keydown.enter.stop.prevent="goAuthor(r)" @keydown.space.stop.prevent="goAuthor(r)">{{ r.authorName }}</span>
-              <span class="act-action" :class="{ 'is-new': r.action === '发布' }">{{ r.action }}</span>
+              <span class="act-action" :class="{ 'is-new': r.action === '发布' }">{{ $t(r.action) }}</span>
               <span class="act-time">{{ fmtTime(r.updated_at || r.created_at) }}</span>
             </div>
             <div class="act-main">
-              <span class="act-type" :style="{ color: r.color, borderColor: r.color + '55', background: r.color + '14' }">{{ r.type }}</span>
+              <span class="act-type" :style="{ color: r.color, borderColor: r.color + '55', background: r.color + '14' }">{{ $t(r.type) }}</span>
               <span class="act-title">{{ r.title }}</span>
             </div>
             <p v-if="r.excerpt" class="act-excerpt">{{ r.excerpt }}</p>
             <div class="act-meta">
               <template v-if="r.isSeries">
-                <span class="m-item">共 {{ r.chapterCount }} 篇</span>
-                <span class="act-go">查看合集 →</span>
+                <span class="m-item">{{ $t('共 {a} 篇', { a: r.chapterCount }) }}</span>
+                <span class="act-go">{{ $t('查看合集 →') }}</span>
               </template>
               <template v-else>
                 <button type="button" class="m-btn" :class="{ on: r.liked }" :disabled="busy.has('like' + r.id)"
-                  :aria-label="r.liked ? '取消点赞' : '点赞'" @click.stop="toggleLike(r)">
+                  :aria-label="r.liked ? $t('取消点赞') : $t('点赞')" @click.stop="toggleLike(r)">
                   <AppIcon name="heart" :filled="r.liked" /> {{ r.likes_count || 0 }}</button>
                 <button type="button" class="m-btn" :class="{ on: r.faved }" :disabled="busy.has('fav' + r.id)"
-                  :aria-label="r.faved ? '取消收藏' : '收藏'" @click.stop="toggleFav(r)">
+                  :aria-label="r.faved ? $t('取消收藏') : $t('收藏')" @click.stop="toggleFav(r)">
                   <AppIcon name="star" :filled="r.faved" /> {{ r.favorites_count || 0 }}</button>
-                <button type="button" class="m-btn" aria-label="看评论" @click.stop="goComments(r)">
+                <button type="button" class="m-btn" :aria-label="$t('看评论')" @click.stop="goComments(r)">
                   <AppIcon name="chat" /> {{ r.comments_count || 0 }}</button>
-                <span class="act-go">查看全文 →</span>
+                <span class="act-go">{{ $t('查看全文 →') }}</span>
               </template>
             </div>
           </article>
@@ -119,14 +116,15 @@
       </div>
       <div :ref="setSentinel" class="load-sentinel" aria-hidden="true"></div>
       <div v-if="hasMore" class="more-wrap">
-        <button class="more-btn" type="button" @click="showMore">加载更多（还剩 {{ remaining }} 条）</button>
+        <button class="more-btn" type="button" @click="showMore">{{ $t('加载更多（还剩 {a} 条）', { a: remaining }) }}</button>
       </div>
-      <p v-else-if="filteredRecords.length > PAGE_STEP" class="list-end">— 已经到底了 —</p>
+      <p v-else-if="filteredRecords.length > PAGE_STEP" class="list-end">{{ $t('— 已经到底了 —') }}</p>
     </div>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
@@ -158,8 +156,8 @@ const busy = ref(new Set())
 const remarkMap = ref(new Map()) // 好友备注（单向私有）：动态里认人也认备注，不只好友列表
 
 const scopeSub = computed(() => scope.value === 'mine'
-  ? '只你自己能看'
-  : '关注的人发的新笔记')
+  ? tr('只你自己能看')
+  : tr('关注的人发的新笔记'))
 
 const loadMine = async () => {
   if (!mineDocs.value.length) loading.value = true // 已有动态时静默刷新，不塌成加载中
@@ -169,7 +167,7 @@ const loadMine = async () => {
     loadError.value = ''
     refreshWarn.value = false
   } catch (e) {
-    if (!mineDocs.value.length) loadError.value = '我的动态加载失败'
+    if (!mineDocs.value.length) loadError.value = tr('我的动态加载失败')
     else refreshWarn.value = true // 留旧列表明说，不装刷新成功
   }
   loading.value = false
@@ -210,7 +208,7 @@ const loadFollowing = async (force = false) => {
   } catch (e) {
     // 已有列表时刷新失败留旧明说；首拉失败才整页报错可重试
     if (followingLoaded.value) refreshWarn.value = true
-    else loadError.value = '关注的人加载失败'
+    else loadError.value = tr('关注的人加载失败')
   }
   followingLoading.value = false
 }
@@ -269,10 +267,10 @@ const toRecord = (d, isMine) => {
   const created = new Date(d.created_at || 0).getTime()
   const updated = new Date(d.updated_at || d.created_at || 0).getTime()
   const ex = cleanText(d.content || '')
-  const nick = d.author_nickname || d.author_username || '佚名'
+  const nick = d.author_nickname || d.author_username || tr('佚名')
   const remark = isMine ? '' : (remarkMap.value.get(d.user_id) || '')
-  const name = isMine ? '我' : (remark || nick)
-  const initialName = isMine ? (auth.user?.nickname || auth.user?.username || '我') : name
+  const name = isMine ? tr('我') : (remark || nick)
+  const initialName = isMine ? (auth.user?.nickname || auth.user?.username || tr('我')) : name
   return {
     key: 'doc-' + d.id,
     id: d.id, type: d.type, title: d.title, slug: d.slug, public_id: d.public_id,
@@ -282,7 +280,7 @@ const toRecord = (d, isMine) => {
     authorName: name,
     authorTitle: remark ? nick : '',
     authorAvatar: brokenAvatars.value.has(d.user_id) ? '' : (isMine ? (auth.user?.avatar || '') : (d.author_avatar || '')),
-    authorInitial: (initialName || '知').slice(0, 1),
+    authorInitial: (initialName || tr('知')).slice(0, 1),
     user_id: d.user_id,
     updated_at: d.updated_at || d.created_at, created_at: d.created_at,
     // 创建后 5 分钟内只有一次写入 → 发布；之后再改 → 更新
@@ -301,7 +299,7 @@ const fmtLocal = (ts) => {
     + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds())
 }
 const seriesRecord = (x) => {
-  const nick = x.author_nickname || x.author_username || '佚名'
+  const nick = x.author_nickname || x.author_username || tr('佚名')
   const remark = remarkMap.value.get(x.user_id) || ''
   const name = remark || nick
   const updated = fmtLocal((x.latest_updated_at || x.updated_at || 0) * 1000)
@@ -355,8 +353,8 @@ const fmtDay = (s) => {
   // 按本地日期判今天/昨天：用 UTC 时凌晨 0-8 点会把今天标成昨天
   const today = fmtLocal(Date.now()).slice(0, 10)
   const yest = fmtLocal(Date.now() - 86400000).slice(0, 10)
-  if (d === today) return '今天'
-  if (d === yest) return '昨天'
+  if (d === today) return tr('今天')
+  if (d === yest) return tr('昨天')
   return d
 }
 const fmtTime = (s) => (s || '').slice(11, 16) || (s || '').slice(0, 10)
@@ -409,7 +407,7 @@ const toggleSocial = async (r, kind) => {
   } catch (e) {
     doc[stateKey] = before
     doc[countKey] = Math.max(0, (doc[countKey] || 0) + (before ? 1 : -1))
-    toast.error(e.response?.data?.error || (kind === 'like' ? '点赞没成功，请重试' : '收藏没成功，请重试'))
+    toast.error(e.response?.data?.error || (kind === 'like' ? tr('点赞没成功，请重试') : tr('收藏没成功，请重试')))
   } finally {
     const next = new Set(busy.value); next.delete(busyKey); busy.value = next
   }

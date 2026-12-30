@@ -52,7 +52,7 @@ t('仪表盘最新注册/最新笔记可点直达对应模块', () => {
 })
 t('草稿箱行内只留完成外露，出题/闪卡/删除收进更多菜单', () => {
   assert(draft.includes('moreKey'), '草稿行无更多菜单')
-  assert(draft.includes('>更多<') || draft.includes('更多</button>'), '草稿无更多按钮')
+  assert(draft.includes("$t('更多')"), '草稿无更多按钮')
   // 外露区（box-acts 直接子按钮）不应再平铺出题/生成闪卡
   const acts = draft.match(/class="box-acts"[\s\S]*?<\/span>/)?.[0] || ''
   assert(!acts.includes('>出题<') && !acts.includes('>生成闪卡<'), '出题/闪卡仍平铺外露')

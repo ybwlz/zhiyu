@@ -56,7 +56,7 @@ test('专注页：回前台/断网恢复自动刷新，静默重拉不整页闪'
 test('专注页：无分类时明说，记录改分类下拉有名字', () => {
   const s = read('views/Focus.vue')
   assert.match(s, /还没有分类/)
-  assert.match(s, /aria-label="改这条记录的分类"/)
+  assert.match(s, /:aria-label="\$t\('改这条记录的分类'\)"/)
 })
 
 test('计划页：回前台/断网恢复自动刷新，静默重拉不整页闪', () => {

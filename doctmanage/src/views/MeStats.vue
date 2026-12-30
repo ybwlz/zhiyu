@@ -2,103 +2,103 @@
 <template>
   <div class="st-page">
     <div class="st-head">
-      <button class="st-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="st-title">学习统计</h1>
+      <button class="st-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="st-title">{{ $t('学习统计') }}</h1>
     </div>
 
-    <div v-if="loading" class="st-state">加载中…</div>
+    <div v-if="loading" class="st-state">{{ $t('加载中…') }}</div>
     <div v-else-if="loadError" class="st-state">
-      <p>学习统计没加载出来，你的记录都在，不代表没有数据。</p>
-      <button type="button" class="st-retry" @click="load()">重新加载</button>
+      <p>{{ $t('学习统计没加载出来，你的记录都在，不代表没有数据。') }}</p>
+      <button type="button" class="st-retry" @click="load()">{{ $t('重新加载') }}</button>
     </div>
 
     <!-- 零数据引导：什么都没读过时不留一页空白 -->
-    <EmptyState v-else-if="isEmpty" icon="chart" title="还没有学习记录" text="读一篇笔记，这里就开始有你的足迹了。" cta-text="去读一篇笔记" @cta="$router.push('/zhiyu/docs')" />
+    <EmptyState v-else-if="isEmpty" icon="chart" :title="$t('还没有学习记录')" :text="$t('读一篇笔记，这里就开始有你的足迹了。')" :cta-text="$t('去读一篇笔记')" @cta="$router.push('/zhiyu/docs')" />
 
     <!-- 本周对比（P2-27）：本周 vs 上周；上周无数据时只显示本周数字 + “暂无对比” -->
     <section v-if="compare && !loading && !loadError" class="st-block">
-      <h2 class="st-h2">本周对比</h2>
+      <h2 class="st-h2">{{ $t('本周对比') }}</h2>
       <div class="st-grid">
         <div class="st-cell">
-          <b>{{ compare.this_week.read_docs }}</b><span>本周阅读篇数</span>
+          <b>{{ compare.this_week.read_docs }}</b><span>{{ $t('本周阅读篇数') }}</span>
           <i class="st-delta" :class="deltaClass(compare.this_week.read_docs - compare.last_week.read_docs)">{{ deltaText(compare.this_week.read_docs - compare.last_week.read_docs) }}</i>
         </div>
         <div class="st-cell">
-          <b>{{ compare.this_week.read_minutes }}</b><span>本周阅读分钟</span>
+          <b>{{ compare.this_week.read_minutes }}</b><span>{{ $t('本周阅读分钟') }}</span>
           <i class="st-delta" :class="deltaClass(compare.this_week.read_minutes - compare.last_week.read_minutes)">{{ deltaText(compare.this_week.read_minutes - compare.last_week.read_minutes) }}</i>
         </div>
         <div class="st-cell">
-          <b>{{ compare.this_week.new_notes }}</b><span>本周新增笔记</span>
+          <b>{{ compare.this_week.new_notes }}</b><span>{{ $t('本周新增笔记') }}</span>
           <i class="st-delta" :class="deltaClass(compare.this_week.new_notes - compare.last_week.new_notes)">{{ deltaText(compare.this_week.new_notes - compare.last_week.new_notes) }}</i>
         </div>
         <div class="st-cell">
-          <b>{{ compare.this_week.reviews_done }}</b><span>本周复习完成</span>
+          <b>{{ compare.this_week.reviews_done }}</b><span>{{ $t('本周复习完成') }}</span>
           <i class="st-delta" :class="deltaClass(compare.this_week.reviews_done - compare.last_week.reviews_done)">{{ deltaText(compare.this_week.reviews_done - compare.last_week.reviews_done) }}</i>
         </div>
       </div>
-      <p class="st-compare-hint">{{ compare.has_compare ? '与上周相比 · 本周从 ' + compare.week_start + ' 开始' : '上周暂无数据，暂无对比' }}</p>
+      <p class="st-compare-hint">{{compare.has_compare ? $t('与上周相比 · 本周从 {a} 开始', { a: compare.week_start }) : $t('上周暂无数据，暂无对比')}}</p>
     </section>
 
     <!-- 复习 -->
     <section v-if="!loading && !loadError" class="st-block">
-      <h2 class="st-h2">复习</h2>
-      <p v-if="!statsKnown" class="st-compare-hint">复习数据没加载出来，下面的数字先不算数。<button type="button" class="st-retry" @click="load()">重新加载</button></p>
+      <h2 class="st-h2">{{ $t('复习') }}</h2>
+      <p v-if="!statsKnown" class="st-compare-hint">{{ $t('复习数据没加载出来，下面的数字先不算数。') }}<button type="button" class="st-retry" @click="load()">{{ $t('重新加载') }}</button></p>
       <div class="st-grid">
         <div class="st-cell">
-          <b>{{ statsKnown ? (stats.streak || 0) : '—' }}</b><span>连续天数</span>
+          <b>{{ statsKnown ? (stats.streak || 0) : '—' }}</b><span>{{ $t('连续天数') }}</span>
         </div>
         <div class="st-cell">
-          <b>{{ statsKnown ? (stats.done_today || 0) : '—' }}</b><span>今日已复习</span>
+          <b>{{ statsKnown ? (stats.done_today || 0) : '—' }}</b><span>{{ $t('今日已复习') }}</span>
         </div>
         <div class="st-cell">
-          <b>{{ statsKnown ? (stats.due || 0) : '—' }}</b><span>待复习</span>
+          <b>{{ statsKnown ? (stats.due || 0) : '—' }}</b><span>{{ $t('待复习') }}</span>
         </div>
         <div class="st-cell">
-          <b>{{ statsKnown ? (stats.reviewed_total || 0) : '—' }}</b><span>累计复习</span>
+          <b>{{ statsKnown ? (stats.reviewed_total || 0) : '—' }}</b><span>{{ $t('累计复习') }}</span>
         </div>
       </div>
     </section>
 
     <!-- 阅读 -->
     <section v-if="!loading && !loadError" class="st-block st-reading">
-      <h2 class="st-h2">阅读</h2>
-      <p v-if="!heatKnown" class="st-compare-hint">阅读记录没加载出来，下面的时长与热力图先不算数。<button type="button" class="st-retry" @click="load()">重新加载</button></p>
+      <h2 class="st-h2">{{ $t('阅读') }}</h2>
+      <p v-if="!heatKnown" class="st-compare-hint">{{ $t('阅读记录没加载出来，下面的时长与热力图先不算数。') }}<button type="button" class="st-retry" @click="load()">{{ $t('重新加载') }}</button></p>
       <div class="st-grid">
         <div class="st-cell">
-          <b>{{ heatKnown ? readMinutes : '—' }}</b><span>近 90 天分钟</span>
+          <b>{{ heatKnown ? readMinutes : '—' }}</b><span>{{ $t('近 90 天分钟') }}</span>
         </div>
         <div class="st-cell">
-          <b>{{ heatKnown ? activeDays : '—' }}</b><span>有阅读的天数</span>
+          <b>{{ heatKnown ? activeDays : '—' }}</b><span>{{ $t('有阅读的天数') }}</span>
         </div>
       </div>
 
-      <div class="st-heat" ref="heatWrap" tabindex="0" role="img" :aria-label="'最近 90 天阅读强度：有阅读 ' + activeDays + ' 天，共 ' + readMinutes + ' 分钟'" @mouseleave="heatTip = null">
+      <div class="st-heat" ref="heatWrap" tabindex="0" role="img" :aria-label="$t('最近 90 天阅读强度：有阅读 {a} 天，共 {b} 分钟', { a: activeDays, b: readMinutes })" @mouseleave="heatTip = null">
         <div v-for="(d, i) in heat" :key="i" class="st-dot" aria-hidden="true" :class="'lv' + d.level"
              @mouseenter="(e) => showHeatTip(e, d)" @click="(e) => showHeatTip(e, d)" />
         <div v-if="heatTip" class="st-tip" :style="{ left: heatTip.x + 'px', top: heatTip.y + 'px' }">{{ heatTip.text }}</div>
       </div>
-      <p class="st-heat-hint">最近 90 天阅读强度</p>
+      <p class="st-heat-hint">{{ $t('最近 90 天阅读强度') }}</p>
       <div class="st-legend">
-        <span>少</span>
+        <span>{{ $t('少') }}</span>
         <i class="st-dot lv0" /><i class="st-dot lv1" /><i class="st-dot lv2" /><i class="st-dot lv3" /><i class="st-dot lv4" />
-        <span>多</span>
+        <span>{{ $t('多') }}</span>
       </div>
     </section>
 
     <!-- 图表（批次12）：数字卡片在上，图表在下；没数据时图内显示“暂无数据”，不留空白图 -->
     <section v-if="!isEmpty && !loading && !loadError" class="st-block st-charts">
-      <h2 class="st-h2">阅读趋势</h2>
+      <h2 class="st-h2">{{ $t('阅读趋势') }}</h2>
       <div ref="trendRef" class="st-chart st-chart-trend" />
       <div class="st-charts-2col">
         <div class="st-chart-col">
-          <h2 class="st-h2">复习完成</h2>
+          <h2 class="st-h2">{{ $t('复习完成') }}</h2>
           <div ref="reviewRef" class="st-chart st-chart-donut" />
-          <p class="st-chart-cap">本周已完成 {{ compare?.this_week.reviews_done || 0 }} 篇 · 待复习 {{ statsKnown ? (stats.due || 0) : '—' }} 篇</p>
+          <p class="st-chart-cap">{{ $t('本周已完成 {a} 篇 · 待复习 {b} 篇', { a: compare?.this_week.reviews_done || 0, b: statsKnown ? (stats.due || 0) : '—' }) }}</p>
         </div>
         <div class="st-chart-col">
-          <h2 class="st-h2">分类分布</h2>
+          <h2 class="st-h2">{{ $t('分类分布') }}</h2>
           <div ref="catRef" class="st-chart st-chart-donut" />
-          <p class="st-chart-cap">共 {{ catTotal }} 篇笔记</p>
+          <p class="st-chart-cap">{{ $t('共 {a} 篇笔记', { a: catTotal }) }}</p>
         </div>
       </div>
     </section>
@@ -106,6 +106,7 @@
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts/core'
 import { LineChart, PieChart } from 'echarts/charts'
@@ -131,10 +132,10 @@ const heatKnown = ref(false)
 
 // 对比涨跌：只显示真实差值；上周无数据时显示“暂无对比”，不编数字
 const deltaText = (d) => {
-  if (!compare.value?.has_compare) return '暂无对比'
+  if (!compare.value?.has_compare) return tr('暂无对比')
   if (d > 0) return '↑ +' + d
   if (d < 0) return '↓ ' + d
-  return '— 持平'
+  return tr('— 持平')
 }
 const deltaClass = (d) => {
   if (!compare.value?.has_compare) return ''
@@ -175,7 +176,7 @@ const heatWrap = ref(null)
 const heatTip = ref(null)
 const fmtHeatDate = (key) => {
   const [, m, d] = key.split('-')
-  return `${parseInt(m, 10)}月${parseInt(d, 10)}日`
+  return tr('{a}月{b}日', { a: parseInt(m, 10), b: parseInt(d, 10) })
 }
 const showHeatTip = (e, d) => {
   const wrap = heatWrap.value
@@ -184,7 +185,7 @@ const showHeatTip = (e, d) => {
   const wr = wrap.getBoundingClientRect()
   const r = el.getBoundingClientRect()
   const x = Math.max(48, Math.min(wr.width - 48, r.left - wr.left + r.width / 2))
-  heatTip.value = { x, y: r.top - wr.top - 8, text: `${fmtHeatDate(d.date)} · ${d.minutes > 0 ? '阅读 ' + d.minutes + ' 分钟' : '未阅读'}` }
+  heatTip.value = { x, y: r.top - wr.top - 8, text: tr('{a} · {b}', { a: fmtHeatDate(d.date), b: d.minutes > 0 ? tr('阅读 {a} 分钟', { a: d.minutes }) : tr('未阅读') }) }
 }
 
 // ── 图表（批次12）──
@@ -221,12 +222,12 @@ const reviewRate = computed(() => {
 // 分类分布：GET /api/docs?scope=mine 全量取回后按 type 聚合，前 6 名 + 其他
 const catData = computed(() => {
   const counts = {}
-  catRows.value.forEach(d => { const t = (d.type || '未分类').trim() || '未分类'; counts[t] = (counts[t] || 0) + 1 })
+  catRows.value.forEach(d => { const t = (d.type || tr('未分类')).trim() || tr('未分类'); counts[t] = (counts[t] || 0) + 1 })
   const arr = Object.entries(counts).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
   if (arr.length <= 6) return arr
   const top = arr.slice(0, 6)
   const rest = arr.slice(6).reduce((a, x) => a + x.value, 0)
-  return [...top, { name: '其他', value: rest }]
+  return [...top, { name: tr('其他'), value: rest }]
 })
 const catTotal = computed(() => catRows.value.length)
 
@@ -250,13 +251,13 @@ function renderCharts() {
     if (trendChart) {
       const days = trend30.value.map(d => d.date.slice(5))
       trendChart.setOption({
-        tooltip: { trigger: 'axis', formatter: (ps) => `${ps[0].name}<br/>阅读 ${ps[0].value} 分钟` },
-        graphic: hasTrend.value ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '近 30 天暂无阅读数据', fill: MUTED, fontSize: 13 } }],
+        tooltip: { trigger: 'axis', formatter: (ps) => tr('{a}<br/>阅读 {b} 分钟', { a: ps[0].name, b: ps[0].value }) },
+        graphic: hasTrend.value ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: tr('近 30 天暂无阅读数据'), fill: MUTED, fontSize: 13 } }],
         grid: { left: 34, right: 12, top: 12, bottom: 4 },
         xAxis: { type: 'category', boundaryGap: false, data: days, axisLabel: { color: MUTED, interval: 2 }, axisLine: { lineStyle: { color: HAIRLINE } } },
         yAxis: { type: 'value', minInterval: 1, axisLabel: { color: MUTED }, splitLine: { lineStyle: { color: HAIRLINE } } },
         series: [{
-          name: '阅读分钟', type: 'line', smooth: true, symbol: 'none',
+          name: tr('阅读分钟'), type: 'line', smooth: true, symbol: 'none',
           data: trend30.value.map(d => d.minutes),
           lineStyle: { color: COPPER, width: 2 },
           itemStyle: { color: COPPER },
@@ -267,37 +268,37 @@ function renderCharts() {
     if (reviewChart) {
       const total = reviewDone.value + reviewDue.value
       reviewChart.setOption({
-        tooltip: { trigger: 'item', formatter: '{b}: {c} 篇（{d}%）' },
+        tooltip: { trigger: 'item', formatter: tr('{b}: {c} 篇（{d}%）') },
         title: total ? {
-          text: reviewRate.value + '%', subtext: '本周完成率',
+          text: reviewRate.value + '%', subtext: tr('本周完成率'),
           left: 'center', top: '34%',
           textStyle: { fontSize: 22, fontWeight: 700, color: INK },
           subtextStyle: { fontSize: 12, color: MUTED },
         } : undefined,
         legend: { bottom: 0, textStyle: { color: MUTED } },
-        graphic: total ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '暂无复习数据', fill: MUTED, fontSize: 13 } }],
+        graphic: total ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: tr('暂无复习数据'), fill: MUTED, fontSize: 13 } }],
         series: [{
           type: 'pie', radius: ['46%', '68%'], center: ['50%', '44%'],
           itemStyle: { borderRadius: 6, borderColor: PIE_BORDER, borderWidth: 2 },
           label: { show: false },
-          emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c} 篇' } },
+          emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: tr('{b} {c} 篇') } },
           data: [
-            { value: reviewDone.value, name: '本周已完成', itemStyle: { color: OLIVE } },
-            { value: reviewDue.value, name: '待复习', itemStyle: { color: COPPER_LT } },
+            { value: reviewDone.value, name: tr('本周已完成'), itemStyle: { color: OLIVE } },
+            { value: reviewDue.value, name: tr('待复习'), itemStyle: { color: COPPER_LT } },
           ],
         }],
       })
     }
     if (catChart) {
       catChart.setOption({
-        tooltip: { trigger: 'item', formatter: '{b}: {c} 篇（{d}%）' },
+        tooltip: { trigger: 'item', formatter: tr('{b}: {c} 篇（{d}%）') },
         legend: { bottom: 0, textStyle: { color: MUTED } },
-        graphic: catData.value.length ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: '暂无笔记分类数据', fill: MUTED, fontSize: 13 } }],
+        graphic: catData.value.length ? [] : [{ type: 'text', left: 'center', top: 'middle', style: { text: tr('暂无笔记分类数据'), fill: MUTED, fontSize: 13 } }],
         series: [{
           type: 'pie', radius: ['42%', '68%'], center: ['50%', '44%'],
           itemStyle: { borderRadius: 6, borderColor: PIE_BORDER, borderWidth: 2 },
           label: { show: false },
-          emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: '{b}\n{c} 篇' } },
+          emphasis: { scale: true, scaleSize: 8, label: { show: true, fontSize: 14, fontWeight: 700, formatter: tr('{b} {c} 篇') } },
           data: catData.value.map((d, i) => ({ ...d, itemStyle: { color: CAT_COLORS[i % CAT_COLORS.length] } })),
         }],
       })
@@ -392,7 +393,7 @@ onUnmounted(() => {
 .st-cell b { font-size: 19px; font-weight: var(--fw-xbold); color: var(--text1); white-space: nowrap; }
 .st-cell span { font-size: 10.5px; color: var(--text2); text-align: center; }
 /* 对比涨跌：铜棕表示上升，灰色表示下降/持平；数字不换行 */
-.st-delta { font-style: normal; font-size: var(--fs-xs); color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-delta { font-style: normal; font-size: var(--fs-xs); color: var(--text2); text-align: center; font-variant-numeric: tabular-nums; }
 .st-delta.up { color: var(--brand-1); font-weight: var(--fw-bold); }
 .st-compare-hint { margin: 10px 2px 0; font-size: var(--fs-xs); color: var(--text2); }
 /* 阅读那一组是两列（用 class 定，不用 nth-of-type，前面插对比卡片也不错位）；单格同样封顶 148px 收拢 */

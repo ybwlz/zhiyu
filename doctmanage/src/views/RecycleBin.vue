@@ -3,50 +3,51 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" aria-label="返回" @click="$router.back()">←</button>
-      <h1 class="box-title">回收站</h1>
-      <span class="box-count">{{ items.length }} 篇 · 保留 30 天</span>
-      <button v-if="items.length" class="box-act" type="button" :disabled="busy" @click="toggleBatch">{{ batch ? '取消批量' : '批量整理' }}</button>
-      <button v-if="items.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">清空</button>
+      <button class="box-back" type="button" :aria-label="$t('返回')" @click="$router.back()">←</button>
+      <h1 class="box-title">{{ $t('回收站') }}</h1>
+      <span class="box-count">{{ $t('{a} 篇 · 保留 30 天', { a: items.length }) }}</span>
+      <button v-if="items.length" class="box-act" type="button" :disabled="busy" @click="toggleBatch">{{batch ? $t('取消批量') : $t('批量整理')}}</button>
+      <button v-if="items.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">{{ $t('清空') }}</button>
     </div>
     <p v-if="refreshError" class="box-refresh-err" role="alert">{{ refreshError }}
-      <button type="button" @click="load()">重新加载</button></p>
+      <button type="button" @click="load()">{{ $t('重新加载') }}</button></p>
     <input v-if="items.length > 5 || q" v-model.trim="q" class="box-search" type="search"
-      placeholder="按标题找" aria-label="按标题找回收站里的笔记" />
-    <div v-if="loading" class="box-tip">加载中…</div>
-    <EmptyState v-else-if="loadError" icon="trash" title="回收站没加载出来"
-      text="不是空的，是这次没拉到，里面的笔记还在" cta-text="重新加载" @cta="load(true)" />
-    <EmptyState v-else-if="!items.length" icon="trash" title="回收站是空的"
-      text="删掉的笔记会先放这里 30 天，期间能恢复" cta-text="回书房" @cta="$router.push('/zhiyu/admin')" />
-    <p v-else-if="!shown.length" class="box-tip">没找到「{{ q }}」，换个词试试<br />
-      <button class="box-clear-q" type="button" @click="q = ''">清空搜索</button></p>
+      :placeholder="$t('按标题找')" :aria-label="$t('按标题找回收站里的笔记')" />
+    <div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
+    <EmptyState v-else-if="loadError" icon="trash" :title="$t('回收站没加载出来')"
+      :text="$t('不是空的，是这次没拉到，里面的笔记还在')" :cta-text="$t('重新加载')" @cta="load(true)" />
+    <EmptyState v-else-if="!items.length" icon="trash" :title="$t('回收站是空的')"
+      :text="$t('删掉的笔记会先放这里 30 天，期间能恢复')" :cta-text="$t('回书房')" @cta="$router.push('/zhiyu/admin')" />
+    <p v-else-if="!shown.length" class="box-tip">{{ $t('没找到「{a}」，换个词试试', { a: q }) }}<br />
+      <button class="box-clear-q" type="button" @click="q = ''">{{ $t('清空搜索') }}</button></p>
     <template v-else>
       <div v-for="d in shown" :key="d.id" class="box-item" :class="{ picked: picked.has(d.id) }"
         :tabindex="batch ? 0 : -1" :role="batch ? 'checkbox' : undefined" :aria-checked="batch ? picked.has(d.id) : undefined"
-        :aria-label="batch ? '勾选《' + (d.title || '未命名') + '》' : undefined"
+        :aria-label="batch ? $t('勾选《{a}》', { a: d.title || $t('未命名') }) : undefined"
         @click="batch && togglePick(d)" @keydown.enter.prevent.self="batch && togglePick(d)" @keydown.space.prevent.self="batch && togglePick(d)">
         <input v-if="batch" type="checkbox" class="box-check" :checked="picked.has(d.id)"
-          :aria-label="'勾选：' + (d.title || '未命名')" @click.stop="togglePick(d)" />
+          :aria-label="$t('勾选：{a}', { a: d.title || $t('未命名') })" @click.stop="togglePick(d)" />
         <span class="box-main">
-          <b class="box-name">{{ d.title || '未命名' }}</b>
-          <span class="box-meta">删除于 {{ fmt(d.deleted_at) }} · {{ leftText(d.days_left) }}</span>
+          <b class="box-name">{{d.title || $t('未命名')}}</b>
+          <span class="box-meta">{{ $t('删除于 {a} · {b}', { a: fmt(d.deleted_at), b: leftText(d.days_left) }) }}</span>
         </span>
         <span v-if="!batch" class="box-acts">
-          <button type="button" :disabled="!!busyId || busy" :aria-label="'恢复《' + (d.title || '未命名') + '》'" @click="restore(d)">{{ busyId === d.id ? '处理中…' : '恢复' }}</button>
-          <button type="button" class="danger" :disabled="!!busyId || busy" :aria-label="'彻底删除《' + (d.title || '未命名') + '》'" @click="purge(d)">彻底删除</button>
+          <button type="button" :disabled="!!busyId || busy" :aria-label="$t('恢复《{a}》', { a: d.title || $t('未命名') })" @click="restore(d)">{{busyId === d.id ? $t('处理中…') : $t('恢复')}}</button>
+          <button type="button" class="danger" :disabled="!!busyId || busy" :aria-label="$t('彻底删除《{a}》', { a: d.title || $t('未命名') })" @click="purge(d)">{{ $t('彻底删除') }}</button>
         </span>
       </div>
     </template>
     <div v-if="batch" class="box-bar">
-      <span class="box-bar-count">{{ batchProgress || ('已勾 ' + picked.size + ' 篇') }}</span>
-      <button type="button" :disabled="busy || !shown.length" @click="pickAllSeen">{{ seenAllPicked ? '取消全选看到的' : '全选看到的' }}</button>
-      <button type="button" :disabled="!picked.size || busy" @click="batchRestore">批量恢复</button>
-      <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchPurge">批量彻底删</button>
+      <span class="box-bar-count">{{batchProgress || ($t('已勾 {a} 篇', { a: picked.size }))}}</span>
+      <button type="button" :disabled="busy || !shown.length" @click="pickAllSeen">{{seenAllPicked ? $t('取消全选看到的') : $t('全选看到的')}}</button>
+      <button type="button" :disabled="!picked.size || busy" @click="batchRestore">{{ $t('批量恢复') }}</button>
+      <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchPurge">{{ $t('批量彻底删') }}</button>
     </div>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
@@ -65,7 +66,7 @@ const batch = ref(false)
 const picked = ref(new Set())
 const q = ref('')
 const shown = computed(() => q.value
-  ? items.value.filter(d => (d.title || '未命名').toLowerCase().includes(q.value.toLowerCase())) : items.value)
+  ? items.value.filter(d => (d.title || tr('未命名')).toLowerCase().includes(q.value.toLowerCase())) : items.value)
 const fmt = (s) => {
   const str = String(s || '')
   return str.length >= 16
@@ -74,10 +75,10 @@ const fmt = (s) => {
 }
 const leftText = (d) => {
   const n = Number(d)
-  if (!Number.isFinite(n)) return '30 天后自动彻底删除'
-  if (n <= 0) return '今天就会自动彻底删除，想留赶紧恢复'
-  if (n === 1) return '还剩 1 天，赶紧恢复'
-  return `还剩 ${n} 天`
+  if (!Number.isFinite(n)) return tr('30 天后自动彻底删除')
+  if (n <= 0) return tr('今天就会自动彻底删除，想留赶紧恢复')
+  if (n === 1) return tr('还剩 1 天，赶紧恢复')
+  return tr('还剩 {a} 天', { a: n })
 }
 
 async function load(reset = false) {
@@ -91,7 +92,7 @@ async function load(reset = false) {
   } catch (e) {
     // 已有列表时刷新失败不吞列表：留着旧内容 + 明说可重试
     loadError.value = !items.value.length
-    refreshError.value = items.value.length ? '没刷新成，下面还是之前的内容，里面的笔记还在。' : ''
+    refreshError.value = items.value.length ? tr('没刷新成，下面还是之前的内容，里面的笔记还在。') : ''
   }
   loading.value = false
 }
@@ -101,36 +102,36 @@ async function restore(d) {
   try {
     await api.post(`/recycle-bin/${d.id}/restore`)
     items.value = items.value.filter(x => x.id !== d.id)
-    toast.success('已恢复到书房')
-  } catch (e) { toast.error(humanError(e, '恢复没成功，可以重试')); load() }
+    toast.success(tr('已恢复到书房'))
+  } catch (e) { toast.error(humanError(e, tr('恢复没成功，可以重试'))); load() }
   busyId.value = null
 }
 async function confirmBox(msg, title, ok) {
   try {
-    await confirmDialog(msg, title, { confirmButtonText: ok, cancelButtonText: '再想想', type: 'warning' })
+    await confirmDialog(msg, title, { confirmButtonText: ok, cancelButtonText: tr('再想想'), type: 'warning' })
     return true
   } catch { return false }
 }
 async function purge(d) {
   if (busyId.value || busy.value) return
-  if (!await confirmBox(`彻底删除「${d.title || '未命名'}」？这回真找不回来了。`, '彻底删除', '彻底删除')) return
+  if (!await confirmBox(tr('彻底删除「{a}」？这回真找不回来了。', { a: d.title || tr('未命名') }), tr('彻底删除'), tr('彻底删除'))) return
   busyId.value = d.id
   try {
     await api.delete(`/recycle-bin/${d.id}`)
     items.value = items.value.filter(x => x.id !== d.id)
-    toast.success('已彻底删除')
-  } catch (e) { toast.error(humanError(e, '删除没成功，可以重试')); load() }
+    toast.success(tr('已彻底删除'))
+  } catch (e) { toast.error(humanError(e, tr('删除没成功，可以重试'))); load() }
   busyId.value = null
 }
 async function clearAll() {
   if (busy.value) return
-  if (!await confirmBox(`清空回收站里全部 ${items.value.length} 篇？${q.value ? '（搜索只筛显示，清空会删全部，不只是看到的）' : ''}全部彻底删除，找不回来。`, '清空回收站', '清空')) return
+  if (!await confirmBox(tr('清空回收站里全部 {a} 篇？{b}全部彻底删除，找不回来。', { a: items.value.length, b: q.value ? tr('（搜索只筛显示，清空会删全部，不只是看到的）') : '' }), tr('清空回收站'), tr('清空'))) return
   busy.value = true
   try {
     await api.delete('/recycle-bin')
     items.value = []
-    toast.success('回收站已清空')
-  } catch (e) { toast.error(humanError(e, '清空没成功，可以重试')); load() }
+    toast.success(tr('回收站已清空'))
+  } catch (e) { toast.error(humanError(e, tr('清空没成功，可以重试'))); load() }
   busy.value = false
 }
 function toggleBatch() { if (busy.value) return; batch.value = !batch.value; picked.value = new Set() }
@@ -155,12 +156,12 @@ async function runBatch(kind) {
   const ids = [...picked.value]
   if (!ids.length || busy.value) return
   if (kind === 'purge' &&
-      !await confirmBox(`彻底删除勾选的 ${ids.length} 篇？没勾的不会动，删了找不回来。`, '批量彻底删', '彻底删除')) return
+      !await confirmBox(tr('彻底删除勾选的 {a} 篇？没勾的不会动，删了找不回来。', { a: ids.length }), tr('批量彻底删'), tr('彻底删除'))) return
   busy.value = true
   const failed = []
   let done = 0
   for (const id of ids) {
-    batchProgress.value = `正在处理第 ${++done}/${ids.length} 篇…`
+    batchProgress.value = tr('正在处理第 {a}/{b} 篇…', { a: ++done, b: ids.length })
     try {
       if (kind === 'restore') await api.post(`/recycle-bin/${id}/restore`)
       else await api.delete(`/recycle-bin/${id}`)
@@ -170,9 +171,9 @@ async function runBatch(kind) {
   busy.value = false; batchProgress.value = ''
   if (failed.length) {
     picked.value = new Set(failed)
-    toast.error(`${ids.length - failed.length} 篇成了，${failed.length} 篇没成，已勾好可以只重试没成的`)
+    toast.error(tr('{a} 篇成了，{b} 篇没成，已勾好可以只重试没成的', { a: ids.length - failed.length, b: failed.length }))
   } else {
-    toast.success(kind === 'restore' ? `已恢复 ${ids.length} 篇到书房` : `已彻底删除 ${ids.length} 篇`)
+    toast.success(kind === 'restore' ? tr('已恢复 {a} 篇到书房', { a: ids.length }) : tr('已彻底删除 {a} 篇', { a: ids.length }))
     toggleBatch()
   }
 }

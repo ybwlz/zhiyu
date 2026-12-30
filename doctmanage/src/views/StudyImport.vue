@@ -53,7 +53,7 @@
           <span class="si-file-name">{{ it.file.name }}（{{ fmtSize(it.file.size) }}）</span>
           <span class="si-file-state" :class="it.state">{{ stateText(it) }}</span>
           <select v-if="it.classify && it.state !== 'ok'" v-model="it.mode" class="si-mode" :disabled="busy" :aria-label="'导入方式：' + it.file.name">
-            <option v-for="m in IMPORT_MODES" :key="m.value" :value="m.value">{{ m.label }}</option>
+            <option v-for="m in IMPORT_MODES" :key="m.value" :value="m.value">{{ $t(m.label) }}</option>
           </select>
           <router-link v-if="it.state === 'ok' && it.docId" class="si-file-go" :to="'/zhiyu/edit/' + it.docId + '?from=import'">继续编辑 →</router-link>
           <button v-if="it.state === 'ok' && it.docId && it.kind !== 'handwriting'" type="button" class="si-btn" :disabled="busy || it.converting" @click="convertItem(it, 'handwriting')">{{ it.converting ? '转换中…' : '转为手写' }}</button>

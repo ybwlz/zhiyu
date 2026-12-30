@@ -3,48 +3,48 @@
 <template>
   <div class="box-page">
     <div class="box-head">
-      <button class="box-back" type="button" @click="$router.back()" aria-label="返回">←</button>
-      <h1 class="box-title">掌握度</h1>
-      <span v-if="data" class="box-count">共 {{ data.total_questions }} 题 · 练过 {{ data.practiced_questions }} 题</span>
+      <button class="box-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <h1 class="box-title">{{ $t('掌握度') }}</h1>
+      <span v-if="data" class="box-count">{{ $t('共 {a} 题 · 练过 {b} 题', { a: data.total_questions, b: data.practiced_questions }) }}</span>
     </div>
 
-    <div v-if="loading" class="box-tip">加载中…</div>
+    <div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
     <div v-else-if="loadError" class="done">
-      <p>{{ loadError }}，没加载出来，不代表掌握度是 0。</p>
-      <button type="button" class="pill primary" @click="load">重试</button>
+      <p>{{ $t('{a}，没加载出来，不代表掌握度是 0。', { a: loadError }) }}</p>
+      <button type="button" class="pill primary" @click="load">{{ $t('重试') }}</button>
     </div>
     <template v-else-if="data">
-      <EmptyState v-if="!data.total_questions" icon="chart" title="还没有题目，算不出掌握度"
-        text="先去题库出几道题练一练，这里就会按知识点显示强弱"
-        cta-text="去题库" @cta="$router.push('/zhiyu/questions')" />
+      <EmptyState v-if="!data.total_questions" icon="chart" :title="$t('还没有题目，算不出掌握度')"
+        :text="$t('先去题库出几道题练一练，这里就会按知识点显示强弱')"
+        :cta-text="$t('去题库')" @cta="$router.push('/zhiyu/questions')" />
       <template v-else>
-        <h2 class="sec">按知识点（最弱在前）</h2>
+        <h2 class="sec">{{ $t('按知识点（最弱在前）') }}</h2>
         <div v-for="g in data.knowledge_groups" :key="g.knowledge_tag || '__none'" class="row">
           <div class="row-main">
-            <span>{{ g.knowledge_tag || '未分类' }}
-              <span v-if="g.weak" class="tag bad">待加强</span>
-              <span v-if="!g.practiced" class="tag">还没练过</span></span>
-            <span class="meta">练过 {{ g.practiced }} / {{ g.total }} 题<span v-if="g.source_note_title"> · 主要来自《{{ g.source_note_title }}》</span></span>
+            <span>{{g.knowledge_tag || $t('未分类')}}
+              <span v-if="g.weak" class="tag bad">{{ $t('待加强') }}</span>
+              <span v-if="!g.practiced" class="tag">{{ $t('还没练过') }}</span></span>
+            <span class="meta">{{ $t('练过 {a} / {b} 题', { a: g.practiced, b: g.total }) }}<span v-if="g.source_note_title"> {{ $t('· 主要来自《{a}》', { a: g.source_note_title }) }}</span></span>
             <div class="bar"><div class="bar-fill" :class="{ weak: g.weak }"
               :style="{ width: Math.round((g.mastery || 0) * 100) + '%' }"></div></div>
           </div>
           <b class="pct">{{ Math.round((g.mastery || 0) * 100) }}%</b>
         </div>
-        <h2 class="sec">按来源</h2>
+        <h2 class="sec">{{ $t('按来源') }}</h2>
         <div v-for="(g, i) in data.groups" :key="i" class="row">
           <div class="row-main">
-            <span>{{ g.title || '未关联笔记的题' }}
-              <span v-if="g.weak" class="tag bad">待加强</span>
-              <span v-if="!g.practiced" class="tag">还没练过</span></span>
-            <span class="meta">练过 {{ g.practiced }} / {{ g.total }} 题</span>
+            <span>{{g.title || $t('未关联笔记的题')}}
+              <span v-if="g.weak" class="tag bad">{{ $t('待加强') }}</span>
+              <span v-if="!g.practiced" class="tag">{{ $t('还没练过') }}</span></span>
+            <span class="meta">{{ $t('练过 {a} / {b} 题', { a: g.practiced, b: g.total }) }}</span>
             <div class="bar"><div class="bar-fill" :class="{ weak: g.weak }"
               :style="{ width: Math.round((g.mastery || 0) * 100) + '%' }"></div></div>
           </div>
           <b class="pct">{{ Math.round((g.mastery || 0) * 100) }}%</b>
         </div>
         <div class="row-acts">
-          <button type="button" class="pill primary" @click="$router.push('/zhiyu/questions')">去抽题练习</button>
-          <button type="button" class="pill" @click="$router.push('/zhiyu/questions?tab=wrong')">看错题本</button>
+          <button type="button" class="pill primary" @click="$router.push('/zhiyu/questions')">{{ $t('去抽题练习') }}</button>
+          <button type="button" class="pill" @click="$router.push('/zhiyu/questions?tab=wrong')">{{ $t('看错题本') }}</button>
         </div>
       </template>
     </template>
@@ -52,6 +52,7 @@
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, onMounted } from 'vue'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
@@ -66,7 +67,7 @@ async function load() {
   try {
     const r = await api.get('/questions/mastery-summary')
     data.value = r.data.data
-  } catch (e) { loadError.value = errMsg(e, '掌握度加载失败') }
+  } catch (e) { loadError.value = errMsg(e, tr('掌握度加载失败')) }
   loading.value = false
 }
 onMounted(load)

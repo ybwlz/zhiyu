@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n/index.js'
 // 网页导出队列 / 合集分页的纯逻辑（2026-12-26 走查）：
 // 文件名清洗与 App export_note.dart、后端 _export_filename 同口径。
 
@@ -23,14 +24,14 @@ export function exportFilename(title, fmt, mode = 'article') {
     .trim()
   if (clean.length > 50) clean = clean.slice(0, 50).trim()
   clean = clean.replace(/[. ]+$/, '')
-  if (!clean) clean = '未命名笔记'
-  const suffix = mode === 'split' ? '（文章+手写）' : mode === 'ink' ? '（仅手写）' : ''
+  if (!clean) clean = tr('未命名笔记')
+  const suffix = mode === 'split' ? tr('（文章+手写）') : mode === 'ink' ? tr('（仅手写）') : ''
   return `${clean}${suffix}.${fmt}`
 }
 export function exportTaskTitle(title, fmt, mode = 'article') {
   const f = EXPORT_FORMATS.find(x => x.value === fmt)?.label || fmt.toUpperCase()
   const m = mode !== 'article' ? ' · ' + (EXPORT_MODES.find(x => x.value === mode)?.label || '') : ''
-  return `导出《${title || '未命名'}》${f}${m}`
+  return tr('导出《{a}》{b}{c}', { a: title || tr('未命名'), b: f, c: m })
 }
 
 // 本机任务记录安全解析：坏数据回空表不白屏；上次关页面时还在
@@ -43,7 +44,7 @@ export function parseLocalTasks(raw) {
     const row = { ...r }
     if (row.status === 'queued' || row.status === 'running') {
       row.status = 'failed'
-      row.note = row.kind === 'import' ? '上次没导入完，重新选文件再试' : '上次没导完，点重试接着导'
+      row.note = row.kind === 'import' ? tr('上次没导入完，重新选文件再试') : tr('上次没导完，点重试接着导')
     }
     return row
   })
@@ -67,9 +68,9 @@ export function mergeSeriesPage(existing, next) {
 }
 
 export function collectToast(added, total) {
-  if (!added) return `整本 ${total} 篇已经在阅览室了，并已自动追更`
-  if (added < total) return `整本已加入阅览室（新增 ${added} 篇，共 ${total} 篇），并自动追更`
-  return `整本 ${total} 篇已加入阅览室，并自动追更`
+  if (!added) return tr('整本 {a} 篇已经在阅览室了，并已自动追更', { a: total })
+  if (added < total) return tr('整本已加入阅览室（新增 {a} 篇，共 {b} 篇），并自动追更', { a: added, b: total })
+  return tr('整本 {a} 篇已加入阅览室，并自动追更', { a: total })
 }
 
 // ── 导入/上传选文件当场校验（与后端真实口径一致，不等传完才报错）──
@@ -78,21 +79,21 @@ export const ATTACH_EXTS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp3', 'mp4', 'csv', 'txt']
 const extOf = name => (String(name || '').includes('.') ? String(name).split('.').pop() : '').toLowerCase()
 export function importFileCheck(file) {
-  if (!file || !file.size) return '文件为空，换一个试试'
-  if (extOf(file.name) === 'zip') return '这是 zip 压缩包，走整包导入（一次导入包里全部篇目）'
-  if (!IMPORT_EXTS.includes(extOf(file.name))) return '不支持这个格式：仅支持 Word / PPT / Excel / PDF / Markdown / 文本 / 网页 / zip 压缩包'
-  if (file.size > 20 * 1024 * 1024) return '文件超过 20MB'
+  if (!file || !file.size) return tr('文件为空，换一个试试')
+  if (extOf(file.name) === 'zip') return tr('这是 zip 压缩包，走整包导入（一次导入包里全部篇目）')
+  if (!IMPORT_EXTS.includes(extOf(file.name))) return tr('不支持这个格式：仅支持 Word / PPT / Excel / PDF / Markdown / 文本 / 网页 / zip 压缩包')
+  if (file.size > 20 * 1024 * 1024) return tr('文件超过 20MB')
   return ''
 }
 export function uploadFileCheck(file) {
-  if (!file || !file.size) return '文件为空，换一个试试'
+  if (!file || !file.size) return tr('文件为空，换一个试试')
   const ext = extOf(file.name)
   if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) {
-    return file.size > 2 * 1024 * 1024 ? '图片超过 2MB' : ''
+    return file.size > 2 * 1024 * 1024 ? tr('图片超过 2MB') : ''
   }
   if (['md', 'markdown', 'txt'].includes(ext)) return ''
-  if (!ATTACH_EXTS.includes(ext)) return '不支持这个格式：附件仅支持 pdf / Word / Excel / PPT / zip / 图片 / 音视频 / csv / txt'
-  if (file.size > 5 * 1024 * 1024) return '附件超过 5MB'
+  if (!ATTACH_EXTS.includes(ext)) return tr('不支持这个格式：附件仅支持 pdf / Word / Excel / PPT / zip / 图片 / 音视频 / csv / txt')
+  if (file.size > 5 * 1024 * 1024) return tr('附件超过 5MB')
   return ''
 }
 // 新选的文件并入已有列表：同名同大小同修改时间算同一份，不重复加；
@@ -124,7 +125,7 @@ export function uniqueExportFilename(filename, taken) {
 
 // ── 合集整本导出 / 整库备份入队（与单篇导出同一条队列）──
 export function seriesExportTaskTitle(title) {
-  return `整本导出《${title || '未命名合集'}》`
+  return tr('整本导出《{a}》', { a: title || tr('未命名合集') })
 }
 function makeExportTask(patch) {
   return {
@@ -143,7 +144,7 @@ export function enqueueSeriesExport(tasks, series) {
     added: true,
     task: makeExportTask({
       title: seriesExportTaskTitle(series.title),
-      seriesId: series.id, seriesTitle: series.title || '未命名合集', fmt: 'zip',
+      seriesId: series.id, seriesTitle: series.title || tr('未命名合集'), fmt: 'zip',
     }),
   }
 }
@@ -151,15 +152,15 @@ export function enqueueBackupExport(tasks) {
   const dup = (tasks || []).some(t => t.kind === 'export' && t.backup
     && (t.status === 'queued' || t.status === 'running'))
   if (dup) return { added: false, task: null }
-  return { added: true, task: makeExportTask({ title: '整库备份（我的全部笔记）', backup: true, fmt: 'zip' }) }
+  return { added: true, task: makeExportTask({ title: tr('整库备份（我的全部笔记）'), backup: true, fmt: 'zip' }) }
 }
 export function parseLocalTasksSafe(raw) { return parseLocalTasks(raw) }
 
 // ── zip 整包导入当场校验（与后端真实限额一致）──
 export const ARCHIVE_LIMITS = { zipMB: 50, entries: 200, totalMB: 100, imageMB: 2, fileMB: 20 }
 export function archiveFileCheck(file) {
-  if (!file || !file.size) return '压缩包是空的，换一个试试'
-  if (!/\.zip$/i.test(file.name || '')) return '整包导入只支持 .zip 压缩包'
-  if (file.size > ARCHIVE_LIMITS.zipMB * 1024 * 1024) return '压缩包超过 50MB'
+  if (!file || !file.size) return tr('压缩包是空的，换一个试试')
+  if (!/\.zip$/i.test(file.name || '')) return tr('整包导入只支持 .zip 压缩包')
+  if (file.size > ARCHIVE_LIMITS.zipMB * 1024 * 1024) return tr('压缩包超过 50MB')
   return ''
 }

@@ -1,59 +1,58 @@
 <template>
   <div class="friends-page">
-    <h2 class="page-title">好友 · 关注</h2>
+    <h2 class="page-title">{{ $t('好友 · 关注') }}</h2>
 
     <div class="f-tabs" ref="tabsEl">
-      <button class="f-tab" :class="{ on: tab === 'friends' }" @click="switchTab('friends')">好友<template v-if="friendsLoaded"> ({{ acceptedFriends.length }})</template><span v-if="incoming.length" class="f-badge">{{ incoming.length }}</span></button>
-      <button class="f-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">我的关注<template v-if="listsLoaded"> ({{ following.length }})</template></button>
-      <button class="f-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">我的粉丝<template v-if="listsLoaded"> ({{ followers.length }})</template></button>
-      <button class="f-tab" :class="{ on: tab === 'discover' }" @click="switchTab('discover')">发现用户</button>
+      <button class="f-tab" :class="{ on: tab === 'friends' }" @click="switchTab('friends')">{{ $t('好友') }}<template v-if="friendsLoaded"> ({{ acceptedFriends.length }})</template><span v-if="incoming.length" class="f-badge">{{ incoming.length }}</span></button>
+      <button class="f-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">{{ $t('我的关注') }}<template v-if="listsLoaded"> ({{ following.length }})</template></button>
+      <button class="f-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">{{ $t('我的粉丝') }}<template v-if="listsLoaded"> ({{ followers.length }})</template></button>
+      <button class="f-tab" :class="{ on: tab === 'discover' }" @click="switchTab('discover')">{{ $t('发现用户') }}</button>
     </div>
 
 
-    <div v-if="listWarn" class="f-warn">刷新没成功，下面还是上次的列表
-      <button type="button" @click="refreshCurrent">重试</button></div>
+    <div v-if="listWarn" class="f-warn">{{ $t('刷新没成功，下面还是上次的列表') }} <button type="button" @click="refreshCurrent">{{ $t('重试') }}</button></div>
 
     <!-- 好友与好友请求 -->
     <div v-if="tab === 'friends'" class="f-list">
       <div v-if="friendError && !friendsLoaded" class="f-error">
-        <p>好友没加载出来，可能是网络问题</p>
-        <button type="button" class="more-btn" @click="loadFriends">重新加载</button>
+        <p>{{ $t('好友没加载出来，可能是网络问题') }}</p>
+        <button type="button" class="more-btn" @click="loadFriends">{{ $t('重新加载') }}</button>
       </div>
       <template v-else>
-        <h3 class="f-sec">好友请求<template v-if="incoming.length">（{{ incoming.length }}）</template></h3>
-        <p v-if="!incoming.length" class="f-none">没有新的好友请求</p>
+        <h3 class="f-sec">{{ $t('好友请求') }}<template v-if="incoming.length">（{{ incoming.length }}）</template></h3>
+        <p v-if="!incoming.length" class="f-none">{{ $t('没有新的好友请求') }}</p>
         <div v-for="u in incoming" :key="'in-' + u.id" class="f-row">
           <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
-          <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
+          <div class="f-info" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
             <div class="f-name">{{ u.nickname || u.username }}</div>
-            <div class="f-id">@{{ u.username }} 想加你为好友</div>
+            <div class="f-id">{{ $t('@{a} 想加你为好友', { a: u.username }) }}</div>
           </div>
           <div class="f-acts">
-            <button class="follow-btn sm" :disabled="responding.has(u.id)" @click="respond(u, 'reject')">拒绝</button>
-            <button class="follow-btn sm on" :disabled="responding.has(u.id)" @click="respond(u, 'accept')">{{ responding.has(u.id) ? '处理中…' : '同意' }}</button>
+            <button class="follow-btn sm" :disabled="responding.has(u.id)" @click="respond(u, 'reject')">{{ $t('拒绝') }}</button>
+            <button class="follow-btn sm on" :disabled="responding.has(u.id)" @click="respond(u, 'accept')">{{responding.has(u.id) ? $t('处理中…') : $t('同意')}}</button>
           </div>
         </div>
-        <h3 class="f-sec">我的好友<template v-if="friendsLoaded">（{{ acceptedFriends.length }}）</template></h3>
-        <EmptyState v-if="friendsLoaded && !acceptedFriends.length" icon="users" title="还没有好友" text="去「发现用户」找找吧" cta-text="去发现用户" @cta="switchTab('discover')" />
+        <h3 class="f-sec">{{ $t('我的好友') }}<template v-if="friendsLoaded">（{{ acceptedFriends.length }}）</template></h3>
+        <EmptyState v-if="friendsLoaded && !acceptedFriends.length" icon="users" :title="$t('还没有好友')" :text="$t('去「发现用户」找找吧')" :cta-text="$t('去发现用户')" @cta="switchTab('discover')" />
         <div v-for="u in acceptedFriends" :key="'fr-' + u.id" class="f-row">
           <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
-          <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
+          <div class="f-info" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
             <div class="f-name">{{ u.remark || u.nickname || u.username }}</div>
             <div class="f-id"><template v-if="u.remark">{{ u.nickname || u.username }} · </template>@{{ u.username }}</div>
           </div>
           <div class="f-acts">
-            <button class="msg-btn sm" data-tip="消息" :aria-label="'给' + (u.remark || u.nickname || u.username) + '发消息'" @click="openChat(u.other_public_id || u.other_id)"><AppIcon name="mail" /></button>
-            <button class="follow-btn sm" @click="router.push('/zhiyu/friends/remark/' + u.id)">{{ u.remark ? '改备注' : '备注' }}</button>
-            <button class="follow-btn sm danger" :disabled="removing.has(u.id)" @click="removeFriend(u)">删好友</button>
+            <button class="msg-btn sm" :data-tip="$t('消息')" :aria-label="$t('给{a}发消息', { a: (u.remark || u.nickname || u.username) })" @click="openChat(u.other_public_id || u.other_id)"><AppIcon name="mail" /></button>
+            <button class="follow-btn sm" @click="router.push('/zhiyu/friends/remark/' + u.id)">{{u.remark ? $t('改备注') : $t('备注')}}</button>
+            <button class="follow-btn sm danger" :disabled="removing.has(u.id)" @click="removeFriend(u)">{{ $t('删好友') }}</button>
           </div>
         </div>
         <template v-if="outgoing.length">
-          <h3 class="f-sec">我发出的申请（{{ outgoing.length }}）</h3>
+          <h3 class="f-sec">{{ $t('我发出的申请（{a}）', { a: outgoing.length }) }}</h3>
           <div v-for="u in outgoing" :key="'out-' + u.id" class="f-row">
             <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
-            <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
+            <div class="f-info" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
               <div class="f-name">{{ u.nickname || u.username }}</div>
-              <div class="f-id">@{{ u.username }} · 申请中，等对方同意</div>
+              <div class="f-id">{{ $t('@{a} · 申请中，等对方同意', { a: u.username }) }}</div>
             </div>
           </div>
         </template>
@@ -61,43 +60,43 @@
     </div>
 
     <div v-else-if="listError && tab !== 'discover' && tab !== 'friends'" class="f-error">
-      <p>关注和粉丝没加载出来，可能是网络问题</p>
-      <button type="button" class="more-btn" @click="load">重新加载</button>
+      <p>{{ $t('关注和粉丝没加载出来，可能是网络问题') }}</p>
+      <button type="button" class="more-btn" @click="load">{{ $t('重新加载') }}</button>
     </div>
     <!-- 我的关注 -->
     <div v-else-if="tab === 'following'" class="f-list">
-      <EmptyState v-if="!following.length" icon="users" title="还没有关注任何人" text="去「发现用户」找找吧" cta-text="去发现用户" @cta="switchTab('discover')" />
+      <EmptyState v-if="!following.length" icon="users" :title="$t('还没有关注任何人')" :text="$t('去「发现用户」找找吧')" :cta-text="$t('去发现用户')" @cta="switchTab('discover')" />
       <div v-for="u in following" :key="u.id" class="f-row">
         <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
           <img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" />
           <span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
         </div>
-        <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
+        <div class="f-info" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
           <div class="f-name">{{ u.nickname || u.username }}</div>
-          <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points ?? 0 }}</div>
+          <div class="f-id">{{ $t('@{a} · 知屿币 {b}', { a: u.username, b: u.points ?? 0 }) }}</div>
         </div>
         <div class="f-acts">
-          <button class="msg-btn sm" data-tip="消息" :aria-label="'给' + (u.nickname || u.username) + '发消息'" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
-          <button class="follow-btn sm on" :disabled="toggling.has(u.id)" @click="toggle(u)">已关注</button>
+          <button class="msg-btn sm" :data-tip="$t('消息')" :aria-label="$t('给{a}发消息', { a: (u.nickname || u.username) })" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
+          <button class="follow-btn sm on" :disabled="toggling.has(u.id)" @click="toggle(u)">{{ $t('已关注') }}</button>
         </div>
       </div>
     </div>
 
     <!-- 我的粉丝 -->
     <div v-else-if="tab === 'followers'" class="f-list">
-      <EmptyState v-if="!followers.length" icon="users" title="还没有粉丝" />
+      <EmptyState v-if="!followers.length" icon="users" :title="$t('还没有粉丝')" />
       <div v-for="u in followers" :key="u.id" class="f-row">
         <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
           <img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" />
           <span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
         </div>
-        <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
+        <div class="f-info" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
           <div class="f-name">{{ u.nickname || u.username }}</div>
-          <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points ?? 0 }}</div>
+          <div class="f-id">{{ $t('@{a} · 知屿币 {b}', { a: u.username, b: u.points ?? 0 }) }}</div>
         </div>
         <div class="f-acts">
-          <button class="msg-btn sm" data-tip="消息" :aria-label="'给' + (u.nickname || u.username) + '发消息'" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
-          <button v-if="!u.is_me" class="follow-btn sm" :class="{ on: u.is_following }" :disabled="toggling.has(u.id)" @click="toggle(u)">{{ u.is_following ? '已关注' : '回关' }}</button>
+          <button class="msg-btn sm" :data-tip="$t('消息')" :aria-label="$t('给{a}发消息', { a: (u.nickname || u.username) })" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
+          <button v-if="!u.is_me" class="follow-btn sm" :class="{ on: u.is_following }" :disabled="toggling.has(u.id)" @click="toggle(u)">{{u.is_following ? $t('已关注') : $t('回关')}}</button>
         </div>
       </div>
     </div>
@@ -105,48 +104,48 @@
     <!-- 发现用户 -->
     <div v-else class="f-search">
       <div class="search-row">
-        <input v-model="q" class="search-input" aria-label="输入 ID（@用户名）或昵称搜索用户" placeholder="输入 ID（@用户名）或昵称搜索用户" @keyup.enter="search" />
-        <button class="search-btn" :disabled="searching" @click="search">{{ searching ? '正在找…' : '搜索' }}</button>
+        <input v-model="q" class="search-input" :aria-label="$t('输入 ID（@用户名）或昵称搜索用户')" :placeholder="$t('输入 ID（@用户名）或昵称搜索用户')" @keyup.enter="search" />
+        <button class="search-btn" :disabled="searching" @click="search">{{searching ? $t('正在找…') : $t('搜索')}}</button>
       </div>
       <div v-if="searchError && !searched" class="f-error">
-        <p>{{ searchErrorMsg || '搜索没成功，可能是网络问题' }}</p>
-        <button type="button" class="more-btn" @click="search">重新搜索</button>
+        <p>{{searchErrorMsg || $t('搜索没成功，可能是网络问题')}}</p>
+        <button type="button" class="more-btn" @click="search">{{ $t('重新搜索') }}</button>
       </div>
-      <div v-if="searchWarn" class="f-warn">这次搜索没成功，下面还是上次的结果
-        <button type="button" @click="search">重试</button></div>
+      <div v-if="searchWarn" class="f-warn">{{ $t('这次搜索没成功，下面还是上次的结果') }} <button type="button" @click="search">{{ $t('重试') }}</button></div>
       <div v-if="searched" class="f-list">
-        <p v-if="results.length" class="f-total">共 {{ searchTotal }} 人</p>
-        <EmptyState v-if="!results.length" icon="search" title="没有找到相关用户" text="换个 ID 或昵称再试试" />
+        <p v-if="results.length" class="f-total">{{ $t('共 {a} 人', { a: searchTotal }) }}</p>
+        <EmptyState v-if="!results.length" icon="search" :title="$t('没有找到相关用户')" :text="$t('换个 ID 或昵称再试试')" />
         <div v-for="u in results" :key="u.id" class="f-row">
           <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
             <img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" />
             <span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
           </div>
-          <div class="f-info" tabindex="0" role="button" :aria-label="'查看' + (u.nickname || u.username) + '的主页'" @keydown.enter.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
+          <div class="f-info" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.public_id || u.other_id || u.id)" @click="goUser(u.other_public_id || u.public_id || u.other_id || u.id)">
             <div class="f-name">{{ u.nickname || u.username }}</div>
-            <div class="f-id">@{{ u.username }} · 知屿币 {{ u.points ?? 0 }}</div>
+            <div class="f-id">{{ $t('@{a} · 知屿币 {b}', { a: u.username, b: u.points ?? 0 }) }}</div>
           </div>
           <div class="f-acts">
-            <button class="msg-btn sm" data-tip="消息" :aria-label="'给' + (u.nickname || u.username) + '发消息'" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
-            <button v-if="!u.is_me && friendStateOf(u) === 'accepted'" class="follow-btn sm on" disabled>已是好友</button>
-            <button v-else-if="!u.is_me && friendStateOf(u) === 'outgoing'" class="follow-btn sm" disabled>申请中</button>
-            <button v-else-if="!u.is_me && friendStateOf(u) === 'incoming'" class="follow-btn sm on" @click="switchTab('friends')">待你处理</button>
-            <button v-else-if="!u.is_me" class="follow-btn sm" :disabled="requesting.has(u.id)" @click="requestFriend(u)">{{ requesting.has(u.id) ? '发送中…' : '+ 加好友' }}</button>
-            <button v-if="!u.is_me" class="follow-btn sm" :class="{ on: u.is_following }" :disabled="toggling.has(u.id)" @click="toggle(u)">{{ u.is_following ? '已关注' : '+ 关注' }}</button>
+            <button class="msg-btn sm" :data-tip="$t('消息')" :aria-label="$t('给{a}发消息', { a: (u.nickname || u.username) })" @click="openChat(u.other_public_id || u.public_id || u.other_id || u.id)"><AppIcon name="mail" /></button>
+            <button v-if="!u.is_me && friendStateOf(u) === 'accepted'" class="follow-btn sm on" disabled>{{ $t('已是好友') }}</button>
+            <button v-else-if="!u.is_me && friendStateOf(u) === 'outgoing'" class="follow-btn sm" disabled>{{ $t('申请中') }}</button>
+            <button v-else-if="!u.is_me && friendStateOf(u) === 'incoming'" class="follow-btn sm on" @click="switchTab('friends')">{{ $t('待你处理') }}</button>
+            <button v-else-if="!u.is_me" class="follow-btn sm" :disabled="requesting.has(u.id)" @click="requestFriend(u)">{{requesting.has(u.id) ? $t('发送中…') : $t('+ 加好友')}}</button>
+            <button v-if="!u.is_me" class="follow-btn sm" :class="{ on: u.is_following }" :disabled="toggling.has(u.id)" @click="toggle(u)">{{u.is_following ? $t('已关注') : $t('+ 关注')}}</button>
           </div>
         </div>
         <div v-if="moreError" class="f-error">
-          <p>后面的人没加载出来，上面这些还在</p>
-          <button type="button" class="more-btn" @click="loadMore">再试一次</button>
+          <p>{{ $t('后面的人没加载出来，上面这些还在') }}</p>
+          <button type="button" class="more-btn" @click="loadMore">{{ $t('再试一次') }}</button>
         </div>
-        <button v-else-if="hasMore" type="button" class="more-btn" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? '正在加载…' : '加载更多' }}</button>
-        <p v-else-if="results.length > PAGE" class="f-total">已经到底了</p>
+        <button v-else-if="hasMore" type="button" class="more-btn" :disabled="loadingMore" @click="loadMore">{{loadingMore ? $t('正在加载…') : $t('加载更多')}}</button>
+        <p v-else-if="results.length > PAGE" class="f-total">{{ $t('已经到底了') }}</p>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
+import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { confirmDialog } from '@/utils/confirm.js'
@@ -255,11 +254,11 @@ const respond = async (u, action) => {
   try {
     await api.post('/friends/' + u.id, { action })
     incoming.value = incoming.value.filter(x => x.id !== u.id)
-    toast.success(action === 'accept' ? '已成为好友' : '已拒绝这条申请')
+    toast.success(action === 'accept' ? tr('已成为好友') : tr('已拒绝这条申请'))
     loadFriends()
   } catch (e) {
     // 失败留行可重试，不假装处理了；已处理过的刷新对齐
-    toast.error(e.response?.data?.error || '没处理成功，请重试')
+    toast.error(e.response?.data?.error || tr('没处理成功，请重试'))
     if (e.response?.status === 409 || e.response?.status === 404) loadFriends()
   } finally {
     const next = new Set(responding.value); next.delete(u.id); responding.value = next
@@ -269,14 +268,14 @@ const respond = async (u, action) => {
 const removeFriend = async (u) => {
   if (removing.value.has(u.id)) return
   try {
-    await confirmDialog('确定删除好友「' + (u.remark || u.nickname || u.username) + '」吗？', '删好友', { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' })
+    await confirmDialog(tr('确定删除好友「{a}」吗？', { a: (u.remark || u.nickname || u.username) }), tr('删好友'), { confirmButtonText: tr('删除'), cancelButtonText: tr('取消'), type: 'warning' })
   } catch (e) { return }
   removing.value = new Set(removing.value).add(u.id)
   try {
     await api.delete('/friends/' + u.id)
     friendList.value = friendList.value.filter(x => x.id !== u.id)
-    toast.success('已删除好友')
-  } catch (e) { toast.error(e.response?.data?.error || '没删掉，请重试') }
+    toast.success(tr('已删除好友'))
+  } catch (e) { toast.error(e.response?.data?.error || tr('没删掉，请重试')) }
   finally {
     const next = new Set(removing.value); next.delete(u.id); removing.value = next
   }
@@ -287,10 +286,10 @@ const requestFriend = async (u) => {
   requesting.value = new Set(requesting.value).add(u.id)
   try {
     const res = await api.post('/friends/request', { user_id: u.username })
-    toast.success(res.data?.auto_accepted ? '对方也申请了你，已成为好友' : '好友申请已发送')
+    toast.success(res.data?.auto_accepted ? tr('对方也申请了你，已成为好友') : tr('好友申请已发送'))
     loadFriends()
   } catch (e) {
-    toast.error(e.response?.data?.error || '申请没发出去，请重试')
+    toast.error(e.response?.data?.error || tr('申请没发出去，请重试'))
     if (e.response?.status === 409) loadFriends()
   } finally {
     const next = new Set(requesting.value); next.delete(u.id); requesting.value = next
@@ -299,7 +298,7 @@ const requestFriend = async (u) => {
 
 const search = async () => {
   const kw = q.value.trim()
-  if (!kw) { toast.warning('请输入关键词'); return }
+  if (!kw) { toast.warning(tr('请输入关键词')); return }
   const seq = ++searchSeq
   searching.value = true
   searchError.value = false
@@ -352,7 +351,7 @@ const toggle = async (u) => {
     }
   } catch (e) {
     u.is_following = before // 失败回滚，不假装切了
-    toast.error(e.response?.data?.error || '操作失败')
+    toast.error(e.response?.data?.error || tr('操作失败'))
   } finally {
     const next = new Set(toggling.value); next.delete(u.id); toggling.value = next
   }
