@@ -4,80 +4,80 @@
     <div class="st-grain" aria-hidden="true"></div>
     <div class="st-wrap">
       <header class="st-head">
-        <p class="st-kicker">DOWNLOAD · 多端同行</p>
-        <h1 class="st-title">下载知屿</h1>
-        <p class="st-desc">同一套账号与云端知识库 · 网页打开即用，客户端更适合长期学习</p>
-        <p class="dl-version" v-if="infoState === 'loading'">正在确认最新版本…</p>
-        <p class="dl-version" v-else>当前版本 v{{ version }}<span v-if="androidBuild"> · 安卓 build {{ androidBuild }}</span></p>
+        <p class="st-kicker">{{ $t('DOWNLOAD · 多端同行') }}</p>
+        <h1 class="st-title">{{ $t('下载知屿') }}</h1>
+        <p class="st-desc">{{ $t('同一套账号与云端知识库 · 网页打开即用，客户端更适合长期学习') }}</p>
+        <p class="dl-version" v-if="infoState === 'loading'">{{ $t('正在确认最新版本…') }}</p>
+        <p class="dl-version" v-else>{{ $t('当前版本 v{v}', { v: version }) }}<span v-if="androidBuild">{{ $t(' · 安卓 build {n}', { n: androidBuild }) }}</span></p>
       </header>
 
       <p v-if="loadError" class="dl-loaderr" role="alert">
-        最新版本信息没拉到，下面显示的是页面内置的版本号和安装包，可能不是最新版。
-        <button type="button" class="dl-retry" :disabled="loading" @click="loadInfo">{{ loading ? '正在重新加载…' : '重新加载' }}</button>
+        {{ $t('最新版本信息没拉到，下面显示的是页面内置的版本号和安装包，可能不是最新版。') }}
+        <button type="button" class="dl-retry" :disabled="loading" @click="loadInfo">{{ loading ? $t('正在重新加载…') : $t('重新加载') }}</button>
       </p>
       <p v-if="checksumsFailed" class="dl-loaderr" role="alert">
-        文件大小和校验和（SHA-256）没拉到，下载后没法核对文件是否完整。
-        <button type="button" class="dl-retry" :disabled="loading" @click="loadInfo">{{ loading ? '正在重新加载…' : '重新加载' }}</button>
+        {{ $t('文件大小和校验和（SHA-256）没拉到，下载后没法核对文件是否完整。') }}
+        <button type="button" class="dl-retry" :disabled="loading" @click="loadInfo">{{ loading ? $t('正在重新加载…') : $t('重新加载') }}</button>
       </p>
 
       <!-- 桌面客户端内：已安装提示 -->
       <div v-if="isDesktop" class="dl-installed st-card reveal">
         <span class="dl-ok"><AppIcon name="check" /></span>
-        <h2 class="dl-name">你正在使用知屿桌面版</h2>
-        <p class="dl-hint">无需下载安装包；与网页版、安卓版数据实时同步。</p>
+        <h2 class="dl-name">{{ $t('你正在使用知屿桌面版') }}</h2>
+        <p class="dl-hint">{{ $t('无需下载安装包；与网页版、安卓版数据实时同步。') }}</p>
       </div>
 
       <!-- 三端并列 -->
       <div v-else class="plat-grid reveal">
         <article class="plat-card st-card" :class="{ featured: recommendedPlat === 'web' }">
-          <span v-if="recommendedPlat === 'web'" class="plat-badge">推荐</span>
+          <span v-if="recommendedPlat === 'web'" class="plat-badge">{{ $t('推荐') }}</span>
           <span class="st-ic plat-ic"><AppIcon name="globe" /></span>
-          <h2>网页版</h2>
-          <p class="plat-desc">浏览器直接使用，适合快速检索与轻量编辑，无需安装。</p>
-          <router-link class="st-btn solid plat-btn" :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'">打开网页版</router-link>
-          <p class="plat-meta">{{ infoState === 'loading' ? '正在确认最新版本…' : 'v' + version + ' · 打开即用' }}</p>
+          <h2>{{ $t('网页版') }}</h2>
+          <p class="plat-desc">{{ $t('浏览器直接使用，适合快速检索与轻量编辑，无需安装。') }}</p>
+          <router-link class="st-btn solid plat-btn" :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'">{{ $t('打开网页版') }}</router-link>
+          <p class="plat-meta">{{ infoState === 'loading' ? $t('正在确认最新版本…') : $t('v{v} · 打开即用', { v: version }) }}</p>
         </article>
 
         <article class="plat-card st-card">
-          <span class="plat-badge soon">敬请期待</span>
+          <span class="plat-badge soon">{{ $t('敬请期待') }}</span>
           <span class="st-ic plat-ic"><HomeIcon name="phone" /></span>
           <h2>iOS</h2>
-          <p class="plat-desc">iPhone / iPad 客户端尚未上架 App Store，敬请期待。</p>
-          <router-link class="st-btn plat-btn" :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'">先用网页版</router-link>
-          <p class="plat-meta">iOS 暂未上架 · 网页版已可用</p>
+          <p class="plat-desc">{{ $t('iPhone / iPad 客户端尚未上架 App Store，敬请期待。') }}</p>
+          <router-link class="st-btn plat-btn" :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'">{{ $t('先用网页版') }}</router-link>
+          <p class="plat-meta">{{ $t('iOS 暂未上架 · 网页版已可用') }}</p>
         </article>
 
         <article class="plat-card st-card">
-          <span v-if="isWinStale" class="plat-badge soon">旧版</span>
-          <span v-else-if="winUnknown" class="plat-badge soon">未确认</span>
+          <span v-if="isWinStale" class="plat-badge soon">{{ $t('旧版') }}</span>
+          <span v-else-if="winUnknown" class="plat-badge soon">{{ $t('未确认') }}</span>
           <span class="st-ic plat-ic"><HomeIcon name="monitor" /></span>
           <h2>Windows</h2>
-          <p v-if="isWinStale" class="plat-desc">这是旧版安装包，功能停留在更新那会儿，手机版后来的新功能（宠物、商城、合集整本、AI 出题等）它都没有。新版电脑客户端还在做，先用网页版就是最新功能，账号数据互通。</p>
-          <p v-else-if="winUnknown" class="plat-desc">没确认到 Windows 包的版本，下面这个安装包可能是旧版、功能可能比手机版旧。想用最新功能先开网页版，账号数据互通。</p>
-          <p v-else class="plat-desc">本地渲染更顺手，适合长期备考与写作。</p>
-          <a class="st-btn copper plat-btn" :href="infoReady ? setupUrl : undefined" :aria-disabled="!infoReady" :class="{ 'dl-disabled': !infoReady }" download @click="guardDownload">{{ infoState === 'loading' ? '正在确认最新版本…' : '下载安装版' }}</a>
-          <a class="plat-link" :class="{ 'dl-disabled': !infoReady }" :href="infoReady ? zipUrl : undefined" :aria-disabled="!infoReady" download @click="guardDownload">绿色免安装 zip</a>
-          <p class="plat-meta"><template v-if="infoState === 'loading'">正在确认最新版本…</template><template v-else><span v-if="winBuild">build {{ winBuild }}</span><span v-if="winUpdated"> · 更新于 {{ winUpdated }}</span><span v-if="isWinStale"> · 手机版已到 build {{ androidBuild }}</span><span v-if="setupSize"> · 安装版{{ setupSize }}</span></template></p>
-          <p v-if="checksums['知屿安装器.exe']" class="plat-sha" tabindex="0" role="button" aria-label="复制 Windows 安装器完整 SHA256" @keydown.enter.prevent.self="copySha('知屿安装器.exe')" @keydown.space.prevent.self="copySha('知屿安装器.exe')" @click="copySha('知屿安装器.exe')" title="点击复制完整 SHA256">
-            安装版 SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
-            <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? '已复制' : (copyFailedKey === '知屿安装器.exe' ? '复制没成功，长按选中复制' : '复制') }}</span>
+          <p v-if="isWinStale" class="plat-desc">{{ $t('这是旧版安装包，功能停留在更新那会儿，手机版后来的新功能（宠物、商城、合集整本、AI 出题等）它都没有。新版电脑客户端还在做，先用网页版就是最新功能，账号数据互通。') }}</p>
+          <p v-else-if="winUnknown" class="plat-desc">{{ $t('没确认到 Windows 包的版本，下面这个安装包可能是旧版、功能可能比手机版旧。想用最新功能先开网页版，账号数据互通。') }}</p>
+          <p v-else class="plat-desc">{{ $t('本地渲染更顺手，适合长期备考与写作。') }}</p>
+          <a class="st-btn copper plat-btn" :href="infoReady ? setupUrl : undefined" :aria-disabled="!infoReady" :class="{ 'dl-disabled': !infoReady }" download @click="guardDownload">{{ infoState === 'loading' ? $t('正在确认最新版本…') : $t('下载安装版') }}</a>
+          <a class="plat-link" :class="{ 'dl-disabled': !infoReady }" :href="infoReady ? zipUrl : undefined" :aria-disabled="!infoReady" download @click="guardDownload">{{ $t('绿色免安装 zip') }}</a>
+          <p class="plat-meta"><template v-if="infoState === 'loading'">{{ $t('正在确认最新版本…') }}</template><template v-else><span v-if="winBuild">build {{ winBuild }}</span><span v-if="winUpdated"> · {{ $t('更新于 {date}', { date: winUpdated }) }}</span><span v-if="isWinStale"> · {{ $t('手机版已到 build {n}', { n: androidBuild }) }}</span><span v-if="setupSize"> · {{ $t('安装版{size}', { size: setupSizeLabel }) }}</span></template></p>
+          <p v-if="checksums['知屿安装器.exe']" class="plat-sha" tabindex="0" role="button" :aria-label="$t('复制 Windows 安装器完整 SHA256')" @keydown.enter.prevent.self="copySha('知屿安装器.exe')" @keydown.space.prevent.self="copySha('知屿安装器.exe')" @click="copySha('知屿安装器.exe')" :title="$t('点击复制完整 SHA256')">
+            {{ $t('安装版') }} SHA256: {{ shortSha(checksums['知屿安装器.exe'].sha256) }}
+            <span class="plat-sha-copy">{{ copiedKey === '知屿安装器.exe' ? $t('已复制') : (copyFailedKey === '知屿安装器.exe' ? $t('复制没成功，长按选中复制') : $t('复制')) }}</span>
           </p>
-          <p v-if="checksums['zhiyu-win32-x64.zip']" class="plat-sha" tabindex="0" role="button" aria-label="复制 Windows 绿色版完整 SHA256" @keydown.enter.prevent.self="copySha('zhiyu-win32-x64.zip')" @keydown.space.prevent.self="copySha('zhiyu-win32-x64.zip')" @click="copySha('zhiyu-win32-x64.zip')" title="点击复制完整 SHA256">
-            绿色版<span v-if="zipSize"> {{ zipSize }}</span> SHA256: {{ shortSha(checksums['zhiyu-win32-x64.zip'].sha256) }}
-            <span class="plat-sha-copy">{{ copiedKey === 'zhiyu-win32-x64.zip' ? '已复制' : (copyFailedKey === 'zhiyu-win32-x64.zip' ? '复制没成功，长按选中复制' : '复制') }}</span>
+          <p v-if="checksums['zhiyu-win32-x64.zip']" class="plat-sha" tabindex="0" role="button" :aria-label="$t('复制 Windows 绿色版完整 SHA256')" @keydown.enter.prevent.self="copySha('zhiyu-win32-x64.zip')" @keydown.space.prevent.self="copySha('zhiyu-win32-x64.zip')" @click="copySha('zhiyu-win32-x64.zip')" :title="$t('点击复制完整 SHA256')">
+            {{ $t('绿色版') }}<span v-if="zipSize"> {{ zipSizeLabel }}</span> SHA256: {{ shortSha(checksums['zhiyu-win32-x64.zip'].sha256) }}
+            <span class="plat-sha-copy">{{ copiedKey === 'zhiyu-win32-x64.zip' ? $t('已复制') : (copyFailedKey === 'zhiyu-win32-x64.zip' ? $t('复制没成功，长按选中复制') : $t('复制')) }}</span>
           </p>
         </article>
 
         <article class="plat-card st-card" :class="{ featured: recommendedPlat === 'android' }">
-          <span v-if="recommendedPlat === 'android'" class="plat-badge">推荐</span>
+          <span v-if="recommendedPlat === 'android'" class="plat-badge">{{ $t('推荐') }}</span>
           <span class="st-ic plat-ic"><HomeIcon name="phone" /></span>
           <h2>Android</h2>
-          <p class="plat-desc">手机采集与碎片阅读，和网页版共用同一知识库。</p>
-          <a class="st-btn copper plat-btn" :href="androidUrl || undefined" :aria-disabled="!androidUrl" :class="{ 'dl-disabled': !androidUrl }" download @click="guardDownload">{{ infoState === 'loading' ? '正在确认最新版本…' : (androidUrl ? '下载 APK' : '版本没确认，重新加载后再下') }}</a>
-          <p class="plat-meta"><template v-if="infoState === 'loading'">正在确认最新版本…</template><template v-else>v{{ version }}<span v-if="androidBuild"> · build {{ androidBuild }}</span><span v-if="androidSize"> · 约 {{ androidSize }}</span> · 需允许未知来源</template></p>
-          <p v-if="androidSha" class="plat-sha" tabindex="0" role="button" aria-label="复制 Android 安装包完整 SHA256" @keydown.enter.prevent.self="copySha(androidFile)" @keydown.space.prevent.self="copySha(androidFile)" @click="copySha(androidFile)" title="点击复制完整 SHA256">
+          <p class="plat-desc">{{ $t('手机采集与碎片阅读，和网页版共用同一知识库。') }}</p>
+          <a class="st-btn copper plat-btn" :href="androidUrl || undefined" :aria-disabled="!androidUrl" :class="{ 'dl-disabled': !androidUrl }" download @click="guardDownload">{{ infoState === 'loading' ? $t('正在确认最新版本…') : (androidUrl ? $t('下载 APK') : $t('版本没确认，重新加载后再下')) }}</a>
+          <p class="plat-meta"><template v-if="infoState === 'loading'">{{ $t('正在确认最新版本…') }}</template><template v-else>v{{ version }}<span v-if="androidBuild"> · build {{ androidBuild }}</span><span v-if="androidSize"> · {{ $t('约 {size}', { size: androidSize }) }}</span>{{ $t(' · 需允许未知来源') }}</template></p>
+          <p v-if="androidSha" class="plat-sha" tabindex="0" role="button" :aria-label="$t('复制 Android 安装包完整 SHA256')" @keydown.enter.prevent.self="copySha(androidFile)" @keydown.space.prevent.self="copySha(androidFile)" @click="copySha(androidFile)" :title="$t('点击复制完整 SHA256')">
             SHA256: {{ shortSha(androidSha) }}
-            <span class="plat-sha-copy">{{ copiedKey === androidFile ? '已复制' : (copyFailedKey === androidFile ? '复制没成功，长按选中复制' : '复制') }}</span>
+            <span class="plat-sha-copy">{{ copiedKey === androidFile ? $t('已复制') : (copyFailedKey === androidFile ? $t('复制没成功，长按选中复制') : $t('复制')) }}</span>
           </p>
         </article>
       </div>
@@ -86,71 +86,71 @@
       <ul class="dl-points reveal">
         <li>
           <span class="st-ic"><AppIcon name="refresh" /></span>
-          <div><b>云端同步</b><span>多端登录同一账号，笔记与收藏实时一致。</span></div>
+          <div><b>{{ $t('云端同步') }}</b><span>{{ $t('多端登录同一账号，笔记与收藏实时一致。') }}</span></div>
         </li>
         <li>
           <span class="st-ic"><AppIcon name="zap" /></span>
-          <div><b>本地渲染</b><span>桌面版公式、代码高亮本地计算，翻页更稳。</span></div>
+          <div><b>{{ $t('本地渲染') }}</b><span>{{ $t('桌面版公式、代码高亮本地计算，翻页更稳。') }}</span></div>
         </li>
         <li>
           <span class="st-ic"><AppIcon name="download" /></span>
-          <div><b>版本说明</b><span>{{ isWinStale ? 'Windows 包还是旧版、不会自己变成新版；想用最新功能先开网页版，新版电脑客户端出来后这里会换上。' : '桌面版与网页版、手机版共用同一账号。' }}</span></div>
+          <div><b>{{ $t('版本说明') }}</b><span>{{ isWinStale ? $t('Windows 包还是旧版、不会自己变成新版；想用最新功能先开网页版，新版电脑客户端出来后这里会换上。') : $t('桌面版与网页版、手机版共用同一账号。') }}</span></div>
         </li>
       </ul>
 
       <!-- Windows 安装步骤 -->
       <section class="dl-steps reveal">
         <header class="st-sec-head">
-          <p class="st-sec-kicker">01 — INSTALL · 安装步骤</p>
-          <h2 class="st-sec-title">Windows 安装步骤</h2>
+          <p class="st-sec-kicker">{{ $t('01 — INSTALL · 安装步骤') }}</p>
+          <h2 class="st-sec-title">{{ $t('Windows 安装步骤') }}</h2>
         </header>
         <ol class="steps-list">
-          <li><span class="st-num">01</span><p>下载 <b>知屿安装器.exe</b><span v-if="setupSize">（{{ setupSize }}）</span>；</p></li>
-          <li><span class="st-num">02</span><p>双击运行，按向导安装（默认到用户目录 AppData\Local\知屿）；</p></li>
-          <li><span class="st-num">03</span><p>完成后桌面会出现「知屿」快捷方式；</p></li>
-          <li><span class="st-num">04</span><p>若提示「无法验证发布者」：点「更多信息」→「仍要运行」；</p></li>
-          <li><span class="st-num">05</span><p>用网页版同一账号登录即可同步笔记<span v-if="isWinStale">；这是旧版包，界面功能以更新日期那会儿为准</span><span v-else-if="winUnknown">；没确认到这个包的版本，界面功能可能比手机版旧</span>。</p></li>
+          <li><span class="st-num">01</span><p>{{ $t('下载') }} <b>知屿安装器.exe</b><span v-if="setupSize">{{ $t('（{size}）', { size: setupSizeLabel }) }}</span>{{ $t('；') }}</p></li>
+          <li><span class="st-num">02</span><p>{{ $t('双击运行，按向导安装（默认到用户目录 ') }}AppData\Local\知屿{{ $t('）；') }}</p></li>
+          <li><span class="st-num">03</span><p>{{ $t('完成后桌面会出现「知屿」快捷方式；') }}</p></li>
+          <li><span class="st-num">04</span><p>{{ $t('若提示「无法验证发布者」：点「更多信息」→「仍要运行」；') }}</p></li>
+          <li><span class="st-num">05</span><p>{{ $t('用网页版同一账号登录即可同步笔记') }}<span v-if="isWinStale">{{ $t('；这是旧版包，界面功能以更新日期那会儿为准') }}</span><span v-else-if="winUnknown">{{ $t('；没确认到这个包的版本，界面功能可能比手机版旧') }}</span>{{ $t('。') }}</p></li>
         </ol>
-        <p class="dl-note">绿色版：解压 zip 后直接运行「知屿.exe」，适合 U 盘携带或不想写注册表的场景。</p>
+        <p class="dl-note">{{ $t('绿色版：解压 zip 后直接运行「知屿.exe」，适合 U 盘携带或不想写注册表的场景。') }}</p>
       </section>
 
       <!-- 智能应用控制拦截 -->
       <section class="dl-steps reveal" v-if="!isDesktop">
         <header class="st-sec-head">
-          <p class="st-sec-kicker">02 — SMART APP CONTROL · 被拦截了？</p>
-          <h2 class="st-sec-title">被 Windows「智能应用控制」拦截？</h2>
-          <p class="st-sec-desc">新版 Windows 可能直接阻止未签名应用。可按下面步骤临时关闭（关闭后通常无法自行重新开启）。</p>
+          <p class="st-sec-kicker">{{ $t('02 — SMART APP CONTROL · 被拦截了？') }}</p>
+          <h2 class="st-sec-title">{{ $t('被 Windows「智能应用控制」拦截？') }}</h2>
+          <p class="st-sec-desc">{{ $t('新版 Windows 可能直接阻止未签名应用。可按下面步骤临时关闭（关闭后通常无法自行重新开启）。') }}</p>
         </header>
         <div class="sacl-steps">
           <div class="sacl-step" v-for="(s, i) in saclSteps" :key="i">
             <span class="st-num sacl-no">{{ String(i + 1).padStart(2, '0') }}</span>
             <div class="sacl-body">
-              <p class="sacl-text">{{ s.text }}</p>
-              <img class="sacl-img" :src="s.img" :alt="s.text" loading="lazy" />
+              <p class="sacl-text">{{ $t(s.text) }}</p>
+              <img class="sacl-img" :src="s.img" :alt="$t(s.text)" loading="lazy" />
             </div>
           </div>
         </div>
-        <p class="dl-warn"><AppIcon name="alert-triangle" />智能应用控制一旦关闭将无法重新开启（除非重装系统）。</p>
+        <p class="dl-warn"><AppIcon name="alert-triangle" />{{ $t('智能应用控制一旦关闭将无法重新开启（除非重装系统）。') }}</p>
       </section>
 
       <!-- 安卓安装说明 -->
       <section class="dl-steps reveal" v-if="!isDesktop">
         <header class="st-sec-head">
-          <p class="st-sec-kicker">03 — ANDROID · 安卓安装</p>
-          <h2 class="st-sec-title">安卓安装说明</h2>
-          <p class="st-sec-desc">下载 APK 后打开安装；系统若提示「未知来源」，在设置里允许本次安装即可。数据与网页版 / Windows 版互通。当前为测试包，功能仍在打磨。</p>
+          <p class="st-sec-kicker">{{ $t('03 — ANDROID · 安卓安装') }}</p>
+          <h2 class="st-sec-title">{{ $t('安卓安装说明') }}</h2>
+          <p class="st-sec-desc">{{ $t('下载 APK 后打开安装；系统若提示「未知来源」，在设置里允许本次安装即可。数据与网页版 / Windows 版互通。当前为测试包，功能仍在打磨。') }}</p>
         </header>
       </section>
 
       <!-- 服务器配置 -->
       <section class="dl-steps reveal" v-if="!isDesktop">
         <header class="st-sec-head">
-          <p class="st-sec-kicker">04 — SERVER · 服务器配置（可选）</p>
-          <h2 class="st-sec-title">服务器配置</h2>
-          <p class="st-sec-desc">默认已连云端，无需配置。若要切换服务器，在 exe 同目录新建 <code>config.json</code>：</p>
+          <p class="st-sec-kicker">{{ $t('04 — SERVER · 服务器配置（可选）') }}</p>
+          <h2 class="st-sec-title">{{ $t('服务器配置') }}</h2>
+          <p class="st-sec-desc">{{ $t('默认已连云端，无需配置。若要切换服务器，在 exe 同目录新建 ') }}<code>config.json</code>{{ $t('：') }}</p>
         </header>
-        <pre class="dl-code">{ "backend": "http://你的服务器" }</pre>
-        <p class="dl-note">本地调试可写 <code>http://localhost:5000</code>。</p>
+        <pre class="dl-code">{{ $t('{ "backend": "http://你的服务器" }') }}</pre>
+        <p class="dl-note">{{ $t('本地调试可写 ') }}<code>http://localhost:5000</code>{{ $t('。') }}</p>
       </section>
     </div>
   </div>
@@ -165,6 +165,7 @@ import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
 import { useAuthStore } from '@/stores/auth.js'
 import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, fileNameOf, winStale, fetchFileUpdated } from '@/utils/downloads.js'
+import { t } from '@/i18n/index.js'
 
 const auth = useAuthStore()
 
@@ -193,6 +194,8 @@ const androidSha = computed(() => checksums.value[androidFile.value]?.sha256 || 
 const androidSize = computed(() => sizeText(checksums.value, androidFile.value).replace('约 ', ''))
 const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'))
 const zipSize = computed(() => sizeText(checksums.value, 'zhiyu-win32-x64.zip'))
+const setupSizeLabel = computed(() => setupSize.value.replace('约 ', t('约 ')))
+const zipSizeLabel = computed(() => zipSize.value.replace('约 ', t('约 ')))
 
 // 按当前设备推荐下载项：安卓手机 → 安卓 APK，Windows 电脑 → 安装版，
 // 其余（iPhone / iPad / Mac / 其他）→ 网页版（免安装，打开即用）

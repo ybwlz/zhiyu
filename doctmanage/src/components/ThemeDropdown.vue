@@ -2,14 +2,14 @@
      原生实现：点击按钮开合、选中即收、点击外部关闭 -->
 <template>
   <div ref="wrapRef" class="kb-theme-wrap">
-    <button class="kb-theme-trigger" type="button" aria-haspopup="menu" :aria-expanded="visible" :aria-label="'主题：' + current.label" :data-tip="'主题：' + current.label" data-tip-align="right" @click.stop="toggle">
+    <button class="kb-theme-trigger" type="button" aria-haspopup="menu" :aria-expanded="visible" :aria-label="$t('主题：{name}', { name: $t(current.label) })" :data-tip="$t('主题：{name}', { name: $t(current.label) })" data-tip-align="right" @click.stop="toggle">
       <span class="kb-trigger-icon"><AppIcon :name="current.icon" /></span>
-      <span class="kb-trigger-label">{{ current.short }}</span>
+      <span class="kb-trigger-label">{{ $t(current.short) }}</span>
       <span class="kb-trigger-caret" :class="{ open: visible }">▾</span>
     </button>
 
     <Transition name="kb-drop">
-      <div v-if="visible" ref="menuRef" class="kb-theme-menu" role="menu" aria-label="选择主题" v-trap.menu="() => visible = false" :style="{ left: menuLeft + 'px', top: menuTop + 'px' }">
+      <div v-if="visible" ref="menuRef" class="kb-theme-menu" role="menu" :aria-label="$t('选择主题')" v-trap.menu="() => visible = false" :style="{ left: menuLeft + 'px', top: menuTop + 'px' }">
         <button
           v-for="t in THEMES"
           :key="t.id"
@@ -24,8 +24,8 @@
             <span class="swatch-icon"><AppIcon :name="t.icon" /></span>
           </span>
           <span class="kb-theme-info">
-            <span class="kb-theme-name">{{ t.label }}</span>
-            <span class="kb-theme-desc">{{ t.desc }}</span>
+            <span class="kb-theme-name">{{ $t(t.label) }}</span>
+            <span class="kb-theme-desc">{{ $t(t.desc) }}</span>
           </span>
           <span class="kb-theme-check" v-if="themeState.id === t.id">✓</span>
         </button>

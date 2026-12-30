@@ -42,7 +42,7 @@ test('合集封面坏图三处都隐藏，不露破图图标', () => {
 test('发布框科目有默认值、展开能收起且草稿保留', () => {
   const s = sq()
   assert.match(s, /expandComposer\(\) \{ this\.composerOpen = true; if \(!this\.draftType\) this\.draftType = this\.draftTypes\[0\] \|\| '' \}/)
-  assert.match(s, /@click="composerOpen = false">收起</)
+  assert.match(s, /@click="composerOpen = false">\{\{ \$t\('收起'\) \}\}</)
 })
 
 test('信息流长昵称省略号收尾，徽章与关注按钮不被挤', () => {
@@ -54,7 +54,7 @@ test('信息流长昵称省略号收尾，徽章与关注按钮不被挤', () =>
 test('主页搜索框文案与实际去向一致（只搜自己的笔记）', () => {
   const s = read('views/Learn.vue')
   assert.doesNotMatch(s, /搜索笔记、话题或问题/)
-  assert.match(s, /placeholder="搜索我的笔记…"/)
+  assert.match(s, /:placeholder="\$t\('搜索我的笔记…'\)"/)
 })
 
 test('合集轮播有左右翻页按钮，桌面也能发现能横滑', () => {
@@ -67,7 +67,7 @@ test('合集轮播有左右翻页按钮，桌面也能发现能横滑', () => {
 test('时间超过 30 天显示日期，不再 400 天前', () => {
   for (const f of ['views/NotesSquare.vue', 'views/Rankings.vue']) {
     const s = read(f)
-    assert.match(s, /if \(diff < 86400 \* 30\) return Math\.floor\(diff \/ 86400\) \+ ' 天前'/, f)
-    assert.match(s, /return `\$\{d\.getMonth\(\) \+ 1\}月\$\{d\.getDate\(\)\}日`/, f)
+    assert.match(s, f.includes('NotesSquare') ? /if \(diff < 86400 \* 30\) return t\('\{n\} 天前', \{ n: Math\.floor\(diff \/ 86400\) \}\)/ : /if \(diff < 86400 \* 30\) return Math\.floor\(diff \/ 86400\) \+ ' 天前'/, f)
+    assert.match(s, f.includes('NotesSquare') ? /return t\('\{m\}月\{d\}日', \{ m: d\.getMonth\(\) \+ 1, d: d\.getDate\(\) \}\)/ : /return `\$\{d\.getMonth\(\) \+ 1\}月\$\{d\.getDate\(\)\}日`/, f)
   }
 })

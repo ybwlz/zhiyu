@@ -23,6 +23,7 @@ import WindowControls from '@/components/WindowControls.vue'
 import UpdateNotice from '@/components/UpdateNotice.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
 import pkg from '../package.json'
+import { t } from '@/i18n/index.js'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -35,7 +36,7 @@ const onSessionExpired = (e) => {
   auth.clearAuth()
   if (!wasLogin || route.path === '/login') return
   const reason = e?.detail?.reason
-  toast.warning(reason ? `登录已失效：${reason}，重新登录后会回到这一页` : '登录过期了，重新登录后会回到这一页')
+  toast.warning(reason ? t('登录已失效：{reason}，重新登录后会回到这一页', { reason }) : t('登录过期了，重新登录后会回到这一页'))
   if (route.path.startsWith('/zhiyu/')) {
     router.push({ path: '/login', query: { redirect: route.fullPath } })
   }
@@ -60,7 +61,7 @@ const onNetOnline = () => {
   const wasOffline = netOffline.value
   netOffline.value = false
   if (wasOffline) {
-    toast.success('网络恢复了，正在刷新')
+    toast.success(t('网络恢复了，正在刷新'))
     window.dispatchEvent(new CustomEvent('zhiyu:net-recovered'))
   }
 }
@@ -214,8 +215,8 @@ onMounted(async () => {
 
 <template>
   <!-- 键盘第一下 Tab 出现：跳过顶栏/侧栏直达正文 -->
-  <a class="skip-link" href="#main-content">跳到主要内容</a>
-  <div v-if="netOffline" class="net-offline-bar" role="status">网络断了，下面是之前的内容，恢复后会自动刷新</div>
+  <a class="skip-link" href="#main-content">{{ $t('跳到主要内容') }}</a>
+  <div v-if="netOffline" class="net-offline-bar" role="status">{{ $t('网络断了，下面是之前的内容，恢复后会自动刷新') }}</div>
   <!-- 全局主题背景：所有页面统一（首页/文档/日志/记录/引导/登录/书房） -->
   <Transition name="bg-fade" mode="out-in">
     <!-- 玄黑/墨白/商城主题走素底背景（变量驱动）；蓝天/暖纸保留各自氛围背景。
@@ -266,10 +267,10 @@ onMounted(async () => {
   <!-- 卸载进度（卸载模式启动时：进度条，与安装器同款） -->
   <div v-if="showUninstall" class="uninstall-mask">
     <div class="uninstall-modal">
-      <div class="um-head"><b>{{ uninstDone ? '卸载完成' : '正在卸载' }}</b></div>
+      <div class="um-head"><b>{{ $t(uninstDone ? '卸载完成' : '正在卸载') }}</b></div>
       <div class="um-body">
         <div class="um-bar"><div class="um-fill" :style="{ width: uninstPct + '%' }"></div></div>
-        <p class="um-msg">{{ uninstMsg }}（{{ uninstPct }}%）</p>
+        <p class="um-msg">{{ $t('{msg}（{pct}%）', { msg: $t(uninstMsg), pct: uninstPct }) }}</p>
       </div>
     </div>
   </div>

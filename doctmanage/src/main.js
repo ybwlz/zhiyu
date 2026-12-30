@@ -33,6 +33,7 @@ import { initNavStyle, isPaidNavStyle, enforceOwnedNavStyle, navStyleState } fro
 import { createPinia } from 'pinia';
 import { installSignedImgResign } from '@/utils/signedImg.js'
 import { focusTrap } from '@/utils/focusTrap.js'
+import { initI18n, t } from '@/i18n/index.js'
 
 const app = createApp(App)
 
@@ -53,6 +54,8 @@ app.use(router)
 // 原 app.use(ElementPlus,{message:{max:1,grouping:true}}) 随按需引入退役，
 // toast 的 closeAll 已保证同一时间最多 1 条。
 app.use(pinia)
+app.config.globalProperties.$t = t
+initI18n()
 initTheme()
 initNavStyle()
 // 商城主题守卫：本地存着付费主题先核拥有再留（换账号/退出残留、手工改存储都不白嫖）。

@@ -8,24 +8,24 @@
   <header v-if="headerVisible" ref="headerRoot" class="m-header" :class="{ 'is-app': isApp, 'header-hidden': headerHidden, 'header-transparent': headerTransparent }">
     <div class="mh-left">
       <!-- 自己主页：汉堡在顶栏最左边，和 AI/消息/铃铛同一行；别的页没有 -->
-      <button v-if="isAppLayer && isOwnProfile" class="mh-burger" type="button" aria-label="打开菜单" @click="openProfileDrawer"><AppIcon name="menu" /></button>
+      <button v-if="isAppLayer && isOwnProfile" class="mh-burger" type="button" :aria-label="$t('打开菜单')" @click="openProfileDrawer"><AppIcon name="menu" /></button>
       <!-- 应用层：低调 AI 文字入口；官网层：品牌回首页 -->
-      <router-link v-if="isAppLayer" to="/zhiyu/ai" class="mh-ai" aria-label="知屿 AI">AI</router-link>
-      <router-link v-else to="/" class="mh-brand">知屿</router-link>
+      <router-link v-if="isAppLayer" to="/zhiyu/ai" class="mh-ai" :aria-label="$t('知屿 AI')">AI</router-link>
+      <router-link v-else to="/" class="mh-brand">{{ $t('知屿') }}</router-link>
     </div>
     <div class="mh-right">
       <!-- 官网层：汉堡菜单（首页/功能/下载/使用引导/联系我们），放登录左边 -->
-      <button v-if="!isAppLayer" class="mh-burger" type="button" aria-label="打开菜单" @click.stop="siteMenuOpen = !siteMenuOpen"><AppIcon name="menu" /></button>
+      <button v-if="!isAppLayer" class="mh-burger" type="button" :aria-label="$t('打开菜单')" @click.stop="siteMenuOpen = !siteMenuOpen"><AppIcon name="menu" /></button>
       <!-- 应用层且已登录：消息 + 通知 -->
       <template v-if="isAppLayer && auth.isLogin">
-        <router-link to="/zhiyu/messages" class="mh-icon" data-tip="消息" aria-label="消息">
+        <router-link to="/zhiyu/messages" class="mh-icon" :data-tip="$t('消息')" :aria-label="$t('消息')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.4 9.4 0 0 1-2.8-.4L4 21l1.4-4.2A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4Z"/>
           </svg>
           <span v-if="msgUnread > 0" class="mh-dot">{{ msgUnread > 99 ? '99+' : msgUnread }}</span>
         </router-link>
-        <button class="mh-icon" :class="{ has: unread > 0 }" aria-label="消息通知" @click="bellOpen = !bellOpen; if (bellOpen) loadNoti()">
+        <button class="mh-icon" :class="{ has: unread > 0 }" :aria-label="$t('消息通知')" @click="bellOpen = !bellOpen; if (bellOpen) loadNoti()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                stroke-linecap="round" stroke-linejoin="round">
             <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -35,16 +35,16 @@
         </button>
       </template>
       <!-- 官网层：登录 / 头像下拉（登录页本身不显示，点了也是原地） -->
-      <button v-else-if="auth.isLogin && route.path !== '/login'" type="button" class="mh-me-btn" @click="meMenuOpen = !meMenuOpen" aria-label="我的账号">
+      <button v-else-if="auth.isLogin && route.path !== '/login'" type="button" class="mh-me-btn" @click="meMenuOpen = !meMenuOpen" :aria-label="$t('我的账号')">
         <img v-if="auth.user.avatar" class="mh-me-avatar" :src="auth.user.avatar" alt="avatar" />
         <span v-else class="mh-me-avatar">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
       </button>
-      <router-link v-else-if="!auth.isLogin && route.path !== '/login'" to="/login" class="mh-login">登录</router-link>
+      <router-link v-else-if="!auth.isLogin && route.path !== '/login'" to="/login" class="mh-login">{{ $t('登录') }}</router-link>
     </div>
 
     <!-- 官网层头像下拉：名字/邮箱/进入应用/退出登录 -->
     <Transition name="mh-fade">
-      <div v-if="meMenuOpen" class="mh-panel mh-me-menu" role="menu" aria-label="我的账号" v-trap.menu="() => meMenuOpen = false">
+      <div v-if="meMenuOpen" class="mh-panel mh-me-menu" role="menu" :aria-label="$t('我的账号')" v-trap.menu="() => meMenuOpen = false">
         <div class="mh-me-head">
           <img v-if="auth.user.avatar" class="mh-me-avatar-lg" :src="auth.user.avatar" alt="" />
           <span v-else class="mh-me-avatar-lg">{{ (auth.user.nickname || auth.user.username || '?').slice(0, 1) }}</span>
@@ -53,39 +53,39 @@
             <div class="mh-me-email">{{ auth.user.email || auth.user.username }}</div>
           </div>
         </div>
-        <router-link class="mh-me-item" to="/zhiyu/learn" @click="meMenuOpen = false">进入应用</router-link>
-        <button type="button" class="mh-me-item" @click="logoutMobile">退出登录</button>
+        <router-link class="mh-me-item" to="/zhiyu/learn" @click="meMenuOpen = false">{{ $t('进入应用') }}</router-link>
+        <button type="button" class="mh-me-item" @click="logoutMobile">{{ $t('退出登录') }}</button>
       </div>
     </Transition>
 
     <!-- 通知面板 -->
     <Transition name="mh-fade">
-      <div v-if="bellOpen" class="mh-panel" role="dialog" aria-label="消息通知" v-trap.menu="() => bellOpen = false">
+      <div v-if="bellOpen" class="mh-panel" role="dialog" :aria-label="$t('消息通知')" v-trap.menu="() => bellOpen = false">
         <div class="mh-panel-head">
-          <span>消息通知</span>
-          <button v-if="unread > 0" @click="readAll">全部已读</button>
+          <span>{{ $t('消息通知') }}</span>
+          <button v-if="unread > 0" @click="readAll">{{ $t('全部已读') }}</button>
         </div>
-        <div v-if="notiError" class="mh-panel-empty">{{ notiError }} <button class="mh-retry" @click="loadNoti">重试</button></div>
-        <div v-else-if="!notifications.length" class="mh-panel-empty">暂无消息</div>
+        <div v-if="notiError" class="mh-panel-empty">{{ notiError }} <button class="mh-retry" @click="loadNoti">{{ $t('重试') }}</button></div>
+        <div v-else-if="!notifications.length" class="mh-panel-empty">{{ $t('暂无消息') }}</div>
         <div v-for="n in notifications" :key="n.id" class="mh-panel-item" tabindex="0" role="button"
              :class="{ unread: !n.is_read }" @click="openNoti(n)" @keydown.enter.prevent.self="openNoti(n)" @keydown.space.prevent.self="openNoti(n)">
           <span class="mh-panel-text">{{ notiText(n) }}</span>
           <span class="mh-panel-time">{{ notiTime(n.created_at) }}</span>
           <span v-if="expandedNoti === n.id && notiDetail(n)" class="mh-panel-detail">{{ notiDetail(n) }}</span>
-          <button type="button" class="mh-noti-del" aria-label="删除这条通知" @click.stop="delNoti(n)">✕</button>
+          <button type="button" class="mh-noti-del" :aria-label="$t('删除这条通知')" @click.stop="delNoti(n)">✕</button>
         </div>
-        <button type="button" class="mh-noti-all" @click="bellOpen = false; router.push('/zhiyu/notifications')">查看全部 · 分类整理</button>
+        <button type="button" class="mh-noti-all" @click="bellOpen = false; router.push('/zhiyu/notifications')">{{ $t('查看全部 · 分类整理') }}</button>
       </div>
     </Transition>
 
     <!-- 官网导航菜单（移动端官网：首页/功能/下载/使用引导/联系我们 + 主题） -->
     <Transition name="mh-fade">
       <div v-if="siteMenuOpen" class="mh-panel mh-site-menu" v-trap.menu="() => siteMenuOpen = false">
-        <router-link v-for="l in siteLinks" :key="l.to" class="mh-site-link" :class="{ on: route.path === l.to }" :to="l.to" @click="siteMenuOpen = false">{{ l.label }}</router-link>
+        <router-link v-for="l in siteLinks" :key="l.to" class="mh-site-link" :class="{ on: route.path === l.to }" :to="l.to" @click="siteMenuOpen = false">{{ $t(l.label) }}</router-link>
         <div class="mh-site-sep"></div>
-        <div class="mh-site-theme-label">主题</div>
+        <div class="mh-site-theme-label">{{ $t('主题') }}</div>
         <div class="mh-site-themes">
-          <button v-for="t in THEMES" :key="t.id" type="button" class="mh-site-theme" :class="{ on: themeState.id === t.id }" @click="pickTheme(t.id)">{{ t.short }}</button>
+          <button v-for="t in THEMES" :key="t.id" type="button" class="mh-site-theme" :class="{ on: themeState.id === t.id }" @click="pickTheme(t.id)">{{ $t(t.short) }}</button>
         </div>
       </div>
     </Transition>
@@ -102,6 +102,7 @@ import { isDesktopApp } from '@/utils/env.js'
 import { applyTheme, themeState, THEMES } from '@/design/theme.js'
 import { computed } from 'vue'
 import { notiText, notiTime, notiDetail, notiTarget } from '@/utils/notiText.js'
+import { t } from '@/i18n/index.js'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -163,18 +164,18 @@ async function loadNoti() {
     notifications.value = res.data.list || []
     unread.value = res.data.unread || 0
     notiError.value = ''
-  } catch (e) { notiError.value = '通知没加载出来，点重试看看。' }
+  } catch (e) { notiError.value = t('通知没加载出来，点重试看看。') }
 }
 
 async function readAll() {
-  try { await api.post('/notifications/read') } catch (e) { notiError.value = '全部已读没成功，通知还在，可以重试。'; return }
+  try { await api.post('/notifications/read') } catch (e) { notiError.value = t('全部已读没成功，通知还在，可以重试。'); return }
   unread.value = 0
   notifications.value.forEach(n => (n.is_read = 1))
 }
 
 const expandedNoti = ref(null)
 async function delNoti(n) {
-  try { await api.delete('/notifications/' + n.id) } catch (e) { notiError.value = '这条通知没删掉，可以重试。'; return }
+  try { await api.delete('/notifications/' + n.id) } catch (e) { notiError.value = t('这条通知没删掉，可以重试。'); return }
   notifications.value = notifications.value.filter(x => x.id !== n.id)
   if (!n.is_read) unread.value = Math.max(0, unread.value - 1)
 }
@@ -187,7 +188,7 @@ async function openNoti(n) {
     return
   }
     const target = notiTarget(n)
-  if (!target) { notiError.value = '这条通知对应的内容已经不在了，没法打开了。'; return }
+  if (!target) { notiError.value = t('这条通知对应的内容已经不在了，没法打开了。'); return }
   bellOpen.value = false
   router.push(target)
 }

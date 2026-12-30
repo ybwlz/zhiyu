@@ -73,9 +73,9 @@ test('跳过导航 + 主内容地标', () => {
   assert.ok(/<main[^>]*id="main-content"/.test(app), '非壳层页面有 main 地标')
   const shell = read('src/shells/app/AppShell.vue')
   assert.ok(/<main[^>]*id="main-content"/.test(shell), '应用壳 main 带同一 id，跳过链接两层都落得上')
-  assert.ok(shell.includes('aria-label="应用导航"'), '侧栏导航有名字')
-  assert.ok(read('src/components/NavBar.vue').includes('aria-label="主导航"'), '官网顶栏导航有名字')
-  assert.ok(read('src/shells/mobile/MobileTabBar.vue').includes('aria-label="底部导航"'), '手机底栏导航有名字')
+  assert.ok(shell.includes(':aria-label="$t(\'应用导航\')"'), '侧栏导航有名字')
+  assert.ok(read('src/components/NavBar.vue').includes(':aria-label="$t(\'主导航\')"'), '官网顶栏导航有名字')
+  assert.ok(read('src/shells/mobile/MobileTabBar.vue').includes(':aria-label="$t(\'底部导航\')"'), '手机底栏导航有名字')
   // 页面内不得再嵌第二个 main（地标重复读屏会迷路）
   for (const f of ['NotesSquare', 'Admin', 'Home']) {
     assert.ok(!read(`src/views/${f}.vue`).includes('<main'), `${f} 不再嵌套 main`)

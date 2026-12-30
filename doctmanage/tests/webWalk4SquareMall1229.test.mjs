@@ -8,7 +8,7 @@ const admin = readFileSync(new URL('../src/views/Admin.vue', import.meta.url), '
 const square = readFileSync(new URL('../src/views/NotesSquare.vue', import.meta.url), 'utf8')
 
 test('阅览室顶部有标题（与 App 口径一致），不是只有搜索框', () => {
-  assert.match(docs, /<h1[^>]*class="room-title"[^>]*>阅览室<\/h1>/)
+  assert.match(docs, /<h1[^>]*class="room-title"[^>]*>\{\{ \$t\('阅览室'\) \}\}<\/h1>/)
 })
 
 test('阅览室等读/读完的书默认直接可见，不被折叠的文件夹头藏起来', () => {

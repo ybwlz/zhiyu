@@ -2,14 +2,14 @@
   <div class="square-page">
     <!-- 搜索浮层：历史 + 热门 -->
     <div v-if="searchOpen" class="search-sheet-mask" @click.self="cancelSearch">
-      <div class="search-sheet" role="dialog" aria-modal="true" aria-label="搜索" v-trap="cancelSearch">
+      <div class="search-sheet" role="dialog" aria-modal="true" :aria-label="$t('搜索')" v-trap="cancelSearch">
         <div class="ss-bar">
           <input
             ref="searchInputRef"
             v-model="searchDraft"
             class="ss-input"
-            aria-label="搜索笔记"
-            placeholder="搜索笔记、合集、用户或标签…"
+            :aria-label="$t('搜索笔记')"
+            :placeholder="$t('搜索笔记、合集、用户或标签…')"
             maxlength="100"
             @input="searchPick = -1"
             @keydown.enter.prevent="submitSearch"
@@ -18,21 +18,21 @@
             @keydown.esc.prevent="cancelSearch"
             :aria-activedescendant="searchPick >= 0 ? 'ss-pick-' + searchPick : undefined"
           />
-          <button v-if="searchDraft" class="ss-clear-input" type="button" aria-label="清空输入" @click="searchDraft = ''">✕</button>
-          <button class="ss-go" type="button" @click="submitSearch">搜索</button>
-          <button class="ss-close" type="button" @click="cancelSearch">取消</button>
+          <button v-if="searchDraft" class="ss-clear-input" type="button" :aria-label="$t('清空输入')" @click="searchDraft = ''">✕</button>
+          <button class="ss-go" type="button" @click="submitSearch">{{ $t('搜索') }}</button>
+          <button class="ss-close" type="button" @click="cancelSearch">{{ $t('取消') }}</button>
         </div>
         <div v-if="!searchDraft && searchHistory.length" class="ss-block">
           <div class="ss-head">
-            <span>历史搜索</span>
-            <button type="button" class="ss-clear" @click="clearHistory">清空</button>
+            <span>{{ $t('历史搜索') }}</span>
+            <button type="button" class="ss-clear" @click="clearHistory">{{ $t('清空') }}</button>
           </div>
           <div class="ss-tags">
             <button v-for="(h, i) in searchHistory" :key="h" :id="'ss-pick-' + i" type="button" class="ss-tag" :title="h" :class="{ on: searchPick === i }" :aria-current="searchPick === i || undefined" @click="applySearch(h)">{{ h }}</button>
           </div>
         </div>
         <div v-if="!searchDraft && hotSearches.length" class="ss-block">
-          <div class="ss-head"><span>热门搜索</span></div>
+          <div class="ss-head"><span>{{ $t('热门搜索') }}</span></div>
           <div class="ss-tags">
             <button v-for="(h, i) in hotSearches" :key="'hs-' + h" :id="'ss-pick-' + (searchHistory.length + i)" type="button" class="ss-tag hot" :title="h" :class="{ on: searchPick === searchHistory.length + i }" :aria-current="searchPick === searchHistory.length + i || undefined" @click="applySearch(h)">{{ h }}</button>
           </div>
@@ -40,7 +40,7 @@
       </div>
     </div>
 
-    <h1 class="sr-only">笔记广场</h1>
+    <h1 class="sr-only">{{ $t('笔记广场') }}</h1>
     <div class="square-layout">
       <div class="sq-main">
     <!-- ── 顶部 Tab + 右上搜索（App 定案：广场右上只留搜索；桌面是搜索框，手机收成图标） ── -->
@@ -54,13 +54,13 @@
           :class="{ on: tab === t.key }"
           :aria-pressed="tab === t.key"
           @click="setTab(t.key)"
-        >{{ t.label }}</button>
+        >{{ $t(t.label) }}</button>
       </nav>
-      <button type="button" class="sq-search" aria-label="搜索" @click="openSearch">
+      <button type="button" class="sq-search" :aria-label="$t('搜索')" @click="openSearch">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
         </svg>
-        <span class="sq-search-txt">搜索笔记、合集、用户或标签…</span>
+        <span class="sq-search-txt">{{ $t('搜索笔记、合集、用户或标签…') }}</span>
       </button>
     </div>
 
@@ -68,11 +68,11 @@
          整本只占一个入口，章节不散列进信息流）── -->
     <section v-if="tab === 'recommend' && !search && seriesItems.length" class="series-banner">
       <div class="banner-head">
-        <h2 class="banner-title">合集</h2>
+        <h2 class="banner-title">{{ $t('合集') }}</h2>
         <span class="banner-nav">
-          <button type="button" class="banner-arrow" aria-label="上一组合集" @click="scrollBanner(-1)">‹</button>
-          <button type="button" class="banner-arrow" aria-label="下一组合集" @click="scrollBanner(1)">›</button>
-          <button type="button" class="panel-more" @click="setTab('series')">查看全部 ›</button>
+          <button type="button" class="banner-arrow" :aria-label="$t('上一组合集')" @click="scrollBanner(-1)">‹</button>
+          <button type="button" class="banner-arrow" :aria-label="$t('下一组合集')" @click="scrollBanner(1)">›</button>
+          <button type="button" class="panel-more" @click="setTab('series')">{{ $t('查看全部 ›') }}</button>
         </span>
       </div>
       <div ref="bannerScroll" class="banner-scroll">
@@ -94,11 +94,11 @@
     <!-- ── 合集栏：同一主题的一批文章像一本书，只占一个入口（章节不散列进信息流）── -->
     <section v-if="tab === 'series'" class="sq-series">
       <div v-if="seriesStale && seriesItems.length" class="search-series-note"><span>{{ seriesStale }}</span>
-        <button type="button" class="search-clear" @click="refreshSeries">重试</button></div>
-      <div v-if="seriesLoading && !seriesItems.length" class="empty">加载中…</div>
+        <button type="button" class="search-clear" @click="refreshSeries">{{ $t('重试') }}</button></div>
+      <div v-if="seriesLoading && !seriesItems.length" class="empty">{{ $t('加载中…') }}</div>
       <div v-else-if="seriesError && !seriesItems.length" class="empty">{{ seriesError }}
-        <button type="button" class="search-clear" @click="loadSeries()">重新加载</button></div>
-      <div v-else-if="!seriesItems.length" class="empty">还没有合集</div>
+        <button type="button" class="search-clear" @click="loadSeries()">{{ $t('重新加载') }}</button></div>
+      <div v-else-if="!seriesItems.length" class="empty">{{ $t('还没有合集') }}</div>
       <div v-else class="series-grid">
         <button
           v-for="(s, i) in seriesItems" :key="s.id" type="button"
@@ -114,17 +114,17 @@
         </button>
       </div>
       <div v-if="seriesItems.length && seriesMoreError" class="search-series-note"><span>{{ seriesMoreError }}</span>
-        <button type="button" class="search-clear" :disabled="seriesMoreLoading" @click="loadMoreSeries">重试</button></div>
+        <button type="button" class="search-clear" :disabled="seriesMoreLoading" @click="loadMoreSeries">{{ $t('重试') }}</button></div>
       <div v-else-if="seriesItems.length && seriesHasMore" class="search-series-more">
         <button type="button" class="search-clear" :disabled="seriesMoreLoading" @click="loadMoreSeries">
-          {{ seriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + seriesTotal + ' 本，已显示 ' + seriesItems.length + ' 本）' }}</button>
+          {{ seriesMoreLoading ? $t('正在加载…') : $t('查看更多合集（共 {total} 本，已显示 {shown} 本）', { total: seriesTotal, shown: seriesItems.length }) }}</button>
       </div>
-      <div v-else-if="seriesItems.length" class="feed-end">共 {{ seriesTotal || seriesItems.length }} 本，已经到底啦</div>
+      <div v-else-if="seriesItems.length" class="feed-end">{{ $t('共 {n} 本，已经到底啦', { n: seriesTotal || seriesItems.length }) }}</div>
     </section>
 
     <!-- ── 话题过滤：取自真实笔记的 type ── -->
     <div v-if="tab !== 'series'" class="sq-topics">
-      <button type="button" class="topic-chip" :class="{ on: !typeFilter }" :aria-pressed="!typeFilter" @click="setTopic('')">全部</button>
+      <button type="button" class="topic-chip" :class="{ on: !typeFilter }" :aria-pressed="!typeFilter" @click="setTopic('')">{{ $t('全部') }}</button>
       <button
         v-for="t in topicChips"
         :key="t"
@@ -138,50 +138,50 @@
 
     <!-- ── 发布框（仅登录用户；未登录只看不写，点发布不再拿 401 报错）── -->
     <section v-if="me && tab === 'recommend' && !search" class="composer">
-      <button type="button" class="composer-top" aria-label="写点什么" @click="expandComposer">
+      <button type="button" class="composer-top" :aria-label="$t('写点什么')" @click="expandComposer">
         <span v-if="avatarOk(meAvatar)" class="composer-avatar"><img loading="lazy" decoding="async" :src="thumbUrl(meAvatar, 96)" alt="" @error="markAvatarBroken(meAvatar)" /></span>
         <span v-else class="composer-avatar composer-avatar-ph">{{ (meName || '?').slice(0, 1) }}</span>
-        <span class="composer-fake">写点什么…</span>
+        <span class="composer-fake">{{ $t('写点什么…') }}</span>
         <AppIcon name="pen" />
       </button>
       <div v-if="composerOpen" class="composer-body">
-        <input v-model="draftTitle" class="composer-title" aria-label="标题（必填）" placeholder="标题（必填）" maxlength="80" />
+        <input v-model="draftTitle" class="composer-title" :aria-label="$t('标题（必填）')" :placeholder="$t('标题（必填）')" maxlength="80" />
         <textarea
           v-model="draftContent"
           class="composer-content"
-          aria-label="把想法写下来…支持 Markdown" placeholder="把想法写下来…支持 Markdown"
+          :aria-label="$t('把想法写下来…支持 Markdown')" :placeholder="$t('把想法写下来…支持 Markdown')"
           rows="4"
         ></textarea>
         <div v-if="draftImages.length || uploadingImg" class="composer-imgs">
           <span v-for="(u, i) in draftImages" :key="u" class="composer-img">
             <img loading="lazy" decoding="async" :src="u" alt="" />
-            <button type="button" class="composer-img-x" @click="removeDraftImage(i)" aria-label="删除图片">×</button>
+            <button type="button" class="composer-img-x" @click="removeDraftImage(i)" :aria-label="$t('删除图片')">×</button>
           </span>
-          <span v-if="uploadingImg" class="composer-img uploading">上传中…</span>
+          <span v-if="uploadingImg" class="composer-img uploading">{{ $t('上传中…') }}</span>
         </div>
         <div class="composer-foot">
           <label class="composer-field">
-            <span>科目</span>
+            <span>{{ $t('科目') }}</span>
             <select v-model="draftType" class="composer-select">
-              <option v-for="t in draftTypes" :key="t" :value="t">{{ t }}</option>
+              <option v-for="t in draftTypes" :key="t" :value="t">{{ t === '随笔' ? $t('随笔') : t }}</option>
             </select>
           </label>
           <label class="composer-field">
-            <span>可见</span>
+            <span>{{ $t('可见') }}</span>
             <select v-model="draftVisibility" class="composer-select">
-              <option value="public">公开</option>
-              <option value="private">仅自己</option>
+              <option value="public">{{ $t('公开') }}</option>
+              <option value="private">{{ $t('仅自己') }}</option>
             </select>
           </label>
           <button type="button" class="composer-tool" :disabled="uploadingImg || draftImages.length >= 5" @click="pickImages">
-            <AppIcon name="image" /> 图片<span v-if="draftImages.length"> {{ draftImages.length }}/5</span>
+            <AppIcon name="image" /> {{ $t('图片') }}<span v-if="draftImages.length"> {{ draftImages.length }}/5</span>
           </button>
           <input ref="imgInputRef" type="file" accept="image/*" multiple class="composer-file" @change="onImagesPicked" />
           <span class="composer-spacer"></span>
-          <button type="button" class="composer-link" @click="composerOpen = false">收起</button>
-          <button type="button" class="composer-link" @click="goEditor">去编辑器写长文</button>
+          <button type="button" class="composer-link" @click="composerOpen = false">{{ $t('收起') }}</button>
+          <button type="button" class="composer-link" @click="goEditor">{{ $t('去编辑器写长文') }}</button>
           <button type="button" class="composer-publish" :disabled="publishing" @click="publishDraft">
-            {{ publishing ? '发布中…' : '发布笔记' }}
+            {{ publishing ? $t('发布中…') : $t('发布笔记') }}
           </button>
         </div>
       </div>
@@ -190,15 +190,15 @@
 
     <!-- ── 搜索结果：合集整本排在单篇前面（App 定案），点开进目录逐篇读 ── -->
     <div v-if="search && tab !== 'series'" class="search-bar">
-      <span>「{{ search }}」的搜索结果<template v-if="searchTotal"> · 共 {{ searchTotal }} 篇笔记</template></span>
-      <button type="button" class="search-clear" @click="clearSearch">清除搜索</button>
+      <span>{{ $t('「{q}」的搜索结果', { q: search }) }}<template v-if="searchTotal"> · {{ $t('共 {n} 篇笔记', { n: searchTotal }) }}</template></span>
+      <button type="button" class="search-clear" @click="clearSearch">{{ $t('清除搜索') }}</button>
     </div>
     <section v-if="search && tab !== 'series' && (searchSeries.length || searchSeriesLoading || searchSeriesError)" class="search-series">
-      <div class="banner-head"><span class="banner-title">合集</span></div>
-      <div v-if="searchSeriesLoading" class="search-series-note">正在找合集…</div>
+      <div class="banner-head"><span class="banner-title">{{ $t('合集') }}</span></div>
+      <div v-if="searchSeriesLoading" class="search-series-note">{{ $t('正在找合集…') }}</div>
       <div v-else-if="searchSeriesError" class="search-series-note">
         <span>{{ searchSeriesError }}</span>
-        <button type="button" class="search-clear" @click="loadSearchSeries">重试</button>
+        <button type="button" class="search-clear" @click="loadSearchSeries">{{ $t('重试') }}</button>
       </div>
       <div class="series-grid">
         <button
@@ -216,24 +216,24 @@
       </div>
       <div v-if="searchSeriesMoreError" class="search-series-note">
         <span>{{ searchSeriesMoreError }}</span>
-        <button type="button" class="search-clear" :disabled="searchSeriesMoreLoading" @click="loadMoreSearchSeries">重试</button>
+        <button type="button" class="search-clear" :disabled="searchSeriesMoreLoading" @click="loadMoreSearchSeries">{{ $t('重试') }}</button>
       </div>
       <div v-else-if="searchSeriesHasMore" class="search-series-more">
         <button type="button" class="search-clear" :disabled="searchSeriesMoreLoading"
           @click="loadMoreSearchSeries">
-          {{ searchSeriesMoreLoading ? '正在加载…' : '查看更多合集（共 ' + searchSeriesTotal + ' 本，已显示 ' + searchSeries.length + ' 本）' }}
+          {{ searchSeriesMoreLoading ? $t('正在加载…') : $t('查看更多合集（共 {total} 本，已显示 {shown} 本）', { total: searchSeriesTotal, shown: searchSeries.length }) }}
         </button>
       </div>
     </section>
     <!-- ── 用户区：搜人真能搜到人（登录后；游客明说去处不装没有） ── -->
     <section v-if="search && tab !== 'series' && (searchUsers.length || searchUsersLoading || searchUsersError || !me)" class="search-series">
-      <div class="banner-head"><span class="banner-title">用户</span></div>
-      <div v-if="!me" class="search-series-note"><span>登录后还能按名字搜人、关注作者</span>
-        <button type="button" class="search-clear" @click="requireLogin('搜人')">去登录</button></div>
-      <div v-else-if="searchUsersLoading" class="search-series-note">正在找用户…</div>
+      <div class="banner-head"><span class="banner-title">{{ $t('用户') }}</span></div>
+      <div v-if="!me" class="search-series-note"><span>{{ $t('登录后还能按名字搜人、关注作者') }}</span>
+        <button type="button" class="search-clear" @click="requireLogin('搜人')">{{ $t('去登录') }}</button></div>
+      <div v-else-if="searchUsersLoading" class="search-series-note">{{ $t('正在找用户…') }}</div>
       <div v-else-if="searchUsersError && !searchUsers.length" class="search-series-note">
         <span>{{ searchUsersError }}</span>
-        <button type="button" class="search-clear" @click="loadSearchUsers">重试</button>
+        <button type="button" class="search-clear" @click="loadSearchUsers">{{ $t('重试') }}</button>
       </div>
       <div v-for="u in searchUsers" :key="'su-' + u.id" class="search-user-row">
         <button type="button" class="search-user-main" @click="goUser(u.public_id || u.id)">
@@ -241,52 +241,52 @@
           <span v-else class="row-avatar row-avatar-ph">{{ (u.nickname || u.username || '?').slice(0, 1) }}</span>
           <span class="search-user-text">
             <b>{{ u.nickname || u.username }}</b>
-            <span>@{{ u.username }}{{ u.is_me ? ' · 这是你' : '' }}</span>
+            <span>@{{ u.username }}{{ u.is_me ? $t(' · 这是你') : '' }}</span>
           </span>
         </button>
         <button v-if="me && !u.is_me" type="button" class="follow-btn"
           :class="{ on: followingIds.has(u.id) }" :disabled="followBusy[u.id]"
-          @click="toggleFollow(u.id)">{{ followingIds.has(u.id) ? '已关注' : '+ 关注' }}</button>
+          @click="toggleFollow(u.id)">{{ followingIds.has(u.id) ? $t('已关注') : $t('+ 关注') }}</button>
       </div>
       <div v-if="searchUsersMoreError" class="search-series-note">
         <span>{{ searchUsersMoreError }}</span>
-        <button type="button" class="search-clear" :disabled="searchUsersMoreLoading" @click="loadMoreSearchUsers">重试</button>
+        <button type="button" class="search-clear" :disabled="searchUsersMoreLoading" @click="loadMoreSearchUsers">{{ $t('重试') }}</button>
       </div>
       <div v-else-if="searchUsersHasMore" class="search-series-more">
         <button type="button" class="search-clear" :disabled="searchUsersMoreLoading" @click="loadMoreSearchUsers">
-          {{ searchUsersMoreLoading ? '正在加载…' : '查看更多用户（共 ' + searchUsersTotal + ' 人，已显示 ' + searchUsers.length + ' 人）' }}
+          {{ searchUsersMoreLoading ? $t('正在加载…') : $t('查看更多用户（共 {total} 人，已显示 {shown} 人）', { total: searchUsersTotal, shown: searchUsers.length }) }}
         </button>
       </div>
     </section>
     <!-- ── 标签区：点标签按标签搜笔记（后端命中含标签名） ── -->
     <section v-if="search && tab !== 'series' && (searchTags.length || searchTagsLoading || searchTagsError)" class="search-series">
-      <div class="banner-head"><span class="banner-title">标签</span></div>
-      <div v-if="searchTagsLoading" class="search-series-note">正在找标签…</div>
+      <div class="banner-head"><span class="banner-title">{{ $t('标签') }}</span></div>
+      <div v-if="searchTagsLoading" class="search-series-note">{{ $t('正在找标签…') }}</div>
       <div v-else-if="searchTagsError && !searchTags.length" class="search-series-note">
         <span>{{ searchTagsError }}</span>
-        <button type="button" class="search-clear" @click="loadSearchTags">重试</button>
+        <button type="button" class="search-clear" @click="loadSearchTags">{{ $t('重试') }}</button>
       </div>
       <div v-if="searchTags.length" class="search-tag-row">
         <button v-for="t in searchTags" :key="'st-' + t.name" type="button" class="search-tag-chip" :title="'#' + t.name"
-          @click="applySearch(t.name)">#{{ t.name }}<span>{{ t.count }} 篇</span></button>
+          @click="applySearch(t.name)">#{{ t.name }}<span>{{ $t('{n} 篇', { n: t.count }) }}</span></button>
       </div>
       <div v-if="searchTagsMoreError" class="search-series-note">
         <span>{{ searchTagsMoreError }}</span>
-        <button type="button" class="search-clear" :disabled="searchTagsMoreLoading" @click="loadMoreSearchTags">重试</button>
+        <button type="button" class="search-clear" :disabled="searchTagsMoreLoading" @click="loadMoreSearchTags">{{ $t('重试') }}</button>
       </div>
       <div v-else-if="searchTagsHasMore" class="search-series-more">
         <button type="button" class="search-clear" :disabled="searchTagsMoreLoading" @click="loadMoreSearchTags">
-          {{ searchTagsMoreLoading ? '正在加载…' : '查看更多标签（共 ' + searchTagsTotal + ' 个，已显示 ' + searchTags.length + ' 个）' }}
+          {{ searchTagsMoreLoading ? $t('正在加载…') : $t('查看更多标签（共 {total} 个，已显示 {shown} 个）', { total: searchTagsTotal, shown: searchTags.length }) }}
         </button>
       </div>
     </section>
-    <div v-if="search && tab !== 'series' && feedError && feedItems.length" class="search-series-note"><span>{{ feedError }}</span><button type="button" class="search-clear" @click="load">重试</button></div>
-    <div v-if="search && tab !== 'series' && feedItems.length && (searchSeries.length || searchUsers.length || searchTags.length)" class="banner-head search-notes-head"><span class="banner-title">笔记</span></div>
+    <div v-if="search && tab !== 'series' && feedError && feedItems.length" class="search-series-note"><span>{{ feedError }}</span><button type="button" class="search-clear" @click="load">{{ $t('重试') }}</button></div>
+    <div v-if="search && tab !== 'series' && feedItems.length && (searchSeries.length || searchUsers.length || searchTags.length)" class="banner-head search-notes-head"><span class="banner-title">{{ $t('笔记') }}</span></div>
 
     <!-- ── 信息流：加载中是骨架屏（像牛客/力扣那样先占位再出字），不是一句“加载中…” -->
     <div v-if="feedError && feedItems.length && tab !== 'series'" class="search-series-note">
       <span>{{ feedError }}</span>
-      <button type="button" class="search-clear" @click="load()">重试</button>
+      <button type="button" class="search-clear" @click="load()">{{ $t('重试') }}</button>
     </div>
     <div v-if="loading && !notes.length && tab !== 'series'" class="feed" aria-hidden="true">
       <article v-for="i in 3" :key="'skel-' + i" class="feed-row skel-row">
@@ -302,32 +302,32 @@
     </div>
     <div v-else-if="tab !== 'series' && feedError && feedItems.length === 0 && !searchSeries.length && !searchUsers.length && !searchTags.length" class="empty">
       {{ feedError }}
-      <div class="empty-act"><button type="button" class="empty-btn" @click="load">重试</button></div>
+      <div class="empty-act"><button type="button" class="empty-btn" @click="load">{{ $t('重试') }}</button></div>
     </div>
     <div v-else-if="tab !== 'series' && feedItems.length === 0 && !searchSeries.length && !searchSeriesLoading && !searchUsers.length && !searchUsersLoading && !searchTags.length && !searchTagsLoading" class="empty">
-      <template v-if="search && (searchSeriesError || searchUsersError || searchTagsError)">没有找到「{{ search }}」相关的公开笔记；有部分没搜成，点上面重试</template>
-      <template v-else-if="search && !me">没有找到「{{ search }}」相关的合集、标签或公开笔记；搜人需要登录，登录后还能按名字找人</template>
-      <template v-else-if="search">没有找到「{{ search }}」相关的合集、用户、标签或公开笔记</template>
-      <template v-else-if="tab === 'following' && !me">登录后，才能看到你关注的人的动态</template>
+      <template v-if="search && (searchSeriesError || searchUsersError || searchTagsError)">{{ $t('没有找到「{q}」相关的公开笔记；有部分没搜成，点上面重试', { q: search }) }}</template>
+      <template v-else-if="search && !me">{{ $t('没有找到「{q}」相关的合集、标签或公开笔记；搜人需要登录，登录后还能按名字找人', { q: search }) }}</template>
+      <template v-else-if="search">{{ $t('没有找到「{q}」相关的合集、用户、标签或公开笔记', { q: search }) }}</template>
+      <template v-else-if="tab === 'following' && !me">{{ $t('登录后，才能看到你关注的人的动态') }}</template>
       <template v-else-if="tab === 'following' && followingError">{{ followingError }}</template>
-      <template v-else-if="tab === 'following' && followingLoaded && followingIds.size === 0">你还没有关注任何人，去推荐里看看，或者搜个名字找人</template>
-      <template v-else-if="tab === 'following' && followingIds.size > 0">你关注的人还没有公开笔记，去推荐看看，或者看看最新收录</template>
-      <template v-else-if="typeFilter">「{{ typeFilter }}」下还没有公开笔记</template>
-      <template v-else>还没有公开笔记，去书房发布第一篇吧</template>
+      <template v-else-if="tab === 'following' && followingLoaded && followingIds.size === 0">{{ $t('你还没有关注任何人，去推荐里看看，或者搜个名字找人') }}</template>
+      <template v-else-if="tab === 'following' && followingIds.size > 0">{{ $t('你关注的人还没有公开笔记，去推荐看看，或者看看最新收录') }}</template>
+      <template v-else-if="typeFilter">{{ $t('「{type}」下还没有公开笔记', { type: typeFilter }) }}</template>
+      <template v-else>{{ $t('还没有公开笔记，去书房发布第一篇吧') }}</template>
       <div v-if="search" class="empty-act">
-        <button type="button" class="empty-btn" @click="clearSearch">清除搜索</button>
-        <button type="button" class="empty-btn ghost" @click="clearSearch(); setTab('recommend')">去推荐看看</button>
+        <button type="button" class="empty-btn" @click="clearSearch">{{ $t('清除搜索') }}</button>
+        <button type="button" class="empty-btn ghost" @click="clearSearch(); setTab('recommend')">{{ $t('去推荐看看') }}</button>
       </div>
       <div v-else-if="tab === 'following' && followingError" class="empty-act">
-        <button type="button" class="empty-btn" @click="loadFollowing(); load()">重试</button>
-        <button type="button" class="empty-btn ghost" @click="setTab('recommend')">去推荐看看</button>
+        <button type="button" class="empty-btn" @click="loadFollowing(); load()">{{ $t('重试') }}</button>
+        <button type="button" class="empty-btn ghost" @click="setTab('recommend')">{{ $t('去推荐看看') }}</button>
       </div>
       <div v-else-if="tab === 'following' && !search" class="empty-act">
-        <button v-if="!me" type="button" class="empty-btn" @click="requireLogin('看关注动态')">去登录</button>
+        <button v-if="!me" type="button" class="empty-btn" @click="requireLogin('看关注动态')">{{ $t('去登录') }}</button>
         <template v-else>
-          <button type="button" class="empty-btn" @click="setTab('recommend')">去推荐看看</button>
-          <button v-if="followingLoaded && followingIds.size === 0" type="button" class="empty-btn ghost" @click="openSearch">搜人</button>
-          <button v-else type="button" class="empty-btn ghost" @click="setTab('latest')">看看最新</button>
+          <button type="button" class="empty-btn" @click="setTab('recommend')">{{ $t('去推荐看看') }}</button>
+          <button v-if="followingLoaded && followingIds.size === 0" type="button" class="empty-btn ghost" @click="openSearch">{{ $t('搜人') }}</button>
+          <button v-else type="button" class="empty-btn ghost" @click="setTab('latest')">{{ $t('看看最新') }}</button>
         </template>
       </div>
     </div>
@@ -343,10 +343,10 @@
           <div class="row-body">
             <div class="row-author">
               <span class="row-author-left">
-                <button type="button" class="row-author-name" @click="goUser(item.n.author_public_id || item.n.user_id)">{{ item.n.author_nickname || item.n.author_username || '系统' }}</button>
+                <button type="button" class="row-author-name" @click="goUser(item.n.author_public_id || item.n.user_id)">{{ item.n.author_nickname || item.n.author_username || $t('系统') }}</button>
                 <span v-if="item.n.author_level" class="lv-badge sm" :data-tip="item.n.author_level_title || ''">LV.{{ item.n.author_level }}</span>
                 <span v-if="item.n.type" class="type-badge">#{{ item.n.type }}</span>
-                <span v-if="item.n.pinned_until && new Date(item.n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /> 置顶</span>
+                <span v-if="item.n.pinned_until && new Date(item.n.pinned_until) > new Date()" class="pin-badge"><AppIcon name="pin" /> {{ $t('置顶') }}</span>
                 <span class="row-time">{{ timeAgo(item.n.updated_at) }}</span>
               </span>
               <button
@@ -356,24 +356,24 @@
                 :class="{ on: followingIds.has(item.n.user_id) }"
                 :disabled="followBusy[item.n.user_id]"
                 @click="toggleFollow(item.n.user_id)"
-              >{{ followingIds.has(item.n.user_id) ? '已关注' : '+ 关注' }}</button>
+              >{{ followingIds.has(item.n.user_id) ? $t('已关注') : $t('+ 关注') }}</button>
             </div>
             <h3 class="row-title"><button type="button" class="row-title-btn" @click="openNote(item.n.public_id || item.n.id)">{{ item.n.title }}</button></h3>
             <p class="row-preview" :class="{ expanded: isExpanded(item.n.id) }" @click="openNote(item.n.public_id || item.n.id)" v-html="previewHtml(item.n)"></p>
-            <button v-if="hasLongPreview(item.n)" type="button" class="preview-more" @click.stop="toggleExpand(item.n.id)">{{ isExpanded(item.n.id) ? '收起' : '展开' }}</button>
+            <button v-if="hasLongPreview(item.n)" type="button" class="preview-more" @click.stop="toggleExpand(item.n.id)">{{ isExpanded(item.n.id) ? $t('收起') : $t('展开') }}</button>
             <div v-if="imagesOf(item.n).length" class="row-imgs" :class="{ single: imagesOf(item.n).length === 1 }" @click="openNote(item.n.public_id || item.n.id)">
               <img loading="lazy" decoding="async" v-for="(img, i) in imagesOf(item.n)" :key="i" :src="thumbUrl(img, 320)" alt="" @error="onImgError" />
-              <span v-if="imageTotal(item.n) > 1" class="imgs-count">共 {{ imageTotal(item.n) }} 张</span>
+              <span v-if="imageTotal(item.n) > 1" class="imgs-count">{{ $t('共 {n} 张', { n: imageTotal(item.n) }) }}</span>
             </div>
             <div class="row-actions">
-              <button class="fa-btn" :class="{ on: liked[item.n.id] }" :disabled="busyActions['like' + item.n.id]" aria-label="点赞" @click="toggleLike(item.n)">
+              <button class="fa-btn" :class="{ on: liked[item.n.id] }" :disabled="busyActions['like' + item.n.id]" :aria-label="$t('点赞')" @click="toggleLike(item.n)">
                 <AppIcon name="heart" :filled="liked[item.n.id]" /> {{ item.n.likes_count || 0 }}
               </button>
-              <button class="fa-btn" :class="{ on: faved[item.n.id] }" :disabled="busyActions['fav' + item.n.id]" aria-label="收藏" @click="toggleFav(item.n)">
+              <button class="fa-btn" :class="{ on: faved[item.n.id] }" :disabled="busyActions['fav' + item.n.id]" :aria-label="$t('收藏')" @click="toggleFav(item.n)">
                 <AppIcon name="star" :filled="faved[item.n.id]" /> {{ item.n.favorites_count || 0 }}
               </button>
-              <button class="fa-btn" aria-label="评论" @click="openNoteComment(item.n.public_id || item.n.id)"><AppIcon name="chat" /> {{ item.n.comments_count || 0 }}</button>
-              <button class="fa-btn" :class="{ on: shared[item.n.id] }" :disabled="busyActions['share' + item.n.id]" aria-label="转发" @click="shareNote(item.n)">
+              <button class="fa-btn" :aria-label="$t('评论')" @click="openNoteComment(item.n.public_id || item.n.id)"><AppIcon name="chat" /> {{ item.n.comments_count || 0 }}</button>
+              <button class="fa-btn" :class="{ on: shared[item.n.id] }" :disabled="busyActions['share' + item.n.id]" :aria-label="$t('转发')" @click="shareNote(item.n)">
                 <AppIcon name="megaphone" /> {{ item.n.shares_count || 0 }}
               </button>
             </div>
@@ -384,27 +384,27 @@
 
     <div v-if="!search && tab !== 'series' && feedHasMore" ref="moreSentinel" class="more-sentinel" aria-hidden="true"></div>
     <template v-if="tab !== 'series' && feedItems.length">
-      <button v-if="tab === 'hot' && !search" type="button" class="rankings-entry" @click="goRankings"><AppIcon name="flame" /> 查看完整榜单 ›</button>
+      <button v-if="tab === 'hot' && !search" type="button" class="rankings-entry" @click="goRankings"><AppIcon name="flame" /> {{ $t('查看完整榜单 ›') }}</button>
       <div v-if="search && searchMoreError" class="search-series-note search-more-note">
         <span>{{ searchMoreError }}</span>
-        <button type="button" class="search-clear" @click="loadMoreSearchNotes">重试</button>
+        <button type="button" class="search-clear" @click="loadMoreSearchNotes">{{ $t('重试') }}</button>
       </div>
       <div v-else-if="search && searchHasMore" class="search-series-more">
         <button type="button" class="search-clear" :disabled="searchMoreLoading"
           @click="loadMoreSearchNotes">
-          {{ searchMoreLoading ? '正在加载…' : searchMoreLabel(searchTotal, filteredNotes.length) }}
+          {{ searchMoreLoading ? $t('正在加载…') : searchMoreLabel(searchTotal, filteredNotes.length) }}
         </button>
       </div>
       <div v-else-if="!search && feedMoreError" class="search-series-note search-more-note">
         <span>{{ feedMoreError }}</span>
-        <button type="button" class="search-clear" @click="loadMoreFeed">重试</button>
+        <button type="button" class="search-clear" @click="loadMoreFeed">{{ $t('重试') }}</button>
       </div>
       <div v-else-if="!search && feedHasMore" class="search-series-more">
         <button type="button" class="search-clear" :disabled="feedMoreLoading" @click="loadMoreFeed">
-          {{ feedMoreLoading ? '正在加载…' : '加载更多（共 ' + feedTotal + ' 篇，已显示 ' + filteredNotes.length + ' 篇）' }}
+          {{ feedMoreLoading ? $t('正在加载…') : $t('加载更多（共 {total} 篇，已显示 {shown} 篇）', { total: feedTotal, shown: filteredNotes.length }) }}
         </button>
       </div>
-      <div v-else class="feed-end">已经到底啦{{ !search && feedTotal ? ' · 共 ' + feedTotal + ' 篇' : '' }}</div>
+      <div v-else class="feed-end">{{ $t('已经到底啦') }}{{ !search && feedTotal ? $t(' · 共 {n} 篇', { n: feedTotal }) : '' }}</div>
     </template>
       </div>
 
@@ -421,6 +421,7 @@ import { cleanText, escapeHtml } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
 import { seriesMeta, matchSeries } from '@/utils/webSync2.js'
 import { mergeNotePage, searchMoreLabel } from '@/utils/searchPaging.js'
+import { t } from '@/i18n/index.js'
 
 export default {
   name: 'NotesSquareFeed',
@@ -594,10 +595,10 @@ export default {
         // 以前静默吞掉：搜挂了显示「没有找到相关合集或公开笔记」，像真没有；
         // 有旧内容时留旧并明说下面还是之前的，不装成新结果
         this.feedError = this.notes.length
-          ? '没刷新成，下面还是之前的内容，可以重试。'
+          ? t('没刷新成，下面还是之前的内容，可以重试。')
           : (this.search
-            ? '笔记这部分没搜成，可能是网络不通，可以重试。'
-            : '笔记没加载出来，可能是网络不通，可以重试。')
+            ? t('笔记这部分没搜成，可能是网络不通，可以重试。')
+            : t('笔记没加载出来，可能是网络不通，可以重试。'))
       }
       if (seq !== this._feedSeq) return
       this.loading = false
@@ -641,7 +642,7 @@ export default {
         this.feedHasMore = res.headers?.['x-has-more'] === '1'
       } catch (e) {
         if (seq !== this._feedSeq) return
-        this.feedMoreError = '更多笔记没加载出来，已显示的还在，可以重试'
+        this.feedMoreError = t('更多笔记没加载出来，已显示的还在，可以重试')
       }
       if (seq === this._feedSeq) this.feedMoreLoading = false
       this.setupObserver()
@@ -671,7 +672,7 @@ export default {
         this.searchNextOffset = offset + this.SEARCH_PAGE
       } catch (e) {
         if (seq !== this._feedSeq) return
-        this.searchMoreError = '更多笔记没加载出来，已显示的还在，可以重试'
+        this.searchMoreError = t('更多笔记没加载出来，已显示的还在，可以重试')
       }
       if (seq === this._feedSeq) this.searchMoreLoading = false
     },
@@ -687,7 +688,7 @@ export default {
         this.followingError = ''
       } catch (e) {
         // 拉不到不下「没关注任何人」的结论，明说可重试
-        if (!this.followingLoaded) this.followingError = '关注列表没加载出来，可能是网络不通，可以重试。'
+        if (!this.followingLoaded) this.followingError = t('关注列表没加载出来，可能是网络不通，可以重试。')
       }
     },
     async toggleFollow(uid) {
@@ -701,14 +702,24 @@ export default {
         this.followingIds = s
       } catch (e) {
         if (e.response?.status === 401) { this.requireLogin('关注作者'); return }
-        toast.error(e.response?.data?.error || '没操作成，可能是网络不通，可以重试')
+        toast.error(e.response?.data?.error || t('没操作成，可能是网络不通，可以重试'))
       } finally {
         const b = { ...this.followBusy }; delete b[uid]; this.followBusy = b
       }
     },
     // 游客点需要账号的动作：明说并去登录，登录后回广场（不点了没反应）
     requireLogin(what) {
-      toast.warning('登录后才能' + (what || '这样做'))
+      // 整句作 key：英文语序与中文不同，拼 what 会出病句
+      const msgs = {
+        '搜人': '登录后才能搜人',
+        '看关注动态': '登录后才能看关注动态',
+        '关注作者': '登录后才能关注作者',
+        '发布笔记': '登录后才能发布笔记',
+        '点赞': '登录后才能点赞',
+        '收藏': '登录后才能收藏',
+        '分享': '登录后才能分享',
+      }
+      toast.warning(t(msgs[what] || '登录后才能这样做'))
       this.$router.push({ path: '/login', query: { redirect: '/zhiyu/notes' } })
     },
     // 回前台静默刷新信息流（定案）：不闪骨架、不丢已滑到的位置；搜索中不打断
@@ -736,7 +747,7 @@ export default {
         this.seriesHasMore = this.seriesItems.length < this.seriesTotal
         this.seriesStale = ''
       } catch (e) {
-        if (this.seriesItems.length) this.seriesStale = '合集刚才没刷新成功，下面还是之前的内容。'
+        if (this.seriesItems.length) this.seriesStale = t('合集刚才没刷新成功，下面还是之前的内容。')
       }
     },
     seriesMeta,
@@ -754,7 +765,7 @@ export default {
         this.seriesLoaded = true
       } catch (e) {
         // 失败不装「还没有合集」：明说并给重试（搜索回退的静默调用除外）
-        if (!silent) this.seriesError = '合集没加载出来，可能是网络不通，重新加载看看。'
+        if (!silent) this.seriesError = t('合集没加载出来，可能是网络不通，重新加载看看。')
       }
       this.seriesLoading = false
     },
@@ -773,7 +784,7 @@ export default {
         this.seriesTotal = d.total ?? this.seriesTotal
         this.seriesHasMore = !!d.has_more
       } catch (e) {
-        this.seriesMoreError = '更多合集没加载出来，已显示的还在，可以重试'
+        this.seriesMoreError = t('更多合集没加载出来，已显示的还在，可以重试')
       }
       this.seriesMoreLoading = false
     },
@@ -825,7 +836,7 @@ export default {
         if (seq !== this._seriesSearchSeq) return
         this.seriesSearchResults = matchSeries(this.seriesItems, q)
         this.searchSeriesHasMore = false
-        this.searchSeriesError = '合集搜索没连上，下面只是在最近的合集里找的，可能不全'
+        this.searchSeriesError = t('合集搜索没连上，下面只是在最近的合集里找的，可能不全')
       }
       if (seq === this._seriesSearchSeq) this.searchSeriesLoading = false
     },
@@ -852,7 +863,7 @@ export default {
         this.searchSeriesTotal = d.total || this.searchSeriesTotal
       } catch (e) {
         if (seq !== this._seriesSearchSeq) return
-        this.searchSeriesMoreError = '更多合集没加载出来，已显示的还在，可以重试'
+        this.searchSeriesMoreError = t('更多合集没加载出来，已显示的还在，可以重试')
       }
       if (seq === this._seriesSearchSeq) this.searchSeriesMoreLoading = false
     },
@@ -879,7 +890,7 @@ export default {
         this.searchUsersNextOffset = 10
       } catch (e) {
         if (seq !== this._searchUsersSeq) return
-        this.searchUsersError = '用户这部分没搜成，可能是网络不通，可以重试'
+        this.searchUsersError = t('用户这部分没搜成，可能是网络不通，可以重试')
       }
       if (seq === this._searchUsersSeq) this.searchUsersLoading = false
     },
@@ -905,7 +916,7 @@ export default {
         this.searchUsersNextOffset = offset + 10
       } catch (e) {
         if (seq !== this._searchUsersSeq) return
-        this.searchUsersMoreError = '更多用户没加载出来，已显示的还在，可以重试'
+        this.searchUsersMoreError = t('更多用户没加载出来，已显示的还在，可以重试')
       }
       if (seq === this._searchUsersSeq) this.searchUsersMoreLoading = false
     },
@@ -927,7 +938,7 @@ export default {
         this.searchTagsNextOffset = 10
       } catch (e) {
         if (seq !== this._searchTagsSeq) return
-        this.searchTagsError = '标签这部分没搜成，可能是网络不通，可以重试'
+        this.searchTagsError = t('标签这部分没搜成，可能是网络不通，可以重试')
       }
       if (seq === this._searchTagsSeq) this.searchTagsLoading = false
     },
@@ -949,7 +960,7 @@ export default {
         this.searchTagsNextOffset = offset + 10
       } catch (e) {
         if (seq !== this._searchTagsSeq) return
-        this.searchTagsMoreError = '更多标签没加载出来，已显示的还在，可以重试'
+        this.searchTagsMoreError = t('更多标签没加载出来，已显示的还在，可以重试')
       }
       if (seq === this._searchTagsSeq) this.searchTagsMoreLoading = false
     },
@@ -1066,19 +1077,19 @@ export default {
       e.target.value = ''
       if (!files.length) return
       const room = 5 - this.draftImages.length
-      if (room <= 0) { toast.warning('最多 5 张图'); return }
+      if (room <= 0) { toast.warning(t('最多 5 张图')); return }
       const picked = files.slice(0, room)
-      if (files.length > room) toast.warning('最多 5 张图，只取了前 ' + room + ' 张')
+      if (files.length > room) toast.warning(t('最多 5 张图，只取了前 {n} 张', { n: room }))
       this.uploadingImg = true
       for (const f of picked) {
-        if (!/^image\//.test(f.type)) { toast.warning('只能上传图片'); continue }
+        if (!/^image\//.test(f.type)) { toast.warning(t('只能上传图片')); continue }
         const fd = new FormData()
         fd.append('file', f)
         try {
           const r = await api.post('/upload/image', fd)
           if (r.data?.url) this.draftImages.push(r.data.url)
         } catch (err) {
-          toast.error(err.response?.data?.error || '图片上传失败')
+          toast.error(err.response?.data?.error || t('图片上传失败'))
         }
       }
       this.uploadingImg = false
@@ -1088,7 +1099,7 @@ export default {
       // 未登录不调接口：直接提示并去登录页，不再让后端 401 的 "unauthorized" 原样弹出来
       if (!this.me) { this.requireLogin('发布笔记'); return }
       const title = this.draftTitle.trim()
-      if (!title) { toast.warning('先写个标题'); return }
+      if (!title) { toast.warning(t('先写个标题')); return }
       const type = this.draftType || this.draftTypes[0]
       this.publishing = true
       // 配图以 Markdown 图片语法缀在正文末尾，后端自动提取 preview_imgs，信息流直接出图
@@ -1116,19 +1127,19 @@ export default {
           })
           if (!this.allTypes.includes(type)) this.allTypes.push(type)
           if (!this.search) this.feedTotal += 1
-          toast.success('已发布到广场')
+          toast.success(t('已发布到广场'))
         } else if (isPublic && res.data) {
           if (!this.allTypes.includes(type)) this.allTypes.push(type)
-          toast.success('已发布，切到「全部」能看到')
+          toast.success(t('已发布，切到「全部」能看到'))
         } else {
-          toast.success('已保存为私密笔记')
+          toast.success(t('已保存为私密笔记'))
         }
         this.draftTitle = ''; this.draftContent = ''; this.draftImages = []
         this.composerOpen = false
       } catch (e) {
         // 401（登录过期）不说 "unauthorized"，只说请先登录
         if (e.response?.status === 401) { this.requireLogin('发布笔记'); return }
-        toast.error(e.response?.data?.error || '发布失败')
+        toast.error(e.response?.data?.error || t('发布失败'))
       } finally {
         // 401 早退也不能把按钮永久卡在「发布中…」
         this.publishing = false
@@ -1153,7 +1164,7 @@ export default {
       } catch (e) {
         // 失败不假成功：状态和数字都不动，明说可重试
         if (e.response?.status === 401) { this.requireLogin('点赞'); return }
-        toast.error(e.response?.data?.error || '点赞没成，可能是网络不通，可以重试')
+        toast.error(e.response?.data?.error || t('点赞没成，可能是网络不通，可以重试'))
       } finally {
         const b = { ...this.busyActions }; delete b[key]; this.busyActions = b
       }
@@ -1175,7 +1186,7 @@ export default {
         }
       } catch (e) {
         if (e.response?.status === 401) { this.requireLogin('收藏'); return }
-        toast.error(e.response?.data?.error || '收藏没成，可能是网络不通，可以重试')
+        toast.error(e.response?.data?.error || t('收藏没成，可能是网络不通，可以重试'))
       } finally {
         const b = { ...this.busyActions }; delete b[key]; this.busyActions = b
       }
@@ -1189,15 +1200,15 @@ export default {
         await api.post('/notes/' + n.id + '/share')
         this.shared[n.id] = true
         if (typeof n.shares_count === 'number') n.shares_count += 1
-        toast.success('已分享')
+        toast.success(t('已分享'))
       } catch (e) {
         if (e.response && e.response.status === 409) {
           this.shared[n.id] = true
-          toast.info('你已经分享过这篇笔记')
+          toast.info(t('你已经分享过这篇笔记'))
         } else if (e.response?.status === 401) {
           this.requireLogin('分享')
         } else {
-          toast.error(e.response?.data?.error || '分享没成，可能是网络不通，可以重试')
+          toast.error(e.response?.data?.error || t('分享没成，可能是网络不通，可以重试'))
         }
       } finally {
         const b = { ...this.busyActions }; delete b[key]; this.busyActions = b
@@ -1277,10 +1288,10 @@ export default {
       if (!s) return ''
       const d = new Date(String(s).replace(' ', 'T'))
       const diff = (Date.now() - d.getTime()) / 1000
-      if (diff < 3600) return Math.max(1, Math.floor(diff / 60)) + ' 分钟前'
-      if (diff < 86400) return Math.floor(diff / 3600) + ' 小时前'
-      if (diff < 86400 * 30) return Math.floor(diff / 86400) + ' 天前'
-      return `${d.getMonth() + 1}月${d.getDate()}日`
+      if (diff < 3600) return t('{n} 分钟前', { n: Math.max(1, Math.floor(diff / 60)) })
+      if (diff < 86400) return t('{n} 小时前', { n: Math.floor(diff / 3600) })
+      if (diff < 86400 * 30) return t('{n} 天前', { n: Math.floor(diff / 86400) })
+      return t('{m}月{d}日', { m: d.getMonth() + 1, d: d.getDate() })
     },
   },
   mounted() {

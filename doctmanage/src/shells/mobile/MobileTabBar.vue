@@ -4,30 +4,30 @@
      · 居中的 ＋ 采集按钮已拿掉：采集收进「我的」枢纽页（发 zhiyu:capture 事件）
      应用层渲染，游客也有（主 tab 不挂顶栏，游客没底栏就被困；点需登录的 tab 走守卫唤登录）。 -->
 <template>
-  <nav class="m-tabbar" aria-label="底部导航">
+  <nav class="m-tabbar" :aria-label="$t('底部导航')">
     <router-link to="/zhiyu/learn" class="mt-item" :class="{ on: isOn('/zhiyu/learn') }">
       <AppIcon name="doc" />
-      <span>首页</span>
+      <span>{{ $t('首页') }}</span>
     </router-link>
 
     <router-link to="/zhiyu/docs" class="mt-item" :class="{ on: isOn('/zhiyu/docs') }">
       <AppIcon name="book-open" />
-      <span>阅览室</span>
+      <span>{{ $t('阅览室') }}</span>
     </router-link>
 
     <router-link to="/zhiyu/notes" class="mt-item" :class="{ on: isOn('/zhiyu/notes') }">
       <AppIcon name="globe" />
-      <span>广场</span>
+      <span>{{ $t('广场') }}</span>
     </router-link>
 
     <router-link to="/zhiyu/messages" class="mt-item" :class="{ on: isOn('/zhiyu/messages') }">
       <AppIcon name="chat" />
-      <span>消息</span>
+      <span>{{ $t('消息') }}</span>
     </router-link>
 
     <router-link :to="myPath" class="mt-item" :class="{ on: isMine }">
       <AppIcon name="user" />
-      <span>我</span>
+      <span>{{ $t('我') }}</span>
     </router-link>
   </nav>
 </template>

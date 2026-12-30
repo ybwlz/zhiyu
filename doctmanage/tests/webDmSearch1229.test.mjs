@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 const msg = readFileSync(new URL('../src/views/Messages.vue', import.meta.url), 'utf8')
 
 test('单聊有搜聊天记录入口，走后端搜索接口', () => {
-  assert.match(msg, /aria-label="搜索聊天记录"/)
+  assert.match(msg, /:aria-label="\$t\('搜索聊天记录'\)"/)
   assert.match(msg, /openDmSearch/)
   assert.match(msg, /\/messages\/search\?with=/)
   assert.match(msg, /encodeURIComponent\(q\)/)

@@ -30,7 +30,7 @@ test('广场分页失败：不重新观察哨兵自动重试，手动重试才�
   // setupObserver 须在 feedMoreError 时直接返回，不把哨兵再挂回去
   assert.match(s, /setupObserver\(\) \{[^}]*if \(this\.feedMoreError\) return/s)
   // 失败分支保留已显示并明说（原有口径不回退）
-  assert.match(s, /feedMoreError = '更多笔记没加载出来，已显示的还在，可以重试'/)
+  assert.match(s, /feedMoreError = t\('更多笔记没加载出来，已显示的还在，可以重试'\)/)
 })
 
 test('排行榜旧榜提示按榜隔离，切榜不串', () => {

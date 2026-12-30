@@ -12,59 +12,59 @@
     <aside class="study-side">
       <template v-if="sideFull">
         <div class="side-head">
-          <span class="side-count">{{ myNotes.length }} 篇</span>
-          <button class="side-toggle" data-tip="收起左侧栏" aria-label="收起左侧栏" @click="onSideToggle">
+          <span class="side-count">{{ $t('{n} 篇', { n: myNotes.length }) }}</span>
+          <button class="side-toggle" :data-tip="$t('收起左侧栏')" :aria-label="$t('收起左侧栏')" @click="onSideToggle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
           </button>
           <!-- 移动端抽屉内关闭按钮（仅 ≤860px 显示）：标题行里的 ☰ 打开抽屉后会被遮罩盖住，抽屉里要留一个 ✕ -->
-          <button class="side-close" type="button" aria-label="关闭书房" @click="sideOpen = false">✕</button>
+          <button class="side-close" type="button" :aria-label="$t('关闭书房')" @click="sideOpen = false">✕</button>
         </div>
         <div class="side-nav">
-          <div v-if="loading && !notesLoaded" class="side-empty">加载中…</div>
-          <div v-else-if="foldersError && !flatFolders.length" class="side-empty">文件夹没加载出来<br /><button class="empty-act ghost" type="button" @click="loadFolders">重试</button></div>
-          <div v-else-if="!flatFolders.length" class="side-empty">还没有文件夹</div>
+          <div v-if="loading && !notesLoaded" class="side-empty">{{ $t('加载中…') }}</div>
+          <div v-else-if="foldersError && !flatFolders.length" class="side-empty">{{ $t('文件夹没加载出来') }}<br /><button class="empty-act ghost" type="button" @click="loadFolders">{{ $t('重试') }}</button></div>
+          <div v-else-if="!flatFolders.length" class="side-empty">{{ $t('还没有文件夹') }}</div>
           <div v-for="f in folderNav" :key="f.key" class="side-group">
             <div class="side-type"
               :class="{ on: activeFolder === f.key, dragging: dragFolderId === f.id, 'drop-before': dragOverKey === f.key && !dragAfter, 'drop-after': dragOverKey === f.key && dragAfter }"
               :style="{ paddingLeft: (10 + f.depth * 14) + 'px' }"
               :draggable="!!f.id && !folderOrderSaving"
-              :title="f.id ? '拖动可调整同层顺序' : ''"
-              tabindex="0" role="button" :aria-label="'只看「' + f.name + '」，' + f.count + ' 篇'" :aria-current="activeFolder === f.key ? 'true' : undefined"
+              :title="f.id ? $t('拖动可调整同层顺序') : ''"
+              tabindex="0" role="button" :aria-label="$t('只看「{name}」，{n} 篇', { name: (f.key === 'all' || f.key === 'root') ? $t(f.name) : f.name, n: f.count })" :aria-current="activeFolder === f.key ? 'true' : undefined"
               @click="selectFolder(f.key)" @keydown.enter.prevent.self="selectFolder(f.key)" @keydown.space.prevent.self="selectFolder(f.key)" @contextmenu.prevent="onFolderCtx($event, f)"
               @dragstart="onFolderDragStart($event, f)" @dragover="onFolderDragOver($event, f)"
               @dragleave="onFolderDragLeave(f)" @drop.prevent="onFolderDrop($event, f)"
               @dragend="onFolderDragEnd">
               <AppIcon name="folder" />
-              <span class="type-name">{{ f.name }}</span>
+              <span class="type-name">{{ (f.key === 'all' || f.key === 'root') ? $t(f.name) : f.name }}</span>
               <span class="type-num">{{ notesError && !myNotes.length ? '—' : f.count }}</span>
-              <button v-if="f.key !== 'all' && f.key !== 'root'" class="type-menu" type="button" title="管理文件夹" :aria-label="'管理文件夹「' + f.name + '」'" @click.stop="onFolderCtx($event, f)">···</button>
+              <button v-if="f.key !== 'all' && f.key !== 'root'" class="type-menu" type="button" :title="$t('管理文件夹')" :aria-label="$t('管理文件夹「{name}」', { name: f.name })" @click.stop="onFolderCtx($event, f)">···</button>
             </div>
           </div>
-          <div v-if="flatFolders.length > 1" class="side-hint">拖动可调顺序，手机点 ··· 上移/下移</div>
+          <div v-if="flatFolders.length > 1" class="side-hint">{{ $t('拖动可调顺序，手机点 ··· 上移/下移') }}</div>
           <div class="rail-new">
-            <button v-if="!newFolderOpen" class="rail-new-btn" type="button" @click="openNewFolder">+ 新建文件夹</button>
+            <button v-if="!newFolderOpen" class="rail-new-btn" type="button" @click="openNewFolder">+ {{ $t('新建文件夹') }}</button>
             <div v-else class="rail-new-row">
-              <input ref="newFolderInput" v-model="newFolderName" class="modal-input" maxlength="100" aria-label="文件夹名称" placeholder="文件夹名称" @keyup.enter="createFolder" />
+              <input ref="newFolderInput" v-model="newFolderName" class="modal-input" maxlength="100" :aria-label="$t('文件夹名称')" :placeholder="$t('文件夹名称')" @keyup.enter="createFolder" />
               <p v-if="newFolderError" class="folder-err" role="alert">{{ newFolderError }}</p>
               <div class="rail-new-acts">
-                <button class="modal-btn ghost" type="button" :disabled="creatingFolder" @click="newFolderOpen = false; newFolderName = ''; newFolderError = ''">取消</button>
-                <button class="modal-btn primary" type="button" :disabled="!newFolderName.trim() || creatingFolder" @click="createFolder">{{ creatingFolder ? '创建中…' : '创建' }}</button>
+                <button class="modal-btn ghost" type="button" :disabled="creatingFolder" @click="newFolderOpen = false; newFolderName = ''; newFolderError = ''">{{ $t('取消') }}</button>
+                <button class="modal-btn primary" type="button" :disabled="!newFolderName.trim() || creatingFolder" @click="createFolder">{{ creatingFolder ? $t('创建中…') : $t('创建') }}</button>
               </div>
             </div>
             <!-- 重命名文件夹：左栏页内表单（填东西不用弹窗），失败留在这里重试 -->
             <div v-if="renameOpen" class="rail-new-row folder-rename">
-              <div class="folder-form-title">重命名「{{ renameTarget?.name }}」</div>
-              <input ref="renameInput" v-model="renameName" class="modal-input" maxlength="100" aria-label="文件夹新名称" placeholder="文件夹名称" @keyup.enter="confirmRenameFolder" />
+              <div class="folder-form-title">{{ $t('重命名「{name}」', { name: renameTarget?.name }) }}</div>
+              <input ref="renameInput" v-model="renameName" class="modal-input" maxlength="100" :aria-label="$t('文件夹新名称')" :placeholder="$t('文件夹名称')" @keyup.enter="confirmRenameFolder" />
               <p v-if="renameError" class="folder-err" role="alert">{{ renameError }}</p>
               <div class="rail-new-acts">
-                <button class="modal-btn ghost" type="button" :disabled="renaming" @click="renameOpen = false; renameError = ''">取消</button>
-                <button class="modal-btn primary" type="button" :disabled="!renameName.trim() || renameName.trim() === renameTarget?.name || renaming" @click="confirmRenameFolder">{{ renaming ? '保存中…' : '保存' }}</button>
+                <button class="modal-btn ghost" type="button" :disabled="renaming" @click="renameOpen = false; renameError = ''">{{ $t('取消') }}</button>
+                <button class="modal-btn primary" type="button" :disabled="!renameName.trim() || renameName.trim() === renameTarget?.name || renaming" @click="confirmRenameFolder">{{ renaming ? $t('保存中…') : $t('保存') }}</button>
               </div>
             </div>
           </div>
         </div>
       </template>
-      <button v-else class="sb-rail" data-tip="展开书房" aria-label="展开书房" data-tip-align="left" @click="onRailClick">
+      <button v-else class="sb-rail" :data-tip="$t('展开书房')" :aria-label="$t('展开书房')" data-tip-align="left" @click="onRailClick">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10.2" y1="4" x2="10.2" y2="20"/></svg>
       </button>
     </aside>
@@ -74,53 +74,53 @@
       <div class="main-head">
         <div class="head-row">
           <!-- 移动端：打开文件夹抽屉（仅 ≤860px 显示，收在标题行里，不悬浮） -->
-          <button class="sb-open" :data-tip="sideOpen ? '关闭书房' : '打开书房'" :aria-label="sideOpen ? '关闭书房' : '打开书房'" @click="sideOpen = !sideOpen">{{ sideOpen ? '✕' : '☰' }}</button>
-          <h1 class="main-title">我的书房</h1>
-          <button class="act-btn primary" @click="newNote"><span class="plus">+</span> 新建笔记</button>
+          <button class="sb-open" :data-tip="sideOpen ? $t('关闭书房') : $t('打开书房')" :aria-label="sideOpen ? $t('关闭书房') : $t('打开书房')" @click="sideOpen = !sideOpen">{{ sideOpen ? '✕' : '☰' }}</button>
+          <h1 class="main-title">{{ $t('我的书房') }}</h1>
+          <button class="act-btn primary" @click="newNote"><span class="plus">+</span> {{ $t('新建笔记') }}</button>
         </div>
         <div class="head-meta">
-          <span class="main-sub">{{ notesError && !myNotes.length ? '笔记没加载出来' : '共 ' + myNotes.length + ' 篇 · ' + flatFolders.length + ' 个文件夹' }}</span>
+          <span class="main-sub">{{ notesError && !myNotes.length ? $t('笔记没加载出来') : $t('共 {n} 篇 · {m} 个文件夹', { n: myNotes.length, m: flatFolders.length }) }}</span>
           <div class="study-actions">
-            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')"><AppIcon name="doc" /> 导入成笔记</button>
-            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=upload')"><AppIcon name="upload" /> 上传原文件</button>
-            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=ai')"><AppIcon name="bot" /> AI 构建</button>
-            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/batch')"><AppIcon name="folder" /> 批量整理</button>
-            <button class="act-btn" type="button" @click="$router.push('/zhiyu/tasks')"><AppIcon name="download" /> 导出笔记</button>
-            <button class="act-btn" type="button" @click="$router.push('/zhiyu/tags')">标签管理</button>
-            <button class="act-btn" type="button" @click="$router.push('/zhiyu/drafts')"><AppIcon name="pen" /> 草稿箱</button>
-            <button class="act-btn" type="button" @click="$router.push('/zhiyu/recycle-bin')"><AppIcon name="trash" /> 回收站</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')"><AppIcon name="doc" /> {{ $t('导入成笔记') }}</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=upload')"><AppIcon name="upload" /> {{ $t('上传原文件') }}</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/import?mode=ai')"><AppIcon name="bot" /> {{ $t('AI 构建') }}</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/admin/batch')"><AppIcon name="folder" /> {{ $t('批量整理') }}</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/tasks')"><AppIcon name="download" /> {{ $t('导出笔记') }}</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/tags')">{{ $t('标签管理') }}</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/drafts')"><AppIcon name="pen" /> {{ $t('草稿箱') }}</button>
+            <button class="act-btn" type="button" @click="$router.push('/zhiyu/recycle-bin')"><AppIcon name="trash" /> {{ $t('回收站') }}</button>
           </div>
         </div>
       </div>
 
       <!-- 移入文件夹：主区页内面板（不用弹窗），失败留在这里重试 -->
-      <section v-if="moveOpen" class="wb-section move-panel" aria-label="移入文件夹">
-        <div class="section-head"><h2 class="section-title">移入文件夹</h2>
-          <span class="section-num">《{{ moveTarget?.title || '未命名' }}》现在在「{{ folderName(moveTarget?.folder_id) }}」</span></div>
+      <section v-if="moveOpen" class="wb-section move-panel" :aria-label="$t('移入文件夹')">
+        <div class="section-head"><h2 class="section-title">{{ $t('移入文件夹') }}</h2>
+          <span class="section-num">{{ $t('《{title}》现在在「{folder}」', { title: moveTarget?.title || $t('未命名'), folder: folderName(moveTarget?.folder_id) }) }}</span></div>
         <div class="move-list move-list-page">
           <button v-for="f in moveOptions" :key="f.key" type="button"
             class="move-opt" :class="{ on: moveFolderId === f.id }"
             :style="{ paddingLeft: (14 + (f.depth || 0) * 14) + 'px' }"
             :aria-pressed="moveFolderId === f.id" @click="moveFolderId = f.id; moveError = ''"
-          ><AppIcon name="folder" /> {{ f.name }}<span v-if="f.id === moveCurrentId" class="move-cur">当前</span></button>
+          ><AppIcon name="folder" /> {{ f.id === null ? $t(f.name) : f.name }}<span v-if="f.id === moveCurrentId" class="move-cur">{{ $t('当前') }}</span></button>
         </div>
         <p v-if="moveError" class="folder-err" role="alert">{{ moveError }}</p>
         <div class="rail-new-acts move-acts">
-          <button class="modal-btn ghost" type="button" :disabled="moving" @click="moveOpen = false; moveError = ''">取消</button>
-          <button class="modal-btn primary" type="button" :disabled="moving || moveFolderId === moveCurrentId" @click="confirmMove">{{ moving ? '移动中…' : (moveFolderId === moveCurrentId ? '已经在这个文件夹' : '确认移动') }}</button>
+          <button class="modal-btn ghost" type="button" :disabled="moving" @click="moveOpen = false; moveError = ''">{{ $t('取消') }}</button>
+          <button class="modal-btn primary" type="button" :disabled="moving || moveFolderId === moveCurrentId" @click="confirmMove">{{ moving ? $t('移动中…') : (moveFolderId === moveCurrentId ? $t('已经在这个文件夹') : $t('确认移动')) }}</button>
         </div>
       </section>
 
       <!-- 继续写：未保存的本地草稿 + 最近编辑的 2 篇 -->
       <section v-if="resumeList.length && !searchText.trim()" class="wb-section">
-        <div class="section-head"><h2 class="section-title">继续写</h2></div>
+        <div class="section-head"><h2 class="section-title">{{ $t('继续写') }}</h2></div>
         <div class="resume-list">
           <div v-for="r in resumeList" :key="r.key" class="resume-row" tabindex="0" role="button" @click="resumeGo(r)" @keydown.enter.prevent="resumeGo(r)" @keydown.space.prevent="resumeGo(r)">
             <div class="resume-info">
-              <div class="resume-title">{{ r.title || '未命名笔记' }}<span v-if="r.unsaved" class="unsaved-tag">未保存</span></div>
+              <div class="resume-title">{{ r.title || $t('未命名笔记') }}<span v-if="r.unsaved" class="unsaved-tag">{{ $t('未保存') }}</span></div>
               <div class="resume-meta">{{ r.meta }}</div>
             </div>
-            <span class="resume-go">继续写 →</span>
+            <span class="resume-go">{{ $t('继续写 →') }}</span>
           </div>
         </div>
       </section>
@@ -129,81 +129,81 @@
       <section class="wb-section">
         <div class="section-head">
           <h2 class="section-title">{{ listTitle }}</h2>
-          <span class="section-num">{{ notesError && !myNotes.length && searchResults === null ? '没加载出来' : (searchResults !== null ? '共 ' + searchTotal + ' 篇' : filteredNotes.length + ' 篇') }}</span>
-          <select v-if="searchResults === null" v-model="sortMode" class="sort-select" aria-label="笔记排序">
-            <option value="recent">最近更新</option>
-            <option value="oldest">最早更新</option>
-            <option value="title">按标题</option>
+          <span class="section-num">{{ notesError && !myNotes.length && searchResults === null ? $t('没加载出来') : (searchResults !== null ? $t('共 {n} 篇', { n: searchTotal }) : $t('{n} 篇', { n: filteredNotes.length })) }}</span>
+          <select v-if="searchResults === null" v-model="sortMode" class="sort-select" :aria-label="$t('笔记排序')">
+            <option value="recent">{{ $t('最近更新') }}</option>
+            <option value="oldest">{{ $t('最早更新') }}</option>
+            <option value="title">{{ $t('按标题') }}</option>
           </select>
-          <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" aria-label="搜索笔记" placeholder="搜标题或内容…" @input="onSearchInput" /></label>
+          <label class="study-search"><AppIcon name="search" /><input v-model="searchText" type="search" :aria-label="$t('搜索笔记')" :placeholder="$t('搜标题或内容…')" @input="onSearchInput" /></label>
         </div>
-        <div v-if="notesError && myNotes.length && searchResults === null" class="list-empty" style="padding:10px 0">{{ notesError }}<br /><button class="empty-act ghost" type="button" @click="loadMyNotes">重试</button></div>
-        <div v-if="loading && !notesLoaded" class="list-empty">加载中…</div>
-        <div v-else-if="notesError && !myNotes.length && searchResults === null" class="list-empty">{{ notesError }}<br /><button class="empty-act" type="button" @click="loadMyNotes">重试</button></div>
-        <div v-else-if="searching && searchText.trim() && !filteredNotes.length" class="list-empty">正在搜索「{{ searchText.trim() }}」…</div>
-        <div v-else-if="searchError && searchText.trim()" class="list-empty">{{ searchError }}<br /><button class="empty-act" type="button" @click="doSearch">重试</button> <button class="empty-act ghost" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
-        <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">没有找到「{{ searchText.trim() }}」相关的笔记<br /><button class="empty-act" type="button" @click="searchText = ''; onSearchInput()">清空搜索</button></div>
-        <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">还没有笔记，写下第一篇吧<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button> <button class="empty-act ghost" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')">导入成笔记</button></div>
-        <div v-else-if="!filteredNotes.length" class="list-empty">这个文件夹还是空的<br /><button class="empty-act" type="button" @click="newNote">新建笔记</button></div>
+        <div v-if="notesError && myNotes.length && searchResults === null" class="list-empty" style="padding:10px 0">{{ notesError }}<br /><button class="empty-act ghost" type="button" @click="loadMyNotes">{{ $t('重试') }}</button></div>
+        <div v-if="loading && !notesLoaded" class="list-empty">{{ $t('加载中…') }}</div>
+        <div v-else-if="notesError && !myNotes.length && searchResults === null" class="list-empty">{{ notesError }}<br /><button class="empty-act" type="button" @click="loadMyNotes">{{ $t('重试') }}</button></div>
+        <div v-else-if="searching && searchText.trim() && !filteredNotes.length" class="list-empty">{{ $t('正在搜索「{q}」…', { q: searchText.trim() }) }}</div>
+        <div v-else-if="searchError && searchText.trim()" class="list-empty">{{ searchError }}<br /><button class="empty-act" type="button" @click="doSearch">{{ $t('重试') }}</button> <button class="empty-act ghost" type="button" @click="searchText = ''; onSearchInput()">{{ $t('清空搜索') }}</button></div>
+        <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">{{ $t('没有找到「{q}」相关的笔记', { q: searchText.trim() }) }}<br /><button class="empty-act" type="button" @click="searchText = ''; onSearchInput()">{{ $t('清空搜索') }}</button></div>
+        <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">{{ $t('还没有笔记，写下第一篇吧') }}<br /><button class="empty-act" type="button" @click="newNote">{{ $t('新建笔记') }}</button> <button class="empty-act ghost" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')">{{ $t('导入成笔记') }}</button></div>
+        <div v-else-if="!filteredNotes.length" class="list-empty">{{ $t('这个文件夹还是空的') }}<br /><button class="empty-act" type="button" @click="newNote">{{ $t('新建笔记') }}</button></div>
         <div v-else class="shelf-list">
           <div v-for="shelf in noteShelves" :key="shelf.key" class="shelf">
             <div class="shelf-head">
               <AppIcon name="folder" />
-              <span class="shelf-name">{{ shelf.name }}</span>
-              <span class="shelf-count">{{ shelf.docs.length }} 本</span>
+              <span class="shelf-name">{{ shelf.key === 'root' ? $t(shelf.name) : shelf.name }}</span>
+              <span class="shelf-count">{{ $t('{n} 本', { n: shelf.docs.length }) }}</span>
             </div>
             <div class="book-grid">
-              <div v-for="n in shelf.docs" :key="n.id" class="book-cell" tabindex="0" role="button" :aria-label="'打开《' + (n.title || '无标题') + '》'" @click="openNote(n.public_id || n.id)" @keydown.enter.prevent.self="openNote(n.public_id || n.id)" @keydown.space.prevent.self="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
+              <div v-for="n in shelf.docs" :key="n.id" class="book-cell" tabindex="0" role="button" :aria-label="$t('打开《{title}》', { title: n.title || $t('无标题') })" @click="openNote(n.public_id || n.id)" @keydown.enter.prevent.self="openNote(n.public_id || n.id)" @keydown.space.prevent.self="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
                 <div class="book-cover-wrap">
                   <BookCover :doc="n" size="lg" />
-                  <button class="book-more" type="button" aria-label="更多操作" title="更多操作：出题 / 生成闪卡 / 移入文件夹 / 删除" @click.stop="openCtxMenu($event, n)">···</button>
+                  <button class="book-more" type="button" :aria-label="$t('更多操作')" :title="$t('更多操作：出题 / 生成闪卡 / 移入文件夹 / 删除')" @click.stop="openCtxMenu($event, n)">···</button>
                 </div>
-                <p class="book-title">{{ n.title }}<span v-if="n.ink_pages" class="ink-badge"><AppIcon name="pen" /> 手写</span></p>
-                <p class="book-meta">{{ n.type || '笔记' }} · {{ fmtTime(n.updated_at) }}</p>
+                <p class="book-title">{{ n.title }}<span v-if="n.ink_pages" class="ink-badge"><AppIcon name="pen" /> {{ $t('手写') }}</span></p>
+                <p class="book-meta">{{ n.type || $t('笔记') }} · {{ fmtTime(n.updated_at) }}</p>
               </div>
             </div>
           </div>
         </div>
-        <button v-if="searchResults === null && filteredNotes.length > recentLimit" class="more-btn" type="button" @click="showAllRecent = !showAllRecent">{{ showAllRecent ? '收起' : '查看全部 ' + filteredNotes.length + ' 篇' }}</button>
-        <div v-if="searchResults !== null && searchMoreError" class="list-empty">{{ searchMoreError }} <button class="empty-act" type="button" @click="loadMoreSearch">重试</button></div>
-        <button v-else-if="searchResults !== null && searchHasMore" class="more-btn" type="button" :disabled="searchMoreLoading" @click="loadMoreSearch">{{ searchMoreLoading ? '正在加载…' : '加载更多（共 ' + searchTotal + ' 篇，已显示 ' + searchResults.length + ' 篇）' }}</button>
+        <button v-if="searchResults === null && filteredNotes.length > recentLimit" class="more-btn" type="button" @click="showAllRecent = !showAllRecent">{{ showAllRecent ? $t('收起') : $t('查看全部 {n} 篇', { n: filteredNotes.length }) }}</button>
+        <div v-if="searchResults !== null && searchMoreError" class="list-empty">{{ searchMoreError }} <button class="empty-act" type="button" @click="loadMoreSearch">{{ $t('重试') }}</button></div>
+        <button v-else-if="searchResults !== null && searchHasMore" class="more-btn" type="button" :disabled="searchMoreLoading" @click="loadMoreSearch">{{ searchMoreLoading ? $t('正在加载…') : $t('加载更多（共 {total} 篇，已显示 {shown} 篇）', { total: searchTotal, shown: searchResults.length }) }}</button>
       </section>
 
       <!-- 底部：收藏的句子 / 待复习 -->
       <div v-if="!searchText.trim()" class="wb-bottom">
         <section class="wb-section half">
           <div class="section-head">
-            <h2 class="section-title">收藏的句子</h2>
-            <router-link class="more-link" to="/zhiyu/user/favorites">全部收藏 →</router-link>
+            <h2 class="section-title">{{ $t('收藏的句子') }}</h2>
+            <router-link class="more-link" to="/zhiyu/user/favorites">{{ $t('全部收藏 →') }}</router-link>
           </div>
-          <div v-if="favLoading && !favSentences.length" class="list-empty">加载中…</div>
-          <div v-else-if="favError && !favSentences.length" class="list-empty">{{ favError }}<br /><button class="empty-act ghost" type="button" @click="loadFavorites">重试</button></div>
-          <div v-else-if="!favSentences.length" class="list-empty">还没有收藏的句子<br /><span class="empty-hint">在笔记行点「收藏句子」，挑一句收进来</span></div>
+          <div v-if="favLoading && !favSentences.length" class="list-empty">{{ $t('加载中…') }}</div>
+          <div v-else-if="favError && !favSentences.length" class="list-empty">{{ favError }}<br /><button class="empty-act ghost" type="button" @click="loadFavorites">{{ $t('重试') }}</button></div>
+          <div v-else-if="!favSentences.length" class="list-empty">{{ $t('还没有收藏的句子') }}<br /><span class="empty-hint">{{ $t('在笔记行点「收藏句子」，挑一句收进来') }}</span></div>
           <div v-else class="sentence-list">
             <div v-for="s in favSentences" :key="s.id" class="sentence-row" tabindex="0" role="button" @click="openNote(s.public_id || s.doc_id)" @keydown.enter.prevent.self="openNote(s.public_id || s.doc_id)" @keydown.space.prevent.self="openNote(s.public_id || s.doc_id)">
               <p class="sentence-text">“{{ s.sentence }}”</p>
               <div class="sentence-foot">
                 <span class="sentence-src">—— 《{{ s.title }}》</span>
-                <button class="sentence-unfav" type="button" title="取消收藏" @click.stop="unfavSentence(s)"><AppIcon name="star" filled /> 取消收藏</button>
+                <button class="sentence-unfav" type="button" :title="$t('取消收藏')" @click.stop="unfavSentence(s)"><AppIcon name="star" filled /> {{ $t('取消收藏') }}</button>
               </div>
             </div>
           </div>
         </section>
         <section class="wb-section half">
           <div class="section-head">
-            <h2 class="section-title">待复习</h2>
-            <router-link class="more-link" to="/zhiyu/review">去复习 →</router-link>
+            <h2 class="section-title">{{ $t('待复习') }}</h2>
+            <router-link class="more-link" to="/zhiyu/review">{{ $t('去复习 →') }}</router-link>
           </div>
-          <div v-if="reviewLoading && !reviewDue.length" class="list-empty">加载中…</div>
-          <div v-else-if="reviewError && !reviewDue.length" class="list-empty">{{ reviewError }}<br /><button class="empty-act ghost" type="button" @click="loadReviewDue">重试</button></div>
-          <div v-else-if="!reviewDue.length" class="list-empty">今日没有到期的复习</div>
+          <div v-if="reviewLoading && !reviewDue.length" class="list-empty">{{ $t('加载中…') }}</div>
+          <div v-else-if="reviewError && !reviewDue.length" class="list-empty">{{ reviewError }}<br /><button class="empty-act ghost" type="button" @click="loadReviewDue">{{ $t('重试') }}</button></div>
+          <div v-else-if="!reviewDue.length" class="list-empty">{{ $t('今日没有到期的复习') }}</div>
           <div v-else class="review-list">
             <div v-for="r in reviewDue" :key="r.doc_id" class="review-row" tabindex="0" role="button" @click="openNote(r.public_id || r.doc_id)" @keydown.enter.prevent="openNote(r.public_id || r.doc_id)" @keydown.space.prevent="openNote(r.public_id || r.doc_id)">
               <div class="review-info">
                 <div class="review-title">{{ r.title }}</div>
-                <div class="review-meta">间隔 {{ r.interval_days }} 天 · 第 {{ (r.reps || 0) + 1 }} 次</div>
+                <div class="review-meta">{{ $t('间隔 {d} 天 · 第 {n} 次', { d: r.interval_days, n: (r.reps || 0) + 1 }) }}</div>
               </div>
-              <span class="review-go">复习 →</span>
+              <span class="review-go">{{ $t('复习 →') }}</span>
             </div>
           </div>
         </section>
@@ -211,63 +211,63 @@
     </div>
 
     <!-- 右键菜单：打开 / 编辑 / 收藏句子 / 移入文件夹 / 加入阅览室 / 删除 -->
-    <div v-if="ctxMenu.show" ref="ctxMenuEl" class="ctx-menu" role="menu" :aria-label="'笔记操作：' + (ctxMenu.doc?.title || '')" v-trap.menu="closeCtxMenu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
-      <button class="ctx-item" @click="ctxOpen"><AppIcon name="doc" /> 打开</button>
-      <button class="ctx-item" @click="ctxEdit"><AppIcon name="pen" /> 编辑</button>
-      <button class="ctx-item" @click="ctxFavSentence"><AppIcon name="star" /> 收藏句子</button>
-      <button class="ctx-item" @click="openMoveModal(ctxMenu.doc)"><AppIcon name="folder" /> 移入文件夹</button>
-      <button v-if="showListPipeline(ctxMenu.doc, null, true)" class="ctx-item" :disabled="!!pipelineBusy" @click="ctxPipeline('questions')"><AppIcon name="bot" /> 出题到任务中心</button>
-      <button v-if="showListPipeline(ctxMenu.doc, null, true)" class="ctx-item" :disabled="!!pipelineBusy" @click="ctxPipeline('flashcards')"><AppIcon name="bot" /> 生成闪卡</button>
-      <button class="ctx-item" @click="ctxToggleRoom"><AppIcon name="book-open" /> {{ ctxMenu.doc && roomIds.has(ctxMenu.doc.id) ? '移出阅览室' : '加入阅览室' }}</button>
-      <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)"><AppIcon name="trash" /> 删除</button>
+    <div v-if="ctxMenu.show" ref="ctxMenuEl" class="ctx-menu" role="menu" :aria-label="$t('笔记操作：{title}', { title: ctxMenu.doc?.title || '' })" v-trap.menu="closeCtxMenu" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
+      <button class="ctx-item" @click="ctxOpen"><AppIcon name="doc" /> {{ $t('打开') }}</button>
+      <button class="ctx-item" @click="ctxEdit"><AppIcon name="pen" /> {{ $t('编辑') }}</button>
+      <button class="ctx-item" @click="ctxFavSentence"><AppIcon name="star" /> {{ $t('收藏句子') }}</button>
+      <button class="ctx-item" @click="openMoveModal(ctxMenu.doc)"><AppIcon name="folder" /> {{ $t('移入文件夹') }}</button>
+      <button v-if="showListPipeline(ctxMenu.doc, null, true)" class="ctx-item" :disabled="!!pipelineBusy" @click="ctxPipeline('questions')"><AppIcon name="bot" /> {{ $t('出题到任务中心') }}</button>
+      <button v-if="showListPipeline(ctxMenu.doc, null, true)" class="ctx-item" :disabled="!!pipelineBusy" @click="ctxPipeline('flashcards')"><AppIcon name="bot" /> {{ $t('生成闪卡') }}</button>
+      <button class="ctx-item" @click="ctxToggleRoom"><AppIcon name="book-open" /> {{ ctxMenu.doc && roomIds.has(ctxMenu.doc.id) ? $t('移出阅览室') : $t('加入阅览室') }}</button>
+      <button class="ctx-item danger" @click="askDelete(ctxMenu.doc)"><AppIcon name="trash" /> {{ $t('删除') }}</button>
     </div>
 
     <!-- 文件夹右键菜单：上移/下移（触屏拖不了的兜底）/ 重命名 / 删除 -->
-    <div v-if="folderMenu.show" ref="folderMenuEl" class="ctx-menu" role="menu" aria-label="文件夹操作" v-trap.menu="closeCtxMenu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }">
-      <button class="ctx-item" :disabled="folderOrderSaving" @click="moveFolderBy(1)"><AppIcon name="folder" /> 上移一位</button>
-      <button class="ctx-item" :disabled="folderOrderSaving" @click="moveFolderBy(-1)"><AppIcon name="folder" /> 下移一位</button>
-      <button class="ctx-item" @click="askRenameFolder"><AppIcon name="pen" /> 重命名</button>
-      <button class="ctx-item danger" @click="askDeleteFolder"><AppIcon name="trash" /> 删除</button>
+    <div v-if="folderMenu.show" ref="folderMenuEl" class="ctx-menu" role="menu" :aria-label="$t('文件夹操作')" v-trap.menu="closeCtxMenu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }">
+      <button class="ctx-item" :disabled="folderOrderSaving" @click="moveFolderBy(1)"><AppIcon name="folder" /> {{ $t('上移一位') }}</button>
+      <button class="ctx-item" :disabled="folderOrderSaving" @click="moveFolderBy(-1)"><AppIcon name="folder" /> {{ $t('下移一位') }}</button>
+      <button class="ctx-item" @click="askRenameFolder"><AppIcon name="pen" /> {{ $t('重命名') }}</button>
+      <button class="ctx-item danger" @click="askDeleteFolder"><AppIcon name="trash" /> {{ $t('删除') }}</button>
     </div>
 
     <!-- 删除文件夹确认（仅空文件夹可删） -->
     <div v-if="folderDelOpen" class="modal-mask" @click.self="folderDelOpen = false">
-      <div class="modal-card" role="dialog" aria-modal="true" aria-label="删除文件夹" v-trap="() => folderDelOpen = false">
-        <div class="modal-title"><AppIcon name="trash" /> 删除文件夹</div>
-        <p class="modal-desc">确定删除「{{ folderDelTarget?.name }}」吗？里面还有笔记或子文件夹时不能删，请先移出；回收站里的笔记不挡删除，恢复后会回到「未分类」。</p>
+      <div class="modal-card" role="dialog" aria-modal="true" :aria-label="$t('删除文件夹')" v-trap="() => folderDelOpen = false">
+        <div class="modal-title"><AppIcon name="trash" /> {{ $t('删除文件夹') }}</div>
+        <p class="modal-desc">{{ $t('确定删除「{name}」吗？里面还有笔记或子文件夹时不能删，请先移出；回收站里的笔记不挡删除，恢复后会回到「未分类」。', { name: folderDelTarget?.name }) }}</p>
         <p v-if="folderDelError" class="folder-err" role="alert">{{ folderDelError }}</p>
         <div class="modal-actions">
-          <button class="modal-btn ghost" :disabled="deletingFolder" @click="folderDelOpen = false; folderDelError = ''">取消</button>
-          <button class="modal-btn danger" :disabled="deletingFolder" @click="confirmDeleteFolder">{{ deletingFolder ? '删除中…' : '确认删除' }}</button>
+          <button class="modal-btn ghost" :disabled="deletingFolder" @click="folderDelOpen = false; folderDelError = ''">{{ $t('取消') }}</button>
+          <button class="modal-btn danger" :disabled="deletingFolder" @click="confirmDeleteFolder">{{ deletingFolder ? $t('删除中…') : $t('确认删除') }}</button>
         </div>
       </div>
     </div>
 
     <!-- 删除确认（主题风格弹窗） -->
     <div v-if="delOpen" class="modal-mask" @click.self="delOpen = false">
-      <div class="modal-card" role="dialog" aria-modal="true" aria-label="删除笔记" v-trap="() => delOpen = false">
-        <div class="modal-title"><AppIcon name="trash" /> 删除笔记</div>
-        <p class="modal-desc">确定删除《{{ delTarget?.title }}》吗？会先移入回收站保留 30 天，期间能恢复；彻底删除在回收站里做。</p>
+      <div class="modal-card" role="dialog" aria-modal="true" :aria-label="$t('删除笔记')" v-trap="() => delOpen = false">
+        <div class="modal-title"><AppIcon name="trash" /> {{ $t('删除笔记') }}</div>
+        <p class="modal-desc">{{ $t('确定删除《{title}》吗？会先移入回收站保留 30 天，期间能恢复；彻底删除在回收站里做。', { title: delTarget?.title }) }}</p>
         <div class="modal-actions">
-          <button class="modal-btn ghost" @click="delOpen = false">取消</button>
-          <button class="modal-btn danger" :disabled="deleting" @click="confirmDelete">{{ deleting ? '删除中…' : '移入回收站' }}</button>
+          <button class="modal-btn ghost" @click="delOpen = false">{{ $t('取消') }}</button>
+          <button class="modal-btn danger" :disabled="deleting" @click="confirmDelete">{{ deleting ? $t('删除中…') : $t('移入回收站') }}</button>
         </div>
       </div>
     </div>
 
     <!-- 收藏句子：从这篇笔记里挑一句收进书房 -->
     <div v-if="sentenceOpen" class="modal-mask" @click.self="sentenceOpen = false">
-      <div class="modal-card wide" role="dialog" aria-modal="true" aria-label="收藏句子" v-trap="() => sentenceOpen = false">
-        <div class="modal-title"><AppIcon name="star" /> 收藏句子</div>
+      <div class="modal-card wide" role="dialog" aria-modal="true" :aria-label="$t('收藏句子')" v-trap="() => sentenceOpen = false">
+        <div class="modal-title"><AppIcon name="star" /> {{ $t('收藏句子') }}</div>
         <p class="modal-desc">《{{ sentenceTarget?.title }}》</p>
-        <div v-if="sentenceLoading" class="list-empty">加载中…</div>
-        <div v-else-if="sentenceError" class="list-empty">{{ sentenceError }}<br /><button class="empty-act ghost" type="button" @click="openSentencePicker(sentenceTarget)">重试</button></div>
-        <div v-else-if="!sentenceOptions.length" class="list-empty">这篇笔记没有可收藏的句子</div>
+        <div v-if="sentenceLoading" class="list-empty">{{ $t('加载中…') }}</div>
+        <div v-else-if="sentenceError" class="list-empty">{{ sentenceError }}<br /><button class="empty-act ghost" type="button" @click="openSentencePicker(sentenceTarget)">{{ $t('重试') }}</button></div>
+        <div v-else-if="!sentenceOptions.length" class="list-empty">{{ $t('这篇笔记没有可收藏的句子') }}</div>
         <div v-else class="sentence-pick-list">
           <button v-for="(s, i) in sentenceOptions" :key="i" type="button" class="sentence-pick" @click="favSentence(s)">“{{ s }}”</button>
         </div>
         <div class="modal-actions">
-          <button class="modal-btn ghost" @click="sentenceOpen = false">关闭</button>
+          <button class="modal-btn ghost" @click="sentenceOpen = false">{{ $t('关闭') }}</button>
         </div>
       </div>
     </div>
@@ -283,6 +283,7 @@ import { escapeHtml } from '@/utils/mdText.js'
 import BookCover from '@/components/BookCover.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { aiTaskTitle, registerAiTask, showListPipeline, listPipelinePayload } from '@/utils/webPipeline.js'
+import { t } from '@/i18n/index.js'
 
 export default {
   name: 'AdminStudy',
@@ -404,9 +405,9 @@ export default {
     },
     // 筛选后列表的标题
     listTitle() {
-      if (this.searchText.trim()) return '搜索结果'
-      if (this.activeFolder === 'all') return '最近更新'
-      if (this.activeFolder === 'root') return '未分类'
+      if (this.searchText.trim()) return t('搜索结果')
+      if (this.activeFolder === 'all') return t('最近更新')
+      if (this.activeFolder === 'root') return t('未分类')
       return this.folderName(Number(String(this.activeFolder).slice(1)))
     },
     // 移入文件夹的选项：全部文件夹 + 未分类
@@ -427,8 +428,8 @@ export default {
       if (this.localDraft && (this.localDraft.title || this.localDraft.content)) {
         list.push({
           key: 'local-draft', unsaved: true, docId: null,
-          title: this.localDraft.title || '未命名笔记',
-          meta: '未保存的草稿 · ' + this.fmtTime(this.localDraft.ts),
+          title: this.localDraft.title || t('未命名笔记'),
+          meta: t('未保存的草稿 · {time}', { time: this.fmtTime(this.localDraft.ts) }),
         })
       }
       const byRecent = [...this.myNotes].sort((a, b) =>
@@ -438,7 +439,7 @@ export default {
         if (list.length >= 2) break
         list.push({
           key: 'doc-' + n.id, unsaved: false, docId: n.id,
-          title: n.title, meta: '上次编辑 · ' + this.fmtTime(n.updated_at),
+          title: n.title, meta: t('上次编辑 · {time}', { time: this.fmtTime(n.updated_at) }),
         })
       }
       return list.slice(0, 2)
@@ -476,7 +477,7 @@ export default {
         const t = line.replace(/[#>*`~|\-]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim()
         if (t) return t.length > 90 ? t.slice(0, 90) + '…' : t
       }
-      return '（空笔记）'
+      return t('（空笔记）')
     },
     // 搜索摘要优先（P2-24：服务端已给带 <mark> 高亮的 excerpt，转义过可直接 v-html）；
     // 非搜索行用正文首行（转义后插）
@@ -525,7 +526,7 @@ export default {
         if (seq !== this._searchSeq) return
         // 搜索没连上不装「没有找到」：明说并给重试
         this.searchResults = []
-        this.searchError = '搜索没连上，可能是网络不通，可以重试'
+        this.searchError = t('搜索没连上，可能是网络不通，可以重试')
       } finally {
         if (seq === this._searchSeq) this.searching = false
       }
@@ -546,7 +547,7 @@ export default {
         this.searchNextOffset = offset + 20
       } catch (e) {
         if (seq !== this._searchSeq) return
-        this.searchMoreError = '更多笔记没加载出来，已显示的还在，可以重试'
+        this.searchMoreError = t('更多笔记没加载出来，已显示的还在，可以重试')
       }
       if (seq === this._searchSeq) this.searchMoreLoading = false
     },
@@ -562,13 +563,13 @@ export default {
       const d = new Date()
       const pad = (x) => String(x).padStart(2, '0')
       const today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-      if (s.slice(0, 10) === today) return '今天 ' + s.slice(11, 16)
+      if (s.slice(0, 10) === today) return t('今天 {time}', { time: s.slice(11, 16) })
       return s.slice(0, 10)
     },
     folderName(fid) {
-      if (!fid) return '未分类'
+      if (!fid) return t('未分类')
       const f = this.flatFolders.find(x => x.id === fid)
-      return f ? f.name : '未分类'
+      return f ? f.name : t('未分类')
     },
     readLocalDraft() {
       try {
@@ -645,7 +646,7 @@ export default {
       this.onFolderDragEnd()
       if (!drag || !f.id || f.id === drag.id) return
       if ((f.parent_id ?? null) !== (drag.parent_id ?? null)) {
-        toast.warning('只能在同一层里调整顺序')
+        toast.warning(t('只能在同一层里调整顺序'))
         return
       }
       await this.reorderFolder(drag.id, f.id, after)
@@ -661,7 +662,7 @@ export default {
       const idx = siblings.findIndex(n => n.id === me.id)
       const swapIdx = dir === 1 ? idx - 1 : idx + 1
       if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.length) {
-        toast.info(dir === 1 ? '已经是同层第一个了' : '已经是同层最后一个了')
+        toast.info(dir === 1 ? t('已经是同层第一个了') : t('已经是同层最后一个了'))
         return
       }
       await this.reorderFolder(me.id, siblings[swapIdx].id, dir !== 1)
@@ -694,13 +695,13 @@ export default {
           siblings[i].sort_order = i
           patched.push(siblings[i].id)
         }
-        toast.success('文件夹顺序已保存')
+        toast.success(t('文件夹顺序已保存'))
       } catch (e) {
         this.folders = snapshot
         for (const id of patched) {
           try { await api.patch('/folders/' + id, { sort_order: before[id] ?? 0 }) } catch { /* 尽力恢复，下面重拉对齐 */ }
         }
-        toast.error('顺序没保存成，已恢复原来的顺序，可以重试')
+        toast.error(t('顺序没保存成，已恢复原来的顺序，可以重试'))
         await this.loadFolders()
       } finally {
         this.folderOrderSaving = false
@@ -724,10 +725,10 @@ export default {
       try {
         await api.patch('/folders/' + this.renameTarget.id, { name })
         this.renameOpen = false; this.renameError = ''
-        toast.success('已重命名')
+        toast.success(t('已重命名'))
         await this.loadFolders()
       } catch (e) {
-        this.renameError = (e.response?.data?.error || '重命名没成功，可能是网络不通') + '，可以改个名字或点保存重试'
+        this.renameError = (e.response?.data?.error || t('重命名没成功，可能是网络不通')) + t('，可以改个名字或点保存重试')
       } finally { this.renaming = false }
     },
     askDeleteFolder() {
@@ -745,12 +746,12 @@ export default {
         await api.delete('/folders/' + this.folderDelTarget.id)
         this.folderDelOpen = false
         if (this.activeFolder === 'f' + this.folderDelTarget.id) this.activeFolder = 'all'
-        toast.success('文件夹已删除')
+        toast.success(t('文件夹已删除'))
         await this.loadFolders()
         await this.loadMyNotes()
       } catch (e) {
         // 失败留确认框和目标，点确认删除还能重试
-        this.folderDelError = (e.response?.data?.error || '删除没成功，可能是网络不通') + '，可以重试'
+        this.folderDelError = (e.response?.data?.error || t('删除没成功，可能是网络不通')) + t('，可以重试')
       } finally { this.deletingFolder = false }
     },
     async loadMyNotes() {
@@ -768,8 +769,8 @@ export default {
       } catch (e) {
         // 失败留旧列表并明说，不装「还没有笔记」、不摆假 0 篇
         this.notesError = this.myNotes.length
-          ? '没刷新成，下面还是之前的内容，可以重试。'
-          : '笔记没加载出来，可能是网络不通，可以重试。'
+          ? t('没刷新成，下面还是之前的内容，可以重试。')
+          : t('笔记没加载出来，可能是网络不通，可以重试。')
       }
       this.loading = false
     },
@@ -785,7 +786,7 @@ export default {
           if (this.searchText.trim()) this.doSearch()
         }
       } catch (e) {
-        if (!this.folders.length) this.foldersError = '文件夹没加载出来'
+        if (!this.folders.length) this.foldersError = t('文件夹没加载出来')
       }
     },
     openNewFolder() {
@@ -801,9 +802,9 @@ export default {
         this.newFolderName = ''; this.newFolderError = ''
         this.newFolderOpen = false
         await this.loadFolders()
-        toast.success('文件夹已创建')
+        toast.success(t('文件夹已创建'))
       } catch (e) {
-        this.newFolderError = (e.response?.data?.error || '创建没成功，可能是网络不通') + '，改个名字或点创建重试'
+        this.newFolderError = (e.response?.data?.error || t('创建没成功，可能是网络不通')) + t('，改个名字或点创建重试')
       } finally {
         this.creatingFolder = false
       }
@@ -816,7 +817,7 @@ export default {
         this.favSentences = list.slice(0, 5)
         this.favError = ''
       } catch (e) {
-        if (!this.favSentences.length) this.favError = '收藏的句子没加载出来，可能是网络不通。'
+        if (!this.favSentences.length) this.favError = t('收藏的句子没加载出来，可能是网络不通。')
       }
       this.favLoading = false
     },
@@ -849,7 +850,7 @@ export default {
         const r = await api.get('/docs/' + n.id)
         this.sentenceOptions = this.splitSentences(r.data && r.data.content)
       } catch (e) {
-        this.sentenceError = '这篇笔记没加载出来，可能是网络不通，可以重试。'
+        this.sentenceError = t('这篇笔记没加载出来，可能是网络不通，可以重试。')
       }
       this.sentenceLoading = false
     },
@@ -857,30 +858,30 @@ export default {
       if (!this.sentenceTarget) return
       try {
         const r = await api.post('/sentence-favorites', { doc_id: this.sentenceTarget.id, sentence: s })
-        toast.success(r.data && r.data.duplicated ? '这句已经收藏过了' : '已收藏')
+        toast.success(r.data && r.data.duplicated ? t('这句已经收藏过了') : t('已收藏'))
         this.sentenceOpen = false
         await this.loadFavorites()
       } catch (e) {
-        toast.error(e.response?.data?.error || '收藏失败')
+        toast.error(e.response?.data?.error || t('收藏失败'))
       }
     },
     async unfavSentence(s) {
       try {
         await api.delete('/sentence-favorites/' + s.id)
-        toast.success('已取消收藏')
+        toast.success(t('已取消收藏'))
         await this.loadFavorites()
       } catch (e) {
-        toast.error(e.response?.data?.error || '取消失败')
+        toast.error(e.response?.data?.error || t('取消失败'))
       }
     },
     // ── 字数与阅读进度（真实数据，不瞎编） ──
     // 字数：按列表返回的真实正文去 markdown 后计非空白字符；正文截到 2000 字，截断的标 2000+
     // 搜索结果行：正文只有摘要，字数用服务端按全文算好的 word_count
     wordCountText(n) {
-      if (typeof n.word_count === 'number') return n.word_count + ' 字'
+      if (typeof n.word_count === 'number') return t('{n} 字', { n: n.word_count })
       const raw = (n.content || '').replace(/[#>*`~|\-]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      if ((n.content || '').length >= 2000) return '2000+ 字'
-      return raw.replace(/\s/g, '').length + ' 字'
+      if ((n.content || '').length >= 2000) return t('2000+ 字')
+      return t('{n} 字', { n: raw.replace(/\s/g, '').length })
     },
     progressOf(n) {
       return this.progressMap[n.id] || null
@@ -888,8 +889,8 @@ export default {
     progressText(n) {
       const p = this.progressOf(n)
       if (!p) return ''
-      if (p.finished || (p.pct || 0) >= 98) return '已读完'
-      if ((p.pct || 0) > 0) return '已读 ' + p.pct + '%'
+      if (p.finished || (p.pct || 0) >= 98) return t('已读完')
+      if ((p.pct || 0) > 0) return t('已读 {pct}%', { pct: p.pct })
       return ''
     },
     async loadProgress() {
@@ -907,7 +908,7 @@ export default {
         this.reviewDue = (r.data.list || []).slice(0, 5)
         this.reviewError = ''
       } catch (e) {
-        if (!this.reviewDue.length) this.reviewError = '待复习没加载出来，可能是网络不通。'
+        if (!this.reviewDue.length) this.reviewError = t('待复习没加载出来，可能是网络不通。')
       }
       this.reviewLoading = false
     },
@@ -929,10 +930,10 @@ export default {
         const s = new Set(this.roomIds)
         if (wasIn) s.delete(n.id); else s.add(n.id)
         this.roomIds = s
-        toast.success(wasIn ? '已移出阅览室' : '已加入阅览室')
+        toast.success(wasIn ? t('已移出阅览室') : t('已加入阅览室'))
       } catch (e) {
         // 失败不假成功：状态不动，明说可重试
-        toast.error(e.response?.data?.error || (wasIn ? '移出没成，可能是网络不通，可以重试' : '加入没成，可能是网络不通，可以重试'))
+        toast.error(e.response?.data?.error || (wasIn ? t('移出没成，可能是网络不通，可以重试') : t('加入没成，可能是网络不通，可以重试')))
       } finally {
         const b = { ...this.roomBusy }; delete b[n.id]; this.roomBusy = b
       }
@@ -967,7 +968,7 @@ export default {
       const d = this.ctxMenu.doc
       this.closeCtxMenu()
       if (!d || this.pipelineBusy) return
-      if (!localStorage.getItem('kb_token')) { toast.warning('请先登录'); this.$router.push('/login'); return }
+      if (!localStorage.getItem('kb_token')) { toast.warning(t('请先登录')); this.$router.push('/login'); return }
       const payload = listPipelinePayload(d, target)
       if (!payload) return
       this.pipelineBusy = d.id + ':' + target
@@ -982,10 +983,10 @@ export default {
           params: payload, savedItems: [],
           at: new Date().toLocaleString('zh-CN', { hour12: false }),
         })
-        toast.success('已开始，去任务中心看进度')
+        toast.success(t('已开始，去任务中心看进度'))
         this.$router.push('/zhiyu/tasks')
       } catch (e) {
-        toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || '没建起来，稍后再试')
+        toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || t('没建起来，稍后再试'))
       }
       this.pipelineBusy = ''
     },
@@ -1034,14 +1035,14 @@ export default {
           if (hit) hit.folder_id = this.moveFolderId
         }
         this.moveOpen = false; this.moveError = ''
-        toast.success('已移入' + this.folderName(this.moveFolderId))
+        toast.success(t('已移入{folder}', { folder: this.folderName(this.moveFolderId) }))
         await this.loadMyNotes()
         await this.loadFolders()
         // 搜索进行中时结果是移动前的快照，重新搜一次才跟得上这次移动
         if (this.searchResults !== null) this.doSearch()
       } catch (e) {
         // 失败留面板和目标，点确认移动还能重试
-        this.moveError = (e.response?.data?.error || '移动没成功，可能是网络不通') + '，可以重试'
+        this.moveError = (e.response?.data?.error || t('移动没成功，可能是网络不通')) + t('，可以重试')
       } finally {
         this.moving = false
       }
@@ -1059,12 +1060,12 @@ export default {
         this.myNotes = this.myNotes.filter(n => n.id !== this.delTarget.id)
         if (this.searchResults !== null) this.searchResults = this.searchResults.filter(n => n.id !== this.delTarget.id)
         if (this.searchResults !== null) this.doSearch()
-        toast.success('已移入回收站，30 天内能恢复')
+        toast.success(t('已移入回收站，30 天内能恢复'))
         this.delOpen = false
         this.delTarget = null
       } catch (err) {
         // 失败留弹窗，点移入回收站还能重试，不关掉装没事
-        toast.error('删除失败：' + ((err.response?.data?.error) || '网络异常，可以重试'))
+        toast.error(t('删除失败：{msg}', { msg: (err.response?.data?.error) || t('网络异常，可以重试') }))
       } finally {
         this.deleting = false
       }

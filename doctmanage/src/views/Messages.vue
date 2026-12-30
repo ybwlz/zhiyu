@@ -5,39 +5,39 @@
         <div class="head-row">
           <span class="head-left">
             <!-- 批次 12 任务 7：桌面端回应用的返回按钮（消息页全屏后应用壳没了） -->
-            <button class="head-back" type="button" data-tip="返回每日简报" aria-label="返回" @click="backToApp">←</button>
-            <h1 class="head-title"><AppIcon name="chat" /> 消息</h1>
+            <button class="head-back" type="button" :data-tip="$t('返回每日简报')" :aria-label="$t('返回')" @click="backToApp">←</button>
+            <h1 class="head-title"><AppIcon name="chat" /> {{ $t('消息') }}</h1>
           </span>
           <span class="head-acts">
-            <button class="head-btn msg-menu-btn" type="button" aria-label="消息菜单" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><AppIcon name="menu" /></button>
+            <button class="head-btn msg-menu-btn" type="button" :aria-label="$t('消息菜单')" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><AppIcon name="menu" /></button>
           </span>
         </div>
         <div v-if="menuOpen" class="msg-menu" role="menu" v-trap.menu="() => menuOpen = false">
-          <button type="button" @click="menuOpen = false; openGroupCreate()"><AppIcon name="users" /> 新建群聊</button>
-          <button type="button" :disabled="readAllBusy" @click="menuOpen = false; readAllMessages()"><AppIcon name="check" /> {{ readAllBusy ? '正在标已读…' : (totalUnread ? '全部已读（' + totalUnread + '）' : '全部已读') }}</button>
-          <button type="button" @click="menuOpen = false; $router.push('/zhiyu/settings/privacy')"><AppIcon name="settings" /> 消息与隐私设置</button>
+          <button type="button" @click="menuOpen = false; openGroupCreate()"><AppIcon name="users" /> {{ $t('新建群聊') }}</button>
+          <button type="button" :disabled="readAllBusy" @click="menuOpen = false; readAllMessages()"><AppIcon name="check" /> {{ readAllBusy ? $t('正在标已读…') : (totalUnread ? $t('全部已读（{n}）', { n: totalUnread }) : $t('全部已读')) }}</button>
+          <button type="button" @click="menuOpen = false; $router.push('/zhiyu/settings/privacy')"><AppIcon name="settings" /> {{ $t('消息与隐私设置') }}</button>
         </div>
         <div class="msg-search">
           <AppIcon name="search" />
-          <input v-model="q" type="search" aria-label="搜索会话" placeholder="搜索会话、群聊或最近消息" />
-          <button v-if="q" class="msg-search-clear" type="button" data-tip="清空搜索" aria-label="清空搜索" @click="q = ''"><AppIcon name="x" /></button>
+          <input v-model="q" type="search" :aria-label="$t('搜索会话')" :placeholder="$t('搜索会话、群聊或最近消息')" />
+          <button v-if="q" class="msg-search-clear" type="button" :data-tip="$t('清空搜索')" :aria-label="$t('清空搜索')" @click="q = ''"><AppIcon name="x" /></button>
         </div>
       </div>
 
-      <div v-if="listLoading && !convs.length && !groups.length && !aiInfo" class="center empty">正在加载会话…</div>
+      <div v-if="listLoading && !convs.length && !groups.length && !aiInfo" class="center empty">{{ $t('正在加载会话…') }}</div>
       <div v-else-if="listError && !convs.length && !groups.length && !aiInfo" class="center empty">
-        会话没加载出来<br /><span class="sub">不是没有会话，是这次没拉到</span>
-        <button class="empty-go" type="button" @click="loadAll">重新加载</button>
+        {{ $t('会话没加载出来') }}<br /><span class="sub">{{ $t('不是没有会话，是这次没拉到') }}</span>
+        <button class="empty-go" type="button" @click="loadAll">{{ $t('重新加载') }}</button>
       </div>
-      <div v-else-if="listError" class="list-warn">刷新没成功，下面还是上次的会话
-        <button type="button" @click="loadAll">重试</button></div>
+      <div v-else-if="listError" class="list-warn">{{ $t('刷新没成功，下面还是上次的会话') }}
+        <button type="button" @click="loadAll">{{ $t('重试') }}</button></div>
 
       <!-- AI 助手（官方账号，默认置顶会话） -->
       <div v-if="aiInfo && showAi" class="msg-item ai" tabindex="0" role="button" :aria-current="!activeGroup && active === (aiInfo.public_id || aiInfo.id) ? 'true' : undefined" :class="{ on: !activeGroup && active === (aiInfo.public_id || aiInfo.id) }" @click="openConv(aiInfo.public_id || aiInfo.id)" @keydown.enter.prevent="openConv(aiInfo.public_id || aiInfo.id)" @keydown.space.prevent="openConv(aiInfo.public_id || aiInfo.id)">
         <div class="m-avatar ai-avatar"><AiAvatar /></div>
         <div class="m-info">
-          <div class="m-top"><span class="m-name">{{ aiInfo.nickname || 'AI 助手' }}</span><span class="m-type">官方账号</span></div>
-          <div class="m-last">随时问我问题，对话会一直保留</div>
+          <div class="m-top"><span class="m-name">{{ aiInfo.nickname || $t('AI 助手') }}</span><span class="m-type">{{ $t('官方账号') }}</span></div>
+          <div class="m-last">{{ $t('随时问我问题，对话会一直保留') }}</div>
         </div>
       </div>
 
@@ -47,14 +47,14 @@
           <span v-if="noticesUnread" class="m-badge">{{ noticesUnread > 99 ? '99+' : noticesUnread }}</span>
         </div>
         <div class="m-info">
-          <div class="m-top"><span class="m-name">系统通知</span><span class="m-type">系统</span><span v-if="latestNotice" class="m-time">{{ fmtTime(latestNotice.created_at) }}</span></div>
-          <div class="m-last" :class="{ unread: noticesUnread }">{{ latestNotice ? latestNotice.title : '站长发来的通知会出现在这里' }}</div>
+          <div class="m-top"><span class="m-name">{{ $t('系统通知') }}</span><span class="m-type">{{ $t('系统') }}</span><span v-if="latestNotice" class="m-time">{{ fmtTime(latestNotice.created_at) }}</span></div>
+          <div class="m-last" :class="{ unread: noticesUnread }">{{ latestNotice ? latestNotice.title : $t('站长发来的通知会出现在这里') }}</div>
         </div>
       </div>
 
       <!-- 群聊 -->
       <template v-if="filteredGroups.length">
-        <div class="list-divider">群聊 · {{ filteredGroups.length }}</div>
+        <div class="list-divider">{{ $t('群聊') }} · {{ filteredGroups.length }}</div>
         <div v-for="g in filteredGroups" :key="g.id" class="msg-item" tabindex="0" role="button" :class="{ on: activeGroup === g.id, pinned: g.pinned }" @click="onConvRowClick(() => openGroup(g.id))" @contextmenu.prevent="openConvMenu($event, 'group', g)" @pointerdown="startLongPress($event, 'group', g)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openGroup(g.id)" @keydown.space.prevent="openGroup(g.id)" @keydown="openConvMenuKey($event, 'group', g)">
           <div class="m-avatar group-avatar">
             <img loading="lazy" decoding="async" v-if="g.avatar" :src="thumbUrl(g.avatar, 96)" alt="" />
@@ -68,7 +68,7 @@
             <span v-if="g.unread_count" class="m-badge" :class="{ muted: g.muted }">{{ g.unread_count > 99 ? '99+' : g.unread_count }}</span>
           </div>
           <div class="m-info">
-            <div class="m-top"><span class="m-name">{{ g.name }}</span><span v-if="g.pinned" class="m-type pin-tag">置顶</span><span v-if="g.muted" class="m-type mute-tag">免打扰</span><span class="m-type">群聊 · {{ g.member_count }} 人</span><span class="m-time">{{ fmtTime(g.last_at) }}</span></div>
+            <div class="m-top"><span class="m-name">{{ g.name }}</span><span v-if="g.pinned" class="m-type pin-tag">{{ $t('置顶') }}</span><span v-if="g.muted" class="m-type mute-tag">{{ $t('免打扰') }}</span><span class="m-type">{{ $t('群聊 · {n} 人', { n: g.member_count }) }}</span><span class="m-time">{{ fmtTime(g.last_at) }}</span></div>
             <div class="m-last" :class="{ unread: g.unread_count }">{{ groupPreviewText(g) }}</div>
           </div>
         </div>
@@ -76,34 +76,34 @@
 
       <!-- 私聊 -->
       <template v-if="filteredConvs.length">
-        <div class="list-divider">私聊 · {{ filteredConvs.length }}</div>
+        <div class="list-divider">{{ $t('私聊') }} · {{ filteredConvs.length }}</div>
         <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" tabindex="0" role="button" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id), pinned: c.pinned }" @click="onConvRowClick(() => openConv(c.peer.public_id || c.peer.id))" @contextmenu.prevent="openConvMenu($event, 'direct', c)" @pointerdown="startLongPress($event, 'direct', c)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown.space.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown="openConvMenuKey($event, 'direct', c)">
           <div class="m-avatar">
             <img loading="lazy" decoding="async" v-if="c.peer.avatar" :src="thumbUrl(c.peer.avatar, 96)" alt="" />
             <span v-else>{{ (c.peer.remark || c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
             <span v-if="c.unread" class="m-badge" :class="{ muted: c.muted }">{{ c.unread > 99 ? '99+' : c.unread }}</span>
-            <span v-if="c.online" class="online-dot" title="在线"></span>
+            <span v-if="c.online" class="online-dot" :title="$t('在线')"></span>
           </div>
           <div class="m-info">
             <div class="m-top">
-              <span class="m-name">{{ c.peer.remark || c.peer.nickname || c.peer.username || '未知用户' }}</span>
-              <span v-if="c.pinned" class="m-type pin-tag">置顶</span><span v-if="c.muted" class="m-type mute-tag">免打扰</span>
-              <span class="m-type">单聊</span>
+              <span class="m-name">{{ c.peer.remark || c.peer.nickname || c.peer.username || $t('未知用户') }}</span>
+              <span v-if="c.pinned" class="m-type pin-tag">{{ $t('置顶') }}</span><span v-if="c.muted" class="m-type mute-tag">{{ $t('免打扰') }}</span>
+              <span class="m-type">{{ $t('单聊') }}</span>
               <span class="m-time">{{ fmtTime(c.last_at) }}</span>
             </div>
-            <div class="m-last" :class="{ unread: c.unread }">{{ (c.mine ? '我：' : '') + previewOf(c.last, c.last_kind) }}</div>
+            <div class="m-last" :class="{ unread: c.unread }">{{ (c.mine ? $t('我：') : '') + previewOf(c.last, c.last_kind) }}</div>
           </div>
         </div>
       </template>
 
       <div v-if="q && !filteredConvs.length && !filteredGroups.length && !showAi && !showNotices" class="search-empty">
-        没有找到相关会话<br /><span class="sub">换个关键词试试</span>
+        {{ $t('没有找到相关会话') }}<br /><span class="sub">{{ $t('换个关键词试试') }}</span>
       </div>
 
       <div v-if="!q && !listLoading && !listError && !convs.length && !groups.length" class="center empty">
         <div class="empty-emoji"><AppIcon name="mail" /></div>
-        还没有私聊或群聊<br /><span class="sub">在别人主页点「消息」即可开聊，AI 助手和系统通知在上面</span>
-        <button class="empty-go" type="button" @click="$router.push('/zhiyu/notes')">去广场看看</button>
+        {{ $t('还没有私聊或群聊') }}<br /><span class="sub">{{ $t('在别人主页点「消息」即可开聊，AI 助手和系统通知在上面') }}</span>
+        <button class="empty-go" type="button" @click="$router.push('/zhiyu/notes')">{{ $t('去广场看看') }}</button>
       </div>
     </div>
 
@@ -111,9 +111,9 @@
     <div v-if="convMenu" class="conv-menu-mask" @click="convMenu = null" @contextmenu.prevent="convMenu = null" @keydown.esc="convMenu = null">
       <div class="conv-menu" role="menu" :style="{ left: convMenu.x + 'px', top: convMenu.y + 'px' }" @click.stop>
         <div class="conv-menu-name">{{ convMenu.name }}</div>
-        <button type="button" role="menuitem" :disabled="convMenu.busy" @click="toggleConvPref('pinned')">{{ convMenu.pinned ? '取消置顶' : '置顶会话' }}</button>
-        <button type="button" role="menuitem" :disabled="convMenu.busy" @click="toggleConvPref('muted')">{{ convMenu.muted ? '取消免打扰' : '消息免打扰' }}</button>
-        <p class="conv-menu-note">{{ convMenu.scope === 'group' ? '免打扰后普通消息不弹通知，@你仍会提醒；未读照常显示。' : '免打扰后未读照常显示，只是不再弹通知。' }}</p>
+        <button type="button" role="menuitem" :disabled="convMenu.busy" @click="toggleConvPref('pinned')">{{ convMenu.pinned ? $t('取消置顶') : $t('置顶会话') }}</button>
+        <button type="button" role="menuitem" :disabled="convMenu.busy" @click="toggleConvPref('muted')">{{ convMenu.muted ? $t('取消免打扰') : $t('消息免打扰') }}</button>
+        <p class="conv-menu-note">{{ convMenu.scope === 'group' ? $t('免打扰后普通消息不弹通知，@你仍会提醒；未读照常显示。') : $t('免打扰后未读照常显示，只是不再弹通知。') }}</p>
       </div>
     </div>
 
@@ -124,19 +124,19 @@
       <!-- 系统通知 -->
       <template v-if="activeNotices">
         <div class="chat-head notice-head">
-          <button class="chat-back" data-tip="返回列表" aria-label="返回列表" @click="backToList">←</button>
+          <button class="chat-back" :data-tip="$t('返回列表')" :aria-label="$t('返回列表')" @click="backToList">←</button>
           <div class="ch-user">
             <span class="ch-avatar sys-avatar"><AppIcon name="megaphone" /></span>
             <div class="ch-txt">
-              <div class="ch-name">系统通知</div>
-              <div class="ch-id">站长发来的通知</div>
+              <div class="ch-name">{{ $t('系统通知') }}</div>
+              <div class="ch-id">{{ $t('站长发来的通知') }}</div>
             </div>
           </div>
         </div>
         <div class="chat-body notice-body">
-          <div v-if="listError && !notices.length" class="center empty">系统通知没加载出来<br /><span class="sub">不是没有通知，是这次没拉到</span>
-            <button class="empty-go" type="button" @click="loadNotices">重新加载</button></div>
-          <div v-else-if="!notices.length" class="center empty"><div class="empty-emoji"><AppIcon name="megaphone" /></div>暂无系统通知</div>
+          <div v-if="listError && !notices.length" class="center empty">{{ $t('系统通知没加载出来') }}<br /><span class="sub">{{ $t('不是没有通知，是这次没拉到') }}</span>
+            <button class="empty-go" type="button" @click="loadNotices">{{ $t('重新加载') }}</button></div>
+          <div v-else-if="!notices.length" class="center empty"><div class="empty-emoji"><AppIcon name="megaphone" /></div>{{ $t('暂无系统通知') }}</div>
           <div v-for="n in notices" :key="n.id" class="notice-row" :class="{ unread: !n.is_read }">
             <div class="notice-title">{{ n.title }}</div>
             <div class="notice-content">{{ n.content }}</div>
@@ -148,7 +148,7 @@
       <!-- 群聊会话 -->
       <template v-else-if="activeGroup">
         <div class="chat-head">
-          <button class="chat-back" data-tip="返回列表" aria-label="返回列表" @click="backToList">←</button>
+          <button class="chat-back" :data-tip="$t('返回列表')" :aria-label="$t('返回列表')" @click="backToList">←</button>
           <div class="ch-user">
             <span class="ch-avatar group-avatar">
               <img loading="lazy" decoding="async" v-if="activeGroupRow && activeGroupRow.avatar" :src="thumbUrl(activeGroupRow.avatar, 96)" alt="" />
@@ -162,51 +162,51 @@
             </span>
             <div class="ch-txt">
               <div class="ch-name">{{ gName }}</div>
-              <div class="ch-id">{{ gMembers.length }} 位成员</div>
+              <div class="ch-id">{{ $t('{n} 位成员', { n: gMembers.length }) }}</div>
             </div>
           </div>
-          <button class="ch-manage" data-tip="搜索聊天记录" aria-label="搜索群聊天记录" @click="openGroupSearch"><AppIcon name="search" /></button>
-          <button class="ch-manage" data-tip="群管理" aria-label="群管理" @click="openGroupSettings"><AppIcon name="settings" /></button>
+          <button class="ch-manage" :data-tip="$t('搜索聊天记录')" :aria-label="$t('搜索群聊天记录')" @click="openGroupSearch"><AppIcon name="search" /></button>
+          <button class="ch-manage" :data-tip="$t('群管理')" :aria-label="$t('群管理')" @click="openGroupSettings"><AppIcon name="settings" /></button>
         </div>
-        <div v-if="gAnnouncement" class="g-ann-bar"><AppIcon name="megaphone" /><span>群公告：{{ gAnnouncement }}</span></div>
+        <div v-if="gAnnouncement" class="g-ann-bar"><AppIcon name="megaphone" /><span>{{ $t('群公告：') }}{{ gAnnouncement }}</span></div>
         <div class="chat-body" ref="gBody" @scroll="onChatScroll('group', $event)">
           <div v-if="gMsgs.length" class="earlier-bar">
-            <button v-if="gEarlierError" type="button" class="earlier-btn err" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? '正在加载…' : '更早的消息没加载出来，点此重试' }}</button>
-            <button v-else-if="gHasMore" type="button" class="earlier-btn" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? '正在加载更早的消息…' : '加载更早的消息' }}</button>
-            <span v-else class="earlier-end">没有更早的消息了</span>
+            <button v-if="gEarlierError" type="button" class="earlier-btn err" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? $t('正在加载…') : $t('更早的消息没加载出来，点此重试') }}</button>
+            <button v-else-if="gHasMore" type="button" class="earlier-btn" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? $t('正在加载更早的消息…') : $t('加载更早的消息') }}</button>
+            <span v-else class="earlier-end">{{ $t('没有更早的消息了') }}</span>
           </div>
-          <div v-if="gGone && !gMsgs.length" class="center empty">{{ gGone }}<br /><span class="sub">这条提醒对应的群聊已经进不去了</span>
-            <button class="empty-go" type="button" @click="activeGroup = null; gGone = ''">回会话列表</button></div>
-          <div v-else-if="chatError && !gMsgs.length" class="center empty">群消息没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
-            <button class="empty-go" type="button" @click="loadGMsgs">重新加载</button></div>
-          <div v-else-if="chatLoading && !gMsgs.length" class="center empty">正在加载群消息…</div>
-          <div v-else-if="!gMsgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>群聊刚建立，说句话吧</div>
+          <div v-if="gGone && !gMsgs.length" class="center empty">{{ gGone }}<br /><span class="sub">{{ $t('这条提醒对应的群聊已经进不去了') }}</span>
+            <button class="empty-go" type="button" @click="activeGroup = null; gGone = ''">{{ $t('回会话列表') }}</button></div>
+          <div v-else-if="chatError && !gMsgs.length" class="center empty">{{ $t('群消息没加载出来') }}<br /><span class="sub">{{ $t('不是没有消息，是这次没拉到') }}</span>
+            <button class="empty-go" type="button" @click="loadGMsgs">{{ $t('重新加载') }}</button></div>
+          <div v-else-if="chatLoading && !gMsgs.length" class="center empty">{{ $t('正在加载群消息…') }}</div>
+          <div v-else-if="!gMsgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>{{ $t('群聊刚建立，说句话吧') }}</div>
           <template v-for="(m, i) in gMsgs" :key="m.id">
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
-            <div v-if="m.kind === 'recalled'" class="recall-row" :data-gmsg-id="m.id" :class="{ 'gmsg-highlight': highlightGMsg === m.id }">{{ m.content }}</div>
+            <div v-if="m.kind === 'recalled'" class="recall-row" :data-gmsg-id="m.id" :class="{ 'gmsg-highlight': highlightGMsg === m.id }">{{ $t(m.content) }}</div>
             <div v-else class="chat-row" :data-gmsg-id="m.id" :class="{ mine: m.sender_id === meId, 'gmsg-highlight': highlightGMsg === m.id }">
               <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file', 'voice-only': m.kind === 'voice' }">
                 <span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>
                 <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
                   :style="{ width: voiceBubbleWidth(m.attachment.duration) + 'px' }"
-                  :aria-label="(voicePlayingId === m.id ? '暂停' : (voicePausedId === m.id ? '继续播放' : '播放')) + '语音' + (m.attachment.duration ? '，' + m.attachment.duration + '秒' : '')"
+                  :aria-label="$t(voicePlayingId === m.id ? $t('暂停语音') : (voicePausedId === m.id ? $t('继续播放语音') : $t('播放语音'))) + (m.attachment.duration ? $t('，{n}秒', { n: m.attachment.duration }) : '')"
                   @click="toggleVoicePlay(m)">
                   <AppIcon :name="voicePlayingId === m.id ? 'pause' : 'play'" class="voice-ic" />
                   <span class="voice-bars" aria-hidden="true"><i v-for="(h, bi) in voiceBars" :key="bi" :style="{ height: h + 'px' }" :class="{ on: (voiceProgress[m.id] || 0) >= (bi + 1) / voiceBars.length }"></i></span>
                   <span class="voice-dur">{{ fmtVoiceDuration(m.attachment.duration) }}</span>
                   <span class="voice-progress" aria-hidden="true"><i :style="{ width: ((voiceProgress[m.id] || 0) * 100) + '%' }"></i></span>
                 </button>
-                <span v-if="m.kind === 'voice' && voiceErrorId === m.id" class="voice-err">播放失败，点气泡重试</span>
+                <span v-if="m.kind === 'voice' && voiceErrorId === m.id" class="voice-err">{{ $t('播放失败，点气泡重试') }}</span>
                 <a v-else-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'group')">
                   <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
                   <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                   <AppIcon name="download" class="file-dl" />
                 </a>
-                <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" tabindex="0" role="button" aria-label="查看大图" @keydown.enter.prevent.self="openImage(m.content)" @keydown.space.prevent.self="openImage(m.content)" @click="openImage(m.content)" />
+                <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" :alt="$t('图片')" tabindex="0" role="button" :aria-label="$t('查看大图')" @keydown.enter.prevent.self="openImage(m.content)" @keydown.space.prevent.self="openImage(m.content)" @click="openImage(m.content)" />
                 <template v-else-if="!(m.kind === 'voice' && m.attachment)">{{ m.content }}</template>
               </div>
-              <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
-              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && !m._tmp && m.read_count > 0" class="read-mark"> · 已读 {{ m.read_count }}/{{ Math.max(gMemberCount - 1, 1) }}</span><button v-if="canRecall(m, 'group')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'group')">{{ recallBusy === m.id ? '撤回中…' : '撤回' }}</button></div>
+              <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? $t('重发中…') : $t('没发出去 · 点此重发') }}</button>
+              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && !m._tmp && m.read_count > 0" class="read-mark"> · {{ $t('已读 {a}/{b}', { a: m.read_count, b: Math.max(gMemberCount - 1, 1) }) }}</span><button v-if="canRecall(m, 'group')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'group')">{{ recallBusy === m.id ? $t('撤回中…') : $t('撤回') }}</button></div>
             </div>
           </template>
         </div>
@@ -214,146 +214,146 @@
         <!-- 群已解散/不在群里：不给输入框，免得打了半天发不出去 -->
         <div v-if="!gGone" class="chat-input-area">
           <div class="chat-tools">
-            <button class="tool-btn" type="button" data-tip="发送图片" aria-label="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
-            <button class="tool-btn" type="button" data-tip="发送文件" aria-label="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
-            <button class="tool-btn" type="button" data-tip="表情" aria-label="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
-            <button class="tool-btn" type="button" data-tip="发送语音（最长 60 秒）" aria-label="发送语音" :disabled="uploading || voiceRecording" @click="startVoiceRecord"><AppIcon name="mic" /></button>
-            <button class="tool-btn mention-btn" type="button" data-tip="@群员提醒他" aria-label="@群员" @click="openMentionPicker">@</button>
-            <span v-if="uploading" class="tool-tip">上传中…</span>
+            <button class="tool-btn" type="button" :data-tip="$t('发送图片')" :aria-label="$t('发送图片')" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
+            <button class="tool-btn" type="button" :data-tip="$t('发送文件')" :aria-label="$t('发送文件')" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
+            <button class="tool-btn" type="button" :data-tip="$t('表情')" :aria-label="$t('表情')" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+            <button class="tool-btn" type="button" :data-tip="$t('发送语音（最长 60 秒）')" :aria-label="$t('发送语音')" :disabled="uploading || voiceRecording" @click="startVoiceRecord"><AppIcon name="mic" /></button>
+            <button class="tool-btn mention-btn" type="button" :data-tip="$t('@群员提醒他')" :aria-label="$t('@群员')" @click="openMentionPicker">@</button>
+            <span v-if="uploading" class="tool-tip">{{ $t('上传中…') }}</span>
           </div>
-          <div v-if="mentionOpen" ref="mentionPanel" class="mention-panel" role="listbox" aria-label="选择要提醒的群员">
-            <div v-if="!gMembers.length" class="mention-empty">群成员没加载出来，先重新打开这个群再 @</div>
-            <div v-else-if="!mentionCandidates.length" class="mention-empty">没有匹配的群员</div>
+          <div v-if="mentionOpen" ref="mentionPanel" class="mention-panel" role="listbox" :aria-label="$t('选择要提醒的群员')">
+            <div v-if="!gMembers.length" class="mention-empty">{{ $t('群成员没加载出来，先重新打开这个群再 @') }}</div>
+            <div v-else-if="!mentionCandidates.length" class="mention-empty">{{ $t('没有匹配的群员') }}</div>
             <button v-for="(m, mi) in mentionCandidates" :key="m.id" type="button" class="mention-row" :class="{ active: mi === mentionIndex }" role="option" :aria-selected="mi === mentionIndex" @mouseenter="mentionIndex = mi" @click="pickMention(m)">
               <span class="mention-ava"><img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 64)" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
               <span class="mention-name">{{ m.nickname || m.username }}</span>
               <span class="mention-uname">@{{ m.username }}</span>
             </button>
           </div>
-          <div v-if="emojiOpen" class="emoji-panel" role="dialog" aria-label="选择表情" v-trap.menu="() => emojiOpen = false">
+          <div v-if="emojiOpen" class="emoji-panel" role="dialog" :aria-label="$t('选择表情')" v-trap.menu="() => emojiOpen = false">
             <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
           </div>
           <div v-if="voiceRecording" class="voice-rec-bar" role="status">
             <span class="voice-rec-dot" aria-hidden="true"></span>
-            <span class="voice-rec-txt">正在录音 {{ voiceSeconds }}″ / {{ VOICE_MAX_SECONDS }}″</span>
-            <button type="button" class="voice-rec-cancel" @click="cancelVoiceRecord">取消</button>
-            <button type="button" class="voice-rec-send" @click="finishVoiceRecord">完成发送</button>
+            <span class="voice-rec-txt">{{ $t('正在录音') }} {{ voiceSeconds }}″ / {{ VOICE_MAX_SECONDS }}″</span>
+            <button type="button" class="voice-rec-cancel" @click="cancelVoiceRecord">{{ $t('取消') }}</button>
+            <button type="button" class="voice-rec-send" @click="finishVoiceRecord">{{ $t('完成发送') }}</button>
           </div>
           <div v-else-if="voiceErr" class="voice-rec-bar err" role="alert">
             <span class="voice-rec-txt">{{ voiceErr }}</span>
-            <button type="button" class="voice-rec-send" @click="startVoiceRecord">重试</button>
-            <button type="button" class="voice-rec-cancel" aria-label="关闭录音提示" @click="voiceErr = ''">✕</button>
+            <button type="button" class="voice-rec-send" @click="startVoiceRecord">{{ $t('重试') }}</button>
+            <button type="button" class="voice-rec-cancel" :aria-label="$t('关闭录音提示')" @click="voiceErr = ''">✕</button>
           </div>
           <div class="chat-input-row">
-            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="发送到群聊" placeholder="发送到群聊…（@昵称或@用户名 可以提醒群员）" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
-            <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
+            <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" :aria-label="$t('发送到群聊')" :placeholder="$t('发送到群聊…（@昵称或@用户名 可以提醒群员）')" :title="$t('Enter 发送，Shift+Enter 换行')" @keydown="onEnterKey" @input="onDraftInput"></textarea>
+            <button class="send-btn" :disabled="sending || !draft.trim()" @click="send">{{ sending ? $t('发送中…') : $t('发送') }}</button>
           </div>
         </div>
       </template>
 
       <!-- 私聊会话 -->
       <template v-else>
-        <div v-if="chatLoading && !peer" class="center empty big">正在加载会话…</div>
-        <div v-else-if="chatError && !peer" class="center empty big">会话没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
-          <button class="empty-go" type="button" @click="loadMsgs">重新加载</button></div>
+        <div v-if="chatLoading && !peer" class="center empty big">{{ $t('正在加载会话…') }}</div>
+        <div v-else-if="chatError && !peer" class="center empty big">{{ $t('会话没加载出来') }}<br /><span class="sub">{{ $t('不是没有消息，是这次没拉到') }}</span>
+          <button class="empty-go" type="button" @click="loadMsgs">{{ $t('重新加载') }}</button></div>
         <div v-else-if="!peer" class="center empty big">
           <div class="empty-emoji"><AppIcon name="chat" /></div>
-          选择左侧会话开始聊天
+          {{ $t('选择左侧会话开始聊天') }}
         </div>
         <template v-else>
           <div class="chat-head">
-            <button class="chat-back" data-tip="返回列表" aria-label="返回列表" @click="backToList">←</button>
-            <div class="ch-user" tabindex="0" role="button" :aria-label="'查看' + (peer.remark || peer.nickname || peer.username) + '的主页'" @keydown.enter.prevent.self="goUser(peer.public_id || peer.id)" @keydown.space.prevent.self="goUser(peer.public_id || peer.id)" @click="goUser(peer.public_id || peer.id)">
+            <button class="chat-back" :data-tip="$t('返回列表')" :aria-label="$t('返回列表')" @click="backToList">←</button>
+            <div class="ch-user" tabindex="0" role="button" :aria-label="$t('查看{name}的主页', { name: peer.remark || peer.nickname || peer.username })" @keydown.enter.prevent.self="goUser(peer.public_id || peer.id)" @keydown.space.prevent.self="goUser(peer.public_id || peer.id)" @click="goUser(peer.public_id || peer.id)">
               <span class="ch-avatar" :class="{ 'ai-avatar': peer.username === 'ai' }">
                 <img loading="lazy" decoding="async" v-if="peer.avatar" :src="thumbUrl(peer.avatar, 96)" alt="" />
                 <AiAvatar v-else-if="peer.username === 'ai'" />
                 <span v-else>{{ (peer.remark || peer.nickname || peer.username || '?').slice(0, 1) }}</span>
-                <span v-if="peerOnline" class="online-dot" title="在线"></span>
+                <span v-if="peerOnline" class="online-dot" :title="$t('在线')"></span>
               </span>
               <div class="ch-txt">
                 <div class="ch-name">{{ peer.remark || peer.nickname || peer.username }}</div>
-                <div class="ch-id"><template v-if="peer.remark">{{ peer.nickname || peer.username }} · </template>@{{ peer.username }} · {{ peerOnline ? '在线' : '离线' }}</div>
+                <div class="ch-id"><template v-if="peer.remark">{{ peer.nickname || peer.username }} · </template>@{{ peer.username }} · {{ peerOnline ? $t('在线') : $t('离线') }}</div>
               </div>
             </div>
             <!-- 批次 12 任务 13：AI 会话导出为 Markdown（仅 AI 助手会话显示） -->
-            <button class="ch-manage" data-tip="搜索聊天记录" aria-label="搜索聊天记录" @click="openDmSearch"><AppIcon name="search" /></button>
-            <button v-if="peer.username === 'ai' && msgs.length" class="ch-export" data-tip="导出对话为 Markdown" aria-label="导出对话为 Markdown" @click="exportAiChat"><AppIcon name="download" />导出</button>
-            <button class="ch-clear" data-tip="清空聊天记录" aria-label="清空聊天记录" @click="clearOpen = true"><AppIcon name="trash" /></button>
+            <button class="ch-manage" :data-tip="$t('搜索聊天记录')" :aria-label="$t('搜索聊天记录')" @click="openDmSearch"><AppIcon name="search" /></button>
+            <button v-if="peer.username === 'ai' && msgs.length" class="ch-export" :data-tip="$t('导出对话为 Markdown')" :aria-label="$t('导出对话为 Markdown')" @click="exportAiChat"><AppIcon name="download" />{{ $t('导出') }}</button>
+            <button class="ch-clear" :data-tip="$t('清空聊天记录')" :aria-label="$t('清空聊天记录')" @click="clearOpen = true"><AppIcon name="trash" /></button>
           </div>
           <div class="chat-body" ref="chatBody" @scroll="onChatScroll('direct', $event)">
             <div v-if="msgs.length" class="earlier-bar">
-              <button v-if="earlierError" type="button" class="earlier-btn err" :disabled="earlierLoading" @click="loadEarlier('direct')">{{ earlierLoading ? '正在加载…' : '更早的消息没加载出来，点此重试' }}</button>
-              <button v-else-if="hasMore" type="button" class="earlier-btn" :disabled="earlierLoading" @click="loadEarlier('direct')">{{ earlierLoading ? '正在加载更早的消息…' : '加载更早的消息' }}</button>
-              <span v-else class="earlier-end">没有更早的消息了</span>
+              <button v-if="earlierError" type="button" class="earlier-btn err" :disabled="earlierLoading" @click="loadEarlier('direct')">{{ earlierLoading ? $t('正在加载…') : $t('更早的消息没加载出来，点此重试') }}</button>
+              <button v-else-if="hasMore" type="button" class="earlier-btn" :disabled="earlierLoading" @click="loadEarlier('direct')">{{ earlierLoading ? $t('正在加载更早的消息…') : $t('加载更早的消息') }}</button>
+              <span v-else class="earlier-end">{{ $t('没有更早的消息了') }}</span>
             </div>
-            <div v-if="chatError && !msgs.length" class="center empty">消息没加载出来<br /><span class="sub">不是没有消息，是这次没拉到</span>
-              <button class="empty-go" type="button" @click="loadMsgs">重新加载</button></div>
-            <div v-else-if="chatLoading && !msgs.length" class="center empty">正在加载消息…</div>
-            <div v-else-if="!msgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>还没有消息，打个招呼吧</div>
+            <div v-if="chatError && !msgs.length" class="center empty">{{ $t('消息没加载出来') }}<br /><span class="sub">{{ $t('不是没有消息，是这次没拉到') }}</span>
+              <button class="empty-go" type="button" @click="loadMsgs">{{ $t('重新加载') }}</button></div>
+            <div v-else-if="chatLoading && !msgs.length" class="center empty">{{ $t('正在加载消息…') }}</div>
+            <div v-else-if="!msgs.length" class="center empty"><div class="empty-emoji"><AppIcon name="smile" /></div>{{ $t('还没有消息，打个招呼吧') }}</div>
             <template v-for="(m, i) in msgs" :key="m.id">
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
-              <div v-if="m.kind === 'recalled'" class="recall-row" :data-dmsg-id="m.id" :class="{ 'gmsg-highlight': highlightDmMsg === m.id }">{{ m.content }}</div>
+              <div v-if="m.kind === 'recalled'" class="recall-row" :data-dmsg-id="m.id" :class="{ 'gmsg-highlight': highlightDmMsg === m.id }">{{ $t(m.content) }}</div>
               <div v-else class="chat-row" :data-dmsg-id="m.id" :class="{ mine: m.mine, 'gmsg-highlight': highlightDmMsg === m.id }">
                 <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file', 'voice-only': m.kind === 'voice' }">
                   <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
                     :style="{ width: voiceBubbleWidth(m.attachment.duration) + 'px' }"
-                    :aria-label="(voicePlayingId === m.id ? '暂停' : (voicePausedId === m.id ? '继续播放' : '播放')) + '语音' + (m.attachment.duration ? '，' + m.attachment.duration + '秒' : '')"
+                    :aria-label="$t(voicePlayingId === m.id ? $t('暂停语音') : (voicePausedId === m.id ? $t('继续播放语音') : $t('播放语音'))) + (m.attachment.duration ? $t('，{n}秒', { n: m.attachment.duration }) : '')"
                     @click="toggleVoicePlay(m)">
                       <AppIcon :name="voicePlayingId === m.id ? 'pause' : 'play'" class="voice-ic" />
                       <span class="voice-bars" aria-hidden="true"><i v-for="(h, bi) in voiceBars" :key="bi" :style="{ height: h + 'px' }" :class="{ on: (voiceProgress[m.id] || 0) >= (bi + 1) / voiceBars.length }"></i></span>
                       <span class="voice-dur">{{ fmtVoiceDuration(m.attachment.duration) }}</span>
                       <span class="voice-progress" aria-hidden="true"><i :style="{ width: ((voiceProgress[m.id] || 0) * 100) + '%' }"></i></span>
                     </button>
-                    <span v-if="m.kind === 'voice' && voiceErrorId === m.id" class="voice-err">播放失败，点气泡重试</span>
+                    <span v-if="m.kind === 'voice' && voiceErrorId === m.id" class="voice-err">{{ $t('播放失败，点气泡重试') }}</span>
                   <a v-else-if="m.kind === 'file' && m.attachment" class="file-card" :href="m.attachment.url" target="_blank" download @click="onFileCardClick($event, m, 'direct')">
                     <span class="file-ic"><AppIcon :name="isImageFile(m.attachment) ? 'image' : 'doc'" /></span>
                     <span class="file-meta"><span class="file-name">{{ m.attachment.name }}</span><span class="file-size">{{ fmtSize(m.attachment.size) }} · {{ fileCardHint(m) }}</span></span>
                     <AppIcon name="download" class="file-dl" />
                   </a>
-                  <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" tabindex="0" role="button" aria-label="查看大图" @keydown.enter.prevent.self="openImage(m.content)" @keydown.space.prevent.self="openImage(m.content)" @click="openImage(m.content)" />
+                  <img loading="lazy" decoding="async" v-else-if="isImageMsg(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" :alt="$t('图片')" tabindex="0" role="button" :aria-label="$t('查看大图')" @keydown.enter.prevent.self="openImage(m.content)" @keydown.space.prevent.self="openImage(m.content)" @click="openImage(m.content)" />
                   <!-- AI 会话图片回合（批次12-任务5）：本轮只活在内存里，图片以 dataURL 直接放气泡，不走 /messages -->
-                  <img loading="lazy" decoding="async" v-else-if="isLocalImage(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" alt="图片" />
+                  <img loading="lazy" decoding="async" v-else-if="isLocalImage(m.content)" class="bubble-img" :src="thumbUrl(m.content, 640)" :alt="$t('图片')" />
                   <template v-else-if="!(m.kind === 'voice' && m.attachment)">{{ m.content }}</template>
                 </div>
-                <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? '重发中…' : '没发出去 · 点此重发' }}</button>
-                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx && !m._tmp" class="read-mark"> · {{ m.read_at ? '已读' : '未读' }}</span><button v-if="canRecall(m, 'direct')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'direct')">{{ recallBusy === m.id ? '撤回中…' : '撤回' }}</button></div>
+                <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? $t('重发中…') : $t('没发出去 · 点此重发') }}</button>
+                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx && !m._tmp" class="read-mark"> · {{ m.read_at ? $t('已读') : $t('未读') }}</span><button v-if="canRecall(m, 'direct')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'direct')">{{ recallBusy === m.id ? $t('撤回中…') : $t('撤回') }}</button></div>
               </div>
             </template>
           </div>
-          <div v-if="peerTyping" class="typing-ind">对方正在输入…</div>
+          <div v-if="peerTyping" class="typing-ind">{{ $t('对方正在输入…') }}</div>
           <div class="chat-input-area">
             <div class="chat-tools">
-              <button class="tool-btn" type="button" data-tip="发送图片" aria-label="发送图片" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
-              <button class="tool-btn" type="button" data-tip="发送文件" aria-label="发送文件" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
-              <button class="tool-btn" type="button" data-tip="表情" aria-label="表情" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
-              <button v-if="!isAiPeer" class="tool-btn" type="button" data-tip="发送语音（最长 60 秒，只能发给好友）" aria-label="发送语音" :disabled="uploading || voiceRecording" @click="startVoiceRecord"><AppIcon name="mic" /></button>
-              <span v-if="uploading" class="tool-tip">上传中…</span>
+              <button class="tool-btn" type="button" :data-tip="$t('发送图片')" :aria-label="$t('发送图片')" :disabled="uploading" @click="pickImage"><AppIcon name="image" /></button>
+              <button class="tool-btn" type="button" :data-tip="$t('发送文件')" :aria-label="$t('发送文件')" :disabled="uploading" @click="pickFile"><AppIcon name="paperclip" /></button>
+              <button class="tool-btn" type="button" :data-tip="$t('表情')" :aria-label="$t('表情')" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
+              <button v-if="!isAiPeer" class="tool-btn" type="button" :data-tip="$t('发送语音（最长 60 秒，只能发给好友）')" :aria-label="$t('发送语音')" :disabled="uploading || voiceRecording" @click="startVoiceRecord"><AppIcon name="mic" /></button>
+              <span v-if="uploading" class="tool-tip">{{ $t('上传中…') }}</span>
             </div>
             <!-- AI 会话待发送图片预览（批次12-任务5）：仅 AI 助手会话显示，缩略图可逐张移除 -->
             <div v-if="isAiPeer && aiPendingImages.length" class="ai-pending-imgs">
               <span v-for="(p, i) in aiPendingImages" :key="i" class="ai-pending-thumb">
-                <img loading="lazy" decoding="async" :src="p.dataUrl" alt="图片" />
-                <button type="button" class="ai-pending-x" aria-label="移除图片" @click="removeAiPendingImage(i)">✕</button>
+                <img loading="lazy" decoding="async" :src="p.dataUrl" :alt="$t('图片')" />
+                <button type="button" class="ai-pending-x" :aria-label="$t('移除图片')" @click="removeAiPendingImage(i)">✕</button>
               </span>
-              <span class="ai-pending-hint">{{ aiPendingImages.length }}/3 张 · 随文字一起发给 AI 识别</span>
+              <span class="ai-pending-hint">{{ $t('{n}/3 张 · 随文字一起发给 AI 识别', { n: aiPendingImages.length }) }}</span>
             </div>
-            <div v-if="emojiOpen" class="emoji-panel" role="dialog" aria-label="选择表情" v-trap.menu="() => emojiOpen = false">
+            <div v-if="emojiOpen" class="emoji-panel" role="dialog" :aria-label="$t('选择表情')" v-trap.menu="() => emojiOpen = false">
               <button v-for="e in emojiList" :key="e" class="emoji-cell" type="button" @click="insertEmoji(e)">{{ e }}</button>
             </div>
           <div v-if="voiceRecording" class="voice-rec-bar" role="status">
               <span class="voice-rec-dot" aria-hidden="true"></span>
-              <span class="voice-rec-txt">正在录音 {{ voiceSeconds }}″ / {{ VOICE_MAX_SECONDS }}″</span>
-              <button type="button" class="voice-rec-cancel" @click="cancelVoiceRecord">取消</button>
-              <button type="button" class="voice-rec-send" @click="finishVoiceRecord">完成发送</button>
+              <span class="voice-rec-txt">{{ $t('正在录音') }} {{ voiceSeconds }}″ / {{ VOICE_MAX_SECONDS }}″</span>
+              <button type="button" class="voice-rec-cancel" @click="cancelVoiceRecord">{{ $t('取消') }}</button>
+              <button type="button" class="voice-rec-send" @click="finishVoiceRecord">{{ $t('完成发送') }}</button>
             </div>
             <div v-else-if="voiceErr" class="voice-rec-bar err" role="alert">
               <span class="voice-rec-txt">{{ voiceErr }}</span>
-              <button type="button" class="voice-rec-send" @click="startVoiceRecord">重试</button>
-              <button type="button" class="voice-rec-cancel" aria-label="关闭录音提示" @click="voiceErr = ''">✕</button>
+              <button type="button" class="voice-rec-send" @click="startVoiceRecord">{{ $t('重试') }}</button>
+              <button type="button" class="voice-rec-cancel" :aria-label="$t('关闭录音提示')" @click="voiceErr = ''">✕</button>
             </div>
             <div class="chat-input-row">
-              <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" aria-label="输入消息" placeholder="输入消息…" title="Enter 发送，Shift+Enter 换行" @keydown="onEnterKey" @input="onDraftInput"></textarea>
-              <button class="send-btn" :disabled="sendBtnDisabled" @click="send">{{ sending ? '发送中…' : '发送' }}</button>
+              <textarea ref="chatInput" v-model="draft" class="chat-input" rows="1" :aria-label="$t('输入消息')" :placeholder="$t('输入消息…')" :title="$t('Enter 发送，Shift+Enter 换行')" @keydown="onEnterKey" @input="onDraftInput"></textarea>
+              <button class="send-btn" :disabled="sendBtnDisabled" @click="send">{{ sending ? $t('发送中…') : $t('发送') }}</button>
             </div>
           </div>
         </template>
@@ -366,58 +366,58 @@
     <input ref="fileInput" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.zip,.png,.jpg,.jpeg,.gif,.webp" multiple hidden @change="onFilePick" />
 
     <!-- 群内搜聊天记录：整页（后端只回本群未撤回消息；点结果定位高亮） -->
-    <div v-if="gSearchOpen" class="g-page" role="dialog" aria-modal="true" aria-label="搜索群聊天记录">
+    <div v-if="gSearchOpen" class="g-page" role="dialog" aria-modal="true" :aria-label="$t('搜索群聊天记录')">
       <div class="g-page-inner">
         <div class="g-page-head">
-          <button class="chat-back" type="button" aria-label="返回群聊" @click="closeGroupSearch">←</button>
-          <h3>搜索「{{ gName }}」的聊天记录</h3>
+          <button class="chat-back" type="button" :aria-label="$t('返回群聊')" @click="closeGroupSearch">←</button>
+          <h3>{{ $t('搜索「{name}」的聊天记录', { name: gName }) }}</h3>
         </div>
         <div class="gsearch-row">
           <input ref="gSearchInput" v-model="gSearchQ" class="g-input gsearch-input" type="search" maxlength="100"
-            aria-label="要找的词" placeholder="输入要找的词，也能搜文件名" @keydown="onSearchKey($event, 'group')" @input="onSearchInput('group')" />
-          <button class="g-create" type="button" :disabled="gSearchLoading" @click="runGroupSearch">{{ gSearchLoading ? '正在找…' : '搜索' }}</button>
+            :aria-label="$t('要找的词')" :placeholder="$t('输入要找的词，也能搜文件名')" @keydown="onSearchKey($event, 'group')" @input="onSearchInput('group')" />
+          <button class="g-create" type="button" :disabled="gSearchLoading" @click="runGroupSearch">{{ gSearchLoading ? $t('正在找…') : $t('搜索') }}</button>
         </div>
         <p v-if="gSearchError" class="gsearch-err" role="alert">{{ gSearchError }}
-          <button class="empty-go" type="button" :disabled="gSearchLoading" @click="runGroupSearch">重试</button></p>
-        <div v-else-if="gSearchLoading" class="center empty">正在这个群里找…</div>
-        <div v-else-if="gSearchDone && !gSearchResults.length" class="center empty">没找到「{{ gSearchDoneQ }}」<br />
-          <span class="sub">这个群里没有带这个词的消息，撤回的也搜不到，换个词试试</span></div>
+          <button class="empty-go" type="button" :disabled="gSearchLoading" @click="runGroupSearch">{{ $t('重试') }}</button></p>
+        <div v-else-if="gSearchLoading" class="center empty">{{ $t('正在这个群里找…') }}</div>
+        <div v-else-if="gSearchDone && !gSearchResults.length" class="center empty">{{ $t('没找到「{q}」', { q: gSearchDoneQ }) }}<br />
+          <span class="sub">{{ $t('这个群里没有带这个词的消息，撤回的也搜不到，换个词试试') }}</span></div>
         <template v-else-if="gSearchResults.length">
-          <p class="g-note">共找到 {{ gSearchTotal }} 条{{ gSearchTotal > gSearchResults.length ? '，只显示最新 ' + gSearchResults.length + ' 条，换更具体的词能缩小范围' : '' }}。点一条跳到它在群里的位置。</p>
+          <p class="g-note">{{ $t('共找到 {n} 条', { n: gSearchTotal }) }}{{ gSearchTotal > gSearchResults.length ? $t('，只显示最新 {n} 条，换更具体的词能缩小范围', { n: gSearchResults.length }) : '' }}{{ $t('。点一条跳到它在群里的位置。') }}</p>
           <button v-for="m in gSearchResults" :key="m.id" type="button" class="gsearch-item" @click="pickGroupSearchResult(m)">
             <span class="gsearch-meta">{{ m.nickname || m.username }} · {{ fmtSearchTime(m.created_at) }}</span>
             <span class="gsearch-text"><template v-for="(seg, si) in highlightSegments(groupMsgSummary(m), gSearchDoneQ)" :key="si"><mark v-if="seg.hit" class="gsearch-hit">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></span>
           </button>
         </template>
-        <p v-else class="g-note">只搜这个群的聊天记录，最新在前；语音按「语音」和秒数搜，图片按「图片」搜，文件按文件名或「文件」搜。</p>
+        <p v-else class="g-note">{{ $t('只搜这个群的聊天记录，最新在前；语音按「语音」和秒数搜，图片按「图片」搜，文件按文件名或「文件」搜。') }}</p>
       </div>
     </div>
 
     <!-- 单聊搜聊天记录：整页（后端只回自己参与的这段会话、撤回不回；点结果定位高亮） -->
-    <div v-if="dmSearchOpen" class="g-page" role="dialog" aria-modal="true" aria-label="搜索聊天记录">
+    <div v-if="dmSearchOpen" class="g-page" role="dialog" aria-modal="true" :aria-label="$t('搜索聊天记录')">
       <div class="g-page-inner">
         <div class="g-page-head">
-          <button class="chat-back" type="button" aria-label="返回会话" @click="closeDmSearch">←</button>
-          <h3>搜索与「{{ peer ? (peer.remark || peer.nickname || peer.username) : '' }}」的聊天记录</h3>
+          <button class="chat-back" type="button" :aria-label="$t('返回会话')" @click="closeDmSearch">←</button>
+          <h3>{{ $t('搜索与「{name}」的聊天记录', { name: peer ? (peer.remark || peer.nickname || peer.username) : '' }) }}</h3>
         </div>
         <div class="gsearch-row">
           <input ref="dmSearchInput" v-model="dmSearchQ" class="g-input gsearch-input" type="search" maxlength="100"
-            aria-label="要找的词" placeholder="输入要找的词，也能搜文件名" @keydown="onSearchKey($event, 'direct')" @input="onSearchInput('direct')" />
-          <button class="g-create" type="button" :disabled="dmSearchLoading" @click="runDmSearch">{{ dmSearchLoading ? '正在找…' : '搜索' }}</button>
+            :aria-label="$t('要找的词')" :placeholder="$t('输入要找的词，也能搜文件名')" @keydown="onSearchKey($event, 'direct')" @input="onSearchInput('direct')" />
+          <button class="g-create" type="button" :disabled="dmSearchLoading" @click="runDmSearch">{{ dmSearchLoading ? $t('正在找…') : $t('搜索') }}</button>
         </div>
         <p v-if="dmSearchError" class="gsearch-err" role="alert">{{ dmSearchError }}
-          <button class="empty-go" type="button" :disabled="dmSearchLoading" @click="runDmSearch">重试</button></p>
-        <div v-else-if="dmSearchLoading" class="center empty">正在这段对话里找…</div>
-        <div v-else-if="dmSearchDone && !dmSearchResults.length" class="center empty">没找到「{{ dmSearchDoneQ }}」<br />
-          <span class="sub">这段对话里没有带这个词的消息，撤回的也搜不到，换个词试试</span></div>
+          <button class="empty-go" type="button" :disabled="dmSearchLoading" @click="runDmSearch">{{ $t('重试') }}</button></p>
+        <div v-else-if="dmSearchLoading" class="center empty">{{ $t('正在这段对话里找…') }}</div>
+        <div v-else-if="dmSearchDone && !dmSearchResults.length" class="center empty">{{ $t('没找到「{q}」', { q: dmSearchDoneQ }) }}<br />
+          <span class="sub">{{ $t('这段对话里没有带这个词的消息，撤回的也搜不到，换个词试试') }}</span></div>
         <template v-else-if="dmSearchResults.length">
-          <p class="g-note">共找到 {{ dmSearchTotal }} 条{{ dmSearchTotal > dmSearchResults.length ? '，只显示最新 ' + dmSearchResults.length + ' 条，换更具体的词能缩小范围' : '' }}。点一条跳到它在这段对话里的位置。</p>
+          <p class="g-note">{{ $t('共找到 {n} 条', { n: dmSearchTotal }) }}{{ dmSearchTotal > dmSearchResults.length ? $t('，只显示最新 {n} 条，换更具体的词能缩小范围', { n: dmSearchResults.length }) : '' }}{{ $t('。点一条跳到它在这段对话里的位置。') }}</p>
           <button v-for="m in dmSearchResults" :key="m.id" type="button" class="gsearch-item" @click="pickDmSearchResult(m)">
-            <span class="gsearch-meta">{{ m.mine ? '我' : (m.nickname || m.username) }} · {{ fmtSearchTime(m.created_at) }}</span>
+            <span class="gsearch-meta">{{ m.mine ? $t('我') : (m.nickname || m.username) }} · {{ fmtSearchTime(m.created_at) }}</span>
             <span class="gsearch-text"><template v-for="(seg, si) in highlightSegments(groupMsgSummary(m), dmSearchDoneQ)" :key="si"><mark v-if="seg.hit" class="gsearch-hit">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></span>
           </button>
         </template>
-        <p v-else class="g-note">只搜你和对方的这段对话，最新在前；语音按「语音」和秒数搜，图片按「图片」搜，文件按文件名或「文件」搜。</p>
+        <p v-else class="g-note">{{ $t('只搜你和对方的这段对话，最新在前；语音按「语音」和秒数搜，图片按「图片」搜，文件按文件名或「文件」搜。') }}</p>
       </div>
     </div>
 
@@ -425,34 +425,34 @@
     <div v-if="groupPage" class="g-page">
       <div class="g-page-inner">
         <div class="g-page-head">
-          <button class="chat-back" type="button" aria-label="返回" @click="closeGroupPage">←</button>
-          <h3>{{ groupPage === 'create' ? '新建群聊' : '群管理' }}</h3>
+          <button class="chat-back" type="button" :aria-label="$t('返回')" @click="closeGroupPage">←</button>
+          <h3>{{ groupPage === 'create' ? $t('新建群聊') : $t('群管理') }}</h3>
         </div>
 
         <template v-if="groupPage === 'create'">
-          <div class="g-label">群名称</div>
-          <input v-model="groupName" class="g-input" maxlength="30" aria-label="群名称（必填，最多 30 字）" placeholder="群名称（必填，最多 30 字）" />
-          <div class="g-label">选择好友（已选 {{ groupPick.length }} 人）</div>
-          <input v-model="groupPickQuery" class="g-input g-search" type="search" aria-label="搜索好友" placeholder="搜索好友" />
+          <div class="g-label">{{ $t('群名称') }}</div>
+          <input v-model="groupName" class="g-input" maxlength="30" :aria-label="$t('群名称（必填，最多 30 字）')" :placeholder="$t('群名称（必填，最多 30 字）')" />
+          <div class="g-label">{{ $t('选择好友（已选 {n} 人）', { n: groupPick.length }) }}</div>
+          <input v-model="groupPickQuery" class="g-input g-search" type="search" :aria-label="$t('搜索好友')" :placeholder="$t('搜索好友')" />
           <div class="g-pick g-pick-page">
-            <div v-if="groupFriendsLoading" class="center empty">正在加载好友…</div>
-            <div v-else-if="groupFriendsError" class="center empty">好友没加载出来，不是没有好友<br /><button class="empty-go" type="button" @click="loadGroupFriends">重新加载</button></div>
-            <div v-else-if="!groupFriends.length" class="center empty">还没有好友，先添加好友再建群<br /><button class="empty-go" type="button" @click="$router.push('/zhiyu/friends?tab=friends')">去添加好友</button></div>
-            <div v-else-if="!visibleGroupFriends.length" class="center empty">没有符合的好友，换个关键词试试</div>
-            <div v-for="f in visibleGroupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="'选择' + (f.nickname || f.username)" :aria-checked="groupPick.includes(f.other_id)" @keydown.enter.prevent.self="togglePick(f.other_id)" @keydown.space.prevent.self="togglePick(f.other_id)" @click="togglePick(f.other_id)">
+            <div v-if="groupFriendsLoading" class="center empty">{{ $t('正在加载好友…') }}</div>
+            <div v-else-if="groupFriendsError" class="center empty">{{ $t('好友没加载出来，不是没有好友') }}<br /><button class="empty-go" type="button" @click="loadGroupFriends">{{ $t('重新加载') }}</button></div>
+            <div v-else-if="!groupFriends.length" class="center empty">{{ $t('还没有好友，先添加好友再建群') }}<br /><button class="empty-go" type="button" @click="$router.push('/zhiyu/friends?tab=friends')">{{ $t('去添加好友') }}</button></div>
+            <div v-else-if="!visibleGroupFriends.length" class="center empty">{{ $t('没有符合的好友，换个关键词试试') }}</div>
+            <div v-for="f in visibleGroupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="$t('选择{name}', { name: f.nickname || f.username })" :aria-checked="groupPick.includes(f.other_id)" @keydown.enter.prevent.self="togglePick(f.other_id)" @keydown.space.prevent.self="togglePick(f.other_id)" @click="togglePick(f.other_id)">
               <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
               <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
               <span class="g-check">✓</span>
             </div>
           </div>
           <div class="g-foot">
-            <button class="g-cancel" @click="closeGroupPage">取消</button>
-            <button class="g-create" :disabled="gBusy || !groupName.trim() || !groupPick.length" @click="createGroup">{{ gBusy ? '创建中…' : '创建群聊' }}</button>
+            <button class="g-cancel" @click="closeGroupPage">{{ $t('取消') }}</button>
+            <button class="g-create" :disabled="gBusy || !groupName.trim() || !groupPick.length" @click="createGroup">{{ gBusy ? $t('创建中…') : $t('创建群聊') }}</button>
           </div>
         </template>
 
         <template v-else>
-          <div class="g-label">群头像</div>
+          <div class="g-label">{{ $t('群头像') }}</div>
           <div class="g-avatar-row">
             <span class="ch-avatar group-avatar g-big-avatar">
               <img loading="lazy" decoding="async" v-if="activeGroupRow && activeGroupRow.avatar" :src="thumbUrl(activeGroupRow.avatar, 96)" alt="" />
@@ -465,56 +465,56 @@
               <AppIcon v-else name="users" />
             </span>
             <span class="g-avatar-acts" v-if="isGroupOwner">
-              <button class="g-create" type="button" :disabled="gAvatarBusy" @click="pickGroupAvatar">{{ gAvatarBusy ? '上传中…' : '更换群头像' }}</button>
-              <button v-if="activeGroupRow && activeGroupRow.avatar" class="g-cancel" type="button" :disabled="gAvatarBusy" @click="clearGroupAvatar">恢复成员拼贴</button>
+              <button class="g-create" type="button" :disabled="gAvatarBusy" @click="pickGroupAvatar">{{ gAvatarBusy ? $t('上传中…') : $t('更换群头像') }}</button>
+              <button v-if="activeGroupRow && activeGroupRow.avatar" class="g-cancel" type="button" :disabled="gAvatarBusy" @click="clearGroupAvatar">{{ $t('恢复成员拼贴') }}</button>
             </span>
-            <span v-else class="g-note">只有群主能改群头像，普通成员只能查看。</span>
+            <span v-else class="g-note">{{ $t('只有群主能改群头像，普通成员只能查看。') }}</span>
           </div>
           <input ref="gAvatarInput" type="file" accept="image/*" hidden @change="onGroupAvatarPick" />
-          <div class="g-label">群名称</div>
+          <div class="g-label">{{ $t('群名称') }}</div>
           <div class="g-rename-row">
-            <input v-model="gNewName" class="g-input" maxlength="30" aria-label="群名称" placeholder="群名称" :disabled="!isGroupOwner" />
-            <button class="g-create" :disabled="!isGroupOwner || !!gActBusy || !gNewName.trim() || gNewName.trim() === gName" @click="saveGroupName">{{ gActBusy === 'name' ? '保存中…' : '保存' }}</button>
+            <input v-model="gNewName" class="g-input" maxlength="30" :aria-label="$t('群名称')" :placeholder="$t('群名称')" :disabled="!isGroupOwner" />
+            <button class="g-create" :disabled="!isGroupOwner || !!gActBusy || !gNewName.trim() || gNewName.trim() === gName" @click="saveGroupName">{{ gActBusy === 'name' ? $t('保存中…') : $t('保存') }}</button>
           </div>
-          <div class="g-label">群公告</div>
-          <textarea v-model="gAnnDraft" class="g-input g-ann-input" maxlength="500" rows="3" aria-label="还没有群公告" placeholder="还没有群公告" :disabled="!isGroupOwner"></textarea>
+          <div class="g-label">{{ $t('群公告') }}</div>
+          <textarea v-model="gAnnDraft" class="g-input g-ann-input" maxlength="500" rows="3" :aria-label="$t('还没有群公告')" :placeholder="$t('还没有群公告')" :disabled="!isGroupOwner"></textarea>
           <div v-if="isGroupOwner" class="g-foot g-foot-left">
-            <button class="g-create" :disabled="!!gActBusy || gAnnDraft.trim() === gAnnouncement" @click="saveAnnouncement">{{ gActBusy === 'ann' ? '保存中…' : '保存公告' }}</button>
+            <button class="g-create" :disabled="!!gActBusy || gAnnDraft.trim() === gAnnouncement" @click="saveAnnouncement">{{ gActBusy === 'ann' ? $t('保存中…') : $t('保存公告') }}</button>
           </div>
-          <p v-else class="g-note">只有群主能改群名和群公告，你可以查看成员、退群。</p>
-          <div class="g-label">成员（{{ gMembers.length }}）</div>
-          <div v-if="gDetailError" class="center empty">成员没加载出来<br /><button class="empty-go" type="button" @click="loadGroupDetail(activeGroup)">重新加载</button></div>
+          <p v-else class="g-note">{{ $t('只有群主能改群名和群公告，你可以查看成员、退群。') }}</p>
+          <div class="g-label">{{ $t('成员（{n}）', { n: gMembers.length }) }}</div>
+          <div v-if="gDetailError" class="center empty">{{ $t('成员没加载出来') }}<br /><button class="empty-go" type="button" @click="loadGroupDetail(activeGroup)">{{ $t('重新加载') }}</button></div>
           <div class="g-pick g-pick-page">
             <div v-for="m in gMembers" :key="m.id" class="g-user">
               <span class="g-avatar"><img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 96)" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
-              <span class="g-uname">{{ m.nickname || m.username }}<span v-if="m.id === groupOwnerId" class="g-owner-tag">群主</span><span class="g-uid">@{{ m.username }}</span></span>
-              <span class="g-online" :class="{ on: m.online }">{{ m.online ? '在线' : '离线' }}</span>
-              <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" data-tip="移出" :aria-label="'把' + (m.nickname || m.username) + '移出群聊'" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
+              <span class="g-uname">{{ m.nickname || m.username }}<span v-if="m.id === groupOwnerId" class="g-owner-tag">{{ $t('群主') }}</span><span class="g-uid">@{{ m.username }}</span></span>
+              <span class="g-online" :class="{ on: m.online }">{{ m.online ? $t('在线') : $t('离线') }}</span>
+              <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" :data-tip="$t('移出')" :aria-label="$t('把{name}移出群聊', { name: m.nickname || m.username })" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
             </div>
           </div>
           <template v-if="isGroupOwner">
-            <div class="g-label">添加成员（只能拉好友）</div>
-            <input v-model="groupPickQuery" class="g-input g-search" type="search" aria-label="搜索好友" placeholder="搜索好友" />
+            <div class="g-label">{{ $t('添加成员（只能拉好友）') }}</div>
+            <input v-model="groupPickQuery" class="g-input g-search" type="search" :aria-label="$t('搜索好友')" :placeholder="$t('搜索好友')" />
             <div class="g-pick g-pick-page">
-              <div v-if="groupFriendsLoading" class="center empty">正在加载好友…</div>
-              <div v-else-if="groupFriendsError" class="center empty">好友没加载出来，不是没有好友<br /><button class="empty-go" type="button" @click="loadGroupFriends">重新加载</button></div>
-              <div v-else-if="!addableFriends.length" class="center empty">没有可添加的好友</div>
-              <div v-else-if="!visibleAddableFriends.length" class="center empty">没有符合的好友，换个关键词试试</div>
-              <div v-for="f in visibleAddableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="'选择' + (f.nickname || f.username)" :aria-checked="gAddPick.includes(f.other_id)" @keydown.enter.prevent.self="toggleAddPick(f.other_id)" @keydown.space.prevent.self="toggleAddPick(f.other_id)" @click="toggleAddPick(f.other_id)">
+              <div v-if="groupFriendsLoading" class="center empty">{{ $t('正在加载好友…') }}</div>
+              <div v-else-if="groupFriendsError" class="center empty">{{ $t('好友没加载出来，不是没有好友') }}<br /><button class="empty-go" type="button" @click="loadGroupFriends">{{ $t('重新加载') }}</button></div>
+              <div v-else-if="!addableFriends.length" class="center empty">{{ $t('没有可添加的好友') }}</div>
+              <div v-else-if="!visibleAddableFriends.length" class="center empty">{{ $t('没有符合的好友，换个关键词试试') }}</div>
+              <div v-for="f in visibleAddableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="$t('选择{name}', { name: f.nickname || f.username })" :aria-checked="gAddPick.includes(f.other_id)" @keydown.enter.prevent.self="toggleAddPick(f.other_id)" @keydown.space.prevent.self="toggleAddPick(f.other_id)" @click="toggleAddPick(f.other_id)">
                 <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
                 <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
                 <span class="g-check">✓</span>
               </div>
             </div>
             <div v-if="gAddPick.length" class="g-foot g-foot-left">
-              <button class="g-create" :disabled="!!gActBusy" @click="addGroupMembers">{{ gActBusy === 'add' ? '添加中…' : '添加 ' + gAddPick.length + ' 人' }}</button>
+              <button class="g-create" :disabled="!!gActBusy" @click="addGroupMembers">{{ gActBusy === 'add' ? $t('添加中…') : $t('添加 {n} 人', { n: gAddPick.length }) }}</button>
             </div>
           </template>
           <div class="g-danger-zone">
-            <button class="g-create danger" :disabled="!!gActBusy" @click="leaveGroup">{{ gActBusy === 'leave' ? '退出中…' : '退群' }}</button>
-            <button v-if="isGroupOwner" class="g-create danger" :disabled="!!gActBusy" @click="dissolveGroup">{{ gActBusy === 'dissolve' ? '解散中…' : '解散群聊' }}</button>
+            <button class="g-create danger" :disabled="!!gActBusy" @click="leaveGroup">{{ gActBusy === 'leave' ? $t('退出中…') : $t('退群') }}</button>
+            <button v-if="isGroupOwner" class="g-create danger" :disabled="!!gActBusy" @click="dissolveGroup">{{ gActBusy === 'dissolve' ? $t('解散中…') : $t('解散群聊') }}</button>
           </div>
-          <p v-if="isGroupOwner" class="g-note">退群后群主会自动转给最早入群的成员；解散会删掉全部群消息，所有人都看不到这个群了。</p>
+          <p v-if="isGroupOwner" class="g-note">{{ $t('退群后群主会自动转给最早入群的成员；解散会删掉全部群消息，所有人都看不到这个群了。') }}</p>
         </template>
       </div>
     </div>
@@ -525,22 +525,22 @@
       @close="officePreview = null" />
     <!-- 文件预览（复用附件口径 attachmentInfo；签名链接原样用，不拼改） -->
     <div v-if="filePreview" class="fp-mask" @click.self="filePreview = null">
-      <div class="fp-dialog" role="dialog" aria-modal="true" aria-label="文件预览" v-trap="() => filePreview = null">
+      <div class="fp-dialog" role="dialog" aria-modal="true" :aria-label="$t('文件预览')" v-trap="() => filePreview = null">
         <header class="fp-head">
           <span class="fp-name">{{ filePreview.name }}</span>
-          <a class="fp-dl" :href="filePreview.url" target="_blank" download><AppIcon name="download" />下载</a>
-          <button type="button" class="fp-x" title="关闭" aria-label="关闭预览" @click="filePreview = null"><AppIcon name="x" /></button>
+          <a class="fp-dl" :href="filePreview.url" target="_blank" download><AppIcon name="download" />{{ $t('下载') }}</a>
+          <button type="button" class="fp-x" :title="$t('关闭')" :aria-label="$t('关闭预览')" @click="filePreview = null"><AppIcon name="x" /></button>
         </header>
         <div class="fp-body">
-          <img loading="lazy" decoding="async" v-if="filePreview.kind === 'image'" class="fp-img" :src="filePreview.url" alt="图片预览" />
-          <iframe v-else-if="filePreview.kind === 'pdf'" class="fp-frame" :src="filePreview.url" title="PDF 预览"></iframe>
+          <img loading="lazy" decoding="async" v-if="filePreview.kind === 'image'" class="fp-img" :src="filePreview.url" :alt="$t('图片预览')" />
+          <iframe v-else-if="filePreview.kind === 'pdf'" class="fp-frame" :src="filePreview.url" :title="$t('PDF 预览')"></iframe>
           <video v-else-if="filePreview.kind === 'video'" class="fp-media" :src="filePreview.url" controls></video>
           <audio v-else-if="filePreview.kind === 'audio'" class="fp-audio" :src="filePreview.url" controls></audio>
-          <p v-else-if="filePreview.loading" class="fp-state">正在加载文本预览…</p>
+          <p v-else-if="filePreview.loading" class="fp-state">{{ $t('正在加载文本预览…') }}</p>
           <p v-else-if="filePreview.error" class="fp-state">{{ filePreview.error }}</p>
           <template v-else-if="filePreview.kind === 'text'">
             <pre class="fp-text">{{ filePreview.text }}</pre>
-            <p v-if="filePreview.truncated" class="fp-state">内容较长，只预览了前一部分，完整内容请下载文件</p>
+            <p v-if="filePreview.truncated" class="fp-state">{{ $t('内容较长，只预览了前一部分，完整内容请下载文件') }}</p>
           </template>
         </div>
       </div>
@@ -548,12 +548,12 @@
 
     <!-- 清空聊天记录弹窗 -->
     <div v-if="clearOpen" class="g-modal" @click.self="clearOpen = false">
-      <div class="g-dialog g-clear-dialog" role="alertdialog" aria-modal="true" aria-label="清空聊天记录" v-trap="() => clearOpen = false">
-        <h3><AppIcon name="trash" /> 清空聊天记录</h3>
-        <p class="g-clear-tip">确定清空与「{{ (peer && (peer.remark || peer.nickname || peer.username)) || '对方' }}」的聊天记录吗？此操作不可恢复。</p>
+      <div class="g-dialog g-clear-dialog" role="alertdialog" aria-modal="true" :aria-label="$t('清空聊天记录')" v-trap="() => clearOpen = false">
+        <h3><AppIcon name="trash" /> {{ $t('清空聊天记录') }}</h3>
+        <p class="g-clear-tip">{{ $t('确定清空与「{name}」的聊天记录吗？此操作不可恢复。', { name: (peer && (peer.remark || peer.nickname || peer.username)) || $t('对方') }) }}</p>
         <div class="g-foot">
-          <button class="g-cancel" @click="clearOpen = false">取消</button>
-          <button class="g-create danger" :disabled="gBusy" @click="doClear">{{ gBusy ? '清空中…' : '清空' }}</button>
+          <button class="g-cancel" @click="clearOpen = false">{{ $t('取消') }}</button>
+          <button class="g-create danger" :disabled="gBusy" @click="doClear">{{ gBusy ? $t('清空中…') : $t('清空') }}</button>
         </div>
       </div>
     </div>
@@ -562,6 +562,7 @@
 
 <script>
 import api from '@/utils/api.js'
+import { t } from '@/i18n/index.js'
 import { thumbUrl } from '@/utils/thumb.js'
 import toast from '@/utils/toast.js'
 import { confirmDialog } from '@/utils/confirm.js'
@@ -693,7 +694,7 @@ export default {
       if (!this.draft.trim() && this.isAiPeer && this.aiPendingImages.length) return false
       return !this.draft.trim()
     },
-    gName() { const g = this.groups.find(x => x.id === this.activeGroup); return g ? g.name : '群聊' },
+    gName() { const g = this.groups.find(x => x.id === this.activeGroup); return g ? g.name : t('群聊') },
     activeGroupRow() { return this.groups.find(x => x.id === this.activeGroup) || null },
     isGroupOwner() { return !!this.groupOwnerId && this.groupOwnerId === this.meId },
     addableFriends() {
@@ -706,7 +707,7 @@ export default {
       if (!this.gTyping.length) return ''
       const names = this.gTyping.map(t => t.nickname || t.username).filter(Boolean)
       if (!names.length) return ''
-      return names.length === 1 ? names[0] + ' 正在输入…' : names.join('、') + ' 正在输入…'
+      return t('{name} 正在输入…', { name: names.length === 1 ? names[0] : names.join(t('、')) })
     },
     // @选人候选：群成员排除自己，按已输入的 @后文字过滤昵称/用户名
     mentionCandidates() {
@@ -738,13 +739,13 @@ export default {
     showAi() {
       const q = this.q.trim().toLowerCase()
       if (!q) return true
-      return 'ai 助手'.includes(q) || 'ai助手'.includes(q) || '官方账号'.includes(q) || '随时问我问题，对话会一直保留'.includes(q)
+      return 'ai 助手'.includes(q) || 'ai助手'.includes(q) || t('官方账号').toLowerCase().includes(q) || t('随时问我问题，对话会一直保留').toLowerCase().includes(q) || t('AI 助手').toLowerCase().includes(q)
     },
     // 系统通知入口：无搜索时常驻置顶；搜索时只在关键词相关时出现
     showNotices() {
       const q = this.q.trim().toLowerCase()
       if (!q) return true
-      return '系统通知'.includes(q) || '通知'.includes(q) || '站长'.includes(q)
+      return t('系统通知').toLowerCase().includes(q) || '通知'.includes(q) || '站长'.includes(q)
     },
     latestNotice() { return this.notices.length ? this.notices[0] : null },
     // 列表全部未读（单聊+群聊+系统通知），全部已读入口据此显数/禁用
@@ -949,10 +950,10 @@ export default {
         this.groups.forEach(g => { g.unread_count = 0 })
         this.noticesUnread = 0
         this.notices.forEach(n => { n.is_read = true })
-        toast.success('全部已读')
+        toast.success(t('全部已读'))
         this.refreshLists()
       } catch (e) {
-        toast.error('全部已读没成功，未读还在，可以再试一次')
+        toast.error(t('全部已读没成功，未读还在，可以再试一次'))
       }
       this.readAllBusy = false
     },
@@ -1069,17 +1070,17 @@ export default {
           if (gid !== this.activeGroup) return
           const st = e.response?.status
           const err = e.response?.data?.error || ''
-          const what = from === 'search' ? '刚才搜到的那条消息' : '@你的那条消息'
-          if (st === 403) toast.warning('你已不在这个群里了，看不到' + what)
-          else if (st === 404 && err.includes('解散')) toast.warning('这个群已经解散了，看不到' + what)
-          else if (st === 404) toast.warning('没找到' + what + '，可能已被清掉了，下面是这个群的最新消息')
-          else toast.warning('定位' + what + '时没加载出来，可以往上翻或稍后再试一次')
+          const what = from === 'search' ? t('刚才搜到的那条消息') : t('@你的那条消息')
+          if (st === 403) toast.warning(t('你已不在这个群里了，看不到{what}', { what }))
+          else if (st === 404 && err.includes('解散')) toast.warning(t('这个群已经解散了，看不到{what}', { what }))
+          else if (st === 404) toast.warning(t('没找到{what}，可能已被清掉了，下面是这个群的最新消息', { what }))
+          else toast.warning(t('定位{what}时没加载出来，可以往上翻或稍后再试一次', { what }))
           return false
         }
       }
       if (gid !== this.activeGroup) return false
       if (!this.gMsgs.some(m => m.id === msgId)) {
-        toast.warning(from === 'search' ? '没找到刚才搜到的那条消息，可能已被清掉了，下面是这个群的最新消息' : '没找到 @你的那条消息，可能已被清掉了，下面是这个群的最新消息')
+        toast.warning(from === 'search' ? t('没找到刚才搜到的那条消息，可能已被清掉了，下面是这个群的最新消息') : t('没找到 @你的那条消息，可能已被清掉了，下面是这个群的最新消息'))
         return false
       }
       this.highlightGMsg = msgId
@@ -1146,8 +1147,8 @@ export default {
         if (seq !== this._gSearchSeq || gid !== this.activeGroup) return
         const st = e.response?.status
         this.gSearchResults = []; this.gSearchDone = false
-        this.gSearchError = st === 403 ? '你已不在这个群里了，搜不到这个群的记录'
-          : (e.response?.data?.error || '没搜成，可能是网络不通，可以重试')
+        this.gSearchError = st === 403 ? t('你已不在这个群里了，搜不到这个群的记录')
+          : (e.response?.data?.error || t('没搜成，可能是网络不通，可以重试'))
       } finally {
         if (seq === this._gSearchSeq) this.gSearchLoading = false
       }
@@ -1189,7 +1190,7 @@ export default {
       } catch (e) {
         if (seq !== this._dmSearchSeq || pid !== this.active) return
         this.dmSearchResults = []; this.dmSearchDone = false
-        this.dmSearchError = e.response?.data?.error || '没搜成，可能是网络不通，可以重试'
+        this.dmSearchError = e.response?.data?.error || t('没搜成，可能是网络不通，可以重试')
       } finally {
         if (seq === this._dmSearchSeq) this.dmSearchLoading = false
       }
@@ -1224,14 +1225,14 @@ export default {
           this.dmNextAfter = this.dmHasMoreAfter ? res.data.next_after : null
         } catch (e) {
           if (pid !== this.active) return false
-          if (e.response?.status === 404) toast.warning('没找到刚才搜到的那条消息，可能已被清掉了，下面是这段对话的最新消息')
-          else toast.warning('定位刚才搜到的那条消息时没加载出来，可以往上翻或稍后再试一次')
+          if (e.response?.status === 404) toast.warning(t('没找到刚才搜到的那条消息，可能已被清掉了，下面是这段对话的最新消息'))
+          else toast.warning(t('定位刚才搜到的那条消息时没加载出来，可以往上翻或稍后再试一次'))
           return false
         }
       }
       if (pid !== this.active) return false
       if (!this.msgs.some(m => m.id === msgId)) {
-        toast.warning('没找到刚才搜到的那条消息，可能已被清掉了，下面是这段对话的最新消息')
+        toast.warning(t('没找到刚才搜到的那条消息，可能已被清掉了，下面是这段对话的最新消息'))
         return false
       }
       this.highlightDmMsg = msgId
@@ -1399,8 +1400,8 @@ export default {
           this.chatLoading = false
           // 点 @ 通知进来群已解散/被移出：明说，不误报没加载出来，
           // 也不再每 6 秒轮询一个进不去的群
-          if (e.response?.status === 404) this.gGone = '这个群已经解散了'
-          else if (e.response?.status === 403) this.gGone = '你已不在这个群里了'
+          if (e.response?.status === 404) this.gGone = t('这个群已经解散了')
+          else if (e.response?.status === 403) this.gGone = t('你已不在这个群里了')
           else this.chatError = true
         }
       }
@@ -1433,7 +1434,7 @@ export default {
       } catch (e) {
         tmp._failed = true
         if (this.activeGroup !== gid) this.stashFailed('group', gid, tmp)
-        toast.error((e.response?.data?.error || '发送失败') + '，消息还在下面，可以点重发')
+        toast.error((e.response?.data?.error || t('发送失败')) + t('，消息还在下面，可以点重发'))
         this.sending = false
         return
       }
@@ -1461,14 +1462,14 @@ export default {
           const fd = new FormData()
           fd.append('file', r.file)
           const up = await api.post('/messages/upload', fd)
-          if (!up.data || !up.data.url) throw new Error('上传失败')
+          if (!up.data || !up.data.url) throw new Error(t('上传失败'))
           r.attachment = up.data
         }
         if (r.kind === 'image' && !r.content) {
           const fd = new FormData()
           fd.append('file', r.file)
           const up = await api.post('/upload/image', fd)
-          if (!up.data || !up.data.url) throw new Error('上传失败')
+          if (!up.data || !up.data.url) throw new Error(t('上传失败'))
           r.content = up.data.url
         }
         if (r.scope === 'group') {
@@ -1485,7 +1486,7 @@ export default {
           this.loadConvs()
         }
       } catch (e) {
-        toast.error((e.response?.data?.error || '还是没发出去') + '，可以再点重发')
+        toast.error((e.response?.data?.error || t('还是没发出去')) + t('，可以再点重发'))
       }
       m._retrying = false
     },
@@ -1519,9 +1520,9 @@ export default {
         const res = await api.post('/groups', { name: this.groupName.trim(), member_ids: this.groupPick })
         this.groupPage = null
         await this.loadGroups()
-        toast.success('群聊已创建')
+        toast.success(t('群聊已创建'))
         if (res.data.id) this.openGroup(res.data.id)
-      } catch (e) { toast.error((e.response?.data?.error || '创建失败') + '，选的人还在，可以改完再试') }
+      } catch (e) { toast.error((e.response?.data?.error || t('创建失败')) + t('，选的人还在，可以改完再试')) }
       this.gBusy = false
     },
     // ── 私聊 ──
@@ -1561,31 +1562,31 @@ export default {
     // ── 批次 12 任务 13：把当前 AI 对话导出成 .md 文件下载 ──
     exportAiChat() {
       if (!this.msgs.length) return
-      const aiName = (this.peer && (this.peer.nickname || this.peer.username)) || 'AI 助手'
+      const aiName = (this.peer && (this.peer.nickname || this.peer.username)) || t('AI 助手')
       const now = new Date()
       const ds = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
-      const lines = ['# 知屿AI对话', '', '导出时间：' + ds + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), '']
+      const lines = ['# ' + t('知屿AI对话'), '', t('导出时间：') + ds + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), '']
       for (const m of this.msgs) {
-        const who = m.mine ? '我' : aiName
-        const t = String(m.created_at || '').slice(0, 16)
+        const who = m.mine ? t('我') : aiName
+        const ts = String(m.created_at || '').slice(0, 16)
         let c = m.content || ''
         // 本地图片回合的 dataURL 绝不原样进导出文件（几 MB 的 base64），只留一个 [图片] 占位
-        if (typeof c === 'string' && c.startsWith('data:image/')) c = '[图片]'
-        else if (this.isImageMsg(c)) c = '[图片](' + c.trim() + ')'
-        else if (m.kind === 'file') c = '[文件：' + ((m.attachment && m.attachment.name) || c) + ']'
-        else if (m.kind === 'voice') c = '[语音] ' + ((m.attachment && m.attachment.duration) || '') + '秒'
-        lines.push('## ' + who + (t ? ' ' + t : ''), '', c, '')
+        if (typeof c === 'string' && c.startsWith('data:image/')) c = t('[图片]')
+        else if (this.isImageMsg(c)) c = t('[图片]') + '(' + c.trim() + ')'
+        else if (m.kind === 'file') c = t('[文件：{name}]', { name: (m.attachment && m.attachment.name) || c })
+        else if (m.kind === 'voice') c = t('[语音] {n}秒', { n: (m.attachment && m.attachment.duration) || '' })
+        lines.push('## ' + who + (ts ? ' ' + ts : ''), '', c, '')
       }
       const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = '知屿AI对话-' + ds + '.md'
+      a.download = t('知屿AI对话') + '-' + ds + '.md'
       document.body.appendChild(a)
       a.click()
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
-      toast.success('对话已导出为 Markdown')
+      toast.success(t('对话已导出为 Markdown'))
     },
     clearChat() {
       this.clearOpen = true
@@ -1598,8 +1599,8 @@ export default {
         this.msgs = []
         this.aiLocalMsgs = [] // AI 会话图片回合只活在内存里，清空时一并清掉
         this.clearOpen = false
-        toast.success('聊天记录已清空')
-      } catch (e) { toast.error(e.response?.data?.error || '清空失败') }
+        toast.success(t('聊天记录已清空'))
+      } catch (e) { toast.error(e.response?.data?.error || t('清空失败')) }
       this.gBusy = false
     },
     async loadMsgs() {
@@ -1667,7 +1668,7 @@ export default {
       } catch (e) {
         tmp._failed = true
         if (this.active !== pid) this.stashFailed('direct', pid, tmp)
-        toast.error((e.response?.data?.error || '发送失败') + '，消息还在下面，可以点重发')
+        toast.error((e.response?.data?.error || t('发送失败')) + t('，消息还在下面，可以点重发'))
         this.sending = false
         return
       }
@@ -1692,22 +1693,22 @@ export default {
       return new Promise((resolve, reject) => {
         const r = new FileReader()
         r.onload = () => resolve(r.result)
-        r.onerror = () => reject(new Error('读取图片失败'))
+        r.onerror = () => reject(new Error(t('读取图片失败')))
         r.readAsDataURL(file)
       })
     },
     async addAiPendingImages(files) {
       for (const file of files) {
-        if (this.aiPendingImages.length >= 3) { toast.warning('一次最多发 3 张图片'); break }
-        if (!file.type.startsWith('image/')) { toast.error('请选择图片文件'); continue }
+        if (this.aiPendingImages.length >= 3) { toast.warning(t('一次最多发 3 张图片')); break }
+        if (!file.type.startsWith('image/')) { toast.error(t('请选择图片文件')); continue }
         try {
           const dataUrl = await this.readAiImageAsDataURL(file)
           if (typeof dataUrl !== 'string' || dataUrl.length > 8 * 1024 * 1024) {
-            toast.error('图片「' + file.name + '」太大了（单张上限约 6MB），请压缩后重试')
+            toast.error(t('图片「{name}」太大了（单张上限约 6MB），请压缩后重试', { name: file.name }))
             continue
           }
           this.aiPendingImages.push({ dataUrl, name: file.name })
-        } catch (e) { toast.error('读取图片失败：' + file.name) }
+        } catch (e) { toast.error(t('读取图片失败：{name}', { name: file.name })) }
       }
     },
     mergeAiLocalMsgs() {
@@ -1753,20 +1754,20 @@ export default {
         if (!resp.ok) {
           // 明确提示，不静默失败：503 是本地没配 DeepSeek key，402 是额度用完
           const msg = resp.status === 503
-            ? 'AI 服务未配置：本地没有配置 DeepSeek key，图片识别暂不可用，请稍后再试。'
+            ? t('AI 服务未配置：本地没有配置 DeepSeek key，图片识别暂不可用，请稍后再试。')
             : resp.status === 402
-              ? 'AI 额度已用完，可去知屿币商城兑换额度后继续使用'
+              ? t('AI 额度已用完，可去知屿币商城兑换额度后继续使用')
               : resp.status === 401
-                ? '请先登录后使用 AI 助手。'
-                : 'AI 服务暂时不可用：' + (data.error || '网络异常')
+                ? t('请先登录后使用 AI 助手。')
+                : t('AI 服务暂时不可用：{err}', { err: data.error || t('网络异常') })
           this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-err', _local: true, mine: false, content: msg, created_at: this.nowStr() })
           toast.error(msg)
         } else {
           const answer = String(data.answer || '').trim()
-          this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-ans', _local: true, mine: false, content: answer || 'AI 没有返回内容，请重试。', created_at: this.nowStr() })
+          this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-ans', _local: true, mine: false, content: answer || t('AI 没有返回内容，请重试。'), created_at: this.nowStr() })
         }
       } catch (e) {
-        const msg = '网络异常，图片未能发送：' + (e.message || '请检查网络后重试')
+        const msg = t('网络异常，图片未能发送：{err}', { err: e.message || t('请检查网络后重试') })
         this.aiLocalMsgs.push({ id: 'local-' + Date.now() + '-net', _local: true, mine: false, content: msg, created_at: this.nowStr() })
         toast.error(msg)
       }
@@ -1783,17 +1784,21 @@ export default {
     },
     previewOf(c, kind) {
       if (!c) return ''
-      if (kind === 'file') return '[文件] ' + c
-      if (kind === 'voice') return c // 后端 content 已是 [语音] X秒
-      return this.isImageMsg(c) ? '[图片]' : c
+      if (kind === 'file') return t('[文件] {name}', { name: c })
+      if (kind === 'voice') { // 后端 content 已是 [语音] X秒，占位符按界面语言显示
+        const vm = /^\[语音\]\s*(\d+)秒$/.exec(String(c).trim())
+        return vm ? t('[语音] {n}秒', { n: vm[1] }) : String(c).replace('[语音]', t('[语音]'))
+      }
+      if (kind === 'recalled') return t(c) // 撤回占位是系统文案，精确命中才译
+      return this.isImageMsg(c) ? t('[图片]') : c
     },
     // 群预览显谁发的（撤回占位已含谁撤的，不再叠前缀）
     groupPreviewText(g) {
       const body = this.previewOf(g.last_content, g.last_kind)
-      if (!body) return '群聊已创建'
+      if (!body) return t('群聊已创建')
       if (g.last_recalled) return body
-      if (g.last_sender_id && g.last_sender_id === this.meId) return '我：' + body
-      if (g.last_sender_name) return g.last_sender_name + '：' + body
+      if (g.last_sender_id && g.last_sender_id === this.meId) return t('我：') + body
+      if (g.last_sender_name) return g.last_sender_name + t('：') + body
       return body
     },
     openImage(url) { openExternal(url) },
@@ -1814,19 +1819,19 @@ export default {
       // 不串进切过去的会话（隐私事故）
       const target = { scope: this.activeGroup ? 'group' : 'direct', to: this.activeGroup || this.active }
       for (const file of files) {
-        if (!file.type.startsWith('image/')) { toast.error('「' + file.name + '」不是图片，已跳过'); continue }
-        if (file.size > 2 * 1024 * 1024) { toast.error('图片「' + file.name + '」超过 2MB，已跳过'); continue }
+        if (!file.type.startsWith('image/')) { toast.error(t('「{name}」不是图片，已跳过', { name: file.name })); continue }
+        if (file.size > 2 * 1024 * 1024) { toast.error(t('图片「{name}」超过 2MB，已跳过', { name: file.name })); continue }
         this.uploading = true
         try {
           const fd = new FormData()
           fd.append('file', file)
           const r = await api.post('/upload/image', fd)
           const url = r.data && r.data.url
-          if (!url) throw new Error('上传失败')
+          if (!url) throw new Error(t('上传失败'))
           await this.sendImage(url, target)
         } catch (err) {
           this.pushUploadFailed(file, 'image', target)
-          toast.error((err.response?.data?.error || '图片上传失败') + '，气泡还在下面，可以点重发')
+          toast.error((err.response?.data?.error || t('图片上传失败')) + t('，气泡还在下面，可以点重发'))
         } finally {
           this.uploading = false
         }
@@ -1850,7 +1855,7 @@ export default {
       } catch (err) {
         tmp._failed = true
         if (!this.inTarget(target)) this.stashFailed(target.scope, to, tmp)
-        toast.error((err.response?.data?.error || '图片没发出去') + '，可以点气泡下面的重发')
+        toast.error((err.response?.data?.error || t('图片没发出去')) + t('，可以点气泡下面的重发'))
         return
       }
       this.gMsgs = this.gMsgs.filter(m => m !== tmp)
@@ -1910,7 +1915,7 @@ export default {
       return info.previewable
     },
     fileCardHint(m) {
-      return this.filePreviewable(m) ? '点击预览' : '不支持在线预览 · 点击下载'
+      return this.filePreviewable(m) ? t('点击预览') : t('不支持在线预览 · 点击下载')
     },
     async onFileCardClick(e, m, scope) {
       const att = m && m.attachment
@@ -1920,12 +1925,12 @@ export default {
       if (this.isOfficeFile(att)) {
         this.officePreview = {
           path: '/preview/chat/' + scope + '/' + m.id,
-          name: att.name || '文件', url: info.url,
+          name: att.name || t('文件'), url: info.url,
         }
         return
       }
       const kind = info.kind === 'document' ? 'pdf' : info.kind
-      this.filePreview = { kind, name: att.name || '文件', url: info.url }
+      this.filePreview = { kind, name: att.name || t('文件'), url: info.url }
       if (kind !== 'text') return
       this.filePreview = { ...this.filePreview, loading: true, text: '' }
       try {
@@ -1934,12 +1939,12 @@ export default {
         const buf = await r.arrayBuffer()
         const slice = buf.slice(0, 256 * 1024)
         this.filePreview = {
-          kind, name: att.name || '文件', url: info.url,
+          kind, name: att.name || t('文件'), url: info.url,
           text: new TextDecoder('utf-8', { fatal: false }).decode(slice),
           truncated: buf.byteLength > slice.byteLength,
         }
       } catch (err) {
-        this.filePreview = { kind, name: att.name || '文件', url: info.url, error: '文本预览加载失败，可以下载后查看' }
+        this.filePreview = { kind, name: att.name || t('文件'), url: info.url, error: t('文本预览加载失败，可以下载后查看') }
       }
     },
     // ── 语音消息（2026-12-28）：录音/发送/播放 ──
@@ -1950,7 +1955,7 @@ export default {
       this.voiceErr = ''
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
           || typeof MediaRecorder === 'undefined') {
-        this.voiceErr = '这个浏览器不支持录音，请换 Chrome/Edge/Safari 再试'
+        this.voiceErr = t('这个浏览器不支持录音，请换 Chrome/Edge/Safari 再试')
         return
       }
       let stream
@@ -1967,7 +1972,7 @@ export default {
         rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
       } catch (e) {
         stream.getTracks().forEach(tr => tr.stop())
-        this.voiceErr = '这个浏览器不支持录音，请换 Chrome/Edge/Safari 再试'
+        this.voiceErr = t('这个浏览器不支持录音，请换 Chrome/Edge/Safari 再试')
         return
       }
       // 一次录音一个会话对象：完成/取消/onstop 都认这个对象，
@@ -2014,7 +2019,7 @@ export default {
       try { session.rec.stop() } catch (e) {
         this.stopVoiceTracks(session)
         if (this._voiceSession === session) this._voiceSession = null
-        toast.error('语音没发出去，请重新录一条')
+        toast.error(t('语音没发出去，请重新录一条'))
       }
     },
     cancelVoiceRecord() {
@@ -2034,9 +2039,9 @@ export default {
       if (this._voiceSession === session) this._voiceSession = null
       if (session.action !== 'send') return
       const blob = new Blob(session.chunks, { type: mime })
-      if (!blob.size) { toast.error('没录到声音，请重试'); return }
+      if (!blob.size) { toast.error(t('没录到声音，请重试')); return }
       if (blob.size > VOICE_MAX_BYTES) {
-        toast.error('语音不能超过 5MB，请录短一点')
+        toast.error(t('语音不能超过 5MB，请录短一点'))
         return
       }
       const duration = session.duration || Math.max(1, this.voiceSeconds)
@@ -2049,7 +2054,7 @@ export default {
       fd.append('duration', String(duration))
       const r = await api.post('/messages/upload', fd)
       const att = r.data
-      if (!att || !att.url) throw new Error('上传失败')
+      if (!att || !att.url) throw new Error(t('上传失败'))
       return att
     },
     async sendVoice(blob, duration, scope, to) {
@@ -2087,8 +2092,8 @@ export default {
       } catch (err) {
         tmp._failed = true
         if (!this.inTarget(target)) this.stashFailed(scope, to, tmp)
-        toast.error((err.response?.data?.error || '语音没发出去')
-          + '，可以点气泡下面的重发')
+        toast.error((err.response?.data?.error || t('语音没发出去'))
+          + t('，可以点气泡下面的重发'))
         this.uploading = false
         return
       }
@@ -2198,18 +2203,18 @@ export default {
       // 选文件时锁定，上传中切会话不串发（与图片同口径）
       const target = { scope: this.activeGroup ? 'group' : 'direct', to: this.activeGroup || this.active }
       for (const file of files) {
-        if (file.size > 20 * 1024 * 1024) { toast.error('文件「' + file.name + '」超过 20MB，已跳过'); continue }
+        if (file.size > 20 * 1024 * 1024) { toast.error(t('文件「{name}」超过 20MB，已跳过', { name: file.name })); continue }
         this.uploading = true
         try {
           const fd = new FormData()
           fd.append('file', file)
           const r = await api.post('/messages/upload', fd)
           const att = r.data
-          if (!att || !att.url) throw new Error('上传失败')
+          if (!att || !att.url) throw new Error(t('上传失败'))
           await this.sendFile(att, target)
         } catch (err) {
           this.pushUploadFailed(file, 'file', target)
-          toast.error((err.response?.data?.error || '文件上传失败') + '，气泡还在下面，可以点重发')
+          toast.error((err.response?.data?.error || t('文件上传失败')) + t('，气泡还在下面，可以点重发'))
         } finally {
           this.uploading = false
         }
@@ -2246,7 +2251,7 @@ export default {
       } catch (err) {
         tmp._failed = true
         if (!this.inTarget(target)) this.stashFailed(target.scope, to, tmp)
-        toast.error((err.response?.data?.error || '文件没发出去') + '，可以点气泡下面的重发')
+        toast.error((err.response?.data?.error || t('文件没发出去')) + t('，可以点气泡下面的重发'))
         return
       }
       this.gMsgs = this.gMsgs.filter(m => m !== tmp)
@@ -2273,8 +2278,8 @@ export default {
       try {
         await api.patch('/groups/' + this.activeGroup, { name })
         await this.loadGroups()
-        toast.success('群名已修改')
-      } catch (e) { toast.error((e.response?.data?.error || '修改失败') + '，群名没改动') }
+        toast.success(t('群名已修改'))
+      } catch (e) { toast.error((e.response?.data?.error || t('修改失败')) + t('，群名没改动')) }
       this.gActBusy = ''
     },
     async saveAnnouncement() {
@@ -2283,8 +2288,8 @@ export default {
       try {
         await api.patch('/groups/' + this.activeGroup, { announcement: this.gAnnDraft.trim() })
         this.gAnnouncement = this.gAnnDraft.trim()
-        toast.success(this.gAnnouncement ? '群公告已保存' : '群公告已清空')
-      } catch (e) { toast.error((e.response?.data?.error || '保存失败') + '，公告没改动') }
+        toast.success(this.gAnnouncement ? t('群公告已保存') : t('群公告已清空'))
+      } catch (e) { toast.error((e.response?.data?.error || t('保存失败')) + t('，公告没改动')) }
       this.gActBusy = ''
     },
     toggleAddPick(id) {
@@ -2300,28 +2305,28 @@ export default {
         this.gAddPick = []
         await this.loadGroupDetail(this.activeGroup)
         await this.loadGroups()
-        toast.success('已添加成员')
-      } catch (e) { toast.error((e.response?.data?.error || '添加失败') + '，选的人还在') }
+        toast.success(t('已添加成员'))
+      } catch (e) { toast.error((e.response?.data?.error || t('添加失败')) + t('，选的人还在')) }
       this.gActBusy = ''
     },
     async removeGroupMember(m) {
       if (this.gActBusy) return
       try {
-        await confirmDialog('确定把「' + (m.nickname || m.username) + '」移出群聊吗？', '移出成员', { confirmButtonText: '移出', cancelButtonText: '取消', type: 'warning' })
+        await confirmDialog(t('确定把「{name}」移出群聊吗？', { name: m.nickname || m.username }), t('移出成员'), { confirmButtonText: t('移出'), cancelButtonText: t('取消'), type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'remove'
       try {
         await api.delete('/groups/' + this.activeGroup + '/members/' + m.id)
         await this.loadGroupDetail(this.activeGroup)
         await this.loadGroups()
-        toast.success('已移出成员')
-      } catch (e) { toast.error(e.response?.data?.error || '移出失败') }
+        toast.success(t('已移出成员'))
+      } catch (e) { toast.error(e.response?.data?.error || t('移出失败')) }
       this.gActBusy = ''
     },
     async leaveGroup() {
       if (this.gActBusy) return
       try {
-        await confirmDialog('确定退出这个群聊吗？退出后将不再收到群消息。', '退群', { confirmButtonText: '退出', cancelButtonText: '取消', type: 'warning' })
+        await confirmDialog(t('确定退出这个群聊吗？退出后将不再收到群消息。'), t('退群'), { confirmButtonText: t('退出'), cancelButtonText: t('取消'), type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'leave'
       try {
@@ -2329,14 +2334,14 @@ export default {
         this.groupPage = null
         this.activeGroup = null
         await this.loadGroups()
-        toast.success('已退出群聊')
-      } catch (e) { toast.error((e.response?.data?.error || '退群失败') + '，你还在群里') }
+        toast.success(t('已退出群聊'))
+      } catch (e) { toast.error((e.response?.data?.error || t('退群失败')) + t('，你还在群里')) }
       this.gActBusy = ''
     },
     async dissolveGroup() {
       if (this.gActBusy) return
       try {
-        await confirmDialog('确定解散这个群聊吗？全部群消息会被删掉，所有人都看不到这个群了，不能恢复。', '解散群聊', { confirmButtonText: '解散', cancelButtonText: '取消', type: 'warning' })
+        await confirmDialog(t('确定解散这个群聊吗？全部群消息会被删掉，所有人都看不到这个群了，不能恢复。'), t('解散群聊'), { confirmButtonText: t('解散'), cancelButtonText: t('取消'), type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'dissolve'
       try {
@@ -2344,8 +2349,8 @@ export default {
         this.groupPage = null
         this.activeGroup = null
         await this.loadGroups()
-        toast.success('群聊已解散')
-      } catch (e) { toast.error((e.response?.data?.error || '解散失败') + '，群还在') }
+        toast.success(t('群聊已解散'))
+      } catch (e) { toast.error((e.response?.data?.error || t('解散失败')) + t('，群还在')) }
       this.gActBusy = ''
     },
     // ── 会话置顶/免打扰（右键/长按/键盘菜单） ──
@@ -2368,7 +2373,7 @@ export default {
       })
     },
     openConvMenu(e, scope, row) {
-      const name = scope === 'group' ? row.name : (row.peer.remark || row.peer.nickname || row.peer.username || '会话')
+      const name = scope === 'group' ? row.name : (row.peer.remark || row.peer.nickname || row.peer.username || t('会话'))
       const targetId = scope === 'group' ? row.id : row.peer.id
       const x = Math.min(e.clientX || 16, window.innerWidth - 220)
       const y = Math.min(e.clientY || 16, window.innerHeight - 190)
@@ -2414,12 +2419,12 @@ export default {
         row.muted = !!res.data.muted
         if (menu.scope === 'group') this.sortGroups(); else this.sortConvs()
         this.convMenu = null
-        toast.success(field === 'pinned' ? (next ? '已置顶' : '已取消置顶')
-          : (next ? '已开启免打扰，未读照常显示' : '已取消免打扰'))
+        toast.success(field === 'pinned' ? (next ? t('已置顶') : t('已取消置顶'))
+          : (next ? t('已开启免打扰，未读照常显示') : t('已取消免打扰')))
       } catch (e) {
         row[field] = before // 回滚到原样，不假装改成了
         if (menu.scope === 'group') this.sortGroups(); else this.sortConvs()
-        toast.error((e.response?.data?.error || '没改成') + '，已恢复原样')
+        toast.error((e.response?.data?.error || t('没改成')) + t('，已恢复原样'))
         menu.busy = false
       }
     },
@@ -2442,8 +2447,8 @@ export default {
     async recallMsg(m, scope) {
       if (this.recallBusy) return
       try {
-        await confirmDialog('撤回这条消息？对方会看到「你撤回了一条消息」。', '撤回消息',
-          { confirmButtonText: '撤回', cancelButtonText: '取消', type: 'warning' })
+        await confirmDialog(t('撤回这条消息？对方会看到「你撤回了一条消息」。'), t('撤回消息'),
+          { confirmButtonText: t('撤回'), cancelButtonText: t('取消'), type: 'warning' })
       } catch (e) { return }
       this.recallBusy = m.id
       try {
@@ -2456,10 +2461,10 @@ export default {
         m.content = '你撤回了一条消息'
         m.attachment = null
         if (scope === 'group') this.loadGroups(); else this.loadConvs()
-        toast.success('已撤回')
+        toast.success(t('已撤回'))
       } catch (e) {
         // 超时/已被撤回等后端原话明说，消息原样不动
-        toast.error(e.response?.data?.error || '撤回失败，消息还在')
+        toast.error(e.response?.data?.error || t('撤回失败，消息还在'))
       }
       this.recallBusy = null
     },
@@ -2473,20 +2478,20 @@ export default {
       const file = e.target.files && e.target.files[0]
       e.target.value = ''
       if (!file) return
-      if (!file.type.startsWith('image/')) { toast.error('请选择图片文件'); return }
-      if (file.size > 2 * 1024 * 1024) { toast.error('群头像不能超过 2MB'); return }
+      if (!file.type.startsWith('image/')) { toast.error(t('请选择图片文件')); return }
+      if (file.size > 2 * 1024 * 1024) { toast.error(t('群头像不能超过 2MB')); return }
       this.gAvatarBusy = true
       try {
         const fd = new FormData()
         fd.append('file', file)
         const r = await api.post('/upload/image', fd)
         const url = r.data && r.data.url
-        if (!url) throw new Error('上传失败')
+        if (!url) throw new Error(t('上传失败'))
         await api.patch('/groups/' + this.activeGroup, { avatar: url })
         await this.loadGroups()
-        toast.success('群头像已更换')
+        toast.success(t('群头像已更换'))
       } catch (err) {
-        toast.error((err.response?.data?.error || '群头像没换成') + '，头像没改动')
+        toast.error((err.response?.data?.error || t('群头像没换成')) + t('，头像没改动'))
       }
       this.gAvatarBusy = false
     },
@@ -2496,9 +2501,9 @@ export default {
       try {
         await api.patch('/groups/' + this.activeGroup, { avatar: '' })
         await this.loadGroups()
-        toast.success('已恢复成员拼贴头像')
+        toast.success(t('已恢复成员拼贴头像'))
       } catch (err) {
-        toast.error((err.response?.data?.error || '没恢复成') + '，头像没改动')
+        toast.error((err.response?.data?.error || t('没恢复成')) + t('，头像没改动'))
       }
       this.gAvatarBusy = false
     },
@@ -2514,7 +2519,7 @@ export default {
       const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
       if (d.toDateString() === now.toDateString()) return hm
       const yest = new Date(now); yest.setDate(now.getDate() - 1)
-      if (d.toDateString() === yest.toDateString()) return '昨天'
+      if (d.toDateString() === yest.toDateString()) return t('昨天')
       return (d.getMonth() + 1) + '/' + d.getDate()
     },
     dateKey(ts) { return ts ? String(ts).slice(0, 10) : '' },
@@ -2523,10 +2528,11 @@ export default {
       const key = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
       const today = new Date()
       const k = this.dateKey(ts)
-      if (k === key(today)) return '今天'
+      if (k === key(today)) return t('今天')
       const yest = new Date(today); yest.setDate(today.getDate() - 1)
-      if (k === key(yest)) return '昨天'
-      return k.replace('-', '年').replace('-', '月') + '日'
+      if (k === key(yest)) return t('昨天')
+      const dp = k.split('-')
+      return dp.length === 3 ? t('{y}年{m}月{d}日', { y: dp[0], m: Number(dp[1]), d: Number(dp[2]) }) : k
     },
   },
 }

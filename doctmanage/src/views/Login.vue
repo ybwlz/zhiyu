@@ -7,6 +7,7 @@ import api from '@/utils/api.js'
 import { TERMS_SECTIONS, PRIVACY_SECTIONS } from '@/constants/legal.js'
 import { safeRedirect, isEmail } from '@/utils/webAuth.js'
 import { humanError } from '@/utils/humanError.js'
+import { t } from '@/i18n/index.js'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -38,7 +39,7 @@ const sendResetCode = async () => {
   if (resetSending.value || resetCountdown.value > 0) return
   const email = resetForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
-    toast.warning('请先输入正确的邮箱')
+    toast.warning(t('请先输入正确的邮箱'))
     return
   }
   resetSending.value = true
@@ -46,11 +47,11 @@ const sendResetCode = async () => {
     const res = await auth.sendCode(email)
     if (import.meta.env.DEV && res.dev_code) {
       resetForm.value.code = res.dev_code
-      toast.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
+      toast.success(t('开发模式：验证码已自动填入（{code}）', { code: res.dev_code }))
     } else if (res.sent === false) {
-      toast.error('验证码没发出去，稍后再试')
+      toast.error(t('验证码没发出去，稍后再试'))
     } else {
-      toast.success('验证码已发送到 ' + email + '，10 分钟内有效')
+      toast.success(t('验证码已发送到 {email}，10 分钟内有效', { email }))
     }
     resetCountdown.value = 60
     if (resetTimer) clearInterval(resetTimer)
@@ -59,7 +60,7 @@ const sendResetCode = async () => {
       if (resetCountdown.value <= 0) { clearInterval(resetTimer); resetTimer = null }
     }, 1000)
   } catch (e) {
-    toast.error(humanError(e, '发送失败，稍后再试'))
+    toast.error(humanError(e, t('发送失败，稍后再试')))
   } finally {
     resetSending.value = false
   }
@@ -68,27 +69,27 @@ const doReset = async () => {
   if (resetting.value) return
   const email = resetForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
-    toast.warning('请输入正确的邮箱')
+    toast.warning(t('请输入正确的邮箱'))
     return
   }
   if (!resetForm.value.code.trim()) {
-    toast.warning('请输入验证码')
+    toast.warning(t('请输入验证码'))
     return
   }
   if (!resetForm.value.newPassword || resetForm.value.newPassword.length < 6) {
-    toast.warning('新密码至少 6 位')
+    toast.warning(t('新密码至少 6 位'))
     return
   }
   resetting.value = true
   try {
     await api.post('/auth/reset-password', { email, code: resetForm.value.code.trim(), new_password: resetForm.value.newPassword })
-    toast.success('密码已重置，其他设备已下线，请用新密码重新登录')
+    toast.success(t('密码已重置，其他设备已下线，请用新密码重新登录'))
     resetOpen.value = false
     resetForm.value = { email: '', code: '', newPassword: '' }
     tab.value = 'pwd'
     pwdForm.value.account = email
   } catch (e) {
-    const msg = humanError(e, '重置失败，稍后再试')
+    const msg = humanError(e, t('重置失败，稍后再试'))
     toast.error(msg)
     if (msg.includes('验证码已过期') || msg.includes('错误次数过多')) resetCountdown.value = 0
   } finally {
@@ -124,7 +125,7 @@ const sendCode = async () => {
   if (sending.value || countdown.value > 0) return
   const email = emailForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
-    toast.warning('请先输入正确的邮箱')
+    toast.warning(t('请先输入正确的邮箱'))
     return
   }
   sending.value = true
@@ -133,11 +134,11 @@ const sendCode = async () => {
     // dev_code 只在开发构建里生效：生产构建会被 tree-shake 掉，永远不会自动填验证码
     if (import.meta.env.DEV && res.dev_code) {
       emailForm.value.code = res.dev_code
-      toast.success('开发模式：验证码已自动填入（' + res.dev_code + '）')
+      toast.success(t('开发模式：验证码已自动填入（{code}）', { code: res.dev_code }))
     } else if (res.sent === false) {
-      toast.error('验证码没发出去，稍后再试')
+      toast.error(t('验证码没发出去，稍后再试'))
     } else {
-      toast.success('验证码已发送到 ' + email + '，10 分钟内有效')
+      toast.success(t('验证码已发送到 {email}，10 分钟内有效', { email }))
     }
     countdown.value = 60
     if (codeTimer) clearInterval(codeTimer)
@@ -146,7 +147,7 @@ const sendCode = async () => {
       if (countdown.value <= 0) { clearInterval(codeTimer); codeTimer = null }
     }, 1000)
   } catch (e) {
-    toast.error(humanError(e, '发送失败，稍后再试'))
+    toast.error(humanError(e, t('发送失败，稍后再试')))
   } finally {
     sending.value = false
   }
@@ -156,30 +157,30 @@ const sendCode = async () => {
 const doEmailLogin = () => {
   if (loading.value) return
   if (!agree.value) {
-    toast.warning('请先阅读并同意《服务条款》和《隐私协议》')
+    toast.warning(t('请先阅读并同意《服务条款》和《隐私协议》'))
     return
   }
   const email = emailForm.value.email.trim()
   if (!email || !emailRule.test(email)) {
-    toast.warning('请输入正确的邮箱')
+    toast.warning(t('请输入正确的邮箱'))
     return
   }
   if (!emailForm.value.code.trim()) {
-    toast.warning('请输入验证码')
+    toast.warning(t('请输入验证码'))
     return
   }
   loading.value = true
   try {
     auth.codeLogin({ email, code: emailForm.value.code.trim(), agree: agree.value }).then((u) => {
-      toast.success(`欢迎来到知屿，${u.nickname || u.username}`)
+      toast.success(t('欢迎来到知屿，{name}', { name: u.nickname || u.username }))
       goAfterLogin()
     }).catch((e) => {
-      const msg = humanError(e, '登录失败，稍后再试')
+      const msg = humanError(e, t('登录失败，稍后再试'))
       toast.error(msg)
       if (msg.includes('验证码已过期') || msg.includes('错误次数过多')) countdown.value = 0
     }).finally(() => { loading.value = false })
   } catch (e) {
-    toast.error(humanError(e, '登录失败，稍后再试'))
+    toast.error(humanError(e, t('登录失败，稍后再试')))
     loading.value = false
   }
 }
@@ -201,15 +202,15 @@ const doPwdLogin = () => {
   if (loading.value) return
   const account = pwdForm.value.account.trim()
   if (!account) {
-    toast.warning('请输入邮箱或用户名')
+    toast.warning(t('请输入邮箱或用户名'))
     return
   }
   if (!pwdForm.value.password) {
-    toast.warning('请输入密码')
+    toast.warning(t('请输入密码'))
     return
   }
   if (captcha.value.required && !captcha.value.text.trim()) {
-    toast.warning('请输入图片里的验证码')
+    toast.warning(t('请输入图片里的验证码'))
     return
   }
   loading.value = true
@@ -217,17 +218,17 @@ const doPwdLogin = () => {
     const cap = captcha.value.required
       ? { captcha_id: captcha.value.id, captcha: captcha.value.text.trim() } : null
     auth.login(account, pwdForm.value.password, cap).then((u) => {
-      toast.success(`欢迎回来，${u.nickname || u.username}`)
+      toast.success(t('欢迎回来，{name}', { name: u.nickname || u.username }))
       goAfterLogin()
     }).catch((e) => {
-      toast.error(humanError(e, '登录失败，稍后再试'))
+      toast.error(humanError(e, t('登录失败，稍后再试')))
       if (e?.response?.data?.captcha_required) {
         captcha.value.required = true
         loadCaptcha()
       }
     }).finally(() => { loading.value = false })
   } catch (e) {
-    toast.error(humanError(e, '登录失败，稍后再试'))
+    toast.error(humanError(e, t('登录失败，稍后再试')))
     loading.value = false
   }
 }
@@ -238,87 +239,87 @@ const doPwdLogin = () => {
     <div class="login-card">
       <div class="login-brand">
         <span class="brand-mark">✦</span>
-        <h1 class="brand-name">知屿</h1>
-        <p class="brand-tagline">把散落的笔记，汇成一座知识岛</p>
+        <h1 class="brand-name">{{ $t('知屿') }}</h1>
+        <p class="brand-tagline">{{ $t('把散落的笔记，汇成一座知识岛') }}</p>
       </div>
 
       <div v-if="!resetOpen" class="login-tabs">
-        <button class="tab-btn" :class="{ on: tab === 'email' }" @click="tab = 'email'">邮箱登录</button>
-        <button class="tab-btn" :class="{ on: tab === 'pwd' }" @click="tab = 'pwd'">密码登录</button>
+        <button class="tab-btn" :class="{ on: tab === 'email' }" @click="tab = 'email'">{{ $t('邮箱登录') }}</button>
+        <button class="tab-btn" :class="{ on: tab === 'pwd' }" @click="tab = 'pwd'">{{ $t('密码登录') }}</button>
       </div>
 
       <!-- 找回密码：页面内表单（填东西不用弹窗） -->
       <div v-if="resetOpen" class="login-fields">
-        <p class="reset-title">找回密码</p>
+        <p class="reset-title">{{ $t('找回密码') }}</p>
         <div class="field">
-          <label class="field-label">邮箱</label>
-          <el-input v-model="resetForm.email" aria-label="邮箱" placeholder="注册时用的邮箱" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doReset" />
+          <label class="field-label">{{ $t('邮箱') }}</label>
+          <el-input v-model="resetForm.email" :aria-label="$t('邮箱')" :placeholder="$t('注册时用的邮箱')" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doReset" />
         </div>
         <div class="field">
-          <label class="field-label">验证码</label>
+          <label class="field-label">{{ $t('验证码') }}</label>
           <div class="code-row">
-            <el-input v-model="resetForm.code" aria-label="验证码" placeholder="6 位验证码" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doReset" />
+            <el-input v-model="resetForm.code" :aria-label="$t('验证码')" :placeholder="$t('6 位验证码')" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doReset" />
             <el-button class="code-btn" :disabled="resetCountdown > 0 || resetSending" @click="sendResetCode">
-              {{ resetCountdown > 0 ? resetCountdown + 's 后重发' : (resetSending ? '发送中…' : '获取验证码') }}
+              {{ resetCountdown > 0 ? $t('{n}s 后重发', { n: resetCountdown }) : (resetSending ? $t('发送中…') : $t('获取验证码')) }}
             </el-button>
           </div>
         </div>
         <div class="field">
-          <label class="field-label">新密码</label>
-          <el-input v-model="resetForm.newPassword" aria-label="新密码" type="password" placeholder="至少 6 位" show-password autocomplete="new-password" @keyup.enter="doReset" />
+          <label class="field-label">{{ $t('新密码') }}</label>
+          <el-input v-model="resetForm.newPassword" :aria-label="$t('新密码')" type="password" :placeholder="$t('至少 6 位')" show-password autocomplete="new-password" @keyup.enter="doReset" />
         </div>
-        <el-button class="submit-btn" type="primary" :loading="resetting" @click="doReset">重置密码</el-button>
-        <p class="login-hint">重置后其他设备会下线，要用新密码重新登录 · <button type="button" class="hint-link" @click="resetOpen = false">返回登录</button></p>
+        <el-button class="submit-btn" type="primary" :loading="resetting" @click="doReset">{{ $t('重置密码') }}</el-button>
+        <p class="login-hint">{{ $t('重置后其他设备会下线，要用新密码重新登录') }} · <button type="button" class="hint-link" @click="resetOpen = false">{{ $t('返回登录') }}</button></p>
       </div>
 
       <!-- 邮箱登录（首次自动建号） -->
       <div v-else-if="tab === 'email'" class="login-fields">
         <div class="field">
-          <label class="field-label">邮箱</label>
-          <el-input v-model="emailForm.email" aria-label="邮箱" placeholder="用于接收验证码" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doEmailLogin" />
+          <label class="field-label">{{ $t('邮箱') }}</label>
+          <el-input v-model="emailForm.email" :aria-label="$t('邮箱')" :placeholder="$t('用于接收验证码')" clearable type="email" autocomplete="email" inputmode="email" autocapitalize="off" @keyup.enter="doEmailLogin" />
         </div>
         <div class="field">
-          <label class="field-label">验证码</label>
+          <label class="field-label">{{ $t('验证码') }}</label>
           <div class="code-row">
-            <el-input v-model="emailForm.code" aria-label="验证码" placeholder="6 位验证码" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doEmailLogin" />
+            <el-input v-model="emailForm.code" :aria-label="$t('验证码')" :placeholder="$t('6 位验证码')" clearable inputmode="numeric" autocomplete="one-time-code" @keyup.enter="doEmailLogin" />
             <el-button class="code-btn" :disabled="countdown > 0 || sending" @click="sendCode">
-              {{ countdown > 0 ? countdown + 's 后重发' : (sending ? '发送中…' : '获取验证码') }}
+              {{ countdown > 0 ? $t('{n}s 后重发', { n: countdown }) : (sending ? $t('发送中…') : $t('获取验证码')) }}
             </el-button>
           </div>
         </div>
         <label class="agree-row">
           <input v-model="agree" type="checkbox" class="agree-check" />
-          <span class="agree-text">我已阅读并同意
-            <button type="button" class="agree-link" @click.prevent="openLegal('terms')">《服务条款》</button> 和
-            <button type="button" class="agree-link" @click.prevent="openLegal('privacy')">《隐私协议》</button>
+          <span class="agree-text">{{ $t('我已阅读并同意') }}
+            <button type="button" class="agree-link" @click.prevent="openLegal('terms')">{{ $t('《服务条款》') }}</button> {{ $t('和') }}
+            <button type="button" class="agree-link" @click.prevent="openLegal('privacy')">{{ $t('《隐私协议》') }}</button>
           </span>
         </label>
-        <el-button class="submit-btn" type="primary" :loading="loading" @click="doEmailLogin">登录 / 注册</el-button>
-        <p class="login-hint">第一次用这个邮箱登录会自动创建账号，不用单独注册</p>
+        <el-button class="submit-btn" type="primary" :loading="loading" @click="doEmailLogin">{{ $t('登录 / 注册') }}</el-button>
+        <p class="login-hint">{{ $t('第一次用这个邮箱登录会自动创建账号，不用单独注册') }}</p>
       </div>
 
       <!-- 密码登录 -->
       <div v-else class="login-fields">
         <div class="field">
-          <label class="field-label">邮箱或用户名</label>
-          <el-input v-model="pwdForm.account" aria-label="邮箱或用户名" placeholder="邮箱（老用户也可用原用户名）" clearable autocomplete="username" autocapitalize="off" @keyup.enter="doPwdLogin" />
+          <label class="field-label">{{ $t('邮箱或用户名') }}</label>
+          <el-input v-model="pwdForm.account" :aria-label="$t('邮箱或用户名')" :placeholder="$t('邮箱（老用户也可用原用户名）')" clearable autocomplete="username" autocapitalize="off" @keyup.enter="doPwdLogin" />
         </div>
         <div class="field">
-          <label class="field-label">密码</label>
-          <el-input v-model="pwdForm.password" aria-label="密码" type="password" placeholder="密码" show-password autocomplete="current-password" @keyup.enter="doPwdLogin" />
+          <label class="field-label">{{ $t('密码') }}</label>
+          <el-input v-model="pwdForm.password" :aria-label="$t('密码')" type="password" :placeholder="$t('密码')" show-password autocomplete="current-password" @keyup.enter="doPwdLogin" />
         </div>
         <div v-if="captcha.required" class="field">
-          <label class="field-label">图片验证码（连错几次后需要）</label>
+          <label class="field-label">{{ $t('图片验证码（连错几次后需要）') }}</label>
           <div class="code-row">
-            <el-input v-model="captcha.text" aria-label="图片验证码" placeholder="图片里的字符" clearable autocapitalize="characters" autocomplete="off" @keyup.enter="doPwdLogin" />
-            <button type="button" class="captcha-img" title="换一张" aria-label="验证码图片，点一下换一张" @click="loadCaptcha">
-              <img v-if="captcha.image" :src="captcha.image" alt="验证码" />
-              <span v-else>换一张</span>
+            <el-input v-model="captcha.text" :aria-label="$t('图片验证码')" :placeholder="$t('图片里的字符')" clearable autocapitalize="characters" autocomplete="off" @keyup.enter="doPwdLogin" />
+            <button type="button" class="captcha-img" :title="$t('换一张')" :aria-label="$t('验证码图片，点一下换一张')" @click="loadCaptcha">
+              <img v-if="captcha.image" :src="captcha.image" :alt="$t('验证码')" />
+              <span v-else>{{ $t('换一张') }}</span>
             </button>
           </div>
         </div>
-        <el-button class="submit-btn" type="primary" :loading="loading" @click="doPwdLogin">登 录</el-button>
-        <p class="login-hint">没有密码？<button type="button" class="hint-link" @click="tab = 'email'">用邮箱验证码登录</button> · <button type="button" class="hint-link" @click="openReset">忘记密码？</button></p>
+        <el-button class="submit-btn" type="primary" :loading="loading" @click="doPwdLogin">{{ $t('登 录') }}</el-button>
+        <p class="login-hint">{{ $t('没有密码？') }}<button type="button" class="hint-link" @click="tab = 'email'">{{ $t('用邮箱验证码登录') }}</button> · <button type="button" class="hint-link" @click="openReset">{{ $t('忘记密码？') }}</button></p>
       </div>
     </div>
 
@@ -327,10 +328,10 @@ const doPwdLogin = () => {
     <Teleport to="body">
       <Transition name="legal-fade">
         <div v-if="legalOpen" class="legal-mask" @click.self="legalOpen = false">
-          <div class="legal-modal" role="dialog" aria-modal="true" :aria-label="legalType === 'terms' ? '知屿服务条款' : '知屿隐私协议'" v-trap="() => legalOpen = false">
+          <div class="legal-modal" role="dialog" aria-modal="true" :aria-label="$t(legalType === 'terms' ? '知屿服务条款' : '知屿隐私协议')" v-trap="() => legalOpen = false">
             <div class="legal-modal-head">
-              <h3>{{ legalType === 'terms' ? '知屿 · 服务条款' : '知屿 · 隐私协议' }}</h3>
-              <button class="legal-close" type="button" aria-label="关闭" @click="legalOpen = false">✕</button>
+              <h3>{{ $t(legalType === 'terms' ? '知屿 · 服务条款' : '知屿 · 隐私协议') }}</h3>
+              <button class="legal-close" type="button" :aria-label="$t('关闭')" @click="legalOpen = false">✕</button>
             </div>
             <div class="legal-modal-body">
               <section v-for="sec in legalSections" :key="sec.title" class="lm-sec">
@@ -339,7 +340,7 @@ const doPwdLogin = () => {
               </section>
             </div>
             <div class="legal-modal-foot">
-              <button class="legal-ok" type="button" @click="legalOpen = false">我知道了</button>
+              <button class="legal-ok" type="button" @click="legalOpen = false">{{ $t('我知道了') }}</button>
             </div>
           </div>
         </div>

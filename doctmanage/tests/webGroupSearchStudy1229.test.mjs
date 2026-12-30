@@ -17,7 +17,7 @@ const bin = readFileSync(new URL('../src/views/RecycleBin.vue', import.meta.url)
 const utilUrl = new URL('../src/utils/webGroupSearch.js', import.meta.url)
 
 test('群聊有搜聊天记录入口，走后端搜索接口', () => {
-  assert.match(msg, /aria-label="搜索群聊天记录"/)
+  assert.match(msg, /:aria-label="\$t\('搜索群聊天记录'\)"/)
   assert.match(msg, /\/messages\/search\?q=/)
   assert.match(msg, /encodeURIComponent/)
 })

@@ -15,56 +15,56 @@
     <aside class="as-side">
       <!-- 品牌行：知屿 logo + 右侧汉堡（开「我的菜单」抽屉，全局可用；2026-11-30 用户要求从我的页头区移到侧栏知屿旁边） -->
       <div class="as-brand-row">
-        <button class="as-brand" type="button" @click="go('/zhiyu/learn')" @mouseenter="(e) => showTip(e, '回到今日简报')" @mouseleave="hideTip">
+        <button class="as-brand" type="button" @click="go('/zhiyu/learn')" @mouseenter="(e) => showTip(e, $t('回到今日简报'))" @mouseleave="hideTip">
           <span class="as-brand-ic"><AppIcon name="book-open" /></span>
           <span class="as-brand-text">
-            <span class="as-logo">知屿</span>
-            <span class="as-sub">个人知识库</span>
+            <span class="as-logo">{{ $t('知屿') }}</span>
+            <span class="as-sub">{{ $t('个人知识库') }}</span>
           </span>
         </button>
-        <button class="as-menu-btn" type="button" aria-label="我的菜单" title="我的菜单" @click="openMyMenu"><AppIcon name="menu" /></button>
+        <button class="as-menu-btn" type="button" :aria-label="$t('我的菜单')" :title="$t('我的菜单')" @click="openMyMenu"><AppIcon name="menu" /></button>
       </div>
-      <nav class="as-nav" aria-label="应用导航">
+      <nav class="as-nav" :aria-label="$t('应用导航')">
         <router-link
           v-for="it in items"
           :key="it.to"
           :to="it.to"
           class="as-item"
           :class="{ on: isActive(it) }"
-          @mouseenter="(e) => showTip(e, it.label)"
+          @mouseenter="(e) => showTip(e, $t(it.label))"
           @mouseleave="hideTip"
-        ><span class="as-ic"><AppIcon :name="it.icon" /></span>{{ it.label }}</router-link>
+        ><span class="as-ic"><AppIcon :name="it.icon" /></span>{{ $t(it.label) }}</router-link>
       </nav>
       <!-- 左下角：设置入口（进整页设置；2026-11-30 用户要求放在左下角） -->
       <div class="as-foot">
         <!-- 通知：桌面侧栏以前只有「消息」，点赞/评论/合集更新这类通知在桌面上
              根本没入口（只有手机顶栏有铃铛）。补在设置上方，未读数挂角标。 -->
-        <button v-if="auth.isLogin" type="button" class="as-item as-noti-btn" aria-label="消息通知" @click="toggleNoti" @mouseenter="(e) => showTip(e, '通知')" @mouseleave="hideTip">
-          <span class="as-ic as-noti-ic"><AppIcon name="bell" /><span v-if="notiUnread > 0" class="as-noti-dot">{{ notiUnread > 99 ? '99+' : notiUnread }}</span></span><span class="as-noti-label">通知</span>
+        <button v-if="auth.isLogin" type="button" class="as-item as-noti-btn" :aria-label="$t('消息通知')" @click="toggleNoti" @mouseenter="(e) => showTip(e, $t('通知'))" @mouseleave="hideTip">
+          <span class="as-ic as-noti-ic"><AppIcon name="bell" /><span v-if="notiUnread > 0" class="as-noti-dot">{{ notiUnread > 99 ? '99+' : notiUnread }}</span></span><span class="as-noti-label">{{ $t('通知') }}</span>
         </button>
-        <router-link to="/zhiyu/settings" class="as-item" :class="{ on: route.path.startsWith('/zhiyu/settings') }" @mouseenter="(e) => showTip(e, '设置')" @mouseleave="hideTip"><span class="as-ic"><AppIcon name="settings" /></span>设置</router-link>
+        <router-link to="/zhiyu/settings" class="as-item" :class="{ on: route.path.startsWith('/zhiyu/settings') }" @mouseenter="(e) => showTip(e, $t('设置'))" @mouseleave="hideTip"><span class="as-ic"><AppIcon name="settings" /></span>{{ $t('设置') }}</router-link>
       </div>
     </aside>
     <!-- 图标轨悬浮提示：侧栏收成 64px 图标轨时，鼠标移到图标上立刻显示带样式的气泡
          （不用浏览器原生 title：原生白框要等约 1 秒才出、没有样式） -->
     <div class="as-tip" :class="{ show: railTip.show }" :style="{ top: railTip.top + 'px' }" aria-hidden="true">{{ railTip.text }}</div>
     <!-- 通知面板：贴侧栏右侧浮出，点条目去对应页，系统类在面板内展开 -->
-    <div v-if="notiOpen" class="as-noti-panel" role="dialog" aria-label="消息通知" v-trap.menu="() => notiOpen = false">
+    <div v-if="notiOpen" class="as-noti-panel" role="dialog" :aria-label="$t('消息通知')" v-trap.menu="() => notiOpen = false">
       <div class="as-noti-head">
-        <span>消息通知</span>
-        <button v-if="notiUnread > 0" type="button" class="as-noti-readall" @click="readAllNoti">全部已读</button>
-        <button type="button" class="as-noti-close" aria-label="关闭通知" @click="notiOpen = false">✕</button>
+        <span>{{ $t('消息通知') }}</span>
+        <button v-if="notiUnread > 0" type="button" class="as-noti-readall" @click="readAllNoti">{{ $t('全部已读') }}</button>
+        <button type="button" class="as-noti-close" :aria-label="$t('关闭通知')" @click="notiOpen = false">✕</button>
       </div>
-      <div v-if="notiError" class="as-noti-empty">{{ notiError }} <button type="button" class="as-noti-retry" @click="loadNoti">重试</button></div>
-      <div v-else-if="!notifications.length" class="as-noti-empty">暂无消息</div>
+      <div v-if="notiError" class="as-noti-empty">{{ notiError }} <button type="button" class="as-noti-retry" @click="loadNoti">{{ $t('重试') }}</button></div>
+      <div v-else-if="!notifications.length" class="as-noti-empty">{{ $t('暂无消息') }}</div>
       <div v-for="n in notifications" :key="n.id" class="as-noti-item" tabindex="0" role="button" :class="{ unread: !n.is_read }" @click="openNoti(n)" @keydown.enter.prevent.self="openNoti(n)" @keydown.space.prevent.self="openNoti(n)">
         <span class="as-noti-icon"><AppIcon :name="notiIcon(n.type)" /></span>
         <span class="as-noti-text">{{ notiText(n) }}</span>
         <span class="as-noti-time">{{ notiTime(n.created_at) }}</span>
         <span v-if="expandedNoti === n.id && notiDetail(n)" class="as-noti-detail">{{ notiDetail(n) }}</span>
-        <button type="button" class="as-noti-del" aria-label="删除这条通知" @click.stop="delNoti(n)">✕</button>
+        <button type="button" class="as-noti-del" :aria-label="$t('删除这条通知')" @click.stop="delNoti(n)">✕</button>
       </div>
-      <button type="button" class="as-noti-all" @click="notiOpen = false; router.push('/zhiyu/notifications')">查看全部 · 分类整理</button>
+      <button type="button" class="as-noti-all" @click="notiOpen = false; router.push('/zhiyu/notifications')">{{ $t('查看全部 · 分类整理') }}</button>
     </div>
     <main id="main-content" tabindex="-1" class="as-main"><slot /></main>
   </div>
@@ -78,6 +78,7 @@ import { isDesktopApp } from '@/utils/env.js'
 import AppIcon from '@/design/AppIcon.vue'
 import api from '@/utils/api.js'
 import { notiText, notiDetail, notiIcon, notiTime, notiTarget } from '@/utils/notiText.js'
+import { t } from '@/i18n/index.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -138,16 +139,16 @@ async function loadNoti() {
     notifications.value = res.data.list || []
     notiUnread.value = res.data.unread || 0
     notiError.value = ''
-  } catch (e) { notiError.value = '通知没加载出来，点重试看看。' }
+  } catch (e) { notiError.value = t('通知没加载出来，点重试看看。') }
 }
 function toggleNoti() { notiOpen.value = !notiOpen.value; if (notiOpen.value) loadNoti() }
 async function readAllNoti() {
-  try { await api.post('/notifications/read') } catch (e) { notiError.value = '全部已读没成功，通知还在，可以重试。'; return }
+  try { await api.post('/notifications/read') } catch (e) { notiError.value = t('全部已读没成功，通知还在，可以重试。'); return }
   notiUnread.value = 0
   notifications.value.forEach(n => (n.is_read = 1))
 }
 async function delNoti(n) {
-  try { await api.delete('/notifications/' + n.id) } catch (e) { notiError.value = '这条通知没删掉，可以重试。'; return }
+  try { await api.delete('/notifications/' + n.id) } catch (e) { notiError.value = t('这条通知没删掉，可以重试。'); return }
   notifications.value = notifications.value.filter(x => x.id !== n.id)
   if (!n.is_read) notiUnread.value = Math.max(0, notiUnread.value - 1)
 }
@@ -160,7 +161,7 @@ async function openNoti(n) {
     return
   }
     const target = notiTarget(n)
-  if (!target) { notiError.value = '这条通知对应的内容已经不在了，没法打开了。'; return }
+  if (!target) { notiError.value = t('这条通知对应的内容已经不在了，没法打开了。'); return }
   notiOpen.value = false
   router.push(target)
 }
@@ -232,9 +233,10 @@ watch(() => route.fullPath, () => { notiOpen.value = false })
   font-family: var(--font-display);
 }
 .as-sub {
-  font-size: var(--fs-xs); letter-spacing: .42em; color: var(--text2);
+  font-size: var(--fs-xs); letter-spacing: .42em; color: var(--text2); white-space: nowrap;
   font-family: var(--font-display);
 }
+:global(html[lang="en"] .as-sub) { letter-spacing: .08em; }
 .as-nav { display: flex; flex-direction: column; flex: 1; }
 .as-item {
   display: flex; align-items: center; gap: var(--sp-3);

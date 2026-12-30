@@ -8,73 +8,73 @@
       <section class="lh-hero">
         <div class="lh-hero-inner">
           <div class="lh-hero-copy">
-            <p class="lh-kicker"><span class="lh-kicker-rule"></span>知屿 · {{ site.kicker }}</p>
-            <h1 class="lh-title">把散落的笔记，<br /><span class="lh-title-line">变成<em>记得住</em>的知识<span class="lh-seal" aria-hidden="true">屿</span></span></h1>
-            <p class="lh-tagline">为考研与自学者做的个人知识库——按科目成岛，公式代码随手记，AI 只基于你的笔记作答，复习到了自动提醒。</p>
-            <p class="lh-desc">{{ site.desc }}</p>
+            <p class="lh-kicker"><span class="lh-kicker-rule"></span>{{ $t('知屿') }} · {{ site.kicker }}</p>
+            <h1 class="lh-title">{{ $t('把散落的笔记，') }}<br /><span class="lh-title-line">{{ $t('变成') }}<em>{{ $t('记得住') }}</em>{{ $t('的知识') }}<span class="lh-seal" aria-hidden="true">屿</span></span></h1>
+            <p class="lh-tagline">{{ $t('为考研与自学者做的个人知识库——按科目成岛，公式代码随手记，AI 只基于你的笔记作答，复习到了自动提醒。') }}</p>
+            <p class="lh-desc">{{ $t(site.desc) }}</p>
 
             <div class="lh-cta">
               <template v-if="auth.isLogin">
-                <router-link to="/zhiyu/learn" class="lh-btn solid">进入知识库 <HomeIcon name="arrow" /></router-link>
-                <router-link to="/download" class="lh-btn">下载客户端</router-link>
+                <router-link to="/zhiyu/learn" class="lh-btn solid">{{ $t('进入知识库') }} <HomeIcon name="arrow" /></router-link>
+                <router-link to="/download" class="lh-btn">{{ $t('下载客户端') }}</router-link>
               </template>
               <template v-else>
-                <router-link to="/zhiyu/notes" class="lh-btn solid">打开网页版 <HomeIcon name="arrow" /></router-link>
-                <router-link to="/download" class="lh-btn">下载客户端</router-link>
+                <router-link to="/zhiyu/notes" class="lh-btn solid">{{ $t('打开网页版') }} <HomeIcon name="arrow" /></router-link>
+                <router-link to="/download" class="lh-btn">{{ $t('下载客户端') }}</router-link>
               </template>
             </div>
 
             <p class="lh-stats">
-              <span><b>{{ statsFailed || !statsLoaded ? '—' : stats.docs }}</b> 篇公开笔记</span><i></i>
-              <span><b>{{ statsFailed || !statsLoaded ? '—' : stats.subjects }}</b> 个科目</span><i></i>
-              <span><b>{{ statsFailed || !statsLoaded ? '—' : stats.days }}</b> 天积累</span>
+              <span><b>{{ statsFailed || !statsLoaded ? '—' : stats.docs }}</b> {{ $t('篇公开笔记') }}</span><i></i>
+              <span><b>{{ statsFailed || !statsLoaded ? '—' : stats.subjects }}</b> {{ $t('个科目') }}</span><i></i>
+              <span><b>{{ statsFailed || !statsLoaded ? '—' : stats.days }}</b> {{ $t('天积累') }}</span>
             </p>
           </div>
 
           <!-- 右：当前版本界面截图（墨白主题，示例数据） -->
           <div class="lh-hero-art">
             <figure class="lh-shot-frame">
-              <div class="lh-shot-bar"><i></i><i></i><i></i><span>zhiyur.cn · 首页</span></div>
-              <img class="lh-shot-img" :src="shotDigest" alt="知屿首页（墨白主题）：继续阅读、最近更新与今日待复习" />
-              <figcaption class="lh-shot-cap">界面示意 · 首页（墨白主题，示例数据）——今天该看什么，一打开就知道</figcaption>
+              <div class="lh-shot-bar"><i></i><i></i><i></i><span>zhiyur.cn · {{ $t('首页') }}</span></div>
+              <img class="lh-shot-img" :src="shotDigest" :alt="$t('知屿首页（墨白主题）：继续阅读、最近更新与今日待复习')" />
+              <figcaption class="lh-shot-cap">{{ $t('界面示意 · 首页（墨白主题，示例数据）——今天该看什么，一打开就知道') }}</figcaption>
             </figure>
             <div class="lh-chip c1">
               <AppIcon name="pen" />
-              <div><b>Markdown</b><i>公式 · 代码 · 批注</i></div>
+              <div><b>Markdown</b><i>{{ $t('公式 · 代码 · 批注') }}</i></div>
             </div>
             <div class="lh-chip c2">
               <AppIcon name="chat" />
-              <div><b>AI 助手</b><i>基于你的笔记作答</i></div>
+              <div><b>{{ $t('AI 助手') }}</b><i>{{ $t('基于你的笔记作答') }}</i></div>
             </div>
           </div>
         </div>
-        <p class="lh-scroll">向下滚动<span class="lh-scroll-line"></span></p>
+        <p class="lh-scroll">{{ $t('向下滚动') }}<span class="lh-scroll-line"></span></p>
       </section>
 
       <!-- ═══════ 宣言 ═══════ -->
       <section class="lh-mani reveal">
-        <p class="lh-mani-label">MANIFESTO · 写给爱记录的人</p>
-        <p class="lh-mani-text">把散落的笔记、截图与灵感，<em>汇成一座</em>属于自己的知识岛。</p>
-        <p class="lh-mani-sub">写下来、理清楚、记得住。知屿不替你思考，只替你把思考留住。</p>
+        <p class="lh-mani-label">{{ $t('MANIFESTO · 写给爱记录的人') }}</p>
+        <p class="lh-mani-text">{{ $t('把散落的笔记、截图与灵感，') }}<em>{{ $t('汇成一座') }}</em>{{ $t('属于自己的知识岛。') }}</p>
+        <p class="lh-mani-sub">{{ $t('写下来、理清楚、记得住。知屿不替你思考，只替你把思考留住。') }}</p>
       </section>
 
       <!-- ═══════ 科目图谱：目录式 ═══════ -->
       <section class="lh-index reveal" id="subjects">
         <header class="lh-sec-head">
-          <p class="lh-sec-kicker">01 — SUBJECTS · 科目图谱</p>
-          <h2 class="lh-sec-title">知识，按科目成岛</h2>
-          <p class="lh-sec-desc">按科目组织你的知识版图，点任意一科，去广场看看大家在写什么。</p>
+          <p class="lh-sec-kicker">{{ $t('01 — SUBJECTS · 科目图谱') }}</p>
+          <h2 class="lh-sec-title">{{ $t('知识，按科目成岛') }}</h2>
+          <p class="lh-sec-desc">{{ $t('按科目组织你的知识版图，点任意一科，去广场看看大家在写什么。') }}</p>
         </header>
         <div class="lh-index-groups">
           <div class="lh-group" v-for="group in subjects" :key="group.group">
-            <h3 class="lh-group-name">{{ group.group }}</h3>
-            <p class="lh-group-desc">{{ group.desc }}</p>
+            <h3 class="lh-group-name">{{ $t(group.group) }}</h3>
+            <p class="lh-group-desc">{{ $t(group.desc) }}</p>
             <ul class="lh-sub-list">
               <li v-for="card in group.cards" :key="card.name">
                 <button type="button" class="lh-sub-row" @click="goSubject(card.name)">
-                  <span class="lh-sub-name">{{ card.name }}</span>
-                  <span class="lh-sub-desc">{{ card.desc }}</span>
-                  <span v-if="subjectCount(card.name) > 0" class="lh-sub-count">{{ subjectCount(card.name) }} 篇</span>
+                  <span class="lh-sub-name">{{ $t(card.name) }}</span>
+                  <span class="lh-sub-desc">{{ $t(card.desc) }}</span>
+                  <span v-if="subjectCount(card.name) > 0" class="lh-sub-count">{{ $t('{n} 篇', { n: subjectCount(card.name) }) }}</span>
                   <HomeIcon name="arrow" class="lh-sub-arrow" />
                 </button>
               </li>
@@ -82,10 +82,10 @@
           </div>
           <div class="lh-group lh-group-more">
             <button type="button" class="lh-more-card" @click="router.push('/zhiyu/docs')">
-              <span class="lh-more-kicker">知识库</span>
-              <span class="lh-more-title">全部文档</span>
-              <span class="lh-more-desc">浏览知识库中的所有笔记，按分类快速定位。</span>
-              <span class="lh-more-go">前往阅览室 <HomeIcon name="arrow" /></span>
+              <span class="lh-more-kicker">{{ $t('知识库') }}</span>
+              <span class="lh-more-title">{{ $t('全部文档') }}</span>
+              <span class="lh-more-desc">{{ $t('浏览知识库中的所有笔记，按分类快速定位。') }}</span>
+              <span class="lh-more-go">{{ $t('前往阅览室') }} <HomeIcon name="arrow" /></span>
             </button>
           </div>
         </div>
@@ -94,40 +94,40 @@
       <!-- ═══════ 功能一览：编号索引 ═══════ -->
       <section class="lh-feats reveal" id="features">
         <header class="lh-sec-head">
-          <p class="lh-sec-kicker">02 — CAPABILITIES · 功能一览</p>
-          <h2 class="lh-sec-title">为“记得住”而做的八件事</h2>
-          <p class="lh-sec-desc">精选核心能力；完整介绍与界面示意见「功能」页。</p>
+          <p class="lh-sec-kicker">{{ $t('02 — CAPABILITIES · 功能一览') }}</p>
+          <h2 class="lh-sec-title">{{ $t('为“记得住”而做的八件事') }}</h2>
+          <p class="lh-sec-desc">{{ $t('精选核心能力；完整介绍与界面示意见「功能」页。') }}</p>
         </header>
         <ol class="lh-feat-list">
           <li class="lh-feat" v-for="(feat, i) in features" :key="feat.title">
             <span class="lh-feat-no">{{ String(i + 1).padStart(2, '0') }}</span>
             <span class="lh-feat-ic"><AppIcon :name="featIcon(feat.title)" /></span>
             <div class="lh-feat-body">
-              <h3 class="lh-feat-title">{{ feat.title }}<span class="lh-feat-tag">{{ feat.tag }}</span></h3>
-              <p class="lh-feat-desc">{{ feat.desc }}</p>
+              <h3 class="lh-feat-title">{{ $t(feat.title) }}<span class="lh-feat-tag">{{ $t(feat.tag) }}</span></h3>
+              <p class="lh-feat-desc">{{ $t(feat.desc) }}</p>
             </div>
           </li>
         </ol>
         <div class="lh-feat-cta">
-          <router-link to="/features" class="lh-btn solid">查看全部功能</router-link>
-          <router-link to="/download" class="lh-btn">下载客户端</router-link>
+          <router-link to="/features" class="lh-btn solid">{{ $t('查看全部功能') }}</router-link>
+          <router-link to="/download" class="lh-btn">{{ $t('下载客户端') }}</router-link>
         </div>
       </section>
 
       <!-- ═══════ 最近更新：横线列表 ═══════ -->
       <section class="lh-recent reveal">
         <header class="lh-sec-head">
-          <p class="lh-sec-kicker">03 — RECENT · 最近更新</p>
-          <h2 class="lh-sec-title">最近写下的</h2>
-          <p class="lh-sec-desc">知识库最新收录与修订的笔记。</p>
+          <p class="lh-sec-kicker">{{ $t('03 — RECENT · 最近更新') }}</p>
+          <h2 class="lh-sec-title">{{ $t('最近写下的') }}</h2>
+          <p class="lh-sec-desc">{{ $t('知识库最新收录与修订的笔记。') }}</p>
         </header>
-        <div v-if="loading" class="lh-empty">加载中…</div>
-        <div v-else-if="statsFailed" class="lh-empty">数据没加载出来，可能是网络问题。<button type="button" class="lh-retry" @click="loadStats">重新加载</button></div>
-        <div v-else-if="recentDocs.length === 0" class="lh-empty">还没有公开笔记</div>
+        <div v-if="loading" class="lh-empty">{{ $t('加载中…') }}</div>
+        <div v-else-if="statsFailed" class="lh-empty">{{ $t('数据没加载出来，可能是网络问题。') }}<button type="button" class="lh-retry" @click="loadStats">{{ $t('重新加载') }}</button></div>
+        <div v-else-if="recentDocs.length === 0" class="lh-empty">{{ $t('还没有公开笔记') }}</div>
         <ul v-else class="lh-recent-list">
           <li v-for="doc in recentDocs.slice(0, 6)" :key="doc.public_id || doc.id">
             <a class="lh-recent-row" href="#" @click.prevent="goDoc(doc)">
-              <span class="lh-recent-type">{{ doc.type || '笔记' }}</span>
+              <span class="lh-recent-type">{{ $t(doc.type || '笔记') }}</span>
               <span class="lh-recent-title">{{ doc.title }}</span>
               <span class="lh-recent-date">{{ fmtDate(doc.updated_at || doc.created_at) }}</span>
               <HomeIcon name="arrow" class="lh-recent-arrow" />
@@ -139,18 +139,18 @@
       <!-- ═══════ 大家在写什么：真实公开笔记墙（社会证明，不编评价） ═══════ -->
       <section class="lh-voices reveal">
         <header class="lh-sec-head">
-          <p class="lh-sec-kicker">04 — VOICES · 大家在写什么</p>
-          <h2 class="lh-sec-title">没有编造的评价，只有真实的笔记</h2>
-          <p class="lh-sec-desc">下面是知识库里真实的公开笔记，来自真实作者——点任意一篇，去看看他们是怎么记的。</p>
+          <p class="lh-sec-kicker">{{ $t('04 — VOICES · 大家在写什么') }}</p>
+          <h2 class="lh-sec-title">{{ $t('没有编造的评价，只有真实的笔记') }}</h2>
+          <p class="lh-sec-desc">{{ $t('下面是知识库里真实的公开笔记，来自真实作者——点任意一篇，去看看他们是怎么记的。') }}</p>
         </header>
-        <div v-if="wallDocs.length === 0" class="lh-empty">{{ statsFailed ? '数据没加载出来，稍后再来看看' : '还没有公开笔记' }}</div>
+        <div v-if="wallDocs.length === 0" class="lh-empty">{{ statsFailed ? $t('数据没加载出来，稍后再来看看') : $t('还没有公开笔记') }}</div>
         <div v-else class="lh-voice-grid">
           <article v-for="doc in wallDocs" :key="doc.public_id || doc.id" class="lh-voice-card">
             <a class="lh-voice-link" href="#" @click.prevent="goDoc(doc)">
-              <p class="lh-voice-top"><span class="lh-voice-type">{{ doc.type || '笔记' }}</span><span class="lh-voice-date">{{ fmtDate(doc.updated_at || doc.created_at) }}</span></p>
+              <p class="lh-voice-top"><span class="lh-voice-type">{{ $t(doc.type || '笔记') }}</span><span class="lh-voice-date">{{ fmtDate(doc.updated_at || doc.created_at) }}</span></p>
               <h3 class="lh-voice-title">{{ doc.title }}</h3>
               <p class="lh-voice-meta">
-                <span class="lh-voice-author">{{ doc.author_nickname || doc.author_username || '知屿用户' }}</span>
+                <span class="lh-voice-author">{{ doc.author_nickname || doc.author_username || $t('知屿用户') }}</span>
                 <span class="lh-voice-num"><AppIcon name="heart" />{{ doc.likes_count || 0 }}</span>
                 <span class="lh-voice-num"><AppIcon name="chat" />{{ doc.comments_count || 0 }}</span>
               </p>
@@ -161,14 +161,14 @@
 
       <!-- ═══════ 社区数据：安静的数字 ═══════ -->
       <section class="lh-comm reveal">
-        <p class="lh-sec-kicker">05 — COMMUNITY · 社区数据</p>
-        <p class="lh-comm-text">知屿正在生长的足迹——只统计总量，不公开任何个人行为。</p>
+        <p class="lh-sec-kicker">{{ $t('05 — COMMUNITY · 社区数据') }}</p>
+        <p class="lh-comm-text">{{ $t('知屿正在生长的足迹——只统计总量，不公开任何个人行为。') }}</p>
         <div class="lh-comm-stats">
-          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.notes }}</b><span>篇公开笔记</span></div>
-          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.likes }}</b><span>次点赞</span></div>
-          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.favorites }}</b><span>次收藏</span></div>
-          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.comments }}</b><span>条评论</span></div>
-          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.downloads }}</b><span>次笔记下载</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.notes }}</b><span>{{ $t('篇公开笔记') }}</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.likes }}</b><span>{{ $t('次点赞') }}</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.favorites }}</b><span>{{ $t('次收藏') }}</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.comments }}</b><span>{{ $t('条评论') }}</span></div>
+          <div class="lh-comm-stat"><b>{{ statsFailed || !statsLoaded ? '—' : communityStats.downloads }}</b><span>{{ $t('次笔记下载') }}</span></div>
         </div>
       </section>
 
@@ -176,36 +176,36 @@
       <section class="lh-dl reveal" id="download">
         <div class="lh-dl-inner">
           <div class="lh-dl-copy">
-            <p class="lh-sec-kicker">06 — DOWNLOAD · 三端同行</p>
-            <h2 class="lh-sec-title">随身带着你的岛</h2>
-            <p class="lh-sec-desc">网页、Windows、Android 共用一套云端知识库，在哪里写下，都在哪里找得到。</p>
-            <router-link to="/guide" class="lh-dl-guide">先看使用引导 <HomeIcon name="arrow" /></router-link>
+            <p class="lh-sec-kicker">{{ $t('06 — DOWNLOAD · 三端同行') }}</p>
+            <h2 class="lh-sec-title">{{ $t('随身带着你的岛') }}</h2>
+            <p class="lh-sec-desc">{{ $t('网页、Windows、Android 共用一套云端知识库，在哪里写下，都在哪里找得到。') }}</p>
+            <router-link to="/guide" class="lh-dl-guide">{{ $t('先看使用引导') }} <HomeIcon name="arrow" /></router-link>
           </div>
           <div class="lh-dl-cards">
             <div class="lh-dl-card" :class="{ 'is-recommended': recommendedPlat === 'web' }">
-              <span v-if="recommendedPlat === 'web'" class="lh-dl-reco">推荐</span>
+              <span v-if="recommendedPlat === 'web'" class="lh-dl-reco">{{ $t('推荐') }}</span>
               <span class="lh-dl-ic"><AppIcon name="globe" /></span>
-              <h3>网页版</h3>
-              <p>无需安装，打开即用</p>
-              <router-link :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'" class="lh-dl-btn">打开网页版</router-link>
+              <h3>{{ $t('网页版') }}</h3>
+              <p>{{ $t('无需安装，打开即用') }}</p>
+              <router-link :to="auth.isLogin ? '/zhiyu/learn' : '/zhiyu/notes'" class="lh-dl-btn">{{ $t('打开网页版') }}</router-link>
             </div>
             <div class="lh-dl-card">
-              <span v-if="isWinStale" class="lh-dl-reco">旧版</span>
-              <span v-else-if="dlInfoFailed" class="lh-dl-reco">未确认</span>
+              <span v-if="isWinStale" class="lh-dl-reco">{{ $t('旧版') }}</span>
+              <span v-else-if="dlInfoFailed" class="lh-dl-reco">{{ $t('未确认') }}</span>
               <span class="lh-dl-ic"><HomeIcon name="monitor" /></span>
               <h3>Windows</h3>
-              <p v-if="isWinStale">旧版安装包<span v-if="winBuild"> · build {{ winBuild }}</span><span v-if="winUpdated"> · 更新于 {{ winUpdated }}</span>，功能比手机版旧；电脑上先用网页版是最新功能</p>
-              <p v-else-if="dlInfoFailed">没确认到最新版本，这个安装包可能是旧版；去下载页能重新确认，电脑上先用网页版是最新功能</p>
-              <p v-else>安装版<span v-if="setupSize">{{ setupSize }}</span>，也有绿色免安装版</p>
-              <a class="lh-dl-btn" :href="setupUrl" download>下载安装版</a>
-              <a class="lh-dl-link" :href="zipUrl" download>绿色免安装 zip</a>
+              <p v-if="isWinStale">{{ $t('旧版安装包') }}<span v-if="winBuild"> · build {{ winBuild }}</span><span v-if="winUpdated"> · {{ $t('更新于 {date}', { date: winUpdated }) }}</span>{{ $t('，功能比手机版旧；电脑上先用网页版是最新功能') }}</p>
+              <p v-else-if="dlInfoFailed">{{ $t('没确认到最新版本，这个安装包可能是旧版；去下载页能重新确认，电脑上先用网页版是最新功能') }}</p>
+              <p v-else>{{ $t('安装版{size}，也有绿色免安装版', { size: setupSize ? ' ' + setupSizeLabel : '' }) }}</p>
+              <a class="lh-dl-btn" :href="setupUrl" download>{{ $t('下载安装版') }}</a>
+              <a class="lh-dl-link" :href="zipUrl" download>{{ $t('绿色免安装 zip') }}</a>
             </div>
             <div class="lh-dl-card" :class="{ 'is-recommended': recommendedPlat === 'android' }">
-              <span v-if="recommendedPlat === 'android'" class="lh-dl-reco">推荐</span>
+              <span v-if="recommendedPlat === 'android'" class="lh-dl-reco">{{ $t('推荐') }}</span>
               <span class="lh-dl-ic"><HomeIcon name="phone" /></span>
               <h3>Android</h3>
-              <p>测试包，数据与网页版互通<span v-if="androidBuild"> · build {{ androidBuild }}</span></p>
-              <a class="lh-dl-btn" :href="androidUrl" :download="androidIsApk">{{ androidIsApk ? '下载 APK' : '去下载页' }}</a>
+              <p>{{ $t('测试包，数据与网页版互通') }}<span v-if="androidBuild"> · build {{ androidBuild }}</span></p>
+              <a class="lh-dl-btn" :href="androidUrl" :download="androidIsApk">{{ androidIsApk ? $t('下载 APK') : $t('去下载页') }}</a>
             </div>
           </div>
         </div>
@@ -215,24 +215,24 @@
       <footer class="lh-footer">
         <div class="lh-foot-main">
           <div class="lh-foot-brand">
-            <p class="lh-foot-name"><span class="lh-seal-xs" aria-hidden="true">屿</span>知屿 · 个人知识库</p>
-            <p class="lh-foot-slogan">把散落的笔记、截图与灵感，汇成一座属于自己的知识岛</p>
-            <p class="lh-foot-mail">联系我们：<a :href="'mailto:' + contactEmail">{{ contactEmail }}</a></p>
+            <p class="lh-foot-name"><span class="lh-seal-xs" aria-hidden="true">屿</span>{{ $t('知屿 · 个人知识库') }}</p>
+            <p class="lh-foot-slogan">{{ $t('把散落的笔记、截图与灵感，汇成一座属于自己的知识岛') }}</p>
+            <p class="lh-foot-mail">{{ $t('联系我们：') }}<a :href="'mailto:' + contactEmail">{{ contactEmail }}</a></p>
           </div>
           <div class="lh-foot-links">
-            <router-link to="/terms" class="lh-foot-link">服务条款</router-link>
-            <router-link to="/privacy" class="lh-foot-link">隐私协议</router-link>
-            <router-link to="/guide" class="lh-foot-link">使用引导</router-link>
-            <router-link to="/changelog" class="lh-foot-link">更新日志</router-link>
-            <router-link to="/download" class="lh-foot-link">下载客户端</router-link>
-            <router-link to="/contact" class="lh-foot-link">联系我们</router-link>
+            <router-link to="/terms" class="lh-foot-link">{{ $t('服务条款') }}</router-link>
+            <router-link to="/privacy" class="lh-foot-link">{{ $t('隐私协议') }}</router-link>
+            <router-link to="/guide" class="lh-foot-link">{{ $t('使用引导') }}</router-link>
+            <router-link to="/changelog" class="lh-foot-link">{{ $t('更新日志') }}</router-link>
+            <router-link to="/download" class="lh-foot-link">{{ $t('下载客户端') }}</router-link>
+            <router-link to="/contact" class="lh-foot-link">{{ $t('联系我们') }}</router-link>
           </div>
         </div>
-        <div class="lh-foot-copy">© 2026 知屿 · 保留所有权利</div>
+        <div class="lh-foot-copy">{{ $t('© 2026 知屿 · 保留所有权利') }}</div>
         <div v-if="siteConfig.icp_no || siteConfig.gongan_no" class="lh-foot-beian">
           <a v-if="siteConfig.icp_no" class="lh-beian-link" :href="siteConfig.icp_link || 'https://beian.miit.gov.cn/'" target="_blank" rel="noopener">{{ siteConfig.icp_no }}</a>
           <a v-if="siteConfig.gongan_no" class="lh-beian-link" :href="gonganHref" target="_blank" rel="noopener">
-            <img class="lh-beian-icon" :src="gonganIcon" alt="公安备案" />{{ siteConfig.gongan_no }}
+            <img class="lh-beian-icon" :src="gonganIcon" :alt="$t('公安备案')" />{{ siteConfig.gongan_no }}
           </a>
         </div>
       </footer>
@@ -250,6 +250,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
 import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, winStale, fetchFileUpdated } from '@/utils/downloads.js'
+import { t } from '@/i18n/index.js'
 
 const router = useRouter()
 const { site, subjects, features } = kbConfig
@@ -282,6 +283,7 @@ const isWinStale = computed(() => winStale(winBuild.value, androidBuild.value))
 const checksums = ref({})
 const dlInfoFailed = ref(false)
 const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'))
+const setupSizeLabel = computed(() => setupSize.value.replace('约 ', t('约 ')))
 async function loadDownloadInfo() {
   try {
     const j = await fetchVersionInfo()
@@ -553,6 +555,9 @@ html[data-theme="sky"] .kb-home { background: transparent; }
   margin: 0 0 16px;
 }
 .lh-title-line { white-space: nowrap; }
+/* 英文标题更长：收字号并允许换行，不被右侧截图卡压住 */
+:global(html[lang="en"] .lh-title) { font-size: clamp(28px, 3.2vw, 42px); }
+:global(html[lang="en"] .lh-title-line) { white-space: normal; }
 .lh-title em { font-style: normal; color: var(--lh-copper); }
 .lh-seal {
   display: inline-grid;

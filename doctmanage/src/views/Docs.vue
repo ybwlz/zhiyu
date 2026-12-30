@@ -13,6 +13,7 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { netErrorText, onNetRecovered } from '@/utils/netState.js'
 import { useAuthStore } from '@/stores/auth.js'
+import { t } from '@/i18n/index.js'
 
 import AppIcon from '@/design/AppIcon.vue'
 import BookCover from '@/components/BookCover.vue'
@@ -48,7 +49,7 @@ const loadRoom = async () => {
   } catch (e) {
     if (seq !== roomSeq) return
     // 失败不装空：没旧数据明说重试，有旧数据留旧并提示可能不是最新
-    roomError.value = netErrorText(e, '阅览室没加载出来')
+    roomError.value = netErrorText(e, t('阅览室没加载出来'))
   }
   if (seq === roomSeq) roomLoading.value = false
 }
@@ -199,31 +200,31 @@ const fmtDateTime = (s) => {
   const yest = new Date(now)
   yest.setDate(now.getDate() - 1)
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  if (sameDay(d, now)) return `今天 ${hm}`
-  if (sameDay(d, yest)) return `昨天 ${hm}`
-  return `${d.getMonth() + 1}月${d.getDate()}日`
+  if (sameDay(d, now)) return t('今天 {time}', { time: hm })
+  if (sameDay(d, yest)) return t('昨天 {time}', { time: hm })
+  return t('{m}月{d}日', { m: d.getMonth() + 1, d: d.getDate() })
 }
 const fmtRelative = (ts) => {
   if (!ts) return ''
   const diff = Date.now() - ts
-  if (diff < 0) return '刚刚'
+  if (diff < 0) return t('刚刚')
   const m = Math.floor(diff / 60000)
-  if (m < 1) return '刚刚'
-  if (m < 60) return `${m}分钟前`
+  if (m < 1) return t('刚刚')
+  if (m < 60) return t('{n}分钟前', { n: m })
   const h = Math.floor(m / 60)
-  if (h < 24) return `${h}小时前`
+  if (h < 24) return t('{n}小时前', { n: h })
   const d = Math.floor(h / 24)
-  if (d < 30) return `${d}天前`
+  if (d < 30) return t('{n}天前', { n: d })
   return fmtDateTime(ts)
 }
 // 「已读至 第三章 PID控制基础 · 32分钟前」——heading 与时间都来自真实记录
 const progressText = (doc) => {
   const p = progressOf(doc)
   if (p && p.pct > 0) {
-    const where = p.heading ? `已读至 ${p.heading}` : '已读到这里'
+    const where = p.heading ? t('已读至 {heading}', { heading: p.heading }) : t('已读到这里')
     return `${where} · ${fmtRelative(p.ts)}`
   }
-  return `上次读到这里 · ${fmtDateTime(doc.updated_at || doc.created_at)}`
+  return t('上次读到这里') + ' · ' + fmtDateTime(doc.updated_at || doc.created_at)
 }
 const progressPct = (doc) => Math.round(progressOf(doc)?.pct ?? 0)
 
@@ -240,10 +241,10 @@ const removeFromRoom = async (doc) => {
   try {
     await api.delete('/reading-list/' + doc.id)
     roomList.value = roomList.value.filter(d => d.id !== doc.id)
-    toast.success('已移出阅览室')
+    toast.success(t('已移出阅览室'))
   } catch (e) {
     // 失败不假成功：书还留在桌上，明说可重试
-    toast.error(netErrorText(e, '没移出成功，书还在桌上，可以重试'))
+    toast.error(netErrorText(e, t('没移出成功，书还在桌上，可以重试')))
   }
   removing.value[doc.id] = false
 }
@@ -263,7 +264,7 @@ const toggleFinished = async (doc, mark) => {
     })
   } catch (e) {
     marking.value[doc.id] = false
-    toast.error(e.response?.data?.error || '标记失败')
+    toast.error(e.response?.data?.error || t('标记失败'))
     return
   }
   doc.progress_pct = pct
@@ -275,14 +276,14 @@ const toggleFinished = async (doc, mark) => {
     }))
   } catch (e) { /* 忽略 */ }
   marking.value[doc.id] = false
-  toast.success(mark ? '已标记读完' : '已移出读完')
+  toast.success(mark ? t('已标记读完') : t('已移出读完'))
 }
 const addToRoom = async (doc) => {
   try {
     await api.post('/reading-list', { doc_id: doc.id, source: 'study' })
     await loadRoom()
-    toast.success('已加入阅览室')
-  } catch (e) { toast.error(e.response?.data?.error || '加入失败') }
+    toast.success(t('已加入阅览室'))
+  } catch (e) { toast.error(e.response?.data?.error || t('加入失败')) }
 }
 const isInRoom = (doc) => roomList.value.some(d => d.id === doc.id)
 
@@ -300,7 +301,7 @@ const loadMyNotes = async () => {
     addError.value = ''
   } catch (e) {
     // 失败不装「没有笔记」：明说重试，已拉到的旧列表留着
-    addError.value = netErrorText(e, '你的笔记没加载出来')
+    addError.value = netErrorText(e, t('你的笔记没加载出来'))
   }
   addLoading.value = false
 }
@@ -358,9 +359,9 @@ const batchAdd = async () => {
   batchAdding.value = false
   selectedAdd.value = []
   await loadRoom()
-  if (ok === ids.length) toast.success(`已加入 ${ok} 本`)
-  else if (ok > 0) toast.warning(`已加入 ${ok} 本，${ids.length - ok} 本失败`)
-  else toast.error('加入失败')
+  if (ok === ids.length) toast.success(t('已加入 {n} 本', { n: ok }))
+  else if (ok > 0) toast.warning(t('已加入 {ok} 本，{fail} 本失败', { ok, fail: ids.length - ok }))
+  else toast.error(t('加入失败'))
 }
 
 // 全局 AI 助手「打开笔记」→ 在阅览室就地打开（去全屏阅读器）；不在阅览室才跳广场
@@ -371,7 +372,7 @@ const onAiOpenNote = (e) => {
   const doc = roomList.value.find(d => d.id === id) || (pubId ? roomList.value.find(d => d.public_id === pubId) : null)
   if (doc) {
     openDoc(doc)
-    toast.success('已打开《' + (doc.title || '') + '》')
+    toast.success(t('已打开《{title}》', { title: doc.title || '' }))
   } else {
     router.push('/zhiyu/notes/' + (pubId || id))
   }
@@ -387,89 +388,89 @@ onUnmounted(() => { if (offNet) offNet() })
 <template>
   <div class="room">
     <header class="room-head">
-      <h1 class="room-title">阅览室</h1>
+      <h1 class="room-title">{{ $t('阅览室') }}</h1>
       <div class="room-head-right">
         <label class="room-search">
           <AppIcon name="search" />
-          <input v-model="searchText" type="search" aria-label="在桌上找书" placeholder="在桌上找书…" />
+          <input v-model="searchText" type="search" :aria-label="$t('在桌上找书')" :placeholder="$t('在桌上找书…')" />
         </label>
-        <button v-if="auth.isLogin" class="room-add" type="button" @click="openAdd">＋ 添加</button>
+        <button v-if="auth.isLogin" class="room-add" type="button" @click="openAdd">{{ $t('＋ 添加') }}</button>
       </div>
     </header>
 
     <div v-if="!auth.isLogin" class="room-empty">
       <AppIcon name="lock" />
-      <p>请先登录后使用阅览室</p>
-      <button class="room-cta" type="button" @click="router.push('/login')">去登录</button>
+      <p>{{ $t('请先登录后使用阅览室') }}</p>
+      <button class="room-cta" type="button" @click="router.push('/login')">{{ $t('去登录') }}</button>
     </div>
     <div v-else-if="roomLoading" class="room-empty">
-      <p>正在把桌上的书摆好…</p>
+      <p>{{ $t('正在把桌上的书摆好…') }}</p>
     </div>
     <div v-else-if="roomError && !roomList.length" class="room-empty">
       <AppIcon name="book-open" />
-      <p>阅览室没加载出来</p>
+      <p>{{ $t('阅览室没加载出来') }}</p>
       <p class="room-empty-sub">{{ roomError }}</p>
       <div class="room-empty-acts">
-        <button class="room-cta" type="button" @click="loadRoom">重试</button>
+        <button class="room-cta" type="button" @click="loadRoom">{{ $t('重试') }}</button>
       </div>
     </div>
     <div v-else-if="!roomList.length" class="room-empty">
       <AppIcon name="book-open" />
-      <p>阅览室的桌上还是空的</p>
-      <p class="room-empty-sub">去笔记广场或书房，把想读的笔记加入阅览室</p>
+      <p>{{ $t('阅览室的桌上还是空的') }}</p>
+      <p class="room-empty-sub">{{ $t('去笔记广场或书房，把想读的笔记加入阅览室') }}</p>
       <div class="room-empty-acts">
-        <button class="room-cta" type="button" @click="router.push('/zhiyu/notes')">去广场逛逛</button>
-        <button class="room-cta ghost" type="button" @click="router.push('/zhiyu/admin')">去书房</button>
+        <button class="room-cta" type="button" @click="router.push('/zhiyu/notes')">{{ $t('去广场逛逛') }}</button>
+        <button class="room-cta ghost" type="button" @click="router.push('/zhiyu/admin')">{{ $t('去书房') }}</button>
       </div>
     </div>
 
     <template v-else>
-      <p v-if="roomError" class="room-stale" role="status">没刷新成，下面还是之前的内容，可能不是最新的。<button type="button" class="room-stale-btn" @click="loadRoom">重试</button></p>
+      <p v-if="roomError" class="room-stale" role="status">{{ $t('没刷新成，下面还是之前的内容，可能不是最新的。') }}<button type="button" class="room-stale-btn" @click="loadRoom">{{ $t('重试') }}</button></p>
       <!-- 类型 chips：按桌上书的真实类型分组 -->
       <div v-if="typeOptions.length > 1" class="type-chips">
-        <button type="button" class="chip" :class="{ on: !filterType }" @click="setType('')">全部 <span>{{ roomList.length }}</span></button>
-        <button v-for="t in typeOptions" :key="t.name" type="button" class="chip" :class="{ on: filterType === t.name }" @click="setType(t.name)">{{ t.name }} <span>{{ t.count }}</span></button>
+        <button type="button" class="chip" :class="{ on: !filterType }" @click="setType('')">{{ $t('全部') }} <span>{{ roomList.length }}</span></button>
+        <button v-for="t in typeOptions" :key="t.name" type="button" class="chip" :class="{ on: filterType === t.name }" @click="setType(t.name)">{{ t.name === '未分类' ? $t('未分类') : t.name }} <span>{{ t.count }}</span></button>
       </div>
 
       <!-- 正在读：桌上最大的一本 -->
       <section v-if="currentVisible" class="room-sec">
-        <h2 class="room-h">正在读</h2>
-        <div class="now-card" tabindex="0" role="button" :aria-label="'继续阅读《' + currentVisible.title + '》'" @keydown.enter.prevent.self="openDoc(currentVisible)" @keydown.space.prevent.self="openDoc(currentVisible)" @click="openDoc(currentVisible)">
+        <h2 class="room-h">{{ $t('正在读') }}</h2>
+        <div class="now-card" tabindex="0" role="button" :aria-label="$t('继续阅读《{title}》', { title: currentVisible.title })" @keydown.enter.prevent.self="openDoc(currentVisible)" @keydown.space.prevent.self="openDoc(currentVisible)" @click="openDoc(currentVisible)">
           <BookCover :doc="currentVisible" size="lg" />
           <div class="now-body">
             <p class="now-title">{{ currentVisible.title }}</p>
-            <p class="now-meta">{{ currentVisible.author_nickname || currentVisible.author_username || '系统' }} · {{ currentVisible.type || '笔记' }}</p>
+            <p class="now-meta">{{ currentVisible.author_nickname || currentVisible.author_username || $t('系统') }} · {{ currentVisible.type || $t('笔记') }}</p>
             <div class="now-bar"><div class="now-fill" :style="{ width: progressPct(currentVisible) + '%' }"></div></div>
-            <p class="now-prog">{{ progressText(currentVisible) }}<span v-if="progressPct(currentVisible) > 0"> · 已读 {{ progressPct(currentVisible) }}%</span></p>
+            <p class="now-prog">{{ progressText(currentVisible) }}<span v-if="progressPct(currentVisible) > 0"> · {{ $t('已读 {n}%', { n: progressPct(currentVisible) }) }}</span></p>
           </div>
-          <span class="now-go">继续阅读 →</span>
-          <button class="now-out now-done" type="button" :disabled="marking[currentVisible.id]" title="手动标记为读完" :aria-label="'把《' + currentVisible.title + '》标记为读完'" @click.stop="toggleFinished(currentVisible, true)">标记读完</button>
-          <button class="now-out" type="button" title="移出阅览室" :aria-label="'把《' + currentVisible.title + '》移出阅览室'" @click.stop="removeFromRoom(currentVisible)">移出</button>
+          <span class="now-go">{{ $t('继续阅读 →') }}</span>
+          <button class="now-out now-done" type="button" :disabled="marking[currentVisible.id]" :title="$t('手动标记为读完')" :aria-label="$t('把《{title}》标记为读完', { title: currentVisible.title })" @click.stop="toggleFinished(currentVisible, true)">{{ $t('标记读完') }}</button>
+          <button class="now-out" type="button" :title="$t('移出阅览室')" :aria-label="$t('把《{title}》移出阅览室', { title: currentVisible.title })" @click.stop="removeFromRoom(currentVisible)">{{ $t('移出') }}</button>
         </div>
       </section>
-      <p v-if="noMatchAtAll" class="room-empty-sub">没有匹配「{{ searchText || filterType }}」的书</p>
+      <p v-if="noMatchAtAll" class="room-empty-sub">{{ $t('没有匹配「{q}」的书', { q: searchText || filterType }) }}</p>
 
       <!-- 桌上的书：等读——按文件夹分组（文件夹头 + 本数，点开看书；未分类垫底） -->
       <section v-if="waitingList.length" class="room-sec">
-        <h2 class="room-h">桌上的书 <span class="room-h-count">{{ waitingList.length }} 本等读</span></h2>
+        <h2 class="room-h">{{ $t('桌上的书') }} <span class="room-h-count">{{ $t('{n} 本等读', { n: waitingList.length }) }}</span></h2>
         <div v-for="g in waitingGroups" :key="g.key" class="folder-group">
           <button type="button" class="folder-head" :aria-expanded="isGroupOpen('wait', g.key)" @click="toggleGroup('wait', g.key)">
             <AppIcon name="folder" />
-            <span class="folder-name">{{ g.name }}</span>
-            <span class="folder-count">{{ g.docs.length }} 本</span>
+            <span class="folder-name">{{ g.name === '未分类' ? $t('未分类') : g.name }}</span>
+            <span class="folder-count">{{ $t('{n} 本', { n: g.docs.length }) }}</span>
             <span class="folder-chev" :class="{ open: isGroupOpen('wait', g.key) }">›</span>
           </button>
           <div v-if="isGroupOpen('wait', g.key)" class="desk-list folder-body">
-            <div v-for="d in g.docs" :key="d.id" class="desk-row" tabindex="0" role="button" :aria-label="'打开《' + d.title + '》'" @keydown.enter.prevent.self="openDoc(d)" @keydown.space.prevent.self="openDoc(d)" @click="openDoc(d)">
+            <div v-for="d in g.docs" :key="d.id" class="desk-row" tabindex="0" role="button" :aria-label="$t('打开《{title}》', { title: d.title })" @keydown.enter.prevent.self="openDoc(d)" @keydown.space.prevent.self="openDoc(d)" @click="openDoc(d)">
               <BookCover :doc="d" size="sm" />
               <div class="desk-body">
                 <p class="desk-title">{{ d.title }}</p>
-                <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }}<span v-if="progressPct(d) > 0"> · 已读 {{ progressPct(d) }}%</span></p>
+                <p class="desk-meta">{{ d.author_nickname || d.author_username || $t('系统') }} · {{ d.type || $t('笔记') }}<span v-if="progressPct(d) > 0"> · {{ $t('已读 {n}%', { n: progressPct(d) }) }}</span></p>
                 <div v-if="progressPct(d) > 0" class="desk-bar"><div class="desk-fill" :style="{ width: progressPct(d) + '%' }"></div></div>
               </div>
-              <span v-if="d.origin_id" class="desk-tag">来自广场</span>
-              <button class="desk-done" type="button" :disabled="marking[d.id]" title="手动标记为读完" :aria-label="'把《' + d.title + '》标记为读完'" @click.stop="toggleFinished(d, true)">✓ 读完</button>
-              <button class="desk-out" type="button" title="移出阅览室" :aria-label="'把《' + d.title + '》移出阅览室'" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
+              <span v-if="d.origin_id" class="desk-tag">{{ $t('来自广场') }}</span>
+              <button class="desk-done" type="button" :disabled="marking[d.id]" :title="$t('手动标记为读完')" :aria-label="$t('把《{title}》标记为读完', { title: d.title })" @click.stop="toggleFinished(d, true)">{{ $t('✓ 读完') }}</button>
+              <button class="desk-out" type="button" :title="$t('移出阅览室')" :aria-label="$t('把《{title}》移出阅览室', { title: d.title })" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
             </div>
           </div>
         </div>
@@ -478,69 +479,69 @@ onUnmounted(() => { if (offNet) offNet() })
       <!-- 读完：云端进度 ≥98% 或手动标记的书；行内可“移出读完”放回桌上；同样按文件夹分组。
            搜索/筛选时读完区无匹配就整区退场，不留一句没有匹配跟上面的结果打架 -->
       <section v-if="!(searchText || filterType) || finishedFiltered.length" class="room-sec">
-        <h2 class="room-h">读完</h2>
+        <h2 class="room-h">{{ $t('读完') }}</h2>
         <div v-if="finishedFiltered.length">
           <div v-for="g in finishedGroups" :key="g.key" class="folder-group">
             <button type="button" class="folder-head" :aria-expanded="isGroupOpen('done', g.key)" @click="toggleGroup('done', g.key)">
               <AppIcon name="folder" />
-              <span class="folder-name">{{ g.name }}</span>
-              <span class="folder-count">{{ g.docs.length }} 本</span>
+              <span class="folder-name">{{ g.name === '未分类' ? $t('未分类') : g.name }}</span>
+              <span class="folder-count">{{ $t('{n} 本', { n: g.docs.length }) }}</span>
               <span class="folder-chev" :class="{ open: isGroupOpen('done', g.key) }">›</span>
             </button>
             <div v-if="isGroupOpen('done', g.key)" class="desk-list folder-body">
-              <div v-for="d in g.docs" :key="d.id" class="desk-row done" tabindex="0" role="button" :aria-label="'打开《' + d.title + '》'" @keydown.enter.prevent.self="openDoc(d)" @keydown.space.prevent.self="openDoc(d)" @click="openDoc(d)">
+              <div v-for="d in g.docs" :key="d.id" class="desk-row done" tabindex="0" role="button" :aria-label="$t('打开《{title}》', { title: d.title })" @keydown.enter.prevent.self="openDoc(d)" @keydown.space.prevent.self="openDoc(d)" @click="openDoc(d)">
                 <BookCover :doc="d" size="sm" />
                 <div class="desk-body">
                   <p class="desk-title">{{ d.title }}</p>
-                  <p class="desk-meta">{{ d.author_nickname || d.author_username || '系统' }} · {{ d.type || '笔记' }} · 已读完</p>
+                  <p class="desk-meta">{{ d.author_nickname || d.author_username || $t('系统') }} · {{ d.type || $t('笔记') }} · {{ $t('已读完') }}</p>
                 </div>
-                <button class="desk-done" type="button" :disabled="marking[d.id]" title="移出读完，放回桌上" :aria-label="'把《' + d.title + '》移出读完'" @click.stop="toggleFinished(d, false)">移出读完</button>
-                <button class="desk-out" type="button" title="移出阅览室" :aria-label="'把《' + d.title + '》移出阅览室'" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
+                <button class="desk-done" type="button" :disabled="marking[d.id]" :title="$t('移出读完，放回桌上')" :aria-label="$t('把《{title}》移出读完', { title: d.title })" @click.stop="toggleFinished(d, false)">{{ $t('移出读完') }}</button>
+                <button class="desk-out" type="button" :title="$t('移出阅览室')" :aria-label="$t('把《{title}》移出阅览室', { title: d.title })" @click.stop="removeFromRoom(d)"><AppIcon name="x" /></button>
               </div>
             </div>
           </div>
         </div>
         <div v-else class="fold">
           <button class="fold-row" type="button" @click="finishedOpen = !finishedOpen" :aria-expanded="finishedOpen">
-            <span>{{ finishedList.length ? `没有匹配「${searchText || filterType}」的已读书` : '还没有读完的书' }}</span>
+            <span>{{ finishedList.length ? $t('没有匹配「{q}」的已读书', { q: searchText || filterType }) : $t('还没有读完的书') }}</span>
             <span class="fold-chev" :class="{ open: finishedOpen }">›</span>
           </button>
-          <p v-if="finishedOpen" class="room-quiet">{{ finishedList.length ? '换个类型或清空搜索，就能看到已读完的书。' : '一本书读到末尾，就会自动留在这里。' }}</p>
+          <p v-if="finishedOpen" class="room-quiet">{{ finishedList.length ? $t('换个类型或清空搜索，就能看到已读完的书。') : $t('一本书读到末尾，就会自动留在这里。') }}</p>
         </div>
       </section>
     </template>
 
     <!-- 添加笔记弹窗 -->
     <div v-if="addOpen" class="add-mask" @click.self="addOpen = false">
-      <div class="add-panel" role="dialog" aria-modal="true" aria-label="添加到阅览室" v-trap="() => addOpen = false">
-        <h3>＋ 添加到阅览室</h3>
-        <p class="add-tip">从我的书房中挑选笔记，加入本次学习的工作台。想用广场笔记？先在广场点「加入书房」。</p>
-        <input v-model="addQuery" class="add-search" aria-label="搜索标题" placeholder="搜索标题…" />
-        <div v-if="addLoading && !myNotes.length" class="add-empty">加载中…</div>
-        <div v-else-if="addError && !myNotes.length" class="add-empty">{{ addError }}<br /><button type="button" class="room-cta" @click="loadMyNotes">重试</button></div>
-        <div v-else-if="!addList.length" class="add-empty">没有匹配的笔记</div>
+      <div class="add-panel" role="dialog" aria-modal="true" :aria-label="$t('添加到阅览室')" v-trap="() => addOpen = false">
+        <h3>{{ $t('＋ 添加到阅览室') }}</h3>
+        <p class="add-tip">{{ $t('从我的书房中挑选笔记，加入本次学习的工作台。想用广场笔记？先在广场点「加入书房」。') }}</p>
+        <input v-model="addQuery" class="add-search" :aria-label="$t('搜索标题')" :placeholder="$t('搜索标题…')" />
+        <div v-if="addLoading && !myNotes.length" class="add-empty">{{ $t('加载中…') }}</div>
+        <div v-else-if="addError && !myNotes.length" class="add-empty">{{ addError }}<br /><button type="button" class="room-cta" @click="loadMyNotes">{{ $t('重试') }}</button></div>
+        <div v-else-if="!addList.length" class="add-empty">{{ $t('没有匹配的笔记') }}</div>
         <div v-else class="add-list">
           <div v-for="d in addPageList" :key="d.id" class="add-item">
-            <button class="add-check" type="button" :class="{ sel: isSelected(d.id) }" :disabled="isInRoom(d)" :aria-label="isInRoom(d) ? '《' + d.title + '》已在阅览室' : '勾选《' + d.title + '》'" :aria-pressed="isSelected(d.id)" @click="toggleSelect(d.id)">{{ isSelected(d.id) ? '✓' : '' }}</button>
+            <button class="add-check" type="button" :class="{ sel: isSelected(d.id) }" :disabled="isInRoom(d)" :aria-label="isInRoom(d) ? $t('《{title}》已在阅览室', { title: d.title }) : $t('勾选《{title}》', { title: d.title })" :aria-pressed="isSelected(d.id)" @click="toggleSelect(d.id)">{{ isSelected(d.id) ? '✓' : '' }}</button>
             <span class="add-title">{{ d.title }}</span>
             <span class="add-meta">{{ d.type }}</span>
             <button
               class="add-btn"
               :class="{ in: isInRoom(d) }"
               @click="isInRoom(d) ? removeFromRoom(d) : addToRoom(d)"
-            >{{ isInRoom(d) ? '✓ 已加入' : '加入' }}</button>
+            >{{ isInRoom(d) ? $t('✓ 已加入') : $t('加入') }}</button>
           </div>
         </div>
         <div v-if="addList.length" class="add-foot">
           <div v-if="addTotalPages > 1" class="add-pager">
-            <button type="button" :disabled="addPage <= 1" @click="addPage--">‹ 上一页</button>
+            <button type="button" :disabled="addPage <= 1" @click="addPage--">{{ $t('‹ 上一页') }}</button>
             <span>{{ addPage }} / {{ addTotalPages }}</span>
-            <button type="button" :disabled="addPage >= addTotalPages" @click="addPage++">下一页 ›</button>
+            <button type="button" :disabled="addPage >= addTotalPages" @click="addPage++">{{ $t('下一页 ›') }}</button>
           </div>
-          <span v-else class="add-count">{{ addList.length }} 篇笔记</span>
+          <span v-else class="add-count">{{ $t('{n} 篇笔记', { n: addList.length }) }}</span>
           <div class="add-foot-right">
-            <button v-if="pageSelectable.length" type="button" class="add-select-all" @click="togglePageAll">{{ pageAllSelected ? '取消全选' : '全选本页' }}</button>
-            <button v-if="selectedAdd.length" type="button" class="add-batch" :disabled="batchAdding" @click="batchAdd">{{ batchAdding ? '加入中…' : `批量加入（${selectedAdd.length}）` }}</button>
+            <button v-if="pageSelectable.length" type="button" class="add-select-all" @click="togglePageAll">{{ pageAllSelected ? $t('取消全选') : $t('全选本页') }}</button>
+            <button v-if="selectedAdd.length" type="button" class="add-batch" :disabled="batchAdding" @click="batchAdd">{{ batchAdding ? $t('加入中…') : $t('批量加入（{n}）', { n: selectedAdd.length }) }}</button>
           </div>
         </div>
       </div>

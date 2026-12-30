@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { t } from '@/i18n/index.js'
 // 路由级懒加载（2026-12-27 性能批）：此前 49 个 view 全静态导入，首屏要拉全站
 // 1.1MB 入口 + echarts/pdfjs/highlight/katex 等用不到的大包；改动态 import 后
 // 只拉当前页，编辑器/图表/管理员等大包进各自 chunk。
@@ -169,7 +170,7 @@ const PAGE_TITLES = {
     '/zhiyu/tasks': '任务中心 · 知屿', '/zhiyu/rankings': '排行榜 · 知屿',
 }
 router.afterEach((to) => {
-    document.title = PAGE_TITLES[to.path] || '知屿 · 个人知识库'
+    document.title = t(PAGE_TITLES[to.path] || '知屿 · 个人知识库')
 })
 
 export default router

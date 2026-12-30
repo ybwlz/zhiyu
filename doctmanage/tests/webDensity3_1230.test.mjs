@@ -14,7 +14,7 @@ const act = read('src/views/Activity.vue')
 const fr = read('src/views/Friends.vue')
 
 test('消息：右上三横线锚定下拉菜单，不撑开列表', () => {
-  assert.match(msg, /msg-menu-btn[^>]*aria-label="消息菜单"[^>]*>\s*<AppIcon name="menu" \/>/, '三横线图标钮（非文字钮）')
+  assert.match(msg, /msg-menu-btn[^>]*:aria-label="\$t\('消息菜单'\)"[^>]*>\s*<AppIcon name="menu" \/>/, '三横线图标钮（非文字钮）')
   assert.ok(!msg.includes('>菜单</button>'), '不再是「菜单」文字大钮')
   // 锚定下拉：绝对定位贴右上，不占列表流（打开不把搜索/会话往下挤）
   assert.match(msg, /\.msg-menu \{[^}]*position: absolute;[^}]*right:/, '菜单锚定下拉')

@@ -16,7 +16,7 @@ test('搜索分页合并去重，加载更多文案明说共几篇已显示几�
 test('广场搜索走 /api/search offset 分页：总数明说、加载更多、失败留旧重试、防连点、换词重置', () => {
   const s = read('src/views/NotesSquare.vue')
   assert.ok(s.includes("api.get('/search'"), '广场笔记搜索应走后端搜索接口拿 total/has_more')
-  assert.ok(s.includes('searchTotal') && s.includes('共 {{ searchTotal }} 篇'),
+  assert.ok(s.includes('searchTotal') && s.includes("$t('共 {n} 篇笔记', { n: searchTotal })"),
     '搜索结果要明说共几篇')
   assert.ok(s.includes('loadMoreSearchNotes') && s.includes('searchHasMore'),
     '要有加载更多真拉下一页')

@@ -2,6 +2,7 @@
 // 以前后两处各写一份且都漏类型：回复、合集新章、订阅更新、引用
 // 在手机上直接把 extra 的原始 JSON 显示给用户看，桌面只会说「有新动态」。
 // 后端 /api/notifications 回的字段：nickname/username（触发者）、doc_title、extra(JSON 串)。
+import { t } from '../i18n/index.js'
 export function parseExtra(n) {
   try { return JSON.parse(n?.extra || '{}') || {} } catch (e) { return {} }
 }
@@ -12,35 +13,36 @@ const clip = (v, n) => { const t = String(v || ''); return t.length > n ? t.slic
 
 export function notiText(n) {
   if (!n) return ''
-  const who = clip(n.nickname || n.username || '有人', 16)
+  const who = clip(n.nickname || n.username || t('有人'), 16)
   const title = clip(n.doc_title, 16)
   const e = parseExtra(n)
+  const q = (x) => (x ? t('「{title}」', { title: x }) : '')
   switch (n.type) {
-    case 'like': return `${who} 点赞了你的笔记${title ? `「${title}」` : ''}`
-    case 'favorite': return `${who} 收藏了你的笔记${title ? `「${title}」` : ''}`
-    case 'comment': return `${who} 评论了你的笔记${title ? `「${title}」` : ''}`
-    case 'reply': return `${who} 回复了你的评论${title ? `（在「${title}」下）` : ''}`
+    case 'like': return t('{who} 点赞了你的笔记{title}', { who, title: q(title) })
+    case 'favorite': return t('{who} 收藏了你的笔记{title}', { who, title: q(title) })
+    case 'comment': return t('{who} 评论了你的笔记{title}', { who, title: q(title) })
+    case 'reply': return t('{who} 回复了你的评论{title}', { who, title: title ? t('（在「{title}」下）', { title }) : '' })
     case 'mention': return e.kind === 'group'
-      ? `${who} 在群聊${e.group_name ? `「${clip(e.group_name, 16)}」` : ''}里 @了你`
-      : `${who} 在评论里 @了你${title ? `（在「${title}」下）` : ''}`
-    case 'friend_request': return `${who} 请求添加你为好友`
-    case 'friend_accepted': return `${who} 通过了你的好友申请`
-    case 'follow': return `${who} 关注了你`
+      ? t('{who} 在群聊{group}里 @了你', { who, group: q(clip(e.group_name, 16)) })
+      : t('{who} 在评论里 @了你{title}', { who, title: title ? t('（在「{title}」下）', { title }) : '' })
+    case 'friend_request': return t('{who} 请求添加你为好友', { who })
+    case 'friend_accepted': return t('{who} 通过了你的好友申请', { who })
+    case 'follow': return t('{who} 关注了你', { who })
     case 'message': return e.kind === 'voice'
-      ? `${who} 给你发来一条语音 [语音]${e.duration ? ' ' + e.duration + '秒' : ''}`
-      : `${who} 给你发来一条消息`
-    case 'series_update': return `你追更的合集「${clip(e.series_title, 16)}」更新了${e.chapter_title ? `：${clip(e.chapter_title, 20)}` : ''}`
-    case 'doc_update': return `${who} 更新了你订阅的笔记${(e.doc_title || title) ? `「${clip(e.doc_title || title, 16)}」` : ''}`
-    case 'doc_cited': return `${who} 在「${clip(e.from_title || '一篇笔记', 16)}」里引用了你的笔记`
-    case 'digest': return '每日摘要已生成'
-    case 'import_done': return `导入好了${(e.title || title) ? `「${clip(e.title || title, 20)}」` : ''}，点开看看`
-    case 'import_failed': return `导入没成${e.title ? `「${clip(e.title, 20)}」` : ''}，去任务中心看原因`
-    case 'admin_notice': return clip(e.title, 40) || '系统通知'
+      ? t('{who} 给你发来一条语音 [语音]{dur}', { who, dur: e.duration ? t(' {n}秒', { n: e.duration }) : '' })
+      : t('{who} 给你发来一条消息', { who })
+    case 'series_update': return t('你追更的合集「{title}」更新了{chapter}', { title: clip(e.series_title, 16), chapter: e.chapter_title ? t('：{chapter}', { chapter: clip(e.chapter_title, 20) }) : '' })
+    case 'doc_update': return t('{who} 更新了你订阅的笔记{title}', { who, title: q(clip(e.doc_title || title, 16)) })
+    case 'doc_cited': return t('{who} 在「{title}」里引用了你的笔记', { who, title: clip(e.from_title || t('一篇笔记'), 16) })
+    case 'digest': return t('每日摘要已生成')
+    case 'import_done': return t('导入好了{title}，点开看看', { title: q(clip(e.title || title, 20)) })
+    case 'import_failed': return t('导入没成{title}，去任务中心看原因', { title: q(clip(e.title, 20)) })
+    case 'admin_notice': return clip(e.title, 40) || t('系统通知')
     case 'admin_coins': return e.kind === 'deduct' || (e.amount || 0) < 0
-      ? `管理员扣除了你 ${Math.abs(e.amount || 0)} 知屿币`
-      : `站长给你发放了 ${e.amount || 0} 知屿币`
-    case 'redeem': return `兑换码兑换成功，获得 ${e.amount || 0} 知屿币`
-    default: return `${who} 有新动态`
+      ? t('管理员扣除了你 {n} 知屿币', { n: Math.abs(e.amount || 0) })
+      : t('站长给你发放了 {n} 知屿币', { n: e.amount || 0 })
+    case 'redeem': return t('兑换码兑换成功，获得 {n} 知屿币', { n: e.amount || 0 })
+    default: return t('{who} 有新动态', { who })
   }
 }
 
@@ -49,21 +51,21 @@ export function notiDetail(n) {
   const e = parseExtra(n)
   if (n?.type === 'admin_notice') return e.content || ''
   if (n?.type === 'admin_coins') return e.kind === 'deduct' || (e.amount || 0) < 0
-    ? `管理员扣除了你 ${Math.abs(e.amount || 0)} 知屿币${e.note ? '，原因：' + e.note : ''}`
-    : `站长给你发放了 ${e.amount || 0} 知屿币${e.note ? '，并给你留言：' + e.note : ''}`
-  if (n?.type === 'redeem') return `兑换码兑换成功，获得 ${e.amount || 0} 知屿币`
-  if (n?.type === 'import_failed') return e.error ? '没成的原因：' + e.error : ''
+    ? t('管理员扣除了你 {n} 知屿币', { n: Math.abs(e.amount || 0) }) + (e.note ? t('，原因：{note}', { note: e.note }) : '')
+    : t('站长给你发放了 {n} 知屿币', { n: e.amount || 0 }) + (e.note ? t('，并给你留言：{note}', { note: e.note }) : '')
+  if (n?.type === 'redeem') return t('兑换码兑换成功，获得 {n} 知屿币', { n: e.amount || 0 })
+  if (n?.type === 'import_failed') return e.error ? t('没成的原因：{err}', { err: e.error }) : ''
   if (n?.type === 'digest') return typeof n.extra === 'string' && !n.extra.startsWith('{') ? n.extra : ''
   return ''
 }
 
-export const notiIcon = (t) => ({
+export const notiIcon = (t2) => ({
   like: 'like', favorite: 'star', comment: 'chat', reply: 'chat', mention: 'chat',
   friend_request: 'smile', friend_accepted: 'smile', follow: 'users', message: 'mail', series_update: 'book',
   doc_update: 'refresh', doc_cited: 'link', digest: 'bot',
   admin_notice: 'megaphone', admin_coins: 'coin', redeem: 'ticket',
   import_done: 'check', import_failed: 'alert-triangle',
-}[t] || 'bell')
+}[t2] || 'bell')
 
 // 通知时间：今年显月日时分，往年带年份（只切 slice(5,16) 会把去年的看成今年的）
 export function notiTime(s) {

@@ -47,7 +47,7 @@ t('权限被拒明说给去处，不只报英文错', () => {
 const msg = read('src/views/Messages.vue')
 t('消息页有录音入口（单聊+群聊，AI 会话不给）', () => {
   assert(msg.includes('startVoiceRecord'))
-  assert((msg.match(/aria-label="发送语音/g) || []).length >= 2)
+  assert((msg.match(/:aria-label="\$t\('发送语音'\)/g) || []).length >= 2)
   assert(msg.includes('!isAiPeer'))
 })
 t('真用 MediaRecorder + getUserMedia，60 秒自动停', () => {

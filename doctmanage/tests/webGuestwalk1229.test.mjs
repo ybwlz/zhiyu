@@ -38,8 +38,8 @@ test('阅读器游客唤登录：没写评论时不说写的内容已存好', ()
 
 test('广场/阅读器点赞收藏按钮有可读标签（不只是数字）', () => {
   const sq = read('views/NotesSquare.vue')
-  assert.match(sq, /aria-label="点赞"/)
-  assert.match(sq, /aria-label="收藏"/)
+  assert.match(sq, /:aria-label="\$t\('点赞'\)"/)
+  assert.match(sq, /:aria-label="\$t\('收藏'\)"/)
   const rd = read('views/NoteReader.vue')
   assert.match(rd, /aria-label="点赞"/)
   assert.match(rd, /aria-label="收藏"/)

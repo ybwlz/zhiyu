@@ -6,7 +6,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 test('合集搜索查看更多：明说共几本已显示几本、重试防连点、去重换词重置', () => {
   const s = read('../src/views/NotesSquare.vue')
-  assert.ok(s.includes("searchSeriesTotal + ' 本，已显示 ' + searchSeries.length"),
+  assert.ok(s.includes("$t('查看更多合集（共 {total} 本，已显示 {shown} 本）', { total: searchSeriesTotal, shown: searchSeries.length })"),
     '查看更多按钮应明说共几本、已显示几本')
   assert.ok(/searchSeriesMoreError[\s\S]{0,300}:disabled="searchSeriesMoreLoading"/.test(s),
     '加载更多失败的重试按钮加载中应禁用防连点')

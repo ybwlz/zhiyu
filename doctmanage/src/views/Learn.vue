@@ -14,15 +14,15 @@
           <input
             v-model="searchText"
             type="search"
-            aria-label="搜索我的笔记…" placeholder="搜索我的笔记…"
+            :aria-label="$t('搜索我的笔记…')" :placeholder="$t('搜索我的笔记…')"
             @keyup.enter="doSearch"
           />
         </label>
-        <button class="dg-ai" type="button" aria-label="知屿 AI" @click="go('/zhiyu/ai')">AI</button>
-        <button class="dg-bell" type="button" aria-label="动态" title="动态" @click="go('/zhiyu/activity')">
+        <button class="dg-ai" type="button" :aria-label="$t('知屿 AI')" @click="go('/zhiyu/ai')">AI</button>
+        <button class="dg-bell" type="button" :aria-label="$t('动态')" :title="$t('动态')" @click="go('/zhiyu/activity')">
           <AppIcon name="bell" />
         </button>
-        <button class="dg-avatar" type="button" aria-label="我的" title="我的" @click="go(mePath)">
+        <button class="dg-avatar" type="button" :aria-label="$t('我的')" :title="$t('我的')" @click="go(mePath)">
           <img loading="lazy" decoding="async" v-if="auth.user?.avatar" :src="auth.user.avatar" alt="" />
           <template v-else>{{ avatarChar }}</template><span class="dg-dot" />
         </button>
@@ -37,31 +37,31 @@
       </div>
     </div>
     <div v-else-if="loadError" class="dg-load-error">
-      <p>简报没加载出来，可能是网络问题</p>
-      <button type="button" class="dg-retry" @click="loadAll">重新加载</button>
+      <p>{{ $t('简报没加载出来，可能是网络问题') }}</p>
+      <button type="button" class="dg-retry" @click="loadAll">{{ $t('重新加载') }}</button>
     </div>
     <template v-else>
     <section class="dg-sec">
-      <h2 class="dg-h">继续阅读</h2>
-      <div v-if="lastRead" class="dg-card dg-read" tabindex="0" role="button" :aria-label="'继续阅读《' + lastRead.title + '》'" @keydown.enter.prevent.self="openDoc(lastRead)" @keydown.space.prevent.self="openDoc(lastRead)" @click="openDoc(lastRead)">
+      <h2 class="dg-h">{{ $t('继续阅读') }}</h2>
+      <div v-if="lastRead" class="dg-card dg-read" tabindex="0" role="button" :aria-label="$t('继续阅读《{title}》', { title: lastRead.title })" @keydown.enter.prevent.self="openDoc(lastRead)" @keydown.space.prevent.self="openDoc(lastRead)" @click="openDoc(lastRead)">
         <span class="dg-read-ic"><AppIcon name="doc" /></span>
         <div class="dg-read-body">
           <p class="dg-row-title">{{ lastRead.title }}</p>
           <p class="dg-meta">{{ lastReadSub }}</p>
         </div>
-        <span class="dg-link">继续阅读 →</span>
+        <span class="dg-link">{{ $t('继续阅读 →') }}</span>
       </div>
-      <p v-else-if="notesKnown" class="dg-empty">暂无阅读记录，<button class="dg-link dg-all" type="button" @click="go('/zhiyu/docs')">去阅览室逛逛 →</button></p>
-      <p v-else class="dg-empty">阅读记录没加载出来，<button class="dg-link dg-all" type="button" @click="loadAll">重新加载</button></p>
+      <p v-else-if="notesKnown" class="dg-empty">{{ $t('暂无阅读记录，') }}<button class="dg-link dg-all" type="button" @click="go('/zhiyu/docs')">{{ $t('去阅览室逛逛 →') }}</button></p>
+      <p v-else class="dg-empty">{{ $t('阅读记录没加载出来，') }}<button class="dg-link dg-all" type="button" @click="loadAll">{{ $t('重新加载') }}</button></p>
     </section>
 
     <section class="dg-sec">
-      <h2 class="dg-h">最近更新<button v-if="myNotes.length > 4" class="dg-link dg-all" type="button" @click="go('/zhiyu/admin')">查看全部 →</button></h2>
+      <h2 class="dg-h">{{ $t('最近更新') }}<button v-if="myNotes.length > 4" class="dg-link dg-all" type="button" @click="go('/zhiyu/admin')">{{ $t('查看全部 →') }}</button></h2>
       <div v-if="recentUpdates.length" class="dg-list">
         <div
           v-for="n in recentUpdates"
           :key="n.id"
-          class="dg-row" tabindex="0" role="button" :aria-label="'打开《' + n.title + '》'" @keydown.enter.prevent.self="openDoc(n)" @keydown.space.prevent.self="openDoc(n)"
+          class="dg-row" tabindex="0" role="button" :aria-label="$t('打开《{title}》', { title: n.title })" @keydown.enter.prevent.self="openDoc(n)" @keydown.space.prevent.self="openDoc(n)"
           @click="openDoc(n)"
         >
           <span class="dr-ic"><AppIcon name="doc" /></span>
@@ -69,31 +69,31 @@
           <span class="dg-meta">{{ fmtDateTime(n.updated_at) }}</span>
         </div>
       </div>
-      <p v-else-if="notesKnown" class="dg-empty">还没有笔记，<button class="dg-link dg-all" type="button" @click="go('/zhiyu/edit')">写下第一篇 →</button></p>
-      <p v-else class="dg-empty">笔记没加载出来，<button class="dg-link dg-all" type="button" @click="loadAll">重新加载</button></p>
+      <p v-else-if="notesKnown" class="dg-empty">{{ $t('还没有笔记，') }}<button class="dg-link dg-all" type="button" @click="go('/zhiyu/edit')">{{ $t('写下第一篇 →') }}</button></p>
+      <p v-else class="dg-empty">{{ $t('笔记没加载出来，') }}<button class="dg-link dg-all" type="button" @click="loadAll">{{ $t('重新加载') }}</button></p>
     </section>
 
     <section class="dg-sec dg-tools-sec">
-      <h2 class="dg-h">学习工具</h2>
+      <h2 class="dg-h">{{ $t('学习工具') }}</h2>
       <div class="dg-tools">
-        <button type="button" class="dg-tool" @click="go('/zhiyu/review')"><AppIcon name="hourglass" /><span>复习计划</span></button>
-        <button type="button" class="dg-tool" @click="go('/zhiyu/questions')"><AppIcon name="target" /><span>题库</span></button>
-        <button type="button" class="dg-tool" @click="go('/zhiyu/questions?tab=wrong')"><AppIcon name="doc" /><span>错题本</span></button>
-        <button type="button" class="dg-tool" @click="go('/zhiyu/focus')"><AppIcon name="clock" /><span>专注</span></button>
-        <button type="button" class="dg-tool" @click="go('/zhiyu/flashcards')"><AppIcon name="square" /><span>闪卡</span></button>
-        <button type="button" class="dg-tool" @click="go('/zhiyu/plans')"><AppIcon name="calendar" /><span>学习计划</span></button>
-        <button type="button" class="dg-tool" @click="go('/zhiyu/mastery')"><AppIcon name="chart" /><span>掌握度</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/review')"><AppIcon name="hourglass" /><span>{{ $t('复习计划') }}</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/questions')"><AppIcon name="target" /><span>{{ $t('题库') }}</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/questions?tab=wrong')"><AppIcon name="doc" /><span>{{ $t('错题本') }}</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/focus')"><AppIcon name="clock" /><span>{{ $t('专注') }}</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/flashcards')"><AppIcon name="square" /><span>{{ $t('闪卡') }}</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/plans')"><AppIcon name="calendar" /><span>{{ $t('学习计划') }}</span></button>
+        <button type="button" class="dg-tool" @click="go('/zhiyu/mastery')"><AppIcon name="chart" /><span>{{ $t('掌握度') }}</span></button>
       </div>
     </section>
 
     <button v-if="statsKnown" class="dg-review-strip" type="button" @click="goReview">
-      <span class="dg-review-left"><AppIcon name="hourglass" />今日待复习 {{ stats.due }} 篇</span>
-      <span v-if="stats.streak > 0 || stats.done_today > 0" class="dg-review-mid">今日已读 {{ stats.done_today }} 篇 · 连续 {{ stats.streak }} 天</span>
-      <span class="dg-review-right">{{ stats.due > 0 ? '查看复习计划 →' : '去广场逛逛 →' }}</span>
+      <span class="dg-review-left"><AppIcon name="hourglass" />{{ $t('今日待复习 {n} 篇', { n: stats.due }) }}</span>
+      <span v-if="stats.streak > 0 || stats.done_today > 0" class="dg-review-mid">{{ $t('今日已读 {n} 篇 · 连续 {d} 天', { n: stats.done_today, d: stats.streak }) }}</span>
+      <span class="dg-review-right">{{ stats.due > 0 ? $t('查看复习计划 →') : $t('去广场逛逛 →') }}</span>
     </button>
     <div v-else class="dg-review-strip dg-review-unknown">
-      <span class="dg-review-left">今日待复习没加载出来</span>
-      <button type="button" class="dg-link dg-all" @click="loadAll">重新加载</button>
+      <span class="dg-review-left">{{ $t('今日待复习没加载出来') }}</span>
+      <button type="button" class="dg-link dg-all" @click="loadAll">{{ $t('重新加载') }}</button>
     </div>
     </template>
   </div>
@@ -106,6 +106,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import { onNetRecovered } from '@/utils/netState.js'
+import { t } from '@/i18n/index.js'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -124,23 +125,23 @@ const mePath = computed(() => {
   return key ? '/zhiyu/user/' + key : '/login'
 })
 const avatarChar = computed(() => {
-  const name = auth.user?.nickname || auth.user?.username || '我'
-  return String(name).trim().charAt(0) || '我'
+  const name = auth.user?.nickname || auth.user?.username || t('我')
+  return String(name).trim().charAt(0) || t('我')
 })
 
 const dateText = computed(() => {
   const d = new Date()
-  const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()]
-  return `${d.getMonth() + 1}月${d.getDate()}日 星期${week}`
+  const week = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][d.getDay()]
+  return t('{m}月{d}日 {w}', { m: d.getMonth() + 1, d: d.getDate(), w: t(week) })
 })
 // 副标题按数据生成（P0-10）：有学习数据时讲数据，没数据时讲星期，始终只是一句平静的话
 const subText = computed(() => {
   const s = statsKnown.value ? stats.value : { streak: 0, done_today: 0, due: 0 }
-  if (s.streak >= 3) return `连续学习 ${s.streak} 天，今天继续`
-  if (s.done_today > 0) return `今天已读 ${s.done_today} 篇，继续保持`
-  if (s.due > 0) return `今天还有 ${s.due} 篇待复习`
-  const week = ['日', '一', '二', '三', '四', '五', '六'][new Date().getDay()]
-  return `星期${week}，适合记录与思考`
+  if (s.streak >= 3) return t('连续学习 {n} 天，今天继续', { n: s.streak })
+  if (s.done_today > 0) return t('今天已读 {n} 篇，继续保持', { n: s.done_today })
+  if (s.due > 0) return t('今天还有 {n} 篇待复习', { n: s.due })
+  const week = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][new Date().getDay()]
+  return t('{w}，适合记录与思考', { w: t(week) })
 })
 // 没有阅读记录时，先读总索引（学习路线图），再退到最近一篇自己的笔记
 const lastRead = computed(() => {
@@ -153,9 +154,9 @@ const isRealRead = computed(() => !!readingList.value[0])
 const lastReadSub = computed(() => {
   const r = lastRead.value
   if (!r) return ''
-  const t = fmtDateTime(r.read_at || r.updated_at)
-  if (isRealRead.value) return t ? `上次读到这里 · ${t}` : '上次读到这里'
-  return t ? `最近的笔记 · ${t}` : '最近的笔记'
+  const timeText = fmtDateTime(r.read_at || r.updated_at)
+  if (isRealRead.value) return timeText ? t('上次读到这里 · {time}', { time: timeText }) : t('上次读到这里')
+  return timeText ? t('最近的笔记 · {time}', { time: timeText }) : t('最近的笔记')
 })
 const recentUpdates = computed(() => {
   // P1'-12：最近更新排除已在“继续阅读”里的那一篇，别让同一标题上下重复出现
@@ -194,9 +195,9 @@ function fmtDateTime(s) {
   const yest = new Date(now)
   yest.setDate(now.getDate() - 1)
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  if (sameDay(d, now)) return `今天 ${hm}`
-  if (sameDay(d, yest)) return `昨天 ${hm}`
-  return `${d.getMonth() + 1}月${d.getDate()}日`
+  if (sameDay(d, now)) return t('今天 {time}', { time: hm })
+  if (sameDay(d, yest)) return t('昨天 {time}', { time: hm })
+  return t('{m}月{d}日', { m: d.getMonth() + 1, d: d.getDate() })
 }
 
 let loadSeq = 0

@@ -34,6 +34,6 @@ test('设置：分组标题可见、退出登录不吸底盖入口、通用常�
   assert.ok(st.includes("'general'"), '通用常驻（语言在通用里）')
   assert.ok(st.includes('isDesktop'), '开机自启动仍按桌面显隐')
   assert.ok(!st.includes('点右上角返回设置主页'), '返回提示不说人话')
-  assert.ok(st.includes('← {{ backLabel }}'), '子页返回说清回哪')
+  assert.ok(st.includes('← {{ $t(backLabel) }}'), '子页返回说清回哪')
   assert.ok(st.includes('返回账号与安全'))
 })

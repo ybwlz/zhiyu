@@ -47,7 +47,7 @@ test('账号拆子页：资料/邮箱/密码/注销各自整页，入口行进�
   for (const s of ['account-profile', 'account-email', 'account-password', 'account-cancel', 'language']) {
     assert.ok(settingsVue.includes(`section === '${s}'`), `缺子页 ${s}`)
   }
-  assert.ok(settingsVue.includes('placeholder="搜索设置"'))
+  assert.ok(settingsVue.includes(':placeholder="$t(\'搜索设置\')"'))
   assert.ok(settingsVue.includes('/user/cancel-account'), '注销接真接口')
   assert.ok(settingsVue.includes('退出登录'))
 })
