@@ -34,7 +34,7 @@ t('名字列截断不竖排', () => {
 })
 t('侧栏收紧且当前项 aria-current', () => {
   assert(ap.includes(':aria-current="mod === m.id'))
-  assert(/\.ap-nav-item \{[^}]*padding: 8px 12px/.test(style))
+  assert(/\.ap-nav-item \{[^}]*padding: 7px 10px/.test(style))
 })
 t('操作列右对齐、手机端左对齐', () => {
   assert(/\.ops \{[^}]*justify-content: flex-end/.test(style))
