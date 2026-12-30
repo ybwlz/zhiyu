@@ -227,7 +227,12 @@ HTML `no-cache`、未知路径（含未知 `/zhiyu/*`）真 404 且内容为
   doctmanage router 对齐）在片段里用两条正则 location 先找 SEO
   静态页（`$uri.html`，如 `notes/<slug>.html`、`series/<id>.html`）、
   没有再回退 index，深链不被打成 404。**新增前端路由时必须同步
-  把新路径加进这两条正则**，否则直达/刷新会 404。
+  把新路径加进这两条正则**，否则直达/刷新会 404。两条正则的机器
+  可读清单在仓内 `doctmanage/tests/fixtures/nginx-spa-routes.json`
+  （与服务器片段逐字一致），守卫测试 `webNginxSpaRoutes1231`
+  断言 router 每条路由都被覆盖、清单无已删路由；改路由先改清单
+  跑绿守卫，再把同样正则同步到服务器片段（备份 + `nginx -t` +
+  reload，失败回滚备份）。
 - 不用全局 `location ~* \.html$` 正则：它会抢走 `/zhiyu/*` 回退的
   `/zhiyu/index.html` 与 tangwei/zoujinxian/bwquant/birthday 子站的
   index.html（root 指向 dist，找不到文件直接 404）。HTML no-cache
