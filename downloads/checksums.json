@@ -1,8 +1,4 @@
 {
- "zhiyu-flutter-v94.apk": {
-  "sha256": "79faded366b8a0249a6789237079449df6f185a28c514bd1aaa8ba54f03d1150",
-  "size": 41740441
- },
  "zhiyu-flutter-v95.apk": {
   "sha256": "0addbbe6f6d3a893012d8d95e985cd24fdac417c845dffcadce7ed788f725c3e",
   "size": 41805981
@@ -10,6 +6,10 @@
  "zhiyu-flutter-v96.apk": {
   "sha256": "af2b38948478ca5b97f4c0ab51424ab420ce58c753c313f8ae849787918d8a83",
   "size": 41805993
+ },
+ "zhiyu-flutter-v97.apk": {
+  "sha256": "dd2f1ecdc6b9f2d3fd275c1c2b6ce419df0759782f2ee4642b60bb7dbb2ccb27",
+  "size": 41805989
  },
  "zhiyu-win32-x64.zip": {
   "sha256": "58cdc2ec8c397e7908af8316a0cbe129b6c7930eada5f8a0cf77d841bfa8be22",

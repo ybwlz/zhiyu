@@ -10,6 +10,7 @@ from flask import Blueprint, request, jsonify
 from datetime import datetime
 
 from db import get_conn
+from auth import get_current_user
 from resource_read import use_resources
 
 bp = Blueprint('rankings', __name__)
@@ -54,6 +55,14 @@ def rankings():
     # 一整套几十章能把榜刷满，合集靠合集入口被发现；移出合集自动回榜。
     where += (" AND NOT EXISTS (SELECT 1 FROM note_series_items si "
               "WHERE si.doc_id = d.id)")
+    # 被封禁作者不进榜（本人/站长仍可看，与笔记详情同口径）
+    _viewer = get_current_user()
+    if not (_viewer and _viewer.get('role') == 'admin'):
+        if _viewer:
+            where += (" AND (COALESCE(u.banned,0) = 0 OR u.id = %d)"
+                      % int(_viewer['id']))
+        else:
+            where += " AND COALESCE(u.banned,0) = 0"
 
     conn = get_conn()
     try:

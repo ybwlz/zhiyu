@@ -30,10 +30,10 @@ import re
 from db import get_conn
 from seo_static import purge_series_static
 from notification_prefs import wants as _notif_wants
-from auth import get_current_user, require_login
+from auth import get_current_user, get_current_viewer, require_login
 from resource_read import use_resources
 from routes.import_routes import import_bytes_to_doc
-from utils import DOC_SELECT, RES_DOC_SELECT
+from utils import DOC_SELECT, RES_DOC_SELECT, viewer_sees_banned_author
 from signed_uploads import sign_url, strip_signatures
 from recycle_bin import fetch_note
 
@@ -49,7 +49,8 @@ _AUTHOR_COLS = ("CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' "
                 "ELSE u.nickname END AS author_nickname, "
                 "u.username AS author_username, u.avatar AS author_avatar, "
                 "u.avatar_index AS author_avatar_index, "
-                "u.public_id AS author_public_id")
+                "u.public_id AS author_public_id, "
+                "COALESCE(u.banned,0) AS author_banned")
 
 
 def _ok(data, status=200):
@@ -419,8 +420,9 @@ def list_series():
             if not author_raw.isdigit() or int(author_raw) <= 0:
                 return _err('validation_error', 'author_id 不合法', 400)
             author_id = int(author_raw)
-        viewer = get_current_user() if author_id is not None else None
+        viewer = get_current_viewer(author_id)
         is_owner = bool(viewer) and viewer['id'] == author_id
+        is_admin = bool(viewer) and viewer.get('role') == 'admin'
         from search import tokenize
         terms = tokenize(q)
         conn = get_conn()
@@ -436,8 +438,13 @@ def list_series():
                     where = (pub + " > 0 AND COALESCE(s.hidden, 0) = 0 "
                              "AND s.user_id = %s")
                     params.append(author_id)
+                    if not is_admin:
+                        # 被封禁作者的合集对外隐藏（本人走 is_owner、站长可看）
+                        where += " AND COALESCE(u.banned,0) = 0"
                 else:
                     where = pub + " > 0 AND COALESCE(s.hidden, 0) = 0"
+                    if not is_admin:  # 站长看全量含被封禁作者（审核需要）
+                        where += " AND COALESCE(u.banned,0) = 0"
                 if type_filter:
                     where += " AND " + _type_exists_sql()
                     params.append(type_filter)
@@ -558,8 +565,11 @@ def get_series(series_id):
                 row = _fetch_series(cur, series_id)
                 if not row:
                     return _err('not_found', '系列不存在', 404)
+                user = get_current_viewer(row['user_id'])
                 data = _detail(cur, row, user)
                 is_owner = user and user['id'] == row['user_id']
+                if row.get('author_banned') and not viewer_sees_banned_author(user, row['user_id']):
+                    return _err('not_found', '系列不存在', 404)
                 if not is_owner and row.get('hidden'):
                     # 管理员已隐藏：对非作者当不存在，不泄露
                     return _err('not_found', '系列不存在', 404)
@@ -663,7 +673,10 @@ def series_batch():
             row = rows.get(sid)
             if not row:
                 continue
+            user = get_current_viewer(row['user_id'])
             is_owner = bool(user) and user['id'] == row['user_id']
+            if row.get('author_banned') and not viewer_sees_banned_author(user, row['user_id']):
+                continue
             all_chapters = chapters.get(sid, [])
             public_chapters = [c for c in all_chapters
                                if c['visibility'] == 'public']
@@ -915,7 +928,10 @@ def series_by_doc(doc_id):
                     row = _fetch_series(cur, sid)
                     if not row:
                         continue
+                    user = get_current_viewer(row['user_id'])
                     is_owner = bool(user) and user['id'] == row['user_id']
+                    if row.get('author_banned') and not viewer_sees_banned_author(user, row['user_id']):
+                        continue
                     if not is_owner and row.get('hidden'):
                         continue
                     chapters = _fetch_chapters(

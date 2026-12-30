@@ -17,11 +17,13 @@ from quota import (check_quota, find_file_by_sha256, mime_for_ext,
                    register_file, release_file, sha256_bytes,
                    storage_path_to_url)
 from auth import (CODE_RESEND, CODE_TTL, EMAIL_CODES, get_current_user,
+                  get_current_viewer,
                   require_login, send_email_code)
 from signed_uploads import sign_doc_row
 from privacy import can_view_profile
 from utils import (CANCELLED_USER_NAME, DOC_SELECT, RES_DOC_SELECT, mask_email,
-                   author_levels, level_for_score, text_field)
+                   author_levels, level_for_score, text_field,
+                   viewer_sees_banned_author)
 
 bp = Blueprint('users', __name__)
 
@@ -132,7 +134,7 @@ def user_profile(uid):
     try:
         with conn.cursor() as cur:
             cur.execute("""SELECT id, username, nickname, avatar, avatar_index, cover, bio, home_signature, interests, points, read_seconds, badge, avatar_frame, public_id, role,
-                likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, region, email,
+                likes_public, favorites_public, search_visible, online_visible, read_receipts, annotations_public, profile_visible, following_public, dm_permission, gender, region, email, COALESCE(banned,0) AS banned,
                 CAST(birthday AS CHAR) AS birthday,
                 CAST(created_at AS CHAR) AS created_at,
                 CAST(cancelled_at AS CHAR) AS cancelled_at FROM users WHERE id=%s""", (uid,))
@@ -167,7 +169,7 @@ def user_profile(uid):
                 cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND trashed_at IS NULL", (uid,))
             u['total_notes'] = cur.fetchone()['c']
             # 隐私：他人访问时不暴露私有笔记数和邮箱
-            viewer = get_current_user()
+            viewer = get_current_viewer(uid)
             if not (viewer and viewer['id'] == uid):
                 u.pop('total_notes', None)
                 u.pop('email', None)
@@ -220,6 +222,15 @@ def user_profile(uid):
                 u['is_following'] = bool(cur.fetchone())
                 cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (uid, viewer['id']))
                 u['is_followed_by'] = bool(cur.fetchone())
+            if not viewer_sees_banned_author(viewer, uid):
+                # 被封禁作者：公开内容对外隐藏，统计同口径归零（本人/站长仍可看）
+                if u.get('banned'):
+                    u['public_notes'] = 0
+                    u['received_likes'] = 0
+                    u['friends_count'] = 0
+                    u['following_count'] = 0
+                    u['followers_count'] = 0
+                    u['level'] = level_for_score(0)
             if not (viewer and viewer['id'] == uid):
                 # 主页公开关：计数与头像框也不露（列表/简介遮蔽了，数字不许漏底）；
                 # 关注列表公开关：关注/粉丝计数同样遮蔽（列表本就隐藏）
@@ -240,6 +251,8 @@ def user_profile(uid):
                     cur, uid, u.get('avatar'), u.get('avatar_index'))
             u['cancelled'] = False
             u.pop('cancelled_at', None)
+            if not viewer_sees_banned_author(viewer, uid):
+                u.pop('banned', None)
     finally:
         conn.close()
     return jsonify(u)
@@ -247,7 +260,7 @@ def user_profile(uid):
 @bp.route('/api/users/<int:uid>/notes', methods=['GET'])
 def user_notes(uid):
     """主页笔记：?scope=public（默认，公开）/ mine（自己的全部，仅本人）"""
-    viewer = get_current_user()
+    viewer = get_current_viewer(uid)
     scope = request.args.get('scope', 'public')
     conn = get_conn()
     try:
@@ -257,6 +270,11 @@ def user_notes(uid):
                 return jsonify({'error': 'forbidden'}), 403
             if scope != 'mine' and not can_view_profile(cur, viewer['id'] if viewer else None, uid):
                 return jsonify([])
+            if scope != 'mine' and not viewer_sees_banned_author(viewer, uid):
+                cur.execute("SELECT COALESCE(banned,0) AS banned FROM users WHERE id=%s", (uid,))
+                _b = cur.fetchone()
+                if _b and _b['banned']:
+                    return jsonify([])
             if use_resources():
                 if scope == 'mine':
                     cur.execute(RES_DOC_SELECT + ", LEFT(d.content, 200) AS excerpt FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id WHERE r.user_id=%s AND r.deleted_at IS NULL ORDER BY r.updated_at DESC", (uid,))

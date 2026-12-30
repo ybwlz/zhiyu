@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.11', date: '2026-12-30', latest: true,
+    version: '1.17.12', date: '2026-12-31', latest: true,
+    summary: '商城徽章、主题、头像框状态写清楚了，买完余额马上刷新；长分类名不挤屏，字号最大或横屏也不溢出。',
+    sections: {
+      feat: [
+        { title: '商城状态', desc: '徽章明说「已佩戴」，买的主题能在「我的物品」里卸回墨白，头像框佩戴状态也写清楚了；买完东西余额马上刷新，不用退出重进。' },
+      ],
+      fixed: [
+        { title: '不挤屏', desc: '书房很长的分类名不再挤出屏幕，平板各页宽度对齐；字号调到最大或横屏用，页面不再溢出挤变形。连着做几件事，几条提示都能正常显示；没登录先逛任务中心也不再报错。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.11', date: '2026-12-30',
     summary: '全站收得更紧凑，一屏多看几条；AI 不再误弹存笔记卡，题库闪卡、商城主题、阅读评论顺了一遍。',
     sections: {
       feat: [

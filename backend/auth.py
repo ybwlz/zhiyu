@@ -360,6 +360,18 @@ def get_current_user():
     return user
 
 
+def get_current_viewer(author_id=None):
+    """公开内容查看者：与 get_current_user 同口径（封禁账号按游客），
+    唯一例外是看自己的公开内容时本人仍算本人（封禁隐藏口径：
+    本人/站长仍可看）。author_id 为空时封禁账号一律游客。"""
+    user, _session = get_current_session()
+    if not user:
+        return None
+    if user.get('banned') and user['id'] != author_id:
+        return None
+    return user
+
+
 def require_login(f):
     @wraps(f)
     def wrapper(*args, **kwargs):

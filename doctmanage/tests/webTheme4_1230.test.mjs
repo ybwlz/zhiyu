@@ -1,4 +1,4 @@
-// 2026-12-30 网页主题四档复走（墨白默认/玄黑/蓝天/暖纸）+ downloads 同步 build96
+// 2026-12-30 网页主题四档复走（墨白默认/玄黑/蓝天/暖纸）+ downloads 同步 build97
 // 核真发现：①仓内 downloads 副本停在 build95/1.17.10，线上已 96/1.17.11，
 //   部署/恢复会把线上盖回 95；package.json 与更新日志页也停在 1.17.10。
 // ②开屏预绘只给深色档设 data-theme，其余档一律先闪暖纸米白开屏——墨白默认
@@ -13,22 +13,22 @@ const readRoot = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'u
 let pass = 0
 const t = (name, fn) => { try { fn(); pass++; console.log('ok -', name) } catch (e) { console.log('FAIL -', name, ':', e.message); process.exitCode = 1 } }
 
-t('downloads 副本同步线上 build96/1.17.11（老包恰 v94/v95/v96）', () => {
+t('downloads 副本同步线上 build97/1.17.12（老包恰 v95/v96/v97）', () => {
   const v = JSON.parse(readRoot('downloads/version.json'))
   const c = JSON.parse(readRoot('downloads/checksums.json'))
-  assert.strictEqual(v.version, '1.17.11')
-  assert.deepStrictEqual(v.build, { android: 96, windows: 12 })
-  assert.strictEqual(v.apk_url, 'https://www.zhiyur.cn/downloads/zhiyu-flutter-v96.apk')
-  assert.strictEqual(v.sha256, 'af2b38948478ca5b97f4c0ab51424ab420ce58c753c313f8ae849787918d8a83')
-  assert.strictEqual(v.size, 41805993)
-  assert.deepStrictEqual(c['zhiyu-flutter-v96.apk'], { sha256: v.sha256, size: v.size })
+  assert.strictEqual(v.version, '1.17.12')
+  assert.deepStrictEqual(v.build, { android: 97, windows: 12 })
+  assert.strictEqual(v.apk_url, 'https://www.zhiyur.cn/downloads/zhiyu-flutter-v97.apk')
+  assert.strictEqual(v.sha256, 'dd2f1ecdc6b9f2d3fd275c1c2b6ce419df0759782f2ee4642b60bb7dbb2ccb27')
+  assert.strictEqual(v.size, 41805989)
+  assert.deepStrictEqual(c['zhiyu-flutter-v97.apk'], { sha256: v.sha256, size: v.size })
   const builds = Object.keys(c).map(k => k.match(/^zhiyu-flutter-v(\d+)\.apk$/)?.[1]).filter(Boolean).map(Number).sort((a, b) => a - b)
-  assert.deepStrictEqual(builds, [94, 95, 96], 'checksums 安卓包应恰为最新 3 个')
-  assert(v.notes[0].includes('build 96') && v.notes[0].includes('1.17.11'), '最新日志不是 build96')
-  assert.strictEqual(JSON.parse(read('package.json')).version, '1.17.11', 'package.json 版本未同步')
+  assert.deepStrictEqual(builds, [95, 96, 97], 'checksums 安卓包应恰为最新 3 个')
+  assert(v.notes[0].includes('build 97') && v.notes[0].includes('1.17.12'), '最新日志不是 build97')
+  assert.strictEqual(JSON.parse(read('package.json')).version, '1.17.12', 'package.json 版本未同步')
   const cl = read('src/views/Changelog.vue')
-  assert(cl.includes("version: '1.17.11'"), '更新日志页无 1.17.11')
-  assert(cl.indexOf("version: '1.17.11'") < cl.indexOf("version: '1.17.10'"), '1.17.11 应排在 1.17.10 前')
+  assert(cl.includes("version: '1.17.12'"), '更新日志页无 1.17.12')
+  assert(cl.indexOf("version: '1.17.12'") < cl.indexOf("version: '1.17.11'"), '1.17.12 应排在 1.17.11 前')
 })
 
 const index = read('index.html')

@@ -7,7 +7,7 @@ from datetime import datetime
 from db import get_conn
 from resource_read import use_resources
 from resource_write import use_resources_write
-from auth import require_login
+from auth import require_login, get_current_viewer
 from utils import DOC_SELECT, RES_DOC_SELECT, grant_points, text_field
 from signed_uploads import sign_doc_row
 
@@ -267,26 +267,34 @@ def api_feed():
         _alive = " AND d.trashed_at IS NULL"
     uid_where = f" AND {_uid_col} = %s" if uid_f else ""
     uid_args = (uid_f,) if uid_f else ()
+    # 被封禁作者的公开内容不进动态流（本人/站长仍可看，同详情口径）：
+    # 动作人被封禁、或动作指向被封禁作者的笔记，都隐藏。
+    _viewer = get_current_viewer(uid_f)
+    _see_banned = bool(_viewer) and (_viewer.get('role') == 'admin'
+                                     or _viewer['id'] == uid_f)
+    _ban_actor = "" if _see_banned else " AND COALESCE(u.banned,0) = 0"
+    _ban_author = ("" if _see_banned else
+                   f" AND NOT EXISTS (SELECT 1 FROM users bu WHERE bu.id={_uid_col} AND bu.banned=1)")
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute(f"""SELECT {_doc_cols}, 'doc' AS act, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
                            FROM {_doc_from}
-                           WHERE {_vis} = 'public'{_alive}""" + uid_where + f" ORDER BY {_ts_col} DESC LIMIT 5", uid_args)
+                           WHERE {_vis} = 'public'{_alive}{_ban_actor}""" + uid_where + f" ORDER BY {_ts_col} DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'doc', 'doc_id': r['id'], 'doc_public_id': r['public_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             like_where = " AND nl.user_id = %s" if uid_f else ""
             cur.execute(f"""SELECT nl.doc_id, {_title}, nl.created_at AS ts, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
                            FROM note_likes nl JOIN {_join.format(alias='nl')} JOIN users u ON u.id = nl.user_id
-                           WHERE {_vis} = 'public'{_alive}""" + like_where + " ORDER BY nl.created_at DESC LIMIT 5", uid_args)
+                           WHERE {_vis} = 'public'{_alive}{_ban_actor}{_ban_author}""" + like_where + " ORDER BY nl.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'like', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             com_where = " AND nc.user_id = %s" if uid_f else ""
             cur.execute(f"""SELECT nc.doc_id, {_title}, nc.created_at AS ts, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index, nc.content
                            FROM note_comments nc JOIN {_join.format(alias='nc')} JOIN users u ON u.id = nc.user_id
-                           WHERE {_vis} = 'public'{_alive}""" + com_where + " ORDER BY nc.created_at DESC LIMIT 5", uid_args)
+                           WHERE {_vis} = 'public'{_alive}{_ban_actor}{_ban_author}""" + com_where + " ORDER BY nc.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'comment', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index'),
@@ -294,14 +302,14 @@ def api_feed():
             fav_where = " AND nf.user_id = %s" if uid_f else ""
             cur.execute(f"""SELECT nf.doc_id, {_title}, nf.created_at AS ts, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
                            FROM note_favorites nf JOIN {_join.format(alias='nf')} JOIN users u ON u.id = nf.user_id
-                           WHERE {_vis} = 'public'{_alive}""" + fav_where + " ORDER BY nf.created_at DESC LIMIT 5", uid_args)
+                           WHERE {_vis} = 'public'{_alive}{_ban_actor}{_ban_author}""" + fav_where + " ORDER BY nf.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'favorite', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             if uid_f:
-                cur.execute("SELECT username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users WHERE id=%s", (uid_f,))
+                cur.execute("SELECT username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users WHERE id=%s" + ("" if _see_banned else " AND COALESCE(banned,0)=0"), (uid_f,))
             else:
-                cur.execute("SELECT username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users ORDER BY id DESC LIMIT 3")
+                cur.execute("SELECT username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users" + ("" if _see_banned else " WHERE COALESCE(banned,0)=0") + " ORDER BY id DESC LIMIT 3")
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'user', 'doc_id': None, 'doc_title': None,
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))

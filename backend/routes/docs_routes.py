@@ -288,7 +288,9 @@ def public_doc_types():
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT d.type AS type, COUNT(*) AS count FROM docs d "
+                "LEFT JOIN users u ON u.id = d.user_id "
                 "WHERE d.trashed_at IS NULL AND d.visibility='public' "
+                "AND COALESCE(u.banned,0) = 0 "
                 "AND d.type IS NOT NULL AND d.type<>'' "
                 "AND NOT EXISTS (SELECT 1 FROM note_series_items si WHERE si.doc_id=d.id) "
                 "GROUP BY d.type ORDER BY count DESC, d.type ASC LIMIT 50")

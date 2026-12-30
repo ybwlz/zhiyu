@@ -129,6 +129,13 @@ def add_friend_row(conn, user_id, friend_id, status):
         cur.execute("INSERT INTO friendships (user_id, friend_id, status) VALUES (%s, %s, %s)",
                     (user_id, friend_id, status))
 
+def viewer_sees_banned_author(viewer, author_id):
+    """被封禁作者的公开内容：本人与站长仍可看，其余人（含游客）隐藏。
+    合集/主页/排行榜/动态流等次要入口与 can_view_doc 同口径共用。"""
+    return bool(viewer) and (viewer['id'] == author_id
+                             or viewer.get('role') == 'admin')
+
+
 def can_view_doc(user, doc):
     """文档可见性：public 任何人；private 仅本人或 admin（无主系统笔记同规则）。
     作者被封禁时公开笔记对外隐藏（管理员封禁确认框的承诺口径，
