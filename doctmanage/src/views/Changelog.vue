@@ -168,7 +168,19 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const versions = [
   {
-    version: '1.17.10', date: '2026-12-30', latest: true,
+    version: '1.17.11', date: '2026-12-30', latest: true,
+    summary: '全站收得更紧凑，一屏多看几条；AI 不再误弹存笔记卡，题库闪卡、商城主题、阅读评论顺了一遍。',
+    sections: {
+      feat: [
+        { title: '紧凑与主题', desc: '主页、广场、书房、消息、商城、设置间距字号统一收紧；商城买的主题能当场换上，已购主题在设置里能启用。' },
+      ],
+      fixed: [
+        { title: 'AI 与学习', desc: '问 AI「介绍一下自己」不再误弹存笔记卡，说了不用存就真不弹，历史长文收成文件卡片；批改不串题、判断题不露 true/false、原文依据浮窗看、闪卡切卡不泄答案。阅读页评论能跨段落选字，合集续读翻篇不串到别的合集。' },
+      ],
+    },
+  },
+  {
+    version: '1.17.10', date: '2026-12-30',
     summary: '手写套索跟手了，框选虚线框跟着手走、选中可反复拖，侧边工具栏能拖到顺手位置并记住；书房、设置、专注计划统计顺了一遍。',
     sections: {
       feat: [

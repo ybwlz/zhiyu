@@ -98,18 +98,18 @@ class CurrentReleasePinTest(unittest.TestCase):
 
     def test_pinned_release(self):
         v = self.version
-        self.assertEqual(v['version'], '1.17.10')
-        self.assertEqual(v['build'], {'android': 95, 'windows': 12})
+        self.assertEqual(v['version'], '1.17.11')
+        self.assertEqual(v['build'], {'android': 96, 'windows': 12})
         self.assertEqual(v['apk_url'],
-                         'https://www.zhiyur.cn/downloads/zhiyu-flutter-v95.apk')
+                         'https://www.zhiyur.cn/downloads/zhiyu-flutter-v96.apk')
         self.assertEqual(v['win_url'],
                          'https://www.zhiyur.cn/downloads/zhiyu-win32-x64.zip')
-        self.assertEqual(self.checksums['zhiyu-flutter-v95.apk'], {
-            'sha256': '0addbbe6f6d3a893012d8d95e985cd24fdac417c845dffcadce7ed788f725c3e',
-            'size': 41805981})
+        self.assertEqual(self.checksums['zhiyu-flutter-v96.apk'], {
+            'sha256': 'af2b38948478ca5b97f4c0ab51424ab420ce58c753c313f8ae849787918d8a83',
+            'size': 41805993})
         # version.json 顶层 sha256/size（App 更新校验读）必须与 checksums 同口径
-        self.assertEqual(v.get('sha256'), self.checksums['zhiyu-flutter-v95.apk']['sha256'])
-        self.assertEqual(v.get('size'), self.checksums['zhiyu-flutter-v95.apk']['size'])
+        self.assertEqual(v.get('sha256'), self.checksums['zhiyu-flutter-v96.apk']['sha256'])
+        self.assertEqual(v.get('size'), self.checksums['zhiyu-flutter-v96.apk']['size'])
 
 
 if __name__ == '__main__':

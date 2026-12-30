@@ -104,6 +104,12 @@ export function applyTheme(id) {
   const theme = ALL_THEMES.find((t) => t.id === migrateThemeId(id)) || THEMES[0]
   document.documentElement.setAttribute('data-theme', theme.id)
   document.documentElement.classList.toggle('dark', theme.dark)
+  // 手机浏览器顶栏颜色跟主题底色走（写死白色时玄黑下顶栏一圈白边）
+  const themeColorMeta = document.querySelector?.('meta[name="theme-color"]')
+  if (themeColorMeta) {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+    if (bg) themeColorMeta.setAttribute('content', bg)
+  }
   // 官网首页专用变量随主题一起更新（见上方 HOME_VARS）
   const homeVars = HOME_VARS[theme.id] || HOME_VARS.inkwhite
   for (const [k, v] of Object.entries(homeVars)) document.documentElement.style.setProperty(k, v)

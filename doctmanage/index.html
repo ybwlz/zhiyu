@@ -18,19 +18,24 @@
     <meta name="twitter:image" content="https://www.zhiyur.cn/shots/shot-learn.jpg">
     <meta name="theme-color" content="#ffffff">
     <!-- 开屏海报（静态，先于 JS 渲染；App 就绪后由 main.js 淡出移除）。
-         先读已存主题：玄黑/墨绿/深海用户不该每次刷新先闪一屏米白。 -->
+         先读已存主题四档都预绘（旧偏好同 theme.js 口径迁移）：墨白默认用户
+         不该每次刷新先闪一屏暖纸米白，玄黑/蓝天/暖纸也各落各的底色。 -->
     <script>
       try {
         var kbTheme = localStorage.getItem('kb-theme') || ''
-        if (kbTheme === 'starlight') kbTheme = 'black'
+        var legacyMap = { starlight: 'black', minimal: 'inkwhite', white: 'inkwhite' }
+        if (legacyMap[kbTheme]) kbTheme = legacyMap[kbTheme]
+        if (['inkwhite', 'black', 'sky', 'paper', 'forest', 'sunset', 'deepsea'].indexOf(kbTheme) < 0) {
+          kbTheme = localStorage.getItem('vp-theme') === 'dark' ? 'black' : 'inkwhite'
+        }
+        document.documentElement.setAttribute('data-theme', kbTheme)
         if (['black', 'forest', 'deepsea'].indexOf(kbTheme) >= 0) {
-          document.documentElement.setAttribute('data-theme', kbTheme)
           document.documentElement.classList.add('splash-dark')
         }
-      } catch (e) { /* 隐私模式读不到就用默认浅色开屏 */ }
+      } catch (e) { /* 隐私模式读不到就用默认墨白开屏 */ }
     </script>
     <style>
-      #splash { position: fixed; inset: 0; z-index: 9999; background: #f5efe2;
+      #splash { position: fixed; inset: 0; z-index: 9999; background: #f6f6f7;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         transition: opacity .6s ease; font-family: "Noto Serif SC", "Songti SC", STSong, serif; }
       #splash.hide { opacity: 0; pointer-events: none; }
@@ -38,13 +43,18 @@
         display: flex; align-items: center; justify-content: center;
         font-size: 44px; font-weight: 700; line-height: 1;
         box-shadow: 0 14px 34px rgba(180, 68, 44, .35); }
-      .sp-name { margin: 26px 0 0; font-size: 34px; font-weight: 700; color: #2b2118; letter-spacing: .28em; text-indent: .28em; }
-      .sp-slogan { margin: 10px 0 0; font-size: 14px; color: #8a7a68; letter-spacing: .32em; text-indent: .32em; }
+      .sp-name { margin: 26px 0 0; font-size: 34px; font-weight: 700; color: #1a1a1c; letter-spacing: .28em; text-indent: .28em; }
+      .sp-slogan { margin: 10px 0 0; font-size: 14px; color: #5c5c60; letter-spacing: .32em; text-indent: .32em; }
       .sp-bar { width: 120px; height: 2px; margin-top: 44px; background: rgba(43, 33, 24, .14); border-radius: 2px; overflow: hidden; }
       .sp-bar i { display: block; height: 100%; width: 40%; background: #b4442c; border-radius: 2px;
         animation: sp-load 1.2s ease-in-out infinite; }
       @keyframes sp-load { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }
       .sp-foot { position: absolute; bottom: 28px; font-size: 11px; color: #a89a86; letter-spacing: .18em; }
+      html[data-theme="paper"] #splash, html[data-theme="sunset"] #splash { background: #f5efe2; }
+      html[data-theme="paper"] .sp-name, html[data-theme="sunset"] .sp-name { color: #2b2118; }
+      html[data-theme="sky"] #splash { background: #e8f2fc; }
+      html[data-theme="sky"] .sp-name { color: #1c2b3a; }
+      html[data-theme="inkwhite"] #splash { background: #f6f6f7; }
       html.splash-dark #splash { background: #0a0a0b; }
       html.splash-dark .sp-name { color: #f5f5f7; }
       html.splash-dark .sp-slogan { color: #9a9aa0; }

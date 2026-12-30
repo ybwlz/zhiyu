@@ -1026,6 +1026,7 @@ button:not(:disabled):active { transform: scale(.97); }
 
 /* ── 壁纸纯净档（设置-外观-壁纸）：只留主题底色，氛围装饰全收 ── */
 html[data-wallpaper="plain"] .m-dots,
+html[data-wallpaper="plain"] .m-stars,
 html[data-wallpaper="plain"] .m-glow,
 html[data-wallpaper="plain"] .sky-backdrop .sun,
 html[data-wallpaper="plain"] .sky-backdrop .sky-glow,
