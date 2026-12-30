@@ -210,9 +210,9 @@ const tips = [
 .step-shot img { display: block; width: 100%; border-radius: var(--r-md); border: 1px solid var(--st-line); }
 
 /* 区块标题与进阶区 */
-.sec-title { font-family: var(--st-serif); font-size: 21px; margin: 0 0 20px; }
+.sec-title { font-family: var(--st-serif); font-size: 19px; margin: 0 0 14px; }
 .quick-start { margin-top: var(--sp-2); }
-.advanced { margin-top: 44px; }
+.advanced { margin-top: 32px; }
 .adv-list { display: flex; flex-direction: column; gap: 14px; }
 .adv-row {
   padding: 20px 22px; border-radius: 18px;
@@ -241,7 +241,7 @@ const tips = [
 }
 .tips-list li:last-child { border-bottom: 1px solid var(--st-line); }
 
-.page-cta { display: flex; flex-wrap: wrap; gap: var(--sp-3); justify-content: center; padding: 56px 0 0; }
+.page-cta { display: flex; flex-wrap: wrap; gap: var(--sp-3); justify-content: center; padding: 40px 0 0; }
 
 @media (max-width: 720px) {
   .guide-list::before { left: 15px; }

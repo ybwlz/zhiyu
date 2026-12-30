@@ -154,14 +154,14 @@ onMounted(()=>{
   if(!auth.isLogin){toast.warning('登录后就能备份和恢复了');router.push({path:'/login',query:{redirect:'/zhiyu/backup-restore'}});return}
   loadSnapshots();window.addEventListener('beforeunload',onBeforeUnload)})
 onUnmounted(()=>window.removeEventListener('beforeunload',onBeforeUnload))
-</script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:880px;margin:0 auto;box-sizing:border-box}
+</script><style scoped>.box-page{padding:var(--page-pad-top) 32px 40px;max-width:880px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
-.box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer}
-.box-title{margin:0;font-size:var(--title-sm);font-weight: var(--fw-xbold);color:var(--text1);flex:1;font-family:var(--font-display)}
-.sec{font-family:var(--font-display);font-size:var(--fs-lg);color:var(--text1);margin:var(--sp-4) 0 var(--sp-2)}
-.btn{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 16px;cursor:pointer;font-size:var(--fs-sm);font-family:inherit}
+.box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer;min-width:40px;min-height:40px}
+.box-title{margin:0;font-size:17px;font-weight: var(--fw-xbold);color:var(--text1);flex:1;font-family:var(--font-display)}
+.sec{font-family:var(--font-display);font-size:var(--fs-lg);color:var(--text1);margin:var(--sp-3) 0 var(--sp-2)}
+.btn{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 16px;min-height:40px;box-sizing:border-box;cursor:pointer;font-size:var(--fs-sm);font-family:inherit}
 .btn.primary{background:var(--brand-1);border-color:var(--brand-1);color:#fff}.btn:disabled{opacity:.55;cursor:default}
-.btn.small{padding:3px 12px}
+.btn.small{padding:3px 12px;min-height:40px}
 .file-btn{display:inline-block}
 .form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.hint{font-size:var(--fs-xs);color:var(--text2);line-height:1.7}
 .summary{font-size:var(--fs-sm);color:var(--text1);font-weight: var(--fw-semi)}
@@ -172,8 +172,8 @@ onUnmounted(()=>window.removeEventListener('beforeunload',onBeforeUnload))
 .tag.warn{color:var(--brand-1);border-color:var(--brand-1)}
 .meta{font-size:var(--fs-sm);color:var(--text2)}
 .unsupported{margin:8px 0;padding-left:18px;font-size:var(--fs-xs);color:var(--text2);line-height:1.8}
-.pick-list{max-height:320px;overflow-y:auto;border-top:1px solid var(--border);margin-top:10px}
-.pick-row{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--border);color:var(--text1);font-size:var(--fs-sm);flex-wrap:wrap}
+.pick-list{max-height:min(52dvh,520px);overflow-y:auto;border-top:1px solid var(--border);margin-top:10px}
+.pick-row{display:flex;align-items:center;gap:10px;padding:8px 4px;min-height:40px;box-sizing:border-box;border-bottom:1px solid var(--border);color:var(--text1);font-size:var(--fs-sm);flex-wrap:wrap}
 .row-title{flex:1;min-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .strategy{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;color:var(--text1);font-size:var(--fs-sm);cursor:pointer}
 .strategy input{accent-color:var(--brand-1);width:16px;height:16px;flex-shrink:0;margin-top:2px}

@@ -105,12 +105,12 @@ onMounted(load)
 </script>
 
 <style scoped>
-.remark-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 60px; }
-.back-btn { border: none; background: none; padding: 6px 2px; cursor: pointer; color: var(--brand-1); font-size: 14px; font-weight: var(--fw-semi); }
-.page-title { font-size: var(--title-lg); font-weight: var(--fw-xbold); color: var(--text1); margin: 6px 0 20px; }
-.r-state { text-align: center; padding: 48px 0; color: var(--text2); font-size: 14px; }
+.remark-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 40px; }
+.back-btn { border: none; background: none; padding: 6px 2px; min-height: 40px; cursor: pointer; color: var(--brand-1); font-size: 14px; font-weight: var(--fw-semi); }
+.page-title { font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); margin: 6px 0 14px; }
+.r-state { text-align: center; padding: 28px 0; color: var(--text2); font-size: 14px; }
 .r-state p { margin: 0 0 14px; }
-.r-who { display: flex; align-items: center; gap: 14px; padding: var(--sp-3) 14px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 22px; }
+.r-who { display: flex; align-items: center; gap: 14px; padding: var(--sp-3) 14px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 16px; }
 .r-avatar { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; font-size: 17px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .r-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .r-who-info { flex: 1; min-width: 0; }
@@ -121,10 +121,10 @@ onMounted(load)
 .r-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .r-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--text2); }
 .r-error { margin: 12px 0 0; font-size: 13px; color: var(--danger, #e5484d); }
-.r-actions { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
-.save-btn { padding: 10px 28px; border-radius: 999px; cursor: pointer; border: none; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; font-size: 13.5px; font-weight: var(--fw-semi); }
+.r-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.save-btn { min-height: 40px; padding: 10px 28px; border-radius: 999px; cursor: pointer; border: none; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; font-size: 13.5px; font-weight: var(--fw-semi); }
 .save-btn:disabled { opacity: .55; cursor: default; }
-.clear-btn { padding: 10px 22px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; font-weight: var(--fw-semi); }
+.clear-btn { min-height: 40px; padding: 10px 22px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; font-weight: var(--fw-semi); }
 .clear-btn:disabled { opacity: .55; cursor: default; }
 @media (hover: none) and (pointer: coarse) {
   .save-btn, .clear-btn, .back-btn { min-height: 44px; }

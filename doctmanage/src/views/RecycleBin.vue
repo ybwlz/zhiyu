@@ -184,29 +184,29 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis);
 </script>
 
 <style scoped>
-.box-page { padding: var(--page-pad-top) 32px 96px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.box-page { padding: var(--page-pad-top) 32px 40px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .box-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: var(--sp-3); }
-.box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.box-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); }
+.box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-width: 40px; min-height: 40px; }
+.box-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); }
 .box-count { font-size: var(--fs-sm); color: var(--text2); margin-right: auto; }
-.box-act, .box-clear { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
+.box-act, .box-clear { min-height: 40px; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
 .box-clear { color: #cf3a3a; }
 .box-act:disabled, .box-clear:disabled { opacity: .5; cursor: default; }
-.box-search { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text1); padding: 8px 16px; font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
-.box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
-.box-item { display: flex; align-items: center; gap: 10px; padding: 11px var(--sp-1); border-bottom: 1px solid var(--border); box-sizing: border-box; }
+.box-search { width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text1); padding: 8px 16px; font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
+.box-tip { text-align: center; padding: 28px 0; color: var(--text2); }
+.box-item { display: flex; align-items: center; gap: 10px; padding: 9px var(--sp-1); border-bottom: 1px solid var(--border); box-sizing: border-box; }
 .box-item.picked { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .box-check { width: 18px; height: 18px; accent-color: var(--brand-1); flex: none; }
 .box-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .box-name { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text1); overflow-wrap: anywhere; }
 .box-meta { font-size: var(--fs-xs); color: var(--text2); }
 .box-acts { display: flex; gap: 6px; flex: none; }
-.box-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: var(--fs-sm); }
+.box-acts button { min-height: 40px; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: var(--fs-sm); }
 .box-acts button.danger { color: #cf3a3a; }
 .box-acts button:disabled { opacity: .5; cursor: default; }
 .box-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--bg-soft, var(--bg)); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); box-sizing: border-box; }
 .box-bar-count { font-size: var(--fs-sm); color: var(--text1); font-weight: var(--fw-bold); }
-.box-bar button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
+.box-bar button { min-height: 40px; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
 .box-bar button.danger { color: #cf3a3a; }
 .box-bar button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-item { flex-wrap: wrap; } .box-acts { margin-left: auto; } }

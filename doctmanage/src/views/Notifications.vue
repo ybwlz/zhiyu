@@ -271,7 +271,7 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis);
 </script>
 
 <style scoped>
-.nt-page { padding: var(--page-pad-top) 32px 64px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.nt-page { padding: var(--page-pad-top) 32px 40px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .nt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .nt-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
 .nt-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); }

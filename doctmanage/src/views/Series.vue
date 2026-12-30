@@ -278,14 +278,14 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 </script>
 
 <style scoped>
-.box-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
+.box-page { padding: var(--page-pad-top) 32px 40px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
 .box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.box-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-display); }
+.box-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-display); }
 .box-count { font-size: var(--fs-sm); color: var(--text2); }
-.box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
+.box-tip { text-align: center; padding: 28px 0; color: var(--text2); }
 .list-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.new-btn { border: 1px solid var(--brand-1); background: var(--brand-1); color: #fff; border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; margin-bottom: var(--sp-4); }
+.new-btn { min-height: 40px; box-sizing: border-box; border: 1px solid var(--brand-1); background: var(--brand-1); color: #fff; border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; margin-bottom: var(--sp-4); }
 .stale-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--danger, #b3402e); font-size: var(--fs-sm); margin-bottom: var(--sp-3); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; margin-bottom: var(--sp-4); }
 .seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
@@ -301,16 +301,16 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 .detail-meta { color: var(--text2); font-size: var(--fs-sm); margin: 4px 0; }
 .detail-desc { color: var(--text1); line-height: 1.7; margin: 8px 0; }
 .detail-acts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.detail-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.detail-acts button { min-height: 40px; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .detail-acts button.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
 .detail-acts button:disabled { opacity: .55; cursor: default; }
 .more-row { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
-.more-btn { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 22px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.more-btn { min-height: 40px; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 8px 22px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .more-btn:disabled { opacity: .55; cursor: default; }
 .more-err { color: var(--danger, #b3402e); font-size: var(--fs-sm); }
 .toc-title { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: var(--sp-4) 0 var(--sp-2); }
-.toc-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--sp-1); background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; text-align: left; font-family: inherit; box-sizing: border-box; }
-.toc-more { display: block; margin: 16px auto 4px; padding: 9px 24px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
+.toc-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px var(--sp-1); min-height: 40px; background: none; border: none; border-bottom: 1px solid var(--border); cursor: pointer; text-align: left; font-family: inherit; box-sizing: border-box; }
+.toc-more { display: block; margin: 12px auto 4px; min-height: 40px; padding: 9px 24px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
 .toc-more:hover { color: var(--text1); }
 .toc-no { color: var(--text2); font-size: var(--fs-sm); width: 28px; text-align: right; flex-shrink: 0; }
 .toc-name { flex: 1; min-width: 0; color: var(--text1); font-size: var(--fs-base);

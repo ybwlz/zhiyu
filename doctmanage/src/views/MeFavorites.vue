@@ -143,7 +143,7 @@ onMounted(load)
 <style scoped>
 /* 批次12：去白卡片——内容直接铺暖纸底，行与行之间细分隔线；
    容器与 Profile 页对齐：1060 → 1400（≥1440px）→ 1640（≥1760px） */
-.fav-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
+.fav-page { padding: var(--page-pad-top) 32px 40px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
 @media (min-width: 1440px) { .fav-page { max-width: 1400px; } }
 @media (min-width: 1760px) { .fav-page { max-width: 1640px; } }
 .fav-head {
@@ -157,10 +157,10 @@ onMounted(load)
   font-size: 18px; color: var(--text1); cursor: pointer;
   padding: 2px var(--sp-1);
 }
-.fav-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); flex: 1; }
+.fav-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); flex: 1; }
 .fav-count { font-size: var(--fs-sm); color: var(--text2); }
 
-.fav-tip { text-align: center; padding: 44px 0; color: var(--text2); font-size: var(--fs-md); line-height: 1.9; }
+.fav-tip { text-align: center; padding: 28px 0; color: var(--text2); font-size: var(--fs-md); line-height: 1.9; }
 .fav-tip span { font-size: 11.5px; opacity: .8; }
 
 .fav-item {
@@ -182,7 +182,7 @@ onMounted(load)
 .fav-item:hover { background: rgba(154, 106, 53, .04); }
 .fav-gone { cursor: default; opacity: .75; }
 .fav-type-gone { color: var(--text2); background: color-mix(in srgb, var(--text2) 12%, transparent); }
-.fav-more { display: block; margin: 18px auto 0; border: 1px solid var(--border); background: transparent;
+.fav-more { display: block; margin: 14px auto 0; min-height: 40px; border: 1px solid var(--border); background: transparent;
   color: var(--text1); border-radius: 999px; padding: 9px 26px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .fav-more:disabled { opacity: .55; cursor: default; }
 .fav-item:active { transform: scale(.99); }

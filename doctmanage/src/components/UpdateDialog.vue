@@ -53,22 +53,23 @@ function goUpdate() {
   background: var(--bg-soft);
   border: none;
   border-radius: var(--r-panel);
-  padding: var(--sp-6) var(--sp-6) var(--sp-4);
+  padding: 20px 20px var(--sp-4);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .18), 0 2px 8px rgba(0, 0, 0, .12);
   text-align: left;
 }
 .upd-x {
   position: absolute; top: 12px; right: 16px;
   border: none; background: none; cursor: pointer;
-  font-size: 22px; line-height: 1; color: var(--text2); padding: var(--sp-1);
+  font-size: 22px; line-height: 1; color: var(--text2); padding: var(--sp-1); min-width: 40px; min-height: 40px;
 }
-.upd-title { margin: 0 0 var(--sp-4); font-family: var(--font-display); font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--text1); }
+.upd-title { margin: 0 0 var(--sp-3); font-family: var(--font-display); font-size: 18px; font-weight: var(--fw-bold); color: var(--text1); }
 .upd-body { margin-bottom: var(--sp-4); overflow-y: auto; min-height: 0; }
 .upd-ver { margin: 0 0 var(--sp-2); font-size: 14px; font-weight: var(--fw-semi); color: var(--text1); }
 .upd-note { margin: 0 0 var(--sp-1); font-size: 14px; color: var(--text1); line-height: 1.6; }
 .upd-more { display: inline-block; margin-top: var(--sp-2); font-size: 13px; color: var(--brand-1); }
 .upd-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); flex-shrink: 0; }
 .upd-btn {
+  min-height: 40px; box-sizing: border-box;
   padding: 10px var(--sp-3); border: none; border-radius: var(--r-sm); cursor: pointer;
   background: none; font-size: 14px; font-weight: var(--fw-semi); color: var(--text2);
 }

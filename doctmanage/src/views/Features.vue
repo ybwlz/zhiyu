@@ -154,7 +154,7 @@ const moreFeatures = computed(() => {
   grid-template-columns: 1fr 1.15fr;
   gap: 56px;
   align-items: center;
-  padding: 44px 0;
+  padding: 32px 0;
   border-top: 1px solid var(--st-line);
 }
 .show-block.flip { direction: rtl; }
@@ -205,7 +205,7 @@ const moreFeatures = computed(() => {
 }
 
 /* 更多能力：编号索引 */
-.more-block { padding: 72px 0 var(--sp-2); }
+.more-block { padding: 48px 0 var(--sp-2); }
 .feat-list {
   margin: 0;
   padding: 0;
@@ -217,7 +217,7 @@ const moreFeatures = computed(() => {
 .feat-item {
   display: flex;
   gap: 18px;
-  padding: 26px 0;
+  padding: 18px 0;
   border-top: 1px solid var(--st-line);
 }
 .feat-no { font-size: var(--fs-base); width: 28px; flex: none; padding-top: 5px; }
@@ -227,14 +227,14 @@ const moreFeatures = computed(() => {
 .feat-desc { font-size: 14px; color: var(--st-mute); line-height: 1.75; margin: 0; }
 
 /* 为什么：宣言式 */
-.why-block { padding: 84px 0 var(--sp-2); text-align: center; }
+.why-block { padding: 56px 0 var(--sp-2); text-align: center; }
 .why-block .st-sec-kicker { margin-bottom: 22px; }
 .why-text {
   font-family: var(--st-serif);
   font-size: clamp(26px, 3.6vw, 38px);
   font-weight: var(--fw-semi);
   line-height: 1.5;
-  margin: 0 auto 44px;
+  margin: 0 auto 32px;
   max-width: 720px;
 }
 .why-text em { font-style: normal; color: var(--st-copper); }
@@ -249,14 +249,14 @@ const moreFeatures = computed(() => {
   display: flex;
   align-items: baseline;
   gap: 20px;
-  padding: 18px var(--sp-1);
+  padding: 14px var(--sp-1);
   border-top: 1px solid var(--st-line);
 }
 .why-list li:last-child { border-bottom: 1px solid var(--st-line); }
 .why-list b { font-size: var(--fs-lg); flex: none; min-width: 190px; }
 .why-list span { font-size: 14px; color: var(--st-mute); line-height: 1.7; }
 
-.page-cta { display: flex; flex-wrap: wrap; gap: var(--sp-3); justify-content: center; padding: 64px 0 0; }
+.page-cta { display: flex; flex-wrap: wrap; gap: var(--sp-3); justify-content: center; padding: 40px 0 0; }
 
 @media (max-width: 900px) {
   .show-block,

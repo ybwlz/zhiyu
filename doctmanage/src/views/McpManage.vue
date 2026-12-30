@@ -169,24 +169,24 @@ if([404,409,410].includes(e?.response?.status))loadConfirmations()}
 decidingId.value=null}
 onMounted(()=>{load();loadConfirmations();loadFolders()
 const q=route.query.code;if(q){pairCode.value=String(q);lookupPair()}})
-</script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
+</script><style scoped>.box-page{padding:var(--page-pad-top) 32px 40px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-4)}
-.box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer}
-.box-title{margin:0;font-size:var(--title-sm);font-weight: var(--fw-xbold);color:var(--text1);flex:1;font-family:var(--font-display)}
-.box-count{font-size:var(--fs-sm);color:var(--text2)} .box-tip{text-align:center;padding:44px 0;color:var(--text2)}
-.sec{font-family:var(--font-display);font-size:var(--fs-lg);color:var(--text1);margin:var(--sp-4) 0 var(--sp-2)}
-.row{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid var(--border);color:var(--text1);flex-wrap:wrap}
+.box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer;min-width:40px;min-height:40px}
+.box-title{margin:0;font-size:17px;font-weight: var(--fw-xbold);color:var(--text1);flex:1;font-family:var(--font-display)}
+.box-count{font-size:var(--fs-sm);color:var(--text2)} .box-tip{text-align:center;padding:28px 0;color:var(--text2)}
+.sec{font-family:var(--font-display);font-size:var(--fs-lg);color:var(--text1);margin:var(--sp-3) 0 var(--sp-2)}
+.row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--border);color:var(--text1);flex-wrap:wrap}
 .row-main{flex:1;min-width:180px;display:flex;flex-direction:column;gap:3px}.meta{font-size:var(--fs-sm);color:var(--text2)}
-.btn{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 16px;cursor:pointer;font-size:var(--fs-sm);font-family:inherit}
+.btn{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 16px;min-height:40px;box-sizing:border-box;cursor:pointer;font-size:var(--fs-sm);font-family:inherit}
 .btn.primary{background:var(--brand-1);border-color:var(--brand-1);color:#fff}.btn:disabled{opacity:.55;cursor:default}
 .btn.on{background:var(--brand-1);color:#fff;border-color:var(--brand-1)}
-input,select{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 14px;font-size:var(--fs-sm);font-family:inherit}
+input,select{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:7px 14px;min-height:40px;box-sizing:border-box;font-size:var(--fs-sm);font-family:inherit}
 .form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grow{flex:1;min-width:220px}.hint{font-size:var(--fs-xs);color:var(--text2)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
-.stat{border:1px solid var(--border);border-radius:14px;padding:16px;color:var(--text1)}.stat b{display:block;font-size:22px;font-family:var(--font-display)}
+.stat{border:1px solid var(--border);border-radius:14px;padding:12px 14px;color:var(--text1)}.stat b{display:block;font-size:19px;font-family:var(--font-display)}
 .tag{font-size:var(--fs-xs);border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--text2)}
 .scope-box{flex-basis:100%;border:1px solid var(--border);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
-.scope-row{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text1);font-size:var(--fs-sm);padding-top:4px;padding-bottom:4px}
+.scope-row{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text1);font-size:var(--fs-sm);padding-top:4px;padding-bottom:4px;min-height:40px;box-sizing:border-box}
 .scope-row input{width:16px;height:16px;accent-color:var(--brand-1)}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
 /* 桌面宽屏放宽一档（2026-12-29）：1060 在 1920 只占半屏 */

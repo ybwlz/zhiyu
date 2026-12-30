@@ -354,21 +354,21 @@ const doPwdLogin = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 90px 20px 40px;
+  padding: 64px 20px 40px;
   box-sizing: border-box;
   background: transparent;
 }
 .login-card {
   width: 400px;
   max-width: 100%;
-  padding: 34px 34px 26px;
+  padding: 28px 28px 22px;
   border-radius: 22px;
   background: var(--card-bg);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-1);
   backdrop-filter: blur(16px);
 }
-.login-brand { text-align: center; margin-bottom: 22px; }
+.login-brand { text-align: center; margin-bottom: 16px; }
 .brand-mark {
   display: inline-flex;
   width: 46px; height: 46px;
@@ -380,7 +380,7 @@ const doPwdLogin = () => {
   font-size: 22px;
   box-shadow: 0 8px 22px color-mix(in srgb, var(--brand-1) 45%, transparent);
 }
-.brand-name { font-size: var(--title-md); font-weight: var(--fw-xbold); margin: var(--sp-3) 0 var(--sp-1); color: var(--text1); }
+.brand-name { font-size: 19px; font-weight: var(--fw-xbold); margin: var(--sp-3) 0 var(--sp-1); color: var(--text1); }
 .brand-tagline { font-size: var(--fs-md); color: var(--text2); margin: 0; }
 
 .login-tabs {

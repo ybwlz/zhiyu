@@ -196,12 +196,12 @@ export default {
   max-width: 720px;
   margin: 0 auto;
   /* 顶部留白同其他应用页：让开固定顶栏，别把标题压到栏下 */
-  padding: var(--page-pad-top) var(--sp-4) 48px;
+  padding: var(--page-pad-top) var(--sp-4) 40px;
 }
 .rk-head { margin-bottom: var(--sp-4); }
 .rk-title {
   font-family: var(--font-display);
-  font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--text1);
+  font-size: 17px; font-weight: var(--fw-bold); color: var(--text1);
   margin: 0 0 var(--sp-1);
 }
 .rk-sub { font-size: var(--fs-sm); color: var(--text2); margin: 0; }
@@ -230,7 +230,7 @@ export default {
   position: relative;
   display: flex; align-items: flex-start;
   padding: 10px 0;
-  min-height: 60px;
+  min-height: 52px;
   cursor: pointer;
 }
 .rk-row:last-child .rk-div { display: none; }
@@ -275,7 +275,7 @@ export default {
 }
 
 /* 空态 / 失败态：平铺在暖纸底上，不要白卡片 */
-.rk-state { text-align: center; padding: 72px var(--sp-4); }
+.rk-state { text-align: center; padding: 28px var(--sp-4); }
 .rk-state-icon { display: inline-flex; margin-bottom: var(--sp-3); }
 .rk-state-icon .app-ic { width: 32px; height: 32px; color: var(--text2); }
 .rk-state-title { font-size: var(--fs-base); font-weight: var(--fw-semi); color: var(--text1); margin: 0 0 6px; }

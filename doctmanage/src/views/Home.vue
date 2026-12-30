@@ -82,7 +82,7 @@
           </div>
           <div class="lh-group lh-group-more">
             <button type="button" class="lh-more-card" @click="router.push('/zhiyu/docs')">
-              <span class="lh-more-kicker">BROWSE ALL</span>
+              <span class="lh-more-kicker">知识库</span>
               <span class="lh-more-title">全部文档</span>
               <span class="lh-more-desc">浏览知识库中的所有笔记，按分类快速定位。</span>
               <span class="lh-more-go">前往阅览室 <HomeIcon name="arrow" /></span>

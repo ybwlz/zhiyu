@@ -867,13 +867,13 @@ watch(() => route.params.key, () => {
 @media (max-width: 767px) {
   .profile-page { padding: var(--sp-4) 14px 40px; }
 }
-.profile-state { padding: 44px 20px; text-align: center; }
+.profile-state { padding: 28px 20px; text-align: center; }
 .ps-title { font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text1); margin: 0 0 8px; }
 .ps-desc { color: var(--text2); font-size: var(--fs-md); margin: 0 0 18px; }
 .ps-acts { display: flex; gap: 10px; justify-content: center; }
 .ps-btn { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; min-height: 40px; padding: 8px 22px; cursor: pointer; font-family: inherit; font-size: var(--fs-md); }
 .ps-btn.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
-.center { text-align: center; color: var(--text2); padding: 44px 0; }
+.center { text-align: center; color: var(--text2); padding: 28px 0; }
 .profile-wrap {
   max-width: 1060px; margin: 0 auto;
   display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px;

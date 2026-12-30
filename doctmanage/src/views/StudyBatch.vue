@@ -231,26 +231,26 @@ onMounted(load)
 </script>
 
 <style scoped>
-.sb-page { padding: var(--page-pad-top) 32px 76px; max-width: 860px; margin: 0 auto; box-sizing: border-box; color: var(--text1); }
+.sb-page { padding: var(--page-pad-top) 32px 40px; max-width: 860px; margin: 0 auto; box-sizing: border-box; color: var(--text1); }
 .sb-head { display: flex; align-items: center; gap: 10px; }
-.sb-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
+.sb-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-width: 40px; min-height: 40px; }
 .sb-back:disabled { opacity: .4; cursor: not-allowed; }
-.sb-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); flex: 1; font-family: var(--font-display); }
+.sb-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); flex: 1; font-family: var(--font-display); }
 .sb-count { font-size: var(--fs-sm); color: var(--text2); }
 .sb-tip { color: var(--text2); font-size: 13.5px; line-height: 1.7; margin: 8px 0 16px; }
 .sb-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .sb-search { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--btn-bg); padding: 6px var(--sp-3); }
 .sb-search .app-ic { width: 14px; height: 14px; color: var(--text2); }
 .sb-search input { border: none; outline: none; background: transparent; font-size: var(--fs-md); color: var(--text1); width: 150px; }
-.sb-btn { padding: 8px 18px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; white-space: nowrap; }
+.sb-btn { min-height: 40px; box-sizing: border-box; padding: 8px 18px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; white-space: nowrap; }
 .sb-btn:hover:not(:disabled) { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .sb-btn:disabled { opacity: .45; cursor: not-allowed; }
 .sb-btn.primary { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: var(--fw-bold); }
 .sb-btn.danger { background: var(--danger, #e45); border-color: transparent; color: #fff; font-weight: var(--fw-bold); }
-.sb-empty { padding: 40px 0; text-align: center; color: var(--text2); line-height: 2.2; font-size: var(--fs-md); }
+.sb-empty { padding: 28px 0; text-align: center; color: var(--text2); line-height: 2.2; font-size: var(--fs-md); }
 .sb-empty .sb-btn { margin: 0 4px; }
 .sb-list { border-top: 1px solid var(--border); }
-.sb-row { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.sb-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; min-height: 40px; box-sizing: border-box; border-bottom: 1px solid var(--border); cursor: pointer; }
 .sb-row:hover { background: color-mix(in srgb, var(--brand-1) 6%, transparent); }
 .sb-row.on { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .sb-row input { width: 18px; height: 18px; accent-color: var(--brand-1); flex-shrink: 0; }
@@ -262,7 +262,7 @@ onMounted(load)
 .sb-failed { margin-top: 10px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--danger, #e45) 40%, transparent); border-radius: var(--r-md); font-size: 13.5px; line-height: 1.7; }
 .sb-failed p { margin: 0; } .sb-failed ul { margin: 6px 0 0; padding-left: 18px; }
 .sb-progress { margin: 14px 0 0; font-size: 13.5px; color: var(--brand-1); font-weight: var(--fw-semi); }
-.sb-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+.sb-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
 .sb-target { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text2); }
 .sb-target select { padding: 8px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13.5px; max-width: 220px; }
 .sb-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--text2); }

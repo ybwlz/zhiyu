@@ -15,9 +15,9 @@
     <template v-if="mode === 'import'">
       <p class="si-tip">把 Word / PPT / Excel / PDF / Markdown / 文本 / 网页文件解析成 Markdown 笔记，导入后是私密笔记（只有自己能看），存进书房后可继续编辑。单个文件不超过 20MB；扫描版 PDF（无文字层）暂不支持；文档里的图片暂不跟随导入，原文件会存为附件。可以一次选多个，逐个导入。</p>
       <p class="si-tip">整包导入：选一个 .zip（不超过 50MB、一包最多 200 个文件）或选整个文件夹，包里相对引用的图片会跟随导入（每张不超过 2MB）；逐篇出结果，单篇失败只重试那篇，同内容不重复导入。去处二选一：进书房（私密笔记），或导入成合集（私密合集，章节公开后才上广场）。</p>
-      <div class="si-row"><label>文件</label><input type="file" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" :disabled="busy" @change="pickImport" /></div>
+      <div class="si-row"><label>文件</label><label class="si-folder-btn">选文件<input type="file" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" :disabled="busy" hidden @change="pickImport" /></label></div>
       <div class="si-row"><label>整包</label>
-        <input type="file" accept=".zip" :disabled="busy" aria-label="选 zip 压缩包" @change="pickZip" />
+        <label class="si-folder-btn">选 zip 压缩包<input type="file" accept=".zip" :disabled="busy" hidden @change="pickZip" /></label>
         <label class="si-folder-btn">选文件夹<input type="file" webkitdirectory multiple :disabled="busy" hidden @change="pickFolder" /></label>
       </div>
       <div v-if="pack" class="si-row"><label>去处</label>
@@ -69,7 +69,7 @@
     <!-- 上传原文件 -->
     <template v-else-if="mode === 'upload'">
       <p class="si-tip">上传原文件：Markdown 会解析成笔记草稿、图片会嵌进草稿，其他文件作为附件各建一篇。图片不超过 2MB、附件不超过 5MB。可以一次选多个，逐个上传。</p>
-      <div class="si-row"><label>文件</label><input type="file" multiple :disabled="busy" @change="pickUpload" /></div>
+      <div class="si-row"><label>文件</label><label class="si-folder-btn">选文件<input type="file" multiple :disabled="busy" hidden @change="pickUpload" /></label></div>
       <div class="si-row"><label>科目</label><input v-model="subject" class="si-input" aria-label="如：高等数学（可留空）" placeholder="如：高等数学（可留空）" :disabled="busy" /></div>
       <div class="si-row"><label>公开</label><VisibilitySelect v-model="uploadVis" :options="visOptions" /></div>
       <div class="si-row">
@@ -470,15 +470,15 @@ async function aiConfirm() {
 </script>
 
 <style scoped>
-.si-page { padding: var(--page-pad-top) 32px 76px; max-width: 760px; margin: 0 auto; box-sizing: border-box; color: var(--text1); }
+.si-page { padding: var(--page-pad-top) 32px 40px; max-width: 760px; margin: 0 auto; box-sizing: border-box; color: var(--text1); }
 .si-head { display: flex; align-items: center; gap: 10px; }
-.si-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
+.si-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-width: 40px; min-height: 40px; }
 .si-back:disabled { opacity: .4; cursor: not-allowed; }
-.si-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); font-family: var(--font-display); }
+.si-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); font-family: var(--font-display); }
 .si-tabs { display: flex; gap: 8px; margin: 16px 0 4px; flex-wrap: wrap; }
-.si-tab { padding: 7px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
+.si-tab { min-height: 40px; box-sizing: border-box; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; cursor: pointer; }
 .si-tab.on { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: var(--fw-bold); }
-.si-tip { color: var(--text2); font-size: 13.5px; line-height: 1.8; margin: 14px 0 18px; }
+.si-tip { color: var(--text2); font-size: 13.5px; line-height: 1.7; margin: 10px 0 14px; }
 .si-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .si-row > label:first-child { width: 52px; flex-shrink: 0; font-size: 13.5px; color: var(--text2); }
 .si-input { flex: 1; min-width: 180px; max-width: 420px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13.5px; box-sizing: border-box; }
@@ -497,15 +497,15 @@ async function aiConfirm() {
 .si-result { font-size: 13.5px; line-height: 1.7; }
 .si-err { font-size: 13px; color: var(--danger, #e45); font-weight: var(--fw-semi); }
 .si-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
-.si-btn { padding: 9px 22px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; white-space: nowrap; }
+.si-btn { min-height: 40px; box-sizing: border-box; padding: 9px 22px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2); font-size: 13.5px; white-space: nowrap; }
 .si-btn:hover:not(:disabled) { color: var(--brand-1); border-color: color-mix(in srgb, var(--brand-1) 45%, transparent); }
 .si-btn:disabled { opacity: .45; cursor: not-allowed; }
 .si-btn.primary { background: var(--brand-1); border-color: transparent; color: #fff; font-weight: var(--fw-bold); }
 .si-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--text2); }
 .si-hint-inline { font-size: 12px; color: var(--text2); }
-.si-folder-btn { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13.5px; cursor: pointer; white-space: nowrap; }
-.si-row input[type="file"] { max-width: 100%; min-width: 0; }
-.si-preview { border: 1px solid var(--border); border-radius: var(--r-md); padding: 14px; max-height: 360px; overflow-y: auto; background: var(--btn-bg); margin: 6px 0 14px; }
+.si-folder-btn { min-height: 40px; box-sizing: border-box; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.si-folder-btn { display: inline-flex; align-items: center; }
+.si-preview { border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px; max-height: min(52dvh, 520px); overflow-y: auto; background: var(--btn-bg); margin: 6px 0 14px; }
 .si-preview pre { margin: 0; white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; color: var(--text1); font-family: inherit; }
 @media (max-width: 860px) {
   .si-page { padding-left: var(--sp-4); padding-right: var(--sp-4); }

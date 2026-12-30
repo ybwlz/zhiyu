@@ -73,14 +73,14 @@ onMounted(load)
 </script>
 
 <style scoped>
-.box-page { padding: var(--page-pad-top) 32px 76px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.box-page { padding: var(--page-pad-top) 32px 40px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-height: 44px; }
-.box-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); flex: 1; font-family: var(--font-display); }
+.box-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); flex: 1; font-family: var(--font-display); }
 .box-count { font-size: var(--fs-sm); color: var(--text2); }
-.box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
+.box-tip { text-align: center; padding: 28px 0; color: var(--text2); }
 .sec { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: var(--sp-4) 0 var(--sp-2); }
-.row { display: flex; align-items: center; gap: 14px; padding: 12px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text1); }
+.row { display: flex; align-items: center; gap: 14px; padding: 10px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text1); }
 .row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; overflow-wrap: anywhere; }
 .meta { font-size: var(--fs-sm); color: var(--text2); }
 .tag { font-size: var(--fs-xs); color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; margin-left: 6px; }
@@ -92,7 +92,7 @@ onMounted(load)
 .row-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
 .pill { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; min-height: 40px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .pill.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
-.done { text-align: center; padding: 36px 0; color: var(--text1); }
+.done { text-align: center; padding: 24px 0; color: var(--text1); }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } }
 
 /* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */

@@ -116,7 +116,7 @@ const loadingMore = ref(false)
 
 function catLabel(k) { return (cats.find((c) => c.key === k) || {}).label || '其他' }
 function statusLabel(s) {
-  return { new: '待处理', read: '已看到', done: '已处理' }[s] || s
+  return { new: '待处理', read: '已看到', done: '已处理', replied: '已回复' }[s] || '处理中'
 }
 function fmtDate(s) { return s ? String(s).slice(0, 16) : '' }
 
@@ -183,11 +183,11 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.hf-page { padding: var(--page-pad-top) 32px 76px; max-width: 760px; margin: 0 auto; box-sizing: border-box; }
+.hf-page { padding: var(--page-pad-top) 32px 40px; max-width: 760px; margin: 0 auto; box-sizing: border-box; }
 .hf-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
-.hf-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.hf-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
-.hf-sec { margin-bottom: var(--sp-5, 28px); }
+.hf-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-width: 40px; min-height: 40px; }
+.hf-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
+.hf-sec { margin-bottom: 20px; }
 .hf-sec h2 { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: 0 0 var(--sp-3); }
 .hf-cats { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: var(--sp-3); }
 .hf-chip { border: 1px solid var(--border); background: transparent; color: var(--text1);
@@ -204,7 +204,7 @@ onMounted(async () => {
 .hf-btn:disabled { opacity: .55; cursor: default; }
 .hf-more { display: block; margin: 18px auto 0; }
 .hf-tip { color: var(--text2); font-size: var(--fs-md); padding: 18px 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.hf-item { padding: 13px 4px; border-bottom: 1px solid var(--border); }
+.hf-item { padding: 10px 4px; border-bottom: 1px solid var(--border); }
 .hf-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hf-cat { font-size: 10.5px; font-weight: var(--fw-bold); color: var(--brand-1);
   background: color-mix(in srgb, var(--brand-1) 11%, transparent); border-radius: 999px; padding: 3px 9px; }

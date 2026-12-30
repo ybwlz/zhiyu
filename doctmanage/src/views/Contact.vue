@@ -171,7 +171,7 @@ const copyEmail = async () => {
 .done-rows dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
 .done-note { margin: 0 0 var(--sp-4); font-size: 13.5px; color: var(--st-mute); line-height: 1.8; }
 
-.contact-aside { margin-top: 64px; }
+.contact-aside { margin-top: 40px; }
 .aside-list { margin: 0; padding: 0; }
 .aside-row {
   display: flex;

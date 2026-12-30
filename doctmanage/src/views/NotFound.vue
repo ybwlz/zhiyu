@@ -23,20 +23,20 @@ const router = useRouter()
 .nf-page {
   min-height: 100vh;
   display: flex; align-items: center; justify-content: center;
-  padding: 100px var(--sp-6) 60px;
+  padding: 72px var(--sp-6) 40px;
   box-sizing: border-box;
 }
 .nf-card {
   text-align: center;
   max-width: 520px;
-  padding: 56px 44px;
+  padding: 40px 36px;
   border-radius: 24px;
   background: var(--bg-soft);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-1);
 }
 .nf-code {
-  font-size: 88px; font-weight: var(--fw-black); line-height: 1;
+  font-size: 64px; font-weight: var(--fw-black); line-height: 1;
   letter-spacing: 4px;
   background: linear-gradient(120deg, var(--brand-1), var(--brand-2));
   -webkit-background-clip: text;
@@ -56,10 +56,11 @@ const router = useRouter()
   0%, 100% { transform: translateY(0) rotate(-4deg); }
   50% { transform: translateY(-14px) rotate(4deg); }
 }
-.nf-title { font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--text1); margin: 0 0 10px; }
-.nf-desc { font-size: 13.5px; color: var(--text2); margin: 0 0 30px; }
+.nf-title { font-size: 17px; font-weight: var(--fw-bold); color: var(--text1); margin: 0 0 10px; }
+.nf-desc { font-size: 13.5px; color: var(--text2); margin: 0 0 22px; }
 .nf-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .nf-btn {
+  min-height: 40px; box-sizing: border-box;
   display: inline-flex; align-items: center; gap: 6px;
   padding: 10px 20px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border);

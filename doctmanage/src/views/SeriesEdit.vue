@@ -519,15 +519,15 @@ onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
 </script>
 
 <style scoped>
-.se-page { padding: var(--page-pad-top) 32px 76px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.se-page { padding: var(--page-pad-top) 32px 40px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .se-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
-.se-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.se-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
-.se-tip { text-align: center; padding: 44px 0; color: var(--text2); }
+.se-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-width: 40px; min-height: 40px; }
+.se-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); font-family: var(--font-display); }
+.se-tip { text-align: center; padding: 28px 0; color: var(--text2); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; margin-bottom: var(--sp-4); flex-wrap: wrap; }
 .seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .seg button.on { background: var(--brand-1); color: #fff; }
-.se-card { border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: var(--sp-4); background: var(--surface, transparent); }
+.se-card { border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: var(--sp-4); background: var(--surface, transparent); }
 .se-card.danger { border-color: color-mix(in srgb, var(--danger, #b3402e) 40%, transparent); }
 .se-h2 { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: 0 0 6px; }
 .se-hint { color: var(--text2); font-size: var(--fs-sm); line-height: 1.6; margin: 6px 0 10px; }
@@ -540,7 +540,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
 .se-label { font-size: var(--fs-sm); color: var(--text2); margin-top: 6px; }
 .se-input { border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; background: transparent; color: var(--text1); font-size: var(--fs-base); font-family: inherit; box-sizing: border-box; width: 100%; }
 .se-input.area { resize: vertical; line-height: 1.6; }
-.se-btn { display: inline-flex; align-items: center; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.se-btn { display: inline-flex; align-items: center; min-height: 40px; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .se-btn.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; }
 .se-btn.ghost { border-color: transparent; color: var(--text2); }
 .se-btn.small { padding: 4px 12px; font-size: var(--fs-xs); }
@@ -549,7 +549,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
 .se-btn.danger-btn { background: var(--danger, #b3402e); border-color: var(--danger, #b3402e); color: #fff; }
 .danger-text { color: var(--danger, #b3402e); }
 .se-list { display: flex; flex-direction: column; margin-top: 10px; }
-.se-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border); }
+.se-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; min-height: 40px; box-sizing: border-box; border-bottom: 1px solid var(--border); }
 .se-row.failed { background: color-mix(in srgb, var(--danger, #b3402e) 6%, transparent); }
 .se-row.pick { cursor: pointer; }
 .se-no { color: var(--text2); font-size: var(--fs-sm); width: 28px; text-align: right; flex-shrink: 0; }

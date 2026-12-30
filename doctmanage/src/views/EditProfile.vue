@@ -287,11 +287,11 @@ onMounted(load)
 </script>
 
 <style scoped>
-.ep-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 76px; box-sizing: border-box; }
-.ep-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.ep-page { max-width: var(--content-narrow); margin: 0 auto; padding: var(--page-pad-top) 18px 40px; box-sizing: border-box; }
+.ep-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .ep-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.ep-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); }
-.center { text-align: center; color: var(--text2); padding: 80px 0; }
+.ep-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); }
+.center { text-align: center; color: var(--text2); padding: 28px 0; }
 .ep-sec {
   background: var(--card-bg); border: 1px solid var(--border);
   border-radius: 18px; padding: 18px 20px; margin-bottom: 14px;

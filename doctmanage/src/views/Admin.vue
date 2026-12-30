@@ -1331,7 +1331,7 @@ export default {
   .modal { max-width: 86vw; padding: 18px var(--sp-4); border-radius: 14px; }
 }
 .modal.wide { width: 640px; }
-.modal h3 { margin: 0 0 var(--sp-2); font-size: var(--title-sm); color: var(--text1); }
+.modal h3 { margin: 0 0 var(--sp-2); font-size: 17px; color: var(--text1); }
 .modal-tip { font-size: 12.5px; color: var(--text2); margin: 0 0 var(--sp-4); line-height: 1.7; }
 .file-input { margin-bottom: 10px; }
 .file-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-3); }
@@ -1410,7 +1410,7 @@ html[data-theme="black"] .vis-select {
 .ctx-item:hover { background: var(--btn-bg); }
 .ctx-item.danger { color: var(--danger, #e45); }
 .ctx-item.danger:hover { background: color-mix(in srgb, var(--danger, #e45) 12%, transparent); }
-.ai-preview { border: 1px solid var(--border); border-radius: var(--r-md); padding: 14px; max-height: 300px; overflow-y: auto; background: var(--btn-bg); }
+.ai-preview { border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px; max-height: min(52dvh, 440px); overflow-y: auto; background: var(--btn-bg); }
 .ai-gen { margin: 0; white-space: pre-wrap; font-size: 12.5px; line-height: 1.7; color: var(--text1); font-family: inherit; }
 /* 移动端文件夹抽屉开关：收在标题行里（仅 ≤860px 显示），不悬浮、不固定 */
 .sb-open {

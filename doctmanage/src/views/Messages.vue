@@ -3058,7 +3058,7 @@ export default {
 .g-input { width: 100%; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text1); font-size: 13.5px; box-sizing: border-box; outline: none; }
 .g-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .g-label { font-size: 12.5px; color: var(--text2); margin: 14px 0 var(--sp-2); }
-.g-pick { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
+.g-pick { max-height: min(44dvh, 360px); overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
 .g-user {
   display: flex; align-items: center; gap: 10px; padding: var(--sp-2) 10px; border-radius: 10px;
   cursor: pointer; border: 1px solid var(--border); transition: all .15s;

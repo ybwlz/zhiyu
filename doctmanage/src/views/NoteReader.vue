@@ -2691,7 +2691,7 @@ const sendFriendReq = async () => {
 .rd-fade-enter-active, .rd-fade-leave-active { transition: opacity .2s ease; }
 .rd-fade-enter-from, .rd-fade-leave-to { opacity: 0; }
 
-.center-hint { text-align: center; color: var(--text2); padding: 44px 0; }
+.center-hint { text-align: center; color: var(--text2); padding: 28px 0; }
 .back-btn {
   margin-top: 12px; padding: 8px 20px; min-height: 40px; border: none; border-radius: 999px;
   background: var(--brand-1); color: #fff; cursor: pointer;

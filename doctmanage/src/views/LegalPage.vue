@@ -71,8 +71,8 @@ const pageBack = () => {
   justify-content: space-between;
   gap: var(--sp-4);
   flex-wrap: wrap;
-  margin-bottom: 40px;
-  padding-bottom: 28px;
+  margin-bottom: 28px;
+  padding-bottom: 20px;
   border-bottom: 2px solid var(--st-ink);
 }
 .legal-head-main { min-width: 0; }
@@ -96,7 +96,7 @@ const pageBack = () => {
 
 /* 正文：连续文书体，章节间以细线分隔（不用卡片） */
 .legal-body { display: flex; flex-direction: column; }
-.legal-sec { padding: 30px 0; border-bottom: 1px solid var(--st-line); }
+.legal-sec { padding: 22px 0; border-bottom: 1px solid var(--st-line); }
 .legal-sec:first-child { padding-top: 0; }
 .legal-sec-title {
   font-family: var(--st-serif);

@@ -160,10 +160,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.follows-page { max-width: var(--content-wide); margin: 0 auto; padding: var(--page-pad-top) 18px 76px; box-sizing: border-box; }
+.follows-page { max-width: var(--content-wide); margin: 0 auto; padding: var(--page-pad-top) 18px 40px; box-sizing: border-box; }
 .fw-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
 .fw-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.fw-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); }
+.fw-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); }
 /* tab：单行不换行（横向可滑），选中只变底色/文字色，尺寸与未选中完全一致 */
 .fw-tabs { display: flex; gap: var(--sp-2); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
 .fw-tabs::-webkit-scrollbar { display: none; }
@@ -215,7 +215,7 @@ onMounted(async () => {
   color: var(--brand-1);
   border-color: color-mix(in srgb, var(--brand-1) 42%, transparent);
 }
-.center { text-align: center; color: var(--text2); padding: 80px 0; }
+.center { text-align: center; color: var(--text2); padding: 28px 0; }
 @media (max-width: 480px) {
   .follows-page { padding-left: 14px; padding-right: 14px; }
   .fw-row { gap: 10px; padding: 10px 2px; }

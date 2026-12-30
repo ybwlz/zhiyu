@@ -44,7 +44,7 @@
 </div>
 
 <h2 class="sec">导入文件</h2><p class="hint">Word / PPT / Excel / PDF 等导入成私密笔记，单个不超过 20MB，可多选；.zip 整包不超过 50MB。选文件夹或导入成合集，去书房「导入」。</p>
-<div class="form"><input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm,.zip"/>
+<div class="form"><label class="btn file-btn">选文件<input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm,.zip" hidden @change="pickedNames=Array.from($event.target.files||[]).map(f=>f.name)"/></label><span v-if="pickedNames.length" class="hint" style="margin:0">已选 {{pickedNames.length}} 个：{{pickedNames.join('、')}}</span>
 <button class="btn primary" :disabled="busyImport" @click="doImport">{{busyImport?'导入中…':'导入'}}</button></div>
 <h2 class="sec">导出笔记</h2>
 <p class="hint">勾选笔记、选格式，加入队列逐篇导，导好自动下载；下面队列里能再次下载。</p>
@@ -112,7 +112,7 @@ const router=useRouter()
 const goBack=()=>{if(window.history.length>1)router.back();else router.push('/zhiyu/admin')}
 const docs=ref([]),fmt=ref('docx'),mode=ref('article'),docSearch=ref(''),folderFilter=ref('all'),flatFolders=ref([]),picked=ref(new Set())
 const docsLoading=ref(false),docsError=ref('')
-const busyImport=ref(false),fileEl=ref(null),taskId=ref(''),taskState=ref(''),querying=ref(false)
+const busyImport=ref(false),fileEl=ref(null),pickedNames=ref([]),taskId=ref(''),taskState=ref(''),querying=ref(false)
 watch(fmt,()=>{if(!exportModeAllowed(fmt.value,mode.value))mode.value='article'})
 const filteredDocs=computed(()=>{const q=docSearch.value.trim().toLowerCase()
   return docs.value.filter(d=>{
@@ -252,7 +252,7 @@ async function doImport(){
     if(check){patchTask(t,{status:'failed',note:check,progress:null});bad++;continue}
     if(await runOneImport(t,f))ok++;else bad++
   }
-  if(fileEl.value)fileEl.value.value=''
+  if(fileEl.value)fileEl.value.value='';pickedNames.value=[]
   busyImport.value=false
   if(ok)loadDocs()
   if(bad)toast.error(`成了 ${ok} 个，${bad} 个没成，在下面队列里点「只重试这个」`)
@@ -365,23 +365,23 @@ onMounted(()=>{
   if(!auth.isLogin){toast.warning('登录后就能导入、导出文件了');router.push({path:'/login',query:{redirect:'/zhiyu/tasks'}});return}
   startPolling();loadDocs();loadMySeries();processQueue();document.addEventListener('visibilitychange',onVisible);window.addEventListener('beforeunload',onBeforeUnload)})
 onUnmounted(()=>{document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('beforeunload',onBeforeUnload)})
-</script><style scoped>.box-page{padding:var(--page-pad-top) 32px 76px;max-width:1060px;margin:0 auto;box-sizing:border-box}
+</script><style scoped>.box-page{padding:var(--page-pad-top) 32px 40px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-3)}
-.box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer}
-.box-title{margin:0;font-size:var(--title-sm);font-weight: var(--fw-xbold);color:var(--text1);flex:1;font-family:var(--font-display)}
-.box-count{font-size:var(--fs-sm);color:var(--text2)} .box-tip{text-align:center;padding:44px 0;color:var(--text2)}
-.sec{font-family:var(--font-display);font-size:15px;color:var(--text1);margin:20px 0 6px}
+.box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer;min-width:40px;min-height:40px}
+.box-title{margin:0;font-size:17px;font-weight: var(--fw-xbold);color:var(--text1);flex:1;font-family:var(--font-display)}
+.box-count{font-size:var(--fs-sm);color:var(--text2)} .box-tip{text-align:center;padding:28px 0;color:var(--text2)}
+.sec{font-family:var(--font-display);font-size:15px;color:var(--text1);margin:16px 0 6px}
 .sec-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.sec-row .sec{flex:1}
-.btn.small{padding:3px 10px}
+.btn.small{padding:3px 10px}.file-btn{display:inline-flex;align-items:center;cursor:pointer}
 .row{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--border);color:var(--text1);flex-wrap:wrap}
 .row-main{flex:1;min-width:160px;display:flex;flex-direction:column;gap:2px;font-size:var(--fs-md)}.meta{font-size:var(--fs-sm);color:var(--text2)}
-.btn{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:var(--fs-sm);font-family:inherit}
+.btn{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:5px 12px;min-height:40px;box-sizing:border-box;cursor:pointer;font-size:var(--fs-sm);font-family:inherit}
 .btn.primary{background:var(--brand-1);border-color:var(--brand-1);color:#fff}.btn:disabled{opacity:.55;cursor:default}
 .btn.on{background:var(--brand-1);color:#fff;border-color:var(--brand-1)}
-input,select{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:6px 12px;font-size:var(--fs-sm);font-family:inherit}
+input,select{border:1px solid var(--border);background:transparent;color:var(--text1);border-radius:999px;padding:6px 12px;min-height:40px;box-sizing:border-box;font-size:var(--fs-sm);font-family:inherit}
 .form{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.hint{font-size:var(--fs-xs);color:var(--text2);margin:0 0 8px;line-height:1.6}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
-.stat{border:1px solid var(--border);border-radius:14px;padding:16px;color:var(--text1)}.stat b{display:block;font-size:22px;font-family:var(--font-display)}
+.stat{border:1px solid var(--border);border-radius:14px;padding:12px 14px;color:var(--text1)}.stat b{display:block;font-size:19px;font-family:var(--font-display)}
 .tag{font-size:var(--fs-xs);border:1px solid var(--border);border-radius:999px;padding:1px 8px;color:var(--text2)}
 .ai-task{border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:2px}
 .fail{color:var(--danger,#b3402e);font-size:var(--fs-sm);margin:4px 0}
@@ -395,7 +395,7 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .item-row{display:flex;align-items:flex-start;gap:8px;padding:7px 4px;border-top:1px dashed var(--border);color:var(--text1);flex-wrap:wrap}
 .pick-list{max-height:min(52dvh,520px);overflow-y:auto;border-top:1px solid var(--border);margin-top:8px}.pick-row{display:flex;align-items:center;gap:10px;min-height:40px;box-sizing:border-box;padding:5px 4px;border-bottom:1px solid var(--border);color:var(--text1);font-size:var(--fs-md);cursor:pointer}
 .export-bar{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;gap:12px;margin-top:8px;padding:8px 12px;border:1px solid var(--border);border-radius:14px;background:var(--card-bg,var(--bg));box-shadow:0 6px 20px rgba(0,0,0,.14)}
-.export-summary{flex:1;font-size:var(--fs-sm);color:var(--text2)}.export-bar .btn{flex-shrink:0;min-height:36px}
+.export-summary{flex:1;font-size:var(--fs-sm);color:var(--text2)}.export-bar .btn{flex-shrink:0;min-height:40px}
 @media(max-width:900px){.export-bar{bottom:84px}}
 .export-tools .grow{flex:1 1 150px;min-width:0}.export-tools select{padding-right:8px}.export-tools .btn{padding:5px 10px;white-space:nowrap}.pick-row input{accent-color:var(--brand-1);width:16px;height:16px;flex-shrink:0}.pick-row span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}

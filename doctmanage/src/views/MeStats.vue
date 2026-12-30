@@ -358,13 +358,13 @@ onUnmounted(() => {
 <style scoped>
 /* 批次12：去白卡片——内容直接铺暖纸底，区块之间细分隔线；
    容器与 Profile 页对齐：1060 → 1400（≥1440px）→ 1640（≥1760px） */
-.st-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
+.st-page { padding: var(--page-pad-top) 32px 40px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
 @media (min-width: 1440px) { .st-page { max-width: 1400px; } }
 @media (min-width: 1760px) { .st-page { max-width: 1640px; } }
 .st-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
-.st-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.st-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); }
-.st-state { text-align: center; padding: 44px 0; color: var(--text2); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.st-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-width: 40px; min-height: 40px; }
+.st-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); }
+.st-state { text-align: center; padding: 28px 0; color: var(--text2); display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .st-retry { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; min-height: 40px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 
 .st-block { margin-bottom: var(--sp-4); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
