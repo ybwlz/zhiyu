@@ -13,9 +13,9 @@
 
     <!-- 导入成笔记 -->
     <template v-if="mode === 'import'">
-      <p class="si-tip">把 Word / PPT / Excel / PDF / Markdown / 文本 / 网页文件解析成 Markdown 笔记，导入后是私密笔记（只有自己能看），存进书房后可继续编辑。单个文件不超过 20MB；扫描版 PDF（无文字层）暂不支持；文档里的图片暂不跟随导入，原文件会存为附件。可以一次选多个，逐个导入。</p>
+      <p class="si-tip">选好文件直接进书房（私密笔记，只有自己能看），不用先选科目和文件夹，之后在书房里再整理。Word / PPT / Excel / Markdown / 文本 / 网页导成可编辑的文字笔记，文档里的图片会跟随进来；手写 PDF（享做/云记导出）自动识别成可编辑手写笔记；扫描件自动识别文字；图片导成图片笔记。单个文件不超过 20MB，可以一次选多个。原文件保留，导入后还能在每行后面转为手写或转为文字（原件不动）。</p>
       <p class="si-tip">整包导入：选一个 .zip（不超过 50MB、一包最多 200 个文件）或选整个文件夹，包里相对引用的图片会跟随导入（每张不超过 2MB）；逐篇出结果，单篇失败只重试那篇，同内容不重复导入。去处二选一：进书房（私密笔记），或导入成合集（私密合集，章节公开后才上广场）。</p>
-      <div class="si-row"><label>文件</label><label class="si-folder-btn">选文件<input type="file" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm" :disabled="busy" hidden @change="pickImport" /></label></div>
+      <div class="si-row"><label>文件</label><label class="si-folder-btn">选文件<input type="file" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm,.png,.jpg,.jpeg,.gif,.webp" :disabled="busy" hidden @change="pickImport" /></label></div>
       <div class="si-row"><label>整包</label>
         <label class="si-folder-btn">选 zip 压缩包<input type="file" accept=".zip" :disabled="busy" hidden @change="pickZip" /></label>
         <label class="si-folder-btn">选文件夹<input type="file" webkitdirectory multiple :disabled="busy" hidden @change="pickFolder" /></label>
@@ -52,10 +52,16 @@
         <li v-for="it in importItems" :key="it.key">
           <span class="si-file-name">{{ it.file.name }}（{{ fmtSize(it.file.size) }}）</span>
           <span class="si-file-state" :class="it.state">{{ stateText(it) }}</span>
+          <select v-if="it.classify && it.state !== 'ok'" v-model="it.mode" class="si-mode" :disabled="busy" :aria-label="'导入方式：' + it.file.name">
+            <option v-for="m in IMPORT_MODES" :key="m.value" :value="m.value">{{ m.label }}</option>
+          </select>
           <router-link v-if="it.state === 'ok' && it.docId" class="si-file-go" :to="'/zhiyu/edit/' + it.docId + '?from=import'">继续编辑 →</router-link>
+          <button v-if="it.state === 'ok' && it.docId && it.kind !== 'handwriting'" type="button" class="si-btn" :disabled="busy || it.converting" @click="convertItem(it, 'handwriting')">{{ it.converting ? '转换中…' : '转为手写' }}</button>
+          <button v-if="it.state === 'ok' && it.docId && it.kind === 'handwriting'" type="button" class="si-btn" :disabled="busy || it.converting" @click="convertItem(it, 'text')">{{ it.converting ? '转换中…' : '转为文字' }}</button>
+          <router-link v-if="it.convertedId" class="si-file-go" :to="'/zhiyu/edit/' + it.convertedId + '?from=import'">看转换好的 →</router-link>
         </li>
       </ul>
-      <p v-if="busy" class="si-progress">正在导入第 {{ progressAt }} / {{ progressTotal }} 个，先别离开…</p>
+      <p v-if="busy" class="si-progress">正在导入第 {{ progressAt }} / {{ progressTotal }} 个，切走也没关系，进度在任务中心能看到…</p>
       <p v-if="importResult" class="si-result">{{ importResult }}</p>
       <div class="si-actions">
         <button class="si-btn primary" type="button" :disabled="busy || !importItems.length" @click="runImport(false)">
@@ -120,6 +126,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { importFileCheck, uploadFileCheck, mergePickedFiles, archiveFileCheck } from '@/utils/webExportSeries.js'
+import { IMPORT_MODES, isImportImage, classifyDefaultMode, classifyKindLabel, importTaskLabel, convertEndpoint, pollImportTask } from '@/utils/webImportTasks.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { flattenFolders } from '@/utils/webMcpScope.js'
 import { useRoute, useRouter } from 'vue-router'
@@ -169,8 +176,8 @@ const fmtSize = n => n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : M
 function stateText(it) {
   if (it.state === 'ok') return it.note || '已完成'
   if (it.state === 'failed') return '没成：' + (it.error || '失败，请重试')
-  if (it.state === 'doing') return '处理中…'
-  return '待处理'
+  if (it.state === 'doing') return it.note || '处理中…'
+  return it.note || '待处理'
 }
 const errText = e => e?.response?.data?.error?.message || e?.response?.data?.error || '网络异常，请重试'
 
@@ -184,17 +191,46 @@ function pickImport(e) {
   const files = Array.from(e.target.files || [])
   const merged = mergePickedFiles(importItems.value, files)
   for (const it of merged.added) {
-    const bad = importFileCheck(it.file)
+    it.mode = 'auto'; it.kind = ''; it.classify = null
+    const bad = isImportImage(it.file.name)
+      ? (it.file.size > 20 * 1024 * 1024 ? '文件超过 20MB' : '')
+      : importFileCheck(it.file)
     if (bad) { it.state = 'failed'; it.error = bad }
+    else if (/\.pdf$/i.test(it.file.name)) it.needClassify = true
   }
   importItems.value = merged.items
+  for (const it of importItems.value) if (it.needClassify) { it.needClassify = false; classifyPdf(it) }
   if (merged.dup) toast.warning('有 ' + merged.dup + ' 个文件已经选过了，不重复导入')
   importTitle.value = importItems.value.length === 1 ? importItems.value[0].file.name.replace(/\.[^.]+$/, '').slice(0, 100) : ''
   importResult.value = ''
   e.target.value = ''
 }
+async function classifyPdf(it) {
+  try {
+    const fd = new FormData(); fd.append('file', it.file)
+    const r = await api.post('/import/classify', fd, { timeout: 60000 })
+    it.classify = r.data
+    it.mode = classifyDefaultMode(r.data)
+    it.note = classifyKindLabel(r.data)
+  } catch (e) { /* 预检失败不拦导入，后端 auto 还会再判 */ }
+}
+async function convertItem(it, kind) {
+  if (it.converting) return
+  it.converting = true
+  try {
+    const res = await api.post(convertEndpoint(it.docId, kind))
+    const task = await pollImportTask(
+      async id => (await api.get('/import/tasks/' + id)).data, res.data.task_id,
+      t => { it.note = importTaskLabel(t) })
+    if (task.status === 'failed') throw new Error(task.error || '转换失败，请重试')
+    it.convertedId = task.doc_id
+    it.note = kind === 'handwriting' ? '已转成手写笔记（原件还在）' : '已转成文字笔记（原件还在）'
+    toast.success(it.note)
+  } catch (e) { toast.error(e?.response ? errText(e) : (e.message || '转换失败，请重试')) }
+  it.converting = false
+}
 async function runImport() {
-  const todo = importItems.value.filter(i => i.state !== 'ok' && !importFileCheck(i.file))
+  const todo = importItems.value.filter(i => i.state !== 'ok' && (isImportImage(i.file.name) || !importFileCheck(i.file)))
   if (!todo.length || busy.value) return
   busy.value = true; importResult.value = ''
   progressTotal.value = todo.length
@@ -209,10 +245,23 @@ async function runImport() {
       fd.append('title', (importItems.value.length === 1 && importTitle.value.trim()) || fallback)
       fd.append('type', subjectOrDefault())
       if (folderId.value) fd.append('folder_id', folderId.value)
-      const res = await api.post('/import', fd, { timeout: 120000 })
-      it.state = 'ok'; it.docId = res.data.id
-      it.note = '已导入，提取 ' + (res.data.chars || 0) + ' 字' + (res.data.truncated ? '（过长已截断）' : '')
-    } catch (e) { it.state = 'failed'; it.error = errText(e) }
+      if (isImportImage(it.file.name)) {
+        const res = await api.post('/ink-import', fd, { timeout: 300000 })
+        it.state = 'ok'; it.docId = res.data.id ?? res.data.data?.id; it.kind = 'handwriting'
+        it.note = '已导入成图片笔记，进书房了'
+      } else {
+        fd.append('mode', it.mode || 'auto')
+        const res = await api.post('/import/async', fd, { timeout: 120000 })
+        const task = await pollImportTask(
+          async id => (await api.get('/import/tasks/' + id)).data,
+          res.data.task_id,
+          t => { it.note = importTaskLabel(t) })
+        if (task.status === 'failed') throw new Error(task.error || '导入失败，请重试')
+        it.state = 'ok'; it.docId = task.doc_id; it.kind = task.kind || 'text'
+        const chars = task.result?.chars
+        it.note = importTaskLabel(task) + (chars ? '，识别 ' + chars + ' 字' : '')
+      }
+    } catch (e) { it.state = 'failed'; it.error = e?.response ? errText(e) : (e.message || '导入失败，请重试') }
   }
   busy.value = false
   const ok = importItems.value.filter(i => i.state === 'ok').length
@@ -492,6 +541,7 @@ async function aiConfirm() {
 .si-file-state { font-size: 12.5px; color: var(--text2); }
 .si-file-state.ok { color: var(--brand-1); font-weight: var(--fw-semi); }
 .si-file-state.failed { color: var(--danger, #e45); font-weight: var(--fw-semi); }
+.si-mode { min-height: 40px; border-radius: 999px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--text1); font-size: 12.5px; padding: 4px 8px; }
 .si-file-go { font-size: 12.5px; color: var(--brand-1); text-decoration: none; font-weight: var(--fw-semi); white-space: nowrap; }
 .si-progress { font-size: 13.5px; color: var(--brand-1); font-weight: var(--fw-semi); }
 .si-result { font-size: 13.5px; line-height: 1.7; }

@@ -43,8 +43,8 @@
   </template>
 </div>
 
-<h2 class="sec">导入文件</h2><p class="hint">Word / PPT / Excel / PDF 等导入成私密笔记，单个不超过 20MB，可多选；.zip 整包不超过 50MB。选文件夹或导入成合集，去书房「导入」。</p>
-<div class="form"><label class="btn file-btn">选文件<input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm,.zip" hidden @change="pickedNames=Array.from($event.target.files||[]).map(f=>f.name)"/></label><span v-if="pickedNames.length" class="hint" style="margin:0">已选 {{pickedNames.length}} 个：{{pickedNames.join('、')}}</span>
+<h2 class="sec">导入文件</h2><p class="hint">选好直接进书房（私密），不用先选：Word / PPT / Excel / Markdown / 文本 / 网页导成文字笔记，手写 PDF 自动识别成手写笔记，扫描件自动识别文字，图片导成图片笔记。单个不超过 20MB，可多选；.zip 整包不超过 50MB。选文件夹或导入成合集，去书房「导入」。</p>
+<div class="form"><label class="btn file-btn">选文件<input type="file" ref="fileEl" multiple accept=".docx,.pptx,.xlsx,.pdf,.md,.markdown,.txt,.html,.htm,.zip,.png,.jpg,.jpeg,.gif,.webp" hidden @change="pickedNames=Array.from($event.target.files||[]).map(f=>f.name)"/></label><span v-if="pickedNames.length" class="hint" style="margin:0">已选 {{pickedNames.length}} 个：{{pickedNames.join('、')}}</span>
 <button class="btn primary" :disabled="busyImport" @click="doImport">{{busyImport?'导入中…':'导入'}}</button></div>
 <h2 class="sec">导出笔记</h2>
 <p class="hint">勾选笔记、选格式，加入队列逐篇导，导好自动下载；下面队列里能再次下载。</p>
@@ -82,6 +82,19 @@
 <h2 class="sec">AI 任务查询</h2>
 <div class="form"><input v-model="taskId" aria-label="任务编号，如 t_12" placeholder="任务编号，如 t_12" @keyup.enter="queryTask"/><button class="btn" :disabled="querying" @click="queryTask">{{querying?'查询中…':'查询'}}</button>
 <span v-if="taskState" class="tag">{{taskStatusLabel(taskState)}}</span></div>
+<div class="sec-row"><h2 class="sec">导入任务（服务端）</h2><button class="btn small" :disabled="serverLoading" @click="loadServerTasks">刷新</button></div>
+<p class="hint">导入和转换都在服务端跑，切走、换设备回来也能在这里对上账；完成或失败也会发通知。</p>
+<div v-if="serverError" class="fail-row"><span>{{serverError}}</span><button class="btn" @click="loadServerTasks">重新加载</button></div>
+<div v-else-if="!serverTasks.length" class="hint">还没有导入任务。</div>
+<div v-for="t in serverTasks" :key="'srv'+t.id" class="task-row">
+<div class="row" style="border-bottom:none;padding-bottom:2px"><div class="row-main"><span>{{t.title||t.filename||'导入的笔记'}}</span>
+<span class="meta">{{t.filename}}<template v-if="t.created_at"> · {{t.created_at}}</template></span></div>
+<span class="tag" :class="{bad:t.status==='failed'}">{{importTaskLabel(t)}}</span>
+<button v-if="t.status==='done'&&t.doc_id&&t.kind!=='handwriting'" class="btn" :disabled="convertingId===t.id" @click="convertServer(t,'handwriting')">{{convertingId===t.id?'转换中…':'转为手写'}}</button>
+<button v-if="t.status==='done'&&t.doc_id&&t.kind==='handwriting'" class="btn" :disabled="convertingId===t.id" @click="convertServer(t,'text')">{{convertingId===t.id?'转换中…':'转为文字'}}</button>
+<button v-if="t.doc_id" class="btn" @click="$router.push('/zhiyu/notes/'+t.doc_id)">打开笔记</button></div>
+<div v-if="t.status==='pending'||t.status==='running'" class="bar"><i :style="{width:(t.progress||0)+'%'}"></i></div>
+</div>
 <div class="sec-row"><h2 class="sec">导入导出队列</h2><button v-if="tasks.length" class="btn small" @click="clearTasks">清空记录</button></div>
 <div v-if="!tasks.length" class="hint">导入导出后会记在这里（只记这台浏览器），导好的文件也能在这里再次下载</div>
 <div v-for="t in tasks" :key="t.id||t.at+t.title" class="task-row">
@@ -104,6 +117,7 @@ import {taskStatusLabel,errMsg} from '@/utils/webSync3.js'
 import {loadAiTaskRegistry,saveAiTaskRegistry,upsertAiTaskEntry,parseAiTask,
   parsePaperNoteResult,parsePipelineResult,pipelineFailureMessage,aiTaskTitle,
   questionConfirmPayload,flashcardConfirmPayload} from '@/utils/webPipeline.js'
+import {importTaskLabel,convertEndpoint,pollImportTask,isImportImage} from '@/utils/webImportTasks.js'
 import {EXPORT_FORMATS,EXPORT_MODES,exportModeAllowed,exportFilename,exportTaskTitle,parseLocalTasks,parseExportErrorText,importFileCheck,uniqueExportFilename,archiveFileCheck,enqueueSeriesExport,enqueueBackupExport} from '@/utils/webExportSeries.js'
 import {flattenFolders} from '@/utils/webMcpScope.js'
 import {useAuthStore} from '@/stores/auth.js'
@@ -226,7 +240,23 @@ async function runOneImport(t,f){
   const isZip=/\.zip$/i.test(f.name||'')
   if(isZip)fd.append('destination','study')
   try{
-    const r=await api.post(isZip?'/import/archive':'/import',fd,{timeout:300000,onUploadProgress:e=>{if(e.total)patchTask(t,{progress:Math.round(e.loaded/e.total*100)})}})
+    if(isImportImage(f.name)){
+      const r=await api.post('/ink-import',fd,{timeout:300000})
+      patchTask(t,{status:'done',note:'已导入成图片笔记，进书房了',docId:r.data.id??r.data.data?.id,progress:null})
+      loadServerTasks()
+      return true
+    }
+    if(!isZip){
+      fd.append('mode','auto')
+      const r=await api.post('/import/async',fd,{timeout:120000,onUploadProgress:e=>{if(e.total)patchTask(t,{progress:Math.round(e.loaded/e.total*100)})}})
+      const task=await pollImportTask(async id=>(await api.get('/import/tasks/'+id)).data,r.data.task_id,
+        x=>patchTask(t,{note:importTaskLabel(x),progress:x.progress??null}))
+      loadServerTasks()
+      if(task.status==='failed')throw new Error(task.error||'导入失败，请重试')
+      patchTask(t,{status:'done',note:importTaskLabel(task),docId:task.doc_id,progress:null})
+      return true
+    }
+    const r=await api.post('/import/archive',fd,{timeout:300000,onUploadProgress:e=>{if(e.total)patchTask(t,{progress:Math.round(e.loaded/e.total*100)})}})
     if(isZip){
       const bad=(r.data.results||[]).filter(x=>x.status==='failed')
       patchTask(t,{status:'done',progress:null,
@@ -248,7 +278,7 @@ async function doImport(){
   for(const f of files){
     const t=log('导入 '+f.name,'running','',null,'import')
     importFiles.value={...importFiles.value,[t.id]:f}
-    const check=/\.zip$/i.test(f.name)?archiveFileCheck(f):importFileCheck(f)
+    const check=/\.zip$/i.test(f.name)?archiveFileCheck(f):(isImportImage(f.name)?(f.size>20*1024*1024?'文件超过 20MB':''):importFileCheck(f))
     if(check){patchTask(t,{status:'failed',note:check,progress:null});bad++;continue}
     if(await runOneImport(t,f))ok++;else bad++
   }
@@ -359,12 +389,35 @@ async function queryTask(){
   querying.value=false
 }
 const clearTasks=()=>{tasks.value=tasks.value.filter(t=>t.status==='queued'||t.status==='running');blobs.value={};save()}
-function onVisible(){if(document.visibilityState==='visible'){loadDocs();loadMySeries();startPolling()}}
+const serverTasks=ref([]),serverLoading=ref(false),serverError=ref(''),convertingId=ref(0)
+let serverTimer=null
+async function loadServerTasks(){
+  if(serverLoading.value)return
+  serverLoading.value=true
+  try{const r=await api.get('/import/tasks');serverTasks.value=r.data.tasks||[];serverError.value=''}
+  catch(e){serverError.value=errMsg(e,'导入任务没加载出来，重新加载看看')}
+  serverLoading.value=false
+  const active=serverTasks.value.some(t=>t.status==='pending'||t.status==='running')
+  if(active&&!serverTimer)serverTimer=setInterval(loadServerTasks,3000)
+  if(!active&&serverTimer){clearInterval(serverTimer);serverTimer=null}
+}
+async function convertServer(t,kind){
+  if(convertingId.value)return
+  convertingId.value=t.id
+  try{
+    const r=await api.post(convertEndpoint(t.doc_id,kind))
+    const task=await pollImportTask(async id=>(await api.get('/import/tasks/'+id)).data,r.data.task_id)
+    if(task.status==='failed')throw new Error(task.error||'转换失败，请重试')
+    toast.success(kind==='handwriting'?'已转成手写笔记（原件还在）':'已转成文字笔记（原件还在）')
+  }catch(e){toast.error(e?.response?errMsg(e,'转换失败，请重试'):(e.message||'转换失败，请重试'))}
+  convertingId.value=0;loadServerTasks()
+}
+function onVisible(){if(document.visibilityState==='visible'){loadDocs();loadMySeries();startPolling();loadServerTasks()}}
 function onBeforeUnload(e){if(busyImport.value||tasks.value.some(t=>t.status==='queued'||t.status==='running')){e.preventDefault();e.returnValue=''}}
 onMounted(()=>{
   if(!auth.isLogin){toast.warning('登录后就能导入、导出文件了');router.push({path:'/login',query:{redirect:'/zhiyu/tasks'}});return}
-  startPolling();loadDocs();loadMySeries();processQueue();document.addEventListener('visibilitychange',onVisible);window.addEventListener('beforeunload',onBeforeUnload)})
-onUnmounted(()=>{document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('beforeunload',onBeforeUnload)})
+  startPolling();loadDocs();loadMySeries();loadServerTasks();processQueue();document.addEventListener('visibilitychange',onVisible);window.addEventListener('beforeunload',onBeforeUnload)})
+onUnmounted(()=>{if(serverTimer)clearInterval(serverTimer);document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('beforeunload',onBeforeUnload)})
 </script><style scoped>.box-page{padding:var(--page-pad-top) 32px 40px;max-width:1060px;margin:0 auto;box-sizing:border-box}
 .box-head{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-3)}
 .box-back{border:none;background:transparent;font-size:18px;color:var(--text1);cursor:pointer;min-width:40px;min-height:40px}

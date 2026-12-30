@@ -48,7 +48,7 @@ test('导入页：不收已下线的收费/仅预览，开放下载与目标文�
   assert.ok(s.includes("fd.append('downloadable'"), '开放下载开关要真发给后端')
   assert.ok(s.includes('folder_id'), '导入/上传要能选目标文件夹并发送')
   assert.ok(s.includes('私密'), '导入落点私密口径要明说')
-  assert.ok(s.includes('图片暂不跟随') || s.includes('图片不会跟随'), '文档图片不跟随要明说')
+  assert.ok(s.includes('图片会跟随'), '文档内嵌图片已跟随导入（2026-12-30 后端 extract_embedded_images），文案要说真话')
   assert.ok(s.includes('草稿没存下'), '草稿组装失败要明说，不许吞掉假成功')
   assert.ok(s.includes('beforeunload'), '导入/上传进行中离开页面要拦一下')
 })
