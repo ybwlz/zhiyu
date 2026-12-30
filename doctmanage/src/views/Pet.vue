@@ -174,22 +174,22 @@ onUnmounted(() => { if (offNet) offNet() })
 </script>
 
 <style scoped>
-.box-page { padding: var(--page-pad-top) 32px 76px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
-.box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-4); }
-.box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.box-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); flex: 1; font-family: var(--font-display); }
+.box-page { padding: var(--page-pad-top) 24px 40px; max-width: 1060px; margin: 0 auto; box-sizing: border-box; }
+.box-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--sp-3); }
+.box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; min-width: 40px; min-height: 40px; padding: 2px var(--sp-1); }
+.box-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); flex: 1; font-family: var(--font-display); }
 .box-count { font-size: var(--fs-sm); color: var(--text2); }
-.box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
-.pet-main { display: flex; gap: 20px; align-items: flex-start; padding: 18px 0; border-bottom: 1px solid var(--border); }
-.pet-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; flex-shrink: 0; width: 168px; }
-.pet-face { width: 84px; height: 84px; border-radius: 50%; background: var(--bg-soft); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--brand-1); cursor: pointer; font-family: inherit; }
-.pet-fig { width: 68px; height: 68px; display: block; }
+.box-tip { text-align: center; padding: 28px 0; color: var(--text2); }
+.pet-main { display: flex; gap: 16px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.pet-stage { display: flex; flex-direction: column; align-items: center; gap: 8px; flex-shrink: 0; width: 148px; }
+.pet-face { width: 76px; height: 76px; border-radius: 50%; background: var(--bg-soft); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--brand-1); cursor: pointer; font-family: inherit; }
+.pet-fig { width: 60px; height: 60px; display: block; }
 .pet-bubble { margin: 0; position: relative; background: var(--bg-soft); border: 1px solid var(--border); color: var(--text1); border-radius: 12px; padding: 8px 12px; font-size: var(--fs-sm); line-height: 1.55; text-align: center; }
 .pet-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.pet-name { font-family: var(--font-display); font-size: 22px; color: var(--text1); }
-.pet-meta { font-size: var(--fs-sm); color: var(--text2); line-height: 1.6; }
+.pet-name { font-family: var(--font-display); font-size: 19px; color: var(--text1); }
+.pet-meta { font-size: var(--fs-sm); color: var(--text2); line-height: 1.5; }
 .pet-acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.pet-acts button, .card button, .row-form button, .custom-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 18px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.pet-acts button, .card button, .row-form button, .custom-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; min-height: 40px; padding: 8px 16px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .pet-acts button.primary { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: var(--fw-bold); }
 /* 玄黑 brand 是浅金，白字看不清，成对换深字 */
 :global(html[data-theme="black"] .pet-acts button.primary) { color: #1a1405; }
@@ -197,24 +197,24 @@ onUnmounted(() => { if (offNet) offNet() })
 /* 已喂食禁用态：底/字成对换成软底+次级字，四套主题都可读，不黑底黑字 */
 .pet-acts button.primary:disabled { background: var(--bg-soft); border-color: var(--border); color: var(--text2); opacity: 1; }
 .pet-acts button:disabled, .card button:disabled, .row-form button:disabled, .seg button:disabled { opacity: .55; cursor: default; }
-.sec-title { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: var(--sp-4) 0 var(--sp-2); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
-.card { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 18px 10px; border: 1px solid var(--border); border-radius: 14px; color: var(--text1); text-align: center; }
+.sec-title { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text1); margin: 18px 0 var(--sp-2); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.card { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 14px 10px; border: 1px solid var(--border); border-radius: 14px; color: var(--text1); text-align: center; }
 .card.current { border-color: var(--brand-1); }
-.card-face { width: 56px; height: 56px; display: block; }
+.card-face { width: 48px; height: 48px; display: block; }
 .card-kind { font-size: var(--fs-xs); color: var(--text2); margin-bottom: 6px; line-height: 1.5; }
 .row-form { display: flex; gap: 8px; flex-wrap: wrap; }
-.row-form input { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 16px; font-size: var(--fs-sm); font-family: inherit; }
+.row-form input { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; min-height: 40px; box-sizing: border-box; padding: 8px 14px; font-size: var(--fs-sm); font-family: inherit; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; }
 .seg.wrap { flex-wrap: wrap; border-radius: 18px; }
-.seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
+.seg button { border: none; background: transparent; color: var(--text2); border-radius: 999px; min-height: 40px; padding: 8px 14px; cursor: pointer; font-size: var(--fs-sm); font-family: inherit; }
 .seg button.on { background: var(--brand-1); color: #fff; font-weight: var(--fw-bold); }
 .hint { font-size: var(--fs-xs); color: var(--text2); line-height: 1.6; }
 .hint a { color: var(--brand-1); }
 .custom-box { margin-top: 10px; max-width: 560px; }
 .custom-box textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 12px; padding: 10px 14px; font-size: var(--fs-sm); font-family: inherit; line-height: 1.6; resize: vertical; }
 .custom-acts { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
-.log-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text1); font-size: var(--fs-sm); }
+.log-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text1); font-size: var(--fs-sm); }
 .log-meta { color: var(--text2); white-space: nowrap; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } }
 @media (max-width: 560px) {
