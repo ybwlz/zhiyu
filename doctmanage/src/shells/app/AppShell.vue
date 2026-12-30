@@ -216,7 +216,7 @@ watch(() => route.fullPath, () => { notiOpen.value = false })
 }
 /* 品牌行右侧汉堡：开我的菜单；图标轨模式（768–900px）隐藏，只留 logo 图标 */
 .as-menu-btn {
-  flex-shrink: 0; width: 34px; height: 34px; margin-top: 1px;
+  flex-shrink: 0; width: 40px; height: 40px; margin-top: 1px;
   border-radius: 10px; border: 1px solid var(--border);
   background: transparent; color: var(--text2); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;

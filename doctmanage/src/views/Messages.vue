@@ -2567,6 +2567,7 @@ export default {
 .head-left { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 /* 批次 12 任务 7：桌面端回应用的返回按钮（仅桌面端显示，手机端仍用聊天页内的 ← 回列表） */
 .head-back {
+  min-width: 40px; min-height: 40px; justify-content: center;
   padding: var(--sp-1) 10px; border-radius: 999px; cursor: pointer; font-size: 12.5px; font-weight: var(--fw-bold);
   border: 1px solid var(--border); background: transparent; color: var(--text1);
   display: inline-flex; align-items: center; flex-shrink: 0; transition: background .18s, color .18s;
@@ -2579,6 +2580,7 @@ export default {
   padding: 7px var(--sp-3); border-radius: 999px;
   background: var(--btn-bg); border: 1px solid var(--border);
 }
+.msg-search:focus-within { outline: 2px solid var(--brand-1); outline-offset: 2px; }
 .msg-search:focus-within { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .msg-search .app-ic { width: 15px; height: 15px; color: var(--text2); flex-shrink: 0; }
 .msg-search input {
@@ -3030,6 +3032,7 @@ export default {
 .empty-emoji .app-ic { width: 34px; height: 34px; }
 .center.empty .sub { font-size: var(--fs-sm); color: var(--text2); opacity: .75; }
 .empty-go {
+  min-height: 40px;
   display: block; width: fit-content; margin: 18px auto 0; padding: 9px 22px; border-radius: 999px;
   border: none; cursor: pointer; font-size: 13.5px; font-weight: var(--fw-bold);
   background: var(--brand-1); color: #fff;

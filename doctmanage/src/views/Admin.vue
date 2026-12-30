@@ -36,7 +36,7 @@
               @dragend="onFolderDragEnd">
               <AppIcon name="folder" />
               <span class="type-name">{{ f.name }}</span>
-              <span class="type-num">{{ f.count }}</span>
+              <span class="type-num">{{ notesError && !myNotes.length ? '—' : f.count }}</span>
               <button v-if="f.key !== 'all' && f.key !== 'root'" class="type-menu" type="button" title="管理文件夹" :aria-label="'管理文件夹「' + f.name + '」'" @click.stop="onFolderCtx($event, f)">···</button>
             </div>
           </div>
@@ -1108,7 +1108,7 @@ export default {
 }
 .study-page.collapsed { grid-template-columns: 48px minmax(0, 1fr); }
 .side-toggle {
-  width: 28px; height: 28px; flex-shrink: 0; border-radius: var(--r-sm); cursor: pointer;
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: var(--r-sm); cursor: pointer;
   border: 1px solid var(--border); background: var(--btn-bg); color: var(--text2);
   display: inline-flex; align-items: center; justify-content: center;
   transition: all .2s;
@@ -1150,7 +1150,7 @@ export default {
 .side-empty { color: var(--text2); font-size: var(--fs-md); padding: 20px var(--sp-2); text-align: center; }
 .side-nav { flex: 1; min-height: 0; overflow-y: auto; }
 .side-group { margin-bottom: 2px; }
-.side-type { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 10px; cursor: pointer; color: var(--text2); transition: all .15s; }
+.side-type { min-height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 10px; cursor: pointer; color: var(--text2); transition: all .15s; }
 .side-type:hover { background: color-mix(in srgb, var(--brand-1) 7%, transparent); }
 .side-type.on { color: var(--brand-1); font-weight: var(--fw-semi); background: color-mix(in srgb, var(--brand-1) 12%, transparent); }
 .side-type[draggable="true"] { cursor: grab; }
@@ -1162,7 +1162,7 @@ export default {
 .type-name { flex: 1; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .type-num { font-size: var(--fs-xs); color: var(--text2); background: var(--btn-bg); border: 1px solid var(--border); border-radius: 999px; padding: 0 var(--sp-2); }
 /* 文件夹管理按钮（···）：桌面右键的平替，手机上也能重命名/删除 */
-.type-menu { margin-left: auto; border: none; background: transparent; color: var(--text2); font-size: var(--fs-lg); line-height: 1; letter-spacing: 1px; padding: var(--sp-1) 6px; border-radius: 6px; cursor: pointer; }
+.type-menu { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; margin-left: auto; border: none; background: transparent; color: var(--text2); font-size: var(--fs-lg); line-height: 1; letter-spacing: 1px; padding: var(--sp-1) 6px; border-radius: 6px; cursor: pointer; }
 .type-menu:hover { background: color-mix(in srgb, var(--brand-1) 12%, transparent); color: var(--brand-1); }
 /* 触摸目标 ≥44px（审计 P1-27）：触屏上文件夹行高提到 44px，··· 按钮点按区垫到 44×44 */
 @media (hover: none) and (pointer: coarse) {

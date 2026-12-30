@@ -68,6 +68,11 @@
             <AiCharacterPicker @change="characterPickerOpen = false" />
           </div>
         </header>
+        <!-- 弱网明说：会话历史没拉到时主区直接说清可重试，不只藏在会话抽屉里装已接入 -->
+        <div v-if="sessionsError" class="ai-net-err" role="alert">
+          <span>{{ sessionsError }}</span>
+          <button type="button" class="ai-net-retry" @click="syncFromServer">重新加载</button>
+        </div>
 
         <div ref="msgBoxRef" class="ai-messages">
           <div
@@ -1507,6 +1512,8 @@ watch(open, (v) => {
 .ai-close:disabled:hover { background: transparent; color: var(--text2); }
 
 /* ── 消息区：无气泡。用户提问 = 衬线引用块；AI 回答 = 疏朗正文段落 ── */
+.ai-net-err { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 10px 14px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--btn-bg); color: var(--text1); font-size: 13px; }
+.ai-net-retry { min-height: 40px; padding: 6px 16px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--brand-1); font-weight: var(--fw-bold); cursor: pointer; font-family: inherit; flex-shrink: 0; }
 .ai-messages {
   flex: 1;
   overflow-y: auto;

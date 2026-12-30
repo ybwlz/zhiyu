@@ -284,7 +284,7 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 .mh-left { display: flex; align-items: center; gap: 10px; }
 /* 自己主页的顶栏汉堡：和 AI 胶囊同一行，最左边；触屏点按区垫到 44px */
 .mh-burger {
-  width: 30px; height: 30px;
+  width: 40px; height: 40px;
   display: inline-flex; align-items: center; justify-content: center;
   border: none; background: transparent; color: var(--text1); cursor: pointer; padding: 0;
 }
@@ -320,11 +320,11 @@ watch(() => route.fullPath, () => { bellOpen.value = false; siteMenuOpen.value =
 }
 .mh-ai:active { transform: scale(.96); }
 .mh-ai:hover { border-color: color-mix(in srgb, var(--brand-1) 40%, var(--border)); }
-.mh-right { display: flex; align-items: center; gap: 14px; }
+.mh-right { display: flex; align-items: center; gap: 6px; }
 
 .mh-icon {
   position: relative;
-  width: 30px; height: 30px;
+  width: 40px; height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

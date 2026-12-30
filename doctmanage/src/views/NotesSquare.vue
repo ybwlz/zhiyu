@@ -1333,7 +1333,7 @@ export default {
 .sq-tabrow { display: flex; align-items: center; gap: var(--sp-3); border-bottom: 1px solid var(--hairline, var(--border)); margin-bottom: 10px; }
 .sq-tabrow .sq-tabs { flex: 1; min-width: 0; border-bottom: none; margin-bottom: 0; }
 .sq-search {
-  display: flex; align-items: center; gap: var(--sp-2);
+  display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; box-sizing: border-box;
   flex: 0 1 300px; box-sizing: border-box;
   padding: 8px 14px; border-radius: 999px;
   border: 1px solid var(--border);
@@ -1342,7 +1342,7 @@ export default {
   white-space: nowrap; overflow: hidden;
 }
 @media (max-width: 640px) {
-  .sq-search { flex: 0 0 38px; width: 38px; height: 38px; padding: 0; justify-content: center; }
+  .sq-search { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; justify-content: center; }
   .sq-search-txt { display: none; }
 }
 /* 合集横幅轮播：卡宽固定不拉宽，横向滚动露头 */
@@ -1464,6 +1464,7 @@ export default {
 @keyframes skel-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 .sq-tabs::-webkit-scrollbar { display: none; }
 .sq-tab {
+  min-height: 40px;
   flex-shrink: 0;
   border: none;
   background: none;
@@ -1672,7 +1673,7 @@ export default {
 /* 作者行：左半边可换行，关注按钮固定在行尾不掉行 */
 .row-author { display: flex; align-items: flex-start; gap: 6px; flex-wrap: nowrap; margin-bottom: 4px; }
 .row-author-left { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; overflow: hidden; }
-.row-author-name { border: none; background: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: var(--fw-bold); color: var(--text1); cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-author-name { border: none; background: none; padding: 0; font: inherit; font-size: 14.5px; font-weight: var(--fw-bold); color: var(--text1); cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;  min-height: 40px; display: inline-flex; align-items: center; }
 .row-author-name:hover { color: var(--brand-1); }
 .type-badge { color: var(--brand-1); font-size: var(--fs-sm); flex-shrink: 0; white-space: nowrap; }
 .row-author-left .lv-badge, .row-author-left .pin-badge { flex-shrink: 0; }

@@ -268,6 +268,7 @@ onUnmounted(() => { if (offNet) offNet() })
   border: 1px solid var(--border); border-radius: 999px;
   background: var(--card-bg); color: var(--text2);
 }
+.dg-search:focus-within { outline: 2px solid var(--brand-1); outline-offset: 2px; }
 .dg-search .app-ic { width: 16px; height: 16px; flex-shrink: 0; }
 .dg-search input {
   border: none; outline: none; background: transparent;
@@ -339,6 +340,7 @@ onUnmounted(() => { if (offNet) offNet() })
   font-family: var(--font-display);
 }
 .dg-link { flex-shrink: 0; font-size: 14px; color: var(--brand-1); white-space: nowrap; }
+button.dg-link { min-height: 40px; display: inline-flex; align-items: center; padding: 0 4px; }
 /* 最近更新的“查看全部”与空态的“写下第一篇”：button 当链接用，去掉按钮默认样式 */
 .dg-all { background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; letter-spacing: normal; }
 .dg-empty { margin: 0; font-size: 13.5px; color: var(--text2); padding: var(--sp-2) 0; }
