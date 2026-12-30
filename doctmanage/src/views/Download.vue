@@ -278,32 +278,32 @@ const saclSteps = [
 /* 已安装提示 */
 .dl-disabled { opacity: .55; cursor: not-allowed; pointer-events: none; }
 .dl-version {
-  margin: 14px 0 0;
+  margin: 10px 0 0;
   font-size: var(--fs-md);
   font-weight: var(--fw-bold);
   color: var(--st-copper);
   font-variant-numeric: tabular-nums;
 }
 .dl-loaderr {
-  margin: 0 0 24px; padding: 12px 16px; border-radius: 12px; text-align: center;
+  margin: 0 0 18px; padding: 10px 14px; border-radius: 12px; text-align: center;
   font-size: 13.5px; color: var(--st-ink2);
   background: rgba(154, 106, 53, .09); border: 1px solid rgba(154, 106, 53, .3);
 }
 .dl-retry {
-  margin-left: 8px; padding: 4px 14px; border-radius: 999px; cursor: pointer;
+  margin-left: 8px; box-sizing: border-box; line-height: 1.25; min-height: 40px; padding: 4px 14px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--st-copper); background: transparent;
   color: var(--st-copper); font: inherit; font-weight: var(--fw-bold);
 }
 .dl-retry:disabled { opacity: .5; cursor: wait; }
 .dl-installed {
   text-align: center;
-  padding: 44px var(--sp-6);
-  margin-bottom: 28px;
+  padding: 28px var(--sp-6);
+  margin-bottom: 20px;
 }
 .dl-ok {
-  width: 52px;
-  height: 52px;
-  margin: 0 auto var(--sp-4);
+  width: 44px;
+  height: 44px;
+  margin: 0 auto var(--sp-3);
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -312,7 +312,7 @@ const saclSteps = [
   color: var(--st-copper);
 }
 .dl-ok :deep(svg) { width: 24px; height: 24px; }
-.dl-name { font-family: var(--st-serif); font-size: 22px; margin: 0 0 var(--sp-2); }
+.dl-name { font-family: var(--st-serif); font-size: 19px; margin: 0 0 var(--sp-2); }
 .dl-hint { color: var(--st-mute); font-size: 14px; margin: 0; }
 
 /* 三端卡片 */
@@ -320,12 +320,12 @@ const saclSteps = [
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--sp-4);
-  margin-bottom: 56px;
+  margin-bottom: 36px;
 }
 .plat-card {
   position: relative;
   text-align: center;
-  padding: var(--sp-8) 20px 28px;
+  padding: 22px 18px 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -352,9 +352,10 @@ const saclSteps = [
   border: 1px solid var(--st-line);
 }
 .plat-card h2 { font-family: var(--st-serif); margin: var(--sp-1) 0 0; font-size: var(--fs-xl); }
-.plat-desc { margin: 0; font-size: 13.5px; color: var(--st-mute); line-height: 1.7; min-height: 3.4em; }
-.plat-btn { margin-top: 10px; }
+.plat-desc { margin: 0; font-size: 13.5px; color: var(--st-mute); line-height: 1.65; min-height: 3.3em; }
+.plat-btn { margin-top: 8px; }
 .plat-link {
+  display: inline-flex; align-items: center; min-height: 40px;
   font-size: var(--fs-md);
   color: var(--st-mute);
   text-decoration: underline;
@@ -367,7 +368,7 @@ const saclSteps = [
 
 /* 三端共性：细线行 */
 .dl-points {
-  margin: 0 0 64px;
+  margin: 0 0 40px;
   padding: 0;
   list-style: none;
   display: grid;
@@ -377,7 +378,7 @@ const saclSteps = [
 .dl-points li {
   display: flex;
   gap: var(--sp-4);
-  padding: 20px 0;
+  padding: 14px 0;
   border-top: 1px solid var(--st-line);
   border-bottom: 1px solid var(--st-line);
   align-items: flex-start;
@@ -386,13 +387,13 @@ const saclSteps = [
 .dl-points span span { display: block; font-size: var(--fs-md); color: var(--st-mute); line-height: 1.7; }
 
 /* 步骤区块 */
-.dl-steps { margin-bottom: 64px; }
+.dl-steps { margin-bottom: 40px; }
 .steps-list { margin: 0; padding: 0; list-style: none; }
 .steps-list li {
   display: flex;
   gap: 20px;
   align-items: baseline;
-  padding: 14px var(--sp-1);
+  padding: 10px var(--sp-1);
   border-top: 1px solid var(--st-line);
 }
 .steps-list li:last-child { border-bottom: 1px solid var(--st-line); }
@@ -412,7 +413,7 @@ const saclSteps = [
 
 /* 智能应用控制步骤 */
 .sacl-steps { display: flex; flex-direction: column; gap: 0; }
-.sacl-step { display: flex; gap: 20px; padding: 20px 0; border-top: 1px solid var(--st-line); }
+.sacl-step { display: flex; gap: 16px; padding: 14px 0; border-top: 1px solid var(--st-line); }
 .sacl-step:last-child { border-bottom: 1px solid var(--st-line); }
 .sacl-no { font-size: var(--fs-base); flex: none; padding-top: 2px; }
 .sacl-body { flex: 1; min-width: 0; }
@@ -427,7 +428,7 @@ const saclSteps = [
   align-items: flex-start;
   gap: 10px;
   margin: 20px 0 0;
-  padding: 14px 18px;
+  padding: 12px 16px;
   border-radius: 14px;
   font-size: 13.5px;
   line-height: 1.7;
@@ -441,7 +442,7 @@ const saclSteps = [
 .dl-code {
   background: var(--st-dark);
   color: #f5efe2;
-  padding: 18px 22px;
+  padding: 14px 18px;
   border-radius: 14px;
   font-size: 14px;
   line-height: 1.7;
@@ -471,5 +472,7 @@ const saclSteps = [
   .dl-points li { border-bottom: none; padding: var(--sp-4) 0; }
   .dl-points li:last-child { border-bottom: 1px solid var(--st-line); }
   .sacl-step { gap: 14px; }
+  .dl-loaderr { text-align: left; }
+  .dl-retry { display: block; margin: 8px 0 0; }
 }
 </style>

@@ -1,0 +1,105 @@
+// 网页密度专项六（2026-12-30，yao 定：大按钮大列表大文字/页面套页面/滑动区太小收紧，
+// 文案人话、页底不堆入口、触控 ≥40、玄黑可读）：
+// 阅读器只收工具栏/评论区/评分区（正文排版、上下栏单击切换、进度只算正文不动）；
+// 编辑器收工具栏/草稿箱/选篇滑动区；官网首页/下载/更新日志收密度（官网永远官网、
+// 游客直达不动）。结构与入口一个不少，只收间距字号、补触控。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'fs'
+
+const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8')
+const reader = read('src/views/NoteReader.vue')
+const editor = read('src/views/EditNote.vue')
+const draft = read('src/views/DraftBox.vue')
+const tasks = read('src/views/TaskCenter.vue')
+const home = read('src/views/Home.vue')
+const dl = read('src/views/Download.vue')
+const cl = read('src/views/Changelog.vue')
+const site = read('src/design/site.css')
+
+test('阅读器：工具栏/评论/评分区收紧，触控 ≥40，正文与进度口径不动', () => {
+  assert.doesNotMatch(reader, /\.reader-page \{[^}]*120px;/, '页底不再留 120px')
+  assert.doesNotMatch(reader, /\.center-hint \{[^}]*padding: 80px 0;/, '加载态收紧')
+  assert.doesNotMatch(reader, /\.action-bar \{[^}]*margin-top: var\(--sp-8\); padding-top: 22px;/, '文末动作区间距收紧')
+  assert.doesNotMatch(reader, /\.rd-fold \{ margin-top: 40px;/, '作者/评分折叠区间距收紧')
+  assert.doesNotMatch(reader, /\.rate-section \{ margin-top: 40px; \}/, '评分区上距收紧')
+  assert.doesNotMatch(reader, /\.rate-score \{ font-size: 30px;/, '评分数字收一档')
+  assert.doesNotMatch(reader, /\.comment-box \{ margin-top: 36px; \}/, '评论区上距收紧')
+  assert.doesNotMatch(reader, /\.comment-item \{[^}]*padding: 14px 0;/, '评论行收紧')
+  assert.doesNotMatch(reader, /\.prev-next \{[^}]*margin-top: 30px;/, '上一篇下一篇上距收紧')
+  assert.match(reader, /\.rd-tb-btn \{[^}]*min-height: 40px/, '工具栏钮触控 ≥40')
+  assert.match(reader, /\.rd-ts-btn \{[^}]*min-height: 40px/, '排版钮触控 ≥40')
+  assert.match(reader, /\.rd-search-nav, \.rd-search-x \{[^}]*min-height: 40px/, '搜索钮触控 ≥40')
+  assert.match(reader, /\.act-btn \{[^}]*min-height: 40px/, '文末动作钮触控 ≥40')
+  assert.match(reader, /\.rate-btn \{[^}]*min-height: 40px/, '评分钮触控 ≥40')
+  assert.match(reader, /\.rdd-star \{[^}]*min-height: 40px/, '评分星触控 ≥40')
+  assert.match(reader, /\.comment-send \{[^}]*min-height: 40px/, '发表评论触控 ≥40')
+  assert.match(reader, /\.c-reply-btn \{[^}]*min-height: 40px/, '回复钮触控 ≥40')
+  assert.match(reader, /\.c-more \{[^}]*min-height: 40px/, '更多评论触控 ≥40')
+  // 正文排版不动：字号行高段距原样；上下栏单击切换、进度只算正文保留
+  assert.ok(reader.includes('.markdown-body { line-height: 2; font-size: 15.5px;'), '正文排版不动')
+  assert.ok(reader.includes('bodyProgressPct'), '进度只算正文保留')
+  assert.ok(reader.includes('toolbarVisible'), '上下栏切换保留')
+})
+
+test('编辑器：工具栏/顶栏/子页收紧，符号与选篇滑动区随屏高，触控 ≥40', () => {
+  assert.doesNotMatch(editor, /\.center \{[^}]*padding: 60px 0; \}/, '加载态收紧')
+  assert.doesNotMatch(editor, /\.subpage-body \{[^}]*padding: 10px 20px 60px;/, '子页页底收紧')
+  assert.doesNotMatch(editor, /\.eq-preview \{[^}]*min-height: 96px;/, '公式预览收紧')
+  assert.doesNotMatch(editor, /\.symbol-panel \{[^}]*max-height: 380px;/, '符号滑动区不再写死 380')
+  assert.doesNotMatch(editor, /\.editable-area \{[^}]*padding: 18px var\(--sp-6\) 60px;/, '编辑区内距收紧')
+  assert.match(editor, /\.symbol-panel \{[^}]*max-height: min\(52dvh, 440px\)/, '符号滑动区随屏高放大')
+  assert.match(editor, /\.back-btn \{[^}]*min-height: 40px/, '返回钮触控 ≥40')
+  assert.match(editor, /\.save-btn \{[^}]*min-height: 40px/, '完成钮触控 ≥40')
+  assert.match(editor, /\.vis-opt \{[^}]*min-height: 40px/, '可见性钮触控 ≥40')
+  assert.match(editor, /\.tb-btns button, \.tb-more-menu button \{[^}]*min-height: 40px/, '工具栏钮触控 ≥40')
+  assert.match(editor, /\.tb-more-btn \{[^}]*min-height: 40px/, '更多钮触控 ≥40')
+  assert.match(editor, /\.sel-bar button \{[^}]*min-height: 40px/, '选区工具钮触控 ≥40')
+  assert.match(editor, /\.code-lang \{[^}]*min-height: 40px/, '代码语言钮触控 ≥40')
+  assert.match(editor, /\.stepper button \{[^}]*width: 40px; height: 40px/, '表格步进钮触控 ≥40')
+  // 选篇滑动区（任务中心导出）：随屏高放大、行触控 ≥40，入口不动
+  assert.doesNotMatch(tasks, /\.pick-list\{max-height:min\(46dvh,440px\)/, '选篇滑动区不再 46dvh 封顶')
+  assert.match(tasks, /\.pick-list\{max-height:min\(52dvh,520px\)/, '选篇滑动区随屏高放大')
+  assert.match(tasks, /\.pick-row\{[^}]*min-height:40px/, '选篇行触控 ≥40')
+  for (const label of ['加入导出队列', '全选看到的']) assert.ok(tasks.includes(label), '选篇入口保留：' + label)
+})
+
+test('草稿箱：页框/标题/行收紧，触控 ≥40，入口不少', () => {
+  assert.doesNotMatch(draft, /\.box-page \{ padding: var\(--page-pad-top\) 32px 96px;/, '页底不再留 96px')
+  assert.doesNotMatch(draft, /\.box-title \{[^}]*font-size: var\(--title-sm\);/, '标题不再 20px')
+  assert.doesNotMatch(draft, /\.box-tip \{[^}]*padding: 44px 0;/, '加载态收紧')
+  assert.doesNotMatch(draft, /\.box-item \{[^}]*padding: 11px var\(--sp-1\);/, '草稿行收紧')
+  assert.match(draft, /\.box-back \{[^}]*min-height: 40px/, '返回钮触控 ≥40')
+  assert.match(draft, /\.box-act, \.box-clear \{[^}]*min-height: 40px/, '批量/清空钮触控 ≥40')
+  assert.match(draft, /\.box-search \{[^}]*min-height: 40px/, '搜索框触控 ≥40')
+  assert.match(draft, /\.box-acts button \{[^}]*min-height: 40px/, '行内钮触控 ≥40')
+  assert.match(draft, /\.box-more-menu button \{[^}]*min-height: 40px/, '更多菜单触控 ≥40')
+  assert.match(draft, /\.box-bar button \{[^}]*min-height: 40px/, '批量栏钮触控 ≥40')
+  for (const label of ['批量整理', '清空新建草稿', '完成', '丢弃修改稿']) assert.ok(draft.includes(label), '草稿入口保留：' + label)
+})
+
+test('官网：首页/下载/更新日志收密度，触控 ≥40，官网与游客口径不动', () => {
+  assert.doesNotMatch(site, /\.st-wrap \{[^}]*padding: 104px 24px 90px;/, '官网页框收紧')
+  assert.doesNotMatch(site, /\.st-head \{[^}]*margin-bottom: 52px;/, '官网页头间距收紧')
+  assert.doesNotMatch(site, /\.st-title \{[^}]*font-size: clamp\(34px, 4\.4vw, 50px\);/, '官网大标题收一档')
+  assert.match(site, /\.st-btn \{[^}]*min-height: 44px/, '官网钮触控 ≥40')
+  assert.doesNotMatch(home, /\.lh-hero \{[^}]*padding: 112px var\(--sp-6\) 84px;/, '首页 hero 收紧')
+  assert.doesNotMatch(home, /\.lh-title \{[^}]*font-size: clamp\(34px, 4\.6vw, 60px\);/, '首页大标题收一档')
+  assert.doesNotMatch(home, /\.lh-mani \{[^}]*padding: 118px var\(--sp-6\);/, '宣言区收紧')
+  assert.doesNotMatch(home, /\.lh-index, \.lh-feats, \.lh-recent, \.lh-comm \{ padding: 92px 0; \}/, '首页分区收紧')
+  assert.doesNotMatch(home, /\.lh-comm-stat b \{[^}]*font-size: 34px;/, '社区数字收一档')
+  assert.match(home, /\.lh-btn \{[^}]*min-height: 44px/, '首页钮触控 ≥40')
+  assert.match(home, /\.lh-dl-btn \{[^}]*min-height: 44px/, '首页下载钮触控 ≥40')
+  assert.doesNotMatch(dl, /\.plat-grid \{[^}]*margin-bottom: 56px;/, '下载卡区间距收紧')
+  assert.doesNotMatch(dl, /\.dl-points \{[^}]*margin: 0 0 64px;/, '下载共性区间距收紧')
+  assert.doesNotMatch(dl, /\.dl-steps \{ margin-bottom: 64px; \}/, '下载步骤区间距收紧')
+  assert.doesNotMatch(dl, /\.dl-name \{[^}]*font-size: 22px;/, '已安装标题收一档')
+  assert.match(dl, /\.dl-retry \{[^}]*min-height: 40px/, '下载重试钮触控 ≥40')
+  assert.match(dl, /\.plat-link \{[^}]*min-height: 40px/, '绿色版链接触控 ≥40')
+  assert.doesNotMatch(cl, /\.detail-card \{[^}]*padding: 28px 30px;/, '日志详情卡收紧')
+  assert.doesNotMatch(cl, /\.tl-item \{[^}]*padding-bottom: 36px;/, '日志时间线间距收紧')
+  assert.match(cl, /\.tl-ver \{[^}]*min-height: 40px/, '版本号钮触控 ≥40')
+  assert.match(cl, /\.sub-retry \{[^}]*min-height: 40px/, '日志重试钮触控 ≥40')
+  // 官网永远官网、游客直达：下载页网页版入口与日志订阅入口保留
+  for (const label of ['打开网页版', '下载 APK', 'RSS 订阅']) assert.ok(dl.includes(label) || cl.includes(label), '官网入口保留：' + label)
+})

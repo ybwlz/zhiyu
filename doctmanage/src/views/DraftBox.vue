@@ -291,17 +291,17 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.box-page { padding: var(--page-pad-top) 32px 96px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.box-page { padding: var(--page-pad-top) 32px 40px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .box-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: var(--sp-3); }
-.box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
-.box-title { margin: 0; font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); }
+.box-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-width: 40px; min-height: 40px; }
+.box-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); }
 .box-count { font-size: var(--fs-sm); color: var(--text2); margin-right: auto; }
-.box-act, .box-clear { border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
+.box-act, .box-clear { box-sizing: border-box; line-height: 1.25; min-height: 40px; border: 1px solid var(--border); background: transparent; color: var(--text2); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }
 .box-act { color: var(--text1); }
 .box-act:disabled, .box-clear:disabled { opacity: .5; cursor: default; }
-.box-search { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text1); padding: 8px 16px; font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
-.box-tip { text-align: center; padding: 44px 0; color: var(--text2); }
-.box-item { display: flex; align-items: flex-start; gap: 10px; padding: 11px var(--sp-1); border-bottom: 1px solid var(--border); cursor: pointer; box-sizing: border-box; }
+.box-search { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text1); min-height: 40px; padding: 7px 14px; font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
+.box-tip { text-align: center; padding: 28px 0; color: var(--text2); }
+.box-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px var(--sp-1); border-bottom: 1px solid var(--border); cursor: pointer; box-sizing: border-box; }
 .box-item:hover { background: color-mix(in srgb, var(--brand-1) 4%, transparent); }
 .box-item.picked { background: color-mix(in srgb, var(--brand-1) 8%, transparent); }
 .box-check { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--brand-1); flex: none; }
@@ -313,18 +313,18 @@ onBeforeUnmount(() => {
 .box-meta { font-size: var(--fs-xs); color: var(--text2); display: flex; }
 .box-date { margin-left: auto; }
 .box-acts { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
-.box-acts button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: var(--fs-sm); }
+.box-acts button { box-sizing: border-box; line-height: 1.25; min-height: 40px; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: var(--fs-sm); }
 .box-acts button.danger { color: #cf3a3a; }
 .box-acts button.primary { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); color: var(--brand-1); font-weight: var(--fw-bold); }
 .box-more-menu { position: fixed; z-index: 60; min-width: 168px; display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 12px 36px rgba(0,0,0,.28); }
-.box-more-menu button { border: none; background: transparent; color: var(--text1); text-align: left; padding: 9px 12px; border-radius: 8px; font-size: var(--fs-sm); cursor: pointer; }
+.box-more-menu button { box-sizing: border-box; line-height: 1.25; min-height: 40px; border: none; background: transparent; color: var(--text1); text-align: left; padding: 9px 12px; border-radius: 8px; font-size: var(--fs-sm); cursor: pointer; }
 .box-more-menu button:hover { background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
 .box-more-menu button.danger { color: #cf3a3a; }
 .box-more-menu button:disabled { opacity: .5; cursor: default; }
 .box-acts button:disabled { opacity: .5; cursor: default; }
 .box-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--bg-soft, var(--bg)); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); box-sizing: border-box; }
 .box-bar-count { font-size: var(--fs-sm); color: var(--text1); font-weight: var(--fw-bold); }
-.box-bar button { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
+.box-bar button { box-sizing: border-box; line-height: 1.25; min-height: 40px; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
 .box-bar button.danger { color: #cf3a3a; }
 .box-bar button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 900px) {
@@ -335,7 +335,7 @@ onBeforeUnmount(() => {
   .box-bar button { padding: 6px 12px; }
 }
 .box-refresh-err { color: var(--danger, #cf3a3a); font-size: var(--fs-sm); line-height: 1.6; margin: 0 0 var(--sp-2); }
-.box-refresh-err button, .box-clear-q { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 3px 12px; cursor: pointer; font-size: var(--fs-sm); margin-top: 6px; }
+.box-refresh-err button, .box-clear-q { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; min-height: 40px; padding: 3px 12px; cursor: pointer; font-size: var(--fs-sm); margin-top: 6px; }
 
 /* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
 @media (min-width: 1440px) { .box-page { max-width: 1060px; } }

@@ -393,7 +393,7 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .bar i.indet{width:40%;animation:bar-slide 1.2s ease-in-out infinite alternate}
 @keyframes bar-slide{from{margin-left:0}to{margin-left:60%}}
 .item-row{display:flex;align-items:flex-start;gap:8px;padding:7px 4px;border-top:1px dashed var(--border);color:var(--text1);flex-wrap:wrap}
-.pick-list{max-height:min(46dvh,440px);overflow-y:auto;border-top:1px solid var(--border);margin-top:8px}.pick-row{display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid var(--border);color:var(--text1);font-size:var(--fs-md);cursor:pointer}
+.pick-list{max-height:min(52dvh,520px);overflow-y:auto;border-top:1px solid var(--border);margin-top:8px}.pick-row{display:flex;align-items:center;gap:10px;min-height:40px;box-sizing:border-box;padding:5px 4px;border-bottom:1px solid var(--border);color:var(--text1);font-size:var(--fs-md);cursor:pointer}
 .export-bar{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;gap:12px;margin-top:8px;padding:8px 12px;border:1px solid var(--border);border-radius:14px;background:var(--card-bg,var(--bg));box-shadow:0 6px 20px rgba(0,0,0,.14)}
 .export-summary{flex:1;font-size:var(--fs-sm);color:var(--text2)}.export-bar .btn{flex-shrink:0;min-height:36px}
 @media(max-width:900px){.export-bar{bottom:84px}}

@@ -987,17 +987,17 @@ onMounted(() => {
 
 <style scoped>
 .changelog-page { background: var(--st-bg); }
-.cl-more { text-align: center; padding: 18px 0 8px; }
+.cl-more { text-align: center; padding: 12px 0 4px; }
 .changelog-page .st-wrap { max-width: 1020px; }
 
 /* ── 订阅 ── */
 .cl-subscribe {
-  margin-top: 22px;
-  padding: 18px 20px;
+  margin-top: 16px;
+  padding: 14px 16px;
   border-radius: var(--r-lg);
   border: 1px solid var(--st-line);
   background: var(--st-card);
-  display: flex; flex-direction: column; gap: 14px;
+  display: flex; flex-direction: column; gap: 10px;
   text-align: left;
 }
 .sub-info { display: flex; gap: var(--sp-3); align-items: flex-start; }
@@ -1008,7 +1008,7 @@ onMounted(() => {
 .sub-actions .st-btn { display: inline-flex; align-items: center; gap: 6px; }
 .sub-actions .st-btn :deep(svg) { width: 15px; height: 15px; }
 .sub-retry {
-  margin-left: 8px; padding: 3px 12px; border-radius: 999px; cursor: pointer;
+  margin-left: 8px; box-sizing: border-box; line-height: 1.25; min-height: 40px; padding: 3px 12px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--st-copper); background: transparent;
   color: var(--st-copper); font: inherit; font-weight: var(--fw-bold);
 }
@@ -1024,7 +1024,7 @@ onMounted(() => {
   grid-template-columns: 118px minmax(0, 1fr);
   gap: 0 var(--sp-2);
   position: relative;
-  padding-bottom: 36px;
+  padding-bottom: 24px;
 }
 .tl-item:not(.last)::before {
   content: '';
@@ -1040,10 +1040,11 @@ onMounted(() => {
 
 .tl-meta {
   text-align: right;
-  padding: 20px 18px 0 0;
+  padding: 14px 16px 0 0;
   min-width: 0;
 }
 .tl-ver {
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1078,7 +1079,7 @@ onMounted(() => {
 
 .tl-body {
   position: relative;
-  padding-left: 28px;
+  padding-left: 24px;
   min-width: 0;
 }
 .tl-dot {
@@ -1121,7 +1122,7 @@ onMounted(() => {
   border-radius: 18px;
   border: 1px solid var(--st-line);
   background: var(--st-card);
-  padding: 28px 30px;
+  padding: 20px 22px;
   transition: border-color .2s, box-shadow .2s;
 }
 .tl-item.on .detail-card {
@@ -1140,11 +1141,11 @@ onMounted(() => {
 .detail-date { font-size: var(--fs-md); color: var(--st-mute); font-variant-numeric: tabular-nums; }
 .detail-summary {
   color: var(--st-mute); line-height: 1.8;
-  margin: 14px 0 var(--sp-6); padding-bottom: 18px;
+  margin: 10px 0 var(--sp-4); padding-bottom: 12px;
   border-bottom: 1px solid var(--st-line);
 }
 
-.detail-section { margin-bottom: var(--sp-6); }
+.detail-section { margin-bottom: var(--sp-4); }
 .detail-section:last-child { margin-bottom: 0; }
 .section-title { margin: 0 0 var(--sp-3); }
 .section-badge {
@@ -1168,7 +1169,7 @@ onMounted(() => {
 }
 
 .section-item {
-  display: flex; gap: var(--sp-4); padding: var(--sp-3) 14px;
+  display: flex; gap: var(--sp-3); padding: 9px 12px;
   border-radius: 14px;
   transition: background .2s;
   min-width: 0;
@@ -1190,7 +1191,7 @@ onMounted(() => {
 @media (max-width: 720px) {
   .tl-item {
     grid-template-columns: 72px minmax(0, 1fr);
-    padding-bottom: 28px;
+    padding-bottom: 20px;
   }
   .tl-item:not(.last)::before { left: 72px; top: 26px; }
   .tl-meta { padding: var(--sp-4) 10px 0 0; }
@@ -1199,7 +1200,7 @@ onMounted(() => {
   .tl-dot { top: 18px; left: -6px; width: 12px; height: 12px; }
   .tl-connector { top: 23px; width: 14px; left: 6px; }
   .tl-body { padding-left: 20px; }
-  .detail-card { padding: 20px var(--sp-4); border-radius: var(--r-lg); }
+  .detail-card { padding: 16px var(--sp-4); border-radius: var(--r-lg); }
   .detail-version { font-size: var(--fs-xl); }
   .section-item { gap: 10px; padding: 10px 10px; }
 }
