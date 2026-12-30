@@ -515,12 +515,13 @@ onUnmounted(() => { if (offNet) offNet() })
 .cat-chip { flex-shrink: 0; min-height: 40px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; font-family: inherit; font-size: 13.5px; }
 .cat-chip.on { background: var(--brand-1); border-color: var(--brand-1); color: #fff; font-weight: var(--fw-semi); }
 .section-title { font-size: var(--fs-lg); font-weight: var(--fw-bold); margin: 18px 0 10px; color: var(--text1); display: flex; align-items: center; gap: 6px; }
-.redeem-card { margin-top: 18px; padding: 14px; border-radius: 14px; border: 1px dashed var(--border); background: var(--btn-bg); }
+.redeem-card { max-width: 520px; box-sizing: border-box; margin-top: 18px; padding: 14px; border-radius: 14px; border: 1px dashed var(--border); background: var(--btn-bg); }
 .redeem-card .section-title { margin: 0 0 6px; }
 .redeem-tip { color: var(--text2); font-size: 12.5px; margin: 0 0 var(--sp-3); }
 .redeem-row { display: flex; gap: 10px; max-width: 460px; }
 .redeem-input { flex: 1; min-height: 40px; box-sizing: border-box; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text1); font-size: 14px; letter-spacing: 1px; text-transform: uppercase; outline: none; min-width: 0; }
-.redeem-btn { width: auto; min-height: 40px; padding: 8px 24px; }
+/* 权重压过后面 .exchange-btn{width:100%}，不然兑换钮拉满把输入框挤成小方块（宽屏二走实测输入框只剩 30px） */
+.redeem-row .redeem-btn { width: auto; flex: none; min-height: 40px; padding: 8px 24px; }
 .goods-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
 .goods-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; text-align: center; transition: transform .25s, border-color .25s; }
 .goods-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
