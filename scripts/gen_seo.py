@@ -270,6 +270,22 @@ def build_series_index(template, series_list):
     return _inject(template, '合集', head, _article('合集', inner))
 
 
+def _lastmod(row):
+    """sitemap lastmod：updated_at/created_at 的日期部分（YYYY-MM-DD），
+    非法值回 ''（不写 lastmod，不编造日期）。"""
+    for field in ('updated_at', 'created_at'):
+        raw = row.get(field)
+        # 合集接口回 epoch 秒（int），笔记回 'YYYY-MM-DD HH:MM:SS'
+        if isinstance(raw, (int, float)) and raw > 10 ** 9:
+            import datetime
+            return datetime.datetime.fromtimestamp(
+                raw, datetime.timezone.utc).strftime('%Y-%m-%d')
+        v = str(raw or '')[:10]
+        if re.match(r'^\d{4}-\d{2}-\d{2}$', v):
+            return v
+    return ''
+
+
 def _write_pages(dist, subdir, pages):
     """pages: {文件名: 内容}。先清旧 .html 再写——转私密/已删的
     旧静态页不许留着继续泄露标题正文。"""
@@ -305,7 +321,7 @@ def generate(dist, docs, series_list):
         page, canonical = build_note_page(template, doc)
         for key in keys:
             note_pages['%s.html' % key] = page
-        urls.append(canonical)
+        urls.append((canonical, _lastmod(doc)))
         public_docs.append(doc)
     # 广场列表页 index：没有它 /zhiyu/notes 直达会 301 到目录再 403
     note_pages['index.html'] = build_notes_index(template, public_docs)
@@ -321,7 +337,7 @@ def generate(dist, docs, series_list):
             continue
         page, canonical = build_series_page(template, series)
         series_pages['%s.html' % series['id']] = page
-        urls.append(canonical)
+        urls.append((canonical, _lastmod(series)))
         public_series.append(series)
     series_pages['index.html'] = build_series_index(template, public_series)
     _write_pages(dist, 'series', series_pages)
@@ -347,12 +363,15 @@ def generate(dist, docs, series_list):
     # 同一 canonical 只进一次（接口万一回重复行，sitemap 不重复报）
     seen = set()
     uniq_urls = []
-    for u in static_urls + urls:
+    for u, lastmod in [(u, '') for u in static_urls] + urls:
         if u not in seen:
             seen.add(u)
-            uniq_urls.append(u)
-    entries = ''.join('  <url><loc>%s</loc></url>\n' % html.escape(u)
-                      for u in uniq_urls)
+            uniq_urls.append((u, lastmod))
+    entries = ''.join(
+        '  <url><loc>%s</loc>%s</url>\n' % (
+            html.escape(u),
+            '<lastmod>%s</lastmod>' % lastmod if lastmod else '')
+        for u, lastmod in uniq_urls)
     sitemap = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                '%s</urlset>\n' % entries)
@@ -366,6 +385,19 @@ def generate(dist, docs, series_list):
     for fname, content in verify_files.items():
         with open(os.path.join(dist, fname), 'w', encoding='utf-8') as f:
             f.write(content)
+
+    # 404 页：完整 SPA 壳 + noindex，标题写明 404。nginx 配
+    # error_page 404 /404.html 后未知路径回真 404（此前 SPA 回退
+    # 一律 200，软 404 伤收录）；没配时行为与现在一致。
+    page404 = build_static_page(
+        template, '404 · 页面不存在',
+        '你找的页面不存在，可能已被删除或链接有误。',
+        SITE + '/404', ['你找的页面不存在，可能已被删除或链接有误。',
+                        '可以回首页或去笔记广场逛逛。'])
+    page404 = page404.replace(
+        '</head>', '<meta name="robots" content="noindex">\n  </head>', 1)
+    with open(os.path.join(dist, '404.html'), 'w', encoding='utf-8') as f:
+        f.write(page404)
 
     # 私有页不给爬：管理后台两种入口、登录、设置与应用内需登录页
     # （此前只挡 admin-panel，/zhiyu/admin 与 /login 照样被收录）

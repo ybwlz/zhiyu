@@ -1,0 +1,25 @@
+// 英文词典全量聚合（2026-12-31 首屏性能）：只被 i18n/index.js 动态
+// import，英文模式才下载这一 chunk，中文首屏不背 548KB 词典。
+import shell from './en-shell.js'
+import home from './en-home.js'
+import squareDocs from './en-square-docs.js'
+import messages from './en-messages.js'
+import settingsLogin from './en-settings-login.js'
+import library from './en-library.js'
+import readerEditor from './en-reader-editor.js'
+import profileMallPet from './en-profile-mall-pet.js'
+import aiUtils from './en-ai-utils.js'
+import study from './en-study.js'
+import tasksSeries from './en-tasks-series.js'
+import social from './en-social.js'
+import adminPanel from './en-admin-panel.js'
+import site from './en-site.js'
+import tools4 from './en-tools4.js'
+import changelog from './en-changelog.js'
+import serverCopy from './en-server-copy.js'
+import toolball from './en-toolball.js'
+import legalRest from './en-legal-rest.js'
+import finalSweep from './en-final.js'
+import serverErrors from './en-server-errors.js'
+export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils, ...study, ...tasksSeries, ...social, ...adminPanel, ...site, ...tools4, ...changelog, ...serverCopy, ...toolball, ...legalRest, ...finalSweep, ...serverErrors }
+export default EN

@@ -15,7 +15,8 @@ globalThis.localStorage = {
   removeItem: (k) => store.delete(k),
 }
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' }, configurable: true })
-const { t, setLanguage, EN } = await import('../src/i18n/index.js')
+const { t, setLanguage, EN, whenEnReady} = await import('../src/i18n/index.js')
+await whenEnReady() // 词典动态加载（2026-12-31），断言英文前先等就绪
 globalThis.document = { documentElement: { lang: '' } }
 
 const SRC = new URL('../src/', import.meta.url).pathname

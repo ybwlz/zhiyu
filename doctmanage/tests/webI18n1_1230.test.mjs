@@ -11,6 +11,7 @@ globalThis.localStorage = {
 }
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' }, configurable: true })
 const i18n = await import('../src/i18n/index.js')
+await i18n.whenEnReady() // 词典动态加载（2026-12-31），断言英文前先等就绪
 globalThis.document = { documentElement: { lang: '' } }
 const { t, setLanguage, resolveLocale, i18nState, EN } = i18n
 

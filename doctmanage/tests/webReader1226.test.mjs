@@ -15,7 +15,9 @@ test('公式：MathJax 从站点根路径加载，嵌套路由直达/刷新也�
   assert.equal(mathjaxSrc('file:'), './mathjax/tex-svg.js')
   const html = read('index.html')
   assert.ok(!html.includes('src="./mathjax/tex-svg.js"'), 'index.html 不能再用相对路径（生产构建不改写，嵌套路由必 404 露源码）')
-  assert.ok(html.includes('src="/mathjax/tex-svg.js"'), 'index.html 应从根路径加载 MathJax')
+  // 2026-12-31 首屏性能：index.html 不再急载 2.1MB tex-svg.js，
+  // 阅读页经 ensureMathJax 按需补载根路径脚本（上方 mathjaxSrc 已验）
+  assert.ok(!/<script[^>]+src="[^"]*tex-svg\.js"/.test(html), 'index.html 不许急载 MathJax（每页白下 2.1MB）')
   const mj = read('src/utils/mathjax-render.js')
   assert.ok(mj.includes('ensureMathJax'), '要有自愈加载：脚本失败/迟到时补载并通知重渲染，不能永久露源码')
   assert.ok(mj.includes('zhiyu:mathjax-ready'), 'MathJax 就绪要发事件让阅读页重渲染公式')

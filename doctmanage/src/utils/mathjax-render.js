@@ -1,6 +1,7 @@
 // ── MathJax 外部化集成 ──
 // MathJax 组件化加载与 vite 打包不兼容（TDZ/死锁黑屏），改为运行时从 tex-svg.js 加载：
-//   - index.html 预置 window.MathJax 配置 + <script src="/mathjax/tex-svg.js">
+//   - index.html 只预置 window.MathJax 配置、不急载脚本（2026-12-31：
+//     tex-svg.js 2.1MB 官网/广场用不到）；ensureMathJax 按需补载
 //     必须根路径：相对路径 ./mathjax 在 /zhiyu/notes/<key> 这类嵌套路由直达/刷新时
 //     会解析成 /zhiyu/notes/mathjax/...，SPA 回退返回 HTML，公式全露源码（2026-12-26 实锤；
 //     vite dev 会把相对路径改写成根路径，所以本地一直看不出来，只有生产包中招）

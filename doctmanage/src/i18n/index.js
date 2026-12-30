@@ -5,32 +5,27 @@
 // 同一中文不同语境译法不同时分 key：t('用户', { ctx: 'admin' }) 查词典
 // '用户|admin'，查不到回退默认译文；中文模式永远显示原文，不受 ctx 影响。
 import { reactive } from 'vue'
-import shell from './en-shell.js'
-import home from './en-home.js'
-import squareDocs from './en-square-docs.js'
-import messages from './en-messages.js'
-import settingsLogin from './en-settings-login.js'
-import library from './en-library.js'
-import readerEditor from './en-reader-editor.js'
-import profileMallPet from './en-profile-mall-pet.js'
-import aiUtils from './en-ai-utils.js'
-import study from './en-study.js'
-import tasksSeries from './en-tasks-series.js'
-import social from './en-social.js'
-import adminPanel from './en-admin-panel.js'
-import site from './en-site.js'
-import tools4 from './en-tools4.js'
-import changelog from './en-changelog.js'
-import serverCopy from './en-server-copy.js'
-import toolball from './en-toolball.js'
-import legalRest from './en-legal-rest.js'
-import finalSweep from './en-final.js'
-import serverErrors from './en-server-errors.js'
 
-export const EN = { ...shell, ...home, ...squareDocs, ...messages, ...settingsLogin, ...library, ...readerEditor, ...profileMallPet, ...aiUtils, ...study, ...tasksSeries, ...social, ...adminPanel, ...site, ...tools4, ...changelog, ...serverCopy, ...toolball, ...legalRest, ...finalSweep, ...serverErrors }
+// 英文词典按需加载（2026-12-31 首屏性能）：此前 21 份词典静态进
+// 入口 chunk（548KB 源码），中文用户首屏白下载。改动态 import：
+// 英文模式 init/切换时才拉 en-all chunk，就绪后 enReady 翻转触发
+// 模板重渲染（t() 读 enReady 建响应式依赖）；加载前回退中文原文，
+// 开屏海报盖住这段（词典 chunk 与入口并行下载，通常海报淡出前就绪）。
+export const EN = {}
+let enPromise = null
+export function whenEnReady() {
+  if (!enPromise) {
+    enPromise = import('./en-all.js').then((m) => {
+      Object.assign(EN, m.EN)
+      i18nState.enReady = true
+      return EN
+    }).catch(() => EN) // 拉不到就维持中文回退，不白屏
+  }
+  return enPromise
+}
 export const LANGUAGE_KEY = 'zhiyu_language'
 
-export const i18nState = reactive({ pref: 'system', locale: 'zh' })
+export const i18nState = reactive({ pref: 'system', locale: 'zh', enReady: false })
 
 export function normalizePref(v) {
   return ['system', 'zh', 'en'].includes(v) ? v : 'system'
@@ -46,6 +41,7 @@ export function resolveLocale(pref, navLang) {
 function apply(pref) {
   i18nState.pref = normalizePref(pref)
   i18nState.locale = resolveLocale(i18nState.pref)
+  if (i18nState.locale === 'en') whenEnReady()
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.lang = i18nState.locale === 'en' ? 'en' : 'zh-CN'
   }
@@ -79,6 +75,7 @@ export function serverText(obj, field) {
 
 export function t(zh, params) {
   // 读 locale 建立响应式依赖：模板里切换语言即时重渲染，不刷新页面
+  void i18nState.enReady // 词典就绪后重渲染（动态加载，见 whenEnReady）
   const ctx = params && typeof params.ctx === 'string' ? params.ctx : ''
   let s = zh
   if (i18nState.locale === 'en') {

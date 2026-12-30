@@ -31,7 +31,8 @@ test('导入页与任务中心：图片/整包/转换都用字数截断', () => 
 })
 
 test('新文案有英文译文', async () => {
-  const { EN } = await import('../src/i18n/index.js')
+  const { EN, whenEnReady} = await import('../src/i18n/index.js')
+await whenEnReady() // 词典动态加载（2026-12-31），断言英文前先等就绪
   const u = await import('../src/utils/webImportTasks.js')
   // 工具里用到的中文 key 必须在词典里（缺译回退中文=英文界面漏中文）
   const src = read('src/utils/webImportTasks.js')

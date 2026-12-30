@@ -61,7 +61,11 @@
       html.splash-dark .sp-bar { background: rgba(245, 245, 247, .16); }
       html.splash-dark .sp-foot { color: #6e6e76; }
     </style>
-    <!-- MathJax 运行时加载（不参与打包：组件化加载与 vite 构建不兼容） -->
+    <!-- MathJax 只预置配置、不急载脚本（2026-12-31 首屏性能）：tex-svg.js
+         2.1MB，官网/下载/广场根本不用公式，此前每页 defer 白下载。
+         阅读/编辑页经 utils/mathjax-render.js ensureMathJax() 按需补载
+         根路径 /mathjax/tex-svg.js（嵌套路由直达也不 404），就绪发
+         zhiyu:mathjax-ready 事件重渲染公式。 -->
     <script>
       window.MathJax = {
         tex: { inlineMath: [['$', '$']], displayMath: [['$$', '$$']] },
@@ -69,8 +73,6 @@
         options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
       }
     </script>
-    <!-- 根路径：相对路径在嵌套路由直达时会 404 成 HTML，公式露源码（见 mathjax-render.js） -->
-    <script src="/mathjax/tex-svg.js" defer></script>
   </head>
   <body style="margin: 0; padding: 0;">
     <div id="splash">

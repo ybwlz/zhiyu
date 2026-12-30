@@ -12,7 +12,8 @@ globalThis.localStorage = {
   removeItem: (k) => store.delete(k),
 }
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' }, configurable: true })
-const { setLanguage, serverText, localized } = await import('../src/i18n/index.js')
+const { setLanguage, serverText, localized, whenEnReady} = await import('../src/i18n/index.js')
+await whenEnReady() // 词典动态加载（2026-12-31），断言英文前先等就绪
 globalThis.document = { documentElement: { lang: '' } }
 
 const goods = { name: '导航栏 · 墨滴相连', name_en: 'Nav bar · Ink Link', desc: '一滴墨在五个入口间流动相连', desc_en: 'A drop of ink flows between the five entries, linking them' }

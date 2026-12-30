@@ -204,3 +204,41 @@ location /zhiyu/ {
 - **防火墙**: 确保防火墙允许相应的端口访问（后端 5000，前端 80/443）。
 - **API 地址**: 如果前后端分离部署在不同域名/端口，可能需要在前端代码中配置 `VITE_API_BASE_URL` 或修改 `proxy` 配置。当前项目默认使用相对路径 `/api` 配合 Nginx 反向代理。
 - **SEO/分享卡片静态页**: `scripts/gen_seo.py`（2026-12-26 入仓）生成公开笔记（public_id + slug）与合集的静态页（OG/Twitter 卡片）、sitemap、robots。部署 hook 跑的是服务器 `/www/wwwroot/zhiyu/scripts/gen_seo.py`，git 推送不会更新那份——改了仓内版本必须手动同步到服务器同路径再部署。
+
+## 首屏缓存头与真 404（2026-12-31 复核，待服务器 nginx 落地）
+
+2026-12-31 线上实测：gzip 已开、无 brotli；HTML 与 /assets/ 均无
+Cache-Control（靠 ETag 协商，每次回源校验）；未知路径 SPA 回退回
+200（软 404）。以下片段需加进服务器 nginx 站点配置（宝塔 extension
+目录或站点 conf），**尚未在生产生效**，加完 `nginx -t && nginx -s reload`
+后用 `curl -sI` 复核。dist 产物侧已就绪：assets 文件名带 hash、
+gen_seo 生成 404.html（noindex 的 SPA 壳）。
+
+```nginx
+# 带 hash 的构建产物：一年 immutable，浏览器不再回源校验
+location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    try_files $uri =404;
+}
+# MathJax/截图/指南图等无 hash 静态文件：7 天缓存（内容极少变）
+location ~* ^/(mathjax|shots|guide|sacl-guide)/ {
+    add_header Cache-Control "public, max-age=604800";
+    try_files $uri =404;
+}
+# HTML（含 SEO 静态页）：每次校验，部署后立刻拿到新版入口
+location ~* \.html$ {
+    add_header Cache-Control "no-cache";
+}
+# 真 404：未知路径回 404 状态 + 404.html（仍是 SPA 壳，人访问
+# 看到应用内 NotFound 页，爬虫拿到真 404 不再收录软 404）
+error_page 404 /404.html;
+location = /404.html { internal; }
+```
+
+注意：SPA 路由（/download、/zhiyu/notes/<id> 等已知形态）仍走现有
+try_files 回退到对应静态页/index；上面 error_page 只兜真正不存在的
+路径，若现有 try_files 把一切都回退到 index，需先把回退收窄到已知
+路由前缀再启用 error_page，避免把正常 SPA 深链打成 404。
+brotli：宝塔 nginx 若已编 ngx_brotli 可开 `brotli on; brotli_types
+text/html text/css application/javascript application/json image/svg+xml;`
+未编模块则维持 gzip（实测已生效），不为此重编 nginx。
