@@ -150,7 +150,7 @@ onMounted(load)
 
 <style scoped>
 .review-page {
-  padding: var(--page-pad-top) 14px 76px;
+  padding: var(--page-pad-top) 14px 40px;
   max-width: var(--content-narrow);
   margin: 0 auto;
 }
@@ -159,9 +159,9 @@ onMounted(load)
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: var(--sp-3);
+  margin-bottom: 10px;
 }
-.rv-title { margin: 0 0 var(--sp-1); font-size: var(--title-sm); font-weight: var(--fw-xbold); color: var(--text1); }
+.rv-title { margin: 0 0 2px; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); }
 .rv-sub { margin: 0; font-size: var(--fs-sm); color: var(--text2); }
 .rv-streak {
   flex-shrink: 0;
@@ -180,7 +180,7 @@ onMounted(load)
   border-radius: 999px;
   background: color-mix(in srgb, var(--border) 70%, transparent);
   overflow: hidden;
-  margin-bottom: var(--sp-4);
+  margin-bottom: 10px;
 }
 .rv-bar-fill {
   height: 100%;
@@ -193,7 +193,7 @@ onMounted(load)
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--bg-soft, #fff);
-  padding: var(--sp-4) 15px 14px;
+  padding: 14px 14px 12px;
   box-shadow: var(--shadow-1, 0 8px 26px rgba(0,0,0,.08));
   animation: rvIn .22s ease;
 }
@@ -217,11 +217,11 @@ onMounted(load)
   padding: 3px 9px;
 }
 .rv-meta { font-size: var(--fs-xs); color: var(--text2); }
-.rv-name { margin: 0 0 var(--sp-2); font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); line-height: 1.4; }
+.rv-name { margin: 0 0 6px; font-size: 16px; font-weight: var(--fw-xbold); color: var(--text1); line-height: 1.4; }
 .rv-excerpt {
   margin: 0 0 10px;
   font-size: var(--fs-md);
-  line-height: 1.7;
+  line-height: 1.6;
   color: var(--text2);
 }
 .rv-tags { display: flex; gap: var(--sp-3); font-size: 11.5px; color: var(--text2); margin-bottom: var(--sp-3); }
@@ -231,11 +231,12 @@ onMounted(load)
   border: 1px solid var(--border);
   background: transparent;
   border-radius: var(--r-md);
-  padding: 10px;
+  padding: 9px 10px;
+  min-height: 40px;
   font-size: 12.5px;
   color: var(--text1);
   cursor: pointer;
-  margin-bottom: var(--sp-3);
+  margin-bottom: 10px;
 }
 .rv-open:active { transform: scale(.99); }
 
@@ -245,7 +246,7 @@ onMounted(load)
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: var(--sp-3) var(--sp-1);
+  padding: 10px var(--sp-1); min-height: 40px;
   border-radius: 13px;
   border: 1px solid var(--border);
   background: var(--bg-1, #fff);
@@ -266,7 +267,8 @@ onMounted(load)
 
 .rv-skip {
   width: 100%;
-  margin-top: 10px;
+  margin-top: 6px;
+  min-height: 40px;
   border: none;
   background: transparent;
   color: var(--text2);
@@ -275,7 +277,7 @@ onMounted(load)
   padding: 6px;
 }
 
-.rv-loading { text-align: center; padding: 50px 0; color: var(--text2); font-size: var(--fs-md); }
+.rv-loading { text-align: center; padding: 24px 0; color: var(--text2); font-size: var(--fs-md); }
 
 /* ── P1-2：基础断点 ── */
 @media (max-width: 900px) {
