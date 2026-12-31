@@ -24,7 +24,7 @@ t('宠物审核操作：通过定档六档/拒绝理由必填/下架上架/防�
 })
 t('仪表盘待审宠物卡：数字与待审口径一致可点直达，无权限不点', () => {
   assert(ap.includes('custom_pet_pending'), '仪表盘无待审宠物数')
-  assert(ap.includes("mod = 'custompets'"), '待审宠物卡不可点直达')
+  assert(ap.includes('jumpToCustomPets()'), '待审宠物卡不可点直达')
   assert(!ap.includes('stats.audit_pending ?? 0'), '快捷入口仍摆假 0')
 })
 t('商城订单隔离：商品/订单各自失败明说可重试，互不连带装空', () => {

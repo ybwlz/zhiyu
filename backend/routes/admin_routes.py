@@ -667,7 +667,7 @@ def admin_deduct_coins(user):
 def admin_coins_logs(user):
     """全站知屿币流水：分页，可按用户（q 搜用户名/昵称或 user_id 精确）与
     类型（reason）筛。label 与用户账单同一口径（mall REASON_LABELS）。"""
-    from routes.mall_routes import REASON_LABELS
+    from routes.mall_routes import reason_label
     q = (request.args.get('q') or '').strip()
     reason = (request.args.get('reason') or '').strip()
     page, size = _page_size()
@@ -679,7 +679,10 @@ def admin_coins_logs(user):
     if uid.isdigit():
         where.append("p.user_id=%s")
         args.append(int(uid))
-    if reason:
+    if reason == 'pet_unlock':
+        # 宠物解锁存 pet_unlock:<species>，按类筛走前缀
+        where.append("p.reason LIKE 'pet_unlock:%%'")
+    elif reason:
         where.append("p.reason=%s")
         args.append(reason[:64])
     cond = (" WHERE " + " AND ".join(where)) if where else ""
@@ -694,7 +697,7 @@ def admin_coins_logs(user):
                         args + [size, (page - 1) * size])
             items = [dict(r) for r in cur.fetchall()]
         for it in items:
-            it['label'] = REASON_LABELS.get(it['reason'], '知屿币变动')
+            it['label'] = reason_label(it['reason'])
         return jsonify({'total': total, 'page': page, 'items': items})
     finally:
         conn.close()

@@ -113,6 +113,20 @@ REASON_LABELS = {
     'achievement': '成就奖励', 'exchange_ai_quota': '买 AI 额度', 'exchange_pin': '买置顶',
     'exchange_badge': '买徽章', 'mall_buy': '商城购买',
 }
+def reason_label(reason):
+    """流水原因说人话：宠物解锁存 pet_unlock:<species> 带后缀，
+    精确查表查不到、以前显泛称「知屿币变动」。"""
+    if str(reason or '').startswith('pet_unlock:'):
+        return '解锁宠物'
+    return REASON_LABELS.get(reason, '知屿币变动')
+
+
+def reason_label_en(reason):
+    if str(reason or '').startswith('pet_unlock:'):
+        return 'Unlocking a pet'
+    return REASON_LABELS_EN.get(reason, 'Zhiyu coin change')
+
+
 # 英文账单标签（2026-12-31 双语下发；与 REASON_LABELS 同键，新增字段
 # label_en 向后兼容，App 不读不受影响）
 REASON_LABELS_EN = {
@@ -512,9 +526,8 @@ def mall_bills(user=None):
         has_more = len(rows) > limit
         rows = rows[:limit]
         for r in rows:
-            r['label'] = REASON_LABELS.get(r['reason'], '知屿币变动')
-            r['label_en'] = REASON_LABELS_EN.get(r['reason'],
-                                                 'Zhiyu coin change')
+            r['label'] = reason_label(r['reason'])
+            r['label_en'] = reason_label_en(r['reason'])
         return jsonify({'balance': balance, 'bills': rows, 'has_more': has_more})
     finally:
         conn.close()

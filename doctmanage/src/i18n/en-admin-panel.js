@@ -578,4 +578,9 @@ export default {
   '暂无合集，用户在应用里建的合集会到这里。': 'No series yet — series users create in the app will appear here.',
   '暂无商品，商品目录由系统维护，上架后会到这里。': 'No products yet — the catalog is maintained by the system and listed products appear here.',
   '没有符合条件的合集，换个关键词试试。': 'No matching series — try another keyword.',
+  '链接可见': 'Link only',
+  '解锁宠物': 'Unlocking a pet',
+  '确认下架所选 {n} 篇笔记？{skip}对象：{names}。转为私密，公开与链接可见的都将看不到。': 'Unpublish the {n} selected notes? {skip}Targets: {names}. They become private; both public and link-only notes will no longer be visible.',
+  '展开操作详情': 'Expand action details',
+  '收起操作详情': 'Collapse action details',
 }

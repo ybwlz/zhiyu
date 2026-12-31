@@ -32,8 +32,8 @@
           <div class="stat-card"><div class="sc-icon"><AppIcon name="globe" /></div><b>{{ stats.docs_public ?? '-' }}</b><span>{{ $t('公开笔记') }}</span></div>
           <div class="stat-card"><div class="sc-icon"><AppIcon name="bot" /></div><b>{{ stats.ai_usage ?? '-' }}</b><span>{{ $t('AI 使用次数') }}</span></div>
           <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('audits'), 'has-warn': (stats.audit_pending || 0) > 0 }" :disabled="!canSee('audits')" :aria-label="$t('去审核队列看待审笔记')" @click="mod = 'audits'"><div class="sc-icon"><AppIcon name="search" /></div><b>{{ stats.audit_pending ?? '-' }}</b><span>{{ $t('待审笔记') }}</span></button>
-          <button type="button" class="stat-card warn" :class="{ 'has-warn': (stats.feedback_pending || 0) > 0 }" :aria-label="$t('去意见反馈看待处理反馈')" @click="mod = 'feedback'"><div class="sc-icon"><AppIcon name="chat" /></div><b>{{ stats.feedback_pending ?? '-' }}</b><span>{{ $t('待处理反馈') }}</span></button>
-          <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('custompets'), 'has-warn': (stats.custom_pet_pending || 0) > 0 }" :disabled="!canSee('custompets')" :aria-label="$t('去自定义宠物审核')" @click="mod = 'custompets'"><div class="sc-icon"><AppIcon name="heart" /></div><b>{{ stats.custom_pet_pending ?? '-' }}</b><span>{{ $t('待审自定义宠物') }}</span></button>
+          <button type="button" class="stat-card warn" :class="{ 'has-warn': (stats.feedback_pending || 0) > 0 }" :aria-label="$t('去意见反馈看待处理反馈')" @click="jumpToFeedback()"><div class="sc-icon"><AppIcon name="chat" /></div><b>{{ stats.feedback_pending ?? '-' }}</b><span>{{ $t('待处理反馈') }}</span></button>
+          <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('custompets'), 'has-warn': (stats.custom_pet_pending || 0) > 0 }" :disabled="!canSee('custompets')" :aria-label="$t('去自定义宠物审核')" @click="jumpToCustomPets()"><div class="sc-icon"><AppIcon name="heart" /></div><b>{{ stats.custom_pet_pending ?? '-' }}</b><span>{{ $t('待审自定义宠物') }}</span></button>
           <div class="stat-card"><div class="sc-icon"><AppIcon name="lock" /></div><b>{{ stats.docs_private ?? '-' }}</b><span>{{ $t('私密笔记') }}</span></div>
           <button type="button" class="stat-card warn" :class="{ 'no-link': !canSee('users'), 'has-warn': (stats.banned_users || 0) > 0 }" :disabled="!canSee('users')" :aria-label="$t('去用户管理看已封禁用户')" @click="jumpToBanned()"><div class="sc-icon"><AppIcon name="ban" /></div><b>{{ stats.banned_users ?? '-' }}</b><span>{{ $t('已封禁用户') }}</span></button>
         </div>
@@ -150,6 +150,7 @@
             <button :class="{ on: dVis === '' }" :aria-pressed="dVis === ''" @click="dVis = ''; loadDocs(1)">{{ $t('全部') }}</button>
             <button :class="{ on: dVis === 'public' }" :aria-pressed="dVis === 'public'" @click="dVis = 'public'; loadDocs(1)">{{ $t('公开') }}</button>
             <button :class="{ on: dVis === 'private' }" :aria-pressed="dVis === 'private'" @click="dVis = 'private'; loadDocs(1)">{{ $t('私密') }}</button>
+            <button :class="{ on: dVis === 'unlisted' }" :aria-pressed="dVis === 'unlisted'" @click="dVis = 'unlisted'; loadDocs(1)">{{ $t('链接可见') }}</button>
           </div>
           <div class="filter-seg">
             <button :class="{ on: dAudit === '' }" :aria-pressed="dAudit === ''" @click="dAudit = ''; loadDocs(1)">{{ $t('全部审核') }}</button>
@@ -176,12 +177,12 @@
               <td data-label="ID">{{ d.id }}</td>
               <td :data-label="$t('标题')" class="ellipsis" :title="d.title">{{ d.title }}</td>
               <td :data-label="$t('作者')" class="name-cell" :title="d.nickname || d.username || ''">{{ d.nickname || d.username || $t('系统') }}</td>
-              <td :data-label="$t('可见性')">{{ d.visibility === 'public' ? $t('公开') : $t('私密') }}</td>
+              <td :data-label="$t('可见性')">{{ visLabel(d.visibility) }}</td>
               <td :data-label="$t('审核')"><span class="audit-tag" :class="d.audit_status">{{ auditLabel(d.audit_status) }}</span></td>
               <td :data-label="$t('更新时间')">{{ fmtTime(d.updated_at) }}</td>
               <td class="ops">
                 <button class="ap-btn sm" :aria-label="$t('预览《{title}》', { title: d.title })" @click="previewDoc(d)">{{ $t('预览') }}</button>
-                <button v-if="d.visibility === 'public'" class="ap-btn sm" :disabled="opsBusy.has('d' + d.id)" :aria-label="$t('下架《{title}》', { title: d.title })" @click="unpublishDoc(d)">{{ $t('下架') }}</button>
+                <button v-if="d.visibility !== 'private'" class="ap-btn sm" :disabled="opsBusy.has('d' + d.id)" :aria-label="$t('下架《{title}》', { title: d.title })" @click="unpublishDoc(d)">{{ $t('下架') }}</button>
                 <button class="ap-btn sm danger" :disabled="opsBusy.has('d' + d.id)" :aria-label="$t('删除《{title}》', { title: d.title })" @click="delDoc(d)">{{ $t('删除') }}</button>
               </td>
             </tr>
@@ -290,7 +291,7 @@
               <td :data-label="$t('用户', { ctx: 'admin' })" class="name-cell" :title="c.nickname || c.username || ''">{{ c.nickname || c.username || '—' }}</td>
               <td :data-label="$t('所属笔记')" class="ellipsis">
                 <span v-if="c.doc_gone" class="ap-meta">{{ c.doc_title || '—' }}{{ $t('（笔记已删除）') }}</span>
-                <button v-else type="button" class="ap-link-btn" @click="previewDoc({ id: c.doc_id, title: c.doc_title, visibility: c.doc_visibility })">{{ c.doc_title || '—' }}<span v-if="c.doc_visibility !== 'public'" class="role-tag user">{{ $t('私密笔记') }}</span></button>
+                <button v-else type="button" class="ap-link-btn" @click="previewDoc({ id: c.doc_id, title: c.doc_title, visibility: c.doc_visibility })">{{ c.doc_title || '—' }}<span v-if="c.doc_visibility === 'private'" class="role-tag user">{{ $t('私密笔记') }}</span><span v-else-if="c.doc_visibility === 'unlisted'" class="role-tag user">{{ $t('链接可见') }}</span></button>
               </td>
               <td :data-label="$t('时间')">{{ fmtTime(c.created_at) }}</td>
               <td class="ops"><button class="ap-btn sm danger" :disabled="opsBusy.has('c' + c.id)" :aria-label="$t('删除{name}的评论', { name: c.nickname || c.username || $t('用户', { ctx: 'admin' }) })" @click="delComment(c)">{{ $t('删除') }}</button></td>
@@ -695,7 +696,7 @@
         <div class="toolbar">
           <span class="ap-search"><input v-model="cpQuery" class="ap-input" :aria-label="$t('搜索宠物名/作者/id')" :placeholder="$t('搜索宠物名/作者/id')" @keyup.enter="runLoad('custompets', () => loadCustomPets(1))" /><button v-if="cpQuery" type="button" class="ap-search-clear" :aria-label="$t('清除搜索')" @click="clearSearch('custompets')">✕</button></span>
           <div class="filter-seg cp-seg">
-            <button v-for="f in cpFilters" :key="f.value" :class="{ on: cpStatus === f.value }" @click="cpStatus = f.value; runLoad('custompets', () => loadCustomPets(1))">{{ $t(f.label) }}</button>
+            <button v-for="f in cpFilters" :key="f.value" :class="{ on: cpStatus === f.value }" :aria-pressed="cpStatus === f.value" @click="cpStatus = f.value; runLoad('custompets', () => loadCustomPets(1))">{{ $t(f.label) }}</button>
           </div>
           <button class="ap-btn" @click="runLoad('custompets', () => loadCustomPets(1))">{{ $t('搜索') }}</button>
           <button v-if="cpQuery || cpStatus !== 'pending_review'" class="ap-btn sm ghost" @click="clearFilters('custompets')">{{ $t('清除筛选') }}</button>
@@ -820,7 +821,7 @@
         <div class="toolbar">
           <span class="ap-search"><input v-model="logQuery" class="ap-input" :aria-label="$t('搜索操作人/详情/对象编号')" :placeholder="$t('搜索操作人/详情/对象编号')" @keyup.enter="runLoad('adminlogs', () => loadAdminLogs(1))" /><button v-if="logQuery" type="button" class="ap-search-clear" :aria-label="$t('清除搜索')" @click="clearSearch('adminlogs')">✕</button></span>
           <div class="filter-seg log-seg">
-            <button v-for="f in logActionFilters" :key="f.value" :class="{ on: logAction === f.value }" @click="logAction = f.value; loadAdminLogs(1)">{{ $t(f.label) }}</button>
+            <button v-for="f in logActionFilters" :key="f.value" :class="{ on: logAction === f.value }" :aria-pressed="logAction === f.value" @click="logAction = f.value; loadAdminLogs(1)">{{ $t(f.label) }}</button>
           </div>
           <button class="ap-btn" @click="runLoad('adminlogs', () => loadAdminLogs(1))">{{ $t('搜索') }}</button>
           <button v-if="logQuery || logAction" class="ap-btn sm ghost" @click="clearFilters('adminlogs')">{{ $t('清除筛选') }}</button>
@@ -833,7 +834,7 @@
               <td :data-label="$t('操作人')" class="name-cell" :title="l.admin_nickname || l.admin_username || ''">{{ l.admin_nickname || l.admin_username || (l.admin_id ? '#' + l.admin_id : '—') }}</td>
               <td :data-label="$t('动作')"><span class="role-tag moderator">{{ logActionLabel(l.action) }}</span></td>
               <td :data-label="$t('对象')">{{ logTargetLabel(l) }}</td>
-              <td :data-label="$t('详情')" class="ellipsis" :title="logDetailLabel(l)">{{ logDetailLabel(l) }}</td>
+              <td :data-label="$t('详情')" :class="logExpand === l.id ? 'notice-full' : 'ellipsis'" tabindex="0" role="button" :aria-expanded="logExpand === l.id" :aria-label="logExpand === l.id ? $t('收起操作详情') : $t('展开操作详情')" :title="logExpand === l.id ? '' : $t('点一下看全文')" @click="logExpand = logExpand === l.id ? null : l.id" @keydown.enter.prevent.self="logExpand = logExpand === l.id ? null : l.id" @keydown.space.prevent.self="logExpand = logExpand === l.id ? null : l.id">{{ logDetailLabel(l) }}</td>
             </tr>
             <tr v-if="!loading && !loadErrorHere && !logList.length"><td colspan="5" class="empty-tip">{{ logQuery || logAction ? $t('没有符合条件的操作记录，换个筛选试试。') : $t('还没有操作记录，封禁/发币/改权限等操作会记在这里。') }}</td></tr>
           </tbody>
@@ -862,7 +863,7 @@
             <div v-html="previewHtml"></div>
           </div>
           <div class="modal-foot">
-            <a v-if="previewDocData.visibility === 'public'" class="ap-btn sm ghost" :href="'/zhiyu/notes/' + previewDocData.id" target="_blank" rel="noopener">{{ $t('打开阅读页') }}</a>
+            <a v-if="previewDocData.visibility !== 'private'" class="ap-btn sm ghost" :href="'/zhiyu/notes/' + previewDocData.id" target="_blank" rel="noopener">{{ $t('打开阅读页') }}</a>
             <button class="ap-btn sm ghost" @click="previewDocData = null">{{ $t('关闭') }}</button>
           </div>
         </div>
@@ -1176,6 +1177,9 @@ const closeMore = () => { moreMenu.value = null }
 function morePick(fn) { const u = moreMenu.value?.user; closeMore(); if (u) fn(u) }
 // 仪表盘最新行直达：带上搜索词去对应模块，不用再手动搜一遍
 function jumpToUser(u) { uQuery.value = u.username; uRole.value = ''; uBanned.value = ''; uPage.value = 1; mod.value = 'users' }
+// 待处理卡直达：预置筛选，不然上次留的「已处理/已上架」筛选让卡上数字对不上列表
+function jumpToFeedback() { fbQuery.value = ''; fbStatus.value = 'new'; fbPage.value = 1; mod.value = 'feedback' }
+function jumpToCustomPets() { cpQuery.value = ''; cpStatus.value = 'pending_review'; cpPage.value = 1; mod.value = 'custompets' }
 function jumpToBanned() { uQuery.value = ''; uRole.value = ''; uBanned.value = '1'; uPage.value = 1; mod.value = 'users' }
 function jumpToDoc(d) { dQuery.value = d.title; dVis.value = ''; dAudit.value = ''; dPage.value = 1; mod.value = 'docs' }
 // 单条/批量操作防连点：处理中同行按钮锁定，批量整栏锁定
@@ -1302,6 +1306,8 @@ const aPage = ref(1)
 // 时间说人话：去掉秒（2026-12-27 08:35），原始时间戳带秒看着像日志
 const fmtTime = v => v ? String(v).slice(0, 16) : '—'
 const roleLabel = r => t({ admin: '站长', moderator: '管理员', user: '用户' }[r] || '—')
+// 可见性三档说人话：链接可见以前在行里谎报「私密」，筛不出也下架不了
+const visLabel = v => t({ public: '公开', unlisted: '链接可见', private: '私密' }[v] || '私密')
 const auditLabel = s => t({ approved: '通过', pending: '待审', blocked: '拒绝' }[s] || '—')
 
 // ── 批量操作 ──
@@ -1395,10 +1401,10 @@ async function batchDelUsers() {
   await runBatch(list, '批量删除用户', u => api.delete(`/admin/users/${u.id}`), async (failed) => { await loadUsers(uPage.value); selUsers.keepOnly(failed.map(x => x.id)) })
 }
 async function batchUnpublishDocs() {
-  const list = selDocs.items().filter(d => d.visibility === 'public')
+  const list = selDocs.items().filter(d => d.visibility !== 'private')
   const skip = selDocs.count.value - list.length
   if (!list.length) { toast(skip ? t('所选笔记均已是私密，无需下架') : t('请先勾选笔记'), 'err'); return }
-  if (!(await askConfirm({ title: t('批量下架'), msg: t('确认下架所选 {n} 篇公开笔记？{skip}对象：{names}。转为私密。', { n: list.length, names: batchNames(list), skip: skip ? t('（{n} 篇已是私密，已跳过）', { n: skip }) : '' }), danger: true }))) return
+  if (!(await askConfirm({ title: t('批量下架'), msg: t('确认下架所选 {n} 篇笔记？{skip}对象：{names}。转为私密，公开与链接可见的都将看不到。', { n: list.length, names: batchNames(list), skip: skip ? t('（{n} 篇已是私密，已跳过）', { n: skip }) : '' }), danger: true }))) return
   await runBatch(list, '批量下架', d => api.post(`/admin/docs/${d.id}/unpublish`), async (failed) => { await loadDocs(dPage.value); selDocs.keepOnly(failed.map(x => x.id)) })
 }
 async function batchDelDocs() {
@@ -1644,6 +1650,7 @@ const coinReasonOptions = [
   { value: 'exchange_badge', label: '买徽章' },
   { value: 'exchange_ai_quota', label: '买 AI 额度' },
   { value: 'exchange_pin', label: '买置顶' },
+  { value: 'pet_unlock', label: '解锁宠物' },
 ]
 const coinAmount = ref(100)
 const coinNote = ref('')
@@ -1962,6 +1969,9 @@ async function loadManagers() {
 // 用户行发币：跳知屿币页并预选好人，在页面表单里填数量/备注（不用弹窗）
 function openCoinFor(u) {
   coinMode.value = 'grant'
+  // 上一个人的备注/数量不清会带到新选的人头上（备注会通知他）
+  coinNote.value = ''
+  coinAmount.value = 100
   coinSel.value = { id: u.id, name: u.nickname || u.username }
   coinUserQ.value = u.nickname || u.username
   mod.value = 'coins'
@@ -2321,6 +2331,7 @@ const logAction = ref('')
 const logList = ref([])
 const logTotal = ref(0)
 const logPage = ref(1)
+const logExpand = ref(null)
 const LOG_ACTION_LABELS = {
   ban_user: '封禁用户', unban_user: '解封用户', delete_user: '删除用户',
   unpublish_doc: '下架笔记', delete_doc: '删除笔记',

@@ -23,7 +23,7 @@ t('反馈可改处理状态且防连点，崩溃日志可展开看', () => {
 
 t('仪表盘待处理反馈数可见且可点直达反馈模块', () => {
   assert(ap.includes('feedback_pending'), '仪表盘未显示待处理反馈数')
-  assert(ap.includes("mod = 'feedback'"), '待处理反馈卡不可点直达')
+  assert(ap.includes('jumpToFeedback()'), '待处理反馈卡不可点直达')
 })
 
 t('确认/输入弹窗层级高于发币/权限弹窗（不再被盖住点不到）', () => {

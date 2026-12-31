@@ -201,7 +201,7 @@ def admin_feedback_detail(fid, user=None):
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT f.id, f.category, f.content, f.contact, "
-                "f.device_info, f.app_version, f.crash_log, f.status, "
+                "f.device_info, f.app_version, f.crash_log, f.status, f.reply, "
                 "f.created_at, u.username, u.nickname "
                 "FROM user_feedback f "
                 "LEFT JOIN users u ON u.id = f.user_id WHERE f.id=%s",
