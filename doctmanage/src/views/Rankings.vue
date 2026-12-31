@@ -121,7 +121,8 @@ export default {
     setTab(key) {
       if (key === this.tab) return
       this.tab = key
-      if (this.cache[key] == null) this.load()
+      // 切回已缓存的榜也静默刷新：缓存只免骨架，不许永远停在第一次的旧榜
+      this.load()
     },
     async load() {
       const key = this.tab // 先捕获：快速切榜时响应写回请求时的榜，不串榜
@@ -167,10 +168,11 @@ export default {
     timeAgo(s) {
       if (!s) return ''
       const d = new Date(String(s).replace(' ', 'T'))
+      if (Number.isNaN(d.getTime())) return ''
       const diff = (Date.now() - d.getTime()) / 1000
-      if (diff < 3600) return tr('{a} 分钟前', { a: Math.max(1, Math.floor(diff / 60)) })
-      if (diff < 86400) return tr('{a} 小时前', { a: Math.floor(diff / 3600) })
-      if (diff < 86400 * 30) return tr('{a} 天前', { a: Math.floor(diff / 86400) })
+      if (diff < 3600) { const m = Math.max(1, Math.floor(diff / 60)); return m === 1 ? tr('1 分钟前') : tr('{a} 分钟前', { a: m }) }
+      if (diff < 86400) { const h = Math.floor(diff / 3600); return h === 1 ? tr('1 小时前') : tr('{a} 小时前', { a: h }) }
+      if (diff < 86400 * 30) { const dd = Math.floor(diff / 86400); return dd === 1 ? tr('1 天前') : tr('{a} 天前', { a: dd }) }
       return tr('{a}月{b}日', { a: d.getMonth() + 1, b: d.getDate() })
     },
   },

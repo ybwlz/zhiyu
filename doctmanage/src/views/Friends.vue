@@ -4,8 +4,8 @@
 
     <div class="f-tabs" ref="tabsEl">
       <button class="f-tab" :class="{ on: tab === 'friends' }" @click="switchTab('friends')">{{ $t('好友') }}<template v-if="friendsLoaded"> ({{ acceptedFriends.length }})</template><span v-if="incoming.length" class="f-badge">{{ incoming.length }}</span></button>
-      <button class="f-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">{{ $t('我的关注') }}<template v-if="listsLoaded"> ({{ following.length }})</template></button>
-      <button class="f-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">{{ $t('我的粉丝') }}<template v-if="listsLoaded"> ({{ followers.length }})</template></button>
+      <button class="f-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">{{ $t('我的关注') }}<template v-if="listsLoaded"> ({{ followingTotal }})</template></button>
+      <button class="f-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">{{ $t('我的粉丝') }}<template v-if="listsLoaded"> ({{ followersTotal }})</template></button>
       <button class="f-tab" :class="{ on: tab === 'discover' }" @click="switchTab('discover')">{{ $t('发现用户') }}</button>
     </div>
 
@@ -164,6 +164,8 @@ const TABS = ['friends', 'following', 'followers', 'discover']
 const tab = ref(TABS.includes(route.query.tab) ? route.query.tab : 'following')
 const following = ref([])
 const followers = ref([])
+const followingTotal = ref(0) // 真总数（列表本身最多回 200 人，tab 不拿上限冒充）
+const followersTotal = ref(0)
 const q = ref('')
 const results = ref([])
 const searched = ref(false)
@@ -189,11 +191,11 @@ const requesting = ref(new Set())
 const brokenAvatars = ref(new Set())
 const tabsEl = ref(null)
 const acceptedFriends = computed(() => friendList.value.filter(f => f.status === 'accepted'))
-const outgoing = computed(() => friendList.value.filter(f => f.direction === 'outgoing'))
+const outgoing = computed(() => friendList.value.filter(f => f.status === 'pending' && f.direction === 'outgoing'))
 const friendStateOf = (u) => {
   const f = friendList.value.find(x => x.other_id === u.id)
   if (!f) return ''
-  return f.status === 'accepted' ? 'accepted' : (f.direction || '')
+  return f.status === 'accepted' ? 'accepted' : (f.status === 'pending' ? (f.direction || '') : '')
 }
 const PAGE = 20
 let searchKw = ''
@@ -210,6 +212,8 @@ const load = async () => {
     ])
     following.value = f1.data
     followers.value = f2.data
+    followingTotal.value = Number(f1.headers?.['x-total-count'] ?? f1.data.length)
+    followersTotal.value = Number(f2.headers?.['x-total-count'] ?? f2.data.length)
     listsLoaded.value = true
     listError.value = false
     listWarn.value = false
@@ -287,6 +291,13 @@ const requestFriend = async (u) => {
   try {
     const res = await api.post('/friends/request', { user_id: u.username })
     toast.success(res.data?.auto_accepted ? tr('对方也申请了你，已成为好友') : tr('好友申请已发送'))
+    // 本地先记一笔：按钮立刻变「申请中/已是好友」，不等列表刷新回来才防重复点
+    if (!friendList.value.some(x => x.other_id === u.id)) {
+      friendList.value = [...friendList.value, {
+        id: 'tmp-' + u.id, other_id: u.id,
+        status: res.data?.auto_accepted ? 'accepted' : 'pending', direction: 'outgoing',
+      }]
+    }
     loadFriends()
   } catch (e) {
     toast.error(e.response?.data?.error || tr('申请没发出去，请重试'))
@@ -326,21 +337,32 @@ const search = async () => {
 
 const loadMore = async () => {
   if (loadingMore.value || !hasMore.value) return
+  const seq = searchSeq // 换词后旧页回来不许串进新结果
   loadingMore.value = true
   moreError.value = false
   try {
     const res = await api.get('/users/search?q=' + encodeURIComponent(searchKw)
       + '&offset=' + results.value.length + '&limit=' + PAGE)
+    if (seq !== searchSeq) return
     const seen = new Set(results.value.map(u => u.id))
     results.value = results.value.concat((res.data.items || []).filter(u => !seen.has(u.id)))
     searchTotal.value = res.data.total ?? searchTotal.value
     hasMore.value = !!res.data.has_more
-  } catch (e) { moreError.value = true } // 旧结果留着，可重试
+  } catch (e) { if (seq === searchSeq) moreError.value = true } // 旧结果留着，可重试
   finally { loadingMore.value = false }
 }
 
 const toggle = async (u) => {
   if (toggling.value.has(u.id)) return // 防连点把关注来回切
+  // 取关先确认并点名：「已关注」一碰就取关删行，误点找不回来。
+  // 关注 tab 里的行默认就是已关注（is_following 可能没回），一并认。
+  const wasFollowing = u.is_following || tab.value === 'following'
+  if (wasFollowing) {
+    try {
+      await confirmDialog(tr('确定取消关注「{a}」吗？', { a: (u.remark || u.nickname || u.username) }), tr('取消关注'),
+        { confirmButtonText: tr('取消关注'), cancelButtonText: tr('再想想'), type: 'warning' })
+    } catch (e) { return }
+  }
   toggling.value = new Set(toggling.value).add(u.id)
   const before = u.is_following
   try {
@@ -348,6 +370,10 @@ const toggle = async (u) => {
     u.is_following = res.data.following
     if (!u.is_following && tab.value === 'following') {
       following.value = following.value.filter(x => x.id !== u.id)
+      followingTotal.value = Math.max(0, followingTotal.value - 1)
+    } else if (u.is_following && tab.value !== 'following' && listsLoaded.value
+      && !following.value.some(x => x.id === u.id)) {
+      followingTotal.value += 1 // 回关/新关注后 tab 数字立刻对，不等切 tab 刷新
     }
   } catch (e) {
     u.is_following = before // 失败回滚，不假装切了

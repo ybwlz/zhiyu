@@ -17,7 +17,7 @@ test('通知中心游客：给登录引导，不假装加载失败', () => {
 
 test('动态页游客：不显示假的 0 条', () => {
   const s = read('views/Activity.vue')
-  assert.match(s, /v-if="auth\.isLogin" class="act-count"/, '条数只在登录后显示')
+  assert.match(s, /v-if="auth\.isLogin && !loading && !loadError" class="act-count"/, '条数只在登录后且数清时显示（2026-12-31 三走：加载中/失败也不报假 0）')
 })
 
 test('他人主页游客：阅读足迹不加载不展示（后端要登录，别报你的记录还在）', () => {

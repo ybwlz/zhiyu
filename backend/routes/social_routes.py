@@ -561,9 +561,14 @@ def user_followers(uid):
                     cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (viewer['id'], r['id']))
                     r['is_following'] = bool(cur.fetchone())
                 r['is_me'] = bool(viewer and viewer['id'] == r['id'])
+            # 真总数走响应头（列表最多回 200 人，前端 tab 不拿上限冒充总数）
+            cur.execute("SELECT COUNT(*) AS c FROM follows WHERE followee_id=%s", (uid,))
+            total = cur.fetchone()['c']
     finally:
         conn.close()
-    return jsonify(rows)
+    resp = jsonify(rows)
+    resp.headers['X-Total-Count'] = str(total)
+    return resp
 
 @bp.route('/api/users/<int:uid>/following', methods=['GET'])
 def user_following(uid):
@@ -586,9 +591,13 @@ def user_following(uid):
                     cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (viewer['id'], r['id']))
                     r['is_following'] = bool(cur.fetchone())
                 r['is_me'] = bool(viewer and viewer['id'] == r['id'])
+            cur.execute("SELECT COUNT(*) AS c FROM follows WHERE follower_id=%s", (uid,))
+            total = cur.fetchone()['c']
     finally:
         conn.close()
-    return jsonify(rows)
+    resp = jsonify(rows)
+    resp.headers['X-Total-Count'] = str(total)
+    return resp
 
 @bp.route('/api/users/recommended', methods=['GET'])
 @require_login

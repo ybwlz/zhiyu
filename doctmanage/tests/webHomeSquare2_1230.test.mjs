@@ -67,7 +67,7 @@ test('合集轮播有左右翻页按钮，桌面也能发现能横滑', () => {
 test('时间超过 30 天显示日期，不再 400 天前', () => {
   for (const f of ['views/NotesSquare.vue', 'views/Rankings.vue']) {
     const s = read(f)
-    assert.match(s, f.includes('NotesSquare') ? /if \(diff < 86400 \* 30\) return t\('\{n\} 天前', \{ n: Math\.floor\(diff \/ 86400\) \}\)/ : /if \(diff < 86400 \* 30\) return tr\('\{a\} 天前', \{ a: Math\.floor\(diff \/ 86400\) \}\)/, f)
+    assert.match(s, /if \(diff < 86400 \* 30\) \{ const dd = Math\.floor\(diff \/ 86400\); return dd === 1 \? tr?\('1 天前'\) : tr?\('\{[na]\} 天前'/, f + ' 30 天内天数（1 天单数，2026-12-31 三走）')
     assert.match(s, f.includes('NotesSquare') ? /return t\('\{m\}月\{d\}日', \{ m: d\.getMonth\(\) \+ 1, d: d\.getDate\(\) \}\)/ : /return tr\('\{a\}月\{b\}日', \{ a: d\.getMonth\(\) \+ 1, b: d\.getDate\(\) \}\)/, f)
   }
 })

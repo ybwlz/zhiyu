@@ -8,8 +8,8 @@
     </div>
 
     <div class="fw-tabs" role="tablist">
-      <button type="button" class="fw-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">{{ $t('关注 {a}', { a: following.length }) }}</button>
-      <button type="button" class="fw-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">{{ $t('粉丝 {a}', { a: followers.length }) }}</button>
+      <button type="button" class="fw-tab" :class="{ on: tab === 'following' }" @click="switchTab('following')">{{ $t('关注 {a}', { a: followingTotal }) }}</button>
+      <button type="button" class="fw-tab" :class="{ on: tab === 'followers' }" @click="switchTab('followers')">{{ $t('粉丝 {a}', { a: followersTotal }) }}</button>
       <button type="button" class="fw-tab" :class="{ on: tab === 'recommended' }" @click="switchTab('recommended')">{{ $t('推荐') }}</button>
     </div>
 
@@ -23,9 +23,9 @@
     <div v-if="loading" class="center">{{ $t('加载中…') }}</div>
     <template v-else>
       <EmptyState v-if="loadError && tab !== 'recommended'" icon="refresh" :title="$t('列表没加载出来')" :text="loadError" :cta-text="$t('重新加载')" @cta="loadLists" />
-      <EmptyState v-else-if="tab !== 'recommended' && q.trim() && !filtered.length" icon="search" :title="$t('没有找到「{a}」', { a: q.trim() })" :text="tab === 'following' ? $t('你关注的人里没有这个名字，换个关键词或清除搜索看看全部') : $t('你的粉丝里没有这个名字，换个关键词或清除搜索看看全部')" :cta-text="$t('清除搜索')" @cta="q = ''" />
-      <EmptyState v-else-if="tab === 'following' && !filtered.length" icon="users" :title="$t('还没有关注任何人')" :text="$t('去「推荐」里找找感兴趣的人吧')" :cta-text="$t('看看推荐')" @cta="switchTab('recommended')" />
-      <EmptyState v-else-if="tab === 'followers' && !filtered.length" icon="users" :title="$t('还没有粉丝')" :text="$t('多发笔记，慢慢会有人关注你')" />
+      <EmptyState v-else-if="tab !== 'recommended' && q.trim() && !filtered.length" icon="search" :title="$t('没有找到「{a}」', { a: q.trim() })" :text="!isOwner ? $t('这个列表里没有这个名字，换个关键词或清除搜索看看全部') : (tab === 'following' ? $t('你关注的人里没有这个名字，换个关键词或清除搜索看看全部') : $t('你的粉丝里没有这个名字，换个关键词或清除搜索看看全部'))" :cta-text="$t('清除搜索')" @cta="q = ''" />
+      <EmptyState v-else-if="tab === 'following' && !filtered.length" icon="users" :title="isOwner ? $t('还没有关注任何人') : $t('TA 还没有关注任何人')" :text="isOwner ? $t('去「推荐」里找找感兴趣的人吧') : ''" :cta-text="isOwner ? $t('看看推荐') : ''" @cta="switchTab('recommended')" />
+      <EmptyState v-else-if="tab === 'followers' && !filtered.length" icon="users" :title="isOwner ? $t('还没有粉丝') : $t('TA 还没有粉丝')" :text="isOwner ? $t('多发笔记，慢慢会有人关注你') : ''" />
       <EmptyState v-else-if="tab === 'recommended' && recError" icon="refresh" :title="$t('推荐没加载出来')" :text="recError" :cta-text="$t('重新加载')" @cta="loadRecommended" />
       <EmptyState v-else-if="tab === 'recommended' && !recommended.length" icon="users" :title="$t('暂无推荐')" :text="$t('等你多读多写，推荐会慢慢出现')" />
       <div v-else class="fw-list">
@@ -49,6 +49,7 @@ import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from '@/utils/toast.js'
+import { confirmDialog } from '@/utils/confirm.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
@@ -70,6 +71,9 @@ const loading = ref(true)
 const loadError = ref('')
 const recError = ref('')
 const followBusy = ref(null)
+const followingTotal = ref(0) // 真总数（列表最多回 200 人）
+const followersTotal = ref(0)
+const isOwner = computed(() => !!auth.user?.id && ownerId.value === auth.user.id)
 
 const current = computed(() => (tab.value === 'following' ? following.value : tab.value === 'followers' ? followers.value : recommended.value))
 const filtered = computed(() => {
@@ -108,6 +112,8 @@ const loadLists = async () => {
     ])
     following.value = f1.data
     followers.value = f2.data
+    followingTotal.value = Number(f1.headers?.['x-total-count'] ?? f1.data.length)
+    followersTotal.value = Number(f2.headers?.['x-total-count'] ?? f2.data.length)
   } catch (e) {
     // 以前失败就清空列表：看着像「还没有关注任何人」，其实是没加载出来
     loadError.value = tr('可能是网络不通，你的关注和粉丝都在，重新加载看看。')
@@ -128,19 +134,28 @@ const loadRecommended = async () => {
 const switchTab = (t) => {
   tab.value = t
   q.value = ''
+  if (route.query.tab !== t) router.replace({ query: { ...route.query, tab: t } })
   if (t === 'recommended') loadRecommended()
 }
 
 const toggleFollow = async (u) => {
   if (!auth.isLogin) { toast.warning(tr('登录后就能关注了')); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   if (followBusy.value) return // 开关式接口：连点两次等于没关注，处理中锁住
+  if (u.is_following) {
+    try {
+      await confirmDialog(tr('确定取消关注「{a}」吗？', { a: (u.nickname || u.username) }), tr('取消关注'),
+        { confirmButtonText: tr('取消关注'), cancelButtonText: tr('再想想'), type: 'warning' })
+    } catch (e) { return }
+  }
   followBusy.value = u.id
   try {
     const res = await api.post('/follows/toggle', { user_id: u.id })
     u.is_following = res.data.following
     toast.success(u.is_following ? tr('已关注') : tr('已取消关注'))
-    if (!u.is_following && tab.value === 'following') {
+    // 只有看自己的关注列表时取关才删行；看别人的列表，行代表对方的关注，不动
+    if (!u.is_following && tab.value === 'following' && isOwner.value) {
       following.value = following.value.filter((x) => x.id !== u.id)
+      followingTotal.value = Math.max(0, followingTotal.value - 1)
     }
   } catch (e) { toast.error(e.response?.data?.error || tr('操作失败')) }
   followBusy.value = null

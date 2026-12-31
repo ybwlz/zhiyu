@@ -6,7 +6,7 @@
   <div class="activity-page">
     <header class="act-head">
       <h1 class="act-title">{{ $t('动态') }}</h1>
-      <span v-if="auth.isLogin" class="act-count">{{ $t('{a} 条', { a: total }) }}</span>
+      <span v-if="auth.isLogin && !loading && !loadError" class="act-count">{{ $t('{a} 条', { a: total }) }}</span>
     </header>
     <p class="act-sub">{{ scopeSub }}</p>
 
@@ -20,7 +20,7 @@
 
     <div v-if="typeOptions.length > 1" class="act-filters">
       <button class="af-chip" :class="{ on: typeFilter === '' }" @click="setType('')">{{ $t('全部') }}</button>
-      <button v-for="t in typeOptions" :key="t" class="af-chip" :class="{ on: typeFilter === t }" @click="setType(t)">{{ t }}</button>
+      <button v-for="t in typeOptions" :key="t" class="af-chip" :class="{ on: typeFilter === t }" @click="setType(t)">{{ $t(t) }}</button>
     </div>
 
     <div v-if="refreshWarn" class="act-warn">{{ $t('刷新没成功，下面还是上次的动态') }} <button type="button" @click="retry">{{ $t('重试') }}</button></div>
@@ -143,7 +143,7 @@ const scope = ref(route.query.scope === 'following' ? 'following' : 'mine') // m
 const loading = ref(true)
 const loadError = ref('')
 const mineDocs = ref([])
-const publicDocs = ref([]) // 缓存：公开笔记，关注筛选在前端做（后端 /api/docs 暂无分页/作者参数）
+const publicDocs = ref([]) // 关注的人的公开笔记（服务端 following=1 过滤，不全量拉公开列表）
 const followingIds = ref(new Set())
 const followingLoaded = ref(false)
 const followingLoading = ref(false)
@@ -174,7 +174,7 @@ const loadMine = async () => {
 }
 
 // 关注关系走现有的 follows 接口：/users/{id}/following；
-// 关注的人的动态 = 公开笔记中作者在关注列表里的那些
+// 关注的人的动态 = 服务端 following=1 过滤后的公开笔记
 const loadFollowing = async (force = false) => {
   if ((followingLoaded.value && !force) || followingLoading.value) return
   followingLoading.value = true
@@ -185,7 +185,7 @@ const loadFollowing = async (force = false) => {
     followingIds.value = new Set((res.data || []).map((u) => u.id))
     if (followingIds.value.size > 0) {
       const [pub, ser] = await Promise.all([
-        api.get('/docs?scope=public&t=' + Date.now()),
+        api.get('/docs?scope=public&following=1&t=' + Date.now()),
         // 章节笔记已被后端从公开列表排除（只占一个入口）；合集本身并进来，
         // 否则关注的人更新合集在动态里完全隐形。合集拉失败不拖垮整页。
         api.get('/series?limit=100').catch(() => ({ data: { items: [] } })),
@@ -243,7 +243,7 @@ const retry = async () => {
 const onNetBack = () => {
   if (!auth.isLogin || document.hidden) return
   // 刷当前看的维度：关注维度回前台也要新，不只刷我的动态
-  if (scope.value === 'following' && followingLoaded.value) loadFollowing(true)
+  if (scope.value === 'following') loadFollowing(true)
   else loadMine()
 }
 onMounted(() => { if (!auth.isLogin) loading.value = false; else if (scope.value === 'following') { loading.value = true; loadFollowing().finally(() => { loading.value = false }) } else loadMine(); window.addEventListener('zhiyu:net-recovered', onNetBack); document.addEventListener('visibilitychange', onNetBack) })
@@ -317,7 +317,7 @@ const seriesRecord = (x) => {
 const records = computed(() => {
   const list = scope.value === 'mine'
     ? (mineDocs.value || []).map((d) => toRecord(d, true))
-    : (publicDocs.value || []).filter((d) => followingIds.value.has(d.user_id)).map((d) => toRecord(d, false))
+    : (publicDocs.value || []).map((d) => toRecord(d, false)) // 服务端已按 following=1 过滤
       .concat((seriesList.value || []).map(seriesRecord))
   return list.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
 })

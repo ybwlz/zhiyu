@@ -1,5 +1,12 @@
 // 好友/关注/收藏/统计/成就/动态/排行榜/标签文案（2026-12-30 第三刀）
 export default {
+  "确定取消关注「{a}」吗？": "Unfollow \"{a}\"?",
+  "1 分钟前": "1 minute ago",
+  "1 小时前": "1 hour ago",
+  "1 天前": "1 day ago",
+  "TA 还没有关注任何人": "They are not following anyone yet",
+  "TA 还没有粉丝": "They have no followers yet",
+  "这个列表里没有这个名字，换个关键词或清除搜索看看全部": "No one by that name in this list. Try another keyword or clear the search.",
   "{a} · {b}档": "{a} · tier {b}",
   "{a} 条": "{a} items",
   "万": "×10k",

@@ -246,7 +246,7 @@
         </button>
         <button v-if="me && !u.is_me" type="button" class="follow-btn"
           :class="{ on: followingIds.has(u.id) }" :disabled="followBusy[u.id]"
-          @click="toggleFollow(u.id)">{{ followingIds.has(u.id) ? $t('已关注') : $t('+ 关注') }}</button>
+          @click="toggleFollow(u.id, u.nickname || u.username)">{{ followingIds.has(u.id) ? $t('已关注') : $t('+ 关注') }}</button>
       </div>
       <div v-if="searchUsersMoreError" class="search-series-note">
         <span>{{ searchUsersMoreError }}</span>
@@ -355,7 +355,7 @@
                 class="follow-btn"
                 :class="{ on: followingIds.has(item.n.user_id) }"
                 :disabled="followBusy[item.n.user_id]"
-                @click="toggleFollow(item.n.user_id)"
+                @click="toggleFollow(item.n.user_id, item.n.author_nickname || item.n.author_username)"
               >{{ followingIds.has(item.n.user_id) ? $t('已关注') : $t('+ 关注') }}</button>
             </div>
             <h3 class="row-title"><button type="button" class="row-title-btn" @click="openNote(item.n.public_id || item.n.id)">{{ item.n.title }}</button></h3>
@@ -417,6 +417,7 @@
 import api from '@/utils/api.js'
 import { thumbUrl } from '@/utils/thumb.js'
 import toast from '@/utils/toast.js'
+import { confirmDialog } from '@/utils/confirm.js'
 import { cleanText, escapeHtml } from '@/utils/mdText.js'
 import AppIcon from '@/design/AppIcon.vue'
 import { seriesMeta, matchSeries } from '@/utils/webSync2.js'
@@ -691,8 +692,15 @@ export default {
         if (!this.followingLoaded) this.followingError = t('关注列表没加载出来，可能是网络不通，可以重试。')
       }
     },
-    async toggleFollow(uid) {
+    async toggleFollow(uid, name) {
       if (this.followBusy[uid]) return
+      // 取关先确认并点名：已关注按钮一碰就取关，误点找不回来
+      if (this.followingIds.has(uid)) {
+        try {
+          await confirmDialog(t('确定取消关注「{a}」吗？', { a: name || '' }), t('取消关注'),
+            { confirmButtonText: t('取消关注'), cancelButtonText: t('再想想'), type: 'warning' })
+        } catch (e) { return }
+      }
       this.followBusy = { ...this.followBusy, [uid]: true }
       try {
         const res = await api.post('/follows/toggle', { user_id: uid })
@@ -700,6 +708,12 @@ export default {
         if (res.data?.following) s.add(uid)
         else s.delete(uid)
         this.followingIds = s
+        // 关注流里取关后，该作者的笔记立刻离开列表，不留着装还在关注
+        if (!res.data?.following && this.tab === 'following' && !this.search) {
+          const before = this.notes.length
+          this.notes = this.notes.filter((n) => n.user_id !== uid)
+          this.feedTotal = Math.max(0, this.feedTotal - (before - this.notes.length))
+        }
       } catch (e) {
         if (e.response?.status === 401) { this.requireLogin('关注作者'); return }
         toast.error(e.response?.data?.error || t('没操作成，可能是网络不通，可以重试'))
@@ -822,7 +836,7 @@ export default {
       this.searchSeriesLoading = true
       this.searchSeriesError = ''
       try {
-        const params = { q, limit: 20, page: 1 }
+        const params = { q, limit: 6, page: 1 }
         if (this.typeFilter) params.type = this.typeFilter
         const r = await api.get('/series', { params })
         if (seq !== this._seriesSearchSeq) return
@@ -850,7 +864,7 @@ export default {
       this.searchSeriesMoreLoading = true
       this.searchSeriesMoreError = ''
       try {
-        const params = { q, limit: 20, page: nextPage }
+        const params = { q, limit: 6, page: nextPage }
         if (this.typeFilter) params.type = this.typeFilter
         const r = await api.get('/series', { params })
         if (seq !== this._seriesSearchSeq) return
@@ -878,7 +892,7 @@ export default {
       this.searchUsersLoading = true
       this.searchUsersError = ''
       try {
-        const r = await api.get('/users/search', { params: { q, offset: 0, limit: 10 } })
+        const r = await api.get('/users/search', { params: { q, offset: 0, limit: 5 } })
         if (seq !== this._searchUsersSeq) return
         this.searchUsers = r.data?.items || []
         // 后端给了 is_following，同步进关注集，按钮不谎报「+ 关注」
@@ -887,7 +901,7 @@ export default {
         this.followingIds = fs
         this.searchUsersTotal = r.data?.total ?? this.searchUsers.length
         this.searchUsersHasMore = !!r.data?.has_more
-        this.searchUsersNextOffset = 10
+        this.searchUsersNextOffset = 5
       } catch (e) {
         if (seq !== this._searchUsersSeq) return
         this.searchUsersError = t('用户这部分没搜成，可能是网络不通，可以重试')
@@ -903,7 +917,7 @@ export default {
       this.searchUsersMoreError = ''
       try {
         const offset = this.searchUsersNextOffset
-        const r = await api.get('/users/search', { params: { q, offset, limit: 10 } })
+        const r = await api.get('/users/search', { params: { q, offset, limit: 5 } })
         if (seq !== this._searchUsersSeq) return
         const seen = new Set(this.searchUsers.map(x => x.id))
         const moreUsers = (r.data?.items || []).filter(x => !seen.has(x.id))
@@ -913,7 +927,7 @@ export default {
         this.searchUsers = this.searchUsers.concat(moreUsers)
         this.searchUsersTotal = r.data?.total ?? this.searchUsersTotal
         this.searchUsersHasMore = !!r.data?.has_more
-        this.searchUsersNextOffset = offset + 10
+        this.searchUsersNextOffset = offset + 5
       } catch (e) {
         if (seq !== this._searchUsersSeq) return
         this.searchUsersMoreError = t('更多用户没加载出来，已显示的还在，可以重试')
@@ -1150,19 +1164,21 @@ export default {
       const key = 'like' + n.id
       if (this.busyActions[key]) return
       this.busyActions = { ...this.busyActions, [key]: true }
+      // 即时反馈：先翻转状态和数字，失败回滚（与动态页同口径）
+      const wasLiked = !!this.liked[n.id]
+      const prevCount = n.likes_count
+      this.liked[n.id] = !wasLiked
+      if (typeof n.likes_count === 'number') n.likes_count = Math.max(0, n.likes_count + (wasLiked ? -1 : 1))
       try {
-        if (this.liked[n.id]) {
+        if (wasLiked) {
           await api.delete('/notes/' + n.id + '/like')
-          this.liked[n.id] = false
-          if (typeof n.likes_count === 'number') n.likes_count = Math.max(0, n.likes_count - 1)
         } else {
           const res = await api.post('/notes/' + n.id + '/like')
-          this.liked[n.id] = true
           if (res.data && typeof res.data.likes_count === 'number') n.likes_count = res.data.likes_count
-          else if (typeof n.likes_count === 'number') n.likes_count += 1
         }
       } catch (e) {
-        // 失败不假成功：状态和数字都不动，明说可重试
+        this.liked[n.id] = wasLiked // 回滚
+        n.likes_count = prevCount
         if (e.response?.status === 401) { this.requireLogin('点赞'); return }
         toast.error(e.response?.data?.error || t('点赞没成，可能是网络不通，可以重试'))
       } finally {
@@ -1174,17 +1190,16 @@ export default {
       const key = 'fav' + n.id
       if (this.busyActions[key]) return
       this.busyActions = { ...this.busyActions, [key]: true }
+      const wasFaved = !!this.faved[n.id]
+      const prevCount = n.favorites_count
+      this.faved[n.id] = !wasFaved
+      if (typeof n.favorites_count === 'number') n.favorites_count = Math.max(0, n.favorites_count + (wasFaved ? -1 : 1))
       try {
-        if (this.faved[n.id]) {
-          await api.delete('/notes/' + n.id + '/favorite')
-          this.faved[n.id] = false
-          if (typeof n.favorites_count === 'number') n.favorites_count = Math.max(0, n.favorites_count - 1)
-        } else {
-          await api.post('/notes/' + n.id + '/favorite')
-          this.faved[n.id] = true
-          if (typeof n.favorites_count === 'number') n.favorites_count += 1
-        }
+        if (wasFaved) await api.delete('/notes/' + n.id + '/favorite')
+        else await api.post('/notes/' + n.id + '/favorite')
       } catch (e) {
+        this.faved[n.id] = wasFaved // 回滚
+        n.favorites_count = prevCount
         if (e.response?.status === 401) { this.requireLogin('收藏'); return }
         toast.error(e.response?.data?.error || t('收藏没成，可能是网络不通，可以重试'))
       } finally {
@@ -1287,10 +1302,11 @@ export default {
     timeAgo(s) {
       if (!s) return ''
       const d = new Date(String(s).replace(' ', 'T'))
+      if (Number.isNaN(d.getTime())) return ''
       const diff = (Date.now() - d.getTime()) / 1000
-      if (diff < 3600) return t('{n} 分钟前', { n: Math.max(1, Math.floor(diff / 60)) })
-      if (diff < 86400) return t('{n} 小时前', { n: Math.floor(diff / 3600) })
-      if (diff < 86400 * 30) return t('{n} 天前', { n: Math.floor(diff / 86400) })
+      if (diff < 3600) { const m = Math.max(1, Math.floor(diff / 60)); return m === 1 ? t('1 分钟前') : t('{n} 分钟前', { n: m }) }
+      if (diff < 86400) { const h = Math.floor(diff / 3600); return h === 1 ? t('1 小时前') : t('{n} 小时前', { n: h }) }
+      if (diff < 86400 * 30) { const dd = Math.floor(diff / 86400); return dd === 1 ? t('1 天前') : t('{n} 天前', { n: dd }) }
       return t('{m}月{d}日', { m: d.getMonth() + 1, d: d.getDate() })
     },
   },

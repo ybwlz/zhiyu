@@ -38,7 +38,7 @@
 <script setup>
 import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import api from '@/utils/api.js'
 import toast from '@/utils/toast.js'
 import { confirmDialog } from '@/utils/confirm.js'
@@ -54,6 +54,7 @@ const saveError = ref('')
 const avatarBroken = ref(false)
 const changed = computed(() => remark.value.trim() !== (friend.value?.remark || ''))
 
+let leaveConfirmed = false // 页内返回已确认过，路由守卫不许再问第二遍
 const goBack = async () => {
   // 改了没存就返回，先问一句，不悄悄丢掉输入
   if (changed.value) {
@@ -61,6 +62,7 @@ const goBack = async () => {
       await confirmDialog(tr('备注还没保存，确定离开吗？'), tr('未保存'), { confirmButtonText: tr('离开'), cancelButtonText: tr('继续编辑'), type: 'warning' })
     } catch (e) { return }
   }
+  leaveConfirmed = true
   router.push('/zhiyu/friends?tab=friends')
 }
 
@@ -101,6 +103,15 @@ const save = async () => {
 }
 
 const clearRemark = () => { remark.value = ''; save() }
+
+// 浏览器返回/点侧栏切页也拦未保存，不只页内返回按钮（保存成功后 changed 已清，不误拦）
+onBeforeRouteLeave(async () => {
+  if (!changed.value || leaveConfirmed) return true
+  try {
+    await confirmDialog(tr('备注还没保存，确定离开吗？'), tr('未保存'), { confirmButtonText: tr('离开'), cancelButtonText: tr('继续编辑'), type: 'warning' })
+    return true
+  } catch (e) { return false }
+})
 
 onMounted(load)
 </script>
