@@ -6,7 +6,7 @@
       <div>
         <h1 class="rv-title">{{ $t('今日复习') }}</h1>
         <p class="rv-sub">
-          <template v-if="total">{{ $t('还剩 {a} / {b} 条', { a: queue.length, b: total }) }}</template>
+          <template v-if="sessionTotal">{{ $t('还剩 {a} / {b} 条', { a: remaining, b: sessionTotal }) }}</template>
           <template v-else-if="!statsKnown">{{ $t('复习情况没加载出来') }}</template>
           <template v-else-if="stats.reviewed_total">{{ $t('今天没有到期的了') }}</template>
           <template v-else>{{ $t('队列还是空的') }}</template>
@@ -16,7 +16,7 @@
     </div>
 
     <!-- 进度 -->
-    <div v-if="total" class="rv-bar">
+    <div v-if="sessionTotal" class="rv-bar">
       <div class="rv-bar-fill" :style="{ width: progress + '%' }"></div>
     </div>
 
@@ -55,8 +55,12 @@
       <p>{{ $t('{a}，没加载出来，不代表今天复习完了。', { a: loadError }) }}</p>
       <button class="rv-open" type="button" style="max-width:220px" @click="load">{{ $t('重试') }}</button>
     </div>
-    <!-- 完成态 -->
-    <EmptyState v-else-if="loaded" icon="sparkles" :title="$t('今日复习完成')"
+    <div v-else-if="loaded && remaining > 0" class="rv-loading">
+      <p>{{ $t('还有 {a} 条到期，正在加载下一批…', { a: remaining }) }}</p>
+      <button class="rv-open" type="button" style="max-width:220px" @click="loadDueBatch">{{ $t('加载下一批') }}</button>
+    </div>
+    <!-- 完成态：真剩余为 0 才报完成，超 20 条做完一批不误报 -->
+    <EmptyState v-else-if="loaded && remaining === 0" icon="sparkles" :title="$t('今日复习完成')"
       :text="!statsKnown ? $t('复习情况没加载出来') : stats.done_today ? $t('今天共复习 {a} 条', { a: stats.done_today }) : $t('还没有需要复习的笔记')"
       :hint="$t('去「发现」里看看别人的笔记，或从「我的」里把笔记加入复习')"
       :cta-text="$t('去发现')" :secondary-cta-text="$t('我的笔记')"
@@ -82,7 +86,13 @@ import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
 const queue = ref([])
+// 真总数口径：total 是后端可见到期真总数，单批只下发 20 条；
+// extra 是还没拉进来的剩余，做完一批续拉下一批，不误报完成。
 const total = ref(0)
+const extra = ref(0)
+const doneCount = ref(0)
+const remaining = computed(() => queue.value.length + extra.value)
+const sessionTotal = computed(() => doneCount.value + remaining.value)
 const stats = ref({ due: 0, done_today: 0, streak: 0, reviewed_total: 0 })
 const busy = ref(false)
 const loaded = ref(false)
@@ -97,21 +107,40 @@ const hardLabel = computed(() => {
   return d ? tr('{a} 天后', { a: d }) : tr('3 天后')
 })
 const progress = computed(() => {
-  if (!total.value) return 0
-  return Math.round(((total.value - queue.value.length) / total.value) * 100)
+  if (!sessionTotal.value) return 0
+  return Math.round((doneCount.value / sessionTotal.value) * 100)
 })
 
 async function load() {
   loadError.value = ''
+  doneCount.value = 0
   try {
     const r = await api.get('/review/due')
     queue.value = r.data.list || []
     total.value = r.data.total || 0
+    extra.value = Math.max(0, total.value - queue.value.length)
   } catch (e) {
     loadError.value = e?.response?.data?.error || tr('复习列表加载失败')
   }
   await loadStats()
   loaded.value = true
+}
+
+// 做完一批（20 条）还有剩余时续拉下一批；拉不到明说可重试，
+// 不把「还有到期」说成「今日复习完成」。
+async function loadDueBatch() {
+  try {
+    const r = await api.get('/review/due')
+    queue.value = r.data.list || []
+    total.value = r.data.total || 0
+    extra.value = Math.max(0, total.value - queue.value.length)
+    if (!queue.value.length && total.value > 0)
+      loadError.value = tr('还有到期的没加载出来')
+    else loadError.value = ''
+  } catch (e) {
+    loadError.value = e?.response?.data?.error || tr('下一批没加载出来')
+  }
+  await loadStats()
 }
 
 async function grade(g) {
@@ -120,6 +149,8 @@ async function grade(g) {
   try {
     await api.post(`/review/${current.value.doc_id}/grade`, { grade: g })
     queue.value.shift()
+    doneCount.value += 1
+    if (!queue.value.length && extra.value > 0) await loadDueBatch()
     // 让底栏角标跟着减
     window.dispatchEvent(new CustomEvent('zhiyu:review-changed'))
     await loadStats() // 最后一张打完等统计回来，完成态不报旧数

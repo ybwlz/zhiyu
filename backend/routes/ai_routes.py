@@ -1478,6 +1478,12 @@ def _generate_question_drafts(user, args):
             continue
         if not _question_quality_ok(fields):
             continue
+        # 原文依据核验（与同步出题同口径）：按笔记出题 quote 必须
+        # 真在那篇笔记里，核不到剥掉；按主题/联网没有原文，剥掉。
+        if fields.get('source_quote') and not (
+                row and _qr._quote_in_text(fields['source_quote'],
+                                           row.get('content'))):
+            fields['source_quote'] = None
         item = _qr._draft_question(fields, user['id'],
                                    row['id'] if row else None, now)
         if not row:

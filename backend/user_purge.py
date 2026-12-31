@@ -29,7 +29,7 @@ from recycle_bin import purge_doc
 # 本人 user_id 一列删净的表（无他人数据牵连）
 _USER_TABLES = (
     'tokens', 'revoked_tokens', 'point_logs', 'reading_list',
-    'reading_progress', 'read_logs', 'review_schedule',
+    'reading_progress', 'read_logs', 'review_schedule', 'review_log',
     'doc_subscriptions', 'series_follows', 'note_likes', 'note_favorites',
     'note_shares', 'note_ratings', 'note_rating_tags', 'note_summaries',
     'sentence_favorites', 'note_inks', 'note_drafts', 'folders', 'tags',
@@ -47,7 +47,7 @@ _USER_TABLES = (
 # 本人笔记的关联表（doc_id 一列；他人挂的互动随笔记一起清）
 _DOC_TABLES = (
     'note_ratings', 'note_rating_tags', 'note_summaries',
-    'reading_progress', 'read_logs', 'review_schedule',
+    'reading_progress', 'read_logs', 'review_schedule', 'review_log',
     'sentence_favorites', 'doc_subscriptions', 'paper_ocr',
     'notifications', 'plan_docs',
 )

@@ -200,9 +200,21 @@ class GenerateAndDrawGuardTest(unittest.TestCase):
             r = self.client.post('/api/questions', json=body, headers=self._h())
             self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
             return r.get_json()['data']['id']
-        bad_id = create({k: YAO_BAD_BLANK[k] for k in
-                         ('stem', 'qtype', 'options', 'answer',
-                          'explanation', 'difficulty')})
+        # 坏题直插库模拟存量旧数据（入库接口已同口径拦截，建不进来）
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO questions (owner_id, stem, qtype, options, "
+                    "answer, explanation, difficulty, created_at, updated_at) "
+                    "VALUES (%s,%s,'blank',NULL,%s,%s,2,NOW(),NOW())",
+                    (self.uid, YAO_BAD_BLANK['stem'],
+                     json.dumps(YAO_BAD_BLANK['answer'], ensure_ascii=False),
+                     YAO_BAD_BLANK['explanation']))
+                bad_id = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
         good_ids = set()
         for i in range(3):
             good_ids.add(create({

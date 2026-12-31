@@ -48,6 +48,89 @@ def _next_hard_interval(interval):
     return 3 if interval < 3 else min(30, int(interval * 1.2) or 3)
 
 
+def _visible_due_from():
+    """到期且看得见的排期 FROM/JOIN 片段（resources/docs 两口径）。
+
+    可见性必须在 LIMIT 之前过滤：旧实现先按排期取 20 条再过滤
+    不可见/已删，队列超 20 条或混着不可见笔记时，做完这一批就
+    误报「今日复习完成」，后面的到期笔记永远轮不到（2026-12-31
+    学习遗留二）。total/stats.due 与列表共用这一口径。"""
+    if use_resources():
+        return ("FROM review_schedule s "
+                "JOIN resources r ON r.id = s.doc_id "
+                "JOIN docs d ON d.id = r.id "
+                "WHERE s.user_id=%s AND s.next_review_at <= NOW() "
+                "AND r.deleted_at IS NULL AND d.trashed_at IS NULL "
+                "AND (r.visibility='public' OR r.user_id=%s)")
+    return ("FROM review_schedule s "
+            "JOIN docs d ON d.id = s.doc_id "
+            "WHERE s.user_id=%s AND s.next_review_at <= NOW() "
+            "AND d.trashed_at IS NULL "
+            "AND (d.visibility='public' OR d.user_id=%s)")
+
+
+def _ensure_review_log(cur):
+    """review_log 兜底建表（init_db/迁移同定义，防部署顺序差）。"""
+    cur.execute("""CREATE TABLE IF NOT EXISTS review_log (
+        id BIGINT PRIMARY KEY AUTO_INCREMENT,
+        user_id BIGINT NOT NULL,
+        doc_id BIGINT NOT NULL,
+        grade VARCHAR(16) NOT NULL DEFAULT '',
+        reviewed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_user_time (user_id, reviewed_at),
+        KEY idx_user_doc (user_id, doc_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+
+
+def compute_review_stats(cur, uid):
+    """待复习数 / 今日已复习 / 连续天数 / 累计复习（/stats 与 MCP
+    get_review_stats 同口径，只写这一份）。
+
+    due 只数看得见的到期排期；done_today/streak/reviewed_total 以
+    review_log 历史为准，存量 last_reviewed_at 单字段作兜底并入
+    （同一篇跨天复习不再互相覆盖）。"""
+    cur.execute("SELECT COUNT(*) AS c " + _visible_due_from(), (uid, uid))
+    due = cur.fetchone()['c']
+    _ensure_review_log(cur)
+    # 今日已复习：日志与存量单字段按 doc 去重合并
+    cur.execute("""SELECT COUNT(*) AS c FROM (
+            SELECT doc_id FROM review_log
+             WHERE user_id=%s AND DATE(reviewed_at) = CURDATE()
+            UNION
+            SELECT doc_id FROM review_schedule
+             WHERE user_id=%s AND DATE(last_reviewed_at) = CURDATE()
+        ) t""", (uid, uid))
+    done_today = cur.fetchone()['c']
+    cur.execute("""SELECT COUNT(*) AS c FROM (
+            SELECT doc_id FROM review_log WHERE user_id=%s
+            UNION
+            SELECT doc_id FROM review_schedule
+             WHERE user_id=%s AND last_reviewed_at IS NOT NULL
+        ) t""", (uid, uid))
+    reviewed_total = cur.fetchone()['c']
+    # 连续天数：日志日期 ∪ 存量单字段日期，从今天（或昨天）往前数
+    cur.execute("""SELECT DISTINCT d FROM (
+            SELECT DATE(reviewed_at) AS d FROM review_log WHERE user_id=%s
+            UNION
+            SELECT DATE(last_reviewed_at) AS d FROM review_schedule
+             WHERE user_id=%s AND last_reviewed_at IS NOT NULL
+        ) t ORDER BY d DESC LIMIT 400""", (uid, uid))
+    days = [r['d'] for r in cur.fetchall() if r['d']]
+    streak = 0
+    if days:
+        today = datetime.now().date()
+        cursor_day = today
+        # 今天还没复习则从昨天起算，避免"今天没开始"就把连续打断
+        if days[0] != today:
+            cursor_day = today - timedelta(days=1)
+        day_set = set(days)
+        while cursor_day in day_set:
+            streak += 1
+            cursor_day -= timedelta(days=1)
+    return {'due': due, 'done_today': done_today, 'streak': streak,
+            'reviewed_total': reviewed_total}
+
+
 @bp.route('/api/review/due', methods=['GET'])
 @require_login
 def review_due(user=None):
@@ -57,33 +140,27 @@ def review_due(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 已排期且到期的
-            cur.execute("""SELECT doc_id FROM review_schedule
-                WHERE user_id=%s AND next_review_at <= NOW() LIMIT %s""", (uid, DAILY_LIMIT))
-            due_ids = [r['doc_id'] for r in cur.fetchall()]
-
-            if not due_ids:
+            # 真总数：可见到期全量（前端据此知道还有下一批，
+            # 做完 20 条不误报完成）；列表单批仍限 DAILY_LIMIT。
+            cur.execute("SELECT COUNT(*) AS c " + _visible_due_from(),
+                        (uid, uid))
+            total = cur.fetchone()['c']
+            if not total:
                 return jsonify({'success': True, 'list': [], 'total': 0})
-
-            fmt = ','.join(['%s'] * len(due_ids))
-            # 待复习列表（resources 切读：resources JOIN docs 过渡形态；
-            # public_id/type/content/format 仍取 docs）
             if use_resources():
                 cur.execute(f"""SELECT r.id, d.public_id, r.title, d.type, d.content, d.format,
                     s.interval_days, s.reps, s.ease, s.last_reviewed_at, s.origin,
                     (SELECT COUNT(*) FROM note_annotations a WHERE a.doc_id=r.id AND a.user_id=%s) AS ann_count
-                FROM resources r JOIN docs d ON d.id=r.id JOIN review_schedule s ON s.doc_id = r.id
-                WHERE s.user_id=%s AND r.id IN ({fmt}) AND r.deleted_at IS NULL
-                AND (r.visibility='public' OR r.user_id=%s)
-                ORDER BY s.next_review_at ASC""", (uid, uid, *due_ids, uid))
+                {_visible_due_from()}
+                ORDER BY s.next_review_at ASC, s.doc_id ASC LIMIT %s""",
+                    (uid, uid, uid, DAILY_LIMIT))
             else:
                 cur.execute(f"""SELECT d.id, d.public_id, d.title, d.type, d.content, d.format,
                     s.interval_days, s.reps, s.ease, s.last_reviewed_at, s.origin,
                     (SELECT COUNT(*) FROM note_annotations a WHERE a.doc_id=d.id AND a.user_id=%s) AS ann_count
-                FROM docs d JOIN review_schedule s ON s.doc_id = d.id
-                WHERE s.user_id=%s AND d.id IN ({fmt}) AND d.trashed_at IS NULL
-                AND (d.visibility='public' OR d.user_id=%s)
-                ORDER BY s.next_review_at ASC""", (uid, uid, *due_ids, uid))
+                {_visible_due_from()}
+                ORDER BY s.next_review_at ASC, s.doc_id ASC LIMIT %s""",
+                    (uid, uid, uid, DAILY_LIMIT))
             rows = cur.fetchall()
     finally:
         conn.close()
@@ -107,7 +184,7 @@ def review_due(user=None):
             'ann_count': r['ann_count'],
             'last_reviewed_at': r['last_reviewed_at'].strftime('%Y-%m-%d') if r['last_reviewed_at'] else None,
         })
-    return jsonify({'success': True, 'list': items, 'total': len(items)})
+    return jsonify({'success': True, 'list': items, 'total': total})
 
 
 @bp.route('/api/review/<int:doc_id>/grade', methods=['POST'])
@@ -155,6 +232,9 @@ def review_grade(doc_id, user=None):
                     last_reviewed_at = NOW()
                 WHERE user_id=%s AND doc_id=%s""",
                 (interval, interval, ease, reps, lapses, uid, doc_id))
+            _ensure_review_log(cur)
+            cur.execute("""INSERT INTO review_log (user_id, doc_id, grade)
+                VALUES (%s, %s, %s)""", (uid, doc_id, grade))
         conn.commit()
     finally:
         conn.close()
@@ -210,43 +290,11 @@ def review_remove(doc_id, user=None):
 @require_login
 def review_stats(user=None):
     """待复习数 / 今日已复习 / 连续天数 / 累计复习次数。"""
-    uid = user['id']
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 2026-12-10 收口后只数已手动入队的排期，不再补种。
-            cur.execute("""SELECT COUNT(*) AS c FROM review_schedule
-                WHERE user_id=%s AND next_review_at <= NOW()""", (uid,))
-            due = cur.fetchone()['c']
-
-            cur.execute("""SELECT COUNT(*) AS c FROM review_schedule
-                WHERE user_id=%s AND DATE(last_reviewed_at) = CURDATE()""", (uid,))
-            done_today = cur.fetchone()['c']
-
-            cur.execute("""SELECT COUNT(*) AS c FROM review_schedule
-                WHERE user_id=%s AND last_reviewed_at IS NOT NULL""", (uid,))
-            reviewed_total = cur.fetchone()['c']
-
-            # 连续天数：从今天（或昨天）往前数，哪天有复习记录就 +1
-            cur.execute("""SELECT DISTINCT DATE(last_reviewed_at) AS d FROM review_schedule
-                WHERE user_id=%s AND last_reviewed_at IS NOT NULL
-                ORDER BY d DESC LIMIT 400""", (uid,))
-            days = [r['d'] for r in cur.fetchall()]
+            stats = compute_review_stats(cur, user['id'])
+        conn.commit()
     finally:
         conn.close()
-
-    streak = 0
-    if days:
-        today = datetime.now().date()
-        cursor_day = today
-        # 今天还没复习则从昨天起算，避免"今天没开始"就把连续打断
-        if days[0] != today:
-            cursor_day = today - timedelta(days=1)
-        day_set = set(days)
-        while cursor_day in day_set:
-            streak += 1
-            cursor_day -= timedelta(days=1)
-
-    return jsonify({'success': True, 'due': due, 'done_today': done_today,
-                    'streak': streak, 'reviewed_total': reviewed_total,
-                    'daily_limit': DAILY_LIMIT})
+    return jsonify({'success': True, **stats, 'daily_limit': DAILY_LIMIT})

@@ -296,6 +296,7 @@
             <span class="draft-ans">{{ $t('答案：{a}', { a: formatAnswer(drafts[draftIdx].qtype, drafts[draftIdx].answer) }) }}</span>
             <span v-if="drafts[draftIdx].explanation" class="draft-exp">{{ $t('解析：{a}', { a: drafts[draftIdx].explanation }) }}</span>
             <span v-if="drafts[draftIdx].source_quote" class="draft-exp">{{ $t('原文依据：{a}', { a: drafts[draftIdx].source_quote }) }}</span>
+            <span v-else-if="drafts[draftIdx].source_basis === 'note'" class="draft-exp">{{ $t('这道没核到原文句子（依据句不在笔记里，已去掉），答案请自己核对。') }}</span>
             <span v-if="drafts[draftIdx].source_note_title" class="draft-exp">{{ $t('出自《{a}》', { a: drafts[draftIdx].source_note_title }) }}</span>
           </div>
           <div class="row-acts wrap">
@@ -666,6 +667,81 @@ function submitAiGrade() {
   if (!text.value.trim()) { toast.error(tr('先写你的答案')); return }
   postAttempt(buildGiven(cur.value.qtype, { text: text.value, aiGrade: true }))
 }
+// 问 AI 返回不丢进度：整轮练习（队列/位置/每题作答）与未入库
+// 草稿（草稿/勾选/出题设置）在离开前暂存 sessionStorage，回来
+// 挂载时恢复原样；此前直接 router.push 去 AI 页，返回整轮重抽、
+// 草稿全丢（2026-12-31 学习遗留二）。
+const ASK_AI_STASH_KEY = 'zhiyu:questions-askai-stash'
+function stashQuestionsState() {
+  try {
+    sessionStorage.setItem(ASK_AI_STASH_KEY, JSON.stringify({
+      v: 1, at: Date.now(), tab: tab.value, scrollY: window.scrollY || 0,
+      queue: queue.value, idx: idx.value, answers: answers.value,
+      redoingWrong: redoingWrong.value, savedPractice: savedPractice.value,
+      drafts: drafts.value, draftIdx: draftIdx.value,
+      draftPicked: draftPicked.value, draftSaved: draftSaved.value,
+      genBasis: genBasis.value, genStep: genStep.value,
+      genMode: genMode.value, genTopic: genTopic.value,
+      genDesc: genDesc.value, genScope: genScope.value,
+      genFolderId: genFolderId.value, genSeriesId: genSeriesId.value,
+      genQtypes: genQtypes.value, genCount: genCount.value,
+      genDifficulty: genDifficulty.value, pickedNotes: pickedNotes.value,
+      genNotes: genNotes.value,
+      sessions: sessions.value, histDetail: histDetail.value,
+      histItems: histItems.value,
+      items: items.value, page: page.value, hasMore: hasMore.value,
+      wrongStatus: wrongStatus.value, wrongQtype: wrongQtype.value,
+    }))
+  } catch { /* 暂存失败不挡问 AI */ }
+}
+function restoreQuestionsState() {
+  let raw = null
+  try { raw = sessionStorage.getItem(ASK_AI_STASH_KEY) } catch { return false }
+  if (!raw) return false
+  try { sessionStorage.removeItem(ASK_AI_STASH_KEY) } catch { /* 忽略 */ }
+  let st = null
+  try { st = JSON.parse(raw) } catch { return false }
+  if (!st || st.v !== 1 || Date.now() - (st.at || 0) > 12 * 3600 * 1000)
+    return false
+  tab.value = ['practice', 'mine', 'wrong', 'history', 'generate'].includes(st.tab)
+    ? st.tab : 'practice'
+  queue.value = Array.isArray(st.queue) ? st.queue : []
+  idx.value = Math.min(Math.max(0, st.idx || 0), queue.value.length)
+  answers.value = st.answers && typeof st.answers === 'object' ? st.answers : {}
+  redoingWrong.value = !!st.redoingWrong
+  savedPractice.value = st.savedPractice || null
+  drafts.value = Array.isArray(st.drafts) ? st.drafts : []
+  draftIdx.value = Math.min(Math.max(0, st.draftIdx || 0),
+    Math.max(0, drafts.value.length - 1))
+  draftPicked.value = Array.isArray(st.draftPicked) ? st.draftPicked : []
+  draftSaved.value = Array.isArray(st.draftSaved) ? st.draftSaved : []
+  genBasis.value = st.genBasis || ''
+  genStep.value = st.genStep === 2 ? 2 : 1
+  genMode.value = st.genMode === 'topic' ? 'topic' : 'notes'
+  genTopic.value = st.genTopic || ''
+  genDesc.value = st.genDesc || ''
+  genScope.value = st.genScope || 'unlimited'
+  genFolderId.value = st.genFolderId ?? null
+  genSeriesId.value = st.genSeriesId ?? null
+  genQtypes.value = Array.isArray(st.genQtypes) && st.genQtypes.length
+    ? st.genQtypes : genQtypes.value
+  genCount.value = st.genCount || genCount.value
+  genDifficulty.value = st.genDifficulty || 0
+  pickedNotes.value = Array.isArray(st.pickedNotes) ? st.pickedNotes : []
+  genNotes.value = Array.isArray(st.genNotes) ? st.genNotes : []
+  sessions.value = Array.isArray(st.sessions) ? st.sessions : []
+  histDetail.value = st.histDetail || null
+  histItems.value = Array.isArray(st.histItems) ? st.histItems : []
+  items.value = Array.isArray(st.items) ? st.items : []
+  page.value = st.page || 1
+  hasMore.value = !!st.hasMore
+  wrongStatus.value = st.wrongStatus || 'all'
+  wrongQtype.value = st.wrongQtype || ''
+  loading.value = false
+  loadError.value = ''
+  if (st.scrollY) requestAnimationFrame(() => window.scrollTo(0, st.scrollY))
+  return true
+}
 function askAi(q) {
   const parts = [tr('我对这道题有疑问，请帮我核对题目、答案和解析对不对，错在哪：'),
     `【${qtypeLabel(q.qtype)}】${q.stem || ''}`]
@@ -678,6 +754,7 @@ function askAi(q) {
   const exp = q.explanation || (own ? result.value?.explanation : '')
   if (exp) parts.push(tr('解析：{a}', { a: exp }))
   if (q.source_quote) parts.push(tr('原文依据：{a}', { a: q.source_quote }))
+  stashQuestionsState()
   router.push('/zhiyu/ai?ask=' + encodeURIComponent(parts.join('\n')))
 }
 // ── 评分标准：看/生成/上传/确认，确认后给已交作答补打分 ──
@@ -964,7 +1041,16 @@ watch(() => route.query.tab, (t) => {
   if (['practice', 'mine', 'wrong', 'history', 'generate'].includes(t) && t !== tab.value)
     switchTab(t, true)
 })
-onMounted(() => { switchTab(tab.value); window.addEventListener('keydown', onKey) })
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  // 从问 AI 返回：恢复离开前的整轮练习/草稿，不重抽不清草稿
+  if (restoreQuestionsState()) {
+    if (route.query.tab !== tab.value)
+      router.replace({ path: route.path, query: { ...route.query, tab: tab.value } }).catch(() => {})
+    return
+  }
+  switchTab(tab.value)
+})
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 

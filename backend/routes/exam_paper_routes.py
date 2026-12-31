@@ -26,7 +26,8 @@ from routes.import_routes import extract_file_bytes
 from routes.question_grading import (
     AI_GRADING_DISCLAIMER, SUBJECTIVE_QTYPES, grade_subjective)
 from routes.question_routes import (
-    MASTERY_STEP, QTYPES, _auth_user, _check_objective, _err, _fetch_own,
+    MASTERY_STEP, QTYPES, _auth_user, _check_objective, _check_quality,
+    _err, _fetch_own,
     _grade, _judge_bool, _loads, _next_due, _ok, _question_data, _unix,
     _validate_ink_answer, _validate_payload)
 
@@ -801,7 +802,7 @@ def _confirm_item(cur, paper, row, user_id):
     fields, err = _validate_payload(payload, partial=False)
     if err:
         return None, err
-    err = _check_objective(fields)
+    err = _check_objective(fields) or _check_quality(fields)
     if err:
         return None, err
     vals = (fields['stem'], fields['qtype'],
@@ -1315,7 +1316,8 @@ def questions_apply_correction(qid):
             row = _fetch_own(cur, qid, user['id'])
             if not row:
                 return _err('not_found', '题目不存在', 404)
-            err = _check_objective(fields, base=row)
+            err = (_check_objective(fields, base=row)
+                   or _check_quality(fields, base=row))
             if err:
                 return err
             sets, vals = [], []

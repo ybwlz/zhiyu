@@ -1701,6 +1701,19 @@ def init_db():
         cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='review_schedule' AND COLUMN_NAME='origin'")
         if cur.fetchone()['c'] == 0:
             cur.execute("ALTER TABLE review_schedule ADD COLUMN origin VARCHAR(16) NOT NULL DEFAULT 'auto'")
+        # 复习历史（2026-12-31 学习遗留二）：连续天数/今日已复习此前
+        # 只看 review_schedule.last_reviewed_at 单字段，同一篇今天再
+        # 复习就把昨天的记录覆盖掉，连续天数永远算不准。每次打分
+        # 往 review_log 记一行，统计以日志为准（存量单字段作兜底）。
+        cur.execute("""CREATE TABLE IF NOT EXISTS review_log (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            user_id BIGINT NOT NULL,
+            doc_id BIGINT NOT NULL,
+            grade VARCHAR(16) NOT NULL DEFAULT '',
+            reviewed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_user_time (user_id, reviewed_at),
+            KEY idx_user_doc (user_id, doc_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
         # ── 闪卡库（2026-12-10 定案）：卡只来自用户指定的来源 ──
         # manual 手选 / ai 抽取确认 / wrong 错题转卡 / ink 手写转卡
         # （2026-12-12）；排程字段与 review_schedule 同一套简化 SM-2

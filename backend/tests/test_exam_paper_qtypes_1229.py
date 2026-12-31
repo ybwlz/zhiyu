@@ -229,8 +229,14 @@ class ExamPaperQtypesTest(unittest.TestCase):
         item = r.get_json()['data']['items'][0]
         self.assertEqual(item['qtype'], 'discussion')
         self.assertEqual(item['grading_points'], ['能量转化', '氧气来源'])
-        # AI 生成笔记作来源：依据标注来源类型
-        q = self._create_q(self.tok_a, source_type='note', source_id=999001,
+        # AI 生成笔记作来源：依据标注来源类型（quote 须真在该笔记里，
+        # 入库核验后才展示，见 test_web_learn_legacy2_1231）
+        rn = self.client.post('/api/docs', headers=self._h(self.tok_a), json={
+            'type': '笔记', 'title': 'AI 笔记', 'content': '某句原文在这里。',
+            'visibility': 'private'})
+        self.assertEqual(rn.status_code, 200, rn.get_data(as_text=True))
+        q = self._create_q(self.tok_a, source_type='note',
+                           source_id=rn.get_json()['id'],
                            source_kind='ai_note', source_quote='某句原文')
         self.assertEqual(q['source_kind'], 'ai_note')
         self.assertIn('AI 生成', q['basis']['label'])

@@ -669,9 +669,9 @@ def _get_daily_digest(user, args):
                 "FROM daily_digests WHERE digest_date <= CURDATE() "
                 "ORDER BY digest_date DESC LIMIT 1")
             digest = cur.fetchone()
-            cur.execute(
-                "SELECT COUNT(*) AS c FROM review_schedule "
-                "WHERE user_id=%s AND next_review_at <= NOW()", (user['id'],))
+            from routes.review_routes import _visible_due_from
+            cur.execute("SELECT COUNT(*) AS c " + _visible_due_from(),
+                        (user['id'], user['id']))
             review_due = cur.fetchone()['c']
             if use_resources():
                 cur.execute(
@@ -736,42 +736,17 @@ def _get_daily_question(user, args):
 
 
 def _get_review_stats(user, args):
-    # 与站内 /api/review/stats 同口径（2026-12-10 收口：只数已入队排期，
-    # 不再自动补种；读工具也不该写库）。此前引已删除的 _seed_candidates 必挂。
-    uid = user['id']
+    # 与站内 /api/review/stats 同口径（compute_review_stats 一份）：
+    # due 只数看得见的到期排期，连续天数以 review_log 历史为准。
+    from routes.review_routes import compute_review_stats
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT COUNT(*) AS c FROM review_schedule "
-                "WHERE user_id=%s AND next_review_at <= NOW()", (uid,))
-            due = cur.fetchone()['c']
-            cur.execute(
-                "SELECT COUNT(*) AS c FROM review_schedule "
-                "WHERE user_id=%s AND DATE(last_reviewed_at) = CURDATE()", (uid,))
-            done_today = cur.fetchone()['c']
-            cur.execute(
-                "SELECT COUNT(*) AS c FROM review_schedule "
-                "WHERE user_id=%s AND last_reviewed_at IS NOT NULL", (uid,))
-            reviewed_total = cur.fetchone()['c']
-            cur.execute(
-                "SELECT DISTINCT DATE(last_reviewed_at) AS d FROM review_schedule "
-                "WHERE user_id=%s AND last_reviewed_at IS NOT NULL "
-                "ORDER BY d DESC LIMIT 400", (uid,))
-            days = [r['d'] for r in cur.fetchall()]
+            stats = compute_review_stats(cur, user['id'])
+        conn.commit()
     finally:
         conn.close()
-    streak = 0
-    if days:
-        today = datetime.now().date()
-        cursor_day = today if days[0] == today else today - timedelta(days=1)
-        day_set = set(days)
-        while cursor_day in day_set:
-            streak += 1
-            cursor_day -= timedelta(days=1)
-    return {'due': due, 'done_today': done_today, 'streak': streak,
-            'reviewed_total': reviewed_total}
-
+    return stats
 
 def _submit_custom_pet(user, args):
     import custom_pets

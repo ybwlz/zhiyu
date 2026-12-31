@@ -118,7 +118,10 @@ class QuestionsTest(unittest.TestCase):
 
     # ── source_quote 溯源：创建/读取/更新都透传 ─────────────
     def test_source_quote_roundtrip(self):
-        q = self._create(self.tok_a, source_quote='1+1 的原文依据句。')
+        # 无来源笔记时用户自填依据原样透传；声称出自某篇笔记的
+        # quote 入库要核验真在原文（见 test_web_learn_legacy2_1231）
+        q = self._create(self.tok_a, source_type=None, source_id=None,
+                         source_quote='1+1 的原文依据句。')
         self.assertEqual(q['source_quote'], '1+1 的原文依据句。')
         r = self.client.get('/api/questions/%d' % q['id'],
                             headers=self._h(self.tok_a))
@@ -158,7 +161,7 @@ class QuestionsTest(unittest.TestCase):
         self.assertFalse(r.get_json()['data']['correct'])
         # 填空：多答案任一命中、不分大小写
         qb = self._create(self.tok_a, qtype='blank', options=None,
-                          answer=['Hello', 'hi'])
+                          stem='打招呼用英文说____', answer=['Hello', 'hi'])
         r = self.client.post('/api/questions/%d/attempts' % qb['id'],
                              json={'given_answer': ' hello '}, headers=self._h(self.tok_a))
         self.assertTrue(r.get_json()['data']['correct'])

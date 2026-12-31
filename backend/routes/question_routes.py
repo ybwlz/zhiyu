@@ -355,6 +355,67 @@ def _question_quality_ok(qtype, stem, options, answer):
     return True
 
 
+def _check_quality(fields, base=None):
+    """入库质量校验（与抽题 _question_quality_ok 同口径）。
+
+    此前入库只过 _check_objective，抽题却按质量校验跳过坏题——
+    填空没挖空、单选只有一个选项这类题能建进题库，却永远抽不到、
+    永远答不对（2026-12-31 学习遗留二）。建/改/试卷确认统一拦，
+    错误说人话、指出改哪里。"""
+    base = base or {}
+    qtype = fields.get('qtype', base.get('qtype'))
+    stem = fields.get('stem', base.get('stem'))
+    options = fields.get('options', _loads(base.get('options')))
+    answer = fields.get('answer', _loads(base.get('answer')))
+    if _question_quality_ok(qtype, stem, options, answer):
+        return None
+    if qtype == 'blank':
+        msg = ('这道填空题没法练：题干里要有空位（用 ____ 表示），'
+               '且答案不能还留在题干里，改好再入库')
+    elif qtype == 'multiple':
+        msg = ('这道多选题没法练：至少两个不重复的选项，'
+               '答案至少选两个，改好再入库')
+    else:
+        msg = ('这道选择题没法练：至少两个选项，选项文字不能空、'
+               '不能重复，改好再入库')
+    return _err('validation_error', msg, 400)
+
+
+_QUOTE_STRIP = re.compile(r'[\s#*`>~"“”‘’]+')
+
+
+def _quote_in_text(quote, content):
+    """source_quote 是否真在原文里（去空白/Markdown 记号后比对）。
+
+    按笔记出题此前只要求模型「原样抄」，从不核验：编的句子也
+    当「原文依据」展示给用户（2026-12-31 学习遗留二）。核验
+    不过一律剥掉不展示，题目本身保留。"""
+    if not isinstance(quote, str) or not quote.strip():
+        return False
+    q = _QUOTE_STRIP.sub('', quote).lower()
+    if not q:
+        return False
+    hay = _QUOTE_STRIP.sub('', content or '').lower()
+    return q in hay
+
+
+def _verify_quote_against_note(cur, fields, base, user):
+    """入库时核验 source_quote：声称出自某篇笔记就必须真在那篇
+    笔记里，核不到剥成 null（不展示编造句）；笔记不存在/不可见
+    同样剥掉。没声称来源笔记的原样保留（用户自填依据）。"""
+    base = base or {}
+    quote = fields.get('source_quote', base.get('source_quote'))
+    if not quote:
+        return
+    source_type = fields.get('source_type', base.get('source_type'))
+    source_id = fields.get('source_id', base.get('source_id'))
+    if source_type != 'note' or not source_id:
+        return
+    note, nerr = _fetch_note_for_generate(cur, source_id, user)
+    if nerr or not _quote_in_text(quote, (note or {}).get('content')):
+        fields['source_quote'] = None
+
+
 # 解析里的来源话术（2026-12-10 yao 当面定：解析是讲知识点的，直接讲
 # 为什么对、为什么错，不许说「笔记里列出…」「原文中…」这类提来源的话）。
 # 句首来源前缀：须带「里/中」或「列出/提到」等动词才剥，
@@ -405,12 +466,13 @@ def questions_create():
     fields, err = _validate_payload(body, partial=False)
     if err:
         return err
-    err = _check_objective(fields)
+    err = _check_objective(fields) or _check_quality(fields)
     if err:
         return err
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            _verify_quote_against_note(cur, fields, None, user)
             cur.execute("""INSERT INTO questions
                 (owner_id, stem, stem_image, qtype, options, answer, explanation,
                  source_quote, knowledge_tag, difficulty, source_type,
@@ -474,9 +536,11 @@ def questions_update(qid):
             row = _fetch_own(cur, qid, user['id'])
             if not row:
                 return _err('not_found', '题目不存在', 404)
-            err = _check_objective(fields, base=row)
+            err = (_check_objective(fields, base=row)
+                   or _check_quality(fields, base=row))
             if err:
                 return err
+            _verify_quote_against_note(cur, fields, row, user)
             sets, vals = [], []
             for col in ('stem', 'stem_image', 'qtype', 'explanation', 'source_quote',
                         'knowledge_tag',
@@ -1793,6 +1857,9 @@ def _draft_question(fields, user_id, note_id, now, source_type='note'):
         # 原文依据：模型给了就带上（00 §8.4 每道题必须附上）；没给
         # 也留 key、值为 null，题照常进预览，前端按无依据展示。
         'source_quote': fields.get('source_quote'),
+        # 核验标记：True=已核到真在原文；False=没核到/无原文，
+        # 前端明说，不把没核过的句子当原文依据展示
+        'source_quote_verified': bool(fields.get('source_quote')),
         # 知识点：模型给了就带上（入库随题落库）；没给为 null，
         # 掌握度地图里归「未分类」，不编造标签。
         'knowledge_tag': fields.get('knowledge_tag'),
@@ -1909,6 +1976,10 @@ def _generate_drafts_from_source(call_fn, user_id, count, qtypes,
             items.append(_draft_question(fields, user_id, None, now,
                                          source_type=None))
         elif basis == 'draft':
+            if fields.get('source_quote') and not _quote_in_text(
+                    fields['source_quote'],
+                    (notes[0].get('content') if notes else '')):
+                fields['source_quote'] = None
             draft = _draft_question(fields, user_id, None, now,
                                     source_type=None)
             draft['source_basis'] = 'draft'
@@ -1919,14 +1990,28 @@ def _generate_drafts_from_source(call_fn, user_id, count, qtypes,
             if not isinstance(sid, int) or isinstance(sid, bool) \
                     or sid not in by_id:
                 sid = None
-                quote = (fields.get('source_quote') or '').strip()
-                if len(quote) >= 6:
+            # 原文依据核验：模型标了哪篇也要核 quote 真在那篇里；
+            # 标错篇但真在另一篇（唯一命中）就纠正归属，核不到
+            # 任何一篇就剥掉 quote 不展示（编造句不冒充原文），
+            # 题目保留、前端明说没核到原文。
+            quote = (fields.get('source_quote') or '').strip()
+            if quote:
+                if sid is not None and _quote_in_text(
+                        quote, by_id[sid].get('content')):
+                    pass
+                else:
                     hits = [n['id'] for n in notes
-                            if quote in (n.get('content') or '')]
+                            if _quote_in_text(quote, n.get('content'))]
                     if len(hits) == 1:
                         sid = hits[0]
-                if sid is None and len(notes) == 1:
-                    sid = notes[0].get('id')
+                    elif len(hits) > 1 and sid in hits:
+                        pass
+                    else:
+                        fields['source_quote'] = None
+                        if sid is None and len(notes) == 1:
+                            sid = notes[0].get('id')
+            elif sid is None and len(notes) == 1:
+                sid = notes[0].get('id')
             if sid is None:
                 continue  # 多篇时标不出依据的题丢弃，不瞎标
             draft = _draft_question(fields, user_id, sid, now)

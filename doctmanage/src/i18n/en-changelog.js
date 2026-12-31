@@ -1,5 +1,7 @@
 // 更新日志页（界面文案 + versions 静态数组 summary/title/desc + 分类标签）
 export default {
+  '复习与题库': 'Review and question bank',
+  '到期复习超过 20 条时做完一批会自动续下一批，不再误报今日复习完成，连续天数也算得准了；练题时点「问 AI 这道题」回来，这一轮和没入库的草稿都还在；按笔记出题的原文依据会核对真在笔记里，核不到就明说，不拿编的句子冒充原文，建不进永远答不对的题。': 'When more than 20 reviews are due, finishing a batch loads the next one instead of falsely saying today\'s review is complete, and streaks count correctly. Asking AI about a question and coming back keeps your round and unsaved drafts. Source quotes from note-based generation are verified against the note; unverifiable ones are called out instead of passed off as original text, and questions that could never be answered can no longer be saved.',
   '版本档案': 'Version archive',
   '知屿知识库的每一次迭代，都记录在这里。': 'Every iteration of the Zhiyu knowledge base is recorded here.',
   '订阅更新 · 当前版本 v{v}': 'Subscribe to updates · Current version v{v}',
