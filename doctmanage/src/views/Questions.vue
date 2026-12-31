@@ -680,15 +680,18 @@ const rubricBusy = ref(false)
 const rubricConfirmed = ref(null)
 const rubricDraft = ref(null)
 const rubricPaste = ref('')
+let rubricSeq = 0 // 连开两题的标准：旧请求后回来不盖新题
 async function openRubric(q) {
+  const seq = ++rubricSeq
   rubricOpen.value = true; rubricLoading.value = true; rubricError.value = ''
   rubricPaste.value = ''; rubricConfirmed.value = null; rubricDraft.value = null
   try {
     const r = await api.get(`/questions/${q.id}/rubric`)
+    if (seq !== rubricSeq) return
     rubricConfirmed.value = r.data.data?.confirmed || null
     rubricDraft.value = r.data.data?.draft || null
-  } catch (e) { rubricError.value = errMsg(e, tr('评分标准没加载出来')) }
-  rubricLoading.value = false
+  } catch (e) { if (seq === rubricSeq) rubricError.value = errMsg(e, tr('评分标准没加载出来')) }
+  if (seq === rubricSeq) rubricLoading.value = false
 }
 async function generateRubric() {
   if (rubricBusy.value) return
@@ -813,6 +816,9 @@ async function loadGenNotes(force = false) {
   try {
     const r = await api.get('/docs', { params: { scope: 'mine' } })
     genNotes.value = Array.isArray(r.data) ? r.data : (r.data?.items || [])
+    // 列表刷新后已选里可能留着已删/转私密的 id：剔掉，计数与 chips 才对得上
+    const alive = new Set(genNotes.value.map(n => n.id))
+    pickedNotes.value = pickedNotes.value.filter(id => alive.has(id))
   } catch (e) { notesError.value = errMsg(e, tr('你的笔记没加载出来')) }
   notesLoading.value = false
 }
@@ -894,6 +900,8 @@ async function saveDrafts() {
 let swipeX = null
 let swipeY = null
 function swipeStart(e) {
+  // 起点在选项/输入框/按钮上是操作控件，不是翻题手势
+  if (e.target?.closest?.('button,input,textarea,select,label,a,[contenteditable]')) { swipeX = null; swipeY = null; return }
   swipeX = e.changedTouches?.[0]?.clientX ?? null
   swipeY = e.changedTouches?.[0]?.clientY ?? null
 }

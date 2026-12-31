@@ -7,7 +7,7 @@
 <span class="meta">{{ $t('聊天时自动提取值得长期记住的事。关掉后不再新记，已记的保留。') }}</span></div>
 <button class="btn" :class="{on:autoExtract}" :disabled="loading||!!loadError||savingAuto" @click="toggleAuto">{{savingAuto?$t('保存中…'):(autoExtract?$t('已开启'):$t('已关闭'))}}</button></div>
 <h2 class="sec">{{ $t('手动加一条') }}</h2>
-<div class="form"><input v-model="newText" class="grow" :aria-label="$t('如：复习时先给提纲再展开')" :placeholder="$t('如：复习时先给提纲再展开')" maxlength="300" @keyup.enter="add"/>
+<div class="form"><input v-model="newText" class="grow" :aria-label="$t('如：复习时先给提纲再展开')" :placeholder="$t('如：复习时先给提纲再展开')" maxlength="200" @keyup.enter="add"/>
 <button class="btn primary" :disabled="adding||!newText.trim()" @click="add">{{adding?$t('添加中…'):$t('记住')}}</button></div>
 <h2 class="sec">{{ $t('已记住的') }}<template v-if="!loading&&!loadError">{{ $t('（{n} 条）', { n: items.length }) }}</template></h2>
 <div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
@@ -15,7 +15,7 @@
 <EmptyState v-else-if="!items.length" icon="bot" :title="$t('还没有记住什么')" :text="$t('多和 AI 聊聊，它会自己记；也可以在上面手动加一条')" />
 <div v-for="it in items" :key="it.id" class="row"><div class="row-main">
 <template v-if="editingId===it.id">
-<input v-model="editText" class="grow" maxlength="300" @keyup.enter="saveEdit(it)"/>
+<input v-model="editText" class="grow" maxlength="200" @keyup.enter="saveEdit(it)"/>
 </template>
 <template v-else>
 <b>{{it.content}}</b>

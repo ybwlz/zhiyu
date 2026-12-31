@@ -278,7 +278,8 @@ def add_item(conn, user_id, content, category='fact', key='', source='',
 
 
 def update_item(conn, user_id, item_id, content, category=None):
-    """用户在记忆页改一条：敏感拦下、只能改自己的。"""
+    """用户在记忆页改一条：敏感拦下、只能改自己的；改成与另一条
+    已生效记忆一模一样返回 'duplicate'（不堆重复条目）。"""
     content = str(content or '').strip()[:200]
     if not content or is_sensitive(content):
         return False
@@ -288,6 +289,10 @@ def update_item(conn, user_id, item_id, content, category=None):
         row = cur.fetchone()
         if not row:
             return False
+        norm = _normalize(content)
+        for r in _fetch_items(cur, user_id, ('pending', 'confirmed')):
+            if r['id'] != item_id and _normalize(r['content']) == norm:
+                return 'duplicate'
         cat = category if category in CATEGORIES else row['category']
         cur.execute(
             "UPDATE ai_memory_items SET content=%s, category=%s, "

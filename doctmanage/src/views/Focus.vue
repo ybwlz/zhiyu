@@ -125,6 +125,8 @@ return out})
 function heatLabel(c){const[,m,d]=c.date.split('-');return tr('{a}月{b}日 · {c}', { a: parseInt(m), b: parseInt(d), c: c.minutes>0?tr('专注 {a} 分钟',{a:c.minutes})+(c.sessions?tr('（{a} 次）',{a:c.sessions}):''):tr('没专注') })}
 // 数据回来后默认选中最近有专注的一天（没有就今天），并把横滑滚到最近
 function heatInit(){const days=heatDays.value;if(!days.length)return
+// 回前台刷新不重置：用户已点的那天还在数据里就保留选中与滚动位置
+if(heatSel.value && days.some(d=>d.date===heatSel.value.date))return
 const last=[...days].reverse().find(d=>d.minutes>0)||days[days.length-1]
 heatSel.value={date:last.date,minutes:last.minutes||0,sessions:last.sessions||0,level:heatLevel(last.minutes||0)}
 nextTick(()=>{if(heatWrap.value)heatWrap.value.scrollLeft=heatWrap.value.scrollWidth})}

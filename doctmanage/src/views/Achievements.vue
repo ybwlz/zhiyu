@@ -95,7 +95,7 @@ loading.value=false;if(!loadError.value){loadFoot();loadRewards()}}
 function applyClaim(a,t,res){
 t.reward_state='claimed'
 if(data.value){if(res?.balance!=null)data.value.coin_balance=res.balance
-data.value.claimable_total=Math.max(0,(data.value.claimable_total||0)-t.reward_coins)}}
+if(!res?.already_claimed)data.value.claimable_total=Math.max(0,(data.value.claimable_total||0)-t.reward_coins)}}
 async function claim(a,t){const k=a.key+'-'+t.tier;if(claiming.value||claimingAll.value)return;claiming.value=k
 try{const r=(await api.post('/achievements/claim',{key:a.key,tier:t.tier})).data
 applyClaim(a,t,r)
@@ -105,7 +105,7 @@ async function claimAll(){if(claimingAll.value||claiming.value)return;claimingAl
 const list=[...claimable.value];let done=0,coins=0
 for(const {a,t} of list){
 try{const r=(await api.post('/achievements/claim',{key:a.key,tier:t.tier})).data
-applyClaim(a,t,r);done++;coins+=t.reward_coins}
+applyClaim(a,t,r);if (!r?.already_claimed) { done++; coins += t.reward_coins }}
 catch(e){toast.error(tr('领了 {a} 档后停下了，还剩 {b} 档没领，再点一次继续', { a: done, b: list.length-done }));break}}
 if(done===list.length)toast.success(tr('一共领到了 {a} 知屿币', { a: coins }))
 claimingAll.value=false;if(done)loadRewards()}

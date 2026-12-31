@@ -2131,8 +2131,8 @@ def ai_chat(user=None):
         question = '请描述这张图片的内容'
     if chat_file is not None and not question:
         question = '请阅读这份文件并总结要点'
-    if not question or len(question) > 500:
-        return jsonify({'error': '问题需在 1-500 字内'}), 400
+    if not question or len(question) > 4000:
+        return jsonify({'error': '问题需在 1-4000 字内'}), 400
     # AI 读文件（对账第 25 步切片 4）：复用 import 解析链在内存里解析成
     # 文字喂模型，不落盘、不建笔记草稿。解析失败（不支持类型/超大/损坏/
     # 扫描件 PDF）原样透传 import 的错误；配额只做只读拦截，不登记文件。

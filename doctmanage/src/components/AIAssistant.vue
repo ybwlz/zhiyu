@@ -128,6 +128,27 @@
             <div v-if="visibleActions(m, i).length" class="ai-actions">
               <button v-for="(a, ai) in visibleActions(m, i)" :key="ai" class="ai-act" @click="runAction(a)"><AppIcon v-if="a.icon" :name="a.icon" /> {{ a.label }}</button>
             </div>
+            <!-- 破坏性工具挂起确认：后端发 confirm_required 后停流，这里确认才真执行 -->
+            <div v-if="m.confirmReq && !m.confirmDone" class="ai-confirm-card">
+              <p>{{ m.confirmReq.summary || $t('AI 想做这件事，确认后才会执行：') }}</p>
+              <div class="ai-actions">
+                <button class="ai-act" type="button" :disabled="m.confirmBusy" @click="confirmTool(m, true)">{{ m.confirmBusy ? $t('执行中…') : $t('确认执行') }}</button>
+                <button class="ai-act" type="button" :disabled="m.confirmBusy" @click="confirmTool(m, false)">{{ $t('取消，不做了') }}</button>
+              </div>
+            </div>
+            <!-- AI 出题草稿卡：题目在这里过目，点收进题库才逐条入库 -->
+            <div v-if="m.questionDrafts?.length" class="ai-qdraft-card">
+              <p>{{ $t('出好了 {a} 道题，过目后收进题库：', { a: m.questionDrafts.length }) }}</p>
+              <div v-for="(qd, qi) in m.questionDrafts" :key="qi" class="ai-qdraft">
+                <b>{{ qi + 1 }}. {{ qd.stem }}</b>
+                <span v-for="o in qd.options || []" :key="o.key">{{ o.key }}. {{ o.text }}</span>
+                <span class="ai-qdraft-ans">{{ $t('答案：{a}', { a: Array.isArray(qd.answer) ? qd.answer.join('、') : qd.answer }) }}<template v-if="qd.explanation"> · {{ qd.explanation }}</template></span>
+              </div>
+              <div class="ai-actions">
+                <button class="ai-act" type="button" :disabled="m.qdraftBusy || m.qdraftSaved" @click="saveQuestionDrafts(m)">{{ m.qdraftSaved ? $t('已收进题库') : m.qdraftBusy ? $t('收进题库中…') : $t('收进题库') }}</button>
+                <button class="ai-act" type="button" :disabled="m.qdraftBusy" @click="router.push('/zhiyu/questions')">{{ $t('去题库练') }}</button>
+              </div>
+            </div>
             <!-- 每条 AI 回答的操作（P1-16）：复制 / 重新生成 / 点赞 -->
             <div v-if="m.role === 'assistant' && m.content && !m.stream && hasPrevUser(i) && !isFileCard(m, i)" class="ai-msg-ops">
               <button class="ai-op" type="button" @click="copyMsg(m)"><AppIcon name="copy" /> {{ m.copied ? $t('已复制') : $t('复制') }}</button>
@@ -853,6 +874,7 @@ const switchSession = async (id) => {
   if (s) {
     // 服务端会话首次点进才拉详情（列表接口不带消息）
     if (isServerId(s.id) && !s._loaded) await loadSessionDetail(s)
+    if (currentSessionId.value !== id) return // 慢详情回来时已切去别的会话，不盖当前消息
     messages.value = s.messages
     scrollToBottom()
   }
@@ -919,6 +941,50 @@ const leavePage = () => {
   else router.push('/zhiyu/learn')
 }
 
+// 破坏性工具确认：确认才执行，取消丢弃；结果追加进这条回答
+const confirmTool = async (m, confirm) => {
+  if (!m.confirmReq || m.confirmBusy || m.confirmDone) return
+  m.confirmBusy = true
+  try {
+    const r = await api.post('/ai/tool-confirm', { tool_call_id: m.confirmReq.tool_call_id, confirm })
+    m.confirmDone = true
+    const note = confirm
+      ? (r.data?.follow_up || r.data?.message || tr('已执行。'))
+      : tr('已取消，没有执行。')
+    m.content = ((m.content || '').trim() ? m.content.trim() + '\n\n' : '') + note
+    if (confirm && r.data?.executed) window.dispatchEvent(new CustomEvent('zhiyu:ai-changed'))
+  } catch (e) {
+    m.confirmDone = true
+    m.content = ((m.content || '').trim() ? m.content.trim() + '\n\n' : '') +
+      tr('这个确认已过期或没执行成，再说一次让我重新来。')
+  }
+  m.confirmBusy = false
+  scrollToBottom()
+}
+// AI 出题草稿收进题库：逐条入库，部分失败只重试没成的
+const saveQuestionDrafts = async (m) => {
+  if (!m.questionDrafts?.length || m.qdraftBusy || m.qdraftSaved) return
+  m.qdraftBusy = true
+  const failed = []
+  let saved = 0
+  for (const d of m.questionDrafts) {
+    if (d._saved) { saved += 1; continue }
+    try {
+      await api.post('/questions', {
+        stem: d.stem, qtype: d.qtype, options: d.options, answer: d.answer,
+        explanation: d.explanation, source_quote: d.source_quote,
+        material: d.material, grading_points: d.grading_points,
+        source_kind: d.source_kind, source_anchor: d.source_anchor,
+        knowledge_tag: d.knowledge_tag, difficulty: d.difficulty,
+        source_type: d.source_type, source_id: d.source_id,
+      })
+      d._saved = true; saved += 1
+    } catch { failed.push(d) }
+  }
+  m.qdraftBusy = false
+  if (!failed.length) { m.qdraftSaved = true; toast.success(tr('收进题库 {a} 道题', { a: saved })) }
+  else toast.error(tr('{a} 道没收进去，已收的不会重复，再点一次只重试没成的', { a: failed.length }))
+}
 const pushAssistant = (html) => {
   messages.value.push({ role: 'assistant', content: html, html: true })
   scrollToBottom()
@@ -1012,8 +1078,8 @@ const askQuestion = async (text, images = []) => {
       const err = await resp.json().catch(() => ({}))
       if (resp.status === 402) assistantMsg.content = tr('免费额度已用完，可去知屿币商城兑换 AI 次数。')
       else if (resp.status === 401) assistantMsg.content = tr('登录已过期，请重新登录后再问。')
-      else assistantMsg.content = tr('AI 这会儿没答上来，请稍后再试。')
-      assistantMsg.failed = resp.status !== 402
+      else assistantMsg.content = (typeof err.error === 'string' && err.error) || tr('AI 这会儿没答上来，请稍后再试。')
+      assistantMsg.failed = resp.status !== 402 && resp.status !== 400
       assistantMsg.stream = false
       scrollToBottom()
     } else {
@@ -1043,6 +1109,11 @@ const askQuestion = async (text, images = []) => {
               // 模型决定出草稿卡：正文进 draft，气泡只留它的一句收尾
               assistantMsg.draft = obj.note_draft
               assistantMsg.fileCard = true
+            } else if (obj.confirm_required) {
+              // 破坏性工具被挂起：出确认卡，用户点了才调 tool-confirm 真执行
+              assistantMsg.confirmReq = obj.confirm_required
+            } else if (obj.question_drafts) {
+              assistantMsg.questionDrafts = obj.question_drafts.items || obj.question_drafts || []
             } else if (obj.tool_call) {
               // 工具调用细节不展示（既定形态），只等正文与依据
             } else if (obj.error) {
@@ -1141,6 +1212,10 @@ const askQuestion = async (text, images = []) => {
       }
       // 声明行是给系统的指令，从用户看到的回复里去掉
       assistantMsg.content = assistantMsg.content.replace(/【知屿应用[:：][^】]*】/g, '').replace(/【知屿操作[:：][^】]*】/g, '').replace(/【知屿标题[:：][^】]*】/g, '').trim()
+      if (!assistantMsg.content.trim() && !assistantMsg.draft && !assistantMsg.confirmReq && !assistantMsg.questionDrafts?.length) {
+        assistantMsg.content = tr('AI 这会儿没答上来，请稍后再试。')
+        assistantMsg.failed = true
+      }
       // 存为笔记只跟模型出的草稿卡走（2026-12-29 复走：此前每条回答
       // 都常驻挂「存为笔记」，问「你会做什么」也挂，控件堆叠且回潮
       // yao 定案——普通问答只给回答，想存说一声模型出卡确认）。
@@ -1173,14 +1248,14 @@ const askQuestion = async (text, images = []) => {
       assistantMsg.stopped = true
       if (!assistantMsg.fileCard) {
         assistantMsg.content = (assistantMsg.content || '').trim()
-          ? assistantMsg.content + tr('\\n\\n（已停止）') : tr('已停止。')
+          ? assistantMsg.content + tr('\n\n（已停止）') : tr('已停止。')
       }
     } else {
       flushType()
       assistantMsg.failed = true
       if (!assistantMsg.fileCard) {
         assistantMsg.content = (assistantMsg.content || '').trim()
-          ? assistantMsg.content + tr('\\n\\n（回答中断，可点重试）')
+          ? assistantMsg.content + tr('\n\n（回答中断，可点重试）')
           : tr('网络不通，AI 没答上来，可点重试。')
       }
     }
@@ -1602,6 +1677,10 @@ watch(open, (v) => {
 }
 /* 流式中的纯文本：与正文同款排版（不再是等宽字体） */
 .ai-answer.ai-streaming { white-space: pre-wrap; }
+.ai-confirm-card, .ai-qdraft-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.ai-confirm-card p, .ai-qdraft-card p { margin: 0 0 8px; }
+.ai-qdraft { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.ai-qdraft-ans { color: var(--text2); font-size: var(--fs-sm); }
 /* 水墨晕染：新块从淡+糊渐显到实，像墨在纸上洇开 */
 @keyframes ai-ink-in {
   from { opacity: 0; filter: blur(5px); }

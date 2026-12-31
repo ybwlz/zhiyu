@@ -63,6 +63,10 @@
       @cta="$router.push('/zhiyu/notes')" @cta-secondary="$router.push('/zhiyu/admin')" />
 
     <div v-else class="rv-loading">{{ $t('加载中…') }}</div>
+    <p v-if="loaded && !statsKnown && !current" class="rv-loading">
+      {{ $t('复习情况没加载出来，今天复习了多少还不知道。') }}
+      <button class="rv-open" type="button" style="max-width:220px" @click="loadStats">{{ $t('重试加载统计') }}</button>
+    </p>
   </div>
 </template>
 

@@ -238,6 +238,7 @@ async function loadGenNotes(force = false) {
   try {
     const r = await api.get('/docs', { params: { scope: 'mine' } })
     genNotes.value = Array.isArray(r.data) ? r.data : (r.data?.items || [])
+    if (genNoteId.value && !genNotes.value.some(n => n.id === genNoteId.value)) genNoteId.value = null
   } catch (e) { genNotesError.value = errMsg(e, tr('你的笔记没加载出来')) }
   genNotesLoading.value = false
 }
@@ -283,7 +284,7 @@ async function saveGenDrafts() {
   }
   genSaving.value = false
 }
-function reload() { tab.value === 'all' ? loadAll() : loadDue() }
+function reload() { tab.value === 'all' ? loadAll() : loadDue(doneCount.value > 0) }
 function openEdit(c) {
   editing.value = c
   editForm.value = { front: c.front || '', back: c.back || '', deck: c.deck || '' }

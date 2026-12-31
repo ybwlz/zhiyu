@@ -172,6 +172,8 @@ def put_memory_item(item_id, user=None):
         ok = update_item(conn, user['id'], item_id, content,
                          data.get('category'))
         conn.commit()
+        if ok == 'duplicate':
+            return jsonify({'error': '这条已经记过了，不用重复记'}), 400
     finally:
         conn.close()
     if not ok:
