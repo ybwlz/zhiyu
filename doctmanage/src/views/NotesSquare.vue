@@ -586,6 +586,7 @@ export default {
           this.feedMoreError = ''
         }
         this.notes = rows
+        this.syncFollowed(rows)
         this.liked = {}; this.faved = {}
         for (const n of this.notes) {
           if (n.liked_by_me) this.liked[n.id] = true
@@ -633,6 +634,7 @@ export default {
         const res = await api.get('/docs', { params: this.feedParams(nextPage) })
         if (seq !== this._feedSeq) return
         const rows = res.data || []
+        this.syncFollowed(rows)
         this.notes = mergeNotePage(this.notes, rows)
         for (const n of rows) {
           if (n.liked_by_me) this.liked[n.id] = true
@@ -663,6 +665,7 @@ export default {
         const res = await api.get('/search', { params })
         if (seq !== this._feedSeq) return
         const rows = res.data?.results || []
+        this.syncFollowed(rows)
         this.notes = mergeNotePage(this.notes, rows)
         for (const n of rows) {
           if (n.liked_by_me) this.liked[n.id] = true
@@ -802,11 +805,25 @@ export default {
       }
       this.seriesMoreLoading = false
     },
+    // 服务端逐行带 author_followed_by_me：并入关注集。关注列表只回
+    // 前 200 人，关注超 200 时靠它才不把已关注作者谎报成「+ 关注」
+    // （点下去会无确认地取关）。
+    syncFollowed(rows) {
+      const hit = (rows || []).filter((n) => n.author_followed_by_me && n.user_id)
+      if (!hit.length) return
+      const s = new Set(this.followingIds)
+      hit.forEach((n) => s.add(n.user_id))
+      this.followingIds = s
+    },
     setTab(key) {
       // 搜索中切 tab = 退出搜索去那个 tab：此前只换高亮、内容还是
       // 搜索结果，合集 tab 下连清除入口都藏了（2026-12-30 二走）
       if (this.search) this.clearSearchState()
       this.tab = key
+      // tab 进 URL：刷新/点进笔记再回退，落在同一个 tab（与好友/动态同口径）
+      if (this.$route.query.tab !== key) {
+        this.$router.replace({ query: { ...this.$route.query, tab: key } })
+      }
       if (key === 'following') this.loadFollowing()
       if (key === 'series') {
         if (!this.seriesLoaded) this.loadSeries()
@@ -1310,18 +1327,26 @@ export default {
       return t('{m}月{d}日', { m: d.getMonth() + 1, d: d.getDate() })
     },
   },
+  watch: {
+    // 浏览器前进/后退改了 ?tab= 时界面跟上（setTab 自己 replace 的同值不触发）
+    '$route.query.tab'(v) {
+      if (v && v !== this.tab && this.tabs.some((x) => x.key === v)) this.setTab(v)
+    },
+  },
   mounted() {
     this.loadMe()
     this.loadHistory()
     // 支持从首页科目图谱带 ?type= / ?search= 进来
     const tp = this.$route.query.type
     if (tp) this.typeFilter = String(tp)
+    const tb = this.$route.query.tab
+    if (this.tabs.some((x) => x.key === tb)) this.tab = tb
     const sq = this.$route.query.search
     if (sq) { this.search = String(sq) }
-    this.load()
+    if (this.tab === 'series') this.loadSeries()
+    else { this.load(); this.loadSeries(true) }
     this.loadTypes()
     this.loadFollowing()
-    this.loadSeries(true)
     if (this.search) { this.loadSearchSeries(); this.loadSearchUsers(); this.loadSearchTags() }
     document.addEventListener('visibilitychange', this.onVisible)
     window.addEventListener('zhiyu:net-recovered', this.onVisible)

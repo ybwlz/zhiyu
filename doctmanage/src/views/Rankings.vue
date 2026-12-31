@@ -121,6 +121,10 @@ export default {
     setTab(key) {
       if (key === this.tab) return
       this.tab = key
+      // 切榜同步 URL：刷新/分享/回退落在同一个榜（挂载已读 ?type=）
+      if (this.$route.query.type !== key) {
+        this.$router.replace({ query: { ...this.$route.query, type: key } })
+      }
       // 切回已缓存的榜也静默刷新：缓存只免骨架，不许永远停在第一次的旧榜
       this.load()
     },
@@ -179,7 +183,7 @@ export default {
   mounted() {
     // 支持从广场带 ?type=likes|favorites 进来（默认热度榜）
     const t = this.$route.query.type
-    if (t === 'likes' || t === 'favorites') this.tab = t
+    if (t === 'likes' || t === 'favorites' || t === 'heat') this.tab = t
     this.load()
     this._onNetBack = () => { if (!document.hidden) this.load() }
     window.addEventListener('zhiyu:net-recovered', this._onNetBack)

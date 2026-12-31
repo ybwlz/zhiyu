@@ -289,7 +289,8 @@ const requestFriend = async (u) => {
   if (requesting.value.has(u.id)) return
   requesting.value = new Set(requesting.value).add(u.id)
   try {
-    const res = await api.post('/friends/request', { user_id: u.username })
+    // 传数字 id：纯数字用户名传过去会被后端当 id，申请发给另一个人
+    const res = await api.post('/friends/request', { user_id: u.id })
     toast.success(res.data?.auto_accepted ? tr('对方也申请了你，已成为好友') : tr('好友申请已发送'))
     // 本地先记一笔：按钮立刻变「申请中/已是好友」，不等列表刷新回来才防重复点
     if (!friendList.value.some(x => x.other_id === u.id)) {

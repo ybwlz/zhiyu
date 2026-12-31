@@ -515,6 +515,21 @@ def list_docs():
                     for r in rows:
                         r['liked_by_me'] = r['id'] in liked_set
                         r['faved_by_me'] = r['id'] in faved_set
+                    # 作者是否已关注：广场关注按钮此前只靠关注列表前
+                    # 200 人判断，关注超 200 时已关注作者谎报「+ 关注」，
+                    # 点下去无确认地取关。按本页作者批量查，如实带回。
+                    author_ids = sorted({r['user_id'] for r in rows
+                                         if r.get('user_id')})
+                    followed_set = set()
+                    if author_ids:
+                        ph = ','.join(['%s'] * len(author_ids))
+                        cur.execute(
+                            "SELECT followee_id FROM follows "
+                            "WHERE follower_id=%s AND followee_id IN (" + ph + ")",
+                            [user['id']] + author_ids)
+                        followed_set = {r['followee_id'] for r in cur.fetchall()}
+                    for r in rows:
+                        r['author_followed_by_me'] = r.get('user_id') in followed_set
                 # 每篇挂标签（批量一次查询，不 N+1；登录与否都挂）
                 _attach_tags(cur, rows)
                 # 私有笔记的封面/预览图/正文图片换签名 URL（公开原样）

@@ -95,6 +95,7 @@ export default {
   "数学": "Mathematics",
   "高数 / 线代 / 概率论，公式与题型一网打尽": "Calculus / Linear Algebra / Probability — formulas and problem types covered",
   "高等数学": "Calculus",
+  '中学公式': 'Middle-School Formulas',
   "极限、导数、积分、级数、多元微积分": "Limits, derivatives, integrals, series and multivariable calculus",
   "线性代数": "Linear Algebra",
   "行列式、矩阵、向量组、特征值、二次型": "Determinants, matrices, vector sets, eigenvalues and quadratic forms",

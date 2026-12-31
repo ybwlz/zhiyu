@@ -613,7 +613,7 @@ def users_recommended(user=None):
             cur.execute(f"""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, CASE WHEN u.profile_visible=0 THEN 0 ELSE u.points END AS points, CASE WHEN u.profile_visible=0 THEN NULL ELSE u.bio END AS bio, u.public_id,
                 (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id=u.id) AS fans
                 FROM users u
-                WHERE u.id<>%s AND u.search_visible=1 AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
+                WHERE u.id<>%s AND u.search_visible=1 AND COALESCE(u.banned,0)=0 AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
                 AND {exists_sql}
                 ORDER BY fans DESC, u.id DESC LIMIT 20""", (user['id'], user['id']))
             rows = cur.fetchall()
@@ -649,15 +649,17 @@ def user_search(user=None):
     # LIKE 通配符转义：搜 %/_ 只按字面找，不许放大成全站匹配
     esc = q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
     like = '%' + esc + '%'
+    # 封禁用户不进搜人结果（搜到了也关注/加好友不了，纯误导）；本人搜自己除外
     where = """(username LIKE %s ESCAPE '\\\\' OR nickname LIKE %s ESCAPE '\\\\')
-                AND cancelled_at IS NULL AND (search_visible=1 OR id=%s)"""
+                AND cancelled_at IS NULL AND (search_visible=1 OR id=%s)
+                AND (COALESCE(banned,0)=0 OR id=%s)"""
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             total = None
             if paged:
                 cur.execute(f"SELECT COUNT(*) AS n FROM users WHERE {where}",
-                            (like, like, user['id']))
+                            (like, like, user['id'], user['id']))
                 total = cur.fetchone()['n']
             # search_visible 关的人搜不到（本人搜自己除外）；
             # 主页关了的人币数遮蔽（与关注/粉丝列表同口径）；
@@ -669,7 +671,7 @@ def user_search(user=None):
                 WHERE {where}
                 ORDER BY (username=%s) DESC, (username LIKE %s ESCAPE '\\\\') DESC, id ASC
                 LIMIT %s OFFSET %s""",
-                (user['id'], like, like, user['id'], q, esc + '%', limit, offset))
+                (user['id'], like, like, user['id'], user['id'], q, esc + '%', limit, offset))
             rows = cur.fetchall()
             if rows:
                 ids = [r['id'] for r in rows if r['id'] != user['id']]

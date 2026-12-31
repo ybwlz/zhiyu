@@ -30,7 +30,7 @@
       <p class="eg-title">{{ $t('登录后查看动态') }}</p>
       <p class="eg-desc">{{ $t('动态时间线需要登录后才能看到。') }}</p>
       <div class="eg-actions">
-        <button class="eg-btn primary" @click="router.push({ path: '/login', query: { redirect: '/zhiyu/activity' } })">{{ $t('去登录') }}</button>
+        <button class="eg-btn primary" @click="router.push({ path: '/login', query: { redirect: route.fullPath } })">{{ $t('去登录') }}</button>
       </div>
     </div>
     <div v-else-if="loadError" class="empty empty-guide">
@@ -125,13 +125,14 @@
 
 <script setup>
 import { t as tr } from '@/i18n/index.js'
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { cleanText } from '@/utils/mdText.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import toast from '@/utils/toast.js'
+import { humanError } from '@/utils/humanError.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -143,11 +144,13 @@ const scope = ref(route.query.scope === 'following' ? 'following' : 'mine') // m
 const loading = ref(true)
 const loadError = ref('')
 const mineDocs = ref([])
+const mineLoaded = ref(false)
 const publicDocs = ref([]) // 关注的人的公开笔记（服务端 following=1 过滤，不全量拉公开列表）
 const followingIds = ref(new Set())
 const followingLoaded = ref(false)
 const followingLoading = ref(false)
-const followingCount = computed(() => followingIds.value.size)
+const followingTotal = ref(0) // 真总数（关注列表只回前 200 人，徽标不拿上限冒充）
+const followingCount = computed(() => Math.max(followingTotal.value, followingIds.value.size))
 const visibleCount = ref(PAGE_STEP)
 const brokenAvatars = ref(new Set())
 const seriesList = ref([]) // 关注的人的公开合集：章节不散列，合集只占一个入口
@@ -164,6 +167,7 @@ const loadMine = async () => {
   try {
     const res = await api.get('/docs?scope=mine&t=' + Date.now())
     mineDocs.value = res.data || []
+    mineLoaded.value = true
     loadError.value = ''
     refreshWarn.value = false
   } catch (e) {
@@ -183,12 +187,13 @@ const loadFollowing = async (force = false) => {
     if (!meId) { followingIds.value = new Set(); followingLoaded.value = true; return }
     const res = await api.get('/users/' + meId + '/following')
     followingIds.value = new Set((res.data || []).map((u) => u.id))
+    followingTotal.value = Number(res.headers?.['x-total-count'] ?? followingIds.value.size)
     if (followingIds.value.size > 0) {
       const [pub, ser] = await Promise.all([
         api.get('/docs?scope=public&following=1&t=' + Date.now()),
         // 章节笔记已被后端从公开列表排除（只占一个入口）；合集本身并进来，
         // 否则关注的人更新合集在动态里完全隐形。合集拉失败不拖垮整页。
-        api.get('/series?limit=100').catch(() => ({ data: { items: [] } })),
+        api.get('/series?following=1&limit=100').catch(() => ({ data: { items: [] } })),
       ])
       // 备注拉失败不拖垮动态：没有备注就显示昵称
       api.get('/friends').then((fr) => {
@@ -197,13 +202,16 @@ const loadFollowing = async (force = false) => {
           .map((x) => [x.other_id, x.remark]))
       }).catch(() => {})
       publicDocs.value = pub.data || []
+      // 合集已由服务端 following=1 过滤（此前拉全站前 100 本前端筛，
+      // 关注者的合集会被整批挤掉）；这里只留有公开章节的
       seriesList.value = (ser.data?.data?.items || ser.data?.items || [])
-        .filter((x) => followingIds.value.has(x.user_id) && (x.chapter_count || 0) > 0)
+        .filter((x) => (x.chapter_count || 0) > 0)
     } else {
       publicDocs.value = []
       seriesList.value = []
     }
     followingLoaded.value = true
+    loadError.value = ''
     refreshWarn.value = false
   } catch (e) {
     // 已有列表时刷新失败留旧明说；首拉失败才整页报错可重试
@@ -216,14 +224,21 @@ const loadFollowing = async (force = false) => {
 const setScope = async (s) => {
   if (scope.value === s) return
   scope.value = s
-  if (route.query.scope !== s) router.replace({ query: { ...route.query, scope: s } })
   typeFilter.value = ''
   visibleCount.value = PAGE_STEP
+  // 错误不串维度：切走后旧维度的加载失败不许挡住新维度
+  loadError.value = ''
+  const q = { ...route.query, scope: s }
+  delete q.type
+  router.replace({ query: q })
   if (s === 'following' && !followingLoaded.value) {
     loading.value = true
-    loadError.value = ''
     await loadFollowing()
     loading.value = false
+  } else if (s === 'mine' && !mineLoaded.value) {
+    // 深链进关注维度后切回「我的动态」：没拉过必须补拉，
+    // 否则空列表被画成「还没有动态」假空状态
+    await loadMine()
   }
 }
 
@@ -322,8 +337,22 @@ const records = computed(() => {
   return list.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
 })
 
-const typeFilter = ref('')
-const setType = (t) => { typeFilter.value = t; visibleCount.value = PAGE_STEP }
+const typeFilter = ref(route.query.type ? String(route.query.type) : '')
+const setType = (t) => {
+  typeFilter.value = t
+  visibleCount.value = PAGE_STEP
+  // 分类进 URL：刷新/分享链接落在同一分类
+  const q = { ...route.query }
+  if (t) q.type = t; else delete q.type
+  router.replace({ query: q })
+}
+// 浏览器前进/后退改了 scope/type 时界面跟上
+watch(() => [route.query.scope, route.query.type], ([sc, ty]) => {
+  const nextScope = sc === 'following' ? 'following' : 'mine'
+  if (nextScope !== scope.value) { setScope(nextScope); return }
+  const nextType = ty ? String(ty) : ''
+  if (nextType !== typeFilter.value) { typeFilter.value = nextType; visibleCount.value = PAGE_STEP }
+})
 const typeOptions = computed(() => [...new Set(records.value.map((r) => r.type).filter(Boolean))])
 const filteredRecords = computed(() => typeFilter.value ? records.value.filter((r) => r.type === typeFilter.value) : records.value)
 const total = computed(() => filteredRecords.value.length)
@@ -405,9 +434,16 @@ const toggleSocial = async (r, kind) => {
     if (before) await api.delete('/notes/' + r.id + '/' + (kind === 'like' ? 'like' : 'favorite'))
     else await api.post('/notes/' + r.id + '/' + (kind === 'like' ? 'like' : 'favorite'))
   } catch (e) {
-    doc[stateKey] = before
-    doc[countKey] = Math.max(0, (doc[countKey] || 0) + (before ? 1 : -1))
-    toast.error(e.response?.data?.error || (kind === 'like' ? tr('点赞没成功，请重试') : tr('收藏没成功，请重试')))
+    const code = e.response?.data?.error
+    if (code === 'already_liked' || code === 'already_favorited') {
+      // 别处（手机/另一标签页）已经点过了：目标状态已达成，
+      // 保持已赞/已藏不回滚，也不把英文代码弹给用户
+      doc[stateKey] = true
+    } else {
+      doc[stateKey] = before
+      doc[countKey] = Math.max(0, (doc[countKey] || 0) + (before ? 1 : -1))
+      toast.error(humanError(e, kind === 'like' ? tr('点赞没成功，请重试') : tr('收藏没成功，请重试')))
+    }
   } finally {
     const next = new Set(busy.value); next.delete(busyKey); busy.value = next
   }

@@ -454,6 +454,17 @@ def list_series():
                     where = pub + " > 0 AND COALESCE(s.hidden, 0) = 0"
                     if not is_admin:  # 站长看全量含被封禁作者（审核需要）
                         where += " AND COALESCE(u.banned,0) = 0"
+                # following=1（动态关注流）：服务端只回关注的人的合集，
+                # 与 /api/docs following 同口径；游客回空不回全站。
+                # 此前前端拉全站前 100 本再筛，关注者的合集会被挤掉。
+                if request.args.get('following') in ('1', 'true') \
+                        and author_id is None:
+                    if viewer:
+                        where += (" AND s.user_id IN (SELECT followee_id "
+                                  "FROM follows WHERE follower_id=%s)")
+                        params.append(viewer['id'])
+                    else:
+                        where += " AND 1=0"
                 if type_filter:
                     where += " AND " + _type_exists_sql()
                     params.append(type_filter)

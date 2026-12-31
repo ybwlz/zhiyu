@@ -45,7 +45,7 @@ test('动态：加载中/失败时页头不报假的 0 条', () => {
 
 test('排行榜切回已缓存的榜也静默刷新（不永远停在第一次的旧榜）', () => {
   const s = read('views/Rankings.vue')
-  assert.match(s, /setTab\(key\) \{[\s\S]{0,200}this\.load\(\)/, '切榜一律 load（有缓存时静默）')
+  assert.match(s, /setTab\(key\) \{[\s\S]{0,500}this\.load\(\)/, '切榜一律 load（有缓存时静默）')
   assert.doesNotMatch(s, /if \(this\.cache\[key\] == null\) this\.load\(\)/, '不许只在无缓存时拉')
 })
 
