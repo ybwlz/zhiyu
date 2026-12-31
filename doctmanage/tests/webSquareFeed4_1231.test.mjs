@@ -65,3 +65,38 @@ test('英文词典补中学公式分类', () => {
     .map((f) => readFileSync(join(dir, f), 'utf8')).join('\n')
   assert.ok(all.includes("'中学公式':"), '词典须有中学公式')
 })
+
+test('广场加载更多切tab/换词后不卡死在正在加载', () => {
+  const s = read('views/NotesSquare.vue')
+  assert.match(s, /feedMoreLoading = false[\s\S]{0,300}searchMoreLoading = false|resetMoreLoading/, 'load/clear 须复位全部 MoreLoading')
+})
+
+test('广场点赞/收藏 409 已达成不回滚不弹英文码', () => {
+  const s = read('views/NotesSquare.vue')
+  assert.match(s, /already_liked/, '点赞认 409')
+  assert.match(s, /already_favorited/, '收藏认 409')
+})
+
+test('取关/删好友确认框期间锁行，防双击叠两个确认', () => {
+  for (const f of ['views/Friends.vue', 'views/Follows.vue']) {
+    const s = read(f)
+    assert.match(s, /confirming/, f + ' 确认期间须占位锁')
+  }
+})
+
+test('关注状态跨 tab 同步，不点错方向', () => {
+  for (const f of ['views/Friends.vue', 'views/Follows.vue']) {
+    const s = read(f)
+    assert.match(s, /syncFollowState|syncFollowing/, f + ' toggle 后同步各列表 is_following')
+  }
+})
+
+test('好友搜人进行中不许点加载更多串旧词结果', () => {
+  const s = read('views/Friends.vue')
+  assert.match(s, /loadMore[\s\S]{0,200}searching\.value/, 'loadMore 须挡 searching')
+})
+
+test('备注保存快照发送值，保存途中编辑不被静默吞', () => {
+  const s = read('views/FriendRemark.vue')
+  assert.match(s, /const sent = remark\.value\.trim\(\)/, '保存须快照')
+})

@@ -89,10 +89,11 @@ const save = async () => {
   if (saving.value || !changed.value) return
   saving.value = true
   saveError.value = ''
+  const sent = remark.value.trim() // 快照发送值：保存途中继续编辑不被静默吞
   try {
-    await api.put('/friends/' + route.params.rid + '/remark', { remark: remark.value.trim() })
-    friend.value.remark = remark.value.trim() // 已存：返回时不再误报未保存
-    toast.success(remark.value.trim() ? tr('备注已保存') : tr('备注已去掉'))
+    await api.put('/friends/' + route.params.rid + '/remark', { remark: sent })
+    friend.value.remark = sent // 已存：返回时不再误报未保存
+    toast.success(sent ? tr('备注已保存') : tr('备注已去掉'))
     goBack()
   } catch (e) {
     // 失败留页明说可重试，不假装存上了

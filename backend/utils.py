@@ -172,6 +172,7 @@ DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility,
     d.downloadable, d.price, d.preview_only, d.format, d.attachment,
     d.origin_id, d.origin_version, d.origin_title, d.origin_author, d.folder_id, d.version,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
+    (SELECT COUNT(*) FROM note_shares ns WHERE ns.doc_id=d.id) AS shares_count,
     CAST(d.updated_at AS CHAR) as updated_at, CAST(d.created_at AS CHAR) as created_at,
     d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id, COALESCE(u.banned,0) AS author_banned"""
 
@@ -186,6 +187,7 @@ RES_DOC_SELECT = """SELECT r.id, d.type, r.title, d.slug, d.public_id, r.visibil
     d.downloadable, d.price, d.preview_only, d.format, d.attachment,
     r.origin_resource_id AS origin_id, r.origin_version, r.origin_title, r.origin_author, r.folder_id, r.version,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
+    (SELECT COUNT(*) FROM note_shares ns WHERE ns.doc_id=d.id) AS shares_count,
     CAST(r.updated_at AS CHAR) as updated_at, CAST(r.created_at AS CHAR) as created_at,
     r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id, COALESCE(u.banned,0) AS author_banned"""
 

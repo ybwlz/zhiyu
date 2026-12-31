@@ -548,8 +548,19 @@ export default {
     },
     avatarOk(url) { return !!url && !this.brokenAvatars.has(url) },
     markAvatarBroken(url) { if (url) this.brokenAvatars.add(url) },
+    // 切 tab/换词/刷新都会让在途的「加载更多」序号失效早退，
+    // 它的 loading 必须有人复位，否则按钮永久卡在「正在加载…」
+    resetMoreLoading() {
+      this.feedMoreLoading = false
+      this.searchMoreLoading = false
+      this.searchSeriesMoreLoading = false
+      this.searchUsersMoreLoading = false
+      this.searchTagsMoreLoading = false
+      this.seriesMoreLoading = false
+    },
     async load(silent = false) {
       const seq = (this._feedSeq = (this._feedSeq || 0) + 1)
+      this.resetMoreLoading()
       if (!silent) this.loading = true
       this.feedError = ''
       if (this.search) {
@@ -1027,6 +1038,7 @@ export default {
     },
     // 清搜索状态本体（不拉数据）：切 tab 退出搜索与点「清除搜索」共用一份
     clearSearchState() {
+      this.resetMoreLoading()
       this.search = ''
       this.searchDraft = ''
       this.seriesSearchResults = []
@@ -1194,10 +1206,14 @@ export default {
           if (res.data && typeof res.data.likes_count === 'number') n.likes_count = res.data.likes_count
         }
       } catch (e) {
-        this.liked[n.id] = wasLiked // 回滚
-        n.likes_count = prevCount
-        if (e.response?.status === 401) { this.requireLogin('点赞'); return }
-        toast.error(e.response?.data?.error || t('点赞没成，可能是网络不通，可以重试'))
+        if (e.response?.data?.error === 'already_liked') {
+          this.liked[n.id] = true // 别处已赞：已达成，不回滚不弹英文码
+        } else {
+          this.liked[n.id] = wasLiked // 回滚
+          n.likes_count = prevCount
+          if (e.response?.status === 401) { this.requireLogin('点赞'); return }
+          toast.error(t('点赞没成，可能是网络不通，可以重试'))
+        }
       } finally {
         const b = { ...this.busyActions }; delete b[key]; this.busyActions = b
       }
@@ -1215,10 +1231,14 @@ export default {
         if (wasFaved) await api.delete('/notes/' + n.id + '/favorite')
         else await api.post('/notes/' + n.id + '/favorite')
       } catch (e) {
-        this.faved[n.id] = wasFaved // 回滚
-        n.favorites_count = prevCount
-        if (e.response?.status === 401) { this.requireLogin('收藏'); return }
-        toast.error(e.response?.data?.error || t('收藏没成，可能是网络不通，可以重试'))
+        if (e.response?.data?.error === 'already_favorited') {
+          this.faved[n.id] = true // 别处已藏：已达成，不回滚不弹英文码
+        } else {
+          this.faved[n.id] = wasFaved // 回滚
+          n.favorites_count = prevCount
+          if (e.response?.status === 401) { this.requireLogin('收藏'); return }
+          toast.error(t('收藏没成，可能是网络不通，可以重试'))
+        }
       } finally {
         const b = { ...this.busyActions }; delete b[key]; this.busyActions = b
       }

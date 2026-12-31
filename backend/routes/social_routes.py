@@ -521,10 +521,14 @@ def follow_toggle(user=None):
         with conn.cursor() as cur:
             cur.execute("SELECT id, cancelled_at, banned FROM users WHERE id=%s", (target,))
             _t = cur.fetchone()
-            if not _t or _t.get('cancelled_at') or _t.get('banned'):
+            if not _t:
                 return jsonify({'error': '用户不存在'}), 404
             cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (user['id'], target))
             row = cur.fetchone()
+            # 封禁/注销只拦新建关注；封禁前已关注的必须能取关掉，
+            # 否则关注列表里永远躺着删不掉的人
+            if not row and (_t.get('cancelled_at') or _t.get('banned')):
+                return jsonify({'error': '用户不存在'}), 404
             if row:
                 cur.execute("DELETE FROM follows WHERE id=%s", (row['id'],))
                 following = False
@@ -613,7 +617,7 @@ def users_recommended(user=None):
             cur.execute(f"""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, CASE WHEN u.profile_visible=0 THEN 0 ELSE u.points END AS points, CASE WHEN u.profile_visible=0 THEN NULL ELSE u.bio END AS bio, u.public_id,
                 (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id=u.id) AS fans
                 FROM users u
-                WHERE u.id<>%s AND u.search_visible=1 AND COALESCE(u.banned,0)=0 AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
+                WHERE u.id<>%s AND u.search_visible=1 AND COALESCE(u.banned,0)=0 AND u.cancelled_at IS NULL AND u.id NOT IN (SELECT followee_id FROM follows WHERE follower_id=%s)
                 AND {exists_sql}
                 ORDER BY fans DESC, u.id DESC LIMIT 20""", (user['id'], user['id']))
             rows = cur.fetchall()

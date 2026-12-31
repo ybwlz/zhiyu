@@ -1109,6 +1109,15 @@ def search_series_page(cur, query, scope='mixed', user=None,
     if type_filter:
         where.append(_type_exists_sql())
         params.append(type_filter)
+    # 隐藏合集与封禁/注销作者的合集不进搜索（与广场合集列表同口径）；
+    # 本人自己的照常（mine/mixed 里找自己的不误伤）
+    if user:
+        where.append("(s.user_id = %s OR (COALESCE(s.hidden,0)=0 "
+                     "AND COALESCE(u.banned,0)=0 AND u.cancelled_at IS NULL))")
+        params.append(user['id'])
+    else:
+        where.append("COALESCE(s.hidden,0)=0 AND COALESCE(u.banned,0)=0 "
+                     "AND u.cancelled_at IS NULL")
     # 章节匹配只认看得见的章节：public 口径只认公开章节；mixed/mine
     # 额外认自己的私密章节（别人的私密章节标题/正文不许把合集带出来）。
     viewer_id = user['id'] if (user and scope != 'public') else None

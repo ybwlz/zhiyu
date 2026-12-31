@@ -71,6 +71,7 @@ const loading = ref(true)
 const loadError = ref('')
 const recError = ref('')
 const followBusy = ref(null)
+const confirming = ref(new Set()) // 确认框期间锁行防双击叠确认
 const followingTotal = ref(0) // 真总数（列表最多回 200 人）
 const followersTotal = ref(0)
 const isOwner = computed(() => !!auth.user?.id && ownerId.value === auth.user.id)
@@ -138,19 +139,32 @@ const switchTab = (t) => {
   if (t === 'recommended') loadRecommended()
 }
 
+// 关注状态跨 tab 同步：三份列表独立对象，只改被点行会在别的 tab
+// 显示反状态，再点就是反向操作
+const syncFollowState = (uid, state) => {
+  for (const list of [following, followers, recommended]) {
+    const row = list.value.find((x) => x.id === uid)
+    if (row) row.is_following = state
+  }
+}
+
 const toggleFollow = async (u) => {
   if (!auth.isLogin) { toast.warning(tr('登录后就能关注了')); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
-  if (followBusy.value) return // 开关式接口：连点两次等于没关注，处理中锁住
+  if (followBusy.value || confirming.value.has(u.id)) return // 开关式接口：连点两次等于没关注，处理中锁住
   if (u.is_following) {
+    confirming.value = new Set(confirming.value).add(u.id)
     try {
       await confirmDialog(tr('确定取消关注「{a}」吗？', { a: (u.nickname || u.username) }), tr('取消关注'),
         { confirmButtonText: tr('取消关注'), cancelButtonText: tr('再想想'), type: 'warning' })
-    } catch (e) { return }
+    } catch (e) { return } finally {
+      const n = new Set(confirming.value); n.delete(u.id); confirming.value = n
+    }
   }
   followBusy.value = u.id
   try {
     const res = await api.post('/follows/toggle', { user_id: u.id })
     u.is_following = res.data.following
+    syncFollowState(u.id, u.is_following)
     toast.success(u.is_following ? tr('已关注') : tr('已取消关注'))
     // 只有看自己的关注列表时取关才删行；看别人的列表，行代表对方的关注，不动
     if (!u.is_following && tab.value === 'following' && isOwner.value) {

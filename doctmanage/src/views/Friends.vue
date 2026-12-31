@@ -180,6 +180,7 @@ const hasMore = ref(false)
 const loadingMore = ref(false)
 const moreError = ref(false)
 const toggling = ref(new Set())
+const confirming = ref(new Set()) // 确认框打开期间锁行，防双击叠两个确认执行两次
 const friendList = ref([])
 const incoming = ref([])
 const friendsLoaded = ref(false)
@@ -270,10 +271,13 @@ const respond = async (u, action) => {
 }
 
 const removeFriend = async (u) => {
-  if (removing.value.has(u.id)) return
+  if (removing.value.has(u.id) || confirming.value.has(u.id)) return
+  confirming.value = new Set(confirming.value).add(u.id)
   try {
     await confirmDialog(tr('确定删除好友「{a}」吗？', { a: (u.remark || u.nickname || u.username) }), tr('删好友'), { confirmButtonText: tr('删除'), cancelButtonText: tr('取消'), type: 'warning' })
-  } catch (e) { return }
+  } catch (e) { return } finally {
+    const n = new Set(confirming.value); n.delete(u.id); confirming.value = n
+  }
   removing.value = new Set(removing.value).add(u.id)
   try {
     await api.delete('/friends/' + u.id)
@@ -337,7 +341,8 @@ const search = async () => {
 }
 
 const loadMore = async () => {
-  if (loadingMore.value || !hasMore.value) return
+  // 新搜索进行中不许续旧词的页：旧结果会串进新列表
+  if (loadingMore.value || searching.value || !hasMore.value) return
   const seq = searchSeq // 换词后旧页回来不许串进新结果
   loadingMore.value = true
   moreError.value = false
@@ -353,22 +358,35 @@ const loadMore = async () => {
   finally { loadingMore.value = false }
 }
 
+// 关注状态跨 tab 同步：三份列表是独立对象，只改被点行会在别的 tab
+// 显示反状态，再点就是反向操作（toggle 语义）
+const syncFollowState = (uid, state) => {
+  for (const list of [following, followers, results]) {
+    const row = list.value.find((x) => x.id === uid)
+    if (row) row.is_following = state
+  }
+}
+
 const toggle = async (u) => {
-  if (toggling.value.has(u.id)) return // 防连点把关注来回切
+  if (toggling.value.has(u.id) || confirming.value.has(u.id)) return // 防连点把关注来回切
   // 取关先确认并点名：「已关注」一碰就取关删行，误点找不回来。
   // 关注 tab 里的行默认就是已关注（is_following 可能没回），一并认。
   const wasFollowing = u.is_following || tab.value === 'following'
   if (wasFollowing) {
+    confirming.value = new Set(confirming.value).add(u.id)
     try {
       await confirmDialog(tr('确定取消关注「{a}」吗？', { a: (u.remark || u.nickname || u.username) }), tr('取消关注'),
         { confirmButtonText: tr('取消关注'), cancelButtonText: tr('再想想'), type: 'warning' })
-    } catch (e) { return }
+    } catch (e) { return } finally {
+      const n = new Set(confirming.value); n.delete(u.id); confirming.value = n
+    }
   }
   toggling.value = new Set(toggling.value).add(u.id)
   const before = u.is_following
   try {
     const res = await api.post('/follows/toggle', { user_id: u.id })
     u.is_following = res.data.following
+    syncFollowState(u.id, u.is_following)
     if (!u.is_following && tab.value === 'following') {
       following.value = following.value.filter(x => x.id !== u.id)
       followingTotal.value = Math.max(0, followingTotal.value - 1)
