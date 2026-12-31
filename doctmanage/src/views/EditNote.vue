@@ -165,7 +165,8 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
   const titleAttr = title ? ` data-title="${md.utils.escapeHtml(title)}"` : ''
   const hlAttr = highlights.length ? ` data-highlights="${highlights.join(',')}"` : ''
   const rawAttr = decor.lines.some(l => l.length) ? ` data-raw-code="${encodeURIComponent(token.content)}"` : ''
-  return `<div class="${wrapperClasses.join(' ')}"${titleAttr}${hlAttr}${rawAttr}>` +
+  const lnAttr = lineNumbersMode ? ` data-line-numbers="${lineNumbersStart}"` : ''
+  return `<div class="${wrapperClasses.join(' ')}"${titleAttr}${hlAttr}${rawAttr}${lnAttr}>` +
     `<div class="code-header">${label}${copyBtn}</div>` +
     lineNumbersHtml + highlightOverlay +
     `<pre class="language-${langName}"><code class="language-${langName}">${code}</code></pre>` +
@@ -361,7 +362,9 @@ td.addRule('codeWrapper', {
     const hl = node.getAttribute('data-highlights') || ''
     const titlePart = title ? ' [' + title + ']' : ''
     const hlPart = hl ? `{${hl}}` : ''
-    return `\n\n\`\`\`${lang}${titlePart}${hlPart}\n${code}\n\`\`\`\n\n`
+    const ln = node.getAttribute('data-line-numbers')
+    const lnPart = ln ? (ln === '1' ? ' :line-numbers' : ` :line-numbers=${ln}`) : ''
+    return `\n\n\`\`\`${lang}${titlePart}${hlPart}${lnPart}\n${code}\n\`\`\`\n\n`
   },
 })
 // 代码组：tabs 行是渲染装饰，容器还原 ::: code-group
@@ -429,8 +432,12 @@ td.addRule('table', {
       const cells = []
       Array.from(rowEl.querySelectorAll(isHead ? 'th' : 'td')).forEach((c) => {
         let txt = c.innerHTML.replace(/<eq-wrap[^>]*data-eq="([^"]*)"[^>]*>[\s\S]*?<\/eq-wrap>/g, (m, eq) => '$' + eq + '$')
-        txt = txt.replace(/<br\s*\/?>/gi, '\n')
+        txt = txt.replace(/<br\s*\/?>/gi, ' ') // 裸换行会拆行、<br> 在 html:false 下露原文，空格连接保表结构
+        txt = txt.replace(/<(strong|b)>([\s\S]*?)<\/\1>/gi, '**$2**')
+        txt = txt.replace(/<(em|i)>([\s\S]*?)<\/\1>/gi, '*$2*')
+        txt = txt.replace(/<code>([\s\S]*?)<\/code>/gi, '`$1`')
         txt = txt.replace(/<[^>]+>/g, '')
+        txt = txt.replace(/\|/g, '\\|')
         txt = txt.replace(/[ \t]+/g, ' ').trim()
         cells.push(txt)
       })
@@ -732,6 +739,7 @@ const insertAnnotation = async () => {
   }
   toast.success(tr('批注已插入：直接在里面写字，手绘可涂画，回车可加宽'))
 }
+const domDirty = ref(false) // DOM 已改、还没转进 content 的窗口（300ms 防抖）
 const onEdit = (e) => {
   if (!rightEl.value) return
   // 批注框内输入/回车：完全跳过全量转换与编辑区重建（保存时 flushEdit 统一转成 markdown）
@@ -740,10 +748,12 @@ const onEdit = (e) => {
     return
   }
   editingRight = true
+  domDirty.value = true
   // 防抖：输入停顿 300ms 才全量转换 markdown（避免每按一键都全量 turndown 导致卡顿）
   if (editingTimer) clearTimeout(editingTimer)
   editingTimer = setTimeout(() => {
     content.value = td.turndown(rightEl.value.innerHTML)
+    domDirty.value = false
     // content 更新后保持锁定一段时间：不立即重建编辑区（重建会丢光标+全量渲染卡顿）
     // 批注框内打字/回车尤其不能触发重建
     editingTimer = setTimeout(() => { editingRight = false }, 600)
@@ -755,6 +765,7 @@ const flushEdit = () => {
     if (editingTimer) { clearTimeout(editingTimer); editingTimer = null }
     editingRight = false
     content.value = td.turndown(rightEl.value.innerHTML)
+    domDirty.value = false
   }
 }
 // textarea 改源码时重建右栏；右栏编辑时跳过（避免焦点丢失）
@@ -1195,12 +1206,20 @@ const codePageOpen = ref(false)
 const codeLang = ref('python')
 const codeText = ref('')
 let codeEditingEl = null
-const openCodePage = () => { saveCaret(); codeEditingEl = null; codeLang.value = 'python'; codeText.value = ''; codePageOpen.value = true }
+let codeMeta = null // 二次编辑时原块的标题/高亮/行号/装饰原文/active，保存拼回去不毁格式
+const openCodePage = () => { saveCaret(); codeEditingEl = null; codeMeta = null; codeLang.value = 'python'; codeText.value = ''; codePageOpen.value = true }
 const openCodeEdit = (wrap) => {
   codeEditingEl = wrap
   const pre = wrap.querySelector('pre code')
   codeLang.value = (pre && (String(pre.className).match(/language-(\S+)/) || [])[1]) || 'text'
-  codeText.value = pre ? pre.textContent.replace(/\n$/, '') : ''
+  const raw = wrap.getAttribute('data-raw-code')
+  codeText.value = raw ? decodeURIComponent(raw).replace(/\n$/, '') : (pre ? pre.textContent.replace(/\n$/, '') : '')
+  codeMeta = {
+    title: wrap.getAttribute('data-title') || '',
+    hl: wrap.getAttribute('data-highlights') || '',
+    ln: wrap.getAttribute('data-line-numbers') || '',
+    active: wrap.classList.contains('active'),
+  }
   codePageOpen.value = true
 }
 // 块级插入：光标在标题/列表/引用里时插到该块之后，绝不把标题吞进代码块/表格；
@@ -1234,15 +1253,23 @@ const saveCode = () => {
   const lang = /^[\w#+.-]+$/.test(codeLang.value) ? codeLang.value : 'text'
   const longestFence = Math.max(0, ...(codeText.value.match(/`+/g) || []).map(s => s.length))
   const ticks = '`'.repeat(Math.max(3, longestFence + 1))
-  const fence = ticks + (lang === 'text' ? '' : lang) + '\n' + codeText.value.replace(/\n$/, '') + '\n' + ticks
+  const meta = codeEditingEl && codeMeta ? codeMeta : null
+  const info = (lang === 'text' ? '' : lang)
+    + (meta?.title ? ' [' + meta.title + ']' : '')
+    + (meta?.hl ? `{${meta.hl}}` : '')
+    + (meta?.ln ? (meta.ln === '1' ? ' :line-numbers' : ` :line-numbers=${meta.ln}`) : '')
+  const fence = ticks + info + '\n' + codeText.value.replace(/\n$/, '') + '\n' + ticks
   const html = renderMd(fence)
   codePageOpen.value = false
   let landed = null
   if (codeEditingEl) {
     const tmp = document.createElement('div'); tmp.innerHTML = html
     const fresh = tmp.firstElementChild
-    if (fresh) { codeEditingEl.replaceWith(fresh); landed = fresh }
-    codeEditingEl = null
+    if (fresh) {
+      if (codeMeta?.active) fresh.classList.add('active') // code-group 里非 active 会被隐藏，看着像被删
+      codeEditingEl.replaceWith(fresh); landed = fresh
+    }
+    codeEditingEl = null; codeMeta = null
   } else {
     landed = insertBlockHtml(html + '<p><br></p>')
   }
@@ -1765,6 +1792,8 @@ const load = async () => {
         // 自己的修改稿（未更新发布）：直接接着写，线上版不动
         hasEditDraft.value = true
         if (dr.data.title) title.value = dr.data.title
+        if (dr.data.type) type.value = dr.data.type
+        if (dr.data.visibility) visibility.value = dr.data.visibility
         content.value = dr.data.draft
         if (dr.data.cover != null) cover.value = dr.data.cover
         await nextTick()
@@ -1792,6 +1821,8 @@ const load = async () => {
 const save = async (opts = {}) => {
   const silent = !!opts.silent // 自动保存：不弹 toast、不报必填，失败只反映在状态栏
   const m = mode.value
+  // 先把 DOM 最新改动转进来再校验：刚打完字立刻点完成不能误报内容为空
+  if (!opts.noFlush && domDirty.value) flushEdit()
   if (!silent) {
     if (!title.value.trim()) { toast.warning(tr('请填写标题')); return false }
     if (!content.value.trim()) { toast.warning(tr('内容不能为空')); return false }
@@ -1817,7 +1848,7 @@ const save = async (opts = {}) => {
         markSaved(snap)
         return true
       }
-      const payload = { title: title.value, content: content.value, type: type.value.trim() || tr('笔记'), cover: cover.value }
+      const payload = { title: title.value, content: content.value, type: type.value.trim() || tr('笔记'), cover: cover.value, visibility: visibility.value }
       if (draftBoxId.value) {
         const r = await api.put(`/drafts/${draftBoxId.value}`, payload)
         if (r.data.deleted) draftBoxId.value = null
@@ -1829,21 +1860,25 @@ const save = async (opts = {}) => {
       if (!silent) {
         const r = await api.post(`/drafts/${draftBoxId.value}/publish`, {})
         draftBoxId.value = null
+        let publicFailed = false
         if (visibility.value === 'public') {
           try {
             await api.put(`/docs/${r.data.id}`, { type: payload.type, title: title.value, content: content.value, visibility: 'public', cover: cover.value })
-          } catch (e2) { toast.warning(tr('已完成进书房，但公开失败，可在编辑页再切公开')) }
+          } catch (e2) { publicFailed = true; toast.warning(tr('已完成进书房，但公开失败，可在编辑页再切公开')) }
         }
+        // 组件会被同路由复用、load 不重跑：线上状态当场落定，
+        // 否则继续写会按 liveVisibility=null 直存覆盖公开版、绕过修改稿
+        liveType.value = payload.type
+        liveVisibility.value = visibility.value === 'public' && !publicFailed ? 'public' : 'private'
+        liveVersion.value = r.data.version ?? liveVersion.value
+        loadedPubId.value = r.data.public_id || loadedPubId.value
         toast.success(tr('已完成，进书房了'))
         router.replace('/zhiyu/edit/' + r.data.id)
       }
     } else if (m === 'edit-draft') {
       // 改已发布：自动保存只写修改稿，点「更新发布」才替换线上版（旧版进快照）
       await flushAnnText()
-      await api.put(`/docs/${docId.value}/draft`, {
-        content: content.value, title: title.value, cover: cover.value,
-        base_version: liveVersion.value,
-      })
+      await api.put(`/docs/${docId.value}/draft`, { content: content.value, title: title.value, cover: cover.value, type: type.value, visibility: visibility.value, base_version: liveVersion.value })
       hasEditDraft.value = true
       if (!silent) {
         let r
@@ -2052,8 +2087,9 @@ watch([content, title, type, visibility], () => {
 })
 
 // 离开保护：自动保存防抖 2 秒内关页/跳走，以前没提示、暂存也没落盘，字直接丢
-const isDirty = () => loadedOnce.value && snapshot() !== savedSnapshot
+const isDirty = () => loadedOnce.value && (domDirty.value || snapshot() !== savedSnapshot)
 const onBeforeUnload = (e) => {
+  if (domDirty.value && loadedOnce.value) flushEdit()
   if (!isDirty() && saveStatus.value !== 'saving') return
   persistDraft()
   e.preventDefault()
@@ -2070,6 +2106,7 @@ onMounted(() => {
 onBeforeUnmount(() => { if (offNet) offNet() })
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 onBeforeRouteLeave(() => {
+  if (domDirty.value && loadedOnce.value) flushEdit() // 300ms 窗口内离开也不能丢最后一句
   if (!isDirty()) return true
   persistDraft() // 先同步落本机暂存，回来有恢复提示
   runAutosave() // 再触发一轮保存（不阻塞离开，保存闭包在组件卸载后仍能跑完）
@@ -2622,6 +2659,7 @@ onMounted(() => {
       const d = r.data.draft || {}
       title.value = d.title || ''
       type.value = d.type || ''
+      if (d.visibility) visibility.value = d.visibility
       content.value = d.content || ''
       cover.value = d.cover || ''
       await nextTick()

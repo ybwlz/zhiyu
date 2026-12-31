@@ -1300,18 +1300,44 @@ def import_archive(user=None):
         if destination == 'series' and doc_ids:
             title = (request.form.get('series_title') or '').strip()[:120] \
                 or re.sub(r'\.zip$', '', pack_name, flags=re.I)[:120] or '导入的合集'
+            # 重试带原合集 id：补进原合集（追加到末尾、已在合集里的跳过），
+            # 不新建第二本同名合集让原合集永远缺章
+            want_series = None
+            if request.form.get('series_id'):
+                try:
+                    want_series = int(request.form['series_id'])
+                except (TypeError, ValueError):
+                    want_series = None
             conn = get_conn()
             try:
                 with conn.cursor() as cur:
+                    if want_series:
+                        cur.execute(
+                            "SELECT id FROM note_series WHERE id=%s AND user_id=%s",
+                            (want_series, user['id']))
+                        if cur.fetchone():
+                            series_id = want_series
+                    if series_id is None:
+                        cur.execute(
+                            "INSERT INTO note_series (user_id, title, description) "
+                            "VALUES (%s, %s, %s)",
+                            (user['id'], title, '整包导入的合集（私密，章节公开后才上广场）'))
+                        series_id = cur.lastrowid
                     cur.execute(
-                        "INSERT INTO note_series (user_id, title, description) "
-                        "VALUES (%s, %s, %s)",
-                        (user['id'], title, '整包导入的合集（私密，章节公开后才上广场）'))
-                    series_id = cur.lastrowid
-                    for i, did in enumerate(doc_ids):
+                        "SELECT COALESCE(MAX(sort_order), -1) AS m FROM note_series_items "
+                        "WHERE series_id=%s", (series_id,))
+                    base = int(cur.fetchone()['m']) + 1
+                    cur.execute(
+                        "SELECT doc_id FROM note_series_items WHERE series_id=%s",
+                        (series_id,))
+                    in_series = {r['doc_id'] for r in cur.fetchall()}
+                    for did in doc_ids:
+                        if did in in_series:
+                            continue
                         cur.execute(
                             "INSERT INTO note_series_items (series_id, doc_id, sort_order) "
-                            "VALUES (%s, %s, %s)", (series_id, did, i))
+                            "VALUES (%s, %s, %s)", (series_id, did, base))
+                        base += 1
                 conn.commit()
             finally:
                 conn.close()

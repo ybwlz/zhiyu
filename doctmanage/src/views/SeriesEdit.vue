@@ -77,7 +77,7 @@
         </div>
         <p v-if="batchNote" class="se-hint" :class="{ warn: failedCount }">{{ batchNote }}</p>
         <div class="se-acts">
-          <button v-if="failedCount && createdSeriesId" type="button" class="se-btn" :disabled="uploading" @click="retryFailed"> {{ $t('重试没传好的（{a} 篇）', { a: failedCount }) }}</button>
+          <button v-if="failedCount && (createdSeriesId || !isNew)" type="button" class="se-btn" :disabled="uploading" @click="retryFailed"> {{ $t('重试没传好的（{a} 篇）', { a: failedCount }) }}</button>
           <button v-if="!isNew && entries.length && !failedCount" type="button" class="se-btn primary"
             :disabled="uploading || !pendingCount" @click="appendChapters">
             {{uploading ? $t('上传中…') : $t('补进合集（{a} 篇）', { a: pendingCount })}}</button>
@@ -174,6 +174,7 @@ import { t as tr } from '@/i18n/index.js'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import toast from '@/utils/toast.js'
+import { humanError } from '@/utils/humanError.js'
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import EmptyState from '@/components/EmptyState.vue'
@@ -198,7 +199,7 @@ const cover = ref('')
 const coverBusy = ref(false)
 const chapters = ref([])
 const chapterCount = computed(() => chapters.value.length)
-const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
+const errMsg = (e, d) => humanError(e, d) // 走服务端错误词典，英文模式不漏后端中文
 
 function goBack() {
   if (window.history.length > 1) router.back()
@@ -476,7 +477,7 @@ async function appendChapters() {
   try {
     const r = await api.post(`/series/${seriesId.value}/batch-upload`, batchForm(list), uploadCfg)
     applyResults(r.data.data || {})
-    if (!failedCount.value) entries.value = []
+    if (!failedCount.value) entries.value = entries.value.filter(e => e.status === 'pending')
   } catch (e) {
     batchNote.value = errMsg(e, tr('没传上去，可能是网络断了。文件都还在列表里，重新点补进合集就行。'))
   }
@@ -494,9 +495,13 @@ async function retryFailed() {
     const r = await api.post(`/series/${sid}/batch-upload`, fd, uploadCfg)
     applyResults(r.data.data || {})
     if (!failedCount.value) {
-      toast.success(tr('都传好了'))
-      if (isNew.value) router.push('/zhiyu/series/' + sid)
-      else entries.value = []
+      // 重试期间新选的 pending 还没传：只清传好的，pending 留着走补进合集，不许随跳页消失
+      entries.value = entries.value.filter(e => e.status === 'pending')
+      if (pendingCount.value) toast.success(tr('没传好的都补上了，新选的还没传，点补进合集接着传'))
+      else {
+        toast.success(tr('都传好了'))
+        if (isNew.value) router.push('/zhiyu/series/' + sid)
+      }
     }
   } catch (e) {
     batchNote.value = errMsg(e, tr('重试没传上去，可能是网络断了，再点一次重试就行。'))

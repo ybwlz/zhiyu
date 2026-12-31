@@ -66,6 +66,10 @@ def init_db():
             ("title", "VARCHAR(255) NULL"),
             ("base_version", "INT NULL"),
             ("cover", "VARCHAR(255) NULL"),
+            # 修改稿里的分类/可见性（2026-12-31 四走）：不存的话状态报
+            # 草稿已保存、离开却退回线上原样，切私密以为生效其实还公开
+            ("type", "VARCHAR(100) NULL"),
+            ("visibility", "VARCHAR(16) NULL"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE doc_drafts ADD COLUMN {col} {ddl}")
@@ -90,6 +94,11 @@ def init_db():
                 INDEX idx_user_updated (user_id, updated_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
         """)
+        # 草稿箱可见性（2026-12-31 四走）：新建切公开存草稿离开，重开不许变回私密
+        try:
+            cur.execute("ALTER TABLE note_drafts ADD COLUMN visibility VARCHAR(16) NULL")
+        except Exception:
+            pass
         # 随手记收件箱（2026-12-12 第一片）：碎片先扔收件箱，之后归档/
         # 删除/整理成笔记。与 note_drafts 分开：草稿是没写完的笔记，
         # 随手记不起标题、不进书房不进搜索。

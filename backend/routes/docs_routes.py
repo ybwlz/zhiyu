@@ -1240,7 +1240,7 @@ def get_doc_draft(doc_id: int, user=None):
             _, err = _draft_owner_check(cur, doc_id, user)
             if err:
                 return err
-            cur.execute("SELECT content, title, base_version, cover FROM doc_drafts WHERE doc_id=%s", (doc_id,))
+            cur.execute("SELECT content, title, base_version, cover, type, visibility FROM doc_drafts WHERE doc_id=%s", (doc_id,))
             r = cur.fetchone()
     finally:
         conn.close()
@@ -1249,6 +1249,8 @@ def get_doc_draft(doc_id: int, user=None):
         'title': r['title'] if r else None,
         'base_version': r['base_version'] if r else None,
         'cover': sign_url(r['cover']) if r and r['cover'] else (r['cover'] if r else None),
+        'type': r.get('type') if r else None,
+        'visibility': r.get('visibility') if r else None,
     })
 
 
@@ -1293,6 +1295,13 @@ def put_doc_draft(doc_id: int, user=None):
                 cover_val = strip_signatures(data.get('cover')) if isinstance(data.get('cover'), str) else data.get('cover')
                 cur.execute("UPDATE doc_drafts SET cover=%s WHERE doc_id=%s",
                             (cover_val if isinstance(cover_val, str) else None, doc_id))
+            # 分类/可见性随修改稿一起存（只认合法值，没带就不动旧值）
+            if isinstance(data.get('type'), str) and data['type'].strip():
+                cur.execute("UPDATE doc_drafts SET type=%s WHERE doc_id=%s",
+                            (data['type'].strip()[:100], doc_id))
+            if data.get('visibility') in ('public', 'private'):
+                cur.execute("UPDATE doc_drafts SET visibility=%s WHERE doc_id=%s",
+                            (data['visibility'], doc_id))
         conn.commit()
     finally:
         conn.close()

@@ -1,6 +1,6 @@
 {
   "name": "manage-system",
-  "version": "1.17.12",
+  "version": "1.17.13",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",

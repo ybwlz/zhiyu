@@ -42,6 +42,7 @@ def _draft_row_json(row, full=False):
         'type': row['type'] or '笔记',
         'folder_id': row['folder_id'],
         'cover': sign_url(row['cover']) if row['cover'] else '',
+        'visibility': row.get('visibility') or 'private',
         'updated_at': row['updated_at'].strftime('%Y-%m-%d %H:%M:%S')
         if row.get('updated_at') else '',
         'created_at': row['created_at'].strftime('%Y-%m-%d %H:%M:%S')
@@ -89,12 +90,13 @@ def create_draft(user=None):
                 if err:
                     return jsonify({'error': err}), 400
             tags = data.get('tags')
+            vis = data.get('visibility') if data.get('visibility') in ('public', 'private') else 'private'
             cur.execute(
-                "INSERT INTO note_drafts (user_id, title, content, type, folder_id, cover, tags) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO note_drafts (user_id, title, content, type, folder_id, cover, tags, visibility) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                 (user['id'], title, content, type_val, folder_id,
                  (strip_signatures(data.get('cover')) or None),
-                 json.dumps(tags, ensure_ascii=False) if isinstance(tags, list) else None))
+                 json.dumps(tags, ensure_ascii=False) if isinstance(tags, list) else None, vis))
             draft_id = cur.lastrowid
             row = _fetch_own(cur, draft_id, user['id'])
         conn.commit()
@@ -110,7 +112,7 @@ def list_drafts(user=None):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, user_id, title, LEFT(content, 300) AS content, type, "
+                "SELECT id, user_id, title, LEFT(content, 300) AS content, type, visibility, "
                 "folder_id, cover, tags, created_at, updated_at, "
                 "CHAR_LENGTH(content) AS word_count FROM note_drafts "
                 "WHERE user_id=%s ORDER BY updated_at DESC, id DESC",
@@ -194,11 +196,13 @@ def update_draft(draft_id: int, user=None):
             tags = row['tags']
             if isinstance(data.get('tags'), list):
                 tags = json.dumps(data['tags'], ensure_ascii=False)
+            vis = (data.get('visibility') if data.get('visibility') in ('public', 'private')
+                   else (row.get('visibility') or 'private'))
             cur.execute(
                 "UPDATE note_drafts SET title=%s, content=%s, type=%s, "
-                "folder_id=%s, cover=%s, tags=%s WHERE id=%s",
+                "folder_id=%s, cover=%s, tags=%s, visibility=%s WHERE id=%s",
                 (title, content, type_val, folder_id,
-                 (cover or None) if cover is not None else None, tags, draft_id))
+                 (cover or None) if cover is not None else None, tags, vis, draft_id))
             row = _fetch_own(cur, draft_id, user['id'])
         conn.commit()
     finally:

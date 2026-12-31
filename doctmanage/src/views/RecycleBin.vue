@@ -1,13 +1,13 @@
 <!-- 回收站（网站版对齐 App，2026-12-12；走查第四组 2026-12-26 补：
      加载失败不装空、防连点、批量恢复/彻底删、搜索、报错说人话、回前台刷新） -->
 <template>
-  <div class="box-page">
+  <div class="box-page" :class="{ batching: batch }">
     <div class="box-head">
       <button class="box-back" type="button" :aria-label="$t('返回')" @click="$router.back()">←</button>
       <h1 class="box-title">{{ $t('回收站') }}</h1>
       <span class="box-count">{{ $t('{a} 篇 · 保留 30 天', { a: items.length }) }}</span>
-      <button v-if="items.length" class="box-act" type="button" :disabled="busy" @click="toggleBatch">{{batch ? $t('取消批量') : $t('批量整理')}}</button>
-      <button v-if="items.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">{{ $t('清空') }}</button>
+      <button v-if="items.length" class="box-act" type="button" :disabled="locked" @click="toggleBatch">{{batch ? $t('取消批量') : $t('批量整理')}}</button>
+      <button v-if="items.length && !batch" class="box-clear" type="button" :disabled="locked" @click="clearAll">{{ $t('清空') }}</button>
     </div>
     <p v-if="refreshError" class="box-refresh-err" role="alert">{{ refreshError }}
       <button type="button" @click="load()">{{ $t('重新加载') }}</button></p>
@@ -32,14 +32,14 @@
           <span class="box-meta">{{ $t('删除于 {a} · {b}', { a: fmt(d.deleted_at), b: leftText(d.days_left) }) }}</span>
         </span>
         <span v-if="!batch" class="box-acts">
-          <button type="button" :disabled="!!busyId || busy" :aria-label="$t('恢复《{a}》', { a: d.title || $t('未命名') })" @click="restore(d)">{{busyId === d.id ? $t('处理中…') : $t('恢复')}}</button>
-          <button type="button" class="danger" :disabled="!!busyId || busy" :aria-label="$t('彻底删除《{a}》', { a: d.title || $t('未命名') })" @click="purge(d)">{{ $t('彻底删除') }}</button>
+          <button type="button" :disabled="locked" :aria-label="$t('恢复《{a}》', { a: d.title || $t('未命名') })" @click="restore(d)">{{busyId === d.id ? $t('处理中…') : $t('恢复')}}</button>
+          <button type="button" class="danger" :disabled="locked" :aria-label="$t('彻底删除《{a}》', { a: d.title || $t('未命名') })" @click="purge(d)">{{ $t('彻底删除') }}</button>
         </span>
       </div>
     </template>
     <div v-if="batch" class="box-bar">
       <span class="box-bar-count">{{batchProgress || ($t('已勾 {a} 篇', { a: picked.size }))}}</span>
-      <button type="button" :disabled="busy || !shown.length" @click="pickAllSeen">{{seenAllPicked ? $t('取消全选看到的') : $t('全选看到的')}}</button>
+      <button type="button" :disabled="locked || !shown.length" @click="pickAllSeen">{{seenAllPicked ? $t('取消全选看到的') : $t('全选看到的')}}</button>
       <button type="button" :disabled="!picked.size || busy" @click="batchRestore">{{ $t('批量恢复') }}</button>
       <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchPurge">{{ $t('批量彻底删') }}</button>
     </div>
@@ -62,6 +62,7 @@ const refreshError = ref('')
 const batchProgress = ref('')
 const busy = ref(false)
 const busyId = ref(null)
+const locked = computed(() => busy.value || !!busyId.value)
 const batch = ref(false)
 const picked = ref(new Set())
 const q = ref('')
@@ -124,7 +125,7 @@ async function purge(d) {
   busyId.value = null
 }
 async function clearAll() {
-  if (busy.value) return
+  if (locked.value) return
   if (!await confirmBox(tr('清空回收站里全部 {a} 篇？{b}全部彻底删除，找不回来。', { a: items.value.length, b: q.value ? tr('（搜索只筛显示，清空会删全部，不只是看到的）') : '' }), tr('清空回收站'), tr('清空'))) return
   busy.value = true
   try {
@@ -134,9 +135,9 @@ async function clearAll() {
   } catch (e) { toast.error(humanError(e, tr('清空没成功，可以重试'))); load() }
   busy.value = false
 }
-function toggleBatch() { if (busy.value) return; batch.value = !batch.value; picked.value = new Set() }
+function toggleBatch() { if (locked.value) return; batch.value = !batch.value; picked.value = new Set() }
 function togglePick(d) {
-  if (busy.value) return
+  if (locked.value) return
   const s = new Set(picked.value)
   s.has(d.id) ? s.delete(d.id) : s.add(d.id)
   picked.value = s
@@ -146,6 +147,7 @@ function togglePick(d) {
 const seenAllPicked = computed(() =>
   shown.value.length > 0 && shown.value.every(x => picked.value.has(x.id)))
 function pickAllSeen() {
+  if (locked.value) return
   const s = new Set(picked.value)
   if (seenAllPicked.value) shown.value.forEach(x => s.delete(x.id))
   else shown.value.forEach(x => s.add(x.id))
@@ -154,7 +156,7 @@ function pickAllSeen() {
 // 批量逐篇走单篇接口；部分失败只留没成的勾着，可只重试没成的
 async function runBatch(kind) {
   const ids = [...picked.value]
-  if (!ids.length || busy.value) return
+  if (!ids.length || locked.value) return
   if (kind === 'purge' &&
       !await confirmBox(tr('彻底删除勾选的 {a} 篇？没勾的不会动，删了找不回来。', { a: ids.length }), tr('批量彻底删'), tr('彻底删除'))) return
   busy.value = true
@@ -207,6 +209,7 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis);
 .box-acts button:disabled { opacity: .5; cursor: default; }
 .box-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--bg-soft, var(--bg)); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); box-sizing: border-box; }
 .box-bar-count { font-size: var(--fs-sm); color: var(--text1); font-weight: var(--fw-bold); }
+.box-page.batching { padding-bottom: 96px; }
 .box-bar button { min-height: 40px; box-sizing: border-box; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
 .box-bar button.danger { color: #cf3a3a; }
 .box-bar button:disabled { opacity: .45; cursor: default; }
@@ -223,5 +226,6 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis);
 @media (max-width: 900px) {
   .box-bar { bottom: calc(72px + var(--sab, 0px)); border-radius: 18px; width: calc(100vw - 24px); }
   .box-bar button { padding: 6px 12px; }
+  .box-page.batching { padding-bottom: calc(190px + var(--sab, 0px)); }
 }
 </style>

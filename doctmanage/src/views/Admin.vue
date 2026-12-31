@@ -150,7 +150,7 @@
             <div class="shelf-head">
               <AppIcon name="folder" />
               <span class="shelf-name">{{ shelf.key === 'root' ? $t(shelf.name) : shelf.name }}</span>
-              <span class="shelf-count">{{ $t('{n} 本', { n: shelf.docs.length }) }}</span>
+              <span class="shelf-count">{{ searchResults !== null && searchHasMore ? $t('已显示 {n} 本', { n: shelf.docs.length }) : $t('{n} 本', { n: shelf.shelfTotal }) }}</span>
             </div>
             <div class="book-grid">
               <div v-for="n in shelf.docs" :key="n.id" class="book-cell" tabindex="0" role="button" :aria-label="$t('打开《{title}》', { title: n.title || $t('无标题') })" @click="openNote(n.public_id || n.id)" @keydown.enter.prevent.self="openNote(n.public_id || n.id)" @keydown.space.prevent.self="openNote(n.public_id || n.id)" @contextmenu.prevent="openCtxMenu($event, n)">
@@ -459,17 +459,29 @@ export default {
         if (!byKey.has(key)) byKey.set(key, [])
         byKey.get(key).push(n)
       }
+      // 架头计数报真总数（filteredNotes 全量按架算），不报截断子集；
+      // 搜索还有更多页时总数未知，模板改报已显示
+      const totals = new Map()
+      for (const n of this.filteredNotes) {
+        const key = (n.folder_id && knownIds.has(n.folder_id)) ? n.folder_id : 'root'
+        totals.set(key, (totals.get(key) || 0) + 1)
+      }
       const shelves = []
       for (const f of this.flatFolders) {
-        if (byKey.has(f.id)) shelves.push({ key: f.id, name: f.name, docs: byKey.get(f.id) })
+        if (byKey.has(f.id)) shelves.push({ key: f.id, name: f.name, docs: byKey.get(f.id), shelfTotal: totals.get(f.id) || byKey.get(f.id).length })
       }
-      if (byKey.has('root')) shelves.push({ key: 'root', name: '未分类', docs: byKey.get('root') })
+      if (byKey.has('root')) shelves.push({ key: 'root', name: '未分类', docs: byKey.get('root'), shelfTotal: totals.get('root') || byKey.get('root').length })
       return shelves
     },
   },
   methods: {
     // 回前台刷新列表（别处改了笔记回来不用手动刷，定案）
-    onVisible() { if (!document.hidden) { this.loadMyNotes(); this.loadFolders(); this.loadRoom(); this.loadFavorites(); this.loadReviewDue(); this.readLocalDraft() } },
+    onVisible() {
+      if (document.hidden) return
+      this.loadMyNotes(); this.loadFolders(); this.loadRoom(); this.loadFavorites(); this.loadReviewDue(); this.readLocalDraft()
+      // 搜索态列表读的是 searchResults 快照，不重搜就与侧栏计数打架、已删笔记还在
+      if (this.searchText.trim()) this.doSearch()
+    },
     // 笔记正文首行（去 markdown 符号，截 90 字）
     firstLine(n) {
       const raw = (n.content || '').replace(/\r/g, '')
@@ -601,6 +613,7 @@ export default {
     },
     // 文件夹右键菜单：仅真实文件夹可重命名/删除（全部笔记、未分类不行）
     onFolderCtx(e, f) {
+      this.ctxMenu.show = false // 两菜单互斥，不许同时悬浮
       if (!f.key || !String(f.key).startsWith('f')) return
       this.folderMenu = { show: true, x: e.clientX, y: e.clientY, folder: { id: Number(f.key.slice(1)), name: f.name } }
       this.clampMenu('folder')
@@ -942,6 +955,7 @@ export default {
     newNote() { this.$router.push('/zhiyu/edit') },
     // ── 右键菜单：打开 / 编辑 / 移入文件夹 / 删除 ──
     openCtxMenu(e, doc) {
+      this.folderMenu.show = false
       this.ctxMenu = { show: true, x: e.clientX, y: e.clientY, doc }
       this.clampMenu('note')
     },
@@ -1090,6 +1104,7 @@ export default {
     this.$nextTick(() => {
       document.addEventListener('click', this.closeCtxMenuGlobal)
       window.addEventListener('blur', this.closeCtxMenu)
+      window.addEventListener('scroll', this.closeCtxMenu, true) // 滚动后菜单脱离目标，关掉免得误删
     })
   },
   beforeUnmount() {
@@ -1097,6 +1112,7 @@ export default {
     window.removeEventListener('zhiyu:net-recovered', this.onVisible)
     document.removeEventListener('click', this.closeCtxMenuGlobal)
     window.removeEventListener('blur', this.closeCtxMenu)
+    window.removeEventListener('scroll', this.closeCtxMenu, true)
   },
 }
 </script>

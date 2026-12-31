@@ -65,7 +65,7 @@
       <p v-if="importResult" class="si-result">{{ importResult }}</p>
       <div class="si-actions">
         <button class="si-btn primary" type="button" :disabled="busy || !importItems.length" @click="runImport(false)">
-          {{ busy ? $t('正在解析…') : (failedImport.some(i => !importFileCheck(i.file)) ? $t('只重试没成的') : $t('开始导入')) }}
+          {{ busy ? $t('正在解析…') : (failedImport.some(i => !localCheck(i.file)) ? $t('只重试没成的') : $t('开始导入')) }}
         </button>
         <button v-if="importDone" class="si-btn" type="button" @click="$router.push('/zhiyu/admin')">{{ $t('去书房看看') }}</button>
       </div>
@@ -126,6 +126,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { importFileCheck, uploadFileCheck, mergePickedFiles, archiveFileCheck } from '@/utils/webExportSeries.js'
+import { humanError } from '@/utils/humanError.js'
 import { IMPORT_MODES, isImportImage, classifyDefaultMode, classifyKindLabel, importTaskLabel, importCharsSuffix, convertEndpoint, pollImportTask } from '@/utils/webImportTasks.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { flattenFolders } from '@/utils/webMcpScope.js'
@@ -180,7 +181,12 @@ function stateText(it) {
   if (it.state === 'doing') return it.note || t('处理中…')
   return it.note || t('待处理')
 }
-const errText = e => e?.response?.data?.error?.message || e?.response?.data?.error || t('网络异常，请重试')
+const errText = e => humanError(e, t('网络异常，请重试'))
+// 本地校验唯一口径：图片含 20MB 上限，选文件/按钮文案/执行 todo 三处共用，
+// 免得超限图片标了没成却还被真上传、超限文档点了没反应
+const localCheck = (file) => isImportImage(file.name)
+  ? (file.size > 20 * 1024 * 1024 ? t('文件超过 20MB') : '')
+  : importFileCheck(file)
 
 // ── 导入 ──
 const importItems = ref([])
@@ -193,9 +199,7 @@ function pickImport(e) {
   const merged = mergePickedFiles(importItems.value, files)
   for (const it of merged.added) {
     it.mode = 'auto'; it.kind = ''; it.classify = null
-    const bad = isImportImage(it.file.name)
-      ? (it.file.size > 20 * 1024 * 1024 ? t('文件超过 20MB') : '')
-      : importFileCheck(it.file)
+    const bad = localCheck(it.file)
     if (bad) { it.state = 'failed'; it.error = bad }
     else if (/\.pdf$/i.test(it.file.name)) it.needClassify = true
   }
@@ -231,8 +235,9 @@ async function convertItem(it, kind) {
   it.converting = false
 }
 async function runImport() {
-  const todo = importItems.value.filter(i => i.state !== 'ok' && (isImportImage(i.file.name) || !importFileCheck(i.file)))
-  if (!todo.length || busy.value) return
+  const todo = importItems.value.filter(i => i.state !== 'ok' && !localCheck(i.file))
+  if (busy.value) return
+  if (!todo.length) { toast.warning(t('选的文件都超限或不支持，换一个试试')); return }
   busy.value = true; importResult.value = ''
   progressTotal.value = todo.length
   for (let i = 0; i < todo.length; i++) {
@@ -283,8 +288,8 @@ const packSeriesId = ref(null)
 const packDone = computed(() => packResults.value.some(r => r.status === 'ok' && r.doc_id))
 function packStateText(r) {
   if (r.status === 'ok') return r.note || (t('已导入') + importCharsSuffix(r, r.kind === 'handwriting'))
-  if (r.status === 'skipped') return t('跳过：{e}', { e: r.error || '' })
-  return t('没成：{e}', { e: r.error || t('失败，可只重试这篇') })
+  if (r.status === 'skipped') return t('跳过：{e}', { e: r.error ? t(r.error) : '' })
+  return t('没成：{e}', { e: r.error ? t(r.error) : t('失败，可只重试这篇') })
 }
 function pickZip(e) {
   const f = (e.target.files || [])[0]
@@ -313,6 +318,8 @@ async function sendPack(onlyName) {
   fd.append('destination', packDest.value)
   fd.append('type', subjectOrDefault())
   if (packDest.value === 'series' && packSeriesTitle.value.trim()) fd.append('series_title', packSeriesTitle.value.trim())
+  // 重试补进原合集，不新建第二本同名合集
+  if (packDest.value === 'series' && packSeriesId.value) fd.append('series_id', packSeriesId.value)
   if (packDest.value === 'study' && folderId.value) fd.append('folder_id', folderId.value)
   if (pack.value.kind === 'zip') {
     fd.append('file', pack.value.file)

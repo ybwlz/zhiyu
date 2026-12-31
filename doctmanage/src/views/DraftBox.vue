@@ -2,13 +2,13 @@
      加载失败不装空、防连点（完成连点不重复转正）、批量删除/丢弃、搜索、
      报错说人话、回前台刷新。新建草稿可「完成」转正；删除只删草稿不动正式笔记。 -->
 <template>
-  <div class="box-page">
+  <div class="box-page" :class="{ batching: batch }">
     <div class="box-head">
       <button class="box-back" type="button" :aria-label="$t('返回')" @click="$router.back()">←</button>
       <h1 class="box-title">{{ $t('草稿箱') }}</h1>
       <span class="box-count">{{ $t('{a} 篇', { a: drafts.length + docDrafts.length }) }}</span>
-      <button v-if="drafts.length + docDrafts.length" class="box-act" type="button" @click="toggleBatch">{{batch ? $t('取消批量') : $t('批量整理')}}</button>
-      <button v-if="drafts.length && !batch" class="box-clear" type="button" :disabled="busy" @click="clearAll">{{ $t('清空新建草稿') }}</button>
+      <button v-if="drafts.length + docDrafts.length" class="box-act" type="button" :disabled="locked" @click="toggleBatch">{{batch ? $t('取消批量') : $t('批量整理')}}</button>
+      <button v-if="drafts.length && !batch" class="box-clear" type="button" :disabled="locked" @click="clearAll">{{ $t('清空新建草稿') }}</button>
     </div>
     <input v-if="drafts.length + docDrafts.length > 5 || q" v-model.trim="q" class="box-search" type="search"
       :placeholder="$t('按标题找')" :aria-label="$t('按标题找草稿')" />
@@ -32,8 +32,8 @@
           <span class="box-meta">{{ $t('{a} 字', { a: d.word_count || 0 }) }}<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
         </span>
         <span v-if="!batch" class="box-acts" @click.stop>
-          <button type="button" class="primary" :disabled="!!busyId" @click="publish(d)">{{busyId === 'n' + d.id ? $t('处理中…') : $t('完成')}}</button>
-          <button type="button" :disabled="!!busyId" @click.stop="toggleMore(d, $event)">{{ $t('更多') }}</button>
+          <button type="button" class="primary" :disabled="locked" @click="publish(d)">{{busyId === 'n' + d.id ? $t('处理中…') : $t('完成')}}</button>
+          <button type="button" :disabled="locked" @click.stop="toggleMore(d, $event)">{{ $t('更多') }}</button>
         </span>
       </div>
       <div v-for="d in shownDocDrafts" :key="'d' + d.doc_id" class="box-item" :class="{ picked: picked.has('d' + d.doc_id) }"
@@ -47,7 +47,7 @@
           <span class="box-meta">{{ $t('{a} 字 · 线上版还没变', { a: d.word_count || 0 }) }}<span class="box-date">{{ fmt(d.updated_at) }}</span></span>
         </span>
         <span v-if="!batch" class="box-acts" @click.stop>
-          <button type="button" class="danger" :disabled="!!busyId" @click="discardDocDraft(d)">{{ $t('丢弃修改稿') }}</button>
+          <button type="button" class="danger" :disabled="locked" @click="discardDocDraft(d)">{{ $t('丢弃修改稿') }}</button>
         </span>
       </div>
     </template>
@@ -59,7 +59,7 @@
     </div>
     <div v-if="batch" class="box-bar">
       <span class="box-bar-count">{{ $t('已勾 {a} 篇', { a: picked.size }) }}</span>
-      <button type="button" :disabled="!shownDrafts.length && !shownDocDrafts.length" @click="pickAllSeen">{{seenAllPicked ? $t('取消全选看到的') : $t('全选看到的')}}</button>
+      <button type="button" :disabled="locked || (!shownDrafts.length && !shownDocDrafts.length)" @click="pickAllSeen">{{seenAllPicked ? $t('取消全选看到的') : $t('全选看到的')}}</button>
       <button type="button" class="danger" :disabled="!picked.size || busy" @click="batchRemove">{{ $t('批量删除/丢弃') }}</button>
     </div>
   </div>
@@ -84,6 +84,7 @@ const loadError = ref(false)
 const refreshError = ref('')
 const busy = ref(false)
 const busyId = ref(null)
+const locked = computed(() => busy.value || !!busyId.value) // 批量与单篇同一把锁，防并发动同一批
 const batch = ref(false)
 const picked = ref(new Set())
 const q = ref('')
@@ -149,7 +150,7 @@ async function startPipeline(d, target) {
   pipelineBusy.value = ''
 }
 async function publish(d) {
-  if (busyId.value) return
+  if (locked.value) return
   busyId.value = 'n' + d.id
   try {
     const r = await api.post(`/drafts/${d.id}/publish`, {})
@@ -167,7 +168,7 @@ async function confirmBox(msg, title, ok) {
   } catch { return false }
 }
 async function removeDraft(d) {
-  if (busyId.value) return
+  if (locked.value) return
   if (!await confirmBox(tr('删除草稿「{a}」？删了找不回来。', { a: d.title || tr('未命名草稿') }), tr('删除草稿'), tr('删除'))) return
   busyId.value = 'n' + d.id
   try {
@@ -178,7 +179,7 @@ async function removeDraft(d) {
   busyId.value = null
 }
 async function discardDocDraft(d) {
-  if (busyId.value) return
+  if (locked.value) return
   if (!await confirmBox(tr('丢弃「{a}」的修改稿？线上版保持原样。', { a: d.title || tr('未命名') }), tr('丢弃修改稿'), tr('丢弃'))) return
   busyId.value = 'd' + d.doc_id
   try {
@@ -189,7 +190,7 @@ async function discardDocDraft(d) {
   busyId.value = null
 }
 async function clearAll() {
-  if (busy.value) return
+  if (locked.value) return
   const keep = docDrafts.value.length
   if (!await confirmBox(
     tr('清空全部 {a} 篇新建草稿？删了找不回来。', { a: drafts.value.length }) +
@@ -202,8 +203,9 @@ async function clearAll() {
   } catch (e) { toast.error(humanError(e, tr('清空没成功，可以重试'))); load() }
   busy.value = false
 }
-function toggleBatch() { batch.value = !batch.value; picked.value = new Set() }
+function toggleBatch() { if (locked.value) return; batch.value = !batch.value; picked.value = new Set() }
 function togglePick(key) {
+  if (locked.value) return
   const s = new Set(picked.value)
   s.has(key) ? s.delete(key) : s.add(key)
   picked.value = s
@@ -219,6 +221,7 @@ const seenAllPicked = computed(() => {
   return keys.length > 0 && keys.every(k => picked.value.has(k))
 })
 function pickAllSeen() {
+  if (locked.value) return
   const s = new Set(picked.value)
   if (seenAllPicked.value) seenKeys().forEach(k => s.delete(k))
   else seenKeys().forEach(k => s.add(k))
@@ -228,7 +231,7 @@ function pickAllSeen() {
 // 部分失败只留没成的勾着，可只重试没成的。正式笔记/线上版不动。
 async function batchRemove() {
   const keys = [...picked.value]
-  if (!keys.length || busy.value) return
+  if (!keys.length || locked.value) return
   const nNew = keys.filter(k => k[0] === 'n').length
   const nDoc = keys.length - nNew
   const parts = []
@@ -325,6 +328,7 @@ onBeforeUnmount(() => {
 .box-acts button:disabled { opacity: .5; cursor: default; }
 .box-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); background: var(--bg-soft, var(--bg)); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); box-sizing: border-box; }
 .box-bar-count { font-size: var(--fs-sm); color: var(--text1); font-weight: var(--fw-bold); }
+.box-page.batching { padding-bottom: 96px; }
 .box-bar button { box-sizing: border-box; line-height: 1.25; min-height: 40px; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-size: var(--fs-sm); }
 .box-bar button.danger { color: #cf3a3a; }
 .box-bar button:disabled { opacity: .45; cursor: default; }
@@ -334,6 +338,7 @@ onBeforeUnmount(() => {
   .box-acts { justify-content: flex-end; }
   .box-bar { bottom: calc(72px + var(--sab, 0px)); border-radius: 18px; width: calc(100vw - 24px); }
   .box-bar button { padding: 6px 12px; }
+  .box-page.batching { padding-bottom: calc(190px + var(--sab, 0px)); }
 }
 .box-refresh-err { color: var(--danger, #cf3a3a); font-size: var(--fs-sm); line-height: 1.6; margin: 0 0 var(--sp-2); }
 .box-refresh-err button, .box-clear-q { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; min-height: 40px; padding: 3px 12px; cursor: pointer; font-size: var(--fs-sm); margin-top: 6px; }

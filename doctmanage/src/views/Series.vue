@@ -84,6 +84,7 @@ import { t as tr } from '@/i18n/index.js'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import toast from '@/utils/toast.js'
+import { humanError } from '@/utils/humanError.js'
 import api from '@/utils/api.js'
 import { seriesMeta } from '@/utils/webSync2.js'
 import { mergeSeriesPage, collectToast, enqueueSeriesExport, parseLocalTasks } from '@/utils/webExportSeries.js'
@@ -142,7 +143,7 @@ function goBack() {
   if (window.history.length > 1) router.back()
   else router.push(route.params.id ? '/zhiyu/series' : '/zhiyu/notes')
 }
-const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
+const errMsg = (e, d) => humanError(e, d)
 
 let listSeq = 0
 async function loadList(keep = false) {
@@ -188,10 +189,11 @@ async function loadMore() {
     if (seq !== listSeq) return
     moreError.value = tr('更多合集没加载出来，已显示的还在，可以重试')
   }
-  loadingMore.value = false
+  if (seq === listSeq) loadingMore.value = false
 }
 function switchTab(t) {
   if (tab.value === t) return
+  loadingMore.value = false // 在途 loadMore 会因序号不匹配早退，不复位就永久卡正在加载
   tab.value = t
   items.value = []
   hasMore.value = false

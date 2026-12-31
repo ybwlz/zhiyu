@@ -13,22 +13,22 @@ const readRoot = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'u
 let pass = 0
 const t = (name, fn) => { try { fn(); pass++; console.log('ok -', name) } catch (e) { console.log('FAIL -', name, ':', e.message); process.exitCode = 1 } }
 
-t('downloads 副本同步线上 build97/1.17.12（老包恰 v95/v96/v97）', () => {
+t('downloads 副本同步线上 build98/1.17.13（老包恰 v96/v97/v98）', () => {
   const v = JSON.parse(readRoot('downloads/version.json'))
   const c = JSON.parse(readRoot('downloads/checksums.json'))
-  assert.strictEqual(v.version, '1.17.12')
-  assert.deepStrictEqual(v.build, { android: 97, windows: 12 })
-  assert.strictEqual(v.apk_url, 'https://www.zhiyur.cn/downloads/zhiyu-flutter-v97.apk')
-  assert.strictEqual(v.sha256, 'dd2f1ecdc6b9f2d3fd275c1c2b6ce419df0759782f2ee4642b60bb7dbb2ccb27')
-  assert.strictEqual(v.size, 41805989)
-  assert.deepStrictEqual(c['zhiyu-flutter-v97.apk'], { sha256: v.sha256, size: v.size })
+  assert.strictEqual(v.version, '1.17.13')
+  assert.deepStrictEqual(v.build, { android: 98, windows: 12 })
+  assert.strictEqual(v.apk_url, 'https://www.zhiyur.cn/downloads/zhiyu-flutter-v98.apk')
+  assert.strictEqual(v.sha256, 'e3574b15426cb8de937cf19c9d0f0d36aefff6258dcd4f7a45a6f7a57f9dab14')
+  assert.strictEqual(v.size, 41871525)
+  assert.deepStrictEqual(c['zhiyu-flutter-v98.apk'], { sha256: v.sha256, size: v.size })
   const builds = Object.keys(c).map(k => k.match(/^zhiyu-flutter-v(\d+)\.apk$/)?.[1]).filter(Boolean).map(Number).sort((a, b) => a - b)
-  assert.deepStrictEqual(builds, [95, 96, 97], 'checksums 安卓包应恰为最新 3 个')
-  assert(v.notes[0].includes('build 97') && v.notes[0].includes('1.17.12'), '最新日志不是 build97')
-  assert.strictEqual(JSON.parse(read('package.json')).version, '1.17.12', 'package.json 版本未同步')
+  assert.deepStrictEqual(builds, [96, 97, 98], 'checksums 安卓包应恰为最新 3 个')
+  assert(v.notes[0].includes('build 98') && v.notes[0].includes('1.17.13'), '最新日志不是 build98')
+  assert.strictEqual(JSON.parse(read('package.json')).version, '1.17.13', 'package.json 版本未同步')
   const cl = read('src/views/Changelog.vue')
-  assert(cl.includes("version: '1.17.12'"), '更新日志页无 1.17.12')
-  assert(cl.indexOf("version: '1.17.12'") < cl.indexOf("version: '1.17.11'"), '1.17.12 应排在 1.17.11 前')
+  assert(cl.includes("version: '1.17.13'"), '更新日志页无 1.17.13')
+  assert(cl.indexOf("version: '1.17.13'") < cl.indexOf("version: '1.17.12'"), '1.17.13 应排在 1.17.12 前')
 })
 
 const index = read('index.html')

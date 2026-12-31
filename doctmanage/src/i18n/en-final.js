@@ -3,6 +3,10 @@
 // 大图/精选轮播/我的菜单/AI 形象/导航样式/隐私行/批注框/引用卡/目录/
 // 下载与 AI 长文状态/首页配置文案。以中文原文为 key，缺译回退中文。
 export default {
+  '已显示 {n} 本': '{n} shown',
+  '选的文件都超限或不支持，换一个试试': 'Those files are all too large or unsupported — try another',
+  '没传好的都补上了，新选的还没传，点补进合集接着传': 'Failed chapters are in; newly picked files are not uploaded yet — tap Add to series to continue',
+
   // ── 头像裁剪 ──
   '裁剪头像': 'Crop avatar',
   '拖动图片调整位置 · 下方滑块缩放': 'Drag to reposition · use the slider below to zoom',
