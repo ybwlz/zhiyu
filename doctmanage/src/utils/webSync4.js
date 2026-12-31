@@ -64,7 +64,8 @@ export function goodsCover(g) {
     if (['forest', 'sunset', 'deepsea'].includes(id)) return { kind: 'theme-' + id, icon: 'pen' }
     return { kind: 'theme-generic', icon: 'pen' }
   }
-  if (g?.type === 'avatar_frame') return { kind: 'frame', icon: 'award' }
+  // 头像框按款分封面：铜棕一圈铜线、鎏金双层金线（五走实测两卡同一只灰环分不清）
+  if (g?.type === 'avatar_frame') return { kind: sku.endsWith(':gold') ? 'frame-gold' : 'frame-bronze', icon: 'award' }
   // 徽章是主页上的一枚奖章，和头像框的环不是一张图（复走发现两卡封面一模一样）
   if (g?.type === 'badge') return { kind: 'badge', icon: 'award' }
   if (g?.type === 'ai_quota') return { kind: 'quota', icon: 'sparkles' }
@@ -74,6 +75,16 @@ export function goodsCover(g) {
   // 导航样式：画一条迷你底栏场景（四款形态不同），不是金圆圈
   if (g?.type === 'nav_style') return { kind: 'nav-' + sku.split(':').pop(), icon: 'nav' }
   return { kind: 'generic', icon: 'coin' }
+}
+
+// 商品详情余额话：币够说兑换后剩多少，不够说还差多少
+// （五走实测：币不够时详情写「兑换后剩 -890」）
+export function detailBalanceText(g, balance, actionKey) {
+  const cost = g?.cost || 0
+  const have = balance || 0
+  if (actionKey === 'poor') return t('你现在有 {balance}，还差 {p1} 知屿币。', { balance: have, p1: cost - have })
+  if (actionKey === 'buy') return t('你现在有 {balance}，兑换后剩 {left}。', { balance: have, left: have - cost })
+  return ''
 }
 
 // 宠物伙伴在商城货架上的按钮（接 /pet 真目录，不再恒空态跳宠物页）

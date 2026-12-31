@@ -9,7 +9,7 @@ test('商城封面逐类场景，不再灰底单字', () => {
   assert.equal(goodsCover({ type: 'theme', sku: 'theme:forest' }).kind, 'theme-forest')
   assert.equal(goodsCover({ type: 'theme', sku: 'theme:sunset' }).kind, 'theme-sunset')
   assert.equal(goodsCover({ type: 'theme', sku: 'theme:deepsea' }).kind, 'theme-deepsea')
-  assert.equal(goodsCover({ type: 'avatar_frame', sku: 'frame:gold' }).kind, 'frame')
+  assert.equal(goodsCover({ type: 'avatar_frame', sku: 'frame:gold' }).kind, 'frame-gold')
   assert.equal(goodsCover({ type: 'ai_quota' }).kind, 'quota')
   assert.equal(goodsCover({ type: 'pin' }).kind, 'pin')
   assert.equal(goodsCover({ type: 'storage' }).kind, 'storage')

@@ -99,6 +99,7 @@ CATALOG = [
      'cost': 1000, 'type': 'nav_style', 'value': 0, 'icon': 'nav', 'sort_order': 13},
 ]
 CATALOG_BY_ID = {g['id']: g for g in CATALOG}
+CATALOG_BY_SKU = {g['sku']: g for g in CATALOG}
 # 可重复买的类型（其余买过即拥有、不可重复扣）
 REPEATABLE_TYPES = {'ai_quota', 'pin', 'storage'}
 
@@ -118,12 +119,19 @@ def reason_label(reason):
     精确查表查不到、以前显泛称「知屿币变动」。"""
     if str(reason or '').startswith('pet_unlock:'):
         return '解锁宠物'
+    if str(reason or '').startswith('mall_buy:'):
+        # 流水带 sku（五走）：账单说清买的哪件，不再三条「商城购买」
+        g = CATALOG_BY_SKU.get(str(reason)[len('mall_buy:'):])
+        return f"买{g['name']}" if g else '商城购买'
     return REASON_LABELS.get(reason, '知屿币变动')
 
 
 def reason_label_en(reason):
     if str(reason or '').startswith('pet_unlock:'):
         return 'Unlocking a pet'
+    if str(reason or '').startswith('mall_buy:'):
+        g = CATALOG_BY_SKU.get(str(reason)[len('mall_buy:'):])
+        return f"Buying {g['name_en']}" if g else 'Shop purchase'
     return REASON_LABELS_EN.get(reason, 'Zhiyu coin change')
 
 
@@ -321,6 +329,11 @@ def mall_buy(user=None):
                     (user['id'], idem))
                 prev = cur.fetchone()
                 if prev:
+                    if prev['goods_id'] != goods_id:
+                        # 同一幂等键买了另一件（五走实测）：回 duplicate
+                        # 成功是假成功——东西没到账。明说冲突、不扣币。
+                        return jsonify({'error': '这笔兑换和上一笔对不上，'
+                                        '没有扣币，刷新商城再试一次'}), 409
                     return jsonify({'success': True, 'duplicate': True,
                                     'balance': _balance(cur, user['id'])})
             _reclaim_expired_storage(cur, user['id'])
@@ -366,7 +379,8 @@ def mall_buy(user=None):
                 expires = datetime.now() + timedelta(days=STORAGE_EXPAND_DAYS)
             # 扣币 + 记账 + 拥有记录 + 订单（幂等）
             reason = {'ai_quota': 'exchange_ai_quota', 'pin': 'exchange_pin',
-                      'badge': 'exchange_badge'}.get(goods['type'], 'mall_buy')
+                      'badge': 'exchange_badge'}.get(
+                          goods['type'], f"mall_buy:{goods['sku']}")
             grant_points(conn, user['id'], -goods['cost'], reason)
             if goods['type'] not in ('ai_quota', 'pin'):
                 cur.execute(
@@ -553,7 +567,8 @@ def mall_exchanges(user=None):
             cur.execute(
                 """SELECT id, delta, reason, CAST(created_at AS CHAR) AS created_at
                    FROM point_logs
-                   WHERE user_id=%s AND reason IN ('exchange_ai_quota','exchange_badge','exchange_pin','mall_buy')
+                   WHERE user_id=%s AND (reason IN ('exchange_ai_quota','exchange_badge','exchange_pin','mall_buy')
+                                          OR reason LIKE 'mall_buy:%%')
                    ORDER BY created_at DESC, id DESC LIMIT 50""",
                 (user['id'],))
             rows = cur.fetchall()
@@ -565,6 +580,12 @@ def mall_exchanges(user=None):
             r['reason'], ('', '商城购买', '', 0, '已完成'))
         name_en, status_en = EXCHANGE_REASONS_EN.get(
             r['reason'], ('Shop purchase', 'Completed'))
+        if str(r['reason'] or '').startswith('mall_buy:'):
+            g = CATALOG_BY_SKU.get(str(r['reason'])[len('mall_buy:'):])
+            if g:
+                gtype, fb_name, fb_icon, fb_id = (g['type'], g['name'],
+                                                  g['icon'], g['id'])
+                name_en, status, status_en = g['name_en'], '已完成', 'Completed'
         out.append({'id': r['id'], 'goods_id': fb_id, 'goods_name': fb_name,
                     'goods_name_en': name_en,
                     'goods_icon': fb_icon, 'goods_type': gtype,

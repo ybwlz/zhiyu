@@ -682,6 +682,9 @@ def admin_coins_logs(user):
     if reason == 'pet_unlock':
         # 宠物解锁存 pet_unlock:<species>，按类筛走前缀
         where.append("p.reason LIKE 'pet_unlock:%%'")
+    elif reason == 'mall_buy':
+        # 商城购买存 mall_buy:<sku>（旧行裸 mall_buy），按类筛走前缀
+        where.append("(p.reason='mall_buy' OR p.reason LIKE 'mall_buy:%%')")
     elif reason:
         where.append("p.reason=%s")
         args.append(reason[:64])

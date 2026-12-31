@@ -1,15 +1,7 @@
 {
- "zhiyu-flutter-v97.apk": {
-  "sha256": "dd2f1ecdc6b9f2d3fd275c1c2b6ce419df0759782f2ee4642b60bb7dbb2ccb27",
-  "size": 41805989
- },
- "zhiyu-win32-x64.zip": {
-  "sha256": "58cdc2ec8c397e7908af8316a0cbe129b6c7930eada5f8a0cf77d841bfa8be22",
-  "size": 39949882
- },
- "知屿安装器.exe": {
-  "sha256": "3c9ea1edf10c05e11f6b54887aa72ec91c5f7e974dd957ab5d391dfa8b53df21",
-  "size": 21092373
+ "zhiyu-flutter-v100.apk": {
+  "sha256": "2035435b2f39fa92fc5b83c676c5ba380423d3611e3f6ed77bb563e58d29200e",
+  "size": 41937061
  },
  "zhiyu-flutter-v98.apk": {
   "sha256": "e3574b15426cb8de937cf19c9d0f0d36aefff6258dcd4f7a45a6f7a57f9dab14",
@@ -18,5 +10,13 @@
  "zhiyu-flutter-v99.apk": {
   "sha256": "c0fbb2c0077c0900c4da6c7b7fc98d38abf828f48a65fc5bc51507924ef06523",
   "size": 41871525
+ },
+ "zhiyu-win32-x64.zip": {
+  "sha256": "58cdc2ec8c397e7908af8316a0cbe129b6c7930eada5f8a0cf77d841bfa8be22",
+  "size": 39949882
+ },
+ "知屿安装器.exe": {
+  "sha256": "3c9ea1edf10c05e11f6b54887aa72ec91c5f7e974dd957ab5d391dfa8b53df21",
+  "size": 21092373
  }
 }

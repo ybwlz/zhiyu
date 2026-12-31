@@ -254,6 +254,7 @@ export default {
   "确认兑换": "Confirm redemption",
   "用 {cost} 知屿币兑换「{name}」？": "Redeem \"{name}\" for {cost} Zhiyu coins?",
   "你现在有 {balance}，兑换后剩 {left}。": "You have {balance} now; {left} left after redeeming.",
+  "你现在有 {balance}，还差 {p1} 知屿币。": "You have {balance} now; {p1} more Zhiyu coins needed.",
   "再试一次": "Try again",
   "解锁伙伴": "Unlock companion",
   "解锁{name}？": "Unlock {name}?",

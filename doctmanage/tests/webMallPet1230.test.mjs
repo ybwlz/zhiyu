@@ -15,7 +15,7 @@ const catalog = [
 
 test('徽章封面和头像框不是同一张图：逐类广告图式封面', () => {
   assert.equal(goodsCover({ type: 'badge', sku: 'badge:scholar' }).kind, 'badge')
-  assert.equal(goodsCover({ type: 'avatar_frame', sku: 'avatar_frame:gold' }).kind, 'frame')
+  assert.equal(goodsCover({ type: 'avatar_frame', sku: 'avatar_frame:gold' }).kind, 'frame-gold')
   assert.match(mall, /cover-badge/)
 })
 

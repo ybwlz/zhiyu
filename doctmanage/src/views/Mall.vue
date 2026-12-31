@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PetFigure from '@/components/PetFigure.vue'
-import { MALL_CATEGORIES, goodsAction, goodsCover, petCompanionAction, myItemAction, filterPinNotes, pinSubmitState, filterGoods, filterCompanions, earnRuleAction } from '@/utils/webSync4.js'
+import { MALL_CATEGORIES, goodsAction, goodsCover, petCompanionAction, myItemAction, filterPinNotes, pinSubmitState, filterGoods, filterCompanions, earnRuleAction, detailBalanceText } from '@/utils/webSync4.js'
 import { applyTheme, themeState } from '@/design/theme.js'
 import { applyNavStyle, navStyleState } from '@/design/navStyle.js'
 import { netErrorText, isUncertainResult, onNetRecovered } from '@/utils/netState.js'
@@ -239,6 +239,9 @@ async function buy(g, docId) {
       toast.error(buyError.value)
       load()
     } else {
+      // 服务器明确拒绝（没扣币）：这把幂等键作废，重试换新键，
+      // 不然同键冲突类错误会一直失败到刷新页面
+      delete buyKeys.value[keyId]
       if (g.type === 'pin') pinError.value = errMsg(e, tr('置顶失败，再试一次'))
       buyError.value = errMsg(e, tr('兑换失败，没有扣币，再试一次'))
       toast.error(buyError.value)
@@ -417,7 +420,7 @@ onUnmounted(() => { if (offNet) offNet() })
             <i class="cw-bar"></i><i class="cw-line w70"></i><i class="cw-line w45"></i><i class="cw-btn"></i>
           </span>
           <!-- 装扮类：头像 + 框的场景 -->
-          <span v-else-if="goodsCover(g).kind === 'frame'" class="cover-ring" aria-hidden="true"><i class="cf-head"></i></span>
+          <span v-else-if="goodsCover(g).kind.startsWith('frame')" class="cover-ring" :class="'cf-' + goodsCover(g).kind.slice(6)" aria-hidden="true"><i class="cf-head"></i></span>
           <!-- 徽章类：一枚奖章（圆章+双飘带），和头像框的环分开 -->
           <span v-else-if="goodsCover(g).kind === 'badge'" class="cover-medal" aria-hidden="true"><i class="cm-ribbon left"></i><i class="cm-ribbon right"></i><i class="cm-disc"><AppIcon name="award" /></i></span>
           <!-- 导航样式：迷你底栏场景，四款形态各不同（浮岛/墨滴/伸缩/聚光） -->
@@ -504,7 +507,7 @@ onUnmounted(() => { if (offNet) offNet() })
       <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('详情')" v-trap="() => { detailGoods = null }">
         <h3>{{ $st(detailGoods, 'name') }}</h3>
         <p class="modal-tip">{{ $st(detailGoods, 'desc') }}</p>
-        <p class="detail-price">{{ $t('价格') }} {{ detailGoods.cost }} {{ $t('知屿币') }}<template v-if="auth.isLogin && ['buy', 'poor'].includes(actionOf(detailGoods).key)"> · {{ $t('你现在有 {balance}，兑换后剩 {left}。', { balance, left: balance - detailGoods.cost }) }}</template></p>
+        <p class="detail-price">{{ $t('价格') }} {{ detailGoods.cost }} {{ $t('知屿币') }}<template v-if="auth.isLogin && detailBalanceText(detailGoods, balance, actionOf(detailGoods).key)"> · {{ detailBalanceText(detailGoods, balance, actionOf(detailGoods).key) }}</template></p>
         <div class="modal-actions">
           <button class="cancel" @click="detailGoods = null">{{ $t('取消') }}</button>
           <button class="exchange-btn modal-buy" :disabled="auth.isLogin && (busy || itemBusy === detailGoods.sku || actionOf(detailGoods).disabled)" @click="onDetailAction">
@@ -589,7 +592,9 @@ onUnmounted(() => { if (offNet) offNet() })
 .cf-head { width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--brand-1) 35%, var(--card-bg)); }
 .cover-scene { width: 72px; height: 72px; border-radius: 22px; display: flex; align-items: center; justify-content: center; background: var(--card-bg); border: 1px solid var(--border); box-shadow: var(--shadow-1); color: var(--brand-1); }
 .cover-scene .app-ic { width: 34px; height: 34px; }
-.goods-cover.cover-frame { background: color-mix(in srgb, var(--brand-1) 8%, var(--bg-soft)); }
+.goods-cover.cover-frame-bronze, .goods-cover.cover-frame-gold { background: color-mix(in srgb, var(--brand-1) 8%, var(--bg-soft)); }
+.cover-ring.cf-bronze { border-color: #b0763c; outline-color: color-mix(in srgb, #b0763c 55%, transparent); }
+.cover-ring.cf-gold { border-color: #c9962e; outline: 2px solid color-mix(in srgb, #c9962e 75%, transparent); box-shadow: inset 0 0 0 3px var(--card-bg), inset 0 0 0 5px #e9c46a; }
 .goods-cover.cover-badge { background: color-mix(in srgb, #c9962e 16%, var(--bg-soft)); }
 .cover-medal { position: relative; width: 72px; height: 78px; display: block; }
 .cm-disc { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: linear-gradient(145deg, #e9c46a, #c9962e); border: 2px solid color-mix(in srgb, #c9962e 70%, #fff); box-shadow: 0 8px 18px rgba(0,0,0,.18); color: #5c430f; }

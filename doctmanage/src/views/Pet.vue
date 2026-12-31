@@ -22,7 +22,7 @@
           <b class="pet-name">{{ $st(pet, 'name') }}</b>
           <span class="pet-meta">{{ $t('{stage}期 · 成长值 {growth}，{line}', { stage: petStageLabel(pet.stage), growth: pet.growth, line: growthLine(pet) }) }}</span>
           <span class="pet-meta">{{ $t('亲密度 {n} · Lv.{lv}，{line}', { n: pet.intimacy, lv: pet.intimacy_level, line: intimacyLine(pet) }) }}</span>
-          <span class="pet-meta">{{ $t('心情：{label}（{value}）', { label: $st(pet.mood, 'label'), value: pet.mood?.value }) }}<template v-if="pet.mood?.desc">, {{ $st(pet.mood, 'desc') }}</template></span>
+          <span class="pet-meta">{{ $t('心情：{label}（{value}）', { label: $st(pet.mood, 'label'), value: pet.mood?.value }) }}</span>
           <div class="pet-acts">
             <button type="button" class="primary" :disabled="busy || pet.checked_in_today" @click="checkin">{{ pet.checked_in_today ? $t('已喂食') : $t('喂食') }}</button>
             <button type="button" :disabled="busy" @click="interact('focus')">{{ $t('专注') }}</button>
