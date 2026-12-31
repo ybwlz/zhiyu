@@ -98,25 +98,25 @@ onUnmounted(() => {
   if (rafId) cancelAnimationFrame(rafId)
 })
 
-// 快速开始 3 步：每步一句话 + 一张真实产品截图（与功能页同一套墨白实截；
-// 旧 public/guide/step-*.jpg 是暖纸双栏旧版，不再冒充现状）
+// 快速开始 3 步：每步一句话 + 一张真实产品截图（与功能页同一套墨白实截，
+// 随界面大改同步重截；旧暖纸双栏步图已删，不再冒充现状）
 const quickSteps = [
   {
     title: '写下第一篇笔记',
     desc: '书房点「+ 新建笔记」，在编辑器里写下来——支持 Markdown、公式与图片，写完点保存。',
-    img: '/shots/feat-edit.jpg',
+    img: '/shots/feat-edit.webp',
     tags: ['编辑器', 'Markdown', 'LaTeX 公式'],
   },
   {
     title: '在阅览室读起来',
     desc: '把笔记放进阅览室，打开全屏阅读，读完进档案；进度自动同步，换设备接着读。',
-    img: '/shots/feat-docs.jpg',
+    img: '/shots/feat-docs.webp',
     tags: ['全屏阅读', '阅读进度', '读完归档'],
   },
   {
     title: '去广场逛逛',
     desc: '看别人的公开笔记，喜欢就一键加入书房，慢慢读；也可以写点什么，发一篇。',
-    img: '/shots/feat-notes.jpg',
+    img: '/shots/feat-notes.webp',
     tags: ['信息流', '热门榜', '一键加入'],
   },
 ]
