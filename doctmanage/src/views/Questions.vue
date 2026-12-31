@@ -72,7 +72,15 @@
           <template v-if="result.grading?.status === 'rubric_required'">
             <span class="result-exp">{{ $t('这道题还没有确认过的评分标准，AI 先拟了一份（下面），你确认后才按它逐点打分，不黑箱给分。') }}</span>
             <span v-for="(pt, pi) in (result.grading.rubric?.points || [])" :key="'r' + pi" class="result-exp">{{ $t('{a}. {b}（{c} 分）', { a: pi + 1, b: pt.text, c: pt.score }) }}</span>
-            <button type="button" class="pill primary" :disabled="rubricBusy" @click="confirmRubricAndGrade">{{rubricBusy ? $t('确认并打分中…') : $t('就按这份标准打分')}}</button>
+            <button v-if="result.grading.rubric?.id" type="button" class="pill primary" :disabled="rubricBusy" @click="confirmRubricAndGrade">{{rubricBusy ? $t('确认并打分中…') : $t('就按这份标准打分')}}</button>
+            <template v-else>
+              <span class="result-exp">{{ result.grading.message || $t('评分标准草稿没生成出来，还没判分。') }}</span>
+              <button type="button" class="pill primary" :disabled="rubricBusy" @click="retryGrade">{{rubricBusy ? $t('重新判分中…') : $t('重新判分')}}</button>
+            </template>
+          </template>
+          <template v-if="result.grading?.status === 'ai_unavailable'">
+            <span class="result-exp">{{ $t('AI 这次没判成分，你的作答已经存好了。') }}{{ result.grading.message ? ' ' + result.grading.message : '' }}</span>
+            <button type="button" class="pill primary" :disabled="rubricBusy" @click="retryGrade">{{rubricBusy ? $t('重新判分中…') : $t('重新判分')}}</button>
           </template>
           <span>{{ $t('正确答案：{a}', { a: formatAnswer(cur.qtype, result.answer) }) }}</span>
           <div v-if="result.explanation" class="result-exp-block">
@@ -732,8 +740,45 @@ async function confirmRubricOnly() {
   try {
     const r = await api.post(`/rubrics/${rubricDraft.value.id}/confirm`, {})
     rubricConfirmed.value = r.data.data; rubricDraft.value = null
-    toast.success(tr('评分标准已确认，之后 AI 按它打分'))
+    // 当前题已交卷还没判分：确认完顺手补打分，不让作答悬着；
+    // 补打分失败如实说（标准已确认，结果区有重新判分入口）。
+    const aid = result.value?.attempt_id
+    if (aid && (result.value.correct === null || result.value.correct === undefined)) {
+      rubricOpen.value = false
+      const ok = await gradePendingAttempt(aid, idx.value)
+      if (ok) toast.success(tr('评分标准已确认，这道题也打完分了'))
+    } else {
+      toast.success(tr('评分标准已确认，之后 AI 按它打分'))
+    }
   } catch (e) { toast.error(errMsg(e, tr('确认没成功，草稿还在，再点一次'))) }
+  rubricBusy.value = false
+}
+// 给已交作答补打分并回填结果；真判成了回 true，没判成如实报错回 false
+async function gradePendingAttempt(aid, atIdx) {
+  const r = await api.post(`/questions/attempts/${aid}/ai-grade`, {})
+  const d = r.data.data || {}
+  if (!answers.value[atIdx]) answers.value[atIdx] = blankAnswer()
+  const prev = answers.value[atIdx].result || {}
+  answers.value[atIdx].result = { ...prev,
+    attempt_id: prev.attempt_id || aid,
+    correct: d.correct ?? prev.correct,
+    ai_score: d.ai_score ?? d.earned_score ?? prev.ai_score,
+    ai_comment: d.ai_comment || d.grading?.comment || prev.ai_comment,
+    grading: d.grading || prev.grading }
+  if (d.correct === null || d.correct === undefined) {
+    toast.error(d.grading?.message || tr('这次还没判成分，作答还在，点「重新判分」再试'))
+    return false
+  }
+  return true
+}
+async function retryGrade() {
+  const aid = result.value?.attempt_id
+  if (rubricBusy.value) return
+  if (!aid) { toast.error(tr('这道题的作答没找到，重新交一次吧')); return }
+  rubricBusy.value = true
+  try {
+    if (await gradePendingAttempt(aid, idx.value)) toast.success(tr('判完分了'))
+  } catch (e) { toast.error(errMsg(e, tr('重新判分没成功，作答还在，再点一次'))) }
   rubricBusy.value = false
 }
 async function confirmRubricAndGrade() {
@@ -744,15 +789,9 @@ async function confirmRubricAndGrade() {
   rubricBusy.value = true
   try {
     await api.post(`/rubrics/${rid}/confirm`, {})
-    const r = await api.post(`/questions/attempts/${aid}/ai-grade`, {})
-    const d = r.data.data || {}
-    const prev = answers.value[atIdx]?.result || {}
-    if (!answers.value[atIdx]) answers.value[atIdx] = blankAnswer()
-    answers.value[atIdx].result = { ...prev, correct: d.correct ?? prev.correct,
-      ai_score: d.ai_score ?? d.earned_score ?? prev.ai_score,
-      ai_comment: d.ai_comment || d.grading?.comment || prev.ai_comment,
-      grading: d.grading || prev.grading }
-    toast.success(tr('已按确认的标准打完分'))
+    // 补打分 200 不等于判成了：correct 还是 null（AI 不可用等）
+    // 就如实说没判成，结果区留重新判分入口，不误报打完分。
+    if (await gradePendingAttempt(aid, atIdx)) toast.success(tr('已按确认的标准打完分'))
   } catch (e) { toast.error(errMsg(e, tr('打分没成功，作答还在，再点一次'))) }
   rubricBusy.value = false
 }

@@ -409,9 +409,10 @@ def _grade_attempt_row(user_id, attempt_id):
                 'grading_points': row['q_grading_points']}
     result, grading = subjective_grade_or_rubric(user_id, question, given)
     if result is None:
-        # rubric_required 的草稿标准也落作答行，判题任务轮询/
-        # 回看时能原样带出，不靠前端记着这一次响应。
-        if grading.get('status') == 'rubric_required':
+        # rubric_required 的草稿标准、ai_unavailable 的失败原因都
+        # 落作答行，判题任务轮询/回看时能原样带出并据此重试，
+        # 不靠前端记着这一次响应。
+        if grading.get('status') in ('rubric_required', 'ai_unavailable'):
             conn = get_conn()
             try:
                 with conn.cursor() as cur:
@@ -587,8 +588,14 @@ def paper_attempt_regrade(paper_id, session_id):
     results = []
     for aid in attempt_ids:
         data, err = _grade_attempt_row(user['id'], aid)
-        if not err:
+        if err:
+            results.append({'attempt_id': aid, 'correct': None,
+                            'grading': {'status': 'failed',
+                                        'message': '这道题没补上分，可以再试一次'}})
+        else:
             results.append(data)
+    graded_count = sum(1 for r in results if r.get('correct') is not None)
+    failed_count = len(results) - graded_count
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -599,5 +606,7 @@ def paper_attempt_regrade(paper_id, session_id):
         conn.close()
     return _ok({'session_id': session_id, 'paper_id': paper_id,
                 'score': s['score'], 'total_score': s['total_score'],
+                'graded_count': graded_count,
+                'failed_count': failed_count,
                 'grading_disclaimer': AI_GRADING_DISCLAIMER,
                 'items': results})

@@ -58,7 +58,7 @@
         <div v-if="p.status === 'active'" class="row-acts">
           <button type="button" class="pill small primary" :disabled="busyId === p.id" @click="act(p, 'done')">{{ $t('标为完成') }}</button>
           <button type="button" class="pill small" :disabled="busyId === p.id" @click="act(p, 'archive')">{{ $t('归档') }}</button>
-          <button type="button" class="pill small" @click="$router.push('/zhiyu/focus')">{{ $t('去专注') }}</button>
+          <button type="button" class="pill small" @click="$router.push({ path: '/zhiyu/focus', query: { plan_id: p.id, plan_title: p.title } })">{{ $t('去专注') }}</button>
           <button type="button" class="pill small" @click="toggleEdit(p)">{{editId === p.id ? $t('收起编辑') : $t('编辑')}}</button>
           <button type="button" class="pill small" @click="toggleDocs(p)">{{docsOpenId === p.id ? $t('收起关联') : $t('关联笔记')}}</button>
           <button type="button" class="pill small danger" :disabled="busyId === p.id" @click="del(p)">{{ $t('删除计划') }}</button>

@@ -28,7 +28,7 @@ from routes.question_grading import (
 from routes.question_routes import (
     MASTERY_STEP, QTYPES, _auth_user, _check_objective, _err, _fetch_own,
     _grade, _judge_bool, _loads, _next_due, _ok, _question_data, _unix,
-    _validate_payload)
+    _validate_ink_answer, _validate_payload)
 
 bp = Blueprint('exam_papers', __name__)
 
@@ -986,6 +986,10 @@ def exam_paper_attempt(paper_id):
             return _err('validation_error', 'answers 每项须带 item_id', 400)
         if a['item_id'] in by_item:
             return _err('validation_error', 'answers 里同一道题答了两次', 400)
+        ink, ink_err = _validate_ink_answer(a.get('ink_answer'))
+        if ink_err:
+            return _err('validation_error', ink_err, 400)
+        a['_ink'] = ink
         by_item[a['item_id']] = a
     conn = get_conn()
     try:
@@ -1039,6 +1043,7 @@ def exam_paper_attempt(paper_id):
                'correct': None, 'earned_score': None,
                'full_score': int(full) if full == int(full) else full,
                'ai_score': None, 'ai_comment': None,
+               'has_ink': bool(a and a.get('_ink')),
                'grading_status': 'unanswered' if a is None else 'graded'}
         if a is not None and given is not None and given != '':
             if q['qtype'] in SUBJECTIVE_QTYPES:
@@ -1066,6 +1071,12 @@ def exam_paper_attempt(paper_id):
                 correct = _grade(q['qtype'], _loads(q.get('answer')), given)
                 res['correct'] = correct
                 res['earned_score'] = res['full_score'] if correct else 0
+        elif a is not None and a.get('_ink'):
+            # 纯手写答案：笔画落库可回看，未识别不判分、不记 0 分
+            # （旧口径把 ink_answer 整段丢弃还记 unanswered 0 分，
+            # 手写答案永久丢失）。
+            res['grading_status'] = 'not_graded'
+            res['earned_score'] = None
         elif a is not None:
             res['grading_status'] = 'unanswered'
             res['earned_score'] = 0
@@ -1086,16 +1097,23 @@ def exam_paper_attempt(paper_id):
             for res in results:
                 if res['item_id'] not in by_item:
                     continue
+                ans = by_item.get(res['item_id']) or {}
                 cur.execute("""INSERT INTO question_attempts
                     (user_id, question_id, given_answer, correct,
-                     ai_score, ai_comment, exam_session_id, created_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())""",
+                     ai_score, ai_comment, ink_answer, ai_grading,
+                     exam_session_id, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())""",
                     (user['id'], res['question_id'],
                      json.dumps(res['given_answer'], ensure_ascii=False)
                      if res['given_answer'] is not None else None,
                      None if res['correct'] is None
                      else (1 if res['correct'] else 0),
-                     res['ai_score'], res['ai_comment'], session_id))
+                     res['ai_score'], res['ai_comment'],
+                     json.dumps(ans['_ink'], ensure_ascii=False)
+                     if ans.get('_ink') else None,
+                     json.dumps(res['grading'], ensure_ascii=False)
+                     if res.get('grading') else None,
+                     session_id))
                 res['attempt_id'] = cur.lastrowid
                 if res['correct'] is not None:
                     cur.execute("""SELECT mastery FROM question_mastery

@@ -50,13 +50,13 @@ test('官网 reveal 无 IntersectionObserver 时内容照常显', () => {
   assert.match(s, /typeof IntersectionObserver === 'undefined'/, '须有无 IO 兜底')
 })
 
-test('downloads v98 一致（防回退）：version 与 checksums 对得上', () => {
+test('downloads v99 一致（防回退）：version 与 checksums 对得上', () => {
   const v = JSON.parse(readFileSync(join(ROOT, 'downloads/version.json'), 'utf8'))
   const c = JSON.parse(readFileSync(join(ROOT, 'downloads/checksums.json'), 'utf8'))
-  assert.equal(v.build.android, 98)
-  assert.match(v.apk_url, /zhiyu-flutter-v98\.apk$/)
-  assert.equal(c['zhiyu-flutter-v98.apk'].sha256, v.sha256)
-  assert.equal(c['zhiyu-flutter-v98.apk'].size, v.size)
+  assert.equal(v.build.android, 99)
+  assert.match(v.apk_url, /zhiyu-flutter-v99\.apk$/)
+  assert.equal(c['zhiyu-flutter-v99.apk'].sha256, v.sha256)
+  assert.equal(c['zhiyu-flutter-v99.apk'].size, v.size)
 })
 
 test('更新日志默认只看最近 6 版不整墙（防回退）', () => {

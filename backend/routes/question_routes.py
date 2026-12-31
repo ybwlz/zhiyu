@@ -1073,7 +1073,8 @@ def questions_attempt_get(attempt_id):
     try:
         with conn.cursor() as cur:
             cur.execute("""SELECT id, user_id, question_id, given_answer, correct,
-                                  ai_score, ai_comment, ink_answer, created_at
+                                  ai_score, ai_comment, ink_answer, ai_grading,
+                                  created_at
                            FROM question_attempts WHERE id=%s""", (attempt_id,))
             row = cur.fetchone()
     finally:
@@ -1090,6 +1091,7 @@ def questions_attempt_get(attempt_id):
                 'given_answer': _loads(row.get('given_answer')),
                 'correct': None if row['correct'] is None else bool(row['correct']),
                 'ai_score': row.get('ai_score'), 'ai_comment': row.get('ai_comment'),
+                'grading': _loads(row.get('ai_grading')),
                 'ink_answer': ink, 'has_ink': ink is not None,
                 'created_at': _unix(row.get('created_at'))})
 
@@ -1215,6 +1217,7 @@ def questions_exam_session_get(session_id):
                           a.correct AS correct,
                           a.ai_score AS ai_score, a.ai_comment AS ai_comment,
                           a.ink_answer AS ink_answer,
+                          a.ai_grading AS ai_grading,
                           a.created_at AS attempt_created_at
                    FROM question_attempts a
                    LEFT JOIN questions q ON q.id = a.question_id
@@ -1244,6 +1247,7 @@ def questions_exam_session_get(session_id):
             'correct': None if r['correct'] is None else bool(r['correct']),
             'ai_score': r.get('ai_score'),
             'ai_comment': r.get('ai_comment'),
+            'grading': _loads(r.get('ai_grading')),
             'ink_answer': ink,
             'has_ink': ink is not None,
             'attempt_created_at': _unix(r.get('attempt_created_at')),

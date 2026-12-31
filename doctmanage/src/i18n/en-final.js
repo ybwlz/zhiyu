@@ -3,6 +3,20 @@
 // 大图/精选轮播/我的菜单/AI 形象/导航样式/隐私行/批注框/引用卡/目录/
 // 下载与 AI 长文状态/首页配置文案。以中文原文为 key，缺译回退中文。
 export default {
+  '\n\n（已停止）': '\n\n(stopped)',
+  '\n\n（回答中断，可点重试）': '\n\n(answer interrupted — tap retry)',
+  '（已停止）': '(stopped)',
+  // ── 学习遗留第一刀（2026-12-31）：判分重试/专注推进计划 ──
+  '重新判分': 'Grade again',
+  '重新判分中…': 'Grading again…',
+  '评分标准草稿没生成出来，还没判分。': 'The rubric draft could not be generated, so this is not graded yet.',
+  'AI 这次没判成分，你的作答已经存好了。': 'AI could not grade this one; your answer is saved.',
+  '评分标准已确认，这道题也打完分了': 'Rubric confirmed, and this question is now graded',
+  '这次还没判成分，作答还在，点「重新判分」再试': 'Still not graded; your answer is saved — tap Grade again to retry',
+  '这道题的作答没找到，重新交一次吧': 'Could not find this answer; please submit it again',
+  '判完分了': 'Graded',
+  '重新判分没成功，作答还在，再点一次': 'Grading again did not work; your answer is saved, try once more',
+  '这次专注挂在计划「{a}」上，完成后推进这个计划的进度。': 'This focus session counts toward the plan "{a}" and advances it when done.',
   '已显示 {n} 本': '{n} shown',
   '选的文件都超限或不支持，换一个试试': 'Those files are all too large or unsupported — try another',
   '没传好的都补上了，新选的还没传，点补进合集接着传': 'Failed chapters are in; newly picked files are not uploaded yet — tap Add to series to continue',
