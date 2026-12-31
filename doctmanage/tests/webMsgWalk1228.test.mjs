@@ -38,7 +38,7 @@ t('切会话/回列表停语音播放', () => {
 t('文件/图片上传失败留重发气泡', () => {
   assert(msg.includes("pushUploadFailed(file, 'file', target)"), '文件失败无原文件重发')
   assert(msg.includes("pushUploadFailed(file, 'image', target)"), '图片失败无原文件重发')
-  assert(/_retry: \{ scope:[^}]*kind, file \}/.test(msg), '失败气泡不带原文件')
+  assert(/_retry: \{ scope:[^}]*kind, file, clientMsgId: newClientMsgId\(\) \}/.test(msg), '失败气泡不带原文件')
   assert(/r\.kind === 'file' && !r\.attachment/.test(msg), '重发不补上传文件')
   assert(/r\.kind === 'image'/.test(msg), '重发不处理图片')
 })

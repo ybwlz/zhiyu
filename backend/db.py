@@ -1512,6 +1512,21 @@ def init_db():
                 cur.execute("ALTER TABLE %s ADD COLUMN recalled_at DATETIME NULL" % _tbl)
             except Exception:
                 pass
+        # 发送幂等（2027-01-01 五走）：客户端给每条消息带
+        # client_msg_id，弱网重发复用同一个，后端认重不落第二行、
+        # 不重复通知。唯一键 (sender_id, client_msg_id)，NULL 不
+        # 参与唯一（老客户端没带照常发多条）。
+        for _tbl in ('messages', 'group_messages'):
+            try:
+                cur.execute("ALTER TABLE %s ADD COLUMN client_msg_id "
+                            "VARCHAR(64) NULL" % _tbl)
+            except Exception:
+                pass
+            try:
+                cur.execute("ALTER TABLE %s ADD UNIQUE KEY "
+                            "uq_client_msg (sender_id, client_msg_id)" % _tbl)
+            except Exception:
+                pass
         cur.execute("""CREATE TABLE IF NOT EXISTS point_logs (
             id BIGINT PRIMARY KEY AUTO_INCREMENT,
             user_id BIGINT NOT NULL,

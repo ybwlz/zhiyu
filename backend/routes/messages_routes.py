@@ -390,6 +390,33 @@ def _recalled_placeholder(row, viewer_id=None):
     return ('%s 撤回了一条消息' % nick) if nick else '对方撤回了一条消息'
 
 
+CLIENT_MSG_ID_RE = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
+
+
+def _client_msg_id(data):
+    """发送幂等编号：没带回 (None, None) 老行为不变；带了就得是
+    8-64 位字母数字_-，写坏 400 明说，不静默当没带（否则重发
+    照样重复，用户还以为防住了）。"""
+    raw = data.get('client_msg_id')
+    if raw is None or raw == '':
+        return None, None
+    if not isinstance(raw, str) or not CLIENT_MSG_ID_RE.match(raw):
+        return None, (jsonify({'error': '消息编号不对，请重新发送'}), 400)
+    return raw, None
+
+
+def _find_client_msg(cur, table, sender_id, client_msg_id):
+    if not client_msg_id:
+        return None
+    cur.execute("SELECT id, receiver_id FROM messages WHERE sender_id=%s "
+                "AND client_msg_id=%s LIMIT 1", (sender_id, client_msg_id)) \
+        if table == 'messages' else cur.execute(
+            "SELECT id, group_id AS receiver_id FROM group_messages "
+            "WHERE sender_id=%s AND client_msg_id=%s LIMIT 1",
+            (sender_id, client_msg_id))
+    return cur.fetchone()
+
+
 def _shape_msg(row, viewer_id=None):
     """给消息行补 kind/attachment（旧行无这两列时默认 text）。
     已撤回行只回占位文案：原文与附件一律遮蔽，id/时间/已读原样保留
@@ -495,6 +522,9 @@ def message_send(user=None):
     content = strip_signatures(text_field(data, 'content').strip())
     kind = str(data.get('kind') or 'text')
     att = data.get('attachment')
+    client_msg_id, _cerr = _client_msg_id(data)
+    if _cerr:
+        return _cerr
     if not to_key:
         return jsonify({'error': '参数错误'}), 400
     if kind not in ('text', 'file', 'voice'):
@@ -527,6 +557,12 @@ def message_send(user=None):
                     to_id = r['id']
             if not to_id or to_id == user['id']:
                 return jsonify({'error': '参数错误'}), 400
+            _dup = _find_client_msg(cur, 'messages', user['id'], client_msg_id)
+            if _dup:
+                if _dup['receiver_id'] != to_id:
+                    return jsonify({'error': '这条消息编号已被用过，请重新发送'}), 400
+                return jsonify({'success': True, 'id': _dup['id'],
+                                'duplicate': True})
             cur.execute("SELECT id, username, dm_permission, cancelled_at, banned FROM users WHERE id=%s", (to_id,))
             _to_row = cur.fetchone()
             if not _to_row or ((_to_row.get('cancelled_at') or _to_row.get('banned')) and _to_row.get('username') != 'ai'):
@@ -558,8 +594,17 @@ def message_send(user=None):
                 if not _voice_owner_ok(cur, att, user['id']):
                     return jsonify(
                         {'error': '这条语音不是你录的，不能转发'}), 403
-            cur.execute("INSERT INTO messages (sender_id, receiver_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
-                        (user['id'], to_id, content, kind, json.dumps(att, ensure_ascii=False) if att else None))
+            try:
+                cur.execute("INSERT INTO messages (sender_id, receiver_id, content, kind, attachment, client_msg_id) VALUES (%s, %s, %s, %s, %s, %s)",
+                            (user['id'], to_id, content, kind, json.dumps(att, ensure_ascii=False) if att else None, client_msg_id))
+            except pymysql.err.IntegrityError:
+                # 并发重发撞唯一键：原消息已在，回它不重复通知
+                conn.rollback()
+                _dup = _find_client_msg(cur, 'messages', user['id'], client_msg_id)
+                if _dup and _dup['receiver_id'] == to_id:
+                    return jsonify({'success': True, 'id': _dup['id'],
+                                    'duplicate': True})
+                raise
             msg_id = cur.lastrowid
             # 私信通知接收方（排除自己 / AI 账号不通知）
             ai_row = None
@@ -1275,6 +1320,9 @@ def group_message_send(gid, user=None):
     content = strip_signatures(text_field(data, 'content').strip())
     kind = str(data.get('kind') or 'text')
     att = data.get('attachment')
+    client_msg_id, _cerr = _client_msg_id(data)
+    if _cerr:
+        return _cerr
     if kind not in ('text', 'file', 'voice'):
         return jsonify({'error': '参数错误'}), 400
     if kind == 'file':
@@ -1298,8 +1346,24 @@ def group_message_send(gid, user=None):
             if kind == 'voice' and not _voice_owner_ok(cur, att, user['id']):
                 return jsonify(
                     {'error': '这条语音不是你录的，不能转发'}), 403
-            cur.execute("INSERT INTO group_messages (group_id, sender_id, content, kind, attachment) VALUES (%s, %s, %s, %s, %s)",
-                        (gid, user['id'], content, kind, json.dumps(att, ensure_ascii=False) if att else None))
+            _dup = _find_client_msg(cur, 'group_messages', user['id'],
+                                    client_msg_id)
+            if _dup:
+                if _dup['receiver_id'] != gid:
+                    return jsonify({'error': '这条消息编号已被用过，请重新发送'}), 400
+                return jsonify({'success': True, 'id': _dup['id'],
+                                'duplicate': True})
+            try:
+                cur.execute("INSERT INTO group_messages (group_id, sender_id, content, kind, attachment, client_msg_id) VALUES (%s, %s, %s, %s, %s, %s)",
+                            (gid, user['id'], content, kind, json.dumps(att, ensure_ascii=False) if att else None, client_msg_id))
+            except pymysql.err.IntegrityError:
+                conn.rollback()
+                _dup = _find_client_msg(cur, 'group_messages', user['id'],
+                                        client_msg_id)
+                if _dup and _dup['receiver_id'] == gid:
+                    return jsonify({'success': True, 'id': _dup['id'],
+                                    'duplicate': True})
+                raise
             msg_id = cur.lastrowid
             member_ids = None
             group_name = ''
@@ -1322,7 +1386,7 @@ def group_message_send(gid, user=None):
         conn.commit()
     finally:
         conn.close()
-    return jsonify({'success': True})
+    return jsonify({'success': True, 'id': msg_id})
 
 
 @bp.route('/api/groups/<int:gid>/messages/clear', methods=['POST'])

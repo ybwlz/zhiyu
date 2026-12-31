@@ -173,7 +173,7 @@
           <button class="ch-manage" :data-tip="$t('群管理')" :aria-label="$t('群管理')" @click="openGroupSettings"><AppIcon name="settings" /></button>
         </div>
         <div v-if="gAnnouncement" class="g-ann-bar"><AppIcon name="megaphone" /><span>{{ $t('群公告：') }}{{ gAnnouncement }}</span></div>
-        <div class="chat-body" ref="gBody" @scroll="onChatScroll('group', $event)">
+        <div class="chat-body" :class="{ selecting: selectMode }" ref="gBody" @scroll="onChatScroll('group', $event)">
           <div v-if="gMsgs.length" class="earlier-bar">
             <button v-if="gEarlierError" type="button" class="earlier-btn err" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? $t('正在加载…') : $t('更早的消息没加载出来，点此重试') }}</button>
             <button v-else-if="gHasMore" type="button" class="earlier-btn" :disabled="gEarlierLoading" @click="loadEarlier('group')">{{ gEarlierLoading ? $t('正在加载更早的消息…') : $t('加载更早的消息') }}</button>
@@ -188,7 +188,12 @@
           <template v-for="(m, i) in gMsgs" :key="m.id">
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
             <div v-if="m.kind === 'recalled'" class="recall-row" :data-gmsg-id="m.id" :class="{ 'gmsg-highlight': highlightGMsg === m.id }">{{ $t(m.content) }}</div>
-            <div v-else class="chat-row" :data-gmsg-id="m.id" :class="{ mine: m.sender_id === meId, 'gmsg-highlight': highlightGMsg === m.id }">
+            <div v-else class="chat-row" :data-gmsg-id="m.id" :class="{ mine: m.sender_id === meId, 'gmsg-highlight': highlightGMsg === m.id, selected: selectMode && selectedIds.includes(m.id) }"
+              @contextmenu.prevent="openMsgMenu($event, m, 'group')"
+              @pointerdown="startMsgLongPress($event, m, 'group')" @pointermove="onMsgPointerMove"
+              @pointerup="cancelMsgLongPress" @pointerleave="cancelMsgLongPress" @pointercancel="cancelMsgLongPress"
+              @click.capture="onMsgRowClick($event, m, 'group')">
+              <span v-if="selectMode" class="sel-check" :class="{ on: selectedIds.includes(m.id), off: !canSelectMsg(m) }" aria-hidden="true">{{ selectedIds.includes(m.id) ? '✓' : '' }}</span>
               <div class="bubble" :class="{ 'img-only': isImageMsg(m.content), 'file-only': m.kind === 'file', 'voice-only': m.kind === 'voice' }">
                 <span v-if="m.sender_id !== meId" class="bubble-name">{{ m.nickname || m.username }}</span>
                 <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
@@ -210,7 +215,7 @@
                 <template v-else-if="!(m.kind === 'voice' && m.attachment)">{{ m.content }}</template>
               </div>
               <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? $t('重发中…') : $t('没发出去 · 点此重发') }}</button>
-              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && !m._tmp && m.read_count > 0" class="read-mark"> · {{ $t('已读 {a}/{b}', { a: m.read_count, b: Math.max(gMemberCount - 1, 1) }) }}</span><button v-if="canRecall(m, 'group')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'group')">{{ recallBusy === m.id ? $t('撤回中…') : $t('撤回') }}</button></div>
+              <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.sender_id === meId && i === lastOwnGIdx && !m._tmp && m.read_count > 0" class="read-mark"> · {{ $t('已读 {a}/{b}', { a: m.read_count, b: Math.max(gMemberCount - 1, 1) }) }}</span><button v-if="canRecall(m, 'group')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'group')">{{ recallBusy === m.id ? $t('撤回中…') : $t('撤回') }}</button><button v-if="!selectMode && !m._tmp" class="msg-more" type="button" :aria-label="$t('消息操作')" @click.stop="openMsgMenu($event, m, 'group')">⋯</button></div>
             </div>
           </template>
         </div>
@@ -284,7 +289,7 @@
             <button v-if="peer.username === 'ai' && msgs.length" class="ch-export" :data-tip="$t('导出对话为 Markdown')" :aria-label="$t('导出对话为 Markdown')" @click="exportAiChat"><AppIcon name="download" />{{ $t('导出') }}</button>
             <button class="ch-clear" :data-tip="$t('清空聊天记录')" :aria-label="$t('清空聊天记录')" @click="clearOpen = true"><AppIcon name="trash" /></button>
           </div>
-          <div class="chat-body" ref="chatBody" @scroll="onChatScroll('direct', $event)">
+          <div class="chat-body" :class="{ selecting: selectMode }" ref="chatBody" @scroll="onChatScroll('direct', $event)">
             <div v-if="msgs.length" class="earlier-bar">
               <button v-if="earlierError" type="button" class="earlier-btn err" :disabled="earlierLoading" @click="loadEarlier('direct')">{{ earlierLoading ? $t('正在加载…') : $t('更早的消息没加载出来，点此重试') }}</button>
               <button v-else-if="hasMore" type="button" class="earlier-btn" :disabled="earlierLoading" @click="loadEarlier('direct')">{{ earlierLoading ? $t('正在加载更早的消息…') : $t('加载更早的消息') }}</button>
@@ -297,7 +302,12 @@
             <template v-for="(m, i) in msgs" :key="m.id">
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div v-if="m.kind === 'recalled'" class="recall-row" :data-dmsg-id="m.id" :class="{ 'gmsg-highlight': highlightDmMsg === m.id }">{{ $t(m.content) }}</div>
-              <div v-else class="chat-row" :data-dmsg-id="m.id" :class="{ mine: m.mine, 'gmsg-highlight': highlightDmMsg === m.id }">
+              <div v-else class="chat-row" :data-dmsg-id="m.id" :class="{ mine: m.mine, 'gmsg-highlight': highlightDmMsg === m.id, selected: selectMode && selectedIds.includes(m.id) }"
+                @contextmenu.prevent="openMsgMenu($event, m, 'direct')"
+                @pointerdown="startMsgLongPress($event, m, 'direct')" @pointermove="onMsgPointerMove"
+                @pointerup="cancelMsgLongPress" @pointerleave="cancelMsgLongPress" @pointercancel="cancelMsgLongPress"
+                @click.capture="onMsgRowClick($event, m, 'direct')">
+                <span v-if="selectMode" class="sel-check" :class="{ on: selectedIds.includes(m.id), off: !canSelectMsg(m) }" aria-hidden="true">{{ selectedIds.includes(m.id) ? '✓' : '' }}</span>
                 <div class="bubble" :class="{ 'img-only': isImageMsg(m.content) || isLocalImage(m.content), 'file-only': m.kind === 'file', 'voice-only': m.kind === 'voice' }">
                   <button v-if="m.kind === 'voice' && m.attachment" class="voice-bubble" type="button"
                     :style="{ width: voiceBubbleWidth(m.attachment.duration) + 'px' }"
@@ -320,7 +330,7 @@
                   <template v-else-if="!(m.kind === 'voice' && m.attachment)">{{ m.content }}</template>
                 </div>
                 <button v-if="m._failed" class="send-fail" type="button" :disabled="m._retrying" @click="retrySend(m)">{{ m._retrying ? $t('重发中…') : $t('没发出去 · 点此重发') }}</button>
-                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx && !m._tmp" class="read-mark"> · {{ m.read_at ? $t('已读') : $t('未读') }}</span><button v-if="canRecall(m, 'direct')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'direct')">{{ recallBusy === m.id ? $t('撤回中…') : $t('撤回') }}</button></div>
+                <div class="chat-time">{{ String(m.created_at || '').slice(11, 16) }}<span v-if="m.mine && i === lastOwnIdx && !m._tmp" class="read-mark"> · {{ m.read_at ? $t('已读') : $t('未读') }}</span><button v-if="canRecall(m, 'direct')" class="recall-btn" type="button" :disabled="recallBusy === m.id" @click="recallMsg(m, 'direct')">{{ recallBusy === m.id ? $t('撤回中…') : $t('撤回') }}</button><button v-if="!selectMode && !m._tmp" class="msg-more" type="button" :aria-label="$t('消息操作')" @click.stop="openMsgMenu($event, m, 'direct')">⋯</button></div>
               </div>
             </template>
           </div>
@@ -362,6 +372,43 @@
           </div>
         </template>
       </template>
+      <!-- 多选条：选完转发或取消，不占输入框 -->
+      <div v-if="selectMode" class="select-bar" role="toolbar" :aria-label="$t('多选消息')">
+        <span class="select-count">{{ $t('已选 {n} 条', { n: selectedIds.length }) }}</span>
+        <button type="button" class="select-btn" @click="exitSelect">{{ $t('取消多选') }}</button>
+        <button type="button" class="select-btn primary" :disabled="!selectedIds.length" @click="openForward(selectedMsgs())">{{ $t('转发') }}</button>
+      </div>
+    </div>
+
+    <!-- 消息菜单：长按/右键/更多按钮，锚定小菜单不冲屏 -->
+    <div v-if="msgMenu" class="conv-menu-mask" @click="msgMenu = null" @contextmenu.prevent="msgMenu = null">
+      <div class="conv-menu msg-menu" role="menu" :style="{ left: msgMenu.x + 'px', top: msgMenu.y + 'px' }" @click.stop>
+        <button v-if="msgMenu.m.kind !== 'file' && msgMenu.m.kind !== 'voice' && !isImageMsg(msgMenu.m.content)" type="button" role="menuitem" @click="copyMsgText(msgMenu.m)">{{ $t('复制') }}</button>
+        <button v-if="canSelectMsg(msgMenu.m)" type="button" role="menuitem" @click="openForward([msgMenu.m])">{{ $t('转发') }}</button>
+        <p v-else-if="msgMenu.m.kind === 'voice'" class="conv-menu-note">{{ $t('别人的语音不能转发，只能转自己录的。') }}</p>
+        <button type="button" role="menuitem" @click="startSelect(msgMenu.m, msgMenu.scope)">{{ $t('多选消息') }}</button>
+        <button v-if="canRecall(msgMenu.m, msgMenu.scope)" type="button" role="menuitem" :disabled="recallBusy === msgMenu.m.id" @click="recallFromMenu">{{ $t('撤回') }}</button>
+      </div>
+    </div>
+
+    <!-- 转发选会话：整页（已有会话与群聊，AI 助手不在列） -->
+    <div v-if="forwardOpen" class="g-page" role="dialog" aria-modal="true" :aria-label="$t('转发到')">
+      <div class="g-page-inner">
+        <div class="g-page-head">
+          <button class="chat-back" type="button" :aria-label="$t('返回')" :disabled="forwardBusy" @click="forwardOpen = false">←</button>
+          <h3>{{ $t('转发到') }}</h3>
+          <span class="sub">{{ $t('已选 {n} 条', { n: forwardMsgs.length }) }}</span>
+        </div>
+        <input v-model="forwardQ" class="g-input g-search" type="search" :aria-label="$t('搜索会话')" :placeholder="$t('搜索会话、群聊')" />
+        <div v-if="!forwardTargets.length" class="center empty">{{ forwardQ ? $t('没有匹配的会话，换个词试试') : $t('还没有可以转发的会话，先和好友聊一句或建个群') }}</div>
+        <div v-else class="g-pick g-pick-page">
+          <button v-for="r in forwardTargets" :key="r.key" type="button" class="g-user fwd-row" :disabled="forwardBusy" @click="doForward(r)">
+            <span class="g-avatar">{{ (r.name || '?').slice(0, 1) }}</span>
+            <span class="g-uname">{{ r.name }}<span class="g-uid">{{ r.sub }}</span></span>
+            <span v-if="forwardBusy" class="sub">{{ $t('转发中…') }}</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- 图片选择（隐藏 input，工具栏图片按钮触发；AI 会话支持多选待发送，见 onImagePick） -->
@@ -587,6 +634,7 @@ import {
   pickRecorderMime, voiceFileName, recorderErrorText,
 } from '@/utils/webVoice.js'
 import { groupMsgSummary, highlightSegments, searchKeywordError } from '@/utils/webGroupSearch.js'
+import { newClientMsgId, isForwardable, forwardPayload, toggleSelected } from '@/utils/webForward.js'
 
 export default {
   name: 'Messages',
@@ -694,10 +742,40 @@ export default {
       _listSeq: {}, // 会话列表三路请求序号（旧响应不盖新徽标）
       _lpTimer: null,
       _lpFiredAt: 0,
+      // 消息菜单/多选转发（五走）：长按/右键/更多按钮开菜单，
+      // 多选后整页选会话转发（填东西用页面不用弹窗）
+      msgMenu: null, // {m, scope, x, y}
+      selectMode: false,
+      selectScope: '',
+      selectedIds: [],
+      forwardOpen: false,
+      forwardQ: '',
+      forwardBusy: false,
+      forwardMsgs: [],
+      _msgLpTimer: null,
+      _msgLpFiredAt: 0,
     }
   },
   computed: {
     meId() { return useAuthStore().user?.id },
+    // 转发目标：已有会话+群聊（AI 助手不算，转发过去会逐条触发回复）
+    forwardTargets() {
+      const q = this.normSearch(this.forwardQ.trim())
+      const rows = []
+      for (const g of this.groups) {
+        rows.push({ key: 'g' + g.id, scope: 'group', to: g.id, name: g.name,
+          sub: t('群聊') })
+      }
+      for (const c of this.convs) {
+        if (!c.peer || c.peer.username === 'ai') continue
+        rows.push({ key: 'd' + c.peer.id, scope: 'direct',
+          to: c.peer.public_id || c.peer.id,
+          name: c.peer.remark || c.peer.nickname || c.peer.username,
+          sub: '@' + c.peer.username })
+      }
+      if (!q) return rows
+      return rows.filter(r => this.normSearch(r.name + ' ' + r.sub).includes(q))
+    },
     // 当前打开的是不是 AI 助手官方账号会话
     isAiPeer() { return !!this.peer && this.peer.username === 'ai' },
     // 发送按钮：AI 会话有待发图片时，没写字也能发
@@ -1029,6 +1107,7 @@ export default {
       this.noticesLoadingMore = false
     },
     async openNotices() {
+      this.exitSelect()
       this.resetDmSearch()
       this.stashDraft()
       this.emojiOpen = false
@@ -1074,6 +1153,7 @@ export default {
     },
     // ── 群聊 ──
     async openGroup(gid, locateMsgId = null) {
+      this.exitSelect()
       this.cancelVoiceRecord()
       this.stopVoicePlayback()
       this.mentionOpen = false
@@ -1499,11 +1579,11 @@ export default {
       const gid = this.activeGroup
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
       const tmp = { id: this.tmpId(), _tmp: true, sender_id: this.meId, content: text, created_at: now,
-        _retry: { scope: 'group', to: gid, content: text } }
+        _retry: { scope: 'group', to: gid, content: text, clientMsgId: newClientMsgId() } }
       this.gMsgs.push(tmp)
       this.$nextTick(() => { const el = this.$refs.gBody; if (el) el.scrollTop = el.scrollHeight })
       try {
-        await api.post('/groups/' + gid + '/messages', { content: text })
+        await api.post('/groups/' + gid + '/messages', { content: text, client_msg_id: tmp._retry.clientMsgId })
       } catch (e) {
         tmp._failed = true
         if (this.activeGroup !== gid) this.stashFailed('group', gid, tmp)
@@ -1526,6 +1606,7 @@ export default {
       }
       m._retrying = true
       const r = m._retry
+      if (!r.clientMsgId) r.clientMsgId = newClientMsgId()
       try {
         if (r.kind === 'voice' && !r.attachment) {
           // 上传那步就失败了：拿原录音重新上传再发，不用重录
@@ -1546,14 +1627,14 @@ export default {
           r.content = up.data.url
         }
         if (r.scope === 'group') {
-          await api.post('/groups/' + r.to + '/messages', (r.kind === 'file' || r.kind === 'voice') ? { kind: r.kind, attachment: r.attachment } : { content: r.content })
+          await api.post('/groups/' + r.to + '/messages', (r.kind === 'file' || r.kind === 'voice') ? { kind: r.kind, attachment: r.attachment, client_msg_id: r.clientMsgId } : { content: r.content, client_msg_id: r.clientMsgId })
           this.gMsgs = this.gMsgs.filter(x => x !== m)
           if (this.activeGroup === r.to) await this.loadGMsgs()
           this.loadGroups()
         } else {
           await api.post('/messages', (r.kind === 'file' || r.kind === 'voice')
-            ? { to_user_id: r.to, kind: r.kind, attachment: r.attachment }
-            : { to_user_id: r.to, content: r.content })
+            ? { to_user_id: r.to, kind: r.kind, attachment: r.attachment, client_msg_id: r.clientMsgId }
+            : { to_user_id: r.to, content: r.content, client_msg_id: r.clientMsgId })
           this.msgs = this.msgs.filter(x => x !== m)
           if (this.active === r.to) await this.loadMsgs()
           this.loadConvs()
@@ -1600,6 +1681,7 @@ export default {
     },
     // ── 私聊 ──
     async openConv(pid) {
+      this.exitSelect()
       this.cancelVoiceRecord()
       this.stopVoicePlayback()
       this.mentionOpen = false
@@ -1621,6 +1703,7 @@ export default {
     },
     // 移动端 QQ 式：从聊天返回会话列表
     backToList() {
+      this.exitSelect()
       this.cancelVoiceRecord()
       this.stopVoicePlayback()
       this.mentionOpen = false
@@ -1742,11 +1825,11 @@ export default {
       const pid = this.active
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
       const tmp = { id: this.tmpId(), _tmp: true, mine: true, content: text, created_at: now,
-        _retry: { scope: 'direct', to: pid, content: text } }
+        _retry: { scope: 'direct', to: pid, content: text, clientMsgId: newClientMsgId() } }
       this.msgs.push(tmp)
       this.$nextTick(() => { const el = this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
       try {
-        await api.post('/messages', { to_user_id: pid, content: text })
+        await api.post('/messages', { to_user_id: pid, content: text, client_msg_id: tmp._retry.clientMsgId })
       } catch (e) {
         tmp._failed = true
         if (this.active !== pid) this.stashFailed('direct', pid, tmp)
@@ -1929,14 +2012,14 @@ export default {
       const to = target.to
       if (!to) return
       const tmp = { id: this.tmpId(), _tmp: true, mine: true, sender_id: this.meId,
-        content: url, created_at: now, _retry: { scope: isGroup ? 'group' : 'direct', to, content: url } }
+        content: url, created_at: now, _retry: { scope: isGroup ? 'group' : 'direct', to, content: url, clientMsgId: newClientMsgId() } }
       if (this.inTarget(target)) {
         ;(isGroup ? this.gMsgs : this.msgs).push(tmp)
         this.$nextTick(() => { const el = isGroup ? this.$refs.gBody : this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
       }
       try {
-        if (isGroup) await api.post('/groups/' + to + '/messages', { content: url })
-        else await api.post('/messages', { to_user_id: to, content: url })
+        if (isGroup) await api.post('/groups/' + to + '/messages', { content: url, client_msg_id: tmp._retry.clientMsgId })
+        else await api.post('/messages', { to_user_id: to, content: url, client_msg_id: tmp._retry.clientMsgId })
       } catch (err) {
         tmp._failed = true
         if (!this.inTarget(target)) this.stashFailed(target.scope, to, tmp)
@@ -2156,7 +2239,7 @@ export default {
         attachment: { url: localUrl, name: voiceFileName(blob.type),
           size: blob.size, mime: blob.type, duration },
         created_at: now,
-        _retry: { scope, to, kind: 'voice', blob, duration } }
+        _retry: { scope, to, kind: 'voice', blob, duration, clientMsgId: newClientMsgId() } }
       if (this.inTarget(target)) {
         ;(isGroup ? this.gMsgs : this.msgs).push(tmp)
         this.$nextTick(() => {
@@ -2169,10 +2252,10 @@ export default {
         tmp._retry.attachment = att // 发送步失败重发不用再上传
         if (isGroup) {
           await api.post('/groups/' + to + '/messages',
-            { kind: 'voice', attachment: att })
+            { kind: 'voice', attachment: att, client_msg_id: tmp._retry.clientMsgId })
         } else {
           await api.post('/messages',
-            { to_user_id: to, kind: 'voice', attachment: att })
+            { to_user_id: to, kind: 'voice', attachment: att, client_msg_id: tmp._retry.clientMsgId })
         }
       } catch (err) {
         tmp._failed = true
@@ -2314,7 +2397,7 @@ export default {
       const tmp = { id: this.tmpId(),
         _tmp: true, _failed: true, mine: true, sender_id: this.meId,
         content: file.name, created_at: this.nowStr(),
-        _retry: { scope: target.scope, to, kind, file } }
+        _retry: { scope: target.scope, to, kind, file, clientMsgId: newClientMsgId() } }
       if (this.inTarget(target)) (isGroup ? this.gMsgs : this.msgs).push(tmp)
       else this.stashFailed(target.scope, to, tmp)
     },
@@ -2325,14 +2408,14 @@ export default {
       if (!to) return
       const tmp = { id: this.tmpId(), _tmp: true, mine: true, sender_id: this.meId,
         content: att.name, kind: 'file', attachment: att, created_at: now,
-        _retry: { scope: target.scope, to, kind: 'file', attachment: att } }
+        _retry: { scope: target.scope, to, kind: 'file', attachment: att, clientMsgId: newClientMsgId() } }
       if (this.inTarget(target)) {
         ;(isGroup ? this.gMsgs : this.msgs).push(tmp)
         this.$nextTick(() => { const el = isGroup ? this.$refs.gBody : this.$refs.chatBody; if (el) el.scrollTop = el.scrollHeight })
       }
       try {
-        if (isGroup) await api.post('/groups/' + to + '/messages', { kind: 'file', attachment: att })
-        else await api.post('/messages', { to_user_id: to, kind: 'file', attachment: att })
+        if (isGroup) await api.post('/groups/' + to + '/messages', { kind: 'file', attachment: att, client_msg_id: tmp._retry.clientMsgId })
+        else await api.post('/messages', { to_user_id: to, kind: 'file', attachment: att, client_msg_id: tmp._retry.clientMsgId })
       } catch (err) {
         tmp._failed = true
         if (!this.inTarget(target)) this.stashFailed(target.scope, to, tmp)
@@ -2448,6 +2531,9 @@ export default {
       if (e.key !== 'Escape') return
       if (this.gSearchOpen) { this.closeGroupSearch(); return }
       if (this.dmSearchOpen) { this.closeDmSearch(); return }
+      if (this.forwardOpen && !this.forwardBusy) { this.forwardOpen = false; return }
+      if (this.msgMenu) { this.msgMenu = null; return }
+      if (this.selectMode) { this.exitSelect(); return }
       if (this.convMenu) { this.convMenu = null; return }
       if (this.mentionOpen) this.mentionOpen = false
     },
@@ -2553,6 +2639,116 @@ export default {
     noteServerTime(serverTime) {
       const t = new Date(String(serverTime || '').replace(' ', 'T')).getTime()
       if (!isNaN(t)) this._serverOffsetMs = t - Date.now()
+    },
+    // ── 消息菜单/多选/转发（五走） ──
+    canSelectMsg(m) { return isForwardable(m, this.meId) },
+    openMsgMenu(e, m, scope) {
+      if (this.selectMode) return
+      const x = Math.max(8, Math.min(e.clientX || 16, window.innerWidth - 208))
+      const y = Math.max(8, Math.min(e.clientY || 16, window.innerHeight - 220))
+      this.msgMenu = { m, scope, x, y }
+      this.$nextTick(() => {
+        const el = document.querySelector('.msg-menu')
+        if (!el || !this.msgMenu) return
+        const r = el.getBoundingClientRect()
+        if (r.right > window.innerWidth - 8) this.msgMenu.x = Math.max(8, window.innerWidth - r.width - 8)
+        if (r.bottom > window.innerHeight - 8) this.msgMenu.y = Math.max(8, window.innerHeight - r.height - 8)
+        const btn = el.querySelector('button')
+        if (btn) btn.focus()
+      })
+    },
+    startMsgLongPress(e, m, scope) {
+      if (e.pointerType === 'mouse' || this.selectMode) return
+      this.cancelMsgLongPress()
+      this._msgLpStart = { x: e.clientX, y: e.clientY }
+      this._msgLpTimer = setTimeout(() => {
+        this._msgLpFiredAt = Date.now()
+        this.openMsgMenu(e, m, scope)
+      }, 550)
+    },
+    onMsgPointerMove(e) {
+      if (!this._msgLpTimer || !this._msgLpStart) return
+      if (Math.abs(e.clientX - this._msgLpStart.x) > 10
+        || Math.abs(e.clientY - this._msgLpStart.y) > 10) this.cancelMsgLongPress()
+    },
+    cancelMsgLongPress() {
+      if (this._msgLpTimer) { clearTimeout(this._msgLpTimer); this._msgLpTimer = null }
+    },
+    async copyMsgText(m) {
+      this.msgMenu = null
+      try {
+        await navigator.clipboard.writeText(String(m.content || ''))
+        toast.success(t('已复制'))
+      } catch (e) { toast.error(t('复制没成功，可以长按选中文字手动复制')) }
+    },
+    recallFromMenu() {
+      const menu = this.msgMenu
+      this.msgMenu = null
+      if (menu) this.recallMsg(menu.m, menu.scope)
+    },
+    startSelect(m, scope) {
+      this.msgMenu = null
+      this.selectMode = true
+      this.selectScope = scope
+      this.selectedIds = this.canSelectMsg(m) ? [m.id] : []
+    },
+    exitSelect() {
+      this.selectMode = false
+      this.selectScope = ''
+      this.selectedIds = []
+      this.msgMenu = null
+    },
+    selectedMsgs() {
+      const list = this.selectScope === 'group' ? this.gMsgs : this.msgs
+      return list.filter(m => this.selectedIds.includes(m.id))
+    },
+    onMsgRowClick(e, m, scope) {
+      if (Date.now() - this._msgLpFiredAt < 600) {
+        e.preventDefault(); e.stopPropagation(); return
+      }
+      if (!this.selectMode) return
+      e.preventDefault(); e.stopPropagation()
+      if (scope !== this.selectScope || !this.canSelectMsg(m)) return
+      this.selectedIds = toggleSelected(this.selectedIds, m.id)
+    },
+    openForward(msgs) {
+      const list = (msgs || []).filter(m => this.canSelectMsg(m))
+      this.msgMenu = null
+      if (!list.length) { toast.warning(t('这条消息不能转发')); return }
+      this.forwardMsgs = list.slice()
+      this.forwardQ = ''
+      this.forwardOpen = true
+      this.loadConvs(); this.loadGroups()
+    },
+    async doForward(target) {
+      if (this.forwardBusy || !this.forwardMsgs.length) return
+      this.forwardBusy = true
+      let ok = 0
+      const failed = []
+      for (const m of this.forwardMsgs) {
+        try {
+          const payload = { ...forwardPayload(m), client_msg_id: newClientMsgId() }
+          if (target.scope === 'group') {
+            await api.post('/groups/' + target.to + '/messages', payload)
+          } else {
+            await api.post('/messages', { to_user_id: target.to, ...payload })
+          }
+          ok++
+        } catch (e) { failed.push(m) }
+      }
+      this.forwardBusy = false
+      if (!failed.length) {
+        this.forwardOpen = false
+        this.exitSelect()
+        toast.success(t('已转发 {n} 条到「{name}」', { n: ok, name: target.name }))
+      } else {
+        // 失败的留着可换个会话再试，不假装全转了
+        this.forwardMsgs = failed
+        toast.error(t('转发了 {ok} 条，还有 {n} 条没发出去，可以再点一次', { ok, n: failed.length }))
+      }
+      this.loadConvs(); this.loadGroups()
+      if (target.scope === 'group' && this.activeGroup === target.to) this.loadGMsgs()
+      if (target.scope === 'direct' && this.active === target.to) this.loadMsgs()
     },
     // ── 撤回（仅自己、2 分钟内；后端是准绳，超时明说） ──
     canRecall(m, scope) {
@@ -3277,4 +3473,45 @@ export default {
 .gsearch-meta { font-size: 12px; color: var(--text2); }
 .gsearch-text { font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
 .gsearch-hit { background: rgba(255, 213, 79, .45); color: inherit; font-weight: var(--fw-bold); border-radius: 3px; padding: 0 1px; }
+
+/* 消息菜单/多选转发（五走） */
+.msg-more {
+  border: none; background: transparent; color: var(--text2); font-size: 13px;
+  cursor: pointer; padding: 2px 6px; margin-left: 4px; border-radius: 6px; line-height: 1;
+}
+.msg-more:hover { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 10%, transparent); }
+.chat-row { position: relative; }
+.chat-body.selecting { padding-left: 46px; padding-right: 46px; }
+.chat-row.selected .bubble { outline: 2px solid var(--brand-1); outline-offset: 1px; }
+.sel-check {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;
+  border: 1.5px solid var(--text2); background: var(--card-bg); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: var(--fw-bold); z-index: 2;
+}
+.chat-row:not(.mine) .sel-check { left: -30px; }
+.chat-row.mine .sel-check { right: -30px; }
+.sel-check.on { background: var(--brand-1); border-color: var(--brand-1); }
+.sel-check.off { opacity: .35; }
+.select-bar {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--brand-1) 7%, var(--card-bg));
+}
+.select-count { flex: 1; font-size: var(--fs-sm); color: var(--text1); font-weight: var(--fw-semi); }
+.select-btn {
+  min-height: 40px; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--text1);
+  font-size: var(--fs-md); font-weight: var(--fw-semi);
+}
+.select-btn.primary { border: none; background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; }
+.select-btn:disabled { opacity: .45; cursor: not-allowed; }
+.fwd-row { width: 100%; text-align: left; font: inherit; background: transparent; }
+.fwd-row:disabled { opacity: .55; cursor: default; }
+@media (max-width: 768px) {
+  .msg-more { min-width: 36px; min-height: 32px; }
+  .chat-row:not(.mine) .sel-check { left: -26px; }
+  .chat-row.mine .sel-check { right: -26px; }
+}
 </style>
