@@ -29,7 +29,7 @@
 :aria-label="heatLabel(c)" :title="heatLabel(c)" @mouseenter="heatSel=c" @click="heatSel=c" @focus="heatSel=c"></button></template>
 </div></div>
 <p class="heat-sel" aria-live="polite">{{heatSel?heatLabel(heatSel):$t('把鼠标放到格子上，或点一下格子，看那天专注了多久')}}</p>
-<div class="heat-legend"><span>{{ $t('少') }}</span><i class="heat-cell lv0"></i><i class="heat-cell lv1"></i><i class="heat-cell lv2"></i><i class="heat-cell lv3"></i><i class="heat-cell lv4"></i><span>{{ $t('多') }}</span></div>
+<div class="heat-legend"><span>{{ $t('少') }}</span><i class="heat-cell lv0"></i><span>0</span><i class="heat-cell lv1"></i><span>&lt;25</span><i class="heat-cell lv2"></i><span>25–59</span><i class="heat-cell lv3"></i><span>60–119</span><i class="heat-cell lv4"></i><span>≥120{{ $t('分钟') }}</span><span>{{ $t('多') }}</span></div>
 <p v-if="!ov.year.minutes" class="hint">{{ $t('今年还没有专注记录，格子都是空的；上面开始第一次专注，这里就会亮起来。') }}</p>
 </template></template>
 <template v-if="ov.week.by_category?.length"><h2 class="sec">{{ $t('本周各分类专注') }}</h2>
@@ -64,7 +64,10 @@ const session=ref(null),sessionCat=ref(''),remain=ref(''),loadError=ref(''),busy
 async function load(){if(!ov.value)loading.value=true;try{[ov.value,cats.value,records.value]=await Promise.all([
 api.get('/focus/overview').then(r=>r.data),api.get('/focus/categories').then(r=>r.data.categories||[]),
 api.get('/focus/records').then(r=>r.data.records||[])]);
-loadError.value='';heatInit();await restore()}catch(e){if(!ov.value)loadError.value=errMsg(e,tr('专注加载失败'))}loading.value=false}
+loadError.value='';await restore()}catch(e){if(!ov.value)loadError.value=errMsg(e,tr('专注加载失败'))}
+// heatInit 必须在 loading 关掉后跑：loading 时热力图还没渲染，
+// heatWrap 为空、窄屏滚不到最近月份（2026-12-31 截图实测停在 1–6 月）
+loading.value=false;heatInit()}
 // 刷新/重进恢复：服务端有进行中的就接上计时（剩余以服务端 remaining_sec 为准）；
 // 过期未结自动收尾一次，失败留手动按钮、不每秒重试。
 async function restore(){try{const r=await api.get('/focus/current');const s=r.data.session;
@@ -157,7 +160,7 @@ input,select{border:1px solid var(--border);background:transparent;color:var(--t
 .heat-cell.lv4{background:var(--brand-1)}
 .heat-cell.sel{outline:2px solid var(--text1);outline-offset:1px}
 .heat-sel{font-size:var(--fs-sm);color:var(--text1);margin:2px 0 0}
-.heat-legend{display:flex;align-items:center;gap:4px;margin-top:6px;font-size:var(--fs-xs);color:var(--text2)}
+.heat-legend{display:flex;align-items:center;gap:4px;margin-top:6px;font-size:var(--fs-xs);color:var(--text2);flex-wrap:wrap}
 .heat-legend .heat-cell{cursor:default}
 @media(max-width:900px){.box-page{padding-left:var(--sp-3);padding-right:var(--sp-3)}}
 @media(max-width:480px){.stats{grid-template-columns:repeat(2,1fr);gap:10px}.stat{padding:12px}.stat b{font-size:18px;white-space:nowrap}.stat b.empty{font-size:14px;white-space:normal}}

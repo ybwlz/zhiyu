@@ -231,6 +231,11 @@
                 <span :style="it.depth ? { paddingLeft: it.depth * 16 + 'px' } : null">{{ it.name }}<span v-if="it.meta" class="scope-meta"> · {{ it.meta }}</span></span>
               </label>
             </div>
+            <p v-if="genScope === 'series' && seriesSource === 'public' && scopePublic?.length && pubMoreError" class="err">{{ pubMoreError }}
+              <button type="button" class="pill small" :disabled="pubMoreLoading" @click="loadMorePublicSeries">{{ $t('重试') }}</button></p>
+            <p v-else-if="genScope === 'series' && seriesSource === 'public' && scopePublic?.length && pubHasMore" class="hint">
+              <button type="button" class="pill small" :disabled="pubMoreLoading" @click="loadMorePublicSeries">
+                {{ pubMoreLoading ? $t('正在加载…') : $t('查看更多合集（共 {a} 本，已显示 {b} 本）', { a: pubTotal, b: scopePublic.length }) }}</button></p>
             <p class="hint">{{ $t('只在这个{a}里按主题找依据；找不到会明说，不会偷偷扩大范围或用模型知识冒充。', { a: genScope === 'folder' ? $t('文件夹') : $t('合集') }) }}<template v-if="genScope === 'series' && seriesSource === 'public'">{{ $t('公开合集只用它的公开章节，私密章节不会进依据。') }}</template></p>
           </template>
         </template>
@@ -407,6 +412,19 @@ const seriesSource = ref('mine')
 const scopePublic = ref(null)
 const pubQuery = ref('')
 const pubSearched = ref('')
+// 公开合集分页（2026-12-31 遗留三件）：此前只拉第一页 20 本，
+// 第 21 本起永远挑不到；接后端 total/has_more 加载更多。
+const pubPage = ref(1)
+const pubTotal = ref(0)
+const pubHasMore = ref(false)
+const pubMoreLoading = ref(false)
+const pubMoreError = ref('')
+const mapPublicSeries = items => items.map(s => ({
+  id: s.id, name: s.title || tr('无标题合集'), depth: 0,
+  meta: [s.author_nickname || s.author_username || '',
+    s.chapter_count != null ? tr('{a} 篇公开章节', { a: s.chapter_count }) : '']
+    .filter(Boolean).join(' · '),
+}))
 let scopeSeq = 0
 const scopeLoading = ref(false)
 const scopeError = ref('')
@@ -449,14 +467,13 @@ async function loadScopeList(force = false) {
       const q = pubQuery.value.trim()
       const r = await api.get('/series', { params: { q: q, limit: 20, page: 1 } })
       if (seq !== scopeSeq) return
-      const items = r.data.data?.items || r.data?.items || []
+      const d = r.data.data || r.data || {}
       pubSearched.value = q
-      scopePublic.value = items.map(s => ({
-        id: s.id, name: s.title || tr('无标题合集'), depth: 0,
-        meta: [s.author_nickname || s.author_username || '',
-          s.chapter_count != null ? tr('{a} 篇公开章节', { a: s.chapter_count }) : '']
-          .filter(Boolean).join(' · '),
-      }))
+      pubPage.value = 1
+      pubMoreError.value = ''
+      pubTotal.value = d.total ?? (d.items || []).length
+      pubHasMore.value = !!d.has_more
+      scopePublic.value = mapPublicSeries(d.items || [])
     } else {
       const r = await api.get('/series/mine', { params: { limit: 100, page: 1 } })
       if (seq !== scopeSeq) return
@@ -471,6 +488,30 @@ async function loadScopeList(force = false) {
     scopeError.value = errMsg(e, kind === 'folder' ? tr('文件夹没加载出来') : isPublic ? tr('公开合集没搜出来') : tr('合集没加载出来'))
   }
   if (seq === scopeSeq) scopeLoading.value = false
+}
+// 加载更多公开合集：按已搜的词续下一页（输入框改了没点搜索不串词），
+// 追加去重；失败保留已显示、可重试同一页。
+async function loadMorePublicSeries() {
+  if (pubMoreLoading.value || !pubHasMore.value) return
+  const seq = scopeSeq
+  const nextPage = pubPage.value + 1
+  pubMoreLoading.value = true
+  pubMoreError.value = ''
+  try {
+    const r = await api.get('/series', { params: { q: pubSearched.value, limit: 20, page: nextPage } })
+    if (seq !== scopeSeq) return
+    const d = r.data.data || r.data || {}
+    const seen = new Set((scopePublic.value || []).map(x => x.id))
+    scopePublic.value = (scopePublic.value || []).concat(
+      mapPublicSeries(d.items || []).filter(x => !seen.has(x.id)))
+    pubPage.value = nextPage
+    pubTotal.value = d.total ?? pubTotal.value
+    pubHasMore.value = !!d.has_more
+  } catch (e) {
+    if (seq !== scopeSeq) return
+    pubMoreError.value = tr('更多合集没加载出来，已显示的还在，可以重试')
+  }
+  pubMoreLoading.value = false
 }
 const genDifficulty = ref(0)
 const genQtypes = ref(['single', 'blank'])
