@@ -510,8 +510,10 @@ export default {
           { key: 'ai-settings', title: 'AI 设置', sub: '选模型、联网、自带密钥', path: '/zhiyu/ai-settings' },
           { key: 'ai-memory', title: 'AI 记忆', sub: 'AI 自动记的偏好，查看修改删除', path: '/zhiyu/ai-memory' },
           { key: 'tasks', title: '任务中心', sub: '导入、导出、AI 任务', path: '/zhiyu/tasks' },
+          { key: 'backup', title: '整库备份与恢复', sub: '导出全部笔记、从备份恢复', path: '/zhiyu/backup-restore' },
           { key: 'drafts', title: '草稿箱', sub: '没写完的和修改稿', path: '/zhiyu/drafts' },
           { key: 'recycle', title: '回收站', sub: '删掉的笔记保留 30 天', path: '/zhiyu/recycle-bin' },
+          { key: 'help', title: '帮助与反馈', sub: '常见问题、提交反馈看回复', path: '/zhiyu/help-feedback' },
           { key: 'about', title: '关于', sub: '版本、官网、协议', section: 'about' },
         ] },
       ]

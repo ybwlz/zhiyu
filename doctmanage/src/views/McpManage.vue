@@ -14,7 +14,10 @@
 <div v-if="pairing" class="row"><div class="row-main">
 <b>{{ $t('「{name}」想连接你的知屿',{name:pairing.client_name}) }}</b>
 <span class="meta">{{ $t('申请权限：{perms} · {status}',{perms:pairPermText,status:$t(pairingStatusLabel(pairing.status))}) }}</span>
-<span class="meta">{{ $t('确认后它能按上面的权限读写你的笔记；删除东西仍要你在这里逐条批准。之后随时可在下面撤销。') }}</span>
+<span v-if="pairing.status==='pending'" class="meta">{{ $t('确认后它能按上面的权限读写你的笔记；删除东西仍要你在这里逐条批准。之后随时可在下面撤销。') }}</span>
+<span v-else-if="pairing.status==='expired'" class="meta">{{ $t('这个配对码过期了，还没连上。让对方 AI 重新生成一个配对码（或重新扫二维码），再把新码输进来确认。') }}</span>
+<span v-else-if="pairing.status==='denied'" class="meta">{{ $t('这个配对请求已被拒绝，对方连不上。想连的话让对方重新生成配对码再确认。') }}</span>
+<span v-else-if="pairing.status==='approved'" class="meta">{{ $t('已经连接好了，对方现在能按上面的权限用；想收回在下面「我的接入」里撤销。') }}</span>
 </div>
 <template v-if="pairing.status==='pending'">
 <button class="btn primary" :disabled="pairDeciding" @click="decidePair(true)">{{pairDeciding?$t('处理中…'):$t('确认连接')}}</button>
@@ -34,7 +37,7 @@
 <button class="btn" :disabled="decidingId===c.id" @click="decide(c,false)">{{ $t('拒绝，不删') }}</button>
 </div>
 <h2 class="sec">{{ $t('手动新建接入（不用配对时）') }}</h2>
-<div class="form"><input v-model="name" :aria-label="$t('给这个接入起个名，如 我的电脑')" :placeholder="$t('给这个接入起个名，如 我的电脑')" maxlength="64"/>
+<div class="form"><input class="grow" v-model="name" :aria-label="$t('给这个接入起个名，如 我的电脑')" :placeholder="$t('给这个接入起个名，如 我的电脑')" maxlength="64"/>
 <select v-model="days"><option :value="null">{{ $t('永不过期') }}</option><option :value="30">{{ $t('30 天') }}</option><option :value="90">{{ $t('90 天') }}</option><option :value="365">{{ $t('365 天') }}</option></select>
 <button class="btn primary" :disabled="creating||foldersLoading||!!foldersError" @click="create">{{creating?$t('新建中…'):$t('新建')}}</button></div>
 <div class="scope-box">
@@ -55,8 +58,8 @@
 <div v-for="c in clients" :key="c.id" class="row"><div class="row-main">
 <b>{{c.name}} <span class="tag">{{mcpStatusLabel(c.status)}}</span></b>
 <span class="meta">{{ $t('{prefix}… · 调用 {n} 次',{prefix:c.token_prefix,n:c.call_count}) }}<template v-if="c.last_used_at">{{ $t(' · 最近 {time}',{time:String(c.last_used_at).slice(0,16)}) }}</template><template v-if="c.expires_at">{{ $t(' · {date} 过期',{date:String(c.expires_at).slice(0,10)}) }}</template></span>
-<span v-if="c.status==='active'" class="form"><button v-for="k in ['read','draft','publish']" :key="k" class="btn" :class="{on:c.permissions?.[k]}" :disabled="togglingId===c.id" @click="toggle(c,k)">{{permLabel(k)}}</button>
-<button class="btn" :class="{on:(c.folder_ids||[]).length}" @click="openScope(c)">{{ $t('能看哪些文件夹') }}</button></span>
+<span v-if="c.status==='active'" class="form"><button v-for="k in ['read','draft','publish']" :key="k" class="btn" :class="{on:c.permissions?.[k]}" :aria-pressed="!!c.permissions?.[k]" :disabled="togglingId===c.id" @click="toggle(c,k)">{{permLabel(k)}}</button>
+<button class="btn" @click="openScope(c)">{{ $t('能看哪些文件夹') }}</button></span>
 <span v-if="c.status==='active'" class="meta">{{scopeSummary(c.folder_ids,flatFolders)}}</span>
 <span v-else class="meta">{{c.status==='expired'?$t('已过期，令牌已失效，不能再改；要继续用请重新新建接入'):$t('已撤销，令牌已失效；要继续用请重新新建接入')}}</span>
 </div>
@@ -107,7 +110,8 @@ catch(e){toast.error(errMsg(e,t('新建失败')))}
 creating.value=false}
 async function toggle(c,k){if(togglingId.value)return;togglingId.value=c.id
 try{const r=await api.patch('/mcp/clients/'+c.id,{permissions:{[k]:!c.permissions?.[k]}})
-if(r.data.client)Object.assign(c,r.data.client);else c.permissions={...c.permissions,[k]:!c.permissions?.[k]}}
+if(r.data.client)Object.assign(c,r.data.client);else c.permissions={...c.permissions,[k]:!c.permissions?.[k]}
+toast.success(t('「{name}」的「{perm}」权限已{state}',{name:c.name,perm:permLabel(k),state:t(c.permissions?.[k]?'打开':'关闭',{ctx:'perm'})}))}
 catch(e){toast.error(t('权限没改成功：{e}',{e:errMsg(e,t('请再试一次'))}))}
 togglingId.value=null}
 async function revoke(c){if(revokingId.value)return

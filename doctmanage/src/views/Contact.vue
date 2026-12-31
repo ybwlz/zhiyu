@@ -97,7 +97,9 @@ const topics = ['Bug 反馈', '功能建议', '产品使用问题', '商务 / �
 const form = ref({ topic: '', email: '', message: '' })
 const hintText = ref('')  // 页内提示条（与全局 toast 工具同名会撞，改名）
 const submitted = ref(null)
-const ready = computed(() => form.value.topic && form.value.email && form.value.message)
+// 邮箱格式不对不让发：此前随便填个字就能唤起邮件客户端，回复无门
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+const ready = computed(() => form.value.topic && EMAIL_RE.test(form.value.email.trim()) && form.value.message.trim())
 
 const submit = () => {
   if (!ready.value) return

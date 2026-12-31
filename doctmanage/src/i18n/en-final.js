@@ -212,4 +212,23 @@ export default {
   '批准失败，没有执行，请再试一次': 'Approval failed, nothing was done — please try again',
   '拒绝失败，没有执行：{detail}': 'Rejection failed, nothing was done: {detail}',
   '拒绝失败，没有执行，请再试一次': 'Rejection failed, nothing was done — please try again',
+  // ── 外部接入/备份/帮助复走（2026-12-31）──
+  '这个配对码过期了，还没连上。让对方 AI 重新生成一个配对码（或重新扫二维码），再把新码输进来确认。': 'This pairing code has expired and nothing is connected yet. Ask the other AI to generate a new code (or scan a fresh QR code), then enter the new code here to confirm.',
+  '这个配对请求已被拒绝，对方连不上。想连的话让对方重新生成配对码再确认。': 'This pairing request was rejected, so they cannot connect. To connect, ask them to generate a new pairing code and confirm again.',
+  '已经连接好了，对方现在能按上面的权限用；想收回在下面「我的接入」里撤销。': 'Already connected — they can now use the access above. To take it back, revoke it under "My access connections" below.',
+  '「{name}」的「{perm}」权限已{state}': '"{perm}" for "{name}" is now {state}',
+  '打开|perm': 'on',
+  '关闭|perm': 'off',
+  '恢复完了，但有 {n} 篇没成功，看下面逐项结果': 'Restore finished, but {n} notes did not make it — see the per-note results below',
+  '导出全部笔记、从备份恢复': 'Export all notes, restore from a backup',
+  '常见问题、提交反馈看回复': 'FAQ, send feedback and see replies',
+  // 备份服务端静态文案（unsupported / 逐项 error 原文）
+  '回收站里的笔记不在备份里，恢复不了': 'Notes in the Recycle Bin are not in the backup and cannot be restored',
+  '评论、点赞、收藏、批注和手写不在备份里，恢复不了': 'Comments, likes, favorites, annotations and handwriting are not in the backup and cannot be restored',
+  '阅读进度、知屿币、宠物等账号数据不在备份里，恢复不了': 'Reading progress, Zhiyu Coins, pets and other account data are not in the backup and cannot be restored',
+  '新增恢复的笔记一律先是私密，备份里原本公开的也要恢复后自己再公开': 'Newly restored notes always start private — re-publish any that were public in the backup',
+  '这是旧版备份：包里没记文件夹、标签、合集和封面，恢复后笔记进未分类、没有标签，内容本身能恢复': 'This is an old-format backup: it has no folders, tags, series or covers recorded. Notes restore into Unfiled with no tags; the content itself restores fine',
+  '备份包里缺这篇的文件，恢复不了': 'This note\'s file is missing from the backup and cannot be restored',
+  '这篇太大（超过 5MB），恢复不了': 'This note is too large (over 5MB) and cannot be restored',
+  '这篇读不出来，可能已损坏': 'This note could not be read — it may be damaged',
 }

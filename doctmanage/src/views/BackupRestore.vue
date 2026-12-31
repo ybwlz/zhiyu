@@ -23,14 +23,14 @@
 <div v-if="previewData.new_tags?.length" class="hint">{{ $t('将新建标签：{names}',{names:previewData.new_tags.join('、')}) }}</div>
 <div v-if="previewData.new_series?.length" class="hint">{{ $t('将新建合集：{names}',{names:previewData.new_series.join('、')}) }}</div>
 <div v-if="previewData.existing_series?.length" class="hint">{{ $t('合集已存在、章节并进去：{names}',{names:previewData.existing_series.join('、')}) }}</div>
-<ul class="unsupported"><li v-for="(u,i) in previewData.unsupported" :key="i">{{u}}</li></ul>
+<ul class="unsupported"><li v-for="(u,i) in previewData.unsupported" :key="i">{{$t(u)}}</li></ul>
 <div class="pick-list">
 <div v-for="(it,i) in previewData.items" :key="i" class="pick-row">
 <span class="row-title">{{it.title}}</span>
 <span class="meta" v-if="it.folder">{{it.folder}}</span>
 <span class="meta" v-if="it.tags?.length">{{it.tags.join('、')}}</span>
 <span class="tag" :class="{bad:it.action==='failed',warn:it.action==='conflict'}">{{$t(ACTION_LABEL[it.action]||it.action)}}</span>
-<span class="meta" v-if="it.error">{{it.error}}</span>
+<span class="meta" v-if="it.error">{{$t(it.error)}}</span>
 </div></div>
 
 <h2 class="sec">{{ $t('同名冲突怎么处理') }}</h2>
@@ -60,7 +60,7 @@
 <div v-for="(r,i) in result.results" :key="i" class="pick-row">
 <span class="row-title">{{r.title}}</span>
 <span class="tag" :class="{bad:r.status==='failed'}">{{$t(RESULT_LABEL[r.status]||r.status)}}</span>
-<span class="meta" v-if="r.error">{{r.error}}</span>
+<span class="meta" v-if="r.error">{{$t(r.error)}}</span>
 <button v-if="r.doc_id" class="btn small" @click="$router.push('/zhiyu/notes/'+r.doc_id)">{{ $t('打开') }}</button>
 </div></div>
 </template>
@@ -88,16 +88,33 @@ const previewing=ref(false),previewData=ref(null),previewError=ref('')
 const strategy=ref('skip'),confirmed=ref(false)
 const restoring=ref(false),result=ref(null),restoreError=ref('')
 const snapshots=ref([])
+// 下载不装成功：服务端出错时回的是 JSON，不是 zip——
+// 校验内容类型，错了把 error 人话读出来，不把 JSON 存成 .zip 还报成功
+async function assertZipBlob(r){
+  const ct=String(r.headers?.['content-type']||r.data?.type||'')
+  if(ct.includes('application/json')){
+    let msg='';try{msg=JSON.parse(await r.data.text())?.error||''}catch{}
+    const e=new Error(msg||'not_zip');e.response={data:{error:msg}};throw e
+  }
+}
+async function blobErrMsg(e,fallback){
+  const d=e?.response?.data
+  if(d&&typeof d.text==='function'){
+    try{const j=JSON.parse(await d.text());if(j?.error)return errMsg({response:{data:j}},fallback)}catch{}
+  }
+  return errMsg(e,fallback)
+}
 async function doExport(){
   if(exporting.value)return;exporting.value=true;exportError.value=''
   try{
     const r=await api.post('/export/backup',null,{responseType:'blob',timeout:300000})
+    await assertZipBlob(r)
     const url=URL.createObjectURL(r.data);const a=document.createElement('a')
     a.href=url;a.download=t('知屿备份-')+new Date().toISOString().slice(0,10)+'.zip'
     document.body.appendChild(a);a.click();a.remove()
     setTimeout(()=>URL.revokeObjectURL(url),4000)
     toast.success(t('备份导出好了，存好这个 zip'))
-  }catch(e){exportError.value=errMsg(e,t('备份导出失败，稍后再试'))}
+  }catch(e){exportError.value=await blobErrMsg(e,t('备份导出失败，稍后再试'))}
   exporting.value=false
 }
 function onPick(){
@@ -127,7 +144,9 @@ async function doRestore(){
   try{
     const r=await api.post('/backup/restore',fd,{timeout:600000})
     result.value=r.data;previewData.value=null
-    toast.success(t('恢复完成：{s}',{s:t(resultSummary(r.data))}))
+    // 有失败不报喜：逐项结果在下面，提示先明说没全成功
+    if(r.data.counts?.failed)toast.warning(t('恢复完了，但有 {n} 篇没成功，看下面逐项结果',{n:r.data.counts.failed}))
+    else toast.success(t('恢复完成：{s}',{s:t(resultSummary(r.data))}))
     loadSnapshots()
   }catch(e){restoreError.value=errMsg(e,t('恢复失败，当前数据没被改动，可以重试'))}
   restoring.value=false
@@ -140,11 +159,12 @@ function reset(){
 async function downloadSnapshot(name){
   try{
     const r=await api.get('/backup/snapshots/'+name,{responseType:'blob',timeout:300000})
+    await assertZipBlob(r)
     const url=URL.createObjectURL(r.data);const a=document.createElement('a')
     a.href=url;a.download=t('知屿恢复前快照-')+name
     document.body.appendChild(a);a.click();a.remove()
     setTimeout(()=>URL.revokeObjectURL(url),4000)
-  }catch(e){toast.error(errMsg(e,t('快照下载失败，稍后再试')))}
+  }catch(e){toast.error(await blobErrMsg(e,t('快照下载失败，稍后再试')))}
 }
 async function loadSnapshots(){
   try{const r=await api.get('/backup/snapshots');snapshots.value=r.data.items||[]}catch(e){snapshots.value=[]}
