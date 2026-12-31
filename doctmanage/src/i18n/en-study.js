@@ -153,6 +153,7 @@ export default {
   "目标值": "Target value",
   "没有名字含「{a}」的{b}，换个词或清空搜索。": "No {b} with \"{a}\" in the name. Try another word or clear the search.",
   "共 {a} 题 · 答了 {b} 题 · 答对 {c} 题 · {d}": "{a} questions · {b} answered · {c} correct · {d}",
+  " · 得分 {a}/{b}": " · Score {a}/{b}",
   "复习篇数": "Notes to review",
   "分类改名了，旧记录也跟着改": "Category renamed; old records updated too",
   "交卷，AI 判分": "Submit for AI grading",

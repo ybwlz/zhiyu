@@ -950,10 +950,14 @@ def exam_paper_start(paper_id):
                     '这张试卷还没有确认好的题，先逐题确认再开考', 400)
     now = int(time.time())
     duration = paper.get('duration_min')
+    confirmed = [i for i in items if i.get('confirmed')]
     return _ok({'paper_id': paper_id, 'started_at': now,
                 'duration_min': duration,
                 'deadline': now + duration * 60 if duration else None,
-                'item_count': len(items)})
+                # 题数只算已确认题（交卷也只判这些）；未确认的明说，
+                # 不许开考显示 30 题、交卷只算 29 题还不吭声
+                'item_count': len(confirmed),
+                'unconfirmed_count': len(items) - len(confirmed)})
 
 
 @bp.route('/api/exam-papers/<int:paper_id>/attempts', methods=['POST'])
@@ -1062,7 +1066,12 @@ def exam_paper_attempt(paper_id):
                         res['grading_message'] = grading.get('message')
                     else:
                         res['correct'] = graded['percent'] >= 60
-                        res['earned_score'] = graded['earned_score']
+                        # 评分标准满分口径与整卷不同：无分值题标准按
+                        # 100 分、整卷按 1 分，直接加会爆表（80/1）。
+                        # 按整卷满分缩放后再计入。
+                        rubric_full = graded.get('full_score') or 100.0
+                        res['earned_score'] = round(
+                            graded['earned_score'] * full / rubric_full, 2)
                         res['ai_score'] = graded['percent']
                         res['ai_comment'] = graded['comment']
                         res['points'] = graded['points']

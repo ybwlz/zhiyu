@@ -455,10 +455,17 @@ def _grade_attempt_row(user_id, attempt_id):
                         due_at=VALUES(due_at), updated_at=NOW()""",
                     (user_id, row['question_id'], mastery, due_at))
                 if row.get('exam_session_id'):
+                    # 整卷满分口径：无分值题整卷按 1 分、标准按 100
+                    # 分，补打分回写须缩放，否则总分爆表；练习场次
+                    # 没有总分（total_score 为空）不回写得分。
+                    exam_full = float(row['q_score']) \
+                        if row.get('q_score') is not None else 1.0
+                    rubric_full = result.get('full_score') or 100.0
                     cur.execute("""UPDATE exam_sessions
                                    SET score=COALESCE(score, 0) + %s
-                                   WHERE id=%s""",
-                                (result['earned_score'],
+                                   WHERE id=%s AND total_score IS NOT NULL""",
+                                (round(result['earned_score']
+                                       * exam_full / rubric_full, 2),
                                  row['exam_session_id']))
         conn.commit()
     finally:

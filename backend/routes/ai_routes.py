@@ -7,6 +7,9 @@ import re
 import json
 import secrets
 import time
+import ipaddress
+import socket
+import urllib.parse
 import urllib.request
 import urllib.error
 from datetime import date, datetime
@@ -109,7 +112,7 @@ def _fulltext_search_rows(cur, uid, query_text, limit=8):
             cur.execute(
                 "SELECT id, title, type, content, public_id, folder_id, user_id, visibility, "
                 f"MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) AS score FROM docs "
-                "WHERE (visibility='public' OR user_id=%s) "
+                "WHERE (visibility='public' OR user_id=%s) AND trashed_at IS NULL "
                 f"AND MATCH({_FT_COLS}) AGAINST (%s IN NATURAL LANGUAGE MODE) "
                 "ORDER BY score DESC, updated_at DESC LIMIT %s",
                 (q, uid, q, limit))
@@ -138,7 +141,7 @@ def _like_search_rows(cur, uid, words, limit=8):
     if res:
         base = "SELECT d.id, d.title, d.type, d.content, d.public_id, d.folder_id, r.user_id, r.visibility FROM resources r JOIN docs d ON d.id=r.id WHERE (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL"
     else:
-        base = "SELECT id, title, type, content, public_id, folder_id, user_id, visibility FROM docs WHERE (visibility='public' OR user_id=%s)"
+        base = "SELECT id, title, type, content, public_id, folder_id, user_id, visibility FROM docs WHERE (visibility='public' OR user_id=%s) AND trashed_at IS NULL"
     params = [uid]
     if terms:
         conds = []
@@ -180,8 +183,43 @@ def _describe_image(data_url, instruction=None, user_id=None):
     except Exception:
         return ''
 
+def _public_http_url(url):
+    """远程图片地址只许公网：解析出的每个 IP 都须是公网地址，
+    本机/内网/链路本地/保留地址一律拦（防 SSRF 打内网与云元数据）。"""
+    try:
+        u = urllib.parse.urlparse(url)
+        if u.scheme not in ('http', 'https') or not u.hostname:
+            return False
+        infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == 'https' else 80),
+                                   proto=socket.IPPROTO_TCP)
+        if not infos:
+            return False
+        for info in infos:
+            ip = ipaddress.ip_address(info[4][0])
+            if not ip.is_global:
+                return False
+        return True
+    except Exception:
+        return False
+
+
+class _PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """重定向目标同样过公网校验，不许 302 跳进内网。"""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _public_http_url(newurl):
+            raise urllib.error.URLError('redirect to non-public address')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_IMAGE_MIMES = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+                'gif': 'image/gif', 'webp': 'image/webp', 'bmp': 'image/bmp'}
+
+
 def _image_to_data_url(src):
-    """笔记里的图片地址转 dataURL：data: 直接用；http(s) 下载；/uploads/… 读本地文件。失败返回 None。"""
+    """笔记里的图片地址转 dataURL：data: 直接用；http(s) 只下载公网图；
+    本地只读 uploads 目录内的图片文件。失败返回 None。
+    笔记正文是用户可控输入：相对路径不做限制就能读服务器任意文件
+    （config.py/.env）外发给视觉模型，必须收口。"""
     if not src:
         return None
     src = str(src).strip()
@@ -189,8 +227,11 @@ def _image_to_data_url(src):
         return src if len(src) <= MAX_IMAGE_CHARS else None
     try:
         if src.startswith(('http://', 'https://')):
+            if not _public_http_url(src):
+                return None
+            opener = urllib.request.build_opener(_PublicRedirectHandler)
             req = urllib.request.Request(src, headers={'User-Agent': 'zhiyu-ai/1.0'})
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with opener.open(req, timeout=15) as resp:
                 ctype = (resp.headers.get('Content-Type') or '')
                 if 'image' not in ctype:
                     return None
@@ -198,20 +239,30 @@ def _image_to_data_url(src):
             if len(raw) > 6 * 1024 * 1024:
                 return None
             mime = ctype.split(';')[0].strip() or 'image/png'
+            if not mime.startswith('image/'):
+                return None
             return f"data:{mime};base64," + base64.b64encode(raw).decode()
-        path = src.split('?', 1)[0].split('#', 1)[0].lstrip('/')
+        path = urllib.parse.unquote(
+            src.split('?', 1)[0].split('#', 1)[0]).lstrip('/')
         backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        for cand in (os.path.join(backend_dir, path),
-                     os.path.join(backend_dir, 'uploads', os.path.basename(path))):
-            if os.path.isfile(cand) and os.path.getsize(cand) <= 6 * 1024 * 1024:
-                ext = os.path.splitext(cand)[1].lower().lstrip('.') or 'png'
-                mime = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
-                        'gif': 'image/gif', 'webp': 'image/webp'}.get(ext, 'image/png')
-                with open(cand, 'rb') as f:
-                    return f"data:{mime};base64," + base64.b64encode(f.read()).decode()
+        uploads_dir = os.path.realpath(os.path.join(backend_dir, 'uploads'))
+        # 只认 uploads/ 下的图片（封面/附件/正文图都落在这里）；
+        # 裸文件名也只在 uploads 里找，不拼后端目录
+        rel = path[len('uploads/'):] if path.startswith('uploads/') else os.path.basename(path)
+        cand = os.path.realpath(os.path.join(uploads_dir, rel))
+        if os.path.commonpath([cand, uploads_dir]) != uploads_dir:
+            return None
+        ext = os.path.splitext(cand)[1].lower().lstrip('.')
+        mime = _IMAGE_MIMES.get(ext)
+        if not mime:
+            return None
+        if os.path.isfile(cand) and os.path.getsize(cand) <= 6 * 1024 * 1024:
+            with open(cand, 'rb') as f:
+                return f"data:{mime};base64," + base64.b64encode(f.read()).decode()
     except Exception:
         return None
     return None
+
 
 def _note_image_sources(row):
     """一篇笔记关联的图片地址：cover + attachment + 正文 Markdown 图片，去重，最多 MAX_NOTE_IMAGES 张。"""
@@ -698,7 +749,7 @@ def to_public_path(to, user):
                 else:
                     cur.execute(
                         "SELECT public_id FROM docs "
-                        "WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s) LIMIT 1",
+                        "WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND trashed_at IS NULL AND (visibility='public' OR user_id=%s) LIMIT 1",
                         (seg, seg, seg, user['id']))
             r = cur.fetchone()
     finally:
@@ -1801,7 +1852,7 @@ def run_ai_tool(name, args, user):
                     if use_resources():
                         cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND visibility='public'", (user['id'],))
                     else:
-                        cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND visibility='public'", (user['id'],))
+                        cur.execute("SELECT COUNT(*) AS c FROM docs WHERE user_id=%s AND visibility='public' AND trashed_at IS NULL", (user['id'],))
                     pub = (cur.fetchone() or {}).get('c') or 0
                     if use_resources():
                         cur.execute("SELECT COUNT(*) AS c FROM resources WHERE user_id=%s AND deleted_at IS NULL AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", (user['id'],))
@@ -2263,7 +2314,7 @@ def ai_chat(user=None):
                     if use_resources():
                         cur.execute("SELECT d.id, r.title, d.content, d.attachment, d.cover, d.public_id, r.user_id, r.visibility FROM resources r JOIN docs d ON d.id=r.id WHERE (d.public_id=%s OR d.slug=%s OR CAST(r.id AS CHAR)=%s) AND (r.visibility='public' OR r.user_id=%s) AND r.deleted_at IS NULL", (key, key, key, user['id']))
                     else:
-                        cur.execute("SELECT id, title, content, attachment, cover, public_id, user_id, visibility FROM docs WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND (visibility='public' OR user_id=%s)", (key, key, key, user['id']))
+                        cur.execute("SELECT id, title, content, attachment, cover, public_id, user_id, visibility FROM docs WHERE (public_id=%s OR slug=%s OR CAST(id AS CHAR)=%s) AND trashed_at IS NULL AND (visibility='public' OR user_id=%s)", (key, key, key, user['id']))
                     nr = cur.fetchone()
             finally:
                 conn2.close()
@@ -2726,8 +2777,13 @@ def ai_tool_confirm(user=None):
                 _cleanup_expired_confirmations(cur)
                 conn.commit()
                 return jsonify({'ok': False, 'error': 'expired_or_not_found'}), 410
-            # 一次性：取出来就删掉（确认/取消都一样），防重复执行
+            # 一次性：取出来就删掉（确认/取消都一样），防重复执行；
+            # 并发两确认都读到记录时，DELETE 只成一家，另一家
+            # rowcount=0 必须停手，不许双双执行（私信发两遍）
             cur.execute("DELETE FROM ai_tool_confirmations WHERE tool_call_id=%s", (tool_call_id,))
+            if cur.rowcount != 1:
+                conn.rollback()
+                return jsonify({'ok': False, 'error': 'expired_or_not_found'}), 404
             _cleanup_expired_confirmations(cur)
         conn.commit()
     finally:
@@ -2792,7 +2848,7 @@ def ai_suggestions(user=None):
                     ORDER BY r.updated_at DESC LIMIT 8""", (uid,))
             else:
                 cur.execute("""SELECT id, public_id, title, type, content FROM docs
-                    WHERE user_id = %s AND content IS NOT NULL AND content <> ''
+                    WHERE user_id = %s AND trashed_at IS NULL AND content IS NOT NULL AND content <> ''
                     ORDER BY updated_at DESC LIMIT 8""", (uid,))
             docs = cur.fetchall()
     finally:
@@ -2820,21 +2876,25 @@ def ai_suggestions(user=None):
         for i, d in enumerate(docs[:3]):
             title = d['title'] or '这篇笔记'
             acts = ['帮我总结要点', '帮我出几道题', '用更简单的话讲一遍']
+            acts_en = ['Summarize key points', 'Make questions for me',
+                       'Explain it more simply']
             cards.append({
                 'icon': ['list', 'help', 'chat'][i % 3],
                 'action': acts[i % 3],
+                'action_en': acts_en[i % 3],
                 'title': title,
                 'desc': excerpt(d['content']),
                 'thumb': first_image(d['content']),
                 'prompt': f"{acts[i % 3]}：{title}",
+                'prompt_en': f"{acts_en[i % 3]}: {title}",
                 'doc_id': d['id'],
                 'public_id': d['public_id'],
             })
-    # 笔记不足时补通用卡片
+    # 笔记不足时补通用卡片（双语字段同口径，英文界面不漏中文标签）
     fallback = [
-        {'icon': 'book-open', 'action': '总结整理', 'title': '近期笔记', 'desc': '把最近几篇笔记的要点汇总成一份复习提纲', 'prompt': '把我最近的笔记要点汇总成一份复习提纲'},
-        {'icon': 'search', 'action': '检索问答', 'title': '问知识库', 'desc': '基于我的笔记回答问题，并指出出处', 'prompt': '基于我的笔记回答：我记过哪些重点？'},
-        {'icon': 'pencil', 'action': '生成笔记', 'title': '新主题', 'desc': '给一个主题，AI 起一份 Markdown 草稿', 'prompt': '帮我新建一篇笔记，主题是：'},
+        {'icon': 'book-open', 'action': '总结整理', 'action_en': 'Summarize', 'title': '近期笔记', 'title_en': 'Recent notes', 'desc': '把最近几篇笔记的要点汇总成一份复习提纲', 'desc_en': 'Turn your recent notes into a review outline', 'prompt': '把我最近的笔记要点汇总成一份复习提纲', 'prompt_en': 'Turn the key points of my recent notes into a review outline'},
+        {'icon': 'search', 'action': '检索问答', 'action_en': 'Search & ask', 'title': '问知识库', 'title_en': 'Ask your notes', 'desc': '基于我的笔记回答问题，并指出出处', 'desc_en': 'Answer from my notes and cite the source', 'prompt': '基于我的笔记回答：我记过哪些重点？', 'prompt_en': 'Based on my notes: what key points have I written down?'},
+        {'icon': 'pencil', 'action': '生成笔记', 'action_en': 'Draft a note', 'title': '新主题', 'title_en': 'New topic', 'desc': '给一个主题，AI 起一份 Markdown 草稿', 'desc_en': 'Give a topic and AI drafts a Markdown note', 'prompt': '帮我新建一篇笔记，主题是：', 'prompt_en': 'Help me write a new note about: '},
     ]
     for f in fallback:
         if len(cards) >= 3:

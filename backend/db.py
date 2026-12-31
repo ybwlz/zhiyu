@@ -686,6 +686,9 @@ def init_db():
             ("admin_perms", "TEXT NULL"),
             # 账号注销（软注销）：非空=已注销，登录被拒、令牌失效、作者名展示「已注销用户」
             ("cancelled_at", "DATETIME DEFAULT NULL"),
+            # 专注预置分类只种一次：删空后不复活（无标记时删到最后一个
+            # 会整批回来，看起来像删除没生效）
+            ("focus_cats_seeded", "TINYINT NOT NULL DEFAULT 0"),
         ]:
             try:
                 cur.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")

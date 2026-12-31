@@ -120,7 +120,7 @@
             </div>
             <div class="ai-answer" v-else-if="m.html" v-html="m.content"></div>
             <div class="ai-user-q" v-else-if="m.role === 'user'">{{ m.content }}</div>
-            <div class="ai-answer" v-else-if="m.content && !m.stream" v-html="renderMd(m.content)"></div>
+            <div class="ai-answer" v-else-if="m.content && !m.stream" v-html="renderMd(m.welcome ? welcomeText : m.content)"></div>
             <div class="ai-answer ai-streaming" v-else-if="m.content && m.stream"><span v-for="(c, ci) in inkChunks(m.content)" :key="ci" class="ai-ink-chunk">{{ c }}</span></div>
             <div v-if="m.failed && !isFileCard(m, i)" class="ai-actions">
               <button class="ai-act" type="button" :disabled="thinking" @click="regenerate(m)"><AppIcon name="refresh" /> {{ $t('重试') }}</button>
@@ -176,13 +176,13 @@
               :key="c.title"
               type="button"
               class="ai-index-row"
-              @click="quickAsk(c.prompt)"
+              @click="quickAsk(serverText(c, 'prompt'))"
             >
               <span class="ai-index-ico"><AppIcon v-if="c.icon" :name="c.icon" /></span>
               <span class="ai-index-main">
-                <span class="ai-index-act">{{ c.action }}</span>
-                <b class="ai-index-title">{{ c.title }}</b>
-                <span class="ai-index-desc">{{ cleanDesc(c.desc) }}</span>
+                <span class="ai-index-act">{{ serverText(c, 'action') }}</span>
+                <b class="ai-index-title">{{ serverText(c, 'title') }}</b>
+                <span class="ai-index-desc">{{ cleanDesc(serverText(c, 'desc')) }}</span>
               </span>
             </button>
           </template>
@@ -246,7 +246,7 @@
 
 <script setup>
 import { ref, computed, nextTick, watch, reactive, onMounted } from 'vue'
-import { t as tr } from '@/i18n/index.js'
+import { t as tr, serverText } from '@/i18n/index.js'
 import toast from '@/utils/toast.js'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
@@ -326,7 +326,7 @@ if (typeof window !== 'undefined') {
     if (open.value) syncFromServer()
     // 打开时若还没有对话，把欢迎语换成当前页面的
     if (open.value && !(messages.value && messages.value.some(m => m.role === 'user'))) {
-      setMessages([{ role: 'assistant', content: welcomeMsg() }])
+      setMessages([welcomeMessage()])
     }
   })
 }
@@ -457,8 +457,15 @@ const welcomeMsg = () => {
   const byPage = welcomeByPage()
   return byPage[pi.kind] || byPage.other
 }
+// 欢迎语带标记、渲染时现算：英文词典是懒加载的，setup 时算好的
+// content 会冻成中文，词典到了也不更新（英文首屏整段中文）。
+// welcomeText 是 computed，词典就绪/切语言自动重算。
+const welcomeMessage = () => ({ role: 'assistant', content: welcomeMsg(), welcome: true })
+const welcomeText = computed(() => welcomeMsg())
+const isWelcomeText = (s) => typeof s === 'string' && (
+  s.startsWith('我是知屿 AI') || s.startsWith("I'm Zhiyu AI") || s.startsWith('I am Zhiyu AI'))
 const messages = ref([
-  { role: 'assistant', content: welcomeMsg() },
+  welcomeMessage(),
 ])
 
 // ── 历史会话：服务端存（/api/ai/sessions），localStorage 只作缓存/兜底 ──
@@ -613,13 +620,15 @@ const loadSessionDetail = async (s) => {
   if (!isServerId(s.id) || s._loaded) return
   try {
     const res = await api.get('/ai/sessions/' + s.id)
-    const msgs = (res.data?.messages || []).map((m) => ({
+    const msgs = (res.data?.messages || []).map((m, mi) => ({
       role: m.role, content: m.content || '', reasoning: m.reasoning || '', reasoningOpen: false,
+      // 首条若是存下来的欢迎语，标记后渲染现算，跟当前语言走
+      welcome: mi === 0 && m.role === 'assistant' && isWelcomeText(m.content) || undefined,
       citations: m.citations || [], cites: citationLine(m.citations),
       draft: m.draft || undefined,
       actions: m.draft ? [{ type: 'save-note', icon: 'download', label: tr('存为笔记') }] : [],
     }))
-    s.messages = msgs.length ? msgs : [{ role: 'assistant', content: welcomeMsg() }]
+    s.messages = msgs.length ? msgs : [welcomeMessage()]
     s._loaded = true
     if (s.id === currentSessionId.value) messages.value = s.messages
   } catch (e) {
@@ -709,7 +718,7 @@ const applyServerState = async () => {
 const loadSessions = () => {
   // 没登录不读任何缓存：退出后面板不能再显示任何人的旧记录，只留一条新的欢迎语
   if (!localStorage.getItem('kb_token')) {
-    messages.value = [{ role: 'assistant', content: welcomeMsg() }]
+    messages.value = [welcomeMessage()]
     const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: messages.value, _server: false, _loaded: true }
     sessions.value = [s]
     currentSessionId.value = s.id
@@ -721,7 +730,11 @@ const loadSessions = () => {
     // 缓存里的消息直接可用（_loaded=true）；思考过程重进默认合上
     sessions.value = stored.sessions.map((s) => ({
       ...s, _server: isServerId(s.id), _loaded: true,
-      messages: (s.messages || []).map((m) => ({ ...m, reasoningOpen: false, stream: false })),
+      messages: (s.messages || []).map((m, mi) => ({
+        ...m, reasoningOpen: false, stream: false,
+        welcome: m.welcome || (mi === 0 && m.role === 'assistant'
+          && isWelcomeText(m.content)) || undefined,
+      })),
     }))
     currentSessionId.value = stored.sessions.some((s) => s.id === stored.currentId) ? stored.currentId : stored.sessions[0].id
     messages.value = currentSession.value.messages
@@ -741,7 +754,7 @@ watch(() => auth.user?.value?.id, (uid, prevUid) => {
   if (uid === prevUid) return
   sessions.value = []
   currentSessionId.value = null
-  messages.value = [{ role: 'assistant', content: welcomeMsg() }]
+  messages.value = [welcomeMessage()]
   loadSessions()
   syncFromServer()
 })
@@ -823,7 +836,7 @@ const clearChat = () => {
   confirmDialog(tr('确定清空与 AI 助手的本次对话吗？'), tr('清空对话'), {
     confirmButtonText: tr('清空'), cancelButtonText: tr('取消'), type: 'warning',
   }).then(() => {
-    setMessages([{ role: 'assistant', content: welcomeMsg() }])
+    setMessages([welcomeMessage()])
     input.value = ''
     // 显式把清空后的状态同步到服务端（无用户消息的会话平时不同步，这里必须推一次，否则重进还会看到旧消息）
     if (currentSession.value) syncSessionToServer(currentSession.value)
@@ -850,7 +863,7 @@ const fmtTime = (ts) => {
 }
 const createSession = async () => {
   if (thinking.value) return
-  const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }], _server: false, _loaded: true }
+  const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: [welcomeMessage()], _server: false, _loaded: true }
   sessions.value.unshift(s)
   switchSession(s.id)
   // 先在服务端占位，拿到服务端 id；失败则保持本地态，首条消息发出时再建
@@ -914,7 +927,7 @@ const deleteSession = (id) => {
     }
     sessions.value.splice(idx, 1)
     if (!sessions.value.length) {
-      const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: [{ role: 'assistant', content: welcomeMsg() }], _server: false, _loaded: true }
+      const s = { id: genSessionId(), title: tr('新会话'), createdAt: Date.now(), updatedAt: Date.now(), messages: [welcomeMessage()], _server: false, _loaded: true }
       sessions.value = [s]
       currentSessionId.value = s.id
       messages.value = s.messages

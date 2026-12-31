@@ -743,10 +743,13 @@ def questions_wrong_book():
     status = request.args.get('status') or 'all'
     if status not in ('all', 'due', 'upcoming'):
         return _err('validation_error', 'status 只能是 all/due/upcoming', 400)
+    # 判据看最近一次已判分作答：未判分（待确认标准/判分失败）的
+    # 新作答不许把错题顶出本子，它既没判对也还没掌握
     cond = """q.owner_id=%s
               AND m.mastery < 1
               AND (SELECT a.correct FROM question_attempts a
                    WHERE a.user_id=%s AND a.question_id=q.id
+                     AND a.correct IS NOT NULL
                    ORDER BY a.id DESC LIMIT 1) = 0"""
     extra, extra_vals = '', []
     if qtype:
@@ -1243,6 +1246,8 @@ def questions_exam_session_list():
                 """SELECT s.id AS session_id, s.created_at AS created_at,
                           s.total_count AS total_count,
                           s.duration_sec AS duration_sec,
+                          s.score AS score, s.total_score AS total_score,
+                          s.paper_id AS paper_id,
                           COUNT(a.id) AS answered_count,
                           COALESCE(SUM(a.correct = 1), 0) AS correct_count,
                           COALESCE(SUM(a.correct IS NOT NULL), 0) AS graded_count
@@ -1250,7 +1255,8 @@ def questions_exam_session_list():
                    LEFT JOIN question_attempts a
                      ON a.exam_session_id = s.id AND a.user_id = s.user_id
                    WHERE s.user_id = %s
-                   GROUP BY s.id, s.created_at, s.total_count, s.duration_sec
+                   GROUP BY s.id, s.created_at, s.total_count, s.duration_sec,
+                            s.score, s.total_score, s.paper_id
                    ORDER BY s.created_at DESC, s.id DESC""",
                 (user['id'],))
             rows = cur.fetchall()
@@ -1264,6 +1270,10 @@ def questions_exam_session_list():
         'correct_count': int(r['correct_count']),
         'graded_count': int(r['graded_count']),
         'duration_sec': r['duration_sec'],
+        # 整卷场次带得分/总分（练习场次为 null，前端只显题数）
+        'score': r.get('score'),
+        'total_score': r.get('total_score'),
+        'paper_id': r.get('paper_id'),
     } for r in rows]})
 
 

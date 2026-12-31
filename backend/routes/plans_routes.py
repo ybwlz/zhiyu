@@ -263,7 +263,10 @@ def _bump_reading(cur, user_id, doc_id):
 
 
 def _advance_plan(cur, plan, actual_min, new_pct):
-    """一次完成的番茄计入计划进度；达标则自动 done。返回更新后的 current_value。"""
+    """一次完成的番茄计入计划进度；达标则自动 done。返回更新后的 current_value。
+    已归档/已完成的计划不推进（归档文案明说「归档后不再推进进度」）。"""
+    if plan.get('status') not in (None, 'active'):
+        return int(plan['current_value'] or 0)
     target_type = plan['target_type']
     if target_type == 'minutes':
         current = int(plan['current_value'] or 0) + int(actual_min or 0)
@@ -620,17 +623,30 @@ def _own_category(cur, category_id, user_id):
 
 
 def _list_categories(cur, user_id):
-    """分类列表（按 sort_order、id）；一个都没有时种下预置五类
-    （调用方负责 commit）。"""
+    """分类列表（按 sort_order、id）；从没种过才种预置五类，
+    删空后不复活（调用方负责 commit）。"""
     cur.execute("SELECT * FROM focus_categories WHERE user_id=%s "
                 "ORDER BY sort_order, id", (user_id,))
     rows = cur.fetchall()
     if rows:
         return rows
+    try:
+        cur.execute("SELECT focus_cats_seeded FROM users WHERE id=%s",
+                    (user_id,))
+        seeded = (cur.fetchone() or {}).get('focus_cats_seeded')
+    except Exception:
+        seeded = 0
+    if seeded:
+        return []
     cur.executemany(
         "INSERT INTO focus_categories (user_id, name, sort_order) "
         "VALUES (%s, %s, %s)",
         [(user_id, name, i) for i, name in enumerate(FOCUS_PRESET_CATEGORIES)])
+    try:
+        cur.execute("UPDATE users SET focus_cats_seeded=1 WHERE id=%s",
+                    (user_id,))
+    except Exception:
+        pass
     cur.execute("SELECT * FROM focus_categories WHERE user_id=%s "
                 "ORDER BY sort_order, id", (user_id,))
     return cur.fetchall()
@@ -931,7 +947,11 @@ def focus_finish(user=None):
             if not session:
                 return jsonify({'error': 'not_found'}), 404
             if session['ended_at'] is not None:
-                return jsonify({'error': '该专注已结束'}), 400
+                # 幂等：响应丢失后按提示重试不许卡死在「已结束」，
+                # 回第一次的结果，计划/喂养/赚币都不重复推进
+                return jsonify({'success': True, 'already': True,
+                                'actual_min': int(session['actual_min'] or 0),
+                                'plan_id': session['plan_id']})
             # 实际分钟以后端时间为准（开始时间戳 - 现在）
             cur.execute("SELECT FLOOR((TIMESTAMPDIFF(SECOND, started_at, "
                         "COALESCE(paused_at, NOW())) "

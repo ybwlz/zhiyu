@@ -672,10 +672,18 @@ function submitAiGrade() {
 // 挂载时恢复原样；此前直接 router.push 去 AI 页，返回整轮重抽、
 // 草稿全丢（2026-12-31 学习遗留二）。
 const ASK_AI_STASH_KEY = 'zhiyu:questions-askai-stash'
+// 暂存按账号隔离：同浏览器换号后不许恢复上一个人的练习/草稿
+function stashOwner() {
+  try {
+    const u = JSON.parse(localStorage.getItem('kb_user') || 'null')
+    return String(u?.public_id || u?.id || '')
+  } catch { return '' }
+}
 function stashQuestionsState() {
   try {
     sessionStorage.setItem(ASK_AI_STASH_KEY, JSON.stringify({
-      v: 1, at: Date.now(), tab: tab.value, scrollY: window.scrollY || 0,
+      v: 1, at: Date.now(), owner: stashOwner(),
+      tab: tab.value, scrollY: window.scrollY || 0,
       queue: queue.value, idx: idx.value, answers: answers.value,
       redoingWrong: redoingWrong.value, savedPractice: savedPractice.value,
       drafts: drafts.value, draftIdx: draftIdx.value,
@@ -703,6 +711,7 @@ function restoreQuestionsState() {
   try { st = JSON.parse(raw) } catch { return false }
   if (!st || st.v !== 1 || Date.now() - (st.at || 0) > 12 * 3600 * 1000)
     return false
+  if (st.owner !== stashOwner()) return false
   tab.value = ['practice', 'mine', 'wrong', 'history', 'generate'].includes(st.tab)
     ? st.tab : 'practice'
   queue.value = Array.isArray(st.queue) ? st.queue : []

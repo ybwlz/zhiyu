@@ -29,7 +29,16 @@ export function durationLabel(sec) {
 }
 
 export function sessionSummary(s) {
-  return tr('共 {a} 题 · 答了 {b} 题 · 答对 {c} 题 · {d}', { a: num(s?.total_count), b: num(s?.answered_count), c: num(s?.correct_count), d: durationLabel(s?.duration_sec) })
+  const base = tr('共 {a} 题 · 答了 {b} 题 · 答对 {c} 题 · {d}', { a: num(s?.total_count), b: num(s?.answered_count), c: num(s?.correct_count), d: durationLabel(s?.duration_sec) })
+  // 整卷场次有总分：主观题占大头时答对数代表不了成绩，明说得分
+  if (s?.total_score != null && Number(s.total_score) > 0) {
+    const fmt = (v) => {
+      const n = Number(v) || 0
+      return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100)
+    }
+    return base + tr(' · 得分 {a}/{b}', { a: fmt(s.score), b: fmt(s.total_score) })
+  }
+  return base
 }
 
 export function normalizeDetailItems(data) {
