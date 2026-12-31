@@ -4,6 +4,7 @@ import { t as tr } from '@/i18n/index.js'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { toast } from '@/utils/toast.js'
+import { confirmDialog } from '@/utils/confirm.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import BookCover from '@/components/BookCover.vue'
@@ -23,7 +24,9 @@ const isMe = computed(() => auth.isLogin && auth.user?.id === uid.value)
 // 顶栏撤掉后：自己主页的汉堡放进封面右上角（仅手机端显示），点开全局「我的菜单」抽屉（MyMenu 监听此事件）
 const openProfileDrawer = () => window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer'))
 const profile = ref(null)
-const tab = ref('notes') // notes | series | favorites | likes | mine | feed
+const PROFILE_TABS = ['notes', 'series', 'favorites', 'likes', 'mine', 'feed']
+const tabFromQuery = () => PROFILE_TABS.includes(route.query.tab) ? route.query.tab : 'notes'
+const tab = ref(tabFromQuery())
 const noteQuery = ref('')   // 本页笔记搜索
 // 笔记 tab 视图切换：grid（封面文件夹格子，默认）/ list（逐条行）；记住选择
 const notesView = ref(localStorage.getItem('zhiyu_profile_notes_view') || 'grid')
@@ -33,8 +36,9 @@ const setNotesView = (v) => {
 }
 const filteredNotes = computed(() => {
   const list = lists.value[tab.value] || []
-  const q = noteQuery.value.trim()
-  return q ? list.filter(n => (n.title || '').includes(q)) : list
+  const q = noteQuery.value.trim().toLowerCase()
+  return q ? list.filter(n => (n.title || '').toLowerCase().includes(q)
+    || (n.excerpt || '').toLowerCase().includes(q)) : list
 })
 const lists = ref({ notes: [], favorites: [], likes: [], mine: [], feed: [] })
 // 各 tab 加载失败单独记：失败不许吞成空数组装「0 篇/这里还空空的」，
@@ -120,11 +124,13 @@ const heatRaw = ref([])
 const heatError = ref(false)
 const loadHeat = async () => {
   if (!auth.isLogin) return // 热力图接口要登录，游客不发注定 401 的请求
+  const forUid = uid.value
   try {
-    const h = await api.get('/user/heatmap', { params: { uid: uid.value } })
+    const h = await api.get('/user/heatmap', { params: { uid: forUid } })
+    if (uid.value !== forUid) return
     heatRaw.value = h.data?.data || []
     heatError.value = false
-  } catch (e) { heatError.value = true }
+  } catch (e) { if (uid.value === forUid) heatError.value = true }
 }
 const heatDays = computed(() => {
   const map = {}
@@ -248,6 +254,8 @@ const loadProfile = async () => {
     }
     const res = await api.get('/users/' + uid.value)
     profile.value = res.data
+    // ?tab=mine 只有自己主页有，别人/游客直达回笔记栏
+    if (tab.value === 'mine' && !isMe.value) tab.value = 'notes'
     // 预加载所有标签页列表，标签计数初始即为真实值（否则点赞/收藏等初始显示 0）
     const tabs = ['notes', 'favorites', 'likes', 'feed']
     if (isMe.value) tabs.push('mine')
@@ -265,6 +273,7 @@ const loadProfile = async () => {
 }
 
 const loadTab = async (t) => {
+  const forUid = uid.value
   const map = {
     notes: `/users/${uid.value}/notes?scope=public`,
     favorites: `/users/${uid.value}/favorites`,
@@ -274,9 +283,11 @@ const loadTab = async (t) => {
   }
   try {
     const res = await api.get(map[t])
+    if (uid.value !== forUid) return // 已切到别人主页，旧列表不盖新用户
     lists.value[t] = Array.isArray(res.data) ? res.data : (res.data?.items || [])
     tabErrors.value = { ...tabErrors.value, [t]: '' }
   } catch (e) {
+    if (uid.value !== forUid) return
     // 已显示的旧列表留着；没旧数据才记失败明说，不装空
     if (!lists.value[t]?.length) tabErrors.value = { ...tabErrors.value, [t]: tr('没加载出来，内容还在，重新加载看看。') }
   }
@@ -336,8 +347,12 @@ const resetSeries = () => {
   seriesMoreError.value = ''
 }
 
-const switchTab = (t) => {
+const switchTab = (t, pushUrl = true) => {
   tab.value = t
+  // tab 进 URL：刷新/分享/返回都回到这一栏，不每次掉回笔记
+  if (pushUrl && route.query.tab !== t) {
+    router.push({ path: route.path, query: { ...route.query, tab: t } })
+  }
   if (t === 'series') loadSeries(true)
   else loadTab(t)
 }
@@ -381,6 +396,13 @@ const followBusy = ref(false)
 const toggleFollow = async () => {
   if (!auth.isLogin) { toast.warning(tr('登录后就能关注了')); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   if (followBusy.value) return // 开关式接口，连点两次等于没关注
+  // 取关先确认并点名（与广场/关注列表同口径）
+  if (profile.value?.is_following) {
+    try {
+      await confirmDialog(tr('确定取消关注「{a}」吗？', { a: profile.value.nickname || profile.value.username || '' }), tr('取消关注'),
+        { confirmButtonText: tr('取消关注'), cancelButtonText: tr('再想想'), type: 'warning' })
+    } catch (e) { return }
+  }
   followBusy.value = true
   try {
     const res = await api.post('/follows/toggle', { user_id: uid.value })
@@ -516,11 +538,32 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisibleSeri
 watch(() => route.params.key, () => {
   resolvedId.value = null
   folderCount.value = null
+  folders.value = []
   streak.value = null
-  tab.value = 'notes'
+  tab.value = tabFromQuery()
+  noteQuery.value = ''
+  // 切用户全清：旧列表/热力/成就留着会在新主页冒充新用户的数据
+  profile.value = null
+  lists.value = { notes: [], favorites: [], likes: [], mine: [], feed: [] }
+  tabErrors.value = {}
+  heatRaw.value = []
+  heatError.value = false
+  heatTip.value = null
+  achievements.value = []
+  achError.value = false
+  earnedTiers.value = 0
+  totalTiers.value = 0
+  expandedBadge.value = null
+  bgOpen.value = false
+  viewAvatar.value = false
   resetSeries()
   loading.value = true
   loadProfile()
+})
+// 返回/前进键改 query.tab 时跟上（switchTab 自己 push 的那次 tab 已一致，不重复拉）
+watch(() => route.query.tab, (t) => {
+  const next = PROFILE_TABS.includes(t) ? t : 'notes'
+  if (next !== tab.value && !(next === 'mine' && !isMe.value)) switchTab(next, false)
 })
 </script>
 
@@ -654,7 +697,7 @@ watch(() => route.params.key, () => {
         <div class="heat-head">
           <span class="heat-title"><AppIcon name="chart" /> {{ $t('阅读足迹') }}</span>
           <span class="heat-side">
-            <span v-if="streak !== null" class="heat-streak"><AppIcon name="flame" /> {{ $t('连续阅读') }} {{ streak }} {{ $t('天') }}</span>
+            <span v-if="isMe && streak !== null" class="heat-streak"><AppIcon name="flame" /> {{ $t('连续复习') }} {{ streak }} {{ $t('天') }}</span>
             <button v-if="isMe" class="heat-more" type="button" @click="$router.push('/zhiyu/user/stats')">{{ $t('完整统计 ›') }}</button>
           </span>
         </div>
@@ -705,7 +748,7 @@ watch(() => route.params.key, () => {
         <p>{{ $t('这一栏没加载出来') }}</p><p>{{ tabErrors[tab] }}</p>
         <button type="button" class="series-btn primary" @click="loadTab(tab)">{{ $t('重新加载') }}</button>
       </div>
-      <div v-else-if="tab !== 'feed' && tab !== 'series' && lists[tab].length === 0" class="center empty">{{ $t('这里还空空的') }}</div>
+      <div v-else-if="tab !== 'feed' && tab !== 'series' && lists[tab].length === 0 && !noteQuery.trim()" class="center empty">{{ $t('这里还空空的') }}</div>
       <div v-else-if="tab !== 'feed' && tab !== 'series' && filteredNotes.length === 0" class="center empty">{{ $t('没有匹配「') }}{{ noteQuery }}{{ $t('」的笔记') }}</div>
       <!-- 合集 tab：卡片点开进合集详情；空态给去处、失败明说可重试不装空 -->
       <div v-if="tab === 'series'" class="series-pane">
@@ -751,7 +794,7 @@ watch(() => route.params.key, () => {
         </div>
       </div>
       <!-- 自己主页的「笔记」tab：默认封面文件夹格子（不逐条列全部笔记，那是书房的事）；可切列表逐条看 -->
-      <div v-if="tab === 'notes' && isMe && folderTiles && notesView === 'grid'" class="folder-grid">
+      <div v-if="tab === 'notes' && isMe && folderTiles && notesView === 'grid' && !noteQuery.trim()" class="folder-grid">
         <div v-for="t in folderTiles" :key="t.key" class="folder-tile" tabindex="0" role="button" :aria-label="$t('打开文件夹「') + t.name + '」，' + t.count + $t(' 篇')" @keydown.enter.prevent.self="$router.push(t.go)" @keydown.space.prevent.self="$router.push(t.go)" @click="$router.push(t.go)">
           <BookCover :doc="t.doc" size="lg" />
           <p class="folder-name">{{ t.name }}</p>
@@ -789,7 +832,8 @@ watch(() => route.params.key, () => {
         <template>
           <div class="as-card">
             <div class="as-head"><span class="as-title"><AppIcon name="book" /> {{ $t('TA 的最新公开笔记') }}</span></div>
-            <div v-if="!lists.notes.length" class="as-empty">{{ $t('TA 还没有公开笔记') }}</div>
+            <div v-if="tabErrors.notes && !lists.notes.length" class="as-empty">{{ $t('笔记没加载出来') }} <button type="button" class="heat-go" @click="loadTab('notes')">{{ $t('重新加载 ›') }}</button></div>
+            <div v-else-if="!lists.notes.length" class="as-empty">{{ $t('TA 还没有公开笔记') }}</div>
             <div v-for="n in lists.notes.slice(0, 6)" :key="n.id" class="as-note" tabindex="0" role="button" :aria-label="$t('打开《') + n.title + '》'" @keydown.enter.prevent.self="openNote(n.public_id || n.id)" @keydown.space.prevent.self="openNote(n.public_id || n.id)" @click="openNote(n.public_id || n.id)">
               <span class="as-note-type">{{ n.type }}</span>
               <span class="as-note-title">{{ n.title }}</span>
@@ -1277,7 +1321,13 @@ button.hstat:hover b { color: var(--brand-1); }
 span.hstat { cursor: default; }
 .hero-sub { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; font-size: 12.5px; color: var(--text2); }
 .hero-sub span + span::before { content: '·'; margin-right: 18px; color: var(--text2); }
-.hero-actions { display: flex; gap: 10px; margin-top: var(--sp-3); }
+.hero-actions { display: flex; gap: 10px; margin-top: var(--sp-3); flex-wrap: wrap; }
+.hero-actions .follow-btn, .hero-actions .msg-btn { white-space: nowrap; }
+@media (max-width: 480px) {
+  .hero-actions { gap: 8px; }
+  .hero-actions .follow-btn { padding: var(--sp-2) 16px; }
+  .hero-actions .msg-btn { padding: 8px 14px; }
+}
 /* 自己主页单列（右侧栏已拿掉关注/粉丝卡片，不再占 280px） */
 .profile-wrap.is-me { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 767px) {

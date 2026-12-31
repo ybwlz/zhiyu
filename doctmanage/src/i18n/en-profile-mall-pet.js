@@ -65,6 +65,8 @@ export default {
   "已达成全部档位": "All tiers reached",
   "阅读足迹": "Reading history",
   "连续阅读": "Reading streak",
+  "连续复习": "Review streak",
+  "笔记没加载出来": "Notes didn't load",
   "天": " days",
   "完整统计 ›": "Full stats ›",
   "近 90 天 · 有阅读": "Last 90 days · read on",

@@ -430,6 +430,15 @@ def list_series():
             with conn.cursor() as cur:
                 pub = _public_count_sql()
                 params = []
+                if author_id is not None and not is_owner and not is_admin:
+                    # 按作者查=主页合集 tab：主页不公开时对外隐藏
+                    # （广场不带 author_id 的列表不受影响）
+                    from privacy import can_view_profile
+                    if not can_view_profile(
+                            cur, viewer['id'] if viewer else None,
+                            author_id):
+                        return _ok({'items': [], 'total': 0, 'page': page,
+                                    'limit': limit, 'has_more': False})
                 if is_owner:
                     # 本人查自己：自己的全部（含空/全私密/被隐藏）
                     where = "s.user_id = %s"

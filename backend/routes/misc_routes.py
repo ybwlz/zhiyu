@@ -10,6 +10,7 @@ from resource_write import use_resources_write
 from auth import require_login, get_current_viewer
 from utils import DOC_SELECT, RES_DOC_SELECT, grant_points, text_field
 from signed_uploads import sign_doc_row
+from privacy import can_view_profile
 
 bp = Blueprint('misc', __name__)
 
@@ -278,6 +279,11 @@ def api_feed():
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 指定用户动态=主页动态 tab：主页不公开时对外隐藏
+            # （本人仍可看；不带 user_id 的广场动态流不受影响）
+            if uid_f and not can_view_profile(
+                    cur, _viewer['id'] if _viewer else None, uid_f):
+                return jsonify([])
             cur.execute(f"""SELECT {_doc_cols}, 'doc' AS act, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
                            FROM {_doc_from}
                            WHERE {_vis} = 'public'{_alive}{_ban_actor}""" + uid_where + f" ORDER BY {_ts_col} DESC LIMIT 5", uid_args)

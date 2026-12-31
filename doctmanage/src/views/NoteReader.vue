@@ -27,6 +27,7 @@ import OpenInAppBar from '@/components/OpenInAppBar.vue'
 import { setupAnnotation, bindAnnotations, bindAnnGlobal } from '@/utils/annotation.js'
 import AppIcon from '@/design/AppIcon.vue'
 import toast from '@/utils/toast.js'
+import { confirmDialog } from '@/utils/confirm.js'
 import { canPaperNote, canPipeline, aiTaskTitle, registerAiTask } from '@/utils/webPipeline.js'
 import { attachmentInfo, fmtFileSize } from '@/utils/attachmentPreview.js'
 import { exportFilename } from '@/utils/webExportSeries.js'
@@ -736,7 +737,32 @@ const outlineWatch = watch(rendered, () => {
 }, { flush: 'post' })
 
 // 路由切换（上一篇/下一篇/作者笔记）时重新加载
-watch(() => route.params.key, () => {
+watch(() => route.params.key, (newKey, oldKey) => {
+  // 草稿先存回旧篇再清空：直接清会把上一篇草稿带进下一篇（实测串篇），
+  // 防抖 400ms 内切篇还会把旧草稿写到新篇 key 下
+  if (oldKey && oldKey !== newKey) persistCommentDraft(oldKey)
+  if (cmtDraftTimer) { clearTimeout(cmtDraftTimer); cmtDraftTimer = null }
+  commentText.value = ''
+  commentAnchor.value = ''
+  replyTarget.value = null
+  emojiOpen.value = false
+  summary.value = ''
+  summaryLoading.value = false
+  if (summaryAbort) { summaryAbort.abort(); summaryAbort = null }
+  rating.value = { count: 0, total: 0, dims: {}, tags: {}, mine: null, my_tags: [], remaining_today: 3 }
+  rateOpen.value = false
+  author.value = null
+  authorNotes.value = []
+  friendState.value = ''
+  seriesId.value = null
+  seriesLabel.value = ''
+  neighborKind.value = ''
+  attPreview.value = null
+  previewOpen.value = false
+  viewerOpen.value = false
+  commentsError.value = false
+  loadError.value = false
+  notFound.value = false
   doc.value = null
   comments.value = []
   cmtMentionOpen.value = false
@@ -984,16 +1010,23 @@ const loadLatestComments = async () => {
     commentMoreError.value = false
   } catch (e) { commentsError.value = true }
 }
+let loadSeq = 0
 const load = async () => {
+  const seq = ++loadSeq
+  const forKey = docKey.value
   loading.value = true
   loadError.value = false
+  notFound.value = false
   try {
-    const res = await api.get('/docs/by-key/' + docKey.value)
+    const res = await api.get('/docs/by-key/' + forKey)
+    if (seq !== loadSeq) return // 已切到下一篇，旧响应不盖新篇
     doc.value = res.data
   } catch (e) {
+    if (seq !== loadSeq) return
     if (e.response?.status === 403 || e.response?.status === 404) notFound.value = true
     else loadError.value = true
   }
+  if (seq !== loadSeq) return
   if (doc.value) {
     try {
       const st = await api.get(`/notes/${docId.value}/interact`)
@@ -1047,6 +1080,8 @@ const load = async () => {
 
 // 阅读时长上报（离开页面或每 60s）
 const reportRead = async () => {
+  // 游客不发注定 401 的上报；文档没加载出来也不发 /notes/null/read
+  if (!auth.isLogin || !docId.value) return
   const secs = Math.floor((Date.now() - readStart.value) / 1000) - reported.value
   if (secs < 5) return
   reported.value += secs
@@ -1257,11 +1292,11 @@ const confirmDelCmt = async () => {
 const cancelReply = () => { replyTarget.value = null }
 // 评论草稿存本机：游客写了字点发表去登录，登录回来原文还在（以前直接跳登录页，字全丢）
 let cmtDraftTimer = null
-const persistCommentDraft = () => {
+const persistCommentDraft = (key) => {
   try {
     const raw = serializeCommentDraft({ text: commentText.value, anchor: commentAnchor.value })
-    if (raw) localStorage.setItem(commentDraftKey(docKey.value), raw)
-    else localStorage.removeItem(commentDraftKey(docKey.value))
+    if (raw) localStorage.setItem(commentDraftKey(key || docKey.value), raw)
+    else localStorage.removeItem(commentDraftKey(key || docKey.value))
   } catch (e) { /* 忽略 */ }
 }
 const clearCommentDraft = () => { try { localStorage.removeItem(commentDraftKey(docKey.value)) } catch (e) { /* 忽略 */ } }
@@ -1765,10 +1800,10 @@ const aiSummary = async () => {
     }
   } catch (e) {
     if (e && e.name === 'AbortError') {
-      if (summary.value) summary.value += tr('\\n\\n（已停止）')
+      if (summary.value) summary.value += '\n\n' + tr('（已停止）')
     } else {
       summary.value = summary.value
-        ? summary.value + tr('\\n\\n（总结中断，可重新点 AI 总结再试）')
+        ? summary.value + '\n\n' + tr('（总结中断，可重新点 AI 总结再试）')
         : tr('网络不通，总结没生成出来，可重新点 AI 总结再试。')
     }
   }
@@ -1804,6 +1839,13 @@ const loadAuthor = async () => {
 const followBusy = ref(false)
 const toggleFollowAuthor = async () => {
   if (!requireLogin() || followBusy.value || !author.value) return
+  // 取关先确认并点名（与广场/关注列表同口径，误点找不回来）
+  if (author.value.is_following) {
+    try {
+      await confirmDialog(tr('确定取消关注「{a}」吗？', { a: author.value.nickname || author.value.username || '' }), tr('取消关注'),
+        { confirmButtonText: tr('取消关注'), cancelButtonText: tr('再想想'), type: 'warning' })
+    } catch (e) { return }
+  }
   followBusy.value = true
   try {
     const res = await api.post('/follows/toggle', { user_id: author.value.id })
@@ -3076,7 +3118,7 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 .pn-item.disabled { opacity: .45; cursor: default; transform: none !important; }
 .pn-dir { font-size: var(--fs-sm); letter-spacing: 0.12em; color: var(--text2); }
 .pn-dir-row { display: flex; align-items: center; gap: var(--sp-2); }
-.pn-src { font-size: var(--fs-xs); letter-spacing: 0; color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px var(--sp-2); border-radius: 999px; }
+.pn-src { font-size: var(--fs-xs); letter-spacing: 0; color: var(--brand-1); border: 1px solid color-mix(in srgb, var(--brand-1) 30%, transparent); padding: 1px var(--sp-2); border-radius: 999px;  white-space: nowrap; flex-shrink: 0; }
 .pn-title { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: var(--fw-semi); color: var(--text1); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ── 主题评分 ── */
 .rate-section { margin-top: 24px; }

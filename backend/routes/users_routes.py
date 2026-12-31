@@ -225,6 +225,12 @@ def user_profile(uid):
             if not viewer_sees_banned_author(viewer, uid):
                 # 被封禁作者：公开内容对外隐藏，统计同口径归零（本人/站长仍可看）
                 if u.get('banned'):
+                    # 资料同口径遮蔽：简介/喜好/封面/徽章/币/阅读时长不外露
+                    for _k in ('bio', 'interests', 'gender', 'region',
+                               'birthday', 'cover', 'badge'):
+                        u[_k] = None
+                    u['points'] = 0
+                    u['read_seconds'] = 0
                     u['public_notes'] = 0
                     u['received_likes'] = 0
                     u['friends_count'] = 0
@@ -302,7 +308,8 @@ def _fav_like_list(uid, table, public_col):
       摘要冒充正常条目，id 保留可取消收藏/点赞；别人看只含公开有效，
       total 也不含失效条目，不泄露。
     """
-    viewer = get_current_user()
+    # 看自己的列表时封禁账号仍算本人（同 get_current_viewer 口径）
+    viewer = get_current_viewer(uid)
     is_self = bool(viewer and viewer['id'] == uid)
     paged = any(k in request.args for k in ('page', 'limit', 'size'))
     try:
@@ -329,6 +336,15 @@ def _fav_like_list(uid, table, public_col):
                 return jsonify({'items': [], 'total': 0, 'page': page,
                                 'limit': limit, 'has_more': False}
                                if paged else [])
+            # 被封禁用户的收藏/点赞对外隐藏（本人/站长仍可看，同笔记口径）
+            if not viewer_sees_banned_author(viewer, uid):
+                cur.execute("SELECT COALESCE(banned,0) AS banned "
+                            "FROM users WHERE id=%s", (uid,))
+                _b = cur.fetchone()
+                if _b and _b['banned']:
+                    return jsonify({'items': [], 'total': 0, 'page': page,
+                                    'limit': limit, 'has_more': False}
+                                   if paged else [])
             if use_resources():
                 select = RES_DOC_SELECT
                 from_sql = (f"FROM {table} a "
@@ -918,6 +934,13 @@ def user_heatmap(user=None):
         with conn.cursor() as cur:
             if not can_view_profile(cur, user['id'], uid):
                 return jsonify({'days': days, 'data': []})
+            # 被封禁用户的阅读活动对外隐藏（本人/站长仍可看）
+            if not viewer_sees_banned_author(user, uid):
+                cur.execute("SELECT COALESCE(banned,0) AS banned "
+                            "FROM users WHERE id=%s", (uid,))
+                _b = cur.fetchone()
+                if _b and _b['banned']:
+                    return jsonify({'days': days, 'data': []})
             # 90 天含今天：起点是 89 天前，INTERVAL 90 会多带一天（91 天）
             cur.execute("""SELECT DATE(created_at) AS d, SUM(seconds) AS secs, COUNT(*) AS cnt
                 FROM read_logs WHERE user_id=%s AND created_at >= CURDATE() - INTERVAL %s DAY
