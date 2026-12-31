@@ -1,5 +1,7 @@
 // 更新日志页（界面文案 + versions 静态数组 summary/title/desc + 分类标签）
 export default {
+  '闪卡、考试与 AI': 'Flashcards, exams and AI',
+  'AI 抽闪卡的原文依据会核对真在笔记里，核不到就去掉并明说；同一批作答不能重复建成两场考试偷空旧记录；阅览室里让 AI 追加、改稿会真的带到编辑页确认，不再假装已插入；AI 发私信、给笔记写草稿前会先弹确认框；填了自己的密钥后，看图、记偏好和工具里生成也走自己的账。': "AI flashcard source quotes are verified against the note; unverifiable ones are removed and called out. The same answers can't be recorded as two exam sessions. Asking AI to append or revise in the Reading Room now really opens the editor for confirmation instead of pretending it was inserted. AI asks before sending a message or drafting into a note. With your own key, image reading, memory extraction and in-tool generation also use your account.",
   '复习与题库': 'Review and question bank',
   '到期复习超过 20 条时做完一批会自动续下一批，不再误报今日复习完成，连续天数也算得准了；练题时点「问 AI 这道题」回来，这一轮和没入库的草稿都还在；按笔记出题的原文依据会核对真在笔记里，核不到就明说，不拿编的句子冒充原文，建不进永远答不对的题。': 'When more than 20 reviews are due, finishing a batch loads the next one instead of falsely saying today\'s review is complete, and streaks count correctly. Asking AI about a question and coming back keeps your round and unsaved drafts. Source quotes from note-based generation are verified against the note; unverifiable ones are called out instead of passed off as original text, and questions that could never be answered can no longer be saved.',
   '版本档案': 'Version archive',

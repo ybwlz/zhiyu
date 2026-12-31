@@ -486,4 +486,5 @@ export default {
   "已选满 10 篇，要加别的先取消一篇。": "10 notes selected — deselect one to add another.",
   "练完了，看成绩": "Done — see results",
   "有一篇关联的笔记已不可见（被删或转成私密），保存后会清掉这条关联。": "One linked note is no longer visible (deleted or made private); saving will remove that link.",
+  "这张没核到原文句子（依据句不在笔记里，已去掉），答案请自己核对。": "No source sentence could be verified for this card (the quoted line was not in the note and was removed) — please check the answer yourself.",
 }

@@ -964,6 +964,7 @@ const onAiInsert = async (e) => {
       content: (doc.value.content || '') + '\n\n' + text, ts: Date.now(), ai: true,
     }))
   } catch (err) {}
+  toast.info(tr('AI 的内容已带到编辑页，确认后再保存到这篇笔记。'))
   router.push('/zhiyu/edit/' + docId.value + '?from=note')
 }
 // 全局 AI 助手「去编辑页查看修改」→ 跳当前笔记的编辑页（编辑页会自动加载 AI 草稿并弹红绿 diff）

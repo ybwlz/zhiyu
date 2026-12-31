@@ -377,8 +377,82 @@ const onAiOpenNote = (e) => {
     router.push('/zhiyu/notes/' + (pubId || id))
   }
 }
-onMounted(() => { window.addEventListener('zhiyu:ai-open-note', onAiOpenNote) })
-onUnmounted(() => { window.removeEventListener('zhiyu:ai-open-note', onAiOpenNote) })
+// ── 全局 AI 助手在阅览室的追加/改稿（2026-12-31 学习遗留三）──
+// 此前 ai-insert / ai-local-edit / ai-goto-edit / ai-goto-current-edit /
+// ai-changed 在阅览室无人监听：AI 说追加/改好了，实际什么都没发生，
+// 助手还弹「已插入」假成功。现在接通：作用于正在读的那本
+// （currentRead），写本地草稿跳编辑页走红绿 diff 确认，不直接改
+// 正式笔记；书架上没有正在读的书时如实报，不假装成功。
+const aiTargetDoc = () => currentRead.value || null
+const gotoAiDraftEdit = async (buildContent, doneText) => {
+  const doc = aiTargetDoc()
+  if (!doc) {
+    toast.warning(t('阅览室里还没有正在读的笔记，请先打开一篇笔记再让 AI 追加或修改，内容还在 AI 对话里。'))
+    return
+  }
+  let full = null
+  try {
+    const res = await api.get('/docs/' + doc.id)
+    full = res.data
+  } catch (e) {
+    toast.error(t('这篇笔记没加载出来，AI 的内容还没写进去，请重试。'))
+    return
+  }
+  const content = buildContent(full?.content || '')
+  if (content == null) return // buildContent 已如实报错
+  try {
+    localStorage.setItem('zhiyu_draft_' + doc.id, JSON.stringify({
+      title: full.title || doc.title, type: full.type || t('笔记'),
+      visibility: full.visibility, content, ts: Date.now(), ai: true,
+    }))
+  } catch (e) { /* 本地草稿写不进也跳编辑页，编辑页会明说 */ }
+  toast.info(doneText)
+  router.push('/zhiyu/edit/' + doc.id + '?from=docs')
+}
+const onAiInsert = (e) => {
+  const text = (e.detail?.text || '').trim()
+  if (!text) return
+  gotoAiDraftEdit(
+    (orig) => orig + '\n\n' + text,
+    t('AI 的内容已带到编辑页，确认后再保存到这篇笔记。'))
+}
+const onAiLocalEdit = (e) => {
+  const original = (e.detail?.original || '').trim()
+  const replacement = (e.detail?.replacement || '').trim()
+  if (!original || !replacement) return
+  gotoAiDraftEdit((orig) => {
+    if (!orig.includes(original)) {
+      toast.warning(t('AI 要改的那段原文在这篇笔记里找不到，没有改动，请打开笔记核对后再试。'))
+      return null
+    }
+    return orig.replace(original, replacement)
+  }, t('AI 的修改已带到编辑页，确认后再保存。'))
+}
+const onAiGotoEdit = (e) => {
+  const text = (e.detail?.text || '').trim()
+  if (!text) return
+  gotoAiDraftEdit(() => text,
+    t('AI 改好的全文已带到编辑页，确认后再保存。'))
+}
+const onAiGotoCurrentEdit = () => {
+  const doc = aiTargetDoc()
+  if (!doc) {
+    toast.warning(t('阅览室里还没有正在读的笔记，请先打开一篇笔记再查看 AI 的修改。'))
+    return
+  }
+  router.push('/zhiyu/edit/' + doc.id + '?from=docs')
+}
+const onAiChanged = () => { if (auth.isLogin) loadRoom() }
+const AI_EVENTS = [
+  ['zhiyu:ai-open-note', onAiOpenNote],
+  ['zhiyu:ai-insert', onAiInsert],
+  ['zhiyu:ai-local-edit', onAiLocalEdit],
+  ['zhiyu:ai-goto-edit', onAiGotoEdit],
+  ['zhiyu:ai-goto-current-edit', onAiGotoCurrentEdit],
+  ['zhiyu:ai-changed', onAiChanged],
+]
+onMounted(() => { AI_EVENTS.forEach(([ev, fn]) => window.addEventListener(ev, fn)) })
+onUnmounted(() => { AI_EVENTS.forEach(([ev, fn]) => window.removeEventListener(ev, fn)) })
 // 恢复网络/回前台自动刷新当前页（与 App 口径一致），留旧不闪
 let offNet = null
 onMounted(() => { offNet = onNetRecovered(() => { if (auth.isLogin) { loadRoom(); loadFolders() } }) })

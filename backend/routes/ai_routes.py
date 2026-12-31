@@ -151,10 +151,13 @@ def _like_search_rows(cur, uid, words, limit=8):
     cur.execute(base, params)
     return cur.fetchall()
 
-def _describe_image(data_url, instruction=None):
+def _describe_image(data_url, instruction=None, user_id=None):
     """视觉模型直收图：deepseek-chat（Chat Completions + image_url），与手写 OCR 同一路调用（已实测可收图）。
-    返回图片的文字描述；未配 key / 图片非法 / 调用失败返回 ''，不抛异常。"""
-    if not DEEPSEEK_API_KEY:
+    返回图片的文字描述；未配 key / 图片非法 / 调用失败返回 ''，不抛异常。
+    凭据走 _ai_cred：用户自带密钥开着就用他自己的账看图，不再
+    绕过自带密钥偷偷花平台额度（2026-12-31 学习遗留三）。"""
+    api_key = _ai_cred({'id': user_id} if user_id else None)['api_key']
+    if not api_key:
         return ''
     if not isinstance(data_url, str) or not data_url.startswith('data:image/') or len(data_url) > MAX_IMAGE_CHARS:
         return ''
@@ -169,7 +172,7 @@ def _describe_image(data_url, instruction=None):
         'temperature': 0,
     }).encode('utf-8')
     req = urllib.request.Request(DEEPSEEK_CHAT_URL, data=payload, headers={
-        'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEEPSEEK_API_KEY})
+        'Content-Type': 'application/json', 'Authorization': 'Bearer ' + api_key})
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
             data = json.loads(resp.read().decode('utf-8'))
@@ -222,14 +225,14 @@ def _note_image_sources(row):
             srcs.append(u)
     return srcs[:MAX_NOTE_IMAGES]
 
-def _describe_note_images(row):
+def _describe_note_images(row, user_id=None):
     """把笔记里图片走视觉模型后的描述拼成上下文段落（无图返回 ''）。"""
     parts = []
     for i, src in enumerate(_note_image_sources(row), 1):
         data_url = _image_to_data_url(src)
         if not data_url:
             continue
-        desc = _describe_image(data_url)
+        desc = _describe_image(data_url, user_id=user_id)
         if desc:
             parts.append(f"第{i}张图片（{src}）：{desc}")
     if not parts:
@@ -354,7 +357,7 @@ def _call_deepseek_text(system, user_msg, temperature=0.5, timeout=120, web_sear
     return text, ''
 
 
-def _generate_tool_follow_up(tool, summary, result):
+def _generate_tool_follow_up(tool, summary, result, user_id=None):
     """确认执行成功后的跟进消息：一次非流式模型调用（短超时 30 秒）生成 1-2 句中文，
     只说结果（搞定了、多少篇、去哪了、还剩多少）。模型调用失败（没 key / 超时 / 报错）
     时回退成现成文本，绝不让确认请求因此失败。"""
@@ -363,7 +366,7 @@ def _generate_tool_follow_up(tool, summary, result):
         '请用 1-2 句中文告诉用户结果：只说结果（搞定了、多少篇、去哪了、还剩多少），'
         '不要客套、不要重复执行细节、不要输出多余内容。',
         f'工具：{tool}\n操作：{summary}\n执行结果：{result}',
-        temperature=0.3, timeout=30)
+        temperature=0.3, timeout=30, user_id=user_id)
     if text:
         return text.strip()
     core = (result or '').strip()
@@ -639,7 +642,7 @@ AI_TOOLS = [
     }},
     {'type': 'function', 'function': {
         'name': 'send_message',
-        'description': '给站内用户发送私信。用户要求「帮我给 XX 发私信 / 发消息给 XX」时调用。to 传对方的用户 ID、用户名或昵称，content 传消息内容。',
+        'description': '给站内用户发送私信。用户要求「帮我给 XX 发私信 / 发消息给 XX」时调用。to 传对方的用户 ID、用户名或昵称，content 传消息内容。发送前会先弹确认框让用户确认收件人与内容，确认后才真发，不要声称已发送。',
         'parameters': {'type': 'object', 'properties': {
             'to': {'type': 'string', 'description': '对方用户 ID / 用户名 / 昵称'},
             'content': {'type': 'string', 'description': '消息内容'},
@@ -777,7 +780,25 @@ def _resolve_new_note_title(args, source_title=''):
 # 不立即执行，先写 ai_tool_confirmations 表挂起、给前端发 confirm_required 事件、结束本轮 SSE；
 # 用户在客户端点确认后调 POST /api/ai/tool-confirm 才真正执行。gunicorn 多 worker 跑，
 # 挂起记录必须落库（内存 dict 会让确认请求落到另一个 worker 上找不到记录）。
-_DESTRUCTIVE_AI_TOOLS = ('delete_note', 'write_note', 'save_draft', 'move_notes_to_folder')
+_DESTRUCTIVE_AI_TOOLS = ('delete_note', 'write_note', 'save_draft',
+                         'move_notes_to_folder', 'send_message')
+
+
+def _tool_needs_confirmation(name, args):
+    """这次工具调用要不要挂起等用户确认。
+
+    破坏性工具一律挂起；draft_note 带笔记时把草稿写进该笔记
+    （覆写已有草稿，与 save_draft 同一机制），此前不在名单里、
+    直接写，绕过了确认——带笔记才挂起，无笔记只生成正文返回、
+    不写库，不挂起。send_message 发给真人、发出去收不回，
+    此前也直接发，一并纳入（2026-12-31 学习遗留三）。"""
+    if name in _DESTRUCTIVE_AI_TOOLS:
+        return True
+    if name == 'draft_note':
+        args = args or {}
+        return bool(args.get('note_ref') or args.get('note_id')
+                    or args.get('public_id'))
+    return False
 _TOOL_CONFIRM_TTL_MINUTES = 10  # 挂起记录有效期（分钟），过期拒绝并删除
 _MOVE_MAX_NOTES = 200  # 一次批量移动的上限（防关键词命中过多失控）
 
@@ -946,7 +967,7 @@ def _pending_tool_summary(tool, args, user):
         if tool == 'delete_note':
             row = _resolve_note_row(user, args)
             title = row['title'] if row else None
-        elif tool in ('write_note', 'save_draft'):
+        elif tool in ('write_note', 'save_draft', 'draft_note'):
             nid = _resolve_note_id_arg(user, args)
             if nid:
                 conn = get_conn()
@@ -979,6 +1000,14 @@ def _pending_tool_summary(tool, args, user):
             summary = f"把一批笔记移到文件夹「{fname}」"
         else:
             summary = "把一批笔记移到文件夹"
+    elif tool == 'draft_note':
+        summary = (f"把 AI 写的草稿保存到笔记《{title}》"
+                   if title else "把 AI 写的草稿保存到一篇笔记")
+    elif tool == 'send_message':
+        to = str(args.get('to') or '').strip()
+        content = str(args.get('content') or '').strip()
+        preview = content[:100] + ('…' if len(content) > 100 else '')
+        summary = f"给「{to}」发私信：「{preview}」"
     else:  # save_draft
         summary = f"把草稿保存到笔记《{title}》" if title else "把草稿保存到一篇笔记"
     return title, summary
@@ -1465,7 +1494,8 @@ def _generate_question_drafts(user, args):
     user_msg = (material + '\n请出 ' + str(count) + ' 道题，题型只能从 '
                 + json.dumps(qtypes) + ' 里选。')
     text, err = _call_deepseek_text(system, user_msg, temperature=0.5,
-                                    web_search=use_web)
+                                    web_search=use_web,
+                                    user_id=user['id'])
     if err or not text:
         return None, '出题失败：' + (err or 'AI 未返回内容')
     now = int(time.time())
@@ -1808,14 +1838,16 @@ def run_ai_tool(name, args, user):
                 focus = str(args.get('focus') or '').strip()
                 txt, err = _call_deepseek_text(
                     '你是「知屿」知识库的 AI 助手，擅长提炼笔记要点。只根据提供的笔记内容总结，不编造没有的内容。公式用 LaTeX 源码（$...$）。',
-                    f"请总结下面这篇笔记的要点（条列，简洁）：\n\n《{row['title']}》\n{row['content'][:20000]}" + (f"\n\n重点关注：{focus}" if focus else ''))
+                    f"请总结下面这篇笔记的要点（条列，简洁）：\n\n《{row['title']}》\n{row['content'][:20000]}" + (f"\n\n重点关注：{focus}" if focus else ''),
+                    user_id=user['id'])
                 if err:
                     return f"总结失败：{err}", False
                 return f"《{row['title']}》摘要：\n{txt}", False
             if name == 'outline_note':
                 txt, err = _call_deepseek_text(
                     '你是「知屿」知识库的 AI 助手，擅长梳理文章结构。只根据提供的笔记内容提纲，不编造没有的章节。',
-                    f"请给下面这篇笔记列一个层级提纲（## / ### 结构，简洁）：\n\n《{row['title']}》\n{row['content'][:20000]}")
+                    f"请给下面这篇笔记列一个层级提纲（## / ### 结构，简洁）：\n\n《{row['title']}》\n{row['content'][:20000]}",
+                    user_id=user['id'])
                 if err:
                     return f"提纲失败：{err}", False
                 return f"《{row['title']}》提纲：\n{txt}", False
@@ -1826,7 +1858,7 @@ def run_ai_tool(name, args, user):
             txt, err = _call_deepseek_text(
                 '你是「知屿」知识库的 AI 助手，擅长按笔记内容出题。出题紧扣笔记原文，不编造笔记没有的知识点；题后附答案与解析。',
                 f"请根据下面这篇笔记出 {count} 道题（选择题/填空/简答混合，覆盖要点），每道题后附答案与一句话解析：\n\n《{row['title']}》\n{row['content'][:20000]}",
-                temperature=0.7)
+                temperature=0.7, user_id=user['id'])
             if err:
                 return f"出题失败：{err}", False
             return f"《{row['title']}》练习题（{count} 道）：\n{txt}", False
@@ -1958,7 +1990,8 @@ def run_ai_tool(name, args, user):
                 base = f"《{row['title']}》\n{row['content'][:20000]}" if row else ''
                 txt, err = _call_deepseek_text(
                     '你是「知屿」知识库的 AI 助手，帮用户写 Markdown 笔记草稿。结构清晰（## 小节标题、要点列表），数学公式用 LaTeX 源码（$...$ 行内、$$...$$ 独立），只输出笔记正文，不要客套话。',
-                    (f"参考笔记：\n{base}\n\n" if base else '') + f"请写一篇笔记草稿，主题：{topic or row['title']}。" + (f"\n要求：{instr}" if instr else '') + (f"\n标题：{title}" if title else ''))
+                    (f"参考笔记：\n{base}\n\n" if base else '') + f"请写一篇笔记草稿，主题：{topic or row['title']}。" + (f"\n要求：{instr}" if instr else '') + (f"\n标题：{title}" if title else ''),
+                    user_id=user['id'])
                 if err:
                     return f"写草稿失败：{err}", False
                 content = txt
@@ -2241,7 +2274,7 @@ def ai_chat(user=None):
             pass
     # 当前笔记带图片时：把图走视觉模型后的描述也放进上下文，让 AI 能看懂笔记里的图
     if note_row:
-        _note_img_txt = _describe_note_images(note_row)
+        _note_img_txt = _describe_note_images(note_row, user_id=user['id'])
         if _note_img_txt:
             note_ctx += f"\n\n{_note_img_txt}"
     # 用户上传的图片：视觉模型先识别成文字，再喂给主模型（主模型走 Responses API，不直接收图）
@@ -2249,7 +2282,7 @@ def ai_chat(user=None):
     if images:
         _descs = []
         for _i, _du in enumerate(images, 1):
-            _d = _describe_image(_du)
+            _d = _describe_image(_du, user_id=user['id'])
             _descs.append(f"第{_i}张图：{_d}" if _d else f"第{_i}张图：（无法识别）")
         image_ctx = "【用户上传的图片（视觉模型 deepseek-chat 识别结果）】\n" + "\n".join(_descs)
     # 页面感知：告诉 AI 用户当前在哪个页面，从而给出对应的动作指引
@@ -2305,7 +2338,7 @@ def ai_chat(user=None):
     system += AGENT_PRINCIPLE
     system += ("只读工具（search_note / read_note / list_notes / library_stats / count_notes / organize_by_topic 等）调用时静默执行，"
                "不要先输出计划文字（如「我先读取」「让我搜索一下」）；"
-               "但调用破坏性工具（delete_note / write_note / save_draft / move_notes_to_folder）之前，必须先用一两句话在对话框里说明要做什么"
+               "但调用破坏性工具（delete_note / write_note / save_draft / move_notes_to_folder / send_message / 带笔记的 draft_note）之前，必须先用一两句话在对话框里说明要做什么"
                "（具体：做什么、多少篇/哪篇、目标是什么），然后再调用工具；不要静默调用、不要只弹确认框不说话。"
                "工具返回结果后必须立刻给出最终回答，禁止停在「我先…」然后什么都不输出。")
     system += ("用户问「我写了多少笔记」时，必须调用 library_stats 拿真实数字再回答，禁止凭印象编数字；用户问「某文件夹里有什么」且明确要看标题清单时才调 list_notes，只给标题、不给表格、不给 ID。"
@@ -2496,7 +2529,7 @@ def ai_chat(user=None):
                         name = tc['name']
                         tool_names.append(name)
                         args = parse_tool_args(tc['arguments'])
-                        if name in _DESTRUCTIVE_AI_TOOLS:
+                        if _tool_needs_confirmation(name, args):
                             # 破坏性工具：不执行，先挂起；发 confirm_required 事件后结束本轮 SSE，
                             # 不把调用结果喂回模型、不让模型以为已执行；客户端弹确认框就是信号。
                             payload = _suspend_tool_call(user, session_id, name, args)
@@ -2616,7 +2649,7 @@ def ai_chat(user=None):
             name = tc['name']
             names.append(name)
             args = parse_tool_args(tc['arguments'])
-            if name in _DESTRUCTIVE_AI_TOOLS:
+            if _tool_needs_confirmation(name, args):
                 # 破坏性工具：不执行，先挂起；直接返回 confirm_required，让客户端弹确认框
                 payload = _suspend_tool_call(user, session_id, name, args)
                 mark_used()
@@ -2718,7 +2751,8 @@ def ai_tool_confirm(user=None):
     result, chg = run_ai_tool(row['tool'], args, user)
     if not chg:
         return jsonify({'ok': True, 'executed': False, 'message': result})
-    follow_up = _generate_tool_follow_up(row['tool'], _summary, result)
+    follow_up = _generate_tool_follow_up(row['tool'], _summary, result,
+                                        user_id=user['id'])
     return jsonify({'ok': True, 'executed': True, 'message': result, 'follow_up': follow_up})
 
 

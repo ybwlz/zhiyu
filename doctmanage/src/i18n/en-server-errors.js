@@ -424,4 +424,5 @@ export default {
   "name 必填：文件夹名不能为空。例：{\"name\": \"数学\"}": "name is required: the folder name cannot be empty. Example: {\"name\": \"Math\"}",
   "封面只收 png/jpg/jpeg/gif/webp 图片。例：{\"filename\": \"cover.png\", \"content_type\": \"image/png\"}；外链图片请先下载到本地再传。": "Covers only accept png/jpg/jpeg/gif/webp images. Example: {\"filename\": \"cover.png\", \"content_type\": \"image/png\"}; download external images locally before uploading.",
   "tags 须为标签名数组。例：{\"doc_id\": 123, \"tags\": [\"数学\", \"错题\"]}；空数组=摘掉全部。": "tags must be an array of tag names. Example: {\"doc_id\": 123, \"tags\": [\"Math\", \"Mistakes\"]}; an empty array removes all tags.",
+  "这批作答已经记在一场考试里了，不能重复建场": "These answers are already recorded in an exam session and can't be used to create another one",
 }

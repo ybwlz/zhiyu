@@ -1207,7 +1207,7 @@ const askQuestion = async (text, images = []) => {
           }
         } else if (/^#{1,6}\s/.test(assistantMsg.content.trim())) {
           // AI 输出了笔记内容（整篇或片段，无论是否带声明）→ 自动进编辑页预览，AI 自己判断，无需用户触发
-          window.dispatchEvent(new CustomEvent('zhiyu:ai-goto-edit', { detail: { text: assistantMsg.content } }))
+          window.dispatchEvent(new CustomEvent('zhiyu:ai-goto-edit', { detail: { text: assistantMsg.content.replace(/【知屿应用[:：][^】]*】/g, '').trim() } }))
         } else if (meta === '追加到末尾') acts.push({ type: 'insert-doc', icon: 'download', label: tr('追加到末尾') })
       }
       // 声明行是给系统的指令，从用户看到的回复里去掉
@@ -1369,12 +1369,6 @@ const loadQuota = async () => {
 // 动作按钮点击：打开笔记 / 插入编辑器正文 / 填入评论框
 const runAction = async (act) => {
   const msg = messages.value.find(m => m.actions && m.actions.includes(act))
-  if (act.type === 'apply-doc') {
-    const text = (msg?.content || '').replace(/^```(?:markdown)?\s*/m, '').replace(/\s*```$/, '').trim()
-    // 载入阅览室预览框，用户看效果后再决定是否应用
-    window.dispatchEvent(new CustomEvent('zhiyu:ai-preview-doc', { detail: { text } }))
-    return
-  }
   if (act.type === 'goto-edit-current') {
     // 阅览室：AI 已改当前笔记 → 跳到编辑页看红绿 diff（由 Docs.vue 用当前文档 id 处理）
     window.dispatchEvent(new CustomEvent('zhiyu:ai-goto-current-edit'))
@@ -1391,8 +1385,9 @@ const runAction = async (act) => {
   }
   if (act.type === 'insert' || act.type === 'insert-doc') {
     const text = (msg?.content || '').replace(/^```(?:markdown)?\s*/m, '').replace(/\s*```$/, '').trim()
+    // 不在这里报成功：成没成、去哪确认由监听页面如实提示
+    // （此前无条件弹「已插入」，阅览室无人监听时是假成功）
     window.dispatchEvent(new CustomEvent('zhiyu:ai-insert', { detail: { text } }))
-    toast.success(tr('已插入到当前笔记末尾，请检查修改'))
     return
   }
   if (act.type === 'save-note') {
@@ -1429,7 +1424,6 @@ const runAction = async (act) => {
   }
   if (act.type === 'comment') {
     window.dispatchEvent(new CustomEvent('zhiyu:ai-comment', { detail: { text: msg?.content || '' } }))
-    toast.success(tr('评论草稿已填入评论框，可修改后发表'))
   }
 }
 

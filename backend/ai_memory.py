@@ -349,29 +349,36 @@ _EXTRACT_PROMPT = (
     '用户：{question}\n助手：{answer}')
 
 
-def _llm_extract(question, answer, existing=()):
-    """默认抽取器：小模型调用。失败/无密钥返回 []，绝不编造。"""
+def _llm_extract(question, answer, existing=(), user_id=None):
+    """默认抽取器：小模型调用。失败/无密钥返回 []，绝不编造。
+    凭据走 resolve_ai_credential：用户自带密钥开着就用他自己的
+    账抽记忆，不再绕过自带密钥花平台额度（2026-12-31 遗留三）。"""
     try:
         import urllib.request
-        from config import DEEPSEEK_API_KEY
+        from ai_user_settings import resolve_ai_credential
         try:
             from config import DEEPSEEK_CHAT_URL, DEEPSEEK_VISION_MODEL
         except Exception:
             DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/chat/completions'
             DEEPSEEK_VISION_MODEL = 'deepseek-chat'
-        if not DEEPSEEK_API_KEY:
+        api_key = resolve_ai_credential(user_id).get('api_key') or ''
+        if not api_key:
             return []
         existing_txt = '\n'.join(
             f"[{e['id']}] {e['content']}" for e in existing) or '（无）'
-        prompt = _EXTRACT_PROMPT.format(
-            existing=existing_txt, question=str(question or '')[:500],
-            answer=str(answer or '')[:500])
+        # 不能用 str.format：提示词里有 JSON 花括号（{"action":...}），
+        # format 必抛 KeyError 被外层吞掉，抽取从来没真调过模型
+        _vals = {'existing': existing_txt,
+                 'question': str(question or '')[:500],
+                 'answer': str(answer or '')[:500]}
+        prompt = re.sub(r'\{(existing|question|answer)\}',
+                        lambda m: _vals[m.group(1)], _EXTRACT_PROMPT)
         payload = json.dumps({'model': DEEPSEEK_VISION_MODEL, 'stream': False,
                               'temperature': 0,
                               'messages': [{'role': 'user', 'content': prompt}]}).encode()
         req = urllib.request.Request(DEEPSEEK_CHAT_URL, data=payload, headers={
             'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + DEEPSEEK_API_KEY})
+            'Authorization': 'Bearer ' + api_key})
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode('utf-8'))
         text = data['choices'][0]['message']['content'].strip()
@@ -394,9 +401,14 @@ def extract_and_store(conn, user_id, question, answer):
                     for r in _fetch_items(cur, user_id, ('confirmed',))]
     extractor = EXTRACTOR or _llm_extract
     try:
-        try:
+        import inspect
+        params = inspect.signature(extractor).parameters
+        if 'user_id' in params:
+            candidates = extractor(question, answer, existing,
+                                   user_id=user_id) or []
+        elif len(params) >= 3:
             candidates = extractor(question, answer, existing) or []
-        except TypeError:
+        else:
             candidates = extractor(question, answer) or []
     except Exception:
         return []

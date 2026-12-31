@@ -98,7 +98,7 @@
           <label v-for="(c, i) in genDrafts" :key="i" class="draft-row">
             <input type="checkbox" :checked="genPicked.includes(i) || genSaved.includes(i)" :disabled="genSaved.includes(i) || genSaving" @change="toggleGen(i)" />
             <span class="draft-main"><b>{{ c.front }}</b><span v-if="genSaved.includes(i)" class="meta">{{ $t('已收进牌组') }}</span><span class="meta">{{ c.back }}</span>
-            <span v-if="c.source_quote" class="meta">{{ $t('原文：{a}', { a: c.source_quote }) }}</span></span>
+            <span v-if="c.source_quote" class="meta">{{ $t('原文：{a}', { a: c.source_quote }) }}</span><span v-else-if="c.source_quote_verified === false" class="meta">{{ $t('这张没核到原文句子（依据句不在笔记里，已去掉），答案请自己核对。') }}</span></span>
           </label>
           <button type="button" class="pill primary submit" :disabled="genSaving || genBusy || !genPicked.length" @click="saveGenDrafts">
             {{genSaving ? $t('收进牌组中…') : $t('确认收进牌组（{a} 张）', { a: genPicked.length })}}</button>

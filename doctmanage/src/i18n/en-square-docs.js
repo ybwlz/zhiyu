@@ -209,4 +209,11 @@ export default {
   '已加入 {n} 本': 'Added {n} books',
   '已加入 {ok} 本，{fail} 本失败': 'Added {ok}, {fail} failed',
   '已打开《{title}》': 'Opened "{title}"',
+  "阅览室里还没有正在读的笔记，请先打开一篇笔记再让 AI 追加或修改，内容还在 AI 对话里。": "There's no note being read in the Reading Room yet — open a note first, then ask AI to append or revise. The content is still in the AI chat.",
+  "这篇笔记没加载出来，AI 的内容还没写进去，请重试。": "This note couldn't load, so the AI content hasn't been written in yet — please retry.",
+  "AI 的内容已带到编辑页，确认后再保存到这篇笔记。": "The AI content is in the editor — review it there before saving it into this note.",
+  "AI 要改的那段原文在这篇笔记里找不到，没有改动，请打开笔记核对后再试。": "The passage AI wanted to change wasn't found in this note, so nothing was changed — open the note to check, then try again.",
+  "AI 的修改已带到编辑页，确认后再保存。": "The AI revision is in the editor — review it there before saving.",
+  "AI 改好的全文已带到编辑页，确认后再保存。": "The AI-revised full text is in the editor — review it there before saving.",
+  "阅览室里还没有正在读的笔记，请先打开一篇笔记再查看 AI 的修改。": "There's no note being read in the Reading Room yet — open a note first to see the AI revision.",
 }

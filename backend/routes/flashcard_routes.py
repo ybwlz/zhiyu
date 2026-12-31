@@ -27,7 +27,7 @@ from utils import text_field
 from routes import ai_routes as _ai_routes
 from routes.question_routes import (
     _auth_user, _err, _fetch_note_for_generate, _fetch_own,
-    _parse_generated_items,
+    _parse_generated_items, _quote_in_text,
 )
 from routes.review_routes import _next_hard_interval
 
@@ -88,6 +88,9 @@ def _draft_card(front, back, source_quote, note_id):
         'source_question_id': None,
         'source_ink_block': None,
         'source_quote': source_quote,
+        # 核验标记：True=已核到真在原文；False=没核到/没给，
+        # 前端明说，不把编造句当原文依据展示（与出题同口径）
+        'source_quote_verified': bool(source_quote),
         'deck': '',
         'interval_days': 1,
         'next_hard_days': 3,
@@ -159,6 +162,12 @@ def flashcards_create():
                 _note, nerr = _fetch_note_for_generate(cur, note_id, user)
                 if nerr:
                     return nerr
+                # 声称出自这篇笔记的依据句必须真在原文里，核不到剥掉
+                # 不展示（与题目入库同口径）；没带来源笔记的用户自填
+                # 依据原样保留
+                if quote and not _quote_in_text(
+                        quote, (_note or {}).get('content')):
+                    quote = None
             if question_id is not None:
                 if not isinstance(question_id, int) or isinstance(question_id, bool):
                     return _err('validation_error', 'source_question_id 必须是整数', 400)
@@ -625,6 +634,10 @@ def flashcards_generate():
             continue
         quote = raw.get('source_quote')
         if not isinstance(quote, str) or not quote.strip():
+            quote = None
+        elif not _quote_in_text(quote, content):
+            # 模型编的依据句：剥掉不展示，卡本身保留，前端按
+            # source_quote_verified=False 明说没核到原文
             quote = None
         items.append(_draft_card(front, back, quote, note_id))
         if len(items) >= count:

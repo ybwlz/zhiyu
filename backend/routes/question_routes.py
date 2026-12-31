@@ -1192,12 +1192,18 @@ def questions_exam_session_create():
             if unique_ids:
                 marks = ','.join(['%s'] * len(unique_ids))
                 cur.execute(
-                    "SELECT id FROM question_attempts "
+                    "SELECT id, exam_session_id FROM question_attempts "
                     "WHERE user_id=%s AND id IN (" + marks + ")",
                     [user['id']] + unique_ids)
-                if len(cur.fetchall()) != len(unique_ids):
+                rows = cur.fetchall()
+                if len(rows) != len(unique_ids):
                     return _err('validation_error',
                                 '作答里有不是你的或不存在的，这场考试没建', 400)
+                # 已挂在别的场次的作答不许重复挂载：此前无条件 UPDATE
+                # 会把作答从旧场偷到新场，旧场被掏空还照样显示题数
+                if any(r.get('exam_session_id') for r in rows):
+                    return _err('validation_error',
+                                '这批作答已经记在一场考试里了，不能重复建场', 400)
             cur.execute(
                 "INSERT INTO exam_sessions "
                 "(user_id, total_count, duration_sec, created_at) "
@@ -1206,10 +1212,16 @@ def questions_exam_session_create():
             session_id = cur.lastrowid
             if unique_ids:
                 marks = ','.join(['%s'] * len(unique_ids))
+                # IS NULL 守卫防并发下两场同时抢同一批作答
                 cur.execute(
                     "UPDATE question_attempts SET exam_session_id=%s "
-                    "WHERE user_id=%s AND id IN (" + marks + ")",
+                    "WHERE user_id=%s AND exam_session_id IS NULL "
+                    "AND id IN (" + marks + ")",
                     [session_id, user['id']] + unique_ids)
+                if cur.rowcount != len(unique_ids):
+                    conn.rollback()
+                    return _err('validation_error',
+                                '这批作答已经记在一场考试里了，不能重复建场', 400)
         conn.commit()
     finally:
         conn.close()
