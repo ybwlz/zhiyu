@@ -164,7 +164,7 @@ import { useSiteReveal } from '@/design/siteReveal.js'
 import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
 import { useAuthStore } from '@/stores/auth.js'
-import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, fileNameOf, winStale, fetchFileUpdated } from '@/utils/downloads.js'
+import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, sizeMbText, fileNameOf, winStale, fetchFileUpdated } from '@/utils/downloads.js'
 import { t } from '@/i18n/index.js'
 
 const auth = useAuthStore()
@@ -191,11 +191,11 @@ const infoReady = computed(() => infoState.value !== 'loading')
 const guardDownload = (e) => { if (!infoReady.value) e.preventDefault() }
 const androidFile = computed(() => fileNameOf(androidUrl.value))
 const androidSha = computed(() => checksums.value[androidFile.value]?.sha256 || '')
-const androidSize = computed(() => sizeText(checksums.value, androidFile.value).replace('约 ', ''))
+const androidSize = computed(() => sizeMbText(checksums.value, androidFile.value))
 const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'))
 const zipSize = computed(() => sizeText(checksums.value, 'zhiyu-win32-x64.zip'))
-const setupSizeLabel = computed(() => setupSize.value.replace('约 ', t('约 ')))
-const zipSizeLabel = computed(() => zipSize.value.replace('约 ', t('约 ')))
+const setupSizeLabel = computed(() => { const s = sizeMbText(checksums.value, '知屿安装器.exe'); return s ? t('约 ') + s : '' })
+const zipSizeLabel = computed(() => { const s = sizeMbText(checksums.value, 'zhiyu-win32-x64.zip'); return s ? t('约 ') + s : '' })
 
 // 按当前设备推荐下载项：安卓手机 → 安卓 APK，Windows 电脑 → 安装版，
 // 其余（iPhone / iPad / Mac / 其他）→ 网页版（免安装，打开即用）

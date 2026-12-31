@@ -61,6 +61,14 @@ export function sizeText(checksums, file) {
   return n ? tr('约 {n}MB', { n: Math.round(n / 1048576) }) : ''
 }
 
+// 裸大小（40MB，不带「约/About」）：页面自己套 $t('约 {size}') 时用这个，
+// 别拿 sizeText 剥中文前缀——英文档 sizeText 是 About 40MB，剥不掉
+// 再套一层就成 about About 40MB（2026-12-31 游客复走实证）。
+export function sizeMbText(checksums, file) {
+  const n = checksums?.[file]?.size
+  return n ? `${Math.round(n / 1048576)}MB` : ''
+}
+
 // Windows 包是不是明显落后手机版：build 差 20 以上算旧版，页面必须
 // 明说旧、别顶手机版 v 号装新（2026-12-28 核：win build 12 对手机
 // build 86）。新包追上来差值缩小，明说自动消失，不用改文案。

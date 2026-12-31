@@ -249,7 +249,7 @@ import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AppIcon from '@/design/AppIcon.vue'
 import HomeIcon from '@/views/HomeIcon.vue'
-import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, winStale, fetchFileUpdated } from '@/utils/downloads.js'
+import { fetchVersionInfo, fetchChecksums, downloadFileUrl, sizeText, sizeMbText, winStale, fetchFileUpdated } from '@/utils/downloads.js'
 import { t } from '@/i18n/index.js'
 
 const router = useRouter()
@@ -283,7 +283,7 @@ const isWinStale = computed(() => winStale(winBuild.value, androidBuild.value))
 const checksums = ref({})
 const dlInfoFailed = ref(false)
 const setupSize = computed(() => sizeText(checksums.value, '知屿安装器.exe'))
-const setupSizeLabel = computed(() => setupSize.value.replace('约 ', t('约 ')))
+const setupSizeLabel = computed(() => { const s = sizeMbText(checksums.value, '知屿安装器.exe'); return s ? t('约 ') + s : '' })
 async function loadDownloadInfo() {
   try {
     const j = await fetchVersionInfo()
