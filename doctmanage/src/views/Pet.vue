@@ -153,7 +153,7 @@ async function unlock(c) {
   if (busy.value) return
   const short = unlockShortfall(c, pet.value.coins)
   if (short > 0) { toast.error(tr('知屿币不够，还差 {p1} 枚', { p1: short })); return }
-  try { await confirmDialog(tr('花 {p1} 枚知屿币解锁{p2}？你现在有 {p3} 枚，解锁后剩 {p4} 枚。', { p1: c.unlock_coins, p2: st(c, 'default_name'), p3: pet.value.coins, p4: pet.value.coins - c.unlock_coins }), tr('解锁伙伴'), { confirmButtonText: tr('解锁'), cancelButtonText: tr('再想想') }) }
+  try { await confirmDialog(tr('花 {p1} 枚知屿币解锁{p2}？你现在有 {p3} 枚，解锁后剩 {p4} 枚。', { p1: c.unlock_coins, p2: st(c, 'default_name'), p3: pet.value.coins, p4: pet.value.coins - c.unlock_coins }), tr('解锁伙伴'), { confirmButtonText: tr('解锁'), cancelButtonText: tr('取消') }) }
   catch { return }
   await act(() => api.post('/pet/unlock', { species: c.species }), () => toast.success(tr('{p1} 解锁了，点「换它陪你」就能换', { p1: st(c, 'default_name') })))
 }

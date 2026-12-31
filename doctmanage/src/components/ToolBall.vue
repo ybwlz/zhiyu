@@ -61,7 +61,7 @@
 import AiAvatar from './AiAvatar.vue'
 import PetFigure from './PetFigure.vue'
 import api from '@/utils/api.js'
-import { checkinMsg, interactMsg, petTempo, patLine } from '@/utils/webPet.js'
+import { checkinMsg, interactMsg, petTempo, patLine, bubblePlacement } from '@/utils/webPet.js'
 import { netErrorText, isUncertainResult } from '@/utils/netState.js'
 import { t, localized } from '@/i18n/index.js'
 
@@ -100,6 +100,7 @@ export default {
       menuError: '',        // 菜单动作失败明说（不假成功）
       forcedSleep: false,   // 菜单哄睡后睡着，直到下次操作
       patCount: 0,          // 连摸计数（台词升级制止）
+      lastPatAt: 0,
       patBusy: false,       // 摸它接口防连点
       longTimer: null,
     }
@@ -141,10 +142,7 @@ export default {
     // 气泡贴哪边：球在右半边就向左贴着球，球贴顶就把气泡放球下面
     bubbleClass() {
       if (!this.ballPos) return 'at-right' // 默认在右下角：居中气泡 210px 会冲出右缘，贴右
-      const cls = []
-      cls.push(this.ballPos.x + this.ballSize() / 2 > window.innerWidth / 2 ? 'at-right' : 'at-left')
-      if (this.ballPos.y + this.ballSize() / 2 < 150) cls.push('below')
-      return cls.join(' ')
+      return bubblePlacement(this.ballPos.x, this.ballPos.y, window.innerWidth, window.innerHeight)
     },
   },
   methods: {
@@ -258,10 +256,12 @@ export default {
     },
     onMove(e) {
       if (!this.drag) return
+      if (this.drag.longFired) return // 长按已开菜单：不移动宠物
       if (Math.abs(e.clientX - this.drag.sx) > 4 || Math.abs(e.clientY - this.drag.sy) > 4) {
         if (!this.drag.moved) { this.drag.moved = true; this.menuOpen = false; this.bubble = null }
         if (this.longTimer) { clearTimeout(this.longTimer); this.longTimer = null }
       }
+      if (!this.drag.moved) return // 单击微抖不漂移位置
       const size = this.ballSize()
       const x = Math.max(8, Math.min(e.clientX - this.drag.dx, window.innerWidth - size - 8))
       const y = Math.max(8, Math.min(e.clientY - this.drag.dy, window.innerHeight - size - 8))
@@ -380,6 +380,8 @@ export default {
       const h1 = mk(-1); const h2 = mk(1)
       this.hearts.push(h1, h2)
       setTimeout(() => { this.hearts = this.hearts.filter((h) => h.id !== h1.id && h.id !== h2.id) }, 1500)
+      if (Date.now() - this.lastPatAt > 10000) this.patCount = 0
+      this.lastPatAt = Date.now()
       this.patCount += 1
       this.showBubble(patLine(this.patCount), false)
       if (this.patBusy) return

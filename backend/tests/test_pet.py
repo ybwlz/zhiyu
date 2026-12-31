@@ -72,6 +72,9 @@ class PetTest(unittest.TestCase):
         self.assertEqual(self.client.get('/api/pet').status_code, 401)
 
     def test_03_checkin_once_a_day(self):
+        # 四走口径：先领养再喂食（未领养喂食 400，见 test_web_mall_pet4_1231）
+        self.client.post('/api/pet/adopt', headers=self.headers,
+                         json={'species': 'pixel_cat'})
         p0 = self.pet()
         r = self.client.post('/api/pet/checkin', headers=self.headers)
         self.assertEqual(r.status_code, 200, r.data)

@@ -46,6 +46,7 @@ const buyError = ref('')
 const buyKeys = ref({})
 const redeemBusy = ref(false)
 const pinNotesError = ref('')
+const detailGoods = ref(null)
 
 const balance = computed(() => home.value?.balance ?? 0)
 const goods = computed(() => filterGoods(home.value?.goods || [], cat.value, query.value, sort.value))
@@ -55,6 +56,8 @@ const companions = computed(() => filterCompanions(pet.value?.catalog, query.val
 const petActionOf = (c) => petCompanionAction(c, !!pet.value?.adopted, balance.value)
 const pinNotes = computed(() => filterPinNotes(myNotes.value, pinQuery.value))
 const pinSubmit = computed(() => pinSubmitState(pinSelected.value, pickGoods.value?.cost || 0, balance.value))
+// 全部页搜伙伴名时商品为空但伙伴在下面列着：不报「没搜到商品」自相矛盾
+const showGoodsEmpty = computed(() => !goods.value.length && !(cat.value === '全部' && companions.value.length))
 
 function goLogin() {
   toast.warning(tr('登录后兑换，登录完会回到商城'))
@@ -135,7 +138,7 @@ async function doUnlockPet() {
   busy.value = true
   try {
     const r = await api.post('/pet/unlock', { species: c.species })
-    if (r.data.pet) pet.value = r.data.pet
+    if (r.data.pet) { pet.value = r.data.pet; if (home.value) home.value.balance = r.data.pet.coins }
     unlockPet.value = null
     toast.success(tr('{p1} 解锁了，去宠物页换它陪你', { p1: st(c, 'default_name') }))
     await load()
@@ -160,6 +163,10 @@ async function checkin() {
   busy.value = true
   try {
     const r = await api.post('/mall/checkin')
+    if (home.value) {
+      if (typeof r.data.balance === 'number') home.value.balance = r.data.balance
+      home.value.checked_in_today = true
+    }
     toast.success(tr('签到成功，+{p1} 知屿币', { p1: r.data.amount }))
     await load()
   } catch (e) {
@@ -240,11 +247,31 @@ async function buy(g, docId) {
   busy.value = false
 }
 
+// 装备/卸下成功先同步本地状态再重拉：重拉失败也不显示旧的已装备/未装备
+function applyEquipLocal(sku, equipped) {
+  const type = String(sku || '').split(':')[0]
+  for (const g of home.value?.goods || []) {
+    if (g.sku === sku) { g.equipped = equipped; g.owned = true }
+    else if (equipped && g.type === type && ['badge', 'avatar_frame'].includes(type)) g.equipped = false
+  }
+  for (const it of myItems.value) {
+    if (it.sku === sku) it.equipped = equipped
+    else if (equipped && String(it.sku).startsWith(type + ':') && ['badge', 'avatar_frame'].includes(type)) it.equipped = false
+  }
+}
+function openDetail(g) { detailGoods.value = g }
+async function onDetailAction() {
+  const g = detailGoods.value
+  detailGoods.value = null
+  if (g) await onGoods(g)
+}
+
 async function equip(g) {
   if (itemBusy.value) return
   itemBusy.value = g.sku
   try {
     await api.post('/mall/equip', { sku: g.sku })
+    applyEquipLocal(g.sku, true)
     if (g.type === 'theme') { applyTheme(g.sku.split(':').pop()); toast.success(tr('主题换好了')) }
     else if (g.type === 'nav_style') { applyNavStyle(g.sku.split(':').pop()); toast.success(tr('导航栏换好了，手机底栏就是新样子')) }
     else toast.success(tr('戴上了'))
@@ -259,8 +286,8 @@ async function unequip(g) {
   try {
     if (g.type === 'theme') { applyTheme('inkwhite'); toast.success(tr('换回墨白了')) }
     else if (g.type === 'nav_style') { await api.post('/mall/equip', { sku: 'nav_style:classic' }); applyNavStyle('classic'); toast.success(tr('换回经典导航栏了')) }
-    else if (g.type === 'badge') { await api.post('/mall/badge/unequip', {}); toast.success(tr('徽章卸下了，主页不再展示，想戴随时回来装备')) }
-    else { await api.post('/mall/equip', { sku: '' }); toast.success(tr('摘下了')) }
+    else if (g.type === 'badge') { await api.post('/mall/badge/unequip', {}); applyEquipLocal(g.sku, false); toast.success(tr('徽章卸下了，主页不再展示，想戴随时回来装备')) }
+    else { await api.post('/mall/equip', { sku: '' }); applyEquipLocal(g.sku, false); toast.success(tr('摘下了')) }
     await load()
   } catch (e) { toast.error(errMsg(e, tr('没卸下来，还是原来的样子，再试一次'))) }
   itemBusy.value = ''
@@ -272,6 +299,7 @@ async function redeem() {
   redeemBusy.value = true
   try {
     const res = await api.post('/mall/redeem', { code: redeemCode.value })
+    if (home.value && typeof res.data.balance === 'number') home.value.balance = res.data.balance
     toast.success(tr('兑换成功！获得 {p1} 知屿币', { p1: res.data.amount }))
     redeemCode.value = ''
     await load()
@@ -378,11 +406,11 @@ onUnmounted(() => { if (offNet) offNet() })
       </div>
       </template>
     </template>
-    <EmptyState v-else-if="!goods.length && query" icon="coin" :title="$t('没搜到这个商品')" :text="$t('换个词，或者看看全部商品')" :cta-text="$t('清空搜索')" @cta="query = ''" />
-    <EmptyState v-else-if="!goods.length" icon="coin" :title="$t('这一类暂时没有商品')" />
-    <div v-else class="goods-grid">
+    <EmptyState v-else-if="showGoodsEmpty && query" icon="coin" :title="$t('没搜到这个商品')" :text="$t('换个词，或者看看全部商品')" :cta-text="$t('清空搜索')" @cta="query = ''" />
+    <EmptyState v-else-if="showGoodsEmpty" icon="coin" :title="$t('这一类暂时没有商品')" />
+    <div v-else-if="goods.length" class="goods-grid">
       <div v-for="g in goods" :key="g.id" class="goods-card">
-        <div class="goods-cover" :class="'cover-' + goodsCover(g).kind">
+        <button type="button" class="goods-cover" :class="'cover-' + goodsCover(g).kind" :aria-label="$t('详情') + '：' + $st(g, 'name')" @click="openDetail(g)">
           <img loading="lazy" decoding="async" v-if="g.image" :src="g.image" :alt="$st(g, 'name')" />
           <!-- 主题类：预览该主题的真实配色（迷你界面），不是一个大字 -->
           <span v-else-if="goodsCover(g).kind.startsWith('theme-')" class="cover-window" aria-hidden="true">
@@ -397,9 +425,9 @@ onUnmounted(() => { if (offNet) offNet() })
             <i class="cn-dot"></i><i class="cn-dot"></i><i class="cn-on"></i><i class="cn-dot"></i><i class="cn-dot"></i>
           </span>
           <span v-else class="cover-scene" aria-hidden="true"><AppIcon :name="goodsCover(g).icon" /></span>
-        </div>
+        </button>
         <div class="goods-body">
-          <h4>{{ $st(g, 'name') }}</h4>
+          <h4><button type="button" class="goods-name" @click="openDetail(g)">{{ $st(g, 'name') }}</button></h4>
           <p>{{ $st(g, 'desc') }}</p>
           <div class="goods-price">{{ g.cost }} {{ $t('知屿币') }}</div>
           <button class="exchange-btn" :disabled="auth.isLogin && (busy || itemBusy === g.sku || actionOf(g).disabled)" @click="onGoods(g)">
@@ -471,6 +499,21 @@ onUnmounted(() => { if (offNet) offNet() })
     </div>
     </template>
 
+    <!-- 商品详情：点封面/名字看，兑换/装备/卸下都在这里能做 -->
+    <div v-if="detailGoods" class="modal-mask" @click.self="detailGoods = null">
+      <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('详情')" v-trap="() => { detailGoods = null }">
+        <h3>{{ $st(detailGoods, 'name') }}</h3>
+        <p class="modal-tip">{{ $st(detailGoods, 'desc') }}</p>
+        <p class="detail-price">{{ $t('价格') }} {{ detailGoods.cost }} {{ $t('知屿币') }}<template v-if="auth.isLogin && ['buy', 'poor'].includes(actionOf(detailGoods).key)"> · {{ $t('你现在有 {balance}，兑换后剩 {left}。', { balance, left: balance - detailGoods.cost }) }}</template></p>
+        <div class="modal-actions">
+          <button class="cancel" @click="detailGoods = null">{{ $t('取消') }}</button>
+          <button class="exchange-btn modal-buy" :disabled="auth.isLogin && (busy || itemBusy === detailGoods.sku || actionOf(detailGoods).disabled)" @click="onDetailAction">
+            {{ !auth.isLogin ? $t('登录后兑换') : actionOf(detailGoods).key === 'equipped' ? $t('使用中 · 点按卸下') : actionOf(detailGoods).label }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- 兑换确认：一句话确认 -->
     <div v-if="confirmGoods" class="modal-mask" @click.self="!busy && (confirmGoods = null)">
       <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('确认兑换')" v-trap="() => { if (!busy) confirmGoods = null }">
@@ -510,7 +553,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .earn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .earn-go { min-height: 40px; padding: 6px 12px; cursor: pointer; font-family: inherit; }
 .earn-title { font-size: 13px; font-weight: var(--fw-bold); color: var(--text1); }
-.earn-chip { font-size: 12.5px; color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; background: var(--card-bg); }
+.earn-chip { font-size: 12.5px; color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; background: var(--card-bg); max-width: 100%; box-sizing: border-box; white-space: normal; text-align: left; line-height: 1.45; }
 .cat-bar { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px; scrollbar-width: none; }
 .cat-bar::-webkit-scrollbar { display: none; }
 .cat-chip { flex-shrink: 0; min-height: 40px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; font-family: inherit; font-size: 13.5px; }
@@ -526,7 +569,7 @@ onUnmounted(() => { if (offNet) offNet() })
 .goods-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
 .goods-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; text-align: center; transition: transform .25s, border-color .25s; }
 .goods-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand-1) 40%, transparent); }
-.goods-cover { height: 104px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--brand-1) 12%, var(--bg-soft)); border-bottom: 1px solid var(--border); overflow: hidden; }
+.goods-cover { width: 100%; border: none; border-bottom: 1px solid var(--border); padding: 0; cursor: pointer; font-family: inherit; height: 104px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--brand-1) 12%, var(--bg-soft)); border-bottom: 1px solid var(--border); overflow: hidden; }
 .goods-cover img { width: 100%; height: 100%; object-fit: cover; }
 /* 逐类广告图式封面：主题预览真实配色、装扮画框、权益各有场景色 */
 .cover-theme-forest { background: linear-gradient(135deg, #1d2f23, #2e4a36); }
@@ -576,6 +619,8 @@ onUnmounted(() => { if (offNet) offNet() })
 .cover-pet { background: color-mix(in srgb, #4e9a6b 14%, var(--bg-soft)); }
 .goods-body { padding: 12px 14px 14px; }
 .goods-card h4 { margin: 0 0 6px; font-size: var(--fs-base); color: var(--text1); }
+.goods-name { border: none; background: transparent; padding: 0; font: inherit; font-weight: inherit; color: inherit; cursor: pointer; }
+.detail-price { font-size: 13.5px; color: var(--text1); margin: 0 0 6px; }
 .goods-card p { margin: 0 0 10px; font-size: 12.5px; color: var(--text2); line-height: 1.5; min-height: 32px; }
 .exchange-btn { width: 100%; min-height: 40px; padding: 8px 0; border: none; border-radius: 999px; background: var(--brand-1); color: #fff; font-size: var(--fs-md); font-weight: var(--fw-semi); cursor: pointer; font-family: inherit; }
 .exchange-btn:disabled { background: color-mix(in srgb, var(--text2) 25%, transparent); color: var(--text2); cursor: not-allowed; }

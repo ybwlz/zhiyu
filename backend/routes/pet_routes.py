@@ -19,6 +19,7 @@
   互动（POST /api/pet/interact，一小时一次防刷）。
 - 阶段阈值：成长值 <100 幼年，100-299 成长，>=300 成熟。
 """
+import json
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, jsonify, request
@@ -295,6 +296,22 @@ def _ensure_state(cur, user_id):
     return cur.fetchone()
 
 
+def _pet_names(state):
+    try:
+        m = json.loads(state.get('pet_names') or '{}')
+        return m if isinstance(m, dict) else {}
+    except Exception:
+        return {}
+
+
+def _current_pet_name(state):
+    species = state.get('species') or ''
+    names = _pet_names(state)
+    if species and names.get(species):
+        return names[species]
+    return state.get('pet_name') or ''
+
+
 def feed_pet(cur, user_id, source, amount, ref_key):
     """同事务喂养：流水唯一键挡重复，喂上了才加成长值。
     返回实际喂到的成长值（重复喂返回 0）。调用方负责 commit。
@@ -391,15 +408,16 @@ def _shape(cur, user_id):
             eff_prompt, default_prompt = effective_personality(cur, state)
         except Exception:
             eff_prompt, default_prompt = '', ''
+    cur_name = _current_pet_name(state)
     return {'growth': growth, 'stage': stage, 'next_stage_at': next_at,
             'outfit': state.get('outfit') or '',
             'adopted': bool(species), 'species': species,
-            'name': (state.get('pet_name') or
+            'name': (cur_name or
                      (info['default_name'] if info else '')),
             # 改过名的宠物名是用户内容不译；还是默认名才给英文
             'name_en': ((info.get('default_name_en', '') if info else '')
-                        if not state.get('pet_name') or
-                        (info and state.get('pet_name') ==
+                        if not cur_name or
+                        (info and cur_name ==
                          info['default_name']) else ''),
             'intimacy': intimacy, 'intimacy_level': level,
             'next_intimacy_at': next_intimacy,
@@ -418,7 +436,7 @@ def _shape(cur, user_id):
                              'desc_en': x.get('desc_en', ''),
                              'prompt': x['prompt'].replace(
                                  '{名字}',
-                                 state.get('pet_name') or '小宠物')}
+                                 cur_name or '小宠物')}
                             for x in PERSONALITY_PRESETS],
             }}
 
@@ -443,6 +461,9 @@ def pet_checkin(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            state = _ensure_state(cur, user['id'])
+            if not (state.get('species') or ''):
+                return jsonify({'error': '还没领养宠物，先选一只伙伴'}), 400
             fed = feed_pet(cur, user['id'], 'checkin',
                            FEED_AMOUNTS['checkin'], date.today().isoformat())
             data = _shape(cur, user['id'])
@@ -508,10 +529,19 @@ def pet_adopt(user=None):
                              f"花 {info['unlock_coins']} 枚知屿币就能把它领回家",
                     'unlock_coins': info['unlock_coins']}), 403
             unlocked.add(species)
+            # 每只伙伴自己的名字各自保留：换走前记下当前这只的，
+            # 换回来恢复它的，不被新伙伴的默认名冲掉（四走实测）
+            names = _pet_names(state)
+            if cur_species:
+                cur_name = _current_pet_name(state)
+                if cur_name:
+                    names[cur_species] = cur_name
+            target_name = name or names.get(species) or info['default_name']
+            names[species] = target_name
             cur.execute(
-                "UPDATE pet_state SET species=%s, pet_name=%s, unlocked=%s "
-                "WHERE user_id=%s",
-                (species, name or info['default_name'],
+                "UPDATE pet_state SET species=%s, pet_name=%s, pet_names=%s, "
+                "unlocked=%s WHERE user_id=%s",
+                (species, target_name, json.dumps(names, ensure_ascii=False),
                  ','.join(sorted(unlocked)), user['id']))
             data_out = _shape(cur, user['id'])
         conn.commit()
@@ -602,8 +632,11 @@ def pet_rename(user=None):
             state = _ensure_state(cur, user['id'])
             if not (state.get('species') or ''):
                 return jsonify({'error': '还没领养宠物'}), 400
-            cur.execute("UPDATE pet_state SET pet_name=%s WHERE user_id=%s",
-                        (name, user['id']))
+            names = _pet_names(state)
+            names[state.get('species') or ''] = name
+            cur.execute(
+                "UPDATE pet_state SET pet_name=%s, pet_names=%s WHERE user_id=%s",
+                (name, json.dumps(names, ensure_ascii=False), user['id']))
             data_out = _shape(cur, user['id'])
         conn.commit()
     finally:

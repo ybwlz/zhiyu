@@ -59,6 +59,15 @@ export function petTempo(species, preset) {
   return LIVELY_SPECIES.includes(species) ? 'lively' : 'calm'
 }
 
+// 气泡/菜单贴哪边：按气泡真实宽度钳位，窄屏球在中左时向右对齐，
+// 不按球心过半判断（320 宽时球心 155 的气泡会冲出右缘，四走实测）。
+export function bubblePlacement(x, y, vw, vh, bubbleW = 210) {
+  const cls = []
+  cls.push(x + bubbleW > vw - 8 ? 'at-right' : 'at-left')
+  if (y < 170) cls.push('below')
+  return cls.join(' ')
+}
+
 // 双击摸它的台词：多条轮换不重复，连摸升级式制止（与 App 口径一致）。
 const PAT_LINES = ['嘿嘿，摸到了', '嗯哼，再摸一下也行', '被你摸得眯起眼睛啦', '好啦好啦，我在呢', '摸够啦，去看书吧', '再摸我要躲起来啦']
 export function patLine(count) {

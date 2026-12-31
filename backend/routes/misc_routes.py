@@ -437,10 +437,12 @@ def mall_redeem(user=None):
                 conn.rollback()
                 return jsonify({'error': '兑换码已被使用'}), 400
             grant_points(conn, user['id'], rc['amount'], 'redeem_code')
+            cur.execute("SELECT points FROM users WHERE id=%s", (user['id'],))
+            balance = int(cur.fetchone()['points'] or 0)
             cur.execute("INSERT INTO notifications (user_id, actor_id, type, extra) VALUES (%s,%s,'redeem',%s)",
                         (user['id'], user['id'], json.dumps({'amount': rc['amount']}, ensure_ascii=False)))
         conn.commit()
-        return jsonify({'ok': True, 'amount': rc['amount']})
+        return jsonify({'ok': True, 'amount': rc['amount'], 'balance': balance})
     finally:
         conn.close()
 
@@ -467,10 +469,14 @@ def mall_exchange(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT points FROM users WHERE id=%s", (user['id'],))
-            points = cur.fetchone()['points']
+            cur.execute("SELECT points, badge FROM users WHERE id=%s FOR UPDATE",
+                        (user['id'],))
+            me = cur.fetchone()
+            points = me['points']
+            if goods['type'] == 'badge' and me.get('badge'):
+                return jsonify({'error': '已经拥有了，不用重复买'}), 400
             if points < goods['cost']:
-                return jsonify({'error': '积分不足'}), 400
+                return jsonify({'error': '知屿币不够'}), 400
             if goods['type'] == 'badge':
                 cur.execute("UPDATE users SET badge='scholar' WHERE id=%s", (user['id'],))
                 cur.execute("INSERT INTO point_logs (user_id, delta, reason) VALUES (%s, %s, %s)",

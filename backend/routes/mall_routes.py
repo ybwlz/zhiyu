@@ -236,7 +236,10 @@ def mall_home(user=None):
             balance = _balance(cur, user['id'])
         for g in goods:
             g['owned'] = g['sku'] in owned or (
-                g['type'] == 'badge' and bool(me.get('badge')))
+                g['type'] == 'badge' and me.get('badge')
+                and g['sku'].split(':', 1)[-1] == me.get('badge')) or (
+                g['type'] == 'avatar_frame' and me.get('avatar_frame')
+                and g['sku'].split(':', 1)[-1] == me.get('avatar_frame'))
             g['equipped'] = (
                 (g['type'] == 'avatar_frame' and me.get('avatar_frame') == g['sku'].split(':', 1)[-1])
                 or (g['type'] == 'badge' and bool(me.get('badge'))
@@ -265,10 +268,12 @@ def mall_checkin(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE id=%s FOR UPDATE", (user['id'],))
+            cur.fetchone()
             cur.execute(
                 """SELECT COUNT(*) AS c FROM point_logs
                    WHERE user_id=%s AND reason='checkin' AND DATE(created_at)=CURDATE()
-                   FOR UPDATE""", (user['id'],))
+                   """, (user['id'],))
             if cur.fetchone()['c'] > 0:
                 return jsonify({'error': '今天已经签过了'}), 400
             grant_points(conn, user['id'], EARN_CHECKIN, 'checkin')
@@ -294,6 +299,8 @@ def mall_buy(user=None):
             goods = {g['id']: g for g in _catalog(cur)}.get(goods_id)
             if not goods:
                 return jsonify({'error': '商品不存在'}), 404
+            cur.execute("SELECT points, badge FROM users WHERE id=%s FOR UPDATE", (user['id'],))
+            me = cur.fetchone()
             if idem:
                 cur.execute(
                     "SELECT goods_id, cost FROM mall_orders WHERE user_id=%s AND idempotency_key=%s",
@@ -305,8 +312,6 @@ def mall_buy(user=None):
             _reclaim_expired_storage(cur, user['id'])
             if goods['type'] not in REPEATABLE_TYPES and goods['sku'] in _owned_skus(cur, user['id']):
                 return jsonify({'error': '已经拥有了，不用重复买'}), 400
-            cur.execute("SELECT points, badge FROM users WHERE id=%s FOR UPDATE", (user['id'],))
-            me = cur.fetchone()
             if goods['type'] == 'badge' and me.get('badge'):
                 return jsonify({'error': '已经拥有了，不用重复买'}), 400
             if int(me['points'] or 0) < goods['cost']:
@@ -338,7 +343,8 @@ def mall_buy(user=None):
                 cur.execute("UPDATE users SET ai_quota_bonus = ai_quota_bonus + %s WHERE id=%s",
                             (goods['value'], user['id']))
             elif goods['type'] == 'badge':
-                cur.execute("UPDATE users SET badge='scholar' WHERE id=%s", (user['id'],))
+                cur.execute("UPDATE users SET badge=%s WHERE id=%s",
+                            (goods['sku'].split(':', 1)[-1], user['id']))
             elif goods['type'] == 'storage':
                 ensure_quota_row(cur, user['id'])
                 cur.execute("UPDATE user_quota SET limit_bytes = limit_bytes + %s WHERE user_id=%s",
@@ -385,7 +391,15 @@ def mall_equip(user=None):
                 # 经典导航免费：换回经典不查拥有记录。
                 return jsonify({'success': True, 'nav_style': 'classic'})
             if sku not in _owned_skus(cur, user['id']):
-                return jsonify({'error': '还没有这个物品'}), 403
+                # 老数据正在戴的徽章/头像框可能没有拥有记录：戴着的
+                # 本身就是拥有证明，再点装备不该报还没有（四走实测）
+                cur.execute("SELECT avatar_frame, badge FROM users WHERE id=%s",
+                            (user['id'],))
+                me = cur.fetchone() or {}
+                worn = (sku == f"badge:{me.get('badge')}"
+                        or sku == f"avatar_frame:{me.get('avatar_frame')}")
+                if not worn:
+                    return jsonify({'error': '还没有这个物品'}), 403
             if sku.startswith('avatar_frame:'):
                 frame = sku.split(':', 1)[-1]
                 cur.execute("UPDATE users SET avatar_frame=%s WHERE id=%s", (frame, user['id']))
@@ -446,12 +460,22 @@ def mall_my_items(user=None):
                    FROM user_items WHERE user_id=%s
                      AND (expires_at IS NULL OR expires_at > NOW())
                    ORDER BY created_at DESC""", (user['id'],))
-            items = cur.fetchall()
+            items = list(cur.fetchall())
             cur.execute("SELECT avatar_frame, badge FROM users WHERE id=%s", (user['id'],))
             me = cur.fetchone() or {}
             catalog = _catalog(cur)
             names = {g['sku']: g['name'] for g in catalog}
             names_en = {g['sku']: g.get('name_en') or '' for g in catalog}
+        # 老数据只有 users.badge/avatar_frame 没有拥有记录时，
+        # 我的物品也要看得见、能卸下（四走实测：戴着却不在物品里）
+        have = {i['sku'] for i in items}
+        for sku in (f"badge:{me.get('badge')}" if me.get('badge') else None,
+                    f"avatar_frame:{me.get('avatar_frame')}"
+                    if me.get('avatar_frame') else None):
+            if sku and sku not in have:
+                items.append({'id': 'legacy-' + sku, 'goods_id': 0,
+                              'sku': sku, 'expires_at': None,
+                              'created_at': None})
         for it in items:
             it['name'] = names.get(it['sku'], it['sku'])
             it['name_en'] = names_en.get(it['sku'], '')

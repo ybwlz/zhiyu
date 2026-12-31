@@ -417,6 +417,7 @@ def init_db():
                 growth INT NOT NULL DEFAULT 0,
                 species VARCHAR(32) NOT NULL DEFAULT '',
                 pet_name VARCHAR(32) NOT NULL DEFAULT '',
+                pet_names TEXT NULL,
                 intimacy INT NOT NULL DEFAULT 0,
                 unlocked VARCHAR(255) NOT NULL DEFAULT '',
                 outfit VARCHAR(64) NOT NULL DEFAULT '',
@@ -433,6 +434,7 @@ def init_db():
         for col, ddl in [
             ("species", "VARCHAR(32) NOT NULL DEFAULT ''"),
             ("pet_name", "VARCHAR(32) NOT NULL DEFAULT ''"),
+            ("pet_names", "TEXT NULL"),
             ("intimacy", "INT NOT NULL DEFAULT 0"),
             ("unlocked", "VARCHAR(255) NOT NULL DEFAULT ''"),
             ("personality_preset", "VARCHAR(32) NOT NULL DEFAULT ''"),
