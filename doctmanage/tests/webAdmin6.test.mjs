@@ -7,10 +7,11 @@ const t = (name, fn) => { try { fn(); pass++; console.log('ok -', name) } catch 
 
 const ap = read('src/views/AdminPanel.vue')
 
-t('评论所属笔记可点：公开直达阅读页，私密明说走预览，已删明说不裸跳', () => {
+t('评论所属笔记可点：页内预览不跳出后台（第六刀改，跳出丢筛选/页码），预览里可打开阅读页，私密明说，已删明说不裸跳', () => {
   assert(ap.includes('doc_gone'), '评论行无笔记已删状态')
   assert(ap.includes('笔记已删除'), '已删笔记未明说')
-  assert(/\/zhiyu\/notes\/' \+ c\.doc_id|\/zhiyu\/notes\/\$\{c\.doc_id\}/.test(ap), '公开笔记不可点直达')
+  assert(ap.includes('打开阅读页'), '预览里无打开阅读页去处')
+  assert(!ap.includes(`<router-link v-else-if="c.doc_visibility === 'public'"`), '公开笔记不许跳出后台')
   assert(ap.includes('私密笔记'), '私密笔记未明说')
 })
 

@@ -102,6 +102,7 @@
             <button :class="{ on: uBanned === '1' }" :aria-pressed="uBanned === '1'" @click="uBanned = '1'; loadUsers(1)">{{ $t('已封禁') }}</button>
           </div>
           <button class="ap-btn" @click="loadUsers(1)">{{ $t('搜索') }}</button>
+          <button v-if="uQuery || uRole || uBanned" class="ap-btn sm ghost" @click="clearFilters('users')">{{ $t('清除筛选') }}</button>
         </div>
         <button class="ap-btn sm ghost sel-all-mobile" v-if="!selUsers.count.value && selectableUsers.length" @click="selUsers.toggleAll(selectableUsers)">{{ $t('全选本页') }}</button>
         <div class="batch-bar" v-if="selUsers.count.value">
@@ -157,6 +158,7 @@
             <button :class="{ on: dAudit === 'blocked' }" :aria-pressed="dAudit === 'blocked'" @click="dAudit = 'blocked'; loadDocs(1)">{{ $t('拒绝') }}</button>
           </div>
           <button class="ap-btn" @click="loadDocs(1)">{{ $t('搜索') }}</button>
+          <button v-if="dQuery || dVis || dAudit" class="ap-btn sm ghost" @click="clearFilters('docs')">{{ $t('清除筛选') }}</button>
         </div>
         <button class="ap-btn sm ghost sel-all-mobile" v-if="!selDocs.count.value && docList.length" @click="selDocs.toggleAll(docList)">{{ $t('全选本页') }}</button>
         <div class="batch-bar" v-if="selDocs.count.value">
@@ -257,7 +259,7 @@
           <p class="digest-body" :class="{ expanded: dgExpand === dg.id }">{{ dg.summary }}</p>
           <button v-if="(dg.summary || '').length > 220" class="ap-btn sm ghost" @click="dgExpand = dgExpand === dg.id ? null : dg.id">{{ dgExpand === dg.id ? $t('收起') : $t('展开全文') }}</button>
         </div>
-        <div v-if="!loading && !loadErrorHere && !digestList.length" class="empty-tip">{{ dgQuery ? $t('没有符合条件的摘要，换个关键词试试。') : $t('暂无每日摘要') }}</div>
+        <div v-if="!loading && !loadErrorHere && !digestList.length" class="empty-tip">{{ dgQuery ? $t('没有符合条件的摘要，换个关键词试试。') : $t('暂无每日摘要，每天自动生成的站内摘要会到这里。') }}</div>
         <div class="page-bar" v-if="digestTotal > 20">
           <button class="ap-btn sm" :disabled="loading || dgPage <= 1" @click="loadDigests(dgPage - 1)">{{ $t('上一页') }}</button>
           <span>{{ dgPage }} / {{ Math.ceil(digestTotal / 20) }} · {{ $t('共 {n} 条', { n: digestTotal }) }}</span>
@@ -288,8 +290,7 @@
               <td :data-label="$t('用户', { ctx: 'admin' })" class="name-cell" :title="c.nickname || c.username || ''">{{ c.nickname || c.username || '—' }}</td>
               <td :data-label="$t('所属笔记')" class="ellipsis">
                 <span v-if="c.doc_gone" class="ap-meta">{{ c.doc_title || '—' }}{{ $t('（笔记已删除）') }}</span>
-                <router-link v-else-if="c.doc_visibility === 'public'" class="ap-link" :to="'/zhiyu/notes/' + c.doc_id">{{ c.doc_title || '—' }}</router-link>
-                <button v-else type="button" class="ap-link-btn" @click="previewDoc({ id: c.doc_id, title: c.doc_title })">{{ c.doc_title || '—' }}<span class="role-tag user">{{ $t('私密笔记') }}</span></button>
+                <button v-else type="button" class="ap-link-btn" @click="previewDoc({ id: c.doc_id, title: c.doc_title, visibility: c.doc_visibility })">{{ c.doc_title || '—' }}<span v-if="c.doc_visibility !== 'public'" class="role-tag user">{{ $t('私密笔记') }}</span></button>
               </td>
               <td :data-label="$t('时间')">{{ fmtTime(c.created_at) }}</td>
               <td class="ops"><button class="ap-btn sm danger" :disabled="opsBusy.has('c' + c.id)" :aria-label="$t('删除{name}的评论', { name: c.nickname || c.username || $t('用户', { ctx: 'admin' }) })" @click="delComment(c)">{{ $t('删除') }}</button></td>
@@ -336,6 +337,7 @@
             <button v-for="o in coinReasonOptions" :key="o.value" :class="{ on: coinReason === o.value }" :aria-pressed="coinReason === o.value" @click="coinReason = o.value; loadCoins(1)">{{ $t(o.label) }}</button>
           </div>
           <button class="ap-btn" @click="loadCoins(1)">{{ $t('搜索') }}</button>
+          <button v-if="coinQuery || coinReason" class="ap-btn sm ghost" @click="clearFilters('coins')">{{ $t('清除筛选') }}</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>{{ $t('用户', { ctx: 'admin' }) }}</th><th>{{ $t('类型') }}</th><th>{{ $t('数量') }}</th><th>{{ $t('时间') }}</th></tr></thead>
@@ -384,6 +386,7 @@
             <button :class="{ on: codeStatusFilter === 'expired' }" :aria-pressed="codeStatusFilter === 'expired'" @click="codeStatusFilter = 'expired'; loadCodes(1)">{{ $t('已过期') }}</button>
           </div>
           <button class="ap-btn" @click="loadCodes(1)">{{ $t('搜索') }}</button>
+          <button v-if="codeQuery || codeStatusFilter" class="ap-btn sm ghost" @click="clearFilters('codes')">{{ $t('清除筛选') }}</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>{{ $t('兑换码') }}</th><th>{{ $t('面值') }}</th><th>{{ $t('状态') }}</th><th>{{ $t('使用者') }}</th><th>{{ $t('有效期') }}</th><th>{{ $t('生成时间') }}</th><th class="ops-col">{{ $t('操作') }}</th></tr></thead>
@@ -480,6 +483,7 @@
             <button :class="{ on: fbStatus === 'done' }" :aria-pressed="fbStatus === 'done'" @click="fbStatus = 'done'; runLoad('feedback', () => loadFeedback(1))">{{ $t('已处理') }}</button>
           </div>
           <button class="ap-btn" @click="runLoad('feedback', () => loadFeedback(1))">{{ $t('搜索') }}</button>
+          <button v-if="fbQuery || fbStatus" class="ap-btn sm ghost" @click="clearFilters('feedback')">{{ $t('清除筛选') }}</button>
         </div>
         <div v-if="!loading && !loadErrorHere && !fbList.length" class="empty-tip">{{ fbQuery || fbStatus ? $t('没有符合条件的反馈，换个筛选试试。') : $t('暂无意见反馈，用户在帮助页提交的会到这里。') }}</div>
         <div v-for="f in fbList" :key="f.id" class="audit-card">
@@ -547,7 +551,7 @@
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>{{ $t('用户名') }}</th><th>{{ $t('角色') }}</th><th>{{ $t('权限点') }}</th><th class="ops-col">{{ $t('操作') }}</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadErrorHere && !mgrList.length"><td colspan="5" class="empty-tip">{{ $t('暂无管理员，去「用户管理」里设置辅助管理员。') }}</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !mgrList.length"><td colspan="5" class="empty-tip">{{ $t('暂无管理员，去「用户管理」里设置辅助管理员。') }} <button class="ap-btn sm" @click="mod = 'users'">{{ $t('去用户管理设置') }}</button></td></tr>
             <template v-for="m in mgrList" :key="m.id">
             <tr>
               <td data-label="ID">{{ m.id }}</td>
@@ -627,7 +631,7 @@
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>{{ $t('用户', { ctx: 'admin' }) }}</th><th>{{ $t('页面') }}</th><th>{{ $t('问题') }}</th><th>{{ $t('时间') }}</th></tr></thead>
           <tbody>
-            <tr v-if="!loading && !loadErrorHere && !aiLogs.length"><td colspan="5" class="empty-tip">{{ aiQuery ? $t('没有符合条件的 AI 记录，换个关键词试试。') : $t('暂无 AI 使用记录') }}</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !aiLogs.length"><td colspan="5" class="empty-tip">{{ aiQuery ? $t('没有符合条件的 AI 记录，换个关键词试试。') : $t('暂无 AI 使用记录，用户用 AI 时的记录会到这里。') }}</td></tr>
             <template v-for="l in aiLogs" :key="l.id">
             <tr>
               <td data-label="ID"><button class="ap-link-btn" @click="aiExpand = aiExpand === l.id ? null : l.id">#{{ l.id }} {{ aiExpand === l.id ? '▾' : '▸' }}</button></td>
@@ -662,6 +666,7 @@
             <button :class="{ on: srHidden === '1' }" :aria-pressed="srHidden === '1'" @click="srHidden = '1'; loadSeries(1)">{{ $t('已隐藏') }}</button>
           </div>
           <button class="ap-btn" @click="runLoad('series', () => loadSeries(1))">{{ $t('搜索') }}</button>
+          <button v-if="srQuery || srHidden" class="ap-btn sm ghost" @click="clearFilters('series')">{{ $t('清除筛选') }}</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>ID</th><th>{{ $t('合集') }}</th><th>{{ $t('作者') }}</th><th>{{ $t('章节') }}</th><th>{{ $t('状态') }}</th><th>{{ $t('创建时间') }}</th><th class="ops-col">{{ $t('操作') }}</th></tr></thead>
@@ -675,7 +680,7 @@
               <td :data-label="$t('创建时间')">{{ fmtTime(sr.created_at) }}</td>
               <td class="ops"><button class="ap-btn sm" :class="sr.hidden ? '' : 'danger'" :disabled="opsBusy.has('sr' + sr.id)" :aria-label="sr.hidden ? $t('恢复展示合集《{title}》', { title: sr.title }) : $t('隐藏合集《{title}》', { title: sr.title })" @click="hideSeries(sr)">{{ sr.hidden ? $t('恢复展示') : $t('隐藏') }}</button></td>
             </tr>
-            <tr v-if="!loading && !loadErrorHere && !seriesList.length"><td colspan="7" class="empty-tip">{{ srQuery ? $t('没有符合条件的合集，换个关键词试试。') : $t('暂无合集。') }}</td></tr>
+            <tr v-if="!loading && !loadErrorHere && !seriesList.length"><td colspan="7" class="empty-tip">{{ srQuery || srHidden ? $t('没有符合条件的合集，换个关键词试试。') : $t('暂无合集，用户在应用里建的合集会到这里。') }}</td></tr>
           </tbody>
         </table></div>
         <div class="page-bar" v-if="seriesTotal > 20">
@@ -693,6 +698,7 @@
             <button v-for="f in cpFilters" :key="f.value" :class="{ on: cpStatus === f.value }" @click="cpStatus = f.value; runLoad('custompets', () => loadCustomPets(1))">{{ $t(f.label) }}</button>
           </div>
           <button class="ap-btn" @click="runLoad('custompets', () => loadCustomPets(1))">{{ $t('搜索') }}</button>
+          <button v-if="cpQuery || cpStatus !== 'pending_review'" class="ap-btn sm ghost" @click="clearFilters('custompets')">{{ $t('清除筛选') }}</button>
         </div>
         <div v-if="!loading && !loadErrorHere && !cpList.length" class="empty-tip">{{ cpQuery ? $t('没有符合条件的自定义宠物，换个关键词试试。') : $t('这里没有这个状态的自定义宠物。') }}</div>
         <div v-for="pet in cpList" :key="pet.id" class="audit-card">
@@ -764,7 +770,7 @@
           <tbody>
             <tr v-for="g in filteredGoods" :key="g.id">
               <td data-label="ID">{{ g.id }}</td>
-              <td :data-label="$t('商品')" class="ellipsis" :title="g.name + (g.desc ? ' · ' + g.desc : '')"><span class="goods-cell">{{ g.name }}<span class="role-tag user">{{ goodsTypeLabel(g.type) }}</span><span class="ap-meta" style="margin-left:8px">{{ g.desc }}</span></span></td>
+              <td :data-label="$t('商品')" class="ellipsis" :title="$t(g.name) + (g.desc ? ' · ' + $t(g.desc) : '')"><span class="goods-cell">{{ $t(g.name) }}<span class="role-tag user">{{ goodsTypeLabel(g.type) }}</span><span class="ap-meta" style="margin-left:8px">{{ $t(g.desc) }}</span></span></td>
               <td :data-label="$t('价格')">
                 <span v-if="priceEdit?.id === g.id" class="price-edit">
                   <input v-model.number="priceEdit.cost" class="ap-input price-input" type="number" min="1" max="100000" :aria-label="$t('新价格（知屿币）')" @keyup.enter="saveGoodsPrice(g)" />
@@ -777,7 +783,7 @@
               <td :data-label="$t('状态')"><span class="role-tag" :class="g.active ? 'moderator' : 'user'">{{ g.active ? $t('上架中') : $t('已下架') }}</span></td>
               <td class="ops"><button class="ap-btn sm ghost" :aria-label="$t('改价「{name}」', { name: g.name })" @click="priceEdit = { id: g.id, cost: g.cost }">{{ $t('改价') }}</button><button class="ap-btn sm" :class="g.active ? 'danger' : ''" :disabled="opsBusy.has('g' + g.id)" :aria-label="g.active ? $t('下架商品「{name}」', { name: g.name }) : $t('上架商品「{name}」', { name: g.name })" @click="toggleGoods(g)">{{ g.active ? $t('下架') : $t('上架') }}</button></td>
             </tr>
-            <tr v-if="!loading && !goodsError && !filteredGoods.length"><td colspan="6" class="empty-tip">{{ goodsQuery ? $t('没有符合条件的商品，换个关键词试试。') : $t('暂无商品。') }}</td></tr>
+            <tr v-if="!loading && !goodsError && !filteredGoods.length"><td colspan="6" class="empty-tip">{{ goodsQuery ? $t('没有符合条件的商品，换个关键词试试。') : $t('暂无商品，商品目录由系统维护，上架后会到这里。') }}</td></tr>
           </tbody>
         </table></div>
         <h3 class="ap-h3">{{ $t('订单（只读）') }}</h3>
@@ -792,12 +798,12 @@
             <template v-for="o in orderList" :key="o.id">
             <tr>
               <td :data-label="$t('订单')"><button class="ap-link-btn" @click="ordExpand = ordExpand === o.id ? null : o.id">#{{ o.id }} {{ ordExpand === o.id ? '▾' : '▸' }}</button></td>
-              <td :data-label="$t('商品')" class="ellipsis">{{ o.goods_name || $t('（商品已不存在）') }}</td>
+              <td :data-label="$t('商品')" class="ellipsis">{{ o.goods_name ? $t(o.goods_name) : $t('（商品已不存在）') }}</td>
               <td :data-label="$t('用户', { ctx: 'admin' })" class="name-cell" :title="o.nickname || o.username || ''">{{ o.nickname || o.username || o.user_id }}</td>
               <td :data-label="$t('花费')">{{ $t('{n} 币', { n: o.cost }) }}</td>
               <td :data-label="$t('时间')">{{ fmtTime(o.created_at) }}</td>
             </tr>
-            <tr v-if="ordExpand === o.id"><td colspan="5" class="ap-meta">{{ $t('订单 #{id} · 商品 {goods}（商品 id {goodsId}）· 用户 {user}（用户 id {userId}）· 花费 {cost} 知屿币 · {time}。订单只读，不能改也不能删。', { id: o.id, goods: o.goods_name || $t('（商品已不存在）'), goodsId: o.goods_id, user: o.nickname || o.username || '—', userId: o.user_id, cost: o.cost, time: fmtTime(o.created_at) }) }}</td></tr>
+            <tr v-if="ordExpand === o.id"><td colspan="5" class="ap-meta">{{ $t('订单 #{id} · 商品 {goods}（商品 id {goodsId}）· 用户 {user}（用户 id {userId}）· 花费 {cost} 知屿币 · {time}。订单只读，不能改也不能删。', { id: o.id, goods: o.goods_name ? $t(o.goods_name) : $t('（商品已不存在）'), goodsId: o.goods_id, user: o.nickname || o.username || '—', userId: o.user_id, cost: o.cost, time: fmtTime(o.created_at) }) }}</td></tr>
             </template>
             <tr v-if="!loading && !ordersError && !orderList.length"><td colspan="5" class="empty-tip">{{ ordQuery ? $t('没有符合条件的订单，换个关键词试试。') : $t('暂无订单。') }}</td></tr>
           </tbody>
@@ -817,6 +823,7 @@
             <button v-for="f in logActionFilters" :key="f.value" :class="{ on: logAction === f.value }" @click="logAction = f.value; loadAdminLogs(1)">{{ $t(f.label) }}</button>
           </div>
           <button class="ap-btn" @click="runLoad('adminlogs', () => loadAdminLogs(1))">{{ $t('搜索') }}</button>
+          <button v-if="logQuery || logAction" class="ap-btn sm ghost" @click="clearFilters('adminlogs')">{{ $t('清除筛选') }}</button>
         </div>
         <div class="ap-table-wrap"><table class="ap-table">
           <thead><tr><th>{{ $t('时间') }}</th><th>{{ $t('操作人') }}</th><th>{{ $t('动作') }}</th><th>{{ $t('对象') }}</th><th>{{ $t('详情') }}</th></tr></thead>
@@ -855,6 +862,7 @@
             <div v-html="previewHtml"></div>
           </div>
           <div class="modal-foot">
+            <a v-if="previewDocData.visibility === 'public'" class="ap-btn sm ghost" :href="'/zhiyu/notes/' + previewDocData.id" target="_blank" rel="noopener">{{ $t('打开阅读页') }}</a>
             <button class="ap-btn sm ghost" @click="previewDocData = null">{{ $t('关闭') }}</button>
           </div>
         </div>
@@ -900,6 +908,7 @@ import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent, GraphicComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import api from '@/utils/api.js'
+import { humanError } from '@/utils/humanError.js'
 import { useAuthStore } from '@/stores/auth.js'
 import VisibilitySelect from '@/components/VisibilitySelect.vue'
 import AppIcon from '@/design/AppIcon.vue'
@@ -972,9 +981,12 @@ function clearLoadError(key) { if (loadErrorMod.value === key) { loadError.value
 const ERR_TEXT = { forbidden: '你没有这个操作的权限', unauthorized: '登录已过期，请重新登录', session_revoked: '登录已被下线，请重新登录', not_found: '要找的内容不存在，可能已被删除' }
 function errText(e, fallback = '操作失败') {
   const d = e?.response?.data || {}
-  if (d.message) return d.message
   if (d.error && ERR_TEXT[d.error]) return t(ERR_TEXT[d.error])
-  if (d.error && /[\u4e00-\u9fa5]/.test(d.error)) return d.error
+  // 服务端中文人话走 humanError 查词典翻译（英文档不漏中文），
+  // 以前原样返回，英文管理员一失败就满屏中文
+  if (d.message && !/^[a-z][a-z0-9_]*$/.test(d.message)) return t(d.message)
+  const msg = humanError(e, '')
+  if (msg) return msg
   const fb = t(fallback)
   return e?.response?.status ? fb + t('（服务器返回 {n}）', { n: e.response.status }) : fb
 }
@@ -1053,6 +1065,18 @@ function clearSearch(which) {
   else if (which === 'codes') { codeQuery.value = ''; loadCodes(1) }
   else if (which === 'notices') { noticeQuery.value = ''; loadNoticeHistory(1) }
   else if (which === 'adminlogs') { logQuery.value = ''; loadAdminLogs(1) }
+}
+// 一键清除筛选：搜索词与分段筛选一起清、回第一页。
+// 以前 ✕ 只清搜索词，分段筛选留着，空态还说「换个筛选试试」却没一键去处。
+function clearFilters(which) {
+  if (which === 'users') { uQuery.value = ''; uRole.value = ''; uBanned.value = ''; loadUsers(1) }
+  else if (which === 'docs') { dQuery.value = ''; dVis.value = ''; dAudit.value = ''; loadDocs(1) }
+  else if (which === 'coins') { coinQuery.value = ''; coinReason.value = ''; loadCoins(1) }
+  else if (which === 'codes') { codeQuery.value = ''; codeStatusFilter.value = ''; loadCodes(1) }
+  else if (which === 'feedback') { fbQuery.value = ''; fbStatus.value = ''; loadFeedback(1) }
+  else if (which === 'series') { srQuery.value = ''; srHidden.value = ''; loadSeries(1) }
+  else if (which === 'custompets') { cpQuery.value = ''; cpStatus.value = 'pending_review'; loadCustomPets(1) }
+  else if (which === 'adminlogs') { logQuery.value = ''; logAction.value = ''; loadAdminLogs(1) }
 }
 function loadModule(m) {
   if (m === 'dash') { runLoad('仪表盘', async () => { await loadStats(); const jobs = []; if (canSee('users')) jobs.push(loadUsers(1, { clean: true })); if (canSee('docs')) jobs.push(loadDocs(1, { clean: true })); await Promise.all(jobs) }); return }
@@ -1319,6 +1343,13 @@ const selectableUsers = computed(() => userList.value.filter(u => u.role !== 'ad
 const selDocs = useSelection()
 const selAudits = useSelection()
 const selComments = useSelection()
+// 批量条目名字：确认框列对象、失败明细点名都靠它（跨页勾选的对象不在眼前）
+const batchItemLabel = (it) => it.nickname || it.username || it.title ||
+  (it.content ? String(it.content).slice(0, 18) : '#' + it.id)
+const batchNames = (list) => {
+  const names = list.slice(0, 3).map(batchItemLabel).join(t('、'))
+  return list.length > 3 ? t('{names} 等 {n} 项', { names, n: list.length }) : names
+}
 async function runBatch(items, label, fn, after) {
   if (batchBusy.value) return
   batchBusy.value = true
@@ -1327,44 +1358,59 @@ async function runBatch(items, label, fn, after) {
   let ok = 0
   try {
     for (const it of items) {
-      try { await fn(it); ok++ } catch (e) { failed.push(it) }
+      try { await fn(it); ok++ } catch (e) {
+        // 已不存在（404，如评论已被别人删掉）：目标已达成，单独计数并
+        // 移出勾选——以前留着勾选重试永远失败，失败项又不在本页看不见
+        failed.push({ item: it, reason: errText(e, '操作失败'), gone: e?.response?.status === 404 })
+      }
       batchProgress.value = { label, done: ok + failed.length, total: items.length }
     }
   } finally { batchBusy.value = false; batchProgress.value = null }
-  toast(failed.length ? t('{label}完成 {ok} 项，失败 {failed} 项（失败的已保留勾选，可直接重试）', { label: t(label), ok, failed: failed.length }) : t('{label}已完成 {n} 项', { label: t(label), n: ok }), failed.length ? 'err' : 'ok')
-  await after(failed)
+  const gone = failed.filter(f => f.gone)
+  const retry = failed.filter(f => !f.gone)
+  if (!failed.length) {
+    toast(t('{label}已完成 {n} 项', { label: t(label), n: ok }))
+  } else {
+    let msg = t('{label}完成 {ok} 项', { label: t(label), ok })
+    if (gone.length) msg += t('，{n} 项已不存在已跳过', { n: gone.length })
+    if (retry.length) msg += t('，失败 {n} 项（失败的已保留勾选，可直接重试）', { n: retry.length })
+    const detail = failed.slice(0, 3).map(f => batchItemLabel(f.item) + '（' + f.reason + '）').join(t('、'))
+    msg += '。' + t('失败明细：{detail}', { detail }) + (failed.length > 3 ? t('等 {n} 项', { n: failed.length }) : '')
+    toast(msg, retry.length ? 'err' : 'ok')
+  }
+  await after(retry.map(f => f.item))
 }
 async function batchBanUsers() {
   const list = selUsers.items().filter(u => u.role !== 'admin' && !u.banned && u.id !== auth.user?.id)
   const skip = selUsers.count.value - list.length
   if (!list.length) { toast(skip ? t('所选用户均不可封禁（站长、已封禁或自己）') : t('请先勾选用户'), 'err'); return }
-  if (!(await askConfirm({ title: t('批量封禁'), msg: t('确认封禁所选 {n} 位用户？{skip}封禁后其公开笔记会隐藏。', { n: list.length, skip: skip ? t('（{n} 位不可封禁，已跳过）', { n: skip }) : '' }), danger: true }))) return
+  if (!(await askConfirm({ title: t('批量封禁'), msg: t('确认封禁所选 {n} 位用户？{skip}对象：{names}。封禁后其公开笔记会隐藏。', { n: list.length, names: batchNames(list), skip: skip ? t('（{n} 位不可封禁，已跳过）', { n: skip }) : '' }), danger: true }))) return
   await runBatch(list, '批量封禁', u => api.post(`/admin/users/${u.id}/ban`), async (failed) => { await loadUsers(uPage.value); selUsers.keepOnly(failed.map(x => x.id)) })
 }
 async function batchDelUsers() {
   const list = selUsers.items().filter(u => u.role !== 'admin' && u.id !== auth.user?.id)
   const skip = selUsers.count.value - list.length
   if (!list.length) { toast(skip ? t('所选用户均为站长或自己，不可删除') : t('请先勾选用户'), 'err'); return }
-  if (!(await askConfirm({ title: t('批量删除用户'), msg: t('确认删除所选 {n} 位用户？{skip}其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。', { n: list.length, skip: skip ? t('（{n} 位站长/自己，已跳过）', { n: skip }) : '' }), danger: true }))) return
+  if (!(await askConfirm({ title: t('批量删除用户'), msg: t('确认删除所选 {n} 位用户？{skip}对象：{names}。其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。', { n: list.length, names: batchNames(list), skip: skip ? t('（{n} 位站长/自己，已跳过）', { n: skip }) : '' }), danger: true }))) return
   await runBatch(list, '批量删除用户', u => api.delete(`/admin/users/${u.id}`), async (failed) => { await loadUsers(uPage.value); selUsers.keepOnly(failed.map(x => x.id)) })
 }
 async function batchUnpublishDocs() {
   const list = selDocs.items().filter(d => d.visibility === 'public')
   const skip = selDocs.count.value - list.length
   if (!list.length) { toast(skip ? t('所选笔记均已是私密，无需下架') : t('请先勾选笔记'), 'err'); return }
-  if (!(await askConfirm({ title: t('批量下架'), msg: t('确认下架所选 {n} 篇公开笔记？{skip}转为私密。', { n: list.length, skip: skip ? t('（{n} 篇已是私密，已跳过）', { n: skip }) : '' }), danger: true }))) return
+  if (!(await askConfirm({ title: t('批量下架'), msg: t('确认下架所选 {n} 篇公开笔记？{skip}对象：{names}。转为私密。', { n: list.length, names: batchNames(list), skip: skip ? t('（{n} 篇已是私密，已跳过）', { n: skip }) : '' }), danger: true }))) return
   await runBatch(list, '批量下架', d => api.post(`/admin/docs/${d.id}/unpublish`), async (failed) => { await loadDocs(dPage.value); selDocs.keepOnly(failed.map(x => x.id)) })
 }
 async function batchDelDocs() {
   const list = selDocs.items()
   if (!list.length) { toast(t('请先勾选笔记'), 'err'); return }
-  if (!(await askConfirm({ title: t('批量删除笔记'), msg: t('确认删除所选 {n} 篇笔记？不可恢复！', { n: list.length }), danger: true }))) return
+  if (!(await askConfirm({ title: t('批量删除笔记'), msg: t('确认删除所选 {n} 篇笔记？对象：{names}。不可恢复！', { n: list.length, names: batchNames(list) }), danger: true }))) return
   await runBatch(list, '批量删除笔记', d => api.delete(`/admin/docs/${d.id}`), async (failed) => { await loadDocs(dPage.value); selDocs.keepOnly(failed.map(x => x.id)) })
 }
 async function batchApproveAudits() {
   const list = selAudits.items()
   if (!list.length) { toast(t('请先勾选待审笔记'), 'err'); return }
-  if (!(await askConfirm({ title: t('批量通过'), msg: t('确认通过所选 {n} 篇待审笔记？', { n: list.length }) }))) return
+  if (!(await askConfirm({ title: t('批量通过'), msg: t('确认通过所选 {n} 篇待审笔记？对象：{names}。', { n: list.length, names: batchNames(list) }) }))) return
   await runBatch(list, '批量通过', a => api.post(`/admin/audits/${a.id}/approve`), async (failed) => { await loadAudits(aPage.value); selAudits.keepOnly(failed.map(x => x.id)) })
 }
 function batchRejectAudits() {
@@ -1399,7 +1445,7 @@ async function submitReject() {
 async function batchDelComments() {
   const list = selComments.items()
   if (!list.length) { toast(t('请先勾选评论'), 'err'); return }
-  if (!(await askConfirm({ title: t('批量删除评论'), msg: t('确认删除所选 {n} 条评论？', { n: list.length }), danger: true }))) return
+  if (!(await askConfirm({ title: t('批量删除评论'), msg: t('确认删除所选 {n} 条评论？对象：{names}。删除后不可恢复。', { n: list.length, names: batchNames(list) }), danger: true }))) return
   await runBatch(list, '批量删除评论', c => api.delete(`/admin/comments/${c.id}`), async (failed) => { await loadComments(cPage.value); selComments.keepOnly(failed.map(x => x.id)) })
 }
 
@@ -1516,7 +1562,7 @@ async function loadComments(page) {
   } catch (e) { if (!isStaleLoad('comments', seq)) { cPage.value = prevPage; failLoad('评论管理', e) } } finally { endLoad() }
 }
 async function delComment(c) {
-  if (!(await askConfirm({ title: t('删除评论'), msg: t('确认删除该评论？'), danger: true }))) return
+  if (!(await askConfirm({ title: t('删除评论'), msg: t('确认删除{name}的这条评论？「{text}」删除后不可恢复。', { name: c.nickname || c.username || t('用户', { ctx: 'admin' }), text: String(c.content || '').slice(0, 40) }), danger: true }))) return
   await withOpsBusy('c' + c.id, async () => { try { await api.delete(`/admin/comments/${c.id}`); toast(t('已删除评论')); selComments.remove(c.id); loadComments(cPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } })
 }
 
@@ -1776,7 +1822,7 @@ async function sendNotice() {
   if (noticeTarget.value === 'one' && !noticeSelList.value.length) { toast(t('请至少选择一个用户'), 'err'); return }
   const who = noticeTarget.value === 'all' ? t('全站用户') : t('选中的 {n} 位用户', { n: noticeSelList.value.length })
   const summary = noticeContent.value.trim().slice(0, 60)
-  const titleText = noticeTitle.value.trim() || '系统通知'
+  const titleText = noticeTitle.value.trim() || t('系统通知')
   if (!(await askConfirm({ title: t('发送系统通知'), msg: t('确认把「{title}」发给{who}？内容：「{summary}」发出去撤不回来。', { title: titleText, who, summary: summary + (noticeContent.value.trim().length > 60 ? '…' : '') }), danger: noticeTarget.value === 'all' }))) return
   sendingNotice.value = true
   try {
@@ -1941,7 +1987,7 @@ async function savePerm() {
 }
 // 取消管理员（带确认弹窗）
 async function removeManager(m) {
-  if (!(await askConfirm({ title: t('取消管理员'), msg: t('确认取消 {name} 的辅助管理员身份？', { name: m.nickname || m.username }), danger: true }))) return
+  if (!(await askConfirm({ title: t('取消管理员'), msg: t('确认取消 {name} 的辅助管理员身份？取消后他立即失去后台权限，变回普通用户，账号与数据不受影响。', { name: m.nickname || m.username }), danger: true }))) return
   await withOpsBusy('mgr' + m.id, async () => {
     try {
       await api.post('/admin/managers', { user_id: m.id, role: 'user', perms: [] })
@@ -2289,20 +2335,48 @@ const LOG_ACTION_LABELS = {
   custom_pet_takedown: '宠物下架', custom_pet_list: '宠物上架',
 }
 const logActionLabel = a => t(LOG_ACTION_LABELS[a] || '其他操作')
+// 全部 25 个动作都可筛（以前只有 7 个，删用户/作废码/改价/宠物审核等筛不出来）
 const logActionFilters = [
   { value: '', label: '全部动作' },
   { value: 'ban_user', label: '封禁用户' },
+  { value: 'unban_user', label: '解封用户' },
+  { value: 'delete_user', label: '删除用户' },
+  { value: 'unpublish_doc', label: '下架笔记' },
   { value: 'delete_doc', label: '删除笔记' },
+  { value: 'audit_approve', label: '审核通过' },
+  { value: 'audit_reject', label: '审核拒绝' },
   { value: 'delete_comment', label: '删除评论' },
   { value: 'grant_coins', label: '发放知屿币' },
   { value: 'deduct_coins', label: '扣除知屿币' },
-  { value: 'set_manager', label: '调整管理员' },
+  { value: 'gen_codes', label: '生成兑换码' },
+  { value: 'revoke_code', label: '作废兑换码' },
   { value: 'notice', label: '发送通知' },
+  { value: 'set_manager', label: '调整管理员' },
+  { value: 'site_config', label: '修改备案' },
+  { value: 'hide_series', label: '隐藏合集' },
+  { value: 'unhide_series', label: '恢复合集' },
+  { value: 'mall_goods_active', label: '商品上架' },
+  { value: 'mall_goods_off', label: '商品下架' },
+  { value: 'mall_goods_price', label: '商品改价' },
+  { value: 'delete_crash_report', label: '删除崩溃报告' },
+  { value: 'feedback_update', label: '处理反馈' },
+  { value: 'custom_pet_approve', label: '宠物审核通过' },
+  { value: 'custom_pet_reject', label: '宠物审核驳回' },
+  { value: 'custom_pet_takedown', label: '宠物下架' },
+  { value: 'custom_pet_list', label: '宠物上架' },
 ]
 // 详情里历史存的是 moderator ['audit', ...] 这种英文原样，翻成人话再显
 const logDetailLabel = l => {
   const d = (l.detail || '').trim()
   if (!d) return '—'
+  // 后端固定文案详情翻成人话（英文档不漏中文）；用户内容（拒绝理由/通知标题等）原样
+  const fb = /^状态改为(待处理|已读|已处理)(，已回复)?$/.exec(d)
+  if (l.action === 'feedback_update' && fb) return t('状态改为{status}', { status: t(fb[1]) }) + (fb[2] ? t('，已回复') : '')
+  if (l.action === 'site_config' && d === '备案配置更新') return t('备案配置更新')
+  const gc = /^面值(\d+)$/.exec(d)
+  if (l.action === 'gen_codes' && gc) return t('面值 {n} 知屿币', { n: gc[1] })
+  const mp = /^(.+) (\d+)→(\d+) 币$/.exec(d)
+  if (l.action === 'mall_goods_price' && mp) return t('{name} {old}→{cost} 币', { name: t(mp[1]), old: mp[2], cost: mp[3] })
   if (l.action === 'set_manager') {
     if (d.startsWith('user')) return t('取消辅助管理员')
     const perms = [...d.matchAll(/'([a-z]+)'/g)].map(m => t(permLabels.value[m[1]] || m[1]))
@@ -2523,6 +2597,8 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 .ops .ap-btn.sm.danger:hover { background: color-mix(in srgb, #e5484d 12%, transparent); border-color: #e5484d; }
 .role-tag { padding: 2px var(--sp-2); border-radius: 999px; font-size: 11.5px; }
 /* 角色/状态/时间不许折行成竖排字（1280 用户表实测管理员/已封禁/时间被挤折） */
+/* inline 标签背景会被行盒裁掉上下（390 日志动作标签实测），改 inline-flex 撑开行高 */
+.role-tag, .audit-tag { display: inline-flex; align-items: center; line-height: 1.5; }
 .role-tag, .audit-tag, .st-ok, .st-bad { white-space: nowrap; }
 .ap-table td[data-label$="时间"] { white-space: nowrap; }
 .role-tag.admin { background: color-mix(in srgb, #f59e0b 20%, transparent); color: color-mix(in srgb, #f59e0b 75%, var(--text1)); }
