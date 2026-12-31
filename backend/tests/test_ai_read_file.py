@@ -218,13 +218,16 @@ class TestAiReadFile(unittest.TestCase):
         self.assertEqual(self._doc_count(), before)
 
     def test_scanned_pdf_rejected(self):
+        # 扫描件已自动 OCR（2026-12-29）：无文字层先自动识别，
+        # 识别不出才 400 并明说试过，不再赶用户去拍照扫描重拍。
         r, captured = self._post({'question': '读一下'},
                                  (_make_pdf_bytes(None), 'scan.pdf'))
         self.assertEqual(r.status_code, 400)
         self.assertIn('没有文字层', r.get_json()['error'])
-        self.assertIn('扫描件', r.get_json()['error'])
-        self.assertIn('拍照扫描', r.get_json()['error'],
-                      '扫描件提示要指向拍照扫描')
+        self.assertIn('自动识别', r.get_json()['error'],
+                      '提示要明说自动识别已试过')
+        self.assertNotIn('拍照扫描', r.get_json()['error'],
+                         '不许再赶用户去拍照扫描')
         self.assertEqual(captured, [], '扫描件报错时不许调模型')
 
     def test_corrupt_docx_human_error(self):

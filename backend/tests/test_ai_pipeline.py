@@ -264,8 +264,10 @@ class AiPipelineTest(unittest.TestCase):
                 {'target': 'questions', 'topic': '题' * 201},
                 {'target': 'questions', 'topic': 123},
                 {'target': 'questions', 'topic': '极限', 'difficulty': 9},
+                # essay（简答）已是合法题型（11 种之一，见
+                # question_routes.GENERATE_QTYPES）；非法值才该 400。
                 {'target': 'questions', 'topic': '极限',
-                 'qtypes': ['essay']},
+                 'qtypes': ['bogus_qtype']},
                 {'target': 'flashcards', 'topic': '极限'},
         ):
             r = self._create(body)
