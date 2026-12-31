@@ -296,4 +296,11 @@ export default {
   "你撤回了一条消息": "You recalled a message",
   "对方撤回了一条消息": "The other person recalled a message",
   "导出时间：": "Exported: ",
+  "查看更早的通知": "See earlier notices",
+  "更早的通知没加载出来，点此重试": "Earlier notices didn't load. Tap to retry",
+  "搜索成员": "Search members",
+  "搜索成员（备注、昵称或用户名）": "Search members (remark, nickname or username)",
+  "没有符合的成员，换个关键词试试": "No matching members. Try a different keyword.",
+  "一次最多发 2000 字，这条有 {n} 字，请分开发": "2000 characters max per message — this one has {n}. Please split it up",
+  "勾选的本来就都是已读，没动其他通知": "Everything selected was already read; nothing else was changed",
 }

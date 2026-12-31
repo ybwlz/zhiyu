@@ -55,7 +55,7 @@
       <!-- 群聊 -->
       <template v-if="filteredGroups.length">
         <div class="list-divider">{{ $t('群聊') }} · {{ filteredGroups.length }}</div>
-        <div v-for="g in filteredGroups" :key="g.id" class="msg-item" tabindex="0" role="button" :class="{ on: activeGroup === g.id, pinned: g.pinned }" @click="onConvRowClick(() => openGroup(g.id))" @contextmenu.prevent="openConvMenu($event, 'group', g)" @pointerdown="startLongPress($event, 'group', g)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openGroup(g.id)" @keydown.space.prevent="openGroup(g.id)" @keydown="openConvMenuKey($event, 'group', g)">
+        <div v-for="g in filteredGroups" :key="g.id" class="msg-item" tabindex="0" role="button" :class="{ on: activeGroup === g.id, pinned: g.pinned }" @click="onConvRowClick(() => openGroup(g.id))" @contextmenu.prevent="openConvMenu($event, 'group', g)" @pointerdown="startLongPress($event, 'group', g)" @pointermove="onConvPointerMove" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openGroup(g.id)" @keydown.space.prevent="openGroup(g.id)" @keydown="openConvMenuKey($event, 'group', g)">
           <div class="m-avatar group-avatar">
             <img loading="lazy" decoding="async" v-if="g.avatar" :src="thumbUrl(g.avatar, 96)" alt="" />
             <span v-else-if="groupPreview(g).length" class="group-collage" :class="'n' + groupPreview(g).length">
@@ -77,7 +77,7 @@
       <!-- 私聊 -->
       <template v-if="filteredConvs.length">
         <div class="list-divider">{{ $t('私聊') }} · {{ filteredConvs.length }}</div>
-        <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" tabindex="0" role="button" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id), pinned: c.pinned }" @click="onConvRowClick(() => openConv(c.peer.public_id || c.peer.id))" @contextmenu.prevent="openConvMenu($event, 'direct', c)" @pointerdown="startLongPress($event, 'direct', c)" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown.space.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown="openConvMenuKey($event, 'direct', c)">
+        <div v-for="c in filteredConvs" :key="c.peer.id" class="msg-item" tabindex="0" role="button" :class="{ on: !activeGroup && active === (c.peer.public_id || c.peer.id), pinned: c.pinned }" @click="onConvRowClick(() => openConv(c.peer.public_id || c.peer.id))" @contextmenu.prevent="openConvMenu($event, 'direct', c)" @pointerdown="startLongPress($event, 'direct', c)" @pointermove="onConvPointerMove" @pointerup="cancelLongPress" @pointerleave="cancelLongPress" @pointercancel="cancelLongPress" @keydown.enter.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown.space.prevent="openConv(c.peer.public_id || c.peer.id)" @keydown="openConvMenuKey($event, 'direct', c)">
           <div class="m-avatar">
             <img loading="lazy" decoding="async" v-if="c.peer.avatar" :src="thumbUrl(c.peer.avatar, 96)" alt="" />
             <span v-else>{{ (c.peer.remark || c.peer.nickname || c.peer.username || '?').slice(0, 1) }}</span>
@@ -142,6 +142,10 @@
             <div class="notice-content">{{ n.content }}</div>
             <div class="notice-time">{{ fmtTime(n.created_at) }}</div>
           </div>
+          <div v-if="notices.length < noticesTotal" class="earlier-bar">
+            <button v-if="noticesMoreError" type="button" class="earlier-btn err" :disabled="noticesLoadingMore" @click="loadMoreNotices">{{ noticesLoadingMore ? $t('正在加载…') : $t('更早的通知没加载出来，点此重试') }}</button>
+            <button v-else type="button" class="earlier-btn" :disabled="noticesLoadingMore" @click="loadMoreNotices">{{ noticesLoadingMore ? $t('正在加载…') : $t('查看更早的通知') }}</button>
+          </div>
         </div>
       </template>
 
@@ -162,7 +166,7 @@
             </span>
             <div class="ch-txt">
               <div class="ch-name">{{ gName }}</div>
-              <div class="ch-id">{{ $t('{n} 位成员', { n: gMembers.length }) }}</div>
+              <div class="ch-id">{{ $t('{n} 位成员', { n: gMembers.length || (activeGroupRow && activeGroupRow.member_count) || 0 }) }}</div>
             </div>
           </div>
           <button class="ch-manage" :data-tip="$t('搜索聊天记录')" :aria-label="$t('搜索群聊天记录')" @click="openGroupSearch"><AppIcon name="search" /></button>
@@ -226,7 +230,7 @@
             <div v-else-if="!mentionCandidates.length" class="mention-empty">{{ $t('没有匹配的群员') }}</div>
             <button v-for="(m, mi) in mentionCandidates" :key="m.id" type="button" class="mention-row" :class="{ active: mi === mentionIndex }" role="option" :aria-selected="mi === mentionIndex" @mouseenter="mentionIndex = mi" @click="pickMention(m)">
               <span class="mention-ava"><img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 64)" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
-              <span class="mention-name">{{ m.nickname || m.username }}</span>
+              <span class="mention-name">{{ m.remark || m.nickname || m.username }}</span>
               <span class="mention-uname">@{{ m.username }}</span>
             </button>
           </div>
@@ -439,9 +443,9 @@
             <div v-else-if="groupFriendsError" class="center empty">{{ $t('好友没加载出来，不是没有好友') }}<br /><button class="empty-go" type="button" @click="loadGroupFriends">{{ $t('重新加载') }}</button></div>
             <div v-else-if="!groupFriends.length" class="center empty">{{ $t('还没有好友，先添加好友再建群') }}<br /><button class="empty-go" type="button" @click="$router.push('/zhiyu/friends?tab=friends')">{{ $t('去添加好友') }}</button></div>
             <div v-else-if="!visibleGroupFriends.length" class="center empty">{{ $t('没有符合的好友，换个关键词试试') }}</div>
-            <div v-for="f in visibleGroupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="$t('选择{name}', { name: f.nickname || f.username })" :aria-checked="groupPick.includes(f.other_id)" @keydown.enter.prevent.self="togglePick(f.other_id)" @keydown.space.prevent.self="togglePick(f.other_id)" @click="togglePick(f.other_id)">
-              <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
-              <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
+            <div v-for="f in visibleGroupFriends" :key="f.other_id" class="g-user" :class="{ on: groupPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="$t('选择{name}', { name: f.remark || f.nickname || f.username })" :aria-checked="groupPick.includes(f.other_id)" @keydown.enter.prevent.self="togglePick(f.other_id)" @keydown.space.prevent.self="togglePick(f.other_id)" @click="togglePick(f.other_id)">
+              <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.remark || f.nickname || f.username || '?').slice(0, 1) }}</span></span>
+              <span class="g-uname">{{ f.remark || f.nickname || f.username }}<span v-if="f.remark && f.nickname" class="g-uid">{{ f.nickname }}</span><span class="g-uid">@{{ f.username }}</span></span>
               <span class="g-check">✓</span>
             </div>
           </div>
@@ -483,13 +487,15 @@
           </div>
           <p v-else class="g-note">{{ $t('只有群主能改群名和群公告，你可以查看成员、退群。') }}</p>
           <div class="g-label">{{ $t('成员（{n}）', { n: gMembers.length }) }}</div>
+          <input v-if="gMembers.length > 8" v-model="gMemberQuery" class="g-input g-search" type="search" :aria-label="$t('搜索成员')" :placeholder="$t('搜索成员（备注、昵称或用户名）')" />
           <div v-if="gDetailError" class="center empty">{{ $t('成员没加载出来') }}<br /><button class="empty-go" type="button" @click="loadGroupDetail(activeGroup)">{{ $t('重新加载') }}</button></div>
           <div class="g-pick g-pick-page">
-            <div v-for="m in gMembers" :key="m.id" class="g-user">
+            <div v-if="gMembers.length && !visibleMembers.length" class="center empty">{{ $t('没有符合的成员，换个关键词试试') }}</div>
+            <div v-for="m in visibleMembers" :key="m.id" class="g-user">
               <span class="g-avatar"><img loading="lazy" decoding="async" v-if="m.avatar" :src="thumbUrl(m.avatar, 96)" alt="" /><span v-else>{{ (m.nickname || m.username || '?').slice(0, 1) }}</span></span>
-              <span class="g-uname">{{ m.nickname || m.username }}<span v-if="m.id === groupOwnerId" class="g-owner-tag">{{ $t('群主') }}</span><span class="g-uid">@{{ m.username }}</span></span>
+              <span class="g-uname">{{ m.remark || m.nickname || m.username }}<span v-if="m.remark && m.nickname" class="g-uid">{{ m.nickname }}</span><span v-if="m.id === groupOwnerId" class="g-owner-tag">{{ $t('群主') }}</span><span class="g-uid">@{{ m.username }}</span></span>
               <span class="g-online" :class="{ on: m.online }">{{ m.online ? $t('在线') : $t('离线') }}</span>
-              <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" :data-tip="$t('移出')" :aria-label="$t('把{name}移出群聊', { name: m.nickname || m.username })" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
+              <button v-if="isGroupOwner && m.id !== meId" class="g-remove" type="button" :data-tip="$t('移出')" :aria-label="$t('把{name}移出群聊', { name: m.remark || m.nickname || m.username })" :disabled="!!gActBusy" @click="removeGroupMember(m)"><AppIcon name="x" /></button>
             </div>
           </div>
           <template v-if="isGroupOwner">
@@ -500,9 +506,9 @@
               <div v-else-if="groupFriendsError" class="center empty">{{ $t('好友没加载出来，不是没有好友') }}<br /><button class="empty-go" type="button" @click="loadGroupFriends">{{ $t('重新加载') }}</button></div>
               <div v-else-if="!addableFriends.length" class="center empty">{{ $t('没有可添加的好友') }}</div>
               <div v-else-if="!visibleAddableFriends.length" class="center empty">{{ $t('没有符合的好友，换个关键词试试') }}</div>
-              <div v-for="f in visibleAddableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="$t('选择{name}', { name: f.nickname || f.username })" :aria-checked="gAddPick.includes(f.other_id)" @keydown.enter.prevent.self="toggleAddPick(f.other_id)" @keydown.space.prevent.self="toggleAddPick(f.other_id)" @click="toggleAddPick(f.other_id)">
-                <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.nickname || f.username || '?').slice(0, 1) }}</span></span>
-                <span class="g-uname">{{ f.nickname || f.username }}<span class="g-uid">@{{ f.username }}</span></span>
+              <div v-for="f in visibleAddableFriends" :key="f.other_id" class="g-user" :class="{ on: gAddPick.includes(f.other_id) }" tabindex="0" role="checkbox" :aria-label="$t('选择{name}', { name: f.remark || f.nickname || f.username })" :aria-checked="gAddPick.includes(f.other_id)" @keydown.enter.prevent.self="toggleAddPick(f.other_id)" @keydown.space.prevent.self="toggleAddPick(f.other_id)" @click="toggleAddPick(f.other_id)">
+                <span class="g-avatar"><img loading="lazy" decoding="async" v-if="f.avatar" :src="thumbUrl(f.avatar, 96)" alt="" /><span v-else>{{ (f.remark || f.nickname || f.username || '?').slice(0, 1) }}</span></span>
+                <span class="g-uname">{{ f.remark || f.nickname || f.username }}<span v-if="f.remark && f.nickname" class="g-uid">{{ f.nickname }}</span><span class="g-uid">@{{ f.username }}</span></span>
                 <span class="g-check">✓</span>
               </div>
             </div>
@@ -622,12 +628,18 @@ export default {
       // 批次 12 任务 17：系统通知（用户侧入口）
       notices: [],
       noticesUnread: 0,
+      noticesTotal: 0, // 系统通知总数（翻更早用，此前只拉第一页 20 条）
+      noticesPage: 1,
+      noticesLoadingMore: false,
+      noticesMoreError: false,
       activeNotices: false,
       gTyping: [],
       gMemberCount: 0,
       lastTypingAt: 0,
       gAnnouncement: '',
       gAnnDraft: '',
+      gDetailName: '', // 群详情里的群名（列表没拉到时群头兜底，不装「群聊」）
+      gMemberQuery: '', // 群管理成员搜索（认备注/昵称/用户名）
       gDetailError: false,
       gActBusy: '',
       groupFriendsLoading: false,
@@ -694,7 +706,7 @@ export default {
       if (!this.draft.trim() && this.isAiPeer && this.aiPendingImages.length) return false
       return !this.draft.trim()
     },
-    gName() { const g = this.groups.find(x => x.id === this.activeGroup); return g ? g.name : t('群聊') },
+    gName() { const g = this.groups.find(x => x.id === this.activeGroup); return g ? g.name : (this.gDetailName || t('群聊')) },
     activeGroupRow() { return this.groups.find(x => x.id === this.activeGroup) || null },
     isGroupOwner() { return !!this.groupOwnerId && this.groupOwnerId === this.meId },
     addableFriends() {
@@ -703,6 +715,13 @@ export default {
     },
     visibleGroupFriends() { return this.filterFriends(this.groupFriends) },
     visibleAddableFriends() { return this.filterFriends(this.addableFriends) },
+    // 群管理成员搜索：认备注/昵称/用户名，人多不用干滚找人
+    visibleMembers() {
+      const q = this.normSearch(this.gMemberQuery.trim())
+      if (!q) return this.gMembers
+      return this.gMembers.filter(m => this.normSearch(
+        (m.remark || '') + ' ' + (m.nickname || '') + ' ' + (m.username || '')).includes(q))
+    },
     gTypingText() {
       if (!this.gTyping.length) return ''
       const names = this.gTyping.map(t => t.nickname || t.username).filter(Boolean)
@@ -722,30 +741,41 @@ export default {
       for (let i = this.gMsgs.length - 1; i >= 0; i--) if (this.gMsgs[i].sender_id === this.meId) return i
       return -1
     },
-    // 列表搜索：按对方昵称/用户名/群名/最新一条内容过滤（纯前端过滤，不请求后端）
+    // 列表搜索：按对方备注/昵称/用户名/群名/最新一条过滤（纯前端，
+    // 不请求后端）。预览显什么就搜什么：[图片]/[文件]/[语音]/撤回
+    // 占位/群发送者都认（此前只搜原文，图片正文是 URL 搜不到）；
+    // 大小写与全角归一（ＡＬＩＣＥ 能搜到 alice）。
     filteredConvs() {
-      const q = this.q.trim().toLowerCase()
+      const q = this.normSearch(this.q.trim())
       if (!q) return this.convs
-      return this.convs.filter(c => {
-        const name = ((c.peer.remark || '') + ' ' + (c.peer.nickname || '') + ' ' + (c.peer.username || '')).toLowerCase()
-        return name.includes(q) || (c.last || '').toLowerCase().includes(q)
-      })
+      return this.convs.filter(c => this.normSearch(
+        (c.peer.remark || '') + ' ' + (c.peer.nickname || '') + ' '
+        + (c.peer.username || '') + ' ' + (c.last || '') + ' '
+        + this.previewOf(c.last, c.last_kind)).includes(q))
     },
     filteredGroups() {
-      const q = this.q.trim().toLowerCase()
+      const q = this.normSearch(this.q.trim())
       if (!q) return this.groups
-      return this.groups.filter(g => (g.name || '').toLowerCase().includes(q) || (g.last_content || '').toLowerCase().includes(q))
+      return this.groups.filter(g => this.normSearch(
+        (g.name || '') + ' ' + (g.last_content || '') + ' '
+        + (g.last_sender_name || '') + ' '
+        + this.groupPreviewText(g)).includes(q))
     },
     showAi() {
-      const q = this.q.trim().toLowerCase()
+      const q = this.normSearch(this.q.trim())
       if (!q) return true
-      return 'ai 助手'.includes(q) || 'ai助手'.includes(q) || t('官方账号').toLowerCase().includes(q) || t('随时问我问题，对话会一直保留').toLowerCase().includes(q) || t('AI 助手').toLowerCase().includes(q)
+      return this.normSearch('ai 助手 ai助手 ' + ((this.aiInfo && this.aiInfo.nickname) || '')
+        + ' ' + t('官方账号') + ' ' + t('随时问我问题，对话会一直保留')
+        + ' ' + t('AI 助手')).includes(q)
     },
-    // 系统通知入口：无搜索时常驻置顶；搜索时只在关键词相关时出现
+    // 系统通知入口：无搜索时常驻置顶；搜索时标题/最新一条标题
+    // 内容相关就出现（此前搜通知标题搜不到入口）
     showNotices() {
-      const q = this.q.trim().toLowerCase()
+      const q = this.normSearch(this.q.trim())
       if (!q) return true
-      return t('系统通知').toLowerCase().includes(q) || '通知'.includes(q) || '站长'.includes(q)
+      const latest = this.latestNotice
+      return this.normSearch(t('系统通知') + ' 通知 站长 '
+        + (latest ? latest.title + ' ' + latest.content : '')).includes(q)
     },
     latestNotice() { return this.notices.length ? this.notices[0] : null },
     // 列表全部未读（单聊+群聊+系统通知），全部已读入口据此显数/禁用
@@ -805,6 +835,8 @@ export default {
       if (this.menuOpen && !e.target.closest('.msg-menu, .msg-menu-btn')) this.menuOpen = false
     },
     thumbUrl,
+    // 搜索归一：全角转半角 + 小写，备注/用户名大小写全角都认
+    normSearch(s) { return String(s || '').normalize('NFKC').toLowerCase() },
     tmpId() { return 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) },
     // 发送中切走、回来前失败：失败气泡按会话暂存，进原会话时
     // 拼回列表（此前切走即丢，toast 说能重发却找不到气泡）
@@ -961,9 +993,16 @@ export default {
     async loadNotices() {
       const seq = (this._listSeq.notices = (this._listSeq.notices || 0) + 1)
       try {
-        const res = await api.get('/notices')
+        const res = await api.get('/notices?page=1&size=20')
         if (seq !== this._listSeq.notices) return true // 有更新的一路在飞，旧响应不盖
-        this.notices = res.data.items || []
+        const first = res.data.items || []
+        // 已翻出的更早通知保留在尾部：轮询只刷新第一页，
+        // 不把人刚翻到的旧通知冲掉
+        const seen = new Set(first.map(n => n.id))
+        const older = this.notices.filter(n => !seen.has(n.id)
+          && (!first.length || n.id < first[first.length - 1].id))
+        this.notices = first.concat(older)
+        this.noticesTotal = res.data.total ?? this.notices.length
         this.noticesUnread = res.data.unread || 0
         this.markListPart('notices', true)
         return true
@@ -971,6 +1010,23 @@ export default {
         if (seq === this._listSeq.notices) this.markListPart('notices', false)
         return false
       }
+    },
+    // 系统通知翻更早：后端分页，此前只拉第一页 20 条，
+    // 第 21 条起在消息页永远看不到
+    async loadMoreNotices() {
+      if (this.noticesLoadingMore || this.notices.length >= this.noticesTotal) return
+      this.noticesLoadingMore = true
+      this.noticesMoreError = false
+      const nextPage = Math.floor(this.notices.length / 20) + 1
+      try {
+        const res = await api.get('/notices?page=' + nextPage + '&size=20')
+        const seen = new Set(this.notices.map(n => n.id))
+        this.notices = this.notices.concat(
+          (res.data.items || []).filter(n => !seen.has(n.id)))
+        this.noticesTotal = res.data.total ?? this.notices.length
+        this.noticesPage = nextPage
+      } catch (e) { this.noticesMoreError = true }
+      this.noticesLoadingMore = false
     },
     async openNotices() {
       this.resetDmSearch()
@@ -1034,6 +1090,10 @@ export default {
       this.gHasMore = false; this.gNextBefore = null; this.gEarlierError = false; this.gEarlierLoading = false
       this.gHasMoreAfter = false; this.gNextAfter = null; this.gLaterLoading = false
       this.gMsgs = []
+      // 上一个群的成员/公告/群主不许串到这个群（详情拉失败时
+      // 旧成员还挂着会认错人、@错人）
+      this.gMembers = []; this.groupOwnerId = 0
+      this.gAnnouncement = ''; this.gDetailName = ''; this.gDetailError = false
       this.chatLoading = true
       this.restoreDraft()
       await Promise.all([this.loadGMsgs(), this.loadGroupDetail(gid)])
@@ -1295,9 +1355,12 @@ export default {
       if (g) g.unread_count = 0
     },
     filterFriends(list) {
-      const q = this.groupPickQuery.trim().toLowerCase()
+      const q = this.normSearch(this.groupPickQuery.trim())
       if (!q) return list
-      return list.filter(f => ((f.nickname || '') + ' ' + (f.username || '')).toLowerCase().includes(q))
+      // 认好友备注（后端 /friends 带 remark，此前只搜昵称/用户名，
+      // 备注了「同桌」建群时搜同桌搜不到人）
+      return list.filter(f => this.normSearch(
+        (f.remark || '') + ' ' + (f.nickname || '') + ' ' + (f.username || '')).includes(q))
     },
     // 最新页合并进已加载列表：同 id 以最新页为准（已读数等），更早的保留在前
     mergeLatest(oldList, latest) {
@@ -1413,12 +1476,22 @@ export default {
         this.gMembers = res.data.members || []
         this.groupOwnerId = (res.data.group && res.data.group.owner_id) || 0
         this.gAnnouncement = (res.data.group && res.data.group.announcement) || ''
+        this.gDetailName = (res.data.group && res.data.group.name) || ''
         this.gDetailError = false
-      } catch (e) { this.gDetailError = true /* 成员拉不到不挡看消息，群管理页明说可重试 */ }
+      } catch (e) {
+        // 旧群的失败不许串到已切过去的群头上装成员没加载出来
+        if (gid === this.activeGroup) this.gDetailError = true
+      }
     },
     async sendGroup() {
       const text = this.draft.trim()
       if (!text || this.sending) return
+      // 超长先明说、草稿留输入框（此前清空输入留一个永远
+      // 重发不出去的失败气泡，后端上限 2000 字）
+      if (text.length > 2000) {
+        toast.warning(t('一次最多发 2000 字，这条有 {n} 字，请分开发', { n: text.length }))
+        return
+      }
       this.sending = true
       this.draft = ''
       this.drafts[this.draftKey()] = ''
@@ -1598,7 +1671,12 @@ export default {
         await api.post('/messages/clear', { to_user_id: this.active })
         this.msgs = []
         this.aiLocalMsgs = [] // AI 会话图片回合只活在内存里，清空时一并清掉
+        // 分页游标一并重置，免得「加载更早」把已清的又拉回来；
+        // 会话列表刷新，预览不再留着已清掉的最后一条
+        this.hasMore = false; this.nextBefore = null
+        this.dmHasMoreAfter = false; this.dmNextAfter = null
         this.clearOpen = false
+        this.loadConvs()
         toast.success(t('聊天记录已清空'))
       } catch (e) { toast.error(e.response?.data?.error || t('清空失败')) }
       this.gBusy = false
@@ -1653,6 +1731,10 @@ export default {
       if (this.isAiPeer && this.aiPendingImages.length) return this.sendAiImageTurn()
       const text = this.draft.trim()
       if (!text || this.sending) return
+      if (text.length > 2000) {
+        toast.warning(t('一次最多发 2000 字，这条有 {n} 字，请分开发', { n: text.length }))
+        return
+      }
       this.sending = true
       this.draft = ''
       this.drafts[this.draftKey()] = ''
@@ -1780,7 +1862,10 @@ export default {
     // 图片消息 = 内容本身就是图片 URL（/uploads/images/...），走现有 /api/upload/image
     // 上传后把 URL 当正文发出去；气泡里按 URL 渲染成图，列表预览显示「[图片]」
     isImageMsg(c) {
-      return typeof c === 'string' && /^\/uploads\/images\/[^\s]+\.(png|jpe?g|gif|webp)$/i.test(c.trim())
+      // 后端回消息时给正文里的图片地址加签名（?exp=&sig=），
+      // 判定要认带签名的形态，否则图片气泡显一串签名 URL 原文
+      return typeof c === 'string'
+        && /^\/uploads\/images\/[^\s?]+\.(png|jpe?g|gif|webp)(\?[^\s]*)?$/i.test(c.trim())
     },
     previewOf(c, kind) {
       if (!c) return ''
@@ -2263,12 +2348,17 @@ export default {
     },
     // ── 群管理（整页） ──
     async openGroupSettings() {
+      const gid = this.activeGroup
       this.gNewName = this.gName
       this.gAddPick = []
       this.groupPickQuery = ''
+      this.gMemberQuery = ''
       this.groupPage = 'settings'
-      await this.loadGroupDetail(this.activeGroup)
+      await this.loadGroupDetail(gid)
+      // 等待期间切了群/关了页：旧群的公告草稿不许盖到新群上
+      if (gid !== this.activeGroup || this.groupPage !== 'settings') return
       this.gAnnDraft = this.gAnnouncement
+      this.gNewName = this.gName
       this.loadGroupFriends()
     },
     async saveGroupName() {
@@ -2312,7 +2402,7 @@ export default {
     async removeGroupMember(m) {
       if (this.gActBusy) return
       try {
-        await confirmDialog(t('确定把「{name}」移出群聊吗？', { name: m.nickname || m.username }), t('移出成员'), { confirmButtonText: t('移出'), cancelButtonText: t('取消'), type: 'warning' })
+        await confirmDialog(t('确定把「{name}」移出群聊吗？', { name: m.remark || m.nickname || m.username }), t('移出成员'), { confirmButtonText: t('移出'), cancelButtonText: t('取消'), type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'remove'
       try {
@@ -2375,17 +2465,38 @@ export default {
     openConvMenu(e, scope, row) {
       const name = scope === 'group' ? row.name : (row.peer.remark || row.peer.nickname || row.peer.username || t('会话'))
       const targetId = scope === 'group' ? row.id : row.peer.id
-      const x = Math.min(e.clientX || 16, window.innerWidth - 220)
-      const y = Math.min(e.clientY || 16, window.innerHeight - 190)
+      // 钳位不冲屏：窄屏（200% 缩放等效 195）旧算法算出负坐标；
+      // 英文长说明时菜单比估算高，渲染后再按实测尺寸收回屏内
+      const x = Math.max(8, Math.min(e.clientX || 16, window.innerWidth - 220))
+      const y = Math.max(8, Math.min(e.clientY || 16, window.innerHeight - 230))
       this.convMenu = { scope, targetId, name, pinned: !!row.pinned, muted: !!row.muted, x, y, busy: false, row }
+      this.$nextTick(() => {
+        const el = document.querySelector('.conv-menu')
+        if (!el || !this.convMenu) return
+        const r = el.getBoundingClientRect()
+        if (r.right > window.innerWidth - 8) {
+          this.convMenu.x = Math.max(8, window.innerWidth - r.width - 8)
+        }
+        if (r.bottom > window.innerHeight - 8) {
+          this.convMenu.y = Math.max(8, window.innerHeight - r.height - 8)
+        }
+      })
     },
     startLongPress(e, scope, row) {
       if (e.pointerType === 'mouse') return // 桌面走右键，长按只给触屏
       this.cancelLongPress()
+      this._lpStart = { x: e.clientX, y: e.clientY }
       this._lpTimer = setTimeout(() => {
         this._lpFiredAt = Date.now()
         this.openConvMenu(e, scope, row)
       }, 550)
+    },
+    // 按住滑动列表不是长按：移动超过一点就取消，免得滚到一半
+    // 菜单自己弹出来
+    onConvPointerMove(e) {
+      if (!this._lpTimer || !this._lpStart) return
+      if (Math.abs(e.clientX - this._lpStart.x) > 10
+        || Math.abs(e.clientY - this._lpStart.y) > 10) this.cancelLongPress()
     },
     cancelLongPress() {
       if (this._lpTimer) { clearTimeout(this._lpTimer); this._lpTimer = null }
@@ -2403,27 +2514,36 @@ export default {
         (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
         String(b.last_at || b.created_at || '').localeCompare(String(a.last_at || a.created_at || '')))
     },
+    // 把置顶/免打扰落到当前列表里那一条：轮询会把 convs/groups
+    // 换成新行对象，写打开菜单时的旧行等于没写（改动闪没、
+    // 失败回滚也回不到眼前这条）。找不到就跳过，不动别的会话。
+    applyConvPref(scope, targetId, field, value) {
+      const row = scope === 'group'
+        ? this.groups.find(g => g.id === targetId)
+        : this.convs.find(c => c.peer && c.peer.id === targetId)
+      if (row) row[field] = value
+      if (scope === 'group') this.sortGroups(); else this.sortConvs()
+      return row
+    },
     async toggleConvPref(field) {
       const menu = this.convMenu
       if (!menu || menu.busy) return
-      const row = menu.row
-      const before = !!row[field]
+      const before = !!menu[field]
       const next = !before
       menu.busy = true
-      row[field] = next // 先乐观更新，失败回滚
-      if (menu.scope === 'group') this.sortGroups(); else this.sortConvs()
+      menu[field] = next
+      this.applyConvPref(menu.scope, menu.targetId, field, next) // 先乐观更新，失败回滚
       try {
         const res = await api.put('/messages/conversation-pref',
           { scope: menu.scope, target_id: menu.targetId, [field]: next })
-        row.pinned = !!res.data.pinned
-        row.muted = !!res.data.muted
-        if (menu.scope === 'group') this.sortGroups(); else this.sortConvs()
+        this.applyConvPref(menu.scope, menu.targetId, 'pinned', !!res.data.pinned)
+        this.applyConvPref(menu.scope, menu.targetId, 'muted', !!res.data.muted)
         this.convMenu = null
         toast.success(field === 'pinned' ? (next ? t('已置顶') : t('已取消置顶'))
           : (next ? t('已开启免打扰，未读照常显示') : t('已取消免打扰')))
       } catch (e) {
-        row[field] = before // 回滚到原样，不假装改成了
-        if (menu.scope === 'group') this.sortGroups(); else this.sortConvs()
+        menu[field] = before
+        this.applyConvPref(menu.scope, menu.targetId, field, before) // 只回滚该条
         toast.error((e.response?.data?.error || t('没改成')) + t('，已恢复原样'))
         menu.busy = false
       }

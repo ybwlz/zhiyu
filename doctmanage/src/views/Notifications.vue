@@ -30,7 +30,7 @@
       <div v-if="refreshError" class="nt-refresh-err">{{ refreshError }}
         <button type="button" @click="load()">{{ $t('重试') }}</button></div>
       <div v-for="n in items" :key="n.id" class="nt-item" :class="{ unread: !n.is_read, picked: picked.has(n.id) }"
-        role="button" tabindex="0" @click="onItem(n)" @keyup.enter="onItem(n)" @keydown.space.prevent.self="onItem(n)">
+        role="button" tabindex="0" @click="onItem(n)" @keyup.enter.self="onItem(n)" @keydown.space.prevent.self="onItem(n)">
         <input v-if="batch" type="checkbox" class="nt-check" :checked="picked.has(n.id)"
           :aria-label="$t('勾选：{a}', { a: notiText(n) })" @click.stop="togglePick(n)" />
         <span class="nt-icon"><AppIcon :name="notiIcon(n.type)" /></span>
@@ -224,9 +224,12 @@ async function markSelectedRead() {
   if (!ids.length || busy.value) return
   busy.value = true
   try {
+    const unreadPicked = items.value.filter(n => picked.value.has(n.id) && !n.is_read).length
     await api.post('/notifications/read', { ids })
     items.value.forEach(n => { if (picked.value.has(n.id) && !n.is_read) { n.is_read = 1; decUnread(n) } })
-    toast.success(tr('已把 {a} 条标为已读，没勾的没动', { a: ids.length }))
+    toast.success(unreadPicked
+      ? tr('已把 {a} 条标为已读，没勾的没动', { a: unreadPicked })
+      : tr('勾选的本来就都是已读，没动其他通知'))
     toggleBatch()
   } catch (e) { toast.error(humanError(e, tr('标已读没成功，可以重试'))) }
   busy.value = false
@@ -274,7 +277,7 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis);
 <style scoped>
 .nt-page { padding: var(--page-pad-top) 32px 40px; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .nt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.nt-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); }
+.nt-back { border: none; background: transparent; font-size: 18px; color: var(--text1); cursor: pointer; padding: 2px var(--sp-1); min-width: 40px; min-height: 40px; }
 .nt-title { margin: 0; font-size: 17px; font-weight: var(--fw-xbold); color: var(--text1); }
 .nt-unread { font-size: var(--fs-sm); color: var(--brand-1); font-weight: var(--fw-bold); }
 .nt-act { margin-left: auto; min-height: 40px; border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: var(--fs-sm); }

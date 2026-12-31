@@ -13,12 +13,15 @@ export function mentionQueryAtEnd(text, cursor) {
   return m ? m[1] : null
 }
 
-// 候选过滤：排除自己，按昵称/用户名包含过滤（大小写不敏感），上限 8。
+// 候选过滤：排除自己，按备注/昵称/用户名包含过滤（大小写与
+// 全角不敏感，备注了「同桌」打 @同桌 也能选到），上限 8。
 export function filterMentionCandidates(list, query, meId, limit = 8) {
-  const q = (query || '').trim().toLowerCase()
+  const norm = s => String(s || '').normalize('NFKC').toLowerCase()
+  const q = norm((query || '').trim())
   return (list || []).filter(p => p.id !== meId && (!q
-    || (p.nickname || '').toLowerCase().includes(q)
-    || (p.username || '').toLowerCase().includes(q))).slice(0, limit)
+    || norm(p.remark).includes(q)
+    || norm(p.nickname).includes(q)
+    || norm(p.username).includes(q))).slice(0, limit)
 }
 
 // 上下键移动选中项：两端绕回；无候选回 -1。

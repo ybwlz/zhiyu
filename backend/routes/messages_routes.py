@@ -622,15 +622,26 @@ def _release_attachments(att_values):
 @bp.route('/api/messages/clear', methods=['POST'])
 @require_login
 def message_clear(user):
-    """清空与某人的私信记录（双方消息都删）"""
-    data = request.get_json(silent=True) or {}
-    to_user_id = int(data.get('to_user_id') or 0)
-    if not to_user_id:
+    """清空与某人的私信记录（双方消息都删）。
+
+    to_user_id 认 public_id 或数字 id（网页 openConv 传 public_id，
+    此前 int() 对随机串直接抛错 500，清空永远失败）；非法参数
+    400/404 明说，不 500。"""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': '参数错误'}), 400
+    raw = data.get('to_user_id')
+    if isinstance(raw, bool) or not isinstance(raw, (str, int)):
         return jsonify({'error': '参数错误'}), 400
     conn = get_conn()
     doomed = []
     try:
         with conn.cursor() as cur:
+            to_user_id, err = _resolve_dm_peer(cur, str(raw).strip())
+            if err:
+                return err
+            if to_user_id == user['id']:
+                return jsonify({'error': '参数错误'}), 400
             # 配额接线：删前记下文件附件，删后释放引用
             cur.execute(
                 "SELECT attachment FROM messages WHERE ((sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)) AND kind IN ('file','voice')",
@@ -858,7 +869,9 @@ def group_detail(gid, user=None):
                 return err
             cur.execute("SELECT id, name, owner_id, avatar, announcement, CAST(created_at AS CHAR) AS created_at FROM chat_groups WHERE id=%s", (gid,))
             g = cur.fetchone()
-            cur.execute("SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar, u.avatar_index AS author_avatar_index, u.online_visible FROM chat_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=%s", (gid,))
+            # 成员带查看者给的好友备注 remark（网页成员列表/@候选认
+            # 备注，此前只有昵称，备注了也认不出人）；没备注回空串
+            cur.execute("SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar, u.avatar_index AS author_avatar_index, u.online_visible, COALESCE(fr.remark, '') AS remark FROM chat_group_members m JOIN users u ON u.id=m.user_id LEFT JOIN friend_remarks fr ON fr.user_id=%s AND fr.friend_id=u.id WHERE m.group_id=%s", (user['id'], gid))
             members = cur.fetchall()
             for m in members:
                 m['online'] = _is_online(m['id']) and (
