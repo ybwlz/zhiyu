@@ -90,17 +90,17 @@
         </div>
         <label>{{ $t('抽几张') }} <select v-model.number="genCount"><option v-for="n in [5, 10, 15, 20]" :key="n" :value="n">{{ $t('{a} 张', { a: n }) }}</option></select></label>
         <p v-if="!genNoteId" class="hint">{{ $t('先挑一篇笔记才能生成。') }}</p>
-        <button type="button" class="pill primary submit" :disabled="genBusy || !genNoteId" @click="startGenerate">
+        <button type="button" class="pill primary submit" :disabled="genBusy || genSaving || !genNoteId" @click="startGenerate">
           {{genBusy ? $t('AI 抽卡中…') : $t('让 AI 抽卡')}}</button>
         <p v-if="genError" class="err">{{ genError }}</p>
         <template v-if="genDrafts.length">
           <p class="hint">{{ $t('草稿 {a} 张，还没收进牌组，已勾选 {b} 张。来源《{c}》。', { a: genDrafts.length, b: genPicked.length, c: genSourceTitle || $t('未命名') }) }}</p>
           <label v-for="(c, i) in genDrafts" :key="i" class="draft-row">
-            <input type="checkbox" :checked="genPicked.includes(i) || genSaved.includes(i)" :disabled="genSaved.includes(i)" @change="toggleGen(i)" />
+            <input type="checkbox" :checked="genPicked.includes(i) || genSaved.includes(i)" :disabled="genSaved.includes(i) || genSaving" @change="toggleGen(i)" />
             <span class="draft-main"><b>{{ c.front }}</b><span v-if="genSaved.includes(i)" class="meta">{{ $t('已收进牌组') }}</span><span class="meta">{{ c.back }}</span>
             <span v-if="c.source_quote" class="meta">{{ $t('原文：{a}', { a: c.source_quote }) }}</span></span>
           </label>
-          <button type="button" class="pill primary submit" :disabled="genSaving || !genPicked.length" @click="saveGenDrafts">
+          <button type="button" class="pill primary submit" :disabled="genSaving || genBusy || !genPicked.length" @click="saveGenDrafts">
             {{genSaving ? $t('收进牌组中…') : $t('确认收进牌组（{a} 张）', { a: genPicked.length })}}</button>
         </template>
       </div>
@@ -186,8 +186,9 @@ async function loadAll(more = false) {
   if (!more) { loading.value = true; loadError.value = ''; appliedQuery.value = cardQuery.value.trim(); appliedDeck.value = deckFilter.value }
   try {
     const params = { page: more ? page.value + 1 : 1, limit: 20 }
-    if (deckFilter.value !== null) params.deck = deckFilter.value
-    if (cardQuery.value.trim()) params.q = cardQuery.value.trim()
+    // 分页认已提交的搜索词/分组：改字没点搜索就加载更多，不把另一组卡拼进来
+    if (appliedDeck.value !== null) params.deck = appliedDeck.value
+    if (appliedQuery.value) params.q = appliedQuery.value
     const [r, d] = await Promise.all([
       api.get('/flashcards', { params }),
       more ? Promise.resolve(null) : api.get('/flashcards/decks'),
@@ -246,7 +247,7 @@ function toggleGen(i) {
     ? genPicked.value.filter(x => x !== i) : [...genPicked.value, i]
 }
 async function startGenerate() {
-  if (genBusy.value || !genNoteId.value) return
+  if (genBusy.value || genSaving.value || !genNoteId.value) return
   genBusy.value = true; genError.value = ''; genDrafts.value = []; genPicked.value = []; genSaved.value = []
   const note = genNotes.value.find(n => n.id === genNoteId.value)
   try {
@@ -263,7 +264,7 @@ async function startGenerate() {
   genBusy.value = false
 }
 async function saveGenDrafts() {
-  if (genSaving.value || !genPicked.value.length) return
+  if (genSaving.value || genBusy.value || !genPicked.value.length) return
   genSaving.value = true; genError.value = ''
   const picked = [...genPicked.value].sort((a, b) => a - b)
   const failed = []
@@ -272,7 +273,7 @@ async function saveGenDrafts() {
     try { await api.post('/flashcards', flashcardConfirmPayload(genDrafts.value[i])); saved += 1; genSaved.value = [...genSaved.value, i] }
     catch { failed.push(i) }
   }
-  if (saved) toast.success(tr('收进牌组 {a} 张', { a: saved }))
+  if (saved) { toast.success(tr('收进牌组 {a} 张', { a: saved })); dueLoaded.value = false }
   if (failed.length) {
     genError.value = tr('{a} 张没收进去，草稿还留着，只重试没成的', { a: failed.length })
     genPicked.value = failed
@@ -297,6 +298,7 @@ async function saveEdit() {
       deck: editForm.value.deck.trim(),
     })
     toast.success(tr('改好了，复习进度照旧'))
+    dueLoaded.value = false // 今日队列里可能是旧内容，重拉
     editing.value = null
     switchTab('all')
   } catch (e) { toast.error(errMsg(e, tr('没保存上，改动还在这一页，改好再点一次'))) }
@@ -326,8 +328,8 @@ async function backfillAfterRemove() {
   if (!hasMore.value) return
   try {
     const params = { page: page.value, limit: 20 }
-    if (deckFilter.value !== null) params.deck = deckFilter.value
-    if (cardQuery.value.trim()) params.q = cardQuery.value.trim()
+    if (appliedDeck.value !== null) params.deck = appliedDeck.value
+    if (appliedQuery.value) params.q = appliedQuery.value
     const r = await api.get('/flashcards', { params })
     const known = new Set(cards.value.map(x => x.id))
     const fresh = (r.data.data?.items || []).filter(x => !known.has(x.id))
@@ -344,6 +346,7 @@ async function del(c) {
   try {
     await api.delete(`/flashcards/${c.id}`)
     cards.value = cards.value.filter(x => x.id !== c.id)
+    dueLoaded.value = false // 已删卡不能还留在今日队列里
     toast.success(tr('这张卡删掉了'))
     backfillAfterRemove()
   } catch (e) { toast.error(errMsg(e, tr('删除失败，卡片还在'))) }
@@ -416,6 +419,10 @@ onMounted(loadDue)
 .draft-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 2px; min-height: 40px; border-bottom: 1px solid var(--border); cursor: pointer; }
 .draft-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } }
+@media (max-width: 600px) {
+  .seg { display: flex; flex-wrap: nowrap; width: 100%; box-sizing: border-box; }
+  .seg button { flex: 1; min-width: 0; padding: 6px 2px; white-space: normal; line-height: 1.25; font-size: 12.5px; }
+}
 
 /* 桌面宽屏放宽一档（2026-12-29）：860 在 1920 只占半屏 */
 @media (min-width: 1440px) { .box-page { max-width: 1060px; } }

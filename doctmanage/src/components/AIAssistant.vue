@@ -55,7 +55,7 @@
           <div class="ai-header-right">
             <button class="ai-close" type="button" :data-tip="$t('换形象')" :aria-label="$t('换形象')" :aria-expanded="characterPickerOpen" @click="characterPickerOpen = !characterPickerOpen"><AppIcon name="smile" /></button>
             <button class="ai-close" type="button" :data-tip="$t('会话历史')" :aria-label="$t('会话历史')" :aria-expanded="sessionsOpen" @click="sessionsOpen = !sessionsOpen"><AppIcon name="clock" /></button>
-            <button class="ai-close" type="button" :data-tip="$t('清空对话')" :aria-label="$t('清空对话')" @click="clearChat"><AppIcon name="trash" /></button>
+            <button class="ai-close" type="button" :data-tip="$t('清空对话')" :aria-label="$t('清空对话')" :disabled="thinking" @click="clearChat"><AppIcon name="trash" /></button>
             <!-- 导出对话（批次12-任务13）：当前会话导出成 .md 文件下载 -->
             <button class="ai-close" type="button" :data-tip="$t('导出对话')" :aria-label="$t('导出对话')" :disabled="!hasUserMessage" @click="exportChat"><AppIcon name="download" /></button>
             <!-- 整页模式：返回上一页（浮窗模式仍是关闭） -->
@@ -798,7 +798,7 @@ watch(pageInfo, () => { loadCurrentNoteTitle() })
 
 // 清空当前 AI 对话（回到欢迎消息）
 const clearChat = () => {
-  if (!hasUserMessage.value) return
+  if (thinking.value || !hasUserMessage.value) return // 思考中清空会让流式回答写进已丢弃的消息
   confirmDialog(tr('确定清空与 AI 助手的本次对话吗？'), tr('清空对话'), {
     confirmButtonText: tr('清空'), cancelButtonText: tr('取消'), type: 'warning',
   }).then(() => {

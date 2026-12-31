@@ -57,7 +57,7 @@
     </div>
     <!-- 完成态 -->
     <EmptyState v-else-if="loaded" icon="sparkles" :title="$t('今日复习完成')"
-      :text="!statsKnown ? $t('今天没有到期的了') : stats.done_today ? $t('今天共复习 {a} 条', { a: stats.done_today }) : $t('还没有需要复习的笔记')"
+      :text="!statsKnown ? $t('复习情况没加载出来') : stats.done_today ? $t('今天共复习 {a} 条', { a: stats.done_today }) : $t('还没有需要复习的笔记')"
       :hint="$t('去「发现」里看看别人的笔记，或从「我的」里把笔记加入复习')"
       :cta-text="$t('去发现')" :secondary-cta-text="$t('我的笔记')"
       @cta="$router.push('/zhiyu/notes')" @cta-secondary="$router.push('/zhiyu/admin')" />
@@ -106,7 +106,7 @@ async function load() {
   } catch (e) {
     loadError.value = e?.response?.data?.error || tr('复习列表加载失败')
   }
-  loadStats()
+  await loadStats()
   loaded.value = true
 }
 
@@ -118,7 +118,7 @@ async function grade(g) {
     queue.value.shift()
     // 让底栏角标跟着减
     window.dispatchEvent(new CustomEvent('zhiyu:review-changed'))
-    loadStats()
+    await loadStats() // 最后一张打完等统计回来，完成态不报旧数
   } catch (e) {
     toast.error(e?.response?.data?.error || tr('提交失败'))
   } finally {

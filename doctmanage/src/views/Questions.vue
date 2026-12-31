@@ -266,7 +266,7 @@
           <template v-else>
             <button type="button" class="pill" @click="genStep = 1">{{ $t('上一步') }}</button>
             <span class="gen-summary">{{ genSummary }}</span>
-            <button type="button" class="pill primary submit" :disabled="generating || !genQtypes.length" @click="generate">
+            <button type="button" class="pill primary submit" :disabled="generating || savingDrafts || !genQtypes.length" @click="generate">
               {{generating ? $t('AI 出题中…') : $t('让 AI 出题')}}</button>
           </template>
         </div>
@@ -291,12 +291,12 @@
             <span v-if="drafts[draftIdx].source_note_title" class="draft-exp">{{ $t('出自《{a}》', { a: drafts[draftIdx].source_note_title }) }}</span>
           </div>
           <div class="row-acts wrap">
-            <label class="keep-check"><input type="checkbox" :checked="draftPicked.includes(draftIdx) || draftSaved.includes(draftIdx)" :disabled="draftSaved.includes(draftIdx)" @change="toggleDraft(draftIdx)" /> {{draftSaved.includes(draftIdx) ? $t('已入库') : $t('这道留下')}}</label>
+            <label class="keep-check"><input type="checkbox" :checked="draftPicked.includes(draftIdx) || draftSaved.includes(draftIdx)" :disabled="draftSaved.includes(draftIdx) || savingDrafts" @change="toggleDraft(draftIdx)" /> {{draftSaved.includes(draftIdx) ? $t('已入库') : $t('这道留下')}}</label>
             <button type="button" class="pill small" @click="askAi(drafts[draftIdx])">{{ $t('问 AI 这道题') }}</button>
           </div>
         </div>
         <p v-if="genError" class="err">{{ genError }}</p>
-        <button type="button" class="pill primary submit" :disabled="savingDrafts || !draftPicked.length" @click="saveDrafts">
+        <button type="button" class="pill primary submit" :disabled="savingDrafts || generating || !draftPicked.length" @click="saveDrafts">
           {{savingDrafts ? $t('入库中…') : $t('确认入库（{a} 道）', { a: draftPicked.length })}}</button>
       </template>
     </template>
@@ -557,17 +557,22 @@ const cur = computed(() => queue.value[idx.value] || {})
 const answerKeys = computed(() => Array.isArray(result.value?.answer) ? result.value.answer : [result.value?.answer])
 const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?.error || d
 
+let loadSeq = 0 // 切 tab 竞态守卫：旧请求后回来不盖新列表/新队列
 async function loadPractice() {
+  const seq = ++loadSeq
   loading.value = true; loadError.value = ''
   try {
     const r = await api.get('/questions/draw', { params: { count: 10 } })
+    if (seq !== loadSeq) return
     queue.value = r.data.data?.items || []
     idx.value = 0; answers.value = {}; quoteOpen.value = false
     redoingWrong.value = false; savedPractice.value = null
-  } catch (e) { loadError.value = errMsg(e, tr('抽题失败')) }
-  loading.value = false
+  } catch (e) { if (seq === loadSeq) loadError.value = errMsg(e, tr('抽题失败')) }
+  if (seq === loadSeq) loading.value = false
 }
 async function loadList(more = false) {
+  const seq = ++loadSeq
+  const atTab = tab.value
   if (!more) { loading.value = true; loadError.value = '' }
   try {
     const path = tab.value === 'wrong' ? '/questions/wrong-book' : '/questions'
@@ -577,16 +582,18 @@ async function loadList(more = false) {
       if (wrongQtype.value) params.qtype = wrongQtype.value
     }
     const r = await api.get(path, { params })
+    if (seq !== loadSeq || atTab !== tab.value) return
     const got = r.data.data?.items || []
     items.value = more ? [...items.value, ...got] : got
     if (more) page.value += 1; else page.value = 1
     hasMore.value = !!r.data.data?.has_more
     moreError.value = ''
   } catch (e) {
+    if (seq !== loadSeq) return
     if (more) moreError.value = errMsg(e, tr('更多题目没加载出来，已看到的还在'))
     else loadError.value = errMsg(e, tr('题目加载失败'))
   }
-  loading.value = false; loadingMore.value = false
+  if (seq === loadSeq) { loading.value = false; loadingMore.value = false }
 }
 function refilterWrong() { loadList() }
 function switchTab(t, fromRoute = false) {
@@ -596,27 +603,31 @@ function switchTab(t, fromRoute = false) {
     router.replace({ path: route.path, query: { ...route.query, tab: t } }).catch(() => {})
   // 切去别的 tab 再回来保留本轮队列与作答，不整轮重抽丢进度；
   // 只有没题可练（空队列）才重新抽，「再抽一轮」按钮照常重抽
-  if (t === 'practice') { if (queue.value.length) { loading.value = false } else loadPractice() }
+  if (t === 'practice') { if (queue.value.length) { loadSeq++; loading.value = false } else loadPractice() }
   else if (t === 'history') loadHistory()
-  else if (t === 'generate') { loading.value = false; if (genMode.value === 'notes') loadGenNotes() }
+  else if (t === 'generate') { loadSeq++; loading.value = false; if (genMode.value === 'notes') loadGenNotes() }
   else loadList()
 }
 async function loadHistory() {
+  const seq = ++loadSeq
   loading.value = true; histError.value = ''
   try {
     const r = await api.get('/questions/exam-sessions')
+    if (seq !== loadSeq) return
     sessions.value = normalizeSessions(r.data.data)
-  } catch (e) { histError.value = examHistoryErrorMsg(e?.response?.status, errMsg(e, '')) }
-  loading.value = false
+  } catch (e) { if (seq === loadSeq) histError.value = examHistoryErrorMsg(e?.response?.status, errMsg(e, '')) }
+  if (seq === loadSeq) loading.value = false
 }
 async function openSession(s) {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const r = await api.get(`/questions/exam-sessions/${s.session_id}`)
+    if (seq !== loadSeq) return
     histDetail.value = { ...s, ...r.data.data }
     histItems.value = normalizeDetailItems(r.data.data)
-  } catch (e) { toast.error(examHistoryErrorMsg(e?.response?.status, errMsg(e, ''))) }
-  loading.value = false
+  } catch (e) { if (seq === loadSeq) toast.error(examHistoryErrorMsg(e?.response?.status, errMsg(e, ''))) }
+  if (seq === loadSeq) loading.value = false
 }
 function loadMore() { if (loadingMore.value) return; loadingMore.value = true; loadList(true) }
 function go(i) { if (i >= 0 && i < queue.value.length) { idx.value = i; quoteOpen.value = false } }
@@ -626,10 +637,14 @@ function togglePick(k) {
 }
 async function postAttempt(body) {
   if (submitting.value || result.value) return
+  // 捕获提交的是哪道题：判分途中翻到下一题，结果不能落到新题上
+  const atIdx = idx.value
+  const qid = cur.value.id
   submitting.value = true
   try {
-    const r = await api.post(`/questions/${cur.value.id}/attempts`, body)
-    result.value = r.data.data
+    const r = await api.post(`/questions/${qid}/attempts`, body)
+    if (!answers.value[atIdx]) answers.value[atIdx] = blankAnswer()
+    answers.value[atIdx].result = r.data.data
   } catch (e) { toast.error(errMsg(e, tr('提交失败，答案还在，点一次重试'))) }
   submitting.value = false
 }
@@ -719,6 +734,7 @@ async function confirmRubricOnly() {
   rubricBusy.value = false
 }
 async function confirmRubricAndGrade() {
+  const atIdx = idx.value
   const rid = result.value?.grading?.rubric?.id
   const aid = result.value?.attempt_id
   if (rubricBusy.value || !rid || !aid) { toast.error(tr('标准草稿没生成出来，点「评分标准」重新拟一份')); return }
@@ -727,10 +743,12 @@ async function confirmRubricAndGrade() {
     await api.post(`/rubrics/${rid}/confirm`, {})
     const r = await api.post(`/questions/attempts/${aid}/ai-grade`, {})
     const d = r.data.data || {}
-    result.value = { ...result.value, correct: d.correct ?? result.value.correct,
-      ai_score: d.ai_score ?? d.earned_score ?? result.value.ai_score,
-      ai_comment: d.ai_comment || d.grading?.comment || result.value.ai_comment,
-      grading: d.grading || result.value.grading }
+    const prev = answers.value[atIdx]?.result || {}
+    if (!answers.value[atIdx]) answers.value[atIdx] = blankAnswer()
+    answers.value[atIdx].result = { ...prev, correct: d.correct ?? prev.correct,
+      ai_score: d.ai_score ?? d.earned_score ?? prev.ai_score,
+      ai_comment: d.ai_comment || d.grading?.comment || prev.ai_comment,
+      grading: d.grading || prev.grading }
     toast.success(tr('已按确认的标准打完分'))
   } catch (e) { toast.error(errMsg(e, tr('打分没成功，作答还在，再点一次'))) }
   rubricBusy.value = false
@@ -813,7 +831,7 @@ function toggleDraft(i) {
     ? draftPicked.value.filter(x => x !== i) : [...draftPicked.value, i]
 }
 async function generate() {
-  if (generating.value || !genQtypes.value.length) return
+  if (generating.value || savingDrafts.value || !genQtypes.value.length) return
   if (genMode.value === 'notes' && !pickedNotes.value.length) return
   if (genMode.value === 'topic' && (!genTopic.value.trim() || !scopeReady.value)) return
   generating.value = true; genError.value = ''
@@ -842,7 +860,7 @@ async function generate() {
   generating.value = false
 }
 async function saveDrafts() {
-  if (savingDrafts.value || !draftPicked.value.length) return
+  if (savingDrafts.value || generating.value || !draftPicked.value.length) return
   savingDrafts.value = true; genError.value = ''
   const picked = [...draftPicked.value].sort((a, b) => a - b)
   const failed = []
@@ -1003,8 +1021,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 .scope-search input { flex: 1; min-width: 0; }
 .scope-search .pill { flex-shrink: 0; min-height: 40px; }
 @media (max-width: 600px) {
-  .seg { display: flex; width: 100%; box-sizing: border-box; }
-  .seg button { flex: 1; padding: 6px 2px; white-space: nowrap; }
+  .seg { display: flex; flex-wrap: nowrap; width: 100%; box-sizing: border-box; }
+  .seg button { flex: 1; min-width: 0; padding: 6px 2px; white-space: normal; line-height: 1.25; font-size: 12.5px; }
   .q-row-stem { flex-basis: calc(100% - 70px); white-space: normal; }
 }
 @media (max-width: 900px) { .box-page { padding-left: var(--sp-3); padding-right: var(--sp-3); } .box-count { display: none; } .gen-sticky { bottom: 84px; } }

@@ -269,5 +269,5 @@ export default {
   "视频": "Video",
   "音频": "Audio",
   "压缩包": "Archive",
-  "问我任何关于知识库的问题…": "Ask me anything about your knowledge base…",
+  "问我任何关于知识库的问题…": "Ask about your notes…",
 }
