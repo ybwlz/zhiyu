@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { toast } from '@/utils/toast.js'
 import { confirmDialog } from '@/utils/confirm.js'
+import { humanError } from '@/utils/humanError.js'
 import { useAuthStore } from '@/stores/auth.js'
 import AvatarCrop from '@/components/AvatarCrop.vue'
 import BookCover from '@/components/BookCover.vue'
@@ -21,6 +22,9 @@ const auth = useAuthStore()
 const resolvedId = ref(null)
 const uid = computed(() => resolvedId.value)
 const isMe = computed(() => auth.isLogin && auth.user?.id === uid.value)
+// 注销/主页未公开：后端下发 cancelled / profile_private，前端必须认——
+// 不摆注定失败的关注/好友/消息按钮，热力与 tab 不装假空态，明说状态。
+const profileRestricted = computed(() => !isMe.value && !!(profile.value?.cancelled || profile.value?.profile_private))
 // 顶栏撤掉后：自己主页的汉堡放进封面右上角（仅手机端显示），点开全局「我的菜单」抽屉（MyMenu 监听此事件）
 const openProfileDrawer = () => window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer'))
 const profile = ref(null)
@@ -264,6 +268,7 @@ const loadProfile = async () => {
     profile.value = res.data
     // ?tab=mine 只有自己主页有，别人/游客直达回笔记栏
     if (tab.value === 'mine' && !isMe.value) tab.value = 'notes'
+    if (profileRestricted.value) { loading.value = false; return }
     // 预加载所有标签页列表，标签计数初始即为真实值（否则点赞/收藏等初始显示 0）
     const tabs = ['notes', 'favorites', 'likes', 'feed']
     if (isMe.value) tabs.push('mine')
@@ -395,7 +400,7 @@ async function startListPipeline(n, target) {
     toast.success(tr('已开始，去任务中心看进度'))
     router.push('/zhiyu/tasks')
   } catch (e) {
-    toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || tr('没建起来，稍后再试'))
+    toast.error(humanError(e, tr('没建起来，稍后再试')))
   }
   pipelineBusy.value = ''
 }
@@ -403,6 +408,7 @@ async function startListPipeline(n, target) {
 // ── 单向关注 / 消息 ──
 const followBusy = ref(false)
 const toggleFollow = async () => {
+  if (profileRestricted.value) return
   if (!auth.isLogin) { toast.warning(tr('登录后就能关注了')); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   if (followBusy.value) return // 开关式接口，连点两次等于没关注
   const forUid = uid.value // 确认框开着时切人，目标不能跟着换
@@ -421,11 +427,12 @@ const toggleFollow = async () => {
       profile.value.is_following = res.data.following
       profile.value.followers_count = res.data.followers_count
     }
-  } catch (e) { toast.error(e.response?.data?.error || tr('操作失败')) }
+  } catch (e) { toast.error(humanError(e, tr('操作失败'))) }
   followBusy.value = false
 }
 const friendBusy = ref(false)
 const requestFriend = async () => {
+  if (profileRestricted.value) return
   if (!auth.isLogin) { toast.warning(tr('登录后就能加好友了')); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   if (friendBusy.value) return // 防连点重复发申请
   friendBusy.value = true
@@ -437,10 +444,11 @@ const requestFriend = async () => {
   } catch (e) {
     // 409（已申请/已是好友）后端带当前状态，同步按钮，别停在「+ 加好友」让人反复点
     if (e.response?.data?.friend_state && uid.value === forUid && profile.value) profile.value.friend_state = e.response.data.friend_state
-    toast.error(e.response?.data?.error || tr('申请没发出去，请重试'))
+    toast.error(humanError(e, tr('申请没发出去，请重试')))
   } finally { friendBusy.value = false }
 }
 const openChat = () => {
+  if (profileRestricted.value) return
   if (!auth.isLogin) { toast.warning(tr('登录后就能发消息了')); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   router.push('/zhiyu/messages?with=' + (profile.value.public_id || uid.value))
 }
@@ -463,7 +471,7 @@ const onCropDone = async (file) => {
     if (uid.value !== forUid || !profile.value) return // 切人后别把自己头像写进他人主页
     profile.value.avatar = res.avatar
     toast.success(tr('头像已更新'))
-  } catch (err) { toast.error(err.response?.data?.error || tr('上传失败')) }
+  } catch (err) { toast.error(humanError(err, tr('上传失败'))) }
 }
 
 const onCoverChange = async (e) => {
@@ -477,7 +485,7 @@ const onCoverChange = async (e) => {
     if (auth.user) { auth.user.cover = res.data.cover; localStorage.setItem('kb_user', JSON.stringify(auth.user)) }
     loadCovers()
     toast.success(tr('背景已更新'))
-  } catch (err) { toast.error(err.response?.data?.error || tr('上传失败')) }
+  } catch (err) { toast.error(humanError(err, tr('上传失败'))) }
   e.target.value = ''
 }
 
@@ -517,7 +525,7 @@ const applyCover = async (cover) => {
     if (auth.user) { auth.user.cover = cover; localStorage.setItem('kb_user', JSON.stringify(auth.user)) }
     loadCovers()
     toast.success(tr('背景已应用'))
-  } catch (e) { toast.error(e.response?.data?.error || tr('应用失败')) }
+  } catch (e) { toast.error(humanError(e, tr('应用失败'))) }
 }
 const resetCover = async () => {
   try {
@@ -642,18 +650,19 @@ watch(() => route.query.tab, (t) => {
         <p v-if="profile.home_signature && profile.bio && profile.bio !== profile.home_signature" class="bio">{{ profile.bio }}</p>
         <p v-if="profile.interests" class="interests"><AppIcon name="target" /> {{ profile.interests }}</p>
         <!-- 统计：笔记 / 关注 / 粉丝 / 获赞；关注与粉丝点开独立列表页 -->
-        <div class="hero-stats">
+        <div v-if="!profileRestricted" class="hero-stats">
           <button type="button" class="hstat" @click="scrollToTabs"><b>{{ isMe ? notesCount : profile.public_notes }}</b><span>{{ $t('笔记') }}</span></button>
           <button type="button" class="hstat" @click="goFollows('following')"><b>{{ profile.following_count ?? 0 }}</b><span>{{ $t('关注') }}</span></button>
           <button type="button" class="hstat" @click="goFollows('followers')"><b>{{ profile.followers_count ?? 0 }}</b><span>{{ $t('粉丝') }}</span></button>
           <span class="hstat"><b>{{ profile.received_likes ?? 0 }}</b><span>{{ $t('获赞') }}</span></span>
         </div>
+        <p v-if="profileRestricted" class="restricted-note">{{ profile.cancelled ? $t('这个账号已注销，主页不再开放') : $t('TA 的主页未公开') }}</p>
         <p v-if="isMe" class="hero-sub">
           <span v-if="folderCount !== null">{{ folderCount }} {{ $t('个文件夹') }}</span>
           <span v-if="streak !== null">{{ streak }} {{ $t('天连续复习') }}</span>
           <span v-if="profile.created_at">{{ $t('{when}加入', { when: joinYear(profile.created_at) }) }}</span>
         </p>
-        <div v-if="!isMe" class="hero-actions">
+        <div v-if="!isMe && !profileRestricted" class="hero-actions">
           <button class="follow-btn" :class="{ on: profile.is_following }" :disabled="followBusy" @click="toggleFollow">{{ profile.is_following ? $t('✓ 已关注') : $t('+ 关注') }}</button>
           <button v-if="profile.friend_state === 'accepted'" class="msg-btn" disabled>{{ $t('已是好友') }}</button>
           <button v-else-if="profile.friend_state === 'outgoing'" class="msg-btn" disabled>{{ $t('申请中') }}</button>
@@ -708,10 +717,15 @@ watch(() => route.query.tab, (t) => {
       </div>
 
 
+      <div v-if="profileRestricted" class="center empty restricted-state">
+        <p>{{ profile.cancelled ? $t('这个账号已注销') : $t('TA 的主页未公开') }}</p>
+        <p>{{ profile.cancelled ? $t('公开笔记会保留，作者显示为已注销用户；这里不再开放关注、好友和消息。') : $t('TA 设置了主页不公开，笔记、收藏和阅读足迹都不会在这里显示。') }}</p>
+        <button type="button" class="series-btn primary" @click="$router.push('/zhiyu/notes')">{{ $t('去广场看看') }}</button>
+      </div>
       <!-- 热力图只在学习统计页（/zhiyu/user/stats）展示，这里不重复；连续天数只留计数行里的数字 -->
       <!-- 阅读足迹：学习统计页的热力图搬到这里重做——按周排的月历格子、铜色深浅、月份标签、图例；
            口径与 MeStats 完全一致（/api/user/heatmap 90 天逐日秒数），他人主页传 ?uid= 看 TA 的 -->
-      <section v-if="auth.isLogin" class="heat-card" ref="heatCard">
+      <section v-if="auth.isLogin && !profileRestricted" class="heat-card" ref="heatCard">
         <div class="heat-head">
           <span class="heat-title"><AppIcon name="chart" /> {{ $t('阅读足迹') }}</span>
           <span class="heat-side">
@@ -743,33 +757,33 @@ watch(() => route.query.tab, (t) => {
       </section>
 
       <!-- 标签页 -->
-      <div class="tabs-row">
-        <div class="tabs-btns">
-          <button class="tab" :class="{ on: tab === 'notes' }" @click="switchTab('notes')">{{ $t('笔记') }}<template v-if="!tabErrors.notes">{{ ' ' }}{{ lists.notes.length }}</template></button>
-          <button class="tab" :class="{ on: tab === 'series' }" @click="switchTab('series')">{{ $t('合集') }}<template v-if="seriesTotal !== null">{{ ' ' }}{{ seriesTotal }}</template></button>
-          <button class="tab" :class="{ on: tab === 'favorites' }" @click="switchTab('favorites')">{{ $t('收藏') }}<template v-if="!tabErrors.favorites">{{ ' ' }}{{ lists.favorites.length }}</template></button>
-          <button class="tab" :class="{ on: tab === 'likes' }" @click="switchTab('likes')">{{ $t('点赞') }}<template v-if="!tabErrors.likes">{{ ' ' }}{{ lists.likes.length }}</template></button>
-          <button v-if="isMe" class="tab" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">{{ $t('私密') }}<template v-if="!tabErrors.mine">{{ ' ' }}{{ lists.mine.length }}</template></button>
-          <button class="tab" :class="{ on: tab === 'feed' }" @click="switchTab('feed')">{{ $t('动态') }}<template v-if="!tabErrors.feed">{{ ' ' }}{{ lists.feed.length }}</template></button>
+      <div v-if="!profileRestricted" class="tabs-row">
+        <div class="tabs-btns" role="tablist" :aria-label="$t('主页栏目')">
+          <button class="tab" role="tab" :aria-selected="tab === 'notes'" :class="{ on: tab === 'notes' }" @click="switchTab('notes')">{{ $t('笔记') }}<template v-if="!tabErrors.notes">{{ ' ' }}{{ lists.notes.length }}</template></button>
+          <button class="tab" role="tab" :aria-selected="tab === 'series'" :class="{ on: tab === 'series' }" @click="switchTab('series')">{{ $t('合集') }}<template v-if="seriesTotal !== null">{{ ' ' }}{{ seriesTotal }}</template></button>
+          <button class="tab" role="tab" :aria-selected="tab === 'favorites'" :class="{ on: tab === 'favorites' }" @click="switchTab('favorites')">{{ $t('收藏') }}<template v-if="!tabErrors.favorites">{{ ' ' }}{{ lists.favorites.length }}</template></button>
+          <button class="tab" role="tab" :aria-selected="tab === 'likes'" :class="{ on: tab === 'likes' }" @click="switchTab('likes')">{{ $t('点赞') }}<template v-if="!tabErrors.likes">{{ ' ' }}{{ lists.likes.length }}</template></button>
+          <button v-if="isMe" class="tab" role="tab" :aria-selected="tab === 'mine'" :class="{ on: tab === 'mine' }" @click="switchTab('mine')">{{ $t('私密') }}<template v-if="!tabErrors.mine">{{ ' ' }}{{ lists.mine.length }}</template></button>
+          <button class="tab" role="tab" :aria-selected="tab === 'feed'" :class="{ on: tab === 'feed' }" @click="switchTab('feed')">{{ $t('动态') }}<template v-if="!tabErrors.feed">{{ ' ' }}{{ lists.feed.length }}</template></button>
         </div>
         <div class="tabs-side">
           <div v-if="tab === 'notes' && isMe" class="view-toggle" role="group" :aria-label="$t('视图切换')">
-            <button type="button" :class="{ on: notesView === 'grid' }" @click="setNotesView('grid')">{{ $t('格子') }}</button>
-            <button type="button" :class="{ on: notesView === 'list' }" @click="setNotesView('list')">{{ $t('列表') }}</button>
+            <button type="button" :aria-pressed="notesView === 'grid'" :class="{ on: notesView === 'grid' }" @click="setNotesView('grid')">{{ $t('格子') }}</button>
+            <button type="button" :aria-pressed="notesView === 'list'" :class="{ on: notesView === 'list' }" @click="setNotesView('list')">{{ $t('列表') }}</button>
           </div>
           <input v-if="tab !== 'feed' && tab !== 'series'" v-model="noteQuery" class="tabs-search" :aria-label="$t('搜索本页笔记')" :placeholder="$t('搜索本页笔记…')" />
           <button v-if="isMe" class="p-btn new-note" @click="$router.push('/zhiyu/edit')"><AppIcon name="pen" /> {{ $t('发布笔记') }}</button>
         </div>
       </div>
 
-      <div v-if="tab !== 'feed' && tab !== 'series' && tabErrors[tab] && lists[tab].length === 0" class="center empty">
+      <div v-if="!profileRestricted && tab !== 'feed' && tab !== 'series' && tabErrors[tab] && lists[tab].length === 0" class="center empty">
         <p>{{ $t('这一栏没加载出来') }}</p><p>{{ tabErrors[tab] }}</p>
         <button type="button" class="series-btn primary" @click="loadTab(tab)">{{ $t('重新加载') }}</button>
       </div>
-      <div v-else-if="tab !== 'feed' && tab !== 'series' && lists[tab].length === 0 && !noteQuery.trim()" class="center empty">{{ $t('这里还空空的') }}</div>
-      <div v-else-if="tab !== 'feed' && tab !== 'series' && filteredNotes.length === 0" class="center empty">{{ $t('没有匹配「') }}{{ noteQuery }}{{ $t('」的笔记') }}</div>
+      <div v-else-if="!profileRestricted && tab !== 'feed' && tab !== 'series' && lists[tab].length === 0 && !noteQuery.trim()" class="center empty">{{ $t('这里还空空的') }}</div>
+      <div v-else-if="!profileRestricted && tab !== 'feed' && tab !== 'series' && filteredNotes.length === 0" class="center empty">{{ $t('没有匹配「') }}{{ noteQuery }}{{ $t('」的笔记') }}</div>
       <!-- 合集 tab：卡片点开进合集详情；空态给去处、失败明说可重试不装空 -->
-      <div v-if="tab === 'series'" class="series-pane">
+      <div v-if="!profileRestricted && tab === 'series'" class="series-pane">
         <div v-if="seriesLoading && !seriesItems.length" class="center empty">{{ $t('加载中…') }}</div>
         <div v-else-if="seriesError && !seriesItems.length" class="series-state">
           <p class="series-state-title">{{ $t('合集没加载出来') }}</p>
@@ -799,7 +813,7 @@ watch(() => route.query.tab, (t) => {
           </div>
         </template>
       </div>
-      <div v-if="tab === 'feed'" class="feed-list">
+      <div v-if="!profileRestricted && tab === 'feed'" class="feed-list">
         <div v-if="tabErrors.feed && lists.feed.length === 0" class="center empty">
           <p>{{ $t('动态没加载出来') }}</p><p>{{ tabErrors.feed }}</p>
           <button type="button" class="series-btn primary" @click="loadTab('feed')">{{ $t('重新加载') }}</button>
@@ -812,7 +826,7 @@ watch(() => route.query.tab, (t) => {
         </div>
       </div>
       <!-- 自己主页的「笔记」tab：默认封面文件夹格子（不逐条列全部笔记，那是书房的事）；可切列表逐条看 -->
-      <div v-if="tab === 'notes' && isMe && folderTiles && notesView === 'grid' && !noteQuery.trim()" class="folder-grid">
+      <div v-if="!profileRestricted && tab === 'notes' && isMe && folderTiles && notesView === 'grid' && !noteQuery.trim()" class="folder-grid">
         <div v-for="t in folderTiles" :key="t.key" class="folder-tile" tabindex="0" role="button" :aria-label="$t('打开文件夹「') + t.name + '」，' + t.count + $t(' 篇')" @keydown.enter.prevent.self="$router.push(t.go)" @keydown.space.prevent.self="$router.push(t.go)" @click="$router.push(t.go)">
           <BookCover :doc="t.doc" size="lg" />
           <p class="folder-name">{{ t.name }}</p>
@@ -820,7 +834,7 @@ watch(() => route.query.tab, (t) => {
         </div>
       </div>
       <!-- 其它 tab / 别人主页：信息密度更高的行（封面 + 标题 + 摘要 + 日期 + 计数） -->
-      <div v-else-if="tab !== 'feed' && tab !== 'series'" class="note-list">
+      <div v-else-if="!profileRestricted && tab !== 'feed' && tab !== 'series'" class="note-list">
         <div v-for="n in filteredNotes" :key="n.id" class="note-row" tabindex="0" role="button" :aria-label="$t('打开《') + n.title + '》'" @keydown.enter.prevent.self="openNote(n.public_id || n.id)" @keydown.space.prevent.self="openNote(n.public_id || n.id)" @click="openNote(n.public_id || n.id)">
           <BookCover :doc="n" size="sm" />
           <div class="note-row-body">
@@ -846,7 +860,7 @@ watch(() => route.query.tab, (t) => {
       </div>
 
       <!-- 右侧栏：他人主页显示 TA 的最新公开笔记 / 关于 TA；自己主页不放关注列表（头区数字点开独立列表页），右侧栏隐藏 -->
-      <aside v-if="!isMe" class="profile-aside">
+      <aside v-if="!isMe && !profileRestricted" class="profile-aside">
         <template>
           <div class="as-card">
             <div class="as-head"><span class="as-title"><AppIcon name="book" /> {{ $t('TA 的最新公开笔记') }}</span></div>
@@ -1356,6 +1370,8 @@ span.hstat { cursor: default; }
 }
 
 /* ══ 阅读足迹（热力图重做）：按周排的月历格子 + 铜色深浅 + 月份标签 + 图例 ══ */
+.restricted-note { color: var(--text2); font-size: 13.5px; margin: 10px 0 0; }
+.restricted-state p { margin: 0 0 8px; }
 .heat-card { position: relative; background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 14px 16px; }
 /* 手机端不做卡片（续）：阅读足迹同成就一样铺平。
    注意：这两条基样式在文件后半段，覆写必须放在它们之后（与成就那段分开放），否则会被基样式盖掉 */

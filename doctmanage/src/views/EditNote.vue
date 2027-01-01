@@ -145,11 +145,6 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
   // 8. code-group 内第一个加 active
   if (idx > 0 && tokens[idx - 1].type === 'container_code-group_open') {
     wrapperClasses.push('active')
-  } else {
-    for (let k = idx - 1; k >= 0; k--) {
-      if (tokens[k].type === 'container_code-group_close') break
-      if (tokens[k].type === 'container_code-group_open') { wrapperClasses.push('active'); break }
-    }
   }
   // 9. 行高亮走 code-line 类（见 codeLinesHtml），不再叠 overlay
   const highlightOverlay = ''
@@ -184,12 +179,12 @@ md.use(Container, 'code-group', {
           const info = tokens[i].info ? md.utils.unescapeAll(tokens[i].info).trim() : ''
           const m = info.match(/\[(.*?)\]/)
           const title = m ? m[1] : (info.split(/\s+/)[0] || 'Code')
-          tabs += `<div class="code-group-tab ${first ? 'active' : ''}">${title}</div>`
+          tabs += `<div class="code-group-tab ${first ? 'active' : ''}" role="tab" tabindex="${first ? '0' : '-1'}" aria-selected="${first ? 'true' : 'false'}">${title}</div>`
           first = false
         }
         i++
       }
-      return `<div class="code-group"><div class="code-group-tabs">${tabs}</div><div class="code-group-blocks">\n`
+      return `<div class="code-group"><div class="code-group-tabs" role="tablist">${tabs}</div><div class="code-group-blocks">\n`
     }
     return `</div></div>\n`
   }
@@ -918,7 +913,7 @@ const onEditorClick = (e) => {
     const blocks = tabs.nextElementSibling
     if (blocks && blocks.classList.contains('code-group-blocks')) {
       const idx = [...tabs.children].indexOf(e.target)
-      tabs.querySelectorAll('.code-group-tab').forEach((t) => t.classList.toggle('active', t === e.target))
+      tabs.querySelectorAll('.code-group-tab').forEach((t) => { const on = t === e.target; t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1 })
       blocks.querySelectorAll('.code-block-wrapper').forEach((b, i) => b.classList.toggle('active', i === idx))
     }
     return

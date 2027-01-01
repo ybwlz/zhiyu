@@ -473,4 +473,13 @@ export default {
   "去下载": "download it",
   // 语境分 key：丢弃草稿确认的「再想想」是 Keep editing（默认取消键 Not yet）
   "再想想|editing": "Keep editing",
+  "评分没加载出来": "Rating failed to load",
+  "评分没加载出来，已有评分还在": "Rating failed to load; existing ratings are still there",
+  "评分加载中…": "Loading ratings…",
+  "评分没加载出来，先重新加载，免得覆盖你原来的评分": "Rating failed to load. Reload first so you don't overwrite your existing rating.",
+  "代码示例": "Code examples",
+  "减小字号": "Decrease font size",
+  "增大字号": "Increase font size",
+  "上一个匹配": "Previous match",
+  "下一个匹配": "Next match",
 }

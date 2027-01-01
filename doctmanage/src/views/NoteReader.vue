@@ -76,6 +76,10 @@ const busy = ref(false)
 const dimLabels = { professional: '专业', practical: '实用', readable: '易读', insight: '感悟' }
 const allTags = ['简洁明了', '内容充实', '值得一读', '干货满满', '有所收获']
 const rating = ref({ count: 0, total: 0, dims: {}, tags: {}, mine: null, my_tags: [], remaining_today: 3 })
+// 评分没拿到前 count=0 是假的：记 loaded/error，失败明说、不摆 0 人、
+// 面板打不开（mine 未知时盲填提交会覆盖自己已有评分）。
+const ratingLoaded = ref(false)
+const ratingError = ref(false)
 const rateOpen = ref(false)
 const rateForm = ref({ professional: 0, practical: 0, readable: 0, insight: 0, tags: [] })
 const loadRating = async () => {
@@ -85,10 +89,19 @@ const loadRating = async () => {
     const res = await api.get(`/notes/${forDoc}/rating`)
     if (docId.value !== forDoc) return // 已切篇，旧篇评分不盖新篇
     rating.value = res.data
-  } catch (e) { /* 忽略 */ }
+    ratingLoaded.value = true
+    ratingError.value = false
+  } catch (e) {
+    if (docId.value !== forDoc) return
+    ratingError.value = true
+  }
 }
-const openRate = () => {
+const openRate = async () => {
   if (!requireLogin()) return
+  if (!ratingLoaded.value) {
+    await loadRating()
+    if (!ratingLoaded.value) { toast.warning(tr('评分没加载出来，先重新加载，免得覆盖你原来的评分')); return }
+  }
   const m = rating.value.mine || {}
   rateForm.value = { professional: m.professional || 0, practical: m.practical || 0, readable: m.readable || 0, insight: m.insight || 0, tags: [...(rating.value.my_tags || [])] }
   rateSectionOpen.value = true
@@ -100,6 +113,7 @@ const toggleTag = (t) => {
   else rateForm.value.tags.push(t)
 }
 const submitRating = async () => {
+  if (!ratingLoaded.value) { toast.warning(tr('评分没加载出来，先重新加载，免得覆盖你原来的评分')); return }
   const vals = [rateForm.value.professional, rateForm.value.practical, rateForm.value.readable, rateForm.value.insight]
   if (vals.some(v => v < 1 || v > 5)) { toast.warning(tr('请为专业、实用、易读、感悟各打 1-5 星')); return }
   busy.value = true
@@ -361,11 +375,6 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
   // 8. code-group 内第一个加 active
   if (idx > 0 && tokens[idx - 1].type === 'container_code-group_open') {
     wrapperClasses.push('active')
-  } else {
-    for (let k = idx - 1; k >= 0; k--) {
-      if (tokens[k].type === 'container_code-group_close') break
-      if (tokens[k].type === 'container_code-group_open') { wrapperClasses.push('active'); break }
-    }
   }
   const highlightOverlay = '' // 行高亮走 code-line 类
   // 10. 行号
@@ -395,12 +404,12 @@ md.use(Container, 'code-group', {
           const info = tokens[i].info ? md.utils.unescapeAll(tokens[i].info).trim() : ''
           const m = info.match(/\[(.*?)\]/)
           const title = m ? m[1] : (info.split(/\s+/)[0] || 'Code')
-          tabs += `<div class="code-group-tab ${first ? 'active' : ''}">${title}</div>`
+          tabs += `<div class="code-group-tab ${first ? 'active' : ''}" role="tab" tabindex="${first ? '0' : '-1'}" aria-selected="${first ? 'true' : 'false'}">${title}</div>`
           first = false
         }
         i++
       }
-      return `<div class="code-group"><div class="code-group-tabs">${tabs}</div><div class="code-group-blocks">\n`
+      return `<div class="code-group"><div class="code-group-tabs" role="tablist" aria-label="${tr('代码示例')}">${tabs}</div><div class="code-group-blocks">\n`
     }
     return `</div></div>\n`
   }
@@ -453,8 +462,26 @@ const onCodeGroupClick = (e) => {
     const blocks = tabs.nextElementSibling
     if (!blocks || !blocks.classList.contains('code-group-blocks')) return
     const idx = [...tabs.children].indexOf(e.target)
-    tabs.querySelectorAll('.code-group-tab').forEach((t) => t.classList.toggle('active', t === e.target))
+    tabs.querySelectorAll('.code-group-tab').forEach((t) => {
+      const on = t === e.target
+      t.classList.toggle('active', on)
+      t.setAttribute('aria-selected', on ? 'true' : 'false')
+      t.tabIndex = on ? 0 : -1
+    })
     blocks.querySelectorAll('.code-block-wrapper').forEach((b, i) => b.classList.toggle('active', i === idx))
+  }
+}
+// 代码组 tab 键盘：Enter/空格选中，左右方向键在 tab 间移动并选中
+const onCodeGroupKey = (e) => {
+  const tab = e.target?.closest?.('.code-group-tab')
+  if (!tab) return
+  const tabs = [...tab.parentElement.querySelectorAll('.code-group-tab')]
+  const i = tabs.indexOf(tab)
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tab.click() }
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault()
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]
+    next.click(); next.focus()
   }
 }
 // MathJax 迟到/补载就绪后重渲染，公式不永久露源码
@@ -766,6 +793,8 @@ watch(() => route.params.key, (newKey, oldKey) => {
   summaryLoading.value = false
   if (summaryAbort) { summaryAbort.abort(); summaryAbort = null }
   rating.value = { count: 0, total: 0, dims: {}, tags: {}, mine: null, my_tags: [], remaining_today: 3 }
+  ratingLoaded.value = false
+  ratingError.value = false
   rateOpen.value = false
   author.value = null
   authorNotes.value = []
@@ -1125,6 +1154,7 @@ onMounted(() => {
   window.addEventListener('zhiyu:ai-goto-current-edit', onAiGotoCurrentEdit)
   document.addEventListener('selectionchange', onSelChange)
   document.addEventListener('click', onCodeGroupClick)
+  document.addEventListener('keydown', onCodeGroupKey)
   window.addEventListener('zhiyu:mathjax-ready', onMathReady)
   // 首次打开阅读器：工具栏默认已展开（见上方偏好），只用一枚轻 toast 告诉用户
   // “点正文中央可收起工具栏”；toast 贴在顶部工具栏下方，绝不盖评论输入框（只提示一次）
@@ -1146,6 +1176,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('zhiyu:ai-goto-current-edit', onAiGotoCurrentEdit)
   document.removeEventListener('selectionchange', onSelChange)
   document.removeEventListener('click', onCodeGroupClick)
+  document.removeEventListener('keydown', onCodeGroupKey)
   window.removeEventListener('zhiyu:mathjax-ready', onMathReady)
   if (hintTimer) clearTimeout(hintTimer)
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
@@ -1952,12 +1983,12 @@ const sendFriendReq = async () => {
         </button>
         <span class="rd-tb-title">{{ doc.title }}</span>
         <div class="rd-tb-acts">
-          <button class="rd-tb-btn" :class="{ on: outlineOpen }" type="button" @click="outlineOpen = !outlineOpen; typesetOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="list" /> {{ $t('目录') }}</button>
-          <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="type" /> {{ $t('排版') }}</button>
-          <button class="rd-tb-btn rd-tb-opt" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? $t('已书签') : $t('书签') }}</button>
-          <button class="rd-tb-btn rd-tb-opt" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> {{ $t('搜索') }}</button>
+          <button class="rd-tb-btn" :class="{ on: outlineOpen }" type="button" :aria-expanded="outlineOpen" @click="outlineOpen = !outlineOpen; typesetOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="list" /> {{ $t('目录') }}</button>
+          <button class="rd-tb-btn" :class="{ on: typesetOpen }" type="button" :aria-expanded="typesetOpen" @click="typesetOpen = !typesetOpen; outlineOpen = false; searchOpen = false; bookmarksOpen = false; moreOpen = false"><AppIcon name="type" /> {{ $t('排版') }}</button>
+          <button class="rd-tb-btn rd-tb-opt" :class="{ on: bookmarked }" type="button" :aria-expanded="bookmarksOpen" :aria-pressed="bookmarked" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? $t('已书签') : $t('书签') }}</button>
+          <button class="rd-tb-btn rd-tb-opt" :class="{ on: searchOpen }" type="button" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> {{ $t('搜索') }}</button>
           <button class="rd-tb-btn rd-tb-opt" type="button" @click="setFocus(true)"><AppIcon name="maximize" /> {{ $t('沉浸') }}</button>
-          <button class="rd-tb-btn rd-tb-more" :class="{ on: moreOpen }" type="button" :aria-label="$t('更多')" @click="moreOpen = !moreOpen; typesetOpen = false; searchOpen = false; outlineOpen = false; bookmarksOpen = false"><AppIcon name="more" /> {{ $t('更多') }}</button>
+          <button class="rd-tb-btn rd-tb-more" :class="{ on: moreOpen }" type="button" :aria-expanded="moreOpen" :aria-label="$t('更多')" @click="moreOpen = !moreOpen; typesetOpen = false; searchOpen = false; outlineOpen = false; bookmarksOpen = false"><AppIcon name="more" /> {{ $t('更多') }}</button>
         </div>
       </header>
     </Transition>
@@ -1965,8 +1996,8 @@ const sendFriendReq = async () => {
     <!-- 更多菜单（窄屏）：书签 / 搜索收在这里；点遮罩或选一项后关闭 -->
     <div v-if="toolbarVisible && moreOpen" class="rd-more-mask" @click="moreOpen = false"></div>
     <div v-if="toolbarVisible && moreOpen" class="rd-more-menu" role="menu" :aria-label="$t('阅读更多')" v-trap.menu="() => moreOpen = false">
-      <button class="rd-more-item" :class="{ on: bookmarked }" type="button" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? $t('已书签') : $t('书签') }}</button>
-      <button class="rd-more-item" :class="{ on: searchOpen }" type="button" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> {{ $t('搜索') }}</button>
+      <button class="rd-more-item" :class="{ on: bookmarked }" type="button" :aria-expanded="bookmarksOpen" :aria-pressed="bookmarked" @click="bookmarksOpen = !bookmarksOpen; typesetOpen = false; outlineOpen = false; searchOpen = false; moreOpen = false"><AppIcon name="pin" /> {{ bookmarked ? $t('已书签') : $t('书签') }}</button>
+      <button class="rd-more-item" :class="{ on: searchOpen }" type="button" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen; typesetOpen = false; outlineOpen = false; bookmarksOpen = false; moreOpen = false; if (searchOpen) focusSearchInput()"><AppIcon name="search" /> {{ $t('搜索') }}</button>
       <button class="rd-more-item" type="button" @click="moreOpen = false; setFocus(true)"><AppIcon name="maximize" /> {{ $t('沉浸阅读') }}</button>
     </div>
 
@@ -1975,26 +2006,26 @@ const sendFriendReq = async () => {
       <div v-if="toolbarVisible && typesetOpen" class="rd-panel rd-typeset">
         <div class="rd-ts-row">
           <span class="rd-ts-label">{{ $t('字号') }}</span>
-          <button class="rd-ts-btn" type="button" @click="setFontSize(typeset.fs - 1)">A−</button>
+          <button class="rd-ts-btn" type="button" :aria-label="$t('减小字号')" @click="setFontSize(typeset.fs - 1)">A−</button>
           <span class="rd-ts-val">{{ typeset.fs }}px</span>
-          <button class="rd-ts-btn" type="button" @click="setFontSize(typeset.fs + 1)">A＋</button>
+          <button class="rd-ts-btn" type="button" :aria-label="$t('增大字号')" @click="setFontSize(typeset.fs + 1)">A＋</button>
         </div>
         <div class="rd-ts-row">
           <span class="rd-ts-label">{{ $t('行距') }}</span>
-          <button class="rd-ts-btn" :class="{ on: typeset.lh === 1.8 }" type="button" @click="setLineHeight(1.8)">{{ $t('紧凑') }}</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2 }" type="button" @click="setLineHeight(2)">{{ $t('标准') }}</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2.3 }" type="button" @click="setLineHeight(2.3)">{{ $t('疏朗') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.lh === 1.8 }" type="button" :aria-pressed="typeset.lh === 1.8" @click="setLineHeight(1.8)">{{ $t('紧凑') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2 }" type="button" :aria-pressed="typeset.lh === 2" @click="setLineHeight(2)">{{ $t('标准') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.lh === 2.3 }" type="button" :aria-pressed="typeset.lh === 2.3" @click="setLineHeight(2.3)">{{ $t('疏朗') }}</button>
         </div>
         <div class="rd-ts-row">
           <span class="rd-ts-label">{{ $t('字体') }}</span>
-          <button class="rd-ts-btn" :class="{ on: typeset.font === 'serif' }" type="button" @click="setFont('serif')">{{ $t('衬线') }}</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.font === 'sans' }" type="button" @click="setFont('sans')">{{ $t('无衬线') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.font === 'serif' }" type="button" :aria-pressed="typeset.font === 'serif'" @click="setFont('serif')">{{ $t('衬线') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.font === 'sans' }" type="button" :aria-pressed="typeset.font === 'sans'" @click="setFont('sans')">{{ $t('无衬线') }}</button>
         </div>
         <div class="rd-ts-row">
           <span class="rd-ts-label">{{ $t('背景') }}</span>
-          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'paper' }" type="button" @click="setReaderBg('paper')">{{ $t('跟随主题') }}</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'cream' }" type="button" @click="setReaderBg('cream')">{{ $t('米白') }}</button>
-          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'dark' }" type="button" @click="setReaderBg('dark')">{{ $t('暗色') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'paper' }" type="button" :aria-pressed="typeset.bg === 'paper'" @click="setReaderBg('paper')">{{ $t('跟随主题') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'cream' }" type="button" :aria-pressed="typeset.bg === 'cream'" @click="setReaderBg('cream')">{{ $t('米白') }}</button>
+          <button class="rd-ts-btn" :class="{ on: typeset.bg === 'dark' }" type="button" :aria-pressed="typeset.bg === 'dark'" @click="setReaderBg('dark')">{{ $t('暗色') }}</button>
         </div>
         <div class="rd-ts-row">
           <AppIcon name="sun" class="rd-ts-sun" />
@@ -2011,8 +2042,8 @@ const sendFriendReq = async () => {
         <AppIcon name="search" />
         <input v-model="searchQuery" class="rd-search-input" type="search" :aria-label="$t('在正文中搜索')" :placeholder="$t('在正文中搜索…')" @input="onSearchInput" @keyup.enter="jumpToMatch(searchIdx + 1)" />
         <span class="rd-search-count">{{ searchMarks.length ? `${searchIdx + 1} / ${searchMarks.length}` : (searchQuery ? $t('无匹配') : '') }}</span>
-        <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx - 1)">↑</button>
-        <button class="rd-search-nav" type="button" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx + 1)">↓</button>
+        <button class="rd-search-nav" type="button" :aria-label="$t('上一个匹配')" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx - 1)">↑</button>
+        <button class="rd-search-nav" type="button" :aria-label="$t('下一个匹配')" :disabled="!searchMarks.length" @click="jumpToMatch(searchIdx + 1)">↓</button>
         <button class="rd-search-x" type="button" :aria-label="$t('关闭搜索')" @click="closeSearch">✕</button>
       </div>
     </Transition>
@@ -2194,7 +2225,7 @@ const sendFriendReq = async () => {
 
         <!-- 作者卡片（默认收起，点开再展开）；沉浸模式不渲染 -->
         <section v-if="author && !immersive" class="rd-fold" :class="{ open: authorOpen }">
-          <button class="rd-fold-head" type="button" @click="authorOpen = !authorOpen">
+          <button class="rd-fold-head" type="button" :aria-expanded="authorOpen" @click="authorOpen = !authorOpen">
             <span class="rd-fold-avatar">{{ (author.nickname || author.username || '?').slice(0, 1) }}</span>
             <span class="rd-fold-title">{{ author.nickname || author.username }}</span>
             <span class="rd-fold-sub">{{ $t('作者') }}</span>
@@ -2230,17 +2261,21 @@ const sendFriendReq = async () => {
 
         <!-- 主题评分（默认收起，点开再展开）；沉浸模式不渲染 -->
         <section v-if="!immersive && isPublic" class="rd-fold" :class="{ open: rateSectionOpen }">
-          <button class="rd-fold-head" type="button" @click="rateSectionOpen = !rateSectionOpen">
+          <button class="rd-fold-head" type="button" :aria-expanded="rateSectionOpen" @click="rateSectionOpen = !rateSectionOpen">
             <span class="rd-fold-title">{{ $t('主题评分') }}</span>
-            <span class="rd-fold-sub">{{ rating.count }} {{ $t('人已评分') }}</span>
+            <span v-if="ratingLoaded" class="rd-fold-sub">{{ rating.count }} {{ $t('人已评分') }}</span>
+            <span v-else-if="ratingError" class="rd-fold-sub">{{ $t('评分没加载出来') }}</span>
             <span class="rd-fold-chev">›</span>
           </button>
           <div v-show="rateSectionOpen" class="rate-section">
           <div class="rate-bar">
             <button class="rate-btn" @click="openRate"><AppIcon name="star" /> {{ $t('主题评分') }}</button>
-            <span class="rate-count">{{ rating.count }} {{ $t('人已评分') }}</span>
+            <span v-if="ratingLoaded" class="rate-count">{{ rating.count }} {{ $t('人已评分') }}</span>
+            <span v-else-if="ratingError" class="rate-count">{{ $t('评分没加载出来，已有评分还在') }}
+              <button type="button" class="rate-retry" @click="loadRating">{{ $t('重新加载') }}</button></span>
+            <span v-else class="rate-count">{{ $t('评分加载中…') }}</span>
           </div>
-          <div v-if="rating.count > 0" class="rate-stats">
+          <div v-if="ratingLoaded && rating.count > 0" class="rate-stats">
             <div class="rate-left">
               <div class="rate-score">{{ rating.total }}<span class="rate-score-max"> / 10</span></div>
               <div class="rate-score-label">{{ $t('综合得分') }}<span class="rate-q" :data-tip="$t('综合得分 = 专业、实用、易读、感悟四维平均 ×2，满分 10 分')">ⓘ</span></div>
@@ -2331,7 +2366,7 @@ const sendFriendReq = async () => {
               <button class="anchor-btn" :data-tip="$t('插入表情')" :aria-label="$t('插入表情')" @click="emojiOpen = !emojiOpen"><AppIcon name="smile" /></button>
               <Transition name="bell-panel">
                 <div v-if="emojiOpen" class="emoji-panel" role="dialog" :aria-label="$t('选择表情')" v-trap.menu="() => emojiOpen = false">
-                  <button v-for="e in emojis" :key="e" class="emoji-item" @click="insertEmoji(e)">{{ e }}</button>
+                  <button v-for="e in emojis" :key="e" class="emoji-item" :aria-label="$t('插入表情') + e" @click="insertEmoji(e)">{{ e }}</button>
                 </div>
               </Transition>
             </div>

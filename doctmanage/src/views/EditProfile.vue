@@ -2,7 +2,7 @@
 <template>
   <div class="ep-page">
     <div class="ep-head">
-      <button class="ep-back" type="button" @click="$router.back()" :aria-label="$t('返回')">←</button>
+      <button class="ep-back" type="button" @click="goBack" :aria-label="$t('返回')">←</button>
       <h1 class="ep-title">{{ $t('编辑资料') }}</h1>
     </div>
 
@@ -16,7 +16,7 @@
       <section class="ep-sec">
         <h2 class="ep-h2">{{ $t('头像') }}</h2>
         <div class="ep-avatar-row">
-          <span class="ep-avatar"><img v-if="avatarPreview" :src="avatarPreview" alt="" /><span v-else>{{ (form.nickname || '?').slice(0, 1) }}</span></span>
+          <span class="ep-avatar"><img v-if="avatarPreview" :src="avatarPreview" alt="" /><span v-else-if="selectedAvatar && selectedAvatar.kind === 'preset'" class="ep-avatar-preset">{{ presetLabel(selectedAvatar) }}</span><span v-else>{{ (form.nickname || '?').slice(0, 1) }}</span></span>
           <div class="ep-avatar-side">
             <label class="ep-btn" :class="{ disabled: uploadingAvatar }">
               {{ uploadingAvatar ? $t('上传中…') : $t('更换头像') }}
@@ -30,9 +30,9 @@
           <div class="ep-history-grid">
             <div v-for="h in avatarHistory" :key="h.kind + ':' + h.value" class="ep-history-item">
               <button type="button" class="ep-history-thumb" :class="{ on: selectedAvatar && selectedAvatar.kind === h.kind && selectedAvatar.value === h.value }"
-                :aria-label="h.current ? $t('当前头像') : $t('预览这个历史头像')" @click="selectHistory(h)">
+                :aria-label="h.current ? $t('当前头像') : (h.kind === 'preset' ? presetLabel(h) : $t('预览这个历史头像'))" @click="selectHistory(h)">
                 <img v-if="h.kind === 'url'" :src="h.value" alt="" />
-                <span v-else class="ep-preset">{{ $t('预置') }}</span>
+                <span v-else class="ep-preset">{{ presetLabel(h) }}</span>
               </button>
               <span v-if="h.current" class="ep-history-tag">{{ $t('使用中') }}</span>
               <button v-if="confirmDelete !== h.kind + ':' + h.value" type="button" class="ep-history-del"
@@ -78,13 +78,13 @@
         <div class="ep-field">
           <span class="ep-label">{{ $t('性别') }}</span>
           <div class="ep-seg" role="radiogroup" :aria-label="$t('性别')">
-            <button v-for="g in ['男', '女', '保密']" :key="g" type="button" :class="{ on: form.gender === g }" @click="form.gender = g">{{ $t(g) }}</button>
+            <button v-for="g in ['男', '女', '保密']" :key="g" type="button" role="radio" :aria-checked="form.gender === g" :class="{ on: form.gender === g }" @click="form.gender = g">{{ $t(g) }}</button>
           </div>
           <span class="ep-hint">{{ $t('仅自己可见，不会展示在主页上') }}</span>
         </div>
         <label class="ep-field">
           <span class="ep-label">{{ $t('生日') }}</span>
-          <input v-model="form.birthday" type="date" />
+          <input v-model="form.birthday" type="date" :aria-label="$t('生日')" />
           <span class="ep-hint">{{ $t('仅自己可见；生日当天会收到一句祝福') }}</span>
         </label>
         <label class="ep-field">
@@ -108,7 +108,7 @@
       </section>
 
       <div class="ep-actions">
-        <button type="button" class="ep-cancel" :disabled="saving" @click="$router.back()">{{ $t('取消') }}</button>
+        <button type="button" class="ep-cancel" :disabled="saving" @click="goBack">{{ $t('取消') }}</button>
         <button type="submit" class="ep-save" :disabled="saving">{{ saving ? $t('保存中…') : $t('保存') }}</button>
       </div>
     </form>
@@ -118,10 +118,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { t as tr } from '@/i18n/index.js'
 import toast from '@/utils/toast.js'
-import { useRouter } from 'vue-router'
+import { useRouter, onBeforeRouteLeave } from 'vue-router'
+import { confirmDialog } from '@/utils/confirm.js'
 
 import api from '@/utils/api.js'
 import { useAuthStore } from '@/stores/auth.js'
@@ -146,6 +147,40 @@ const uploadingAvatar = ref(false)
 const cropVisible = ref(false)
 const cropFile = ref(null)
 const form = ref({ nickname: '', home_signature: '', bio: '', gender: '保密', birthday: '', region: '', interests: '' })
+const savedForm = ref(null) // 加载/保存成功时的快照，脏检查基准
+const isDirty = computed(() => {
+  if (!savedForm.value) return false
+  if (selectedAvatar.value && !selectedAvatar.value.current) return true
+  return JSON.stringify(form.value) !== JSON.stringify(savedForm.value)
+})
+const presetLabel = (h) => tr('预置头像 {n}', { n: (parseInt(h?.value, 10) || 0) + 1 })
+// 直达本页（刷新/粘贴链接）时 history 没有上一页，router.back() 无处可去：
+// 有历史才 back，没有就回自己主页。保存成功同样走这里。
+const leaveTo = () => {
+  if (window.history.length > 1) router.back()
+  else router.push(auth.user?.public_id ? '/zhiyu/user/' + auth.user.public_id : '/zhiyu/notes')
+}
+let leaveConfirmed = false
+const goBack = async () => {
+  if (isDirty.value && !leaveConfirmed) {
+    try {
+      await confirmDialog(tr('有没保存的改动，离开就丢了。确定离开吗？'), tr('未保存的改动'),
+        { confirmButtonText: tr('离开'), cancelButtonText: tr('继续编辑'), type: 'warning' })
+    } catch (e) { return }
+    leaveConfirmed = true
+  }
+  leaveTo()
+}
+onBeforeRouteLeave(async () => {
+  if (!isDirty.value || leaveConfirmed) return true
+  try {
+    await confirmDialog(tr('有没保存的改动，离开就丢了。确定离开吗？'), tr('未保存的改动'),
+      { confirmButtonText: tr('离开'), cancelButtonText: tr('继续编辑'), type: 'warning' })
+    leaveConfirmed = true
+    return true
+  } catch (e) { return false }
+})
+const onBeforeUnload = (e) => { if (isDirty.value && !leaveConfirmed) { e.preventDefault(); e.returnValue = '' } }
 const SUGGESTIONS = ['数学', '阅读', '写作', '摄影', '音乐', '运动', '编程', '旅行']
 
 const load = async () => {
@@ -169,6 +204,7 @@ const load = async () => {
       region: d.region || '',
       interests: d.interests || '',
     }
+    savedForm.value = { ...form.value }
   } catch (e) {
     // 加载失败不摆空表单：填了保存会把原来的资料覆盖成空的
     loadError.value = true
@@ -277,14 +313,17 @@ const save = async () => {
       interests: (form.value.interests || '').trim(),
     })
     toast.success(tr('资料已保存'))
-    router.back()
+    savedForm.value = { ...form.value }
+    leaveConfirmed = true
+    leaveTo()
   } catch (e) {
     // 保存失败留在这页、输入都在，只说清原因
     toast.error(humanError(e, tr('资料没保存上，你填的还在这一页，稍后重试')))
   } finally { saving.value = false }
 }
 
-onMounted(load)
+onMounted(() => { load(); window.addEventListener('beforeunload', onBeforeUnload) })
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 </script>
 
 <style scoped>
@@ -377,6 +416,7 @@ onMounted(load)
 .ep-history-thumb.on { border-color: var(--brand-1); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-1) 35%, transparent); }
 .ep-history-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .ep-preset { font-size: 12px; }
+.ep-avatar-preset { font-size: 15px; font-weight: var(--fw-bold); }
 .ep-history-tag { font-size: 11.5px; color: var(--brand-1); font-weight: var(--fw-bold); }
 .ep-history-del { border: none; background: transparent; color: var(--text2); font-size: 12px; cursor: pointer; padding: 2px 4px; }
 .ep-history-del.danger { color: #b4442c; font-weight: var(--fw-bold); }
