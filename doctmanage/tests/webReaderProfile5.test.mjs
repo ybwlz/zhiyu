@@ -54,3 +54,34 @@ test('主页关注/加好友在途切人：结果不落到新主页', () => {
   const friend = slice(v, 'const requestFriend', '\nconst openChat')
   assert.ok(friend.includes('const forUid = uid.value') && friend.includes('uid.value === forUid'), '加好友绑定目标用户')
 })
+
+test('切篇结算旧篇并清批注/选区/确认框残余，上下篇与批注 loader 绑定篇', () => {
+  const v = reader()
+  const watch = slice(v, 'watch(() => route.params.key', '\n// ── 全屏阅读器')
+  for (const k of ['reportRead()', 'saveProgress()', 'annMap.value = {}', 'marginNotes.value = []', 'selTip.value.show = false', 'delCmtOpen.value = false', 'annDelOpen.value = false']) {
+    assert.ok(watch.includes(k), '切篇清理含 ' + k)
+  }
+  for (const fn of ['const loadNeighbors', 'const loadAnnData', 'const loadInkDrafts', 'const loadCmtMentionPeople']) {
+    const body = slice(v, fn, '\nconst ')
+    assert.ok(body.includes('const forDoc = docId.value') && body.includes('docId.value !== forDoc'), fn + ' 绑定篇')
+  }
+})
+
+test('点赞收藏 409 对齐本地状态；AI 总结防连点；评论字数上限前端先拦', () => {
+  const v = reader()
+  assert.ok(v.includes("already_liked' && docId.value === forDoc"), '点赞 409 对齐')
+  assert.ok(v.includes("already_favorited' && docId.value === forDoc"), '收藏 409 对齐')
+  const ai = slice(v, 'const aiSummary', '\nconst ')
+  assert.ok(ai.includes('if (summaryLoading.value) return'), '总结生成中连点直接返回')
+  assert.ok(v.includes('commentText.trim().length > 1000'), '超 1000 字禁用发表并计数')
+  assert.ok(v.includes('回复已删除的评论'), '父评论已删不明说空白回复')
+  assert.ok(v.includes('replyTarget.value?.id === c.id'), '删掉正回复的评论清回复框')
+})
+
+test('主页切人清头像裁剪，关注目标在确认框前绑定', () => {
+  const v = profile()
+  const watch = slice(v, 'watch(() => route.params.key', '\n// 返回/前进键')
+  assert.ok(watch.includes('cropVisible.value = false'), '切人清裁剪框')
+  const follow = slice(v, 'const toggleFollow', '\nconst friendBusy')
+  assert.ok(follow.indexOf('const forUid = uid.value') < follow.indexOf('confirmDialog'), '确认前先绑目标')
+})

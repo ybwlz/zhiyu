@@ -2,6 +2,9 @@
 // 以中文原文为 key；用户内容不译。
 export default {
   "回复 @": "Reply to @",
+  "回复已删除的评论": "Reply to a deleted comment",
+  "评论最多 1000 字，先删掉一些再发": "Comments are limited to 1000 characters; trim it a bit first",
+  "写评论": "Write a comment",
   "写下你的评论…": "Write your comment…",
   "写下你的评论…（Ctrl+Enter 发表）": "Write your comment… (Ctrl+Enter to post)",
   "写下你的评论…登录后发表，写的内容不会丢": "Write your comment… Log in to post; your text won't be lost",

@@ -405,6 +405,7 @@ const followBusy = ref(false)
 const toggleFollow = async () => {
   if (!auth.isLogin) { toast.warning(tr('登录后就能关注了')); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   if (followBusy.value) return // 开关式接口，连点两次等于没关注
+  const forUid = uid.value // 确认框开着时切人，目标不能跟着换
   // 取关先确认并点名（与广场/关注列表同口径）
   if (profile.value?.is_following) {
     try {
@@ -412,8 +413,8 @@ const toggleFollow = async () => {
         { confirmButtonText: tr('取消关注'), cancelButtonText: tr('再想想'), type: 'warning' })
     } catch (e) { return }
   }
+  if (uid.value !== forUid) return
   followBusy.value = true
-  const forUid = uid.value
   try {
     const res = await api.post('/follows/toggle', { user_id: forUid })
     if (uid.value === forUid && profile.value) {
@@ -456,8 +457,10 @@ const cropFile = ref(null)
 const viewAvatar = ref(false)
 const onCropDone = async (file) => {
   cropVisible.value = false
+  const forUid = uid.value
   try {
     const res = await auth.uploadAvatar(file)
+    if (uid.value !== forUid || !profile.value) return // 切人后别把自己头像写进他人主页
     profile.value.avatar = res.avatar
     toast.success(tr('头像已更新'))
   } catch (err) { toast.error(err.response?.data?.error || tr('上传失败')) }
@@ -569,6 +572,8 @@ watch(() => route.params.key, () => {
   expandedBadge.value = null
   bgOpen.value = false
   viewAvatar.value = false
+  cropVisible.value = false
+  cropFile.value = null
   resetSeries()
   loading.value = true
   loadProfile()

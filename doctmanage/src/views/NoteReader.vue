@@ -745,6 +745,18 @@ watch(() => route.params.key, (newKey, oldKey) => {
   // 草稿先存回旧篇再清空：直接清会把上一篇草稿带进下一篇（实测串篇），
   // 防抖 400ms 内切篇还会把旧草稿写到新篇 key 下
   if (oldKey && oldKey !== newKey) persistCommentDraft(oldKey)
+  // 切篇先结算旧篇：未满 60 秒的阅读时长与待存进度不清就丢/串到新篇
+  reportRead()
+  saveProgress()
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+  annMap.value = {}
+  marginNotes.value = []
+  annError.value = false
+  selTip.value.show = false
+  delCmtOpen.value = false
+  delCmtTarget.value = null
+  annDelOpen.value = false
+  highlightComment.value = null
   if (cmtDraftTimer) { clearTimeout(cmtDraftTimer); cmtDraftTimer = null }
   commentText.value = ''
   commentAnchor.value = ''
@@ -1165,7 +1177,11 @@ const toggleLike = async () => {
     if (docId.value !== forDoc) { interactBusy.value = ''; return } // 在途切篇不串改新篇按钮与计数
     if (docId.value === forDoc) interact.value.liked = !interact.value.liked
     doc.value.likes_count = Math.max(0, (doc.value.likes_count || 0) + (interact.value.liked ? 1 : -1))
-  } catch (e) { toast.error(humanError(e, tr('操作失败'))) }
+  } catch (e) {
+    // 别处已点过（另一标签页/App）：把本地状态对齐，别卡在点不亮
+    if (e.response?.data?.error === 'already_liked' && docId.value === forDoc) interact.value.liked = true
+    else toast.error(humanError(e, tr('操作失败')))
+  }
   interactBusy.value = ''
 }
 const toggleFav = async () => {
@@ -1178,7 +1194,10 @@ const toggleFav = async () => {
     if (docId.value !== forDoc) { interactBusy.value = ''; return } // 在途切篇不串改新篇按钮与计数
     if (docId.value === forDoc) interact.value.favorited = !interact.value.favorited
     doc.value.favorites_count = Math.max(0, (doc.value.favorites_count || 0) + (interact.value.favorited ? 1 : -1))
-  } catch (e) { toast.error(humanError(e, tr('操作失败'))) }
+  } catch (e) {
+    if (e.response?.data?.error === 'already_favorited' && docId.value === forDoc) interact.value.favorited = true
+    else toast.error(humanError(e, tr('操作失败')))
+  }
   interactBusy.value = ''
 }
 const share = async () => {
@@ -1226,12 +1245,14 @@ const cmtMentionCandidates = computed(() =>
   filterMentionCandidates(cmtMentionPeople.value || [], cmtMentionQuery.value, auth.user?.id))
 const loadCmtMentionPeople = async () => {
   if (!docId.value || cmtMentionLoading.value) return
+  const forDoc = docId.value
   cmtMentionLoading.value = true
   cmtMentionError.value = false
   try {
-    const r = await api.get(`/notes/${docId.value}/comments/mention-candidates`)
+    const r = await api.get(`/notes/${forDoc}/comments/mention-candidates`)
+    if (docId.value !== forDoc) { cmtMentionLoading.value = false; return }
     cmtMentionPeople.value = r.data?.items || []
-  } catch (e) { cmtMentionError.value = true }
+  } catch (e) { if (docId.value === forDoc) cmtMentionError.value = true }
   cmtMentionLoading.value = false
 }
 const onCommentInput = () => {
@@ -1298,6 +1319,7 @@ const confirmDelCmt = async () => {
     await api.delete(`/notes/${forDoc}/comments/${c.id}`)
     if (docId.value !== forDoc) { delCmtOpen.value = false; delCmtTarget.value = null; return }
     comments.value = comments.value.filter(x => x.id !== c.id)
+    if (replyTarget.value?.id === c.id) replyTarget.value = null
     commentTotal.value = Math.max(0, commentTotal.value - 1)
     doc.value.comments_count = Math.max(0, (doc.value.comments_count || 0) - 1)
     toast.success(tr('评论已删除'))
@@ -1335,6 +1357,7 @@ const sendComment = async () => {
   if (!requireLogin()) return
   const content = commentText.value.trim()
   if (!content) return
+  if (content.length > 1000) { toast.warning(tr('评论最多 1000 字，先删掉一些再发')); return }
   busy.value = true
   const forDoc = docId.value
   try {
@@ -1387,10 +1410,14 @@ const seriesLabel = ref('')
 const seriesId = ref(null) // 本章所属合集，标签点开回目录
 const loadNeighbors = async () => {
   if (!doc.value) return
+  const forDoc = docId.value
+  const authorId = doc.value.user_id
+  const docType = doc.value.type
   neighborKind.value = ''
   // 合集章节优先：编进合集的文章上下篇就是上一章/下一章，不按同作者乱序
   try {
-    const sr = await api.get(`/series/by-doc/${docId.value}`)
+    const sr = await api.get(`/series/by-doc/${forDoc}`)
+    if (docId.value !== forDoc) return
     const sn = pickSeriesNeighbors(sr.data?.data?.items || sr.data?.items)
     if (sn) {
       seriesId.value = sn.seriesId
@@ -1405,19 +1432,21 @@ const loadNeighbors = async () => {
     }
   } catch (e) { /* 忽略，往下走 */ }
   const pick = (list) => {
-    const idx = (list || []).findIndex(n => n.id === docId.value)
+    const idx = (list || []).findIndex(n => n.id === forDoc)
     if (idx < 0) return false
     if (idx > 0) prevNote.value = list[idx - 1] || null
     if (idx < list.length - 1) nextNote.value = list[idx + 1] || null
     return !!(prevNote.value || nextNote.value)
   }
   try {
-    const an = await api.get(`/users/${doc.value.user_id}/notes?scope=public`)
+    const an = await api.get(`/users/${authorId}/notes?scope=public`)
+    if (docId.value !== forDoc) return
     if (pick(an.data || [])) { neighborKind.value = 'author'; return }
   } catch (e) { /* 忽略，往下走 */ }
   try {
     const res = await api.get('/docs?scope=public')
-    const sameType = (res.data || []).filter(n => n.type === doc.value.type)
+    if (docId.value !== forDoc) return
+    const sameType = (res.data || []).filter(n => n.type === docType)
     if (pick(sameType)) { neighborKind.value = 'type'; return }
     if (pick(res.data || [])) { neighborKind.value = 'public'; return }
   } catch (e) { /* 忽略 */ }
@@ -1533,8 +1562,10 @@ const annError = ref(false)
 const marginNotes = ref([])
 const loadAnnData = async () => {
   if (!docId.value) return
+  const forDoc = docId.value
   try {
-    const res = await api.get('/notes/' + docId.value + '/annotations')
+    const res = await api.get('/notes/' + forDoc + '/annotations')
+    if (docId.value !== forDoc) return // 旧篇批注不盖新篇
     const m = {}
     for (const r of res.data || []) {
       if (r.kind === 'note' && !r.ann_type) m[r.id] = { note_text: r.note_text || '', strokes: Array.isArray(r.strokes) ? r.strokes : [], canvas_w: r.canvas_w || 0, canvas_h: r.canvas_h || 0, img_path: r.img_path || '' }
@@ -1544,7 +1575,7 @@ const loadAnnData = async () => {
     annError.value = false
     bindAnnotations(document.querySelector('.reader-card .markdown-body'), annMap.value, { editable: false })
     applyAnnMarks()
-  } catch (e) { annError.value = true /* 留旧批注，界面明说可重试，不装没有批注 */ }
+  } catch (e) { if (docId.value === forDoc) annError.value = true /* 留旧批注，界面明说可重试，不装没有批注 */ }
 }
 const jumpMarginNote = (n) => {
   // 正文里标上了就直接滚到标记（跨行内格式也是完整一段）；没标上
@@ -1690,11 +1721,13 @@ const loadInkDrafts = async () => {
   inkDraftError.value = false
   inkDraftMore.value = 0
   if (!auth.isLogin || !docId.value) return // 统一墨迹接口需登录；游客不摆假空区
+  const forDoc = docId.value
   let metas
   try {
-    const res = await api.get('/inks?note_id=' + docId.value)
+    const res = await api.get('/inks?note_id=' + forDoc)
+    if (docId.value !== forDoc) return
     metas = inkDraftMetas(res.data)
-  } catch (e) { inkDraftError.value = true; return }
+  } catch (e) { if (docId.value === forDoc) inkDraftError.value = true; return }
   inkDraftMore.value = Math.max(0, metas.length - 20)
   const out = []
   for (const m of metas.slice(0, 20)) {
@@ -1707,6 +1740,7 @@ const loadInkDrafts = async () => {
     } catch (e) { item.error = tr('这条草稿的墨迹读不出来，去 App 里看') }
     out.push(item)
   }
+  if (docId.value !== forDoc) return
   inkDrafts.value = out
   await nextTick()
   drawInkDrafts()
@@ -1781,6 +1815,7 @@ async function startAiTask(kind, target) {
   pipelineBusy.value = ''
 }
 const aiSummary = async () => {
+  if (summaryLoading.value) return // 连点开两条流会串字、双倍烧额度
   if (!requireLogin()) return
   summaryOpen.value = true
   summaryLoading.value = true
@@ -2312,9 +2347,10 @@ const sendFriendReq = async () => {
                   <span class="cmt-mention-uname">@{{ person.username }}</span>
                 </button>
               </div>
-              <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="commentPlaceholder" @input="onCommentInput" @keydown="onCommentKeydown"></textarea>
+              <textarea ref="inputRef" v-model="commentText" class="comment-input" rows="1" :placeholder="commentPlaceholder" :aria-label="$t('写评论')" @input="onCommentInput" @keydown="onCommentKeydown"></textarea>
             </div>
-            <button class="comment-send" :disabled="busy" @click="sendComment">{{ $t('发表') }}</button>
+            <span v-if="commentText.length > 900" class="cmt-count" :class="{ over: commentText.trim().length > 1000 }">{{ commentText.trim().length }}/1000</span>
+            <button class="comment-send" :disabled="busy || commentText.trim().length > 1000" @click="sendComment">{{ $t('发表') }}</button>
           </div>
           <div class="comment-at-hint">{{ $t('输入 @ 可以选人提醒对方来看（评论参与者和作者都在，上下键选、回车确认）') }}</div>
           <div v-if="commentsError" class="ann-load-err">{{ $t('评论没加载出来') }} <button type="button" @click="loadComments">{{ $t('重试') }}</button></div>
@@ -2328,7 +2364,7 @@ const sendFriendReq = async () => {
               <div v-if="c.anchor" class="c-anchor" tabindex="0" role="button" :aria-label="$t('跳到这条评论的原文段落')" @keydown.enter.prevent.self="scrollToAnchorText(c.anchor)" @keydown.space.prevent.self="scrollToAnchorText(c.anchor)" @click="scrollToAnchorText(c.anchor)"><AppIcon name="pin" /> {{ c.anchor }}</div>
               <div class="c-meta">
                 <span class="c-name" tabindex="0" role="button" :aria-label="$t('查看') + (c.nickname || c.username) + $t('的主页')" @keydown.enter.prevent.self="goUser(c.user_public_id || c.user_id)" @keydown.space.prevent.self="goUser(c.user_public_id || c.user_id)" @click="goUser(c.user_public_id || c.user_id)">{{ c.nickname || c.username }}</span>
-                <span v-if="c.parent_id" class="c-reply-to">{{ $t('回复 @') }}{{ c.parent_nickname || c.parent_username }}</span>
+                <span v-if="c.parent_id" class="c-reply-to">{{ (c.parent_nickname || c.parent_username) ? $t('回复 @') + (c.parent_nickname || c.parent_username) : $t('回复已删除的评论') }}</span>
                 <span class="c-time">{{ c.created_at }}</span>
               </div>
               <div class="c-content" v-html="renderCmt(c.content)" @error.capture="onContentImgError"></div>
@@ -3251,6 +3287,8 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
   font-size: 14px; line-height: 1.6; font-family: inherit; outline: none; resize: none;
 }
 .comment-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
+.cmt-count { font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmt-count.over { color: #b4442c; font-weight: 700; }
 .comment-send {
   box-sizing: border-box; line-height: 1.25; min-height: 40px; padding: 8px 18px; border: none; border-radius: 999px;
   background: var(--brand-1);
