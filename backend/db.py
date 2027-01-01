@@ -1179,6 +1179,24 @@ def init_db():
                         "AND COLUMN_NAME=%s", (col,))
             if (cur.fetchone() or {}).get('c', 0) == 0:
                 cur.execute(f"ALTER TABLE exam_sessions ADD COLUMN {col} {ddl}")
+        # 交卷幂等（2027-01-01 学习遗留四）：client_request_id 是
+        # 客户端为一次交卷生成的键，超时重试复用同一个，后端认重
+        # 回原场次、不建第二场、掌握度不重复涨（唯一键 NULL 不参
+        # 与）；result_json 存整卷判分结果快照，重试原样回。整卷
+        # 交卷与交卷建场次共用这一列。
+        for col, ddl in [("client_request_id", "VARCHAR(64) NULL"),
+                         ("result_json", "LONGTEXT NULL")]:
+            cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
+                        "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='exam_sessions' "
+                        "AND COLUMN_NAME=%s", (col,))
+            if (cur.fetchone() or {}).get('c', 0) == 0:
+                cur.execute(f"ALTER TABLE exam_sessions ADD COLUMN {col} {ddl}")
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.STATISTICS "
+                    "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='exam_sessions' "
+                    "AND INDEX_NAME='uq_exam_client_req'")
+        if (cur.fetchone() or {}).get('c', 0) == 0:
+            cur.execute("ALTER TABLE exam_sessions ADD UNIQUE KEY "
+                        "uq_exam_client_req (user_id, client_request_id)")
         # 评分标准（2026-12-29 追加）：主观题逐点打分的依据。
         # 三来源 ai（按题目+参考答案生成）/ file·paste（上传或粘贴
         # 识别）/ manual（手动编辑）；draft 须用户确认才生效——
@@ -1732,6 +1750,14 @@ def init_db():
             KEY idx_user_time (user_id, reviewed_at),
             KEY idx_user_doc (user_id, doc_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""")
+        # 复习打分幂等（2027-01-01 学习遗留四）：client_request_id
+        # 唯一，超时重试认重不重复推进排程、不重复记日志。
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='review_log' AND COLUMN_NAME='client_request_id'")
+        if cur.fetchone()['c'] == 0:
+            cur.execute("ALTER TABLE review_log ADD COLUMN client_request_id VARCHAR(64) NULL")
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='review_log' AND INDEX_NAME='uq_review_client_req'")
+        if cur.fetchone()['c'] == 0:
+            cur.execute("ALTER TABLE review_log ADD UNIQUE KEY uq_review_client_req (user_id, client_request_id)")
         # ── 闪卡库（2026-12-10 定案）：卡只来自用户指定的来源 ──
         # manual 手选 / ai 抽取确认 / wrong 错题转卡 / ink 手写转卡
         # （2026-12-12）；排程字段与 review_schedule 同一套简化 SM-2
@@ -1780,6 +1806,16 @@ def init_db():
         cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='flashcards' AND INDEX_NAME='uq_user_note_ink'")
         if cur.fetchone()['c'] == 0:
             cur.execute("ALTER TABLE flashcards ADD UNIQUE KEY uq_user_note_ink (user_id, source_note_id, source_ink_block)")
+        # 闪卡打分幂等（2027-01-01 学习遗留四）：记最近一次打分的
+        # client_request_id 与档位，超时重试同键同档认重不重复推进
+        # 排程，同键异档明说冲突。
+        for col, ddl in [("last_grade_request_id", "VARCHAR(64) NULL"),
+                         ("last_grade", "VARCHAR(16) NULL")]:
+            cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
+                        "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='flashcards' "
+                        "AND COLUMN_NAME=%s", (col,))
+            if (cur.fetchone() or {}).get('c', 0) == 0:
+                cur.execute(f"ALTER TABLE flashcards ADD COLUMN {col} {ddl}")
     # 为已有文档回填 public_id（对外 URL 用不可猜测的随机短串，不暴露数字 id 或明文 slug）
     try:
         with conn.cursor() as cur:

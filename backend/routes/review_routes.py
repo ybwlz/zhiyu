@@ -17,6 +17,7 @@ from flask import Blueprint, request, jsonify
 from db import get_conn
 from resource_read import use_resources
 from auth import require_login
+from utils import client_request_id
 
 bp = Blueprint('review', __name__)
 
@@ -80,6 +81,14 @@ def _ensure_review_log(cur):
         KEY idx_user_time (user_id, reviewed_at),
         KEY idx_user_doc (user_id, doc_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+    cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
+                "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='review_log' "
+                "AND COLUMN_NAME='client_request_id'")
+    if (cur.fetchone() or {}).get('c', 0) == 0:
+        cur.execute("ALTER TABLE review_log ADD COLUMN "
+                    "client_request_id VARCHAR(64) NULL")
+        cur.execute("ALTER TABLE review_log ADD UNIQUE KEY "
+                    "uq_review_client_req (user_id, client_request_id)")
 
 
 def compute_review_stats(cur, uid):
@@ -197,6 +206,9 @@ def review_grade(doc_id, user=None):
     grade = grade.strip() if isinstance(grade, str) else ''
     if grade not in ('forgot', 'hard', 'good'):
         return jsonify({'error': 'grade 必须是 forgot / hard / good'}), 400
+    req_id, req_err = client_request_id(data)
+    if req_err:
+        return jsonify({'error': req_err}), 400
 
     conn = get_conn()
     try:
@@ -206,6 +218,23 @@ def review_grade(doc_id, user=None):
             row = cur.fetchone()
             if not row:
                 return jsonify({'error': '该笔记不在复习队列中'}), 404
+            if req_id:
+                # 超时重试认重：同键已记过就回现状不重复推进排程、
+                # 不重复记日志；同键异篇/异档明说冲突（学习遗留四）
+                _ensure_review_log(cur)
+                cur.execute("SELECT doc_id, grade FROM review_log "
+                            "WHERE user_id=%s AND client_request_id=%s",
+                            (uid, req_id))
+                prev = cur.fetchone()
+                if prev:
+                    if prev['doc_id'] != doc_id or prev['grade'] != grade:
+                        return jsonify({'error': '这次打分标识已经用在'
+                                        '别处了，换一个再打'}), 409
+                    return jsonify({'success': True, 'grade': grade,
+                                    'interval_days':
+                                        int(row['interval_days'] or 1),
+                                    'reps': int(row['reps'] or 0),
+                                    'idempotent_replay': True})
 
             interval = int(row['interval_days'] or 1)
             ease = float(row['ease'] or 2.5)
@@ -233,8 +262,9 @@ def review_grade(doc_id, user=None):
                 WHERE user_id=%s AND doc_id=%s""",
                 (interval, interval, ease, reps, lapses, uid, doc_id))
             _ensure_review_log(cur)
-            cur.execute("""INSERT INTO review_log (user_id, doc_id, grade)
-                VALUES (%s, %s, %s)""", (uid, doc_id, grade))
+            cur.execute("""INSERT INTO review_log
+                (user_id, doc_id, grade, client_request_id)
+                VALUES (%s, %s, %s, %s)""", (uid, doc_id, grade, req_id))
         conn.commit()
     finally:
         conn.close()

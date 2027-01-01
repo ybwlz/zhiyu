@@ -16,11 +16,14 @@ OCR，见 import_routes.extract_file_bytes，不另造 OCR），抽出的
 import json
 import re
 import time
+
+import pymysql
 from datetime import datetime, timedelta
 
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
+from utils import client_request_id
 from routes import ai_routes as _ai_routes
 from routes.import_routes import extract_file_bytes
 from routes.question_grading import (
@@ -979,6 +982,9 @@ def exam_paper_attempt(paper_id):
     answers = body.get('answers')
     if not isinstance(answers, list):
         return _err('validation_error', 'answers 必须是数组', 400)
+    req_id, req_err = client_request_id(body)
+    if req_err:
+        return _err('validation_error', req_err, 400)
     ai_grade = body.get('ai_grade', True)
     if not isinstance(ai_grade, bool):
         return _err('validation_error', 'ai_grade 必须是布尔值', 400)
@@ -996,6 +1002,31 @@ def exam_paper_attempt(paper_id):
             return _err('validation_error', ink_err, 400)
         a['_ink'] = ink
         by_item[a['item_id']] = a
+    if req_id:
+        # 超时重试认重（2027-01-01 学习遗留四）：同键已交过就原样
+        # 回那场的结果，不再判分、不建第二场、掌握度不重复涨；
+        # 同键用在别的卷上明说冲突。
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, paper_id, result_json "
+                            "FROM exam_sessions WHERE user_id=%s "
+                            "AND client_request_id=%s",
+                            (user['id'], req_id))
+                prev = cur.fetchone()
+        finally:
+            conn.close()
+        if prev:
+            if prev.get('paper_id') != paper_id:
+                return _err('conflict',
+                            '这个交卷标识已经用在另一场考试上了，换一个再交',
+                            409)
+            saved = _loads(prev.get('result_json'))
+            if isinstance(saved, dict):
+                saved['idempotent_replay'] = True
+                return _ok(saved)
+            return _ok({'session_id': prev['id'], 'paper_id': paper_id,
+                        'idempotent_replay': True})
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -1097,12 +1128,34 @@ def exam_paper_attempt(paper_id):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""INSERT INTO exam_sessions
-                (user_id, total_count, duration_sec, paper_id, score,
-                 total_score, created_at)
-                VALUES (%s, %s, %s, %s, %s, %s, NOW())""",
-                (user['id'], len(confirmed), duration_sec, paper_id,
-                 earned_total, total_score))
+            try:
+                cur.execute("""INSERT INTO exam_sessions
+                    (user_id, total_count, duration_sec, paper_id, score,
+                     total_score, client_request_id, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())""",
+                    (user['id'], len(confirmed), duration_sec, paper_id,
+                     earned_total, total_score, req_id))
+            except pymysql.err.IntegrityError:
+                # 并发重试撞唯一键：原场已在，回它不重复落作答
+                conn.rollback()
+                if not req_id:
+                    raise
+                cur.execute("SELECT id, paper_id, result_json "
+                            "FROM exam_sessions WHERE user_id=%s "
+                            "AND client_request_id=%s",
+                            (user['id'], req_id))
+                prev = cur.fetchone()
+                if not prev or prev.get('paper_id') != paper_id:
+                    return _err('conflict',
+                                '这个交卷标识已经用在另一场考试上了，'
+                                '换一个再交', 409)
+                saved = _loads(prev.get('result_json'))
+                if isinstance(saved, dict):
+                    saved['idempotent_replay'] = True
+                    return _ok(saved)
+                return _ok({'session_id': prev['id'],
+                            'paper_id': paper_id,
+                            'idempotent_replay': True})
             session_id = cur.lastrowid
             for res in results:
                 if res['item_id'] not in by_item:
@@ -1143,17 +1196,24 @@ def exam_paper_attempt(paper_id):
                         ON DUPLICATE KEY UPDATE mastery=VALUES(mastery),
                             due_at=VALUES(due_at), updated_at=NOW()""",
                         (user['id'], res['question_id'], mastery, due_at))
+            payload = {'session_id': session_id, 'paper_id': paper_id,
+                       'duration_sec': duration_sec,
+                       'score': int(earned_total)
+                       if earned_total == int(earned_total) else earned_total,
+                       'total_score': int(total_score)
+                       if total_score == int(total_score) else total_score,
+                       'grading_disclaimer': AI_GRADING_DISCLAIMER,
+                       'items': results}
+            if req_id:
+                # 结果快照与场次同事务落：重试原样回这一份
+                cur.execute("UPDATE exam_sessions SET result_json=%s "
+                            "WHERE id=%s",
+                            (json.dumps(payload, ensure_ascii=False),
+                             session_id))
         conn.commit()
     finally:
         conn.close()
-    return _ok({'session_id': session_id, 'paper_id': paper_id,
-                'duration_sec': duration_sec,
-                'score': int(earned_total) if earned_total == int(earned_total)
-                else earned_total,
-                'total_score': int(total_score)
-                if total_score == int(total_score) else total_score,
-                'grading_disclaimer': AI_GRADING_DISCLAIMER,
-                'items': results}, status=201)
+    return _ok(payload, status=201)
 
 
 @bp.route('/api/exam-papers/<int:paper_id>/attempts', methods=['GET'])

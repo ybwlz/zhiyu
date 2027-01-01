@@ -20,19 +20,24 @@ def reading_list(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 继续阅读（resources 切读：resources JOIN docs 过渡形态）
+            # 继续阅读按最近阅读时间排（reading_progress.updated_at），
+            # 没读过的按加入时间兜底——此前按加入时间排，刚读完的
+            # 老书被新加入没读的顶掉（2027-01-01 学习遗留四）
+            # （resources 切读：resources JOIN docs 过渡形态）
             if use_resources():
                 cur.execute(RES_DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at, rl.source AS rl_source
                 FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id
                 JOIN reading_list rl ON rl.doc_id = r.id
                 LEFT JOIN reading_progress rp ON rp.user_id=%s AND rp.doc_id=r.id
-                WHERE rl.user_id=%s AND r.deleted_at IS NULL ORDER BY rl.created_at DESC""", (user['id'], user['id']))
+                WHERE rl.user_id=%s AND r.deleted_at IS NULL
+                ORDER BY COALESCE(rp.updated_at, rl.created_at) DESC, rl.id DESC""", (user['id'], user['id']))
             else:
                 cur.execute(DOC_SELECT + """, LEFT(d.content, 200) AS excerpt, rp.pct AS progress_pct, rp.heading AS progress_heading, rp.finished AS progress_finished, rp.updated_at AS progress_updated_at, rl.source AS rl_source
                 FROM docs d LEFT JOIN users u ON d.user_id=u.id
                 JOIN reading_list rl ON rl.doc_id = d.id
                 LEFT JOIN reading_progress rp ON rp.user_id=%s AND rp.doc_id=d.id
-                WHERE rl.user_id=%s AND d.trashed_at IS NULL ORDER BY rl.created_at DESC""", (user['id'], user['id']))
+                WHERE rl.user_id=%s AND d.trashed_at IS NULL
+                ORDER BY COALESCE(rp.updated_at, rl.created_at) DESC, rl.id DESC""", (user['id'], user['id']))
             rows = cur.fetchall()
             for r in rows:
                 r['in_room'] = True

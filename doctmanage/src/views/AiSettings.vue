@@ -5,7 +5,7 @@
 <div v-if="loading" class="box-tip">{{ $t('加载中…') }}</div>
 <div v-else-if="loadError" class="hint">{{loadError}} <button class="btn" @click="load">{{ $t('重新加载') }}</button></div>
 <template v-else>
-<p class="hint" v-if="quota">{{quota.unlimited ? $t('正在用你自己的密钥，不占平台额度。') : $t('今日额度已用 ') + quota.used + ' / ' + quota.total + $t(' 次。')}}</p>
+<p class="hint" v-if="quota">{{quota.unlimited ? $t('正在用你自己的密钥，不占平台额度。') : $t('平台额度已用 ') + quota.used + ' / ' + quota.total + $t(' 次。')}}</p>
 <h2 class="sec">{{ $t('用哪个模型') }}</h2>
 <button v-for="m in models" :key="m.id" type="button" class="model-row" :class="{on:modelId===m.id}"
   :disabled="saving" :aria-pressed="modelId===m.id" @click="pickModel(m)">

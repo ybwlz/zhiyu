@@ -142,6 +142,7 @@ import toast from '@/utils/toast.js'
 import api from '@/utils/api.js'
 import EmptyState from '@/components/EmptyState.vue'
 import { flashcardConfirmPayload } from '@/utils/webPipeline.js'
+import { newClientMsgId } from '@/utils/webForward.js'
 
 const tab = ref('due')
 const loading = ref(true)
@@ -305,11 +306,18 @@ async function saveEdit() {
   } catch (e) { toast.error(errMsg(e, tr('没保存上，改动还在这一页，改好再点一次'))) }
   busy.value = false
 }
+// 打分幂等键：同一次打分超时重试复用同一个，后端认重不重复
+// 推进排程；成功后清掉，下一张/下一档换新键
+let pendingGrade = null
 async function grade(g) {
   if (busy.value || !cur.value.id) return
   busy.value = true
+  if (!pendingGrade || pendingGrade.id !== cur.value.id || pendingGrade.grade !== g)
+    pendingGrade = { id: cur.value.id, grade: g, key: newClientMsgId() }
   try {
-    await api.post(`/flashcards/${cur.value.id}/grade`, { grade: g })
+    await api.post(`/flashcards/${cur.value.id}/grade`,
+      { grade: g, client_request_id: pendingGrade.key })
+    pendingGrade = null
     due.value.shift(); flipped.value = false
     doneCount.value += 1
     dueTotal.value = Math.max(0, dueTotal.value - 1)

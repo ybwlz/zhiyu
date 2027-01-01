@@ -33,7 +33,7 @@ from datetime import datetime, timedelta
 from db import get_conn
 from auth import get_current_user
 from resource_read import use_resources
-from utils import can_view_doc, descendant_folder_ids
+from utils import can_view_doc, client_request_id, descendant_folder_ids
 from routes import ai_routes as _ai_routes
 from question_file_parse import parse_question_text
 from routes.question_grading import (
@@ -607,6 +607,14 @@ def questions_list():
             return _err('validation_error', 'source_id 必须是整数', 400)
         where.append('source_id=%s')
         vals.append(source_id)
+    q = (request.args.get('q') or '').strip()
+    if q:
+        if len(q) > 100:
+            return _err('validation_error', '搜索词太长了', 400)
+        # 题干子串搜索（我的题目页）：% _ \ 是字面量不当通配符
+        where.append("stem LIKE %s ESCAPE '\\\\'")
+        vals.append('%' + q.replace('\\', '\\\\')
+                    .replace('%', '\\%').replace('_', '\\_') + '%')
     knowledge_tag = request.args.get('knowledge_tag')
     if knowledge_tag:
         where.append('knowledge_tag=%s')
@@ -1187,11 +1195,28 @@ def questions_exam_session_create():
     if (not isinstance(duration_sec, int) or isinstance(duration_sec, bool)
             or duration_sec < 0):
         return _err('validation_error', 'duration_sec 不能小于 0', 400)
+    req_id, req_err = client_request_id(body)
+    if req_err:
+        return _err('validation_error', req_err, 400)
     # 同一作答重复传只挂一次
     unique_ids = list(dict.fromkeys(attempt_ids))
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            if req_id:
+                # 超时重试认重：同键已建过场就回原场，不因作答已挂
+                # 场次报 400、更不建第二场（2027-01-01 学习遗留四）
+                cur.execute("SELECT id, paper_id FROM exam_sessions "
+                            "WHERE user_id=%s AND client_request_id=%s",
+                            (user['id'], req_id))
+                prev = cur.fetchone()
+                if prev:
+                    if prev.get('paper_id'):
+                        return _err('conflict',
+                                    '这个交卷标识已经用在另一场考试上了，'
+                                    '换一个再交', 409)
+                    return _ok({'session_id': prev['id'],
+                                'idempotent_replay': True})
             if unique_ids:
                 marks = ','.join(['%s'] * len(unique_ids))
                 cur.execute(
@@ -1209,9 +1234,9 @@ def questions_exam_session_create():
                                 '这批作答已经记在一场考试里了，不能重复建场', 400)
             cur.execute(
                 "INSERT INTO exam_sessions "
-                "(user_id, total_count, duration_sec, created_at) "
-                "VALUES (%s, %s, %s, NOW())",
-                (user['id'], total_count, duration_sec))
+                "(user_id, total_count, duration_sec, client_request_id, "
+                "created_at) VALUES (%s, %s, %s, %s, NOW())",
+                (user['id'], total_count, duration_sec, req_id))
             session_id = cur.lastrowid
             if unique_ids:
                 marks = ','.join(['%s'] * len(unique_ids))

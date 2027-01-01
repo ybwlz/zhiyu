@@ -488,6 +488,11 @@ export default {
   "练完了，看成绩": "Done — see results",
   "有一篇关联的笔记已不可见（被删或转成私密），保存后会清掉这条关联。": "One linked note is no longer visible (deleted or made private); saving will remove that link.",
   "这张没核到原文句子（依据句不在笔记里，已去掉），答案请自己核对。": "No source sentence could be verified for this card (the quoted line was not in the note and was removed) — please check the answer yourself.",
+  "搜题干": "Search question text",
+  "搜题干，如 二次函数": "Search question text, e.g. quadratic functions",
+  "没搜到题": "No questions found",
+  "没有题干含「{a}」的题，换个词或清空搜索。": "No question text contains \"{a}\". Try another word or clear the search.",
+  "删除这道题？题和作答记录一起删，找不回来。": "Delete this question? The question and its answer records go together and can't be recovered.",
   '还有到期的没加载出来': 'Some due items could not be loaded',
   '下一批没加载出来': 'The next batch could not be loaded',
 }

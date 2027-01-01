@@ -34,7 +34,7 @@ export default {
   "已删掉": "Deleted",
   "没删掉：": "Couldn't delete: ",
   "正在用你自己的密钥，不占平台额度。": "You're using your own key, so it doesn't use your platform quota.",
-  "今日额度已用 ": "Today's quota used: ",
+  "平台额度已用 ": "Platform quota used: ",
   " 次。": " times.",
   "用哪个模型": "Which model to use",
   " · 不支持": " · not supported",

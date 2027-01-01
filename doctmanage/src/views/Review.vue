@@ -83,6 +83,7 @@ import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import AppIcon from '@/design/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { newClientMsgId } from '@/utils/webForward.js'
 
 const router = useRouter()
 const queue = ref([])
@@ -143,11 +144,18 @@ async function loadDueBatch() {
   await loadStats()
 }
 
+// 打分幂等键：同一次打分超时重试复用同一个，后端认重不重复
+// 推进排程；成功后清掉，下一条/下一档换新键
+let pendingGrade = null
 async function grade(g) {
   if (!current.value || busy.value) return
   busy.value = true
+  if (!pendingGrade || pendingGrade.id !== current.value.doc_id || pendingGrade.grade !== g)
+    pendingGrade = { id: current.value.doc_id, grade: g, key: newClientMsgId() }
   try {
-    await api.post(`/review/${current.value.doc_id}/grade`, { grade: g })
+    await api.post(`/review/${current.value.doc_id}/grade`,
+      { grade: g, client_request_id: pendingGrade.key })
+    pendingGrade = null
     queue.value.shift()
     doneCount.value += 1
     if (!queue.value.length && extra.value > 0) await loadDueBatch()

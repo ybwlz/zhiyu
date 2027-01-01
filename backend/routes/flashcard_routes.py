@@ -23,7 +23,7 @@ import time
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
-from utils import text_field
+from utils import client_request_id, text_field
 from routes import ai_routes as _ai_routes
 from routes.question_routes import (
     _auth_user, _err, _fetch_note_for_generate, _fetch_own,
@@ -539,12 +539,26 @@ def flashcards_grade(cid):
     grade = text_field(body, 'grade').strip()
     if grade not in ('forgot', 'hard', 'good'):
         return _err('validation_error', 'grade 必须是 forgot / hard / good', 400)
+    req_id, req_err = client_request_id(body)
+    if req_err:
+        return _err('validation_error', req_err, 400)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             row = _fetch_my_card(cur, cid, user['id'])
             if not row:
                 return _err('not_found', '闪卡不存在', 404)
+            if req_id and row.get('last_grade_request_id') == req_id:
+                # 超时重试认重：同键同档回现状不重复推进排程，
+                # 同键异档明说冲突（2027-01-01 学习遗留四）
+                if row.get('last_grade') != grade:
+                    return _err('conflict',
+                                '这次打分标识已经用在另一档上了，换一个再打',
+                                409)
+                return _ok({'id': cid, 'grade': grade,
+                            'interval_days': int(row['interval_days'] or 1),
+                            'reps': int(row['reps'] or 0),
+                            'idempotent_replay': True})
             interval = int(row['interval_days'] or 1)
             ease = float(row['ease'] or 2.5)
             reps = int(row['reps'] or 0)
@@ -564,10 +578,11 @@ def flashcards_grade(cid):
             cur.execute("""UPDATE flashcards
                 SET next_review_at = DATE_ADD(NOW(), INTERVAL %s DAY),
                     interval_days = %s, ease = %s, reps = %s, lapses = %s,
-                    last_reviewed_at = NOW()
+                    last_reviewed_at = NOW(),
+                    last_grade_request_id = %s, last_grade = %s
                 WHERE id=%s AND user_id=%s""",
                         (interval, interval, ease, reps, lapses,
-                         cid, user['id']))
+                         req_id, grade, cid, user['id']))
         conn.commit()
     finally:
         conn.close()

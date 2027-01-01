@@ -320,10 +320,15 @@
           <option v-for="t in ALL_QTYPES" :key="t" :value="t">{{ qtypeLabel(t) }}</option>
         </select>
       </div>
-      <EmptyState v-if="!items.length" icon="target" :title="tab === 'wrong' ? $t('错题本是空的') : $t('还没有题目')"
-        :text="tab === 'wrong' ? (wrongStatus !== 'all' || wrongQtype ? $t('这个筛选下没有错题，换个筛选看看') : $t('答错的题会自动收进来，练到掌握就消失')) : $t('按主题让 AI 出几道，确认入库后这里就能看到')"
-        :cta-text="tab === 'wrong' ? $t('去抽题练习') : $t('去 AI 出题')"
-        @cta="switchTab(tab === 'wrong' ? 'practice' : 'generate')" />
+      <div v-if="tab === 'mine'" class="scope-search mine-search">
+        <input v-model="mineQuery" maxlength="100" :aria-label="$t('搜题干')" :placeholder="$t('搜题干，如 二次函数')" @keyup.enter="searchMine" />
+        <button type="button" class="pill" @click="searchMine">{{ $t('搜索') }}</button>
+        <button v-if="mineSearched" type="button" class="pill" @click="clearMineSearch">{{ $t('清空') }}</button>
+      </div>
+      <EmptyState v-if="!items.length" icon="target" :title="tab === 'wrong' ? $t('错题本是空的') : (mineSearched ? $t('没搜到题') : $t('还没有题目'))"
+        :text="tab === 'wrong' ? (wrongStatus !== 'all' || wrongQtype ? $t('这个筛选下没有错题，换个筛选看看') : $t('答错的题会自动收进来，练到掌握就消失')) : (mineSearched ? $t('没有题干含「{a}」的题，换个词或清空搜索。', { a: mineSearched }) : $t('按主题让 AI 出几道，确认入库后这里就能看到'))"
+        :cta-text="tab === 'wrong' ? $t('去抽题练习') : (mineSearched ? $t('清空搜索') : $t('去 AI 出题'))"
+        @cta="tab === 'wrong' ? switchTab('practice') : (mineSearched ? clearMineSearch() : switchTab('generate'))" />
       <div v-for="q in items" :key="q.id" class="q-row">
         <span class="q-tag">{{ qtypeLabel(q.qtype) }}</span>
         <span class="q-row-stem">{{ q.stem }}</span>
@@ -333,6 +338,7 @@
           <button type="button" class="pill small" :disabled="busyId === q.id" @click="wrongAction(q, 'remove')">{{ $t('移出') }}</button>
           <button type="button" class="pill small" :disabled="busyId === q.id" @click="deleteWrong(q)">{{ $t('删除') }}</button>
         </template>
+        <button v-else type="button" class="pill small" :disabled="busyId === q.id" @click="deleteMine(q)">{{ $t('删除') }}</button>
       </div>
       <p v-if="moreError" class="err">{{ moreError }} <button type="button" class="pill small" @click="loadMore">{{ $t('重试') }}</button></p>
       <button v-else-if="hasMore" type="button" class="pill more" :disabled="loadingMore" @click="loadMore">
@@ -396,6 +402,8 @@ const submitting = ref(false)
 const loadingMore = ref(false)
 const moreError = ref('')
 const busyId = ref(null)
+const mineQuery = ref('')
+const mineSearched = ref('')
 const wrongStatus = ref('all')
 const wrongQtype = ref('')
 const genStep = ref(1)
@@ -589,7 +597,7 @@ async function loadList(more = false) {
     if (tab.value === 'wrong') {
       params.status = wrongStatus.value
       if (wrongQtype.value) params.qtype = wrongQtype.value
-    }
+    } else if (mineSearched.value) params.q = mineSearched.value
     const r = await api.get(path, { params })
     if (seq !== loadSeq || atTab !== tab.value) return
     const got = r.data.data?.items || []
@@ -605,6 +613,22 @@ async function loadList(more = false) {
   if (seq === loadSeq) { loading.value = false; loadingMore.value = false }
 }
 function refilterWrong() { loadList() }
+function searchMine() { mineSearched.value = mineQuery.value.trim(); loadList() }
+function clearMineSearch() { mineQuery.value = ''; mineSearched.value = ''; loadList() }
+async function deleteMine(q) {
+  try {
+    await confirmDialog(tr('删除这道题？题和作答记录一起删，找不回来。'), tr('确认删除'),
+      { confirmButtonText: tr('删除'), cancelButtonText: tr('再想想'), type: 'warning' })
+  } catch { return }
+  busyId.value = q.id
+  try {
+    await api.delete(`/questions/${q.id}`)
+    items.value = items.value.filter(x => x.id !== q.id)
+    toast.success(tr('这道题删掉了'))
+    if (!items.value.length && hasMore.value) loadList()
+  } catch (e) { toast.error(errMsg(e, tr('删除失败，这道题还在'))) }
+  busyId.value = null
+}
 function switchTab(t, fromRoute = false) {
   tab.value = t; page.value = 1; histDetail.value = null; loadError.value = ''
   // tab 进 URL：刷新/分享/从学习页深链进来都落在同一页
@@ -1162,6 +1186,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 .scope-search { display: flex; gap: 8px; align-items: center; }
 .scope-search input { flex: 1; min-width: 0; }
 .scope-search .pill { flex-shrink: 0; min-height: 40px; }
+.mine-search { margin-bottom: 12px; }
+.mine-search input { border: 1px solid var(--border); background: transparent; color: var(--text1); border-radius: 999px; padding: 7px 14px; min-height: 40px; box-sizing: border-box; font-size: var(--fs-sm); font-family: inherit; }
 @media (max-width: 600px) {
   .seg { display: flex; flex-wrap: nowrap; width: 100%; box-sizing: border-box; }
   .seg button { flex: 1; min-width: 0; padding: 6px 2px; white-space: normal; line-height: 1.25; font-size: 12.5px; }

@@ -60,6 +60,21 @@ def gen_public_id():
     alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
     return ''.join(secrets.choice(alphabet) for _ in range(10))
 
+def client_request_id(data):
+    """取幂等键 client_request_id：客户端为一次写操作生成的键，
+    超时重试复用同一个，服务端认重不重复执行。没带回 (None, None)
+    （旧客户端照常走非幂等路）；带了但不合法回 (None, 错误人话)。"""
+    if not isinstance(data, dict) or data.get('client_request_id') is None:
+        return None, None
+    v = data.get('client_request_id')
+    if not isinstance(v, str):
+        return None, 'client_request_id 必须是字符串'
+    v = v.strip()
+    if not v or len(v) > 64 or not re.fullmatch(r'[A-Za-z0-9._:-]+', v):
+        return None, 'client_request_id 不合法（1-64 位字母数字与 . _ : -）'
+    return v, None
+
+
 def text_field(data, key, default=''):
     """取请求体里的文字字段：非字符串（数字/列表/字典/布尔）一律当没填，
     回 default。防 (data.get(k) or '').strip() 在非字符串上 500——
