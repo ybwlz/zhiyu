@@ -147,12 +147,15 @@ const errMsg = (e, d) => humanError(e, d)
 
 let listSeq = 0
 async function loadList(keep = false) {
-  const seq = ++listSeq
   const curTab = tab.value
   // 回前台刷新保留已翻到的本数（整段重拉），不把人弹回第一页；
-  // 超过后端单页上限 100、或停在半页（分页偏移对不齐）时跳过刷新
+  // 超过单页上限（公开 100/我的 500）、或停在半页（分页偏移对不齐）时跳过刷新。
+  // 跳过判断必须在递增序号之前：否则在途翻页被作废、按钮永久卡「正在加载」
   const keepLimit = keep && items.value.length ? items.value.length : 50
-  if (keep && (keepLimit > 100 || (hasMore.value && keepLimit % 50))) return
+  const keepCap = curTab === 'mine' ? 500 : 100
+  if (keep && (keepLimit > keepCap || (hasMore.value && keepLimit % 50))) return
+  const seq = ++listSeq
+  loadingMore.value = false // 路由返回/手动重载也复位，不只切 tab
   loading.value = true
   listError.value = ''
   moreError.value = ''
@@ -163,7 +166,7 @@ async function loadList(keep = false) {
     items.value = d.items || []
     page.value = Math.max(1, Math.ceil(items.value.length / 50))
     total.value = d.total ?? items.value.length
-    hasMore.value = curTab === 'mine' ? false : items.value.length < total.value
+    hasMore.value = !!d.has_more
   } catch (e) {
     if (seq !== listSeq) return
     if (e?.response?.status === 401 && curTab === 'mine') router.push({ path: '/login', query: { redirect: '/zhiyu/series' } })
@@ -212,13 +215,15 @@ async function loadDetail(id) {
     }
   }
   catch (e) {
+    // 已切到另一本：旧请求的失败不许盖到新合集上报错
+    if (String(route.params.id) !== String(id)) return
     // 以前失败就 toast 一下跳回列表：网络抖一下人就被踢出去了，还不知道为啥。
     // 留在本页明说原因，404 说不存在、其余说没加载出来，都能重试或返回。
     detailError.value = e?.response?.status === 404
       ? tr('这个合集不存在，可能已被作者删除。返回上一页看看别的合集吧。')
       : tr('可能是网络不通，合集还在，重新加载看看。')
   }
-  loading.value = false
+  if (String(route.params.id) === String(id)) loading.value = false
 }
 function exportWhole() {
   if (!auth.isLogin) {
@@ -249,7 +254,9 @@ async function collect() {
   try {
     const collectId = detail.value.id
     const r = await api.post(`/series/${collectId}/collect`)
-    if (String(detail.value?.id) !== String(collectId)) return
+    // 切到另一本就别把状态写到新合集上；busyAct 必须复位，
+    // 否则新合集的加入/追更按钮永久卡死
+    if (String(detail.value?.id) !== String(collectId)) { busyAct.value = ''; return }
     const d = r.data.data || {}
     detail.value.is_following = true
     if (!wasFollowing) detail.value.follower_count = (detail.value.follower_count || 0) + 1
@@ -263,10 +270,17 @@ async function toggleFollow() {
   if (busyAct.value) return
   if (!auth.isLogin) { needLogin(); return }
   const id = detail.value.id
+  const wasFollowing = !!detail.value.is_following
   busyAct.value = 'follow'
   try {
-    if (detail.value.is_following) { await api.delete(`/series/${id}/follow`); detail.value.is_following = false; detail.value.follower_count = Math.max(0, (detail.value.follower_count || 1) - 1); toast.success(tr('已取消追更')) }
-    else { await api.post(`/series/${id}/follow`); detail.value.is_following = true; detail.value.follower_count = (detail.value.follower_count || 0) + 1; toast.success(tr('已追更，有新章节会通知你')) }
+    if (wasFollowing) await api.delete(`/series/${id}/follow`)
+    else await api.post(`/series/${id}/follow`)
+    // 请求途中切到另一本：状态只认操作的那本，不串到新合集
+    if (String(detail.value?.id) === String(id)) {
+      detail.value.is_following = !wasFollowing
+      detail.value.follower_count = Math.max(0, (detail.value.follower_count || 0) + (wasFollowing ? -1 : 1))
+    }
+    toast.success(wasFollowing ? tr('已取消追更') : tr('已追更，有新章节会通知你'))
   } catch (e) { toast.error(errMsg(e, tr('操作失败，稍后再试'))) }
   busyAct.value = ''
 }

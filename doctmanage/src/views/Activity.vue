@@ -1,7 +1,7 @@
 <!-- 动态：笔记更新时间线（按更新时间倒序，按天分组）
      两个维度：我的动态（仅本人可见）/ 关注的人（关注的人的公开笔记更新）。
-     每条带摘要、作者、发布/更新动作，点卡片进全屏阅读器；分页渲染（每页 10 条，
-     到底自动加载 + 手动“加载更多”）；空状态按场景给引导入口。 -->
+     每条带摘要、作者、发布/更新动作，点卡片进全屏阅读器；服务端分页（每页 30 条，
+     到底自动续拉 + 手动“加载更多”）；空状态按场景给引导入口。 -->
 <template>
   <div class="activity-page">
     <header class="act-head">
@@ -80,7 +80,7 @@
     </div>
     <div v-else class="act-list">
       <div class="act-day" v-for="day in grouped" :key="day.label">
-        <p class="day-label">{{ day.label }} <span class="day-count">{{ $t('{a} 条', { a: day.total }) }}</span></p>
+        <p class="day-label">{{ day.label }} <span v-if="day.total" class="day-count">{{ $t('{a} 条', { a: day.total }) }}</span></p>
         <div class="day-items">
           <article class="act-item" v-for="r in day.items" :key="r.key" @click="goDoc(r)" tabindex="0" role="button" @keydown.enter.prevent.self="goDoc(r)" @keydown.space.prevent.self="goDoc(r)">
             <div class="act-top">
@@ -116,9 +116,10 @@
       </div>
       <div :ref="setSentinel" class="load-sentinel" aria-hidden="true"></div>
       <div v-if="hasMore" class="more-wrap">
-        <button class="more-btn" type="button" @click="showMore">{{ $t('加载更多（还剩 {a} 条）', { a: remaining }) }}</button>
+        <button class="more-btn" type="button" :disabled="moreLoading" @click="loadMore">{{ moreLoading ? $t('加载中…') : $t('加载更多（还剩 {a} 条）', { a: remaining }) }}</button>
       </div>
-      <p v-else-if="filteredRecords.length > PAGE_STEP" class="list-end">{{ $t('— 已经到底了 —') }}</p>
+      <p v-if="moreError" class="list-end">{{ $t('下一页没加载出来') }} <button type="button" class="more-retry" @click="loadMore">{{ $t('重试') }}</button></p>
+      <p v-else-if="!hasMore && filteredRecords.length > 10" class="list-end">{{ $t('— 已经到底了 —') }}</p>
     </div>
   </div>
 </template>
@@ -137,7 +138,9 @@ import { humanError } from '@/utils/humanError.js'
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
-const PAGE_STEP = 10
+// 服务端翻页（五走遗留）：此前我的/关注动态全量拉回前端再切 10 条
+// 渲染，笔记多时一打开就拉全部正文预览。每页 30 条，滑到底续拉。
+const PAGE_SIZE = 30
 
 // 维度进 URL：刷新/回退/深链落在同一维度（与好友页 tab 同口径）
 const scope = ref(route.query.scope === 'following' ? 'following' : 'mine') // mine | following
@@ -145,89 +148,204 @@ const loading = ref(true)
 const loadError = ref('')
 const mineDocs = ref([])
 const mineLoaded = ref(false)
-const publicDocs = ref([]) // 关注的人的公开笔记（服务端 following=1 过滤，不全量拉公开列表）
-const followingIds = ref(new Set())
+const minePage = ref(0)
+const mineTotal = ref(0)
+const mineHasMore = ref(false)
+const publicDocs = ref([]) // 关注的人的公开笔记（服务端 following=1 过滤）
+const pubPage = ref(0)
+const pubTotal = ref(0)
+const pubHasMore = ref(false)
 const followingLoaded = ref(false)
 const followingLoading = ref(false)
-const followingTotal = ref(0) // 真总数（关注列表只回前 200 人，徽标不拿上限冒充）
-const followingCount = computed(() => Math.max(followingTotal.value, followingIds.value.size))
-const visibleCount = ref(PAGE_STEP)
+const followingTotal = ref(0) // 真总数（只拉 1 人读 X-Total-Count，不再拉 200 人数数）
+const followingCount = computed(() => followingTotal.value)
 const brokenAvatars = ref(new Set())
 const seriesList = ref([]) // 关注的人的公开合集：章节不散列，合集只占一个入口
+const seriesPage = ref(0)
+const seriesTotal = ref(0)
+const seriesHasMore = ref(false)
 const refreshWarn = ref(false)
 const busy = ref(new Set())
 const remarkMap = ref(new Map()) // 好友备注（单向私有）：动态里认人也认备注，不只好友列表
+const typeOptions = ref([]) // 分类 chips 按当前维度向服务端要（/docs/types?scope=）
+const moreLoading = ref(false)
+const moreError = ref(false)
+// 请求序号：切维度/切分类后旧响应回来不许盖新列表
+const seq = { mine: 0, following: 0 }
 
 const scopeSub = computed(() => scope.value === 'mine'
   ? tr('只你自己能看')
   : tr('关注的人发的新笔记'))
 
+const typeFilter = ref(route.query.type ? String(route.query.type) : '')
+
+const docsUrl = (which, page) => {
+  const base = which === 'mine'
+    ? '/docs?scope=mine&sort=updated'
+    : '/docs?scope=public&following=1&sort=updated'
+  const t = typeFilter.value && typeFilter.value !== '合集'
+    ? '&type=' + encodeURIComponent(typeFilter.value) : ''
+  return base + t + '&limit=' + PAGE_SIZE + '&page=' + page
+}
+const wantDocs = (which) => !(which === 'following' && typeFilter.value === '合集')
+const wantSeries = () => scope.value === 'following' &&
+  (!typeFilter.value || typeFilter.value === '合集')
+
+const loadTypes = async (which) => {
+  try {
+    const r = await api.get('/docs/types?scope=' + which)
+    const types = (r.data || []).map((x) => x.type).filter(Boolean)
+    if (which === 'following' && !types.includes('合集')) types.push('合集')
+    if (scope.value === which) typeOptions.value = types
+  } catch (e) { /* 分类拉失败不拖垮动态：chips 先空着，列表照常 */ }
+}
+
 const loadMine = async () => {
+  const mySeq = ++seq.mine
   if (!mineDocs.value.length) loading.value = true // 已有动态时静默刷新，不塌成加载中
   try {
-    const res = await api.get('/docs?scope=mine&t=' + Date.now())
+    const res = await api.get(docsUrl('mine', 1))
+    if (mySeq !== seq.mine) return
     mineDocs.value = res.data || []
+    minePage.value = 1
+    mineTotal.value = Number(res.headers?.['x-total-count'] ?? mineDocs.value.length)
+    mineHasMore.value = res.headers?.['x-has-more'] === '1'
     mineLoaded.value = true
     loadError.value = ''
     refreshWarn.value = false
+    moreError.value = false
   } catch (e) {
+    if (mySeq !== seq.mine) return
     if (!mineDocs.value.length) loadError.value = tr('我的动态加载失败')
     else refreshWarn.value = true // 留旧列表明说，不装刷新成功
   }
-  loading.value = false
+  if (scope.value === 'mine') loading.value = false
+  loadTypes('mine')
 }
 
-// 关注关系走现有的 follows 接口：/users/{id}/following；
-// 关注的人的动态 = 服务端 following=1 过滤后的公开笔记
+// 关注人数只读真总数头（limit=1）；关注的人的动态 = 服务端
+// following=1 过滤后的公开笔记 + 公开合集，各自翻页
 const loadFollowing = async (force = false) => {
   if ((followingLoaded.value && !force) || followingLoading.value) return
   followingLoading.value = true
+  const mySeq = ++seq.following
   try {
     const meId = auth.user?.id
-    if (!meId) { followingIds.value = new Set(); followingLoaded.value = true; return }
-    const res = await api.get('/users/' + meId + '/following')
-    followingIds.value = new Set((res.data || []).map((u) => u.id))
-    followingTotal.value = Number(res.headers?.['x-total-count'] ?? followingIds.value.size)
-    if (followingIds.value.size > 0) {
-      const [pub, ser] = await Promise.all([
-        api.get('/docs?scope=public&following=1&t=' + Date.now()),
-        // 章节笔记已被后端从公开列表排除（只占一个入口）；合集本身并进来，
-        // 否则关注的人更新合集在动态里完全隐形。合集拉失败不拖垮整页。
-        api.get('/series?following=1&limit=100').catch(() => ({ data: { items: [] } })),
-      ])
+    if (!meId) { followingLoaded.value = true; return }
+    const res = await api.get('/users/' + meId + '/following?limit=1&offset=0')
+    if (mySeq !== seq.following) return
+    followingTotal.value = Number(res.headers?.['x-total-count'] ?? (res.data || []).length)
+    if (followingTotal.value > 0) {
+      const jobs = []
+      if (wantDocs('following')) jobs.push(api.get(docsUrl('following', 1)))
+      else jobs.push(Promise.resolve(null))
+      // 章节笔记已被后端从公开列表排除（只占一个入口）；合集本身并进来，
+      // 否则关注的人更新合集在动态里完全隐形。合集拉失败不拖垮整页。
+      if (wantSeries()) jobs.push(api.get('/series?following=1&limit=' + PAGE_SIZE + '&page=1').catch(() => null))
+      else jobs.push(Promise.resolve(null))
+      const [pub, ser] = await Promise.all(jobs)
+      if (mySeq !== seq.following) return
       // 备注拉失败不拖垮动态：没有备注就显示昵称
       api.get('/friends').then((fr) => {
         remarkMap.value = new Map((fr.data?.list || [])
           .filter((x) => x.status === 'accepted' && x.remark)
           .map((x) => [x.other_id, x.remark]))
       }).catch(() => {})
-      publicDocs.value = pub.data || []
-      // 合集已由服务端 following=1 过滤（此前拉全站前 100 本前端筛，
-      // 关注者的合集会被整批挤掉）；这里只留有公开章节的
-      seriesList.value = (ser.data?.data?.items || ser.data?.items || [])
-        .filter((x) => (x.chapter_count || 0) > 0)
+      if (pub) {
+        publicDocs.value = pub.data || []
+        pubPage.value = 1
+        pubTotal.value = Number(pub.headers?.['x-total-count'] ?? publicDocs.value.length)
+        pubHasMore.value = pub.headers?.['x-has-more'] === '1'
+      } else { publicDocs.value = []; pubPage.value = 0; pubTotal.value = 0; pubHasMore.value = false }
+      if (ser) {
+        const body = ser.data?.data || ser.data || {}
+        seriesList.value = (body.items || []).filter((x) => (x.chapter_count || 0) > 0)
+        seriesPage.value = 1
+        seriesTotal.value = Number(body.total ?? seriesList.value.length)
+        seriesHasMore.value = !!body.has_more
+      } else if (wantSeries()) {
+        // 合集首拉失败：不装没有合集，留旧列表（刷新时）或空着等重试
+        if (!followingLoaded.value) { seriesList.value = []; seriesTotal.value = 0; seriesHasMore.value = false }
+      } else { seriesList.value = []; seriesPage.value = 0; seriesTotal.value = 0; seriesHasMore.value = false }
     } else {
       publicDocs.value = []
       seriesList.value = []
+      pubTotal.value = 0; seriesTotal.value = 0
+      pubHasMore.value = false; seriesHasMore.value = false
     }
     followingLoaded.value = true
     loadError.value = ''
     refreshWarn.value = false
+    moreError.value = false
   } catch (e) {
+    if (mySeq !== seq.following) return
     // 已有列表时刷新失败留旧明说；首拉失败才整页报错可重试
     if (followingLoaded.value) refreshWarn.value = true
     else loadError.value = tr('关注的人加载失败')
+  } finally {
+    followingLoading.value = false
   }
-  followingLoading.value = false
+  if (scope.value === 'following') loading.value = false
+  loadTypes('following')
+}
+
+// 滑到底/点加载更多：续拉下一页（笔记与合集各翻各的），按 id 去重；
+// 失败明说可重试，不装已经到底
+const loadMore = async () => {
+  if (moreLoading.value || !hasMore.value) return
+  const which = scope.value
+  const mySeq = seq[which]
+  moreLoading.value = true
+  moreError.value = false
+  try {
+    if (which === 'mine') {
+      const res = await api.get(docsUrl('mine', minePage.value + 1))
+      if (mySeq !== seq.mine) return
+      const seen = new Set(mineDocs.value.map((d) => d.id))
+      mineDocs.value = mineDocs.value.concat((res.data || []).filter((d) => !seen.has(d.id)))
+      minePage.value += 1
+      mineTotal.value = Number(res.headers?.['x-total-count'] ?? mineTotal.value)
+      mineHasMore.value = res.headers?.['x-has-more'] === '1' && (res.data || []).length > 0
+    } else {
+      const jobs = []
+      jobs.push(pubHasMore.value && wantDocs('following')
+        ? api.get(docsUrl('following', pubPage.value + 1)) : Promise.resolve(null))
+      jobs.push(seriesHasMore.value && wantSeries()
+        ? api.get('/series?following=1&limit=' + PAGE_SIZE + '&page=' + (seriesPage.value + 1))
+        : Promise.resolve(null))
+      const [pub, ser] = await Promise.all(jobs)
+      if (mySeq !== seq.following) return
+      if (pub) {
+        const seen = new Set(publicDocs.value.map((d) => d.id))
+        publicDocs.value = publicDocs.value.concat((pub.data || []).filter((d) => !seen.has(d.id)))
+        pubPage.value += 1
+        pubTotal.value = Number(pub.headers?.['x-total-count'] ?? pubTotal.value)
+        pubHasMore.value = pub.headers?.['x-has-more'] === '1' && (pub.data || []).length > 0
+      }
+      if (ser) {
+        const body = ser.data?.data || ser.data || {}
+        const seen = new Set(seriesList.value.map((x) => x.id))
+        seriesList.value = seriesList.value.concat(
+          (body.items || []).filter((x) => (x.chapter_count || 0) > 0 && !seen.has(x.id)))
+        seriesPage.value += 1
+        seriesTotal.value = Number(body.total ?? seriesTotal.value)
+        seriesHasMore.value = !!body.has_more && (body.items || []).length > 0
+      }
+    }
+  } catch (e) {
+    if (mySeq === seq[which]) moreError.value = true
+  } finally {
+    moreLoading.value = false
+  }
 }
 
 const setScope = async (s) => {
   if (scope.value === s) return
   scope.value = s
   typeFilter.value = ''
-  visibleCount.value = PAGE_STEP
   // 错误不串维度：切走后旧维度的加载失败不许挡住新维度
   loadError.value = ''
+  moreError.value = false
   const q = { ...route.query, scope: s }
   delete q.type
   router.replace({ query: q })
@@ -238,7 +356,12 @@ const setScope = async (s) => {
   } else if (s === 'mine' && !mineLoaded.value) {
     // 深链进关注维度后切回「我的动态」：没拉过必须补拉，
     // 否则空列表被画成「还没有动态」假空状态
+    loading.value = true
     await loadMine()
+    loading.value = false
+  } else {
+    // 已加载过的维度切回来：分类 chips 对齐当前维度
+    loadTypes(s)
   }
 }
 
@@ -337,40 +460,51 @@ const records = computed(() => {
   return list.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
 })
 
-const typeFilter = ref(route.query.type ? String(route.query.type) : '')
-const setType = (t) => {
+const setType = async (t) => {
+  if (typeFilter.value === t) return
   typeFilter.value = t
-  visibleCount.value = PAGE_STEP
+  moreError.value = false
   // 分类进 URL：刷新/分享链接落在同一分类
   const q = { ...route.query }
   if (t) q.type = t; else delete q.type
   router.replace({ query: q })
+  // 分类是服务端筛的（翻页才不漏）：换分类从第一页重拉当前维度
+  loading.value = true
+  if (scope.value === 'following') {
+    followingLoaded.value = false
+    await loadFollowing()
+  } else {
+    await loadMine()
+  }
+  loading.value = false
 }
 // 浏览器前进/后退改了 scope/type 时界面跟上
 watch(() => [route.query.scope, route.query.type], ([sc, ty]) => {
   const nextScope = sc === 'following' ? 'following' : 'mine'
   if (nextScope !== scope.value) { setScope(nextScope); return }
   const nextType = ty ? String(ty) : ''
-  if (nextType !== typeFilter.value) { typeFilter.value = nextType; visibleCount.value = PAGE_STEP }
+  if (nextType !== typeFilter.value) setType(nextType)
 })
-const typeOptions = computed(() => [...new Set(records.value.map((r) => r.type).filter(Boolean))])
 const filteredRecords = computed(() => typeFilter.value ? records.value.filter((r) => r.type === typeFilter.value) : records.value)
-const total = computed(() => filteredRecords.value.length)
+// 总数读服务端真总数（笔记总数 + 合集总数），不拿已加载条数冒充
+const total = computed(() => {
+  if (scope.value === 'mine') return mineTotal.value
+  if (typeFilter.value === '合集') return seriesTotal.value
+  return pubTotal.value + (typeFilter.value ? 0 : seriesTotal.value)
+})
+const hasMore = computed(() => scope.value === 'mine'
+  ? mineHasMore.value
+  : (pubHasMore.value && wantDocs('following')) || (seriesHasMore.value && wantSeries()))
+const remaining = computed(() => Math.max(0, total.value - filteredRecords.value.length))
 
-// 分页渲染：每次只多渲染 PAGE_STEP 条（与广场同一套做法）
-const visibleRecords = computed(() => filteredRecords.value.slice(0, visibleCount.value))
-const hasMore = computed(() => visibleCount.value < filteredRecords.value.length)
-const remaining = computed(() => filteredRecords.value.length - visibleCount.value)
-const showMore = () => { visibleCount.value += PAGE_STEP }
-
-// 到底自动加载：哨兵进入视口且用户已滚动过时追加一页（短列表不自动全拉，仍留手动按钮）
+// 到底自动加载：哨兵进入视口且用户已滚动过时续拉下一页（短列表不自动全拉，仍留手动按钮）
 let io = null
 const setSentinel = (el) => {
   if (io) io.disconnect()
   if (!el) return
   if (!io) {
     io = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting && hasMore.value && window.scrollY > 100) showMore()
+      if (entries[0]?.isIntersecting && hasMore.value && window.scrollY > 100) loadMore()
     }, { rootMargin: '240px' })
   }
   io.observe(el)
@@ -389,20 +523,22 @@ const fmtDay = (s) => {
 const fmtTime = (s) => (s || '').slice(11, 16) || (s || '').slice(0, 10)
 
 const grouped = computed(() => {
-  // 当天条数按全部筛选结果数：分页只渲染前几条时，标签不许把
-  // 「今天 12 条」说成已渲染的 10 条
+  // 当天条数按已加载的筛选结果数；还有下一页时最后一天可能没数全，
+  // 那一组不报数，免得把「今天 12 条」说成已加载的 10 条
   const dayTotals = new Map()
   filteredRecords.value.forEach((r) => {
     const k = fmtDay(r.updated_at)
     dayTotals.set(k, (dayTotals.get(k) || 0) + 1)
   })
   const map = new Map()
-  visibleRecords.value.forEach((r) => {
+  filteredRecords.value.forEach((r) => {
     const k = fmtDay(r.updated_at)
     if (!map.has(k)) map.set(k, [])
     map.get(k).push(r)
   })
-  return Array.from(map.entries()).map(([label, items]) => ({ label, items, total: dayTotals.get(label) || items.length }))
+  const groups = Array.from(map.entries()).map(([label, items]) => ({ label, items, total: dayTotals.get(label) || items.length }))
+  if (hasMore.value && groups.length) groups[groups.length - 1].total = 0
+  return groups
 })
 
 const onAvatarError = (r) => { brokenAvatars.value.add(r.user_id) }
@@ -577,6 +713,8 @@ const toggleFav = (r) => toggleSocial(r, 'fav')
 }
 .more-btn:hover { border-color: var(--brand-1); color: var(--brand-1); }
 .list-end { text-align: center; font-size: 12.5px; color: var(--text2); margin: var(--sp-2) 0 0; }
+.more-retry { border: none; background: none; color: var(--brand-1); font-weight: var(--fw-semi); cursor: pointer; padding: 4px 2px; }
+.more-btn:disabled { opacity: .6; cursor: default; }
 
 .empty { text-align: center; padding: 40px 0; min-height: 32vh; display: flex; align-items: center; justify-content: center; color: var(--text2); border: 1px dashed var(--border); border-radius: var(--r-lg); }
 /* 空状态引导：图标 + 标题 + 说明 + 入口按钮 */

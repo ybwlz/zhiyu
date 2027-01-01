@@ -25,7 +25,7 @@
           <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
           <div class="f-info" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
             <div class="f-name">{{ u.nickname || u.username }}</div>
-            <div class="f-id">{{ $t('@{a} 想加你为好友', { a: u.username }) }}</div>
+            <div v-if="u.username" class="f-id">{{ $t('@{a} 想加你为好友', { a: u.username }) }}</div>
           </div>
           <div class="f-acts">
             <button class="follow-btn sm" :disabled="responding.has(u.id)" @click="respond(u, 'reject')">{{ $t('拒绝') }}</button>
@@ -38,7 +38,7 @@
           <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
           <div class="f-info" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
             <div class="f-name">{{ u.remark || u.nickname || u.username }}</div>
-            <div class="f-id"><template v-if="u.remark">{{ u.nickname || u.username }} · </template>@{{ u.username }}</div>
+            <div v-if="u.username" class="f-id"><template v-if="u.remark">{{ u.nickname || u.username }} · </template>@{{ u.username }}</div>
           </div>
           <div class="f-acts">
             <button class="msg-btn sm" :data-tip="$t('消息')" :aria-label="$t('给{a}发消息', { a: (u.remark || u.nickname || u.username) })" @click="openChat(u.other_public_id || u.other_id)"><AppIcon name="mail" /></button>
@@ -52,7 +52,7 @@
             <div class="f-avatar" aria-hidden="true" @click="goUser(u.other_public_id || u.other_id)"><img loading="lazy" decoding="async" v-if="u.avatar && !brokenAvatars.has(u.username)" :src="u.avatar" @error="brokenAvatars.add(u.username)" alt="" /><span v-else>{{ (u.nickname || u.username || '?').slice(0, 1) }}</span></div>
             <div class="f-info" tabindex="0" role="button" :aria-label="$t('查看{a}的主页', { a: (u.nickname || u.username) })" @keydown.enter.prevent.self="goUser(u.other_public_id || u.other_id)" @keydown.space.prevent.self="goUser(u.other_public_id || u.other_id)" @click="goUser(u.other_public_id || u.other_id)">
               <div class="f-name">{{ u.nickname || u.username }}</div>
-              <div class="f-id">{{ $t('@{a} · 申请中，等对方同意', { a: u.username }) }}</div>
+              <div v-if="u.username" class="f-id">{{ $t('@{a} · 申请中，等对方同意', { a: u.username }) }}</div>
             </div>
           </div>
         </template>
@@ -80,6 +80,7 @@
           <button class="follow-btn sm on" :disabled="toggling.has(u.id)" @click="toggle(u)">{{ $t('已关注') }}</button>
         </div>
       </div>
+      <button v-if="following.length < followingTotal" type="button" class="more-btn" :disabled="followMoreLoading" @click="loadMoreFollow('following')">{{ followMoreLoading ? $t('正在加载…') : $t('加载更多（还剩 {a} 人）', { a: followingTotal - following.length }) }}</button>
     </div>
 
     <!-- 我的粉丝 -->
@@ -99,6 +100,7 @@
           <button v-if="!u.is_me" class="follow-btn sm" :class="{ on: u.is_following }" :disabled="toggling.has(u.id)" @click="toggle(u)">{{u.is_following ? $t('已关注') : $t('回关')}}</button>
         </div>
       </div>
+      <button v-if="followers.length < followersTotal" type="button" class="more-btn" :disabled="followMoreLoading" @click="loadMoreFollow('followers')">{{ followMoreLoading ? $t('正在加载…') : $t('加载更多（还剩 {a} 人）', { a: followersTotal - followers.length }) }}</button>
     </div>
 
     <!-- 发现用户 -->
@@ -201,28 +203,65 @@ const friendStateOf = (u) => {
 const PAGE = 20
 let searchKw = ''
 let searchSeq = 0
+// 列表请求序号：慢请求回来不许盖掉刚做完的删好友/取关/发申请
+//（本地操作会推进序号，在途的旧响应回来直接丢弃）
+let listSeq = 0
+let friendsSeq = 0
+const FOLLOW_PAGE = 100
+const followNextOffset = ref({ following: 0, followers: 0 })
+const followMoreLoading = ref(false)
 
 const meId = () => auth.user?.id
 
 const load = async () => {
   if (!auth.isLogin) { router.push('/login'); return }
+  const seq = ++listSeq
   try {
     const [f1, f2] = await Promise.all([
-      api.get('/users/' + meId() + '/following'),
-      api.get('/users/' + meId() + '/followers'),
+      api.get('/users/' + meId() + '/following?limit=' + FOLLOW_PAGE + '&offset=0'),
+      api.get('/users/' + meId() + '/followers?limit=' + FOLLOW_PAGE + '&offset=0'),
     ])
+    if (seq !== listSeq) return
     following.value = f1.data
     followers.value = f2.data
+    followNextOffset.value = { following: f1.data.length, followers: f2.data.length }
     followingTotal.value = Number(f1.headers?.['x-total-count'] ?? f1.data.length)
     followersTotal.value = Number(f2.headers?.['x-total-count'] ?? f2.data.length)
     listsLoaded.value = true
     listError.value = false
     listWarn.value = false
   } catch (e) {
+    if (seq !== listSeq) return
     // 刷新失败留旧列表明说，不整页变报错把人赶走
     if (listsLoaded.value) listWarn.value = true
     else listError.value = true
   }
+}
+
+// 关注/粉丝超过一页续拉（此前硬顶 200 人，之后的人看不到）
+const loadMoreFollow = async (which) => {
+  if (followMoreLoading.value) return
+  const seq = listSeq
+  followMoreLoading.value = true
+  try {
+    const r = await api.get('/users/' + meId() + '/' + which +
+      '?limit=' + FOLLOW_PAGE + '&offset=' + followNextOffset.value[which])
+    if (seq !== listSeq) return
+    const list = which === 'following' ? following : followers
+    const seen = new Set(list.value.map((x) => x.id))
+    list.value = list.value.concat((r.data || []).filter((x) => !seen.has(x.id)))
+    followNextOffset.value[which] += (r.data || []).length
+    const total = Number(r.headers?.['x-total-count'])
+    if (Number.isFinite(total)) {
+      if (which === 'following') followingTotal.value = total
+      else followersTotal.value = total
+    }
+    if (!(r.data || []).length) {
+      if (which === 'following') followingTotal.value = list.value.length
+      else followersTotal.value = list.value.length
+    }
+  } catch (e) { toast.error(tr('下一页没加载出来')) }
+  finally { followMoreLoading.value = false }
 }
 
 // 窄屏 tab 单行横滑：当前 tab 滚进视野，别让「发现用户」藏在屏外看不见自己在哪
@@ -234,20 +273,23 @@ const switchTab = (t) => {
   scrollTabIntoView()
   // tab 进 URL：刷新/回退/分享深链都落在同一 tab
   if (route.query.tab !== t) router.replace({ query: { ...route.query, tab: t } })
-  if (t === 'friends') loadFriends(); else if (t !== 'discover') load()
+  if (t === 'friends' || t === 'discover') loadFriends(); else load()
 }
 const refreshCurrent = () => { listWarn.value = false; if (tab.value === 'friends') loadFriends(); else load() }
 
 const loadFriends = async () => {
   if (!auth.isLogin) { router.push('/login'); return }
+  const seq = ++friendsSeq
   try {
     const res = await api.get('/friends')
+    if (seq !== friendsSeq) return
     friendList.value = res.data.list || []
     incoming.value = res.data.incoming || []
     friendsLoaded.value = true
     friendError.value = false
     listWarn.value = false
   } catch (e) {
+    if (seq !== friendsSeq) return
     if (friendsLoaded.value) listWarn.value = true
     else friendError.value = true
   }
@@ -258,6 +300,7 @@ const respond = async (u, action) => {
   responding.value = new Set(responding.value).add(u.id)
   try {
     await api.post('/friends/' + u.id, { action })
+    friendsSeq++
     incoming.value = incoming.value.filter(x => x.id !== u.id)
     toast.success(action === 'accept' ? tr('已成为好友') : tr('已拒绝这条申请'))
     loadFriends()
@@ -281,6 +324,7 @@ const removeFriend = async (u) => {
   removing.value = new Set(removing.value).add(u.id)
   try {
     await api.delete('/friends/' + u.id)
+    friendsSeq++
     friendList.value = friendList.value.filter(x => x.id !== u.id)
     toast.success(tr('已删除好友'))
   } catch (e) { toast.error(e.response?.data?.error || tr('没删掉，请重试')) }
@@ -295,6 +339,7 @@ const requestFriend = async (u) => {
   try {
     // 传数字 id：纯数字用户名传过去会被后端当 id，申请发给另一个人
     const res = await api.post('/friends/request', { user_id: u.id })
+    friendsSeq++
     toast.success(res.data?.auto_accepted ? tr('对方也申请了你，已成为好友') : tr('好友申请已发送'))
     // 本地先记一笔：按钮立刻变「申请中/已是好友」，不等列表刷新回来才防重复点
     if (!friendList.value.some(x => x.other_id === u.id)) {
@@ -329,6 +374,7 @@ const search = async () => {
     searchTotal.value = res.data.total ?? results.value.length
     hasMore.value = !!res.data.has_more
     searched.value = true
+    loadFriends() // 对方已同意/拒绝时按钮状态立刻对齐，不卡「申请中」
   } catch (e) {
     if (seq !== searchSeq) return
     // 失败明说，不装成「没有找到」；已有旧结果留着，不整页抹掉。
@@ -385,11 +431,13 @@ const toggle = async (u) => {
   const before = u.is_following
   try {
     const res = await api.post('/follows/toggle', { user_id: u.id })
+    listSeq++
     u.is_following = res.data.following
     syncFollowState(u.id, u.is_following)
     if (!u.is_following && tab.value === 'following') {
       following.value = following.value.filter(x => x.id !== u.id)
       followingTotal.value = Math.max(0, followingTotal.value - 1)
+      followNextOffset.value.following = Math.max(0, followNextOffset.value.following - 1)
     } else if (u.is_following && tab.value !== 'following' && listsLoaded.value
       && !following.value.some(x => x.id === u.id)) {
       followingTotal.value += 1 // 回关/新关注后 tab 数字立刻对，不等切 tab 刷新

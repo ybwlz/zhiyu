@@ -180,8 +180,8 @@
           <span class="composer-spacer"></span>
           <button type="button" class="composer-link" @click="composerOpen = false">{{ $t('收起') }}</button>
           <button type="button" class="composer-link" @click="goEditor">{{ $t('去编辑器写长文') }}</button>
-          <button type="button" class="composer-publish" :disabled="publishing" @click="publishDraft">
-            {{ publishing ? $t('发布中…') : $t('发布笔记') }}
+          <button type="button" class="composer-publish" :disabled="publishing || uploadingImg" @click="publishDraft">
+            {{ publishing ? $t('发布中…') : uploadingImg ? $t('图片上传中…') : $t('发布笔记') }}
           </button>
         </div>
       </div>
@@ -465,7 +465,7 @@ export default {
       publishing: false,
       seriesItems: [], seriesLoading: false, seriesLoaded: false,
       seriesError: '', seriesStale: '', seriesPage: 1, seriesHasMore: false, seriesTotal: 0,
-      seriesMoreLoading: false, seriesMoreError: '',
+      seriesMoreLoading: false, seriesMoreError: '', seriesRefreshing: false,
       // 合集真搜索（后端 /series?q=，含章节标题/正文）；失败回退前端匹配并明说
       seriesSearchResults: [], searchSeriesLoading: false, searchSeriesError: '',
       // 合集搜索分页：后端 /series?q= 有 total/has_more，一页 20 本
@@ -697,8 +697,12 @@ export default {
     async loadFollowing() {
       if (!this.me?.id) return
       try {
-        const res = await api.get('/users/' + this.me.id + '/following')
-        this.followingIds = new Set((res.data || []).map((u) => u.id))
+        const res = await api.get('/users/' + this.me.id + '/following?limit=200&offset=0')
+        // 并集不整集覆盖：关注列表只回前 200 人，逐行 author_followed_by_me
+        // 同步进来的第 201+ 位作者不能被这次回来抹掉（会谎报「+ 关注」，
+        // 点下去无确认取关）。本会话里明确取关的人已从同步集删掉，不复活。
+        this.followingIds = new Set([...(res.data || []).map((u) => u.id),
+          ...(this._syncedFollowed || [])])
         this.followingLoaded = true
         this.followingError = ''
       } catch (e) {
@@ -719,14 +723,16 @@ export default {
       try {
         const res = await api.post('/follows/toggle', { user_id: uid })
         const s = new Set(this.followingIds)
-        if (res.data?.following) s.add(uid)
-        else s.delete(uid)
+        if (!this._syncedFollowed) this._syncedFollowed = new Set()
+        if (res.data?.following) { s.add(uid); this._syncedFollowed.add(uid) }
+        else { s.delete(uid); this._syncedFollowed.delete(uid) }
         this.followingIds = s
-        // 关注流里取关后，该作者的笔记立刻离开列表，不留着装还在关注
+        // 关注流里取关后，该作者的笔记立刻离开列表；再整段静默重拉
+        // 补位——只本地删行会让服务端分页整体前移，下一页跳过被顶进
+        // 已翻区间的笔记永远翻不到，总数也只扣了已显示的几篇
         if (!res.data?.following && this.tab === 'following' && !this.search) {
-          const before = this.notes.length
           this.notes = this.notes.filter((n) => n.user_id !== uid)
-          this.feedTotal = Math.max(0, this.feedTotal - (before - this.notes.length))
+          this.load(true)
         }
       } catch (e) {
         if (e.response?.status === 401) { this.requireLogin('关注作者'); return }
@@ -762,12 +768,16 @@ export default {
     // 合集横幅/合集栏回前台也刷新（此前 loadSeries 一次性守卫，
     // 新合集/新章节要整页重进才看得到）；保留已翻本数，失败留旧明说
     async refreshSeries() {
-      if (this.seriesLoading || this.seriesMoreLoading) return
+      if (this.seriesLoading || this.seriesMoreLoading || this.seriesRefreshing) return
       if (!this.seriesLoaded) { this.loadSeries(true); return }
       const keep = this.seriesItems.length
       if (keep > 100 || (this.seriesHasMore && keep % 50)) return
+      // 序号作废在途翻页、刷新标志挡住新翻页：不许翻页追加后被刷新整表吞掉
+      const seq = (this._seriesSeq = (this._seriesSeq || 0) + 1)
+      this.seriesRefreshing = true
       try {
         const r = await api.get('/series', { params: { limit: Math.max(50, keep), page: 1 } })
+        if (seq !== this._seriesSeq) return
         const d = r.data.data || {}
         this.seriesItems = d.items || []
         this.seriesPage = Math.max(1, Math.ceil(this.seriesItems.length / 50))
@@ -775,16 +785,21 @@ export default {
         this.seriesHasMore = this.seriesItems.length < this.seriesTotal
         this.seriesStale = ''
       } catch (e) {
+        if (seq !== this._seriesSeq) return
         if (this.seriesItems.length) this.seriesStale = t('合集刚才没刷新成功，下面还是之前的内容。')
+      } finally {
+        if (seq === this._seriesSeq) this.seriesRefreshing = false
       }
     },
     seriesMeta,
     async loadSeries(silent = false) {
       if (this.seriesLoaded || this.seriesLoading) return
+      const seq = (this._seriesSeq = (this._seriesSeq || 0) + 1)
       this.seriesLoading = true
       this.seriesError = ''
       try {
         const r = await api.get('/series', { params: { limit: 50, page: 1 } })
+        if (seq !== this._seriesSeq) return
         const d = r.data.data || {}
         this.seriesItems = d.items || []
         this.seriesPage = 1
@@ -792,19 +807,24 @@ export default {
         this.seriesHasMore = !!d.has_more
         this.seriesLoaded = true
       } catch (e) {
-        // 失败不装「还没有合集」：明说并给重试（搜索回退的静默调用除外）
-        if (!silent) this.seriesError = t('合集没加载出来，可能是网络不通，重新加载看看。')
+        if (seq !== this._seriesSeq) return
+        // 静默预拉失败也记错误：用户切到合集 tab 时看到的是明说+重试，
+        // 不是「还没有合集」假空态
+        this.seriesError = t('合集没加载出来，可能是网络不通，重新加载看看。')
+      } finally {
+        if (seq === this._seriesSeq) this.seriesLoading = false
       }
-      this.seriesLoading = false
     },
     // 合集 tab 查看更多：接后端分页追加，失败保留已显示、可重试同一页
     async loadMoreSeries() {
-      if (this.seriesMoreLoading || !this.seriesHasMore) return
+      if (this.seriesMoreLoading || this.seriesRefreshing || !this.seriesHasMore) return
+      const seq = this._seriesSeq
       const nextPage = this.seriesPage + 1
       this.seriesMoreLoading = true
       this.seriesMoreError = ''
       try {
         const r = await api.get('/series', { params: { limit: 50, page: nextPage } })
+        if (seq !== this._seriesSeq) return
         const d = r.data.data || {}
         const seen = new Set(this.seriesItems.map(x => x.id))
         this.seriesItems = this.seriesItems.concat((d.items || []).filter(x => !seen.has(x.id)))
@@ -812,9 +832,11 @@ export default {
         this.seriesTotal = d.total ?? this.seriesTotal
         this.seriesHasMore = !!d.has_more
       } catch (e) {
+        if (seq !== this._seriesSeq) return
         this.seriesMoreError = t('更多合集没加载出来，已显示的还在，可以重试')
+      } finally {
+        this.seriesMoreLoading = false
       }
-      this.seriesMoreLoading = false
     },
     // 服务端逐行带 author_followed_by_me：并入关注集。关注列表只回
     // 前 200 人，关注超 200 时靠它才不把已关注作者谎报成「+ 关注」
@@ -822,8 +844,9 @@ export default {
     syncFollowed(rows) {
       const hit = (rows || []).filter((n) => n.author_followed_by_me && n.user_id)
       if (!hit.length) return
+      if (!this._syncedFollowed) this._syncedFollowed = new Set()
       const s = new Set(this.followingIds)
-      hit.forEach((n) => s.add(n.user_id))
+      hit.forEach((n) => { s.add(n.user_id); this._syncedFollowed.add(n.user_id) })
       this.followingIds = s
     },
     setTab(key) {
@@ -1139,13 +1162,14 @@ export default {
     },
     removeDraftImage(i) { this.draftImages.splice(i, 1) },
     async publishDraft() {
+      if (this.uploadingImg) { toast.warning(t('图片还在上传，等传完再发布')); return }
       // 未登录不调接口：直接提示并去登录页，不再让后端 401 的 "unauthorized" 原样弹出来
       if (!this.me) { this.requireLogin('发布笔记'); return }
       const title = this.draftTitle.trim()
       if (!title) { toast.warning(t('先写个标题')); return }
       const type = this.draftType || this.draftTypes[0]
       this.publishing = true
-      // 配图以 Markdown 图片语法缀在正文末尾，后端自动提取 preview_imgs，信息流直接出图
+      // 配图缀正文末尾，信息流直接出图
       const content = this.draftContent + this.draftImages.map((u) => '\n![](' + u + ')').join('')
       try {
         const res = await api.post('/docs', {
@@ -1158,7 +1182,6 @@ export default {
         // 分类下发异类不串列
         const inCurrentFilter = !this.typeFilter || type === this.typeFilter
         if (isPublic && res.data && inCurrentFilter) {
-          // 直接把新笔记插到信息流最前面（作者就是我）
           const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
           this.notes.unshift({
             id: res.data.id, public_id: res.data.public_id, slug: res.data.slug,

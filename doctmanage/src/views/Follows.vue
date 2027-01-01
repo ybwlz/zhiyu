@@ -19,6 +19,7 @@
       <button v-if="q" class="fw-clear" type="button" @click="q = ''" :aria-label="$t('清空搜索')">×</button>
     </div>
     <p v-else class="fw-rec-hint">{{ $t('根据公开笔记与粉丝数，为你推荐值得关注的人') }}</p>
+    <p v-if="tab !== 'recommended' && q.trim() && hasMore" class="fw-rec-hint">{{ $t('先在已加载的 {a} 人里找，还有 {b} 人没加载，加载更多后找得更全', { a: current.length, b: remaining }) }}</p>
 
     <div v-if="loading" class="center">{{ $t('加载中…') }}</div>
     <template v-else>
@@ -40,6 +41,10 @@
           </button>
         </div>
       </div>
+      <div v-if="tab !== 'recommended' && hasMore" class="fw-more-wrap">
+        <button type="button" class="fw-more" :disabled="moreLoading" @click="loadMore">{{ moreLoading ? $t('加载中…') : $t('加载更多（还剩 {a} 人）', { a: remaining }) }}</button>
+      </div>
+      <p v-if="moreError" class="fw-more-err">{{ $t('下一页没加载出来') }} <button type="button" @click="loadMore">{{ $t('重试') }}</button></p>
     </template>
   </div>
 </template>
@@ -72,8 +77,15 @@ const loadError = ref('')
 const recError = ref('')
 const followBusy = ref(null)
 const confirming = ref(new Set()) // 确认框期间锁行防双击叠确认
-const followingTotal = ref(0) // 真总数（列表最多回 200 人）
+const followingTotal = ref(0) // 真总数（服务端 X-Total-Count）
 const followersTotal = ref(0)
+const PAGE_SIZE = 100
+const nextOffset = ref({ following: 0, followers: 0 }) // 下一页起点（删行时同步回退，翻页不跳人）
+const moreLoading = ref(false)
+const moreError = ref(false)
+const currentTotal = computed(() => (tab.value === 'following' ? followingTotal.value : followersTotal.value))
+const hasMore = computed(() => tab.value !== 'recommended' && current.value.length < currentTotal.value)
+const remaining = computed(() => Math.max(0, currentTotal.value - current.value.length))
 const isOwner = computed(() => !!auth.user?.id && ownerId.value === auth.user.id)
 
 const current = computed(() => (tab.value === 'following' ? following.value : tab.value === 'followers' ? followers.value : recommended.value))
@@ -108,11 +120,13 @@ const loadLists = async () => {
   loadError.value = ''
   try {
     const [f1, f2] = await Promise.all([
-      api.get('/users/' + ownerId.value + '/following'),
-      api.get('/users/' + ownerId.value + '/followers'),
+      api.get('/users/' + ownerId.value + '/following?limit=' + PAGE_SIZE + '&offset=0'),
+      api.get('/users/' + ownerId.value + '/followers?limit=' + PAGE_SIZE + '&offset=0'),
     ])
     following.value = f1.data
     followers.value = f2.data
+    nextOffset.value = { following: f1.data.length, followers: f2.data.length }
+    moreError.value = false
     followingTotal.value = Number(f1.headers?.['x-total-count'] ?? f1.data.length)
     followersTotal.value = Number(f2.headers?.['x-total-count'] ?? f2.data.length)
   } catch (e) {
@@ -120,6 +134,33 @@ const loadLists = async () => {
     loadError.value = tr('可能是网络不通，你的关注和粉丝都在，重新加载看看。')
   }
   loading.value = false
+}
+
+// 超过一页的人续拉下一页（此前列表硬顶 200 人，200 名之后的人
+// 永远看不到也搜不到）；按 id 去重，翻页期间有人新关注也不重行
+const loadMore = async () => {
+  if (moreLoading.value || !hasMore.value) return
+  const which = tab.value
+  moreLoading.value = true
+  moreError.value = false
+  try {
+    const r = await api.get('/users/' + ownerId.value + '/' + which +
+      '?limit=' + PAGE_SIZE + '&offset=' + nextOffset.value[which])
+    const list = which === 'following' ? following : followers
+    const seen = new Set(list.value.map((x) => x.id))
+    list.value = list.value.concat((r.data || []).filter((x) => !seen.has(x.id)))
+    nextOffset.value[which] += (r.data || []).length
+    const total = Number(r.headers?.['x-total-count'])
+    if (Number.isFinite(total)) {
+      if (which === 'following') followingTotal.value = total
+      else followersTotal.value = total
+    }
+    if (!(r.data || []).length) { // 服务端说没有了：总数对齐已加载，不留假「还剩」
+      if (which === 'following') followingTotal.value = list.value.length
+      else followersTotal.value = list.value.length
+    }
+  } catch (e) { moreError.value = true }
+  moreLoading.value = false
 }
 
 const loadRecommended = async () => {
@@ -170,6 +211,7 @@ const toggleFollow = async (u) => {
     if (!u.is_following && tab.value === 'following' && isOwner.value) {
       following.value = following.value.filter((x) => x.id !== u.id)
       followingTotal.value = Math.max(0, followingTotal.value - 1)
+      nextOffset.value.following = Math.max(0, nextOffset.value.following - 1)
     }
   } catch (e) { toast.error(e.response?.data?.error || tr('操作失败')) }
   followBusy.value = null
@@ -246,6 +288,16 @@ onMounted(async () => {
   border-color: color-mix(in srgb, var(--brand-1) 42%, transparent);
 }
 .center { text-align: center; color: var(--text2); padding: 28px 0; }
+.fw-more-wrap { display: flex; justify-content: center; padding: 14px 0 4px; }
+.fw-more {
+  min-height: 40px; padding: 8px 22px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--btn-bg);
+  color: var(--text1); font-size: 13.5px;
+}
+.fw-more:hover:not(:disabled) { border-color: var(--brand-1); color: var(--brand-1); }
+.fw-more:disabled { opacity: .6; cursor: default; }
+.fw-more-err { text-align: center; color: var(--text2); font-size: 13px; margin: 8px 0 0; }
+.fw-more-err button { border: none; background: none; color: var(--brand-1); font-weight: var(--fw-semi); cursor: pointer; padding: 4px 2px; }
 @media (max-width: 480px) {
   .follows-page { padding-left: 14px; padding-right: 14px; }
   .fw-row { gap: 10px; padding: 10px 2px; }

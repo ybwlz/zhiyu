@@ -152,6 +152,7 @@ export default {
   "这条好友申请不存在了": "That friend request no longer exists",
   "这条申请已经处理过了": "That request has already been handled",
   "对方账号已注销，这条申请作废了": "The other account has been deleted, so this request is void",
+  "这条申请作废了": "This request is no longer valid",
   "好友关系不存在了": "That friendship no longer exists",
   "成为好友后才能设备注": "You can set a remark once you are friends",
   "请传要改的通知开关": "Please pass the notification switch to change",

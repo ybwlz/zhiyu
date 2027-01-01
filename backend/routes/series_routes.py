@@ -297,6 +297,11 @@ def _detail(cur, series_row, user):
         data['pending_sync_count'] = len(_pending_folder_docs(
             cur, series_row['user_id'], series_row['source_folder_id'],
             series_row['id']))
+    if not is_owner:
+        # 最近更新只认公开章：私密章何时动过不给外人看
+        pub_latest = max([c['updated_at'] or 0 for c in chapters] +
+                         [_unix(series_row.get('updated_at')) or 0])
+        data['latest_updated_at'] = pub_latest
     data['is_mine'] = is_owner
     data['is_following'], data['follower_count'] = _follow_state(cur, series_row['id'], user)
     data['chapters'] = chapters
@@ -533,10 +538,18 @@ def my_series():
     user, err = _auth_user()
     if err:
         return err
+    # 带 limit/page 才分页（网页合集页翻页用）；不带保持全量旧口径
+    paging = 'limit' in request.args or 'page' in request.args
+    page = max(1, request.args.get('page', 1, type=int) or 1)
+    limit = request.args.get('limit', 50, type=int) or 50
+    limit = min(500, max(1, limit))
     try:
         conn = get_conn()
         try:
             with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) AS c FROM note_series "
+                            "WHERE user_id=%s", (user['id'],))
+                total = cur.fetchone()['c']
                 cur.execute(
                     "SELECT s.id, s.user_id, s.title, s.cover, s.description, COALESCE(s.hidden,0) AS hidden, "
                     "s.source_folder_id, f.name AS source_folder_name, "
@@ -553,7 +566,10 @@ def my_series():
                     "LEFT JOIN folders f ON f.id = s.source_folder_id "
                     "WHERE s.user_id = %s "
                     "ORDER BY " + _latest_updated_sql() +
-                    " DESC, s.id DESC", (user['id'],))
+                    " DESC, s.id DESC" +
+                    (" LIMIT %s OFFSET %s" if paging else ""),
+                    (user['id'], limit, (page - 1) * limit) if paging
+                    else (user['id'],))
                 rows = cur.fetchall()
                 counts = _type_counts_for_series(
                     cur, [r['id'] for r in rows])
@@ -568,7 +584,8 @@ def my_series():
                         include_source=True))
         finally:
             conn.close()
-        return _ok({'items': items, 'total': len(items), 'has_more': False})
+        return _ok({'items': items, 'total': total,
+                    'has_more': paging and page * limit < total})
     except Exception as e:
         print('[ERROR]', e)
         return _err('server_error', '服务器开小差了，请稍后再试', 500)
@@ -1129,7 +1146,9 @@ def search_series_page(cur, query, scope='mixed', user=None,
     parts, part_params = _series_term_where(cur, terms, viewer_id=viewer_id)
     where += parts
     params += part_params
-    latest = _latest_updated_sql(public_only=(scope == 'public'))
+    # mixed 下别人的合集也只认公开章节：私密章的分类/篇数/最近
+    # 编辑时间不许进响应（自己的全量走 scope=mine）
+    latest = _latest_updated_sql(public_only=(scope != 'mine'))
     score_parts, score_params = _series_score(terms)
     cur.execute(
         "SELECT COUNT(*) AS c FROM note_series s "
@@ -1141,7 +1160,7 @@ def search_series_page(cur, query, scope='mixed', user=None,
         "CAST(s.created_at AS CHAR) AS created_at, "
         "CAST(s.updated_at AS CHAR) AS updated_at, "
         "CAST(" + latest + " AS CHAR) AS latest_updated_at, " +
-        _chapter_types_sql(public_only=(scope == 'public')) +
+        _chapter_types_sql(public_only=(scope != 'mine')) +
         " AS chapter_types, " +
         _AUTHOR_COLS + ", " + pub +
         " AS chapter_count, (" + " + ".join(score_parts) + ") AS _score "
@@ -1154,7 +1173,7 @@ def search_series_page(cur, query, scope='mixed', user=None,
     rows = cur.fetchall()
     counts = _type_counts_for_series(
         cur, [r['id'] for r in rows],
-        public_only=(scope == 'public'))
+        public_only=(scope != 'mine'))
     out = []
     for r in rows:
         r['chapter_type_counts'] = counts.get(r['id'], {})

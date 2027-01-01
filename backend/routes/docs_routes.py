@@ -281,19 +281,42 @@ def my_subscriptions(user=None):
 
 @bp.route('/api/docs/types', methods=['GET'])
 def public_doc_types():
-    """广场话题 chips 用：公开笔记的分类与篇数（合集章节不计，与信息流
-    同口径）。信息流改服务端分页后前端只拿到一页，分类不能再靠本地数。"""
+    """分类 chips 用：分类与篇数（合集章节不计，与信息流同口径）。
+    信息流改服务端分页后前端只拿到一页，分类不能再靠本地数。
+    scope 不带=广场公开分类；scope=mine 只数我自己的（含私密，
+    与动态「我的动态」同口径，章节照数——我的动态里章节是散列的）；
+    scope=following 只数我关注的人的公开笔记。mine/following 须登录。"""
+    scope = (request.args.get('scope') or '').strip()
+    if scope not in ('', 'mine', 'following'):
+        return jsonify({'error': 'scope 非法，可选 mine/following'}), 400
+    user = get_current_user()
+    if scope and not user:
+        return jsonify({'error': '登录后才能看这个分类列表'}), 401
+    where = ("d.trashed_at IS NULL AND d.type IS NOT NULL AND d.type<>''")
+    params = []
+    if scope == 'mine':
+        where += " AND d.user_id=%s"
+        params.append(user['id'])
+    elif scope == 'following':
+        where += (" AND d.visibility='public' AND COALESCE(u.banned,0)=0 "
+                  "AND d.user_id IN (SELECT followee_id FROM follows "
+                  "WHERE follower_id=%s) "
+                  "AND NOT EXISTS (SELECT 1 FROM note_series_items si "
+                  "WHERE si.doc_id=d.id)")
+        params.append(user['id'])
+    else:
+        where += (" AND d.visibility='public' AND COALESCE(u.banned,0)=0 "
+                  "AND NOT EXISTS (SELECT 1 FROM note_series_items si "
+                  "WHERE si.doc_id=d.id)")
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT d.type AS type, COUNT(*) AS count FROM docs d "
                 "LEFT JOIN users u ON u.id = d.user_id "
-                "WHERE d.trashed_at IS NULL AND d.visibility='public' "
-                "AND COALESCE(u.banned,0) = 0 "
-                "AND d.type IS NOT NULL AND d.type<>'' "
-                "AND NOT EXISTS (SELECT 1 FROM note_series_items si WHERE si.doc_id=d.id) "
-                "GROUP BY d.type ORDER BY count DESC, d.type ASC LIMIT 50")
+                "WHERE " + where +
+                " GROUP BY d.type ORDER BY count DESC, d.type ASC LIMIT 50",
+                params)
             rows = cur.fetchall()
     finally:
         conn.close()
@@ -332,8 +355,8 @@ def list_docs():
         # 只看我关注的人（游客回空列表）。旧调用不带参数行为不变；
         # 排序在服务端做，分页才不重不漏（以前全量拉回前端排）。
         sort_mode = (request.args.get('sort') or 'latest').strip()
-        if sort_mode not in ('latest', 'recommend', 'hot'):
-            return jsonify({'error': 'sort 非法，可选 latest/recommend/hot'}), 400
+        if sort_mode not in ('latest', 'recommend', 'hot', 'updated'):
+            return jsonify({'error': 'sort 非法，可选 latest/recommend/hot/updated'}), 400
         following_only = request.args.get('following') in ('1', 'true')
         if search and (sort_mode != 'latest' or following_only):
             return jsonify({'error': '搜索结果按相关度排，不支持 sort/following'}), 400
@@ -475,7 +498,11 @@ def list_docs():
                     total = cur.fetchone()['c']
                 # 排序键带 id 兜底，翻页顺序稳定；计数列在 docs 上（resources 模式 d 亦在）
                 _pin = "(d.pinned_until IS NOT NULL AND d.pinned_until > NOW()) DESC"
-                if sort_mode == 'recommend':
+                if sort_mode == 'updated':
+                    # 纯按更新时间（动态时间线服务端翻页）：置顶是广场
+                    # 运营位，不许插队到动态第一页把新动态挤到第二页
+                    sql += f" ORDER BY {a}.updated_at DESC, d.id DESC"
+                elif sort_mode == 'recommend':
                     sql += f" ORDER BY {_pin}, d.likes_count DESC, {a}.updated_at DESC, d.id DESC"
                 elif sort_mode == 'hot':
                     sql += (f" ORDER BY {_pin}, (d.likes_count * 2 + d.favorites_count * 3 "

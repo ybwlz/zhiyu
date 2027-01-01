@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """通知 / 好友 / 关注"""
 from flask import Blueprint, request, jsonify
+import pymysql
 
 from db import get_conn
 from resource_read import use_resources
@@ -283,27 +284,30 @@ def _state_payload(state, rid=None):
 def _friend_target_raw(data):
     """发申请入参归一：body 必须是对象；user_id（兼容 friend_id/target_id）
     只认正整数或非空字符串（数字编号/@用户名/public_id）。
-    返回 (raw_str, error_response)；非法类型 400 明说，绝不 500。"""
+    返回 (raw_str, by_name, error_response)；非法类型 400 明说，绝不 500。
+    by_name=True 表示带 @ 的用户名写法——纯数字用户名也只按用户名查，
+    不许剥掉 @ 后当数字 id 发给另一个人。"""
     if not isinstance(data, dict):
-        return None, (jsonify({'error': '参数不对，请刷新后重试'}), 400)
+        return None, False, (jsonify({'error': '参数不对，请刷新后重试'}), 400)
     val = None
     for k in ('user_id', 'friend_id', 'target_id'):
         if data.get(k) is not None:
             val = data.get(k)
             break
     if isinstance(val, bool) or not isinstance(val, (int, str)):
-        return None, (jsonify({'error': '请输入用户 ID'}), 400)
+        return None, False, (jsonify({'error': '请输入用户 ID'}), 400)
     if isinstance(val, int):
         if val <= 0:
-            return None, (jsonify({'error': '请输入用户 ID'}), 400)
-        return str(val), None
+            return None, False, (jsonify({'error': '请输入用户 ID'}), 400)
+        return str(val), False, None
     raw = val.strip()
     # @用户名是界面上教的写法（搜人框/主页 ID 都带 @），带 @ 直加也要认
-    if raw.startswith('@'):
+    by_name = raw.startswith('@')
+    if by_name:
         raw = raw[1:].strip()
     if not raw or len(raw) > 128:
-        return None, (jsonify({'error': '请输入用户 ID'}), 400)
-    return raw, None
+        return None, False, (jsonify({'error': '请输入用户 ID'}), 400)
+    return raw, by_name, None
 
 # 真接口 /friends/request；POST /friends 是 App 他人主页的推测契约，
 # 同一处理函数兼容两条路径，字段 user_id 两边一致，App 无需改。
@@ -311,7 +315,7 @@ def _friend_target_raw(data):
 @bp.route('/api/friends', methods=['POST'])
 @require_login
 def friend_request(user=None):
-    raw, err = _friend_target_raw(request.get_json(silent=True))
+    raw, by_name, err = _friend_target_raw(request.get_json(silent=True))
     if err:
         return err
     conn = get_conn()
@@ -319,7 +323,7 @@ def friend_request(user=None):
         with conn.cursor() as cur:
             # user_id 三种口径都认：数字编号（阅读页传的）、@用户名、public_id。
             # 旧版只按用户名查，阅读页点「加好友」必报用户不存在。
-            if raw.isdigit():
+            if raw.isdigit() and not by_name:
                 cur.execute("SELECT id, username, cancelled_at, banned, search_visible FROM users WHERE id=%s", (int(raw),))
             else:
                 cur.execute("SELECT id, username, cancelled_at, banned, search_visible FROM users WHERE username=%s OR public_id=%s", (raw, raw))
@@ -330,6 +334,13 @@ def friend_request(user=None):
             friend_id = r['id']
             if friend_id == user['id']:
                 return jsonify({'error': '不能添加自己'}), 400
+            # 双向同时互发申请：唯一键是方向性的，拦不住反方向各插一行，
+            # 之后删好友只删一行另一行还在。按 id 顺序锁两行用户串行化
+            # 「查关系→插入」，后到的一方会看到先到的 pending 走自动同意。
+            lo, hi = sorted((user['id'], friend_id))
+            cur.execute("SELECT id FROM users WHERE id IN (%s,%s) "
+                        "ORDER BY id FOR UPDATE", (lo, hi))
+            cur.fetchall()
             cur.execute("SELECT id, user_id, friend_id, status FROM friendships WHERE (user_id=%s AND friend_id=%s) OR (user_id=%s AND friend_id=%s)",
                         (user['id'], friend_id, friend_id, user['id']))
             exist = cur.fetchone()
@@ -338,7 +349,10 @@ def friend_request(user=None):
                     return jsonify({'error': '已是好友',
                                     **_state_payload('friends', exist['id'])}), 409
                 if exist['user_id'] == friend_id:  # 对方已申请我 → 直接成为好友
-                    cur.execute("UPDATE friendships SET status='accepted' WHERE id=%s", (exist['id'],))
+                    cur.execute("UPDATE friendships SET status='accepted' WHERE id=%s AND status='pending'", (exist['id'],))
+                    if cur.rowcount != 1:
+                        conn.rollback()
+                        return jsonify({'error': '这条申请已经处理过了'}), 409
                     # 通知原申请人已通过（偏好关好友类则不生成，见 notification_prefs）
                     notify(conn, friend_id, user['id'], 'friend_accepted')
                     conn.commit()
@@ -349,8 +363,13 @@ def friend_request(user=None):
             # 关了「允许被搜到」的人，按 ID 直加也不通（与搜人同口径）
             if not r.get('search_visible', 1):
                 return jsonify({'error': '用户不存在'}), 404
-            cur.execute("INSERT INTO friendships (user_id, friend_id, status) VALUES (%s, %s, 'pending')",
-                        (user['id'], friend_id))
+            try:
+                cur.execute("INSERT INTO friendships (user_id, friend_id, status) VALUES (%s, %s, 'pending')",
+                            (user['id'], friend_id))
+            except pymysql.err.IntegrityError:
+                # 同方向并发撞唯一键：申请其实已发出，回 409 不 500
+                conn.rollback()
+                return jsonify({'error': '已发送过申请'}), 409
             new_rid = cur.lastrowid
         notify(conn, friend_id, user['id'], 'friend_request')
         conn.commit()
@@ -390,21 +409,21 @@ def friend_list(user=None):
             cur.execute("""SELECT f.id, f.status, f.created_at,
                 CASE WHEN f.status='accepted' THEN 'accepted'
                      WHEN f.friend_id=%s THEN 'incoming' ELSE 'outgoing' END AS direction,
-                u.id AS other_id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname,
-                CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar,
+                u.id AS other_id, CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 THEN '已注销用户' ELSE u.nickname END AS nickname,
+                CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 THEN NULL ELSE u.avatar END AS avatar,
                 u.avatar_index AS author_avatar_index,
-                CASE WHEN u.cancelled_at IS NOT NULL OR u.profile_visible=0 THEN NULL ELSE u.bio END AS bio,
-                CASE WHEN u.cancelled_at IS NOT NULL OR u.profile_visible=0 THEN 0 ELSE u.points END AS points,
-                u.public_id AS other_public_id,
+                CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 OR u.profile_visible=0 THEN NULL ELSE u.bio END AS bio,
+                CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 OR u.profile_visible=0 THEN 0 ELSE u.points END AS points,
+                CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 THEN NULL ELSE u.public_id END AS other_public_id,
                 COALESCE(fr.remark, '') AS remark
                 FROM friendships f JOIN users u ON u.id = IF(f.user_id=%s, f.friend_id, f.user_id)
                 LEFT JOIN friend_remarks fr ON fr.user_id=%s AND fr.friend_id=u.id
                 WHERE (f.user_id=%s OR f.friend_id=%s)
                 ORDER BY f.created_at DESC""", (user['id'], user['id'], user['id'], user['id'], user['id']))
             rows = cur.fetchall()
-            cur.execute("""SELECT f.id, f.status, u.id AS other_id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname,
-                CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar,
-                u.avatar_index AS author_avatar_index, u.public_id AS other_public_id
+            cur.execute("""SELECT f.id, f.status, u.id AS other_id, CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 THEN '已注销用户' ELSE u.nickname END AS nickname,
+                CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 THEN NULL ELSE u.avatar END AS avatar,
+                u.avatar_index AS author_avatar_index, CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 THEN NULL ELSE u.public_id END AS other_public_id
                 FROM friendships f JOIN users u ON u.id=f.user_id
                 WHERE f.friend_id=%s AND f.status='pending'""", (user['id'],))
             incoming = cur.fetchall()
@@ -433,15 +452,24 @@ def friend_respond(rid, user=None):
                 # 已是好友时 reject 旧版会把好友删掉，必须拦
                 return jsonify({'error': '这条申请已经处理过了'}), 409
             if action == 'accept' and (row.get('cancelled_at') or row.get('banned')):
-                cur.execute("DELETE FROM friendships WHERE id=%s", (rid,))
+                cur.execute("DELETE FROM friendships WHERE id=%s AND status='pending'", (rid,))
                 conn.commit()
-                return jsonify({'error': '对方账号已注销，这条申请作废了'}), 404
+                # 注销与封禁共用中性文案：不谎称已注销，也不泄露封禁状态
+                return jsonify({'error': '这条申请作废了'}), 404
+            # 条件更新：两个设备一同意一拒绝时只有先到的生效，后到的
+            # rowcount=0 回 409，不许两边都报成功还发通过通知
             if action == 'accept':
-                cur.execute("UPDATE friendships SET status='accepted' WHERE id=%s", (rid,))
+                cur.execute("UPDATE friendships SET status='accepted' WHERE id=%s AND status='pending'", (rid,))
+                if cur.rowcount != 1:
+                    conn.rollback()
+                    return jsonify({'error': '这条申请已经处理过了'}), 409
                 # 通知申请人已通过；只在 pending→accepted 这一刻发，重复处理走上面 409 不重复发
                 notify(conn, row['user_id'], user['id'], 'friend_accepted')
             else:
-                cur.execute("DELETE FROM friendships WHERE id=%s", (rid,))
+                cur.execute("DELETE FROM friendships WHERE id=%s AND status='pending'", (rid,))
+                if cur.rowcount != 1:
+                    conn.rollback()
+                    return jsonify({'error': '这条申请已经处理过了'}), 409
         conn.commit()
         return jsonify({'success': True})
     finally:
@@ -546,37 +574,71 @@ def follow_toggle(user=None):
         conn.close()
     return jsonify({'success': True, 'following': following, 'followers_count': followers_count})
 
+
+def _follow_page_params():
+    """关注/粉丝翻页参数：不带参数保持旧口径（最多回 200 人）；
+    带 offset/limit 就按页回，超 200 人也能翻到底。非法参数回
+    (None, None) 由调用方 400 说人话。"""
+    try:
+        limit = int(request.args.get('limit', 200))
+        offset = int(request.args.get('offset', 0))
+    except (TypeError, ValueError):
+        return None, None
+    if limit < 1 or offset < 0:
+        return None, None
+    return min(limit, 200), offset
+
+
+def _mark_following(cur, viewer, rows):
+    """批量标 is_following/is_me（此前逐行查，200 人就是 200 次查询）。"""
+    following = set()
+    if viewer and rows:
+        ids = [r['id'] for r in rows if r['id'] != viewer['id']]
+        if ids:
+            ph = ','.join(['%s'] * len(ids))
+            cur.execute(
+                f"SELECT followee_id FROM follows WHERE follower_id=%s "
+                f"AND followee_id IN ({ph})", [viewer['id']] + ids)
+            following = {r['followee_id'] for r in cur.fetchall()}
+    for r in rows:
+        r['is_following'] = r['id'] in following
+        r['is_me'] = bool(viewer and viewer['id'] == r['id'])
+
+
 @bp.route('/api/users/<int:uid>/followers', methods=['GET'])
 def user_followers(uid):
     """关注 TA 的人（粉丝）"""
+    limit, offset = _follow_page_params()
+    if limit is None:
+        return jsonify({'error': '分页参数不对'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
             viewer = get_current_user()
             if not can_view_follow_list(cur, viewer['id'] if viewer else None, uid):
                 return jsonify([])
+            # f.id 兜底排序：同一秒关注多个人时翻页不重不漏
             cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN 0 ELSE u.points END AS points, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN NULL ELSE u.bio END AS bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.follower_id
-                WHERE f.followee_id=%s ORDER BY f.created_at DESC LIMIT 200""", (viewer['id'] if viewer else 0, viewer['id'] if viewer else 0, uid))
+                WHERE f.followee_id=%s ORDER BY f.created_at DESC, f.id DESC LIMIT %s OFFSET %s""", (viewer['id'] if viewer else 0, viewer['id'] if viewer else 0, uid, limit, offset))
             rows = cur.fetchall()
-            for r in rows:
-                r['is_following'] = False
-                if viewer:
-                    cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (viewer['id'], r['id']))
-                    r['is_following'] = bool(cur.fetchone())
-                r['is_me'] = bool(viewer and viewer['id'] == r['id'])
-            # 真总数走响应头（列表最多回 200 人，前端 tab 不拿上限冒充总数）
+            _mark_following(cur, viewer, rows)
+            # 真总数走响应头（前端 tab 不拿已加载人数冒充总数）
             cur.execute("SELECT COUNT(*) AS c FROM follows WHERE followee_id=%s", (uid,))
             total = cur.fetchone()['c']
     finally:
         conn.close()
     resp = jsonify(rows)
     resp.headers['X-Total-Count'] = str(total)
+    resp.headers['X-Has-More'] = '1' if offset + len(rows) < total else '0'
     return resp
 
 @bp.route('/api/users/<int:uid>/following', methods=['GET'])
 def user_following(uid):
     """TA 关注的人（following_public 关时他人不可见，本人照常）"""
+    limit, offset = _follow_page_params()
+    if limit is None:
+        return jsonify({'error': '分页参数不对'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -587,20 +649,16 @@ def user_following(uid):
                 return jsonify([])
             cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN 0 ELSE u.points END AS points, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN NULL ELSE u.bio END AS bio, u.public_id, u.public_id AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.followee_id
-                WHERE f.follower_id=%s ORDER BY f.created_at DESC LIMIT 200""", (viewer['id'] if viewer else 0, viewer['id'] if viewer else 0, uid))
+                WHERE f.follower_id=%s ORDER BY f.created_at DESC, f.id DESC LIMIT %s OFFSET %s""", (viewer['id'] if viewer else 0, viewer['id'] if viewer else 0, uid, limit, offset))
             rows = cur.fetchall()
-            for r in rows:
-                r['is_following'] = False
-                if viewer:
-                    cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (viewer['id'], r['id']))
-                    r['is_following'] = bool(cur.fetchone())
-                r['is_me'] = bool(viewer and viewer['id'] == r['id'])
+            _mark_following(cur, viewer, rows)
             cur.execute("SELECT COUNT(*) AS c FROM follows WHERE follower_id=%s", (uid,))
             total = cur.fetchone()['c']
     finally:
         conn.close()
     resp = jsonify(rows)
     resp.headers['X-Total-Count'] = str(total)
+    resp.headers['X-Has-More'] = '1' if offset + len(rows) < total else '0'
     return resp
 
 @bp.route('/api/users/recommended', methods=['GET'])

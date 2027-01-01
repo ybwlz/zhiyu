@@ -37,7 +37,7 @@
 
 <script setup>
 import { t as tr } from '@/i18n/index.js'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import api from '@/utils/api.js'
 import toast from '@/utils/toast.js'
@@ -91,7 +91,7 @@ const save = async () => {
   saveError.value = ''
   const sent = remark.value.trim() // 快照发送值：保存途中继续编辑不被静默吞
   try {
-    await api.put('/friends/' + route.params.rid + '/remark', { remark: sent })
+    await api.put('/friends/' + friend.value.id + '/remark', { remark: sent })
     friend.value.remark = sent // 已存：返回时不再误报未保存
     toast.success(sent ? tr('备注已保存') : tr('备注已去掉'))
     goBack()
@@ -115,6 +115,15 @@ onBeforeRouteLeave(async () => {
 })
 
 onMounted(load)
+// 同页改 rid（深链/改 URL）：组件被复用不重跑 onMounted，
+// 不重载的话界面是 A、保存却写给 B
+watch(() => route.params.rid, (rid, prev) => {
+  if (rid && prev && String(rid) !== String(prev)) {
+    friend.value = null
+    remark.value = ''
+    load()
+  }
+})
 </script>
 
 <style scoped>
