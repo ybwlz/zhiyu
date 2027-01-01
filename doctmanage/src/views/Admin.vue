@@ -141,6 +141,8 @@
         <div v-if="loading && !notesLoaded" class="list-empty">{{ $t('加载中…') }}</div>
         <div v-else-if="notesError && !myNotes.length && searchResults === null" class="list-empty">{{ notesError }}<br /><button class="empty-act" type="button" @click="loadMyNotes">{{ $t('重试') }}</button></div>
         <div v-else-if="searching && searchText.trim() && !filteredNotes.length" class="list-empty">{{ $t('正在搜索「{q}」…', { q: searchText.trim() }) }}</div>
+        <div v-if="searching && searchText.trim() && filteredNotes.length" class="list-empty" style="padding:6px 0">{{ $t('正在搜索「{q}」，下面还是上一次的结果…', { q: searchText.trim() }) }}</div>
+        <div v-if="searching && searchText.trim() && filteredNotes.length" class="list-empty" style="padding:6px 0">{{ $t('正在搜索「{q}」，下面还是上一次的结果…', { q: searchText.trim() }) }}</div>
         <div v-else-if="searchError && searchText.trim()" class="list-empty">{{ searchError }}<br /><button class="empty-act" type="button" @click="doSearch">{{ $t('重试') }}</button> <button class="empty-act ghost" type="button" @click="searchText = ''; onSearchInput()">{{ $t('清空搜索') }}</button></div>
         <div v-else-if="!filteredNotes.length && searchText.trim()" class="list-empty">{{ $t('没有找到「{q}」相关的笔记', { q: searchText.trim() }) }}<br /><button class="empty-act" type="button" @click="searchText = ''; onSearchInput()">{{ $t('清空搜索') }}</button></div>
         <div v-else-if="!filteredNotes.length && activeFolder === 'all'" class="list-empty">{{ $t('还没有笔记，写下第一篇吧') }}<br /><button class="empty-act" type="button" @click="newNote">{{ $t('新建笔记') }}</button> <button class="empty-act ghost" type="button" @click="$router.push('/zhiyu/admin/import?mode=import')">{{ $t('导入成笔记') }}</button></div>
@@ -284,6 +286,7 @@ import BookCover from '@/components/BookCover.vue'
 import AppIcon from '@/design/AppIcon.vue'
 import { aiTaskTitle, registerAiTask, showListPipeline, listPipelinePayload } from '@/utils/webPipeline.js'
 import { t } from '@/i18n/index.js'
+import { humanError } from '@/utils/humanError.js'
 
 export default {
   name: 'AdminStudy',
@@ -321,6 +324,10 @@ export default {
       searchMoreLoading: false, searchMoreError: '', searchError: '',
       _searchTimer: null,
       _searchSeq: 0,
+      _notesSeq: 0, _foldersSeq: 0, _favSeq: 0, _reviewSeq: 0, _roomSeq: 0, _sentenceSeq: 0,
+      sentenceBusy: false,
+      _notesSeq: 0, _foldersSeq: 0, _favSeq: 0, _reviewSeq: 0, _roomSeq: 0, _sentenceSeq: 0,
+      sentenceBusy: false,
       sideCollapsed: false,
       sideOpen: false, // 移动端：侧边栏抽屉开合
       roomIds: new Set(),
@@ -525,7 +532,7 @@ export default {
       if (!q) { this.searchResults = null; this.searching = false; return }
       const seq = ++this._searchSeq
       // 换关键词/文件夹一律从第一页重来
-      this.searchTotal = 0; this.searchHasMore = false; this.searchNextOffset = 0
+      this.searchHasMore = false; this.searchNextOffset = 0
       this.searchMoreLoading = false; this.searchMoreError = ''; this.searchError = ''
       try {
         const res = await api.get('/search', { params: this.searchParams(0) })
@@ -741,7 +748,7 @@ export default {
         toast.success(t('已重命名'))
         await this.loadFolders()
       } catch (e) {
-        this.renameError = (e.response?.data?.error || t('重命名没成功，可能是网络不通')) + t('，可以改个名字或点保存重试')
+        this.renameError = humanError(e, t('重命名没成功，可能是网络不通')) + t('，可以改个名字或点保存重试')
       } finally { this.renaming = false }
     },
     askDeleteFolder() {
@@ -754,20 +761,23 @@ export default {
     },
     async confirmDeleteFolder() {
       if (!this.folderDelTarget || this.deletingFolder) return
+      const target = this.folderDelTarget
       this.deletingFolder = true; this.folderDelError = ''
       try {
-        await api.delete('/folders/' + this.folderDelTarget.id)
-        this.folderDelOpen = false
-        if (this.activeFolder === 'f' + this.folderDelTarget.id) this.activeFolder = 'all'
+        await api.delete('/folders/' + target.id)
+        if (this.folderDelTarget === target) this.folderDelOpen = false
+        if (this.activeFolder === 'f' + target.id) this.activeFolder = 'all'
         toast.success(t('文件夹已删除'))
         await this.loadFolders()
         await this.loadMyNotes()
       } catch (e) {
         // 失败留确认框和目标，点确认删除还能重试
-        this.folderDelError = (e.response?.data?.error || t('删除没成功，可能是网络不通')) + t('，可以重试')
+        if (this.folderDelTarget === target) this.folderDelError = humanError(e, t('删除没成功，可能是网络不通')) + t('，可以重试')
+        else toast.error(humanError(e, t('删除没成功，可能是网络不通')))
       } finally { this.deletingFolder = false }
     },
     async loadMyNotes() {
+      const seq = ++this._notesSeq
       // 回前台静默刷新不闪「加载中」整页换空；只有第一次才显加载中
       if (!this.notesLoaded) this.loading = true
       try {
@@ -775,21 +785,25 @@ export default {
         const resp = await fetch('/api/docs?scope=mine&t=' + Date.now(), { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' })
         if (!resp.ok) throw new Error('http ' + resp.status)
         const data = await resp.json()
+        if (seq !== this._notesSeq) return // 旧快照不盖刚做完的增删改
         if (!Array.isArray(data)) throw new Error('bad data')
         this.myNotes = data
         this.notesLoaded = true
         this.notesError = ''
       } catch (e) {
+        if (seq !== this._notesSeq) return
         // 失败留旧列表并明说，不装「还没有笔记」、不摆假 0 篇
         this.notesError = this.myNotes.length
           ? t('没刷新成，下面还是之前的内容，可以重试。')
           : t('笔记没加载出来，可能是网络不通，可以重试。')
       }
-      this.loading = false
+      if (seq === this._notesSeq) this.loading = false
     },
     async loadFolders() {
+      const seq = ++this._foldersSeq
       try {
         const res = await api.get('/folders')
+        if (seq !== this._foldersSeq) return
         this.folders = Array.isArray(res.data) ? res.data : []
         this.foldersError = ''
         // 当前看的文件夹已被别处删掉：回全部笔记，别停在假空文件夹
@@ -799,7 +813,7 @@ export default {
           if (this.searchText.trim()) this.doSearch()
         }
       } catch (e) {
-        if (!this.folders.length) this.foldersError = t('文件夹没加载出来')
+        if (seq === this._foldersSeq && !this.folders.length) this.foldersError = t('文件夹没加载出来')
       }
     },
     openNewFolder() {
@@ -817,22 +831,24 @@ export default {
         await this.loadFolders()
         toast.success(t('文件夹已创建'))
       } catch (e) {
-        this.newFolderError = (e.response?.data?.error || t('创建没成功，可能是网络不通')) + t('，改个名字或点创建重试')
+        this.newFolderError = humanError(e, t('创建没成功，可能是网络不通')) + t('，改个名字或点创建重试')
       } finally {
         this.creatingFolder = false
       }
     },
     async loadFavorites() {
+      const seq = ++this._favSeq
       if (!this.favSentences.length) this.favLoading = true
       try {
         const r = await api.get('/sentence-favorites')
+        if (seq !== this._favSeq) return
         const list = Array.isArray(r.data) ? r.data : []
         this.favSentences = list.slice(0, 5)
         this.favError = ''
       } catch (e) {
         if (!this.favSentences.length) this.favError = t('收藏的句子没加载出来，可能是网络不通。')
       }
-      this.favLoading = false
+      if (seq === this._favSeq) this.favLoading = false
     },
     // ── 句子收藏 ──
     // 把正文拆成句子（按中文句末标点与换行切，去 markdown 符号，太短的碎片不要）
@@ -853,6 +869,7 @@ export default {
     },
     async openSentencePicker(n) {
       if (!n) return
+      const seq = ++this._sentenceSeq
       this.sentenceTarget = n
       this.sentenceOpen = true
       this.sentenceLoading = true
@@ -861,22 +878,26 @@ export default {
       try {
         // 取全文（列表只给前 2000 字），句子从完整正文里挑
         const r = await api.get('/docs/' + n.id)
+        if (seq !== this._sentenceSeq) return // 已切到另一篇，A 的句子不摆到 B 名下
         this.sentenceOptions = this.splitSentences(r.data && r.data.content)
       } catch (e) {
+        if (seq !== this._sentenceSeq) return
         this.sentenceError = t('这篇笔记没加载出来，可能是网络不通，可以重试。')
       }
-      this.sentenceLoading = false
+      if (seq === this._sentenceSeq) this.sentenceLoading = false
     },
     async favSentence(s) {
-      if (!this.sentenceTarget) return
+      if (!this.sentenceTarget || this.sentenceBusy) return
+      const target = this.sentenceTarget
+      this.sentenceBusy = true
       try {
-        const r = await api.post('/sentence-favorites', { doc_id: this.sentenceTarget.id, sentence: s })
+        const r = await api.post('/sentence-favorites', { doc_id: target.id, sentence: s })
         toast.success(r.data && r.data.duplicated ? t('这句已经收藏过了') : t('已收藏'))
         this.sentenceOpen = false
         await this.loadFavorites()
       } catch (e) {
-        toast.error(e.response?.data?.error || t('收藏失败'))
-      }
+        toast.error(humanError(e, t('收藏失败')))
+      } finally { this.sentenceBusy = false }
     },
     async unfavSentence(s) {
       try {
@@ -884,7 +905,7 @@ export default {
         toast.success(t('已取消收藏'))
         await this.loadFavorites()
       } catch (e) {
-        toast.error(e.response?.data?.error || t('取消失败'))
+        toast.error(humanError(e, t('取消失败')))
       }
     },
     // ── 字数与阅读进度（真实数据，不瞎编） ──
@@ -915,21 +936,25 @@ export default {
       } catch (e) { /* 忽略 */ }
     },
     async loadReviewDue() {
+      const seq = ++this._reviewSeq
       if (!this.reviewDue.length) this.reviewLoading = true
       try {
         const r = await api.get('/review/due')
+        if (seq !== this._reviewSeq) return
         this.reviewDue = (r.data.list || []).slice(0, 5)
         this.reviewError = ''
       } catch (e) {
         if (!this.reviewDue.length) this.reviewError = t('待复习没加载出来，可能是网络不通。')
       }
-      this.reviewLoading = false
+      if (seq === this._reviewSeq) this.reviewLoading = false
     },
     openNote(id) { this.$router.push('/zhiyu/notes/' + id + '?from=study') },
     // 阅览室：把书房的笔记放进去（引用），定点学习
     async loadRoom() {
+      const seq = ++this._roomSeq
       try {
         const res = await api.get('/reading-list', { params: { t: Date.now() } })
+        if (seq !== this._roomSeq) return
         this.roomIds = new Set((res.data || []).map(d => d.id))
       } catch (e) { /* 忽略 */ }
     },
@@ -946,7 +971,7 @@ export default {
         toast.success(wasIn ? t('已移出阅览室') : t('已加入阅览室'))
       } catch (e) {
         // 失败不假成功：状态不动，明说可重试
-        toast.error(e.response?.data?.error || (wasIn ? t('移出没成，可能是网络不通，可以重试') : t('加入没成，可能是网络不通，可以重试')))
+        toast.error(humanError(e, wasIn ? t('移出没成，可能是网络不通，可以重试') : t('加入没成，可能是网络不通，可以重试')))
       } finally {
         const b = { ...this.roomBusy }; delete b[n.id]; this.roomBusy = b
       }
@@ -1000,7 +1025,7 @@ export default {
         toast.success(t('已开始，去任务中心看进度'))
         this.$router.push('/zhiyu/tasks')
       } catch (e) {
-        toast.error(e?.response?.data?.error?.message || e?.response?.data?.error || t('没建起来，稍后再试'))
+        toast.error(humanError(e, t('没建起来，稍后再试')))
       }
       this.pipelineBusy = ''
     },
@@ -1037,26 +1062,29 @@ export default {
     },
     async confirmMove() {
       if (!this.moveTarget || this.moving) return
+      const target = this.moveTarget
+      const fid = this.moveFolderId
       this.moving = true; this.moveError = ''
       try {
-        await api.post('/docs/' + this.moveTarget.id + '/move', { folder_id: this.moveFolderId })
+        await api.post('/docs/' + target.id + '/move', { folder_id: fid })
         // 先立刻改本地状态：笔记当场换架、侧栏计数跟着变，不等重新拉取；
         // 搜索进行中时列表读的是搜索快照，那份也要同步改，否则书架不动
-        const moved = this.myNotes.find((n) => n.id === this.moveTarget.id)
-        if (moved) moved.folder_id = this.moveFolderId
+        const moved = this.myNotes.find((n) => n.id === target.id)
+        if (moved) moved.folder_id = fid
         if (this.searchResults !== null) {
-          const hit = this.searchResults.find((n) => n.id === this.moveTarget.id)
-          if (hit) hit.folder_id = this.moveFolderId
+          const hit = this.searchResults.find((n) => n.id === target.id)
+          if (hit) hit.folder_id = fid
         }
-        this.moveOpen = false; this.moveError = ''
-        toast.success(t('已移入{folder}', { folder: this.folderName(this.moveFolderId) }))
+        if (this.moveTarget === target) { this.moveOpen = false; this.moveError = '' }
+        toast.success(t('已移入{folder}', { folder: this.folderName(fid) }))
         await this.loadMyNotes()
         await this.loadFolders()
         // 搜索进行中时结果是移动前的快照，重新搜一次才跟得上这次移动
         if (this.searchResults !== null) this.doSearch()
       } catch (e) {
         // 失败留面板和目标，点确认移动还能重试
-        this.moveError = (e.response?.data?.error || t('移动没成功，可能是网络不通')) + t('，可以重试')
+        if (this.moveTarget === target) this.moveError = humanError(e, t('移动没成功，可能是网络不通')) + t('，可以重试')
+        else toast.error(humanError(e, t('移动没成功，可能是网络不通')))
       } finally {
         this.moving = false
       }
@@ -1067,19 +1095,19 @@ export default {
       this.closeCtxMenu()
     },
     async confirmDelete() {
-      if (!this.delTarget) return
+      if (!this.delTarget || this.deleting) return
+      const target = this.delTarget
       this.deleting = true
       try {
-        await api.delete('/docs/' + this.delTarget.id)
-        this.myNotes = this.myNotes.filter(n => n.id !== this.delTarget.id)
-        if (this.searchResults !== null) this.searchResults = this.searchResults.filter(n => n.id !== this.delTarget.id)
+        await api.delete('/docs/' + target.id)
+        this.myNotes = this.myNotes.filter(n => n.id !== target.id)
+        if (this.searchResults !== null) this.searchResults = this.searchResults.filter(n => n.id !== target.id)
         if (this.searchResults !== null) this.doSearch()
         toast.success(t('已移入回收站，30 天内能恢复'))
-        this.delOpen = false
-        this.delTarget = null
+        if (this.delTarget === target) { this.delOpen = false; this.delTarget = null }
       } catch (err) {
         // 失败留弹窗，点移入回收站还能重试，不关掉装没事
-        toast.error(t('删除失败：{msg}', { msg: (err.response?.data?.error) || t('网络异常，可以重试') }))
+        toast.error(t('删除失败：{msg}', { msg: humanError(err, t('网络异常，可以重试')) }))
       } finally {
         this.deleting = false
       }
@@ -1395,6 +1423,7 @@ html[data-theme="black"] .vis-select {
 .sec-body { padding-bottom: 6px; }
 .sec-body .modal-row:last-child { margin-bottom: 6px; }
 .modal-card {
+  box-sizing: border-box;
   width: 380px; max-width: 92vw; background: var(--bg-soft, #fff);
   border: 1px solid var(--border); border-radius: var(--r-lg); padding: 22px var(--sp-6);
   box-shadow: var(--shadow-1); color: var(--text1);

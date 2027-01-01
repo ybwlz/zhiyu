@@ -73,6 +73,7 @@ const content = ref('')
 const cover = ref('') // 封面图 URL（空=自动生成封面）
 watch(cover, () => { coverThumbErr.value = false }) // 换了新封面 URL，小预览失败标记要复位
 const busy = ref(false)
+let saveQueued = false // 保存中又来保存：排队只留最新一次，不双发
 // ── 保存口径对齐 App（2026-12-12）：新建进草稿箱、改已发布进修改稿、
 // 改未发布直存。live* 是线上版状态，决定走哪条路；draftBoxId 是草稿箱行。
 const liveVisibility = ref(null)
@@ -359,7 +360,10 @@ td.addRule('codeWrapper', {
     const hlPart = hl ? `{${hl}}` : ''
     const ln = node.getAttribute('data-line-numbers')
     const lnPart = ln ? (ln === '1' ? ' :line-numbers' : ` :line-numbers=${ln}`) : ''
-    return `\n\n\`\`\`${lang}${titlePart}${hlPart}${lnPart}\n${code}\n\`\`\`\n\n`
+    // 代码本身含 ``` 时围栏加长（与 saveCode 同口径），回转不截断
+    const longest = Math.max(0, ...(code.match(/`+/g) || []).map(x => x.length))
+    const fence = '`'.repeat(Math.max(3, longest + 1))
+    return `\n\n${fence}${lang}${titlePart}${hlPart}${lnPart}\n${code}\n${fence}\n\n`
   },
 })
 // 代码组：tabs 行是渲染装饰，容器还原 ::: code-group
@@ -431,6 +435,11 @@ td.addRule('table', {
         txt = txt.replace(/<(strong|b)>([\s\S]*?)<\/\1>/gi, '**$2**')
         txt = txt.replace(/<(em|i)>([\s\S]*?)<\/\1>/gi, '*$2*')
         txt = txt.replace(/<code>([\s\S]*?)<\/code>/gi, '`$1`')
+        txt = txt.replace(/<img[^>]*src="([^"]*)"[^>]*>/gi, (m, src) => {
+          const alt = (m.match(/alt="([^"]*)"/i) || [])[1] || ''
+          return `![${alt}](${src})`
+        })
+        txt = txt.replace(/<a[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)')
         txt = txt.replace(/<[^>]+>/g, '')
         txt = txt.replace(/\|/g, '\\|')
         txt = txt.replace(/[ \t]+/g, ' ').trim()
@@ -989,7 +998,7 @@ const onEditorClick = (e) => {
         }
         content.value = content.value.replace(/\n{3,}/g, '\n\n')
         renderRight()
-        save()
+        save({ silent: true })
         toast.success(tr('已应用 AI 修改'))
         return
       }
@@ -1009,7 +1018,7 @@ const onEditorClick = (e) => {
           // 找不到新节标题行（异常情况）→ 不动编号，原样保留
           content.value = content.value.replace(/\n{3,}/g, '\n\n')
           renderRight()
-          save()
+          save({ silent: true })
           toast.success(tr('已应用 AI 修改'))
           return
         }
@@ -1031,7 +1040,7 @@ const onEditorClick = (e) => {
       }
       content.value = content.value.replace(/\n{3,}/g, '\n\n')
       renderRight()
-      save()
+      save({ silent: true })
       toast.success(tr('已应用 AI 修改'))
     }
     return
@@ -1635,6 +1644,9 @@ const insertImage = async (file) => {
   } catch (err) { toast.error(humanError(err, tr('图片没传上去，图还在你手里，检查网络后重新插入'))) }
 }
 const onPaste = async (e) => {
+  // 批注框里粘贴放行原生行为，不劫持进正文
+  if (e.target?.closest?.('.ann-block')) return
+  e.preventDefault()
   const items = e.clipboardData?.items || []
   const files = []
   for (const it of items) {
@@ -1759,6 +1771,7 @@ const load = async () => {
           title.value = d.title || title.value
           type.value = d.type || type.value
           if (d.visibility !== undefined) visibility.value = d.visibility
+    if (d.cover !== undefined) cover.value = d.cover
           localStorage.removeItem(draftKey())
           await nextTick()
           renderRight()
@@ -1814,6 +1827,7 @@ const load = async () => {
 }
 
 const save = async (opts = {}) => {
+  if (busy.value) { saveQueued = true; return true }
   const silent = !!opts.silent // 自动保存：不弹 toast、不报必填，失败只反映在状态栏
   const m = mode.value
   // 先把 DOM 最新改动转进来再校验：刚打完字立刻点完成不能误报内容为空
@@ -1864,6 +1878,8 @@ const save = async (opts = {}) => {
         // 组件会被同路由复用、load 不重跑：线上状态当场落定，
         // 否则继续写会按 liveVisibility=null 直存覆盖公开版、绕过修改稿
         liveType.value = payload.type
+        type.value = payload.type // 分类落定到界面，后续自动保存不再因空分类失效
+        if (publicFailed) visibility.value = 'private' // 公开没成界面退回私密，不谎报已保存
         liveVisibility.value = visibility.value === 'public' && !publicFailed ? 'public' : 'private'
         liveVersion.value = r.data.version ?? liveVersion.value
         loadedPubId.value = r.data.public_id || loadedPubId.value
@@ -1935,16 +1951,28 @@ const save = async (opts = {}) => {
     return false
   } finally {
     busy.value = false
+    if (saveQueued) {
+      saveQueued = false
+      // 排队的那次按最新内容静默补存（发布意图不排队冒充，内容落草稿/直存）
+      if (snapshot() !== savedSnapshot) save({ silent: true, noFlush: true })
+    }
   }
 }
 
 // 丢弃修改稿：只删草稿，回到线上版
 const discardEditDraft = async () => {
   if (busy.value) return
+  // 确认弹窗期间先停自动保存/暂存，免得在途 PUT 把刚删的修改稿复活
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null }
+  if (draftTimer) { clearTimeout(draftTimer); draftTimer = null }
   // 丢弃不可逆：先小确认（只问一句），别一误点就没了
   try {
     await confirmDialog(tr('丢弃这份修改稿？改的内容找不回来，线上版保持原样。'), tr('丢弃草稿'), { confirmButtonText: tr('丢弃'), cancelButtonText: tr('再想想', { ctx: 'editing' }), type: 'warning' })
-  } catch { return }
+  } catch {
+    // 取消丢弃：恢复自动保存调度，改动别悬着不存
+    if (isDirty()) { if (autoTimer) clearTimeout(autoTimer); autoTimer = setTimeout(runAutosave, 600) }
+    return
+  }
   if (autoTimer) { clearTimeout(autoTimer); autoTimer = null }
   try {
     await api.delete(`/docs/${docId.value}/draft`)
@@ -2051,12 +2079,13 @@ let draftTimer = null
 const persistDraft = () => {
   if (loadedOnce.value && snapshot() === savedSnapshot) return
   try {
-    localStorage.setItem(draftKey(), JSON.stringify({ title: title.value, type: type.value, visibility: visibility.value, content: content.value, ts: Date.now() }))
+    localStorage.setItem(draftKey(), JSON.stringify({ title: title.value, type: type.value, visibility: visibility.value, cover: cover.value, ts: Date.now(), content: content.value }))
     draftTs.value = Date.now()
     draftTime.value = new Date().toTimeString().slice(0, 5)
   } catch (e) {}
 }
 const clearDraft = () => {
+  if (draftTimer) { clearTimeout(draftTimer); draftTimer = null }
   try { localStorage.removeItem(draftKey()) } catch (e) {}
   draftTs.value = 0
   draftTime.value = ''
@@ -2076,7 +2105,7 @@ const restoreDraft = () => {
   } catch (e) {}
 }
 const discardDraft = () => { clearDraft(); showDraftRestore.value = false }
-watch([content, title, type, visibility], () => {
+watch([content, title, type, visibility, cover], () => {
   if (draftTimer) clearTimeout(draftTimer)
   draftTimer = setTimeout(persistDraft, 800)
 })
@@ -2099,7 +2128,12 @@ onMounted(() => {
   }, { foreground: false })
 })
 onBeforeUnmount(() => { if (offNet) offNet() })
-onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  // 卸载后定时器不许再跑：旧笔记内容会按新路由写进别篇/变新草稿
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null }
+  if (draftTimer) { clearTimeout(draftTimer); draftTimer = null }
+})
 onBeforeRouteLeave(() => {
   if (domDirty.value && loadedOnce.value) flushEdit() // 300ms 窗口内离开也不能丢最后一句
   if (!isDirty()) return true
@@ -2349,7 +2383,7 @@ const acceptBlock = async (b) => {
   b.applied = true
   b.failed = false
   // content.value 已是权威值：跳过 flushEdit 直接保存（避免 diff 块按钮文字被 turndown 转进正文）
-  save({ noFlush: true })
+  save({ silent: true, noFlush: true })
   toast.success(tr('已应用该处修改'))
   // 其余块位置可能已变，重新定位
   relocateBlocks()
@@ -2388,7 +2422,7 @@ const acceptAllBlocks = async () => {
   }
   content.value = t
   // content.value 已是权威值：跳过 flushEdit 直接保存（避免 diff 块按钮文字被 turndown 转进正文）
-  await save({ noFlush: true })
+  await save({ silent: true, noFlush: true })
   if (failed.length) toast.warning(tr('已应用 {p1} 处；{p2} 处找不到原文位置已跳过，{p3} 处相互重叠已跳过', { p1: ok, p2: failed.length, p3: skipped }))
   else if (skipped) toast.warning(tr('已应用 {p1} 处修改（{p2} 处相互重叠已跳过）', { p1: ok, p2: skipped }))
   else toast.success(tr('已应用 {p1} 处修改', { p1: ok }))
@@ -2810,7 +2844,7 @@ onBeforeUnmount(() => {
             spellcheck="false"
             @input="onEdit"
             @keydown="onEditorKeydown"
-            @paste.prevent="onPaste"
+            @paste="onPaste"
             @click="onEditorClick"
             @contextmenu.prevent="onEditorCtx"
             @mousedown="onImgZoneDown"

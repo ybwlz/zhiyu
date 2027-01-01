@@ -13,8 +13,8 @@
     <EmptyState v-else-if="loadError" icon="refresh" :title="$t('合集没打开')" :text="loadError" :cta-text="$t('重新加载')" @cta="load" />
     <template v-else>
       <div v-if="isNew" class="seg" role="tablist">
-        <button type="button" :class="{ on: mode === 'upload' }" @click="mode = 'upload'">{{ $t('整套上传成一本') }}</button>
-        <button type="button" :class="{ on: mode === 'pick' }" @click="mode = 'pick'">{{ $t('从公开文章编') }}</button>
+        <button type="button" :disabled="uploading || !!createdSeriesId" :class="{ on: mode === 'upload' }" @click="mode = 'upload'">{{ $t('整套上传成一本') }}</button>
+        <button type="button" :disabled="uploading || !!createdSeriesId" :class="{ on: mode === 'pick' }" @click="mode = 'pick'">{{ $t('从公开文章编') }}</button>
       </div>
 
       <!-- 基本信息 -->
@@ -25,7 +25,7 @@
             <div class="se-cover-acts">
               <label class="se-btn small">{{coverBusy ? $t('上传中…') : cover ? $t('换封面') : $t('上传封面')}}
                 <input type="file" accept="image/*" hidden :disabled="coverBusy" @change="onCoverPick" /></label>
-              <button v-if="cover" type="button" class="se-btn small ghost" @click="cover = ''">{{ $t('清除封面') }}</button>
+              <button v-if="cover" type="button" class="se-btn small ghost" :disabled="coverBusy" @click="cover = ''">{{ $t('清除封面') }}</button>
             </div>
             <p class="se-hint">{{ $t('不传封面就用彩色封面印合集名') }}</p>
           </div>
@@ -78,7 +78,7 @@
         <p v-if="batchNote" class="se-hint" :class="{ warn: failedCount }">{{ batchNote }}</p>
         <div class="se-acts">
           <button v-if="failedCount && (createdSeriesId || !isNew)" type="button" class="se-btn" :disabled="uploading" @click="retryFailed"> {{ $t('重试没传好的（{a} 篇）', { a: failedCount }) }}</button>
-          <button v-if="!isNew && entries.length && !failedCount" type="button" class="se-btn primary"
+          <button v-if="(createdSeriesId || !isNew) && entries.length && !failedCount" type="button" class="se-btn primary"
             :disabled="uploading || !pendingCount" @click="appendChapters">
             {{uploading ? $t('上传中…') : $t('补进合集（{a} 篇）', { a: pendingCount })}}</button>
         </div>
@@ -91,6 +91,8 @@
         <input v-model="pickQuery" class="se-input" :aria-label="$t('搜自己的文章')" :placeholder="$t('搜自己的文章')" />
         <div v-if="pickLoading" class="se-tip">{{ $t('加载中…') }}</div>
         <EmptyState v-else-if="pickError" icon="refresh" :title="$t('文章没加载出来')" :text="pickError" :cta-text="$t('重新加载')" @cta="loadMyDocs" />
+        <EmptyState v-else-if="!pickable.length && pickQuery.trim()" icon="book" :title="$t('没有找到「{a}」', { a: pickQuery.trim() })"
+          :text="$t('换个词搜，或清空搜索看全部公开文章')" :cta-text="$t('清空搜索')" @cta="pickQuery = ''" />
         <EmptyState v-else-if="!pickable.length" icon="book" :title="$t('没有可编的公开文章')"
           :text="$t('先把文章设为公开，再回来编进合集')" />
         <div v-else class="se-list">
@@ -104,7 +106,7 @@
             @click="pickShown += 30">{{ $t('查看更多（共 {a} 篇，已显示 {b} 篇）', { a: pickable.length, b: pickableShown.length }) }}</button>
         </div>
         <div v-if="!isNew && pickedIds.length" class="se-acts">
-          <button type="button" class="se-btn primary" :disabled="saving" @click="addPicked">
+          <button type="button" class="se-btn primary" :disabled="saving || uploading" @click="addPicked">
             {{saving ? $t('添加中…') : $t('把选中的 {a} 篇加进合集', { a: pickedIds.length })}}</button>
         </div>
       </section>
@@ -130,10 +132,10 @@
                 <button type="button" @click="renamingId = null">{{ $t('取消') }}</button>
               </template>
               <template v-else>
-                <button type="button" :disabled="saving || i === 0" @click="moveChapterAt(i, -1)" :aria-label="$t('上移')">↑</button>
-                <button type="button" :disabled="saving || i === chapters.length - 1" @click="moveChapterAt(i, 1)" :aria-label="$t('下移')">↓</button>
-                <button type="button" :disabled="saving" @click="startRename(c)">{{ $t('改名') }}</button>
-                <button type="button" :disabled="saving" @click="removeChapter(c)">{{ $t('移出') }}</button>
+                <button type="button" :disabled="saving || uploading || i === 0" @click="moveChapterAt(i, -1)" :aria-label="$t('上移')">↑</button>
+                <button type="button" :disabled="saving || uploading || i === chapters.length - 1" @click="moveChapterAt(i, 1)" :aria-label="$t('下移')">↓</button>
+                <button type="button" :disabled="saving || uploading" @click="startRename(c)">{{ $t('改名') }}</button>
+                <button type="button" :disabled="saving || uploading" @click="removeChapter(c)">{{ $t('移出') }}</button>
               </template>
             </div>
           </div>
@@ -143,10 +145,10 @@
 
       <!-- 底部动作 -->
       <div class="se-foot">
-        <button v-if="isNew" type="button" class="se-btn primary big" :disabled="saving || uploading" @click="createSeries">
+        <button v-if="isNew" type="button" class="se-btn primary big" :disabled="saving || uploading || coverBusy" @click="createSeries">
           {{uploading ? $t('上传中…') : saving ? $t('创建中…') : mode === 'upload' ? $t('发布合集') : $t('创建合集')}}</button>
         <template v-else>
-          <button type="button" class="se-btn primary big" :disabled="saving || uploading" @click="saveBasic">
+          <button type="button" class="se-btn primary big" :disabled="saving || uploading || coverBusy" @click="saveBasic">
             {{saving ? $t('保存中…') : $t('保存名字/简介/封面')}}</button>
           <button type="button" class="se-btn big" @click="$router.push('/zhiyu/series/' + seriesId)">{{ $t('看合集页') }}</button>
         </template>
@@ -160,7 +162,7 @@
         <template v-else>
           <p class="se-hint">{{ $t('删除「{a}」？文章本身不会被删，只是这个合集和目录没了。', { a: title }) }}</p>
           <div class="se-acts">
-            <button type="button" class="se-btn danger-btn" :disabled="saving" @click="deleteSeries">{{ $t('删除') }}</button>
+            <button type="button" class="se-btn danger-btn" :disabled="saving || uploading" @click="deleteSeries">{{ $t('删除') }}</button>
             <button type="button" class="se-btn ghost" @click="confirmDelete = false">{{ $t('取消') }}</button>
           </div>
         </template>
@@ -345,8 +347,8 @@ async function loadMyDocs() {
 const pickableAll = computed(() => pickableDocs(myDocs.value, chapters.value.map(c => c.doc_id)))
 const privateCount = computed(() => pickableAll.value.privateCount)
 const pickable = computed(() => {
-  const q = pickQuery.value.trim()
-  return pickableAll.value.pickable.filter(d => !q || (d.title || '').includes(q))
+  const q = pickQuery.value.trim().toLowerCase()
+  return pickableAll.value.pickable.filter(d => !q || (d.title || '').toLowerCase().includes(q))
 })
 const pickableShown = computed(() => pickable.value.slice(0, pickShown.value))
 function togglePick(id) {
@@ -360,7 +362,7 @@ async function createSeries() {
   if (!title.value.trim()) { toast.warning(tr('先给合集起个名字')); return }
   if (mode.value === 'upload') {
     if (!entries.value.length) { toast.warning(tr('先选择整套文件')); return }
-    if (createdSeriesId.value) { await retryFailed(); return }
+    if (createdSeriesId.value) { if (failedCount.value) await retryFailed(); else await appendChapters(); return }
     uploading.value = true
     uploadPct.value = 0
     batchNote.value = ''
@@ -475,9 +477,13 @@ async function appendChapters() {
   uploadPct.value = 0
   batchNote.value = ''
   try {
-    const r = await api.post(`/series/${seriesId.value}/batch-upload`, batchForm(list), uploadCfg)
+    const r = await api.post(`/series/${isNew.value ? createdSeriesId.value : seriesId.value}/batch-upload`, batchForm(list), uploadCfg)
     applyResults(r.data.data || {})
     if (!failedCount.value) entries.value = entries.value.filter(e => e.status === 'pending')
+    if (isNew.value && createdSeriesId.value && !failedCount.value && !pendingCount.value) {
+      toast.success(tr('合集发布好了'))
+      router.push('/zhiyu/series/' + createdSeriesId.value)
+    }
   } catch (e) {
     batchNote.value = errMsg(e, tr('没传上去，可能是网络断了。文件都还在列表里，重新点补进合集就行。'))
   }

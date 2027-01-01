@@ -130,6 +130,7 @@ def list_drafts(user=None):
                 "LEFT JOIN resources r ON r.id = dd.doc_id "
                 "AND r.deleted_at IS NULL "
                 "WHERE COALESCE(d.user_id, r.user_id)=%s "
+                "AND d.trashed_at IS NULL "
                 "AND dd.base_version IS NOT NULL "
                 "ORDER BY dd.updated_at DESC",
                 (user['id'],))

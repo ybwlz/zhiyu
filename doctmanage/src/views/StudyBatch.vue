@@ -67,7 +67,7 @@
     </div>
     <p class="sb-hint">
       <template v-if="!selected.size">{{ $t('先勾选要整理的笔记，才能移动或移入回收站。') }}</template>
-      <template v-else-if="foldersFailed">{{ $t('文件夹没拉到，移动先不能用；移入回收站还能用。') }}</template>
+      <template v-else-if="foldersFailed">{{ $t('文件夹没拉到，移动先不能用；移入回收站还能用。') }}<button class="sb-btn" type="button" @click="loadFoldersOnly">{{ $t('重试拉文件夹') }}</button></template>
       <template v-else-if="!targetChosen">{{ $t('移动前先在左边选一个目标文件夹。') }}</template>
       <template v-else>{{ skipCount ? $t('已勾 {n} 篇，其中 {m} 篇本就在「{name}」，会跳过不动。', { n: selected.size, m: skipCount, name: targetName }) : $t('已勾 {n} 篇。', { n: selected.size }) }}</template>
     </p>
@@ -86,12 +86,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
 import { toast } from '@/utils/toast.js'
 import AppIcon from '@/design/AppIcon.vue'
 import { t } from '@/i18n/index.js'
+import { humanError } from '@/utils/humanError.js'
 import { planMove, remainingSelection, selectVisible, clearSelection } from '@/utils/studyBatch.js'
 
 const router = useRouter()
@@ -159,11 +160,21 @@ async function load() {
     return
   }
   loading.value = false
+  await loadFoldersOnly()
+}
+async function loadFoldersOnly() {
   try {
     const r = await api.get('/folders')
     folders.value = Array.isArray(r.data) ? r.data : []
     foldersFailed.value = false
+    // 目标文件夹已被别处删掉：清掉失效目标，别拿它反复重试必失败
+    if (targetKey.value && targetKey.value !== 'root' &&
+        !flatFolders.value.some(f => 'f' + f.id === targetKey.value)) targetKey.value = ''
   } catch (e) { foldersFailed.value = true }
+}
+function onVisible() {
+  if (document.hidden || busy.value) return
+  load()
 }
 
 function askMove() {
@@ -186,21 +197,25 @@ function askTrash() {
 function doConfirm() { const run = confirm.value.run; confirm.value.show = false; if (run) run() }
 
 async function runMove(move, skipN) {
+  const tid = targetId.value
+  const tname = targetName.value
   busy.value = true; result.value = ''; failedIds.value = []; failedAction.value = ''
   progressTotal.value = move.length
   const failed = []
+  let firstError = ''
   for (let i = 0; i < move.length; i++) {
     progressAt.value = i + 1
     try {
-      await api.post('/docs/' + move[i].id + '/move', { folder_id: targetId.value })
+      await api.post('/docs/' + move[i].id + '/move', { folder_id: tid })
       const d = docs.value.find(x => x.id === move[i].id)
-      if (d) d.folder_id = targetId.value
-    } catch (e) { failed.push(move[i].id) }
+      if (d) d.folder_id = tid
+    } catch (e) { failed.push(move[i].id); if (!firstError) firstError = humanError(e, t('移动没成功')) }
   }
   busy.value = false
   const ok = move.length - failed.length
-  result.value = t('已移动 {n} 篇到「{name}」', { n: ok, name: targetName.value }) + (skipN ? t('，{n} 篇本就在那儿跳过', { n: skipN }) : '') + (failed.length ? t('，{n} 篇没成', { n: failed.length }) : '') + t('。')
+  result.value = t('已移动 {n} 篇到「{name}」', { n: ok, name: tname }) + (skipN ? t('，{n} 篇本就在那儿跳过', { n: skipN }) : '') + (failed.length ? t('，{n} 篇没成', { n: failed.length }) : '') + t('。')
   if (failed.length) {
+    result.value += t('没成的原因：{msg}。', { msg: firstError })
     failedIds.value = failed; failedAction.value = 'move'
     selected.value = new Set(remainingSelection([...selected.value], failed))
   } else {
@@ -212,15 +227,17 @@ async function runTrash(list) {
   busy.value = true; result.value = ''; failedIds.value = []; failedAction.value = ''
   progressTotal.value = list.length
   const failed = []
+  let firstError = ''
   for (let i = 0; i < list.length; i++) {
     progressAt.value = i + 1
-    try { await api.delete('/docs/' + list[i].id) } catch (e) { failed.push(list[i].id) }
+    try { await api.delete('/docs/' + list[i].id) } catch (e) { failed.push(list[i].id); if (!firstError) firstError = humanError(e, t('移入回收站没成功')) }
   }
   busy.value = false
   const okIds = new Set(list.filter(d => !failed.includes(d.id)).map(d => d.id))
   docs.value = docs.value.filter(d => !okIds.has(d.id))
   result.value = t('已把 {n} 篇移入回收站，30 天内能恢复', { n: okIds.size }) + (failed.length ? t('，{n} 篇没成', { n: failed.length }) : '') + t('。')
   if (failed.length) {
+    result.value += t('没成的原因：{msg}。', { msg: firstError })
     failedIds.value = failed; failedAction.value = 'trash'
     selected.value = new Set(remainingSelection([...selected.value], failed))
   } else {
@@ -228,7 +245,8 @@ async function runTrash(list) {
     toast.success(result.value)
   }
 }
-onMounted(load)
+onMounted(() => { load(); document.addEventListener('visibilitychange', onVisible) })
+onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 </script>
 
 <style scoped>

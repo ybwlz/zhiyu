@@ -865,9 +865,14 @@ def set_series_items(series_id):
                 row = _fetch_series(cur, series_id)
                 if not row or row['user_id'] != user['id']:
                     return _err('not_found', '系列不存在', 404)
+                # 先取旧目录：已在目录里的章后来转私密仍可保留/排序，
+                # 公开校验只对新增章做（否则一章转私密整个目录冻住）
+                cur.execute(
+                    "SELECT doc_id FROM note_series_items WHERE series_id = %s",
+                    (series_id,))
+                _existing_ids = {r['doc_id'] for r in cur.fetchall()}
                 if doc_ids:
-                    # 取严：逐篇核对存在 + 是我的 + 当前公开，一个不合
-                    # 格整单拒绝（点名第一篇不合格的）。
+                    # 取严：逐篇核对存在 + 是我的 + 新增须当前公开
                     if use_resources():
                         ph = ','.join(['%s'] * len(doc_ids))
                         cur.execute(
@@ -889,7 +894,7 @@ def set_series_items(series_id):
                         if d['user_id'] != user['id']:
                             return _err('validation_error',
                                         '只能编入自己的文章', 400)
-                        if d['visibility'] != 'public':
+                        if d['visibility'] != 'public' and did not in _existing_ids:
                             return _err('validation_error',
                                         '未公开的文章不能编入系列', 400)
                 cur.execute(

@@ -84,7 +84,8 @@ const loadError = ref(false)
 const refreshError = ref('')
 const busy = ref(false)
 const busyId = ref(null)
-const locked = computed(() => busy.value || !!busyId.value) // 批量与单篇同一把锁，防并发动同一批
+const pipelineBusy = ref('')
+const locked = computed(() => busy.value || !!busyId.value || !!pipelineBusy.value) // 批量/单篇/流水线同一把锁
 const batch = ref(false)
 const picked = ref(new Set())
 const q = ref('')
@@ -108,25 +109,33 @@ const fmt = (s) => {
 }
 const openDraft = (d) => router.push('/zhiyu/edit?draft=' + d.id)
 const openDocDraft = (d) => router.push('/zhiyu/edit/' + d.doc_id)
-function onItem(key, open) { if (batch.value) togglePick(key); else open() }
+function onItem(key, open) { if (locked.value) return; if (batch.value) togglePick(key); else open() }
 
+let loadSeq = 0
 async function load(reset = false) {
+  const seq = ++loadSeq
   if (reset) { loading.value = true; loadError.value = false }
   try {
     const r = await api.get('/drafts')
+    if (seq !== loadSeq) return
     drafts.value = r.data.drafts || []
     docDrafts.value = r.data.doc_drafts || []
+    // 剪掉已被别处处理掉的幽灵勾选
+    if (picked.value.size) {
+      const alive = new Set([...drafts.value.map(d => 'n' + d.id), ...docDrafts.value.map(d => 'd' + d.doc_id)])
+      picked.value = new Set([...picked.value].filter(k => alive.has(k)))
+    }
     loadError.value = false; refreshError.value = ''
   } catch (e) {
+    if (seq !== loadSeq) return
     // 已有列表时刷新失败不吞列表：留旧内容 + 明说可重试（与回收站同口径）
     const has = drafts.value.length + docDrafts.value.length > 0
     loadError.value = !has
     refreshError.value = has ? tr('没刷新成，下面还是之前的内容，草稿都还在。') : ''
   }
-  loading.value = false
+  if (seq === loadSeq) loading.value = false
 }
 // AI 流水线：从草稿出题/生成闪卡，明确点才建任务，产物待确认进任务中心
-const pipelineBusy = ref('')
 async function startPipeline(d, target) {
   if (pipelineBusy.value || busyId.value) return
   pipelineBusy.value = d.id + ':' + target
@@ -159,6 +168,7 @@ async function publish(d) {
   } catch (e) {
     toast.error(humanError(e, tr('完成没成功，可以重试')))
     busyId.value = null
+    load() // 可能已在别处发布，残留行对账清掉
   }
 }
 async function confirmBox(msg, title, ok) {
@@ -249,7 +259,7 @@ async function batchRemove() {
         await api.delete(`/docs/${key.slice(1)}/draft`)
         docDrafts.value = docDrafts.value.filter(x => 'd' + x.doc_id !== key)
       }
-    } catch (e) { failed.push(key) }
+    } catch (e) { if (e?.response?.status !== 404) failed.push(key) } // 404=已不存在，不留幽灵勾选重试
   }
   busy.value = false
   if (failed.length) {
@@ -276,7 +286,7 @@ function toggleMore(d, ev) {
 }
 function closeMore() { moreKey.value = null; moreDraft.value = null }
 const onEsc = (e) => { if (e.key === 'Escape') closeMore() }
-const onVis = () => { if (!document.hidden && !batch.value && !busy.value) load() }
+const onVis = () => { if (!document.hidden && !batch.value && !busy.value && !busyId.value) load() }
 onMounted(() => {
   load(true)
   document.addEventListener('visibilitychange', onVis)

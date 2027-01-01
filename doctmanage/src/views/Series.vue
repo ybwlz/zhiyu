@@ -207,6 +207,7 @@ async function loadDetail(id) {
     const r = await api.get('/series/' + id)
     if (String(route.params.id) === String(id)) {
       detail.value = r.data.data
+      collectedLocal.value = false // 以每章 in_reading_list 为准，新章不被旧标记掩盖
       loadChapterProgress(detail.value?.chapters)
     }
   }
@@ -246,7 +247,9 @@ async function collect() {
   busyAct.value = 'collect'
   const wasFollowing = !!detail.value.is_following
   try {
-    const r = await api.post(`/series/${detail.value.id}/collect`)
+    const collectId = detail.value.id
+    const r = await api.post(`/series/${collectId}/collect`)
+    if (String(detail.value?.id) !== String(collectId)) return
     const d = r.data.data || {}
     detail.value.is_following = true
     if (!wasFollowing) detail.value.follower_count = (detail.value.follower_count || 0) + 1

@@ -234,13 +234,13 @@ onMounted(async () => {
 
   <!-- 桌面网页版应用壳：左侧导航 + 内容区（总览不在导航里，点 logo 回今日简报） -->
   <AppShell v-if="isWebAppShell">
-    <router-view />
+    <router-view :key="$route.path.startsWith('/zhiyu/edit') ? $route.fullPath : undefined" />
   </AppShell>
 
   <!-- AI 独立页：必须渲染路由（AiPage 里是 full-page 的 AIAssistant）；
        之前 v-if 掉了 router-view 导致整页只剩背景 = 白屏 -->
   <main v-else-if="!isAiPage" id="main-content" tabindex="-1" class="page-shell" :class="{ 'is-mobile': isMobile, 'has-tabbar': isMobile && isAppLayer && !isReader && !isAdminFull }">
-    <router-view />
+    <router-view :key="$route.path.startsWith('/zhiyu/edit') ? $route.fullPath : undefined" />
   </main>
   <router-view v-else />
 

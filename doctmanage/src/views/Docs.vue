@@ -14,6 +14,7 @@ import api from '@/utils/api.js'
 import { netErrorText, onNetRecovered } from '@/utils/netState.js'
 import { useAuthStore } from '@/stores/auth.js'
 import { t } from '@/i18n/index.js'
+import { humanError } from '@/utils/humanError.js'
 
 import AppIcon from '@/design/AppIcon.vue'
 import BookCover from '@/components/BookCover.vue'
@@ -58,10 +59,14 @@ const loadRoom = async () => {
 //    注意放 watcher 前面：watch immediate 会立刻执行，const 有 TDZ
 const folderNameMap = ref({})
 const flatFolderOrder = ref([])
+const foldersError = ref('')
+let foldersSeq = 0
 const loadFolders = async () => {
   if (!auth.isLogin) { folderNameMap.value = {}; flatFolderOrder.value = []; return }
+  const seq = ++foldersSeq
   try {
     const res = await api.get('/folders')
+    if (seq !== foldersSeq) return
     const tree = Array.isArray(res.data) ? res.data : []
     const map = {}
     const order = []
@@ -76,7 +81,11 @@ const loadFolders = async () => {
     walk(tree, '')
     folderNameMap.value = map
     flatFolderOrder.value = order
-  } catch (e) { /* 文件夹名拉不到留旧分组，不把书全打进未分类 */ }
+    foldersError.value = ''
+  } catch (e) {
+    // 拉不到明说可重试，不装「全是未分类」假分组（留旧分组）
+    if (seq === foldersSeq && !flatFolderOrder.value.length) foldersError.value = t('文件夹没加载出来，书先按未分类摆，可以重试')
+  }
 }
 
 // watcher 必须放在 loadRoom/loadFolders 两个 const 定义之后：
@@ -136,6 +145,10 @@ const typeOptions = computed(() => {
   return [...map.entries()].map(([name, count]) => ({ name, count }))
 })
 const setType = (t) => { filterType.value = t }
+// 筛选的类型最后一本被移出后 chips 消失，筛选不能进死胡同：自动清掉
+watch(typeOptions, (opts) => {
+  if (filterType.value && !opts.some(o => o.name === filterType.value)) filterType.value = ''
+})
 
 // ── 空“读完”折叠：默认收起成一行，点开才看说明 ──
 const finishedOpen = ref(false)
@@ -264,7 +277,7 @@ const toggleFinished = async (doc, mark) => {
     })
   } catch (e) {
     marking.value[doc.id] = false
-    toast.error(e.response?.data?.error || t('标记失败'))
+    toast.error(humanError(e, t('标记失败')))
     return
   }
   doc.progress_pct = pct
@@ -283,7 +296,7 @@ const addToRoom = async (doc) => {
     await api.post('/reading-list', { doc_id: doc.id, source: 'study' })
     await loadRoom()
     toast.success(t('已加入阅览室'))
-  } catch (e) { toast.error(e.response?.data?.error || t('加入失败')) }
+  } catch (e) { toast.error(humanError(e, t('加入失败'))) }
 }
 const isInRoom = (doc) => roomList.value.some(d => d.id === doc.id)
 
@@ -353,11 +366,13 @@ const batchAdd = async () => {
   if (!ids.length || batchAdding.value) return
   batchAdding.value = true
   let ok = 0
+  const failedIds = []
   for (const id of ids) {
-    try { await api.post('/reading-list', { doc_id: id, source: 'study' }); ok++ } catch (e) { /* 记失败，继续 */ }
+    try { await api.post('/reading-list', { doc_id: id, source: 'study' }); ok++ } catch (e) { failedIds.push(id) }
   }
   batchAdding.value = false
-  selectedAdd.value = []
+  // 失败的留勾选可直接重试；中途新勾的不在本批的也保留
+  selectedAdd.value = [...failedIds, ...selectedAdd.value.filter(id => !ids.includes(id))]
   await loadRoom()
   if (ok === ids.length) toast.success(t('已加入 {n} 本', { n: ok }))
   else if (ok > 0) toast.warning(t('已加入 {ok} 本，{fail} 本失败', { ok, fail: ids.length - ok }))
@@ -499,6 +514,7 @@ onUnmounted(() => { if (offNet) offNet() })
     </div>
 
     <template v-else>
+      <p v-if="foldersError" class="room-stale" role="status">{{ foldersError }}<button type="button" class="room-stale-btn" @click="loadFolders">{{ $t('重试') }}</button></p>
       <p v-if="roomError" class="room-stale" role="status">{{ $t('没刷新成，下面还是之前的内容，可能不是最新的。') }}<button type="button" class="room-stale-btn" @click="loadRoom">{{ $t('重试') }}</button></p>
       <!-- 类型 chips：按桌上书的真实类型分组 -->
       <div v-if="typeOptions.length > 1" class="type-chips">

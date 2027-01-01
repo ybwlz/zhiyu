@@ -82,20 +82,24 @@ const leftText = (d) => {
   return tr('还剩 {a} 天', { a: n })
 }
 
+let loadSeq = 0
 async function load(reset = false) {
+  const seq = ++loadSeq
   if (reset) { loading.value = true; loadError.value = false }
   try {
     const r = await api.get('/recycle-bin')
+    if (seq !== loadSeq) return
     items.value = r.data.items || []
     loadError.value = false; refreshError.value = ''
     // 勾选里已被别处处理掉的清掉，免得批量对着空气操作
     if (picked.value.size) picked.value = new Set([...picked.value].filter(id => items.value.some(x => x.id === id)))
   } catch (e) {
+    if (seq !== loadSeq) return
     // 已有列表时刷新失败不吞列表：留着旧内容 + 明说可重试
     loadError.value = !items.value.length
     refreshError.value = items.value.length ? tr('没刷新成，下面还是之前的内容，里面的笔记还在。') : ''
   }
-  loading.value = false
+  if (seq === loadSeq) loading.value = false
 }
 async function restore(d) {
   if (busyId.value || busy.value) return
@@ -168,7 +172,7 @@ async function runBatch(kind) {
       if (kind === 'restore') await api.post(`/recycle-bin/${id}/restore`)
       else await api.delete(`/recycle-bin/${id}`)
       items.value = items.value.filter(x => x.id !== id)
-    } catch (e) { failed.push(id) }
+    } catch (e) { if (e?.response?.status !== 404) failed.push(id) } // 404=已不存在/已过期，不留幽灵勾选
   }
   busy.value = false; batchProgress.value = ''
   if (failed.length) {
@@ -181,7 +185,7 @@ async function runBatch(kind) {
 }
 const batchRestore = () => runBatch('restore')
 const batchPurge = () => runBatch('purge')
-const onVis = () => { if (!document.hidden && !batch.value && !busy.value) load() }
+const onVis = () => { if (!document.hidden && !batch.value && !busy.value && !busyId.value) load() }
 onMounted(() => { load(true); document.addEventListener('visibilitychange', onVis); window.addEventListener('zhiyu:net-recovered', onVis) })
 onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('zhiyu:net-recovered', onVis) })
 </script>
