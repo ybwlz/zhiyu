@@ -157,8 +157,15 @@ def admin_stats(user):
 
 # ─────────────────── 用户管理 ───────────────────
 @bp.route('/api/admin/users', methods=['GET'])
-@require_perm('users')
+@require_backend
 def admin_users(user):
+    # 发币/发通知选人也要搜人：只有 coins/notices 权限的辅助管理员
+    # 以前搜人必 403、选不了人，两个模块等于不能用。放行搜人但只回
+    # id/用户名/昵称；全字段仍只有 users 权限（与用户管理同口径）。
+    full = user_can(user, 'users')
+    if not full and not (user_can(user, 'coins')
+                         or user_can(user, 'notices')):
+        return jsonify({'error': 'forbidden'}), 403
     q = (request.args.get('q') or '').strip()
     role = (request.args.get('role') or '').strip()
     banned = (request.args.get('banned') or '').strip()
@@ -186,6 +193,11 @@ def admin_users(user):
                 FROM users u {wsql} ORDER BY u.id DESC LIMIT %s OFFSET %s""",
                         args + [size, (page - 1) * size])
             rows = [dict(r) for r in cur.fetchall()]
+            if not full:
+                rows = [{'id': r['id'], 'username': r['username'],
+                         'nickname': r['nickname']} for r in rows]
+                return jsonify({'total': total, 'page': page,
+                                'items': rows})
             for r in rows:
                 # 他人邮箱不回明文（安全红线），管理员也只看脱敏
                 r['email'] = mask_email(r.get('email'))
@@ -213,6 +225,8 @@ def admin_ban_user(user, uid):
                 return jsonify({'error': '不能封禁自己'}), 400
             if row['role'] == 'admin':
                 return jsonify({'error': '站长不能被封禁'}), 403
+            if row['role'] == 'moderator' and user['role'] != 'admin':
+                return jsonify({'error': '只有站长能封禁其他管理员'}), 403
             cur.execute("UPDATE users SET banned=1 WHERE id=%s", (uid,))
         conn.commit()
         log_admin(conn, user['id'], 'ban_user', 'user', uid)
@@ -228,9 +242,13 @@ def admin_unban_user(user, uid):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id FROM users WHERE id=%s", (uid,))
-            if not cur.fetchone():
+            cur.execute("SELECT id, role FROM users WHERE id=%s", (uid,))
+            row = cur.fetchone()
+            if not row:
                 return jsonify({'error': '用户不存在'}), 404
+            if row['role'] in ('admin', 'moderator') \
+                    and user['role'] != 'admin':
+                return jsonify({'error': '只有站长能解封其他管理员'}), 403
             cur.execute("UPDATE users SET banned=0 WHERE id=%s", (uid,))
         conn.commit()
         log_admin(conn, user['id'], 'unban_user', 'user', uid)
@@ -254,6 +272,8 @@ def admin_delete_user(user, uid):
                 return jsonify({'error': '不能删除自己'}), 400
             if row['role'] == 'admin':
                 return jsonify({'error': '站长不能被删除'}), 403
+            if row['role'] == 'moderator' and user['role'] != 'admin':
+                return jsonify({'error': '只有站长能删除其他管理员'}), 403
             # 硬删级联逐表清净（user_purge）：与确认文案「全部笔记/评论/
             # 数据将被清除」对齐；他人计数扣减、群聊转交、已上架宠物/
             # 每日一题匿名保留、兑换码已用不复活、审计日志保留。

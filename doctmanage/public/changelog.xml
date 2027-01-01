@@ -6,7 +6,21 @@
     <link>https://www.zhiyur.cn/changelog</link>
     <description>知屿知识库的每一次迭代，都记录在这里。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Thu, 31 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sat, 02 Jan 2027 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>知屿 v1.17.16</title>
+      <link>https://www.zhiyur.cn/changelog#v1.17.16</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.17.16</guid>
+      <pubDate>Sat, 02 Jan 2027 00:00:00 GMT</pubDate>
+      <description>商城宠物、学习 AI、主页广场、消息、书房编辑器逐页顺了一遍：账单刷新不被吞、判断题能答、点赞收藏不自己变回去、发送失败重发不变成两条、合并时不删别处改动。</description>
+    </item>
+    <item>
+      <title>知屿 v1.17.15</title>
+      <link>https://www.zhiyur.cn/changelog#v1.17.15</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.17.15</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>
+      <description>学习 AI、主页广场、消息、书房编辑器、阅览室设置逐页顺了一遍：整卷交卷不串题、快速切换旧内容不盖新内容、聊天草稿存得住、保存途中打字不被误标已保存。</description>
+    </item>
     <item>
       <title>知屿 v1.17.14</title>
       <link>https://www.zhiyur.cn/changelog#v1.17.14</link>

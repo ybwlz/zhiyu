@@ -56,7 +56,8 @@ t('批量不能勾到自己', () => {
   assert(ap.includes('selectableUsers'))
   assert(ap.includes("u.id !== auth.user?.id"))
   const ban = ap.split('async function batchBanUsers')[1].split('async function batchDelUsers')[0]
-  assert(ban.includes('auth.user?.id'), '批量封禁未排除自己')
+  // 第八刀起排除自己收进 canManageUser（连其他管理员一起排除）
+  assert(ban.includes('canManageUser'), '批量封禁未排除自己')
 })
 t('未知枚举不漏英文原值', () => {
   assert(!ap.includes('|| l.target_type'))

@@ -116,7 +116,7 @@
           <thead><tr><th class="sel-col"><input type="checkbox" :checked="selectableUsers.length > 0 && selectableUsers.every(u => selUsers.has(u.id))" @change="selUsers.toggleAll(selectableUsers)" :aria-label="$t('全选本页')" /></th><th>ID</th><th>{{ $t('用户', { ctx: 'admin' }) }}</th><th>{{ $t('邮箱') }}</th><th>{{ $t('角色') }}</th><th>{{ $t('知屿币') }}</th><th>{{ $t('状态') }}</th><th>{{ $t('注册时间') }}</th><th class="ops-col">{{ $t('操作') }}</th></tr></thead>
           <tbody>
             <tr v-for="u in userList" :key="u.id">
-              <td class="sel-cell" :data-label="$t('选择')"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="u.role === 'admin' || u.id === auth.user?.id" @change="selUsers.toggle(u.id, $event.target.checked, u)" :aria-label="$t('选择用户 {name}', { name: u.username || u.id })" /></td>
+              <td class="sel-cell" :data-label="$t('选择')"><input type="checkbox" :checked="selUsers.has(u.id)" :disabled="!canManageUser(u)" @change="selUsers.toggle(u.id, $event.target.checked, u)" :aria-label="$t('选择用户 {name}', { name: u.username || u.id })" /></td>
               <td data-label="ID">{{ u.id }}</td>
               <td :data-label="$t('用户', { ctx: 'admin' })" class="name-cell" :title="(u.nickname || u.username) + (u.nickname ? ' @' + u.username : '')"><span>{{ u.nickname || u.username }}<span v-if="u.nickname" class="ap-meta"> @{{ u.username }}</span></span></td>
               <td :data-label="$t('邮箱')" class="ellipsis" :title="u.email || ''">{{ u.email || '—' }}</td>
@@ -125,8 +125,8 @@
               <td :data-label="$t('状态')"><span :class="u.banned ? 'st-bad' : 'st-ok'"><AppIcon :name="u.banned ? 'x' : 'check'" /> {{ u.banned ? $t('已封禁') : $t('正常') }}</span></td>
               <td :data-label="$t('注册时间')">{{ fmtTime(u.created_at) }}</td>
               <td class="ops">
-                <button v-if="!u.banned && u.role !== 'admin' && u.id !== auth.user?.id" class="ap-btn sm danger" :disabled="opsBusy.has('u' + u.id)" :aria-label="$t('封禁{name}', { name: u.nickname || u.username })" @click="banUser(u)">{{ $t('封禁') }}</button>
-                <button v-if="u.banned" class="ap-btn sm" :disabled="opsBusy.has('u' + u.id)" :aria-label="$t('解封{name}', { name: u.nickname || u.username })" @click="unbanUser(u)">{{ $t('解封') }}</button>
+                <button v-if="!u.banned && canManageUser(u)" class="ap-btn sm danger" :disabled="opsBusy.has('u' + u.id)" :aria-label="$t('封禁{name}', { name: u.nickname || u.username })" @click="banUser(u)">{{ $t('封禁') }}</button>
+                <button v-if="u.banned && canManageUser(u)" class="ap-btn sm" :disabled="opsBusy.has('u' + u.id)" :aria-label="$t('解封{name}', { name: u.nickname || u.username })" @click="unbanUser(u)">{{ $t('解封') }}</button>
                 <button v-if="u.role !== 'admin' && canSee('coins')" class="ap-btn sm" :aria-label="$t('给{name}发币', { name: u.nickname || u.username })" @click="openCoinFor(u)">{{ $t('发币') }}</button>
                 <button v-if="u.role !== 'admin'" class="ap-btn sm" :aria-label="$t('更多操作：{name}', { name: u.nickname || u.username })" @click.stop="toggleMore(u, $event)">{{ $t('更多') }}</button>
                 <span v-if="u.role === 'admin' && !u.banned" class="ap-meta">—</span>
@@ -210,8 +210,9 @@
           <button class="ap-btn sm danger" :disabled="batchBusy || !selAudits.count.value" @click="batchRejectAudits">{{ $t('批量拒绝') }}</button>
           <button class="ap-btn sm ghost" v-if="selAudits.count.value" :disabled="batchBusy" @click="selAudits.clear()">{{ $t('清除选择') }}</button>
         </div>
-        <div v-if="rejectState?.kind === 'batch'" class="reject-panel">
+        <div v-if="rejectState?.kind === 'batch' && selAudits.count.value" class="reject-panel">
           <b>{{ $t('批量拒绝所选 {n} 篇', { n: selAudits.count.value }) }}</b>
+          <p class="ap-meta">{{ $t('对象：{names}。拒绝后转为私密，理由会通知作者。', { names: batchNames(selAudits.items()) }) }}</p>
           <textarea v-model="rejectState.reason" class="ap-input w100" rows="2" maxlength="500" :aria-label="$t('拒绝原因（将记录并通知，应用于全部所选）')" :placeholder="$t('拒绝原因（将记录并通知，应用于全部所选）')"></textarea>
           <p v-if="rejectState.error" class="prompt-error" role="alert">{{ rejectState.error }}</p>
           <div class="audit-ops">
@@ -233,7 +234,7 @@
             <button class="ap-btn sm ghost" :aria-label="$t('预览全文《{title}》', { title: a.title })" @click="previewDoc(a)">{{ $t('预览全文') }}</button>
           </div>
           <div v-if="rejectState?.kind === 'audit' && rejectState.id === a.id" class="reject-panel">
-            <b>{{ $t('拒绝原因') }}</b>
+            <b>{{ $t('拒绝「{title}」的原因', { title: a.title }) }}</b>
             <textarea v-model="rejectState.reason" class="ap-input w100" rows="2" maxlength="500" :aria-label="$t('拒绝原因（将记录并通知）')" :placeholder="$t('违规内容（将记录并通知）')"></textarea>
             <p v-if="rejectState.error" class="prompt-error" role="alert">{{ rejectState.error }}</p>
             <div class="audit-ops">
@@ -885,7 +886,7 @@
       <div v-if="moreMenu" class="more-menu" role="menu" :aria-label="$t('更多操作：{name}', { name: moreMenu.user.nickname || moreMenu.user.username })" v-trap.menu="closeMore" :style="{ left: moreMenu.x + 'px', top: moreMenu.y + 'px' }" @click.stop>
         <button v-if="moreMenu.user.role === 'user' && !moreMenu.user.banned && canSee('admins')" @click="morePick(openManager)">{{ $t('设管理员') }}</button>
         <button v-if="moreMenu.user.role === 'moderator' && canSee('admins')" @click="closeMore(); mod = 'admins'">{{ $t('调整权限') }}</button>
-        <button v-if="moreMenu.user.id !== auth.user?.id" class="danger" @click="morePick(delUser)">{{ $t('删除用户') }}</button>
+        <button v-if="moreMenu.user.id !== auth.user?.id && canManageUser(moreMenu.user)" class="danger" @click="morePick(delUser)">{{ $t('删除用户') }}</button>
       </div>
 
       <!-- 主题 toast -->
@@ -1344,13 +1345,19 @@ function useSelection() {
   return { has, toggle, toggleAll, clear, remove, keepOnly, items, count }
 }
 const selUsers = useSelection()
-// 能批量勾选的用户：站长与自己除外（单行操作本来就藏了自己，批量以前能勾到自己）
-const selectableUsers = computed(() => userList.value.filter(u => u.role !== 'admin' && u.id !== auth.user?.id))
+// 能管的用户：站长谁都不能动；辅助管理员不能封禁/删除其他管理员
+// （后端同口径 403，前端先藏按钮不让人点了才知道）；自己除外。
+const canManageUser = (u) => u.role !== 'admin' && u.id !== auth.user?.id &&
+  (auth.user?.role === 'admin' || u.role === 'user')
+// 能批量勾选的用户与单行同口径
+const selectableUsers = computed(() => userList.value.filter(canManageUser))
 const selDocs = useSelection()
 const selAudits = useSelection()
 const selComments = useSelection()
 // 批量条目名字：确认框列对象、失败明细点名都靠它（跨页勾选的对象不在眼前）
-const batchItemLabel = (it) => it.nickname || it.username || it.title ||
+// 笔记/待审条目同时带作者昵称与标题：先标题，不然批量确认里
+// 列的全是作者名、分不清是哪几篇（第八刀截图实证）
+const batchItemLabel = (it) => it.title || it.nickname || it.username ||
   (it.content ? String(it.content).slice(0, 18) : '#' + it.id)
 const batchNames = (list) => {
   const names = list.slice(0, 3).map(batchItemLabel).join(t('、'))
@@ -1387,14 +1394,14 @@ async function runBatch(items, label, fn, after) {
   await after(retry.map(f => f.item))
 }
 async function batchBanUsers() {
-  const list = selUsers.items().filter(u => u.role !== 'admin' && !u.banned && u.id !== auth.user?.id)
+  const list = selUsers.items().filter(u => canManageUser(u) && !u.banned)
   const skip = selUsers.count.value - list.length
   if (!list.length) { toast(skip ? t('所选用户均不可封禁（站长、已封禁或自己）') : t('请先勾选用户'), 'err'); return }
   if (!(await askConfirm({ title: t('批量封禁'), msg: t('确认封禁所选 {n} 位用户？{skip}对象：{names}。封禁后其公开笔记会隐藏。', { n: list.length, names: batchNames(list), skip: skip ? t('（{n} 位不可封禁，已跳过）', { n: skip }) : '' }), danger: true }))) return
   await runBatch(list, '批量封禁', u => api.post(`/admin/users/${u.id}/ban`), async (failed) => { await loadUsers(uPage.value); selUsers.keepOnly(failed.map(x => x.id)) })
 }
 async function batchDelUsers() {
-  const list = selUsers.items().filter(u => u.role !== 'admin' && u.id !== auth.user?.id)
+  const list = selUsers.items().filter(canManageUser)
   const skip = selUsers.count.value - list.length
   if (!list.length) { toast(skip ? t('所选用户均为站长或自己，不可删除') : t('请先勾选用户'), 'err'); return }
   if (!(await askConfirm({ title: t('批量删除用户'), msg: t('确认删除所选 {n} 位用户？{skip}对象：{names}。其全部笔记/评论/个人数据将被清除，不可恢复！其建的群聊将转给剩余成员，已上架宠物/每日一题匿名保留。', { n: list.length, names: batchNames(list), skip: skip ? t('（{n} 位站长/自己，已跳过）', { n: skip }) : '' }), danger: true }))) return
@@ -1430,6 +1437,7 @@ async function submitReject() {
   if (!reason) { st.error = st.kind === 'pet' ? t('驳回必须写理由，作者要照着改') : t('请填写拒绝原因，用户会看到这句'); return }
   if (st.kind === 'batch') {
     const list = selAudits.items()
+    if (!list.length) { rejectState.value = null; toast(t('请先勾选待审笔记'), 'err'); return }
     rejectState.value = null
     await runBatch(list, '批量拒绝', a => api.post(`/admin/audits/${a.id}/reject`, { reason }), async (failed) => { await loadAudits(aPage.value); selAudits.keepOnly(failed.map(x => x.id)) })
   } else if (st.kind === 'audit') {
@@ -1545,7 +1553,7 @@ async function openManager(u) {
 async function unpublishDoc(d) { if (!(await askConfirm({ title: t('下架笔记'), msg: t('确认下架「{title}」？（转为私密）', { title: d.title }), danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.post(`/admin/docs/${d.id}/unpublish`); toast(t('已下架')); selDocs.remove(d.id); loadDocs(dPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 async function delDoc(d) { if (!(await askConfirm({ title: t('删除笔记'), msg: t('确认删除笔记「{title}」？不可恢复！', { title: d.title }), danger: true }))) return; await withOpsBusy('d' + d.id, async () => { try { await api.delete(`/admin/docs/${d.id}`); toast(t('已删除笔记')); selDocs.remove(d.id); loadDocs(dPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 
-async function approveAudit(a) { if (!(await askConfirm({ title: t('通过审核'), msg: t('确认通过「{title}」？通过后这篇笔记公开可见。', { title: a.title }) }))) return; await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/approve`); toast(t('已通过审核')); selAudits.remove(a.id); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
+async function approveAudit(a) { const visMsg = a.visibility === 'public' ? t('确认通过「{title}」？通过后这篇笔记公开可见。', { title: a.title }) : a.visibility === 'unlisted' ? t('确认通过「{title}」？它是链接可见，通过后仍只有拿到链接的人能看。', { title: a.title }) : t('确认通过「{title}」？它是私密笔记，通过后仍只有作者自己能看。', { title: a.title }); if (!(await askConfirm({ title: t('通过审核'), msg: visMsg }))) return; await withOpsBusy('a' + a.id, async () => { try { await api.post(`/admin/audits/${a.id}/approve`); toast(t('已通过审核')); selAudits.remove(a.id); loadAudits(aPage.value) } catch (e) { toast(errText(e, '操作失败'), 'err') } }) }
 function rejectAudit(a) { openReject('audit', a) }
 
 // ── 评论管理 ──
@@ -2268,8 +2276,8 @@ const goodsList = ref([])
 const goodsQuery = ref('')
 // 商品已全量加载（接口不分页），搜索在本地过滤是真过滤；类型说人话不漏英文
 const filteredGoods = computed(() => {
-  const q = goodsQuery.value.trim()
-  return q ? goodsList.value.filter(g => (g.name || '').includes(q) || (g.desc || '').includes(q)) : goodsList.value
+  const q = goodsQuery.value.trim().toLowerCase()
+  return q ? goodsList.value.filter(g => [g.name, g.desc, g.sku].some(v => String(v || '').toLowerCase().includes(q))) : goodsList.value
 })
 const goodsTypeLabel = ty => t({ theme: '主题', avatar_frame: '头像框', pin: '置顶', badge: '徽章', pet: '宠物', title: '称号', nav_style: '导航栏样式', ai_quota: 'AI 额度', storage: '存储空间' }[ty] || '商品')
 const goodsError = ref('')
@@ -2740,6 +2748,7 @@ html[data-theme="black"] .ops .ap-btn.sm:not(.danger) { color: color-mix(in srgb
 /* 页内填写面板（拒绝理由/通知选人/权限展开，替代原弹窗） */
 .reject-panel { margin-top: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, #e5484d 35%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, #e5484d 5%, transparent); display: flex; flex-direction: column; gap: 8px; }
 .reject-panel b { color: var(--text1); font-size: 13.5px; }
+.reject-panel .ap-meta { white-space: normal; overflow-wrap: anywhere; }
 .reject-panel .audit-ops { justify-content: flex-end; }
 .pick-panel { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--btn-bg); display: flex; flex-direction: column; gap: 8px; }
 .pick-panel b { color: var(--text1); font-size: 13.5px; }
