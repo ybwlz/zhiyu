@@ -216,4 +216,5 @@ export default {
   "AI 的修改已带到编辑页，确认后再保存。": "The AI revision is in the editor — review it there before saving.",
   "AI 改好的全文已带到编辑页，确认后再保存。": "The AI-revised full text is in the editor — review it there before saving.",
   "阅览室里还没有正在读的笔记，请先打开一篇笔记再查看 AI 的修改。": "There's no note being read in the Reading Room yet — open a note first to see the AI revision.",
+  '文件夹没加载出来，书先按未分类摆，可以重试': "Folders didn't load, so books are shown as uncategorized for now. You can retry",
 }

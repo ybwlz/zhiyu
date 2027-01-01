@@ -67,6 +67,6 @@ test('新建接入当场选范围：载荷带 folder_ids，一个不勾=全部',
     { name: '默认', expires_days: null, folder_ids: [] })
   const vue = readFileSync(new URL('../src/views/McpManage.vue', import.meta.url), 'utf8')
   assert.match(vue, /新建时就能限定|建之前先勾/)
-  assert.match(vue, /createPayload\(name\.value,days\.value,createSel\.value\)/)
+  assert.match(vue, /createPayload\(sentName,days\.value,sentSel\)/)
   assert.match(vue, /createSel=toggleFolderId\(createSel,f\.id\)/)
 })

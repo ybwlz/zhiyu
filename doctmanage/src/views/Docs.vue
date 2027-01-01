@@ -90,7 +90,20 @@ const loadFolders = async () => {
 
 // watcher 必须放在 loadRoom/loadFolders 两个 const 定义之后：
 // immediate 回调在 watch() 调用时立刻执行，const 有 TDZ
-watch(() => auth.isLogin, (v) => { if (v) { loadRoom(); loadFolders() } }, { immediate: true })
+const myNotes = ref([])
+const selectedAdd = ref([])
+watch(() => auth.isLogin, (v) => {
+  if (v) { loadRoom(); loadFolders() }
+  else {
+    // 登出立刻清桌：换账号登录时不闪上一个人的书，旧请求回来也不盖
+    roomSeq++; foldersSeq++
+    roomList.value = []
+    roomLoaded.value = false
+    roomError.value = ''
+    folderNameMap.value = {}; flatFolderOrder.value = []
+    myNotes.value = []; selectedAdd.value = []
+  }
+}, { immediate: true })
 // 原 onMounted 里又 loadRoom+loadFolders 一遍：已登录时首屏 4 请求打同一份数据，删（2026-12-27）
 
 // ── 阅读进度：云端优先（reading-list 接口带 progress_pct/heading/finished），本地兜底 ──
@@ -235,9 +248,11 @@ const progressText = (doc) => {
   const p = progressOf(doc)
   if (p && p.pct > 0) {
     const where = p.heading ? t('已读至 {heading}', { heading: p.heading }) : t('已读到这里')
-    return `${where} · ${fmtRelative(p.ts)}`
+    const when = fmtRelative(p.ts)
+    return when ? `${where} · ${when}` : where
   }
-  return t('上次读到这里') + ' · ' + fmtDateTime(doc.updated_at || doc.created_at)
+  const when = fmtDateTime(doc.updated_at || doc.created_at)
+  return when ? t('上次读到这里') + ' · ' + when : t('上次读到这里')
 }
 const progressPct = (doc) => Math.round(progressOf(doc)?.pct ?? 0)
 
@@ -249,7 +264,7 @@ const openDoc = (doc) => {
 }
 const removing = ref({})
 const removeFromRoom = async (doc) => {
-  if (removing.value[doc.id]) return
+  if (removing.value[doc.id] || batchAdding.value) return
   removing.value[doc.id] = true
   try {
     await api.delete('/reading-list/' + doc.id)
@@ -280,9 +295,12 @@ const toggleFinished = async (doc, mark) => {
     toast.error(humanError(e, t('标记失败')))
     return
   }
-  doc.progress_pct = pct
-  doc.progress_heading = mark ? (doc.progress_heading || progressOf(doc)?.heading || null) : null
-  doc.progress_updated_at = mark ? new Date().toISOString() : null
+  // 标记期间列表可能已被刷新换掉：落到当前列表那本，别改脱离界面的旧对象装成功
+  const cur = roomList.value.find(d => d.id === doc.id) || doc
+  cur.progress_pct = pct
+  cur.progress_heading = mark ? (cur.progress_heading || progressOf(doc)?.heading || null) : null
+  cur.progress_updated_at = mark ? new Date().toISOString() : null
+  doc.progress_heading = cur.progress_heading
   try {
     localStorage.setItem('zhiyu_progress_' + doc.id, JSON.stringify({
       pct, heading: doc.progress_heading, y: 0, ts: Date.now(),
@@ -291,32 +309,43 @@ const toggleFinished = async (doc, mark) => {
   marking.value[doc.id] = false
   toast.success(mark ? t('已标记读完') : t('已移出读完'))
 }
+const adding = ref({})
 const addToRoom = async (doc) => {
+  if (adding.value[doc.id] || batchAdding.value || isInRoom(doc)) return
+  adding.value[doc.id] = true
   try {
     await api.post('/reading-list', { doc_id: doc.id, source: 'study' })
+    selectedAdd.value = selectedAdd.value.filter(id => id !== doc.id)
     await loadRoom()
     toast.success(t('已加入阅览室'))
   } catch (e) { toast.error(humanError(e, t('加入失败'))) }
+  adding.value[doc.id] = false
 }
 const isInRoom = (doc) => roomList.value.some(d => d.id === doc.id)
 
 // 添加笔记弹窗：只列自己的书房笔记（GET /api/docs?scope=mine，不掺广场笔记）
 const addOpen = ref(false)
 const addQuery = ref('')
-const myNotes = ref([])
 const addLoading = ref(false)
 const addError = ref('')
+let myNotesSeq = 0
 const loadMyNotes = async () => {
+  const seq = ++myNotesSeq
   addLoading.value = true
   try {
     const res = await api.get('/docs', { params: { scope: 'mine' } })
+    if (seq !== myNotesSeq) return
     myNotes.value = Array.isArray(res.data) ? res.data : []
+    // 笔记被删/已加入后勾选别留幽灵，批量加入不会对着不存在的篇报错留勾
+    const alive = new Set(myNotes.value.map(d => d.id))
+    selectedAdd.value = selectedAdd.value.filter(id => alive.has(id) && !isInRoom({ id }))
     addError.value = ''
   } catch (e) {
+    if (seq !== myNotesSeq) return
     // 失败不装「没有笔记」：明说重试，已拉到的旧列表留着
     addError.value = netErrorText(e, t('你的笔记没加载出来'))
   }
-  addLoading.value = false
+  if (seq === myNotesSeq) addLoading.value = false
 }
 const openAdd = async () => {
   addOpen.value = true
@@ -326,8 +355,9 @@ const openAdd = async () => {
   if (!myNotes.value.length || addError.value) loadMyNotes()
 }
 const addList = computed(() => {
-  const q = addQuery.value.trim()
-  return myNotes.value.filter(d => !q || (d.title || '').includes(q))
+  const q = addQuery.value.trim().toLowerCase()
+  return myNotes.value.filter(d => !q ||
+    [d.title, d.type].filter(Boolean).join(' ').toLowerCase().includes(q))
 })
 
 // 添加弹窗分页（8 篇/页）+ 批量勾选：分页真实切数据，不是假按钮
@@ -339,7 +369,8 @@ const addPageList = computed(() => {
   return addList.value.slice((page - 1) * ADD_PAGE_SIZE, page * ADD_PAGE_SIZE)
 })
 watch(addQuery, () => { addPage.value = 1 })
-const selectedAdd = ref([])
+// 批量加入/搜索后总页数变少：当前页夹回最后一页，页码不显示 3/2
+watch(addTotalPages, (total) => { if (addPage.value > total) addPage.value = total })
 const isSelected = (id) => selectedAdd.value.includes(id)
 const toggleSelect = (id) => {
   if (isInRoom({ id })) return
@@ -618,8 +649,9 @@ onUnmounted(() => { if (offNet) offNet() })
             <button
               class="add-btn"
               :class="{ in: isInRoom(d) }"
+              :disabled="adding[d.id] || removing[d.id] || batchAdding"
               @click="isInRoom(d) ? removeFromRoom(d) : addToRoom(d)"
-            >{{ isInRoom(d) ? $t('✓ 已加入') : $t('加入') }}</button>
+            >{{ adding[d.id] ? $t('加入中…') : (isInRoom(d) ? $t('✓ 已加入') : $t('加入')) }}</button>
           </div>
         </div>
         <div v-if="addList.length" class="add-foot">

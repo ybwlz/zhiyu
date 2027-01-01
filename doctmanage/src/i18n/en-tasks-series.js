@@ -372,4 +372,6 @@ export default {
   "，提取 {n} 字": ", {n} characters extracted",
   "（内容过长已截断）": " (truncated — content was too long)",
   "整包导入完成，进书房了": "Bundle imported, now in your Library",
+  '恢复前快照没加载出来，下面可能不是全部。': "Pre-restore snapshots didn't load, so the list below may be incomplete.",
+  '正在导出备份，别离开这一页': "Backup export in progress — stay on this page",
 }

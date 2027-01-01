@@ -40,27 +40,29 @@ const loading=ref(true),loadError=ref(''),saving=ref(false)
 const models=ref([]),modelId=ref(''),webSearch=ref(true),quota=ref(null)
 const byok=ref({configured:false,key_tail:'',enabled:false}),keyInput=ref('')
 const currentModel=computed(()=>models.value.find(m=>m.id===modelId.value)||null)
-function apply(d){models.value=d.models||[];modelId.value=d.model_id||''
+function apply(d){loadSeq++;models.value=d.models||[];modelId.value=d.model_id||''
 webSearch.value=d.web_search_enabled!==false;quota.value=d.quota||null
 byok.value=d.byok||{configured:false,key_tail:'',enabled:false}}
-async function load(){loading.value=true;loadError.value=''
-try{apply((await api.get('/ai/settings')).data)}
-catch(e){loadError.value=tr('AI 设置没加载出来：')+errMsg(e,tr('请检查网络'))}
-loading.value=false}
+let loadSeq=0
+async function load(silent=false){const seq=++loadSeq
+if(!silent){loading.value=true;loadError.value=''}
+try{const r=await api.get('/ai/settings');if(seq!==loadSeq)return;apply(r.data);loadError.value=''}
+catch(e){if(seq===loadSeq&&!models.value.length)loadError.value=tr('AI 设置没加载出来：')+errMsg(e,tr('请检查网络'))}
+if(seq===loadSeq)loading.value=false}
 async function put(body,okMsg){if(saving.value)return;saving.value=true
 try{apply((await api.put('/ai/settings',body)).data);if(okMsg)toast.success(okMsg)}
-catch(e){toast.error(errMsg(e,tr('没改成功，请再试一次')));load()}
+catch(e){toast.error(errMsg(e,tr('没改成功，请再试一次')));await load(true)}
 saving.value=false}
 function pickModel(m){if(m.id!==modelId.value)put({model_id:m.id},tr('已换成 ')+st(m,'name'))}
 function toggleWeb(){put({web_search_enabled:!webSearch.value},!webSearch.value?tr('联网搜索已开启'):tr('联网搜索已关闭'))}
 function toggleByok(){put({byok_enabled:!byok.value.enabled},!byok.value.enabled?tr('已改用你自己的密钥'):tr('已改回平台额度'))}
 async function saveByok(){const api_key=keyInput.value.trim();if(!api_key||saving.value)return
 saving.value=true
-try{apply((await api.put('/ai/settings/byok',{api_key})).data);keyInput.value=''
+try{apply((await api.put('/ai/settings/byok',{api_key})).data);if(keyInput.value.trim()===api_key)keyInput.value=''
 toast.success(tr('密钥保存好了，打开上面的开关就用它'))}
 catch(e){toast.error(errMsg(e,tr('密钥没保存上，请检查后重试')))}
 saving.value=false}
-async function clearByok(){try{await confirmDialog(tr('删掉已保存的密钥？删了就改回用平台额度。'),tr('删掉密钥'),{confirmButtonText:tr('删掉'),cancelButtonText:tr('再想想')})}catch{return}
+async function clearByok(){if(saving.value)return;try{await confirmDialog(tr('删掉已保存的密钥？删了就改回用平台额度。'),tr('删掉密钥'),{confirmButtonText:tr('删掉'),cancelButtonText:tr('再想想')})}catch{return}
 saving.value=true
 try{apply((await api.delete('/ai/settings/byok')).data);toast.success(tr('密钥已删掉'))}
 catch(e){toast.error(tr('没删掉：')+errMsg(e,tr('请再试一次')))}

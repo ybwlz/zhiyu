@@ -8,7 +8,7 @@
 <button class="btn primary" @click="copy(SKILL_URL)">{{ $t('复制链接') }}</button></div>
 <h2 class="sec">{{ $t('第二步：输入配对码确认') }}</h2>
 <p class="hint">{{ $t('对方 AI 会给你一个 8 位配对码（也可能让你扫二维码，扫完会直接跳到这里）。输进来核对是谁在连，再确认。') }}</p>
-<div class="form"><input v-model="pairCode" :aria-label="$t('8 位配对码，如 ABCD-2345')" :placeholder="$t('8 位配对码，如 ABCD-2345')" maxlength="9" @keyup.enter="lookupPair"/>
+<div class="form"><input v-model="pairCode" :aria-label="$t('8 位配对码，如 ABCD-2345')" :placeholder="$t('8 位配对码，如 ABCD-2345')" maxlength="9" @keyup.enter="lookupPair" @input="pairing=null;pairingCode=''"/>
 <button class="btn primary" :disabled="pairLooking||!normalizePairCode(pairCode)" @click="lookupPair">{{pairLooking?$t('核对中…'):$t('核对配对码')}}</button></div>
 <div v-if="pairError" class="hint">{{pairError}}</div>
 <div v-if="pairing" class="row"><div class="row-main">
@@ -95,22 +95,31 @@ const whoText=c=>{const w=confirmWho(c);return w==='未命名接入'?t(w):w}
 const clients=ref([]),audit=ref([]),loading=ref(true),name=ref(''),days=ref(null),newToken=ref('')
 const clientsError=ref(''),auditError=ref(''),auditLoading=ref(true)
 const creating=ref(false),togglingId=ref(null),revokingId=ref(null),deletingId=ref(null)
-async function load(){loading.value=true;clientsError.value=''
-try{clients.value=(await api.get('/mcp/clients')).data.clients||[]}
-catch(e){clientsError.value=t('接入列表没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
-loading.value=false;loadAudit()}
-async function loadAudit(){auditLoading.value=true;auditError.value=''
-try{audit.value=(await api.get('/mcp/audit',{params:{page_size:20}})).data.logs||[]}
-catch(e){auditError.value=t('调用记录没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
-auditLoading.value=false}
+let loadSeq=0
+async function load(){const seq=++loadSeq;loading.value=true;clientsError.value=''
+try{const r=await api.get('/mcp/clients');if(seq!==loadSeq)return;clients.value=r.data.clients||[]}
+catch(e){if(seq===loadSeq)clientsError.value=t('接入列表没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
+if(seq===loadSeq){loading.value=false;loadAudit()}}
+let auditSeq=0
+async function loadAudit(){const seq=++auditSeq;auditLoading.value=true;auditError.value=''
+try{const r=await api.get('/mcp/audit',{params:{page_size:20}});if(seq!==auditSeq)return;audit.value=r.data.logs||[]}
+catch(e){if(seq===auditSeq)auditError.value=t('调用记录没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
+if(seq===auditSeq)auditLoading.value=false}
 const createSel=ref([])
 async function create(){if(creating.value)return;creating.value=true
-try{const r=await api.post('/mcp/clients',createPayload(name.value,days.value,createSel.value));newToken.value=r.data.token||r.data.plain_token||'';name.value='';createSel.value=[];toast.success(t('接入建好了'));load()}
+const sentName=name.value,sentSel=[...createSel.value]
+try{const r=await api.post('/mcp/clients',createPayload(sentName,days.value,sentSel));newToken.value=r.data.token||r.data.plain_token||''
+if(name.value===sentName)name.value=''
+if(createSel.value.length===sentSel.length&&createSel.value.every(id=>sentSel.includes(id)))createSel.value=[]
+toast.success(t('接入建好了'));load()}
 catch(e){toast.error(errMsg(e,t('新建失败')))}
 creating.value=false}
 async function toggle(c,k){if(togglingId.value)return;togglingId.value=c.id
-try{const r=await api.patch('/mcp/clients/'+c.id,{permissions:{[k]:!c.permissions?.[k]}})
-if(r.data.client)Object.assign(c,r.data.client);else c.permissions={...c.permissions,[k]:!c.permissions?.[k]}
+const nextPerm=!c.permissions?.[k]
+try{const r=await api.patch('/mcp/clients/'+c.id,{permissions:{[k]:nextPerm}})
+const cur=clients.value.find(x=>x.id===c.id)||c
+if(r.data.client)Object.assign(cur,r.data.client);else cur.permissions={...cur.permissions,[k]:nextPerm}
+c.permissions=cur.permissions
 toast.success(t('「{name}」的「{perm}」权限已{state}',{name:c.name,perm:permLabel(k),state:t(c.permissions?.[k]?'打开':'关闭',{ctx:'perm'})}))}
 catch(e){toast.error(t('权限没改成功：{e}',{e:errMsg(e,t('请再试一次'))}))}
 togglingId.value=null}
@@ -129,16 +138,18 @@ deletingId.value=null}
 
 // 两步配对：输 8 位码核对是谁在连，确认/拒绝（二维码扫进来带 ?code= 自动核对）
 const route=useRoute()
-const pairCode=ref(''),pairing=ref(null),pairError=ref(''),pairLooking=ref(false),pairDeciding=ref(false)
+const pairCode=ref(''),pairing=ref(null),pairingCode=ref(''),pairError=ref(''),pairLooking=ref(false),pairDeciding=ref(false)
 const pairPermText=computed(()=>{const p=pairing.value?.permissions||{}
 const on=['read','draft','publish','pets_submit'].filter(k=>p[k]).map(permLabel)
 return on.length?on.join('、'):permLabel('read')})
 async function lookupPair(){const code=normalizePairCode(pairCode.value)
-if(!code||pairLooking.value)return;pairLooking.value=true;pairError.value='';pairing.value=null
-try{pairing.value=(await api.get('/mcp/pairing/'+code)).data.pairing}
-catch(e){pairError.value=errMsg(e,t('配对码没核对上，检查一下再输'))}
+if(!code||pairLooking.value)return;pairLooking.value=true;pairError.value='';pairing.value=null;pairingCode.value=''
+try{const r=await api.get('/mcp/pairing/'+code)
+// 核对期间输入框被改过：这份结果不算数，别拿它批准另一个码
+if(normalizePairCode(pairCode.value)===code){pairing.value=r.data.pairing;pairingCode.value=code}}
+catch(e){if(normalizePairCode(pairCode.value)===code)pairError.value=errMsg(e,t('配对码没核对上，检查一下再输'))}
 pairLooking.value=false}
-async function decidePair(approve){const code=normalizePairCode(pairCode.value)
+async function decidePair(approve){const code=pairingCode.value
 if(!code||pairDeciding.value)return;pairDeciding.value=true
 try{const r=await api.post('/mcp/pairing/'+code+(approve?'/approve':'/deny'))
 pairing.value=r.data.pairing
@@ -149,24 +160,27 @@ pairDeciding.value=false}
 const copy=async text=>{try{await navigator.clipboard.writeText(text);toast.success(t('已复制'))}catch{toast.error(t('复制失败，手动选一下'))}}
 const flatFolders=ref([]),foldersLoading=ref(false),foldersError=ref(''),foldersLoaded=ref(false)
 const scopeFor=ref(null),scopeSel=ref([]),scopeSaving=ref(false)
-async function loadFolders(){foldersLoading.value=true;foldersError.value=''
-try{const r=await api.get('/folders');flatFolders.value=flattenFolders(Array.isArray(r.data)?r.data:r.data?.folders||[]);foldersLoaded.value=true}
-catch(e){foldersError.value=t('文件夹没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
-foldersLoading.value=false}
+let foldersSeq=0
+async function loadFolders(){const seq=++foldersSeq;foldersLoading.value=true;foldersError.value=''
+try{const r=await api.get('/folders');if(seq!==foldersSeq)return;flatFolders.value=flattenFolders(Array.isArray(r.data)?r.data:r.data?.folders||[]);foldersLoaded.value=true}
+catch(e){if(seq===foldersSeq)foldersError.value=t('文件夹没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
+if(seq===foldersSeq)foldersLoading.value=false}
 async function openScope(c){if(scopeFor.value===c.id){scopeFor.value=null;return}
 scopeFor.value=c.id;scopeSel.value=[...(c.folder_ids||[])]
 if(!foldersLoaded.value)await loadFolders()
 if(scopeFor.value===c.id&&foldersLoaded.value)scopeSel.value=normalizeSelected(c.folder_ids,flatFolders.value)}
-async function saveScope(c){scopeSaving.value=true
-try{await api.patch('/mcp/clients/'+c.id,scopePayload(scopeSel.value));toast.success(t('范围保存好了'));scopeFor.value=null;load()}
+async function saveScope(c){if(scopeSaving.value)return;scopeSaving.value=true
+const sel=[...scopeSel.value]
+try{await api.patch('/mcp/clients/'+c.id,scopePayload(sel));toast.success(t('范围保存好了'));if(scopeFor.value===c.id)scopeFor.value=null;load()}
 catch(e){toast.error(t('保存失败，范围没改动：{e}',{e:errMsg(e,t('请再试一次'))}))}
 scopeSaving.value=false}
 
 const confirmations=ref([]),pendingCount=ref(0),confLoading=ref(true),confError=ref(''),decidingId=ref(null)
-async function loadConfirmations(){confLoading.value=true;confError.value=''
-try{const r=await api.get('/mcp/confirmations');confirmations.value=normalizeConfirmations(r.data);pendingCount.value=pendingCountOf(r.data)}
-catch(e){confError.value=t('待确认列表没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
-confLoading.value=false}
+let confSeq=0
+async function loadConfirmations(){const seq=++confSeq;confLoading.value=true;confError.value=''
+try{const r=await api.get('/mcp/confirmations');if(seq!==confSeq)return;confirmations.value=normalizeConfirmations(r.data);pendingCount.value=pendingCountOf(r.data)}
+catch(e){if(seq===confSeq)confError.value=t('待确认列表没加载出来：{e}',{e:errMsg(e,t('请检查网络'))})}
+if(seq===confSeq)confLoading.value=false}
 async function decide(c,approve){if(decidingId.value)return;decidingId.value=c.id
 try{const r=await api.post('/mcp/confirmations/'+c.id+(approve?'/approve':'/reject'))
 toast.success(t(decideSuccessMsg(approve,r.data)));confirmations.value=removeDecided(confirmations.value,c.id);pendingCount.value=Math.max(0,pendingCount.value-1);loadConfirmations()}

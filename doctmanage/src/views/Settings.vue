@@ -85,7 +85,7 @@
       <div class="set-row">
         <span class="set-row-txt"><span class="set-row-title">{{ $t('导航栏样式') }}</span><span class="set-row-sub">{{ $t('手机底栏的样子：经典免费，浮岛、墨滴相连、伸缩标签、聚光追踪在商城解锁') }}</span></span>
         <span class="seg-pick">
-          <button v-for="n in navStyleOptions" :key="n.id" type="button" class="seg-btn" :class="{ on: currentNavStyle === n.id }" :aria-pressed="currentNavStyle === n.id" @click="setNavStyle(n)">{{ $st(n, 'label') }}{{ n.locked ? $t(' · 锁') : '' }}</button>
+          <button v-for="n in navStyleOptions" :key="n.id" type="button" class="seg-btn" :class="{ on: currentNavStyle === n.id }" :aria-pressed="currentNavStyle === n.id"  :disabled="navSaving" @click="setNavStyle(n)">{{ $st(n, 'label') }}{{ n.locked ? $t(' · 锁') : '' }}</button>
         </span>
       </div>
       <div class="set-row">
@@ -311,7 +311,7 @@
           <div class="set-row-title">{{ $t('开机自启动') }}</div>
           <div class="set-row-sub">{{ $t('登录 Windows 后自动启动知屿桌面版') }}</div>
         </div>
-        <button class="switch" type="button" role="switch" :aria-label="$t('开机自启动')" :aria-checked="autoLaunch" :class="{ on: autoLaunch }" @click="toggleAutoLaunch"><i></i></button>
+        <button class="switch" type="button" role="switch" :aria-label="$t('开机自启动')" :aria-checked="autoLaunch" :class="{ on: autoLaunch }"  :disabled="autoLaunchSaving" @click="toggleAutoLaunch"><i></i></button>
       </div>
     </section>
 
@@ -388,6 +388,7 @@ import { t, setLanguage as applyI18nLanguage } from '@/i18n/index.js'
 import { isNewer } from '@/buildInfo.js'
 import { validateNickname, validateUsername, validateEmail, humanError } from '@/utils/profileEdit.js'
 import { openExternal } from '@/utils/openExternal.js'
+import { confirmDialog } from '@/utils/confirm.js'
 import { onNetRecovered } from '@/utils/netState.js'
 import pkg from '../../package.json'
 
@@ -435,6 +436,7 @@ export default {
       notifPrefs: { like: true, favorite: true, comment: true, message: true, friend_request: true, follow: true, updates: true, digest: true },
       notifLoading: false, notifError: '', notifSaving: '', privSaving: '',
       dmSaving: false, dmSaved: u.dm_permission || 'all',
+      navSaving: false, autoLaunchSaving: false, privTouchedKeys: [],
     }
   },
   computed: {
@@ -532,6 +534,7 @@ export default {
     // 安卓走 HTTPS version.json + 更新弹窗；桌面走 window.desktop.checkUpdate（读 HTTP 直连 IP 的 version.json）。
     hasUpdateCheck() { return !!(window.desktop && window.desktop.checkUpdate) },
   },
+  watch: { section() { this._leaveConfirmed = false } },
   async mounted() {
     // 注意：不能用 !!window.desktop 判桌面——Tauri 在安卓上也会注入 window.desktop，
     // 手机会被误判成桌面，通用（开机自启动）就显示出来了（yao 2026-11-30 反馈）。
@@ -548,7 +551,13 @@ export default {
       if (this.mallThemesError) this.loadOwnedThemes()
     })
   },
-  beforeUnmount() { if (this._offNet) this._offNet() },
+  beforeUnmount() { if (this._offNet) this._offNet(); clearInterval(this._codeTimer) },
+  async beforeRouteLeave() { return this.confirmLeave() },
+  async beforeRouteUpdate(to, from) {
+    // 子页之间切换（如资料→账号）也算离开当前表单；进子页时表单是空的不会误拦
+    if (to.params.section === from.params.section) return true
+    return this.confirmLeave()
+  },
   created() {
     this.auth = useAuthStore()
     this.loadAccount()
@@ -576,9 +585,14 @@ export default {
       api.get('/auth/me').then((res) => {
         const u = res.data || {}
         this.currentEmail = u.email || ''
-        for (const r of PRIVACY_ROWS) this.privacy[r.key] = u[r.key] !== 0
-        this.privacy.dm_permission = u.dm_permission || 'all'
-        this.dmSaved = this.privacy.dm_permission
+        // 这次加载期间用户刚拨过的开关以他的操作为准，旧响应不许盖回去
+        for (const r of PRIVACY_ROWS) {
+          if (!this.privTouchedKeys.includes(r.key)) this.privacy[r.key] = u[r.key] !== 0
+        }
+        if (!this.privTouchedKeys.includes('dm_permission')) {
+          this.privacy.dm_permission = u.dm_permission || 'all'
+          this.dmSaved = this.privacy.dm_permission
+        }
         if (typeof u.has_password === 'boolean') this.hasPassword = u.has_password
         done()
       }).catch(markFail)
@@ -613,6 +627,20 @@ export default {
         if (this.codeCountdown <= 0) { this.codeCountdown = 0; clearInterval(this._codeTimer) }
       }, 1000)
     },
+    hasUnsaved() {
+      return this.formTouched || !!(this.email.value || this.email.code ||
+        this.pwd.old || this.pwd.nw || this.pwd.confirm ||
+        this.idForm.username || this.cancelForm.password || this.cancelForm.code)
+    },
+    async confirmLeave() {
+      if (this._leaveConfirmed || !this.hasUnsaved()) return true
+      try {
+        await confirmDialog(t('有没保存的改动，离开就丢了。确定离开吗？'), t('未保存的改动'),
+          { confirmButtonText: t('离开'), cancelButtonText: t('继续编辑'), type: 'warning' })
+      } catch (e) { return false }
+      this._leaveConfirmed = true
+      return true
+    },
     pageBack() {
       if (this.section.startsWith('account-')) { this.$router.push('/zhiyu/settings/account'); return }
       if (this.section === 'language') { this.$router.push('/zhiyu/settings/general'); return }
@@ -632,13 +660,15 @@ export default {
       else this.$router.push('/zhiyu/settings/' + e.section)
     },
     async setNavStyle(n) {
-      if (n.id === navStyleState.id) return
+      if (n.id === navStyleState.id || this.navSaving) return
       if (n.locked) { toast.warning(t('这个导航栏样式还没解锁，去商城看看')); this.$router.push('/zhiyu/mall'); return }
+      this.navSaving = true
       try {
         await api.post('/mall/equip', { sku: n.sku })
         applyNavStyle(n.id)
         toast.success(n.id === 'classic' ? t('换回经典导航栏了') : t('导航栏换好了，手机底栏就是新样子'))
       } catch (e) { toast.error(t('没换上，还是原来的导航栏，再试一次')) }
+      finally { this.navSaving = false }
     },
     setMallTheme(t) {
       if (!t.owned) { toast.warning(t('这个主题还没解锁，去商城看看')); this.$router.push('/zhiyu/mall'); return }
@@ -673,6 +703,7 @@ export default {
         return
       }
       const next = this.privacy.dm_permission
+      if (!this.privTouchedKeys.includes('dm_permission')) this.privTouchedKeys.push('dm_permission')
       this.dmSaving = true
       try {
         await this.auth.updateProfile({ dm_permission: next })
@@ -736,7 +767,7 @@ export default {
         // 桌面只看 build.windows（version 是手机版号，isNewer 桌面分支已处理）；
         // 检查失败回 { error }，明说失败，不假报「已是最新版本」
         if (d && d.error) {
-          toast.error(t('检查更新失败：{error}', { error: d.error }))
+          toast.error(t('检查更新失败，请稍后重试'))
         } else if (d && isNewer(d)) {
           // 清掉该版本的“已忽略”标记，让现有的 UpdateNotice 更新卡片能在下次检测时正常弹出
           try { localStorage.removeItem('kb-update-dismissed') } catch (e) {}
@@ -811,9 +842,9 @@ export default {
         this.startCodeCountdown()
         this.emailMsg = t('验证码已发送到 {email}，查收后填进来', { email: this.email.value }); this.emailErr = false
       } catch (e) {
-        this.emailMsg = t('验证码没发出去：{error}', { error: e.response?.data?.error || t('稍后重试') })
+        this.emailMsg = t('验证码没发出去：{error}', { error: humanError(e, t('稍后重试')) })
         this.emailErr = true
-        toast.error(e.response?.data?.error || t('发送失败'))
+        toast.error(humanError(e, t('发送失败')))
       }
       this.sending = false
     },
@@ -867,6 +898,7 @@ export default {
     },
     async togglePriv(key) {
       if (this.privSaving || this.accountLoadError) return
+      if (!this.privTouchedKeys.includes(key)) this.privTouchedKeys.push(key)
       this.privacy[key] = !this.privacy[key]
       this.privSaving = key
       try {
@@ -919,7 +951,7 @@ export default {
         this.startCodeCountdown()
         this.cancelMsg = r.data.email ? t('验证码已发送到你的邮箱（{email}）', { email: r.data.email }) : t('验证码已发送到你的邮箱'); this.cancelErr = false
       } catch (e) {
-        this.cancelMsg = t('验证码没发出去：{error}', { error: e.response?.data?.error || t('稍后重试') }); this.cancelErr = true
+        this.cancelMsg = t('验证码没发出去：{error}', { error: humanError(e, t('稍后重试')) }); this.cancelErr = true
       }
       this.sending = false
     },
@@ -940,10 +972,11 @@ export default {
           password: this.cancelForm.password, code: this.cancelForm.code,
         })
         toast.success(t('账号已注销'))
+        this._leaveConfirmed = true
         await this.auth.logout()
         this.$router.push('/login')
       } catch (e) {
-        this.cancelMsg = t('没注销成：{error}', { error: e.response?.data?.error || t('稍后重试') })
+        this.cancelMsg = t('没注销成：{error}', { error: humanError(e, t('稍后重试')) })
         this.cancelErr = true
       }
       this.cancelling = false
@@ -951,19 +984,22 @@ export default {
     async doLogout() {
       if (this.loggingOut) return
       this.loggingOut = true
+      this._leaveConfirmed = true
       try {
         await this.auth.logout()
         this.$router.push('/login')
       } finally { this.loggingOut = false }
     },
     async toggleAutoLaunch() {
-      if (!window.desktop?.setAutoLaunch) return
+      if (!window.desktop?.setAutoLaunch || this.autoLaunchSaving) return
       const next = !this.autoLaunch
+      this.autoLaunchSaving = true
       try {
         await window.desktop.setAutoLaunch(next)
         this.autoLaunch = next
         toast.success(next ? t('已开启开机自启动') : t('已关闭开机自启动'))
       } catch (e) { toast.error(t('操作失败')) }
+      finally { this.autoLaunchSaving = false }
     },
   },
 }

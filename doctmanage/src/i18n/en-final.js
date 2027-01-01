@@ -249,4 +249,10 @@ export default {
   '备份包里缺这篇的文件，恢复不了': 'This note\'s file is missing from the backup and cannot be restored',
   '这篇太大（超过 5MB），恢复不了': 'This note is too large (over 5MB) and cannot be restored',
   '这篇读不出来，可能已损坏': 'This note could not be read — it may be damaged',
+  '正在搜索「{q}」，下面还是上一次的结果…': 'Searching for “{q}” — showing the previous results below…',
+  '换个词搜，或清空搜索看全部公开文章': 'Try another word, or clear the search to see all public notes',
+  '重试拉文件夹': 'Retry loading folders',
+  '移动没成功': "Couldn't move it",
+  '没成的原因：{msg}。': 'Reason: {msg}.',
+  '移入回收站没成功': "Couldn't move it to the recycle bin",
 }

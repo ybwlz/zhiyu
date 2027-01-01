@@ -11,7 +11,7 @@
 
 <h2 class="sec">{{ $t('从备份恢复') }}</h2>
 <p class="hint">{{ $t('选之前导出的备份 zip。只恢复到你自己的账号；新增的笔记一律先是私密，备份里原本公开的恢复后自己再公开。') }}</p>
-<div class="form"><label class="btn file-btn">{{ $t('选择备份 zip') }}<input type="file" ref="fileEl" accept=".zip" @change="onPick" hidden/></label>
+<div class="form"><label class="btn file-btn">{{ $t('选择备份 zip') }}<input type="file" ref="fileEl" accept=".zip" :disabled="previewing||restoring" @change="onPick" hidden/></label>
 <span class="meta" v-if="fileName">{{fileName}}</span>
 <button class="btn" :disabled="!file||previewing||restoring" @click="doPreview">{{previewing?$t('预览中…'):$t('预览这个备份')}}</button></div>
 <p v-if="previewError" class="fail-row"><span>{{previewError}}</span><button class="btn" :disabled="previewing" @click="doPreview">{{ $t('重试预览') }}</button></p>
@@ -35,7 +35,7 @@
 
 <h2 class="sec">{{ $t('同名冲突怎么处理') }}</h2>
 <label v-for="s in RESTORE_STRATEGIES" :key="s.value" class="strategy">
-<input type="radio" name="strategy" :value="s.value" v-model="strategy"/>
+<input type="radio" name="strategy" :value="s.value" v-model="strategy" @change="confirmed=false"/>
 <span><b>{{ $t(s.label) }}</b><span class="meta">{{ $t(s.desc) }}</span></span></label>
 
 <div class="confirm-box">
@@ -52,7 +52,7 @@
 <template v-if="result">
 <h2 class="sec">{{ $t('恢复结果') }}</h2>
 <p class="summary">{{ $t(resultSummary(result)) }}</p>
-<p v-for="(w,i) in result.warnings" :key="'w'+i" class="hint">{{w}}</p>
+<p v-for="(w,i) in result.warnings" :key="'w'+i" class="hint">{{$t(w)}}</p>
 <div class="form" v-if="result.snapshot">
 <button class="btn" @click="downloadSnapshot(result.snapshot.name)">{{ $t('下载恢复前快照（{n} 篇）',{n:result.snapshot.note_count}) }}</button>
 <button class="btn" @click="$router.push('/zhiyu/admin')">{{ $t('去书房看') }}</button></div>
@@ -65,6 +65,7 @@
 </div></div>
 </template>
 
+<p v-if="snapshotsError" class="fail-row"><span>{{snapshotsError}}</span><button class="btn" @click="loadSnapshots">{{ $t('重新加载') }}</button></p>
 <template v-if="snapshots.length">
 <h2 class="sec">{{ $t('恢复前快照') }}</h2>
 <p class="hint">{{ $t('每次恢复前自动留的，只保留最近 5 份。选它当备份文件就能恢复回当时。') }}</p>
@@ -87,7 +88,8 @@ const fileEl=ref(null),file=ref(null),fileName=ref('')
 const previewing=ref(false),previewData=ref(null),previewError=ref('')
 const strategy=ref('skip'),confirmed=ref(false)
 const restoring=ref(false),result=ref(null),restoreError=ref('')
-const snapshots=ref([])
+const snapshots=ref([]),snapshotsError=ref('')
+let fileSeq=0
 // 下载不装成功：服务端出错时回的是 JSON，不是 zip——
 // 校验内容类型，错了把 error 人话读出来，不把 JSON 存成 .zip 还报成功
 async function assertZipBlob(r){
@@ -118,6 +120,7 @@ async function doExport(){
   exporting.value=false
 }
 function onPick(){
+  fileSeq++ // 换了文件，之前在飞的预览结果作废，不许拿旧包预览确认新包
   const f=fileEl.value?.files?.[0]||null
   file.value=f;fileName.value=f?f.name:''
   previewData.value=null;result.value=null;previewError.value='';restoreError.value='';confirmed.value=false
@@ -129,29 +132,34 @@ async function doPreview(){
   const check=backupFileCheck(file.value)
   if(check){previewError.value=t(check);return}
   previewing.value=true;previewError.value=''
-  const fd=new FormData();fd.append('file',file.value)
+  const seq=++fileSeq;const picked=file.value
+  const fd=new FormData();fd.append('file',picked)
   try{
     const r=await api.post('/backup/restore/preview',fd,{timeout:300000})
+    if(seq!==fileSeq||file.value!==picked)return
     previewData.value=r.data;confirmed.value=false
-  }catch(e){previewError.value=errMsg(e,t('预览失败，换个备份包或稍后再试'))}
-  previewing.value=false
+  }catch(e){if(seq===fileSeq)previewError.value=errMsg(e,t('预览失败，换个备份包或稍后再试'))}
+  if(seq===fileSeq)previewing.value=false
 }
 async function doRestore(){
   if(!file.value||restoring.value||!confirmed.value)return
   restoring.value=true;restoreError.value=''
-  const fd=new FormData();fd.append('file',file.value)
+  const seq=++fileSeq;const picked=file.value
+  const fd=new FormData();fd.append('file',picked)
   fd.append('strategy',strategy.value);fd.append('confirm','1')
   try{
     const r=await api.post('/backup/restore',fd,{timeout:600000})
-    result.value=r.data;previewData.value=null
+    if(seq!==fileSeq)return
+    result.value=r.data;previewData.value=null;confirmed.value=false
     // 有失败不报喜：逐项结果在下面，提示先明说没全成功
     if(r.data.counts?.failed)toast.warning(t('恢复完了，但有 {n} 篇没成功，看下面逐项结果',{n:r.data.counts.failed}))
     else toast.success(t('恢复完成：{s}',{s:t(resultSummary(r.data))}))
     loadSnapshots()
-  }catch(e){restoreError.value=errMsg(e,t('恢复失败，当前数据没被改动，可以重试'))}
-  restoring.value=false
+  }catch(e){if(seq===fileSeq)restoreError.value=errMsg(e,t('恢复失败，当前数据没被改动，可以重试'))}
+  if(seq===fileSeq)restoring.value=false
 }
 function reset(){
+  fileSeq++
   file.value=null;fileName.value='';previewData.value=null;result.value=null
   previewError.value='';restoreError.value='';confirmed.value=false
   if(fileEl.value)fileEl.value.value=''
@@ -166,11 +174,15 @@ async function downloadSnapshot(name){
     setTimeout(()=>URL.revokeObjectURL(url),4000)
   }catch(e){toast.error(await blobErrMsg(e,t('快照下载失败，稍后再试')))}
 }
+let snapshotsSeq=0
 async function loadSnapshots(){
-  try{const r=await api.get('/backup/snapshots');snapshots.value=r.data.items||[]}catch(e){snapshots.value=[]}
+  const seq=++snapshotsSeq
+  try{const r=await api.get('/backup/snapshots');if(seq!==snapshotsSeq)return
+    snapshots.value=r.data.items||[];snapshotsError.value=''}
+  catch(e){if(seq===snapshotsSeq)snapshotsError.value=t('恢复前快照没加载出来，下面可能不是全部。')}
 }
 function onBeforeUnload(e){if(restoring.value||exporting.value){e.preventDefault();e.returnValue=''}}
-onBeforeRouteLeave(()=>{if(restoring.value){toast.warning(t('正在恢复，别离开这一页'));return false}})
+onBeforeRouteLeave(()=>{if(restoring.value){toast.warning(t('正在恢复，别离开这一页'));return false}if(exporting.value){toast.warning(t('正在导出备份，别离开这一页'));return false}})
 onMounted(()=>{
   if(!auth.isLogin){toast.warning(t('登录后就能备份和恢复了'));router.push({path:'/login',query:{redirect:'/zhiyu/backup-restore'}});return}
   loadSnapshots();window.addEventListener('beforeunload',onBeforeUnload)})
