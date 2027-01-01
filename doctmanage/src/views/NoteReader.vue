@@ -80,8 +80,10 @@ const rateOpen = ref(false)
 const rateForm = ref({ professional: 0, practical: 0, readable: 0, insight: 0, tags: [] })
 const loadRating = async () => {
   if (!isPublic.value) return
+  const forDoc = docId.value
   try {
-    const res = await api.get(`/notes/${docId.value}/rating`)
+    const res = await api.get(`/notes/${forDoc}/rating`)
+    if (docId.value !== forDoc) return // 已切篇，旧篇评分不盖新篇
     rating.value = res.data
   } catch (e) { /* 忽略 */ }
 }
@@ -101,9 +103,11 @@ const submitRating = async () => {
   const vals = [rateForm.value.professional, rateForm.value.practical, rateForm.value.readable, rateForm.value.insight]
   if (vals.some(v => v < 1 || v > 5)) { toast.warning(tr('请为专业、实用、易读、感悟各打 1-5 星')); return }
   busy.value = true
+  const forDoc = docId.value
   try {
-    const res = await api.post(`/notes/${docId.value}/rating`, { ...rateForm.value })
+    const res = await api.post(`/notes/${forDoc}/rating`, { ...rateForm.value })
     toast.success(res.data.earned ? tr('评分成功，获得 2 知屿币') : tr('评分已更新'))
+    if (docId.value !== forDoc) { busy.value = false; return }
     rateOpen.value = false
     await loadRating()
   } catch (e) {
@@ -771,6 +775,7 @@ watch(() => route.params.key, (newKey, oldKey) => {
   commentStart.value = 0
   commentHasMore.value = false
   commentMoreError.value = false
+  commentMoreLoading.value = false
   outline.value = []
   interact.value = {}
   prevNote.value = null
@@ -981,35 +986,41 @@ const applyCommentPage = (data, start, append) => {
   commentHasMore.value = !!data?.has_more
 }
 const loadComments = async () => {
+  const forDoc = docId.value
   try {
-    const cm = await api.get(`/notes/${docId.value}/comments`, { params: { limit: COMMENT_PAGE, offset: 0 } })
+    const cm = await api.get(`/notes/${forDoc}/comments`, { params: { limit: COMMENT_PAGE, offset: 0 } })
+    if (docId.value !== forDoc) return // 已切篇，旧篇评论不盖新篇
     applyCommentPage(cm.data, 0, false)
     commentsError.value = false
     commentMoreError.value = false
-  } catch (e) { commentsError.value = true /* 留旧评论，界面明说可重试，不装没评论 */ }
+  } catch (e) { if (docId.value === forDoc) commentsError.value = true /* 留旧评论，界面明说可重试，不装没评论 */ }
 }
 const loadMoreComments = async () => {
   if (commentMoreLoading.value || !commentHasMore.value) return
   commentMoreLoading.value = true
   commentMoreError.value = false
+  const forDoc = docId.value
   try {
     const offset = commentStart.value + comments.value.length
-    const cm = await api.get(`/notes/${docId.value}/comments`, { params: { limit: COMMENT_PAGE, offset } })
+    const cm = await api.get(`/notes/${forDoc}/comments`, { params: { limit: COMMENT_PAGE, offset } })
+    if (docId.value !== forDoc) { commentMoreLoading.value = false; return }
     applyCommentPage(cm.data, commentStart.value, true)
-  } catch (e) { commentMoreError.value = true /* 已显示的留着，按钮变重试，不塌列表 */ }
+  } catch (e) { if (docId.value === forDoc) commentMoreError.value = true /* 已显示的留着，按钮变重试，不塌列表 */ }
   commentMoreLoading.value = false
 }
 // 发表后跳到最新一页：新评论在最后，逐页点加载更多找它太烦；
 // 界面明说已跳到最新，可一键回第一页从头看
 const loadLatestComments = async () => {
+  const forDoc = docId.value
   const total = commentTotal.value + 1
   const start = Math.max(0, total - COMMENT_PAGE)
   try {
-    const cm = await api.get(`/notes/${docId.value}/comments`, { params: { limit: COMMENT_PAGE, offset: start } })
+    const cm = await api.get(`/notes/${forDoc}/comments`, { params: { limit: COMMENT_PAGE, offset: start } })
+    if (docId.value !== forDoc) return
     applyCommentPage(cm.data, start, false)
     commentsError.value = false
     commentMoreError.value = false
-  } catch (e) { commentsError.value = true }
+  } catch (e) { if (docId.value === forDoc) commentsError.value = true }
 }
 let loadSeq = 0
 const load = async () => {
@@ -1031,6 +1042,7 @@ const load = async () => {
   if (doc.value) {
     try {
       const st = await api.get(`/notes/${docId.value}/interact`)
+      if (seq !== loadSeq) return // 切篇后旧篇互动状态不盖新篇按钮
       interact.value = st.data
     } catch (e) { /* 互动状态拿不到不拖垮正文，按钮点了会再报 */ }
     if (isPublic.value) await loadComments()
@@ -1146,10 +1158,12 @@ const interactBusy = ref('')
 const toggleLike = async () => {
   if (!requireLogin() || interactBusy.value) return
   interactBusy.value = 'like'
+  const forDoc = docId.value
   try {
-    if (interact.value.liked) await api.delete(`/notes/${docId.value}/like`)
-    else await api.post(`/notes/${docId.value}/like`)
-    interact.value.liked = !interact.value.liked
+    if (interact.value.liked) await api.delete(`/notes/${forDoc}/like`)
+    else await api.post(`/notes/${forDoc}/like`)
+    if (docId.value !== forDoc) { interactBusy.value = ''; return } // 在途切篇不串改新篇按钮与计数
+    if (docId.value === forDoc) interact.value.liked = !interact.value.liked
     doc.value.likes_count = Math.max(0, (doc.value.likes_count || 0) + (interact.value.liked ? 1 : -1))
   } catch (e) { toast.error(humanError(e, tr('操作失败'))) }
   interactBusy.value = ''
@@ -1157,10 +1171,12 @@ const toggleLike = async () => {
 const toggleFav = async () => {
   if (!requireLogin() || interactBusy.value) return
   interactBusy.value = 'fav'
+  const forDoc = docId.value
   try {
-    if (interact.value.favorited) await api.delete(`/notes/${docId.value}/favorite`)
-    else await api.post(`/notes/${docId.value}/favorite`)
-    interact.value.favorited = !interact.value.favorited
+    if (interact.value.favorited) await api.delete(`/notes/${forDoc}/favorite`)
+    else await api.post(`/notes/${forDoc}/favorite`)
+    if (docId.value !== forDoc) { interactBusy.value = ''; return } // 在途切篇不串改新篇按钮与计数
+    if (docId.value === forDoc) interact.value.favorited = !interact.value.favorited
     doc.value.favorites_count = Math.max(0, (doc.value.favorites_count || 0) + (interact.value.favorited ? 1 : -1))
   } catch (e) { toast.error(humanError(e, tr('操作失败'))) }
   interactBusy.value = ''
@@ -1169,12 +1185,13 @@ const share = async () => {
   if (!requireLogin() || interactBusy.value) return
   if (interact.value.shared) { toast.info(tr('已转发过')); return }
   interactBusy.value = 'share'
+  const forDoc = docId.value
   try {
-    await api.post(`/notes/${docId.value}/share`)
-    interact.value.shared = true
+    await api.post(`/notes/${forDoc}/share`)
+    if (docId.value === forDoc) interact.value.shared = true
     toast.success(tr('已转发到你的主页'))
   } catch (e) {
-    if (e.response?.data?.error === 'already_shared') { interact.value.shared = true; toast.info(tr('已转发过')) }
+    if (e.response?.data?.error === 'already_shared') { if (docId.value === forDoc) interact.value.shared = true; toast.info(tr('已转发过')) }
     else toast.error(humanError(e, tr('操作失败')))
   }
   interactBusy.value = ''
@@ -1276,8 +1293,10 @@ const confirmDelCmt = async () => {
   const c = delCmtTarget.value
   if (!c) return
   delCmtBusy.value = true
+  const forDoc = docId.value
   try {
-    await api.delete(`/notes/${docId.value}/comments/${c.id}`)
+    await api.delete(`/notes/${forDoc}/comments/${c.id}`)
+    if (docId.value !== forDoc) { delCmtOpen.value = false; delCmtTarget.value = null; return }
     comments.value = comments.value.filter(x => x.id !== c.id)
     commentTotal.value = Math.max(0, commentTotal.value - 1)
     doc.value.comments_count = Math.max(0, (doc.value.comments_count || 0) - 1)
@@ -1317,8 +1336,11 @@ const sendComment = async () => {
   const content = commentText.value.trim()
   if (!content) return
   busy.value = true
+  const forDoc = docId.value
   try {
-    await api.post(`/notes/${docId.value}/comments`, { content, anchor: commentAnchor.value, parent_id: replyTarget.value?.id || null })
+    await api.post(`/notes/${forDoc}/comments`, { content, anchor: commentAnchor.value, parent_id: replyTarget.value?.id || null })
+    // 在途切了篇：评论已发到旧篇，别清新篇输入框/草稿、别给新篇计数+1
+    if (docId.value !== forDoc) { toast.success(tr('评论成功')); busy.value = false; return }
     commentText.value = ''
     commentAnchor.value = ''
     replyTarget.value = null
@@ -1821,17 +1843,21 @@ const authorNotes = ref([])
 const friendState = ref('')
 const loadAuthor = async () => {
   if (!doc.value?.user_id) return
+  const forDoc = docId.value
+  const authorId = doc.value.user_id
   try {
     const [ap, an] = await Promise.all([
-      api.get('/users/' + doc.value.user_id),
-      api.get(`/users/${doc.value.user_id}/notes?scope=public`),
+      api.get('/users/' + authorId),
+      api.get(`/users/${authorId}/notes?scope=public`),
     ])
+    if (docId.value !== forDoc) return // 已切篇，旧作者卡不盖新篇
     author.value = ap.data
-    authorNotes.value = (an.data || []).filter(n => n.id !== docId.value).slice(0, 15)
-    if (auth.isLogin && auth.user?.id !== doc.value.user_id) {
+    authorNotes.value = (an.data || []).filter(n => n.id !== forDoc).slice(0, 15)
+    if (auth.isLogin && auth.user?.id !== authorId) {
       const fr = await api.get('/friends')
+      if (docId.value !== forDoc) return
       if (fr.data?.list) {
-        const f = fr.data.list.find(x => x.other_id === doc.value.user_id)
+        const f = fr.data.list.find(x => x.other_id === authorId)
         friendState.value = f ? (f.status === 'accepted' ? '好友' : (f.direction === 'incoming' ? '待处理' : '申请中')) : ''
       }
     }

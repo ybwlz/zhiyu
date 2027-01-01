@@ -174,6 +174,10 @@ def user_profile(uid):
                 u.pop('total_notes', None)
                 u.pop('email', None)
                 u.pop('home_signature', None)
+                # 性别/生日/地区编辑页明说「仅自己可见」：他人/游客
+                # 一律遮蔽，不能只靠前端不展示、接口原样外露。
+                for _k in ('gender', 'birthday', 'region'):
+                    u[_k] = None
                 # 主页不公开（2026-12-11）：他人只看得到名字与头像，
                 # 简介/喜好/性别/地区/生日/封面/币/阅读时长一律不露
                 u['profile_private'] = not u.get('profile_visible', 1)

@@ -209,8 +209,10 @@ const expandedBadge = ref(null)
 // 成就一个没获得时收起成一行（不摆整墙灰卡），点「看看有哪些」才展开
 const achExpanded = ref(false)
 const loadAchievements = async () => {
+  const forUid = uid.value
   try {
     const r = await api.get('/achievements')
+    if (uid.value !== forUid) return // 已切人，旧成就别落到新主页
     achievements.value = r.data?.achievements || []
     earnedTiers.value = r.data?.earned_tiers ?? 0
     totalTiers.value = r.data?.total_tiers ?? 0
@@ -219,7 +221,7 @@ const loadAchievements = async () => {
       toast.success(tr('获得新徽章：') + newly.map(n => tr(n.name) + '·' + tr(n.label)).join('、'))
     }
     achError.value = false
-  } catch (e) { achError.value = true }
+  } catch (e) { if (uid.value === forUid) achError.value = true }
 }
 
 // 我的枢纽计数：笔记（profile 已有 total_notes/public_notes）、文件夹数、连续复习天数
@@ -229,19 +231,23 @@ const folders = ref([]) // 文件夹树（/folders），供「笔记」tab 的�
 const streak = ref(null)
 const notesCount = computed(() => profile.value?.total_notes ?? profile.value?.public_notes ?? 0)
 const loadHubCounts = async () => {
+  const forUid = uid.value
   try {
     const r = await api.get('/folders')
+    if (uid.value !== forUid) return
     folders.value = Array.isArray(r.data) ? r.data : []
     const countNodes = (nodes) => (nodes || []).reduce((s, n) => s + 1 + countNodes(n.children), 0)
     folderCount.value = countNodes(r.data)
   } catch (e) { /* 忽略：不显示文件夹数 */ }
   try {
     const r = await api.get('/review/stats')
+    if (uid.value !== forUid) return
     streak.value = r.data.streak ?? null
   } catch (e) { /* 忽略：不显示连续天数 */ }
 }
 
 const loadProfile = async () => {
+  const forKey = route.params.key
   loading.value = true
   notFound.value = false
   loadFailed.value = false
@@ -250,9 +256,11 @@ const loadProfile = async () => {
       const key = route.params.key
       if (!key) { notFound.value = true; loading.value = false; return }
       const kr = await api.get('/users/by-key/' + encodeURIComponent(key))
+      if (route.params.key !== forKey) return // 快速切人：旧主页解析结果不盖新用户
       resolvedId.value = kr.data.id
     }
     const res = await api.get('/users/' + uid.value)
+    if (route.params.key !== forKey) return
     profile.value = res.data
     // ?tab=mine 只有自己主页有，别人/游客直达回笔记栏
     if (tab.value === 'mine' && !isMe.value) tab.value = 'notes'
@@ -264,6 +272,7 @@ const loadProfile = async () => {
     if (isMe.value) loadAchievements()
     loadHeat()
   } catch (e) {
+    if (route.params.key !== forKey) return
     // 404 是真不存在；其余（断网/服务器抖）是没加载出来——以前混成一句
     // 「用户不存在或加载失败」光秃秃挂着，没重试没返回，人只能干瞪眼。
     if (e.response?.status === 404) notFound.value = true
@@ -404,10 +413,13 @@ const toggleFollow = async () => {
     } catch (e) { return }
   }
   followBusy.value = true
+  const forUid = uid.value
   try {
-    const res = await api.post('/follows/toggle', { user_id: uid.value })
-    profile.value.is_following = res.data.following
-    profile.value.followers_count = res.data.followers_count
+    const res = await api.post('/follows/toggle', { user_id: forUid })
+    if (uid.value === forUid && profile.value) {
+      profile.value.is_following = res.data.following
+      profile.value.followers_count = res.data.followers_count
+    }
   } catch (e) { toast.error(e.response?.data?.error || tr('操作失败')) }
   followBusy.value = false
 }
@@ -416,13 +428,14 @@ const requestFriend = async () => {
   if (!auth.isLogin) { toast.warning(tr('登录后就能加好友了')); router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
   if (friendBusy.value) return // 防连点重复发申请
   friendBusy.value = true
+  const forUid = uid.value
   try {
-    const res = await api.post('/friends/request', { user_id: uid.value })
-    profile.value.friend_state = res.data?.auto_accepted ? 'accepted' : 'outgoing'
+    const res = await api.post('/friends/request', { user_id: forUid })
+    if (uid.value === forUid && profile.value) profile.value.friend_state = res.data?.auto_accepted ? 'accepted' : 'outgoing'
     toast.success(res.data?.auto_accepted ? tr('对方也申请了你，已成为好友') : tr('好友申请已发送'))
   } catch (e) {
     // 409（已申请/已是好友）后端带当前状态，同步按钮，别停在「+ 加好友」让人反复点
-    if (e.response?.data?.friend_state) profile.value.friend_state = e.response.data.friend_state
+    if (e.response?.data?.friend_state && uid.value === forUid && profile.value) profile.value.friend_state = e.response.data.friend_state
     toast.error(e.response?.data?.error || tr('申请没发出去，请重试'))
   } finally { friendBusy.value = false }
 }

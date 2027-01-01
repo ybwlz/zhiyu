@@ -142,11 +142,16 @@ def note_rate(doc_id, user=None):
     data = request.get_json(silent=True) or {}
     dims = {}
     for k in ('professional', 'practical', 'readable', 'insight'):
-        v = int(data.get(k) or 0)
-        if v < 1 or v > 5:
+        v = data.get(k)
+        # 只认整数星：非数字此前 int() 抛错 500，小数被截断、
+        # 布尔被当 1 星，都不是用户打的分，明说 400。
+        if isinstance(v, bool) or not isinstance(v, int) or v < 1 or v > 5:
             return jsonify({'error': '评分须为 1-5 星'}), 400
         dims[k] = v
-    tags = list(dict.fromkeys(t for t in (data.get('tags') or []) if t in RATING_TAGS))
+    raw_tags = data.get('tags') or []
+    if not isinstance(raw_tags, list):
+        return jsonify({'error': '评分标签不对'}), 400
+    tags = list(dict.fromkeys(t for t in raw_tags if t in RATING_TAGS))
     conn = get_conn()
     new_rating = False
     try:
@@ -322,8 +327,8 @@ def note_comments(doc_id):
                             (doc_id,))
                 total = cur.fetchone()['n']
             sql = """SELECT c.id, c.content, c.parent_id, c.anchor, CAST(c.created_at AS CHAR) AS created_at,
-                c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar, u.avatar_index AS author_avatar_index, u.public_id AS user_public_id,
-                CASE WHEN pu.cancelled_at IS NOT NULL THEN '已注销用户' ELSE pu.nickname END AS parent_nickname, pu.username AS parent_username, pu.avatar_index AS parent_avatar_index,
+                c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.public_id END AS user_public_id,
+                CASE WHEN pu.cancelled_at IS NOT NULL THEN '已注销用户' ELSE pu.nickname END AS parent_nickname, CASE WHEN pu.cancelled_at IS NOT NULL THEN '' ELSE pu.username END AS parent_username, CASE WHEN pu.cancelled_at IS NOT NULL THEN NULL ELSE pu.avatar_index END AS parent_avatar_index,
                 (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id=c.id) AS likes_count""" + liked_sql + """
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id
