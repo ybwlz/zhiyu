@@ -14,6 +14,8 @@ export const useAuthStore = defineStore('auth', () => {
     isLogin.value = !!t
     localStorage.setItem('kb_token', t)
     localStorage.setItem('kb_user', JSON.stringify(u))
+    // 全局宠物等常驻组件靠这个清旧账号残留（不随页面重挂）
+    window.dispatchEvent(new CustomEvent('zhiyu:auth-changed'))
   }
 
   const clearAuth = () => {
@@ -24,6 +26,7 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('kb_user')
     // 付费主题是账号的：退出后不留给下一个人/游客（免费主题保留）
     enforceOwnedTheme([])
+    window.dispatchEvent(new CustomEvent('zhiyu:auth-changed'))
   }
 
   const login = async (account, password, captcha = null) => {
@@ -100,6 +103,7 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = t
     user.value = JSON.parse(localStorage.getItem('kb_user') || 'null')
     isLogin.value = !!t
+    window.dispatchEvent(new CustomEvent('zhiyu:auth-changed'))
   }
 
   return { token, user, isLogin, syncFromStorage, login, codeLogin, register, sendCode, logout, fetchMe, updateProfile, uploadAvatar, setAuth, clearAuth }

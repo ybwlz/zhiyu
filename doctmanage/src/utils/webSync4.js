@@ -145,7 +145,8 @@ export function pinSubmitState(selected, cost, balance) {
 export function filterCompanions(catalog, query, sort) {
   const k = String(query || '').trim()
   let out = [...(catalog || [])]
-  if (k) out = out.filter(c => ((c.default_name || '') + ' ' + (c.kind || '') + ' ' + (c.default_name_en || '') + ' ' + (c.kind_en || '')).toLowerCase().includes(k.toLowerCase()))
+  // 搜「宠物/伙伴/pet」也要找到货架（六走：名字种类里没这词，搜了个空）
+  if (k) out = out.filter(c => ((c.default_name || '') + ' ' + (c.kind || '') + ' ' + (c.default_name_en || '') + ' ' + (c.kind_en || '') + ' ' + (c.species || '') + ' 宠物 伙伴 pet companion').toLowerCase().includes(k.toLowerCase()))
   const price = (c) => (c.locked ? (c.unlock_coins || 0) : 0)
   if (sort === 'price-asc') out.sort((a, b) => price(a) - price(b))
   if (sort === 'price-desc') out.sort((a, b) => price(b) - price(a))
@@ -162,11 +163,19 @@ export function earnRuleAction(rule) {
   return null
 }
 
+// 搜分类词也要找到货：装扮=头像框/徽章/导航，权益=额度/置顶/扩容
+// （六走：搜「装扮」空架，分类名不在商品名里）
+const TYPE_KEYWORDS = {
+  theme: '主题 theme', avatar_frame: '装扮 头像框 frame',
+  badge: '装扮 徽章 badge', nav_style: '装扮 导航栏 导航 nav',
+  ai_quota: '权益 额度 credits', pin: '权益 置顶 pin',
+  storage: '权益 扩容 存储 storage', pet: '宠物 伙伴 pet',
+}
 // 商城货架：分类 + 按名字/说明搜 + 价格排序（default 保持后端上架顺序）
 export function filterGoods(goods, cat, query, sort) {
   const k = String(query || '').trim()
   let out = (goods || []).filter(g => inMallCategory(g, cat))
-  if (k) out = out.filter(g => (g.name + ' ' + (g.desc || '') + ' ' + (g.name_en || '') + ' ' + (g.desc_en || '')).toLowerCase().includes(k.toLowerCase()))
+  if (k) out = out.filter(g => (g.name + ' ' + (g.desc || '') + ' ' + (g.name_en || '') + ' ' + (g.desc_en || '') + ' ' + (TYPE_KEYWORDS[g.type] || '')).toLowerCase().includes(k.toLowerCase()))
   if (sort === 'price-asc') out = [...out].sort((a, b) => (a.cost || 0) - (b.cost || 0))
   if (sort === 'price-desc') out = [...out].sort((a, b) => (b.cost || 0) - (a.cost || 0))
   return out

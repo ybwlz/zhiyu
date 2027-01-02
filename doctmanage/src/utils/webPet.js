@@ -61,10 +61,16 @@ export function petTempo(species, preset) {
 
 // 气泡/菜单贴哪边：按气泡真实宽度钳位，窄屏球在中左时向右对齐，
 // 不按球心过半判断（320 宽时球心 155 的气泡会冲出右缘，四走实测）。
-export function bubblePlacement(x, y, vw, vh, bubbleW = 210) {
+export function bubblePlacement(x, y, vw, vh, bubbleW = 210, needAbove = 170, ballW = 52) {
   const cls = []
-  cls.push(x + bubbleW > vw - 8 ? 'at-right' : 'at-left')
-  if (y < 170) cls.push('below')
+  // 贴左：气泡左缘 x-4；贴右：右缘 x+ballW+4。两边都放不下
+  // （320 窄屏球在中间）就居中，不硬贴一边冲出屏幕（六走实测）
+  const leftFits = x - 4 + bubbleW <= vw - 8
+  const rightFits = x + ballW + 4 - bubbleW >= 8
+  if (leftFits) cls.push('at-left')
+  else if (rightFits) cls.push('at-right')
+  // 长按菜单比气泡高：needAbove 按菜单高传，球偏上时菜单放下面
+  if (y < needAbove) cls.push('below')
   return cls.join(' ')
 }
 

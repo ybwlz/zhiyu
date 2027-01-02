@@ -114,11 +114,18 @@ REASON_LABELS = {
     'achievement': '成就奖励', 'exchange_ai_quota': '买 AI 额度', 'exchange_pin': '买置顶',
     'exchange_badge': '买徽章', 'mall_buy': '商城购买',
 }
+_PET_NAMES = {'pixel_cat': ('团团', 'Tuantuan'), 'pixel_moss': ('青青', 'Qingqing'),
+              'cartoon_moss': ('茸茸', 'Rongrong'), 'ink_drop': ('阿玄', 'Axuan'),
+              'book_page': ('小卷', 'Xiaojuan'), 'night_lamp': ('耀', 'Yao')}
+
+
 def reason_label(reason):
     """流水原因说人话：宠物解锁存 pet_unlock:<species> 带后缀，
-    精确查表查不到、以前显泛称「知屿币变动」。"""
+    精确查表查不到、以前显泛称「知屿币变动」；六走带上宠物名，
+    与商城购买带商品名同一口径。"""
     if str(reason or '').startswith('pet_unlock:'):
-        return '解锁宠物'
+        name = _PET_NAMES.get(str(reason)[len('pet_unlock:'):], ('', ''))[0]
+        return f'解锁宠物 · {name}' if name else '解锁宠物'
     if str(reason or '').startswith('mall_buy:'):
         # 流水带 sku（五走）：账单说清买的哪件，不再三条「商城购买」
         g = CATALOG_BY_SKU.get(str(reason)[len('mall_buy:'):])
@@ -128,7 +135,8 @@ def reason_label(reason):
 
 def reason_label_en(reason):
     if str(reason or '').startswith('pet_unlock:'):
-        return 'Unlocking a pet'
+        name = _PET_NAMES.get(str(reason)[len('pet_unlock:'):], ('', ''))[1]
+        return f'Unlocking {name}' if name else 'Unlocking a pet'
     if str(reason or '').startswith('mall_buy:'):
         g = CATALOG_BY_SKU.get(str(reason)[len('mall_buy:'):])
         return f"Buying {g['name_en']}" if g else 'Shop purchase'
@@ -321,7 +329,7 @@ def mall_buy(user=None):
             goods = {g['id']: g for g in _catalog(cur)}.get(goods_id)
             if not goods:
                 return jsonify({'error': '商品不存在'}), 404
-            cur.execute("SELECT points, badge FROM users WHERE id=%s FOR UPDATE", (user['id'],))
+            cur.execute("SELECT points, badge, avatar_frame FROM users WHERE id=%s FOR UPDATE", (user['id'],))
             me = cur.fetchone()
             if idem:
                 cur.execute(
@@ -334,12 +342,33 @@ def mall_buy(user=None):
                         # 成功是假成功——东西没到账。明说冲突、不扣币。
                         return jsonify({'error': '这笔兑换和上一笔对不上，'
                                         '没有扣币，刷新商城再试一次'}), 409
+                    if goods['type'] == 'pin':
+                        # 同键换一篇笔记：那篇没置顶，回成功是假成功。
+                        # 请求的这篇正在置顶中才算原单的重复重试。
+                        try:
+                            doc_id = int(data.get('doc_id') or 0)
+                        except (TypeError, ValueError):
+                            doc_id = 0
+                        tbl = 'resources' if use_resources() else 'docs'
+                        extra = ' AND deleted_at IS NULL' if tbl == 'resources' else ''
+                        cur.execute(f"SELECT pinned_until FROM {tbl} WHERE id=%s{extra}", (doc_id,))
+                        doc = cur.fetchone()
+                        pinned = bool(doc and doc.get('pinned_until')
+                                      and str(doc['pinned_until'])[:19] > datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+                        if not pinned:
+                            return jsonify({'error': '这笔置顶和上一笔对不上，'
+                                            '没有扣币，刷新商城再试一次'}), 409
                     return jsonify({'success': True, 'duplicate': True,
                                     'balance': _balance(cur, user['id'])})
             _reclaim_expired_storage(cur, user['id'])
             if goods['type'] not in REPEATABLE_TYPES and goods['sku'] in _owned_skus(cur, user['id']):
                 return jsonify({'error': '已经拥有了，不用重复买'}), 400
             if goods['type'] == 'badge' and me.get('badge'):
+                return jsonify({'error': '已经拥有了，不用重复买'}), 400
+            # 老数据戴着的头像框可能没有拥有记录（home 显示已拥有），
+            # 不挡的话同一只框能再花一遍币（六走实测）
+            if (goods['type'] == 'avatar_frame' and me.get('avatar_frame')
+                    and goods['sku'].split(':', 1)[-1] == me.get('avatar_frame')):
                 return jsonify({'error': '已经拥有了，不用重复买'}), 400
             if int(me['points'] or 0) < goods['cost']:
                 return jsonify({'error': f"知屿币不够，还差 {goods['cost'] - int(me['points'] or 0)}，签到/专注/发布笔记都能赚"}), 400

@@ -508,7 +508,12 @@ def pet_adopt(user=None):
             info = _resolve_species(cur, species, user['id'])
             if not info:
                 return jsonify({'error': '没有这种宠物'}), 400
-            state = _ensure_state(cur, user['id'])
+            _ensure_state(cur, user['id'])
+            # 锁行串行化：与解锁并发时整表覆盖 unlocked 会冲掉刚付费
+            # 解锁的伙伴（六走）；解锁那边已锁 pet_state，口径对齐
+            cur.execute("SELECT * FROM pet_state WHERE user_id=%s FOR UPDATE",
+                        (user['id'],))
+            state = cur.fetchone()
             cur_species = state.get('species') or ''
             unlocked = {x for x in (state.get('unlocked') or '').split(',')
                         if x}
@@ -629,7 +634,10 @@ def pet_rename(user=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            state = _ensure_state(cur, user['id'])
+            _ensure_state(cur, user['id'])
+            cur.execute("SELECT * FROM pet_state WHERE user_id=%s FOR UPDATE",
+                        (user['id'],))
+            state = cur.fetchone()
             if not (state.get('species') or ''):
                 return jsonify({'error': '还没领养宠物'}), 400
             names = _pet_names(state)

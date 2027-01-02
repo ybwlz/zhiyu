@@ -1,7 +1,7 @@
 <script setup>
 // 知屿币商城（网站版第四片对齐 App）：分类货架（全部/主题/装扮/宠物/权益）、
 // 签到与赚币规则、购买走 /mall/buy（幂等）、已拥有可装备/卸下、我的物品、账单中文。
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { t as tr, serverText as st } from '@/i18n/index.js'
 import { useRouter } from 'vue-router'
 import api from '@/utils/api.js'
@@ -56,6 +56,8 @@ const companions = computed(() => filterCompanions(pet.value?.catalog, query.val
 const petActionOf = (c) => petCompanionAction(c, !!pet.value?.adopted, balance.value)
 const pinNotes = computed(() => filterPinNotes(myNotes.value, pinQuery.value))
 const pinSubmit = computed(() => pinSubmitState(pinSelected.value, pickGoods.value?.cost || 0, balance.value))
+// 确认框开着时余额可能已变（别处花了）：不够就明说差额，不写「兑换后剩负数」
+const confirmShortfall = computed(() => confirmGoods.value ? Math.max(0, confirmGoods.value.cost - balance.value) : 0)
 // 全部页搜伙伴名时商品为空但伙伴在下面列着：不报「没搜到商品」自相矛盾
 const showGoodsEmpty = computed(() => !goods.value.length && !(cat.value === '全部' && companions.value.length))
 
@@ -64,22 +66,36 @@ function goLogin() {
   router.push({ path: '/login', query: { redirect: '/zhiyu/mall' } })
 }
 
+let itemsSeq = 0
 async function loadItems() {
-  try { myItems.value = (await api.get('/mall/my-items')).data.items || []; itemsError.value = '' }
-  catch (e) { itemsError.value = errMsg(e, tr('我的物品没加载出来')) }
+  const seq = ++itemsSeq
+  try {
+    const items = (await api.get('/mall/my-items')).data.items || []
+    if (seq !== itemsSeq) return
+    myItems.value = items; itemsError.value = ''
+  } catch (e) { if (seq === itemsSeq) itemsError.value = errMsg(e, tr('我的物品没加载出来')) }
 }
 
+let billsGen = 0
 async function loadBills(reset = true) {
-  if (billsLoadingMore.value) return
+  // 翻页在飞时刷新（兑换后重拉）不许被吞掉：刷新作废旧翻页结果
+  if (!reset && billsLoadingMore.value) return
+  const gen = reset ? ++billsGen : billsGen
   billsLoadingMore.value = true
   try {
     const offset = reset ? 0 : bills.value.length
     const r = await api.get('/mall/bills', { params: { limit: 20, offset } })
-    bills.value = reset ? (r.data.bills || []) : [...bills.value, ...(r.data.bills || [])]
+    if (gen !== billsGen) return
+    if (reset) bills.value = r.data.bills || []
+    else {
+      // 翻页间隙有新流水入账时 offset 会错位一格：按 id 去重不重复行
+      const seen = new Set(bills.value.map(b => b.id))
+      bills.value = [...bills.value, ...(r.data.bills || []).filter(b => !seen.has(b.id))]
+    }
     billsHasMore.value = !!r.data.has_more
     billsError.value = ''
-  } catch (e) { billsError.value = errMsg(e, tr('知屿币明细没加载出来')) }
-  billsLoadingMore.value = false
+  } catch (e) { if (gen === billsGen) billsError.value = errMsg(e, tr('知屿币明细没加载出来')) }
+  finally { if (gen === billsGen) billsLoadingMore.value = false }
 }
 
 let loadSeq = 0
@@ -91,6 +107,7 @@ async function load() {
     // 游客直达货架（公开商品接口），余额/购买等需要账号的动作才唤起登录
     try {
       const r = await api.get('/mall/goods')
+      if (seq !== loadSeq) return
       home.value = { goods: Array.isArray(r.data) ? r.data : [], guest: true }
       homeError.value = ''
     } catch (e) { if (seq === loadSeq) homeError.value = errMsg(e, tr('商城没加载出来')) }
@@ -108,9 +125,14 @@ async function load() {
   loadPet()
 }
 
+let petSeq = 0
 async function loadPet() {
-  try { pet.value = (await api.get('/pet')).data.pet; petError.value = '' }
-  catch (e) { petError.value = errMsg(e, tr('宠物伙伴加载失败')) }
+  const seq = ++petSeq
+  try {
+    const p = (await api.get('/pet')).data.pet
+    if (seq !== petSeq) return
+    pet.value = p; petError.value = ''
+  } catch (e) { if (seq === petSeq) petError.value = errMsg(e, tr('宠物伙伴加载失败')) }
 }
 
 async function onCompanion(c) {
@@ -225,7 +247,7 @@ async function buy(g, docId) {
     })
     delete buyKeys.value[keyId]
     if (home.value && typeof r.data.balance === 'number') home.value.balance = r.data.balance
-    toast.success(g.type === 'pin' ? tr('已置顶 24 小时，快去广场看看') : tr('兑换成功，「{p1}」已到账', { p1: tr(g.name) }))
+    toast.success(g.type === 'pin' ? tr('已置顶 24 小时，快去广场看看') : tr('兑换成功，「{p1}」已到账', { p1: st(g, 'name') }))
     confirmGoods.value = null
     pickGoods.value = null
     pinSelected.value = null
@@ -313,6 +335,15 @@ async function redeem() {
   redeemBusy.value = false
 }
 
+// 换账号（多标签同步/会话过期后重登）：旧账号余额/物品/账单/伙伴
+// 不许留给新会话看，清掉重拉
+watch(() => auth.user?.id, () => {
+  home.value = null; myItems.value = []; bills.value = []; pet.value = null
+  confirmGoods.value = null; detailGoods.value = null; pickGoods.value = null
+  unlockPet.value = null; buyKeys.value = {}; redeemCode.value = ''
+  homeError.value = ''; itemsError.value = ''; billsError.value = ''; petError.value = ''
+  load()
+})
 onMounted(load)
 // 恢复网络/回前台自动刷新（留旧不塌），与 App 口径一致
 let offNet = null
@@ -521,11 +552,11 @@ onUnmounted(() => { if (offNet) offNet() })
     <div v-if="confirmGoods" class="modal-mask" @click.self="!busy && (confirmGoods = null)">
       <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('确认兑换')" v-trap="() => { if (!busy) confirmGoods = null }">
         <h3>{{ $t('确认兑换') }}</h3>
-        <p class="modal-tip">{{ $t('用 {cost} 知屿币兑换「{name}」？', { cost: confirmGoods.cost, name: $st(confirmGoods, 'name') }) }}{{ $st(confirmGoods, 'desc') }} {{ $t('你现在有 {balance}，兑换后剩 {left}。', { balance, left: balance - confirmGoods.cost }) }}</p>
+        <p class="modal-tip">{{ $t('用 {cost} 知屿币兑换「{name}」？', { cost: confirmGoods.cost, name: $st(confirmGoods, 'name') }) }}{{ $st(confirmGoods, 'desc') }} <template v-if="confirmShortfall > 0">{{ $t('你现在有 {balance}，还差 {p1} 知屿币。', { balance, p1: confirmShortfall }) }}</template><template v-else>{{ $t('你现在有 {balance}，兑换后剩 {left}。', { balance, left: balance - confirmGoods.cost }) }}</template></p>
         <p v-if="buyError" class="pin-error">{{ buyError }}</p>
         <div class="modal-actions">
           <button class="cancel" :disabled="busy" @click="confirmGoods = null">{{ $t('取消') }}</button>
-          <button class="exchange-btn modal-buy" :disabled="busy" @click="buy(confirmGoods)">{{ busy ? $t('兑换中…') : buyError ? $t('再试一次') : $t('确认兑换') }}</button>
+          <button class="exchange-btn modal-buy" :disabled="busy || confirmShortfall > 0" @click="buy(confirmGoods)">{{ busy ? $t('兑换中…') : confirmShortfall > 0 ? $t('还差 {p1} 知屿币', { p1: confirmShortfall }) : buyError ? $t('再试一次') : $t('确认兑换') }}</button>
         </div>
       </div>
     </div>

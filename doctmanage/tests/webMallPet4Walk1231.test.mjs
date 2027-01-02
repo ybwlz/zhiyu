@@ -34,7 +34,8 @@ test('装备/卸下徽章头像框后本地状态当场同步，重拉失败也�
 
 test('气泡贴边不溢出：窄屏球在中左时气泡向右对齐而不是冲出右缘', () => {
   // 320 窄屏、球 x=132（中心 155<160）：旧逻辑 at-left 气泡 128+210=338 溢出
-  assert.equal(bubblePlacement(132, 600, 320, 844).includes('at-right'), true)
+  // 六走订正：320 宽球 x=132 时贴右左缘 -28 冲出屏幕，两边都放不下应居中
+  assert.equal(bubblePlacement(132, 600, 320, 844).includes('at-right'), false)
   assert.equal(bubblePlacement(8, 600, 390, 844).includes('at-left'), true)
   assert.equal(bubblePlacement(330, 600, 390, 844).includes('at-right'), true)
   assert.equal(bubblePlacement(8, 20, 390, 844).includes('below'), true)

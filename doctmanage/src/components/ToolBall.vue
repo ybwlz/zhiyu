@@ -46,7 +46,7 @@
       <button class="tball-bubble-x" type="button" :aria-label="$t('关闭')" @click.stop="bubble = null">✕</button>
     </div>
     <!-- 长按菜单五项（与 App 一致）：喂食/专注/睡眠/聊天/主页，小一号贴宠物 -->
-    <div v-if="menuOpen && !minimized" class="tball-menu" :class="bubbleClass" role="menu" :aria-label="$t('{name}菜单', { name: displayPetName || $t('宠物') })" @pointerdown.stop>
+    <div v-if="menuOpen && !minimized" class="tball-menu" :class="menuClass" role="menu" :aria-label="$t('{name}菜单', { name: displayPetName || $t('宠物') })" @pointerdown.stop>
       <button type="button" role="menuitem" :disabled="menuBusy || petCheckedIn" @click.stop="menuFeed">{{ petCheckedIn ? $t('已喂食') : $t('喂食') }}</button>
       <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuFocus">{{ $t('专注') }}</button>
       <button type="button" role="menuitem" :disabled="menuBusy" @click.stop="menuSleep">{{ $t('睡眠') }}</button>
@@ -113,6 +113,7 @@ export default {
     window.addEventListener('mousemove', this.onMouseMove)
     window.addEventListener('resize', this.onResize)
     window.addEventListener('zhiyu:pet-changed', this.loadPet)
+    window.addEventListener('zhiyu:auth-changed', this.loadPet)
     window.addEventListener('zhiyu:pet-sleep', this.onPetSleep)
     document.addEventListener('pointerdown', this.onDocDown)
     this.restorePos()
@@ -127,6 +128,7 @@ export default {
     window.removeEventListener('mousemove', this.onMouseMove)
     window.removeEventListener('resize', this.onResize)
     window.removeEventListener('zhiyu:pet-changed', this.loadPet)
+    window.removeEventListener('zhiyu:auth-changed', this.loadPet)
     window.removeEventListener('zhiyu:pet-sleep', this.onPetSleep)
     document.removeEventListener('pointerdown', this.onDocDown)
     if (this.longTimer) clearTimeout(this.longTimer)
@@ -142,7 +144,12 @@ export default {
     // 气泡贴哪边：球在右半边就向左贴着球，球贴顶就把气泡放球下面
     bubbleClass() {
       if (!this.ballPos) return 'at-right' // 默认在右下角：居中气泡 210px 会冲出右缘，贴右
-      return bubblePlacement(this.ballPos.x, this.ballPos.y, window.innerWidth, window.innerHeight)
+      return bubblePlacement(this.ballPos.x, this.ballPos.y, window.innerWidth, window.innerHeight, 210, 170, this.ballSize())
+    },
+    // 长按菜单五项比气泡高一截：球偏上时放下面，喂食那项不冲出顶边
+    menuClass() {
+      if (!this.ballPos) return 'at-right'
+      return bubblePlacement(this.ballPos.x, this.ballPos.y, window.innerWidth, window.innerHeight, 130, 230, this.ballSize())
     },
   },
   methods: {
@@ -154,9 +161,12 @@ export default {
     },
     // 读真实宠物：领养了浮层换成它自己的形态；失败/未登录保持 AI 入口，不装宠物
     async loadPet() {
-      if (!localStorage.getItem('kb_token')) { this.petSpecies = ''; this.menuOpen = false; return }
+      if (!localStorage.getItem('kb_token')) { this.petSpecies = ''; this.petName = ''; this.petNameEn = ''; this.menuOpen = false; this.bubble = null; return }
+      const tokenAtStart = localStorage.getItem('kb_token')
       try {
         const r = await api.get('/pet')
+        // 请求途中登出/换了账号：旧账号的宠物不许挂到新会话上
+        if (localStorage.getItem('kb_token') !== tokenAtStart) { this.loadPet(); return }
         const pet = r.data && r.data.pet
         if (pet && pet.adopted && pet.species) {
           this.petSpecies = pet.species; this.petName = pet.name || ''; this.petNameEn = pet.name_en || ''

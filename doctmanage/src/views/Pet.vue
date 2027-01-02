@@ -86,7 +86,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { t as tr, serverText as st } from '@/i18n/index.js'
 import { confirmDialog } from '@/utils/confirm.js'
 import toast from '@/utils/toast.js'
@@ -96,7 +96,9 @@ import { unlockShortfall, checkinMsg, interactMsg, personalityError, intimacyLin
 import EmptyState from '@/components/EmptyState.vue'
 import PetFigure from '@/components/PetFigure.vue'
 import { netErrorText, isUncertainResult, onNetRecovered } from '@/utils/netState.js'
+import { useAuthStore } from '@/stores/auth.js'
 
+const auth = useAuthStore()
 const pet = ref(null)
 const loading = ref(true)
 const loadError = ref('')
@@ -110,11 +112,16 @@ const petState = ref('idle') // idle|feed|focus|sleep：形态随刚做的事变
 const customUnchanged = computed(() => !customText.value.trim() || (pet.value?.personality?.preset === 'custom' && customText.value.trim() === (pet.value?.personality?.custom || '').trim()))
 const presetDesc = computed(() => st((pet.value?.personality?.presets || []).find(p => p.id === pet.value?.personality?.preset), 'desc'))
 
+// 自己写的性格没保存前是草稿：刷新/回前台重拉不许冲掉正在写的字
+let customDirty = false
+watch(customText, (v) => { customDirty = v.trim() !== (pet.value?.personality?.custom || '').trim() })
+// 气泡若是心情说明就跟心情刷新；互动台词不被刷新盖掉
+let bubbleIsMood = false
 function applyPet(p) {
   pet.value = p
   window.dispatchEvent(new CustomEvent('zhiyu:pet-changed'))
-  if (p?.personality?.preset === 'custom') customText.value = p.personality.custom || ''
-  if (!bubble.value && p?.adopted) bubble.value = st(p.mood, 'desc')
+  if (p?.personality?.preset === 'custom' && !customDirty) customText.value = p.personality.custom || ''
+  if (p?.adopted && (!bubble.value || bubbleIsMood)) { bubble.value = st(p.mood, 'desc'); bubbleIsMood = true }
 }
 let loadSeq = 0
 async function load() {
@@ -146,8 +153,8 @@ async function act(fn, onOk) {
   }
   finally { busy.value = false }
 }
-const checkin = () => act(() => api.post('/pet/checkin'), (d) => { petState.value = 'feed'; bubble.value = checkinMsg(d.fed); toast.success(checkinMsg(d.fed)) })
-const interact = (kind) => act(() => api.post('/pet/interact', { kind }), (d) => { petState.value = kind === 'sleep' ? 'sleep' : kind === 'focus' ? 'focus' : 'idle'; bubble.value = interactMsg(kind, d.fed); if (kind === 'sleep') window.dispatchEvent(new CustomEvent('zhiyu:pet-sleep')) })
+const checkin = () => act(() => api.post('/pet/checkin'), (d) => { petState.value = 'feed'; bubble.value = checkinMsg(d.fed); bubbleIsMood = false; toast.success(checkinMsg(d.fed)) })
+const interact = (kind) => act(() => api.post('/pet/interact', { kind }), (d) => { petState.value = kind === 'sleep' ? 'sleep' : kind === 'focus' ? 'focus' : 'idle'; bubble.value = interactMsg(kind, d.fed); bubbleIsMood = false; if (kind === 'sleep') window.dispatchEvent(new CustomEvent('zhiyu:pet-sleep')) })
 const adopt = (c) => act(() => api.post('/pet/adopt', { species: c.species }), () => toast.success(tr('{p1} 来陪你了', { p1: st(c, 'default_name') })))
 async function unlock(c) {
   if (busy.value) return
@@ -166,8 +173,15 @@ const setPreset = (id) => { showCustom.value = false; if ((pet.value?.personalit
 async function saveCustom() {
   const err = personalityError(customText.value)
   if (err) { toast.error(err); return }
-  await act(() => api.post('/pet/personality', { preset: 'custom', custom: customText.value.trim() }), () => toast.success(tr('性格改好啦，它说话会按这个来')))
+  if (await act(() => api.post('/pet/personality', { preset: 'custom', custom: customText.value.trim() }), () => toast.success(tr('性格改好啦，它说话会按这个来')))) customDirty = false
 }
+// 换账号：旧账号的宠物/气泡/草稿不留给新会话，清掉重拉
+watch(() => auth.user?.id, () => {
+  pet.value = null; bubble.value = ''; bubbleIsMood = false
+  newName.value = ''; customText.value = ''; customDirty = false
+  showCustom.value = false; loadError.value = ''
+  load()
+})
 onMounted(load)
 let offNet = null
 onMounted(() => { offNet = onNetRecovered(() => load()) })
