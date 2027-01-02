@@ -187,7 +187,7 @@ def notifications_read(user=None):
             if ids:
                 ph = ','.join(['%s'] * len(ids))
                 cur.execute(f"UPDATE notifications SET is_read=1 WHERE user_id=%s AND id IN ({ph})" + type_sql, [user['id']] + ids + type_args)
-            elif data.get('id'):
+            elif data.get('id') and not isinstance(data.get('id'), bool):
                 cur.execute("UPDATE notifications SET is_read=1 WHERE id=%s AND user_id=%s" + type_sql, [data['id'], user['id']] + type_args)
             else:
                 # 不带 types 的全部已读只标看得见的：偏好关掉的类别列表里
@@ -211,9 +211,14 @@ def _clean_ids(data):
         return []
     out = []
     for v in raw[:200]:
-        try:
-            n = int(v)
-        except (TypeError, ValueError):
+        # bool 是 int 子类、float 会被截断：true/1.5 不许误标 1 号
+        if isinstance(v, bool):
+            continue
+        if isinstance(v, int):
+            n = v
+        elif isinstance(v, str) and v.strip().isdigit():
+            n = int(v.strip())
+        else:
             continue
         if n > 0 and n not in out:
             out.append(n)
@@ -536,13 +541,20 @@ def friend_remark(rid, user=None):
 @bp.route('/api/follows/toggle', methods=['POST'])
 @require_login
 def follow_toggle(user=None):
-    """关注/取关（幂等切换）"""
+    """关注/取关。带 following 布尔时按期望状态落账（六走）：
+    弱网响应丢了重试同一期望不翻转、不重复通知；不带保持旧
+    toggle 语义（App 在用）。期望写坏 400 明说，不猜。"""
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '参数错误'}), 400
+    desired = data.get('following')
+    if desired is not None and not isinstance(desired, bool):
+        return jsonify({'error': '关注状态只能是开或关'}), 400
     try:
         target = int(data.get('user_id') or 0)
     except (TypeError, ValueError):
         target = 0
-    if not target or target == user['id']:
+    if isinstance(data.get('user_id'), bool) or not target or target == user['id']:
         return jsonify({'error': '参数错误'}), 400
     conn = get_conn()
     try:
@@ -557,15 +569,17 @@ def follow_toggle(user=None):
             # 否则关注列表里永远躺着删不掉的人
             if not row and (_t.get('cancelled_at') or _t.get('banned')):
                 return jsonify({'error': '用户不存在'}), 404
-            if row:
+            want = desired if desired is not None else not row
+            newly = False
+            if row and not want:
                 cur.execute("DELETE FROM follows WHERE id=%s", (row['id'],))
-                following = False
-            else:
-                cur.execute("INSERT INTO follows (follower_id, followee_id) VALUES (%s, %s)", (user['id'], target))
-                following = True
+            elif not row and want:
+                cur.execute("INSERT IGNORE INTO follows (follower_id, followee_id) VALUES (%s, %s)", (user['id'], target))
+                newly = cur.rowcount == 1
+            following = want
             cur.execute("SELECT COUNT(*) AS c FROM follows WHERE followee_id=%s", (target,))
             followers_count = cur.fetchone()['c']
-            if following:
+            if newly:
                 # 新关注通知（通知中心/App 早有 follow 分类，后端此前从未生成；
                 # 偏好里关掉 follow 的人不生成，见 notification_prefs）
                 notify(conn, target, user['id'], 'follow')

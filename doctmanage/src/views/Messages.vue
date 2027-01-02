@@ -281,7 +281,7 @@
               </span>
               <div class="ch-txt">
                 <div class="ch-name">{{ peer.remark || peer.nickname || peer.username }}</div>
-                <div class="ch-id"><template v-if="peer.remark">{{ peer.nickname || peer.username }} · </template>@{{ peer.username }} · {{ peerOnline ? $t('在线') : $t('离线') }}</div>
+                <div class="ch-id"><template v-if="peer.remark">{{ peer.nickname || peer.username }} · </template><template v-if="peer.username">@{{ peer.username }} · </template>{{ peerOnline ? $t('在线') : $t('离线') }}</div>
               </div>
             </div>
             <!-- 批次 12 任务 13：AI 会话导出为 Markdown（仅 AI 助手会话显示） -->
@@ -577,12 +577,12 @@
       :title="officePreview.name" :download-url="officePreview.url"
       @close="officePreview = null" />
     <!-- 文件预览（复用附件口径 attachmentInfo；签名链接原样用，不拼改） -->
-    <div v-if="filePreview" class="fp-mask" @click.self="filePreview = null">
-      <div class="fp-dialog" role="dialog" aria-modal="true" :aria-label="$t('文件预览')" v-trap="() => filePreview = null">
+    <div v-if="filePreview" class="fp-mask" @click.self="closeFilePreview">
+      <div class="fp-dialog" role="dialog" aria-modal="true" :aria-label="$t('文件预览')" v-trap="() => closeFilePreview()">
         <header class="fp-head">
           <span class="fp-name">{{ filePreview.name }}</span>
           <a class="fp-dl" :href="filePreview.url" target="_blank" download><AppIcon name="download" />{{ $t('下载') }}</a>
-          <button type="button" class="fp-x" :title="$t('关闭')" :aria-label="$t('关闭预览')" @click="filePreview = null"><AppIcon name="x" /></button>
+          <button type="button" class="fp-x" :title="$t('关闭')" :aria-label="$t('关闭预览')" @click="closeFilePreview"><AppIcon name="x" /></button>
         </header>
         <div class="fp-body">
           <img loading="lazy" decoding="async" v-if="filePreview.kind === 'image'" class="fp-img" :src="filePreview.url" :alt="$t('图片预览')" />
@@ -603,7 +603,7 @@
     <div v-if="clearOpen" class="g-modal" @click.self="clearOpen = false">
       <div class="g-dialog g-clear-dialog" role="alertdialog" aria-modal="true" :aria-label="$t('清空聊天记录')" v-trap="() => clearOpen = false">
         <h3><AppIcon name="trash" /> {{ $t('清空聊天记录') }}</h3>
-        <p class="g-clear-tip">{{ $t('确定清空与「{name}」的聊天记录吗？此操作不可恢复。', { name: (peer && (peer.remark || peer.nickname || peer.username)) || $t('对方') }) }}</p>
+        <p class="g-clear-tip">{{ $t('确定清空与「{name}」的聊天记录吗？对方那边也会一起删掉，此操作不可恢复。', { name: (peer && (peer.remark || peer.nickname || peer.username)) || $t('对方') }) }}</p>
         <div class="g-foot">
           <button class="g-cancel" @click="clearOpen = false">{{ $t('取消') }}</button>
           <button class="g-create danger" :disabled="gBusy" @click="doClear">{{ gBusy ? $t('清空中…') : $t('清空') }}</button>
@@ -645,6 +645,7 @@ export default {
       groups: [],
       aiInfo: null,
       filePreview: null, // {kind,name,url,text?,loading?,error?,truncated?}
+      _filePreviewSeq: 0,
       officePreview: null, // {path,name,url} Office 转码预览
       active: null,
       activeGroup: null,
@@ -873,8 +874,10 @@ export default {
     // 否则轮询的 loadMsgs 会把乐观更新的临时消息冲掉（发出去又闪没，等重载才回来）
     // P2-28：每次轮询顺带发一次在线心跳（30 秒无心跳即离线）
     this.timer = setInterval(() => {
+      // 页签藏起来就别发在线心跳装在线（六走）
+      if (document.hidden) return
       api.post('/messages/presence').catch(() => {})
-      if (this.sending || this.uploading || document.hidden) return
+      if (this.sending || this.uploading) return
       this.refreshLists()
       if (this.activeGroup && !this.gGone) this.loadGMsgs()
       else if (this.activeNotices) this.loadNotices()
@@ -901,6 +904,10 @@ export default {
       if (q?.group && Number(q.group) && (q.group !== old?.group || q.msg !== old?.msg)) {
         if (Number(q.group) === this.activeGroup && q.msg) this.locateGroupMsg(Number(q.msg))
         else this.openGroup(Number(q.group), Number(q.msg) || null)
+      } else if (q?.with && q.with !== old?.with && String(q.with) !== String(this.active)) {
+        // 已在消息页点私信通知/好友消息：只变 query 不重挂，
+        // 不接住就停在旧会话装没点（六走）
+        this.openConv(q.with)
       }
     },
     active() { this.syncChatting() },
@@ -1095,9 +1102,16 @@ export default {
       if (this.noticesLoadingMore || this.notices.length >= this.noticesTotal) return
       this.noticesLoadingMore = true
       this.noticesMoreError = false
+      const seq = this._listSeq.notices || 0
       const nextPage = Math.floor(this.notices.length / 20) + 1
       try {
         const res = await api.get('/notices?page=' + nextPage + '&size=20')
+        // 期间刷新过第一页（新通知进来页码已移位）：旧页追加会
+        // 跳过中间几条，丢弃这次、按钮还在可再点（六走）
+        if (seq !== (this._listSeq.notices || 0)) {
+          this.noticesLoadingMore = false
+          return
+        }
         const seen = new Set(this.notices.map(n => n.id))
         this.notices = this.notices.concat(
           (res.data.items || []).filter(n => !seen.has(n.id)))
@@ -1116,11 +1130,21 @@ export default {
       this.active = null
       this.peer = null
       const ok = await this.loadNotices()
-      // 点开即视为已读；但这次没拉到就别清未读、别替用户标已读
+      // 点开即视为已读，但只标这次真看到的几条（ids）：标已读
+      // 期间新到的不顺手标掉；请求成功才清未读，失败明说可
+      // 再点一次系统通知重试，不假装已读（六走）
       if (ok && this.noticesUnread) {
-        this.noticesUnread = 0
-        this.notices.forEach(n => { n.is_read = true })
-        api.post('/notices/read').catch(() => {})
+        const ids = this.notices.filter(n => !n.is_read).map(n => n.id)
+        if (ids.length) {
+          try {
+            await api.post('/notices/read', { ids })
+            const idSet = new Set(ids)
+            this.notices.forEach(n => { if (idSet.has(n.id)) n.is_read = true })
+            this.noticesUnread = Math.max(0, this.noticesUnread - ids.length)
+          } catch (e) {
+            toast.error(t('系统通知标已读没成功，未读还在，可以再点一次系统通知重试'))
+          }
+        }
       }
     },
     async loadConvs() {
@@ -1640,6 +1664,11 @@ export default {
           this.loadConvs()
         }
       } catch (e) {
+        // 重发期间切走了：气泡不在眼前列表里，放回暂存，
+        // 回原会话还能找到它重发（六走；此前摘了暂存不再放回）
+        const inView = r.scope === 'group'
+          ? this.activeGroup === r.to : this.active === r.to
+        if (!inView) this.stashFailed(r.scope, r.to, m)
         toast.error((e.response?.data?.error || t('还是没发出去')) + t('，可以再点重发'))
       }
       m._retrying = false
@@ -1669,9 +1698,11 @@ export default {
     },
     async createGroup() {
       if (this.gBusy || !this.groupName.trim() || !this.groupPick.length) return
+      const name = this.groupName.trim()
+      const pick = this.groupPick.slice()
       this.gBusy = true
       try {
-        const res = await api.post('/groups', { name: this.groupName.trim(), member_ids: this.groupPick })
+        const res = await api.post('/groups', { name, member_ids: pick })
         this.groupPage = null
         await this.loadGroups()
         toast.success(t('群聊已创建'))
@@ -1749,9 +1780,13 @@ export default {
     },
     async doClear() {
       if (this.gBusy) return
+      const pid = this.active
       this.gBusy = true
       try {
-        await api.post('/messages/clear', { to_user_id: this.active })
+        await api.post('/messages/clear', { to_user_id: pid })
+        // 等待期间切了会话：只清目标会话，别把眼前新会话的
+        // 消息列表也抹掉（六走）
+        if (this.active !== pid) { this.loadConvs(); this.gBusy = false; return }
         this.msgs = []
         this.aiLocalMsgs = [] // AI 会话图片回合只活在内存里，清空时一并清掉
         // 分页游标一并重置，免得「加载更早」把已清的又拉回来；
@@ -2085,6 +2120,10 @@ export default {
     fileCardHint(m) {
       return this.filePreviewable(m) ? t('点击预览') : t('不支持在线预览 · 点击下载')
     },
+    closeFilePreview() {
+      this._filePreviewSeq++
+      this.filePreview = null
+    },
     async onFileCardClick(e, m, scope) {
       const att = m && m.attachment
       if (!this.filePreviewable(m)) return // 不可预览：走原下载链接
@@ -2101,10 +2140,13 @@ export default {
       this.filePreview = { kind, name: att.name || t('文件'), url: info.url }
       if (kind !== 'text') return
       this.filePreview = { ...this.filePreview, loading: true, text: '' }
+      const seq = ++this._filePreviewSeq
       try {
         const r = await fetch(info.url)
         if (!r.ok) throw new Error('http ' + r.status)
         const buf = await r.arrayBuffer()
+        // 已关掉/已点开别的文件：迟到响应不许把预览弹回来（六走）
+        if (seq !== this._filePreviewSeq) return
         const slice = buf.slice(0, 256 * 1024)
         this.filePreview = {
           kind, name: att.name || t('文件'), url: info.url,
@@ -2112,6 +2154,7 @@ export default {
           truncated: buf.byteLength > slice.byteLength,
         }
       } catch (err) {
+        if (seq !== this._filePreviewSeq) return
         this.filePreview = { kind, name: att.name || t('文件'), url: info.url, error: t('文本预览加载失败，可以下载后查看') }
       }
     },
@@ -2119,10 +2162,16 @@ export default {
     fmtVoiceDuration,
     voiceBubbleWidth,
     async startVoiceRecord() {
-      if (this.voiceRecording || this.uploading) return
+      // 权限等待期连点/切会话（六走）：一路录音一个令牌，
+      // 目标在点麦克风时锁定，切走后授权回来就取消不偷录
+      if (this.voiceRecording || this.uploading || this._voiceStarting) return
+      const target = { scope: this.activeGroup ? 'group' : 'direct',
+        to: this.activeGroup || this.active }
+      this._voiceStarting = true
       this.voiceErr = ''
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia
           || typeof MediaRecorder === 'undefined') {
+        this._voiceStarting = false
         this.voiceErr = t('这个浏览器不支持录音，请换 Chrome/Edge/Safari 再试')
         return
       }
@@ -2130,7 +2179,16 @@ export default {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       } catch (e) {
+        this._voiceStarting = false
         this.voiceErr = recorderErrorText(e)
+        return
+      }
+      this._voiceStarting = false
+      const nowTarget = this.activeGroup ? 'group:' + this.activeGroup
+        : 'direct:' + this.active
+      if (nowTarget !== target.scope + ':' + target.to) {
+        stream.getTracks().forEach(tr => tr.stop())
+        toast.warning(t('录音已取消，刚才切了会话'))
         return
       }
       const mime = pickRecorderMime(
@@ -2149,8 +2207,8 @@ export default {
       // onstop 迟到也不许掐掉新录音（2026-12-30 二走）
       const session = {
         rec, stream, chunks: [], action: '', duration: 0, timer: null,
-        scope: this.activeGroup ? 'group' : 'direct',
-        to: this.activeGroup || this.active,
+        scope: target.scope,
+        to: target.to,
         startedAt: Date.now(),
       }
       this._voiceSession = session
@@ -2330,17 +2388,20 @@ export default {
         if (this.voicePausedId === m.id) this.voicePausedId = null
         if (this._voiceAudio === audio) this._voiceAudio = null
       }
-      audio.onerror = () => this.onVoicePlayError(m, allowResign)
+      audio.onerror = () => this.onVoicePlayError(m, allowResign, audio)
       try {
         await audio.play()
       } catch (e) {
-        this.onVoicePlayError(m, allowResign)
+        this.onVoicePlayError(m, allowResign, audio)
       }
     },
-    async onVoicePlayError(m, allowResign) {
+    async onVoicePlayError(m, allowResign, audio) {
+      // 连点两条语音：旧音频被暂停触发的报错不许掐掉正在播的
+      // 新音频、更不许换签后又把旧的播回来叠在一起（六走）
+      if (audio && this._voiceAudio !== audio) return
       if (this.voicePlayingId === m.id) this.voicePlayingId = null
       if (this.voicePausedId === m.id) this.voicePausedId = null
-      if (this._voiceAudio) this._voiceAudio = null
+      if (this._voiceAudio === audio) this._voiceAudio = null
       // 签名过期是最常见原因：换一次新签自动重试，还不行才明说
       if (allowResign && m.attachment && m.attachment.url
           && !m.attachment.url.startsWith('blob:')) {
@@ -2445,22 +2506,25 @@ export default {
       this.loadGroupFriends()
     },
     async saveGroupName() {
+      const gid = this.activeGroup
       const name = this.gNewName.trim()
       if (!name || name === this.gName || this.gActBusy) return
       this.gActBusy = 'name'
       try {
-        await api.patch('/groups/' + this.activeGroup, { name })
+        await api.patch('/groups/' + gid, { name })
         await this.loadGroups()
         toast.success(t('群名已修改'))
       } catch (e) { toast.error((e.response?.data?.error || t('修改失败')) + t('，群名没改动')) }
       this.gActBusy = ''
     },
     async saveAnnouncement() {
+      const gid = this.activeGroup
       if (this.gActBusy) return
+      const ann = this.gAnnDraft.trim()
       this.gActBusy = 'ann'
       try {
-        await api.patch('/groups/' + this.activeGroup, { announcement: this.gAnnDraft.trim() })
-        this.gAnnouncement = this.gAnnDraft.trim()
+        await api.patch('/groups/' + gid, { announcement: ann })
+        if (this.activeGroup === gid) this.gAnnouncement = ann
         toast.success(this.gAnnouncement ? t('群公告已保存') : t('群公告已清空'))
       } catch (e) { toast.error((e.response?.data?.error || t('保存失败')) + t('，公告没改动')) }
       this.gActBusy = ''
@@ -2471,56 +2535,61 @@ export default {
       else this.gAddPick.push(id)
     },
     async addGroupMembers() {
+      const gid = this.activeGroup
       if (!this.gAddPick.length || this.gActBusy) return
+      const pick = this.gAddPick.slice()
       this.gActBusy = 'add'
       try {
-        await api.post('/groups/' + this.activeGroup + '/members', { user_ids: this.gAddPick })
-        this.gAddPick = []
-        await this.loadGroupDetail(this.activeGroup)
+        await api.post('/groups/' + gid + '/members', { user_ids: pick })
+        // 只摘掉这次加的，等待期间新勾的留着（六走）
+        this.gAddPick = this.gAddPick.filter(id => !pick.includes(id))
+        await this.loadGroupDetail(gid)
         await this.loadGroups()
         toast.success(t('已添加成员'))
       } catch (e) { toast.error((e.response?.data?.error || t('添加失败')) + t('，选的人还在')) }
       this.gActBusy = ''
     },
     async removeGroupMember(m) {
+      const gid = this.activeGroup
       if (this.gActBusy) return
       try {
         await confirmDialog(t('确定把「{name}」移出群聊吗？', { name: m.remark || m.nickname || m.username }), t('移出成员'), { confirmButtonText: t('移出'), cancelButtonText: t('取消'), type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'remove'
       try {
-        await api.delete('/groups/' + this.activeGroup + '/members/' + m.id)
-        await this.loadGroupDetail(this.activeGroup)
+        await api.delete('/groups/' + gid + '/members/' + m.id)
+        await this.loadGroupDetail(gid)
         await this.loadGroups()
         toast.success(t('已移出成员'))
       } catch (e) { toast.error(e.response?.data?.error || t('移出失败')) }
       this.gActBusy = ''
     },
     async leaveGroup() {
+      const gid = this.activeGroup
       if (this.gActBusy) return
       try {
         await confirmDialog(t('确定退出这个群聊吗？退出后将不再收到群消息。'), t('退群'), { confirmButtonText: t('退出'), cancelButtonText: t('取消'), type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'leave'
       try {
-        await api.post('/groups/' + this.activeGroup + '/leave')
-        this.groupPage = null
-        this.activeGroup = null
+        await api.post('/groups/' + gid + '/leave')
+        // 等待期间切到别的群：别把人从新群里踢回列表（六走）
+        if (this.activeGroup === gid) { this.groupPage = null; this.activeGroup = null }
         await this.loadGroups()
         toast.success(t('已退出群聊'))
       } catch (e) { toast.error((e.response?.data?.error || t('退群失败')) + t('，你还在群里')) }
       this.gActBusy = ''
     },
     async dissolveGroup() {
+      const gid = this.activeGroup
       if (this.gActBusy) return
       try {
         await confirmDialog(t('确定解散这个群聊吗？全部群消息会被删掉，所有人都看不到这个群了，不能恢复。'), t('解散群聊'), { confirmButtonText: t('解散'), cancelButtonText: t('取消'), type: 'warning' })
       } catch (e) { return }
       this.gActBusy = 'dissolve'
       try {
-        await api.post('/groups/' + this.activeGroup + '/dissolve')
-        this.groupPage = null
-        this.activeGroup = null
+        await api.post('/groups/' + gid + '/dissolve')
+        if (this.activeGroup === gid) { this.groupPage = null; this.activeGroup = null }
         await this.loadGroups()
         toast.success(t('群聊已解散'))
       } catch (e) { toast.error((e.response?.data?.error || t('解散失败')) + t('，群还在')) }
@@ -2624,7 +2693,7 @@ export default {
           { scope: menu.scope, target_id: menu.targetId, [field]: next })
         this.applyConvPref(menu.scope, menu.targetId, 'pinned', !!res.data.pinned)
         this.applyConvPref(menu.scope, menu.targetId, 'muted', !!res.data.muted)
-        this.convMenu = null
+        if (this.convMenu === menu) this.convMenu = null
         toast.success(field === 'pinned' ? (next ? t('已置顶') : t('已取消置顶'))
           : (next ? t('已开启免打扰，未读照常显示') : t('已取消免打扰')))
       } catch (e) {
@@ -2727,7 +2796,13 @@ export default {
       const failed = []
       for (const m of this.forwardMsgs) {
         try {
-          const payload = { ...forwardPayload(m), client_msg_id: newClientMsgId() }
+          // 幂等键按消息+目标稳定（六走）：弱网响应丢了点重试
+          // 同一目标后端认重不重复；换目标是新键，不会被认成
+          // 已转过而假成功
+          if (!m._fwdKeys) m._fwdKeys = {}
+          const fk = target.scope + ':' + target.to
+          if (!m._fwdKeys[fk]) m._fwdKeys[fk] = newClientMsgId()
+          const payload = { ...forwardPayload(m), client_msg_id: m._fwdKeys[fk] }
           if (target.scope === 'group') {
             await api.post('/groups/' + target.to + '/messages', payload)
           } else {
@@ -2761,6 +2836,7 @@ export default {
       return age > -5 * 60 * 1000 && age < 120 * 1000 // 2 分钟内才给入口
     },
     async recallMsg(m, scope) {
+      const gid = this.activeGroup
       if (this.recallBusy) return
       try {
         await confirmDialog(t('撤回这条消息？对方会看到「你撤回了一条消息」。'), t('撤回消息'),
@@ -2769,7 +2845,7 @@ export default {
       this.recallBusy = m.id
       try {
         const url = scope === 'group'
-          ? '/groups/' + this.activeGroup + '/messages/' + m.id + '/recall'
+          ? '/groups/' + gid + '/messages/' + m.id + '/recall'
           : '/messages/' + m.id + '/recall'
         await api.post(url)
         this.stopVoiceIf(m.id)
@@ -2791,6 +2867,7 @@ export default {
       if (el) el.click()
     },
     async onGroupAvatarPick(e) {
+      const gid = this.activeGroup
       const file = e.target.files && e.target.files[0]
       e.target.value = ''
       if (!file) return
@@ -2803,7 +2880,7 @@ export default {
         const r = await api.post('/upload/image', fd)
         const url = r.data && r.data.url
         if (!url) throw new Error(t('上传失败'))
-        await api.patch('/groups/' + this.activeGroup, { avatar: url })
+        await api.patch('/groups/' + gid, { avatar: url })
         await this.loadGroups()
         toast.success(t('群头像已更换'))
       } catch (err) {
@@ -2812,10 +2889,11 @@ export default {
       this.gAvatarBusy = false
     },
     async clearGroupAvatar() {
+      const gid = this.activeGroup
       if (this.gAvatarBusy) return
       this.gAvatarBusy = true
       try {
-        await api.patch('/groups/' + this.activeGroup, { avatar: '' })
+        await api.patch('/groups/' + gid, { avatar: '' })
         await this.loadGroups()
         toast.success(t('已恢复成员拼贴头像'))
       } catch (err) {

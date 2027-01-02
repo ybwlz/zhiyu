@@ -481,7 +481,7 @@ def _recalled_increment(cur, table, where_sql, params, since, viewer_id):
         return []
     cur.execute(
         "SELECT m.id, m.sender_id, CAST(m.recalled_at AS CHAR) "
-        "AS recalled_at, CASE WHEN u.cancelled_at IS NOT NULL "
+        "AS recalled_at, CASE WHEN u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1 "
         "THEN '已注销用户' ELSE u.nickname END AS nickname "
         "FROM " + table + " m LEFT JOIN users u ON u.id = m.sender_id "
         "WHERE " + where_sql + " AND m.recalled_at IS NOT NULL "
@@ -849,11 +849,12 @@ def group_list(user=None):
                     (SELECT gm.sender_id FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_sender_id,
                     (SELECT gm.recalled_at FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_recalled_at,
                     (SELECT gm.kind FROM group_messages gm WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_kind,
-                    (SELECT CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END
+                    (SELECT CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1) THEN '已注销用户' ELSE u.nickname END
                      FROM group_messages gm JOIN users u ON u.id=gm.sender_id
                      WHERE gm.group_id=g.id ORDER BY gm.id DESC LIMIT 1) AS last_sender_name,
                     COALESCE(cp.pinned, 0) AS pinned, COALESCE(cp.muted, 0) AS muted,
                     (SELECT COUNT(*) FROM group_messages gm WHERE gm.group_id=g.id AND gm.sender_id<>%s
+                        AND gm.recalled_at IS NULL
                         AND NOT EXISTS (SELECT 1 FROM message_reads r WHERE r.message_id=gm.id AND r.user_id=%s)) AS unread_count
                 FROM chat_groups g JOIN chat_group_members m ON m.group_id=g.id
                 LEFT JOIN conversation_prefs cp ON cp.user_id=%s
@@ -870,10 +871,10 @@ def group_list(user=None):
                 # 加载失败就是它。按入群顺序全取、Python 里每群截 9。
                 cur.execute("""
                     SELECT m.group_id AS group_id, u.id AS id,
-                        u.username AS username,
-                        CASE WHEN u.cancelled_at IS NOT NULL
+                        CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1) THEN '' ELSE u.username END AS username,
+                        CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1)
                             THEN '已注销用户' ELSE u.nickname END AS nickname,
-                        CASE WHEN u.cancelled_at IS NOT NULL
+                        CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1)
                             THEN NULL ELSE u.avatar END AS avatar,
                         u.avatar_index AS author_avatar_index
                     FROM chat_group_members m
@@ -916,7 +917,7 @@ def group_detail(gid, user=None):
             g = cur.fetchone()
             # 成员带查看者给的好友备注 remark（网页成员列表/@候选认
             # 备注，此前只有昵称，备注了也认不出人）；没备注回空串
-            cur.execute("SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar, u.avatar_index AS author_avatar_index, u.online_visible, COALESCE(fr.remark, '') AS remark FROM chat_group_members m JOIN users u ON u.id=m.user_id LEFT JOIN friend_remarks fr ON fr.user_id=%s AND fr.friend_id=u.id WHERE m.group_id=%s", (user['id'], gid))
+            cur.execute("SELECT u.id, CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1) THEN '' ELSE u.username END AS username, CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1) THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1) THEN NULL ELSE u.avatar END AS avatar, u.avatar_index AS author_avatar_index, u.online_visible, COALESCE(fr.remark, '') AS remark FROM chat_group_members m JOIN users u ON u.id=m.user_id LEFT JOIN friend_remarks fr ON fr.user_id=%s AND fr.friend_id=u.id WHERE m.group_id=%s", (user['id'], gid))
             members = cur.fetchall()
             for m in members:
                 m['online'] = _is_online(m['id']) and (
@@ -1159,7 +1160,7 @@ def group_messages_list(gid, user=None):
                 SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
                     CAST(gm.recalled_at AS CHAR) AS recalled_at,
-                    u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
+                    u.username, CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1) THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
                 WHERE gm.group_id=%s""" + before_sql + " ORDER BY gm.id DESC LIMIT %s", params)
@@ -1172,7 +1173,7 @@ def group_messages_list(gid, user=None):
                 recalled_since, user['id'])
             typing = []
             if typing_ids:
-                cur.execute("SELECT id, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, username, avatar_index FROM users WHERE id IN (%s)" % ','.join(['%s'] * len(typing_ids)), typing_ids)
+                cur.execute("SELECT id, CASE WHEN cancelled_at IS NOT NULL OR COALESCE(banned,0)=1 THEN '已注销用户' ELSE nickname END AS nickname, username, avatar_index FROM users WHERE id IN (%s)" % ','.join(['%s'] * len(typing_ids)), typing_ids)
                 typing = cur.fetchall()
     finally:
         conn.close()
@@ -1186,7 +1187,7 @@ def _group_msg_select(cur, gid, cond, params, order, limit):
         SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
             CAST(gm.created_at AS CHAR) AS created_at,
             CAST(gm.recalled_at AS CHAR) AS recalled_at,
-            u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
+            u.username, CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1) THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
             (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
         FROM group_messages gm JOIN users u ON u.id=gm.sender_id
         WHERE gm.group_id=%s AND """ + cond + " ORDER BY gm.id " + order +
@@ -1300,7 +1301,7 @@ def group_messages_search(gid, user=None):
             cur.execute("""SELECT gm.id, gm.sender_id, gm.content, gm.kind, gm.attachment,
                     CAST(gm.created_at AS CHAR) AS created_at,
                     CAST(gm.recalled_at AS CHAR) AS recalled_at,
-                    u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
+                    u.username, CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1) THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS sender_avatar_index,
                     (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=gm.id) AS read_count
                 FROM group_messages gm JOIN users u ON u.id=gm.sender_id
                 WHERE gm.group_id=%s AND gm.recalled_at IS NULL AND (gm.content LIKE %s ESCAPE '!' OR gm.attachment LIKE %s ESCAPE '!'""" + kind_clause + """)
@@ -1524,12 +1525,12 @@ def message_conversations(user=None):
                 if ai_id and pid == ai_id:
                     continue
                 last = msgs[0]
-                cur.execute("SELECT id, username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar, avatar_index, public_id, online_visible FROM users WHERE id=%s", (pid,))
+                cur.execute("SELECT id, CASE WHEN cancelled_at IS NOT NULL OR COALESCE(banned,0)=1 THEN '' ELSE username END AS username, CASE WHEN cancelled_at IS NOT NULL OR COALESCE(banned,0)=1 THEN '已注销用户' ELSE nickname END AS nickname, CASE WHEN cancelled_at IS NOT NULL OR COALESCE(banned,0)=1 THEN NULL ELSE avatar END AS avatar, avatar_index, public_id, online_visible FROM users WHERE id=%s", (pid,))
                 pu = cur.fetchone() or {}
                 _peer_online_visible = pu.pop('online_visible', 1)
                 if pu:
                     pu['remark'] = _my_friend_remark(cur, user['id'], pid)
-                cur.execute("SELECT COUNT(*) AS c FROM messages WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL", (pid, user['id']))
+                cur.execute("SELECT COUNT(*) AS c FROM messages WHERE sender_id=%s AND receiver_id=%s AND read_at IS NULL AND recalled_at IS NULL", (pid, user['id']))
                 unread = cur.fetchone()['c']
                 cur.execute("SELECT pinned, muted FROM conversation_prefs "
                             "WHERE user_id=%s AND scope='direct' AND target_id=%s",
@@ -1649,7 +1650,7 @@ def message_history(user=None):
                     peer_id = r['id']
             if not peer_id:
                 return jsonify({'error': '用户不存在'}), 404
-            cur.execute("SELECT id, username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar, avatar_index, public_id FROM users WHERE id=%s", (peer_id,))
+            cur.execute("SELECT id, CASE WHEN cancelled_at IS NOT NULL OR COALESCE(banned,0)=1 THEN '' ELSE username END AS username, CASE WHEN cancelled_at IS NOT NULL OR COALESCE(banned,0)=1 THEN '已注销用户' ELSE nickname END AS nickname, CASE WHEN cancelled_at IS NOT NULL OR COALESCE(banned,0)=1 THEN NULL ELSE avatar END AS avatar, avatar_index, public_id FROM users WHERE id=%s", (peer_id,))
             peer = cur.fetchone()
             if not peer:
                 return jsonify({'error': '用户不存在'}), 404
@@ -1739,7 +1740,7 @@ _DM_SELECT = """
         CAST(m.created_at AS CHAR) AS created_at,
         CAST(m.recalled_at AS CHAR) AS recalled_at,
         u.username,
-        CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户'
+        CASE WHEN (u.cancelled_at IS NOT NULL OR COALESCE(u.banned,0)=1) THEN '已注销用户'
              ELSE u.nickname END AS nickname,
         u.avatar_index AS sender_avatar_index
     FROM messages m JOIN users u ON u.id = m.sender_id
@@ -2076,9 +2077,11 @@ def user_notices_read(user=None):
     for x in (raw or [])[:200]:
         if isinstance(x, bool):
             continue
-        try:
-            n = int(x)
-        except (TypeError, ValueError):
+        if isinstance(x, int):
+            n = x
+        elif isinstance(x, str) and x.strip().isdigit():
+            n = int(x.strip())
+        else:
             continue
         if n > 0 and n not in ids:
             ids.append(n)

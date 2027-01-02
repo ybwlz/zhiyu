@@ -54,6 +54,9 @@
               <div class="f-name">{{ u.nickname || u.username }}</div>
               <div v-if="u.username" class="f-id">{{ $t('@{a} · 申请中，等对方同意', { a: u.username }) }}</div>
             </div>
+            <div class="f-acts">
+              <button class="follow-btn sm" :disabled="removing.has(u.id)" @click="withdrawRequest(u)">{{ $t('撤回申请') }}</button>
+            </div>
           </div>
         </template>
       </template>
@@ -106,7 +109,7 @@
     <!-- 发现用户 -->
     <div v-else class="f-search">
       <div class="search-row">
-        <input v-model="q" class="search-input" :aria-label="$t('输入 ID（@用户名）或昵称搜索用户')" :placeholder="$t('输入 ID（@用户名）或昵称搜索用户')" @keyup.enter="search" />
+        <input v-model="q" class="search-input" :aria-label="$t('输入 ID（@用户名）或昵称搜索用户')" :placeholder="$t('输入 ID（@用户名）或昵称搜索用户')" @keydown="onSearchKey" @input="onSearchInput" />
         <button class="search-btn" :disabled="searching" @click="search">{{searching ? $t('正在找…') : $t('搜索')}}</button>
       </div>
       <div v-if="searchError && !searched" class="f-error">
@@ -302,6 +305,10 @@ const respond = async (u, action) => {
     await api.post('/friends/' + u.id, { action })
     friendsSeq++
     incoming.value = incoming.value.filter(x => x.id !== u.id)
+    // 先本地记成好友：刷新失败时好友列表也不装没这个人（六走）
+    if (action === 'accept' && !friendList.value.some(x => x.id === u.id)) {
+      friendList.value = [...friendList.value, { ...u, status: 'accepted', direction: 'accepted', remark: '' }]
+    }
     toast.success(action === 'accept' ? tr('已成为好友') : tr('已拒绝这条申请'))
     loadFriends()
   } catch (e) {
@@ -333,6 +340,28 @@ const removeFriend = async (u) => {
   }
 }
 
+const withdrawRequest = async (u) => {
+  if (removing.value.has(u.id) || confirming.value.has(u.id)) return
+  confirming.value = new Set(confirming.value).add(u.id)
+  try {
+    await confirmDialog(tr('确定撤回发给「{a}」的好友申请吗？', { a: (u.nickname || u.username) }), tr('撤回申请'), { confirmButtonText: tr('撤回申请'), cancelButtonText: tr('再想想'), type: 'warning' })
+  } catch (e) { return } finally {
+    const n = new Set(confirming.value); n.delete(u.id); confirming.value = n
+  }
+  removing.value = new Set(removing.value).add(u.id)
+  try {
+    await api.delete('/friends/' + u.id)
+    friendsSeq++
+    friendList.value = friendList.value.filter(x => x.id !== u.id)
+    toast.success(tr('申请已撤回'))
+  } catch (e) {
+    toast.error(e.response?.data?.error || tr('没撤回成功，请重试'))
+    if (e.response?.status === 404) loadFriends()
+  } finally {
+    const next = new Set(removing.value); next.delete(u.id); removing.value = next
+  }
+}
+
 const requestFriend = async (u) => {
   if (requesting.value.has(u.id)) return
   requesting.value = new Set(requesting.value).add(u.id)
@@ -354,6 +383,22 @@ const requestFriend = async (u) => {
     if (e.response?.status === 409) loadFriends()
   } finally {
     const next = new Set(requesting.value); next.delete(u.id); requesting.value = next
+  }
+}
+
+// 输入法选词的回车不算搜索；改了词旧结果立刻撤下，
+// 不让旧词的结果冒充新词搜到的（六走）
+const onSearchKey = (e) => {
+  if (e.isComposing || e.keyCode === 229) return
+  if (e.key === 'Enter') search()
+}
+const onSearchInput = () => {
+  if (searched.value && q.value.trim() !== searchKw) {
+    searched.value = false
+    results.value = []
+    hasMore.value = false
+    searchTotal.value = 0
+    moreError.value = false
   }
 }
 
@@ -414,10 +459,11 @@ const syncFollowState = (uid, state) => {
 }
 
 const toggle = async (u) => {
+  const tabAt = tab.value
   if (toggling.value.has(u.id) || confirming.value.has(u.id)) return // 防连点把关注来回切
   // 取关先确认并点名：「已关注」一碰就取关删行，误点找不回来。
   // 关注 tab 里的行默认就是已关注（is_following 可能没回），一并认。
-  const wasFollowing = u.is_following || tab.value === 'following'
+  const wasFollowing = u.is_following || tabAt === 'following'
   if (wasFollowing) {
     confirming.value = new Set(confirming.value).add(u.id)
     try {
@@ -430,15 +476,16 @@ const toggle = async (u) => {
   toggling.value = new Set(toggling.value).add(u.id)
   const before = u.is_following
   try {
-    const res = await api.post('/follows/toggle', { user_id: u.id })
+    // 带期望状态：弱网重试不把刚关注的又取关（六走）
+    const res = await api.post('/follows/toggle', { user_id: u.id, following: !wasFollowing })
     listSeq++
     u.is_following = res.data.following
     syncFollowState(u.id, u.is_following)
-    if (!u.is_following && tab.value === 'following') {
+    if (!u.is_following && tabAt === 'following') {
       following.value = following.value.filter(x => x.id !== u.id)
       followingTotal.value = Math.max(0, followingTotal.value - 1)
       followNextOffset.value.following = Math.max(0, followNextOffset.value.following - 1)
-    } else if (u.is_following && tab.value !== 'following' && listsLoaded.value
+    } else if (u.is_following && tabAt !== 'following' && listsLoaded.value
       && !following.value.some(x => x.id === u.id)) {
       followingTotal.value += 1 // 回关/新关注后 tab 数字立刻对，不等切 tab 刷新
     }

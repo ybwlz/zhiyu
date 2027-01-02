@@ -321,4 +321,11 @@ export default {
   "没有匹配的会话，换个词试试": "No matching chats — try another word",
   "还没有可以转发的会话，先和好友聊一句或建个群": "No chats to forward to yet — message a friend or create a group first",
   "搜索会话、群聊": "Search chats and groups",
+  "撤回申请": "Withdraw request",
+  "申请已撤回": "Request withdrawn",
+  "确定撤回发给「{a}」的好友申请吗？": "Withdraw the friend request you sent to “{a}”?",
+  "没撤回成功，请重试": "Couldn't withdraw it — please try again",
+  "系统通知标已读没成功，未读还在，可以再点一次系统通知重试": "Couldn't mark system notices as read — they're still unread; tap System notices again to retry",
+  "录音已取消，刚才切了会话": "Recording cancelled — you switched chats",
+  "确定清空与「{name}」的聊天记录吗？对方那边也会一起删掉，此操作不可恢复。": "Clear your chat history with “{name}”? It will also be deleted on their side, and this can't be undone.",
 }

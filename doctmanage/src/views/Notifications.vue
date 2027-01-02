@@ -151,8 +151,10 @@ async function load(reset = false) {
   }
   if (seq === loadSeq) loading.value = false
 }
+let loadMoreToken = 0
 async function loadMore() {
   if (loadingMore.value) return
+  const token = ++loadMoreToken
   loadingMore.value = true
   moreError.value = ''
   // 切分类后旧请求回来不许把别类的通知追加进新分类（同 load 守卫）
@@ -169,8 +171,11 @@ async function loadMore() {
     hasMore.value = !!d.has_more
   } catch (e) {
     if (seq === loadSeq && catAt === cat.value) moreError.value = tr('更多通知没加载出来，可以重试。')
+  } finally {
+    // 刷新/切分类让旧请求作废时也要复位，否则「查看更多」
+    // 永久转圈点不动；只复位自己这一路（六走）
+    if (token === loadMoreToken) loadingMore.value = false
   }
-  loadingMore.value = false
 }
 function pickCat(key) {
   if (cat.value === key) return
@@ -182,18 +187,24 @@ function pickCat(key) {
   expanded.value = null
   refreshError.value = ''
   moreError.value = ''
+  loadMoreToken++
   loadingMore.value = false
   load(true)
 }
 async function readAll() {
   if (busy.value) return
   busy.value = true
+  const catAt = cat.value
   try {
     // 分类页只标本类（types 范围），不连其他类/系统通知一起清；全部页旧口径
-    const types = CATS.find(c => c.key === cat.value)?.types || ''
+    const types = CATS.find(c => c.key === catAt)?.types || ''
     await api.post('/notifications/read', types ? { types: types.split(',') } : undefined)
-    items.value.forEach(n => (n.is_read = 1))
-    unread.value = 0
+    // 等待期间切了分类：眼前是新分类的列表，别把它们全标
+    // 已读、未读数也别清新分类的（六走）
+    if (catAt === cat.value) {
+      items.value.forEach(n => (n.is_read = 1))
+      unread.value = 0
+    }
     if (types) { const m = { ...unreadByType.value }; types.split(',').forEach(t => (m[t] = 0)); unreadByType.value = m }
     else unreadByType.value = {}
     toast.success(types ? tr('本类全部标为已读了，其他类没动') : tr('全部标为已读了'))
@@ -203,12 +214,15 @@ async function readAll() {
 async function delOne(n) {
   if (busyId.value) return
   busyId.value = n.id
+  const catAt = cat.value
   try {
     await api.delete('/notifications/' + n.id)
-    items.value = items.value.filter(x => x.id !== n.id)
-    serverOffset.value = Math.max(0, serverOffset.value - 1)
+    if (catAt === cat.value) {
+      items.value = items.value.filter(x => x.id !== n.id)
+      serverOffset.value = Math.max(0, serverOffset.value - 1)
+    }
     if (!n.is_read) decUnread(n)
-    if (!items.value.length && hasMore.value) load(true)
+    if (catAt === cat.value && !items.value.length && hasMore.value) load(true)
   } catch (e) { toast.error(humanError(e, tr('这条通知没删掉，可以重试'))) }
   busyId.value = null
 }
@@ -224,9 +238,11 @@ async function markSelectedRead() {
   if (!ids.length || busy.value) return
   busy.value = true
   try {
-    const unreadPicked = items.value.filter(n => picked.value.has(n.id) && !n.is_read).length
+    const idSet = new Set(ids)
+    const unreadPicked = items.value.filter(n => idSet.has(n.id) && !n.is_read).length
     await api.post('/notifications/read', { ids })
-    items.value.forEach(n => { if (picked.value.has(n.id) && !n.is_read) { n.is_read = 1; decUnread(n) } })
+    // 只标这次真发出去的几条，等待期间新勾的不算（六走）
+    items.value.forEach(n => { if (idSet.has(n.id) && !n.is_read) { n.is_read = 1; decUnread(n) } })
     toast.success(unreadPicked
       ? tr('已把 {a} 条标为已读，没勾的没动', { a: unreadPicked })
       : tr('勾选的本来就都是已读，没动其他通知'))
@@ -255,11 +271,17 @@ async function deleteSelected() {
   } catch (e) { toast.error(humanError(e, tr('删除没成功，通知还在，可以重试'))) }
   busy.value = false
 }
+const _itemBusy = new Set()
 async function onItem(n) {
   if (batch.value) { togglePick(n); return }
-  if (!n.is_read) {
-    try { await api.post('/notifications/read', { id: n.id }); n.is_read = 1; decUnread(n) } catch (e) { /* 不挡跳转 */ }
-  }
+  // 连点同一条：未读只扣一次、展开/收起不来回跳（六走）
+  if (_itemBusy.has(n.id)) return
+  _itemBusy.add(n.id)
+  try {
+    if (!n.is_read) {
+      try { await api.post('/notifications/read', { id: n.id }); n.is_read = 1; decUnread(n) } catch (e) { /* 不挡跳转 */ }
+    }
+  } finally { _itemBusy.delete(n.id) }
   if (['digest', 'admin_notice', 'admin_coins', 'redeem'].includes(n.type)) {
     expanded.value = expanded.value === n.id ? null : n.id
     return
