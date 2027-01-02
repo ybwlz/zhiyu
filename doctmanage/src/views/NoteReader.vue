@@ -3323,7 +3323,7 @@ audio.att-media { background: transparent; padding: 24px 16px; box-sizing: borde
 }
 .comment-input:focus { border-color: color-mix(in srgb, var(--brand-1) 55%, transparent); }
 .cmt-count { font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cmt-count.over { color: #b4442c; font-weight: 700; }
+.cmt-count.over { color: #b4442c; font-weight: var(--fw-bold); }
 .comment-send {
   box-sizing: border-box; line-height: 1.25; min-height: 40px; padding: 8px 18px; border: none; border-radius: 999px;
   background: var(--brand-1);

@@ -373,7 +373,7 @@
                 <AppIcon name="star" :filled="faved[item.n.id]" /> {{ item.n.favorites_count || 0 }}
               </button>
               <button class="fa-btn" :aria-label="$t('评论')" @click="openNoteComment(item.n.public_id || item.n.id)"><AppIcon name="chat" /> {{ item.n.comments_count || 0 }}</button>
-              <button class="fa-btn" :class="{ on: shared[item.n.id] }" :disabled="busyActions['share' + item.n.id]" :aria-label="$t('转发')" @click="shareNote(item.n)">
+              <button class="fa-btn" :class="{ on: shared[item.n.id] }" :disabled="busyActions['share' + item.n.id]" :aria-label="$t('分享')" @click="shareNote(item.n)">
                 <AppIcon name="megaphone" /> {{ item.n.shares_count || 0 }}
               </button>
             </div>

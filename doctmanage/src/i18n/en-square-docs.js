@@ -87,7 +87,7 @@ export default {
   '点赞': 'Likes',
   '收藏': 'Favorites',
   '评论': 'Comments',
-  '转发': 'Share',
+  '分享': 'Share',
   '查看完整榜单 ›': 'View full rankings ›',
   '加载更多（共 {total} 篇，已显示 {shown} 篇）': 'Load more ({shown} of {total} notes shown)',
   '已经到底啦': "You've reached the end",

@@ -50,6 +50,9 @@ const ALLOW = new Set([
   '签到', '专注', // earnRuleAction 按服务端规则名 includes 匹配
   '批准', '拒绝', // webMcpConfirm 拼 key 用（批准失败…/拒绝失败…整句在词典）
   '验证码已过期', '错误次数过多', // Login 按服务端原文匹配重置倒计时（显示经词典映射）
+  // 商城搜索别名串（webSync4 goodsSearchText）：中英双写供两种语言搜分类词，不上屏
+  '主题 theme', '装扮 头像框 frame', '装扮 徽章 badge', '装扮 导航栏 导航 nav',
+  '权益 额度 credits', '权益 置顶 pin', '权益 扩容 存储 storage', '宠物 伙伴 pet',
   '中', // 粗细档位名（细/中/粗）——中与方位词同形，渲染处经 $t 映射，见 en-final
 ])
 

@@ -22,7 +22,8 @@ test('动态页游客：不显示假的 0 条', () => {
 
 test('他人主页游客：阅读足迹不加载不展示（后端要登录，别报你的记录还在）', () => {
   const s = read('views/Profile.vue')
-  assert.match(s, /<section v-if="auth\.isLogin" class="heat-card"/, '热力图区游客不渲染')
+  assert.match(s, /<section v-if="auth\.isLogin[^"]*" class="heat-card"/, '热力图区游客不渲染')
+  assert.match(s, /if \(!auth\.isLogin\) return \/\/ 热力图接口要登录/, '游客不发注定 401 的热力图请求')
 })
 
 test('排行榜：顶部留白用 page-pad-top，标题不被固定顶栏盖住', () => {

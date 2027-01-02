@@ -189,6 +189,11 @@
             <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(gMsgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
             <div v-if="m.kind === 'recalled'" class="recall-row" :data-gmsg-id="m.id" :class="{ 'gmsg-highlight': highlightGMsg === m.id }">{{ $t(m.content) }}</div>
             <div v-else class="chat-row" :data-gmsg-id="m.id" :class="{ mine: m.sender_id === meId, 'gmsg-highlight': highlightGMsg === m.id, selected: selectMode && selectedIds.includes(m.id) }"
+              :tabindex="selectMode && selectScope === 'group' && canSelectMsg(m) ? 0 : -1"
+              :role="selectMode && selectScope === 'group' ? 'checkbox' : undefined"
+              :aria-checked="selectMode && selectScope === 'group' ? selectedIds.includes(m.id) : undefined"
+              :aria-label="selectMode && selectScope === 'group' ? $t('选择这条消息') : undefined"
+              @keydown.enter.prevent.self="onMsgRowKey($event, m, 'group')" @keydown.space.self="onMsgRowKey($event, m, 'group')"
               @contextmenu.prevent="openMsgMenu($event, m, 'group')"
               @pointerdown="startMsgLongPress($event, m, 'group')" @pointermove="onMsgPointerMove"
               @pointerup="cancelMsgLongPress" @pointerleave="cancelMsgLongPress" @pointercancel="cancelMsgLongPress"
@@ -303,6 +308,11 @@
               <div v-if="i === 0 || dateKey(m.created_at) !== dateKey(msgs[i - 1].created_at)" class="chat-date">{{ fmtDay(m.created_at) }}</div>
               <div v-if="m.kind === 'recalled'" class="recall-row" :data-dmsg-id="m.id" :class="{ 'gmsg-highlight': highlightDmMsg === m.id }">{{ $t(m.content) }}</div>
               <div v-else class="chat-row" :data-dmsg-id="m.id" :class="{ mine: m.mine, 'gmsg-highlight': highlightDmMsg === m.id, selected: selectMode && selectedIds.includes(m.id) }"
+                :tabindex="selectMode && selectScope === 'direct' && canSelectMsg(m) ? 0 : -1"
+                :role="selectMode && selectScope === 'direct' ? 'checkbox' : undefined"
+                :aria-checked="selectMode && selectScope === 'direct' ? selectedIds.includes(m.id) : undefined"
+                :aria-label="selectMode && selectScope === 'direct' ? $t('选择这条消息') : undefined"
+                @keydown.enter.prevent.self="onMsgRowKey($event, m, 'direct')" @keydown.space.self="onMsgRowKey($event, m, 'direct')"
                 @contextmenu.prevent="openMsgMenu($event, m, 'direct')"
                 @pointerdown="startMsgLongPress($event, m, 'direct')" @pointermove="onMsgPointerMove"
                 @pointerup="cancelMsgLongPress" @pointerleave="cancelMsgLongPress" @pointercancel="cancelMsgLongPress"
@@ -2780,6 +2790,12 @@ export default {
       if (scope !== this.selectScope || !this.canSelectMsg(m)) return
       this.selectedIds = toggleSelected(this.selectedIds, m.id)
     },
+    // 多选模式键盘等价路径：行聚焦后 Enter/空格勾选（.self 保证不抢气泡内按钮的键）
+    onMsgRowKey(e, m, scope) {
+      if (!this.selectMode || scope !== this.selectScope || !this.canSelectMsg(m)) return
+      e.preventDefault()
+      this.selectedIds = toggleSelected(this.selectedIds, m.id)
+    },
     openForward(msgs) {
       const list = (msgs || []).filter(m => this.canSelectMsg(m))
       this.msgMenu = null
@@ -3561,6 +3577,7 @@ export default {
 .chat-row { position: relative; }
 .chat-body.selecting { padding-left: 46px; padding-right: 46px; }
 .chat-row.selected .bubble { outline: 2px solid var(--brand-1); outline-offset: 1px; }
+.chat-row:focus-visible { outline: 2px solid var(--brand-1); outline-offset: 2px; border-radius: 12px; }
 .sel-check {
   position: absolute; top: 50%; transform: translateY(-50%);
   width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;

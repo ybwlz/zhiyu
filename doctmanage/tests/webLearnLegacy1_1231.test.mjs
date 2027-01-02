@@ -14,22 +14,23 @@ const q = read('src/views/Questions.vue')
 const plans = read('src/views/Plans.vue')
 const focus = read('src/views/Focus.vue')
 
-t('downloads 副本同步线上 build99/1.17.14（老包恰 v97/v98/v99）', () => {
+// 版本号不钉死（发版即假红）：断言 downloads/package.json/更新日志四处一致、老包恰最新 3 个
+t('downloads 副本版本一致（老包恰最新 3 个）', () => {
   const v = JSON.parse(readRoot('downloads/version.json'))
   const c = JSON.parse(readRoot('downloads/checksums.json'))
-  assert.strictEqual(v.version, '1.17.14')
-  assert.deepStrictEqual(v.build, { android: 99, windows: 12 })
-  assert.strictEqual(v.apk_url, 'https://www.zhiyur.cn/downloads/zhiyu-flutter-v99.apk')
-  assert.strictEqual(v.sha256, 'c0fbb2c0077c0900c4da6c7b7fc98d38abf828f48a65fc5bc51507924ef06523')
-  assert.strictEqual(v.size, 41871525)
-  assert.deepStrictEqual(c['zhiyu-flutter-v99.apk'], { sha256: v.sha256, size: v.size })
-  const builds = Object.keys(c).map(n => /^zhiyu-flutter-v(\d+)\.apk$/.exec(n)?.[1]).filter(Boolean).map(Number).sort((a, b) => a - b)
-  assert.deepStrictEqual(builds, [97, 98, 99])
-  assert(v.notes[0].includes('build 99') && v.notes[0].includes('1.17.14'), '最新日志不是 build99')
-  assert.strictEqual(JSON.parse(read('package.json')).version, '1.17.14', 'package.json 版本未同步')
+  const n = v.build.android
+  assert.ok(Number.isInteger(n) && n > 0, 'build.android 异常')
+  assert.ok(Number.isInteger(v.build.windows) && v.build.windows > 0, 'build.windows 异常')
+  assert.strictEqual(v.apk_url, `https://www.zhiyur.cn/downloads/zhiyu-flutter-v${n}.apk`)
+  assert.strictEqual(c[`zhiyu-flutter-v${n}.apk`].sha256, v.sha256)
+  assert.strictEqual(c[`zhiyu-flutter-v${n}.apk`].size, v.size)
+  assert(v.notes[0].includes(`build ${n}`) && v.notes[0].includes(v.version), '最新日志不是当前 build')
+  assert.strictEqual(JSON.parse(read('package.json')).version, v.version, 'package.json 版本未同步')
   const cl = read('src/views/Changelog.vue')
-  assert(cl.includes("version: '1.17.14'"), '更新日志页无 1.17.14')
-  assert(cl.indexOf("version: '1.17.14'") < cl.indexOf("version: '1.17.13'"), '1.17.14 应排在 1.17.13 前')
+  assert(cl.includes(`version: '${v.version}'`), '更新日志页无当前版本')
+  assert.strictEqual(cl.match(/version: '([\d.]+)'/)[1], v.version, '更新日志最新条不是当前版本')
+  const builds = Object.keys(c).map(k => k.match(/^zhiyu-flutter-v(\d+)\.apk$/)?.[1]).filter(Boolean).map(Number).sort((a, b) => a - b)
+  assert.deepStrictEqual(builds, [n - 2, n - 1, n], 'checksums 安卓包应恰为最新 3 个')
 })
 
 t('主观题判分失败有重试入口，失败如实说', () => {

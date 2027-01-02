@@ -18,18 +18,21 @@ const q = read('src/views/Questions.vue')
 const cards = read('src/views/Flashcards.vue')
 const sync2 = read('src/utils/webSync2.js')
 
-t('downloads 副本同步线上 build99/1.17.14', () => {
+// 版本号不钉死（发版即假红）：断言 downloads/package.json/更新日志四处一致
+t('downloads 副本与 package.json/更新日志版本一致', () => {
   const v = JSON.parse(readRoot('downloads/version.json'))
   const c = JSON.parse(readRoot('downloads/checksums.json'))
-  assert.strictEqual(v.version, '1.17.14')
-  assert.deepStrictEqual(v.build, { android: 99, windows: 12 })
-  assert.strictEqual(v.apk_url, 'https://www.zhiyur.cn/downloads/zhiyu-flutter-v99.apk')
-  assert.strictEqual(c['zhiyu-flutter-v99.apk'].sha256, v.sha256)
-  assert.strictEqual(c['zhiyu-flutter-v99.apk'].size, v.size)
-  assert(v.notes[0].includes('build 99'), '最新日志不是 build99')
-  const pkg = JSON.parse(read('package.json'))
-  assert.strictEqual(pkg.version, '1.17.14', 'package.json 版本未同步')
-  assert(read('src/views/Changelog.vue').includes("version: '1.17.14'"), '更新日志页无 1.17.14')
+  const n = v.build.android
+  assert.ok(Number.isInteger(n) && n > 0, 'build.android 异常')
+  assert.ok(Number.isInteger(v.build.windows) && v.build.windows > 0, 'build.windows 异常')
+  assert.strictEqual(v.apk_url, `https://www.zhiyur.cn/downloads/zhiyu-flutter-v${n}.apk`)
+  assert.strictEqual(c[`zhiyu-flutter-v${n}.apk`].sha256, v.sha256)
+  assert.strictEqual(c[`zhiyu-flutter-v${n}.apk`].size, v.size)
+  assert(v.notes[0].includes(`build ${n}`) && v.notes[0].includes(v.version), '最新日志不是当前 build')
+  assert.strictEqual(JSON.parse(read('package.json')).version, v.version, 'package.json 版本未同步')
+  const cl = read('src/views/Changelog.vue')
+  assert(cl.includes(`version: '${v.version}'`), '更新日志页无当前版本')
+  assert.strictEqual(cl.match(/version: '([\d.]+)'/)[1], v.version, '更新日志最新条不是当前版本')
 })
 
 t('错题重做进 URL、不冲掉本轮练习、重做完能回错题本', () => {
