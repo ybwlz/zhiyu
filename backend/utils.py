@@ -189,7 +189,7 @@ DOC_SELECT = """SELECT d.id, d.type, d.title, d.slug, d.public_id, d.visibility,
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     (SELECT COUNT(*) FROM note_shares ns WHERE ns.doc_id=d.id) AS shares_count,
     CAST(d.updated_at AS CHAR) as updated_at, CAST(d.created_at AS CHAR) as created_at,
-    d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id, COALESCE(u.banned,0) AS author_banned"""
+    d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS author_username, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS author_avatar, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.public_id END AS author_public_id, COALESCE(u.banned,0) AS author_banned"""
 
 # resources 切读过渡形态的 SELECT（与 DOC_SELECT 返回完全相同的键，见 resource_read.py）：
 # resources 拥有的列（id/title/visibility/origin/folder/version/时间/user_id）取 r.*，
@@ -204,7 +204,7 @@ RES_DOC_SELECT = """SELECT r.id, d.type, r.title, d.slug, d.public_id, r.visibil
     (SELECT COUNT(*) FROM handwriting_pages h WHERE h.doc_id=d.id) AS ink_pages,
     (SELECT COUNT(*) FROM note_shares ns WHERE ns.doc_id=d.id) AS shares_count,
     CAST(r.updated_at AS CHAR) as updated_at, CAST(r.created_at AS CHAR) as created_at,
-    r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, u.username AS author_username, u.avatar AS author_avatar, u.avatar_index AS author_avatar_index, u.public_id AS author_public_id, COALESCE(u.banned,0) AS author_banned"""
+    r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS author_nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS author_username, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS author_avatar, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.public_id END AS author_public_id, COALESCE(u.banned,0) AS author_banned"""
 
 # ── 用户等级（QQ 式）：写笔记、被点赞、被收藏都涨经验 ──
 # 经验 = 笔记数×10 + 被点赞数×2 + 被收藏数×3

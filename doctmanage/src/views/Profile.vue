@@ -24,7 +24,7 @@ const uid = computed(() => resolvedId.value)
 const isMe = computed(() => auth.isLogin && auth.user?.id === uid.value)
 // 注销/主页未公开：后端下发 cancelled / profile_private，前端必须认——
 // 不摆注定失败的关注/好友/消息按钮，热力与 tab 不装假空态，明说状态。
-const profileRestricted = computed(() => !isMe.value && !!(profile.value?.cancelled || profile.value?.profile_private))
+const profileRestricted = computed(() => !isMe.value && !!(profile.value?.cancelled || profile.value?.profile_private || profile.value?.restricted))
 // 顶栏撤掉后：自己主页的汉堡放进封面右上角（仅手机端显示），点开全局「我的菜单」抽屉（MyMenu 监听此事件）
 const openProfileDrawer = () => window.dispatchEvent(new CustomEvent('zhiyu:open-profile-drawer'))
 const profile = ref(null)
@@ -656,7 +656,7 @@ watch(() => route.query.tab, (t) => {
           <button type="button" class="hstat" @click="goFollows('followers')"><b>{{ profile.followers_count ?? 0 }}</b><span>{{ $t('粉丝') }}</span></button>
           <span class="hstat"><b>{{ profile.received_likes ?? 0 }}</b><span>{{ $t('获赞') }}</span></span>
         </div>
-        <p v-if="profileRestricted" class="restricted-note">{{ profile.cancelled ? $t('这个账号已注销，主页不再开放') : $t('TA 的主页未公开') }}</p>
+        <p v-if="profileRestricted" class="restricted-note">{{ profile.cancelled ? $t('这个账号已注销，主页不再开放') : profile.restricted ? $t('这个账号暂时不可用') : $t('TA 的主页未公开') }}</p>
         <p v-if="isMe" class="hero-sub">
           <span v-if="folderCount !== null">{{ folderCount }} {{ $t('个文件夹') }}</span>
           <span v-if="streak !== null">{{ streak }} {{ $t('天连续复习') }}</span>
@@ -718,8 +718,8 @@ watch(() => route.query.tab, (t) => {
 
 
       <div v-if="profileRestricted" class="center empty restricted-state">
-        <p>{{ profile.cancelled ? $t('这个账号已注销') : $t('TA 的主页未公开') }}</p>
-        <p>{{ profile.cancelled ? $t('公开笔记会保留，作者显示为已注销用户；这里不再开放关注、好友和消息。') : $t('TA 设置了主页不公开，笔记、收藏和阅读足迹都不会在这里显示。') }}</p>
+        <p>{{ profile.cancelled ? $t('这个账号已注销') : profile.restricted ? $t('这个账号暂时不可用') : $t('TA 的主页未公开') }}</p>
+        <p>{{ profile.cancelled ? $t('公开笔记会保留，作者显示为已注销用户；这里不再开放关注、好友和消息。') : profile.restricted ? $t('这里暂时不开放关注、好友和消息，公开笔记也先不展示。') : $t('TA 设置了主页不公开，笔记、收藏和阅读足迹都不会在这里显示。') }}</p>
         <button type="button" class="series-btn primary" @click="$router.push('/zhiyu/notes')">{{ $t('去广场看看') }}</button>
       </div>
       <!-- 热力图只在学习统计页（/zhiyu/user/stats）展示，这里不重复；连续天数只留计数行里的数字 -->

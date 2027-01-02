@@ -550,24 +550,31 @@ def follow_toggle(user=None):
     desired = data.get('following')
     if desired is not None and not isinstance(desired, bool):
         return jsonify({'error': '关注状态只能是开或关'}), 400
-    try:
-        target = int(data.get('user_id') or 0)
-    except (TypeError, ValueError):
-        target = 0
-    if isinstance(data.get('user_id'), bool) or not target or target == user['id']:
+    # user_id 只认正整数：小数此前 int() 截断会关注到别人（六走）
+    target = data.get('user_id')
+    if isinstance(target, str) and target.isdigit():
+        target = int(target)
+    if isinstance(target, bool) or not isinstance(target, int) \
+            or target <= 0 or target == user['id']:
         return jsonify({'error': '参数错误'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, cancelled_at, banned FROM users WHERE id=%s", (target,))
+            cur.execute("SELECT id, cancelled_at, banned, profile_visible,"
+                        " search_visible, following_public FROM users"
+                        " WHERE id=%s", (target,))
             _t = cur.fetchone()
             if not _t:
                 return jsonify({'error': '用户不存在'}), 404
             cur.execute("SELECT id FROM follows WHERE follower_id=%s AND followee_id=%s", (user['id'], target))
             row = cur.fetchone()
             # 封禁/注销只拦新建关注；封禁前已关注的必须能取关掉，
-            # 否则关注列表里永远躺着删不掉的人
-            if not row and (_t.get('cancelled_at') or _t.get('banned')):
+            # 否则关注列表里永远躺着删不掉的人。主页未公开/关了
+            # 被搜到的人同样不能新关注（与加好友/搜人同口径，六走），
+            # 已关注的取关不受影响。
+            if not row and (_t.get('cancelled_at') or _t.get('banned')
+                            or not _t.get('profile_visible', 1)
+                            or not _t.get('search_visible', 1)):
                 return jsonify({'error': '用户不存在'}), 404
             want = desired if desired is not None else not row
             newly = False
@@ -579,6 +586,12 @@ def follow_toggle(user=None):
             following = want
             cur.execute("SELECT COUNT(*) AS c FROM follows WHERE followee_id=%s", (target,))
             followers_count = cur.fetchone()['c']
+            # 关注列表不公开/主页未公开时计数同主页口径遮蔽，
+            # 不能从关注响应里拿到真粉丝数（六走）
+            if not _t.get('following_public', 1) \
+                    or not _t.get('profile_visible', 1):
+                if user.get('role') != 'admin':
+                    followers_count = 0
             if newly:
                 # 新关注通知（通知中心/App 早有 follow 分类，后端此前从未生成；
                 # 偏好里关掉 follow 的人不生成，见 notification_prefs）
@@ -619,6 +632,25 @@ def _mark_following(cur, viewer, rows):
         r['is_me'] = bool(viewer and viewer['id'] == r['id'])
 
 
+def _follow_list_visible(cur, viewer, uid):
+    """关注/粉丝列表目标门禁（六走）：主页未公开/已注销/被封禁
+    的人的名单对外隐藏（主页计数本就归零，列表不能直查绕过）；
+    本人照常，站长可看封禁者名单。"""
+    if viewer and viewer['id'] == uid:
+        return True
+    cur.execute("SELECT profile_visible, cancelled_at,"
+                " COALESCE(banned,0) AS banned FROM users WHERE id=%s",
+                (uid,))
+    r = cur.fetchone()
+    if not r:
+        return False
+    if r.get('cancelled_at'):
+        return bool(viewer and viewer.get('role') == 'admin')
+    if r.get('banned'):
+        return bool(viewer and viewer.get('role') == 'admin')
+    return bool(r.get('profile_visible', 1))
+
+
 @bp.route('/api/users/<int:uid>/followers', methods=['GET'])
 def user_followers(uid):
     """关注 TA 的人（粉丝）"""
@@ -631,8 +663,13 @@ def user_followers(uid):
             viewer = get_current_user()
             if not can_view_follow_list(cur, viewer['id'] if viewer else None, uid):
                 return jsonify([])
+            if not _follow_list_visible(cur, viewer, uid):
+                resp = jsonify([])
+                resp.headers['X-Total-Count'] = '0'
+                resp.headers['X-Has-More'] = '0'
+                return resp
             # f.id 兜底排序：同一秒关注多个人时翻页不重不漏
-            cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN 0 ELSE u.points END AS points, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN NULL ELSE u.bio END AS bio, u.public_id, u.public_id AS other_public_id
+            cur.execute("""SELECT u.id, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index, CASE WHEN u.cancelled_at IS NOT NULL OR (u.profile_visible=0 AND u.id<>%s) THEN 0 ELSE u.points END AS points, CASE WHEN u.cancelled_at IS NOT NULL OR (u.profile_visible=0 AND u.id<>%s) THEN NULL ELSE u.bio END AS bio, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.public_id END AS public_id, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.public_id END AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.follower_id
                 WHERE f.followee_id=%s ORDER BY f.created_at DESC, f.id DESC LIMIT %s OFFSET %s""", (viewer['id'] if viewer else 0, viewer['id'] if viewer else 0, uid, limit, offset))
             rows = cur.fetchall()
@@ -661,7 +698,12 @@ def user_following(uid):
             _row = cur.fetchone()
             if _row and not _row['following_public'] and not (viewer and viewer['id'] == uid):
                 return jsonify([])
-            cur.execute("""SELECT u.id, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar, u.avatar_index AS author_avatar_index, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN 0 ELSE u.points END AS points, CASE WHEN u.profile_visible=0 AND u.id<>%s THEN NULL ELSE u.bio END AS bio, u.public_id, u.public_id AS other_public_id
+            if not _follow_list_visible(cur, viewer, uid):
+                resp = jsonify([])
+                resp.headers['X-Total-Count'] = '0'
+                resp.headers['X-Has-More'] = '0'
+                return resp
+            cur.execute("""SELECT u.id, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar END AS avatar, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index, CASE WHEN u.cancelled_at IS NOT NULL OR (u.profile_visible=0 AND u.id<>%s) THEN 0 ELSE u.points END AS points, CASE WHEN u.cancelled_at IS NOT NULL OR (u.profile_visible=0 AND u.id<>%s) THEN NULL ELSE u.bio END AS bio, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.public_id END AS public_id, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.public_id END AS other_public_id
                 FROM follows f JOIN users u ON u.id=f.followee_id
                 WHERE f.follower_id=%s ORDER BY f.created_at DESC, f.id DESC LIMIT %s OFFSET %s""", (viewer['id'] if viewer else 0, viewer['id'] if viewer else 0, uid, limit, offset))
             rows = cur.fetchall()

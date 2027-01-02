@@ -10,6 +10,7 @@ export default {
   "写下你的评论…登录后发表，写的内容不会丢": "Write your comment… Log in to post; your text won't be lost",
   "请为专业、实用、易读、感悟各打 1-5 星": "Rate Expertise, Practicality, Readability, and Insight, 1–5 stars each",
   "评分成功，获得 2 知屿币": "Rated! You earned 2 Zhiyu coins",
+  "不能给自己的笔记评分": "You cannot rate your own note",
   "评分已更新": "Rating updated",
   "评分失败": "Rating failed",
   "已定位段落：": "Anchored to paragraph:",

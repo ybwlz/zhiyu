@@ -342,6 +342,8 @@ export default {
   "这个账号已注销，主页不再开放": "This account has been deleted; the profile is no longer available",
   "TA 的主页未公开": "This profile is private",
   "这个账号已注销": "This account has been deleted",
+  "这个账号暂时不可用": "This account is temporarily unavailable",
+  "这里暂时不开放关注、好友和消息，公开笔记也先不展示。": "Following, friends and messages are temporarily unavailable here, and public notes are not shown for now.",
   "公开笔记会保留，作者显示为已注销用户；这里不再开放关注、好友和消息。": "Public notes remain, shown as a deleted user. Following, friends and messages are no longer available here.",
   "TA 设置了主页不公开，笔记、收藏和阅读足迹都不会在这里显示。": "This user made their profile private, so notes, favorites and reading activity are not shown here.",
   "主页栏目": "Profile sections",

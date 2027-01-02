@@ -113,6 +113,8 @@ const toggleTag = (t) => {
   else rateForm.value.tags.push(t)
 }
 const submitRating = async () => {
+  if (busy.value) return
+  if (isMine.value) { toast.warning(tr('不能给自己的笔记评分')); return }
   if (!ratingLoaded.value) { toast.warning(tr('评分没加载出来，先重新加载，免得覆盖你原来的评分')); return }
   const vals = [rateForm.value.professional, rateForm.value.practical, rateForm.value.readable, rateForm.value.insight]
   if (vals.some(v => v < 1 || v > 5)) { toast.warning(tr('请为专业、实用、易读、感悟各打 1-5 星')); return }
@@ -1905,6 +1907,7 @@ const aiSummary = async () => {
 const authorOpen = ref(false)
 const rateSectionOpen = ref(false)
 const author = ref(null)
+const authorRestricted = computed(() => !!(author.value?.cancelled || author.value?.restricted || author.value?.profile_private))
 const authorNotes = ref([])
 const friendState = ref('')
 const loadAuthor = async () => {
@@ -2240,12 +2243,12 @@ const sendFriendReq = async () => {
               <div class="author-name" tabindex="0" role="button" :aria-label="$t('查看') + (author.nickname || author.username) + $t('的主页')" @keydown.enter.prevent.self="goUser(author.public_id || author.id)" @keydown.space.prevent.self="goUser(author.public_id || author.id)" @click="goUser(author.public_id || author.id)">
                 {{ author.nickname || author.username }}
                 <span v-if="author.badge === 'scholar'" class="badge-gold"><AppIcon name="award" /> {{ $t('学霸') }}</span>
-                <span class="author-uid">@{{ author.username }}</span>
+                <span v-if="author.username" class="author-uid">@{{ author.username }}</span>
               </div>
               <div class="author-bio">{{ author.bio || $t('这个人很懒，什么也没写') }}</div>
             </div>
           </div>
-          <div class="author-right">
+          <div v-if="!authorRestricted" class="author-right">
             <button v-if="auth.user?.id !== author.id" class="fr-btn" :disabled="followBusy" @click="toggleFollowAuthor">{{ author.is_following ? $t('已关注') : $t('＋ 关注') }}</button>
             <button v-if="auth.isLogin && auth.user?.id !== author.id && !friendState" class="fr-btn" :disabled="friendReqBusy" @click="sendFriendReq">{{ friendReqBusy ? $t('发送中…') : $t('＋ 加好友') }}</button>
             <button v-else-if="friendState === '待处理'" class="fr-btn" @click="router.push('/zhiyu/friends?tab=friends')">{{ $t('对方申请了你，去处理') }}</button>
@@ -2269,7 +2272,8 @@ const sendFriendReq = async () => {
           </button>
           <div v-show="rateSectionOpen" class="rate-section">
           <div class="rate-bar">
-            <button class="rate-btn" @click="openRate"><AppIcon name="star" /> {{ $t('主题评分') }}</button>
+            <button v-if="!isMine" class="rate-btn" @click="openRate"><AppIcon name="star" /> {{ $t('主题评分') }}</button>
+            <span v-if="isMine" class="rate-count">{{ $t('不能给自己的笔记评分') }}</span>
             <span v-if="ratingLoaded" class="rate-count">{{ rating.count }} {{ $t('人已评分') }}</span>
             <span v-else-if="ratingError" class="rate-count">{{ $t('评分没加载出来，已有评分还在') }}
               <button type="button" class="rate-retry" @click="loadRating">{{ $t('重新加载') }}</button></span>

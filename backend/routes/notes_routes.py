@@ -139,6 +139,9 @@ def note_rate(doc_id, user=None):
     row, err = fetch_doc_visible(doc_id=doc_id)
     if err:
         return err
+    # 自己给自己评分既涨分又得币（六走）：评分是读者评价，作者不参与
+    if row.get('user_id') and row['user_id'] == user['id']:
+        return jsonify({'error': '不能给自己的笔记评分'}), 400
     data = request.get_json(silent=True) or {}
     dims = {}
     for k in ('professional', 'practical', 'readable', 'insight'):
@@ -463,6 +466,12 @@ def note_comment(doc_id, user=None):
     try:
         with conn.cursor() as cur:
             parent_id = data.get('parent_id')
+            # parent_id 只认正整数：列表/字典/布尔/小数此前进 SQL
+            # 会 500 或被截断成别的评论，明说 400
+            if parent_id is not None and (isinstance(parent_id, bool)
+                                          or not isinstance(parent_id, int)
+                                          or parent_id <= 0):
+                return jsonify({'error': '回复的评论不对'}), 400
             if parent_id:
                 cur.execute("SELECT id FROM note_comments WHERE id=%s AND doc_id=%s", (parent_id, doc_id))
                 if not cur.fetchone():
@@ -530,12 +539,14 @@ def note_download(doc_id, user=None):
     denied = _check_download_allowed(row, user)
     if denied:
         return denied
-    conn = get_conn()
-    try:
-        bump_doc_count(conn, doc_id, 'downloads_count', 1)
-        conn.commit()
-    finally:
-        conn.close()
+    # 空正文前端明说没什么可下载、不落文件：计数不能先涨（六走）
+    if (row.get('content') or '').strip():
+        conn = get_conn()
+        try:
+            bump_doc_count(conn, doc_id, 'downloads_count', 1)
+            conn.commit()
+        finally:
+            conn.close()
     return jsonify({'success': True, 'title': row['title'], 'content': row.get('content', '')})
 
 

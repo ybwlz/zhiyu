@@ -5,7 +5,7 @@ import hmac
 import os
 import re
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from werkzeug.security import check_password_hash
 
@@ -231,8 +231,11 @@ def user_profile(uid):
                 if u.get('banned'):
                     # 资料同口径遮蔽：简介/喜好/封面/徽章/币/阅读时长不外露
                     for _k in ('bio', 'interests', 'gender', 'region',
-                               'birthday', 'cover', 'badge'):
+                               'birthday', 'cover', 'badge', 'avatar_frame'):
                         u[_k] = None
+                    # 前端认 restricted 不摆必失败的关注/好友/消息按钮，
+                    # 不直接下发 banned 状态（六走）
+                    u['restricted'] = True
                     u['points'] = 0
                     u['read_seconds'] = 0
                     u['public_notes'] = 0
@@ -349,6 +352,16 @@ def _fav_like_list(uid, table, public_col):
                     return jsonify({'items': [], 'total': 0, 'page': page,
                                     'limit': limit, 'has_more': False}
                                    if paged else [])
+            # 已注销用户的收藏/点赞对外隐藏（主页只回注销状态，
+            # 活动列表不能直查绕过，六走）
+            if not is_self:
+                cur.execute("SELECT cancelled_at FROM users WHERE id=%s",
+                            (uid,))
+                _c = cur.fetchone()
+                if _c and _c['cancelled_at']:
+                    return jsonify({'items': [], 'total': 0, 'page': page,
+                                    'limit': limit, 'has_more': False}
+                                   if paged else [])
             if use_resources():
                 select = RES_DOC_SELECT
                 from_sql = (f"FROM {table} a "
@@ -450,6 +463,17 @@ def update_profile(user=None):
         _nick = data['nickname'].strip()
         if _nick and not (2 <= len(_nick) <= 32):
             return jsonify({'error': '昵称要 2–32 个字符'}), 400
+    # 超长/非法值明说 400，不静默截断或保留旧值还报成功（六走）
+    for _f, _max, _label in (('bio', 200, '简介'), ('home_signature', 40, '签名'),
+                             ('interests', 200, '兴趣'), ('region', 64, '地区')):
+        if data.get(_f) is not None and len(data[_f].strip()) > _max:
+            return jsonify({'error': '%s最多 %d 个字，删掉一些再保存' % (_label, _max)}), 400
+    if data.get('gender') is not None and data['gender'].strip() not in ('', '男', '女', '保密'):
+        return jsonify({'error': '性别不对，刷新后再选一次'}), 400
+    if data.get('avatar_index') is not None:
+        _ai = data['avatar_index']
+        if isinstance(_ai, bool) or not isinstance(_ai, int) or not (0 <= _ai <= 5):
+            return jsonify({'error': '头像不对，刷新后再选一次'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -464,15 +488,19 @@ def update_profile(user=None):
             home_signature = row['home_signature'] if data.get('home_signature') is None else ((data.get('home_signature') or '').strip()[:40] or None)
             interests = row['interests'] if data.get('interests') is None else ((data.get('interests') or '').strip()[:200] or None)
             avatar = row['avatar'] if data.get('avatar') is None else ((data.get('avatar') or '').strip()[:255] or None)
+            # 头像只能是本人上传/历史里的（同 apply 口径）：任意填他人
+            # 路径或外链会冒用头像、让访客加载外链图，还能删历史释放
+            # 他人文件引用（六走）。清空与保持原值放行。
+            if avatar and avatar != row['avatar']:
+                cur.execute("SELECT id FROM user_avatars WHERE user_id=%s"
+                            " AND kind='url' AND value=%s",
+                            (user['id'], avatar))
+                if not cur.fetchone():
+                    return jsonify({'error': '该头像不属于你'}), 403
             # 选中的默认头像插画下标：只接受 0-5 的整数，非法值直接丢弃、保持原值
             avatar_index = row['avatar_index']
             if data.get('avatar_index') is not None:
-                try:
-                    _ai = int(data.get('avatar_index'))
-                    if 0 <= _ai <= 5:
-                        avatar_index = _ai
-                except (TypeError, ValueError):
-                    pass
+                avatar_index = data['avatar_index']
             likes_public = row['likes_public'] if data.get('likes_public') is None else (1 if data.get('likes_public') else 0)
             favorites_public = row['favorites_public'] if data.get('favorites_public') is None else (1 if data.get('favorites_public') else 0)
             # 隐私全面化字段：未传保持原值（老客户端不传也不清）
@@ -488,9 +516,7 @@ def update_profile(user=None):
             if data.get('dm_permission') in ('all', 'followers', 'none'):
                 dm_permission = data['dm_permission']
             # 个人信息（编辑资料页新增；非法值直接丢弃、保持原值）
-            gender = row['gender'] if data.get('gender') is None else ((data.get('gender') or '').strip()[:8] or None)
-            if gender not in (None, '男', '女', '保密'):
-                gender = row['gender']
+            gender = row['gender'] if data.get('gender') is None else ((data.get('gender') or '').strip() or None)
             birthday = row['birthday'] if data.get('birthday') is None else ((data.get('birthday') or '').strip() or None)
             if birthday is not None:
                 # 非法/未来生日明说 400，不假装保存成功却悄悄保留旧值
@@ -890,8 +916,11 @@ def user_today(user=None):
         with conn.cursor() as cur:
             cur.execute("SELECT points, ai_used, ai_quota_bonus FROM users WHERE id=%s", (user['id'],))
             u = cur.fetchone()
+            _today_cn = datetime.now(timezone(timedelta(hours=8))).date()
             cur.execute("""SELECT COALESCE(SUM(seconds), 0) AS secs FROM read_logs
-                           WHERE user_id=%s AND created_at >= CURDATE()""", (user['id'],))
+                           WHERE user_id=%s
+                           AND DATE(CONVERT_TZ(created_at,'+00:00','+08:00')) = %s""",
+                        (user['id'], str(_today_cn)))
             today_read = cur.fetchone()['secs'] or 0
     finally:
         conn.close()
@@ -945,10 +974,23 @@ def user_heatmap(user=None):
                 _b = cur.fetchone()
                 if _b and _b['banned']:
                     return jsonify({'days': days, 'data': []})
-            # 90 天含今天：起点是 89 天前，INTERVAL 90 会多带一天（91 天）
-            cur.execute("""SELECT DATE(created_at) AS d, SUM(seconds) AS secs, COUNT(*) AS cnt
-                FROM read_logs WHERE user_id=%s AND created_at >= CURDATE() - INTERVAL %s DAY
-                GROUP BY DATE(created_at)""", (uid, days - 1))
+            # 已注销用户的阅读活动对外隐藏（六走，同收藏/点赞口径）
+            if uid != user['id']:
+                cur.execute("SELECT cancelled_at FROM users WHERE id=%s",
+                            (uid,))
+                _c = cur.fetchone()
+                if _c and _c['cancelled_at']:
+                    return jsonify({'days': days, 'data': []})
+            # 日期按东八区算（created_at 存 UTC 墙钟，同 achievements
+            # 口径）：不转的话凌晨阅读记到昨天格子（六走）。
+            # 90 天含今天：起点是 89 天前。
+            _today_cn = datetime.now(timezone(timedelta(hours=8))).date()
+            _start_cn = _today_cn - timedelta(days=days - 1)
+            cur.execute("""SELECT DATE(CONVERT_TZ(created_at,'+00:00','+08:00')) AS d,
+                SUM(seconds) AS secs, COUNT(*) AS cnt
+                FROM read_logs WHERE user_id=%s
+                AND DATE(CONVERT_TZ(created_at,'+00:00','+08:00')) BETWEEN %s AND %s
+                GROUP BY d""", (uid, str(_start_cn), str(_today_cn)))
             rows = cur.fetchall()
     finally:
         conn.close()

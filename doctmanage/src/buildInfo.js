@@ -7,7 +7,7 @@
 //
 // 下次打新构建时，由构建方同步更新这里的数字，并同步更新 downloads/version.json
 // 里的 build 字段；两边数字一致时不弹提示。
-//   - android：旧安卓壳的本机构建 build26（现行手机版是 Flutter build 101，
+//   - android：旧安卓壳的本机构建 build26（现行手机版是 Flutter build 102，
 //     壳里查到新版会引导下 Flutter 包；不要把这里改成 94，改了旧壳就不再提示迁移）
 //   - windows：Windows 安装包 / 绿色包的构建，当前 build12（2026-12-01 的旧包，
 //     与 version.json 的 build.windows 必须一致，守卫测试锁着）

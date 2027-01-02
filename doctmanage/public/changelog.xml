@@ -6,7 +6,14 @@
     <link>https://www.zhiyur.cn/changelog</link>
     <description>知屿知识库的每一次迭代，都记录在这里。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Sat, 02 Jan 2027 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 03 Jan 2027 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>知屿 v1.17.17</title>
+      <link>https://www.zhiyur.cn/changelog#v1.17.17</link>
+      <guid isPermaLink="true">https://www.zhiyur.cn/changelog#v1.17.17</guid>
+      <pubDate>Sun, 03 Jan 2027 00:00:00 GMT</pubDate>
+      <description>阅览室设置、商城宠物、学习 AI、主页广场、消息逐页顺了一遍：删掉的书不被旧刷新带回来，兑换解锁连点不重复扣币，判断题不露英文，点赞收藏数字不被旧刷新盖回去，好友申请能撤回。</description>
+    </item>
     <item>
       <title>知屿 v1.17.16</title>
       <link>https://www.zhiyur.cn/changelog#v1.17.16</link>

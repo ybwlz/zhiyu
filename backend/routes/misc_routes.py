@@ -125,27 +125,47 @@ def reading_progress_get(user=None):
 @require_login
 def reading_progress_save(user=None):
     data = request.get_json(silent=True) or {}
-    try:
-        doc_id = int(data.get('doc_id') or 0)
-    except (TypeError, ValueError):
-        doc_id = 0
-    try:
-        pct = max(0, min(100, int(data.get('pct') or 0)))
-    except (TypeError, ValueError):
-        pct = 0
+    # 类型严格认（六走）：布尔/小数此前被截断成别的篇/别的进度，
+    # finished 传字符串 "false" 还会被当真值标读完
+    doc_id = data.get('doc_id')
+    pct = data.get('pct')
+    if isinstance(doc_id, str) and doc_id.isdigit():
+        doc_id = int(doc_id)
+    if isinstance(doc_id, bool) or not isinstance(doc_id, int) or doc_id <= 0:
+        return jsonify({'error': '缺少笔记'}), 400
+    if isinstance(pct, bool) or not isinstance(pct, int):
+        return jsonify({'error': '阅读进度不对'}), 400
+    pct = max(0, min(100, pct))
+    if data.get('finished') is not None and not isinstance(data.get('finished'), bool):
+        return jsonify({'error': '阅读进度不对'}), 400
     heading = text_field(data, 'heading')[:255] or None
     finished = 1 if data.get('finished') else (1 if pct >= 98 else 0)
-    if not doc_id:
-        return jsonify({'error': '缺少笔记'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            # 阅读进度存在性（resources 切读：纯元数据）
+            # 只能给自己能看的篇存进度（六走）：他人私密/回收站/
+            # 封禁作者的篇此前也能存，继续阅读里还会冒出来
             if use_resources():
-                cur.execute("SELECT id FROM resources WHERE id=%s AND deleted_at IS NULL", (doc_id,))
+                cur.execute("SELECT r.id, r.visibility, r.user_id,"
+                            " COALESCE(u.banned,0) AS author_banned"
+                            " FROM resources r LEFT JOIN users u"
+                            " ON u.id=r.user_id"
+                            " WHERE r.id=%s AND r.deleted_at IS NULL",
+                            (doc_id,))
             else:
-                cur.execute("SELECT id FROM docs WHERE id=%s", (doc_id,))
-            if not cur.fetchone():
+                cur.execute("SELECT d.id, d.visibility, d.user_id,"
+                            " COALESCE(u.banned,0) AS author_banned"
+                            " FROM docs d LEFT JOIN users u"
+                            " ON u.id=d.user_id"
+                            " WHERE d.id=%s AND d.trashed_at IS NULL",
+                            (doc_id,))
+            _d = cur.fetchone()
+            if not _d:
+                return jsonify({'error': '笔记不存在'}), 404
+            _mine = _d.get('user_id') == user['id']
+            if user.get('role') != 'admin' and not _mine and (
+                    _d.get('visibility') != 'public'
+                    or _d.get('author_banned')):
                 return jsonify({'error': '笔记不存在'}), 404
             cur.execute(
                 "INSERT INTO reading_progress (user_id, doc_id, pct, heading, finished) VALUES (%s, %s, %s, %s, %s) "
@@ -289,21 +309,28 @@ def api_feed():
             if uid_f and not can_view_profile(
                     cur, _viewer['id'] if _viewer else None, uid_f):
                 return jsonify([])
-            cur.execute(f"""SELECT {_doc_cols}, 'doc' AS act, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
+            # 已注销用户的动态对外隐藏（主页只回注销状态，六走）
+            if uid_f and not (_viewer and _viewer['id'] == uid_f):
+                cur.execute("SELECT cancelled_at FROM users WHERE id=%s",
+                            (uid_f,))
+                _c = cur.fetchone()
+                if _c and _c['cancelled_at']:
+                    return jsonify([])
+            cur.execute(f"""SELECT {_doc_cols}, 'doc' AS act, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index
                            FROM {_doc_from}
                            WHERE {_vis} = 'public'{_alive}{_ban_actor}""" + uid_where + f" ORDER BY {_ts_col} DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'doc', 'doc_id': r['id'], 'doc_public_id': r['public_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             like_where = " AND nl.user_id = %s" if uid_f else ""
-            cur.execute(f"""SELECT nl.doc_id, {_title}, nl.created_at AS ts, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
+            cur.execute(f"""SELECT nl.doc_id, {_title}, nl.created_at AS ts, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index
                            FROM note_likes nl JOIN {_join.format(alias='nl')} JOIN users u ON u.id = nl.user_id
                            WHERE {_vis} = 'public'{_alive}{_ban_actor}{_ban_author}""" + like_where + " ORDER BY nl.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'like', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             com_where = " AND nc.user_id = %s" if uid_f else ""
-            cur.execute(f"""SELECT nc.doc_id, {_title}, nc.created_at AS ts, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index, nc.content
+            cur.execute(f"""SELECT nc.doc_id, {_title}, nc.created_at AS ts, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index, nc.content
                            FROM note_comments nc JOIN {_join.format(alias='nc')} JOIN users u ON u.id = nc.user_id
                            WHERE {_vis} = 'public'{_alive}{_ban_actor}{_ban_author}""" + com_where + " ORDER BY nc.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
@@ -311,16 +338,16 @@ def api_feed():
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index'),
                                        'snippet': (r['content'] or '')[:30]}))
             fav_where = " AND nf.user_id = %s" if uid_f else ""
-            cur.execute(f"""SELECT nf.doc_id, {_title}, nf.created_at AS ts, u.username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.avatar_index AS author_avatar_index
+            cur.execute(f"""SELECT nf.doc_id, {_title}, nf.created_at AS ts, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index
                            FROM note_favorites nf JOIN {_join.format(alias='nf')} JOIN users u ON u.id = nf.user_id
                            WHERE {_vis} = 'public'{_alive}{_ban_actor}{_ban_author}""" + fav_where + " ORDER BY nf.created_at DESC LIMIT 5", uid_args)
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'favorite', 'doc_id': r['doc_id'], 'doc_title': r['title'],
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
             if uid_f:
-                cur.execute("SELECT username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users WHERE id=%s" + ("" if _see_banned else " AND COALESCE(banned,0)=0"), (uid_f,))
+                cur.execute("SELECT CASE WHEN cancelled_at IS NOT NULL THEN '' ELSE username END AS username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, CASE WHEN cancelled_at IS NOT NULL THEN NULL ELSE avatar_index END AS author_avatar_index, created_at AS ts FROM users WHERE id=%s" + ("" if _see_banned else " AND COALESCE(banned,0)=0"), (uid_f,))
             else:
-                cur.execute("SELECT username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, avatar_index AS author_avatar_index, created_at AS ts FROM users" + ("" if _see_banned else " WHERE COALESCE(banned,0)=0") + " ORDER BY id DESC LIMIT 3")
+                cur.execute("SELECT CASE WHEN cancelled_at IS NOT NULL THEN '' ELSE username END AS username, CASE WHEN cancelled_at IS NOT NULL THEN '已注销用户' ELSE nickname END AS nickname, CASE WHEN cancelled_at IS NOT NULL THEN NULL ELSE avatar_index END AS author_avatar_index, created_at AS ts FROM users" + ("" if _see_banned else " WHERE COALESCE(banned,0)=0") + " ORDER BY id DESC LIMIT 3")
             for r in cur.fetchall():
                 rows.append((r['ts'], {'type': 'user', 'doc_id': None, 'doc_title': None,
                                        'username': r['username'], 'nickname': r['nickname'], 'author_avatar_index': r.get('author_avatar_index')}))
@@ -348,13 +375,13 @@ def changelog_digest():
             # 更新日志文档动态（resources 切读：resources JOIN docs 过渡形态）
             if use_resources():
                 cur.execute("""SELECT r.title, d.type, r.id, d.public_id, CAST(r.updated_at AS CHAR) AS ts,
-                r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index
+                r.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index
                 FROM resources r JOIN docs d ON d.id=r.id LEFT JOIN users u ON r.user_id=u.id
                 WHERE r.updated_at >= NOW() - INTERVAL %s DAY AND r.visibility='public' AND r.deleted_at IS NULL
                 ORDER BY r.updated_at DESC LIMIT 20""", (days,))
             else:
                 cur.execute("""SELECT d.title, d.type, d.id, d.public_id, CAST(d.updated_at AS CHAR) AS ts,
-                d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index
+                d.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index
                 FROM docs d LEFT JOIN users u ON d.user_id=u.id
                 WHERE d.updated_at >= NOW() - INTERVAL %s DAY AND d.visibility='public' AND d.trashed_at IS NULL
                 ORDER BY d.updated_at DESC LIMIT 20""", (days,))
@@ -362,7 +389,7 @@ def changelog_digest():
             # 评论附带的笔记标题（resources 切读：标题在 resources）
             if use_resources():
                 cur.execute("""SELECT c.content, CAST(c.created_at AS CHAR) AS ts,
-                c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, r.title AS doc_title, c.doc_id
+                c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index, r.title AS doc_title, c.doc_id
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id
                 JOIN resources r ON c.doc_id=r.id AND r.deleted_at IS NULL
@@ -371,7 +398,7 @@ def changelog_digest():
                 ORDER BY c.created_at DESC LIMIT 20""", (days,))
             else:
                 cur.execute("""SELECT c.content, CAST(c.created_at AS CHAR) AS ts,
-                c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, u.username, u.avatar_index AS author_avatar_index, d.title AS doc_title, c.doc_id
+                c.user_id, CASE WHEN u.cancelled_at IS NOT NULL THEN '已注销用户' ELSE u.nickname END AS nickname, CASE WHEN u.cancelled_at IS NOT NULL THEN '' ELSE u.username END AS username, CASE WHEN u.cancelled_at IS NOT NULL THEN NULL ELSE u.avatar_index END AS author_avatar_index, d.title AS doc_title, c.doc_id
                 FROM note_comments c
                 LEFT JOIN users u ON c.user_id=u.id
                 JOIN docs d ON c.doc_id=d.id AND d.trashed_at IS NULL
