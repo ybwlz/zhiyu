@@ -66,22 +66,23 @@ const planTitle=computed(()=>typeof route.query.plan_title==='string'?route.quer
 const customMins=ref(40)
 const validMins=computed(()=>mins.value!=='custom'||(Number.isInteger(customMins.value)&&customMins.value>=1&&customMins.value<=180))
 const session=ref(null),sessionCat=ref(''),remain=ref(''),loadError=ref(''),busy=ref(false),paused=ref(false);let timer=null,endAt=0,autoFinishTried=false,pausedRemainSec=0
-async function load(){if(!ov.value)loading.value=true;try{[ov.value,cats.value,records.value]=await Promise.all([
+let loadSeq=0
+async function load(){const seq=++loadSeq;if(!ov.value)loading.value=true;try{const got=await Promise.all([
 api.get('/focus/overview').then(r=>r.data),api.get('/focus/categories').then(r=>r.data.categories||[]),
-api.get('/focus/records').then(r=>r.data.records||[])]);
+api.get('/focus/records').then(r=>r.data.records||[])]);if(seq!==loadSeq)return;[ov.value,cats.value,records.value]=got;
 loadError.value='';await restore()}catch(e){if(!ov.value)loadError.value=errMsg(e,tr('专注加载失败'))}
 // heatInit 必须在 loading 关掉后跑：loading 时热力图还没渲染，
 // heatWrap 为空、窄屏滚不到最近月份（2026-12-31 截图实测停在 1–6 月）
 loading.value=false;heatInit()}
 // 刷新/重进恢复：服务端有进行中的就接上计时（剩余以服务端 remaining_sec 为准）；
 // 过期未结自动收尾一次，失败留手动按钮、不每秒重试。
-async function restore(){try{const r=await api.get('/focus/current');const s=r.data.session;
+async function restore(seq=loadSeq){try{const r=await api.get('/focus/current');if(seq!==loadSeq)return;const s=r.data.session;
 if(!s){if(session.value&&!busy.value){clearInterval(timer);session.value=null;paused.value=false}return}
 session.value=s;sessionCat.value=s.category_name||'';paused.value=!!s.paused;
 clearInterval(timer);
 if(s.paused){pausedRemainSec=s.remaining_sec||0;remain.value=fmtRemain(pausedRemainSec);return}
 endAt=Date.now()+(s.remaining_sec||0)*1000;tick();timer=setInterval(tick,1000);
-if(s.expired&&!autoFinishTried){autoFinishTried=true;finish('done')}}catch(e){/* 恢复失败不挡页面，开始按钮照常 */}}
+if(s.expired&&!autoFinishTried&&!busy.value){autoFinishTried=true;finish('done')}}catch(e){/* 恢复失败不挡页面，开始按钮照常 */}}
 function fmtRemain(sec){const s=Math.max(0,Math.round(sec));return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
 async function pauseFocus(){if(!session.value||busy.value||paused.value)return;busy.value=true;
 try{const r=await api.post('/focus/pause',{session_id:session.value.id});const s=r.data.session;
@@ -93,10 +94,10 @@ try{const r=await api.post('/focus/resume',{session_id:session.value.id});const 
 paused.value=false;autoFinishTried=false;endAt=Date.now()+(s.remaining_sec||0)*1000;
 clearInterval(timer);tick();timer=setInterval(tick,1000);toast.success(tr('继续专注'))}
 catch(e){toast.error(errMsg(e,tr('恢复没保存，还在暂停，点一次重试')))}busy.value=false}
-function tick(){if(paused.value)return;const s=Math.max(0,Math.round((endAt-Date.now())/1000));remain.value=`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;if(s<=0&&!autoFinishTried){autoFinishTried=true;finish('done')}}
-async function start(){if(busy.value||!validMins.value)return;const dur=mins.value==='custom'?customMins.value:mins.value;busy.value=true;try{const r=await api.post('/focus/start',{duration_min:dur,category_id:catId.value,plan_id:planId.value});session.value=r.data.session;
+function tick(){if(paused.value)return;const s=Math.max(0,Math.round((endAt-Date.now())/1000));remain.value=`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;if(s<=0&&!autoFinishTried&&!busy.value){autoFinishTried=true;finish('done')}}
+async function start(){if(busy.value||!validMins.value)return;loadSeq++;const dur=mins.value==='custom'?customMins.value:mins.value;busy.value=true;try{const r=await api.post('/focus/start',{duration_min:dur,category_id:catId.value,plan_id:planId.value});session.value=r.data.session;
 sessionCat.value=cats.value.find(c=>c.id===catId.value)?.name||'';paused.value=false;endAt=Date.now()+dur*60000;autoFinishTried=false;clearInterval(timer);tick();timer=setInterval(tick,1000)}catch(e){toast.error(errMsg(e,tr('开始失败，没开始计时，点一次重试')))}busy.value=false}
-async function finish(st){if(!session.value||busy.value)return;busy.value=true;const id=session.value.id;
+async function finish(st){if(!session.value||busy.value)return;loadSeq++;busy.value=true;const id=session.value.id;
 try{await api.post('/focus/finish',{session_id:id,status:st});clearInterval(timer);timer=null;session.value=null;paused.value=false;autoFinishTried=false;toast.success(st==='done'?tr('专注完成'):tr('已放弃这次'));load()}catch(e){toast.error(errMsg(e,tr('结束没保存，这次专注还在，点一次重试')))}busy.value=false}
 async function addCat(){if(!newCat.value.trim()||busy.value)return;busy.value=true;try{await api.post('/focus/categories',{name:newCat.value.trim()});newCat.value='';load()}catch(e){toast.error(errMsg(e,tr('添加失败，分类名还在')))}busy.value=false}
 const renameId=ref(null),renameName=ref('')

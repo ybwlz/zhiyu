@@ -68,7 +68,9 @@ class _FakeCursor:
         args = args or ()
         self.executed.append((sql, tuple(args)))
         s = ' '.join(sql.split())
-        if 'FROM focus_categories' in s and 'ORDER BY sort_order' in s:
+        if 'FROM users' in s and 'FOR UPDATE' in s:
+            self.result = [{'id': args[0]}]
+        elif 'FROM focus_categories' in s and 'ORDER BY sort_order' in s:
             self.result = self._cats_of(args[0])
         elif 'FROM focus_categories' in s and 'user_id=%s AND name=%s' in s:
             self.result = [c for c in self._cats_of(args[0])

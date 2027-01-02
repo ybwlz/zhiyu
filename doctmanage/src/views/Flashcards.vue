@@ -183,7 +183,9 @@ async function loadDue(keepDone = false) {
   } catch (e) { loadError.value = errMsg(e, tr('今日闪卡加载失败')) }
   loading.value = false
 }
+let listSeq = 0 // 切分组/搜索/加载更多竞态：旧响应不盖新列表、不拼错组
 async function loadAll(more = false) {
+  const seq = ++listSeq
   if (!more) { loading.value = true; loadError.value = ''; appliedQuery.value = cardQuery.value.trim(); appliedDeck.value = deckFilter.value }
   try {
     const params = { page: more ? page.value + 1 : 1, limit: 20 }
@@ -194,6 +196,7 @@ async function loadAll(more = false) {
       api.get('/flashcards', { params }),
       more ? Promise.resolve(null) : api.get('/flashcards/decks'),
     ])
+    if (seq !== listSeq) return
     const got = r.data.data?.items || []
     cards.value = more ? [...cards.value, ...got] : got
     if (more) page.value += 1; else page.value = 1
@@ -201,10 +204,11 @@ async function loadAll(more = false) {
     if (d) decks.value = d.data.data?.items || []
     moreError.value = ''
   } catch (e) {
+    if (seq !== listSeq) return
     if (more) moreError.value = errMsg(e, tr('更多卡片没加载出来，已看到的还在'))
     else loadError.value = errMsg(e, tr('闪卡加载失败'))
   }
-  loading.value = false; loadingMore.value = false
+  if (seq === listSeq) { loading.value = false; loadingMore.value = false }
 }
 function loadMore() { if (loadingMore.value) return; loadingMore.value = true; loadAll(true) }
 function pickDeck(d) { deckFilter.value = d; loadAll() }
@@ -250,7 +254,7 @@ function toggleGen(i) {
 }
 async function startGenerate() {
   if (genBusy.value || genSaving.value || !genNoteId.value) return
-  genBusy.value = true; genError.value = ''; genDrafts.value = []; genPicked.value = []; genSaved.value = []
+  genBusy.value = true; genError.value = '' // 草稿成功才换，失败不毁未收的旧草稿
   const note = genNotes.value.find(n => n.id === genNoteId.value)
   try {
     // 同步抽卡接口（与 AI 出题同形态）：只回草稿不入库，勾选确认才收
@@ -258,7 +262,7 @@ async function startGenerate() {
     const items = r.data.data?.items || []
     if (!items.length) genError.value = tr('AI 这次没抽出能用的卡，换一篇或再试一次')
     else {
-      genDrafts.value = items
+      genDrafts.value = items; genSaved.value = []
       genPicked.value = items.map((_, i) => i)
       genSourceTitle.value = note?.title || ''
     }
@@ -335,11 +339,13 @@ async function backfillAfterRemove() {
     decks.value = d.data.data?.items || []
   } catch { /* 分组刷新失败不挡列表，下次进全部卡片会重拉 */ }
   if (!hasMore.value) return
+  const sig = [tab.value, appliedDeck.value, appliedQuery.value, page.value].join('|')
   try {
     const params = { page: page.value, limit: 20 }
     if (appliedDeck.value !== null) params.deck = appliedDeck.value
     if (appliedQuery.value) params.q = appliedQuery.value
     const r = await api.get('/flashcards', { params })
+    if (sig !== [tab.value, appliedDeck.value, appliedQuery.value, page.value].join('|')) return
     const known = new Set(cards.value.map(x => x.id))
     const fresh = (r.data.data?.items || []).filter(x => !known.has(x.id))
     if (fresh.length) cards.value = [...cards.value, ...fresh]

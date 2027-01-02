@@ -25,6 +25,7 @@
 题目只对作者可见可写：非作者访问一律 404（防泄露，与 tags/plans 惯例一致）。
 """
 from flask import Blueprint, Response, request, jsonify
+import pymysql
 import json
 import re
 import time
@@ -164,6 +165,8 @@ def _validate_payload(body, partial):
         stem = body.get('stem')
         if not isinstance(stem, str) or not stem.strip():
             return None, _err('validation_error', 'stem 不能为空', 400)
+        if len(stem) > 20000:
+            return None, _err('validation_error', '题干太长了', 400)
         out['stem'] = stem
     if not partial or 'qtype' in body:
         qtype = body.get('qtype')
@@ -178,29 +181,36 @@ def _validate_payload(body, partial):
     if 'options' in body:
         v = body['options']
         if v is not None:
-            if not isinstance(v, list):
-                return None, _err('validation_error', 'options 必须是数组', 400)
+            if not isinstance(v, list) or len(v) > 26:
+                return None, _err('validation_error',
+                                  'options 必须是至多 26 项的数组', 400)
+            seen_keys = set()
             for opt in v:
                 if not isinstance(opt, dict) or 'key' not in opt or 'text' not in opt:
                     return None, _err('validation_error', 'options 每项须含 key 与 text', 400)
                 if not isinstance(opt['key'], str) or not opt['key'].strip() \
-                        or not isinstance(opt['text'], str):
+                        or not isinstance(opt['text'], str) \
+                        or len(opt['text']) > 2000:
                     return None, _err('validation_error',
                                       'options 的 key 与 text 必须是文字', 400)
+                if opt['key'] in seen_keys:
+                    return None, _err('validation_error',
+                                      'options 的 key 不能重复', 400)
+                seen_keys.add(opt['key'])
                 opt.setdefault('image', None)
         out['options'] = v
     if 'answer' in body:
         out['answer'] = body['answer']
     if 'explanation' in body:
         v = body['explanation']
-        if v is not None and not isinstance(v, str):
+        if v is not None and (not isinstance(v, str) or len(v) > 20000):
             return None, _err('validation_error', 'explanation 必须是字符串', 400)
         out['explanation'] = v
     if 'source_quote' in body:
         # 原文依据（00 §8.4）：支撑这道题的笔记原文句子，原样抄，不改写；
         # 模型没给 / 用户没填时为 null，不挡入库。
         v = body['source_quote']
-        if v is not None and not isinstance(v, str):
+        if v is not None and (not isinstance(v, str) or len(v) > 20000):
             return None, _err('validation_error', 'source_quote 必须是字符串', 400)
         out['source_quote'] = v
     if 'knowledge_tag' in body:
@@ -242,7 +252,7 @@ def _validate_payload(body, partial):
         out['original_image'] = v
     if 'material' in body:
         v = body['material']
-        if v is not None and not isinstance(v, str):
+        if v is not None and (not isinstance(v, str) or len(v) > 20000):
             return None, _err('validation_error', 'material 必须是字符串', 400)
         out['material'] = v
     if 'grading_points' in body:
@@ -865,9 +875,10 @@ def questions_mastery_summary():
                            LEFT JOIN resources r
                              ON r.id=q.source_id AND r.kind=q.source_type
                                 AND r.deleted_at IS NULL
+                                AND (r.user_id=%s OR r.visibility='public')
                            WHERE q.owner_id=%s
                            GROUP BY q.source_type, q.source_id, r.title""",
-                        (user['id'], user['id']))
+                        (user['id'], user['id'], user['id']))
             rows = cur.fetchall()
             # 知识点维度：同一批题再按 knowledge_tag 聚合（没标的
             # knowledge_tag=null 一组，前端明说「未分类」）。另带这个
@@ -893,10 +904,11 @@ def questions_mastery_summary():
                            LEFT JOIN resources r
                              ON r.id=q.source_id AND r.kind='note'
                                 AND r.deleted_at IS NULL
+                                AND (r.user_id=%s OR r.visibility='public')
                            WHERE q.owner_id=%s AND q.source_type='note'
                              AND q.source_id IS NOT NULL
                            GROUP BY q.knowledge_tag, q.source_id, r.title
-                           ORDER BY c DESC""", (user['id'],))
+                           ORDER BY c DESC""", (user['id'], user['id']))
             tag_source = {}
             for r in cur.fetchall():
                 tag_source.setdefault(r['knowledge_tag'], r)
@@ -1034,6 +1046,63 @@ def _validate_ink_answer(raw):
     return {'width': w, 'height': h, 'strokes': strokes}, None
 
 
+
+_ATTEMPT_REQ_READY = False
+
+
+def _ensure_attempt_req_id(cur):
+    """作答幂等键列兜底补齐（与 review_log 同口径，防部署顺序差）：
+    client_request_id + (user_id, client_request_id) 唯一键。"""
+    global _ATTEMPT_REQ_READY
+    if _ATTEMPT_REQ_READY:
+        return
+    cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
+                "WHERE TABLE_SCHEMA=DATABASE() "
+                "AND TABLE_NAME='question_attempts' "
+                "AND COLUMN_NAME='client_request_id'")
+    if (cur.fetchone() or {}).get('c', 0) == 0:
+        cur.execute("ALTER TABLE question_attempts ADD COLUMN "
+                    "client_request_id VARCHAR(64) NULL")
+        cur.execute("ALTER TABLE question_attempts ADD UNIQUE KEY "
+                    "uq_attempt_client_req (user_id, client_request_id)")
+    _ATTEMPT_REQ_READY = True
+
+
+def _attempt_replay(cur, user_id, req_id, qid):
+    """同幂等键已落过作答：回那一次的结果（不重复记错题/涨掌握度）；
+    同键用在另一道题上 409；没落过回 None。"""
+    cur.execute("SELECT * FROM question_attempts WHERE user_id=%s "
+                "AND client_request_id=%s", (user_id, req_id))
+    prev = cur.fetchone()
+    if not prev:
+        return None
+    if prev['question_id'] != qid:
+        return _err('conflict',
+                    '这次作答标识已经用在另一道题上了，换一个再答', 409)
+    qrow = _fetch_own(cur, qid, user_id) or {}
+    cur.execute("SELECT mastery, due_at FROM question_mastery "
+                "WHERE user_id=%s AND question_id=%s", (user_id, qid))
+    m = cur.fetchone() or {}
+    grading = _loads(prev.get('ai_grading'))
+    return _ok({
+        'attempt_id': prev['id'],
+        'has_ink': bool(prev.get('ink_answer')),
+        'correct': None if prev['correct'] is None
+        else bool(prev['correct']),
+        'mastery': m.get('mastery', 0.0),
+        'due_at': _unix(m.get('due_at')),
+        'answer': _loads(qrow.get('answer')),
+        'explanation': qrow.get('explanation'),
+        'ai_score': prev.get('ai_score'),
+        'ai_comment': prev.get('ai_comment'),
+        'earned_score': grading.get('earned_score')
+        if isinstance(grading, dict) else None,
+        'full_score': grading.get('full_score')
+        if isinstance(grading, dict) else None,
+        'grading': grading,
+        'idempotent_replay': True})
+
+
 @bp.route('/api/questions/<int:qid>/attempts', methods=['POST'])
 def questions_attempt(qid):
     """提交作答：客观题自动判分并更新掌握度；主观题只记录（correct=null）。
@@ -1056,9 +1125,19 @@ def questions_attempt(qid):
     ai_grade = body.get('ai_grade')
     if ai_grade is not None and not isinstance(ai_grade, bool):
         return _err('validation_error', 'ai_grade 必须是布尔值', 400)
+    req_id, req_err = client_request_id(body)
+    if req_err:
+        return _err('validation_error', req_err, 400)
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            _ensure_attempt_req_id(cur)
+            if req_id:
+                # 超时重试/连点认重：已落过就回原结果，不再判分、
+                # 不重复记错题次数、不重复涨掌握度
+                replay = _attempt_replay(cur, user['id'], req_id, qid)
+                if replay is not None:
+                    return replay
             row = _fetch_own(cur, qid, user['id'])
             if not row:
                 return _err('not_found', '题目不存在', 404)
@@ -1090,19 +1169,42 @@ def questions_attempt(qid):
                 correct = None
             else:
                 correct = _grade(row['qtype'], _loads(row.get('answer')), given)
-            cur.execute("""INSERT INTO question_attempts
-                (user_id, question_id, given_answer, correct, ink_answer,
-                 ai_score, ai_comment, ai_grading, created_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())""",
-                (user['id'], qid,
-                 json.dumps(given, ensure_ascii=False) if given is not None else None,
-                 None if correct is None else (1 if correct else 0),
-                 json.dumps(ink, ensure_ascii=False) if ink is not None else None,
-                 ai_score, ai_comment,
-                 json.dumps(grading, ensure_ascii=False)
-                 if grading is not None else None))
+            # 锁题行串行化落作答+掌握度：并发两答各涨一档不丢更新，
+            # 与整卷交卷锁同一行不串题
+            cur.execute("SELECT id FROM questions WHERE id=%s AND owner_id=%s "
+                        "FOR UPDATE", (qid, user['id']))
+            if not cur.fetchone():
+                return _err('not_found', '题目不存在', 404)
+            if req_id:
+                replay = _attempt_replay(cur, user['id'], req_id, qid)
+                if replay is not None:
+                    return replay
+            try:
+                cur.execute("""INSERT INTO question_attempts
+                    (user_id, question_id, given_answer, correct, ink_answer,
+                     ai_score, ai_comment, ai_grading, client_request_id,
+                     created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())""",
+                    (user['id'], qid,
+                     json.dumps(given, ensure_ascii=False) if given is not None else None,
+                     None if correct is None else (1 if correct else 0),
+                     json.dumps(ink, ensure_ascii=False) if ink is not None else None,
+                     ai_score, ai_comment,
+                     json.dumps(grading, ensure_ascii=False)
+                     if grading is not None else None, req_id))
+            except pymysql.err.IntegrityError:
+                # 并发重试撞唯一键：原作答已在，回它不重复记账
+                conn.rollback()
+                if not req_id:
+                    raise
+                replay = _attempt_replay(cur, user['id'], req_id, qid)
+                if replay is not None:
+                    return replay
+                raise
             attempt_id = cur.lastrowid
-            cur.execute("SELECT mastery, due_at FROM question_mastery WHERE user_id=%s AND question_id=%s",
+            # FOR UPDATE 当前读：普通 SELECT 读事务快照，锁题行后
+            # 仍会拿到并发另一答提交前的旧掌握度丢一档
+            cur.execute("SELECT mastery, due_at FROM question_mastery WHERE user_id=%s AND question_id=%s FOR UPDATE",
                         (user['id'], qid))
             m = cur.fetchone()
             mastery = m['mastery'] if m else 0.0
@@ -1232,11 +1334,29 @@ def questions_exam_session_create():
                 if any(r.get('exam_session_id') for r in rows):
                     return _err('validation_error',
                                 '这批作答已经记在一场考试里了，不能重复建场', 400)
-            cur.execute(
-                "INSERT INTO exam_sessions "
-                "(user_id, total_count, duration_sec, client_request_id, "
-                "created_at) VALUES (%s, %s, %s, %s, NOW())",
-                (user['id'], total_count, duration_sec, req_id))
+            try:
+                cur.execute(
+                    "INSERT INTO exam_sessions "
+                    "(user_id, total_count, duration_sec, client_request_id, "
+                    "created_at) VALUES (%s, %s, %s, %s, NOW())",
+                    (user['id'], total_count, duration_sec, req_id))
+            except pymysql.err.IntegrityError:
+                # 并发重试撞唯一键：原场已在，回它不建第二场、不 500
+                conn.rollback()
+                if not req_id:
+                    raise
+                cur.execute("SELECT id, paper_id FROM exam_sessions "
+                            "WHERE user_id=%s AND client_request_id=%s",
+                            (user['id'], req_id))
+                prev = cur.fetchone()
+                if not prev:
+                    raise
+                if prev.get('paper_id'):
+                    return _err('conflict',
+                                '这个交卷标识已经用在另一场考试上了，'
+                                '换一个再交', 409)
+                return _ok({'session_id': prev['id'],
+                            'idempotent_replay': True})
             session_id = cur.lastrowid
             if unique_ids:
                 marks = ','.join(['%s'] * len(unique_ids))

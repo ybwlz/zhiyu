@@ -46,7 +46,7 @@ byok.value=d.byok||{configured:false,key_tail:'',enabled:false}}
 let loadSeq=0
 async function load(silent=false){const seq=++loadSeq
 if(!silent){loading.value=true;loadError.value=''}
-try{const r=await api.get('/ai/settings');if(seq!==loadSeq)return;apply(r.data);loadError.value=''}
+try{const r=await api.get('/ai/settings');if(seq!==loadSeq)return;apply(r.data);loadError.value='';loading.value=false}
 catch(e){if(seq===loadSeq&&!models.value.length)loadError.value=tr('AI 设置没加载出来：')+errMsg(e,tr('请检查网络'))}
 if(seq===loadSeq)loading.value=false}
 async function put(body,okMsg){if(saving.value)return;saving.value=true
@@ -59,7 +59,7 @@ function toggleByok(){put({byok_enabled:!byok.value.enabled},!byok.value.enabled
 async function saveByok(){const api_key=keyInput.value.trim();if(!api_key||saving.value)return
 saving.value=true
 try{apply((await api.put('/ai/settings/byok',{api_key})).data);if(keyInput.value.trim()===api_key)keyInput.value=''
-toast.success(tr('密钥保存好了，打开上面的开关就用它'))}
+toast.success(tr('已改用你自己的密钥'))}
 catch(e){toast.error(errMsg(e,tr('密钥没保存上，请检查后重试')))}
 saving.value=false}
 async function clearByok(){if(saving.value)return;try{await confirmDialog(tr('删掉已保存的密钥？删了就改回用平台额度。'),tr('删掉密钥'),{confirmButtonText:tr('删掉'),cancelButtonText:tr('再想想')})}catch{return}

@@ -1083,6 +1083,16 @@ def init_db():
                         "AND COLUMN_NAME=%s", (col,))
             if (cur.fetchone() or {}).get('c', 0) == 0:
                 cur.execute(f"ALTER TABLE question_attempts ADD COLUMN {col} {ddl}")
+        # 学习AI六走（2027-01-02）：作答幂等键，连点/重试认回原作答
+        # 不双记错题次数与掌握度；路由内也有兜底补列。
+        cur.execute("SELECT COUNT(*) AS c FROM INFORMATION_SCHEMA.COLUMNS "
+                    "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='question_attempts' "
+                    "AND COLUMN_NAME='client_request_id'")
+        if (cur.fetchone() or {}).get('c', 0) == 0:
+            cur.execute("ALTER TABLE question_attempts ADD COLUMN "
+                        "client_request_id VARCHAR(64) NULL")
+            cur.execute("ALTER TABLE question_attempts ADD UNIQUE KEY "
+                        "uq_attempt_client_req (user_id, client_request_id)")
         # 考试历史（2026-12-12）：一场考试一行，逐题作答仍在
         # question_attempts、靠 exam_session_id 挂回来；total_count 是
         # 卷面总题数（没答的也算），duration_sec 是整场用时。

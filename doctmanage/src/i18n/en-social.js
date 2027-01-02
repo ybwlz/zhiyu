@@ -128,6 +128,7 @@ export default {
   "合并到这个标签": "Merge into this tag",
   "收藏没成功，请重试": "Couldn't favorite, please try again",
   "这档之前已经领过了": "This tier was already claimed",
+  "这些奖励之前都已经领过了": "These rewards were already claimed",
   "这位好友不在你的好友列表里了": "This friend is no longer in your friend list",
   "知屿币余额": "Zhiyu coin balance",
   "改成这个名字": "Rename to this",

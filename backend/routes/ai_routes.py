@@ -12,6 +12,7 @@ import socket
 import urllib.parse
 import urllib.request
 import urllib.error
+import threading
 from datetime import date, datetime
 
 from config import DEEPSEEK_API_KEY, DEEPSEEK_RESPONSES_URL, DEEPSEEK_RESPONSES_MODEL, FREE_AI_QUOTA
@@ -496,6 +497,8 @@ def _parse_chat_request():
             chat_file = {'name': f.filename.strip(), 'data': raw}
         return data, images[:MAX_NOTE_IMAGES], chat_file
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        data = {}
     vals = ([data['image']] if isinstance(data.get('image'), str) else []) + (data.get('images') if isinstance(data.get('images'), list) else [])
     return data, _collect_image_data_urls(vals)[:MAX_NOTE_IMAGES], None
 
@@ -790,15 +793,26 @@ def _is_duplicate_tool_call(seen, name, args):
 # ── 草稿卡暂存（进程内存，与 question_drafts 同一套路）：模型调
 # propose_note_draft 后把草稿暂存，SSE/非流式响应以 note_draft 事件
 # 发给前端出卡；用户点「接受并保存」才走 saveAiNote 落库。发完即清。
-_NOTE_DRAFTS = {}
+# 暂存按请求线程隔离（六走 C）：此前按 user_id 全局存，两个会话并行时
+# 后一个工具调用会把前一个会话的草稿卡 pop 走（串话）；流式中断在
+# pop 前断开，残留草稿还会串进下一问。工具在请求线程内同步执行，
+# stash/pop 同线程，线程本地正好一请求一份；聊天开始再清一次残留。
+_DRAFT_LOCAL = threading.local()
 
 
 def _stash_note_draft(user_id, payload):
-    _NOTE_DRAFTS[user_id] = payload
+    _DRAFT_LOCAL.note_draft = payload
 
 
 def _pop_note_draft(user_id):
-    return _NOTE_DRAFTS.pop(user_id, None)
+    payload = getattr(_DRAFT_LOCAL, 'note_draft', None)
+    _DRAFT_LOCAL.note_draft = None
+    return payload
+
+
+def _clear_draft_stash():
+    _DRAFT_LOCAL.note_draft = None
+    _DRAFT_LOCAL.question_drafts = None
 
 
 def _resolve_new_note_title(args, source_title=''):
@@ -1438,15 +1452,14 @@ def _propose_study_plan(user, goal, deadline_hint=None):
 # generate_questions 生成的草稿不入库，先暂存这里，SSE/非流式响应
 # 把它作为 question_drafts 事件发给前端出卡片；用户点「收进题库」
 # 才逐条走 POST /api/questions 入库。发完即清，不持久化。
-_QUESTION_DRAFTS = {}
-
-
 def _stash_question_drafts(user_id, payload):
-    _QUESTION_DRAFTS[user_id] = payload
+    _DRAFT_LOCAL.question_drafts = payload
 
 
 def _pop_question_drafts(user_id):
-    return _QUESTION_DRAFTS.pop(user_id, None)
+    payload = getattr(_DRAFT_LOCAL, 'question_drafts', None)
+    _DRAFT_LOCAL.question_drafts = None
+    return payload
 
 
 # 解析里不许出现的来源腔（yao 2026-12-10：解析讲知识点，
@@ -2065,7 +2078,10 @@ def run_ai_tool(name, args, user):
             if not content:
                 return 'propose_note_draft 缺少 content（完整 Markdown 正文）：请带上正文重试，或直接回答用户、不要出卡', False
             title = _resolve_new_note_title(args)
-            tags = [str(t).strip()[:20] for t in (args.get('tags') or [])
+            _raw_tags = args.get('tags') or []
+            if isinstance(_raw_tags, str):
+                _raw_tags = [_raw_tags]
+            tags = [str(t).strip()[:20] for t in _raw_tags
                     if str(t).strip()][:3]
             folder = str(args.get('folder') or '').strip()[:100]
             _stash_note_draft(user['id'], {
@@ -2215,6 +2231,10 @@ def ai_chat(user=None):
     cred = _ai_cred(user)
     if not cred['api_key']:
         return jsonify({'error': 'AI 服务未配置'}), 503
+    if not (request.content_type and 'multipart/form-data' in request.content_type):
+        _raw_body = request.get_json(silent=True)
+        if _raw_body is not None and not isinstance(_raw_body, dict):
+            return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     data, images, chat_file = _parse_chat_request()
     question = text_field(data, 'question').strip()
     if images and not question:
@@ -2425,6 +2445,8 @@ def ai_chat(user=None):
     if isinstance(history, list) and history:
         parts = []
         for h in history[-6:]:
+            if not isinstance(h, dict):
+                continue
             role = '用户' if h.get('role') == 'user' else '助手'
             parts.append(f"{role}：{str(h.get('content', ''))[:500]}")
         history_txt = "对话历史：\n" + "\n".join(parts) + "\n\n"
@@ -2463,32 +2485,42 @@ def ai_chat(user=None):
     stream = bool(data.get('stream'))
     q_note_id = data.get('note_id')
 
+    # 额度原子预留（六走 C）：进模型前先条件扣 1 次，失败退回；
+    # mark_used 保留名字兼容下方调用，现为「已预留则什么都不做」。
+    _reserved = {'done': False}
+
+    def reserve_quota():
+        if cred['unlimited'] or _reserved['done']:
+            return True
+        if _reserve_ai_quota(user['id'], quota):
+            _reserved['done'] = True
+            return True
+        return False
+
+    def refund_quota():
+        if _reserved['done']:
+            _reserved['done'] = False
+            _refund_ai_quota(user['id'])
+
     def mark_used():
-        if cred['unlimited']:
-            return
-        try:
-            conn2 = get_conn()
-            try:
-                with conn2.cursor() as cur:
-                    cur.execute("UPDATE users SET ai_used = ai_used + 1 WHERE id=%s", (user['id'],))
-                    conn2.commit()
-            finally:
-                conn2.close()
-        except Exception:
-            pass
+        pass  # 已在 reserve_quota 时扣过，不重复扣
 
     if stream:
         def sse_gen():
+            _clear_draft_stash()
+            t0 = time.time()
+            answer_buf = ''
+            reasoning_buf = ''
+            delta_count = 0
+            tool_names = []
+            err_txt = ''
+            changed = False
+            if not reserve_quota():
+                yield f"data: {json.dumps({'error': 'AI 额度已用完，可去知屿币商城兑换，或在 AI 设置里填自己的密钥'}, ensure_ascii=False)}\n\n"
+                return
             try:
-                t0 = time.time()
-                answer_buf = ''
-                reasoning_buf = ''
-                delta_count = 0
-                tool_names = []
-                err_txt = ''
                 # Responses API 无状态：input 每轮重建完整列表（初始 user 消息 + 历轮 function_call / function_call_output）
                 input_items = [{'role': 'user', 'content': user_msg}]
-                changed = False
                 charge = True   # 服务端明确失败（response.failed）时不扣费
                 truncated = False  # response.incomplete：回答被截断
                 pending_confirm = False  # 本轮有破坏性工具被挂起：发完 confirm_required 就结束 SSE
@@ -2633,10 +2665,15 @@ def ai_chat(user=None):
                         schedule_extraction(user['id'], question, answer_buf)
                     except Exception:
                         pass
+                else:
+                    refund_quota()
                 log_ai_chat(user, page, q_note_id, question, system, answer_buf, reasoning_buf, tool_names, changed, err_txt, delta_count, int((time.time() - t0) * 1000))
         return Response(sse_gen(), mimetype='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
     # 非流式：同样支持工具调用循环（Responses API）
+    _clear_draft_stash()
+    if not reserve_quota():
+        return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换，或在 AI 设置里填自己的密钥', 'used': used, 'quota': quota}), 402
     input_items = [{'role': 'user', 'content': user_msg}]
     answer = ''
     changed = False
@@ -2669,12 +2706,15 @@ def ai_chat(user=None):
                 result = json.loads(resp.read().decode('utf-8'))
         except urllib.error.HTTPError as e:
             detail = e.read().decode('utf-8', errors='ignore')[:200]
+            refund_quota()
             return jsonify({'error': f'AI 服务错误: {e.code} {detail}'}), 502
         except Exception as e:
+            refund_quota()
             return jsonify({'error': f'AI 服务异常: {str(e)}'}), 502
         # Responses 层失败（HTTP 200 但 status=failed）：报错且不扣费
         if result.get('status') == 'failed':
             err = result.get('error') or {}
+            refund_quota()
             return jsonify({'error': 'AI 服务错误: ' + str(err.get('message') or err.get('code') or 'response.failed')}), 502
         if result.get('status') == 'incomplete':
             truncated = True  # 输出被截断（如达 max_output_tokens）
@@ -2744,12 +2784,14 @@ def ai_tool_confirm(user=None):
     客户端用户点确认/取消调这里。confirm=true 真正执行（走 run_ai_tool，确认本身就是安全底线）；confirm=false 丢弃，不执行。记录一次性：无论确认还是取消，
     取出来就删掉，防重复执行。过期（10 分钟）返回 410；不存在返回 404；别人的记录返回 403。"""
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        data = {}
     tool_call_id = str(data.get('tool_call_id') or '').strip()
     confirm = data.get('confirm')
     if not tool_call_id:
-        return jsonify({'ok': False, 'error': 'expired_or_not_found'}), 404
+        return jsonify({'ok': False, 'error': 'expired_or_not_found', 'message': '这个确认已过期或不存在，再说一次让我重新来。'}), 404
     if confirm is not True and confirm is not False:
-        return jsonify({'ok': False, 'error': 'invalid_request'}), 400
+        return jsonify({'ok': False, 'error': 'invalid_request', 'message': '请求格式不对，请刷新后重试。'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -2762,28 +2804,28 @@ def ai_tool_confirm(user=None):
             if not row:
                 _cleanup_expired_confirmations(cur)
                 conn.commit()
-                return jsonify({'ok': False, 'error': 'expired_or_not_found'}), 404
+                return jsonify({'ok': False, 'error': 'expired_or_not_found', 'message': '这个确认已过期或不存在，再说一次让我重新来。'}), 404
             if row['user_id'] != user['id']:
                 _cleanup_expired_confirmations(cur)
                 conn.commit()
-                return jsonify({'ok': False, 'error': 'forbidden'}), 403
+                return jsonify({'ok': False, 'error': 'forbidden', 'message': '这个确认不属于当前会话，没法在这里执行。'}), 403
             req_session = str(data.get('session_id') or '').strip() or None
             if row['session_id'] and req_session and row['session_id'] != req_session:
                 _cleanup_expired_confirmations(cur)
                 conn.commit()
-                return jsonify({'ok': False, 'error': 'forbidden'}), 403
+                return jsonify({'ok': False, 'error': 'forbidden', 'message': '这个确认不属于当前会话，没法在这里执行。'}), 403
             if row['expired']:
                 cur.execute("DELETE FROM ai_tool_confirmations WHERE tool_call_id=%s", (tool_call_id,))
                 _cleanup_expired_confirmations(cur)
                 conn.commit()
-                return jsonify({'ok': False, 'error': 'expired_or_not_found'}), 410
+                return jsonify({'ok': False, 'error': 'expired_or_not_found', 'message': '这个确认已过期，再说一次让我重新来。'}), 410
             # 一次性：取出来就删掉（确认/取消都一样），防重复执行；
             # 并发两确认都读到记录时，DELETE 只成一家，另一家
             # rowcount=0 必须停手，不许双双执行（私信发两遍）
             cur.execute("DELETE FROM ai_tool_confirmations WHERE tool_call_id=%s", (tool_call_id,))
             if cur.rowcount != 1:
                 conn.rollback()
-                return jsonify({'ok': False, 'error': 'expired_or_not_found'}), 404
+                return jsonify({'ok': False, 'error': 'expired_or_not_found', 'message': '这个确认已过期或不存在，再说一次让我重新来。'}), 404
             _cleanup_expired_confirmations(cur)
         conn.commit()
     finally:
@@ -3009,6 +3051,44 @@ def _clean_edit_suggest_edits(raw, note_ctx):
     return cleaned
 
 
+def _reserve_ai_quota(user_id, quota):
+    """原子预留一次平台额度：剩最后 1 次时两个并行提问只许一个进门。
+
+    此前是先查 used<quota、答完再 +1，并行两问都过检查、双双扣费
+    超出额度。改成条件 UPDATE 一步到位；上游失败再 _refund 退回。
+    返回 True=预留成功（已扣），False=额度已满。"""
+    try:
+        conn2 = get_conn()
+        try:
+            with conn2.cursor() as cur:
+                cur.execute(
+                    "UPDATE users SET ai_used = ai_used + 1 "
+                    "WHERE id=%s AND ai_used < %s", (user_id, quota))
+                ok = cur.rowcount == 1
+            conn2.commit()
+            return ok
+        finally:
+            conn2.close()
+    except Exception:
+        return False
+
+
+def _refund_ai_quota(user_id):
+    """预留后上游失败：退回一次（不低于 0）。"""
+    try:
+        conn2 = get_conn()
+        try:
+            with conn2.cursor() as cur:
+                cur.execute(
+                    "UPDATE users SET ai_used = GREATEST(ai_used - 1, 0) "
+                    "WHERE id=%s", (user_id,))
+            conn2.commit()
+        finally:
+            conn2.close()
+    except Exception:
+        pass
+
+
 def _bump_ai_used(user):
     """AI 额度 +1（失败静默吞掉，与一次返回端点原有行为一致）。
     自带密钥走自己账，不扣平台额度。"""
@@ -3035,6 +3115,8 @@ def ai_edit_suggest(user=None):
     if not cred['api_key']:
         return jsonify({'error': 'AI 服务未配置'}), 503
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     instruction = text_field(data, 'instruction').strip()
     target = text_field(data, 'target').strip()
     note_ctx = text_field(data, 'context')[:100000]
@@ -3055,6 +3137,15 @@ def ai_edit_suggest(user=None):
     quota = FREE_AI_QUOTA + (u['ai_quota_bonus'] if u else 0)
     if used >= quota and not cred['unlimited']:
         return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换，或在 AI 设置里填自己的密钥', 'used': used, 'quota': quota}), 402
+    _reserved = False
+    if not cred['unlimited']:
+        if not _reserve_ai_quota(user['id'], quota):
+            return jsonify({'error': 'AI 额度已用完，可去知屿币商城兑换，或在 AI 设置里填自己的密钥', 'used': used, 'quota': quota}), 402
+        _reserved = True
+
+    def _refund():
+        if _reserved:
+            _refund_ai_quota(user['id'])
     system = _EDIT_SUGGEST_SYSTEM
     user_msg = _edit_suggest_user_msg(instruction, target, note_ctx)
 
@@ -3087,13 +3178,15 @@ def ai_edit_suggest(user=None):
             raw_full = raw_full.strip()
             raw_full = re.sub(r'\\+([a-zA-Z])', r'\\\1', raw_full)  # \\sin -> \sin
             if not raw_full:
+                _refund()
                 return jsonify({'error': 'AI 没有返回有效内容，请换个说法重试'}), 422
         except urllib.error.HTTPError as e:
             detail = e.read().decode('utf-8', errors='ignore')[:200]
+            _refund()
             return jsonify({'error': 'AI 服务错误: ' + str(e.code) + ' ' + detail}), 502
         except Exception as e:
+            _refund()
             return jsonify({'error': 'AI 服务异常: ' + str(e)}), 502
-        _bump_ai_used(user)
         return jsonify({'content': raw_full, 'used': used + 1, 'quota': quota})
 
     payload = {
@@ -3124,13 +3217,15 @@ def ai_edit_suggest(user=None):
         # 解析 JSON（容错：去掉可能的外层 ```json 包裹 / 提取首个 {…}）；清洗规则见 _clean_edit_suggest_edits
         cleaned = _clean_edit_suggest_edits(raw, note_ctx)
         if not cleaned:
+            _refund()
             return jsonify({'error': 'AI 没有返回有效的修改方案，请换个说法重试', 'raw': raw[:300]}), 422
     except urllib.error.HTTPError as e:
         detail = e.read().decode('utf-8', errors='ignore')[:200]
+        _refund()
         return jsonify({'error': 'AI 服务错误: ' + str(e.code) + ' ' + detail}), 502
     except Exception as e:
+        _refund()
         return jsonify({'error': 'AI 服务异常: ' + str(e)}), 502
-    _bump_ai_used(user)
     return jsonify({'edits': cleaned, 'used': used + 1, 'quota': quota})
 
 
@@ -3153,6 +3248,8 @@ def ai_edit_suggest_stream(user=None):
     if not cred['api_key']:
         return jsonify({'error': 'AI 服务未配置'}), 503
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     instruction = text_field(data, 'instruction').strip()
     target = text_field(data, 'target').strip()
     note_ctx = text_field(data, 'context')[:100000]
@@ -3193,7 +3290,11 @@ def ai_edit_suggest_stream(user=None):
     )
 
     def sse_gen():
-        charge = True  # 服务端明确失败时置 False，不扣费；其余情况 finally 里扣一次
+        # 原子预留（六走 C）：剩最后 1 次并行两问只许一个进门，失败退款
+        if not cred['unlimited'] and not _reserve_ai_quota(user['id'], quota):
+            yield f"data: {json.dumps({'error': 'AI 额度已用完，可去知屿币商城兑换，或在 AI 设置里填自己的密钥'}, ensure_ascii=False)}\n\n"
+            return
+        charge = True  # 服务端明确失败时置 False，finally 退款；其余情况已预留扣费
         raw = ''
         truncated = False  # response.incomplete：输出被截断，终帧不发、按失败处理
         try:
@@ -3255,6 +3356,6 @@ def ai_edit_suggest_stream(user=None):
             charge = False
             yield f"data: {json.dumps({'error': 'AI 服务异常: ' + str(e)}, ensure_ascii=False)}\n\n"
         finally:
-            if charge:
-                _bump_ai_used(user)
+            if not charge and not cred['unlimited']:
+                _refund_ai_quota(user['id'])
     return Response(sse_gen(), mimetype='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})

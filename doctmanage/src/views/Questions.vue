@@ -527,8 +527,7 @@ async function loadMorePublicSeries() {
   } catch (e) {
     if (seq !== scopeSeq) return
     pubMoreError.value = tr('更多合集没加载出来，已显示的还在，可以重试')
-  }
-  pubMoreLoading.value = false
+  } finally { pubMoreLoading.value = false }
 }
 const genDifficulty = ref(0)
 const genQtypes = ref(['single', 'blank'])
@@ -673,11 +672,20 @@ async function postAttempt(body) {
   // 捕获提交的是哪道题：判分途中翻到下一题，结果不能落到新题上
   const atIdx = idx.value
   const qid = cur.value.id
+  const atQueue = queue.value
   submitting.value = true
+  // 幂等键按题+答案稳定，失败重试不双记；改答案换新键
+  const reqKey = `${qid}:${JSON.stringify(body)}`
+  if (!postAttempt._keys) postAttempt._keys = {}
+  if (!postAttempt._keys[reqKey]) postAttempt._keys[reqKey] = `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   try {
-    const r = await api.post(`/questions/${qid}/attempts`, body)
-    if (!answers.value[atIdx]) answers.value[atIdx] = blankAnswer()
-    answers.value[atIdx].result = r.data.data
+    const r = await api.post(`/questions/${qid}/attempts`, { ...body, client_request_id: postAttempt._keys[reqKey] })
+    delete postAttempt._keys[reqKey] // 成功弃键，重做算新作答
+    // 判分途中再抽一轮/重做错题换了队列：旧结果不落到新队列同序号题上
+    if (queue.value === atQueue && queue.value[atIdx]?.id === qid) {
+      if (!answers.value[atIdx]) answers.value[atIdx] = blankAnswer()
+      answers.value[atIdx].result = r.data.data
+    }
   } catch (e) { toast.error(errMsg(e, tr('提交失败，答案还在，点一次重试'))) }
   submitting.value = false
 }
@@ -813,9 +821,11 @@ async function openRubric(q) {
 }
 async function generateRubric() {
   if (rubricBusy.value) return
+  const seq = rubricSeq, qid = cur.value.id
   rubricBusy.value = true
   try {
-    const r = await api.post(`/questions/${cur.value.id}/rubric/generate`, {})
+    const r = await api.post(`/questions/${qid}/rubric/generate`, {})
+    if (seq !== rubricSeq || cur.value.id !== qid) { rubricBusy.value = false; return }
     rubricDraft.value = r.data.data
     toast.success(tr('标准草稿拟好了，确认后才生效'))
   } catch (e) { toast.error(errMsg(e, tr('AI 没拟出标准，题目还在，再试一次'))) }
@@ -823,9 +833,11 @@ async function generateRubric() {
 }
 async function uploadRubricText() {
   if (rubricBusy.value || !rubricPaste.value.trim()) return
+  const seq = rubricSeq, qid = cur.value.id
   rubricBusy.value = true
   try {
-    const r = await api.post(`/questions/${cur.value.id}/rubric/upload`, { text: rubricPaste.value.trim() })
+    const r = await api.post(`/questions/${qid}/rubric/upload`, { text: rubricPaste.value.trim() })
+    if (seq !== rubricSeq || cur.value.id !== qid) { rubricBusy.value = false; return }
     rubricDraft.value = r.data.data; rubricPaste.value = ''
     toast.success(tr('识别成标准草稿了，确认后才生效'))
   } catch (e) { toast.error(errMsg(e, tr('没识别出来，粘贴内容还在，改好再试'))) }
@@ -835,10 +847,12 @@ async function uploadRubricFile(ev) {
   const f = ev.target.files?.[0]
   ev.target.value = ''
   if (!f || rubricBusy.value) return
+  const seq = rubricSeq, qid = cur.value.id
   rubricBusy.value = true
   try {
     const fd = new FormData(); fd.append('file', f)
-    const r = await api.post(`/questions/${cur.value.id}/rubric/upload`, fd)
+    const r = await api.post(`/questions/${qid}/rubric/upload`, fd)
+    if (seq !== rubricSeq || cur.value.id !== qid) { rubricBusy.value = false; return }
     rubricDraft.value = r.data.data
     toast.success(tr('文件识别成标准草稿了，确认后才生效'))
   } catch (e) { toast.error(errMsg(e, tr('文件没识别出来，换一份清晰的或粘贴文本'))) }
@@ -846,16 +860,19 @@ async function uploadRubricFile(ev) {
 }
 async function confirmRubricOnly() {
   if (rubricBusy.value || !rubricDraft.value?.id) return
+  const seq = rubricSeq, atIdx = idx.value, atQueue = queue.value
+  const aid0 = result.value?.attempt_id
+  const needGrade = aid0 && (result.value.correct === null || result.value.correct === undefined)
   rubricBusy.value = true
   try {
     const r = await api.post(`/rubrics/${rubricDraft.value.id}/confirm`, {})
+    if (seq !== rubricSeq) { rubricBusy.value = false; return }
     rubricConfirmed.value = r.data.data; rubricDraft.value = null
     // 当前题已交卷还没判分：确认完顺手补打分，不让作答悬着；
     // 补打分失败如实说（标准已确认，结果区有重新判分入口）。
-    const aid = result.value?.attempt_id
-    if (aid && (result.value.correct === null || result.value.correct === undefined)) {
+    if (needGrade) {
       rubricOpen.value = false
-      const ok = await gradePendingAttempt(aid, idx.value)
+      const ok = await gradePendingAttempt(aid0, atIdx, atQueue)
       if (ok) toast.success(tr('评分标准已确认，这道题也打完分了'))
     } else {
       toast.success(tr('评分标准已确认，之后 AI 按它打分'))
@@ -864,9 +881,10 @@ async function confirmRubricOnly() {
   rubricBusy.value = false
 }
 // 给已交作答补打分并回填结果；真判成了回 true，没判成如实报错回 false
-async function gradePendingAttempt(aid, atIdx) {
+async function gradePendingAttempt(aid, atIdx, atQueue = queue.value) {
   const r = await api.post(`/questions/attempts/${aid}/ai-grade`, {})
   const d = r.data.data || {}
+  if (queue.value !== atQueue) return d.correct !== null && d.correct !== undefined
   if (!answers.value[atIdx]) answers.value[atIdx] = blankAnswer()
   const prev = answers.value[atIdx].result || {}
   answers.value[atIdx].result = { ...prev,
@@ -929,10 +947,13 @@ function backToWrong() {
 // 错题移出/删除后分页错位：不补位「加载更多」会跳过边界上那道题
 async function backfillWrongAfterRemove() {
   if (!hasMore.value) return
+  const sig = [tab.value, wrongStatus.value, wrongQtype.value, page.value].join('|')
   try {
     const params = { page: page.value, limit: 20, status: wrongStatus.value }
     if (wrongQtype.value) params.qtype = wrongQtype.value
     const r = await api.get('/questions/wrong-book', { params })
+    // 补位途中切了 tab/筛选/分页：旧筛选的条目不拼进新列表
+    if (sig !== [tab.value, wrongStatus.value, wrongQtype.value, page.value].join('|')) return
     const known = new Set(items.value.map(x => x.id))
     const fresh = (r.data.data?.items || []).filter(x => !known.has(x.id))
     if (fresh.length) items.value = [...items.value, ...fresh]

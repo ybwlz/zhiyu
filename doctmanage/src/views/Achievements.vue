@@ -102,12 +102,12 @@ applyClaim(a,t,r)
 toast.success(r?.already_claimed?tr('这档之前已经领过了'):tr('领到了 {a} 知屿币', { a: t.reward_coins }));loadRewards()}
 catch(e){toast.error(errMsg(e,tr('领取失败，奖励还在，再点一次试试')))}claiming.value=''}
 async function claimAll(){if(claimingAll.value||claiming.value)return;claimingAll.value=true
-const list=[...claimable.value];let done=0,coins=0
+const list=[...claimable.value];let done=0,coins=0,settled=0
 for(const {a,t} of list){
 try{const r=(await api.post('/achievements/claim',{key:a.key,tier:t.tier})).data
-applyClaim(a,t,r);if (!r?.already_claimed) { done++; coins += t.reward_coins }}
-catch(e){toast.error(tr('领了 {a} 档后停下了，还剩 {b} 档没领，再点一次继续', { a: done, b: list.length-done }));break}}
-if(done===list.length)toast.success(tr('一共领到了 {a} 知屿币', { a: coins }))
+applyClaim(a,t,r);settled++;if (!r?.already_claimed) { done++; coins += t.reward_coins }}
+catch(e){toast.error(tr('领了 {a} 档后停下了，还剩 {b} 档没领，再点一次继续', { a: settled, b: list.length-settled }));break}}
+if(settled===list.length)toast.success(done?tr('一共领到了 {a} 知屿币', { a: coins }):tr('这些奖励之前都已经领过了'))
 claimingAll.value=false;if(done)loadRewards()}
 async function delHistory(d,it){if(deleting.value)return;deleting.value=true
 try{await api.delete('/reading/history/'+it.doc_id,{params:{date:d.date}})

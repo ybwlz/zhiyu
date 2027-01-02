@@ -53,11 +53,17 @@ def get_settings(user=None):
 @require_login
 def put_settings(user=None):
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     model_id = data.get('model_id')
     if model_id is not None and model_by_id(model_id) is None:
         return jsonify({'error': '这个模型现在不能选'}), 400
     web = data.get('web_search_enabled')
     byok_enabled = data.get('byok_enabled')
+    for _v in (web, byok_enabled):
+        if _v is not None and not isinstance(_v, bool):
+            # 字符串 'false' 用 bool() 会变 True（关变开），只认真布尔
+            return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     if byok_enabled:
         s = get_ai_settings(user['id'])
         if not s['byok_configured']:
@@ -75,7 +81,9 @@ def put_settings(user=None):
 @require_login
 def put_byok(user=None):
     data = request.get_json(silent=True) or {}
-    plain = str(data.get('api_key') or '').strip()
+    if not isinstance(data, dict) or not isinstance(data.get('api_key'), str):
+        return jsonify({'error': '把密钥粘进来再保存'}), 400
+    plain = data['api_key'].strip()
     if not plain:
         return jsonify({'error': '把密钥粘进来再保存'}), 400
     ok, err = validate_byok_key(plain)

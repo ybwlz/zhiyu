@@ -143,16 +143,19 @@ const errMsg = (e, d) => e?.response?.data?.error?.message || e?.response?.data?
 const statusLabel = s => ({ active: tr('进行中'), done: tr('已完成'), archived: tr('已归档') }[s] || s)
 const typeLabel = t => ({ minutes: tr('专注分钟'), review: tr('复习篇数'), read: tr('阅读进度%') }[t] || t)
 
+let loadSeq = 0 // 切筛选/操作后重拉竞态：旧响应不盖新列表
 async function load(quiet = false) {
+  const seq = ++loadSeq
   // 已有数据时静默重拉（回前台/断网恢复/操作后），不整页闪成加载中；
   // 静默失败留旧数据，不装空。切筛选仍走整页加载。
   if (!quiet || !loadedOnce.value) loading.value = true
   try {
     const r = await api.get('/plans', { params: status.value ? { status: status.value } : {} })
+    if (seq !== loadSeq) return
     plans.value = r.data.plans || []
     loadedOnce.value = true; loadError.value = ''
-  } catch (e) { if (!loadedOnce.value) loadError.value = errMsg(e, tr('学习计划加载失败')) }
-  loading.value = false
+  } catch (e) { if (seq === loadSeq && !loadedOnce.value) loadError.value = errMsg(e, tr('学习计划加载失败')) }
+  if (seq === loadSeq) loading.value = false
 }
 function pick(s) { status.value = s; load() }
 async function create() {
@@ -206,7 +209,7 @@ async function saveEdit(p) {
       target_value: editForm.value.target_value,
       deadline: editForm.value.deadline || null,
     })
-    editId.value = null
+    if (editId.value === p.id) editId.value = null
     toast.success(tr('计划改好了'))
     load(true)
   } catch (e) { toast.error(errMsg(e, tr('没保存上，填的内容还在，改好重试'))) }
@@ -258,11 +261,12 @@ function togglePick(id) {
 async function saveDocs(p) {
   if (docsSaving.value) return
   docsSaving.value = true
+  const pickedCount = pickedIds.value.length
   try {
-    const r = await api.put(`/plans/${p.id}/docs`, { doc_ids: pickedIds.value })
+    const r = await api.put(`/plans/${p.id}/docs`, { doc_ids: [...pickedIds.value] })
     p.docs = r.data.docs || []
-    toast.success(pickedIds.value.length ? tr('关联好了') : tr('关联已清空'))
-    docsOpenId.value = null
+    toast.success(pickedCount ? tr('关联好了') : tr('关联已清空'))
+    if (docsOpenId.value === p.id) docsOpenId.value = null
   } catch (e) { toast.error(errMsg(e, tr('没保存上，勾选还在，点一次重试'))) }
   docsSaving.value = false
 }

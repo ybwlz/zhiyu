@@ -101,6 +101,7 @@ const loadError = ref('')
 const statsKnown = ref(false)
 
 const current = computed(() => queue.value[0] || null)
+const errMsg = (e, d) => e?.response?.data?.error?.message || (typeof e?.response?.data?.error === 'string' ? e.response.data.error : '') || d
 // “模糊”按钮的下次间隔：读后端 /api/review/due 返回的 next_hard_days
 //（与后端 grade 的 hard 分支同一公式），不再写死“3 天后”（P1'-2）
 const hardLabel = computed(() => {
@@ -121,7 +122,7 @@ async function load() {
     total.value = r.data.total || 0
     extra.value = Math.max(0, total.value - queue.value.length)
   } catch (e) {
-    loadError.value = e?.response?.data?.error || tr('复习列表加载失败')
+    loadError.value = errMsg(e, tr('复习列表加载失败'))
   }
   await loadStats()
   loaded.value = true
@@ -139,7 +140,7 @@ async function loadDueBatch() {
       loadError.value = tr('还有到期的没加载出来')
     else loadError.value = ''
   } catch (e) {
-    loadError.value = e?.response?.data?.error || tr('下一批没加载出来')
+    loadError.value = errMsg(e, tr('下一批没加载出来'))
   }
   await loadStats()
 }
@@ -163,7 +164,7 @@ async function grade(g) {
     window.dispatchEvent(new CustomEvent('zhiyu:review-changed'))
     await loadStats() // 最后一张打完等统计回来，完成态不报旧数
   } catch (e) {
-    toast.error(e?.response?.data?.error || tr('提交失败'))
+    toast.error(errMsg(e, tr('提交失败，打分没保存，这条还在，点一次重试')))
   } finally {
     busy.value = false
   }

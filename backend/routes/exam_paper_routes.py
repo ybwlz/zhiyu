@@ -470,8 +470,11 @@ def _item_data(row, question=None, hide_answer=False):
     return data
 
 
-def _fetch_paper(cur, paper_id, user_id):
-    cur.execute("SELECT * FROM exam_papers WHERE id=%s AND owner_id=%s",
+def _fetch_paper(cur, paper_id, user_id, lock=False):
+    # lock=True 锁试卷行串行化确认/改题/删题：并发连点确认不重复
+    # 建题留孤儿，改题与确认不串题
+    cur.execute("SELECT * FROM exam_papers WHERE id=%s AND owner_id=%s"
+                + (" FOR UPDATE" if lock else ""),
                 (paper_id, user_id))
     return cur.fetchone()
 
@@ -680,7 +683,7 @@ def exam_paper_item_update(paper_id, item_id):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if not _fetch_paper(cur, paper_id, user['id']):
+            if not _fetch_paper(cur, paper_id, user['id'], lock=True):
                 return _err('not_found', '试卷不存在', 404)
             cur.execute("""SELECT * FROM exam_paper_items
                            WHERE id=%s AND paper_id=%s""", (item_id, paper_id))
@@ -727,7 +730,7 @@ def exam_paper_item_delete(paper_id, item_id):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if not _fetch_paper(cur, paper_id, user['id']):
+            if not _fetch_paper(cur, paper_id, user['id'], lock=True):
                 return _err('not_found', '试卷不存在', 404)
             cur.execute("""DELETE FROM exam_paper_items
                            WHERE id=%s AND paper_id=%s""", (item_id, paper_id))
@@ -767,7 +770,7 @@ def exam_paper_item_add(paper_id):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            if not _fetch_paper(cur, paper_id, user['id']):
+            if not _fetch_paper(cur, paper_id, user['id'], lock=True):
                 return _err('not_found', '试卷不存在', 404)
             cur.execute("""SELECT COALESCE(MAX(item_order), -1) + 1 AS nxt,
                                   COALESCE(MAX(item_no), 0) + 1 AS nxt_no
@@ -866,7 +869,7 @@ def exam_paper_item_confirm(paper_id, item_id):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            paper = _fetch_paper(cur, paper_id, user['id'])
+            paper = _fetch_paper(cur, paper_id, user['id'], lock=True)
             if not paper:
                 return _err('not_found', '试卷不存在', 404)
             cur.execute("""SELECT * FROM exam_paper_items
@@ -899,7 +902,7 @@ def exam_paper_confirm(paper_id):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            paper = _fetch_paper(cur, paper_id, user['id'])
+            paper = _fetch_paper(cur, paper_id, user['id'], lock=True)
             if not paper:
                 return _err('not_found', '试卷不存在', 404)
             errors = []
@@ -1157,6 +1160,14 @@ def exam_paper_attempt(paper_id):
                             'paper_id': paper_id,
                             'idempotent_replay': True})
             session_id = cur.lastrowid
+            # 按 id 序锁本卷题目行：与单题作答/另一场整卷并发时
+            # 掌握度各涨一档不丢更新、不死锁串题
+            qids = sorted({r['question_id'] for r in results})
+            if qids:
+                marks = ','.join(['%s'] * len(qids))
+                cur.execute("SELECT id FROM questions WHERE id IN ("
+                            + marks + ") ORDER BY id FOR UPDATE", qids)
+                cur.fetchall()
             for res in results:
                 if res['item_id'] not in by_item:
                     continue
@@ -1180,7 +1191,8 @@ def exam_paper_attempt(paper_id):
                 res['attempt_id'] = cur.lastrowid
                 if res['correct'] is not None:
                     cur.execute("""SELECT mastery FROM question_mastery
-                                   WHERE user_id=%s AND question_id=%s""",
+                                   WHERE user_id=%s AND question_id=%s
+                                   FOR UPDATE""",
                                 (user['id'], res['question_id']))
                     m = cur.fetchone()
                     mastery = m['mastery'] if m else 0.0

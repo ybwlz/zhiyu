@@ -173,12 +173,27 @@ def flashcards_create():
                     return _err('validation_error', 'source_question_id 必须是整数', 400)
                 if not _fetch_own(cur, question_id, user['id']):
                     return _err('not_found', '题目不存在', 404)
-            cur.execute("""INSERT INTO flashcards
-                (user_id, front, back, source, source_note_id,
-                 source_question_id, source_quote, deck, next_review_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())""",
-                        (user['id'], front, back, source, note_id,
-                         question_id, quote, deck))
+            try:
+                cur.execute("""INSERT INTO flashcards
+                    (user_id, front, back, source, source_note_id,
+                     source_question_id, source_quote, deck, next_review_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())""",
+                            (user['id'], front, back, source, note_id,
+                             question_id, quote, deck))
+            except Exception as e:
+                # 同一道题已转过卡（唯一键）：回已有卡，不 500、
+                # 不重复建卡（与 from-question 去重同口径）
+                if question_id is None or ('Duplicate entry' not in str(e)
+                                           and 'uq_user_question' not in str(e)):
+                    raise
+                conn.rollback()
+                cur.execute("""SELECT * FROM flashcards
+                               WHERE user_id=%s AND source_question_id=%s""",
+                            (user['id'], question_id))
+                existing = cur.fetchone()
+                if not existing:
+                    raise
+                return _ok(_card_data(existing))
             cid = cur.lastrowid
         conn.commit()
         with conn.cursor() as cur:
@@ -261,12 +276,27 @@ def flashcards_from_question():
             if explanation:
                 back = (back + '\n解析：' + explanation) if back else explanation
             note_id = q.get('source_id') if q.get('source_type') == 'note' else None
-            cur.execute("""INSERT INTO flashcards
-                (user_id, front, back, source, source_note_id,
-                 source_question_id, source_quote, next_review_at)
-                VALUES (%s, %s, %s, 'wrong', %s, %s, %s, NOW())""",
-                        (user['id'], front[:FRONT_MAX], back[:BACK_MAX],
-                         note_id, qid, q.get('source_quote')))
+            try:
+                cur.execute("""INSERT INTO flashcards
+                    (user_id, front, back, source, source_note_id,
+                     source_question_id, source_quote, next_review_at)
+                    VALUES (%s, %s, %s, 'wrong', %s, %s, %s, NOW())""",
+                            (user['id'], front[:FRONT_MAX], back[:BACK_MAX],
+                             note_id, qid, q.get('source_quote')))
+            except Exception as e:
+                # 并发连点转卡撞唯一键：回已有卡，与预查去重同口径
+                if 'Duplicate entry' not in str(e) \
+                        and 'uq_user_question' not in str(e):
+                    raise
+                conn.rollback()
+                cur.execute("""SELECT * FROM flashcards
+                               WHERE user_id=%s AND source_question_id=%s""",
+                            (user['id'], qid))
+                existing = cur.fetchone()
+                if existing:
+                    return _ok({'card': _card_data(existing),
+                                'existed': True})
+                raise
             cid = cur.lastrowid
         conn.commit()
         with conn.cursor() as cur:
@@ -545,7 +575,11 @@ def flashcards_grade(cid):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            row = _fetch_my_card(cur, cid, user['id'])
+            # 锁卡行串行化打分：并发两打各推进一次排程不丢更新，
+            # 同键重试在锁后重读认重不重复推进
+            cur.execute("SELECT * FROM flashcards WHERE id=%s AND user_id=%s "
+                        "FOR UPDATE", (cid, user['id']))
+            row = cur.fetchone()
             if not row:
                 return _err('not_found', '闪卡不存在', 404)
             if req_id and row.get('last_grade_request_id') == req_id:

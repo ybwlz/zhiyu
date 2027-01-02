@@ -6,6 +6,7 @@
 """
 import json
 import re
+import threading
 from flask import Blueprint, request, jsonify
 
 from db import get_conn
@@ -22,6 +23,16 @@ from utils import gen_public_id, make_slug, ensure_unique_slug, text_field
 bp = Blueprint('ai_account', __name__)
 
 MEMORY_DEFAULT = {'preferences': {}, 'style': '', 'progress': {}, 'facts': []}
+
+# 同一用户的记忆增删改 / 存为笔记串行化（六走 C）：连点或双开页面时，
+# 「先查重复再插入」两请求会双双通过、落两条一样的；存笔记同理。
+_USER_LOCKS = {}
+_USER_LOCKS_GUARD = threading.Lock()
+
+
+def _user_lock(user_id):
+    with _USER_LOCKS_GUARD:
+        return _USER_LOCKS.setdefault(user_id, threading.Lock())
 
 
 def _normalize_memory(data):
@@ -96,8 +107,11 @@ def get_memory_items(user=None):
 @require_login
 def put_memory_settings(user=None):
     data = request.get_json(silent=True) or {}
-    if 'auto_extract' not in data:
-        return jsonify({'error': '缺少 auto_extract'}), 400
+    if not isinstance(data, dict) or 'auto_extract' not in data:
+        return jsonify({'error': '请说明要不要自动记住'}), 400
+    if not isinstance(data['auto_extract'], bool):
+        # 字符串 'false' 用 bool() 会变 True（关变开，假成功），只认真布尔
+        return jsonify({'error': '请说明要不要自动记住'}), 400
     conn = get_conn()
     try:
         set_auto_extract(conn, user['id'], bool(data['auto_extract']))
@@ -112,18 +126,21 @@ def put_memory_settings(user=None):
 def post_memory_item(user=None):
     """手动加一条：直接已确认。敏感类拦下。"""
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     content = str(data.get('content') or '').strip()
     if not content:
         return jsonify({'error': '请写下要记住的内容'}), 400
     if is_sensitive(content):
         return jsonify({'error': '这类敏感信息不能存进 AI 记忆'}), 400
-    conn = get_conn()
-    try:
-        new_id = add_item(conn, user['id'], content, data.get('category') or 'fact',
-                          data.get('key') or '', source='手动添加', status='confirmed')
-        conn.commit()
-    finally:
-        conn.close()
+    with _user_lock(user['id']):
+        conn = get_conn()
+        try:
+            new_id = add_item(conn, user['id'], content, data.get('category') or 'fact',
+                              data.get('key') or '', source='手动添加', status='confirmed')
+            conn.commit()
+        finally:
+            conn.close()
     if not new_id:
         return jsonify({'error': '这条已经记过了'}), 400
     return jsonify({'ok': True, 'id': new_id})
@@ -162,20 +179,32 @@ def reject_memory_item(item_id, user=None):
 def put_memory_item(item_id, user=None):
     """改一条已生效记忆（记忆页查看/修改）。敏感类拦下。"""
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     content = str(data.get('content') or '').strip()
     if not content:
         return jsonify({'error': '请写下要记住的内容'}), 400
     if is_sensitive(content):
         return jsonify({'error': '这类敏感信息不能存进 AI 记忆'}), 400
-    conn = get_conn()
-    try:
-        ok = update_item(conn, user['id'], item_id, content,
-                         data.get('category'))
-        conn.commit()
-        if ok == 'duplicate':
-            return jsonify({'error': '这条已经记过了，不用重复记'}), 400
-    finally:
-        conn.close()
+    with _user_lock(user['id']):
+        conn = get_conn()
+        try:
+            ok = update_item(conn, user['id'], item_id, content,
+                             data.get('category'))
+            if ok == 'duplicate':
+                conn.rollback()
+                return jsonify({'error': '这条已经记过了，不用重复记'}), 400
+            if not ok:
+                # 内容没改时 UPDATE 影响 0 行，update_item 回 False；
+                # 条目明明在却报「没找到」是假失败——查存在性区分。
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id FROM ai_memory_items "
+                                "WHERE id=%s AND user_id=%s",
+                                (item_id, user['id']))
+                    ok = cur.fetchone() is not None
+            conn.commit()
+        finally:
+            conn.close()
     if not ok:
         return jsonify({'error': '没找到这条记忆'}), 404
     return jsonify({'ok': True})
@@ -378,6 +407,8 @@ def get_session(session_id, user=None):
 @require_login
 def create_session(user=None):
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     messages = _clean_messages(data.get('messages'))
     if messages is None:
         return jsonify({'error': 'messages 非法'}), 400
@@ -407,6 +438,8 @@ def create_session(user=None):
 @require_login
 def update_session(session_id, user=None):
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     # 没带 messages = 只改标题（重命名没点开过的会话时本地是空数组，
     # 全量替换会把服务端消息冲掉）；带了才全量替换，空数组=清空对话。
     has_messages = 'messages' in data
@@ -472,6 +505,8 @@ def save_note(user=None):
     tags（可选）：AI 建议的标签名数组，沿用标签系统的口径落库
     （不存在自动建、去重、单个 ≤20 字、最多 10 个；非数组 400）。"""
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求格式不对，请刷新后重试'}), 400
     title = text_field(data, 'title').strip()
     content = data.get('content') or ''
     if not title:
@@ -493,9 +528,50 @@ def save_note(user=None):
         tag_names = _normalize_names(data.get('tags'))
         if tag_names is None:
             return jsonify({'error': 'tags 须为数组'}), 400
+    with _user_lock(user['id']):
+        return _save_note_locked(user, title, content, folder_id, tag_names)
+
+
+def _save_note_locked(user, title, content, folder_id, tag_names):
+    if tag_names:
+        try:
+            from routes.tags_routes import _get_or_create_tag
+        except ImportError:
+            from tags_routes import _get_or_create_tag
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 连点/响应丢失重试去重（六走 C）：2 分钟内同标题同正文同文件夹
+            # 已存过就认回那篇，不再建第二篇（前端存为笔记按钮无忙碌守卫）。
+            if use_resources_write():
+                cur.execute(
+                    "SELECT id, public_id FROM resources WHERE user_id=%s "
+                    "AND type='AI 笔记' AND title=%s AND content=%s "
+                    "AND folder_id <=> %s AND deleted_at IS NULL "
+                    "AND created_at >= NOW() - INTERVAL 120 SECOND "
+                    "ORDER BY id DESC LIMIT 1",
+                    (user['id'], title[:255], content, folder_id))
+            else:
+                cur.execute(
+                    "SELECT id, public_id FROM docs WHERE user_id=%s "
+                    "AND type='AI 笔记' AND title=%s AND content=%s "
+                    "AND folder_id <=> %s AND trashed_at IS NULL "
+                    "AND created_at >= NOW() - INTERVAL 120 SECOND "
+                    "ORDER BY id DESC LIMIT 1",
+                    (user['id'], title[:255], content, folder_id))
+            dup = cur.fetchone()
+            if dup:
+                for name in tag_names:
+                    tag_id = _get_or_create_tag(cur, user['id'], name)
+                    cur.execute(
+                        "INSERT IGNORE INTO note_tags (note_id, tag_id) "
+                        "VALUES (%s, %s)", (dup['id'], tag_id))
+                conn.commit()
+                return jsonify({'ok': True, 'id': dup['id'],
+                                'public_id': dup.get('public_id'),
+                                'title': title[:255],
+                                'chars': len(content), 'truncated': False,
+                                'task_id': None, 'duplicate': True})
             if folder_id is not None:
                 cur.execute("SELECT id FROM folders WHERE id=%s AND user_id=%s",
                             (folder_id, user['id']))

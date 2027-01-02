@@ -28,7 +28,7 @@
 </template>
 <template v-else>
 <button class="btn" :disabled="busyId===it.id" @click="startEdit(it)">{{ $t('改一改') }}</button>
-<button class="btn" :disabled="busyId===it.id" @click="del(it)">{{busyId===it.id?$t('删除中…'):$t('删掉')}}</button>
+<button class="btn" :disabled="busyId!==null" @click="del(it)">{{busyId===it.id?$t('删除中…'):$t('删掉')}}</button>
 </template>
 </div>
 </div></template>
@@ -41,33 +41,36 @@ const items=ref([]),loading=ref(true),loadError=ref(''),autoExtract=ref(true)
 const newText=ref(''),adding=ref(false),editingId=ref(null),editText=ref('')
 const savingId=ref(null),busyId=ref(null),savingAuto=ref(false)
 const catLabel=c=>({preference:tr('偏好'),fact:tr('事实'),progress:tr('进度'),style:tr('风格')}[c]||tr('记忆'))
-async function load(){loading.value=true;loadError.value=''
-try{const r=await api.get('/ai/memory/items')
+let loadSeq=0
+async function load(){const seq=++loadSeq;loading.value=true;loadError.value=''
+try{const r=await api.get('/ai/memory/items');if(seq!==loadSeq)return
 items.value=[...(r.data.confirmed||[]),...(r.data.pending||[])]
 autoExtract.value=r.data.auto_extract!==false}
-catch(e){loadError.value=tr('记忆没加载出来：')+errMsg(e,tr('请检查网络'))}
-loading.value=false}
+catch(e){if(seq===loadSeq)loadError.value=tr('记忆没加载出来：')+errMsg(e,tr('请检查网络'))}
+if(seq===loadSeq)loading.value=false}
 async function toggleAuto(){if(savingAuto.value)return;savingAuto.value=true
 const next=!autoExtract.value
-try{await api.put('/ai/memory/settings',{auto_extract:next});autoExtract.value=next
+try{await api.put('/ai/memory/settings',{auto_extract:next});loadSeq++;loading.value=false;autoExtract.value=next
 toast.success(next?tr('自动记住已开启'):tr('自动记住已关闭，已记的保留'))}
 catch(e){toast.error(tr('没改成功：')+errMsg(e,tr('请再试一次')))}
 savingAuto.value=false}
 async function add(){const content=newText.value.trim();if(!content||adding.value)return;adding.value=true
-try{await api.post('/ai/memory/items',{content});newText.value='';toast.success(tr('记住了'));load()}
+try{await api.post('/ai/memory/items',{content});if(newText.value.trim()===content)newText.value='';toast.success(tr('记住了'));await load()}
 catch(e){toast.error(errMsg(e,tr('没记上，请再试一次')))}
 adding.value=false}
 function startEdit(it){editingId.value=it.id;editText.value=it.content}
 async function saveEdit(it){const content=editText.value.trim();if(!content||savingId.value)return;savingId.value=it.id
 try{await api.put('/ai/memory/items/'+it.id,{content,category:it.category})
-it.content=content;editingId.value=null;toast.success(tr('改好了'))}
+loadSeq++;loading.value=false;it.content=content
+if(editingId.value===it.id&&editText.value.trim()===content)editingId.value=null
+toast.success(tr('改好了'))}
 catch(e){toast.error(tr('没改成功：')+errMsg(e,tr('请再试一次')))}
 savingId.value=null}
 async function del(it){if(busyId.value)return
 try{await confirmDialog(tr('删掉这条记忆？删了 AI 就不再记得这件事。'),tr('删掉记忆'),{confirmButtonText:tr('删掉'),cancelButtonText:tr('再想想')})}catch{return}
 busyId.value=it.id
 try{await api.delete('/ai/memory/items/'+it.id)
-items.value=items.value.filter(x=>x.id!==it.id);toast.success(tr('已删掉'))}
+loadSeq++;loading.value=false;items.value=items.value.filter(x=>x.id!==it.id);toast.success(tr('已删掉'))}
 catch(e){toast.error(tr('没删掉：')+errMsg(e,tr('请再试一次')))}
 busyId.value=null}
 onMounted(load)

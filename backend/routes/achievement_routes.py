@@ -47,11 +47,17 @@ def list_achievements(user):
 @require_login
 def claim_achievement(user):
     data = request.get_json(silent=True) or {}
-    key = str(data.get('key') or '')
-    try:
-        tier = int(data.get('tier'))
-    except (TypeError, ValueError):
+    key = data.get('key')
+    if not isinstance(key, str) or not key:
+        return jsonify({'ok': False, 'error': '这个成就不存在，刷新页面再试'}), 400
+    raw_tier = data.get('tier')
+    # 档位只认整数（数字字符串兼容）：1.9/true 此前被 int() 截成 1 档
+    # 直接领了币，参数不对就明说不对
+    if isinstance(raw_tier, bool) or not (
+            isinstance(raw_tier, int)
+            or (isinstance(raw_tier, str) and raw_tier.strip().isdigit())):
         return jsonify({'ok': False, 'error': '这一档不对，刷新页面再试'}), 400
+    tier = int(raw_tier)
     conn = get_conn()
     try:
         result = claim_reward(conn, user['id'], key, tier)

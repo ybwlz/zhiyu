@@ -46,6 +46,12 @@ READ_BUMP = 5
 
 
 def _parse_int(value, default=0):
+    # bool/小数不许截断成整数（duration_min=25.9、target_value=1.9
+    # 此前被 int() 截成合法值）；整数与数字字符串照常认
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else default
     try:
         return int(value)
     except (TypeError, ValueError):
@@ -250,21 +256,29 @@ def _shape_plan(row):
 
 def _bump_reading(cur, user_id, doc_id):
     """阅读进度推进一格：pct +5（上限 100），到 98 即 finished；返回新 pct。"""
+    # 原子自增：并发两次 finish 各推进一格，不读-改-写丢更新
+    cur.execute(
+        "INSERT INTO reading_progress (user_id, doc_id, pct, heading, finished) "
+        "VALUES (%s, %s, %s, NULL, 0) "
+        "ON DUPLICATE KEY UPDATE "
+        "finished=IF(LEAST(100, pct + %s) >= 98, 1, finished), "
+        "pct=LEAST(100, pct + %s)",
+        (user_id, doc_id, READ_BUMP, READ_BUMP, READ_BUMP))
     cur.execute("SELECT pct FROM reading_progress WHERE user_id=%s AND doc_id=%s",
                 (user_id, doc_id))
     row = cur.fetchone()
-    new_pct = min(100, int(row['pct'] or 0) + READ_BUMP) if row else READ_BUMP
-    cur.execute(
-        "INSERT INTO reading_progress (user_id, doc_id, pct, heading, finished) "
-        "VALUES (%s, %s, %s, NULL, %s) "
-        "ON DUPLICATE KEY UPDATE pct=VALUES(pct), finished=VALUES(finished)",
-        (user_id, doc_id, new_pct, 1 if new_pct >= 98 else 0))
-    return new_pct
+    return int(row['pct'] or 0) if row else READ_BUMP
 
 
 def _advance_plan(cur, plan, actual_min, new_pct):
     """一次完成的番茄计入计划进度；达标则自动 done。返回更新后的 current_value。
     已归档/已完成的计划不推进（归档文案明说「归档后不再推进进度」）。"""
+    # 锁计划行重读：并发两次 finish 各推进一次，不丢更新、
+    # 也不拿旧 status 把已归档的计划推进
+    cur.execute("SELECT * FROM plans WHERE id=%s FOR UPDATE", (plan['id'],))
+    fresh = cur.fetchone()
+    if fresh:
+        plan = fresh
     if plan.get('status') not in (None, 'active'):
         return int(plan['current_value'] or 0)
     target_type = plan['target_type']
@@ -337,7 +351,7 @@ def create_plan(user=None):
     if target_type not in TARGET_TYPES:
         return jsonify({'error': 'target_type 须为 minutes / read / review'}), 400
     target_value = _parse_int(data.get('target_value'), 0)
-    if target_value <= 0:
+    if target_value <= 0 or target_value > 2000000000:
         return jsonify({'error': 'target_value 须为正整数'}), 400
     doc_ids, doc_err = _parse_doc_ids(data.get('doc_ids'))
     if doc_err:
@@ -354,7 +368,7 @@ def create_plan(user=None):
     remind_time = _parse_remind_time(data.get('remind_time'))
     if remind_time is False:
         return jsonify({'error': '提醒时间格式不对，请重新选择提醒时间'}), 400
-    daily_tomatoes = max(0, _parse_int(data.get('daily_tomatoes'), 0))
+    daily_tomatoes = min(1000, max(0, _parse_int(data.get('daily_tomatoes'), 0)))
     review_note = str(data.get('review_note') or '').strip()[:1000] or None
     conn = get_conn()
     try:
@@ -428,7 +442,7 @@ def update_plan(plan_id, user=None):
                 args.append(data['target_type'])
             if 'target_value' in data:
                 target_value = _parse_int(data.get('target_value'), 0)
-                if target_value <= 0:
+                if target_value <= 0 or target_value > 2000000000:
                     return jsonify({'error': 'target_value 须为正整数'}), 400
                 sets.append('target_value=%s')
                 args.append(target_value)
@@ -448,7 +462,7 @@ def update_plan(plan_id, user=None):
                 args.append(remind_time)
             if 'daily_tomatoes' in data:
                 sets.append('daily_tomatoes=%s')
-                args.append(max(0, _parse_int(data.get('daily_tomatoes'), 0)))
+                args.append(min(1000, max(0, _parse_int(data.get('daily_tomatoes'), 0))))
             if 'review_note' in data:
                 sets.append('review_note=%s')
                 args.append(str(data.get('review_note') or '').strip()[:1000] or None)
@@ -551,8 +565,10 @@ def done_plan(plan_id, user=None):
             plan = _own_plan(cur, plan_id, user['id'])
             if not plan:
                 return jsonify({'error': 'not_found'}), 404
-            cur.execute("UPDATE plans SET status='done' WHERE id=%s", (plan_id,))
-            if plan['status'] != 'done':
+            # 原子抢占：并发连点只有一笔把状态改成 done 并喂宠物
+            cur.execute("UPDATE plans SET status='done' WHERE id=%s "
+                        "AND status<>'done'", (plan_id,))
+            if cur.rowcount:
                 try:
                     feed_pet(cur, user['id'], 'plan',
                              FEED_AMOUNTS['plan'], plan_id)
@@ -638,10 +654,19 @@ def _list_categories(cur, user_id):
         seeded = 0
     if seeded:
         return []
-    cur.executemany(
-        "INSERT INTO focus_categories (user_id, name, sort_order) "
-        "VALUES (%s, %s, %s)",
-        [(user_id, name, i) for i, name in enumerate(FOCUS_PRESET_CATEGORIES)])
+    try:
+        cur.executemany(
+            "INSERT INTO focus_categories (user_id, name, sort_order) "
+            "VALUES (%s, %s, %s)",
+            [(user_id, name, i)
+             for i, name in enumerate(FOCUS_PRESET_CATEGORIES)])
+    except Exception:
+        # 并发首读另一笔已种下（撞唯一键/死锁）：回滚后重读，
+        # 不重复种、不 500
+        cur.connection.rollback()
+        cur.execute("SELECT * FROM focus_categories WHERE user_id=%s "
+                    "ORDER BY sort_order, id", (user_id,))
+        return cur.fetchall()
     try:
         cur.execute("UPDATE users SET focus_cats_seeded=1 WHERE id=%s",
                     (user_id,))
@@ -691,10 +716,17 @@ def focus_category_create(user=None):
             if len(rows) >= FOCUS_CATEGORY_MAX_COUNT:
                 return jsonify({'error': '分类太多了'}), 400
             max_sort = max([r['sort_order'] for r in rows], default=-1)
-            cur.execute(
-                "INSERT INTO focus_categories (user_id, name, sort_order) "
-                "VALUES (%s, %s, %s)",
-                (user['id'], name, max_sort + 1))
+            try:
+                cur.execute(
+                    "INSERT INTO focus_categories (user_id, name, sort_order) "
+                    "VALUES (%s, %s, %s)",
+                    (user['id'], name, max_sort + 1))
+            except Exception as e:
+                # 并发同名新建撞唯一键：明说已存在，不 500
+                if 'Duplicate entry' not in str(e):
+                    raise
+                conn.rollback()
+                return jsonify({'error': '分类名已存在'}), 400
             category = _own_category(cur, cur.lastrowid, user['id'])
         conn.commit()
     finally:
@@ -722,8 +754,14 @@ def focus_category_rename(category_id, user=None):
             dup = cur.fetchone()
             if dup and dup['id'] != category_id:
                 return jsonify({'error': '分类名已存在'}), 400
-            cur.execute("UPDATE focus_categories SET name=%s WHERE id=%s",
-                        (name, category_id))
+            try:
+                cur.execute("UPDATE focus_categories SET name=%s WHERE id=%s",
+                            (name, category_id))
+            except Exception as e:
+                if 'Duplicate entry' not in str(e):
+                    raise
+                conn.rollback()
+                return jsonify({'error': '分类名已存在'}), 400
             cur.execute("UPDATE focus_sessions SET category_name=%s "
                         "WHERE user_id=%s AND category_id=%s",
                         (name, user['id'], category_id))
@@ -849,15 +887,26 @@ def focus_start(user=None):
     只传 plan_id 时 doc 取计划关联的笔记。分类名以快照落进会话。
     开始前把我之前未结束的专注记为打断（防切后台/闪退后悬着未结的会话）。"""
     data = request.get_json(silent=True) or {}
-    plan_id = _parse_int(data.get('plan_id'), 0) or None
-    doc_id = _parse_int(data.get('doc_id'), 0) or None
-    category_id = _parse_int(data.get('category_id'), 0) or None
-    duration_min = _parse_int(data.get('duration_min'), 25)
-    if duration_min <= 0 or duration_min > 180:
+    # 传了就必须是整数：小数/布尔不许截断或静默丢掉关联
+    parsed = {}
+    for key in ('plan_id', 'doc_id', 'category_id'):
+        raw = data.get(key)
+        val = _parse_int(raw, None) if raw is not None else None
+        if raw is not None and (val is None or val <= 0):
+            return jsonify({'error': '%s 不对' % key}), 400
+        parsed[key] = val
+    plan_id, doc_id, category_id = (parsed['plan_id'], parsed['doc_id'],
+                                    parsed['category_id'])
+    duration_min = _parse_int(data.get('duration_min', 25), None)
+    if duration_min is None or duration_min <= 0 or duration_min > 180:
         return jsonify({'error': 'duration_min 须在 1-180 分钟内'}), 400
     conn = get_conn()
     try:
         with conn.cursor() as cur:
+            # 锁用户行串行化开场：并发连点 start 只留一场进行中，
+            # 不双开两场各记分钟/计划/币
+            cur.execute("SELECT id FROM users WHERE id=%s FOR UPDATE",
+                        (user['id'],))
             category = None
             if category_id:
                 category = _own_category(cur, category_id, user['id'])
@@ -960,10 +1009,23 @@ def focus_finish(user=None):
             actual_min = max(0, int(cur.fetchone()['mins'] or 0))
             # 刷新/隔夜才回来结束：实际分钟封顶计划时长，不把挂机时间记成专注
             actual_min = min(actual_min, int(session['duration_min'] or actual_min))
+            # 原子抢占收尾：并发 finish 只有一笔改动 ended_at 并
+            # 推进计划/喂养/赚币，另一笔回 already 不重复记账
             cur.execute("""UPDATE focus_sessions
                 SET status=%s, ended_at=NOW(), actual_min=%s, interrupt_reason=%s
-                WHERE id=%s""",
+                WHERE id=%s AND ended_at IS NULL""",
                         (status, actual_min, interrupt_reason, session_id))
+            if not cur.rowcount:
+                conn.rollback()
+                with conn.cursor() as cur2:
+                    cur2.execute("SELECT actual_min, plan_id FROM "
+                                 "focus_sessions WHERE id=%s AND user_id=%s",
+                                 (session_id, user['id']))
+                    done_row = cur2.fetchone() or {}
+                return jsonify({'success': True, 'already': True,
+                                'actual_min': int(done_row.get('actual_min')
+                                                  or 0),
+                                'plan_id': done_row.get('plan_id')})
             plan = None
             if status == 'done':
                 # 关联笔记：会话自己的 doc_id 优先，否则取计划关联的
@@ -987,6 +1049,10 @@ def focus_finish(user=None):
                 if actual_min >= 25:
                     from routes.mall_routes import EARN_FOCUS_25MIN, EARN_FOCUS_DAILY_CAP
                     from utils import grant_points, daily_points
+                    # 锁用户行串行化每日封顶检查：两场并发收尾
+                    # 不许都看「还没到顶」各发一份币
+                    cur.execute("SELECT id FROM users WHERE id=%s "
+                                "FOR UPDATE", (user['id'],))
                     if daily_points(conn, user['id'], 'focus_done', EARN_FOCUS_DAILY_CAP) + EARN_FOCUS_25MIN <= EARN_FOCUS_DAILY_CAP:
                         grant_points(conn, user['id'], EARN_FOCUS_25MIN, 'focus_done')
         conn.commit()
@@ -1079,8 +1145,12 @@ def focus_overview(user=None):
                 "category_name FROM focus_sessions "
                 "WHERE user_id=%s AND status='done' AND started_at >= %s "
                 "ORDER BY started_at",
-                (user['id'], jan1.isoformat()))
-            year_rows = cur.fetchall()
+                # 本周可能跨年（1 月初周一在去年 12 月）：从两者更早
+                # 那天查起，本周不丢去年那几天；全年口径下面再过滤
+                (user['id'], min(jan1, monday).isoformat()))
+            all_rows = cur.fetchall()
+            year_rows = [r for r in all_rows
+                         if str(r['started_at'])[:10] >= jan1.isoformat()]
             cur.execute("""SELECT DISTINCT DATE(started_at) AS d FROM focus_sessions
                 WHERE user_id=%s AND status='done' ORDER BY d DESC LIMIT 400""",
                         (user['id'],))
@@ -1109,7 +1179,7 @@ def focus_overview(user=None):
         return minutes, len(rows), by_category
 
     per_day = {}
-    for r in year_rows:
+    for r in all_rows:
         b = per_day.setdefault(_day_of(r), {'minutes': 0, 'sessions': 0})
         b['minutes'] += int(r['actual_min'] or 0)
         b['sessions'] += 1
@@ -1128,7 +1198,7 @@ def focus_overview(user=None):
     t_min, t_sess, t_cat = _bucket(
         [r for r in year_rows if _day_of(r) == today])
     w_min, w_sess, w_cat = _bucket(
-        [r for r in year_rows if monday <= _day_of(r) <= today])
+        [r for r in all_rows if monday <= _day_of(r) <= today])
     y_min, y_sess, y_cat = _bucket(year_rows)
 
     # 连续天数：口径与 /api/focus/stats 完全一致（从今天或昨天往前数）。

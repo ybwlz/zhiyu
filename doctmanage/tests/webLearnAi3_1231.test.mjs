@@ -24,7 +24,7 @@ const ai = read('src/components/AIAssistant.vue')
 const enAi = read('src/i18n/en-ai-utils.js')
 
 test('判分结果落回提交的那道题，翻题不串', () => {
-  const m = q.match(/async function postAttempt[\s\S]{0,900}?\n}/)
+  const m = q.match(/async function postAttempt[\s\S]{0,1600}?\n}/)
   assert.ok(m, 'postAttempt 在')
   assert.match(m[0], /const atIdx = idx\.value/, '提交时捕获题号')
   assert.match(m[0], /answers\.value\[atIdx\]/, '结果写回捕获的题，不按当前 idx')

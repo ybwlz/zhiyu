@@ -243,6 +243,7 @@ export default {
   "补充描述（可空，最多 500 字）": "Extra description (optional, up to 500 characters)",
   "{a} 张没收进去，草稿还留着，只重试没成的": "{a} cards didn't get added. Drafts are kept — retry only the failed ones",
   "AI 这次没抽出能用的卡，换一篇或再试一次": "AI didn't extract any usable cards this time. Try another note or try again",
+  "提交失败，打分没保存，这条还在，点一次重试": "Submit failed. The grade didn't save — this item is still here, tap to retry",
   "打分没保存，这张卡还在，点一次重试": "Grade didn't save. This card is still here — tap to retry",
   "已完成": "Completed",
   "先写个主题，再点下一步": "Write a topic first, then tap Next",

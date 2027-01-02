@@ -8,6 +8,7 @@ AI 批改只是参考：响应一律带 disclaimer，AI 不可用时如实返回
 失败、绝不编分（调用方 correct 保持 null）。
 """
 import json
+import math
 
 from routes import ai_routes as _ai_routes
 
@@ -59,7 +60,7 @@ def grade_subjective(question, given_text, user_id=None, call_fn=None):
         full = float(full) if full is not None else 100.0
     except (TypeError, ValueError):
         full = 100.0
-    if full <= 0:
+    if not math.isfinite(full) or full <= 0:
         full = 100.0
     points = _loads(question.get('grading_points'))
     points = [p for p in points if isinstance(p, str) and p.strip()] \
@@ -90,7 +91,9 @@ def grade_subjective(question, given_text, user_id=None, call_fn=None):
     except (TypeError, ValueError):
         data = _ai_routes.parse_tool_args(s)
     if not isinstance(data, dict) or not isinstance(
-            data.get('score'), (int, float)) or isinstance(data.get('score'), bool):
+            data.get('score'), (int, float)) or isinstance(data.get('score'), bool) \
+            or not math.isfinite(float(data['score'])):
+        # NaN/Infinity 不是分数：此前 min/max 钳制会把 NaN 钳成满分
         return None, 'AI 批改结果看不懂，请重试'
     earned = max(0.0, min(full, float(data['score'])))
     if earned == int(earned):
@@ -155,7 +158,7 @@ def _norm_points(raw_points, full):
         if not isinstance(text, str) or not text.strip():
             return None
         if (not isinstance(score, (int, float)) or isinstance(score, bool)
-                or score <= 0):
+                or not math.isfinite(float(score)) or score <= 0):
             return None
         criteria = p.get('criteria')
         points.append({'text': text.strip()[:200], 'score': float(score),
@@ -184,7 +187,7 @@ def _question_full_score(question):
         full = float(full) if full is not None else 100.0
     except (TypeError, ValueError):
         full = 100.0
-    return full if full > 0 else 100.0
+    return full if math.isfinite(full) and full > 0 else 100.0
 
 
 def generate_rubric_points(question, user_id=None, call_fn=None):
@@ -328,18 +331,25 @@ def grade_with_rubric(question, given_text, rubric_points,
     for p, g in zip(points, raw):
         if not isinstance(g, dict) or not isinstance(
                 g.get('earned_score'), (int, float)) \
-                or isinstance(g.get('earned_score'), bool):
+                or isinstance(g.get('earned_score'), bool) \
+                or not math.isfinite(float(g['earned_score'])):
             return None, 'AI 逐点批改结果看不懂，请重试'
         got = max(0.0, min(float(p['score']), float(g['earned_score'])))
         if got == int(got):
             got = int(got)
         earned += got
+        evidence = g['evidence'].strip()[:500] \
+            if isinstance(g.get('evidence'), str) else ''
+        # evidence 声称是答卷原句就必须真在答卷里（去空白比对）；
+        # 编的原句剥掉不展示，不冒充依据
+        if evidence and ''.join(evidence.split()) not in \
+                ''.join((given_text or '').split()):
+            evidence = ''
         graded_points.append({
             'text': p['text'],
             'full_score': p['score'],
             'earned_score': got,
-            'evidence': g['evidence'].strip()[:500]
-            if isinstance(g.get('evidence'), str) else '',
+            'evidence': evidence,
             'missing': g['missing'].strip()[:500]
             if isinstance(g.get('missing'), str) else '',
         })
